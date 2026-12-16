@@ -848,7 +848,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "upgrades",
         heading: "Updates",
         blocks: [
-          "Voer in de installatiemap uit:",
+          "Voer in de installatiemap (`/opt/dougbot` als je als root installeerde, anders `~/dougbot`) uit:",
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },

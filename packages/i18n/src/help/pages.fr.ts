@@ -853,7 +853,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "upgrades",
         heading: "Mises à jour",
         blocks: [
-          "Dans le dossier d'installation, lancez\u00a0:",
+          "Dans le dossier d'installation (`/opt/dougbot` pour une installation en root, `~/dougbot` sinon), lancez\u00a0:",
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },

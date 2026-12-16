@@ -1,4 +1,6 @@
-import { isolatedPage, PAGE_SANDBOX } from "./isolated-page";
+import type { AppEnvironment, AppLibrary } from "../local-apps/types";
+import { appPageCsp, isolatedPage, PAGE_SANDBOX } from "./isolated-page";
+import { appLibraryTags } from "./local-app-libs";
 
 /**
  * Sandboxed runtime HTML & bridge injected into installed Mini-Apps (docs/adr/doug-0133-mini-apps.md).
@@ -7,6 +9,8 @@ import { isolatedPage, PAGE_SANDBOX } from "./isolated-page";
  */
 
 export const LOCAL_APP_FRAME_SANDBOX = PAGE_SANDBOX;
+/** A published app's frame: a game may hold the pointer. Never `allow-same-origin`, `allow-popups` or any navigation. */
+export const HOSTED_APP_FRAME_SANDBOX = `${PAGE_SANDBOX} allow-pointer-lock`;
 
 export interface LocalAppHostConfig {
   appId: string;
@@ -18,6 +22,12 @@ export interface LocalAppHostConfig {
     connectors: boolean;
   };
   fontFace?: string;
+  env?: AppEnvironment;
+  /** The app's path to open at. */
+  route?: string;
+  libs?: AppLibrary[];
+  /** This server's library shelf, `<PUBLIC_URL>/_doug/lib`. */
+  libBaseUrl?: string;
 }
 
 export type LocalAppFrameMessage =
@@ -34,38 +44,97 @@ export type LocalAppFrameMessage =
 const THEME_CSS = `:root{--ink:#151514;--muted:#5c5c58;--raised:#fff;--line:rgba(23,23,22,.1);color-scheme:light}
 html[data-theme=dark]{--ink:#efefec;--muted:#a3a39e;--raised:#1c1c1b;--line:rgba(255,255,255,.12);color-scheme:dark}`;
 
+/**
+ * The guest SDK: `window.doug` (and `window.dougbot`, the same object) inside an app's page, one for the preview and the
+ * published app (docs/adr/doug-0191-published-apps.md). It holds no key and decides nothing: every call is a message the
+ * host checks. Where the page is served by address, its token, theme and path come in the fragment, which no server sees.
+ */
 const BRIDGE_JS = `(() => {
   const b = window.__dougbotBoot || {};
-  const token = String(b.token || "");
-  document.documentElement.dataset.theme = b.theme === "dark" ? "dark" : "light";
+  let frag = new URLSearchParams();
+  if (!b.token) { try { frag = new URLSearchParams(location.hash.slice(1)); } catch {} }
+  const token = String(b.token || frag.get("t") || "");
+  const dark = (b.theme || frag.get("theme")) === "dark";
+  const locale = String(b.locale || frag.get("l") || "en");
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  if (!document.documentElement.lang) document.documentElement.lang = locale;
   let lastEngaged = 0;
   let seq = 0;
   const pending = new Map();
+  const call = (fns, value) => { for (const fn of [...fns]) { try { fn(value); } catch (e) { setTimeout(() => { throw e; }); } } };
+  const listen = (fns, fn) => {
+    if (typeof fn !== "function") return () => {};
+    fns.add(fn);
+    return () => { fns.delete(fn); };
+  };
   const themeListeners = new Set();
+  const authListeners = new Set();
+  const routeListeners = new Set();
+  const changeListeners = new Map();
 
+  // An opaque origin has no storage, and touching it throws: pages written for a common one keep working, for a visit.
+  const memoryStorage = () => {
+    const kept = new Map();
+    const own = {
+      getItem: (k) => (kept.has(String(k)) ? kept.get(String(k)) : null),
+      setItem: (k, v) => { kept.set(String(k), String(v)); },
+      removeItem: (k) => { kept.delete(String(k)); },
+      clear: () => { kept.clear(); },
+      key: (i) => [...kept.keys()][i] ?? null,
+    };
+    return new Proxy(own, {
+      get: (t, k) => (k === "length" ? kept.size : k in t ? t[k] : typeof k === "string" && kept.has(k) ? kept.get(k) : undefined),
+      set: (t, k, v) => { kept.set(String(k), String(v)); return true; },
+      deleteProperty: (t, k) => { kept.delete(String(k)); return true; },
+      has: (t, k) => k in t || kept.has(String(k)),
+      ownKeys: () => [...kept.keys()],
+      getOwnPropertyDescriptor: (t, k) => (kept.has(String(k)) ? { value: kept.get(String(k)), writable: true, enumerable: true, configurable: true } : undefined),
+    });
+  };
+  for (const name of ["localStorage", "sessionStorage"]) {
+    try { Object.defineProperty(window, name, { value: memoryStorage(), configurable: true }); } catch {}
+  }
+
+  const post = (message) => { parent.postMessage({ dougbotApp: 1, token, ...message }, "*"); };
+  // Only a nudge: the host looks at its own sign of a person's touch, never at this one.
   const noteEngaged = () => {
     lastEngaged = Date.now();
-    try { parent.postMessage({ dougbotApp: 1, token, type: "engaged" }, "*"); } catch {}
+    try { post({ type: "engaged" }); } catch {}
   };
-  window.addEventListener("pointerdown", noteEngaged, true);
-  window.addEventListener("keydown", noteEngaged, true);
+  for (const name of ["pointerdown", "pointerup", "keydown"]) window.addEventListener(name, noteEngaged, true);
+
+  const routeOf = (path) => {
+    const p = String(path == null ? "/" : path);
+    return (p.startsWith("/") ? p : "/" + p).slice(0, 512);
+  };
+  let route = routeOf(b.route || frag.get("r") || "/");
 
   window.addEventListener("message", (ev) => {
     const m = ev.data;
-    if (!m || typeof m !== "object" || m.dougbotAppHost !== 1 || m.token !== token) return;
+    if (ev.source !== parent || !m || typeof m !== "object" || m.dougbotAppHost !== 1 || m.token !== token) return;
     if (m.type === "theme" && (m.theme === "light" || m.theme === "dark")) {
       document.documentElement.dataset.theme = m.theme;
-      for (const fn of themeListeners) {
-        try { fn(m.theme); } catch {}
-      }
+      call(themeListeners, m.theme);
+      return;
+    }
+    if (m.type === "route" && typeof m.path === "string") {
+      route = routeOf(m.path);
+      call(routeListeners, route);
+      return;
+    }
+    if (m.type === "event" && m.event && typeof m.event.collection === "string") {
+      const fns = changeListeners.get(m.event.collection);
+      if (fns) call(fns, { collection: m.event.collection });
       return;
     }
     if (m.type === "rpc:res" && typeof m.id === "string") {
       const entry = pending.get(m.id);
       if (!entry) return;
       pending.delete(m.id);
-      if (m.ok) entry.resolve(m.result);
-      else entry.reject(new Error((m.error && m.error.message) || "RPC failed"));
+      if (m.ok) return entry.resolve(m.result);
+      const failed = new Error((m.error && m.error.message) || "RPC failed");
+      failed.code = (m.error && m.error.code) || "rpc_error";
+      entry.reject(failed);
     }
   });
 
@@ -74,23 +143,77 @@ const BRIDGE_JS = `(() => {
     const engaged = Date.now() - lastEngaged < 10000;
     pending.set(id, { resolve, reject });
     try {
-      parent.postMessage({ dougbotApp: 1, token, type: "rpc", id, method, params: params || {}, engaged }, "*");
+      post({ type: "rpc", id, method, params: params || {}, engaged });
     } catch (e) {
       pending.delete(id);
       reject(e);
     }
   });
 
+  // The version each record was last seen at: an update that names none is made over what the page shows.
+  const versions = new Map();
+  const seen = (name, record) => {
+    if (record && typeof record.id === "string" && typeof record.version === "number") {
+      if (versions.size > 5000) versions.clear();
+      versions.set(name + "/" + record.id, record.version);
+    }
+    return record;
+  };
+  const versionGiven = (v) => (typeof v === "number" ? v : v && typeof v.ifVersion === "number" ? v.ifVersion : undefined);
+  const collection = (raw) => {
+    const name = String(raw);
+    const at = (extra) => ({ ...extra, collection: name });
+    const self = Object.freeze({
+      name,
+      list: (query) => rpc("doug/db/list", at(query)).then((r) => { for (const x of (r && r.records) || []) seen(name, x); return r; }),
+      get: (id) => rpc("doug/db/get", at({ id })).then((r) => seen(name, r)),
+      create: (data) => rpc("doug/db/create", at({ data })).then((r) => seen(name, r)),
+      update: async (id, data, version) => {
+        const ifVersion = versionGiven(version) ?? versions.get(name + "/" + id) ?? (await self.get(id)).version;
+        return seen(name, await rpc("doug/db/update", at({ id, data, ifVersion })));
+      },
+      delete: (id, version) => rpc("doug/db/delete", at({ id, ifVersion: versionGiven(version) })).then((r) => { versions.delete(name + "/" + id); return r; }),
+      aggregate: (query) => rpc("doug/db/aggregate", at(query)),
+      onChange(fn) {
+        if (typeof fn !== "function") return () => {};
+        let fns = changeListeners.get(name);
+        if (!fns) {
+          changeListeners.set(name, (fns = new Set()));
+          rpc("doug/db/subscribe", at({})).catch(() => {});
+        }
+        fns.add(fn);
+        return () => {
+          if (!fns.delete(fn) || fns.size > 0 || changeListeners.get(name) !== fns) return;
+          changeListeners.delete(name);
+          rpc("doug/db/unsubscribe", at({})).catch(() => {});
+        };
+      },
+    });
+    return self;
+  };
+
+  const person = (p) => (p && typeof p === "object" ? p : null);
+  const go = (method) => (path) => {
+    route = routeOf(path);
+    call(routeListeners, route);
+    return rpc(method, { path: route }).then(() => route);
+  };
+  const base64 = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
   const api = Object.freeze({
     appId: String(b.appId || ""),
-    locale: String(b.locale || "en"),
+    env: b.env === "live" ? "live" : "draft",
+    locale,
+    libs: Object.freeze(Array.isArray(b.libs) ? b.libs.map(String) : []),
     get theme() { return document.documentElement.dataset.theme === "dark" ? "dark" : "light"; },
-    onTheme(fn) {
-      if (typeof fn === "function") themeListeners.add(fn);
-      return () => themeListeners.delete(fn);
-    },
+    onTheme: (fn) => listen(themeListeners, fn),
     ready() {
-      try { parent.postMessage({ dougbotApp: 1, token, type: "ready" }, "*"); } catch {}
+      try { post({ type: "ready" }); } catch {}
     },
     state: Object.freeze({
       get: (key) => rpc("dougbot/state/get", { key }).then((r) => (r ? r.value : null)),
@@ -101,9 +224,59 @@ const BRIDGE_JS = `(() => {
       list: () => rpc("dougbot/connectors/list", {}).then((r) => (r && Array.isArray(r.connectors) ? r.connectors : [])),
       call: (connector, tool, args) => rpc("dougbot/connectors/call", { connector, tool, args: args || {} }),
     }),
+    db: Object.freeze({ collection }),
+    auth: Object.freeze({
+      user: () => rpc("doug/auth/me", {}).then(person),
+      signIn: () => rpc("doug/auth/signIn", {}).then((p) => { const user = person(p); call(authListeners, user); return user; }),
+      signOut: () => rpc("doug/auth/signOut", {}).then(() => { call(authListeners, null); }),
+      onChange: (fn) => listen(authListeners, fn),
+    }),
+    route: Object.freeze({
+      get: () => route,
+      set: go("doug/route/set"),
+      push: go("doug/route/push"),
+      replace: go("doug/route/replace"),
+      onChange: (fn) => listen(routeListeners, fn),
+    }),
+    async download(filename, content, mimeType) {
+      const text = typeof content === "string";
+      const blob = text || content instanceof Blob ? content : new Blob([content]);
+      return rpc("doug/download", {
+        filename: String(filename || "file"),
+        content: text ? content : await base64(blob),
+        encoding: text ? "text" : "base64",
+        mimeType: String(mimeType || (text ? "text/plain" : blob.type) || "application/octet-stream"),
+      });
+    },
+    agent: Object.freeze({
+      trigger: (action, payload) => rpc("doug/agent/trigger", { action: String(action), payload: payload ?? null }),
+      propose: (ask) => rpc("doug/agent/propose", {
+        text: String((ask && ask.text) || "").slice(0, 2000),
+        ...(ask && ask.recordId ? { recordId: String(ask.recordId) } : {}),
+      }),
+    }),
+  });
+  for (const name of ["doug", "dougbot"]) Object.defineProperty(window, name, { value: api, enumerable: true, configurable: false });
+
+  // The app's own failures, so whoever made it can have them fixed: short, few, and with what looks private taken out.
+  let told = 0;
+  const clean = (text, limit) => String(text || "")
+    .slice(0, limit * 2)
+    .replace(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/g, "[email]")
+    .replace(/(?:https?|blob|data):[^\\s)]+/g, "[url]")
+    .replace(/[A-Za-z0-9_-]{32,}/g, "[value]")
+    .slice(0, limit);
+  const tell = (message, stack) => {
+    if (told >= 10) return;
+    told += 1;
+    rpc("doug/error", { message: clean(message, 512) || "Error", stack: clean(stack, 2048) || null }).catch(() => {});
+  };
+  window.addEventListener("error", (ev) => { if (ev.message) tell(ev.message, ev.error && ev.error.stack); });
+  window.addEventListener("unhandledrejection", (ev) => {
+    const why = ev.reason;
+    tell((why && why.message) || why, why && why.stack);
   });
 
-  Object.defineProperty(window, "dougbot", { value: api, enumerable: true, configurable: false });
   if (!window.agentes) {
     const listeners = new Set();
     let localState = {};
@@ -125,12 +298,39 @@ const BRIDGE_JS = `(() => {
   }
 })();`;
 
-/** Builds the complete sandboxed HTML document for an installed Mini-App iframe. */
-export function localAppPage(html: string, host: LocalAppHostConfig): string {
-  const { fontFace, ...boot } = host;
+function appPage(html: string, boot: object, options: { fontFace?: string; libs?: AppLibrary[]; libBaseUrl?: string }) {
+  const { fontFace, libs = [], libBaseUrl } = options;
   const json = JSON.stringify(boot).replace(/</g, "\\u003c");
-  const head = `<meta name="viewport" content="width=device-width,initial-scale=1"><style>${fontFace ?? ""}${THEME_CSS}</style><script>window.__dougbotBoot=${json};</script><script>${BRIDGE_JS}</script>`;
-  return isolatedPage(html, head);
+  // The SDK first, then the libraries: their own failure to load is one the app's maker hears about.
+  const shelf = libBaseUrl ? appLibraryTags(libs, libBaseUrl) : "";
+  const head = `<meta name="viewport" content="width=device-width,initial-scale=1"><style>${fontFace ?? ""}${THEME_CSS}</style><script>window.__dougbotBoot=${json};</script><script>${BRIDGE_JS}</script>${shelf}`;
+  return isolatedPage(html, head, libBaseUrl ? appPageCsp(libBaseUrl) : undefined);
+}
+
+/**
+ * Builds the complete sandboxed HTML document for an installed Mini-App iframe. `libs` (the manifest's) come from
+ * `libBaseUrl`, this server's `/_doug/lib`: without it the page gets none.
+ */
+export function localAppPage(html: string, host: LocalAppHostConfig): string {
+  const { fontFace, libBaseUrl, ...boot } = host;
+  return appPage(html, boot, { fontFace, libs: host.libs, libBaseUrl });
+}
+
+/**
+ * The same document as a published app's frame is served it. The token, the theme, the language and the path belong to
+ * one visit, so they come in the frame address's fragment (`hostedAppFrameHash`), and the page itself is the release's.
+ */
+export function hostedAppPage(
+  html: string,
+  app: { appId: string; libs?: AppLibrary[]; libBaseUrl: string; fontFace?: string },
+): string {
+  const { appId, libs = [], libBaseUrl, fontFace } = app;
+  return appPage(html, { appId, env: "live", libs }, { fontFace, libs, libBaseUrl });
+}
+
+/** What the frame's address carries after `#` (read by the SDK above). */
+export function hostedAppFrameHash(visit: { token: string; theme: "light" | "dark"; locale: string; route: string }) {
+  return new URLSearchParams({ t: visit.token, theme: visit.theme, l: visit.locale, r: visit.route }).toString();
 }
 
 /** Validates and parses a `postMessage` payload from a Mini-App sandboxed iframe matching `token`. */

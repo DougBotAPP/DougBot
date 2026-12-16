@@ -569,12 +569,12 @@ engines and charges the hour's price by the recording's length. The agent's What
   hedge; the installation's own chain keeps its hedge). It answers `{ text, engine, model, seconds }`; `{ text: null }`, charged nothing, when every
   engine refused the recording; 503 `speech_unavailable` when none could answer. `GET services` gives `speech` the
   first engine's hourly cost and model, which the installation's `wallet` engine records its costs by.
-- **`POST speech/speak`** `{ text, voice?, model? }`: at most `VOICE_OUT_MAX_CHARS`, only the default voice or one of
-  the relay's account's, only the two models the adapter uses; the MP3 back, charged by the character at
+- **`POST speech/speak`** `{ text, voice?, model? }`: at most `VOICE_OUT_MAX_CHARS`, only the recommended voices
+  (`RECOMMENDED_VOICES`, addendum 2026-12-16), only the models the adapter uses; the MP3 back, charged by the character at
   `VOICE_OUT_NANO_USD_PER_CHAR` (ElevenLabs' list price, the higher of the figures it publishes). A note's price is
   known before it is made, so that price is held against the wallet from before the voice is asked until the note's
   charge is written (§6): notes at once never spend the same credits. On a relay server
-  the number's voice list is the default voice alone.
+  the number's voice list is those recommended voices, each with its sample (`GET speech/voices/{voice}/preview`, free).
 - Both have a limit per installation besides the relay's (`WALLET_SPEECH_LIMITS`), and 404 `service_off` without the
   engines or the key.
 - Whether a workspace has speech is a question about that workspace: `SpeechSettings.availableFor(orgId)` and
@@ -931,3 +931,17 @@ changes on a `direct` server: each router's slot is filled only there (`walletRe
 
 The take over's tickets live in the relay's memory, as GPT-Live's sideband does (§8.3): on more than one replica, a
 ticket works only where it was issued.
+
+## Addendum 2026-12-15: DougBot's meeting bot through the relay
+
+Free like the GIFs, and said beside them in `GET services` (`capabilities.meetings`): a Google Meet call of a server
+whose own bot has no Google account is joined by DougBot's (`meetings/sessions/*`, `WALLET_RELAY_MEETINGS` at once).
+What crosses, what is kept and the limits are in docs/adr/doug-0126-meeting-bot.md, addendum 2026-12-15.
+
+## Addendum 2026-12-16: the wallet's voice notes have voices to pick from
+
+An installation paid by the wallet had one voice, and the relay accepted by id any voice of its own account, the people
+cloned there included. Now both sides read one list, the recommended voices of docs/adr/doug-0004-whatsapp-bridge.md
+(addendum 2026-12-16): the installation offers them, the relay speaks and plays samples of them and refuses any other
+(`unknown_voice`). The default an installation not updated yet still sends is spoken in today's default, so its notes
+sound natural before it updates. The price per character is the same.

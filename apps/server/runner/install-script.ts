@@ -145,7 +145,7 @@ export const CHROMIUM_DESKTOP_ENTRY = "/usr/local/share/applications/chromium.de
  * (docs/adr/doug-0108-contained-runner-everywhere.md); apt only, the others are named. On a Mac only the coding CLIs,
  * for the person running it, in ~/.local/bin (the runner's PATH there has it, login-path.ts): no root.
  */
-export const REQUIREMENTS = ["browser", "desktop", "claude", "codex", "box"] as const;
+export const REQUIREMENTS = ["browser", "desktop", "claude", "codex", "opencode", "antigravity", "box"] as const;
 export type Requirement = (typeof REQUIREMENTS)[number];
 /** Anthropic's installer for Claude Code (it checks what it downloads against its own manifest). */
 export const CLAUDE_INSTALL_URL = "https://claude.ai/install.sh";
@@ -158,6 +158,90 @@ export const CLAUDE_EXE = "/usr/local/bin/claude";
  */
 export const CODEX_RELEASES = "https://github.com/openai/codex/releases/latest/download";
 export const CODEX_EXE = "/usr/local/bin/codex";
+/**
+ * OpenCode's CLI, pinned: its release's single binary for this processor, checked against the SHA-256 here. Its own
+ * installer only brings OpenCode 1 and edits the shell's files.
+ */
+export const OPENCODE_INSTALL_VERSION = "2.5.1";
+export const OPENCODE_RELEASES = `https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_INSTALL_VERSION}`;
+export const OPENCODE_SHA256 = {
+  "linux-x64.tar.gz": "44fb9fb3de611c98ea42a1f5b5fc016952044f69afafd392b86f867b64291def",
+  "linux-x64-musl.tar.gz": "f63eb18f629813fa5a79585c054964bbb85d28423a70ca2602d1949b43c16ed2",
+  "linux-arm64.tar.gz": "6afc1b953127381518082622e338aec53d4f11f4840d99c3123e3b8845f23372",
+  "linux-arm64-musl.tar.gz": "befa94dd732dbb13cfc10c01bb5c84cba25885ee82b4fa8edf656d6958ff96d7",
+  "darwin-arm64.zip": "f24bb17c7176a9064827b5098d953583aed4df89b01432ae99abfe3e6068e5ca",
+  "darwin-x64-baseline.zip": "7229c7d222331360dd647ec8adb158866a53f7ee8918dfecff12e72f1ca4b437",
+} as const;
+export const OPENCODE_EXE = "/usr/local/bin/opencode";
+/** Google's installer for the Antigravity CLI (`agy`), which checks what it downloads against its own manifest. */
+export const AGY_INSTALL_URL = "https://antigravity.google/cli/install.sh";
+export const AGY_EXE = "/usr/local/bin/agy";
+export const AGY_PROFILE_NAME = "dougbot-agy";
+/**
+ * The Antigravity CLI alone may make a user namespace, which its terminal sandbox is made of; shaped as Ubuntu's own
+ * profiles (`PASTA_PROFILE`). Without it there, agy asks before every command and a turn ends with no answer.
+ */
+export const AGY_PROFILE = `# DougBot: the Antigravity CLI's terminal sandbox needs to make a user namespace.
+# Only agy; kernel.apparmor_restrict_unprivileged_userns stays as it is.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile ${AGY_PROFILE_NAME} ${AGY_EXE} flags=(unconfined) {
+  userns,
+  include if exists <local/${AGY_PROFILE_NAME}>
+}
+`;
+
+/**
+ * `opencode_to FILE` and `agy_to FILE`: each CLI put at FILE, whole or not at all. The one text of the computers'
+ * installer (`install_opencode`, `install_antigravity`) and of an install from the apps (`cli-install.ts`), which
+ * bring `download URL FILE` and `sha256 FILE`. POSIX sh. Google's installer also writes to the shell's files of its
+ * HOME, so it runs in one that is thrown away.
+ */
+export const CLI_TO_SH = `opencode_to() {
+  case "$(uname -m)" in
+    x86_64 | amd64) OC=x64 ;;
+    aarch64 | arm64) OC=arm64 ;;
+    *) echo "OpenCode has no build for $(uname -m)" >&2; return 1 ;;
+  esac
+  if [ "$(uname -s)" = Darwin ]; then
+    [ "$OC" = arm64 ] || OC=x64-baseline
+    OC=darwin-$OC.zip
+  elif ls /lib/ld-musl-* >/dev/null 2>&1; then
+    OC=linux-$OC-musl.tar.gz
+  else
+    OC=linux-$OC.tar.gz
+  fi
+  case "$OC" in
+${Object.entries(OPENCODE_SHA256)
+  .map(([asset, sha]) => `    ${asset}) OC_SUM=${sha} ;;`)
+  .join("\n")}
+  esac
+  OCD=$(mktemp -d) || return 1
+  if download "${OPENCODE_RELEASES}/opencode-$OC" "$OCD/archive" &&
+    { [ "$(sha256 "$OCD/archive")" = "$OC_SUM" ] ||
+      { echo "OpenCode's download doesn't match its checksum" >&2; false; }; } &&
+    case "$OC" in
+      *.zip) unzip -q "$OCD/archive" opencode -d "$OCD" ;;
+      *) tar --no-same-owner -xzf "$OCD/archive" -C "$OCD" opencode ;;
+    esac && mkdir -p "\${1%/*}" && cp "$OCD/opencode" "$1.new" && chmod 755 "$1.new" && mv -f "$1.new" "$1"; then
+    rm -rf "$OCD"
+    return 0
+  fi
+  rm -rf "$OCD" "$1.new"
+  return 1
+}
+agy_to() {
+  AGD=$(mktemp -d) || return 1
+  if download "${AGY_INSTALL_URL}" "$AGD/install.sh" && mkdir -p "$AGD/bin" "\${1%/*}" &&
+    HOME="$AGD" bash "$AGD/install.sh" --dir "$AGD/bin" && [ -x "$AGD/bin/agy" ] &&
+    cp "$AGD/bin/agy" "$1.new" && chmod 755 "$1.new" && mv -f "$1.new" "$1"; then
+    rm -rf "$AGD"
+    return 0
+  fi
+  rm -rf "$AGD" "$1.new"
+  return 1
+}`;
 
 /**
  * The installer served at `GET /api/machines/install.sh`:
@@ -220,8 +304,8 @@ export const CODEX_EXE = "/usr/local/bin/codex";
  * that user, its agents sharing it. `--requirements LIST` (alone, as root on
  * Linux) installs only what the agents need of `REQUIREMENTS` and stops: the
  * browser (`get_chrome`; on Linux on ARM Debian's Chromium, else Ubuntu's
- * snap), the packages for their screens, and Claude Code and Codex in
- * /usr/local/bin.
+ * snap), the packages for their screens, and Claude Code, Codex, OpenCode and
+ * the Antigravity CLI (Gemini plans) in /usr/local/bin.
  *
  * `--link CODE` (any mode, baked in by `/i/<code>`, so `curl -fsSL <publicUrl>/i/<code> | sh` takes no arguments)
  * connects with a connect link's code instead (`agentes-runner pair --link`): the link's maker lets this computer
@@ -268,6 +352,10 @@ CLAUDE_INSTALL_URL=${shQuote(CLAUDE_INSTALL_URL)}
 CLAUDE_EXE=${shQuote(CLAUDE_EXE)}
 CODEX_RELEASES=${shQuote(CODEX_RELEASES)}
 CODEX_EXE=${shQuote(CODEX_EXE)}
+OPENCODE_EXE=${shQuote(OPENCODE_EXE)}
+AGY_EXE=${shQuote(AGY_EXE)}
+AGY_PROFILE_NAME=${shQuote(AGY_PROFILE_NAME)}
+AGY_PROFILE=${shQuote(AGY_PROFILE)}
 CHROMIUM_DESKTOP=${shQuote(CHROMIUM_DESKTOP_ENTRY)}
 CHROMIUM_NEEDED=${shQuote(CHROMIUM_NEEDED)}
 CHROME_KEY_URL=${shQuote(GOOGLE_APT.key)}
@@ -763,6 +851,27 @@ box_apparmor() {
   t_warn "No box for the agents: AppArmor keeps pasta from making a user namespace here, and its profile couldn't be loaded"
 }
 
+# The same for the Antigravity CLI, whose terminal sandbox is a user namespace: without one it asks before every
+# command, which no turn can answer. Done too where the CLI was there already. A profile of the computer's own that
+# names it is left to it.
+agy_apparmor() {
+  AA=""
+  if [ -r "$APPARMOR_USERNS" ]; then read -r AA < "$APPARMOR_USERNS" || :; fi
+  if [ "$AA" != 1 ] || [ ! -x "$AGY_EXE" ]; then return 0; fi
+  OURS="$APPARMOR_DIR/$AGY_PROFILE_NAME"
+  for F in "$APPARMOR_DIR"/*; do
+    if [ -f "$F" ] && [ "$F" != "$OURS" ] && grep -Fq "$AGY_EXE" "$F"; then return 0; fi
+  done
+  if command -v apparmor_parser >/dev/null 2>&1 && printf '%s' "$AGY_PROFILE" > "$OURS"; then
+    if apparmor_parser -r "$OURS"; then
+      t_step "AppArmor lets the Antigravity CLI make its sandbox: $OURS"
+      return 0
+    fi
+    rm -f "$OURS"
+  fi
+  t_warn "AppArmor keeps the Antigravity CLI from making its sandbox here, so agents on a Gemini plan may not answer: its profile couldn't be loaded"
+}
+
 # --requirements' box: what a user's runner is boxed with (docs/adr/doug-0108-contained-runner-everywhere.md). Where
 # apt has no one of them (Ubuntu 22.04 has no passt) the runner keeps the CLIs' own sandboxes, and says so.
 box_packages() {
@@ -852,6 +961,14 @@ install_codex() {
   return 1
 }
 
+# OpenCode and Google's Antigravity CLI for every user, each one binary copied to the agents' PATH; on a Mac, for this
+# user, in ~/.local/bin.
+${CLI_TO_SH}
+install_opencode() { opencode_to "$OPENCODE_EXE"; }
+install_antigravity() {
+  command -v bash >/dev/null 2>&1 && agy_to "$AGY_EXE"
+}
+
 # Whether $1 at $2 is whole: a Codex that is a lone file with no codex-code-mode-host beside it (what this installed
 # before) can't run code mode, so it is installed again. A Codex that is a link (this installer's, OpenAI's, npm's) is
 # kept, as is Claude Code.
@@ -859,10 +976,18 @@ cli_whole() {
   [ "$1" != codex ] || [ -L "$2" ] || [ -x "\${2%/*}/codex-code-mode-host" ]
 }
 
-# $1 (claude or codex) at $2, named $3: kept when it is there whole (it updates itself), else installed with install_$1.
+# The version of the CLI at $1, its temporary files thrown away: OpenCode's /tmp/opencode, made by root here, would be
+# one the agents' users can't write to.
+cli_version() {
+  CVD=$(mktemp -d)
+  TMPDIR="$CVD" "$1" --version 2>/dev/null | head -n 1 | sed 's/^[^0-9]*//; s/ .*//'
+  rm -rf "$CVD"
+}
+
+# $1 (a requirement's name) at $2, named $3: kept when it is there whole (it updates itself), else installed with install_$1.
 get_cli() {
   if [ -x "$2" ] && cli_whole "$1" "$2"; then
-    t_step "$3 $("$2" --version 2>/dev/null | head -n 1 | sed 's/^[^0-9]*//; s/ .*//')"
+    t_step "$3 $(cli_version "$2")"
     return 0
   fi
   WHAT="Installing $3"
@@ -872,16 +997,17 @@ get_cli() {
     t_warn "Installing $3 failed: run this again, or install it yourself"
     return 0
   fi
-  t_step "$3 $("$2" --version 2>/dev/null | head -n 1 | sed 's/^[^0-9]*//; s/ .*//'), in $2"
+  t_step "$3 $(cli_version "$2"), in $2"
 }
 
 # --requirements: only what the agents need that was asked for, as root on Linux, then stop. The self-host setup runs
-# it for the requirements the person said yes to. On a Mac: Claude Code and Codex alone, for this user, in ~/.local/bin.
+# it for the requirements the person said yes to. On a Mac: the coding CLIs alone, for this user, in ~/.local/bin.
 install_requirements() {
   MAC_CLIS=0
   if [ "$(uname -s)" = Darwin ]; then
     MAC_CLIS=1
     CLAUDE_EXE="$HOME/.local/bin/claude" CODEX_EXE="$HOME/.local/bin/codex"
+    OPENCODE_EXE="$HOME/.local/bin/opencode" AGY_EXE="$HOME/.local/bin/agy"
   else
     [ "$(id -u)" -eq 0 ] || die "--requirements installs packages: run it as root"
     [ "$(uname -s)" = Linux ] || die "--requirements is for Linux"
@@ -894,10 +1020,10 @@ install_requirements() {
   done
   for R in $R_LIST; do
     case "$R" in
-      browser | desktop | box) [ "$MAC_CLIS" = 0 ] || die "--requirements on a Mac takes claude and codex: not $R" ;;
+      browser | desktop | box) [ "$MAC_CLIS" = 0 ] || die "--requirements on a Mac takes claude, codex, opencode and antigravity: not $R" ;;
     esac
     case "$R" in
-      browser | claude | codex | box) ;;
+      browser | claude | codex | opencode | antigravity | box) ;;
       desktop) DESKTOP=1 ;;
       *) die "--requirements takes ${REQUIREMENTS.join(", ")}: not $R" ;;
     esac
@@ -910,6 +1036,11 @@ install_requirements() {
       box) box_packages ;;
       claude) get_cli claude "$CLAUDE_EXE" "Claude Code" ;;
       codex) get_cli codex "$CODEX_EXE" Codex ;;
+      opencode) get_cli opencode "$OPENCODE_EXE" OpenCode ;;
+      antigravity)
+        get_cli antigravity "$AGY_EXE" "Antigravity CLI"
+        agy_apparmor
+        ;;
     esac
   done
   t_gap

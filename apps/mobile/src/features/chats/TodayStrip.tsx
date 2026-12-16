@@ -13,6 +13,7 @@ import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { PAGE_X, TOUCH } from "@/ui/rhythm";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { QuickDecisions } from "../activity/QuickDecisions";
 import { useClientChanges, useDecisions } from "../activity/useDecisions";
 import { AddWidgetSheet } from "../home/AddWidgetSheet";
 import { useHomeWidgets } from "../home/useHomeWidgets";
@@ -162,6 +163,7 @@ export function TodayStrip() {
           ) : null}
         </GlassCard>
       </Animated.View>
+      {shown.includes("decisions") ? <QuickDecisions compact meetingOnly={!open} /> : null}
       <AddWidgetSheet
         open={choosing}
         onClose={() => setChoosing(false)}

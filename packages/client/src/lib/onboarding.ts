@@ -95,6 +95,7 @@ export function railStepAt(f: {
 export interface RailFunnel {
   thinks: boolean | undefined;
   passed: OnboardingStepId | string | undefined;
+  localOnly?: boolean;
 }
 
 /**
@@ -129,7 +130,7 @@ export function railState(f: {
   const hasPlanStep =
     waitsForPlan || (funnel !== null && (passed === plan || (passed > plan && Boolean(f.billingUrl))));
   // Inviting people ends a team's rail on the web, never a personal workspace's nor the phone's.
-  const people = funnel !== null && !personal;
+  const people = funnel !== null && !personal && !funnel.localOnly;
   const steps = funnel
     ? railSteps({ plan: hasPlanStep, ai: true, personal, people })
     : railSteps({ plan: waitsForPlan, ai: false, personal: false });
@@ -145,7 +146,7 @@ export function railState(f: {
           personal: funnel !== null && personal,
           ai: funnel !== null,
           // Every agent thinks, or a team left its AI step for later ("ai").
-          thinks: funnel?.thinks === true || (people && passed >= stepIndex("ai")),
+          thinks: funnel?.thinks === true || (!personal && passed >= stepIndex("ai")),
           people,
           invited: passed >= stepIndex("team"),
         });

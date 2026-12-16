@@ -1,3 +1,5 @@
+import type { OpeningPick } from "@dougbot/ui/blocks/spec";
+import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import {
   hashKey,
   type InfiniteData,
@@ -2028,6 +2030,7 @@ const orNothing = <T>(ask: Promise<T>): Promise<T | null> =>
 export const useMessageCard = (orgId: string, messageId: string) => {
   const api = useApi();
   return useQuery({
+    enabled: Boolean(messageId),
     queryKey: keys.messageCard(orgId, messageId),
     queryFn: () => orNothing(api.chat.messageCard(orgId, messageId)),
     staleTime: 60_000,
@@ -2074,6 +2077,7 @@ export function useAddChannelMember(orgId: string) {
  * from there too, or it would stay "sending…" next to the real one.
  */
 export function cacheMessage(qc: ReturnType<typeof useQueryClient>, orgId: string, message: Message) {
+  strategiesMoved(qc, orgId, message.actions ?? []);
   const channelKey = keys.messages(orgId, message.channelId);
   const key = message.threadId ? keys.thread(orgId, message.channelId, message.threadId) : channelKey;
   const withoutLocal = (list: Message[] | undefined) =>
@@ -2663,8 +2667,10 @@ export function useSendVoice(
       language: string | null;
       meta?: Record<string, unknown>;
       text?: string;
+      /** The voice eraser (ADR 0100, addendum 2026-12-15): the words read back and the facts put right. */
+      review?: { said: string; fixes: VoiceFix[] } | null;
     }): Promise<boolean> => {
-      const { blob, durationMs, peaks, threadId, replyTo, language, meta } = input;
+      const { blob, durationMs, peaks, threadId, replyTo, language, meta, review } = input;
       const text = input.text?.trim() ?? "";
       const attachments = artifactRefs(meta).map((r) => r.id);
       const clientId = newClientId();
@@ -2702,6 +2708,7 @@ export function useSendVoice(
             language,
             ...(text ? { text } : {}),
             ...(attachments.length > 0 ? { attachments } : {}),
+            ...(review ? { review } : {}),
           });
           waiting(false);
           return true;
@@ -4232,6 +4239,13 @@ export function cacheMessageActions(
     if (!list.some((m) => m && m.id === messageId)) return data;
     return list.map((m) => (m.id === messageId ? { ...m, actions } : m));
   });
+  strategiesMoved(qc, orgId, actions);
+}
+
+/** A strategy swapped or undone: every card that says which one holds reads it again. */
+function strategiesMoved(qc: ReturnType<typeof useQueryClient>, orgId: string, actions: AgentAction[]) {
+  if (actions.some((a) => a.kind === "strategy.changed"))
+    void qc.invalidateQueries({ queryKey: keys.strategies(orgId) });
 }
 
 /**
@@ -4292,6 +4306,7 @@ function cacheOneAction(qc: ReturnType<typeof useQueryClient>, orgId: string, ch
         : m,
     );
   });
+  strategiesMoved(qc, orgId, [action]);
 }
 
 /**
@@ -4327,6 +4342,18 @@ export function useCorrectMessage(orgId: string) {
   const api = useApi();
   return useMutation({
     mutationFn: ({ messageId, body }: { messageId: string; body: string }) => api.chat.correct(orgId, messageId, body),
+  });
+}
+
+/** "Faça assim daqui pra frente": a correction kept for this conversation or one kind of work. */
+export function useKeepCorrection(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ messageId, ...input }: { messageId: string } & Parameters<typeof api.chat.keepCorrection>[2]) =>
+      api.chat.keepCorrection(orgId, messageId, input),
+    // The rule shows among the workspace's memories right away.
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.orgMemories(orgId) }),
   });
 }
 
@@ -4443,6 +4470,7 @@ export function useMemoryAction(orgId: string, agentId: string) {
         qc.invalidateQueries({ queryKey: keys.memory(orgId, agentId) }),
         qc.invalidateQueries({ queryKey: keys.orgMemories(orgId) }),
         qc.invalidateQueries({ queryKey: keys.teamMemories(orgId) }),
+        qc.invalidateQueries({ queryKey: keys.strategies(orgId) }),
       ]),
   });
 }
@@ -4451,6 +4479,19 @@ export function useMemoryAction(orgId: string, agentId: string) {
 export const useTeamMemories = (orgId: string) => {
   const api = useApi();
   return useQuery({ queryKey: keys.teamMemories(orgId), queryFn: () => api.memory.listTeam(orgId) });
+};
+
+/**
+ * Each client's strategy as it stands now (docs/adr/doug-0173-strategy-in-force.md). Its cards draw from what their
+ * message carries and only learn here that another took its place.
+ */
+export const useStrategies = (orgId: string) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.strategies(orgId),
+    queryFn: () => api.memory.strategies(orgId),
+    meta: { quiet: true },
+  });
 };
 
 export const useProposals = (orgId: string) => {
@@ -4743,8 +4784,8 @@ export const useKeepBlock = (orgId: string, id: string) => {
 export const useBlockReply = (orgId: string, id: string) => {
   const api = useApi();
   return useMutation({
-    mutationFn: ({ text, clientId }: { text: string; clientId: string }) =>
-      api.artifacts.reply(orgId, id, text, clientId),
+    mutationFn: ({ text, clientId, opening }: { text: string; clientId: string; opening?: OpeningPick }) =>
+      api.artifacts.reply(orgId, id, text, clientId, opening),
   });
 };
 
@@ -4941,12 +4982,66 @@ export function useBlockValues(orgId: string, id: string, version: number) {
   };
 }
 
+/**
+ * Exports a block's continuous carousel (`panorama`) as numbered slides in its conversation; the block's state comes
+ * back with their ids, so every app offers them at once. Errors are the caller's to say.
+ */
+export function useExportPanorama(orgId: string, id: string, version: number) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.artifacts.exportPanorama(orgId, id, version, name),
+    meta: { silent: true },
+    onSuccess: (res) => {
+      qc.setQueryData<BlockState>(keys.blockState(orgId, id, version), (old) => newerBlockState(old, res.block));
+      void qc.invalidateQueries({ queryKey: keys.artifacts(orgId) });
+    },
+  });
+}
+
 export const useArtifactVersions = (orgId: string, id: string | null) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.artifactVersions(orgId, id ?? ""),
     queryFn: () => api.artifacts.versions(orgId, id ?? ""),
     enabled: Boolean(id),
+  });
+};
+
+/** A file's approved versions (docs/adr/doug-0195-delivery-kit.md); empty from an API without them. */
+export const useDeliveryApprovals = (orgId: string, id: string | null) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.deliveryApprovals(orgId, id ?? ""),
+    queryFn: () => api.artifacts.approvals?.(orgId, id ?? "") ?? Promise.resolve([]),
+    enabled: Boolean(id) && Boolean(api.artifacts.approvals),
+  });
+};
+
+/** Approve a version, or take its approval back; the file's approvals and its conversation's kit read again. */
+export function useApproveDelivery(orgId: string, id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { version: number; approved: boolean }) => {
+      if (!api.artifacts.approve) throw new Error("approvals unavailable");
+      return api.artifacts.approve(orgId, id, input.version, input.approved);
+    },
+    onSuccess: (approvals) => {
+      qc.setQueryData(keys.deliveryApprovals(orgId, id), approvals);
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "artifacts", "approved-deliveries"] });
+    },
+  });
+}
+
+/** A conversation's approved versions, for "Baixar aprovados"; null while there is no channel or no API for it. */
+export const useApprovedDeliveries = (orgId: string, channelId: string | null) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.approvedDeliveries(orgId, channelId ?? ""),
+    queryFn: () =>
+      api.artifacts.approvedDeliveries?.(orgId, channelId ?? "") ?? Promise.resolve({ conversation: null, items: [] }),
+    enabled: Boolean(channelId) && Boolean(api.artifacts.approvedDeliveries),
   });
 };
 

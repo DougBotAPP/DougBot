@@ -13,6 +13,7 @@ export type WhatsAppChatFilter =
   | "needs_person"
   | "unread"
   | "awaiting_reply"
+  | "ignored"
   | "groups"
   | "clients";
 
@@ -146,6 +147,7 @@ export interface WhatsAppAccount {
   needsPersonCount?: number;
   /** Conversations with a pending reply suggestion on this number. Absent on older servers. */
   suggestionsCount?: number;
+  ignoredCount?: number;
   /** The person is on its list. */
   mine: boolean;
   /** The person may change or remove it. */
@@ -193,6 +195,7 @@ export interface WhatsAppChat {
   /** Outside text; empty until WhatsApp tells one. */
   name: string;
   group: boolean;
+  ignored?: boolean;
   lastAt: string | null;
   lastText: string;
   lastKind: string;
@@ -247,6 +250,26 @@ export type WhatsAppChatAgent = "on" | "quiet" | "off" | "person";
 
 export type WhatsAppMessageStatus = "received" | "sent" | "delivered" | "read" | "failed";
 
+/** One person mentioned with @ in a WhatsApp message, resolved with their known name. */
+export interface WhatsAppMessageMention {
+  jid: string;
+  phone: string | null;
+  name: string;
+  isMe: boolean;
+}
+
+/** A file attachment that previously passed through any conversation on this WhatsApp number. */
+export interface WhatsAppAccountFile {
+  messageId: string;
+  chatId: string;
+  chatName: string;
+  kind: "image" | "video" | "audio" | "document";
+  fileName: string | null;
+  mimeType: string;
+  caption: string;
+  at: string;
+}
+
 export interface WhatsAppMessage {
   id: string;
   chatId: string;
@@ -278,6 +301,8 @@ export interface WhatsAppMessage {
   quote?: WhatsAppQuote | null;
   /** Reactions on it, each emoji once, the most given first; `mine`: the number gave it. Absent on older servers. */
   reactions?: { emoji: string; count: number; mine: boolean }[];
+  /** People mentioned with @ in this message. Absent on older servers. */
+  mentions?: WhatsAppMessageMention[];
   /** A photo's or a video's size, to draw its box before it loads. Absent on older servers. */
   size?: { width: number; height: number } | null;
   /** A picture for it loads from `whatsappThumbUrl` (a video's first frame). Absent on older servers. */
@@ -306,6 +331,8 @@ export interface WhatsAppFileInput {
   asDocument?: boolean;
   /** The message it answers. */
   replyToId?: string | null;
+  /** WhatsApp JIDs mentioned in the caption (groups). */
+  mentions?: string[];
 }
 
 /** What a file went as; `why`: a photo or a video went as a document because it was too large, or couldn't be made. */
@@ -353,7 +380,20 @@ export function whatsappPhotoUrl(
 export interface WhatsAppVoices {
   on: boolean;
   default: string;
-  voices: { id: string; name: string; labels: string[] }[];
+  /** The default of an agent with a feminine name; absent from a server of before 2026-12-16, which had one voice. */
+  defaultFemale?: string;
+  voices: WhatsAppVoice[];
+}
+
+export interface WhatsAppVoice {
+  id: string;
+  name: string;
+  labels: string[];
+  /** Absent, as what follows, from a server of before 2026-12-16. */
+  group?: "recommended" | "own" | "other";
+  gender?: "male" | "female";
+  language?: string;
+  tone?: "natural" | "calm" | "clear" | "lively" | "confident";
 }
 
 /** Where a voice's sample loads from (our server fetches it from the provider). */
@@ -394,6 +434,8 @@ export interface WhatsAppSendInput {
   phone?: string;
   text: string;
   replyToId?: string | null;
+  /** WhatsApp JIDs mentioned in the message (groups). */
+  mentions?: string[];
   /** With `chatId`: keep a text that doesn't leave in the conversation as `failed` instead of returning 502. */
   keepFailed?: boolean;
 }
@@ -498,6 +540,8 @@ export interface WhatsAppGroupInfo {
     jid: string;
     lid: string | null;
     phone: string | null;
+    /** Contact or profile name known on this number. Absent on older servers. */
+    name?: string;
     isAdmin: boolean;
     isSuperAdmin: boolean;
     member: { userId: string; name: string } | null;

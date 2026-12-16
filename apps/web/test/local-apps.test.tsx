@@ -1,14 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { localAppKeys } from "@dougbot/client";
 import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { csvEscape } from "@/components/local-apps/AppDataInspector";
 import { localAppsWords } from "@/components/local-apps/words";
 import { ATLAS_ID, createFakeApi, ENG_ID, fakeLocalAppsOf, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 const originalCreateObjectUrl = URL.createObjectURL;
+const nativeObserver = globalThis.IntersectionObserver;
 let originalWindowOpen: ReturnType<typeof domWindow>["open"] | undefined;
 
 afterEach(() => {
@@ -16,6 +19,7 @@ afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   URL.createObjectURL = originalCreateObjectUrl;
+  globalThis.IntersectionObserver = nativeObserver;
   const win = domWindow();
   if (originalWindowOpen) win.open = originalWindowOpen;
   delete (win as unknown as { __dougbotLocalApp?: unknown }).__dougbotLocalApp;
@@ -52,7 +56,8 @@ describe("mini-apps words & brand", () => {
   test("provides pt-BR and en copy with DougBot brand and no semicolons", () => {
     expect(localAppsWords("pt-BR").saveAsApp).toBe("Salvar como app");
     expect(localAppsWords("en").saveAsApp).toBe("Save as app");
-    expect(localAppsWords("de").saveAsApp).toBe("Save as app");
+    expect(localAppsWords("de").saveAsApp).toBe("Als App speichern");
+    expect(localAppsWords("xx").saveAsApp).toBe("Save as app");
 
     for (const lang of ["pt-BR", "en"]) {
       for (const text of strings(localAppsWords(lang))) {
@@ -61,6 +66,17 @@ describe("mini-apps words & brand", () => {
       }
     }
   });
+});
+
+test("collection invalidation includes draft and live inspector caches", () => {
+  const prefix = localAppKeys.collections(ORG_ID, "app");
+  for (const env of ["draft", "live"] as const)
+    expect(localAppKeys.collections(ORG_ID, "app", env)).toEqual([...prefix, env]);
+});
+
+test("inspector CSV exports formula-like strings as text and preserves negative numbers", () => {
+  expect(csvEscape(" =SUM(1,2)")).toBe(`"' =SUM(1,2)"`);
+  expect(csvEscape(-20)).toBe("-20");
 });
 
 describe("default-off feature flag", () => {
@@ -401,6 +417,40 @@ describe("LocalAppView runtime & Electron desktop bridge", () => {
       result: { key: "filter", saved: true },
     });
 
+    const rpc = (id: string, method: string, params: Record<string, unknown>) =>
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: mockFrameWin as unknown as Window,
+          data: { dougbotApp: 1, token, type: "rpc", id, method, params, engaged: true },
+        }),
+      );
+    act(() => {
+      rpc("sum", "doug/db/aggregate", { collection: "sales", op: "sum", field: "price", env: "live" });
+      rpc("watch", "doug/db/subscribe", { collection: "sales" });
+      rpc("add", "doug/db/create", { collection: "sales", data: { price: 10 } });
+      rpc("me", "doug/auth/me", {});
+      rpc("download", "doug/download", { filename: "report.csv", content: "YQ==", encoding: "base64" });
+    });
+    await settle(6);
+    expect(state.calls.find((c) => c.method === "localApps.previewDb")?.args).toMatchObject([
+      ORG_ID,
+      app.id,
+      "aggregate",
+      { collection: "sales", env: "draft", aggregate: { op: "sum", field: "price" } },
+    ]);
+    expect(postedToFrame).toContainEqual(
+      expect.objectContaining({ type: "event", event: expect.objectContaining({ collection: "sales", env: "draft" }) }),
+    );
+    expect(postedToFrame).toContainEqual(
+      expect.objectContaining({ id: "me", result: expect.objectContaining({ kind: "member", team: true }) }),
+    );
+    expect(postedToFrame).toContainEqual(
+      expect.objectContaining({
+        id: "download",
+        ok: false,
+        error: expect.objectContaining({ code: "engagement_required" }),
+      }),
+    );
     // Pin version.
     await click(screen().getByRole("button", { name: "Fixar nesta versão" }));
     expect(screen().getByRole("button", { name: "Seguir mais recente" })).toBeTruthy();
@@ -409,5 +459,275 @@ describe("LocalAppView runtime & Electron desktop bridge", () => {
     await click(screen().getByRole("button", { name: "Adicionar à Área de Trabalho" }));
     expect(desktopCalls).toContain(`addToDesktop:${app.id}`);
     expect(screen().getByRole("button", { name: "Remover da Área de Trabalho" })).toBeTruthy();
+  });
+});
+
+describe("Hosted apps UI: inline preview card, building state, share dialog, inspector, authorize & worst cases", () => {
+  test("renders AppPreviewCard inline in chat when ArtifactRef carries localAppId and opens Share dialog", async () => {
+    const state = seedState({
+      authConfig: { localApps: true, appsHosting: true, appsDomain: "example.net", appsHostPrefix: "app-" },
+    });
+    const api = createFakeApi(state);
+    const htmlArt = (await api.artifacts.list(ORG_ID)).find((a) => a.kind === "html")!;
+    const { app } = await api.localApps.save(ORG_ID, {
+      artifactId: htmlArt.id,
+      name: "Pipeline de Vendas Q4 com Nome Muito Longo para Quebrar Corretamente no Cartão",
+      manifest: {
+        version: 1,
+        uses: ["state"],
+        collections: [{ name: "leads", preset: "inbox", fields: { email: "string", note: "string" } }],
+      },
+    });
+
+    URL.createObjectURL = (() => "blob:preview-1") as typeof URL.createObjectURL;
+    globalThis.IntersectionObserver = class {
+      constructor(readonly cb: IntersectionObserverCallback) {}
+      observe(target: Element) {
+        queueMicrotask(() => this.cb([{ isIntersecting: true, target } as IntersectionObserverEntry], this as never));
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof IntersectionObserver;
+
+    state.messages.push({
+      id: "m-app-preview",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ATLAS_ID },
+      body: "Pronto, aqui está seu app interativo:",
+      mentionedAgentIds: [],
+      agentRunId: "r-app-preview",
+      meta: { artifacts: [{ id: htmlArt.id, version: 1, title: app.name, localAppId: app.id }] },
+      createdAt: new Date().toISOString(),
+    });
+
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(12);
+
+    const card = screen().getByTestId(`app-preview-card-${app.id}`);
+    expect(card).toBeTruthy();
+    expect(within(card).getByText("Apps")).toBeTruthy();
+    expect(within(card).getByText("Rascunho")).toBeTruthy();
+    expect(card.querySelector("iframe")).not.toBeNull();
+
+    // Open Publish / Share dialog from inline card.
+    await click(within(card).getByRole("button", { name: "Publicar" }));
+    await settle(8);
+    const dialog = screen().getByRole("dialog");
+    expect(within(dialog).getByText("Compartilhar com a equipe")).toBeTruthy();
+    expect(within(dialog).getByText("Compartilhar com o mundo")).toBeTruthy();
+    expect(within(dialog).getByText(/https:\/\/app-.*\.example\.net/)).toBeTruthy();
+
+    // Open team AccessDialog inside Share dialog.
+    await click(within(dialog).getByRole("button", { name: "Gerenciar acesso da equipe" }));
+    await settle(6);
+    expect(screen().getByRole("dialog", { name: "Acesso da equipe" })).toBeTruthy();
+  });
+
+  test("renders AppBuildingCard active state cleanly", async () => {
+    const { AppBuildingCard } = await import("@/components/local-apps/AppPreviewCard");
+    const { render } = await import("@testing-library/react");
+    const { I18nextProvider } = await import("react-i18next");
+    const { createI18n } = await import("@/i18n");
+    const i18n = createI18n("en");
+    const { getByText } = render(
+      <I18nextProvider i18n={i18n}>
+        <AppBuildingCard name="Revenue Dashboard" step="write_app" />
+      </I18nextProvider>,
+    );
+    expect(getByText("Building Revenue Dashboard...")).toBeTruthy();
+    expect(getByText("Writing app code")).toBeTruthy();
+  });
+
+  test("LocalAppView opens AppDataInspector across Data, Users, Releases, and Diagnostics tabs with worst-case long data", async () => {
+    const state = seedState({ authConfig: { localApps: true, appsHosting: true, appsDomain: "example.net" } });
+    const api = createFakeApi(state);
+    const htmlArt = (await api.artifacts.list(ORG_ID)).find((a) => a.kind === "html")!;
+    const { app } = await api.localApps.save(ORG_ID, {
+      artifactId: htmlArt.id,
+      name: "Painel Corporativo de Indicadores Financeiros Internacionais 2026",
+      manifest: {
+        version: 1,
+        uses: ["state"],
+        collections: [{ name: "pedidos_clientes", preset: "shared", fields: { cliente: "string", total: "number" } }],
+      },
+    });
+    const fake = fakeLocalAppsOf.get(api)!;
+    const entry = fake.entries.get(app.id)!;
+    entry.records["draft:pedidos_clientes"] = [
+      {
+        id: crypto.randomUUID(),
+        data: {
+          cliente: "super.long.enterprise.contact.address.for.geometry.testing@international-corp.example.com",
+          total: 129500,
+        },
+        version: 1,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ];
+    entry.collections[0]!.recordsCount = 1;
+    entry.collections[0]!.bytesUsed = 256;
+    entry.errors.push({
+      id: crypto.randomUUID(),
+      appId: app.id,
+      releaseN: 1,
+      rev: 1,
+      fingerprint: "abc",
+      message: "TypeError: Cannot read properties of undefined (reading 'renderChart')",
+      stack: null,
+      occurrences: 4,
+      firstSeenAt: new Date().toISOString(),
+      lastSeenAt: new Date().toISOString(),
+    });
+    entry.users.push({
+      id: crypto.randomUUID(),
+      appId: app.id,
+      kind: "external",
+      memberUserId: null,
+      email: "very.long.external.collaborator.email@partner-organization.example.org",
+      name: "External Collaborator With Long Display Name",
+      role: "user",
+      blockedAt: null,
+      lastSeenAt: null,
+      createdAt: new Date().toISOString(),
+    });
+    entry.sessions.push({
+      id: crypto.randomUUID(),
+      appUserId: entry.users[0]!.id,
+      expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      createdAt: new Date().toISOString(),
+    });
+
+    // Publish two releases so Releases tab shows rollback button.
+    const { report } = await api.localApps.scan(ORG_ID, app.id, { rev: 1 });
+    await api.localApps.publish(ORG_ID, app.id, {
+      rev: 1,
+      htmlSha256: report.htmlSha256,
+      slug: "painel-corporativo-indicadores-2026",
+      visibility: "public",
+      acknowledgeWarnings: true,
+    });
+    await api.localApps.publish(ORG_ID, app.id, {
+      rev: 1,
+      htmlSha256: report.htmlSha256,
+      slug: "painel-corporativo-indicadores-2026",
+      visibility: "public",
+      acknowledgeWarnings: true,
+    });
+
+    await renderApp(`/org/${ORG_ID}/apps/${app.id}`, { api });
+    await settle(10);
+
+    // Center status pill + Share button visible.
+    expect(screen().getByTestId("local-app-status-pill")).toBeTruthy();
+    expect(screen().getByRole("button", { name: "Compartilhar" })).toBeTruthy();
+
+    // Open inspector via overflow menu -> Database & Users.
+    await pickMenu(document.body, "Mais ações", "Banco de dados e Usuários");
+    await settle(8);
+    expect(screen().getByText("Inspetor do App")).toBeTruthy();
+    expect(screen().getByText("Exportar CSV")).toBeTruthy();
+    expect(screen().getByText("Exportar JSON")).toBeTruthy();
+
+    // Switch to Users & Invites tab, create an invite, and revoke session.
+    await act(async () => {
+      fireEvent.mouseDown(screen().getByRole("tab", { name: "Usuários e Convites" }), { button: 0 });
+    });
+    await settle(6);
+    fireEvent.change(screen().getByLabelText("Convites"), { target: { value: "novo@parceiro.com" } });
+    await click(screen().getByRole("button", { name: "Criar convite" }));
+    await settle(6);
+    expect(screen().getByText("novo@parceiro.com")).toBeTruthy();
+    const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          copied = value;
+        },
+      },
+    });
+    try {
+      await click(screen().getByRole("button", { name: "Copiar link do convite" }));
+      expect(copied).toStartWith("https://painel-corporativo-indicadores-2026.example.net/#invite=tok_");
+    } finally {
+      if (original) Object.defineProperty(navigator, "clipboard", original);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+    await click(screen().getByRole("button", { name: "Revogar" }));
+    await settle(6);
+
+    // Switch to Releases tab and click Rollback on release #1.
+    await act(async () => {
+      fireEvent.mouseDown(screen().getByRole("tab", { name: "Publicações" }), { button: 0 });
+    });
+    await settle(6);
+    await click(screen().getByRole("button", { name: "Reverter" }));
+    await settle(6);
+    expect(state.calls.some((c) => c.method === "localApps.rollback")).toBe(true);
+
+    // Switch to Diagnostics tab and click Fix with agent.
+    await act(async () => {
+      fireEvent.mouseDown(screen().getByRole("tab", { name: "Diagnóstico e Vínculos" }), { button: 0 });
+    });
+    await settle(6);
+    expect(screen().getByText(/renderChart/)).toBeTruthy();
+    await click(screen().getByRole("button", { name: "Corrigir com agente" }));
+    await settle(6);
+    expect(state.calls.some((c) => c.method === "chat.post")).toBe(true);
+  });
+
+  test("renders /apps/authorize teammate PKCE confirmation screen and rejects invalid returnUrl", async () => {
+    const state = seedState({ authConfig: { localApps: true, appsHosting: true, appsDomain: "example.net" } });
+    const api = createFakeApi(state);
+
+    await renderApp("/apps/authorize?slug=sales-app&name=Sales%20App&state=s123&challenge=c456", { api });
+    await settle(8);
+    expect(screen().getByRole("heading", { name: "Entrar em Sales App" })).toBeTruthy();
+    expect(screen().getByRole("button", { name: "Continuar para o app" })).toBeTruthy();
+    cleanup();
+
+    await renderApp(
+      "/apps/authorize?slug=sales-app&name=Sales%20App&state=s123&code_challenge=c456&returnUrl=https%3A%2F%2Fsales-app.example.net%2F_doug%2Fauth%2Fcallback",
+      { api },
+    );
+    await settle(8);
+    expect(screen().getByRole("heading", { name: "Entrar em Sales App" })).toBeTruthy();
+    cleanup();
+
+    await renderApp(
+      "/apps/authorize?slug=sales-app&state=s123&code_challenge=c456&returnUrl=https%3A%2F%2Fevil.example.com%2F_doug%2Fauth%2Fcallback",
+      { api },
+    );
+    await settle(8);
+    expect(screen().getByText("Este link de acesso está incompleto ou expirou.")).toBeTruthy();
+    cleanup();
+    await renderApp(
+      "/apps/authorize?slug=sales-app&state=s123&challenge=c456&returnUrl=https%3A%2F%2Fother.example.net%2F_doug%2Fauth%2Fcallback",
+      { api },
+    );
+    await settle(8);
+    expect(screen().getByText("Este link de acesso está incompleto ou expirou.")).toBeTruthy();
+    cleanup();
+
+    const prefixedState = seedState({
+      authConfig: { localApps: true, appsHosting: true, appsDomain: "example.net", appsHostPrefix: "app-" },
+    });
+    const prefixedApi = createFakeApi(prefixedState);
+    await renderApp(
+      "/apps/authorize?slug=sales-app&name=Sales%20App&state=s123&challenge=c456&returnUrl=https%3A%2F%2Fapp-sales-app.example.net%2F_doug%2Fauth%2Fcallback",
+      { api: prefixedApi },
+    );
+    await settle(8);
+    expect(screen().getByRole("heading", { name: "Entrar em Sales App" })).toBeTruthy();
+    cleanup();
+    await renderApp(
+      "/apps/authorize?slug=sales-app&state=s123&challenge=c456&returnUrl=https%3A%2F%2Fsales-app.example.net%2F_doug%2Fauth%2Fcallback",
+      { api: prefixedApi },
+    );
+    await settle(8);
+    expect(screen().getByText("Este link de acesso está incompleto ou expirou.")).toBeTruthy();
   });
 });

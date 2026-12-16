@@ -2,7 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import { AuthFlow } from "@/features/auth/AuthFlow";
 
 /**
- * Entrar: the computer's QR code first, the e-mail one tap away (then the one step the server says it needs).
+ * Entrar opens on Google on a fresh iPhone, with the QR code and e-mail available too.
  * `via=email` starts at the e-mail: a code was just read, or its sign-in was refused.
  */
 export default function SignIn() {

@@ -16,6 +16,7 @@ import { walletRelayCraftRoutes } from "./craft";
 import { walletRelayGifsRoutes, walletRelayGifsServed } from "./gifs";
 import { walletRelayJevHints, walletRelayJevRoutes } from "./jev";
 import { relayError, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter } from "./kit";
+import { walletRelayMeetingsRoutes, walletRelayMeetingsServed } from "./meetings";
 import { walletRelayPhoneHookRoutes, walletRelayPhoneRoutes } from "./phone";
 import { walletRelaySpeechHints, walletRelaySpeechRoutes } from "./speech";
 import { walletRelayVoiceHints, walletRelayVoiceRoutes } from "./voice";
@@ -115,7 +116,7 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
         services: served.filter((id) => id !== null).map((id) => ({ id, ...hints[id] })),
         // What the relay serves free beside the wallet (addendum 2026-12-11): an id list keeps every
         // `WalletServiceId` reader as it was.
-        capabilities: { gifs: walletRelayGifsServed(deps) },
+        capabilities: { gifs: walletRelayGifsServed(deps), meetings: await walletRelayMeetingsServed(deps) },
       },
       200,
     );
@@ -229,6 +230,7 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
   app.route("/", walletRelayCraftRoutes(deps));
   app.route("/", walletRelayAudioBankRoutes(deps));
   app.route("/", walletRelayGifsRoutes(deps));
+  app.route("/", walletRelayMeetingsRoutes(deps));
   app.route("/", walletRelayPhoneRoutes(deps));
 
   app.notFound((c) => relayError(c, 404, "not_found", "Route not found"));

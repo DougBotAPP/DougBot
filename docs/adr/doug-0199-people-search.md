@@ -1,4 +1,4 @@
-# doug-0191: People and companies, for every agent with nothing to set up
+# doug-0199: People and companies, for every agent with nothing to set up
 
 Accepted 2026-12-15.
 

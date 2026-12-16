@@ -4,7 +4,9 @@ import { join } from "node:path";
 import type { ArtifactDetail } from "@dougbot/client";
 import { filesShown, MESSAGE_VIDEOS_SHOWN } from "@dougbot/client/lib/artifacts";
 import { pictureRatio } from "@dougbot/client/lib/files";
+import { nextVideoSpeed } from "@dougbot/ui/video-speed";
 import {
+  applySpeed,
   decodeFileList,
   driveWebUrl,
   encodeFileList,
@@ -382,5 +384,33 @@ describe("a message with many files", () => {
     expect(message).toMatch(/label=\{t\("artifacts\.moreFiles", \{ count: hidden \}\)\} onPress=\{openRest\}/);
     expect(message).toContain("!rest.every((f) => IMAGE_EXT.has(extensionOf(f.title)))");
     expect(message).toContain("files = canFold");
+  });
+});
+
+describe("a video's speed on the phone", () => {
+  test("goes to a video that plays, and waits for one that is stopped (an iPhone would start it)", () => {
+    const set: number[] = [];
+    const player = {
+      rate: 1,
+      get playbackRate() {
+        return this.rate;
+      },
+      set playbackRate(next: number) {
+        set.push(next);
+        this.rate = next;
+      },
+    };
+    applySpeed(player, false, 1.5);
+    expect(set).toEqual([]);
+    applySpeed(player, true, 1.5);
+    applySpeed(player, true, 1.5);
+    expect(set).toEqual([1.5]);
+  });
+
+  test("one order on the web and the phone: 1×, 1.5×, 2×, 0.5×, and back to normal from any other", () => {
+    const seen = [1];
+    for (let i = 0; i < 4; i++) seen.push(nextVideoSpeed(seen.at(-1) ?? 1));
+    expect(seen).toEqual([1, 1.5, 2, 0.5, 1]);
+    expect(nextVideoSpeed(1.25)).toBe(1);
   });
 });

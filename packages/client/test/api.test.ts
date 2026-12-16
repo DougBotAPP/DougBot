@@ -470,17 +470,27 @@ describe("HTTP client: drive, storage, issues, routines, calendar, custom MCP, i
         status: 200,
         body: { kind: "machine", machineId: "m1", name: "Sala 2", online: true },
       },
+      [`PUT ${org}/agents/computer/target`]: {
+        status: 200,
+        body: {
+          target: { kind: "machine", machineId: "m1", name: "Sala 2", online: true },
+          updated: ["ag"],
+          unchanged: [],
+        },
+      },
     });
     const api = createHttpApi({ fetch });
     expect(await api.machines.list("o1")).toEqual([machine] as never);
     expect(await api.machines.rename("o1", "m1", "Sala 2")).toEqual({ id: "m1", name: "Sala 2" });
     await api.machines.remove("o1", "m1");
     expect((await api.sandbox.setTarget("o1", "ag", "m1")).kind).toBe("machine");
+    expect((await api.sandbox.setTargets("o1", "m1", ["ag"])).updated).toEqual(["ag"]);
     expect(calls.map((c) => `${c.init.method} ${c.url} ${c.init.body ?? ""}`)).toEqual([
       `GET ${org}/machines `,
       `PATCH ${org}/machines/m1 {"name":"Sala 2"}`,
       `DELETE ${org}/machines/m1 `,
       `PUT ${org}/agents/ag/computer/target {"machineId":"m1"}`,
+      `PUT ${org}/agents/computer/target {"machineId":"m1","agentIds":["ag"]}`,
     ]);
   });
 

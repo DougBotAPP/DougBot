@@ -177,13 +177,20 @@
   gap: 8px;
   min-width: 0;
 }
+.search-menu__chip.ac-token--sm {
+  height: 20px;
+}
 .search-menu__chip .ac-token__label {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  line-height: 16px;
 }
 .search-menu__chip b {
   font-weight: 650;
+}
+.search-menu__chip .ac-icon {
+  margin-top: 0;
 }
 .search-menu__chip .ac-avatar {
   width: 16px;

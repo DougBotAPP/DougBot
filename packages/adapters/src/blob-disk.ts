@@ -24,8 +24,10 @@ export function createDiskBlobStore(root: string): BlobStore {
       const path = pathOf(key);
       // Readable by the server's user alone: other accounts on the host never see uploads.
       await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-      await writeFile(path, body, { mode: 0o600 });
-      await writeFile(`${path}.type`, contentType, { mode: 0o600 });
+      await Promise.all([
+        writeFile(path, body, { mode: 0o600 }),
+        writeFile(`${path}.type`, contentType, { mode: 0o600 }),
+      ]);
     },
     async putFile(key, source, { contentType }) {
       const path = pathOf(key);

@@ -1,13 +1,12 @@
 import { useComputerSetup, useMachines, useSetComputerTarget } from "@dougbot/client";
-import { managesAgent } from "@dougbot/client/lib/audience";
-import { setupView } from "@dougbot/client/lib/computer";
+import { agentComputerPick, computerEdition, setupView } from "@dougbot/client/lib/computer";
 import { errorText } from "@dougbot/client/lib/errors";
 import { machineTitle } from "@dougbot/client/lib/machines";
+import { can } from "@dougbot/client/lib/permissions";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { useToast } from "@/ui";
 import { computerIcon } from "../outages/logic";
-import { agentComputerPick } from "../settings/logic";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { errorHaptic, successHaptic } from "../shared/parts";
@@ -21,7 +20,7 @@ import { errorHaptic, successHaptic } from "../shared/parts";
 export function usePickComputer(agentId: string): (() => void) | null {
   const { t } = useTranslation();
   const toast = useToast();
-  const { orgId } = useOrg();
+  const { orgId, org } = useOrg();
   const meId = useMeId();
   const dir = useDirectory();
   const machines = useMachines(orgId);
@@ -32,7 +31,8 @@ export function usePickComputer(agentId: string): (() => void) | null {
   const pick = agentComputerPick({
     agent,
     meId,
-    admin: managesAgent(agent),
+    administrator: can(org, "administrator"),
+    edition: computerEdition(setupQ.data),
     machines: machines.data,
     setup: setupView(setupQ.data, setupQ.dataUpdatedAt),
   });

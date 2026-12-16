@@ -2,7 +2,7 @@ import { ApiError, type Approval, useApproval, useChannels, useDecideApproval } 
 import { editableOf } from "@dougbot/client/lib/approval-draft";
 import { aheadPhase } from "@dougbot/client/lib/approval-kind";
 import { approvalLeadRest } from "@dougbot/client/lib/approval-lead";
-import { aheadEndLine, alwaysRoutineName, approvalWaitsFor } from "@dougbot/client/lib/approval-words";
+import { aheadEndLine, approvalWaitsFor } from "@dougbot/client/lib/approval-words";
 import { formatChangeRequestReason } from "@dougbot/client/lib/decisions";
 import { nextLabel } from "@dougbot/client/lib/format";
 import { LinearGradient } from "expo-linear-gradient";
@@ -23,6 +23,7 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { openAgentPermissions } from "../agents/elsewhere";
 import { MessageText } from "../chat/MessageText";
 import { withOpacity } from "../chat/turn";
 import { chatHref } from "../links/logic";
@@ -116,7 +117,7 @@ export function ApprovalSheet({
           successHaptic();
           toast({
             ...(withAlways
-              ? approveAlwaysToast(t, name, alwaysRoutineName(t, a))
+              ? approveAlwaysToast(t, a, agent, openAgentPermissions)
               : {
                   title:
                     decision === "approve"

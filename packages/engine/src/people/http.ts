@@ -1,4 +1,4 @@
-/** What the people search reads from outside is bounded, whoever answers (docs/adr/doug-0191-people-search.md §4). */
+/** What the people search reads from outside is bounded, whoever answers (docs/adr/doug-0199-people-search.md §4). */
 
 /**
  * A body of at most `max` bytes; a longer one is an error, or cut there when `cut`. One that stops coming ends with

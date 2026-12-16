@@ -1,5 +1,5 @@
 import { and, type Database, eq, gte, inArray, ne, schema, sql } from "@dougbot/db";
-import { catalogModelOf, MODEL_CATALOG, nanoUsdToUsd, planModelPricesOf } from "@dougbot/providers";
+import { listPriceModelOf, MODEL_CATALOG, nanoUsdToUsd, planModelPricesOf } from "@dougbot/providers";
 import { listChannels, requireChannelAccess } from "./channels";
 import { sessionWindowAt } from "./conversation-sessions";
 import { apiNano } from "./plan-usage";
@@ -79,7 +79,7 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : N
 
 /** The list price of a model, US$ per million tokens, from the API catalog else the plan's table. */
 function priceOf(model: string, plan: boolean): { input: number; output: number } | null {
-  const id = catalogModelOf(model);
+  const id = listPriceModelOf(model);
   const listed = id ? MODEL_CATALOG[id]?.prices : undefined;
   if (listed) return { input: listed.input / 1000, output: listed.output / 1000 };
   if (!plan) return null;

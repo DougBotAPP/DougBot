@@ -49,6 +49,16 @@ describe("the arrival, right after the onboarding", () => {
     expect(within(connect).getByText("O seu time está pronto")).toBeTruthy();
     for (const name of ["Claude", "ChatGPT", "Outro plano", "Começar grátis"])
       expect(within(connect).getByRole("button", { name: new RegExp(`^${name}`) })).toBeTruthy();
+    const more = within(connect).getByRole("button", { name: /^Outro plano.*Gemini, Grok e mais \d+/ });
+    const plans = document.getElementById(more.getAttribute("aria-controls") ?? "");
+    expect(plans?.hidden).toBe(true);
+    await click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+    expect(plans?.hidden).toBe(false);
+    expect(within(connect).getByRole("button", { name: /^Gemini/ })).toBeTruthy();
+    await click(more);
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(within(connect).queryByRole("button", { name: /^Gemini/ })).toBeNull();
     // Not now: the dialog closes and nothing was connected.
     await click(within(connect).getByRole("button", { name: "Agora não" }));
     await settle(2);

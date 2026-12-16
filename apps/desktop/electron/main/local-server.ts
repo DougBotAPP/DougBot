@@ -1,7 +1,7 @@
 /**
  * The server here ("Run DougBot on this computer"): DougBot's native server (one program with its database built in)
  * as a child of the app, in `~/.agentes`. The app carries the server's files (`server/` and `web/` among its
- * resources) and runs them with its own runner binary acting as Bun (`BUN_BE_BUN=1`), so nothing downloads and the
+ * resources) and runs them with its own runner binary acting as Bun (`BUN_BE_BUN=1`), so the
  * server moves with the app's updates: on the first start of each version its files are copied into
  * `~/.agentes/app/<version>` (the previous copy and a copy of the database stay, so a version that doesn't start
  * goes back to them).
@@ -17,14 +17,14 @@
  * nobody's until the last step is done (`discardUnowned`); the folder's settings and the server's copy stay.
  *
  * It starts the server with the app (at login too), restarts it after a crash (1 s doubling to 60 s), stops it
- * gracefully on quit, and listens only on 127.0.0.1; reach from the person's other devices is Tailscale's `serve`
- * (`tailscale.ts`), which also moves `PUBLIC_URL`, and is shared only while the server runs here.
+ * gracefully on quit, and listens only on 127.0.0.1.
  *
  * Other programs and accounts on this computer can listen on the loopback port too, so only the app's own child
  * counts as the server: it answers health and names its pid in `server.json` (in the folder only this person may
  * write). Until then nothing gets the owner key, the computer's token or the main window's bridge.
  */
 import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
@@ -43,12 +43,14 @@ import type {
   LocalChoice,
   LocalPhase,
   LocalServerStatus,
+  ReachChoice,
   ReachResult,
   ReachStage,
   ServeError,
   SetupStep,
   StepChange,
   StepState,
+  TunnelStatus,
 } from "../shared/types";
 import { hooks } from "./hooks";
 import { healthy, http } from "./loopback-http";
@@ -67,6 +69,7 @@ import {
   serverFolder,
 } from "./paths";
 import { type Ran, runProgram, sleep } from "./process";
+import { enableTunnel, readTunnel, setAddress, type TunnelCheck, tunnelEnabled, waitForTunnel } from "./public-tunnel";
 import { backoff, runners, hostHomes as runnersHostHomes } from "./runners";
 import {
   autoRestartIn,
@@ -97,6 +100,7 @@ import {
   putBack,
   readEnv,
   setNotHeldCheck,
+  sha256Hex,
   taken,
   telemetryOn,
   unixStamp,
@@ -304,8 +308,10 @@ const stopPipes = new Map<number, NodeJS.WritableStream>();
 /** Starts the server. Rejects when the program can't start. */
 function launchSpawn(launch: Launch): Promise<ChildProcess> {
   const windows = isWindows();
+  const env = launchEnv();
+  if (inner.googleClaimHash && tunnelEnabled(readEnv(launch.folder))) env.OWNER_CLAIM_SHA256 = inner.googleClaimHash;
   const child = spawn(launch.bun, launchArgs(launch, windows ? ["--until-stdin-ends"] : []), {
-    env: launchEnv(),
+    env,
     stdio: [windows ? "pipe" : "ignore", "ignore", "pipe"],
     windowsHide: true,
   });
@@ -636,8 +642,12 @@ interface Inner {
   backTo: string | null;
   lines: string[];
   httpsUrl: string | null;
-  /** Tailscale shares it now (with reach on); false once the server stopped here. */
   served: boolean;
+  tunnelStatus: TunnelStatus;
+  enablingTunnel: boolean;
+  /** Only the managed restart during Google registration gets the proof. A later boot cannot reuse the link. */
+  googleClaimHash: string | null;
+  checkingTunnel: number | null;
   /** With reach on, Tailscale isn't connected on this computer: its devices can't reach it, whatever the address says. */
   tailnetDown: boolean;
   /** `caffeinate`'s process while it keeps this Mac awake for the people reaching the server through Tailscale. */
@@ -678,6 +688,10 @@ const fresh = (): Inner => ({
   lines: [],
   httpsUrl: null,
   served: false,
+  tunnelStatus: "starting",
+  enablingTunnel: false,
+  googleClaimHash: null,
+  checkingTunnel: null,
   tailnetDown: false,
   awake: null,
   settingUp: null,
@@ -694,7 +708,6 @@ const fresh = (): Inner => ({
 let inner: Inner = fresh();
 /** Cancel, or the app quitting, while it is set up: every wait of the setup ends. */
 let cancelFlag = false;
-/** The person stopped waiting for HTTPS to be allowed in their tailnet. */
 let reachStopFlag = false;
 /** "Erase and start over" runs: nothing starts the server on the folder it is moving. */
 let erasingFlag = false;
@@ -779,7 +792,6 @@ export function loopback(): string | null {
  */
 export const answeringLoopback = (): string | null => (isRunning() ? loopback() : null);
 
-/** Its address for people: `PUBLIC_URL` (the Tailscale one with reach on), else the loopback one. */
 export function publicUrl(): string | null {
   const f = folder();
   const configured = envGet(readEnv(f), "PUBLIC_URL");
@@ -791,6 +803,12 @@ export function publicUrl(): string | null {
 
 /** Whether `origin` is the server here, at either of its addresses. */
 export const isHere = (origin: string): boolean => runs() && (loopback() === origin || publicUrl() === origin);
+
+export function waitingForTunnel(origin: string): boolean {
+  if (inner.served || !inner.here.run) return false;
+  const env = readEnv(folder());
+  return tunnelEnabled(env) && origin === envGet(env, "PUBLIC_URL");
+}
 
 /** The server here answers now, as the app's own child (host syncs, the owner key and the main window's bridge wait for it). */
 export const isRunning = (): boolean => phase() === "running";
@@ -806,10 +824,14 @@ export function phase(): Phase {
  */
 export async function answersWithin(origin: string, waitMs: number): Promise<boolean> {
   const deadline = Date.now() + waitMs;
-  const viaTailnet = origin.startsWith("https://");
+  const remote = origin.startsWith("https://");
   for (;;) {
     const now = phase();
-    if (now === "running" && (!viaTailnet || inner.served)) return true;
+    if (
+      now === "running" &&
+      (remote ? inner.served && origin === publicUrl() : origin === loopback() && !waitingForTunnel(origin))
+    )
+      return true;
     if (!["running", "starting", "updating", "restarting"].includes(now) || Date.now() >= deadline) return false;
     await sleep(100);
   }
@@ -969,7 +991,8 @@ export function status(welcome: boolean): LocalServerStatus {
   const validPort = Number.isInteger(port) && port > 0 ? port : null;
   const configured = envGet(env, "PUBLIC_URL");
   const pub = configured ? originOf(configured) : null;
-  const reach = pub?.startsWith("https://") ?? false;
+  const publicTunnel = tunnelEnabled(env) ? inner.tunnelStatus : null;
+  const reach = publicTunnel !== null || !!pub?.startsWith("https://");
   const ready = readReady(f);
   const serving = welcome && kind === "terminal" && folderServer(f, f.ready(), false) !== null;
   // Only while its own server holds the port: anything else listening there must never see the claim.
@@ -993,6 +1016,7 @@ export function status(welcome: boolean): LocalServerStatus {
     phase: shown,
     url: validPort !== null ? loopbackUrl(validPort) : typeof ready?.url === "string" ? ready.url : null,
     reach,
+    publicTunnel,
     publicUrl: pub,
     usage: telemetryOn(envGet(env, "TELEMETRY")),
     installedVersion,
@@ -1004,7 +1028,7 @@ export function status(welcome: boolean): LocalServerStatus {
     backTo: inner.backTo,
     held: run && here.hold !== undefined,
     heldUntil: heldUntil === undefined ? null : heldUntil * 1000,
-    tailnetDown: inner.tailnetDown && reach,
+    tailnetDown: !publicTunnel && inner.tailnetDown && reach,
     backups: {
       nightly: here.nightly ?? true,
       files: backupFiles(f.backups()).map(({ at, path }) => ({ path, at: Math.round(at) })),
@@ -1129,6 +1153,7 @@ async function spawnServer(next: Phase): Promise<void> {
   inner.pid = child.pid ?? null;
   inner.answered = false;
   inner.served = false;
+  inner.tunnelStatus = "starting";
   if (inner.failed === 0) inner.tryingSince = Date.now();
   inner.phase = next;
   const generation = inner.generation;
@@ -1182,7 +1207,7 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
       keepAwake(pid);
       hostSync.trigger();
       hooks.coverServerHereReady(recovered);
-      void ensureServed();
+      void ensureServed().catch(() => {});
       await done;
       break;
     }
@@ -1199,6 +1224,8 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
   if (!isCurrent()) return;
   inner.pid = null;
   inner.phase = "stopped";
+  inner.served = false;
+  inner.tunnelStatus = "starting";
   const answered = inner.answered;
   if (!answered && !inner.onPurpose) inner.failed = failedStarts(inner.failed, timedOut);
   if (!inner.onPurpose) {
@@ -1346,7 +1373,7 @@ async function upgrade(from: string | null): Promise<void> {
 async function movePort(f: Folder, old: number): Promise<number> {
   const port = await freePort();
   if (port === null) throw new Error("no free port between 4310 and 4329");
-  const reach = reached();
+  const reach = publicUrl()?.startsWith("https://");
   const entries: Array<[string, string]> = [["PORT", String(port)]];
   if (!reach) entries.push(["PUBLIC_URL", loopbackUrl(port)]);
   writeEnv(f, entries);
@@ -1360,8 +1387,74 @@ async function movePort(f: Folder, old: number): Promise<number> {
   return port;
 }
 
-/** Reach is on: its address for people is the Tailscale one. */
-const reached = (): boolean => publicUrl()?.startsWith("https://") ?? false;
+function reachMode(): ReachChoice {
+  if (tunnelEnabled(readEnv(folder()))) return "managed";
+  return publicUrl()?.startsWith("https://") ? "tailscale" : false;
+}
+
+async function tunnelCheck(dir: Folder, waitMs?: number): Promise<TunnelCheck> {
+  const generation = inner.generation;
+  const port = portOf(dir);
+  const pid = inner.pid;
+  if (port === null || pid === null) return { ok: false, problem: { reason: "unavailable" } };
+  const result = await waitForTunnel(
+    () => readTunnel(port),
+    () =>
+      inner.generation !== generation ||
+      inner.pid !== pid ||
+      readyPid(dir) !== pid ||
+      !isRunning() ||
+      cancelFlag ||
+      (inner.enablingTunnel && reachStopFlag) ||
+      !tunnelEnabled(readEnv(dir)),
+    waitMs,
+  );
+  if (!result.ok && result.problem.reason === "stopped" && !cancelFlag && !reachStopFlag) {
+    return { ok: false, problem: { reason: "unavailable" } };
+  }
+  return result;
+}
+
+async function syncTunnel(): Promise<void> {
+  const generation = inner.generation;
+  if (inner.enablingTunnel || inner.checkingTunnel === generation) return;
+  const dir = folder();
+  inner.checkingTunnel = generation;
+  try {
+    const result = await tunnelCheck(dir, inner.served ? 0 : undefined);
+    await busy.run(async () => {
+      if (inner.generation !== generation || !isRunning() || !tunnelEnabled(readEnv(dir))) return;
+      const previous = inner.tunnelStatus;
+      const old = publicUrl();
+      if (result.ok) {
+        if (old !== result.url) {
+          try {
+            setAddress(dir, result.url, true);
+          } catch {
+            inner.served = false;
+            inner.tunnelStatus = "unavailable";
+            emitStatus();
+            return;
+          }
+        }
+        inner.tunnelStatus = "ready";
+        inner.served = true;
+        if (old && old !== result.url) {
+          servers.replace(old, result.url);
+          hooks.followMove(old);
+        }
+        if (previous !== "ready" || old !== result.url) hooks.coverServerHereReady(true);
+      } else {
+        const reason = result.problem.reason;
+        inner.tunnelStatus = reason === "stopped" ? "unavailable" : reason;
+        inner.served = false;
+      }
+      if (previous !== inner.tunnelStatus || old !== publicUrl()) emitStatus();
+    });
+  } finally {
+    if (inner.checkingTunnel === generation) inner.checkingTunnel = null;
+  }
+}
 
 /**
  * With reach on, Tailscale shares the server while it runs here: again after every start, and every minute until that
@@ -1369,9 +1462,14 @@ const reached = (): boolean => publicUrl()?.startsWith("https://") ?? false;
  * never leads to whatever listens on the port meanwhile.
  */
 export async function ensureServed(): Promise<void> {
+  if (!isRunning()) return;
+  if (reachMode() === "managed") {
+    void syncTunnel().catch(() => {});
+    return;
+  }
   const url = publicUrl();
   if (!url?.startsWith("https://")) return;
-  if (!isRunning() || inner.served) return;
+  if (inner.served) return;
   const f = folder();
   const port = portOf(f);
   if (port === null) return;
@@ -1390,6 +1488,7 @@ export async function ensureServed(): Promise<void> {
   } catch (error) {
     down = (error as ServeError | undefined)?.reason === "notConnected";
   }
+  if (reachMode() !== "tailscale" || url !== publicUrl()) return;
   if (inner.tailnetDown !== down) {
     inner.tailnetDown = down;
     emitStatus();
@@ -1419,8 +1518,9 @@ export async function ensureServed(): Promise<void> {
  * off on this computer means nobody else reaches it, and its line says so; back on, it is shared again.
  */
 export async function checkTailnet(): Promise<void> {
-  if (!reached() || !isRunning()) return;
+  if (reachMode() !== "tailscale" || !isRunning()) return;
   const down = (await tailscale.tailnet()).state !== "on";
+  if (reachMode() !== "tailscale") return;
   const changed = inner.tailnetDown !== down;
   inner.tailnetDown = down;
   // Shared again once it is back (`ensureServed`).
@@ -1458,7 +1558,7 @@ async function letSleep(): Promise<void> {
 /** Tailscale stops sharing the server here (it stopped here, or the app quits). */
 async function unserveHere(): Promise<void> {
   const url = publicUrl();
-  if (url?.startsWith("https://")) await tailscale.unserve(url);
+  if (url && reachMode() === "tailscale") await tailscale.unserve(url);
   inner.served = false;
 }
 
@@ -1597,9 +1697,10 @@ export async function shutdown(): Promise<void> {
 // ───────────────────────────── signing the window in ─────────────────────────────
 
 /** The main window on the server here, signed in as its owner (a one-time sign-in the window trades itself). */
-async function openSignedIn(origin: string, token: string): Promise<void> {
+async function openSignedIn(origin: string, token: string, keepWelcome = false): Promise<void> {
+  if (!isHere(origin) || waitingForTunnel(origin)) throw "not ready";
   servers.choose(origin);
-  await hooks.showUrl(`${origin}/desktop/handover#token=${token}`);
+  await hooks.showUrl(`${origin}/desktop/handover#token=${token}`, { keepWelcome });
 }
 
 /** The window follows the server to `url`: signed in as the owner when it was the owner (`signInOwner`), else on that address's sign-in page. */
@@ -1691,9 +1792,9 @@ function goOn(): void {
 
 /**
  * Makes the folder and the database, starts the server, makes the owner, makes this computer the agents' computer,
- * turns reach on when asked, then opens the main window there, signed in. Each step says when it starts and ends;
- * reach failing never stops the rest. Throws the step that failed, or "cancelled". Nothing of it is kept
- * (`local-server.json`, the mark's removal, Open at login) until every step is done: `setUp` undoes the rest.
+ * turns reach on when asked, then opens the main window there, signed in. For Google the owner comes last,
+ * in the system browser, after publication. Only local registration can proceed when publication fails.
+ * Throws the step that failed, or "cancelled". The database stays once an owner link can have left the app.
  */
 async function install(choice: LocalChoice): Promise<void> {
   await busy.run(async () => {
@@ -1738,9 +1839,11 @@ async function install(choice: LocalChoice): Promise<void> {
       if (ran.code !== 0) fail("database", `migrate ended with ${ran.code} (${ran.cut}): ${ran.err.trim()}`);
     }
     // Reach left off this time: its address is this computer's again before it starts.
-    if (!choice.reach && reached()) {
+    const previousReach = reachMode();
+    if (previousReach && previousReach !== choice.reach) {
       try {
         await addressHere(f);
+        if (inner.pid !== null) await stop(false);
       } catch (error) {
         fail("database", `address: ${errorText(error)}`);
       }
@@ -1753,30 +1856,57 @@ async function install(choice: LocalChoice): Promise<void> {
     inner.failed = 0;
     inner.backTo = null;
     inner.onPurpose = false;
-    const port = await startWithOwner(f, choice, fail);
+    const port = await startForSetup(f, choice, fail);
     goOn();
-    step("account", "done");
+    if (!choice.google) step("account", "done");
 
     step("computer", "active");
     await hostSync.syncNow([]);
     goOn();
     step("computer", "done");
 
+    // A separate random claim, never the reusable desktop key. Only its digest goes to the server on restart.
+    const claim = choice.google ? randomBytes(32).toString("base64url") : null;
+    let googleUrl: string | null = null;
+    let reachProblem: ServeError | null = null;
     if (choice.reach) {
       step("reach", "active");
-      let problem: ServeError | null = null;
       try {
-        await reachOn();
+        if (claim) inner.googleClaimHash = sha256Hex(claim);
+        const address = await reachOn(choice.reach);
+        if (claim) {
+          googleUrl = await googleOwnerUrl(f, address, claim);
+          if (googleUrl && choice.language && /^[a-z]{2}(?:-[A-Za-z]{2,4})?$/.test(choice.language)) {
+            googleUrl += `&lang=${choice.language}`;
+          }
+          if (!googleUrl) throw { reason: "unavailable" } satisfies ServeError;
+        }
       } catch (error) {
-        problem = error as ServeError;
+        reachProblem = error as ServeError;
+      } finally {
+        inner.googleClaimHash = null;
       }
       goOn();
-      if (problem === null) step("reach", "done");
-      else sayStep({ step: "reach", state: "warn", reason: problem });
+      if (claim && reachProblem) fail("reach", "the managed Google sign-up isn't ready");
+      if (reachProblem === null) step("reach", "done");
+      else sayStep({ step: "reach", state: "warn", reason: reachProblem });
     }
 
-    // Every step is done: it is kept, and nothing from here on undoes it.
+    // The database is durable before a browser can create its owner.
     rmSync(f.pending(), { force: true });
+    if (googleUrl) {
+      // As soon as the browser has the link it can create an account. Even cancellation must keep this database.
+      step("account", "active");
+      try {
+        await hooks.openOwnerLink(googleUrl);
+        await waitForGoogleOwner(f, new URL(googleUrl).origin);
+      } catch {
+        fail("account", "the browser could not complete owner registration");
+      }
+      inner.here.owner = true;
+      hostSync.trigger();
+      step("account", "done");
+    }
     // Skip today's catch-up nightly backup: the database was just created and must not be stopped 60 s into first run.
     const setupDay = today();
     inner.here.installed_on = setupDay;
@@ -1791,16 +1921,16 @@ async function install(choice: LocalChoice): Promise<void> {
       try {
         let token: string;
         try {
-          token = await ownerSignIn(f, port, null);
+          token = await ownerSignIn(f, portOf(f) ?? port, null);
         } catch (refused) {
           throw `the owner's sign-in: the server answered ${(refused as Refused).status}`;
         }
-        await openSignedIn(origin, token);
+        await openSignedIn(origin, token, reachProblem !== null);
       } catch (why) {
         note(String(why));
         servers.choose(origin);
         try {
-          await hooks.showUrl(new URL(origin).toString());
+          await hooks.showUrl(new URL(origin).toString(), { keepWelcome: reachProblem !== null });
         } catch {
           // The window comes up with the cover's own page.
         }
@@ -1824,8 +1954,40 @@ async function enableAutostart(): Promise<void> {
   }
 }
 
-/** The setup's start and account steps: the server answers as the app's own child, then its owner exists (kept in memory until the setup is done). Its port. */
-async function startWithOwner(
+/** The owner link is only for the live managed origin of this child. Google creates the owner in the web flow. */
+async function googleOwnerUrl(f: Folder, address: string, claim: string): Promise<string | null> {
+  const port = portOf(f);
+  if (!port || !/^https:\/\/[a-z0-9-]+\.mydoug\.app$/.test(address)) return null;
+  const answer = await http(port, "GET", "/api/app/auth-config", null);
+  if (answer?.status !== 200 || !isRunning() || !inner.served || publicUrl() !== address || readyPid(f) !== inner.pid)
+    return null;
+  const config = JSON.parse(answer.body);
+  return config.ownerGoogle === true && config.ownerClaim === true ? `${address}/owner#claim=${claim}&google=1` : null;
+}
+
+/** Never mint a sign-in while the browser is still registering. Accept only the same child and managed origin. */
+async function waitForGoogleOwner(f: Folder, origin: string): Promise<void> {
+  const pid = inner.pid;
+  const port = portOf(f);
+  if (!pid || !port) throw "not running";
+  const deadline = Date.now() + 10 * 60_000;
+  while (!cancelFlag && Date.now() < deadline && isRunning() && inner.pid === pid && readyPid(f) === pid) {
+    const report = await readTunnel(port);
+    if (
+      report?.status === "ready" &&
+      report.url === origin &&
+      report.claimed &&
+      inner.pid === pid &&
+      readyPid(f) === pid
+    )
+      return;
+    await sleep(1000);
+  }
+  throw "registration interrupted";
+}
+
+/** Start the server and, for local registration, create or sign in its owner. */
+async function startForSetup(
   f: Folder,
   choice: LocalChoice,
   fail: (name: SetupStep, why: string) => never,
@@ -1843,9 +2005,10 @@ async function startWithOwner(
   goOn();
   step("start", "done");
 
-  step("account", "active");
+  if (!choice.google) step("account", "active");
   const port = portOf(f);
   if (port === null) return fail("account", "no PORT in .env");
+  if (choice.google) return port;
   const who: [string, string] | null = choice.name && choice.email ? [choice.name, choice.email] : null;
   try {
     await ownerSignIn(f, port, who);
@@ -1860,17 +2023,38 @@ function reachStage(stage: ReachStage): void {
   emit(REACH_EVENT, stage);
 }
 
-/**
- * Reach on: Tailscale shares the server, `PUBLIC_URL` becomes that address and the server starts again there; the
- * server list follows. The address, or (thrown) why it didn't work. Each stage is said as it starts (`REACH_EVENT`),
- * and Tailscale's page for allowing HTTPS as soon as it names it.
- */
-async function reachOn(): Promise<string> {
+async function managedReach(): Promise<string> {
+  const dir = folder();
+  const old = publicUrl();
+  inner.enablingTunnel = true;
+  inner.tailnetDown = false;
+  reachStage({ stage: "tunnel" });
+  try {
+    const result = await enableTunnel(
+      dir,
+      () => (cancelFlag ? stop(false) : restart()),
+      () => tunnelCheck(dir),
+    );
+    if (result.ok) {
+      inner.tunnelStatus = "ready";
+      inner.served = true;
+    }
+    const current = publicUrl();
+    if (old && current && old !== current) servers.replace(old, current);
+    if (!result.ok) throw result.problem;
+    return result.url;
+  } finally {
+    inner.enablingTunnel = false;
+  }
+}
+
+async function reachOn(mode: Exclude<ReachChoice, false>): Promise<string> {
+  reachStopFlag = false;
+  if (mode === "managed") return managedReach();
   const f = folder();
   const port = portOf(f);
   if (port === null) throw { reason: "serve" } satisfies ServeError;
   reachStage({ stage: "sharing" });
-  reachStopFlag = false;
   const asks = (url: string) => {
     inner.httpsUrl = url;
     reachStage({ stage: "approve", url });
@@ -1905,7 +2089,7 @@ async function reachOn(): Promise<string> {
  */
 async function moveAddress(f: Folder, old: string | null, next: string): Promise<boolean> {
   try {
-    writeEnv(f, [["PUBLIC_URL", next]]);
+    setAddress(f, next, false);
   } catch {
     return false;
   }
@@ -1918,7 +2102,7 @@ async function moveAddress(f: Folder, old: string | null, next: string): Promise
   }
   if (old) {
     try {
-      writeEnv(f, [["PUBLIC_URL", old]]);
+      setAddress(f, old, false);
     } catch {
       // The restart below says whether it answers.
     }
@@ -1938,22 +2122,23 @@ async function addressHere(f: Folder): Promise<string> {
   if (port === null) throw new Error("no port");
   const local = loopbackUrl(port);
   const old = publicUrl();
-  if (old && old !== local) {
-    await tailscale.unserve(old);
-    servers.replace(old, local);
-  }
+  const via = reachMode();
+  setAddress(f, local, false);
+  if (old && via === "tailscale") await tailscale.unserve(old);
+  if (old && old !== local) servers.replace(old, local);
   inner.served = false;
   inner.tailnetDown = false;
   await letSleep();
-  writeEnv(f, [["PUBLIC_URL", local]]);
   return local;
 }
 
 async function reachOff(): Promise<string> {
   const f = folder();
-  const local = await addressHere(f);
+  await addressHere(f);
   reachStage({ stage: "restarting" });
   await restart();
+  const local = loopback();
+  if (!local) throw "no port";
   return local;
 }
 
@@ -2083,7 +2268,7 @@ async function restore(file: string): Promise<void> {
     throw "unreadable";
   }
   const envNow = readEnv(f);
-  const kept: Array<[string, string]> = [];
+  const kept: Array<[string, string]> = [["PUBLIC_TUNNEL", tunnelEnabled(envNow) ? "on" : "off"]];
   for (const key of ["PORT", "PUBLIC_URL"]) {
     const value = envGet(envNow, key);
     if (value !== null) kept.push([key, value]);
@@ -2254,6 +2439,7 @@ async function eraseInOrderHere(
 
 /** The checks on what the setup was asked to make. */
 export function validChoice(choice: LocalChoice): boolean {
+  if (choice.google) return choice.reach === "managed" && choice.name == null && choice.email == null;
   const check = (s: string | null | undefined, max: number) =>
     s === undefined || s === null || (s.trim().length > 0 && Array.from(s).length <= max);
   return (
@@ -2271,8 +2457,20 @@ export function validChoice(choice: LocalChoice): boolean {
  */
 export async function setUp(choice: LocalChoice): Promise<void> {
   const wasRun = inner.here.run;
-  const reachBefore = reached();
+  const reachBefore = reachMode();
   const f = folder();
+  if (
+    choice.google &&
+    (!validChoice(choice) ||
+      wasRun ||
+      inner.here.owner ||
+      existsSync(f.db()) ||
+      reachBefore ||
+      installed(f) === "terminal" ||
+      settingUp())
+  ) {
+    throw ended("database", "Google setup requires a new installation");
+  }
   cancelFlag = false;
   inner.settingUp = Date.now();
   let failure: unknown = null;
@@ -2287,7 +2485,7 @@ export async function setUp(choice: LocalChoice): Promise<void> {
     if (pending) inner.here.owner = false;
     // Stops it, unshares it and pauses its homes; `local-server.json` says it doesn't run here.
     if (!wasRun) await stopByHand(true);
-    if (!reachBefore && reached()) await addressHere(f).catch(() => {});
+    if (!reachBefore && reachMode()) await addressHere(f).catch(() => {});
     if (pending) await discardUnowned(f);
   }
   if (hooks.welcomeHidden()) {
@@ -2408,19 +2606,30 @@ export function restartFromWindow(): Promise<void> {
   return busy.run(restart);
 }
 
-/** Reach on or off; the main window follows the address, signed in. The reason when it didn't turn on. */
-export function reachFromWindow(on: boolean): Promise<ReachResult> {
+export function retryTunnelFromCover(): Promise<boolean> {
   return busy.run(async () => {
+    if (!isRunning() || inner.served || inner.tunnelStatus === "starting" || reachMode() !== "managed") return false;
+    await restart();
+    return true;
+  });
+}
+
+/** Reach on or off; the main window follows the address, signed in. The reason when it didn't turn on. */
+export function reachFromWindow(reach: ReachChoice): Promise<ReachResult> {
+  return busy.run(async () => {
+    if (!isRunning()) return { ok: false, problem: { reason: "start" } };
+    const mode = reachMode();
+    if (mode && reach && mode !== reach) return { ok: false, problem: { reason: "back" } };
     const shown = servers.current()?.origin ?? null;
     const wasHere = shown !== null && isHere(shown);
     // Who the window was signed in as there, asked before its address changes (the old one may stop answering).
-    const was = wasHere && shown ? await windowUser(shown) : null;
+    const was = wasHere && shown && (mode !== "managed" || inner.served) ? await windowUser(shown) : null;
     let url: string;
     try {
-      url = on ? await reachOn() : await reachOff();
+      url = reach ? await reachOn(reach) : await reachOff();
     } catch (reason) {
       emitStatus();
-      return { ok: false, problem: on ? (reason as ServeError) : ({ reason: "back" } satisfies ServeError) };
+      return { ok: false, problem: reach ? (reason as ServeError) : ({ reason: "back" } satisfies ServeError) };
     }
     emitStatus();
     if (wasHere) {

@@ -12,8 +12,9 @@
 # run. Docker must already be signed in to ghcr.io with a token that writes the package.
 #
 # The Doug team's texts, when .doug-texts/texts.json (not in git) is the bundle the cleaning made, go in the image.
-# Without it, or with a file the build refuses (broken, incomplete, the original), the image is published WITHOUT the
-# team and the run says so at the start and at the end.
+# Without it, or with a file the build refuses (broken, incomplete, the original), nothing is published: every
+# self-hosted server takes :latest within minutes and would lose the team. WITHOUT_TEAM=yes publishes all the same, and
+# the run says so at the start and at the end.
 #
 # IMAGE (ghcr.io/dougbotapp/dougbot) and PLATFORMS (linux/amd64,linux/arm64) change where and what.
 set -euo pipefail
@@ -55,6 +56,10 @@ warn_no_team() {
   fi
 }
 warn_no_team
+if [[ -n $no_team && $push == true && ${WITHOUT_TEAM:-} != yes ]]; then
+  echo "Nothing published: servers that take this image would lose the Doug team. Put the texts in place, or set WITHOUT_TEAM=yes." >&2
+  exit 1
+fi
 
 if ! docker buildx inspect "$BUILDER" >/dev/null 2>&1; then
   docker buildx create --name "$BUILDER" --driver docker-container >/dev/null

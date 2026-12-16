@@ -22,7 +22,7 @@ import {
   accountToken,
   gatewayOrNull,
   hookHash,
-  inSendTurn,
+  inReplyTurn,
   publishWhatsAppChanged,
   teamDougHere,
   type WhatsAppAccountRow,
@@ -207,6 +207,8 @@ export function whatsappPreview(message: Pick<WhatsAppMessage, "kind" | "text">)
 /** What the number's people keep about a conversation, from rows that turned out to be one: nothing of it is lost. */
 function keptByPeople(rows: (typeof schema.whatsappChats.$inferSelect)[]) {
   const first = <T>(of: (row: (typeof rows)[number]) => T | null) => rows.map(of).find((value) => value !== null);
+  const ignored = rows.some((row) => row.ignored);
+  const restores = rows.flatMap((row) => (row.restoredAt ? [row.restoredAt.getTime()] : []));
   const pauses = rows.flatMap((row) => (row.pausedUntil ? [row.pausedUntil.getTime()] : []));
   return {
     tags: [...new Set(rows.flatMap((row) => row.tags))],
@@ -215,7 +217,10 @@ function keptByPeople(rows: (typeof schema.whatsappChats.$inferSelect)[]) {
     dossier: first((row) => row.dossier) ?? null,
     kanbanCardId: first((row) => row.kanbanCardId) ?? null,
     pausedUntil: pauses.length > 0 ? new Date(Math.max(...pauses)) : null,
-    suggestion: first((row) => row.suggestion) ?? null,
+    ignored,
+    restoredAt: restores.length > 0 ? new Date(Math.max(...restores)) : null,
+    suggestion: ignored ? null : (first((row) => row.suggestion) ?? null),
+    ...(ignored ? { unread: 0, needsPerson: false, agentNote: "" } : {}),
   };
 }
 
@@ -330,6 +335,7 @@ export async function storeWhatsAppMessage(
       replyToWaId: message.replyTo,
       media: message.media,
       raw: message.raw,
+      mentions: message.mentions?.length ? [...new Set(message.mentions.map(bareJid).filter(Boolean))] : null,
       status: message.fromMe ? "sent" : "received",
       sentByUserId: by.userId ?? null,
       sentByAgentId: by.agentId ?? null,
@@ -338,6 +344,7 @@ export async function storeWhatsAppMessage(
     .onConflictDoNothing({ target: [schema.whatsappMessages.accountId, schema.whatsappMessages.waId] })
     .returning({ id: schema.whatsappMessages.id });
   const fresh = inserted.length > 0;
+  let ignored = false;
   if (fresh) {
     // Only a message later than the one shown moves the list: history told late doesn't.
     await db
@@ -355,13 +362,16 @@ export async function storeWhatsAppMessage(
         ),
       );
     if (!message.fromMe) {
-      await db
-        .update(schema.whatsappChats)
-        .set({ unread: sql`${schema.whatsappChats.unread} + 1` })
-        .where(eq(schema.whatsappChats.id, chat.id));
+      const chats = schema.whatsappChats;
+      const [counted] = await db
+        .update(chats)
+        .set({ unread: sql`${chats.unread} + 1` })
+        .where(and(eq(chats.id, chat.id), eq(chats.ignored, false)))
+        .returning({ id: chats.id });
+      ignored = !counted;
     }
   }
-  return { chatId: chat.id, fresh, messageId: inserted[0]?.id ?? null };
+  return { chatId: chat.id, fresh, ignored, messageId: inserted[0]?.id ?? null };
 }
 
 /** Messages written in one statement: a piece of history carries thousands. */
@@ -404,6 +414,7 @@ export async function storeWhatsAppHistory(
             replyToWaId: message.replyTo,
             media: message.media,
             raw: message.raw,
+            mentions: message.mentions?.length ? [...new Set(message.mentions.map(bareJid).filter(Boolean))] : null,
             status: message.status,
             at: message.at,
           })),
@@ -504,6 +515,7 @@ async function answerByRule(
   const otherwise = config.aiFallback === false ? "held" : null;
   const now = Date.now();
   const paused =
+    chat.ignored ||
     chat.agentOff ||
     chat.needsPerson ||
     (chat.pausedUntil !== null && chat.pausedUntil.getTime() > now) ||
@@ -546,7 +558,10 @@ async function answerByRule(
   if (rule.kind === "away") awaySending.set(chatId, now);
   try {
     const token = await accountToken({ keyWrappers: deps.keyWrappers }, account);
-    const sent = await inSendTurn(account, chat.jid, () => gateway.sendText(token, { to: chat.jid, text: rule.text }));
+    const sent = await inReplyTurn(deps.db, account, chat, () =>
+      gateway.sendText(token, { to: chat.jid, text: rule.text }),
+    );
+    if (!sent) return "held";
     const raw = { _autoRule: rule.kind };
     const stored = await storeWhatsAppMessage(db, account, {
       id: sent.id,
@@ -649,6 +664,8 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
       }
       const stored = await storeWhatsAppMessage(db, account, event.message);
       if (!stored.fresh) return null;
+      // Keep these messages available to people, but never start routines, link accounts or wake any responder.
+      if (stored.ignored) return { chatId: stored.chatId };
       if (!event.message.fromMe && stored.messageId) {
         await fireRoutineEvent(
           { db },

@@ -300,6 +300,8 @@ function AppStack() {
         options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }}
       />
       <Stack.Screen name="approval/[id]" options={approvalSheet} />
+      {/* A routine's alert with no message to open (docs/adr/doug-0165-routine-alerts.md): as tall as its words. */}
+      <Stack.Screen name="alert/[id]" options={pushSheet} />
       <Stack.Screen name="approval-details/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="approval-text/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="join-requests" options={requestsSheet} />
@@ -394,6 +396,7 @@ function AppStack() {
       <Stack.Screen name="settings/computers/rename" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/computers/folder" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/computers/agent" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="settings/computers/all" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/audit/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/audit/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/governance" options={{ ...pushed, ...scrollUnder }} />
@@ -419,6 +422,7 @@ function AppStack() {
       <Stack.Screen name="new-channel" options={channelSheet} />
       <Stack.Screen name="new-chat" options={formSheet} />
       <Stack.Screen name="file-share" options={requestsSheet} />
+      <Stack.Screen name="scroll-test" options={requestsSheet} />
       <Stack.Screen name="code" options={formSheet} />
       <Stack.Screen name="chart" options={formSheet} />
       {/* A message's table in full screen: its header row stands below an opaque bar as the rows scroll under it. */}

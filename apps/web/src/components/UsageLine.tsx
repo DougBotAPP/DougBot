@@ -1,9 +1,9 @@
-import type { UsageSummary } from "@dougbot/client";
-import { useConversationUsage } from "@dougbot/client";
+import type { ConversationContextStatus, UsageSummary } from "@dougbot/client";
+import { useContextStatus, useConversationUsage } from "@dougbot/client";
 import { formatInt, formatTokensShort } from "@dougbot/client/lib/format";
-import { formatUsageUsd, usageDetail, usageHasData, usageLine } from "@dougbot/client/lib/usage";
-import { cx, Icon, type IconName, Popover, Tip } from "@dougbot/ui";
-import { useState } from "react";
+import { formatUsageUsd, usageDetail, usageHasData, usageLine, usageMoney } from "@dougbot/client/lib/usage";
+import { Button, cx, Icon, Popover, Tip } from "@dougbot/ui";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import "@/components/usage-line.css";
@@ -29,94 +29,114 @@ function UsageTipBody({ usage, line, period }: { usage: UsageSummary; line: stri
   );
 }
 
-/** One line of the composer's card: an icon, the field, and its value, the value aligned right. */
-function UsageRow({ icon, label, value, title }: { icon: IconName; label: string; value: string; title?: string }) {
+function UsageRow({
+  label,
+  value,
+  title,
+  kind,
+  cost,
+}: {
+  label: string;
+  value: string;
+  title?: string;
+  kind?: string;
+  cost?: string | null;
+}) {
   return (
-    <div className="usage-card__row">
-      <Icon name={icon} size={16} className="usage-card__icon" />
-      <span className="usage-card__label">{label}</span>
-      <span className="usage-card__value" title={title}>
+    <div className="usage-card__row" data-kind={kind}>
+      <dt>{label}</dt>
+      <dd title={title}>
         {value}
-      </span>
+        {cost && <span className="usage-card__row-cost">{cost}</span>}
+      </dd>
     </div>
   );
 }
 
-/**
- * The composer's card: the session's total as the headline, then consumption, model and rate in rows, each with its
- * icon and its value at the right. The headline is the sum of the rows; every token row carries its unit. The cost is
- * the exact one when the API recorded it, the list price marked "≈" on a plan, and no amount at all when the model has
- * no price. Nothing to show: the caller draws nothing (no line, no card).
- */
-function UsageCard({ usage }: { usage: UsageSummary }) {
+function SessionUsage({ usage }: { usage: UsageSummary }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const tokens = (value: number) => t("usageViews.tokens", { tokens: formatInt(locale, value) });
-  const total = t("usageViews.tokens", { tokens: formatTokensShort(t, locale, usage.tokens) });
-  const money =
-    usage.costUsd === null
-      ? null
-      : usage.estimated
-        ? t("peopleUsage.meter.approx", { amount: formatUsageUsd(locale, usage.costUsd) })
-        : formatUsageUsd(locale, usage.costUsd);
+  const money = usageMoney(t, locale, usage);
+  const total = formatInt(locale, usage.tokens);
+  const [before, after] = t("usageViews.tokens", { tokens: total }).split(total);
   const cache = usage.cacheReadTokens + usage.cacheWriteTokens;
-  const price = usage.models.length === 1 ? usage.models[0]?.price : null;
-  const cacheTitle = t("usageViews.cache.counts", {
-    read: formatTokensShort(t, locale, usage.cacheReadTokens),
-    written: formatTokensShort(t, locale, usage.cacheWriteTokens),
-    fresh: formatTokensShort(t, locale, usage.inputTokens),
-  });
+  const single = usage.models.length === 1;
+  const price = single ? usage.models[0]?.price : null;
+  const parts: { kind: string; label: string; tokens: number; title?: string }[] = [
+    { kind: "input", label: t("usageSummary.input"), tokens: usage.inputTokens },
+    { kind: "output", label: t("usageSummary.output"), tokens: usage.outputTokens },
+  ];
+  if (cache > 0) {
+    parts.push({
+      kind: "cache",
+      label: t("usageViews.cache.title"),
+      tokens: cache,
+      title: t("usageViews.cache.counts", {
+        read: formatInt(locale, usage.cacheReadTokens),
+        written: formatInt(locale, usage.cacheWriteTokens),
+        fresh: formatInt(locale, usage.inputTokens),
+      }),
+    });
+  }
   return (
-    <div className="usage-card">
+    <>
       <div className="usage-card__head">
-        <span className="usage-card__eyebrow">{t("usageSummary.session")}</span>
-        <span className="usage-card__hero">
-          <b>{total}</b>
-          {money && <span>{money}</span>}
+        <span>
+          {t("usageSummary.session")}
+          <span className="usage-card__total">
+            {before}
+            <b>{total}</b>
+            {after}
+          </span>
         </span>
-      </div>
-      <div className="usage-card__section">
-        <span className="usage-card__title">{t("usageSummary.consumption")}</span>
-        <UsageRow icon="arrowDown" label={t("usageSummary.input")} value={tokens(usage.inputTokens)} />
-        <UsageRow icon="arrowUp" label={t("usageSummary.output")} value={tokens(usage.outputTokens)} />
-        {cache > 0 && (
-          <UsageRow icon="database" label={t("usageViews.cache.title")} value={tokens(cache)} title={cacheTitle} />
+        {money && (
+          <span className="usage-card__cost">
+            {usage.estimated ? t("usageSummary.estimate") : t("runUsage.columns.cost")}
+            <b>{money}</b>
+          </span>
         )}
       </div>
+      <div className="usage-card__bar" aria-hidden="true">
+        {parts.map(({ kind, tokens }) =>
+          tokens > 0 ? <span key={kind} data-kind={kind} style={{ flexGrow: tokens }} /> : null,
+        )}
+      </div>
+      <dl aria-label={t("usageSummary.consumption")}>
+        {parts.map(({ kind, label, tokens, title }) => (
+          <UsageRow key={kind} kind={kind} label={label} value={formatInt(locale, tokens)} title={title} />
+        ))}
+      </dl>
       {usage.models.length > 0 && (
         <div className="usage-card__section">
-          <span className="usage-card__title">{t("usageViews.cache.byModel")}</span>
-          {usage.models.map((model) => {
-            // One model: the field row says "Model" and the model's own name; several: each name with its tokens.
-            const short = model.model.split("/").pop() ?? model.model;
-            const single = usage.models.length === 1;
-            return (
-              <UsageRow
-                key={`${model.provider}:${model.model}:${model.plan ? "plan" : "api"}`}
-                icon="layers"
-                label={single ? t("usageViews.cache.byModel") : short}
-                value={single ? short : tokens(model.tokens)}
-                title={model.model}
-              />
-            );
-          })}
+          {!single && <span>{t("usageViews.cache.byModel")}</span>}
+          <dl>
+            {usage.models.map((model) => {
+              const short = model.model.split("/").pop() ?? model.model;
+              return (
+                <UsageRow
+                  key={`${model.provider}:${model.model}:${model.plan ? "plan" : "api"}`}
+                  label={single ? t("usageViews.cache.byModel") : short}
+                  value={single ? short : t("usageViews.tokens", { tokens: formatInt(locale, model.tokens) })}
+                  title={model.model}
+                  cost={single ? null : usageMoney(t, locale, { costUsd: model.costUsd, estimated: model.plan })}
+                />
+              );
+            })}
+          </dl>
         </div>
       )}
       {price && (
         <div className="usage-card__section">
-          <span className="usage-card__title">{t("usageSummary.rate")}</span>
-          <UsageRow icon="arrowDown" label={t("usageSummary.input")} value={formatUsageUsd(locale, price.input)} />
-          <UsageRow icon="arrowUp" label={t("usageSummary.output")} value={formatUsageUsd(locale, price.output)} />
+          <span>
+            {t("usageSummary.rate")} ({t("usageSummary.perMillion")})
+          </span>
+          <dl>
+            <UsageRow label={t("usageSummary.input")} value={formatUsageUsd(locale, price.input)} />
+            <UsageRow label={t("usageSummary.output")} value={formatUsageUsd(locale, price.output)} />
+          </dl>
         </div>
       )}
-      {price && (
-        <div className="usage-card__foot">
-          {usage.estimated
-            ? [t("usageSummary.estimate"), t("usageSummary.perMillion")].join(" · ")
-            : t("usageSummary.perMillion")}
-        </div>
-      )}
-    </div>
+    </>
   );
 }
 
@@ -183,49 +203,95 @@ export function UsageBadge({
   );
 }
 
-/**
- * The conversation's use as system chrome, at the composer's foot: a small line the person opens for the detail. It is
- * not part of the conversation's content: the same size and tone as the composer's hint, no plate, no icon of its own
- * beyond a quiet caret. A click, Enter or Space opens the popover above it; Esc or a click outside closes it.
- */
+function contextWindow(session?: ConversationContextStatus["session"]) {
+  if (!session) return null;
+  const { usedTokens: used, effectiveWindowTokens: limit } = session;
+  if (used == null || !Number.isFinite(used) || used < 0) return null;
+  if (limit == null || !Number.isFinite(limit) || limit <= 0) return null;
+  const percent = Math.min(100, (used / limit) * 100);
+  return { used, limit, percent: percent < 1 ? percent : Math.round(percent) };
+}
+
 export function ComposerUsage({
   channelId,
   threadId,
+  agentId,
   className,
   enabled = true,
 }: {
   channelId: string;
   threadId?: string | null;
+  agentId?: string;
   className?: string;
   enabled?: boolean;
 }) {
   const { org } = useOrg();
   const { t, i18n } = useTranslation();
   const { data } = useConversationUsage(org.id, channelId, threadId, { enabled });
-  const line = usageLine(t, i18n.language, data);
-  if (!line || !usageHasData(data)) return null;
+  const { data: status } = useContextStatus(
+    org.id,
+    channelId,
+    { threadId: threadId ?? null, agentId },
+    enabled && Boolean(agentId),
+  );
+  const button = useRef<HTMLButtonElement>(null);
+  const [sideOffset, setSideOffset] = useState<number>();
+  const context = contextWindow(status?.session);
+  if (!context && !usageHasData(data)) return null;
+  const session = t("usageSummary.session");
+  const label = t("agentPage.work.brain.context");
+  const locale = i18n.language;
+  const occupancy =
+    context &&
+    t("slashCard.context.occupancy", {
+      used: formatInt(locale, context.used),
+      window: formatInt(locale, context.limit),
+      percent: context.percent > 0 && context.percent < 1 ? "<1" : context.percent,
+    });
+  const description = occupancy ? `${label}: ${occupancy}` : undefined;
   return (
-    <div className={cx("composer-usage", className)}>
-      <Popover
-        side="top"
-        align="end"
-        label={t("usageSummary.session")}
-        className="composer-usage__pop"
-        trigger={
-          <button
-            type="button"
-            className="composer-usage__trigger"
-            title={line}
-            aria-label={`${t("usageSummary.session")}: ${line}`}
-          >
-            <span className="composer-usage__line">{line}</span>
-            <Icon name="chevronUp" size={14} className="composer-usage__chev" />
-          </button>
-        }
-      >
-        <UsageCard usage={data} />
-      </Popover>
-    </div>
+    <Popover
+      side="top"
+      align="end"
+      sideOffset={sideOffset}
+      onOpenChange={(open) => {
+        const trigger = button.current;
+        if (!open || !trigger) return;
+        const box = trigger.parentElement?.querySelector(":scope > .ac-composer")?.getBoundingClientRect();
+        if (!box) return;
+        // Over the box, however tall its text made it.
+        setSideOffset(trigger.getBoundingClientRect().top - box.top + 8);
+      }}
+      label={session}
+      className="composer-usage__pop"
+      trigger={
+        <Button
+          ref={button}
+          size="sm"
+          variant="ghost"
+          iconOnly
+          className={cx("composer-usage__trigger", className)}
+          aria-label={session}
+          aria-description={description}
+          title={description ?? session}
+        >
+          <Icon name="chart" />
+        </Button>
+      }
+    >
+      <div className="usage-card">
+        {context && (
+          <div className="usage-card__context">
+            <div className="usage-card__head">
+              <span>{label}</span>
+              {status?.agent && <span title={status.agent.name}>{status.agent.name}</span>}
+            </div>
+            <strong>{occupancy}</strong>
+          </div>
+        )}
+        {usageHasData(data) && <SessionUsage usage={data} />}
+      </div>
+    </Popover>
   );
 }
 

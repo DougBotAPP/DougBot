@@ -636,10 +636,11 @@ export const organizationSettings = pgTable("organization_settings", {
   /** When the wallet charges the next month. */
   fixedIpRenewsAt: timestamp({ withTimezone: true }),
   /**
-   * The voice of the Doug's phone calls here (docs/adr/doug-0035-phone-calls.md): `gpt-live` (GPT-Live 1, the
-   * calling service's own key) or `qwen` (Qwen Audio 3.1 Flash, the house key, paid in the workspace's credits).
+   * The voice of the Doug's phone calls here (docs/adr/doug-0035-phone-calls.md): `qwen` (Qwen Audio 3.1 Flash, the
+   * house key, paid in the workspace's credits) or `gpt-live` (GPT-Live 1, on the calling service's key or paid in
+   * credits on the house line). Null: `qwen` by default on the built-in house line when supported, else `gpt-live`.
    */
-  phoneEngine: text().notNull().default("gpt-live"),
+  phoneEngine: text().$type<"gpt-live" | "qwen">(),
   /**
    * External meeting bot settings (docs/adr/doug-0126-meeting-bot.md). Created by `EXTRA_COLUMNS`.
    * - `meetingSpeech`: `local_only` (default when local STT is first) or `chain`.
@@ -647,6 +648,7 @@ export const organizationSettings = pgTable("organization_settings", {
    * - `meetingPlatforms`: per-platform kill-switch (`google_meet`, `microsoft_teams`).
    * - `meetingDisplayName`: bot display name without parentheses (default `DougBot Notes`).
    * - `meetingLogoCamera`: whether to expose the static 1 FPS DougBot logo virtual camera frame.
+   * - `meetingRelay`: whether a Google Meet call may go through DougBot's own bot, where this server's has no account.
    */
   meetingSpeech: text().$type<"local_only" | "chain">(),
   meetingEgressMode: text().$type<"direct" | "fixed_ip">().notNull().default("direct"),
@@ -656,6 +658,7 @@ export const organizationSettings = pgTable("organization_settings", {
     .default({ google_meet: true, microsoft_teams: true }),
   meetingDisplayName: text().notNull().default("DougBot Notes"),
   meetingLogoCamera: boolean().notNull().default(true),
+  meetingRelay: boolean().notNull().default(true),
   /** Model that writes thread/period summaries. Null = `SUMMARY_MODEL` of the deployment. */
   summaryModel: text(),
   /** IANA time zone used as the default for routines, e.g. `America/Sao_Paulo`. */

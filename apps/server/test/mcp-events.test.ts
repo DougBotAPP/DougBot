@@ -226,8 +226,14 @@ describe("sessions and the GET stream", () => {
     await Bun.sleep(10);
     expect(openMcpStreams()).toBe(0);
 
-    // Another connection's token never reaches this session.
-    const other = await mcp(t, app.access.replace(/.$/, "x"), { jsonrpc: "2.0", id: 5, method: "tools/list" });
+    // Always change the token, even when the generated one already ends in "x".
+    const invalid = app.access.slice(0, -1) + (app.access.endsWith("x") ? "y" : "x");
+    const other = await mcp(
+      t,
+      invalid,
+      { jsonrpc: "2.0", id: 5, method: "tools/list" },
+      { "mcp-session-id": sessionId },
+    );
     expect(other.status).toBe(401);
 
     const gone = await t.app.request("/mcp", {

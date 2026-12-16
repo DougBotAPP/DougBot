@@ -1,5 +1,6 @@
 import type { ConversationSession, LateReply, Message } from "@dougbot/client";
 import {
+  ApiError,
   sessionOfRun,
   sessionTitle,
   useApi,
@@ -35,11 +36,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DeliveryKitMenuItem } from "@/components/artifacts/DeliveryKit";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { MeetingCaptureDialog } from "@/meetings/MeetingCaptureDialog";
 import { MeetingJoinDialog } from "@/meetings/MeetingJoinDialog";
 import { useOrg } from "./org-context";
+import { CreditsLink } from "./wallet/wallet-links";
 
 /**
  * The conversation's glass pill at the header's right end (docs/adr/doug-0055-redesign-vidro.md), as in a chat app: the
@@ -147,6 +150,8 @@ export function ConversationPill({
         )}
         {(sessions || phoneCalls) && more && <MenuSeparator />}
         {more}
+        {/* Every approved delivery of the conversation in one go (docs/adr/doug-0195-delivery-kit.md). */}
+        <DeliveryKitMenuItem channelId={channelId} separated={Boolean(sessions || phoneCalls || more)} />
       </Menu>
       {sessions && open === "sessions" && <SessionsDialog channelId={channelId} onClose={() => setOpen(null)} />}
       {phoneCalls && (open === "me" || open === "other") && (
@@ -492,7 +497,17 @@ export function PhoneCallDialog({
                   : t("places.call.callerIdMine", { number: ready.data.myNumber })}
               </p>
             )}
-            {request.error && <Alert tone="danger">{errorText(t, request.error)}</Alert>}
+            {request.error && (
+              <Alert tone="danger">
+                {errorText(t, request.error)}
+                {request.error instanceof ApiError && request.error.code === "phone.no_credits" && (
+                  <>
+                    {" "}
+                    <CreditsLink onClick={onClose}>{t("liveVoice.phoneLine.addCredits")}</CreditsLink>
+                  </>
+                )}
+              </Alert>
+            )}
           </div>
         )}
       </DialogBody>

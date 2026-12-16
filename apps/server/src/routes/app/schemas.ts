@@ -1396,7 +1396,13 @@ export const MachineAccount = z
 
 /** A computer the caller may give an agent, with what it offers. */
 export const BrainMachine = z
-  .object({ machineId: z.uuid(), name: z.string(), online: z.boolean(), options: z.array(BrainOption) })
+  .object({
+    machineId: z.uuid(),
+    name: z.string(),
+    online: z.boolean(),
+    paused: z.boolean().optional(),
+    options: z.array(BrainOption),
+  })
   .openapi("BrainMachine");
 
 export const AgentFallbackMode = z.enum(AGENT_FALLBACK_MODES).openapi("AgentFallbackMode");
@@ -1441,6 +1447,7 @@ export const AiComputer = z
     machineId: z.uuid(),
     name: z.string(),
     online: z.boolean(),
+    paused: z.boolean().optional(),
     mine: z.boolean().openapi({ description: "The caller connected it." }),
     canAdd: z.boolean().openapi({
       description: "The caller adds accounts there (they connected it, or nobody did) and its runner knows accounts.",
@@ -1497,7 +1504,9 @@ export const AiCockpitAgent = z
     effectiveModel: z.string().nullable(),
     apiModel: z.string(),
     credentialId: z.uuid().nullable(),
-    computer: z.object({ machineId: z.uuid(), name: z.string(), online: z.boolean() }).nullable(),
+    computer: z
+      .object({ machineId: z.uuid(), name: z.string(), online: z.boolean(), paused: z.boolean().optional() })
+      .nullable(),
     options: z.array(BrainOption),
     account: z.uuid().nullable(),
     accountPinned: z.boolean(),
@@ -1560,7 +1569,9 @@ export const AgentBrain = z
       description:
         "Read-only: long work may go on into the plan's paid extra usage where the plan reports it (ADR 0118), never on a plan lent to the agent nor for the right hand. Older phone builds still draw it.",
     }),
-    computer: z.object({ machineId: z.uuid(), name: z.string(), online: z.boolean() }).nullable(),
+    computer: z
+      .object({ machineId: z.uuid(), name: z.string(), online: z.boolean(), paused: z.boolean().optional() })
+      .nullable(),
     options: z.array(BrainOption),
     machines: z.array(BrainMachine).openapi({
       description:

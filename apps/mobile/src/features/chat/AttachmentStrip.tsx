@@ -13,6 +13,8 @@ export interface PendingFile {
   type: string;
   /** `sending` while its upload runs (the thumbnail dims), `failed` when it didn't go (it stays, to try again). */
   state: "waiting" | "sending" | "failed";
+  /** Already on the server (a file of this conversation brought back, `lib/attach-recall.ts`): nothing uploads. */
+  ref?: { id: string; version: number; title: string };
 }
 
 /** How many go in one message. */

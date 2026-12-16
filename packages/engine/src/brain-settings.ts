@@ -121,7 +121,14 @@ import {
   sameLogins,
   sharesSignIns,
 } from "./machine-accounts";
-import { getMachine, type MachineRow, machineOnline, mayBeHomeFor, publishMachineAgentsChanged } from "./machines";
+import {
+  getMachine,
+  type MachineRow,
+  machineOnline,
+  machinePause,
+  mayBeHomeFor,
+  publishMachineAgentsChanged,
+} from "./machines";
 import {
   agentMissionApproval,
   type CommandApproval,
@@ -490,6 +497,7 @@ export interface BrainComputer {
   machineId: string;
   name: string;
   online: boolean;
+  paused?: boolean;
 }
 
 /** A computer the caller may give the agent, with what it offers (the page moves the agent to one that has a brain). */
@@ -713,7 +721,13 @@ async function settingsAgent(db: Database, agent: Agent, userId: string, account
         sql`(${schema.machines.kind} in ('managed', 'host') or ${schema.machines.pairedByUserId} = ${userId})`,
       ),
     )
-    .orderBy(sql`${schema.machines.kind} = 'managed' desc`, schema.machines.createdAt)
+    .orderBy(
+      sql`${schema.machines.kind} = 'managed' desc`,
+      sql`(${schema.machines.paused} and (${schema.machines.pausedUntil} is null or ${schema.machines.pausedUntil} > now())) asc`,
+      sql`${schema.machines.online} desc`,
+      sql`${schema.machines.kind} = 'host' desc`,
+      schema.machines.createdAt,
+    )
     .limit(1);
   return { ...agent, machineId: machine?.id ?? null, ownerUserId: userId };
 }
@@ -737,7 +751,13 @@ export async function candidateMachines(
         // Where workspaces have their own computer, a brought one only for whoever paired it (`mayBeHomeFor`).
         (mayBeHomeFor(m, userId, false) || m.id === current),
     )
-    .map((m) => ({ machineId: m.id, name: m.name, online: machineOnline(m), options: brainOptions(m) }));
+    .map((m) => ({
+      machineId: m.id,
+      name: m.name,
+      online: machineOnline(m),
+      paused: machinePause(m) !== null,
+      options: brainOptions(m),
+    }));
 }
 
 async function agentMachine(db: Database, orgId: string, machineId: string | null) {
@@ -763,7 +783,14 @@ function view(
     effectiveModel: brain === "model" ? null : (agent.brainModel ?? defaultBrainModel(brain)),
     fallback: false,
     extraUsage: paysExtraUsage(agent),
-    computer: machine ? { machineId: machine.id, name: machine.name, online: machineOnline(machine) } : null,
+    computer: machine
+      ? {
+          machineId: machine.id,
+          name: machine.name,
+          online: machineOnline(machine),
+          paused: machinePause(machine) !== null,
+        }
+      : null,
     options: brainOptions(machine),
     machines,
     canEdit: true,
@@ -2996,6 +3023,7 @@ export interface AiComputer {
   machineId: string;
   name: string;
   online: boolean;
+  paused?: boolean;
   /** The caller connected it. */
   mine: boolean;
   /** The caller adds accounts there (they connected it, or nobody did), on a runner that knows accounts. */
@@ -3094,6 +3122,7 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
         machineId: m.id,
         name: m.name,
         online: machineOnline(m),
+        paused: machinePause(m) !== null,
         mine: m.pairedByUserId === userId,
         canAdd: mayAddAccounts(m, userId) && m.protocol >= ACCOUNTS_PROTOCOL,
         keys: m.protocol >= PLAN_KEYS_PROTOCOL,

@@ -22,6 +22,14 @@
   color: var(--danger);
   font-size: 12.5px;
 }
+@media (max-width: 390px) {
+  .plan-models {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plan-model__name {
+    overflow-wrap: anywhere;
+  }
+}
 .plan-models__none {
   margin: var(--space-1) 0 0;
   color: var(--muted);

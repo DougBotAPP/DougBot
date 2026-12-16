@@ -24,26 +24,18 @@ export function MessageRef({ link }: { link: MessageLink }) {
     return (
       <span className="message-ref message-ref--none">
         <Icon name="lock" size={14} />
-        {messageRefLabel(t, null)}
+        <span className="channel-ref__text">{messageRefLabel(t, null)}</span>
       </span>
     );
   }
-  const where =
-    c.kind === "dm" ? (
-      `@${c.name}`
-    ) : (
-      <>
-        <Icon name="channel" size={14} />
-        {c.name}
-      </>
-    );
   const parts = (
     <>
-      {where}
+      {c.kind !== "dm" && <Icon name="channel" size={14} />}
+      <span className="channel-ref__text">{c.kind === "dm" ? `@${c.name}` : c.name}</span>
       {c.threadId && (
         <>
           <Icon name="chevronRight" size={14} className="message-ref__sep" />
-          {t("messageRefs.thread")}
+          <span className="channel-ref__text">{t("messageRefs.thread")}</span>
         </>
       )}
       <Icon name="chevronRight" size={14} className="message-ref__sep" />

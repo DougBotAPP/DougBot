@@ -660,8 +660,12 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
   });
 
   /** Claude's sign-in started from a new login in the dialog, its code field showing; the sign-in window a stand-in. */
-  async function codeField() {
+  async function codeField(url?: string) {
     const { state, api } = await onMac({ accounts: [work, theos] });
+    if (url) {
+      const realBegin = api.machines.beginAccountLogin;
+      api.machines.beginAccountLogin = async (...args) => ({ ...(await realBegin(...args)), url });
+    }
     const d = await brainDialog();
     const block = await addLogin(d, "Pessoal");
     const realOpen = window.open;
@@ -794,6 +798,19 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
     const send = within(block).getByRole("button", { name: "Enviar ao MacBook" }) as HTMLButtonElement;
     expect(send.disabled).toBe(false);
     await click(send);
+    await delivered();
+  });
+
+  test("Claude Code's short authorize link (no ?state=): valid codes don't falsely warn, URLs/keys still do", async () => {
+    const shortUrl = "https://claude.ai/oauth/authorize?z-t8XmumWtrlW91tS7rl16MJO2p6NZaC9sjJyL-W-Axc0";
+    const { block, paste, sealed, delivered } = await codeField(shortUrl);
+    await paste("https://platform.claude.com/oauth/code/callback");
+    expect(sealed()).toBeNull();
+    expect(shownText(block)).toContain("Isso não parece o código do Claude.");
+    await paste("3lsovDulxcxT9QbHH6RUZJzB0QhMyp6ABCDEF1234567890a#otherStateToken1234567890abcdef1234567890");
+    expect(sealed()).toBeNull();
+    expect(shownText(block)).not.toContain("Isso não parece o código do Claude.");
+    await click(within(block).getByRole("button", { name: "Enviar ao MacBook" }));
     await delivered();
   });
 

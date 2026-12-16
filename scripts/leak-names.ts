@@ -156,11 +156,29 @@ export const ORDINARY_WORDS: Readonly<Record<string, string | readonly string[]>
   ],
 };
 
-/** The denied names a file's text or path holds, its ordinary words let through. */
+/** The public tunnel domain and setup option are product identifiers. Keep checking standalone
+ * names, lookalike domains and every other word in the same file. */
+function productIdentifiers(path: string, text: string) {
+  if (!text.toLowerCase().includes("mydoug")) return text;
+  let source = text.replace(/\bmydoug\\?\.app\b(?![-\w]|\.[\w-])/gi, "dougbot.app");
+  if (path === "packages/client/src/lib/tunnel-name.ts") source = source.replace("|mydoug|", "|dougbot|");
+  if (path.startsWith("packages/setup/") || path === "install.sh" || path === "SELF_HOSTING.md") {
+    source = source.replace(/--mydoug\b/g, "--tunnel").replace(/\bMYDOUG\b|DOUGBOT_SETUP_MYDOUG/g, "TUNNEL");
+    if (path.endsWith(".ts")) {
+      source = source.replace(/(?<=\.|const |\(|\{ )mydoug\b|\bmydoug(?=\??:)/g, "tunnel");
+    }
+  }
+  return source;
+}
+
 export const namesIn = (path: string, text: string, cache?: Map<string, string>, more?: ReadonlySet<string>) =>
-  findHashedLeaks(text, more ? new Set([...DENIED_1, ...more]) : DENIED_1, DENIED_N, FIRST_WORD_HASHES, cache).filter(
-    (leak) => ![ORDINARY_WORDS[path] ?? []].flat().some((hash) => leak === `1-gram:${hash}`),
-  );
+  findHashedLeaks(
+    productIdentifiers(path, text),
+    more ? new Set([...DENIED_1, ...more]) : DENIED_1,
+    DENIED_N,
+    FIRST_WORD_HASHES,
+    cache,
+  ).filter((leak) => ![ORDINARY_WORDS[path] ?? []].flat().some((hash) => leak === `1-gram:${hash}`));
 
 export const exemptFromNames = (path: string) =>
   EXEMPT_FILES.has(path) ||

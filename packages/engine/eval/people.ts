@@ -1,5 +1,5 @@
 /**
- * How well `people_search` finds companies and how to reach them (docs/adr/doug-0191-people-search.md §7), asked of
+ * How well `people_search` finds companies and how to reach them (docs/adr/doug-0199-people-search.md §7), asked of
  * the live sources: `bun packages/engine/eval/people.ts [--index <folder or address>] [--limit 8]`. It prints numbers
  * only, never a company, a person or a contact. Asks are spaced out, since the registers it reads are public goods.
  */

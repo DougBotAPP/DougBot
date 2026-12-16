@@ -289,6 +289,15 @@ export const words: EmailWords = {
         "Du erhältst diese E-Mail, weil mit dieser Adresse der Beitritt zu einem persönlichen Workspace auf DougBot angefragt wurde.",
     },
   },
+  appCode: {
+    subject: (code) => `${code} ist dein Anmeldecode`,
+    preheader: "Gib ihn in der App ein, um dich anzumelden. Er gilt 10 Minuten lang.",
+    headline: "Dein Code",
+    body: (app) => ["Gib diesen Code ein, um dich bei der App ", { b: app }, " anzumelden."],
+    small: ["Er gilt 10 Minuten lang. Wenn du nichts angefragt hast, ", { nobr: "ignoriere diese E-Mail." }],
+    why: (app) =>
+      `Du erhältst diese E-Mail, weil jemand diese Adresse eingegeben hat, um sich bei ${app} anzumelden, einer App auf DougBot.`,
+  },
   joinCode: {
     subject: (code) => `${code} ist dein Code für DougBot`,
     preheader: "Gib ihn auf der Seite ein, um den Beitritt anzufragen. Er gilt 10 Minuten lang.",

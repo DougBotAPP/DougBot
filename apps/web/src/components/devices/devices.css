@@ -808,6 +808,36 @@ a.dv-row__detail {
 /* ---------- Connect options (the chooser) ---------------------------------------------
    Grouped under .ac-grouphead. A whole row is the link (a.dv-option). A row with its own buttons is a
    div.dv-option with .dv-option__acts, which drop under the words (no buttons inside a link). */
+.dv-known {
+  width: 100%;
+  min-width: 0;
+  text-align: start;
+}
+.frun__step > .dv-known {
+  width: min(100%, 520px);
+  margin-top: var(--space-6);
+}
+.dv-known .dv-option {
+  grid-template-columns: var(--control-h-lg) minmax(0, 1fr) auto;
+  padding-block: var(--space-2);
+}
+.dv-known .dv-option__text,
+.dv-known__guide,
+.account-computers .dv-row__kind {
+  overflow-wrap: anywhere;
+}
+.dv-known .dv-option > .dv-option__text {
+  display: flex;
+}
+.dv-known .dv-option__title {
+  hyphens: auto;
+}
+.dv-known > .ac-link {
+  margin-top: var(--space-2);
+}
+.account-computers .dv-row__acts {
+  flex-wrap: wrap;
+}
 .dv-options {
   display: flex;
   flex-direction: column;

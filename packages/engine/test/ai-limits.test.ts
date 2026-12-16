@@ -12,10 +12,13 @@ import {
   drainOutbox,
   type MachineStatus,
   noteAiLimit,
+  notePlanLimit,
+  planLimitOf,
   postPersonMessage,
   reviewAiLimitReading,
   setStandInOrder,
 } from "../src";
+import { planLimitSeenAt } from "../src/brains/select";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
@@ -231,4 +234,24 @@ test("who sees it: its owner, and administrators for an account that serves ever
   await f.db.update(schema.machineAccounts).set({ serves: "owner" }).where(eq(schema.machineAccounts.id, a));
   expect(await aiLimitAlertsFor(f, f.owner.id, f.org.id)).toHaveLength(0);
   expect(await aiLimitAlertsFor(f, bruna.id, f.org.id)).toHaveLength(1);
+});
+
+test("a limit with no known reset ends on its own: waiting on it again isn't seeing it again", async () => {
+  f = await setup();
+  const { machineId, a } = await accounts(f);
+  const refused = Date.now() - 29 * 60_000;
+  notePlanLimit(machineId, "claude_code", undefined, refused, a);
+  // A second run finds the limit still kept and waits too; the owner has the alert on screen all along.
+  for (let i = 0; i < 2; i++)
+    await noteAiLimit(f, {
+      orgId: f.org.id,
+      accountId: a,
+      agentId: f.agent.id,
+      seenAt: planLimitSeenAt(machineId, "claude_code", a),
+    });
+  expect(await aiLimitAlertsFor(f, f.owner.id, f.org.id)).toHaveLength(1);
+  expect(planLimitOf(machineId, "claude_code", a, null)).toEqual({ until: null });
+  // Half an hour after the refusal the plan is asked again.
+  expect(planLimitOf(machineId, "claude_code", a, null, refused + 31 * 60_000)).toBeNull();
+  expect(await aiLimitAlertsFor(f, f.owner.id, f.org.id, refused + 31 * 60_000)).toHaveLength(0);
 });

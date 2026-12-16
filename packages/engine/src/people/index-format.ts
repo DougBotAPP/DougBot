@@ -1,5 +1,5 @@
 /**
- * The company index's file format (docs/adr/doug-0191-people-search.md §3): which companies are open in a city, by
+ * The company index's file format (docs/adr/doug-0199-people-search.md §3): which companies are open in a city, by
  * activity, read by ranges from any static host. It holds companies only: no partner, no email, no phone number, and
  * nobody who is their own business under their own name. Who owns a company and how to reach it is asked of the open register for the few that are shown.
  *

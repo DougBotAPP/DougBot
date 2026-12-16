@@ -17,7 +17,7 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "noEmit": true,
-    "paths": { "@/*": ["./src/*"] }
+    "paths": { "@/*": ["./src/*"], "tesseract-wasm": ["./node_modules/tesseract-wasm/dist/index.d.ts"] }
   },
   "include": ["src", "test"]
 }

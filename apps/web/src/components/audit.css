@@ -13,6 +13,15 @@
 .audit > .ac-toolbar + .audit__find {
   margin-top: calc(8px - var(--space-4));
 }
+@media (max-width: 420px) {
+  .audit__find .ac-toolbar__actions > .ac-btn:last-child {
+    width: var(--tool-h);
+    padding: 0;
+  }
+  .audit__find .ac-toolbar__actions > .ac-btn:last-child .ac-btn__label {
+    display: none;
+  }
+}
 .audit__list {
   list-style: none;
   margin: 0;

@@ -461,6 +461,7 @@ describe("receipts in rows, one line each", () => {
       );
     const blended = AGENT_ACTION_KINDS.filter((kind) => receiptRows(two(kind), pt)[0]?.refs);
     expect(AGENT_ACTION_KINDS.filter((kind) => !blended.includes(kind))).toEqual([
+      "strategy.changed",
       "thread.renamed",
       "workspace.changed",
     ]);

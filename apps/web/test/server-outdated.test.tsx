@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { COMPOSE_HOW_TO } from "@dougbot/client/lib/server-outdated";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -23,7 +24,7 @@ const notice: ServerUpdateNotice = {
   notes: ["Chat: respostas mais rápidas", "Celular: Editar abre uma tela do app"],
   howTo: {
     guideUrl: "https://dougbot.app/docs/install-on-a-server#upgrades",
-    command: "docker compose pull && docker compose up -d",
+    command: COMPOSE_HOW_TO.command,
   },
 };
 
@@ -52,13 +53,13 @@ test("the line names the version; Como atualizar shows the command, what's new a
   await click(within(line).getByRole("button", { name: "Como atualizar" }));
   const dialog = screen().getByRole("dialog", { name: "Atualizar este servidor" });
   expect(dialog.textContent).toContain("De 1111111 para 2026.11.27.1");
-  expect(dialog.textContent).toContain("docker compose pull && docker compose up -d");
+  expect(dialog.textContent).toContain(COMPOSE_HOW_TO.command);
   expect([...dialog.querySelectorAll(".server-update__changes li")].map((li) => li.textContent)).toEqual(notice.notes);
   expect(within(dialog).getByRole("link", { name: "Guia completo" }).getAttribute("href")).toBe(notice.howTo.guideUrl);
 });
 
 test("a server held on a version says so over a command that takes the pin out", async () => {
-  const command = "sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && docker compose pull && docker compose up -d";
+  const command = `cd "$(docker ps -a -f label=com.docker.compose.service=dougbot --format '{{.Label "com.docker.compose.project.working_dir"}}' | head -1)" && sed -i.bak '/^DOUGBOT_IMAGE=/d' .env && docker compose pull && docker compose up -d`;
   await go(true, {
     ...notice,
     latest: { ...notice.latest, commit: "3".repeat(40) },

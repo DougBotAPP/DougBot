@@ -10,7 +10,7 @@ import { digits, plain, squeezed } from "./text";
 
 /**
  * A company's own site, found from the register and proven to be its own, and the ways to reach it that the site
- * publishes (docs/adr/doug-0191-people-search.md §5). Nothing is guessed: an address shown is one somebody wrote on
+ * publishes (docs/adr/doug-0199-people-search.md §5). Nothing is guessed: an address shown is one somebody wrote on
  * that site for the public to use.
  */
 

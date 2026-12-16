@@ -113,7 +113,7 @@ describe("a group's autopilot settings", () => {
     expect(info.supported).toBe(true);
     expect(info.subject).toBe("Clientes VIP");
     expect(info.participants).toEqual([
-      { jid: ANA, lid: null, phone: "5511999990000", isAdmin: true, isSuperAdmin: false, member: null },
+      { jid: ANA, lid: null, phone: "5511999990000", name: "Ana", isAdmin: true, isSuperAdmin: false, member: null },
     ] as never);
     expect(info.config.configured).toBe(false);
   }, 30_000);

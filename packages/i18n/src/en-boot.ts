@@ -278,6 +278,8 @@ export const enBoot = {
       create: "Create the owner account",
       noLink: "Open this server's owner link",
       noLinkLead: "This page needs this server's owner link (it ends in #claim=…).",
+      retry:
+        "Open the private owner link again to retry with Google or create your account with an email and password.",
       wrongLink: "This link isn't this server's.",
       wrongLinkLead: "Open the newest owner link made for this server.",
       taken: "This server already has its owner.",
@@ -959,6 +961,8 @@ export const enBoot = {
       wasDue: "Was due {{when}}",
       /** A task under way: when it is due ("today", "tomorrow", "Friday 20"). */
       due: "Due {{when}}",
+      /** What a routine found: by when a person has to deal with it. */
+      by: "By {{when}}",
       todayShort: "today",
       tomorrowShort: "tomorrow",
       nowCount_one: "{{count}} now",

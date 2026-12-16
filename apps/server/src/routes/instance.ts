@@ -1,5 +1,4 @@
 import {
-  countUsers,
   DOUG_TEAM_TROUBLES,
   dougTeamTrouble,
   dougTextsState,
@@ -10,6 +9,8 @@ import {
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { authUiConfig, signupOpen } from "../auth";
 import { marketplaceFeedSourceOf } from "../marketplace-feed";
+import { serverHasAccounts } from "../owner-claim";
+import { tunnelStatuses } from "../tunnel-address";
 import type { AppDeps } from "./app/context";
 
 /**
@@ -45,6 +46,7 @@ const InstanceResponse = z
     ownerClaim: z.boolean().openapi({
       description: "No account yet, and only the owner link (`/owner#claim=…`) creates the first one.",
     }),
+    publicTunnel: z.object({ status: z.enum(tunnelStatuses) }).optional(),
     cloud: z.boolean().openapi({
       description:
         "One of DougBot's own servers (`PUBLIC_URL` on DougBot): `/terms` and `/privacy` (English) and `/termos` and `/privacidade` (Portuguese) are DougBot's own documents there by default. Any other server serves DougBot's own at the same addresses when it names its company, or sends them to its `TERMS_URL` and `PRIVACY_URL`. No server shows another project's contract.",
@@ -60,7 +62,7 @@ const InstanceResponse = z
           "Where to get the iPhone app before the App Store lists it (`IOS_TESTFLIGHT_URL`, docs/adr/doug-0055-plug-and-play-install.md): the public TestFlight link and the code typed in TestFlight instead. Null: none to offer.",
       }),
     androidApk: z.string().nullable().openapi({
-      example: "https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/doug-android.apk",
+      example: "https://baixar.dougbot.app/doug-android.apk",
       description:
         "Where to download the Android app as an APK before Google Play lists it (`ANDROID_APK_URL`). Null: none to offer.",
     }),
@@ -140,7 +142,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
 
   api.openapi(route, async (c) => {
     const { config } = deps;
-    const users = await countUsers(deps.db);
+    const users = (await serverHasAccounts(deps.db)) ? 1 : 0;
     const open = await signupOpen(deps.db, config, users);
     const dougAway = dougTeamTrouble();
     const house = houseTextsView(dougTextsState());
@@ -151,6 +153,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
         api: API,
         minApi: MIN_API,
         url: new URL(config.PUBLIC_URL).origin,
+        ...(deps.publicTunnelStatus ? { publicTunnel: { status: deps.publicTunnelStatus() } } : {}),
         // The archive of this very commit when it is offered (docs/adr/doug-0125-source-offer.md).
         sourceUrl: sourceArchive ?? config.SOURCE_URL,
         signIn: { email: true, ...authUiConfig(config).socialProviders },

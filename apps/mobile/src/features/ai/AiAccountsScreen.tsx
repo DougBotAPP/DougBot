@@ -2,7 +2,6 @@ import type { Agent, AiAccounts as AiAccountsView, Credential } from "@dougbot/c
 import {
   keys,
   useAiAccounts,
-  useAiStatus,
   useApi,
   useCredentials,
   useMachines,
@@ -13,7 +12,6 @@ import {
 } from "@dougbot/client";
 import {
   accountLogin,
-  agentsToGive,
   endsOnClaude,
   keyRemovalText,
   offersSignInAgain,
@@ -21,13 +19,12 @@ import {
   ownSignIns,
   stuckAtLimit,
 } from "@dougbot/client/lib/ai-accounts";
+import { canAssignAccount } from "@dougbot/client/lib/ai-cockpit";
 import { accountCards, accountCardTitle } from "@dougbot/client/lib/ai-panel";
 import { mayPickModel } from "@dougbot/client/lib/brain-picker";
 import { computerNameOf } from "@dougbot/client/lib/computer";
 import { errorText, keyRefusal } from "@dougbot/client/lib/errors";
 import { joinNames, relativeTime } from "@dougbot/client/lib/format";
-import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { agentAi, aiStateOf } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { settingsSectionNameKey, settingsSectionTextKey } from "@dougbot/client/lib/personal-view";
 import { planOf, signInProviderOf } from "@dougbot/client/lib/plans";
@@ -88,7 +85,6 @@ export function AiAccountsScreen() {
   const machines = useMachines(orgId);
   const dir = useDirectory();
   const meId = useMeId();
-  const status = useAiStatus(orgId);
   const models = useModels();
   const [again, setAgain] = useState<Account | null>(null);
   // "Reconectar" on Uso (`?again=<login>`): that login's sign-in opens here and starts at once (`startNow`).
@@ -143,15 +139,6 @@ export function AiAccountsScreen() {
   };
   const names = (list: string[]) => joinNames(list, t);
   const machineOf = (a: Account) => machines.data?.find((m) => m.id === a.machineId);
-  // One more of the person's agents thinks with an account made for all of them there: no sign-in.
-  const give = (a: Account, agent: { id: string; name: string }) =>
-    api.agents.setBrain(orgId, agent.id, { brain: a.kind, account: a.id }).then(() => {
-      successHaptic();
-      toast({ title: t("aiAccounts.done.savedAgent", { agent: agent.name, label: a.label }), icon: "check" });
-      refetch();
-      for (const key of [keys.agents(orgId), keys.aiStatus(orgId), keys.agentBrain(orgId, agent.id)])
-        void qc.invalidateQueries({ queryKey: key });
-    }, failed);
   const remove = (a: Account) =>
     Alert.alert(
       t("aiAccounts.page.disconnectTitle", { label: a.label }),
@@ -191,22 +178,12 @@ export function AiAccountsScreen() {
   const actions = (a: Account) => {
     const plan = planOf(a.provider);
     const out = offersSignInAgain(a);
-    const toGive = meId
-      ? agentsToGive({
-          account: a,
-          agents: dir.agents,
-          machine: machineOf(a),
-          viewerId: meId,
-          onKey: (id) => agentAi(dir.agentById.get(id), aiStateOf(status.data, id)) === "key",
-        })
-      : [];
     choose(
       a.label,
       [
-        ...toGive.map((g) => ({
-          label: t("aiAccounts.page.useFor", agentGrammar(g.name)),
-          onPress: () => void give(a, g),
-        })),
+        ...(!hold && canAssignAccount(a)
+          ? [{ label: t("aiCockpit.assignment.assignAccount"), onPress: () => openConnectAi({ assign: a.id }) }]
+          : []),
         ...(plan && a.status === "active"
           ? [{ label: t("aiAccounts.page.useAll"), onPress: () => openKeyForAll(a.machineId, a.id) }]
           : []),
@@ -231,6 +208,7 @@ export function AiAccountsScreen() {
 
   // Under a hold its note says what comes first: an invitation to connect a plan would contradict it.
   const none = !hold && ai.isSuccess && rows.length === 0 && own.length === 0;
+  const connectAccount = () => openConnectAi({ addAccount: "1" });
   // A computer's own sign-in by its CLI's plan ("Claude Max"), as its account would be named.
   const cards = accountCards(
     ai.data,
@@ -250,7 +228,7 @@ export function AiAccountsScreen() {
         grouped
         {...(hold
           ? {}
-          : { right: <IconButton icon="plus" label={t("aiAccounts.page.connect")} onPress={() => openConnectAi()} /> })}
+          : { right: <IconButton icon="plus" label={t("aiCockpit.connectAccount")} onPress={connectAccount} /> })}
       />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
@@ -262,7 +240,7 @@ export function AiAccountsScreen() {
         {/* "Sem cota agora": the agents stopped at a limit, moved to an AI with room in one go. */}
         {hold ? null : <NoQuotaSection />}
         {none ? (
-          <FirstUse place="ai" size="panel" acts label={t("aiAccounts.page.connect")} onPress={() => openConnectAi()} />
+          <FirstUse place="ai" size="panel" acts label={t("aiCockpit.connectAccount")} onPress={connectAccount} />
         ) : null}
         {/* "Suas contas": each account a card (its actions on a tap), then the computers' own sign-ins. */}
         {cards.length > 0 ? (

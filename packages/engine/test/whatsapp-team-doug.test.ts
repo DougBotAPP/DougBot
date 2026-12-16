@@ -24,6 +24,7 @@ import {
   setWhatsAppContact,
   teamDougHere,
   updateWhatsAppAccount,
+  updateWhatsAppChatMeta,
   WHATSAPP_AGENT_JOB,
   type WhatsAppAgentDeps,
   whatsappAgentState,
@@ -121,6 +122,11 @@ describe("talking with the Doug on a number", () => {
     expect(on.teamDoug).toBe(true);
     expect((await listWhatsAppAccounts(deps, f.owner.id, f.org.id)).accounts[0]?.teamDoug).toBe(true);
 
+    const ignore = (ignored: boolean) =>
+      updateWhatsAppChatMeta(deps, f.owner.id, f.org.id, account.id, first.chatId, { ignored });
+    await ignore(true);
+    expect((await hears(ANA, "pedido ignorado")).job).toBeNull();
+    await ignore(false);
     const asked = await hears(ANA, "cria uma tarefa para revisar o reel");
     expect(asked.job).not.toBeNull();
     expect(await answerWhatsAppChat(deps, asked.job as { chatId: string; messageId: string })).toBe("relayed");
@@ -132,6 +138,7 @@ describe("talking with the Doug on a number", () => {
       .from(schema.messages)
       .where(and(eq(schema.messages.channelId, dm.id), eq(schema.messages.authorType, "person")));
     expect(relayed?.body).toContain("cria uma tarefa para revisar o reel");
+    expect(relayed?.body).not.toContain("pedido ignorado");
     expect(relayed?.meta.whatsapp).toMatchObject({ accountId: account.id, chatId: first.chatId });
 
     const says = async (agentId: string, body: string, meta: Record<string, unknown> = {}) => {

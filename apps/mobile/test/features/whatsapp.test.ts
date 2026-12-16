@@ -147,6 +147,14 @@ describe("the list", () => {
     chat({ id: "2", name: "Equipe Aurora", group: true, phone: null, unread: 3, lastText: "vídeo novo" }),
     chat({ id: "3", name: "Marcos", lastText: "Combinado" }),
   ];
+  test("only the ignored filter finds ignored contacts and groups, including by name", () => {
+    const ignored = [chat({ name: "João", ignored: true }), chat({ name: "Time", group: true, ignored: true })];
+    const mixed = [...list, ...ignored];
+    expect(filterChats(mixed, "all", "", pt)).toEqual(list);
+    expect(filterChats(mixed, "groups", "", pt)).toEqual([list[1]]);
+    expect(filterChats(mixed, "ignored", "", pt)).toEqual(ignored);
+    expect(filterChats(mixed, "ignored", "joao", pt)).toEqual([ignored[0]]);
+  });
   test("the filters: all, unread, groups", () => {
     expect(filterChats(list, "all", "", pt).map((c) => c.id)).toEqual(["1", "2", "3"]);
     expect(filterChats(list, "unread", "", pt).map((c) => c.id)).toEqual(["1", "2"]);

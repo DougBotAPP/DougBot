@@ -187,6 +187,10 @@ export const whatsappChats = pgTable(
     lastFromMe: boolean().notNull().default(false),
     /** Messages received since someone last opened the chat here. */
     unread: integer().notNull().default(0),
+    /** Kept in the ignored list, without unread counts or automation for this number. */
+    ignored: boolean().notNull().default(false),
+    /** Earlier messages stay in history, outside the next automatic reply or relay. */
+    restoredAt: timestamp({ withTimezone: true }),
     /** Someone turned the number's agent off in this conversation: it stays quiet here until they turn it back on. */
     agentOff: boolean().notNull().default(false),
     /** When a person last wrote here (in the app or on the phone): the agent stays quiet for a while after it. */
@@ -285,6 +289,8 @@ export const whatsappMessages = pgTable(
      * one per person. Null: none.
      */
     reactions: jsonb().$type<Record<string, string>>(),
+    /** Who the message mentions with an @, by WhatsApp JID (phone or hidden id). Null: none. */
+    mentions: text().array(),
     at: timestamp({ withTimezone: true }).notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

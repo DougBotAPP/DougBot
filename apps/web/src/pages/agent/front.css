@@ -18,6 +18,10 @@ aside .agf {
   gap: var(--space-2);
 }
 
+.dm-side__scroll .agf-top {
+  padding-inline-end: var(--action-clear);
+}
+
 .agf-who {
   display: flex;
   flex-direction: column;
@@ -141,7 +145,7 @@ html:not([data-pointer]) .agf-tile:focus-visible {
 }
 /* Beside its button the words need a column worth reading: less than that, the button goes under them. */
 .agf-wait.ac-actline > .agf-wait__words {
-  flex: 1 1 240px;
+  flex: 1 1 22rem;
 }
 .agf-wait__words > .muted {
   flex: 1 1 160px;

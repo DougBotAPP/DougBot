@@ -14,6 +14,7 @@ export function Menu({
   className,
   onClosed,
   onOpenChange,
+  open,
 }: {
   /** A focusable element (usually a `Button`). */
   trigger: ReactNode;
@@ -26,9 +27,11 @@ export function Menu({
   onClosed?: () => void;
   /** Notified whenever the menu opens or closes. */
   onOpenChange?: (open: boolean) => void;
+  /** Opened and closed by the caller (with `onOpenChange`); left out, the menu keeps its own state. */
+  open?: boolean;
 }) {
   return (
-    <DropdownMenu.Root onOpenChange={onOpenChange}>
+    <DropdownMenu.Root onOpenChange={onOpenChange} {...(open === undefined ? {} : { open })}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content

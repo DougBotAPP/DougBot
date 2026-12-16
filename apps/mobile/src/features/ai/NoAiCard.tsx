@@ -59,6 +59,8 @@ export const openConnectAi = (
     agentId?: string;
     plan?: string;
     email?: string;
+    addAccount?: string;
+    assign?: string;
     /** "1": from the create-agent step, for the agent being made (a plan signs in for the agents I create). */
     forNew?: string;
   } = {},

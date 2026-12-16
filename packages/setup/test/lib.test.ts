@@ -57,6 +57,7 @@ import {
   memoryEntries,
   namesUpstreamImage,
   networkOf,
+  newOwnerClaim,
   nextSteps,
   normalizeDomain,
   OVERRIDE_MARK,
@@ -71,6 +72,7 @@ import {
   parseRequirements,
   plainStep,
   planSteps,
+  privateOwnerLink,
   privateStart,
   qrCode,
   quoteEnvValue,
@@ -103,6 +105,7 @@ import {
   telemetryOf,
   testflightOf,
   theEnd,
+  tunnelOrigin,
   upsertEnv,
   upstreamFolderProblem,
   versionAtLeast,
@@ -126,6 +129,11 @@ const notRoot = (dir: string) => ({
 
 describe("options", () => {
   const parse = (argv: string[], env: Record<string, string> = {}) => parseOptions(argv, env);
+  test("only the explicit --mydoug shortcut publishes without questions and conflicting networks fail", () => {
+    expect(parse(["--mydoug"])).toMatchObject({ options: { mydoug: true, network: "dougbot" } });
+    expect(parse([], { DOUGBOT_SETUP_MYDOUG: "1" })).toEqual(parse([]));
+    expect(parse(["--mydoug", "--network", "local"])).toMatchObject({ error: expect.stringContaining("--mydoug") });
+  });
 
   test("defaults: ask for what's missing, start, wait 5 minutes", () => {
     expect(parse([])).toEqual({
@@ -203,7 +211,7 @@ describe("options", () => {
   });
 
   test("a wrong value is refused before anything runs, with the option's name", () => {
-    expect(parse(["--network", "vpn"])).toEqual({ error: "--network is tailscale, domain or local." });
+    expect(parse(["--network", "vpn"])).toEqual({ error: "--network is dougbot, domain, tailscale or local." });
     expect(parse(["--email", "yes"])).toEqual({ error: "--email is skip, smtp or api." });
     expect(parse(["--computer", "on"])).toEqual({ error: "--computer is yes or no." });
     expect(parse(["--computer-commands", "maybe"])).toEqual({ error: "--computer-commands is yes or no." });
@@ -593,6 +601,55 @@ describe(".env", () => {
     // An address no profile manages: nginx, a tunnel, Tailscale on the host.
     expect(networkOf("PUBLIC_URL=https://chat.example.com\n")).toBe("proxy");
     expect(networkOf("PUBLIC_URL=https://box.tail1234.ts.net\n")).toBe("proxy");
+  });
+
+  test("a DougBot address is explicit, never inferred from a URL, and uses no Compose profile", () => {
+    expect(parseOptions([], { DOUGBOT_SETUP_NETWORK: "dougbot" })).toMatchObject({ options: { network: "dougbot" } });
+    const own =
+      "DOMAIN=chat.example.com\nPUBLIC_URL=https://chat.example.com\nCOMPOSE_PROFILES=backup,https\nHOST_PORT=3022\n";
+    const way = wayIn(own, "dougbot", null);
+    expect(way).toEqual({
+      profile: null,
+      entries: { DOMAIN: "", PUBLIC_TUNNEL: "on", PUBLIC_URL: "http://localhost:3022" },
+    });
+    const starting = upsertEnv(withNetworkProfile(own, way.profile), way.entries);
+    expect(networkOf(starting)).toBe("dougbot");
+    expect(envValue(starting, "COMPOSE_PROFILES")).toBe("backup");
+    const live = upsertEnv(starting, { PUBLIC_URL: "https://team.example.net" });
+    expect(wayIn(live, "dougbot", null).entries.PUBLIC_URL).toBeUndefined();
+    for (const other of ["local", "domain", "tailscale", "proxy"] as const) {
+      expect(wayIn(live, other, null).entries.PUBLIC_TUNNEL).toBe("off");
+    }
+  });
+
+  test("only a bare HTTPS origin can become a verified DougBot address", () => {
+    expect(tunnelOrigin("https://team.example.net")).toBe(true);
+    for (const url of [
+      undefined,
+      1,
+      "http://team.example.net",
+      "https://127.0.0.1",
+      "https://localhost",
+      "https://user@team.example.net",
+      "https://team.example.net:3000",
+      "https://team.example.net/other",
+      "https://team.example.net?user=foo",
+      "https://team.example.net#claim=foo",
+      "https://team.example.net\nX=1",
+    ]) {
+      expect(tunnelOrigin(url)).toBe(false);
+    }
+  });
+
+  test("owner links only follow the server whose hash they match", () => {
+    const first = newOwnerClaim();
+    const other = newOwnerClaim();
+    expect(first.hash).not.toBe(other.hash);
+    expect(first.path).toMatch(/^\/owner#claim=[\w-]{43}$/);
+    const url = "https://team.example.net";
+    expect(privateOwnerLink(first.path, first.hash, url)).toBe(url + first.path);
+    expect(privateOwnerLink(`https://old.example.net${first.path}\n`, first.hash, url)).toBe(url + first.path);
+    expect(privateOwnerLink(other.path, first.hash, url)).toBeNull();
   });
 
   test("a second run writes PUBLIC_URL only where the way in owns it", () => {
@@ -1428,7 +1485,7 @@ describe("the end", () => {
     expect(local).toEqual([
       "Open http://localhost:3001 and sign in.",
       "On a server, open it from your computer through an SSH tunnel:\n$ ssh -L 3001:localhost:3001 ana@203.0.113.7",
-      "To get in from your phone, run the setup again and choose Tailscale or a domain.",
+      "For phone access, run the setup again and choose a DougBot domain, your own domain or Tailscale.",
     ]);
     const proxy = nextSteps({
       network: "proxy",
@@ -1902,7 +1959,7 @@ describe("the compose file the setup drives", () => {
 });
 
 describe("what the agents need", () => {
-  const all: Requirement[] = ["browser", "desktop", "claude", "codex", "box"];
+  const all: Requirement[] = ["browser", "desktop", "claude", "codex", "opencode", "antigravity", "box"];
   test("--requirements: all, none, or a list in the order they're installed", () => {
     expect(parseRequirements("all")).toEqual(all);
     expect(parseRequirements("NONE")).toEqual([]);
@@ -1911,7 +1968,8 @@ describe("what the agents need", () => {
     expect(parseOptions(["--requirements", "claude"], {})).toMatchObject({ options: { requirements: ["claude"] } });
     expect(parseOptions([], { AGENTES_SETUP_REQUIREMENTS: "none" })).toMatchObject({ options: { requirements: [] } });
     expect(parseOptions(["--requirements", "x"], {})).toEqual({
-      error: "--requirements is all, none, or some of browser, desktop, claude, codex, box (comma-separated).",
+      error:
+        "--requirements is all, none, or some of browser, desktop, claude, codex, opencode, antigravity, box (comma-separated).",
     });
   });
 
@@ -1923,6 +1981,8 @@ describe("what the agents need", () => {
       ["desktop", false, false],
       ["claude", false, false],
       ["codex", false, false],
+      ["opencode", false, false],
+      ["antigravity", false, false],
       ["box", false, false],
     ]);
     expect(nothing[0]?.label).toStartWith("Chromium");
@@ -1934,7 +1994,7 @@ describe("what the agents need", () => {
       arch: "arm64",
       exists: has(["/snap/bin/chromium", "/usr/bin/Xtigervnc", "/usr/bin/xfce4-session", "/usr/local/bin/claude"]),
     });
-    expect(askableRequirements(some).map((c) => c.id)).toEqual(["codex", "box"]);
+    expect(askableRequirements(some).map((c) => c.id)).toEqual(["codex", "opencode", "antigravity", "box"]);
     // The box is its three tools together: bubblewrap and passt without nftables is no box.
     const partial = checkRequirements({
       mac: false,
@@ -1955,20 +2015,22 @@ describe("what the agents need", () => {
     expect(x64[0]).toMatchObject({ present: false, label: expect.stringMatching(/^Google Chrome/) });
     // System mode: only the coding CLIs are asked about (each agent is a user of its own there: no box).
     const system = checkRequirements({ mac: false, simple: false, arch: "x64", exists: has([]) });
-    expect(askableRequirements(system).map((c) => c.id)).toEqual(["claude", "codex"]);
+    expect(askableRequirements(system).map((c) => c.id)).toEqual(["claude", "codex", "opencode", "antigravity"]);
     // A Mac: only the coding CLIs, found in ~/.local/bin (where the installer puts them) or Homebrew's.
     const mac = checkRequirements({
       mac: true,
       simple: false,
       arch: "arm64",
       home: "/Users/ana",
-      exists: has(["/opt/homebrew/bin/codex"]),
+      exists: has(["/opt/homebrew/bin/codex", "/Users/ana/.local/bin/agy"]),
     });
     expect(mac.map((c) => [c.id, c.present])).toEqual([
       ["claude", false],
       ["codex", true],
+      ["opencode", false],
+      ["antigravity", true],
     ]);
-    expect(askableRequirements(mac).map((c) => c.id)).toEqual(["claude"]);
+    expect(askableRequirements(mac).map((c) => c.id)).toEqual(["claude", "opencode"]);
     const local = checkRequirements({
       mac: true,
       simple: false,

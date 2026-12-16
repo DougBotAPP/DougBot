@@ -1,5 +1,5 @@
 /**
- * Builds the company index (docs/adr/doug-0191-people-search.md §3) from OpenCNPJ's published copy of the Receita
+ * Builds the company index (docs/adr/doug-0199-people-search.md §3) from OpenCNPJ's published copy of the Receita
  * Federal's open company register (free, commercial use included). The file is read once, from its start to its end,
  * over one connection, and never written down. Run once a month:
  *

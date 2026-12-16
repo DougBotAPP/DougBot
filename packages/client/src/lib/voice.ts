@@ -37,7 +37,24 @@ export function voiceOf(meta: Meta): MessageVoice | null {
     // `unheard`: the server's `noWords` for a take with typed text (see the engine's `MessageVoice`).
     ...(o.noWords === true || o.unheard === true ? { noWords: true } : {}),
     ...(typeof o.text === "string" && o.text ? { text: o.text } : {}),
+    ...(Array.isArray(o.fixes) ? { fixes: voiceFixesIn(o.fixes) } : {}),
   };
+}
+
+/** `meta.voice.fixes` as the server writes them; anything else left out. */
+function voiceFixesIn(list: unknown[]): NonNullable<MessageVoice["fixes"]> {
+  return list.flatMap((f) => {
+    const o = f as Record<string, unknown> | null;
+    return o && typeof o.kind === "string" && typeof o.from === "string" && typeof o.to === "string"
+      ? [{ kind: o.kind, from: o.from, to: o.to }]
+      : [];
+  });
+}
+
+/** The voice eraser's line under a recording: what its sender corrected, "R$ 50 → R$ 500 · Marina → Mariana". */
+export function voiceFixLine(voice: Pick<MessageVoice, "fixes"> | null | undefined): string | null {
+  const fixes = voice?.fixes ?? [];
+  return fixes.length > 0 ? fixes.map((f) => `${f.from} → ${f.to}`).join(" · ") : null;
 }
 
 /**

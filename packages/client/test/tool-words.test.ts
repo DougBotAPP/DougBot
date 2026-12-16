@@ -47,6 +47,21 @@ describe("the engine's tools and the words for them", () => {
     expect([...kinds].filter((k) => !(k in activity) || !(k in work.step))).toEqual([]);
   });
 
+  test("app drafts, app data and impact checks stay distinct through the computer bridge too", () => {
+    for (const [name, kind] of Object.entries({
+      create_app: "creatingApp",
+      edit_app: "editingApp",
+      write_app: "editingApp",
+      read_app: "readingApp",
+      query_app_data: "readingAppData",
+      write_app_data: "writingAppData",
+      trace_change: "tracingChange",
+    } as const)) {
+      expect(toolActivity(name)).toEqual({ kind });
+      expect(toolActivity(`mcp__agentes__${name}`)).toEqual({ kind });
+    }
+  });
+
   test("the line before slow work (`say_now`, ADR 0207) is found and reads as posting a message", () => {
     expect(tools).toContain("say_now");
     expect(toolActivity("say_now")).toEqual({ kind: "postingMessage" });

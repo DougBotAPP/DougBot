@@ -845,7 +845,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "upgrades",
         heading: "Aktualizacje",
         blocks: [
-          "W folderze instalacji uruchom:",
+          "W folderze instalacji (`/opt/dougbot` przy instalacji jako root, w innym razie `~/dougbot`) uruchom:",
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },

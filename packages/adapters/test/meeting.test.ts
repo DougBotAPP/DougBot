@@ -124,6 +124,50 @@ describe("createHttpMeetingBridge", () => {
     expect(deletedTunnels).toEqual(["http://w1:8090/v1/tunnels/s1"]);
   });
 
+  test("a start that needs an account never goes in as a guest: busy while the signed-in worker is", async () => {
+    const puts: string[] = [];
+    const worker = (account: boolean, busy: boolean) => ({
+      protocolVersion: MEETING_PROTOCOL_VERSION,
+      workerId: "w",
+      bootId: "b",
+      busy,
+      platforms: ["google_meet"],
+      account,
+    });
+    const bridge = createHttpMeetingBridge({
+      workerUrls: ["http://signed-in:8090", "http://guest:8090"],
+      apiKey: "test-secret-key-123456",
+      fetch: (async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith("/health")) return Response.json(worker(String(url).includes("signed-in"), false));
+        if (init?.method === "PUT") puts.push(String(url));
+        return String(url).includes("/v1/sessions/")
+          ? Response.json({ error: "busy" }, { status: 409 })
+          : Response.json({ ok: true });
+      }) as unknown as typeof fetch,
+    });
+    const session = {
+      sessionId: "s1",
+      platform: "google_meet" as const,
+      meetingUrl: "https://meet.google.com/abc-defg-hij",
+      displayName: "DougBot Notes",
+      transparencyNotice: "Notice",
+      sessionCode: "a1b2c3",
+      lobbyTimeoutSec: 600,
+      maxDurationSec: 14400,
+      emptyRoomTimeoutSec: 120,
+      proxyUser: "u",
+      proxyPass: "p",
+    };
+    await expect(
+      bridge.startSession({ sessionId: "s1", mode: "direct", proxyUser: "u", proxyPass: "p", ttlSec: 600 }, session, {
+        orgId: "",
+        relay: false,
+        signedIn: true,
+      }),
+    ).rejects.toMatchObject({ code: "busy" });
+    expect(puts.some((url) => url.includes("guest"))).toBe(false);
+  });
+
   test("rejects protocolVersion mismatch", async () => {
     const fakeFetch = (async () =>
       new Response(

@@ -6,7 +6,7 @@ import { digits, nameCase, plain, withoutCpf } from "./text";
 
 /**
  * One company in Brazil's open register (Receita Federal's CNPJ data, which the law makes public), asked of the free
- * copies that answer by number (docs/adr/doug-0191-people-search.md §4). What is personal and isn't the company's
+ * copies that answer by number (docs/adr/doug-0199-people-search.md §4). What is personal and isn't the company's
  * stops here, before anything keeps or shows it: tax numbers of people (masked ones too), age bands, and a sole
  * trader's own address, phone and mailbox.
  */

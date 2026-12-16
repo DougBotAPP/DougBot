@@ -13,7 +13,18 @@ import { LOCALE_FILES, localeOfModule, preloadLocale } from "../vite-locale-prel
 const INDEX = readFileSync(join(import.meta.dir, "../index.html"), "utf8");
 const FILES = Object.fromEntries(LOCALE_CODES.map((code) => [code, `/assets/${code}-x1.js`]));
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+test("the IP suggestion survives Google, with manual choices taking priority", () => {
+  sessionStorage.setItem("dougbot.session.language", "es");
+  expect(savedLocale(["en"], "")).toBe("es");
+  expect(savedLocale(["en"], "agentes_locale=pt-BR")).toBe("pt-BR");
+  localStorage.setItem("agentes.locale", "ja");
+  expect(savedLocale(["en"], "")).toBe("ja");
+});
 
 /** The page as its inline scripts leave it, run against this browser, the build's map filled in. */
 function booted(env: { stored?: string; cookie?: string; languages: string[] }) {

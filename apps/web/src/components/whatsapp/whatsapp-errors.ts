@@ -29,6 +29,7 @@ export function useWhatsAppError() {
     "whatsapp.shortcut_taken": errors.shortcut_taken,
     "whatsapp.meta_unsupported": errors.meta_unsupported,
     "whatsapp.suggestion_stale": errors.suggestion_stale,
+    "whatsapp.not_on_number": errors.not_on_number,
   };
   return (error: unknown) =>
     (error instanceof ApiError && error.code ? ours[error.code] : undefined) ?? errorText(t, error);

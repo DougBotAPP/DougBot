@@ -259,3 +259,28 @@ nothing is paid either way.
 - With every free model held the run waits as before; each is tried once on the way.
 - Not covered: a key's paid models, and "Automático" on a key, which keep `autoPlanModel`'s rule (never onto a free
   model, which may train on what it is sent).
+
+## Addendum 2026-12-15: a free model's limit is never its account's
+
+The addendum of 2026-12-10 worked inside one run and no further. The runner says `limit` before it says `plan_limit`, and
+on `limit` the engine marked the whole sign-in (the computer's own OpenCode, or a key on "Automático") at its plan's
+limit. Every later turn on it was then refused without asking OpenCode, so a person who picked another free model, with
+room, still read that the plan was at its limit. On a key, a chosen free model's stored limit held the next run before
+its turn too, where nothing looked for another one. And the owner's alert, each time a screen asked for it, marked the
+account again as of now: a limit with no known reset never ran out.
+
+- A free model's limit is kept in one place, `free-model-rotation.ts`, never as its account's (`notePlanLimit`). OpenCode
+  holds a turn on a free model only when every free model of the computer is spent and the turn's own is one of them
+  (`freeTierLimit`, read by `planLimitOf` and `limitFor`): a model nobody saw refused is always asked.
+- A key's stored limits of its free models (`PlanUsage.models`) choose the stand-in before the turn instead of refusing
+  it, so the choice survives a restart.
+- "Automático" on a key refused in the free models' words ("Free usage limit reached…", `isFreeRefusal`) was running on
+  them already, so the next free one takes the turn (`noteAutoOnFree`, `freeModelNow`). A Go plan's refusal keeps
+  `autoPlanModel`'s rule: never onto a free model, which may train on what it is sent.
+- With every free model spent the refusal is the sign-in's (no `scope`): the run waits for OpenCode, a backup account may
+  take it and its owner sees the alert. Picking another free model wakes the waiting run, which answers with it.
+- An alert counts a limit as seen when the plan refused (`planLimitSeenAt`), not when a run found it still kept, and
+  never marks an OpenCode key's account: a limit with no known reset is asked again after `UNKNOWN_LIMIT_MS`, for every
+  brain.
+- The card that says the right hand has no AI counts only since the person last changed theirs: a new failure after a
+  switch is explained, not silent for six hours.

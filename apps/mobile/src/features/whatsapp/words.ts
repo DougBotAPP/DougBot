@@ -1,3 +1,4 @@
+import { ignoreWords } from "@dougbot/client/lib/whatsapp-ignore";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -6,6 +7,7 @@ import { useTranslation } from "react-i18next";
  */
 const en = {
   title: "WhatsApp",
+  ignore: ignoreWords.en,
   numbers: "Numbers",
   conversations: "Conversations",
   loadMoreChats: "More conversations",
@@ -60,7 +62,14 @@ const en = {
   list: {
     title: "Chats",
     search: "Search",
-    filters: { all: "All", suggestions: "Suggestions", needs_person: "Your turn", unread: "Unread", groups: "Groups" },
+    filters: {
+      all: "All",
+      suggestions: "Suggestions",
+      needs_person: "Your turn",
+      unread: "Unread",
+      groups: "Groups",
+      ignored: ignoreWords.en.filter,
+    },
     answering: (name: string) => `${name} is answering…`,
     suggestionBadge: "Suggested reply",
     noMatch: "No conversation found",
@@ -208,6 +217,20 @@ const en = {
     voiceNotes: "Agent's voice notes",
     voiceNotesHint:
       "Answers voice with voice and now and then sends a short voice note on its own. Never with a link, a number or a list: it writes those.",
+    voice: "Voice",
+    voiceDefault: (name: string) => (name ? `Default (${name})` : "Default"),
+    voiceGroups: {
+      recommended: "Recommended",
+      own: "Your voices",
+      portuguese: "Portuguese",
+      other: "Other languages",
+    },
+    voiceWords: {
+      genders: { male: "male", female: "female" },
+      tones: { natural: "natural", calm: "calm", clear: "clear", lively: "lively", confident: "confident" },
+    },
+    noSample: "This voice's sample didn't play. Try again.",
+    listen: "Listen to this voice",
   },
   settings: {
     title: "Number settings",
@@ -306,6 +329,7 @@ const en = {
 export type WhatsAppWords = typeof en;
 
 const ptBR: WhatsAppWords = {
+  ignore: ignoreWords.pt,
   title: "WhatsApp",
   numbers: "Números",
   conversations: "Conversas",
@@ -360,7 +384,14 @@ const ptBR: WhatsAppWords = {
   list: {
     title: "Conversas",
     search: "Pesquisar",
-    filters: { all: "Tudo", suggestions: "Sugestões", needs_person: "Sua vez", unread: "Não lidas", groups: "Grupos" },
+    filters: {
+      all: "Tudo",
+      suggestions: "Sugestões",
+      needs_person: "Sua vez",
+      unread: "Não lidas",
+      groups: "Grupos",
+      ignored: ignoreWords.pt.filter,
+    },
     answering: (name: string) => `${name} está respondendo…`,
     suggestionBadge: "Sugestão pronta",
     noMatch: "Nenhuma conversa encontrada",
@@ -508,6 +539,20 @@ const ptBR: WhatsAppWords = {
     voiceNotes: "Áudios do agente",
     voiceNotesHint:
       "Responde áudio com áudio e, de vez em quando, manda um áudio curto por conta própria. Nunca com link, número ou lista: isso ele escreve.",
+    voice: "Voz",
+    voiceDefault: (name: string) => (name ? `Padrão (${name})` : "Padrão"),
+    voiceGroups: {
+      recommended: "Recomendadas",
+      own: "Suas vozes",
+      portuguese: "Em português",
+      other: "Em outros idiomas",
+    },
+    voiceWords: {
+      genders: { male: "masculina", female: "feminina" },
+      tones: { natural: "natural", calm: "calma", clear: "clara", lively: "animada", confident: "firme" },
+    },
+    noSample: "A amostra desta voz não tocou. Tente de novo.",
+    listen: "Ouvir esta voz",
   },
   settings: {
     title: "Ajustes do número",

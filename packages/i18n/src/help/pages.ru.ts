@@ -851,7 +851,7 @@ export const helpRu: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "upgrades",
         heading: "Обновления",
         blocks: [
-          "В папке установки выполните:",
+          "В папке установки (`/opt/dougbot`, если установка шла от root, иначе `~/dougbot`) выполните:",
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },

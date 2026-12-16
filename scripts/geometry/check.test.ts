@@ -9,6 +9,7 @@ import {
   cssSheets,
   DESKTOP_ONLY,
   edgesOf,
+  geometryShard,
   keyOf,
   lasting,
   PHONE_ONLY,
@@ -73,6 +74,20 @@ describe("geometry check", () => {
       c: '<div class="a"><em></em></div>',
     };
     expect(coverage(["c", "b", "a"], (name) => html[name] as string)).toEqual(["a", "c"]);
+  });
+
+  test("CI's archive and all shards together measure the local selection exactly once", () => {
+    const names = Array.from({ length: 19 }, (_, i) => `${i}.html`);
+    const read = (file: string) => `<div class="page-${Number.parseInt(file, 10) % 13}"></div>`;
+    const local = coverage(names, read);
+    const unpacked = coverage([...local].reverse(), read);
+    expect(unpacked).toEqual(local);
+    const parts = [1, 2, 3, 4].map((n) => geometryShard(unpacked, `${n}/4`));
+    expect(parts.map((part) => part.length)).toEqual([4, 3, 3, 3]);
+    expect(parts.flat().sort()).toEqual(local);
+    for (const bad of ["", "0/4", "1/0", "5/4", "1/14", "1/2x"]) {
+      expect(() => geometryShard(unpacked, bad)).toThrow();
+    }
   });
 
   test("every rule the run checks has an offender and a sound twin in the fixture, the floating panes, cards' sides, icon gaps and square icon buttons too", () => {
@@ -192,6 +207,8 @@ describe("geometry check", () => {
     const app = cssSheets("app");
     const reverse = cssSheets("reverse");
     expect(app[0]).toBe("src/styles.css");
+    expect(app).not.toContain("src/app-shell/shell.css");
+    expect(app).toContain("src/components/artifacts/delivery-kit.css");
     expect(reverse.at(-1)).toBe("src/styles.css");
     expect([...reverse].sort()).toEqual([...app].sort());
     expect(reverse.slice(0, -1)).toEqual(app.slice(1).reverse());

@@ -574,7 +574,15 @@ export async function blockStateNotes(
   specAt?: BlockSpecReader,
 ): Promise<Map<string, string>> {
   const shown = new Map<string, { messageId: string; version: number }[]>();
+  const notes = new Map<string, string>();
   for (const m of history) {
+    const reply = m.meta?.blockReply as { opening?: unknown } | undefined;
+    if (reply?.opening) {
+      notes.set(
+        m.id,
+        `[Video opening chosen in this reply: 9:16 center crop, source milliseconds, cuts in order. Only prepare this version, no publishing.]\n${untrustedBlock("video opening", JSON.stringify(reply.opening), 4096)}`,
+      );
+    }
     const files = m.meta?.artifacts;
     if (!Array.isArray(files)) continue;
     for (const f of files as { id?: unknown; version?: unknown }[]) {
@@ -582,7 +590,6 @@ export async function blockStateNotes(
       shown.set(f.id, [...(shown.get(f.id) ?? []), { messageId: m.id, version: f.version }]);
     }
   }
-  const notes = new Map<string, string>();
   if (shown.size === 0) return notes;
   const rows = await db
     .select({ row: blockStates, title: artifacts.title })

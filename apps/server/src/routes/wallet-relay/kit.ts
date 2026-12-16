@@ -17,6 +17,7 @@ import type { WalletRelayAiDeps } from "./ai";
 import type { WalletRelayAudioBankDeps } from "./audio-bank";
 import type { WalletRelayGifsDeps } from "./gifs";
 import type { WalletRelayJevDeps } from "./jev";
+import type { WalletRelayMeetingsDeps } from "./meetings";
 import type { WalletRelayPhoneDeps } from "./phone";
 import type { WalletRelaySpeechDeps } from "./speech";
 import type { WalletRelayVoiceDeps } from "./voice";
@@ -44,6 +45,8 @@ export interface WalletRelayDeps {
   /** The wallet service's routes for the passthrough; absent: signed with `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`. */
   transport?: ZimMediaTransport;
   trustedProxies?: readonly string[];
+  /** The sealed Doug team texts in this server's image (tests give a file of their own). */
+  bundledTexts?: string;
   /** What each service's router needs beyond the above; a router without its slot serves nothing. */
   services?: WalletRelayServiceDeps;
 }
@@ -61,6 +64,8 @@ export interface WalletRelayServiceDeps {
   audioBank?: WalletRelayAudioBankDeps;
   /** GIF search, free for installations without a GIPHY key (addendum 2026-12-11). */
   gifs?: WalletRelayGifsDeps;
+  /** This server's meeting bot for other installations' Google Meet calls (docs/adr/doug-0126-meeting-bot.md). */
+  meetings?: WalletRelayMeetingsDeps;
   /** The house phone line, where this server has one (addendum 2026-12-11). */
   phone?: WalletRelayPhoneDeps;
 }
@@ -129,6 +134,7 @@ export function serviceOfPath(path: string): string {
     [/\/voice\/gpt-live/, "gpt_live"],
     [/\/voice\/gemini/, "gemini_live"],
     [/\/gifs/, "gifs"],
+    [/\/meetings/, "meetings"],
     [/\/phone/, "phone_call"],
     [/\/voice\//, "house_voice"],
   ];

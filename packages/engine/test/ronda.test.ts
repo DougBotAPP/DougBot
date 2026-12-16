@@ -14,7 +14,7 @@ import {
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { giveMail, imapAccount, mailSetup } from "./mail-fixtures";
-import { fire, minutesFromNow, routineRow } from "./routine-fixtures";
+import { fire, minutesFromNow, routineRow, routineRunRow } from "./routine-fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -248,11 +248,16 @@ test("the right hand's first ronda of the day opens it: it runs with nothing new
   expect(opening.event).toMatchObject({ type: "ronda.changes", opening: true });
   expect(judged()).toEqual([]);
   await drainOutbox(f.db, f.handlers);
-  const last = requests.at(-1);
-  const seen = JSON.stringify(last?.messages ?? []) + JSON.stringify(last?.system ?? "");
+  // This fake ends with plain text. The opening must hand that record to the DM agent for delivery.
+  const first = requests[0];
+  const seen = JSON.stringify(first?.messages ?? []) + JSON.stringify(first?.system ?? "");
+  const delivered = await routineRunRow(f, opening.id);
+  expect(delivered).toMatchObject({ status: "reported", code: "auto_report" });
+  expect(delivered.messageId).toBeTruthy();
+  expect(JSON.stringify(requests.at(-1)?.messages)).toContain("Bom dia.");
   expect(seen).toContain("This is the day's opening ronda");
   expect(seen).toContain("Your second brain first");
-  expect(last?.model).not.toBe("claude-haiku-5-5");
+  expect(first?.model).not.toBe("claude-haiku-5-5");
   // Later the same day, nothing new: the slot passes as any ronda's.
   const later = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
   expect(later).toMatchObject({ status: "skipped", code: "ronda_nothing" });

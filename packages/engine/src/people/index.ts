@@ -18,7 +18,7 @@ import { bodyText, type CompanySite, createSiteFinder, createSiteReader, isDirec
 import { plain } from "./text";
 
 /**
- * People and companies, for every agent with nothing to set up (docs/adr/doug-0191-people-search.md): `people_search`
+ * People and companies, for every agent with nothing to set up (docs/adr/doug-0199-people-search.md): `people_search`
  * finds the companies of a kind in a Brazilian city with who owns each and how to reach it, one company by its name,
  * number or site, and a person or a role on the open web. One call does the whole work in parallel: which companies
  * (the index, else the open register's own search), who owns them (the register), their site, proven to be theirs,

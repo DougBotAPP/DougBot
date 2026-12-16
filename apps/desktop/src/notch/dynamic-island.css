@@ -2291,7 +2291,6 @@ body[data-window="notch"] #root {
 }
 
 .notch-launcher__card:hover {
-  transform: translateY(-2px);
   background: rgba(255, 255, 255, 0.11);
   border-color: rgba(197, 255, 82, 0.34);
 }
@@ -2301,6 +2300,7 @@ body[data-window="notch"] #root {
 }
 
 .notch-launcher__avatar {
+  transition: transform 150ms var(--di-ease-out);
   width: 36px;
   height: 36px;
   display: inline-flex;
@@ -2308,6 +2308,10 @@ body[data-window="notch"] #root {
   justify-content: center;
   flex: 0 0 36px;
   overflow: visible;
+}
+
+.notch-launcher__card:hover .notch-launcher__avatar {
+  transform: scale(1.08);
 }
 
 .notch-launcher__name {

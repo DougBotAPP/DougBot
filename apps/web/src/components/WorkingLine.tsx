@@ -122,15 +122,12 @@ export function CalmTyping({
   now,
   run,
   onStop,
-  children,
 }: {
   agentId?: string | null;
   label: string;
   /** The active run behind the dots, for live reasoning and steps disclosure. */
   liveRun?: LiveRun;
   now?: number;
-  /** What it is on, after the dots: a long work's task (`CalmWorkTask`). */
-  children?: ReactNode;
   /** The run behind the dots, when it is one a person may stop (the calm line then carries "Parar"). */
   run?: LiveRun;
   onStop?: (r: LiveRun) => void;
@@ -147,8 +144,7 @@ export function CalmTyping({
     isRightHand(agent) ||
     agent.name.trim().toLowerCase() === "doug" ||
     agent.handle?.toLowerCase() === "doug";
-  const summary =
-    !children && liveRun ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now ?? Date.now()) : null;
+  const summary = liveRun ? liveCalmSummary(t, liveRun, i18n.language, simpleScreens(org), now ?? Date.now()) : null;
   const plan = liveRun?.plan ?? [];
   return (
     <div className="calm-typing-wrap">
@@ -190,7 +186,6 @@ export function CalmTyping({
             {label}
           </span>
         )}
-        {children}
         {run && onStop && <StopButton run={run} onStop={onStop} place="calm" />}
       </div>
       {open && summary?.hasDetails && (

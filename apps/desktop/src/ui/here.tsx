@@ -3,13 +3,20 @@
  * Tailscale by what Tailscale is doing on this computer, why reach didn't turn on, and "Copy details";
  * and a server's tile by where it runs.
  */
-import { Button, Icon, type IconName, Switch } from "@dougbot/ui";
-import type { ReactNode } from "react";
+import { Button, Icon, type IconName, OptionList, Switch } from "@dougbot/ui";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
-import { REASON_TEXT, type ReachStage, type ServeProblem, type Tailnet, tailscaleFrom } from "../control/local-server";
+import {
+  isTunnelFailure,
+  REASON_TEXT,
+  type ReachChoice,
+  type ReachStage,
+  type ServeProblem,
+  tailscaleFrom,
+} from "../control/local-server";
 import type { ServerKind } from "../control/server";
-import { useOpenPrefs } from "../hooks";
+import { useOpenPrefs, useTailnet } from "../hooks";
 import { CommandCopy, Spinner } from "./bits";
 import { hintFor, PrefRow } from "./settings";
 import { useToast } from "./Toast";
@@ -46,31 +53,34 @@ export function ServerTile({ kind }: { kind: ServerKind }) {
   );
 }
 
-/**
- * "Reach it from your phone and teammates", what it does behind its ⓘ. While Tailscale is missing or not
- * connected the switch can't be used, and one line under the label says why, with what fixes it. `tailnet` null:
- * not read yet (it can take a couple of seconds), so the line says it is checking, and the switch waits unless
- * reach is on already (turning it off needs no Tailscale).
- */
 export function ReachRow({
-  tailnet,
   on,
   onChange,
+  onMethodChange,
+  feedback,
   busy,
+  firstRun = false,
 }: {
-  tailnet: Tailnet | null;
-  on: boolean;
-  onChange: (on: boolean) => void;
+  on: ReachChoice;
+  onChange: (reach: ReachChoice) => void;
+  onMethodChange?: () => void;
+  feedback?: ReactNode;
   busy?: boolean;
+  firstRun?: boolean;
 }) {
   const { t } = useTranslation();
   const host = useHost();
-  const usable = tailnet?.state === "on" || on;
+  const [selected, setSelected] = useState<Exclude<ReachChoice, false>>("managed");
+  const method = on || (firstRun ? "managed" : selected);
+  const shortcut = firstRun && method === "managed";
+  const tailnet = useTailnet(!on && method === "tailscale");
+  const usable = method === "managed" || tailnet?.state === "on" || !!on;
   const missing = tailnet?.state === "missing";
   const from = tailscaleFrom(host.platform, tailnet);
   const fromTerminal = !usable && !missing && from === "terminal";
   let line: ReactNode = null;
-  if (!tailnet && !on)
+  if (on) line = t(on === "managed" ? "desktop.here.managed" : "desktop.here.privateNetwork");
+  else if (!tailnet && !usable)
     line = (
       <span className="dk-reach-stage__line" aria-live="polite">
         <Spinner size={14} color="sky" />
@@ -102,18 +112,40 @@ export function ReachRow({
   return (
     <PrefRow
       top
-      title={t("desktop.here.reach")}
-      hint={hintFor(t, t("desktop.here.reach"), t("desktop.here.reachText"))}
+      title={t(shortcut ? "desktop.here.managed" : "desktop.here.reach")}
+      hint={shortcut ? undefined : hintFor(t, t("desktop.here.reach"), t("desktop.here.reachText"))}
       htmlFor="here-reach"
-      desc={line}
+      desc={shortcut ? <span id="here-reach-hint">{t("desktop.here.managedText")}</span> : (feedback ?? line)}
       end={
         <Switch
           id="here-reach"
           aria-describedby="here-reach-hint"
-          checked={on}
+          checked={!!on}
           disabled={!usable || busy}
-          onCheckedChange={onChange}
+          onCheckedChange={(enabled) => onChange(enabled ? method : false)}
         />
+      }
+      under={
+        !firstRun &&
+        !on && (
+          <OptionList<Exclude<ReachChoice, false>>
+            aria-label={t("desktop.here.reach")}
+            value={method}
+            onValueChange={(next) => {
+              setSelected(next);
+              onMethodChange?.();
+            }}
+            disabled={busy}
+            options={[
+              { value: "managed", title: t("desktop.here.managed"), description: t("desktop.here.managedText") },
+              {
+                value: "tailscale",
+                title: t("desktop.here.privateNetwork"),
+                description: t("desktop.here.privateNetworkText"),
+              },
+            ]}
+          />
+        )
       }
     />
   );
@@ -134,11 +166,13 @@ export function ReachProgress({ stage }: { stage: ReachStage }) {
           {t(`desktop.here.reachStage.${stage.stage}`)}
         </span>
       </span>
-      {stage.stage === "approve" && (
+      {(stage.stage === "approve" || stage.stage === "tunnel") && (
         <span className="dk-reach-stage__acts">
-          <Button size="sm" variant="primary" onClick={() => void host.openTailscale("https").catch(() => {})}>
-            {t("desktop.here.approveOpen")}
-          </Button>
+          {stage.stage === "approve" && (
+            <Button size="sm" variant="primary" onClick={() => void host.openTailscale("https").catch(() => {})}>
+              {t("desktop.here.approveOpen")}
+            </Button>
+          )}
           <Button size="sm" variant="ghost" onClick={() => void host.stopLocalReach().catch(() => {})}>
             {t("desktop.here.approveStop")}
           </Button>
@@ -169,7 +203,9 @@ export function ReachProblem({ problem, text }: { problem: ServeProblem; text: "
     >
       {text === "prefs" && <Icon name="alert" size={16} />}
       <span>
-        {problem.reason === "back" ? reason : t("desktop.server.reachFailed", { reason })}
+        {problem.reason === "back" || isTunnelFailure(problem.reason)
+          ? reason
+          : t("desktop.server.reachFailed", { reason })}
         {problem.reason === "serve" && ` ${t("desktop.here.serveFix")}`}
         {connectFrom === "terminal" && (
           <>

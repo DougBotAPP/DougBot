@@ -55,9 +55,10 @@ export interface WalletRelayServices {
   services: { id: string; costNanoUsd?: number; unit?: string; model?: string; models?: string[] }[];
   /**
    * What the relay serves free beside the wallet's services (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11):
-   * `gifs`, GIF search for installations without a GIPHY key of their own.
+   * `gifs`, GIF search for installations without a GIPHY key of their own; `meetings`, DougBot's bot for a Google Meet
+   * call (docs/adr/doug-0126-meeting-bot.md, addendum 2026-12-15).
    */
-  capabilities?: { gifs?: boolean };
+  capabilities?: { gifs?: boolean; meetings?: boolean };
   /**
    * An older installation at this one's address was used at the relay: the workspaces' earlier credits are under that
    * identity (docs/adr/doug-0135-doug-wallet.md §5). Said in the log at every boot while it is so.
@@ -365,7 +366,7 @@ export function createWalletRelayClient(o: {
         services: Array.isArray(body.services) ? body.services.filter((s) => typeof s?.id === "string") : [],
         ...(body.known === true ? { known: true } : {}),
         ...(body.capabilities && typeof body.capabilities === "object"
-          ? { capabilities: { gifs: body.capabilities.gifs === true } }
+          ? { capabilities: { gifs: body.capabilities.gifs === true, meetings: body.capabilities.meetings === true } }
           : {}),
       };
       if (value.known) sayKnown();

@@ -63,7 +63,7 @@ export function RailUsageCard({
               const windowItems = sections ?? windows.map((w) => ({ w, group: null as string | null, first: false }));
               const hasDetail = windows.length > 0 || modelLimits.length > 0;
               return (
-                <li key={row.key} className="lab-usage__plan">
+                <li key={row.key} className="lab-usage__plan ac-iconline">
                   <ProviderLogo id={row.logo} size="xs" className="lab-usage__mark" />
                   {hasDetail ? (
                     <>
@@ -132,7 +132,7 @@ export function RailUsageCard({
         )}
         {apiSummary !== null && (
           <ul className="lab-usage__plans lab-usage__api" aria-label={t("usageViews.api.title")}>
-            <li className="lab-usage__plan">
+            <li className="lab-usage__plan ac-iconline">
               <Icon name="key" size={16} />
               <span className="lab-usage__copy">
                 <strong className="lab-usage__name">{t("usageViews.api.title")}</strong>
@@ -153,7 +153,7 @@ export function RailUsageCard({
         )}
         {credits !== null && (
           <ul className="lab-usage__plans lab-usage__credits" aria-label={creditsName}>
-            <li className="lab-usage__plan">
+            <li className="lab-usage__plan ac-iconline">
               <Icon name={walletOn ? "wallet" : "image"} size={16} />
               <span className="lab-usage__copy">
                 <strong className="lab-usage__name">{creditsName}</strong>

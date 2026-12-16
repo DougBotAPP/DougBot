@@ -359,3 +359,7 @@ export function previewWidthOf(width: number): DesignPreviewWidth {
 
 /** Where a design slide's light preview is kept, beside its version's bytes: made once, gone with them. */
 export const previewKey = (blobKey: string, width: DesignPreviewWidth) => `${blobKey}.preview-${width}`;
+
+/** Light copy buckets for uploaded pictures (`picture.ts`): kept beside the version's bytes, gone with them. */
+export const PICTURE_SIZES = ["thumb", "tile", "view"] as const;
+export const pictureKey = (blobKey: string, size: (typeof PICTURE_SIZES)[number]) => `${blobKey}.pic-${size}`;

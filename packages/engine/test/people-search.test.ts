@@ -17,7 +17,7 @@ import { createRegister, parseMinhaReceita, parseOpenCnpj } from "../src/people/
 import { bodyText, candidatesFor, contactsOf, isDirectBox, proofOf } from "../src/people/site";
 import { nameCase, withoutCpf } from "../src/people/text";
 
-/** People search (docs/adr/doug-0191-people-search.md). Every company, person and number here is made up. */
+/** People search (docs/adr/doug-0199-people-search.md). Every company, person and number here is made up. */
 
 /** A made-up company number whose check digits are right. */
 function cnpj(n: number): string {

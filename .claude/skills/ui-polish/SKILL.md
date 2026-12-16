@@ -147,6 +147,10 @@ Said once (a self-hosted test of 5 December 2026)
 64. A sheet never stands empty: closing its last content, or that content being over, closes it.
     `apps/mobile/test/features/stopped-sheet.test.ts` holds it.
 
+64a. A notice opens what it says: its message, or its own words whole where it has none, never the machinery that made
+    it (a routine's instructions). The routine is a link there, by its name. `packages/client/test/routine-alerts.test.ts`,
+    `apps/web/test/lab-home.test.tsx` and `apps/mobile/test/features/links.test.ts` hold it.
+
 Type (the email pane, 7 December 2026)
 65. Inter's tabular figures ("tnum") take the hyphen too, at a figure's width ("E - mail"): the body's text never asks
     for them, only a number that changes in place does (`tabular-nums` on its own class). Words beside a chip are the
@@ -206,7 +210,8 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     under it, one card for a message's generations. It keeps its own width in a message, never stretched over the row,
     and is never taller than half the window; its Doug and words shrink with it (`genSceneScale`).
     `apps/web/test/media-studio.test.tsx`, `apps/web/test/gen-card-size-css.test.ts` and
-    `apps/mobile/test/features/gen-card.test.ts` hold it.
+    `apps/mobile/test/features/gen-card.test.ts` hold it. Its video keeps the speed button however narrow the
+    bar (the total time, the sound and the clock leave first): `packages/ui/test/video.test.tsx`.
 75. A pseudo-element is named outside `:is()`, `:where()`, `:not()` and `:has()`. Inside one it is no error and no
     match: the rule misses what it was written for without a word (a reduced-motion list that left the composer's glow
     running, the plate under a held face). Write each selector out. `apps/web/test/pinned-drag-css.test.ts` sweeps
@@ -231,6 +236,19 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
 79. A picture drawn for one size and shared (a bot's still portrait) is laid in shares of its box, and a face takes
     the one of its own measured size: one of 36 left ready by another face stood whole in a box of 24 and covered the
     gap to the bubble. `packages/ui/test/bot-material.test.tsx` holds it.
+80. The session's use stands beside the message box, outside its round end, centred on the box's last row, never on a
+    row of its own under it: the box gives up that width. It is the icon alone in every case, the context's share
+    only in its card. The card says what the session cost, and each model's own
+    amount when one of them has no known price. `apps/web/test/composer-usage.test.tsx` holds it.
+
+What the list announced (16 December 2026)
+81. What a conversation's row or a notification announces is what the conversation shows on opening: the words of the
+    preview stand in the message itself, never only inside a card's fold (`reportWords`).
+    `packages/client/test/routine-report.test.ts` and `apps/web/test/routine-report-card.test.tsx` hold it.
+82. How a conversation opens is decided by what its address says, never by a list that may land later: a DM is a DM
+    before the directory answers (`ChannelChrome.dm`). Opened as a group for an instant, it stayed away from its end.
+    Where it lands on an unread message is looked at again while late pieces grow: a card loaded under its words never
+    pushes them off the top (`landAtLine`). `apps/web/test/dm-open.test.tsx` holds both.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

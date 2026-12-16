@@ -1,4 +1,4 @@
-import { type DeviceJoinRequest, useMe } from "@dougbot/client";
+import { type AccountMachine, type DeviceJoinRequest, keys, useMachines, useMe } from "@dougbot/client";
 import { joinFacts, linkPhase, newComputerOf } from "@dougbot/client/lib/devices";
 import { computerKind, isHandheld, platformOf } from "@dougbot/client/lib/machines";
 import { can } from "@dougbot/client/lib/permissions";
@@ -17,30 +17,36 @@ import {
   Segmented,
   useNow,
 } from "@dougbot/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AgentComputerList } from "@/components/AgentComputer";
 import { HelpLink } from "@/components/HelpLink";
 import { DownloadWithGuide } from "@/components/install/guide";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
-import { ThisMacButton, useAgentsHere } from "@/components/ThisMac";
+import { ThisMacButton, useAgentsHere, useIsThisMac, useThisMac } from "@/components/ThisMac";
 import { inDesktopApp } from "@/lib/desktop";
 import { AndroidFlow, IphoneFlow } from "./ConnectPhone";
 import { JoinRequestForm } from "./dialogs";
 import { FlowFooter, type FlowProps } from "./flow";
+import { KnownComputers } from "./KnownComputers";
 import { StatusPill } from "./parts";
 import { useConnectLink, useDevices, useLinkState } from "./queries";
 
-export type ConnectStep = "choose" | "this" | "server" | "computer" | "link" | "android" | "iphone";
+export type ConnectStep = "choose" | "agents" | "this" | "server" | "computer" | "link" | "android" | "iphone";
 /** Which flow the dialog opens on, and the computer a phone flow starts with. */
 export interface ConnectStart {
   step: ConnectStep;
   hostId?: string | null;
+  existing?: AccountMachine;
+  assign?: boolean;
 }
 
 const WIDTH: Record<ConnectStep, number> = {
   choose: 560,
+  agents: 560,
   this: 560,
   server: 560,
   computer: 560,
@@ -65,14 +71,24 @@ export function ConnectDialog({
 }) {
   const { t } = useTranslation();
   const [step, setStep] = useState<ConnectStep>(start?.step ?? "choose");
+  const [existing, setExisting] = useState(start?.existing);
   const [title, setTitle] = useState<ReactNode>(null);
   // Another computer whose system has no app build: its one line, on that system's tab.
   const [lineShell, setLineShell] = useState<"unix" | "windows" | undefined>(undefined);
   useEffect(() => {
     if (start) setStep(start.step);
+    setExisting(start?.existing);
   }, [start]);
   const fromChooser = start?.step === "choose";
-  const back = fromChooser ? () => setStep("choose") : undefined;
+  const back =
+    existing && step === "this"
+      ? () => setStep("computer")
+      : fromChooser
+        ? () => {
+            setExisting(undefined);
+            setStep("choose");
+          }
+        : undefined;
   const flowProps = { onClose, onBack: back, setTitle, stay };
   const toLine = (shell?: "unix" | "windows") => {
     setLineShell(shell);
@@ -82,28 +98,53 @@ export function ConnectDialog({
     <Dialog
       open={start !== null}
       onOpenChange={(o) => !o && onClose()}
-      title={step === "choose" ? t("devices.connect") : (title ?? t("devices.connect"))}
+      title={
+        step === "agents"
+          ? t("computers.agents.title")
+          : step === "choose"
+            ? t("devices.connect")
+            : (title ?? t("devices.connect"))
+      }
       leading={step === "choose" ? undefined : <FlowMark step={step} />}
       closeLabel={t("common.close")}
       width={WIDTH[step]}
     >
       {start !== null &&
         (step === "choose" ? (
-          <Chooser onPick={setStep} onClose={onClose} />
+          <Chooser
+            onPick={setStep}
+            assign={start.assign}
+            onExisting={(machine) => {
+              setExisting(machine);
+              setStep("computer");
+            }}
+            onClose={onClose}
+          />
+        ) : step === "agents" ? (
+          <>
+            <DialogBody>
+              <AgentComputerList />
+            </DialogBody>
+            <DialogFooter>
+              <Button variant="primary" onClick={onClose}>
+                {t("devices.done")}
+              </Button>
+            </DialogFooter>
+          </>
         ) : step === "this" ? (
           <LinkFlow
             key={step}
             kind="computer"
             viaApp
-            onLine={toLine}
-            onServer={() => setStep("server")}
+            onLine={existing ? undefined : toLine}
+            onServer={existing ? undefined : () => setStep("server")}
             {...flowProps}
           />
         ) : step === "server" || step === "link" ? (
           // Its own instance per step: a line's system tab starts from where it came from.
           <LinkFlow key={step} kind={step === "server" ? "server" : "computer"} shell={lineShell} {...flowProps} />
         ) : step === "computer" ? (
-          <ComputerFlow {...flowProps} onLine={toLine} />
+          <ComputerFlow {...flowProps} onLine={toLine} existing={existing} onHere={() => setStep("this")} />
         ) : step === "android" ? (
           <AndroidFlow {...flowProps} hostId={start.hostId ?? null} onConnectComputer={() => setStep("choose")} />
         ) : (
@@ -116,6 +157,7 @@ export function ConnectDialog({
 const systemMark = (platform: ReturnType<typeof platformOf>) => (platform === "mac" ? "apple" : platform);
 
 function FlowMark({ step }: { step: ConnectStep }) {
+  if (step === "agents") return <Icon name="agent" />;
   if (step === "this")
     return <ProviderLogo id={systemMark(platformOf(navigator.userAgent))} size="sm" className="dv-tile" />;
   if (step === "computer" || step === "link")
@@ -136,11 +178,23 @@ const thisLabel = (platform: ReturnType<typeof platformOf>) =>
       ? "devices.choose.thisPc"
       : "devices.choose.thisComputer";
 
-function Chooser({ onPick, onClose }: { onPick: (step: ConnectStep) => void; onClose: () => void }) {
+function Chooser({
+  onPick,
+  onExisting,
+  onClose,
+  assign,
+}: {
+  onPick: (step: ConnectStep) => void;
+  onExisting: (machine: AccountMachine) => void;
+  onClose: () => void;
+  assign?: boolean;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const platform = platformOf(navigator.userAgent);
   const agentsHere = useAgentsHere();
+  const [connectedId, setConnectedId] = useState<string>();
+  const machines = useMachines(org.id, !!assign);
   const option = (step: ConnectStep, mark: ReactNode, title: string, line: ReactNode, how?: ReactNode) =>
     how ? (
       // A link can't sit inside a button: the title is the button, stretched over the row, and the link sits above it.
@@ -187,6 +241,14 @@ function Chooser({ onPick, onClose }: { onPick: (step: ConnectStep) => void; onC
   return (
     <>
       <DialogBody>
+        {connectedId && !assign && <AgentComputerList machineId={connectedId} />}
+        {assign && !!machines.data?.length && (
+          <section aria-labelledby="dv-ch-agents">
+            <GroupHeading level={3} id="dv-ch-agents" title={t("computers.agents.title")} />
+            <AgentComputerList />
+          </section>
+        )}
+        <KnownComputers onPick={onExisting} />
         <section aria-labelledby="dv-ch-computers">
           <GroupHeading level={3} id="dv-ch-computers" title={t("devices.choose.computers")} />
           <div className="dv-options">
@@ -198,7 +260,7 @@ function Chooser({ onPick, onClose }: { onPick: (step: ConnectStep) => void; onC
                   <span className="dv-option__line">{t("devices.choose.thisLine")}</span>
                 </span>
                 <span className="dv-option__acts">
-                  <ThisMacButton orgId={org.id} canPair={can(org, "pair_computers")} />
+                  <ThisMacButton orgId={org.id} canPair={can(org, "pair_computers")} onConnected={setConnectedId} />
                 </span>
               </div>
             ) : thisStep === "link" && plainHttpServer(window.location.origin) ? (
@@ -277,40 +339,80 @@ function ComputerFlow({
   onBack,
   setTitle,
   onLine,
+  existing,
+  onHere,
   stay,
-}: FlowProps & { onLine: (shell?: "unix" | "windows") => void }) {
+}: FlowProps & { onLine: (shell?: "unix" | "windows") => void; existing?: AccountMachine; onHere: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const qc = useQueryClient();
   const myId = useMe().data?.user.id;
-  const devices = useDevices(org.id);
+  const here = useIsThisMac(existing?.orgId ?? "", existing?.id ?? "");
+  const agentsHere = useAgentsHere();
+  const localId = useThisMac(org.id).data?.machineId;
+  const [connectedId, setConnectedId] = useState<string>();
+  const devices = useDevices(org.id, !connectedId && (stay || existing) ? 2500 : false);
   const known = useRef<Set<string> | null>(null);
   // From a list read now, not the cache: a computer that joined while nothing watched isn't the new one.
   if (!known.current && devices.data && !devices.isFetching)
     known.current = new Set(devices.data.devices.map((d) => d.id));
-  const found = known.current ? newComputerOf(devices.data?.devices, known.current, myId) : undefined;
-  useEffect(() => setTitle(t("devices.computer.title")), [setTitle, t]);
+  const found =
+    here || connectedId
+      ? devices.data?.devices.find((device) => device.id === (here ? localId : connectedId))
+      : known.current
+        ? newComputerOf(devices.data?.devices, known.current, myId)
+        : undefined;
+  useEffect(() => {
+    if (!found?.id) return;
+    setConnectedId(found.id);
+    void qc.invalidateQueries({ queryKey: keys.machines(org.id) });
+  }, [found?.id, qc, org.id]);
+  useEffect(() => {
+    if (existing && found) setTitle(t("devices.link.joinedTitle", { name: found.name }));
+    else setTitle(existing ? t("crossMachine.connect", { name: existing.name }) : t("devices.computer.title"));
+  }, [existing, found, setTitle, t]);
   return (
     <>
       <DialogBody>
-        <ol className="machine-pair__steps apps-steps small">
-          <li>
-            <span className="apps-step">
-              <span>{t("devices.computer.step1")}</span>
-              <DownloadWithGuide primary onLine={onLine} />
-            </span>
-          </li>
-          <li>
-            <span className="apps-step">
-              <span>{t("devices.computer.step2")}</span>
-            </span>
-          </li>
-          <li>
-            <span className="apps-step">
-              <span>{t("devices.computer.step3", { org: org.name })}</span>
-            </span>
-          </li>
-        </ol>
-        <p className="small muted">{t("devices.computer.shows")}</p>
+        {existing ? (
+          !found && (
+            <div className="dv-app dv-known__guide">
+              <p>{t("crossMachine.authorize", { org: org.name, source: existing.orgName })}</p>
+              {here && agentsHere && !localId ? (
+                <ThisMacButton orgId={org.id} canPair={can(org, "pair_computers")} primary folders={false} />
+              ) : (
+                <>
+                  <p>{t("crossMachine.open", { name: existing.name, org: org.name })}</p>
+                  {!inDesktopApp() && !isHandheld(navigator.userAgent) && appPairsWith(window.location.origin) && (
+                    <Button onClick={onHere} variant="primary">
+                      {t("crossMachine.here")}
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          )
+        ) : (
+          <ol className="machine-pair__steps apps-steps small">
+            <li>
+              <span className="apps-step">
+                <span>{t("devices.computer.step1")}</span>
+                <DownloadWithGuide primary onLine={onLine} />
+              </span>
+            </li>
+            <li>
+              <span className="apps-step">
+                <span>{t("devices.computer.step2")}</span>
+              </span>
+            </li>
+            <li>
+              <span className="apps-step">
+                <span>{t("devices.computer.step3", { org: org.name })}</span>
+              </span>
+            </li>
+          </ol>
+        )}
+        {!existing && <p className="small muted">{t("devices.computer.shows")}</p>}
         {found ? (
           <p className="setup-progress setup-progress--line ac-iconline" role="status">
             <Icon name="check" size={14} />
@@ -338,20 +440,30 @@ function ComputerFlow({
               )}
             </span>
           </p>
+        ) : devices.isError ? (
+          <p role="alert">
+            {t("common.loadFailed")}{" "}
+            <button type="button" className="ac-link" onClick={() => void devices.refetch()}>
+              {t("common.retry")}
+            </button>
+          </p>
         ) : (
           <p className="setup-progress setup-progress--line ac-iconline" role="status">
             <PixelSpinner size={14} />
             <span>{t("devices.computer.waiting")}</span>
           </p>
         )}
+        {found && <AgentComputerList machineId={found.id} />}
       </DialogBody>
       <FlowFooter
         onClose={onClose}
         onBack={onBack}
         note={
-          <button type="button" className="ac-link ac-link--muted" onClick={() => onLine()}>
-            {t("devices.computer.noApp")}
-          </button>
+          !existing && (
+            <button type="button" className="ac-link ac-link--muted" onClick={() => onLine()}>
+              {t("devices.computer.noApp")}
+            </button>
+          )
         }
       >
         {found ? (
@@ -515,9 +627,11 @@ function LinkFlow({
         onBack={onBack}
         note={
           viaApp ? (
-            <button type="button" className="ac-link ac-link--muted" onClick={onServer}>
-              {t("devices.thisApp.server")}
-            </button>
+            onServer && (
+              <button type="button" className="ac-link ac-link--muted" onClick={onServer}>
+                {t("devices.thisApp.server")}
+              </button>
+            )
           ) : link.data ? (
             <a
               className="ac-link ac-link--muted"
@@ -568,11 +682,13 @@ function OpenInApp({
         <GroupHeading level={3} id="dv-app-get" title={t("devices.thisApp.noApp")} />
         <DownloadWithGuide onLine={onLine} />
         <p className="small muted">{t("devices.thisApp.afterInstall")}</p>
-        <p className="small muted">
-          <button type="button" className="ac-link" onClick={() => onLine?.()}>
-            {t("devices.computer.orLine")}
-          </button>
-        </p>
+        {onLine && (
+          <p className="small muted">
+            <button type="button" className="ac-link" onClick={() => onLine()}>
+              {t("devices.computer.orLine")}
+            </button>
+          </p>
+        )}
       </section>
     </>
   );
@@ -613,6 +729,7 @@ function Joined({
             <span className="dv-connected__facts">{joinFacts(t, joined.request)}</span>
           </span>
         </div>
+        <AgentComputerList machineId={joined.machineId} />
         <p className="small muted">
           {stay ? (
             // Still in a step it must not leave: its own page opens in a new tab, the step stays where it is.

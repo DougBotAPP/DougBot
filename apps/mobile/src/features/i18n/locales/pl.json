@@ -325,8 +325,6 @@
     "refused": "Odrzucono",
     "refusedSubF": "{{name}} zapamięta to na następny raz.",
     "refusedSubM": "{{name}} zapamięta to na następny raz.",
-    "alwaysUndoF": "Aby to cofnąć, otwórz jej profil, w sekcji Zawsze zatwierdzone.",
-    "alwaysUndoM": "Aby to cofnąć, otwórz jego profil, w sekcji Zawsze zatwierdzone.",
     "via": "Przez",
     "why": "Wcześniej {{name}}: „{{text}}”",
     "saidText": "„{{text}}”",

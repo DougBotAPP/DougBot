@@ -330,8 +330,10 @@ export function RailUsage({ rail, inline = false }: { rail?: RefObject<HTMLEleme
     </Suspense>
   );
 
-  if (ringRows.length > 0) {
-    const { shown, more } = ringLayout(ringRows, slots, now);
+  const { shown, more } = ringLayout(ringRows, slots, now);
+  // With room for a single button and more than one maker, "+N" would stand alone, counting rings that aren't there:
+  // the rail shows the usage icon instead, its dot carrying the worst level.
+  if (shown.length > 0) {
     const moreLevel = more.length > 0 ? worstRowLevel(more, now) : "ok";
     return (
       <>
@@ -377,7 +379,8 @@ export function RailUsage({ rail, inline = false }: { rail?: RefObject<HTMLEleme
     );
   }
 
-  const summaryLevel = worseLevel(worstRowLevel(otherRows, now), apiBudgetLevel(apiSummary));
+  const summaryRows = shown.length === 0 && more.length > 0 ? rows : otherRows;
+  const summaryLevel = worseLevel(worstRowLevel(summaryRows, now), apiBudgetLevel(apiSummary));
   const summaryLabel =
     rows.length > 0
       ? `${t("lab.usage")} · ${ringLabel(rows)}`
@@ -387,7 +390,7 @@ export function RailUsage({ rail, inline = false }: { rail?: RefObject<HTMLEleme
 
   return (
     <RailCardButton
-      ring={otherRows.length > 0}
+      ring={summaryRows.length > 0}
       inline={inline}
       className="lab-rail-usage--summary"
       level={summaryLevel}

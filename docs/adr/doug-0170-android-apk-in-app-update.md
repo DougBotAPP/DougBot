@@ -26,3 +26,8 @@ At the same time:
    - Cold-start checks are deferred past launch (2.5 s) and cooldown-throttled (30 min), with zero polling intervals.
    - Downloads enforce `https://` across redirects, stream progress events to Conversas (`AndroidAppUpdateNotice`) and Você › Sobre (`AboutPage`), reuse/clean `cacheDir/apk-updates/`, and verify via `PackageManager` before launching PackageInstaller: matching `packageName`, strictly higher `versionCode`, and overlapping SHA-256 signing certificate digest.
    - If Android requires "Install unknown apps" permission (`canRequestPackageInstalls()`), the app opens the exact per-app settings page and automatically resumes launching the installer upon returning to foreground.
+
+## Addendum 2026-12-15: the APK on DougBot's own address
+
+- `ANDROID_APK_URL` defaults to `https://baixar.dougbot.app/doug-android.apk`: a custom domain on the same R2 bucket, so the file comes from Cloudflare's cache. The bucket's `r2.dev` address is rate-limited and not meant for production; it still serves the same object, so servers and links that name it keep working.
+- The file is stored with `Cache-Control: public, max-age=300, s-maxage=3600`. Publishing a build replaces `doug-android.apk`, keeps a copy as `doug-android-build<N>.apk`, and purges the address from the cache, else the old build may be served for up to an hour.

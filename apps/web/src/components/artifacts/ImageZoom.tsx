@@ -117,9 +117,16 @@ export function ImageZoom({
   }, []);
 
   // A new stage size keeps a zoomed picture where it is (inside the bounds) and refits a fitted one.
+  const previousStage = useRef<Size | null>(null);
   useEffect(() => {
     if (!img || !stage) return;
-    setView((v) => (v && isZoomed(v, img, stage) ? clampPan(v, img, stage) : fitView(img, stage)));
+    const before = previousStage.current;
+    previousStage.current = stage;
+    setView((v) =>
+      v && before && isZoomed(v, img, before) && isZoomed(v, img, stage)
+        ? clampPan(v, img, stage)
+        : fitView(img, stage),
+    );
   }, [img, stage]);
 
   const go = useCallback((next: ZoomView, smooth: boolean) => {
@@ -198,7 +205,17 @@ export function ImageZoom({
       const v = viewRef.current;
       const target = e.target as HTMLElement | null;
       const scope = el?.closest('[role="dialog"]') ?? el;
-      if (!el || !v || !target || !scope?.contains(target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (
+        !el ||
+        el.closest("[inert]") ||
+        !v ||
+        !target ||
+        !scope?.contains(target) ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey
+      )
+        return;
       if (target.closest('input, textarea, select, [contenteditable="true"], [role="menu"]')) return;
       const center = { x: stage.w / 2, y: stage.h / 2 };
       const f = fitScale(img, stage);

@@ -7,6 +7,10 @@ type WhatsAppAutoReplyConfig = schema.WhatsAppAutoReplyConfig;
 /** Messages of a conversation no rule wrote: a rule's answer is no one having read it. */
 export const notByRule = sql`not coalesce(${schema.whatsappMessages.raw} ? '_autoRule', false)`;
 
+/** An ignored message does not become an unanswered request when someone restores the conversation. */
+const chats = schema.whatsappChats;
+export const activeWhatsAppChat = sql`not ${chats.ignored} and (${chats.restoredAt} is null or ${chats.lastAt} > ${chats.restoredAt})`;
+
 const TEXT_MAX = 4000;
 const KEYWORDS_MAX = 100;
 const COOLDOWN_MAX_MIN = 7 * 24 * 60;
