@@ -250,7 +250,7 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
       {
         name: "update_home_widget",
         description:
-          "Refresh a Douggy Widget's data from its routine or question run: validated against dataSchema, snapshot <= 32 KiB. Never changes layout or permissions and never posts to chat. Use failed for a failure reason.",
+          "Refresh a Douggy Widget's data from its routine or question run: validated against dataSchema, snapshot <= 32 KiB. Never changes layout, visual style, animation/effects, icon, title or permissions and never posts to chat; to change those use change_home_widget (with patch or spec), where visual {surface,radius,pattern,align} and animation {preset: none|pulse|glow|shimmer|slide|bounce|border|count, speed} are accepted. Use failed for a failure reason.",
         scope: "",
         inputSchema: {
           type: "object",

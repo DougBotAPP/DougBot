@@ -33,6 +33,15 @@ test("agent tools: list, create from template, refuse the sixth, change spec, re
     if (!found) throw new Error(`missing tool ${name}`);
     return found;
   };
+  // Tool descriptions teach the agent the visual/animation fields and which tool to use for them.
+  expect(tool("create_home_widget").description).toContain("animation");
+  expect(tool("create_home_widget").description).toContain("pulse");
+  expect(tool("create_home_widget").description).toContain("HOME_WIDGET_ICONS");
+  expect(tool("change_home_widget").description).toContain("patch");
+  expect(tool("change_home_widget").description).toContain("animation");
+  expect(tool("change_home_widget").description).toContain("pulsar=pulse");
+  expect(tool("update_home_widget").description).toContain("animation/effects");
+  expect(tool("update_home_widget").description).toContain("change_home_widget");
 
   const empty = await tool("list_home_widgets").execute({}, ctx);
   expect(empty.content).toContain("ainda não tem Douggy Widgets");
