@@ -141,3 +141,28 @@ with no setting.
 The side panel is now per tab and draws its own conversation instead of framing the app at `/?surface=extension`;
 see docs/adr/doug-0079-person-browser.md, addendum 2026-12-07. The framed surface stays for older versions of the
 extension until they update.
+
+## Addendum (2026-12-16): a self-hosted server as easily as dougbot.app
+
+The first screen used to come with `https://dougbot.app` already typed, and an address typed without a scheme became
+https. Someone on their own server could click Connect without noticing they were connecting to dougbot.app. An
+address on their own network (`192.168.0.10:3000`) went to https, where nothing answers. Their own account was then
+refused on DougBot's servers, and nothing said why.
+
+Connecting now offers three ways in, in this order (`setupForm` in `apps/extension/src/setup.ts`, the same on the
+welcome and settings pages):
+
+- **A DougBot already open in one of the person's tabs.** Found by the page's own name in its `<head>`, read in the tab,
+  then confirmed by that origin's `/api/instance` (`openServers` in `server-check.ts`). It comes first and takes the
+  primary button, because someone with their own server open in a tab almost always means that one.
+- **dougbot.app.**
+- **An address typed in an empty field.** The example under the field is a self-hosted one. Without a scheme, an
+  address on the person's own network is tried on http first, then https: this computer, a private or Tailscale IPv4
+  address, a `.local`/`.lan`/`.internal`/`.home.arpa` name, or one word with a port. A public name is tried on https
+  first (`serverCandidates`, `localNetworkHost` in `protocol.ts`).
+
+Nothing is saved until the origin answers `/api/instance` with a DougBot server's name (`checkServer`). Otherwise the
+person reads what happened: nothing answered, or the address answered but isn't DougBot. The sign-in screen names the
+server the person is signing in to. When a server refuses this copy of the extension, the message now says to update
+the server first: a server from before 2026-12-07 doesn't yet accept the extension's own calls. The server side is
+unchanged: `BROWSER_EXTENSION_IDS` already defaults to both of the extension's ids.

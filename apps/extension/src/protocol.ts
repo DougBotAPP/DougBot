@@ -166,24 +166,54 @@ export function webUrl(value: unknown): string | null {
 }
 
 /**
- * The server's origin from what the person typed: "dougbot.app", "https://dougbot.app/org/x" and
- * "http://localhost:3000" all work; a bare host is https unless it is this computer. Null when it isn't an address.
+ * A host on the person's own network, where a self-hosted server usually runs without https (docs/adr/doug-0078-browser-extension.md,
+ * addendum 2026-12-16):
+ * this computer, a private or Tailscale address, a `.local`/`.lan`/`.internal`/`.home.arpa` name, or one word.
  */
-export function serverOrigin(typed: string): string | null {
+export function localNetworkHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host === "::1" || (!host.includes(".") && !host.includes(":"))) return true;
+  if (/\.(local|lan|internal|home\.arpa)$/.test(host)) return true;
+  const ip = host.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+  if (!ip) return false;
+  const [a, b] = [Number(ip[1]), Number(ip[2])];
+  return (
+    a === 10 ||
+    a === 127 ||
+    (a === 192 && b === 168) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 100 && b >= 64 && b <= 127)
+  );
+}
+
+/**
+ * The server's origins to try for what the person typed, the likelier first: with a scheme, that one alone; without,
+ * https first for a public name and http first on the person's own network (a self-hosted server on
+ * `192.168.0.10:3000`), the other one after it. "dougbot.app", "https://dougbot.app/org/x" and "doug:3000" work; one
+ * word with no port ("doug") is no address.
+ */
+export function serverCandidates(typed: string): string[] {
   const raw = typed.trim();
-  if (!raw) return null;
-  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(raw);
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `${local ? "http" : "https"}://${raw}`;
+  if (!raw) return [];
+  const schemed = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw);
+  let url: URL;
   try {
-    const url = new URL(withScheme);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    if (!url.hostname.includes(".") && !/^localhost$/i.test(url.hostname) && !url.hostname.startsWith("[")) {
-      return null;
-    }
-    return url.origin;
+    url = new URL(schemed ? raw : `https://${raw}`);
   } catch {
-    return null;
+    return [];
   }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return [];
+  const oneWord = !url.hostname.includes(".") && !url.hostname.startsWith("[") && !/^localhost$/i.test(url.hostname);
+  if (oneWord && !url.port) return [];
+  if (schemed) return [url.origin];
+  const other = new URL(url.origin);
+  other.protocol = "http:";
+  return localNetworkHost(url.hostname) ? [other.origin, url.origin] : [url.origin, other.origin];
+}
+
+/** The server's origin from what the person typed: the likelier of `serverCandidates`. Null when it isn't an address. */
+export function serverOrigin(typed: string): string | null {
+  return serverCandidates(typed)[0] ?? null;
 }
 
 /** The host-permission pattern for an origin (Chrome's match pattern: no port in it). */
