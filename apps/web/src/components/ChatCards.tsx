@@ -261,7 +261,7 @@ export function InlineProposal({ proposalId }: { proposalId: string }) {
         hasDiff(p) ? (
           <>
             {editing && pending ? (
-              <Field label={t("proposals.finalText")} id={`inline-prop-${p.id}`}>
+              <Field label={t("proposals.finalText")}>
                 <Textarea rows={6} value={text} onChange={(e) => setDraft(e.target.value)} />
               </Field>
             ) : (

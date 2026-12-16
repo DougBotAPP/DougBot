@@ -6,7 +6,7 @@ setupDom();
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
 import { fromHeader } from "./header-menu";
-import { openMoreMenu, renderApp, screen, settle } from "./render";
+import { onScreen, openMoreMenu, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -18,31 +18,7 @@ const open = async (state = seedState()) => {
   return { ...r, socket, state };
 };
 
-/**
- * Every request card reads as out of view once it is observed (happy-dom's IntersectionObserver never answers), so
- * the activity bar speaks for it. Returns the undo.
- */
-function asksOutOfView() {
-  const native = globalThis.IntersectionObserver;
-  globalThis.IntersectionObserver = class {
-    answer: IntersectionObserverCallback;
-    constructor(answer: IntersectionObserverCallback) {
-      this.answer = answer;
-    }
-    observe(target: Element) {
-      if (target.matches("[data-ask-id]"))
-        this.answer([{ isIntersecting: false, target } as IntersectionObserverEntry], this as never);
-    }
-    unobserve() {}
-    disconnect() {}
-    takeRecords() {
-      return [];
-    }
-  } as unknown as typeof IntersectionObserver;
-  return () => {
-    globalThis.IntersectionObserver = native;
-  };
-}
+const asksOutOfView = () => onScreen("[data-ask-id]", false);
 
 /** Waits, in real time, until `at` has passed: a request's own timer, with no event from the server. */
 const until = (at: number) => act(() => new Promise((r) => setTimeout(r, Math.max(0, at - Date.now()) + 50)));
