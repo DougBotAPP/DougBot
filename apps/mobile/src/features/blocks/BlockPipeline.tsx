@@ -473,7 +473,11 @@ function NextStep({
   const canPutExisting = gestao && isSingleCardAction && existingCards.length > 0;
   const inExisting = canPutExisting && !!picks.existingOpen;
   const clientCards = client ? existingCards.filter((x) => x.client === client) : existingCards;
-  const existingPool = clientCards.length > 0 ? clientCards : existingCards;
+  // Only the chosen client's: a card of another one would carry this client's work to the other's portal.
+  const existingPool = clientCards;
+  /** Whose a card is, said wherever cards of more than one client are listed. */
+  const clientNameOf = (slug: string) =>
+    clients.length > 1 ? (clients.find((x) => x.client === slug)?.name ?? slug) : null;
   const cardQuery = picks.cardQuery ?? "";
   const normalizedQuery = cardQuery
     .trim()
@@ -482,14 +486,14 @@ function NextStep({
     .replace(/[\u0300-\u036f]/g, "");
   const filteredCards = normalizedQuery
     ? existingPool.filter((x) => {
-        const hay = `${x.title} ${x.listName ?? ""}`
+        const hay = `${x.title} ${clientNameOf(x.client) ?? ""} ${x.listName ?? ""}`
           .toLowerCase()
           .normalize("NFD")
           .replace(/[\u0300-\u036f]/g, "");
         return hay.includes(normalizedQuery);
       })
     : existingPool;
-  const chosenExisting = inExisting ? (existingCards.find((x) => x.id === picks.existingCardId) ?? null) : null;
+  const chosenExisting = inExisting ? (existingPool.find((x) => x.id === picks.existingCardId) ?? null) : null;
   const altProducers =
     !inExisting && isSingleCardAction && gestao
       ? (rec.alternativeAgents ?? []).filter((alt) => alt.id !== agent?.id)
@@ -704,7 +708,9 @@ function NextStep({
             <View style={styles.cardList}>
               {filteredCards.map((item) => {
                 const on = picks.existingCardId === item.id;
-                const meta = [types[item.type], item.listName, w.linked[item.state]].filter(Boolean).join(" · ");
+                const meta = [clientNameOf(item.client), types[item.type], item.listName, w.linked[item.state]]
+                  .filter(Boolean)
+                  .join(" · ");
                 return (
                   <Pressable
                     key={item.id}
@@ -744,7 +750,7 @@ function NextStep({
             {existingCards.slice(0, 12).map((item) => (
               <Choice
                 key={item.id}
-                label={item.listName ? `${item.title} · ${item.listName}` : item.title}
+                label={[item.title, clientNameOf(item.client), item.listName].filter(Boolean).join(" · ")}
                 on={item.id === cardId}
                 onPress={() => pick({ existingCardId: item.id })}
               />

@@ -31,6 +31,7 @@ import {
   upsertPortalClient,
   withJudgmentLog,
 } from "../src";
+import { openDm } from "../src/dms";
 import { addMember, addUser, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 /**
@@ -1359,6 +1360,42 @@ describe("10. human producers, assignment history, alternative producers and exi
     expect(cards[0]?.description).toContain("Briefing original da reunião com o cliente.");
     expect(cards[0]?.description).toContain(`[Bloco: ${block.id}]`);
     expect(cards[0]?.caption).toContain("Legenda original do post");
+
+    // Written a second time, the block's own part is replaced and the card's briefing is still there, once.
+    await executeBlockPipeline(s.deps, t.owner.id, t.org.id, block.id, {
+      version: 1,
+      clientRequestId: "put-existing-02",
+      action: "create_card_only",
+      client: "cafe-aurora",
+      cardId: existing.id,
+      note: "Trocar a capa",
+    });
+    const again = (await portal.cards("cafe-aurora"))[0]?.description ?? "";
+    expect(again.split("Briefing original da reunião com o cliente.")).toHaveLength(2);
+    expect(again.split(`[Bloco: ${block.id}]`)).toHaveLength(2);
+    expect(again).toContain("Trocar a capa");
+  });
+
+  test("a person's name is no trade, and work handed to someone outside the conversation reaches their messages", async () => {
+    const s = await studio({ judge: "none" });
+    const { t } = s;
+    const outsider = await addMember(t.db, t.org.id, "member", "Ana Duarte");
+    const block = await showBlock(t, t.org.id, s.team.writer.id, s.channel.id, "Carrossel do café", CAROUSEL);
+    const plan = await orchestrateBlockNextStep(s.deps, t.owner.id, t.org.id, block.id);
+    expect((plan.recommendation.alternativeAgents ?? []).map((a) => a.id)).not.toContain(outsider.id);
+    expect(plan.recommendation.agentId).not.toBe(outsider.id);
+
+    await executeBlockPipeline(s.deps, t.owner.id, t.org.id, block.id, {
+      version: 1,
+      clientRequestId: "hand-outsider-01",
+      action: "handoff_agent_only",
+      agentId: outsider.id,
+    });
+    const dm = await openDm(t.db, t.owner.id, t.org.id, { userId: outsider.id });
+    const said = await t.db.select().from(schema.messages).where(eq(schema.messages.channelId, dm.id));
+    expect(said.some((m) => m.body.includes("segue o conteúdo aprovado") || m.body.includes("approved content"))).toBe(
+      true,
+    );
   });
 
   test("two matching agents both appear as primary and alternative options", async () => {

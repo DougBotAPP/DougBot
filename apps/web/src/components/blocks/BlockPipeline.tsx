@@ -477,7 +477,11 @@ function Decision({
   const canPutExisting = usable && makesCard && cards.length > 0;
   const inExisting = canPutExisting && form.existingOpen;
   const clientCards = form.client ? cards.filter((c) => c.client === form.client) : cards;
-  const existingPool = clientCards.length > 0 ? clientCards : cards;
+  // Only the chosen client's: a card of another one would carry this client's work to the other's portal.
+  const existingPool = clientCards;
+  /** Whose a card is, said wherever cards of more than one client are listed. */
+  const clientNameOf = (slug: string) =>
+    plan.options.clients.length > 1 ? (plan.options.clients.find((c) => c.client === slug)?.name ?? slug) : null;
   const normalizedQuery = form.cardQuery
     .trim()
     .toLowerCase()
@@ -485,14 +489,14 @@ function Decision({
     .replace(/[\u0300-\u036f]/g, "");
   const filteredCards = normalizedQuery
     ? existingPool.filter((c) => {
-        const hay = `${c.title} ${c.listName ?? ""}`
+        const hay = `${c.title} ${clientNameOf(c.client) ?? ""} ${c.listName ?? ""}`
           .toLowerCase()
           .normalize("NFD")
           .replace(/[\u0300-\u036f]/g, "");
         return hay.includes(normalizedQuery);
       })
     : existingPool;
-  const chosenExisting = inExisting ? (cards.find((c) => c.id === form.cardId) ?? null) : null;
+  const chosenExisting = inExisting ? (existingPool.find((c) => c.id === form.cardId) ?? null) : null;
   const altProducers =
     !inExisting && makesCard && usable ? (r.alternativeAgents ?? []).filter((alt) => alt.id !== form.agentId) : [];
   const files = plan.options.attachableFiles;
@@ -623,7 +627,10 @@ function Decision({
     { value: "", label: x.noList },
   ];
   const cardOptions: SelectOption[] = [
-    ...cards.map((c) => ({ value: c.id, label: c.listName ? `${c.title} · ${c.listName}` : c.title })),
+    ...cards.map((c) => ({
+      value: c.id,
+      label: [c.title, clientNameOf(c.client), c.listName].filter(Boolean).join(" · "),
+    })),
     { value: "", label: w.fields.newCard },
   ];
   const portalNote = !plan.portalEnabled
@@ -851,7 +858,9 @@ function Decision({
               <legend className="sb-pipe__existing-legend">{w.fields.pickExistingCard}</legend>
               {filteredCards.map((c) => {
                 const selected = form.cardId === c.id;
-                const meta = [x.formats[c.type], c.listName, w.linked[c.state]].filter(Boolean).join(" · ");
+                const meta = [clientNameOf(c.client), x.formats[c.type], c.listName, w.linked[c.state]]
+                  .filter(Boolean)
+                  .join(" · ");
                 return (
                   <label key={c.id} className="sb-pipe__existing-item" data-selected={selected ? "true" : undefined}>
                     <input

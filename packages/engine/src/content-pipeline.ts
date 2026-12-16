@@ -45,6 +45,7 @@ import {
   writeBlockPipeline,
 } from "./block-state";
 import { requireChannelAccess } from "./channels";
+import { openDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { type Judge, type JudgeAnswer, type JudgeQuestion, judgeNameFor } from "./judge";
 import { postPersonMessage } from "./messages";
@@ -60,6 +61,7 @@ const {
   artifacts,
   artifactVersions,
   blockStates,
+  channelMembers,
   issues,
   messages,
   organizationMembers,
@@ -458,6 +460,16 @@ function assignmentHistory(cards: readonly PortalCard[], clientSlug: string | nu
 }
 
 /**
+ * Whether a producer's words say they do this work. An agent is often named after it ("editor-de-video"); a person's
+ * name never counts ("Duarte" is no designer), and their role does from the start of a word.
+ */
+function fitsWords(rule: RegExp, producer: Producer): boolean {
+  if (producer.kind === "agent")
+    return rule.test(plain(`${producer.handle} ${producer.name} ${producer.role} ${producer.line}`));
+  return new RegExp(`(?:^|[^a-z0-9])(?:${rule.source})`).test(plain(`${producer.role} ${producer.line}`));
+}
+
+/**
  * Producers best fitted for this kind of content, ranked by real Gestão assignment history (same client and post
  * type first, then same post type across clients), house template, and handle/name/role words. Never puts the
  * block's own author first while another producer fits.
@@ -477,10 +489,9 @@ function rankSpecialists(
       const handle = producer.handle.toLowerCase();
       const rank = producer.kind === "agent" ? rule.templates.findIndex((t) => t === template || t === handle) : -1;
       const templateScore = rank >= 0 ? 10 - rank : 0;
-      const words = plain(`${producer.handle} ${producer.name} ${producer.role} ${producer.line}`);
-      const wordScore = rule.words.test(words) ? 5 : 0;
+      const wordScore = fitsWords(rule.words, producer) ? 5 : 0;
       const otherClientType = Math.max(0, stats.sameType - stats.sameClientAndType);
-      const historyTypeScore = Math.min(stats.sameClientAndType, 10) * 6 + Math.min(otherClientType, 10) * 3;
+      const historyTypeScore = Math.min(stats.sameClientAndType, 10) * 8 + Math.min(otherClientType, 10) * 3;
       const base = templateScore + wordScore + historyTypeScore;
       const clientTie = base > 0 ? Math.min(stats.sameClient, 5) * 0.5 : 0;
       return {
@@ -2015,10 +2026,10 @@ async function runAction(
         if (merged.length > PORTAL_SEND_FILES)
           throw new ValidationError(`A card takes at most ${PORTAL_SEND_FILES} files`);
         const prevDesc = existing.description.trim();
-        const description =
-          prevDesc && !prevDesc.includes(tag) && prevDesc !== blockBody
-            ? cut(`${blockBody}\n\n${prevDesc}`, 20_000)
-            : blockBody;
+        // The block's part ends at its tag: written again, only that part changes and the card's own briefing stays.
+        const tagAt = prevDesc.indexOf(tag);
+        const own = tagAt >= 0 ? prevDesc.slice(tagAt + tag.length).trim() : prevDesc === blockBody ? "" : prevDesc;
+        const description = own ? cut(`${blockBody}\n\n${own}`, 20_000) : blockBody;
         const explicitTitle = oneLine(input.title ?? "");
         const caption =
           input.caption !== undefined && input.caption !== null
@@ -2157,12 +2168,21 @@ async function runAction(
       const body = [`${mention} ${intro}`, ctx.compiled.description, note ? `${pt ? "Recado" : "Note"}: ${note}` : ""]
         .filter(Boolean)
         .join("\n\n");
-      await postPersonMessage({ db: deps.db, pubsub: deps.pubsub, judge: deps.judge }, userId, orgId, ctx.channelId, {
-        body,
-        threadId: ctx.threadId,
-        meta: { blockPipeline: { artifactId: ctx.artifactId } },
-        ...(files.length ? { attachments: files.map((f) => f.id) } : {}),
-      });
+      // Someone outside this conversation hears no mention made in it: the work reaches them in the direct messages.
+      const away = agent.kind === "person" && agent.id !== userId && !(await isIn(deps.db, ctx.channelId, agent.id));
+      const to = away ? (await openDm(deps.db, userId, orgId, { userId: agent.id }, { pubsub: deps.pubsub })).id : null;
+      await postPersonMessage(
+        { db: deps.db, pubsub: deps.pubsub, judge: deps.judge },
+        userId,
+        orgId,
+        to ?? ctx.channelId,
+        {
+          body,
+          threadId: to ? null : ctx.threadId,
+          meta: { blockPipeline: { artifactId: ctx.artifactId } },
+          ...(files.length ? { attachments: files.map((f) => f.id) } : {}),
+        },
+      );
       return { agentId: agent.id, agentName: agent.name, filesCount: files.length };
     }
 
@@ -2248,6 +2268,15 @@ const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"
  * The producer a schedule's post names as its owner: its name or handle exactly, or as a whole word of the owner's
  * text ("Rosa e Sony" names Rosa), never inside another word ("Mariana" never names @ana).
  */
+async function isIn(db: ContentPipelineDeps["db"], channelId: string, userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: channelMembers.channelId })
+    .from(channelMembers)
+    .where(and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId)))
+    .limit(1);
+  return row !== undefined;
+}
+
 function ownerAgent(owner: string, candidates: readonly Producer[]): Producer | null {
   const said = plain(owner).replace(/^@/, "").trim();
   if (!said) return null;

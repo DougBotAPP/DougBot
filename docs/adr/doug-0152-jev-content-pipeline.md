@@ -91,3 +91,7 @@ Routes: `POST /api/app/organizations/{orgId}/blocks/{artifactId}/pipeline/plan`,
   mobile show "Colocar no card já existente" directly in the next-step panel for copy and script approvals. Picking an
   existing card updates it in place (either handing it to the selected producer or keeping its current owner), preserves
   its week, title and existing briefing notes when not explicitly overridden, and links the block to that card.
+- **What the pickers and the hand-off never do.** A card written again changes only the block's own part, up to its tag:
+  the briefing the card had stays. With a client chosen, only that client's cards are offered, and a list that mixes
+  clients names each card's. A person's name is never read as their trade, only their role and status line. Work handed
+  to someone who isn't in the conversation goes to their direct messages, since a mention there would reach nobody.
