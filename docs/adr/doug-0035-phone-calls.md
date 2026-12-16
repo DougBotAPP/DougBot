@@ -120,3 +120,13 @@ let go when the call doesn't go out or nothing is charged, and taken with the ch
    and mobile clients live. `callerIdEligibility` omits `from` when calling the user's own number (`same_number`), when disabled,
    when unverified on the active line, or when dialing Brazilian `+55` numbers (`brazil_blocked`), where PSTN carriers strip or
    reject unhosted external caller IDs and calls go out on the calling line's own number instead.
+
+## Addendum 2026-12-15: Qwen as the built-in line's default voice, Cloud & self-host parity
+
+- `organization_settings.phone_engine` is now nullable (default `null`). When unset, a built-in house line (`source: "house"`,
+  either direct on Cloud or through the wallet relay on self-host) defaults to `qwen` when the line supports it and the wallet
+  is available, while an owner's own line still defaults to `gpt-live`. Workspaces can switch between `qwen` and `gpt-live`
+  at any time in Settings › Voice › Phone calls (web and mobile).
+- `phoneLineView` reads balance and per-minute credit pricing in both `direct` and `relay` modes for whichever voice the
+  built-in line uses (`qwen` or `gpt-live`), `walletOn` honors the Doug Wallet `phone-call` switch on direct servers as well,
+  and the Doug Wallet page exposes `phone-call`'s per-minute price and `own` state when an owner connects their own line.

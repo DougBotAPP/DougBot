@@ -30,6 +30,8 @@ type Chat = {
   id: string;
   name: string;
   agent: string | null;
+  group: boolean;
+  ignored: boolean;
   agentQuietUntil: string | null;
   pausedUntil: string | null;
   tags: string[];
@@ -335,6 +337,58 @@ describe("replies by rule", () => {
 });
 
 describe("the conversations' list", () => {
+  test("ignore one contact and one group for the number, keep history and restore separately", async () => {
+    const f = await start();
+    const n = await number(f);
+    const group = "123456789@g.us";
+    await n.hears("oi");
+    await n.hears("bom dia", group);
+    const all = await n.chats();
+    const ana = all.find((c) => !c.group)?.id ?? "";
+    const team = all.find((c) => c.group)?.id ?? "";
+    const change = (id: string, ignored: unknown) =>
+      f.api(`${n.base}/chats/${id}/meta`, { method: "PATCH", json: { ignored } });
+    expect((await change(ana, "false")).status).toBe(400);
+    expect((await change(crypto.randomUUID(), true)).status).toBe(404);
+    await f.server.db
+      .update(schema.whatsappChats)
+      .set({ needsPerson: true, agentOff: true })
+      .where(eq(schema.whatsappChats.id, ana));
+    for (const id of [ana, team]) {
+      const res = await change(id, true);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ ignored: true, needsPerson: false, unread: 0, agent: null });
+    }
+    await n.patch({ agentId: f.agentId, agentOn: true, autoReply: rules() });
+    await n.hears("preço");
+    await n.hears("outra mensagem");
+    await n.hears("@5511911112222 preço", group);
+    expect(n.sends()).toEqual([]);
+    expect(await n.jobs()).toBe(0);
+    for (const query of ["", "?filter=groups", "?filter=unread", "?filter=awaiting_reply", "?q=preço"]) {
+      expect(await n.chats(query)).toEqual([]);
+    }
+    expect(await n.chats("?filter=ignored")).toHaveLength(2);
+    expect(await n.chats("?filter=ignored&q=outra")).toMatchObject([{ id: ana, ignored: true, unread: 0 }]);
+    expect((await n.messages(ana)).map((m) => m.body)).toContain("preço");
+    const list = await f.read<{ accounts: Account[] }>("");
+    expect(list.accounts[0]).toMatchObject({
+      unreadCount: 0,
+      needsPersonCount: 0,
+      suggestionsCount: 0,
+      ignoredCount: 2,
+    });
+    await n.hears("preço", "5521988887777", "Beto");
+    expect(n.sends()).toEqual(["Custa R$ 100."]);
+    await change(ana, false);
+    expect(await n.chats("?filter=awaiting_reply&q=Ana")).toEqual([]);
+    expect(await n.chats("?q=Ana")).toMatchObject([{ id: ana, ignored: false, agent: "off" }]);
+    expect(await n.chats("?filter=ignored")).toMatchObject([{ id: team }]);
+    await change(team, false);
+    expect(await n.chats("?filter=groups")).toMatchObject([{ id: team, ignored: false }]);
+    expect(await n.chats("?filter=ignored")).toHaveLength(0);
+  }, 30_000);
+
   test("filters, words in contacts, tags and messages, and what waits on each number", async () => {
     const f = await start();
     const n = await number(f);

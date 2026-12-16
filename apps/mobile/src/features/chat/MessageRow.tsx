@@ -66,7 +66,13 @@ import {
 } from "@dougbot/client/lib/reply-details";
 import { decidedBody, reviewDecisionOf } from "@dougbot/client/lib/review-decision";
 import { useRewriteFrame } from "@dougbot/client/lib/rewrite";
-import { isReminderMessage, reminderBody, routineReplyOf, routineReportOf } from "@dougbot/client/lib/routines";
+import {
+  isReminderMessage,
+  reminderBody,
+  reportWords,
+  routineReplyOf,
+  routineReportOf,
+} from "@dougbot/client/lib/routines";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { replyChipsOf } from "@dougbot/client/lib/team-plan";
 import { usagePauseCardOf, usageWaitOf } from "@dougbot/client/lib/usage-pause";
@@ -346,7 +352,7 @@ function RowBody({
   // What a routine found, told by its agent (as on the web): a small tag, and the report it answers on demand
   // (that report's own line folds into this message). Unfolded, it comes back unfolded with its row (`keptOpen`).
   const routine = routineReplyOf(m);
-  // Its report in parts (`meta.routineReport`): a card in place of the tag and the words, the words inside it.
+  // Its report in parts (`meta.routineReport`): a card in place of the tag, under the words it opens with.
   const routineParts = routine ? routineReportOf(m.meta) : null;
   const [reportOpen, setReportOpen] = useState(() => keptOpen(`report:${m.id}`));
   const qc = useQueryClient();
@@ -375,13 +381,9 @@ function RowBody({
   // What the server wrote itself is said in the person's language; a stopped reply drops the server's note. Where a
   // task ran is said only where the workspace has more than one computer.
   const names = useNamesComputers();
-  const said =
-    hidesBody(m) || routineParts
-      ? ""
-      : reminderBody(
-          splitCanceled(serverBody(t, listedText(m.body, meta), meta, i18n.language, names), meta).body,
-          meta,
-        );
+  const said = hidesBody(m)
+    ? ""
+    : reminderBody(splitCanceled(serverBody(t, listedText(m.body, meta), meta, i18n.language, names), meta).body, meta);
   // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the reply speaks for itself.
   // Who it asked on the way, which model answered, its receipts and checks are the technical view's.
   const calm = calmChat(org);
@@ -400,7 +402,10 @@ function RowBody({
   // A link to a piece in review is drawn as its card under the words (`ReviewChatCards`): never the raw address too.
   // An agent's line in an answer line's shape that draws nothing never shows, a server from before it read them out
   // included (docs/adr/doug-0054-rich-answers.md).
-  const body = withoutReviewLinks(isAgent ? withoutStrayDirectives(fullBody) : fullBody);
+  const spoken = withoutReviewLinks(isAgent ? withoutStrayDirectives(fullBody) : fullBody);
+  // A routine's report in parts says its opening here, the words the lists announce it by; its card holds the rest.
+  const reported = routineParts ? reportWords(spoken) : null;
+  const body = reported ? reported.opening : spoken;
   const workOver = Boolean(m.longWork && workIsOver(m.longWork));
   // What a search found, drawn where the reply's lines name it (docs/adr/doug-0054-rich-answers.md); such a reply is
   // never folded under "Ver mais": its cards are what it says.
@@ -1232,8 +1237,14 @@ function RowBody({
                 )}
               </View>
             ) : null}
-            {routine && routineParts ? (
-              <RoutineReportCard routineId={routine.id} name={routine.name} parts={routineParts} text={m.body} />
+            {routine && routineParts && reported ? (
+              <RoutineReportCard
+                routineId={routine.id}
+                name={routine.name}
+                parts={routineParts}
+                text={reported.rest}
+                spoken={Boolean(body)}
+              />
             ) : null}
             {sources.length > 0 ? <AnswerSources sources={sources} /> : null}
             {m.body ? <YouTubeCards body={m.body} /> : null}

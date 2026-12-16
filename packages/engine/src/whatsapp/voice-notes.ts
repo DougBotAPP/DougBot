@@ -7,6 +7,7 @@ import { isFeminineName } from "@dougbot/i18n/names";
 import {
   accountToken,
   gatewayForAccount,
+  inReplyTurn,
   inSendTurn,
   type WhatsAppAccountRow,
   type WhatsAppDeps,
@@ -182,7 +183,7 @@ export async function sendVoiceNote(
   }
   const gateway = gatewayForAccount(deps, account);
   const token = await accountToken(deps, account);
-  const sent = await inSendTurn(account, chat.jid, () =>
+  const send = () =>
     gateway.sendFile(token, {
       to: chat.jid,
       kind: "audio",
@@ -190,8 +191,12 @@ export async function sendVoiceNote(
       mimeType: sendMime,
       fileName: sendName,
       voice: true,
-    }),
-  );
+    });
+  const sent =
+    typeof by === "string"
+      ? await inReplyTurn(deps.db, account, chat, send)
+      : await inSendTurn(account, chat.jid, send);
+  if (!sent) throw new Error("Conversation ignored");
   const audioOut = await completeAudioRaw(sent.message, null, null, { seconds, waveform });
   const agentId = typeof by === "string" ? by : null;
   const userId = typeof by === "string" ? null : by.userId;

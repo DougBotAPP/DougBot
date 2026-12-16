@@ -12,7 +12,7 @@ import { untrustedBlock } from "../untrusted";
 import {
   accountToken,
   gatewayOrNull,
-  inSendTurn,
+  inReplyTurn,
   publishWhatsAppChanged,
   updateWhatsAppAccount,
   type WhatsAppAccountRow,
@@ -136,6 +136,7 @@ async function chatIn(ctx: ToolContext, numbers: WhatsAppAccountRow[], chatId: s
     .where(
       and(
         eq(schema.whatsappChats.id, chatId),
+        eq(schema.whatsappChats.ignored, false),
         inArray(
           schema.whatsappChats.accountId,
           numbers.map((n) => n.id),
@@ -253,6 +254,7 @@ function listTool(): ToolDefinition {
                 numbers.map((n) => n.id),
               ),
               isNotNull(chats.lastAt),
+              eq(chats.ignored, false),
               who
                 ? or(
                     ilike(chats.name, `%${who.replace(/[%_\\]/g, "\\$&")}%`),
@@ -382,6 +384,7 @@ function searchTool(): ToolDefinition {
                 messages.accountId,
                 numbers.map((n) => n.id),
               ),
+              eq(chats.ignored, false),
               ...words.map((w) => ilike(messages.body, `%${w.replace(/[%_\\]/g, "\\$&")}%`)),
             ),
           )
@@ -473,6 +476,7 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
             .from(schema.whatsappChats)
             .where(and(eq(schema.whatsappChats.accountId, account.id), eq(schema.whatsappChats.jid, jid)))
             .limit(1);
+          if (known?.ignored) return { content: "This conversation is ignored.", isError: true };
           if (known) found = { chat: known, account };
           else {
             // A conversation the number starts: a text opens it, then any file goes into it.
@@ -565,9 +569,10 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
           if (!text.includes(tag)) text = `${tag} ${text}`;
         }
         const token = await accountToken(deps, account);
-        const sent = await inSendTurn(account, chat.jid, () =>
+        const sent = await inReplyTurn(deps.db, account, chat, () =>
           gateway.sendText(token, { to: chat.jid, text, ...(mentions.length > 0 ? { mentions } : {}) }),
         );
+        if (!sent) return { content: "This conversation is ignored.", isError: true };
         const stored = await storeWhatsAppMessage(
           ctx.db,
           account,
@@ -702,7 +707,7 @@ function pollTool(deps: WhatsAppToolDeps): ToolDefinition {
         if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
         const token = await accountToken(deps, account);
         const selectableCount = input.multiple === true ? options.length : 1;
-        const sent = await inSendTurn(account, chat.jid, () =>
+        const sent = await inReplyTurn(deps.db, account, chat, () =>
           (gateway.sendPoll as NonNullable<typeof gateway.sendPoll>)(token, {
             to: chat.jid,
             name: question,
@@ -710,6 +715,7 @@ function pollTool(deps: WhatsAppToolDeps): ToolDefinition {
             selectableCount,
           }),
         );
+        if (!sent) return { content: "This conversation is ignored.", isError: true };
         const message: WhatsAppMessage = {
           ...textMessage(account, chat, sent, question),
           kind: "poll",
@@ -795,7 +801,8 @@ function openFileTool(deps: WhatsAppToolDeps): ToolDefinition {
             ),
           );
         const account = row ? numbers.find((n) => n.id === row.accountId) : undefined;
-        if (!row || !account) return { content: "No such message on a number you may see.", isError: true };
+        if (!row || !account || !(await chatIn(ctx, numbers, row.chatId)))
+          return { content: "No such message on a number you may see.", isError: true };
         if (account.status !== "connected") return { content: "That number isn't connected now.", isError: true };
         const file = await fetchWhatsAppFile(deps, account, row);
         if (!file) return { content: "That message carries no file.", isError: true };

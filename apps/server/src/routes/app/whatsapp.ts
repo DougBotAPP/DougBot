@@ -324,6 +324,7 @@ const Account = z
     kanbanBoardId: z.string().nullable().openapi({ description: "The board its conversations become cards on." }),
     unreadCount: z.number().int().openapi({ description: "Unread messages; 0 for someone not on its list." }),
     needsPersonCount: z.number().int().openapi({ description: "Conversations waiting for a person." }),
+    ignoredCount: z.number().int(),
     suggestionsCount: z.number().int().openapi({ description: "Conversations with a pending reply suggestion." }),
     mine: z.boolean().openapi({ description: "The asker is on its list." }),
     manage: z.boolean().openapi({ description: "The asker may change or remove it." }),
@@ -341,6 +342,7 @@ const Chat = z
     phone: z.string().nullable().openapi({ description: "The other person's digits; null for a group." }),
     name: z.string().openapi({ description: "As WhatsApp tells it (outside text); empty until it does." }),
     group: z.boolean(),
+    ignored: z.boolean(),
     lastAt: z.string().nullable(),
     lastText: z.string().openapi({ description: "The latest message's words (outside text); empty for a file." }),
     lastKind: z.string(),
@@ -1608,6 +1610,10 @@ export function whatsappRoutes(deps: AppDeps) {
         params: ChatParams,
         body: body(
           z.object({
+            ignored: z.boolean().optional().openapi({
+              description:
+                "Keep this chat in the ignored list for everyone on the number, without unread counts or automatic replies.",
+            }),
             tags: z.array(z.string().max(200)).max(100).optional(),
             notes: z.string().max(40_000).optional(),
             checklist: z

@@ -1,3 +1,4 @@
+import { ignoreWords } from "@dougbot/client/lib/whatsapp-ignore";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -6,6 +7,7 @@ import { useTranslation } from "react-i18next";
  */
 const en = {
   title: "WhatsApp",
+  ignore: ignoreWords.en,
   numbers: "Numbers",
   conversations: "Conversations",
   loadMoreChats: "More conversations",
@@ -60,7 +62,14 @@ const en = {
   list: {
     title: "Chats",
     search: "Search",
-    filters: { all: "All", suggestions: "Suggestions", needs_person: "Your turn", unread: "Unread", groups: "Groups" },
+    filters: {
+      all: "All",
+      suggestions: "Suggestions",
+      needs_person: "Your turn",
+      unread: "Unread",
+      groups: "Groups",
+      ignored: ignoreWords.en.filter,
+    },
     answering: (name: string) => `${name} is answering…`,
     suggestionBadge: "Suggested reply",
     noMatch: "No conversation found",
@@ -320,6 +329,7 @@ const en = {
 export type WhatsAppWords = typeof en;
 
 const ptBR: WhatsAppWords = {
+  ignore: ignoreWords.pt,
   title: "WhatsApp",
   numbers: "Números",
   conversations: "Conversas",
@@ -374,7 +384,14 @@ const ptBR: WhatsAppWords = {
   list: {
     title: "Conversas",
     search: "Pesquisar",
-    filters: { all: "Tudo", suggestions: "Sugestões", needs_person: "Sua vez", unread: "Não lidas", groups: "Grupos" },
+    filters: {
+      all: "Tudo",
+      suggestions: "Sugestões",
+      needs_person: "Sua vez",
+      unread: "Não lidas",
+      groups: "Grupos",
+      ignored: ignoreWords.pt.filter,
+    },
     answering: (name: string) => `${name} está respondendo…`,
     suggestionBadge: "Sugestão pronta",
     noMatch: "Nenhuma conversa encontrada",

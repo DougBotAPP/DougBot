@@ -26,6 +26,7 @@ import {
   skillsForChat,
   type ToolContext,
   updateWhatsAppAccount,
+  updateWhatsAppChatMeta,
   WHATSAPP_AGENT_JOB,
   WHATSAPP_ASK_MEMBER_JOB,
   WHATSAPP_LINK_CONFIRM_JOB,
@@ -256,7 +257,7 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
 
   test("the number's agent sees its conversations, reads them as outside text, and finds words in them", async () => {
     f = await setup({ reply });
-    const { deps, hears } = await number();
+    const { deps, hears, account } = await number();
     const { chatId } = await hears("Meu pedido 4471 ainda não chegou");
     // A run of its own (the tools list only for a run).
     const ctx = ctxFor({ runId: Bun.randomUUIDv7() });
@@ -285,6 +286,12 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     expect(read?.content).toContain("Them: Meu pedido 4471");
     const found = await byName.get("whatsapp_search")?.execute({ query: "pedido 4471" }, ctx);
     expect(found?.content).toContain(chatId);
+    await updateWhatsAppChatMeta(deps, f.owner.id, f.org.id, account.id, chatId, { ignored: true });
+    expect((await byName.get("whatsapp_conversations")?.execute({}, ctx))?.content).not.toContain(chatId);
+    expect((await byName.get("whatsapp_search")?.execute({ query: "pedido 4471" }, ctx))?.content).not.toContain(
+      chatId,
+    );
+    expect((await byName.get("whatsapp_read")?.execute({ conversation: chatId }, ctx))?.isError).toBe(true);
     expect(byName.get("whatsapp_send")?.sensitive).toBe(true);
   });
 
