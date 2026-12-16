@@ -1,4 +1,4 @@
-import { ROUTINE_REPORT_SECTIONS, type RoutineReportParts } from "./routines";
+import type { ROUTINE_REPORT_SECTIONS, RoutineReportParts } from "./routines";
 
 type Section = (typeof ROUTINE_REPORT_SECTIONS)[number];
 
@@ -46,12 +46,7 @@ export function routineDelivery(parts: RoutineReportParts, opening = "", files =
               ? "agenda"
               : "summary";
 
-  const order: readonly Section[] =
-    kind === "followUp"
-      ? ["missing", "checked", "next"]
-      : kind === "alert"
-        ? ["next", "missing", "checked"]
-        : ROUTINE_REPORT_SECTIONS;
+  const order: readonly Section[] = kind === "alert" ? ["next", "missing", "checked"] : ["missing", "next", "checked"];
   const speech = opening.replace(/[*_`#>~]/g, "");
   const said = new Set([speech, ...speech.split(/[.!?]\s+|\n+/)].map(plain));
   const take = (value: string | null) => {
@@ -71,20 +66,64 @@ export function routineDelivery(parts: RoutineReportParts, opening = "", files =
   const sections = order.flatMap((key) => {
     if (key === timeline?.key || kind === "quiet") return [];
     const items = parts[key].filter((item) => !said.has(plain(item)));
-    return items.length ? [{ key, items, hidden: Math.max(0, items.length - 3) }] : [];
+    return items.length ? [{ key, items }] : [];
   });
-  return { kind, sections, timeline: timeline?.events.length ? timeline : null, headline, blocked };
+  const hasOtherContent =
+    sections.length > 1 || Boolean(timeline?.events.length || blocked || files || parts.metrics.length);
+  const groups = sections.map(({ key, items }, index) => {
+    // Stop at an item boundary. Long observations give way to the action or the timeline.
+    const dense = items.reduce((length, item) => length + item.length, 0) > 180;
+    const history = key === "checked" && (kind === "followUp" || ((dense || items.length > 3) && hasOtherContent));
+    const visible = history || (dense && index > 0) ? 0 : dense ? 1 : 3;
+    return { key, items, hidden: Math.max(0, items.length - visible) };
+  });
+  return { kind, sections: groups, timeline: timeline?.events.length ? timeline : null, headline, blocked };
 }
 
-/** A small mirrored stamp stays with the routine even when its delivery changes. */
+/** Emphasise an explicit subject, preserving every character, including the separator. */
+export function reportSubject(line: string) {
+  const match = /^(.{2,48}?)(?:\s+[–—-]\s+|:\s+)\S/.exec(line);
+  return match?.[1] ?? "";
+}
+
+/** A rosette in a 40-unit square. Its silhouette, cut and finish depend only on the routine. */
 export function routineStamp(id: string) {
   let hash = 2166136261;
   for (const char of id) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  const petals = 4 + ((hash >>> 8) % 7);
+  const step = (Math.PI * 2) / petals;
+  const point = (angle: number, r: number) =>
+    [20 + Math.sin(angle) * r, 20 - Math.cos(angle) * r].map((n) => n.toFixed(2)).join(" ");
   let path = "";
-  for (let y = 0; y < 5; y++)
-    for (let x = 0; x < 5; x++) {
-      const bit = y * 3 + Math.min(x, 4 - x);
-      if ((hash >>> bit) & 1 || (x === 2 && y === 2)) path += `M${4 * x} ${4 * y}h3v3h-3z`;
+  for (let i = 0; i < petals; i++) {
+    const a = step * i;
+    const base = point(a, 4);
+    const tip = point(a, 17);
+    const left = point(a - step * 0.52, 12);
+    const right = point(a + step * 0.52, 12);
+    switch (hash & 3) {
+      case 0:
+        path += `M${base}L${left} ${tip} ${right}Z`;
+        break;
+      case 1:
+        path += `M${base}Q${point(a - step * 0.8, 17)} ${tip}Q${point(a + step * 0.8, 17)} ${base}Z`;
+        break;
+      case 2:
+        path += `M${base}L${point(a - step * 0.32, 16)} ${point(a + step * 0.32, 16)}Z`;
+        break;
+      default:
+        path += `M${base}Q${left} ${point(a + step * 0.4, 17)}L${point(a + step * 0.55, 9)}Z`;
     }
-  return path;
+  }
+  return { path, lime: Boolean(hash & 4) };
 }
+
+/** A static halftone on the metric's paper. No axes or implied series. */
+export const metricTexture = Array.from({ length: 18 * 10 }, (_, i) => {
+  const x = (i % 18) * 8 + 4,
+    y = Math.floor(i / 18) * 8 + 4;
+  const radius = 2.8 - Math.hypot(144 - x, 42 - y) / 40;
+  if (radius < 0.45) return "";
+  const r = Number(radius.toFixed(1));
+  return `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+}).join("");

@@ -527,7 +527,11 @@ test("the phone keeps the opening over a routine delivery, with the original fil
   expect(row).toContain("{routine && routineParts && reported ? null : attachments}");
   const card = source("RoutineReportCard.tsx");
   expect(card).toContain("routineDelivery(parts, opening, Boolean(files))");
-  expect(card).toContain("timeline.events.map");
+  expect(card).toContain("timeline.events.slice(");
+  expect(card).toContain("hidden === items.length");
+  expect(card).toContain("reportSubject(line)");
+  expect(card).toContain('glassLook(scheme, "card")');
+  expect(card).toContain('viewBox="0 0 40 40"');
   expect(card).toContain("routineStamp(routineId)");
   expect(card).not.toContain("numberOfLines=");
 });

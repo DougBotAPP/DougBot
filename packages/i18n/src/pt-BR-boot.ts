@@ -716,6 +716,8 @@ export const ptBRBoot = {
     routineReport: "Ver relatório",
     routineReportHide: "Ocultar relatório",
     routineCard: {
+      onePending: "Pendência",
+      pending: "Pendências",
       checked: "Conferido",
       missing: "Falta",
       next: "Próximo",

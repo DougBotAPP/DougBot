@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { routineDelivery, routineStamp } from "../src/lib/routine-delivery";
+import { reportSubject, routineDelivery, routineStamp } from "../src/lib/routine-delivery";
 import { reportWords, routineReportOf } from "../src/lib/routines";
 
 describe("routineReportOf", () => {
@@ -121,6 +121,25 @@ describe("routine delivery (ADR 0053)", () => {
     }
   });
 
+  test("only a supplied subject gets emphasis, with no interpretation of the text", () => {
+    expect(reportSubject("Shipping: expected tomorrow")).toBe("Shipping");
+    expect(reportSubject("09:30 Meeting")).toBe("");
+    expect(reportSubject("Recibo da loja — falta o valor")).toBe("Recibo da loja");
+    expect(reportSubject("Waiting for the receipt.")).toBe("");
+  });
+  test("dense reports keep the first fact whole and leave every item available", () => {
+    const rows = Array.from({ length: 20 }, (_, i) => `Item ${i} — ${"documento".repeat(18)}`);
+    for (const blocked of ["Sem acesso", null]) {
+      const plan = delivery({ checked: rows, missing: rows, next: rows.slice(0, 2), blocked });
+      expect(plan?.sections.map((s) => [s.key, s.items.length - s.hidden])).toEqual([
+        [blocked ? "next" : "missing", 1],
+        [blocked ? "missing" : "next", 0],
+        ["checked", 0],
+      ]);
+      expect(plan?.sections.at(-1)?.items).toEqual(rows);
+    }
+    expect(delivery({ checked: rows })?.sections[0]?.hidden).toBe(19);
+  });
   test("a sentence already spoken is left out and long groups disclose independently", () => {
     const report = delivery(
       { headline: "Olá, equipe!", checked: ["A", "B", "C", "D", "E"], missing: ["F", "G", "H", "I"] },
@@ -129,9 +148,9 @@ describe("routine delivery (ADR 0053)", () => {
     expect(report?.headline).toBeNull();
     expect(report?.sections.map((s) => [s.key, s.hidden])).toEqual([
       ["missing", 1],
-      ["checked", 2],
+      ["checked", 5],
     ]);
-    expect(routineStamp("one")).toBe(routineStamp("one"));
-    expect(routineStamp("one")).not.toBe(routineStamp("two"));
+    expect(routineStamp("one")).toEqual(routineStamp("one"));
+    expect(routineStamp("one")).not.toEqual(routineStamp("two"));
   });
 });

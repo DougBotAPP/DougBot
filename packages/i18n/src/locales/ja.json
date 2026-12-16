@@ -649,6 +649,8 @@
     "routineReport": "レポートを見る",
     "routineReportHide": "レポートを隠す",
     "routineCard": {
+      "onePending": "不足項目",
+      "pending": "不足項目",
       "checked": "確認済み",
       "missing": "不足",
       "next": "次に",

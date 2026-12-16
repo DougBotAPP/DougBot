@@ -350,13 +350,18 @@ list, opened the conversation and found those words nowhere.
 
 The same routine can report sales today and need access tomorrow. The web and phone use `routineDelivery` in
 `packages/client/src/lib/routine-delivery.ts` on the existing parts and attachments, with no new tool input or saved
-preference. A small mirrored mark derived from the routine id stays with its name across deliveries.
+preference. A 40-point rosette stays beside the name. The routine id determines its petals, cut and lime or silver
+finish, so it travels between devices, independent of the report and the viewer's access to the routine.
 
-1. A block comes first, with next steps ahead of the other lists. Files use the message's existing viewer and controls
-   once, inside the delivery. With neither, a no-change report keeps the quiet line of the preceding addendum.
-2. With numbers, the first observed value leads and the others sit below. With missing items, separate counts describe
-   the two lists. A checked observation need not be a completed task, so those counts give no completion percentage.
+1. A lime banner puts the block first, with next steps before other lists and figures. Files use the message's
+   existing viewer and controls once, inside the delivery. With neither, a no-change report shows its name on a
+   compact glass receipt.
+2. With numbers, the first observed value leads, with a static dot texture and the other figures below. With missing
+   items, the pending count and full-width list lead, and checked observations open separately. They need not be
+   completed tasks, so a count gives no completion percentage.
 3. When every item of a next or checked list starts with a clock time, the list becomes a timeline in the supplied
-   order. Otherwise the summary leads. Long lists open independently after three entries.
+   order. Otherwise the summary centres its headline. An explicit subject before a separator can take emphasis.
+   Each list opens independently. Show up to three short entries or the first whole item of a dense list, with
+   secondary dense lists folded behind their names and counts. Timelines start with up to three times.
 4. The choice needs no routine lookup. The schedule, creator and management controls still depend on visibility.
    The opening stays in the message and repeated summary sentences are omitted from the card.

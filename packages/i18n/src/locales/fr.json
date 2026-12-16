@@ -692,6 +692,8 @@
     "routineReport": "Voir le rapport",
     "routineReportHide": "Masquer le rapport",
     "routineCard": {
+      "onePending": "Élément manquant",
+      "pending": "Éléments manquants",
       "checked": "Vérifié",
       "missing": "Manque",
       "next": "Ensuite",

@@ -649,6 +649,8 @@
     "routineReport": "Lihat laporan",
     "routineReportHide": "Sembunyikan laporan",
     "routineCard": {
+      "onePending": "Item yang kurang",
+      "pending": "Item yang kurang",
       "checked": "Sudah dicek",
       "missing": "Kurang",
       "next": "Berikutnya",

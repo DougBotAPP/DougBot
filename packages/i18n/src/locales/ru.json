@@ -715,6 +715,8 @@
     "routineReport": "Показать отчёт",
     "routineReportHide": "Скрыть отчёт",
     "routineCard": {
+      "onePending": "Не хватает",
+      "pending": "Не хватает",
       "checked": "Проверено",
       "missing": "Не хватает",
       "next": "Дальше",

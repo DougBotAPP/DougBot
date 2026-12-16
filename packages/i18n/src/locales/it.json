@@ -692,6 +692,8 @@
     "routineReport": "Vedi il report",
     "routineReportHide": "Nascondi il report",
     "routineCard": {
+      "onePending": "Voce mancante",
+      "pending": "Voci mancanti",
       "checked": "Controllato",
       "missing": "Manca",
       "next": "Prossimo",

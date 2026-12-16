@@ -671,6 +671,8 @@
     "routineReport": "Raporu gör",
     "routineReportHide": "Raporu gizle",
     "routineCard": {
+      "onePending": "Eksik öğe",
+      "pending": "Eksik öğe",
       "checked": "Kontrol edildi",
       "missing": "Eksik",
       "next": "Sıradaki",

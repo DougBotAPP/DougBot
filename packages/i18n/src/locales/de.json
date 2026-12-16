@@ -671,6 +671,8 @@
     "routineReport": "Bericht ansehen",
     "routineReportHide": "Bericht ausblenden",
     "routineCard": {
+      "onePending": "Fehlender Eintrag",
+      "pending": "Fehlende Einträge",
       "checked": "Geprüft",
       "missing": "Fehlt",
       "next": "Als Nächstes",

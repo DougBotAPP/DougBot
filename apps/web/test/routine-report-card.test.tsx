@@ -98,7 +98,7 @@ describe("a routine's report in parts", () => {
     expect(screen().getByText("Ver rotina")).toBeTruthy();
   });
 
-  test("its numbers first: one tile each, what it counts, its value and a note coloured by good or bad news", async () => {
+  test("its numbers first: label, value and note with the reported tone", async () => {
     const metrics = [
       { label: "Vendas", value: "0", note: "▼ 1 vs ontem", tone: "bad" },
       { label: "Gasto depois do imposto", value: "R$ 12.391,09", note: "R$ 402,11 no mês inteiro" },
@@ -238,11 +238,41 @@ describe("a composition for the facts in each report", () => {
     await show({ checked: ["A", "B", "C", "D"], missing: ["E", "F", "G", "H", "I"] });
     expect(card().dataset.delivery).toBe("followUp");
     expect(card().querySelector(".rrc__part dt b")?.textContent).toBe("5");
-    expect(card().querySelectorAll("li")).toHaveLength(6);
+    expect(card().querySelectorAll("li")).toHaveLength(3);
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ver mais (2)" })));
-    expect(card().querySelectorAll("li")).toHaveLength(8);
+    expect(card().querySelectorAll("li")).toHaveLength(5);
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Mostrar menos" })));
+    expect(card().querySelectorAll("li")).toHaveLength(3);
+  });
+  test("dense lists show one complete pending item and unfold the other sections independently", async () => {
+    const detail =
+      "O valor do anexo ainda precisa ser conferido com o extrato de dezembro antes do fechamento da semana.";
+    const missing = ["Recibo", "Contrato", "Nota"].map((label) => `${label} — ${detail}`);
+    const checked = ["Impostos", "Fretes", "Despesas"].map((label) => `${label}: ${detail}`);
+    await show({ missing, checked, next: [detail, `Amanhã ${detail}`] });
+    expect(card().querySelector("li")?.textContent).toBe(missing[0] as string);
+    expect(card().querySelector("li strong")?.textContent).toBe("Recibo");
+    expect(card().querySelectorAll("li")).toHaveLength(1);
+    const history = screen().getByRole("button", { name: /Conferido.*3/ });
+    await act(async () => fireEvent.click(history));
+    expect([...card().querySelectorAll('[data-part="checked"] li')].map((e) => e.textContent)).toEqual(checked);
+    expect(card().querySelector('[data-part="next"] li')).toBeNull();
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: /Próximo.*2/ })));
     expect(card().querySelectorAll("li")).toHaveLength(6);
+    await act(async () => fireEvent.click(history));
+    expect(card().querySelectorAll("li")).toHaveLength(3);
+  });
+  test("a long agenda opens in order, even when a time is repeated", async () => {
+    await show({ next: ["9h Café", "9h Visita", "10h Reunião", "11h Almoço"] });
+    expect(card().querySelectorAll(".rrc__agenda li")).toHaveLength(3);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ver mais (1)" })));
+    expect(card().querySelector(".rrc__agenda li:last-child")?.textContent).toContain("Almoço");
+  });
+  test("a single pending item has the count to itself", async () => {
+    await show({ missing: ["Recibo"], checked: ["Guia"] });
+    expect(card().querySelector("dt")?.textContent).toContain("Pendência");
+    expect(card().querySelectorAll("li")).toHaveLength(1);
+    expect(card().querySelector('[data-part="checked"] button')?.getAttribute("aria-expanded")).toBe("false");
   });
   test("an attached file keeps its normal renderer once, even after removal", async () => {
     await show({ headline: "Capa para sexta." }, "A capa ficou pronta.", true);

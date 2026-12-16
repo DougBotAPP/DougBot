@@ -246,7 +246,9 @@ What the list announced (16 December 2026)
     Where it lands on an unread message is looked at again while late pieces grow: a card loaded under its words never
     pushes them off the top (`landAtLine`). `apps/web/test/dm-open.test.tsx` holds both.
 
-83. The same routine keeps its mark while the layout follows each delivery. A checked list alone gives no percentage.
+83. A routine keeps its 40-point mark as the report changes. Lead with the block, file, quiet receipt, figure,
+    missing count, times or headline. Give pending items the full width and fold checked history. Fold long lists
+    between whole items, each list independently. A checked list alone gives no percentage.
     `packages/client/test/routine-report.test.ts`, `apps/web/test/routine-report-card.test.tsx` and
     `apps/mobile/test/features/chat-cards.test.ts` hold it.
 

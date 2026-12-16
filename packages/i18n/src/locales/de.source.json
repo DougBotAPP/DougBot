@@ -1757,6 +1757,12 @@
   "channel.routineReportHide": {
     "value": "Hide the report"
   },
+  "channel.routineCard.onePending": {
+    "value": "Missing item"
+  },
+  "channel.routineCard.pending": {
+    "value": "Missing items"
+  },
   "channel.routineCard.checked": {
     "value": "Checked"
   },

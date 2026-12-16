@@ -649,6 +649,8 @@
     "routineReport": "보고서 보기",
     "routineReportHide": "보고서 숨기기",
     "routineCard": {
+      "onePending": "누락 항목",
+      "pending": "누락 항목",
       "checked": "확인함",
       "missing": "부족",
       "next": "다음",

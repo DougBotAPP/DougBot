@@ -671,6 +671,8 @@
     "routineReport": "Rapport bekijken",
     "routineReportHide": "Rapport verbergen",
     "routineCard": {
+      "onePending": "Ontbrekend item",
+      "pending": "Ontbrekende items",
       "checked": "Gecontroleerd",
       "missing": "Ontbreekt",
       "next": "Volgende",
