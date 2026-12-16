@@ -13,6 +13,7 @@ export type WhatsAppChatFilter =
   | "needs_person"
   | "unread"
   | "awaiting_reply"
+  | "ignored"
   | "groups"
   | "clients";
 
@@ -146,6 +147,7 @@ export interface WhatsAppAccount {
   needsPersonCount?: number;
   /** Conversations with a pending reply suggestion on this number. Absent on older servers. */
   suggestionsCount?: number;
+  ignoredCount?: number;
   /** The person is on its list. */
   mine: boolean;
   /** The person may change or remove it. */
@@ -193,6 +195,7 @@ export interface WhatsAppChat {
   /** Outside text; empty until WhatsApp tells one. */
   name: string;
   group: boolean;
+  ignored?: boolean;
   lastAt: string | null;
   lastText: string;
   lastKind: string;

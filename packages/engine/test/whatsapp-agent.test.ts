@@ -21,6 +21,7 @@ import {
   sendWhatsAppText,
   setWhatsAppChatAgent,
   updateWhatsAppAccount,
+  updateWhatsAppChatMeta,
   WHATSAPP_AGENT_JOB,
   WHATSAPP_AGENT_LATE_MS,
   type WhatsAppAgentAnswer,
@@ -112,6 +113,26 @@ async function answering(
 }
 
 describe("answering", () => {
+  test("ignoring while the agent types stops the send and further jobs, restoring only answers new messages", async () => {
+    f = await setup({ reply: answerOf({ messages: ["Olá!"] }) });
+    const { gateway, deps, account, hears } = await answering();
+    const job = await hears("bom dia");
+    if (!job) throw new Error("no job queued");
+    const ignore = (ignored: boolean) =>
+      updateWhatsAppChatMeta(deps, f.owner.id, f.org.id, account.id, job.chatId, { ignored });
+    const sleep = async () => {
+      await ignore(true);
+    };
+    expect(await answerWhatsAppChat({ ...deps, sleep }, job)).toBe("interrupted");
+    expect(await answerWhatsAppChat(deps, job)).toBe("not_on");
+    expect(await hears("oi de novo")).toBeNull();
+    expect(gateway.calls.some((c) => c.op === "send")).toBe(false);
+    await ignore(false);
+    const next = await hears("boa tarde");
+    if (!next) throw new Error("no job after restore");
+    expect(await answerWhatsAppChat(deps, next)).toBe("reply");
+  }, 30_000);
+
   test("someone who writes gets the agent's answer after a wait: read, typing, then the text, kept as the agent's", async () => {
     f = await setup({ reply: answerOf({ messages: ["Oi, Ana! Fazemos sim.", "Quantos episódios por mês?"] }) });
     const { gateway, deps, account, hears, chat, slept } = await answering();

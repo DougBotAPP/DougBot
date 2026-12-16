@@ -12,8 +12,9 @@ import { can, getMembership } from "../organizations";
 import { rightHandId } from "../right-hand";
 import {
   accountToken,
+  automaticChatMessages,
   gatewayForAccount,
-  inSendTurn,
+  inReplyTurn,
   publishWhatsAppChanged,
   requireWhatsAppUse,
   teamDougHere,
@@ -218,7 +219,7 @@ async function unanswered(
     .from(messages)
     .where(
       and(
-        eq(messages.chatId, chat.id),
+        automaticChatMessages(chat.id),
         eq(messages.fromMe, false),
         lastOut ? gt(messages.at, lastOut.at) : undefined,
         // The same second as the last one relayed may hold one that wasn't: its id tells.
@@ -406,7 +407,7 @@ export async function mirrorAgentReply(
     .where(and(eq(schema.whatsappChats.accountId, from.accountId), eq(schema.whatsappChats.id, from.chatId)));
   // Only while the contact is still that person and the one who answers them there is still this agent: the
   // number's agent, or the Doug while it is on for the team (docs/adr/doug-0043-doug-on-whatsapp.md, doug-0172).
-  if (!chat || account.status !== "connected" || !asked.userId || chat.memberUserId !== asked.userId) {
+  if (!chat || chat.ignored || account.status !== "connected" || !asked.userId || chat.memberUserId !== asked.userId) {
     return 0;
   }
   const expectedAgentId =
@@ -462,7 +463,8 @@ export async function mirrorAgentReply(
   const gateway = gatewayForAccount(deps, account);
   const token = await accountToken(deps, account);
   for (const text of said ? whatsappPieces(said) : []) {
-    const out = await inSendTurn(account, chat.jid, () => gateway.sendText(token, { to: chat.jid, text }));
+    const out = await inReplyTurn(deps.db, account, chat, () => gateway.sendText(token, { to: chat.jid, text }));
+    if (!out) return sent;
     const stored: WhatsAppMessage = {
       id: out.id,
       chat: bareJid(chat.jid),

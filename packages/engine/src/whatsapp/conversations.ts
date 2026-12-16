@@ -34,6 +34,7 @@ import {
   whatsappMedia,
 } from "./accounts";
 import { cleanWhatsAppDossier, type WhatsAppAgentState, whatsappAgentState } from "./agent";
+import { activeWhatsAppChat } from "./auto-reply";
 import { sendWhatsAppArtifact } from "./files";
 import { enrichWhatsAppAudioFromPath, setWhatsAppReaction, storeWhatsAppMessage } from "./inbound";
 import {
@@ -69,6 +70,7 @@ export interface WhatsAppChatView {
   /** Outside text; empty until WhatsApp tells one. */
   name: string;
   group: boolean;
+  ignored: boolean;
   lastAt: string | null;
   lastText: string;
   lastKind: string;
@@ -239,6 +241,7 @@ const chatView = (
     phone: phoneOf(row.jid),
     name: row.name,
     group: row.group,
+    ignored: row.ignored,
     lastAt: row.lastAt?.toISOString() ?? null,
     lastText: row.lastText,
     lastKind: row.lastKind,
@@ -258,7 +261,8 @@ const chatView = (
     dossier: row.dossier ?? null,
     kanbanCardId: row.kanbanCardId,
     pausedUntil: row.pausedUntil?.toISOString() ?? null,
-    awaitingReply: !row.lastFromMe && row.lastAt !== null,
+    awaitingReply:
+      !row.ignored && !row.lastFromMe && row.lastAt !== null && (!row.restoredAt || row.lastAt > row.restoredAt),
     needsPerson: row.needsPerson,
     suggestion: row.suggestion ?? null,
     ...(workspace ? { workspaceOrgId: workspace.orgId, workspaceName: workspace.name } : {}),
@@ -355,6 +359,7 @@ export const WHATSAPP_CHAT_FILTERS = [
   "awaiting_reply",
   "groups",
   "clients",
+  "ignored",
 ] as const;
 export type WhatsAppChatFilter = (typeof WHATSAPP_CHAT_FILTERS)[number];
 
@@ -368,7 +373,7 @@ function filtered(filter: WhatsAppChatFilter | undefined) {
     case "unread":
       return sql`${chats.unread} > 0`;
     case "awaiting_reply":
-      return eq(chats.lastFromMe, false);
+      return and(eq(chats.lastFromMe, false), activeWhatsAppChat);
     case "groups":
       return eq(chats.group, true);
     case "clients":
@@ -430,6 +435,7 @@ export async function listWhatsAppChats(
         eq(chats.accountId, accountId),
         sql`${chats.lastAt} is not null`,
         sharedScope,
+        eq(chats.ignored, page.filter === "ignored"),
         page.before ? lt(chats.lastAt, new Date(page.before)) : undefined,
         filtered(page.filter),
         searched(page.q),
@@ -1671,6 +1677,7 @@ export async function updateWhatsAppChatMeta(
   accountId: string,
   chatId: string,
   patch: {
+    ignored?: boolean;
     tags?: string[];
     notes?: string;
     checklist?: { id?: string; text: string; done?: boolean }[];
@@ -1682,6 +1689,17 @@ export async function updateWhatsAppChatMeta(
   const chat = await chatOf(deps, accountId, chatId);
   const max = WHATSAPP_CHAT_META_MAX;
   const set: Partial<ChatRow> = {};
+  if (patch.ignored !== undefined) {
+    set.ignored = patch.ignored;
+    // Clear pending work without changing the agent's own settings or sending a read receipt.
+    if (patch.ignored) {
+      set.unread = 0;
+      set.suggestion = null;
+      set.needsPerson = false;
+      set.agentNote = "";
+      set.agentSessionUntil = null;
+    }
+  }
   if (patch.tags !== undefined) {
     const byName = new Map<string, string>();
     for (const tag of patch.tags) {
@@ -1726,10 +1744,18 @@ export async function updateWhatsAppChatMeta(
   if (Object.keys(set).length === 0) return chatView(chat, account);
   const [row] = await deps.db
     .update(schema.whatsappChats)
-    .set(set)
+    .set({
+      ...set,
+      ...(patch.ignored === false
+        ? {
+            restoredAt: sql`case when ${schema.whatsappChats.ignored} then now() else ${schema.whatsappChats.restoredAt} end`,
+          }
+        : {}),
+    })
     .where(eq(schema.whatsappChats.id, chatId))
     .returning();
   if (!row) throw new NotFoundError("Conversation not found");
+  if (patch.ignored) await resolveWhatsAppNeedsPerson(deps, orgId, chatId).catch(() => {});
   await publishWhatsAppChanged(deps, account, { chatId });
   return chatView(row, account, new Date(), (await lastStatuses(deps, [chatId])).get(chatId) ?? null);
 }
@@ -1879,6 +1905,7 @@ export async function listWhatsAppAccountFiles(
     .where(
       and(
         eq(messages.accountId, accountId),
+        eq(chats.ignored, false),
         inArray(messages.kind, ["image", "video", "audio", "document"]),
         isNotNull(messages.media),
         isNotNull(messages.raw),

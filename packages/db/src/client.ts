@@ -309,6 +309,8 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "connector_connections_sign_in_id_index" ON "connector_connections" ("sign_in_id")`,
   // The number's agent answering (docs/adr/doug-0002-whatsapp-agent.md): added to tables that may already exist.
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_on" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "ignored" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "restored_at" timestamp with time zone`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "agent_off" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "person_at" timestamp with time zone`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "needs_person" boolean NOT NULL DEFAULT false`,

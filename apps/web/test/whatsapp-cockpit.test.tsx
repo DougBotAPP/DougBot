@@ -50,6 +50,7 @@ const accountOf = (over: Partial<WhatsAppAccount> = {}): WhatsAppAccount => ({
   autoReply: null,
   pixConfig: { key: "a@b.com", merchantName: "Loja", city: "Recife" },
   kanbanBoardId: null,
+  ignoredCount: 0,
   unreadCount: 0,
   needsPersonCount: 0,
   suggestionsCount: 0,
@@ -64,6 +65,7 @@ const chatOf = (over: Partial<WhatsAppChat> = {}): WhatsAppChat => ({
   phone: "5511988887777",
   name: "Cliente Exemplo",
   group: false,
+  ignored: false,
   lastAt: new Date().toISOString(),
   lastText: "oi",
   lastKind: "text",
@@ -477,9 +479,11 @@ describe("the conversations' list", () => {
       "Aguardando",
       "Clientes",
       "Grupos",
+      "Ignoradas",
     ]);
     expect(options().map((el) => el.getAttribute("aria-checked"))).toEqual([
       "true",
+      "false",
       "false",
       "false",
       "false",
@@ -601,6 +605,39 @@ describe("the number at the column's head", () => {
     await go({ open: false, account: { manage: false, status: "disconnected" } });
     expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("WhatsAppComercial");
     expect(screen().queryByRole("button", { name: /^Número: / })).toBeNull();
+  });
+});
+
+describe("ignored WhatsApp conversations", () => {
+  for (const group of [false, true]) {
+    const label = group ? "Ignorar grupo" : "Ignorar conversa";
+    test(`${label} is reversible even on a number without an agent`, async () => {
+      const app = await go({ chat: { group, name: "Equipe de atendimento ao cliente e pós-venda" } });
+      await click(button(label));
+      await click(button("Cancelar", dialog(label)));
+      expect(app.of("meta")).toEqual([]);
+      await click(button(label));
+      await click(button("Ignorar", dialog(label)));
+      expect(names()).toEqual([]);
+      await filterBy(/^Ignoradas/);
+      expect(app.of("chats")).toContainEqual([{ filter: "ignored" }]);
+      expect(names()).toEqual(["Equipe de atendimento ao cliente e pós-venda"]);
+      await click(button("Restaurar"));
+      expect(app.of("meta")).toEqual([[{ ignored: true }], [{ ignored: false }]]);
+      expect(names()).toEqual([]);
+      expect(screen().getByText("Nenhuma conversa ignorada")).toBeTruthy();
+    });
+  }
+
+  test("the inbox still points to the ignored list after its last conversation leaves", async () => {
+    const app = await go({ open: false, chats: [], account: { ignoredCount: 1 } });
+    await click(button("Ver ignoradas"));
+    expect(app.of("chats")).toContainEqual([{ filter: "ignored" }]);
+  });
+
+  test("a shared workspace cannot ignore a conversation for the whole number", async () => {
+    await go({ account: { shared: true } });
+    expect(screen().queryByRole("button", { name: "Ignorar conversa" })).toBeNull();
   });
 });
 
@@ -1428,6 +1465,7 @@ describe("with what breaks it", () => {
     unreadCount: 1284,
     needsPersonCount: 132,
     suggestionsCount: 104,
+    ignoredCount: 101,
   };
   const others = [
     accountOf({ id: id(41), label: "Suporte", status: "qr", phone: null }),
@@ -1517,7 +1555,7 @@ describe("with what breaks it", () => {
       screen()
         .getAllByRole("menuitemradio")
         .map((el) => el.textContent),
-    ).toEqual(["Todas", "Sugestões99+", "Sua vez99+", "Não lidas", "Aguardando", "Clientes", "Grupos"]);
+    ).toEqual(["Todas", "Sugestões99+", "Sua vez99+", "Não lidas", "Aguardando", "Clientes", "Grupos", "Ignoradas99+"]);
   });
 
   test("a group's long name is whole in the conversation's header, and so is what its people write", async () => {

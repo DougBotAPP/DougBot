@@ -14,6 +14,7 @@ import {
   useTranscribeWhatsAppMessage,
   useUnshareWhatsAppAccount,
   useUpdateWhatsApp,
+  useUpdateWhatsAppChatMeta,
   useWhatsApp,
   useWhatsAppAccountFiles,
   useWhatsAppChatAgent,
@@ -862,6 +863,16 @@ function Conversation({
   const query = useWhatsAppMessages(org.id, account.id, chatId);
   const send = useSendWhatsApp(org.id, account.id);
   const setAgent = useWhatsAppChatAgent(org.id, account.id);
+  const setMeta = useUpdateWhatsAppChatMeta(org.id, account.id);
+  const [confirmIgnore, setConfirmIgnore] = useState(false);
+  const setIgnored = (ignored: boolean) =>
+    setMeta.mutate(
+      { chatId, ignored },
+      {
+        onSuccess: () => setConfirmIgnore(false),
+        onError: (e) => toast.show(say(e), "error"),
+      },
+    );
   const older = useWhatsAppOlderHistory(org.id, account.id);
   const read = useReadWhatsAppChat(org.id, account.id);
   const retryMessage = useRetryWhatsAppMessage(org.id, account.id);
@@ -1465,7 +1476,7 @@ function Conversation({
     onShowPixBarChange,
     w,
   });
-  const autopilot = useGroupAutopilot(chatId, chat?.group ?? false);
+  const autopilot = useGroupAutopilot(chatId, Boolean(chat?.group && !chat.ignored));
   // The bubbles' times find their place once the messages are drawn, and again when the column's width or the fonts
   // change what fits on a line.
   const bubbles = useRef<HTMLDivElement>(null);
@@ -1498,6 +1509,7 @@ function Conversation({
 
   if (query.isError && !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const title = chat ? chatTitle(chat, w) : "";
+  const ignoreLabel = chat?.group ? w.ignore.group : w.ignore.chat;
   // The agent's own quiet time counts a pause in; a pause kept after it passed says nothing any more.
   const pauseUntil = chat?.agentQuietUntil || chat?.pausedUntil || null;
   /** A server that knows a timed pause says so on every conversation; one that doesn't would turn the agent off. */
@@ -1699,6 +1711,22 @@ function Conversation({
                 )}
               </Menu>
             )}
+            {chat?.ignored !== undefined &&
+              !account.shared &&
+              (chat.ignored ? (
+                <Button size="sm" icon="unarchive" loading={setMeta.isPending} onClick={() => setIgnored(false)}>
+                  {w.ignore.restore}
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  icon="archiveBox"
+                  aria-label={ignoreLabel}
+                  onClick={() => setConfirmIgnore(true)}
+                />
+              ))}
             <Button
               className="wa-conv__dossier-btn"
               variant={dossierOpen ? "default" : "ghost"}
@@ -1711,6 +1739,25 @@ function Conversation({
             />
           </div>
         </header>
+        {confirmIgnore && !chat?.ignored && (
+          <Dialog
+            open
+            onOpenChange={setConfirmIgnore}
+            title={ignoreLabel}
+            closeLabel={w.connectDialog.close}
+            width={400}
+          >
+            <DialogBody>{w.ignore.detail}</DialogBody>
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setConfirmIgnore(false)}>
+                {w.connectDialog.cancel}
+              </Button>
+              <Button variant="primary" loading={setMeta.isPending} onClick={() => setIgnored(true)}>
+                {w.ignore.confirm}
+              </Button>
+            </DialogFooter>
+          </Dialog>
+        )}
         <div className="wa-conv__scroll" ref={scroller}>
           {query.isPending ? (
             <span className="wa-conv__wait" role="status">
@@ -2018,6 +2065,7 @@ const CHAT_FILTERS: readonly WhatsAppChatFilter[] = [
   "awaiting_reply",
   "clients",
   "groups",
+  "ignored",
 ];
 
 function readDossierPref(): boolean {
@@ -2037,6 +2085,7 @@ function readDossierPref(): boolean {
 const byLatest = (a: WhatsAppChat, b: WhatsAppChat) => (b.lastAt ?? "").localeCompare(a.lastAt ?? "");
 
 function matchesChatFilter(chat: WhatsAppChat, chatFilter: WhatsAppChatFilter): boolean {
+  if (chatFilter === "ignored" || chat.ignored) return chatFilter === "ignored" && !!chat.ignored;
   switch (chatFilter) {
     case "suggestions":
       return Boolean(chat.suggestion);
@@ -2246,7 +2295,9 @@ export function WhatsAppPage({
       ? (account.suggestionsCount ?? 0)
       : key === "needs_person"
         ? (account.needsPersonCount ?? 0)
-        : 0;
+        : key === "ignored"
+          ? (account.ignoredCount ?? 0)
+          : 0;
   // Over a filtered list: how many conversations it holds, where that is known (all of them loaded, or the number's
   // own count of them).
   const listed =
@@ -2409,11 +2460,13 @@ export function WhatsAppPage({
                   label={w.filters.label}
                   value={chatFilter}
                   onValueChange={(key) => setChatFilter(key as WhatsAppChatFilter)}
-                  options={CHAT_FILTERS.map((key) => ({
-                    value: key,
-                    label: w.filters[key],
-                    hint: filterCount(key) > 0 ? shownCount(filterCount(key)) : undefined,
-                  }))}
+                  options={CHAT_FILTERS.filter((key) => key !== "ignored" || account.ignoredCount !== undefined).map(
+                    (key) => ({
+                      value: key,
+                      label: w.filters[key],
+                      hint: filterCount(key) > 0 ? shownCount(filterCount(key)) : undefined,
+                    }),
+                  )}
                 />
               </Menu>
             }
@@ -2484,12 +2537,21 @@ export function WhatsAppPage({
                 }
               />
               {shown.length === 0 ? (
-                <EmptyState size="inline" title={w.empty.noMatch} />
+                <EmptyState
+                  size="inline"
+                  title={chatFilter === "ignored" && !needle ? w.ignore.empty : w.empty.noMatch}
+                />
               ) : (
                 <div className="wa-group__rows">{shown.map((chat) => row(chat, filterSays))}</div>
               )}
               {moreChats}
             </section>
+          ) : shown.length === 0 && !needle && !debouncedQ && (account.ignoredCount ?? 0) > 0 ? (
+            <EmptyState size="inline" title={w.ignore.allIgnored}>
+              <Button variant="link" onClick={() => setChatFilter("ignored")}>
+                {w.ignore.show}
+              </Button>
+            </EmptyState>
           ) : shown.length === 0 ? (
             <EmptyState size="inline" title={needle ? w.empty.noMatch : w.empty.noChatsTitle}>
               {needle ? undefined : w.empty.noChatsText}
