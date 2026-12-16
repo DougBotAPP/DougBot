@@ -345,3 +345,24 @@ list, opened the conversation and found those words nowhere.
 3. **It opens on those words.** An unread report opens at its "Novas" line, its opening at the top. The web judged where
    to land before the card, loaded apart, had a size: the list stuck to its end and the card pushed the words off the
    top. It looks again while late pieces grow (`landAtLine` in `ChannelPage.tsx`), until the person does something.
+
+## Addendum 2026-12-16: the contents choose a delivery's layout
+
+The same routine can report sales today and need access tomorrow. The web and phone use `routineDelivery` in
+`packages/client/src/lib/routine-delivery.ts` on the existing parts and attachments, with no new tool input or saved
+preference. A 40-point rosette stays beside the name. The routine id determines its petals, cut and lime or silver
+finish, so it travels between devices, independent of the report and the viewer's access to the routine.
+
+1. A lime banner puts the block first, with next steps before other lists and figures. Files use the message's
+   existing viewer and controls once, inside the delivery. With neither, a no-change report shows its name on a
+   compact glass receipt.
+2. With numbers, the first observed value leads, with a static dot texture and the other figures below. With missing
+   items, the pending count and full-width list lead, and checked observations open separately. They need not be
+   completed tasks, so a count gives no completion percentage.
+3. When every item of a next or checked list starts with a clock time, the list becomes a timeline in the supplied
+   order. Otherwise the summary centres its headline. An explicit subject before a separator can take emphasis.
+   Each list opens independently. Show up to three short entries or the first whole item of a dense list, with
+   secondary dense lists folded behind their names and counts. The list the person has to act on (what is missing, or
+   the next step of a block) shows three however long they are. Timelines start with up to three times.
+4. The choice needs no routine lookup. The schedule, creator and management controls still depend on visibility.
+   The opening stays in the message and repeated summary sentences are omitted from the card.

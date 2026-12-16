@@ -692,6 +692,8 @@
     "routineReport": "Ver el informe",
     "routineReportHide": "Ocultar el informe",
     "routineCard": {
+      "onePending": "Pendiente",
+      "pending": "Pendientes",
       "checked": "Revisado",
       "missing": "Falta",
       "next": "Siguiente",

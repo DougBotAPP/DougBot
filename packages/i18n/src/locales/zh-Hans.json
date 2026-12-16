@@ -649,6 +649,8 @@
     "routineReport": "查看报告",
     "routineReportHide": "隐藏报告",
     "routineCard": {
+      "onePending": "缺失项",
+      "pending": "缺失项",
       "checked": "已核对",
       "missing": "缺少",
       "next": "下一步",

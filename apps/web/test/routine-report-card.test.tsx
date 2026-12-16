@@ -69,15 +69,16 @@ describe("a routine's report in parts", () => {
       ),
     ]);
     expect(card()).toBeTruthy();
+    expect(card().dataset.delivery).toBe("alert");
     expect(card().querySelector(".rrc__title b")?.textContent).toBe("Documentos do mês");
     expect(card().querySelector(".rrc__mark")).toBeTruthy();
     // Why it came: who set it up (me here), and when it runs.
     expect(card().querySelector(".rrc__why")?.textContent).toMatch(/^Você criou em /);
     expect(card().querySelector(".rrc__when")?.textContent).toBeTruthy();
     expect([...card().querySelectorAll(".rrc__part dt")].map((d) => d.textContent)).toEqual([
-      "Conferido",
-      "Falta",
       "Próximo",
+      "Falta",
+      "Conferido",
     ]);
     expect([...card().querySelectorAll('[data-part="missing"] li')].map((li) => li.textContent)).toEqual(
       REPORT.missing,
@@ -97,7 +98,7 @@ describe("a routine's report in parts", () => {
     expect(screen().getByText("Ver rotina")).toBeTruthy();
   });
 
-  test("its numbers first: one tile each, what it counts, its value and a note coloured by good or bad news", async () => {
+  test("its numbers first: label, value and note with the reported tone", async () => {
     const metrics = [
       { label: "Vendas", value: "0", note: "▼ 1 vs ontem", tone: "bad" },
       { label: "Gasto depois do imposto", value: "R$ 12.391,09", note: "R$ 402,11 no mês inteiro" },
@@ -109,11 +110,16 @@ describe("a routine's report in parts", () => {
         "m1",
         {
           routine: { id, name: "Documentos do mês", runId: "rr1" },
-          routineReport: { ...REPORT, metrics, headline: "Sem venda hoje: 2 cartões recusados e 2 Pix expirados." },
+          routineReport: {
+            checked: REPORT.checked,
+            metrics,
+            headline: "Sem venda hoje: 2 cartões recusados e 2 Pix expirados.",
+          },
         },
         "Relatório completo de hoje.",
       ),
     ]);
+    expect(card().dataset.delivery).toBe("numbers");
     const tiles = [...card().querySelectorAll(".rrc__metric")];
     expect(tiles.map((t) => t.querySelector("dt")?.textContent)).toEqual(metrics.map((m) => m.label));
     expect(tiles.map((t) => t.querySelector(".rrc__value")?.textContent)).toEqual(metrics.map((m) => m.value));
@@ -205,5 +211,78 @@ describe("a routine's report in parts", () => {
     ]);
     expect(card()).toBeNull();
     expect(screen().getByText("Relatório antigo.")).toBeTruthy();
+  });
+});
+
+describe("a composition for the facts in each report", () => {
+  function show(routineReport: unknown, body = "Aqui está.", files = false) {
+    return open((id) => [
+      agentMessage(
+        "rr",
+        {
+          routine: { id, name: "Rotina", runId: "run" },
+          routineReport,
+          ...(files ? { artifacts: [{ id: "old", deleted: true, title: "Capa" }] } : {}),
+        },
+        body,
+      ),
+    ]);
+  }
+  test("agenda: one entry per explicit time, no duplicate checked list", async () => {
+    await show({ checked: ["9h Reunião", "11:30 • Almoço"] });
+    expect(card().dataset.delivery).toBe("agenda");
+    expect([...card().querySelectorAll(".rrc__agenda b")].map((e) => e.textContent)).toEqual(["9h", "11:30"]);
+    expect(card().querySelector(".rrc__parts")).toBeNull();
+  });
+  test("a follow-up keeps missing items first and opens one long group at a time", async () => {
+    await show({ checked: ["A", "B", "C", "D"], missing: ["E", "F", "G", "H", "I"] });
+    expect(card().dataset.delivery).toBe("followUp");
+    expect(card().querySelector(".rrc__part dt b")?.textContent).toBe("5");
+    expect(card().querySelectorAll("li")).toHaveLength(3);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ver mais (2)" })));
+    expect(card().querySelectorAll("li")).toHaveLength(5);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Mostrar menos" })));
+    expect(card().querySelectorAll("li")).toHaveLength(3);
+  });
+  test("a dense follow-up shows its three pending items whole and unfold the other sections independently", async () => {
+    const detail =
+      "O valor do anexo ainda precisa ser conferido com o extrato de dezembro antes do fechamento da semana.";
+    const missing = ["Recibo", "Contrato", "Nota"].map((label) => `${label} — ${detail}`);
+    const checked = ["Impostos", "Fretes", "Despesas"].map((label) => `${label}: ${detail}`);
+    await show({ missing, checked, next: [detail, `Amanhã ${detail}`] });
+    expect([...card().querySelectorAll("li")].map((e) => e.textContent)).toEqual(missing);
+    expect(card().querySelector("li strong")?.textContent).toBe("Recibo");
+    const history = screen().getByRole("button", { name: /Conferido.*3/ });
+    await act(async () => fireEvent.click(history));
+    expect([...card().querySelectorAll('[data-part="checked"] li')].map((e) => e.textContent)).toEqual(checked);
+    expect(card().querySelector('[data-part="next"] li')).toBeNull();
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: /Próximo.*2/ })));
+    expect(card().querySelectorAll("li")).toHaveLength(8);
+    await act(async () => fireEvent.click(history));
+    expect(card().querySelectorAll("li")).toHaveLength(5);
+  });
+  test("a long agenda opens in order, even when a time is repeated", async () => {
+    await show({ next: ["9h Café", "9h Visita", "10h Reunião", "11h Almoço"] });
+    expect(card().querySelectorAll(".rrc__agenda li")).toHaveLength(3);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ver mais (1)" })));
+    expect(card().querySelector(".rrc__agenda li:last-child")?.textContent).toContain("Almoço");
+  });
+  test("a single pending item has the count to itself", async () => {
+    await show({ missing: ["Recibo"], checked: ["Guia"] });
+    expect(card().querySelector("dt")?.textContent).toContain("Pendência");
+    expect(card().querySelectorAll("li")).toHaveLength(1);
+    expect(card().querySelector('[data-part="checked"] button')?.getAttribute("aria-expanded")).toBe("false");
+  });
+  test("an attached file keeps its normal renderer once, even after removal", async () => {
+    await show({ headline: "Capa para sexta." }, "A capa ficou pronta.", true);
+    expect(card().dataset.delivery).toBe("piece");
+    expect(document.querySelectorAll(".artifact-cards")).toHaveLength(1);
+    expect(card().querySelector(".artifact-cards")).toBeTruthy();
+  });
+  test("summary: the agent already said the headline", async () => {
+    await show({ headline: "Tudo pronto.", checked: ["Banco"] }, "Tudo pronto.");
+    expect(card().dataset.delivery).toBe("summary");
+    expect(card().querySelector(".rrc__headline")).toBeNull();
+    expect(card().textContent).toContain("Banco");
   });
 });

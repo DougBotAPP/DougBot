@@ -715,6 +715,8 @@
     "routineReport": "Zobacz raport",
     "routineReportHide": "Ukryj raport",
     "routineCard": {
+      "onePending": "Brakuje",
+      "pending": "Brakuje",
       "checked": "Sprawdzone",
       "missing": "Brakuje",
       "next": "Dalej",

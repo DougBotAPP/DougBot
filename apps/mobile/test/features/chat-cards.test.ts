@@ -518,3 +518,20 @@ describe("an agent's offer card is done for everyone once it's done", () => {
     expect(screen).toContain("turnOn && cardLink !== undefined && link.trim() === cardLink ? forAgentId : undefined");
   });
 });
+
+test("the phone keeps the opening over a routine delivery, with the original file controls inside it (ADR 0053)", () => {
+  const row = source("MessageRow.tsx");
+  expect(
+    ascending(at(row, ["{words}", "<RoutineReportCard", "opening={body ? reported.opening", "files={attachments}"])),
+  ).toBe(true);
+  expect(row).toContain("{routine && routineParts && reported ? null : attachments}");
+  const card = source("RoutineReportCard.tsx");
+  expect(card).toContain("routineDelivery(parts, opening, Boolean(files))");
+  expect(card).toContain("timeline.events.slice(");
+  expect(card).toContain("hidden === items.length");
+  expect(card).toContain("reportSubject(line)");
+  expect(card).toContain('glassLook(scheme, "card")');
+  expect(card).toContain('viewBox="0 0 40 40"');
+  expect(card).toContain("routineStamp(routineId)");
+  expect(card).not.toContain("numberOfLines=");
+});

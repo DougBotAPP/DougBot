@@ -7498,7 +7498,8 @@ const TimelineRow = memo(function TimelineRow({
                     name={routine.name}
                     parts={routineParts}
                     text={reported.rest}
-                    spoken={bodyShown}
+                    opening={bodyShown ? reported.opening : ""}
+                    files={artifacts.length ? <PickedFiles message={m} refs={artifacts} /> : null}
                   />
                 </Suspense>
               )}
@@ -7637,7 +7638,7 @@ const TimelineRow = memo(function TimelineRow({
               {issueWork && (
                 <IssueWorkCard work={issueWork} authorId={m.author.type === "person" ? (m.author.id ?? null) : null} />
               )}
-              {artifacts.length > 0 && <PickedFiles message={m} refs={artifacts} />}
+              {!routineParts && artifacts.length > 0 && <PickedFiles message={m} refs={artifacts} />}
               {/* What it is still making holds its place, then is the file (ADR doug-0011). */}
               {m.author.type === "agent" && <GenerationsInReply message={m} />}
               {/* What it delivered (docs/adr/doug-0040-proof-on-delivery.md): one line, under the files it shows. With the

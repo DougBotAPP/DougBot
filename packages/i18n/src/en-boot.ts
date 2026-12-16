@@ -722,6 +722,8 @@ export const enBoot = {
     routineReport: "See the report",
     routineReportHide: "Hide the report",
     routineCard: {
+      onePending: "Missing item",
+      pending: "Missing items",
       checked: "Checked",
       missing: "Missing",
       next: "Next",

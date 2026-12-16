@@ -113,8 +113,10 @@ describe("a chat message with files", () => {
     expect(rows.length).toBe(2);
     for (const { tag, body } of rows) {
       expect(tag).toContain("accessible={false}");
-      expect(body).toContain("<MessageFiles");
+      // Theirs holds its files once, in a routine's card or under the words (`attachments`).
+      expect(body).toMatch(/<MessageFiles|\{attachments\}/);
     }
+    expect(rowSource).toMatch(/const attachments =\s+[^;]*?<MessageFiles/);
   });
 
   test("its words carry the message's menu as an action, on iOS too", () => {
