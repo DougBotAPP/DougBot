@@ -4981,17 +4981,29 @@ export interface BlockPipelineListOption {
   isCurrentWeek: boolean;
 }
 
-/** An agent that can produce the work. */
+/** A producer that can take the work: an agent of the workspace or one of its members. */
 export interface BlockPipelineAgentOption {
   id: string;
+  /** Whether this producer is an AI agent or a person of the team; absent reads as `"agent"`. */
+  kind?: "agent" | "person";
   name: string;
   handle: string;
   role: string;
   line: string;
   houseTemplate: string | null;
   look: Required<AgentLookInput> | null;
+  /** A workspace member's avatar URL when `kind === "person"`. */
+  avatarUrl?: string | null;
   /** Why it is the suggested producer, when it is. */
   suggestedReason?: string | null;
+}
+
+/** Another matching producer the panel offers as a one-press alternative beside the main suggestion. */
+export interface BlockPipelineAlternativeAgent {
+  id: string;
+  kind: "agent" | "person";
+  name: string;
+  handle: string;
 }
 
 /** A Drive file the card can carry. */
@@ -5037,6 +5049,8 @@ export interface BlockPipelineRecommendation {
   ctaLabel: string;
   secondaryAction: BlockPipelineAction | null;
   secondaryLabel: string | null;
+  /** Runner-up matching producers for this content (e.g. a second editor), shown as quick choices. */
+  alternativeAgents?: BlockPipelineAlternativeAgent[];
   source: "jev" | "llm" | "rules";
   confidence: number;
   latencyMs: number;

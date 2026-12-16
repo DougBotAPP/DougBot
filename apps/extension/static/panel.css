@@ -266,6 +266,32 @@ button:disabled {
 .view > button {
   margin-top: 16px;
 }
+/* "Conectar ao DougBot": a DougBot open in a tab, dougbot.app, then the person's own address. */
+.found {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.found:empty {
+  display: none;
+}
+.view > .found + button {
+  margin-top: 0;
+}
+.or {
+  margin: 24px 0 16px;
+  color: var(--vd-ink-2);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+}
+.hint {
+  margin: 4px 0 0;
+  color: var(--vd-ink-2);
+  font-size: 13px;
+  line-height: 18px;
+}
 .view > button + button {
   margin-top: 8px;
 }

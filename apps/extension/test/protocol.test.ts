@@ -4,7 +4,9 @@ import {
   cleanAnnotations,
   cleanRead,
   cleanViewport,
+  localNetworkHost,
   originPattern,
+  serverCandidates,
   serverOrigin,
   siteMessage,
   TAG,
@@ -64,6 +66,38 @@ describe("the server's address", () => {
     expect(serverOrigin("ftp://dougbot.app")).toBeNull();
     expect(serverOrigin("doug")).toBeNull();
     expect(serverOrigin("")).toBeNull();
+  });
+  test("a self-hosted server on the person's network is tried on http first, then https", () => {
+    expect(serverCandidates("192.168.0.10:3000")).toEqual(["http://192.168.0.10:3000", "https://192.168.0.10:3000"]);
+    expect(serverCandidates("10.0.0.5")).toEqual(["http://10.0.0.5", "https://10.0.0.5"]);
+    expect(serverCandidates("172.20.1.2:8080")[0]).toBe("http://172.20.1.2:8080");
+    expect(serverCandidates("100.101.102.103:3000")[0]).toBe("http://100.101.102.103:3000");
+    expect(serverCandidates("doug.local:3000")[0]).toBe("http://doug.local:3000");
+    expect(serverCandidates("doug:3000")).toEqual(["http://doug:3000", "https://doug:3000"]);
+    expect(serverCandidates("doug.empresa.com")).toEqual(["https://doug.empresa.com"]);
+    expect(serverCandidates("8.8.8.8")[0]).toBe("https://8.8.8.8");
+    expect(serverCandidates("172.32.0.1")[0]).toBe("https://172.32.0.1");
+  });
+  test("a typed scheme is kept as the only one", () => {
+    expect(serverCandidates("https://192.168.0.10:3000/login")).toEqual(["https://192.168.0.10:3000"]);
+    expect(serverCandidates("http://doug.empresa.com")).toEqual(["http://doug.empresa.com"]);
+    expect(serverCandidates("doug")).toEqual([]);
+  });
+  test("what counts as the person's own network", () => {
+    for (const host of [
+      "localhost",
+      "127.0.0.1",
+      "[::1]",
+      "192.168.1.1",
+      "10.1.2.3",
+      "172.16.0.1",
+      "nas.lan",
+      "x.home.arpa",
+      "pc",
+    ])
+      expect(localNetworkHost(host)).toBe(true);
+    for (const host of ["dougbot.app", "8.8.8.8", "172.15.0.1", "100.200.0.1", "local.com"])
+      expect(localNetworkHost(host)).toBe(false);
   });
   test("the permission pattern has no port", () => {
     expect(originPattern("http://localhost:3000")).toBe("http://localhost/*");

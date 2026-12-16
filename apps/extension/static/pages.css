@@ -407,6 +407,14 @@ body {
   display: none;
 }
 
+/* The address's format example, under the server field. */
+.hint {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--db-texto-2);
+}
+
 /* The server's source (docs/adr/doug-0125-source-offer.md): one quiet link under the card. */
 .note--source {
   text-align: center;
@@ -567,6 +575,10 @@ body {
   margin: 0 0 12px;
   font-size: 13.5px;
   color: var(--db-texto-2);
+}
+/* "Ou o seu próprio servidor": its own group under the servers' buttons. */
+.step__lead--or {
+  margin-top: 24px;
 }
 
 .step__done-row {
