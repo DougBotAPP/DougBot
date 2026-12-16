@@ -546,6 +546,25 @@ describe("desktop widget surfaces", () => {
   });
 });
 
+test("widget surfaces use only the inset glass highlight and 1px ring, never a clipped outer shadow", () => {
+  const desktop = readFileSync(new URL("../../src/widget/widget.css", import.meta.url), "utf8");
+  const web = readFileSync(new URL("../../../web/public/douggy-widgets/assets/app.css", import.meta.url), "utf8");
+  const lastRule = (css: string, selector: string) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return [...css.matchAll(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`, "g"))].at(-1)?.[1] ?? "";
+  };
+  expect(lastRule(desktop, ".wz")).toContain("box-shadow: var(--w-elev-1);");
+  expect(lastRule(desktop, ".widget-shell.wz")).toContain("box-shadow: var(--w-elev-1);");
+  expect(lastRule(desktop, ".widget-shell.wz")).not.toContain("--w-elev-3");
+  expect(lastRule(web, ".wz")).toContain("box-shadow: var(--w-elev-1);");
+  expect(/\.wsize__wrap \.wz \{ box-shadow: ([^;]+);/.exec(web)?.[1]).toBe("var(--w-elev-1)");
+  for (const css of [desktop, web]) {
+    expect(css).not.toContain("--w-elev-2");
+    expect(css).not.toContain("--w-elev-3");
+    expect(css).not.toContain("--w-shadow-tile");
+  }
+});
+
 test("store reads older configs without pinned as false and keeps pinned per widget", () => {
   const compat = join(dir, "compat");
   mkdirSync(compat, { recursive: true });
