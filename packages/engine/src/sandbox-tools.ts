@@ -363,7 +363,8 @@ const heldForApproval = (error: unknown, verb: string): ToolOutput | null =>
   (error.code === "approval_needed" || (error.code === "not_allowed" && policyRefusal(error.message)))
     ? { content: `${verb}: ${error.message}`, isError: true, data: { code: `command.${error.code}` } }
     : null;
-const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+export const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+const quote = shellQuote;
 
 const RUNNERS = {
   python: { ext: "py", bin: "python3" },

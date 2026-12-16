@@ -49,6 +49,7 @@ import {
 import { PASS_TOOL } from "./reply-policy";
 import { routineBriefOf } from "./routine-brief";
 import { goalOf, isSetGoal, type RunGoal } from "./run-goal";
+import { isFinishStage, type RunStage, stageFinishedOf } from "./run-stages";
 import { stepResult } from "./run-proof";
 import type { BridgeIdentity } from "./run-tool-tokens";
 import { type AgentRun, replyThreadOf } from "./runs";
@@ -180,6 +181,8 @@ export interface ToolSideEffects {
   pick?: string;
   /** What it aims at and how it will know it's done (`set_goal`, docs/adr/doug-0042-goal-of-the-work.md). */
   goal?: RunGoal;
+  /** Verified stage completed in this turn (`finish_stage`, docs/adr/doug-0196-stage-checkpoints-and-session-rotation.md). */
+  stageFinished?: RunStage;
   /**
    * Sites whose pages hid instructions for AI agents (ADR 0117, addendum), for the line under the next reply
    * (`meta.hiddenInstructions`): hosts only, at most `HIDDEN_HOSTS_MAX`.
@@ -378,6 +381,8 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   if (picked && typeof picked.artifactId === "string") t.pick = picked.artifactId;
   const goal = goalOf(data.goal);
   if (goal) t.goal = goal;
+  const stageFinished = stageFinishedOf(data.stageFinished);
+  if (stageFinished) t.stageFinished = stageFinished;
   const hidden = hiddenHostsOf(data.hiddenInstructions);
   if (hidden.length > 0) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, hidden);
   const strategies = strategiesOf(data.strategies);
@@ -408,6 +413,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
   if (e.saidNow?.length) t.saidNow = [...(t.saidNow ?? []), ...e.saidNow];
   if (e.pick) t.pick = e.pick;
   if (e.goal) t.goal = e.goal;
+  if (e.stageFinished) t.stageFinished = e.stageFinished;
   if (e.checkClaims) t.checkClaims = true;
   if (e.hiddenInstructions?.length) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, e.hiddenInstructions);
   if (e.strategies?.length) t.strategies = mergeStrategies(t.strategies, e.strategies);
@@ -432,6 +438,7 @@ const hasEffects = (e: ToolSideEffects) =>
       e.saidNow?.length ||
       e.pick ||
       e.goal ||
+      e.stageFinished ||
       e.checkClaims ||
       e.hiddenInstructions?.length ||
       e.strategies?.length,
@@ -461,8 +468,8 @@ async function recordBridgeEffects(
   const effects: ToolSideEffects = {};
   absorbBrowserCall(effects, call, outcome.type === "result" && outcome.output.isError === true);
   const update = outcome.type === "result" ? absorbToolData(effects, outcome.output.data) : null;
-  // Its line on the way (`say_now`, ADR 0207) is talk, never counted as work done.
-  const executed = outcome.type === "result" && !isSayNow(call.name) ? 1 : 0;
+  // Its line on the way (`say_now`, ADR 0207) and stage checkpointing (`finish_stage`, doug-0196) are not counted as work done.
+  const executed = outcome.type === "result" && !isSayNow(call.name) && !isFinishStage(call.name) ? 1 : 0;
   if (!hasEffects(effects) && executed === 0) return;
   await deps.db.transaction(async (tx) => {
     const [row] = await tx
@@ -826,7 +833,12 @@ async function allBridgeTools(
   if (!(authority?.kind === "routine" && authority.brief?.widget))
     return {
       tools: ordered.map((t) =>
-        grouped(t, isSayNow(t.name) || isSetGoal(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)),
+        grouped(
+          t,
+          isSayNow(t.name) || isSetGoal(t.name) || isFinishStage(t.name)
+            ? { ...brainToolOf(t), upFront: true }
+            : brainToolOf(t),
+        ),
       ),
       ...lacks,
     };

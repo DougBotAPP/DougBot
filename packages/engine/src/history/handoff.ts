@@ -68,6 +68,8 @@ export type HandoffReason =
   | "model_refused"
   /** A conversation's session past `CONVERSATION_SESSION_CAP` (doug-0068 addendum 2026-12-06). */
   | "session_cap"
+  /** A verified stage checkpoint rotated the session mid-run (docs/adr/doug-0196-stage-checkpoints-and-session-rotation.md). */
+  | "stage_complete"
   | "first";
 
 export interface HandoffStats {
@@ -612,8 +614,10 @@ export async function classifyHandoffReason(
     spill?: boolean;
     accountMove?: boolean;
     sessionCap?: boolean;
+    stageComplete?: boolean;
   } = {},
 ): Promise<HandoffReason> {
+  if (flags.stageComplete) return "stage_complete";
   if (flags.sessionCap) return "session_cap";
   if (flags.sessionLost) return "session_lost";
   if (flags.modelRefused) return "model_refused";
