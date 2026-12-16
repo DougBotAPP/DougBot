@@ -3,7 +3,13 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { PhoneCall, PhoneCallerIdProfile, PhoneCallReadiness, PhoneLine } from "@dougbot/client";
+import {
+  ApiError,
+  type PhoneCall,
+  type PhoneCallerIdProfile,
+  type PhoneCallReadiness,
+  type PhoneLine,
+} from "@dougbot/client";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { PhoneCallDialog } from "@/components/ConversationPill";
 import { PhoneCallCardView } from "@/components/PhoneCallCard";
@@ -31,8 +37,9 @@ function apiWithPhone(options: {
   callerId?: PhoneCallerIdProfile;
   call?: PhoneCall;
   readiness?: PhoneCallReadiness;
+  requestError?: Error;
 }) {
-  const state = seedState();
+  const state = seedState({ authConfig: { wallet: "relay" } });
   const base = createFakeApi(state);
   let cidProfile: PhoneCallerIdProfile = options.callerId ?? {
     number: null,
@@ -81,7 +88,10 @@ function apiWithPhone(options: {
           canTakeOver: true,
           canEndCall: true,
         },
-      request: async () => ({ call: callState, channelId: ENG_ID, messageId: "m-call-1" }),
+      request: async () => {
+        if (options.requestError) throw options.requestError;
+        return { call: callState, channelId: ENG_ID, messageId: "m-call-1" };
+      },
       get: async () => callState,
       end: async () => {
         callState = { ...callState, status: "wrapping_up" };
@@ -234,5 +244,39 @@ describe("native phone calls UI (docs/adr/doug-0035-phone-calls.md)", () => {
     expect(document.body.textContent).toContain(
       "Ligações para o Brasil (+55) saem de +15555550100 porque as operadoras bloqueiam número externo.",
     );
+  });
+
+  test("PhoneLineCard shows credits and top-up link for GPT-Live on the built-in house line", async () => {
+    const api = apiWithPhone({
+      line: { ...HOUSE_LINE, engine: "gpt-live", credits: { perMinute: 134, balance: 1340 } },
+    });
+    await renderApp(`/org/${ORG_ID}/settings/voice`, { api });
+    await settle(6);
+
+    const region = screen().getByRole("region", { name: "Ligações por telefone" });
+    expect(region.textContent).toContain("134 créditos por minuto");
+    expect(region.textContent).toContain("1340 créditos, uns 10 min");
+    expect(within(region).getByRole("link", { name: "Comprar créditos" })).toBeTruthy();
+    expect(region.textContent).not.toContain("com a chave do próprio serviço de ligação");
+    expect(region.textContent).not.toContain("Cada ligação é cobrada pelo seu serviço.");
+  });
+
+  test("PhoneCallDialog offers a link to Doug Wallet when the call fails for lack of credits", async () => {
+    const api = apiWithPhone({
+      requestError: new ApiError(422, "phone.no_credits", "Not enough credits"),
+    });
+    await renderPage(<PhoneCallDialog target="other" channelId={ENG_ID} onClose={() => {}} />, { api, org: true });
+    await settle(6);
+
+    await act(async () =>
+      fireEvent.change(screen().getByLabelText("Número"), { target: { value: "+1 415 555-0199" } }),
+    );
+    await act(async () =>
+      fireEvent.change(screen().getByLabelText("Para que é a ligação"), { target: { value: "Confirmar horário" } }),
+    );
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ligar agora" })));
+    await settle(6);
+
+    await waitFor(() => expect(screen().getByRole("link", { name: "Comprar créditos" })).toBeTruthy());
   });
 });
