@@ -111,7 +111,14 @@ export const GIT_FOR_WINDOWS_URL = "https://git-scm.com/downloads/win";
 
 /** The coding CLI a brain runs, when the computer installs it from the apps (`INSTALLABLE_CLIS`); null otherwise. */
 export const installableCli = (kind: string): InstallableCli | null =>
-  kind === "claude_code" || kind === "claude" ? "claude" : kind === "codex" ? "codex" : null;
+  kind === "claude_code"
+    ? "claude"
+    : kind === "claude" || kind === "codex" || kind === "opencode" || kind === "antigravity"
+      ? kind
+      : null;
+
+/** The account kind a CLI answers for, which names it in words (`brain.card.*`). */
+export const cliKind = (cli: InstallableCli) => (cli === "claude" ? "claude_code" : cli);
 
 /** Why an install of a coding CLI failed, in words, with the installer's own line; null when it didn't fail. */
 export function cliInstallFailure(
@@ -129,19 +136,39 @@ export function cliInstallFailure(
  * What one click does where a coding CLI isn't on `m`, for the person `meId`, as `toolOneClick` for a switch: `allow`
  * installs it there (they paired it), `ask` sends whoever paired it the same button, `outdated` means its app must
  * update first. Null where nobody installs from here (the workspace's own computer installs its own, or nobody is
- * behind it), and `allow` only where an installer exists there: never Codex on Windows, nor a computer whose agents
- * are users of their own (its setup installs for them).
+ * behind it), and only Claude Code has an installer on Windows. A computer says which ones it installs (`cliInstalls`);
+ * an older server doesn't, and then they are Claude Code and Codex, never where each agent is a user of its own.
+ * The server's own computer has no app to update and asks nobody: it is `outdated` to everyone (`serverCliCommand`).
  */
 export function cliOneClick(
-  m: Pick<Machine, "kind" | "pairedBy" | "cliInstall" | "os" | "mode"> | null | undefined,
+  m: Pick<Machine, "kind" | "pairedBy" | "cliInstall" | "cliInstalls" | "os" | "mode"> | null | undefined,
   meId: string | null | undefined,
   cli: InstallableCli,
 ): ToolOneClick | null {
   if (!m || m.kind === "managed" || !m.pairedBy) return null;
-  if (m.mode === "system" || (cli === "codex" && m.os === "windows")) return null;
+  if (cli !== "claude" && m.os === "windows") return null;
+  const older: InstallableCli[] = m.cliInstall && m.mode !== "system" ? ["claude", "codex"] : [];
+  const installs = (m.cliInstalls ?? older).includes(cli);
+  if (!installs && onlyFromTerminal(m)) return { kind: "outdated" };
   if (m.pairedBy.id !== meId) return { kind: "ask", ownerId: m.pairedBy.id, ownerName: m.pairedBy.name };
-  return m.cliInstall ? { kind: "allow" } : { kind: "outdated" };
+  return installs ? { kind: "allow" } : { kind: "outdated" };
 }
+/** The server's own computer, or one where each agent is a user of its own: a service nobody updates from an app. */
+const onlyFromTerminal = (m: Pick<Machine, "kind" | "mode">) => m.kind === "host" || m.mode === "system";
+
+/**
+ * The line that installs `cli` for every agent of the server's own computer (or of one in system mode), pasted in its
+ * terminal (as root on Linux), where its runner is too old to do it from here (`outdated`): its service keeps the
+ * runner it was set up with. The server's installer puts it in `/usr/local/bin`, which agents of any user see; one
+ * installed by hand in root's home they never do. Null anywhere else: a person's computer updates its app.
+ */
+export const serverCliCommand = (
+  m: Pick<Machine, "kind" | "mode">,
+  oneClick: ToolOneClick | null,
+  cli: InstallableCli,
+  origin: string,
+) =>
+  onlyFromTerminal(m) && oneClick?.kind === "outdated" ? `${installCommand(origin)} -s -- --requirements ${cli}` : null;
 
 /**
  * "Prefiro no Terminal" under the one-click button: the same switches as a command, for the person who turns them on

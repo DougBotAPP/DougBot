@@ -1,24 +1,29 @@
 import type { InstallableCli, Machine, MachineAccountKind } from "@dougbot/client";
-import { useCheckMachineClis, useCliInstall } from "@dougbot/client";
+import { instanceQuery, useApi, useCheckMachineClis, useCliInstall } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { firstName } from "@dougbot/client/lib/format";
 import {
   CLI_GIT_MISSING,
   cliInstallFailure,
+  cliKind,
   cliOneClick,
   GIT_FOR_WINDOWS_URL,
   installableCli,
+  serverCliCommand,
 } from "@dougbot/client/lib/machines";
 import { Button, HintLine, Icon, SettingNote, Spinner } from "@dougbot/ui";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
+import { CommandBlock } from "../command-block";
 import { useOrg } from "../org-context";
 
 /**
- * Claude Code or Codex isn't on a computer someone connected (`not_installed`), or is there and won't start
+ * A coding CLI (Claude Code, Codex, OpenCode or the Antigravity CLI) isn't on a computer someone connected (`not_installed`), or is there and won't start
  * (`cant_start`): one line, then the way on. Whoever connected it installs it from here with the vendor's own installer,
- * anyone else asks them; anyone looks again after installing by hand. `useKey`: the panel's "Use an API key now".
+ * anyone else asks them; anyone looks again after installing by hand. The server's own computer with a runner too old
+ * for that gets the line to paste in its terminal. `useKey`: the panel's "Use an API key now".
  * Null for a computer where nobody installs from here (the workspace's own installs its programs itself) or a program
  * with no installer: the caller keeps its own line there.
  */
@@ -39,6 +44,7 @@ export function CliMissing({
   const { org, me } = useOrg();
   const toast = useToast();
   const cli = installableCli(kind);
+  const instance = useQuery(instanceQuery(useApi())).data;
   const oneClick = machine && cli ? cliOneClick(machine, me.user.id, cli) : null;
   const run = useCliInstall(org.id, machine?.id ?? null, cli ?? "claude", oneClick?.kind === "allow");
   const check = useCheckMachineClis(org.id);
@@ -55,6 +61,8 @@ export function CliMissing({
     (install?.state === "failed" && install.cause === "git_missing") ||
     (broken === CLI_GIT_MISSING && install?.state !== "failed");
   const fail = (err: unknown) => toast.show(errorText(t, err), "error");
+
+  const command = broken === null ? serverCliCommand(machine, oneClick, cli, instance?.url ?? location.origin) : null;
 
   let line: ReactNode;
   if (running) {
@@ -78,7 +86,7 @@ export function CliMissing({
             : oneClick?.kind === "outdated"
               ? t("common.joinSentences", {
                   a: t("connectAi.cli.missing", words),
-                  b: t("connectAi.cli.outdated", { computer }),
+                  b: t(command ? "connectAi.cli.serverCommand" : "connectAi.cli.outdated", { computer }),
                 })
               : null));
     // The Claude chat app is likely on a Mac or a PC, and isn't Claude Code: said once, behind the ⓘ.
@@ -107,6 +115,7 @@ export function CliMissing({
   return (
     <>
       {line}
+      {command && <CommandBlock command={command} labelled />}
       <div className="ac-acts">
         {running ? (
           <Button size="sm" disabled={pending} loading={run.cancel.isPending} onClick={() => run.cancel.mutate()}>
@@ -179,7 +188,7 @@ export function CliInstallButton({
   const toast = useToast();
   const run = useCliInstall(org.id, machineId, cli, true);
   const running = run.install?.state === "running";
-  const program = t(`brain.card.${cli === "claude" ? "claude_code" : "codex"}`);
+  const program = t(`brain.card.${cliKind(cli)}`);
   // An install that ended badly says why where it was started; one that ended before this row opened says nothing.
   const was = useRef(run.install?.state);
   useEffect(() => {

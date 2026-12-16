@@ -9130,6 +9130,7 @@
       "getGit": "Descargar Git for Windows",
       "cantStart": "{{program}} está en {{computer}}, pero no abre: {{message}}",
       "outdated": "Actualiza la app de DougBot en {{computer}} para instalar desde aquí.",
+      "serverCommand": "Ejecuta esto en la terminal de {{computer}}. En Linux, como root:",
       "asked": "Pedido enviado. {{name}} recibe un botón para instalarlo."
     },
     "titleFor": "Conecta una IA para {{name}}",
@@ -28859,8 +28860,8 @@
     "hide": "Ocultar por ahora",
     "dialogTitle": "Actualizar este servidor",
     "fromTo": "De {{from}} a {{to}}",
-    "run": "En el servidor, en la carpeta de DougBot (la que tiene docker-compose.yml y .env), ejecuta el comando de abajo. Si responde «permission denied», pon `sudo` antes de cada `docker compose`.",
-    "runPinned": "Este servidor está fijado en una versión (`DOUGBOT_IMAGE` en .env). Si responde «permission denied», pon `sudo` antes de `sed` y de cada `docker compose`. En la carpeta de DougBot, esto quita esa línea y actualiza:",
+    "run": "En la terminal del servidor, pega el comando de abajo. Encuentra solo la carpeta de DougBot (`/opt/dougbot` si lo instalaste como root, `~/dougbot` si no). Si responde «permission denied», ejecuta `sudo -i` y pégalo otra vez.",
+    "runPinned": "Este servidor está fijado en una versión (`DOUGBOT_IMAGE` en .env). Pegado en su terminal, esto encuentra la carpeta de DougBot, quita esa línea y actualiza. Si responde «permission denied», ejecuta `sudo -i` y pégalo otra vez:",
     "kept": "Tu configuración se queda en .env y no se pierde nada.",
     "news": "Novedades",
     "guide": "Guía completa"

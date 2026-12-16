@@ -4,6 +4,7 @@ import {
   AGENT_ROLE_MAX,
   BROWSER_PROFILE_PROTOCOL,
   CLI_INSTALL_PROTOCOL,
+  cliInstallsOn,
   DESKTOP_PROTOCOL,
   EGRESS_SHARE_PROTOCOL,
   HEARTBEAT_MS,
@@ -642,6 +643,10 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
        * (`CLI_INSTALL_PROTOCOL`); never the workspace's own computer, which installs them itself.
        */
       cliInstall: !managed && m.protocol >= CLI_INSTALL_PROTOCOL,
+      /** Which of them it installs from here (`cliInstallsOn`); empty on the workspace's own computer. */
+      cliInstalls: managed
+        ? []
+        : cliInstallsOn({ protocol: m.protocol, os: m.os, system: m.executors?.mode === "system" }),
       /** The coding CLIs there that can't start, with their own error line; admins and the pairer only. */
       cliErrors: (admin || mine) && !managed ? (m.executors?.broken ?? null) : null,
       pairedBy: m.pairedByUserId ? { id: m.pairedByUserId, name: pairedByName ?? "" } : null,

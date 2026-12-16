@@ -27,6 +27,8 @@ import { PASTA_PROFILE } from "@dougbot/setup/src/box";
 import { lastLine, REQUIREMENTS as SETUP_REQUIREMENTS } from "@dougbot/setup/src/lib";
 import { TERM_SH } from "@dougbot/setup/src/term-sh";
 import {
+  AGY_EXE,
+  AGY_PROFILE,
   expiredLinkScript,
   expiredLinkScriptPowerShell,
   GOOGLE_APT,
@@ -34,6 +36,8 @@ import {
   installScript,
   installScriptPowerShell,
   LINK_EXPIRED,
+  OPENCODE_RELEASES,
+  OPENCODE_SHA256,
   REQUIREMENTS,
   RUNNER_BUN_SHA256,
   RUNNER_BUN_VERSION,
@@ -1064,6 +1068,68 @@ printf '#!/bin/sh\\necho "Chromium 157.0.8103.38 snap"\\n' > '${pc.at("snap/chro
 );
 
 test.skipIf(process.platform === "win32")(
+  "--requirements opencode,antigravity: each one binary in the agents' PATH, checked, with nothing left in root's home",
+  () => {
+    const pc = rootArm();
+    for (const tool of ["tar", "gzip", "bash", "mktemp", "rm", "cp", "ls"]) {
+      const real = Bun.which(tool);
+      if (real && !existsSync(path.join(pc.sys, tool))) symlinkSync(real, path.join(pc.sys, tool));
+    }
+    const release = path.join(pc.home, "opencode-release");
+    mkdirSync(release);
+    // As OpenCode does: it makes a folder of its own in the temporary one, whatever it is asked.
+    writeFileSync(
+      path.join(release, "opencode"),
+      '#!/bin/sh\necho "opencode tmp $TMPDIR" >> "$LOG"\necho "opencode v2.5.1"\n',
+      { mode: 0o755 },
+    );
+    const tarball = path.join(pc.home, "opencode.tar.gz");
+    spawnSync("tar", ["-czf", tarball, "-C", release, "opencode"]);
+    const sha = createHash("sha256").update(readFileSync(tarball)).digest("hex");
+    writeFileSync(
+      path.join(pc.fake, "curl"),
+      `#!/bin/sh
+while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift 2 ;; -*) shift ;; *) url=$1; shift ;; esac; done
+echo "curl $url" >> "$LOG"
+case "$url" in
+  https://antigravity.google/cli/install.sh) printf '%s\\n' '[ "$1" = --dir ] || { echo "Unknown parameter: $1" >&2; exit 1; }' \\
+    'printf "#!/bin/sh\\\\necho 1.5.31\\\\n" > "$2/agy"' 'chmod 755 "$2/agy"' 'echo "agy home $HOME" >> "$LOG"' > "$out" ;;
+  */opencode-linux-arm64*.tar.gz) cp '${tarball}' "$out" ;;
+  *) exit 22 ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    mkdirSync(pc.at("bin"), { recursive: true });
+    const script = pc.script
+      .replace(/^OPENCODE_EXE=.*$/m, `OPENCODE_EXE=${shQuote(pc.at("bin/opencode"))}`)
+      .replace(/^AGY_EXE=.*$/m, `AGY_EXE=${shQuote(pc.at("bin/agy"))}`);
+    // A download that isn't the pinned release is never installed, and the next requirement still is.
+    const tampered = pc.install(script, ["--requirements", "opencode,antigravity"]);
+    expect(tampered.status).toBe(0);
+    expect(tampered.out).toContain("Installing OpenCode failed: run this again, or install it yourself");
+    expect(existsSync(pc.at("bin/opencode"))).toBe(false);
+    expect(tampered.out).toContain(`Antigravity CLI 1.5.31, in ${pc.at("bin/agy")}`);
+    expect(tampered.log).not.toContain(`agy home ${pc.home}\n`);
+
+    const mine = Object.entries(OPENCODE_SHA256).reduce((s, [, sum]) => s.replaceAll(sum, sha), script);
+    const r = pc.install(mine, ["--requirements", "opencode,antigravity"]);
+    expect(r.status).toBe(0);
+    expect(r.log).toContain(`curl ${OPENCODE_RELEASES}/opencode-linux-arm64`);
+    expect(r.out).toContain(`OpenCode 2.5.1, in ${pc.at("bin/opencode")}`);
+    expect(statSync(pc.at("bin/opencode")).mode & 0o777).toBe(0o755);
+    // There already: kept, not fetched again.
+    expect(r.out).toContain("Antigravity CLI 1.5.31\n");
+    expect(r.log.split("antigravity.google").length).toBe(2);
+    // Asked its version in a temporary folder of its own: root's /tmp/opencode would shut the agents' users out.
+    const tmp = r.log.match(/opencode tmp (.+)\n/)?.[1];
+    expect(tmp && !existsSync(tmp)).toBe(true);
+    expect(readdirSync(pc.at("bin")).sort()).toEqual(["agy", "opencode"]);
+  },
+  30_000,
+);
+
+test.skipIf(process.platform === "win32")(
   "--requirements box: apt's bubblewrap, passt and nftables; where apt lacks one the CLIs keep their own sandboxes, said so",
   () => {
     const pc = rootArm();
@@ -1145,11 +1211,60 @@ test.skipIf(process.platform === "win32")(
   30_000,
 );
 
+test.skipIf(process.platform === "win32")(
+  "--requirements antigravity on an Ubuntu where AppArmor holds user namespaces: a profile for agy alone, also where it was there",
+  () => {
+    const pc = rootArm();
+    const fake = (name: string, text: string) => writeFileSync(path.join(pc.fake, name), text, { mode: 0o755 });
+    for (const tool of ["grep", "rm", "mktemp"]) {
+      const real = Bun.which(tool);
+      if (real && !existsSync(path.join(pc.sys, tool))) symlinkSync(real, path.join(pc.sys, tool));
+    }
+    fake("apparmor_parser", '#!/bin/sh\necho "apparmor_parser $*" >> "$LOG"\n');
+    mkdirSync(pc.at("apparmor.d"), { recursive: true });
+    mkdirSync(pc.at("bin"), { recursive: true });
+    const agy = pc.at("bin/agy");
+    writeFileSync(agy, "#!/bin/sh\necho 1.5.31\n", { mode: 0o755 });
+    const script = pc.script.replace(/^AGY_EXE=.*$/m, `AGY_EXE=${shQuote(agy)}`);
+    const run = () => pc.install(script, ["--requirements", "antigravity"]);
+    const ours = pc.at("apparmor.d/dougbot-agy");
+
+    // Debian holds nothing: nothing of AppArmor's is written.
+    expect(run().status).toBe(0);
+    expect(existsSync(ours)).toBe(false);
+
+    writeFileSync(pc.at("apparmor_restrict_userns"), "1\n");
+    const r = run();
+    expect(r.status).toBe(0);
+    expect(read(ours)).toBe(AGY_PROFILE);
+    expect(AGY_PROFILE).toContain(`profile dougbot-agy ${AGY_EXE} flags=(unconfined) {\n  userns,`);
+    expect(r.log).toContain(`apparmor_parser -r ${ours}\n`);
+    expect(r.out).toContain("AppArmor lets the Antigravity CLI make its sandbox");
+
+    // One the computer already has for this agy is left to it.
+    rmSync(ours);
+    writeFileSync(pc.at("apparmor.d/agy"), `profile agy ${agy} flags=(unconfined) {\n  userns,\n}\n`);
+    expect(run().status).toBe(0);
+    expect(existsSync(ours)).toBe(false);
+    rmSync(pc.at("apparmor.d/agy"));
+
+    // A profile that doesn't load stays out, and the install says what it means.
+    fake("apparmor_parser", "#!/bin/sh\nexit 1\n");
+    const refused = run();
+    expect(refused.status).toBe(0);
+    expect(existsSync(ours)).toBe(false);
+    expect(refused.out).toContain("agents on a Gemini plan may not answer");
+  },
+  30_000,
+);
+
 test.skipIf(process.platform === "win32")("--requirements goes alone, as root, with names it knows", () => {
   const root = rootArm();
   const unknown = root.install(root.script, ["--requirements", "browser,chrome"]);
   expect(unknown.status).toBe(1);
-  expect(unknown.out).toContain("--requirements takes browser, desktop, claude, codex, box: not chrome");
+  expect(unknown.out).toContain(
+    "--requirements takes browser, desktop, claude, codex, opencode, antigravity, box: not chrome",
+  );
   expect(unknown.log).toBe("");
   const withSystem = root.install(root.script, ["--requirements", "claude", "--system"]);
   expect(withSystem.status).toBe(1);

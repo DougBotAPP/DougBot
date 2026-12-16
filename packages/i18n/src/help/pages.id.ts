@@ -849,7 +849,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "upgrades",
         heading: "Pembaruan",
         blocks: [
-          "Di folder pemasangan, jalankan:",
+          "Di folder pemasangan (`/opt/dougbot` jika dipasang sebagai root, selain itu `~/dougbot`), jalankan:",
           {
             code: "curl -fsSLO https://dougbot.app/install/docker-compose.yml\ndocker compose pull\ndocker compose up -d",
           },

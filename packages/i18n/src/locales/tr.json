@@ -8751,6 +8751,7 @@
       "getGit": "Git for Windows'u indir",
       "cantStart": "{{program}}, {{computer}} üzerinde var ama açılmıyor: {{message}}",
       "outdated": "Buradan kurmak için {{computer}} üzerindeki DougBot uygulamasını güncelleyin.",
+      "serverCommand": "Bunu {{computer}} terminalinde çalıştırın. Linux'ta root olarak:",
       "asked": "İstek gönderildi. {{name}} kurmak için bir düğme alır."
     },
     "titleFor": "{{name}} için bir yapay zeka bağlayın",
@@ -28105,8 +28106,8 @@
     "hide": "Şimdilik gizle",
     "dialogTitle": "Bu sunucuyu güncelle",
     "fromTo": "{{from}} sürümünden {{to}} sürümüne",
-    "run": "Sunucuda, DougBot klasöründe (docker-compose.yml ve .env dosyalarının olduğu) aşağıdaki komutu çalıştırın. “permission denied” yanıtı gelirse her `docker compose` komutunun başına `sudo` ekleyin.",
-    "runPinned": "Bu sunucu bir sürüme sabitlenmiş (.env içindeki `DOUGBOT_IMAGE`). “permission denied” yanıtı gelirse `sed` ve her `docker compose` komutunun başına `sudo` ekleyin. DougBot klasöründe bu komut o satırı kaldırıp günceller:",
+    "run": "Aşağıdaki komutu sunucunun terminaline yapıştırın. DougBot klasörünü kendisi bulur (root olarak kurulduysa `/opt/dougbot`, değilse `~/dougbot`). “permission denied” yanıtı gelirse `sudo -i` çalıştırıp yeniden yapıştırın.",
+    "runPinned": "Bu sunucu bir sürüme sabitlenmiş (.env içindeki `DOUGBOT_IMAGE`). Terminaline yapıştırıldığında bu komut DougBot klasörünü bulur, o satırı kaldırır ve günceller. “permission denied” yanıtı gelirse `sudo -i` çalıştırıp yeniden yapıştırın:",
     "kept": "Ayarlarınız .env içinde kalır, hiçbir şey kaybolmaz.",
     "news": "Yenilikler",
     "guide": "Tam rehber"

@@ -8394,6 +8394,7 @@
       "getGit": "Git for Windows 다운로드",
       "cantStart": "{{program}}이(가) {{computer}}에 있지만 실행되지 않습니다: {{message}}",
       "outdated": "여기서 설치하려면 {{computer}}의 DougBot 앱을 업데이트하세요.",
+      "serverCommand": "{{computer}}의 터미널에서 이 명령을 실행하세요. Linux에서는 root로 실행하세요:",
       "asked": "요청을 보냈습니다. {{name}} 님이 설치 버튼을 받습니다."
     },
     "titleFor": "{{name}}의 AI 연결",
@@ -27403,8 +27404,8 @@
     "hide": "지금은 숨기기",
     "dialogTitle": "이 서버 업데이트",
     "fromTo": "{{from}}에서 {{to}}(으)로",
-    "run": "서버의 DougBot 폴더(docker-compose.yml과 .env가 있는 폴더)에서 아래 명령을 실행하세요. “permission denied”가 나오면 각 `docker compose` 앞에 `sudo`를 붙이세요.",
-    "runPinned": "이 서버는 한 버전에 고정되어 있어요 (.env의 `DOUGBOT_IMAGE`). “permission denied”가 나오면 `sed`와 각 `docker compose` 앞에 `sudo`를 붙이세요. DougBot 폴더에서 실행하면 그 줄을 지우고 업데이트해요:",
+    "run": "서버의 터미널에 아래 명령을 붙여 넣으세요. DougBot 폴더(root로 설치했다면 `/opt/dougbot`, 아니면 `~/dougbot`)를 알아서 찾아요. “permission denied”가 나오면 `sudo -i`를 실행하고 다시 붙여 넣으세요.",
+    "runPinned": "이 서버는 한 버전에 고정되어 있어요 (.env의 `DOUGBOT_IMAGE`). 서버의 터미널에 붙여 넣으면 DougBot 폴더를 찾아 그 줄을 지우고 업데이트해요. “permission denied”가 나오면 `sudo -i`를 실행하고 다시 붙여 넣으세요:",
     "kept": "설정은 .env에 남고 잃는 것은 없습니다.",
     "news": "새로운 기능",
     "guide": "전체 가이드"

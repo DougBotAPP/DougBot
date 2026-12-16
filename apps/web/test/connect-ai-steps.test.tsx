@@ -930,11 +930,36 @@ describe("Conectar uma IA: one picker, plans first", () => {
       },
     });
     await choose("OpenCode");
-    expect(dialog.textContent).toContain("O OpenCode não está instalado no MacBook.");
+    expect(dialog.textContent).toContain("O OpenCode ainda não está no MacBook.");
     expect(within(dialog).queryByRole("button", { name: "Usar uma chave de API agora" })).toBeNull();
     // Another plan its computer can't take keeps the key one click away.
     await choose("Kimi Code");
     expect(within(dialog).getByRole("button", { name: "Usar uma chave de API agora" })).toBeTruthy();
+  });
+
+  test("the server's own computer whose runner is too old to install it: the line for its terminal, then looked for again", async () => {
+    const name = "srv-1";
+    const { dialog, choose, state } = await connect({
+      machine: { os: "linux", name, kind: "host", cliInstall: true, cliInstalls: ["claude", "codex"] },
+      brain: {
+        computer: { machineId: "machine_1", name, online: true },
+        options: [
+          ...fakeAgentBrain(ADA_ID).options,
+          { kind: "antigravity", available: false, reason: "not_installed", models: [], defaultModel: null },
+        ],
+      },
+    });
+    await choose("Gemini");
+    expect(dialog.textContent).toContain(
+      "O Antigravity CLI ainda não está no srv-1. Rode isto no terminal do srv-1. No Linux, como root:",
+    );
+    expect(dialog.querySelector(".machine-command__code")?.textContent).toMatch(
+      /^curl -fsSL https?:\/\/\S+\/api\/machines\/install\.sh \| sh -s -- --requirements antigravity$/,
+    );
+    expect(within(dialog).queryByRole("button", { name: "Instalar o Antigravity CLI para mim" })).toBeNull();
+    await click(within(dialog).getByRole("button", { name: "Já instalei, verificar de novo" }));
+    await settle(4);
+    expect(calls(state, "machines.checkClis")).toHaveLength(1);
   });
 
   test("a program not on the computer: one line, the Claude app told apart behind an ⓘ, installed or looked for from here", async () => {
