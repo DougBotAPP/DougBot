@@ -698,8 +698,7 @@
   "prefs": {
     "pointer": {
       "title": "Tunjuk di layar",
-      "hint": "Anda juga dapat menahan tombol {{key}} kanan untuk menunjuk. {{quick}} membuka pertanyaan cepat.",
-      "hintLinux": "Gunakan pintasan untuk memilih item atau area di aplikasi lain.",
+      "hint": "Gunakan pintasan untuk memilih item atau area di aplikasi lain.",
       "edit": "Ubah pintasan: {{keys}}",
       "test": "Uji",
       "dialog": "Pintasan untuk menunjuk di layar",
@@ -709,7 +708,17 @@
       "success": "Pintasan berfungsi!",
       "unavailable": "Pintasan tidak tersedia. Coba kombinasi lain.",
       "restore": "Pulihkan default",
-      "space": "Spasi"
+      "space": "Spasi",
+      "quickTitle": "Tanya cepat",
+      "quickHint": "Membuka bilah mengambang untuk bertanya tanpa berpindah aplikasi.",
+      "holdTitle": "Tahan {{key}} kanan untuk menunjuk",
+      "holdHint": "Opsional. Nonaktif secara bawaan agar tidak mengganggu keyboard yang memakai {{key}} kanan untuk simbol seperti ?.",
+      "editQuick": "Ubah pintasan tanya cepat: {{keys}}",
+      "dialogQuick": "Pintasan untuk tanya cepat",
+      "setupTitle": "Pilih pintasan Anda",
+      "setupLead": "Pilih tombol untuk membuka DougBot dari aplikasi mana saja. Anda dapat mengubahnya nanti di Preferensi.",
+      "setupConfirm": "Gunakan pintasan ini",
+      "setupDisable": "Nonaktifkan pintasan"
     },
     "nav": {
       "label": "Bagian",

@@ -221,6 +221,11 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "privacy_open",
     "setup_state_get",
     "setup_state_set",
+    "pointer_open",
+    "pointer_shortcuts_set",
+    "pointer_shortcuts_get",
+    "pointer_shortcut_preview",
+    "pointer_setup_take",
   ],
 };
 

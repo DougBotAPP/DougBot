@@ -703,8 +703,7 @@
   "prefs": {
     "pointer": {
       "title": "Auf dem Bildschirm zeigen",
-      "hint": "Du kannst zum Zeigen auch die rechte {{key}}-Taste gedrückt halten. {{quick}} öffnet die Schnellfrage.",
-      "hintLinux": "Wähle mit dem Tastenkürzel ein Element oder einen Bereich in einer anderen App aus.",
+      "hint": "Wähle mit dem Tastenkürzel ein Element oder einen Bereich in einer anderen App aus.",
       "edit": "Tastenkürzel ändern: {{keys}}",
       "test": "Testen",
       "dialog": "Tastenkürzel zum Zeigen",
@@ -714,7 +713,17 @@
       "success": "Das Tastenkürzel funktioniert!",
       "unavailable": "Tastenkürzel nicht verfügbar. Probiere eine andere Kombination.",
       "restore": "Zurücksetzen",
-      "space": "Leertaste"
+      "space": "Leertaste",
+      "quickTitle": "Schnellfrage",
+      "quickHint": "Öffnet eine schwebende Leiste, um ohne App-Wechsel zu fragen.",
+      "holdTitle": "Rechte {{key}}-Taste zum Zeigen halten",
+      "holdHint": "Optional. Standardmäßig aus, damit Tastaturen mit rechter {{key}}-Taste für Zeichen wie ? nicht gestört werden.",
+      "editQuick": "Kurzbefehl für Schnellfrage ändern: {{keys}}",
+      "dialogQuick": "Kurzbefehl für Schnellfrage",
+      "setupTitle": "Kurzbefehle wählen",
+      "setupLead": "Wähle die Tasten, die DougBot in jeder App öffnen. Du kannst sie später in den Einstellungen ändern.",
+      "setupConfirm": "Diese Kurzbefehle verwenden",
+      "setupDisable": "Kurzbefehle deaktivieren"
     },
     "nav": {
       "label": "Bereiche",

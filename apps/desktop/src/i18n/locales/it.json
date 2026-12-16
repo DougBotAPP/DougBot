@@ -708,8 +708,7 @@
   "prefs": {
     "pointer": {
       "title": "Indica sullo schermo",
-      "hint": "Per indicare puoi anche tenere premuto il tasto {{key}} destro. {{quick}} apre la domanda rapida.",
-      "hintLinux": "Usa la scorciatoia per selezionare un elemento o un’area in un’altra app.",
+      "hint": "Usa la scorciatoia per selezionare un elemento o un’area in un’altra app.",
       "edit": "Modifica scorciatoia: {{keys}}",
       "test": "Prova",
       "dialog": "Scorciatoia per indicare sullo schermo",
@@ -719,7 +718,17 @@
       "success": "La scorciatoia funziona!",
       "unavailable": "Scorciatoia non disponibile. Prova un’altra combinazione.",
       "restore": "Ripristina",
-      "space": "Spazio"
+      "space": "Spazio",
+      "quickTitle": "Domanda rapida",
+      "quickHint": "Apre una barra mobile per chiedere senza cambiare app.",
+      "holdTitle": "Tieni premuto {{key}} destro per puntare",
+      "holdHint": "Facoltativo. Disattivato per impostazione predefinita per non interferire con le tastiere che usano {{key}} destro per simboli come ?.",
+      "editQuick": "Cambia scorciatoia domanda rapida: {{keys}}",
+      "dialogQuick": "Scorciatoia per domanda rapida",
+      "setupTitle": "Scegli le scorciatoie",
+      "setupLead": "Scegli quali tasti aprono DougBot da qualsiasi app. Puoi cambiarli in seguito in Preferenze.",
+      "setupConfirm": "Usa queste scorciatoie",
+      "setupDisable": "Disattiva scorciatoie"
     },
     "nav": {
       "label": "Sezioni",

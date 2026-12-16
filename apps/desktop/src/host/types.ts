@@ -1,6 +1,10 @@
 import type { OsPermission } from "@dougbot/adapters/machine-protocol";
 import type { ServerCheck } from "@dougbot/client/lib/server";
-import type { PointerShortcutSettings } from "../../electron/shared/pointer-shortcut";
+import type {
+  PointerShortcutKind,
+  PointerShortcutSettings,
+  PointerShortcutUpdate,
+} from "../../electron/shared/pointer-shortcut";
 import type { HelloLine } from "../control/client";
 import type { Candidate } from "../control/first-run";
 import type {
@@ -532,9 +536,10 @@ export interface Host {
   ): Promise<void>;
   /** Opens the floating overlay from another window (Preferences / Popover). */
   pointerOpen(mode: PointerOpenMode): Promise<void>;
-  setPointerShortcuts(on: boolean, accelerator?: string): Promise<PointerShortcutSettings>;
+  setPointerShortcuts(update: PointerShortcutUpdate): Promise<PointerShortcutSettings>;
   pointerShortcuts(): Promise<PointerShortcutSettings>;
-  previewPointerShortcut(accelerator: string | null): Promise<boolean>;
+  previewPointerShortcut(accelerator: string | null, kind?: PointerShortcutKind): Promise<boolean>;
+  takePointerSetup(): Promise<boolean>;
   onPointerShortcut(cb: (accelerator: string) => void): () => void;
   /** Fires when the main process opens the floating overlay in `pointing` or `quick` mode. */
   onPointerOpen(cb: (payload: PointerOpenPayload) => void): () => void;

@@ -708,8 +708,7 @@
   "prefs": {
     "pointer": {
       "title": "Señalar en pantalla",
-      "hint": "También puedes mantener pulsada la tecla {{key}} derecha para señalar. {{quick}} abre la consulta rápida.",
-      "hintLinux": "Usa el atajo para seleccionar un elemento o un área en otra aplicación.",
+      "hint": "Usa el atajo para seleccionar un elemento o un área en otra aplicación.",
       "edit": "Cambiar atajo: {{keys}}",
       "test": "Probar",
       "dialog": "Atajo para señalar en pantalla",
@@ -719,7 +718,17 @@
       "success": "¡El atajo funciona!",
       "unavailable": "Atajo no disponible. Prueba otra combinación.",
       "restore": "Restaurar original",
-      "space": "Espacio"
+      "space": "Espacio",
+      "quickTitle": "Pregunta rápida",
+      "quickHint": "Abre una barra flotante para preguntar sin cambiar de aplicación.",
+      "holdTitle": "Mantener {{key}} derecha para señalar",
+      "holdHint": "Opcional. Desactivado por defecto para no interferir con teclados que usan {{key}} derecha para símbolos como ?.",
+      "editQuick": "Cambiar atajo de pregunta rápida: {{keys}}",
+      "dialogQuick": "Atajo para pregunta rápida",
+      "setupTitle": "Elige tus atajos",
+      "setupLead": "Elige qué teclas abren DougBot desde cualquier aplicación. Puedes cambiarlo luego en Preferencias.",
+      "setupConfirm": "Usar estos atajos",
+      "setupDisable": "Desactivar atajos"
     },
     "nav": {
       "label": "Secciones",
