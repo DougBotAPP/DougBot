@@ -111,6 +111,7 @@ import {
   createModelGateway,
   createNativeConnectorToolSource,
   createPassToolSource,
+  createPeopleToolSource,
   createPermissionToolSource,
   createPersonAppsToolSource,
   createPersonBrowserToolSource,
@@ -234,9 +235,11 @@ import {
   type VoiceDeps,
   type WalletCharges,
   type WalletViewDeps,
+  WEB_SEARCH_TOOL,
   type WhatsAppAgentDeps,
   walletRelayModelAccess,
   warmAgentBrowser,
+  webSearchOf,
   withComposio,
   withJudgeFallback,
   withJudgmentLog,
@@ -912,6 +915,27 @@ export function buildEngine(o: EngineOptions) {
   const conductJudges = config.CONDUCT_JUDGES !== "off";
   // The workspace's cap of live background works (ADR 0121 §7).
   setWorkOrgCap(config.AGENT_WORK_MAX_PER_ORG);
+  // Reading the web, for every agent and run (ADR 0109): a search service when configured, else Brave paid by the
+  // workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.7), else the agent's own browser, else
+  // DuckDuckGo's HTML page.
+  const webTools = createWebToolSource({
+    braveKey: config.BRAVE_SEARCH_API_KEY,
+    searxngUrl: config.SEARXNG_URL,
+    // Firecrawl Local first, at no credits (docs/adr/doug-0113-firecrawl-local.md); pages it or a plain GET can't
+    // read, through Firecrawl when it is set (docs/adr/doug-0068-firecrawl.md).
+    firecrawlLocal: o.firecrawlLocal ?? null,
+    firecrawl:
+      config.FIRECRAWL_API_KEY || config.FIRECRAWL_URL
+        ? { key: config.FIRECRAWL_API_KEY, url: config.FIRECRAWL_URL }
+        : null,
+    browser: browserTools.readPage,
+    resolveHost: o.resolveHost,
+    // The way out (docs/adr/doug-0075-ip-fixo.md): a computer that lends the workspace its internet (ADR 0237),
+    // then the workspace's fixed IP, then this server's own address.
+    lent: (orgId) => egressFetch.wayOut(orgId),
+    wallet: webWallet,
+    usage: gateway,
+  });
   const tools = createToolGateway({
     sources: [
       // A question for what the agent could find, or a secret asked in the chat, is held first (ADR 0109).
@@ -1224,25 +1248,13 @@ export function buildEngine(o: EngineOptions) {
       }),
       browserTools,
       webTask,
-      // Reading the web, for every agent and run (ADR 0109): a search service when configured, else Brave paid by the
-      // workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.7), else the agent's own browser, else
-      // DuckDuckGo's HTML page.
-      createWebToolSource({
-        braveKey: config.BRAVE_SEARCH_API_KEY,
-        searxngUrl: config.SEARXNG_URL,
-        // Firecrawl Local first, at no credits (docs/adr/doug-0113-firecrawl-local.md); pages it or a plain GET can't
-        // read, through Firecrawl when it is set (docs/adr/doug-0068-firecrawl.md).
-        firecrawlLocal: o.firecrawlLocal ?? null,
-        firecrawl:
-          config.FIRECRAWL_API_KEY || config.FIRECRAWL_URL
-            ? { key: config.FIRECRAWL_API_KEY, url: config.FIRECRAWL_URL }
-            : null,
-        browser: browserTools.readPage,
+      webTools,
+      // Companies, who runs them and how to reach them (docs/adr/doug-0199-people-search.md): no key, no account.
+      createPeopleToolSource({
+        indexUrl: config.COMPANY_INDEX_URL,
         resolveHost: o.resolveHost,
-        // The way out (docs/adr/doug-0075-ip-fixo.md): a computer that lends the workspace its internet (ADR 0237),
-        // then the workspace's fixed IP, then this server's own address.
         lent: (orgId) => egressFetch.wayOut(orgId),
-        wallet: webWallet,
+        webSearch: webSearchOf(webTools, WEB_SEARCH_TOOL),
         usage: gateway,
       }),
       // Places for a reply's cards and map (docs/adr/doug-0054-rich-answers.md): Google Places with its key, else

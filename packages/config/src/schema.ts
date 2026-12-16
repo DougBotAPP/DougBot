@@ -910,6 +910,12 @@ export const envVars = {
       "Base URL of your own Firecrawl (self-hosted), optional, asked in place of the hosted one when Firecrawl Local can't read a site; `FIRECRAWL_API_KEY` goes with it if yours asks for one. Without it, the key uses the hosted service (https://api.firecrawl.dev). Your Firecrawl opens the addresses agents ask for from its own network: put it where it can't reach your internal services.",
     section: "Search",
   },
+  COMPANY_INDEX_URL: {
+    schema: z.string().default("https://pub-d5869872b1f7426ba9aacb30ed325b04.r2.dev/companies"),
+    description:
+      "Where agents' `people_search` reads which companies are open in a Brazilian city, by activity (docs/adr/doug-0199-people-search.md): files made once a month from the Receita Federal's open register, with companies only, no person. Any static host that answers byte ranges; build your own with `packages/engine/scripts/company-index.ts`. Empty, or with nothing there: the open register's own public search, which is slower and often busy.",
+    section: "Search",
+  },
   GOOGLE_PLACES_API_KEY: {
     schema: z.string().optional(),
     description:

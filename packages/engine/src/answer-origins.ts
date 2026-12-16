@@ -72,7 +72,7 @@ export function toolEvidence(steps: Step[]): Evidence[] {
     } else if (call.builtIn && d.name === "web_fetch") {
       const url = publicUrl((d.data as { url?: unknown } | undefined)?.url);
       if (url) out.push({ origin: { kind: "web", url }, text: text.replace(/https?:\/\/\S+/g, "") });
-    } else if (call.builtIn && (d.name === "web_search" || d.name === "place_search")) {
+    } else if (call.builtIn && ["web_search", "place_search", "people_search"].includes(String(d.name))) {
       const cards = (d.data as { cards?: AnswerCard[] } | undefined)?.cards;
       if (!Array.isArray(cards)) continue;
       for (const c of cards.slice(0, 15)) {

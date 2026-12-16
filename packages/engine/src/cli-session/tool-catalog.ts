@@ -54,6 +54,8 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "upload_file",
   // Research & visual inspection tools directly available so visual/editorial briefs never stall behind discovery.
   "image_search",
+  // Leads and contacts (docs/adr/doug-0199-people-search.md): behind `tool_call`, the model scraped the web by hand.
+  "people_search",
   "browser_open",
   "browser_do",
   "browser_read",
