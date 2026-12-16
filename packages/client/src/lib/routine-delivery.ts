@@ -74,7 +74,9 @@ export function routineDelivery(parts: RoutineReportParts, opening = "", files =
     // Stop at an item boundary. Long observations give way to the action or the timeline.
     const dense = items.reduce((length, item) => length + item.length, 0) > 180;
     const history = key === "checked" && (kind === "followUp" || ((dense || items.length > 3) && hasOtherContent));
-    const visible = history || (dense && index > 0) ? 0 : dense ? 1 : 3;
+    // What the person has to act on is never behind a press: the count over it says three, three are there.
+    const asked = index === 0 && ((kind === "followUp" && key === "missing") || (kind === "alert" && key === "next"));
+    const visible = history || (dense && index > 0) ? 0 : dense && !asked ? 1 : 3;
     return { key, items, hidden: Math.max(0, items.length - visible) };
   });
   return { kind, sections: groups, timeline: timeline?.events.length ? timeline : null, headline, blocked };

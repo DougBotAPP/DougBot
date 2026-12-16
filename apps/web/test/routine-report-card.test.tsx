@@ -244,23 +244,22 @@ describe("a composition for the facts in each report", () => {
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Mostrar menos" })));
     expect(card().querySelectorAll("li")).toHaveLength(3);
   });
-  test("dense lists show one complete pending item and unfold the other sections independently", async () => {
+  test("a dense follow-up shows its three pending items whole and unfold the other sections independently", async () => {
     const detail =
       "O valor do anexo ainda precisa ser conferido com o extrato de dezembro antes do fechamento da semana.";
     const missing = ["Recibo", "Contrato", "Nota"].map((label) => `${label} — ${detail}`);
     const checked = ["Impostos", "Fretes", "Despesas"].map((label) => `${label}: ${detail}`);
     await show({ missing, checked, next: [detail, `Amanhã ${detail}`] });
-    expect(card().querySelector("li")?.textContent).toBe(missing[0] as string);
+    expect([...card().querySelectorAll("li")].map((e) => e.textContent)).toEqual(missing);
     expect(card().querySelector("li strong")?.textContent).toBe("Recibo");
-    expect(card().querySelectorAll("li")).toHaveLength(1);
     const history = screen().getByRole("button", { name: /Conferido.*3/ });
     await act(async () => fireEvent.click(history));
     expect([...card().querySelectorAll('[data-part="checked"] li')].map((e) => e.textContent)).toEqual(checked);
     expect(card().querySelector('[data-part="next"] li')).toBeNull();
     await act(async () => fireEvent.click(screen().getByRole("button", { name: /Próximo.*2/ })));
-    expect(card().querySelectorAll("li")).toHaveLength(6);
+    expect(card().querySelectorAll("li")).toHaveLength(8);
     await act(async () => fireEvent.click(history));
-    expect(card().querySelectorAll("li")).toHaveLength(3);
+    expect(card().querySelectorAll("li")).toHaveLength(5);
   });
   test("a long agenda opens in order, even when a time is repeated", async () => {
     await show({ next: ["9h Café", "9h Visita", "10h Reunião", "11h Almoço"] });

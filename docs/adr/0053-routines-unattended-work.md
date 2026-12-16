@@ -362,6 +362,7 @@ finish, so it travels between devices, independent of the report and the viewer'
 3. When every item of a next or checked list starts with a clock time, the list becomes a timeline in the supplied
    order. Otherwise the summary centres its headline. An explicit subject before a separator can take emphasis.
    Each list opens independently. Show up to three short entries or the first whole item of a dense list, with
-   secondary dense lists folded behind their names and counts. Timelines start with up to three times.
+   secondary dense lists folded behind their names and counts. The list the person has to act on (what is missing, or
+   the next step of a block) shows three however long they are. Timelines start with up to three times.
 4. The choice needs no routine lookup. The schedule, creator and management controls still depend on visibility.
    The opening stays in the message and repeated summary sentences are omitted from the card.

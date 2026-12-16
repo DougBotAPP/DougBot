@@ -127,12 +127,12 @@ describe("routine delivery (ADR 0053)", () => {
     expect(reportSubject("Recibo da loja — falta o valor")).toBe("Recibo da loja");
     expect(reportSubject("Waiting for the receipt.")).toBe("");
   });
-  test("dense reports keep the first fact whole and leave every item available", () => {
+  test("dense reports show what the person has to act on and leave every item available", () => {
     const rows = Array.from({ length: 20 }, (_, i) => `Item ${i} — ${"documento".repeat(18)}`);
     for (const blocked of ["Sem acesso", null]) {
       const plan = delivery({ checked: rows, missing: rows, next: rows.slice(0, 2), blocked });
       expect(plan?.sections.map((s) => [s.key, s.items.length - s.hidden])).toEqual([
-        [blocked ? "next" : "missing", 1],
+        [blocked ? "next" : "missing", blocked ? 2 : 3],
         [blocked ? "missing" : "next", 0],
         ["checked", 0],
       ]);
