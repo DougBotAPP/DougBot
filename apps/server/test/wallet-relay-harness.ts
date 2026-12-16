@@ -71,6 +71,8 @@ export async function createWalletRelayPair(
     fetch?: typeof fetch;
     /** What the service routers under test need (their house key, their client). */
     services?: WalletRelayServiceDeps;
+    /** The sealed Doug team texts the relay's image carries (default: none). */
+    bundledTexts?: string;
   } = {},
 ): Promise<WalletRelayPair> {
   const relayDb = await createTestDatabase();
@@ -106,6 +108,7 @@ export async function createWalletRelayPair(
     transport: media.transport(),
     ...(options.fetch ? { fetch: options.fetch } : {}),
     ...(options.services ? { services: options.services } : {}),
+    bundledTexts: options.bundledTexts ?? "/nowhere/image-texts.enc",
   });
   const base = new URL(RELAY_URL).pathname;
   const relayFetch = (async (input: string | URL | Request, init?: RequestInit) => {
