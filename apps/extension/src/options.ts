@@ -16,6 +16,7 @@ import {
   brandHeader,
   createStatusRelay,
   flashButtonLabel,
+  holdCaret,
   openSidePanelFromCurrentWindow,
   segmentedControl,
   settingRow,
@@ -151,15 +152,23 @@ function statusHeading(snapshot: WorkerSnapshot): { title: string; subtitle: str
   };
 }
 
+/** The address being typed, kept while the page is drawn again. */
+let typedServer: string | null = null;
+let serverInput: HTMLInputElement | null = null;
+
 function buildServerSection(snapshot: WorkerSnapshot): HTMLElement {
-  const input = el("input", {
+  const input: HTMLInputElement = el("input", {
     type: "text",
     className: "text-input",
-    value: snapshot.server ?? DOUGBOT_SERVER,
+    value: typedServer ?? snapshot.server ?? DOUGBOT_SERVER,
     placeholder: "http://192.168.0.10:3000",
     spellcheck: false,
     inputMode: "url",
+    oninput: () => {
+      typedServer = input.value;
+    },
   });
+  serverInput = input;
   const note = el("p", { className: "note" }, serverFeedback);
   note.dataset.tone = serverFeedbackTone;
   const say = (text: string, tone: "neutral" | "ok" | "warn") => {
@@ -192,6 +201,7 @@ function buildServerSection(snapshot: WorkerSnapshot): HTMLElement {
       if (!result.ok)
         return say(t(result.why === "not-dougbot" ? "setupNotDougbot" : "setupUnreachable", result.host), "warn");
       say(t("settingsServerSaved"), "ok");
+      typedServer = null;
       await chrome.storage.local.set({ [SERVER_KEY]: result.origin });
       relay.send({ type: "refresh" });
     });
@@ -382,6 +392,7 @@ function buildAdvancedSection(snapshot: WorkerSnapshot): HTMLElement {
 }
 
 function render(snapshot: WorkerSnapshot) {
+  const putCaret = holdCaret(serverInput);
   const status = statusHeading(snapshot);
   const dot = el("span", { className: "status-dot" });
   dot.dataset.state = snapshot.connection;
@@ -421,4 +432,5 @@ function render(snapshot: WorkerSnapshot) {
     card,
     ...sourceLine(snapshot.server),
   );
+  putCaret(serverInput);
 }

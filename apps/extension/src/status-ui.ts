@@ -161,3 +161,14 @@ export function openSidePanelFromCurrentWindow(): Promise<boolean> {
     () => false,
   );
 }
+
+/** The caret of a field about to be drawn again; calling the result puts it, and the focus, on the new one. */
+export function holdCaret(field: HTMLInputElement | null): (next: HTMLInputElement | null) => void {
+  if (!field || document.activeElement !== field) return () => undefined;
+  const { selectionStart, selectionEnd } = field;
+  return (next) => {
+    if (!next?.isConnected) return;
+    next.focus();
+    next.setSelectionRange(selectionStart, selectionEnd);
+  };
+}

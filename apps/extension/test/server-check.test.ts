@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { checkServer, findServer, type ServerCheck } from "../src/server-check";
+import { accessFor, checkServer, findServer, type ServerCheck } from "../src/server-check";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -13,9 +13,27 @@ function answer(status: number, body: unknown) {
 describe("is it a DougBot server", () => {
   test("a DougBot server answers with its name, today's or the project's old one", async () => {
     answer(200, { name: "dougbot", version: "x" });
-    expect(await checkServer("http://192.168.0.10:3000")).toBe("ok");
+    expect(await checkServer("http://192.168.0.10:3000")).toEqual({ origin: "http://192.168.0.10:3000" });
     answer(200, { name: "agentes.chat" });
-    expect(await checkServer("http://192.168.0.10:3000")).toBe("ok");
+    expect(await checkServer("http://192.168.0.10:3000")).toEqual({ origin: "http://192.168.0.10:3000" });
+  });
+  test("a redirect is saved where it ended, and https never falls to http on a public host", async () => {
+    const endsAt = (url: string) => {
+      globalThis.fetch = (async () => {
+        const res = new Response(JSON.stringify({ name: "dougbot" }));
+        Object.defineProperty(res, "url", { value: url });
+        return res;
+      }) as unknown as typeof fetch;
+    };
+    endsAt("https://doug.empresa.com/api/instance");
+    expect(await checkServer("http://doug.empresa.com")).toEqual({ origin: "https://doug.empresa.com" });
+    endsAt("http://doug.empresa.com/api/instance");
+    expect(await checkServer("https://doug.empresa.com")).toBe("unreachable");
+    endsAt("http://192.168.0.10:3000/api/instance");
+    expect(await checkServer("https://192.168.0.10")).toEqual({ origin: "http://192.168.0.10:3000" });
+  });
+  test("access is asked for the https an http address may send to", () => {
+    expect(accessFor(["http://doug.empresa.com"])).toEqual(["http://doug.empresa.com/*", "https://doug.empresa.com/*"]);
   });
   test("another site, a page or an error is not DougBot", async () => {
     answer(200, { name: "something" });
@@ -38,7 +56,7 @@ describe("the typed address's candidates", () => {
   test("the first that answers as DougBot wins: http on the network, https when that is how it runs", async () => {
     const found = await findServer(
       ["http://192.168.0.10:3000", "https://192.168.0.10:3000"],
-      checks({ "https://192.168.0.10:3000": "ok" }),
+      checks({ "https://192.168.0.10:3000": { origin: "https://192.168.0.10:3000" } }),
     );
     expect(found).toEqual({ ok: true, origin: "https://192.168.0.10:3000" });
   });

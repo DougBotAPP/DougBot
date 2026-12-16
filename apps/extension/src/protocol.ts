@@ -188,8 +188,8 @@ export function localNetworkHost(hostname: string): boolean {
 
 /**
  * The server's origins to try for what the person typed, the likelier first: with a scheme, that one alone; without,
- * https first for a public name and http first on the person's own network (a self-hosted server on
- * `192.168.0.10:3000`), the other one after it. "dougbot.app", "https://dougbot.app/org/x" and "doug:3000" work; one
+ * https alone for a public name (never plain http on the internet unless the person typed it), and http first then https
+ * on the person's own network (a self-hosted server on `192.168.0.10:3000`). "dougbot.app", "https://dougbot.app/org/x" and "doug:3000" work; one
  * word with no port ("doug") is no address.
  */
 export function serverCandidates(typed: string): string[] {
@@ -206,9 +206,10 @@ export function serverCandidates(typed: string): string[] {
   const oneWord = !url.hostname.includes(".") && !url.hostname.startsWith("[") && !/^localhost$/i.test(url.hostname);
   if (oneWord && !url.port) return [];
   if (schemed) return [url.origin];
-  const other = new URL(url.origin);
-  other.protocol = "http:";
-  return localNetworkHost(url.hostname) ? [other.origin, url.origin] : [url.origin, other.origin];
+  if (!localNetworkHost(url.hostname)) return [url.origin];
+  const plain = new URL(url.origin);
+  plain.protocol = "http:";
+  return [plain.origin, url.origin];
 }
 
 /** The server's origin from what the person typed: the likelier of `serverCandidates`. Null when it isn't an address. */

@@ -159,9 +159,10 @@ welcome and settings pages):
 - **An address typed in an empty field.** The example under the field is a self-hosted one. Without a scheme, an
   address on the person's own network is tried on http first, then https: this computer, a private or Tailscale IPv4
   address, a `.local`/`.lan`/`.internal`/`.home.arpa` name, or one word with a port. A public name is tried on https
-  first (`serverCandidates`, `localNetworkHost` in `protocol.ts`).
+  alone, and on plain http only when the person types `http://` (`serverCandidates`, `localNetworkHost` in `protocol.ts`).
 
-Nothing is saved until the origin answers `/api/instance` with a DougBot server's name (`checkServer`). Otherwise the
+Nothing is saved until the origin answers `/api/instance` with a DougBot server's name (`checkServer`), and
+what is saved is the origin a redirect ended at, never https turned into http on a public host. Otherwise the
 person reads what happened: nothing answered, or the address answered but isn't DougBot. The sign-in screen names the
 server the person is signing in to. When a server refuses this copy of the extension, the message now says to update
 the server first: a server from before 2026-12-07 doesn't yet accept the extension's own calls. The server side is

@@ -2,7 +2,7 @@ import { loadLanguage, reloadOnLanguageChange } from "./lang";
 import { connectTyped, openServers } from "./server-check";
 import { SERVER_KEY, type WorkerSnapshot } from "./settings";
 import { DOUGBOT_SERVER, el, followTheme, t } from "./setup";
-import { brandHeader, createStatusRelay, openSidePanelFromCurrentWindow } from "./status-ui";
+import { brandHeader, createStatusRelay, holdCaret, openSidePanelFromCurrentWindow } from "./status-ui";
 
 /**
  * Guided first-run Onboarding page (`onboarding.html`):
@@ -18,6 +18,9 @@ reloadOnLanguageChange();
 followTheme();
 
 let editingServer = false;
+/** What the person typed in the server field, kept while the card is drawn again (a status, a server found in a tab). */
+let typedServer: string | null = null;
+let serverInput: HTMLInputElement | null = null;
 let serverNote = "";
 let serverNoteTone: "neutral" | "ok" | "warn" = "neutral";
 
@@ -72,14 +75,18 @@ void openServers(null).then((origins) => {
 });
 
 function renderServerForm(current: string | null): HTMLElement {
-  const input = el("input", {
+  const input: HTMLInputElement = el("input", {
     type: "text",
     className: "text-input",
-    value: current && current !== DOUGBOT_SERVER ? current : "",
+    value: typedServer ?? (current && current !== DOUGBOT_SERVER ? current : ""),
     placeholder: "http://192.168.0.10:3000",
     spellcheck: false,
     inputMode: "url",
+    oninput: () => {
+      typedServer = input.value;
+    },
   });
+  serverInput = input;
   const note = el("p", { className: "note" }, serverNote);
   note.dataset.tone = serverNoteTone;
   const say = (text: string, tone: "neutral" | "ok" | "warn") => {
@@ -99,6 +106,7 @@ function renderServerForm(current: string | null): HTMLElement {
         return say(t(result.why === "not-dougbot" ? "setupNotDougbot" : "setupUnreachable", result.host), "warn");
       say("", "neutral");
       editingServer = false;
+      typedServer = null;
       await chrome.storage.local.set({ [SERVER_KEY]: result.origin });
       relay.send({ type: "refresh" });
     });
@@ -129,6 +137,7 @@ function renderServerForm(current: string | null): HTMLElement {
 }
 
 function render(snapshot: WorkerSnapshot) {
+  const putCaret = holdCaret(serverInput);
   const step1Done =
     Boolean(snapshot.server) &&
     snapshot.connection !== "unconfigured" &&
@@ -245,4 +254,5 @@ function render(snapshot: WorkerSnapshot) {
   );
 
   root.replaceChildren(brandHeader(t("onboardingPage"), { label: t("settingsPage"), href: "options.html" }), card);
+  putCaret(serverInput);
 }

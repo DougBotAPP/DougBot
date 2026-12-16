@@ -74,7 +74,7 @@ describe("the server's address", () => {
     expect(serverCandidates("100.101.102.103:3000")[0]).toBe("http://100.101.102.103:3000");
     expect(serverCandidates("doug.local:3000")[0]).toBe("http://doug.local:3000");
     expect(serverCandidates("doug:3000")).toEqual(["http://doug:3000", "https://doug:3000"]);
-    expect(serverCandidates("doug.empresa.com")).toEqual(["https://doug.empresa.com", "http://doug.empresa.com"]);
+    expect(serverCandidates("doug.empresa.com")).toEqual(["https://doug.empresa.com"]);
     expect(serverCandidates("8.8.8.8")[0]).toBe("https://8.8.8.8");
     expect(serverCandidates("172.32.0.1")[0]).toBe("https://172.32.0.1");
   });
