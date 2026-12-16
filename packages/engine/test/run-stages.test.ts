@@ -42,6 +42,7 @@ import {
   type ToolSideEffects,
   validateTimecodes,
 } from "../src";
+import { sessionSize } from "../src/brains/select";
 import { toolPolicy } from "../src/tools/run-policy";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
 import { type Fixture, setup } from "./fixtures";
@@ -1864,5 +1865,60 @@ describe("server verification and end-to-end stage runs", () => {
       .from(schema.conversationSessions)
       .where(eq(schema.conversationSessions.orgId, fx.org.id));
     expect(boundaries).toHaveLength(0);
+  });
+
+  test("a stage's fresh session is measured by itself: the next stage and the next message keep it", async () => {
+    const computer: { current: ReturnType<typeof makeFakeComputer> | null } = { current: null };
+    f = await setup({
+      toolSources: [
+        {
+          name: "stages-wrapper",
+          async tools(ctx) {
+            if (!computer.current) return [];
+            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
+          },
+        },
+      ],
+    });
+    const fx = f;
+    const machineId = await cliAgent(fx);
+    computer.current = makeFakeComputer(fx.org.id);
+    for (const n of [1, 2]) computer.current.state.files.set(`out/s${n}.json`, JSON.stringify({ ok: true }));
+    const { brain, seen } = scriptedCli(async function* (n, turn) {
+      if (n < 2) {
+        const st = await executeToolForRun(
+          fx.jobDeps,
+          { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId },
+          {
+            id: `c-st-${n}`,
+            name: FINISH_STAGE_TOOL,
+            input: {
+              stage: `stage ${n + 1}`,
+              facts: ["done"],
+              files: [{ path: `out/s${n + 1}.json`, json: true }],
+              next: `stage ${n + 2}`,
+            },
+          },
+        );
+        expect(st.isError).toBeFalsy();
+        yield { type: "tool_call", id: `c-st-${n}`, name: FINISH_STAGE_TOOL, input: {}, executed: st };
+      }
+      // Only the first turn fills its session.
+      const maxContext = n === 0 ? CONVERSATION_SESSION_CAP + 10_000 : 40_000;
+      yield { type: "usage", input: maxContext, output: 10, source: "plan", calls: 1, maxContext };
+      yield { type: "done", text: n < 2 ? "" : "Done." };
+    });
+    const handlers = createJobHandlers({
+      ...fx.jobDeps,
+      brains: { claude_code: () => brain },
+      machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
+    });
+    await post(fx, "@dev faz a edicao");
+    await drainOutbox(fx.db, handlers);
+    const ids = seen.map((t) => t.session?.id);
+    expect(ids).toHaveLength(3);
+    expect(ids[1]).not.toBe(ids[0]);
+    expect(ids[2]).toBe(ids[1]);
+    expect(await sessionSize(fx.db, fx.org.id, fx.agent.id, ids[1] ?? "")).toBe(40_000);
   });
 });

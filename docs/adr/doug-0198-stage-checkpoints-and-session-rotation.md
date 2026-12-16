@@ -50,7 +50,8 @@ rotation at clean stage boundaries, without treating the hallucination-cause hyp
    - the stage is appended to `transcript.stages` (capped at `STAGES_MAX_PER_RUN = 12`);
    - `maxToolTurns` is still enforced;
    - current session occupancy is taken as the max of the turn's live context usage, `result.usage.maxContext`, and DB
-     `sessionSize`. Only when `!conversationResumes(currentSize)` (`>= 80,000` tokens) does the executor rotate: it
+     `sessionSize` (counted from where the run moved to that session, so a stage's fresh one isn't taken for the full one
+     before it). Only when `!conversationResumes(currentSize)` (`>= 80,000` tokens) does the executor rotate: it
      derives a deterministic fresh `brainSessionId`, updates `agent_runs.brain_session_id`, rebinds
      `agent_cli_sessions` via `replaceBoundSession` (scoped to `oldSessionId` so parallel runs and other agents in the
      same conversation stay isolated), calls `ensureBrainSession`, `recordSessionStart(..., "stage-complete")`, and
