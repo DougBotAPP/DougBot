@@ -1033,7 +1033,7 @@ export function checkStageLoop(
 
 // ── Tool source ─────────────────────────────────────────────────────────────
 
-async function hasPendingWaits(db: ToolContext["db"], orgId: string, runId: string): Promise<boolean> {
+export async function hasPendingWaits(db: ToolContext["db"], orgId: string, runId: string): Promise<boolean> {
   const { approvals, agentQuestions, secretRequests } = schema;
   const [approval] = await db
     .select({ id: approvals.id })
@@ -1044,7 +1044,7 @@ async function hasPendingWaits(db: ToolContext["db"], orgId: string, runId: stri
   const [question] = await db
     .select({ id: agentQuestions.id })
     .from(agentQuestions)
-    .where(and(eq(agentQuestions.orgId, orgId), eq(agentQuestions.runId, runId), eq(agentQuestions.status, "pending")))
+    .where(and(eq(agentQuestions.orgId, orgId), eq(agentQuestions.runId, runId), eq(agentQuestions.status, "open")))
     .limit(1);
   if (question) return true;
   const [secret] = await db
