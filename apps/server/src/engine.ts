@@ -963,7 +963,7 @@ export function buildEngine(o: EngineOptions) {
       createApprovalGrantToolSource({ pubsub: adapters.pubsub }),
       // The goal of the work and how to know it's done, read by the turn-end judge (docs/adr/doug-0042).
       createGoalToolSource(),
-      // Mid-run stage checkpoints and session rotation for computer CLI runs (docs/adr/doug-0196).
+      // Mid-run stage checkpoints and session rotation for computer CLI runs (docs/adr/doug-0198).
       createStageToolSource(sandbox),
       // The option it would use among the files its reply offers (`meta.pick`): checked in the apps, with "Usar".
       createFilePickToolSource(),

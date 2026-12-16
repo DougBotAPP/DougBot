@@ -85,7 +85,7 @@ export type ToolKind =
   | { kind: "mission" }
   /** `update_widget`: a widget's refresh run reports its data (ADR 0135 §5); no other run's. */
   | { kind: "widget" }
-  /** `finish_stage`: stage checkpoint for non-routine CLI runs (docs/adr/doug-0196-stage-checkpoints-and-session-rotation.md). */
+  /** `finish_stage`: stage checkpoint for non-routine CLI runs (docs/adr/doug-0198-stage-checkpoints-and-session-rotation.md). */
   | { kind: "stage" }
   /** A tool this table doesn't know (no scope it reads): never a routine's. */
   | { kind: "unknown" };

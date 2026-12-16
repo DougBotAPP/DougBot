@@ -349,7 +349,12 @@ import { agentRepositoryList, repositoriesPrompt } from "./git/repos";
 import { checkGuardrailPause, getGuardrailsConfig, isFreeApiModel } from "./guardrails";
 import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
 import { hiddenInReport, mergeHiddenHosts } from "./hidden-instructions";
-import { buildReplacementHandoff, classifyHandoffReason, type HandoffReason } from "./history/handoff";
+import {
+  buildReplacementHandoff,
+  classifyHandoffReason,
+  type HandoffReason,
+  recentConversation,
+} from "./history/handoff";
 import { houseThinker } from "./house-ai";
 import { instinctModeOf, leaveByWords } from "./instinct";
 import { UPDATE_ISSUE_TOOL } from "./issue-tools";
@@ -479,9 +484,11 @@ import {
   isFinishStage,
   type PendingStageTransition,
   type RunStage,
+  STAGE_CONVERSATION_MAX_CHARS,
+  STAGE_CONVERSATION_MESSAGE_CHARS,
   STAGES_MAX_PER_RUN,
-  stageRotatedTriggerPrompt,
-  stageSameSessionPrompt,
+  stagePrompt,
+  stageRecord,
   stagesOf,
 } from "./run-stages";
 import { issueRunToolToken, revokeRunToolTokens } from "./run-tool-tokens";
@@ -959,7 +966,7 @@ export interface Transcript {
   saidNow?: SaidNow[];
   /** What it aims at and how it will know it's done (`set_goal`, docs/adr/doug-0042-goal-of-the-work.md). */
   goal?: RunGoal;
-  /** Verified stage completed in this turn (`finish_stage`, docs/adr/doug-0196-stage-checkpoints-and-session-rotation.md). */
+  /** Verified stage completed in this turn (`finish_stage`, docs/adr/doug-0198-stage-checkpoints-and-session-rotation.md). */
   stageFinished?: RunStage;
   /** Verified stages completed in this run (carried across pauses, restarts, and session rotations). */
   stages?: RunStage[];
@@ -4732,13 +4739,13 @@ async function executeRunInner(
   if (transcript.freshSession !== undefined && plan.kind !== "model" && transcript.freshSession === plan.session?.id)
     await noteMoved();
   else delete transcript.freshSession;
-  // A stage transition persisted before a restart/retry: restore its next-turn trigger prompt.
+  // A stage transition persisted before a restart/retry: its next-turn prompt again, before whatever else this claim
+  // must read (messages that joined it, a decision).
   if (transcript.pendingStage && plan.kind !== "model") {
     const pendingStage = stagesOf(transcript.stages)[transcript.pendingStage.stageIndex];
     if (pendingStage) {
-      nextPrompt = transcript.pendingStage.rotated
-        ? stageRotatedTriggerPrompt(pendingStage)
-        : stageSameSessionPrompt(pendingStage);
+      const said = stagePrompt(pendingStage, transcript.pendingStage);
+      if (!nextPrompt?.includes(said)) nextPrompt = [said, nextPrompt].filter(Boolean).join("\n\n");
     } else {
       delete transcript.pendingStage;
     }
@@ -7552,8 +7559,10 @@ async function executeRunInner(
         const activeSessionId = turnPlan.kind !== "model" ? (turnPlan.session?.id ?? null) : null;
         // Deterministic replacement-session history handoff (<= 32,000 chars, docs/adr/doug-0092-history-recall-and-session-handoff.md).
         const needsHandoff = turnPlan.kind !== "model" && !turnPlan.session?.resume;
-        // Mid-run stage checkpoint rotation (docs/adr/doug-0196-stage-checkpoints-and-session-rotation.md):
-        // deterministic stage packet instead of general conversation handoff.
+        // A run with finished stages (docs/adr/doug-0198-stage-checkpoints-and-session-rotation.md): any fresh session
+        // of it, rotated at the checkpoint or moved later (another account, a lost session), reads the stage packet,
+        // which carries the conversation too.
+        const finishedStages = needsHandoff ? stagesOf(transcript.stages) : [];
         const stageComplete =
           needsHandoff &&
           transcript.pendingStage?.rotated === true &&
@@ -7562,21 +7571,27 @@ async function executeRunInner(
         // conversation's summary and the work in progress here.
         const sessionCap =
           !stageComplete && turnPlan.kind !== "model" && turnPlan.session?.startReason === "session-cap";
-        const builtHandoff = stageComplete
-          ? buildStageHandoffPacket({
-              originalRequest: transcript.request ?? triggerMessage?.body ?? triggerText,
-              triggerMessageId: run.triggerMessageId,
-              goal: transcript.goal ?? null,
-              stages: stagesOf(transcript.stages),
-              next: transcript.pendingStage?.next ?? "",
-            })
-          : needsHandoff
-            ? await buildReplacementHandoff(db, run, {
-                excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
-                routine: Boolean(viaRoutine) || run.background,
-                ...(sessionCap ? { capped: true } : {}),
-              }).catch(() => null)
-            : null;
+        const builtHandoff =
+          finishedStages.length > 0
+            ? buildStageHandoffPacket({
+                originalRequest: transcript.request ?? triggerMessage?.body ?? triggerText,
+                triggerMessageId: run.triggerMessageId,
+                goal: transcript.goal ?? null,
+                stages: finishedStages,
+                next: finishedStages.at(-1)?.next ?? "",
+                conversation: await recentConversation(db, run, {
+                  excludeMessageId: run.triggerMessageId,
+                  limit: STAGE_CONVERSATION_MAX_CHARS,
+                  perMessage: STAGE_CONVERSATION_MESSAGE_CHARS,
+                }).catch(() => []),
+              })
+            : needsHandoff
+              ? await buildReplacementHandoff(db, run, {
+                  excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
+                  routine: Boolean(viaRoutine) || run.background,
+                  ...(sessionCap ? { capped: true } : {}),
+                }).catch(() => null)
+              : null;
         const handoffReason = builtHandoff
           ? await classifyHandoffReason(db, run, turnPlan, {
               stageComplete,
@@ -9025,7 +9040,7 @@ async function executeRunInner(
         }
         return finishBackground(kept);
       }
-      // Mid-run verified stage checkpoint (docs/adr/doug-0196-stage-checkpoints-and-session-rotation.md):
+      // Mid-run verified stage checkpoint (docs/adr/doug-0198-stage-checkpoints-and-session-rotation.md):
       // rotate to a fresh session when occupancy is at or over CONVERSATION_SESSION_CAP; otherwise continue in the
       // same session. Nothing is posted to chat and no conversation_sessions boundary is created.
       if (turnPlan.kind !== "model" && transcript.stageFinished) {
@@ -9042,6 +9057,8 @@ async function executeRunInner(
           delete transcript.interruptedTurn;
           delete transcript.lastBrainError;
           transcript.postedUpTo = transcript.messages.length;
+          appendUserText(transcript, stageRecord(finishedStage));
+          const unsent = withoutSaidNow(stripSentinel(turnText), transcript.saidNow).trim();
           if (run.turns >= maxTurns) {
             await saveTranscript(db, transcript);
             continue;
@@ -9067,6 +9084,7 @@ async function executeRunInner(
               rotated: true,
               fromSessionId: oldSessionId,
               targetSessionId: freshId,
+              ...(unsent ? { unsent } : {}),
             };
             await db.transaction(async (tx) => {
               await tx
@@ -9094,7 +9112,7 @@ async function executeRunInner(
             };
             plan = { ...turnPlan, session: rotatedSession };
             run = { ...run, brainSessionId: freshId };
-            nextPrompt = stageRotatedTriggerPrompt(finishedStage);
+            nextPrompt = stagePrompt(finishedStage, transcript.pendingStage);
             recordSessionStart(turnPlan.kind, "stage-complete", { agentId: agent.id, sessionId: freshId });
             await ensureBrainSession(db, {
               id: freshId,
@@ -9136,8 +9154,9 @@ async function executeRunInner(
               stage: finishedStage.stage,
               next: finishedStage.next,
               rotated: false,
+              ...(unsent ? { unsent } : {}),
             };
-            nextPrompt = stageSameSessionPrompt(finishedStage);
+            nextPrompt = stagePrompt(finishedStage, transcript.pendingStage);
             await saveTranscript(db, transcript);
             await addRunStep(db, run, "context", {
               stageCompleted: {

@@ -15,7 +15,7 @@ export type SessionStartReason =
   | "background-run"
   /** A conversation's session past `CONVERSATION_SESSION_CAP` (doug-0068 addendum 2026-12-06). */
   | "session-cap"
-  /** A verified stage checkpoint rotated the session mid-run (docs/adr/doug-0196-stage-checkpoints-and-session-rotation.md). */
+  /** A verified stage checkpoint rotated the session mid-run (docs/adr/doug-0198-stage-checkpoints-and-session-rotation.md). */
   | "stage-complete";
 
 export type SessionReplacementReason = SessionStartReason;

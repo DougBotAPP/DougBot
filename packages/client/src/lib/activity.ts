@@ -439,7 +439,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   say_now: "postingMessage",
   // The goal of the work and how it will know it's done (docs/adr/doug-0042-goal-of-the-work.md): its plan.
   set_goal: "updatingPlan",
-  // Stage checkpointing in multi-stage work (docs/adr/doug-0196-stage-checkpoints-and-session-rotation.md): never raw tool name.
+  // Stage checkpointing in multi-stage work (docs/adr/doug-0198-stage-checkpoints-and-session-rotation.md): never raw tool name.
   finish_stage: "updatingPlan",
   send_dm: "sendingDm",
   set_status: "settingStatus",

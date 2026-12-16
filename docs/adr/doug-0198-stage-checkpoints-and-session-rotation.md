@@ -1,4 +1,4 @@
-# doug-0196: Stage checkpoints and mid-run session rotation (`finish_stage`)
+# doug-0198: Stage checkpoints and mid-run session rotation (`finish_stage`)
 
 Status: accepted, 2026-12-16. This instance's own.
 
@@ -21,10 +21,10 @@ rotation at clean stage boundaries, without treating the hallucination-cause hyp
    alongside `set_goal`, listed up front in the CLI session bridge (`cli-session/tool-catalog.ts`, `run-tools.ts`), and
    allowed by `tools/run-policy.ts` (`{ kind: "stage" }`) without approval on eligible runs. It accepts bounded inputs:
    - `stage`: stage name (≤ 120 chars);
-   - `facts`: exact values the next stage needs (timecodes, take names, decisions, user choices; 1–20 items, ≤ 400 chars);
-   - `files`: 1–12 paths on the agent's computer holding the stage's outputs, each with optional `json`, `duration_seconds`
+   - `facts`: exact values the next stage needs (timecodes, take names, decisions, user choices; 1–20 items, ≤ 300 chars);
+   - `files`: 1–10 paths on the agent's computer holding the stage's outputs, each with optional `json`, `duration_seconds`
      + `tolerance_seconds`, and `timecodes_for`;
-   - `next`: the next stage in one line (≤ 300 chars).
+   - `next`: the next stage in one line (≤ 240 chars).
    Credentials in inputs are masked with `maskCredentials`/`scrubSignIns`. The tool is listed only for interactive
    computer CLI runs (including long background works with `run.workId`), never for API models, routines
    (`run.background` / routine authority), or mission threads (missions already isolate plan items in separate sessions).
@@ -35,8 +35,10 @@ rotation at clean stage boundaries, without treating the hallucination-cause hyp
    - every listed file must exist, be a regular non-empty file inside allowed paths, and not be a secret file;
    - `json: true`: reads the file (up to 5 MiB) and checks valid JSON;
    - `duration_seconds`: probes media duration with `ffprobe` and checks `|measured - expected| <= tolerance_seconds`;
-   - `timecodes_for`: parses timecodes from JSON or SRT/VTT (up to 5 MiB), checks ordering (`end > start`, non-negative),
-     and checks that every timecode fits within the referenced media file's `ffprobe` duration.
+   - `timecodes_for`: parses timecodes from JSON or SRT/VTT (up to 5 MiB), checks that every entry can be read,
+     `end > start`, non-negative, and that each fits within the referenced media file's `ffprobe` duration (0.5 s past
+     it at most, or the file's `tolerance_seconds`: speech-to-text rounds its last cue up). Subtitles' starts may not go
+     back; a cut list's may, since its order is the edit's.
    If a check cannot be run (`ffprobe` missing, computer offline/paused, command timeout, file over inline read cap), the
    tool reports `"not verified"` with the reason and never reports it as passed. Failed or unverifiable checks return an
    error with measured values and keep the current session so the agent can fix the issue.
@@ -58,9 +60,12 @@ rotation at clean stage boundaries, without treating the hallucination-cause hyp
    - in both cases the run continues directly to `next`, posts nothing to chat, and **never** creates a
      `conversation_sessions` boundary (unlike `/clear`, which clears the channel for everyone).
 
-4. **Deterministic stage handoff packet (zero model calls).** On the first turn of the rotated session, `executor.ts`
-   passes `buildStageHandoffPacket` (`HandoffReason = "stage_complete"`): the person's original request (plus any mid-run
-   steering accumulated in `transcript.request`, bounded to 6,000 chars with a `history_read` message-ID pointer when
+4. **Deterministic stage handoff packet (zero model calls).** On the first turn of any fresh session of a run with
+   finished stages (the rotated one, `HandoffReason = "stage_complete"`, or a later one after an account move or a lost
+   session), `executor.ts` passes `buildStageHandoffPacket`: the conversation's newest messages (`recentConversation`, at
+   most 12,000 chars, 6,000 of them kept however long the stages are: a request is often "go ahead" on what was agreed
+   before it, and answers given mid-run are only there), the person's original request (plus any mid-run
+   steering accumulated in `transcript.request`, bounded to 8,000 chars with a `history_read` message-ID pointer when
    truncated), the run's `set_goal` goal and checks, every verified stage's facts and file paths, `next`, explicit rules
    to read the verified files from disk and never fill missing values from memory, and a pointer to
    `history_search`/`history_read`. Agent-supplied stage data is framed inside `<external_data>` with `neutralizeUntrusted`
@@ -72,11 +77,16 @@ rotation at clean stage boundaries, without treating the hallucination-cause hyp
      new session's turn executes.
    - Mid-run steering messages remain on `transcript.request` and `pendingMessageIds` across rotation.
    - A later pause (approval/question/secret) resumes the new `run.brainSessionId`.
-   - `checkStageLoop` enforces `STAGES_MAX_PER_RUN` (12) and rejects duplicate stage names or calling `finish_stage` again
-     with no new tool work executed since the last verified stage.
+   - `checkStageLoop` enforces `STAGES_MAX_PER_RUN` (12) and rejects the same stage with the same files, or
+     `finish_stage` called again with no new tool work since the last verified stage. A stage done again with other files
+     (a person asked for a change) is a new checkpoint, and the later one counts.
    - An empty turn following a verified `finish_stage` is handled before `endQuietly` / `decideTurnEnd`, so it is neither
      treated as a finished run nor as an interrupted one; `continuation.ts` still governs all subsequent turns.
-   - `finish_stage` is excluded from `UNCOUNTED_TOOLS` and `NOISE_TOOLS`, and maps to the existing localized
+   - What the agent writes as it ends a turn on a checkpoint is not posted; the next turn is told so and given those words
+     (`pendingStage.unsent`), so it never counts on someone having read them.
+   - The finished stage is also kept in `transcript.messages` (`stageRecord`), which is all an API model that takes the run
+     over reads.
+   - `finish_stage` is in `UNCOUNTED_TOOLS` (a checkpoint is no work of its own), and maps to the existing localized
      `updatingPlan` label in `packages/client/src/lib/activity.ts` so no raw tool name is shown to people.
 
 ## Limits

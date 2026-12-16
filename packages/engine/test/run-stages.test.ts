@@ -48,7 +48,7 @@ import { type Fixture, setup } from "./fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
 
 /**
- * Stage checkpoints and mid-run session rotation (docs/adr/doug-0196-stage-checkpoints-and-session-rotation.md).
+ * Stage checkpoints and mid-run session rotation (docs/adr/doug-0198-stage-checkpoints-and-session-rotation.md).
  */
 
 setDefaultTimeout(30_000);
@@ -226,14 +226,32 @@ describe("pure stage parsing, bounds, timecodes, and handoff packet", () => {
     });
     expect(validateTimecodes(jsonSpans, 10)).toEqual({ ok: true, count: 2, maxEnd: 9.5 });
 
-    // Out-of-order JSON spans fail.
+    // A cut list's order is the edit's (the hook may come from the middle); a subtitle's starts never go back.
     const unordered = extractJsonTimecodes([
       { start: 10, end: 15 },
       { start: 5, end: 8 },
     ]);
-    const badOrder = validateTimecodes(unordered, 30);
+    expect(validateTimecodes(unordered, 30).ok).toBe(true);
+    const badOrder = validateTimecodes(unordered, 30, { ordered: true });
     expect(badOrder.ok).toBe(false);
     if (!badOrder.ok) expect(badOrder.reason).toContain("before previous start");
+
+    // An entry whose times can't be read fails the check instead of being skipped.
+    const unreadable = validateTimecodes(
+      extractJsonTimecodes([
+        { start: 0, end: 4 },
+        { start: "soon", end: 9 },
+      ]),
+      30,
+    );
+    expect(unreadable.ok).toBe(false);
+    if (!unreadable.ok) expect(unreadable.reason).toContain("entry #2");
+
+    // A last cue rounded just past the end passes; one well past it doesn't, unless the file's tolerance says so.
+    const past = extractJsonTimecodes([{ start: 0, end: 10.3 }]);
+    expect(validateTimecodes(past, 10).ok).toBe(true);
+    expect(validateTimecodes(past, 10, { toleranceSeconds: 0.1 }).ok).toBe(false);
+    expect(validateTimecodes(extractJsonTimecodes([{ start: 0, end: 12 }]), 10).ok).toBe(false);
   });
 
   test("buildStageHandoffPacket carries request, goal, stages, instructions, bounds, masking, and untrusted framing", () => {
@@ -291,6 +309,22 @@ describe("pure stage parsing, bounds, timecodes, and handoff packet", () => {
     expect(big.text.length).toBeLessThanOrEqual(STAGE_PACKET_MAX_CHARS);
     expect(big.text).toContain("out/stage-1.json");
     expect(big.text).toContain("out/stage-12.json");
+
+    // However long the stages are, the newest words of the conversation stay, whole messages only.
+    const talk = Array.from({ length: 12 }, (_, i) => `[messageId: m${i}] ${"w".repeat(2_000)} end-${i}`);
+    const withTalk = buildStageHandoffPacket({
+      originalRequest: "Make a long documentary",
+      triggerMessageId: "msg-1",
+      goal: null,
+      stages: twelve,
+      next: "final assembly",
+      conversation: talk,
+    });
+    expect(withTalk.text.length).toBeLessThanOrEqual(STAGE_PACKET_MAX_CHARS);
+    expect(withTalk.text).toContain("end-11");
+    expect(withTalk.text).not.toContain("end-0\n");
+    expect(withTalk.text).toContain("out/stage-1.json");
+    expect(withTalk.text).toContain("final assembly");
   });
 
   test("side-effect absorption, name matching, catalog listing, and run policy", () => {
@@ -322,6 +356,10 @@ describe("pure stage parsing, bounds, timecodes, and handoff packet", () => {
 
     // Loop checks
     expect(checkStageLoop([stage], "Cut List", stage.files, 5, false)).toContain("already recorded");
+    // Done again with other files (a person asked for a change): a checkpoint like any other.
+    expect(
+      checkStageLoop([stage], "Cut List", [{ path: "cuts.json", sizeBytes: 600, checks: [] }], 5, false),
+    ).toBeNull();
     expect(checkStageLoop([stage], "new stage", stage.files, 0, true)).toContain("already verified in this turn");
     const withExec: RunStage = { ...stage, executedAt: 3 };
     expect(checkStageLoop([withExec], "another name", stage.files, 3, false)).toContain("Nothing new");
@@ -889,6 +927,125 @@ describe("server verification and end-to-end stage runs", () => {
     // The mid-run steering message reaches the new session's first turn (both in handoff request and trigger).
     const combinedNewPrompt = `${seen[1]?.handoff ?? ""}\n${seen[1]?.trigger ?? ""}`;
     expect(combinedNewPrompt).toContain("muda a trilha para jazz calmo");
+  });
+
+  test("edge case: the new session reads what was agreed before the request, and that its closing words went unread", async () => {
+    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
+    f = await setup({
+      toolSources: [
+        {
+          name: "stages-wrapper",
+          async tools(ctx) {
+            if (!computer.current) return [];
+            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
+          },
+        },
+      ],
+    });
+    const fx = f;
+    const machineId = await cliAgent(fx);
+    computer.current = makeFakeComputer(fx.org.id);
+    computer.current.state.files.set("out/s1.json", JSON.stringify({ ready: true }));
+
+    const { brain, seen } = scriptedCli(async function* (n, turn) {
+      if (n > 0) {
+        yield { type: "done", text: "Video entregue." };
+        return;
+      }
+      const st = await executeToolForRun(
+        fx.jobDeps,
+        { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId },
+        {
+          id: "c-st",
+          name: FINISH_STAGE_TOOL,
+          input: { stage: "stage 1", facts: ["done"], files: [{ path: "out/s1.json", json: true }], next: "stage 2" },
+        },
+      );
+      yield { type: "tool_call", id: "c-st", name: FINISH_STAGE_TOOL, input: {}, executed: st };
+      yield { type: "usage", input: 95_000, output: 10, source: "plan", calls: 2, maxContext: 95_000 };
+      yield { type: "done", text: "A fonte do titulo ficou em falta." };
+    });
+    const handlers = createJobHandlers({
+      ...fx.jobDeps,
+      brains: { claude_code: () => brain },
+      machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
+    });
+    await post(fx, "o video tem que abrir com a cena da praia");
+    await post(fx, "@dev pode fazer");
+    await drainOutbox(fx.db, handlers);
+
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.session?.startReason).toBe("stage-complete");
+    expect(seen[1]?.handoff).toContain("pode fazer");
+    expect(seen[1]?.handoff).toContain("abrir com a cena da praia");
+    expect(seen[1]?.trigger).toContain("A fonte do titulo ficou em falta.");
+    expect(seen[1]?.trigger).toContain("nobody has read it");
+    const said = await fx.db
+      .select({ body: schema.messages.body })
+      .from(schema.messages)
+      .where(and(eq(schema.messages.orgId, fx.org.id), eq(schema.messages.authorType, "agent")));
+    expect(said.map((m) => m.body)).toEqual(["Video entregue."]);
+  });
+
+  test("edge case: a session lost after a stage goes on in a new one that still reads the finished stages", async () => {
+    const computer = { current: null as ReturnType<typeof makeFakeComputer> | null };
+    f = await setup({
+      toolSources: [
+        {
+          name: "stages-wrapper",
+          async tools(ctx) {
+            if (!computer.current) return [];
+            return createStageToolSource({ db: ctx.db, machines: { hub: computer.current.hub } }).tools(ctx);
+          },
+        },
+      ],
+    });
+    const fx = f;
+    const machineId = await cliAgent(fx);
+    computer.current = makeFakeComputer(fx.org.id);
+    computer.current.state.files.set("out/s1.json", JSON.stringify({ ready: true }));
+
+    const { brain, seen } = scriptedCli(async function* (n, turn) {
+      if (n === 0) {
+        const st = await executeToolForRun(
+          fx.jobDeps,
+          { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId },
+          {
+            id: "c-st",
+            name: FINISH_STAGE_TOOL,
+            input: {
+              stage: "stage 1",
+              facts: ["the hook is take 7"],
+              files: [{ path: "out/s1.json", json: true }],
+              next: "stage 2",
+            },
+          },
+        );
+        yield { type: "tool_call", id: "c-st", name: FINISH_STAGE_TOOL, input: {}, executed: st };
+        yield { type: "usage", input: 50_000, output: 10, source: "plan", calls: 2, maxContext: 50_000 };
+        yield { type: "done", text: "" };
+        return;
+      }
+      if (n === 1) {
+        yield { type: "error", code: "session_not_found", message: "No conversation found", retryable: false };
+        return;
+      }
+      yield { type: "done", text: "Pronto." };
+    });
+    const handlers = createJobHandlers({
+      ...fx.jobDeps,
+      brains: { claude_code: () => brain },
+      machines: { status: async (id) => statusOf(id, { orgId: fx.org.id }) },
+    });
+    await post(fx, "@dev monta o video");
+    await drainOutbox(fx.db, handlers);
+
+    expect(seen).toHaveLength(3);
+    expect(seen[1]?.session?.id).toBe(seen[0]?.session?.id ?? "");
+    expect(seen[2]?.session?.id).not.toBe(seen[0]?.session?.id);
+    expect(seen[2]?.handoff).toContain("the hook is take 7");
+    expect(seen[2]?.handoff).toContain("out/s1.json");
+    expect(seen[2]?.trigger).toContain("stage 2");
   });
 
   test("edge case: no rotation while waiting on an approval, question, or secret", async () => {

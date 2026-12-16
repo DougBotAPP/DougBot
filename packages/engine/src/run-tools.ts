@@ -181,7 +181,7 @@ export interface ToolSideEffects {
   pick?: string;
   /** What it aims at and how it will know it's done (`set_goal`, docs/adr/doug-0042-goal-of-the-work.md). */
   goal?: RunGoal;
-  /** Verified stage completed in this turn (`finish_stage`, docs/adr/doug-0196-stage-checkpoints-and-session-rotation.md). */
+  /** Verified stage completed in this turn (`finish_stage`, docs/adr/doug-0198-stage-checkpoints-and-session-rotation.md). */
   stageFinished?: RunStage;
   /**
    * Sites whose pages hid instructions for AI agents (ADR 0117, addendum), for the line under the next reply
@@ -468,7 +468,7 @@ async function recordBridgeEffects(
   const effects: ToolSideEffects = {};
   absorbBrowserCall(effects, call, outcome.type === "result" && outcome.output.isError === true);
   const update = outcome.type === "result" ? absorbToolData(effects, outcome.output.data) : null;
-  // Its line on the way (`say_now`, ADR 0207) and stage checkpointing (`finish_stage`, doug-0196) are not counted as work done.
+  // Its line on the way (`say_now`, ADR 0207) and stage checkpointing (`finish_stage`, doug-0198) are not counted as work done.
   const executed = outcome.type === "result" && !isSayNow(call.name) && !isFinishStage(call.name) ? 1 : 0;
   if (!hasEffects(effects) && executed === 0) return;
   await deps.db.transaction(async (tx) => {
