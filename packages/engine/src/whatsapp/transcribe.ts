@@ -4,6 +4,7 @@ import { markOrgResource } from "../cache";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import {
   accountToken,
+  automaticChatMessages,
   gatewayForAccount,
   gatewayOrNull,
   publishWhatsAppChanged,
@@ -81,7 +82,7 @@ export async function hearWhatsAppAudio(
       .from(messages)
       .where(
         and(
-          eq(messages.chatId, chat.id),
+          automaticChatMessages(chat.id),
           eq(messages.fromMe, false),
           eq(messages.kind, "audio"),
           eq(messages.body, ""),

@@ -961,6 +961,8 @@ export const enBoot = {
       wasDue: "Was due {{when}}",
       /** A task under way: when it is due ("today", "tomorrow", "Friday 20"). */
       due: "Due {{when}}",
+      /** What a routine found: by when a person has to deal with it. */
+      by: "By {{when}}",
       todayShort: "today",
       tomorrowShort: "tomorrow",
       nowCount_one: "{{count}} now",

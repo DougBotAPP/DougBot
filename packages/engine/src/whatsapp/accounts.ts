@@ -22,6 +22,7 @@ import { createWhatsAppFileCache, type WhatsAppFileCache } from "./file-cache";
 import { buildPixPayload } from "./pix";
 import { enqueueWhatsAppSend } from "./send-queue";
 import { isAccountAvailableToOrg, listSharedWhatsAppAccountsForOrg, sharedOrgIdsByAccount } from "./shared";
+import { mayUseVoice } from "./voices";
 
 /**
  * WhatsApp numbers of a workspace. Who may do what:
@@ -139,6 +140,7 @@ export interface WhatsAppAccountView {
   unreadCount: number;
   needsPersonCount: number;
   suggestionsCount: number;
+  ignoredCount: number;
   /** Whether the asker may read and answer its conversations. */
   mine: boolean;
   /** Whether the asker may change or remove it. */
@@ -220,6 +222,30 @@ export function inSendTurn<T>(account: Pick<WhatsAppAccountRow, "id">, to: strin
   return enqueueWhatsAppSend(`${account.id}:${bareJid(to)}`, task);
 }
 
+/** Use local arrival time. A delayed job or a batch of unanswered messages must not replay ignored requests. */
+export function automaticChatMessages(chatId: string) {
+  const { whatsappChats: chats, whatsappMessages: messages } = schema;
+  return and(
+    eq(messages.chatId, chatId),
+    sql`${messages.createdAt} > (select coalesce(${chats.restoredAt}, '-infinity'::timestamptz)
+      from ${chats} where ${chats.id} = ${chatId} and not ${chats.ignored})`,
+  );
+}
+
+/** An automatic reply can wait behind another send, or take time to prepare. Recheck before it leaves. */
+export function inReplyTurn<T>(
+  db: Database,
+  account: Pick<WhatsAppAccountRow, "id">,
+  chat: Pick<typeof schema.whatsappChats.$inferSelect, "id" | "jid">,
+  task: () => Promise<T>,
+): Promise<T | null> {
+  return inSendTurn(account, chat.jid, async () => {
+    const chats = schema.whatsappChats;
+    const [current] = await db.select({ ignored: chats.ignored }).from(chats).where(eq(chats.id, chat.id));
+    return current && !current.ignored ? task() : null;
+  });
+}
+
 const tokenAad = (orgId: string, id: string) => `whatsapp:${orgId}:${id}`;
 export const hookHash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
@@ -232,7 +258,7 @@ export function accountToken(deps: Pick<WhatsAppDeps, "keyWrappers">, row: Whats
   );
 }
 
-type Waiting = { unread: number; needsPerson: number; suggestions: number };
+type Waiting = { unread: number; needsPerson: number; suggestions: number; ignored: number };
 
 /** What waits in each number's conversations. */
 async function waitingOf(db: Database, accountIds: string[]) {
@@ -241,9 +267,10 @@ async function waitingOf(db: Database, accountIds: string[]) {
     ? await db
         .select({
           accountId: chats.accountId,
-          unread: sql<number>`coalesce(sum(${chats.unread}), 0)::int`,
-          needsPerson: sql<number>`(count(*) filter (where ${chats.needsPerson}))::int`,
-          suggestions: sql<number>`(count(*) filter (where ${chats.suggestion} is not null))::int`,
+          unread: sql<number>`coalesce(sum(${chats.unread}) filter (where not ${chats.ignored}), 0)::int`,
+          needsPerson: sql<number>`(count(*) filter (where not ${chats.ignored} and ${chats.needsPerson}))::int`,
+          suggestions: sql<number>`(count(*) filter (where not ${chats.ignored} and ${chats.suggestion} is not null))::int`,
+          ignored: sql<number>`(count(*) filter (where ${chats.ignored}))::int`,
         })
         .from(chats)
         .where(inArray(chats.accountId, accountIds))
@@ -292,6 +319,7 @@ function view(
     kanbanBoardId: isShared ? null : (row.kanbanBoardId ?? null),
     unreadCount: !isShared && mine ? (waiting?.unread ?? 0) : 0,
     needsPersonCount: !isShared && mine ? (waiting?.needsPerson ?? 0) : 0,
+    ignoredCount: !isShared && mine ? (waiting?.ignored ?? 0) : 0,
     suggestionsCount: !isShared && mine ? (waiting?.suggestions ?? 0) : 0,
     mine,
     manage: isShared ? false : manage,
@@ -576,7 +604,7 @@ export async function reconnectWhatsAppAccount(deps: WhatsAppDeps, userId: strin
 
 /** Its name, its people (members of the workspace) and the agent that answers it (null: nobody but people). */
 export async function updateWhatsAppAccount(
-  deps: Pick<WhatsAppDeps, "db" | "pubsub">,
+  deps: Pick<WhatsAppDeps, "db" | "pubsub" | "voiceOut">,
   userId: string,
   orgId: string,
   accountId: string,
@@ -689,6 +717,10 @@ export async function updateWhatsAppAccount(
     }
     if (style.voice !== undefined) {
       if (style.voice !== null && !isVoiceOutId(style.voice)) throw new ValidationError("Not a voice");
+      // Saving the rest of the settings sends the voice back as it was: only a new one is checked.
+      if (style.voice && style.voice !== current.agentVoice && deps.voiceOut) {
+        if (!(await mayUseVoice(deps, orgId, style.voice))) throw new ValidationError("Not a voice");
+      }
       set.agentVoice = style.voice;
     }
     if (style.pace !== undefined) {

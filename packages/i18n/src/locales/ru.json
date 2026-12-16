@@ -955,6 +955,7 @@
       "tomorrow": "Завтра · {{day}}",
       "wasDue": "Срок был {{when}}",
       "due": "Срок {{when}}",
+      "by": "Срок: {{when}}",
       "todayShort": "сегодня",
       "tomorrowShort": "завтра",
       "nowCount_one": "{{count}} сейчас",

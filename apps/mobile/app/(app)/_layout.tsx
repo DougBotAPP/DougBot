@@ -300,6 +300,8 @@ function AppStack() {
         options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }}
       />
       <Stack.Screen name="approval/[id]" options={approvalSheet} />
+      {/* A routine's alert with no message to open (docs/adr/doug-0165-routine-alerts.md): as tall as its words. */}
+      <Stack.Screen name="alert/[id]" options={pushSheet} />
       <Stack.Screen name="approval-details/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="approval-text/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="join-requests" options={requestsSheet} />
