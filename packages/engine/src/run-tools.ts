@@ -49,8 +49,8 @@ import {
 import { PASS_TOOL } from "./reply-policy";
 import { routineBriefOf } from "./routine-brief";
 import { goalOf, isSetGoal, type RunGoal } from "./run-goal";
-import { isFinishStage, type RunStage, stageFinishedOf } from "./run-stages";
 import { stepResult } from "./run-proof";
+import { isFinishStage, type RunStage, stageFinishedOf } from "./run-stages";
 import type { BridgeIdentity } from "./run-tool-tokens";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { isSayNow, type SaidNow } from "./say-now";

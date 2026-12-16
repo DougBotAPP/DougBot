@@ -460,18 +460,6 @@ import { missStaleRoutineRun, routineRunWaitingForComputer, routineRunWaitingFor
 import { closeRoutineRun, type RoutineRunEnd, recordRoutineReportMessage, routineFailureEnd } from "./routine-ledger";
 import { type RunGoal, SET_GOAL_TOOL } from "./run-goal";
 import {
-  buildStageHandoffPacket,
-  FINISH_STAGE_TOOL,
-  hasPendingWaits,
-  isFinishStage,
-  type PendingStageTransition,
-  type RunStage,
-  STAGES_MAX_PER_RUN,
-  stageRotatedTriggerPrompt,
-  stageSameSessionPrompt,
-  stagesOf,
-} from "./run-stages";
-import {
   personAmong,
   type ReleaseReason,
   releaseHeldInbox,
@@ -484,6 +472,18 @@ import {
 import { keepRunPlan } from "./run-plan";
 import { type ProofMark, proofLines, runProof } from "./run-proof";
 import { deliverNoticeToRun } from "./run-resume";
+import {
+  buildStageHandoffPacket,
+  FINISH_STAGE_TOOL,
+  hasPendingWaits,
+  isFinishStage,
+  type PendingStageTransition,
+  type RunStage,
+  STAGES_MAX_PER_RUN,
+  stageRotatedTriggerPrompt,
+  stageSameSessionPrompt,
+  stagesOf,
+} from "./run-stages";
 import { issueRunToolToken, revokeRunToolTokens } from "./run-tool-tokens";
 import {
   type ArtifactLink,
@@ -7560,7 +7560,8 @@ async function executeRunInner(
           transcript.pendingStage.targetSessionId === turnPlan.session?.id;
         // A conversation's session replaced at its cap (doug-0068 addendum 2026-12-06): the handoff adds the
         // conversation's summary and the work in progress here.
-        const sessionCap = !stageComplete && turnPlan.kind !== "model" && turnPlan.session?.startReason === "session-cap";
+        const sessionCap =
+          !stageComplete && turnPlan.kind !== "model" && turnPlan.session?.startReason === "session-cap";
         const builtHandoff = stageComplete
           ? buildStageHandoffPacket({
               originalRequest: transcript.request ?? triggerMessage?.body ?? triggerText,
@@ -7690,7 +7691,11 @@ async function executeRunInner(
                   cacheWriteTokens: u.cacheWrite ?? 0,
                 }),
               );
-              if (typeof u.lastContextTokens === "number" && Number.isFinite(u.lastContextTokens) && u.lastContextTokens > 0) {
+              if (
+                typeof u.lastContextTokens === "number" &&
+                Number.isFinite(u.lastContextTokens) &&
+                u.lastContextTokens > 0
+              ) {
                 turnLastContextTokens = Math.max(turnLastContextTokens ?? 0, u.lastContextTokens);
               }
               if (activeSessionId) {
@@ -9054,11 +9059,7 @@ async function executeRunInner(
           if (shouldRotate && currentSession) {
             const oldSessionId = currentSession.id;
             const conversation = replyThreadId ?? run.channelId;
-            const freshId = brainSessionId(
-              agent.id,
-              `${conversation}:${run.id}:stage:${stages.length}`,
-              turnPlan.kind,
-            );
+            const freshId = brainSessionId(agent.id, `${conversation}:${run.id}:stage:${stages.length}`, turnPlan.kind);
             transcript.pendingStage = {
               stageIndex: stages.length - 1,
               stage: finishedStage.stage,

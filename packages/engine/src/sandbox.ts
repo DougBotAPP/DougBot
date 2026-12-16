@@ -1,4 +1,10 @@
-import { ACCESS_PROTOCOL, AGENT_FOLDERS_PROTOCOL, type PubSub, type SandboxProvider, workspacePath } from "@dougbot/adapters";
+import {
+  ACCESS_PROTOCOL,
+  AGENT_FOLDERS_PROTOCOL,
+  type PubSub,
+  type SandboxProvider,
+  workspacePath,
+} from "@dougbot/adapters";
 import { type Database, eq, schema } from "@dougbot/db";
 import { getAgent, getAgentCached } from "./agents";
 import { managesAgent } from "./audience";
@@ -8,8 +14,8 @@ import type { WorkspaceComputer } from "./context";
 import { checkDeviceUse, noteDeviceInUse, pickDevice, seenAgo, waitHint, workspaceDevices } from "./device-resolve";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { cutText, cutTextEnd } from "./format";
-import { computerBackSoon, type MachineCaller } from "./machine-hub";
 import { fullMachinePath } from "./machine-access";
+import { computerBackSoon, type MachineCaller } from "./machine-hub";
 import { createMachineSandboxProvider } from "./machine-provider";
 import { computerPreparing } from "./machine-provisioning";
 import {

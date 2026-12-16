@@ -189,13 +189,11 @@ export function parseStageInput(raw: unknown): { ok: true; value: StageInput } |
     seenPaths.add(path);
 
     const json = f.json === true ? true : undefined;
-    const durationSeconds =
-      f.duration_seconds !== undefined ? positiveNumber(f.duration_seconds, 86_400) : undefined;
+    const durationSeconds = f.duration_seconds !== undefined ? positiveNumber(f.duration_seconds, 86_400) : undefined;
     if (f.duration_seconds !== undefined && durationSeconds === undefined) {
       return { ok: false, error: `Invalid duration_seconds for ${path}.` };
     }
-    const toleranceSeconds =
-      f.tolerance_seconds !== undefined ? positiveNumber(f.tolerance_seconds, 3_600) : undefined;
+    const toleranceSeconds = f.tolerance_seconds !== undefined ? positiveNumber(f.tolerance_seconds, 3_600) : undefined;
     if (f.tolerance_seconds !== undefined && toleranceSeconds === undefined) {
       return { ok: false, error: `Invalid tolerance_seconds for ${path}.` };
     }
@@ -485,7 +483,10 @@ export async function verifyStageOnComputer(
   const deadlineMs = Date.now() + (options.timeoutMs ?? STAGE_VERIFY_TOTAL_TIMEOUT_MS);
   const os = info.kind === "machine" ? info.os : "linux";
   const secretPaths = await secretFilePaths(ctx.db, ctx.orgId, ctx.agentId, computer.machineId).catch(() => []);
-  const durationCache = new Map<string, { ok: true; seconds: number } | { ok: false; unverifiable: boolean; reason: string }>();
+  const durationCache = new Map<
+    string,
+    { ok: true; seconds: number } | { ok: false; unverifiable: boolean; reason: string }
+  >();
 
   const resolvePermitted = (raw: string): string => {
     const resolved = toolPath(raw, info, false);
@@ -512,7 +513,11 @@ export async function verifyStageOnComputer(
           return { ok: true, sizeBytes: 5 * 1024 * 1024 };
         }
         const unv = isUnverifiableError(error);
-        return { ok: false, unverifiable: unv !== null, reason: unv ?? (error instanceof Error ? error.message : String(error)) };
+        return {
+          ok: false,
+          unverifiable: unv !== null,
+          reason: unv ?? (error instanceof Error ? error.message : String(error)),
+        };
       }
     }
     try {
@@ -530,7 +535,11 @@ export async function verifyStageOnComputer(
       }
       const sizeBytes = Number(r.stdout.trim());
       if (!Number.isFinite(sizeBytes) || sizeBytes < 0) {
-        return { ok: false, unverifiable: true, reason: `could not read file size (got "${cutText(r.stdout.trim(), 60)}")` };
+        return {
+          ok: false,
+          unverifiable: true,
+          reason: `could not read file size (got "${cutText(r.stdout.trim(), 60)}")`,
+        };
       }
       if (sizeBytes === 0) {
         return { ok: false, unverifiable: false, reason: "file is empty (0 bytes)" };
@@ -573,12 +582,20 @@ export async function verifyStageOnComputer(
     if (cached) return cached;
     const timeoutSeconds = remainingSeconds(deadlineMs);
     if (timeoutSeconds <= 0) {
-      const res = { ok: false as const, unverifiable: true, reason: "ffprobe timed out (verification deadline exceeded)" };
+      const res = {
+        ok: false as const,
+        unverifiable: true,
+        reason: "ffprobe timed out (verification deadline exceeded)",
+      };
       durationCache.set(resolvedPath, res);
       return res;
     }
     if (os === "windows") {
-      const res = { ok: false as const, unverifiable: true, reason: "ffprobe verification is not supported on Windows runners" };
+      const res = {
+        ok: false as const,
+        unverifiable: true,
+        reason: "ffprobe verification is not supported on Windows runners",
+      };
       durationCache.set(resolvedPath, res);
       return res;
     }
@@ -803,7 +820,11 @@ export async function verifyStageOnComputer(
       }
       const lower = resolved.toLowerCase();
       const trimmed = fileText.trimStart();
-      const isSubtitle = lower.endsWith(".srt") || lower.endsWith(".vtt") || trimmed.startsWith("WEBVTT") || (!lower.endsWith(".json") && !file.json && fileText.includes("-->"));
+      const isSubtitle =
+        lower.endsWith(".srt") ||
+        lower.endsWith(".vtt") ||
+        trimmed.startsWith("WEBVTT") ||
+        (!lower.endsWith(".json") && !file.json && fileText.includes("-->"));
       let spans: TimecodeSpan[];
       if (isSubtitle) {
         spans = parseSrtVttTimecodes(fileText);
@@ -836,7 +857,9 @@ export async function verifyStageOnComputer(
         });
         continue;
       }
-      checks.push(`timecodes (${checked.count} spans, max ${checked.maxEnd.toFixed(2)}s <= ${probed.seconds.toFixed(2)}s)`);
+      checks.push(
+        `timecodes (${checked.count} spans, max ${checked.maxEnd.toFixed(2)}s <= ${probed.seconds.toFixed(2)}s)`,
+      );
     }
 
     outcomes.push({ path: resolved, status: "passed", sizeBytes, checks });
@@ -942,7 +965,12 @@ export function buildStageHandoffPacket(params: {
     const compact = params.stages.map((s, i) => {
       const name = scrubSignIns(maskCredentials(s.stage), "••••").text;
       const files = s.files.map((f) => `  - ${scrubSignIns(maskCredentials(f.path), "••••").text}`);
-      return [`Stage ${i + 1}: ${name}`, "Facts: (earlier facts omitted for budget; read files on disk)", "Verified files:", ...files].join("\n");
+      return [
+        `Stage ${i + 1}: ${name}`,
+        "Facts: (earlier facts omitted for budget; read files on disk)",
+        "Verified files:",
+        ...files,
+      ].join("\n");
     });
     const out = [...compact];
     let used = out.reduce((n, s) => n + s.length + 2, 0);
@@ -1069,7 +1097,11 @@ export async function hasPendingWaits(db: ToolContext["db"], orgId: string, runI
   return Boolean(handoff);
 }
 
-async function isEligibleForStages(ctx: ToolContext): Promise<{ ok: true; executedCalls: number; stages: RunStage[]; hasPendingInTurn: boolean } | { ok: false; reason: string }> {
+async function isEligibleForStages(
+  ctx: ToolContext,
+): Promise<
+  { ok: true; executedCalls: number; stages: RunStage[]; hasPendingInTurn: boolean } | { ok: false; reason: string }
+> {
   if (!ctx.runId || ctx.background || ctx.bridge?.taskId) {
     return { ok: false, reason: "finish_stage is only available in interactive computer CLI runs." };
   }
@@ -1154,8 +1186,18 @@ export function createStageToolSource(deps: SandboxDeps): ToolSource {
             properties: {
               path: { type: "string", minLength: 1, maxLength: STAGE_PATH_MAX },
               json: { type: "boolean", description: "Verify valid JSON." },
-              duration_seconds: { type: "number", minimum: 0.01, maximum: 86_400, description: "Expected duration (ffprobe)." },
-              tolerance_seconds: { type: "number", minimum: 0.01, maximum: 3_600, description: "Allowed delta in seconds (default 2)." },
+              duration_seconds: {
+                type: "number",
+                minimum: 0.01,
+                maximum: 86_400,
+                description: "Expected duration (ffprobe).",
+              },
+              tolerance_seconds: {
+                type: "number",
+                minimum: 0.01,
+                maximum: 3_600,
+                description: "Allowed delta in seconds (default 2).",
+              },
               timecodes_for: {
                 type: "string",
                 minLength: 1,

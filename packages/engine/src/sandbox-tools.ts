@@ -19,7 +19,6 @@ import {
   type TaskExecutor,
   VAULT_PROTOCOL,
   vaultAad,
-  workspacePath,
 } from "@dougbot/adapters";
 import { and, eq, isNull, schema } from "@dougbot/db";
 import { ADMIN_DOOR, ADMIN_DOOR_MISSING, ADMIN_TOOL, adminDoorMissing, adminTicket } from "./admin-commands";
@@ -57,7 +56,7 @@ import { copyToComputer } from "./file-pulls";
 import { readForModel } from "./file-reader";
 import { cutText, formatBytes, textOfBytes } from "./format";
 import { mergeReposOfCall } from "./git/repos";
-import { fullMachinePath, pathInOwnFolder, requestFolderAccess } from "./machine-access";
+import { pathInOwnFolder, requestFolderAccess } from "./machine-access";
 import {
   HOLD_MAX_MS,
   type HoldRow,
@@ -121,7 +120,9 @@ import {
   truncateOutput,
   withSandbox,
 } from "./sandbox";
+
 export { shellQuote, toolPath };
+
 import { friendlyLabel, requestSecretTool } from "./secret-request-tool";
 import { MAKE_KEY_TOOL, REQUEST_SECRET_TOOL, secretFilePaths } from "./secrets";
 import { agentSkillByName, type SkillDeps, skillFilesOf, skillFilesOver, skillFolderFiles } from "./skills";

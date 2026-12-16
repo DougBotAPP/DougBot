@@ -5,8 +5,8 @@ import {
   absorbToolData,
   bridgeToolsFor,
   buildStageHandoffPacket,
-  checkStageLoop,
   CONVERSATION_SESSION_CAP,
+  checkStageLoop,
   createAgent,
   createGoalToolSource,
   createJobHandlers,
@@ -39,7 +39,6 @@ import {
   STAGE_REQUEST_MAX_CHARS,
   STAGES_MAX_PER_RUN,
   stageFinishedOf,
-  type ToolContext,
   type ToolSideEffects,
   validateTimecodes,
 } from "../src";
@@ -105,16 +104,17 @@ function makeFakeComputer(
       _machineId: string,
       request: Extract<MachineRequest, { op: Op }>,
     ): Promise<MachineReplies[Op]> {
-      if (request.op === "read") {
-        const entry = state.files.get(request.path);
+      const req = request as MachineRequest;
+      if (req.op === "read") {
+        const entry = state.files.get(req.path);
         if (entry === undefined) return { base64: null } as MachineReplies[Op];
         const buf = typeof entry === "string" ? Buffer.from(entry, "utf8") : Buffer.from(entry);
         return { base64: buf.toString("base64") } as MachineReplies[Op];
       }
-      if (request.op === "exec") {
-        state.execCommands.push(request.command);
-        const target = unquoteLastArg(request.command);
-        if (request.command.startsWith("test -f ")) {
+      if (req.op === "exec") {
+        state.execCommands.push(req.command);
+        const target = unquoteLastArg(req.command);
+        if (req.command.startsWith("test -f ")) {
           const mediaSize = state.mediaSizes.get(target);
           if (mediaSize !== undefined) {
             return { exitCode: 0, stdout: `${mediaSize}\n`, stderr: "", timedOut: false } as MachineReplies[Op];
@@ -126,7 +126,7 @@ function makeFakeComputer(
           const size = typeof entry === "string" ? Buffer.byteLength(entry, "utf8") : entry.byteLength;
           return { exitCode: 0, stdout: `${size}\n`, stderr: "", timedOut: false } as MachineReplies[Op];
         }
-        if (request.command.startsWith("ffprobe ")) {
+        if (req.command.startsWith("ffprobe ")) {
           if (state.ffprobeTimeout) {
             return { exitCode: 124, stdout: "", stderr: "", timedOut: true } as MachineReplies[Op];
           }
@@ -140,7 +140,12 @@ function makeFakeComputer(
           }
           const dur = state.mediaDurations.get(target);
           if (dur === undefined) {
-            return { exitCode: 1, stdout: "", stderr: "Invalid data found when processing input\n", timedOut: false } as MachineReplies[Op];
+            return {
+              exitCode: 1,
+              stdout: "",
+              stderr: "Invalid data found when processing input\n",
+              timedOut: false,
+            } as MachineReplies[Op];
           }
           return { exitCode: 0, stdout: `${dur}\n`, stderr: "", timedOut: false } as MachineReplies[Op];
         }
@@ -175,8 +180,12 @@ describe("pure stage parsing, bounds, timecodes, and handoff packet", () => {
     expect(res.value.files.length).toBe(STAGE_FILES_MAX);
     expect(res.value.next).toBe("Render final cut");
 
-    expect(parseStageInput({ stage: "s1", facts: ["ok"], files: [{ path: "bad\npath.json" }], next: "n" }).ok).toBe(false);
-    expect(parseStageInput({ stage: "s1", facts: ["ok"], files: [{ path: "bad\0path.json" }], next: "n" }).ok).toBe(false);
+    expect(parseStageInput({ stage: "s1", facts: ["ok"], files: [{ path: "bad\npath.json" }], next: "n" }).ok).toBe(
+      false,
+    );
+    expect(parseStageInput({ stage: "s1", facts: ["ok"], files: [{ path: "bad\0path.json" }], next: "n" }).ok).toBe(
+      false,
+    );
     expect(parseStageInput({ stage: "", facts: ["ok"], files: [{ path: "a.json" }], next: "n" }).ok).toBe(false);
     expect(parseStageInput({ stage: "s1", facts: [], files: [{ path: "a.json" }], next: "n" }).ok).toBe(false);
     expect(parseStageInput({ stage: "s1", facts: ["ok"], files: [], next: "n" }).ok).toBe(false);
@@ -246,10 +255,10 @@ describe("pure stage parsing, bounds, timecodes, and handoff packet", () => {
       triggerMessageId: "msg-trigger-123",
       goal: { goal: "Produce 10-minute video", doneWhen: ["final.mp4 uploaded", "audio synced"] },
       stages,
-      next: stages[0]!.next,
+      next: stages[0]?.next ?? "Build cut list",
     });
     expect(packet.text.length).toBeLessThanOrEqual(STAGE_PACKET_MAX_CHARS);
-    expect(packet.text).toContain("history_read with messageId \"msg-trigger-123\"");
+    expect(packet.text).toContain('history_read with messageId "msg-trigger-123"');
     expect(packet.text).toContain("Start of request");
     expect(packet.text).toContain("end of request");
     expect(packet.text).toContain("Produce 10-minute video");
@@ -413,10 +422,7 @@ describe("server verification and end-to-end stage runs", () => {
     expect(badDur.content).toContain("60s");
 
     // 6. Timecodes exceeding media duration fail with measured values.
-    state.files.set(
-      "work/subs.srt",
-      "1\n00:00:00,000 --> 00:00:50,000\nToo long for 42.5s video\n",
-    );
+    state.files.set("work/subs.srt", "1\n00:00:00,000 --> 00:00:50,000\nToo long for 42.5s video\n");
     const badTc = await callStage({
       stage: "s1",
       facts: ["done"],
@@ -471,7 +477,12 @@ describe("server verification and end-to-end stage runs", () => {
     state.mediaDurations.set(trickyPath, 42.5);
     state.files.set(
       "work/cuts.json",
-      JSON.stringify({ cuts: [{ start: 0, end: 15 }, { start: 15, end: 40 }] }),
+      JSON.stringify({
+        cuts: [
+          { start: 0, end: 15 },
+          { start: 15, end: 40 },
+        ],
+      }),
     );
     state.execCommands.length = 0;
     const passed = await callStage({
@@ -517,11 +528,21 @@ describe("server verification and end-to-end stage runs", () => {
     state.mediaDurations.set("video/raw.mp4", 600);
     state.files.set(
       "video/transcript.json",
-      JSON.stringify({ segments: [{ start: 0, end: 180, text: "Intro" }, { start: 180, end: 590, text: "Main" }] }),
+      JSON.stringify({
+        segments: [
+          { start: 0, end: 180, text: "Intro" },
+          { start: 180, end: 590, text: "Main" },
+        ],
+      }),
     );
     state.files.set(
       "video/cuts.json",
-      JSON.stringify({ cuts: [{ start: 10, end: 120 }, { start: 200, end: 420 }] }),
+      JSON.stringify({
+        cuts: [
+          { start: 10, end: 120 },
+          { start: 200, end: 420 },
+        ],
+      }),
     );
     state.mediaSizes.set("video/final.mp4", 45_000_000);
     state.mediaDurations.set("video/final.mp4", 330);
@@ -536,7 +557,13 @@ describe("server verification and end-to-end stage runs", () => {
           input: { goal: "Edit 10-minute raw footage into 5m30s final cut", done_when: ["final.mp4 rendered at 330s"] },
         });
         yield { type: "tool_call", id: "c-goal", name: SET_GOAL_TOOL, input: {}, executed: goalRes };
-        yield { type: "tool_call", id: "c-bash-1", name: "Bash", input: { command: "whisper raw.mp4" }, executed: { content: "ok" } };
+        yield {
+          type: "tool_call",
+          id: "c-bash-1",
+          name: "Bash",
+          input: { command: "whisper raw.mp4" },
+          executed: { content: "ok" },
+        };
         const st1 = await executeToolForRun(fx.jobDeps, id, {
           id: "c-st1",
           name: FINISH_STAGE_TOOL,
@@ -549,12 +576,25 @@ describe("server verification and end-to-end stage runs", () => {
         });
         expect(st1.isError).toBeFalsy();
         yield { type: "tool_call", id: "c-st1", name: FINISH_STAGE_TOOL, input: {}, executed: st1 };
-        yield { type: "usage", input: 180_000, output: 200, source: "plan", calls: 3, maxContext: CONVERSATION_SESSION_CAP + 12_000 };
+        yield {
+          type: "usage",
+          input: 180_000,
+          output: 200,
+          source: "plan",
+          calls: 3,
+          maxContext: CONVERSATION_SESSION_CAP + 12_000,
+        };
         yield { type: "done", text: "" };
         return;
       }
       if (n === 1) {
-        yield { type: "tool_call", id: "c-bash-2", name: "Bash", input: { command: "python cut.py" }, executed: { content: "ok" } };
+        yield {
+          type: "tool_call",
+          id: "c-bash-2",
+          name: "Bash",
+          input: { command: "python cut.py" },
+          executed: { content: "ok" },
+        };
         const st2 = await executeToolForRun(fx.jobDeps, id, {
           id: "c-st2",
           name: FINISH_STAGE_TOOL,
@@ -567,12 +607,25 @@ describe("server verification and end-to-end stage runs", () => {
         });
         expect(st2.isError).toBeFalsy();
         yield { type: "tool_call", id: "c-st2", name: FINISH_STAGE_TOOL, input: {}, executed: st2 };
-        yield { type: "usage", input: 190_000, output: 180, source: "plan", calls: 3, maxContext: CONVERSATION_SESSION_CAP + 15_000 };
+        yield {
+          type: "usage",
+          input: 190_000,
+          output: 180,
+          source: "plan",
+          calls: 3,
+          maxContext: CONVERSATION_SESSION_CAP + 15_000,
+        };
         yield { type: "done", text: "" };
         return;
       }
       if (n === 2) {
-        yield { type: "tool_call", id: "c-bash-3", name: "Bash", input: { command: "ffmpeg -o final.mp4" }, executed: { content: "ok" } };
+        yield {
+          type: "tool_call",
+          id: "c-bash-3",
+          name: "Bash",
+          input: { command: "ffmpeg -o final.mp4" },
+          executed: { content: "ok" },
+        };
         const st3 = await executeToolForRun(fx.jobDeps, id, {
           id: "c-st3",
           name: FINISH_STAGE_TOOL,
@@ -585,7 +638,14 @@ describe("server verification and end-to-end stage runs", () => {
         });
         expect(st3.isError).toBeFalsy();
         yield { type: "tool_call", id: "c-st3", name: FINISH_STAGE_TOOL, input: {}, executed: st3 };
-        yield { type: "usage", input: 175_000, output: 150, source: "plan", calls: 3, maxContext: CONVERSATION_SESSION_CAP + 5_000 };
+        yield {
+          type: "usage",
+          input: 175_000,
+          output: 150,
+          source: "plan",
+          calls: 3,
+          maxContext: CONVERSATION_SESSION_CAP + 5_000,
+        };
         yield { type: "done", text: "" };
         return;
       }
@@ -663,8 +723,8 @@ describe("server verification and end-to-end stage runs", () => {
       .filter((x): x is { from: string; to: string; stage: string } => Boolean(x));
     expect(rotatedSteps).toHaveLength(3);
     expect(rotatedSteps.map((r) => r.stage)).toEqual(["transcription", "cut list", "render"]);
-    expect(rotatedSteps[0]?.from).toBe(ids[0]!);
-    expect(rotatedSteps[0]?.to).toBe(ids[1]!);
+    expect(rotatedSteps[0]?.from).toBe(ids[0] ?? "");
+    expect(rotatedSteps[0]?.to).toBe(ids[1] ?? "");
 
     const handoffReasons = steps
       .map((s) => (s.data as { sessionHandoff?: { reason?: string } }).sessionHandoff?.reason)
@@ -677,7 +737,7 @@ describe("server verification and end-to-end stage runs", () => {
       .select()
       .from(schema.agentCliSessions)
       .where(and(eq(schema.agentCliSessions.orgId, fx.org.id), eq(schema.agentCliSessions.agentId, fx.agent.id)));
-    expect(binding?.sessionId).toBe(ids[3]!);
+    expect(binding?.sessionId).toBe(ids[3] ?? "");
   });
 
   test("below cap or unknown size continues in the SAME session without rotating", async () => {
@@ -718,7 +778,14 @@ describe("server verification and end-to-end stage runs", () => {
           expect(st.isError).toBeFalsy();
           yield { type: "tool_call", id: "c-st", name: FINISH_STAGE_TOOL, input: {}, executed: st };
           if (reportedContext !== null) {
-            yield { type: "usage", input: reportedContext, output: 10, source: "plan", calls: 1, maxContext: reportedContext };
+            yield {
+              type: "usage",
+              input: reportedContext,
+              output: 10,
+              source: "plan",
+              calls: 1,
+              maxContext: reportedContext,
+            };
           }
           yield { type: "done", text: "" };
           return;
@@ -795,7 +862,14 @@ describe("server verification and end-to-end stage runs", () => {
           },
         );
         yield { type: "tool_call", id: "c-st", name: FINISH_STAGE_TOOL, input: {}, executed: st };
-        yield { type: "usage", input: 95_000, output: 10, source: "plan", calls: 2, maxContext: CONVERSATION_SESSION_CAP + 10_000 };
+        yield {
+          type: "usage",
+          input: 95_000,
+          output: 10,
+          source: "plan",
+          calls: 2,
+          maxContext: CONVERSATION_SESSION_CAP + 10_000,
+        };
         yield { type: "done", text: "" };
         return;
       }
@@ -859,7 +933,14 @@ describe("server verification and end-to-end stage runs", () => {
           input: { repo: "acme/app", pr: 7, why: "All checks passed on PR #7 and it is ready to merge into main." },
         });
         yield { type: "tool_call", id: "c-apr", name: "github_merge_pr", input: {}, executed: apr };
-        yield { type: "usage", input: 100_000, output: 10, source: "plan", calls: 2, maxContext: CONVERSATION_SESSION_CAP + 20_000 };
+        yield {
+          type: "usage",
+          input: 100_000,
+          output: 10,
+          source: "plan",
+          calls: 2,
+          maxContext: CONVERSATION_SESSION_CAP + 20_000,
+        };
         yield { type: "done", text: "Pedi aprovação." };
         return;
       }
@@ -875,14 +956,15 @@ describe("server verification and end-to-end stage runs", () => {
     await drainOutbox(fx.db, handlers);
 
     const [pausedRun] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, fx.agent.id));
-    expect(pausedRun?.status).toBe("waiting_approval");
+    if (!pausedRun) throw new Error("pausedRun missing");
+    expect(pausedRun.status).toBe("waiting_approval");
     // Session did NOT rotate while waiting on approval.
-    expect(pausedRun?.brainSessionId).toBe(seen[0]?.session?.id);
+    expect(pausedRun.brainSessionId).toBe(seen[0]?.session?.id ?? null);
 
     // Calling finish_stage directly while a pending approval exists is also refused.
     const refused = await executeToolForRun(
       fx.jobDeps,
-      { orgId: fx.org.id, agentId: fx.agent.id, runId: pausedRun!.id, machineId },
+      { orgId: fx.org.id, agentId: fx.agent.id, runId: pausedRun.id, machineId },
       {
         id: "c-refused",
         name: FINISH_STAGE_TOOL,
@@ -893,7 +975,8 @@ describe("server verification and end-to-end stage runs", () => {
 
     // Approve and resume: goes back to the SAME session (no stale stageFinished rotation).
     const [approval] = await listApprovals(fx.db, fx.owner.id, fx.org.id, { status: "pending" });
-    await decideApproval({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, approval!.id, {
+    if (!approval) throw new Error("approval missing");
+    await decideApproval({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, approval.id, {
       decision: "approve",
     });
     await drainOutbox(fx.db, handlers);
@@ -907,14 +990,15 @@ describe("server verification and end-to-end stage runs", () => {
       .select()
       .from(schema.agentRuns)
       .where(and(eq(schema.agentRuns.orgId, fx.org.id), eq(schema.agentRuns.triggerMessageId, mWait.id)));
+    if (!waitRun) throw new Error("waitRun missing");
     await fx.db
       .update(schema.agentRuns)
       .set({ status: "running", brain: "claude_code" })
-      .where(eq(schema.agentRuns.id, waitRun!.id));
+      .where(eq(schema.agentRuns.id, waitRun.id));
     const callWaitStage = () =>
       executeToolForRun(
         fx.jobDeps,
-        { orgId: fx.org.id, agentId: fx.agent.id, runId: waitRun!.id, machineId },
+        { orgId: fx.org.id, agentId: fx.agent.id, runId: waitRun.id, machineId },
         {
           id: "c-wait",
           name: FINISH_STAGE_TOOL,
@@ -928,7 +1012,7 @@ describe("server verification and end-to-end stage runs", () => {
       .values({
         orgId: fx.org.id,
         agentId: fx.agent.id,
-        runId: waitRun!.id,
+        runId: waitRun.id,
         channelId: fx.general.id,
         toolUseId: "q-wait-1",
         text: "Qual formato prefere?",
@@ -936,8 +1020,9 @@ describe("server verification and end-to-end stage runs", () => {
         expiresAt: new Date(Date.now() + 3_600_000),
       })
       .returning();
+    if (!qRow) throw new Error("qRow missing");
     expect((await callWaitStage()).isError).toBe(true);
-    await fx.db.update(schema.agentQuestions).set({ status: "answered" }).where(eq(schema.agentQuestions.id, qRow!.id));
+    await fx.db.update(schema.agentQuestions).set({ status: "answered" }).where(eq(schema.agentQuestions.id, qRow.id));
 
     // 2. Pending secret request blocks finish_stage.
     const [sRow] = await fx.db
@@ -945,7 +1030,7 @@ describe("server verification and end-to-end stage runs", () => {
       .values({
         orgId: fx.org.id,
         agentId: fx.agent.id,
-        runId: waitRun!.id,
+        runId: waitRun.id,
         channelId: fx.general.id,
         toolUseId: "s-wait-1",
         requestedForUserId: fx.owner.id,
@@ -957,14 +1042,15 @@ describe("server verification and end-to-end stage runs", () => {
         expiresAt: new Date(Date.now() + 3_600_000),
       })
       .returning();
+    if (!sRow) throw new Error("sRow missing");
     expect((await callWaitStage()).isError).toBe(true);
-    await fx.db.update(schema.secretRequests).set({ status: "canceled" }).where(eq(schema.secretRequests.id, sRow!.id));
+    await fx.db.update(schema.secretRequests).set({ status: "canceled" }).where(eq(schema.secretRequests.id, sRow.id));
 
     // 3. In-flight pending tool call on transcript blocks finish_stage.
     await fx.db
       .update(schema.agentRuns)
       .set({ transcript: { pending: { calls: [{ toolUseId: "inflight-1", name: "Bash", input: {} }] } } })
-      .where(eq(schema.agentRuns.id, waitRun!.id));
+      .where(eq(schema.agentRuns.id, waitRun.id));
     expect((await callWaitStage()).isError).toBe(true);
   });
 
@@ -1004,7 +1090,14 @@ describe("server verification and end-to-end stage runs", () => {
           },
         );
         yield { type: "tool_call", id: "c-st", name: FINISH_STAGE_TOOL, input: {}, executed: st };
-        yield { type: "usage", input: 95_000, output: 10, source: "plan", calls: 2, maxContext: CONVERSATION_SESSION_CAP + 10_000 };
+        yield {
+          type: "usage",
+          input: 95_000,
+          output: 10,
+          source: "plan",
+          calls: 2,
+          maxContext: CONVERSATION_SESSION_CAP + 10_000,
+        };
         yield { type: "done", text: "" };
         return;
       }
@@ -1032,14 +1125,14 @@ describe("server verification and end-to-end stage runs", () => {
     if (!run) throw new Error("no run");
 
     // First claim: completes stage 1, rotates to s1, then s1's first turn throws transient error.
-    await expect(executeRun(engineDeps, run.id, {})).rejects.toThrow();
+    await expect(executeRun(engineDeps, run.id, { finalAttempt: false })).rejects.toThrow();
     expect(seen).toHaveLength(2);
     const rotatedSessionId = seen[1]?.session?.id;
     expect(rotatedSessionId).toBeDefined();
     expect(rotatedSessionId).not.toBe(seen[0]?.session?.id);
 
     // Simulate a server restart / job retry re-claiming the run from DB.
-    await executeRun(engineDeps, run.id, {});
+    await executeRun(engineDeps, run.id, { finalAttempt: false });
     expect(seen).toHaveLength(3);
     // Retry runs the SAME rotated session with resume: false and the exact stage handoff packet (neither repeated stage 1 nor skipped stage 2).
     expect(seen[2]?.session?.id).toBe(rotatedSessionId);
@@ -1082,7 +1175,14 @@ describe("server verification and end-to-end stage runs", () => {
           input: { stage: "stage 1", facts: ["done"], files: [{ path: "out/s1.json", json: true }], next: "merge PR" },
         });
         yield { type: "tool_call", id: "c-st", name: FINISH_STAGE_TOOL, input: {}, executed: st };
-        yield { type: "usage", input: 95_000, output: 10, source: "plan", calls: 2, maxContext: CONVERSATION_SESSION_CAP + 10_000 };
+        yield {
+          type: "usage",
+          input: 95_000,
+          output: 10,
+          source: "plan",
+          calls: 2,
+          maxContext: CONVERSATION_SESSION_CAP + 10_000,
+        };
         yield { type: "done", text: "" };
         return;
       }
@@ -1110,7 +1210,8 @@ describe("server verification and end-to-end stage runs", () => {
     await drainOutbox(fx.db, handlers);
 
     const [approval] = await listApprovals(fx.db, fx.owner.id, fx.org.id, { status: "pending" });
-    await decideApproval({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, approval!.id, {
+    if (!approval) throw new Error("approval missing");
+    await decideApproval({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, approval.id, {
       decision: "approve",
     });
     await drainOutbox(fx.db, handlers);
@@ -1257,7 +1358,14 @@ describe("server verification and end-to-end stage runs", () => {
           },
         );
         yield { type: "tool_call", id: "c-st", name: FINISH_STAGE_TOOL, input: {}, executed: st };
-        yield { type: "usage", input: 95_000, output: 10, source: "plan", calls: 1, maxContext: CONVERSATION_SESSION_CAP + 5_000 };
+        yield {
+          type: "usage",
+          input: 95_000,
+          output: 10,
+          source: "plan",
+          calls: 1,
+          maxContext: CONVERSATION_SESSION_CAP + 5_000,
+        };
         // Empty reply after finish_stage!
         yield { type: "done", text: "" };
         return;
@@ -1295,7 +1403,14 @@ describe("server verification and end-to-end stage runs", () => {
         },
       );
       yield { type: "tool_call", id: "c-cap", name: FINISH_STAGE_TOOL, input: {}, executed: st };
-      yield { type: "usage", input: 95_000, output: 10, source: "plan", calls: 1, maxContext: CONVERSATION_SESSION_CAP + 5_000 };
+      yield {
+        type: "usage",
+        input: 95_000,
+        output: 10,
+        source: "plan",
+        calls: 1,
+        maxContext: CONVERSATION_SESSION_CAP + 5_000,
+      };
       yield { type: "done", text: "" };
     });
     const capHandlers = createJobHandlers({
@@ -1364,7 +1479,7 @@ describe("server verification and end-to-end stage runs", () => {
         lastUpdateAt: new Date(),
       })
       .returning();
-    await fx.db.update(schema.agentRuns).set({ workId: work!.id }).where(eq(schema.agentRuns.id, baseRun.id));
+    await fx.db.update(schema.agentRuns).set({ workId: work?.id }).where(eq(schema.agentRuns.id, baseRun.id));
     const workListed = await bridgeToolsFor(bridgeDeps, bridgeId);
     expect(workListed.some((t) => t.name === FINISH_STAGE_TOOL)).toBe(true);
 
@@ -1416,7 +1531,8 @@ describe("server verification and end-to-end stage runs", () => {
         lastUpdateAt: new Date(),
       })
       .returning();
-    await fx.db.update(schema.agentRuns).set({ workId: work2!.id }).where(eq(schema.agentRuns.id, workRun!.id));
+    if (!workRun || !work2) throw new Error("workRun or work2 missing");
+    await fx.db.update(schema.agentRuns).set({ workId: work2.id }).where(eq(schema.agentRuns.id, workRun.id));
 
     const { brain: workBrain, seen: workSeen } = scriptedCli(async function* (n, turn) {
       if (n === 0) {
@@ -1436,7 +1552,14 @@ describe("server verification and end-to-end stage runs", () => {
         );
         expect(st.isError).toBeFalsy();
         yield { type: "tool_call", id: "c-work-st", name: FINISH_STAGE_TOOL, input: {}, executed: st };
-        yield { type: "usage", input: 95_000, output: 10, source: "plan", calls: 1, maxContext: CONVERSATION_SESSION_CAP + 5_000 };
+        yield {
+          type: "usage",
+          input: 95_000,
+          output: 10,
+          source: "plan",
+          calls: 1,
+          maxContext: CONVERSATION_SESSION_CAP + 5_000,
+        };
         yield { type: "done", text: "" };
         return;
       }
@@ -1472,12 +1595,18 @@ describe("server verification and end-to-end stage runs", () => {
     computer.current.state.files.set("out/s1.json", JSON.stringify({ ok: true }));
 
     // Create a second agent in the same channel with its own bound session.
-    const editor = await createAgent(fx.db, fx.owner.id, fx.org.id, {
-      name: "Editor",
-      handle: "editor",
-      role: "Video editor",
-      model: "claude-sonnet-5-5",
-    });
+    const editor = await createAgent(
+      fx.db,
+      fx.owner.id,
+      fx.org.id,
+      {
+        name: "Editor",
+        handle: "editor",
+        role: "Video editor",
+        model: "claude-sonnet-5-5",
+      },
+      { model: "claude-sonnet-5-5" },
+    );
     await fx.db
       .update(schema.agents)
       .set({ machineId, brain: "claude_code", cliSession: true })
@@ -1536,7 +1665,14 @@ describe("server verification and end-to-end stage runs", () => {
           },
         );
         yield { type: "tool_call", id: "c-st", name: FINISH_STAGE_TOOL, input: {}, executed: st };
-        yield { type: "usage", input: 95_000, output: 10, source: "plan", calls: 2, maxContext: CONVERSATION_SESSION_CAP + 10_000 };
+        yield {
+          type: "usage",
+          input: 95_000,
+          output: 10,
+          source: "plan",
+          calls: 2,
+          maxContext: CONVERSATION_SESSION_CAP + 10_000,
+        };
         yield { type: "done", text: "" };
         return;
       }
@@ -1561,10 +1697,8 @@ describe("server verification and end-to-end stage runs", () => {
     expect(editorBinding?.sessionId).toBe("editor-session-unchanged");
 
     // Other concurrent run of @dev is completely untouched.
-    const [otherRunAfter] = await fx.db
-      .select()
-      .from(schema.agentRuns)
-      .where(eq(schema.agentRuns.id, otherRun!.id));
+    if (!otherRun) throw new Error("otherRun missing");
+    const [otherRunAfter] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, otherRun.id));
     expect(otherRunAfter?.brainSessionId).toBe("dev-other-run-session");
 
     // No conversation_sessions boundary created.
