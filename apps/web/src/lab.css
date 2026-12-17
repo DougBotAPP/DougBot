@@ -2223,10 +2223,11 @@ html[data-shape="lab"] .channel__header.lab-head {
 }
 /* The conversation's sessions as a browser's tabs (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10):
    the tab in front is the well, the others quiet words that light up on hover. Past the header's width the strip
-   scrolls sideways, "+" and "⌄" stay. */
+   scrolls sideways by drag, wheel, arrows or the sessions menu, while "+" and "⌄" stay. */
 .lab-sessions {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-width: 0;
+  container: lab-sessions / inline-size;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -2242,6 +2243,8 @@ html[data-shape="lab"] .channel__header.lab-head {
   padding: var(--space-1);
   overflow-x: auto;
   overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
   scrollbar-width: none;
 }
 .lab-sessions__strip::-webkit-scrollbar {
@@ -2252,14 +2255,40 @@ html[data-shape="lab"] .channel__header.lab-head {
     scroll-behavior: smooth;
   }
 }
+.lab-sessions__strip[data-overflowing] {
+  cursor: grab;
+}
+.lab-sessions__strip[data-panning],
+.lab-sessions__strip[data-panning] .lab-sessions__select,
+html[data-desktop] .lab-sessions__strip[data-panning] .lab-sessions__select {
+  cursor: grabbing;
+  scroll-behavior: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.lab-sessions__strip[data-panning] .lab-sessions__tab:active {
+  transform: none;
+}
 .lab-sessions__strip[data-more-end] {
-  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - clamp(12px, 14%, 32px)), transparent);
 }
 .lab-sessions__strip[data-more-start] {
-  mask-image: linear-gradient(to right, transparent, #000 32px);
+  mask-image: linear-gradient(to right, transparent, #000 clamp(12px, 14%, 32px));
 }
 .lab-sessions__strip[data-more-start][data-more-end] {
-  mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 clamp(12px, 14%, 32px),
+    #000 calc(100% - clamp(12px, 14%, 32px)),
+    transparent
+  );
+}
+/* Below 260px the scroll arrows step aside so the active tab stays readable; drag, wheel, keys and "⌄" remain. */
+@container lab-sessions (max-width: 260px) {
+  .lab-sessions__scroll {
+    display: none;
+  }
 }
 .lab-sessions__tab {
   flex: none;
