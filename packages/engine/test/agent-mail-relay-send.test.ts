@@ -1,8 +1,19 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createAgentMailRelayClient, createMemoryBlobStore, type MailAccountRef } from "@dougbot/adapters";
+import {
+  createAgentMailRelayClient,
+  createFakeEmailSender,
+  createMemoryBlobStore,
+  type MailAccountRef,
+} from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import { type RelaySim, startRelaySim } from "../../adapters/test/agent-mail-relay-sim";
-import { agentMailRelayCredentials, createAgentMailbox, createRelayedAgentMailAdapter } from "../src";
+import {
+  agentMailRelayCredentials,
+  createAgentMailAdapter,
+  createAgentMailbox,
+  createRelayedAgentMailAdapter,
+  openMailProvider,
+} from "../src";
 import { giveMail, type MailFixture, mailSetup, runContext } from "./mail-fixtures";
 
 /**
@@ -19,9 +30,10 @@ afterEach(async () => {
   m = undefined as never;
 });
 
-async function setupRelay(options: { timeoutMs?: number; imap?: boolean } = {}) {
+async function setupRelay(options: { timeoutMs?: number; imap?: boolean; sends?: boolean } = {}) {
   m = await mailSetup(options.imap === false ? { composio: false, imap: false } : {});
   sim = startRelaySim({ domain: "relay.test" });
+  if (options.sends === false) sim.sends = false;
   const blobs = createMemoryBlobStore();
   const credentials = agentMailRelayCredentials(m.f.db, () => m.deps.keyWrappers, sim.url);
   /** One server process's adapter (each process makes its own at start). */
@@ -84,5 +96,40 @@ describe("a send the relay took but answered too late", () => {
     expect((await r.call("mail_dougacme_send", { ...quote, body: "Outro texto." })).isError).toBeFalsy();
     expect(sim.delivered).toHaveLength(2);
     expect(new Set(sim.delivered.map((d) => d.key)).size).toBe(2);
+  });
+});
+
+describe("on the relay, a send that can't go out says so in the relay's words", () => {
+  test("the relay says it doesn't send now: no word of MILLIONSEND_API_KEY or SMTP_URL, and it is temporary", async () => {
+    const r = await setupRelay({ sends: false });
+    expect(r.adapter.sends).toBe(false);
+    const out = await r.call("mail_dougacme_send", quote);
+    expect(out.isError).toBe(true);
+    expect(out.content).not.toContain("MILLIONSEND_API_KEY");
+    expect(out.content).not.toContain("SMTP_URL");
+    expect(out.content).toContain("mail relay");
+    expect(out.content).toContain("temporary; you may retry later");
+    expect(sim.sendCalls).toBe(0);
+  });
+
+  test("with a domain of its own and no sender, it still says what a person sets up", async () => {
+    m = await mailSetup();
+    const blobs = createMemoryBlobStore();
+    const email = createFakeEmailSender({ delivers: false });
+    m.mail.agentMail = createAgentMailAdapter({
+      db: m.f.db,
+      blobs,
+      email,
+      domain: "agents.example.com",
+      secret: "k".repeat(40),
+    });
+    const deps = { ...m.deps, routines: { db: m.f.db, pubsub: m.f.pubsub, mail: m.mail } };
+    const view = await createAgentMailbox(deps, m.f.owner.id, m.f.org.id, m.f.agent.id, { local: "doug" });
+    const box = await openMailProvider(m.deps, m.f.org.id, view.mailbox?.accountId ?? "");
+    const refused = await box
+      .send({ to: ["ana@acme.com"], cc: [], bcc: [], subject: "x", text: "x" })
+      .catch((e: Error) => e);
+    expect((refused as Error).message).toContain("MILLIONSEND_API_KEY or SMTP_URL");
+    expect(email.sent).toHaveLength(0);
   });
 });

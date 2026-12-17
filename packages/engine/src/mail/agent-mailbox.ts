@@ -147,6 +147,11 @@ export interface AgentMailAdapterDeps {
   email: EmailSender;
   domain: string;
   secret: string;
+  /**
+   * Why a send can't go out when the sender doesn't deliver, said as this server's mode has it: on DougBot's mail
+   * relay, the relay's words. Absent: this server's own sender, which a person sets up.
+   */
+  notSending?: () => MailError;
 }
 
 /** `MailAdapters.agentMail`: on with a domain and a secret. */
@@ -266,9 +271,12 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
         },
         async send(mail) {
           if (!deps.email.delivers)
-            throw new MailError(
-              "This server can't send email yet: a person sets MILLIONSEND_API_KEY or SMTP_URL, allowed to send as the agents' mail domain",
-              false,
+            throw (
+              deps.notSending?.() ??
+              new MailError(
+                "This server can't send email yet: a person sets MILLIONSEND_API_KEY or SMTP_URL, allowed to send as the agents' mail domain",
+                false,
+              )
             );
           let subject = mail.subject;
           let text = mail.text;

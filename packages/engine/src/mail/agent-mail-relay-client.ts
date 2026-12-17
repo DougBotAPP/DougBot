@@ -8,6 +8,7 @@ import {
   type BlobStore,
   createAgentMailRelaySender,
   type KeyWrapper,
+  MailError,
 } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { openSecret, type SealedSecret, SealedValueError, sealSecret } from "../crypto";
@@ -181,7 +182,17 @@ export function createRelayedAgentMailAdapter(deps: RelayedAgentMailDeps): Agent
       return info?.sends === true;
     },
     blobs,
-    connector: createAgentMailConnector({ db, blobs, email: sender, domain: "" }),
+    connector: createAgentMailConnector({
+      db,
+      blobs,
+      email: sender,
+      domain: "",
+      // Never MILLIONSEND_API_KEY or SMTP_URL here: on the relay, it is the relay that sends.
+      notSending: () =>
+        info
+          ? new MailError("DougBot's mail relay isn't sending email right now: try again later", true)
+          : new MailError("This server hasn't heard from DougBot's mail relay yet: try again in a minute", true),
+    }),
     ready,
     async claimWorkspace(orgId, input) {
       try {
