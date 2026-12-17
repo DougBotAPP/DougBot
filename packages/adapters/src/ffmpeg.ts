@@ -88,3 +88,35 @@ export function findFfmpeg(options: FindFfmpegOptions = {}): string | null {
         : ["/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg"];
   return places.find((p) => exists(p)) ?? null;
 }
+
+/**
+ * ffprobe on this machine, or null: beside `FFMPEG_PATH` (every build ships the two together, so no variable of its
+ * own), the PATH, a bundled copy (`sidecarDirs`), then where Homebrew, the distributions, Chocolatey and WinGet put it.
+ */
+export function findFfprobe(options: FindFfmpegOptions = {}): string | null {
+  const platform = options.platform ?? process.platform;
+  const env = options.env ?? process.env;
+  const exists = options.exists ?? existsSync;
+  const which = options.which ?? ((name: string) => Bun.which(name));
+  const p = platform === "win32" ? path.win32 : path.posix;
+  if (env.FFMPEG_PATH) {
+    const beside = p.join(p.dirname(env.FFMPEG_PATH), exeName("ffprobe", platform));
+    if (exists(beside)) return beside;
+  }
+  const named = which("ffprobe") ?? (platform === "win32" ? which("ffprobe.exe") : null);
+  if (named) return named;
+  const bundled = findSidecar("ffprobe", { ...options, platform, exists });
+  if (bundled) return bundled;
+  const programData = env.PROGRAMDATA ?? env.ProgramData;
+  const at = (dir: string | undefined, ...rest: string[]) => (dir ? [path.win32.join(dir, ...rest)] : []);
+  const places =
+    platform === "darwin"
+      ? ["/opt/homebrew/bin/ffprobe", "/usr/local/bin/ffprobe"]
+      : platform === "win32"
+        ? [
+            ...at(programData, "chocolatey", "bin", "ffprobe.exe"),
+            ...at(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links", "ffprobe.exe"),
+          ]
+        : ["/usr/bin/ffprobe", "/usr/local/bin/ffprobe"];
+  return places.find((file) => exists(file)) ?? null;
+}

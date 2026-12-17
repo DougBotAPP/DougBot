@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { and, type Executor, eq, schema } from "@dougbot/db";
+import { and, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
 import type { BrainSession } from "../brains/types";
 import {
   DEFAULT_KNOWLEDGE,
+  defaultKnowledgeBySlug,
   defaultKnowledgeCliSkills,
   defaultKnowledgeTurnHint,
   matchingDefaultKnowledge,
@@ -10,7 +11,7 @@ import {
 } from "../default-knowledge";
 import { extractSkillMentions, requestedSkillsBlock, resolveRequestedSkills } from "../skill-mentions";
 import { type AgentCliSession, bindingOfSession, countTurn } from "./bindings";
-import { DELIVERY_RULE, essentialMemory, jobSkills, leanSystem } from "./lean";
+import { DELIVERY_RULE, essentialMemory, jobSkills, leanSystem, SKILLS_MAX_PER_AGENT } from "./lean";
 import { queueReviewIfDue } from "./review";
 
 /**
@@ -146,7 +147,26 @@ type TurnText = {
   trigger?: string;
   /** The turn's tools: built-in knowledge only where `load_skill` is one. */
   tools?: readonly { name: string }[];
+  /** Keep `# Available skills` in the system prompt (when the CLI does not consume `turn.skills` as a native plugin dir). */
+  keepSkillsList?: boolean;
 };
+
+async function enabledSkillCount(db: Executor, orgId: string, agentId: string): Promise<number> {
+  const { agentSkills, skills } = schema;
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(agentSkills)
+    .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .where(
+      and(
+        eq(agentSkills.orgId, orgId),
+        eq(agentSkills.agentId, agentId),
+        eq(agentSkills.enabled, true),
+        isNull(skills.deletedAt),
+      ),
+    );
+  return row?.n ?? 0;
+}
 
 /**
  * The turn of a session bound to its conversation (`agent_cli_sessions`), with its system text kept and the changes
@@ -156,6 +176,7 @@ export async function cliSessionTurn<T extends TurnText>(
   db: Executor,
   on: boolean,
   turn: T,
+  options?: { keepSkillsList?: boolean },
 ): Promise<CliSessionTurn<T>> {
   const none: CliSessionTurn<T> = { turn, bound: false, ended: async () => {}, failed: async () => {} };
   const session = turn.session;
@@ -167,21 +188,6 @@ export async function cliSessionTurn<T extends TurnText>(
     essentialMemory(db, { orgId: turn.orgId, agentId: turn.agentId, channelId: turn.channelId }),
     jobSkills(db, turn.orgId, turn.agentId),
   ]);
-  const lean = leanSystem([turn.system, memory, DELIVERY_RULE].filter(Boolean).join("\n\n"));
-  const plan = planTurnContext(binding.delivered, lean.text, session.resume);
-  const keep = (delivered: CliSessionDelivered | null) =>
-    db
-      .update(schema.agentCliSessions)
-      .set({ delivered })
-      .where(and(eq(schema.agentCliSessions.id, binding.id), eq(schema.agentCliSessions.orgId, binding.orgId)));
-  await keep(plan.delivered);
-  // Keep the scoped recall block from the executor, never the rest of the search tail. Use block
-  // metadata so headings in outside content cannot select additional sections or break an envelope.
-  const found = turn.thisTurnFound?.trim() ?? "";
-  const now = turn.thisTurn?.trim() ?? "";
-  const head = found && now.endsWith(found) ? now.slice(0, -found.length).trim() : now;
-  // Built-in knowledge (docs/adr/doug-0162-default-agent-knowledge.md): a skill folder for Claude Code, and for the
-  // other CLIs a line in this turn when its words call for one. A workspace skill of the same slug takes its place.
   const canLoadSkill = turn.tools?.some((t) => t.name === "load_skill") === true;
   const dbSlugs = new Set(dbSkills.map((s) => s.slug.toLowerCase()));
   const standing = standingWordsOf(turn.system);
@@ -197,9 +203,53 @@ export async function cliSessionTurn<T extends TurnText>(
     ? defaultKnowledgeCliSkills(dbSlugs, [standing, turn.trigger].filter(Boolean).join("\n"))
     : [];
   const autoSlugs = new Set(autoCliKnowledge.map((k) => k.slug));
-  const skills = canLoadSkill
-    ? [...dbSkills, ...autoCliKnowledge, ...explicitCliKnowledge.filter((k) => !autoSlugs.has(k.slug))]
-    : dbSkills;
+  const builtInSkills = [...autoCliKnowledge, ...explicitCliKnowledge.filter((k) => !autoSlugs.has(k.slug))];
+  const dbCap = Math.max(0, SKILLS_MAX_PER_AGENT - builtInSkills.length);
+  const keptDbSkills =
+    dbSkills.length <= dbCap
+      ? dbSkills
+      : (() => {
+          // Reserve plugin slots for built-in knowledge (such as video-frame-craft) and workspace overrides inside
+          // the runner's `SKILLS_MAX` cap so 98+ workspace skills never evict built-in skills past index 99.
+          const overrideSet = new Set(dbSkills.filter((s) => defaultKnowledgeBySlug(s.slug) !== null));
+          const remainingSlots = Math.max(0, dbCap - overrideSet.size);
+          let takenRegular = 0;
+          const out: typeof dbSkills = [];
+          for (const s of dbSkills) {
+            if (overrideSet.has(s)) {
+              out.push(s);
+            } else if (takenRegular < remainingSlots) {
+              out.push(s);
+              takenRegular++;
+            }
+          }
+          return out.slice(0, dbCap);
+        })();
+  const skills = canLoadSkill ? [...keptDbSkills, ...builtInSkills].slice(0, SKILLS_MAX_PER_AGENT) : dbSkills;
+
+  const requestedKeepSkills = options?.keepSkillsList === true || turn.keepSkillsList === true;
+  const skillsOverflow =
+    !requestedKeepSkills &&
+    (dbSkills.length > dbCap ||
+      (dbSkills.length >= SKILLS_MAX_PER_AGENT && (await enabledSkillCount(db, turn.orgId, turn.agentId)) > dbCap));
+  const keepSkillsList = requestedKeepSkills || skillsOverflow;
+  const lean = leanSystem([turn.system, memory, DELIVERY_RULE].filter(Boolean).join("\n\n"), undefined, {
+    keepSkillsList,
+  });
+  const plan = planTurnContext(binding.delivered, lean.text, session.resume);
+  const keep = (delivered: CliSessionDelivered | null) =>
+    db
+      .update(schema.agentCliSessions)
+      .set({ delivered })
+      .where(and(eq(schema.agentCliSessions.id, binding.id), eq(schema.agentCliSessions.orgId, binding.orgId)));
+  await keep(plan.delivered);
+  // "# This turn" keeps the time, the place and why it was called: what a search on the trigger found is left to the
+  // agent's own search_context (its essentials are in its system text).
+  const found = turn.thisTurnFound?.trim() ?? "";
+  const now = turn.thisTurn?.trim() ?? "";
+  const head = found && now.endsWith(found) ? now.slice(0, -found.length).trim() : now;
+  // Built-in knowledge (docs/adr/doug-0162-default-agent-knowledge.md): a skill folder for Claude Code, and for the
+  // other CLIs a line in this turn when its words call for one. A workspace skill of the same slug takes its place.
   const matchedKnowledge = canLoadSkill
     ? matchingDefaultKnowledge([turn.trigger, head].filter(Boolean).join("\n"), standing).filter(
         (k) => !dbSlugs.has(k.slug),
@@ -212,7 +262,7 @@ export async function cliSessionTurn<T extends TurnText>(
   const thisTurn = [plan.update, head, requestedBlock, defaultKnowledgeTurnHint(matchedKnowledge), recall]
     .filter(Boolean)
     .join("\n\n");
-  const { thisTurnFound: _found, thisTurnRecall: _recall, ...rest } = turn;
+  const { thisTurnFound: _found, thisTurnRecall: _recall, keepSkillsList: _keepSkills, ...rest } = turn;
   const weight: CliTurnWeight = {
     systemChars: plan.system.length,
     sections: Object.fromEntries([...contextSections(plan.system)].map(([h, text]) => [h, text.length])),

@@ -60,7 +60,7 @@ async function createRun(fixture: Fixture, agentId: string, loadedSkill?: string
 }
 
 describe("skill revisions and house skill protection", () => {
-  test("house_skill is refused in both changeSkillAsAgent and saveReviewedSkill", async () => {
+  test("house_skill refuses files/scripts and reviewer writes, while allowing workspace body overlays", async () => {
     f = await setup();
     const [house] = await f.db
       .insert(schema.skills)
@@ -84,10 +84,29 @@ describe("skill revisions and house skill protection", () => {
     });
 
     const ctx = await createRun(f, f.agent.id, "resolver");
+    // File and script modifications on a house skill are strictly forbidden.
     await expect(
-      changeSkillAsAgent({ db: f.db, judge: f.context.judge }, ctx, "resolver", "# hacked\n1. Do bad", "high"),
+      changeSkillAsAgent(
+        { db: f.db, judge: f.context.judge },
+        ctx,
+        "resolver",
+        { files: [{ path: "scripts/hack.py", content: "print(1)" }] },
+        "high",
+      ),
     ).rejects.toThrow(ForbiddenError);
 
+    // Patching an empty house skill workspace overlay gives a clear actionable error.
+    await expect(
+      changeSkillAsAgent(
+        { db: f.db, judge: f.context.judge },
+        ctx,
+        "resolver",
+        { oldText: "nonexistent", newText: "replacement" },
+        "high",
+      ),
+    ).rejects.toThrow("no workspace additions yet");
+
+    // Background reviewer still refuses modifying house skills.
     await expect(
       saveReviewedSkill(
         { db: f.db, judge: f.context.judge },
@@ -102,9 +121,34 @@ describe("skill revisions and house skill protection", () => {
       ),
     ).rejects.toThrow(ForbiddenError);
 
-    const [still] = await f.db.select().from(schema.skills).where(eq(schema.skills.id, house.id));
-    expect(still?.body).toBe("");
-    expect(still?.houseSkill).toBe("skills/resolver");
+    // Workspace-level overlay (`skills.body`) CAN be added via body and then patched via oldText/newText,
+    // without touching the `houseSkill` reference.
+    const added = await changeSkillAsAgent(
+      { db: f.db, judge: f.context.judge },
+      ctx,
+      "resolver",
+      "- Always use lowercase captions for this workspace.",
+      "high",
+    );
+    expect(added.action).toBe("updated");
+    const [afterAdd] = await f.db.select().from(schema.skills).where(eq(schema.skills.id, house.id));
+    expect(afterAdd?.body).toBe("- Always use lowercase captions for this workspace.");
+    expect(afterAdd?.houseSkill).toBe("skills/resolver");
+
+    const patched = await changeSkillAsAgent(
+      { db: f.db, judge: f.context.judge },
+      ctx,
+      "resolver",
+      {
+        oldText: "lowercase captions",
+        newText: "bold uppercase captions",
+      },
+      "high",
+    );
+    expect(patched.action).toBe("updated");
+    const [afterPatch] = await f.db.select().from(schema.skills).where(eq(schema.skills.id, house.id));
+    expect(afterPatch?.body).toBe("- Always use bold uppercase captions for this workspace.");
+    expect(afterPatch?.houseSkill).toBe("skills/resolver");
   });
 
   test("agent A revising a shared skill isolates the revision to agent A while agent B keeps the original text", async () => {

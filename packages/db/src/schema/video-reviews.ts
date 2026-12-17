@@ -71,6 +71,11 @@ export const videoReviews = pgTable(
     final: jsonb().$type<Record<string, unknown>>(),
     /** The portal's version numbers of the post and the review's version each one is (`{ "1": 2 }`). */
     portalVersions: jsonb().$type<Record<string, number>>().notNull().default({}),
+    /**
+     * The reference video the edit follows (`video_reference_blueprints`, docs/adr/doug-0007-video-review.md, addendum
+     * 2026-12-15): set when the first version is sent, kept by every next one; null: none bound.
+     */
+    referenceId: uuid(),
     /** The newest version's number. */
     version: integer().notNull().default(1),
     decidedBy: text().references(() => users.id, { onDelete: "set null" }),
@@ -144,9 +149,54 @@ export const videoReviewVersions = pgTable(
      * engine (`video-timeline.ts`); null: none was kept for this version.
      */
     timeline: jsonb().$type<Record<string, unknown> | null>(),
+    /**
+     * The version's QA as checked in code when it was sent (`video-check.ts`, doug-0007 addendum 2026-12-15): what was
+     * measured, against which reference, and every finding; null: not checked (sent before the check, or a design).
+     */
+    qa: jsonb().$type<Record<string, unknown> | null>(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex().on(t.reviewId, t.version)],
+);
+
+/**
+ * A reference video measured once (docs/adr/doug-0007-video-review.md, addendum 2026-12-15): its cuts, shot lengths,
+ * punch-ins, loudness and what they ask of an edit, as the engine's `ReferenceBlueprint`, bound where the work is (a
+ * conversation and its thread, a task, a review). The same bytes measured by the same analyzer are measured once per
+ * workspace (`sha256`, `analyzerVersion`); each place it is bound to is a row of its own.
+ */
+export const videoReferenceBlueprints = pgTable(
+  "video_reference_blueprints",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    /** The Drive file measured, and its version then. */
+    artifactId: uuid().notNull(),
+    artifactVersion: integer().notNull().default(1),
+    /** The measured bytes' SHA-256, as the Drive keeps it. */
+    sha256: text().notNull(),
+    analyzerVersion: text().notNull(),
+    /** How whole the measure was: `full`, `partial` or `unavailable`. */
+    coverage: text().notNull(),
+    blueprint: jsonb().$type<Record<string, unknown>>().notNull(),
+    /** Where it is bound: a conversation (and its thread), a task, a review; null where not. */
+    channelId: uuid(),
+    threadId: uuid(),
+    taskId: uuid(),
+    reviewId: uuid(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index().on(t.orgId, t.sha256, t.analyzerVersion),
+    index().on(t.orgId, t.channelId, t.updatedAt),
+    index().on(t.orgId, t.taskId),
+    index().on(t.orgId, t.reviewId),
+  ],
 );
 
 /** A person's note on a second of one version: typed, or said and transcribed (`voice`). */

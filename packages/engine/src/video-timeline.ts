@@ -44,6 +44,14 @@ export const TIMELINE_EFFECT_CATEGORIES = [
 ] as const;
 export const TIMELINE_MARKER_KINDS = ["cut", "hook", "beat", "sfx", "fx", "note", "chapter"] as const;
 export const TIMELINE_EASINGS = ["linear", "ease", "smooth", "whip"] as const;
+/** What a clip is to the edit: the main take, a cutaway, a title or card, or one of the sound's layers. */
+export const TIMELINE_SHOT_ROLES = ["aroll", "broll", "insert", "title", "card", "sfx", "music", "voice"] as const;
+/**
+ * How the camera may move in an edit, as a reference video sets it (`video-check.ts`): never (`steady`), a punch-in
+ * now and then with room between (`protocolar_spaced_punch_in`), often (`dynamic`), on every beat (`kinetic`).
+ */
+export const CAMERA_POLICY_MODES = ["steady", "protocolar_spaced_punch_in", "dynamic", "kinetic"] as const;
+export type CameraPolicyMode = (typeof CAMERA_POLICY_MODES)[number];
 export const TIMELINE_RENDER_ENGINES = ["modal", "compositor", "filmcraft", "ffmpeg", "blender", "local"] as const;
 
 /** Six hours, in milliseconds: no edit runs longer. */
@@ -93,6 +101,29 @@ const Clip = z.object({
   /** The stretch of the source file the clip shows. */
   sourceInMs: ms().optional(),
   sourceOutMs: ms().optional(),
+  /** The source file the clip comes from (a Drive file's id, a stock clip's): two clips of one source reuse it. */
+  sourceAssetId: id().optional(),
+  shotRole: z.enum(TIMELINE_SHOT_ROLES).optional(),
+  /** A cut made on purpose to land on the music's beat: a kinetic edit's short shots. */
+  kineticBeat: z.boolean().optional(),
+  broll: z
+    .object({
+      /** The spoken idea, noun, verb, or visual beat this B-roll proves. */
+      proves: label(200).optional(),
+      /** Origin of the B-roll footage. */
+      sourceKind: z.enum(["client", "stock", "screen", "motion", "3d", "ai"]).optional(),
+      /** Whether exposure/color was graded to match the edit's main footage. */
+      colorMatched: z.boolean().optional(),
+      /** Whether 9:16 framing was checked so text avoids faces/focal subjects. */
+      framingChecked: z.boolean().optional(),
+      /** Upscale ratio needed to fill the output frame (1.0 = native; > 1.5 degrades sharpness). */
+      upscaleFactor: z.number().min(0.1).max(10).optional(),
+      /** Camera/editorial integration used (e.g., "3d_dof_drift", "slow_push", "j_cut", "whip_match", "graded_cut"). */
+      integration: label(60).optional(),
+      /** Whether raw source audio was muted or cleaned so it cannot bleed under voice. */
+      audioCleaned: z.boolean().optional(),
+    })
+    .optional(),
   waveform: z.array(z.number()).max(TIMELINE_MAX_WAVEFORM).optional(),
   speedRamp: z.object({ points: z.array(SpeedPoint).max(64) }).optional(),
   camera: z
@@ -103,6 +134,8 @@ const Clip = z.object({
       easing: label(40).optional(),
       motionBlur: z.boolean().optional(),
       shutterAngle: z.number().min(0).max(720).optional(),
+      /** What the move stresses: the word or beat a punch-in lands on. */
+      reason: label(200).optional(),
     })
     .optional(),
   effects: z.array(Effect).max(32).optional(),
@@ -115,6 +148,18 @@ const Clip = z.object({
       style: label(80).optional(),
       /** The words stay out of the platform's buttons and captions. */
       safeZoneOk: z.boolean().optional(),
+      /** The words' contrast with what is behind them, 1 to 21 (WCAG's ratio). */
+      contrastRatio: z.number().min(1).max(21).optional(),
+      /** A box or shade under the words, so they read on any picture. */
+      hasScrim: z.boolean().optional(),
+      /** Horizontal alignment locked on a typographic grid. */
+      alignX: z.enum(["left", "center", "right"]).optional(),
+      /** Normalized horizontal anchor (0..1) on the frame, checked against grid jitter. */
+      anchorX: z.number().min(0).max(1).optional(),
+      /** Whether the lettering enters/exits with animated motion rather than static PNG pop-ins. */
+      animated: z.boolean().optional(),
+      /** How this word/block enters (e.g., pop_bottom, slide_left, slide_right, zoom_z_dof, mask_reveal, typewriter). */
+      entryMotion: label(40).optional(),
     })
     .optional(),
   audio: z
@@ -154,6 +199,10 @@ const Project = z.object({
     .optional(),
   /** The house template it started from, when one. */
   templateId: id().optional(),
+  /** The reference video the edit follows (`analyze_reference_video`'s `reference_id`). */
+  referenceId: id().optional(),
+  /** How its camera may move; the reference's when one is set. */
+  cameraPolicyMode: z.enum(CAMERA_POLICY_MODES).optional(),
   styleName: label(120).optional(),
   renderEngine: z.enum(TIMELINE_RENDER_ENGINES).optional(),
   audioMaster: z

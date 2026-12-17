@@ -360,6 +360,9 @@ const READS = new Set([
   "find_reviews",
   // The notes people left on a piece in Review, for the agent that makes its next version.
   "read_review",
+  // Video reference inspection and QA checks: only measure the video and emit diagnostic sheets without mutating workspace state.
+  "analyze_reference_video",
+  "check_video_edit",
   // A print a client attached, made a Drive file of the run's own conversation (docs/adr/doug-0105).
   "portal_client_file",
   "whatsapp_conversations",

@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -3950,5 +3951,49 @@ test.if(posix)(
     expect(res.final).toMatchObject({ type: "done" });
     expect(res.events).toContainEqual({ type: "compaction", status: "completed", trigger: "requested" });
     expect(spawns()).toHaveLength(1);
+  },
+);
+
+test.if(posix)(
+  "added or updated req.skills triggers cli_config_restart and updates --plugin-dir while identical skills stay warm",
+  async () => {
+    const logs: string[] = [];
+    const { m, home, spawns, turn } = setup({ log: (l) => logs.push(l) });
+    const s1 = { slug: "edit-falando", description: "Edit speaking video.", body: "# Edit falando\nUse motor." };
+    const s2 = { slug: "captions-overlay", description: "Captions overlay.", body: "# Captions overlay" };
+
+    expect((await turn(1, "STATE", { model: "sonnet", skills: [s1] })).final).toMatchObject({ type: "done" });
+    expect(spawns()).toHaveLength(1);
+    const pluginSkillPath = (slug: string) => path.join(home, "brains", "skills", AGENT.id, "skills", slug, "SKILL.md");
+    expect(existsSync(pluginSkillPath("edit-falando"))).toBe(true);
+    expect(existsSync(pluginSkillPath("captions-overlay"))).toBe(false);
+
+    // Same skills (even in different array order): keeps warm CLI process without restart.
+    expect((await turn(2, "STATE", { model: "sonnet", skills: [s1] })).final).toMatchObject({ type: "done" });
+    expect(spawns()).toHaveLength(1);
+    expect(m.configRestartCount).toBe(0);
+
+    // Adding a newly installed skill restarts cleanly and updates the mounted plugin folder.
+    expect((await turn(3, "STATE", { model: "sonnet", skills: [s1, s2] })).final).toMatchObject({ type: "done" });
+    expect(spawns()).toHaveLength(2);
+    expect(m.configRestartCount).toBe(1);
+    expect(logs.some((l) => l === "claude cli_config_restart reason=configuration-change fields=skills count=1")).toBe(
+      true,
+    );
+    expect(existsSync(pluginSkillPath("captions-overlay"))).toBe(true);
+    expect(spawns()[1]?.args.slice(-2)).toEqual(["--resume", SESSION(1)]);
+
+    // Reordered identical skills keep the warm process; modified body restarts cleanly.
+    expect((await turn(4, "STATE", { model: "sonnet", skills: [s2, s1] })).final).toMatchObject({ type: "done" });
+    expect(spawns()).toHaveLength(2);
+    expect(m.configRestartCount).toBe(1);
+
+    const s2Updated = { ...s2, body: "# Captions overlay v2" };
+    expect((await turn(5, "STATE", { model: "sonnet", skills: [s1, s2Updated] })).final).toMatchObject({
+      type: "done",
+    });
+    expect(spawns()).toHaveLength(3);
+    expect(m.configRestartCount).toBe(2);
+    expect(readFileSync(pluginSkillPath("captions-overlay"), "utf8")).toContain("# Captions overlay v2");
   },
 );

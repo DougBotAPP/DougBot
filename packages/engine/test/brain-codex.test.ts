@@ -398,3 +398,32 @@ test("a runner before CODEX_FOLDER_PROTOCOL: the turn stays in the agent's folde
     prepared: 1,
   });
 });
+
+test("CodexBrain includes a compact # Available skills menu when turn.skills is set and not already in system", async () => {
+  const l = link({ events: [{ type: "done", text: "ok" }] });
+  const brain = new CodexBrain({ link: l, mcp: async () => ({ token: "t" }) });
+  await collect(
+    brain.run(
+      turn({
+        skills: [{ slug: "video-qa", description: "Check edited videos.", body: "1. Inspect." }],
+      }),
+      io(),
+    ),
+  );
+  expect(l.sent[0]?.system).toContain("# Available skills");
+  expect(l.sent[0]?.system).toContain("- video-qa: Check edited videos.");
+
+  // Does not duplicate when system already carries # Available skills.
+  const l2 = link({ events: [{ type: "done", text: "ok" }] });
+  const brain2 = new CodexBrain({ link: l2, mcp: async () => ({ token: "t" }) });
+  await collect(
+    brain2.run(
+      turn({
+        system: "You are Dev.\n\n# Available skills\n- video-qa: Check edited videos.",
+        skills: [{ slug: "video-qa", description: "Check edited videos.", body: "1. Inspect." }],
+      }),
+      io(),
+    ),
+  );
+  expect(l2.sent[0]?.system.match(/# Available skills/g)).toHaveLength(1);
+});

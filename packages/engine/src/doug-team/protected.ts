@@ -187,8 +187,10 @@ export const withheldFor = (text: string) =>
 
 /** Words in a run of this many make one fingerprint; a quote shorter than that is never one. */
 const SHINGLE = 8;
-/** Fingerprints a text must share with the material to be a copy of it: about 20 words in a row, or more spread out. */
+/** Fingerprints a text must share with core instructions/skill bodies to be a copy: about 20 words in a row, or more spread out. */
 const LEAK_AT = 12;
+/** Fingerprints a text must share with auxiliary skill files (references, scripts) to be a copy, avoiding false positives on short QA checklists or standard boilerplate. */
+const FILE_LEAK_AT = 32;
 
 const words = (text: string) =>
   text
@@ -204,39 +206,55 @@ function* shingles(text: string) {
   for (let i = 0; i + SHINGLE <= w.length; i++) yield Bun.hash(w.slice(i, i + SHINGLE).join(" "));
 }
 
-let material: Set<number | bigint> | null = null;
+let material: { core: Set<number | bigint>; files: Set<number | bigint> } | null = null;
 onDougTeamTexts(() => {
   material = null;
 });
 
 /**
- * Every fingerprint of the material: the templates' instructions, the house skills' text and their other files, less
- * what people see.
+ * Every fingerprint of the material: core templates' instructions and house skills' text in `core`, and auxiliary
+ * skill files (references, scripts) in `files`, less what people see.
  */
 function materialPrints() {
   if (material) return material;
-  const all = new Set<number | bigint>();
-  for (const t of dougAgents()) for (const s of shingles(t.instructions)) all.add(s);
-  for (const s of dougSkills().values()) for (const p of shingles(s.body)) all.add(p);
-  for (const files of Object.values(dougTeamTexts()?.skillFiles ?? {}))
-    for (const text of Object.values(files)) for (const p of shingles(text)) all.add(p);
+  const core = new Set<number | bigint>();
+  const files = new Set<number | bigint>();
+  for (const t of dougAgents()) for (const s of shingles(t.instructions)) core.add(s);
+  for (const s of dougSkills().values()) for (const p of shingles(s.body)) core.add(p);
+  for (const skillFiles of Object.values(dougTeamTexts()?.skillFiles ?? {}))
+    for (const text of Object.values(skillFiles)) for (const p of shingles(text)) files.add(p);
   // What people see by design is no copy: the templates' routines, made as the workspace's to read and change, and
   // their names, roles and lines, and the house skills' descriptions (the skills' list shows them).
   for (const t of dougAgents()) {
-    for (const r of t.routines) for (const p of shingles(r.prompt)) all.delete(p);
-    for (const p of shingles(`${t.name} ${t.role} ${t.line}`)) all.delete(p);
+    for (const r of t.routines)
+      for (const p of shingles(r.prompt)) {
+        core.delete(p);
+        files.delete(p);
+      }
+    for (const p of shingles(`${t.name} ${t.role} ${t.line}`)) {
+      core.delete(p);
+      files.delete(p);
+    }
   }
-  for (const s of dougSkills().values()) for (const p of shingles(s.description)) all.delete(p);
-  material = all;
-  return all;
+  for (const s of dougSkills().values())
+    for (const p of shingles(s.description)) {
+      core.delete(p);
+      files.delete(p);
+    }
+  material = { core, files };
+  return material;
 }
 
-/** Whether a text copies the house's material: some 20 words of it in a row, or more spread out. */
+/** Whether a text copies the house's material: ~20 words of core instructions/skills, or a larger excerpt of auxiliary skill files. */
 export function copiesHouseMaterial(text: string) {
   if (text.length < 80) return false;
   const prints = materialPrints();
-  let shared = 0;
-  for (const s of shingles(text)) if (prints.has(s) && ++shared >= LEAK_AT) return true;
+  let coreShared = 0;
+  let fileShared = 0;
+  for (const s of shingles(text)) {
+    if (prints.core.has(s) && ++coreShared >= LEAK_AT) return true;
+    if (prints.files.has(s) && ++fileShared >= FILE_LEAK_AT) return true;
+  }
   return false;
 }
 
@@ -341,4 +359,147 @@ export async function protectHouseMaterial(db: Database) {
   }
   if (skillsDone > 0) caches.orgResources.clear();
   return { agents: agentsDone, skills: skillsDone };
+}
+
+/**
+ * Syncs house skills for every active house-template agent (docs/adr/doug-0063-protected-house-material.md):
+ * creates missing org-wide house skill rows (unless previously deleted by the workspace), refreshes descriptions of
+ * existing `house_skill` rows from the roster, and links missing `agent_skills` rows (respecting `enabled: false`
+ * opt-outs and leaving custom workspace skills untouched). Idempotent.
+ */
+export async function syncHouseAgentSkills(
+  db: Database,
+): Promise<{ created: number; linked: number; descriptions: number }> {
+  if (!dougTeamTextsLoaded()) return { created: 0, linked: 0, descriptions: 0 };
+  const agentRows = await db
+    .select({
+      id: schema.agents.id,
+      orgId: schema.agents.orgId,
+      houseTemplate: schema.agents.houseTemplate,
+    })
+    .from(schema.agents)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.agents.orgId))
+    .where(
+      and(
+        isNotNull(schema.agents.houseTemplate),
+        isNull(schema.agents.archivedAt),
+        isNull(schema.agents.deletedAt),
+        isNull(schema.organizations.deletionDueAt),
+      ),
+    );
+  if (agentRows.length === 0) return { created: 0, linked: 0, descriptions: 0 };
+
+  const byOrg = new Map<string, typeof agentRows>();
+  for (const row of agentRows) {
+    const list = byOrg.get(row.orgId) ?? [];
+    list.push(row);
+    byOrg.set(row.orgId, list);
+  }
+
+  let created = 0;
+  let linked = 0;
+  let descriptions = 0;
+
+  for (const [orgId, orgAgents] of byOrg) {
+    const wanted = new Map<string, string[]>();
+    for (const agent of orgAgents) {
+      const tpl = dougAgent(agent.houseTemplate ?? "");
+      if (!tpl) continue;
+      for (const slug of tpl.skills) {
+        if (!dougSkillHere(slug) || !dougSkills().has(slug)) continue;
+        const ids = wanted.get(slug) ?? [];
+        ids.push(agent.id);
+        wanted.set(slug, ids);
+      }
+    }
+    if (wanted.size === 0) continue;
+
+    const existingRows = await db
+      .select({
+        id: schema.skills.id,
+        slug: schema.skills.slug,
+        houseSkill: schema.skills.houseSkill,
+        description: schema.skills.description,
+        deletedAt: schema.skills.deletedAt,
+      })
+      .from(schema.skills)
+      .where(
+        and(
+          eq(schema.skills.orgId, orgId),
+          isNull(schema.skills.ownerUserId),
+          inArray(schema.skills.slug, [...wanted.keys()]),
+        ),
+      );
+    const bySlug = new Map(existingRows.map((r) => [r.slug, r]));
+    const liveSkillIdBySlug = new Map<string, string>();
+    let orgChanged = false;
+
+    for (const slug of wanted.keys()) {
+      const house = dougSkills().get(slug);
+      if (!house) continue;
+      const existing = bySlug.get(slug);
+      if (!existing) {
+        const [inserted] = await db
+          .insert(schema.skills)
+          .values({
+            orgId,
+            slug,
+            name: slug,
+            description: house.description,
+            body: "",
+            houseSkill: slug,
+            metadata: house.metadata,
+            source: "manual",
+          })
+          .onConflictDoNothing()
+          .returning({ id: schema.skills.id });
+        if (inserted) {
+          created++;
+          orgChanged = true;
+          liveSkillIdBySlug.set(slug, inserted.id);
+        } else {
+          const [raced] = await db
+            .select({
+              id: schema.skills.id,
+              houseSkill: schema.skills.houseSkill,
+              deletedAt: schema.skills.deletedAt,
+            })
+            .from(schema.skills)
+            .where(
+              and(eq(schema.skills.orgId, orgId), eq(schema.skills.slug, slug), isNull(schema.skills.ownerUserId)),
+            );
+          if (raced && raced.deletedAt === null && raced.houseSkill === slug) liveSkillIdBySlug.set(slug, raced.id);
+        }
+        continue;
+      }
+      if (existing.deletedAt !== null || existing.houseSkill !== slug) continue;
+      if (existing.description !== house.description) {
+        await db
+          .update(schema.skills)
+          .set({ description: house.description, updatedAt: sql`now()` })
+          .where(eq(schema.skills.id, existing.id));
+        descriptions++;
+        orgChanged = true;
+      }
+      liveSkillIdBySlug.set(slug, existing.id);
+    }
+
+    const linkValues: { orgId: string; agentId: string; skillId: string; enabled: boolean }[] = [];
+    for (const [slug, agentIds] of wanted) {
+      const skillId = liveSkillIdBySlug.get(slug);
+      if (!skillId) continue;
+      for (const agentId of agentIds) linkValues.push({ orgId, agentId, skillId, enabled: true });
+    }
+    if (linkValues.length > 0) {
+      const insertedLinks = await db
+        .insert(schema.agentSkills)
+        .values(linkValues)
+        .onConflictDoNothing()
+        .returning({ skillId: schema.agentSkills.skillId });
+      linked += insertedLinks.length;
+    }
+    if (orgChanged) caches.orgResources.delete(`${orgId}:houseSkills`);
+  }
+
+  return { created, linked, descriptions };
 }

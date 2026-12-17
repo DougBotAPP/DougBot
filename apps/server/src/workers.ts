@@ -117,6 +117,7 @@ import {
   sweepStalledRuns,
   sweepWidgetDrafts,
   syncAllTwins,
+  syncHouseAgentSkills,
   syncLiveActivities,
   trashExpiredDrafts,
   tuneThresholds,
@@ -602,6 +603,8 @@ export function startWorkers(deps: WorkerDeps) {
     // Its house skills, once per right hand (docs/adr/doug-0041-doug-defaults.md).
     const given = await ensureRightHandSkills(db);
     if (given > 0) log.info("right hand house skills given", { given });
+    const synced = await syncHouseAgentSkills(db);
+    if (synced.created + synced.linked + synced.descriptions > 0) log.info("house agent skills synced", synced);
   });
 
   every("instinctCheckIns", WORKER_INTERVALS_MS.instinctCheckIns, async () => {

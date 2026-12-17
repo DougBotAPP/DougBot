@@ -2,6 +2,7 @@ import type { PromptSkillEntry } from "../context/skill-rules";
 import { LOCAL_SCRIPTS_KNOWLEDGE } from "./local-scripts";
 import { TRADE_KNOWLEDGE } from "./trades";
 import type { DefaultKnowledge } from "./types";
+import { VIDEO_FRAME_CRAFT_KNOWLEDGE } from "./video-frame-craft";
 import { WEB_SCRAPING_KNOWLEDGE } from "./web-scraping";
 
 /**
@@ -14,6 +15,7 @@ import { WEB_SCRAPING_KNOWLEDGE } from "./web-scraping";
 export { LOCAL_SCRIPTS_KNOWLEDGE, matchesLocalScripts } from "./local-scripts";
 export { TRADE_KNOWLEDGE } from "./trades";
 export type { DefaultKnowledge } from "./types";
+export { matchesVideoFrameCraft, VIDEO_FRAME_CRAFT_KNOWLEDGE } from "./video-frame-craft";
 export { matchesWebScraping, WEB_SCRAPING_KNOWLEDGE } from "./web-scraping";
 
 /** How long the built-in names inside `load_skill`'s description may be: that description goes into every run. */
@@ -24,6 +26,7 @@ export const DEFAULT_KNOWLEDGE_BODY_MAX = 64 * 1024;
 export const DEFAULT_KNOWLEDGE: readonly DefaultKnowledge[] = [
   WEB_SCRAPING_KNOWLEDGE,
   LOCAL_SCRIPTS_KNOWLEDGE,
+  VIDEO_FRAME_CRAFT_KNOWLEDGE,
   ...TRADE_KNOWLEDGE,
 ];
 

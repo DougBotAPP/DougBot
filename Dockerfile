@@ -65,6 +65,14 @@ COPY .source-offer/ in/
 ARG DOUG_COMMIT=""
 RUN bun tool/source-offer.ts --in in --out out --commit "$DOUG_COMMIT"
 
+# Curated OFL typography pack for SONY video production: built on the builder's platform so the final image runs no
+# Bun under QEMU and never falls back to generic system fonts.
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS sony-fonts
+WORKDIR /fonts-build
+COPY packages/engine/src/sony-fonts.ts packages/engine/src/sony-fonts.ts
+COPY scripts/sony-fonts-install.ts scripts/sony-fonts-install.ts
+RUN bun scripts/sony-fonts-install.ts --dir /sony-fonts --no-fc-cache
+
 FROM oven/bun:1.4.4
 # DougBot: the published image belongs to the official repository, so whoever can read the repository can pull it
 # (docs/adr/doug-0044-dougbot-official-repo.md).
@@ -77,7 +85,7 @@ RUN apt-get update  && apt-get install -y --no-install-recommends ffmpeg  && rm 
 # agent-browser release, checked against its SHA-256 (AGENT_BROWSER_VERSION and AGENT_BROWSER_SHA256 in
 # packages/adapters/src/machine-protocol.ts; a test holds them equal). SERVER_BROWSER=off leaves them unused.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-color-emoji ca-certificates curl \
+ && apt-get install -y --no-install-recommends chromium fontconfig fonts-liberation fonts-noto-color-emoji ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
  && case "$(dpkg --print-architecture)" in \
       amd64) target=linux-x64; sha=b69e0f5ea76dcb51f8f75da6bcb87c7f4d81f79b5738f1f08bd121b51cb3dc57 ;; \
@@ -104,6 +112,10 @@ COPY --from=firecrawl-local /usr/local/cargo/bin/firecrawl-local /usr/local/bin/
 RUN printf '#!/bin/sh\nexec /usr/bin/chromium --no-sandbox "$@"\n' > /usr/local/bin/firecrawl-chromium \
  && chmod 755 /usr/local/bin/firecrawl-chromium
 ENV FIRECRAWL_CHROME_PATH=/usr/local/bin/firecrawl-chromium
+# Pre-installed curated OFL font pack for SONY video production and Fontconfig discovery.
+COPY --from=sony-fonts /sony-fonts /usr/local/share/fonts/sony
+RUN fc-cache -f /usr/local/share/fonts/sony
+ENV SONY_FONT_DIRS=/usr/local/share/fonts/sony
 # The Doug team's texts, outside /app and the web app: the server reads them at boot, no route serves them.
 COPY --from=build /doug-texts/ /usr/local/share/dougbot/
 # A named volume mounted on an empty image directory takes its owner: FILES_DIR in docker-compose.yml.

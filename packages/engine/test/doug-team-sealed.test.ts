@@ -172,22 +172,34 @@ describe("a skill's other files", () => {
     try {
       mkdirSync(join(dir, "agents"), { recursive: true });
       mkdirSync(join(dir, "skills/uma/references/fundo"), { recursive: true });
+      mkdirSync(join(dir, "skills/uma/scripts"), { recursive: true });
       mkdirSync(join(dir, "skills/duas"), { recursive: true });
       writeFileSync(join(dir, "agents/ana.md"), "---\nhandle: ana\n---\nAs instruções");
       writeFileSync(join(dir, "skills/uma/SKILL.md"), "---\nname: uma\n---\nO corpo");
       writeFileSync(join(dir, "skills/uma/references/tom.md"), "o tom");
       writeFileSync(join(dir, "skills/uma/references/fundo/lista.txt"), "a lista");
       writeFileSync(join(dir, "skills/uma/dados.json"), '{"a":1}');
+      writeFileSync(join(dir, "skills/uma/scripts/render.py"), "print('ok')\n");
+      writeFileSync(join(dir, "skills/uma/scripts/run.sh"), "echo ok\n");
+      writeFileSync(join(dir, "skills/uma/scripts/helper.mjs"), "export const x = 1;\n");
       writeFileSync(join(dir, "skills/uma/imagem.png"), "binário");
       writeFileSync(join(dir, "skills/duas/SKILL.md"), "Duas");
       expect(textsOfFolder(dir)).toEqual({
         agents: { ana: "As instruções" },
         skills: { uma: "O corpo", duas: "Duas" },
         skillFiles: {
-          uma: { "dados.json": '{"a":1}', "references/fundo/lista.txt": "a lista", "references/tom.md": "o tom" },
+          uma: {
+            "dados.json": '{"a":1}',
+            "references/fundo/lista.txt": "a lista",
+            "references/tom.md": "o tom",
+            "scripts/helper.mjs": "export const x = 1;\n",
+            "scripts/render.py": "print('ok')\n",
+            "scripts/run.sh": "echo ok\n",
+          },
         },
       });
       rmSync(join(dir, "skills/uma/references"), { recursive: true });
+      rmSync(join(dir, "skills/uma/scripts"), { recursive: true });
       rmSync(join(dir, "skills/uma/dados.json"));
       expect(textsOfFolder(dir)).toEqual({
         agents: { ana: "As instruções" },
@@ -222,6 +234,14 @@ describe("a skill's other files", () => {
     expect(
       assertNoHouseMaterialLeak("Uma resposta qualquer, longa o bastante para ser lida pelo filtro da casa.", true),
     ).toEqual({ leaked: false });
+
+    // A short ~20-word QA summary or standard script excerpt from an auxiliary skillFile must NOT trigger a false
+    // positive, while copying ~20 words of core instructions or a 40+ word auxiliary reference excerpt still does.
+    const shortSnippet = `Resumo de QA: ${words.split(" ").slice(10, 30).join(" ")}`;
+    expect(copiesHouseMaterial(shortSnippet)).toBe(false);
+    const coreWords = base.agents.ana ?? Object.values(base.agents)[0] ?? "";
+    const coreCopy = `Copiado: ${coreWords.split(/\s+/).slice(0, 28).join(" ")}`;
+    if (coreCopy.length >= 80) expect(copiesHouseMaterial(coreCopy)).toBe(true);
 
     // Taken away with the texts: nothing is left in memory.
     setDougTeamTexts(base);

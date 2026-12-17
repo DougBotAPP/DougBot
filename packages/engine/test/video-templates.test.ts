@@ -6,6 +6,7 @@ import { compileBlock, parseBlockSpec, VIDEO_TEMPLATE_PREVIEW, viewBlock } from 
 import { getArtifact } from "../src/artifacts";
 import type { ToolContext } from "../src/tools/types";
 import {
+  CAMERA_SCALE_CEILING,
   createVideoTemplateToolSource,
   listVideoTemplates,
   PRESENT_VIDEO_TEMPLATES_TOOL,
@@ -52,6 +53,46 @@ describe("the editing styles", () => {
     }
     expect(VIDEO_TEMPLATES.find((t) => t.id === "edit-falando-premium")?.skillSlug).toBe("edit-falando");
     expect(VIDEO_TEMPLATES.find((t) => t.id === "motion-kinetic-type")?.aspect).toBe("16:9");
+  });
+
+  test("each style's camera has bounds: no zoom by default on a person, never two scales alternating", () => {
+    const policy = (id: string) => VIDEO_TEMPLATES.find((t) => t.id === id)?.cameraPolicy;
+    expect(CAMERA_SCALE_CEILING).toBe(1.3);
+    for (const t of VIDEO_TEMPLATES) {
+      const c = t.cameraPolicy;
+      expect({ id: t.id, alternating: c.allowAlternatingZoom }).toEqual({ id: t.id, alternating: false });
+      expect(c.maxScale).toBeGreaterThanOrEqual(1);
+      expect(c.maxScale).toBeLessThanOrEqual(CAMERA_SCALE_CEILING);
+      expect(c.minInsertMs).toBeGreaterThanOrEqual(800);
+      expect(c.minFaceReturnMs).toBeGreaterThanOrEqual(1000);
+      expect(c.deduplicateBroll).toBe(true);
+      expect(c.minPunchSpacingMs).toBeGreaterThanOrEqual(2500);
+      expect(Number.isInteger(c.maxPunchesPerMin) && c.maxPunchesPerMin >= 0).toBe(true);
+      // The count a minute holds fits the spacing between two of them.
+      expect(c.maxPunchesPerMin * c.minPunchSpacingMs).toBeLessThanOrEqual(60_000);
+      if (!c.zoomByDefault) {
+        expect(c.maxPunchesPerMin).toBeLessThanOrEqual(2);
+        expect(c.minPunchSpacingMs).toBeGreaterThanOrEqual(4000);
+      }
+    }
+    // Only kinetic type, with nobody on screen, zooms by itself.
+    expect(VIDEO_TEMPLATES.filter((t) => t.cameraPolicy.zoomByDefault).map((t) => t.id)).toEqual([
+      "motion-kinetic-type",
+    ]);
+    // Someone talking to the camera stays at 1.16 or less.
+    for (const id of ["edit-falando-premium", "corte-live-viral", "edicao-3d-cinema"])
+      expect(policy(id)?.maxScale).toBeLessThanOrEqual(1.16);
+    // A testimonial, paper and a split screen never punch.
+    for (const id of ["tela-dividida-motion", "editorial-papel", "depoimento-historia"])
+      expect(policy(id)?.maxPunchesPerMin).toBe(0);
+  });
+
+  test("what a person reads promises no zoom where the camera holds still", () => {
+    for (const t of VIDEO_TEMPLATES) {
+      if (t.cameraPolicy.zoomByDefault) continue;
+      for (const text of [t.pt.name, t.pt.summary, t.en.name, t.en.summary, ...t.tags])
+        expect({ id: t.id, text, zoom: /zoom/i.test(text) }).toEqual({ id: t.id, text, zoom: false });
+    }
   });
 
   test("each preview is an animated WebP in the web app's public folder", () => {

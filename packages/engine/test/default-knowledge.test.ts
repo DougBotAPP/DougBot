@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { schema } from "@dougbot/db";
+import { eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import { systemText } from "@dougbot/providers";
 import {
@@ -18,6 +18,7 @@ import {
   postPersonMessage,
   SKILL_NAME,
   setAgentScopes,
+  VIDEO_FRAME_CRAFT_KNOWLEDGE,
   WEB_SCRAPING_KNOWLEDGE,
   withMatchingDefaultKnowledge,
 } from "../src";
@@ -272,5 +273,58 @@ describe("in a run", () => {
     const scraping = seen.at(-1);
     expect(scraping?.skills?.map((s) => s.slug)).toEqual(["web-scraping", "local-scripts"]);
     expect(scraping?.thisTurn ?? "").toContain(defaultKnowledgeTurnHint([WEB_SCRAPING_KNOWLEDGE]));
+  });
+});
+
+describe("video frame craft triggers and delivery", () => {
+  test("matches video, lettering, motion blur, and SONY studio prompts in linear time without matching OTHER_PROMPTS", () => {
+    const prompts = [
+      "Edita esse vídeo em reels seguindo a referência frame a frame",
+      "Quero lettering a lettering e motion blur igual ao vídeo de ref",
+      "@sony ajusta a decupagem e chama analyze_reference_video",
+    ];
+    for (const text of prompts) expect([text, VIDEO_FRAME_CRAFT_KNOWLEDGE.matches(text)]).toEqual([text, true]);
+    for (const text of OTHER_PROMPTS) {
+      expect([text, VIDEO_FRAME_CRAFT_KNOWLEDGE.matches(text)]).toEqual([text, false]);
+    }
+    const long = `${"a".repeat(200_000)} ${"x ".repeat(50_000)}`;
+    const started = performance.now();
+    expect(VIDEO_FRAME_CRAFT_KNOWLEDGE.matches(long)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  test("stands for video workspaces while keeping defaultKnowledgeCliSkills(new Set()) unchanged", () => {
+    const sonyStanding = "Produtora de reels verticais.\nYou are SONY (@sony), Editora de vídeo.";
+    expect(defaultKnowledgeCliSkills(new Set()).map((s) => s.slug)).toEqual(["web-scraping", "local-scripts"]);
+    expect(defaultKnowledgeCliSkills(new Set(), sonyStanding).map((s) => s.slug)).toEqual([
+      "web-scraping",
+      "local-scripts",
+      "video-frame-craft",
+    ]);
+  });
+
+  test("98 enabled DB skills plus standing video workspace keeps video-frame-craft inside SKILLS_MAX_PER_AGENT and preserves # Available skills", async () => {
+    f = await setup({ chatTools: true, skillTools: true });
+    await cliAgent(f, { model: "auto" });
+    await f.db
+      .update(schema.agents)
+      .set({ instructions: "Produtora de reels verticais.\nYou are SONY (@sony), Editora de vídeo." })
+      .where(eq(schema.agents.id, f.agent.id));
+    for (let i = 0; i < 98; i++) {
+      await workspaceSkill(`studio-skill-${String(i).padStart(2, "0")}`, `Regra ${i}.`);
+    }
+    const { brain, seen } = scriptedCli(() => [{ type: "done", text: "ok" }]);
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      quickAck: true,
+      brains: { claude_code: () => brain },
+      machines: { status: async (id) => statusOf(id) },
+    });
+    await post(f, "@dev edita esse vídeo");
+    await drainOutbox(f.db, handlers);
+    const turn = seen.at(-1);
+    expect(turn?.skills?.length).toBeLessThanOrEqual(100);
+    expect(turn?.skills?.map((s) => s.slug)).toContain("video-frame-craft");
+    expect(turn?.system).toContain("# Available skills");
   });
 });
