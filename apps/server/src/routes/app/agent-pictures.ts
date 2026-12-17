@@ -120,7 +120,7 @@ export function agentPictureRoutes(deps: AppDeps) {
       tags,
       security,
       summary:
-        "Draw a portrait of the agent in a look, from its name and role, on Muse Images 1.0, paid from the wallet (who edits its look)",
+        "Draw a portrait of the agent in a look, from its name and role, on Muse Images, paid from the wallet (who edits its look)",
       request: {
         params: AgentParams,
         body: body(
