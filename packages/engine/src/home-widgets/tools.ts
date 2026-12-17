@@ -413,5 +413,6 @@ export function createHomeWidgetToolSource(deps: HomeWidgetDeps): ToolSource {
     ];
     return defs;
   };
-  return { name: "home_widgets", tools };
+  const sourceName = "home_widgets";
+  return { name: sourceName, tools };
 }

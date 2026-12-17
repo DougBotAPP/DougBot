@@ -433,6 +433,11 @@ const BUILTIN: Record<string, ActivityKind> = {
   update_widget: "updatingDashboard",
   share_dashboard: "updatingDashboard",
   list_dashboards: "readingDashboards",
+  // Douggy Widgets' agent tools (docs/adr/doug-0191-douggy-widgets.md): the dashboard's own words.
+  list_home_widgets: "readingDashboards",
+  create_home_widget: "updatingDashboard",
+  change_home_widget: "updatingDashboard",
+  update_home_widget: "updatingDashboard",
   request_branch_push: "pushingBranch",
   delete_branches: "deletingBranches",
   post_message: "postingMessage",
