@@ -1,4 +1,4 @@
-import type { AgentAudience, BrainKind, Run } from "../api/types";
+import type { BrainKind, Run } from "../api/types";
 import {
   AGENT_SECTIONS,
   AGENT_TABS,
@@ -51,7 +51,6 @@ export const PERSONAL_AGENT_TABS = ["overview", "instructions", "memory", "acces
 /** Configurações' sections that a personal workspace shows in Advanced. */
 export const ADVANCED_SECTIONS: readonly AgentSection[] = [
   "owner",
-  "audience",
   "editors",
   "channels",
   "computer",
@@ -74,11 +73,6 @@ export const sameBrain = (a: BrainChoice, b: BrainChoice) =>
 
 const sorted = (list: readonly string[]) => [...list].sort();
 export const sameList = (a: readonly string[], b: readonly string[]) => sorted(a).join("\n") === sorted(b).join("\n");
-export const sameAudience = (a: AgentAudience, b: AgentAudience) =>
-  (a.consultable ?? true) === (b.consultable ?? true) &&
-  a.mode === b.mode &&
-  (a.mode !== "people" || (sameList(a.userIds, b.userIds) && sameList(a.roleIds ?? [], b.roleIds ?? [])));
-
 const sameSet = (a: readonly string[], b: readonly string[]) => {
   const x = new Set(a);
   const y = new Set(b);

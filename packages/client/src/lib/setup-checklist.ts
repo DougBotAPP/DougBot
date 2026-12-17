@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { Agent, AgentSetupChecklist, AgentSetupStep, AudienceMode, ConnectorDef, SetupStep } from "../api/types";
+import type { Agent, AgentSetupChecklist, AgentSetupStep, ConnectorDef, SetupStep } from "../api/types";
 import type { Level } from "./access-levels";
 import { PERSONAL_STARTER_APPS, presetChannels, ROLE_DEFAULTS, ROLE_IDS, type RoleId } from "./new-agent";
 import { providerLabel } from "./providers";
@@ -11,11 +11,11 @@ import { leadsWithPlan } from "./right-hand";
  * says so (an AI that works, an app it may use, a channel it is in). These are the rules the apps share.
  */
 
-export const SETUP_STEPS: readonly AgentSetupStep[] = ["ai", "apps", "where", "who", "how"];
+export const SETUP_STEPS: readonly AgentSetupStep[] = ["ai", "apps", "where", "how"];
 
 /**
  * Only who manages the agent changes its apps (what gives it more, ADR 0085 addendum of 2026-11-17); its owner changes
- * its AI, channels and audience, and how it works as whoever edits it.
+ * its AI and channels, and how it works as whoever edits it.
  */
 const ADMIN_STEPS: ReadonlySet<AgentSetupStep> = new Set<AgentSetupStep>(["apps"]);
 
@@ -130,11 +130,6 @@ export interface SetupRowFacts {
   /** The channels it is in ("#suporte e #geral"), and the first one its role suggests ("#suporte"); null when none. */
   channels: string | null;
   firstChannel: string | null;
-  audience: AudienceMode;
-  /** Its owner's first name when that isn't the person reading; null for them, or nobody. */
-  otherOwner: string | null;
-  /** It thinks with someone's plan (whose terms say who it may answer). */
-  onPlan: boolean;
   /** A personal workspace (ADR 0159): the rows that name the workspace speak of "your apps" and "here" instead. */
   personal?: boolean;
 }
@@ -187,31 +182,6 @@ export function setupRow(t: TFunction, step: AgentSetupStep, done: boolean, f: S
         : {
             title: t("agentSetup.where.todoNone"),
             desc: t("agentSetup.where.todoDesc"),
-            action: t("agentSetup.choose"),
-          };
-    case "who":
-      if (done) {
-        const title =
-          f.audience === "everyone"
-            ? f.personal
-              ? t("agentSetup.who.doneEveryonePersonal")
-              : t("agentSetup.who.doneEveryone", { org: f.org })
-            : f.audience === "owner"
-              ? f.otherOwner
-                ? t("agentSetup.who.doneOwner", { name: f.otherOwner })
-                : t("agentSetup.who.doneYou")
-              : t("agentSetup.who.donePeople");
-        return { title, action: t("agentSetup.change") };
-      }
-      return f.onPlan
-        ? {
-            title: t("agentSetup.who.todoPlan"),
-            desc: t("agentSetup.who.todoPlanDesc"),
-            action: t("agentSetup.choose"),
-          }
-        : {
-            title: f.personal ? t("agentSetup.who.todoPersonal") : t("agentSetup.who.todo", { org: f.org }),
-            desc: t("agentSetup.who.todoDesc"),
             action: t("agentSetup.choose"),
           };
     case "how":

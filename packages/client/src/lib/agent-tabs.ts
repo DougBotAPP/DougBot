@@ -14,13 +14,12 @@ export const AGENT_TABS = [
 export type AgentTab = (typeof AGENT_TABS)[number];
 export const isAgentTab = (v: unknown): v is AgentTab => AGENT_TABS.includes(v as AgentTab);
 
-/** Configurações' sections, in order: "Quem pode editar" after "Quem pode falar" (ADR 0085 addendum of 2026-11-17). */
+/** Configurações' sections, in order ("Quem pode editar": ADR 0085 addendum of 2026-11-17). */
 export const AGENT_SECTIONS = [
   "identity",
   "brain",
   "budget",
   "owner",
-  "audience",
   "editors",
   "channels",
   "computer",

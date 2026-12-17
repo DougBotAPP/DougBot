@@ -1,5 +1,4 @@
 import type { TFunction } from "i18next";
-import type { AgentAudience } from "../api/types";
 import type { Level } from "./access-levels";
 import { handleFrom, parseAmount } from "./text";
 
@@ -312,8 +311,6 @@ export interface DraftCheck {
   name: string;
   handle: string;
   taken: Set<string>;
-  ownerUserId: string | null;
-  audience: AgentAudience;
   budget: string;
   /** The chosen model can be used (a key for its provider, or the platform key). */
   modelOk: boolean;
@@ -326,7 +323,6 @@ export type DraftError =
   | { field: "name"; code: "required" }
   | { field: "handle"; code: HandleProblem }
   | { field: "instructions"; code: "tooLong" }
-  | { field: "audience"; code: "noOwner" | "nobody" }
   | { field: "budget"; code: "invalid" }
   | { field: "model"; code: "unavailable" };
 
@@ -340,11 +336,6 @@ export function stepErrors(step: NewAgentStep, d: DraftCheck): DraftError[] {
     if (h) out.push({ field: "handle", code: h });
   }
   if (step === "instructions" && d.instructionsTooLong) out.push({ field: "instructions", code: "tooLong" });
-  if (step === "where") {
-    if (d.audience.mode === "owner" && !d.ownerUserId) out.push({ field: "audience", code: "noOwner" });
-    const nobody = d.audience.userIds.length === 0 && (d.audience.roleIds?.length ?? 0) === 0;
-    if (d.audience.mode === "people" && nobody && !d.ownerUserId) out.push({ field: "audience", code: "nobody" });
-  }
   if (step === "model") {
     if (!d.modelOk) out.push({ field: "model", code: "unavailable" });
     if (readBudget(d.budget).invalid) out.push({ field: "budget", code: "invalid" });

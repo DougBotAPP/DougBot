@@ -1,9 +1,7 @@
 import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
-import type { Agent, Channel, InviteLink, InviteLinkTtl, OrgRole } from "../api/types";
+import type { Channel, InviteLink, InviteLinkTtl, OrgRole } from "../api/types";
 import { sameList } from "./agent-edit";
-import { answersOthers, audienceOf, managesAgent, modeOf } from "./audience";
-import { engineOfBrain } from "./brain";
 import { agentGrammar } from "./grammar";
 import { grants, isEveryone, sortRoles } from "./roles";
 
@@ -39,35 +37,6 @@ export function inviteStart(
     ),
   };
 }
-
-/**
- * How an agent may go with an invitation, the server's rule (`agentOk`, packages/engine/src/invite-choices.ts):
- * `everyone` (it talks to everyone), `cargo` (limited to a picked cargo), `opens` (restricted, and the viewer lets the
- * person in), or not: `locked` (restricted, someone else's to open), `plan` (it keeps its plan for its owner) or
- * `mailbox` (it reads someone else's mailbox, which opening it would take).
- */
-export type InviteAgentCase = "everyone" | "cargo" | "opens" | "locked" | "plan" | "mailbox";
-
-export function inviteAgentCase(
-  agent: Agent,
-  viewer: { userId: string },
-  /** The picked cargos' agents (`inviteStart`'s, before the ones taken out). */
-  cargoAgentIds: readonly string[],
-  /** Whose mailboxes opening it would take (`agents.audienceMailLoss`), for one the viewer may open. */
-  mailboxOwners: readonly string[] = [],
-): InviteAgentCase {
-  if (modeOf(agent) === "everyone") return "everyone";
-  if (cargoAgentIds.includes(agent.id)) return "cargo";
-  // Only its owner or who manages this agent opens it (`managesAgent`, ADR 0085 addendum of 2026-11-17): the "Edit
-  // agents" key alone doesn't reach someone's private agent.
-  if (!managesAgent(agent) && agent.ownerUserId !== viewer.userId) return "locked";
-  const onPlan = engineOfBrain(agent.brain?.kind) !== "agent";
-  if (onPlan && !answersOthers({ ...audienceOf(agent), consultable: false }, agent.ownerUserId)) return "plan";
-  return mailboxOwners.length > 0 ? "mailbox" : "opens";
-}
-
-/** The cases an invitation may pick. */
-export const invitePickable = (c: InviteAgentCase) => c === "everyone" || c === "cargo" || c === "opens";
 
 /** What the picked cargos give with Todos: whether the person may talk to agents, and whether one is Administrador. */
 export function inviteReach(roles: readonly Pick<OrgRole, "id" | "kind" | "permissions">[], picked: readonly string[]) {

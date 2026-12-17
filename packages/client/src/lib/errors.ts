@@ -16,8 +16,7 @@ import {
   sessionEnded,
 } from "./error-checks";
 import { MAX_UPLOAD_MB } from "./files";
-import { joinNames, lowerFirst } from "./format";
-import { agentGrammar } from "./grammar";
+import { lowerFirst } from "./format";
 import { limitRefusalText } from "./limits";
 import { providerOf } from "./providers";
 import { endSentence } from "./text";
@@ -80,6 +79,7 @@ const KNOWN = {
   "github_event.answered": "errors.githubEvent.answered",
   "github_event.not_found": "errors.said.gone",
   "github_event.agent_not_here": "errors.routine.agentNotInChannel",
+  "channel.agents_denied": "channel.perms.agentsDenied",
   "channel.post_denied": "channel.perms.readOnlyComposer",
   // "Nova sessão" in a conversation one may only read (docs/adr/doug-0056-conversation-sessions.md).
   "session.not_allowed": "places.session.notAllowed",
@@ -1056,19 +1056,6 @@ export function knownErrorText(t: TFunction, error: unknown, locale = "en"): str
   if (restriction) return restriction;
   const limit = limitRefusalText(t, locale, error.code, error.params);
   if (limit) return limit;
-  // An agent that doesn't answer this person (`audienceError`): whom it answers, by name.
-  if (
-    (error.code === "audience.only" || error.code === "audience.nobody") &&
-    typeof error.params?.agentName === "string"
-  ) {
-    const g = agentGrammar(error.params.agentName);
-    const names = Array.isArray(error.params.names)
-      ? error.params.names.filter((n): n is string => typeof n === "string")
-      : [];
-    return names.length > 0
-      ? t("audience.notice.only", { ...g, names: joinNames(names, t) })
-      : t("audience.notice.nobody", g);
-  }
   // The person who connected the mailbox is gone or unnamed: no blank name in the sentence.
   if (error.code === "mail.owner_only" && !error.params?.ownerName)
     return t("errors.mail.ownerOnlyUnknown", error.params);

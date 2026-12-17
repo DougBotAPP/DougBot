@@ -105,7 +105,6 @@ export function useAccountAssignment(
     clear,
     toggleAll: () => select(clear ? [] : [...ids, ...additions]),
     toggle: (id: string) => select(ids.includes(id) ? ids.filter((item) => item !== id) : many ? [...ids, id] : [id]),
-    narrowsAudience: selected.some((agent) => !agent.onlyOwner && (agent.brain === "model" || agent.rightHand)),
     ids,
     limit,
     submit,

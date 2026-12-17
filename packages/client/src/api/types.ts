@@ -1194,26 +1194,13 @@ export interface EndpointCheck {
   error?: string;
 }
 
-/** Who can talk to an agent: everyone, some people, or only its owner. */
-export type AudienceMode = "everyone" | "people" | "owner";
-
 /** "Quem pode editar" (ADR 0085, addendum of 2026-11-17): who edits an agent besides its owner and who manages it. */
 export interface AgentEditors {
   userIds: string[];
   roleIds: string[];
 }
 
-export interface AgentAudience {
-  mode: AudienceMode;
-  /** For `people` (the owner can always talk to it). */
-  userIds: string[];
-  /** For `people`: whoever holds one of these roles at the time (not `everyone`). Older servers leave it out. */
-  roleIds?: string[];
-  /** Other agents may consult it for people outside the audience (it answers them only). Absent = on. */
-  consultable?: boolean;
-}
-
-/** A mailbox someone else gave the agent, which a wider audience takes from it (only its owner gives it again). */
+/** A mailbox someone else gave an agent, which it may lose (only its owner gives it again). */
 export interface ForeignMailbox {
   accountId: string;
   address: string;
@@ -1242,13 +1229,11 @@ export interface Agent {
   budgetUsedPercent?: number;
   createdAt: string;
   /** Expected from the backend; absent = everyone. */
-  audience?: AgentAudience;
-  audienceMode?: AudienceMode;
   /** Whether I can talk to it (absent = yes). */
   canTalk?: boolean;
   /**
    * Whether I manage it (ADR 0085, addendum of 2026-11-17): "Editar qualquer agente" where it reaches (owners and
-   * administrators every agent, anyone else the agents whose audience takes them and the ones with no owner).
+   * administrators every agent, anyone else the ones not kept from them and the ones with no owner).
    * Everything about it, its apps, budget and owner included. Absent = no.
    */
   canManage?: boolean;
@@ -1264,9 +1249,8 @@ export interface Agent {
    */
   seesDetails?: boolean;
   /**
-   * Whether my lists and pickers name it; absent = yes (an older server). False for a private agent (it answers only its
-   * owner) to anyone but its owner, administrators and who its "Quem pode editar" names: its messages and its public
-   * card still show.
+   * Whether my lists and pickers name it; absent = yes (an older server). False when my roles neither talk to agents
+   * nor see them all: its messages and its public card still show.
    */
   listed?: boolean;
   /** Its look (color, eyes, accessory), from the backend's allow-list. */
@@ -1331,7 +1315,7 @@ export interface Agent {
  */
 export type SetupStep = AgentSetupStep | "about" | "team" | "people";
 /** A new agent's own steps (ADR 0155 §2). */
-export type AgentSetupStep = "ai" | "apps" | "where" | "who" | "how";
+export type AgentSetupStep = "ai" | "apps" | "where" | "how";
 
 /** A new agent's setup checklist (ADR 0155 §2). */
 export interface AgentSetupChecklist {
@@ -1526,9 +1510,6 @@ export interface AgentInput {
   credentialId?: string | null;
   ownerUserId?: string | null;
   monthlyBudgetUsd?: number | null;
-  audience?: AgentAudience;
-  /** With `audience`: the mailboxes the person agreed it loses; losing another refuses the save (409). */
-  mailLossSeen?: string[];
   /**
    * "Quem pode editar" (ADR 0085, addendum of 2026-11-17): the whole lists, empty for only who looks after it. Its
    * owner or who manages it sends it; never on the team's right hand.
@@ -7921,8 +7902,6 @@ export interface AgentBrain {
   canManageAccounts: boolean;
   /** False while the app on the computer is too old for accounts (nothing about them shows). */
   accountsSupported: boolean;
-  /** Nobody but the agent's owner talks to it ("Atende outras pessoas" off). */
-  onlyOwner: boolean;
   /** The viewer owns the agent: only they connect its plan. */
   canUsePlans: boolean;
   /**
@@ -8124,10 +8103,6 @@ export interface AgentBrainInput {
   scope?: BrainScope;
   brain?: BrainKind;
   model?: string | null;
-  /**
-   * "Atende outras pessoas" turned off: false lets in whoever its "who can talk" list allows (everyone with no list).
-   */
-  onlyOwner?: boolean;
   /** One of the viewer's own accounts; null = "Conta deste computador". */
   account?: string | null;
   /** The account thinks for another agent: take it from that one. */
@@ -8158,7 +8133,6 @@ export interface AiCockpitAgent {
   canEdit: boolean;
   canUsePlans: boolean;
   ownSignIn: boolean;
-  onlyOwner: boolean;
   brain: BrainKind;
   model: string | null;
   effectiveModel: string | null;
@@ -8207,13 +8181,11 @@ export interface AiCockpitBatchInput {
       moveAccount?: boolean;
       effort?: BrainEffortSetting | null;
       speed?: BrainSpeed;
-      onlyOwner?: boolean;
     };
     routineBrain?: ContextBrainSetting | null;
     handoffBrain?: ContextBrainSetting | null;
     brainChain?: AgentBrainChain | null;
     contextTokens?: number | null;
-    onlyOwner?: boolean;
   };
 }
 
@@ -8287,8 +8259,6 @@ export interface AgentSetup {
   /** Omitted = each agent keeps its own. */
   speed?: BrainSpeed;
   contextTokens?: number | null;
-  /** "Atende outras pessoas" off, for the agents that move onto the plan. */
-  onlyOwner?: boolean;
   /** Its Autonomia, wherever the caller may set it by hand, whatever the AI takes; omitted = each keeps its own. */
   autonomy?: CommandApproval;
 }
@@ -8315,8 +8285,6 @@ export interface AgentSetupResult {
   params?: Record<string, string>;
   /** Its Autonomia changes, whatever its AI does: wherever the caller may set it by hand, `skipped` agents too. */
   autonomy?: { from: CommandApproval; to: CommandApproval };
-  /** It lets more people talk to it on its owner's plan, someone else's: the apps ask first (`setupPlanQuestion`). */
-  opensPlan?: true;
 }
 
 /** `GET …/agent-setup`: what a new agent starts thinking with (the last setup saved or used on others). */

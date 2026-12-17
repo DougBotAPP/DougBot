@@ -11,7 +11,6 @@ import {
 } from "@dougbot/providers/plans";
 import type { TFunction } from "i18next";
 import type { AgentBrain } from "../api/types";
-import { agentGrammar } from "./grammar";
 import { isAuto } from "./providers";
 
 export * from "@dougbot/providers/plans";
@@ -136,24 +135,16 @@ export const planName = (plan: string) => plan.charAt(0).toUpperCase() + plan.sl
 const SEATS = new Set(["team", "enterprise"]);
 
 /**
- * What "Atende outras pessoas" on a plan says (ADR 0059 §5), web and phone: the line under the switch, whom the agent
- * answers in that state and on which plan (`agent` null: every agent of a plan's panel), and for the line's ⓘ (named
- * `about`) what the plan's terms say, in a coding plan's maker's words (`coding`), a seat's, else a personal plan's.
+ * What a plan's terms say about letting other people use it (ADR 0059 §5), web and phone, for the ⓘ named `about`: in a
+ * coding plan's maker's words (`coding`), a seat's, else a personal plan's.
  */
-export function planReplies(
+export function planTerms(
   t: TFunction,
   {
-    on,
-    agent,
-    owner,
     brain,
     plan,
     coding,
   }: {
-    on: boolean;
-    agent: string | null;
-    /** The plan's owner, to anyone else (an admin): "pelo plano do Claude de Walter". Absent: the viewer's own. */
-    owner?: string;
     brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
     /** The account's plan as the CLI says it (`max`, `team`…): a seat has its own words. */
     plan?: string | null;
@@ -162,20 +153,7 @@ export function planReplies(
 ) {
   const provider = t(`aiAccounts.connect.${brain}`);
   const seat = SEATS.has(plan?.toLowerCase() ?? "");
-  const which = coding
-    ? t("aiAccounts.share.plan.coding", { label: coding.label })
-    : t(seat ? "aiAccounts.share.plan.seat" : "aiAccounts.share.plan.own", { provider });
   return {
-    line:
-      agent === null
-        ? t(on ? "aiAccounts.share.line.onAll" : "aiAccounts.share.line.offAll", { plan: which })
-        : owner
-          ? t(on ? "aiAccounts.share.lineOf.on" : "aiAccounts.share.lineOf.off", {
-              ...agentGrammar(agent),
-              plan: which,
-              owner,
-            })
-          : t(on ? "aiAccounts.share.line.on" : "aiAccounts.share.line.off", { ...agentGrammar(agent), plan: which }),
     about: t("common.about", { label: t("aiAccounts.share.terms.about") }),
     text: coding
       ? t("aiAccounts.share.terms.other", { maker: coding.maker })
