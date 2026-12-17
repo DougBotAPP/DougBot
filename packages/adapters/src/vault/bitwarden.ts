@@ -23,13 +23,17 @@ import { readCapped } from "../read-capped";
 import {
   BitwardenCryptoError,
   type BitwardenKdf,
+  type BitwardenKey,
+  decryptCipherBlob,
   decryptString,
   decryptSymmetricKey,
   decryptUserKey,
   deriveMasterKey,
   encryptString,
-  type SymmetricKey,
+  isCoseKey,
+  parseSealedCipherBlobEnvelope,
   toBase64,
+  toHex,
 } from "./bitwarden-crypto";
 import { type VaultMatch, vaultOrigin } from "./site";
 import {
@@ -70,11 +74,12 @@ const MAX_SYNC_BYTES = 32 * 1024 * 1024;
 /** Bitwarden's device type for SDK clients. */
 const DEVICE_TYPE = "21";
 /**
- * The version this client claims. Bitwarden refuses a request without a client version (400 `version_header`) and
- * reads the value for its own compatibility rules; the login and the API both take it. Keep it a plausible released
- * client version rather than inventing one from our own package's.
+ * The version this client claims. Bitwarden refuses a request without a client version (400 `version_header` /
+ * `version_header_missing`) and rejects V2-encryption accounts below `MinimumClientVersionForV2Encryption`
+ * (`2026.10.1`, desktop `2026.10.2`) with 400 `invalid_client_version`. Keep it a plausible released version that
+ * matches the encryption formats this client implements (V1 + V2 COSE and sealed cipher blobs).
  */
-const CLIENT_VERSION = "2026.1.0";
+const CLIENT_VERSION = "2026.10.2";
 const DEVICE_NAME = "DougBot";
 const DEFAULT_FOLDER = "Agents";
 const CIPHER_TYPE_LOGIN = 1;
@@ -285,9 +290,20 @@ async function send(http: Http, url: string, init: RequestInit, maxBytes: number
   return { status: res.status, body, retryAfter: res.headers.get("retry-after") } satisfies Answer;
 }
 
+/** Identity error codes meaning the server requires a newer client (encryption format), not a wrong API key. */
+const CLIENT_VERSION_ERRORS = new Set(["invalid_client_version", "version_header", "version_header_missing"]);
+
+function isClientVersionError(body: unknown): boolean {
+  const err = text(pick(body, "error"))?.toLowerCase();
+  return !!err && CLIENT_VERSION_ERRORS.has(err);
+}
+
 /** What a non-success answer means. `notFound` is what a 404 means for this call. */
 function failureOf(http: Http, answer: Answer, notFound: VaultSourceError): VaultSourceError {
   if (answer.status === 429) return fail("rate_limited", MESSAGES.rateLimited, retryAt(answer.retryAfter, http.now()));
+  if (answer.status === 400 && isClientVersionError(answer.body)) {
+    return fail("unsupported", MESSAGES.unsupported);
+  }
   if (answer.status === 400 || answer.status === 401 || answer.status === 403) {
     return fail("auth_failed", MESSAGES.authFailed);
   }
@@ -361,6 +377,8 @@ interface Token {
   expiresAt: number;
   protectedUserKey: string | undefined;
   kdf: BitwardenKdf | undefined;
+  /** The KDF salt from `MasterPasswordUnlock.Salt` when provided (may differ from email on V2 accounts). */
+  salt: string | undefined;
 }
 
 /** The KDF settings as the token answer gives them: top level, or (newer servers) under the unlock options. */
@@ -419,6 +437,7 @@ async function requestToken(
     expiresAt: http.now() + expiresIn * 1000,
     protectedUserKey: text(pick(answer.body, "Key")) ?? text(pick(unlock, "MasterKeyEncryptedUserKey")),
     kdf: readKdf(answer.body),
+    salt: text(pick(unlock, "Salt")),
   };
 }
 
@@ -487,14 +506,15 @@ async function openUserKey(
   email: string,
   masterPassword: string,
   signal?: AbortSignal,
-): Promise<SymmetricKey> {
+): Promise<BitwardenKey> {
   const protectedKey = token.protectedUserKey;
   const kdf = token.kdf;
   if (!protectedKey) throw fail("unsupported", MESSAGES.noMasterPassword);
   if (!kdf) throw fail("unsupported", MESSAGES.kdf);
+  const salt = token.salt ?? email;
   let masterKey: Uint8Array;
   try {
-    masterKey = await queue(orgId, () => deriveMasterKey(masterPassword, email, kdf), signal);
+    masterKey = await queue(orgId, () => deriveMasterKey(masterPassword, salt, kdf), signal);
   } catch (err) {
     if (err instanceof BitwardenCryptoError) throw fail("unsupported", MESSAGES.kdf);
     throw err;
@@ -513,7 +533,7 @@ async function openUserKey(
 // ---- Folders and ciphers -------------------------------------------------------------------------------------
 
 /** The folder whose decrypted name is `wanted` (case-insensitive), from a sync's or `/folders`' list. */
-function findFolder(folders: unknown[], userKey: SymmetricKey, wanted: string): { id: string; name: string } | null {
+function findFolder(folders: unknown[], userKey: BitwardenKey, wanted: string): { id: string; name: string } | null {
   const target = fold(wanted);
   for (const folder of folders) {
     const id = text(pick(folder, "Id"));
@@ -543,12 +563,12 @@ function isFolderLogin(cipher: unknown, folderId: string): boolean {
 }
 
 /** The cipher's own key when it has one (wrapped in the user key), else the user key. */
-function cipherKey(cipher: unknown, userKey: SymmetricKey): SymmetricKey {
+function cipherKey(cipher: unknown, userKey: BitwardenKey): BitwardenKey {
   const wrapped = text(pick(cipher, "Key"));
   return wrapped ? decryptSymmetricKey(wrapped, userKey) : userKey;
 }
 
-function decryptOptional(value: unknown, key: SymmetricKey): string | undefined {
+function decryptOptional(value: unknown, key: BitwardenKey): string | undefined {
   const encrypted = text(value);
   return encrypted ? decryptString(encrypted, key) : undefined;
 }
@@ -566,22 +586,14 @@ function matchOf(value: unknown): VaultMatch | null {
   return "exact";
 }
 
-function websitesOf(uris: unknown[], key: SymmetricKey): { url: string; match: VaultMatch }[] {
+function websitesFromPlain(uris: { uri?: string; match?: number | null }[]): { url: string; match: VaultMatch }[] {
   const out: { url: string; match: VaultMatch }[] = [];
   const seen = new Set<string>();
   for (const entry of uris) {
-    const match = matchOf(pick(entry, "Match"));
-    const encrypted = text(pick(entry, "Uri"));
-    if (!match || !encrypted) continue;
-    let raw: string;
-    try {
-      raw = decryptString(encrypted, key);
-    } catch (err) {
-      if (err instanceof BitwardenCryptoError) continue;
-      throw err;
-    }
+    const match = matchOf(entry.match);
+    if (!match || !entry.uri) continue;
     // Only HTTPS addresses, kept as their origin: a path or a query never leaves the source.
-    const origin = vaultOrigin(raw);
+    const origin = vaultOrigin(entry.uri);
     if (!origin || seen.has(`${match} ${origin}`)) continue;
     seen.add(`${match} ${origin}`);
     out.push({ url: origin, match });
@@ -589,17 +601,47 @@ function websitesOf(uris: unknown[], key: SymmetricKey): { url: string; match: V
   return out;
 }
 
+function websitesOf(uris: unknown[], key: BitwardenKey): { url: string; match: VaultMatch }[] {
+  const plain: { uri?: string; match?: number | null }[] = [];
+  for (const entry of uris) {
+    const rawMatch = pick(entry, "Match");
+    const encrypted = text(pick(entry, "Uri"));
+    if (!matchOf(rawMatch) || !encrypted) continue;
+    let uri: string;
+    try {
+      uri = decryptString(encrypted, key);
+    } catch (err) {
+      if (err instanceof BitwardenCryptoError) continue;
+      throw err;
+    }
+    plain.push({ uri, match: rawMatch === null || rawMatch === undefined ? null : (int(rawMatch) ?? -1) });
+  }
+  return websitesFromPlain(plain);
+}
+
 /** One login's metadata. A login we can't decrypt is left out (it isn't ours to read). Never the password. */
-function itemOf(cipher: unknown, userKey: SymmetricKey): VaultSourceItem | null {
+function itemOf(cipher: unknown, userKey: BitwardenKey): VaultSourceItem | null {
   const ref = text(pick(cipher, "Id"));
   if (!ref) return null;
   try {
     const key = cipherKey(cipher, userKey);
-    const login = pick(cipher, "Login");
-    const username = decryptOptional(pick(login, "Username"), key)?.trim() || undefined;
-    const websites = websitesOf(list(pick(login, "Uris")), key);
-    const name = decryptOptional(pick(cipher, "Name"), key)?.trim();
     const updatedAt = isoDate(pick(cipher, "RevisionDate"));
+    const blobRaw = text(pick(cipher, "Data"));
+    let name: string | undefined;
+    let username: string | undefined;
+    let websites: { url: string; match: VaultMatch }[];
+    if (blobRaw && parseSealedCipherBlobEnvelope(blobRaw)) {
+      const blob = decryptCipherBlob(blobRaw, key);
+      if (blob.type !== "login" || !blob.login) return null;
+      name = blob.name.trim() || undefined;
+      username = blob.login.username?.trim() || undefined;
+      websites = websitesFromPlain(blob.login.uris);
+    } else {
+      const login = pick(cipher, "Login");
+      username = decryptOptional(pick(login, "Username"), key)?.trim() || undefined;
+      websites = websitesOf(list(pick(login, "Uris")), key);
+      name = decryptOptional(pick(cipher, "Name"), key)?.trim() || undefined;
+    }
     const first = websites[0];
     const title = name || username || (first ? new URL(first.url).host : "Login");
     return {
@@ -621,13 +663,14 @@ const MATCH_BASE_DOMAIN = 0;
 const MATCH_HOST = 1;
 
 /**
- * A new login as Bitwarden's clients send one (`CipherRequestModel`): every text an EncString of type 2 under the
- * user key, no key of its own. A website goes with its checksum (the SHA-256 of the address, in base64, encrypted
- * too), which clients check when a login has its own key.
+ * A new login as Bitwarden's clients send one (`CipherRequestModel`): every text an EncString under the user key
+ * (type 2 for V1 keys, type 7 COSE_Encrypt0 for V2 keys), no key of its own. A website goes with its checksum (the
+ * SHA-256 of the address, in base64, encrypted too), which clients check when a login has its own key.
  */
-function newCipher(login: VaultNewLogin, folderId: string, userKey: SymmetricKey) {
+function newCipher(login: VaultNewLogin, folderId: string, userKey: BitwardenKey) {
   const enc = (value: string) => encryptString(value, userKey);
   return {
+    ...(isCoseKey(userKey) ? { encryptedByKeyId: toHex(userKey.keyId) } : {}),
     type: CIPHER_TYPE_LOGIN,
     folderId,
     organizationId: null,
@@ -657,7 +700,7 @@ function newCipher(login: VaultNewLogin, folderId: string, userKey: SymmetricKey
 interface Session {
   fingerprint: string;
   accessToken: string;
-  userKey: SymmetricKey;
+  userKey: BitwardenKey;
   expiresAt: number;
   /** The folder's id once a sync found it (a reveal then needs one call). */
   folderId?: string;
@@ -899,7 +942,14 @@ export function createBitwardenSource(options: BitwardenSourceOptions = {}): Vau
         }
         let password: string | undefined;
         try {
-          password = decryptOptional(pick(pick(cipher, "Login"), "Password"), cipherKey(cipher, session.userKey));
+          const key = cipherKey(cipher, session.userKey);
+          const blobRaw = text(pick(cipher, "Data"));
+          if (blobRaw && parseSealedCipherBlobEnvelope(blobRaw)) {
+            const blob = decryptCipherBlob(blobRaw, key);
+            password = blob.type === "login" ? blob.login?.password || undefined : undefined;
+          } else {
+            password = decryptOptional(pick(pick(cipher, "Login"), "Password"), key);
+          }
         } catch (err) {
           if (err instanceof BitwardenCryptoError) throw fail("not_found", MESSAGES.notFound);
           throw err;
