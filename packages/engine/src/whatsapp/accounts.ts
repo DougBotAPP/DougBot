@@ -52,6 +52,8 @@ export interface WhatsAppDeps {
   media?: WhatsAppMediaTools | null;
   /** Where fetched and sent files are kept to be played in pieces (`whatsapp/file-cache.ts`). Absent: this server's. */
   files?: WhatsAppFileCache;
+  /** How often an active WhatsApp typing indicator is refreshed (ms, tests); default `WHATSAPP_TYPING_REFRESH_MS`. */
+  typingRefreshMs?: number;
 }
 
 let ownMedia: WhatsAppMediaTools | null | undefined;

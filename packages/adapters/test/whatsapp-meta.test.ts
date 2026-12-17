@@ -352,6 +352,30 @@ describe("createMetaCloudGateway", () => {
     });
   });
 
+  test("setTyping sends Meta typing_indicator when messageId is provided and skips paused", async () => {
+    const { gateway, requests } = fakeMeta(() => Response.json({ success: true }));
+
+    await gateway.setTyping(TOKEN, {
+      chat: "5511999990000@s.whatsapp.net",
+      typing: true,
+      messageId: "wamid.INBOUND",
+    });
+    await gateway.setTyping(TOKEN, {
+      chat: "5511999990000@s.whatsapp.net",
+      typing: false,
+      messageId: "wamid.INBOUND",
+    });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.url).toBe(`https://graph.facebook.com/v21.0/${CREDS.phoneNumberId}/messages`);
+    expect(requests[0]?.json).toEqual({
+      messaging_product: "whatsapp",
+      status: "read",
+      message_id: "wamid.INBOUND",
+      typing_indicator: { type: "text" },
+    });
+  });
+
   test("react sends reaction payload with target message id and emoji", async () => {
     const { gateway, requests } = fakeMeta(() => Response.json({ messages: [{ id: "wamid.REACT" }] }));
 

@@ -735,6 +735,7 @@ export * from "./whatsapp/send-queue";
 export * from "./whatsapp/shared";
 export * from "./whatsapp/tools";
 export * from "./whatsapp/transcribe";
+export * from "./whatsapp/typing";
 export { mayUseVoice, ownsServerVoices, voicesFor } from "./whatsapp/voices";
 export * from "./wiki";
 export * from "./wiki-dm";

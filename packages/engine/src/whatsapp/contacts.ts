@@ -24,6 +24,7 @@ import {
 import { keepWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_CAPTION_MAX, WHATSAPP_FILE_KINDS } from "./files";
 import { storeWhatsAppMessage } from "./inbound";
 import { isAccountAvailableToOrg } from "./shared";
+import { startWhatsAppTyping } from "./typing";
 import { sendVoiceNote, speaksNow } from "./voice-notes";
 
 /**
@@ -426,14 +427,26 @@ export async function mirrorAgentReply(
     !card &&
     files.length === 0 &&
     from.voice === true &&
-    (await speaksNow(deps, account, chat.id, { text: said, wanted: false })) &&
-    (await sendVoiceNote(deps, account, chat, message.authorAgentId, said).then(
-      () => true,
-      () => false,
-    ))
+    (await speaksNow(deps, account, chat.id, { text: said, wanted: false }))
   ) {
-    await publishWhatsAppChanged(deps, account, { chatId: chat.id });
-    return 1;
+    const voiceGateway = gatewayForAccount(deps, account);
+    const voiceToken = await accountToken(deps, account);
+    const recording = startWhatsAppTyping(
+      voiceGateway,
+      voiceToken,
+      { chat: chat.jid, recording: true },
+      { refreshMs: deps.typingRefreshMs },
+    );
+    const voiceSent = await sendVoiceNote(deps, account, chat, message.authorAgentId, said)
+      .then(
+        () => true,
+        () => false,
+      )
+      .finally(() => recording.stop());
+    if (voiceSent) {
+      await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+      return 1;
+    }
   }
   let sent = 0;
   // One file and a short text: the text is its caption, as a person sends a picture with a line. Else the words first.
