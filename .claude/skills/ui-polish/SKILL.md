@@ -252,6 +252,11 @@ What the list announced (16 December 2026)
     Where it lands on an unread message is looked at again while late pieces grow: a card loaded under its words never
     pushes them off the top (`landAtLine`). `apps/web/test/dm-open.test.tsx` holds both.
 
+Feathered edges (17 December 2026)
+83. A strip that blurs or fades a scroller's edge lies on that scroller's own edge. When the scroller runs out past its
+    box (a negative margin to the work area's edge), the strip runs out by the same variable (`--board-bleed`), and it
+    fades into a solid ground, never the see-through `--pane`. `apps/web/test/portal-tabs-css.test.ts` holds it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
