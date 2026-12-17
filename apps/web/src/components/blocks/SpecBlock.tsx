@@ -15,6 +15,8 @@ import {
   type MarkedText,
   parseBlockSpec,
   type SlideEdit,
+  splitMarked,
+  splitSupport,
   viewBlock,
 } from "@dougbot/ui/blocks/spec";
 import { useNavigate } from "@tanstack/react-router";
@@ -342,7 +344,7 @@ export function SpecBlock({
   );
 }
 
-type Values = ReturnType<typeof useBlockValues>;
+export type Values = ReturnType<typeof useBlockValues>;
 
 /** A studio part's own approval button (`key`): its message goes as any, and it moves the block on to its next step. */
 function approving(speak: { say: SayFn; said: ReadonlySet<string>; busy: boolean }, key: string, label: string) {
@@ -362,7 +364,7 @@ function Parts({ parts, values }: { parts: BlockViewPart[]; values: Values }) {
   );
 }
 
-function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
+export function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
   const id = useId();
   const speak = useContext(Say);
   const acts = useContext(Acts);
@@ -701,15 +703,18 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
           ))}
         </div>
       );
-    case "hook":
+    case "hook": {
+      const { main, support } = splitMarked(p.text);
       return (
         <div className="spec-block__hook">
           {p.label && <div className="spec-block__eyebrow">{p.label}</div>}
           <p>
-            <Marked text={p.text} />
+            <Marked text={main} />
           </p>
+          {support && <small className="spec-block__support">{support}</small>}
         </div>
       );
+    }
     case "hooks":
       return <HookPicker part={p} values={values} />;
     case "ideas":
@@ -1481,7 +1486,7 @@ function Timeline({ part: p, values }: { part: Extract<BlockViewPart, { kind: "t
               </button>
               <span className="spec-block__beat">
                 {x.stage && <span className="spec-block__stage">{x.stage}</span>}
-                {x.text}
+                <Said text={x.text} />
                 {x.note && <small>{x.note}</small>}
               </span>
               {p.reviewable ? (
@@ -1498,11 +1503,22 @@ function Timeline({ part: p, values }: { part: Extract<BlockViewPart, { kind: "t
         <div className="spec-block__prompter">
           {p.items.map((x, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: paragraphs of the spoken script, in order
-            <p key={i}>{x.text}</p>
+            <p key={i}>{splitSupport(x.text).main}</p>
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+/** What a scene says, its line breaks kept, and the translation that came with it under it, quieter. */
+function Said({ text }: { text: string }) {
+  const { main, support } = splitSupport(text);
+  return (
+    <>
+      {main && <span className="spec-block__said">{main}</span>}
+      {support && <small className="spec-block__support">{support}</small>}
+    </>
   );
 }
 
