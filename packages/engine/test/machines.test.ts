@@ -824,8 +824,9 @@ describe("machines and targets", () => {
     const carl = await addMember(f.db, f.org.id, "member", "carl");
     const box = await pair(bia.id, "Bia's laptop");
     await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, box.machineId);
-    // Roles that talk to no agent list none.
+    // Roles that neither talk to agents nor see them all list none.
     await everyoneWithout(f.db, f.org.id, "talk_to_agents");
+    await everyoneWithout(f.db, f.org.id, "view_all_agents");
     const named = async (userId: string) =>
       (await listMachines(f.db, userId, f.org.id))[0]?.agents.map((a) => a.handle);
     expect(await named(carl.id)).toEqual([]);
