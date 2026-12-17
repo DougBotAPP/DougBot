@@ -2,7 +2,7 @@
  * Shared contract between the desktop main process, its widget preload and the widget surface page
  * (docs/adr/doug-0191-douggy-widgets.md and docs/adr/doug-0192-douggy-widgets-desktop.md).
  */
-import type { HomeWidgetSpec, StateFieldDef } from "@dougbot/ui/home-widgets";
+import type { HomeWidgetConnector, HomeWidgetSpec, StateFieldDef } from "@dougbot/ui/home-widgets";
 
 export type WidgetSizePreset = "p" | "m" | "g" | "xl";
 
@@ -123,7 +123,7 @@ export interface WidgetSnapshot {
     reason?: "revoked" | "needs_reconnect" | "missing";
     readOnly?: boolean;
   } | null;
-  pending?: { title: string; connector?: import("@dougbot/ui/home-widgets").HomeWidgetConnector | null } | null;
+  pending?: { title: string; connector?: HomeWidgetConnector | null } | null;
   questionCount?: number;
   questionLimit?: number;
 }
