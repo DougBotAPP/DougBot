@@ -263,6 +263,25 @@ export const Machine = z
         description:
           "Whether agents can use their own desktops there (protocol 21, ADR 0062): only where each agent works as its own OS user. Null when its runner doesn't report it.",
       }),
+    apps: z
+      .object({
+        available: z.boolean(),
+        reason: z.string().nullable().openapi({ description: "Why local apps can't be used there, from the runner." }),
+        code: z.string().nullable().openapi({
+          description:
+            "That reason as a code (`apps_own_users`, `apps_no_display`, `apps_unsupported`, `apps_download`); null when available or from older runners.",
+        }),
+        serverEnabled: z.boolean().openapi({
+          description:
+            "Whether `PERSON_APPS_ENABLED` is active on this server (distinguishes computer support from server configuration).",
+        }),
+      })
+      .nullable()
+      .optional()
+      .openapi({
+        description:
+          "Whether agents can inspect and operate native local apps on this computer (ADR 0258); null when its runner doesn't report it.",
+      }),
     networkTransition: z
       .object({ state: z.enum(["draining", "restart_required"]), deadline: z.string(), agents: z.array(z.string()) })
       .nullable()
@@ -592,7 +611,14 @@ export function machineAppRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ machines: await listMachines(db, c.get("user").id, orgId) }, 200);
+      return c.json(
+        {
+          machines: await listMachines(db, c.get("user").id, orgId, new Date(), {
+            personAppsEnabled: deps.config.PERSON_APPS_ENABLED,
+          }),
+        },
+        200,
+      );
     },
   );
 

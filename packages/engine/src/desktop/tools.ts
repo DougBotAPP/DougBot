@@ -67,6 +67,8 @@ export interface DesktopToolDeps {
   now?: () => number;
   /** Our public base URL: a shared screenshot goes to its upload URL there, as `upload_file`'s files do. */
   publicUrl?: string;
+  /** Whether `PERSON_APPS_ENABLED` is active on this server (used for actionable diagnostics on Windows/macOS). */
+  personAppsEnabled?: boolean;
 }
 
 /** Driving a desktop runs commands (a terminal window, "Open Terminal Here"): only for agents that may run code. */
@@ -381,7 +383,14 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
     } else {
       status = await agentDesktopUseStatus(ctx.db, hub, ctx.orgId, ctx.agentId);
     }
-    if (!status.available) return { ok: false, text: desktopUseUnavailableText(status) };
+    if (!status.available) {
+      return {
+        ok: false,
+        text: desktopUseUnavailableText(status, {
+          ...(deps.personAppsEnabled !== undefined ? { personAppsEnabled: deps.personAppsEnabled } : {}),
+        }),
+      };
+    }
     if (status.os === "darwin" && status.kind === "connected") {
       const owned = await verifyMacOwner(ctx, status.machineId);
       if (!owned.ok) return owned;
@@ -531,7 +540,7 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
   const computerProp = {
     type: "string",
     description:
-      "Name or id of your connected Mac (when acting on your own Mac's screen instead of the workspace desktop). Restricted strictly to the Mac's owner.",
+      "Name or id of your connected Mac (when acting on your own Mac's screen instead of the workspace desktop). Restricted strictly to the Mac's owner. Visual desktop control is not supported on Windows (use apps_* for local Windows apps, or person_browser_* for personal Chrome tabs).",
     maxLength: 200,
   } as const;
 

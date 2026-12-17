@@ -29,6 +29,10 @@ test("a call reaches the person's panel and comes back with its answer, only fro
   await signUp(stranger, "zed@example.com");
 
   expect(await tabLinkOf(t.db, orgId, userId)).toBeNull();
+  const disconnected = await owner(`/api/app/organizations/${orgId}/tab-link`);
+  expect(disconnected.status).toBe(200);
+  expect(await disconnected.json()).toEqual({ connected: false, allowed: false, mode: null });
+  expect((await stranger(`/api/app/organizations/${orgId}/tab-link`)).status).toBe(403);
   const linkId = "panel-123456";
   expect(
     (
@@ -38,6 +42,9 @@ test("a call reaches the person's panel and comes back with its answer, only fro
       })
     ).status,
   ).toBe(204);
+  const connected = await owner(`/api/app/organizations/${orgId}/tab-link`);
+  expect(connected.status).toBe(200);
+  expect(await connected.json()).toEqual({ connected: true, allowed: true, mode: "auto" });
   expect(
     (await stranger(`/api/app/organizations/${orgId}/tab-link`, { method: "PUT", json: { linkId, allowed: true } }))
       .status,

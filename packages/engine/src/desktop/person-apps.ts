@@ -3,14 +3,24 @@ import {
   type AppsCommand,
   type AppsRunReply,
   PERSON_APPS_PROTOCOL,
+  type PubSub,
   permissionWaitText,
 } from "@dougbot/adapters";
 import type { Database } from "@dougbot/db";
 import { getAgentCached } from "../agents";
 import { MAX_PAGE_TEXT } from "../browser/tools";
 import { DESKTOP_SCOPE } from "../browser/types";
+import {
+  checkDeviceUse,
+  type DeviceComputer,
+  deviceRequester,
+  noteDeviceInUse,
+  pickDevice,
+  workspaceDevices,
+} from "../device-resolve";
+import { machineRule, mayUseDevice } from "../devices";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
-import { REMOVED_COMPUTER_MESSAGE } from "../machines";
+import { MachineOfflineError, MachinePausedError, REMOVED_COMPUTER_MESSAGE } from "../machines";
 import { machineScope, toolMachineId } from "../right-hand-seats";
 import { getSandboxSettings, SANDBOX_SCOPE, SandboxUnavailableError } from "../sandbox";
 import type { JsonSchema } from "../tools/json-schema";
@@ -94,12 +104,105 @@ const SENDING_KEY =
 
 export const costlyElement = (name: string) => COSTLY_WORDS.test(name);
 
+export type PersonAppsUnavailable =
+  | "server_disabled"
+  | "no_machine"
+  | "machine_removed"
+  | "offline"
+  | "outdated"
+  | "not_ready"
+  | "not_reported";
+
 export type PersonAppsStatus =
-  | { available: true; machineId: string; machineName: string }
-  | { available: false; text: string };
+  | {
+      available: true;
+      machineId: string;
+      machineName: string;
+      online: boolean;
+      os: string;
+      kind: string;
+    }
+  | {
+      available: false;
+      code: PersonAppsUnavailable;
+      machineId: string | null;
+      machineName: string | null;
+      reasonCode: string | null;
+      detail: string | null;
+      text: string;
+    };
+
+/** Actionable message for the agent explaining why native local apps can't be used on a computer. */
+export function personAppsUnavailableText(
+  s: Pick<Extract<PersonAppsStatus, { available: false }>, "code" | "machineName" | "reasonCode" | "detail">,
+): string {
+  const on = s.machineName ? `the computer ${s.machineName}` : "your computer";
+  switch (s.code) {
+    case "server_disabled":
+      return "Native local app access (apps_list / apps_read / apps_act) is turned off on this server (PERSON_APPS_ENABLED=false). Ask the server administrator to set PERSON_APPS_ENABLED=true and restart the server.";
+    case "no_machine":
+      return "Using local apps needs a connected personal computer (Windows, macOS, or a Linux desktop), and none is available.";
+    case "machine_removed":
+      return REMOVED_COMPUTER_MESSAGE;
+    case "offline":
+      return `${s.machineName ?? "That computer"} is currently offline. Ask its owner to turn it on and make sure the DougBot app is running there.`;
+    case "outdated":
+      return `The DougBot app on ${s.machineName ?? "that computer"} is too old for using its apps. Tell the person: its owner should update it.`;
+    case "not_ready":
+      if (s.reasonCode === "apps_own_users") {
+        return `Local apps on ${s.machineName ?? "that computer"} can't be used because agents run as separate OS users there (server/system mode). Target a paired personal computer with \`computer\` instead, or check computer_status.`;
+      }
+      return `The apps on ${s.machineName ?? "that computer"} can't be used${s.detail ? `: ${s.detail}` : ""}.`;
+    default:
+      return `${on.charAt(0).toUpperCase()}${on.slice(1)} hasn't reported local app support yet. Ask its owner to update or reconnect the DougBot app there.`;
+  }
+}
 
 /**
- * Whether the agent may use the person's apps on its computer: a connected computer on `PERSON_APPS_PROTOCOL`
+ * Whether a specific connected computer can serve native local apps (`hello.apps`, ADR 0258).
+ * No switch of its own on the computer: a personal computer on `PERSON_APPS_PROTOCOL` with `apps.available=true` serves them.
+ */
+export async function machinePersonAppsStatus(
+  hub: Pick<MachineCaller, "status"> | undefined,
+  orgId: string,
+  machineId: string | null,
+): Promise<PersonAppsStatus> {
+  const no = (
+    code: PersonAppsUnavailable,
+    id: string | null = null,
+    name: string | null = null,
+    reasonCode: string | null = null,
+    detail: string | null = null,
+  ): PersonAppsStatus => ({
+    available: false,
+    code,
+    machineId: id,
+    machineName: name,
+    reasonCode,
+    detail,
+    text: personAppsUnavailableText({ code, machineName: name, reasonCode, detail }),
+  });
+  if (!machineId || !hub) return no("no_machine");
+  const status = await hub.status(machineId);
+  if (!status || status.orgId !== orgId) return no("machine_removed", machineId);
+  if (status.protocol < PERSON_APPS_PROTOCOL) return no("outdated", machineId, status.name);
+  const info = status.executors.apps;
+  if (!info) return no("not_reported", machineId, status.name);
+  if (!info.available) {
+    return no("not_ready", machineId, status.name, info.code ?? null, info.reason?.slice(0, 500) ?? null);
+  }
+  return {
+    available: true,
+    machineId,
+    machineName: status.name,
+    online: status.online,
+    os: status.os ?? "other",
+    kind: status.kind ?? "connected",
+  };
+}
+
+/**
+ * Whether the agent may use the person's apps on its own computer: a connected computer on `PERSON_APPS_PROTOCOL`
  * whose runner can serve them (`hello.apps`). No switch of its own: a computer that is connected serves them.
  */
 export async function agentPersonAppsStatus(
@@ -108,22 +211,9 @@ export async function agentPersonAppsStatus(
   orgId: string,
   agentId: string,
 ): Promise<PersonAppsStatus> {
-  const no = (text: string) => ({ available: false as const, text });
   const agent = await getAgentCached(db, orgId, agentId);
   const machineId = await toolMachineId(db, agent);
-  if (!machineId || !hub) return no("Using apps needs a connected computer, and you don't use one.");
-  const status = await hub.status(machineId);
-  if (!status || status.orgId !== orgId) return no(REMOVED_COMPUTER_MESSAGE);
-  if (status.protocol < PERSON_APPS_PROTOCOL) {
-    return no(
-      `The DougBot app on ${status.name} is too old for using its apps. Tell the person: its owner should update it.`,
-    );
-  }
-  const info = status.executors.apps;
-  if (!info?.available) {
-    return no(`The apps on ${status.name} can't be used${info?.reason ? `: ${info.reason}` : ""}.`);
-  }
-  return { available: true, machineId, machineName: status.name };
+  return machinePersonAppsStatus(hub, orgId, machineId);
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -197,6 +287,7 @@ function failureText(error: Extract<AppsRunReply, { ok: false }>["error"], machi
 
 /** Runner refusals -> the agent's words. */
 function explain(error: unknown, machineName: string): string {
+  if (error instanceof MachineOfflineError || error instanceof MachinePausedError) return error.message;
   if (error instanceof MachineRequestError && error.code === "paused") {
     return `The owner paused the computer ${machineName}: nothing new can start there until they resume it. Tell the people.`;
   }
@@ -205,9 +296,17 @@ function explain(error: unknown, machineName: string): string {
 
 export interface PersonAppsToolDeps {
   machines?: { hub: MachineCaller };
+  pubsub?: PubSub;
   /** Opt-in flag (off by default): when false or omitted, no `apps_*` tools are offered and `apps.run` is refused. */
   enabled?: boolean;
 }
+
+const COMPUTER_PROP: JsonSchema = {
+  type: "string",
+  description:
+    "Name or id of the paired personal computer (Windows, macOS, or Linux desktop) whose local apps to use (from computer_status). Leave out for your own computer or when only one paired computer serves local apps.",
+  maxLength: 200,
+};
 
 const ACT_SCHEMA: JsonSchema = {
   type: "object",
@@ -236,6 +335,7 @@ const ACT_SCHEMA: JsonSchema = {
     },
     direction: { type: "string", enum: ["up", "down", "left", "right"] },
     amount: { type: "integer", minimum: 1, maximum: 50, description: "`scroll`: how far (default 3)." },
+    computer: COMPUTER_PROP,
   },
   required: ["do"],
   additionalProperties: false,
@@ -281,18 +381,50 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
   const enabled = deps.enabled === true;
   /** Ref -> what it names, for whether acting on it asks a person. */
   const refs = new Map<string, Element>();
-  /** Snapshot -> the app it read, so an action's answer can read that app again. */
-  const snapshotApps = new Map<string, string>();
-  const remember = (found: Map<string, Element>, app: string) => {
+  /** Snapshot -> the app and computer it read, so an action's answer reads that same app and computer again. */
+  const snapshotApps = new Map<string, { app: string; machineId: string }>();
+  const remember = (found: Map<string, Element>, app: string, machineId: string) => {
     for (const [ref, e] of found) {
       refs.delete(ref);
       refs.set(ref, e);
       const snap = snapshotOf(ref);
-      if (snap) snapshotApps.set(snap, app);
+      if (snap) snapshotApps.set(snap, { app, machineId });
     }
     while (refs.size > REFS_KEPT) refs.delete(refs.keys().next().value as string);
     while (snapshotApps.size > REFS_KEPT) snapshotApps.delete(snapshotApps.keys().next().value as string);
   };
+
+  /** Paired personal computers accessible to the requester that currently serve native local apps. */
+  async function accessibleAppsComputers(ctx: ToolContext): Promise<{
+    ready: DeviceComputer[];
+    unavailable: { computer: DeviceComputer; status: Extract<PersonAppsStatus, { available: false }> }[];
+    offline: DeviceComputer[];
+  }> {
+    if (!hub) return { ready: [], unavailable: [], offline: [] };
+    const { computers } = await workspaceDevices(ctx.db, ctx.orgId);
+    const connected = computers.filter((c) => c.kind === "connected");
+    if (connected.length === 0) return { ready: [], unavailable: [], offline: [] };
+    const requester = await deviceRequester(ctx);
+    if (!requester) return { ready: [], unavailable: [], offline: [] };
+    const ready: DeviceComputer[] = [];
+    const unavailable: { computer: DeviceComputer; status: Extract<PersonAppsStatus, { available: false }> }[] = [];
+    const offline: DeviceComputer[] = [];
+    for (const c of connected) {
+      const allowed = await mayUseDevice(ctx.db, ctx.orgId, requester, machineRule(c), { runId: ctx.runId });
+      if (!allowed) continue;
+      const st = await machinePersonAppsStatus(hub, ctx.orgId, c.id);
+      if (!st.available) {
+        unavailable.push({ computer: c, status: st });
+        continue;
+      }
+      if (!st.online) {
+        offline.push(c);
+        continue;
+      }
+      ready.push(c);
+    }
+    return { ready, unavailable, offline };
+  }
 
   /** Whether `apps_act` with this input only does what can be undone (no card at the default level). */
   const asksNobody = (input: Record<string, unknown>) => {
@@ -309,8 +441,12 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
   async function gate(ctx: ToolContext, granted?: Set<string>): Promise<{ refused: string } | { approvals: boolean }> {
     if (!enabled) {
       return {
-        refused:
-          "Using apps on your computer is turned off on this server (PERSON_APPS_ENABLED). Tell whoever runs it if you need it.",
+        refused: personAppsUnavailableText({
+          code: "server_disabled",
+          machineName: null,
+          reasonCode: null,
+          detail: null,
+        }),
       };
     }
     const keys = granted ?? (await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId));
@@ -330,46 +466,141 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     return { approvals: settings.requireApproval };
   }
 
-  /** Runs one command on the agent's computer, or says why it can't. */
+  /** Resolves the computer to run `apps.run` on: explicit `computer`, else the agent's own, else the requester's paired PC. */
+  async function resolveTarget(
+    ctx: ToolContext,
+    askedComputer: string | undefined,
+    why: string,
+  ): Promise<
+    | {
+        machineId: string;
+        machineName: string;
+        computer?: DeviceComputer;
+        requester?: string | null;
+      }
+    | { refused: string }
+  > {
+    if (!hub) return { refused: "Connected computers are not available on this server." };
+    const asked = askedComputer?.trim() ?? "";
+    if (asked) {
+      const { computers } = await workspaceDevices(ctx.db, ctx.orgId);
+      const picked = pickDevice(computers, asked, "computer");
+      if (!picked.ok) return { refused: picked.message };
+      const comp = picked.item;
+      const allowed = await checkDeviceUse(
+        { db: ctx.db, ...(deps.pubsub ? { pubsub: deps.pubsub } : {}) },
+        ctx,
+        { kind: "computer", computer: comp },
+        why,
+      );
+      if (!allowed.ok) return { refused: allowed.message };
+      const st = await machinePersonAppsStatus(hub, ctx.orgId, comp.id);
+      if (!st.available) return { refused: st.text };
+      if (!st.online) {
+        return {
+          refused: personAppsUnavailableText({
+            code: "offline",
+            machineName: st.machineName,
+            reasonCode: null,
+            detail: null,
+          }),
+        };
+      }
+      return { machineId: st.machineId, machineName: st.machineName, computer: comp, requester: allowed.requester };
+    }
+    const own = await agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId);
+    if (own.available) return { machineId: own.machineId, machineName: own.machineName };
+    const paired = await accessibleAppsComputers(ctx);
+    if (paired.ready.length === 1) {
+      const comp = paired.ready[0] as DeviceComputer;
+      const allowed = await checkDeviceUse(
+        { db: ctx.db, ...(deps.pubsub ? { pubsub: deps.pubsub } : {}) },
+        ctx,
+        { kind: "computer", computer: comp },
+        why,
+      );
+      if (!allowed.ok) return { refused: allowed.message };
+      return { machineId: comp.id, machineName: comp.name, computer: comp, requester: allowed.requester };
+    }
+    if (paired.ready.length > 1) {
+      return {
+        refused: `More than one connected computer serves local apps (${paired.ready.map((c) => `"${c.name}"`).join(", ")}). Name which one in \`computer\`.`,
+      };
+    }
+    const firstOffline = paired.offline[0];
+    if (firstOffline) {
+      return {
+        refused: personAppsUnavailableText({
+          code: "offline",
+          machineName: firstOffline.name,
+          reasonCode: null,
+          detail: null,
+        }),
+      };
+    }
+    const firstUnavailable = paired.unavailable[0];
+    if (firstUnavailable) return { refused: firstUnavailable.status.text };
+    return { refused: own.text };
+  }
+
+  /** Runs one command on the resolved computer, or says why it can't. */
   async function run(
     ctx: ToolContext,
     command: AppsCommand,
     args: string[],
-    text?: string,
-  ): Promise<{ reply: AppsRunReply; machineName: string } | { refused: string }> {
+    opts: { text?: string; computer?: string; label?: string } = {},
+  ): Promise<{ reply: AppsRunReply; machineId: string; machineName: string } | { refused: string }> {
     const g = await gate(ctx);
     if ("refused" in g) return { refused: g.refused };
     if (!hub) return { refused: "Connected computers are not available on this server." };
-    const status = await agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId);
-    if (!status.available) return { refused: status.text };
+    const target = await resolveTarget(ctx, opts.computer, opts.label ?? command);
+    if ("refused" in target) return { refused: target.refused };
     const caller = hub;
     try {
-      const agent = await machineScope(caller, ctx, status.machineId);
+      const agent = await machineScope(caller, ctx, target.machineId);
+      if (target.computer) {
+        await noteDeviceInUse(
+          { db: ctx.db, ...(deps.pubsub ? { pubsub: deps.pubsub } : {}) },
+          ctx,
+          { kind: "computer", computer: target.computer },
+          target.requester ?? null,
+          opts.label,
+        );
+      }
       const reply = await callWhenBack(
         caller,
-        status.machineId,
+        target.machineId,
         () =>
           caller.call<"apps.run">(
-            status.machineId,
-            { op: "apps.run", agent, command, args, ...(text !== undefined ? { text } : {}) },
+            target.machineId,
+            { op: "apps.run", agent, command, args, ...(opts.text !== undefined ? { text: opts.text } : {}) },
             { signal: ctx.signal, timeoutMs: RUN_MS },
           ),
         ctx.signal,
       );
-      return { reply, machineName: status.machineName };
+      return { reply, machineId: target.machineId, machineName: target.machineName };
     } catch (error) {
       if (error instanceof SandboxUnavailableError) return { refused: error.message };
-      return { refused: explain(error, status.machineName) };
+      return { refused: explain(error, target.machineName) };
     }
   }
 
   /** An app read (`snapshot` or `find`) as the agent's screen text, its refs remembered. */
-  async function read(ctx: ToolContext, app: string, args: string[], find: boolean): Promise<ToolOutput> {
-    const done = await run(ctx, find ? "find" : "snapshot", ["--app", app, ...args]);
+  async function read(
+    ctx: ToolContext,
+    app: string,
+    args: string[],
+    find: boolean,
+    computer?: string,
+  ): Promise<ToolOutput> {
+    const done = await run(ctx, find ? "find" : "snapshot", ["--app", app, ...args], {
+      computer,
+      label: `Read ${app}`,
+    });
     if ("refused" in done) return { content: done.refused, isError: true };
     if (!done.reply.ok) return { content: failureText(done.reply.error, done.machineName), isError: true };
     const seen = appsText(done.reply.data);
-    remember(seen.refs, app);
+    remember(seen.refs, app, done.machineId);
     if (!seen.text) {
       return {
         content: find
@@ -404,10 +635,13 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
   const definitions: ToolDefinition[] = [
     tool(
       "apps_list",
-      `Lists the apps open on the person's own computer (the one you use), by the names apps_read and apps_act take. ${loop}`,
-      { type: "object", properties: {}, additionalProperties: false },
-      async (_input, ctx) => {
-        const done = await run(ctx, "list-apps", []);
+      `Lists the native local apps open on a connected personal computer (Windows, macOS, or Linux desktop), by the names apps_read and apps_act take. Pass \`computer\` to target a paired PC while keeping your main server as default. Does not control web browsers (use person_browser_* for the person's personal browser tab, or browser_do for your own browser). ${loop}`,
+      { type: "object", properties: { computer: COMPUTER_PROP }, additionalProperties: false },
+      async (input, ctx) => {
+        const done = await run(ctx, "list-apps", [], {
+          computer: str(input.computer).trim() || undefined,
+          label: "List open apps",
+        });
         if ("refused" in done) return { content: done.refused, isError: true };
         if (!done.reply.ok) return { content: failureText(done.reply.error, done.machineName), isError: true };
         const data = isRecord(done.reply.data) ? done.reply.data : {};
@@ -423,7 +657,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     ),
     tool(
       "apps_read",
-      `Reads one app on the person's own computer as text: its window's buttons, fields, menus and lists, one per line, each element you can act on with its ref (\`[@s8f3k2p9:e8]\`). For apps with no API, connector or web version; web pages go to your own browser (browser_do). Give \`find\` to get only the elements that match some words, or \`root\` (a ref) to read inside one region of a big app. ${loop} Refs belong to their read: after the app changes, read it again.`,
+      `Reads one native local app on a connected personal computer as text: its window's buttons, fields, menus and lists, one per line, each element you can act on with its ref (\`[@s8f3k2p9:e8]\`). Pass \`computer\` to target a paired PC (e.g. a Windows PC) while keeping a Linux server as main computer. For native apps with no API or connector; for the person's own Chrome tab use person_browser_*, and for independent web pages use browser_do. Give \`find\` to get only the elements that match some words, or \`root\` (a ref) to read inside one region of a big app. ${loop} Refs belong to their read: after the app changes, read it again.`,
       {
         type: "object",
         properties: {
@@ -434,6 +668,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
             maxLength: 200,
           },
           root: { type: "string", description: "A ref of a region (a list, a pane) to read inside.", maxLength: 60 },
+          computer: COMPUTER_PROP,
         },
         required: ["app"],
         additionalProperties: false,
@@ -441,27 +676,35 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
       async (input, ctx) => {
         const app = str(input.app).trim();
         if (!app) return { content: "Give `app`.", isError: true };
+        const computer = str(input.computer).trim() || undefined;
         const find = str(input.find).trim();
-        if (find) return read(ctx, app, ["--text", find, "--limit", "40"], true);
+        if (find) return read(ctx, app, ["--text", find, "--limit", "40"], true, computer);
         const root = str(input.root).trim();
-        return read(ctx, app, ["-i", "--compact", ...(root ? ["--root", root] : [])], false);
+        return read(ctx, app, ["-i", "--compact", ...(root ? ["--root", root] : [])], false, computer);
       },
     ),
     tool(
       "apps_act",
-      `Does one thing in an app on the person's own computer: clicks, types or fills a field, picks an option, ticks a box, scrolls, presses keys in an app, opens or quits an app. It works through the system's accessibility, never the person's mouse or keyboard, so they can keep working. Name the element by its ref from apps_read. ${loop} An action that may have happened isn't repeated blindly: read the app again first. Sending, paying, publishing or deleting asks a person first when your approvals say so.`,
+      `Does one thing in a native local app on a connected personal computer: clicks, types or fills a field, picks an option, ticks a box, scrolls, presses keys in an app, opens or quits an app. Pass \`computer\` to target a paired PC (e.g. a Windows PC) while keeping a Linux server as main computer. It works through the system's accessibility, never the person's mouse or keyboard, so they can keep working. Name the element by its ref from apps_read. ${loop} An action that may have happened isn't repeated blindly: read the app again first. Sending, paying, publishing or deleting asks a person first when your approvals say so.`,
       ACT_SCHEMA,
       async (input, ctx) => {
         const shaped = actArgs(input);
         if (typeof shaped === "string") return { content: shaped, isError: true };
-        const done = await run(ctx, shaped.command, shaped.args, shaped.text);
+        const snap = snapshotOf(str(input.ref).trim());
+        const remembered = snap ? snapshotApps.get(snap) : undefined;
+        const computer = str(input.computer).trim() || remembered?.machineId || undefined;
+        const appHint = remembered?.app || str(input.app).trim();
+        const done = await run(ctx, shaped.command, shaped.args, {
+          text: shaped.text,
+          computer,
+          label: appHint ? `${input.do} in ${appHint}` : `App ${input.do}`,
+        });
         if ("refused" in done) return { content: done.refused, isError: true };
         if (!done.reply.ok) return { content: failureText(done.reply.error, done.machineName), isError: true };
-        const snap = snapshotOf(str(input.ref).trim());
-        const app = (snap && snapshotApps.get(snap)) || str(input.app).trim();
+        const app = appHint;
         const did = `Done: ${input.do}${app ? ` in ${app}` : ""}. Nothing proves it worked until you see it.`;
         if (!app || input.do === "quit") return { content: did };
-        const after = await read(ctx, app, ["-i", "--compact"], false);
+        const after = await read(ctx, app, ["-i", "--compact"], false, done.machineId);
         return { content: `${did}\nThe app now:\n${after.content}` };
       },
       { sensitive: true, asksNobody },
@@ -476,7 +719,11 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
       if (!definitions.some((t) => isAllowed(accessWithNeeds(granted, t).state))) return definitions;
       const g = await gate(ctx, granted);
       if ("refused" in g) return [];
-      if (!(await agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId)).available) return [];
+      const own = await agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId);
+      if (!own.available) {
+        const paired = await accessibleAppsComputers(ctx);
+        if (paired.ready.length === 0) return [];
+      }
       // Where every command asks a person first, so does every action in an app.
       return g.approvals
         ? definitions.map((t) => (t.name === "apps_act" ? { ...t, asksNobody: undefined } : t))

@@ -369,6 +369,7 @@ import type {
   StorageTestResult,
   StrategyView,
   SuggestedAi,
+  TabLinkStatus,
   TaskManagerView,
   TaskOutput,
   TaskSteps,
@@ -2121,6 +2122,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     },
     machines: {
       list: async (orgId) => (await request<{ machines: Machine[] }>(`${org(orgId)}/machines`)).machines,
+      tabLinkStatus: (orgId) => request<TabLinkStatus>(`${org(orgId)}/tab-link`),
       rename: (orgId, machineId, name) =>
         request<{ id: string; name: string }>(`${org(orgId)}/machines/${enc(machineId)}`, {
           method: "PATCH",

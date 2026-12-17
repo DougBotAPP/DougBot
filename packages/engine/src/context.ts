@@ -70,6 +70,12 @@ import { openRequestsBlock, openRequestsOf } from "./open-requests";
 import { fromBrowserLine, pageRefLine } from "./page-ref";
 import { alongsideHere } from "./parallel-work";
 import { parkedOnBlock } from "./parked-asks";
+import {
+  explicitPersonalBrowserRequest,
+  PERSON_BROWSER_DISCONNECTED_TEXT,
+  PERSON_BROWSER_PREFER_TEXT,
+  tabLinkOf,
+} from "./person-browser/link";
 import { portalCardContextBlock } from "./portal-card-links";
 import { qaModeLine } from "./qa-mode";
 import { isQuickAck } from "./quick-ack";
@@ -895,8 +901,20 @@ export async function buildRunContext(
   const handOffs =
     options.routine || run.background || isAgentOnlyDm(channel) ? null : handOffsFrom(db, run).catch(() => null);
 
-  // What was here when it was asked: a trigger placed before its post (`PLACE_KEPT_MS`) has what people sent before it
-  // was posted after it.
+  const personalBrowserNote =
+    options.toolsAvailable && trigger.authorUserId && explicitPersonalBrowserRequest(trigger.body)
+      ? await tabLinkOf(
+          db,
+          run.orgId,
+          trigger.authorUserId,
+          Date.now(),
+          typeof (trigger.meta as Record<string, unknown> | null | undefined)?.tabLink === "string"
+            ? ((trigger.meta as Record<string, unknown>).tabLink as string)
+            : undefined,
+        )
+          .then((link) => (link ? PERSON_BROWSER_PREFER_TEXT : PERSON_BROWSER_DISCONNECTED_TEXT))
+          .catch(() => null)
+      : null;
   const upToTrigger = postedBySql(messages, trigger);
   const rootIsTrigger = run.threadRootId === trigger.id;
   // Asked in the main timeline: the run answers there, not in a thread, unless its channel or turn replies in threads (ADR 0214 / 0261).
@@ -1565,6 +1583,7 @@ export async function buildRunContext(
       : []),
     ...(requestedSkillsText ? [{ turn: true, found: true, text: requestedSkillsText }] : []),
     ...(lostMail.length > 0 ? [{ turn: true, text: lostInvitationsBlock(lostMail) }] : []),
+    ...(personalBrowserNote ? [{ turn: true, text: `# Personal browser panel\n${personalBrowserNote}` }] : []),
     ...personLines.map((text) => ({ turn: true, text })),
     // Brought in without being named, by another agent or by a mention of everyone (reply-policy.ts): staying quiet
     // is an answer.
@@ -2732,6 +2751,9 @@ export function devicesText(devices: {
     `People connected more devices here: ${parts.join("; ")}. computer_status says which you may use for the person you work for and how each is; name a computer with \`computer\` and a phone with the phone tools.${
       devices.computers.some((c) => c.os === "windows") ? " Commands on Windows run in cmd.exe." : ""
     }`,
+    devices.computers.some((c) => c.os === "windows")
+      ? "On Windows computers, visual desktop screen control (`desktop_*`) is not supported (platform limitation, not a disabled switch). Use `apps_list` / `apps_read` / `apps_act` with `computer` for native Windows apps (when `PERSON_APPS_ENABLED` is enabled on this server; `computer_status` reports its exact state), `run_code` with `computer` for shell commands, and `person_browser_*` via the DougBot Chrome extension side panel for the person's personal browser tab."
+      : "",
     devices.computers.some((c) => c.os === "darwin")
       ? "A screenshot of a person's Mac, when commands are on there: run `screencapture -x screen.png` in your folder there (run_code with `computer`), then upload_file it with the same `computer`. For one app's window, capture the screen: finding windows through osascript or System Events needs another permission (Automation). If the command says it waits for a permission, the DougBot app there is already asking the person and you will be told once it is allowed: say so in one line, don't ask them again and don't retry. A file there refused with \"Operation not permitted\" or \"Permission denied\" needs Full Disk Access, which the person turns on in the DougBot app there (Preferences › General › Permissions). Never suggest terminal flags, restarting programs or saving a file for you to read."
       : "",

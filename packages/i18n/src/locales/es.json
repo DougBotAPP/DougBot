@@ -5392,6 +5392,37 @@
       "plan": "{{name}} piensa con el plan de quien es su dueño, así que solo esa persona y los admins que gestionan agentes controlan todo el computador",
       "other": "Puedes controlar el navegador de {{name}}, no todo el computador",
       "role": "Tu rol te da el navegador de {{name}}, no la computadora entera"
+    },
+    "controls": {
+      "title": "Qué pueden controlar los agentes aquí",
+      "about": "Muestra qué admite esta computadora, qué configuración del servidor o permiso falta y cómo acceden los agentes a tus pestañas personales de Chrome.",
+      "targetedNote": "Los agentes permanecen en su computadora principal y actúan en {{name}} bajo demanda cuando alguien autorizado lo pide.",
+      "apps": {
+        "title": "Apps locales",
+        "serverOffChip": "Apagado en el servidor",
+        "unknownChip": "No informado",
+        "ready": "Listo en {{name}}. Los agentes con permisos de Pantalla y Ejecutar código pueden leer y operar apps nativas aquí (no navegadores web).",
+        "serverOff": "Admitido por {{name}}, pero apagado en este servidor. Pide al administrador del servidor que active `PERSON_APPS_ENABLED=true` y reinicie el servidor.",
+        "unavailable": "El control de apps locales no está disponible en esta computadora.",
+        "unknown": "Actualiza o reconecta la app de DougBot en {{name}} para informar el soporte de apps locales."
+      },
+      "desktop": {
+        "title": "Control visual del escritorio",
+        "ready": "Listo en {{name}}. Los agentes pueden inspeccionar y operar apps visualmente aquí.",
+        "off": "Admitido por {{name}}, pero desactivado en los interruptores de esta computadora.",
+        "windowsUnsupported": "No disponible en Windows. Es un límite de la plataforma, no un permiso desactivado. Usa apps locales para programas nativos de Windows o el panel de la extensión de Chrome para tu navegador personal.",
+        "platformUnsupported": "El control visual del escritorio no está disponible en este sistema. Es un límite de la plataforma, no un permiso desactivado.",
+        "unknown": "Esta computadora aún no ha informado soporte para el control visual del escritorio."
+      },
+      "personalBrowser": {
+        "title": "Pestañas del navegador personal (Chrome)",
+        "connectedChip": "Panel conectado",
+        "disconnectedChip": "Panel desconectado",
+        "extensionChip": "Extensión de Chrome",
+        "connected": "Tu panel lateral de la extensión de DougBot en Chrome está conectado. Los agentes priorizan tu pestaña abierta de Chrome en lugar de abrir su navegador separado.",
+        "disconnected": "Tu panel lateral de la extensión de DougBot en Chrome está desconectado. Abre el panel lateral de DougBot desde la barra de Chrome junto a tu pestaña para que los agentes puedan leer o actuar allí. El navegador del agente en esta computadora usa un perfil separado.",
+        "guidance": "Para que los agentes lean o actúen en tus propias pestañas de Chrome, abre el panel lateral de la extensión de DougBot junto a la pestaña. El navegador del agente en esta computadora usa un perfil separado."
+      }
     }
   },
   "wallet": {
@@ -20606,7 +20637,11 @@
       "desktop_install": "Instala en esta computadora las pantallas de los agentes:",
       "not_as_root": "Las pantallas y las terminales de los agentes nunca funcionan como root. Ejecuta el runner como un usuario normal.",
       "runner_bun_old": "Esto necesita el runner en Bun 1.3.5 o más reciente. Actualiza el runner en esta computadora.",
-      "terminal_unsupported": "Las terminales funcionan solo en computadoras Linux y Mac."
+      "terminal_unsupported": "Las terminales funcionan solo en computadoras Linux y Mac.",
+      "apps_own_users": "Los agentes trabajan como usuarios separados en este servidor, por lo que las apps personales locales no están disponibles aquí. Empareja una computadora personal Windows o Mac.",
+      "apps_no_display": "Esta computadora no tiene sesión gráfica para apps locales.",
+      "apps_unsupported": "El control de apps locales no es compatible con el sistema de esta computadora.",
+      "apps_download": "No se pudo descargar el asistente de apps locales en esta computadora. Comprueba su conexión e inténtalo de nuevo."
     },
     "egress": {
       "draining": "La red está cambiando. Las sesiones abiertas de la computadora se reiniciarán a las {{when}}.",

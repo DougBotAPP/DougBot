@@ -336,7 +336,7 @@ export class AppControl {
     if (BROWSERS.test(name)) {
       throw new RunnerError(
         "not_allowed",
-        "The person's web browser isn't yours to use: browse in your own browser (browser_do) instead",
+        "Native app control (apps_*) cannot drive web browsers. For the person's personal browser tab, use person_browser_* via the DougBot Chrome extension side panel (ask them to open the panel in Chrome if it's disconnected). For independent web browsing, use your own browser (browser_do).",
       );
     }
     // A path would start any program: commands are run_code's.

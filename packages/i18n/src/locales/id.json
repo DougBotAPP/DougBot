@@ -5008,6 +5008,37 @@
       "plan": "{{name}} berpikir dengan paket pemiliknya, jadi hanya pemiliknya dan admin yang mengelola agen yang mengendalikan seluruh komputer",
       "other": "Kamu bisa mengendalikan browser {{name}}, bukan seluruh komputer",
       "role": "Peranmu memberimu browser {{name}}, bukan seluruh komputer"
+    },
+    "controls": {
+      "title": "Yang bisa dikontrol agen di sini",
+      "about": "Menampilkan kemampuan yang didukung komputer ini, pengaturan server atau izin yang masih kurang, dan cara agen mengakses tab Chrome pribadimu.",
+      "targetedNote": "Agen tetap berjalan di komputer utamanya dan menargetkan {{name}} sesuai permintaan saat diminta oleh orang yang diizinkan.",
+      "apps": {
+        "title": "Aplikasi lokal",
+        "serverOffChip": "Mati di server",
+        "unknownChip": "Belum dilaporkan",
+        "ready": "Siap di {{name}}. Agen dengan izin Layar dan Jalankan kode bisa membaca dan mengoperasikan aplikasi native di sini (bukan browser web).",
+        "serverOff": "Didukung oleh {{name}}, tetapi dimatikan di server ini. Minta administrator server untuk mengaktifkan `PERSON_APPS_ENABLED=true` lalu mulai ulang server.",
+        "unavailable": "Kontrol aplikasi lokal tidak tersedia di komputer ini.",
+        "unknown": "Perbarui atau hubungkan ulang aplikasi DougBot di {{name}} untuk melaporkan dukungan aplikasi lokal."
+      },
+      "desktop": {
+        "title": "Kontrol desktop visual",
+        "ready": "Siap di {{name}}. Agen bisa memeriksa dan mengoperasikan aplikasi secara visual di sini.",
+        "off": "Didukung oleh {{name}}, tetapi dimatikan di sakelar komputer ini.",
+        "windowsUnsupported": "Tidak tersedia di Windows. Ini adalah batasan platform, bukan izin yang dimatikan. Gunakan aplikasi lokal untuk aplikasi Windows native atau panel ekstensi Chrome untuk browser pribadimu.",
+        "platformUnsupported": "Kontrol desktop visual tidak tersedia di sistem ini. Ini adalah batasan platform, bukan izin yang dimatikan.",
+        "unknown": "Komputer ini belum melaporkan dukungan kontrol desktop visual."
+      },
+      "personalBrowser": {
+        "title": "Tab browser pribadi (Chrome)",
+        "connectedChip": "Panel terhubung",
+        "disconnectedChip": "Panel terputus",
+        "extensionChip": "Ekstensi Chrome",
+        "connected": "Panel samping ekstensi Chrome DougBot kamu terhubung. Agen memprioritaskan tab Chrome yang terbuka daripada membuka browser agen terpisah.",
+        "disconnected": "Panel samping ekstensi Chrome DougBot kamu terputus. Buka panel samping DougBot dari bilah alat Chrome di samping tab agar agen bisa membaca atau bertindak di sana. Browser agen di komputer ini menggunakan profil terpisah.",
+        "guidance": "Agar agen bisa membaca atau bertindak di tab Chrome pribadimu, buka panel samping ekstensi Chrome DougBot di samping tab tersebut. Browser agen di komputer ini menggunakan profil terpisah."
+      }
     }
   },
   "wallet": {
@@ -19500,7 +19531,11 @@
       "desktop_install": "Pasang layar agen di komputer ini:",
       "not_as_root": "Layar dan terminal agen tidak pernah berjalan sebagai root. Jalankan runner sebagai pengguna biasa.",
       "runner_bun_old": "Ini butuh runner di Bun 1.3.5 atau yang lebih baru. Perbarui runner di komputer ini.",
-      "terminal_unsupported": "Terminal hanya berjalan di komputer Linux dan Mac."
+      "terminal_unsupported": "Terminal hanya berjalan di komputer Linux dan Mac.",
+      "apps_own_users": "Agen bekerja sebagai pengguna terpisah di server ini, jadi aplikasi pribadi lokal tidak tersedia di sini. Pasangkan komputer Windows atau Mac pribadi sebagai gantinya.",
+      "apps_no_display": "Komputer ini tidak memiliki sesi grafis untuk aplikasi lokal.",
+      "apps_unsupported": "Kontrol aplikasi lokal tidak didukung di sistem komputer ini.",
+      "apps_download": "Tidak dapat mengunduh pembantu aplikasi lokal di komputer ini. Periksa koneksinya lalu coba lagi."
     },
     "egress": {
       "draining": "Jaringan sedang berubah. Sesi komputer yang terbuka akan dimulai ulang pukul {{when}}.",
