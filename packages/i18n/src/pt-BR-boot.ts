@@ -534,7 +534,6 @@ export const ptBRBoot = {
       mine: "Meus primeiro",
       working: "Trabalhando primeiro",
     },
-    showAll: "Mostrar agentes que não falam comigo",
     showHidden: "Mostrar agentes ocultos ({{count}})",
     hide: "Ocultar da barra",
     unhide: "Mostrar na barra",
@@ -552,9 +551,6 @@ export const ptBRBoot = {
     count_other: "{{count}} agentes",
     /** Under an agent's name while it works, lower case like its role. */
     workingIn: "trabalhando em #{{channel}}",
-    talksOnly: "só fala com {{name}}",
-    talksOnlyMore_one: "só fala com {{name}} e mais {{count}}",
-    talksOnlyMore_other: "só fala com {{name}} e mais {{count}}",
     changeGroup: "Mudar de setor",
     newGroupWith: "Novo setor com {{name}}",
     dmsEmpty: "Suas conversas com pessoas aparecem aqui.",
@@ -1114,7 +1110,6 @@ export const ptBRBoot = {
       rules: "Regras",
       instructions: "Instruções",
       none: "Nada ainda",
-      audience: "Quem pode falar",
       owner: "Responsável",
       all: "Todos os ajustes",
     },
@@ -1537,12 +1532,10 @@ export const ptBRBoot = {
     portalRing: "{{pct}}% aprovado",
   },
   profile: {
-    audience: "Quem pode falar",
     cardLabel: "Perfil",
     roles: "Cargos",
     memberSince: "No workspace desde",
     messageTo: "Mensagem para {{name}}",
-    audienceEdit: "Editar",
     nowIn: "agora, em #{{channel}}",
     more: "Mais",
     of: "Perfil de {{name}}",
@@ -1560,12 +1553,11 @@ export const ptBRBoot = {
     budgetUsed: "{{percent}} do orçamento usado este mês",
     spendLabel: "Orçamento usado no mês",
     former: "Não faz mais parte deste workspace",
-    askAccess: "Pedir acesso",
     detailsHiddenTitle: "Como trabalha",
     detailsHidden:
-      "Como {{name}} trabalha, ferramentas, memória e uso ficam só para quem conversa com ele, quem pode editá-lo, o responsável e os admins.",
+      "Como {{name}} trabalha, ferramentas, memória e uso ficam só para quem pode editá-lo, o responsável e os admins.",
     detailsHidden_female:
-      "Como {{name}} trabalha, ferramentas, memória e uso ficam só para quem conversa com ela, quem pode editá-la, o responsável e os admins.",
+      "Como {{name}} trabalha, ferramentas, memória e uso ficam só para quem pode editá-la, o responsável e os admins.",
   },
   // Widgets (ADR 0135).
   aiAccounts: {

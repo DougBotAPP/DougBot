@@ -76,9 +76,10 @@ test("Lodi's settings: the workspace's plan has no lending switch, since a plan 
   expect(screen).not.toContain("rightHand.settings.lend");
   expect(screen).not.toContain("set({ onlyOwner: on })");
   expect(screen).toContain('t("rightHand.settings.planName", { name: a.label })');
-  // The budget only where something bills per use, the audience only with someone else here.
+  // The budget only where something bills per use; whom it answers is nobody's to set
+  // (docs/adr/doug-0201-agents-answer-the-whole-team.md).
   expect(screen).toContain("{usesApi ? (");
-  expect(screen).toContain("{solo ? null : (");
+  expect(screen).not.toContain("rightHand.settings.audience");
   // What it is now is one row that opens the choice of the key or a plan, the one in use checked: no loose
   // "Usar uma chave de API" row and no second list of plans under another heading.
   expect(screen).toContain('title: t("rightHand.settings.workspace"),');
@@ -98,11 +99,11 @@ test("Lodi's settings: the workspace's plan has no lending switch, since a plan 
   expect(screen).toContain("t(`aiAccounts.connect.$" + "{kind}`)");
 });
 
-test("Connect is everyone's for Lodi, and its own AI has no Atende outras pessoas", () => {
+test("Connect is everyone's for Lodi, and no AI asks whom its agent answers", () => {
   const sheet = source("ConnectAi.tsx");
   expect(sheet).toContain("a.ownerUserId === meId || isRightHand(a)");
   const steps = source("ConnectAiSteps.tsx");
-  expect(steps).toContain('gates.view?.scope === "mine" ? null : (');
+  expect(steps).not.toMatch(/PlanReplies|onlyOwner|aiAccounts\.share\.switch/);
   expect(steps).toContain('t("noAi.lockedOwner")');
 });
 

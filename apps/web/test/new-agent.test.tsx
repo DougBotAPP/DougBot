@@ -631,12 +631,7 @@ describe("Criar agente: what gets created", () => {
     expect(
       screen().queryByText("O workspace ainda não tem uma IA. Conecte uma agora, ou crie o agente e conecte depois."),
     ).toBeNull();
-    // In the words of the switch it points to, "Atende outras pessoas".
-    expect(
-      screen().getByText(
-        "No plano, a Eva começa atendendo só você. Na página da Eva, você pode escolher se ela atende outras pessoas.",
-      ),
-    ).toBeTruthy();
+    expect(document.body.textContent).not.toContain("atendendo só você");
     await proceed();
     expect(document.querySelector(".newag__review")?.textContent).toContain("Plano do Claude");
     await click(screen().getByRole("button", { name: "Criar Eva" }));
@@ -1440,51 +1435,37 @@ describe("Criar agente: what gets created", () => {
     expect(createdWith(state)).toMatchObject({ monthlyBudgetUsd: 25.5, credentialId: null });
   });
 
-  test("owner, who can talk to it and channels are sent", async () => {
+  test("owner and channels are sent, and nothing about who can talk to it (doug-0201)", async () => {
     const state = await open();
     await startAs("QA");
     await proceed(3);
     expect(title()).toBe("Onde trabalha e com quem");
     await click(screen().getByRole("checkbox", { name: "#general" }));
     await pick(screen().getByRole("combobox", { name: "Responsável" }), /^João/);
-    const audience = screen().getByRole("radiogroup", { name: "Quem pode falar com a Iris" });
-    expect(
-      within(audience)
-        .getByRole("radio", { name: /^Todos do workspace/ })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    await click(within(audience).getByRole("radio", { name: /^Só algumas pessoas/ }));
-    expect(document.body.textContent).toContain("Só João, por enquanto");
-    await click(screen().getAllByLabelText(/Walter/)[0] as HTMLElement);
-    expect(document.body.textContent).toContain("João sempre pode, como responsável.");
+    expect(screen().queryByRole("radiogroup", { name: /^Quem pode falar/ })).toBeNull();
     await proceed(2);
-    // The owner and who can talk each under a label of their own, in the review and the preview: under "Responde a",
-    // next to who can talk, the owner would read as whom the agent replies to.
+    // The owner under a label of their own, in the review and the preview: "Responde a" would read as whom it replies to.
     const labelled = (rows: string, label: string, value: string) =>
       [...document.querySelectorAll(rows)].map((r) => [
         r.querySelector(label)?.textContent,
         r.querySelector(value)?.textContent,
       ]);
-    expect(labelled(".newag__review .newag__rv", ".newag__rv-k", ".newag__rv-v").slice(5, 7)).toEqual([
+    expect(labelled(".newag__review .newag__rv", ".newag__rv-k", ".newag__rv-v").slice(5, 6)).toEqual([
       ["Responsável", "João"],
-      ["Quem pode falar", "Walter e João"],
     ]);
-    expect(labelled(".newag__pv-sec", ".newag__pv-label", ".newag__chips").slice(2, 4)).toEqual([
+    expect(labelled(".newag__pv-sec", ".newag__pv-label", ".newag__chips").slice(2, 3)).toEqual([
       ["Responsável", "João"],
-      ["Quem pode falar", "Walter e João"],
     ]);
+    expect(document.body.textContent).not.toContain("Quem pode falar");
     expect(screen().getByRole("complementary", { name: "Prévia do agente" }).textContent).not.toContain("Responde a");
     await click(screen().getByRole("button", { name: "Criar Iris" }));
     await settle(8);
-    expect(createdWith(state)).toMatchObject({
-      ownerUserId: "u-joao",
-      audience: { mode: "people", userIds: ["u-walter"] },
-    });
+    expect(createdWith(state)).toMatchObject({ ownerUserId: "u-joao" });
     const channels = state.calls.find((c) => c.method === "agents.setChannels")?.args[2] as { channelId: string }[];
     expect(channels.map((c) => c.channelId).sort()).toEqual([ENG_ID, GENERAL_ID].sort());
   });
 
-  test("'Só o responsável' needs an owner", async () => {
+  test("an agent with no owner: the picker says what it means behind its ⓘ", async () => {
     await open();
     await startAs("QA");
     await proceed(3);
@@ -1496,12 +1477,6 @@ describe("Criar agente: what gets created", () => {
     expect(none.querySelector(".ac-menu__desc")).toBeNull();
     expect(none.querySelector(".ac-menu__hint")?.textContent).toBe("Os admins recebem os avisos e aprovam");
     await pick(owner, /Sem responsável/);
-    const audience = screen().getByRole("radiogroup", { name: "Quem pode falar com a Iris" });
-    await click(within(audience).getByRole("radio", { name: /^Só o responsável/ }));
-    await click(continueButton());
-    expect(title()).toBe("Onde trabalha e com quem");
-    expect(screen().getAllByText("Defina um responsável para usar esta opção.").length).toBeGreaterThan(0);
-    await click(within(audience).getByRole("radio", { name: /^Todos do workspace/ }));
     await proceed();
     expect(title()).toBe("Modelo e orçamento");
   });
@@ -1779,7 +1754,7 @@ describe("Criar agente in a personal workspace (ADR 0159)", () => {
     return state;
   };
 
-  test("alone: no owner and no who can talk on the screen; it is created mine, answering only me", async () => {
+  test("alone: no owner on the screen; it is created mine", async () => {
     const state = await open(personal(true));
     // One person's starting points: the right hand's personal agents, not a company's roles (ADR 0159 §3).
     expect(screen().getByRole("heading", { name: "Para o seu dia" })).toBeTruthy();
@@ -1802,10 +1777,10 @@ describe("Criar agente in a personal workspace (ADR 0159)", () => {
     expect(review).not.toContain("Quem pode falar");
     await click(screen().getByRole("button", { name: "Criar Clara" }));
     await settle(8);
-    expect(createdWith(state)).toMatchObject({ ownerUserId: "u-walter", audience: { mode: "owner" } });
+    expect(createdWith(state)).toMatchObject({ ownerUserId: "u-walter" });
   });
 
-  test("with family: only the owner at first, in plain words; people to pick, without a Roles group", async () => {
+  test("with family: the owner in plain words, and nothing to choose about who talks to it", async () => {
     const state = await open(personal(false));
     await startAs("Clara");
     await proceed(2);
@@ -1817,25 +1792,11 @@ describe("Criar agente in a personal workspace (ADR 0159)", () => {
     expect(screen().getByRole("option", { name: /^João/ }).querySelector(".ac-menu__desc")).toBeNull();
     // Closed on the same choice: still me.
     await click(screen().getByRole("option", { name: /^Walter/ }));
-    const audience = screen().getByRole("radiogroup", { name: "Quem pode falar com a Clara" });
-    expect(
-      within(audience)
-        .getByRole("radio", { name: /^Só o responsável/ })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    expect(within(audience).getByRole("radio", { name: /^Todos daqui/ })).toBeTruthy();
-    await click(within(audience).getByRole("radio", { name: /^Só algumas pessoas/ }));
-    const results = screen().getByRole("region", { name: "Buscar pessoas" });
-    // Admin is the only role besides Todos, and whoever holds it sees everything already: people, not roles.
-    expect(within(results).queryByText("Cargos")).toBeNull();
-    await click(within(results).getByLabelText(/João/));
+    expect(screen().queryByRole("radiogroup", { name: /^Quem pode falar/ })).toBeNull();
     await proceed(1);
     await click(screen().getByRole("button", { name: "Criar Clara" }));
     await settle(8);
-    expect(createdWith(state)).toMatchObject({
-      ownerUserId: "u-walter",
-      audience: { mode: "people", userIds: ["u-joao"], roleIds: [] },
-    });
+    expect(createdWith(state)).toMatchObject({ ownerUserId: "u-walter" });
   });
 });
 
@@ -1906,8 +1867,6 @@ describe("new-agent rules", () => {
       name: "Iris",
       handle: "iris",
       taken,
-      ownerUserId: "u1",
-      audience: { mode: "everyone" as const, userIds: [] },
       budget: "",
       modelOk: true,
     };
@@ -1916,11 +1875,6 @@ describe("new-agent rules", () => {
       { field: "name", code: "required" },
       { field: "handle", code: "taken" },
     ]);
-    expect(stepErrors("where", { ...base, ownerUserId: null, audience: { mode: "owner", userIds: [] } })).toEqual([
-      { field: "audience", code: "noOwner" },
-    ]);
-    // "Algumas pessoas" with nobody picked is fine while there's an owner (the owner always can).
-    expect(stepErrors("where", { ...base, audience: { mode: "people", userIds: [] } })).toEqual([]);
     expect(stepErrors("model", { ...base, budget: "0", modelOk: false })).toEqual([
       { field: "model", code: "unavailable" },
       { field: "budget", code: "invalid" },

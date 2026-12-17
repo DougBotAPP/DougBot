@@ -24,7 +24,7 @@ import {
   saveLevels,
   sharedLevel,
 } from "@dougbot/client/lib/access-levels";
-import { canEditAudience, managesAgent } from "@dougbot/client/lib/audience";
+import { managesAgent, setsEditors } from "@dougbot/client/lib/audience";
 import { composioConnectText } from "@dougbot/client/lib/composio";
 import {
   accountUnchecked,
@@ -1298,9 +1298,7 @@ function WhoStep({ item, onBack, onClose }: { item: ConnectedItem; onBack: () =>
   const agents = useAgents(org.id);
   // A personal connection goes on for the agents its person may change (their own, and the ones they manage); a team
   // one for the agents the person manages (ADR 0085 addendum of 2026-11-17): the server refuses the rest.
-  const list = (agents.data ?? []).filter((a) =>
-    item.ownerUserId ? canEditAudience(org, a, me.user.id) : managesAgent(a),
-  );
+  const list = (agents.data ?? []).filter((a) => (item.ownerUserId ? setsEditors(a, me.user.id) : managesAgent(a)));
   const access = useAgentsAccess(list);
   const resourceId = `connector:${item.id}`;
   const current = (agentId: string) => levelIn(access.byAgent.get(agentId), resourceId);

@@ -16,10 +16,8 @@ import {
 import { createsRoutinesFor } from "@dougbot/client/lib/audience";
 import { cronSentence } from "@dougbot/client/lib/cron-words";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
-import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { splitAddresses } from "@dougbot/client/lib/mail";
 import { apiModelName } from "@dougbot/client/lib/providers";
-import { routineReachWarnings } from "@dougbot/client/lib/reach";
 import { blankLeft, ownWords, type RoutineTemplateOption, templateRule } from "@dougbot/client/lib/routine-templates";
 import { busyOnComputer, eventWebhook, runsPerDay } from "@dougbot/client/lib/routine-view";
 import {
@@ -52,12 +50,10 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { boldRuns } from "../chat/actions";
-import { AllowTalkAction } from "../chat/ReachLines";
 import { routineHref } from "../links/logic";
 import { ZoneList } from "../me/AccountPage";
 import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useEdition, useMeId, useNamesComputers, useOrgId } from "../shared/hooks";
+import { useColors, useDirectory, useEdition, useNamesComputers, useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { goBack, PushedHeader, successHaptic } from "../shared/parts";
 import { overLimit, TextArea } from "../shared/TextArea";
@@ -163,9 +159,6 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
   const failed = useFailed();
   const say = useSay();
   const dir = useDirectory();
-  const me = useMeId();
-  // Whose reach the routine has: its creator (kept on edit), else whoever creates it now.
-  const creator = routine?.createdByUserId ?? me;
   const channels = useChannels(orgId);
   const mailboxes = useMailAccounts(orgId);
   const eventConnections = (useCustomServers(orgId).data ?? []).filter((s) =>
@@ -1100,27 +1093,6 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
               </GroupedList>
             </>
           ) : null}
-          {routineReachWarnings(d.prompt, dir.agents, {
-            agentId: d.agentId || null,
-            creatorUserId: creator === me ? null : creator,
-            creatorRoleIds: creator ? dir.memberById.get(creator)?.roleIds : undefined,
-          }).map((w) => (
-            <View key={w.agent.id} style={styles.warning}>
-              <Text variant="footnote" tone="ink2" accessibilityLiveRegion="polite">
-                {boldRuns(t("routines.reachWarning.blocked", { ...agentGrammar(w.agent.name) }) as string).map(
-                  (r, i) =>
-                    r.bold ? (
-                      <Text key={String(i)} variant="footnote" tone="ink" style={styles.bold}>
-                        {r.text}
-                      </Text>
-                    ) : (
-                      r.text
-                    ),
-                )}
-              </Text>
-              {creator ? <AllowTalkAction agent={w.agent} userId={creator} /> : null}
-            </View>
-          ))}
           {routine && !isDoneOnce(routine) ? (
             <>
               <View style={styles.gap} />
@@ -1180,7 +1152,5 @@ const styles = StyleSheet.create({
   link: { fontWeight: "600", textDecorationLine: "underline" },
   pressed: { opacity: 0.6 },
   error: { paddingTop: 7, paddingHorizontal: 16 },
-  bold: { fontWeight: "600" },
-  warning: { paddingTop: 7, paddingHorizontal: 16, gap: 8, alignItems: "flex-start" },
   noMail: { paddingTop: 10, paddingHorizontal: 16, gap: 10, alignItems: "flex-start" },
 });

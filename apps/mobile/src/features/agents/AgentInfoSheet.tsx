@@ -8,7 +8,7 @@ import {
   useRoutines,
   useUpdateAgent,
 } from "@dougbot/client";
-import { canEditAudience, editsAgent, managesAgent, seesDetails } from "@dougbot/client/lib/audience";
+import { editsAgent, managesAgent, seesDetails, setsEditors } from "@dougbot/client/lib/audience";
 import { can } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { exactAi } from "@dougbot/client/lib/simple-mode";
@@ -245,7 +245,7 @@ export function AgentInfoSheet({ id }: { id: string }) {
             icon="pen"
             label={t("editors.section")}
             value={editorsLine(agent)}
-            {...(canEditAudience(org ?? undefined, agent, meId ?? "")
+            {...(setsEditors(agent, meId ?? "")
               ? { chevron: true, onPress: () => leaveFor(() => openAgentEditors(id)) }
               : {})}
           />

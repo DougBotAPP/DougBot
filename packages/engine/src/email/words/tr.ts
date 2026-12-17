@@ -518,8 +518,8 @@ export const words: EmailWords = {
     everyone: "Workspace'teki herkes",
     onlyYou: "Yalnızca sen",
     you: "Sen",
-    note: "Geri almak için ajanın sayfasında Kimler konuşabilir ayarını değiştir.",
-    button: "Kimlerin konuşabildiğini gör",
+    note: "Geri almak için ajanın sayfasında değiştir.",
+    button: "Ajanın sayfasını aç",
     why: (org) =>
       `Bu e-postayı, ${org} içindeki bir ajanın senin planınla düşündüğü ve başka biri onunla kimlerin konuşabileceğini değiştirdiği için aldın.`,
     personal: {

@@ -117,7 +117,6 @@ import { type Dir, Face, Headline, joinerOf, nameOf, SystemFace, sayWords } from
 import { useOrg } from "@/components/org-context";
 import { UsageLimitActions } from "@/components/PeopleUsage";
 import { ClientChanges } from "@/components/portal/ClientChanges";
-import { AllowTalkButton } from "@/components/ReachLines";
 import { RequestCard, RequestChoices, RequestKeys } from "@/components/RequestCard";
 import { ChangeRequestCard } from "@/components/RightHandCards";
 import { RoutineAlertCard } from "@/components/RoutineAlertCard";
@@ -632,18 +631,6 @@ function RowActions({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: 
   );
 }
 
-/** `agent_unreached`: let the routine's creator talk to the agent, from the inbox (its report may be out of reach). */
-function UnreachedAllow({ agentId, userId }: { agentId: string; userId: string }) {
-  const { org } = useOrg();
-  const agent = useDirectory(org.id).agentById.get(agentId);
-  if (!agent) return null;
-  return (
-    <div className="nt-steprow">
-      <AllowTalkButton agent={agent} userId={userId} className="ag-rc__btn" />
-    </div>
-  );
-}
-
 /**
  * "Devolver ao agente" on a WhatsApp conversation the agent handed over (docs/adr/doug-0002-whatsapp-agent.md,
  * addendum 2026-12-08): it answers there again. One its AI couldn't answer is still its own: nothing to give back.
@@ -943,9 +930,6 @@ function Row({
             {n.kind === "usage_limit" && <UsageLimitActions n={n} />}
             <DeviceNoticeActions n={n} />
             <AdminAskActions n={n} />
-            {n.kind === "agent_unreached" && n.source.agentId && n.source.userId && (
-              <UnreachedAllow agentId={n.source.agentId} userId={n.source.userId} />
-            )}
             {n.kind === "plan_lent" && <PlanTakeBack n={n} />}
             {n.kind === "plan_serves" && <PlanOnlyMe n={n} />}
             {n.kind === "whatsapp_needs_person" && <WhatsAppGiveBack n={n} />}

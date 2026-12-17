@@ -488,7 +488,6 @@
       "mine": "Önce benimkiler",
       "working": "Önce çalışanlar"
     },
-    "showAll": "Benimle konuşmayan ajanları göster",
     "showHidden": "Gizli ajanları göster ({{count}})",
     "hide": "Kenar çubuğundan gizle",
     "unhide": "Kenar çubuğunda göster",
@@ -504,9 +503,6 @@
     "count_one": "{{count}} ajan",
     "count_other": "{{count}} ajan",
     "workingIn": "#{{channel}} kanalında çalışıyor",
-    "talksOnly": "yalnızca {{name}} ile konuşur",
-    "talksOnlyMore_one": "yalnızca {{name}} ve {{count}} kişiyle daha konuşur",
-    "talksOnlyMore_other": "yalnızca {{name}} ve {{count}} kişiyle daha konuşur",
     "changeGroup": "Departmana taşı",
     "newGroupWith": "{{name}} ile yeni departman",
     "dmsEmpty": "Kişilerle konuşmalarınız burada görünür."
@@ -1067,7 +1063,6 @@
       "rules": "Kurallar",
       "instructions": "Talimatlar",
       "none": "Henüz yok",
-      "audience": "Kim konuşabilir",
       "owner": "Sorumlu",
       "all": "Tüm ayarlar"
     }
@@ -1473,12 +1468,10 @@
     "portalRing": "%{{pct}} onaylandı"
   },
   "profile": {
-    "audience": "Kimler konuşabilir",
     "cardLabel": "Profil",
     "roles": "Roller",
     "memberSince": "Çalışma alanında şu tarihten beri",
     "messageTo": "{{name}} için mesaj",
-    "audienceEdit": "Düzenle",
     "nowIn": "şu an #{{channel}} kanalında",
     "more": "Daha fazla",
     "of": "{{name}} profili",
@@ -1496,9 +1489,8 @@
     "budgetUsed": "Bu ay bütçenin {{percent}} kadarı kullanıldı",
     "spendLabel": "Bu ay kullanılan bütçe",
     "former": "Artık bu çalışma alanında değil",
-    "askAccess": "Erişim iste",
     "detailsHiddenTitle": "Nasıl çalışır",
-    "detailsHidden": "{{name}} adlı ajanın talimatlarını, araçlarını, hafızasını ve kullanımını yalnızca yanıt verdiği kişiler, onu düzenleyebilenler, sorumlusu ve yöneticiler görür."
+    "detailsHidden": "{{name}} adlı ajanın talimatlarını, araçlarını, hafızasını ve kullanımını yalnızca onu düzenleyebilenler, sorumlusu ve yöneticiler görür."
   },
   "aiAccounts": {
     "usage": {
@@ -1539,37 +1531,12 @@
       }
     },
     "share": {
-      "switch": "Başka kişilere de yanıt verir",
-      "switchAll": "Başka kişilere de yanıt ver",
-      "line": {
-        "off": "{{name}} yalnızca size yanıt verir, {{plan}} planınızla.",
-        "on": "{{name}}, onunla konuşabilen herkese yanıt verir, {{plan}} planınızla.",
-        "on_female": "{{name}}, onunla konuşabilen herkese yanıt verir, {{plan}} planınızla.",
-        "offAll": "Yalnızca size yanıt verirler, {{plan}} planınızla.",
-        "onAll": "Onlarla konuşabilen herkese yanıt verirler, {{plan}} planınızla."
-      },
-      "lineOf": {
-        "off": "{{name}} yalnızca {{owner}} kişisine yanıt verir, {{owner}} kişisinin {{plan}} planıyla.",
-        "on": "{{name}}, onunla konuşabilen herkese yanıt verir, {{owner}} kişisinin {{plan}} planıyla."
-      },
-      "plan": {
-        "own": "{{provider}} planı",
-        "seat": "{{provider}} koltuğu",
-        "coding": "{{label}} planı"
-      },
       "terms": {
         "about": "planın koşulları",
         "own": "{{provider}} planları kişisel kullanım içindir. Planınızı başkalarının kullanmasına izin vermek, {{provider}} koşullarında gri bir alandır.",
         "seat": "Her {{provider}} koltuğu tek bir kişi içindir. Koltuğunuzu başkalarının kullanmasına izin vermek, {{provider}} koşullarında gri bir alandır.",
         "other": "{{maker}}, planın yalnızca abonesi için olduğunu söylüyor. Planınızı başkalarının kullanmasına izin vermek, {{maker}} koşullarında gri bir alandır."
-      },
-      "savedEveryone": "{{name}} artık başka kişilere de yanıt veriyor.",
-      "savedOwner": "{{name}} artık yalnızca size yanıt veriyor.",
-      "savedOwnerOf": "{{name}} artık yalnızca {{owner}} kişisine yanıt veriyor.",
-      "backOnApi": "{{name}} yeniden API'de ve hâlâ yalnızca size yanıt veriyor.",
-      "letEveryone": "{{name}} herkese yanıt versin",
-      "letPeople": "{{name}} başka kişilere de yanıt versin",
-      "pickPeople": "{{name}} yalnızca seçilen kişilere yanıt verir ve henüz kimse seçilmedi. Onları Kimler konuşabilir bölümünden seçin."
+      }
     },
     "add": {
       "paste": "Yapıştır",
@@ -6188,8 +6155,6 @@
       "budget": "Aylık bütçe",
       "perMonth": "/ay",
       "budgetHelp": "Sınıra ulaşınca her ajan gibi durur ve haber verir.",
-      "audience": "Kimler kullanabilir",
-      "audienceHelp": "Bunun dışındaki kişi kenar çubuğunda {{name}} adını görmez.",
       "lock": "{{name}} arşivlenemez ve silinemez.",
       "own": {
         "title": "{{name}} kendiliğinden neler yapar",
@@ -6585,14 +6550,10 @@
       "permissions_other": "+{{count}} izin",
       "channels_one": "+{{count}} kanal",
       "channels_other": "+{{count}} kanal",
-      "agents_one": "+{{count}} ajan",
-      "agents_other": "+{{count}} ajan",
       "basePermissions_one": "{{count}} izin",
       "basePermissions_other": "{{count}} izin",
       "baseChannels_one": "{{count}} kanal",
       "baseChannels_other": "{{count}} kanal",
-      "baseAgents_one": "{{count}} ajan",
-      "baseAgents_other": "{{count}} ajan",
       "owner": "Her şeyi yapabilir, her zaman",
       "admin": "Her şeyi yapabilir",
       "none": "Yalnızca Herkes’in yapabildikleri",
@@ -6606,7 +6567,6 @@
     "tabs": {
       "permissions": "İzinler",
       "channels": "Kanallar",
-      "agents": "Ajanlar",
       "people": "Kişiler"
     },
     "gone": "Biri bu rolü sildi.",
@@ -6665,26 +6625,11 @@
       "unsee": "İçeridekiler kalır. Artık göremeyecekler:"
     },
     "agents": {
-      "line": "{{name}} sahibi olanlar işaretli ajanlarla konuşur.",
-      "lineBase": "Herkes işaretli ajanlarla konuşur.",
-      "hint": "Bu kişilerle ilgili. Her ajanın ne yaptığı kendi sayfasında.",
-      "noTalk": "Yalnızca {{name}} sahibi olanlar ajanlarla konuşmaz.",
-      "turnOnTalk": "Ajanlarla konuşmayı aç",
       "search": "Ajan ara",
-      "notYours": "Bunu yalnızca {{name}} ajanından sorumlu {{owner}} ya da ajanları düzenleyen biri değiştirir.",
-      "notYoursNoOwner": "Bunu yalnızca ajanları düzenleyen biri değiştirir.",
-      "none": "Henüz ajan yok.",
       "noMatch": "“{{q}}” ile eşleşen ajan yok."
-    },
-    "talks": {
-      "title": "{{name}} ile kim konuşur",
-      "some": "Yalnızca bazı roller ve kişiler",
-      "ownerDesc": "{{name}} ajanından sorumlu kişi",
-      "losing": "Artık {{agent}} ile konuşamayacaklar:"
     },
     "holders": {
       "agent": "{{name}} bir ajan. Ajanların rolü olmaz.",
-      "seeAgents": "Ajanları gör",
       "removed": "{{person}} artık {{name}} rolüne sahip değil",
       "undo": "Geri al",
       "selfTitle": "Kendinizi {{name}} rolünden çıkarmak mı?",
@@ -9004,15 +8949,7 @@
       "why": "{{name}}: {{why}}",
       "stayedHand": "{{name}} için henüz size ait bir yapay zeka yok.",
       "again": "{{name}} için bağla",
-      "againMany": "Kalan {{n}} ajanı bağla",
-      "audience": {
-        "offAll": "Aboneliğinizle yalnızca size yanıt verirler.",
-        "onAll": "Onlarla konuşabilen herkese yanıt verirler.",
-        "off": "Aboneliğinizle {{name}} yalnızca size yanıt verir.",
-        "on": "{{name}} onunla konuşabilen herkese yanıt verir.",
-        "share": "Ekibe aç",
-        "unshare": "Yalnızca ben"
-      }
+      "againMany": "Kalan {{n}} ajanı bağla"
     },
     "billing": "Plan, çalışma alanının bilgisayarında oturum açar ve bilgisayar etkin bir DougBot planıyla gelir.",
     "billingWeb": "Web'de, DougBot'te bir plan seç.",
@@ -9580,26 +9517,14 @@
     "noAi_female": "<b>{{name}}</b> ajanına iletilemedi: {{place}} değil ve henüz bağlı yapay zekası yok",
     "inChannel": "#{{name}} kanalında",
     "inHere": "bu konuşmada",
-    "blocked": "<b>{{name}}</b> çağrılamadı: yalnızca onunla ilgilenen kişiler çağırabilir",
-    "blocked_female": "<b>{{name}}</b> çağrılamadı: yalnızca onunla ilgilenen kişiler çağırabilir",
+    "blocked": "<b>{{name}}</b> çağrılamadı",
+    "blocked_female": "<b>{{name}}</b> çağrılamadı",
     "routineRead": "<b>{{name}}</b> çağrılamadı: bu rutin yalnızca bakar ve haber verir",
     "routinePost": "<b>{{name}}</b> çağrılmadı: yalnızca bakıp haber veren bir rutin kimseyi uyandırmaz",
     "outside": "{{place}} değil",
     "routine": "{{name}} rutini",
     "add": "Kanala ekle",
-    "added": "{{name}} kanala katıldı.",
-    "allow": "{{person}} onunla konuşabilsin",
-    "allow_female": "{{person}} onunla konuşabilsin",
-    "allowed": "Tamam: {{person}} artık {{name}} ile konuşabilir.",
-    "allowMe": "Onunla konuşmak istiyorum",
-    "allowMe_female": "Onunla konuşmak istiyorum",
-    "allowedMe": "Tamam: artık {{name}} ile konuşabilirsin.",
-    "mailLossTitle": "Posta kutusu erişimi kaldırılsın mı?",
-    "mailLoss": "{{name}} bir posta kutusuna erişebiliyor (sahibi: {{owners}}). Onunla daha fazla kişi konuşursa bu e-postalara onun üzerinden ulaşabilirler, bu yüzden bu erişim kaldırılır. Posta kutusunu bağlayan kişi erişimi yeniden verebilir.",
-    "mailLoss_female": "{{name}} bir posta kutusuna erişebiliyor (sahibi: {{owners}}). Onunla daha fazla kişi konuşursa bu e-postalara onun üzerinden ulaşabilirler, bu yüzden bu erişim kaldırılır. Posta kutusunu bağlayan kişi erişimi yeniden verebilir.",
-    "planTitle": "{{owner}} adlı kişinin planı kullanılsın mı?",
-    "planOpen": "{{name}} ile konuşmalar {{owner}} adlı kişinin {{plan}} planını ve limitlerini kullanacak. {{owner}} bununla ilgili bir e-posta alacak.",
-    "plansTitle": "{{owners}} adlı kişilerin planları kullanılsın mı?"
+    "added": "{{name}} kanala katıldı."
   },
   "teamChecks": {
     "group": "Ajanın tekrarlamadıkları",
@@ -10966,7 +10891,6 @@
       "cannotAssign": "Ajanların bu hesabı kullanıp kullanamayacağını doğrulayamadık. Bağlantıyı ve hesap kurallarını kontrol edin.",
       "assignLater": "Bunu daha sonra da yapabilirsiniz. Hesap bu bilgisayarda kayıtlı kalır.",
       "replaceChat": "Bu hesap, seçilen ajanların sohbet için kullandığı yapay zekanın yerini alacak.",
-      "privatePlan": "API anahtarından bir plana geçtiğinizde ajan artık yalnızca size yanıt verir.",
       "notNow": "Şimdi değil",
       "assignLimit": "Hesabı aynı anda en fazla {{count}} ajana atayabilirsiniz.",
       "assignCount_one": "{{count}} ajana ata",
@@ -11146,8 +11070,6 @@
       "saved": {
         "brain": "{{name}} artık {{brain}} ile düşünüyor.",
         "brainMoved": "{{name}} artık {{computer}} üzerinde çalışıyor ve {{brain}} ile düşünüyor.",
-        "brainOwner": "{{name}} artık {{brain}} ile düşünüyor ve yalnızca şu kişiye yanıt veriyor: {{owner}}.",
-        "brainMovedOwner": "{{name}} artık {{computer}} üzerinde çalışıyor, {{brain}} ile düşünüyor ve yalnızca şu kişiye yanıt veriyor: {{owner}}.",
         "account": "{{name}} artık {{account}} hesabını kullanıyor.",
         "computer": "{{name}} artık {{computer}} üzerinde çalışıyor.",
         "none": "{{name}} artık bir bilgisayara sahip değil.",
@@ -11235,21 +11157,19 @@
         },
         "advanced": {
           "title": "Gelişmiş ayarlar",
-          "answers": "Kime yanıt verir",
           "defaults": "Varsayılanlara dön",
           "contents": {
             "model": "Bağlam penceresi",
             "modelFixed": "Çaba ve bağlam penceresi",
-            "auto": "Bağlam penceresi ve kime yanıt verdiği",
-            "fixed": "Çaba, bağlam penceresi ve kime yanıt verdiği",
-            "autoSpeed": "Hız, bağlam penceresi ve kime yanıt verdiği",
-            "fixedSpeed": "Çaba, hız, bağlam penceresi ve kime yanıt verdiği"
+            "auto": "Bağlam penceresi",
+            "fixed": "Çaba ve bağlam penceresi",
+            "autoSpeed": "Hız ve bağlam penceresi",
+            "fixedSpeed": "Çaba, hız ve bağlam penceresi"
           },
           "allDefault": "Tümü varsayılan",
           "effort": "Çaba: {{level}}",
           "speed": "Hız: hızlı",
-          "context": "Bağlam: {{size}}",
-          "sharing": "Başka kişilere de yanıt verir"
+          "context": "Bağlam: {{size}}"
         },
         "copy": {
           "row": "Diğer ajanlarda kullan",
@@ -11499,7 +11419,6 @@
       "key": "Anahtar",
       "budget": "Bütçe",
       "owner": "Sahip",
-      "audience": "Kimler konuşabilir",
       "editors": "Kimler düzenleyebilir",
       "channels": "Kanallar",
       "machine": "Bilgisayar",
@@ -11539,9 +11458,9 @@
       "memberPersonal": "{{name}} ajanının nasıl çalıştığını görüyorsunuz. Yalnızca burayı yöneten kişiler düzenleyebilir.",
       "memberOwner": "{{name}} ajanının nasıl çalıştığını görüyorsunuz. Düzenleyebilenler: yöneticiler ve {{owner}} (sahip).",
       "memberOwnerPersonal": "{{name}} ajanının nasıl çalıştığını görüyorsunuz. Düzenleyebilenler: {{owner}} (sahip) ve burayı yöneten kişiler.",
-      "owner": "{{name}} ajanının sahibisiniz: talimatları, rolü, becerileri, görünümü, kimlerin konuşabileceğini veya düzenleyebileceğini, kanalları ve bilgisayarı siz değiştirirsiniz. Gerisini yalnızca yöneticiler.",
-      "ownerKeeper": "{{name}} ajanının sahibisiniz: talimatları, rolü, becerileri, görünümü, kimlerin konuşabileceğini veya düzenleyebileceğini, grup sohbetlerini ve bilgisayarı siz değiştirirsiniz. Gerisini yalnızca {{keeper}}.",
-      "ownerPersonal": "{{name}} ajanının sahibisiniz: talimatları, rolü, becerileri, görünümü, kimlerin konuşabileceğini veya düzenleyebileceğini, grup sohbetlerini ve bilgisayarı siz değiştirirsiniz. Gerisini yalnızca burayı yöneten kişiler.",
+      "owner": "{{name}} ajanının sahibisiniz: talimatları, rolü, becerileri, görünümü, kimlerin düzenleyebileceğini, kanalları ve bilgisayarı siz değiştirirsiniz. Gerisini yalnızca yöneticiler.",
+      "ownerKeeper": "{{name}} ajanının sahibisiniz: talimatları, rolü, becerileri, görünümü, kimlerin düzenleyebileceğini, grup sohbetlerini ve bilgisayarı siz değiştirirsiniz. Gerisini yalnızca {{keeper}}.",
+      "ownerPersonal": "{{name}} ajanının sahibisiniz: talimatları, rolü, becerileri, görünümü, kimlerin düzenleyebileceğini, grup sohbetlerini ve bilgisayarı siz değiştirirsiniz. Gerisini yalnızca burayı yöneten kişiler.",
       "ownerAccess": "Erişimi ve depoları yalnızca yöneticiler verebilir veya geri alabilir.",
       "ownerAccessKeeper": "Erişimi ve depoları yalnızca {{keeper}} verebilir veya geri alabilir.",
       "ownerAccessPersonal": "Erişimi ve depoları yalnızca burayı yöneten kişiler verebilir veya geri alabilir."
@@ -11807,7 +11726,6 @@
       "brain": "Düşünen yapay zeka",
       "budget": "Bütçe",
       "owner": "Sahip",
-      "audience": "Kimler konuşabilir",
       "editors": "Kimler düzenleyebilir",
       "channels": "Kanallar",
       "computer": "Bilgisayar",
@@ -12107,27 +12025,6 @@
       "okOne": "{{channel}} kanalına katılın",
       "ok_one": "{{count}} kanala katılın",
       "ok_other": "{{count}} kanala katılın"
-    },
-    "who": {
-      "todo": "{{org}} içindeki herkesle konuşun",
-      "todoPersonal": "Buradaki herkesle konuşun",
-      "todoDesc": "Herkes bana seslenebilir.",
-      "todoPlan": "Yalnızca sizinle konuşun",
-      "todoPlanDesc": "Planınız kişiseldir.",
-      "doneEveryone": "{{org}} içindeki herkesle konuşuyorum",
-      "doneEveryonePersonal": "Buradaki herkesle konuşuyorum",
-      "doneYou": "Yalnızca sizinle konuşuyorum",
-      "doneOwner": "Yalnızca {{name}} ile konuşuyorum",
-      "donePeople": "Seçtiğiniz kişilerle konuşuyorum",
-      "title": "{{name}} ile kimler konuşur",
-      "title_female": "{{name}} ile kimler konuşur",
-      "people": "Kişiler ve roller",
-      "add": "Kişi seçin",
-      "addMore": "Başka birini ekleyin",
-      "you": "siz",
-      "youCap": "Siz",
-      "ownerHelp": "Onay isteklerini ve uyarıları alır.",
-      "ownerHelp_female": "Onay isteklerini ve uyarıları alır."
     },
     "how": {
       "todo": "Nasıl çalıştığımı görün",
@@ -12531,8 +12428,6 @@
     "price": "Milyon token başına US$ {{input}} / {{output}}",
     "plans": "Planla, bir bilgisayarda",
     "plansHelp": "Bilgisayarı bağlayan kişinin aboneliğiyle Claude Code veya Codex. Anahtar gerekmez.",
-    "planOnlyOwner": "Planla, {{name}} başta yalnızca {{owner}} kişisine yanıt verir. {{owner}}, {{name}} sayfasından başkalarına da yanıt verip vermeyeceğini seçebilir.",
-    "planOnlyOwner_female": "Planla, {{name}} başta yalnızca {{owner}} kişisine yanıt verir. {{owner}}, {{name}} sayfasından başkalarına da yanıt verip vermeyeceğini seçebilir.",
     "partly": "{{name}} hazır, ama seçtiklerinizin bir kısmı kaydedilmedi. {{reason}}",
     "planNotSaved": "{{name}} hazır, ama {{brain}} şu an ayarlanamadı. {{name}} sayfasında, Kim düşünüyor bölümünden tekrar seçin.",
     "lastSetup": "Son seçimle başlar: {{setup}}.",
@@ -12816,8 +12711,6 @@
       "more": "{{count}} tane daha göster",
       "find": "Kişi ve ajan ara"
     },
-    "agentsOnlyYou": "Ajanlarınız yalnızca size yanıt veriyor.",
-    "agentsOnlyYouHint": "Bir planla, her birinin sayfasından diğer kişilere de yanıt vermesine izin verebilirsiniz.",
     "filters": "Kişileri filtrele",
     "rolesOf": "Roller: {{name}}",
     "rolesAdd": "Rol ekle",
@@ -13111,7 +13004,7 @@
     "channelsHint": "Kişinin hemen gireceği yerler. Rolün kanalları zaten işaretli.",
     "channelsHintPersonal": "Kişinin hemen gireceği yerler.",
     "agents": "Ajanlar",
-    "agentsHint": "Kişinin birlikte çalışacağı ajanlar. Listesinin en üstünde görünürler. Kısıtlı bir ajan da ona yanıt vermeye başlar.",
+    "agentsHint": "Kişinin birlikte çalışacağı ajanlar. Listesinin en üstünde görünürler.",
     "addChannel": "Kanal ekle…",
     "addChannelPersonal": "Sohbet ekle…",
     "addAgent": "Ajan ekle…",
@@ -13127,17 +13020,8 @@
     "groupRole_other": "{{roles}} rollerinden",
     "agent": {
       "byRole": "{{role}} rolüyle",
-      "opens": "Kısıtlı · siz açabilirsiniz",
-      "locked": "Kısıtlı · yalnızca {{name}} açabilir",
-      "lockedNoOwner": "Kısıtlı · yalnızca yöneticiler açabilir",
-      "mailbox": "{{names}} kişisinin e-postasını okur",
-      "mailboxHint": "Daha fazla kişiye açmak bu erişimi kaldırır. Ajanın sayfasında karar verin.",
-      "plan": "Yalnızca {{name}} kişisine yanıt verir",
-      "planMine": "Yalnızca size yanıt verir",
       "rightHand": "Herkesin {{name}} ajanı var"
     },
-    "opens_one": "{{names}}, bu davetle gelen herkese yanıt vermeye başlar.",
-    "opens_other": "{{names}}, bu davetle gelen herkese yanıt vermeye başlar.",
     "noTalk": "Bu rolle kişi ajanlarla konuşamaz.",
     "admin": "{{role}} ile kişi tüm ajanları görür.",
     "offline": "Sunucuya ulaşılamadı. Hiçbir şey gönderilmedi.",
@@ -15061,10 +14945,6 @@
       "tokens": "{{tokens}} plan token'ı",
       "cost": "API'de {{cost}}"
     },
-    "reachWarning": {
-      "blocked": "Bu rutin <b>{{name}}</b> ajanını çağıramayacak: yalnızca onunla ilgilenen kişiler çağırabilir. Rutinin geri kalanı her zamanki gibi çalışır.",
-      "blocked_female": "Bu rutin <b>{{name}}</b> ajanını çağıramayacak: yalnızca onunla ilgilenen kişiler çağırabilir. Rutinin geri kalanı her zamanki gibi çalışır."
-    },
     "report": {
       "always": "Her seferinde",
       "when_new": "Yalnızca yeni bir şey olduğunda",
@@ -15849,37 +15729,13 @@
     }
   },
   "audience": {
-    "section": "Kimler konuşabilir",
-    "title": "{{name}} ile kimler konuşabilir",
-    "notListed": "Listede olmayan kişiler yanıt almaz.",
-    "agentsToo": "Bu ajanlar için de geçerli.",
-    "peopleOnly": "Bu yalnızca kişiler için geçerli.",
-    "consultable": "Diğer ajanlar {{name}} ajanına danışabilir",
-    "consultableHint": "Listede olmayan kişiler için yalnızca soran ajana yanıt verir, onlara doğrudan asla. Hassas işlemler yine de ondan sorumlu kişilerin onayını gerektirir.",
-    "consultableHint_female": "Listede olmayan kişiler için yalnızca soran ajana yanıt verir, onlara doğrudan asla. Hassas işlemler yine de ondan sorumlu kişilerin onayını gerektirir.",
-    "agents": {
-      "consulted": "Bu yalnızca kişiler için geçerli. Diğer ajanlar, listede olmayan kişiler için {{name}} ajanına danışmaya devam edebilir.",
-      "blocked": "Bu ajanlar için de geçerli. Listede olmayan kişiler için başka hiçbir ajan {{name}} ajanına ulaşamaz.",
-      "plan": "Bu ajanlar için de geçerli. {{name}}, sorumlu kişinin yalnızca ona hizmet veren yapay zekâ planını kullanıyor, bu yüzden listede olmayan kişiler için başka hiçbir ajan {{name}} ajanına ulaşamaz."
-    },
     "mode": {
       "everyone": "Çalışma alanındaki herkes",
       "people": "Yalnızca bazı kişiler veya roller",
-      "owner": "Yalnızca sahibi",
-      "everyonePersonal": "Buradaki herkes",
-      "peoplePersonal": "Yalnızca bazı kişiler"
-    },
-    "modeText": {
-      "everyone": "Çalışma alanındaki herkes {{name}} ajanına seslenebilir.",
-      "people": "{{name}} ile konuşabilecek kişileri ve rolleri seçin.",
-      "owner": "{{name}} ile yalnızca {{owner}} konuşur. Listelerde {{name}} ajanını yalnızca {{owner}}, yöneticiler ve düzenleyebilenler görür.",
-      "noOwner": "Bu seçeneği kullanmak için bir sahip belirleyin.",
-      "everyonePersonal": "Buradaki herkes {{name}} ajanına seslenebilir.",
-      "peoplePersonal": "{{name}} ile konuşabilecek kişileri seçin."
+      "owner": "Yalnızca sahibi"
     },
     "people": "Kişiler",
     "roles": "Roller",
-    "rolesHint": "Bu role sahip herkes konuşabilir, rolü sonradan alanlar da dahil.",
     "roleMembers_one": "{{count}} kişi",
     "roleMembers_other": "{{count}} kişi",
     "picked": "Seçilenler",
@@ -15890,27 +15746,11 @@
     "searchPeople": "Kişi ara",
     "noMatch": "Bu adda bir rol veya kişi yok.",
     "noMatchPeople": "Bu adda kimse yok.",
-    "pickSomeone": "En az bir kişi veya rol seçin.",
-    "chip": {
-      "owner": "Kişisel",
-      "people": "Kısıtlı",
-      "ownerPersonal": "Yalnızca siz"
-    },
     "summary": {
-      "everyone": "Çalışma alanındaki herkes",
-      "everyonePersonal": "Buradaki herkes",
-      "owner": "Yalnızca {{name}}",
-      "nobody": "Şimdilik kimse",
-      "someone": "Bazı kişiler",
       "people": "{{names}}",
       "many": "{{names}} ve {{count}} tane daha",
       "manyPeople_one": "{{names}} ve {{count}} kişi daha",
       "manyPeople_other": "{{names}} ve {{count}} kişi daha"
-    },
-    "notice": {
-      "only": "{{name}} yalnızca şu kişilere yanıt verir: {{names}}.",
-      "some": "{{name}} yalnızca bazı kişilere yanıt verir.",
-      "nobody": "{{name}} şu anda kimseye yanıt vermiyor."
     }
   },
   "editors": {
@@ -20093,7 +19933,7 @@
     },
     "agent": {
       "ownerOrAdmin": "Bunu yalnızca ajanın sahibi veya bir yönetici yapabilir.",
-      "detailsHidden": "Nasıl çalıştığını yalnızca {{agentName}} ile konuşanlar görür.",
+      "detailsHidden": "Nasıl çalıştığını yalnızca {{agentName}} ile ilgilenenler görür.",
       "brainNotAllowed": "Ajanın yapay zekâsını yalnızca bir yönetici veya ajanın sahibi seçebilir.",
       "undoForbidden": "Bunu yalnızca ajanın çalıştığı kişi, sahibi veya bir yönetici geri alabilir.",
       "undoSkillsAdmins": "Becerilerindeki bir değişikliği yalnızca ajanı düzenleyebilenler geri alabilir veya yineleyebilir."

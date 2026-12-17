@@ -296,9 +296,6 @@ describe("a personal workspace's settings on the phone (ADR 0159 §3): one short
   test("alone, what has nobody else to be for waits until someone joins, unless it was set", () => {
     // Who approves for you: only the right hand's part while alone with no cover set.
     expect(src("me/ApprovalsPage.tsx")).toContain("{solo && !cover ? null : (");
-    // Answers other people on a plan: hidden while off, but on the agent's Advanced, where the switch always is.
-    expect(src("ai/parts.tsx")).toContain("if (solo && !on && !keep) return null;");
-    expect(src("ai/AgentAdvancedScreen.tsx")).toMatch(/disabled=\{busy\}\s+keep\s+\/>/);
     // Delegated approvals move from You to Advanced in a personal workspace.
     expect(src("me/MeScreen.tsx")).toMatch(/\{personal \? null : \(\s+<GroupedRow\s+key="approvals"/);
   });

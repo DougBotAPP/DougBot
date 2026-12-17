@@ -551,8 +551,8 @@ export const words: EmailWords = {
     everyone: "Wszyscy w workspace",
     onlyYou: "Tylko ty",
     you: "Ty",
-    note: "Aby to cofnąć, zmień Kto może rozmawiać na stronie agenta.",
-    button: "Zobacz, kto może rozmawiać",
+    note: "Aby to cofnąć, zmień to na stronie agenta.",
+    button: "Otwórz stronę agenta",
     why: (org) =>
       `Otrzymujesz tę wiadomość, ponieważ twój agent w ${org} myśli w ramach twojego planu, a ktoś inny zmienił, kto może z nim rozmawiać.`,
     personal: {

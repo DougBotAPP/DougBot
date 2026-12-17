@@ -25,9 +25,7 @@ export function SaveBar({
   const [open, setOpen] = useState(false);
   if (changes.length === 0) return null;
   const where = [...new Set(changes.map((c) => c.label))];
-  const firstErrorField = (["name", "handle", "budget", "audience", "repos", "instructions"] as const).find(
-    (f) => errors[f],
-  );
+  const firstErrorField = (["name", "handle", "budget", "repos", "instructions"] as const).find((f) => errors[f]);
   const problem = firstErrorField ? errors[firstErrorField] : undefined;
   const problemChange = firstErrorField ? changes.find((c) => c.field === firstErrorField) : undefined;
   return (

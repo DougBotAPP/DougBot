@@ -1979,9 +1979,6 @@
   "newMission.reason.runner_outdated": {
     "value": "The computer needs an update"
   },
-  "newMission.reason.not_in_audience": {
-    "value": "Doesn't work with you"
-  },
   "mission.kind": {
     "value": "Mission"
   },
@@ -2486,9 +2483,6 @@
   },
   "agent.owner": {
     "value": "owner: {{name}}"
-  },
-  "agent.cantTalk": {
-    "value": "This agent doesn't work with you."
   },
   "agent.now": {
     "value": "Now"
@@ -6842,10 +6836,6 @@
   "ai.moveHere": {
     "value": "Move it here"
   },
-  "ai.audience": {
-    "value": "Who he answers",
-    "female": "Who she answers"
-  },
   "ai.another": {
     "value": "Another AI"
   },
@@ -7027,12 +7017,6 @@
       "other": "{{count}} channels"
     }
   },
-  "roles.reach.agents": {
-    "value": {
-      "one": "{{count}} agent",
-      "other": "{{count}} agents"
-    }
-  },
   "roles.reach.more": {
     "value": "+{{what}}"
   },
@@ -7053,9 +7037,6 @@
   },
   "roles.tabs.channels": {
     "value": "Channels"
-  },
-  "roles.tabs.agents": {
-    "value": "Agents"
   },
   "roles.addOwners": {
     "value": "Add owners"
@@ -7293,43 +7274,6 @@
   },
   "roles.channels.unsee": {
     "value": "Who's in stays. No longer see it: {{names}}."
-  },
-  "roles.agents.header": {
-    "value": "People with {{name}} talk to"
-  },
-  "roles.agents.headerBase": {
-    "value": "Everyone talks to"
-  },
-  "roles.agents.hint": {
-    "value": "This is about people. What each agent does is on its page."
-  },
-  "roles.agents.everyone": {
-    "value": "Everyone talks to it"
-  },
-  "roles.agents.gate": {
-    "value": "People with only {{name}} don't talk to agents."
-  },
-  "roles.agents.gateOn": {
-    "value": "Turn on Talk to agents"
-  },
-  "roles.agents.locked": {
-    "value": "Only {{owner}}, who looks after {{name}}, or someone who edits agents changes it.",
-    "female": "Only {{owner}}, who looks after {{name}}, or someone who edits agents changes it."
-  },
-  "roles.agents.lockedNoOwner": {
-    "value": "Only someone who edits agents changes it."
-  },
-  "roles.agents.none": {
-    "value": "No agents yet."
-  },
-  "roles.agents.some": {
-    "value": "Only some roles and people"
-  },
-  "roles.agents.addPerson": {
-    "value": "Add a person"
-  },
-  "roles.agents.losing": {
-    "value": "No longer talk to {{agent}}: {{names}}."
   },
   "roles.people.removed": {
     "value": "{{person}} no longer has {{name}}"

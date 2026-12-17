@@ -1,11 +1,9 @@
-import type { AgentAudience } from "@dougbot/client";
 import type { Level, LevelState } from "@dougbot/client/lib/access-levels";
 import {
   type AgentSection,
   type AgentTab,
   type BrainChoice,
   budgetValue,
-  sameAudience,
   sameBrain,
   sameEditors,
   sameList,
@@ -42,7 +40,6 @@ export interface Saved {
   budget?: number | null;
   /** A user id or `NO_OWNER`. */
   owner: string;
-  audience: AgentAudience;
   /** "Quem pode editar" (ADR 0085 addendum of 2026-11-17): who else edits how it works. Absent, nothing to compare. */
   editors?: EditorsValue;
   /** Resource id → level (from the access tree). */
@@ -74,7 +71,6 @@ export interface Edits {
   key?: string;
   budget?: string;
   owner?: string;
-  audience?: AgentAudience;
   editors?: EditorsValue;
   levels?: Record<string, Level>;
   repos?: RepoChoice;
@@ -90,7 +86,7 @@ export type Field = Exclude<keyof Edits, "levels"> | "levels";
 /**
  * Who edits what (the server's rules, ADR 0085 addendum of 2026-11-17): who manages the agent (`admin`, the server's
  * `canManage`) everything; who edits how it works (`editor`, the server's `canEdit`: its "Quem pode editar") its
- * instructions, role and skills (`EDITOR_EDITS`); the agent's owner those too, and its look, audience, who edits it
+ * instructions, role and skills (`EDITOR_EDITS`); the agent's owner those too, and its look, who edits it
  * ("Quem pode editar", which its editors don't change), channels, computer and who thinks, its API model and which of
  * the workspace's keys it uses included (connecting keys stays admins'). Channels, for both, only the ones they may put
  * an agent in (`addsAgentsTo`). Access and repositories are admins' like its scopes: giving an agent more is an admin's
@@ -106,7 +102,6 @@ export const EDITOR_EDITS: ReadonlySet<Field> = new Set<Field>([
 export const OWNER_EDITS: ReadonlySet<Field> = new Set<Field>([
   ...EDITOR_EDITS,
   "look",
-  "audience",
   "editors",
   "channels",
   "machine",
@@ -140,7 +135,6 @@ export const FIELD_PLACE: Record<Field, { tab: AgentTab; sec?: AgentSection }> =
   key: { tab: "settings", sec: "brain" },
   budget: { tab: "settings", sec: "budget" },
   owner: { tab: "settings", sec: "owner" },
-  audience: { tab: "settings", sec: "audience" },
   editors: { tab: "settings", sec: "editors" },
   channels: { tab: "settings", sec: "channels" },
   machine: { tab: "settings", sec: "computer" },
@@ -192,7 +186,6 @@ export function changedKeys(saved: Saved, edits: Edits): ChangeKey[] {
   if (edits.budget !== undefined && saved.budget !== undefined && budgetValue(edits.budget) !== saved.budget)
     add("budget");
   if (edits.owner !== undefined && edits.owner !== saved.owner) add("owner");
-  if (edits.audience && !sameAudience(edits.audience, saved.audience)) add("audience");
   if (edits.editors && saved.editors && !sameEditors(edits.editors, saved.editors)) add("editors");
   if (edits.channels && saved.channels && !sameList(edits.channels, saved.channels)) add("channels");
   if (edits.machine !== undefined && saved.machine !== undefined && edits.machine !== saved.machine) add("machine");

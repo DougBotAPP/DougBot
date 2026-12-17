@@ -687,44 +687,19 @@ describe("Quem pensa: a plan with a login per agent, and plans on the Cloud", ()
     expect(brainScreen(d)).toBe("Pronto");
   });
 
-  test("Mais opções holds no switch for answering through the API or for paid extra usage", async () => {
+  test("Mais opções holds no switch for answering through the API, for paid extra usage or for whom it answers", async () => {
     const state = seedState();
     const api = createFakeApi(state);
     pairMac(api, true);
     fakeMachinesOf.get(api)?.setSetup({ state: "ready", machineId: "machine_1" });
     await api.sandbox.setTarget(ORG_ID, ADA_ID, "machine_1");
-    api.agents.brain = async () =>
-      fakeAgentBrain(ADA_ID, { brain: "claude_code", effectiveModel: "sonnet", onlyOwner: true });
+    api.agents.brain = async () => fakeAgentBrain(ADA_ID, { brain: "claude_code", effectiveModel: "sonnet" });
     await open(state, api);
     const d = await brainDialog();
     await toScreen(d, "Mais opções");
-    expect(within(d).getAllByRole("switch")).toEqual([
-      within(d).getByRole("switch", { name: "Atende outras pessoas" }),
-    ]);
+    expect(within(d).queryAllByRole("switch")).toEqual([]);
     expect(shownText(d)).not.toContain("chave de API");
     expect(shownText(d)).not.toContain("uso extra pago");
-  });
-
-  test("on the Cloud too, the plan's owner lets it answer other people: the switch, its line and ⓘ", async () => {
-    const state = seedState();
-    const api = createFakeApi(state);
-    pairMac(api, true);
-    fakeMachinesOf.get(api)?.setSetup({ state: "ready", machineId: "machine_1" });
-    await api.sandbox.setTarget(ORG_ID, ADA_ID, "machine_1");
-    api.agents.brain = async () =>
-      fakeAgentBrain(ADA_ID, { brain: "claude_code", effectiveModel: "sonnet", onlyOwner: true });
-    await open(state, api);
-    const d = await brainDialog();
-    await toScreen(d, "Mais opções");
-    const replies = within(d).getByRole("switch", { name: "Atende outras pessoas" });
-    expect(replies.getAttribute("aria-checked")).toBe("false");
-    expect(shownText(d)).toContain("A Ada só atende você, pelo seu plano do Claude.");
-    expect(hintOf("os termos do plano", d).text).toContain("Os planos do Claude são para uso pessoal.");
-    expect(shownText(d)).not.toContain("Um plano é pessoal");
-    await click(replies);
-    await done(d);
-    await settle(6);
-    expect(brainCalls(state).at(-1)).toEqual({ brain: "claude_code", onlyOwner: false });
   });
 });
 
@@ -833,39 +808,6 @@ describe("Usar em outros agentes (ADR 0094)", () => {
     expect(screen().queryByRole("dialog", { name: "Usar em outros agentes" })).toBeNull();
     // No agent picked on someone else's plan: nothing asked.
     expect(screen().queryByRole("dialog", { name: /^Usar o plano/ })).toBeNull();
-  });
-
-  test("an agent picked on someone else's plan: one question naming its owner first; Cancelar saves nothing, Continuar once", async () => {
-    const state = await withOthers();
-    state.setupResults = {
-      ...state.setupResults,
-      [ATLAS_ID]: { status: "applied", opensPlan: true },
-    };
-    const d = await onOpus();
-    const c = await copyDialog(d);
-    await click(within(c).getByRole("checkbox", { name: /^Atlas/ }));
-    const saves = () => copyCalls(state).filter((x) => !(x as { preview?: boolean }).preview);
-    await click(within(c).getByRole("button", { name: "Usar em 1 agente" }));
-    const q = screen().getByRole("dialog", { name: "Usar o plano de João?" });
-    expect(q.textContent).toContain(
-      "As conversas com Atlas vão usar o plano do Claude de João e os limites dele. João vai receber um email avisando.",
-    );
-    await click(within(q).getByRole("button", { name: "Cancelar" }));
-    await settle(4);
-    expect(screen().queryByRole("dialog", { name: /^Usar o plano/ })).toBeNull();
-    expect(saves()).toEqual([]);
-    await click(within(c).getByRole("button", { name: "Usar em 1 agente" }));
-    await click(
-      within(screen().getByRole("dialog", { name: "Usar o plano de João?" })).getByRole("button", {
-        name: "Continuar",
-      }),
-    );
-    await settle(6);
-    // Ada's two saves (the account, the model), none from the copy.
-    expect(brainCalls(state)).toHaveLength(2);
-    expect(saves()).toEqual([
-      { setup: expect.objectContaining({ brain: "claude_code", model: "opus" }), agentIds: [ATLAS_ID] },
-    ]);
   });
 
   test("the Autonomia goes too: said with the setup, each agent's change on its line, even where the AI can't", async () => {

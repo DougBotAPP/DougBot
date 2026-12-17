@@ -21,7 +21,6 @@ import { createI18n } from "@/i18n";
 import { ADA_ID, ADMIN_ROLE_ID, ATLAS_ID, createFakeApi, ORG_ID, seedRoles, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
 import { notification } from "./fakes/notifications";
-import { hintOf } from "./hint";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -1139,33 +1138,6 @@ async function withClipboard(run: () => Promise<unknown>) {
 }
 
 describe("Members › Convidar pessoas", () => {
-  test("says no agent answers someone invited now, as the Team step does, while every agent with an AI is only yours", async () => {
-    const note = async (audience: "owner" | "everyone") => {
-      cleanup();
-      const state = seedState({ joinRequests: [] });
-      for (const a of state.agents) {
-        a.ownerUserId = state.me?.user.id ?? null;
-        a.audience = { mode: "owner", userIds: [] };
-      }
-      const first = state.agents[0];
-      if (first) first.audience = { mode: audience, userIds: [] };
-      await renderApp(`/org/${ORG_ID}/settings/members`, { api: createFakeApi(state) });
-      await settle(6);
-      const invite = await openInvite();
-      return { invite, line: within(invite).queryByText("Seus agentes só atendem você.")?.closest(".setup-line") };
-    };
-    const { invite, line } = await note("owner");
-    expect(line).toBeTruthy();
-    expect(hintOf("Seus agentes só atendem você.", invite).text).toBe(
-      "Num plano, você pode deixar cada um atender outras pessoas na página dele.",
-    );
-    // Before the addresses it's about.
-    const to = within(invite).getByLabelText("Para");
-    expect((line as Element).compareDocumentPosition(to) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // One agent that answers everyone: someone invited gets an answer, so nothing to say.
-    expect((await note("everyone")).line).toBeFalsy();
-  });
-
   test("a server that sends no email: Link alone, no E-mail to switch to; one that does: E-mail first, Link beside it", async () => {
     const link = {
       id: "link-1",

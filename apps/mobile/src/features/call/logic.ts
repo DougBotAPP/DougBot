@@ -129,7 +129,7 @@ export const callBarRoom = (shown: boolean, statusTop: number) =>
   shown ? statusTop + 4 + CALL_BAR_H + CALL_BAR_GAP : 0;
 
 /**
- * Agents the caller may invite into an ongoing call (`canTalkTo` / audience rules + `talk_to_agents`), excluding
+ * Agents the caller may invite into an ongoing call (`mayAsk`), excluding
  * unlisted private agents and those already in the call, with the team's right hand (the Doug) first.
  */
 export function inviteableCallAgents(

@@ -38,6 +38,9 @@ What an agent was never told is what mattered: who the person speaking is. The r
    (approvals, ADR 0015), and the tools check what the person may reach.
 5. **Older apps keep working.** The API still carries `audience` (always everyone) and accepts one, changing nothing,
    so a phone app installed before this stops refusing people when its server updates.
+6. **No screen speaks of it.** "Quem pode falar", "Atende outras pessoas", "Pedir acesso", "Deixar … falar com" and the
+   sidebar's "agents that don't talk to me" are gone from the web, the desktop and the phone, with their words in every
+   language. Who can edit an agent stays, and so does whose plan the right hand thinks with.
 
 ## Consequences
 
@@ -45,4 +48,5 @@ What an agent was never told is what mattered: who the person speaking is. The r
   budget as before. Budgets, brakes, approvals, connector levels and mailbox rules are untouched.
 - A workspace that wants someone not to call agents takes `talk_to_agents` from their role, once, for all agents.
 - An action card made before this that asks to change who an agent answers is refused when approved, saying why.
-- Held by `packages/engine/test/audience.test.ts` and `people-here.test.ts`.
+- Held by `packages/engine/test/audience.test.ts` and `people-here.test.ts`, and on the screens by
+  `apps/web/test/audience.test.tsx` and `packages/i18n/test/plain-computer-copy.test.ts`.

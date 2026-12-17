@@ -288,9 +288,9 @@ export type EmailTemplate =
   /** An owner restored a workspace that was being deleted, one email per member. */
   | { kind: "workspace_restored"; locale: EmailLocale; orgName: string; byName: string; url: string; personal?: true }
   /**
-   * Someone else let more people talk to an agent that thinks with the reader's plan (ADR 0059 §5), to the plan's
+   * Someone else let more people use the right hand on the reader's plan (ADR 0059 §5, doug-0201), to the plan's
    * owner. `plan`: its maker's name ("Claude"). `was`/`now`: who could talk to it, names resolved (the reader aside).
-   * `url`: the agent's Who can talk.
+   * `url`: the agent's page.
    */
   | {
       kind: "plan_opened";
@@ -1614,7 +1614,7 @@ export async function queuePlanOpenedEmail(
       plan: planName(agent.brain, account?.provider ?? undefined),
       was: audience(from),
       now: audience(to),
-      url: `${publicUrl.replace(/\/$/, "")}/org/${orgId}/agents/${agentId}?tab=settings&sec=audience`,
+      url: `${publicUrl.replace(/\/$/, "")}/org/${orgId}/agents/${agentId}`,
       ...(await modeStamp(db, orgId)),
     },
   });

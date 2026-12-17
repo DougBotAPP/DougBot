@@ -788,10 +788,8 @@ export interface ChannelChrome {
   dmAgentId?: string;
   /** A DM with this person: their face on my latest message once they read it. */
   dmPersonId?: string;
-  /** The agent won't answer me: the composer is off and says why ("O Theo só responde a Walter."). */
+  /** My roles don't let me talk to agents: the composer is off and says so. */
   locked?: string;
-  /** Beside `locked`: a way in (who manages agents lets themselves talk to it). */
-  lockedAction?: ReactNode;
   /** Empty conversation: "Diga oi para o Theo". */
   emptyTitle?: string;
   /** Above the messages (a thread's origin and context block). */
@@ -4511,11 +4509,7 @@ function ChannelView({
                                 {chrome?.composerNote && !chrome.locked && (
                                   <p className="ac-composer__hint">{chrome.composerNote}</p>
                                 )}
-                                {chrome?.locked && (
-                                  <p className="ac-composer__hint">
-                                    {chrome.locked} {chrome.lockedAction}
-                                  </p>
-                                )}
+                                {chrome?.locked && <p className="ac-composer__hint">{chrome.locked}</p>}
                               </>
                             )}
                           </div>
@@ -5551,13 +5545,11 @@ function RunBlock({
 }
 
 /**
- * "O Theo só responde a Walter.": only I see it (`agent.unavailable`, never
+ * My roles don't let me talk to agents: only I see it (`agent.unavailable`, never
  * stored), right after my message that mentioned the agent.
  */
 function LiveNotices({ channelId }: { channelId: string }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
   const notices = useLiveSlice("notices", (n) => n[channelId]);
   if (!notices?.length) return null;
   return (
@@ -5565,9 +5557,7 @@ function LiveNotices({ channelId }: { channelId: string }) {
       {notices.map((n) => (
         <p key={n.key} className="channel__notice ac-iconline" role="status">
           <Icon name="lock" size={16} />
-          <span>
-            {unavailableNotice(t, n, dir.agentById.get(n.agentId), (id) => dir.memberById.get(id)?.name, dir.roleName)}
-          </span>
+          <span>{unavailableNotice(t)}</span>
         </p>
       ))}
     </>

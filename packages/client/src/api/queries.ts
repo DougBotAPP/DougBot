@@ -94,7 +94,6 @@ import type {
   AdminAsk,
   Agent,
   AgentAction,
-  AgentAudience,
   AgentGroup,
   AgentGroupPatch,
   AgentInput,
@@ -135,7 +134,6 @@ import type {
   FileConversation,
   FileConversationRef,
   FixedIp,
-  ForeignMailbox,
   GifKey,
   GovernanceOverview,
   GuardrailPoliciesPatch,
@@ -1461,53 +1459,6 @@ export function useCloseSetup(orgId: string, agentId: string) {
     },
     onError: () => agentChanged(qc, orgId, agentId),
   });
-}
-
-/**
- * Lets more people talk to the agent. `ask` gets the mailboxes saving `audience` would take from it (only a mailbox's
- * owner gives an agent access to it), maybe none, and nothing is saved without its yes: it asks when they are some or
- * the agent is on someone else's plan (`widenQuestion`). The save sends what was agreed: a mailbox given meanwhile
- * makes the server refuse it, and `ask` gets the new list.
- */
-export function useWidenAudience(orgId: string, agentId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const save = useMutation({
-    mutationFn: async ({
-      audience,
-      ask,
-    }: {
-      audience: AgentAudience;
-      ask: (m: ForeignMailbox[]) => Promise<boolean>;
-    }) => {
-      for (let tries = 1; ; tries++) {
-        const mailboxes = await api.agents.mailLoss(orgId, agentId, audience).catch((e: unknown) => {
-          // An older server without the check: nothing to ask, as before it.
-          if (e instanceof ApiError && e.status === 404) return null;
-          throw e;
-        });
-        if (!(await ask(mailboxes ?? []))) return null;
-        const mailLossSeen = mailboxes?.map((m) => m.accountId);
-        try {
-          return await api.agents.update(orgId, agentId, { audience, ...(mailLossSeen ? { mailLossSeen } : {}) });
-        } catch (e) {
-          if (!(e instanceof ApiError && e.code === "agent.mail_loss_changed") || tries >= 3) throw e;
-        }
-      }
-    },
-    onSuccess: (saved) => {
-      if (saved) agentChanged(qc, orgId, agentId);
-    },
-  });
-  const widen = (
-    audience: AgentAudience,
-    ask: (mailboxes: ForeignMailbox[]) => Promise<boolean>,
-    onSaved?: () => void,
-  ) => save.mutate({ audience, ask }, { onSuccess: (saved) => saved && onSaved?.() });
-  /** The same save, awaited: the agent saved, or null when `ask` said no. */
-  const saveAsync = (audience: AgentAudience, ask: (mailboxes: ForeignMailbox[]) => Promise<boolean>) =>
-    save.mutateAsync({ audience, ask });
-  return { widen, saveAsync, busy: save.isPending, done: save.isSuccess && save.data !== null };
 }
 
 /** `silent`: the caller shows a failure itself (a refused key, in its dialog with the way to fix it). */

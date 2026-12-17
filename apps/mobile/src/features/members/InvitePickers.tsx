@@ -1,26 +1,22 @@
-import { type InviteLinkTtl, useApi, useChannelCategories, useChannels, useRoles } from "@dougbot/client";
+import { type InviteLinkTtl, useChannelCategories, useChannels, useRoles } from "@dougbot/client";
 import { formatShortDate } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { INVITE_LINK_MAX_USES, INVITE_LINK_TTLS, inviteStart } from "@dougbot/client/lib/invite-start";
+import { INVITE_LINK_MAX_USES, INVITE_LINK_TTLS } from "@dougbot/client/lib/invite-start";
 import { INVITE_NOTE_MAX } from "@dougbot/client/lib/join-requests";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { everyoneOf, ROLES_SEARCH_FROM } from "@dougbot/client/lib/roles";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { matchesWords } from "@dougbot/ui/search";
-import { useQueries } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, haptics, SearchField } from "@/ui";
-import { router } from "@/ui/navigation";
-import { openAgentAi } from "../ai/AgentAiScreen";
-import { listedAgents } from "../roles/logic";
 import { CargoMark } from "../roles/parts";
 import { Gap, SettingsPage } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
-import { useDirectory, useMeId } from "../shared/hooks";
+import { useDirectory } from "../shared/hooks";
 import { goBack } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
 import { INVITE_NOTE_LIMIT, type InviteDraft, updateInviteDraft, useInviteDraft } from "./draft";
@@ -28,11 +24,11 @@ import type { InvitePick } from "./InviteFields";
 import {
   agentMatches,
   agentPicks,
-  asksMailboxes,
   cargoPicks,
   channelPicks,
   flipStart,
   fromCargosTitle,
+  listedAgents,
   maxWord,
   ttlWord,
 } from "./logic";
@@ -194,49 +190,18 @@ function ChannelsPick({ draft, change }: PickProps) {
 
 /**
  * Agentes: what the picked cargos bring first, then the team with the right hand on top (everyone has it), each row
- * saying how it would go. One that reads someone else's mailbox opens its page; one that keeps its plan for its owner
- * opens, for that owner, its "Atende outras pessoas"; the others that can't go are off, with their reason.
+ * with its função.
  */
 function AgentsPick({ draft, change }: PickProps) {
   const { t } = useTranslation();
   const { orgId } = useOrg();
-  const api = useApi();
-  const meId = useMeId();
   const dir = useDirectory();
   const [query, setQuery] = useState("");
   const roles = useRoles(orgId).data?.roles ?? [];
-  // Who may open an agent to them: its owner, or who manages that agent (`inviteAgentCase` reads it from the agent).
-  const viewer = { userId: meId ?? "" };
   const listed = listedAgents(dir.agents);
   const right = dir.agents.find(isRightHand);
   const rightShown = right && agentMatches(right, query) ? right : undefined;
-  const own = inviteStart(roles, draft.roleIds, NO_START, NO_START).agentIds;
-  // Opening a restricted agent takes the mailboxes others gave it: asked for each one the viewer could open.
-  const asked = listed.filter((a) => asksMailboxes(a, viewer, own));
-  const mail = useQueries({
-    queries: asked.map((a) => ({
-      queryKey: ["org", orgId, "invite-mail-loss", a.id],
-      queryFn: () => api.agents.mailLoss(orgId, a.id, { mode: "everyone", userIds: [], roleIds: [] }),
-      staleTime: 30_000,
-    })),
-  });
-  const mailboxOwners = (agentId: string) => {
-    const i = asked.findIndex((a) => a.id === agentId);
-    if (i < 0) return [];
-    const q = mail[i];
-    if (q?.data) return [...new Set(q.data.map((m) => m.ownerName ?? m.address))];
-    // A failed ask lets it be picked: the server checks again, and a refusal says why.
-    return q?.isError ? [] : undefined;
-  };
-  const { fromCargo, others } = agentPicks(t, {
-    agents: listed,
-    viewer,
-    roles,
-    draft,
-    ownerName: (id) => (id ? (dir.memberById.get(id)?.name ?? null) : null),
-    mailboxOwners,
-    query,
-  });
+  const { fromCargo, others } = agentPicks(t, { agents: listed, roles, draft, query });
   const flip = (id: string) => change((d) => ({ ...d, ...flipStart(roles, d, "agentIds", id) }));
   const row = (p: (typeof others)[number]) => (
     <GroupedRow
@@ -246,16 +211,7 @@ function AgentsPick({ draft, change }: PickProps) {
       labelLines={2}
       {...(p.sub ? { sub: p.sub, subLines: 2 } : {})}
       checked={p.on}
-      faint={p.disabled}
-      disabled={p.disabled}
-      chevron={Boolean(p.opens)}
-      onPress={() =>
-        p.opens === "agent"
-          ? router.push(`/agent/${p.agent.id}`)
-          : p.opens === "plan"
-            ? openAgentAi(p.agent.id)
-            : flip(p.agent.id)
-      }
+      onPress={() => flip(p.agent.id)}
     />
   );
   return (
@@ -295,8 +251,6 @@ function AgentsPick({ draft, change }: PickProps) {
     </SettingsPage>
   );
 }
-
-const NO_START = { channelIds: [], agentIds: [] };
 
 /** Validade: how long the link works, from when it is made or saved; Editar link's own date first. */
 function TtlPick({ draft, change }: PickProps) {

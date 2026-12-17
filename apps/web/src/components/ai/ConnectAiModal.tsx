@@ -28,7 +28,6 @@ import {
   type ExistingSignIn,
   freePlanAccount,
   gateDims,
-  kindOf,
   noAiLockedLine,
   type PlanChoice,
   type PlanGate,
@@ -40,7 +39,7 @@ import {
   signsInPerAgent,
 } from "@dougbot/client/lib/no-ai";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
-import { isPlanId, planOf } from "@dougbot/client/lib/plans";
+import { isPlanId } from "@dougbot/client/lib/plans";
 import { keyThinks, providerGuess, providerLabel } from "@dougbot/client/lib/providers";
 import {
   isRightHand,
@@ -85,7 +84,6 @@ import {
   type KeyDraft,
   KeyPanel,
   KeyUntested,
-  PlanAudience,
   PlanHold,
   PlanPanel,
   PlanWithoutAgent,
@@ -1061,14 +1059,6 @@ export function ConnectAiDialog({
             {everyone.length > 1 && (
               <FaceStrip agents={faces(everyone)} stateOf={(a) => (awoke(a.id) ? "done" : "failed")} />
             )}
-            {/* Whom they answer, on the plan just connected (its seat's own words): the team's right hand serves each
-                person alone. A plan only: `finished` is never true for a key, which has no subscription to answer on. */}
-            <PlanAudience
-              agents={faces(thinking)}
-              brain={kindOf(choice)}
-              plan={thinksWith?.plan ?? null}
-              coding={planOf(choice)}
-            />
           </div>
         ) : chosen ? (
           <div className="arrival-main__steps">

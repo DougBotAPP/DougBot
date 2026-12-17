@@ -311,18 +311,9 @@ describe("Conectar uma IA: one picker, plans first", () => {
     expect(panel.querySelector(".agp-addacct__step")?.classList.contains("ac-iconline")).toBe(false);
     expect(panel.querySelector(".agp-addacct__step > i")).toBeNull();
     expect(shownText(panel)).not.toMatch(/Abre a página|nunca vê a senha|senha vai só/);
-    // Whom the agent answers, once, as the panel's foot: "Atende outras pessoas", off, the line saying she answers
-    // only the person on their plan, and Claude's terms behind its ⓘ (no lock note above it).
-    const foot = panel.querySelector(".ac-card__foot") as HTMLElement;
-    expect(panel.lastElementChild).toBe(foot);
-    expect(foot.firstElementChild?.getAttribute("data-icon") ?? foot.querySelector("svg")).toBeTruthy();
-    expect(shownText(foot)).toBe("Atende outras pessoasA Ada só atende você, pelo seu plano do Claude.");
-    expect(within(foot).getByRole("switch", { name: "Atende outras pessoas" }).getAttribute("aria-checked")).toBe(
-      "false",
-    );
-    expect(hintOf("os termos do plano", foot).text).toBe(
-      "Os planos do Claude são para uso pessoal. Deixar outras pessoas usarem o seu é uma zona cinzenta nos termos do Claude.",
-    );
+    // Nothing about whom the agent answers: it is the whole team, whatever it thinks with (doug-0201).
+    expect(panel.querySelector(".ac-card__foot")).toBeNull();
+    expect(within(dialog).queryByRole("switch")).toBeNull();
     expect(panel.classList.contains("ai-panel--plan")).toBe(true);
     expect(panel.querySelectorAll(".ac-setnote")).toHaveLength(0);
     // One agent of the viewer's: nobody to choose.
@@ -394,12 +385,6 @@ describe("Conectar uma IA: one picker, plans first", () => {
     );
     const safe = hintOf("Cole a chave aqui", panel);
     expect(safe.text).toBe("A chave vai criptografada para o MacBook e\u00a0fica\u00a0só\u00a0lá.");
-    // The foot names the plan, and its terms are the plan's maker's.
-    const foot = panel.querySelector(".ac-card__foot") as HTMLElement;
-    expect(shownText(foot)).toBe("Atende outras pessoasA Ada só atende você, pelo seu plano GLM Coding.");
-    expect(hintOf("os termos do plano", foot).text).toBe(
-      "Z.ai diz que o plano é só de quem assina. Deixar outras pessoas usarem o seu é uma zona cinzenta nos termos do plano.",
-    );
     expect(shownText(panel)).not.toMatch(/Fica em|Num plano de equipe|criptografada|só de quem assina/);
     expect(within(panel).getByLabelText("Chave do GLM Coding").getAttribute("aria-describedby")).toBe(
       safe.button.getAttribute("aria-describedby"),
@@ -823,15 +808,12 @@ describe("Conectar uma IA: one picker, plans first", () => {
     expect(shownText(dialog)).not.toMatch(/login no|MacBook\b.*conta|Outra conta|todos os seus/);
     // Small columns, so the two cards sit side by side on the panel's text column in the setup too.
     expect(own.parentElement?.className).toBe("grid-options grid-options--sm");
-    // Who it replies to is the foot's, once, either way.
-    expect(within(dialog).getAllByRole("switch", { name: "Atende outras pessoas" })).toHaveLength(1);
     // One just for Ada: its title alone; then the sign-in, which asks for no address: Claude's own page does.
     const one = within(dialog).getByRole("button", { name: "Uma conta só para a Ada" });
     expect(one.textContent).toBe("Uma conta só para a Ada");
     await click(one);
     const panel = within(dialog).getByRole("region", { name: "Seu plano do Claude" });
     expect(within(panel).getByRole("button", { name: "Entrar com Claude" })).toBeTruthy();
-    expect(within(dialog).getAllByRole("switch", { name: "Atende outras pessoas" })).toHaveLength(1);
     expect(panel.querySelector("input")).toBeNull();
     expect(within(panel).queryByRole("textbox")).toBeNull();
     expect(shownText(panel)).not.toMatch(/Qual conta|Email da conta|opcional/);
@@ -868,7 +850,6 @@ describe("Conectar uma IA: one picker, plans first", () => {
     const panel = () => within(dialog).getByRole("region", { name: /^Seu plano do/ });
     expect(within(dialog).queryByRole("button", { name: /^A conta que os seus agentes dividem/ })).toBeNull();
     expect(within(panel()).getByRole("button", { name: "Entrar com Claude" })).toBeTruthy();
-    expect(within(panel()).getAllByRole("switch", { name: "Atende outras pessoas" })).toHaveLength(1);
     // ChatGPT's alike: none reported for Codex, so only its sign-in.
     await choose("ChatGPT");
     expect(within(panel()).queryByRole("button", { name: "A conta que os seus agentes dividem" })).toBeNull();
@@ -1550,87 +1531,6 @@ describe("Conectar uma IA: one picker, plans first", () => {
   });
 });
 
-describe("Atende outras pessoas, in the plan's panel", () => {
-  const replies = (inside: HTMLElement, name = "Atende outras pessoas") => within(inside).getByRole("switch", { name });
-
-  test("off by default; on before the sign-in, the move carries it; after, it changes at once", async () => {
-    const { state, machines, dialog, choose } = await connect();
-    await choose("ChatGPT");
-    const panel = within(dialog).getByRole("region", { name: "Seu plano do ChatGPT" });
-    const line = () => panel.querySelector(".plan-replies__terms > span")?.textContent;
-    expect(replies(panel).getAttribute("aria-checked")).toBe("false");
-    expect(line()).toBe("A Ada só atende você, pelo seu plano do ChatGPT.");
-    expect(hintOf("os termos do plano", panel).text).toContain("Os planos do ChatGPT são para uso pessoal.");
-    // Nothing thinks with the plan yet: nothing to save, and the line already says what on does.
-    await click(replies(panel));
-    expect(replies(panel).getAttribute("aria-checked")).toBe("true");
-    expect(line()).toBe("A Ada atende quem pode falar com ela, pelo seu plano do ChatGPT.");
-    expect(calls(state, "agents.setBrain")).toHaveLength(0);
-    machines?.endLogin("login_1", {
-      state: "done",
-      account: account({ id: "acct_plus", kind: "codex", label: "ChatGPT Plus", provider: null, keyHint: null }),
-    });
-    await withPopup(() => click(within(panel).getByRole("button", { name: "Entrar com ChatGPT" })));
-    await settle(8);
-    expect(calls(state, "agents.setBrain").map((c) => c.args)).toEqual([
-      [ORG_ID, ADA_ID, { brain: "codex", account: "acct_plus", onlyOwner: false }],
-    ]);
-    expect(dialog.textContent).toContain("Ada agora pensa com ChatGPT Plus.");
-    // Ada thinks with it now: off saves at once, with nothing asked.
-    await click(replies(panel));
-    expect(calls(state, "agents.setBrain").at(-1)?.args).toEqual([ORG_ID, ADA_ID, { onlyOwner: true }]);
-    expect(replies(panel).getAttribute("aria-checked")).toBe("false");
-    expect(screen().getAllByRole("dialog")).toHaveLength(1);
-  });
-
-  test("an agent already on the plan's brain shows its own, and the account their agents share keeps it", async () => {
-    const { state, dialog } = await connect({
-      brain: { ownSignIn: true },
-      computers: [{ ...MAC, own: { claude_code: { plan: "max" } } }],
-      ada: { brain: { kind: "claude_code", model: "Sonnet" }, audience: { mode: "everyone", userIds: [] } },
-    });
-    const panel = within(dialog).getByRole("region", { name: "Seu plano do Claude" });
-    expect(replies(panel).getAttribute("aria-checked")).toBe("true");
-    await click(within(panel).getByRole("button", { name: /^A conta que os seus agentes dividem/ }));
-    await settle(4);
-    expect(calls(state, "agents.setBrain")[0]?.args).toEqual([
-      ORG_ID,
-      ADA_ID,
-      { brain: "claude_code", account: null, onlyOwner: false },
-    ]);
-  });
-
-  test("Só algumas pessoas with nobody picked: on lets nobody in, so it goes back off and says to pick people", async () => {
-    const { state, dialog } = await connect({
-      ada: { brain: { kind: "claude_code", model: "Sonnet" }, audience: { mode: "people", userIds: [] } },
-    });
-    const panel = within(dialog).getByRole("region", { name: "Seu plano do Claude" });
-    expect(replies(panel).getAttribute("aria-checked")).toBe("false");
-    await click(replies(panel));
-    await settle(4);
-    expect(calls(state, "agents.setBrain").at(-1)?.args).toEqual([ORG_ID, ADA_ID, { onlyOwner: false }]);
-    expect(replies(panel).getAttribute("aria-checked")).toBe("false");
-    expect(document.body.textContent).toContain(
-      "A Ada só atende as pessoas escolhidas, e ninguém foi escolhido ainda. Escolha em Quem pode falar.",
-    );
-  });
-
-  test("an agent on the computer's own sign-in, a Team seat there: the seat's words before anything is chosen", async () => {
-    const { dialog } = await connect({
-      brain: { brain: "claude_code", account: null, ownSignIn: true },
-      computers: [{ ...MAC, own: { claude_code: { plan: "team" } } }],
-      ada: { brain: { kind: "claude_code", model: "Sonnet" } },
-    });
-    const panel = within(dialog).getByRole("region", { name: "Seu plano do Claude" });
-    expect(panel.querySelector(".plan-replies__terms > span")?.textContent).toBe(
-      "A Ada atende quem pode falar com ela, pelo seu assento do Claude.",
-    );
-    expect(hintOf("os termos do plano", panel).text).toBe(
-      "Cada assento do Claude é de uma pessoa só. Deixar outras pessoas usarem o seu é uma zona cinzenta nos termos do Claude.",
-    );
-  });
-});
-
 describe("All agents: one plan for the team, a login per agent", () => {
   test("the team's first screen: whom on one line, the AIs as the list, a plan asking one login per agent says so", async () => {
     const { dialog } = await connect({ crew: true });
@@ -1732,22 +1632,10 @@ describe("All agents: one plan for the team, a login per agent", () => {
       [LIA_ID, { brain: "claude_code", account: "acct_3" }],
     ]);
     expect(calls(state, "machines.removeAccount")).toHaveLength(0);
-    // They all woke: the team's words, every face checked, and whom they answer with the way to let the team in.
+    // They all woke: the team's words, every face checked.
     expect(shownText(dialog)).toContain("O time acordou");
     expect(shownText(dialog)).toContain("Eles já pensam com o seu Claude");
     expect(facesOf(dialog)).toEqual(["done", "done", "done"]);
-    expect(shownText(dialog)).toContain("Com a sua assinatura, eles respondem só a você.");
-    await click(within(dialog).getByRole("button", { name: "Liberar para o time" }));
-    await settle(4);
-    expect(
-      calls(state, "agents.setBrain")
-        .slice(3)
-        .map((c) => [c.args[1], c.args[2]]),
-    ).toEqual([
-      [ADA_ID, { onlyOwner: false }],
-      [ATLAS_ID, { onlyOwner: false }],
-      [LIA_ID, { onlyOwner: false }],
-    ]);
   });
 
   test("a login that didn't end for one agent: said in its place, Skip passes over that agent, and the end says who stayed", async () => {

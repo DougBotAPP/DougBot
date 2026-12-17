@@ -201,7 +201,6 @@ async function openDoug(onPlan: boolean | null) {
                 usedBy: [],
               } as never,
             ],
-      onlyOwner: true,
       ownSignIn: false,
       workspaceAi: { brain: "model", ownerId: null, servesYou: true, key: { provider: "openai", label: "OpenAI" } },
     });

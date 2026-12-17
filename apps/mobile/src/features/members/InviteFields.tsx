@@ -11,7 +11,7 @@ import { GroupedField, Icon, Text, Token, TokenWrap } from "@/ui";
 import { router } from "@/ui/navigation";
 import { CargoMark } from "../roles/parts";
 import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useMeId } from "../shared/hooks";
+import { useColors, useDirectory } from "../shared/hooks";
 import { EMPTY_INVITE, type InviteDraft } from "./draft";
 import { agentLines, cargoWords, startOf } from "./logic";
 
@@ -47,7 +47,6 @@ export function useStartFields(
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const c = useColors();
-  const meId = useMeId();
   const dir = useDirectory();
   const roles = useRoles(orgId).data?.roles ?? [];
   const channels = useChannels(orgId).data ?? [];
@@ -57,10 +56,8 @@ export function useStartFields(
   const start = startOf(roles, d);
   const general = channels.find((ch) => ch.name === "general");
   const right = dir.agents.find(isRightHand);
-  // Who may open an agent to them: its owner, or who manages that agent (`inviteAgentCase` reads it from the agent).
-  const viewer = { userId: meId ?? "" };
   const agentIds = start.agentIds.filter((id) => id !== right?.id);
-  const talk = agentLines(t, { roles, roleIds: d.roleIds, agents: dir.agents, agentIds, viewer });
+  const talk = agentLines(t, { roles, roleIds: d.roleIds });
   const picked = sortRoles(roles.filter((r) => d.roleIds.includes(r.id)));
   const refused = opts.refused ?? null;
   const open = (what: InvitePick) => (opts.readOnly ? undefined : () => openPick(key, what));

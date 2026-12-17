@@ -4264,7 +4264,7 @@ function Chat({
                             {t("deleting.composer")}
                           </Text>
                         ) : member && dmAgent && !canTalk(dmAgent) ? (
-                          <AgentLocked agent={dmAgent} />
+                          <AgentLocked />
                         ) : member && channel?.can?.post === false ? (
                           // The channel's exceptions keep me from sending here (ADR 0134): reading stays open.
                           <Text variant="footnote" tone="muted" style={styles.readOnly}>

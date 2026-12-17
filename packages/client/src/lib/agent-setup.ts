@@ -34,7 +34,6 @@ export function setupOfBrain(view: AgentBrain): AgentSetup | null {
     effort: view.effort,
     ...(viewSpeedFits(view) ? { speed: view.speed } : {}),
     contextTokens: view.contextTokens,
-    onlyOwner: view.onlyOwner,
     ...(view.autonomy ? { autonomy: view.autonomy } : {}),
   };
 }
@@ -207,7 +206,6 @@ export function newAgentStartText(
       effort: effortLevel(start.input.effort),
       speed: "standard",
       contextTokens: isContextLimit(start.input.contextTokens) ? start.input.contextTokens : null,
-      onlyOwner: true,
     },
   });
   const plan = planOfAccount({ kind: start.brain, provider: o.provider ?? null });

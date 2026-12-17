@@ -1,7 +1,6 @@
 import type { Agent, AgentSetup, CommandApproval } from "@dougbot/client";
 import { useAgents, useModels, useSetupPreview } from "@dougbot/client";
 import { autonomyName, changes, setupResultLine, sortedResults, takers } from "@dougbot/client/lib/agent-setup";
-import { setupPlanOpens } from "@dougbot/client/lib/audience";
 import { brainLine } from "@dougbot/client/lib/brain";
 import { firstName } from "@dougbot/client/lib/format";
 import { isAuto } from "@dougbot/client/lib/providers";
@@ -37,8 +36,7 @@ export function SetupCopyDialog({
   onWithAutonomy: (on: boolean) => void;
   busy: boolean;
   onClose: () => void;
-  /** `opens`: the agents picked whose owner's plan it opens to more people (`setupPlanOpens`). */
-  onUse: (agentIds: string[], opens: { agent: string; owner: string }[]) => void;
+  onUse: (agentIds: string[]) => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -160,22 +158,7 @@ export function SetupCopyDialog({
       </Locked>
       <DialogFooter bar>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
-        <Button
-          variant="primary"
-          disabled={chosen.length === 0}
-          loading={busy}
-          onClick={() =>
-            onUse(
-              chosen,
-              setupPlanOpens(
-                results,
-                chosen,
-                (id) => byId.get(id),
-                (id) => dir.memberById.get(id)?.name ?? t("channel.unknownPerson"),
-              ),
-            )
-          }
-        >
+        <Button variant="primary" disabled={chosen.length === 0} loading={busy} onClick={() => onUse(chosen)}>
           {chosen.length === 0
             ? t("agentPage.work.brain.copy.pick")
             : t("agentPage.work.brain.copy.use", { count: chosen.length })}

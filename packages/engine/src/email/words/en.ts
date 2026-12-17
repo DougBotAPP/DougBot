@@ -620,8 +620,8 @@ export const en = {
     everyone: "Everyone in the workspace",
     onlyYou: "Only you",
     you: "You",
-    note: "To undo it, change Who can talk on the agent's page.",
-    button: "See who can talk",
+    note: "To undo it, change it on the agent's page.",
+    button: "Open the agent's page",
     why: (org: string) =>
       `You got this email because an agent of yours in ${org} thinks with your plan and someone else changed who can talk to it.`,
     personal: {

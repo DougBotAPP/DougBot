@@ -300,7 +300,7 @@ import { isRoleTab, type RoleTab } from "./role-tab";
 
 export { isRoleTab, type RoleTab };
 export const roleTabs = (role: Pick<OrgRole, "kind">): RoleTab[] =>
-  isEveryone(role) ? ["permissions", "channels", "agents"] : ["permissions", "channels", "agents", "people"];
+  isEveryone(role) ? ["permissions", "channels"] : ["permissions", "channels", "people"];
 
 /** Past this many cargos the list gets a search, and past as many channels, agents or people a tab does. */
 export const ROLES_SEARCH_FROM = 8;

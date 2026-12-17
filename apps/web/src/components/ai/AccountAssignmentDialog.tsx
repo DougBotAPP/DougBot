@@ -171,7 +171,6 @@ export function AccountAssignmentDialog({
           ) : canPick ? (
             <span className="account-impact small muted" aria-live="polite">
               {t(ids.length ? "aiCockpit.assignment.replaceChat" : "aiCockpit.assignment.assignLater")}
-              {assignment.narrowsAudience && ` ${t("aiCockpit.assignment.privatePlan")}`}
             </span>
           ) : undefined
         }

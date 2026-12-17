@@ -1,14 +1,4 @@
-import type {
-  Agent,
-  AgentAudience,
-  AudienceMode,
-  Channel,
-  OrgRole,
-  OrgRoles,
-  Person,
-  RowHolders,
-} from "@dougbot/client";
-import { audienceAdmits, audienceOf, audiencePatch, modeOf } from "@dougbot/client/lib/audience";
+import type { Channel, OrgRole, OrgRoles, Person, RowHolders } from "@dougbot/client";
 import { accessInput, accessOf } from "@dougbot/client/lib/channel-access";
 import { namesText } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
@@ -33,7 +23,7 @@ import type { TFunction } from "i18next";
 /*
  * Configurações › Cargos on the phone (plan §1.4, ADR 0085 addendum of 2026-11-13), the web's rules: what each cargo
  * adds, its permissions as one flat list where a row everyone has is still live ("Quem pode…" says who keeps it), the
- * channels and agents it opens, its people, and the order. Pure, so it is unit-tested; the screens draw it.
+ * channels it opens, its people, and the order. Pure, so it is unit-tested; the screens draw it.
  */
 
 /** Whoever looks: their membership and rank (`OrgSummary`), and who they are. */
@@ -60,14 +50,14 @@ const SEP = " · ";
 // ── What a cargo adds ───────────────────────────────────────────────────────
 
 /**
- * The line under a cargo in the list and on its page: "+3 permissões · +2 canais · +1 agente" (what it adds to Todos),
+ * The line under a cargo in the list and on its page: "+3 permissões · +2 canais" (what it adds to Todos),
  * Todos' own reach without the "+", "Pode tudo" for Administrador, "Só o que Todos podem" when it adds nothing.
  */
 export function reachLine(t: TFunction, role: OrgRole, everyone: OrgRole | undefined, areas: OrgRoles["areas"]) {
   const r = reachOf(role, everyone, areas);
   if (r.all) return t("mobile.roles.reach.all");
   const base = isEveryone(role);
-  const parts = (["permissions", "channels", "agents"] as const)
+  const parts = (["permissions", "channels"] as const)
     .filter((k) => r[k] > 0)
     .map((k) => {
       const words = t(`mobile.roles.reach.${k}`, { count: r[k] });
@@ -89,14 +79,13 @@ export function glanceLine(
   return `${who}${SEP}${reachLine(t, role, everyone, areas)}`;
 }
 
-/** The values beside Permissões, Canais and Agentes on a cargo's page: "+3" (Todos': "7"), nothing at zero. */
+/** The values beside Permissões and Canais on a cargo's page: "+3" (Todos': "7"), nothing at zero. */
 export function tabValues(t: TFunction, role: OrgRole, everyone: OrgRole | undefined, areas: OrgRoles["areas"]) {
   const r = reachOf(role, everyone, areas);
   const value = (n: number) => (n === 0 ? "" : isEveryone(role) ? String(n) : `+${n}`);
   return {
     permissions: r.all ? t("mobile.roles.reach.all") : value(r.permissions),
     channels: value(r.channels),
-    agents: value(r.agents),
   };
 }
 
@@ -474,107 +463,6 @@ export function channelGroups<C extends Pick<Channel, "id" | "name" | "categoryI
     { id: null, name: null, channels: of(null) },
     ...categories.map((c) => ({ id: c.id, name: c.name, channels: of(c.id) })),
   ].filter((g) => g.channels.length > 0);
-}
-
-// ── Agentes ─────────────────────────────────────────────────────────────────
-
-/** The agents a cargo's Agentes lists: the team's, without the right hand (everyone has it) and those gone. */
-export const listedAgents = <A extends Pick<Agent, "builtin" | "former" | "name">>(agents: readonly A[]) =>
-  agents.filter((a) => a.builtin !== "right_hand" && !a.former).sort((a, b) => a.name.localeCompare(b.name));
-
-/** Whether the cargo's people talk to the agent: it answers everyone, or its audience lists the cargo. */
-export function agentTicked(role: OrgRole, agent: Agent) {
-  const mode = modeOf(agent);
-  return mode === "everyone" || (!isEveryone(role) && mode === "people" && audienceOf(agent).roleIds.includes(role.id));
-}
-
-/** Who talks to an agent, under its name: "Todos falam", "Só Suporte e Ana", "Só Ana". */
-export function agentAudienceLine(
-  t: TFunction,
-  agent: Agent,
-  roles: readonly OrgRole[],
-  nameOf: (userId: string) => string | undefined,
-) {
-  const mode = modeOf(agent);
-  if (mode === "everyone") return t("mobile.roles.agents.everyone");
-  const owner = agent.ownerUserId ? nameOf(agent.ownerUserId) : undefined;
-  if (mode === "owner") return owner ? t("mobile.roles.only", { names: owner }) : t("audience.mode.owner");
-  const a = audienceOf(agent);
-  const named = [
-    ...sortRoles(roles.filter((r) => a.roleIds.includes(r.id))).map((r) => r.name),
-    ...a.userIds.flatMap((id) => nameOf(id) ?? []),
-  ];
-  return named.length ? t("mobile.roles.only", { names: namesText(t, named, 2) }) : t("audience.mode.owner");
-}
-
-/** What a tap on an agent does on a cargo's Agentes (W7's table; Todos as W10). */
-export type AgentIntent = { kind: "who"; start: AgentAudience } | { kind: "save"; audience: AgentAudience };
-
-/**
- * One that answers everyone, unticked: who talks to it, set to "Só alguns cargos e pessoas" with every other cargo.
- * One whose audience lists the cargo: dropped from it (only its owner left when nobody else is). One listing others:
- * the cargo joins. One only its owner talks to: who talks to it, with this cargo ticked. On Todos a tick opens it to
- * everyone (after today's questions), an untick asks who.
- */
-export function agentIntent(role: OrgRole, agent: Agent, roles: readonly OrgRole[]): AgentIntent {
-  const mode = modeOf(agent);
-  const a = audienceOf(agent);
-  // "Outros agentes podem consultar" stays as saved: on someone's plan only its owner turns it back on (ADR 0059 §5).
-  const to = (next: AudienceMode, roleIds: string[] = [], userIds: string[] = []): AgentAudience => ({
-    mode: next,
-    userIds,
-    roleIds,
-    consultable: a.consultable,
-  });
-  const others = custom(roles)
-    .filter((r) => r.id !== role.id)
-    .map((r) => r.id);
-  if (isEveryone(role))
-    return mode === "everyone"
-      ? { kind: "who", start: to("people", others) }
-      : { kind: "save", audience: to("everyone") };
-  if (mode === "everyone") return { kind: "who", start: to("people", others) };
-  if (mode === "owner") return { kind: "who", start: to("people", [role.id]) };
-  if (a.roleIds.includes(role.id)) {
-    const roleIds = a.roleIds.filter((id) => id !== role.id);
-    if (roleIds.length === 0 && a.userIds.length === 0)
-      return agent.ownerUserId
-        ? { kind: "save", audience: to("owner") }
-        : { kind: "who", start: to("people", roleIds) };
-    return { kind: "save", audience: to("people", roleIds, a.userIds) };
-  }
-  return { kind: "save", audience: to("people", [...a.roleIds, role.id], a.userIds) };
-}
-
-/** What Quem fala com's Salvar sends (P7b): the choice, "Outros agentes podem consultar" as saved. */
-export const agentWhoPatch = (who: AgentAudience, saved: Pick<AgentAudience, "consultable">) =>
-  audiencePatch({ ...who, consultable: saved.consultable });
-
-/** A people audience needs someone in it (the owner always talks to it); everyone and only the owner don't. */
-export const audienceValid = (a: AgentAudience, agent: Pick<Agent, "ownerUserId">) =>
-  a.mode === "everyone" ||
-  (a.mode === "owner" ? Boolean(agent.ownerUserId) : a.userIds.length + (a.roleIds?.length ?? 0) > 0);
-
-/** Who stops talking to the agent with `next` ("Deixam de falar com Max: Carla e mais 2."), or "Ninguém perde.". */
-export function agentLosingLine(
-  t: TFunction,
-  agent: Agent,
-  next: AgentAudience,
-  people: readonly Person[],
-  meId: string,
-) {
-  const after: Agent = { ...agent, audience: next, audienceMode: next.mode };
-  const losing = people.filter(
-    (p) => audienceAdmits(agent, p.userId, p.roleIds ?? []) && !audienceAdmits(after, p.userId, p.roleIds ?? []),
-  );
-  return losing.length
-    ? t("mobile.roles.agents.losing", { agent: agent.name, names: peopleNames(t, losing, meId) })
-    : t("mobile.roles.nobodyLoses");
-}
-
-/** Whether neither Todos nor this cargo lets its people talk to agents: the Agentes tab says so first (W7). */
-export function talkGate(role: OrgRole, everyone: OrgRole | undefined) {
-  return !isAdmin(role) && rowState(role, everyone, "talk_to_agents").level === 0;
 }
 
 // ── A cargo's people, and the order ─────────────────────────────────────────

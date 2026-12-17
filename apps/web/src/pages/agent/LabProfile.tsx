@@ -19,7 +19,7 @@ import {
 } from "@dougbot/client";
 import { levelsOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { fallbackSummary } from "@dougbot/client/lib/agent-fallback";
-import { audienceSummary, editorsSummary, opensDm, seesDetails } from "@dougbot/client/lib/audience";
+import { editorsSummary, opensDm, seesDetails } from "@dougbot/client/lib/audience";
 import { formatPercent, formatUsd } from "@dougbot/client/lib/format";
 import { pendingOnAgent } from "@dougbot/client/lib/proposals";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -380,12 +380,6 @@ export function LabProfile({
           <Row icon="settings" label={t("agentPage.tabs.settings")} onClick={() => onOpen("settings")} />
         ) : (
           <>
-            <Row
-              icon="members"
-              label={t("lab.agent.audience")}
-              value={audienceSummary(t, agent, (id) => dir.memberById.get(id)?.name, dir.roleName, org)}
-              onClick={() => onOpen("settings", "audience")}
-            />
             <Row
               icon="person"
               label={t("lab.agent.owner")}

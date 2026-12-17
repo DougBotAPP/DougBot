@@ -22,7 +22,7 @@ import {
   relativeTime,
 } from "./format";
 import { brainName } from "./outages";
-import { modelLimitOf, ownLimitsModel, planOf, planReplies } from "./plans";
+import { modelLimitOf, ownLimitsModel, planOf, planTerms } from "./plans";
 
 /**
  * The words of the plan usage views (ADR 0063), shared by the web and the phone: a plan meter's text, an
@@ -564,17 +564,11 @@ export function servesText(t: TFunction, a: Pick<PlanAccountInfo, "serves" | "ow
 export const loginsText = (t: TFunction, a: Pick<PlanAccountInfo, "logins">) =>
   (a.logins ?? 1) > 1 ? t("usageViews.logins", { count: a.logins }) : null;
 
-/** The ⓘ of "Quem usa": what the plan's terms say about letting other people use it (`planReplies`). */
-export function servesTerms(t: TFunction, a: Pick<PlanAccountInfo, "kind" | "plan" | "provider">) {
-  const { about, text } = planReplies(t, {
-    on: true,
-    agent: null,
-    brain: a.kind,
-    plan: a.plan,
-    ...(planOf(a.provider) ? { coding: planOf(a.provider) } : {}),
-  });
-  return { about, text };
-}
+/** The ⓘ of "Quem usa": what the plan's terms say about letting other people use it (`planTerms`). */
+export const servesTerms = (t: TFunction, a: Pick<PlanAccountInfo, "kind" | "plan" | "provider">) => {
+  const coding = planOf(a.provider);
+  return planTerms(t, { brain: a.kind, plan: a.plan, ...(coding ? { coding } : {}) });
+};
 
 type AccountWindows = NonNullable<PlanAccountUsage["usage"]>;
 

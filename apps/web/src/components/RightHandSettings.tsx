@@ -14,7 +14,6 @@ import {
   useWorkspaceUsesApi,
 } from "@dougbot/client";
 import { accountAbout, accountChoices, accountTitle } from "@dougbot/client/lib/ai-accounts";
-import { audienceOf, audiencePatch } from "@dougbot/client/lib/audience";
 import { modelInput, modelRows } from "@dougbot/client/lib/brain-picker";
 import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -36,7 +35,6 @@ import {
   Button,
   Card,
   CardFooter,
-  CardHeader,
   Dialog,
   DialogBody,
   DialogFooter,
@@ -53,7 +51,6 @@ import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AudienceChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { LookRows, modelOptions } from "@/components/AgentFields";
 import { RightHandApprovalsCard } from "@/components/ApprovalCover";
@@ -68,7 +65,6 @@ import { useOrg } from "@/components/org-context";
 import { RightHandBrainDialog, type RightHandLink, type RightHandModel } from "@/components/RightHandBrainDialog";
 import { TeamWeekSchedule } from "@/components/TeamWeekSchedule";
 import { useDirectory } from "@/hooks/useDirectory";
-import { usePersonalView } from "@/hooks/usePersonalView";
 import { fullLook, lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { RondaModelSelect, useRondaControl } from "@/pages/agent/RondaCard";
@@ -427,7 +423,6 @@ function RightHandForm({ agent }: { agent: Agent }) {
   const credentials = useCredentials(org.id, can(org, "manage_credentials"));
   const platform = usePlatformKey(org.id);
   const usesApi = useWorkspaceUsesApi(org.id);
-  const { solo } = usePersonalView();
   const [name, setName] = useState(agent.name);
   const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
   const [looking, setLooking] = useState(false);
@@ -647,23 +642,6 @@ function RightHandForm({ agent }: { agent: Agent }) {
           </Link>
         </CardFooter>
       </Card>
-      {!solo && (
-        <Card aria-labelledby="rh-audience">
-          <CardHeader
-            id="rh-audience"
-            icon="audiencePeople"
-            title={t("rightHand.settings.audience")}
-            subtitle={t("rightHand.settings.audienceHelp", g)}
-          />
-          <AudienceChoice
-            value={audienceOf(agent)}
-            onChange={(next) => save({ audience: audiencePatch(next) })}
-            ownerUserId={agent.ownerUserId}
-            agentName={agent.name}
-            idPrefix="rh-audience"
-          />
-        </Card>
-      )}
       <RightHandBrainDialog
         agent={agent}
         open={choosing}

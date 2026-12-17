@@ -373,8 +373,6 @@ function AppStack() {
       <Stack.Screen name="settings/roles/who" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/roles/channels" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/roles/channel" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="settings/roles/agents" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="settings/roles/agent" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/roles/people" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/roles/add" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/roles/look" options={{ ...pushed, ...scrollUnder }} />
