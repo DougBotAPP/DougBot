@@ -1,3 +1,4 @@
+import { switchTheme } from "@dougbot/ui/boot";
 import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -298,7 +299,7 @@ export function WidgetSurface() {
 
   useEffect(() => {
     if (!state) return;
-    document.documentElement.dataset.theme = state.theme;
+    switchTheme(state.theme);
     document.title = state.title || "Douggy Widget";
   }, [state]);
 

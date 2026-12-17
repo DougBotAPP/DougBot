@@ -286,17 +286,49 @@ export function openPglite(folder: string): { pg: PGlite; ready: Promise<void> }
   }
 }
 
+/** Home widget tables (created outside the migration journal): kept in a second pg_dump pass. */
+const HOME_WIDGET_TABLES = [
+  "home_widgets",
+  "home_widget_versions",
+  "home_widget_updates",
+  "home_widget_state",
+  "home_widget_state_ops",
+  "home_widget_installs",
+  "home_widget_requests",
+  "home_widget_routines",
+] as const;
+
+async function dumpPass(pg: PGlite, extra: string[] = []): Promise<string> {
+  const file = await pgDump({
+    pg,
+    args: ["--rows-per-insert=100", "--no-owner", "--no-privileges", ...extra],
+  });
+  return await file.text();
+}
+
 /**
  * The whole database as plain SQL, with INSERTs instead of COPY: `restorePglite` and `psql` both run it,
  * so it also moves the data to a Postgres server (the Docker install's). No owners or grants, which name
  * roles that only exist where the dump was made.
+ *
+ * PGlite 0.5.8's pg_dump WASM aborts/hangs on a schema the size of this one once the home widget tables are
+ * included in its TOC; dumping the rest and then those tables in a second pass, concatenated, restores cleanly.
  */
 export async function dumpPglite(folder: string): Promise<string> {
   const { pg, ready } = openPglite(folder);
   try {
     await ready;
-    const file = await pgDump({ pg, args: ["--rows-per-insert=100", "--no-owner", "--no-privileges"] });
-    return await file.text();
+    const found = await pg.query<{ name: string | null }>(`SELECT to_regclass('public.home_widgets')::text AS name`);
+    if (!found.rows[0]?.name) return await dumpPass(pg);
+    const rest = await dumpPass(
+      pg,
+      HOME_WIDGET_TABLES.map((table) => `--exclude-table=${table}`),
+    );
+    const widgets = await dumpPass(
+      pg,
+      HOME_WIDGET_TABLES.map((table) => `--table=${table}`),
+    );
+    return `${rest}\n${widgets}`;
   } finally {
     await pg.close();
   }

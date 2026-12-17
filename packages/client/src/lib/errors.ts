@@ -892,6 +892,11 @@ const KNOWN = {
   "github_app.owner_unknown": "githubApp.ownerUnknown",
   "github_app.misconfigured": "githubApp.misconfigured",
   github_app_env: "githubApp.server.line.env",
+  // Douggy Widgets' own errors (docs/adr/doug-0191-douggy-widgets.md): the app's own words.
+  "home_widget.invalid_request": "errors.said.input",
+  "home_widget.invalid_schedule": "errors.said.input",
+  "home_widget.too_large": "errors.tooLarge",
+  unauthorized: "common.signedOut",
 } as const;
 
 /** Better Auth's code when a blocked account tries to sign in (the server's `session.create.before` hook). */
