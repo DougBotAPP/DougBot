@@ -91,7 +91,11 @@ with (`off`, `no_model`), since otherwise a workspace without a small model woul
 there for the workspace and failed, the small model's "no model" behind it is a failed judge (`judgeWasTried`, set by
 `withJudgeFallback`, which reads `JevOrgSource.there` before asking). Jev is "there" while it is set up for the
 workspace, paused after an outage or a rate limit included; it isn't when nothing would answer until someone acts: no
-key, a key refused or out of credit, the wallet empty or not serving Jev. So a pause after a failure keeps the ronda
+key, a key refused or out of credit, the wallet empty, off or not serving Jev (a wallet not asked yet in this process,
+or its relay away for now, is there). A rate limit or an outage is told by its status before its words, so a 429 that
+mentions credits never reads as an empty account (`jevStateOf`). A judge that stays down holds the ronda a day at most
+(`RONDA_JUDGE_DOWN_HOLD_MS`, counted from the first `judgeDown` slot in a row): past it the judge is taken as absent
+and the run starts, so an outage that never ends (a moved route, no way out to Jev) never mutes the ronda for good. So a pause after a failure keeps the ronda
 quiet, while a key that stays refused doesn't mute it for good (only the slot that found out is quiet). Past the
 platform's AI cap Jev is turned away by policy, never asked: that stays no judge. A question answered with no number
 is kept in `jev_judgments` as `u` (no `p`, so tuning never reads it as 0) beside the judgment's other answers; a

@@ -215,7 +215,11 @@ export function jevStateOf(status: number, body?: unknown, via: JevVia = "typesa
   const words = `${typeof detail === "string" ? detail : `${detail?.error_type ?? ""} ${detail?.message ?? ""}`} ${
     typeof b?.error?.message === "string" ? b.error.message : ""
   }`;
-  if (status === 402 || CREDIT_WORDS.test(words)) return "no_credit";
+  if (status === 402) return "no_credit";
+  // A rate limit or an outage passes whatever its words say ("add credits" in a 429 is no empty account).
+  if (status === 429) return "rate_limited";
+  if (status >= 500) return "down";
+  if (CREDIT_WORDS.test(words)) return "no_credit";
   if (via === "openrouter") {
     if (status === 403 && /key limit/i.test(words)) return "no_credit";
     if (status === 403 && /flagged|moderation/i.test(words)) return null;
@@ -223,8 +227,6 @@ export function jevStateOf(status: number, body?: unknown, via: JevVia = "typesa
   }
   // 403 is TypeSafe's answer to a request without a key (probed 2026-10-26), and OpenRouter's to a key it won't serve.
   if (status === 401 || status === 403) return "invalid";
-  if (status === 429) return "rate_limited";
-  if (status >= 500) return "down";
   return null;
 }
 
@@ -603,7 +605,11 @@ export function createJevKey(deps: {
     },
     there() {
       if (current() !== null) return state !== "invalid" && state !== "no_credit";
-      return Boolean(wallet) && memoOf(orgId).ready === "ready";
+      if (!wallet) return false;
+      // Not yet asked (a fresh process) or the relay away for now counts as there: only what lasts until someone acts
+      // (an empty wallet, off, not serving Jev) is not.
+      const ready = memoOf(orgId).ready;
+      return ready !== "empty" && ready !== "off" && ready !== "unserved";
     },
   });
 

@@ -115,6 +115,13 @@ export const RONDA_QUIET = "ronda_quiet";
  */
 export const RONDA_JUDGE_DOWN = "ronda_judge_down";
 
+/**
+ * How long a failed judge may hold a ronda: past a day of `ronda_judge_down` slots in a row the judge is taken as
+ * absent and §3's rule holds (the run starts), so an outage that never ends (a moved route, no way out to Jev) never
+ * mutes the ronda for good (ADR 9004 addendum 2026-12-17).
+ */
+export const RONDA_JUDGE_DOWN_HOLD_MS = 24 * 3_600_000;
+
 /** The judge's bar for spending a run on what changed (§3): below it, the slot passes quietly. */
 export const RONDA_WORTH_THRESHOLD = 0.5;
 
@@ -542,6 +549,31 @@ async function windowStart(db: Database, routineId: string, now: Date, currentRu
 }
 
 /**
+ * Since when this ronda's judge has been down without a break: the first `judgeDown` slot after the last slot that
+ * wasn't one (`now` when this is the first).
+ */
+async function judgeDownSince(db: Database, routineId: string, currentRunId: string, now: Date): Promise<Date> {
+  const [row] = await db
+    .select({ first: sql<string | null>`min(${routineRuns.at})` })
+    .from(routineRuns)
+    .where(
+      and(
+        eq(routineRuns.routineId, routineId),
+        sql`${routineRuns.id} <> ${currentRunId}::uuid`,
+        sql`${routineRuns.event} ->> 'judgeDown' = 'true'`,
+        sql`${routineRuns.at} > coalesce((
+          select max(r.at) from ${routineRuns} r
+          where r.routine_id = ${routineId}::uuid and r.id <> ${currentRunId}::uuid
+            and r.event ->> 'type' = ${RONDA_EVENT}
+            and coalesce(r.event ->> 'judgeDown', '') <> 'true'
+        ), '-infinity'::timestamptz)`,
+      ),
+    );
+  const first = row?.first ? new Date(row.first) : null;
+  return first && !Number.isNaN(first.getTime()) ? first : now;
+}
+
+/**
  * Resilient window anchor for critical items (ADR doug-0089): the `until` of the last slot that actually completed a
  * run (`reported` or `silent`). When a previous slot failed or was judged below the worth threshold (`ronda_quiet`),
  * critical stateful items (overdue/due-soon/stale tasks & cards, unanswered WhatsApp, upcoming calendar, portal
@@ -810,13 +842,17 @@ export async function rondaGate(
           [review.text, commitments].filter(Boolean).join("\n"),
           threshold,
         );
+  const heldTooLong =
+    worth === "down" &&
+    now.getTime() - (await judgeDownSince(deps.db, input.routine.id, input.run.id, now)).getTime() >=
+      RONDA_JUDGE_DOWN_HOLD_MS;
   const quiet = forced
     ? null
     : changes.count === 0
       ? RONDA_NOTHING
       : worth === "quiet"
         ? RONDA_QUIET
-        : worth === "down"
+        : worth === "down" && !heldTooLong
           ? RONDA_JUDGE_DOWN
           : null;
   // Kept on the slot either way: the run reads it, and the next ronda's window starts at `until` (but after a judge
