@@ -467,7 +467,7 @@ async function rerouteNoAiMessage(deps: AnswerNowDeps, userId: string, membershi
  * person's own message any failed run that did nothing starts again the same way ("Tentar de novo": no second
  * copy of the message); a failed one it can't restart (long work, background) isn't returned. The
  * same people as "Continuar" (`mayStopRun`). 409 `ai.still_missing` while there's still none;
- * 403 `audience.*` when the agent no longer answers who asked; pressed again, it returns what answers the
+ * 403 `channel.agents_denied` when the roles of who asked no longer talk to agents; pressed again, it returns what answers the
  * message. On a stretch's pause card it is that card's Continuar (`continueStretch`, ADR 0089).
  */
 export async function answerNow(

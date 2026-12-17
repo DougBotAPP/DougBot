@@ -233,7 +233,7 @@ test("where the server provisions the computers (the Cloud), an agent on a plan 
   // Booted as the Cloud's server boots: the switches `startServer` sets from this config.
   applyBootSwitches(testConfig(cloud));
   try {
-    const { api, asBia } = await workspace(cloud);
+    const { asBia, agentId } = await workspace(cloud);
     // On its owner's plan, narrowed as a switch onto one used to leave it.
     await t.db
       .update(schema.agents)
