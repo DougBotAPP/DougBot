@@ -1,6 +1,14 @@
 import { type ApiClient, ApiError } from "@dougbot/client";
 import { readValue, STORED, writeValue } from "@/lib/storage";
-import { fromServer, localOf, localSessions, type SessionsView, withLocal, withLocalStart } from "./sessions-logic";
+import {
+  fromServer,
+  localOf,
+  localSessions,
+  mainSessionTarget,
+  type SessionsView,
+  withLocal,
+  withLocalStart,
+} from "./sessions-logic";
 
 export * from "./sessions-logic";
 
@@ -31,7 +39,12 @@ export async function fetchSessions(api: ApiClient, orgId: string, channelId: st
   try {
     const res = await api.sessions.list(orgId, channelId);
     const sessions = res.sessions ?? [];
-    return { sessions: fromServer(sessions), local: false, current: sessions.find((s) => s.current) ?? null };
+    return {
+      sessions: fromServer(sessions),
+      local: false,
+      current: sessions.find((s) => s.current) ?? null,
+      main: mainSessionTarget(sessions),
+    };
   } catch (e) {
     if (!sessionsMissing(e)) throw e;
     return localView(orgId, channelId);

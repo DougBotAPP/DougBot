@@ -1,4 +1,5 @@
 import { type ConversationSession, heldRunsOf, inCurrentSession } from "@dougbot/client";
+import { FIRST_SESSION_KEY, latestOfTab } from "@dougbot/client/lib/session-tabs";
 
 /**
  * Nova sessão (the pencil at the conversation's top right, docs/adr/doug-0057-redesign-vidro-celular.md): a fresh session with
@@ -57,6 +58,13 @@ export const fromServer = (sessions: readonly ConversationSession[]): ChatSessio
 export const sessionTitle = (s: Pick<ChatSession, "title" | "summary" | "name">) =>
   s.name || ((s.summary?.status === "done" ? s.summary.title : null) ?? s.title);
 
+/** The latest session of the conversation's main (`first`) branch, so returning to it continues instead of forking. */
+export function mainSessionTarget(sessions: readonly ConversationSession[]): { id: string; current: boolean } | null {
+  if (sessions.length === 0) return { id: FIRST_ID, current: true };
+  const head = latestOfTab(sessions, FIRST_SESSION_KEY);
+  return head ? { id: head.id ?? FIRST_ID, current: head.current } : null;
+}
+
 export interface SessionsView {
   sessions: ChatSession[];
   /** The server has no sessions yet: these are the phone's own boundaries. */
@@ -66,6 +74,8 @@ export interface SessionsView {
    * that stayed in the session before (`heldRunIds`). Null on the phone's own boundaries.
    */
   current?: ConversationSession | null;
+  /** The head to reopen when returning to the main (`first`) conversation, avoiding a duplicate fork from `first`. */
+  main?: { id: string; current: boolean } | null;
 }
 
 /** The whole conversation, before any boundary: the first of the local list, to go back to everything. */
