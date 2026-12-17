@@ -6051,3 +6051,63 @@ button.w-check:hover {
     transition: none !important;
   }
 }
+
+/* Connector seal and permission card details (real connected apps, read-only v1) */
+.wz-connector-seal {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  padding: 7px 9px;
+  border-radius: var(--db-r-3);
+  border: 1px solid var(--w-line);
+  background: color-mix(in srgb, var(--w-fg) 4%, transparent);
+  color: var(--w-mut);
+  font-size: 11.5px;
+  line-height: 15px;
+  font-weight: 600;
+  min-width: 0;
+}
+.wz-connector-seal .ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--w-accent-strong);
+}
+.wz-connector-seal--ok {
+  border-color: color-mix(in srgb, var(--w-accent-strong) 36%, var(--w-line));
+}
+.wz-connector-seal--off {
+  border-color: color-mix(in srgb, var(--db-erro) 42%, var(--w-line));
+  color: var(--w-fg);
+}
+.wz-connector-seal--off .ic {
+  color: var(--db-erro);
+}
+.wz .wz-lock--permission {
+  align-items: stretch;
+  text-align: left;
+}
+.wz .wz-lock--permission .wz-lock__ico {
+  align-self: center;
+}
+.wz .wz-lock--permission .wz-lock__name,
+.wz .wz-lock--permission .wz-lock__msg {
+  text-align: center;
+}
+.wz .wz-perm-details {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 9px;
+  border-radius: var(--db-r-3);
+  border: 1px solid var(--w-line);
+  background: color-mix(in srgb, var(--w-fg) 4%, transparent);
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--w-mut);
+}
+.wz .wz-perm-details b {
+  color: var(--w-fg);
+  font-weight: 600;
+}

@@ -210,6 +210,8 @@ export interface HomeWidgetConnector {
   id: string;
   app?: string;
   scope?: "read" | "read_write";
+  /** Optional read-only tool name of the connected app to run (server-side only; never a secret). */
+  tool?: string;
   hosts?: string[];
   what?: string;
   cta?: string;
@@ -505,6 +507,11 @@ function checkConnector(raw: unknown, errors: SpecIssue[]): HomeWidgetConnector 
   if (raw.scope === "read" || raw.scope === "read_write") connector.scope = raw.scope;
   else if (raw.scope !== undefined)
     errors.push(issue("connector.scope", "invalid", "scope must be read or read_write"));
+  if (typeof raw.tool === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(raw.tool)) {
+    connector.tool = raw.tool;
+  } else if (raw.tool !== undefined) {
+    errors.push(issue("connector.tool", "invalid", "Connector tool name is invalid"));
+  }
   if (raw.hosts !== undefined) connector.hosts = checkHosts(raw.hosts, "connector.hosts", errors);
   if (typeof raw.what === "string") connector.what = raw.what.slice(0, 280);
   if (typeof raw.cta === "string") connector.cta = raw.cta.slice(0, 120);

@@ -949,3 +949,77 @@ test("P-3 chat one-shot creates for web directly, without platform prompt or Exe
   expect(appDocument.querySelector(".chat-widget .wz")?.textContent).not.toContain("Exemplo");
   views.pop();
 });
+
+test("connector v1 UI: badge, inline Permitir/Negar card with details, Reconectar state and unified menu", async () => {
+  const id = "44444444-4444-4444-8444-444444444444";
+  const connId = "55555555-5555-4555-8555-555555555555";
+  const base = widget(id, "Loja conectada", "pedidos", "pending");
+  const connector = {
+    id: connId,
+    app: "Loja QA",
+    scope: "read",
+    what: "Ler dados de Loja QA (somente leitura) e mostrar no widget.",
+    cta: "Permitir leitura",
+    allowTitle: "Permitir leitura de Loja QA?",
+    bgTitle: "Deixar este widget usar Loja QA em segundo plano?",
+  };
+  base.connector = connector;
+  base.spec.connector = connector;
+  base.connectorState = { id: connId, app: "Loja QA", scope: "read", status: "connected", readOnly: true };
+  views.push(base);
+  window.dispatchEvent(new Event("online"));
+  await flushUntil(() => !!appDocument.querySelector(".side"));
+  await new Promise((resolve) => setTimeout(resolve, 150));
+
+  go(`#/widget/${id}`);
+  await flushUntil(() => !!appDocument.querySelector(".artpane .permcard--inline"));
+  const seal = appDocument.querySelector(".artpane .w-connector-seal");
+  expect(seal?.textContent).toContain("Usa Loja QA · ler");
+  const card = appDocument.querySelector(".artpane .permcard--inline")!;
+  expect(card.textContent).toContain("Loja QA");
+  expect(card.textContent).toContain("ler (só leitura)");
+  expect(card.textContent).toContain("Roda em segundo plano");
+  expect(card.textContent).toContain("dados da última leitura (até 32 KiB)");
+  expect(card.textContent).toContain("Tokens ficam só no servidor");
+  expect(card.querySelector('[data-act="perm-deny"]')).toBeTruthy();
+  click(card.querySelector('[data-act="perm-allow"]'));
+  await flushUntil(() => views.find((w) => w.id === id)!.permission === "granted");
+  await flushUntil(
+    () =>
+      !!appDocument
+        .querySelector(".artpane .w-connector-seal--ok")
+        ?.textContent?.includes("Conectado ao Loja QA · só leitura"),
+  );
+
+  // Unified "···" menu with named actions.
+  click(appDocument.querySelector('.wp-actions [data-act="toggle-menu"]'));
+  await flushUntil(() => !!appDocument.querySelector(".pmenu"));
+  const items = [...appDocument.querySelectorAll(".pmenu__item")].map((el) => el.textContent?.trim());
+  expect(items).toContain("Editar pelo chat");
+  expect(items).toContain("Permissões");
+  expect(items).toContain("Pausar rotina");
+  expect(items).toContain("Apagar de vez");
+  click(appDocument.querySelector('.wp-actions [data-act="toggle-menu"]'));
+
+  // Disconnected connector keeps old data on the cached widget and shows the reconnect action + paused routine.
+  const target = views.find((w) => w.id === id)!;
+  target.status = "failed";
+  target.failureCode = "connector_disconnected";
+  target.failureDetail = "Conector desconectado: Loja QA";
+  target.connectorState = { id: connId, app: "Loja QA", scope: "read", status: "disconnected", reason: "revoked" };
+  target.routine = {
+    ...(target.routine as Record<string, unknown>),
+    pausedReason: "connector_disconnected",
+  };
+  window.dispatchEvent(new Event("online"));
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  go(`#/widget/${id}`);
+  await flushUntil(
+    () => !!appDocument.querySelector(".artpane .w-alert")?.textContent?.includes("Conector desconectado"),
+  );
+  const banner = appDocument.querySelector(".artpane .w-alert")!;
+  expect(banner.textContent).toContain("Reconectar");
+  expect(banner.textContent).toContain("Rotina pausada");
+  expect(appDocument.querySelector(".artpane .w-connector-seal--off")?.textContent).toContain("Conector desconectado");
+  views.splice(views.indexOf(target), 1);
+});

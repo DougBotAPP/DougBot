@@ -132,9 +132,21 @@ export async function usableConnections(ctx: ToolContext, connections: Connector
   ]);
   const ownGrants = new Set([...keys].filter((k) => k !== grantKey(null, ALL_TOOLS)));
   const held = (id: string) => [...ownGrants].some((k) => k.startsWith(`${id}|`) && !k.includes("|deny:"));
+  // Server-internal read-only runs on behalf of a person (Douggy Widgets): their own connections serve them without
+  // an agent run or a grant on an agent; the widget's own manifest permission is that person's consent.
+  const ownConnections = new Set<string>();
+  const acting = ctx.actingPersonId;
   return {
-    connections: connections.filter((c) => !c.ownerUserId || (held(c.id) && check(c.ownerUserId))),
+    connections: connections.filter((c) => {
+      if (!c.ownerUserId) return true;
+      if (acting && c.ownerUserId === acting) {
+        ownConnections.add(c.id);
+        return true;
+      }
+      return held(c.id) && check(c.ownerUserId);
+    }),
     ownGrants,
+    ...(ownConnections.size > 0 ? { ownConnections } : {}),
   };
 }
 
@@ -146,13 +158,15 @@ export async function usableConnections(ctx: ToolContext, connections: Connector
  */
 export function personalTool(
   tool: ToolDefinition,
-  connection: Pick<ConnectorConnection, "ownerUserId">,
-  run: { ownGrants: Set<string> | null },
+  connection: Pick<ConnectorConnection, "id" | "ownerUserId">,
+  run: { ownGrants: Set<string> | null } & { ownConnections?: Set<string> },
   reads: boolean,
 ): ToolDefinition | null {
   const owner = connection.ownerUserId;
   if (!owner) return tool;
-  if (!run.ownGrants || !isAllowed(toolAccess(run.ownGrants, tool))) return null;
+  const fromPerson = run.ownConnections?.has(connection.id) === true;
+  // A person's own connection in their own widget read-only run: no agent grant involved, only read tools are used.
+  if (!fromPerson && (!run.ownGrants || !isAllowed(toolAccess(run.ownGrants, tool)))) return null;
   return {
     ...tool,
     ownerUserId: owner,

@@ -90,6 +90,7 @@ import {
   createHandOffToolSource,
   createHistoryToolSource,
   createImpactToolSource,
+  createHomeWidgetConnectorRuntime,
   createHomeWidgetToolSource,
   createInterruptAgentToolSource,
   createIssueToolSource,
@@ -944,6 +945,51 @@ export function buildEngine(o: EngineOptions) {
     wallet: webWallet,
     usage: gateway,
   });
+  // Connectors of the workspace (MCP servers, Composio, our native connectors): the Tool Gateway and Douggy Widgets'
+  // read-only runs share the same sources and server-side credentials.
+  const connectorToolSource = createConnectorToolSource({
+    ...connectorDeps,
+    // MCP Apps (docs/adr/doug-0133-mcp-apps-inline-cards.md): only with `MCP_APPS=on` do these sessions advertise
+    // views, and are they read and kept.
+    connect: withComposio(o.mcpConnect ?? connectOverHttpWith({ mcpApps: config.MCP_APPS === "on" }), composio),
+    mcpApps: config.MCP_APPS === "on",
+    artifacts,
+    media: connectorMediaLinks({
+      secret: config.AGENTES_SECRET,
+      publicUrl: config.PUBLIC_URL,
+      resolveHost: o.resolveHost,
+    }),
+    log: o.log,
+    judge: context.judge,
+    githubApp: githubAppAccess,
+    callerIdentity: mcpCallerIdentity(config),
+  });
+  // Connectors of our own (ADR 0170): no MCP server, every tool served here.
+  const nativeConnectorToolSource = createNativeConnectorToolSource({
+    ...connectorDeps,
+    artifacts,
+    monthlyCaps: { x: config.CONNECTOR_X_CALLS_PER_MONTH },
+    media: connectorMediaLinks({
+      secret: config.AGENTES_SECRET,
+      publicUrl: config.PUBLIC_URL,
+      resolveHost: o.resolveHost,
+    }),
+  });
+  // People's mailboxes (ADR 0038): only when the server has a mail path (Composio, IMAP).
+  const mailboxToolSource = createMailToolSource({
+    keyWrappers,
+    mail: adapters.mail,
+    oauthApps: connectorDeps.oauthApps,
+    http: o.http,
+    publicUrl: config.PUBLIC_URL,
+    resolveHost: o.resolveHost,
+    artifacts,
+  });
+  const homeWidgetConnectors = createHomeWidgetConnectorRuntime({
+    db,
+    sources: [connectorToolSource, nativeConnectorToolSource, mailboxToolSource],
+    log: o.log,
+  });
   const tools = createToolGateway({
     sources: [
       // A question for what the agent could find, or a secret asked in the chat, is held first (ADR 0109).
@@ -1158,7 +1204,16 @@ export function buildEngine(o: EngineOptions) {
       createIssueToolSource(artifacts),
       // Dashboards and widgets (ADR 0135 §10): boards for the person, and a widget run's only voice (`update_widget`).
       createDashboardToolSource({ db, pubsub: adapters.pubsub, context, ai: { gateway, machines: machineHub } }),
-      ...(config.HOME_WIDGETS ? [createHomeWidgetToolSource({ db, pubsub: adapters.pubsub })] : []),
+      ...(config.HOME_WIDGETS
+        ? [
+            createHomeWidgetToolSource({
+              db,
+              pubsub: adapters.pubsub,
+              connectors: homeWidgetConnectors,
+              log: (event) => o.log?.info("home widget", event),
+            }),
+          ]
+        : []),
       createKanbanToolSource({ pubsub: adapters.pubsub }),
       createCrmToolSource({ pubsub: adapters.pubsub }),
       createSkillToolSource({
@@ -1179,44 +1234,9 @@ export function buildEngine(o: EngineOptions) {
       createContextToolSource(context),
       createProductHelpToolSource(isAgentesCloud(config.PUBLIC_URL) ? "cloud" : "selfhost"),
       createHistoryToolSource({ blobs: artifacts.blobs }),
-      createConnectorToolSource({
-        ...connectorDeps,
-        // MCP Apps (docs/adr/doug-0133-mcp-apps-inline-cards.md): only with `MCP_APPS=on` do these sessions advertise
-        // views, and are they read and kept.
-        connect: withComposio(o.mcpConnect ?? connectOverHttpWith({ mcpApps: config.MCP_APPS === "on" }), composio),
-        mcpApps: config.MCP_APPS === "on",
-        artifacts,
-        media: connectorMediaLinks({
-          secret: config.AGENTES_SECRET,
-          publicUrl: config.PUBLIC_URL,
-          resolveHost: o.resolveHost,
-        }),
-        log: o.log,
-        judge: context.judge,
-        githubApp: githubAppAccess,
-        callerIdentity: mcpCallerIdentity(config),
-      }),
-      // Connectors of our own (ADR 0170): no MCP server, every tool served here.
-      createNativeConnectorToolSource({
-        ...connectorDeps,
-        artifacts,
-        monthlyCaps: { x: config.CONNECTOR_X_CALLS_PER_MONTH },
-        media: connectorMediaLinks({
-          secret: config.AGENTES_SECRET,
-          publicUrl: config.PUBLIC_URL,
-          resolveHost: o.resolveHost,
-        }),
-      }),
-      // People's mailboxes (ADR 0038): only when the server has a mail path (Composio, IMAP).
-      createMailToolSource({
-        keyWrappers,
-        mail: adapters.mail,
-        oauthApps: connectorDeps.oauthApps,
-        http: o.http,
-        publicUrl: config.PUBLIC_URL,
-        resolveHost: o.resolveHost,
-        artifacts,
-      }),
+      connectorToolSource,
+      nativeConnectorToolSource,
+      mailboxToolSource,
       // People's Postgres databases (ADR 0039): read-only queries, when the server has a driver.
       createDatabaseToolSource({ keyWrappers, databases: adapters.databases, resolveHost: o.resolveHost }),
       createMissionToolSource(missionDeps),
@@ -1870,6 +1890,8 @@ export function buildEngine(o: EngineOptions) {
     /** The same router as `message.posted`'s, for "Responder agora" (null: routing is off). */
     router: messageRouter(jobDeps),
     connectorDeps,
+    /** Douggy Widgets' real read-only connector runtime (same sources and credentials as the Tool Gateway). */
+    homeWidgetConnectors,
     storage,
     artifacts,
     /** Media generation from the workspace's wallet (ADR doug-0011), for its routes. */

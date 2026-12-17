@@ -65,6 +65,11 @@ export interface ToolContext {
   /** The person who approved it, when one did (`executeApproved`); never from a call's input. */
   approvedBy?: string;
   /**
+   * The person a server-internal, read-only run acts for (Douggy Widgets' connector reads): never set from a call's
+   * input or from a model turn. Lets a widget owned by that person use their own connections without an agent run.
+   */
+  actingPersonId?: string;
+  /**
    * Set by the gateway for our own tools, never a connected server's (`schedule_action`): asks a person now to
    * approve one exact call for a routine's run later, after every check that call meets then (ADR 0015, ahead).
    */

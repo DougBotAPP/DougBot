@@ -67,10 +67,11 @@ function failureInfo(snapshot: WidgetSnapshot): { tone: "warn" | "err"; title: s
       };
     case "connector":
     case "connector_error":
+    case "connector_disconnected":
       return {
         tone: "err",
         title: "Conector desconectado",
-        reason: "Reconecte o app conectado para atualizar. Os dados mostrados estão desatualizados.",
+        reason: "Reconecte o app conectado para atualizar. Os dados mostrados são os últimos salvos.",
       };
     case "plan":
       return {
@@ -402,7 +403,7 @@ export function WidgetBody({ state, snapshot, toast, onInteractingChange }: Body
   ) : null;
 
   if (snapshot.permissionRequired && snapshot.permission !== "granted") {
-    const connector = snapshot.spec.connector;
+    const connector = snapshot.pending?.connector ?? snapshot.spec.connector;
     const message =
       snapshot.permission === "refused"
         ? "Permissão não concedida"
@@ -410,18 +411,30 @@ export function WidgetBody({ state, snapshot, toast, onInteractingChange }: Body
           ? "Permissão revogada"
           : "Permissão necessária";
     const cta = connector?.cta || "Permitir acesso";
+    const app = connector?.app || connector?.id || "app conectado";
+    const scope = connector?.scope === "read_write" ? "ler e alterar" : "ler (só leitura)";
     return (
       <div className="widget-body">
-        <div className="wz-lock">
+        <div className="wz-lock wz-lock--permission">
           <span className="wz-lock__ico">
             <Icon name="lock" />
           </span>
           <b className="wz-lock__name">{snapshot.title}</b>
           <span className="wz-lock__msg">
-            {message}
-            {connector?.app ? ` · ${connector.app}` : ""}
-            {connector?.scope ? ` (${connector.scope === "read_write" ? "ler e alterar" : "ler"})` : ""}
+            {message} · {app} ({scope})
           </span>
+          <div className="wz-perm-details">
+            <span>
+              <b>Roda em segundo plano</b> · a rotina lê {app} no servidor e atualiza o widget.
+            </span>
+            <span>
+              <b>O que é guardado e onde</b> · os dados da última leitura (até 32 KiB) e o resumo ficam na sua conta
+              DougBot, só você vê. Tokens ficam só no servidor, nunca no widget.
+            </span>
+            <span>
+              <b>Somente leitura</b> · nada é enviado, postado ou alterado em {app}.
+            </span>
+          </div>
           <button
             type="button"
             className="wz-btn wz-btn--cta"
@@ -438,6 +451,7 @@ export function WidgetBody({ state, snapshot, toast, onInteractingChange }: Body
   }
 
   const failure = failureInfo(snapshot);
+  const reconnect = failure?.title === "Conector desconectado" || snapshot.failureCode === "connector_disconnected";
   const banner = failure ? (
     <div className={`w-alert ${failure.tone === "err" ? "w-alert--err" : "w-alert--warn"}`} role="status">
       <div className="w-alert__top">
@@ -453,11 +467,11 @@ export function WidgetBody({ state, snapshot, toast, onInteractingChange }: Body
         type="button"
         className="w-alert__btn"
         onClick={() => {
-          void widgetApi.management("resolve").catch((error: unknown) => toast(msgOf(error)));
+          void widgetApi.management(reconnect ? "reconnect" : "resolve").catch((error: unknown) => toast(msgOf(error)));
         }}
       >
-        <Icon name="refresh" size={15} />
-        Resolver
+        <Icon name={reconnect ? "link" : "refresh"} size={15} />
+        {reconnect ? "Reconectar" : "Resolver"}
       </button>
     </div>
   ) : null;
@@ -584,8 +598,28 @@ export function WidgetBody({ state, snapshot, toast, onInteractingChange }: Body
   else if (template === "contagem") content = renderContagem();
   else content = renderGeneric();
 
+  const connector = snapshot.pending?.connector ?? snapshot.spec.connector;
+  const connectorDisconnected =
+    snapshot.connectorState?.status === "disconnected" || snapshot.failureCode === "connector_disconnected";
+  const connectorSeal = connector ? (
+    <div
+      className={`wz-connector-seal${connectorDisconnected ? " wz-connector-seal--off" : snapshot.permission === "granted" ? " wz-connector-seal--ok" : ""}`}
+      data-connector-seal={snapshot.id}
+    >
+      <Icon name={connectorDisconnected ? "link" : snapshot.permission === "granted" ? "check" : "link"} size={15} />
+      <span>
+        {connectorDisconnected
+          ? `Conector desconectado · Usa ${connector.app || connector.id} · ${connector.scope === "read_write" ? "ler e alterar" : "ler"}`
+          : snapshot.permission === "granted"
+            ? `Conectado ao ${connector.app || connector.id} · ${connector.scope === "read_write" ? "ler e alterar" : "só leitura"}`
+            : `Usa ${connector.app || connector.id} · ${connector.scope === "read_write" ? "ler e alterar" : "ler"}`}
+      </span>
+    </div>
+  ) : null;
+
   return (
     <div className="widget-body" ref={bodyRef}>
+      {connectorSeal}
       {banner}
       {errorBanner}
       {confirmBox}

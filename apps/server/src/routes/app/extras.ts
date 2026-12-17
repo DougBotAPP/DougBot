@@ -7,6 +7,7 @@ import type {
   GifKey,
   GitHubAppSettings,
   GitProxyDeps,
+  HomeWidgetConnectorRuntime,
   HouseAi,
   JevKey,
   LiveDeps,
@@ -47,6 +48,8 @@ export interface AppExtras {
   embed?: ModelGateway["embed"];
   /** Context deps (cheap-model calls such as schedule parsing). */
   context?: ContextDeps;
+  /** Douggy Widgets' real read-only connector runtime (built from the Tool Gateway's connector sources). */
+  homeWidgetConnectors?: HomeWidgetConnectorRuntime;
   /** Org storage settings and the blob resolver (Drive, artifacts). */
   storage?: StorageDeps;
   artifacts?: ArtifactDeps;

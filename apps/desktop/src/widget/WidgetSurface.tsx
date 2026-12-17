@@ -641,7 +641,27 @@ export function WidgetSurface() {
         <>
           <button type="button" className="manage__item" disabled={busy !== null} onClick={() => void manage("edit")}>
             <Icon name="pencil" />
-            Editar no DougBot
+            Editar pelo chat
+          </button>
+          {snapshot?.spec?.connector || snapshot?.permissionRequired ? (
+            <button
+              type="button"
+              className="manage__item"
+              disabled={busy !== null}
+              onClick={() => void manage("permissions")}
+            >
+              <Icon name="shield" />
+              Permissões
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="manage__item"
+            disabled={busy !== null}
+            onClick={() => void manage("refresh")}
+          >
+            <Icon name="refresh" />
+            Atualizar
           </button>
           <button
             type="button"
@@ -661,7 +681,7 @@ export function WidgetSurface() {
               onClick={() => void manage("pause")}
             >
               <Icon name="pause" />
-              Desativar neste computador
+              Pausar neste computador
             </button>
           ) : (
             <button
@@ -676,7 +696,7 @@ export function WidgetSurface() {
           )}
           <button type="button" className="manage__item" disabled={busy !== null} onClick={() => void manage("remove")}>
             <Icon name="monitor" />
-            Remover da área de trabalho
+            Remover do desktop
           </button>
           <button
             type="button"
@@ -724,7 +744,10 @@ export function WidgetSurface() {
           </button>
           {confirmDelete ? (
             <div className="manage__confirm" role="alertdialog" aria-label="Apagar widget de vez">
-              <p>Apagar “{state.title}” de vez? Definição, versões, estado, respostas e rotina somem da conta.</p>
+              <p>
+                Apagar “{state.title}” de vez? Definição, versões, estado, respostas e rotina somem da conta DougBot.
+                Não dá para desfazer.
+              </p>
               <div className="manage__confirm-actions">
                 <button type="button" className="wz-btn wz-btn--sm" onClick={() => setConfirmDelete(false)}>
                   Cancelar

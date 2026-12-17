@@ -52,6 +52,7 @@ import {
   fireDueRoutines,
   forgetUnusedAgentMailRelayInstallations,
   forgetUnusedWalletRelayRegistrations,
+  type HomeWidgetConnectorRuntime,
   type HouseAi,
   hasAgentMailboxes,
   isHandback,
@@ -220,6 +221,8 @@ export interface WorkerDeps {
   approvalPortalEmbedded?: boolean;
   /** Connectors of our own (ADR 0170): Telegram bots without a webhook are polled. */
   connectors?: ConnectorDeps;
+  /** Douggy Widgets' real read-only connector runtime for due routine refreshes. */
+  homeWidgetConnectors?: HomeWidgetConnectorRuntime;
   /** The agent browser's live view (ADR 0040): expired handoffs are told to its viewers. */
   browserLive?: BrowserLive;
   /** Connected computers: plans stuck at their limit are read again there (`recheckStuckPlans`). */
@@ -885,6 +888,7 @@ export function startWorkers(deps: WorkerDeps) {
     const result = await runHomeWidgetRoutines({
       db,
       pubsub: deps.pubsub,
+      connectors: deps.homeWidgetConnectors,
       log: (event) => log.info("home widgets routine", event),
     });
     if (result.ran > 0 || result.failed > 0) log.info("home widgets refreshed", result);

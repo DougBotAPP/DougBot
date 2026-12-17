@@ -9,6 +9,7 @@ import { queueConnectionCheck } from "../connection-check";
 import { openSecret, randomToken, sealSecret, sha256 } from "../crypto";
 import { ConflictError, ForbiddenError, MisconfiguredError, NotFoundError, ValidationError } from "../errors";
 import { forgetInstallationTokens } from "../git/github-app";
+import { pauseWidgetsForDisconnectedConnection } from "../home-widgets/connection-events";
 import { syncGoogleWorkspaceMailbox } from "../mail/google-sync";
 import { outboundFetch, privateServerAllowed, type ResolveHost } from "../net-guard";
 import { can, requireChangePermission, requirePermission } from "../organizations";
@@ -769,6 +770,7 @@ export async function revokeConnection(
   for (const i of unbound) forgetInstallationTokens(i.installationId);
   caches.connections.delete(`${orgId}:active`);
   caches.scopes.deletePrefix(`${orgId}:`);
+  if (gone) await pauseWidgetsForDisconnectedConnection(db, orgId, gone.id).catch(() => undefined);
   if (gone?.composioAccountId && composio && !(await composioAccountInUse(db, gone.composioAccountId))) {
     await forgetComposioAccount(composio.client, gone.composioAccountId);
   }
@@ -1196,6 +1198,7 @@ export async function markToReconnect(
       ),
     );
   caches.connections.delete(`${connection.orgId}:active`);
+  await pauseWidgetsForDisconnectedConnection(db, connection.orgId, connection.id).catch(() => undefined);
 }
 
 /**

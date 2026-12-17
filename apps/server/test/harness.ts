@@ -325,6 +325,7 @@ export async function createTestServer(
         storage: engine.storage,
         artifacts: engine.artifacts,
         context: engine.context,
+        homeWidgetConnectors: engine.homeWidgetConnectors,
         sandbox: engine.sandbox,
         gitProxy: engine.gitProxy,
         desktopFetch: options.desktopFetch,

@@ -579,7 +579,7 @@ function widgetPageUrl(entry: StoredWidget, extra = ""): string {
 }
 
 function permissionUrl(entry: StoredWidget): string {
-  const connector = entry.snapshot?.spec.connector;
+  const connector = entry.snapshot?.pending?.connector ?? entry.snapshot?.spec.connector;
   if (connector?.id) {
     const bg = connector.bgTitle ? "&bg=1" : "";
     return `${entry.origin}/douggy-widgets/index.html?org=${encodeURIComponent(entry.orgId)}#/permitir?w=${encodeURIComponent(connector.id)}${bg}&wid=${encodeURIComponent(entry.widgetId)}`;
@@ -1129,6 +1129,12 @@ export async function manageWidget(
   const action = typeof rawAction === "string" ? rawAction : "";
   switch (action) {
     case "edit":
+      await adapter.openPage(widgetPageUrl(entry));
+      return {};
+    case "permissions":
+      await adapter.openPage(entry.snapshot?.spec.connector ? permissionUrl(entry) : widgetPageUrl(entry));
+      return {};
+    case "reconnect":
       await adapter.openPage(widgetPageUrl(entry));
       return {};
     case "resolve": {

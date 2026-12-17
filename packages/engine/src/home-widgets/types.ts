@@ -1,13 +1,22 @@
 import type { PubSub } from "@dougbot/adapters";
 import type { Database } from "@dougbot/db";
 import type {
+  HomeWidgetConnector,
   HomeWidgetManifest,
   HomeWidgetPlatform,
   HomeWidgetSchedule,
   HomeWidgetSpec,
 } from "@dougbot/ui/home-widgets";
+import type { HomeWidgetConnectorRuntime, HomeWidgetConnectorState } from "./connectors";
 
-export type { HomeWidgetManifest, HomeWidgetSchedule, HomeWidgetSpec };
+export type {
+  HomeWidgetConnector,
+  HomeWidgetConnectorRuntime,
+  HomeWidgetConnectorState,
+  HomeWidgetManifest,
+  HomeWidgetSchedule,
+  HomeWidgetSpec,
+};
 
 export const HOME_WIDGET_ERRORS = {
   notFound: "home_widget.not_found",
@@ -24,6 +33,11 @@ export const HOME_WIDGET_ERRORS = {
   confirmationRequired: "home_widget.confirmation_required",
   tooLarge: "home_widget.too_large",
   disabled: "home_widgets.off",
+  connectorNotFound: "home_widget.connector_not_found",
+  connectorReadOnly: "home_widget.connector_read_only",
+  connectorNoReadTools: "home_widget.connector_no_read_tools",
+  connectorDisconnected: "home_widget.connector_disconnected",
+  connectorError: "home_widget.connector_error",
 } as const;
 
 export const HOME_WIDGET_LOG = {
@@ -54,6 +68,17 @@ export interface HomeWidgetDeps {
   pubsub?: PubSub;
   now?: () => Date;
   log?: HomeWidgetLogger;
+  /** Real connector resolution and read-only runs, wired from the server's Tool Gateway sources. */
+  connectors?: HomeWidgetConnectorRuntime;
+}
+
+export interface HomeWidgetConnectorInput {
+  id?: string;
+  app?: string;
+  label?: string;
+  name?: string;
+  scope?: string;
+  tool?: string;
 }
 
 export interface HomeWidgetInput {
@@ -70,6 +95,8 @@ export interface HomeWidgetInput {
   example?: boolean;
   agentId?: string | null;
   runId?: string | null;
+  /** A real connected app + scope for this widget (1 app per widget; read-only in v1). */
+  connector?: HomeWidgetConnectorInput | null;
 }
 
 export interface HomeWidgetSpecInput {
@@ -80,6 +107,8 @@ export interface HomeWidgetSpecInput {
   note?: string;
   title?: string;
   icon?: string;
+  /** A real connected app + scope for this widget (1 app per widget; read-only in v1). */
+  connector?: HomeWidgetConnectorInput | null;
 }
 
 export interface HomeWidgetHistoryItem {
@@ -154,6 +183,8 @@ export interface HomeWidgetView {
   permissionRequired: boolean;
   permissionHash: string | null;
   pending: HomeWidgetPendingView | null;
+  /** Real connector state when this widget uses a connected app (connected / disconnected). */
+  connectorState?: HomeWidgetConnectorState | null;
   example: boolean;
   state: Record<string, unknown>;
   stateRev: number;
@@ -190,6 +221,10 @@ export interface HomeWidgetSnapshot {
   permission: string;
   permissionRequired: boolean;
   locked: boolean;
+  /** Real connector state when this widget uses a connected app. */
+  connectorState?: HomeWidgetConnectorState | null;
+  /** A widened revision waiting for permission (just what the card needs). */
+  pending?: { title: string; connector?: HomeWidgetConnector | null } | null;
   /** Questions asked today in this scope (runtime snapshot). */
   questionCount?: number;
   questionLimit?: number;

@@ -115,6 +115,15 @@ export interface WidgetSnapshot {
   permission: string;
   permissionRequired: boolean;
   locked: boolean;
+  connectorState?: {
+    id: string;
+    app: string;
+    scope: "read" | "read_write";
+    status: "connected" | "disconnected";
+    reason?: "revoked" | "needs_reconnect" | "missing";
+    readOnly?: boolean;
+  } | null;
+  pending?: { title: string; connector?: import("@dougbot/ui/home-widgets").HomeWidgetConnector | null } | null;
   questionCount?: number;
   questionLimit?: number;
 }

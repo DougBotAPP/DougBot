@@ -3072,3 +3072,19 @@ body[data-route="permitir"] .sheet { position: relative; z-index: 2; width: 100%
     display: none !important;
   }
 }
+
+/* Connector seal and inline permission card (real connected apps, read-only v1) */
+.w-connector-seal { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 9px 11px; border-radius: var(--db-r-3); border: 1px solid var(--db-vidro-borda); background: var(--dw-glass-card); color: var(--db-texto-2); font-size: 12.5px; line-height: 17px; font-weight: 600; max-width: 520px; }
+.w-connector-seal .ic { width: 16px; height: 16px; flex: none; color: var(--db-verde-acento); }
+.w-connector-seal--ok { border-color: color-mix(in srgb, var(--db-verde-acento) 38%, var(--db-vidro-borda)); }
+.w-connector-seal--off { border-color: color-mix(in srgb, var(--db-erro) 42%, var(--db-vidro-borda)); color: var(--db-texto); }
+.w-connector-seal--off .ic { color: var(--db-erro); }
+.permcard--inline { max-width: 520px; margin: 0 0 10px; }
+.permcard--inline .dw-btn { min-height: 44px; }
+.permcard--inline .perm-list { display: flex; flex-direction: column; gap: 8px; }
+.permcard--inline .perm-row { display: flex; align-items: flex-start; gap: 9px; }
+.permcard--inline .perm-row__ico { width: 28px; height: 28px; border-radius: 8px; background: var(--db-chapa); display: grid; place-items: center; flex: none; }
+.permcard--inline .perm-row__txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.permcard--inline .perm-row__txt b { font-size: 12.5px; line-height: 17px; color: var(--db-texto); }
+.permcard--inline .perm-row__txt span { font-size: 12px; line-height: 17px; color: var(--db-texto-2); }
+.ovm__item { min-height: 44px; }

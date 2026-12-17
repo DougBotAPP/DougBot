@@ -95,6 +95,7 @@ export function homeWidgetRuntimeRoutes(deps: AppDeps) {
   const wd = (requestId: string): HomeWidgetDeps => ({
     db: deps.db,
     pubsub: deps.adapters.pubsub,
+    connectors: deps.extras?.homeWidgetConnectors,
     log: (event) =>
       deps.log?.info("home widget runtime", {
         requestId,

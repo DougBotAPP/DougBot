@@ -452,7 +452,9 @@
   function mapView(view) {
     var spec = view.spec || {};
     var title = view.title || spec.title || 'Widget';
-    var connector = normalizeConnector(spec.connector, title);
+    var pendingSpec = view.pending && view.pending.spec ? view.pending.spec : null;
+    var connectorSrc = (view.permission === 'pending' && pendingSpec && pendingSpec.connector) ? pendingSpec.connector : spec.connector;
+    var connector = normalizeConnector(connectorSrc, title);
     if (connector) {
       CONNECTORS[connector.id] = Object.assign({}, CONNECTORS[connector.id] || {}, connector);
     }
@@ -476,6 +478,7 @@
       permissionRev: view.permissionRev || 0,
       permissionRequired: !!view.permissionRequired,
       pending: view.pending || null,
+      connectorState: view.connectorState || null,
       stateFields: Object.keys(spec.stateSchema || {}).map(function (k) {
         var d = spec.stateSchema[k];
         return Object.assign({ key: k, kind: d.type === 'counter' ? 'counter' : d.type === 'bool' ? 'bool' : d.type === 'text' ? 'text' : 'list' }, d);
@@ -619,7 +622,7 @@
       return { tone: 'err', icon: 'alert', title: 'Computador indisponível', reason: 'O computador do DougBot não respondeu. Os dados mostrados são os últimos salvos.', action: 'refresh' };
     }
     if (/connector|conector|token|reconnect/.test(code)) {
-      return { tone: 'err', icon: 'unlink', title: 'Conector desconectado', reason: 'Reconecte o app conectado para atualizar. Os dados mostrados estão desatualizados.', action: 'permission' };
+      return { tone: 'err', icon: 'unlink', title: 'Conector desconectado', reason: 'Reconecte o app conectado para atualizar. Os dados mostrados são os últimos salvos.', action: 'reconnect' };
     }
     if (/plan|plano|quota/.test(code)) {
       return { tone: 'err', icon: 'alert', title: 'Limite do plano atingido', reason: 'Os dados mostrados são os últimos salvos. Ajuste o plano para retomar a atualização.', action: 'refresh' };
@@ -632,11 +635,63 @@
     }
     return { tone: 'warn', icon: 'alert', title: 'Precisa de atenção', reason: w.failureDetail || 'Não foi possível atualizar, mostrando o último salvo.', action: 'refresh' };
   }
+  function connectorIsWrite(c) {
+    if (!c) return false;
+    return c.scope === 'read_write' || String(c.scope || '').toLowerCase().indexOf('alter') >= 0;
+  }
+
+  function connectorSealHTML(w) {
+    var c = w && w.connector;
+    if (!c) return '';
+    var app = c.app || w.name || 'app conectado';
+    var scope = connectorIsWrite(c) ? 'ler e alterar' : 'ler';
+    var disconnected = !!(w.connectorState && w.connectorState.status === 'disconnected') || String(w.failureCode || '').indexOf('connector') >= 0 && String(w.failureCode || '').indexOf('disconnected') >= 0;
+    if (disconnected) {
+      return '<div class="w-connector-seal w-connector-seal--off" data-connector-seal="' + esc(w.id) + '">' + icon('unlink') + '<span>Conector desconectado · Usa ' + esc(app) + ' · ' + esc(scope) + '</span></div>';
+    }
+    if (currentPerm(w) === 'granted') {
+      return '<div class="w-connector-seal w-connector-seal--ok" data-connector-seal="' + esc(w.id) + '">' + icon('check') + '<span>Conectado ao ' + esc(app) + ' · ' + esc(connectorIsWrite(c) ? 'ler e alterar' : 'só leitura') + '</span></div>';
+    }
+    return '<div class="w-connector-seal" data-connector-seal="' + esc(w.id) + '">' + icon('link') + '<span>Usa ' + esc(app) + ' · ' + esc(scope) + '</span></div>';
+  }
+
+  function permissionCardHTML(w) {
+    if (!w || !w.connector || !isServerId(w.connector.id)) return '';
+    if (!w.permissionRequired && currentPerm(w) === 'granted') return '';
+    if (currentPerm(w) === 'granted') return '';
+    var c = normalizeConnector(w.connector, w.name);
+    var st = currentPerm(w);
+    var app = c.app || w.name;
+    var scopeLabel = connectorIsWrite(c) ? 'ler e alterar' : 'ler (só leitura)';
+    var sched = w.routine ? (scheduleLabel(w.routine.schedule) || 'manual') : (scheduleLabel(w.schedule) || '1 h');
+    var refused = st === 'refused' || st === 'revoked';
+    var title = refused ? (st === 'revoked' ? 'Permissão revogada' : 'Permissão não concedida') : 'Permitir acesso a ' + app + '?';
+    var chips = '<span class="chip">' + icon('link') + esc(app) + '</span><span class="chip chip--ghost">' + icon('eye') + esc(scopeLabel) + '</span><span class="chip chip--ghost">' + icon('clock') + 'Roda em segundo plano · ' + esc(sched) + '</span>';
+    var rows = '<div class="perm-list">' +
+      '<div class="perm-row"><span class="perm-row__ico">' + icon('shield') + '</span><div class="perm-row__txt"><b>O que é guardado e onde</b><span>Os dados da última leitura (até 32 KiB) e o resumo ficam na sua conta DougBot, só você vê. Tokens ficam só no servidor, nunca no widget.</span></div></div>' +
+      '<div class="perm-row"><span class="perm-row__ico">' + icon('eye') + '</span><div class="perm-row__txt"><b>Somente leitura</b><span>O widget lê dados de ' + esc(app) + '; nada é enviado, postado ou alterado no app.</span></div></div>' +
+      '</div>';
+    var actions;
+    if (refused) {
+      actions = '<button type="button" class="dw-btn dw-btn--primary" data-act="perm-allow" data-c="' + esc(c.id) + '" data-w-id="' + esc(w.id) + '" data-mode="inline">' + icon('shield') + 'Permitir de novo</button>';
+    } else {
+      actions = '<button type="button" class="dw-btn dw-btn--outline" data-act="perm-deny" data-c="' + esc(c.id) + '" data-w-id="' + esc(w.id) + '">Negar</button>' +
+        '<button type="button" class="dw-btn dw-btn--primary" data-act="perm-allow" data-c="' + esc(c.id) + '" data-w-id="' + esc(w.id) + '" data-mode="inline">' + icon('shield') + 'Permitir</button>';
+    }
+    return '<div class="permcard permcard--inline' + (refused ? ' permcard--warn' : '') + '" role="group" aria-label="' + esc(title) + '">' +
+      '<div class="permcard__head"><span class="permcard__ico">' + icon(refused ? 'lock' : 'shield') + '</span><h3 class="permcard__title">' + esc(title) + '</h3></div>' +
+      '<div class="permcard__body permcard__chips">' + chips + '</div>' + rows +
+      '<div class="permcard__actions">' + actions + '</div>' +
+      '<div class="permcard__foot"><span class="micro">' + icon('shield') + 'Você pode revogar quando quiser</span></div>' +
+    '</div>';
+  }
+
   function widgetStatusBannerHTML(w) {
     var info = failureInfo(w);
     if (!info) return '';
     var paused = !!(w.routine && w.routine.pausedReason);
-    var actions = '<button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="resolve-widget" data-id="' + esc(w.id) + '">' + icon('refresh') + 'Resolver</button>';
+    var reconnect = info.action === 'reconnect';
+    var actions = '<button type="button" class="dw-btn dw-btn--outline dw-btn--sm" data-act="' + (reconnect ? 'reconnect-widget' : 'resolve-widget') + '" data-id="' + esc(w.id) + '">' + icon(reconnect ? 'link' : 'refresh') + (reconnect ? 'Reconectar' : 'Resolver') + '</button>';
     if (w.routine) {
       actions += '<button type="button" class="dw-btn dw-btn--ghost dw-btn--sm" data-act="routine-toggle" data-id="' + esc(w.id) + '">' + icon(paused ? 'refresh' : 'pause') + (paused ? 'Retomar rotina' : 'Pausar rotina') + '</button>';
     }
@@ -3405,7 +3460,7 @@
     var plat = m.platform || 'web';
     var out = '<div class="result">' +
       '<div class="chat-widget">' + wSlot(w, 'm', { interactive: true }) + '</div>' +
-      widgetStatusBannerHTML(w) +
+      connectorSealHTML(w) + permissionCardHTML(w) + widgetStatusBannerHTML(w) +
       '<button type="button" class="artifact" data-act="open-artifact" data-id="' + esc(w.id) + '">' +
         '<span class="artifact__ico">' + icon(w.icon || 'widgets') + '</span>' +
         '<span class="artifact__txt"><b>' + esc(w.name) + '</b><span>Widget · Só você</span></span>' +
@@ -3461,6 +3516,7 @@
     return '<div class="permcard' + (refused ? ' permcard--warn' : '') + '" role="group" aria-label="' + esc(title) + '">' +
       '<div class="permcard__head"><span class="permcard__ico">' + icon(refused ? 'lock' : 'shield') + '</span><h3 class="permcard__title">' + esc(title) + '</h3></div>' +
       '<div class="permcard__body permcard__chips">' + body + '</div>' +
+      (refused ? '' : '<div class="permcard__body"><b>Roda em segundo plano</b> · dados da última leitura (até 32 KiB) e o resumo ficam na sua conta DougBot; tokens ficam só no servidor. Nada é escrito no app.</div>') +
       '<div class="permcard__actions">' + actions + '</div>' +
       '<div class="permcard__foot"><button type="button" class="link-btn" data-act="open-perms" data-w="' + c.id + '"' + iattr + ' data-bg="0">' + icon('info') + 'Ver detalhes</button><span class="micro">' + icon('shield') + (m.mode === 'bg' && !refused ? 'Próxima tela' : 'Revogável') + '</span></div>' +
     '</div>';
@@ -3506,10 +3562,15 @@
   function widgetPageInnerHTML(w, conv, opts) {
     opts = opts || {};
     var full = !!opts.full;
+    var onDesktop = !!(desktopBridge() && desktopWidgetFor(w.id));
     var menu = store.menuOpen ? '<div class="pmenu" role="menu" aria-label="Opções do widget">' +
+      '<button type="button" class="pmenu__item" role="menuitem" data-act="edit-chat" data-id="' + esc(w.id) + '">' + icon('chat') + 'Editar pelo chat</button>' +
       '<button type="button" class="pmenu__item" role="menuitem" data-act="edit-visual" data-id="' + esc(w.id) + '">' + icon('pencil') + 'Editar visualmente</button>' +
+      '<button type="button" class="pmenu__item" role="menuitem" data-act="refresh-widget" data-id="' + esc(w.id) + '">' + icon('refresh') + 'Atualizar</button>' +
+      (w.routine ? '<button type="button" class="pmenu__item" role="menuitem" data-act="routine-toggle" data-id="' + esc(w.id) + '">' + icon(w.routine.pausedReason ? 'play' : 'pause') + (w.routine.pausedReason ? 'Retomar rotina' : 'Pausar rotina') + '</button>' : '') +
       '<button type="button" class="pmenu__item" role="menuitem" data-act="open-perms" data-id="' + esc(w.id) + '">' + icon('shield') + 'Permissões</button>' +
-      '<button type="button" class="pmenu__item pmenu__item--danger" role="menuitem" data-act="ask-delete" data-id="' + esc(w.id) + '">' + icon('trash') + 'Apagar widget</button>' +
+      (onDesktop ? '<button type="button" class="pmenu__item" role="menuitem" data-act="dw-remove" data-id="' + esc(w.id) + '">' + icon('monitor') + 'Remover do desktop</button>' : '') +
+      '<button type="button" class="pmenu__item pmenu__item--danger" role="menuitem" data-act="ask-delete" data-id="' + esc(w.id) + '">' + icon('trash') + 'Apagar de vez</button>' +
     '</div>' : '';
     var head = '<header class="wp-head">' +
       (full ? '<button type="button" class="iconbtn" data-act="close-page" aria-label="Voltar para a conversa">' + icon('x') + '</button>' : '') +
@@ -3524,7 +3585,7 @@
     }).join('');
     var homesec = '<section class="homesec" aria-labelledby="home-h-' + esc(w.id) + '"><div class="homesec__head"><h3 class="h3" id="home-h-' + esc(w.id) + '">Adicionar à Tela de Início</h3><span class="chip chip--ghost">App · referência</span></div>' + androidCardHTML(w) + iosCardHTML(w) + '</section>';
     var desktopSec = desktopManageHTML(w);
-    var body = '<div class="wp-body">' + status + desktopSec + '<div class="wp-sizes">' + sizes + '</div>' + homesec + '</div>';
+    var body = '<div class="wp-body">' + connectorSealHTML(w) + permissionCardHTML(w) + status + desktopSec + '<div class="wp-sizes">' + sizes + '</div>' + homesec + '</div>';
     var d = store.pageChange || '';
     var foot = '<div class="wp-foot">' +
       '<button type="button" class="dw-btn dw-btn--outline dw-btn--block" data-act="edit-visual" data-id="' + esc(w.id) + '">' + icon('pencil') + 'Editar visualmente</button>' +
@@ -4010,10 +4071,11 @@
       if (!w) return '';
       return '<div class="modal-scrim" data-act="close-modal"></div>' +
         '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">' +
-          '<div class="modal__head"><span class="chip chip--warn">' + icon('trash') + 'Apagar widget</span><button type="button" class="iconbtn" data-act="close-modal" aria-label="Fechar">' + icon('x') + '</button></div>' +
-          '<h2 class="h2" id="modal-title">Apagar “' + esc(w.name) + '”?</h2>' +
-          '<div class="chiprow modal__chips"><span class="chip">' + icon('trash') + 'Definição e versões</span><span class="chip chip--ghost">' + icon('x') + 'Estado e rotina somem</span><span class="chip chip--warn">' + icon('alert') + 'Não dá para desfazer</span></div>' +
-          '<div class="modal__actions"><button type="button" class="dw-btn dw-btn--outline" data-act="close-modal">Cancelar</button><button type="button" class="dw-btn dw-btn--danger" data-act="delete-widget" data-id="' + esc(w.id) + '">' + icon('trash') + 'Apagar widget</button></div>' +
+          '<div class="modal__head"><span class="chip chip--warn">' + icon('trash') + 'Apagar de vez</span><button type="button" class="iconbtn" data-act="close-modal" aria-label="Fechar">' + icon('x') + '</button></div>' +
+          '<h2 class="h2" id="modal-title">Apagar “' + esc(w.name) + '” de vez?</h2>' +
+          '<p class="modal__body">Definição, versões, estado, respostas e rotina somem da conta DougBot. Não dá para desfazer.</p>' +
+          '<div class="chiprow modal__chips"><span class="chip">' + icon('trash') + 'Definição e versões</span><span class="chip chip--ghost">' + icon('x') + 'Estado, respostas e rotina somem</span><span class="chip chip--warn">' + icon('alert') + 'Não dá para desfazer</span></div>' +
+          '<div class="modal__actions"><button type="button" class="dw-btn dw-btn--outline" data-act="close-modal">Cancelar</button><button type="button" class="dw-btn dw-btn--danger" data-act="delete-widget" data-id="' + esc(w.id) + '">' + icon('trash') + 'Apagar de vez</button></div>' +
         '</div>';
     }
     if (m.type === 'typing') {
@@ -4069,7 +4131,11 @@
     var menuItems = '';
     var conv = convForWidget(w.id);
     if (conv) menuItems += '<button type="button" class="ovm__item" role="menuitem" data-act="open-conv" data-id="' + esc(conv.id) + '">' + icon('chat') + 'Conversa</button>';
+    menuItems += '<button type="button" class="ovm__item" role="menuitem" data-act="edit-chat-page" data-id="' + id + '">' + icon('chat') + 'Editar pelo chat</button>';
     menuItems += '<a class="ovm__item" role="menuitem" href="#/editor/' + id + '">' + icon('pencil') + 'Editar visualmente</a>';
+    menuItems += '<button type="button" class="ovm__item" role="menuitem" data-act="refresh-widget" data-id="' + id + '">' + icon('refresh') + 'Atualizar</button>';
+    if (w.routine) menuItems += '<button type="button" class="ovm__item" role="menuitem" data-act="routine-toggle" data-id="' + id + '">' + icon(w.routine.pausedReason ? 'play' : 'pause') + (w.routine.pausedReason ? 'Retomar rotina' : 'Pausar rotina') + '</button>';
+    if (w.connector) menuItems += '<button type="button" class="ovm__item" role="menuitem" data-act="open-perms" data-id="' + id + '">' + icon('shield') + 'Permissões</button>';
     if (desktopBridge() && dwCard) {
       menuItems += '<button type="button" class="ovm__item" role="menuitem" data-act="dw-toggle" data-id="' + id + '" data-active="' + (dwCard.active ? '1' : '0') + '"' + (busyCard ? ' disabled' : '') + '>' + icon(dwCard.active ? 'pause' : 'play') + (dwCard.active ? 'Desativar no desktop' : 'Ativar no desktop') + '</button>' +
         '<button type="button" class="ovm__item" role="menuitem" data-act="dw-remove" data-id="' + id + '"' + (busyCard ? ' disabled' : '') + '>' + icon('x') + 'Remover do desktop</button>';
@@ -5399,6 +5465,58 @@
       return;
     }
     if (act === 'edit-visual') { store.menuOpen = false; go('#/editor/' + el.dataset.id); return; }
+    if (act === 'edit-chat' || act === 'edit-chat-page') {
+      store.menuOpen = false;
+      var ecid = el.dataset.id || '';
+      if (act === 'edit-chat-page') {
+        store.focusAfterRender = '#page-change';
+        go('#/widget/' + ecid);
+      } else {
+        var inEl = $('#page-change');
+        if (inEl) { inEl.focus(); inEl.scrollIntoView({ block: 'center' }); store.focusAfterRender = '#page-change'; }
+        else { store.focusAfterRender = '#chat-input'; go('#/chat'); }
+      }
+      return;
+    }
+    if (act === 'refresh-widget') {
+      store.menuOpen = false;
+      var frw = widgetById(el.dataset.id); if (!frw) return;
+      if (!navigator.onLine) { showToast('Atualizar precisa de internet'); return; }
+      (async function () {
+        try {
+          var res = await api(hwBase() + '/' + frw.id + '/refresh', { method: 'POST', body: {} });
+          if (res && res.widget) applyViewToExisting(frw, res.widget);
+          cacheState(); notifyDesktopWidget(frw.id); render();
+          showToast(res && res.result && res.result.status === 'ok' ? 'Widget atualizado' : 'Atualização solicitada');
+          reconcileFromServer(true);
+        } catch (e) {
+          if (e && e.unauthorized) return;
+          showToast(e && e.network ? 'Atualizar precisa de internet' : (e.message || 'Não foi possível atualizar agora'));
+        }
+      })();
+      return;
+    }
+    if (act === 'reconnect-widget') {
+      var rcw = widgetById(el.dataset.id); if (!rcw) return;
+      if (!navigator.onLine) { showToast('Reconectar precisa de internet'); return; }
+      (async function () {
+        try {
+          var res = await api(hwBase() + '/' + rcw.id + '/reconnect', { method: 'POST', body: {} });
+          if (res && res.widget) applyViewToExisting(rcw, res.widget);
+          cacheState(); notifyDesktopWidget(rcw.id); render();
+          if (res && res.connected) {
+            showToast('Conector reconectado · dados atualizados');
+          } else {
+            showToast('Conecte o app em Conectores para reconectar');
+            if (res && res.reconnectUrl) location.assign(res.reconnectUrl);
+          }
+        } catch (e) {
+          if (e && e.unauthorized) return;
+          showToast(e && e.network ? 'Reconectar precisa de internet' : (e.message || 'Não foi possível reconectar agora'));
+        }
+      })();
+      return;
+    }
     if (act === 'open-perms') {
       store.menuOpen = false;
       var pid = el.dataset.wId || el.dataset.id || '';

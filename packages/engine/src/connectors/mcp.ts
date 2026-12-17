@@ -1021,8 +1021,11 @@ export function createConnectorToolSource(
     // `host` keeps a port that isn't https's own, and the list holds bare names: the audience is one origin.
     const secret = url.protocol === "https:" ? deps.callerIdentity?.get(url.host) : undefined;
     if (!secret) return undefined;
-    // Who the audit log's `tool.call` row says is behind the run; a call with no run has nobody.
-    const user = ctx.runId ? (await runAuthorityById(ctx.db, ctx.orgId, ctx.runId)).personId : null;
+    // Who the audit log's `tool.call` row says is behind the run; a call with no run has nobody (or the person a
+    // server-internal read-only run acts for).
+    const user = ctx.runId
+      ? (await runAuthorityById(ctx.db, ctx.orgId, ctx.runId)).personId
+      : (ctx.actingPersonId ?? null);
     const iat = Math.floor((deps.now?.() ?? new Date()).getTime() / 1000);
     const claims = {
       iss: new URL(deps.publicUrl).origin,

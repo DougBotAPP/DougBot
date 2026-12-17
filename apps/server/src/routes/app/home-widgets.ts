@@ -8,6 +8,7 @@ import {
   getPublicWidgetState,
   type HomeWidgetDeps,
   listHomeWidgets,
+  reconnectHomeWidget,
   refreshHomeWidgetData,
   removeHomeWidgetInstallation,
   rotateHomeWidgetInstallationToken,
@@ -45,6 +46,7 @@ function widgetDeps(deps: AppDeps): HomeWidgetDeps {
   return {
     db: deps.db,
     pubsub: deps.adapters.pubsub,
+    connectors: deps.extras?.homeWidgetConnectors,
     log: (event) => deps.log?.info("home widget", { ...event }),
   };
 }
@@ -140,6 +142,12 @@ export function homeWidgetRoutes(deps: AppDeps) {
         note: typeof body.note === "string" ? body.note : undefined,
         platform: typeof body.platform === "string" ? (body.platform as "ios" | "android" | "web") : undefined,
         example: typeof body.example === "boolean" ? body.example : undefined,
+        connector:
+          body.connector && typeof body.connector === "object" && !Array.isArray(body.connector)
+            ? (body.connector as Record<string, unknown>)
+            : body.connector === null
+              ? null
+              : undefined,
       });
       return c.json({ widget }, 201);
     }),
@@ -176,6 +184,12 @@ export function homeWidgetRoutes(deps: AppDeps) {
         note: typeof body.note === "string" ? body.note : undefined,
         title: typeof body.title === "string" ? body.title : undefined,
         icon: typeof body.icon === "string" ? body.icon : undefined,
+        connector:
+          body.connector && typeof body.connector === "object" && !Array.isArray(body.connector)
+            ? (body.connector as Record<string, unknown>)
+            : body.connector === null
+              ? null
+              : undefined,
       });
       return c.json({ widget });
     }),
@@ -328,6 +342,14 @@ export function homeWidgetRoutes(deps: AppDeps) {
       await getHomeWidget(wd(), userIdOf(c), orgIdOf(c), widgetIdOf(c));
       const result = await refreshHomeWidgetData(wd(), orgIdOf(c), widgetIdOf(c), { manual: true });
       return c.json({ widget: await getHomeWidget(wd(), userIdOf(c), orgIdOf(c), widgetIdOf(c)), result });
+    }),
+  );
+
+  app.post("/organizations/:orgId/home-widgets/:widgetId/reconnect", (c) =>
+    run(c, async () => {
+      if (!deps.config.HOME_WIDGETS) return off(c);
+      const result = await reconnectHomeWidget(wd(), userIdOf(c), orgIdOf(c), widgetIdOf(c));
+      return c.json(result);
     }),
   );
 

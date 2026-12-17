@@ -5,6 +5,7 @@ import {
   BLANK_HOME_WIDGET_SPEC,
   byteLength,
   HOME_WIDGET_LIMITS,
+  type HomeWidgetConnector,
   type HomeWidgetManifest,
   type HomeWidgetPlatform,
   type HomeWidgetSchedule,
@@ -23,9 +24,17 @@ import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationE
 import { publishUserEvent } from "../events";
 import { requireActiveMembership } from "../organizations";
 import {
+  answerFromConnectorData,
+  buildConnectorSnapshot,
+  type HomeWidgetConnectedApp,
+  type HomeWidgetConnectorState,
+  isConnectorUuid as isUuid,
+} from "./connectors";
+import {
   HOME_WIDGET_ERRORS,
   HOME_WIDGET_LOG,
   type HomeWidgetAnswerView,
+  type HomeWidgetConnectorInput,
   type HomeWidgetDeps,
   type HomeWidgetHistoryItem,
   type HomeWidgetInput,
@@ -49,6 +58,7 @@ const {
   agents,
   organizationSettings,
   agentBudgetPeriods,
+  connectorConnections,
 } = schema;
 
 const nowOf = (deps: HomeWidgetDeps) => deps.now?.() ?? new Date();
@@ -127,6 +137,238 @@ function initialTemplateData(templateId: string | undefined, spec: HomeWidgetSpe
 
 function defaultScheduleFor(spec: HomeWidgetSpec): HomeWidgetSchedule {
   return spec.kind === "live" ? "hour" : "manual";
+}
+
+function connectorInputOf(raw: unknown): HomeWidgetConnectorInput | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) return {};
+  const obj = raw as Record<string, unknown>;
+  const pick = (key: string) => (typeof obj[key] === "string" ? (obj[key] as string).trim() : undefined);
+  return {
+    id: pick("id"),
+    app: pick("app"),
+    label: pick("label"),
+    name: pick("name"),
+    scope: pick("scope"),
+    tool: pick("tool"),
+  };
+}
+
+function connectorForApp(
+  app: HomeWidgetConnectedApp,
+  previous: HomeWidgetConnector | null | undefined,
+  tool?: string,
+): HomeWidgetConnector {
+  const same = previous && previous.id === app.id ? previous : null;
+  const chosenTool = tool || same?.tool;
+  if (chosenTool && !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(chosenTool)) {
+    throw new ValidationError("Nome de ferramenta do conector é inválido", HOME_WIDGET_ERRORS.connectorReadOnly, {
+      field: "connector.tool",
+    });
+  }
+  const connector: HomeWidgetConnector = {
+    id: app.id,
+    app: app.label,
+    scope: "read",
+    ...(chosenTool ? { tool: chosenTool } : {}),
+    ...(same?.hosts && same.hosts.length > 0 ? { hosts: same.hosts } : {}),
+    what:
+      same?.what ||
+      `Ler dados de ${app.label} (somente leitura) e mostrar no widget. Nada é enviado nem alterado no app.`,
+    cta: same?.cta || "Permitir leitura",
+    allowTitle: same?.allowTitle || `Permitir leitura de ${app.label}?`,
+    lead:
+      same?.lead ||
+      `O widget usa ${app.label} em segundo plano para ler dados e responder perguntas. Nada é escrito no app.`,
+    bgTitle: same?.bgTitle || `Deixar este widget usar ${app.label} em segundo plano?`,
+    bgConnector: same?.bgConnector || `${app.label} · só leitura`,
+    ...(app.serverHost
+      ? { bgService: same?.bgService || app.serverHost }
+      : same?.bgService
+        ? { bgService: same.bgService }
+        : {}),
+    bgWarn:
+      same?.bgWarn ||
+      "Tokens ficam só no servidor do DougBot. O widget guarda os dados da última leitura na sua conta (até 32 KiB).",
+  };
+  return connector;
+}
+
+async function resolveConnectedApp(
+  deps: HomeWidgetDeps,
+  userId: string,
+  orgId: string,
+  input: HomeWidgetConnectorInput,
+): Promise<HomeWidgetConnectedApp> {
+  if (input.scope && input.scope !== "read") {
+    throw new ValidationError(
+      "Nesta versão o widget só faz leitura do conector (somente leitura, escopo read)",
+      HOME_WIDGET_ERRORS.connectorReadOnly,
+      { field: "connector.scope", scope: input.scope },
+    );
+  }
+  const runtime = deps.connectors;
+  if (!runtime) {
+    throw new ValidationError("Nenhum conector disponível neste servidor", HOME_WIDGET_ERRORS.connectorNotFound, {
+      field: "connector",
+    });
+  }
+  const query = (input.id || input.label || input.app || input.name || "").trim();
+  if (!query) {
+    throw new ValidationError("Informe o app conectado em connector.id", HOME_WIDGET_ERRORS.connectorNotFound, {
+      field: "connector.id",
+    });
+  }
+  const app = await runtime.resolveConnection({ orgId, userId, query });
+  if (!app) {
+    const apps = await runtime.listConnectedApps({ orgId, userId });
+    const available = apps.map((a) => `${a.label} (id ${a.id})`).join(", ");
+    throw new ValidationError(
+      available
+        ? `App conectado não encontrado: "${query}". Disponíveis: ${available}`
+        : "Nenhum app conectado neste workspace. Conecte o app em Conectores antes de usar no widget.",
+      HOME_WIDGET_ERRORS.connectorNotFound,
+      { field: "connector.id", query, available: apps.map((a) => `${a.label} (${a.id})`) },
+    );
+  }
+  if (app.status === "needs_reconnect") {
+    throw new ValidationError(
+      `Conector desconectado: ${app.label}. Reconecte o app em Conectores.`,
+      HOME_WIDGET_ERRORS.connectorDisconnected,
+      { field: "connector.id", connectionId: app.id },
+    );
+  }
+  if (app.readTools.length === 0) {
+    throw new ValidationError(
+      `O app ${app.label} está conectado, mas não tem ferramenta de leitura liberada. Classifique uma ferramenta como leitura em Conectores.`,
+      HOME_WIDGET_ERRORS.connectorNoReadTools,
+      { field: "connector.id", connectionId: app.id },
+    );
+  }
+  return app;
+}
+
+/** Resolves an explicit connector input, or normalizes a real connector already present in a spec. */
+async function resolveSpecConnector(
+  deps: HomeWidgetDeps,
+  userId: string,
+  orgId: string,
+  spec: HomeWidgetSpec,
+  rawConnector: unknown,
+): Promise<HomeWidgetSpec> {
+  const explicit = connectorInputOf(rawConnector);
+  const { manifest: _manifest, ...rest } = spec;
+  if (explicit !== undefined) {
+    if (explicit === null) {
+      return specOrThrow({ ...rest, connector: null });
+    }
+    const app = await resolveConnectedApp(deps, userId, orgId, explicit);
+    return specOrThrow({
+      ...rest,
+      kind: "live",
+      connector: connectorForApp(app, spec.connector ?? null, explicit.tool),
+    });
+  }
+  const current = spec.connector;
+  if (current && isUuid(current.id) && deps.connectors) {
+    const app = await deps.connectors.resolveConnection({ orgId, userId, query: current.id });
+    if (!app) {
+      // The connection may have been revoked or need reconnect: keep the id so the widget shows "Conector desconectado".
+      return specOrThrow({ ...rest, kind: "live", connector: current });
+    }
+    if (app.status === "needs_reconnect") {
+      throw new ValidationError(
+        `Conector desconectado: ${app.label}. Reconecte o app em Conectores.`,
+        HOME_WIDGET_ERRORS.connectorDisconnected,
+        { field: "connector.id", connectionId: app.id },
+      );
+    }
+    return specOrThrow({
+      ...rest,
+      kind: "live",
+      connector: connectorForApp(app, current, current.tool),
+    });
+  }
+  return spec;
+}
+
+function realConnectorIdOf(spec: HomeWidgetSpec | null | undefined): string | null {
+  const id = spec?.connector?.id;
+  return isUuid(id) ? id : null;
+}
+
+function connectorStateOf(
+  connector: HomeWidgetConnector | null | undefined,
+  connection: { id: string; label: string; status: string; revokedAt: Date | null } | undefined,
+): HomeWidgetConnectorState | null {
+  if (!connector || !isUuid(connector.id)) return null;
+  const app = connector.app || connection?.label || connector.id;
+  if (!connection) {
+    return {
+      id: connector.id,
+      app,
+      scope: connector.scope === "read_write" ? "read_write" : "read",
+      status: "disconnected",
+      reason: "missing",
+      readOnly: true,
+    };
+  }
+  if (connection.revokedAt) {
+    return {
+      id: connector.id,
+      app,
+      scope: connector.scope === "read_write" ? "read_write" : "read",
+      status: "disconnected",
+      reason: "revoked",
+      readOnly: true,
+    };
+  }
+  if (connection.status === "needs_reconnect") {
+    return {
+      id: connector.id,
+      app,
+      scope: connector.scope === "read_write" ? "read_write" : "read",
+      status: "disconnected",
+      reason: "needs_reconnect",
+      readOnly: true,
+    };
+  }
+  return {
+    id: connector.id,
+    app,
+    scope: connector.scope === "read_write" ? "read_write" : "read",
+    status: "connected",
+    readOnly: true,
+  };
+}
+
+async function connectorRowsByIds(deps: HomeWidgetDeps, orgId: string, ids: string[]) {
+  if (ids.length === 0) return new Map<string, typeof connectorConnections.$inferSelect>();
+  const rows = await deps.db
+    .select()
+    .from(connectorConnections)
+    .where(and(eq(connectorConnections.orgId, orgId), inArray(connectorConnections.id, ids)));
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
+async function connectorStateForRow(
+  deps: HomeWidgetDeps,
+  row: typeof homeWidgets.$inferSelect,
+): Promise<HomeWidgetConnectorState | null> {
+  const spec = row.spec as unknown as HomeWidgetSpec;
+  const pendingSpec = row.pendingSpec as unknown as HomeWidgetSpec | null;
+  const activeConnector = spec.connector ?? null;
+  const pendingConnector = pendingSpec?.connector ?? null;
+  const target =
+    activeConnector && isUuid(activeConnector.id)
+      ? activeConnector
+      : pendingConnector && isUuid(pendingConnector.id)
+        ? pendingConnector
+        : null;
+  if (!target) return null;
+  const rows = await connectorRowsByIds(deps, row.orgId, [target.id]);
+  return connectorStateOf(target, rows.get(target.id));
 }
 
 async function membershipOf(deps: HomeWidgetDeps, userId: string, orgId: string) {
@@ -264,7 +506,16 @@ async function viewsOf(deps: HomeWidgetDeps, rows: (typeof homeWidgets.$inferSel
   const ids = rows.map((r) => r.id);
   const now = nowOf(deps);
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const [states, routines, versions, installs, asks, answers] = await Promise.all([
+  const connectorIds = [
+    ...new Set(
+      rows.flatMap((r) => {
+        const active = (r.spec as unknown as HomeWidgetSpec).connector;
+        const pending = (r.pendingSpec as unknown as HomeWidgetSpec | null)?.connector;
+        return [active?.id, pending?.id].filter((id): id is string => isUuid(id));
+      }),
+    ),
+  ];
+  const [states, routines, versions, installs, asks, answers, connectorRows] = await Promise.all([
     deps.db.select().from(homeWidgetState).where(inArray(homeWidgetState.widgetId, ids)),
     deps.db.select().from(homeWidgetRoutines).where(inArray(homeWidgetRoutines.widgetId, ids)),
     deps.db
@@ -299,7 +550,16 @@ async function viewsOf(deps: HomeWidgetDeps, rows: (typeof homeWidgets.$inferSel
         ),
       )
       .orderBy(desc(homeWidgetRequests.createdAt)),
+    connectorIds.length > 0
+      ? deps.db
+          .select()
+          .from(connectorConnections)
+          .where(
+            and(eq(connectorConnections.orgId, rows[0]?.orgId ?? ""), inArray(connectorConnections.id, connectorIds)),
+          )
+      : Promise.resolve([] as (typeof connectorConnections.$inferSelect)[]),
   ]);
+  const connectionById = new Map(connectorRows.map((r) => [r.id, r]));
   const stateBy = new Map(states.map((s) => [s.widgetId, s]));
   const routineBy = new Map(routines.map((r) => [r.widgetId, r]));
   const versionsBy = new Map<string, HomeWidgetHistoryItem[]>();
@@ -333,6 +593,17 @@ async function viewsOf(deps: HomeWidgetDeps, rows: (typeof homeWidgets.$inferSel
     const manifest = row.manifest as HomeWidgetManifest;
     const routine = routineBy.get(row.id);
     const pendingSpec = row.pendingSpec as unknown as HomeWidgetSpec | null;
+    const pendingConnector = pendingSpec?.connector;
+    const targetConnector =
+      spec.connector && isUuid(spec.connector.id)
+        ? spec.connector
+        : pendingConnector && isUuid(pendingConnector.id)
+          ? pendingConnector
+          : null;
+    const connectorState = targetConnector
+      ? connectorStateOf(targetConnector, connectionById.get(targetConnector.id))
+      : null;
+    const disconnected = connectorState?.status === "disconnected";
     return {
       id: row.id,
       orgId: row.orgId,
@@ -348,9 +619,9 @@ async function viewsOf(deps: HomeWidgetDeps, rows: (typeof homeWidgets.$inferSel
       data: row.data,
       summary: row.summary,
       sources: row.sources,
-      status: row.status,
-      failureCode: row.failureCode,
-      failureDetail: row.failureDetail,
+      status: disconnected ? "failed" : row.status,
+      failureCode: disconnected ? "connector_disconnected" : row.failureCode,
+      failureDetail: disconnected ? `Conector desconectado: ${connectorState.app}` : row.failureDetail,
       schedule: (isHomeWidgetSchedule(row.schedule) ? row.schedule : "manual") as HomeWidgetSchedule,
       permission: row.permission,
       permissionRev: row.permissionRev,
@@ -365,6 +636,7 @@ async function viewsOf(deps: HomeWidgetDeps, rows: (typeof homeWidgets.$inferSel
               note: row.pendingNote ?? "",
             }
           : null,
+      connectorState,
       example: row.example,
       state: state?.values ?? initialStateOf(spec.stateSchema ?? {}),
       stateRev: state?.stateRev ?? 0,
@@ -377,7 +649,7 @@ async function viewsOf(deps: HomeWidgetDeps, rows: (typeof homeWidgets.$inferSel
         ? {
             schedule: (isHomeWidgetSchedule(routine.schedule) ? routine.schedule : "manual") as HomeWidgetSchedule,
             nextRunAt: iso(routine.nextRunAt),
-            pausedReason: routine.pausedReason,
+            pausedReason: disconnected ? (routine.pausedReason ?? "connector_disconnected") : routine.pausedReason,
             lastRunAt: iso(routine.lastRunAt),
             lastStatus: routine.lastStatus,
             lastFailureCode: routine.lastFailureCode,
@@ -453,12 +725,44 @@ export async function createHomeWidget(
     const { example: _drop, ...realSpec } = spec;
     spec = specOrThrow(realSpec);
   }
+  spec = await resolveSpecConnector(deps, userId, orgId, spec, input.connector);
+  if (!template && input.spec === undefined && spec.connector && isUuid(spec.connector.id)) {
+    // One-shot widget with a connected app and no explicit layout: a live read-only card that shows the latest
+    // snapshot ("resumo" + "items") and lets the person ask about it.
+    const { manifest: _dropManifest, connector, ...rest } = spec;
+    const widgetTitle = text(input.title, HOME_WIDGET_LIMITS.title) || connector.app || "Widget conectado";
+    const appName = connector.app || "o app conectado";
+    spec = specOrThrow({
+      ...rest,
+      title: widgetTitle,
+      icon: input.icon?.trim() || "link",
+      kind: "live",
+      connector,
+      stateSchema: {},
+      actions: {
+        ask: { kind: "ask", label: "Perguntar", placeholder: `Pergunte sobre ${appName}` },
+      },
+      blocks: [
+        { id: "title", type: "text", style: "title", text: widgetTitle },
+        {
+          id: "summary",
+          type: "text",
+          style: "body",
+          text: "Aguardando a primeira leitura do conector.",
+          bindText: "resumo",
+        },
+        { id: "items", type: "list", label: "Itens", bindItems: "items" },
+        { id: "ask", type: "button", label: "Perguntar", action: "ask", actionKey: "ask" },
+      ],
+    });
+  }
   const manifest = manifestOfSpec(spec);
   const schedule = scheduleOrThrow(input.schedule, defaultScheduleFor(spec));
   const prompt = text(input.prompt, HOME_WIDGET_LIMITS.prompt);
   const permission = needsPermission(manifest) ? "pending" : "none";
   const initialState = initialStateOf(spec.stateSchema);
-  const data = initialTemplateData(template?.id ?? spec.template, spec);
+  const realConnector = Boolean(spec.connector && isUuid(spec.connector.id));
+  const data = realConnector ? {} : initialTemplateData(template?.id ?? spec.template, spec);
   const note = text(input.note, 160) || (template ? `Criado do modelo ${template.name}` : "Criado");
   const status = "ok";
   const id = Bun.randomUUIDv7();
@@ -522,7 +826,15 @@ export async function createHomeWidget(
     userId,
     action: "home_widget.created",
     widgetId: id,
-    details: { template: template?.id ?? spec.template ?? "blank", specRev: 1, schedule, example },
+    details: {
+      template: template?.id ?? spec.template ?? "blank",
+      specRev: 1,
+      schedule,
+      example,
+      ...(realConnector && spec.connector
+        ? { connectorId: spec.connector.id, connectorApp: spec.connector.app ?? null, connectorScope: "read" }
+        : {}),
+    },
     outcome: "done",
   });
   void membership;
@@ -601,28 +913,51 @@ export async function updateHomeWidgetSpec(
   input: HomeWidgetSpecInput,
 ): Promise<HomeWidgetView> {
   const row = await ownedRow(deps, userId, orgId, widgetId);
-  const spec = withOverrides(specOrThrow(input.spec), input);
+  let spec = withOverrides(specOrThrow(input.spec), input);
+  spec = await resolveSpecConnector(deps, userId, orgId, spec, input.connector);
   const manifest = manifestOfSpec(spec);
   const activeManifest = row.manifest as HomeWidgetManifest;
   const now = nowOf(deps);
   if (manifestWidens(activeManifest, manifest)) {
-    // Widen: keep the active revision until the person taps Allow.
-    await deps.db
-      .update(homeWidgets)
-      .set({
-        pendingSpec: spec as unknown as Record<string, unknown>,
-        pendingManifest: manifest,
-        pendingPrompt: input.prompt !== undefined ? text(input.prompt, HOME_WIDGET_LIMITS.prompt) : row.prompt,
-        pendingNote: text(input.note, 160) || "Aguardando permissão",
-        updatedAt: now,
-      })
-      .where(and(eq(homeWidgets.orgId, orgId), eq(homeWidgets.id, widgetId)));
+    // Widen: keep the active revision until the person taps Allow; asking again is always pending.
+    const alreadyPending = row.permission === "pending";
+    await deps.db.transaction(async (tx) => {
+      await tx
+        .update(homeWidgets)
+        .set({
+          pendingSpec: spec as unknown as Record<string, unknown>,
+          pendingManifest: manifest,
+          pendingPrompt: input.prompt !== undefined ? text(input.prompt, HOME_WIDGET_LIMITS.prompt) : row.prompt,
+          pendingNote: text(input.note, 160) || "Aguardando permissão",
+          permission: "pending",
+          permissionRev: alreadyPending ? row.permissionRev : row.permissionRev + 1,
+          permissionHash: null,
+          updatedAt: now,
+        })
+        .where(and(eq(homeWidgets.orgId, orgId), eq(homeWidgets.id, widgetId)));
+      const [pendingRoutine] = await tx
+        .select()
+        .from(homeWidgetRoutines)
+        .where(eq(homeWidgetRoutines.widgetId, widgetId));
+      if (pendingRoutine && !pendingRoutine.pausedReason) {
+        await tx
+          .update(homeWidgetRoutines)
+          .set({ pausedReason: "needs_permission", updatedAt: now })
+          .where(eq(homeWidgetRoutines.widgetId, widgetId));
+      }
+    });
     await audit(deps, {
       orgId,
       userId,
       action: "home_widget.permission_pending",
       widgetId,
-      details: { specRev: row.specRev, pendingActions: manifest.actions.length },
+      details: {
+        specRev: row.specRev,
+        pendingActions: manifest.actions.length,
+        ...(spec.connector && isUuid(spec.connector.id)
+          ? { connectorId: spec.connector.id, connectorApp: spec.connector.app ?? null }
+          : {}),
+      },
       outcome: "pending",
     });
     return getHomeWidget(deps, userId, orgId, widgetId);
@@ -751,6 +1086,10 @@ export async function setHomeWidgetPermission(
         updatedAt: now,
       })
       .where(and(eq(homeWidgets.orgId, orgId), eq(homeWidgets.id, widgetId)));
+    await deps.db
+      .update(homeWidgetRoutines)
+      .set({ pausedReason: "needs_permission", updatedAt: now })
+      .where(and(eq(homeWidgetRoutines.widgetId, widgetId), isNull(homeWidgetRoutines.pausedReason)));
     await audit(deps, {
       orgId,
       userId,
@@ -773,6 +1112,10 @@ export async function setHomeWidgetPermission(
         updatedAt: now,
       })
       .where(and(eq(homeWidgets.orgId, orgId), eq(homeWidgets.id, widgetId)));
+    await deps.db
+      .update(homeWidgetRoutines)
+      .set({ pausedReason: "needs_permission", updatedAt: now })
+      .where(and(eq(homeWidgetRoutines.widgetId, widgetId), isNull(homeWidgetRoutines.pausedReason)));
     await audit(deps, {
       orgId,
       userId,
@@ -1284,6 +1627,9 @@ export async function snapshotForToken(
   const manifest = widget.manifest as HomeWidgetManifest;
   const needsPerm = needsPermission(manifest);
   const granted = !needsPerm || widget.permission === "granted";
+  const connectorState = await connectorStateForRow(deps, widget);
+  const disconnected = connectorState?.status === "disconnected";
+  const pendingSpec = widget.pendingSpec as unknown as HomeWidgetSpec | null;
   const state = await readState(deps, widget.orgId, widget.id);
   const [answerRow] = await deps.db
     .select()
@@ -1323,9 +1669,23 @@ export async function snapshotForToken(
     specRev: widget.specRev,
     manifestRev: widget.permissionRev,
     permissionRev: widget.permissionRev,
-    status: needsPerm && !granted ? "needs_permission" : widget.status,
-    failureCode: granted ? widget.failureCode : "permission",
-    failureDetail: granted ? widget.failureDetail : "Permissão necessária",
+    status: needsPerm && !granted ? "needs_permission" : disconnected ? "failed" : widget.status,
+    failureCode:
+      needsPerm && !granted
+        ? "permission"
+        : disconnected
+          ? "connector_disconnected"
+          : granted
+            ? widget.failureCode
+            : "permission",
+    failureDetail:
+      needsPerm && !granted
+        ? "Permissão necessária"
+        : disconnected
+          ? `Conector desconectado: ${connectorState?.app ?? spec.connector?.app ?? "app"}`
+          : granted
+            ? widget.failureDetail
+            : "Permissão necessária",
     spec,
     data: granted ? widget.data : {},
     stateSchema: spec.stateSchema ?? {},
@@ -1339,6 +1699,8 @@ export async function snapshotForToken(
     permission: widget.permission,
     permissionRequired: needsPerm,
     locked: options.locked === true,
+    connectorState,
+    ...(pendingSpec ? { pending: { title: pendingSpec.title, connector: pendingSpec.connector ?? null } } : {}),
     questionCount: asksToday.length,
     questionLimit: HOME_WIDGET_LIMITS.questionsPerDay,
   };
@@ -1526,7 +1888,8 @@ async function askWidget(
   const now = nowOf(deps);
   const spec = widget.spec as unknown as HomeWidgetSpec;
   const manifest = widget.manifest as HomeWidgetManifest;
-  if (manifest.ai && widget.permission !== "granted") {
+  const connectorId = realConnectorIdOf(spec);
+  if ((connectorId || manifest.ai) && widget.permission !== "granted") {
     throw new ForbiddenError(
       "This widget needs permission before asking the AI",
       HOME_WIDGET_ERRORS.permissionRequired,
@@ -1562,11 +1925,134 @@ async function askWidget(
     });
   }
   await checkAskBudget(deps, widget.orgId, widget.agentId, now);
-  const state = await readState(deps, widget.orgId, widget.id);
-  const answer = answerHomeWidgetQuestion(spec, widget.data, state.values, question, now);
   const questionHash = sha256(question);
   const expiresAt = new Date(now.getTime() + HOME_WIDGET_LIMITS.answerTtlMs);
   const id = Bun.randomUUIDv7();
+  let answer: string;
+  let auditDetails: Record<string, unknown> = { requestId: id };
+  if (connectorId) {
+    const ownerUserId = actor.userId ?? widget.ownerUserId;
+    if (!deps.connectors) {
+      throw new ConflictError(
+        "O leitor de conectores não está disponível neste servidor",
+        HOME_WIDGET_ERRORS.connectorError,
+        { field: "connector" },
+      );
+    }
+    // Short READ-ONLY run through the real connected app, never a write/post tool.
+    const read = await deps.connectors.read({
+      orgId: widget.orgId,
+      userId: ownerUserId,
+      connectionId: connectorId,
+      agentId: widget.agentId,
+      preferredTool: spec.connector?.tool ?? null,
+      keywords: `${widget.title} ${widget.prompt} ${question}`,
+      purpose: "ask",
+    });
+    if (!read.ok) {
+      const disconnected = read.reason === "disconnected" || read.reason === "not_found";
+      if (disconnected) {
+        await deps.db
+          .update(homeWidgets)
+          .set({
+            status: "failed",
+            failureCode: "connector_disconnected",
+            failureDetail: read.message.slice(0, 280),
+            updatedAt: now,
+          })
+          .where(eq(homeWidgets.id, widget.id));
+        await deps.db
+          .update(homeWidgetRoutines)
+          .set({
+            pausedReason: "connector_disconnected",
+            lastStatus: "failed",
+            lastFailureCode: "connector_disconnected",
+            updatedAt: now,
+          })
+          .where(eq(homeWidgetRoutines.widgetId, widget.id));
+      }
+      await audit(deps, {
+        orgId: widget.orgId,
+        userId: actor.userId ?? null,
+        action: "home_widget.ask",
+        widgetId: widget.id,
+        details: { requestId: id, connectorId, reason: read.reason, readOnly: true },
+        outcome: "failed",
+      });
+      invokeLog(deps, {
+        event: "home_widget.ask",
+        orgId: widget.orgId,
+        widgetId: widget.id,
+        errorCode: disconnected ? HOME_WIDGET_ERRORS.connectorDisconnected : HOME_WIDGET_ERRORS.connectorError,
+        status: "failed",
+      });
+      throw new ConflictError(
+        read.message,
+        disconnected ? HOME_WIDGET_ERRORS.connectorDisconnected : HOME_WIDGET_ERRORS.connectorError,
+        { field: "connector", connectionId: connectorId },
+      );
+    }
+    const snapshot = buildConnectorSnapshot(read.content, { spec, label: read.app, now });
+    await deps.db.transaction(async (tx) => {
+      await tx
+        .update(homeWidgets)
+        .set({
+          data: snapshot.data,
+          summary: snapshot.summary,
+          sources: [`${read.app} · ${read.tool}`.slice(0, 80)],
+          status: "ok",
+          failureCode: null,
+          failureDetail: null,
+          updatedAt: now,
+        })
+        .where(eq(homeWidgets.id, widget.id));
+      await tx.insert(homeWidgetUpdates).values({
+        id: Bun.randomUUIDv7(),
+        orgId: widget.orgId,
+        widgetId: widget.id,
+        status: "ok",
+        summary: snapshot.summary,
+        data: snapshot.data,
+        costNanoUsd: 0,
+        tokens: 0,
+        createdAt: now,
+      });
+      await trimUpdates(tx, widget.orgId, widget.id);
+      const [routine] = await tx.select().from(homeWidgetRoutines).where(eq(homeWidgetRoutines.widgetId, widget.id));
+      if (routine && routine.pausedReason === "connector_disconnected") {
+        const schedule = isHomeWidgetSchedule(widget.schedule) ? widget.schedule : "hour";
+        await tx
+          .update(homeWidgetRoutines)
+          .set({
+            pausedReason: null,
+            nextRunAt: homeWidgetScheduleMs(schedule, now),
+            lastRunAt: now,
+            lastStatus: "ok",
+            lastFailureCode: null,
+            updatedAt: now,
+          })
+          .where(eq(homeWidgetRoutines.widgetId, widget.id));
+      }
+    });
+    await publishUserEvent(deps.pubsub, widget.orgId, widget.ownerUserId, {
+      type: "home_widget.changed",
+      widgetId: widget.id,
+      status: "ok",
+    });
+    answer = answerFromConnectorData(question, snapshot.data, read.app);
+    auditDetails = {
+      requestId: id,
+      connectorId,
+      tool: read.tool,
+      app: read.app,
+      via: "connector",
+      readOnly: true,
+      snapshotBytes: snapshot.bytes,
+    };
+  } else {
+    const state = await readState(deps, widget.orgId, widget.id);
+    answer = answerHomeWidgetQuestion(spec, widget.data, state.values, question, now);
+  }
   await deps.db.insert(homeWidgetRequests).values({
     id,
     orgId: widget.orgId,
@@ -1603,7 +2089,7 @@ async function askWidget(
     userId: actor.userId ?? null,
     action: "home_widget.ask",
     widgetId: widget.id,
-    details: { requestId: id, answerLength: answer.length },
+    details: { ...auditDetails, answerLength: answer.length },
     outcome: "done",
   });
   invokeLog(deps, {
@@ -1611,6 +2097,7 @@ async function askWidget(
     orgId: widget.orgId,
     widgetId: widget.id,
     installId: actor.installId ? sha256(actor.installId).slice(0, 12) : undefined,
+    ...(connectorId ? { connectorId } : {}),
     status: "done",
   });
   return {
@@ -1979,6 +2466,150 @@ export async function refreshHomeWidgetData(
     }
     return { status: "failed", summary: options.failure };
   }
+  const connectorId = realConnectorIdOf(spec);
+  if (connectorId) {
+    if (!deps.connectors) {
+      await deps.db
+        .update(homeWidgets)
+        .set({
+          status: "failed",
+          failureCode: "connector_error",
+          failureDetail: "Leitor de conectores indisponível",
+          updatedAt: now,
+        })
+        .where(eq(homeWidgets.id, widgetId));
+      return { status: "failed", summary: "connector_error" };
+    }
+    // Real read-only run through the connected app: never a write/post tool.
+    const read = await deps.connectors.read({
+      orgId,
+      userId: row.ownerUserId,
+      connectionId: connectorId,
+      agentId: row.agentId,
+      preferredTool: spec.connector?.tool ?? null,
+      keywords: `${row.title} ${row.prompt} ${spec.connector?.app ?? ""}`,
+      purpose: "refresh",
+    });
+    if (!read.ok) {
+      const disconnected = read.reason === "disconnected" || read.reason === "not_found";
+      const code = disconnected ? "connector_disconnected" : "connector_error";
+      const detail = text(read.message, 280) || "Falha ao ler o conector";
+      await deps.db.transaction(async (tx) => {
+        await tx
+          .update(homeWidgets)
+          .set({
+            status: "failed",
+            failureCode: code,
+            failureDetail: detail,
+            summary: disconnected ? "Conector desconectado" : row.summary,
+            updatedAt: now,
+          })
+          .where(eq(homeWidgets.id, widgetId));
+        await tx.insert(homeWidgetUpdates).values({
+          id: Bun.randomUUIDv7(),
+          orgId,
+          widgetId,
+          status: "failed",
+          summary: disconnected ? "Conector desconectado" : detail,
+          data: row.data,
+          failureCode: code,
+          costNanoUsd: 0,
+          tokens: 0,
+          createdAt: now,
+        });
+        await trimUpdates(tx, orgId, widgetId);
+        if (routine) {
+          await tx
+            .update(homeWidgetRoutines)
+            .set({
+              ...(disconnected
+                ? { pausedReason: "connector_disconnected" as const, nextRunAt: null }
+                : { nextRunAt: homeWidgetScheduleMs(schedule, now) }),
+              lastRunAt: now,
+              lastStatus: "failed",
+              lastFailureCode: code,
+              updatedAt: now,
+            })
+            .where(eq(homeWidgetRoutines.widgetId, widgetId));
+        }
+      });
+      await publishUserEvent(deps.pubsub, orgId, row.ownerUserId, {
+        type: "home_widget.failed",
+        widgetId,
+        status: "failed",
+      });
+      await audit(deps, {
+        orgId,
+        userId: row.ownerUserId,
+        action: "home_widget.refreshed",
+        widgetId,
+        details: { connectorId, app: read.app ?? null, ok: false, reason: read.reason, readOnly: true },
+        outcome: "failed",
+      });
+      return { status: "failed", summary: disconnected ? "connector_disconnected" : read.reason };
+    }
+    const snapshot = buildConnectorSnapshot(read.content, { spec, label: read.app, now });
+    await deps.db.transaction(async (tx) => {
+      await tx
+        .update(homeWidgets)
+        .set({
+          data: snapshot.data,
+          summary: snapshot.summary,
+          sources: [`${read.app} · ${read.tool}`.slice(0, 80)],
+          status: "ok",
+          failureCode: null,
+          failureDetail: null,
+          updatedAt: now,
+        })
+        .where(eq(homeWidgets.id, widgetId));
+      await tx.insert(homeWidgetUpdates).values({
+        id: Bun.randomUUIDv7(),
+        orgId,
+        widgetId,
+        status: "ok",
+        summary: snapshot.summary,
+        data: snapshot.data,
+        costNanoUsd: 0,
+        tokens: 0,
+        createdAt: now,
+      });
+      await trimUpdates(tx, orgId, widgetId);
+      if (routine) {
+        await tx
+          .update(homeWidgetRoutines)
+          .set({
+            pausedReason: routine.pausedReason === "connector_disconnected" ? null : routine.pausedReason,
+            lastRunAt: now,
+            lastStatus: "ok",
+            lastFailureCode: null,
+            nextRunAt: homeWidgetScheduleMs(schedule, now),
+            updatedAt: now,
+          })
+          .where(eq(homeWidgetRoutines.widgetId, widgetId));
+      }
+    });
+    await publishUserEvent(deps.pubsub, orgId, row.ownerUserId, {
+      type: "home_widget.changed",
+      widgetId,
+      status: "ok",
+    });
+    await audit(deps, {
+      orgId,
+      userId: row.ownerUserId,
+      action: "home_widget.refreshed",
+      widgetId,
+      details: {
+        connectorId,
+        tool: read.tool,
+        app: read.app,
+        bytes: snapshot.bytes,
+        ok: true,
+        readOnly: true,
+      },
+      outcome: "done",
+    });
+    return { status: "ok", summary: snapshot.summary };
+  }
   const data = structuredClone(row.data);
   let summary = row.summary;
   if (spec.template === "reuniao") {
@@ -2024,6 +2655,119 @@ export async function refreshHomeWidgetData(
   return { status: "ok", summary };
 }
 
+/**
+ * "Reconectar": rebinds a disconnected widget to a live connection of the same app (same address or name), preserving
+ * the granted read permission, then refreshes its data. Without a replacement it returns where to connect the app.
+ */
+export async function reconnectHomeWidget(
+  deps: HomeWidgetDeps,
+  userId: string,
+  orgId: string,
+  widgetId: string,
+): Promise<{ widget: HomeWidgetView; connected: boolean; reconnectUrl?: string }> {
+  const row = await ownedRow(deps, userId, orgId, widgetId);
+  const spec = row.spec as unknown as HomeWidgetSpec;
+  const oldConnector = spec.connector;
+  const connectorsUrl = `/org/${orgId}/settings/connectors`;
+  if (!oldConnector || !isUuid(oldConnector.id)) {
+    return { widget: await getHomeWidget(deps, userId, orgId, widgetId), connected: true };
+  }
+  const state = await connectorStateForRow(deps, row);
+  if (state?.status === "connected") {
+    await refreshHomeWidgetData(deps, orgId, widgetId, { manual: true });
+    return { widget: await getHomeWidget(deps, userId, orgId, widgetId), connected: true };
+  }
+  if (!deps.connectors) {
+    return {
+      widget: await getHomeWidget(deps, userId, orgId, widgetId),
+      connected: false,
+      reconnectUrl: connectorsUrl,
+    };
+  }
+  const [oldRow] = await deps.db
+    .select()
+    .from(connectorConnections)
+    .where(and(eq(connectorConnections.orgId, orgId), eq(connectorConnections.id, oldConnector.id)));
+  let oldHost: string | null = null;
+  try {
+    oldHost = oldRow ? new URL(oldRow.serverUrl).host : null;
+  } catch {}
+  const apps = await deps.connectors.listConnectedApps({ orgId, userId });
+  const replacement = apps.find(
+    (app) =>
+      app.id !== oldConnector.id &&
+      app.status === "active" &&
+      app.readTools.length > 0 &&
+      ((oldRow &&
+        app.connector === oldRow.connector &&
+        (app.label === oldRow.label || (oldHost !== null && app.serverHost === oldHost))) ||
+        app.label === oldConnector.app),
+  );
+  if (!replacement) {
+    return {
+      widget: await getHomeWidget(deps, userId, orgId, widgetId),
+      connected: false,
+      reconnectUrl: connectorsUrl,
+    };
+  }
+  const newConnector = connectorForApp(replacement, oldConnector, oldConnector.tool);
+  const { manifest: _oldManifest, ...rest } = spec;
+  const nextSpec = specOrThrow({ ...rest, kind: "live", connector: newConnector });
+  const manifest = manifestOfSpec(nextSpec);
+  const now = nowOf(deps);
+  const rev = row.specRev + 1;
+  const schedule = isHomeWidgetSchedule(row.schedule) ? row.schedule : "hour";
+  const granted = row.permission === "granted";
+  await deps.db.transaction(async (tx) => {
+    await tx
+      .update(homeWidgets)
+      .set({
+        spec: nextSpec as unknown as Record<string, unknown>,
+        specRev: rev,
+        manifest,
+        permission: granted ? "granted" : row.permission,
+        permissionRev: granted ? row.permissionRev + 1 : row.permissionRev,
+        permissionHash: granted ? sha256(JSON.stringify(manifest)) : row.permissionHash,
+        status: granted ? "ok" : row.status,
+        failureCode: granted ? null : row.failureCode,
+        failureDetail: granted ? null : row.failureDetail,
+        updatedAt: now,
+      })
+      .where(and(eq(homeWidgets.orgId, orgId), eq(homeWidgets.id, widgetId)));
+    await tx.insert(homeWidgetVersions).values({
+      orgId,
+      widgetId,
+      rev,
+      spec: nextSpec as unknown as Record<string, unknown>,
+      prompt: row.prompt,
+      manifest,
+      note: "Conector reconectado",
+      createdByUserId: userId,
+      createdAt: now,
+    });
+    await trimVersions(tx, orgId, widgetId);
+    await tx
+      .update(homeWidgetRoutines)
+      .set({
+        pausedReason: null,
+        nextRunAt: homeWidgetScheduleMs(schedule, now),
+        lastFailureCode: null,
+        updatedAt: now,
+      })
+      .where(eq(homeWidgetRoutines.widgetId, widgetId));
+  });
+  await audit(deps, {
+    orgId,
+    userId,
+    action: "home_widget.reconnected",
+    widgetId,
+    details: { previousConnectionId: oldConnector.id, connectionId: replacement.id, app: replacement.label },
+    outcome: "done",
+  });
+  if (granted) await refreshHomeWidgetData(deps, orgId, widgetId, { manual: true });
+  return { widget: await getHomeWidget(deps, userId, orgId, widgetId), connected: true };
+}
+
 /** Pauses or resumes a widget routine from the authenticated web surface. */
 export async function setHomeWidgetRoutinePaused(
   deps: HomeWidgetDeps,
@@ -2042,6 +2786,15 @@ export async function setHomeWidgetRoutinePaused(
         .set({ pausedReason: "manual", updatedAt: now })
         .where(eq(homeWidgetRoutines.widgetId, widgetId));
     } else {
+      // A disconnected connector keeps the routine paused until it is reconnected.
+      const connectorState = await connectorStateForRow(deps, row);
+      if (connectorState?.status === "disconnected") {
+        await deps.db
+          .update(homeWidgetRoutines)
+          .set({ pausedReason: "connector_disconnected", updatedAt: now })
+          .where(eq(homeWidgetRoutines.widgetId, widgetId));
+        return getHomeWidget(deps, userId, orgId, widgetId);
+      }
       const schedule = isHomeWidgetSchedule(row.schedule) ? row.schedule : "hour";
       await deps.db
         .update(homeWidgetRoutines)
@@ -2110,6 +2863,9 @@ export async function getHomeWidgetSnapshotForUser(
   const manifest = row.manifest as HomeWidgetManifest;
   const needsPerm = needsPermission(manifest);
   const granted = !needsPerm || row.permission === "granted";
+  const connectorState = await connectorStateForRow(deps, row);
+  const disconnected = connectorState?.status === "disconnected";
+  const pendingSpec = row.pendingSpec as unknown as HomeWidgetSpec | null;
   const now = nowOf(deps);
   const [answerRow] = await deps.db
     .select()
@@ -2136,9 +2892,23 @@ export async function getHomeWidgetSnapshotForUser(
     specRev: row.specRev,
     manifestRev: row.permissionRev,
     permissionRev: row.permissionRev,
-    status: needsPerm && !granted ? "needs_permission" : row.status,
-    failureCode: granted ? row.failureCode : "permission",
-    failureDetail: granted ? row.failureDetail : "Permissão necessária",
+    status: needsPerm && !granted ? "needs_permission" : disconnected ? "failed" : row.status,
+    failureCode:
+      needsPerm && !granted
+        ? "permission"
+        : disconnected
+          ? "connector_disconnected"
+          : granted
+            ? row.failureCode
+            : "permission",
+    failureDetail:
+      needsPerm && !granted
+        ? "Permissão necessária"
+        : disconnected
+          ? `Conector desconectado: ${connectorState?.app ?? spec.connector?.app ?? "app"}`
+          : granted
+            ? row.failureDetail
+            : "Permissão necessária",
     spec,
     data: granted ? row.data : {},
     stateSchema: spec.stateSchema ?? {},
@@ -2152,6 +2922,8 @@ export async function getHomeWidgetSnapshotForUser(
     permission: row.permission,
     permissionRequired: needsPerm,
     locked: false,
+    connectorState,
+    ...(pendingSpec ? { pending: { title: pendingSpec.title, connector: pendingSpec.connector ?? null } } : {}),
   };
   const etag = `"hw-${row.specRev}-${state.stateRev}-${row.permissionRev}-${row.updatedAt.getTime()}"`;
   return { snapshot, etag };
