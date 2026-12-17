@@ -115,6 +115,11 @@ export interface AgentMailRelayClientOptions {
   version?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /**
+   * Called when this server registered again after the relay refused its identity twice: `previous` is the identity the
+   * addresses claimed so far are held under at the relay, said to the relay too, so its operator can link the two.
+   */
+  onRegistered?: (identity: { instanceId: string }, previous: { instanceId: string } | null) => void;
 }
 
 type RelayErrorBody = { error?: { code?: string; message?: string; params?: Record<string, unknown> } };
@@ -132,8 +137,9 @@ const toBase64 = (bytes: Uint8Array) =>
   Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
 
 /**
- * The relay's client. Registers lazily (`POST {url}/instances`); a 401 means the relay no longer knows this
- * installation: it registers again once and retries once (the engine reconciles its addresses after).
+ * The relay's client. Registers lazily (`POST {url}/instances`); a 401 asked again still 401 means the relay no longer
+ * knows this installation: it registers again once, saying its old id, and retries once (the engine reconciles its
+ * addresses after).
  */
 export function createAgentMailRelayClient(options: AgentMailRelayClientOptions): AgentMailRelayClient {
   const http = options.fetch ?? fetch;
@@ -155,7 +161,7 @@ export function createAgentMailRelayClient(options: AgentMailRelayClientOptions)
     loaded = true;
   }
 
-  function register(): Promise<AgentMailRelayIdentity> {
+  function register(previous: AgentMailRelayIdentity | null = null): Promise<AgentMailRelayIdentity> {
     if (registering) return registering;
     const pending = (async () => {
       let res: Response;
@@ -166,6 +172,7 @@ export function createAgentMailRelayClient(options: AgentMailRelayClientOptions)
           body: JSON.stringify({
             publicUrl: options.publicUrl,
             ...(options.version ? { version: options.version } : {}),
+            ...(previous ? { previousInstanceId: previous.instanceId } : {}),
           }),
           signal: AbortSignal.timeout(timeoutMs),
         });
@@ -177,8 +184,10 @@ export function createAgentMailRelayClient(options: AgentMailRelayClientOptions)
       if (typeof payload.instanceId !== "string" || typeof payload.secret !== "string")
         throw new MailError("DougBot's mail relay answered the registration without credentials", true);
       const identity = { instanceId: payload.instanceId, secret: payload.secret };
+      // Saved over the old one only now: a registration that fails leaves the identity the addresses are held under.
       await options.credentials.save(identity);
       known = identity;
+      if (previous) options.onRegistered?.({ instanceId: identity.instanceId }, { instanceId: previous.instanceId });
       return identity;
     })().finally(() => {
       registering = null;
@@ -212,11 +221,21 @@ export function createAgentMailRelayClient(options: AgentMailRelayClientOptions)
       } catch (error) {
         throw new AgentMailRelayUnreachableError(error);
       }
-      if (res.status === 401 && attempt === 0) {
-        await options.credentials.clear();
-        known = null;
+      // A 401 (the relay refused this identity) changes nothing the request did, so it is asked again. First with the
+      // identity in the store, if another process of this server registered again meanwhile; else with the same one,
+      // once, so a refusal that doesn't come back (a proxy, a restart at the relay) never makes a new identity that
+      // leaves every address claimed so far held under the old one. Only a second 401 registers again.
+      if (res.status === 401 && attempt < 2) {
+        const stored = await options.credentials.get().catch(() => null);
+        if (stored && (stored.instanceId !== who.instanceId || stored.secret !== who.secret)) {
+          who = { instanceId: stored.instanceId, secret: stored.secret };
+          known = who;
+          lastInfo = stored.info;
+          continue;
+        }
+        if (attempt === 0) continue;
         lastInfo = null;
-        who = await register();
+        who = await register(who);
         continue;
       }
       return res;
