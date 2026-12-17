@@ -23,7 +23,7 @@ import {
   teamWatchLane,
   teamWatchNames,
 } from "../src/team-watch";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 import {
   agentRunRow,
   channelRoutine,
@@ -1120,10 +1120,7 @@ describe("what it reminds of", () => {
     });
     // The right hand may not write to this person: its digest never comes for them.
     const bia = await addMember(f.db, f.org.id, "member", "bia");
-    await f.db
-      .update(schema.agents)
-      .set({ audienceMode: "owner", ownerUserId: f.owner.id })
-      .where(eq(schema.agents.id, (await lodiOf()).id));
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     const theirs = await oldApprovals(bia.id);
     // Two waiting: under what the digest sums up.
     const few = (await oldApprovals(f.owner.id, 2)).asked;

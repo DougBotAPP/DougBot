@@ -20,6 +20,7 @@ import {
 } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { caches } from "./cache";
 import { inviteLinkToken, safeEqual, sha256 } from "./crypto";
 import {
   emailCrew,
@@ -47,7 +48,6 @@ import {
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
 import { adminIds } from "./gateway";
 import {
-  forgetStarted,
   invitableAgentIds,
   invitableChannelIds,
   inviteLinkFull,
@@ -893,10 +893,9 @@ export async function approveJoinRequest(
   const given = await givableRoleIds(deps.db, actor, orgId, roleIds);
   const chosen = {
     channelIds: start.channelIds && (await invitableChannelIds(deps.db, actorId, orgId, start.channelIds, given)),
-    agentIds: start.agentIds && (await invitableAgentIds(deps.db, actor, actorId, orgId, start.agentIds, given)),
+    agentIds: start.agentIds && (await invitableAgentIds(deps.db, orgId, start.agentIds)),
   };
   let made: string | null = null;
-  let opened: string[] = [];
   let mail: QueuedEmail | null = null;
   const result = await deps.db.transaction(async (tx): Promise<JoinApproval> => {
     // Two approvals through one link take turns, so its uses never pass its maximum.
@@ -909,7 +908,7 @@ export async function approveJoinRequest(
     if (link && inviteLinkFull(link)) throw fullLinkApproval();
     const channelIds =
       chosen.channelIds ?? (await stillInvitableChannelIds(tx, actorId, orgId, link?.channelIds ?? [], given));
-    const agentIds = chosen.agentIds ?? (await stillInvitableAgentIds(tx, actorId, orgId, link?.agentIds ?? [], given));
+    const agentIds = chosen.agentIds ?? (await stillInvitableAgentIds(tx, orgId, link?.agentIds ?? []));
     let context = await answerContext(tx, orgId, actorId, row);
     // Someone with this address got in meanwhile: nothing to send.
     const already = await addressIsMember(tx, orgId, row.email);
@@ -926,7 +925,7 @@ export async function approveJoinRequest(
     if (!already && joining) {
       await joinOrganization(tx, orgId, joining, role, given);
       await joinChannels(tx, orgId, joining, channelIds);
-      opened = await startWith(tx, { orgId, userId: joining, giverId: actorId, agentIds });
+      await startWith(tx, { orgId, userId: joining, agentIds });
     } else if (!already) {
       const sent = await sendInvitation(tx, {
         orgId,
@@ -1018,8 +1017,8 @@ export async function approveJoinRequest(
   });
   if (mail) deps.queued?.(mail);
   if (made) await welcomeAccount(deps.db, made);
-  forgetStarted(orgId, opened);
-  if (result.outcome === "joined") await announceMembers(deps.pubsub, orgId, opened);
+  caches.channelMembers.deletePrefix(`${orgId}:`);
+  if (result.outcome === "joined") await announceMembers(deps.pubsub, orgId);
   await settleJoinRequests(deps, orgId, now);
   return result;
 }
@@ -1163,7 +1162,7 @@ async function checkedChoices(
   return {
     ...(c.roleIds ? { roleIds } : {}),
     ...(c.channelIds ? { channelIds: await invitableChannelIds(db, actorId, orgId, c.channelIds, roleIds) } : {}),
-    ...(c.agentIds ? { agentIds: await invitableAgentIds(db, actor, actorId, orgId, c.agentIds, roleIds) } : {}),
+    ...(c.agentIds ? { agentIds: await invitableAgentIds(db, orgId, c.agentIds) } : {}),
     ...(c.maxUses !== undefined ? { maxUses: linkMaxUses(c.maxUses) } : {}),
     ...(c.expiresIn !== undefined ? { expiresAt: linkExpiry(c.expiresIn, now) } : {}),
   };

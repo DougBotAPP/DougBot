@@ -8,7 +8,7 @@ import type { Agent } from "./agents";
 import { readerOf, readerOfMessage } from "./agents-dm-reads";
 import type { AiStatusDeps } from "./ai-status";
 import { portalNamesBlock } from "./approval-portal-names";
-import { findsAgent, NO_PERSON, speakerFor, viaAgent } from "./audience";
+import { canTalkTo, NO_PERSON, speakerFor } from "./audience";
 import { runAuthority, UUID } from "./authority";
 import { type BlockSpecReader, blockStateNotes } from "./block-state";
 import { isSandboxedBrain } from "./brains/types";
@@ -70,6 +70,7 @@ import { openRequestsBlock, openRequestsOf } from "./open-requests";
 import { fromBrowserLine, pageRefLine } from "./page-ref";
 import { alongsideHere } from "./parallel-work";
 import { parkedOnBlock } from "./parked-asks";
+import { peopleHere, whoAsksLine, whoIsWhoBlock } from "./people-here";
 import {
   explicitPersonalBrowserRequest,
   PERSON_BROWSER_DISCONNECTED_TEXT,
@@ -818,6 +819,7 @@ export async function buildRunContext(
     teamMemory,
     instinct,
     portalNames,
+    people,
   ] = await Promise.all([
     getOrgCached(db, run.orgId),
     getChannelCached(db, run.orgId, run.channelId),
@@ -842,6 +844,8 @@ export async function buildRunContext(
     instinctModeOf(db, run.orgId).catch(() => false),
     // Gestão (the team's) and the Portal (the client's), told apart (docs/adr/doug-0111-project-management-name.md).
     portalNamesBlock(db, run.orgId).catch(() => ""),
+    // Who each person is: the boss, an administrator, the team (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+    peopleHere(db, run.orgId).catch(() => []),
   ]);
   const personal = mode === "personal";
   // A range from another channel counts only while everyone here can still see it (re-checked, cached).
@@ -1189,6 +1193,7 @@ export async function buildRunContext(
   const requesterName = requester ? (names.get(requester) ?? "this person") : "this person";
   // The agents' DM: the person behind this exchange, if any (no one reads it there, so named here).
   const behind = samePerson?.personId ?? null;
+  const whoAsks = whoAsksLine(people, requester ?? behind, personal);
   const behindName = behind ? (names.get(behind) ?? (await userNameOf(db, behind)) ?? "a person") : null;
   // `ask_user` reaches them only where its card goes (`consultedFor`): none when this agent answers agents only for them.
   const asksBehind = !!behind && !!(await consultationOrigin(db, run.orgId, run.id));
@@ -1279,8 +1284,8 @@ export async function buildRunContext(
     ? [
         teamPrompt(teamRows, agent.id, teamPerson, here, talks, personal, machineOf),
         linePrompt(
-          // Its line as this person may know it: an agent they can't talk to stays out, as in "# Your team".
-          teamRows.filter((a) => a.id === agent.id || findsAgent(a, teamPerson, viaAgent(talks))),
+          // Its line as "# Your team" lists it: nobody, for a person whose roles talk to no agent.
+          teamRows.filter((a) => a.id === agent.id || canTalkTo(a, teamPerson, talks)),
           agent.id,
         ),
       ]
@@ -1429,6 +1434,7 @@ export async function buildRunContext(
         org.context.trim()
           ? `# About ${personal ? "the person" : "the organization"}\n${demoteEmbeddedH1(org.context.trim())}`
           : "",
+        whoIsWhoBlock(people, personal),
         portalNames,
         commonInstructionsBlock(commonInstructions),
         groupInstructionsBlock(groupInstructions),
@@ -1585,6 +1591,8 @@ export async function buildRunContext(
     ...(requestedSkillsText ? [{ turn: true, found: true, text: requestedSkillsText }] : []),
     ...(lostMail.length > 0 ? [{ turn: true, text: lostInvitationsBlock(lostMail) }] : []),
     ...(personalBrowserNote ? [{ turn: true, text: `# Personal browser panel\n${personalBrowserNote}` }] : []),
+    // The right hand's own block says it, with what they may do ("# Who you talk to").
+    ...(whoAsks && !rightHand ? [{ turn: true, text: whoAsks }] : []),
     ...personLines.map((text) => ({ turn: true, text })),
     // Brought in without being named, by another agent or by a mention of everyone (reply-policy.ts): staying quiet
     // is an answer.
@@ -1729,17 +1737,7 @@ export async function buildRunContext(
       ...system.slice(0, 3).map((b) => b.text),
       // The roster, not "# Your team": that text follows the requester, so a person and an agent taking turns
       // would start a new session every turn.
-      JSON.stringify(
-        teamRows.map((a) => [
-          a.id,
-          a.handle,
-          a.role,
-          a.audienceMode,
-          a.audienceUserIds,
-          a.audienceRoleIds,
-          a.consultable,
-        ]),
-      ),
+      JSON.stringify(teamRows.map((a) => [a.id, a.handle, a.role])),
       JSON.stringify(options.skills ?? []),
     ],
     // Permanent standing rules/context/agent block only (excludes volatile teamMemory, teamRows, options.skills).

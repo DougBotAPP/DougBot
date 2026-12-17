@@ -4,7 +4,7 @@ import { accessInputOf, replaceableGrants, setAgentAccess } from "./access";
 import { moveAgentToGroup } from "./agent-groups";
 import { type Agent, archiveAgent, getAgent, unarchiveAgent, updateAgent, validateAgentFields } from "./agents";
 import { type AppearanceInput, setAgentAppearance, validateAppearance, withItsForm } from "./appearance";
-import { agentEditorIds, agentManagerIds, audienceOf, editsAgent, managesAgent, setAgentAudience } from "./audience";
+import { agentEditorIds, agentManagerIds, editsAgent, managesAgent, OPEN_AUDIENCE } from "./audience";
 import { normalizeBrainModel, setAgentBrain } from "./brain-settings";
 import { BRAIN_PLAN_NAMES, isComputerBrain } from "./brains/types";
 import { invalidateOrg } from "./cache";
@@ -44,7 +44,7 @@ type Proposal = typeof contextProposals.$inferSelect;
  * Who decides a line (ADR 0137, amending 0092 §5): whoever may make that change on the agent's page. `admin`: who
  * manages that agent (`managesAgent`: model, budget, owner, archive, delete); `editor`: who edits it (`editsAgent`:
  * its owner, who manages it, its "Quem pode editar"; its skills, ADR 0085 addendum of 2026-11-17); `admin_or_owner`:
- * who manages it or its owner (who talks to it, its channels and how it replies there); `account`: only the owner of
+ * who manages it or its owner (its channels and how it replies there); `account`: only the owner of
  * the AI account, who must own the agent too (a personal plan is assigned by its owner alone, ADR 0059 §3). One row
  * per agent and group, so a row is decided by one rule.
  */
@@ -147,10 +147,9 @@ async function valueNow(
       return agent.archivedAt !== null;
     case "delete":
       return agent.deletedAt !== null;
-    case "audience": {
-      const { mode, userIds, roleIds } = audienceOf(agent);
-      return { mode, userIds, roleIds };
-    }
+    // Only on cards from before every agent answered the whole team.
+    case "audience":
+      return { mode: OPEN_AUDIENCE.mode, userIds: [], roleIds: [] };
     case "ai_account":
       return {
         brain: agent.brain,
@@ -288,13 +287,7 @@ async function setValue(
     case "delete":
       return;
     case "audience":
-      return void (await setAgentAudience(
-        db,
-        actorId,
-        orgId,
-        agentId,
-        value as Parameters<typeof setAgentAudience>[4],
-      ));
+      return;
     case "ai_account": {
       const to = value as AccountValue;
       const model = carriesModel(to) ? { model: to.model ?? null } : {};
@@ -418,14 +411,7 @@ export async function settingsDeciders(db: Database, p: Proposal): Promise<strin
 }
 
 /** What a card may change on the right hand: what its Settings let admins change. */
-const RIGHT_HAND_SETTINGS: ReadonlySet<SettingField> = new Set([
-  "model",
-  "budget",
-  "audience",
-  "name",
-  "look",
-  "skill",
-]);
+const RIGHT_HAND_SETTINGS: ReadonlySet<SettingField> = new Set(["model", "budget", "name", "look", "skill"]);
 
 /** What a target's lines ask for, before `from` is read: `to`, and the channel for a channel line. */
 export type WantedLine = Omit<SettingLine, "from">;
@@ -559,7 +545,7 @@ async function refusal(db: Database, orgId: string, requesterId: string, agent: 
       return null;
     }
     case "audience":
-      return null;
+      return "every agent answers the whole team; there is nothing to set.";
     case "skill":
       if (typeof w.to !== "boolean") return "say whether the skill goes on or off.";
       return (await skillOn(db, agent, w.skillId ?? "")) === null ? "no such skill is installed." : null;

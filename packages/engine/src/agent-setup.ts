@@ -10,7 +10,7 @@ import {
   updateAgent,
   validateAgentFields,
 } from "./agents";
-import { answersOthers, audienceOf, managesAgent } from "./audience";
+import { managesAgent } from "./audience";
 import {
   type AgentBrainInput,
   type BrainEffortSetting,
@@ -49,7 +49,7 @@ import { requirePermission } from "./organizations";
 export const SETUP_AGENTS_MAX = 200;
 
 /**
- * A setup as "Quem pensa" chose it; `onlyOwner` ("Atende outras pessoas" off) only where it moves onto the plan;
+ * A setup as "Quem pensa" chose it; `onlyOwner`, from older apps, says nothing any more (doug-0201);
  * `autonomy`, the agent's Autonomia, goes with it (left out, each agent keeps its own).
  */
 export interface AgentSetupInput {
@@ -393,17 +393,16 @@ function planFor(
     ...(setup.speed ? { speed: setup.speed } : {}),
     contextTokens: setup.contextTokens ?? null,
   };
-  const thinksSo = (account: string | null, onlyOwner?: boolean) =>
+  const thinksSo = (account: string | null) =>
     brainOf(t.brain) === kind &&
     t.brainAccountId === account &&
     sameModel(kind, t.brainModel, how.model) &&
     t.brainEffort === how.effort &&
     (how.speed === undefined || t.brainSpeed === how.speed) &&
-    t.contextTokens === how.contextTokens &&
-    (onlyOwner === undefined || !answersOthers(audienceOf(t), t.ownerUserId) === onlyOwner);
+    t.contextTokens === how.contextTokens;
   const takes = takesAccount(t, c);
   if (takes === true) {
-    if (thinksSo(setup.account ?? null, setup.onlyOwner)) return { status: "same" };
+    if (thinksSo(setup.account ?? null)) return { status: "same" };
     return {
       status: "applied",
       brain: {

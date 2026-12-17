@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
+import { storeAudience } from "../../../packages/engine/test/store-audience";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
@@ -29,7 +30,7 @@ const DETAIL_READS = [
   "usage",
 ];
 
-test("someone an agent doesn't answer sees only its public card, on every route that says how it works", async () => {
+test("an agent kept private before shows others its public card, on every route that says how it works", async () => {
   t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -44,11 +45,12 @@ test("someone an agent doesn't answer sees only its public card, on every route 
       model: "claude-sonnet-5-5",
       credentialId,
       instructions: "The pricing table lives in sheet 4.",
-      audience: { mode: "owner", userIds: [] },
     },
   });
   expect(made.status).toBe(201);
   const rex = (await made.json()) as { id: string };
+  // Kept to its owner before every agent answered the whole team (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+  await storeAudience(t.db, rex.id, { mode: "owner" });
   const open = await owner(`${org}/agents`, {
     json: { name: "Ana", handle: "ana", instructions: "Answer support questions." },
   });
@@ -76,16 +78,15 @@ test("someone an agent doesn't answer sees only its public card, on every route 
   expect(detail.instructions).toBe("");
   expect(Array.isArray(detail.channels)).toBe(true);
 
-  // Rex answers only its owner: private, so unlisted to her. Team leaves it out and the list flags it, while its page
-  // above still answers with the public card (its messages need its name and face).
+  // Rex answers her like Ana does: it is on her list and in the team.
   const team = (await (await bia(`${org}/team`)).json()) as { agents: { id: string }[] };
   expect(team.agents.map((a) => a.id)).toContain(ana.id);
-  expect(team.agents.map((a) => a.id)).not.toContain(rex.id);
-  expect(rexListed?.listed).toBe(false);
+  expect(team.agents.map((a) => a.id)).toContain(rex.id);
+  expect(rexListed?.listed).toBe(true);
   expect(listed.find((a) => a.id === ana.id)?.listed).toBe(true);
   const overview = async (who: typeof bia) =>
     ((await (await who(`${org}/overview`)).json()) as { agents: number }).agents;
-  expect(await overview(bia)).toBe((await overview(owner)) - 1);
+  expect(await overview(bia)).toBe(await overview(owner));
 
   for (const part of DETAIL_READS) {
     const res = await bia(`${org}/agents/${rex.id}/${part}`);
@@ -105,13 +106,9 @@ test("someone an agent doesn't answer sees only its public card, on every route 
   const own = (await (await owner(`${org}/agents/${rex.id}`)).json()) as { instructions: string; seesDetails: boolean };
   expect(own).toMatchObject({ instructions: "The pricing table lives in sheet 4.", seesDetails: true });
 
-  // Let into its audience, she reads how it works.
+  // Named among who it was kept for, she reads how it works.
   const me = (await (await bia("/api/app/me")).json()) as { user: { id: string } };
-  const widened = await owner(`${org}/agents/${rex.id}`, {
-    method: "PATCH",
-    json: { audience: { mode: "people", userIds: [me.user.id] } },
-  });
-  expect(widened.status).toBe(200);
+  await storeAudience(t.db, rex.id, { mode: "people", userIds: [me.user.id] });
   expect((await bia(`${org}/agents/${rex.id}/access`)).status).toBe(200);
   const now = (await (await bia(`${org}/agents/${rex.id}`)).json()) as { instructions: string };
   expect(now.instructions).toBe("The pricing table lives in sheet 4.");
@@ -140,7 +137,7 @@ test("an admin who isn't in the audience still sees every detail", async () => {
   expect((await admin(`${org}/agents/${rex.id}/access`)).status).toBe(200);
 });
 
-test("the owner and admins see another admin's agent kept to a role they don't hold, in every list and on its page, and manage it", async () => {
+test("the owner and admins see another admin's agent once kept to a role they don't hold, in every list and on its page, and manage it", async () => {
   t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -158,16 +155,16 @@ test("the owner and admins see another admin's agent kept to a role they don't h
         name: "Rex",
         handle: "rex",
         instructions: "Walt's notes.",
-        audience: { mode: "people", userIds: [], roleIds: [support.id] },
       },
     })
   ).json()) as { id: string };
+  await storeAudience(t.db, rex.id, { mode: "people", roleIds: [support.id] });
 
   for (const admin of [owner, caio]) {
     const listed = ((await (await admin(`${org}/agents`)).json()) as { agents: ListedAgent[] }).agents;
     expect(listed.find((a) => a.id === rex.id)).toMatchObject({
       seesDetails: true,
-      canTalk: false,
+      canTalk: true,
       instructions: "Walt's notes.",
     });
     const page = (await (await admin(`${org}/agents/${rex.id}`)).json()) as {
@@ -181,17 +178,16 @@ test("the owner and admins see another admin's agent kept to a role they don't h
       const res = await admin(`${org}/agents/${rex.id}/${part}`);
       expect({ part, status: res.status }).toEqual({ part, status: 200 });
     }
-    // Its conversation opens (locked in the apps), not a refusal.
     expect((await admin(`${org}/dms`, { json: { agentId: rex.id } })).status).toBe(200);
   }
   const edited = await caio(`${org}/agents/${rex.id}`, { method: "PATCH", json: { role: "Suporte" } });
   expect(edited.status).toBe(200);
 
-  // A member outside it: the public card, and no new conversation.
+  // A member it wasn't kept for: the public card, and a conversation like anyone's.
   const forBia = ((await (await bia(`${org}/agents`)).json()) as { agents: ListedAgent[] }).agents;
   expect(forBia.find((a) => a.id === rex.id)).toMatchObject({ seesDetails: false, instructions: "" });
   expect((await bia(`${org}/agents/${rex.id}/access`)).status).toBe(403);
-  expect((await bia(`${org}/dms`, { json: { agentId: rex.id } })).status).toBe(403);
+  expect((await bia(`${org}/dms`, { json: { agentId: rex.id } })).status).toBe(200);
 });
 
 test("what the agents know of the workspace is only for who configures it", async () => {

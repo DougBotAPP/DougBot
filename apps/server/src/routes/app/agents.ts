@@ -15,8 +15,6 @@ import {
   applyLabPath,
   archiveAgent,
   askAgentProposal,
-  audienceMailLoss,
-  audienceOf,
   BRAND_TONES,
   BUSINESSES,
   batchSetAiCockpit,
@@ -85,6 +83,7 @@ import {
   NEW_AGENT_DEFAULTS,
   NotFoundError,
   newAgentBrainMachines,
+  OPEN_AUDIENCE,
   oldHandlesByAgent,
   orgAiStatus,
   orgRouting,
@@ -302,8 +301,8 @@ const toAgent = (
       ? { monthlyBudgetUsd: monthlyBudgetNanoUsd === null ? null : nanoUsdToUsd(monthlyBudgetNanoUsd) }
       : {}),
     createdAt: v.createdAt.toISOString(),
-    audience: audienceOf(a),
-    audienceMode: a.audienceMode,
+    audience: OPEN_AUDIENCE,
+    audienceMode: OPEN_AUDIENCE.mode,
     canTalk: canTalkTo(a, viewerId, speakerOf(viewer)),
     ...agentRights(a, viewerId, viewer),
     editors: seesDetails ? editorsOf(a) : { userIds: [], roleIds: [] },
@@ -335,7 +334,8 @@ const AgentFields = z.object({
       "Spend cap per calendar month (UTC), admins only. Null = the workspace default (every agent has a budget).",
   }),
   audience: AgentAudience.optional().openapi({
-    description: "Who can talk to it. The agent's owner or admins can change it.",
+    deprecated: true,
+    description: "Ignored: every agent answers the whole team. Older apps send it.",
   }),
   editors: AgentEditors.optional().openapi({
     description:
@@ -1291,7 +1291,7 @@ export function agentRoutes(deps: AppDeps) {
       responses: { 201: json(Agent, "Created"), ...errors },
     }),
     async (c) => {
-      const { monthlyBudgetUsd, audience, editors, appearance, proposal, brakes, ...input } = c.req.valid("json");
+      const { monthlyBudgetUsd, audience: _, editors, appearance, proposal, brakes, ...input } = c.req.valid("json");
       const orgId = c.req.valid("param").orgId;
       const make = () =>
         createAgent(
@@ -1302,9 +1302,8 @@ export function agentRoutes(deps: AppDeps) {
             ...input,
             monthlyBudgetNanoUsd: budget(monthlyBudgetUsd),
             ...(brakes ? { autonomyBrakes: brakes } : {}),
-            // Who talks to it, who edits it besides its owner (ADR 0085 addendum of 2026-11-17) and its look, made
-            // with it: an audience that leaves its creator out never refuses the rest, and a value refused makes none.
-            ...(audience ? { audience } : {}),
+            // Who edits it besides its owner (ADR 0085 addendum of 2026-11-17) and its look, made with it: a value
+            // refused makes none.
             ...(editors ? { editors } : {}),
             ...(appearance ? { appearance } : {}),
           },
@@ -2340,8 +2339,8 @@ export function agentRoutes(deps: AppDeps) {
                 "How it behaves on voice calls, on top of the base and the workspace's notes (docs/adr/doug-0006-live-voice.md §11). Its owner or an admin can change it.",
             }),
             mailLossSeen: z.array(z.uuid()).max(500).optional().openapi({
-              description:
-                "With `audience`: the mailboxes the person agreed it loses (`audience/mail-loss`). If it would lose another (given since), 409 `agent.mail_loss_changed` and nothing is saved: ask again.",
+              deprecated: true,
+              description: "Ignored. Older apps send it with `audience`.",
             }),
           }),
         ),
@@ -2357,7 +2356,7 @@ export function agentRoutes(deps: AppDeps) {
         appearance,
         coordinator: _coordinator,
         acceptPlanTerms: _,
-        mailLossSeen,
+        mailLossSeen: _mailLossSeen,
         brakes,
         voice,
         houseVoice,
@@ -2371,14 +2370,14 @@ export function agentRoutes(deps: AppDeps) {
         monthlyBudgetNanoUsd: budget(monthlyBudgetUsd),
       };
       const actor = c.get("user").id;
-      // Every part is decided against the agent as it is, then all are saved together (`editAgent`): narrowing who
-      // talks to it never refuses the rest of the same change. Its voices and call notes, its owner's too, after.
+      // Every part is decided against the agent as it is, then all are saved together (`editAgent`). Its voices and
+      // call notes, its owner's too, after. A change of `audience` alone, from an older app, changes nothing.
       const changed = Object.values(fields).some((v) => v !== undefined);
       const voices =
         voice !== undefined || houseVoice !== undefined || geminiVoice !== undefined || liveCallNotes !== undefined;
       let editMachineRelevant = false;
       let agent =
-        changed || audience || editors || appearance !== undefined || !voices
+        changed || editors || appearance !== undefined || !(voices || audience)
           ? await editAgent(
               { db, pubsub: adapters.pubsub },
               actor,
@@ -2386,8 +2385,6 @@ export function agentRoutes(deps: AppDeps) {
               agentId,
               {
                 ...(changed ? { fields } : {}),
-                audience,
-                mailLossSeen,
                 editors,
                 appearance,
               },
@@ -2413,6 +2410,7 @@ export function agentRoutes(deps: AppDeps) {
       if (liveCallNotes !== undefined)
         agent = await setAgentCallNotes(db, actor, orgId, agentId, liveCallNotes, { pubsub: adapters.pubsub });
       if (!agent) {
+        await requirePermission(db, actor, orgId, "read");
         agent = await getAgent(db, orgId, agentId);
         if (!agent) throw new NotFoundError("Agent not found");
       }
@@ -2518,9 +2516,10 @@ export function agentRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/agents/{agentId}/audience/mail-loss",
       tags,
       security,
-      summary: "The mailboxes a new audience would take from the agent, taking nothing",
+      deprecated: true,
+      summary: "Always empty: an agent's audience is no longer chosen",
       description:
-        "Letting someone new talk to an agent takes the mailboxes other people gave it (only a mailbox's owner gives an agent access to it, ADR 0038): the apps ask here first and name whose mail goes. Empty when the audience lets nobody new in or every mailbox is the caller's own. Its owner or admins, as for saving the audience.",
+        "Every agent answers the whole team (docs/adr/doug-0201-agents-answer-the-whole-team.md), so no audience takes a mailbox from it. Older apps still ask before saving one.",
       request: { params: AgentParams, body: body(z.object({ audience: AgentAudience })) },
       responses: {
         200: json(
@@ -2539,9 +2538,8 @@ export function agentRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
-      const { orgId, agentId } = c.req.valid("param");
-      const { audience } = c.req.valid("json");
-      return c.json({ mailboxes: await audienceMailLoss(db, c.get("user").id, orgId, agentId, audience) }, 200);
+      await requirePermission(db, c.get("user").id, c.req.valid("param").orgId, "read");
+      return c.json({ mailboxes: [] }, 200);
     },
   );
 
@@ -2898,7 +2896,7 @@ export function agentRoutes(deps: AppDeps) {
       tags,
       security,
       summary:
-        "Choose who thinks for the agent (an admin or the agent's owner; audited); only what its computer has can be chosen. A plan (Claude Code or Codex) answers only the agent's owner at first; letting others talk to it is the owner's choice (`onlyOwner: false`).",
+        "Choose who thinks for the agent (an admin or the agent's owner; audited); only what its computer has can be chosen. Who thinks for an agent never changes whom it answers.",
       request: {
         params: AgentParams,
         body: body(
@@ -2920,7 +2918,7 @@ export function agentRoutes(deps: AppDeps) {
             }),
             onlyOwner: z.boolean().optional().openapi({
               description:
-                "\"Atende outras pessoas\" turned off (ADR 0059): true, only its owner talks to it; false, whoever its audience's people list lets in, everyone with no list (its owner or an admin, on a plan too). Omitted = keep; switching onto a plan makes it the owner's only. Audited as `agent.audience_changed`.",
+                "The team's right hand alone (ADR 0059 §5): true, its team conversations don't think with its owner's plan. Ignored for any other agent, which answers the whole team.",
             }),
             acceptPlanTerms: z.boolean().optional().openapi({
               deprecated: true,

@@ -477,7 +477,6 @@ test("assigning a connected account changes only selected agents on its computer
   expect(cockpit.accounts.find((account) => account.id === ids.c2)?.usedByIds?.sort()).toEqual(
     [agent.id, second].sort(),
   );
-  expect(cockpit.agents.find((row) => row.agentId === second)?.onlyOwner).toBe(true);
   for (const id of [untouched, elsewhere]) {
     expect(cockpit.agents.find((row) => row.agentId === id)).toMatchObject({ brain: "model", account: null });
   }

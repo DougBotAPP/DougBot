@@ -285,7 +285,8 @@ const agentColumns = {
   accountId: agents.brainAccountId,
   machineId: agents.machineId,
   approvalsLevel: agents.approvalsLevel,
-  audienceMode: agents.audienceMode,
+  // Every agent answers the whole team (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+  audienceMode: sql<string>`'everyone'::text`,
   heldAt: agents.operatorHoldAt,
   holdReason: agents.operatorHoldReason,
   createdAt: ms(agents.createdAt),

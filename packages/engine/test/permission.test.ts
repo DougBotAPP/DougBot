@@ -16,10 +16,10 @@ import {
   orgOverview,
   postPersonMessage,
   RIGHT_HAND,
-  setAgentAudience,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { runContext } from "./mail-fixtures";
+import { storeAudience } from "./store-audience";
 
 let f: Fixture;
 afterEach(async () => {
@@ -219,7 +219,7 @@ test("an access request from someone's private agent goes to who manages it, nev
   const manages = await createRole(f.db, f.owner.id, f.org.id, { name: "Agentes", permissions: ["manage_agents"] });
   await f.db.insert(schema.organizationMemberRoles).values({ orgId: f.org.id, userId: lead.id, roleId: manages.id });
   // Ana's @dev, kept to her: "Edit agents" doesn't reach it (ADR 0085 addendum of 2026-11-17).
-  await setAgentAudience(f.db, f.owner.id, f.org.id, f.agent.id, { mode: "owner", userIds: [] });
+  await storeAudience(f.db, f.agent.id, { mode: "owner", userIds: [] });
   await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
     body: "@dev open the site",
   });

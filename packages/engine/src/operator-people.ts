@@ -201,12 +201,7 @@ const publicChannel = (channelId: unknown) =>
 const agentAccess: Explain = async (db, orgId, userId, agentId, member) => {
   const [a] = await db
     .select({
-      audienceMode: agents.audienceMode,
-      audienceUserIds: agents.audienceUserIds,
-      audienceRoleIds: agents.audienceRoleIds,
       ownerUserId: agents.ownerUserId,
-      consultable: agents.consultable,
-      brain: agents.brain,
       archivedAt: agents.archivedAt,
     })
     .from(agents)
@@ -219,15 +214,7 @@ const agentAccess: Explain = async (db, orgId, userId, agentId, member) => {
       ? "owner"
       : !speaker.talks
         ? "no_permission"
-        : a.audienceMode === "everyone"
-          ? "audience_everyone"
-          : a.audienceMode === "owner"
-            ? "owner_only"
-            : a.audienceUserIds.includes(userId)
-              ? "audience_person"
-              : a.audienceRoleIds.some((id) => speaker.roleIds.includes(id))
-                ? "audience_role"
-                : "not_in_audience";
+        : "audience_everyone";
   return answered(!a.archivedAt && canTalkTo(a, userId, speaker), rule);
 };
 

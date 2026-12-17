@@ -563,7 +563,7 @@ async function seesScreenAsTheirs(
             .limit(5)
         ).map((r) => r.id);
   for (const runId of runs) {
-    // A run consulted for someone outside the agent's audience has nobody behind it for its screen.
+    // A run consulted for someone whose roles talk to no agent has nobody behind it for its screen.
     if ((await humanBehindRun({ db }, orgId, runId)) === userId && !(await answersAgentsOnly(db, orgId, runId))) {
       return true;
     }
@@ -1079,7 +1079,7 @@ export function createBrowserHandoffToolSource(
       : await browserHandoffRecipient(
           { db: ctx.db },
           ctx.orgId,
-          // Consulted for someone outside its audience: its owner helps, never that person.
+          // Consulted for someone whose roles talk to no agent: its owner helps, never that person.
           agentsOnly ? null : ctx.runId,
           ctx.agentId,
         );

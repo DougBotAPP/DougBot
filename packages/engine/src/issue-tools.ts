@@ -289,7 +289,7 @@ async function rightHandTaskRefusal(
     if (!agent || isRightHand(agent)) return "A task isn't yours to take: assign it to the agent whose job it is.";
     // The first one starts on it at once, in the task's conversation the person reads: only agents they may talk to.
     if (!canTalkTo(agent, person, await speakerFor(deps.db, ctx.orgId, person)))
-      return `@${agent.handle} only works with some people, and this person isn't one of them. Tell them; its owner or an admin can let them in.`;
+      return `The role of the person you are helping doesn't let them call agents, so @${agent.handle} can't take this for them. Tell them; an admin can change their role.`;
     if (!(await callableAgents(deps.db, ctx.orgId, ctx.agentId, [agent.id])).has(agent.id))
       return notCallableText([`@${agent.handle}`]);
   }

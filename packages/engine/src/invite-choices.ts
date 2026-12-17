@@ -1,11 +1,8 @@
 import { and, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
-import { answersOthers, audienceChanged, audienceOf, canTalkTo, managesAgent, speakerOf } from "./audience";
-import { isComputerBrain } from "./brains/types";
-import { caches } from "./cache";
+import { canTalkTo, speakerOf } from "./audience";
 import { ValidationError } from "./errors";
-import { getMembership, type Membership } from "./organizations";
+import { getMembership } from "./organizations";
 import { SIDEBAR_PIN_LIMIT, sidebarViewOf } from "./sidebar-items";
-import { foreignMailboxes } from "./tools/scopes";
 
 const { agents, channels, channelMembers, organizationMembers } = schema;
 
@@ -148,33 +145,6 @@ export async function joinChannels(tx: Executor, orgId: string, userId: string, 
   }
 }
 
-type AgentRow = typeof agents.$inferSelect;
-
-/** It thinks with a plan kept for its owner (ADR 0059 §5): nobody else may be let in but by its owner's own switch. */
-const keepsPlan = (a: AgentRow) =>
-  isComputerBrain(a.brain) && !answersOthers({ ...audienceOf(a), consultable: false }, a.ownerUserId);
-
-/**
- * Whether an invitation from `giver` may start someone with `a` (ADR 0184): it talks to everyone, it is limited to one
- * of `roleIds`, or `giver` may let one more person in (its owner, or who manages it: `managesAgent`, ADR 0085 addendum
- * of 2026-11-17) and doing so takes nothing: no plan kept for its owner, no mailbox someone else gave it. A mailbox is
- * never taken unasked, days later, at accept.
- */
-async function agentOk(
-  db: Executor,
-  orgId: string,
-  giver: Membership | null,
-  giverId: string | null,
-  a: AgentRow,
-  roleIds: readonly string[],
-) {
-  if (a.audienceMode === "everyone") return true;
-  if (a.audienceMode === "people" && a.audienceRoleIds.some((r) => roleIds.includes(r))) return true;
-  if (!giver || giverId === null || !(managesAgent(a, giverId, giver) || a.ownerUserId === giverId)) return false;
-  if (keepsPlan(a)) return false;
-  return (await foreignMailboxes(db, orgId, a.id, giverId)).length === 0;
-}
-
 /** The workspace's agents among `ids` that an invitation may name: still there, never the right hand (everyone has it). */
 async function namedAgents(db: Executor, orgId: string, ids: readonly string[]) {
   if (ids.length === 0) return [];
@@ -186,28 +156,20 @@ async function namedAgents(db: Executor, orgId: string, ids: readonly string[]) 
 
 /**
  * The agents an invitation or a link starts someone with (ADR 0184), checked for whoever sends it, in `ids`' order:
- * `agentOk` for each. The right hand is left out quietly: everyone has it. Any other refuses it all
- * (`invitation.agent`, naming the agent and `why`: `gone`, or `locked` for one they may not open to someone new).
+ * every agent answers the whole team (docs/adr/doug-0201-agents-answer-the-whole-team.md). The right hand is left out
+ * quietly: everyone has it. One no longer there refuses it all (`invitation.agent`, naming it, `why` `gone`).
  */
-export async function invitableAgentIds(
-  db: Executor,
-  actor: Membership,
-  actorId: string,
-  orgId: string,
-  ids: readonly string[],
-  roleIds: readonly string[] = [],
-) {
+export async function invitableAgentIds(db: Executor, orgId: string, ids: readonly string[]) {
   const rows = await namedAgents(db, orgId, ids);
   const out: string[] = [];
   for (const id of unique(ids)) {
     const a = rows.find((r) => r.id === id);
     if (a?.builtin) continue;
-    const why = !a || a.archivedAt ? "gone" : (await agentOk(db, orgId, actor, actorId, a, roleIds)) ? null : "locked";
-    if (why) {
+    if (!a || a.archivedAt) {
       throw new ValidationError("One of these agents can't go with an invitation", "invitation.agent", {
         agentId: id,
         name: a?.name ?? null,
-        why,
+        why: "gone",
       });
     }
     out.push(id);
@@ -216,65 +178,30 @@ export async function invitableAgentIds(
 }
 
 /** The ones among `ids` that `giverId` may still start someone with, the others left out (never refusing). */
-export async function stillInvitableAgentIds(
-  db: Executor,
-  giverId: string | null,
-  orgId: string,
-  ids: readonly string[],
-  roleIds: readonly string[],
-) {
-  const giver = giverId ? await getMembership(db, giverId, orgId) : null;
+export async function stillInvitableAgentIds(db: Executor, orgId: string, ids: readonly string[]) {
   const rows = await namedAgents(db, orgId, ids);
   const out: string[] = [];
   for (const id of unique(ids)) {
     const a = rows.find((r) => r.id === id);
-    if (a && !a.builtin && !a.archivedAt && (await agentOk(db, orgId, giver, giverId, a, roleIds))) out.push(id);
+    if (a && !a.builtin && !a.archivedAt) out.push(id);
   }
   return out;
 }
 
 /**
  * Someone who just joined starts with the agents an invitation or a link named (ADR 0184), in the joining transaction:
- * each one still there that they can't talk to yet, and that `giverId` may still open for them as `agentOk` says, takes
- * them into its audience (audited `agent.audience_changed` with `via: "invitation"`, its plan's owner told as for any
- * change). Then the ones they can talk to become their sidebar's pinned agents (at most `SIDEBAR_PIN_LIMIT`), only
- * while they have no sidebar view of their own yet. Returns the agents whose audience changed, for the caller to
- * announce once the transaction commits (`forgetStarted`).
+ * the ones still there become their sidebar's pinned agents (at most `SIDEBAR_PIN_LIMIT`), only while they have no
+ * sidebar view of their own yet and their roles talk to agents.
  */
-export async function startWith(
-  tx: Executor,
-  input: { orgId: string; userId: string; giverId: string | null; agentIds: readonly string[] },
-) {
-  const { orgId, userId, giverId } = input;
+export async function startWith(tx: Executor, input: { orgId: string; userId: string; agentIds: readonly string[] }) {
+  const { orgId, userId } = input;
   const rows = await namedAgents(tx, orgId, input.agentIds);
-  if (rows.length === 0) return [];
-  const giver = giverId ? await getMembership(tx, giverId, orgId) : null;
+  if (rows.length === 0) return;
   const speaker = speakerOf(await getMembership(tx, userId, orgId));
-  const opened: string[] = [];
-  const pinned: string[] = [];
-  for (const id of unique(input.agentIds)) {
-    let a = rows.find((r) => r.id === id);
-    if (!a || a.builtin || a.archivedAt) continue;
-    if (!canTalkTo(a, userId, { ...speaker, talks: true })) {
-      if (!giverId || !(await agentOk(tx, orgId, giver, giverId, a, speaker.roleIds))) continue;
-      const before = audienceOf(a);
-      const [saved] = await tx
-        .update(agents)
-        .set({
-          audienceMode: "people",
-          audienceUserIds: unique([...(before.mode === "people" ? before.userIds : []), userId]),
-          audienceRoleIds: before.mode === "people" ? before.roleIds : [],
-          updatedAt: new Date(),
-        })
-        .where(and(eq(agents.orgId, orgId), eq(agents.id, a.id)))
-        .returning();
-      if (!saved) continue;
-      await audienceChanged(tx, orgId, giverId, saved, before, audienceOf(saved), before, "invitation");
-      opened.push(a.id);
-      a = saved;
-    }
-    if (canTalkTo(a, userId, speaker)) pinned.push(a.id);
-  }
+  const pinned = unique(input.agentIds).filter((id) => {
+    const a = rows.find((r) => r.id === id);
+    return !!a && !a.builtin && !a.archivedAt && canTalkTo(a, userId, speaker);
+  });
   if (pinned.length > 0) {
     const items = organizationMembers.sidebarItems;
     const view = {
@@ -292,12 +219,4 @@ export async function startWith(
         ),
       );
   }
-  return opened;
-}
-
-/** Agents whose audience `startWith` changed: their cached rows go once its transaction committed. */
-export function forgetStarted(orgId: string, agentIds: readonly string[]) {
-  for (const id of agentIds) caches.agents.delete(`${orgId}:${id}`);
-  if (agentIds.length > 0) caches.agents.delete(`${orgId}:team`);
-  caches.channelMembers.deletePrefix(`${orgId}:`);
 }

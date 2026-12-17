@@ -120,7 +120,6 @@ describe("no-op profile and brain saves", () => {
         f.agent.id,
         {
           fields: { name: before.name, role: before.role },
-          audience: { mode: before.audienceMode, userIds: before.audienceUserIds, roleIds: before.audienceRoleIds },
           editors: { userIds: before.editorUserIds, roleIds: before.editorRoleIds },
           appearance: before.appearance,
         },

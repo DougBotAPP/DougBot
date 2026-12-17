@@ -1,6 +1,7 @@
 import { afterEach, expect } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import { removeChannelMember, runAuthority } from "../../src";
+import { everyoneWithout } from "../fixtures";
 import { closeWorlds, world } from "./harness";
 import { assertInvariants } from "./invariants";
 import { scenario } from "./known";
@@ -337,12 +338,13 @@ scenario(
         ada: [{ text: "@otto, roda o deploy 88 por favor" }],
       },
     });
-    // Otto answers only Bia, its owner: Ana, behind Ada's run, may not talk to it.
+    // Bia's roles talk to no agent: she reaches Ada, her own, and through it nobody else's.
     await w.db
       .update(schema.agents)
-      .set({ ownerUserId: w.people.bia?.id ?? "", audienceMode: "people", audienceUserIds: [], consultable: false })
-      .where(eq(schema.agents.id, w.agents.otto?.id ?? ""));
-    await w.say("@ada pede pro otto rodar o deploy 88");
+      .set({ ownerUserId: w.people.bia?.id ?? "" })
+      .where(eq(schema.agents.id, w.agents.ada?.id ?? ""));
+    await everyoneWithout(w.db, w.org.id, "talk_to_agents");
+    await w.say("@ada pede pro otto rodar o deploy 88", { as: "bia" });
     await w.settle();
     expect(await w.runs("otto")).toEqual([]);
     const [first] = await w.posts("ada");

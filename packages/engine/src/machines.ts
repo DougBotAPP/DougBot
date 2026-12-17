@@ -406,6 +406,7 @@ export async function computerDriving(db: Database, userId: string, orgId: strin
       machineId: agents.machineId,
       account: agents.brainAccountId,
       builtin: agents.builtin,
+      brain: agents.brain,
       ...REACH_COLUMNS,
     })
     .from(agents)
@@ -657,7 +658,7 @@ async function machineViews(
       /** The coding CLIs there that can't start, with their own error line; admins and the pairer only. */
       cliErrors: (admin || mine) && !managed ? (m.executors?.broken ?? null) : null,
       pairedBy: m.pairedByUserId ? { id: m.pairedByUserId, name: pairedByName ?? "" } : null,
-      // A private agent stays out for whom it is unlisted (`listsAgentTo`), but not on the computer of who paired it.
+      // An agent stays out for whom it is unlisted (`listsAgentTo`), but not on the computer of who paired it.
       agents: using
         .filter((a) => a.machineId === m.id && (a.listed || mine))
         .map((a) => ({ id: a.id, name: a.name, handle: a.handle })),
@@ -1292,6 +1293,7 @@ export async function setAgentsComputerTarget(
       id: agents.id,
       machineId: agents.machineId,
       builtin: agents.builtin,
+      brain: agents.brain,
       ...REACH_COLUMNS,
     })
     .from(agents)

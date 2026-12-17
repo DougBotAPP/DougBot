@@ -42,7 +42,6 @@ import { publishOrgEvent } from "./events";
 import { deleteGifKey } from "./gif-key";
 import { deleteGitHubAppSettings } from "./git/github-app-settings";
 import {
-  forgetStarted,
   invitableAgentIds,
   invitableChannelIds,
   inviteLinkFull,
@@ -1851,7 +1850,7 @@ export async function createInvitation(
   assertInviting(actor);
   const roleIds = await givableRoleIds(db, actor, orgId, input.roleIds ?? []);
   const channelIds = await invitableChannelIds(db, actorId, orgId, input.channelIds ?? [], roleIds);
-  const agentIds = await invitableAgentIds(db, actor, actorId, orgId, input.agentIds ?? [], roleIds);
+  const agentIds = await invitableAgentIds(db, orgId, input.agentIds ?? []);
   return inviteChecked(db, actor, actorId, orgId, { ...input, roleIds, channelIds, agentIds }, now);
 }
 
@@ -1930,9 +1929,7 @@ export async function updateInvitation(
   const channelIds = change.channelIds
     ? await invitableChannelIds(db, actorId, orgId, change.channelIds, roleIds)
     : row.channelIds;
-  const agentIds = change.agentIds
-    ? await invitableAgentIds(db, actor, actorId, orgId, change.agentIds, roleIds)
-    : row.agentIds;
+  const agentIds = change.agentIds ? await invitableAgentIds(db, orgId, change.agentIds) : row.agentIds;
   await db
     .update(organizationInvitations)
     .set({ roleIds, channelIds, agentIds })
@@ -2370,15 +2367,8 @@ export async function acceptInvitation(
       roleIds,
     );
     await joinChannels(tx, invitation.orgId, user.id, channelIds);
-    // Its agents (ADR 0184), as far as whoever sent it may still open them. Someone already in starts with none.
-    const opened = already
-      ? []
-      : await startWith(tx, {
-          orgId: invitation.orgId,
-          userId: user.id,
-          giverId: invitation.invitedByUserId,
-          agentIds: invitation.agentIds,
-        });
+    // Its agents (ADR 0184). Someone already in starts with none.
+    if (!already) await startWith(tx, { orgId: invitation.orgId, userId: user.id, agentIds: invitation.agentIds });
     // From its own email, the message reached that mailbox: the address is confirmed, and no "confirm your email"
     // follows (ADR 0090). From a copied link nothing shows that, so confirming goes as for any sign-up.
     if (cameByEmail(invitation.id, mail)) {
@@ -2397,9 +2387,9 @@ export async function acceptInvitation(
       .update(organizationInvitations)
       .set({ acceptedAt: now })
       .where(eq(organizationInvitations.id, invitation.id));
-    return { orgId: invitation.orgId, invitedBy: invitation.invitedByUserId, agents: opened };
+    return { orgId: invitation.orgId, invitedBy: invitation.invitedByUserId };
   });
-  forgetStarted(joined.orgId, joined.agents);
+  caches.channelMembers.deletePrefix(`${joined.orgId}:`);
   return joined;
 }
 
@@ -2565,7 +2555,7 @@ export async function inviteMany(
   await givableRoleIds(db, actor, orgId, [...new Set(asked.flatMap((i) => i.roleIds ?? []))]);
   const shared = (asked[0]?.roleIds ?? []).filter((id) => asked.every((i) => i.roleIds?.includes(id)));
   const channelIds = await invitableChannelIds(db, actorId, orgId, input.channelIds ?? [], shared);
-  const agentIds = await invitableAgentIds(db, actor, actorId, orgId, input.agentIds ?? [], shared);
+  const agentIds = await invitableAgentIds(db, orgId, input.agentIds ?? []);
   const rolesOf = new Map<string, string[]>();
   for (const i of asked) {
     const email = i.email.trim().toLowerCase();
@@ -2649,7 +2639,7 @@ export async function resendInvitation(
     role: existing.role,
     roleIds,
     channelIds: await stillInvitableChannelIds(db, actorId, orgId, existing.channelIds, roleIds),
-    agentIds: await stillInvitableAgentIds(db, actorId, orgId, existing.agentIds, roleIds),
+    agentIds: await stillInvitableAgentIds(db, orgId, existing.agentIds),
     invitedBy: actorId,
     ownersOk: can(actor, "manage_owners"),
     secret,

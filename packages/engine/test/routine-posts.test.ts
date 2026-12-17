@@ -5,7 +5,7 @@ import { addChannelMember, createAgent, drainOutbox, openDm, runRoutineNow } fro
 import { runAuthorityById } from "../src/authority";
 import { reachNote, reachOf } from "../src/reach";
 import { routineCreatorOf } from "../src/requester";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mutedOwner, setup } from "./fixtures";
 import { channelRoutine, messagesIn, notificationsOf, routineDeps } from "./routine-fixtures";
 
 /** ADR 0053 §4 (amended): a routine's message is the message; hand-off only when the agent must act there. */
@@ -261,12 +261,10 @@ test("a routine's @ of an agent outside reaches nobody and its result says so; a
   );
   const gil = await opsInGeneral("gil");
   const bob = await addMember(f.db, f.org.id, "member", "bob");
-  await f.db
-    .update(schema.agents)
-    .set({ ownerUserId: bob.id, audienceMode: "owner", consultable: false })
-    .where(eq(schema.agents.id, gil.id));
-  const routine = await channelRoutine(f, { prompt: "Revise os chamados da noite.", access: "act" });
-  await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+  await f.db.update(schema.agents).set({ ownerUserId: bob.id }).where(eq(schema.agents.id, gil.id));
+  const lia = await mutedOwner(f, "lia");
+  const routine = await channelRoutine(f, { prompt: "Revise os chamados da noite.", access: "act" }, lia.id);
+  await runRoutineNow(routineDeps(f), lia.id, f.org.id, routine.id);
   await drainOutbox(f.db, f.handlers);
 
   const [posted] = await messagesIn(f, f.general.id);

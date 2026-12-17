@@ -5,11 +5,11 @@ import {
   addChannelMember,
   type Brain,
   bridgeToolsFor,
-  consultationOrigin,
   createAgent,
   createArtifact,
   createChannel,
   createJobHandlers,
+  createRole,
   drainOutbox,
   grantScopes,
   openDm,
@@ -17,11 +17,12 @@ import {
   runRoutineNow,
   STRETCH,
   STRETCH_REFUSAL,
+  setMemberRoles,
   stretchCardOf,
   updateRoutine,
 } from "../src";
 import { openRoutineRoom } from "../src/routine-room";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mutedOwner, setup } from "./fixtures";
 import { pairMachine, RUNNER } from "./machine-fixtures";
 import { briefs, channelRoutine, fire, messagesIn, minutesFromNow, routineDeps } from "./routine-fixtures";
 import { fakeGithub } from "./tool-fixtures";
@@ -238,23 +239,17 @@ test("a routine wakes only agents its creator can talk to", async () => {
     },
   });
   const iris = await agentIn(f, "Iris", "iris");
-  const bob = await addMember(f.db, f.org.id, "member", "bob");
-  // Iris works only with Bob, its owner.
-  await f.db
-    .update(schema.agents)
-    .set({ ownerUserId: bob.id, audienceMode: "owner", consultable: false })
-    .where(eq(schema.agents.id, iris.id));
-  const routine = await channelRoutine(f, { access: "act", prompt: "Cobre a Iris até o PR #42 ficar pronto." });
+  // Lia's roles talk to no agent: Dev is her own, Iris isn't.
+  const lia = await mutedOwner(f, "lia");
+  const routine = await channelRoutine(f, { access: "act", prompt: "Cobre a Iris até o PR #42 ficar pronto." }, lia.id);
   await fire(f, routine.id, new Date(Date.now() - 60_000));
   await drainOutbox(f.db, f.handlers);
-  expect(results[0]).toContain("@iris only works with some people");
+  expect(results[0]).toContain("doesn't let them call agents");
   expect((await runsOf(f)).filter((r) => r.agentId === iris.id)).toEqual([]);
 
-  // Bob lets Ana talk to Iris: her routine reaches it.
-  await f.db
-    .update(schema.agents)
-    .set({ audienceMode: "people", audienceUserIds: [f.owner.id] })
-    .where(eq(schema.agents.id, iris.id));
+  // Her roles talk to agents again: her routine reaches Iris.
+  const role = await createRole(f.db, f.owner.id, f.org.id, { name: "Equipe", permissions: ["talk_to_agents"] });
+  await setMemberRoles(f.db, f.owner.id, f.org.id, lia.id, [role.id]);
   await fire(f, routine.id, new Date());
   await drainOutbox(f.db, f.handlers);
   expect(results[1]).toContain("Handed to @iris");
@@ -297,60 +292,6 @@ test("a consulted agent's approval for a routine's question shows where the rout
   const card = (await messagesIn(f, f.general.id)).find((m) => m.meta.approvalId === approval?.id);
   expect(card).toMatchObject({ authorAgentId: iris.id, threadId: null });
   expect(github.executed).toEqual([]);
-});
-
-test("a routine's creator outside the consulted agent's audience: its approval stays with the agents, not where the routine reports", async () => {
-  const github = fakeGithub();
-  f = await setup({
-    handOff: true,
-    askAgent: true,
-    toolSources: [github.source],
-    reply: (req) => {
-      if (req.outputSchema) return NO_ROUTE;
-      if (isRoutine(req))
-        return routineTurn(
-          req,
-          [{ name: "ask_agent", input: { agent: "@iris", question: "Pode fechar o PR #42?" } }],
-          "Pedi à Iris.",
-        );
-      return seen(req).includes("tool_result")
-        ? { chunks: ["Fechado."] }
-        : {
-            chunks: [],
-            toolUses: [
-              {
-                name: "github_close_pr",
-                input: {
-                  repo: "acme/app",
-                  pr: 42,
-                  why: "The PR #42 was replaced by #57: closing it keeps the queue honest.",
-                },
-              },
-            ],
-          };
-    },
-  });
-  const iris = await agentIn(f, "Iris", "iris");
-  // Iris answers only its owner; other agents may consult it (the default).
-  await f.db
-    .update(schema.agents)
-    .set({ audienceMode: "owner", ownerUserId: f.owner.id })
-    .where(eq(schema.agents.id, iris.id));
-  await grantScopes(f.db, f.org.id, iris.id, [{ connectionId: null, scope: "github:pr.write" }]);
-  const lia = await addMember(f.db, f.org.id, "member", "lia");
-  await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, userId: lia.id });
-  // Her own agent runs the routine.
-  await f.db.update(schema.agents).set({ ownerUserId: lia.id }).where(eq(schema.agents.id, f.agent.id));
-  const routine = await channelRoutine(f, { access: "act", prompt: "Cuide da fila de PRs." }, lia.id);
-  await runRoutineNow(routineDeps(f), lia.id, f.org.id, routine.id);
-  await drainOutbox(f.db, f.handlers);
-
-  const [approval] = await f.db.select().from(schema.approvals);
-  expect(approval).toMatchObject({ agentId: iris.id, status: "pending" });
-  expect(approval?.channelId).not.toBe(f.general.id);
-  expect((await messagesIn(f, f.general.id)).some((m) => m.authorAgentId === iris.id)).toBe(false);
-  const [run] = (await runsOf(f)).filter((r) => r.agentId === iris.id);
-  expect(await consultationOrigin(f.db, f.org.id, run?.id ?? "")).toBeNull();
 });
 
 /** Iris and Dev hand the work back to each other forever. */

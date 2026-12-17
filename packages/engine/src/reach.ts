@@ -1,21 +1,18 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gt, inArray, isNull, schema, sql } from "@dougbot/db";
-import { type AiStatusDeps, agentAiState } from "./ai-status";
-import { canTalkTo, speakerFor, viaAgent } from "./audience";
+import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { fedByRoutine, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
-import { chainOfRun, NOTE_DEDUPE_MS, sendNote } from "./consultations";
-import { publishChannelEvent, publishMessageCreated } from "./events";
+import { publishMessageCreated } from "./events";
 import { getMessage, type Message, messageView } from "./messages";
 import { notifyAgentUnreached } from "./notification-producers";
 import { routineCreatorOf } from "./requester";
 import type { RoutineBrief } from "./routine-brief";
 
-const { agents, agentConsultations, channels, messages, routingDecisions } = schema;
+const { agents, messages, routingDecisions } = schema;
 
 /**
  * Why an agent's mention didn't wake the agent it names, the one vocabulary every skip uses (`routing_decisions.reason`,
  * `meta.reach`): `not_in_channel`, on messages from before an agent's @ stopped reaching outsiders (a passing name woke them);
- * `audience`, the person behind the message can't talk to it (consulted as a note instead, when it takes consultations);
+ * `audience`, the roles of the person behind the message talk to no agent (`canTalkTo`);
  * `routine_creator_reach`, a routine is behind it and
  * its creator's reach (a routine's) doesn't take it there.
  */
@@ -23,9 +20,9 @@ export type ReachReason = "not_in_channel" | "audience" | "routine_creator_reach
 
 /**
  * One agent a message named and didn't wake as a mention (`meta.reach`), what the people there read under it.
- * `consultationId`: delivered as a hand-off note to its private DM (`audience`, when it takes consultations for people
- * outside its audience: it answers the agent, never them). `outside`: old messages, also not a member there. `userId`: whose reach fell short (the person behind it, or the routine's creator), so the agent's owner
- * can let them in. A routine behind it: its id, name, creator and access.
+ * `consultationId`: delivered as a hand-off note to its private DM, on messages from before every agent answered the
+ * whole team (docs/adr/doug-0201-agents-answer-the-whole-team.md). `outside`: old messages, also not a member there.
+ * `userId`: whose reach fell short (the person behind it, or the routine's creator). A routine behind it: its id, name, creator and access.
  */
 export interface ReachEntry {
   agentId: string;
@@ -72,8 +69,8 @@ export function reachNote(entries: ReachEntry[]): string {
         return `[Not delivered]: @${e.handle} isn't in this private conversation, so your mention wasn't forwarded (what's said here stays here). If it needs something, hand it with tell_agent in a note you write yourself, with only what it may know.`;
       const why =
         e.reason === "routine_creator_reach"
-          ? "it only works with some people, and the person who set up the routine behind this isn't one of them"
-          : "it only works with some people, and the person you are helping isn't one of them";
+          ? "the role of the person who set up the routine behind this doesn't let them call agents"
+          : "the role of the person you are helping doesn't let them call agents";
       return `[Not delivered]: @${e.handle} wasn't called: ${why}. The people here can see that; don't mention it again for this, say what you need from it instead.`;
     })
     .join("\n");
@@ -94,13 +91,12 @@ export async function reachOfMessage(db: Database, message: Pick<Message, "orgId
 
 /**
  * For an agent's message once its mentions were dispatched: `blocked`, members its mention didn't wake for who is
- * behind it, are told under it, or go as a hand-off note (`sendNote`, as `tell_agent`) when they take consultations.
- * Each one is written on the message (`meta.reach`, the line under it, and the author's next context), in
+ * behind it, are told under it. Each one is written on the message (`meta.reach`, the line under it, and the author's next context), in
  * `routing_decisions`, and, when a routine's creator couldn't reach an agent, told to that agent's owner. An agent @named
  * outside the conversation isn't here: that @ reaches nobody, and `unreachedNote` tells the author so.
  */
 export async function settleReach(
-  deps: { db: Database; pubsub?: PubSub } & Partial<Pick<AiStatusDeps, "gateway" | "machines">>,
+  deps: { db: Database; pubsub?: PubSub },
   message: Message,
   input: { blocked: string[] },
 ): Promise<ReachEntry[]> {
@@ -108,119 +104,23 @@ export async function settleReach(
   const ids = [...new Set(input.blocked)];
   if (ids.length === 0) return [];
   const rows = await db
-    .select()
+    .select({ id: agents.id, handle: agents.handle })
     .from(agents)
     .where(and(eq(agents.orgId, message.orgId), inArray(agents.id, ids), isNull(agents.archivedAt)));
   const { person, routine } = await reachOfMessage(db, message);
-  const talks = await speakerFor(db, message.orgId, person);
   const blockedReason: ReachReason = routine ? "routine_creator_reach" : "audience";
   const routineRef = routine
     ? { id: routine.routineId, name: routine.name, creatorUserId: routine.creatorUserId, access: routine.access }
     : undefined;
-  const blockedOf = (a: { id: string; handle: string }): ReachEntry => ({
-    agentId: a.id,
-    handle: a.handle,
-    reason: blockedReason,
-    ...(person ? { userId: person } : {}),
-    ...(routineRef ? { routine: routineRef } : {}),
-  });
-  const entries: ReachEntry[] = [];
-  // A member that takes consultations is asked privately instead: it answers the agent, never the person here.
-  const consulted = viaAgent(talks);
-  const consultedOnly = (r: (typeof rows)[number]) =>
-    !!person && !canTalkTo(r, person, talks) && canTalkTo(r, person, consulted);
-  for (const a of rows.filter((r) => !consultedOnly(r))) entries.push(blockedOf(a));
-  const asked = rows.filter(consultedOnly);
-  if (asked.length > 0) {
-    const [where] = await db
-      .select({ name: channels.name, kind: channels.kind })
-      .from(channels)
-      .where(and(eq(channels.orgId, message.orgId), eq(channels.id, message.channelId)));
-    const [author] = message.authorAgentId
-      ? await db.select({ handle: agents.handle }).from(agents).where(eq(agents.id, message.authorAgentId))
-      : [];
-    // A routine's own message speaks for the routine's run that posted it.
-    const runId = message.agentRunId ?? (await routinePostRun(db, message));
-    const chain = runId ? [...(await chainOfRun(db, message.orgId, runId)), message.authorAgentId as string] : [];
-    const place = where?.kind === "channel" ? `#${where.name}` : "a conversation";
-    for (const a of asked) {
-      // A routine reaches only its creator's agents.
-      const may = !!runId && !!message.authorAgentId && !chain.includes(a.id) && canTalkTo(a, person, consulted);
-      if (!may) {
-        entries.push(blockedOf(a));
-        continue;
-      }
-      if (
-        deps.gateway &&
-        (await agentAiState({ db, gateway: deps.gateway, machines: deps.machines }, a, undefined, person ?? undefined))
-          .state === "no_ai"
-      ) {
-        entries.push({ agentId: a.id, handle: a.handle, reason: blockedReason, noAi: true });
-        continue;
-      }
-      // Already handed to it by this run (its own tell_agent): that note is the delivery.
-      const [handed] = await db
-        .select({ id: agentConsultations.id })
-        .from(agentConsultations)
-        .where(
-          and(
-            eq(agentConsultations.orgId, message.orgId),
-            eq(agentConsultations.askerRunId, runId as string),
-            eq(agentConsultations.targetAgentId, a.id),
-          ),
-        )
-        .limit(1);
-      const fresh = handed
-        ? null
-        : await sendNote(db, {
-            orgId: message.orgId,
-            agentId: message.authorAgentId as string,
-            runId: runId as string,
-            hop: message.hop,
-            targetAgentId: a.id,
-            body: `[@${author?.handle ?? "an agent"} mentioned you in ${place} for someone you answer only through other agents, so it reaches you here: answer it, not them]\n\n${message.body}`,
-            chain,
-            fromMention: true,
-          });
-      // `sendNote` drops the same note sent to it within the hour: that earlier one is the delivery.
-      const [earlier] =
-        handed || fresh
-          ? []
-          : await db
-              .select({ id: agentConsultations.id })
-              .from(agentConsultations)
-              .where(
-                and(
-                  eq(agentConsultations.orgId, message.orgId),
-                  eq(agentConsultations.askerAgentId, message.authorAgentId as string),
-                  eq(agentConsultations.targetAgentId, a.id),
-                  eq(agentConsultations.kind, "note"),
-                  gt(agentConsultations.createdAt, new Date(Date.now() - NOTE_DEDUPE_MS)),
-                ),
-              )
-              .orderBy(desc(agentConsultations.createdAt))
-              .limit(1);
-      const sent = handed ? { consultationId: handed.id } : (fresh ?? (earlier && { consultationId: earlier.id }));
-      if (!sent) continue;
-      entries.push({
-        agentId: a.id,
-        handle: a.handle,
-        reason: blockedReason,
-        consultationId: sent.consultationId,
-      });
-      if (fresh && deps.pubsub && runId) {
-        await publishChannelEvent(deps.pubsub, {
-          type: "agent.consulting",
-          channelId: message.channelId,
-          threadId: message.threadId,
-          runId,
-          agentId: message.authorAgentId as string,
-          consultedAgentId: a.id,
-          kind: "note",
-        });
-      }
-    }
-  }
+  const entries = rows.map(
+    (a): ReachEntry => ({
+      agentId: a.id,
+      handle: a.handle,
+      reason: blockedReason,
+      ...(person ? { userId: person } : {}),
+      ...(routineRef ? { routine: routineRef } : {}),
+    }),
+  );
   if (entries.length === 0) return [];
   await recordReach(db, message, entries);
   await db
