@@ -71,6 +71,9 @@ export const RESET_KEEPS = [
   "vault_connections",
   "vault_items",
   "vault_uses",
+  // The signature a person saved to sign faster next time (docs/adr/doug-0171-draw-to-sign.md addendum 2026-12-17):
+  // theirs, kept like their Vault and removed with them.
+  "saved_signatures",
   "db_connections",
   "webhook_endpoints",
   "storage_configs",

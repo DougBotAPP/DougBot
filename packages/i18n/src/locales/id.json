@@ -9164,7 +9164,19 @@
       "pad": "Kotak tanda tangan",
       "placeholder": "Tanda tangan di sini",
       "clear": "Hapus",
-      "send": "Tanda tangani dan kirim"
+      "send": "Tanda tangani dan kirim",
+      "modeLabel": "Cara menandatangani",
+      "savedMode": "Tersimpan",
+      "drawMode": "Gambar",
+      "imageMode": "Pakai gambar",
+      "savedHint": "Ini tanda tangan yang kamu simpan untuk lain kali.",
+      "imageHint": "Unggah gambar tanda tanganmu di kertas putih. Latar belakangnya dihapus dan hanya coretannya yang tersisa.",
+      "chooseImage": "Pilih gambar",
+      "changeImage": "Ganti gambar",
+      "imagePreview": "Pratinjau tanda tangan",
+      "save": "Simpan tanda tangan ini untuk lain kali",
+      "removeSaved": "Hapus tanda tangan tersimpan",
+      "loading": "Memuat tanda tanganmu…"
     },
     "invite": {
       "title_other": "Undang {{count}} orang",
@@ -19123,6 +19135,8 @@
     },
     "signature": {
       "badDrawing": "Tanda tangan itu tidak terbaca. Gambar lagi.",
+      "badImage": "Gambar itu tidak menunjukkan tanda tangan yang jelas. Kirim foto yang tajam, di kertas putih.",
+      "imageTooBig": "Gambar maksimal 5 MB.",
       "fileGone": "File itu sudah tidak ada di sini.",
       "fileUnreadable": "Tanda tangan tidak bisa ditempatkan di file itu."
     },

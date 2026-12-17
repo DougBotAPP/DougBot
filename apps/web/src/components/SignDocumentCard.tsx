@@ -1,6 +1,11 @@
 import type { Message } from "@dougbot/client";
-import { cacheMessageMeta } from "@dougbot/client";
-import { type SignatureRequest, type SignDocumentCard, signDocumentState } from "@dougbot/client/lib/action-cards";
+import { cacheMessageMeta, keys } from "@dougbot/client";
+import {
+  type SavedSignature,
+  type SignatureRequest,
+  type SignDocumentCard,
+  signDocumentState,
+} from "@dougbot/client/lib/action-cards";
 import { errorText } from "@dougbot/client/lib/errors";
 import {
   addPoint,
@@ -10,12 +15,13 @@ import {
   type PadPoint,
   type PadStroke,
   pngBase64,
+  SIGNATURE_IMAGE_MAX_BYTES,
   SIGNATURE_INK,
   SIGNATURE_PEN,
   strokePath,
 } from "@dougbot/client/lib/signature-pad";
-import { Button, Dialog, DialogBody, DialogFooter, EventPillAction } from "@dougbot/ui";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button, Checkbox, Dialog, DialogBody, DialogFooter, EventPillAction, Segmented } from "@dougbot/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,8 +34,9 @@ import "./sign-document.css";
 
 /**
  * "Assinar" (`request_signature`, docs/adr/doug-0171-draw-to-sign.md) as a waiting pill: for the person it was asked
- * of, Assinar opens the white box and Não assinar answers no; anyone else reads whose signature it waits on. Once
- * signed it opens the signed PDF the server saved in the conversation's files; declined and expired say so.
+ * of, Assinar opens the white box, where they draw, upload a picture turned into clean ink or use their saved
+ * signature, and Não assinar answers no; anyone else reads whose signature it waits on. Once signed it opens the
+ * signed PDF the server saved in the conversation's files; declined and expired say so.
  */
 export function SignDocumentCardView({ message, card }: { message: Message; card: SignDocumentCard }) {
   const { t } = useTranslation();
@@ -44,6 +51,11 @@ export function SignDocumentCardView({ message, card }: { message: Message; card
   const state = passed && card.request.state === "waiting" ? "expired" : signDocumentState(card, me.user.id);
   const name = card.request.file.title;
   const title = t("actionCard.sign_document.title", { name });
+  const saved = useQuery({
+    queryKey: keys.savedSignature(org.id),
+    queryFn: () => api.signatures.saved(org.id),
+    enabled: state === "open",
+  });
   // The card turns as soon as the server answers: the event that says the same may come a moment later.
   const turned = (request: SignatureRequest) =>
     cacheMessageMeta(qc, org.id, message.channelId, message.id, (meta) => {
@@ -128,6 +140,8 @@ export function SignDocumentCardView({ message, card }: { message: Message; card
           open={drawing}
           title={title}
           requestId={card.request.id}
+          saved={saved.data ?? null}
+          savedLoading={saved.isPending}
           onClose={() => setDrawing(false)}
           onSigned={(request) => {
             turned(request);
@@ -139,56 +153,227 @@ export function SignDocumentCardView({ message, card }: { message: Message; card
   );
 }
 
-/** The white box: Limpar starts over, Assinar e enviar sends the drawing cut to its ink. */
+type SignMode = "saved" | "draw" | "image";
+
+/** The white box, a picture turned into ink, or the signature saved for next time; one send places it on the file. */
 function SignatureDialog({
   open,
   title,
   requestId,
+  saved,
+  savedLoading,
   onClose,
   onSigned,
 }: {
   open: boolean;
   title: string;
   requestId: string;
+  saved: SavedSignature | null;
+  savedLoading: boolean;
   onClose: () => void;
   onSigned: (request: SignatureRequest) => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
+  const qc = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const [chosen, setChosen] = useState<SignMode | null>(null);
   const [strokes, setStrokes] = useState<PadStroke[]>([]);
+  const [prepared, setPrepared] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [saveChecked, setSaveChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mode: SignMode = chosen === "saved" && !saved ? "draw" : (chosen ?? (saved ? "saved" : "draw"));
+  const loading = savedLoading && chosen === null;
   const sign = useMutation({
     meta: { silent: true },
-    mutationFn: (png: string) =>
+    mutationFn: (input: { png: string; save?: boolean }) =>
       api.signatures.sign(org.id, requestId, {
-        png,
+        ...input,
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
     onMutate: () => setError(null),
-    onSuccess: (request) => {
+    onSuccess: (request, sent) => {
+      if (sent.save) void qc.invalidateQueries({ queryKey: keys.savedSignature(org.id) });
       setStrokes([]);
+      setPrepared(null);
       onSigned(request);
     },
     onError: (err) => setError(errorText(t, err)),
   });
-  const ready = hasSignature(strokes);
-  const send = () => {
-    const png = signaturePng(strokes);
-    if (png) sign.mutate(png);
+  const removeSaved = useMutation({
+    meta: { silent: true },
+    mutationFn: () => api.signatures.removeSaved(org.id),
+    onMutate: () => setError(null),
+    onSuccess: () => {
+      setChosen("draw");
+      void qc.invalidateQueries({ queryKey: keys.savedSignature(org.id) });
+    },
+    onError: (err) => setError(errorText(t, err)),
+  });
+  const busy = sign.isPending || preparing || removeSaved.isPending;
+  const ready =
+    !loading &&
+    ((mode === "saved" && Boolean(saved?.png)) ||
+      (mode === "draw" && hasSignature(strokes)) ||
+      (mode === "image" && Boolean(prepared)));
+  const description = loading
+    ? t("actionCard.sign_document.hint")
+    : mode === "saved"
+      ? t("actionCard.sign_document.savedHint")
+      : mode === "image"
+        ? t("actionCard.sign_document.imageHint")
+        : t("actionCard.sign_document.hint");
+
+  const chooseImage = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    if (file.type && !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setError(t("errors.signature.badImage"));
+      return;
+    }
+    if (file.size > SIGNATURE_IMAGE_MAX_BYTES) {
+      setError(t("errors.signature.imageTooBig"));
+      return;
+    }
+    setPreparing(true);
+    try {
+      const imageBase64 = await fileBase64(file);
+      const out = await api.signatures.prepareImage(org.id, { imageBase64 });
+      setPrepared(out.png);
+    } catch (err) {
+      setError(errorText(t, err));
+    } finally {
+      setPreparing(false);
+    }
   };
+  const clear = () => {
+    setError(null);
+    if (mode === "draw") setStrokes([]);
+    else if (mode === "image") setPrepared(null);
+  };
+  const send = () => {
+    if (!ready || busy) return;
+    if (mode === "saved") {
+      if (saved) sign.mutate({ png: saved.png });
+    } else if (mode === "image") {
+      if (prepared) sign.mutate({ png: prepared, save: saveChecked });
+    } else {
+      const png = signaturePng(strokes);
+      if (png) sign.mutate({ png, save: saveChecked });
+    }
+  };
+  const modes: { value: SignMode; label: string }[] = [
+    ...(saved ? [{ value: "saved" as const, label: t("actionCard.sign_document.savedMode") }] : []),
+    { value: "draw", label: t("actionCard.sign_document.drawMode") },
+    { value: "image", label: t("actionCard.sign_document.imageMode") },
+  ];
+
   return (
     <Dialog
       open={open}
-      onOpenChange={(o) => !o && !sign.isPending && onClose()}
+      onOpenChange={(o) => !o && !busy && onClose()}
       title={title}
-      description={t("actionCard.sign_document.hint")}
+      description={description}
       closeLabel={t("common.close")}
       width={560}
-      unsaved={strokes.length > 0}
+      unsaved={mode !== "saved" && (mode === "draw" ? strokes.length > 0 : prepared !== null)}
     >
       <DialogBody>
-        <SignaturePad strokes={strokes} onChange={setStrokes} disabled={sign.isPending} />
+        <input
+          ref={input}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="ac-visually-hidden"
+          tabIndex={-1}
+          aria-label={t("actionCard.sign_document.chooseImage")}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            void chooseImage(file);
+          }}
+        />
+        {loading ? (
+          <div className="sign-paper">
+            <span className="sign-paper__empty">{t("actionCard.sign_document.loading")}</span>
+          </div>
+        ) : (
+          <>
+            <Segmented
+              value={mode}
+              onValueChange={(value) => setChosen(value as SignMode)}
+              options={modes}
+              label={t("actionCard.sign_document.modeLabel")}
+              disabled={busy}
+            />
+            {mode === "saved" && saved ? (
+              <>
+                <div className="sign-paper">
+                  <img
+                    className="sign-paper__image"
+                    src={`data:image/png;base64,${saved.png}`}
+                    alt={t("actionCard.sign_document.imagePreview")}
+                  />
+                </div>
+                <div className="sign-card__saved-actions">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => removeSaved.mutate()}
+                    disabled={busy}
+                    loading={removeSaved.isPending}
+                  >
+                    {t("actionCard.sign_document.removeSaved")}
+                  </Button>
+                </div>
+              </>
+            ) : mode === "image" ? (
+              prepared ? (
+                <>
+                  <div className="sign-paper">
+                    <img
+                      className="sign-paper__image"
+                      src={`data:image/png;base64,${prepared}`}
+                      alt={t("actionCard.sign_document.imagePreview")}
+                    />
+                  </div>
+                  <div className="sign-card__saved-actions">
+                    <Button
+                      type="button"
+                      variant="default"
+                      onClick={() => input.current?.click()}
+                      disabled={sign.isPending}
+                      loading={preparing}
+                    >
+                      {t("actionCard.sign_document.changeImage")}
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <div className="sign-paper sign-paper--pick">
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={() => input.current?.click()}
+                    disabled={sign.isPending}
+                    loading={preparing}
+                  >
+                    {t("actionCard.sign_document.chooseImage")}
+                  </Button>
+                </div>
+              )
+            ) : (
+              <SignaturePad strokes={strokes} onChange={setStrokes} disabled={busy} />
+            )}
+            {mode !== "saved" && (
+              <label className="sign-card__save" htmlFor="signature-save">
+                <Checkbox id="signature-save" checked={saveChecked} onCheckedChange={setSaveChecked} disabled={busy} />
+                <span>{t("actionCard.sign_document.save")}</span>
+              </label>
+            )}
+          </>
+        )}
         {error && (
           <p className="sign-card__error" role="alert">
             {error}
@@ -196,15 +381,36 @@ function SignatureDialog({
         )}
       </DialogBody>
       <DialogFooter>
-        <Button type="button" onClick={() => setStrokes([])} disabled={strokes.length === 0 || sign.isPending}>
-          {t("actionCard.sign_document.clear")}
-        </Button>
-        <Button type="button" variant="primary" onClick={send} disabled={!ready} loading={sign.isPending}>
+        {!loading && mode !== "saved" && (
+          <Button type="button" onClick={clear} disabled={(mode === "draw" ? strokes.length === 0 : !prepared) || busy}>
+            {t("actionCard.sign_document.clear")}
+          </Button>
+        )}
+        <Button type="button" variant="primary" onClick={send} disabled={!ready || busy} loading={sign.isPending}>
           {t("actionCard.sign_document.send")}
         </Button>
       </DialogFooter>
     </Dialog>
   );
+}
+
+/** A file as base64 (its bytes, no data URL prefix): what `signatures.prepareImage` takes. */
+async function fileBase64(file: Blob): Promise<string> {
+  if (typeof file.arrayBuffer === "function") {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(binary);
+  }
+  const url = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  return url.slice(url.indexOf(",") + 1);
 }
 
 /** Pointer drawing on a canvas the size of its box, sharp on any screen. Mouse, pen and finger alike. */

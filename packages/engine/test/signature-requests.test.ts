@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { desc, eq, schema } from "@dougbot/db";
 import { writeDocument } from "@dougbot/live";
 import type { ModelRequest } from "@dougbot/providers";
 import {
@@ -10,8 +10,10 @@ import {
   drainOutbox,
   expireSignatureRequest,
   fileBytesOf,
+  getSavedSignature,
   type LiveDocs,
   postPersonMessage,
+  removeSavedSignature,
   signatureDate,
   signRequest,
   type ToolSource,
@@ -103,7 +105,7 @@ const cardOf = async () => {
 };
 
 const requestOf = async () => {
-  const [row] = await f.db.select().from(schema.signatureRequests);
+  const [row] = await f.db.select().from(schema.signatureRequests).orderBy(desc(schema.signatureRequests.id));
   if (!row) throw new Error("no request");
   return row;
 };
@@ -255,6 +257,43 @@ describe("request_signature", () => {
     ask = { file: sheet.id };
     await runOf("@dev para assinar a planilha");
     expect(await f.db.select().from(schema.signatureRequests)).toEqual([]);
+  });
+
+  test("save keeps the signature for the next card, only for its person, and they can remove it", async () => {
+    const file = await pdfFile();
+    ask = { file: file.id };
+    await runOf("@dev para assinar de novo");
+    const request = await requestOf();
+    expect(await getSavedSignature(f.db, f.org.id, f.owner.id)).toBeNull();
+    await signRequest(deps(), {
+      orgId: f.org.id,
+      userId: f.owner.id,
+      requestId: request.id,
+      png: drawing(),
+      save: true,
+    });
+    const saved = await getSavedSignature(f.db, f.org.id, f.owner.id);
+    expect(saved?.png).toBe(Buffer.from(drawing()).toString("base64"));
+    expect(Number.isNaN(Date.parse(saved?.updatedAt ?? ""))).toBe(false);
+    // Someone else in the workspace has no saved signature of their own.
+    const other = await addMember(f.db, f.org.id, "member");
+    expect(await getSavedSignature(f.db, f.org.id, other.id)).toBeNull();
+    // A non-member can't read one, even if they carry a session from elsewhere.
+    await expect(getSavedSignature(f.db, f.org.id, "u-outsider")).rejects.toThrow();
+    // The next card signs with the saved drawing, and saving is not needed again.
+    const later = await pdfFile();
+    ask = { file: later.id };
+    await runOf("@dev para assinar esse também");
+    const next = await requestOf();
+    const signed = await signRequest(deps(), {
+      orgId: f.org.id,
+      userId: f.owner.id,
+      requestId: next.id,
+      png: new Uint8Array(Buffer.from(saved?.png ?? "", "base64")),
+    });
+    expect(signed).toMatchObject({ state: "signed", signedFile: { title: "Contrato (assinado)" } });
+    await removeSavedSignature(f.db, f.org.id, f.owner.id);
+    expect(await getSavedSignature(f.db, f.org.id, f.owner.id)).toBeNull();
   });
 });
 

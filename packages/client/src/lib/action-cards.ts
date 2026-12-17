@@ -185,6 +185,13 @@ export interface SignatureRequest {
   until: string;
 }
 
+/** A person's own signature saved in a workspace (docs/adr/doug-0171-draw-to-sign.md addendum 2026-12-17). */
+export interface SavedSignature {
+  /** Clean ink PNG, base64 (no data URL prefix). */
+  png: string;
+  updatedAt: string;
+}
+
 const SIGNATURE_STATES = new Set(["waiting", "signed", "declined", "expired"]);
 
 function signatureRequestOf(raw: unknown): SignatureRequest | null {

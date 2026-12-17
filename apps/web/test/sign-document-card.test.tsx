@@ -99,14 +99,87 @@ describe("an agent's Sign card (docs/adr/doug-0171-draw-to-sign.md)", () => {
       fireEvent.pointerUp(pad, { pointerId: 1 });
     });
     expect(send.disabled).toBe(false);
+    await click(within(box).getByRole("checkbox", { name: "Salvar esta assinatura para as próximas vezes" }));
     await click(send);
-    expect(state.calls.some((c) => c.method === "signatures.sign" && c.args[1] === "sig-1" && c.args[2] === true)).toBe(
-      true,
-    );
+    expect(
+      state.calls.some(
+        (c) =>
+          c.method === "signatures.sign" &&
+          c.args[1] === "sig-1" &&
+          c.args[2] === true &&
+          c.args[3] === true &&
+          c.args[4] === "iVBORw0KGgo=",
+      ),
+    ).toBe(true);
+    expect(state.savedSignature?.png).toBe("iVBORw0KGgo=");
     expect(screen().queryByRole("dialog", { name: "Assinar Contrato.pdf" })).toBeNull();
     const done = cardRow();
     expect(done.textContent).toContain("Assinado");
     expect(within(done).getByRole("button", { name: "Abrir" })).toBeTruthy();
+  });
+
+  test("an uploaded picture is turned into ink, previewed, and saved when asked", async () => {
+    const state = seedState();
+    state.preparedSignaturePng = "cHJlcGFyYWRh";
+    state.messages.push(card("u-walter"));
+    await open(state);
+    await click(within(cardRow()).getByRole("button", { name: "Assinar" }));
+    const box = screen().getByRole("dialog", { name: "Assinar Contrato.pdf" });
+    await click(within(box).getByRole("radio", { name: "Usar imagem" }));
+    const input = box.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(input.accept).toBe("image/png,image/jpeg,image/webp");
+    const file = new File([new Uint8Array([137, 80, 78, 71])], "assinatura.png", { type: "image/png" });
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+    await settle(6);
+    expect(state.calls.some((c) => c.method === "signatures.prepareImage")).toBe(true);
+    const preview = within(box).getByRole("img", { name: "Prévia da assinatura" });
+    expect(preview.getAttribute("src")).toBe("data:image/png;base64,cHJlcGFyYWRh");
+    const send = within(box).getByRole("button", { name: "Assinar e enviar" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    await click(send);
+    expect(state.calls.some((c) => c.method === "signatures.sign" && c.args[4] === "cHJlcGFyYWRh")).toBe(true);
+    expect(state.calls.some((c) => c.method === "signatures.sign" && c.args[3] === true)).toBe(false);
+  });
+
+  test("a saved signature signs in one more click, without saving it again", async () => {
+    const state = seedState();
+    state.savedSignature = { png: "c2F2ZWQ=", updatedAt: new Date().toISOString() };
+    state.messages.push(card("u-walter"));
+    await open(state);
+    await click(within(cardRow()).getByRole("button", { name: "Assinar" }));
+    const box = screen().getByRole("dialog", { name: "Assinar Contrato.pdf" });
+    expect(within(box).getByRole("radio", { name: "Salva" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(box).getByRole("img", { name: "Prévia da assinatura" }).getAttribute("src")).toBe(
+      "data:image/png;base64,c2F2ZWQ=",
+    );
+    expect(within(box).queryByRole("checkbox")).toBeNull();
+    const send = within(box).getByRole("button", { name: "Assinar e enviar" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    await click(send);
+    expect(
+      state.calls.some(
+        (c) => c.method === "signatures.sign" && c.args[2] === true && c.args[3] === false && c.args[4] === "c2F2ZWQ=",
+      ),
+    ).toBe(true);
+    expect(cardRow().textContent).toContain("Assinado");
+  });
+
+  test("removing the saved signature forgets it and goes back to drawing", async () => {
+    const state = seedState();
+    state.savedSignature = { png: "c2F2ZWQ=", updatedAt: new Date().toISOString() };
+    state.messages.push(card("u-walter"));
+    await open(state);
+    await click(within(cardRow()).getByRole("button", { name: "Assinar" }));
+    let box = screen().getByRole("dialog", { name: "Assinar Contrato.pdf" });
+    await click(within(box).getByRole("button", { name: "Remover assinatura salva" }));
+    await settle(6);
+    expect(state.calls.some((c) => c.method === "signatures.removeSaved" && c.args[0] === ORG_ID)).toBe(true);
+    box = screen().getByRole("dialog", { name: "Assinar Contrato.pdf" });
+    expect(within(box).queryByRole("radio", { name: "Salva" })).toBeNull();
+    expect(within(box).getByRole("radio", { name: "Desenhar" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(box).getByRole("img", { name: "Caixa de assinatura" })).toBeTruthy();
   });
 
   test("Não assinar answers no; someone else's card reads whose signature it waits on, with no buttons", async () => {

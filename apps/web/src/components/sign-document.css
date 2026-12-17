@@ -45,3 +45,37 @@
   margin: var(--space-2) 0 0;
   color: var(--danger);
 }
+/* The saved or uploaded signature on white paper (docs/adr/doug-0171-draw-to-sign.md addendum 2026-12-17). */
+.sign-paper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  min-height: 160px;
+  border-radius: var(--radius-lg);
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(23, 23, 22, 0.14);
+  overflow: hidden;
+}
+.sign-paper__image {
+  max-width: 82%;
+  max-height: 72%;
+  object-fit: contain;
+}
+.sign-paper__empty {
+  color: #6b6b66;
+  font-size: var(--text-sm, 13px);
+}
+.sign-card__saved-actions {
+  display: flex;
+  justify-content: flex-start;
+}
+.sign-card__save {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-size: var(--text-sm, 14px);
+  cursor: pointer;
+}

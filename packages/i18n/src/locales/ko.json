@@ -9084,7 +9084,19 @@
       "pad": "서명 칸",
       "placeholder": "여기에 서명",
       "clear": "지우기",
-      "send": "서명하고 보내기"
+      "send": "서명하고 보내기",
+      "modeLabel": "서명 방법",
+      "savedMode": "저장됨",
+      "drawMode": "그리기",
+      "imageMode": "이미지 사용",
+      "savedHint": "다음에 쓰려고 저장한 서명입니다.",
+      "imageHint": "흰 종이에 쓴 서명 이미지를 올려 주세요. 배경은 지워지고 획만 남습니다.",
+      "chooseImage": "이미지 선택",
+      "changeImage": "이미지 변경",
+      "imagePreview": "서명 미리보기",
+      "save": "이 서명을 다음을 위해 저장",
+      "removeSaved": "저장한 서명 삭제",
+      "loading": "서명을 불러오는 중…"
     },
     "invite": {
       "title_other": "{{count}}명 초대",
@@ -19018,6 +19030,8 @@
     },
     "signature": {
       "badDrawing": "서명을 읽을 수 없어요. 다시 그려 주세요.",
+      "badImage": "이 이미지에서 뚜렷한 서명을 찾을 수 없습니다. 흰 종이에 쓴 선명한 사진을 보내 주세요.",
+      "imageTooBig": "이미지는 5MB까지입니다.",
       "fileGone": "그 파일은 더 이상 여기 없어요.",
       "fileUnreadable": "그 파일에 서명을 넣을 수 없었어요."
     },

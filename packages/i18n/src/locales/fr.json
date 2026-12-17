@@ -9850,7 +9850,19 @@
       "pad": "Cadre de signature",
       "placeholder": "Signez ici",
       "clear": "Effacer",
-      "send": "Signer et envoyer"
+      "send": "Signer et envoyer",
+      "modeLabel": "Comment signer",
+      "savedMode": "Enregistrée",
+      "drawMode": "Dessiner",
+      "imageMode": "Utiliser une image",
+      "savedHint": "Voici la signature que vous avez enregistrée pour la prochaine fois.",
+      "imageHint": "Envoyez une image de votre signature sur papier blanc. Le fond est retiré et seul le trait reste.",
+      "chooseImage": "Choisir une image",
+      "changeImage": "Changer d'image",
+      "imagePreview": "Aperçu de la signature",
+      "save": "Enregistrer cette signature pour la prochaine fois",
+      "removeSaved": "Supprimer la signature enregistrée",
+      "loading": "Chargement de votre signature…"
     },
     "invite": {
       "title_one": "Inviter {{count}} personne",
@@ -20278,6 +20290,8 @@
     },
     "signature": {
       "badDrawing": "Cette signature n'a pas pu être lue. Dessinez-la à nouveau.",
+      "badImage": "Cette image ne montre pas de signature lisible. Envoyez une photo nette, sur papier blanc.",
+      "imageTooBig": "L'image peut peser jusqu'à 5 Mo.",
       "fileGone": "Ce fichier n'est plus là.",
       "fileUnreadable": "La signature n'a pas pu être placée sur ce fichier."
     },

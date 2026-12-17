@@ -1388,6 +1388,14 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "signature_requests_org_id_state_index" ON "signature_requests" ("org_id", "state")`,
   `CREATE INDEX IF NOT EXISTS "signature_requests_run_id_index" ON "signature_requests" ("run_id")`,
+  // A person's own signature kept to sign faster next time (docs/adr/doug-0171-draw-to-sign.md addendum 2026-12-17).
+  `CREATE TABLE IF NOT EXISTS "saved_signatures" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE cascade,
+    "png" text NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+    PRIMARY KEY ("org_id", "user_id")
+  )`,
   // When an agent said "Aprendi a fazer isso" about a skill (ADR 0120, addendum 2026-11-20): once per skill.
   `ALTER TABLE "skills" ADD COLUMN IF NOT EXISTS "learned_said_at" timestamp with time zone`,
   // Boards (Quadros, docs/adr/doug-0050-boards.md): a workspace's lists of cards (`schema/kanban.ts`).
