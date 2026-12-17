@@ -21,7 +21,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { type Agent, listAgents } from "../agents";
-import { audienceError, canTalkTo, listsAgentTo, speakerOf } from "../audience";
+import { canTalkTo, listsAgentTo, speakerOf, talkError } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { listChannels, requireChannelAccess } from "../channels";
@@ -753,7 +753,7 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
       await spendSend(deps, p);
       const agent = await resolveAgent(deps, p, args.agent);
       const membership = await getMembership(deps.db, p.userId, p.orgId);
-      if (!canTalkTo(agent, p.userId, speakerOf(membership))) throw await audienceError(deps.db, agent);
+      if (!canTalkTo(agent, p.userId, speakerOf(membership))) throw talkError(agent);
       let channelId: string;
       let body = args.message;
       if (args.channel_id) {

@@ -17,7 +17,7 @@ import {
   unicodeString,
   uuid,
 } from "../../ui/testing/prop";
-import { type AgentAudience, canTalkTo, type Speaker, widensAudience } from "../src/audience";
+import { canTalkTo, type Speaker } from "../src/audience";
 import { messageLink, namedMessageLink, namesOwnApp, setMessageLinkBase } from "../src/message-links";
 import { scrubSignIns } from "../src/tool-detail";
 import { actionHash, highRisk } from "../src/tools/gateway";
@@ -35,8 +35,8 @@ import { canonicalJson } from "../src/tools/json-schema";
  *   (`namedMessageLink` now writes a path of the app); and the own-app guard (`namesOwnApp`) must see through a
  *   `user@` and width forms of the dot, never read an email as the app, never take a loopback for it.
  * - The right hand's reply hid sign-ins, and scrubbing twice once mangled the note it had left (`scrubSignIns`).
- * - Who may talk to an agent (`canTalkTo`): its owner always, nobody whose roles forbid it, and a change that lets
- *   someone new in is always seen as one (`widensAudience`), so it is asked about and audited.
+ * - Who may talk to an agent (`canTalkTo`): its owner always, and anyone whose roles talk to agents, whatever its
+ *   stored audience says (docs/adr/doug-0201-agents-answer-the-whole-team.md).
  */
 
 afterAll(() => setMessageLinkBase("http://localhost:3000"));
@@ -314,42 +314,20 @@ describe("scrubSignIns", () => {
 
 const people = ["u1", "u2", "u3", "owner"];
 const roles = ["r1", "r2", "r3"];
-const audience: Arb<AgentAudience> = record({
-  mode: elements(["everyone", "people", "owner"] as const),
-  userIds: array(elements(people), { max: 3 }),
-  roleIds: array(elements(roles), { max: 2 }),
+const agent = record({
+  audienceMode: elements(["everyone", "people", "owner"] as const),
+  audienceUserIds: array(elements(people), { max: 3 }),
+  audienceRoleIds: array(elements(roles), { max: 2 }),
+  ownerUserId: elements<string | null>(["owner", null]),
 });
 const speaker: Arb<Speaker> = record({ talks: bool, roleIds: array(elements(roles), { max: 2 }) });
 
-const agentWith = (a: AgentAudience, owner: string | null) =>
-  ({
-    audienceMode: a.mode,
-    audienceUserIds: a.userIds,
-    audienceRoleIds: a.roleIds,
-    ownerUserId: owner,
-    consultable: false,
-    brain: null,
-  }) as unknown as Parameters<typeof canTalkTo>[0];
-
 describe("who may talk to an agent", () => {
-  test("its owner always; nobody whose roles forbid it; anyone new let in is a widening", () => {
+  test("its owner always; anyone else by their roles alone, whatever it stores", () => {
     forAll(
-      record({
-        from: audience,
-        to: audience,
-        owner: elements<string | null>(["owner", null]),
-        user: elements<string | null>([...people, null]),
-        person: speaker,
-      }),
-      ({ from, to, owner, user, person }) => {
-        const before = canTalkTo(agentWith(from, owner), user, person);
-        const after = canTalkTo(agentWith(to, owner), user, person);
-        if (user && user === owner) expect(after).toBe(true);
-        if (!person.talks && user !== owner) expect(after).toBe(false);
-        if (to.mode === "owner" && user !== owner) expect(after).toBe(false);
-        // Soundness of the audit: whoever is let in by the change makes it a widening.
-        if (after && !before) expect(widensAudience(from, to, owner)).toBe(true);
-        expect(widensAudience(from, from, owner)).toBe(false);
+      record({ agent, user: elements<string>(people), person: speaker }),
+      ({ agent, user, person }) => {
+        expect(canTalkTo(agent, user, person)).toBe(user === agent.ownerUserId || person.talks);
       },
       { runs: 600 },
     );

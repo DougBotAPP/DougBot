@@ -26,7 +26,6 @@ import {
   runMemoryReviewJob,
   SKILL_REVISION_TURN_LINE,
   saveSkillSuggestion,
-  setAgentAudience,
   setAgentEditors,
   setAgentPaused,
   setMemoryReviewSettings,
@@ -36,6 +35,7 @@ import {
   ValidationError,
 } from "../src";
 import { addMember, addUser, type Fixture, setup } from "./fixtures";
+import { storeAudience } from "./store-audience";
 
 let f: Fixture;
 afterEach(async () => {
@@ -478,7 +478,7 @@ describe("MemoryReview orchestrator, triggers, concurrency and skill modes", () 
     });
 
     // Private agent owned by `owner` (audience = owner only) + another agent owned by `owner`.
-    await setAgentAudience(f.db, f.owner.id, f.org.id, f.agent.id, { mode: "owner", userIds: [] });
+    await storeAudience(f.db, f.agent.id, { mode: "owner", userIds: [] });
     const otherAgent = await createAgent(
       f.db,
       f.owner.id,

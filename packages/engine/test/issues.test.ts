@@ -31,7 +31,7 @@ import {
   ValidationError,
   type WorkActor,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 import { runContext } from "./mail-fixtures";
 
 let f: Fixture;
@@ -279,10 +279,7 @@ describe("issues", () => {
     const channelsWithMessages = new Set((await f.db.select().from(schema.messages)).map((m) => m.channelId));
     expect([...channelsWithMessages]).toEqual([asked.conversation?.channelId ?? ""]);
     const bia = await addMember(f.db, f.org.id, "member", "Bia");
-    await f.db
-      .update(schema.agents)
-      .set({ audienceMode: "owner", ownerUserId: f.owner.id })
-      .where(eq(schema.agents.id, f.agent.id));
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     await expect(askAgentToImplement(deps, bia.id, f.org.id, issue.id, f.agent.id)).rejects.toBeInstanceOf(
       ForbiddenError,
     );

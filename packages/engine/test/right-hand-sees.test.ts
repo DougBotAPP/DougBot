@@ -27,7 +27,6 @@ import {
   rightHandPrompt,
   rulesForPerson,
   rulesForRun,
-  setAgentAudience,
   type ToolContext,
   type ToolSource,
   teamStatus,
@@ -35,6 +34,7 @@ import {
   updateOrgSettings,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
+import { storeAudience } from "./store-audience";
 
 let f: Fixture;
 afterEach(async () => {
@@ -639,7 +639,7 @@ describe("team_status", () => {
       { name: "Sigilo", handle: "sigilo", role: "Folha", instructions: "", credentialId: f.credential.id },
       { model: "claude-sonnet-5-5" },
     );
-    await setAgentAudience(f.db, f.owner.id, f.org.id, hidden.id, { mode: "owner", userIds: [], roleIds: [] });
+    await storeAudience(f.db, hidden.id, { mode: "owner", userIds: [], roleIds: [] });
     const secret = await createChannel(f.db, f.owner.id, f.org.id, { name: "fusao", visibility: "private" });
     await addChannelMember(f.db, f.owner.id, f.org.id, secret.id, { agentId: f.agent.id });
     const asked = await insertMessage(f.db, {
@@ -785,7 +785,7 @@ describe("team_status", () => {
         { name: `Oculto ${i}`, handle: `oculto${i}`, role: "x", instructions: "", credentialId: f.credential.id },
         { model: "claude-sonnet-5-5" },
       );
-      await setAgentAudience(f.db, f.owner.id, f.org.id, hidden.id, { mode: "owner", userIds: [], roleIds: [] });
+      await storeAudience(f.db, hidden.id, { mode: "owner", userIds: [], roleIds: [] });
     }
     const late = await createAgent(
       f.db,

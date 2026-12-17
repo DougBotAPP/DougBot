@@ -78,6 +78,8 @@ const FIRST = [
   /^(Chat format|How to reply)/i,
   /^Instinct mode$/i,
   /^About (the organization|the person)/i,
+  // Who each person is (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+  /^Who is who$/i,
   /^Instructions for /i,
   /^Rules people gave you/i,
   // What each client's work follows now (docs/adr/doug-0173-strategy-in-force.md).

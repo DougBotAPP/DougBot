@@ -15,9 +15,9 @@ import {
   revertMemoryCleanup,
   runMemoryReviewJob,
   SYSTEM_RULES_MAX_CHARS,
-  setAgentAudience,
 } from "@dougbot/engine";
 import { systemText } from "@dougbot/providers";
+import { storeAudience } from "../../../packages/engine/test/store-audience";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
@@ -398,7 +398,7 @@ test("Scenario 9 (Blocker a — Memory reviewer auth #157): ordinary member gets
   if (!ownerRow) throw new Error("owner missing");
 
   // Make agent private to owner so ordinary member only has channel read, not agent edit rights.
-  await setAgentAudience(t.db, ownerRow.id, orgId, agentId, { mode: "owner", userIds: [] });
+  await storeAudience(t.db, agentId, { mode: "owner", userIds: [] });
   const member = await joinByInvitation(t, owner, orgId, "member@example.com");
 
   const makeCard = (name: string) =>

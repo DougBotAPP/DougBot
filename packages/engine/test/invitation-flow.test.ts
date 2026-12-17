@@ -450,7 +450,7 @@ describe("email invitations (ADR 0090)", () => {
     const fromEmail = { secret: SECRET, proof: invitationMailProof(SECRET, rita.invitationId) };
     const ritaUser = { id: "u_rita", email: "rita@example.com" };
     const joined = await acceptInvitation(fx().db, ritaUser, rita.token, at(1), fromEmail);
-    expect(joined).toEqual({ orgId: fx().org.id, invitedBy: fx().owner.id, agents: [] });
+    expect(joined).toEqual({ orgId: fx().org.id, invitedBy: fx().owner.id });
     // In #produto too, and the address counts as confirmed: accepted from its email, the message reached that mailbox.
     const channels = await fx()
       .db.select({ channelId: schema.channelMembers.channelId })
@@ -780,112 +780,60 @@ describe("what an invitation gives (ADR 0184)", () => {
     return { lia, bruno, suporte, recrutamento };
   }
 
-  test("who may start someone with which agent: never past what the inviter may open, a mailbox or a plan", async () => {
-    const { lia, bruno, suporte } = await world();
-    const aberto = await agentWith("aberto", { mode: "everyone" });
-    const sup = await agentWith("sup", { mode: "people", roleIds: [suporte.id] });
-    const fin = await agentWith("fin", { mode: "people" }, lia.id);
+  test("an invitation starts someone with any agent of the workspace; one that is gone refuses it", async () => {
+    const { lia, bruno } = await world();
     const obra = await agentWith("obra", { mode: "people" }, fx().owner.id);
     const leitor = await agentWith("leitor", { mode: "people" }, fx().owner.id);
-    await mailboxOn(leitor.id, bruno.id);
-    const plano = await agentWith("plano", { mode: "owner" }, lia.id, true);
+    const box = await mailboxOn(leitor.id, bruno.id);
+    const plano = await agentWith("plano", { mode: "owner" }, fx().owner.id, true);
     const velho = await agentWith("velho", { mode: "everyone" });
     await fx().db.update(schema.agents).set({ archivedAt: NOW }).where(eq(schema.agents.id, velho.id));
     await ensureRightHand(fx().db, fx().org.id);
     const [lodi] = await fx().db.select().from(schema.agents).where(isNotNull(schema.agents.builtin));
-    const refused = (inviterId: string, agentIds: string[], roleIds: string[] = []) =>
-      inviteMany(fx().db, inviterId, fx().org.id, { emails: ["x@example.com"], agentIds, roleIds }, NOW).then(
+    const refused = (agentIds: string[]) =>
+      inviteMany(fx().db, lia.id, fx().org.id, { emails: ["x@example.com"], agentIds }, NOW).then(
         () => null,
         (e: { code: string; params?: unknown }) => ({ code: e.code, params: e.params }),
       );
-    const locked = (a: { id: string; name: string }) => ({
-      code: "invitation.agent",
-      params: { agentId: a.id, name: a.name, why: "locked" },
-    });
-
-    // Lia: one that talks to everyone, one limited to the cargo she gives, and her own restricted one. The right hand
-    // is everyone's: it is left out, not refused.
+    // The right hand is everyone's: it is left out, not refused.
     const sent = await invite(lia.id, "nina@example.com", {
-      roleIds: [suporte.id],
-      agentIds: [aberto.id, sup.id, fin.id, lodi?.id ?? ""],
+      agentIds: [obra.id, leitor.id, plano.id, lodi?.id ?? ""],
     });
     const [row] = await fx()
       .db.select()
       .from(schema.organizationInvitations)
       .where(eq(schema.organizationInvitations.id, sent.invitationId));
-    expect(row?.agentIds).toEqual([aberto.id, sup.id, fin.id]);
-    // Someone else's restricted agent, or the cargo's agent without giving the cargo: only who may open it.
-    expect(await refused(lia.id, [obra.id])).toEqual(locked(obra));
-    expect(await refused(lia.id, [sup.id])).toEqual(locked(sup));
-    // A mailbox someone else gave it, or a plan kept for its owner: nobody picks it here, its owner included.
-    expect(await refused(fx().owner.id, [leitor.id])).toEqual(locked(leitor));
-    expect(await refused(lia.id, [plano.id])).toEqual(locked(plano));
+    expect(row?.agentIds).toEqual([obra.id, leitor.id, plano.id]);
     // Gone: archived, or never this workspace's.
     const unknown = crypto.randomUUID();
-    expect(await refused(fx().owner.id, [velho.id])).toEqual({
+    const gone = (agentId: string, name: string | null) => ({
       code: "invitation.agent",
-      params: { agentId: velho.id, name: "Velho", why: "gone" },
+      params: { agentId, name, why: "gone" },
     });
-    expect(await refused(fx().owner.id, [unknown])).toEqual({
-      code: "invitation.agent",
-      params: { agentId: unknown, name: null, why: "gone" },
-    });
-    // Who manages agents opens any restricted one that holds nothing of someone else's.
-    expect(await refused(fx().owner.id, [obra.id, fin.id])).toBeNull();
-  });
+    expect(await refused([velho.id])).toEqual(gone(velho.id, "Velho"));
+    expect(await refused([unknown])).toEqual(gone(unknown, null));
 
-  test("accepting starts them with the agents: a restricted one opens to them, all pinned, audited", async () => {
-    const { lia, suporte } = await world();
-    const aberto = await agentWith("aberto", { mode: "everyone" });
-    const sup = await agentWith("sup", { mode: "people", roleIds: [suporte.id] });
-    const fin = await agentWith("fin", { mode: "owner" }, lia.id);
-    const sent = await invite(lia.id, "nina@example.com", {
-      roleIds: [suporte.id],
-      agentIds: [fin.id, aberto.id, sup.id],
-    });
-    const { id: nina, joined } = await joinAs("nina@example.com", sent.token);
-    expect(joined.agents).toEqual([fin.id]);
-    // Fin, Lia's, starts answering Nina; the others already did, one through the cargo.
-    expect(await agentRow(fin.id)).toMatchObject({
-      audienceMode: "people",
-      audienceUserIds: [nina],
-      audienceRoleIds: [],
-    });
-    expect(await agentRow(sup.id)).toMatchObject({ audienceUserIds: [], audienceRoleIds: [suporte.id] });
-    expect((await agentRow(aberto.id))?.audienceMode).toBe("everyone");
-    const [audit] = await fx()
-      .db.select()
-      .from(schema.auditLog)
-      .where(and(eq(schema.auditLog.action, "agent.audience_changed"), eq(schema.auditLog.targetId, fin.id)));
-    expect(audit).toMatchObject({ actorId: lia.id, details: { via: "invitation" } });
-    // On top of their list, in the invitation's order.
-    expect(await pinsOf(nina)).toEqual([fin.id, aberto.id, sup.id]);
-  });
-
-  test("at accept, only what the inviter may still give: an agent given a mailbox since, or no longer theirs, stays shut", async () => {
-    const { lia, bruno } = await world();
-    const fin = await agentWith("fin", { mode: "people" }, lia.id);
-    const obra = await agentWith("obra", { mode: "people" }, lia.id);
-    const agents = [
-      fin.id,
-      obra.id,
-      ...(await Promise.all(["a", "b", "c", "d"].map((h) => agentWith(`open${h}`, { mode: "everyone" })))).map(
-        (a) => a.id,
-      ),
-    ];
-    const sent = await invite(lia.id, "nina@example.com", { agentIds: agents });
-    // Bruno gives Fin his mailbox, and Obra changes hands, before Nina accepts.
-    const box = await mailboxOn(fin.id, bruno.id);
-    await fx().db.update(schema.agents).set({ ownerUserId: bruno.id }).where(eq(schema.agents.id, obra.id));
-    const { id: nina, joined } = await joinAs("nina@example.com", sent.token);
-    expect(joined.agents).toEqual([]);
-    expect((await agentRow(fin.id))?.audienceUserIds).toEqual([]);
-    expect((await agentRow(obra.id))?.audienceUserIds).toEqual([]);
-    // Fin keeps Bruno's mailbox: a mailbox is never taken unasked.
+    // Joining pins them and changes nothing of theirs: a mailbox given to one stays given.
+    const { id: nina } = await joinAs("nina@example.com", sent.token);
+    expect(await pinsOf(nina)).toEqual([obra.id, leitor.id, plano.id]);
+    expect(await agentRow(plano.id)).toMatchObject({ audienceMode: "owner", audienceUserIds: [] });
     const scopes = await fx().db.select().from(schema.agentScopes).where(eq(schema.agentScopes.connectionId, box.id));
     expect(scopes).toHaveLength(1);
-    // The four that talk to everyone are pinned, at most five.
-    expect(await pinsOf(nina)).toEqual(agents.slice(2));
+  });
+
+  test("at accept, an agent archived since is left out, and at most five are pinned", async () => {
+    const { lia } = await world();
+    const made = await Promise.all(
+      ["a", "b", "c", "d", "e", "f", "g"].map((h) => agentWith(`open${h}`, { mode: "owner" })),
+    );
+    const ids = made.map((a) => a.id);
+    const sent = await invite(lia.id, "nina@example.com", { agentIds: ids });
+    await fx()
+      .db.update(schema.agents)
+      .set({ archivedAt: NOW })
+      .where(eq(schema.agents.id, ids[0] ?? ""));
+    const { id: nina } = await joinAs("nina@example.com", sent.token);
+    expect(await pinsOf(nina)).toEqual(ids.slice(1, 6));
   });
 
   test("channels: a private one limited to a cargo goes with that cargo; a refusal names the channel and why", async () => {
@@ -933,7 +881,6 @@ describe("what an invitation gives (ADR 0184)", () => {
   test("changing an invitation checks its cargos, channels and agents as when sent; one left out stays", async () => {
     const { lia, suporte } = await world();
     const fin = await agentWith("fin", { mode: "people" }, lia.id);
-    const obra = await agentWith("obra", { mode: "people" }, fx().owner.id);
     const sent = await invite(lia.id, "nina@example.com", { agentIds: [fin.id] });
     const change = (c: { roleIds?: string[]; channelIds?: string[]; agentIds?: string[] }) =>
       updateInvitation(fx().db, lia.id, fx().org.id, sent.invitationId, c, at(1));
@@ -942,9 +889,10 @@ describe("what an invitation gives (ADR 0184)", () => {
       channelIds: [],
       agentIds: [fin.id],
     });
-    await expect(change({ agentIds: [obra.id] })).rejects.toMatchObject({
+    const unknown = crypto.randomUUID();
+    await expect(change({ agentIds: [unknown] })).rejects.toMatchObject({
       code: "invitation.agent",
-      params: { agentId: obra.id, why: "locked" },
+      params: { agentId: unknown, why: "gone" },
     });
     expect(await change({ agentIds: [] })).toEqual({ roleIds: [suporte.id], channelIds: [], agentIds: [] });
     const audits = await fx().db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "invitation.changed"));

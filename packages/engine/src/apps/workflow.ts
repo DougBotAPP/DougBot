@@ -13,7 +13,7 @@ import {
   getArtifact,
   listArtifacts,
 } from "../artifacts";
-import { audienceError, canTalkTo, listsAgentTo, speakerOf } from "../audience";
+import { canTalkTo, listsAgentTo, speakerOf, talkError } from "../audience";
 import { recordAudit } from "../audit";
 import { cancelRun } from "../cancel";
 import { listChannels, requireChannelAccess } from "../channels";
@@ -400,7 +400,7 @@ export function registerWorkflowTools(deps: AppsToolDeps, p: AppPrincipal, tool:
       const agent = args.agent ? await kit.resolveAgent(args.agent) : null;
       if (agent) {
         const membership = await getMembership(deps.db, p.userId, p.orgId);
-        if (!canTalkTo(agent, p.userId, speakerOf(membership))) throw await audienceError(deps.db, agent);
+        if (!canTalkTo(agent, p.userId, speakerOf(membership))) throw talkError(agent);
       }
       if (args.channel_id) await requireChannelAccess(deps.db, p.userId, p.orgId, args.channel_id);
       const issueDeps = { db: deps.db, pubsub: deps.pubsub };
@@ -485,7 +485,7 @@ export function registerWorkflowTools(deps: AppsToolDeps, p: AppPrincipal, tool:
         throw kit.fail(`This run has ended (${runStatus(run.status)}). send_to_agent starts a new task.`);
       const agentRow = await kit.resolveAgent(run.agentId);
       const membership = await getMembership(deps.db, p.userId, p.orgId);
-      if (!canTalkTo(agentRow, p.userId, speakerOf(membership))) throw await audienceError(deps.db, agentRow);
+      if (!canTalkTo(agentRow, p.userId, speakerOf(membership))) throw talkError(agentRow);
       await kit.spendSend();
       const [channel] = await deps.db
         .select({ kind: channels.kind })

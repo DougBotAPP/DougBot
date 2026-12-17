@@ -52,7 +52,6 @@ import {
   requestToJoin,
   retryBlockedCommand,
   START_PROMPT,
-  setAgentAudience,
   setAgentComputerTarget,
   setCommandApproval,
   setParticipant,
@@ -64,7 +63,7 @@ import {
   systemWithConversation,
   taskNotice,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 import { missionComputerBrain, ownerWrites } from "./mission-helpers";
 
@@ -1088,7 +1087,7 @@ describe("missions (ADR 0029)", () => {
       eligible: true,
       canManage: false,
     });
-    await setAgentAudience(f.db, f.owner.id, f.org.id, f.agent.id, { mode: "owner", userIds: [] });
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     expect((await elig(bia.id)).find((a) => a.agentId === f.agent.id)?.reason).toBe("not_in_audience");
     await runner.close();
     const offline = (await elig()).find((a) => a.agentId === f.agent.id);

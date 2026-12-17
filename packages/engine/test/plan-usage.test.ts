@@ -11,7 +11,7 @@ import {
   sourceKeyOf,
   WEB_USAGE_PROVIDER,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 /**
@@ -460,7 +460,7 @@ test("no hint under 30 points of handoffs, or when they don't lead", async () =>
 test("the hint is null for a person who may not talk to that agent", async () => {
   const { ada, spend, handed } = await kindsScene();
   await spend(ada.id, await handed(ada.id), 50_000);
-  await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, ada.id));
+  await everyoneWithout(f.db, f.org.id, "talk_to_agents");
   const walter = await addMember(f.db, f.org.id, "member", "Walter");
   const asOwner = (await orgPlanUsage(f.db, f.owner.id, f.org.id)).accounts.find((a) => a.accountId === PESSOAL);
   expect(asOwner?.hint).toEqual({ kind: "handoffs", agentId: ada.id });

@@ -20,7 +20,7 @@ import {
 import { waitSinceIn } from "./agent-work";
 import { currentHandles } from "./agents";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
-import { canTalkTo, speakerFor, viaAgent } from "./audience";
+import { canTalkTo, speakerFor } from "./audience";
 import { runAuthorityById } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { type BrakeOutcome, brakeWakes, callableAgents, LATER_JOB, notCallableText } from "./brakes";
@@ -155,7 +155,7 @@ type AiCheck = Omit<AiStatusDeps, "db">;
 /**
  * Who an agent may ask or tell something: an active agent of the org, not
  * itself, one the person behind the run (a routine's: its creator) can talk
- * to or that takes consultations for them (`viaAgent`, ADR 0085 addendum), and one with an AI to think with (its run would only fail with `no_ai`,
+ * to (`canTalkTo`), and one with an AI to think with (its run would only fail with `no_ai`,
  * so no answer would come). The asking run comes along: its hop and stretch
  * go on to the other agent.
  */
@@ -166,7 +166,7 @@ async function reachableAgent(ctx: ToolContext, input: unknown, ai?: AiCheck, pu
     .select()
     .from(agents)
     .where(and(eq(agents.orgId, ctx.orgId), eq(agents.handle, handle), isNull(agents.archivedAt)));
-  if (!target) return { refused: refuse(await noAgentText(ctx, [handle], { viaAgent: true })) };
+  if (!target) return { refused: refuse(await noAgentText(ctx, [handle])) };
   if (target.id === ctx.agentId) return { refused: refuse("That is you: answer it yourself.") };
   // Who this agent may call at all (ADR 0131 §8): its own settings, before anyone's audience.
   if (!(await callableAgents(db, ctx.orgId, ctx.agentId, [target.id])).has(target.id))
@@ -175,11 +175,11 @@ async function reachableAgent(ctx: ToolContext, input: unknown, ai?: AiCheck, pu
   const routine = behind ? null : await actingRoutineOfCall(ctx);
   const incidentPerson = behind || routine ? null : await incidentReader(ctx);
   const person = behind ?? routine?.creatorUserId ?? incidentPerson ?? null;
-  if (!canTalkTo(target, person, viaAgent(await speakerFor(db, ctx.orgId, person)))) {
+  if (!canTalkTo(target, person, await speakerFor(db, ctx.orgId, person))) {
     if (!routine?.creatorUserId) {
       return {
         refused: refuse(
-          `@${handle} only works with some people and doesn't take questions from other agents for anyone else, and the person you are helping isn't one of them. Tell them @${handle} isn't open to them; its owner or an admin can let them in, or turn on "Other agents can consult" on its page.`,
+          "The role of the person you are helping doesn't let them call agents, so no agent takes this for them. Tell them; an admin can change their role.",
         ),
       };
     }
@@ -198,7 +198,7 @@ async function reachableAgent(ctx: ToolContext, input: unknown, ai?: AiCheck, pu
     return {
       refused: {
         ...refuse(
-          `@${handle} only works with some people, and the person who set up the routine behind this isn't one of them. Its owner was told and may let them in; say in your reply that @${handle} couldn't be reached and what you needed from it.`,
+          `The role of the person who set up the routine behind this doesn't let them call agents. Say in your reply that @${handle} couldn't be reached and what you needed from it.`,
         ),
         data: { reach: { agentId: target.id, reason: "routine_creator_reach" } },
       },
@@ -3143,9 +3143,9 @@ export async function consultedInBackground(db: Executor, orgId: string, runId: 
 }
 
 /**
- * The run was consulted for someone outside its agent's audience (`viaAgent`, ADR 0085 addendum): it answers the
- * agent that asked and nothing of it reaches that person: no card where they asked (its approvals and questions
- * stay in the agents' DM, for the people who decide for it), no DM, no post in their name.
+ * The run was consulted for someone whose roles talk to no agent (`canTalkTo`): it answers the agent that asked and
+ * nothing of it reaches that person: no card where they asked (its approvals and questions stay in the agents' DM, for
+ * the people who decide for it), no DM, no post in their name.
  */
 export async function answersAgentsOnly(db: Executor, orgId: string, runId: string): Promise<boolean> {
   const [run] = await db

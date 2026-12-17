@@ -13,7 +13,6 @@ import {
   enableCaches,
   enqueue,
   FIND_AGENT_TOOL,
-  forgetTeam,
   INBOX_JOB,
   insertMessage,
   loadDelegatorAgentStats,
@@ -21,13 +20,12 @@ import {
   NO_PERSON,
   postPersonMessage,
   rosterScopeNames,
-  setAgentAudience,
   startOrJoinRun,
   summarizeScopes,
   teamPrompt,
   teamStatus,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { type Fixture, mutedOwner, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 let f: Fixture;
@@ -90,20 +88,12 @@ test("an agent knows the org's other agents it can work with, even outside its c
   await addAgent("Infra", "infra", "Infrastructure");
   const qa = await addAgent("QA", "qa", "Testes");
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: qa.id });
-  // Nobody can talk to this one: it never shows up.
-  const hidden = await addAgent("Secret", "secret", "Finance");
-  await f.db
-    .update(schema.agents)
-    .set({ audienceMode: "owner", ownerUserId: null, consultable: false })
-    .where(eq(schema.agents.id, hidden.id));
-
   await post("@dev oi");
   await drainOutbox(f.db, f.handlers);
 
   const prompt = systemText(requests[0]?.system ?? []);
   expect(prompt).toContain("# Your team\nOther agents in this organization: @infra (Infrastructure).");
   expect(prompt).toContain("`find_agent`");
-  expect(prompt).not.toContain("@secret");
   // QA is a channel member: described in "Where you are", not repeated in the team.
   expect(prompt).not.toMatch(/Other agents in this organization:[^\n]*@qa/);
 });
@@ -221,7 +211,7 @@ test("a teammate's department is in the team context, by name", async () => {
   expect(prompt).toContain("@infra (Infrastructure, department: Plataforma)");
 });
 
-test("a private agent stays out of a teammate's find_agent, but not its owner's", async () => {
+test("find_agent lists only the agents the person's roles let them call", async () => {
   const results: string[] = [];
   f = await setup({
     askAgent: true,
@@ -234,22 +224,19 @@ test("a private agent stays out of a teammate's find_agent, but not its owner's"
       return { chunks: [], toolUses: [{ name: "find_agent", input: {} }] };
     },
   });
-  const walt = await addMember(f.db, f.org.id, "member", "walt");
-  const duda = await addMember(f.db, f.org.id, "member", "duda");
-  for (const who of [walt, duda]) await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: who.id });
-  const bento = await addAgent("Bento", "bento", "Finanças pessoais");
-  await f.db.update(schema.agents).set({ ownerUserId: duda.id }).where(eq(schema.agents.id, bento.id));
-  // Owner-only, yet it takes consultations: before, any teammate's agent found it.
-  await setAgentAudience(f.db, duda.id, f.org.id, bento.id, { mode: "owner", userIds: [], roleIds: [] });
-  forgetTeam(f.org.id);
-  const ask = async (userId: string) => {
-    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, userId, f.org.id, f.general.id, { body: "@dev quem há?" });
+  await addAgent("Bento", "bento", "Finanças pessoais");
+  const everyone = await f.db.select().from(schema.orgRoles).where(eq(schema.orgRoles.kind, "everyone"));
+  const walt = await mutedOwner(f, "walt");
+  const ask = async () => {
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, walt.id, f.org.id, f.general.id, { body: "@dev quem há?" });
     await drainOutbox(f.db, f.handlers);
     return results.at(-1) ?? "";
   };
 
-  expect(await ask(walt.id)).not.toContain("@bento");
-  expect(await ask(duda.id)).toContain("@bento");
+  expect(await ask()).not.toContain("@bento");
+  for (const role of everyone)
+    await f.db.update(schema.orgRoles).set({ permissions: role.permissions }).where(eq(schema.orgRoles.id, role.id));
+  expect(await ask()).toContain("@bento");
 });
 
 test("find_agent says which department an agent is in", async () => {

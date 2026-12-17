@@ -1804,7 +1804,6 @@ export async function postPersonMessage(
       channelId,
       threadId: message.threadId,
       messageId: message.id,
-      deniedHere: can(workspace, "talk_to_agents") && !can(membership, "talk_to_agents"),
     });
   }
   // Delivered to the agent's task in progress: it reads it at its next step, now, or wakes from a wait.

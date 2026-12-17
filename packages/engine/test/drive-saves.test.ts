@@ -27,7 +27,7 @@ import {
   withPersonFacts,
 } from "../src";
 import { openRoutineRoom } from "../src/routine-room";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 import { connectedComputer } from "./machine-fixtures";
 import { agentRunRow, channelRoutine, fire, messagesIn, routineDeps } from "./routine-fixtures";
 
@@ -796,18 +796,17 @@ describe("what a tool's result says", () => {
   });
 });
 
-test("what an agent outside the person's audience made in the agents' DM doesn't reach them through a colleague", async () => {
+test("what an agent the person can't talk to made in the agents' DM doesn't reach them through a colleague", async () => {
   await world();
   const lia = await addMember(f.db, f.org.id, "member", "lia");
   const bia = await addBia();
-  await f.db
-    .update(schema.agents)
-    .set({ ownerUserId: f.owner.id, audienceMode: "owner" })
-    .where(eq(schema.agents.id, bia.id));
   await join(lia.id);
   const asked = await runAfter(f.agent.id, f.general.id, "@dev pergunta bia", lia.id);
   const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, bia.id));
   if (!run) throw new Error("no consulted run");
+  // Her roles stop talking to agents while Bia works: she reaches Dev, her own, and not Bia.
+  await f.db.update(schema.agents).set({ ownerUserId: lia.id }).where(eq(schema.agents.id, f.agent.id));
+  await everyoneWithout(f.db, f.org.id, "talk_to_agents");
   const saved = await save(ctxOf(run), { shared_drive: true });
   expect(saved.content).toContain("it answers the agent that asked");
   const id = idOf(saved);

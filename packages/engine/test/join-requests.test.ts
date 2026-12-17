@@ -856,7 +856,6 @@ describe("links with choices (ADR 0184)", () => {
       { name: "Fin", handle: "fin", ownerUserId: lia.id },
       MODEL,
     );
-    await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, fin.id));
     const { token, link } = await createInviteLink(
       f.db,
       SECRET,
@@ -881,14 +880,12 @@ describe("links with choices (ADR 0184)", () => {
         },
       }),
     ]);
-    // Ana approves: Suporte opens #chamados; #sala-da-lia isn't hers to give; Fin opens to Erin (Ana manages agents).
+    // Ana approves: Suporte opens #chamados; #sala-da-lia isn't hers to give; Fin starts pinned.
     await approveJoinRequest(deps(), PUBLIC, f.owner.id, f.org.id, erinRow?.id ?? "", [suporte.id], NOW);
     expect(await memberRoleIds(f.db, f.org.id, erin.id)).toEqual([suporte.id]);
     const erinIn = await channelsOf(erin.id);
     expect(erinIn).toContain(chamados.id);
     expect(erinIn).not.toContain(sala.id);
-    const [opened] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, fin.id));
-    expect(opened).toMatchObject({ audienceMode: "people", audienceUserIds: [erin.id] });
     const [joined] = await f.db
       .select({ items: schema.organizationMembers.sidebarItems })
       .from(schema.organizationMembers)

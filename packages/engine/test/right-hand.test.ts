@@ -31,7 +31,6 @@ import {
   reflectThread,
   rightHandPrompt,
   routeMessage,
-  setAgentAudience,
   setAgentChannels,
   setAgentComputerTarget,
   setBillingHold,
@@ -40,6 +39,7 @@ import {
 } from "../src";
 import { addMember, addUser, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
+import { storeAudience } from "./store-audience";
 
 let f: Fixture;
 afterEach(async () => {
@@ -211,7 +211,7 @@ test("its prompt says what the person may do, and shows only the agents they may
     { name: "Cofre", handle: "cofre" },
     { model: "claude-sonnet-5-5" },
   );
-  await setAgentAudience(f.db, f.owner.id, f.org.id, secret.id, { mode: "owner", userIds: [] });
+  await storeAudience(f.db, secret.id, { mode: "owner", userIds: [] });
   const prompt = (personId: string) =>
     rightHandPrompt({ db: f.db }, { orgId: f.org.id, agent: lodi, personId, inDm: true });
   const owner = await prompt(f.owner.id);

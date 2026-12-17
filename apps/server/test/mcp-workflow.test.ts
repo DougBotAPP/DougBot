@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import { APP_TOOL_NAMES, APP_WRITE_TOOL_NAMES } from "@dougbot/engine";
+import { everyoneWithout } from "../../../packages/engine/test/fixtures";
 import { callTool, connectApp, mcp } from "./ai-apps";
 import { browser, createTestServer, joinByInvitation, ORIGIN, seedOrg, signUp, type TestServer } from "./harness";
 
@@ -144,12 +145,9 @@ describe("tasks", () => {
     expect(runs.length).toBe(1);
   });
 
-  test("create_task respects the agent's audience", async () => {
-    const { b, orgId, agentId } = await setup();
-    await t.db
-      .update(schema.agents)
-      .set({ audienceMode: "people", audienceUserIds: [] })
-      .where(eq(schema.agents.id, agentId));
+  test("create_task needs a role that talks to agents", async () => {
+    const { b, orgId } = await setup();
+    await everyoneWithout(t.db, orgId, "talk_to_agents");
     const ana = await joinByInvitation(t, b, orgId, "ana@example.com");
     const app = await connectApp(t, ana, orgId);
     const res = await callTool(t, app.access, "create_task", { title: "x", agent: "dev" });

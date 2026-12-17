@@ -406,6 +406,7 @@ export async function computerDriving(db: Database, userId: string, orgId: strin
       machineId: agents.machineId,
       account: agents.brainAccountId,
       builtin: agents.builtin,
+      brain: agents.brain,
       ...REACH_COLUMNS,
     })
     .from(agents)
@@ -1292,6 +1293,7 @@ export async function setAgentsComputerTarget(
       id: agents.id,
       machineId: agents.machineId,
       builtin: agents.builtin,
+      brain: agents.brain,
       ...REACH_COLUMNS,
     })
     .from(agents)

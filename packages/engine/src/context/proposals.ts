@@ -31,7 +31,6 @@ import { type Agent, getAgent, updateAgent } from "../agents";
 import {
   agentEditorIds,
   agentManagerIds,
-  audienceNotice,
   canTalkTo,
   editsAgent,
   managesAgent,
@@ -1381,12 +1380,10 @@ async function cardAgents(
   if (rows.length !== ids.length) throw new NotFoundError("Agent not found");
   const talks = await speakerFor(db, orgId, requesterId);
   const out: string[] = [];
-  for (const a of rows)
-    if (a.id !== proposerId && !canTalkTo(a, requesterId, talks))
-      out.push(`@${a.handle}: ${await audienceNotice(db, a)}`);
+  for (const a of rows) if (a.id !== proposerId && !canTalkTo(a, requesterId, talks)) out.push(`@${a.handle}`);
   if (out.length > 0)
     throw new ForbiddenError(
-      `The person who asked can't talk to these agents, so nothing can be proposed for them. ${out.join(" ")}`,
+      `The role of the person who asked doesn't let them call agents, so nothing can be proposed for these: ${out.join(", ")}.`,
     );
   return new Map(rows.map((a) => [a.id, a]));
 }

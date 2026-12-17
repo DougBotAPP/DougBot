@@ -18,7 +18,6 @@ import {
   machineExecutors,
   pauseMission,
   postPersonMessage,
-  setAgentAudience,
   setMissionExecutor,
   setParticipant,
   startMachineTask,
@@ -27,7 +26,7 @@ import {
   transferMission,
   updatePlan,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 import { missionRunner, pairedMachine, type TaskStartRequest } from "./mission-helpers";
 
 let f: Fixture;
@@ -476,7 +475,8 @@ describe("missions with executor agent (ADR 0029)", () => {
     const zed = await addMember(f.db, f.org.id, "member", "zed");
     const carl = await addMember(f.db, f.org.id, "admin", "carl");
     for (const u of [zed, carl]) await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: u.id });
-    await setAgentAudience(f.db, f.owner.id, f.org.id, f.agent.id, { mode: "people", userIds: [carl.id] });
+    // Zed's roles talk to no agent.
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     await expect(
       setParticipant(md(), f.owner.id, f.org.id, view.id, { userId: zed.id, role: "decide" }),
     ).rejects.toMatchObject({ code: "mission.agent_unavailable" });

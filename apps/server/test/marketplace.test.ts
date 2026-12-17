@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { storeAudience } from "../../../packages/engine/test/store-audience";
 import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
 
 /** Marketplace HTTP API tests (docs/adr/doug-0114-marketplace-bots-skills.md). */
@@ -227,7 +228,7 @@ describe("marketplace routes", () => {
     });
 
     // A non-admin member CAN preview and publish a shared agent (`seesAgentDetails`),
-    // while owner-only private agents stay forbidden (403).
+    // while one kept to its owner before stays forbidden (403).
     const member = await joinByInvitation(t, owner, orgId, "member@example.com");
     const memberPreview = await member(`${base}/publish-preview/bot/${maia.id}`);
     expect(memberPreview.status).toBe(200);
@@ -237,10 +238,11 @@ describe("marketplace routes", () => {
     expect(memberPublish.status).toBe(201);
 
     const privRes = await owner(`/api/app/organizations/${orgId}/agents`, {
-      json: { name: "Privado", handle: "privado", role: "Helper", audience: { mode: "owner", userIds: [] } },
+      json: { name: "Privado", handle: "privado", role: "Helper" },
     });
     expect(privRes.status).toBe(201);
     const privId = ((await privRes.json()) as { id: string }).id;
+    await storeAudience(t.db, privId, { mode: "owner" });
     expect((await member(`${base}/publish-preview/bot/${privId}`)).status).toBe(403);
     expect((await member(`${base}/publish/bot`, { json: { agentId: privId, visibility: "public" } })).status).toBe(403);
   });
@@ -307,10 +309,7 @@ describe("marketplace routes", () => {
 
     // Privacy check: a member without seesDetails sees `marketplace: null`.
     const memberB = await joinByInvitation(t, consumer, orgB, "viewer@example.com");
-    await consumer(`/api/app/organizations/${orgB}/agents/${installedAgentId}`, {
-      method: "PATCH",
-      json: { audience: { mode: "owner", userIds: [] } },
-    });
+    await storeAudience(t.db, installedAgentId, { mode: "owner" });
     const privListRes = await memberB(`/api/app/organizations/${orgB}/agents`);
     expect(privListRes.status).toBe(200);
     const privList = (await privListRes.json()) as { agents: { id: string; marketplace: unknown }[] };

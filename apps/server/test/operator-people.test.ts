@@ -583,12 +583,12 @@ test("access: whether a person reaches an agent, a channel, a task, a file or a 
     get(`/orgs/${orgId}/access?userId=${userId}&targetKind=${kind}&targetId=${id}`);
   const cases: [kind: string, user: string, id: string, allowed: boolean, rule: string][] = [
     ["agent", "u-ada", DEV, true, "owner"],
-    ["agent", "u-cy", DEV, true, "audience_person"],
-    ["agent", "u-bob", DEV, true, "audience_role"],
-    // Whoever administers the workspace talks to no agent for it.
-    ["agent", "u-fay", DEV, false, "not_in_audience"],
+    // Every agent answers the whole team, whatever its row kept (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+    ["agent", "u-cy", DEV, true, "audience_everyone"],
+    ["agent", "u-bob", DEV, true, "audience_everyone"],
+    ["agent", "u-fay", DEV, true, "audience_everyone"],
     ["agent", "u-cy", OPS, true, "audience_everyone"],
-    ["agent", "u-cy", SOLO, false, "owner_only"],
+    ["agent", "u-cy", SOLO, true, "audience_everyone"],
     ["agent", "u-ada", OLD, false, "gone"],
     // Whatever the thing's own rule says.
     ["agent", "u-dee", OPS, false, "not_a_member"],

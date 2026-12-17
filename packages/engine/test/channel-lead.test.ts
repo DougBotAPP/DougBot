@@ -74,7 +74,7 @@ describe("channel lead resolution (doug-0097 §2)", () => {
     ).toBeNull();
   });
 
-  test("explicit mode resolves only explicit channel leads and degrades cleanly when held, out of office or outside audience", async () => {
+  test("explicit mode resolves only explicit channel leads and degrades cleanly when held, out of office or asked by someone who calls no agents", async () => {
     await setChannelLeadMode(f.db, f.owner.id, f.org.id, "explicit");
     const clara = await createAgent(
       f.db,
@@ -117,8 +117,8 @@ describe("channel lead resolution (doug-0097 §2)", () => {
     ).toBeNull();
     await f.db.update(schema.agents).set({ operatorHoldAt: null }).where(eq(schema.agents.id, clara.id));
 
-    // Outside audience -> degrades to null for member, still works for owner.
-    await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, clara.id));
+    // Roles that talk to no agent -> degrades to null for member, still works for owner.
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     expect(
       await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: member.id }),
     ).toBeNull();
@@ -127,7 +127,7 @@ describe("channel lead resolution (doug-0097 §2)", () => {
     );
   });
 
-  test("doug_default obeys every privacy, channel-kind, single-agent, audience and plan_not_shared guard", async () => {
+  test("doug_default obeys every privacy, channel-kind, single-agent, talk_to_agents and plan_not_shared guard", async () => {
     await setChannelLeadMode(f.db, f.owner.id, f.org.id, "doug_default");
     const dougId = await getDougId();
     const clara = await createAgent(
@@ -193,17 +193,7 @@ describe("channel lead resolution (doug-0097 §2)", () => {
       await resolveChannelLead(f.db, { orgId: f.org.id, channelId: taskCh.id, authorUserId: f.owner.id }),
     ).toBeNull();
 
-    // 8. Author outside Doug's audience: null for member, still resolves for owner.
-    await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, dougId));
-    expect(
-      await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: member.id }),
-    ).toBeNull();
-    expect(await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: f.owner.id })).toBe(
-      dougId,
-    );
-    await f.db.update(schema.agents).set({ audienceMode: "everyone" }).where(eq(schema.agents.id, dougId));
-
-    // 9. Doug with plan_not_shared (personal plan not serving others) degrades to null for member.
+    // 8. Doug with plan_not_shared (personal plan not serving others) degrades to null for member.
     const [machine] = await f.db
       .insert(schema.machines)
       .values({
@@ -240,6 +230,15 @@ describe("channel lead resolution (doug-0097 §2)", () => {
         ai: { gateway: f.jobDeps.gateway },
       }),
     ).toBeNull();
+
+    // 9. An author whose roles talk to no agent: null for member, still resolves for owner.
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
+    expect(
+      await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: member.id }),
+    ).toBeNull();
+    expect(await resolveChannelLead(f.db, { orgId: f.org.id, channelId: f.general.id, authorUserId: f.owner.id })).toBe(
+      dougId,
+    );
   });
 });
 

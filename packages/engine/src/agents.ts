@@ -30,17 +30,12 @@ import {
   ACCESS_COLUMNS,
   type AgentAccessFields,
   type AgentEditors,
-  type AudienceInput,
-  answersOthers,
-  audienceOf,
-  canTalkTo,
   editsAgent,
+  keptFor,
   managesAgent,
   ownsOrManagesAgent,
   REACH_COLUMNS,
-  setAgentAudience,
   setAgentEditors,
-  speakerFor,
 } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -326,10 +321,9 @@ export async function createAgent(
     autonomy?: CommandApproval;
     audienceMode?: Agent["audienceMode"];
     /**
-     * Who talks to it, who edits it besides its owner and its look, from the start (ADR 0085 addendum of 2026-11-17):
-     * whoever may create it sets them, as its owner and its Autonomia below.
+     * Who edits it besides its owner and its look, from the start (ADR 0085 addendum of 2026-11-17): whoever may create
+     * it sets them, as its owner and its Autonomia below.
      */
-    audience?: AudienceInput;
     editors?: AgentEditors;
     appearance?: AppearanceInput;
     /**
@@ -343,7 +337,7 @@ export async function createAgent(
   options: { remember?: boolean; via?: string; pubsub?: PubSub } = {},
 ): Promise<Agent> {
   const membership = await requirePermission(db, actorId, orgId, "create_agents");
-  const { autonomy, audienceMode, audience, editors, appearance, setup, approvalsLevel, ...given } = input;
+  const { autonomy, audienceMode, editors, appearance, setup, approvalsLevel, ...given } = input;
   const reason = cleanNeverAskReason(given.neverAskReason);
   const fields = reason === undefined ? given : { ...given, neverAskReason: reason };
   // `create_agents` makes the creator's own agent (ADR 0085 §5): another owner, or none, is for who edits any agent.
@@ -382,10 +376,8 @@ export async function createAgent(
   });
   await validateAgentFields(db, orgId, values);
   const ownerUserId = input.ownerUserId === undefined ? actorId : input.ownerUserId;
-  // A personal workspace's new agent answers only its owner until someone says otherwise (ADR 0159): who joins later
-  // (family) isn't answered, nor shown its details, by every agent made while the person was alone. Only a default:
-  // an audience given wins (the apps send theirs), agents already there keep theirs, and the right hand, made
-  // elsewhere, answers everyone. With no owner nobody would be answered: everyone, as in a team's.
+  // A personal workspace's new agent keeps its workings for its owner (ADR 0159, `keptFor`): who joins later (family)
+  // talks to it but isn't shown the details of every agent made while the person was alone.
   const personal = await isPersonalWorkspace(db, orgId);
   const mode = audienceMode ?? (ownerUserId && personal ? ("owner" as const) : undefined);
   // Another agent's old handle still names that agent.
@@ -405,7 +397,7 @@ export async function createAgent(
   const broad = personal && can(membership, "manage_agents");
   let agent: Agent;
   try {
-    // One transaction: a value refused on the way (a role of its audience that isn't the workspace's) makes no agent.
+    // One transaction: a value refused on the way (a role of its editors that isn't the workspace's) makes no agent.
     agent = await db.transaction(async (raw) => {
       const tx = raw as unknown as Database;
       const [row] = await tx
@@ -443,10 +435,8 @@ export async function createAgent(
           ...(options.via ? { via: options.via } : {}),
         },
       });
-      // Who talks to it, who edits it and its look are its creator's to set, by the checks above (ADR 0085 addendum of
-      // 2026-11-17): none asks again whether they reach it, since an audience that leaves them out would refuse the rest.
+      // Who edits it and its look are its creator's to set, by the checks above (ADR 0085 addendum of 2026-11-17).
       let made = row;
-      if (audience) made = await setAgentAudience(tx, actorId, orgId, made.id, audience, undefined, { checked: true });
       if (editors) made = await setAgentEditors(tx, actorId, orgId, made.id, editors, { checked: true });
       if (appearance) made = await setAgentAppearance(tx, actorId, orgId, made.id, appearance, { checked: true });
       // Every agent may read context, keep its own notes and use its computer; everything else is granted explicitly.
@@ -556,7 +546,7 @@ async function planOwner(
 
 /**
  * An agent's new owner decides its approvals (those waiting or approved ahead move to them, inbox included), and one
- * who couldn't talk to it before takes it out of the mailboxes other people gave it (`dropForeignMailGrants`).
+ * its stored audience didn't take (`keptFor`) takes it out of the mailboxes other people gave it (`dropForeignMailGrants`).
  */
 export async function handOver(
   deps: { db: Database; pubsub?: PubSub },
@@ -566,7 +556,9 @@ export async function handOver(
 ) {
   // Loaded here: approvals build on this module.
   const { repointApprovals } = await import("./approvals");
-  const newcomer = ownerUserId && !canTalkTo(before, ownerUserId, await speakerFor(deps.db, before.orgId, ownerUserId));
+  const newcomer =
+    ownerUserId &&
+    !keptFor(before, ownerUserId, (await getMembership(deps.db, ownerUserId, before.orgId))?.roleIds ?? []);
   if (newcomer) await dropForeignMailGrants(deps.db, before.orgId, before.id, ownerUserId, actorId);
   await repointApprovals(deps, before.orgId, [before.id], ownerUserId);
 }
@@ -703,14 +695,13 @@ export async function updateAgent(
   const owner = input.ownerUserId;
   const before = owner !== undefined ? current : null;
   // A plan thinks only for its owner's agents (ADR 0059 §3): a new owner who doesn't own it sends the agent back
-  // to the API; one who does decides for themselves whether anyone else talks to it.
+  // to the API.
   const handover =
-    before && before.ownerUserId !== owner && isComputerBrain(before.brain)
-      ? owner && (await planOwner(db, before)) === owner
-        ? answersOthers(audienceOf(before), owner)
-          ? { audienceMode: "owner" as const }
-          : {}
-        : { brain: "model", brainAccountId: null }
+    before &&
+    before.ownerUserId !== owner &&
+    isComputerBrain(before.brain) &&
+    !(owner && (await planOwner(db, before)) === owner)
+      ? { brain: "model", brainAccountId: null }
       : {};
   // The handle it leaves joins the ones it had, so what names it there still reaches it; taking one back takes it out.
   const previous =
@@ -857,13 +848,10 @@ export async function requireAgentEditor(db: Database, actorId: string, orgId: s
   return { agent, membership };
 }
 
-/** One change of an agent as `PATCH …/agents/{agentId}` sends it: its fields, who talks to it, who edits it, its look. */
+/** One change of an agent as `PATCH …/agents/{agentId}` sends it: its fields, who edits it, its look. */
 export interface AgentEdit {
   /** `updateAgent`'s. */
   fields?: Partial<AgentInput>;
-  audience?: AudienceInput;
-  /** With `audience`: the mailboxes the person agreed it loses (`setAgentAudience`). */
-  mailLossSeen?: readonly string[];
   editors?: AgentEditors;
   /** Its look; null: the default one. */
   appearance?: AppearanceInput | null;
@@ -871,10 +859,10 @@ export interface AgentEdit {
 
 /**
  * One change of an agent, every part decided against the agent as it was (ADR 0085 addendum of 2026-11-17): its fields
- * by `updateAgent`'s rule (`mayUpdateFields`), who talks to it, who edits it and its look by its owner or who manages
- * it (`ownsOrManagesAgent`). A part the person may not make refuses the whole change before anything is saved. The
+ * by `updateAgent`'s rule (`mayUpdateFields`), who edits it and its look by its owner or who manages it
+ * (`ownsOrManagesAgent`). A part the person may not make refuses the whole change before anything is saved. The
  * parts then go in that order in one transaction without asking again, since one may take away the reach that allowed
- * the next (narrowing who talks to it, handing it to someone else); a value refused on the way saves none of them.
+ * the next (handing it to someone else); a value refused on the way saves none of them.
  * Nothing at all is a change of no fields, which only who manages it makes.
  */
 export async function editAgent(
@@ -886,8 +874,8 @@ export async function editAgent(
   options: { onResult?: (result: AgentSaveResult) => void } = {},
 ): Promise<Agent> {
   const { db } = deps;
-  const { audience, mailLossSeen, editors, appearance } = edit;
-  const theirs = audience !== undefined || editors !== undefined || appearance !== undefined;
+  const { editors, appearance } = edit;
+  const theirs = editors !== undefined || appearance !== undefined;
   const fields = edit.fields ?? (theirs ? undefined : {});
   const membership = await requireActiveMembership(db, actorId, orgId);
   const [agent] = await db
@@ -896,17 +884,16 @@ export async function editAgent(
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
   if (!agent) throw new NotFoundError("Agent not found");
   if (fields && !mayUpdateFields(agent, actorId, membership, fields)) throw new ForbiddenError();
-  // Who talks to an archived agent, who edits it and its look stay as they were (`setAgentAudience`).
+  // Who edits an archived agent and its look stay as they were.
   if (theirs && agent.archivedAt) throw new NotFoundError("Agent not found");
-  if ((audience || editors) && !ownsOrManagesAgent(agent, actorId, membership))
-    throw new ForbiddenError("Only the agent's owner or an admin can change who talks to it");
+  if (editors && !ownsOrManagesAgent(agent, actorId, membership))
+    throw new ForbiddenError("Only the agent's owner or an admin can change who edits it");
   if (appearance !== undefined && !ownsOrManagesAgent(agent, actorId, membership))
     throw new ForbiddenError("Only the agent's owner or an admin can change its look");
   const events = holdEvents(deps.pubsub);
   const checked = true;
   let fieldsChanged = false;
   let fieldsMachineRelevant = false;
-  let audienceDidChange = false;
   let editorsDidChange = false;
   let appearanceDidChange = false;
   let saved: Agent | undefined;
@@ -921,13 +908,6 @@ export async function editAgent(
           onResult: (r) => {
             fieldsChanged = r.changed;
             fieldsMachineRelevant = r.machineRelevant;
-          },
-        });
-      if (audience)
-        row = await setAgentAudience(tx, actorId, orgId, agentId, audience, mailLossSeen, {
-          checked,
-          onResult: (r) => {
-            audienceDidChange = r.changed;
           },
         });
       if (editors)
@@ -949,14 +929,14 @@ export async function editAgent(
     });
   } finally {
     // Again once it settles: a read while it ran may have kept the agent as it was, or as it was about to be.
-    if (fieldsChanged || audienceDidChange || editorsDidChange || appearanceDidChange) {
+    if (fieldsChanged || editorsDidChange || appearanceDidChange) {
       forgetAgentCaches(orgId, agentId);
     }
   }
   if (!saved) throw new NotFoundError("Agent not found");
-  const anyChanged = fieldsChanged || audienceDidChange || editorsDidChange || appearanceDidChange;
+  const anyChanged = fieldsChanged || editorsDidChange || appearanceDidChange;
   const machineRelevant = fieldsMachineRelevant || appearanceDidChange;
-  if (audienceDidChange || editorsDidChange) await publishAgentsChanged(events.pubsub, orgId);
+  if (editorsDidChange) await publishAgentsChanged(events.pubsub, orgId);
   if (anyChanged) await events.flush();
   options.onResult?.({ changed: anyChanged, machineRelevant });
   return saved;

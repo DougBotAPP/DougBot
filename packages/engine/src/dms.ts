@@ -1,7 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, ne, rowsOf, schema, sql } from "@dougbot/db";
 import type { Agent } from "./agents";
-import { audienceError, canTalkTo, managesAgent, speakerOf } from "./audience";
+import { canTalkTo, managesAgent, speakerOf, talkError } from "./audience";
 import { blockedBetween } from "./block-checks";
 import { caches, cachesEnabled } from "./cache";
 import { getChannelCached, getChannelMembersCached } from "./channel-cache";
@@ -133,8 +133,7 @@ export async function openDm(
       .from(agents)
       .where(and(eq(agents.id, target.agentId), eq(agents.orgId, orgId), isNull(agents.archivedAt)));
     if (!agent) throw new NotFoundError("Agent not found");
-    // Who manages the agent opens it anyway (its composer says why it won't answer and offers to let them in); a
-    // private agent stays closed to who merely holds "Editar qualquer agente" (ADR 0085 addendum of 2026-11-17).
+    // Only someone whose roles talk to no agent is kept out, and who manages the agent opens it anyway.
     if (!canTalkTo(agent, actorId, speakerOf(membership)) && !managesAgent(agent, actorId, membership))
       blockedAgent = agent;
     other = `a:${target.agentId}`;
@@ -158,7 +157,7 @@ export async function openDm(
   if (!found && "userId" in target && (await blockedBetween(db, orgId, actorId, target.userId)))
     throw new ForbiddenError("You can't message this person", "block.dm");
   // A new DM with an agent this person can't talk to isn't started (unless they manage agents); an old one stays readable.
-  if (!found && blockedAgent) throw await audienceError(db, blockedAgent);
+  if (!found && blockedAgent) throw talkError(blockedAgent);
   if (found) await reopenDm(db, orgId, found);
   const created = found
     ? null

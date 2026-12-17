@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { schema } from "@dougbot/db";
 import {
   addChannelMember,
   createChannel,
@@ -9,7 +9,7 @@ import {
   pinMessageAsWidget,
   pinnedWidgetPrompt,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 let deps: DashboardDeps;
@@ -134,7 +134,7 @@ describe("Pin (ADR 0135 §3)", () => {
   test("updating it means asking the agent: only someone who may talk to it; just pinning needs no more", async () => {
     const nina = await addMember(f.db, f.org.id, "member", "nina");
     await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: nina.id });
-    await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, f.agent.id));
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     const made = await board(f.owner.id);
     const m = await message(f.general.id, fence(KPI), { agentId: f.agent.id });
     await expect(

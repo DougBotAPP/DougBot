@@ -31,7 +31,7 @@ import {
   startLiveSession,
   updateAgent,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 /** Live voice with GPT-Live (ADR doug-0006): the key, sessions opened from the server, and voice rooms. */
 
@@ -300,12 +300,13 @@ describe("voice rooms", () => {
     await saveLiveVoiceKey(d, f.owner.id, f.org.id, KEY);
     const bia = await addMember(f.db, f.org.id, "member", "Bia");
     await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, userId: bia.id });
-    await f.db
-      .update(schema.agents)
-      .set({ audienceMode: "owner", ownerUserId: f.owner.id })
-      .where(eq(schema.agents.id, f.agent.id));
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     const room = await joinLiveRoom(d, bia.id, f.org.id, f.general.id, { agentIds: [f.agent.id] });
     expect(room.agentIds).toEqual([]);
+    // Nor invited once the call is on.
+    await expect(addAgentsToLiveRoom(d, bia.id, f.org.id, room.id, { agentIds: [f.agent.id] })).rejects.toMatchObject({
+      code: "live_voice.agent_forbidden",
+    });
   });
 
   test("work asked on the call: the agent works on it in the conversation, and its answer comes back to the host", async () => {
@@ -803,7 +804,7 @@ describe("person-to-person DM calls and inviting agents mid-call", () => {
     expect(row?.status).toBe("ended");
   });
 
-  test("inviting and removing agents during an ongoing call respects live voice switch, audience, budget, limits, and host election", async () => {
+  test("inviting and removing agents during an ongoing call respects live voice switch, budget, limits, and host election", async () => {
     f = await setup();
     const fake = openai();
     const d = deps(fake.fetch);
@@ -822,23 +823,6 @@ describe("person-to-person DM calls and inviting agents mid-call", () => {
     });
 
     await saveLiveVoiceKey(d, f.owner.id, f.org.id, KEY);
-
-    // An agent whose audience excludes Bia cannot be invited by Bia.
-    const [priv] = await f.db
-      .insert(schema.agents)
-      .values({
-        orgId: f.org.id,
-        handle: "privado",
-        name: "Privado",
-        model: "fake-model",
-        audienceMode: "owner",
-        ownerUserId: f.owner.id,
-      })
-      .returning();
-    if (!priv) throw new Error("no agent");
-    await expect(addAgentsToLiveRoom(d, bia.id, f.org.id, room.id, { agentIds: [priv.id] })).rejects.toMatchObject({
-      code: "live_voice.agent_forbidden",
-    });
 
     // An agent over its monthly budget is refused by assertLiveVoiceAllowed.
     const [broke] = await f.db

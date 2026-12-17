@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { insertContextItem, insertMessage, setAgentAudience, setAgentEditors } from "@dougbot/engine";
+import { insertContextItem, insertMessage, setAgentEditors } from "@dougbot/engine";
+import { storeAudience } from "../../../packages/engine/test/store-audience";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
@@ -191,7 +192,7 @@ test("skill-suggestions save and dismiss enforce agent edit rights, message auth
   const ownerId = ownerUser.id;
 
   // Make `agentId` private to owner (audience = owner), and create a second agent owned by owner.
-  await setAgentAudience(t.db, ownerId, orgId, agentId, { mode: "owner", userIds: [] });
+  await storeAudience(t.db, agentId, { mode: "owner", userIds: [] });
   const otherAgent = (await (
     await owner(`${org}/agents`, {
       json: { name: "Ops", handle: "ops", model: "claude-sonnet-5-5", credentialId, monthlyBudgetUsd: 50 },

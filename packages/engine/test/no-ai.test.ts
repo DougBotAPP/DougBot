@@ -23,7 +23,7 @@ import {
   type RouterStrategy,
   runAuthorityById,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 /**
@@ -380,7 +380,7 @@ test("Responder agora for a run another agent woke: the member behind the work m
   expect(answered.runs).toMatchObject([{ agentId: qa.id }]);
 });
 
-test("Responder agora for someone the agent no longer answers (a personal plan answers its owner): 403, nothing starts", async () => {
+test("Responder agora for someone whose roles no longer talk to agents: 403, nothing starts", async () => {
   f = await setup();
   await revokeKeys();
   const bia = await addMember(f.db, f.org.id, "member", "bia");
@@ -393,12 +393,11 @@ test("Responder agora for someone the agent no longer answers (a personal plan a
   const [failed] = await runs();
   if (!card || !failed) throw new Error("no card");
   await restoreKeys();
-  // As choosing a personal plan does (ADR 0059 §5): only the agent's owner talks to it now.
-  await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, f.agent.id));
-  // Neither Bia, who asked, nor the owner makes it answer her on his plan.
+  // Her roles stopped talking to agents meanwhile: neither Bia, who asked, nor the owner makes it answer her.
+  await everyoneWithout(f.db, f.org.id, "talk_to_agents");
   for (const who of [bia.id, f.owner.id]) {
     const refused = await answerNow(deps(), who, f.org.id, card.id).catch((e) => e);
-    expect(refused).toMatchObject({ name: "ForbiddenError", code: "audience.only" });
+    expect(refused).toMatchObject({ name: "ForbiddenError", code: "channel.agents_denied" });
   }
   expect(await runs()).toMatchObject([{ id: failed.id, status: "failed", error: "no_ai" }]);
 });

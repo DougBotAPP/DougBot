@@ -800,7 +800,8 @@ test("a workspace's agents, and one agent: who thinks for it, its computer, its 
     accountId: ACCOUNT,
     machineId: BOX,
     approvalsLevel: "never",
-    audienceMode: "owner",
+    // Every agent answers the whole team, whatever its row kept (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+    audienceMode: "everyone",
     hold: { heldAt: "2026-01-22T00:00:00.000Z", reason: "spam" },
     createdAt: "2026-01-01T00:00:00.000Z",
     archivedAt: null,

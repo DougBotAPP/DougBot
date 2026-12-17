@@ -89,7 +89,7 @@ function pairMac(api: (path: string, init?: Parameters<ReturnType<typeof browser
   return pairComputer(t, api, { ...RUNNER, exec: true }, { name: "mac" });
 }
 
-test("agent brain: defaults, who may, letting others talk to a plan, what the computer has, and the model", async () => {
+test("agent brain: defaults, who may, a plan that leaves whom it answers as it was, what the computer has, and the model", async () => {
   const { api, asBia, agentId } = await workspace();
 
   // Defaults: the model (API), nothing to offer without a computer. The removed switches stay in the view for older
@@ -147,7 +147,7 @@ test("agent brain: defaults, who may, letting others talk to a plan, what the co
   expect(withMac.options.find((o) => o.kind === "claude_code")?.available).toBe(true);
   expect(withMac.options.find((o) => o.kind === "codex")).toMatchObject({ available: false, reason: "not_reported" });
 
-  // Choosing a plan asks nothing: it answers only its owner until they let others in.
+  // Choosing a plan asks nothing, and Bia goes on talking to it.
   expect((await api(`/agents/${agentId}/brain`, { method: "PUT", json: { brain: "codex" } })).status).toBe(409);
   const chosen = await api(`/agents/${agentId}/brain`, {
     method: "PUT",
@@ -158,43 +158,30 @@ test("agent brain: defaults, who may, letting others talk to a plan, what the co
     brain: "claude_code",
     model: "opus",
     effectiveModel: "opus",
-    onlyOwner: true,
+    onlyOwner: false,
     ownSignIn: true,
   });
-  // "Atende outras pessoas": on with nothing to accept, and Bia may talk to it.
   const canTalk = async () =>
     ((await (await asBia("/agents")).json()) as { agents: { id: string; canTalk: boolean }[] }).agents.find(
       (a) => a.id === agentId,
     )?.canTalk;
-  expect(await canTalk()).toBe(false);
-  const shared = await api(`/agents/${agentId}/brain`, { method: "PUT", json: { onlyOwner: false } });
-  expect(shared.status).toBe(200);
-  expect(await shared.json()).toMatchObject({ onlyOwner: false });
   expect(await canTalk()).toBe(true);
-  // "Quem pode falar" goes through the same rule: narrowing and widening ask nothing.
-  const audience = (mode: string, extra = {}) =>
-    api(`/agents/${agentId}`, { method: "PATCH", json: { audience: { mode, userIds: [] }, ...extra } });
-  expect((await audience("owner")).status).toBe(200);
-  expect(((await (await audience("everyone")).json()) as { audienceMode: string }).audienceMode).toBe("everyone");
-  // An older app still sends the terms it used to accept: taken, and changes nothing.
+  // An older app still sends whom it would answer and the terms it used to accept: taken, and changes nothing.
   const older = await api(`/agents/${agentId}/brain`, {
     method: "PUT",
     json: { onlyOwner: true, acceptPlanTerms: true },
   });
-  expect(await older.json()).toMatchObject({ onlyOwner: true });
-  const olderPatch = await audience("everyone", { acceptPlanTerms: true });
+  expect(await older.json()).toMatchObject({ onlyOwner: false });
+  const olderPatch = await api(`/agents/${agentId}`, {
+    method: "PATCH",
+    json: { audience: { mode: "owner", userIds: [] }, acceptPlanTerms: true },
+  });
   expect(olderPatch.status).toBe(200);
   expect(((await olderPatch.json()) as { audienceMode: string }).audienceMode).toBe("everyone");
-  // Each change of who may talk to it is audited as such, never as an acceptance.
-  const changes = await t.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "agent.audience_changed"));
-  expect(changes.map((a) => (a.details as { to: { mode: string } }).to.mode)).toEqual([
-    "owner",
-    "everyone",
-    "owner",
-    "everyone",
-    "owner",
-    "everyone",
-  ]);
+  expect(await canTalk()).toBe(true);
+  expect(await t.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "agent.audience_changed"))).toEqual(
+    [],
+  );
 
   // An older app's removed switches are taken and ignored: nothing changes and nothing is audited for them.
   const stored = (await t.db.select().from(schema.agents).where(eq(schema.agents.id, agentId)))[0];
@@ -241,67 +228,18 @@ test("agent brain: defaults, who may, letting others talk to a plan, what the co
   expect(await back.json()).toMatchObject({ brain: "model", model: null });
 });
 
-test("Outros agentes podem consultar: the audience carries the switch, on by default, kept when absent", async () => {
-  const { api, agentId } = await workspace();
-  const patch = async (audience: Record<string, unknown>) =>
-    (
-      (await (await api(`/agents/${agentId}`, { method: "PATCH", json: { audience } })).json()) as {
-        audience: { consultable?: boolean };
-      }
-    ).audience.consultable;
-  expect(await patch({ mode: "owner", userIds: [], consultable: false })).toBe(false);
-  expect(await patch({ mode: "owner", userIds: [] })).toBe(false);
-  expect(await patch({ mode: "owner", userIds: [], consultable: true })).toBe(true);
-});
-
-test("Quem pode falar by role: whoever holds it talks to the agent, from the moment they get it until they lose it", async () => {
-  const { api, asBia, member, agentId } = await workspace();
-  const biaId = ((await (await member("/api/app/me")).json()) as { user: { id: string } }).user.id;
-  const role = (await (await api("/roles", { json: { name: "Suporte" } })).json()) as { id: string };
-  const canTalk = async () =>
-    ((await (await asBia("/agents")).json()) as { agents: { id: string; canTalk: boolean }[] }).agents.find(
-      (a) => a.id === agentId,
-    )?.canTalk;
-  const patched = await api(`/agents/${agentId}`, {
-    method: "PATCH",
-    json: { audience: { mode: "people", userIds: [], roleIds: [role.id] } },
-  });
-  expect(patched.status).toBe(200);
-  expect(((await patched.json()) as { audience: unknown }).audience).toEqual({
-    mode: "people",
-    userIds: [],
-    roleIds: [role.id],
-    consultable: true,
-  });
-  expect(await canTalk()).toBe(false);
-  await api(`/members/${biaId}/roles`, { method: "PUT", json: { roleIds: [role.id] } });
-  expect(await canTalk()).toBe(true);
-  await api(`/members/${biaId}/roles`, { method: "PUT", json: { roleIds: [] } });
-  expect(await canTalk()).toBe(false);
-  // Not a role id: refused before it reaches the database.
-  const bad = await api(`/agents/${agentId}`, {
-    method: "PATCH",
-    json: { audience: { mode: "people", userIds: [], roleIds: ["suporte"] } },
-  });
-  expect(bad.status).toBe(400);
-});
-
-test("where the server provisions the computers (the Cloud), an agent on a plan replies to everyone once its owner says so", async () => {
+test("where the server provisions the computers (the Cloud), an agent on a plan answers everyone too", async () => {
   const cloud = { MACHINE_PROVISIONING: "external", OPERATOR_API_TOKEN: "o".repeat(40) };
   // Booted as the Cloud's server boots: the switches `startServer` sets from this config.
   applyBootSwitches(testConfig(cloud));
   try {
-    const { api, asBia, agentId } = await workspace(cloud);
-    // On its owner's plan, as a switch onto one leaves it: only its owner talks to it.
+    const { api, asBia } = await workspace(cloud);
+    // On its owner's plan, narrowed as a switch onto one used to leave it.
     await t.db
       .update(schema.agents)
       .set({ brain: "claude_code", audienceMode: "owner" })
       .where(eq(schema.agents.id, agentId));
     const dm = async () => (await asBia("/dms", { json: { agentId } })).status;
-    expect(await dm()).toBe(403);
-    const on = await api(`/agents/${agentId}/brain`, { method: "PUT", json: { onlyOwner: false } });
-    expect(on.status).toBe(200);
-    expect(await on.json()).toMatchObject({ brain: "claude_code", onlyOwner: false });
     expect(await dm()).toBe(200);
   } finally {
     applyBootSwitches(testConfig());
@@ -594,29 +532,6 @@ test("mission brain: from the executor by default; the brain before Start, the m
   expect(row).toMatchObject({ brain: null, brainModel: "sonnet" });
   const events = await t.db.select().from(schema.missionEvents).where(eq(schema.missionEvents.missionId, mission.id));
   expect(events.filter((e) => e.kind === "brain_changed").length).toBe(2);
-});
-
-test("a new agent's canTalk reads the creator's roles: a role it answers that the creator holds lets them in", async () => {
-  const { api, owner, member } = await workspace();
-  const me = async (who: typeof owner) =>
-    ((await (await who("/api/app/me")).json()) as { user: { id: string } }).user.id;
-  const [ownerId, biaId] = [await me(owner), await me(member)];
-  const roleId = async (name: string) =>
-    ((await (await api("/roles", { json: { name } })).json()) as { id: string }).id;
-  const [board, support] = [await roleId("Diretoria"), await roleId("Suporte")];
-  const held = (await (await api("/members")).json()) as { members: { userId: string; roleIds: string[] }[] };
-  const mine = held.members.find((m) => m.userId === ownerId)?.roleIds ?? [];
-  expect((await api(`/members/${ownerId}/roles`, { method: "PUT", json: { roleIds: [...mine, board] } })).status).toBe(
-    200,
-  );
-  const create = async (handle: string, roleIds: string[]) =>
-    (await (
-      await api("/agents", {
-        json: { name: handle, handle, ownerUserId: biaId, audience: { mode: "people", userIds: [], roleIds } },
-      })
-    ).json()) as { canTalk: boolean };
-  expect((await create("eva", [board])).canTalk).toBe(true);
-  expect((await create("ivo", [support])).canTalk).toBe(false);
 });
 
 test("someone else's plan (ADR 0059 §3): the workspace's owner gives Bia's to an agent, and only Bia takes it back", async () => {
