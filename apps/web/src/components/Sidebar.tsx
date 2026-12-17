@@ -40,16 +40,7 @@ import {
 } from "@dougbot/client";
 import { agentSections, groupOf } from "@dougbot/client/lib/agent-groups";
 import { conversationWork, WORK_TICK_MS, workLine } from "@dougbot/client/lib/agent-work";
-import {
-  audienceChip,
-  audienceNames,
-  audienceNotice,
-  canTalk,
-  hiddenAgentIds,
-  listsAllAgents,
-  managesAgent,
-  opensDm,
-} from "@dougbot/client/lib/audience";
+import { canTalk, hiddenAgentIds, listsAllAgents, managesAgent } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { workspaceNotes } from "@dougbot/client/lib/deletion";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
@@ -425,19 +416,15 @@ export function Sidebar() {
   const rail = !compact && collapsed;
   const float = tablet && !collapsed;
 
-  // AGENTES (ADR 0083 and its addendum): the agents that talk to me (who manages agents may list the rest), the ones in
-  // no group, then each group of agents, each with my pinned ones on top and the rest in my order. A row opens its DM,
-  // so "the rest" are the agents whose DM opens for me (`opensDm`): the ones I manage, never someone's private agent
-  // the key doesn't reach (ADR 0085 addendum of 2026-11-17), which Team still lists.
+  // AGENTES (ADR 0083 and its addendum): the agents that talk to me (every agent, where my roles talk to agents),
+  // the ones in no group, then each group of agents, each with my pinned ones on top and the rest in my order.
   const manages = can(org, "manage_agents");
   const team = dir.agents.filter((a) => !isRightHand(a));
   // Hidden from my AGENTES (my sidebar view, every device); Ctrl+K still finds them. "Mostrar ocultos" lists them again.
   const hiddenIds = new Set(view.hiddenAgents ?? []);
   const [showHidden, setShowHidden] = useState(false);
   const hiddenCount = team.filter((a) => hiddenIds.has(a.id)).length;
-  const shownAgents = team.filter(
-    (a) => (canTalk(a) || (manages && view.showAllAgents && opensDm(a))) && (showHidden || !hiddenIds.has(a.id)),
-  );
+  const shownAgents = team.filter((a) => canTalk(a) && (showHidden || !hiddenIds.has(a.id)));
   // The agents Time doesn't list (they don't talk to me, or are hidden here), counted where they are all: Equipe.
   const unlisted = listsAllAgents(org) ? Math.max(0, team.length - shownAgents.length) : 0;
   const hideToast = useToast();
@@ -857,17 +844,6 @@ export function Sidebar() {
                     onValueChange={(v) => setView((now) => ({ ...now, agentSort: v as AgentSort }))}
                     options={AGENT_SORTS.map((value) => ({ value, label: t(`sidebarAgents.sort.${value}`) }))}
                   />
-                  {manages && (
-                    <>
-                      <MenuSeparator />
-                      <MenuCheckboxItem
-                        checked={view.showAllAgents}
-                        onCheckedChange={(on) => setView((now) => ({ ...now, showAllAgents: on }))}
-                      >
-                        {t("sidebarAgents.showAll")}
-                      </MenuCheckboxItem>
-                    </>
-                  )}
                   {hiddenCount > 0 && (
                     <>
                       <MenuSeparator />
@@ -2235,7 +2211,6 @@ function AgentRow({
   // At work: a run this tab hears, or its work for me anywhere (work handed off in two agents' DM too).
   const busy = (state !== "idle" && !waitingFor) || work?.state === "working";
   const color = colorOf(a);
-  const chip = audienceChip(t, a);
   const rowWork = conversationWork(work);
   // Background work's minutes move with the anchor's line, every half minute; its work's every minute.
   const clock = useNow(shown?.line?.kind === "work" || rowWork !== null, rowWork ? WORK_TICK_MS : 30_000);
@@ -2257,9 +2232,6 @@ function AgentRow({
   const rowMenu = entityMenu(() => agentEntries(a, menuExtra));
   // Its owner and who manages it (ADR 0085 addendum of 2026-11-17): its settings on hover, like a channel's.
   const edits = managesAgent(a) || a.ownerUserId === me.user.id;
-  // Listed for who manages it though it doesn't talk to them (its DM opens, `opensDm`): the line says who it talks to.
-  const locked = !canTalk(a);
-  const names = locked ? audienceNames(a, (id) => dir.memberById.get(id)?.name, dir.roleName) : [];
   // Working: the pixel orbit in its color beside its name (what it is on in its label and the row's title), so the
   // row never changes height.
   const working = busy || shown?.line?.kind === "work";
@@ -2273,18 +2245,8 @@ function AgentRow({
       ? line?.text
       : undefined;
   // Under the name, one line of one height: its work (waiting on me, working, a wait, in line), why it is out, a return
-  // it set, who it talks to when that is limited, else its role (the agent's fixed label) as a tag.
-  const under =
-    out ??
-    (locked
-      ? names.length > 1
-        ? t("sidebarAgents.talksOnlyMore", { name: names[0], count: names.length - 1 })
-        : names[0]
-          ? t("sidebarAgents.talksOnly", { name: names[0] })
-          : chip
-      : noAi
-        ? [t("sidebarAgents.noAi"), a.role].filter(Boolean).join(" · ")
-        : a.role);
+  // it set, else its role (the agent's fixed label) as a tag.
+  const under = out ?? (noAi ? [t("sidebarAgents.noAi"), a.role].filter(Boolean).join(" · ") : a.role);
   // Its title: who it is over what it does, whole ("Ajudando a Ada · #vendas · 22 min", "Retorno às 00:32 · #vendas").
   const place =
     (work?.forAgentId || work?.state === "later") && work.channelId
@@ -2296,7 +2258,7 @@ function AgentRow({
   const title = doingTitle
     ? `${[a.name, a.role].filter(Boolean).join(" · ")}\n${doingTitle}`
     : [a.name, a.role, now ?? word, line?.text].filter(Boolean).join(" · ");
-  const roleTag = !locked && !out;
+  const roleTag = !out;
   // The row's line as the mock (docs/adr/doug-0055-redesign-vidro.md): what it does, in lime, only while it works, and
   // without the time (the row's title keeps it); a return it set, in the quiet tone; waiting on someone or idle, its
   // muted role (the count says it waits).
@@ -2360,21 +2322,8 @@ function AgentRow({
             <Icon name="waiting" size={14} />
             {t("outage.sidebar.waiting")}
           </span>
-        ) : pinned ? (
-          <PinnedMark />
         ) : (
-          chip && (
-            <span className="sidebar__item-meta sidebar__item-meta--audience">
-              <span
-                className="sidebar__lock"
-                role="img"
-                aria-label={chip}
-                title={audienceNotice(t, a, (id) => dir.memberById.get(id)?.name, dir.roleName) || chip}
-              >
-                <Icon name="lock" size={14} />
-              </span>
-            </span>
-          )
+          pinned && <PinnedMark />
         )}
       </Link>
       {edits && (

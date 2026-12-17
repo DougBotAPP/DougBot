@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
+import { storeAudience } from "../../../packages/engine/test/store-audience";
 import { type Browser, browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 /**
@@ -93,16 +94,13 @@ test('"Who can edit" is saved with PATCH and audited; each viewer reads what the
     expect((await patch(eva, json)).status).toBe(403);
 });
 
-test('a member with "Edit agents" outside a private agent reads its public card and changes nothing of it', async () => {
+test('a member with "Edit agents" reads only the public card of an agent kept private before, and changes nothing of it', async () => {
   const { owner, eva, lara, org, agentId, ids, listed, patch } = await start();
-  const kept = await patch(owner, {
-    audience: { mode: "owner", userIds: [] },
-    editors: { userIds: [ids.eva], roleIds: [] },
-  });
-  expect(kept.status).toBe(200);
+  expect((await patch(owner, { editors: { userIds: [ids.eva], roleIds: [] } })).status).toBe(200);
+  await storeAudience(t.db, agentId, { mode: "owner" });
   expect(await listed(lara)).toMatchObject({
     seesDetails: false,
-    canTalk: false,
+    canTalk: true,
     canManage: false,
     canEdit: false,
     canManageRoutines: false,
@@ -118,8 +116,8 @@ test('a member with "Edit agents" outside a private agent reads its public card 
   });
   for (const json of [{ role: "QA" }, { monthlyBudgetUsd: 10 }, { editors: { userIds: [ids.lara], roleIds: [] } }])
     expect((await patch(lara, json)).status).toBe(403);
-  // Who it names still sees how it works and edits it, without talking to it.
-  expect(await listed(eva)).toMatchObject({ seesDetails: true, canTalk: false, canEdit: true, canManage: false });
+  // Who it names still sees how it works and edits it.
+  expect(await listed(eva)).toMatchObject({ seesDetails: true, canTalk: true, canEdit: true, canManage: false });
   expect((await patch(eva, { role: "QA" })).status).toBe(200);
 });
 
@@ -137,30 +135,26 @@ test('an agent made with "Who can edit" starts with it', async () => {
   });
 });
 
-test("one PATCH is decided against the agent as it was: who manages it leaves themselves out and names themselves", async () => {
+test("one PATCH saves an agent's role and who edits it together", async () => {
   const { lara, agentId, ids, listed, patch } = await start();
-  // Dev answers everyone, so Lara's "Edit agents" reaches it: who talks to it, her name in its list and its role go
-  // together, though the audience leaves her out before the list is saved.
+  // Dev was never kept from anyone, so Lara's "Edit agents" reaches it: her name in its list and its role go together.
   const saved = await patch(lara, {
     role: "QA",
-    audience: { mode: "people", userIds: [ids.bia] },
     editors: { userIds: [ids.lara], roleIds: [] },
   });
   expect(saved.status).toBe(200);
   expect(await saved.json()).toMatchObject({
     role: "QA",
-    audience: { mode: "people", userIds: [ids.bia] },
     editors: { userIds: [ids.lara], roleIds: [] },
-    canManage: false,
+    canManage: true,
     canEdit: true,
   });
   expect(await rowOf(agentId)).toMatchObject({
     role: "QA",
-    audienceMode: "people",
-    audienceUserIds: [ids.bia],
     editorUserIds: [ids.lara],
   });
-  // From now on she edits it without managing it.
+  // Once it is kept from her she edits it, being named, without managing it.
+  await storeAudience(t.db, agentId, { mode: "people", userIds: [ids.bia] });
   expect(rights(await listed(lara))).toEqual({ canManage: false, canEdit: true, canManageRoutines: true });
   expect((await patch(lara, { monthlyBudgetUsd: 10 })).status).toBe(403);
 });
@@ -175,8 +169,7 @@ test("a PATCH with one part the person may not make, or one value refused, chang
   // Its owner makes every part, but a role that isn't the workspace's refuses the whole change.
   const refused = await patch(owner, {
     role: "QA",
-    audience: { mode: "people", userIds: [ids.bia], roleIds: [crypto.randomUUID()] },
-    editors: { userIds: [], roleIds: [] },
+    editors: { userIds: [ids.bia], roleIds: [crypto.randomUUID()] },
   });
   expect(refused.status).toBe(400);
   expect(await rowOf(agentId)).toMatchObject({
@@ -188,14 +181,13 @@ test("a PATCH with one part the person may not make, or one value refused, chang
   });
 });
 
-test('"Edit agents" makes someone an agent whose audience leaves its creator out and names them: once, with both', async () => {
+test('"Edit agents" makes someone else an agent that names its creator among who edits it', async () => {
   const { lara, orgId, org, ids } = await start();
   const made = await lara(`${org}/agents`, {
     json: {
       name: "Iara",
       handle: "iara",
       ownerUserId: ids.owner,
-      audience: { mode: "people", userIds: [ids.bia] },
       editors: { userIds: [ids.lara], roleIds: [] },
       appearance: { color: "rose", eyes: "dots", accessory: "headphones" },
     },
@@ -203,15 +195,14 @@ test('"Edit agents" makes someone an agent whose audience leaves its creator out
   expect(made.status).toBe(201);
   expect(await made.json()).toMatchObject({
     ownerUserId: ids.owner,
-    audience: { mode: "people", userIds: [ids.bia] },
     editors: { userIds: [ids.lara], roleIds: [] },
     appearance: { color: "rose", eyes: "dots", accessory: "headphones" },
-    canManage: false,
+    canManage: true,
     canEdit: true,
   });
   const iara = await t.db
     .select()
     .from(schema.agents)
     .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.handle, "iara")));
-  expect(iara).toMatchObject([{ audienceMode: "people", audienceUserIds: [ids.bia], editorUserIds: [ids.lara] }]);
+  expect(iara).toMatchObject([{ editorUserIds: [ids.lara] }]);
 });

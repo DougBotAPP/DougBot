@@ -3,6 +3,7 @@ import { and, eq, schema } from "@dougbot/db";
 import { APP_TOOL_NAMES, APP_WRITE_TOOL_NAMES, openWaits, sha256 } from "@dougbot/engine";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { everyoneWithout } from "../../../packages/engine/test/fixtures";
 import { callTool, connectApp, mcp, token } from "./ai-apps";
 import {
   type Browser,
@@ -487,8 +488,8 @@ describe("tools", () => {
     expect(openWaits()).toBe(0);
   });
 
-  test("permissions are the person's: audience, private channels, another person's DM, another workspace", async () => {
-    const { b, orgId, agentId } = await setup();
+  test("permissions are the person's: agents, private channels, another person's DM, another workspace", async () => {
+    const { b, orgId } = await setup();
     const ownerApp = await connectApp(t, b, orgId);
     const ownerTask = (
       await callTool(t, ownerApp.access, "send_to_agent", { agent: "dev", message: "secret", wait_seconds: 0 })
@@ -510,14 +511,11 @@ describe("tools", () => {
         (await callTool(t, anaApp.access, "list_channels", {})).structuredContent as { channels: { id: string }[] }
       ).channels.map((c) => c.id),
     ).not.toContain(priv.id);
-    // An agent that answers only its owner.
-    await t.db
-      .update(schema.agents)
-      .set({ audienceMode: "people", audienceUserIds: [] })
-      .where(eq(schema.agents.id, agentId));
+    // Her roles stop talking to agents.
+    await everyoneWithout(t.db, orgId, "talk_to_agents");
     const blocked = await callTool(t, anaApp.access, "send_to_agent", { agent: "dev", message: "hi", wait_seconds: 0 });
     expect(blocked.isError).toBe(true);
-    expect(blocked.content[0]?.text).toContain("Dev");
+    expect(blocked.content[0]?.text).toContain("You don't call agents here");
     // Ids of nothing here.
     expect(
       (await callTool(t, anaApp.access, "wait_for_reply", { task_id: crypto.randomUUID(), timeout_seconds: 1 }))

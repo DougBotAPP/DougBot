@@ -248,6 +248,7 @@ function agentRowsOf(db: Executor, orgId: string, agentId?: string) {
       approvalsLevelOwn: agents.approvalsLevelOwn,
       neverAskReason: agents.neverAskReason,
       createdAt: agents.createdAt,
+      brain: agents.brain,
       ...ACCESS_COLUMNS,
     })
     .from(agents)

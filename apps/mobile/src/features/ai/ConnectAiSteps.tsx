@@ -22,14 +22,7 @@ import {
   useModels,
 } from "@dougbot/client";
 import { useAccountDestination } from "@dougbot/client/lib/account-assignment";
-import {
-  accountTitle,
-  type ExistingAi,
-  groupPlans,
-  listsExisting,
-  planWordOf,
-  signInPlan,
-} from "@dougbot/client/lib/ai-accounts";
+import { accountTitle, type ExistingAi, groupPlans, listsExisting, planWordOf } from "@dougbot/client/lib/ai-accounts";
 import { computerEdition, computerName, managedNamed, setupView } from "@dougbot/client/lib/computer";
 import { CUSTOM_PROVIDER } from "@dougbot/client/lib/endpoints";
 import { errorText, holdText, keyRefusal } from "@dougbot/client/lib/errors";
@@ -71,7 +64,7 @@ import {
   planTitle,
 } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
-import { geminiPersonal, isPlanId, planOf, providerFitsChoice, signInProviderOf } from "@dougbot/client/lib/plans";
+import { geminiPersonal, isPlanId, providerFitsChoice, signInProviderOf } from "@dougbot/client/lib/plans";
 import {
   keyLooksValid,
   keyName,
@@ -126,7 +119,6 @@ import {
   OpenPage,
   PasteField,
   PlanHoldNote,
-  PlanReplies,
   Step,
   StepsCard,
   usePlanHold,
@@ -862,39 +854,6 @@ function InfoCard({
   );
 }
 
-/**
- * "Atende outras pessoas" for the agent a plan's page is for (ADR 0059 §5): on this plan's brain it is the agent's
- * own, changed at once; before the move it waits, and the move carries it (`move`), else the agent starts on its
- * owner alone. `plan`: the plan of the sign-in it thinks with there, an account's or the computer's own.
- */
-function useReplies(gates: PlanGates, agentId: string | undefined, kind: MachineAccountKind) {
-  const { t } = useTranslation();
-  const { orgId } = useAiOrg();
-  const api = useApi();
-  const qc = useQueryClient();
-  const toast = useToast();
-  // The agent it was switched on for, before its move.
-  const [waiting, setWaiting] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const { view } = gates;
-  const live = view !== undefined && view.agentId === agentId && view.brain === kind;
-  const on = live ? !view.onlyOwner : waiting !== null && waiting === agentId;
-  const change = async (next: boolean) => {
-    if (!agentId) return;
-    if (!live) return setWaiting(next ? agentId : null);
-    setBusy(true);
-    try {
-      qc.setQueryData(keys.agentBrain(orgId, agentId), await api.agents.setBrain(orgId, agentId, { onlyOwner: !next }));
-    } catch {
-      toast({ title: t("agentPage.work.failed"), icon: "x" });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const plan = live ? signInPlan(view, gates.row, kind) : null;
-  return { on, change, busy, move: on ? { onlyOwner: false } : {}, plan };
-}
-
 /** One plan's page: its mark, for which agent, then its steps on the agent's computer. */
 function PlanPage(
   props: ConnectAiFlowProps & {
@@ -912,21 +871,6 @@ function PlanPage(
   const { choice, agents, locked, onView, gates, agentId, onAgent } = props;
   const agent = agents.find((a) => a.id === agentId);
   const [done, setDone] = useState<{ agentId: string; agent: string; label: string } | null>(null);
-  const kind = kindOf(choice);
-  const replies = useReplies(gates, agentId, kind);
-  // The team's right hand's own AI for the person serves them alone: no switch.
-  const repliesRow =
-    gates.view?.scope === "mine" ? null : (
-      <PlanReplies
-        agent={done?.agent ?? agent?.name ?? ""}
-        on={replies.on}
-        onChange={(on) => void replies.change(on)}
-        brain={kind}
-        plan={replies.plan}
-        coding={planOf(choice)}
-        disabled={replies.busy}
-      />
-    );
   // Which agent the account is for, in the app's picker: each agent with its face.
   const pick = () =>
     void pickOne({
@@ -944,7 +888,6 @@ function PlanPage(
         <Text variant="title2" tone="ink" style={styles.center}>
           {t("aiAccounts.done.savedAgent", { agent: done.agent, label: done.label })}
         </Text>
-        <View style={styles.doneReplies}>{repliesRow}</View>
       </View>
     );
   }
@@ -1024,8 +967,6 @@ function PlanPage(
             justReady={props.justReady}
             onComputer={props.onComputer}
             onKey={() => onView({ page: "key" })}
-            move={replies.move}
-            repliesRow={repliesRow}
             {...(choice === "claude" && props.email ? { email: props.email } : {})}
             {...(props.login ? { login: props.login } : {})}
             onDone={(account) => {
@@ -1139,8 +1080,6 @@ function PlanSteps({
   agentId,
   agentName,
   justReady,
-  move,
-  repliesRow,
   email,
   login,
   onKey,
@@ -1152,10 +1091,6 @@ function PlanSteps({
   agentId: string;
   agentName: string;
   justReady?: boolean;
-  /** "Atende outras pessoas" switched on before the move: the move says so. */
-  move: { onlyOwner?: boolean };
-  /** Who the agent answers, under its steps (`PlanReplies`). */
-  repliesRow: ReactNode;
   /** One more login of the account with this email (`ConnectAiFlowProps.email`). */
   email?: string;
   /** A row of what the person already has: one more login of that account, or a free login of it signed back in. */
@@ -1205,7 +1140,7 @@ function PlanSteps({
     try {
       qc.setQueryData(
         keys.agentBrain(orgId, agentId),
-        await api.agents.setBrain(orgId, agentId, { brain: a.kind, account: a.id, ...move }),
+        await api.agents.setBrain(orgId, agentId, { brain: a.kind, account: a.id }),
       );
       refresh();
       onDone(a);
@@ -1219,7 +1154,7 @@ function PlanSteps({
     try {
       qc.setQueryData(
         keys.agentBrain(orgId, agentId),
-        await api.agents.setBrain(orgId, agentId, { brain: kind, account: null, ...move }),
+        await api.agents.setBrain(orgId, agentId, { brain: kind, account: null }),
       );
       refresh();
       onDone(null);
@@ -1393,7 +1328,6 @@ function PlanSteps({
           onSigningIn={setSigningIn}
         />
       ) : null}
-      {steps || ownable ? repliesRow : null}
     </View>
   );
 }
@@ -1752,8 +1686,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   hero: { alignItems: "center", gap: 8, paddingTop: 6, paddingBottom: 4 },
   done: { alignItems: "center", gap: 12, paddingVertical: 24, paddingHorizontal: 10 },
-  // The page's lists' width, under the centered words.
-  doneReplies: { alignSelf: "stretch", marginHorizontal: -10, marginTop: 8 },
   info: { borderRadius: 14, padding: 14, gap: 10 },
   keySteps: { marginTop: 16, gap: 10 },
   others: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 6 },

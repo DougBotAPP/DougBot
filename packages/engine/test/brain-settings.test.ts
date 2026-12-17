@@ -18,11 +18,9 @@ import {
   deleteAccount,
   ForbiddenError,
   getAgentBrain,
-  NO_PERSON,
   newAgentBrainMachines,
   releaseAgents,
   removeMachine,
-  setAgentAudience,
   setAgentBrain,
   setAgentComputerTarget,
   TARGET_WAKE_DELAY_MS,
@@ -46,6 +44,7 @@ import { brainAccountFor, brainSpeedFor, planIsOwners } from "../src/brains/sele
 import { paysExtraUsage } from "../src/usage-pause";
 import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
+import { storeAudience } from "./store-audience";
 
 const mac = (patch: Record<string, unknown> = {}) => ({
   id: "m1",
@@ -519,109 +518,8 @@ describe("Velocidade (ADR 0149)", () => {
   });
 });
 
-describe("a plan answers its owner until it answers other people (Atende outras pessoas)", () => {
-  test("onto a plan it answers only its owner; turning it on asks nothing and is audited as who may talk to it", async () => {
-    const { fx, deps, bia, caio, row, audits } = await world();
-    await setAgentAudience(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { mode: "people", userIds: [bia.id] });
-    const onPlan = await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "claude_code" });
-    expect(onPlan).toMatchObject({ brain: "claude_code", onlyOwner: true, canUsePlans: true, ownSignIn: true });
-    // The people it answered wait for it to be let out again.
-    expect(await row()).toMatchObject({ audienceMode: "owner", audienceUserIds: [bia.id] });
-    const changes = async () => (await audits("agent.audience_changed")).map((a) => a.details);
-    expect((await changes()).at(-1)).toEqual({
-      from: { mode: "people", userIds: [bia.id], roleIds: [], consultable: true },
-      to: { mode: "owner", userIds: [], roleIds: [], consultable: true },
-      planOwner: fx.owner.id,
-    });
-
-    // On, it replies to whoever its "who can talk" list lets in: Bia, not the whole workspace.
-    const brainAudits = (await audits("agent.brain")).length;
-    const shared = await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { onlyOwner: false });
-    expect(shared.onlyOwner).toBe(false);
-    expect(await row()).toMatchObject({ audienceMode: "people", audienceUserIds: [bia.id] });
-    expect((await changes()).at(-1)).toEqual({
-      from: { mode: "owner", userIds: [bia.id], roleIds: [], consultable: true },
-      to: { mode: "people", userIds: [bia.id], roleIds: [], consultable: true },
-      planOwner: fx.owner.id,
-    });
-    // Nothing about what it thinks with changed: no brain entry for it.
-    expect(await audits("agent.brain")).toHaveLength(brainAudits);
-    // Other changes keep it on, and off brings back only its owner.
-    expect(await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { model: "opus" })).toMatchObject({
-      onlyOwner: false,
-    });
-    expect((await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { onlyOwner: true })).onlyOwner).toBe(true);
-    expect(await row()).toMatchObject({ audienceMode: "owner", audienceUserIds: [bia.id] });
-    expect((await changes()).at(-1)).toEqual({
-      from: { mode: "people", userIds: [bia.id], roleIds: [], consultable: true },
-      to: { mode: "owner", userIds: [], roleIds: [], consultable: true },
-      planOwner: fx.owner.id,
-    });
-    // Off and on again never widens it: still Bia alone.
-    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { onlyOwner: false });
-    const again = await row();
-    expect(again).toMatchObject({ audienceMode: "people", audienceUserIds: [bia.id] });
-    expect([canTalkTo(again, bia.id, NO_PERSON), canTalkTo(again, caio.id, NO_PERSON)]).toEqual([true, false]);
-  });
-
-  test("moved onto a plan with it on, an agent keeps its list as it was: nothing widens, nothing to record", async () => {
-    const { fx, deps, bia, caio, row, audits } = await world();
-    await setAgentAudience(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { mode: "people", userIds: [bia.id] });
-    const changes = (await audits("agent.audience_changed")).length;
-    const moved = await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, {
-      brain: "claude_code",
-      onlyOwner: false,
-    });
-    expect(moved).toMatchObject({ brain: "claude_code", onlyOwner: false });
-    const after = await row();
-    expect(after).toMatchObject({ audienceMode: "people", audienceUserIds: [bia.id] });
-    expect([canTalkTo(after, bia.id, NO_PERSON), canTalkTo(after, caio.id, NO_PERSON)]).toEqual([true, false]);
-    expect(await audits("agent.audience_changed")).toHaveLength(changes);
-  });
-
-  test("restricted with nobody picked yet stays restricted when it answers other people: never everyone", async () => {
-    const { fx, deps, bia, row } = await world();
-    await setAgentAudience(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { mode: "people", userIds: [] });
-    // Moved onto a plan with "Atende outras pessoas" on (a sign-in for a new agent): its owner alone, as before.
-    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "claude_code", onlyOwner: false });
-    const moved = await row();
-    expect(moved).toMatchObject({ audienceMode: "people", audienceUserIds: [] });
-    expect([canTalkTo(moved, fx.owner.id, NO_PERSON), canTalkTo(moved, bia.id, NO_PERSON)]).toEqual([true, false]);
-    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { onlyOwner: false });
-    expect(await row()).toMatchObject({ audienceMode: "people", audienceUserIds: [] });
-  });
-
-  test("restricted with nobody picked yet keeps its mode through the move onto a plan, and after", async () => {
-    const { fx, deps, row } = await world();
-    await setAgentAudience(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { mode: "people", userIds: [] });
-    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "claude_code" });
-    expect(await row()).toMatchObject({ audienceMode: "people", audienceUserIds: [] });
-    // A remembered "only me" changes nothing: it already answers its owner alone.
-    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { onlyOwner: true });
-    expect(await row()).toMatchObject({ audienceMode: "people", audienceUserIds: [] });
-    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { onlyOwner: false });
-    expect(await row()).toMatchObject({ audienceMode: "people", audienceUserIds: [] });
-  });
-
-  test("its owner or an admin lets more people in and keeps them out, on a plan too; a member can't touch it", async () => {
-    const { fx, deps, bia, caio, row } = await world();
-    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "claude_code" });
-    expect(await getAgentBrain(deps, caio.id, fx.org.id, fx.agent.id)).toMatchObject({
-      onlyOwner: true,
-      canUsePlans: false,
-    });
-    const member = await setAgentBrain(deps, bia.id, fx.org.id, fx.agent.id, { onlyOwner: false }).catch((e) => e);
-    expect(member).toBeInstanceOf(ForbiddenError);
-    // With no "who can talk" list, on means everyone.
-    expect((await setAgentBrain(deps, caio.id, fx.org.id, fx.agent.id, { onlyOwner: false })).onlyOwner).toBe(false);
-    expect(await row()).toMatchObject({ audienceMode: "everyone", audienceUserIds: [] });
-    expect((await setAgentBrain(deps, caio.id, fx.org.id, fx.agent.id, { onlyOwner: true })).onlyOwner).toBe(true);
-    expect((await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { onlyOwner: false })).onlyOwner).toBe(
-      false,
-    );
-  });
-
-  test("from one plan to another kind of plan it keeps answering whoever its owner let in", async () => {
+describe("changing what an agent thinks with never changes who it answers (doug-0201)", () => {
+  test("onto a plan, from one plan to another and back, whatever an older app says: the stored list stays, nothing audited", async () => {
     const { fx, deps, machineId, bia, caio, row, audits } = await world();
     await fx.db
       .update(schema.machines)
@@ -633,32 +531,25 @@ describe("a plan answers its owner until it answers other people (Atende outras 
         },
       })
       .where(eq(schema.machines.id, machineId));
-    await setAgentAudience(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { mode: "people", userIds: [bia.id] });
-    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "claude_code", onlyOwner: false });
-    const changes = (await audits("agent.audience_changed")).length;
-    // Another model on the same plan, then another plan: neither is a move onto a plan.
-    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "claude_code", model: "opus" });
-    const moved = await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "codex" });
-    expect(moved).toMatchObject({ brain: "codex", onlyOwner: false });
-    const after = await row();
-    expect(after).toMatchObject({ audienceMode: "people", audienceUserIds: [bia.id] });
-    expect([canTalkTo(after, bia.id, NO_PERSON), canTalkTo(after, caio.id, NO_PERSON)]).toEqual([true, false]);
-    expect(await audits("agent.audience_changed")).toHaveLength(changes);
-    // One that answered only its owner still does on the other plan.
-    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { onlyOwner: true });
-    expect((await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "claude_code" })).onlyOwner).toBe(
-      true,
-    );
-  });
-
-  test("back on the API it still answers only its owner; letting it out brings back whoever it answered", async () => {
-    const { fx, deps, bia, caio, row } = await world();
-    await setAgentAudience(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { mode: "people", userIds: [bia.id] });
-    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "claude_code" });
-    expect((await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "model" })).onlyOwner).toBe(true);
-    // No plan any more: an admin may let them in.
-    await setAgentBrain(deps, caio.id, fx.org.id, fx.agent.id, { onlyOwner: false });
-    expect(await row()).toMatchObject({ audienceMode: "people", audienceUserIds: [bia.id] });
+    for (const mode of ["everyone", "people"] as const) {
+      await storeAudience(fx.db, fx.agent.id, { mode, userIds: mode === "people" ? [bia.id] : [] });
+      const before = await row();
+      for (const input of [
+        { brain: "claude_code" },
+        { onlyOwner: true },
+        { model: "opus" },
+        { brain: "codex", onlyOwner: true },
+        { brain: "model" },
+        { onlyOwner: false },
+      ]) {
+        const view = await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, input);
+        expect({ input, onlyOwner: view.onlyOwner }).toEqual({ input, onlyOwner: false });
+        const now = await row();
+        expect(now).toMatchObject({ audienceMode: before.audienceMode, audienceUserIds: before.audienceUserIds });
+        expect(canTalkTo(now, caio.id, { talks: true, roleIds: [] })).toBe(true);
+      }
+    }
+    expect(await audits("agent.audience_changed")).toEqual([]);
   });
 });
 
@@ -751,7 +642,7 @@ describe("a plan thinks only for its owner's agents, one account each", () => {
     expect(await row()).toMatchObject({ brain: "model", brainAccountId: null });
   });
 
-  test("a new owner who doesn't own the plan sends the agent to the API (audited); one who does answers alone", async () => {
+  test("a new owner who doesn't own the plan sends the agent to the API (audited); one who does keeps it, and who it answers", async () => {
     const { fx, bia, account, row, audits } = await world();
     await account(ANAS, fx.owner.id);
     await fx.db
@@ -770,7 +661,7 @@ describe("a plan thinks only for its owner's agents, one account each", () => {
       .set({ brain: "claude_code", audienceMode: "everyone" })
       .where(eq(schema.agents.id, fx.agent.id));
     await updateAgent(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { ownerUserId: fx.owner.id });
-    expect(await row()).toMatchObject({ brain: "claude_code", audienceMode: "owner" });
+    expect(await row()).toMatchObject({ brain: "claude_code", audienceMode: "everyone" });
     // Restricted with nobody picked already answers its owner alone: the handover keeps it restricted.
     await fx.db
       .update(schema.agents)
@@ -795,7 +686,7 @@ describe("Usar planos de outras pessoas (ADR 0059 §3, amended 2026-11-04)", () 
     ]);
 
     const lent = await setAgentBrain(deps, caio.id, fx.org.id, fx.agent.id, { brain: "claude_code", account: BIAS });
-    expect(lent).toMatchObject({ brain: "claude_code", account: BIAS, onlyOwner: true });
+    expect(lent).toMatchObject({ brain: "claude_code", account: BIAS, onlyOwner: false });
     expect(await row()).toMatchObject({ brainAccountId: BIAS, brainAccountLentBy: caio.id });
     expect((await audits("account.lent"))[0]).toMatchObject({
       targetId: BIAS,
@@ -855,8 +746,8 @@ describe("Usar planos de outras pessoas (ADR 0059 §3, amended 2026-11-04)", () 
       .set({ audienceMode: "everyone", brainExtraUsage: true })
       .where(eq(schema.agents.id, fx.agent.id));
     await takeBackPlan(deps, bia.id, fx.org.id, BIAS, fx.agent.id);
-    // Back on its owner's own sign-in, which answers no one else until its owner says so.
-    expect(await row()).toMatchObject({ brain: "claude_code", audienceMode: "owner", brainExtraUsage: false });
+    // Back on its owner's own sign-in: who it answers never changes with what it thinks with.
+    expect(await row()).toMatchObject({ brain: "claude_code", audienceMode: "everyone", brainExtraUsage: false });
     expect(paysExtraUsage(await row())).toBe(true);
   });
 

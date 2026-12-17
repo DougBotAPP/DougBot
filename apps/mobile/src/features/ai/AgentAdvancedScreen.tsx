@@ -1,8 +1,6 @@
 import type { AgentBrain, AgentBrainInput, BrainSpeed } from "@dougbot/client";
-import { keys, useAgentBrain, useAiAccounts, useApi, useModels } from "@dougbot/client";
+import { keys, useAgentBrain, useApi, useModels } from "@dougbot/client";
 import { fallbackSummary } from "@dougbot/client/lib/agent-fallback";
-import { signInPlan } from "@dougbot/client/lib/ai-accounts";
-import { EVERYONE_AUDIENCE } from "@dougbot/client/lib/audience";
 import {
   type Advanced,
   advancedSummary,
@@ -19,8 +17,6 @@ import {
   contextSize,
   isContextLimit,
 } from "@dougbot/client/lib/context-limits";
-import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { planOf } from "@dougbot/client/lib/plans";
 import { isAuto } from "@dougbot/client/lib/providers";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -30,21 +26,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import { GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { useWidenAsk } from "../chat/ReachLines";
 import { useColors, useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
 import { openAgentFallback } from "./AgentFallbackScreen";
 import { EffortRamp, useBrainChoice, useEffortChoice } from "./EffortRamp";
-import { accountKindOf, advancedResetInput, agentAccounts, agentChain } from "./logic";
-import { Note, PlanReplies } from "./parts";
+import { accountKindOf, advancedResetInput, agentChain } from "./logic";
+import { Note } from "./parts";
 
 /*
  * An agent's "Configuração avançada" on the phone (ADR 0086), the web's dialog over "Quem pensa" as a screen of its
  * own, opened from "Pensa com" by its owner or an admin: how it thinks (effort on its computer, a ramp with a fixed
  * model and a row that says "Automático" picks it otherwise; Velocidade where it applies; the context window, any
- * brain), who it answers ("Atende outras pessoas") and "Só esta conta" where its account could move on at a limit.
- * Each choice saves at once, like the rest of "Pensa com"; "Voltar ao padrão" puts them all back.
+ * brain) and "Só esta conta" where its account could move on at a limit. Each choice saves at once, like the rest of
+ * "Pensa com"; "Voltar ao padrão" puts them all back.
  */
 
 /** Opens an agent's advanced settings. */
@@ -57,7 +52,6 @@ export const advancedOf = (view: AgentBrain, options?: readonly ContextLimit[]):
     effort: effortOf(view.brain, view.effort),
     speed: viewSpeedFits(view) ? view.speed : "standard",
     contextTokens: tokens !== null && (!options || options.includes(tokens)) ? tokens : null,
-    onlyOwner: view.onlyOwner,
   };
 };
 
@@ -71,21 +65,11 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
   const insets = useSafeAreaInsets();
   const dir = useDirectory();
   const agent = dir.agentById.get(agentId);
-  const ask = useWidenAsk(agent);
-  const name = agent?.name ?? "";
-  const ownerFirst = agent?.ownerUserId ? dir.memberById.get(agent.ownerUserId)?.name.split(" ")[0] : undefined;
-  const g = agentGrammar(name);
   const brain = useAgentBrain(orgId, agentId);
   const models = useModels();
   const [busy, setBusy] = useState(false);
   const view = brain.data;
   const kind = accountKindOf(view?.brain);
-  // Its computer's row, where the computer's own sign-in's plan is (a seat has its own words).
-  const row = useAiAccounts(orgId, view?.canUsePlans === true && kind !== null).data?.computers.find(
-    (r) => r.machineId === view?.computer?.machineId,
-  );
-  const current =
-    view && kind ? agentAccounts(view, kind, agent?.ownerUserId, name).find((a) => a.id === view.account) : undefined;
   const autoModel = view?.brain === "model" ? isAuto(agent?.model) : isAuto(view?.effectiveModel);
   // The sizes under the window of the model it thinks with ("Automático": any of its line).
   const options = !view
@@ -220,36 +204,6 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
                 />
               ))}
             </GroupedList>
-            {kind ? (
-              <>
-                <GroupedHeader>{t("agentPage.work.brain.advanced.answers")}</GroupedHeader>
-                {agent?.ownerUserId ? (
-                  <PlanReplies
-                    agent={name}
-                    owner={view.canUsePlans ? undefined : ownerFirst}
-                    on={!view.onlyOwner}
-                    onChange={async (on) => {
-                      if (busy) return;
-                      // Letting more people in on someone else's plan asks first: it spends their plan.
-                      if (on && view.onlyOwner && !(await ask(EVERYONE_AUDIENCE)([]))) return;
-                      void save(
-                        { onlyOwner: !on },
-                        on
-                          ? t("aiAccounts.share.savedEveryone", g)
-                          : view.canUsePlans
-                            ? t("aiAccounts.share.savedOwner", g)
-                            : t("aiAccounts.share.savedOwnerOf", { ...g, owner: ownerFirst ?? "" }),
-                      );
-                    }}
-                    brain={kind}
-                    plan={signInPlan(view, row, kind)}
-                    coding={planOf(current?.provider)}
-                    disabled={busy}
-                    keep
-                  />
-                ) : null}
-              </>
-            ) : null}
             {now?.accountPinned !== undefined ? (
               <View style={styles.gap}>
                 <GroupedList>

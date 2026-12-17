@@ -22,7 +22,7 @@ import {
   updateMailAccount,
   ValidationError,
 } from "../src";
-import { addMember } from "./fixtures";
+import { addMember, everyoneWithout } from "./fixtures";
 import { giveMail, gmailAccount, imapAccount, type MailFixture, mailSetup, PUBLIC_URL } from "./mail-fixtures";
 
 let m: MailFixture;
@@ -507,15 +507,13 @@ test("only who connected a mailbox gives an agent access to it; admins and the a
   await db.update(schema.agents).set({ ownerUserId: bia.id }).where(eq(schema.agents.id, agent.id));
   await giveMail(as(bia), account.id, "none");
   expect(await level()).toBe("none");
-  // Its owner can't give it to an agent that doesn't answer them.
-  await db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, agent.id));
-  await expect(giveMail(as(ana), account.id, "read")).rejects.toMatchObject({ code: "audience.only" });
-  // …but they can still lower what it has there, keeping the rules it had.
-  await db.update(schema.agents).set({ audienceMode: "everyone" }).where(eq(schema.agents.id, agent.id));
+  // Once their roles talk to no agent they can't widen it, but they can still lower what it has there, keeping the
+  // rules it had.
   await giveMail(as(ana), account.id, "read_write", { dailySendCap: 9 });
-  await db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, agent.id));
+  await everyoneWithout(db, org.id, "talk_to_agents");
   const down = await giveMail(as(ana), account.id, "read", { dailySendCap: 1000 });
   expect([down.level, down.policy.dailySendCap]).toEqual(["read", 9]);
+  await expect(giveMail(as(ana), account.id, "read_write")).rejects.toMatchObject({ code: "channel.agents_denied" });
 });
 
 test("only who connected a mailbox loosens its actions or adds addresses; admins only tighten them", async () => {

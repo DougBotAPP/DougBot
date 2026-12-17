@@ -3,7 +3,6 @@ import { asc, eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import {
   createAgent,
-  createAskAgentToolSource,
   createChannel,
   createJobHandlers,
   drainOutbox,
@@ -16,9 +15,9 @@ import {
 } from "../src";
 import { SELF_REPORT_NOTICES } from "../src/notices";
 import { notifyAgentUnreached } from "../src/notification-producers";
-import { reachNote, reachOf } from "../src/reach";
+import { reachOf } from "../src/reach";
 import { deliverNoticeToRun } from "../src/run-resume";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mutedOwner, setup } from "./fixtures";
 import { channelRoutine, messagesIn, notificationsOf, routineDeps } from "./routine-fixtures";
 
 /**
@@ -53,9 +52,9 @@ async function agentOf(name: string, handle: string, options: { inGeneral: boole
 
 const runsOf = () => f.db.select().from(schema.agentRuns).orderBy(asc(schema.agentRuns.createdAt));
 
-/** Dev, woken by Ana, writes `body` in #general (or `channelId`) from its run (its mentions are resolved as the server's). */
-async function devWrites(body: string, unreached: string[], channelId = f.general.id) {
-  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, channelId, {
+/** Dev, woken by Ana (or `askedBy`), writes `body` in #general (or `channelId`) from its run (its mentions are resolved as the server's). */
+async function devWrites(body: string, unreached: string[], channelId = f.general.id, askedBy = f.owner.id) {
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, askedBy, f.org.id, channelId, {
     body: "@dev prepara o resumo",
   });
   const [run] = await runsOf();
@@ -138,17 +137,13 @@ describe("a member the person behind an agent's message can't talk to", () => {
       reply: (req) => (req.outputSchema ? NO_ROUTE : { chunks: ["ok"] }),
     });
     const gil = await agentOf("Gil", "gil", { inGeneral: true });
-    const bob = await addMember(f.db, f.org.id, "member", "bob");
-    await f.db
-      .update(schema.agents)
-      .set({ ownerUserId: bob.id, audienceMode: "owner", consultable: false })
-      .where(eq(schema.agents.id, gil.id));
-    const sent = await devWrites("@gil revisa o relatório de hoje.", []);
+    const lia = await mutedOwner(f, "lia");
+    const sent = await devWrites("@gil revisa o relatório de hoje.", [], f.general.id, lia.id);
     await drainOutbox(f.db, f.handlers);
 
     expect((await runsOf()).filter((r) => r.agentId === gil.id)).toEqual([]);
     expect(reachOf((await messageOf(sent.id))?.meta)).toEqual([
-      { agentId: gil.id, handle: "gil", reason: "audience", userId: f.owner.id },
+      { agentId: gil.id, handle: "gil", reason: "audience", userId: lia.id },
     ]);
     expect((await decisionOf(sent.id))?.reason).toContain("audience: @gil");
   });
@@ -166,12 +161,8 @@ describe("an agent whose every message names an agent it can't reach", () => {
       reply: (req) => (req.outputSchema ? NO_ROUTE : { chunks: ["Já deixei o recado com o @gil acima."] }),
     });
     const gil = await agentOf("Gil", "gil", { inGeneral: true });
-    const bob = await addMember(f.db, f.org.id, "member", "bob");
-    await f.db
-      .update(schema.agents)
-      .set({ ownerUserId: bob.id, audienceMode: "owner", consultable: false })
-      .where(eq(schema.agents.id, gil.id));
-    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    const lia = await mutedOwner(f, "lia");
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, lia.id, f.org.id, f.general.id, {
       body: "@dev prepara o resumo",
     });
     await drainOutbox(f.db, f.handlers);
@@ -199,15 +190,11 @@ describe("an agent whose every message names an agent it can't reach", () => {
     expect(await runsOf()).toHaveLength(1);
   });
 
-  test("named again in the same stretch, no second notice; a plan only its owner uses is the cause it reads", async () => {
+  test("named again in the same stretch, no second notice", async () => {
     f = await setup({ judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined) });
     const gil = await agentOf("Gil", "gil", { inGeneral: true });
-    const bob = await addMember(f.db, f.org.id, "member", "bob");
-    await f.db
-      .update(schema.agents)
-      .set({ ownerUserId: bob.id, audienceMode: "owner", brain: "claude_code" })
-      .where(eq(schema.agents.id, gil.id));
-    const asked = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    const lia = await mutedOwner(f, "lia");
+    const asked = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, lia.id, f.org.id, f.general.id, {
       body: "@dev prepara o resumo",
     });
     const [run] = await runsOf();
@@ -227,7 +214,6 @@ describe("an agent whose every message names an agent it can't reach", () => {
     }
     const told = await wakeSkipped();
     expect(told).toHaveLength(1);
-    expect(JSON.stringify(told[0]?.meta.notice)).toContain("its owner's own AI plan");
     // The live run reads it at its next step: nothing else starts.
     expect(await runsOf()).toHaveLength(1);
     const [live] = await runsOf();
@@ -235,101 +221,7 @@ describe("an agent whose every message names an agent it can't reach", () => {
   });
 });
 
-describe("a member that takes consultations for the person behind an agent's message", () => {
-  test("isn't woken here: it is asked privately by note, and answers the agent in their DM", async () => {
-    f = await setup({
-      askAgent: true,
-      judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined),
-      reply: (req) => (req.outputSchema ? NO_ROUTE : { chunks: ["ok"] }),
-    });
-    const gil = await agentOf("Gil", "gil", { inGeneral: true });
-    const bob = await addMember(f.db, f.org.id, "member", "bob");
-    await f.db
-      .update(schema.agents)
-      .set({ ownerUserId: bob.id, audienceMode: "owner" })
-      .where(eq(schema.agents.id, gil.id));
-    const sent = await devWrites("@gil revisa o relatório de hoje.", []);
-    await drainOutbox(f.db, f.handlers);
-
-    const [note] = await f.db.select().from(schema.agentConsultations);
-    expect(note).toMatchObject({ targetAgentId: gil.id, kind: "note" });
-    const gilRuns = (await runsOf()).filter((r) => r.agentId === gil.id);
-    expect(gilRuns.map((r) => r.channelId)).toEqual([note?.channelId ?? ""]);
-    const said = await f.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, gil.id));
-    expect(said.every((m) => m.channelId === note?.channelId)).toBe(true);
-    const reach = reachOf((await messageOf(sent.id))?.meta);
-    expect(reach).toEqual([{ agentId: gil.id, handle: "gil", reason: "audience", consultationId: note?.id ?? "" }]);
-    expect(reachNote(reach)).toContain("only answers the people here through other agents");
-    // It was reached: the author isn't told its mention woke nobody.
-    const skipped = (await f.db.select().from(schema.messages)).filter(
-      (m) => (m.meta.notice as { kind?: string } | undefined)?.kind === "wake_skipped",
-    );
-    expect(skipped).toEqual([]);
-  });
-
-  test("with no AI connected, the line under the message says that, not that the person can't talk to it", async () => {
-    f = await setup({
-      askAgent: true,
-      judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined),
-      reply: (req) => (req.outputSchema ? NO_ROUTE : { chunks: ["ok"] }),
-    });
-    const gil = await agentOf("Gil", "gil", { inGeneral: true });
-    const bob = await addMember(f.db, f.org.id, "member", "bob");
-    await f.db
-      .update(schema.agents)
-      .set({ ownerUserId: bob.id, audienceMode: "owner", model: "gpt-6-luna", credentialId: null })
-      .where(eq(schema.agents.id, gil.id));
-    const sent = await devWrites("@gil revisa o relatório de hoje.", []);
-    await drainOutbox(f.db, f.handlers);
-
-    expect(await f.db.select().from(schema.agentConsultations)).toEqual([]);
-    expect(reachOf((await messageOf(sent.id))?.meta)).toEqual([
-      { agentId: gil.id, handle: "gil", reason: "audience", noAi: true },
-    ]);
-    // The author reads the real cause too.
-    const [told] = await wakeSkipped();
-    expect(told?.body).toContain("no AI connected");
-    expect(told?.body).not.toContain("certain people");
-    expect(told?.meta.notice).toMatchObject({ refs: { agentHandles: "gil", reason: "no_ai" } });
-  });
-
-  test("the same mention again within the hour is the same delivery: no wake_skipped for it", async () => {
-    f = await setup({
-      askAgent: true,
-      judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined),
-      reply: (req) => (req.outputSchema ? NO_ROUTE : { chunks: ["ok"] }),
-    });
-    const gil = await agentOf("Gil", "gil", { inGeneral: true });
-    const bob = await addMember(f.db, f.org.id, "member", "bob");
-    await f.db
-      .update(schema.agents)
-      .set({ ownerUserId: bob.id, audienceMode: "owner" })
-      .where(eq(schema.agents.id, gil.id));
-    await devWrites("@gil revisa o relatório de hoje.", []);
-    await drainOutbox(f.db, f.handlers);
-    // Another of Dev's runs, for another ask, says the same.
-    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
-      body: "@dev e o resumo de amanhã?",
-    });
-    const second = (await runsOf()).filter((r) => r.agentId === f.agent.id).at(-1);
-    if (!second || second.id === (await runsOf())[0]?.id) throw new Error("no second run");
-    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, second.id));
-    const again = await insertMessage(f.db, {
-      orgId: f.org.id,
-      channelId: f.general.id,
-      author: { type: "agent", agentId: f.agent.id, runId: second.id, hop: 1 },
-      body: "@gil revisa o relatório de hoje.",
-    });
-    await drainOutbox(f.db, f.handlers);
-
-    const notes = await f.db.select().from(schema.agentConsultations);
-    expect(notes).toHaveLength(1);
-    expect(reachOf((await messageOf(again.id))?.meta)).toEqual([
-      { agentId: gil.id, handle: "gil", reason: "audience", consultationId: notes[0]?.id ?? "" },
-    ]);
-    expect(await wakeSkipped()).toEqual([]);
-  });
-});
+describe("a member that takes consultations for the person behind an agent's message", () => {});
 
 describe("a routine whose creator can't reach the agent it names", () => {
   test("its report says so, the agent's owner is told, and the decision is recorded", async () => {
@@ -344,16 +236,18 @@ describe("a routine whose creator can't reach the agent it names", () => {
     });
     const gil = await agentOf("Gil", "gil", { inGeneral: true });
     const bob = await addMember(f.db, f.org.id, "member", "bob");
-    await f.db
-      .update(schema.agents)
-      .set({ ownerUserId: bob.id, audienceMode: "owner", consultable: false })
-      .where(eq(schema.agents.id, gil.id));
-    const routine = await channelRoutine(f, {
-      access: "act",
-      report: "always",
-      prompt: "Cobre o @gil sobre o PR #42.",
-    });
-    await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+    await f.db.update(schema.agents).set({ ownerUserId: bob.id }).where(eq(schema.agents.id, gil.id));
+    const lia = await mutedOwner(f, "lia");
+    const routine = await channelRoutine(
+      f,
+      {
+        access: "act",
+        report: "always",
+        prompt: "Cobre o @gil sobre o PR #42.",
+      },
+      lia.id,
+    );
+    await runRoutineNow(routineDeps(f), lia.id, f.org.id, routine.id);
     await drainOutbox(f.db, f.handlers);
 
     expect((await runsOf()).filter((r) => r.agentId === gil.id)).toEqual([]);
@@ -364,8 +258,8 @@ describe("a routine whose creator can't reach the agent it names", () => {
         agentId: gil.id,
         handle: "gil",
         reason: "routine_creator_reach",
-        userId: f.owner.id,
-        routine: { id: routine.id, name: routine.name, creatorUserId: f.owner.id, access: "act" },
+        userId: lia.id,
+        routine: { id: routine.id, name: routine.name, creatorUserId: lia.id, access: "act" },
       },
     ]);
     expect((await decisionOf(said.id))?.reason).toContain("routine_creator_reach: @gil");
@@ -403,40 +297,6 @@ describe("never silent, the edges", () => {
     expect((await runsOf()).some((r) => r.agentId === ops.id && r.triggerMessageId === sent.id)).toBe(true);
     expect(await f.db.select().from(schema.agentConsultations)).toEqual([]);
   });
-
-  test("a tell_agent after a member's mention was handed sends no second note", async () => {
-    f = await setup({
-      askAgent: true,
-      judge: (kind) => (kind === "mention_needs_nothing" ? 0.1 : undefined),
-      reply: (req) => (req.outputSchema ? NO_ROUTE : { chunks: ["ok"] }),
-    });
-    const gil = await agentOf("Gil", "gil", { inGeneral: true });
-    const bob = await addMember(f.db, f.org.id, "member", "bob");
-    await f.db
-      .update(schema.agents)
-      .set({ ownerUserId: bob.id, audienceMode: "owner" })
-      .where(eq(schema.agents.id, gil.id));
-    const sent = await devWrites("@gil revisa o relatório de hoje.", []);
-    // Gil never works on it: the note stays open.
-    const handlers = { ...f.handlers, "agent_run.execute": async () => {} };
-    await drainOutbox(f.db, handlers);
-    expect(await f.db.select().from(schema.agentConsultations)).toHaveLength(1);
-
-    const ctx = {
-      db: f.db,
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      runId: sent.agentRunId as string,
-      channelId: f.general.id,
-      threadRootId: sent.id,
-      triggerMessageId: sent.id,
-    };
-    const tell = (await createAskAgentToolSource().tools(ctx)).find((t) => t.name === "tell_agent");
-    const out = await tell?.execute({ agent: "@gil", message: "Confere os logs também." }, ctx);
-    expect(out?.content).toContain("already has it");
-    expect(await f.db.select().from(schema.agentConsultations)).toHaveLength(1);
-    expect((await f.db.select().from(schema.agentConsultations))[0]?.targetAgentId).toBe(gil.id);
-  });
 });
 
 describe("a routine's own tell_agent to an agent its creator can't reach", () => {
@@ -458,12 +318,14 @@ describe("a routine's own tell_agent to an agent its creator can't reach", () =>
     });
     const gil = await agentOf("Gil", "gil", { inGeneral: false });
     const bob = await addMember(f.db, f.org.id, "member", "bob");
-    await f.db
-      .update(schema.agents)
-      .set({ ownerUserId: bob.id, audienceMode: "owner", consultable: false })
-      .where(eq(schema.agents.id, gil.id));
-    const routine = await channelRoutine(f, { access: "act", report: "always", prompt: "Cobre o Gil sobre o PR #42." });
-    await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+    await f.db.update(schema.agents).set({ ownerUserId: bob.id }).where(eq(schema.agents.id, gil.id));
+    const lia = await mutedOwner(f, "lia");
+    const routine = await channelRoutine(
+      f,
+      { access: "act", report: "always", prompt: "Cobre o Gil sobre o PR #42." },
+      lia.id,
+    );
+    await runRoutineNow(routineDeps(f), lia.id, f.org.id, routine.id);
     await drainOutbox(f.db, f.handlers);
 
     expect(await f.db.select().from(schema.agentConsultations)).toEqual([]);
@@ -475,15 +337,15 @@ describe("a routine's own tell_agent to an agent its creator can't reach", () =>
         agentId: gil.id,
         handle: "gil",
         reason: "routine_creator_reach",
-        userId: f.owner.id,
-        routine: { id: routine.id, name: routine.name, creatorUserId: f.owner.id, access: "act" },
+        userId: lia.id,
+        routine: { id: routine.id, name: routine.name, creatorUserId: lia.id, access: "act" },
       },
     ]);
     expect(all.filter((m) => reachOf(m.meta).length > 0)).toHaveLength(1);
     expect((await decisionOf(said.id))?.reason).toContain("routine_creator_reach: @gil");
     const told = await notificationsOf(f, "agent_unreached");
     expect(told.map((n) => n.userId)).toEqual([bob.id]);
-    expect(told[0]?.source).toMatchObject({ agentId: gil.id, routineId: routine.id, userId: f.owner.id });
+    expect(told[0]?.source).toMatchObject({ agentId: gil.id, routineId: routine.id, userId: lia.id });
   });
 
   test("an agent with no owner: who manages agents hears it", async () => {

@@ -1809,9 +1809,6 @@ export const ptBRRest = {
       perMonth: "/mês",
       budgetHelp: "Quando chega no limite, ele para e avisa, como qualquer agente.",
       budgetHelp_female: "Quando chega no limite, ela para e avisa, como qualquer agente.",
-      audience: "Quem pode usar",
-      audienceHelp: "Fora do público, a pessoa não vê o {{name}} na barra lateral.",
-      audienceHelp_female: "Fora do público, a pessoa não vê a {{name}} na barra lateral.",
       lock: "O {{name}} não pode ser arquivado nem apagado.",
       lock_female: "A {{name}} não pode ser arquivada nem apagada.",
       own: {
@@ -2248,15 +2245,11 @@ export const ptBRRest = {
       permissions_other: "+{{count}} permissões",
       channels_one: "+{{count}} canal",
       channels_other: "+{{count}} canais",
-      agents_one: "+{{count}} agente",
-      agents_other: "+{{count}} agentes",
       /** Todos: what everyone has, with no "+". */
       basePermissions_one: "{{count}} permissão",
       basePermissions_other: "{{count}} permissões",
       baseChannels_one: "{{count}} canal",
       baseChannels_other: "{{count}} canais",
-      baseAgents_one: "{{count}} agente",
-      baseAgents_other: "{{count}} agentes",
       owner: "Pode tudo, sempre",
       admin: "Pode tudo",
       none: "Só o que Todos podem",
@@ -2271,7 +2264,6 @@ export const ptBRRest = {
     tabs: {
       permissions: "Permissões",
       channels: "Canais",
-      agents: "Agentes",
       people: "Pessoas",
     },
     gone: "Alguém apagou este cargo.",
@@ -2336,31 +2328,12 @@ export const ptBRRest = {
     },
     /** A cargo's Agentes. */
     agents: {
-      line: "Quem tem {{name}} conversa com os agentes marcados.",
-      lineBase: "Todo mundo conversa com os agentes marcados.",
-      hint: "Isto é sobre pessoas. O que cada agente faz fica na página dele.",
-      noTalk: "Quem só tem {{name}} não conversa com agentes.",
-      turnOnTalk: "Ligar Conversar com agentes",
       search: "Buscar agente",
-      notYours: "Só {{owner}}, responsável pelo {{name}}, ou quem edita agentes muda.",
-      notYours_female: "Só {{owner}}, responsável pela {{name}}, ou quem edita agentes muda.",
-      notYoursNoOwner: "Só quem edita agentes muda.",
-      none: "Ainda não há agentes.",
       noMatch: "Nenhum agente com “{{q}}”.",
-    },
-    /** "Quem fala com Ada": the agent page's "Quem pode falar" in a dialog. */
-    talks: {
-      title: "Quem fala com {{name}}",
-      some: "Só alguns cargos e pessoas",
-      ownerDesc: "Quem é responsável pelo {{name}}",
-      ownerDesc_female: "Quem é responsável pela {{name}}",
-      losing: "Deixam de falar com o {{agent}}:",
-      losing_female: "Deixam de falar com a {{agent}}:",
     },
     /** A cargo's Pessoas. */
     holders: {
       agent: "{{name}} é um agente. Agentes não têm cargo.",
-      seeAgents: "Ver Agentes",
       removed: "{{person}} não tem mais {{name}}",
       undo: "Desfazer",
       selfTitle: "Tirar você de {{name}}?",
@@ -4768,18 +4741,6 @@ export const ptBRRest = {
       again: "Conectar o {{name}}",
       again_female: "Conectar a {{name}}",
       againMany: "Conectar os {{n}}",
-      /** Whom they answer on the person's own subscription (ADR 0059 §5), and the link that opens them to the team. */
-      audience: {
-        offAll: "Com a sua assinatura, eles respondem só a você.",
-        onAll: "Eles respondem a quem pode falar com eles.",
-        off: "Com a sua assinatura, o {{name}} responde só a você.",
-        off_female: "Com a sua assinatura, a {{name}} responde só a você.",
-        on: "O {{name}} responde a quem pode falar com ele.",
-        on_female: "A {{name}} responde a quem pode falar com ela.",
-        share: "Liberar para o time",
-        /** The same link once they answer the team: back to answering only the person. */
-        unshare: "Só para mim",
-      },
     },
     billing: "Um plano entra no computador do workspace, e o computador vem com um plano ativo do DougBot.",
     billingWeb: "Escolha um na web, em DougBot.",
@@ -5374,8 +5335,8 @@ export const ptBRRest = {
     noAi_female: "Não consegui entregar à <b>{{name}}</b>: ela não está {{place}} e ainda não tem IA conectada",
     inChannel: "em #{{name}}",
     inHere: "nesta conversa",
-    blocked: "Não consegui chamar o <b>{{name}}</b>: só quem cuida dele pode",
-    blocked_female: "Não consegui chamar a <b>{{name}}</b>: só quem cuida dela pode",
+    blocked: "Não consegui chamar o <b>{{name}}</b>",
+    blocked_female: "Não consegui chamar a <b>{{name}}</b>",
     routineRead: "Não consegui chamar o <b>{{name}}</b>: esta tarefa que se repete só olha e conta",
     routineRead_female: "Não consegui chamar a <b>{{name}}</b>: esta tarefa que se repete só olha e conta",
     routinePost: "Não chamei o <b>{{name}}</b>: uma tarefa que se repete só para olhar e contar não acorda ninguém",
@@ -5385,21 +5346,6 @@ export const ptBRRest = {
     routine: "Rotina {{name}}",
     add: "Adicionar ao grupo",
     added: "{{name}} entrou no grupo.",
-    allow: "Deixar {{person}} falar com ele",
-    allow_female: "Deixar {{person}} falar com ela",
-    allowed: "Pronto: {{person}} já pode falar com {{name}}.",
-    allowMe: "Quero falar com ele",
-    allowMe_female: "Quero falar com ela",
-    allowedMe: "Pronto: você já pode falar com {{name}}.",
-    mailLossTitle: "Tirar o acesso à caixa de email?",
-    mailLoss:
-      "{{name}} tem acesso à caixa de email de {{owners}}. Com mais pessoas falando com ele, elas poderiam chegar a esses emails por ele, então esse acesso é removido. Quem conectou a caixa de email pode dar de novo.",
-    mailLoss_female:
-      "{{name}} tem acesso à caixa de email de {{owners}}. Com mais pessoas falando com ela, elas poderiam chegar a esses emails por ela, então esse acesso é removido. Quem conectou a caixa de email pode dar de novo.",
-    planTitle: "Usar o plano de {{owner}}?",
-    planOpen:
-      "As conversas com {{name}} vão usar o plano do {{plan}} de {{owner}} e os limites dele. {{owner}} vai receber um email avisando.",
-    plansTitle: "Usar os planos de {{owners}}?",
   },
   teamChecks: {
     group: "O que o agente não repetiu",
@@ -7136,7 +7082,6 @@ export const ptBRRest = {
         "Não foi possível confirmar se a conta está disponível para os agentes. Confira a conexão e as regras da conta.",
       assignLater: "Você também pode deixar para depois. A conta fica salva neste computador.",
       replaceChat: "Esta conta vai substituir a IA de conversa dos agentes selecionados.",
-      privatePlan: "Ao trocar uma chave de API por um plano, o agente passa a responder só a você.",
       notNow: "Agora não",
       assignLimit: "Você pode atribuir a conta a até {{count}} agentes por vez.",
       assignCount_one: "Atribuir a {{count}} agente",
@@ -7315,11 +7260,6 @@ export const ptBRRest = {
         brain_female: "A {{name}} agora pensa com {{brain}}.",
         brainMoved: "O {{name}} agora trabalha no {{computer}} e pensa com {{brain}}.",
         brainMoved_female: "A {{name}} agora trabalha no {{computer}} e pensa com {{brain}}.",
-        /** From the API onto a plan, it answers only its owner (ADR 0059 §5): "você", or their name. */
-        brainOwner: "O {{name}} agora pensa com {{brain}} e só atende {{owner}}.",
-        brainOwner_female: "A {{name}} agora pensa com {{brain}} e só atende {{owner}}.",
-        brainMovedOwner: "O {{name}} agora trabalha no {{computer}}, pensa com {{brain}} e só atende {{owner}}.",
-        brainMovedOwner_female: "A {{name}} agora trabalha no {{computer}}, pensa com {{brain}} e só atende {{owner}}.",
         account: "O {{name}} agora usa a conta {{account}}.",
         account_female: "A {{name}} agora usa a conta {{account}}.",
         computer: "O {{name}} agora trabalha no {{computer}}.",
@@ -7413,23 +7353,21 @@ export const ptBRRest = {
         /** "Configuração avançada": a row in the brain's card that opens a smaller dialog over "Quem pensa". */
         advanced: {
           title: "Configuração avançada",
-          answers: "Quem atende",
           defaults: "Voltar ao padrão",
           /** The row's line: what the dialog holds. The effort shows only with a fixed model, on a plan or a key. */
           contents: {
             model: "Janela de contexto",
             modelFixed: "Esforço e janela de contexto",
-            auto: "Janela de contexto e quem atende",
-            fixed: "Esforço, janela de contexto e quem atende",
-            autoSpeed: "Velocidade, janela de contexto e quem atende",
-            fixedSpeed: "Esforço, velocidade, janela de contexto e quem atende",
+            auto: "Janela de contexto",
+            fixed: "Esforço e janela de contexto",
+            autoSpeed: "Velocidade e janela de contexto",
+            fixedSpeed: "Esforço, velocidade e janela de contexto",
           },
           /** After a save: nothing changed from the defaults, else only what did. */
           allDefault: "Tudo no padrão",
           effort: "Esforço {{level}}",
           speed: "Velocidade rápida",
           context: "Contexto de {{size}}",
-          sharing: "Atende outras pessoas",
         },
         /** "Usar em outros agentes" (ADR 0094): the same setup on the agents picked, each by its own rules. */
         copy: {
@@ -7739,7 +7677,6 @@ export const ptBRRest = {
       key: "Chave",
       budget: "Orçamento",
       owner: "Responsável",
-      audience: "Quem pode falar",
       editors: "Quem pode editar",
       channels: "Grupos",
       machine: "Computador",
@@ -7782,17 +7719,17 @@ export const ptBRRest = {
       memberOwnerPersonal_female:
         "Você vê como a {{name}} trabalha. Quem edita: {{owner}} (responsável) e quem cuida daqui.",
       owner:
-        "Você é responsável do {{name}}: muda como ele trabalha, a função, as habilidades, o jeito, quem pode falar ou editar, os grupos e o computador. O resto, só admins.",
+        "Você é responsável do {{name}}: muda como ele trabalha, a função, as habilidades, o jeito, quem pode editar, os grupos e o computador. O resto, só admins.",
       owner_female:
-        "Você é responsável da {{name}}: muda como ela trabalha, a função, as habilidades, o jeito, quem pode falar ou editar, os grupos e o computador. O resto, só admins.",
+        "Você é responsável da {{name}}: muda como ela trabalha, a função, as habilidades, o jeito, quem pode editar, os grupos e o computador. O resto, só admins.",
       ownerKeeper:
-        "Você é responsável do {{name}}: muda como ele trabalha, a função, as habilidades, o jeito, quem pode falar ou editar, as conversas em grupo e o computador. O resto, só {{keeper}}.",
+        "Você é responsável do {{name}}: muda como ele trabalha, a função, as habilidades, o jeito, quem pode editar, as conversas em grupo e o computador. O resto, só {{keeper}}.",
       ownerKeeper_female:
-        "Você é responsável da {{name}}: muda como ela trabalha, a função, as habilidades, o jeito, quem pode falar ou editar, as conversas em grupo e o computador. O resto, só {{keeper}}.",
+        "Você é responsável da {{name}}: muda como ela trabalha, a função, as habilidades, o jeito, quem pode editar, as conversas em grupo e o computador. O resto, só {{keeper}}.",
       ownerPersonal:
-        "Você é responsável do {{name}}: muda como ele trabalha, a função, as habilidades, o jeito, quem pode falar ou editar, as conversas em grupo e o computador. O resto, só quem cuida daqui.",
+        "Você é responsável do {{name}}: muda como ele trabalha, a função, as habilidades, o jeito, quem pode editar, as conversas em grupo e o computador. O resto, só quem cuida daqui.",
       ownerPersonal_female:
-        "Você é responsável da {{name}}: muda como ela trabalha, a função, as habilidades, o jeito, quem pode falar ou editar, as conversas em grupo e o computador. O resto, só quem cuida daqui.",
+        "Você é responsável da {{name}}: muda como ela trabalha, a função, as habilidades, o jeito, quem pode editar, as conversas em grupo e o computador. O resto, só quem cuida daqui.",
       ownerAccess: "Só admins dão ou tiram acessos e repositórios.",
       ownerAccessKeeper: "Só {{keeper}} dá ou tira acessos e repositórios.",
       ownerAccessPersonal: "Só quem cuida daqui dá ou tira acessos e repositórios.",
@@ -8065,7 +8002,6 @@ export const ptBRRest = {
       brain: "Quem pensa",
       budget: "Orçamento",
       owner: "Responsável",
-      audience: "Quem pode falar",
       editors: "Quem pode editar",
       channels: "Grupos",
       computer: "Computador",
@@ -8384,28 +8320,6 @@ export const ptBRRest = {
       okOne: "Entrar em {{channel}}",
       ok_one: "Entrar em {{count}} grupo",
       ok_other: "Entrar em {{count}} grupos",
-    },
-    who: {
-      todo: "Falar com todos de {{org}}",
-      todoPersonal: "Falar com todo mundo aqui",
-      todoDesc: "Qualquer um pode me chamar.",
-      todoPlan: "Falar só com você",
-      todoPlanDesc: "O seu plano é pessoal.",
-      doneEveryone: "Falo com todos de {{org}}",
-      doneEveryonePersonal: "Falo com todo mundo aqui",
-      doneYou: "Falo só com você",
-      doneOwner: "Falo só com {{name}}",
-      donePeople: "Falo com quem você escolheu",
-      title: "Quem fala com o {{name}}",
-      title_female: "Quem fala com a {{name}}",
-      people: "Pessoas e cargos",
-      add: "Escolher pessoas",
-      addMore: "Adicionar outra pessoa",
-      /** Who it answers in "Só {{owner}} fala com…", when that's the person reading. */
-      you: "você",
-      youCap: "Você",
-      ownerHelp: "Recebe os pedidos de autorização e os avisos dele.",
-      ownerHelp_female: "Recebe os pedidos de autorização e os avisos dela.",
     },
     how: {
       todo: "Ver como eu trabalho",
@@ -8826,10 +8740,6 @@ export const ptBRRest = {
     price: "US$ {{input}} / {{output}} por milhão de tokens",
     plans: "Pelo plano, num computador",
     plansHelp: "Claude Code ou Codex com a assinatura de quem conectou o computador. Não usa chave.",
-    planOnlyOwner:
-      "No plano, o {{name}} começa atendendo só {{owner}}. Na página do {{name}}, {{owner}} pode escolher se ele atende outras pessoas.",
-    planOnlyOwner_female:
-      "No plano, a {{name}} começa atendendo só {{owner}}. Na página da {{name}}, {{owner}} pode escolher se ela atende outras pessoas.",
     partly: "O {{name}} já existe, mas parte do que você escolheu não foi salva. {{reason}}",
     partly_female: "A {{name}} já existe, mas parte do que você escolheu não foi salva. {{reason}}",
     planNotSaved:
@@ -9144,9 +9054,6 @@ export const ptBRRest = {
       more: "Mostrar mais {{count}}",
       find: "Buscar pessoas e agentes",
     },
-    /** Before inviting, while every agent with an AI answers only the person. */
-    agentsOnlyYou: "Seus agentes só atendem você.",
-    agentsOnlyYouHint: "Num plano, você pode deixar cada um atender outras pessoas na página dele.",
     filters: "Filtrar pessoas",
     rolesOf: "Cargos de {{name}}",
     rolesAdd: "Adicionar cargo",
@@ -9458,7 +9365,7 @@ export const ptBRRest = {
     channelsHint: "Onde a pessoa já entra. Os canais do cargo vêm marcados.",
     channelsHintPersonal: "Onde a pessoa já entra.",
     agents: "Agentes",
-    agentsHint: "Com quem a pessoa trabalha. Ficam no topo da lista dela. Um agente restrito passa a responder a ela.",
+    agentsHint: "Com quem a pessoa trabalha. Ficam no topo da lista dela.",
     addChannel: "Adicionar canal…",
     addChannelPersonal: "Adicionar conversa…",
     addAgent: "Adicionar agente…",
@@ -9476,18 +9383,9 @@ export const ptBRRest = {
     /** Why an agent can or can't go with an invitation, on its row in the list. */
     agent: {
       byRole: "Pelo cargo {{role}}",
-      opens: "Restrito · você libera",
-      locked: "Restrito · só {{name}} libera",
-      lockedNoOwner: "Restrito · só admins liberam",
-      mailbox: "Lê o e-mail de {{names}}",
-      mailboxHint: "Abrir para mais pessoas tira esse acesso. Decida na página do agente.",
-      plan: "Só atende {{name}}",
-      planMine: "Só atende você",
       rightHand: "Todo mundo tem o {{name}}",
       rightHand_female: "Todo mundo tem a {{name}}",
     },
-    opens_one: "{{names}} passa a responder a quem entrar por este convite.",
-    opens_other: "{{names}} passam a responder a quem entrar por este convite.",
     noTalk: "Com esse cargo, a pessoa não conversa com agentes.",
     admin: "Com {{role}}, a pessoa vê todos os agentes.",
     offline: "Não deu para falar com o servidor. Nada foi enviado.",
@@ -11334,12 +11232,6 @@ export const ptBRRest = {
       tokens: "{{tokens}} tokens do plano",
       cost: "{{cost}} na API",
     },
-    reachWarning: {
-      blocked:
-        "Esta tarefa que se repete não vai conseguir chamar o <b>{{name}}</b>: só quem cuida dele pode. O resto dela roda normalmente.",
-      blocked_female:
-        "Esta tarefa que se repete não vai conseguir chamar a <b>{{name}}</b>: só quem cuida dela pode. O resto dela roda normalmente.",
-    },
     report: {
       always: "Toda vez",
       when_new: "Só quando tiver novidade",
@@ -12764,32 +12656,6 @@ export const ptBRRest = {
   },
   aiAccounts: {
     share: {
-      /** Off by default: the agent answers only its owner while it thinks with their plan. */
-      switch: "Atende outras pessoas",
-      /** The same switch for every agent a plan's panel connects. */
-      switchAll: "Atendem outras pessoas",
-      /** Under the switch, by its state: whom the agent answers and on which plan. `*All`: every agent of a panel. */
-      line: {
-        off: "O {{name}} só atende você, pelo seu {{plan}}.",
-        off_female: "A {{name}} só atende você, pelo seu {{plan}}.",
-        on: "O {{name}} atende quem pode falar com ele, pelo seu {{plan}}.",
-        on_female: "A {{name}} atende quem pode falar com ela, pelo seu {{plan}}.",
-        offAll: "Só atendem você, pelo seu {{plan}}.",
-        onAll: "Atendem quem pode falar com eles, pelo seu {{plan}}.",
-      },
-      /** The same line to an admin, on the plan of the agent's owner. */
-      lineOf: {
-        off: "O {{name}} só atende {{owner}}, pelo {{plan}} de {{owner}}.",
-        off_female: "A {{name}} só atende {{owner}}, pelo {{plan}} de {{owner}}.",
-        on: "O {{name}} atende quem pode falar com ele, pelo {{plan}} de {{owner}}.",
-        on_female: "A {{name}} atende quem pode falar com ela, pelo {{plan}} de {{owner}}.",
-      },
-      /** The line's plan, after "pelo seu": a personal plan, a seat (Team, Enterprise) or a coding plan by its name. */
-      plan: {
-        own: "plano do {{provider}}",
-        seat: "assento do {{provider}}",
-        coding: "plano {{label}}",
-      },
       /** The line's ⓘ (`about` names it): the plan's terms, in its maker's words, a seat's or a personal plan's. */
       terms: {
         about: "os termos do plano",
@@ -12798,23 +12664,6 @@ export const ptBRRest = {
         other:
           "{{maker}} diz que o plano é só de quem assina. Deixar outras pessoas usarem o seu é uma zona cinzenta nos termos do plano.",
       },
-      savedEveryone: "Agora o {{name}} atende outras pessoas.",
-      savedEveryone_female: "Agora a {{name}} atende outras pessoas.",
-      savedOwner: "O {{name}} agora só atende você.",
-      savedOwner_female: "A {{name}} agora só atende você.",
-      savedOwnerOf: "O {{name}} agora só atende {{owner}}.",
-      savedOwnerOf_female: "A {{name}} agora só atende {{owner}}.",
-      backOnApi: "O {{name}} voltou a pensar pela API e ainda só atende você.",
-      backOnApi_female: "A {{name}} voltou a pensar pela API e ainda só atende você.",
-      letEveryone: "Deixar o {{name}} atender todos",
-      letEveryone_female: "Deixar a {{name}} atender todos",
-      letPeople: "Deixar o {{name}} atender outras pessoas",
-      letPeople_female: "Deixar a {{name}} atender outras pessoas",
-      /** "Só algumas pessoas" with nobody picked: the switch can't let anyone in, the people picker does. */
-      pickPeople:
-        "O {{name}} só atende as pessoas escolhidas, e ninguém foi escolhido ainda. Escolha em Quem pode falar.",
-      pickPeople_female:
-        "A {{name}} só atende as pessoas escolhidas, e ninguém foi escolhido ainda. Escolha em Quem pode falar.",
     },
     add: {
       paste: "Colar",
@@ -12985,56 +12834,13 @@ export const ptBRRest = {
     },
   },
   audience: {
-    section: "Quem pode falar",
-    title: "Quem pode falar com o {{name}}",
-    title_female: "Quem pode falar com a {{name}}",
-    notListed: "Quem não está na lista não recebe resposta.",
-    /** After `notListed`, with the matching `agents.*` sentence behind its ⓘ. */
-    agentsToo: "Vale para agentes também.",
-    peopleOnly: "Vale só para pessoas.",
-    consultable: "Outros agentes podem consultar o {{name}}",
-    consultable_female: "Outros agentes podem consultar a {{name}}",
-    consultableHint:
-      "Para quem não está na lista, ele responde só ao agente que perguntou, nunca direto à pessoa. Ações sensíveis continuam pedindo autorização de quem cuida dele.",
-    consultableHint_female:
-      "Para quem não está na lista, ela responde só ao agente que perguntou, nunca direto à pessoa. Ações sensíveis continuam pedindo autorização de quem cuida dela.",
-    agents: {
-      consulted: "Vale só para pessoas. Outros agentes ainda podem consultar o {{name}} por quem não está na lista.",
-      consulted_female:
-        "Vale só para pessoas. Outros agentes ainda podem consultar a {{name}} por quem não está na lista.",
-      blocked:
-        "Vale para agentes também. Nenhum outro agente consegue falar com o {{name}} por quem não está na lista.",
-      blocked_female:
-        "Vale para agentes também. Nenhum outro agente consegue falar com a {{name}} por quem não está na lista.",
-      plan: "Vale para agentes também. O {{name}} usa o plano de IA do responsável, que só atende o responsável, então nenhum outro agente fala com ele por quem não está na lista.",
-      plan_female:
-        "Vale para agentes também. A {{name}} usa o plano de IA do responsável, que só atende o responsável, então nenhum outro agente fala com ela por quem não está na lista.",
-    },
     mode: {
       everyone: "Todos do workspace",
       people: "Só algumas pessoas ou cargos",
       owner: "Só o responsável",
-      everyonePersonal: "Todos daqui",
-      peoplePersonal: "Só algumas pessoas",
-    },
-    modeText: {
-      everyone: "Qualquer pessoa do workspace pode chamar o {{name}}.",
-      everyone_female: "Qualquer pessoa do workspace pode chamar a {{name}}.",
-      people: "Escolha as pessoas e os cargos que podem falar com o {{name}}.",
-      people_female: "Escolha as pessoas e os cargos que podem falar com a {{name}}.",
-      owner:
-        "Só {{owner}} fala com o {{name}}. Nas listas, o {{name}} aparece só para {{owner}}, admins e quem pode editar.",
-      owner_female:
-        "Só {{owner}} fala com a {{name}}. Nas listas, a {{name}} aparece só para {{owner}}, admins e quem pode editar.",
-      noOwner: "Defina um responsável para usar esta opção.",
-      everyonePersonal: "Qualquer pessoa daqui pode chamar o {{name}}.",
-      everyonePersonal_female: "Qualquer pessoa daqui pode chamar a {{name}}.",
-      peoplePersonal: "Escolha as pessoas que podem falar com o {{name}}.",
-      peoplePersonal_female: "Escolha as pessoas que podem falar com a {{name}}.",
     },
     people: "Pessoas",
     roles: "Cargos",
-    rolesHint: "Quem tem o cargo pode falar, inclusive quem entrar nele depois.",
     roleMembers_one: "{{count}} pessoa",
     roleMembers_other: "{{count}} pessoas",
     picked: "Escolhidos",
@@ -13045,26 +12851,11 @@ export const ptBRRest = {
     searchPeople: "Buscar pessoas",
     noMatch: "Nenhum cargo ou pessoa com esse nome.",
     noMatchPeople: "Ninguém com esse nome.",
-    pickSomeone: "Escolha pelo menos uma pessoa ou cargo.",
-    chip: { owner: "Pessoal", people: "Restrito", ownerPersonal: "Só você" },
     summary: {
-      everyone: "Todos do workspace",
-      everyonePersonal: "Todos daqui",
-      owner: "Só {{name}}",
-      nobody: "Ninguém por enquanto",
-      someone: "Algumas pessoas",
       people: "{{names}}",
       many: "{{names}} e mais {{count}}",
       manyPeople_one: "{{names}} e mais {{count}} pessoa",
       manyPeople_other: "{{names}} e mais {{count}} pessoas",
-    },
-    notice: {
-      only: "O {{name}} só responde a {{names}}.",
-      only_female: "A {{name}} só responde a {{names}}.",
-      some: "O {{name}} só responde a algumas pessoas.",
-      some_female: "A {{name}} só responde a algumas pessoas.",
-      nobody: "O {{name}} não está respondendo a ninguém agora.",
-      nobody_female: "A {{name}} não está respondendo a ninguém agora.",
     },
   },
   /** "Quem pode editar" (ADR 0085 addendum of 2026-11-17): who else changes how an agent works. */
@@ -17893,7 +17684,7 @@ export const ptBRRest = {
     },
     agent: {
       ownerOrAdmin: "Só o dono do agente ou um admin pode fazer isso.",
-      detailsHidden: "Só quem conversa com {{agentName}} vê como funciona.",
+      detailsHidden: "Só quem cuida de {{agentName}} vê como funciona.",
       /** Alguém que não é admin nem dono do agente tentou escolher a IA dele (`brain.not_allowed`). */
       brainNotAllowed: "Só um admin ou o dono do agente escolhe a IA dele.",
       undoForbidden: "Só a pessoa para quem o agente trabalhou, o dono dele ou um admin pode desfazer isso.",
@@ -28031,7 +27822,7 @@ export const ptBRRest = {
         "Escolha um estilo e o retrato sai do nome e da função do agente. Depois dê vida a ele. Pago com créditos da Doug Wallet.",
       off: "A geração paga com créditos não está disponível.",
       portrait: "Retrato",
-      noModel: "O Muse Images 1.0 não está disponível agora.",
+      noModel: "O Muse Images não está disponível agora.",
       style: "Estilo",
       styles: {
         realistic: "Realista",

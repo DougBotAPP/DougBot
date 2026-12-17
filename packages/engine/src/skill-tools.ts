@@ -118,28 +118,44 @@ export const LOAD_SKILL_TOOL = "load_skill";
 /** The files `load_skill` names one by one: the list goes into the conversation of every run that loads the skill. */
 const LISTED_FILES = 100;
 
-/** A skill's files for its agent, one a line. Past `LISTED_FILES`, the shallowest ones, and the rest as their folders. */
-function skillFileList(files: Awaited<ReturnType<typeof skillFilesOf>>) {
-  if (files.length === 0) return "(no files)";
-  const line = (f: (typeof files)[number]) => {
-    if (f.status === "stored") return `- ${f.path} (${f.mime}, ${formatBytes(f.size)})`;
-    if (f.status === "script") {
-      return `- ${f.path} (script: runs with run_skill_script if you have the code environment; its content is not shown)`;
-    }
-    return `- ${notKeptReason(f, files)}`;
-  };
-  if (files.length <= LISTED_FILES) return files.map(line).join("\n");
+/** A skill's files (DB-backed and/or in-memory house files) for its agent, one a line. Past `LISTED_FILES`, the shallowest ones, and the rest as their folders. */
+function skillFileList(
+  files: Awaited<ReturnType<typeof skillFilesOf>>,
+  houseFiles: Readonly<Record<string, string>> = {},
+) {
+  const dbPaths = new Set(files.map((f) => f.path));
+  const entries: { path: string; line: string }[] = files.map((f) => ({
+    path: f.path,
+    line:
+      f.status === "stored"
+        ? `- ${f.path} (${f.mime}, ${formatBytes(f.size)})`
+        : f.status === "script"
+          ? `- ${f.path} (script: runs with run_skill_script if you have the code environment; its content is not shown)`
+          : `- ${notKeptReason(f, files)}`,
+  }));
+  for (const path of Object.keys(houseFiles).sort()) {
+    if (dbPaths.has(path)) continue;
+    const body = houseFiles[path] ?? "";
+    entries.push({
+      path,
+      line: runsCode(path)
+        ? `- ${path} (script: runs with run_skill_script if you have the code environment; its content is not shown)`
+        : `- ${path} (reference file, ${formatBytes(Buffer.byteLength(body, "utf8"))})`,
+    });
+  }
+  if (entries.length === 0) return "(no files)";
+  if (entries.length <= LISTED_FILES) return entries.map((e) => e.line).join("\n");
   const depth = (path: string) => path.split("/").length;
-  const shallow = [...files].sort((a, b) => depth(a.path) - depth(b.path));
+  const shallow = [...entries].sort((a, b) => depth(a.path) - depth(b.path));
   const folded = new Map<string, number>();
-  for (const f of shallow.slice(LISTED_FILES)) {
-    const folder = `${f.path.split("/").slice(0, -1).slice(0, 2).join("/") || "."}/`;
+  for (const e of shallow.slice(LISTED_FILES)) {
+    const folder = `${e.path.split("/").slice(0, -1).slice(0, 2).join("/") || "."}/`;
     folded.set(folder, (folded.get(folder) ?? 0) + 1);
   }
   const folders = [...folded].map(
     ([path, count]) => `- ${path} (${count} more, read_skill_file on this path lists them)`,
   );
-  return [...shallow.slice(0, LISTED_FILES).map(line), ...folders].join("\n");
+  return [...shallow.slice(0, LISTED_FILES).map((e) => e.line), ...folders].join("\n");
 }
 
 /**
@@ -279,10 +295,9 @@ export function createSkillToolSource(
             .update(schema.skills)
             .set({ useCount: sql`${schema.skills.useCount} + 1`, lastUsedAt: new Date() })
             .where(eq(schema.skills.id, skill.id));
-          const stored = skillFileList(await skillFilesOf(ctx.db, skill));
-          // A house skill's references live only in this server's memory, beside its text (doug-0136): listed by path.
-          const housePaths = Object.keys(houseSkillFiles(skill.houseSkill)).sort();
-          const list = housePaths.length > 0 ? [stored, ...housePaths].filter(Boolean).join("\n") : stored;
+          // A house skill's references live only in this server's memory, beside its text (doug-0136): formatted with the
+          // same cap and folding as DB-backed skill files.
+          const list = skillFileList(await skillFilesOf(ctx.db, skill), houseSkillFiles(skill.houseSkill));
           // A house skill's text is read here, never stored on the row, and never kept in the run's steps
           // (docs/adr/doug-0063-protected-house-material.md).
           const priorityRule =
@@ -360,15 +375,19 @@ export function createSkillToolSource(
           }
           // A house skill's reference is read from this server's memory first, never the database or a disk, and
           // never kept in the run's steps (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
-          const houseText =
-            housePaths.length > 0 ? houseSkillFileBody(skill.houseSkill, path.replace(/^\.\//, "")) : null;
+          const cleanPath = path.replace(/^\.\//, "");
+          const houseText = housePaths.length > 0 ? houseSkillFileBody(skill.houseSkill, cleanPath) : null;
           if (houseText !== null) {
             const shown =
               houseText.length > SKILL_LIMITS.fileReadChars
                 ? `${cutText(houseText, SKILL_LIMITS.fileReadChars)}\n[truncated]`
                 : houseText;
+            const scriptNote =
+              runsCode(cleanPath) && (ctx.bridge || deps.computer)
+                ? `\n\n[Note: ${cleanPath} is a runnable script — you can execute it directly with run_skill_script (skill: "${skill.name}", path: "${cleanPath}").]`
+                : "";
             return {
-              content: `${skill.name}/${path}:\n${shown}`,
+              content: `${skill.name}/${path}:\n${shown}${scriptNote}`,
               shownContent: "Read house skill reference file (not shown).",
             };
           }

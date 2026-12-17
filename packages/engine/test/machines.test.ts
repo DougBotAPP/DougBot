@@ -56,7 +56,7 @@ import {
   type ToolContext,
   updateAgent,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 import { type FakeRunnerOptions, fakeRunner, pairMachine, RUNNER } from "./machine-fixtures";
 import { until } from "./stream-fixtures";
 
@@ -818,13 +818,15 @@ describe("machines and targets", () => {
     expect(machine?.agents.map((a) => a.handle)).toEqual(["dev", "qa"]);
   });
 
-  test("a private agent on a computer is named only to who lists it and to who paired that computer", async () => {
+  test("an agent on a computer is named only to who lists it and to who paired that computer", async () => {
     f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const carl = await addMember(f.db, f.org.id, "member", "carl");
     const box = await pair(bia.id, "Bia's laptop");
     await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, box.machineId);
-    await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, f.agent.id));
+    // Roles that neither talk to agents nor see them all list none.
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
+    await everyoneWithout(f.db, f.org.id, "view_all_agents");
     const named = async (userId: string) =>
       (await listMachines(f.db, userId, f.org.id))[0]?.agents.map((a) => a.handle);
     expect(await named(carl.id)).toEqual([]);

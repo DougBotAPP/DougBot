@@ -4,7 +4,6 @@ import { computerEdition } from "@dougbot/client/lib/computer";
 import type { keyRefusal } from "@dougbot/client/lib/errors";
 import { planHoldOf, planHoldPhoneLine } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
-import { type CodingPlan, planReplies } from "@dougbot/client/lib/plans";
 import * as Clipboard from "expo-clipboard";
 import { openBrowserAsync } from "expo-web-browser";
 import type { TFunction } from "i18next";
@@ -16,7 +15,6 @@ import { paysHere } from "@/lib/store";
 import {
   Button,
   fieldText,
-  GroupedList,
   GroupedRow,
   Icon,
   type IconName,
@@ -29,7 +27,6 @@ import {
   useTheme,
 } from "@/ui";
 import { BUTTON_SIZES } from "@/ui/Button";
-import { usePersonalView } from "../settings/hooks";
 import { useColors } from "../shared/hooks";
 
 /**
@@ -111,70 +108,6 @@ export function Note({
       <Text variant="small" tone={red ? "danger" : "muted"} style={styles.grow}>
         {children}
       </Text>
-    </View>
-  );
-}
-
-/**
- * "Atende outras pessoas" (ADR 0059 §5), the web's `PlanReplies`: off, an agent on its owner's plan answers only them;
- * on, everyone who may talk to it. Under it, a line saying which, on which plan (whose, to an admin), and the plan's
- * terms behind its ⓘ.
- * A plan's page and the agent's AI draw the same. Alone in a personal workspace (ADR 0159) it waits while off, there
- * being nobody else to answer, but where `keep` asks (the agent's Advanced): it comes back as someone joins, and shows
- * whenever it is on.
- */
-export function PlanReplies({
-  on,
-  onChange,
-  agent,
-  owner,
-  brain,
-  plan,
-  coding,
-  disabled,
-  keep = false,
-}: {
-  on: boolean;
-  onChange: (on: boolean) => void;
-  /** The agent's name, for the line under the switch. */
-  agent: string;
-  /** The plan's owner's first name, to anyone else (an admin); absent: the viewer's own plan. */
-  owner?: string;
-  brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
-  /** The account's plan as the CLI says it (`max`, `team`…): a seat has its own words. */
-  plan?: string | null;
-  /** A coding plan, named by the line, its maker's words behind the ⓘ. */
-  coding?: CodingPlan;
-  disabled?: boolean;
-  /** Shown even while off and alone in a personal workspace: the agent's Advanced, where the switch always is. */
-  keep?: boolean;
-}) {
-  const { t } = useTranslation();
-  const { solo } = usePersonalView();
-  if (solo && !on && !keep) return null;
-  const says = planReplies(t, { on, agent, owner, brain, plan, coding });
-  return (
-    <View>
-      <GroupedList>
-        <GroupedRow
-          label={t("aiAccounts.share.switch")}
-          labelLines={2}
-          toggle={on}
-          disabled={disabled}
-          onPress={() => onChange(!on)}
-        />
-      </GroupedList>
-      <View style={styles.foot}>
-        <InfoHint
-          name={t("common.about", { label: t("aiAccounts.share.terms.about") })}
-          text={says.text}
-          variant="footnote"
-        >
-          <Text variant="footnote" tone="faint">
-            {says.line}
-          </Text>
-        </InfoHint>
-      </View>
     </View>
   );
 }
@@ -404,8 +337,6 @@ const PASTE_INSET = (FIELD - BUTTON_SIZES.sm.height) / 2;
 
 const styles = StyleSheet.create({
   note: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingHorizontal: 4 },
-  // As a group's footer (`GroupedFooter`).
-  foot: { paddingTop: 8, paddingHorizontal: 16 },
   grow: { flex: 1, minWidth: 0 },
   card: { borderRadius: 14, overflow: "hidden" },
   step: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 14, paddingVertical: 14 },

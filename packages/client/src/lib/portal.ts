@@ -701,6 +701,17 @@ export function portalTextParts(text: string): { text: string; href?: string }[]
  */
 export function portalArticle(text: string): string {
   return (
+    portalCardText(text)
+      // The line that ties a card to the block its work came from is the server's and the agents', never words to read.
+      .replace(/^[ \t]*\[Bloco: [0-9a-f-]{8,40}\][ \t]*$/gim, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+  );
+}
+
+/** The same with that line in it: what the app reads to draw the work as the conversation did (`readCardSheet`). */
+export function portalCardText(text: string): string {
+  return (
     text
       .replace(/\r\n?/g, "\n")
       .replace(/\u200b|\u200c|\u200d|\ufeff/g, "")

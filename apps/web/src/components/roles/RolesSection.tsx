@@ -54,7 +54,6 @@ import { useOrg } from "@/components/org-context";
 import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { type Names, PersonRow, roleRef, useNames, useRoleNav } from "./parts";
-import { RoleAgents } from "./RoleAgents";
 import { RoleChannels } from "./RoleChannels";
 import { DeleteRoleDialog, LookDialog, NewRoleDialog, useDuplicate } from "./RoleDialogs";
 import { AddPeopleDialog, RolePeople } from "./RolePeople";
@@ -159,7 +158,7 @@ function PeopleStack({ people }: { people: Person[] }) {
 }
 
 /**
- * What a cargo adds, as items ("+3 permissões · +2 canais · +1 agente"), each with its names under a tip; Todos says
+ * What a cargo adds, as items ("+3 permissões · +2 canais"), each with its names under a tip; Todos says
  * what everyone has, the owner and Administrador that they may everything. `onTab`: each item opens its tab.
  */
 function Reach({
@@ -171,7 +170,7 @@ function Reach({
 }: {
   role: OrgRole;
   data: OrgRoles;
-  /** Channels' and agents' names, read once by the list or the page. */
+  /** Channels' names, read once by the list or the page. */
   named: Names;
   onTab?: (tab: RoleTab) => void;
   /** The glance line's first item: how many hold it. */
@@ -187,7 +186,7 @@ function Reach({
     items.push({ key: "people", text: t("rolesPage.people", { count: people }), tab: base ? undefined : "people" });
   if (reach.all) items.push({ key: "all", text: t("rolesPage.reach.admin"), tab: "permissions" });
   else {
-    const kind = (k: "permissions" | "channels" | "agents") => (base ? `base${k[0]?.toUpperCase()}${k.slice(1)}` : k);
+    const kind = (k: "permissions" | "channels") => (base ? `base${k[0]?.toUpperCase()}${k.slice(1)}` : k);
     const rowName = (row: string) =>
       row === "computers" ? t("rolesPage.computer.title") : t(`permissions.${row as RolePermission}.title`);
     if (reach.permissions > 0)
@@ -212,16 +211,6 @@ function Reach({
         tab: "channels",
       });
     }
-    if (reach.agents > 0)
-      items.push({
-        key: "agents",
-        text: t(`rolesPage.reach.${kind("agents")}` as "rolesPage.reach.agents", { count: reach.agents }),
-        tip: joinNames(
-          (role.agentIds ?? []).flatMap((id) => named.agent(id) ?? []),
-          t,
-        ),
-        tab: "agents",
-      });
     if (items.length === (people === undefined ? 0 : 1)) items.push({ key: "none", text: t("rolesPage.reach.none") });
   }
   return (
@@ -759,7 +748,7 @@ function LockNote({ role }: { role: OrgRole }) {
   );
 }
 
-/** A cargo's page: its head, then Permissões · Canais · Agentes · Pessoas (Todos has no Pessoas). */
+/** A cargo's page: its head, then Permissões · Canais · Pessoas (Todos has no Pessoas). */
 function RolePage({ role, data, people, tab }: { role: OrgRole; data: OrgRoles; people: Person[]; tab?: RoleTab }) {
   const { t } = useTranslation();
   const nav = useRoleNav();
@@ -800,12 +789,9 @@ function RolePage({ role, data, people, tab }: { role: OrgRole; data: OrgRoles; 
         <TabPanel value="channels">
           <RoleChannels role={role} data={data} people={people} />
         </TabPanel>
-        <TabPanel value="agents">
-          <RoleAgents role={role} data={data} people={people} onPeople={() => go("people")} />
-        </TabPanel>
         {!isEveryone(role) && (
           <TabPanel value="people">
-            <RolePeople role={role} data={data} people={people} onAgents={() => go("agents")} />
+            <RolePeople role={role} data={data} people={people} />
           </TabPanel>
         )}
       </Tabs>

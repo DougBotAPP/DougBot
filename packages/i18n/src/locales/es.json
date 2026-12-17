@@ -499,7 +499,6 @@
       "mine": "Los míos primero",
       "working": "Trabajando primero"
     },
-    "showAll": "Mostrar agentes que no hablan conmigo",
     "showHidden": "Mostrar agentes ocultos ({{count}})",
     "hide": "Ocultar de la barra lateral",
     "unhide": "Mostrar en la barra lateral",
@@ -518,10 +517,6 @@
     "count_many": "{{count}} agentes",
     "count_other": "{{count}} agentes",
     "workingIn": "trabajando en #{{channel}}",
-    "talksOnly": "solo habla con {{name}}",
-    "talksOnlyMore_one": "solo habla con {{name}} y {{count}} más",
-    "talksOnlyMore_many": "solo habla con {{name}} y {{count}} más",
-    "talksOnlyMore_other": "solo habla con {{name}} y {{count}} más",
     "changeGroup": "Mover a departamento",
     "newGroupWith": "Nuevo departamento con {{name}}",
     "dmsEmpty": "Tus conversaciones con personas aparecen aquí."
@@ -1098,7 +1093,6 @@
       "rules": "Reglas",
       "instructions": "Instrucciones",
       "none": "Nada aún",
-      "audience": "Quién puede hablarle",
       "owner": "Responsable",
       "all": "Todos los ajustes"
     }
@@ -1526,12 +1520,10 @@
     "portalRing": "{{pct}}% aprobado"
   },
   "profile": {
-    "audience": "Quién puede hablar",
     "cardLabel": "Perfil",
     "roles": "Roles",
     "memberSince": "En el espacio de trabajo desde",
     "messageTo": "Mensaje para {{name}}",
-    "audienceEdit": "Editar",
     "nowIn": "ahora, en #{{channel}}",
     "more": "Más",
     "of": "Perfil de {{name}}",
@@ -1549,10 +1541,8 @@
     "budgetUsed": "{{percent}} del presupuesto usado este mes",
     "spendLabel": "Presupuesto usado este mes",
     "former": "Ya no está en este espacio de trabajo",
-    "askAccess": "Pedir acceso",
     "detailsHiddenTitle": "Cómo trabaja",
-    "detailsHidden": "Las instrucciones, herramientas, memoria y uso de {{name}} solo los ven las personas a las que responde, quien puede editarlo, su responsable y los admins.",
-    "detailsHidden_female": "Las instrucciones, herramientas, memoria y uso de {{name}} solo los ven las personas a las que responde, quien puede editarla, su responsable y los admins."
+    "detailsHidden": "Las instrucciones, herramientas, memoria y uso de {{name}} solo los ven quien puede editarlo, su responsable y los admins."
   },
   "aiAccounts": {
     "usage": {
@@ -1593,38 +1583,12 @@
       }
     },
     "share": {
-      "switch": "Responde a otras personas",
-      "switchAll": "Responder a otras personas",
-      "line": {
-        "off": "{{name}} responde solo a ti, con tu {{plan}}.",
-        "on": "{{name}} responde a cualquiera que pueda hablar con él, con tu {{plan}}.",
-        "on_female": "{{name}} responde a cualquiera que pueda hablar con ella, con tu {{plan}}.",
-        "offAll": "Responden solo a ti, con tu {{plan}}.",
-        "onAll": "Responden a cualquiera que pueda hablar con ellos, con tu {{plan}}."
-      },
-      "lineOf": {
-        "off": "{{name}} responde solo a {{owner}}, con el {{plan}} de {{owner}}.",
-        "on": "{{name}} responde a cualquiera que pueda hablar con él, con el {{plan}} de {{owner}}.",
-        "on_female": "{{name}} responde a cualquiera que pueda hablar con ella, con el {{plan}} de {{owner}}."
-      },
-      "plan": {
-        "own": "plan de {{provider}}",
-        "seat": "licencia de {{provider}}",
-        "coding": "plan {{label}}"
-      },
       "terms": {
         "about": "los términos del plan",
         "own": "Los planes de {{provider}} son para uso personal. Dejar que otras personas usen el tuyo es una zona gris en los términos de {{provider}}.",
         "seat": "Cada licencia de {{provider}} es para una persona. Dejar que otras personas usen la tuya es una zona gris en los términos de {{provider}}.",
         "other": "{{maker}} dice que el plan es solo para quien lo contrata. Dejar que otras personas usen el tuyo es una zona gris en los términos de {{maker}}."
-      },
-      "savedEveryone": "Ahora {{name}} responde a otras personas.",
-      "savedOwner": "{{name}} ahora responde solo a ti.",
-      "savedOwnerOf": "{{name}} ahora responde solo a {{owner}}.",
-      "backOnApi": "{{name}} volvió a la API y sigue respondiendo solo a ti.",
-      "letEveryone": "Dejar que {{name}} responda a todos",
-      "letPeople": "Dejar que {{name}} responda a otras personas",
-      "pickPeople": "{{name}} responde solo a las personas elegidas, y todavía no hay nadie elegido. Elígelas en Quién puede hablar."
+      }
     },
     "add": {
       "paste": "Pegar",
@@ -6481,8 +6445,6 @@
       "budget": "Presupuesto mensual",
       "perMonth": "/mes",
       "budgetHelp": "Cuando llega al límite, se detiene y avisa, como cualquier agente.",
-      "audience": "Quién puede usarlo",
-      "audienceHelp": "Fuera del público, la persona no ve a {{name}} en la barra lateral.",
       "lock": "{{name}} no se puede archivar ni borrar.",
       "own": {
         "title": "Lo que {{name}} hace por su cuenta",
@@ -6896,18 +6858,12 @@
       "channels_one": "+{{count}} canal",
       "channels_many": "+{{count}} canales",
       "channels_other": "+{{count}} canales",
-      "agents_one": "+{{count}} agente",
-      "agents_many": "+{{count}} agentes",
-      "agents_other": "+{{count}} agentes",
       "basePermissions_one": "{{count}} permiso",
       "basePermissions_many": "{{count}} permisos",
       "basePermissions_other": "{{count}} permisos",
       "baseChannels_one": "{{count}} canal",
       "baseChannels_many": "{{count}} canales",
       "baseChannels_other": "{{count}} canales",
-      "baseAgents_one": "{{count}} agente",
-      "baseAgents_many": "{{count}} agentes",
-      "baseAgents_other": "{{count}} agentes",
       "owner": "Puede todo, siempre",
       "admin": "Puede todo",
       "none": "Solo lo que Todos pueden",
@@ -6922,7 +6878,6 @@
     "tabs": {
       "permissions": "Permisos",
       "channels": "Canales",
-      "agents": "Agentes",
       "people": "Personas"
     },
     "gone": "Alguien borró este rol.",
@@ -6982,26 +6937,11 @@
       "unsee": "Quien ya está sigue. Dejan de verlo:"
     },
     "agents": {
-      "line": "Quien tiene {{name}} habla con los agentes marcados.",
-      "lineBase": "Todos hablan con los agentes marcados.",
-      "hint": "Esto es sobre personas. Lo que hace cada agente está en su página.",
-      "noTalk": "Quien solo tiene {{name}} no habla con agentes.",
-      "turnOnTalk": "Activar Hablar con agentes",
       "search": "Buscar agente",
-      "notYours": "Solo {{owner}}, responsable de {{name}}, o quien edita agentes lo cambia.",
-      "notYoursNoOwner": "Solo quien edita agentes lo cambia.",
-      "none": "Todavía no hay agentes.",
       "noMatch": "Ningún agente con “{{q}}”."
-    },
-    "talks": {
-      "title": "Quién habla con {{name}}",
-      "some": "Solo algunos roles y personas",
-      "ownerDesc": "Quien es responsable de {{name}}",
-      "losing": "Dejan de hablar con {{agent}}:"
     },
     "holders": {
       "agent": "{{name}} es un agente. Los agentes no tienen rol.",
-      "seeAgents": "Ver Agentes",
       "removed": "{{person}} ya no tiene {{name}}",
       "undo": "Deshacer",
       "selfTitle": "¿Quitarte de {{name}}?",
@@ -9392,15 +9332,7 @@
       "why": "{{name}}: {{why}}",
       "stayedHand": "{{name}} todavía no tiene IA para ti.",
       "again": "Conectar a {{name}}",
-      "againMany": "Conectar a los {{n}}",
-      "audience": {
-        "offAll": "Con tu suscripción, solo te responden a ti.",
-        "onAll": "Responden a quien pueda hablar con ellos.",
-        "off": "Con tu suscripción, {{name}} solo te responde a ti.",
-        "on": "{{name}} responde a quien pueda hablarle.",
-        "share": "Abrir al equipo",
-        "unshare": "Solo para mí"
-      }
+      "againMany": "Conectar a los {{n}}"
     },
     "billing": "Un plan inicia sesión en el ordenador del workspace, y el ordenador viene con un plan activo de DougBot.",
     "billingWeb": "Elige uno en la web, en DougBot.",
@@ -9979,8 +9911,8 @@
     "noAi_female": "No pude pasárselo a <b>{{name}}</b>: no está {{place}} y aún no tiene IA conectada",
     "inChannel": "en #{{name}}",
     "inHere": "en esta conversación",
-    "blocked": "No pude llamar a <b>{{name}}</b>: solo pueden las personas que se encargan de él",
-    "blocked_female": "No pude llamar a <b>{{name}}</b>: solo pueden las personas que se encargan de ella",
+    "blocked": "No pude llamar a <b>{{name}}</b>",
+    "blocked_female": "No pude llamar a <b>{{name}}</b>",
     "routineRead": "No pude llamar a <b>{{name}}</b>: esta rutina solo mira y cuenta",
     "routineRead_female": "No pude llamar a <b>{{name}}</b>: esta rutina solo mira y cuenta",
     "routinePost": "No llamé a <b>{{name}}</b>: una rutina que solo mira y cuenta no despierta a nadie",
@@ -9988,19 +9920,7 @@
     "outside": "No está {{place}}",
     "routine": "Rutina {{name}}",
     "add": "Agregar al grupo",
-    "added": "{{name}} se unió al grupo.",
-    "allow": "Dejar que {{person}} hable con él",
-    "allow_female": "Dejar que {{person}} hable con ella",
-    "allowed": "Listo: {{person}} ya puede hablar con {{name}}.",
-    "allowMe": "Quiero hablar con él",
-    "allowMe_female": "Quiero hablar con ella",
-    "allowedMe": "Listo: ya puedes hablar con {{name}}.",
-    "mailLossTitle": "¿Quitar el acceso al buzón?",
-    "mailLoss": "{{name}} tiene acceso al buzón de {{owners}}. Si más personas hablan con él, podrían llegar a esos correos a través de él, así que se quita ese acceso. Quien conectó el buzón puede darlo de nuevo.",
-    "mailLoss_female": "{{name}} tiene acceso al buzón de {{owners}}. Si más personas hablan con ella, podrían llegar a esos correos a través de ella, así que se quita ese acceso. Quien conectó el buzón puede darlo de nuevo.",
-    "planTitle": "¿Usar el plan de {{owner}}?",
-    "planOpen": "Las conversaciones con {{name}} usarán el plan de {{plan}} de {{owner}} y sus límites. {{owner}} recibirá un correo avisándole.",
-    "plansTitle": "¿Usar los planes de {{owners}}?"
+    "added": "{{name}} se unió al grupo."
   },
   "teamChecks": {
     "group": "Lo que el agente no repitió",
@@ -11385,7 +11305,6 @@
       "cannotAssign": "No pudimos confirmar si los agentes pueden usar esta cuenta. Revisa la conexión y las reglas de la cuenta.",
       "assignLater": "También puedes hacerlo después. La cuenta queda guardada en esta computadora.",
       "replaceChat": "Esta cuenta reemplazará la IA de chat de los agentes seleccionados.",
-      "privatePlan": "Al pasar de una clave de API a un plan, el agente solo te responderá a ti.",
       "notNow": "Ahora no",
       "assignLimit": "Puedes asignar la cuenta a un máximo de {{count}} agentes a la vez.",
       "assignCount_one": "Asignar a {{count}} agente",
@@ -11567,8 +11486,6 @@
       "saved": {
         "brain": "{{name}} ahora piensa con {{brain}}.",
         "brainMoved": "{{name}} ahora trabaja en {{computer}} y piensa con {{brain}}.",
-        "brainOwner": "{{name}} ahora piensa con {{brain}} y responde solo a {{owner}}.",
-        "brainMovedOwner": "{{name}} ahora trabaja en {{computer}}, piensa con {{brain}} y responde solo a {{owner}}.",
         "account": "{{name}} ahora usa la cuenta {{account}}.",
         "computer": "{{name}} ahora trabaja en {{computer}}.",
         "none": "{{name}} ya no tiene computadora.",
@@ -11656,21 +11573,19 @@
         },
         "advanced": {
           "title": "Configuración avanzada",
-          "answers": "A quién responde",
           "defaults": "Volver a los valores predeterminados",
           "contents": {
             "model": "Ventana de contexto",
             "modelFixed": "Esfuerzo y ventana de contexto",
-            "auto": "Ventana de contexto y a quién responde",
-            "fixed": "Esfuerzo, ventana de contexto y a quién responde",
-            "autoSpeed": "Velocidad, ventana de contexto y a quién responde",
-            "fixedSpeed": "Esfuerzo, velocidad, ventana de contexto y a quién responde"
+            "auto": "Ventana de contexto",
+            "fixed": "Esfuerzo y ventana de contexto",
+            "autoSpeed": "Velocidad y ventana de contexto",
+            "fixedSpeed": "Esfuerzo, velocidad y ventana de contexto"
           },
           "allDefault": "Todo predeterminado",
           "effort": "Esfuerzo: {{level}}",
           "speed": "Velocidad: rápida",
-          "context": "Contexto: {{size}}",
-          "sharing": "Responde a otras personas"
+          "context": "Contexto: {{size}}"
         },
         "copy": {
           "row": "Usar en otros agentes",
@@ -11928,7 +11843,6 @@
       "key": "Clave",
       "budget": "Presupuesto",
       "owner": "Responsable",
-      "audience": "Quién puede hablar",
       "editors": "Quién puede editar",
       "channels": "Grupos",
       "machine": "Computadora",
@@ -11971,9 +11885,9 @@
       "memberPersonal": "Ves cómo trabaja {{name}}. Solo editan quienes administran este espacio.",
       "memberOwner": "Ves cómo trabaja {{name}}. Quién edita: los admins y {{owner}} (responsable).",
       "memberOwnerPersonal": "Ves cómo trabaja {{name}}. Quién edita: {{owner}} (responsable) y quienes administran este espacio.",
-      "owner": "Eres responsable de {{name}}: cambias las instrucciones, el rol, las habilidades, la apariencia, quién puede hablar o editar, los grupos y la computadora. El resto, solo los admins.",
-      "ownerKeeper": "Eres responsable de {{name}}: cambias las instrucciones, el rol, las habilidades, la apariencia, quién puede hablar o editar, las conversaciones en grupo y la computadora. El resto, solo {{keeper}}.",
-      "ownerPersonal": "Eres responsable de {{name}}: cambias las instrucciones, el rol, las habilidades, la apariencia, quién puede hablar o editar, las conversaciones en grupo y la computadora. El resto, solo quienes administran este espacio.",
+      "owner": "Eres responsable de {{name}}: cambias las instrucciones, el rol, las habilidades, la apariencia, quién puede editar, los grupos y la computadora. El resto, solo los admins.",
+      "ownerKeeper": "Eres responsable de {{name}}: cambias las instrucciones, el rol, las habilidades, la apariencia, quién puede editar, las conversaciones en grupo y la computadora. El resto, solo {{keeper}}.",
+      "ownerPersonal": "Eres responsable de {{name}}: cambias las instrucciones, el rol, las habilidades, la apariencia, quién puede editar, las conversaciones en grupo y la computadora. El resto, solo quienes administran este espacio.",
       "ownerAccess": "Solo los admins dan o quitan acceso y repositorios.",
       "ownerAccessKeeper": "Solo {{keeper}} da o quita acceso y repositorios.",
       "ownerAccessPersonal": "Solo quienes administran este espacio dan o quitan acceso y repositorios."
@@ -12252,7 +12166,6 @@
       "brain": "Quién piensa",
       "budget": "Presupuesto",
       "owner": "Responsable",
-      "audience": "Quién puede hablar",
       "editors": "Quién puede editar",
       "channels": "Grupos",
       "computer": "Computadora",
@@ -12572,27 +12485,6 @@
       "ok_one": "Unirse a {{count}} grupo",
       "ok_many": "Unirse a {{count}} de grupos",
       "ok_other": "Unirse a {{count}} grupos"
-    },
-    "who": {
-      "todo": "Hablar con todos en {{org}}",
-      "todoPersonal": "Hablar con todos aquí",
-      "todoDesc": "Cualquiera puede llamarme.",
-      "todoPlan": "Hablar solo contigo",
-      "todoPlanDesc": "Tu plan es personal.",
-      "doneEveryone": "Hablo con todos en {{org}}",
-      "doneEveryonePersonal": "Hablo con todos aquí",
-      "doneYou": "Hablo solo contigo",
-      "doneOwner": "Hablo solo con {{name}}",
-      "donePeople": "Hablo con las personas que elegiste",
-      "title": "Quién habla con {{name}}",
-      "title_female": "Quién habla con {{name}}",
-      "people": "Personas y roles",
-      "add": "Elegir personas",
-      "addMore": "Agregar a alguien más",
-      "you": "tú",
-      "youCap": "Tú",
-      "ownerHelp": "Recibe sus solicitudes de aprobación y avisos.",
-      "ownerHelp_female": "Recibe sus solicitudes de aprobación y avisos."
     },
     "how": {
       "todo": "Ver cómo trabajo",
@@ -12999,8 +12891,6 @@
     "price": "US$ {{input}} / {{output}} por millón de tokens",
     "plans": "Con un plan, en una computadora",
     "plansHelp": "Claude Code o Codex con la suscripción de quien conectó la computadora. No hace falta clave.",
-    "planOnlyOwner": "Con un plan, {{name}} empieza respondiendo solo a {{owner}}. En la página de {{name}}, {{owner}} puede elegir si responde a otras personas.",
-    "planOnlyOwner_female": "Con un plan, {{name}} empieza respondiendo solo a {{owner}}. En la página de {{name}}, {{owner}} puede elegir si responde a otras personas.",
     "partly": "{{name}} ya puede empezar, pero parte de lo que elegiste no se guardó. {{reason}}",
     "planNotSaved": "{{name}} ya puede empezar, pero no se pudo configurar {{brain}} ahora. Vuelve a elegirlo en Quién piensa, en la página de {{name}}.",
     "lastSetup": "Empieza con la última elección: {{setup}}.",
@@ -13288,8 +13178,6 @@
       "more": "Mostrar {{count}} más",
       "find": "Buscar personas y agentes"
     },
-    "agentsOnlyYou": "Tus agentes solo te responden a ti.",
-    "agentsOnlyYouHint": "Con un plan, puedes dejar que cada uno responda a otras personas desde su página.",
     "filters": "Filtrar personas",
     "rolesOf": "Roles de {{name}}",
     "rolesAdd": "Añadir rol",
@@ -13602,7 +13490,7 @@
     "channelsHint": "Donde la persona ya entra. Los canales del rol vienen marcados.",
     "channelsHintPersonal": "Donde la persona ya entra.",
     "agents": "Agentes",
-    "agentsHint": "Con quién trabaja la persona. Quedan arriba en su lista. Un agente restringido empieza a responderle.",
+    "agentsHint": "Con quién trabaja la persona. Quedan arriba en su lista.",
     "addChannel": "Agregar canal…",
     "addChannelPersonal": "Agregar conversación…",
     "addAgent": "Agregar agente…",
@@ -13619,18 +13507,8 @@
     "groupRole_other": "De los roles {{roles}}",
     "agent": {
       "byRole": "Por el rol {{role}}",
-      "opens": "Restringido · tú lo habilitas",
-      "locked": "Restringido · solo {{name}} lo habilita",
-      "lockedNoOwner": "Restringido · solo los admins lo habilitan",
-      "mailbox": "Lee el correo de {{names}}",
-      "mailboxHint": "Abrirlo a más personas le quita ese acceso. Decídelo en la página del agente.",
-      "plan": "Solo atiende a {{name}}",
-      "planMine": "Solo te atiende a ti",
       "rightHand": "Todos tienen a {{name}}"
     },
-    "opens_one": "{{names}} empieza a responder a quien entre con esta invitación.",
-    "opens_many": "{{names}} empiezan a responder a quien entre con esta invitación.",
-    "opens_other": "{{names}} empiezan a responder a quien entre con esta invitación.",
     "noTalk": "Con este rol, la persona no conversa con agentes.",
     "admin": "Con {{role}}, la persona ve todos los agentes.",
     "offline": "No se pudo hablar con el servidor. No se envió nada.",
@@ -15600,10 +15478,6 @@
       "tokens": "{{tokens}} tokens del plan",
       "cost": "{{cost}} en la API"
     },
-    "reachWarning": {
-      "blocked": "Esta rutina no podrá llamar a <b>{{name}}</b>: solo pueden las personas que se encargan de él. El resto de la rutina se ejecuta como siempre.",
-      "blocked_female": "Esta rutina no podrá llamar a <b>{{name}}</b>: solo pueden las personas que se encargan de ella. El resto de la rutina se ejecuta como siempre."
-    },
     "report": {
       "always": "Siempre",
       "when_new": "Solo cuando hay algo nuevo",
@@ -16410,37 +16284,13 @@
     }
   },
   "audience": {
-    "section": "Quién puede hablar",
-    "title": "Quién puede hablar con {{name}}",
-    "notListed": "Las personas que no están en la lista no reciben respuesta.",
-    "agentsToo": "Vale también para agentes.",
-    "peopleOnly": "Vale solo para personas.",
-    "consultable": "Otros agentes pueden consultar a {{name}}",
-    "consultableHint": "Para las personas que no están en la lista, responde solo al agente que preguntó, nunca a ellas directamente. Las acciones sensibles siguen necesitando la aprobación de las personas a cargo de él.",
-    "consultableHint_female": "Para las personas que no están en la lista, responde solo al agente que preguntó, nunca a ellas directamente. Las acciones sensibles siguen necesitando la aprobación de las personas a cargo de ella.",
-    "agents": {
-      "consulted": "Vale solo para personas. Otros agentes aún pueden consultar a {{name}} por quienes no están en la lista.",
-      "blocked": "Vale también para agentes. Ningún otro agente puede hablar con {{name}} por quienes no están en la lista.",
-      "plan": "Vale también para agentes. {{name}} usa el plan de IA de la persona responsable, que solo la atiende a ella, así que ningún otro agente puede hablar con {{name}} por quienes no están en la lista."
-    },
     "mode": {
       "everyone": "Todo el espacio de trabajo",
       "people": "Solo algunas personas o roles",
-      "owner": "Solo su responsable",
-      "everyonePersonal": "Todos aquí",
-      "peoplePersonal": "Solo algunas personas"
-    },
-    "modeText": {
-      "everyone": "Cualquiera del espacio de trabajo puede llamar a {{name}}.",
-      "people": "Elige las personas y los roles que pueden hablar con {{name}}.",
-      "owner": "Solo {{owner}} habla con {{name}}. En las listas, solo {{owner}}, los admins y quien puede editar ven a {{name}}.",
-      "noOwner": "Define un responsable para usar esta opción.",
-      "everyonePersonal": "Cualquiera de aquí puede llamar a {{name}}.",
-      "peoplePersonal": "Elige las personas que pueden hablar con {{name}}."
+      "owner": "Solo su responsable"
     },
     "people": "Personas",
     "roles": "Roles",
-    "rolesHint": "Cualquiera con el rol puede hablar, incluso quien lo reciba después.",
     "roleMembers_one": "{{count}} persona",
     "roleMembers_many": "{{count}} personas",
     "roleMembers_other": "{{count}} personas",
@@ -16452,28 +16302,12 @@
     "searchPeople": "Buscar personas",
     "noMatch": "Ningún rol ni persona con ese nombre.",
     "noMatchPeople": "Nadie con ese nombre.",
-    "pickSomeone": "Elige al menos una persona o un rol.",
-    "chip": {
-      "owner": "Personal",
-      "people": "Restringido",
-      "ownerPersonal": "Solo tú"
-    },
     "summary": {
-      "everyone": "Todo el espacio de trabajo",
-      "everyonePersonal": "Todos aquí",
-      "owner": "Solo {{name}}",
-      "nobody": "Nadie por ahora",
-      "someone": "Algunas personas",
       "people": "{{names}}",
       "many": "{{names}} y {{count}} más",
       "manyPeople_one": "{{names}} y {{count}} persona más",
       "manyPeople_many": "{{names}} y {{count}} personas más",
       "manyPeople_other": "{{names}} y {{count}} personas más"
-    },
-    "notice": {
-      "only": "{{name}} solo responde a {{names}}.",
-      "some": "{{name}} solo responde a algunas personas.",
-      "nobody": "{{name}} no le responde a nadie ahora."
     }
   },
   "editors": {
@@ -20724,7 +20558,7 @@
     },
     "agent": {
       "ownerOrAdmin": "Solo el dueño del agente o un admin puede hacer esto.",
-      "detailsHidden": "Solo quien habla con {{agentName}} ve cómo funciona.",
+      "detailsHidden": "Solo quien se encarga de {{agentName}} ve cómo funciona.",
       "brainNotAllowed": "Solo un administrador o el dueño del agente elige su IA.",
       "undoForbidden": "Solo la persona para quien trabajó el agente, su dueño o un admin puede deshacer esto.",
       "undoSkillsAdmins": "Solo quien puede editar el agente puede deshacer o rehacer un cambio en sus habilidades."
@@ -29598,7 +29432,7 @@
       "description": "Elige un estilo y el retrato sale del nombre y la función del agente. Luego dale vida. Se paga con créditos de Doug Wallet.",
       "off": "La generación pagada con créditos no está disponible.",
       "portrait": "Retrato",
-      "noModel": "Muse Images 1.0 no está disponible ahora.",
+      "noModel": "Muse Images no está disponible ahora.",
       "style": "Estilo",
       "styles": {
         "realistic": "Realista",

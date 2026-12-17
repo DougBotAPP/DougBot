@@ -17,6 +17,7 @@ import {
   PORTAL_TYPES,
   portalArticle,
   portalCardAddress,
+  portalCardText,
   portalChecks,
   portalClientName,
   portalDayOf,
@@ -30,10 +31,11 @@ import {
   portalWriterName,
 } from "@dougbot/client/lib/portal";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
+import { readCardSheet } from "@dougbot/ui/blocks/card-sheet";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -67,6 +69,7 @@ import { GlassCard } from "@/ui/GlassCard";
 import { glassInk, glassLook } from "@/ui/glass-look";
 import { LimeInput } from "@/ui/LimeInput";
 import { router, useClearBarTop } from "@/ui/navigation";
+import { CardSheet } from "../blocks/CardSheet";
 import { requestComposerText } from "../chat/composer-request";
 import { LinkPillText } from "../chat/LinkPillText";
 import { chatHref } from "../links/logic";
@@ -791,6 +794,8 @@ function Words({ w, card }: { w: PortalWords; card: PlanCard }) {
  * The card's description, right under its files, as Trello's card has it: what it says (its formatting's marks shown
  * as written), and a press to edit it in place, Salvar or Cancelar under the field. Empty, whoever may change the
  * board sees "Adicione uma descrição mais detalhada…", which opens the field. Comments are their own part below.
+ * Work that came from the conversation is drawn as the conversation drew it; there "Editar" opens the words, since a
+ * press on a scene opens it on the whole screen.
  */
 function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
   const c = useColors();
@@ -802,7 +807,12 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
   const { changes } = usePortalRights();
   const [draft, setDraft] = useState<string | null>(null);
   const descGlass = glassLook(dark ? "dark" : "light", "clear");
+  const { t, i18n } = useTranslation();
   const text = portalArticle(card.description);
+  const sheet = useMemo(
+    () => readCardSheet(portalCardText(card.description), i18n.language),
+    [card.description, i18n.language],
+  );
   if (!text && !changes) return null;
   const done = () =>
     save.mutate(
@@ -818,9 +828,17 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
   return (
     <View style={styles.say}>
       {/* The small label over it (`.lbl`), as the days' boxes say theirs. */}
-      <RNText accessibilityRole="header" style={[styles.lbl, { color: glassInk(dark ? "dark" : "light").ink3 }]}>
-        {w.description.toLocaleUpperCase()}
-      </RNText>
+      <View style={styles.sayHead}>
+        <RNText
+          accessibilityRole="header"
+          style={[styles.lbl, styles.sayLabel, { color: glassInk(dark ? "dark" : "light").ink3 }]}
+        >
+          {w.description.toLocaleUpperCase()}
+        </RNText>
+        {sheet && changes && draft === null ? (
+          <EditPill label={t("portal.detail.edit")} onPress={() => setDraft(card.description)} />
+        ) : null}
+      </View>
       {draft !== null ? (
         <>
           <LimeInput
@@ -853,6 +871,17 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
             <EditPill label={w.save} onPress={done} primary busy={save.isPending} />
           </View>
         </>
+      ) : sheet ? (
+        <View
+          style={[
+            styles.descBox,
+            styles.sheetBox,
+            descGlass.rim,
+            { borderWidth: descGlass.rimWidth, backgroundColor: descGlass.fill[1] },
+          ]}
+        >
+          <CardSheet pieces={sheet} members={card.members} />
+        </View>
       ) : (
         <Pressable
           onPress={changes ? () => setDraft(card.description) : undefined}
@@ -1345,6 +1374,10 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   comments: { gap: 8 },
   say: { gap: 6 },
+  sayHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sayLabel: { flex: 1 },
+  // The slides' row runs out to the box's edges by the same 14 (`slidesScroll`).
+  sheetBox: { paddingHorizontal: 14, paddingVertical: 14, overflow: "hidden" },
   editorHead: { gap: 12 },
   lbl: { fontFamily: DB_FONTES.texto500, fontSize: 10.5, lineHeight: 14, letterSpacing: 1.5 },
   field: { minHeight: 64, maxHeight: 160, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },

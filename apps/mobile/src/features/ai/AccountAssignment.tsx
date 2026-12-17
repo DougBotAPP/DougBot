@@ -156,7 +156,6 @@ export function AccountAssignment({
         ) : canPick ? (
           <Text variant="small" tone="muted" accessibilityLiveRegion="polite">
             {t(ids.length ? "aiCockpit.assignment.replaceChat" : "aiCockpit.assignment.assignLater")}
-            {assignment.narrowsAudience ? ` ${t("aiCockpit.assignment.privatePlan")}` : null}
           </Text>
         ) : null}
         {canPick ? (

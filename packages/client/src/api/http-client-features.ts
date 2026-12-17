@@ -211,7 +211,6 @@ import type {
   FeedbackOffer,
   FileConversationRef,
   FixedIp,
-  ForeignMailbox,
   GifKey,
   GifPage,
   GitHubAppInfo,
@@ -831,12 +830,6 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<Agent>(`${org(orgId)}/agents/${enc(agentId)}/setup/${enc(step)}`, { json: {} }),
       closeSetup: (orgId, agentId) =>
         request<Agent>(`${org(orgId)}/agents/${enc(agentId)}/setup`, { method: "DELETE" }),
-      mailLoss: async (orgId, agentId, audience) =>
-        (
-          await request<{ mailboxes: ForeignMailbox[] }>(`${org(orgId)}/agents/${enc(agentId)}/audience/mail-loss`, {
-            json: { audience },
-          })
-        ).mailboxes,
       archive: (orgId, agentId) => request<void>(`${org(orgId)}/agents/${enc(agentId)}`, { method: "DELETE" }),
       unarchive: (orgId, agentId) => request<void>(`${org(orgId)}/agents/${enc(agentId)}/unarchive`, { json: {} }),
       purge: (orgId, agentId) =>

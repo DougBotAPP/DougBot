@@ -622,25 +622,6 @@
   background: var(--attention);
   color: #fff;
 }
-/* Whom they answer, over a hairline under who woke: the icon on the first line, the way to change it in the words. */
-.ai-aud {
-  align-self: stretch;
-  margin: 14px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  color: var(--ink-muted);
-  font-size: 14px;
-  line-height: 20px;
-}
-.ai-aud > .ac-icon {
-  color: var(--faint);
-}
-/* The words, the way to change them and the ⓘ in one flow of text: the ⓘ sits on the words' capitals (the kit's
-   inline hint), wherever the line wraps. */
-.ai-aud__text {
-  flex: 1;
-  min-width: 0;
-}
 .agp-addacct__starting {
   color: var(--ink-muted);
   font-size: 14px;

@@ -101,7 +101,6 @@ test("Settings › Doug on someone else's OpenCode plan: its row names it, with 
           usedBy: [],
         } as never,
       ],
-      onlyOwner: true,
       canUsePlans: false,
       canEdit: true,
     });

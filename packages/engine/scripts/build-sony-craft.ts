@@ -4,6 +4,7 @@
  *
  *   bun packages/engine/scripts/build-sony-craft.ts --zip <archive.zip> --out <out.json> [--base <texts.json>]
  *   bun packages/engine/scripts/build-sony-craft.ts --src <folder> --out <out.json> [--deny <words.txt>]
+ *   … [--code-from <texts folder>]   (the house's own copy of each script: it wins over the archive's, and adds new ones)
  *   … [--sfx-out <pack.tar.gz>]   (also packs the archive's recorded sound effects for the audio bank)
  *
  * The archive (the house editor's manual, its rules, recipes, scripts and libraries) is never in this repository and
@@ -27,8 +28,16 @@
  * house skill that carries them; then names are replaced by `[nome]`: the repository's denied names (by hash,
  * `scripts/leak-names.ts`, plus the material guard's list), names derived from the archive's client folders, words given
  * with `--deny`, and any capitalized word the product's vocabulary and the archive's prose never write in lower case.
+ * A name that points at one recipe's style ("padrão <nome>") keeps that scope as the recipe's neutral alias ("padrão da
+ * receita `x`"), so a rule written for one style never reads as a rule for every style.
  * Last, every text written is checked again (denied names, e-mails, phones, links outside GitHub, private paths): a line
  * that still holds one is dropped, and the build fails if anything survives that.
+ *
+ * Scripts are never cleaned: the cleaner reads prose, and a word swapped inside code breaks it. A script goes as it was
+ * written (from `--code-from` when the house keeps its own copy, else from the archive) or the build fails: a script
+ * that names someone, holds a private path or calls a private address is fixed in the house's copy, never here. Every
+ * script must also parse (`python3 -m py_compile` with syntax warnings as errors, `bash -n`, the JavaScript parser),
+ * hold none of the marks the cleaner leaves in prose, and every script a skill or the agent tells to run must exist.
  */
 import { createHash } from "node:crypto";
 import {
@@ -271,6 +280,16 @@ const STANDING = "1-agente/instrucoes-permanentes.md";
  * They are what the product promises, not the house's method.
  */
 export const PRODUCT_RULES = {
+  precedence: [
+    "## 0. Hierarquia de precedência (quando duas regras discordam, vale a de cima)",
+    "",
+    "1. **Regras máximas** (abaixo): zero estética HTML e zero SFX sintetizado. Nenhum pedido, referência ou receita passa por cima delas.",
+    "2. **Pedido explícito do cliente** para esta tarefa.",
+    "3. **Contrato da referência (frame a frame, lettering e motion blur)**: com vídeo de referência, carregue `video-frame-craft`, meça 100% dos quadros no fps nativo com `analyze_reference_video` e `estudar-referencia` (`vtools.py deep`, proibido amostrar só 1 fps), olhe tiras nativas + folhas de contato e copie o blueprint medido (cadência, escala/punch-ins, lettering a lettering, motion blur acoplado à velocidade, cor e som). Referência com 0 punch-in proíbe inventar punch-in ou zoom.",
+    "4. **Ficha do cliente e memória aprovada** do workspace.",
+    "5. **Receita escolhida**: o estilo ou a skill da tarefa.",
+    "6. **Regras gerais da casa, cada uma no seu escopo**: a regra escrita para a receita X vale só para a receita X e nunca vaza para outro estilo.",
+  ].join("\n"),
   laws: [
     "## Regras máximas (acima de qualquer receita, pedido ou atalho)",
     "",
@@ -285,6 +304,46 @@ export const PRODUCT_RULES = {
     "- (3) Busca própria de gravações reais CC0 ou royalty-free, com a licença que permite este uso; anote fonte e licença na timeline. Nunca sintetize um som para tapar o buraco.",
     "- Cada efeito entra pelo seu `hitMs`: o pico cai no corte, na palavra ou no impacto visual, nunca o começo do arquivo.",
   ].join("\n"),
+  camera: [
+    "## 1. Câmera e EDL por ideia",
+    "",
+    "- Quem fala para a câmera fica em enquadramento parado de 1,00× por padrão, sem zoom nem punch-in, e o mesmo vale para depoimento, editorial de papel, documentário, produto e tela dividida: a escala muda só com intenção narrativa clara ou porque o contrato da referência pede.",
+    "- Referência calma (`maxPunchesPerMin == 0`): 0 punch-in e 0 zoom. O ritmo vem de cortes limpos por ideia, B-roll variado e legenda editorial sutil.",
+    "- Referência protocolar (punch-in espaçado, `protocolar_spaced_punch_in`): replique a cadência medida, o `minPunchSpacingMs` e a escala (~1,10 a 1,15×), com o punch no quadro exato do corte. Nunca pingue-pongue A-B-A rápido.",
+    "- Nunca alterne escalas sozinho (1,00/1,12 ou A-B-A) nos cortes de pausa: o corte de pausa mantém o enquadramento ou é coberto por um inserto. Nos motores da casa a alternância (`ALTERNAR_ZOOM`, `alternar_zoom`) fica desligada e só liga pelo contrato da referência.",
+    '- Monte a EDL por ideia completa: os microcortes de uma mesma ideia viram um plano só. Corte na forma de onda, com pelo menos 80 ms de silêncio real em cada borda, contado do ataque real da fala; tire a conversa antes da primeira frase e a sobra do fim ("tá bom"), sem nunca cortar uma consoante.',
+    "- Nenhum B-roll ou inserto com menos de 0,8 s e nenhuma volta ao rosto com menos de 1,0 s, a não ser por intenção explícita. O mesmo clipe de B-roll nunca se repete quando há material diferente.",
+    "- Nenhum trecho de vários segundos de rosto parado quando há B-roll disponível: ilustre a ideia (B-roll, foto, tela) ou corte por ideia.",
+    "- Entre duas mudanças de escala, pelo menos 2,5 a 4,0 s. Em quem fala para a câmera o teto fica entre 1,10 e 1,16×, e nenhum estilo passa de 1,30×.",
+  ].join("\n"),
+  captions: [
+    "## 2. Legenda, tipografia e contraste local",
+    "",
+    "- Use sempre os motores e skills de lettering da casa (`tecnicas-de-movimento-e-camera` R20 a R42, `edit-falando` via `letreiros.py` com `L.bloco`, `L.forte`, `L.capa`/`L.heroi` e `recorte-de-pessoa`, `L.digita`; ou `motion-premium-kinetic-type`, `edicao-premium-3d`, `hyperframes` e `captions-overlay`): nunca improvise legenda simples do zero em `PIL.ImageDraw` sem tipografia editorial nem hierarquia.",
+    "- Separe câmera da referência e tipografia editorial: respeite sempre a cadência de câmera medida da referência (`maxPunchesPerMin == 0` proíbe zoom e punch-in). Em lettering/legenda, salvo pedido explícito do cliente por legenda simples sem letreiros, aplique o craft editorial da casa (**R28** lock-ups encaixados, **R29** termo-chave maior em bold/serifa, **R32** variação a cada ~5 s, **R35** par sans + serifa itálica com tracking negativo, **R25/R26** na fala), alternando lock-ups/destaques nos ganchos e frases-chave com legenda corrida limpa nos trechos de ligação.",
+    "- **R37 estrita:** nunca pinte faixa horizontal escura, degradê preto ou retângulo escuro borrado (scrim/tarja) atrás do texto **E nunca use sombra preta/escura (`sombra preta`, `drop shadow` escuro) nos glifos**. Use apenas halo suave em 2 camadas **na cor da própria letra** (interna 3% do corpo a 65%, externa 32% a 26%) com área escura/enquadramento limpo atrás.",
+    "- **No máximo 2 linhas por bloco** (nunca renderize 3 linhas nem empilhe 3 versos separados por ` / ` no `text.content`), quebradas por frase, sem palavra órfã (**R22**): nunca uma palavra curta sozinha na linha.",
+    "- Área segura (**R20/R21**): fora dos 14% de cima e dos 22% de baixo do quadro, longe do rosto, da boca e das mãos.",
+    "- **Contraste local por glifo e pior palavra em todo quadro decodificado** (**R38**, >= 4,5:1 WCAG em texto corrido e >= 3:1 em título grande), medido contra a vizinhança imediata (janela local ≤ 24 px e anel 3–8 px em volta do glifo — nunca janelas largas de ~108 px que mascaram pontas claras), para **todas as cores e palavras de destaque**: nunca aceite contraste bom apenas na média do bloco se a ponta direita da palavra cruzar um telão/parede clara (< 3,0:1); reenquadre, reposicione o bloco ou mude o plano de B-roll. Nunca jogue vermelho escuro/médio (`#e63946`, `#d93829`) direto sobre pele ou fundo médio (< 2,2:1); prefira branco/creme/champanhe sobre área escura limpa.",
+  ].join("\n"),
+  mix: [
+    "## 3. Áudio real de produtora",
+    "",
+    "- Meça o ruído de fundo nas pausas antes de tratar a voz. Depois, passa-alta (`highpass=f=75`) e redução de ruído leve e seletiva (`afftdn` ou `arnndn`): a limpeza preserva as consoantes.",
+    "- Efeitos e trilha só de áudio real, pela cascata de som real (com `search_audio_bank`), nunca sintetizados.",
+    "- Trilha e efeitos abaixam sob a voz pela envoltória dela, suave, nunca em degraus.",
+    "- Entrega a −14,0 ± 0,4 LUFS integrados e pico verdadeiro de no máximo −1,2 dBTP, sem silêncio morto e sem corte que come sílaba.",
+  ].join("\n"),
+  flow: [
+    "## 4. Fluxo de ferramentas e QA obrigatório",
+    "",
+    "1. Com referência, carregue `video-frame-craft` e chame `analyze_reference_video` primeiro (mais `vtools.py deep` da skill `estudar-referencia`, proibido 1 fps): olhe as tiras quadro a quadro no fps nativo, as folhas dos cortes e a visão geral, e trave câmera, lettering e motion blur no contrato medido.",
+    "2. Os scripts da casa rodam com `run_skill_script` (a skill e o caminho dentro dela), nunca por um caminho de outra máquina.",
+    "3. Antes da entrega, rode `versoes-e-entrega:scripts/qa_studio.py` no arquivo final com `--legendas` e `--voz` (e `--ref` quando houver referência), abra e leia `qa_overview.jpg` e `qa_cuts.jpg` e corrija toda falha.",
+    "4. Chame `check_video_edit` com o `reference_id` e a `timeline`, olhe as folhas que ele devolve e corrija todo achado `fix`. O que reprovar volta para a edição antes da revisão.",
+    "5. Entregue com `send_for_review`: o `artifact_id` do vídeo, a `timeline` multitrilha completa e o `reference_id`.",
+    "6. Toda decisão no Revisor e toda correção de uma pessoa viram aprendizado: a ficha do cliente com `remember` e a regra da tarefa com `update_skill` na camada do workspace (a skill da casa não se edita).",
+  ].join("\n"),
   cloud: [
     "## Nuvem e armazenamento",
     "",
@@ -297,7 +356,11 @@ export const PRODUCT_RULES = {
 const LAW_SKILLS: ReadonlySet<string> = new Set(["direcao-de-video", "tecnicas-de-movimento-e-camera", "som-do-video"]);
 /** The product's sections a skill opens with after the laws. */
 const PRODUCT_SECTIONS: Readonly<Record<string, readonly (keyof typeof PRODUCT_RULES)[]>> = {
-  "som-do-video": ["sound"],
+  "direcao-de-video": ["precedence", "camera", "flow"],
+  "tecnicas-de-movimento-e-camera": ["precedence", "camera", "captions"],
+  "edit-falando": ["camera", "captions"],
+  "som-do-video": ["sound", "mix"],
+  "versoes-e-entrega": ["flow"],
   "render-nuvem-modal": ["cloud"],
 };
 
@@ -334,6 +397,18 @@ const BODY_SOURCES: Readonly<Record<SonySkill, string[]>> = {
   "versoes-e-entrega": ["ref:regras/qa-e-entrega.md", "ref:regras/fluxo-aprovacao-comunicacao.md"],
 };
 
+/** The skills the archive feeds: a recipe's, a manual reference's, a library file's or a body's. */
+const FED_SKILLS: ReadonlySet<string> = new Set([
+  ...Object.values(ARCHIVE_SKILLS).flatMap((a) => a.to ?? []),
+  ...Object.values(MANUAL_REFERENCES).flat(),
+  ...Object.values(LIBRARY_FILES)
+    .flat()
+    .map((t) => t.split(":")[0] as string),
+  ...Object.entries(BODY_SOURCES)
+    .filter(([, sources]) => sources.length)
+    .map(([slug]) => slug),
+]);
+
 const TEXT_FILE = /\.(md|txt|json|py|sh|js|jsx|mjs|cjs|ts|yaml|yml|toml|html|css)$/i;
 const CODE_FILE = /\.(py|sh|js|jsx|mjs|cjs|ts)$/i;
 /** A recipe's folders that hold clients' examples, assets or third parties' code: never read. */
@@ -354,6 +429,65 @@ export const PLACEHOLDER = "[nome]";
 const TOOL_WORDS: Readonly<Record<string, string>> = {
   "919df93652392b73ca6bbc306b0beeb75a94a46c7f55ffc2c67916a123ecaa25": "motion",
 };
+
+/**
+ * A script's file or folder whose name is someone's, by the SHA-256 of its lower-case stem: the neutral name it takes.
+ * The house's copy of the scripts that import it (`--code-from`) uses the same name, so imports keep working.
+ */
+const SCRIPT_RENAMES: Readonly<Record<string, string>> = {
+  "72831924521887e6638e686d6d004cd6cefe48168d2d4e2c40d29115b9c611b9": "letreiro_base",
+  "6f00e864c7dcc8c38fb2f5246f0485877a36041f7c2e5c65abc54528af0c07d3": "exemplo_dupla",
+  cee6c33cc000d886720dc54f9c5fc1aa74619dd56b8a94b5ea834aaf2da6c790: "lettering_prata",
+};
+
+/**
+ * A word written joined (`CamelCase`, letters and digits together) split into its parts, or null when it is one part:
+ * a name written into another word ("FulanoV2", "LUT_FulanoSilva_v1") is still a name.
+ */
+export function joinedParts(word: string): string[] | null {
+  const parts = word
+    .split(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})|(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/u)
+    .filter(Boolean);
+  return parts.length > 1 ? parts : null;
+}
+
+/** A text with every joined word split into its parts, for the name checks. */
+export function splitJoined(text: string): string {
+  return text.replace(/[\p{L}\p{N}]+/gu, (w) => joinedParts(w)?.join(" ") ?? w);
+}
+
+/** A path inside a skill with each file or folder named after someone renamed (`SCRIPT_RENAMES`), the rest as is. */
+export function scriptPath(path: string): string {
+  return path
+    .split("/")
+    .map((segment) => {
+      const dot = segment.lastIndexOf(".");
+      const stem = dot > 0 ? segment.slice(0, dot) : segment;
+      const to = SCRIPT_RENAMES[sha(stem.toLowerCase())];
+      return to ? `${to}${dot > 0 ? segment.slice(dot) : ""}` : segment;
+    })
+    .join("/");
+}
+
+/**
+ * A text's mentions of a renamed script or folder (a word with a dot or a slash: `x.py`, `x/run.py`) written with the
+ * name it ships under (`scriptPath`), before the cleaner reads the text: else the cleaner would take the old name for
+ * a person's or a skill's and the text would name a script the skill doesn't have.
+ */
+export function renamedMentions(text: string): string {
+  return text.replace(/[\w.-]*[./][\w./-]*/g, (word) => (/[\p{L}\p{N}]/u.test(word) ? scriptPath(word) : word));
+}
+
+/**
+ * A recipe's text as the skill that carries it reads it: its own install folder (`~/.claude/skills/<its name>/`, with
+ * `$HOME` or `~`) is the skill's folder (`${CLAUDE_SKILL_DIR}/`, rebased into the recipe's later), and its renamed
+ * scripts go by their new names. Done before cleaning, which writes the recipe's name as the skill's.
+ */
+export function asCarried(text: string, name: string): string {
+  const own = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const install = new RegExp(`(?:\\$\\{?HOME\\}?|~)/\\.claude/skills/${own}/`, "g");
+  return renamedMentions(text.replace(install, `\${CLAUDE_SKILL_DIR}/`));
+}
 
 /**
  * Words that stay when written capitalized though the vocabulary never has them in lower case: public names of the
@@ -442,7 +576,7 @@ export function splitFrontmatter(text: string): { meta: Record<string, unknown>;
   return { meta, body: m[2] ?? "" };
 }
 
-interface FoundSkill {
+export interface FoundSkill {
   hash: string;
   name: string;
   dir: string;
@@ -473,7 +607,8 @@ const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]*[a-z]/gi;
 const PHONE = /(?:\+\d{1,3}[\s.-]?)?\(?\b\d{2,3}\)?[\s.-]?\d{4,5}[\s.-]\d{4}\b/g;
 const LINK = /(?:https?:\/\/|www\.)[a-z0-9][^\s)>\]"'`]*/gi;
 const ALLOWED_HOSTS = new Set(["github.com", "raw.githubusercontent.com"]);
-const PRIVATE_PATH = /(?:~|\/home|\/Users|\/opt|\/mnt|\/srv|\/root|\/var\/www|[A-Z]:\\Users)(?:\/|\\)[^\s`'")\]>,;]*/g;
+const PRIVATE_PATH =
+  /(?:(?:~|\/home|\/Users|\/opt|\/mnt|\/srv|\/root|\/var\/www)(?:\/|\\)[^\s`'")\]>,;]*|[A-Za-z]:[/\\]+(?:Users|Work)(?:[/\\]+[^\s`'")\]>,;]*)*)/gi;
 const BARE_DOMAIN = /\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|app|dev|co|me|chat|br|studio)(?:\.br)?\b(?!\.[a-z])/gi;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 const SECRETISH = /\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp]|AKIA)[-_][A-Za-z0-9_-]{8,}\b/g;
@@ -502,12 +637,31 @@ export class Cleaner {
   private readonly cache = new Map<string, string>();
   private skillNames: [RegExp, string][] = [];
 
+  /**
+   * `recipeOf` maps a name (by the hash of its lower-case form) to the alias of the one recipe it belongs to: a name
+   * that points at a style keeps that scope (`[receita:<alias>]`, then "padrão da receita `<alias>`").
+   */
   constructor(
     extraDenied: Iterable<string>,
     private readonly dictionary: ReadonlySet<string>,
     private readonly derived: ReadonlySet<string>,
+    private readonly recipeOf: ReadonlyMap<string, string> = new Map(),
   ) {
     this.denied1 = new Set([...DENIED_1, ...extraDenied]);
+  }
+
+  /** Whether a word is a name the lists or the archive's layout deny (never a guess from its capital letter). */
+  isName(word: string): boolean {
+    const n = normalize(word);
+    if (!/[a-z]/.test(n)) return false;
+    const h = this.hash(n);
+    return !TOOL_WORDS[h] && (this.denied1.has(h) || this.derived.has(n));
+  }
+
+  /** The mark a name leaves: its recipe's when it has one, else the placeholder. */
+  private markOf(word: string): string {
+    const alias = this.recipeOf.get(this.hash(normalize(word)));
+    return alias ? `[receita:${alias}]` : PLACEHOLDER;
   }
 
   /** The archive's skill names, each written as the house skill (or neutral words) that carries it now. */
@@ -543,6 +697,21 @@ export class Cleaner {
     if (this.derived.has(n)) return PLACEHOLDER;
     // A capitalized word nobody writes in lower case, that isn't a public name, is someone's name.
     if (/^\p{Lu}\p{Ll}{2,}$/u.test(word) && !this.ordinary(n) && !PUBLIC_NAMES.has(n)) return PLACEHOLDER;
+    return null;
+  }
+
+  /** A joined word ("FulanoV2") holding a name the lists or the layout deny: by the lists only, never by capitals. */
+  private joinedNameOf(word: string): string | null {
+    const parts = joinedParts(word)?.map(normalize);
+    if (!parts) return null;
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i] as string;
+      if (!/[a-z]/.test(part)) continue;
+      const h = this.hash(part);
+      if (!TOOL_WORDS[h] && (this.denied1.has(h) || this.derived.has(part))) return this.markOf(part);
+      const pair = parts[i + 1] ? `${part} ${parts[i + 1]}` : "";
+      if (pair && (this.denied1.has(sha(pair)) || DENIED_N.has(sha(pair)))) return this.markOf(part);
+    }
     return null;
   }
 
@@ -582,7 +751,7 @@ export class Cleaner {
         spans.push({
           start: first.index ?? 0,
           end: (second.index ?? 0) + second[0].length,
-          to: PLACEHOLDER,
+          to: this.markOf(first[0]),
           kind: "phrase",
         });
         i++;
@@ -600,7 +769,7 @@ export class Cleaner {
             spans.push({
               start: first.index ?? 0,
               end: (last.index ?? 0) + last[0].length,
-              to: PLACEHOLDER,
+              to: this.markOf(first[0]),
               kind: "phrase",
             });
             i += span - 1;
@@ -619,8 +788,17 @@ export class Cleaner {
                 ? "derived"
                 : "capitalized"
             : "tool";
-        spans.push({ start: first.index ?? 0, end: (first.index ?? 0) + first[0].length, to, kind });
+        spans.push({
+          start: first.index ?? 0,
+          end: (first.index ?? 0) + first[0].length,
+          to: to === PLACEHOLDER ? this.markOf(first[0]) : to,
+          kind,
+        });
+        continue;
       }
+      const joined = this.joinedNameOf(first[0]);
+      if (joined)
+        spans.push({ start: first.index ?? 0, end: (first.index ?? 0) + first[0].length, to: joined, kind: "joined" });
     }
     if (!spans.length) return line;
     let out = "";
@@ -684,8 +862,8 @@ export class Cleaner {
         }
       }
       const had = /[\p{L}\p{N}]/u.test(raw);
-      let line = this.redactNames(
-        this.redactTokens(raw.replace(CLIENT_PATH, "a memória do workspace sobre o cliente")),
+      let line = scopedNames(
+        this.redactNames(this.redactTokens(raw.replace(CLIENT_PATH, "a memória do workspace sobre o cliente"))),
       );
       line = withoutNamesInParentheses(line.replace(/\[nome\](?:[\s,&/e]+\[nome\])+/g, PLACEHOLDER));
       const placeholders = line.split(PLACEHOLDER).length - 1;
@@ -701,14 +879,45 @@ export class Cleaner {
 /** A path into the archive's client notes: in DougBot what is known of a client is the workspace's memory. */
 const CLIENT_PATH = /`[^`\n]*(?:clientes|notas-de-cliente|memorias|historico-de-feedback)[^`\n]*`/gi;
 
-/** A name inside parentheses goes with the words that lead to it ("(≥ 1,40x no padrão [nome])" → "(≥ 1,40x)"). */
+const MARK = String.raw`(?:\[nome\]|\[receita:[a-z0-9-]+\])`;
+/** Names in a row ("[receita:x] [nome]", "[nome] e [nome]") are one. */
+const MARK_RUN = new RegExp(`${MARK}(?:[\\s,&/]+(?:e\\s+)?${MARK})+`, "g");
+/** The words that make a name a style: "padrão [nome]", "no estilo da [nome]", "caso [nome]". */
+const STYLE_LEAD = String.raw`(?<![\p{L}])(padrão|padrões|estilo|look|caso|formato|jeito|receita)\s+(?:(?:d[oa]s?|de)\s+)?`;
+const STYLE_OF_RECIPE = new RegExp(`${STYLE_LEAD}\\[receita:([a-z0-9-]+)\\]`, "giu");
+const STYLE_OF_NAME = new RegExp(`${STYLE_LEAD}\\[nome\\]`, "giu");
+
+/**
+ * A name that points at a style keeps the style's scope: "padrão [receita:x]" reads "padrão da receita `x`", and a
+ * style whose recipe isn't known "padrão de uma receita específica", so the rule never reads as one for every video.
+ * Any other mark becomes the placeholder.
+ */
+export function scopedNames(line: string): string {
+  if (!line.includes("[receita:") && !line.includes(PLACEHOLDER)) return line;
+  return line
+    .replace(MARK_RUN, (run) => /\[receita:[a-z0-9-]+\]/.exec(run)?.[0] ?? PLACEHOLDER)
+    .replace(STYLE_OF_RECIPE, (_, lead: string, alias: string) =>
+      /^receita$/i.test(lead) ? `${lead} \`${alias}\`` : `${lead} da receita \`${alias}\``,
+    )
+    .replace(STYLE_OF_NAME, (_, lead: string) =>
+      /^receita$/i.test(lead) ? `${lead} específica` : `${lead} de uma receita específica`,
+    )
+    .replace(/\[receita:[a-z0-9-]+\]/g, PLACEHOLDER);
+}
+
+/**
+ * A name inside parentheses: a style keeps its scope ("(≥ 1,40x no padrão [nome])" → "(≥ 1,40x no padrão de uma receita
+ * específica)"), any other goes with the words that lead to it ("(do [nome])" → "").
+ */
 export function withoutNamesInParentheses(line: string): string {
+  if (!line.includes(PLACEHOLDER) && !line.includes("[receita:")) return line;
+  line = scopedNames(line);
   if (!line.includes(PLACEHOLDER)) return line;
   return line
     .replace(/\(([^()]*\[nome\][^()]*)\)/g, (_, inner: string) => {
       const kept = inner
         .replace(
-          /(?:(?:^|\s)(?:no|na|nos|nas|do|da|dos|das|de|pelo|pela|para|com|o|a|os|as|e|ou|em))*(?:\s*(?:padrão|estilo|look|cliente|caso|projeto))?\s*\[nome\]/giu,
+          /(?:(?:^|\s)(?:no|na|nos|nas|do|da|dos|das|de|pelo|pela|para|com|o|a|os|as|e|ou|em))*(?:\s*(?:cliente|projeto))?\s*\[nome\]/giu,
           "",
         )
         .replace(/\s*,\s*(?=,|$)/g, "")
@@ -772,6 +981,74 @@ export function derivedNames(tree: Tree, dictionary: ReadonlySet<string>): Set<s
   return names;
 }
 
+/**
+ * Which recipe each name belongs to, by the hash of its lower-case form: the one whose own files hold at least 70% of
+ * the places it appears, at least twice. A name spread over several recipes belongs to none (it reads "uma receita
+ * específica").
+ */
+export function recipeNames(tree: Tree, used: readonly FoundSkill[], probe: Cleaner): Map<string, string> {
+  const counts = new Map<string, Map<string, number>>();
+  for (const s of used) {
+    const alias = s.plan?.alias;
+    if (!alias || s.plan?.manual) continue;
+    for (const [path, text] of tree) {
+      if (!path.startsWith(`${s.dir}/`)) continue;
+      for (const word of text.match(/[\p{L}\p{N}]+/gu) ?? []) {
+        if (!probe.isName(word)) continue;
+        const h = sha(normalize(word));
+        const per = counts.get(h) ?? new Map<string, number>();
+        per.set(alias, (per.get(alias) ?? 0) + 1);
+        counts.set(h, per);
+      }
+    }
+  }
+  const out = new Map<string, string>();
+  for (const [h, per] of counts) {
+    const total = [...per.values()].reduce((a, b) => a + b, 0);
+    const [alias, n] = [...per].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+    if (alias && n >= 2 && n / total >= 0.7) out.set(h, alias);
+  }
+  return out;
+}
+
+/**
+ * People the archive's recipes and LUT library name that the repository's lists don't (its clients and the people in
+ * their videos), by the SHA-256 of the lower-case word or pair: the cleaner and the gate refuse them like any listed
+ * name, scripts included.
+ */
+const CRAFT_NAMES: readonly string[] = [
+  "ed9a57b414b0e8155c03951f0f5f20e306631f708355e532f2bd5e07dee83172",
+  "3a5a2512949399115565867a73a413ec6ba215c8f2df385f78b33238a6639b7c",
+  "85dde1118ae95025c5c6549e5003dd2c9d1364aa3f437e85f8b56de6c32a5146",
+  "c7faed1da05267e2197aefcc4e9336f1db4887e134f5d03b97b0cd396271e025",
+  "7c2e4a04c3b114529832ddb87471c9c23f02709a32dc1e49dc7294f7b07799a9",
+  "b5aa38de14f978d2c967e713ee8b6a168e7be8362d94a8df604fb49df300ea61",
+  "52b0bc056a45f5c086705b0910f5bf9ad3bd5ca89d643bf041d323770fc538b9",
+  "f83c8c9fe45c12d4b377ce968394f2fc8782325bfaa836d695e8108daf7bec53",
+  "1b2cecd2d2360edc31be9b1810ce50bc5de9ac6bfcceabc5c09a6c0138f2c59d",
+  "461f09556c26f2100aaac02b36fb3b73303bd9f884a937f7c983e1e5c1148a48",
+  "d2653ff7cbb2d8ff129ac27ef5781ce68b2558c41a74af1f2ddca635cbeef07d",
+  "c80194cefba53b4a38d06e32f555e1c745038550992744a876ffbe495f4f93e1",
+  "92c778ed016379a4bb64f46d261dee6575c054785204d7f8c8cef9b77c414aa6",
+  "28f16909d3f7fa2ffd0bb2ac2c841841958e9d08a804ba67282cf6b72366e855",
+  "742f4174de302be79f7f58130f04fad67d02312c4f5f2708f38567e236cda861",
+  "1f0a61732e93d03535c5010c7e9c81fc06485e87c37b67f62a8e25d32edda598",
+  "37aef556ef69240f9640154c0684ab29a8b464459c4e1271eeae8f2f68f3497a",
+  "dc8d1f127011cef8428352a576586df107260cfc6f78aaba53acdfc08e09873b",
+  "94027ff4599ea727647ea6a1d1f2296c0f687e5dc25b7ccec7fbef66b8b8bd6f",
+  "0d76fc51c82c16b9df9a1a59d1822464669f2f31547c0caac13fae0df712c382",
+  "16dca2066cfce6f775cdbd7d666fc939d483ac39560020e920fff9d129d9a6c2",
+  "75a660fad9a03aa2c682ffa97512281833b3a5866100df17a04aaf392d4c991b",
+  "1508b697895abf03d55c3841f59236ab92c9ba6ba89795c8337fcf392fdee8b4",
+  "4a2326c64ab2287ead87a51d07628f24c245cbf1147a2065707456d732594cba",
+  "24d4b96f58da6d4a8512313bbd02a28ebf0ca95dec6e4c86ef78ce7f01e788ac",
+  "31611159e7e6ff7843ea4627745e89225fc866621cfcfdbd40871af4413747cc",
+  "23635671b14ff3f69e01d9f32f74ae309de09a953f6b49385b3a81b3239237db",
+  "1f5f0f5b433dd405691bfa977b051b6d82dd7c876cba335099202e7c97a036af",
+  "0325efebee212ed2fd26ef7744f7a6a19b8012b774b9f96c6f0474c9c899e0f6",
+];
+const CRAFT_NAME_SET: ReadonlySet<string> = new Set(CRAFT_NAMES);
+
 /** The material guard's own hashes (`test/doug-team-leak.test.ts`), read from it so both refuse the same names. */
 export function guardHashes(): Set<string> {
   const path = join(ENGINE, "test/doug-team-leak.test.ts");
@@ -783,11 +1060,17 @@ export function guardHashes(): Set<string> {
 // ---------------------------------------------------------------------------------------------------------------
 // The gate.
 
-/** What a text still holds that the texts may not, each as `kind` (a name by its hash, never the word). */
-export function leaksOf(text: string, extra: ReadonlySet<string> = new Set()): string[] {
-  const found = namesIn("", text, undefined, extra).map((l) => `name ${l}`);
-  // Two words in a row against the single-word lists, as the material guard reads them.
-  const words = text
+/** The denied names a text holds, by hash: single words, the repository's phrases and two words in a row. */
+function nameLeaksOf(text: string, extra: ReadonlySet<string>): string[] {
+  const merged = extra.size ? new Set([...CRAFT_NAME_SET, ...extra]) : CRAFT_NAME_SET;
+  const safeText = text.replace(/\bdon['’]t\b/gi, "dont");
+  const found = namesIn("", safeText, undefined, merged).map((l) => `name ${l}`);
+  // A name written into another word reads as one once the word is split.
+  const split = splitJoined(safeText);
+  if (split !== safeText)
+    for (const l of namesIn("", split, undefined, merged)) if (!found.includes(`name ${l}`)) found.push(`name ${l}`);
+  // Two words in a row against the single-word and craft-name lists, as the material guard reads them.
+  const words = split
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
@@ -795,8 +1078,14 @@ export function leaksOf(text: string, extra: ReadonlySet<string> = new Set()): s
     .filter(Boolean);
   for (let i = 0; i + 1 < words.length; i++) {
     const h = sha(`${words[i]} ${words[i + 1]}`);
-    if (DENIED_1.has(h) || extra.has(h)) found.push(`name 2-gram:${h}`);
+    if (DENIED_1.has(h) || merged.has(h)) found.push(`name 2-gram:${h}`);
   }
+  return found;
+}
+
+/** What a text still holds that the texts may not, each as `kind` (a name by its hash, never the word). */
+export function leaksOf(text: string, extra: ReadonlySet<string> = new Set()): string[] {
+  const found = nameLeaksOf(text, extra);
   for (const m of text.match(EMAIL) ?? []) found.push(`email ${m.length}`);
   for (const m of text.match(PHONE) ?? []) found.push(`phone ${m.length}`);
   for (const m of text.match(LINK) ?? []) if (!ALLOWED_HOSTS.has(hostOf(m))) found.push("link");
@@ -826,6 +1115,244 @@ function gateText(text: string, extra: ReadonlySet<string>): { text: string; dro
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Scripts: kept as written, checked instead of cleaned.
+
+/** The hosts a house script may call or point at: public services and the machine itself. */
+const SCRIPT_HOSTS: ReadonlySet<string> = new Set([
+  "github.com",
+  "raw.githubusercontent.com",
+  "api.pexels.com",
+  "www.pexels.com",
+  "pexels.com",
+  "api.elevenlabs.io",
+  "api.openai.com",
+  "www.epidemicsound.com",
+  "audiocdn.epidemicsound.com",
+  "download.blender.org",
+  "dl.fbaipublicfiles.com",
+  "localhost",
+  "127.0.0.1",
+  "x",
+  "exemplo.com",
+  "example.com",
+]);
+/** A home folder on someone's machine, or a copy of a skill installed there: never in a house script. */
+const SCRIPT_PRIVATE_PATH =
+  /(?:(?:\/home\/[\w.-]+|\/Users\/[\w.-]+|\/root|\/[a-z]\/Users\/[\w.-]+|~[\\/]\.claude[\\/]skills)(?=[\\/])|\b[A-Za-z]:[\\/]+(?:Users|Work)(?:[\\/]+[^\\/\s"'`)\],;]+)*)/gi;
+/** What the prose cleaner leaves where a word was: never in a script (an index like `cache[nome]` is code). */
+const CLEANER_MARKS =
+  /<domínio>|<chave>|<host>|\((?:link|e-mail|telefone)\)|(?<![\w\])}])\[nome\](?!\s*\+)|\[receita:[a-z0-9-]+\]/;
+
+/** The host of a link as written, even one a template builds (`http://127.0.0.1:${port}/`). */
+const linkHost = (link: string) => /^(?:https?:\/\/)?([^/:?#\s]+)/i.exec(link)?.[1]?.toLowerCase() ?? "";
+
+/**
+ * What a script holds that no house text may, each as `kind` (a name by its hash, never the word): names, e-mails,
+ * phones, a home folder or an installed skill's path, and a link to anything but a public service or the machine.
+ */
+export function scriptLeaksOf(text: string, extra: ReadonlySet<string> = new Set()): string[] {
+  const found = nameLeaksOf(text, extra);
+  for (const m of text.match(EMAIL) ?? []) found.push(`email ${m.length}`);
+  for (const m of text.match(PHONE) ?? []) found.push(`phone ${m.length}`);
+  for (const m of text.match(LINK) ?? []) if (!SCRIPT_HOSTS.has(linkHost(m))) found.push("link");
+  for (const _ of text.match(SCRIPT_PRIVATE_PATH) ?? []) found.push("path");
+  return found;
+}
+
+/** One script of a house skill: where it goes and its text, as written. */
+export interface SkillScript {
+  slug: string;
+  path: string;
+  text: string;
+}
+
+/** The scripts the archive gives the SONY's skills (each recipe's own, then the library's), as written. */
+export function archiveScripts(tree: Tree, skills: readonly FoundSkill[] = archiveSkills(tree)): SkillScript[] {
+  const out: SkillScript[] = [];
+  for (const s of skills) {
+    if (s.plan?.manual || !s.plan?.alias || !s.plan.to) continue;
+    let budget = CODE_BUDGET;
+    const own = [...tree].filter(([p]) => p.startsWith(`${s.dir}/`)).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    for (const [path, text] of own) {
+      const rel = path.slice(s.dir.length + 1);
+      if (SKIPPED_DIRS.test(rel) || !CODE_FILE.test(rel)) continue;
+      if (text.length > CODE_MAX || text.length > budget) continue;
+      budget -= text.length;
+      for (const slug of s.plan.to) out.push({ slug, path: scriptPath(`receitas/${s.plan.alias}/${rel}`), text });
+    }
+  }
+  for (const [path, targets] of Object.entries(LIBRARY_FILES)) {
+    const text = tree.get(path);
+    if (!text || !CODE_FILE.test(path)) continue;
+    for (const target of targets) {
+      const [slug, to] = target.split(":") as [string, string];
+      out.push({ slug, path: scriptPath(to), text });
+    }
+  }
+  return out;
+}
+
+/** The house's own copy of the SONY's scripts: the code files under `skills/<slug>/` of a texts folder. */
+export function houseScripts(dir: string, skills: readonly string[] = SONY_SKILLS): SkillScript[] {
+  const out: SkillScript[] = [];
+  for (const slug of skills) {
+    const root = join(dir, "skills", slug);
+    if (!existsSync(root)) continue;
+    for (const rel of [...new Bun.Glob("**/*").scanSync({ cwd: root, onlyFiles: true })].sort()) {
+      const path = rel.split(/[\\/]/).join("/");
+      if (!CODE_FILE.test(path) || /(^|\/)(__pycache__|node_modules)\//.test(path)) continue;
+      out.push({ slug, path, text: readFileSync(join(root, rel), "utf8").replace(/\r\n?/g, "\n") });
+    }
+  }
+  return out;
+}
+
+const firstLineOf = (s: string) =>
+  s
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .at(-1) ?? "";
+
+/** The Python scripts that don't compile (syntax warnings count), each `where: why (line)`, by one run of py_compile. */
+function pythonProblems(files: readonly [string, string][], python: string): string[] {
+  const dir = mkdtempSync(join(tmpdir(), "sony-py-"));
+  try {
+    const paths = files.map(([where, text], i) => {
+      const path = join(dir, String(i), basename(where));
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+      return path;
+    });
+    const problems: string[] = [];
+    // py_compile stops at the first file that fails: the run goes on from the one after it.
+    for (let from = 0; from < paths.length; ) {
+      let run: ReturnType<typeof Bun.spawnSync>;
+      try {
+        run = Bun.spawnSync([python, "-W", "error::SyntaxWarning", "-m", "py_compile", ...paths.slice(from)], {
+          stdout: "pipe",
+          stderr: "pipe",
+          env: { ...process.env, PYTHONPYCACHEPREFIX: join(dir, ".pyc") },
+        });
+      } catch {
+        return [`python: ${python} not found (the scripts' check needs it)`];
+      }
+      if (run.exitCode === 0) break;
+      const err = new TextDecoder().decode(run.stderr);
+      const failed = paths.findIndex((p, i) => i >= from && err.includes(p));
+      if (failed < 0) {
+        problems.push(`python: ${firstLineOf(err) || `exit ${run.exitCode}`}`);
+        break;
+      }
+      const line = /line (\d+)/.exec(err)?.[1];
+      problems.push(`${files[failed]?.[0]}: ${firstLineOf(err)}${line ? ` (line ${line})` : ""}`);
+      from = failed + 1;
+    }
+    return problems;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Each script that doesn't parse, as `where: why`: Python (py_compile), shell (`bash -n`) and JavaScript. */
+export function scriptSyntaxProblems(files: readonly [string, string][], python: string | false = "python3"): string[] {
+  const problems: string[] = [];
+  const py = files.filter(([p]) => /\.py$/i.test(p));
+  if (py.length && python !== false) problems.push(...pythonProblems(py, python));
+  for (const [where, text] of files) {
+    if (/\.sh$/i.test(where)) {
+      const run = Bun.spawnSync(["bash", "-n"], { stdin: new TextEncoder().encode(text), stderr: "pipe" });
+      if (run.exitCode !== 0) problems.push(`${where}: ${firstLineOf(new TextDecoder().decode(run.stderr))}`);
+      continue;
+    }
+    const loader = /\.jsx$/i.test(where)
+      ? "jsx"
+      : /\.ts$/i.test(where)
+        ? "ts"
+        : /\.[mc]?js$/i.test(where)
+          ? "js"
+          : null;
+    if (!loader) continue;
+    try {
+      new Bun.Transpiler({ loader }).transformSync(text);
+    } catch (error) {
+      problems.push(`${where}: ${firstLineOf(String(error))}`);
+    }
+  }
+  return problems;
+}
+
+/** A script a text tells to run, `[<skill>:]<folder>/…/<file>`, its folder one a skill keeps scripts in. */
+const SCRIPT_REF =
+  /(?<![\w./:$}-])(?:([a-z0-9]+(?:-[a-z0-9]+)+):)?((?:scripts|receitas|motor|templates|engine|tools)\/(?:[\w.-]+\/)*[\w.-]+\.(?:py|sh|mjs|cjs|js|jsx|ts))(?![\w/])/g;
+
+/**
+ * Each script the SONY's texts name that isn't there, as `where: path`: a skill's text looks in its own files (or the
+ * skill it names, `<skill>:scripts/…`), the agent's in the skill it names, else in any of its skills.
+ */
+export function missingScripts(craft: Partial<Craft>, skills: readonly string[] = SONY_SKILLS): string[] {
+  const files = craft.skillFiles ?? {};
+  const has = (slug: string, path: string) => path in (files[slug] ?? {});
+  const out = new Set<string>();
+  const check = (where: string, text: string, own: string | null) => {
+    for (const m of text.matchAll(SCRIPT_REF)) {
+      const named = m[1];
+      const path = m[2] as string;
+      if (named && !skills.includes(named)) continue;
+      const found = named ? has(named, path) : own ? has(own, path) : skills.some((s) => has(s, path));
+      if (!found) out.add(`${where}: ${named ? `${named}:` : ""}${path}`);
+    }
+  };
+  if (craft.agents?.sony) check("agents/sony", craft.agents.sony, null);
+  for (const slug of skills) {
+    const body = craft.skills?.[slug];
+    if (body) check(`skills/${slug}`, body, slug);
+  }
+  return [...out];
+}
+
+/**
+ * Whether a bundle's scripts would run as written: every script parses and holds none of the cleaner's marks, and
+ * (with `references`) every script the SONY's texts tell to run is there. Each problem as `where: what`.
+ */
+export function craftIntegrity(
+  craft: Partial<Craft>,
+  options: { python?: string | false; references?: boolean } = {},
+): string[] {
+  const scripts: [string, string][] = [];
+  for (const [slug, f] of Object.entries(craft.skillFiles ?? {}))
+    for (const [p, t] of Object.entries(f)) if (CODE_FILE.test(p)) scripts.push([`skillFiles/${slug}/${p}`, t]);
+  const out: string[] = [];
+  for (const [where, text] of scripts) if (CLEANER_MARKS.test(text)) out.push(`${where}: a mark the cleaner leaves`);
+  out.push(...scriptSyntaxProblems(scripts, options.python ?? "python3"));
+  if (options.references !== false) out.push(...missingScripts(craft));
+  return out;
+}
+
+/** The recipe a text belongs to, by its path in the skill: `receitas/<alias>.md` (or a part of it) or under its folder. */
+export function recipeOfText(path: string): string | null {
+  const m = /^receitas\/([^/]+?)(?:\.parte-\d+)?\.md$|^receitas\/([^/]+)\/.+\.md$/.exec(path);
+  return m?.[1] ?? m?.[2] ?? null;
+}
+
+/**
+ * A recipe's texts name its scripts from its own folder, which in the skill is `receitas/<alias>/`: a script named
+ * bare (`scripts/x.py`) or under the skill's folder variable (`${CLAUDE_SKILL_DIR}/scripts/x.py`) gets that path.
+ */
+export function rebaseScripts(text: string, alias: string, files: Readonly<Record<string, string>>): string {
+  const paths = Object.keys(files);
+  const held = (path: string) => path in files || paths.some((p) => p.startsWith(`${path}/`));
+  const inside = (path: string) => !held(path) && held(`receitas/${alias}/${path}`);
+  return text
+    .replace(/\$\{CLAUDE_SKILL_DIR\}\/((?:[\w.-]+\/)*[\w.-]+)/g, (whole, path: string) =>
+      inside(path) ? `\${CLAUDE_SKILL_DIR}/receitas/${alias}/${path}` : whole,
+    )
+    .replace(SCRIPT_REF, (whole, named: string | undefined, path: string) =>
+      !named && inside(path) ? whole.replace(path, `receitas/${alias}/${path}`) : whole,
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Composing.
 
 export interface Craft {
@@ -842,6 +1369,8 @@ export interface BuildReport {
   agentChars: number;
   cleaning: CleanStats;
   gateDropped: number;
+  /** The scripts written, as written: from the archive, the house's copies that replaced one, the ones it added. */
+  scripts: { archive: number; house: number; added: number };
   /** What `--sfx-out` packed: recordings kept, identical copies left out, and the pack's file name. */
   sfxPack?: { files: number; duplicates: number; wrote: string };
 }
@@ -882,12 +1411,14 @@ function parts(path: string, text: string): [string, string][] {
 
 /** A path inside a skill, each segment cleaned and checked: no names, no climbing out. */
 function safePath(cleaner: Cleaner, path: string): string | null {
-  const segments = path.split("/").map((s) =>
-    cleaner
-      .redactNames(s)
-      .replace(/\[nome\]/g, "x")
-      .replace(/[^\w.-]+/g, "-"),
-  );
+  const segments = scriptPath(path)
+    .split("/")
+    .map((s) =>
+      cleaner
+        .redactNames(s)
+        .replace(/\[(?:nome|receita:[a-z0-9-]+)\]/g, "x")
+        .replace(/[^\w.-]+/g, "-"),
+    );
   if (segments.some((s) => !s || s === "." || s === "..")) return null;
   const out = segments.join("/");
   return out.length <= 200 ? out : null;
@@ -905,31 +1436,78 @@ interface Rule {
   title: string;
   body: string;
 }
+/** Each rule with its whole text, up to the next rule, heading or rule line (its paragraphs kept). */
 export function rulesOf(md: string): Rule[] {
   const rules: Rule[] = [];
   const re = /^\*\*(R\d{2,3})\.\s+([\s\S]+?)\*\*\s*$/gm;
   const starts = [...md.matchAll(re)];
   starts.forEach((m, i) => {
     const end = starts[i + 1]?.index ?? md.length;
-    const body = md
-      .slice((m.index ?? 0) + m[0].length, end)
-      .split(/\n\s*\n/)[0]
-      ?.trim();
-    rules.push({ id: m[1] as string, title: (m[2] as string).trim(), body: body ?? "" });
+    const rest = md.slice((m.index ?? 0) + m[0].length, end);
+    const stop = rest.search(/\n(?:#{1,6} |-{3,}[ \t]*(?:\n|$))/);
+    const body = (stop >= 0 ? rest.slice(0, stop) : rest).trim();
+    rules.push({ id: m[1] as string, title: (m[2] as string).trim(), body });
   });
   return rules;
 }
-/** The first sentence, a quote left open by a period inside it carried to where it closes. */
-function firstSentence(s: string): string {
-  const flat = s.replace(/\s+/g, " ").trim();
-  const re = /[.!?](?=\s|$)/g;
-  for (let m = re.exec(flat); m; m = re.exec(flat)) {
-    const head = flat.slice(0, m.index + 1);
-    if ((head.match(/"/g) ?? []).length % 2 === 0) return head;
+
+/** Words a period follows without ending the sentence, lower-cased. */
+const ABBREVIATIONS = new Set(
+  "ex p pp aprox etc vs obs sr sra dr dra min máx mín max seg fig cap pág pag nº art ref eg ie".split(" "),
+);
+
+/**
+ * The sentences of a text, as one line each: a sentence ends at ".", "!" or "?" outside quotes, parentheses and code,
+ * not after an abbreviation, with the next one opening with a capital, a digit or a mark.
+ */
+export function sentencesOf(text: string): string[] {
+  const flat = text.replace(/\s+/g, " ").trim();
+  const out: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let quotes = 0;
+  let code = false;
+  for (let i = 0; i < flat.length; i++) {
+    const c = flat[i] as string;
+    if (c === "`") code = !code;
+    if (code) continue;
+    if (c === "(" || c === "[" || c === "“") depth++;
+    else if ((c === ")" || c === "]" || c === "”") && depth > 0) depth--;
+    else if (c === '"') quotes++;
+    if (!".!?".includes(c) || depth > 0 || quotes % 2 === 1) continue;
+    let j = i + 1;
+    while (j < flat.length && /["”')*_\]]/.test(flat[j] as string)) j++;
+    if (j < flat.length && flat[j] !== " ") continue;
+    const word = /([\p{L}º]+)$/u.exec(flat.slice(start, i))?.[1]?.toLowerCase() ?? "";
+    if (c === "." && ABBREVIATIONS.has(word)) continue;
+    const next = flat[j + 1];
+    if (next !== undefined && !/[\p{Lu}\d"“'`*(¿¡-]/u.test(next)) continue;
+    out.push(flat.slice(start, j).trim());
+    start = j + 1;
+    i = j;
   }
-  return flat;
+  const tail = flat.slice(start).trim();
+  if (tail) out.push(tail);
+  return out;
 }
-const ruleLine = (r: Rule) => `- **${r.id}.** ${r.title}${r.body ? ` ${firstSentence(r.body)}` : ""}`;
+
+/** The first sentence, whole (a period inside quotes, parentheses or an abbreviation doesn't end it). */
+export function firstSentence(s: string): string {
+  return sentencesOf(s)[0] ?? "";
+}
+
+/** The most of a rule one line of the agent's text holds: whole sentences only, never cut inside one. */
+const RULE_LINE_MAX = 700;
+/** A rule as one line: its title and its text up to its first table or code block, in whole sentences. */
+export function ruleLine(r: Rule): string {
+  const prose = r.body.split(/\n\s*(?:\||```)/)[0] ?? "";
+  let text = "";
+  for (const sentence of sentencesOf(prose.replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, ""))) {
+    if (text && text.length + 1 + sentence.length > RULE_LINE_MAX) break;
+    text = text ? `${text} ${sentence}` : sentence;
+  }
+  return `- **${r.id}.** ${r.title}${text ? ` ${text}` : ""}`;
+}
 
 /** Hard-wrapped paragraphs and list items as one line each (code blocks, tables and headings untouched). */
 export function reflow(md: string): string {
@@ -951,18 +1529,16 @@ export function reflow(md: string): string {
   return out.join("\n");
 }
 
-/** A sentence that names someone the agent can't know is dropped from the agent's text, not left with `[nome]`. */
-function withoutNamedSentences(md: string): string {
+/**
+ * A sentence that names someone the agent can't know is dropped from the agent's text, not left with `[nome]`; a name
+ * that points at a style keeps the style's scope first ("Padrão [nome]: ≥ 1,40x" → "Padrão de uma receita específica:
+ * ≥ 1,40x"), so its rule never reads as one for every video.
+ */
+export function withoutNamedSentences(md: string): string {
   return reflow(md)
     .split("\n")
     .map((raw) => {
-      // "Padrão [nome]: ≥ 1,40x" keeps its number: the words that only point at someone go first.
-      const line = raw
-        .replace(
-          /(?:(?<![\p{L}])(?:no|na|do|da|de)\s+)?(?<![\p{L}])(?:padrão|estilo|look|caso)\s+\[nome\]\s*:?\s*/giu,
-          "",
-        )
-        .replace(/(\S)\s+([,.;:])(?=\s|$)/g, "$1$2");
+      const line = scopedNames(raw).replace(/(\S)\s+([,.;:])(?=\s|$)/g, "$1$2");
       if (!line.includes(PLACEHOLDER)) return line;
       const lead = /^(\s*(?:[-*+]|\d+[.)])\s+)/.exec(line)?.[1] ?? "";
       // Whoever approves or decides is, for any workspace, the person in charge.
@@ -993,19 +1569,50 @@ function withoutNamedSentences(md: string): string {
     .join("\n");
 }
 
+/** A style's camera limits as `video-templates.ts` writes them (read from its code, never restated here). */
+interface CameraPolicyLike {
+  zoomByDefault: boolean;
+  allowAlternatingZoom: boolean;
+  maxPunchesPerMin: number;
+  minPunchSpacingMs: number;
+  maxScale: number;
+  minInsertMs: number;
+  minFaceReturnMs: number;
+  deduplicateBroll: boolean;
+}
+
+/** One line per style: how its camera may move, in the numbers of its policy. */
+export function cameraLines(templates: readonly { name: string; camera?: CameraPolicyLike }[]): string[] {
+  const num = (n: number, digits: number) => n.toFixed(digits).replace(".", ",");
+  return templates
+    .filter((t) => t.camera)
+    .map(({ name, camera: c }) => {
+      const p = c as CameraPolicyLike;
+      const punches =
+        p.maxPunchesPerMin === 0
+          ? "sem punch-in"
+          : `até ${p.maxPunchesPerMin} mudanças de escala por minuto, ${num(p.minPunchSpacingMs / 1000, 1)} s entre elas`;
+      return `- ${name}: zoom ${p.zoomByDefault ? "faz parte do estilo" : "desligado por padrão"}, ${punches}, escala até ${num(p.maxScale, 2)}×${p.allowAlternatingZoom ? "" : ", sem alternar escalas"}.`;
+    });
+}
+
 /** The product's own wiring, read from its code when this checkout has it (the timeline's contract, the templates). */
 async function productWiring() {
-  const out: { templates: { id: string; name: string }[]; timeline: Record<string, readonly string[]> | null } = {
+  const out: {
+    templates: { id: string; name: string; camera?: CameraPolicyLike }[];
+    timeline: Record<string, readonly string[]> | null;
+  } = {
     templates: [],
     timeline: null,
   };
   try {
     const m = (await import(join(ENGINE, "src/video-templates.ts"))) as {
-      VIDEO_TEMPLATES?: { id: string; skillSlug?: string; pt?: { name?: string } }[];
+      VIDEO_TEMPLATES?: { id: string; skillSlug?: string; pt?: { name?: string }; cameraPolicy?: CameraPolicyLike }[];
     };
     out.templates = (m.VIDEO_TEMPLATES ?? []).map((t) => ({
       id: t.id,
       name: `${t.pt?.name ?? t.id}${t.skillSlug ? `, \`${t.skillSlug}\`` : ""}`,
+      ...(t.cameraPolicy ? { camera: t.cameraPolicy } : {}),
     }));
   } catch {}
   try {
@@ -1029,6 +1636,10 @@ export interface BuildOptions {
   deny?: string[];
   /** Where to write the pack of the archive's recorded effects (`.tar.gz`), outside git. */
   sfxOut?: string;
+  /** A texts folder (`skills/<slug>/…`) whose scripts are the house's own copy: they win over the archive's. */
+  codeFrom?: string;
+  /** The Python that checks the scripts compile (`false` leaves Python unchecked, for a machine without it). */
+  python?: string | false;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1246,11 +1857,17 @@ export async function buildSonyCraft(options: BuildOptions): Promise<{ craft: Cr
   const dictionary = vocabulary(prose);
   const extra = new Set([
     ...guardHashes(),
+    ...CRAFT_NAMES,
     ...(options.deny ?? []).map((w) => sha(normalize(w.trim()))).filter(Boolean),
   ]);
   const derived = derivedNames(tree, dictionary);
   for (const w of options.deny ?? []) if (w.trim()) derived.add(normalize(w.trim()));
-  const cleaner = new Cleaner(extra, dictionary, derived);
+  const cleaner = new Cleaner(
+    extra,
+    dictionary,
+    derived,
+    recipeNames(tree, used, new Cleaner(extra, dictionary, derived)),
+  );
   const renames = new Map<string, string>();
   for (const s of skills) {
     const target = s.plan?.manual ? "direcao-de-video" : s.plan?.to?.[0];
@@ -1263,7 +1880,7 @@ export async function buildSonyCraft(options: BuildOptions): Promise<{ craft: Cr
 
   const files: Record<string, Record<string, string>> = Object.fromEntries(SONY_SKILLS.map((s) => [s, {}]));
   const put = (slug: string, path: string, text: string, markdown: boolean) => {
-    const clean = cleaner.clean(text, markdown).trim();
+    const clean = cleaner.clean(markdown ? renamedMentions(text) : text, markdown).trim();
     const where = safePath(cleaner, path);
     if (!clean || !where || !(slug in files)) return;
     for (const [p, t] of parts(where, `${clean}\n`)) (files[slug] as Record<string, string>)[p] = t;
@@ -1282,33 +1899,50 @@ export async function buildSonyCraft(options: BuildOptions): Promise<{ craft: Cr
       for (const slug of MANUAL_REFERENCES[rel] ?? []) put(slug, `references/${rel}`, text, true);
   }
 
-  // Each recipe's body and its own texts and scripts, under `receitas/<alias>/`.
+  // Each recipe's body and its own texts, under `receitas/<alias>/` (its scripts come below, as written).
   const bodies = new Map<string, string>();
   for (const s of used) {
     if (s.plan?.manual || !s.plan?.alias) continue;
     const alias = s.plan.alias;
-    bodies.set(alias, splitFrontmatter(tree.get(`${s.dir}/SKILL.md`) ?? "").body);
-    let budget = CODE_BUDGET;
+    bodies.set(alias, asCarried(splitFrontmatter(tree.get(`${s.dir}/SKILL.md`) ?? "").body, s.name));
     const own = [...tree].filter(([p]) => p.startsWith(`${s.dir}/`)).sort((a, b) => (a[0] < b[0] ? -1 : 1));
     for (const [path, text] of own) {
       const rel = path.slice(s.dir.length + 1);
-      if (SKIPPED_DIRS.test(rel) || rel === "SKILL.md") continue;
-      const md = /\.md$/i.test(rel);
-      if (!md && !CODE_FILE.test(rel)) continue;
-      if (!md && (text.length > CODE_MAX || text.length > budget)) continue;
-      if (!md) budget -= text.length;
-      for (const slug of s.plan.to ?? []) put(slug, `receitas/${alias}/${rel}`, text, md);
+      if (SKIPPED_DIRS.test(rel) || rel === "SKILL.md" || !/\.md$/i.test(rel)) continue;
+      for (const slug of s.plan.to ?? []) put(slug, `receitas/${alias}/${rel}`, asCarried(text, s.name), true);
     }
     for (const slug of s.plan.to ?? []) put(slug, `receitas/${alias}.md`, bodies.get(alias) ?? "", true);
   }
 
-  // The library's files.
+  // The library's texts.
   for (const [path, targets] of Object.entries(LIBRARY_FILES)) {
     const text = tree.get(path);
-    if (!text) continue;
+    if (!text || !/\.md$/i.test(path)) continue;
     for (const target of targets) {
       const [slug, to] = target.split(":") as [string, string];
-      put(slug, to, text, /\.md$/i.test(path));
+      put(slug, to, text, true);
+    }
+  }
+
+  // The scripts, never cleaned: the archive's, then the house's own copy of each (`--code-from`), which wins and may
+  // add scripts the archive lacks. Only the skills the archive feeds take them: `mergeCraft` replaces a skill's files
+  // at once, and a skill the archive doesn't feed keeps the base's.
+  const scripts = new Map<string, SkillScript>();
+  for (const s of archiveScripts(tree, skills)) scripts.set(`${s.slug}:${s.path}`, s);
+  const report = { archive: scripts.size, house: 0, added: 0 };
+  for (const s of options.codeFrom ? houseScripts(options.codeFrom) : []) {
+    if (!FED_SKILLS.has(s.slug)) continue;
+    if (scripts.has(`${s.slug}:${s.path}`)) report.house++;
+    else report.added++;
+    scripts.set(`${s.slug}:${s.path}`, s);
+  }
+  for (const s of scripts.values()) (files[s.slug] as Record<string, string>)[s.path] = s.text;
+  // A recipe's texts name its scripts from the recipe's own folder, which here is `receitas/<alias>/` in the skill.
+  for (const slug of SONY_SKILLS) {
+    const own = files[slug] as Record<string, string>;
+    for (const [path, text] of Object.entries(own)) {
+      const alias = recipeOfText(path);
+      if (alias) own[path] = rebaseScripts(text, alias, own);
     }
   }
 
@@ -1397,15 +2031,23 @@ export async function buildSonyCraft(options: BuildOptions): Promise<{ craft: Cr
     // The body reads as prose: a sentence about someone the reader can't know goes (the files keep the rest).
     const opened = withoutNamedSentences(
       BODY_SOURCES[slug]
-        .map((s) => cleaner.clean(sourceText(s), true).trim())
+        .map((s) => {
+          // A recipe's body names its scripts from the recipe's folder: rebased once cleaned, since the cleaner
+          // writes a recipe's name as the skill's and the folder keeps the recipe's.
+          const clean = cleaner.clean(renamedMentions(sourceText(s)), true).trim();
+          return s.startsWith("skill:") ? rebaseScripts(clean, s.slice("skill:".length), files[slug] ?? {}) : clean;
+        })
         .filter(Boolean)
         .map(demote)
         .join("\n\n"),
     );
-    // The product's rules come right after the description: first in the skill, never cut by the room left.
+    // The product's rules come right after the description: first in the skill, never cut by the room left. The
+    // precedence opens them, as in the agent's text, since it points at the laws as the section below it.
+    const sections = PRODUCT_SECTIONS[slug] ?? [];
     const rules = [
+      ...(sections.includes("precedence") ? [PRODUCT_RULES.precedence] : []),
       ...(LAW_SKILLS.has(slug) ? [PRODUCT_RULES.laws] : []),
-      ...(PRODUCT_SECTIONS[slug] ?? []).map((k) => PRODUCT_RULES[k]),
+      ...sections.filter((k) => k !== "precedence").map((k) => PRODUCT_RULES[k]),
     ];
     const room = BODY_MAX - head.length - rules.join("\n\n").length - tail.join("\n\n").length - 32;
     skillBodies[slug] =
@@ -1428,13 +2070,25 @@ export async function buildSonyCraft(options: BuildOptions): Promise<{ craft: Cr
     skillFiles: Object.fromEntries(
       Object.entries(files)
         .filter(([, f]) => Object.keys(f).length)
-        .map(([slug, f]) => [slug, Object.fromEntries(Object.entries(f).map(([p, t]) => [p, gate(t)]))]),
+        // A script is never gated (a line dropped from code breaks it): it passes whole or the build fails.
+        .map(([slug, f]) => [
+          slug,
+          Object.fromEntries(Object.entries(f).map(([p, t]) => [p, CODE_FILE.test(p) ? t : gate(t)])),
+        ]),
     ),
   };
+  const broken = craftIntegrity(craft, { python: options.python, references: false });
+  if (broken.length)
+    throw new Error(
+      `sony craft: refused, scripts that wouldn't run as written (fix the house's copy, --code-from):\n${broken.join("\n")}`,
+    );
   const survivors = craftLeaks(craft, extra);
-  if (survivors.length) throw new Error(`sony craft: refused, still leaking after the gate:\n${survivors.join("\n")}`);
+  if (survivors.length)
+    throw new Error(
+      `sony craft: refused, still leaking after the gate (a script is fixed in the house's copy, --code-from):\n${survivors.join("\n")}`,
+    );
 
-  const report: BuildReport = {
+  const built: BuildReport = {
     archiveFiles: tree.size,
     archiveSkills: {
       used: used.length,
@@ -1447,9 +2101,10 @@ export async function buildSonyCraft(options: BuildOptions): Promise<{ craft: Cr
     agentChars: craft.agents.sony?.length ?? 0,
     cleaning: cleaner.stats,
     gateDropped,
+    scripts: report,
     ...(sfxPack ? { sfxPack } : {}),
   };
-  return { craft, report };
+  return { craft, report: built };
 }
 
 /** Every leak still in a bundle's texts, as `where: kind` (names by hash). Paths are checked too. */
@@ -1463,7 +2118,9 @@ export function craftLeaks(craft: Partial<Craft>, extra: ReadonlySet<string> = n
   for (const [slug, f] of Object.entries(craft.skillFiles ?? {}))
     for (const [p, t] of Object.entries(f)) {
       check(`skillFiles/${slug}/${p} (path)`, p);
-      check(`skillFiles/${slug}/${p}`, t);
+      // A script may name a public service or a folder of the machine it runs on (`~/.cache`); never a person.
+      if (CODE_FILE.test(p)) for (const leak of scriptLeaksOf(t, extra)) out.push(`skillFiles/${slug}/${p}: ${leak}`);
+      else check(`skillFiles/${slug}/${p}`, t);
     }
   return out;
 }
@@ -1482,9 +2139,11 @@ function timelineContract(t: Record<string, readonly string[]>): string {
 }
 
 /**
- * The SONY's text. The house's standing instructions come first, cleaned (a sentence naming someone is dropped, not
- * left with `[nome]`); then one section per gate, each opening with the product's wiring (one line) and carrying the
- * manual's own numbered rules for it.
+ * The SONY's text, in the order the agent applies it: the product's precedence and its two laws; the house's standing
+ * instructions, cleaned (a sentence naming someone is dropped, not left with `[nome]`); then camera and cut by idea,
+ * captions, sound and the tools and QA, each opening with the product's rules and carrying the manual's own numbered
+ * rules for it, whole. The camera's numbered rules stay in `tecnicas-de-movimento-e-camera`, each in its recipe's
+ * scope: what the agent reads for every video is the product's camera policy, from the styles' own (`cameraLines`).
  */
 function composeAgent(
   cleaner: Cleaner,
@@ -1499,55 +2158,60 @@ function composeAgent(
       .filter((r) => re.test(`${r.title} ${r.body}`))
       .slice(0, max)
       .map(ruleLine);
+  const bullets = (section: string) => section.split("\n").filter((l) => l.startsWith("- "));
   // The archive's preface (how to paste it) ends at its first rule line.
   const body = standing.includes("\n---\n") ? standing.slice(standing.indexOf("\n---\n") + 5) : standing;
+  const house = withoutNamedSentences(demote(cleaner.clean(body, true).trim()));
   const lines: string[] = [
     `# ${String(meta.name ?? "SONY")}, ${String(meta.role ?? "")}`.replace(/, $/, ""),
     "",
     String(meta.line ?? ""),
     "",
+    PRODUCT_RULES.precedence,
+    "",
     PRODUCT_RULES.laws,
     "",
-    withoutNamedSentences(demote(cleaner.clean(body, true).trim()).replace(/^## /m, "## ")),
+    ...(house ? ["## Como a casa trabalha", "", house, ""] : []),
+    PRODUCT_RULES.camera,
+    ...(wiring.templates.some((t) => t.camera)
+      ? ["", "Por estilo (`present_video_templates`):", "", ...cameraLines(wiring.templates)]
+      : []),
+    "- As regras numeradas da casa para câmera e reenquadre, cada uma no escopo da sua receita, ficam em `tecnicas-de-movimento-e-camera`.",
+    "",
+    PRODUCT_RULES.captions,
+    ...pick("regras/texto-lettering-legenda.md", /boca|rosto|safe|zona|alinhamento|sozinha|curta/i, 6),
+    "",
+    PRODUCT_RULES.mix,
+    ...bullets(PRODUCT_RULES.sound),
+    ...pick("regras/audio.md", /sintetiz|lufs|ducking|trilha/i, 3),
+    "- Detalhe em `som-do-video`.",
+    "",
+    PRODUCT_RULES.flow,
+    "",
+    "### Corte pela forma de onda, no timecode",
+    "",
+    ...rules("regras/corte-e-ritmo.md").slice(0, 6).map(ruleLine),
+    "",
+    "### QA da casa",
+    "",
+    ...pick("regras/qa-e-entrega.md", /retranscr|quadro|folha|lufs|dbtp|pico|qa|assist/i, 6),
+    "- Depois de toda decisão no Revisor (Aprovado ou Ajustes) e de toda correção de uma pessoa, rode `melhoria-continua-edicao` antes da próxima versão.",
     "",
     "## Portão de estilo",
     "",
     `- Pedido de edição sem estilo decidido: mostre os modelos animados com \`present_video_templates\`${
       wiring.templates.length ? ` (${wiring.templates.map((t) => t.name).join("; ")})` : ""
-    }, ou peça um vídeo ou link de referência e estude quadro a quadro com \`estudar-referencia\`.`,
-    "",
-    "## Corte pela forma de onda, no timecode",
-    "",
-    ...rules("regras/corte-e-ritmo.md").slice(0, 6).map(ruleLine),
-    "",
-    "## Movimento, câmera e lettering",
-    "",
-    ...pick(
-      "regras/camera-reenquadre-motion.md",
-      /ramp|ease|easy|curva|câmera|camera|blur|obturador|punch|jump|zoom|1,4|whip|linear/i,
-      10,
-    ),
-    ...pick("regras/texto-lettering-legenda.md", /boca|rosto|safe|zona|alinhamento|0,45|sozinha|curta/i, 6),
-    "- Detalhe em `tecnicas-de-movimento-e-camera`.",
+    }, ou peça um vídeo ou link de referência e meça com \`analyze_reference_video\` antes de planejar.`,
     "",
     "## Render na nuvem (Modal)",
     "",
     ...pick("regras/infra-e-render.md", /nuvem|modal|render|gpu|ram|ffmpeg|blender|l40s|h100/i, 6),
-    ...PRODUCT_RULES.cloud.split("\n").filter((l) => l.startsWith("- ")),
+    ...bullets(PRODUCT_RULES.cloud),
     "- Detalhe em `render-nuvem-modal`.",
-    "",
-    PRODUCT_RULES.sound,
-    "- Detalhe em `som-do-video`.",
     "",
     "## Timeline no Revisor",
     "",
-    "- Toda versão vai para revisão com a timeline multitrilha preenchida (`timeline` em `send_for_review`, ou `set_review_timeline` depois): trilhas, clipes com forma de onda e `cutCheck`, efeitos, transições, `speedRamp`, câmera, lettering, SFX com `hitMs` e `gainDb`, trilha com ducking e marcadores. Detalhe em `timeline-e-filmcraft`.",
-    "",
-    "## QA antes da revisão e melhoria contínua",
-    "",
-    ...pick("regras/qa-e-entrega.md", /retranscr|quadro|folha|lufs|dbtp|pico|qa|assist/i, 6),
-    ...pick("regras/audio.md", /sintetiz|lufs|ducking|trilha/i, 3),
-    "- Depois de toda decisão no Revisor (Aprovado ou Ajustes) e de toda correção de uma pessoa, rode `melhoria-continua-edicao` antes da próxima versão. A skill da casa não se edita: a lição vai para a memória do workspace (`remember`) ou para uma skill do próprio workspace.",
+    "- Toda versão vai para revisão com a timeline multitrilha preenchida (`timeline` em `send_for_review`, ou `set_review_timeline` depois): `referenceId` e `cameraPolicyMode` da referência, trilhas, clipes com `shotRole` e `sourceAssetId` (o mesmo B-roll não volta), forma de onda e `cutCheck`, efeitos, transições, `speedRamp`, câmera com `fromScale` e `toScale`, lettering com `contrastRatio` e `hasScrim`, SFX com `hitMs` e `gainDb`, trilha com ducking, `audioMaster` e marcadores. Detalhe em `timeline-e-filmcraft`.",
     "",
     "## Skills da casa",
     "",
@@ -1568,11 +2232,20 @@ interface Bundle {
 }
 
 /** The bundle written: the base's texts (when given), the SONY's on top; a base skill keeps its text and gains files. */
+/** A body without its own index of files ("## Arquivos desta skill" up to the next section). */
+export function withoutFileIndex(body: string): string {
+  const at = body.search(/^## Arquivos desta skill[ \t]*$/m);
+  if (at < 0) return body;
+  const next = body.slice(at + 1).search(/^## /m);
+  return `${body.slice(0, at).trimEnd()}${next < 0 ? "" : `\n\n${body.slice(at + 1 + next)}`}`.trim();
+}
+
 export function mergeCraft(craft: Craft, base: Bundle | null): Bundle {
   if (!base) return { agents: craft.agents, skills: craft.skills, skillFiles: craft.skillFiles };
   const skills = { ...base.skills };
   for (const [slug, body] of Object.entries(craft.skills)) {
-    const kept = base.skills[slug]?.trim();
+    // The house's body wins, its own index of files giving way to the one of the files shipped now.
+    const kept = withoutFileIndex(base.skills[slug] ?? "").trim();
     if (!kept) {
       skills[slug] = body;
       continue;
@@ -1601,7 +2274,7 @@ if (import.meta.main) {
   const a = args(process.argv.slice(2));
   if ((!a.zip && !a.src) || !a.out) {
     console.error(
-      "usage: bun packages/engine/scripts/build-sony-craft.ts --zip <archive.zip> | --src <folder> --out <out.json> [--base <texts.json>] [--deny <words.txt>] [--sfx-out <pack.tar.gz>]",
+      "usage: bun packages/engine/scripts/build-sony-craft.ts --zip <archive.zip> | --src <folder> --out <out.json> [--base <texts.json>] [--code-from <texts folder>] [--deny <words.txt>] [--sfx-out <pack.tar.gz>]",
     );
     process.exit(2);
   }
@@ -1629,7 +2302,18 @@ if (import.meta.main) {
         .split("\n")
         .filter((w) => w.trim())
     : [];
-  const { craft, report } = await buildSonyCraft({ zip: a.zip, src: a.src, deny, sfxOut });
+  // The scripts are checked to compile: no Python here means no build, never an unchecked one.
+  const python = Bun.which("python3");
+  if (!python) {
+    console.error("refused: python3 is needed to check that every script compiles (python3 -m py_compile)");
+    process.exit(2);
+  }
+  const codeFrom = a["code-from"] ? resolve(a["code-from"]) : undefined;
+  if (codeFrom && !existsSync(join(codeFrom, "skills"))) {
+    console.error(`refused: ${a["code-from"]} has no skills/ folder (the texts folder, as doug-team:texts reads it)`);
+    process.exit(2);
+  }
+  const { craft, report } = await buildSonyCraft({ zip: a.zip, src: a.src, deny, sfxOut, codeFrom, python });
   let base: Bundle | null = null;
   if (a.base) {
     const raw = JSON.parse(readFileSync(a.base, "utf8")) as Bundle & { cleaned?: unknown };
@@ -1643,6 +2327,12 @@ if (import.meta.main) {
     }
   }
   const bundle = mergeCraft(craft, base);
+  // What the bundle ships must run as it says: every script parses, and each one the SONY's texts name is there.
+  const problems = craftIntegrity(bundle, { python });
+  if (problems.length) {
+    console.error(`refused: the bundle's scripts or the scripts its texts name:\n${problems.join("\n")}`);
+    process.exit(3);
+  }
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, `${JSON.stringify(bundle, null, 2)}\n`, { mode: 0o600 });
   const fileCount = Object.values(bundle.skillFiles ?? {}).reduce((n, f) => n + Object.keys(f).length, 0);

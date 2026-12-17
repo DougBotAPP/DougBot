@@ -15,6 +15,23 @@
 .spec-block > * {
   min-width: 0;
 }
+/* A block's work on a card (CardSheet): the same pieces on the card's own page, which already has its edges. */
+.spec-block.card-sheet {
+  gap: var(--space-4);
+  padding: 0;
+}
+.card-sheet__words {
+  color: var(--ink2);
+}
+.card-sheet__words p {
+  white-space: pre-line;
+}
+.card-sheet__words > :first-child {
+  margin-top: 0;
+}
+.card-sheet__words > :last-child {
+  margin-bottom: 0;
+}
 .spec-block__heading {
   margin: 0;
   font-size: 15.5px;
@@ -731,6 +748,24 @@ html:not([data-pointer]) .spec-block__card:focus-visible {
   font-size: 12.5px;
   line-height: 18px;
   color: var(--muted);
+}
+/* What is said keeps its lines; the translation given for support stands under it, a step quieter. */
+.spec-block__said,
+.spec-block__beat .spec-block__support,
+.spec-block__support {
+  display: block;
+  white-space: pre-line;
+}
+.spec-block__support {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.spec-block__beat .spec-block__support + small,
+.spec-block__beat .spec-block__said + small:not(.spec-block__support) {
+  margin-top: var(--space-1);
 }
 .spec-block__screen {
   align-self: flex-start;
@@ -1730,10 +1765,11 @@ html:not([data-pointer]) .spec-block__slide-hit:focus-visible {
 }
 .sb-week-check,
 .sb-meeting-chk,
+/* Out of the row: an empty item in it would push the words off the line their screen text starts on. */
 .sb-tl-jump {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  position: absolute;
+  top: 8px;
+  left: 14px;
   border: 0;
   padding: 0;
   background: none;
@@ -1741,6 +1777,9 @@ html:not([data-pointer]) .spec-block__slide-hit:focus-visible {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.sb-tl-jump > .spec-block__time {
+  position: static;
 }
 .sb-week-body {
   display: flex;

@@ -335,6 +335,9 @@ export const RESET_ERASES = [
   "portal_notices",
   "portal_uploads",
   "review_whatsapp",
+  // Reference videos measured for an edit (docs/adr/doug-0007-video-review.md, addendum 2026-12-15): measured again
+  // from the Drive file when someone asks.
+  "video_reference_blueprints",
   "video_review_notes",
   "video_review_rounds",
   "video_review_versions",

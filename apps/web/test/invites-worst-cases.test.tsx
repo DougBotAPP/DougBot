@@ -53,8 +53,6 @@ function worst() {
     name: "Maximiliano Alexandre",
     handle: "maximiliano",
     role: "Atendimento ao cliente e cobranças do turno da noite",
-    audienceMode: "people",
-    audience: { mode: "people", userIds: [], roleIds: ["role-long"] },
   });
   return state;
 }
@@ -86,9 +84,8 @@ describe("the invite dialog, worst case", () => {
     await settle(2);
     expect(cargo.textContent).toContain(CARGO);
     expect(cargo.textContent).toContain("Financeiro");
-    // The cargo brought its private channels and its agent.
+    // The cargo brought its private channels.
     expect(dialogOf().textContent).toContain("chamados-urgentes-do-atendimento-noturno-da-regional-sudeste");
-    expect(dialogOf().textContent).toContain("Maximiliano Alexandre");
     const channels = within(dialogOf()).getByRole("combobox", { name: "Canais" });
     await act(async () => fireEvent.keyDown(channels, { key: "ArrowDown" }));
     await settle(4);
@@ -97,9 +94,7 @@ describe("the invite dialog, worst case", () => {
     const agents = within(dialogOf()).getByRole("combobox", { name: "Agentes" });
     await act(async () => fireEvent.keyDown(agents, { key: "ArrowDown" }));
     await settle(4);
-    expect(screen().getByRole("listbox", { name: "Agentes" }).textContent).toContain(
-      `Maximiliano AlexandrePelo cargo ${CARGO}`,
-    );
+    expect(screen().getByRole("listbox", { name: "Agentes" }).textContent).toContain("Maximiliano Alexandre");
   });
 
   test("Link mode at phone width: Validade and Máximo de pessoas, each its own field", async () => {

@@ -860,8 +860,7 @@
     "reason": {
       "no_computer": "Bağlı bir bilgisayar gerekiyor",
       "exec_off": "Bilgisayar komut çalıştırmaya izin vermiyor",
-      "runner_outdated": "Bilgisayarın güncellenmesi gerekiyor",
-      "not_in_audience": "Sizinle çalışmıyor"
+      "runner_outdated": "Bilgisayarın güncellenmesi gerekiyor"
     }
   },
   "mission": {
@@ -1067,7 +1066,6 @@
     "talk": "Sohbet et",
     "task": "Görev",
     "owner": "sorumlu: {{name}}",
-    "cantTalk": "Bu ajan sizinle çalışmıyor.",
     "now": "Şimdi",
     "freeHint": "İhtiyacınız olunca çağırın",
     "does": "Ne yapar",
@@ -2771,8 +2769,6 @@
     "taskNoAi": "{{name}} henüz bir yapay zekaya sahip değil: görev, bir tane bağlanana kadar bekler.",
     "connect": "Bir yapay zeka bağla",
     "moveHere": "Buraya taşı",
-    "audience": "Kime yanıt verir",
-    "audience_female": "Kime yanıt verir",
     "another": "Başka bir yapay zeka",
     "question": "{{name}} nasıl düşünecek?",
     "questionAny": "Ajanlar nasıl düşünecek?",
@@ -2854,8 +2850,6 @@
       "permissions_other": "{{count}} izin",
       "channels_one": "{{count}} kanal",
       "channels_other": "{{count}} kanal",
-      "agents_one": "{{count}} ajan",
-      "agents_other": "{{count}} ajan",
       "more": "+{{what}}",
       "all": "Her şeyi yapabilir",
       "owner": "Her şeyi yapabilir, her zaman",
@@ -2864,8 +2858,7 @@
     },
     "tabs": {
       "permissions": "İzinler",
-      "channels": "Kanallar",
-      "agents": "Ajanlar"
+      "channels": "Kanallar"
     },
     "addOwners": "Sahip ekle",
     "icons": {
@@ -2957,21 +2950,6 @@
       "invited": "Yalnızca eklenenler",
       "invitedSub": "Yeni kimse görmez. İçeride olan kalır.",
       "unsee": "İçeride olan kalır. Artık göremeyenler: {{names}}."
-    },
-    "agents": {
-      "header": "{{name}} rolüne sahip olanların konuştukları",
-      "headerBase": "Herkesin konuştukları",
-      "hint": "Bu, kişilerle ilgilidir. Her ajanın ne yaptığı kendi sayfasındadır.",
-      "everyone": "Herkes konuşur",
-      "gate": "Yalnızca {{name}} rolüne sahip olanlar ajanlarla konuşmaz.",
-      "gateOn": "Ajanlarla konuşmayı aç",
-      "locked": "Bunu yalnızca {{name}} sorumlusu {{owner}} ya da ajanları düzenleyen biri değiştirir.",
-      "locked_female": "Bunu yalnızca {{name}} sorumlusu {{owner}} ya da ajanları düzenleyen biri değiştirir.",
-      "lockedNoOwner": "Bunu yalnızca ajanları düzenleyen biri değiştirir.",
-      "none": "Henüz ajan yok.",
-      "some": "Yalnızca bazı roller ve kişiler",
-      "addPerson": "Kişi ekle",
-      "losing": "{{agent}} ile artık konuşamayanlar: {{names}}."
     },
     "people": {
       "removed": "{{person}} artık {{name}} rolüne sahip değil",

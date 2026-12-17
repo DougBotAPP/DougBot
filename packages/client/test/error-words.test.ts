@@ -341,21 +341,6 @@ test("a computer that can't connect Claude this way is said in the person's lang
   expect(errorText(said, refusal)).toBe("errors.machine.accountMethodUnsupported");
 });
 
-test("an agent that doesn't answer this person says whom it answers, in the person's words", () => {
-  const instance = i18next.createInstance();
-  void instance.init({ lng: "pt-BR", fallbackLng: "en", resources, initAsync: false });
-  const only = new ApiError(403, "audience.only", "Ada only replies to Walter and Ana.", {
-    agentName: "Ada",
-    names: ["Walter", "Ana"],
-  });
-  expect(errorText(instance.t, only)).toBe("A Ada só responde a Walter e Ana.");
-  const nobody = new ApiError(403, "audience.nobody", "Theo isn't replying to anyone right now.", {
-    agentName: "Theo",
-    names: [],
-  });
-  expect(errorText(instance.t, nobody)).toBe("O Theo não está respondendo a ninguém agora.");
-});
-
 test("a password manager's refusal to connect: in its own words when the app has them, else as any refusal", () => {
   const instance = i18next.createInstance();
   void instance.init({ lng: "pt-BR", fallbackLng: "en", resources, initAsync: false });

@@ -446,7 +446,7 @@ describe("who holds a row, Todos and the roles in one call (ADR 0085 addendum of
 });
 
 describe("what a role reaches, on the read", () => {
-  test("its channels the reader sees, the ones they don't counted, and the agents it talks to", async () => {
+  test("its channels the reader sees, the ones they don't counted; every agent is the base role's", async () => {
     const support = await createRole(f.db, f.owner.id, f.org.id, { name: "Suporte" });
     const finance = await createRole(f.db, f.owner.id, f.org.id, { name: "Financeiro" });
     const room = await createChannel(f.db, f.owner.id, f.org.id, {
@@ -460,10 +460,6 @@ describe("what a role reaches, on the read", () => {
       audienceRoleIds: [finance.id, support.id],
     });
     await createChannel(f.db, f.owner.id, f.org.id, { name: "segredo", visibility: "private" });
-    await f.db
-      .update(schema.agents)
-      .set({ audienceMode: "people", audienceRoleIds: [support.id] })
-      .where(eq(schema.agents.id, f.agent.id));
     const lia = await addMember(f.db, f.org.id, "member", "lia");
     await setMemberRoles(f.db, f.owner.id, f.org.id, lia.id, [support.id]);
     const caio = await addMember(f.db, f.org.id, "member", "caio");
@@ -472,18 +468,18 @@ describe("what a role reaches, on the read", () => {
     const both = [closed.id, room.id].sort();
     // The owner sees every channel.
     const owners = await of(f.owner.id, support.id);
-    expect(owners).toMatchObject({ hiddenChannels: 0, agentIds: [f.agent.id] });
+    expect(owners).toMatchObject({ hiddenChannels: 0, agentIds: [] });
     expect([...(owners?.channelIds ?? [])].sort()).toEqual(both);
     // Lia holds Suporte: she sees both. Caio holds nothing: they're counted for him, never named.
     expect([...((await of(lia.id, support.id))?.channelIds ?? [])].sort()).toEqual(both);
-    expect(await of(caio.id, support.id)).toMatchObject({ channelIds: [], hiddenChannels: 2, agentIds: [f.agent.id] });
+    expect(await of(caio.id, support.id)).toMatchObject({ channelIds: [], hiddenChannels: 2, agentIds: [] });
     expect(await of(caio.id, finance.id)).toMatchObject({ channelIds: [], hiddenChannels: 1, agentIds: [] });
-    // Todos: every public channel, and the agents that answer everyone (none now).
-    const base = (await listRoles(f.db, caio.id, f.org.id)).roles.find((r) => r.kind === "everyone");
-    expect(base).toMatchObject({ channelIds: [f.general.id], hiddenChannels: 0, agentIds: [] });
+    // Todos: every public channel, and every agent, which no role opens (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+    const base = async () => (await listRoles(f.db, caio.id, f.org.id)).roles.find((r) => r.kind === "everyone");
+    expect(await base()).toMatchObject({ channelIds: [f.general.id], hiddenChannels: 0, agentIds: [f.agent.id] });
     // An agent archived drops out.
     await f.db.update(schema.agents).set({ archivedAt: new Date() }).where(eq(schema.agents.id, f.agent.id));
-    expect((await of(caio.id, support.id))?.agentIds).toEqual([]);
+    expect((await base())?.agentIds).toEqual([]);
   });
 
   test("the right hand is everyone's: never counted among Todos' agents", async () => {
@@ -495,7 +491,7 @@ describe("what a role reaches, on the read", () => {
 });
 
 describe("Duplicar copies the role's reach", () => {
-  test("the copy joins its channels and agents, and nobody reaches anything new until someone gets it", async () => {
+  test("the copy joins its channels, and nobody reaches anything new until someone gets it", async () => {
     const support = await createRole(f.db, f.owner.id, f.org.id, {
       name: "Suporte",
       color: "teal",
@@ -508,14 +504,10 @@ describe("Duplicar copies the role's reach", () => {
       visibility: "private",
       audienceRoleIds: [support.id],
     });
-    await f.db
-      .update(schema.agents)
-      .set({ audienceMode: "people", audienceRoleIds: [support.id] })
-      .where(eq(schema.agents.id, f.agent.id));
     const copy = await createRole(f.db, f.owner.id, f.org.id, { name: "Suporte 2", copyFrom: support.id });
     expect(copy).toMatchObject({ color: "teal", icon: "flag", permissions: ["manage_routines"], hoist: true });
     const view = (await listRoles(f.db, f.owner.id, f.org.id)).roles.find((r) => r.id === copy.id);
-    expect(view).toMatchObject({ channelIds: [room.id], agentIds: [f.agent.id] });
+    expect(view).toMatchObject({ channelIds: [room.id] });
     const [created] = await f.db
       .select()
       .from(schema.auditLog)
@@ -523,7 +515,6 @@ describe("Duplicar copies the role's reach", () => {
     expect(created?.details).toMatchObject({
       copiedFrom: { id: support.id, name: "Suporte" },
       channelIds: [room.id],
-      agentIds: [f.agent.id],
     });
     const lia = await addMember(f.db, f.org.id, "member", "lia");
     expect((await listChannels(f.db, lia.id, f.org.id)).map((c) => c.name)).not.toContain("suporte");

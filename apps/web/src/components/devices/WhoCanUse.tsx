@@ -3,7 +3,7 @@ import { narrowsAudience } from "@dougbot/client/lib/devices";
 import { Icon, Select } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AudiencePeoplePicker } from "@/components/AgentAudience";
+import { AudiencePeoplePicker } from "@/components/EditorsChoice";
 import { PrefRow } from "@/components/NoticePrefs";
 import { AUDIENCE_ICON } from "./parts";
 

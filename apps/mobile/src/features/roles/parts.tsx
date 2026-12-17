@@ -29,7 +29,7 @@ import { glanceLine, mailLossQuestion, OWNER_MARK, OWNER_ROLE, type Viewer } fro
 export const rolesHref = {
   list: "/settings/roles",
   role: (roleId: string) => `/settings/roles/${roleId}`,
-  tab: (tab: "permissions" | "channels" | "agents" | "people" | "look" | "add" | "rename", roleId: string) => ({
+  tab: (tab: "permissions" | "channels" | "people" | "look" | "add" | "rename", roleId: string) => ({
     pathname: `/settings/roles/${tab}`,
     params: { roleId },
   }),
@@ -41,7 +41,6 @@ export const rolesHref = {
     pathname: "/settings/roles/channel",
     params: { roleId, channelId },
   }),
-  agent: (roleId: string, agentId: string) => ({ pathname: "/settings/roles/agent", params: { roleId, agentId } }),
   person: (userId: string) => ({ pathname: "/settings/roles/person", params: { userId } }),
   create: "/settings/roles/new",
 } as const;

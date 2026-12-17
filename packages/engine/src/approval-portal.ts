@@ -20,6 +20,7 @@ import {
   type VideoCopies,
 } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
+import { sheetTag } from "@dougbot/ui/blocks/card-sheet";
 import {
   getPortalClient,
   listPortalClients,
@@ -51,11 +52,12 @@ import { postKey } from "./file-reader";
 import { can, getMembership, type Membership } from "./organizations";
 import { collectPortalCardAttachments, findArchivedPortalCard, formatAttachmentLines } from "./portal-attachments";
 import { safeDeleteCard } from "./portal-card-backup";
+import { type CardBlock, cardBlockOf, describedByBlock, ownWords, shownArtifacts } from "./portal-card-block";
 import { parsePortalCardRef, sendAuthorizationForRun } from "./portal-card-links";
 import { cardDayRefusal } from "./portal-list-weeks";
 import { tellNewVersionUp } from "./portal-loop";
 import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
-import { personBehindCall } from "./requester";
+import { lineLocale, personBehindCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
 import { replyThreadOf } from "./runs";
 import { stepOutcomeOf } from "./step-outcome";
@@ -709,6 +711,7 @@ export interface PortalToolDeps {
   pubsub?: PubSub;
 }
 
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const str = (value: unknown) => (typeof value === "string" ? value : "");
 /** A `card` given by its id or by the card's Gestão link (docs/adr/doug-0162): its id. */
 const cardIdOf = (value: unknown) => {
@@ -1016,6 +1019,8 @@ const CONVERSATION_WORK_LINES = 4;
 const CONVERSATION_WORK_WINDOW_MS = 6 * 60 * 60 * 1000;
 /** How many of the conversation's latest pieces of work a refusal offers. */
 const CONVERSATION_WORK_OFFERED = 6;
+/** How many of the files a conversation shows are read to find its live blocks. */
+const CONVERSATION_BLOCKS_READ = 12;
 /** Share of the work's words a description has to hold to carry it (a rewrite in another layout keeps most). */
 const CARRIES_SHARE = 0.7;
 /**
@@ -1044,8 +1049,8 @@ export interface ConversationWork {
   asked: string;
   /** Whether the run answers inside a thread. */
   thread: boolean;
-  /** The conversation's pieces of work, latest first. */
-  pieces: { id: string; ref: string; text: string }[];
+  /** The conversation's pieces of work, latest first: its live blocks (`block`) before its long messages. */
+  pieces: { id: string; ref: string; text: string; block?: CardBlock }[];
 }
 
 /**
@@ -1056,6 +1061,8 @@ export interface ConversationWork {
 export async function conversationWork(
   db: Database,
   ctx: Pick<ToolContext, "orgId" | "channelId" | "threadRootId" | "triggerMessageId">,
+  /** Reads a live block of the conversation as a card's work; without it only messages count. */
+  readBlock?: (id: string) => Promise<CardBlock | null>,
 ): Promise<ConversationWork | null> {
   if (!ctx.triggerMessageId) return null;
   const m = schema.messages;
@@ -1074,7 +1081,7 @@ export async function conversationWork(
         gte(m.createdAt, new Date(trigger.createdAt.getTime() - CONVERSATION_WORK_WINDOW_MS)),
       );
   const rows = await db
-    .select({ id: m.id, body: m.body })
+    .select({ id: m.id, body: m.body, meta: m.meta })
     .from(m)
     .where(and(where, isNull(m.deletedAt), lte(m.createdAt, trigger.createdAt)))
     .orderBy(desc(m.createdAt))
@@ -1082,7 +1089,16 @@ export async function conversationWork(
   const pieces = rows
     .map((row) => ({ id: row.id, ref: workRef(row.id), text: workText(row.body ?? "") }))
     .filter((piece) => isWork(piece.text));
-  return { asked: trigger.body ?? "", thread: Boolean(thread), pieces };
+  const shown = readBlock ? shownArtifacts(rows as { meta: Record<string, unknown> | null }[]) : [];
+  const blocks = await Promise.all(shown.slice(0, CONVERSATION_BLOCKS_READ).map((id) => readBlock?.(id) ?? null));
+  return {
+    asked: trigger.body ?? "",
+    thread: Boolean(thread),
+    pieces: [
+      ...blocks.flatMap((block) => (block ? [{ id: block.id, ref: workRef(block.id), text: block.text, block }] : [])),
+      ...pieces,
+    ],
+  };
 }
 
 const wordsOf = (text: string) =>
@@ -1113,7 +1129,7 @@ export function describedCard(
   given: string,
   from: string,
   speaks: string,
-): { description?: string; carried?: number; refusal?: string } {
+): { description?: string; carried?: number; block?: CardBlock; refusal?: string } {
   const pieces = work?.pieces ?? [];
   if (from && from !== "none") {
     // The ref as a refusal lists it, even copied with its "ref " or quotes: an agent that pastes the line finds it.
@@ -1125,28 +1141,39 @@ export function describedCard(
     if (!piece) {
       return {
         refusal: pieces.length
-          ? `\`description_from\` names no long message of this conversation. The ones it holds are:\n${offer(pieces)}`
+          ? `\`description_from\` names no block or long message of this conversation. The ones it holds are:\n${offer(pieces)}`
           : "`description_from`: this conversation holds no long message to copy. Write the text in `description`.",
       };
     }
+    if (piece.block) return { block: piece.block, carried: piece.text.length };
     return { description: given ? `${given}\n\n${piece.text}` : piece.text, carried: piece.text.length };
   }
   if (from === "none" || !work || pieces.length === 0) return {};
   if (!work.thread && !SPEAKS_OF_WORK.test(`${work.asked}\n${speaks}`)) return {};
+  // Typed again by hand, a block's work loses the shape the person approved: the server puts the block itself there.
+  const typed = pieces.find((piece) => piece.block && carriesWork(given, piece.text));
+  if (typed && !given.includes(sheetTag(typed.id))) {
+    return {
+      refusal: `This work is a live block of this conversation, and the card shows it exactly as the person saw it (each scene, slide, caption and translation in its place) when the block itself goes on it. Call again with \`description_from: "${typed.ref}"\`, and in \`description\` only what the block doesn't have (folders, sources, who edits), or nothing. Only if your text is different on purpose, \`description_from: "none"\`.`,
+    };
+  }
   if (pieces.some((piece) => carriesWork(given, piece.text))) return {};
   return {
     refusal:
       "Whoever makes the post reads the card and its task, not this chat, and the description you gave doesn't carry the work this conversation holds" +
       (given ? "" : " (you gave none)") +
-      `. Its long messages, latest first:\n${offer(pieces)}\n` +
-      "Call again with `description_from` set to the ref of the one that is this card's work (the copy, script or direction): it goes on the card word for word, under your `description`. Or write the whole text in `description` yourself. Only if none of them is this card's work, `description_from: \"none\"`.",
+      `. Its blocks and long messages, latest first:\n${offer(pieces)}\n` +
+      "Call again with `description_from` set to the ref of the one that is this card's work (the copy, script or direction): a block goes on the card as it is drawn here, a message word for word under your `description`. Or write the whole text in `description` yourself. Only if none of them is this card's work, `description_from: \"none\"`.",
   };
 }
 
 const offer = (pieces: ConversationWork["pieces"]) =>
   pieces
     .slice(0, CONVERSATION_WORK_OFFERED)
-    .map((p) => `- ref ${p.ref}: ${p.text.length} characters, "${p.text.replace(/\s+/g, " ").slice(0, 160)}…"`)
+    .map(
+      (p) =>
+        `- ref ${p.ref}: ${p.block ? `the block "${p.block.title.slice(0, 80)}", ` : ""}${p.text.length} characters, "${p.text.replace(/\s+/g, " ").slice(0, 160)}…"`,
+    )
     .join("\n");
 
 /** A checklist item's words as compared: no accents, no case, single spaces. */
@@ -1234,7 +1261,7 @@ function cardTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           type: "string",
           maxLength: 40,
           description:
-            "The ref of a long message of this conversation (a refusal lists them) to put on the card word for word, under your `description`: the copy, script or visual direction as it was written. `none`: no message of this conversation is this card's work.",
+            "The card's work taken from this conversation, never typed again: the id of the live block that holds it (from `show_block`; the card then shows it exactly as here, with its caption), or the ref of a long message (a refusal lists them), put there word for word. In `description` goes only what it doesn't have. `none`: nothing of this conversation is this card's work.",
         },
         list: { type: "string", maxLength: 80, description: "The schedule's list by name (a week); made if new." },
         position: {
@@ -1351,8 +1378,14 @@ function cardTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
         let carried = 0;
         if (writes && input.action !== "delete") {
           const given = str(input.description).trim();
-          const work = from === "none" ? null : await conversationWork(ctx.db as Database, ctx);
-          const made = describedCard(work, given, from, `${str(input.title)}\n${given}`);
+          const db = ctx.db as Database;
+          const locale = await lineLocale(db, ctx.orgId, null, ctx.runId).catch(() => "pt-BR");
+          const readBlock = (id: string) => cardBlockOf(deps.artifacts, db, actorOf(ctx), ctx.orgId, id, locale);
+          const named = UUID.test(from) ? await readBlock(from) : null;
+          const work = from === "none" || named ? null : await conversationWork(db, ctx, readBlock);
+          const made: ReturnType<typeof describedCard> = named
+            ? { block: named, carried: named.text.length }
+            : describedCard(work, given, UUID.test(from) ? workRef(from) : from, `${str(input.title)}\n${given}`);
           if (made.refusal) {
             return {
               content: `Not ${input.action === "create" ? "created" : "changed"}. ${made.refusal}`,
@@ -1362,6 +1395,17 @@ function cardTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
           if (made.description !== undefined) {
             fields.description = made.description;
             carried = made.carried ?? 0;
+          }
+          if (made.block) {
+            const { block } = made;
+            carried = block.text.length;
+            const before = cardId ? (await portal.cards()).find((c) => c.id === cardId) : undefined;
+            // The card's own briefing stays; the same work typed by hand before gives way to the block.
+            const kept = ownWords(before?.description ?? "", block.id);
+            fields.description = describedByBlock(block, given || (carriesWork(kept, block.text) ? "" : kept));
+            if (block.caption && fields.caption === undefined && !before?.caption.trim()) {
+              fields.caption = block.caption.slice(0, 5000);
+            }
           }
         }
         const told = carried

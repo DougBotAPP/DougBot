@@ -22,7 +22,7 @@ import { squareLogo } from "./square-image";
 
 /**
  * An agent's face made and brought to life (docs/adr/doug-0167-animated-agent-pictures.md). A person who may change an
- * agent's look writes what it looks like and Muse Images 1.0 draws a square portrait, paid from the workspace's wallet
+ * agent's look writes what it looks like and Muse Images draws a square portrait, paid from the workspace's wallet
  * (Doug Wallet). The portrait they pick becomes its photo. Then the photo is animated once per state the apps already
  * draw (available, at work, waiting on you, asleep): a short clip from the cheapest video model that starts on a given
  * frame, made into a light looping GIF on this server. The apps show the GIF of the state the agent is in, the photo
@@ -131,12 +131,15 @@ export const MOOD_SECONDS = 3;
 
 // ---------- what to ask with ----------
 
-/** The portrait model's id in the media catalog (docs/adr/doug-0167-animated-agent-pictures.md says why this one). */
-export const PORTRAIT_MODEL = "muse-image-1";
+/**
+ * The portrait model (docs/adr/doug-0167-animated-agent-pictures.md says why this one): Muse Images in the version the
+ * catalog has now, since a new one takes the old one's place there (docs/adr/doug-0168-media-catalog-in-the-cloud.md).
+ */
+const PORTRAIT_MODEL = /^muse[- ]images?\b/i;
 
-/** The portrait model: Muse Images 1.0 (by its id or its name) at its cheapest square quality; null when the catalog lacks it. */
+/** The portrait model at its cheapest square quality; null when the catalog lacks it. */
 export function portraitPlan(models: MediaModel[]): { model: string; quality: string; credits: number } | null {
-  const model = models.find((m) => m.kind === "image" && (m.id === PORTRAIT_MODEL || /muse images? 1/i.test(m.label)));
+  const model = models.find((m) => m.kind === "image" && (PORTRAIT_MODEL.test(m.id) || PORTRAIT_MODEL.test(m.label)));
   if (!model) return null;
   let best: { model: string; quality: string; credits: number } | null = null;
   for (const quality of model.qualities) {
@@ -227,7 +230,7 @@ export interface AgentPictureView {
 export interface AgentPictureStudio {
   /** False: this server has no wallet or no ffmpeg. */
   available: boolean;
-  /** A portrait's price; null: Muse Images 1.0 isn't in the catalog. */
+  /** A portrait's price; null: Muse Images isn't in the catalog. */
   portraitCredits: number | null;
   /** One state's price and length; null: no video model starts on a picture. */
   mood: { credits: number; seconds: number } | null;
@@ -345,7 +348,7 @@ async function follow(db: Database, orgId: string, id: string) {
 }
 
 /**
- * `POST …/agents/{agentId}/pictures/portrait`: a square portrait from the person's words, on Muse Images 1.0. `clientId` is
+ * `POST …/agents/{agentId}/pictures/portrait`: a square portrait from the person's words, on Muse Images. `clientId` is
  * the page's id for the click: a retried request doesn't pay twice.
  */
 export async function startAgentPortrait(
@@ -360,7 +363,7 @@ export async function startAgentPortrait(
   if (!isPortraitStyle(input.style)) throw new ValidationError("Pick a style", "agent_picture.style");
   const prompt = portraitPrompt({ style: input.style, name: agent.name, role: agent.role, details: input.details });
   const plan = (await plans(zim)).portrait;
-  if (!plan) throw new ConflictError("Muse Images 1.0 isn't offered now", "agent_picture.no_model");
+  if (!plan) throw new ConflictError("Muse Images isn't offered now", "agent_picture.no_model");
   const generation = await generate(
     deps,
     zim,

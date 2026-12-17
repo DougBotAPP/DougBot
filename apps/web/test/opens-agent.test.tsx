@@ -57,7 +57,6 @@ const noDetails = (state = seedState()) => {
   const ada = state.agents.find((a) => a.id === ADA_ID);
   if (ada) {
     ada.ownerUserId = "u-joao";
-    ada.audience = { mode: "owner", userIds: [] };
     ada.seesDetails = false;
   }
   return state;

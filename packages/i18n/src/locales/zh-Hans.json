@@ -477,7 +477,6 @@
       "mine": "我的优先",
       "working": "工作中优先"
     },
-    "showAll": "显示不与我对话的智能体",
     "showHidden": "显示已隐藏的智能体（{{count}}）",
     "hide": "从侧边栏隐藏",
     "unhide": "在侧边栏显示",
@@ -490,8 +489,6 @@
     "working_other": "{{count}} 个工作中",
     "count_other": "{{count}} 个智能体",
     "workingIn": "正在 #{{channel}} 工作",
-    "talksOnly": "只与 {{name}} 对话",
-    "talksOnlyMore_other": "只与 {{name}} 和另外 {{count}} 人对话",
     "changeGroup": "移到部门",
     "newGroupWith": "包含 {{name}} 的新部门",
     "dmsEmpty": "你与成员的对话会显示在这里。"
@@ -1042,7 +1039,6 @@
       "rules": "规则",
       "instructions": "指令",
       "none": "暂无",
-      "audience": "谁可以对话",
       "owner": "负责人",
       "all": "全部设置"
     }
@@ -1421,12 +1417,10 @@
     "portalRing": "已批准 {{pct}}%"
   },
   "profile": {
-    "audience": "谁可以对话",
     "cardLabel": "个人资料",
     "roles": "角色",
     "memberSince": "加入时间",
     "messageTo": "发给 {{name}} 的消息",
-    "audienceEdit": "编辑",
     "nowIn": "正在 #{{channel}} 中",
     "more": "更多",
     "of": "{{name}} 的个人资料",
@@ -1444,9 +1438,8 @@
     "budgetUsed": "本月已用预算的 {{percent}}",
     "spendLabel": "本月已用预算",
     "former": "已不在此工作区",
-    "askAccess": "申请访问",
     "detailsHiddenTitle": "工作方式",
-    "detailsHidden": "只有 {{name}} 回复的人、能编辑它的人、负责人和管理员能看到它的指令、工具、记忆和用量。"
+    "detailsHidden": "只有能编辑 {{name}} 的人、负责人和管理员能看到它的指令、工具、记忆和用量。"
   },
   "aiAccounts": {
     "usage": {
@@ -1487,45 +1480,12 @@
       }
     },
     "share": {
-      "switch": "回复其他成员",
-      "switchAll": "回复其他成员",
-      "line": {
-        "off": "{{name}} 只回复你，使用你的 {{plan}}。",
-        "off_female": "{{name}} 只回复你，使用你的 {{plan}}。",
-        "on": "{{name}} 会回复所有能和他对话的人，使用你的 {{plan}}。",
-        "on_female": "{{name}} 会回复所有能和她对话的人，使用你的 {{plan}}。",
-        "offAll": "它们只回复你，使用你的 {{plan}}。",
-        "onAll": "它们会回复所有能和它们对话的人，使用你的 {{plan}}。"
-      },
-      "lineOf": {
-        "off": "{{name}} 只回复 {{owner}}，使用 {{owner}} 的 {{plan}}。",
-        "on": "{{name}} 会回复所有能和他对话的人，使用 {{owner}} 的 {{plan}}。",
-        "on_female": "{{name}} 会回复所有能和她对话的人，使用 {{owner}} 的 {{plan}}。"
-      },
-      "plan": {
-        "own": "{{provider}} 套餐",
-        "seat": "{{provider}} 席位",
-        "coding": "{{label}} 套餐"
-      },
       "terms": {
         "about": "套餐条款",
         "own": "{{provider}} 套餐仅供个人使用。让其他人使用你的套餐，在 {{provider}} 的条款中属于灰色地带。",
         "seat": "每个 {{provider}} 席位仅供一人使用。让其他人使用你的席位，在 {{provider}} 的条款中属于灰色地带。",
         "other": "{{maker}} 表示套餐仅供订阅者本人使用。让其他人使用你的套餐，在 {{maker}} 的条款中属于灰色地带。"
-      },
-      "savedEveryone": "{{name}} 现在会回复其他成员。",
-      "savedEveryone_female": "{{name}} 现在会回复其他成员。",
-      "savedOwner": "{{name}} 现在只回复你。",
-      "savedOwner_female": "{{name}} 现在只回复你。",
-      "savedOwnerOf": "{{name}} 现在只回复 {{owner}}。",
-      "backOnApi": "{{name}} 已改回使用 API，仍然只回复你。",
-      "backOnApi_female": "{{name}} 已改回使用 API，仍然只回复你。",
-      "letEveryone": "让 {{name}} 回复所有人",
-      "letEveryone_female": "让 {{name}} 回复所有人",
-      "letPeople": "让 {{name}} 回复其他成员",
-      "letPeople_female": "让 {{name}} 回复其他成员",
-      "pickPeople": "{{name}} 只回复选中的成员，但目前还没有选中任何人。请在“谁可以对话”中选择。",
-      "pickPeople_female": "{{name}} 只回复选中的成员，但目前还没有选中任何人。请在“谁可以对话”中选择。"
+      }
     },
     "add": {
       "paste": "粘贴",
@@ -5979,8 +5939,6 @@
       "budget": "每月预算",
       "perMonth": "/月",
       "budgetHelp": "达到上限时，它会像其他智能体一样停下并通知。",
-      "audience": "谁可以使用",
-      "audienceHelp": "不在范围内的人在侧边栏里看不到{{name}}。",
       "lock": "{{name}}不能归档或删除。",
       "own": {
         "title": "{{name}}会主动做的事",
@@ -6358,10 +6316,8 @@
     "reach": {
       "permissions_other": "+{{count}} 项权限",
       "channels_other": "+{{count}} 个频道",
-      "agents_other": "+{{count}} 个智能体",
       "basePermissions_other": "{{count}} 项权限",
       "baseChannels_other": "{{count}} 个频道",
-      "baseAgents_other": "{{count}} 个智能体",
       "owner": "随时可以做任何事",
       "admin": "可以做任何事",
       "none": "只有所有人能做的",
@@ -6374,7 +6330,6 @@
     "tabs": {
       "permissions": "权限",
       "channels": "频道",
-      "agents": "智能体",
       "people": "成员"
     },
     "gone": "有人删除了这个角色。",
@@ -6432,26 +6387,11 @@
       "unsee": "已在其中的人保留。将看不到的人："
     },
     "agents": {
-      "line": "拥有{{name}}的人可以与勾选的智能体对话。",
-      "lineBase": "所有人都可以与勾选的智能体对话。",
-      "hint": "这是关于成员的设置。每个智能体做什么，在它的页面上。",
-      "noTalk": "只有{{name}}的人不能与智能体对话。",
-      "turnOnTalk": "开启“与智能体对话”",
       "search": "搜索智能体",
-      "notYours": "只有{{name}}的负责人{{owner}}或可以编辑智能体的人能更改。",
-      "notYoursNoOwner": "只有可以编辑智能体的人能更改。",
-      "none": "还没有智能体。",
       "noMatch": "没有与“{{q}}”匹配的智能体。"
-    },
-    "talks": {
-      "title": "谁与{{name}}对话",
-      "some": "仅部分角色和成员",
-      "ownerDesc": "{{name}}的负责人",
-      "losing": "将不再与{{agent}}对话："
     },
     "holders": {
       "agent": "{{name}}是智能体。智能体没有角色。",
-      "seeAgents": "查看智能体",
       "removed": "{{person}}不再拥有{{name}}",
       "undo": "撤销",
       "selfTitle": "要把自己从{{name}}移除吗？",
@@ -8705,15 +8645,7 @@
       "why": "{{name}}：{{why}}",
       "stayedHand": "{{name}} 还没有为你连接 AI。",
       "again": "为 {{name}} 连接",
-      "againMany": "为这 {{n}} 个连接",
-      "audience": {
-        "offAll": "用你的订阅，他们只回复你。",
-        "onAll": "他们会回复所有能与之对话的人。",
-        "off": "用你的订阅，{{name}} 只回复你。",
-        "on": "{{name}} 会回复所有能与之对话的人。",
-        "share": "向团队开放",
-        "unshare": "仅我自己"
-      }
+      "againMany": "为这 {{n}} 个连接"
     },
     "billing": "套餐登录在工作区的电脑上，而这台电脑需要有效的 DougBot 套餐才会提供。",
     "billingWeb": "请在网页上的 DougBot 选择一个。",
@@ -9274,26 +9206,14 @@
     "noAi_female": "无法转交给 <b>{{name}}</b>：她不在{{place}}，也还没有连接 AI",
     "inChannel": "#{{name}} 中",
     "inHere": "这个对话中",
-    "blocked": "无法呼叫 <b>{{name}}</b>：只有负责他的人可以",
-    "blocked_female": "无法呼叫 <b>{{name}}</b>：只有负责她的人可以",
+    "blocked": "无法呼叫 <b>{{name}}</b>",
+    "blocked_female": "无法呼叫 <b>{{name}}</b>",
     "routineRead": "无法呼叫 <b>{{name}}</b>：这个例行工作只查看和告知",
     "routinePost": "没有呼叫 <b>{{name}}</b>：只查看和告知的例行工作不会唤醒任何人",
     "outside": "不在{{place}}",
     "routine": "例行工作 {{name}}",
     "add": "添加到频道",
-    "added": "{{name}} 已加入频道。",
-    "allow": "允许 {{person}} 与他对话",
-    "allow_female": "允许 {{person}} 与她对话",
-    "allowed": "完成：{{person}} 现在可以与 {{name}} 对话了。",
-    "allowMe": "让我也能和他对话",
-    "allowMe_female": "让我也能和她对话",
-    "allowedMe": "好了：你现在可以和 {{name}} 对话了。",
-    "mailLossTitle": "移除邮箱访问权限？",
-    "mailLoss": "{{name}} 可以访问 {{owners}} 的邮箱。能和他对话的人变多后，他们可能会通过他接触到这些邮件，所以这项访问权限会被移除。连接该邮箱的人可以重新授予。",
-    "mailLoss_female": "{{name}} 可以访问 {{owners}} 的邮箱。能和她对话的人变多后，他们可能会通过她接触到这些邮件，所以这项访问权限会被移除。连接该邮箱的人可以重新授予。",
-    "planTitle": "使用 {{owner}} 的套餐吗？",
-    "planOpen": "和 {{name}} 的对话会使用 {{owner}} 的 {{plan}} 套餐及其额度。{{owner}} 会收到一封邮件通知。",
-    "plansTitle": "使用 {{owners}} 的套餐吗？"
+    "added": "{{name}} 已加入频道。"
   },
   "teamChecks": {
     "group": "智能体没有重复做的事",
@@ -10629,7 +10549,6 @@
       "cannotAssign": "无法确认智能体能否使用此账号。请检查连接和账号规则。",
       "assignLater": "你也可以稍后再分配。账号会保存在此电脑上。",
       "replaceChat": "所选智能体的聊天 AI 将改用此账号。",
-      "privatePlan": "从 API 密钥切换到订阅方案后，智能体将只回复你。",
       "notNow": "暂不分配",
       "assignLimit": "每次最多可将账号分配给 {{count}} 个智能体。",
       "assignCount_other": "分配给 {{count}} 个智能体",
@@ -10810,10 +10729,6 @@
         "brain_female": "{{name}} 现在使用 {{brain}} 思考。",
         "brainMoved": "{{name}} 现在在 {{computer}} 上工作，并使用 {{brain}} 思考。",
         "brainMoved_female": "{{name}} 现在在 {{computer}} 上工作，并使用 {{brain}} 思考。",
-        "brainOwner": "{{name}} 现在使用 {{brain}} 思考，并且只回复 {{owner}}。",
-        "brainOwner_female": "{{name}} 现在使用 {{brain}} 思考，并且只回复 {{owner}}。",
-        "brainMovedOwner": "{{name}} 现在在 {{computer}} 上工作，使用 {{brain}} 思考，并且只回复 {{owner}}。",
-        "brainMovedOwner_female": "{{name}} 现在在 {{computer}} 上工作，使用 {{brain}} 思考，并且只回复 {{owner}}。",
         "account": "{{name}} 现在使用 {{account}} 账号。",
         "account_female": "{{name}} 现在使用 {{account}} 账号。",
         "computer": "{{name}} 现在在 {{computer}} 上工作。",
@@ -10907,21 +10822,19 @@
         },
         "advanced": {
           "title": "高级设置",
-          "answers": "回复对象",
           "defaults": "恢复默认",
           "contents": {
             "model": "上下文窗口",
             "modelFixed": "投入程度和上下文窗口",
-            "auto": "上下文窗口和回复对象",
-            "fixed": "投入程度、上下文窗口和回复对象",
-            "autoSpeed": "速度、上下文窗口和回复对象",
-            "fixedSpeed": "投入程度、速度、上下文窗口和回复对象"
+            "auto": "上下文窗口",
+            "fixed": "投入程度和上下文窗口",
+            "autoSpeed": "速度和上下文窗口",
+            "fixedSpeed": "投入程度、速度和上下文窗口"
           },
           "allDefault": "全部为默认",
           "effort": "投入程度：{{level}}",
           "speed": "速度：快速",
-          "context": "上下文：{{size}}",
-          "sharing": "回复其他成员"
+          "context": "上下文：{{size}}"
         },
         "copy": {
           "row": "用于其他智能体",
@@ -11169,7 +11082,6 @@
       "key": "密钥",
       "budget": "预算",
       "owner": "所有者",
-      "audience": "谁可以对话",
       "editors": "谁可以编辑",
       "channels": "频道",
       "machine": "电脑",
@@ -11208,10 +11120,10 @@
       "memberOwner": "你可以查看 {{name}} 的工作方式。可编辑的人：管理员和 {{owner}}（所有者）。",
       "memberOwner_female": "你可以查看 {{name}} 的工作方式。可编辑的人：管理员和 {{owner}}（所有者）。",
       "memberOwnerPersonal": "你可以查看 {{name}} 的工作方式。可编辑的人：{{owner}}（所有者）和管理这里的人。",
-      "owner": "你是 {{name}} 的所有者：你可以更改指令、角色、技能、形象、谁可以对话或编辑、频道和电脑。其余的只有管理员可以更改。",
-      "owner_female": "你是 {{name}} 的所有者：你可以更改指令、角色、技能、形象、谁可以对话或编辑、频道和电脑。其余的只有管理员可以更改。",
-      "ownerKeeper": "你是 {{name}} 的所有者：你可以更改指令、角色、技能、形象、谁可以对话或编辑、群组对话和电脑。其余的只有 {{keeper}} 可以更改。",
-      "ownerPersonal": "你是 {{name}} 的所有者：你可以更改指令、角色、技能、形象、谁可以对话或编辑、群组对话和电脑。其余的只有管理这里的人可以更改。",
+      "owner": "你是 {{name}} 的所有者：你可以更改指令、角色、技能、形象、谁可以编辑、频道和电脑。其余的只有管理员可以更改。",
+      "owner_female": "你是 {{name}} 的所有者：你可以更改指令、角色、技能、形象、谁可以编辑、频道和电脑。其余的只有管理员可以更改。",
+      "ownerKeeper": "你是 {{name}} 的所有者：你可以更改指令、角色、技能、形象、谁可以编辑、群组对话和电脑。其余的只有 {{keeper}} 可以更改。",
+      "ownerPersonal": "你是 {{name}} 的所有者：你可以更改指令、角色、技能、形象、谁可以编辑、群组对话和电脑。其余的只有管理这里的人可以更改。",
       "ownerAccess": "只有管理员可以授予或收回权限和仓库。",
       "ownerAccessKeeper": "只有 {{keeper}} 可以授予或收回权限和仓库。",
       "ownerAccessPersonal": "只有管理这里的人可以授予或收回权限和仓库。"
@@ -11467,7 +11379,6 @@
       "brain": "思考方式",
       "budget": "预算",
       "owner": "所有者",
-      "audience": "谁可以对话",
       "editors": "谁可以编辑",
       "channels": "频道",
       "computer": "电脑",
@@ -11767,27 +11678,6 @@
       "okNone": "仅限私聊",
       "okOne": "加入{{channel}}",
       "ok_other": "加入 {{count}} 个频道"
-    },
-    "who": {
-      "todo": "和{{org}}的所有人交流",
-      "todoPersonal": "和这里的所有人交流",
-      "todoDesc": "任何人都可以叫我。",
-      "todoPlan": "只和你交流",
-      "todoPlanDesc": "你的套餐是个人的。",
-      "doneEveryone": "我和{{org}}的所有人交流",
-      "doneEveryonePersonal": "我和这里的所有人交流",
-      "doneYou": "我只和你交流",
-      "doneOwner": "我只和{{name}}交流",
-      "donePeople": "我和你选的人交流",
-      "title": "谁可以和{{name}}交流",
-      "title_female": "谁可以和{{name}}交流",
-      "people": "人员和角色",
-      "add": "选择人员",
-      "addMore": "再添加一个人",
-      "you": "你",
-      "youCap": "你",
-      "ownerHelp": "接收它的批准请求和提醒。",
-      "ownerHelp_female": "接收它的批准请求和提醒。"
     },
     "how": {
       "todo": "看看我怎么工作",
@@ -12187,8 +12077,6 @@
     "price": "每百万 token US$ {{input}} / {{output}}",
     "plans": "使用套餐，在电脑上运行",
     "plansHelp": "使用连接电脑者的订阅运行 Claude Code 或 Codex。不需要密钥。",
-    "planOnlyOwner": "使用套餐时，{{name}} 起初只回复 {{owner}}。在 {{name}} 的页面上，{{owner}} 可以选择是否让他回复其他人。",
-    "planOnlyOwner_female": "使用套餐时，{{name}} 起初只回复 {{owner}}。在 {{name}} 的页面上，{{owner}} 可以选择是否让她回复其他人。",
     "partly": "{{name}} 已就绪，但你的部分选择没有保存。{{reason}}",
     "planNotSaved": "{{name}} 已就绪，但暂时无法设置 {{brain}}。请在 {{name}} 页面的“思考方式”中重新选择。",
     "lastSetup": "沿用最近的选择：{{setup}}。",
@@ -12470,8 +12358,6 @@
       "more": "再显示 {{count}} 个",
       "find": "查找人员和智能体"
     },
-    "agentsOnlyYou": "你的智能体只回复你。",
-    "agentsOnlyYouHint": "升级套餐后，你可以在每个智能体的页面上允许它回复其他人。",
     "filters": "筛选成员",
     "rolesOf": "{{name}} 的角色",
     "rolesAdd": "添加角色",
@@ -12745,7 +12631,7 @@
     "channelsHint": "这个人一开始就在的地方。角色的频道已勾选。",
     "channelsHintPersonal": "这个人一开始就在的地方。",
     "agents": "智能体",
-    "agentsHint": "这个人与谁一起工作。它们排在其列表顶部。受限的智能体也会开始回应这个人。",
+    "agentsHint": "这个人与谁一起工作。它们排在其列表顶部。",
     "addChannel": "添加频道…",
     "addChannelPersonal": "添加对话…",
     "addAgent": "添加智能体…",
@@ -12760,16 +12646,8 @@
     "groupRole_other": "来自 {{roles}} 角色",
     "agent": {
       "byRole": "通过 {{role}} 角色",
-      "opens": "受限 · 你可以开放",
-      "locked": "受限 · 只有 {{name}} 可以开放",
-      "lockedNoOwner": "受限 · 只有管理员可以开放",
-      "mailbox": "读取 {{names}} 的邮件",
-      "mailboxHint": "向更多人开放会取消这项访问权限。请在智能体页面上决定。",
-      "plan": "只回应 {{name}}",
-      "planMine": "只回应你",
       "rightHand": "每个人都有 {{name}}"
     },
-    "opens_other": "{{names}} 将开始回应通过此邀请加入的人。",
     "noTalk": "拥有这个角色的人不能与智能体对话。",
     "admin": "拥有 {{role}} 的人可以看到所有智能体。",
     "offline": "无法连接服务器。没有发送任何内容。",
@@ -14665,10 +14543,6 @@
       "tokens": "{{tokens}} 个套餐 token",
       "cost": "API 费用 {{cost}}"
     },
-    "reachWarning": {
-      "blocked": "这个例行工作将无法呼叫 <b>{{name}}</b>：只有负责他的人可以。例行工作的其他部分照常运行。",
-      "blocked_female": "这个例行工作将无法呼叫 <b>{{name}}</b>：只有负责她的人可以。例行工作的其他部分照常运行。"
-    },
     "report": {
       "always": "每次",
       "when_new": "仅在有新内容时",
@@ -15429,44 +15303,13 @@
     }
   },
   "audience": {
-    "section": "谁可以对话",
-    "title": "谁可以和 {{name}} 对话",
-    "title_female": "谁可以和 {{name}} 对话",
-    "notListed": "不在名单上的人不会收到回复。",
-    "agentsToo": "这也适用于智能体。",
-    "peopleOnly": "这只适用于人。",
-    "consultable": "其他智能体可以咨询 {{name}}",
-    "consultable_female": "其他智能体可以咨询 {{name}}",
-    "consultableHint": "对于不在名单上的人，他只回复发起询问的智能体，绝不直接回复他们。敏感操作仍需负责他的人审批。",
-    "consultableHint_female": "对于不在名单上的人，她只回复发起询问的智能体，绝不直接回复他们。敏感操作仍需负责她的人审批。",
-    "agents": {
-      "consulted": "这只适用于人。对于不在名单上的人，其他智能体仍然可以咨询 {{name}}。",
-      "blocked": "这也适用于智能体。对于不在名单上的人，其他智能体都无法联系 {{name}}。",
-      "plan": "这也适用于智能体。{{name}} 使用负责人的 AI 套餐，只为负责人本人服务，所以对于不在名单上的人，其他智能体都无法联系 {{name}}。"
-    },
     "mode": {
       "everyone": "工作区所有人",
       "people": "仅部分成员或角色",
-      "owner": "仅所有者",
-      "everyonePersonal": "这里的所有人",
-      "peoplePersonal": "仅部分成员"
-    },
-    "modeText": {
-      "everyone": "工作区中的任何人都可以呼叫 {{name}}。",
-      "everyone_female": "工作区中的任何人都可以呼叫 {{name}}。",
-      "people": "选择可以和 {{name}} 对话的成员和角色。",
-      "people_female": "选择可以和 {{name}} 对话的成员和角色。",
-      "owner": "只有 {{owner}} 可以和 {{name}} 对话。在列表中，只有 {{owner}}、管理员和可编辑的人能看到 {{name}}。",
-      "owner_female": "只有 {{owner}} 可以和 {{name}} 对话。在列表中，只有 {{owner}}、管理员和可编辑的人能看到 {{name}}。",
-      "noOwner": "设置所有者后才能使用此选项。",
-      "everyonePersonal": "这里的任何人都可以呼叫 {{name}}。",
-      "everyonePersonal_female": "这里的任何人都可以呼叫 {{name}}。",
-      "peoplePersonal": "选择可以和 {{name}} 对话的成员。",
-      "peoplePersonal_female": "选择可以和 {{name}} 对话的成员。"
+      "owner": "仅所有者"
     },
     "people": "成员",
     "roles": "角色",
-    "rolesHint": "拥有该角色的人都可以对话，包括之后获得该角色的人。",
     "roleMembers_other": "{{count}} 位成员",
     "picked": "已选择",
     "ownerAlways": "{{name}} 作为所有者，始终可以对话。",
@@ -15476,29 +15319,10 @@
     "searchPeople": "搜索成员",
     "noMatch": "没有这个名称的角色或成员。",
     "noMatchPeople": "没有这个名字的人。",
-    "pickSomeone": "请至少选择一位成员或一个角色。",
-    "chip": {
-      "owner": "个人",
-      "people": "受限",
-      "ownerPersonal": "仅你自己"
-    },
     "summary": {
-      "everyone": "工作区所有人",
-      "everyonePersonal": "这里的所有人",
-      "owner": "仅 {{name}}",
-      "nobody": "暂时没有人",
-      "someone": "部分成员",
       "people": "{{names}}",
       "many": "{{names}} 等另外 {{count}} 位",
       "manyPeople_other": "{{names}} 等另外 {{count}} 位成员"
-    },
-    "notice": {
-      "only": "{{name}} 只回复 {{names}}。",
-      "only_female": "{{name}} 只回复 {{names}}。",
-      "some": "{{name}} 只回复部分成员。",
-      "some_female": "{{name}} 只回复部分成员。",
-      "nobody": "{{name}} 目前不回复任何人。",
-      "nobody_female": "{{name}} 目前不回复任何人。"
     }
   },
   "editors": {
@@ -19623,7 +19447,7 @@
     },
     "agent": {
       "ownerOrAdmin": "只有智能体负责人或管理员可以执行此操作。",
-      "detailsHidden": "只有与 {{agentName}} 对话的人可以看到它的工作方式。",
+      "detailsHidden": "只有负责 {{agentName}} 的人可以看到它的工作方式。",
       "brainNotAllowed": "只有管理员或智能体负责人可以选择它的 AI。",
       "undoForbidden": "只有智能体为其工作的人、智能体负责人或管理员可以撤销此操作。",
       "undoSkillsAdmins": "只有能编辑该智能体的人能撤销或重做对其技能的更改。"
@@ -28313,7 +28137,7 @@
       "description": "选一种风格，肖像会根据智能体的名字和职能生成。然后让它动起来。用 Doug Wallet 的点数支付。",
       "off": "用点数付费的生成不可用。",
       "portrait": "肖像",
-      "noModel": "Muse Images 1.0 现在不可用。",
+      "noModel": "Muse Images 现在不可用。",
       "style": "风格",
       "styles": {
         "realistic": "写实",

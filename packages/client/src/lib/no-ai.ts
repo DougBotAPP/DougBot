@@ -15,7 +15,7 @@ import type {
   OrgStanding,
 } from "../api/types";
 import { ownSignInReady, ownSignIns, planWordOf } from "./ai-accounts";
-import { answersOthers, audienceOf, managesAgent } from "./audience";
+import { managesAgent } from "./audience";
 import { type BillingHold, billingHoldOf } from "./billing";
 import { type SetupView, setupPending } from "./computer";
 import { firstName } from "./format";
@@ -956,18 +956,6 @@ export function defaultTarget<A extends { id: string }>({
   for (const id of [picked, asked]) if (id && agents.some((a) => a.id === id)) return id;
   if (set.filter((a) => !hasAi(a.id)).length >= 2) return ALL_AGENTS;
   return first;
-}
-
-/**
- * Every agent with an AI is the viewer's and answers only them, so someone invited now has no agent to talk to (the
- * note before inviting). False while no agent has an AI.
- */
-export function onlyOwnerReplies(agents: readonly Agent[], hasAi: (agentId: string) => boolean, viewerId: string) {
-  const thinking = agents.filter((a) => hasAi(a.id));
-  return (
-    thinking.length > 0 &&
-    thinking.every((a) => a.ownerUserId === viewerId && !answersOthers(audienceOf(a), a.ownerUserId))
-  );
 }
 
 /**

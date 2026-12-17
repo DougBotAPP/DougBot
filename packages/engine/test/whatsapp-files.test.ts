@@ -349,6 +349,9 @@ describe("a video as an AI takes it in", () => {
     expect(opened.images).toHaveLength(2);
     expect(opened.text).toBe("bem-vindos à loja");
     expect(opened.note).toContain("It is a video of 30 s: 2 frames");
+    expect(opened.note).toContain("coarse multi-second frame summary");
+    expect(opened.note).toContain("analyze_reference_video");
+    expect(opened.note).toContain("import_file");
     // Without ffmpeg, the note as before.
     const plain = await fileForModel(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, made.id);
     expect(plain.images).toBeUndefined();

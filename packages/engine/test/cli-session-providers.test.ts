@@ -22,8 +22,25 @@ afterEach(() => f?.close());
 
 for (const kind of ["codex", "opencode"] as const) {
   test(`${kind}: one bound session, its system text kept, the change in the turn, its turns logged`, async () => {
-    f = await setup();
+    f = await setup({ skillTools: true });
     await cliAgent(f, { brain: kind });
+    const [skill] = await f.db
+      .insert(schema.skills)
+      .values({
+        orgId: f.org.id,
+        slug: "weekly-check",
+        name: "weekly-check",
+        description: "Run the weekly check.",
+        body: "1. Inspect metrics.",
+        source: "custom",
+      } as never)
+      .returning();
+    await f.db.insert(schema.agentSkills).values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      skillId: skill?.id as string,
+      enabled: true,
+    });
     const seen: (BrainTurn & { thisTurn?: string })[] = [];
     const brain: Brain = {
       kind,
@@ -75,6 +92,9 @@ for (const kind of ["codex", "opencode"] as const) {
     await drainOutbox(f.db, handlers);
 
     expect(seen).toHaveLength(3);
+    // Non-Claude-Code CLIs do not mount native plugin skill dirs, so # Available skills stays in their system prompt.
+    expect(seen[0]?.system).toContain("# Available skills");
+    expect(seen[0]?.system).toContain("weekly-check");
     // No context search tool in this fixture. Shared decisions still arrive, activity stays out.
     expect(seen[1]?.session?.resume).toBe(true);
     expect(seen[1]?.thisTurn).toContain("duas assinaturas");

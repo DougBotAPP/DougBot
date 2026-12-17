@@ -480,7 +480,7 @@ describe("2. an approved reel script goes to Sony as a reel card", () => {
     });
     const [card] = await portal.cards("cafe-aurora");
     expect(card).toMatchObject({ type: "reel", members: [s.team.editor.id], list: s.lists.thisWeek.id });
-    expect(card?.description).toContain("[0:05] Água fervendo queima o grão | Tela: 92 graus");
+    expect(card?.description).toContain("**[0:05]**\nÁgua fervendo queima o grão\nTela: 92 graus");
     const sonySaid = await t.db
       .select()
       .from(schema.messages)

@@ -80,7 +80,7 @@ describe("auditInstructions", () => {
     const section = (heading: string, size: number) => `# ${heading}\n${"- regra\n".repeat(size / 8)}`;
     const system = [
       section("Conduct", 2_000),
-      section("Instructions for all agents", 20_000),
+      section("Instructions for all agents", 54_000),
       section("What you can do", 12_000),
       section("Extra notes", 6_000),
     ].join("\n\n");

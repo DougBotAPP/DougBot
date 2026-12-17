@@ -417,8 +417,8 @@ export const Credential = z
   .openapi("Credential");
 
 /**
- * Who can talk to an agent. `userIds` and `roleIds` for `people` (under `owner`: the ones a plan kept out); the owner
- * always can. A role lets in whoever holds it at the time; `everyone` isn't one to pick (that's `mode: everyone`).
+ * Who can talk to an agent: the whole team, always (docs/adr/doug-0201-agents-answer-the-whole-team.md). Answers say
+ * `everyone`; what an older app sends is read and ignored.
  */
 export const AgentAudience = z
   .object({
@@ -430,8 +430,7 @@ export const AgentAudience = z
       .optional()
       .openapi({ description: "Absent (older apps): a change keeps the roles already picked." }),
     consultable: z.boolean().optional().openapi({
-      description:
-        "Other agents may consult it for people outside this audience; it answers them, never those people. On by default; absent = keep. A plan answering only its owner (ADR 0059 §5) still keeps them out.",
+      description: "Always true: other agents consult it for anyone on the team.",
     }),
   })
   .openapi("AgentAudience");
@@ -672,7 +671,7 @@ export const Agent = z
     canTalk: z.boolean().openapi({ description: "Whether the current person can talk to it (mentions, DMs)." }),
     canManage: z.boolean().openapi({
       description:
-        "Whether the current person manages it (ADR 0085, addendum of 2026-11-17): `manage_agents` where it reaches (owners and administrators every agent, anyone else the agents whose audience takes them and the ones with no owner). Everything about it, its apps, budget and owner included.",
+        "Whether the current person manages it (ADR 0085, addendum of 2026-11-17): `manage_agents` where it reaches (owners and administrators every agent, anyone else the agents whose workings weren't kept private and the ones with no owner). Everything about it, its apps, budget and owner included.",
     }),
     canEdit: z.boolean().openapi({
       description:
@@ -1143,7 +1142,7 @@ export const Message = MessageBase.extend({
         code: z
           .string()
           .optional()
-          .openapi({ description: "`audience.only` / `audience.nobody`: translate with `params`." }),
+          .openapi({ description: "`channel.agents_denied` and the like: translate with `params`." }),
         params: z.record(z.string(), z.unknown()).optional(),
       }),
     )
@@ -1611,7 +1610,10 @@ export const AgentBrain = z
         "The caller may add an account there for this agent: its owner, on a computer where they add accounts.",
     }),
     accountsSupported: z.boolean().openapi({ description: "The computer's runner knows accounts (protocol 13)." }),
-    onlyOwner: z.boolean().openapi({ description: '"Atende outras pessoas" off: nobody but its owner talks to it.' }),
+    onlyOwner: z.boolean().openapi({
+      description:
+        "The right hand doesn't use its owner's plan for the team's conversations; false for any other agent.",
+    }),
     canUsePlans: z.boolean().openapi({
       description:
         "The caller owns the agent, so its plans are the caller's own: they sign one in for it. Admins choose among its owner's accounts and whom it answers too.",
@@ -1668,8 +1670,7 @@ export const AgentSetup = z
     speed: BrainSpeed.optional().openapi({ description: "Omitted = each agent keeps its own." }),
     contextTokens: ContextLimit.nullable().optional(),
     onlyOwner: z.boolean().optional().openapi({
-      description:
-        '"Atende outras pessoas" off, for the agents that move onto the plan (only the plan\'s owner turns it on).',
+      description: "Ignored: every agent answers the whole team. Older apps send it.",
     }),
     autonomy: CommandApproval.optional().openapi({
       description:
@@ -1706,7 +1707,7 @@ export const AgentSetupResult = z
     params: z.record(z.string(), z.string()).optional(),
     opensPlan: z.literal(true).optional().openapi({
       description:
-        "It lets more people talk to it on its owner's plan, someone else's (in a preview: would): that owner gets an email, so the apps ask first.",
+        "It answers more people on its owner's plan, someone else's (in a preview: would): that owner gets an email, so the apps ask first.",
     }),
   })
   .openapi("AgentSetupResult");

@@ -263,6 +263,19 @@ describe("skill-rules pure helpers (ADR 0133)", () => {
     expect(skillUpdateVerdict({ ...human, locked: true })).toEqual({ decision: "propose", why: "locked" });
     expect(skillUpdateVerdict(human)).toEqual({ decision: "propose", why: "person" });
 
+    // House skill workspace overlay respects the same permission, lock, and trust rules as org skills
+    expect(skillUpdateVerdict({ ...human, houseSkill: true, houseOverlay: true, canManageSkills: true })).toEqual({
+      decision: "apply",
+    });
+    expect(skillUpdateVerdict({ ...human, houseSkill: true, houseOverlay: true })).toEqual({
+      decision: "propose",
+      why: "person",
+    });
+    expect(skillUpdateVerdict({ ...human, houseSkill: true, houseOverlay: true, trust: "low" })).toEqual({
+      decision: "propose",
+      why: "outside",
+    });
+
     // Personal skill
     const personal = { ...base, origin: "person" as const, isOwnAgentSkill: false, personalOwnerId: "u1" };
     expect(skillUpdateVerdict(personal)).toEqual({ decision: "apply" });

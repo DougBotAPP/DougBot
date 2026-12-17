@@ -886,7 +886,6 @@ export const featureKeysPtBR = {
       no_computer: "Precisa do computador do agente",
       exec_off: "O computador não deixa rodar comandos",
       runner_outdated: "O computador precisa de uma atualização",
-      not_in_audience: "Não atende você",
     },
   },
   mission: {
@@ -1107,7 +1106,6 @@ export const featureKeysPtBR = {
     talk: "Conversar",
     task: "Tarefa",
     owner: "responsável: {{name}}",
-    cantTalk: "Este agente não atende você.",
     now: "Agora",
     freeHint: "Chame quando precisar",
     does: "O que faz",
@@ -2836,8 +2834,6 @@ export const featureKeysPtBR = {
     taskNoAi: "{{name}} ainda não tem uma IA: a tarefa espera até uma ser conectada.",
     connect: "Conectar uma IA",
     moveHere: "Mover para cá",
-    audience: "Quem ele atende",
-    audience_female: "Quem ela atende",
     another: "Outra IA",
     /** Connect an AI, first page: one question, then the two ways and what the workspace already has. */
     question: "Como o {{name}} vai pensar?",
@@ -2927,8 +2923,6 @@ export const featureKeysPtBR = {
       permissions_other: "{{count}} permissões",
       channels_one: "{{count}} canal",
       channels_other: "{{count}} canais",
-      agents_one: "{{count}} agente",
-      agents_other: "{{count}} agentes",
       more: "+{{what}}",
       all: "Pode tudo",
       owner: "Pode tudo, sempre",
@@ -2938,7 +2932,6 @@ export const featureKeysPtBR = {
     tabs: {
       permissions: "Permissões",
       channels: "Canais",
-      agents: "Agentes",
     },
     addOwners: "Adicionar donos",
     icons: {
@@ -3030,21 +3023,6 @@ export const featureKeysPtBR = {
       invited: "Só quem for adicionado",
       invitedSub: "Ninguém novo vê. Quem está continua.",
       unsee: "Quem já está continua. Deixam de ver: {{names}}.",
-    },
-    agents: {
-      header: "Quem tem {{name}} conversa com",
-      headerBase: "Todo mundo conversa com",
-      hint: "Isto é sobre pessoas. O que cada agente faz fica na página dele.",
-      everyone: "Todos falam",
-      gate: "Quem só tem {{name}} não conversa com agentes.",
-      gateOn: "Ligar Conversar com agentes",
-      locked: "Só {{owner}}, responsável pelo {{name}}, ou quem edita agentes muda.",
-      locked_female: "Só {{owner}}, responsável pela {{name}}, ou quem edita agentes muda.",
-      lockedNoOwner: "Só quem edita agentes muda.",
-      none: "Ainda não há agentes.",
-      some: "Só alguns cargos e pessoas",
-      addPerson: "Adicionar pessoa",
-      losing: "Deixam de falar com {{agent}}: {{names}}.",
     },
     people: {
       removed: "{{person}} não tem mais {{name}}",

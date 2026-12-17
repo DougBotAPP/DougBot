@@ -14,10 +14,14 @@ import {
   INSTRUCTIONS_EDITED,
   jobSkills,
   leanSystem,
+  SKILLS_MAX_PER_AGENT,
+  STUDIO_HEADINGS,
   SYSTEM_BUDGET,
   undoInstructionsEdit,
 } from "../src";
+import { setDougTeamTexts, textsOfBundle } from "../src/doug-team/texts";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
+import { TEST_DOUG_TEAM_TEXTS } from "./doug-team-texts";
 import { type Fixture, setup } from "./fixtures";
 
 /**
@@ -39,12 +43,12 @@ test("the system text: under its budget, the agent's own parts first, the CLI's 
     block("Available skills", 25_000),
     block("Team memory", 1500),
     block("Your teammates now", 4000),
-    block("Charts and blocks", 20_000),
-    block("Live files", 20_000),
+    block("Charts and blocks", 40_000),
+    block("Live files", 40_000),
     block("Your memory (essential)", 8000),
   ].join("\n\n");
   const lean = leanSystem(system);
-  expect(system.length).toBeGreaterThan(95_000);
+  expect(system.length).toBeGreaterThan(135_000);
   expect(lean.text.length).toBeLessThanOrEqual(SYSTEM_BUDGET);
   for (const kept of ["You are Doug.", "# Your own instructions", "# Your memory (essential)", "# How you work"])
     expect(lean.text).toContain(kept);
@@ -64,12 +68,62 @@ test("the system text: under its budget, the agent's own parts first, the CLI's 
       block("Chat format", 1_500),
       block("The house's material", 520),
       block("Your instructions", 3_000),
-      block("Extra catalog", 25_000),
+      block("Extra catalog", 60_000),
     ].join("\n\n"),
   );
   for (const kept of ["# Conduct", "# Security & data", "# Approvals", "# The house's material", "# Chat format"])
     expect(conductFirst.text).toContain(kept);
   expect(conductFirst.dropped).toContain("Extra catalog");
+});
+
+test("critical system sections and studio playbook survive large instructions and memory; keepSkillsList preserves skills", () => {
+  const studioHeading = Object.values(STUDIO_HEADINGS)[0] ?? "Creative studio";
+  const system = [
+    "You are a specialist.",
+    block("Your instructions", 25_000),
+    block("Your memory (essential)", 8_000),
+    block("Conduct", 2_500),
+    block("Approvals", 1_000),
+    block("Delivering files", 500),
+    block("Saved in your Vault", 800),
+    block(studioHeading, 4_000),
+    block("Available skills", 1_200),
+  ].join("\n\n");
+
+  // Default 64k budget keeps all critical sections, instructions, memory, and studio playbook whole.
+  const full = leanSystem(system);
+  for (const kept of [
+    "# Your instructions",
+    "# Your memory (essential)",
+    "# Conduct",
+    "# Approvals",
+    "# Delivering files",
+    "# Saved in your Vault",
+    `# ${studioHeading}`,
+  ]) {
+    expect(full.text).toContain(kept);
+  }
+  expect(full.text).not.toContain("# Available skills");
+
+  // Tight budget where instructions + memory alone exceed budget still reserves room for critical sections.
+  const tight = leanSystem(system, 30_000);
+  expect(tight.text.length).toBeLessThanOrEqual(30_000);
+  for (const kept of [
+    "# Your instructions",
+    "# Conduct",
+    "# Approvals",
+    "# Delivering files",
+    "# Saved in your Vault",
+    `# ${studioHeading}`,
+  ]) {
+    expect(tight.text).toContain(kept);
+    expect(tight.dropped).not.toContain(kept.slice(2));
+  }
+
+  // keepSkillsList keeps # Available skills for CLIs without native plugin skill dirs.
+  const withSkills = leanSystem(system, SYSTEM_BUDGET, { keepSkillsList: true });
+  expect(withSkills.text).toContain("# Available skills");
+  expect(withSkills.dropped).not.toContain("Available skills");
 });
 
 test("the system text: what changes with the state of things goes last, and `react`'s rule stays with the tool", () => {
@@ -239,7 +293,7 @@ test("protected house skills resolve non-empty text in jobSkills and multi-H1 in
   const [agent] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id));
   if (!agent) throw new Error("no agent");
   const ctx = await buildRunContext(f.db, run, agent, { maxMessages: 10, toolsAvailable: true });
-  const lean = leanSystem(`${systemText(ctx.system)}\n\n${block("Extra catalog", 25_000)}`);
+  const lean = leanSystem(`${systemText(ctx.system)}\n\n${block("Extra catalog", 60_000)}`);
   expect(lean.text).toContain("Senior visual strategist.");
   expect(lean.text).toContain("Must verify every layout in a browser.");
   expect(lean.dropped).toContain("Extra catalog");
@@ -288,4 +342,163 @@ test("cliSession=false claude_code work turns still receive resolved jobSkills (
   const turn = seen[0];
   expect(turn?.skills?.map((s) => s.slug)).toEqual([slug]);
   expect(turn?.skills?.[0]?.body).toBe(expectedBody);
+});
+
+test("jobSkills prioritizes house skills ahead of high-useCount third-party skills", async () => {
+  f = await setup({ chatTools: true });
+  const slug = [...dougSkills().keys()][0];
+  if (!slug) throw new Error("expected at least one test house skill");
+  const [houseRow] = await f.db
+    .insert(schema.skills)
+    .values({
+      orgId: f.org.id,
+      slug,
+      name: slug,
+      description: "House skill",
+      source: "manual",
+      houseSkill: slug,
+      body: "",
+      useCount: 0,
+    } as never)
+    .returning();
+  const [popularThirdParty] = await f.db
+    .insert(schema.skills)
+    .values({
+      orgId: f.org.id,
+      slug: "popular-third-party",
+      name: "popular-third-party",
+      description: "Frequently used third-party skill",
+      source: "custom",
+      body: "1. Do third-party task.",
+      useCount: 500,
+    } as never)
+    .returning();
+  await f.db.insert(schema.agentSkills).values([
+    { orgId: f.org.id, agentId: f.agent.id, skillId: houseRow?.id as string },
+    { orgId: f.org.id, agentId: f.agent.id, skillId: popularThirdParty?.id as string },
+  ]);
+
+  expect(SKILLS_MAX_PER_AGENT).toBe(100);
+  const resolved = await jobSkills(f.db, f.org.id, f.agent.id);
+  expect(resolved.map((s) => s.slug)).toEqual([slug, "popular-third-party"]);
+});
+
+test("jobSkills keeps 75+ enabled skills including house, third-party, and user-installed skills with useCount 0", async () => {
+  f = await setup({ chatTools: true });
+  const houseSlugs = [...dougSkills().keys()].slice(0, 10);
+  if (houseSlugs.length === 0) throw new Error("expected at least one test house skill");
+
+  const skillRows: { id: string }[] = [];
+  for (const slug of houseSlugs) {
+    const [row] = await f.db
+      .insert(schema.skills)
+      .values({
+        orgId: f.org.id,
+        slug,
+        name: slug,
+        description: `House skill ${slug}`,
+        source: "manual",
+        houseSkill: slug,
+        body: "",
+        useCount: 0,
+      } as never)
+      .returning({ id: schema.skills.id });
+    if (row) skillRows.push(row);
+  }
+  for (let i = 0; i < 65; i++) {
+    const slug = `user-skill-${String(i).padStart(2, "0")}`;
+    const [row] = await f.db
+      .insert(schema.skills)
+      .values({
+        orgId: f.org.id,
+        slug,
+        name: slug,
+        description: `Custom skill ${i}`,
+        source: i < 55 ? "url" : "custom",
+        body: `Body for ${slug}`,
+        useCount: 0,
+      } as never)
+      .returning({ id: schema.skills.id });
+    if (row) skillRows.push(row);
+  }
+
+  await f.db
+    .insert(schema.agentSkills)
+    .values(skillRows.map((row) => ({ orgId: f.org.id, agentId: f.agent.id, skillId: row.id })));
+
+  const resolved = await jobSkills(f.db, f.org.id, f.agent.id);
+  expect(resolved).toHaveLength(houseSlugs.length + 65);
+  expect(resolved.map((s) => s.slug)).toContain("user-skill-64");
+  expect(resolved.map((s) => s.slug)).toContain(String(houseSlugs[0]));
+});
+
+test("jobSkills appends bounded run_skill_script/read_skill_file index for house skills with files", async () => {
+  f = await setup({ chatTools: true });
+  const slugs = [...dougSkills().keys()];
+  const withFilesSlug = slugs[0];
+  const plainSlug = slugs[1];
+  if (!withFilesSlug || !plainSlug) throw new Error("expected at least two test house skills");
+
+  const extraFiles: Record<string, string> = {};
+  for (let i = 0; i < 45; i++) {
+    extraFiles[`scripts/sub/helper_${String(i).padStart(2, "0")}.py`] = `print(${i})`;
+  }
+  extraFiles["scripts/mix.py"] = "print('mix')";
+  extraFiles["references/cadence.md"] = "# Cadence";
+
+  const base = textsOfBundle(TEST_DOUG_TEAM_TEXTS);
+  setDougTeamTexts({
+    ...base,
+    skillFiles: {
+      [withFilesSlug]: extraFiles,
+    },
+  });
+
+  try {
+    const [rowWithFiles] = await f.db
+      .insert(schema.skills)
+      .values({
+        orgId: f.org.id,
+        slug: withFilesSlug,
+        name: withFilesSlug,
+        description: "House skill with scripts",
+        source: "manual",
+        houseSkill: withFilesSlug,
+        body: "",
+        useCount: 0,
+      } as never)
+      .returning();
+    const [rowPlain] = await f.db
+      .insert(schema.skills)
+      .values({
+        orgId: f.org.id,
+        slug: plainSlug,
+        name: plainSlug,
+        description: "House skill without extra files",
+        source: "manual",
+        houseSkill: plainSlug,
+        body: "",
+        useCount: 0,
+      } as never)
+      .returning();
+    await f.db.insert(schema.agentSkills).values([
+      { orgId: f.org.id, agentId: f.agent.id, skillId: rowWithFiles?.id as string },
+      { orgId: f.org.id, agentId: f.agent.id, skillId: rowPlain?.id as string },
+    ]);
+
+    const resolved = await jobSkills(f.db, f.org.id, f.agent.id);
+    const withFilesBody = resolved.find((s) => s.slug === withFilesSlug)?.body ?? "";
+    const plainBody = resolved.find((s) => s.slug === plainSlug)?.body ?? "";
+
+    expect(withFilesBody).toContain("## Files in this skill");
+    expect(withFilesBody).toContain("- scripts/mix.py (script: run with run_skill_script)");
+    expect(withFilesBody).toContain("- references/cadence.md (reference: read with read_skill_file)");
+    expect(withFilesBody).toContain("list with read_skill_file)");
+    expect(withFilesBody.length).toBeLessThanOrEqual(60_000);
+
+    expect(plainBody).toBe(dougSkills().get(plainSlug)?.body ?? "");
+    expect(plainBody).not.toContain("## Files in this skill");
+  } finally {
+    setDougTeamTexts(textsOfBundle(TEST_DOUG_TEAM_TEXTS));
+  }
 });

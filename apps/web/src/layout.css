@@ -1395,7 +1395,7 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
 .channel__empty {
   margin: auto 16px;
 }
-/* "O Theo só responde a Walter.": muted, only for me. */
+/* My roles don't let me talk to agents: muted, only for me. */
 .channel__notice {
   margin: 4px 24px;
   padding: 4px 12px;
@@ -1416,12 +1416,7 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
   border-radius: var(--radius-full);
   background: var(--info);
 }
-/* A lock when not everyone can talk to the agent (the tooltip says who). */
-.sidebar__item-meta--audience {
-  display: inline-flex;
-  align-items: center;
-}
-/* An agent's name over its role, like a two-line list item: the name has the row less the lock or count, the role
+/* An agent's name over its role, like a two-line list item: the name has the row less the count, the role
    the line under it, one line ending in "…" (the row's title has it whole). */
 .sidebar__item-text {
   display: flex;
@@ -1436,8 +1431,7 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
   text-overflow: ellipsis;
   font-size: 12.5px;
   font-weight: 400;
-  /* The role's tag's height: a row keeps its height whichever its second line shows (the tag, who it talks to, why
-     it is out). */
+  /* The role's tag's height: a row keeps its height whichever its second line shows (the tag, why it is out). */
   line-height: 18px;
   color: var(--faint);
 }
@@ -1521,11 +1515,6 @@ span.work-line {
 }
 .sidebar[data-rail="true"] .sidebar__item-spin {
   display: none;
-}
-.sidebar__lock {
-  display: inline-flex;
-  flex: none;
-  color: var(--faint);
 }
 /* First-message suggestions in an empty conversation: neutral buttons that wrap, each inside the card. */
 .channel__suggestions {
@@ -3974,7 +3963,7 @@ html:not([data-pointer]) .profile-trigger:focus-visible {
   gap: 12px;
 }
 /* A paragraph or a list in the app's own stacks takes the stack's gap, not its browser margins on top: an agent card's
-   "só responde a" note sat 25px from the bar and the button around it, its gap 12. The kit does the same in its cards
+   note sat 25px from the bar and the button around it, its gap 12. The kit does the same in its cards
    and forms; a class with margins of its own keeps them. */
 :where(
   .profile-card__body,
@@ -11324,14 +11313,9 @@ html:not([data-pointer]) .agp-cell:focus-visible {
 .agp-brainsel .newag__sel-value {
   gap: 10px;
 }
-/*
- * "Atende outras pessoas" (`PlanReplies`), under a plan's account and at the end of a plan's panel: its label with
- * the switch at the end of its line, the switch's middle on the label's capitals' middle as an `.ac-iconline` lead's
- * is; under them the line saying whom the agent answers, the plan's terms behind its ⓘ, under the switch too, so the
- * sentence has the whole width on a phone. The label is in the type of the switches beside it (a plan's panel gives
- * its own).
- */
-.plan-replies {
+/* "Só esta conta" (`PinAccount`): its label with the switch at the end of its line, the switch's middle on the label's
+   capitals' middle as an `.ac-iconline` lead's is. */
+.plan-pin {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
@@ -11340,25 +11324,15 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   line-height: 20px;
   color: var(--ink);
 }
-.plan-replies > :first-child {
+.plan-pin > :first-child {
   font-weight: 600;
 }
-.plan-replies > label {
-  cursor: pointer;
-}
-.plan-replies__terms {
-  grid-column: 1 / -1;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 400;
-  color: var(--muted);
-}
-.plan-replies > .ac-switch {
+.plan-pin > .ac-switch {
   /* Browsers without the lh unit: the 20px line. */
   translate: 0 calc(10px - var(--cap-mid) - 50%);
 }
 @supports (top: 1lh) {
-  .plan-replies > .ac-switch {
+  .plan-pin > .ac-switch {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
@@ -13215,7 +13189,7 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
   }
 }
 
-/* Who can talk to an agent: the choice cards' pictures (neutral tiles, like the other option cards). */
+/* Who can edit an agent: the choice cards' pictures (neutral tiles, like the other option cards). */
 .audience-card__icon {
   display: inline-grid;
   place-items: center;
@@ -14979,17 +14953,6 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   .ai-panel--plan > .ai-panel__ready {
     padding-bottom: calc(16px + var(--cap-top) - 2 * var(--cap-mid) - 0.5lh);
   }
-}
-/* Who the agents answer ends a plan's panel, as its foot: the icon on the switch's line in the mark's column, the
-   words in the panel's type on the text's. */
-.ai-panel__replies {
-  font-size: 14px;
-  line-height: 20px;
-}
-.ai-panel__replies > .plan-replies {
-  flex: 1;
-  min-width: 0;
-  font-size: inherit;
 }
 /* The Computer step's lines are the well's own, at its gap. */
 .onb__wait > .setup-wait {

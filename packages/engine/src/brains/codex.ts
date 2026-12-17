@@ -484,6 +484,12 @@ export class CodexBrain implements Brain {
       (status.protocol ?? 0) >= CLI_MCP_PROTOCOL
         ? await this.deps.cliMcp?.(turn, session.machineId).catch(() => undefined)
         : undefined;
+    const baseSystem = systemWithConversation(turn, code?.prompt);
+    const skillsBlock =
+      turn.skills?.length && !/^# Available skills\b/im.test(baseSystem)
+        ? `# Available skills\n${turn.skills.map((s) => `- ${s.slug}: ${s.description}`).join("\n")}\nWhen the task matches a skill, load it with \`load_skill\` before acting and follow its instructions.`
+        : "";
+    const system = skillsBlock ? `${baseSystem}\n\n${skillsBlock}` : baseSystem;
     const request: BrainTurnRequest & { agent?: AgentScope } = {
       runId: turn.runId,
       kind: this.kind,
@@ -491,7 +497,7 @@ export class CodexBrain implements Brain {
       ...(session.resume && (status.protocol ?? 0) >= HANDOFF_PROTOCOL ? { requireResume: true } : {}),
       cwd: code?.cwd || session.cwd,
       ...(turn.model ? { model: turn.model } : {}),
-      system: systemWithConversation(turn, code?.prompt),
+      system,
       prompt: computerPrompt(turn, code?.start),
       mcp: { ...mcp, tools: toolNames.join(" ") },
       ...(agent ? { agent } : {}),

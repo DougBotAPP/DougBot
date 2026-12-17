@@ -11,14 +11,12 @@ import { type AiStatusDeps, agentAiStates } from "./ai-status";
 import type { AgentAppearance } from "./appearance";
 import {
   canTalkTo,
-  findsAgent,
   listsAgentTo,
   managesAgent,
   type Speaker,
   seesAgentDetails,
   speakerFor,
   speakerOf,
-  viaAgent,
 } from "./audience";
 import { inLine, mayCall } from "./autonomy-settings";
 import { agentBrowserStatus } from "./browser/status";
@@ -146,7 +144,6 @@ type Teammate = Pick<
   | "audienceMode"
   | "audienceUserIds"
   | "audienceRoleIds"
-  | "consultable"
   | "brain"
   | "editorUserIds"
   | "editorRoleIds"
@@ -177,7 +174,6 @@ export function loadTeam(db: Database, orgId: string): Promise<Teammate[]> {
         audienceMode: agents.audienceMode,
         audienceUserIds: agents.audienceUserIds,
         audienceRoleIds: agents.audienceRoleIds,
-        consultable: agents.consultable,
         brain: agents.brain,
         editorUserIds: agents.editorUserIds,
         editorRoleIds: agents.editorRoleIds,
@@ -224,20 +220,14 @@ const CLOSEST_HANDLES = 3;
  * so the run stops trying it and tells the person; any other gets the closest handles among the agents the
  * person behind the run can talk to (the ones `find_agent` lists).
  */
-/** `viaAgent`: the tool asks the agent for the person (ask_agent, tell_agent), so agents that take consultations count. */
-export async function noAgentText(
-  ctx: ToolContext,
-  handles: string[],
-  options: { viaAgent?: boolean } = {},
-): Promise<string> {
+export async function noAgentText(ctx: ToolContext, handles: string[]): Promise<string> {
   const person = await personBehindCall(ctx);
   const [archived, team, talks] = await Promise.all([
     loadArchived(ctx.db, ctx.orgId),
     loadTeam(ctx.db, ctx.orgId),
     speakerFor(ctx.db, ctx.orgId, person),
   ]);
-  const speaker = options.viaAgent ? viaAgent(talks) : talks;
-  const others = team.filter((a) => a.id !== ctx.agentId && findsAgent(a, person, speaker)).map((a) => a.handle);
+  const others = team.filter((a) => a.id !== ctx.agentId && canTalkTo(a, person, talks)).map((a) => a.handle);
   return handles
     .map((h) => {
       if (archived.includes(h)) {
@@ -282,7 +272,7 @@ export async function renamedAgentsPrompt(db: Database, orgId: string, texts: st
 }
 
 /**
- * The org's other agents a run may ask for the person behind it (they talk to them, or take consultations) and its
+ * The org's other agents a run may ask for the person behind it (`canTalkTo`) and its
  * own settings let it call (ADR 0131 §8), `skip` left out: who "# Your team" lists.
  */
 export const teammatesFor = (
@@ -297,7 +287,7 @@ export const teammatesFor = (
     (a) =>
       a.id !== selfId &&
       !skip.has(a.id) &&
-      findsAgent(a, requester, viaAgent(talks)) &&
+      canTalkTo(a, requester, talks) &&
       ((!!self && inLine(self, a)) || mayCall(self?.autonomyBrakes, { id: a.id, autonomy: a.autonomyBrakes })),
   );
 };
@@ -413,7 +403,7 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
       const person = await personBehindCall(ctx);
       const talks = await speakerFor(db, ctx.orgId, person);
       const everyone = (await loadTeam(db, ctx.orgId)).filter(
-        (a) => a.id !== ctx.agentId && findsAgent(a, person, viaAgent(talks)),
+        (a) => a.id !== ctx.agentId && canTalkTo(a, person, talks),
       );
       const machineAsked = typeof input.machine === "string" ? input.machine.trim().toLowerCase() : "";
       const onlineOnly = input.online_only === true;
@@ -619,7 +609,6 @@ export async function getTeam(db: Database, actorId: string, orgId: string) {
       audienceMode: agents.audienceMode,
       audienceUserIds: agents.audienceUserIds,
       audienceRoleIds: agents.audienceRoleIds,
-      consultable: agents.consultable,
       brain: agents.brain,
       editorUserIds: agents.editorUserIds,
       editorRoleIds: agents.editorRoleIds,

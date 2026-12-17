@@ -2967,11 +2967,32 @@ export interface MarkedText {
   after: string;
 }
 
+/** A line that opens a translation given for support: "PT: …", "EN: …", "Tradução de apoio: …". */
+const SUPPORT_LINE =
+  /^\s*\(?(?:(?:PT|EN|ES|FR|IT|DE)(?:-[A-Z]{2})?|[Tt]radu[cç][aã]o[^:\n]{0,40}|[Tt]ranslation[^:\n]{0,40}|[Tt]raducci[oó]n[^:\n]{0,40})\s*:\s*\S/;
+
+/**
+ * A text and the translation under it, when one comes with it ("Stop grinding early.\nPT: Pare de moer cedo."): the
+ * apps draw the words people will say or read as the text, and what is only there to help under them, quieter.
+ */
+export function splitSupport(text: string): { main: string; support: string } {
+  const lines = text.split("\n");
+  const at = lines.findIndex((x, i) => SUPPORT_LINE.test(x) && lines.slice(0, i).some((y) => y.trim()));
+  if (at < 0) return { main: text, support: "" };
+  return { main: lines.slice(0, at).join("\n").trim(), support: lines.slice(at).join("\n").trim() };
+}
+
 /** Splits a text at the first place its marked words appear (none, or not in it: all of it before). */
 export function markText(text: string, mark: string | undefined): MarkedText {
   const at = mark ? text.indexOf(mark) : -1;
   if (!mark || at < 0) return { before: text, mark: "", after: "" };
   return { before: text.slice(0, at), mark, after: text.slice(at + mark.length) };
+}
+
+/** The same for a text with marked words: its translation apart, the mark kept on the words themselves. */
+export function splitMarked(text: MarkedText): { main: MarkedText; support: string } {
+  const { main, support } = splitSupport(`${text.before}${text.mark}${text.after}`);
+  return support ? { main: markText(main, text.mark || undefined), support } : { main: text, support };
 }
 
 export interface BlockViewStat {

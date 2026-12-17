@@ -1776,8 +1776,6 @@ export const enRest = {
       budget: "Monthly budget",
       perMonth: "/month",
       budgetHelp: "When it reaches the limit, it stops and tells you, like any agent.",
-      audience: "Who can use it",
-      audienceHelp: "Outside it, a person doesn't see {{name}} in the sidebar.",
       lock: "{{name}} can't be archived or deleted.",
       /** What it does without being asked: the heading over its switches, then each switch and the line behind its ⓘ. */
       own: {
@@ -2215,15 +2213,11 @@ export const enRest = {
       permissions_other: "+{{count}} permissions",
       channels_one: "+{{count}} channel",
       channels_other: "+{{count}} channels",
-      agents_one: "+{{count}} agent",
-      agents_other: "+{{count}} agents",
       /** Everyone: what everyone has, with no "+". */
       basePermissions_one: "{{count}} permission",
       basePermissions_other: "{{count}} permissions",
       baseChannels_one: "{{count}} channel",
       baseChannels_other: "{{count}} channels",
-      baseAgents_one: "{{count}} agent",
-      baseAgents_other: "{{count}} agents",
       owner: "Can do everything, always",
       admin: "Can do everything",
       none: "Only what Everyone can",
@@ -2238,7 +2232,6 @@ export const enRest = {
     tabs: {
       permissions: "Permissions",
       channels: "Channels",
-      agents: "Agents",
       people: "People",
     },
     gone: "Someone deleted this role.",
@@ -2303,28 +2296,12 @@ export const enRest = {
     },
     /** A role's Agents. */
     agents: {
-      line: "People with {{name}} talk to the checked agents.",
-      lineBase: "Everyone talks to the checked agents.",
-      hint: "This is about people. What each agent does is on its page.",
-      noTalk: "People with only {{name}} don't talk to agents.",
-      turnOnTalk: "Turn on Talk to agents",
       search: "Search agents",
-      notYours: "Only {{owner}}, who is responsible for {{name}}, or someone who edits agents changes it.",
-      notYoursNoOwner: "Only someone who edits agents changes it.",
-      none: "There are no agents yet.",
       noMatch: "No agent matches “{{q}}”.",
-    },
-    /** "Who talks to Ada": the agent page's "Who can talk" in a dialog. */
-    talks: {
-      title: "Who talks to {{name}}",
-      some: "Only some roles and people",
-      ownerDesc: "Whoever is responsible for {{name}}",
-      losing: "No longer talking to {{agent}}:",
     },
     /** A role's People. */
     holders: {
       agent: "{{name}} is an agent. Agents have no role.",
-      seeAgents: "See Agents",
       removed: "{{person}} no longer has {{name}}",
       undo: "Undo",
       selfTitle: "Remove yourself from {{name}}?",
@@ -4845,16 +4822,6 @@ export const enRest = {
       stayedHand: "{{name}} has no AI for you yet.",
       again: "Connect {{name}}",
       againMany: "Connect the {{n}}",
-      /** Whom they answer on the person's own subscription (ADR 0059 §5), and the link that opens them to the team. */
-      audience: {
-        offAll: "On your subscription, they answer only you.",
-        onAll: "They answer anyone who can talk to them.",
-        off: "On your subscription, {{name}} answers only you.",
-        on: "{{name}} answers anyone who can talk to them.",
-        share: "Open to the team",
-        /** The same link once they answer the team: back to answering only the person. */
-        unshare: "Only me",
-      },
     },
     /** The Cloud's workspace on a billing hold, where a plan would sign in. */
     billing: "A plan signs in on the workspace's computer, and the computer comes with an active DougBot plan.",
@@ -5467,32 +5434,14 @@ export const enRest = {
     noAi_female: "Couldn't hand this to <b>{{name}}</b>: she isn't {{place}} and has no AI connected yet",
     inChannel: "in #{{name}}",
     inHere: "in this conversation",
-    blocked: "Couldn't call <b>{{name}}</b>: only the people who look after him can",
-    blocked_female: "Couldn't call <b>{{name}}</b>: only the people who look after her can",
+    blocked: "Couldn't call <b>{{name}}</b>",
+    blocked_female: "Couldn't call <b>{{name}}</b>",
     routineRead: "Couldn't call <b>{{name}}</b>: this recurring task only looks and tells",
     routinePost: "Didn't call <b>{{name}}</b>: a recurring task that only looks and tells wakes nobody",
     outside: "Not {{place}}",
     routine: "Recurring task {{name}}",
     add: "Add to group",
     added: "{{name}} joined the group.",
-    allow: "Let {{person}} talk to him",
-    allow_female: "Let {{person}} talk to her",
-    allowed: "Done: {{person}} can now talk to {{name}}.",
-    allowMe: "Let me talk to him",
-    allowMe_female: "Let me talk to her",
-    allowedMe: "Done: you can now talk to {{name}}.",
-    /** Before widening an agent's audience takes mailboxes other people gave it (only a mailbox's owner gives access). */
-    mailLossTitle: "Remove mailbox access?",
-    mailLoss:
-      "{{name}} has access to the mailbox of {{owners}}. With more people talking to him, they could reach those emails through him, so that access is removed. Whoever connected the mailbox can give it again.",
-    mailLoss_female:
-      "{{name}} has access to the mailbox of {{owners}}. With more people talking to her, they could reach those emails through her, so that access is removed. Whoever connected the mailbox can give it again.",
-    /** Before widening an agent on someone else's plan (ADR 0059 §5): it spends their plan, and they get an email. */
-    planTitle: "Use {{owner}}'s plan?",
-    planOpen:
-      "Conversations with {{name}} will use {{owner}}'s {{plan}} plan and its limits. {{owner}} will get an email about it.",
-    /** "Usar em outros agentes" opening the plans of several people: then one `planOpen` line per owner. */
-    plansTitle: "Use the plans of {{owners}}?",
   },
   teamChecks: {
     group: "What the agent didn't repeat",
@@ -7251,7 +7200,6 @@ export const enRest = {
         "We couldn't confirm whether agents can use this account. Check the connection and the account rules.",
       assignLater: "You can also do this later. The account stays on this computer.",
       replaceChat: "This account will replace the chat AI for the selected agents.",
-      privatePlan: "When switching from an API key to a plan, an agent starts replying only to you.",
       notNow: "Not now",
       assignLimit: "You can assign this account to up to {{count}} agents at a time.",
       assignCount_one: "Assign to {{count}} agent",
@@ -7433,9 +7381,6 @@ export const enRest = {
       saved: {
         brain: "{{name}} now thinks with {{brain}}.",
         brainMoved: "{{name}} now works on {{computer}} and thinks with {{brain}}.",
-        /** From the API onto a plan, it answers only its owner (ADR 0059 §5): "you", or their name. */
-        brainOwner: "{{name}} now thinks with {{brain}} and answers only {{owner}}.",
-        brainMovedOwner: "{{name}} now works on {{computer}}, thinks with {{brain}} and answers only {{owner}}.",
         account: "{{name}} now uses the {{account}} account.",
         computer: "{{name}} now works on {{computer}}.",
         none: "{{name}} now has no computer.",
@@ -7521,22 +7466,20 @@ export const enRest = {
         },
         advanced: {
           title: "Advanced settings",
-          answers: "Who it answers",
           defaults: "Back to defaults",
           contents: {
             model: "Context window",
             /** An API key with a fixed model: its effort too. */
             modelFixed: "Effort and context window",
-            auto: "Context window and who it answers",
-            fixed: "Effort, context window and who it answers",
-            autoSpeed: "Speed, context window and who it answers",
-            fixedSpeed: "Effort, speed, context window and who it answers",
+            auto: "Context window",
+            fixed: "Effort and context window",
+            autoSpeed: "Speed and context window",
+            fixedSpeed: "Effort, speed and context window",
           },
           allDefault: "All defaults",
           effort: "Effort: {{level}}",
           speed: "Fast speed",
           context: "Context: {{size}}",
-          sharing: "Answers other people",
         },
         copy: {
           row: "Use on other agents",
@@ -7825,7 +7768,6 @@ export const enRest = {
       key: "Key",
       budget: "Budget",
       owner: "Owner",
-      audience: "Who can talk",
       editors: "Who can edit",
       channels: "Groups",
       machine: "Computer",
@@ -7867,11 +7809,11 @@ export const enRest = {
       memberOwnerPersonal:
         "You see how {{name}} works. Who edits: {{owner}} (owner) and the people who run this space.",
       owner:
-        "You own {{name}}: you change its way of working, role, skills, look, who can talk or edit, the groups and the computer. The rest, only admins.",
+        "You own {{name}}: you change its way of working, role, skills, look, who can edit, the groups and the computer. The rest, only admins.",
       ownerKeeper:
-        "You own {{name}}: you change its way of working, role, skills, look, who can talk or edit, the group conversations and the computer. The rest, only {{keeper}}.",
+        "You own {{name}}: you change its way of working, role, skills, look, who can edit, the group conversations and the computer. The rest, only {{keeper}}.",
       ownerPersonal:
-        "You own {{name}}: you change its way of working, role, skills, look, who can talk or edit, the group conversations and the computer. The rest, only the people who run this space.",
+        "You own {{name}}: you change its way of working, role, skills, look, who can edit, the group conversations and the computer. The rest, only the people who run this space.",
       ownerAccess: "Only admins give or take away access and repositories.",
       ownerAccessKeeper: "Only {{keeper}} gives or takes away access and repositories.",
       ownerAccessPersonal: "Only the people who run this space give or take away access and repositories.",
@@ -8155,7 +8097,6 @@ export const enRest = {
       brain: "Who thinks",
       budget: "Budget",
       owner: "Owner",
-      audience: "Who can talk",
       editors: "Who can edit",
       channels: "Groups",
       computer: "Computer",
@@ -8443,26 +8384,6 @@ export const enRest = {
       okOne: "Join {{channel}}",
       ok_one: "Join {{count}} group",
       ok_other: "Join {{count}} groups",
-    },
-    who: {
-      todo: "Talk to everyone at {{org}}",
-      todoPersonal: "Talk to everyone here",
-      todoDesc: "Anyone can call me.",
-      todoPlan: "Talk only to you",
-      todoPlanDesc: "Your plan is personal.",
-      doneEveryone: "I talk to everyone at {{org}}",
-      doneEveryonePersonal: "I talk to everyone here",
-      doneYou: "I talk only to you",
-      doneOwner: "I talk only to {{name}}",
-      donePeople: "I talk to the people you picked",
-      title: "Who talks to {{name}}",
-      people: "People and roles",
-      add: "Choose people",
-      addMore: "Add someone else",
-      /** Who it answers in "Only {{owner}} talks to…", when that's the person reading. */
-      you: "you",
-      youCap: "You",
-      ownerHelp: "Gets its approval requests and alerts.",
     },
     how: {
       todo: "See how I work",
@@ -8870,10 +8791,6 @@ export const enRest = {
     price: "US$ {{input}} / {{output}} per million tokens",
     plans: "With a plan, on a computer",
     plansHelp: "Claude Code or Codex with the subscription of whoever connected the computer. No key needed.",
-    planOnlyOwner:
-      "On a plan, {{name}} starts answering only {{owner}}. On {{name}}'s page, {{owner}} can choose whether he answers other people.",
-    planOnlyOwner_female:
-      "On a plan, {{name}} starts answering only {{owner}}. On {{name}}'s page, {{owner}} can choose whether she answers other people.",
     partly: "{{name}} is ready, but part of what you chose wasn't saved. {{reason}}",
     planNotSaved:
       "{{name}} is ready, but {{brain}} couldn't be set up now. Choose it again in Who thinks, on {{name}}'s page.",
@@ -9169,8 +9086,6 @@ export const enRest = {
       more: "Show {{count}} more",
       find: "Find people and agents",
     },
-    agentsOnlyYou: "Your agents answer only you.",
-    agentsOnlyYouHint: "On a plan, you can let each one answer other people on its page.",
     filters: "Filter people",
     rolesOf: "{{name}}'s roles",
     rolesAdd: "Add role",
@@ -9493,8 +9408,7 @@ export const enRest = {
     channelsHint: "Where the person starts. The role's channels come ticked.",
     channelsHintPersonal: "Where the person starts.",
     agents: "Agents",
-    agentsHint:
-      "Who the person works with. They sit at the top of their list. A restricted agent starts answering them.",
+    agentsHint: "Who the person works with. They sit at the top of their list.",
     addChannel: "Add a channel…",
     addChannelPersonal: "Add a conversation…",
     addAgent: "Add an agent…",
@@ -9511,17 +9425,8 @@ export const enRest = {
     /** Why an agent can or can't go with an invitation, on its row in the list. */
     agent: {
       byRole: "Through the {{role}} role",
-      opens: "Restricted · you let them in",
-      locked: "Restricted · only {{name}} lets people in",
-      lockedNoOwner: "Restricted · only admins let people in",
-      mailbox: "Reads {{names}}'s email",
-      mailboxHint: "Opening it to more people takes that access away. Decide on the agent's page.",
-      plan: "Only answers {{name}}",
-      planMine: "Only answers you",
       rightHand: "Everyone has {{name}}",
     },
-    opens_one: "{{names}} starts answering whoever joins through this invitation.",
-    opens_other: "{{names}} start answering whoever joins through this invitation.",
     noTalk: "With this role, the person doesn't talk to agents.",
     admin: "With {{role}}, the person sees every agent.",
     offline: "Couldn't reach the server. Nothing was sent.",
@@ -11351,12 +11256,6 @@ export const enRest = {
       tokens: "{{tokens}} plan tokens",
       cost: "{{cost}} on the API",
     },
-    reachWarning: {
-      blocked:
-        "This recurring task won't be able to call <b>{{name}}</b>: only the people who look after him can. The rest of the recurring task runs as usual.",
-      blocked_female:
-        "This recurring task won't be able to call <b>{{name}}</b>: only the people who look after her can. The rest of the recurring task runs as usual.",
-    },
     report: {
       always: "Every time",
       when_new: "Only when there's something new",
@@ -12775,26 +12674,6 @@ export const enRest = {
   },
   aiAccounts: {
     share: {
-      switch: "Answers other people",
-      switchAll: "Answer other people",
-      line: {
-        off: "{{name}} answers only you, on your {{plan}}.",
-        on: "{{name}} answers anyone who can talk to him, on your {{plan}}.",
-        on_female: "{{name}} answers anyone who can talk to her, on your {{plan}}.",
-        offAll: "They answer only you, on your {{plan}}.",
-        onAll: "They answer anyone who can talk to them, on your {{plan}}.",
-      },
-      /** The same line to an admin, on the plan of the agent's owner. */
-      lineOf: {
-        off: "{{name}} answers only {{owner}}, on {{owner}}'s {{plan}}.",
-        on: "{{name}} answers anyone who can talk to him, on {{owner}}'s {{plan}}.",
-        on_female: "{{name}} answers anyone who can talk to her, on {{owner}}'s {{plan}}.",
-      },
-      plan: {
-        own: "{{provider}} plan",
-        seat: "{{provider}} seat",
-        coding: "{{label}} plan",
-      },
       terms: {
         about: "the plan's terms",
         own: "{{provider}} plans are for personal use. Letting other people use yours is a gray area in {{provider}}'s terms.",
@@ -12802,13 +12681,6 @@ export const enRest = {
         other:
           "{{maker}} says the plan is for its subscriber only. Letting other people use yours is a gray area in {{maker}}'s terms.",
       },
-      savedEveryone: "Now {{name}} answers other people.",
-      savedOwner: "{{name}} now answers only you.",
-      savedOwnerOf: "{{name}} now answers only {{owner}}.",
-      backOnApi: "{{name}} is back on the API and still answers only you.",
-      letEveryone: "Let {{name}} answer everyone",
-      letPeople: "Let {{name}} answer other people",
-      pickPeople: "{{name}} answers only the people picked, and nobody is picked yet. Pick them under Who can talk.",
     },
     add: {
       paste: "Paste",
@@ -12981,42 +12853,14 @@ export const enRest = {
     },
   },
   audience: {
-    section: "Who can talk",
-    title: "Who can talk to {{name}}",
-    notListed: "People not on the list get no reply.",
-    /** After `notListed`, with the matching `agents.*` sentence behind its ⓘ. */
-    agentsToo: "This covers agents too.",
-    peopleOnly: "This covers people only.",
-    consultable: "Other agents can consult {{name}}",
-    consultableHint:
-      "For people not on the list, he answers only the agent that asked, never them directly. Sensitive actions still need approval from the people who look after him.",
-    consultableHint_female:
-      "For people not on the list, she answers only the agent that asked, never them directly. Sensitive actions still need approval from the people who look after her.",
-    /** Under a narrowed audience: whether it holds for other agents too (`agentsReach`). */
-    agents: {
-      consulted: "This covers people only. Other agents can still consult {{name}} for anyone not on the list.",
-      blocked: "This covers agents too. No other agent can reach {{name}} for anyone not on the list.",
-      plan: "This covers agents too. {{name}} uses its owner's AI plan, which serves only its owner, so no other agent can reach {{name}} for anyone not on the list.",
-    },
     mode: {
       everyone: "Everyone in the workspace",
       people: "Only some people or roles",
       owner: "Only the owner",
       /** `<key>Personal`: a personal workspace's plain words (ADR 0159), where a family picks people, not roles. */
-      everyonePersonal: "Everyone here",
-      peoplePersonal: "Only some people",
-    },
-    modeText: {
-      everyone: "Anyone in the workspace can call {{name}}.",
-      people: "Pick the people and roles that can talk to {{name}}.",
-      owner: "Only {{owner}} talks to {{name}}. Lists show {{name}} only to {{owner}}, admins and whoever can edit.",
-      noOwner: "Set an owner to use this option.",
-      everyonePersonal: "Anyone here can call {{name}}.",
-      peoplePersonal: "Pick the people who can talk to {{name}}.",
     },
     people: "People",
     roles: "Roles",
-    rolesHint: "Anyone with the role can talk, including whoever gets it later.",
     roleMembers_one: "{{count}} person",
     roleMembers_other: "{{count}} people",
     picked: "Picked",
@@ -13028,24 +12872,11 @@ export const enRest = {
     searchPeople: "Search people",
     noMatch: "No role or person with that name.",
     noMatchPeople: "Nobody with that name.",
-    pickSomeone: "Pick at least one person or role.",
-    /** `ownerPersonal`: a personal workspace's own agent that answers only its owner, to that owner (ADR 0159). */
-    chip: { owner: "Personal", people: "Restricted", ownerPersonal: "Only you" },
     summary: {
-      everyone: "Everyone in the workspace",
-      everyonePersonal: "Everyone here",
-      owner: "Only {{name}}",
-      nobody: "No one for now",
-      someone: "Some people",
       people: "{{names}}",
       many: "{{names}} and {{count}} more",
       manyPeople_one: "{{names}} and {{count}} more person",
       manyPeople_other: "{{names}} and {{count}} more people",
-    },
-    notice: {
-      only: "{{name}} only replies to {{names}}.",
-      some: "{{name}} only replies to some people.",
-      nobody: "{{name}} isn't replying to anyone right now.",
     },
   },
   /**
@@ -17916,7 +17747,7 @@ export const enRest = {
     },
     agent: {
       ownerOrAdmin: "Only the agent's owner or an admin can do this.",
-      detailsHidden: "Only who talks to {{agentName}} sees how it works.",
+      detailsHidden: "Only who looks after {{agentName}} sees how it works.",
       /** Someone who isn't an admin nor the agent's owner tried to choose its AI (`brain.not_allowed`). */
       brainNotAllowed: "Only an admin or the agent's owner chooses its AI.",
       undoForbidden: "Only the person the agent worked for, its owner or an admin can undo this.",
@@ -28279,7 +28110,7 @@ export const enRest = {
         "Pick a style and the portrait comes from the agent's name and job. Then bring it to life. Paid with Doug Wallet credits.",
       off: "Credit-paid generation isn't available.",
       portrait: "Portrait",
-      noModel: "Muse Images 1.0 isn't available right now.",
+      noModel: "Muse Images isn't available right now.",
       style: "Style",
       styles: {
         realistic: "Realistic",

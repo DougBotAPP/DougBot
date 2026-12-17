@@ -176,7 +176,6 @@ const BRAIN: AgentBrain = {
   accounts: ACCOUNTS,
   canManageAccounts: true,
   accountsSupported: true,
-  onlyOwner: false,
   canUsePlans: true,
   canUseOthersPlans: true,
   ownSignIn: false,

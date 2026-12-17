@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentAccess, AgentForYouItem, AgentWork, Memory, OrgSummary, PlanUsage } from "@dougbot/client";
-import { listsAgent, mailLossText, widenQuestion } from "@dougbot/client/lib/audience";
+import { listsAgent } from "@dougbot/client/lib/audience";
 import { planMeterText } from "@dougbot/client/lib/plan-usage";
 import { planLine } from "@dougbot/ui/plan-state";
 import { heldWords, monthShare, TEAM_ORDER, teamNowOf, todayRows } from "../../src/features/agents/lite";
@@ -361,38 +361,23 @@ describe("an agent that doesn't answer me", () => {
     expect(listsAgent(member, { ...kept, canTalk: true })).toBe(true);
   });
 
-  test("letting more people in asks first, naming whose mailboxes it would lose, each person once", async () => {
-    const t = await translator("pt-BR");
-    const box = (accountId: string, ownerName: string | null, address = `${accountId}@acme.com`) => ({
-      accountId,
-      address,
-      ownerUserId: ownerName ? `u-${ownerName}` : null,
-      ownerName,
-    });
-    expect(t("reach.mailLossTitle")).toBe("Tirar o acesso à caixa de email?");
-    expect(mailLossText(t, kept, [box("joao", "João"), box("vendas", "João"), box("bia", "Bia")])).toStartWith(
-      "Ada tem acesso à caixa de email de João e Bia. Com mais pessoas falando com ela,",
-    );
-    // Its connector left the workspace: the address names it.
-    expect(mailLossText(t, { name: "Theo" }, [box("x", null, "suporte@acme.com")])).toStartWith(
-      "Theo tem acesso à caixa de email de suporte@acme.com. Com mais pessoas falando com ele,",
-    );
-  });
-
-  test("on someone else's plan the one question names whose plan it uses and that they get an email, the mailboxes after", async () => {
-    const t = await translator("pt-BR");
-    const onPlan = { name: "Ada", brain: { kind: "codex" } as NonNullable<typeof kept.brain> };
-    const box = { accountId: "joao", address: "joao@acme.com", ownerUserId: "u-joao", ownerName: "João" };
-    expect(widenQuestion(t, onPlan, "João", [])).toEqual({
-      title: "Usar o plano de João?",
-      description:
-        "As conversas com Ada vão usar o plano do ChatGPT de João e os limites dele. João vai receber um email avisando.",
-    });
-    expect(widenQuestion(t, onPlan, "João", [box])?.description).toContain(
-      "João vai receber um email avisando. Ada tem acesso à caixa de email de João.",
-    );
-    const screen = await Bun.file(new URL("../../src/features/chat/ReachLines.tsx", import.meta.url).pathname).text();
-    expect(screen.match(/ask\(audience\)/g)).toHaveLength(2);
+  test("its page has no chip, lock or button about whom it answers; one I can't talk to has no talk button", async () => {
+    const read = (file: string) => Bun.file(new URL(`../../src/features/${file}`, import.meta.url).pathname).text();
+    const files = [
+      "agents/AgentProfileScreen.tsx",
+      "agents/AgentInfoSheet.tsx",
+      "agents/AgentSettingsScreen.tsx",
+      "agents/AgentNewScreen.tsx",
+      "chat/ReachLines.tsx",
+    ];
+    for (const file of files)
+      expect({ file, says: /audience\.|setAudience|LetMeTalk|askAccess|mailLoss/.exec(await read(file))?.[0] }).toEqual(
+        {
+          file,
+          says: undefined,
+        },
+      );
+    expect(await read("agents/AgentProfileScreen.tsx")).toContain("const talkable = canTalk(agent);");
   });
 });
 

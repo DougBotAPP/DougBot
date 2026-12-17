@@ -4,206 +4,75 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { Agent, OrgSummary } from "@dougbot/client";
-import { audienceNotice, audienceSummary, canEditAudience, canTalk, listsAgent } from "@dougbot/client/lib/audience";
+import { canTalk, listsAgent } from "@dougbot/client/lib/audience";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createI18n } from "@/i18n";
-import { ADA_ID, ADMIN_ROLE_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedRoles, seedState } from "./fake-api";
-import { hintOf, shownText } from "./hint";
+import { ADA_ID, createFakeApi, ORG_ID, seedDm, seedState } from "./fake-api";
 import { proceed, startAs } from "./new-agent-flow";
 import { renderApp, screen, settle } from "./render";
 
+/*
+ * Every agent answers the whole team (docs/adr/doug-0201-agents-answer-the-whole-team.md): no screen says, asks or
+ * changes whom one answers. Only a person whose roles call no agent finds its conversation off.
+ */
+
 afterEach(() => cleanup());
 
-const click = (el: Element) => act(async () => fireEvent.click(el));
-const typeIn = (el: HTMLTextAreaElement, value: string) =>
-  act(async () => {
-    fireEvent.change(el, { target: { value, selectionStart: value.length, selectionEnd: value.length } });
-  });
+const WHOM =
+  /Quem pode falar|Atende outras pessoas|só responde a|só atende|só fala com|Deixar .* falar com|Pedir acesso/;
 const go = async (path: string, state = seedState()) => {
   await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(8);
   return state;
 };
-/** Ada answers only her owner (João); I am Walter. */
-const onlyOwner = () => {
-  const state = seedState();
-  const ada = state.agents.find((a) => a.id === ADA_ID);
-  if (ada) ada.audience = { mode: "owner", userIds: [] };
-  return state;
-};
 
-describe("Quem pode falar com a Ada", () => {
-  test("Configurações: everyone by default; Só algumas pessoas → pick → Salvar sends the audience", async () => {
-    const state = await go(`agents/${ADA_ID}?tab=settings&sec=audience`);
-    const section = screen().getByRole("region", { name: "Quem pode falar com a Ada" });
-    const group = within(section).getByRole("radiogroup", { name: "Quem pode falar com a Ada" });
-    expect(
-      within(group)
-        .getByRole("radio", { name: /^Todos do workspace/ })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    await click(within(group).getByRole("radio", { name: /^Só algumas pessoas ou cargos/ }));
-    // Nobody picked yet: only the owner (João), who isn't in the list and always can.
-    expect(section.textContent).toContain("Só João, por enquanto");
-    await click(within(section).getAllByLabelText(/Walter/)[0] as HTMLElement);
-    expect(section.textContent).toContain("João sempre pode, como responsável.");
-    await click(
-      within(screen().getByRole("region", { name: "Alterações não salvas" })).getByRole("button", { name: /^Salvar/ }),
-    );
-    await settle(4);
-    expect(state.calls.find((c) => c.method === "agents.update")?.args[2]).toEqual({
-      audience: { mode: "people", userIds: ["u-walter"], roleIds: [], consultable: true },
+describe("no screen narrows whom an agent answers", () => {
+  for (const path of [
+    `agents/${ADA_ID}`,
+    `agents/${ADA_ID}?tab=overview`,
+    `agents/${ADA_ID}?tab=settings`,
+    // A link to the setting that left opens the page on its settings.
+    `agents/${ADA_ID}?tab=settings&sec=audience`,
+    "settings/right_hand",
+    "settings/members",
+    "settings/roles",
+    "team",
+  ])
+    test(path, async () => {
+      await go(path);
+      expect(document.body.textContent).not.toMatch(WHOM);
     });
-  });
 
-  test("Só algumas pessoas ou cargos: roles first with their icon and people, one search for both, sent as roleIds", async () => {
-    const state = seedState();
-    state.roles = seedRoles().map((r) => (r.kind === "custom" ? { ...r, name: "Suporte" } : r));
-    await go(`agents/${ADA_ID}?tab=settings&sec=audience`, state);
-    const section = screen().getByRole("region", { name: "Quem pode falar com a Ada" });
-    await click(within(section).getByRole("radio", { name: /^Só algumas pessoas ou cargos/ }));
-    const results = within(section).getByRole("region", { name: "Buscar cargos e pessoas" });
-    // "Todos" is the first choice, never a role to pick.
-    expect(results.textContent).not.toContain("everyone");
-    const text = results.textContent ?? "";
-    expect(text.indexOf("Cargos")).toBeLessThan(text.indexOf("Pessoas"));
-    // Each section's heading is the kit's picker heading: the roles' description under its label, apart.
-    expect([...results.querySelectorAll(".ac-picker-head")].map((h) => h.textContent)).toEqual([
-      "CargosQuem tem o cargo pode falar, inclusive quem entrar nele depois.",
-      "Pessoas",
-    ]);
-    expect(
-      within(results)
-        .getByLabelText(/Suporte/)
-        .closest("label")?.textContent,
-    ).toMatch(/^Suporte\d+ pessoas?$/);
-    expect(results.querySelector(".ac-rolemark")).toBeTruthy();
-    const search = within(section).getByRole("searchbox", { name: "Buscar cargos e pessoas" });
-    await act(async () => fireEvent.change(search, { target: { value: "sup" } }));
-    expect(results.textContent).toContain("Suporte");
-    expect(results.textContent).not.toContain("Walter");
-    await act(async () => fireEvent.change(search, { target: { value: "walt" } }));
-    expect(results.textContent).not.toContain("Suporte");
-    expect(results.textContent).toContain("Walter");
-    await act(async () => fireEvent.change(search, { target: { value: "" } }));
-    await click(within(results).getByLabelText(/Suporte/));
-    await click(
-      within(screen().getByRole("region", { name: "Alterações não salvas" })).getByRole("button", { name: /^Salvar/ }),
-    );
-    await settle(4);
-    expect(state.calls.find((c) => c.method === "agents.update")?.args[2]).toEqual({
-      audience: { mode: "people", userIds: [], roleIds: [ADMIN_ROLE_ID], consultable: true },
-    });
-  });
-
-  test("Outros agentes podem consultar: on by default when it leaves someone out, turned off and sent with the audience", async () => {
-    const state = await go(`agents/${ADA_ID}?tab=settings&sec=audience`);
-    const section = screen().getByRole("region", { name: "Quem pode falar com a Ada" });
-    expect(within(section).queryByRole("switch", { name: "Outros agentes podem consultar a Ada" })).toBeNull();
-    await click(within(section).getByRole("radio", { name: /^Só o responsável/ }));
-    const toggle = within(section).getByRole("switch", { name: "Outros agentes podem consultar a Ada" });
-    expect(toggle.getAttribute("aria-checked")).toBe("true");
-    expect(section.textContent).toContain("ela responde só ao agente que perguntou, nunca direto à pessoa");
-    // Whether it holds for agents too, said plainly under the choice.
-    expect(shownText(section)).toContain("Quem não está na lista não recebe resposta. Vale só para pessoas.");
-    expect(shownText(section)).not.toContain("Outros agentes ainda podem consultar");
-    expect(hintOf("Quem pode falar com a Ada", section).text).toBe(
-      "Vale só para pessoas. Outros agentes ainda podem consultar a Ada por quem não está na lista.",
-    );
-    await click(toggle);
-    expect(shownText(section)).toContain("Quem não está na lista não recebe resposta. Vale para agentes também.");
-    expect(hintOf("Quem pode falar com a Ada", section).text).toBe(
-      "Vale para agentes também. Nenhum outro agente consegue falar com a Ada por quem não está na lista.",
-    );
-    await click(
-      within(screen().getByRole("region", { name: "Alterações não salvas" })).getByRole("button", { name: /^Salvar/ }),
-    );
-    await settle(4);
-    expect(state.calls.find((c) => c.method === "agents.update")?.args[2]).toEqual({
-      audience: { mode: "owner", userIds: [], roleIds: [], consultable: false },
-    });
-  });
-
-  test("on a plan answering only its owner the switch isn't offered: nobody else is answered, consulted or not", async () => {
-    const state = onlyOwner();
-    const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (ada) ada.brain = { kind: "claude_code", model: "Sonnet" };
-    await go(`agents/${ADA_ID}?tab=settings&sec=audience`, state);
-    const section = screen().getByRole("region", { name: "Quem pode falar com a Ada" });
-    expect(within(section).queryByRole("switch", { name: "Outros agentes podem consultar a Ada" })).toBeNull();
-    expect(section.textContent).toContain("Vale para agentes também. A Ada usa o plano de IA do responsável");
-  });
-
-  test("an agent that doesn't answer me: chip, no @ suggestion, DM composer off with the notice", async () => {
-    const withDm = onlyOwner();
-    seedDm(withDm, { type: "agent", id: ADA_ID });
-    // An owner lists the agents that don't talk to them only when they ask to (Agentes' ⋯).
-    withDm.sidebarView = { agentSort: "arranged", showAllAgents: true, pins: null };
-    await go(`c/${ENG_ID}`, withDm);
-    const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
-    const sidebarAda = within(nav).getByRole("link", { name: /^Ada/ });
-    // In the sidebar: who she talks to in place of her role, and a lock that says it whole. The chip is in the DM's
-    // header.
-    expect(sidebarAda.textContent).toContain("só fala com João");
-    expect(within(sidebarAda).getByRole("img", { name: "Pessoal" }).getAttribute("title")).toBe(
-      "A Ada só responde a João.",
-    );
-    const box = screen().getByRole("combobox", { name: /Mensagem para/ }) as HTMLTextAreaElement;
-    await typeIn(box, "oi @a");
-    const list = screen().getByRole("listbox", { name: "Pessoas e agentes" });
-    const names = within(list)
-      .getAllByRole("option")
-      .map((o) => o.textContent ?? "");
-    expect(names.some((n) => n.includes("Ada"))).toBe(false);
-    expect(names.some((n) => n.includes("Atlas"))).toBe(true);
-    cleanup();
-    await go(`dm/agent/${ADA_ID}`, onlyOwner());
-    expect(screen().getByRole("heading", { level: 1, name: /^Ada/ }).textContent).toContain("Pessoal");
-    const dm = screen().getByRole("combobox", { name: /Mensagem para Ada/ }) as HTMLTextAreaElement;
-    expect(dm.disabled).toBe(true);
-    expect(screen().getByText("A Ada só responde a João.")).toBeTruthy();
-  });
-
-  test("Criar agente: everyone by default, sent with the new agent", async () => {
+  test("Criar agente never asks it, and sends none", async () => {
     const state = await go("agents/new");
     await startAs("PM");
     await proceed(3);
-    const group = screen().getByRole("radiogroup", { name: "Quem pode falar com o Theo" });
-    expect(
-      within(group)
-        .getByRole("radio", { name: /Todos do workspace/ })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    await click(within(group).getByRole("radio", { name: /Só o responsável/ }));
-    expect(document.body.textContent).toContain("Só Walter fala com o Theo.");
+    expect(document.body.textContent).not.toMatch(WHOM);
     await proceed(2);
-    await click(screen().getByRole("button", { name: "Criar Theo" }));
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Criar Theo" })));
     await settle(6);
-    expect(
-      (state.calls.find((c) => c.method === "agents.create")?.args[1] as { audience?: unknown } | undefined)?.audience,
-    ).toEqual({ mode: "owner", userIds: [], roleIds: [], consultable: true });
-  });
-
-  test("Criar agente: Só algumas pessoas with nobody picked says only me for now and is sent restricted", async () => {
-    const state = await go("agents/new");
-    await startAs("PM");
-    await proceed(3);
-    const group = screen().getByRole("radiogroup", { name: "Quem pode falar com o Theo" });
-    await click(within(group).getByRole("radio", { name: /Só algumas pessoas/ }));
-    expect(document.body.textContent).toContain("Só você, por enquanto");
-    expect(document.body.textContent).not.toContain("sempre pode, como responsável");
-    await proceed(2);
-    await click(screen().getByRole("button", { name: "Criar Theo" }));
-    await settle(6);
-    expect(
-      (state.calls.find((c) => c.method === "agents.create")?.args[1] as { audience?: unknown } | undefined)?.audience,
-    ).toEqual({ mode: "people", userIds: [], roleIds: [], consultable: true });
+    const sent = state.calls.find((c) => c.method === "agents.create")?.args[1];
+    expect(sent).toBeTruthy();
+    expect(sent).not.toHaveProperty("audience");
   });
 });
 
-describe("audience rules", () => {
-  const i18n = createI18n("pt-BR");
-  const t = i18n.t.bind(i18n);
+describe("a person whose roles call no agent", () => {
+  test("its conversation says so over a composer that is off, with no lock and no one to ask", async () => {
+    const state = seedState();
+    const ada = state.agents.find((a) => a.id === ADA_ID);
+    if (ada) ada.canTalk = false;
+    seedDm(state, { type: "agent", id: ADA_ID });
+    await go(`dm/agent/${ADA_ID}`, state);
+    const box = screen().getByRole("combobox", { name: /Mensagem para Ada/ }) as HTMLTextAreaElement;
+    expect(box.disabled).toBe(true);
+    expect(document.body.textContent).toContain("Você não pode chamar agentes neste canal");
+    expect(document.body.textContent).not.toMatch(WHOM);
+    const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
+    expect(within(nav).queryByRole("link", { name: /^Ada/ })).toBeNull();
+  });
+});
+
+describe("the server's flags", () => {
   const theo = (over: Partial<Agent>): Agent => ({
     id: "a",
     name: "Theo",
@@ -217,60 +86,22 @@ describe("audience rules", () => {
     createdAt: "",
     ...over,
   });
-  const names: Record<string, string> = { u1: "Walter", u2: "Ana", u3: "Bia", u4: "Caio" };
-  const nameOf = (id: string) => names[id];
 
-  test("notice and summary", () => {
-    expect(audienceNotice(t, theo({}), nameOf)).toBe("");
-    expect(audienceNotice(t, theo({ audience: { mode: "owner", userIds: [] } }), nameOf)).toBe(
-      "O Theo só responde a Walter.",
-    );
-    expect(audienceNotice(t, theo({ audience: { mode: "people", userIds: ["u2"] } }), nameOf)).toBe(
-      "O Theo só responde a Walter e Ana.",
-    );
-    // From the directory list (no user ids): "algumas pessoas".
-    expect(audienceNotice(t, theo({ audienceMode: "people", canTalk: false }), nameOf)).toBe(
-      "O Theo só responde a algumas pessoas.",
-    );
-    expect(audienceSummary(t, theo({ audience: { mode: "owner", userIds: [] } }), nameOf)).toBe("Só Walter");
-    expect(audienceSummary(t, theo({ audience: { mode: "people", userIds: ["u2", "u3", "u4"] } }), nameOf)).toBe(
-      "Walter, Ana e mais 2 pessoas",
-    );
-    // Roles first, the people after them counted.
-    const roleName = (id: string) => ({ r1: "Suporte", r2: "Tecnologia" })[id];
-    const both = theo({ audience: { mode: "people", userIds: ["u2", "u3"], roleIds: ["r1", "r2"] } });
-    expect(audienceSummary(t, both, nameOf, roleName)).toBe("Suporte, Tecnologia e mais 3 pessoas");
-    expect(audienceNotice(t, both, nameOf, roleName)).toBe(
-      "O Theo só responde a Suporte, Tecnologia, Walter, Ana e Bia.",
-    );
-    expect(
-      audienceSummary(t, theo({ audience: { mode: "people", userIds: [], roleIds: ["r1"] } }), nameOf, roleName),
-    ).toBe("Suporte e Walter");
-  });
-
-  test("who can talk and who can edit", () => {
+  test("who can talk: everyone, unless the server says otherwise", () => {
     expect(canTalk(theo({}))).toBe(true);
     expect(canTalk(theo({ canTalk: false }))).toBe(false);
-    const member: OrgSummary = { id: ORG_ID, name: "Acme", role: "member", permissions: ["read", "post"] };
-    const admin: OrgSummary = { ...member, permissions: ["read", "post", "manage_agents"] };
-    expect(canEditAudience(member, theo({}), "u1")).toBe(true);
-    expect(canEditAudience(member, theo({}), "u2")).toBe(false);
-    // Who manages it, as the server says (`canManage`, ADR 0085 addendum of 2026-11-17): the key alone isn't enough.
-    expect(canEditAudience(admin, theo({ canManage: true }), "u2")).toBe(true);
-    expect(canEditAudience(admin, theo({}), "u2")).toBe(false);
   });
 
   test("whose lists show it: anyone's while it answers them, they manage it or they edit it; never the key alone", () => {
     const member: OrgSummary = { id: ORG_ID, name: "Acme", role: "member", permissions: ["read", "talk_to_agents"] };
     const manager: OrgSummary = { ...member, permissions: ["read", "talk_to_agents", "manage_agents"] };
-    const locked = theo({ canTalk: false });
+    const off = theo({ canTalk: false });
     expect(listsAgent(member, theo({}))).toBe(true);
-    expect(listsAgent(member, locked)).toBe(false);
-    // "Edit agents" where it reaches the agent (`canManage`, ADR 0085 addendum of 2026-11-17), not someone's private one.
-    expect(listsAgent(manager, locked)).toBe(false);
-    expect(listsAgent(manager, { ...locked, canManage: true })).toBe(true);
+    expect(listsAgent(member, off)).toBe(false);
+    expect(listsAgent(manager, off)).toBe(false);
+    expect(listsAgent(manager, { ...off, canManage: true })).toBe(true);
     // Named in its "Who can edit": listed though it doesn't answer them.
-    expect(listsAgent(member, { ...locked, canEdit: true })).toBe(true);
+    expect(listsAgent(member, { ...off, canEdit: true })).toBe(true);
     // An older server says nothing: it answers everyone.
     expect(listsAgent(member, theo({ canTalk: undefined }))).toBe(true);
   });
@@ -286,12 +117,10 @@ describe("audience rules", () => {
       channelId: "c1",
       threadId: null,
       messageId: "m1",
-      text: "Theo only replies to Ana.",
-      code: "audience.only",
-      params: { agentName: "Theo", names: ["Ana"] },
+      text: "You can't call agents here.",
+      code: "channel.agents_denied",
     });
     expect(Object.keys(store.get().streams.runs)).toHaveLength(0);
-    // What words it, never the server's English.
-    expect(store.get().notices.c1?.map((n) => [n.code, n.params?.names])).toEqual([["audience.only", ["Ana"]]]);
+    expect(store.get().notices.c1?.map((n) => n.code)).toEqual(["channel.agents_denied"]);
   });
 });

@@ -1,37 +1,19 @@
-import type { Agent, AgentAudience, AudienceMode } from "@dougbot/client";
-import { useAgents, useAiStatus, useRoles } from "@dougbot/client";
-import {
-  agentsReach,
-  audienceChip,
-  audienceModeKey,
-  audienceModeTextKey,
-  type EditorsMode,
-  type EditorsValue,
-  offersConsultable,
-  reachShortKey,
-} from "@dougbot/client/lib/audience";
+import { useRoles } from "@dougbot/client";
+import type { EditorsMode, EditorsValue } from "@dougbot/client/lib/audience";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
-import { aiStateOf, onlyOwnerReplies } from "@dougbot/client/lib/no-ai";
 import { rolePicksInSight } from "@dougbot/client/lib/personal-view";
 import { isEveryone, sortRoles } from "@dougbot/client/lib/roles";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
   Avatar,
   Checkbox,
-  Chip,
   fold,
-  HintLine,
   Icon,
   type IconName,
-  InfoHint,
   OptionList,
   PickerHeading,
-  RadioCard,
-  RadioGroup,
   RoleMark,
   SearchField,
-  SettingRow,
-  Switch,
   Token,
   TokenList,
 } from "@dougbot/ui";
@@ -39,177 +21,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
-import { usePersonalView } from "@/hooks/usePersonalView";
 import { RoleChecklist } from "./roles/RoleChecklist";
-
-/** A picture per choice: the whole workspace, the people you pick, only the person responsible. */
-const AUDIENCE_ICON: Record<AudienceMode, IconName> = {
-  everyone: "audienceEveryone",
-  people: "audiencePeople",
-  owner: "audienceOwner",
-};
-
-const MODES: AudienceMode[] = ["everyone", "people", "owner"];
-
-/**
- * "Seus agentes só atendem você.", before inviting anyone (setup's Team step, Members' invite card): every agent
- * with an AI is the viewer's and answers only them, so whoever joins now gets no answer. Nothing otherwise.
- */
-export function OnlyYouNote({ orgId, viewerId }: { orgId: string; viewerId: string }) {
-  const { t } = useTranslation();
-  const agents = useAgents(orgId);
-  const status = useAiStatus(orgId);
-  const thinks = (id: string) => (aiStateOf(status.data, id) ?? "no_ai") !== "no_ai";
-  if (!onlyOwnerReplies(agents.data ?? [], thinks, viewerId)) return null;
-  return (
-    <p className="setup-line ac-iconline">
-      <Icon name="audienceOwner" size={14} />
-      <span>
-        {t("members.agentsOnlyYou")}{" "}
-        <InfoHint name={t("common.about", { label: t("members.agentsOnlyYou") })}>
-          {t("members.agentsOnlyYouHint")}
-        </InfoHint>
-      </span>
-    </p>
-  );
-}
-
-/**
- * Chip "Pessoal" / "Restrito" next to the agent's name (nothing when everyone can talk to it). Alone in a personal
- * workspace, nothing either: there is nobody else it could answer (ADR 0159).
- */
-export function AudienceChip({ agent }: { agent: Agent }) {
-  const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const { solo } = usePersonalView();
-  const label = audienceChip(t, agent, { org, meId: me.user.id });
-  if (!label || solo) return null;
-  return (
-    <Chip icon="lock" className="audience-chip">
-      {label}
-    </Chip>
-  );
-}
-
-/**
- * The three choices (Todos do workspace / Só algumas pessoas ou cargos / Só o
- * responsável), with the roles and people picker under the second, and whether other agents may consult it for
- * the rest (ADR 0085 addendum).
- * `compact`: a segmented control and one line about the choice ("Criar agente").
- * A personal workspace says them plainly, people before roles, and offers roles only when one is worth picking
- * (`rolePicksInSight`) unless `everyRole` (ADR 0159); the choices themselves are the same.
- */
-export function AudienceChoice({
-  value,
-  onChange,
-  ownerUserId,
-  agentName,
-  idPrefix,
-  compact,
-  layout = "cards",
-  onPlan = false,
-  everyRole = false,
-}: {
-  value: AgentAudience;
-  onChange: (next: AgentAudience) => void;
-  ownerUserId: string | null;
-  agentName: string;
-  idPrefix: string;
-  compact?: boolean;
-  /** Compact's choices as cards (default) or as rows. */
-  layout?: "cards" | "rows";
-  /** It thinks with a person's plan (ADR 0059 §5). */
-  onPlan?: boolean;
-  /** Every role to pick, in a personal workspace too (the agent page's own "Who can talk"). */
-  everyRole?: boolean;
-}) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const g = agentGrammar(agentName);
-  const owner = ownerUserId ? dir.memberById.get(ownerUserId) : undefined;
-  const reach = agentsReach(value, onPlan, ownerUserId);
-  const modeText = (mode: AudienceMode) =>
-    mode === "owner"
-      ? owner
-        ? t("audience.modeText.owner", { ...g, owner: owner.name })
-        : t("audience.modeText.noOwner")
-      : t(audienceModeTextKey(org, mode), g);
-  return (
-    <div className="stack-4" style={{ gap: 12 }}>
-      {compact ? (
-        <OptionList
-          aria-label={t("audience.title", g)}
-          layout={layout}
-          value={value.mode}
-          onValueChange={(mode) => onChange({ ...value, mode })}
-          options={MODES.map((mode) => ({
-            value: mode,
-            leading: (
-              <span className="audience-card__icon">
-                <Icon name={AUDIENCE_ICON[mode]} size={20} />
-              </span>
-            ),
-            title: t(audienceModeKey(org, mode)),
-            description: modeText(mode),
-          }))}
-        />
-      ) : (
-        <RadioGroup
-          value={value.mode}
-          onValueChange={(mode) => onChange({ ...value, mode: mode as AudienceMode })}
-          aria-label={t("audience.title", g)}
-          className="stack-4"
-          style={{ gap: 8 }}
-        >
-          {MODES.map((mode) => (
-            <RadioCard
-              key={mode}
-              value={mode}
-              id={`${idPrefix}-${mode}`}
-              checked={value.mode === mode}
-              disabled={mode === "owner" && !ownerUserId}
-              title={t(audienceModeKey(org, mode))}
-              description={modeText(mode)}
-            />
-          ))}
-        </RadioGroup>
-      )}
-      {value.mode === "people" && (
-        <AudiencePeoplePicker
-          value={value}
-          onChange={(next) => onChange({ ...value, ...next })}
-          ownerUserId={ownerUserId}
-          idPrefix={idPrefix}
-          everyRole={everyRole}
-        />
-      )}
-      {reach && (
-        <span className="small muted">
-          <HintLine name={t("common.about", { label: t("audience.title", g) })} hint={t(`audience.agents.${reach}`, g)}>
-            {t("audience.notListed")} {t(reachShortKey(reach))}
-          </HintLine>
-        </span>
-      )}
-      {offersConsultable(value, onPlan) && (
-        <SettingRow
-          title={t("audience.consultable", g)}
-          hint={{
-            name: t("common.about", { label: t("audience.consultable", g) }),
-            text: t("audience.consultableHint", g),
-          }}
-          htmlFor={`${idPrefix}-consultable`}
-        >
-          <Switch
-            id={`${idPrefix}-consultable`}
-            checked={value.consultable ?? true}
-            onCheckedChange={(consultable) => onChange({ ...value, consultable })}
-          />
-        </SettingRow>
-      )}
-    </div>
-  );
-}
 
 /** A picture per choice of "Quem pode editar": only who looks after it, or the people and roles you pick too. */
 const EDITORS_ICON: Record<EditorsMode, IconName> = {
@@ -220,7 +32,7 @@ const EDITORS_ICON: Record<EditorsMode, IconName> = {
 const EDITORS_MODES: EditorsMode[] = ["owner", "people"];
 
 /**
- * "Quem pode editar" (ADR 0085 addendum of 2026-11-17), shown as "Quem pode falar" shows its choices: only who looks
+ * "Quem pode editar" (ADR 0085 addendum of 2026-11-17), as two choices: only who looks
  * after the agent (its owner, the administrators, and who edits agents and talks to it), or some people and roles too,
  * picked the same way (`AudiencePeoplePicker`). Choosing "owner" keeps the picks in view; saved, it names nobody. The
  * line under it says what editing changes and what stays with who edits agents.
@@ -308,13 +120,13 @@ export function AudiencePeoplePicker({
   ownerUserId: string | null;
   idPrefix: string;
   within?: { userIds: string[]; roleIds: string[] };
-  rolesHint?: string;
+  rolesHint: string;
   /**
-   * The line about the owner, in place of the audience's ("Only you, for now" while nobody is picked): for a list where
+   * The line about the owner, in place of the usual one ("Only you, for now" while nobody is picked): for a list where
    * others besides the owner always count too ("Who can edit").
    */
   ownerLine?: string;
-  /** Every role to pick, in a personal workspace too (the agent page's own "Who can talk"). */
+  /** Every role to pick, in a personal workspace too (the agent page's own "Who can edit"). */
   everyRole?: boolean;
 }) {
   const { t } = useTranslation();
@@ -350,7 +162,7 @@ export function AudiencePeoplePicker({
   const searchLabel = t(peopleOnly ? "audience.searchPeople" : "audience.search");
   const roleGroup = (
     <>
-      <PickerHeading label={t("audience.roles")} description={rolesHint ?? t("audience.rolesHint")} />
+      <PickerHeading label={t("audience.roles")} description={rolesHint} />
       <RoleChecklist
         roles={roleRows}
         picked={pickedRoles}
@@ -447,10 +259,3 @@ export function AudiencePeoplePicker({
     </div>
   );
 }
-
-/** A "people" audience needs someone (a person or a role) besides an absent owner. */
-export const audienceValid = (a: AgentAudience, ownerUserId: string | null) =>
-  a.mode === "everyone" ||
-  (a.mode === "owner"
-    ? Boolean(ownerUserId)
-    : a.userIds.length > 0 || (a.roleIds?.length ?? 0) > 0 || Boolean(ownerUserId));

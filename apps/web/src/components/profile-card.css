@@ -107,26 +107,6 @@
   font-weight: 600;
   color: var(--faint);
 }
-/* "Editar": a quiet word, no plate; hover only darkens it. */
-.mcard__edit {
-  border: 0;
-  padding: 0;
-  background: none;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  cursor: pointer;
-}
-.mcard__edit:hover,
-.mcard__edit[data-state="open"] {
-  color: var(--ink);
-}
-html:not([data-pointer]) .mcard__edit:focus-visible {
-  outline: none;
-  border-radius: var(--radius-sm);
-  box-shadow: var(--focus-ring);
-}
 .mcard__roles {
   display: flex;
   flex-wrap: wrap;
@@ -140,28 +120,6 @@ html:not([data-pointer]) .mcard__edit:focus-visible {
 .mcard__add.ac-btn[data-state="open"] {
   background: var(--plate);
   color: var(--ink);
-}
-/* "Quem pode falar": plain lines, a role's circle or a person's face, then the name. */
-.mcard__who {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-}
-.mcard__who > li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 14px;
-  color: var(--ink);
-}
-.mcard__who .ac-avatar {
-  width: 18px;
-  height: 18px;
-  font-size: 8px;
 }
 .mcard .profile-card__facts {
   border-top: 1px solid var(--line);
@@ -202,44 +160,6 @@ html:not([data-pointer]) .mcard__edit:focus-visible {
 html:not([data-pointer]) .mcard__emoji:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
-}
-/* The audience editor, beside the card. */
-.mcard-audience.ac-popover {
-  --menu-pad: var(--space-2);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 380px;
-  max-width: calc(100vw - 24px);
-  overflow-y: auto;
-  /* The foot's room is Cancelar and Salvar's own (below), so they pin to the edge with it. */
-  padding: var(--menu-pad) var(--menu-pad) 0;
-}
-/* Cancelar and Salvar on the room (`.ac-popover`), everything over them further in. */
-.mcard-audience.ac-popover > :not(.mcard-audience__acts),
-.mcard-audience.ac-popover > .ac-locked > * {
-  margin-inline: var(--popover-in);
-}
-.mcard-audience__title {
-  padding-top: var(--popover-in);
-  font-size: 15px;
-  font-weight: 650;
-}
-.mcard-audience__err {
-  color: var(--danger);
-}
-/* Taller than the room, the choice scrolls under Cancelar and Salvar, pinned to the foot on the popover's face that
-   fades in over the gap above them. At rest they sit where they did (the fade takes the gap back). */
-.mcard-audience__acts {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: -12px;
-  padding: 12px 0 var(--menu-pad);
-  background: linear-gradient(to bottom, transparent, var(--glass-solid) 12px);
 }
 
 /* The right hand's "Como funciona" (ADR 0137): a fact a line, its icon muted. */

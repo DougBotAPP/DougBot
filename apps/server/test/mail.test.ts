@@ -170,7 +170,7 @@ test("mail API: IMAP account (tested), Gmail through Composio, agent access, fol
   expect(scopes).toEqual([]);
 });
 
-test("before an admin lets more people talk to an agent, the apps learn whose mailbox it would lose, and keep it", async () => {
+test("an older app's question about who may talk to an agent takes no mailbox from it, and its answer changes nothing", async () => {
   const fake = fakeMail();
   t = await createTestServer({ mail: fake.mail });
   const owner = browser(t);
@@ -182,37 +182,21 @@ test("before an admin lets more people talk to an agent, the apps learn whose ma
     json: { preset: "icloud", address: "support@example.com", password: "abcd-efgh-ijkl" },
   });
   const { account } = (await created.json()) as { account: { id: string } };
-  await owner(`${org}/agents/${agentId}`, { method: "PATCH", json: { audience: { mode: "owner", userIds: [] } } });
   const put = await owner(`${org}/agents/${agentId}/mail/${account.id}`, {
     method: "PUT",
     json: emailCardSave(undefined, "read"),
   });
   expect(put.status).toBe(200);
 
-  const loss = (who: typeof owner) =>
-    who(`${org}/agents/${agentId}/audience/mail-loss`, { json: { audience: { mode: "everyone", userIds: [] } } });
-  const asked = await loss(carla);
-  expect(asked.status).toBe(200);
-  expect(await asked.json()).toMatchObject({
-    mailboxes: [{ accountId: account.id, address: "support@example.com", ownerName: "owner" }],
-  });
-  // Its own mailbox stays with the person widening it; asking took nothing.
-  expect(await (await loss(owner)).json()).toEqual({ mailboxes: [] });
+  const audience = { mode: "everyone", userIds: [] };
+  const asked = await carla(`${org}/agents/${agentId}/audience/mail-loss`, { json: { audience } });
+  expect(await asked.json()).toEqual({ mailboxes: [] });
+  const saved = await carla(`${org}/agents/${agentId}`, { method: "PATCH", json: { audience, mailLossSeen: [] } });
+  expect(saved.status).toBe(200);
   const after = (await (await owner(`${org}/agents/${agentId}/mail`)).json()) as {
     mailboxes: { accountId: string; level: string }[];
   };
   expect(after.mailboxes.find((x) => x.accountId === account.id)?.level).toBe("read");
-
-  // Saving with what she was asked before the mailbox came: refused, nothing changes; with it, saved.
-  const save = (mailLossSeen: string[]) =>
-    carla(`${org}/agents/${agentId}`, {
-      method: "PATCH",
-      json: { audience: { mode: "everyone", userIds: [] }, mailLossSeen },
-    });
-  const stale = await save([]);
-  expect(stale.status).toBe(409);
-  expect(await stale.json()).toMatchObject({ error: { code: "agent.mail_loss_changed" } });
-  expect((await save([account.id])).status).toBe(200);
 });
 
 /** What the agent page's Email card (MailAccess.tsx) sends: its draft from the GET answer, with the level picked. */

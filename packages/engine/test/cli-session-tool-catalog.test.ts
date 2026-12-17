@@ -58,7 +58,7 @@ test("the catalog: direct tools and the discovery tools; search ranks names firs
   expect(found.map((t) => t.name)).toContain("web_search");
   expect(searchTools(ALL, { queries: ["tool_call"] })).toEqual([]);
 
-  // Visual/browser tools stay direct and Portuguese queries resolve English catalog tools via synonyms.
+  // Visual/browser, skill file/script, Drive read/import, and video QA tools stay direct.
   for (const name of [
     "image_search",
     "browser_open",
@@ -68,6 +68,11 @@ test("the catalog: direct tools and the discovery tools; search ranks names firs
     "web_task",
     "person_browser_read",
     "person_browser_do",
+    "read_skill_file",
+    "run_skill_script",
+    "import_file",
+    "analyze_reference_video",
+    "check_video_edit",
   ]) {
     expect(DIRECT_TOOLS.has(name)).toBe(true);
   }

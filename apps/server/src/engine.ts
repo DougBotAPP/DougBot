@@ -6,7 +6,9 @@ import {
   createFfmpegImagePreview,
   createFfmpegLightCopy,
   createFfmpegVideoCopies,
+  createFfmpegVideoEvidence,
   createFfmpegVideoGlance,
+  createFfmpegVideoMeasurer,
   createGarageStorageHost,
   createGoogleDriveBackup,
   type ErrorReporter,
@@ -673,6 +675,11 @@ export function buildEngine(o: EngineOptions) {
     pageMeasurer: measurePage ? { measurePage, ...(pageWork ? { pageWork } : {}) } : null,
     // An editor's master is copied from disk; its approved final gets a backup copy when one is set (doug-0012).
     videoCopies: createFfmpegVideoCopies(),
+    // A reference measured and an edit checked before review, in code (doug-0007 addendum 2026-12-15). Not in this
+    // server's own tests: they send stand-in bytes as videos, which the check would refuse as unreadable wherever the
+    // machine has ffmpeg (the engine's tests check the gate with a measurer of their own).
+    videoMeasurer: config.NODE_ENV === "test" ? null : createFfmpegVideoMeasurer(),
+    videoEvidence: config.NODE_ENV === "test" ? null : createFfmpegVideoEvidence(),
     backup:
       config.BACKUP_GOOGLE_DRIVE_FOLDER_ID &&
       config.BACKUP_GOOGLE_DRIVE_CLIENT_ID &&

@@ -29,7 +29,7 @@ import {
   usedPercentOf,
 } from "./account-policy";
 import { updateAgent } from "./agents";
-import { answersOthers, audienceOf, listsAgentTo, managesAgent } from "./audience";
+import { listsAgentTo, managesAgent } from "./audience";
 import {
   type AiComputer,
   type BrainComputer,
@@ -217,7 +217,7 @@ export async function getAiCockpit(deps: { db: Database }, userId: string, orgId
       // Any manager of the workspace's right hand can assign their own plans to it (`scope: "workspace"`).
       canUsePlans: rightHand ? canEdit : a.ownerUserId === userId,
       ownSignIn: Boolean(machine?.pairedByUserId) && machine?.pairedByUserId === a.ownerUserId,
-      onlyOwner: rightHand ? !a.planForOthers : !answersOthers(audienceOf(a), a.ownerUserId),
+      onlyOwner: rightHand && !a.planForOthers,
       brain,
       model: brain === "model" ? null : a.brainModel,
       effectiveModel: brain === "model" ? null : (a.brainModel ?? defaultBrainModel(brain)),

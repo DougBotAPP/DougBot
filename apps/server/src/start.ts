@@ -136,6 +136,7 @@ import {
   setWorkspaceComputers,
   shareCacheInvalidations,
   surfaceRoomFiles,
+  syncHouseAgentSkills,
   vapidKeys,
   vapidSubject,
   walletRelayCredentials,
@@ -1385,6 +1386,8 @@ export async function prepareDatabase(database: DatabaseHandle, log: Logger, mig
   // The Doug team's material out of rows made before it was kept by reference (docs/adr/doug-0063-protected-house-material.md).
   const protectedNow = await protectHouseMaterial(database.db);
   if (protectedNow.agents + protectedNow.skills > 0) log.info("house material kept by reference", protectedNow);
+  const synced = await syncHouseAgentSkills(database.db);
+  if (synced.created + synced.linked + synced.descriptions > 0) log.info("house agent skills synced", synced);
 }
 
 /**

@@ -1299,11 +1299,6 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
             .select({
               id: agents.id,
               handle: agents.handle,
-              audienceMode: agents.audienceMode,
-              audienceUserIds: agents.audienceUserIds,
-              audienceRoleIds: agents.audienceRoleIds,
-              consultable: agents.consultable,
-              brain: agents.brain,
               ownerUserId: agents.ownerUserId,
             })
             .from(agents)

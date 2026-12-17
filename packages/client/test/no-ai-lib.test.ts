@@ -2,15 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { resources } from "@dougbot/i18n";
 import { matchesWords } from "@dougbot/ui/search";
 import i18next, { type TFunction } from "i18next";
-import type {
-  Agent,
-  AgentAudience,
-  AgentBrain,
-  AiComputer,
-  AiStatus,
-  ComputerSetup,
-  MachineAccount,
-} from "../src/api/types";
+import type { Agent, AgentBrain, AiComputer, AiStatus, ComputerSetup, MachineAccount } from "../src/api/types";
 import { setupView } from "../src/lib/computer";
 import { latestText, serverBody } from "../src/lib/message-body";
 import {
@@ -44,7 +36,6 @@ import {
   noAiCardShown,
   noAiLineKey,
   noAiStatusKey,
-  onlyOwnerReplies,
   ownSignInFor,
   PLAN_CHOICES,
   type PlanChoice,
@@ -113,7 +104,6 @@ const brain = (over: Partial<AgentBrain> = {}): AgentBrain => ({
   accounts: [],
   canManageAccounts: true,
   accountsSupported: true,
-  onlyOwner: false,
   canUsePlans: true,
   ownSignIn: false,
   ownUsage: {},
@@ -719,44 +709,6 @@ describe("All agents: one login per agent, the key pasted once", () => {
     expect(aiChoiceOf({ brain: "claude_code", account: "a_oc", accounts: [opencode] })).toBe("opencode");
     // The computer's own sign-in is Claude's, whatever keys are there.
     expect(aiChoiceOf({ brain: "claude_code", account: null, accounts: [opencode] })).toBe("claude");
-  });
-});
-
-describe("the note before inviting: no agent would answer anyone else", () => {
-  const ME = "u_ana";
-  const ONLY_ME: AgentAudience = { mode: "owner", userIds: [] };
-  const agent = (id: string, audience: AgentAudience, ownerUserId: string | null = ME): Agent => ({
-    id,
-    name: id,
-    handle: id,
-    role: "",
-    instructions: "",
-    model: "auto",
-    ownerUserId,
-    hasCredential: false,
-    createdAt: "2026-10-27T10:00:00.000Z",
-    audience,
-  });
-  const everyone: AgentAudience = { mode: "everyone", userIds: [] };
-
-  test("every agent with an AI is mine and answers only me", () => {
-    const team = [agent("ada", ONLY_ME), agent("theo", ONLY_ME), agent("lia", everyone)];
-    // Lia has no AI yet: she answers nobody, whatever her audience says.
-    expect(onlyOwnerReplies(team, (id) => id !== "lia", ME)).toBe(true);
-  });
-
-  test("not while one on the API key answers everyone, one answers some people, or someone else's agent thinks", () => {
-    const hasAi = () => true;
-    expect(onlyOwnerReplies([agent("ada", ONLY_ME), agent("bo", everyone)], hasAi, ME)).toBe(false);
-    expect(
-      onlyOwnerReplies([agent("ada", ONLY_ME), agent("bo", { mode: "people", userIds: ["u_bia"] })], hasAi, ME),
-    ).toBe(false);
-    expect(onlyOwnerReplies([agent("ada", ONLY_ME), agent("bo", ONLY_ME, "u_bia")], hasAi, ME)).toBe(false);
-  });
-
-  test("not while no agent has an AI", () => {
-    expect(onlyOwnerReplies([agent("ada", ONLY_ME)], () => false, ME)).toBe(false);
-    expect(onlyOwnerReplies([], () => true, ME)).toBe(false);
   });
 });
 

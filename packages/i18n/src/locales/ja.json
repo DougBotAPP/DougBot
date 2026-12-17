@@ -477,7 +477,6 @@
       "mine": "自分のエージェントを先に",
       "working": "作業中を先に"
     },
-    "showAll": "自分と話さないエージェントも表示",
     "showHidden": "非表示のエージェントを表示（{{count}}）",
     "hide": "サイドバーで非表示",
     "unhide": "サイドバーに表示",
@@ -490,8 +489,6 @@
     "working_other": "{{count}} 件が作業中",
     "count_other": "エージェント {{count}} 件",
     "workingIn": "#{{channel}} で作業中",
-    "talksOnly": "{{name}} とだけ話します",
-    "talksOnlyMore_other": "{{name}} とほか {{count}} 件とだけ話します",
     "changeGroup": "部署を移動",
     "newGroupWith": "{{name}} を含む新しい部署",
     "dmsEmpty": "メンバーとの会話はここに表示されます。"
@@ -1037,7 +1034,6 @@
       "rules": "ルール",
       "instructions": "指示",
       "none": "まだありません",
-      "audience": "話せる人",
       "owner": "担当者",
       "all": "すべての設定"
     }
@@ -1416,12 +1412,10 @@
     "portalRing": "{{pct}}% 承認済み"
   },
   "profile": {
-    "audience": "話しかけられる人",
     "cardLabel": "プロフィール",
     "roles": "ロール",
     "memberSince": "参加日",
     "messageTo": "{{name}}へのメッセージ",
-    "audienceEdit": "編集",
     "nowIn": "現在 #{{channel}} で作業中",
     "more": "その他",
     "of": "{{name}}のプロフィール",
@@ -1439,9 +1433,8 @@
     "budgetUsed": "今月の予算の{{percent}}を使用",
     "spendLabel": "今月の予算使用量",
     "former": "このワークスペースのメンバーではなくなりました",
-    "askAccess": "アクセスをリクエスト",
     "detailsHiddenTitle": "仕組み",
-    "detailsHidden": "{{name}}の指示、ツール、メモリ、使用量を見られるのは、{{name}}が応答する人、{{name}}を編集できる人、担当者、管理者だけです。"
+    "detailsHidden": "{{name}}の指示、ツール、メモリ、使用量を見られるのは、{{name}}を編集できる人、担当者、管理者だけです。"
   },
   "aiAccounts": {
     "usage": {
@@ -1482,37 +1475,12 @@
       }
     },
     "share": {
-      "switch": "他の人にも返信する",
-      "switchAll": "他の人にも返信する",
-      "line": {
-        "off": "{{name}}はあなたの{{plan}}で、あなたにだけ返信します。",
-        "on": "{{name}}はあなたの{{plan}}で、話しかけられる人全員に返信します。",
-        "on_female": "{{name}}はあなたの{{plan}}で、話しかけられる人全員に返信します。",
-        "offAll": "あなたの{{plan}}で、あなたにだけ返信します。",
-        "onAll": "あなたの{{plan}}で、話しかけられる人全員に返信します。"
-      },
-      "lineOf": {
-        "off": "{{name}}は{{owner}}さんの{{plan}}で、{{owner}}さんにだけ返信します。",
-        "on": "{{name}}は{{owner}}さんの{{plan}}で、話しかけられる人全員に返信します。"
-      },
-      "plan": {
-        "own": "{{provider}}プラン",
-        "seat": "{{provider}}シート",
-        "coding": "{{label}}プラン"
-      },
       "terms": {
         "about": "プランの規約",
         "own": "{{provider}}のプランは個人利用向けです。他の人に使わせることは、{{provider}}の規約ではグレーゾーンです。",
         "seat": "{{provider}}のシートは1人につき1つです。他の人に使わせることは、{{provider}}の規約ではグレーゾーンです。",
         "other": "{{maker}}は、プランは契約者本人のみが使えるとしています。他の人に使わせることは、{{maker}}の規約ではグレーゾーンです。"
-      },
-      "savedEveryone": "{{name}}は他の人にも返信するようになりました。",
-      "savedOwner": "{{name}}はあなたにだけ返信するようになりました。",
-      "savedOwnerOf": "{{name}}は{{owner}}さんにだけ返信するようになりました。",
-      "backOnApi": "{{name}}はAPIに戻りましたが、引き続きあなたにだけ返信します。",
-      "letEveryone": "{{name}}が全員に返信できるようにする",
-      "letPeople": "{{name}}が他の人にも返信できるようにする",
-      "pickPeople": "{{name}}は選ばれた人にだけ返信しますが、まだ誰も選ばれていません。「話せる人」で選んでください。"
+      }
     },
     "add": {
       "paste": "貼り付け",
@@ -5921,8 +5889,6 @@
       "budget": "月の予算",
       "perMonth": "/月",
       "budgetHelp": "上限に達すると、ほかのエージェントと同じく止まって知らせます。",
-      "audience": "使える人",
-      "audienceHelp": "対象外の人には、サイドバーに{{name}}が表示されません。",
       "lock": "{{name}}はアーカイブも削除もできません。",
       "own": {
         "title": "{{name}}が自分から行うこと",
@@ -6300,10 +6266,8 @@
     "reach": {
       "permissions_other": "+{{count}}個の権限",
       "channels_other": "+{{count}}個のチャンネル",
-      "agents_other": "+{{count}}体のエージェント",
       "basePermissions_other": "{{count}}個の権限",
       "baseChannels_other": "{{count}}個のチャンネル",
-      "baseAgents_other": "{{count}}体のエージェント",
       "owner": "いつでも何でもできる",
       "admin": "何でもできる",
       "none": "全員ができることだけ",
@@ -6316,7 +6280,6 @@
     "tabs": {
       "permissions": "権限",
       "channels": "チャンネル",
-      "agents": "エージェント",
       "people": "メンバー"
     },
     "gone": "誰かがこのロールを削除しました。",
@@ -6374,26 +6337,11 @@
       "unsee": "今いる人は残ります。見えなくなる人:"
     },
     "agents": {
-      "line": "{{name}}を持つ人は、チェックしたエージェントと話せます。",
-      "lineBase": "全員が、チェックしたエージェントと話せます。",
-      "hint": "人についての設定です。各エージェントがすることはそのページにあります。",
-      "noTalk": "{{name}}だけを持つ人はエージェントと話せません。",
-      "turnOnTalk": "「エージェントと話す」をオンにする",
       "search": "エージェントを検索",
-      "notYours": "変更できるのは、{{name}}の担当の{{owner}}か、エージェントを編集できる人だけです。",
-      "notYoursNoOwner": "変更できるのは、エージェントを編集できる人だけです。",
-      "none": "まだエージェントがいません。",
       "noMatch": "「{{q}}」に一致するエージェントはいません。"
-    },
-    "talks": {
-      "title": "{{name}}と話せる人",
-      "some": "一部のロールと人のみ",
-      "ownerDesc": "{{name}}の担当者",
-      "losing": "{{agent}}と話せなくなる人:"
     },
     "holders": {
       "agent": "{{name}}はエージェントです。エージェントにロールはありません。",
-      "seeAgents": "エージェントを見る",
       "removed": "{{person}}の{{name}}を外しました",
       "undo": "元に戻す",
       "selfTitle": "自分を{{name}}から外しますか？",
@@ -8645,15 +8593,7 @@
       "why": "{{name}}：{{why}}",
       "stayedHand": "{{name}}には、まだあなた用のAIがありません。",
       "again": "{{name}}のAIを接続",
-      "againMany": "{{n}}体のAIを接続",
-      "audience": {
-        "offAll": "あなたのサブスクリプションなので、あなたにだけ返信します。",
-        "onAll": "話しかけられる人なら誰にでも返信します。",
-        "off": "あなたのサブスクリプションなので、{{name}}はあなたにだけ返信します。",
-        "on": "{{name}}は、話しかけられる人なら誰にでも返信します。",
-        "share": "チームに開放",
-        "unshare": "自分だけ"
-      }
+      "againMany": "{{n}}体のAIを接続"
     },
     "billing": "プランはワークスペースのコンピューターにサインインします。そのコンピューターには有効なDougBotプランが必要です。",
     "billingWeb": "WebのDougBotで選んでください。",
@@ -9212,8 +9152,8 @@
     "noAi_female": "<b>{{name}}</b>に引き継げませんでした。{{place}}におらず、まだAIも接続されていません",
     "inChannel": "#{{name}}",
     "inHere": "この会話",
-    "blocked": "<b>{{name}}</b>を呼べませんでした。呼べるのは担当者だけです",
-    "blocked_female": "<b>{{name}}</b>を呼べませんでした。呼べるのは担当者だけです",
+    "blocked": "<b>{{name}}</b>を呼べませんでした",
+    "blocked_female": "<b>{{name}}</b>を呼べませんでした",
     "routineRead": "<b>{{name}}</b>を呼べませんでした。このルーティンは確認して伝えるだけです",
     "routineRead_female": "<b>{{name}}</b>を呼べませんでした。このルーティンは確認して伝えるだけです",
     "routinePost": "<b>{{name}}</b>は呼びませんでした。確認して伝えるだけのルーティンは誰も起こしません",
@@ -9221,19 +9161,7 @@
     "outside": "{{place}}にいません",
     "routine": "ルーティン「{{name}}」",
     "add": "チャンネルに追加",
-    "added": "{{name}}がチャンネルに参加しました。",
-    "allow": "{{person}}が話しかけられるようにする",
-    "allow_female": "{{person}}が話しかけられるようにする",
-    "allowed": "完了しました。{{person}}が{{name}}に話しかけられるようになりました。",
-    "allowMe": "自分も話せるようにする",
-    "allowMe_female": "自分も話せるようにする",
-    "allowedMe": "完了：{{name}}と話せるようになりました。",
-    "mailLossTitle": "メールボックスへのアクセスを外しますか？",
-    "mailLoss": "{{name}}は{{owners}}のメールボックスにアクセスできます。話せる人が増えると、{{name}}を通じてそのメールに届いてしまうため、このアクセスは外れます。メールボックスを接続した人がもう一度許可できます。",
-    "mailLoss_female": "{{name}}は{{owners}}のメールボックスにアクセスできます。話せる人が増えると、{{name}}を通じてそのメールに届いてしまうため、このアクセスは外れます。メールボックスを接続した人がもう一度許可できます。",
-    "planTitle": "{{owner}} さんのプランを使いますか？",
-    "planOpen": "{{name}} との会話には {{owner}} さんの {{plan}} プランとその上限が使われます。{{owner}} さんにはメールでお知らせします。",
-    "plansTitle": "{{owners}} のプランを使いますか？"
+    "added": "{{name}}がチャンネルに参加しました。"
   },
   "teamChecks": {
     "group": "エージェントが繰り返さなかったこと",
@@ -10566,7 +10494,6 @@
       "cannotAssign": "エージェントがこのアカウントを使えるか確認できませんでした。接続とアカウントのルールを確認してください。",
       "assignLater": "後からでも割り当てられます。アカウントはこのコンピューターに保存されます。",
       "replaceChat": "選択したエージェントのチャット用 AI がこのアカウントに切り替わります。",
-      "privatePlan": "API キーからプランに切り替えると、エージェントはあなたにだけ返信するようになります。",
       "notNow": "今はしない",
       "assignLimit": "一度に最大 {{count}} 件のエージェントに割り当てられます。",
       "assignCount_other": "{{count}} 件のエージェントに割り当てる",
@@ -10744,8 +10671,6 @@
       "saved": {
         "brain": "{{name}}は{{brain}}で考えるようになりました。",
         "brainMoved": "{{name}}は{{computer}}で作業し、{{brain}}で考えるようになりました。",
-        "brainOwner": "{{name}}は{{brain}}で考え、{{owner}}にだけ返信するようになりました。",
-        "brainMovedOwner": "{{name}}は{{computer}}で作業し、{{brain}}で考え、{{owner}}にだけ返信するようになりました。",
         "account": "{{name}}は{{account}}アカウントを使うようになりました。",
         "computer": "{{name}}は{{computer}}で作業するようになりました。",
         "none": "{{name}}にはコンピューターがなくなりました。",
@@ -10833,21 +10758,19 @@
         },
         "advanced": {
           "title": "詳細設定",
-          "answers": "返信する相手",
           "defaults": "デフォルトに戻す",
           "contents": {
             "model": "コンテキストウィンドウ",
             "modelFixed": "思考レベルとコンテキストウィンドウ",
-            "auto": "コンテキストウィンドウと返信する相手",
-            "fixed": "思考レベル、コンテキストウィンドウ、返信する相手",
-            "autoSpeed": "速度、コンテキストウィンドウ、返信する相手",
-            "fixedSpeed": "思考レベル、速度、コンテキストウィンドウ、返信する相手"
+            "auto": "コンテキストウィンドウ",
+            "fixed": "思考レベルとコンテキストウィンドウ",
+            "autoSpeed": "速度とコンテキストウィンドウ",
+            "fixedSpeed": "思考レベル、速度、コンテキストウィンドウ"
           },
           "allDefault": "すべてデフォルト",
           "effort": "思考レベル: {{level}}",
           "speed": "速度: 高速",
-          "context": "コンテキスト: {{size}}",
-          "sharing": "他の人にも返信します"
+          "context": "コンテキスト: {{size}}"
         },
         "copy": {
           "row": "他のエージェントにも使う",
@@ -11089,7 +11012,6 @@
       "key": "キー",
       "budget": "予算",
       "owner": "オーナー",
-      "audience": "話せる人",
       "editors": "編集できる人",
       "channels": "チャンネル",
       "machine": "コンピューター",
@@ -11126,9 +11048,9 @@
       "memberPersonal": "{{name}}の働き方を確認できます。編集できるのはここを管理している人だけです。",
       "memberOwner": "{{name}}の働き方を確認できます。編集できるのは管理者と{{owner}}（オーナー）です。",
       "memberOwnerPersonal": "{{name}}の働き方を確認できます。編集できるのは{{owner}}（オーナー）とここを管理している人です。",
-      "owner": "あなたは{{name}}のオーナーです。指示、役割、スキル、見た目、話せる人と編集できる人、チャンネル、コンピューターを変更できます。それ以外は管理者だけが変更できます。",
-      "ownerKeeper": "あなたは{{name}}のオーナーです。指示、役割、スキル、見た目、話せる人と編集できる人、グループ会話、コンピューターを変更できます。それ以外は{{keeper}}だけが変更できます。",
-      "ownerPersonal": "あなたは{{name}}のオーナーです。指示、役割、スキル、見た目、話せる人と編集できる人、グループ会話、コンピューターを変更できます。それ以外はここを管理している人だけが変更できます。",
+      "owner": "あなたは{{name}}のオーナーです。指示、役割、スキル、見た目、編集できる人、チャンネル、コンピューターを変更できます。それ以外は管理者だけが変更できます。",
+      "ownerKeeper": "あなたは{{name}}のオーナーです。指示、役割、スキル、見た目、編集できる人、グループ会話、コンピューターを変更できます。それ以外は{{keeper}}だけが変更できます。",
+      "ownerPersonal": "あなたは{{name}}のオーナーです。指示、役割、スキル、見た目、編集できる人、グループ会話、コンピューターを変更できます。それ以外はここを管理している人だけが変更できます。",
       "ownerAccess": "アクセスとリポジトリの付与・削除ができるのは管理者だけです。",
       "ownerAccessKeeper": "アクセスとリポジトリの付与・削除ができるのは{{keeper}}だけです。",
       "ownerAccessPersonal": "アクセスとリポジトリの付与・削除ができるのはここを管理している人だけです。"
@@ -11381,7 +11303,6 @@
       "brain": "考えるAI",
       "budget": "予算",
       "owner": "オーナー",
-      "audience": "話せる人",
       "editors": "編集できる人",
       "channels": "チャンネル",
       "computer": "コンピューター",
@@ -11677,27 +11598,6 @@
       "okNone": "ダイレクトチャットのみ",
       "okOne": "{{channel}}に参加",
       "ok_other": "{{count}}個のチャンネルに参加"
-    },
-    "who": {
-      "todo": "{{org}}の全員と話す",
-      "todoPersonal": "ここにいる全員と話す",
-      "todoDesc": "誰でも私を呼べます。",
-      "todoPlan": "あなただけと話す",
-      "todoPlanDesc": "あなたのプランは個人用です。",
-      "doneEveryone": "{{org}}の全員と話します",
-      "doneEveryonePersonal": "ここにいる全員と話します",
-      "doneYou": "あなただけと話します",
-      "doneOwner": "{{name}}さんだけと話します",
-      "donePeople": "選んだ人たちと話します",
-      "title": "{{name}}と話せる人",
-      "title_female": "{{name}}と話せる人",
-      "people": "人と役割",
-      "add": "人を選択",
-      "addMore": "ほかの人を追加",
-      "you": "あなた",
-      "youCap": "あなた",
-      "ownerHelp": "承認のリクエストとアラートが届きます。",
-      "ownerHelp_female": "承認のリクエストとアラートが届きます。"
     },
     "how": {
       "todo": "仕事のやり方を見る",
@@ -12097,8 +11997,6 @@
     "price": "100万トークンあたりUS$ {{input}} / {{output}}",
     "plans": "プランで、コンピューター上で",
     "plansHelp": "コンピューターを接続した人のサブスクリプションでClaude CodeまたはCodexを使います。キーは不要です。",
-    "planOnlyOwner": "プランを使う場合、{{name}}は最初{{owner}}にだけ返信します。{{name}}のページで、ほかの人にも返信するかを{{owner}}が選べます。",
-    "planOnlyOwner_female": "プランを使う場合、{{name}}は最初{{owner}}にだけ返信します。{{name}}のページで、ほかの人にも返信するかを{{owner}}が選べます。",
     "partly": "{{name}}の準備はできましたが、選んだ内容の一部が保存されませんでした。{{reason}}",
     "planNotSaved": "{{name}}の準備はできましたが、今は{{brain}}を設定できませんでした。{{name}}のページの「考えるAI」でもう一度選んでください。",
     "lastSetup": "前回の選択で始めます: {{setup}}。",
@@ -12380,8 +12278,6 @@
       "more": "さらに {{count}} 件表示",
       "find": "人とエージェントを検索"
     },
-    "agentsOnlyYou": "あなたのエージェントは、あなたにだけ返信します。",
-    "agentsOnlyYouHint": "プランがあれば、エージェントのページでほかの人にも返信できるよう設定できます。",
     "filters": "人を絞り込む",
     "rolesOf": "{{name}}のロール",
     "rolesAdd": "ロールを追加",
@@ -12655,7 +12551,7 @@
     "channelsHint": "その人が最初から入る場所です。ロールのチャンネルはチェック済みです。",
     "channelsHintPersonal": "その人が最初から入る場所です。",
     "agents": "エージェント",
-    "agentsHint": "その人と一緒に働く相手です。リストの一番上に表示されます。制限のあるエージェントもその人に応答するようになります。",
+    "agentsHint": "その人と一緒に働く相手です。リストの一番上に表示されます。",
     "addChannel": "チャンネルを追加…",
     "addChannelPersonal": "会話を追加…",
     "addAgent": "エージェントを追加…",
@@ -12670,16 +12566,8 @@
     "groupRole_other": "ロール「{{roles}}」から",
     "agent": {
       "byRole": "ロール「{{role}}」経由",
-      "opens": "制限あり · あなたが許可できます",
-      "locked": "制限あり · {{name}}さんだけが許可できます",
-      "lockedNoOwner": "制限あり · 管理者だけが許可できます",
-      "mailbox": "{{names}}さんのメールを読みます",
-      "mailboxHint": "より多くの人に開くと、このアクセスはなくなります。エージェントのページで決めてください。",
-      "plan": "{{name}}さんにだけ応答します",
-      "planMine": "あなたにだけ応答します",
       "rightHand": "全員に{{name}}がいます"
     },
-    "opens_other": "{{names}}は、この招待で参加した人にも応答するようになります。",
     "noTalk": "このロールでは、エージェントと会話できません。",
     "admin": "{{role}}があると、すべてのエージェントが見えます。",
     "offline": "サーバーに接続できませんでした。何も送信されていません。",
@@ -14569,10 +14457,6 @@
       "tokens": "プランのトークン: {{tokens}}",
       "cost": "API: {{cost}}"
     },
-    "reachWarning": {
-      "blocked": "このルーティンは<b>{{name}}</b>を呼べません。呼べるのは担当者だけです。ルーティンのそれ以外の部分は通常どおり実行されます。",
-      "blocked_female": "このルーティンは<b>{{name}}</b>を呼べません。呼べるのは担当者だけです。ルーティンのそれ以外の部分は通常どおり実行されます。"
-    },
     "report": {
       "always": "毎回",
       "when_new": "新しい情報があるときだけ",
@@ -15333,37 +15217,13 @@
     }
   },
   "audience": {
-    "section": "話せる人",
-    "title": "{{name}}と話せる人",
-    "notListed": "リストにない人には返信しません。",
-    "agentsToo": "これはエージェントにも適用されます。",
-    "peopleOnly": "これは人にだけ適用されます。",
-    "consultable": "他のエージェントが{{name}}に相談できる",
-    "consultableHint": "リストにない人については、依頼したエージェントにだけ返信し、本人には直接返信しません。重要な操作には、引き続き担当者の承認が必要です。",
-    "consultableHint_female": "リストにない人については、依頼したエージェントにだけ返信し、本人には直接返信しません。重要な操作には、引き続き担当者の承認が必要です。",
-    "agents": {
-      "consulted": "これは人にだけ適用されます。リストにない人のために、他のエージェントは引き続き{{name}}に相談できます。",
-      "blocked": "これはエージェントにも適用されます。リストにない人のために{{name}}に連絡できるエージェントはいません。",
-      "plan": "これはエージェントにも適用されます。{{name}}は担当者本人だけが使えるAIプランで動いているため、リストにない人のために{{name}}に連絡できるエージェントはいません。"
-    },
     "mode": {
       "everyone": "ワークスペースの全員",
       "people": "一部の人またはロールのみ",
-      "owner": "オーナーのみ",
-      "everyonePersonal": "ここにいる全員",
-      "peoplePersonal": "一部の人のみ"
-    },
-    "modeText": {
-      "everyone": "ワークスペースの誰でも{{name}}を呼べます。",
-      "people": "{{name}}と話せる人とロールを選んでください。",
-      "owner": "{{name}}と話せるのは{{owner}}だけです。一覧で{{name}}が見えるのは、{{owner}}、管理者、編集できる人だけです。",
-      "noOwner": "このオプションを使うにはオーナーを設定してください。",
-      "everyonePersonal": "ここにいる誰でも{{name}}を呼べます。",
-      "peoplePersonal": "{{name}}と話せる人を選んでください。"
+      "owner": "オーナーのみ"
     },
     "people": "人",
     "roles": "ロール",
-    "rolesHint": "そのロールを持つ人は誰でも話せます。あとからロールを得た人も含みます。",
     "roleMembers_other": "{{count}}人",
     "picked": "選択済み",
     "ownerAlways": "{{name}}はオーナーなので常に話せます。",
@@ -15373,26 +15233,10 @@
     "searchPeople": "人を検索",
     "noMatch": "その名前のロールや人はいません。",
     "noMatchPeople": "その名前の人はいません。",
-    "pickSomeone": "少なくとも1人または1つのロールを選んでください。",
-    "chip": {
-      "owner": "個人用",
-      "people": "制限付き",
-      "ownerPersonal": "あなただけ"
-    },
     "summary": {
-      "everyone": "ワークスペースの全員",
-      "everyonePersonal": "ここにいる全員",
-      "owner": "{{name}}のみ",
-      "nobody": "今のところ誰もいません",
-      "someone": "一部の人",
       "people": "{{names}}",
       "many": "{{names}}ほか{{count}}件",
       "manyPeople_other": "{{names}}ほか{{count}}人"
-    },
-    "notice": {
-      "only": "{{name}}は{{names}}にだけ返信します。",
-      "some": "{{name}}は一部の人にだけ返信します。",
-      "nobody": "{{name}}は現在誰にも返信していません。"
     }
   },
   "editors": {
@@ -19510,7 +19354,7 @@
     },
     "agent": {
       "ownerOrAdmin": "これができるのは、エージェントのオーナーか管理者だけです。",
-      "detailsHidden": "仕組みを見られるのは、{{agentName}} と話す人だけです。",
+      "detailsHidden": "仕組みを見られるのは、{{agentName}} の担当者だけです。",
       "brainNotAllowed": "エージェントのAIを選べるのは、管理者かエージェントのオーナーだけです。",
       "undoForbidden": "元に戻せるのは、エージェントが作業した相手、そのオーナー、または管理者だけです。",
       "undoSkillsAdmins": "スキルの変更を元に戻したりやり直したりできるのは、エージェントを編集できる人だけです。"
@@ -28128,7 +27972,7 @@
       "description": "スタイルを選ぶと、エージェントの名前と役割から肖像を作ります。そのあと動きをつけます。Doug Walletのクレジットで支払います。",
       "off": "クレジットでの生成は使えません。",
       "portrait": "肖像",
-      "noModel": "Muse Images 1.0は今は使えません。",
+      "noModel": "Muse Imagesは今は使えません。",
       "style": "スタイル",
       "styles": {
         "realistic": "リアル",

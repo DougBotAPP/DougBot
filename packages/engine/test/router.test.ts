@@ -28,7 +28,7 @@ import {
   scoresOf,
   selectAgents,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, mutedOwner, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(() => f?.close());
@@ -1176,11 +1176,13 @@ describe("a person alone with the team (R2, ADR 0137)", () => {
 
   test("never an agent the person can't talk to, however well it scores", async () => {
     const { theo, ada } = await team();
-    await f.db
-      .update(schema.agents)
-      .set({ ownerUserId: null, audienceMode: "owner" })
-      .where(eq(schema.agents.id, ada.id));
-    const greeting = await post("bom dia!");
+    // Lia, alone here: her roles talk to no agent, and Theo is her own.
+    const lia = await mutedOwner(f, "lia");
+    await f.db.update(schema.agents).set({ ownerUserId: lia.id }).where(eq(schema.agents.id, theo.id));
+    await f.db.delete(schema.channelMembers).where(eq(schema.channelMembers.userId, f.owner.id));
+    const greeting = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, lia.id, f.org.id, f.general.id, {
+      body: "bom dia!",
+    });
     const result = await route(scored({ ada: 0.9, theo: 0.3 }, greet), greeting.id);
     expect(result).toMatchObject({ selected: [theo.id], decidedBy: ALONE });
   });

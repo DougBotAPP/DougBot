@@ -37,7 +37,60 @@ export interface VideoTemplate {
     waveformCut: boolean;
   };
   defaults: { fps: number; resolution: string; targetLufs: number; truePeakDbtp: number };
+  /** How the camera may move in this style (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md). */
+  cameraPolicy: CameraPolicy;
 }
+
+/**
+ * The camera's limits for a style, read by the editor before it plans the cut and checked after the render. A scale
+ * change is a punch-in (or a push) over the same shot; a person talking to the camera keeps one framing unless the
+ * story or the reference asks for more.
+ */
+export interface CameraPolicy {
+  /** Whether scale changes are part of the style when nobody asked for them. */
+  zoomByDefault: boolean;
+  /** Whether cuts may alternate two scales by themselves (1.00 then 1.12 then 1.00 on every pause). */
+  allowAlternatingZoom: boolean;
+  /** The most scale changes in one minute of the final video. */
+  maxPunchesPerMin: number;
+  /** The least time between two scale changes. */
+  minPunchSpacingMs: number;
+  /** The largest scale over the shot's full frame (1 is the frame as shot). */
+  maxScale: number;
+  /** The shortest a B-roll or an insert stays on screen. */
+  minInsertMs: number;
+  /** The shortest a return to the speaker's face lasts between two inserts. */
+  minFaceReturnMs: number;
+  /** Whether a B-roll clip may be used only once in a video. */
+  deduplicateBroll: boolean;
+}
+
+/** No style goes past this scale, whatever it asks for. */
+export const CAMERA_SCALE_CEILING = 1.3;
+
+/** Someone talking to the camera: one framing, a scale change only with intent, never two alternating by themselves. */
+const TALKING_HEAD: CameraPolicy = {
+  zoomByDefault: false,
+  allowAlternatingZoom: false,
+  maxPunchesPerMin: 2,
+  minPunchSpacingMs: 4000,
+  maxScale: 1.16,
+  minInsertMs: 800,
+  minFaceReturnMs: 1000,
+  deduplicateBroll: true,
+};
+/** Calm styles (a testimonial, paper, a split screen): the camera drifts at most, never punches. */
+const CALM: CameraPolicy = { ...TALKING_HEAD, maxPunchesPerMin: 0, maxScale: 1.1 };
+/** A product on screen and no face: pushes into the interface, still with room between them. */
+const PRODUCT: CameraPolicy = { ...TALKING_HEAD, maxScale: CAMERA_SCALE_CEILING };
+/** Kinetic type with nobody on screen: scale and whips are the style itself. */
+const KINETIC: CameraPolicy = {
+  ...TALKING_HEAD,
+  zoomByDefault: true,
+  maxPunchesPerMin: 6,
+  minPunchSpacingMs: 2500,
+  maxScale: CAMERA_SCALE_CEILING,
+};
 
 const VERTICAL = { fps: 30, resolution: "1080x1920", targetLufs: -14, truePeakDbtp: -1 } as const;
 const WIDE = { fps: 30, resolution: "1920x1080", targetLufs: -14, truePeakDbtp: -1 } as const;
@@ -70,24 +123,25 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       waveformCut: true,
     },
     defaults: VERTICAL,
+    cameraPolicy: TALKING_HEAD,
   },
   {
     id: "corte-live-viral",
     pt: {
       name: "Cortes de Live e Podcast",
-      summary: "Os melhores trechos com gancho forte, legenda palavra a palavra e zoom no ritmo.",
+      summary: "Os melhores trechos com gancho forte, legenda por frase e corte cravado na onda.",
       bestFor: "Lives, podcasts e entrevistas longas que viram shorts",
     },
     en: {
       name: "Live & Podcast Cuts",
-      summary: "The best stretches with a strong hook, word by word captions and zooms on the beat.",
+      summary: "The best stretches with a strong hook, phrase by phrase captions and cuts set on the waveform.",
       bestFor: "Lives, podcasts and long interviews turned into shorts",
     },
     aspect: "9:16",
     durationPreviewSec: 5,
     previewUrl: preview("corte-live-viral"),
     skillSlug: "cortes-de-live",
-    tags: ["Corte por onda", "Gancho", "Zoom dinâmico", "SFX"],
+    tags: ["Corte por onda", "Gancho", "Legenda por frase", "SFX"],
     techniques: {
       speedRamp: false,
       smooth: false,
@@ -97,6 +151,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       waveformCut: true,
     },
     defaults: VERTICAL,
+    cameraPolicy: TALKING_HEAD,
   },
   {
     id: "edicao-3d-cinema",
@@ -124,6 +179,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       waveformCut: false,
     },
     defaults: VERTICAL,
+    cameraPolicy: TALKING_HEAD,
   },
   {
     id: "tela-dividida-motion",
@@ -151,6 +207,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       waveformCut: true,
     },
     defaults: VERTICAL,
+    cameraPolicy: CALM,
   },
   {
     id: "motion-kinetic-type",
@@ -178,6 +235,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       waveformCut: false,
     },
     defaults: WIDE,
+    cameraPolicy: KINETIC,
   },
   {
     id: "editorial-papel",
@@ -205,6 +263,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       waveformCut: false,
     },
     defaults: VERTICAL,
+    cameraPolicy: CALM,
   },
   {
     id: "promo-lancamento",
@@ -232,6 +291,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       waveformCut: false,
     },
     defaults: WIDE,
+    cameraPolicy: PRODUCT,
   },
   {
     id: "depoimento-historia",
@@ -259,6 +319,7 @@ export const VIDEO_TEMPLATES: readonly VideoTemplate[] = [
       waveformCut: true,
     },
     defaults: WIDE,
+    cameraPolicy: CALM,
   },
 ];
 

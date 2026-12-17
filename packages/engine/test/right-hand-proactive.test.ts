@@ -47,7 +47,7 @@ import {
 } from "../src";
 import { approvalsDigestLane } from "../src/approvals-digest";
 import { teamWatchLane } from "../src/team-watch";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -495,11 +495,8 @@ describe("what it says", () => {
     const lodi = await lodiOf(f);
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     expect((await lodiFor(f.db, f.org.id, bia.id))?.id).toBe(lodi.id);
-    // Only its owner's roles may talk to it: a member outside them hears nothing.
-    await f.db
-      .update(schema.agents)
-      .set({ audienceMode: "owner", ownerUserId: f.owner.id })
-      .where(eq(schema.agents.id, lodi.id));
+    // A member whose roles talk to no agent hears nothing.
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     expect(await lodiFor(f.db, f.org.id, bia.id)).toBeNull();
     expect(await post(f, bia.id)).toBeNull();
     expect(await lodiFor(f.db, f.org.id)).not.toBeNull();

@@ -116,7 +116,6 @@ import type {
   Agent,
   AgentAccess,
   AgentAction,
-  AgentAudience,
   AgentBrain,
   AgentBrainInput,
   AgentBrowserSettings,
@@ -286,7 +285,6 @@ import type {
   FeedbackOffer,
   FileConversationRef,
   FixedIp,
-  ForeignMailbox,
   FormerAgent,
   GifKey,
   GifPage,
@@ -1557,7 +1555,7 @@ export interface ApiClient {
     removeAgentPhoto(orgId: string, agentId: string): Promise<void>;
     /** Its picture studio (docs/adr/doug-0167-animated-agent-pictures.md): who edits its look. */
     pictures(orgId: string, agentId: string): Promise<AgentPictureStudio>;
-    /** A portrait in a look, drawn from the agent's name and role on Muse Images 1.0, paid from the wallet. */
+    /** A portrait in a look, drawn from the agent's name and role on Muse Images, paid from the wallet. */
     drawPortrait(
       orgId: string,
       agentId: string,
@@ -1639,8 +1637,6 @@ export interface ApiClient {
     confirmSetup(orgId: string, agentId: string, step: SetupStep): Promise<Agent>;
     /** Closes its checklist for good (ADR 0155 §2, addendum 2026-12-08): the card never shows again. */
     closeSetup(orgId: string, agentId: string): Promise<Agent>;
-    /** The mailboxes saving `audience` would take from it (others gave them), taking nothing: ask before widening. */
-    mailLoss(orgId: string, agentId: string, audience: AgentAudience): Promise<ForeignMailbox[]>;
     archive(orgId: string, agentId: string): Promise<void>;
     /** An archived agent back in the team (who manages agents); never a deleted one. */
     unarchive(orgId: string, agentId: string): Promise<void>;

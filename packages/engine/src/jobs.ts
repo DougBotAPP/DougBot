@@ -847,20 +847,11 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
               ? await dispatchMentions(deps.db, input, { maxHops: deps.maxHops, onlyAgentIds: allowed })
               : { runs: [] };
             const dropped = "dropped" in res ? (res.dropped ?? []) : [];
-            // A member its mention didn't reach hears it as a note, or the people here read why not.
-            const reach = await settleReach(deps, message, {
+            // The people here read why a member its mention named wasn't reached.
+            await settleReach(deps, message, {
               blocked: [...dropped.filter((d) => d.reason === "audience").map((d) => d.agentId), ...refused],
             });
-            // A member consulted by note instead (it takes consultations) was reached: no "wasn't woken" notice.
-            const consulted = new Set(reach.filter((e) => e.consultationId).map((e) => e.agentId));
-            const noAi = new Set(reach.filter((e) => e.noAi).map((e) => e.agentId));
-            await reportDroppedMentions(
-              { db: deps.db, pubsub: deps.pubsub },
-              message,
-              dropped
-                .filter((d) => !consulted.has(d.agentId))
-                .map((d) => (noAi.has(d.agentId) ? { ...d, noAi: true } : d)),
-            );
+            await reportDroppedMentions({ db: deps.db, pubsub: deps.pubsub }, message, dropped);
             await publishRouted(deps.pubsub, message, {
               strategy: "mention",
               seenBy: message.mentionedAgentIds,

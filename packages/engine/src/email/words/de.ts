@@ -524,8 +524,8 @@ export const words: EmailWords = {
     everyone: "Alle im Workspace",
     onlyYou: "Nur du",
     you: "Du",
-    note: "Zum Rückgängigmachen ändere Wer schreiben darf auf der Seite des Agenten.",
-    button: "Ansehen, wer schreiben darf",
+    note: "Zum Rückgängigmachen ändere es auf der Seite des Agenten.",
+    button: "Seite des Agenten öffnen",
     why: (org) =>
       `Du erhältst diese E-Mail, weil einer deiner Agenten in ${org} mit deinem Abo denkt und jemand anderes geändert hat, wer mit ihm sprechen darf.`,
     personal: {

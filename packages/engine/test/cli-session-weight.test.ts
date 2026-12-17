@@ -315,8 +315,12 @@ const CEILING = {
   // WhatsApp rules' new sentence on instructions and the team (330) add 733: 26.769 in CI on 2026-12-12; 27.100 keeps 331.
   // The line on where a client's strategy is kept (docs/adr/doug-0173-strategy-in-force.md, 107), its two tools behind
   // the search: 15.180 measured on 2026-12-15; 15.200 keeps 20.
-  agent: { system: 15_200, tools: 30_800 },
-  noComputer: { tools: 24_100 },
-  browser: { tools: 35_100 },
-  doug: { system: 27_100, tools: 30_800 },
+  // Who each person here is (docs/adr/doug-0201-agents-answer-the-whole-team.md, 267 with one person): 15.347 measured
+  // on 2026-12-17; 15.400 keeps 53.
+  // Direct tool promotion for `read_skill_file`, `run_skill_script`, and `import_file` adds ~2.05k on computer/browser
+  // runs and ~0.41k without a computer.
+  agent: { system: 15_600, tools: 33_500 },
+  noComputer: { tools: 25_000 },
+  browser: { tools: 37_700 },
+  doug: { system: 27_100, tools: 33_500 },
 };

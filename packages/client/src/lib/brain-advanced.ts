@@ -6,9 +6,8 @@ import { isAuto } from "./providers";
 
 /*
  * "Configuração avançada" of an agent's AI (ADR 0086), the same on the web (a dialog over "Quem pensa") and the
- * phone (a screen from "Pensa com"): how it thinks (effort, context window) and who it answers ("Atende outras
- * pessoas", answering through the API while its computer is away). Its row names what is inside, a save says what
- * differs from the defaults.
+ * phone (a screen from "Pensa com"): how it thinks (effort, context window) and answering through the API while its
+ * computer is away. Its row names what is inside, a save says what differs from the defaults.
  */
 
 /** The effort levels the apps offer (a stored `xhigh` shows as high). */
@@ -43,18 +42,15 @@ export interface Advanced {
   /** Always `standard` where Velocidade doesn't show (`viewSpeedFits`). */
   speed: BrainSpeed;
   contextTokens: ContextLimit | null;
-  /** "Atende outras pessoas" off. */
-  onlyOwner: boolean;
   /** "Só esta conta" (ADR 0041 §6); absent where the agent's account never moves on. */
   accountPinned?: boolean;
 }
 
-/** A new agent's: medium effort, its model's window, its owner only on a plan (ADR 0059 §5). */
+/** A new agent's: medium effort, its model's window. */
 export const ADVANCED_DEFAULTS: Advanced = {
   effort: "medium",
   speed: "standard",
   contextTokens: null,
-  onlyOwner: true,
 };
 
 /**
@@ -72,7 +68,7 @@ export const isAdvancedDefault = (kind: BrainKind, now: Advanced) =>
 
 type AdvancedOf = { kind: BrainKind; autoModel: boolean; now: Advanced };
 
-/** The row's line: what the dialog holds ("Esforço, janela de contexto e quem atende"), the effort only with a fixed model. */
+/** The row's line: what the dialog holds ("Esforço e janela de contexto"), the effort only with a fixed model. */
 export function advancedContents(
   t: TFunction,
   o: Pick<AdvancedOf, "kind" | "autoModel"> & { speed?: boolean },
@@ -104,7 +100,6 @@ export function advancedParts(t: TFunction, _language: string, o: AdvancedOf): s
       : null,
     computer && now.speed === "fast" ? t("agentPage.work.brain.advanced.speed") : null,
     now.contextTokens ? t("agentPage.work.brain.advanced.context", { size: contextSize(now.contextTokens) }) : null,
-    computer && !now.onlyOwner ? t("agentPage.work.brain.advanced.sharing") : null,
     computer && now.accountPinned ? t("agentPage.work.brain.pinned") : null,
   ].filter((p): p is string => p !== null);
 }

@@ -292,6 +292,8 @@ export function heldByPersonRuleSkill(quotes: readonly string[], skillBodies: re
 
 export interface SkillUpdateVerdictInput {
   houseSkill: boolean;
+  /** True when updating only a house skill's workspace overlay (`skills.body`), never its house files/scripts. */
+  houseOverlay?: boolean;
   origin: "person" | "agent" | string;
   isOwnAgentSkill: boolean;
   locked: boolean;
@@ -323,7 +325,7 @@ const REVIEW_OWN_ONLY_MSG =
  * Respects house/locked guards, `editsAgent`, `ownTyped` (`ownWords`), `manage_agents`, personal skills, and trust.
  */
 export function skillUpdateVerdict(input: SkillUpdateVerdictInput): SkillUpdateVerdict {
-  if (input.houseSkill) {
+  if (input.houseSkill && !input.houseOverlay) {
     return { decision: "refuse", kind: "forbidden", message: "House skills can't be modified by agents." };
   }
   if (input.origin === "agent" && !input.isOwnAgentSkill) {

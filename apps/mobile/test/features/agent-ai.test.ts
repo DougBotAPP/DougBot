@@ -3,10 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentBrain, Credential, MachineAccount, PlanUsage } from "@dougbot/client";
 import { accountTitle, ownSignInTitle } from "@dougbot/client/lib/ai-accounts";
-import { setupPlanQuestion } from "@dougbot/client/lib/audience";
-import { CURSOR_KEY_PLAN, geminiPersonal, planOf, planReplies, signInKey } from "@dougbot/client/lib/plans";
+import { CURSOR_KEY_PLAN, geminiPersonal, planOf, signInKey } from "@dougbot/client/lib/plans";
 import { markOf } from "@dougbot/ui/brand/marks";
-import type { TFunction } from "i18next";
 import {
   accountInput,
   accountKindOf,
@@ -124,82 +122,13 @@ describe("the agent's AI", () => {
     expect(takenFrom(account("a", { usedBy: ["Infra"], shared: true }), "Dev")).toEqual([]);
   });
 
-  test("the line under Atende outras pessoas follows the switch: its key by state, for one agent or all of them", () => {
-    const keyOf = ((key: string) => key) as unknown as TFunction;
-    const line = (on: boolean, agent: string | null) => planReplies(keyOf, { on, agent, brain: "claude_code" }).line;
-    expect([line(false, "Ada"), line(true, "Ada"), line(false, null), line(true, null)]).toEqual([
-      "aiAccounts.share.line.off",
-      "aiAccounts.share.line.on",
-      "aiAccounts.share.line.offAll",
-      "aiAccounts.share.line.onAll",
-    ]);
-  });
-
-  test("its words: whom the agent answers in each state and on which plan, the plan's terms behind the ⓘ", async () => {
-    const en = await translator("en");
+  test("a personal Gemini plan has Google's warning, said plainly; a seat has none", async () => {
     const pt = await translator("pt-BR");
-    const says = (t: TFunction, on: boolean, over: Partial<Parameters<typeof planReplies>[1]> = {}) =>
-      planReplies(t, { on, agent: "Ada", brain: "claude_code", plan: "max", ...over });
-    expect(says(en, false)).toEqual({
-      line: "Ada answers only you, on your Claude plan.",
-      about: "About the plan's terms",
-      text: "Claude plans are for personal use. Letting other people use yours is a gray area in Claude's terms.",
-    });
-    expect(says(en, true).line).toBe("Ada answers anyone who can talk to her, on your Claude plan.");
-    expect(says(pt, false)).toEqual({
-      line: "A Ada só atende você, pelo seu plano do Claude.",
-      about: "Sobre os termos do plano",
-      text: "Os planos do Claude são para uso pessoal. Deixar outras pessoas usarem o seu é uma zona cinzenta nos termos do Claude.",
-    });
-    expect(says(pt, true).line).toBe("A Ada atende quem pode falar com ela, pelo seu plano do Claude.");
-    // A Grok plan (ADR 0142): the same note, in Grok's name.
-    expect(says(en, false, { brain: "grok", plan: null })).toEqual({
-      line: "Ada answers only you, on your Grok plan.",
-      about: "About the plan's terms",
-      text: "Grok plans are for personal use. Letting other people use yours is a gray area in Grok's terms.",
-    });
-    expect(says(pt, false, { brain: "grok", plan: null }).text).toBe(
-      "Os planos do Grok são para uso pessoal. Deixar outras pessoas usarem o seu é uma zona cinzenta nos termos do Grok.",
-    );
-    // A Gemini Enterprise seat (ADR 0143): a seat's usual words; a personal plan has Google's warning, said plainly.
-    expect(says(en, false, { brain: "antigravity", plan: "enterprise" }).line).toBe(
-      "Ada answers only you, on your Gemini seat.",
-    );
     expect(pt("connectAi.plan.gemini.warning")).toBe(
       "O Google diz que usar um plano pessoal do Gemini dentro de outros apps pode suspender a conta. Para não correr esse risco, use uma chave de API do Gemini ou o Gemini Enterprise.",
     );
     expect(geminiPersonal({ provider: "enterprise" })).toBe(false);
     expect(geminiPersonal(undefined)).toBe(true);
-    expect(says(pt, true, { agent: "Theo" }).line).toBe(
-      "O Theo atende quem pode falar com ele, pelo seu plano do Claude.",
-    );
-    // Every agent of a plan's panel.
-    expect([false, true].map((on) => says(en, on, { agent: null }).line)).toEqual([
-      "They answer only you, on your Claude plan.",
-      "They answer anyone who can talk to them, on your Claude plan.",
-    ]);
-    expect([false, true].map((on) => says(pt, on, { agent: null }).line)).toEqual([
-      "Só atendem você, pelo seu plano do Claude.",
-      "Atendem quem pode falar com eles, pelo seu plano do Claude.",
-    ]);
-    // ChatGPT's plan, a seat, a coding plan by its name in its maker's words.
-    expect(says(en, false, { brain: "codex", plan: null }).line).toBe("Ada answers only you, on your ChatGPT plan.");
-    expect(says(en, false, { plan: "Team" })).toMatchObject({
-      line: "Ada answers only you, on your Claude seat.",
-      text: "Each Claude seat is for one person. Letting other people use yours is a gray area in Claude's terms.",
-    });
-    expect(says(pt, false, { plan: "team" }).line).toBe("A Ada só atende você, pelo seu assento do Claude.");
-    const glm = planOf("zai");
-    expect(says(en, true, { coding: glm })).toMatchObject({
-      line: "Ada answers anyone who can talk to her, on your GLM Coding plan.",
-      text: "Z.ai says the plan is for its subscriber only. Letting other people use yours is a gray area in Z.ai's terms.",
-    });
-    expect(says(pt, false, { coding: glm }).line).toBe("A Ada só atende você, pelo seu plano GLM Coding.");
-    // The phone's header over it.
-    expect([en("mobile.ai.audience", { context: "female" }), pt("mobile.ai.audience", { context: "female" })]).toEqual([
-      "Who she answers",
-      "Quem ela atende",
-    ]);
   });
 
   test("Conectar uma IA opens under the team's scene", async () => {
@@ -243,39 +172,23 @@ describe("the agent's AI", () => {
     expect(usage).toContain("data.accounts.length === 0 && hold ?");
   });
 
-  test("the agent's AI and a plan's page draw the same switch, line and ⓘ, and nothing asks to accept the terms", async () => {
-    // The screens are components the tests can't render: what they wire in, as text.
+  test("neither the agent's AI nor a plan's page asks whom the agent answers, nor to accept the terms", async () => {
+    // Every agent answers the whole team (docs/adr/doug-0201-agents-answer-the-whole-team.md); whose plan serves whom is
+    // the account's own "Quem usa". The screens are components the tests can't render: what they wire in, as text.
     const read = (file: string) => Bun.file(new URL(`../../src/features/ai/${file}`, import.meta.url).pathname).text();
-    // The agent's switch is in its advanced settings (ADR 0086).
-    const [screen, connect, parts] = await Promise.all([
-      read("AgentAdvancedScreen.tsx"),
-      read("ConnectAiSteps.tsx"),
-      read("parts.tsx"),
-    ]);
-    for (const source of [screen, connect]) {
-      expect(source).toMatch(/import \{[^}]*\bPlanReplies\b[^}]*\} from "\.\/parts"/);
-      expect(source).toContain("<PlanReplies");
-      expect(source).not.toMatch(/acceptPlanTerms|share\.title|share\.accept|connectAi\.onlyYou|own\.note/);
-    }
-    // One switch, its line under it saying what its state does, with the ⓘ, the plan's words behind it.
-    expect(parts).toContain('label={t("aiAccounts.share.switch")}');
-    expect(parts).toContain("planReplies(t, { on, agent, owner, brain, plan, coding })");
-    expect(parts).toMatch(
-      /<InfoHint\s+name=\{t\("common\.about", \{ label: t\("aiAccounts\.share\.terms\.about"\) \}\)\}\s+text=\{says\.text\}[^>]*>\s*<Text[^>]*>\s*\{says\.line\}/,
-    );
-    // The line names the agent.
-    expect(screen).toMatch(/<PlanReplies\s+agent=\{name\}/);
-    expect(connect).toMatch(/<PlanReplies\s+agent=\{done\?\.agent \?\? agent\?\.name \?\? ""\}/);
-    // An admin who isn't the plan's owner gets the same switch, its line naming whose plan it is.
-    expect(screen).toContain("owner={view.canUsePlans ? undefined : ownerFirst}");
-    expect(screen).not.toContain("PlanRepliesOf");
-    // On a plan's page: under its steps or the account cards, and on the page that says it's done.
-    expect(connect).toContain("{steps || ownable ? repliesRow : null}");
-    expect(connect).toContain("<View style={styles.doneReplies}>{repliesRow}</View>");
-    // Both say the plan of what the agent thinks with, the computer's own sign-in's included (`signInPlan`).
-    expect(screen).toContain("plan={signInPlan(view, row, kind)}");
-    expect(connect).toContain("signInPlan(view, gates.row, kind)");
-    expect(connect).toContain("plan={replies.plan}");
+    for (const file of [
+      "AgentAdvancedScreen.tsx",
+      "ConnectAiSteps.tsx",
+      "AccountAssignment.tsx",
+      "parts.tsx",
+      "logic.ts",
+    ])
+      expect({
+        file,
+        says: /PlanReplies|planReplies|onlyOwner|narrowsAudience|aiAccounts\.share|acceptPlanTerms/.exec(
+          await read(file),
+        )?.[0],
+      }).toEqual({ file, says: undefined });
   });
 
   test("Claude's sign-in asks for no address: Claude's page picks the account, an account already there is offered", async () => {
@@ -950,8 +863,8 @@ describe("the agent's AI", () => {
   });
 
   test("Voltar ao padrão on an API key gives the effort back to the model, Automático too; nothing chosen saves none", () => {
-    const base = { effort: null, speed: "standard" as const, contextTokens: null, onlyOwner: true };
-    const key = { brain: "model" as const, onlyOwner: true };
+    const base = { effort: null, speed: "standard" as const, contextTokens: null };
+    const key = { brain: "model" as const };
     expect(advancedResetInput(key, { ...base, effort: "high", contextTokens: 400_000 }, false)).toEqual({
       contextTokens: null,
       effort: "auto",
@@ -959,7 +872,7 @@ describe("the agent's AI", () => {
     expect(advancedResetInput(key, { ...base, effort: "high" }, true)).toEqual({ contextTokens: null, effort: "auto" });
     expect(advancedResetInput(key, base, false)).toEqual({ contextTokens: null });
     // On a computer, Medium, its default; "Automático" keeps picking its own.
-    const plan = { brain: "claude_code" as const, onlyOwner: true };
+    const plan = { brain: "claude_code" as const };
     expect(advancedResetInput(plan, { ...base, effort: "high" }, false)).toEqual({
       contextTokens: null,
       effort: "medium",
@@ -972,25 +885,6 @@ describe("the agent's AI", () => {
       accountPinned: false,
     });
     expect(advancedResetInput(plan, { ...base, accountPinned: false }, true)).toEqual({ contextTokens: null });
-  });
-
-  test("Usar em outros agentes on other people's plans asks once before saving, naming every owner", async () => {
-    const t = await translator("pt-BR");
-    const claude = { kind: "claude_code" as const, provider: null };
-    expect(setupPlanQuestion(t, claude, [])).toBeNull();
-    expect(
-      setupPlanQuestion(t, claude, [
-        { agent: "Ada", owner: "João" },
-        { agent: "Atlas", owner: "João" },
-        { agent: "Lia", owner: "Bia" },
-      ]),
-    ).toEqual({
-      title: "Usar os planos de João e Bia?",
-      description: [
-        "As conversas com Ada e Atlas vão usar o plano do Claude de João e os limites dele. João vai receber um email avisando.",
-        "As conversas com Lia vão usar o plano do Claude de Bia e os limites dele. Bia vai receber um email avisando.",
-      ].join("\n"),
-    });
   });
 });
 

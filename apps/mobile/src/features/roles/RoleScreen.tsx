@@ -28,7 +28,7 @@ export function RoleScreen({ roleId }: { roleId: string }) {
 
 /**
  * A cargo (P3): its mark, name and glance on top, a lock note when it reads only, then its tabs as rows (Permissões,
- * Canais, Agentes, Pessoas, Nome, cor e ícone) and what can be done with it. Todos has no people, copy or delete.
+ * Canais, Pessoas, Nome, cor e ícone) and what can be done with it. Todos has no people, copy or delete.
  */
 function CargoPage({ role, people }: { role: OrgRole; people: Person[] }) {
   const { t, i18n } = useTranslation();
@@ -46,8 +46,7 @@ function CargoPage({ role, people }: { role: OrgRole; people: Person[] }) {
   const mine = !base && role.editable && holdsAll(org ?? { role: "member" }, role.permissions);
   const invites = !base && role.givable && can(org, "invite_people");
   const busy = create.isPending || remove.isPending;
-  const tab = (key: "permissions" | "channels" | "agents" | "people" | "look") => () =>
-    router.push(rolesHref.tab(key, role.id));
+  const tab = (key: "permissions" | "channels" | "people" | "look") => () => router.push(rolesHref.tab(key, role.id));
   const rows: { key: string; icon: IconName; label: string; value?: string; onPress: () => void }[] = [
     {
       key: "p",
@@ -63,7 +62,6 @@ function CargoPage({ role, people }: { role: OrgRole; people: Person[] }) {
       value: values.channels,
       onPress: tab("channels"),
     },
-    { key: "a", icon: "agent", label: t("mobile.roles.tabs.agents"), value: values.agents, onPress: tab("agents") },
     ...(base
       ? []
       : [

@@ -32,7 +32,7 @@ import {
   WELCOME_JOB,
   welcomeLane,
 } from "../src/right-hand-welcome";
-import { addUser, type Fixture, SECRET, setup } from "./fixtures";
+import { addUser, everyoneWithout, type Fixture, SECRET, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -249,13 +249,12 @@ describe("silence", () => {
     await org({ standing: "active", standingReason: null, deletionDueAt: new Date(Date.now() + 7 * DAY) });
     await greet(f, bia.id);
     await org({ deletionDueAt: null });
-    // Only its owner's roles may talk to it.
-    await f.db
-      .update(schema.agents)
-      .set({ audienceMode: "owner", ownerUserId: f.owner.id })
-      .where(eq(schema.agents.id, lodi.id));
+    // Her roles talk to no agent.
+    const noAgents = await f.db.select().from(schema.orgRoles).where(eq(schema.orgRoles.kind, "everyone"));
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     await greet(f, bia.id);
-    await f.db.update(schema.agents).set({ audienceMode: "everyone" }).where(eq(schema.agents.id, lodi.id));
+    for (const role of noAgents)
+      await f.db.update(schema.orgRoles).set({ permissions: role.permissions }).where(eq(schema.orgRoles.id, role.id));
     const caio = await join(f, "caio");
     await removeMember(f.db, f.owner.id, f.org.id, caio.id);
     await greet(f, caio.id);

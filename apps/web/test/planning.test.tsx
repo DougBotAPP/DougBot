@@ -370,11 +370,7 @@ describe("Issues (board and list)", () => {
     const ask = api.issues.askAgent;
     let refusals = 1;
     api.issues.askAgent = async (orgId, id, agentId) => {
-      if (refusals-- > 0)
-        throw new ApiError(403, "audience.only", "Ada only replies to Walter.", {
-          agentName: "Ada",
-          names: ["Walter"],
-        });
+      if (refusals-- > 0) throw new ApiError(403, "channel.agents_denied", "You don't call agents here.");
       return ask(orgId, id, agentId);
     };
     await go("issues", api);
@@ -387,7 +383,7 @@ describe("Issues (board and list)", () => {
     await settle(8);
     const toast = () => [...document.querySelectorAll<HTMLElement>(".ac-toast")].at(-1) as HTMLElement;
     expect(toast().textContent).toContain("Tarefa #133 criada, mas a Ada não começou.");
-    expect(toast().textContent).toContain("A Ada só responde a Walter.");
+    expect(toast().textContent).toContain("Você não pode chamar agentes neste canal");
     // It stays hers, waiting in A fazer.
     expect((await api.issues.get(ORG_ID, 133)).assignees).toEqual([{ type: "agent", id: ADA_ID }]);
     await click(within(toast()).getByRole("button", { name: "Pedir de novo" }));

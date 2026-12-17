@@ -477,7 +477,6 @@
       "mine": "내 에이전트 먼저",
       "working": "작업 중 먼저"
     },
-    "showAll": "나와 대화하지 않는 에이전트 표시",
     "showHidden": "숨긴 에이전트 보기 ({{count}})",
     "hide": "사이드바에서 숨기기",
     "unhide": "사이드바에 표시",
@@ -490,8 +489,6 @@
     "working_other": "{{count}}개 작업 중",
     "count_other": "에이전트 {{count}}개",
     "workingIn": "#{{channel}}에서 작업 중",
-    "talksOnly": "{{name}}와(과)만 대화",
-    "talksOnlyMore_other": "{{name}} 외 {{count}}명과만 대화",
     "changeGroup": "부서 옮기기",
     "newGroupWith": "{{name}}이(가) 있는 새 부서",
     "dmsEmpty": "사람과의 대화가 여기에 표시돼요."
@@ -1037,7 +1034,6 @@
       "rules": "규칙",
       "instructions": "지시",
       "none": "아직 없음",
-      "audience": "대화할 수 있는 사람",
       "owner": "담당자",
       "all": "모든 설정"
     }
@@ -1416,12 +1412,10 @@
     "portalRing": "{{pct}}% 승인됨"
   },
   "profile": {
-    "audience": "대화할 수 있는 사람",
     "cardLabel": "프로필",
     "roles": "역할",
     "memberSince": "워크스페이스 참여일",
     "messageTo": "{{name}}에게 보낼 메시지",
-    "audienceEdit": "편집",
     "nowIn": "지금 #{{channel}}에서",
     "more": "더 보기",
     "of": "{{name}}의 프로필",
@@ -1439,9 +1433,8 @@
     "budgetUsed": "이번 달 예산의 {{percent}} 사용",
     "spendLabel": "이번 달 사용한 예산",
     "former": "더 이상 이 워크스페이스에 없어요",
-    "askAccess": "접근 요청",
     "detailsHiddenTitle": "작동 방식",
-    "detailsHidden": "{{name}}의 지침, 도구, 메모리, 사용량은 {{name}}이(가) 답하는 사람, {{name}}을(를) 편집할 수 있는 사람, 담당자, 관리자만 볼 수 있습니다."
+    "detailsHidden": "{{name}}의 지침, 도구, 메모리, 사용량은 {{name}}을(를) 편집할 수 있는 사람, 담당자, 관리자만 볼 수 있습니다."
   },
   "aiAccounts": {
     "usage": {
@@ -1482,37 +1475,12 @@
       }
     },
     "share": {
-      "switch": "다른 사람에게도 답해요",
-      "switchAll": "다른 사람에게도 답하기",
-      "line": {
-        "off": "{{name}}은(는) 내 {{plan}}(으)로 나에게만 답해요.",
-        "on": "{{name}}은(는) 내 {{plan}}(으)로 대화할 수 있는 누구에게나 답해요.",
-        "on_female": "{{name}}은(는) 내 {{plan}}(으)로 대화할 수 있는 누구에게나 답해요.",
-        "offAll": "내 {{plan}}(으)로 나에게만 답해요.",
-        "onAll": "내 {{plan}}(으)로 대화할 수 있는 누구에게나 답해요."
-      },
-      "lineOf": {
-        "off": "{{name}}은(는) {{owner}}님의 {{plan}}(으)로 {{owner}}님에게만 답해요.",
-        "on": "{{name}}은(는) {{owner}}님의 {{plan}}(으)로 대화할 수 있는 누구에게나 답해요."
-      },
-      "plan": {
-        "own": "{{provider}} 요금제",
-        "seat": "{{provider}} 시트",
-        "coding": "{{label}} 요금제"
-      },
       "terms": {
         "about": "요금제 약관",
         "own": "{{provider}} 요금제는 개인용이에요. 다른 사람이 내 요금제를 쓰게 하는 건 {{provider}} 약관상 애매한 영역이에요.",
         "seat": "{{provider}} 시트는 한 사람용이에요. 다른 사람이 내 시트를 쓰게 하는 건 {{provider}} 약관상 애매한 영역이에요.",
         "other": "{{maker}}은(는) 요금제가 구독자 전용이라고 해요. 다른 사람이 내 요금제를 쓰게 하는 건 {{maker}} 약관상 애매한 영역이에요."
-      },
-      "savedEveryone": "이제 {{name}}은(는) 다른 사람에게도 답해요.",
-      "savedOwner": "이제 {{name}}은(는) 나에게만 답해요.",
-      "savedOwnerOf": "이제 {{name}}은(는) {{owner}}님에게만 답해요.",
-      "backOnApi": "{{name}}은(는) 다시 API를 쓰고 여전히 나에게만 답해요.",
-      "letEveryone": "{{name}}이(가) 모두에게 답하게 하기",
-      "letPeople": "{{name}}이(가) 다른 사람에게도 답하게 하기",
-      "pickPeople": "{{name}}은(는) 선택한 사람에게만 답하는데, 아직 선택한 사람이 없어요. 대화할 수 있는 사람에서 선택하세요."
+      }
     },
     "add": {
       "paste": "붙여넣기",
@@ -5916,8 +5884,6 @@
       "budget": "월 예산",
       "perMonth": "/월",
       "budgetHelp": "한도에 닿으면 다른 에이전트처럼 멈추고 알려 줘요.",
-      "audience": "사용할 수 있는 사람",
-      "audienceHelp": "대상이 아닌 사람에게는 사이드바에 {{name}}이(가) 보이지 않아요.",
       "lock": "{{name}}은(는) 보관하거나 삭제할 수 없어요.",
       "own": {
         "title": "{{name}}이(가) 스스로 하는 일",
@@ -6295,10 +6261,8 @@
     "reach": {
       "permissions_other": "권한 +{{count}}개",
       "channels_other": "채널 +{{count}}개",
-      "agents_other": "에이전트 +{{count}}개",
       "basePermissions_other": "권한 {{count}}개",
       "baseChannels_other": "채널 {{count}}개",
-      "baseAgents_other": "에이전트 {{count}}개",
       "owner": "언제나 모든 것을 할 수 있음",
       "admin": "모든 것을 할 수 있음",
       "none": "모든 사람이 할 수 있는 것만",
@@ -6311,7 +6275,6 @@
     "tabs": {
       "permissions": "권한",
       "channels": "채널",
-      "agents": "에이전트",
       "people": "사람"
     },
     "gone": "누군가 이 역할을 삭제했어요.",
@@ -6369,26 +6332,11 @@
       "unsee": "있던 사람은 남아요. 더 이상 볼 수 없게 되는 사람:"
     },
     "agents": {
-      "line": "{{name}}이(가) 있는 사람은 체크한 에이전트와 대화해요.",
-      "lineBase": "모든 사람이 체크한 에이전트와 대화해요.",
-      "hint": "사람에 관한 설정이에요. 각 에이전트가 하는 일은 해당 페이지에 있어요.",
-      "noTalk": "{{name}}만 있는 사람은 에이전트와 대화하지 않아요.",
-      "turnOnTalk": "에이전트와 대화 켜기",
       "search": "에이전트 검색",
-      "notYours": "{{name}}의 담당자인 {{owner}}님이나 에이전트를 편집하는 사람만 바꿀 수 있어요.",
-      "notYoursNoOwner": "에이전트를 편집하는 사람만 바꿀 수 있어요.",
-      "none": "아직 에이전트가 없어요.",
       "noMatch": "“{{q}}”와 일치하는 에이전트가 없어요."
-    },
-    "talks": {
-      "title": "{{name}}와(과) 대화하는 사람",
-      "some": "일부 역할과 사람만",
-      "ownerDesc": "{{name}}의 담당자",
-      "losing": "더 이상 {{agent}}와(과) 대화하지 않는 사람:"
     },
     "holders": {
       "agent": "{{name}}은(는) 에이전트예요. 에이전트에는 역할이 없어요.",
-      "seeAgents": "에이전트 보기",
       "removed": "{{person}}에게서 {{name}}을(를) 뺐어요",
       "undo": "실행 취소",
       "selfTitle": "나를 {{name}}에서 뺄까요?",
@@ -8640,15 +8588,7 @@
       "why": "{{name}}: {{why}}",
       "stayedHand": "{{name}}에게는 아직 나를 위한 AI가 없어요.",
       "again": "{{name}} 연결",
-      "againMany": "{{n}}개 연결",
-      "audience": {
-        "offAll": "내 구독이라서 나에게만 답해요.",
-        "onAll": "대화할 수 있는 사람 누구에게나 답해요.",
-        "off": "내 구독이라서 {{name}}은(는) 나에게만 답해요.",
-        "on": "{{name}}은(는) 대화할 수 있는 사람 누구에게나 답해요.",
-        "share": "팀에 공개",
-        "unshare": "나만"
-      }
+      "againMany": "{{n}}개 연결"
     },
     "billing": "플랜은 워크스페이스의 컴퓨터에 로그인하고, 그 컴퓨터는 활성 DougBot 요금제와 함께 제공돼요.",
     "billingWeb": "웹의 DougBot에서 하나를 선택하세요.",
@@ -9207,8 +9147,8 @@
     "noAi_female": "<b>{{name}}</b>에게 넘기지 못했어요. {{place}}에 없고 아직 연결된 AI가 없어요",
     "inChannel": "#{{name}}",
     "inHere": "이 대화",
-    "blocked": "<b>{{name}}</b>을(를) 부르지 못했어요. 담당자만 부를 수 있어요",
-    "blocked_female": "<b>{{name}}</b>을(를) 부르지 못했어요. 담당자만 부를 수 있어요",
+    "blocked": "<b>{{name}}</b>을(를) 부르지 못했어요",
+    "blocked_female": "<b>{{name}}</b>을(를) 부르지 못했어요",
     "routineRead": "<b>{{name}}</b>을(를) 부르지 못했어요. 이 루틴은 확인하고 알리기만 해요",
     "routineRead_female": "<b>{{name}}</b>을(를) 부르지 못했어요. 이 루틴은 확인하고 알리기만 해요",
     "routinePost": "<b>{{name}}</b>을(를) 부르지 않았어요. 확인하고 알리기만 하는 루틴은 아무도 깨우지 않아요",
@@ -9216,19 +9156,7 @@
     "outside": "{{place}}에 없음",
     "routine": "루틴 {{name}}",
     "add": "채널에 추가",
-    "added": "{{name}}이(가) 채널에 참여했어요.",
-    "allow": "{{person}}이(가) 이 에이전트와 대화할 수 있게 허용",
-    "allow_female": "{{person}}이(가) 이 에이전트와 대화할 수 있게 허용",
-    "allowed": "완료: 이제 {{person}}이(가) {{name}}와(과) 대화할 수 있어요.",
-    "allowMe": "나도 대화할 수 있게 하기",
-    "allowMe_female": "나도 대화할 수 있게 하기",
-    "allowedMe": "완료: 이제 {{name}}와 대화할 수 있어요.",
-    "mailLossTitle": "메일함 접근 권한을 해제할까요?",
-    "mailLoss": "{{name}}은(는) {{owners}}의 메일함에 접근할 수 있어요. 대화할 수 있는 사람이 늘어나면 {{name}}을(를) 통해 그 메일에 닿을 수 있으므로 이 접근 권한은 해제돼요. 메일함을 연결한 사람이 다시 허용할 수 있어요.",
-    "mailLoss_female": "{{name}}은(는) {{owners}}의 메일함에 접근할 수 있어요. 대화할 수 있는 사람이 늘어나면 {{name}}을(를) 통해 그 메일에 닿을 수 있으므로 이 접근 권한은 해제돼요. 메일함을 연결한 사람이 다시 허용할 수 있어요.",
-    "planTitle": "{{owner}} 님의 플랜을 사용할까요?",
-    "planOpen": "{{name}}와의 대화에는 {{owner}} 님의 {{plan}} 플랜과 그 한도가 쓰여요. {{owner}} 님에게 이메일로 알려요.",
-    "plansTitle": "{{owners}} 님의 플랜을 사용할까요?"
+    "added": "{{name}}이(가) 채널에 참여했어요."
   },
   "teamChecks": {
     "group": "에이전트가 반복하지 않은 일",
@@ -10561,7 +10489,6 @@
       "cannotAssign": "에이전트가 이 계정을 사용할 수 있는지 확인하지 못했습니다. 연결과 계정 규칙을 확인하세요.",
       "assignLater": "나중에 할당해도 됩니다. 계정은 이 컴퓨터에 저장됩니다.",
       "replaceChat": "선택한 에이전트의 채팅 AI가 이 계정으로 변경됩니다.",
-      "privatePlan": "API 키에서 요금제로 전환하면 에이전트가 나에게만 답장합니다.",
       "notNow": "나중에",
       "assignLimit": "한 번에 최대 {{count}}명의 에이전트에게 계정을 할당할 수 있습니다.",
       "assignCount_other": "에이전트 {{count}}명에게 할당",
@@ -10739,8 +10666,6 @@
       "saved": {
         "brain": "이제 {{name}}은(는) {{brain}}(으)로 생각해요.",
         "brainMoved": "이제 {{name}}은(는) {{computer}}에서 일하고 {{brain}}(으)로 생각해요.",
-        "brainOwner": "이제 {{name}}은(는) {{brain}}(으)로 생각하고 {{owner}}에게만 답해요.",
-        "brainMovedOwner": "이제 {{name}}은(는) {{computer}}에서 일하고, {{brain}}(으)로 생각하며, {{owner}}에게만 답해요.",
         "account": "이제 {{name}}은(는) {{account}} 계정을 사용해요.",
         "computer": "이제 {{name}}은(는) {{computer}}에서 일해요.",
         "none": "이제 {{name}}에게 컴퓨터가 없어요.",
@@ -10828,21 +10753,19 @@
         },
         "advanced": {
           "title": "고급 설정",
-          "answers": "답하는 대상",
           "defaults": "기본값으로 되돌리기",
           "contents": {
             "model": "컨텍스트 창",
             "modelFixed": "사고 수준과 컨텍스트 창",
-            "auto": "컨텍스트 창과 답하는 대상",
-            "fixed": "사고 수준, 컨텍스트 창, 답하는 대상",
-            "autoSpeed": "속도, 컨텍스트 창, 답하는 대상",
-            "fixedSpeed": "사고 수준, 속도, 컨텍스트 창, 답하는 대상"
+            "auto": "컨텍스트 창",
+            "fixed": "사고 수준과 컨텍스트 창",
+            "autoSpeed": "속도와 컨텍스트 창",
+            "fixedSpeed": "사고 수준, 속도, 컨텍스트 창"
           },
           "allDefault": "모두 기본값",
           "effort": "사고 수준: {{level}}",
           "speed": "속도: 빠름",
-          "context": "컨텍스트: {{size}}",
-          "sharing": "다른 사람에게도 답해요"
+          "context": "컨텍스트: {{size}}"
         },
         "copy": {
           "row": "다른 에이전트에도 사용",
@@ -11084,7 +11007,6 @@
       "key": "키",
       "budget": "예산",
       "owner": "소유자",
-      "audience": "대화할 수 있는 사람",
       "editors": "편집할 수 있는 사람",
       "channels": "채널",
       "machine": "컴퓨터",
@@ -11121,9 +11043,9 @@
       "memberPersonal": "{{name}}의 작동 방식을 볼 수 있어요. 편집은 여기를 관리하는 사람만 할 수 있어요.",
       "memberOwner": "{{name}}의 작동 방식을 볼 수 있어요. 편집할 수 있는 사람: 관리자와 {{owner}}님(소유자).",
       "memberOwnerPersonal": "{{name}}의 작동 방식을 볼 수 있어요. 편집할 수 있는 사람: {{owner}}님(소유자)과 여기를 관리하는 사람.",
-      "owner": "{{name}}의 소유자예요. 지침, 역할, 스킬, 모습, 대화하거나 편집할 수 있는 사람, 채널, 컴퓨터를 바꿀 수 있어요. 나머지는 관리자만 바꿀 수 있어요.",
-      "ownerKeeper": "{{name}}의 소유자예요. 지침, 역할, 스킬, 모습, 대화하거나 편집할 수 있는 사람, 그룹 대화, 컴퓨터를 바꿀 수 있어요. 나머지는 {{keeper}}님만 바꿀 수 있어요.",
-      "ownerPersonal": "{{name}}의 소유자예요. 지침, 역할, 스킬, 모습, 대화하거나 편집할 수 있는 사람, 그룹 대화, 컴퓨터를 바꿀 수 있어요. 나머지는 여기를 관리하는 사람만 바꿀 수 있어요.",
+      "owner": "{{name}}의 소유자예요. 지침, 역할, 스킬, 모습, 편집할 수 있는 사람, 채널, 컴퓨터를 바꿀 수 있어요. 나머지는 관리자만 바꿀 수 있어요.",
+      "ownerKeeper": "{{name}}의 소유자예요. 지침, 역할, 스킬, 모습, 편집할 수 있는 사람, 그룹 대화, 컴퓨터를 바꿀 수 있어요. 나머지는 {{keeper}}님만 바꿀 수 있어요.",
+      "ownerPersonal": "{{name}}의 소유자예요. 지침, 역할, 스킬, 모습, 편집할 수 있는 사람, 그룹 대화, 컴퓨터를 바꿀 수 있어요. 나머지는 여기를 관리하는 사람만 바꿀 수 있어요.",
       "ownerAccess": "접근 권한과 저장소를 주거나 회수하는 건 관리자만 할 수 있어요.",
       "ownerAccessKeeper": "접근 권한과 저장소를 주거나 회수하는 건 {{keeper}}님만 할 수 있어요.",
       "ownerAccessPersonal": "접근 권한과 저장소를 주거나 회수하는 건 여기를 관리하는 사람만 할 수 있어요."
@@ -11376,7 +11298,6 @@
       "brain": "생각하는 AI",
       "budget": "예산",
       "owner": "소유자",
-      "audience": "대화할 수 있는 사람",
       "editors": "편집할 수 있는 사람",
       "channels": "채널",
       "computer": "컴퓨터",
@@ -11672,27 +11593,6 @@
       "okNone": "다이렉트 채팅만",
       "okOne": "{{channel}}에 참여",
       "ok_other": "채널 {{count}}개에 참여"
-    },
-    "who": {
-      "todo": "{{org}}의 모든 사람과 대화",
-      "todoPersonal": "여기 있는 모든 사람과 대화",
-      "todoDesc": "누구나 저를 부를 수 있어요.",
-      "todoPlan": "당신하고만 대화",
-      "todoPlanDesc": "요금제는 개인용이에요.",
-      "doneEveryone": "{{org}}의 모든 사람과 대화해요",
-      "doneEveryonePersonal": "여기 있는 모든 사람과 대화해요",
-      "doneYou": "당신하고만 대화해요",
-      "doneOwner": "{{name}}님하고만 대화해요",
-      "donePeople": "선택한 사람들과 대화해요",
-      "title": "{{name}}와(과) 대화할 수 있는 사람",
-      "title_female": "{{name}}와(과) 대화할 수 있는 사람",
-      "people": "사람과 역할",
-      "add": "사람 선택",
-      "addMore": "다른 사람 추가",
-      "you": "나",
-      "youCap": "나",
-      "ownerHelp": "승인 요청과 알림을 받아요.",
-      "ownerHelp_female": "승인 요청과 알림을 받아요."
     },
     "how": {
       "todo": "일하는 방식 보기",
@@ -12092,7 +11992,6 @@
     "price": "100만 토큰당 US$ {{input}} / {{output}}",
     "plans": "요금제로, 컴퓨터에서",
     "plansHelp": "컴퓨터를 연결한 사람의 구독으로 Claude Code나 Codex를 사용해요. 키가 필요 없어요.",
-    "planOnlyOwner": "요금제를 사용하면 {{name}}은(는) 처음에 {{owner}} 님에게만 답해요. {{owner}} 님은 {{name}}의 페이지에서 다른 사람에게도 답할지 정할 수 있어요.",
     "partly": "{{name}}이(가) 준비됐지만 선택한 내용 중 일부가 저장되지 않았어요. {{reason}}",
     "planNotSaved": "{{name}}은(는) 준비됐지만 지금은 {{brain}}을(를) 설정하지 못했어요. {{name}}의 페이지에 있는 생각하는 AI에서 다시 고르세요.",
     "lastSetup": "최근 선택으로 시작해요: {{setup}}.",
@@ -12374,8 +12273,6 @@
       "more": "{{count}}명 더 보기",
       "find": "사람과 에이전트 찾기"
     },
-    "agentsOnlyYou": "에이전트는 나에게만 답해요.",
-    "agentsOnlyYouHint": "요금제를 사용하면 각 에이전트 페이지에서 다른 사람에게도 답하도록 설정할 수 있어요.",
     "filters": "사람 필터",
     "rolesOf": "{{name}}의 역할",
     "rolesAdd": "역할 추가",
@@ -12649,7 +12546,7 @@
     "channelsHint": "그 사람이 바로 들어가는 곳이에요. 역할의 채널은 이미 선택돼 있어요.",
     "channelsHintPersonal": "그 사람이 바로 들어가는 곳이에요.",
     "agents": "에이전트",
-    "agentsHint": "그 사람과 함께 일하는 에이전트예요. 목록 맨 위에 보여요. 제한된 에이전트도 그 사람에게 답하기 시작해요.",
+    "agentsHint": "그 사람과 함께 일하는 에이전트예요. 목록 맨 위에 보여요.",
     "addChannel": "채널 추가…",
     "addChannelPersonal": "대화 추가…",
     "addAgent": "에이전트 추가…",
@@ -12664,16 +12561,8 @@
     "groupRole_other": "{{roles}} 역할에서",
     "agent": {
       "byRole": "{{role}} 역할로",
-      "opens": "제한됨 · 내가 허용할 수 있어요",
-      "locked": "제한됨 · {{name}}님만 허용할 수 있어요",
-      "lockedNoOwner": "제한됨 · 관리자만 허용할 수 있어요",
-      "mailbox": "{{names}}님의 이메일을 읽어요",
-      "mailboxHint": "더 많은 사람에게 열면 이 접근 권한이 없어져요. 에이전트 페이지에서 정하세요.",
-      "plan": "{{name}}님에게만 답해요",
-      "planMine": "나에게만 답해요",
       "rightHand": "모두에게 {{name}}이(가) 있어요"
     },
-    "opens_other": "{{names}}이(가) 이 초대로 들어오는 사람에게 답하기 시작해요.",
     "noTalk": "이 역할로는 에이전트와 대화할 수 없어요.",
     "admin": "{{role}} 역할이면 모든 에이전트를 볼 수 있어요.",
     "offline": "서버에 연결할 수 없었어요. 아무것도 보내지 않았어요.",
@@ -14563,10 +14452,6 @@
       "tokens": "요금제 토큰 {{tokens}}",
       "cost": "API 비용 {{cost}}"
     },
-    "reachWarning": {
-      "blocked": "이 루틴은 <b>{{name}}</b>을(를) 부를 수 없어요. 담당자만 부를 수 있어요. 루틴의 나머지 부분은 평소처럼 실행돼요.",
-      "blocked_female": "이 루틴은 <b>{{name}}</b>을(를) 부를 수 없어요. 담당자만 부를 수 있어요. 루틴의 나머지 부분은 평소처럼 실행돼요."
-    },
     "report": {
       "always": "매번",
       "when_new": "새로운 내용이 있을 때만",
@@ -15327,37 +15212,13 @@
     }
   },
   "audience": {
-    "section": "대화할 수 있는 사람",
-    "title": "{{name}}과(와) 대화할 수 있는 사람",
-    "notListed": "목록에 없는 사람에게는 답하지 않아요.",
-    "agentsToo": "에이전트에게도 적용돼요.",
-    "peopleOnly": "사람에게만 적용돼요.",
-    "consultable": "다른 에이전트가 {{name}}에게 물어볼 수 있어요",
-    "consultableHint": "목록에 없는 사람의 경우, 물어본 에이전트에게만 답하고 그 사람에게 직접 답하지는 않아요. 민감한 작업은 여전히 담당자의 승인이 필요해요.",
-    "consultableHint_female": "목록에 없는 사람의 경우, 물어본 에이전트에게만 답하고 그 사람에게 직접 답하지는 않아요. 민감한 작업은 여전히 담당자의 승인이 필요해요.",
-    "agents": {
-      "consulted": "사람에게만 적용돼요. 목록에 없는 사람을 위해 다른 에이전트는 계속 {{name}}에게 물어볼 수 있어요.",
-      "blocked": "에이전트에게도 적용돼요. 목록에 없는 사람을 위해 {{name}}에게 연락할 수 있는 다른 에이전트는 없어요.",
-      "plan": "에이전트에게도 적용돼요. 이 에이전트는 담당자 본인만 쓰는 AI 플랜을 사용해서, 목록에 없는 사람을 위해 {{name}}에게 연락할 수 있는 다른 에이전트는 없어요."
-    },
     "mode": {
       "everyone": "워크스페이스의 모든 사람",
       "people": "일부 사람 또는 역할만",
-      "owner": "소유자만",
-      "everyonePersonal": "여기 있는 모든 사람",
-      "peoplePersonal": "일부 사람만"
-    },
-    "modeText": {
-      "everyone": "워크스페이스의 누구나 {{name}}을(를) 부를 수 있어요.",
-      "people": "{{name}}과(와) 대화할 수 있는 사람과 역할을 고르세요.",
-      "owner": "{{owner}}님만 {{name}}과(와) 대화해요. 목록에서는 {{owner}}님, 관리자, 편집할 수 있는 사람만 {{name}}을(를) 볼 수 있어요.",
-      "noOwner": "이 옵션을 쓰려면 소유자를 지정하세요.",
-      "everyonePersonal": "여기 있는 누구나 {{name}}을(를) 부를 수 있어요.",
-      "peoplePersonal": "{{name}}과(와) 대화할 수 있는 사람을 고르세요."
+      "owner": "소유자만"
     },
     "people": "사람",
     "roles": "역할",
-    "rolesHint": "이 역할이 있는 사람은 누구나 대화할 수 있어요. 나중에 역할을 받는 사람도 포함돼요.",
     "roleMembers_other": "{{count}}명",
     "picked": "선택됨",
     "ownerAlways": "{{name}}님은 소유자라서 항상 대화할 수 있어요.",
@@ -15367,26 +15228,10 @@
     "searchPeople": "사람 검색",
     "noMatch": "그 이름의 역할이나 사람이 없어요.",
     "noMatchPeople": "그 이름의 사람이 없어요.",
-    "pickSomeone": "사람이나 역할을 하나 이상 고르세요.",
-    "chip": {
-      "owner": "개인",
-      "people": "제한됨",
-      "ownerPersonal": "나만"
-    },
     "summary": {
-      "everyone": "워크스페이스의 모든 사람",
-      "everyonePersonal": "여기 있는 모든 사람",
-      "owner": "{{name}}님만",
-      "nobody": "지금은 아무도 없음",
-      "someone": "일부 사람",
       "people": "{{names}}",
       "many": "{{names}} 외 {{count}}명",
       "manyPeople_other": "{{names}} 외 {{count}}명"
-    },
-    "notice": {
-      "only": "{{name}}은(는) {{names}}에게만 답해요.",
-      "some": "{{name}}은(는) 일부 사람에게만 답해요.",
-      "nobody": "{{name}}은(는) 지금 아무에게도 답하지 않아요."
     }
   },
   "editors": {
@@ -19504,7 +19349,7 @@
     },
     "agent": {
       "ownerOrAdmin": "에이전트 소유자나 관리자만 할 수 있어요.",
-      "detailsHidden": "{{agentName}}에게 말할 수 있는 사람만 작동 방식을 볼 수 있어요.",
+      "detailsHidden": "{{agentName}} 담당자만 작동 방식을 볼 수 있어요.",
       "brainNotAllowed": "관리자나 에이전트 소유자만 에이전트의 AI를 선택할 수 있어요.",
       "undoForbidden": "에이전트가 도와준 사람, 에이전트 소유자 또는 관리자만 되돌릴 수 있어요.",
       "undoSkillsAdmins": "스킬 변경은 에이전트를 편집할 수 있는 사람만 되돌리거나 다시 할 수 있어요."
@@ -28120,7 +27965,7 @@
       "description": "스타일을 고르면 에이전트의 이름과 역할로 초상화를 만들어요. 그다음 움직임을 더해요. Doug Wallet 크레딧으로 결제돼요.",
       "off": "크레딧으로 결제하는 생성은 사용할 수 없어요.",
       "portrait": "초상화",
-      "noModel": "지금은 Muse Images 1.0을 사용할 수 없어요.",
+      "noModel": "지금은 Muse Images를 사용할 수 없어요.",
       "style": "스타일",
       "styles": {
         "realistic": "사실적",

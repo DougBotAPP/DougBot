@@ -5,7 +5,7 @@ setupDom();
 
 import type { OrgRole } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ADMIN_ROLE_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedRoles, seedState } from "./fake-api";
+import { ADA_ID, ADMIN_ROLE_ID, createFakeApi, ENG_ID, ORG_ID, seedRoles, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -74,15 +74,6 @@ const chips = (c: HTMLElement) =>
     mark: Boolean(t.querySelector(".ac-rolemark")),
     removable: Boolean(t.querySelector(".ac-token__remove")),
   }));
-const lines = (c: HTMLElement) =>
-  [...within(c).getByRole("region", { name: "Quem pode falar" }).querySelectorAll(".mcard__who > li")].map(
-    (li) =>
-      `${li.querySelector(".ac-rolemark") ? "◉" : li.querySelector(".ac-avatar") ? "☺" : ""}${[...li.childNodes]
-        .filter((n) => n.nodeType === Node.TEXT_NODE)
-        .map((n) => n.textContent)
-        .join("")}`,
-  );
-
 describe("a person's card", () => {
   test("the owner sees their roles as chips with round marks, ✕ only on givable ones, and + with the givable ones", async () => {
     const { state } = await go(withRoles());
@@ -184,58 +175,11 @@ describe("a person's card", () => {
 });
 
 describe("an agent's card", () => {
-  test("Quem pode falar: its roles, then its people, as plain lines, and that its owner always can", async () => {
-    const state = withRoles();
-    const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (ada) ada.audience = { mode: "people", userIds: ["u-walter"], roleIds: [comercial.id, ADMIN_ROLE_ID] };
-    await go(state);
+  test("says nothing about whom it answers: the whole team", async () => {
+    await go(withRoles());
     const c = await openCard("Ada");
-    expect(lines(c)).toEqual(["◉Admin", "◉Comercial", "☺Walter"]);
-    expect(c.textContent).toContain("João sempre pode, como responsável.");
-    expect(within(c).getByRole("region", { name: "Quem pode falar" }).querySelector(".ac-token, .ac-chip")).toBeNull();
-  });
-
-  test("everyone and only its owner", async () => {
-    const state = seedState();
-    const atlas = state.agents.find((a) => a.id === ATLAS_ID);
-    if (atlas) atlas.audience = { mode: "owner", userIds: [] };
-    await go(state);
-    expect(lines(await openCard("Ada"))).toEqual(["◉Todos do workspace"]);
-    cleanup();
-    await go(state);
-    const c = await openCard("Atlas");
-    expect(lines(c)).toEqual(["☺João"]);
-    expect(c.textContent).not.toContain("sempre pode");
-  });
-
-  test("Editar for who manages agents saves the audience the Settings tab's way", async () => {
-    const { state } = await go(seedState());
-    const c = await openCard("Ada");
-    await click(within(c).getByRole("button", { name: "Editar" }));
-    await settle(3);
-    const editor = screen().getByRole("dialog", { name: "Quem pode falar com a Ada" });
-    await click(within(editor).getByRole("radio", { name: /^Só o responsável/ }));
-    await click(within(editor).getByRole("button", { name: "Salvar" }));
-    await settle(4);
-    expect(state.calls.find((x) => x.method === "agents.update")?.args).toEqual([
-      ORG_ID,
-      ADA_ID,
-      { audience: { mode: "owner", userIds: [], roleIds: [], consultable: true } },
-    ]);
-  });
-
-  test("Editar for its owner too, not for anyone else", async () => {
-    const owner = seedState();
-    viewAs(owner, "u-joao");
-    await go(owner);
-    expect(within(await openCard("Ada")).getByRole("button", { name: "Editar" })).toBeTruthy();
-    cleanup();
-    const other = seedState();
-    viewAs(other, "u-walter");
-    await go(other);
-    const c = await openCard("Ada");
-    expect(within(c).getByRole("region", { name: "Quem pode falar" })).toBeTruthy();
-    expect(within(c).queryByRole("button", { name: "Editar" })).toBeNull();
+    expect(within(c).queryByRole("region", { name: "Quem pode falar" })).toBeNull();
+    expect(c.textContent).not.toMatch(/Quem pode falar|sempre pode|Todos do workspace/);
   });
 
   test("⋯ lists the right click's entries, Copiar ID last", async () => {

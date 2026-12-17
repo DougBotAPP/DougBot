@@ -92,7 +92,7 @@ describe("who can't act gets an honest line and no button that fails", () => {
     const state = fresh(["read", "talk_to_agents", "manage_agents"]);
     // Who manages agents sees the ones that don't answer them.
     Object.assign(state.me?.organizations[0] ?? {}, { role: "admin" });
-    for (const a of state.agents) if (a.id === ADA_ID) a.audience = { mode: "owner", userIds: [], roleIds: [] };
+    for (const a of state.agents) if (a.id === ADA_ID) a.canTalk = false;
     await go(state, `agents/${ADA_ID}?tab=files`);
     expect(title()).toBeUndefined();
     expect(empty().textContent).toContain("Tudo o que Ada entregar numa conversa fica guardado aqui.");

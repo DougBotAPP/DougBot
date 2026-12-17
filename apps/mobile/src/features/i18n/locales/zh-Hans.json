@@ -840,8 +840,7 @@
     "reason": {
       "no_computer": "需要连接电脑",
       "exec_off": "这台电脑不允许运行命令",
-      "runner_outdated": "这台电脑需要更新",
-      "not_in_audience": "不和你一起工作"
+      "runner_outdated": "这台电脑需要更新"
     }
   },
   "mission": {
@@ -1037,7 +1036,6 @@
     "talk": "聊天",
     "task": "任务",
     "owner": "所有者：{{name}}",
-    "cantTalk": "此智能体不和你一起工作。",
     "now": "当前",
     "freeHint": "需要时随时叫它",
     "does": "它做什么",
@@ -2641,8 +2639,6 @@
     "taskNoAi": "{{name}} 还没有 AI：任务会等到连接 AI 后再开始。",
     "connect": "连接 AI",
     "moveHere": "移到这里",
-    "audience": "他回复谁",
-    "audience_female": "她回复谁",
     "another": "其他 AI",
     "question": "{{name}} 用什么来思考？",
     "questionAny": "智能体用什么来思考？",
@@ -2722,7 +2718,6 @@
     "reach": {
       "permissions_other": "{{count}} 项权限",
       "channels_other": "{{count}} 个频道",
-      "agents_other": "{{count}} 个智能体",
       "more": "+{{what}}",
       "all": "可以做任何事",
       "owner": "始终可以做任何事",
@@ -2731,8 +2726,7 @@
     },
     "tabs": {
       "permissions": "权限",
-      "channels": "频道",
-      "agents": "智能体"
+      "channels": "频道"
     },
     "addOwners": "添加所有者",
     "icons": {
@@ -2822,21 +2816,6 @@
       "invited": "仅被添加的人",
       "invitedSub": "新的人看不到。已在其中的人保留。",
       "unsee": "已在其中的人保留。将看不到的人：{{names}}。"
-    },
-    "agents": {
-      "header": "拥有 {{name}} 的人可以对话的",
-      "headerBase": "所有人可以对话的",
-      "hint": "这是关于成员的。每个智能体做什么，在其页面上。",
-      "everyone": "所有人都可对话",
-      "gate": "只拥有 {{name}} 的人不与智能体对话。",
-      "gateOn": "开启与智能体对话",
-      "locked": "只有 {{name}} 的负责人 {{owner}} 或能编辑智能体的人可以更改。",
-      "locked_female": "只有 {{name}} 的负责人 {{owner}} 或能编辑智能体的人可以更改。",
-      "lockedNoOwner": "只有能编辑智能体的人可以更改。",
-      "none": "还没有智能体。",
-      "some": "仅部分角色和成员",
-      "addPerson": "添加成员",
-      "losing": "将不能再与 {{agent}} 对话：{{names}}。"
     },
     "people": {
       "removed": "{{person}} 不再拥有 {{name}}",

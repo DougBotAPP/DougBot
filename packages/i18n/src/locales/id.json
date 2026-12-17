@@ -477,7 +477,6 @@
       "mine": "Milik saya dulu",
       "working": "Yang bekerja dulu"
     },
-    "showAll": "Tampilkan agen yang tidak berbicara dengan saya",
     "showHidden": "Tampilkan agen tersembunyi ({{count}})",
     "hide": "Sembunyikan dari sidebar",
     "unhide": "Tampilkan di sidebar",
@@ -490,8 +489,6 @@
     "working_other": "{{count}} sedang bekerja",
     "count_other": "{{count}} agen",
     "workingIn": "bekerja di #{{channel}}",
-    "talksOnly": "hanya berbicara dengan {{name}}",
-    "talksOnlyMore_other": "hanya berbicara dengan {{name}} dan {{count}} lainnya",
     "changeGroup": "Pindahkan ke departemen",
     "newGroupWith": "Departemen baru dengan {{name}}",
     "dmsEmpty": "Percakapanmu dengan orang muncul di sini."
@@ -1039,7 +1036,6 @@
       "rules": "Aturan",
       "instructions": "Instruksi",
       "none": "Belum ada",
-      "audience": "Siapa yang bisa bicara",
       "owner": "Penanggung jawab",
       "all": "Semua pengaturan"
     }
@@ -1418,12 +1414,10 @@
     "portalRing": "{{pct}}% disetujui"
   },
   "profile": {
-    "audience": "Siapa yang bisa bicara",
     "cardLabel": "Profil",
     "roles": "Peran",
     "memberSince": "Di ruang kerja sejak",
     "messageTo": "Pesan untuk {{name}}",
-    "audienceEdit": "Ubah",
     "nowIn": "sekarang, di #{{channel}}",
     "more": "Lainnya",
     "of": "Profil {{name}}",
@@ -1441,9 +1435,8 @@
     "budgetUsed": "{{percent}} anggaran terpakai bulan ini",
     "spendLabel": "Anggaran terpakai bulan ini",
     "former": "Sudah tidak ada di ruang kerja ini",
-    "askAccess": "Minta akses",
     "detailsHiddenTitle": "Cara kerjanya",
-    "detailsHidden": "Hanya orang yang dilayani {{name}}, yang bisa mengeditnya, penanggung jawabnya, dan admin yang bisa melihat instruksi, alat, memori, dan pemakaiannya."
+    "detailsHidden": "Hanya orang yang bisa mengedit {{name}}, penanggung jawabnya, dan admin yang bisa melihat instruksi, alat, memori, dan pemakaiannya."
   },
   "aiAccounts": {
     "usage": {
@@ -1484,37 +1477,12 @@
       }
     },
     "share": {
-      "switch": "Menjawab orang lain",
-      "switchAll": "Jawab orang lain",
-      "line": {
-        "off": "{{name}} hanya menjawab kamu, dengan {{plan}} kamu.",
-        "on": "{{name}} menjawab siapa pun yang bisa berbicara dengannya, dengan {{plan}} kamu.",
-        "on_female": "{{name}} menjawab siapa pun yang bisa berbicara dengannya, dengan {{plan}} kamu.",
-        "offAll": "Mereka hanya menjawab kamu, dengan {{plan}} kamu.",
-        "onAll": "Mereka menjawab siapa pun yang bisa berbicara dengan mereka, dengan {{plan}} kamu."
-      },
-      "lineOf": {
-        "off": "{{name}} hanya menjawab {{owner}}, dengan {{plan}} milik {{owner}}.",
-        "on": "{{name}} menjawab siapa pun yang bisa berbicara dengannya, dengan {{plan}} milik {{owner}}."
-      },
-      "plan": {
-        "own": "paket {{provider}}",
-        "seat": "kursi {{provider}}",
-        "coding": "paket {{label}}"
-      },
       "terms": {
         "about": "ketentuan paket",
         "own": "Paket {{provider}} untuk pemakaian pribadi. Mengizinkan orang lain memakai paketmu termasuk area abu-abu dalam ketentuan {{provider}}.",
         "seat": "Setiap kursi {{provider}} untuk satu orang. Mengizinkan orang lain memakai kursimu termasuk area abu-abu dalam ketentuan {{provider}}.",
         "other": "{{maker}} menyatakan paket ini hanya untuk pelanggannya. Mengizinkan orang lain memakai paketmu termasuk area abu-abu dalam ketentuan {{maker}}."
-      },
-      "savedEveryone": "Sekarang {{name}} menjawab orang lain.",
-      "savedOwner": "{{name}} sekarang hanya menjawab kamu.",
-      "savedOwnerOf": "{{name}} sekarang hanya menjawab {{owner}}.",
-      "backOnApi": "{{name}} kembali memakai API dan tetap hanya menjawab kamu.",
-      "letEveryone": "Izinkan {{name}} menjawab semua orang",
-      "letPeople": "Izinkan {{name}} menjawab orang lain",
-      "pickPeople": "{{name}} hanya menjawab orang yang dipilih, dan belum ada yang dipilih. Pilih mereka di Siapa yang bisa bicara."
+      }
     },
     "add": {
       "paste": "Tempel",
@@ -5992,8 +5960,6 @@
       "budget": "Anggaran bulanan",
       "perMonth": "/bulan",
       "budgetHelp": "Saat mencapai batas, ia berhenti dan memberi tahu, seperti agen lain.",
-      "audience": "Siapa yang bisa memakai",
-      "audienceHelp": "Di luar itu, orang tidak melihat {{name}} di bilah samping.",
       "lock": "{{name}} tidak bisa diarsipkan atau dihapus.",
       "own": {
         "title": "Yang dilakukan {{name}} atas inisiatif sendiri",
@@ -6371,10 +6337,8 @@
     "reach": {
       "permissions_other": "+{{count}} izin",
       "channels_other": "+{{count}} kanal",
-      "agents_other": "+{{count}} agen",
       "basePermissions_other": "{{count}} izin",
       "baseChannels_other": "{{count}} kanal",
-      "baseAgents_other": "{{count}} agen",
       "owner": "Bisa semuanya, selalu",
       "admin": "Bisa semuanya",
       "none": "Hanya yang bisa dilakukan Semua orang",
@@ -6387,7 +6351,6 @@
     "tabs": {
       "permissions": "Izin",
       "channels": "Kanal",
-      "agents": "Agen",
       "people": "Orang"
     },
     "gone": "Seseorang menghapus peran ini.",
@@ -6445,26 +6408,11 @@
       "unsee": "Yang sudah di dalam tetap. Tidak melihatnya lagi:"
     },
     "agents": {
-      "line": "Yang punya {{name}} berbicara dengan agen yang dicentang.",
-      "lineBase": "Semua orang berbicara dengan agen yang dicentang.",
-      "hint": "Ini tentang orang. Apa yang dikerjakan tiap agen ada di halamannya.",
-      "noTalk": "Yang hanya punya {{name}} tidak berbicara dengan agen.",
-      "turnOnTalk": "Nyalakan Bicara dengan agen",
       "search": "Cari agen",
-      "notYours": "Hanya {{owner}}, penanggung jawab {{name}}, atau yang mengedit agen yang mengubahnya.",
-      "notYoursNoOwner": "Hanya yang mengedit agen yang mengubahnya.",
-      "none": "Belum ada agen.",
       "noMatch": "Tidak ada agen dengan “{{q}}”."
-    },
-    "talks": {
-      "title": "Siapa yang berbicara dengan {{name}}",
-      "some": "Hanya beberapa peran dan orang",
-      "ownerDesc": "Penanggung jawab {{name}}",
-      "losing": "Tidak berbicara lagi dengan {{agent}}:"
     },
     "holders": {
       "agent": "{{name}} adalah agen. Agen tidak punya peran.",
-      "seeAgents": "Lihat Agen",
       "removed": "{{person}} tidak lagi punya {{name}}",
       "undo": "Urungkan",
       "selfTitle": "Keluarkan dirimu dari {{name}}?",
@@ -8718,15 +8666,7 @@
       "why": "{{name}}: {{why}}",
       "stayedHand": "{{name}} belum punya AI untukmu.",
       "again": "Hubungkan {{name}}",
-      "againMany": "Hubungkan {{n}} agen itu",
-      "audience": {
-        "offAll": "Dengan langgananmu, mereka hanya menjawabmu.",
-        "onAll": "Mereka menjawab siapa pun yang bisa bicara dengan mereka.",
-        "off": "Dengan langgananmu, {{name}} hanya menjawabmu.",
-        "on": "{{name}} menjawab siapa pun yang bisa bicara dengannya.",
-        "share": "Buka untuk tim",
-        "unshare": "Hanya untukku"
-      }
+      "againMany": "Hubungkan {{n}} agen itu"
     },
     "billing": "Paket masuk di komputer workspace, dan komputer itu datang dengan paket DougBot yang aktif.",
     "billingWeb": "Pilih satu di web, di DougBot.",
@@ -9288,8 +9228,8 @@
     "noAi_female": "Tidak bisa menyerahkan ini ke <b>{{name}}</b>: dia tidak ada {{place}} dan belum terhubung ke AI",
     "inChannel": "di #{{name}}",
     "inHere": "di percakapan ini",
-    "blocked": "Tidak bisa memanggil <b>{{name}}</b>: hanya orang yang mengurusnya yang bisa",
-    "blocked_female": "Tidak bisa memanggil <b>{{name}}</b>: hanya orang yang mengurusnya yang bisa",
+    "blocked": "Tidak bisa memanggil <b>{{name}}</b>",
+    "blocked_female": "Tidak bisa memanggil <b>{{name}}</b>",
     "routineRead": "Tidak bisa memanggil <b>{{name}}</b>: rutinitas ini hanya melihat dan memberi tahu",
     "routineRead_female": "Tidak bisa memanggil <b>{{name}}</b>: rutinitas ini hanya melihat dan memberi tahu",
     "routinePost": "Tidak memanggil <b>{{name}}</b>: rutinitas yang hanya melihat dan memberi tahu tidak membangunkan siapa pun",
@@ -9297,19 +9237,7 @@
     "outside": "Tidak ada {{place}}",
     "routine": "Rutinitas {{name}}",
     "add": "Tambahkan ke kanal",
-    "added": "{{name}} bergabung ke kanal.",
-    "allow": "Izinkan {{person}} bicara dengannya",
-    "allow_female": "Izinkan {{person}} bicara dengannya",
-    "allowed": "Beres: {{person}} sekarang bisa bicara dengan {{name}}.",
-    "allowMe": "Izinkan saya bicara dengannya",
-    "allowMe_female": "Izinkan saya bicara dengannya",
-    "allowedMe": "Selesai: sekarang kamu bisa bicara dengan {{name}}.",
-    "mailLossTitle": "Hapus akses kotak surat?",
-    "mailLoss": "{{name}} punya akses ke kotak surat milik {{owners}}. Jika lebih banyak orang bicara dengannya, mereka bisa menjangkau email itu melaluinya, jadi akses ini dihapus. Orang yang menghubungkan kotak surat itu bisa memberikannya lagi.",
-    "mailLoss_female": "{{name}} punya akses ke kotak surat milik {{owners}}. Jika lebih banyak orang bicara dengannya, mereka bisa menjangkau email itu melaluinya, jadi akses ini dihapus. Orang yang menghubungkan kotak surat itu bisa memberikannya lagi.",
-    "planTitle": "Pakai paket {{owner}}?",
-    "planOpen": "Percakapan dengan {{name}} akan memakai paket {{plan}} milik {{owner}} dan batasnya. {{owner}} akan menerima email tentang ini.",
-    "plansTitle": "Pakai paket {{owners}}?"
+    "added": "{{name}} bergabung ke kanal."
   },
   "teamChecks": {
     "group": "Yang tidak diulangi agen",
@@ -10642,7 +10570,6 @@
       "cannotAssign": "Kami tidak dapat memastikan apakah agen bisa menggunakan akun ini. Periksa koneksi dan aturan akun.",
       "assignLater": "Anda juga dapat melakukannya nanti. Akun tetap tersimpan di komputer ini.",
       "replaceChat": "Akun ini akan menggantikan AI obrolan untuk agen yang dipilih.",
-      "privatePlan": "Saat beralih dari kunci API ke paket, agen hanya akan menjawab Anda.",
       "notNow": "Nanti saja",
       "assignLimit": "Anda dapat menetapkan akun ke maksimal {{count}} agen sekaligus.",
       "assignCount_other": "Tetapkan ke {{count}} agen",
@@ -10820,8 +10747,6 @@
       "saved": {
         "brain": "{{name}} sekarang berpikir dengan {{brain}}.",
         "brainMoved": "{{name}} sekarang bekerja di {{computer}} dan berpikir dengan {{brain}}.",
-        "brainOwner": "{{name}} sekarang berpikir dengan {{brain}} dan hanya menjawab {{owner}}.",
-        "brainMovedOwner": "{{name}} sekarang bekerja di {{computer}}, berpikir dengan {{brain}}, dan hanya menjawab {{owner}}.",
         "account": "{{name}} sekarang memakai akun {{account}}.",
         "computer": "{{name}} sekarang bekerja di {{computer}}.",
         "none": "{{name}} sekarang tidak punya komputer.",
@@ -10909,21 +10834,19 @@
         },
         "advanced": {
           "title": "Pengaturan lanjutan",
-          "answers": "Siapa yang dijawabnya",
           "defaults": "Kembali ke default",
           "contents": {
             "model": "Jendela konteks",
             "modelFixed": "Upaya dan jendela konteks",
-            "auto": "Jendela konteks dan siapa yang dijawabnya",
-            "fixed": "Upaya, jendela konteks, dan siapa yang dijawabnya",
-            "autoSpeed": "Kecepatan, jendela konteks, dan siapa yang dijawabnya",
-            "fixedSpeed": "Upaya, kecepatan, jendela konteks, dan siapa yang dijawabnya"
+            "auto": "Jendela konteks",
+            "fixed": "Upaya dan jendela konteks",
+            "autoSpeed": "Kecepatan dan jendela konteks",
+            "fixedSpeed": "Upaya, kecepatan, dan jendela konteks"
           },
           "allDefault": "Semua default",
           "effort": "Upaya: {{level}}",
           "speed": "Kecepatan: cepat",
-          "context": "Konteks: {{size}}",
-          "sharing": "Menjawab orang lain"
+          "context": "Konteks: {{size}}"
         },
         "copy": {
           "row": "Pakai di agen lain",
@@ -11165,7 +11088,6 @@
       "key": "Kunci",
       "budget": "Anggaran",
       "owner": "Pemilik",
-      "audience": "Siapa yang bisa bicara",
       "editors": "Siapa yang bisa mengedit",
       "channels": "Kanal",
       "machine": "Komputer",
@@ -11202,9 +11124,9 @@
       "memberPersonal": "Kamu melihat cara kerja {{name}}. Hanya orang yang mengelola ruang ini yang bisa mengedit.",
       "memberOwner": "Kamu melihat cara kerja {{name}}. Yang bisa mengedit: admin dan {{owner}} (pemilik).",
       "memberOwnerPersonal": "Kamu melihat cara kerja {{name}}. Yang bisa mengedit: {{owner}} (pemilik) dan orang yang mengelola ruang ini.",
-      "owner": "Kamu pemilik {{name}}: kamu bisa mengubah instruksi, peran, skill, tampilan, siapa yang bisa bicara atau mengedit, kanal, dan komputernya. Sisanya hanya admin.",
-      "ownerKeeper": "Kamu pemilik {{name}}: kamu bisa mengubah instruksi, peran, skill, tampilan, siapa yang bisa bicara atau mengedit, percakapan grup, dan komputernya. Sisanya hanya {{keeper}}.",
-      "ownerPersonal": "Kamu pemilik {{name}}: kamu bisa mengubah instruksi, peran, skill, tampilan, siapa yang bisa bicara atau mengedit, percakapan grup, dan komputernya. Sisanya hanya orang yang mengelola ruang ini.",
+      "owner": "Kamu pemilik {{name}}: kamu bisa mengubah instruksi, peran, skill, tampilan, siapa yang bisa mengedit, kanal, dan komputernya. Sisanya hanya admin.",
+      "ownerKeeper": "Kamu pemilik {{name}}: kamu bisa mengubah instruksi, peran, skill, tampilan, siapa yang bisa mengedit, percakapan grup, dan komputernya. Sisanya hanya {{keeper}}.",
+      "ownerPersonal": "Kamu pemilik {{name}}: kamu bisa mengubah instruksi, peran, skill, tampilan, siapa yang bisa mengedit, percakapan grup, dan komputernya. Sisanya hanya orang yang mengelola ruang ini.",
       "ownerAccess": "Hanya admin yang bisa memberi atau mencabut akses dan repositori.",
       "ownerAccessKeeper": "Hanya {{keeper}} yang bisa memberi atau mencabut akses dan repositori.",
       "ownerAccessPersonal": "Hanya orang yang mengelola ruang ini yang bisa memberi atau mencabut akses dan repositori."
@@ -11457,7 +11379,6 @@
       "brain": "Siapa yang berpikir",
       "budget": "Anggaran",
       "owner": "Pemilik",
-      "audience": "Siapa yang bisa bicara",
       "editors": "Siapa yang bisa mengedit",
       "channels": "Kanal",
       "computer": "Komputer",
@@ -11756,27 +11677,6 @@
       "okNone": "Hanya chat langsung",
       "okOne": "Gabung ke {{channel}}",
       "ok_other": "Gabung ke {{count}} kanal"
-    },
-    "who": {
-      "todo": "Bicara dengan semua orang di {{org}}",
-      "todoPersonal": "Bicara dengan semua orang di sini",
-      "todoDesc": "Siapa saja bisa memanggilku.",
-      "todoPlan": "Bicara hanya denganmu",
-      "todoPlanDesc": "Paketmu bersifat pribadi.",
-      "doneEveryone": "Aku bicara dengan semua orang di {{org}}",
-      "doneEveryonePersonal": "Aku bicara dengan semua orang di sini",
-      "doneYou": "Aku bicara hanya denganmu",
-      "doneOwner": "Aku bicara hanya dengan {{name}}",
-      "donePeople": "Aku bicara dengan orang yang kamu pilih",
-      "title": "Siapa yang bicara dengan {{name}}",
-      "title_female": "Siapa yang bicara dengan {{name}}",
-      "people": "Orang dan peran",
-      "add": "Pilih orang",
-      "addMore": "Tambahkan orang lain",
-      "you": "kamu",
-      "youCap": "Kamu",
-      "ownerHelp": "Menerima permintaan persetujuan dan peringatannya.",
-      "ownerHelp_female": "Menerima permintaan persetujuan dan peringatannya."
     },
     "how": {
       "todo": "Lihat cara kerjaku",
@@ -12183,8 +12083,6 @@
     "price": "US$ {{input}} / {{output}} per sejuta token",
     "plans": "Dengan paket, di komputer",
     "plansHelp": "Claude Code atau Codex dengan langganan orang yang menghubungkan komputer. Tidak perlu kunci.",
-    "planOnlyOwner": "Dengan paket, {{name}} awalnya hanya menjawab {{owner}}. Di halaman {{name}}, {{owner}} bisa memilih apakah ia menjawab orang lain.",
-    "planOnlyOwner_female": "Dengan paket, {{name}} awalnya hanya menjawab {{owner}}. Di halaman {{name}}, {{owner}} bisa memilih apakah ia menjawab orang lain.",
     "partly": "{{name}} sudah siap, tapi sebagian pilihanmu tidak tersimpan. {{reason}}",
     "partly_female": "{{name}} sudah siap, tapi sebagian pilihanmu tidak tersimpan. {{reason}}",
     "planNotSaved": "{{name}} sudah siap, tapi {{brain}} tidak bisa disiapkan sekarang. Pilih lagi di Siapa yang berpikir, di halaman {{name}}.",
@@ -12469,8 +12367,6 @@
       "more": "Tampilkan {{count}} lagi",
       "find": "Cari orang dan agen"
     },
-    "agentsOnlyYou": "Agenmu hanya menjawabmu.",
-    "agentsOnlyYouHint": "Dengan paket, kamu bisa membiarkan tiap agen menjawab orang lain dari halamannya.",
     "filters": "Filter orang",
     "rolesOf": "Peran {{name}}",
     "rolesAdd": "Tambah peran",
@@ -12744,7 +12640,7 @@
     "channelsHint": "Tempat orang ini langsung masuk. Kanal dari peran sudah dicentang.",
     "channelsHintPersonal": "Tempat orang ini langsung masuk.",
     "agents": "Agen",
-    "agentsHint": "Dengan siapa orang ini bekerja. Mereka ada di atas daftarnya. Agen yang dibatasi mulai menjawabnya.",
+    "agentsHint": "Dengan siapa orang ini bekerja. Mereka ada di atas daftarnya.",
     "addChannel": "Tambah kanal…",
     "addChannelPersonal": "Tambah percakapan…",
     "addAgent": "Tambah agen…",
@@ -12759,16 +12655,8 @@
     "groupRole_other": "Dari peran {{roles}}",
     "agent": {
       "byRole": "Lewat peran {{role}}",
-      "opens": "Dibatasi · kamu yang membuka",
-      "locked": "Dibatasi · hanya {{name}} yang membuka",
-      "lockedNoOwner": "Dibatasi · hanya admin yang membuka",
-      "mailbox": "Membaca email {{names}}",
-      "mailboxHint": "Membukanya untuk lebih banyak orang akan mencabut akses itu. Putuskan di halaman agen.",
-      "plan": "Hanya menjawab {{name}}",
-      "planMine": "Hanya menjawabmu",
       "rightHand": "Semua orang punya {{name}}"
     },
-    "opens_other": "{{names}} mulai menjawab siapa pun yang masuk lewat undangan ini.",
     "noTalk": "Dengan peran ini, orang ini tidak bercakap dengan agen.",
     "admin": "Dengan {{role}}, orang ini melihat semua agen.",
     "offline": "Tidak bisa terhubung ke server. Tidak ada yang terkirim.",
@@ -14667,10 +14555,6 @@
       "tokens": "{{tokens}} token paket",
       "cost": "{{cost}} di API"
     },
-    "reachWarning": {
-      "blocked": "Rutinitas ini tidak akan bisa memanggil <b>{{name}}</b>: hanya orang yang mengurusnya yang bisa. Bagian lain rutinitas berjalan seperti biasa.",
-      "blocked_female": "Rutinitas ini tidak akan bisa memanggil <b>{{name}}</b>: hanya orang yang mengurusnya yang bisa. Bagian lain rutinitas berjalan seperti biasa."
-    },
     "report": {
       "always": "Setiap kali",
       "when_new": "Hanya kalau ada yang baru",
@@ -15431,37 +15315,13 @@
     }
   },
   "audience": {
-    "section": "Siapa yang bisa bicara",
-    "title": "Siapa yang bisa bicara dengan {{name}}",
-    "notListed": "Orang yang tidak ada di daftar tidak mendapat balasan.",
-    "agentsToo": "Ini juga berlaku untuk agen.",
-    "peopleOnly": "Ini hanya berlaku untuk orang.",
-    "consultable": "Agen lain bisa berkonsultasi dengan {{name}}",
-    "consultableHint": "Untuk orang yang tidak ada di daftar, dia hanya menjawab agen yang bertanya, tidak pernah langsung ke mereka. Tindakan sensitif tetap butuh persetujuan dari orang yang mengurusnya.",
-    "consultableHint_female": "Untuk orang yang tidak ada di daftar, dia hanya menjawab agen yang bertanya, tidak pernah langsung ke mereka. Tindakan sensitif tetap butuh persetujuan dari orang yang mengurusnya.",
-    "agents": {
-      "consulted": "Ini hanya berlaku untuk orang. Agen lain tetap bisa berkonsultasi dengan {{name}} untuk orang yang tidak ada di daftar.",
-      "blocked": "Ini juga berlaku untuk agen. Tidak ada agen lain yang bisa menghubungi {{name}} untuk orang yang tidak ada di daftar.",
-      "plan": "Ini juga berlaku untuk agen. {{name}} memakai paket AI milik penanggung jawabnya, yang hanya melayani orang itu, jadi tidak ada agen lain yang bisa menghubungi {{name}} untuk orang yang tidak ada di daftar."
-    },
     "mode": {
       "everyone": "Semua orang di ruang kerja",
       "people": "Hanya beberapa orang atau peran",
-      "owner": "Hanya pemilik",
-      "everyonePersonal": "Semua orang di sini",
-      "peoplePersonal": "Hanya beberapa orang"
-    },
-    "modeText": {
-      "everyone": "Siapa pun di ruang kerja bisa memanggil {{name}}.",
-      "people": "Pilih orang dan peran yang bisa bicara dengan {{name}}.",
-      "owner": "Hanya {{owner}} yang bicara dengan {{name}}. Di daftar, {{name}} hanya terlihat oleh {{owner}}, admin, dan yang boleh mengedit.",
-      "noOwner": "Tetapkan pemilik untuk memakai opsi ini.",
-      "everyonePersonal": "Siapa pun di sini bisa memanggil {{name}}.",
-      "peoplePersonal": "Pilih orang yang bisa bicara dengan {{name}}."
+      "owner": "Hanya pemilik"
     },
     "people": "Orang",
     "roles": "Peran",
-    "rolesHint": "Siapa pun dengan peran ini bisa bicara, termasuk yang mendapatkannya nanti.",
     "roleMembers_other": "{{count}} orang",
     "picked": "Dipilih",
     "ownerAlways": "{{name}} selalu bisa, sebagai pemilik.",
@@ -15471,26 +15331,10 @@
     "searchPeople": "Cari orang",
     "noMatch": "Tidak ada peran atau orang dengan nama itu.",
     "noMatchPeople": "Tidak ada orang dengan nama itu.",
-    "pickSomeone": "Pilih setidaknya satu orang atau peran.",
-    "chip": {
-      "owner": "Pribadi",
-      "people": "Terbatas",
-      "ownerPersonal": "Hanya kamu"
-    },
     "summary": {
-      "everyone": "Semua orang di ruang kerja",
-      "everyonePersonal": "Semua orang di sini",
-      "owner": "Hanya {{name}}",
-      "nobody": "Belum ada siapa pun",
-      "someone": "Beberapa orang",
       "people": "{{names}}",
       "many": "{{names}} dan {{count}} lainnya",
       "manyPeople_other": "{{names}} dan {{count}} orang lainnya"
-    },
-    "notice": {
-      "only": "{{name}} hanya membalas {{names}}.",
-      "some": "{{name}} hanya membalas beberapa orang.",
-      "nobody": "{{name}} sedang tidak membalas siapa pun."
     }
   },
   "editors": {
@@ -19610,7 +19454,7 @@
     },
     "agent": {
       "ownerOrAdmin": "Hanya pemilik agen atau Admin yang bisa melakukan ini.",
-      "detailsHidden": "Hanya orang yang berbicara dengan {{agentName}} yang bisa melihat cara kerjanya.",
+      "detailsHidden": "Hanya orang yang mengurus {{agentName}} yang bisa melihat cara kerjanya.",
       "brainNotAllowed": "Hanya admin atau pemilik agen yang bisa memilih AI-nya.",
       "undoForbidden": "Hanya orang yang dibantu agen, pemiliknya, atau Admin yang bisa membatalkan ini.",
       "undoSkillsAdmins": "Hanya yang bisa mengedit agen yang bisa membatalkan atau mengulang perubahan pada skill-nya."
@@ -28231,7 +28075,7 @@
       "description": "Pilih gaya dan potret dibuat dari nama serta tugas agen. Lalu hidupkan. Dibayar dengan kredit Doug Wallet.",
       "off": "Pembuatan berbayar kredit tidak tersedia.",
       "portrait": "Potret",
-      "noModel": "Muse Images 1.0 sedang tidak tersedia.",
+      "noModel": "Muse Images sedang tidak tersedia.",
       "style": "Gaya",
       "styles": {
         "realistic": "Realistis",

@@ -323,7 +323,7 @@ describe("agent page: the budget on the overview", () => {
     expect(screen().queryByRole("dialog", { name: "Orçamento" })).toBeNull();
   });
 
-  test("the Ficha's rows open their dialogs: who answers, who may talk, channels, what it may use", async () => {
+  test("the Ficha's rows open their dialogs: who answers for it, channels, what it may use", async () => {
     const { router } = await go("?tab=overview");
     const work = screen().getByRole("region", { name: "Como trabalha" });
     const team = screen().getByRole("region", { name: "Com quem" });
@@ -334,7 +334,6 @@ describe("agent page: the budget on the overview", () => {
     expect(within(team).getByRole("button", { name: "Responsável" }).querySelector("[data-name]")).toBeNull();
     for (const [row, title] of [
       ["Responsável", "Responsável"],
-      ["Quem pode falar", "Quem pode falar com a Ada"],
       ["Grupos", "Grupos"],
     ] as const) {
       const button = within(team).getByRole("button", { name: row });
@@ -1065,7 +1064,6 @@ describe("agent page rules", () => {
     instructions: "a\nb",
     model: "m",
     owner: "u1",
-    audience: { mode: "everyone", userIds: [] },
     editors: { mode: "owner", userIds: [], roleIds: [] },
     levels: { "connector:gh": "none", "area:skills": "read" },
     budget: null,
@@ -1086,7 +1084,6 @@ describe("agent page rules", () => {
     expect(changedKeys(saved, { editors: { mode: "people", userIds: [], roleIds: [] } })).toEqual([]);
     // Nothing saved to compare with (the page still loading it): no change.
     expect(changedKeys({ ...saved, editors: undefined }, someone)).toEqual([]);
-    expect(changedKeys(saved, { audience: { mode: "people", userIds: [] } }).map((c) => c.key)).toEqual(["audience"]);
   });
 
   test("channels: the PUT keeps DMs, private channels and auto-reply", () => {

@@ -97,12 +97,13 @@ const add = async (name: string) => {
 };
 
 describe("Who can edit on the overview's Who it works with card", () => {
-  test("its row, after Who can talk: only who looks after it, or its owner then whom it names", async () => {
+  test("its row, with none for who can talk (doug-0201): only who looks after it, or its owner then whom it names", async () => {
     await go();
     const rows = within(withWhom())
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label"));
-    expect(rows.indexOf("Quem pode editar")).toBe(rows.indexOf("Quem pode falar") + 1);
+    expect(rows).toContain("Quem pode editar");
+    expect(rows).not.toContain("Quem pode falar");
     expect(rowValue(editorsRow())).toBe("Só quem cuida dela");
     cleanup();
     await go(undefined, acme({ userIds: ["u-walter"], roleIds: [SUPPORT_ID] }));
@@ -152,13 +153,14 @@ describe("Who can edit on the overview's Who it works with card", () => {
 });
 
 describe("Who can edit in Settings", () => {
-  test("its own section after Who can talk; Mudar opens the access dialog and the save bar saves it", async () => {
+  test("its own section, with none for who can talk; Mudar opens the access dialog and the save bar saves it", async () => {
     const { state } = await go("?tab=settings&sec=editors");
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
     const items = within(nav)
       .getAllByRole("button")
       .map((b) => b.textContent);
-    expect(items.indexOf("Quem pode editar")).toBe(items.indexOf("Quem pode falar") + 1);
+    expect(items).toContain("Quem pode editar");
+    expect(items).not.toContain("Quem pode falar");
     const section = screen().getByRole("region", { name: "Quem pode editar a Ada" });
     expect(section.textContent).toContain("Só quem cuida dela");
     await click(within(section).getByRole("button", { name: "Mudar" }));
@@ -210,11 +212,11 @@ describe("Who can edit for who doesn't change it", () => {
 });
 
 describe("Who can edit, for someone it names who doesn't talk to it", () => {
-  /** Ada answers only João; her "Who can edit" names me, a member who holds no key. */
+  /** My roles call no agent; Ada's "Who can edit" names me, a member who holds no key. */
   const namedOnly = () => {
     const state = asMember(acme({ userIds: ["u-walter"], roleIds: [] }));
     const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (ada) ada.audience = { mode: "owner", userIds: [] };
+    if (ada) ada.canTalk = false;
     return state;
   };
   const visit = async (path: string, state: FakeState) => {

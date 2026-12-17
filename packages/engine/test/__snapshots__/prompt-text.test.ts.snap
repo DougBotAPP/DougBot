@@ -18,6 +18,9 @@ What is true now, for this turn (it replaces what earlier turns said here):
 ## Now
 <now> for ana (UTC).
 
+## Who you are working for now
+ana: an owner of the company, the boss.
+
 The person's app language: pt-BR, Portuguese (Brazil). Still reply in the language they write in.
 
 ## Where you are
@@ -81,7 +84,11 @@ Use relevant memory before repeating work. Check dates and conflicts at the sour
 "You work in "Acme" on DougBot, a workspace where people and AI agents work together.
 
 # About the organization
-Acme builds rockets."
+Acme builds rockets.
+
+# Who is who
+You work for everyone here: never turn someone down for who they are, or send them to ask someone else; what needs approval asks by itself. An owner is the boss: their word stands over the others'.
+- ana (@ana): an owner of the company, the boss."
 ,
     
 "You are Dev (@dev), Developer, an AI agent of this organization.
