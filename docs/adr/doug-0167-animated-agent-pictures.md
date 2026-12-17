@@ -49,3 +49,9 @@ from the workspace's wallet.
 - A face that moves costs four generations once, then nothing: the GIFs are files like the photo.
 - A clip that ffmpeg can't read is marked failed once; its credits are the service's to give back.
 - The phone plays GIFs through expo-image on both systems.
+
+## Addendum 2026-12-17: whichever Muse Images the catalog has
+
+Muse Images 2.0 takes the 1.0's place in the media catalog, at the same price. `portraitPlan` looked for the 1.0 by id,
+so a model replaced in the service would have left portraits with no model. It now takes the catalog's Muse Images in
+any version, and the screens name it without one: the next replacement needs no DougBot update (doug-0168).

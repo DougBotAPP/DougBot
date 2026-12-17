@@ -28272,7 +28272,7 @@ export const enRest = {
         "Pick a style and the portrait comes from the agent's name and job. Then bring it to life. Paid with Doug Wallet credits.",
       off: "Credit-paid generation isn't available.",
       portrait: "Portrait",
-      noModel: "Muse Images 1.0 isn't available right now.",
+      noModel: "Muse Images isn't available right now.",
       style: "Style",
       styles: {
         realistic: "Realistic",

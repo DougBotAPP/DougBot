@@ -26,9 +26,9 @@ import { type Fixture, setup } from "./fixtures";
 
 const MODELS: MediaModel[] = [
   {
-    id: "muse-image-1",
+    id: "muse-image-2",
     kind: "image",
-    label: "Muse Images 1.0",
+    label: "Muse Images 2.0",
     description: "Images.",
     qualities: ["1K", "2K"],
     defaultQuality: "1K",
@@ -128,9 +128,15 @@ const settle = async (d: AgentPictureDeps, id: string) => {
 };
 
 describe("which models are asked", () => {
-  test("a portrait on Muse Images 1.0 at its cheapest square, never another image model", () => {
-    expect(portraitPlan(MODELS)).toEqual({ model: "muse-image-1", quality: "1K", credits: 8 });
-    expect(portraitPlan(MODELS.filter((m) => m.id !== "muse-image-1"))).toBeNull();
+  test("a portrait on the catalog's Muse Images, whatever its version, at its cheapest square, never another image model", () => {
+    expect(portraitPlan(MODELS)).toEqual({ model: "muse-image-2", quality: "1K", credits: 8 });
+    const older = MODELS.map((m) =>
+      m.id === "muse-image-2" ? { ...m, id: "muse-image-1", label: "Muse Images 1.0" } : m,
+    );
+    expect(portraitPlan(older)).toEqual({ model: "muse-image-1", quality: "1K", credits: 8 });
+    // The same maker's video model is not a portrait model.
+    expect(portraitPlan([{ ...MODELS[0]!, id: "muse-video-2", label: "Muse Video 2" }])).toBeNull();
+    expect(portraitPlan(MODELS.filter((m) => m.id !== "muse-image-2"))).toBeNull();
   });
 
   test("a portrait is asked from the look picked and the agent's role, with no words to write in it", () => {
