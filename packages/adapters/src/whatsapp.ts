@@ -187,9 +187,13 @@ export interface WhatsAppGateway {
   markRead(token: string, input: { chat: WhatsAppJid; ids: string[] }): Promise<void>;
   /**
    * "Typing…" on the other side's screen, as WhatsApp's own apps show while someone writes; `false` ends it.
-   * `recording`: "recording audio…" instead, while a voice message is held.
+   * `recording`: "recording audio…" instead, while a voice message is held. `messageId`: the latest inbound message's
+   * WhatsApp id, used by gateways whose typing indicator is tied to a message (Meta's Cloud API).
    */
-  setTyping(token: string, input: { chat: WhatsAppJid; typing: boolean; recording?: boolean }): Promise<void>;
+  setTyping(
+    token: string,
+    input: { chat: WhatsAppJid; typing: boolean; recording?: boolean; messageId?: string },
+  ): Promise<void>;
   /**
    * A reaction on a message (`emoji` empty takes ours back). `fromMe`: the message is the number's own; in a group,
    * `participant` is who wrote it.
@@ -891,7 +895,7 @@ export type FakeWhatsAppCall =
     }
   | { op: "sticker"; token: string; to: WhatsAppJid; url: string }
   | { op: "read"; token: string; chat: WhatsAppJid; ids: string[] }
-  | { op: "typing"; token: string; chat: WhatsAppJid; typing: boolean; recording?: boolean }
+  | { op: "typing"; token: string; chat: WhatsAppJid; typing: boolean; recording?: boolean; messageId?: string }
   | { op: "react"; token: string; chat: WhatsAppJid; id: string; fromMe: boolean; emoji: string }
   | { op: "revoke"; token: string; chat: WhatsAppJid; id: string }
   | { op: "download"; token: string; message: Record<string, unknown> }
@@ -1040,10 +1044,22 @@ export function createFakeWhatsAppGateway(): WhatsAppGateway & {
     },
     async setTyping(
       token: string,
-      { chat, typing, recording }: { chat: WhatsAppJid; typing: boolean; recording?: boolean },
+      {
+        chat,
+        typing,
+        recording,
+        messageId,
+      }: { chat: WhatsAppJid; typing: boolean; recording?: boolean; messageId?: string },
     ) {
       guard();
-      fake.calls.push({ op: "typing", token, chat, typing, ...(recording ? { recording: true } : {}) });
+      fake.calls.push({
+        op: "typing",
+        token,
+        chat,
+        typing,
+        ...(recording ? { recording: true } : {}),
+        ...(messageId ? { messageId } : {}),
+      });
     },
     async react(
       token: string,

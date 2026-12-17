@@ -710,6 +710,47 @@ export const ptBRRest = {
       agent: "O {{name}} ainda não consegue usar apps na própria tela no {{computer}}.",
       agent_female: "A {{name}} ainda não consegue usar apps na própria tela no {{computer}}.",
     },
+    /** Capability overview on a paired computer's settings page (apps vs visual desktop vs Chrome extension). */
+    controls: {
+      title: "O que os agentes podem controlar aqui",
+      about:
+        "Mostra o que este computador suporta, o que ainda depende de ajuste no servidor ou permissão e como os agentes acessam suas abas pessoais do Chrome.",
+      targetedNote:
+        "Os agentes continuam no computador principal e atuam em {{name}} sob demanda quando alguém autorizado pedir.",
+      apps: {
+        title: "Apps locais",
+        serverOffChip: "Desligado no servidor",
+        unknownChip: "Não informado",
+        ready:
+          "Pronto em {{name}}. Agentes com permissão de Tela e Rodar código podem ler e operar apps nativos aqui (não navegadores).",
+        serverOff:
+          "Suportado por {{name}}, mas desligado na configuração do servidor. Peça a quem administra o DougBot para ativar `PERSON_APPS_ENABLED=true` e reiniciar o servidor.",
+        unavailable: "O controle de apps locais não está disponível neste computador.",
+        unknown: "Atualize ou reconecte o app DougBot em {{name}} para informar o suporte a apps locais.",
+      },
+      desktop: {
+        title: "Controle visual da área de trabalho",
+        ready: "Pronto em {{name}}. Os agentes podem inspecionar e operar apps visualmente aqui.",
+        off: "Suportado por {{name}}, mas desligado nas opções deste computador.",
+        windowsUnsupported:
+          "Indisponível no Windows. Isso é um limite da plataforma, não uma permissão desligada. Use apps locais para programas nativos do Windows ou o painel da extensão do Chrome para seu navegador pessoal.",
+        platformUnsupported:
+          "O controle visual da área de trabalho não está disponível neste sistema. Isso é um limite da plataforma, não uma permissão desligada.",
+        unknown: "Este computador ainda não informou suporte ao controle visual da área de trabalho.",
+      },
+      personalBrowser: {
+        title: "Abas do navegador pessoal (Chrome)",
+        connectedChip: "Painel conectado",
+        disconnectedChip: "Painel desconectado",
+        extensionChip: "Extensão do Chrome",
+        connected:
+          "O painel lateral da extensão do DougBot no Chrome está conectado. Os agentes priorizam sua aba aberta do Chrome em vez do navegador separado do agente.",
+        disconnected:
+          "O painel lateral da extensão do DougBot no Chrome está desconectado. Abra o painel lateral do DougBot na barra do Chrome ao lado da sua aba para os agentes lerem ou agirem nela. O navegador do agente neste computador usa um perfil separado.",
+        guidance:
+          "Para os agentes lerem ou agirem nas suas abas do Chrome, abra o painel lateral da extensão do DougBot ao lado da aba. O navegador do agente neste computador usa um perfil separado.",
+      },
+    },
     /** In control of the browser alone on a computer with a screen, and why the whole computer isn't theirs. */
     browserOnly: {
       title: "Você está no navegador, não no computador inteiro",
@@ -17939,6 +17980,12 @@ export const ptBRRest = {
         "As áreas de trabalho e os terminais dos agentes nunca rodam como root. Rode o runner como um usuário comum.",
       runner_bun_old: "Isso precisa do runner no Bun 1.3.5 ou mais novo. Atualize o runner neste computador.",
       terminal_unsupported: "Os terminais rodam só em computadores Linux e Mac.",
+      apps_own_users:
+        "Os agentes trabalham como usuários separados neste computador, então apps pessoais locais não ficam disponíveis aqui. Pareie um computador pessoal Windows ou Mac.",
+      apps_no_display: "Este computador não tem sessão gráfica para apps locais.",
+      apps_unsupported: "O controle de apps locais não é suportado no sistema deste computador.",
+      apps_download:
+        "Não foi possível baixar o auxiliar de apps locais neste computador. Confira a conexão e tente de novo.",
     },
     egress: {
       draining: "A rede está mudando. As sessões abertas do computador serão reiniciadas às {{when}}.",

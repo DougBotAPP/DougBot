@@ -1030,6 +1030,9 @@
     "sessionRename": "Rinomina scheda",
     "sessionRenameLabel": "Nome della scheda",
     "sessionsTabs": "Sessioni",
+    "sessionsOpen": "Schede aperte",
+    "sessionsScrollPrev": "Schede precedenti",
+    "sessionsScrollNext": "Schede successive",
     "sessions": "Altre sessioni",
     "sessionUntitled": "Sessione senza titolo",
     "sessionFirst": "Conversazione",
@@ -5424,6 +5427,37 @@
       "plan": "{{name}} ragiona con il piano di chi lo possiede, quindi solo quella persona e gli admin che gestiscono gli agenti controllano tutto il computer",
       "other": "Puoi controllare il browser di {{name}}, non tutto il computer",
       "role": "Il tuo ruolo ti dà il browser di {{name}}, non tutto il computer"
+    },
+    "controls": {
+      "title": "Cosa possono controllare gli agenti qui",
+      "about": "Mostra cosa supporta questo computer, quale impostazione del server o autorizzazione manca e come gli agenti accedono alle tue schede personali di Chrome.",
+      "targetedNote": "Gli agenti restano sul loro computer principale e operano su {{name}} su richiesta di una persona autorizzata.",
+      "apps": {
+        "title": "App locali",
+        "serverOffChip": "Disattivato sul server",
+        "unknownChip": "Non segnalato",
+        "ready": "Pronto su {{name}}. Gli agenti con permessi Schermo ed Esegui codice possono leggere e usare le app native qui (non i browser web).",
+        "serverOff": "Supportato da {{name}}, ma disattivato su questo server. Chiedi all’amministratore del server di attivare `PERSON_APPS_ENABLED=true` e riavviare il server.",
+        "unavailable": "Il controllo delle app locali non è disponibile su questo computer.",
+        "unknown": "Aggiorna o riconnetti l’app DougBot su {{name}} per segnalare il supporto alle app locali."
+      },
+      "desktop": {
+        "title": "Controllo visivo del desktop",
+        "ready": "Pronto su {{name}}. Gli agenti possono ispezionare e usare le app visivamente qui.",
+        "off": "Supportato da {{name}}, ma disattivato negli interruttori del computer.",
+        "windowsUnsupported": "Non disponibile su Windows. È un limite della piattaforma, non un’impostazione disattivata. Usa le app locali per i programmi nativi di Windows o il pannello dell’estensione Chrome per il tuo browser personale.",
+        "platformUnsupported": "Il controllo visivo del desktop non è disponibile su questo sistema. È un limite della piattaforma, non un’impostazione disattivata.",
+        "unknown": "Questo computer non ha ancora segnalato il supporto al controllo visivo del desktop."
+      },
+      "personalBrowser": {
+        "title": "Schede del browser personale (Chrome)",
+        "connectedChip": "Pannello connesso",
+        "disconnectedChip": "Pannello disconnesso",
+        "extensionChip": "Estensione Chrome",
+        "connected": "Il pannello laterale dell’estensione Chrome di DougBot è connesso. Gli agenti danno priorità alla tua scheda aperta di Chrome invece di aprire un browser separato.",
+        "disconnected": "Il pannello laterale dell’estensione Chrome di DougBot è disconnesso. Apri il pannello laterale di DougBot dalla barra di Chrome accanto alla tua scheda affinché gli agenti possano leggere o agire lì. Il browser dell’agente su questo computer usa un profilo separato.",
+        "guidance": "Per permettere agli agenti di leggere o agire nelle tue schede di Chrome, apri il pannello laterale dell’estensione Chrome di DougBot accanto alla scheda. Il browser dell’agente su questo computer usa un profilo separato."
+      }
     }
   },
   "wallet": {
@@ -20693,7 +20727,11 @@
       "desktop_install": "Installa su questo computer gli schermi degli agenti:",
       "not_as_root": "Gli schermi e i terminali degli agenti non funzionano mai come root. Avvia il runner con un utente normale.",
       "runner_bun_old": "Serve il runner su Bun 1.3.5 o più recente. Aggiorna il runner su questo computer.",
-      "terminal_unsupported": "I terminali funzionano solo sui computer Linux e Mac."
+      "terminal_unsupported": "I terminali funzionano solo sui computer Linux e Mac.",
+      "apps_own_users": "Gli agenti lavorano come utenti separati su questo server, quindi le app personali locali non sono disponibili qui. Associa invece un computer personale Windows o Mac.",
+      "apps_no_display": "Questo computer non ha una sessione grafica per le app locali.",
+      "apps_unsupported": "Il controllo delle app locali non è supportato sul sistema di questo computer.",
+      "apps_download": "Impossibile scaricare l’assistente per le app locali su questo computer. Controlla la connessione e riprova."
     },
     "egress": {
       "draining": "La rete sta cambiando. Le sessioni aperte del computer si riavvieranno alle {{when}}.",

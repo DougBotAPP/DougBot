@@ -77,8 +77,10 @@ export interface ConversationSession {
   title: string | null;
   /** The name a person gave its tab (addendum 2026-12-11), shown before any other; null: none. */
   name: string | null;
-  /** Top-level messages in it. */
+  /** Visible top-level messages in it (its own stretch and any stretches it reopens). */
   messages: number;
+  /** Top-level messages in this session's own stretch alone (0 for an empty reopening). */
+  ownMessages: number;
   /** What a reopened session carries from the one it reopened. */
   spans: SessionSpan[];
   /** Runs at work when it started, which go on in the session before. */
@@ -402,6 +404,78 @@ function spanSql(span: SessionSpan): SQL {
   return ownedSql(new Date(span.from), new Date(span.until), span.skip ?? [], span.late ?? []);
 }
 
+/** The first thing a person said matching `scope`, cut to `TITLE_MAX`. */
+async function firstTitleWhere(db: Executor, orgId: string, channelId: string, scope: SQL): Promise<string | null> {
+  const [first] = await db
+    .select({ body: messages.body, meta: messages.meta })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.channelId, channelId),
+        isNull(messages.threadId),
+        isNull(messages.deletedAt),
+        eq(messages.authorType, "person"),
+        scope,
+      ),
+    )
+    .orderBy(asc(messages.createdAt))
+    .limit(1);
+  const text = first ? readableBody(first.body, first.meta as Record<string, unknown> | null).trim() : "";
+  return text ? (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX - 1).trimEnd()}…` : text) : null;
+}
+
+/**
+ * A session's message counts and title: `ownMessages` counts only its own stretch (used to decide whether a reopening
+ * added anything of its own), while `messages` counts all visible top-level messages across its own stretch and carried
+ * `spans` (matching `sessionMessages`). `skipVisibleWhenEmpty` short-circuits closed empty reopenings that will be
+ * collapsed out of the list.
+ */
+async function sessionFacts(
+  db: Executor,
+  orgId: string,
+  channelId: string,
+  own: SQL,
+  spans: readonly SessionSpan[] = [],
+  options: { skipVisibleWhenEmpty?: boolean } = {},
+) {
+  const base = [
+    eq(messages.orgId, orgId),
+    eq(messages.channelId, channelId),
+    isNull(messages.threadId),
+    isNull(messages.deletedAt),
+  ];
+  const carried = spans.map(spanSql);
+  if (carried.length === 0 || options.skipVisibleWhenEmpty) {
+    const [ownCount] = await db
+      .select({ n: sql<number>`count(*)`.mapWith(Number), firstAt: sql<Date | null>`min(${messages.createdAt})` })
+      .from(messages)
+      .where(and(...base, own));
+    const ownMessages = ownCount?.n ?? 0;
+    const firstAt = ownCount?.firstAt ? new Date(ownCount.firstAt) : null;
+    if (carried.length === 0) {
+      const title = ownMessages > 0 ? await firstTitleWhere(db, orgId, channelId, own) : null;
+      return { title, ownMessages, messages: ownMessages, firstAt };
+    }
+    if (ownMessages === 0) return { title: null, ownMessages: 0, messages: 0, firstAt };
+  }
+  const visible = or(own, ...carried) as SQL;
+  const [counts] = await db
+    .select({
+      own: sql<number>`count(*) filter (where ${own})`.mapWith(Number),
+      total: sql<number>`count(*)`.mapWith(Number),
+      firstAt: sql<Date | null>`min(${messages.createdAt}) filter (where ${own})`,
+    })
+    .from(messages)
+    .where(and(...base, visible));
+  const ownMessages = counts?.own ?? 0;
+  const total = counts?.total ?? ownMessages;
+  const firstAt = counts?.firstAt ? new Date(counts.firstAt) : null;
+  const ownTitle = ownMessages > 0 ? await firstTitleWhere(db, orgId, channelId, own) : null;
+  const title = ownTitle ?? (total > 0 ? await firstTitleWhere(db, orgId, channelId, or(...carried) as SQL) : null);
+  return { title, ownMessages, messages: total, firstAt };
+}
+
 /** The first thing a person said in a session's own stretch, and how many top-level messages it owns. */
 async function stretchFacts(
   db: Executor,
@@ -411,26 +485,7 @@ async function stretchFacts(
   until: Date | null,
   held: { own: readonly string[]; late: readonly string[] } = { own: [], late: [] },
 ) {
-  const bounds = [
-    eq(messages.orgId, orgId),
-    eq(messages.channelId, channelId),
-    isNull(messages.threadId),
-    isNull(messages.deletedAt),
-    ownedSql(from, until, held.own, held.late),
-  ];
-  const [first] = await db
-    .select({ body: messages.body, meta: messages.meta, at: messages.createdAt })
-    .from(messages)
-    .where(and(...bounds, eq(messages.authorType, "person")))
-    .orderBy(asc(messages.createdAt))
-    .limit(1);
-  const [count] = await db
-    .select({ n: sql<number>`count(*)`.mapWith(Number), firstAt: sql<Date | null>`min(${messages.createdAt})` })
-    .from(messages)
-    .where(and(...bounds));
-  const text = first ? readableBody(first.body, first.meta as Record<string, unknown> | null).trim() : "";
-  const title = text ? (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX - 1).trimEnd()}…` : text) : null;
-  return { title, messages: count?.n ?? 0, firstAt: count?.firstAt ? new Date(count.firstAt) : null };
+  return sessionFacts(db, orgId, channelId, ownedSql(from, until, held.own, held.late));
 }
 
 /**
@@ -445,9 +500,8 @@ export async function currentSessionTitle(db: Database, orgId: string, channelId
   const named = (await tabNamesOf(db, orgId, channelId)).get(tabResolver(rows)(row));
   if (named) return named;
   const own = await stretchFacts(db, orgId, channelId, row.startedAt, null, { own: row.heldRunIds, late: [] });
-  if (own.title || !row.spans[0]) return own.title;
-  const span = row.spans[0];
-  return (await stretchFacts(db, orgId, channelId, new Date(span.from), new Date(span.until))).title;
+  if (own.title || row.spans.length === 0) return own.title;
+  return firstTitleWhere(db, orgId, channelId, or(...row.spans.map(spanSql)) as SQL);
 }
 
 /** The conversation's sessions, the current one first, then the earlier ones newest first. */
@@ -480,6 +534,18 @@ export async function listSessions(
   const summaryOf = new Map(summaries.map((x) => [x.closedBy, summaryView(x)]));
   const nameOf = new Map(starters.map((u) => [u.id, u.name]));
   const out: ConversationSession[] = [];
+  // Closed reopenings where nobody wrote anything new add no distinct history: collapse them out of the full list and
+  // re-link any successor's `continuesId` through them so chains stay intact without hiding distinct non-empty branches.
+  const collapsedParent = new Map<string, string | null>();
+  const resolveContinues = (id: string | null): string | null => {
+    const seen = new Set<string>();
+    let cur = id;
+    while (cur && collapsedParent.has(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      cur = collapsedParent.get(cur) ?? null;
+    }
+    return cur;
+  };
   // The first session: everything before the first boundary, while it has anything.
   const firstRow = rows[0];
   if (firstRow && wanted(null)) {
@@ -496,6 +562,7 @@ export async function listSessions(
         title: facts.title,
         name: names.get(FIRST_TAB) ?? null,
         messages: facts.messages,
+        ownMessages: facts.ownMessages,
         spans: [],
         heldRunIds: [],
         continuesId: null,
@@ -506,28 +573,31 @@ export async function listSessions(
   for (const [i, row] of rows.entries()) {
     if (!wanted(row.id)) continue;
     const next = rows[i + 1];
-    const facts = await stretchFacts(db, orgId, channelId, row.startedAt, next?.startedAt ?? null, {
-      own: row.heldRunIds,
-      late: lateRunsOf(row.heldRunIds, next?.heldRunIds),
-    });
-    // A reopened session with nothing new yet is named after the one it carries.
-    const carried =
-      !facts.title && row.spans[0]
-        ? await stretchFacts(db, orgId, channelId, new Date(row.spans[0].from), new Date(row.spans[0].until))
-        : null;
+    const late = lateRunsOf(row.heldRunIds, next?.heldRunIds);
+    const summary = next ? (summaryOf.get(next.id) ?? null) : null;
+    const canCollapse =
+      !only && Boolean(next) && row.spans.length > 0 && late.length === 0 && summary?.status !== "done";
+    const own = ownedSql(row.startedAt, next?.startedAt ?? null, row.heldRunIds, late);
+    const facts = await sessionFacts(db, orgId, channelId, own, row.spans, { skipVisibleWhenEmpty: canCollapse });
+    const continuesId = only ? row.continuesId : resolveContinues(row.continuesId);
+    if (canCollapse && facts.ownMessages === 0) {
+      collapsedParent.set(row.id, continuesId);
+      continue;
+    }
     out.push({
       id: row.id,
       startedAt: row.startedAt.toISOString(),
       endedAt: next ? next.startedAt.toISOString() : null,
       current: !next,
-      title: facts.title ?? carried?.title ?? null,
+      title: facts.title,
       name: names.get(tabOf(row)) ?? null,
       messages: facts.messages,
+      ownMessages: facts.ownMessages,
       spans: row.spans,
       heldRunIds: row.heldRunIds,
-      continuesId: row.continuesId,
+      continuesId,
       startedBy: row.startedBy ? { id: row.startedBy, name: nameOf.get(row.startedBy) ?? "" } : null,
-      summary: next ? (summaryOf.get(next.id) ?? null) : null,
+      summary,
     });
   }
   return out.reverse().slice(0, LIST_MAX);
@@ -552,11 +622,12 @@ export async function sessionMessages(
   channelId: string,
   sessionId: string | null,
 ) {
-  const sessions = await listSessions(db, userId, orgId, channelId);
-  const session = sessions.find((s) => s.id === sessionId);
+  const [session] = await listSessions(db, userId, orgId, channelId, { only: { id: sessionId } });
   if (!session) throw new NotFoundError("Session not found");
-  // The session that closed it (the list is newest first): its held runs that aren't this one's are this one's own.
-  const next = session.endedAt ? sessions.find((s) => s.startedAt === session.endedAt) : undefined;
+  // The session that closed it: its held runs that aren't this one's are this one's own.
+  const next = session.endedAt
+    ? (await rowsOf(db, orgId, channelId)).find((r) => r.startedAt.toISOString() === session.endedAt)
+    : undefined;
   const own = ownedSql(
     session.id === null ? null : new Date(session.startedAt),
     session.endedAt ? new Date(session.endedAt) : null,
@@ -589,7 +660,7 @@ export async function sessionMessages(
  * empty stretch and stop reading as new (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10).
  */
 function stretchesOf(session: ConversationSession, late: readonly string[]): SessionSpan[] {
-  if (session.messages === 0 && late.length === 0) return [...session.spans];
+  if (session.ownMessages === 0 && late.length === 0) return [...session.spans];
   return [
     ...session.spans,
     ownSpan(session.startedAt, session.endedAt ?? new Date().toISOString(), session.heldRunIds, late),
@@ -677,7 +748,7 @@ export async function renameSession(
     sessionId: sessionId ?? FIRST_TAB,
     change: "renamed",
   });
-  return (await listSessions(db, userId, orgId, channelId)).find((s) => s.id === sessionId) ?? null;
+  return (await listSessions(db, userId, orgId, channelId, { only: { id: sessionId } }))[0] ?? null;
 }
 
 /**

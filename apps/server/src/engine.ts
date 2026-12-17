@@ -1226,6 +1226,7 @@ export function buildEngine(o: EngineOptions) {
         vault,
         // Approved commands as the computer's administrator (docs/adr/doug-0064-admin-commands.md).
         ...(config.ADMIN_COMMAND_KEY ? { adminCommandKey: config.ADMIN_COMMAND_KEY } : {}),
+        personAppsEnabled: config.PERSON_APPS_ENABLED,
       }),
       // Phones through connected computers and waiting for a device (bring your own devices).
       createDeviceToolSource({
@@ -1267,10 +1268,11 @@ export function buildEngine(o: EngineOptions) {
         judge: context.judge,
         vision,
         publicUrl: config.PUBLIC_URL,
+        personAppsEnabled: config.PERSON_APPS_ENABLED,
       }),
       // The person's own apps on their connected computer (ADR 0258): off by default (`PERSON_APPS_ENABLED=true` to enable).
       ...(config.PERSON_APPS_ENABLED
-        ? [createPersonAppsToolSource({ machines: { hub: machineHub }, enabled: true })]
+        ? [createPersonAppsToolSource({ machines: { hub: machineHub }, pubsub: adapters.pubsub, enabled: true })]
         : []),
       // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
       // open, and only in a run that person is behind.

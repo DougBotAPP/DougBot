@@ -246,7 +246,18 @@ export function createMetaCloudGateway(options?: MetaCloudGatewayOptions): Whats
       });
     },
 
-    async setTyping() {},
+    async setTyping(token, { typing, messageId }) {
+      // Meta's Cloud API typing indicator is tied to an inbound message id and clears automatically when a reply is
+      // sent (or after ~25 s); there is no explicit "paused" call.
+      if (!typing || !messageId) return;
+      const creds = parseMetaCloudToken(token);
+      await callJson(creds, "POST", `/${encodeURIComponent(creds.phoneNumberId)}/messages`, {
+        messaging_product: "whatsapp",
+        status: "read",
+        message_id: messageId,
+        typing_indicator: { type: "text" },
+      });
+    },
 
     async react(token, { chat, id, emoji }) {
       const creds = parseMetaCloudToken(token);

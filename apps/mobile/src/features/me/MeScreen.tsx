@@ -13,6 +13,7 @@ import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { signOut } from "@/features/account";
+import { useAppLockSettings } from "@/features/app-lock";
 import { openLink } from "@/lib/open-link";
 import { type SoundChoice, setSoundChoice, useSoundChoice } from "@/lib/sounds";
 import { useOrg } from "@/providers/org";
@@ -112,6 +113,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
   const issues = useIssues(org.orgId);
   const proposals = useOverview(org.orgId).data?.proposalsWaitingForMe ?? 0;
   const push = usePushSwitch().on;
+  const appLock = useAppLockSettings();
   const support = supportContactOf(useAuthConfig().data, me.data);
   // The page the person is on now: Support's draft names it as where they came from.
   const pathname = usePathname();
@@ -419,6 +421,15 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
               {...(push === null ? {} : { value: push ? t("mobile.me.on") : t("mobile.me.off") })}
               chevron
               onPress={() => open("/me/notifications")}
+            />
+            <GroupedRow
+              key="appLock"
+              icon="lock"
+              tint="violeta"
+              label={t("mobile.appLock.title")}
+              value={appLock.enabled ? t("mobile.me.on") : t("mobile.me.off")}
+              chevron
+              onPress={() => open("/me/app-lock")}
             />
             {/* The phone's own buttons that call an agent: only a build that carries them. */}
             {talkEntry.available() ? (

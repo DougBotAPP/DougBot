@@ -28,6 +28,8 @@ import {
 } from "@dougbot/db";
 import {
   type ContentBlock,
+  contextWindowOf,
+  contextWindowWithin,
   ensureOpenRouterModels,
   isAutoModel,
   keyLacksModel,
@@ -242,6 +244,7 @@ import {
   announceConsultationChange,
   answersHandOffs,
   answersOpen,
+  answersOpenQuestion,
   consultedInBackground,
   isHandledDuplicateWake,
   markConsultationsHandledForRun,
@@ -278,7 +281,16 @@ import {
   SUMMARIZE_AHEAD_SHARE,
 } from "./context/summaries";
 import { EXPAND_TOOL, itemLabel, retrieveForRun, warmMemoryQuery } from "./context/tools";
-import { compactToolResults, cutOldToolSteps, cutResultIds, dropOldImages, fitContextWindow } from "./context-budget";
+import {
+  compactToolResults,
+  contextBudgetTokens,
+  cutOldToolSteps,
+  cutResultIds,
+  dropOldImages,
+  estimateRequestTokens,
+  fitContextWindow,
+  MAX_CONTEXT_TOKENS,
+} from "./context-budget";
 import {
   advance as advanceContinuation,
   type ContinuationState,
@@ -448,6 +460,19 @@ import {
 } from "./reply-policy";
 import { routineCreatorOf, wikiPersonOf } from "./requester";
 import {
+  isBlockedInSynthesis,
+  noteResearchStep,
+  RESEARCH_BLOCKED_RESULT,
+  RESEARCH_BUDGET,
+  RESEARCH_LIMIT_TEXT,
+  type ResearchBudgetConfig,
+  type ResearchBudgetState,
+  researchSynthesisNote,
+  researchWarnNote,
+  resumeEvidenceNote,
+  resumeResearchBudget,
+} from "./research-budget";
+import {
   isRightHand,
   RIGHT_HAND_AUTO,
   type RightHandStandIn,
@@ -527,6 +552,7 @@ import {
   guardrailPausedRunError,
   isTerminal,
   keyRefused,
+  MAX_TOKENS_ERROR,
   NO_AI,
   OUR_ERROR,
   PERSON_LIMIT,
@@ -646,6 +672,7 @@ import {
 } from "./usage-pause";
 import { savedVaultItemForRequest } from "./vault";
 import { waitsOnTakeover } from "./waits";
+import { startRunWhatsAppTyping, type WhatsAppTypingDeps, type WhatsAppTypingHandle } from "./whatsapp/typing";
 import { recordWikiReads, retrieveWikiForRun } from "./wiki";
 import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
 import { withWikiLinks } from "./wiki-links";
@@ -721,6 +748,8 @@ export interface EngineDeps {
   tools?: ToolGateway;
   /** Model calls one run may make (tool loops). */
   maxToolTurns?: number;
+  /** Per-run research/read budget and synthesis-phase thresholds (tests / tuning). */
+  researchBudget?: Partial<ResearchBudgetConfig>;
   /**
    * Which runs read their clock and step limit (`runClockLine`, doug-0167): only the unattended ones by default; `all`
    * adds conversation runs, measured first by `eval/run-clock.ts` before it is anyone's default.
@@ -849,6 +878,8 @@ export interface EngineDeps {
   warmBrowser?(at: { orgId: string; agentId: string; threadRootId: string }): void;
   /** Lets go of the phones a run held once it ends (`releaseRunPhones`, bring your own devices). */
   releaseRunPhones?(run: { id: string; orgId: string; agentId: string }): Promise<unknown>;
+  /** WhatsApp gateway & keys: runs triggered from WhatsApp keep the chat's typing indicator active while working. */
+  whatsapp?: WhatsAppTypingDeps;
 }
 
 /**
@@ -1038,6 +1069,8 @@ export interface Transcript {
   stuck?: StuckState;
   /** Whether it keeps searching for a tool it doesn't have (`tool-hunt.ts`). */
   toolHunt?: ToolHuntState;
+  /** Research/read query volume, novelty tracking, and reserved synthesis phase (`research-budget.ts`). */
+  researchBudget?: ResearchBudgetState;
   /**
    * What the person asked, carried by Continuar (`continueRun`): the new run's trigger is its own stopped reply, so
    * the judges read this as the request instead.
@@ -1697,12 +1730,16 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
       .catch(() => undefined);
   const heartbeat = setInterval(() => void beat(), RUN_HEARTBEAT_MS);
   const steerGate = { close: () => {} };
+  const whatsappTyping: { current: WhatsAppTypingHandle | null } = { current: null };
   try {
     // Its rows name the agent or routine that acted, not the system (docs/adr/doug-0152-auditable-ai-governance.md §3).
-    return await asRunWork(deps.db, runId, () => executeRunInner(deps, runId, options, prof, abort.signal, steerGate));
+    return await asRunWork(deps.db, runId, () =>
+      executeRunInner(deps, runId, options, prof, abort.signal, steerGate, whatsappTyping),
+    );
   } finally {
     steerGate.close();
     clearInterval(heartbeat);
+    await whatsappTyping.current?.stop();
     unregisterRunAbort(runId, abort);
     if (prof.stages.length > 0) {
       deps.onRunProfile?.({ runId, stages: prof.stages, parts: prof.parts, total: prof.total() });
@@ -1745,6 +1782,7 @@ async function executeRunInner(
   prof: ReturnType<typeof createProfiler>,
   signal: AbortSignal,
   steerGate: { close: () => void },
+  whatsappTyping: { current: WhatsAppTypingHandle | null },
 ) {
   const { db } = deps;
   // A job for one wait for the computer (back, grace, plan reset, room): only while the run still waits on it.
@@ -1980,6 +2018,18 @@ async function executeRunInner(
   const where = { channelId: run.channelId, threadId: replyThreadId, agentId: run.agentId, runId: run.id };
   // Background work (a routine's run, or long work) says so: the apps keep it out of the conversation's "working" row.
   let bg: { background?: true } = run.background || run.workId ? { background: true as const } : {};
+  let whatsappTypingStarted = false;
+  const beginWhatsAppTyping = async () => {
+    if (whatsappTypingStarted || !deps.whatsapp || run.background || !topLevel || !topTrigger || signal.aborted) return;
+    whatsappTypingStarted = true;
+    const handle = await startRunWhatsAppTyping(deps.whatsapp, run, channelRow, topTrigger, signal);
+    if (!handle) return;
+    if (signal.aborted) {
+      await handle.stop();
+      return;
+    }
+    whatsappTyping.current = handle;
+  };
   if (!askingForRoom) {
     await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg });
     await publishChannelEvent(deps.pubsub, {
@@ -1989,6 +2039,7 @@ async function executeRunInner(
       agentId: run.agentId,
       runId: run.id,
     });
+    await beginWhatsAppTyping();
   }
   // Every way a held run comes back (an approval decided, a question answered, a secret given, its computer
   // back, its plan reset) passes here: the agent's status stops saying it waits now, not at the apps' next refetch,
@@ -2252,6 +2303,7 @@ async function executeRunInner(
       agentId: run.agentId,
       runId: run.id,
     });
+    await beginWhatsAppTyping();
     await publishChannelEvent(deps.pubsub, event("running"));
     await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
     await publishQueueChanged(deps.pubsub, run.orgId, machineId);
@@ -3919,6 +3971,9 @@ async function executeRunInner(
     if (byPerson) delete transcript.continuation;
     // As a person's message does (`oweAnswer`): what they decided may be what it lacked, unless it is already ending.
     if (byPerson && transcript.stuck?.endAt === undefined) delete transcript.stuck;
+    if (byPerson && transcript.researchBudget && transcript.researchBudget.endAt === undefined) {
+      transcript.researchBudget = resumeResearchBudget(transcript.researchBudget);
+    }
     delete transcript.pending;
     await saveTranscript(db, transcript);
     // What it starts from here counts from zero.
@@ -4067,6 +4122,9 @@ async function executeRunInner(
     delete t.turnLine;
     // What they wrote may be what it lacked: its repetition so far no longer counts, unless it is already ending.
     if (t.stuck?.endAt === undefined) delete t.stuck;
+    if (t.researchBudget && t.researchBudget.endAt === undefined) {
+      t.researchBudget = resumeResearchBudget(t.researchBudget);
+    }
     if (!run.background && !t.steeredBy) {
       const authority = await runAuthority(db, { ...run, transcript: t as unknown as Record<string, unknown> });
       if (authority.kind === "unattended") {
@@ -4631,6 +4689,15 @@ async function executeRunInner(
   /** Found stuck twice and still calling tools: the same ending, saying it stopped because it was stuck. */
   const endStuck = () =>
     closeWith(STUCK_TEXT, "stuck", { stepLimit: true, stuck: true }, { stepLimit: { stuck: true } });
+
+  /** Reached its research budget and still did not deliver a synthesis past its reserved synthesis turns. */
+  const endAtResearchLimit = () =>
+    closeWith(
+      RESEARCH_LIMIT_TEXT,
+      "step_limit",
+      { stepLimit: true, researchLimit: true },
+      { stepLimit: { researchLimit: true } },
+    );
 
   /**
    * Ends the run without a message (reply-policy.ts): nobody called it by name and it passed, or wrote
@@ -6904,7 +6971,7 @@ async function executeRunInner(
 
   // A backstop for a run that runs away: one that goes in circles is stopped long before (`stuck.ts`).
   const backstop = deps.maxToolTurns ?? 200;
-  let maxTurns = Math.min(backstop, transcript.stuck?.endAt ?? backstop);
+  let maxTurns = Math.min(backstop, transcript.stuck?.endAt ?? backstop, transcript.researchBudget?.endAt ?? backstop);
   // A person's request at its step limit goes on by itself while its work goes well (ADR 0097 addendum 2026-11-20):
   // with continuations left it is not told to wrap up, and at the cap it continues if its last calls went well and
   // its budget or plan has room. Looked at again at the cap (stuck since, a mission it joined).
@@ -6917,7 +6984,7 @@ async function executeRunInner(
       workOrMission: Boolean(run.workId) || Boolean(plan.missionId),
       viaRoutine: viaRoutine !== null,
       modelBrain: plan.kind === "model",
-      stuck: transcript.stuck?.endAt !== undefined,
+      stuck: transcript.stuck?.endAt !== undefined || transcript.researchBudget?.phase === "synthesis",
       person: triggerRequester(triggerMessage) !== null,
     });
   /** Room to go on: its budget, or its plan's tightest window, short of where the agent is told it is running low. */
@@ -7105,8 +7172,16 @@ async function executeRunInner(
       // any other says it ran out of steps, or that it got stuck, with Continuar.
       if (run.turns >= maxTurns) {
         const stuck = transcript.stuck?.endAt !== undefined;
-        if (run.background) return fail(stuck ? STUCK_ERROR : "too_many_tool_calls");
+        const researchLimited = transcript.researchBudget?.phase === "synthesis";
+        if (run.background) {
+          return fail(
+            stuck || (researchLimited && transcript.researchBudget?.reason === "diminishing_evidence")
+              ? STUCK_ERROR
+              : "too_many_tool_calls",
+          );
+        }
         if (stuck) return endStuck();
+        if (researchLimited) return endAtResearchLimit();
         const goOn = mayGoOnAlone() && lastToolsSucceeded(transcript.messages) && hasRoom(await usageReading());
         await endAtStepLimit();
         if (goOn) {
@@ -7193,6 +7268,7 @@ async function executeRunInner(
         plan.kind === "model" &&
         !transcript.wrapUpNoted &&
         transcript.stuck?.endAt === undefined &&
+        transcript.researchBudget?.phase !== "synthesis" &&
         run.turns >= Math.max(0, maxTurns - WRAP_UP_TURNS) &&
         !mayGoOnAlone()
       ) {
@@ -7457,6 +7533,7 @@ async function executeRunInner(
       };
       // Context budget: a request that wouldn't fit the model's window sends old tool results as a
       // placeholder (the judge picks which). Saved on the transcript, so later turns and resumes agree.
+      let turnContextBudgetTokens: number | undefined;
       if (turnPlan.kind === "model") {
         const pictured = dropOldImages(transcript.messages);
         if (pictured !== transcript.messages) {
@@ -7464,6 +7541,15 @@ async function executeRunInner(
           await saveTranscript(db, transcript);
         }
         const view = cutOldToolSteps(transcript.messages, turnTools);
+        const windowTokens = contextWindowWithin(
+          deps.contextWindowTokens ?? contextWindowOf(thinker.model),
+          agent.contextTokens,
+        );
+        turnContextBudgetTokens = contextBudgetTokens(
+          windowTokens,
+          deps.maxOutputTokens,
+          agent.contextTokens ? Number.POSITIVE_INFINITY : MAX_CONTEXT_TOKENS,
+        );
         const fitted = await fitContextWindow(judge, {
           orgId: run.orgId,
           agentId: agent.id,
@@ -8772,9 +8858,22 @@ async function executeRunInner(
         // Its line on the way (`say_now`, ADR 0207) goes out before the work it announces, whatever order it wrote them in.
         const saidBefore = transcript.saidNow?.length ?? 0;
         const callingAt = transcript.messages.length - 1;
+        const scopeByName = new Map(turnTools.map((t) => [t.name, t.scope]));
+        const blockedByResearch = new Set<string>();
         for (const use of [...toolUses.filter((u) => isSayNow(u.name)), ...toolUses.filter((u) => !isSayNow(u.name))]) {
           // Canceled during a tool, or the server is shutting down: the rest never run.
           if (signal.aborted) break;
+          // Once in the reserved synthesis phase, further research/read calls are refused without executing so
+          // remaining turns go to artifacts, memory/skill updates, and the final synthesis reply.
+          if (turnPlan.kind === "model" && isBlockedInSynthesis(transcript.researchBudget, use, scopeByName)) {
+            blockedByResearch.add(use.id);
+            calls.push({
+              toolUseId: use.id,
+              name: use.name,
+              result: { content: RESEARCH_BLOCKED_RESULT, isError: true },
+            });
+            continue;
+          }
           const outcome = await invokeWithChip(toolScope, use);
           // The shutdown aborted it while it ran: its error may hide work it already did.
           const cutShort = shuttingDown();
@@ -8911,6 +9010,69 @@ async function executeRunInner(
                 appendUserText(transcript, run.background ? STUCK_END_NOTE : STUCK_END_REPLY_NOTE);
               }
             }
+            // Research budget & diminishing-evidence tracking (`research-budget.ts`): tracks research/read query
+            // volume (including batched & indirect calls), marginal new evidence, and remaining context/step budget,
+            // reserving a dedicated synthesis phase before the run exhausts its budget or hits max_tokens.
+            if (stuck.endAt === undefined) {
+              const postToolTokens =
+                turnContextBudgetTokens !== undefined
+                  ? estimateRequestTokens({
+                      system: transcript.system,
+                      messages: cutOldToolSteps(transcript.messages, turnTools),
+                      tools: turnTools,
+                    })
+                  : undefined;
+              const research = noteResearchStep(
+                transcript.researchBudget,
+                run.turns,
+                calls.map((c) => ({
+                  name: c.name,
+                  input: toolUses.find((u) => u.id === c.toolUseId)?.input,
+                  content: c.result?.content ?? "",
+                  isError: c.result?.isError === true,
+                  scope: scopeByName.get(c.name),
+                  ...(blockedByResearch.has(c.toolUseId) ? { blockedByBudget: true } : {}),
+                })),
+                {
+                  maxTurns,
+                  mayAutoContinue: mayGoOnAlone(),
+                  contextTokens: postToolTokens,
+                  contextBudgetTokens: turnContextBudgetTokens,
+                },
+                deps.researchBudget,
+              );
+              transcript.researchBudget = research.state;
+              if (research.action) {
+                later(() =>
+                  addRunStep(db, run, "context", {
+                    researchBudget: {
+                      action: research.action,
+                      reason: research.reason,
+                      totalCalls: research.state.totalCalls,
+                      byCategory: research.state.byCategory,
+                      ...(research.stepNovelty !== null
+                        ? { stepNovelty: Math.round(research.stepNovelty * 100) / 100 }
+                        : {}),
+                    },
+                  }),
+                );
+                if (research.action === "warn") {
+                  appendUserText(
+                    transcript,
+                    researchWarnNote(research.state, { ...RESEARCH_BUDGET, ...deps.researchBudget }),
+                  );
+                } else if (research.action === "synthesize") {
+                  if (research.state.endAt !== undefined) maxTurns = Math.min(maxTurns, research.state.endAt);
+                  appendUserText(
+                    transcript,
+                    researchSynthesisNote(research.state, { background: run.background, work: Boolean(run.workId) }),
+                  );
+                } else if (research.action === "stop") {
+                  research.state.endAt = run.turns;
+                  maxTurns = Math.min(maxTurns, run.turns);
+                }
+              }
+            }
           }
           await saveTranscript(db, transcript);
           // It passed and did nothing else: the run ends here, no closing call spent.
@@ -8972,6 +9134,7 @@ async function executeRunInner(
 
       // Final answer.
       if (result.stopReason === "refusal") return fail("model_refused");
+      const truncated = result.stopReason === "max_tokens";
       closing = true;
       // Long work (ADR 0121): a move its tool made in this turn is taken now, so the answer goes home as the report. A
       // work still in line parks instead of ending, and the check-ins it never read are no new input.
@@ -9017,6 +9180,11 @@ async function executeRunInner(
               .from(routineRuns)
               .where(and(eq(routineRuns.id, routineRunId), eq(routineRuns.orgId, run.orgId)))
           : [];
+        if (truncated && !record && !wantsQuiet && routineRun?.status !== "reported") {
+          if (transcript.messages.length > messagesBeforeTurn) transcript.messages.splice(messagesBeforeTurn);
+          await saveTranscript(db, transcript);
+          return fail(MAX_TOKENS_ERROR, { code: MAX_TOKENS_ERROR });
+        }
         const routineSteps = !record && !wantsQuiet ? await loadRecentSteps().catch(() => []) : [];
         const routinePriorFailure =
           !record &&
@@ -9029,7 +9197,14 @@ async function executeRunInner(
           state,
           kind: "routine",
           executed: work,
-          bound: run.turns + 1 >= maxTurns ? "turn_cap" : routineRun?.status === "reported" ? "reported" : null,
+          bound:
+            run.turns + 1 >= maxTurns
+              ? "turn_cap"
+              : routineRun?.status === "reported"
+                ? "reported"
+                : transcript.researchBudget?.phase === "synthesis"
+                  ? "research_budget"
+                  : null,
           // A good update made the run `reported`; one with `failed` left its code (ADR 0135 §5).
           widgetOwed:
             Boolean(routineBriefOf(triggerMessage?.meta)?.widget) &&
@@ -9242,7 +9417,11 @@ async function executeRunInner(
             (transcript.executedCalls ?? 0) <= transcript.takenOver &&
             updates.length === 0 &&
             !saved) ||
-          (!anythingPosted && (wantsQuiet || !said) && updates.length === 0 && !saved && !transcript.reported))
+          (!anythingPosted &&
+            (wantsQuiet || (!said && !truncated)) &&
+            updates.length === 0 &&
+            !saved &&
+            !transcript.reported))
       ) {
         const how = transcript.passed ? "pass" : wantsQuiet ? "sentinel" : "empty";
         if (await endQuietly(how, transcript.passed?.reason ?? "")) return;
@@ -9267,14 +9446,22 @@ async function executeRunInner(
         ? said
         : (await heldWords(transcript.heldWording && transcript.reacted && restatesReaction(said) ? "" : said)) ||
           (transcript.heldWording ?? "");
-      // The message is the final answer only: the last model call's text. Without it, a short closing line.
+      const t = transcript;
+      const betweenAgents = Boolean(channelRow && isAgentOnlyDm(channelRow));
+      const noUsableDelivery = !words && updates.length === 0 && !saved && !anythingPosted && !silent;
+      const truncatedEmpty = truncated && noUsableDelivery;
+      const owesQuestionAnswer =
+        !truncatedEmpty && betweenAgents && noUsableDelivery && (await answersOpenQuestion(db, run).catch(() => false));
+      const allowFallbackDone = !truncatedEmpty && !owesQuestionAnswer;
+      // The message is the final answer only: the last model call's text. Without it, a short closing line,
+      // except when output hit `max_tokens` with no usable delivery or when answering an `ask_agent` question.
       const written = silent
         ? ""
         : words ||
           (updates.length > 0 ? updates.map(describeUpdate).join("\n") : "") ||
           saved ||
-          closingSummary(transcript, anythingPosted) ||
-          (result.executedCount > 0 && !anythingPosted ? DONE_TEXT : "");
+          (truncatedEmpty ? "" : closingSummary(transcript, anythingPosted, allowFallbackDone)) ||
+          (allowFallbackDone && result.executedCount > 0 && !anythingPosted ? DONE_TEXT : "");
       // It changed something since its last message and wrote nothing more: its receipts still go out.
       // So does what it read since then that hid instructions: the people hear it under a line that closes the run.
       const owesLine = !silent && anythingPosted;
@@ -9292,8 +9479,14 @@ async function executeRunInner(
               : text === DONE_TEXT
                 ? bodyCode("done")
                 : undefined;
-      const t = transcript;
-      const betweenAgents = Boolean(channelRow && isAgentOnlyDm(channelRow));
+      // Output hit `max_tokens` with no usable text, artifact, memory update, or prior delivery:
+      // preserve prior tool results/state in the transcript and fail explicitly instead of closing with `DONE_TEXT`.
+      if (truncatedEmpty) {
+        if (await isCanceled()) return stopCanceled("");
+        if (t.messages.length > messagesBeforeTurn) t.messages.splice(messagesBeforeTurn);
+        await saveTranscript(db, t);
+        return fail(MAX_TOKENS_ERROR, { code: MAX_TOKENS_ERROR });
+      }
       const executedCountInTurn = (t.executedCalls ?? 0) - turnExecutedBefore;
       const emptyExempt =
         policy.mayPass ||
@@ -9326,6 +9519,9 @@ async function executeRunInner(
       // (`failed_after_error`) so background work pauses/recovers cleanly instead of closing or wiping context.
       if (zeroStepEmpty && !emptyExempt && !unrecoveredFailure) {
         if (await isCanceled()) return stopCanceled("");
+        if (!t.emptyRetried && t.researchBudget?.phase === "synthesis" && run.turns >= maxTurns) {
+          maxTurns = run.turns + 1;
+        }
         if (t.emptyRetried || run.turns >= maxTurns) return fail("empty_reply");
         t.emptyRetried = true;
         if (t.messages.length > messagesBeforeTurn) t.messages.splice(messagesBeforeTurn);
@@ -9533,7 +9729,14 @@ async function executeRunInner(
         namedTools: pure ? [] : namedTools,
         localPaths: pure ? [] : localPaths,
         executed: work,
-        bound: t.stuck?.endAt !== undefined ? "stuck" : t.wrapUpNoted ? "step_limit" : null,
+        bound:
+          t.stuck?.endAt !== undefined
+            ? "stuck"
+            : t.wrapUpNoted
+              ? "step_limit"
+              : t.researchBudget?.phase === "synthesis"
+                ? "research_budget"
+                : null,
         quiet: silent && !judged,
         decided: decided && !silent && !said && !capped && !closingSummary(t, true) ? decided : null,
         unanswered:
@@ -9754,7 +9957,18 @@ async function executeRunInner(
         const posted =
           text && !repeatsLastPost(text)
             ? await db.transaction(async (tx) => {
-                const m = await post(tx, replyThreadId, text, withFallback(t, withCode(takeMemoryUpdates(t), code)));
+                const m = await post(
+                  tx,
+                  replyThreadId,
+                  text,
+                  withFallback(
+                    t,
+                    withCode(
+                      truncated ? { ...(takeMemoryUpdates(t) ?? {}), truncated: true } : takeMemoryUpdates(t),
+                      code,
+                    ),
+                  ),
+                );
                 t.postedUpTo = t.messages.length;
                 t.postedCount++;
                 await addRunStep(tx, run, "message", { messageId: m.id });
@@ -9787,7 +10001,13 @@ async function executeRunInner(
         // Told to wrap up near its cap, or found stuck twice: this is where it stands, and Continuar under it goes
         // on from here.
         const ended =
-          t.stuck?.endAt !== undefined ? { stepLimit: { stuck: true } } : t.wrapUpNoted ? { stepLimit: {} } : {};
+          t.stuck?.endAt !== undefined
+            ? { stepLimit: { stuck: true } }
+            : t.wrapUpNoted
+              ? { stepLimit: {} }
+              : t.researchBudget?.phase === "synthesis"
+                ? { stepLimit: { researchLimit: true } }
+                : {};
         // Long work (ADR 0121): its report goes home, where it was asked, as a reply that notifies; one that wrapped up
         // at its cap or stuck didn't finish.
         const home = workEnd(
@@ -9798,7 +10018,13 @@ async function executeRunInner(
               tx,
               workThread(),
               text,
-              withFallback(t, withCode({ ...takeMemoryUpdates(t), ...ended, ...home }, code)),
+              withFallback(
+                t,
+                withCode(
+                  { ...takeMemoryUpdates(t), ...ended, ...home, ...(truncated ? { truncated: true } : {}) },
+                  code,
+                ),
+              ),
             )
           : null;
         t.postedUpTo = t.messages.length;
@@ -10546,7 +10772,7 @@ function heardSaidNow(t: Transcript, from: number, at?: number) {
  * the last post ("Installed Go and built it."), else a plain "Done." when it
  * used tools, else nothing (an empty reply fails the run).
  */
-function closingSummary(t: Transcript, anythingPosted: boolean): string {
+function closingSummary(t: Transcript, anythingPosted: boolean, allowFallbackDone = true): string {
   // What it wrote up to its line on the way (`say_now`) was that line: never the reply. The work it called in that
   // same response is work, though: a run that did it and wrote nothing after still closes with "Done.".
   const said = t.saidNow?.at(-1)?.at;
@@ -10558,6 +10784,7 @@ function closingSummary(t: Transcript, anythingPosted: boolean): string {
     .filter(Boolean)
     .at(-1);
   if (last) return last;
+  if (!allowFallbackDone) return "";
   const usedTools = t.messages
     .slice(t.postedUpTo)
     .some((m) => typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use" && !isSayNow(b.name)));
@@ -11038,6 +11265,10 @@ export function continuedTranscript(stopped: Transcript, line: string): Transcri
     ...(stopped.steeredRelayed ? { steeredRelayed: true } : {}),
     // Pages that hid instructions, not yet said under a reply (ADR 0117, addendum).
     ...(stopped.hiddenInstructions?.length ? { hiddenInstructions: stopped.hiddenInstructions } : {}),
+    // Preserve run goal, verified stages, and gathered research evidence so resuming leverages prior work.
+    ...(stopped.goal ? { goal: stopped.goal } : {}),
+    ...(stopped.stages?.length ? { stages: stopped.stages } : {}),
+    ...(stopped.researchBudget ? { researchBudget: resumeResearchBudget(stopped.researchBudget) } : {}),
   };
   const last = t.messages.at(-1);
   const unanswered =
@@ -11055,9 +11286,11 @@ export function continuedTranscript(stopped: Transcript, line: string): Transcri
       })),
     });
   }
-  appendUserText(t, line);
+  const evidenceNote = resumeEvidenceNote(stopped.researchBudget);
+  const resumePrompt = evidenceNote ? `${line}\n\n${evidenceNote}` : line;
+  appendUserText(t, resumePrompt);
   t.postedUpTo = t.messages.length;
-  t.continued = { prompt: line };
+  t.continued = { prompt: resumePrompt };
   return t;
 }
 

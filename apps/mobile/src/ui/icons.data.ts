@@ -324,6 +324,20 @@ export const ICONS = {
     p("M10 19.5V15h4v4.5"),
   ],
   gauge: [p("M4.6 17.2a8.5 8.5 0 1 1 14.8 0"), p("M12 13.5l3.8-3.8"), c(12, 13.5, 1, true)],
+  // Biometric unlock glyphs for App Lock: Face ID corners + face, and Fingerprint ridges.
+  faceId: [
+    p("M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"),
+    p("M9 9.5v1.5M15 9.5v1.5M12 9.5v3.5h-1"),
+    p("M9.2 15.2a4 4 0 0 0 5.6 0"),
+  ],
+  fingerprint: [
+    p("M12 10.5a2 2 0 0 0-2 2c0 1.4-.3 3.2-1 4.8"),
+    p("M14 12.5c0 2.1-.5 4.2-1.4 6"),
+    p("M7.5 14.5c.3-1 .5-2 .5-2.8a4 4 0 0 1 8 0c0 1.2-.2 2.8-.7 4.3"),
+    p("M6 10.2A6.5 6.5 0 0 1 18.2 11c.2 1.2.1 2.7-.2 4"),
+    p("M9 4.7A8.5 8.5 0 0 1 20 12.5"),
+    p("M4.5 12.5a7.5 7.5 0 0 1 .4-2.5"),
+  ],
 } satisfies Record<string, IconShape[]>;
 
 export type IconName = keyof typeof ICONS;

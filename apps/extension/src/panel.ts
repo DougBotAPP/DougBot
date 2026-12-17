@@ -31,6 +31,7 @@ import { LANG_KEY, languageOf, loadLanguage, reloadOnLanguageChange } from "./la
 import { type Live, type LiveEvent, openLive } from "./live";
 import { agentReply, chatView, outgoing, setReply } from "./panel-chat";
 import { attachmentTray, fileCards } from "./panel-files";
+import { buildSessionMenuRow, formatSessionRow } from "./panel-sessions";
 import {
   cleanAnnotations,
   cleanRead,
@@ -1725,16 +1726,15 @@ async function toggleSessions(anchor: HTMLElement) {
   const rows = list.map((s) => {
     const who = agentList.find((a) => a.id === s.agentId) ?? null;
     const held = tabs.get(s.id);
-    const here = s.id === state.root;
-    return menuRow({
-      label: taskTitle(s.title, { lang }) || t("sessionUntitled"),
-      sub: `${who?.name ?? t("sessionNoAgent")} · ${here ? t("sessionHere") : sessionWhen(s.lastAt)}`,
+    const data = formatSessionRow(s, {
+      agent: who,
+      held,
+      currentRoot: state.root,
+      lang,
+      groupColors: GROUP_HEX,
+    });
+    return buildSessionMenuRow(data, {
       ...(who ? { face: face(who, "s") } : {}),
-      on: here,
-      working: s.state === "working",
-      waiting: s.state === "waiting",
-      color: held?.color ? (GROUP_HEX[held.color] ?? null) : null,
-      line: true,
       onclick: () => void goToSession(s, held?.tabId),
     });
   });
@@ -1789,14 +1789,6 @@ async function goToSession(s: PanelSession, heldBy: number | undefined) {
   if (who.id !== agent?.id) return pickAgent(who, true);
   void tellWorkerSession();
   await openChat(startSeq);
-}
-
-function sessionWhen(at: string): string {
-  const d = new Date(at);
-  const lang = document.documentElement.lang;
-  return new Date().toDateString() === d.toDateString()
-    ? d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString(lang, { day: "numeric", month: "short" });
 }
 
 function sessionButtons(): HTMLElement[] {

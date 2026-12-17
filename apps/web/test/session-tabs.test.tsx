@@ -5,6 +5,7 @@ setupDom();
 
 import type { ApiClient, ConversationSession, Message, WorkView } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { storeSessionTabs } from "@/lib/session-tabs-store";
 import {
   ADA_ID,
   createFakeApi,
@@ -781,5 +782,262 @@ describe("competing continuations of the first session", () => {
     expect(server.calls.reopen).toEqual(["a4", "b1"]);
     expect(names()).toEqual(["Conversa inicial", "Pedido da continuação A"]);
     expect(active()).toBe("Conversa inicial");
+  });
+});
+
+/** Six distinct sessions with messages so all can stay open at once and overflow a narrow strip. */
+function seedManySessions(): ConversationSession[] {
+  const base = Date.parse("2026-12-09T09:00:00.000Z");
+  const titles = ["Planejamento", "Design", "Campanha", "Financeiro", "Suporte", "Lançamento"];
+  return titles
+    .map((title, idx) => ({
+      id: idx === 0 ? null : `s-${idx}`,
+      startedAt: new Date(base + idx * 3_600_000).toISOString(),
+      endedAt: idx === titles.length - 1 ? null : new Date(base + (idx + 1) * 3_600_000).toISOString(),
+      current: idx === titles.length - 1,
+      title,
+      messages: 2,
+      spans: [],
+      heldRunIds: [],
+      continuesId: null,
+    }))
+    .reverse();
+}
+
+/** Gives the strip real horizontal layout geometry so overflow, drag, wheel and auto-centering can be exercised. */
+function mockStripGeometry(el: HTMLElement, initialWidth: number, tabWidth = 120, gap = 4) {
+  const box = { clientWidth: initialWidth };
+  const scrollCalls: ScrollToOptions[] = [];
+  const totalWidth = () => {
+    const count = el.querySelectorAll(".lab-sessions__tab").length;
+    return count === 0 ? 0 : count * tabWidth + (count - 1) * gap;
+  };
+  Object.defineProperty(el, "clientWidth", { configurable: true, get: () => box.clientWidth });
+  Object.defineProperty(el, "scrollWidth", { configurable: true, get: totalWidth });
+  el.scrollTo = ((arg: ScrollToOptions | number, y?: number) => {
+    const opts: ScrollToOptions = typeof arg === "number" ? { left: arg, top: y } : arg;
+    scrollCalls.push(opts);
+    if (typeof opts.left === "number") el.scrollLeft = opts.left;
+  }) as typeof el.scrollTo;
+  const rect = (left: number, width: number): DOMRect =>
+    ({
+      left,
+      right: left + width,
+      width,
+      top: 0,
+      bottom: 40,
+      height: 40,
+      x: left,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect;
+  el.getBoundingClientRect = () => rect(0, box.clientWidth);
+  const attachTabRects = () => {
+    const pills = [...el.querySelectorAll<HTMLElement>(".lab-sessions__tab")];
+    pills.forEach((pill, i) => {
+      pill.getBoundingClientRect = () => rect(i * (tabWidth + gap) - el.scrollLeft, tabWidth);
+    });
+  };
+  attachTabRects();
+  return {
+    box,
+    scrollCalls,
+    attachTabRects,
+    resizeTo: async (nextWidth: number) => {
+      box.clientWidth = nextWidth;
+      attachTabRects();
+      await act(async () => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      await settle(4);
+    },
+  };
+}
+
+describe("overflow navigation in narrow windows", () => {
+  async function openOverflowing(withClosed = false) {
+    const device = domWindow().happyDOM.settings.device;
+    device.prefersReducedMotion = "no-preference";
+    const seed = seedManySessions();
+    const { server, state, view } = await open(ADA_ID, seed, (fakeState, channelId) => {
+      const openRoots = withClosed ? ["s-1", "s-2", "s-3", "s-4", "s-5"] : ["first", "s-1", "s-2", "s-3", "s-4", "s-5"];
+      const userId = fakeState.me?.user.id ?? "";
+      storeSessionTabs(userId, ORG_ID, channelId, openRoots);
+    });
+    const el = strip();
+    const geo = mockStripGeometry(el, 800);
+    await geo.resizeTo(240);
+    return { el, geo, server, state, view };
+  }
+
+  test("scroll arrows appear when tabs overflow and step to reach the first and last tab", async () => {
+    const { el, geo } = await openOverflowing();
+    const head = document.querySelector(".lab-head") as HTMLElement;
+    const prev = within(head).getByRole("button", { name: "Abas anteriores" }) as HTMLButtonElement;
+    const next = within(head).getByRole("button", { name: "Próximas abas" }) as HTMLButtonElement;
+
+    // Active tab is the last one ("Lançamento"), so narrowing kept it in view at the right end.
+    expect(active()).toBe("Lançamento");
+    expect(el.scrollLeft).toBeGreaterThan(0);
+    expect(prev.disabled).toBe(false);
+    expect(next.disabled).toBe(true);
+
+    // Step left all the way to the first tab.
+    while (!prev.hasAttribute("disabled")) await press(prev);
+    expect(el.scrollLeft).toBe(0);
+    expect(prev.disabled).toBe(true);
+    expect(next.disabled).toBe(false);
+    expect(el.hasAttribute("data-more-start")).toBe(false);
+    expect(el.hasAttribute("data-more-end")).toBe(true);
+
+    // Step right all the way back to the last tab.
+    while (!next.hasAttribute("disabled")) await press(next);
+    expect(el.scrollLeft).toBe(el.scrollWidth - el.clientWidth);
+    expect(next.disabled).toBe(true);
+    expect(prev.disabled).toBe(false);
+
+    // Widening so every tab fits hides both scroll arrows.
+    await geo.resizeTo(900);
+    expect(within(head).queryByRole("button", { name: "Abas anteriores" })).toBeNull();
+    expect(within(head).queryByRole("button", { name: "Próximas abas" })).toBeNull();
+  });
+
+  test("pointer drag scrolls horizontally and suppresses accidental tab clicks, while small presses still select", async () => {
+    const { el, server } = await openOverflowing();
+    // Start from the left end.
+    el.scrollLeft = 0;
+    await act(async () => fireEvent.scroll(el));
+    await settle(2);
+
+    const firstTab = tabs()[0] as HTMLElement;
+    const reopenBefore = server.calls.reopen.length;
+
+    // Drag left by 160px on a tab: scrolls right and does NOT switch tabs on release.
+    await act(async () => {
+      fireEvent.pointerDown(firstTab, { button: 0, pointerId: 1, pointerType: "mouse", clientX: 200 });
+      fireEvent.pointerMove(el, { pointerId: 1, pointerType: "mouse", clientX: 40 });
+    });
+    expect(el.hasAttribute("data-panning")).toBe(true);
+    expect(el.scrollLeft).toBe(160);
+
+    await act(async () => {
+      fireEvent.pointerUp(el, { pointerId: 1, pointerType: "mouse", clientX: 40 });
+      fireEvent.click(firstTab);
+    });
+    await settle(4);
+    expect(el.hasAttribute("data-panning")).toBe(false);
+    expect(server.calls.reopen.length).toBe(reopenBefore);
+    expect(active()).toBe("Lançamento");
+
+    // Touch pointers leave native touch scrolling untouched.
+    await act(async () => {
+      fireEvent.pointerDown(firstTab, { button: 0, pointerId: 2, pointerType: "touch", clientX: 200 });
+      fireEvent.pointerMove(el, { pointerId: 2, pointerType: "touch", clientX: 100 });
+      fireEvent.pointerUp(el, { pointerId: 2, pointerType: "touch", clientX: 100 });
+    });
+    expect(el.scrollLeft).toBe(160);
+
+    // A short press (under 5px slop) still clicks and selects the tab.
+    await act(async () => {
+      fireEvent.pointerDown(firstTab, { button: 0, pointerId: 3, pointerType: "mouse", clientX: 50 });
+      fireEvent.pointerMove(el, { pointerId: 3, pointerType: "mouse", clientX: 52 });
+      fireEvent.pointerUp(el, { pointerId: 3, pointerType: "mouse", clientX: 52 });
+      fireEvent.click(firstTab);
+    });
+    await settle(10);
+    expect(active()).toBe("Planejamento");
+  });
+
+  test("mouse wheel and horizontal trackpad scroll move the strip and leave edge gestures free", async () => {
+    const { el } = await openOverflowing();
+    el.scrollLeft = 0;
+    await act(async () => fireEvent.scroll(el));
+    await settle(2);
+
+    // Vertical mouse wheel down scrolls horizontally right.
+    const down = new WheelEvent("wheel", { deltaY: 120, deltaX: 0, cancelable: true, bubbles: true });
+    await act(async () => {
+      el.dispatchEvent(down);
+    });
+    expect(down.defaultPrevented).toBe(true);
+    expect(el.scrollLeft).toBe(120);
+
+    // Trackpad horizontal swipe scrolls right further.
+    const swipe = new WheelEvent("wheel", { deltaX: 80, deltaY: 4, cancelable: true, bubbles: true });
+    await act(async () => {
+      el.dispatchEvent(swipe);
+    });
+    expect(swipe.defaultPrevented).toBe(true);
+    expect(el.scrollLeft).toBe(200);
+
+    // At scrollLeft 0, scrolling further left is not hijacked.
+    el.scrollLeft = 0;
+    const atStart = new WheelEvent("wheel", { deltaX: -60, deltaY: 0, cancelable: true, bubbles: true });
+    await act(async () => {
+      el.dispatchEvent(atStart);
+    });
+    expect(atStart.defaultPrevented).toBe(false);
+    expect(el.scrollLeft).toBe(0);
+  });
+
+  test("overflow menu lists every open tab with the active one marked and selects hidden tabs", async () => {
+    const { el } = await openOverflowing(false);
+    const head = document.querySelector(".lab-head") as HTMLElement;
+    const trigger = within(head).getByRole("button", { name: "Sessões" });
+
+    await act(async () => fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false }));
+    await settle(6);
+
+    // All 6 open tabs appear, with the active session marked via aria-current.
+    const items = screen().getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent?.trim())).toEqual([
+      "Planejamento",
+      "Design",
+      "Campanha",
+      "Financeiro",
+      "Suporte",
+      "Lançamento",
+    ]);
+    const currentItem = items.find((i) => i.getAttribute("aria-current") === "true");
+    expect(currentItem?.textContent?.trim()).toBe("Lançamento");
+
+    // Pick the first tab from the menu: it becomes active and scrolls into view.
+    await press(items[0] as HTMLElement);
+    expect(active()).toBe("Planejamento");
+    expect(el.scrollLeft).toBe(0);
+  });
+
+  test("overflow menu shows both open tabs and closed sessions when both exist", async () => {
+    await openOverflowing(true);
+    const head = document.querySelector(".lab-head") as HTMLElement;
+    const trigger = within(head).getByRole("button", { name: "Sessões" });
+
+    await act(async () => fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false }));
+    await settle(6);
+
+    const menu = screen().getByRole("menu");
+    expect(menu.textContent).toContain("Abas abertas");
+    expect(menu.textContent).toContain("Outras sessões");
+  });
+
+  test("keyboard navigation moves focus across all tabs and scrolls the focused tab into view", async () => {
+    const { el, geo } = await openOverflowing();
+    // Move to the first tab and verify End jumps focus and scroll all the way to the last tab.
+    await press(tabs()[0] as HTMLElement);
+    expect(active()).toBe("Planejamento");
+    expect(el.scrollLeft).toBe(0);
+    geo.attachTabRects();
+
+    const first = tabs()[0] as HTMLElement;
+    const last = tabs().at(-1) as HTMLElement;
+    first.focus();
+
+    await act(async () => fireEvent.keyDown(first, { key: "End" }));
+    expect(document.activeElement).toBe(last);
+    expect(el.scrollLeft).toBe(el.scrollWidth - el.clientWidth);
+
+    await act(async () => fireEvent.keyDown(last, { key: "Home" }));
+    expect(document.activeElement).toBe(first);
+    expect(el.scrollLeft).toBe(0);
   });
 });

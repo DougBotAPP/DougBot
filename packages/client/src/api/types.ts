@@ -6604,10 +6604,22 @@ export interface Machine {
    */
   desktopUse?: { available: boolean; reason: string | null; code?: string | null } | null;
   /**
+   * ADR 0258: whether agents can inspect and operate native local apps on this computer (`hello.apps`), plus
+   * whether `PERSON_APPS_ENABLED` is active on the server (`serverEnabled`). Null or absent when not reported.
+   */
+  apps?: { available: boolean; reason: string | null; code?: string | null; serverEnabled?: boolean } | null;
+  /**
    * ADR 0115: its workspace disk (free GB, share in use) and the shared folder's size (GB, measured hourly), as its
    * runner last said; null or absent for people who don't manage it, or when its runner doesn't say.
    */
   disk?: { freeGb: number; use: number | null; sharedGb: number | null } | null;
+}
+
+/** Whether this person's DougBot Chrome extension side panel is currently connected (`GET …/tab-link`). */
+export interface TabLinkStatus {
+  connected: boolean;
+  allowed: boolean;
+  mode: "approve" | "auto" | null;
 }
 
 /** Whether the organization uses the server's own computer (`GET …/machines/host`). */

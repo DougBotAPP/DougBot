@@ -145,8 +145,10 @@ describe("answering", () => {
     expect(job.runAt.getTime()).toBeGreaterThan(Date.now() + 5_000);
 
     expect(await answerWhatsAppChat(deps, job)).toBe("reply");
-    const told = gateway.calls.filter((c) => c.op === "read" || c.op === "typing" || c.op === "send").map((c) => c.op);
-    expect(told).toEqual(["read", "typing", "send", "typing", "send"]);
+    const told = gateway.calls
+      .filter((c) => c.op === "read" || c.op === "typing" || c.op === "send")
+      .map((c) => (c.op === "typing" ? (c.typing ? "typing:on" : "typing:off") : c.op));
+    expect(told).toEqual(["read", "typing:on", "send", "typing:on", "send", "typing:off"]);
     expect(gateway.calls.filter((c) => c.op === "send").map((c) => c.text)).toEqual([
       "Oi, Ana! Fazemos sim.",
       "Quantos episódios por mês?",

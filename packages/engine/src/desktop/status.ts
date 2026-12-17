@@ -32,6 +32,14 @@ export type AgentDesktopUseStatus =
       machineName: string | null;
       /** The runner's own reason ("Install what desktop use needs: …"). */
       detail: string | null;
+      /** The computer's OS when known (`windows`, `darwin`, `linux`). */
+      os?: string | null;
+      /** The runner's reason code (`desktop_use_linux`, `desktop_use_install`…), when reported. */
+      reasonCode?: string | null;
+      /** Whether the runner reports native local apps (`hello.apps.available`). */
+      appsAvailable?: boolean | null;
+      /** Why native local apps aren't available on the runner, when reported. */
+      appsReason?: string | null;
     };
 
 /**
@@ -39,31 +47,60 @@ export type AgentDesktopUseStatus =
  * - Linux (ADR 0062 §3): protocol >= 21, `desktop` and `commands` switches on, `desktopUse.available`.
  * - Connected macOS (docs/adr/doug-0100-vps-to-mac-direct-bridge.md, ADR 0031 §7): protocol >= 76,
  *   `desktop` switch on, `desktopUse.available` (native Accessibility/CGEvent, no Xvnc/XFCE or `commands` switch).
+ * - Windows: visual desktop control (`desktopUse`) is not supported; platform unavailability is reported before
+ *   checking switches so callers never see a misleading "desktop is turned off" message.
  */
 export async function machineDesktopUseStatus(
   hub: Pick<MachineCaller, "status"> | undefined,
   orgId: string,
   machineId: string | null,
 ): Promise<AgentDesktopUseStatus> {
-  const none = (code: DesktopUseUnavailable, id: string | null = null, name: string | null = null) => ({
+  const none = (
+    code: DesktopUseUnavailable,
+    id: string | null = null,
+    name: string | null = null,
+    extra: Partial<Extract<AgentDesktopUseStatus, { available: false }>> = {},
+  ) => ({
     available: false as const,
     code,
     machineId: id,
     machineName: name,
     detail: null,
+    ...extra,
   });
   if (!machineId || !hub) return none("no_machine");
   const status = await hub.status(machineId);
   if (!status || status.orgId !== orgId) return none("machine_removed", machineId);
+  const info = status.executors.desktopUse;
+  const apps = status.executors.apps;
+  const extra = {
+    os: status.os,
+    reasonCode: info?.code ?? null,
+    appsAvailable: apps ? apps.available : null,
+    appsReason: apps?.reason ?? null,
+  };
   const isConnectedMac = status.os === "darwin" && status.kind === "connected";
   const minProtocol = isConnectedMac ? MAC_DESKTOP_PROTOCOL : DESKTOP_USE_PROTOCOL;
-  if (status.protocol < minProtocol) return none("outdated", machineId, status.name);
-  if (!status.access?.tools.desktop) return none("switched_off", machineId, status.name);
-  if (!isConnectedMac && !status.access.tools.commands) return none("commands_off", machineId, status.name);
-  const info = status.executors.desktopUse;
-  if (!info) return none("not_reported", machineId, status.name);
+  if (status.protocol < minProtocol) return none("outdated", machineId, status.name, extra);
+  // Platform-unsupported desktop use (e.g. Windows reporting `desktopUse.available=false` / `desktop_use_linux`)
+  // must be reported directly instead of telling people a switch is turned off.
+  if (
+    (info && !info.available && (status.os === "windows" || info.code === "desktop_use_linux")) ||
+    (status.os === "windows" && !info)
+  ) {
+    return none("not_ready", machineId, status.name, {
+      ...extra,
+      detail: info?.reason?.slice(0, 500) ?? "Visual desktop screen control is not available on Windows computers",
+    });
+  }
+  if (!status.access?.tools.desktop) return none("switched_off", machineId, status.name, extra);
+  if (!isConnectedMac && !status.access.tools.commands) return none("commands_off", machineId, status.name, extra);
+  if (!info) return none("not_reported", machineId, status.name, extra);
   if (!info.available) {
-    return { ...none("not_ready", machineId, status.name), detail: info.reason?.slice(0, 500) ?? null };
+    return none("not_ready", machineId, status.name, {
+      ...extra,
+      detail: info.reason?.slice(0, 500) ?? null,
+    });
   }
   return {
     available: true,
@@ -90,8 +127,11 @@ export async function agentDesktopUseStatus(
   return machineDesktopUseStatus(hub, orgId, machineId);
 }
 
-/** One sentence for the agent (tool errors) about a desktop it can't use. */
-export function desktopUseUnavailableText(s: Extract<AgentDesktopUseStatus, { available: false }>) {
+/** One sentence (or actionable breakdown) for the agent (tool errors) about a desktop it can't use. */
+export function desktopUseUnavailableText(
+  s: Extract<AgentDesktopUseStatus, { available: false }>,
+  options: { personAppsEnabled?: boolean } = {},
+) {
   const on = s.machineName ? `the computer ${s.machineName}` : "your computer";
   switch (s.code) {
     case "no_machine":
@@ -104,8 +144,38 @@ export function desktopUseUnavailableText(s: Extract<AgentDesktopUseStatus, { av
       return `The desktop is turned off on ${on}. Whoever connected it can turn it on from DougBot; tell the people.`;
     case "commands_off":
       return `Commands are turned off on ${on}, and using your desktop runs them. Whoever connected it can turn them on from DougBot; tell the people.`;
-    case "not_ready":
+    case "not_ready": {
+      if (s.os === "windows" || s.reasonCode === "desktop_use_linux") {
+        const system = s.os === "windows" ? "Windows" : s.os === "darwin" ? "macOS" : "this computer";
+        const parts = [
+          `Visual desktop control (desktop_read / desktop_do) is not available on ${on} (${system} does not serve agent visual desktops — this is a platform limitation, not a disabled toggle).`,
+        ];
+        if (s.appsAvailable === true) {
+          if (options.personAppsEnabled === true) {
+            parts.push(
+              `For native local apps on ${on}, use apps_list / apps_read / apps_act${s.machineName ? ` with computer: "${s.machineName}"` : ""}.`,
+            );
+          } else if (options.personAppsEnabled === false) {
+            parts.push(
+              `Native local app access (apps_*) is supported by ${on}, but disabled on this server (PERSON_APPS_ENABLED is off). Tell the person: the server administrator needs to set PERSON_APPS_ENABLED=true and restart the server to enable local app control.`,
+            );
+          } else {
+            parts.push(
+              `Native local apps on ${on} use apps_list / apps_read / apps_act when PERSON_APPS_ENABLED=true is enabled on the server.`,
+            );
+          }
+        } else if (s.appsAvailable === false) {
+          parts.push(
+            `Native local app access is also unavailable on ${on}${s.appsReason ? ` (${s.appsReason})` : ""}.`,
+          );
+        }
+        parts.push(
+          "For the person's personal browser tab, use person_browser_* (which requires the DougBot Chrome extension side panel open beside their tab, not desktop_read or the agent's separate browser).",
+        );
+        return parts.join(" ");
+      }
       return `Your desktop can't be used on ${on}${s.detail ? `: ${s.detail}` : ""}. Tell the person.`;
+    }
     default:
       return `${on.charAt(0).toUpperCase()}${on.slice(1)} hasn't said whether it can serve your desktop yet; try again after it reconnects.`;
   }

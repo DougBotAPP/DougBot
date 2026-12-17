@@ -971,6 +971,9 @@
     "sessionRename": "重命名标签页",
     "sessionRenameLabel": "标签页名称",
     "sessionsTabs": "会话",
+    "sessionsOpen": "已打开的标签页",
+    "sessionsScrollPrev": "前面的标签页",
+    "sessionsScrollNext": "后面的标签页",
     "sessions": "其他会话",
     "sessionUntitled": "无标题会话",
     "sessionFirst": "对话",
@@ -4999,6 +5002,37 @@
       "plan": "{{name}} 使用其所有者的套餐思考，因此只有所有者和管理智能体的管理员能控制整台电脑",
       "other": "你可以控制 {{name}} 的浏览器，但不能控制整台电脑",
       "role": "你的角色只能使用 {{name}} 的浏览器，不能使用整台电脑"
+    },
+    "controls": {
+      "title": "智能体在此可控制的内容",
+      "about": "显示这台电脑支持的能力、缺少的服务器设置或权限，以及智能体如何访问你的个人 Chrome 标签页。",
+      "targetedNote": "智能体仍保留在主电脑上，在获得授权的成员提出请求时按需在 {{name}} 上执行操作。",
+      "apps": {
+        "title": "本地应用",
+        "serverOffChip": "服务器未开启",
+        "unknownChip": "未上报",
+        "ready": "已在 {{name}} 上就绪。拥有屏幕和运行代码权限的智能体可以在此读取和操作原生应用（不包括网页浏览器）。",
+        "serverOff": "{{name}} 支持此功能，但当前服务器已关闭。请让服务器管理员启用 `PERSON_APPS_ENABLED=true` 并重启服务器。",
+        "unavailable": "这台电脑不支持本地应用控制。",
+        "unknown": "请更新或重新连接 {{name}} 上的 DougBot 应用以上报本地应用支持情况。"
+      },
+      "desktop": {
+        "title": "可视化桌面控制",
+        "ready": "已在 {{name}} 上就绪。智能体可以在此以可视化方式查看和操作应用。",
+        "off": "{{name}} 支持此功能，但电脑上的开关尚未打开。",
+        "windowsUnsupported": "Windows 暂不支持。这是平台限制，而非未开启权限。原生 Windows 应用请使用本地应用功能，个人浏览器请使用 Chrome 扩展侧边栏。",
+        "platformUnsupported": "当前系统不支持可视化桌面控制。这是平台限制，而非未开启权限。",
+        "unknown": "这台电脑尚未上报可视化桌面控制的支持情况。"
+      },
+      "personalBrowser": {
+        "title": "个人浏览器标签页（Chrome）",
+        "connectedChip": "侧边栏已连接",
+        "disconnectedChip": "侧边栏未连接",
+        "extensionChip": "Chrome 扩展",
+        "connected": "你的 DougBot Chrome 扩展侧边栏已连接。智能体会优先操作你打开的 Chrome 标签页，而不是打开独立的智能体浏览器。",
+        "disconnected": "你的 DougBot Chrome 扩展侧边栏未连接。请在标签页旁点击 Chrome 工具栏中的 DougBot 图标打开侧边栏，以便智能体读取或操作。这台电脑上的智能体浏览器使用的是独立配置文件。",
+        "guidance": "要让智能体读取或操作你自己的 Chrome 标签页，请在标签页旁打开 DougBot Chrome 扩展侧边栏。这台电脑上的智能体浏览器使用的是独立配置文件。"
+      }
     }
   },
   "wallet": {
@@ -19513,7 +19547,11 @@
       "desktop_install": "请在这台电脑上安装智能体屏幕：",
       "not_as_root": "智能体的屏幕和终端从不以 root 身份运行。请用普通用户运行 runner。",
       "runner_bun_old": "这需要 runner 运行在 Bun 1.3.5 或更新版本上。请更新这台电脑上的 runner。",
-      "terminal_unsupported": "终端只能在 Linux 和 Mac 电脑上运行。"
+      "terminal_unsupported": "终端只能在 Linux 和 Mac 电脑上运行。",
+      "apps_own_users": "智能体在此服务器上以独立系统用户运行，因此无法使用本地个人应用。请改为配对个人 Windows 或 Mac 电脑。",
+      "apps_no_display": "这台电脑没有可用于本地应用的图形会话。",
+      "apps_unsupported": "这台电脑的系统不支持本地应用控制。",
+      "apps_download": "无法在这台电脑上下载本地应用辅助程序。请检查网络连接后重试。"
     },
     "egress": {
       "draining": "网络正在变更。电脑上打开的会话将在 {{when}} 重启。",

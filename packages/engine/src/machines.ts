@@ -533,7 +533,14 @@ export function egressOnRoute(m: Pick<MachineRow, "egress" | "egressVia">, lende
  * The machines of an org as one person sees them: every member sees them;
  * the workspace path and the access report only admins and the pairer.
  */
-async function machineViews(db: Database, actorId: string, orgId: string, only?: string, now = new Date()) {
+async function machineViews(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  only?: string,
+  now = new Date(),
+  options: { personAppsEnabled?: boolean } = {},
+) {
   const membership = await requirePermission(db, actorId, orgId, "read");
   const admin = can(membership, "configure");
   const rows = await db
@@ -693,6 +700,15 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
             code: m.executors.desktopUse.code ?? null,
           }
         : null,
+      /** Whether agents can inspect/operate native local apps there (ADR 0258); null when its runner doesn't say. */
+      apps: m.executors?.apps
+        ? {
+            available: m.executors.apps.available,
+            reason: m.executors.apps.reason ?? null,
+            code: m.executors.apps.code ?? null,
+            serverEnabled: options.personAppsEnabled === true,
+          }
+        : null,
       /** This person may rename, delete or reduce its access. */
       canManage: admin || mine,
       createdAt: m.createdAt.toISOString(),
@@ -701,15 +717,27 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
 }
 
 /** `GET …/machines`. */
-export function listMachines(db: Database, actorId: string, orgId: string, now = new Date()) {
-  return machineViews(db, actorId, orgId, undefined, now);
+export function listMachines(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  now = new Date(),
+  options: { personAppsEnabled?: boolean } = {},
+) {
+  return machineViews(db, actorId, orgId, undefined, now, options);
 }
 
 export type MachineView = Awaited<ReturnType<typeof listMachines>>[number];
 
 /** One machine as `actorId` sees it. */
-export async function machineView(db: Database, actorId: string, orgId: string, machineId: string) {
-  const [view] = await machineViews(db, actorId, orgId, machineId);
+export async function machineView(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  machineId: string,
+  options: { personAppsEnabled?: boolean } = {},
+) {
+  const [view] = await machineViews(db, actorId, orgId, machineId, new Date(), options);
   if (!view) throw new NotFoundError("Computer not found", "machine.not_found");
   return view;
 }

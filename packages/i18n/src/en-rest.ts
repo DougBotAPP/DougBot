@@ -661,6 +661,47 @@ export const enRest = {
       agent: "{{name}} can't use apps on his screen on {{computer}} yet.",
       agent_female: "{{name}} can't use apps on her screen on {{computer}} yet.",
     },
+    /** Capability overview on a paired computer's settings page (apps vs visual desktop vs Chrome extension). */
+    controls: {
+      title: "What agents can control here",
+      about:
+        "Shows what this computer supports, what still needs a server setting or permission, and how agents reach your personal Chrome tabs.",
+      targetedNote:
+        "Agents stay on their main computer and target {{name}} on demand when asked by someone allowed to use it.",
+      apps: {
+        title: "Local apps",
+        serverOffChip: "Off on server",
+        unknownChip: "Not reported",
+        ready:
+          "Ready on {{name}}. Agents with Desktop and Run code permissions can read and operate native apps here (not web browsers).",
+        serverOff:
+          "Supported by {{name}}, but turned off in the server settings. Ask whoever runs DougBot to enable `PERSON_APPS_ENABLED=true` and restart the server.",
+        unavailable: "Local app control is not available on this computer.",
+        unknown: "Update or reconnect the DougBot app on {{name}} to report local app support.",
+      },
+      desktop: {
+        title: "Visual desktop control",
+        ready: "Ready on {{name}}. Agents can inspect and operate apps visually here.",
+        off: "Supported by {{name}}, but turned off in the computer's switches.",
+        windowsUnsupported:
+          "Not available on Windows. This is a platform limit, not a disabled toggle. Use local apps for native Windows apps or the Chrome extension panel for your personal browser.",
+        platformUnsupported:
+          "Visual desktop control is not available on this system. This is a platform limit, not a disabled toggle.",
+        unknown: "This computer hasn't reported visual desktop control support yet.",
+      },
+      personalBrowser: {
+        title: "Personal browser tabs (Chrome)",
+        connectedChip: "Panel connected",
+        disconnectedChip: "Panel disconnected",
+        extensionChip: "Chrome extension",
+        connected:
+          "Your DougBot Chrome extension side panel is connected. Agents prioritize your open Chrome tab instead of opening their separate agent browser.",
+        disconnected:
+          "Your DougBot Chrome extension side panel is disconnected. Open the DougBot side panel from Chrome's toolbar beside your tab so agents can read or act there. The agent browser on this computer is a separate profile.",
+        guidance:
+          "To let agents read or act in your own Chrome tabs, open the DougBot Chrome extension side panel beside the tab. The agent browser on this computer uses a separate profile.",
+      },
+    },
     /** In control of the browser alone on a computer with a screen, and why the whole computer isn't theirs. */
     browserOnly: {
       title: "You're in the browser, not the whole computer",
@@ -17967,6 +18008,11 @@ export const enRest = {
       not_as_root: "The agents' desktops and terminals never run as root. Run the runner as a normal user.",
       runner_bun_old: "This needs the runner on Bun 1.3.5 or newer. Update the runner on this computer.",
       terminal_unsupported: "Terminals run on Linux and Mac computers only.",
+      apps_own_users:
+        "Agents work as separate users on this computer, so local personal apps aren't available here. Pair a personal Windows or Mac computer instead.",
+      apps_no_display: "This computer has no graphical session for local apps.",
+      apps_unsupported: "Local app control is not supported on this computer's system.",
+      apps_download: "Couldn't download the local apps helper on this computer. Check its connection and try again.",
     },
     egress: {
       draining: "Network settings are changing. Open computer sessions will restart at {{when}}.",

@@ -4,20 +4,38 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { OutboundAddressError } from "../src/outbound-url";
 import { createBitwardenSource, derivationQueue } from "../src/vault/bitwarden";
 import {
+  COSE_KEY_ALG,
+  COSE_KEY_K,
+  COSE_KEY_KID,
+  COSE_KEY_KTY,
+  COSE_KTY_SYMMETRIC,
+  encodeCbor,
+  padBytes,
+  xaes256GcmDecrypt,
+  xaes256GcmEncrypt,
+} from "../src/vault/bitwarden-cose";
+import {
   ARGON2_MAX_WORK_MIB_ITERATIONS,
   BitwardenCryptoError,
   constantTimeEqual,
   decryptBytes,
+  decryptCipherBlob,
   decryptString,
+  decryptSymmetricKey,
   decryptUserKey,
   deriveMasterKey,
   encryptBytes,
   encryptString,
   fromBase64,
+  isCoseKey,
   kdfSupported,
+  makeCoseKey,
+  sealLoginCipherBlob,
   stretchMasterKey,
   symmetricKeyFrom,
   toBase64,
+  toHex,
+  wrapSymmetricKey,
 } from "../src/vault/bitwarden-crypto";
 import { type VaultConnection, VaultSourceError } from "../src/vault/source";
 import { createFakeBitwarden, FAKE_BW, type FakeBitwardenOptions, type FakeLogin } from "./fixtures/vault-fakes";
@@ -135,6 +153,7 @@ describe("Bitwarden crypto: published vectors", () => {
       iterations: SDK_ACCOUNT.iterations,
     });
     const userKey = decryptUserKey(SDK_ACCOUNT.userKey, masterKey);
+    if (isCoseKey(userKey)) throw new Error("expected V1 key");
     expect(userKey.encKey.length).toBe(32);
     expect(userKey.macKey.length).toBe(32);
 
@@ -160,9 +179,91 @@ describe("Bitwarden crypto: published vectors", () => {
       iterations: SDK_LEGACY_ACCOUNT.iterations,
     });
     const userKey = decryptUserKey(SDK_LEGACY_ACCOUNT.userKey, masterKey);
+    if (isCoseKey(userKey)) throw new Error("expected V1 key");
     expect(Array.from(userKey.encKey)).toEqual(SDK_LEGACY_ACCOUNT.encKey);
     expect(Array.from(userKey.macKey)).toEqual(SDK_LEGACY_ACCOUNT.macKey);
   }, 20_000);
+
+  test("XAES-256-GCM matches C2SP and bitwarden-crypto-primitives test vectors", () => {
+    const fromHex = (s: string) => new Uint8Array(s.match(/../g)?.map((h) => Number.parseInt(h, 16)) ?? []);
+    const nonce = new TextEncoder().encode("ABCDEFGHIJKLMNOPQRSTUVWX");
+    const plain = new TextEncoder().encode("XAES-256-GCM");
+    expect(toHex(xaes256GcmEncrypt(new Uint8Array(32).fill(1), nonce, plain, new Uint8Array(0)))).toBe(
+      "ce546ef63c9cc60765923609b33a9a1974e96e52daf2fcf7075e2271",
+    );
+    expect(
+      toHex(
+        xaes256GcmEncrypt(new Uint8Array(32).fill(3), nonce, plain, new TextEncoder().encode("c2sp.org/XAES-256-GCM")),
+      ),
+    ).toBe("986ec1832593df5443a179437fd083bf3fdb41abd740a21f71eb769d");
+
+    const k42 = new Uint8Array(32).fill(0x42);
+    const n24 = new Uint8Array(24).fill(0x24);
+    const vectors: [string, string, string][] = [
+      ["616164", "", "18ef199c103f13f2e1ce85cf374b9997"],
+      ["", "1111111111111111111111111111111111", "ad5c0f01a138cecf2105b59c272f9c753a9e5deb768d43176de5ad57ce51818a93"],
+      [
+        "616164",
+        "54686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f67",
+        "e8257b30c15cb6bd5b34c6ff5949e3444d3eb310e11eef91efd172b8bf2d73f6e8987bd472107d0c660e4ad8ab245fa9f6dca83a0ebfd854a7eb43",
+      ],
+    ];
+    for (const [aadHex, ptHex, ctHex] of vectors) {
+      const ct = xaes256GcmEncrypt(k42, n24, fromHex(ptHex), fromHex(aadHex));
+      expect(toHex(ct)).toBe(ctHex);
+      expect(toHex(xaes256GcmDecrypt(k42, n24, ct, fromHex(aadHex)))).toBe(ptHex);
+    }
+  });
+
+  test("COSE_Encrypt0 type 7 vectors from bitwarden-crypto (XChaCha20-Poly1305 and AES-CBC-HMAC-AEAD)", () => {
+    const keyId = new Uint8Array(Array.from({ length: 16 }, (_, i) => i));
+    const keyData = new Uint8Array(Array.from({ length: 32 }, (_, i) => i));
+    const macData = new Uint8Array(Array.from({ length: 32 }, (_, i) => i + 32));
+
+    // TEST_VECTOR_COSE_ENCRYPT0 from bitwarden-crypto/src/cose/symmetric.rs
+    const xchachaCose = new Uint8Array([
+      131, 88, 28, 163, 1, 58, 0, 1, 17, 111, 3, 24, 42, 4, 80, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+      161, 5, 88, 24, 78, 20, 28, 157, 180, 246, 131, 220, 82, 104, 72, 73, 75, 43, 69, 139, 216, 167, 145, 220, 67,
+      168, 144, 173, 88, 35, 127, 234, 194, 83, 189, 172, 65, 29, 156, 73, 98, 87, 231, 87, 129, 15, 235, 127, 125, 97,
+      211, 51, 212, 211, 2, 13, 36, 123, 53, 12, 31, 191, 40, 13, 175,
+    ]);
+    expect(decryptString(`7.${toBase64(xchachaCose)}`, { alg: "xchacha20-poly1305", encKey: keyData, keyId })).toBe(
+      "Message test vector",
+    );
+
+    // TEST_VECTOR_AES256_CBC_HMAC_COSE_ENCRYPT0 from bitwarden-crypto/src/cose/symmetric.rs
+    const aesCbcAeadCose = new Uint8Array([
+      131, 88, 28, 163, 1, 58, 0, 1, 17, 122, 3, 24, 42, 4, 80, 172, 78, 207, 251, 46, 8, 122, 89, 24, 13, 29, 209, 153,
+      80, 184, 233, 161, 5, 80, 55, 75, 115, 189, 172, 49, 197, 173, 86, 194, 208, 7, 37, 220, 26, 141, 88, 64, 126,
+      139, 170, 11, 45, 71, 157, 51, 11, 88, 143, 209, 55, 20, 233, 101, 18, 59, 6, 218, 67, 253, 125, 84, 62, 121, 185,
+      250, 218, 33, 162, 128, 77, 180, 157, 50, 13, 17, 9, 106, 214, 220, 241, 165, 121, 26, 202, 211, 185, 2, 17, 180,
+      133, 229, 38, 180, 249, 13, 113, 124, 67, 36, 112, 254,
+    ]);
+    expect(decryptString(`7.${toBase64(aesCbcAeadCose)}`, { encKey: keyData, macKey: macData })).toBe(
+      "Message test vector",
+    );
+  });
+
+  test("SealedCipherBlob vector from bitwarden-vault unseals wrapped CEK and CBOR DataEnvelope", () => {
+    // TEST_VECTOR_WRAPPING_KEY / TEST_VECTOR_SEALED_BLOB from bitwarden-vault/src/cipher/blob/sealed.rs
+    const rawKey = fromBase64(
+      "ytx2yTeNHMbFXIV0Et+PdH12TP6Od/SSJPryvQPqh3xacJI6Z1f3fyRjvNa5mhq/jncIN6KRkv+2j3EaS2D9cA==",
+    );
+    if (!rawKey) throw new Error("bad wrapping key vector");
+    const wrappingKey = symmetricKeyFrom(rawKey);
+    const sealed = JSON.stringify({
+      format_version: 1,
+      wrapped_cek:
+        "2.lWM2PaWJINJGmKz4FMN8ew==|bZ5qtkbxjniS1098TVzm63IKQOUgffznGkPP9LqvT5i7Y9wLjlhpxAB2h3icZvgGGtlMBWv5I21GnlcNjG830EBFyC+VaaeJtJoslu0+zpo=|jy4zv45oVDgbBV9N+E38I1KKHgMbZ+agJvGgHH+82Ls=",
+      envelope:
+        "g1hHpQEDA3gjYXBwbGljYXRpb24veC5iaXR3YXJkZW4uY2Jvci1wYWRkZWQEUOsIztihvsPzeLfnHjp76pY6AAE4gQI6AAE4gAGhBUzhTmCubZnEmR36ZJtYcUPFbv7gfSbFKNpQVoO/LB0Rc+xusns6bnK5oX972HnKQ6JRX4lYGrHoXxQFU15WJFqEVFR9QJf3wb3UjdVQ9d0aIGZuPr3H+TGr8rNk0UrEDcPsPrLEoEMkPgXqCwpd9aevAJM/6UqnzsqEK4NSBBTT",
+    });
+    expect(decryptCipherBlob(sealed, wrappingKey)).toEqual({
+      name: "Test Cipher",
+      notes: "Some notes",
+      type: "secureNote",
+    });
+  });
 });
 
 describe("Bitwarden crypto: our own fixtures (built with the same primitives)", () => {
@@ -181,7 +282,9 @@ describe("Bitwarden crypto: our own fixtures (built with the same primitives)", 
     const userKeyBytes = crypto.getRandomValues(new Uint8Array(64));
     const right = await deriveMasterKey("right password", "ana@acme.example", kdf);
     const protectedKey = encryptBytes(userKeyBytes, stretchMasterKey(right));
-    expect(Array.from(decryptUserKey(protectedKey, right).encKey)).toEqual(Array.from(userKeyBytes.slice(0, 32)));
+    const opened = decryptUserKey(protectedKey, right);
+    if (isCoseKey(opened)) throw new Error("expected V1 key");
+    expect(Array.from(opened.encKey)).toEqual(Array.from(userKeyBytes.slice(0, 32)));
     const wrong = await deriveMasterKey("wrong password", "ana@acme.example", kdf);
     expect((await cryptoError(() => decryptUserKey(protectedKey, wrong))).reason).toBe("mac");
   });
@@ -209,11 +312,96 @@ describe("Bitwarden crypto: our own fixtures (built with the same primitives)", 
     expect((await cryptoError(() => decryptString("2.!!!!|Y3Q=|AAEC", key))).reason).toBe("format");
     expect((await cryptoError(() => decryptString("no dot here", key))).reason).toBe("format");
     expect((await cryptoError(() => decryptString(enc.replace(/^2\./, "1."), key))).reason).toBe("unsupported");
-    expect((await cryptoError(() => decryptString(enc.replace(/^2\./, "7."), key))).reason).toBe("unsupported");
+    expect((await cryptoError(() => decryptString(enc.replace(/^2\./, "8."), key))).reason).toBe("unsupported");
+    expect((await cryptoError(() => decryptString(enc.replace(/^2\./, "7."), key))).reason).toBe("format");
+    expect((await cryptoError(() => decryptString("7.!!!!", key))).reason).toBe("format");
     // A type 0 EncString has no MAC: it is only ever accepted for a legacy user key.
     expect(
       (await cryptoError(() => decryptString(`0.${enc.slice(2).split("|").slice(0, 2).join("|")}`, key))).reason,
     ).toBe("unsupported");
+  });
+
+  test("V2 COSE keys round-trip through EncString type 7, user key unwrap, key wrapping, and cipher blobs", async () => {
+    const kdf = { type: "pbkdf2", iterations: 5_000 } as const;
+    const master = await deriveMasterKey("v2 master password", "v2@acme.example", kdf);
+    const wrongMaster = await deriveMasterKey("wrong password", "v2@acme.example", kdf);
+
+    for (const alg of ["xaes256-gcm", "xchacha20-poly1305"] as const) {
+      const v2Key = makeCoseKey(alg);
+      const protectedUserKey = wrapSymmetricKey(v2Key, stretchMasterKey(master));
+      expect(protectedUserKey.startsWith("2.")).toBe(true);
+
+      const unwrapped = decryptUserKey(protectedUserKey, master);
+      expect(isCoseKey(unwrapped)).toBe(true);
+      if (!isCoseKey(unwrapped)) throw new Error("expected COSE key");
+      expect(unwrapped.alg).toBe(alg);
+      expect(Array.from(unwrapped.encKey)).toEqual(Array.from(v2Key.encKey));
+      expect(Array.from(unwrapped.keyId)).toEqual(Array.from(v2Key.keyId));
+      expect((await cryptoError(() => decryptUserKey(protectedUserKey, wrongMaster))).reason).toBe("mac");
+
+      // Type 7 UTF-8 strings round-trip and pad to 32-byte blocks.
+      for (const text of ["", "ana@acme.example", "Olá, conta V2 🔐", "x".repeat(500)]) {
+        const enc = encryptString(text, unwrapped);
+        expect(enc.startsWith("7.")).toBe(true);
+        expect(decryptString(enc, unwrapped)).toBe(text);
+      }
+      expect(encryptString("", unwrapped).length).toBe(encryptString("a".repeat(31), unwrapped).length);
+      expect(encryptString("a".repeat(32), unwrapped).length).toBe(encryptString("a".repeat(63), unwrapped).length);
+      expect(encryptString("a".repeat(31), unwrapped).length).not.toBe(encryptString("a".repeat(32), unwrapped).length);
+
+      // Tampering, wrong key, or wrong keyId fails authentication (`mac`).
+      const enc = encryptString("secret-v2", unwrapped);
+      const raw = fromBase64(enc.slice(2));
+      if (!raw) throw new Error("bad type 7 fixture");
+      raw[raw.length - 1] = (raw[raw.length - 1] ?? 0) ^ 1;
+      expect((await cryptoError(() => decryptString(`7.${toBase64(raw)}`, unwrapped))).reason).toBe("mac");
+      expect((await cryptoError(() => decryptString(enc, makeCoseKey(alg)))).reason).toBe("mac");
+
+      // Key wrapping: V2 wrapping V2 (cose-key) and V2 wrapping V1 (legacy-key).
+      const childV2 = makeCoseKey("xaes256-gcm");
+      const wrappedV2 = wrapSymmetricKey(childV2, unwrapped);
+      expect(wrappedV2.startsWith("7.")).toBe(true);
+      const openedV2 = decryptSymmetricKey(wrappedV2, unwrapped);
+      expect(isCoseKey(openedV2) && toHex(openedV2.keyId)).toBe(toHex(childV2.keyId));
+
+      const wrappedV1 = wrapSymmetricKey(key, unwrapped);
+      const openedV1 = decryptSymmetricKey(wrappedV1, unwrapped);
+      expect(!isCoseKey(openedV1) && toHex(openedV1.encKey)).toBe(toHex(key.encKey));
+
+      // SealedCipherBlob round-trip under V2 key + unsupported format_version rejection.
+      const blob = sealLoginCipherBlob(
+        {
+          name: "V2 Login",
+          username: "agent",
+          password: "v2-password-secret",
+          uris: [{ uri: "https://v2.acme.example/login", match: 0 }],
+        },
+        unwrapped,
+      );
+      expect(decryptCipherBlob(blob, unwrapped)).toEqual({
+        name: "V2 Login",
+        type: "login",
+        login: {
+          username: "agent",
+          password: "v2-password-secret",
+          uris: [{ uri: "https://v2.acme.example/login", match: 0 }],
+        },
+      });
+      const futureBlob = JSON.stringify({ ...JSON.parse(blob), format_version: 99 });
+      expect((await cryptoError(() => decryptCipherBlob(futureBlob, unwrapped))).reason).toBe("unsupported");
+    }
+
+    // Unsupported COSE algorithm inside a user key fails with `unsupported`, not `mac` or `format`.
+    const unknownAlgCose = encodeCbor(
+      new Map<number, number | Uint8Array>([
+        [COSE_KEY_KTY, COSE_KTY_SYMMETRIC],
+        [COSE_KEY_KID, new Uint8Array(16).fill(1)],
+        [COSE_KEY_ALG, -99999],
+        [COSE_KEY_K, new Uint8Array(32).fill(2)],
+      ]),
+    );
+    const badProtectedKey = encryptBytes(padBytes(unknownAlgCose, 65), stretchMasterKey(master));
+    expect((await cryptoError(() => decryptUserKey(badProtectedKey, master))).reason).toBe("unsupported");
   });
 
   test("a wrapped key must be 64 bytes", async () => {
@@ -591,6 +779,138 @@ describe("Bitwarden source", () => {
       }) as unknown as typeof fetch,
     });
     expect((await sourceError(() => down.connect(INPUT))).code).toBe("unreachable");
+  });
+
+  test("invalid_client_version and version header errors map to unsupported, never auth_failed", async () => {
+    const fake = await createFakeBitwarden({ logins: LOGINS });
+    const source = createBitwardenSource({ fetch: fake.fetch });
+
+    for (const tokenError of ["invalid_client_version", "version_header_missing", "version_header"]) {
+      fake.state.tokenError = tokenError;
+      const err = await sourceError(() => source.connect(INPUT));
+      expect(err.code).toBe("unsupported");
+      expect(err.message).toBe("This account uses encryption this connection can't read yet.");
+      expect(err.message).not.toContain(FAKE_BW.clientSecret);
+    }
+
+    // A future minimum client version higher than ours also reports `unsupported`.
+    fake.state.tokenError = null;
+    const future = await createFakeBitwarden({ logins: LOGINS, minClientVersion: "2099.1.0" });
+    const futureSource = createBitwardenSource({ fetch: future.fetch });
+    expect((await sourceError(() => futureSource.connect(INPUT))).code).toBe("unsupported");
+
+    // Wrong API key (`invalid_client`) still maps to `auth_failed`.
+    const badKey = await sourceError(() => source.connect({ ...INPUT, clientSecret: "wrongSecret123" }));
+    expect(badKey.code).toBe("auth_failed");
+  });
+
+  test("an account with an unsupported protected user key format reports unsupported, not auth_failed or locked", async () => {
+    const fake = await createFakeBitwarden({
+      logins: LOGINS,
+      protectedUserKeyOverride: "8.unsupportedFutureFormat",
+    });
+    const source = createBitwardenSource({ fetch: fake.fetch });
+    const err = await sourceError(() => source.connect(INPUT));
+    expect(err.code).toBe("unsupported");
+  });
+
+  test("V2 encryption account (XAES-256-GCM + custom salt + type 7 & sealed blob logins) connects, lists, reveals, and creates logins", async () => {
+    const v2Logins: FakeLogin[] = [
+      {
+        id: ID.admin,
+        name: "Acme V2 field login",
+        folder: "Agents",
+        username: "ana@acme.example",
+        password: PASSWORDS.admin,
+        uris: [{ uri: "https://admin.acme.example/login", match: null }],
+      },
+      {
+        id: ID.billing,
+        name: "Billing V2 blob login",
+        folder: "Agents",
+        username: "billing",
+        password: PASSWORDS.billing,
+        ownKey: true,
+        blob: true,
+        uris: [
+          { uri: "https://billing.acme.example/start", match: 1 },
+          { uri: "https://never.acme.example", match: 5 },
+        ],
+      },
+      { id: ID.personal, name: "Personal V2", folder: "Personal", password: PASSWORDS.personal, blob: true },
+    ];
+    const { fake, source, connection } = await setup({
+      v2: "xaes256-gcm",
+      masterPasswordSalt: "custom-v2-salt@acme.example",
+      logins: v2Logins,
+    });
+
+    const items = await source.list(connection);
+    expect(items).toEqual([
+      {
+        ref: ID.admin,
+        kind: "login",
+        title: "Acme V2 field login",
+        username: "ana@acme.example",
+        websites: [{ url: "https://admin.acme.example", match: "site" }],
+        updatedAt: "2026-10-02T08:30:00.000Z",
+      },
+      {
+        ref: ID.billing,
+        kind: "login",
+        title: "Billing V2 blob login",
+        username: "billing",
+        websites: [{ url: "https://billing.acme.example", match: "exact" }],
+        updatedAt: "2026-10-02T08:30:00.000Z",
+      },
+    ]);
+    expect(JSON.stringify(items)).not.toContain(PASSWORDS.admin);
+    expect(JSON.stringify(items)).not.toContain(PASSWORDS.billing);
+
+    expect(await source.reveal(connection, ID.admin, "password")).toBe(PASSWORDS.admin);
+    expect(await source.reveal(connection, ID.billing, "password")).toBe(PASSWORDS.billing);
+    expect((await sourceError(() => source.reveal(connection, ID.personal, "password"))).code).toBe("not_found");
+
+    // Creating a new login encrypts with type 7 COSE_Encrypt0 and includes encryptedByKeyId.
+    const created = await source.createLogin?.(connection, {
+      title: "V2 created",
+      username: "bot@acme.example",
+      password: "fake-v2-created-pass-99",
+      website: "https://v2.acme.example",
+      match: "site",
+    });
+    expect(created).toMatchObject({
+      kind: "login",
+      title: "V2 created",
+      username: "bot@acme.example",
+      websites: [{ url: "https://v2.acme.example", match: "site" }],
+    });
+    const [post] = fake.callsTo("/ciphers").filter((c) => c.method === "POST");
+    const sent = JSON.parse(post?.body ?? "{}");
+    expect(sent.name.startsWith("7.")).toBe(true);
+    expect(sent.login.password.startsWith("7.")).toBe(true);
+    if (!isCoseKey(fake.userKey)) throw new Error("expected V2 user key");
+    expect(sent.encryptedByKeyId).toBe(toHex(fake.userKey.keyId));
+    expect(decryptString(sent.login.password, fake.userKey)).toBe("fake-v2-created-pass-99");
+    expect(await source.reveal(connection, created?.ref ?? "", "password")).toBe("fake-v2-created-pass-99");
+  });
+
+  test("V2 encryption account (XChaCha20-Poly1305) connects, lists, and reveals logins", async () => {
+    const { source, connection } = await setup({
+      v2: "xchacha20-poly1305",
+      logins: [
+        {
+          id: ID.admin,
+          name: "XChaCha login",
+          folder: "Agents",
+          username: "agent",
+          password: PASSWORDS.admin,
+          blob: true,
+        },
+      ],
+    });
+    expect((await source.list(connection)).map((i) => i.title)).toEqual(["XChaCha login"]);
+    expect(await source.reveal(connection, ID.admin, "password")).toBe(PASSWORDS.admin);
   });
 });
 
