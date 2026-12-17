@@ -514,13 +514,15 @@
   }
   function applyViewToExisting(w, view) {
     var mapped = mapView(view);
-    var extras = { undos: w.undos, androidAdded: w.androidAdded, androidSize: w.androidSize, wallpaper: w.wallpaper };
+    var extras = { undos: w.undos, androidAdded: w.androidAdded, androidSize: w.androidSize, wallpaper: w.wallpaper, askOpen: w.askOpen, askLoading: w.askLoading };
     Object.keys(w).forEach(function (k) { if (!(k in mapped) && !(k in extras)) delete w[k]; });
     Object.keys(mapped).forEach(function (k) { w[k] = mapped[k]; });
     if (extras.undos) w.undos = extras.undos;
     if (extras.androidAdded != null) w.androidAdded = extras.androidAdded;
     if (extras.androidSize) w.androidSize = extras.androidSize;
     if (extras.wallpaper != null) w.wallpaper = extras.wallpaper;
+    if (extras.askOpen) w.askOpen = true;
+    if (extras.askLoading) w.askLoading = false;
     return w;
   }
   function currentPerm(w) {
@@ -2633,7 +2635,12 @@
     else if (w.tpl === 'pedidos') body = wzPedidos(w, size, inter);
     else if (w.tpl === 'mercado') body = wzMercado(w, size, inter);
     else if (w.tpl === 'contagem') body = wzContagem(w, size, inter);
-    else if (w.blocks && w.blocks.length) body = '<div class="w" data-theme="dark">' + w.blocks.map(function (b) { return blockHTML(b, w, size === 'p' ? 's' : size === 'm' ? 'm' : 'g', inter, { offline: !navigator.onLine || HW.offline }); }).join('') + '</div>';
+    else if (w.blocks && w.blocks.length) {
+      var genericAnswer = (w.askOpen && w.answerText)
+        ? '<div class="wz-answer"><button type="button" class="wz-x" data-w-act="ask-close" data-w-id="' + esc(w.id) + '" aria-label="Fechar resposta">' + icon('x') + '</button><span class="wz-answer__tag">' + icon('sparkle') + 'Resposta do DougBot</span><p>' + esc(w.answerText) + '</p></div>'
+        : '';
+      body = '<div class="w" data-theme="dark">' + w.blocks.map(function (b) { return blockHTML(b, w, size === 'p' ? 's' : size === 'm' ? 'm' : 'g', inter, { offline: !navigator.onLine || HW.offline }); }).join('') + genericAnswer + '</div>';
+    }
     else body = '<div class="wz-head"><span class="wz-name">' + esc(w.name) + '</span></div>';
     return '<div class="' + cls + '" data-widget-id="' + esc(w.id) + '" data-widget-rev="' + esc(String(w.rev || 1)) + '"' + aria + '>' + body + '</div>';
   }

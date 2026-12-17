@@ -739,7 +739,7 @@ export function answerFromConnectorData(question: string, data: Record<string, u
   );
   if (matchedText)
     return clamp(`Em ${appLabel} (lido agora), ${matchedText.key.split(".").pop()}: ${matchedText.value}.`);
-  if (summary && (asksCount || /resumo|status|como|o que|qual/.test(q) || qTokens.length === 0)) {
+  if (summary && (asksCount || /resum|status|como|o que|qual/.test(q) || qTokens.length === 0)) {
     return clamp(`${summary.value} (${appLabel}, lido agora).`);
   }
   if (matchedArray)
