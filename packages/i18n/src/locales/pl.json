@@ -19991,12 +19991,16 @@
     "continueInComposio": "Kontynuuj w Composio",
     "googleBundles": {
       "title": "Co dołączyć",
-      "help": "Wybierz aplikacje Google Workspace, z których agenci mogą korzystać na tym koncie.",
+      "help": "Google dostaje prośbę tylko o to, co zaznaczysz. Gdy zadanie potrzebuje więcej, agent zapyta cię na czacie.",
       "privacyGmail": "Gmail domyślnie pozostaje prywatny i nadal wymaga nadania dostępu poszczególnym agentom po połączeniu.",
       "pickOne": "Wybierz co najmniej jedną aplikację Google Workspace.",
       "bundles": {
+        "calendar_read": {
+          "label": "Kalendarz Google (tylko podgląd)",
+          "desc": "Widzieć spotkania i wolne terminy, niczego nie zmieniając."
+        },
         "calendar": {
-          "label": "Kalendarz Google",
+          "label": "Kalendarz Google (podgląd i edycja)",
           "desc": "Czytaj harmonogramy, twórz i aktualizuj wydarzenia oraz sprawdzaj dostępność."
         },
         "drive": {
@@ -20007,8 +20011,12 @@
           "label": "Google Drive (utworzone i otwarte pliki)",
           "desc": "Węższy zakres Drive: tylko pliki utworzone lub otwarte przez tę integrację."
         },
+        "gmail_read": {
+          "label": "Gmail (tylko odczyt)",
+          "desc": "Wyszukiwać i czytać e-maile oraz załączniki, bez wersji roboczych i wysyłania."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail (czytanie, wersje robocze i wysyłanie)",
           "desc": "Czytaj wątki, twórz wersje robocze, porządkuj etykiety i wysyłaj wiadomości zgodnie z regułami."
         }
       }

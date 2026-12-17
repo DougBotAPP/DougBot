@@ -1,5 +1,6 @@
 import { and, asc, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
+import { googleAccessAllowed } from "@dougbot/ui/google-bundles";
 import { getAgent } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
@@ -529,18 +530,10 @@ export async function orgToolCatalog(db: Database, orgId: string, options: { vie
     if (!def) continue;
     const prefix = toolPrefixOfConnection(c).replace(/-/g, "_");
     const oauthSet = c.oauthScopes ? new Set(c.oauthScopes.split(/[\s,]+/).filter(Boolean)) : null;
-    const scopeEnabled = (scopeId: string) => {
-      if (def.id !== "google-workspace" || !oauthSet || !def.oauth?.bundles) return true;
-      const area = scopeId.split(".")[0];
-      if (area === "drive") {
-        return (
-          (def.oauth.bundles.drive ?? []).some((s) => oauthSet.has(s)) ||
-          (def.oauth.bundles.drive_file ?? []).some((s) => oauthSet.has(s))
-        );
-      }
-      const bundleScopes = area ? def.oauth.bundles[area] : undefined;
-      return bundleScopes ? bundleScopes.some((s) => oauthSet.has(s)) : true;
-    };
+    // Google's sign-in asks for the least (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17): an
+    // access scope its granted scopes don't allow (writing the agenda on a read-only sign-in) isn't offered.
+    const scopeEnabled = (scopeId: string) =>
+      def.id !== "google-workspace" || !oauthSet || googleAccessAllowed(scopeId, oauthSet);
     out.push({
       connectionId: c.id,
       connector: def.id,

@@ -19419,12 +19419,16 @@
     "continueInComposio": "Continuer sur Composio",
     "googleBundles": {
       "title": "Quels services inclure",
-      "help": "Choisissez les applications Google Workspace accessibles aux agents sur ce compte.",
+      "help": "Google ne reçoit que la demande de ce que vous cochez. Si une tâche a besoin de plus, l’agent vous le demande dans le chat.",
       "privacyGmail": "Gmail reste privé par défaut et demande toujours un accès par agent après la connexion.",
       "pickOne": "Choisissez au moins une application Google Workspace.",
       "bundles": {
+        "calendar_read": {
+          "label": "Google Agenda (lecture seule)",
+          "desc": "Voir les rendez-vous et les créneaux libres, sans rien modifier."
+        },
         "calendar": {
-          "label": "Google Agenda",
+          "label": "Google Agenda (voir et modifier)",
           "desc": "Lire les agendas, créer et modifier des événements et vérifier la disponibilité."
         },
         "drive": {
@@ -19435,8 +19439,12 @@
           "label": "Google Drive (fichiers créés et ouverts)",
           "desc": "Accès Drive limité aux fichiers créés ou ouverts par cette intégration."
         },
+        "gmail_read": {
+          "label": "Gmail (lecture seule)",
+          "desc": "Chercher et lire les e-mails et les pièces jointes, sans brouillon ni envoi."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail (lire, rédiger et envoyer)",
           "desc": "Lire les fils, créer des brouillons, gérer les libellés et envoyer selon vos règles."
         }
       }

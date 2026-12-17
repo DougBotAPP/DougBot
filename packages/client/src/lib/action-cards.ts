@@ -1,3 +1,4 @@
+import { googleBundlesCover } from "@dougbot/ui/google-bundles";
 import type { TFunction } from "i18next";
 import type { MeetingPlatformId } from "../api/client";
 import {
@@ -134,6 +135,14 @@ export interface ConnectAppCard {
    * goes on with the task by itself.
    */
   request?: ConnectionRequest;
+  /**
+   * What the sign-in is asked for, for a connector signed in by permission bundles (Google Workspace,
+   * docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17): the connect dialog opens with them picked,
+   * and the card is done only once a connection gives them.
+   */
+  bundles?: string[];
+  /** The connection whose sign-in the card widens: connecting signs it in again with more. */
+  connectionId?: string;
 }
 
 /** A Connect card the agent waits on: `waiting`, then `connected` (`resumed`: it went on) or `expired`. */
@@ -640,6 +649,8 @@ export function actionCardOf(meta: Record<string, unknown> | null | undefined): 
       ...(typeof p.url === "string" && isHttpsUrl(p.url) ? { url: p.url } : {}),
       why,
       ...(p.request ? { request: connectionRequestOf(p.request) } : {}),
+      ...(strings(p.bundles).length > 0 ? { bundles: strings(p.bundles) } : {}),
+      ...(typeof p.connectionId === "string" ? { connectionId: p.connectionId } : {}),
     };
   }
   if (card.kind === "sign_document") {
@@ -731,11 +742,16 @@ export function connectAiDone(
  */
 export const connectAppDone = (
   card: ConnectAppCard,
-  items: readonly (Pick<ConnectedItem, "def" | "server"> & Partial<Pick<ConnectedItem, "needsReconnect">>)[],
+  items: readonly (Pick<ConnectedItem, "def" | "server"> &
+    Partial<Pick<ConnectedItem, "needsReconnect" | "grantedBundles">>)[],
 ) => {
   const working = items.filter((i) => !i.needsReconnect);
+  // A card that asks for more of a sign-in is done once a connection gives it (a connection of someone else's shows
+  // no bundles here, so it never reads as done for the viewer).
+  const gives = (i: (typeof working)[number]) =>
+    !card.bundles?.length || googleBundlesCover(i.grantedBundles ?? [], card.bundles);
   return card.connector
-    ? working.some((i) => i.def?.id === card.connector)
+    ? working.some((i) => i.def?.id === card.connector && gives(i))
     : Boolean(card.url) && working.some((i) => serverCovers(i.server?.serverUrl, card.url));
 };
 

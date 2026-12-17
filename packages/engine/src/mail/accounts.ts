@@ -547,8 +547,7 @@ export async function startComposioConnect(
 }
 
 /**
- * Starts connecting Gmail directly over Google Workspace OAuth (`via = "google"`, including the `gmail` bundle
- * alongside configured default bundles).
+ * Starts connecting Gmail directly over Google Workspace OAuth (`via = "google"`, the `gmail` bundle alone).
  */
 export async function startGoogleMailConnect(
   deps: MailDeps,
@@ -560,8 +559,9 @@ export async function startGoogleMailConnect(
   if (!deps.mail?.google || !app || (app.bundles && !app.bundles.includes("gmail"))) {
     throw new ConflictError("Direct Gmail OAuth is not configured on this server", "mail.google_disabled");
   }
-  const baseBundles = app.bundles && app.bundles.length > 0 ? [...app.bundles] : ["calendar", "drive", "gmail"];
-  const bundles = [...new Set([...baseBundles, "gmail"])];
+  // The mailbox alone: Google keeps what the sign-in already had (`include_granted_scopes`), and the agenda and Drive
+  // are asked for only when they are wanted (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+  const bundles = ["gmail"];
   return startOAuth(
     {
       db: deps.db,

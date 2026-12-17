@@ -18294,12 +18294,16 @@
     "continueInComposio": "Lanjutkan di Composio",
     "googleBundles": {
       "title": "Apa yang disertakan",
-      "help": "Pilih aplikasi Google Workspace yang boleh digunakan agen pada akun ini.",
+      "help": "Google hanya dimintai apa yang kamu pilih. Jika tugas butuh lebih, agen memintanya di obrolan.",
       "privacyGmail": "Gmail tetap privat secara default dan masih butuh akses per agen setelah terhubung.",
       "pickOne": "Pilih setidaknya satu aplikasi Google Workspace.",
       "bundles": {
+        "calendar_read": {
+          "label": "Google Kalender (hanya lihat)",
+          "desc": "Melihat jadwal dan waktu luang, tanpa mengubah apa pun."
+        },
         "calendar": {
-          "label": "Google Kalender",
+          "label": "Google Kalender (lihat dan ubah)",
           "desc": "Baca jadwal, buat dan perbarui acara, serta cek ketersediaan."
         },
         "drive": {
@@ -18310,8 +18314,12 @@
           "label": "Google Drive (file yang dibuat & dibuka)",
           "desc": "Cakupan Drive lebih sempit: hanya file yang dibuat atau dibuka dengan integrasi ini."
         },
+        "gmail_read": {
+          "label": "Gmail (hanya baca)",
+          "desc": "Mencari dan membaca email serta lampiran, tanpa draf atau kirim."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail (baca, buat draf, dan kirim)",
           "desc": "Baca percakapan, buat draf, atur label, dan kirim email sesuai aturan."
         }
       }

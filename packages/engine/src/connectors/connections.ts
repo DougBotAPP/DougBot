@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import type { KeyWrapper } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import {
+  defaultGoogleBundles,
+  GOOGLE_BUNDLE_ORDER,
+  grantedGoogleBundles,
+  offeredGoogleBundles,
+} from "@dougbot/ui/google-bundles";
 import { reachableFromInternet } from "../apps/urls";
 import { type AuditEntry, recordAudit } from "../audit";
 import { actingFor, withAuditOperation } from "../audit-chain";
@@ -257,48 +263,37 @@ export function connectorDefinition(id: string): ConnectorDefinition {
   return def;
 }
 
-const GOOGLE_DRIVE_FULL_SCOPE = "https://www.googleapis.com/auth/drive";
-
 /**
- * The OAuth scopes (or incremental bundles for `google-workspace`) a catalog connection's sign-in lacks that this
- * server offers now: Reconectar adds them. None for a key, a server's own sign-in or a sign-in we don't know the
- * scopes of.
+ * The OAuth scopes a catalog connection's sign-in lacks that this server offers now: Reconectar adds them. None for a
+ * key, a server's own sign-in or a sign-in we don't know the scopes of, and none for a connector signed in by bundles
+ * (Google Workspace): its sign-in asks for the least on purpose and widens when a task needs more, through the bundle
+ * picker or the agent's Connect card (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17), so nothing
+ * it left out is a gap to nag about.
  */
 export function missingOAuthScopes(
   c: Pick<ConnectorConnection, "connector" | "authType" | "oauthScopes">,
-  oauthApps?: OAuthApps,
+  _oauthApps?: OAuthApps,
 ): string[] {
   const oauth = CONNECTOR_CATALOG[c.connector]?.oauth;
   const wanted = oauth?.scopes;
-  if (!wanted || c.authType !== "oauth" || c.oauthScopes === null) return [];
+  if (!wanted || oauth.bundles || c.authType !== "oauth" || c.oauthScopes === null) return [];
   const have = new Set(c.oauthScopes.split(/[\s,]+/));
-  if (oauth?.bundles) {
-    const allowed = oauthApps?.[c.connector]?.bundles;
-    if (!allowed || allowed.length === 0) return [];
-    const missing: string[] = [];
-    for (const bundle of allowed) {
-      const bundleScopes = oauth.bundles[bundle];
-      if (!bundleScopes) continue;
-      if (bundle === "drive_file" && have.has(GOOGLE_DRIVE_FULL_SCOPE)) continue;
-      for (const s of bundleScopes) {
-        if (!have.has(s)) missing.push(s);
-      }
-    }
-    return missing;
-  }
   return wanted.filter((scope) => !have.has(scope));
 }
 
+/**
+ * The bundles a bundle-signed connection (Google Workspace) has, the narrower ones a wider one covers included.
+ * Undefined for any other connector; every bundle for a sign-in we don't know the scopes of (made before they were
+ * recorded, which asked for everything).
+ */
 export function grantedBundlesOf(
   c: Pick<ConnectorConnection, "connector" | "authType" | "oauthScopes">,
 ): string[] | undefined {
   const bundles = CONNECTOR_CATALOG[c.connector]?.oauth?.bundles;
   if (!bundles) return undefined;
-  if (c.authType !== "oauth" || c.oauthScopes === null) return [];
-  const have = new Set(c.oauthScopes.split(/[\s,]+/).filter(Boolean));
-  return Object.entries(bundles)
-    .filter(([, scopes]) => scopes.every((s) => have.has(s)))
-    .map(([name]) => name);
+  if (c.authType !== "oauth") return [];
+  if (c.oauthScopes === null) return [...GOOGLE_BUNDLE_ORDER];
+  return grantedGoogleBundles(c.oauthScopes);
 }
 
 /** Public view: no secrets. */
@@ -1015,8 +1010,12 @@ function resolveRequestedOAuthScopes(
 ): { scopes: string[]; stateScopes: string | null } {
   const oauth = def.oauth!;
   if (!oauth.bundles) return { scopes: oauth.scopes, stateScopes: null };
-  const available = app.bundles && app.bundles.length > 0 ? app.bundles : Object.keys(oauth.bundles);
-  const chosen = requestedBundles !== undefined ? [...new Set(requestedBundles)] : available;
+  const available = offeredGoogleBundles(
+    app.bundles && app.bundles.length > 0 ? app.bundles : Object.keys(oauth.bundles),
+  ) as string[];
+  // Nothing picked and no task asking: the least, never everything (docs/adr/doug-0099-native-google-workspace.md,
+  // addendum 2026-12-17).
+  const chosen = requestedBundles !== undefined ? [...new Set(requestedBundles)] : defaultGoogleBundles(available);
   if (chosen.length === 0) throw new ValidationError("Select at least one permission bundle", "connector.bundle_empty");
   for (const b of chosen) {
     if (!oauth.bundles[b]) throw new ValidationError(`Unknown permission bundle: ${b}`, "connector.bundle_unknown");

@@ -109,7 +109,14 @@ function ConnectApp({ card }: { card: Extract<Card, { kind: "connect_app" }> }) 
         : state === "expired"
           ? t("actionCard.connect_app.expired", { name: name || title })
           : null;
-  const query = def ? `connect=${encodeURIComponent(def.id)}` : `mcp=${encodeURIComponent(card.url ?? "")}`;
+  // A card for more of a Google sign-in carries what it asks for and the connection it widens.
+  const more = [
+    ...(card.bundles?.length ? [`bundles=${encodeURIComponent(card.bundles.join(","))}`] : []),
+    ...(card.connectionId ? [`connection=${encodeURIComponent(card.connectionId)}`] : []),
+  ];
+  const query = def
+    ? [`connect=${encodeURIComponent(def.id)}`, ...more].join("&")
+    : `mcp=${encodeURIComponent(card.url ?? "")}`;
   const may = can(org, "manage_connectors");
   const open = () => router.push(`/connectors?${query}` as never);
   // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the app's tile, its name,

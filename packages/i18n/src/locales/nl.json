@@ -18909,12 +18909,16 @@
     "continueInComposio": "Verder op Composio",
     "googleBundles": {
       "title": "Wat je wilt koppelen",
-      "help": "Kies welke Google Workspace-apps agenten in dit account mogen gebruiken.",
+      "help": "Google krijgt alleen de vraag om wat je aanvinkt. Heeft een taak meer nodig, dan vraagt de agent het je in de chat.",
       "privacyGmail": "Gmail blijft standaard privé en vraagt na het koppelen nog steeds toegang per agent.",
       "pickOne": "Kies minstens één Google Workspace-app.",
       "bundles": {
+        "calendar_read": {
+          "label": "Google Agenda (alleen bekijken)",
+          "desc": "Afspraken en vrije tijd zien, zonder iets te wijzigen."
+        },
         "calendar": {
-          "label": "Google Agenda",
+          "label": "Google Agenda (bekijken en bewerken)",
           "desc": "Agenda's lezen, afspraken maken en bijwerken en beschikbaarheid bekijken."
         },
         "drive": {
@@ -18925,8 +18929,12 @@
           "label": "Google Drive (gemaakte & geopende bestanden)",
           "desc": "Beperkter Drive-bereik: alleen bestanden die met deze koppeling zijn gemaakt of geopend."
         },
+        "gmail_read": {
+          "label": "Gmail (alleen lezen)",
+          "desc": "E-mails en bijlagen zoeken en lezen, zonder concepten of verzenden."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail (lezen, concepten en verzenden)",
           "desc": "Gesprekken lezen, concepten maken, labels ordenen en mail sturen volgens regels."
         }
       }

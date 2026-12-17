@@ -1,12 +1,20 @@
 import { untrustedBlock } from "../../../untrusted";
 import { json, type NativeTool, str } from "../types";
-import { extractAttendeeEmails, GOOGLE_CALENDAR_SCOPE, googleCall, hasExternalGoogleAttendees } from "./oauth";
+import {
+  extractAttendeeEmails,
+  GOOGLE_CALENDAR_READ_SCOPE,
+  GOOGLE_CALENDAR_SCOPE,
+  googleCall,
+  hasExternalGoogleAttendees,
+} from "./oauth";
 
 const CAL_API = "https://www.googleapis.com/calendar/v3";
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_OUT = 24_000;
 
 const requiredCalendar = [GOOGLE_CALENDAR_SCOPE] as const;
+/** Reading takes the read-only sign-in too. */
+const readCalendar = [GOOGLE_CALENDAR_SCOPE, GOOGLE_CALENDAR_READ_SCOPE] as const;
 
 const calIdOf = (v: unknown) => encodeURIComponent(str(v).trim() || "primary");
 
@@ -45,7 +53,7 @@ function formatCalendarEvent(ev: Record<string, unknown>) {
 export const calendarTools: Record<string, NativeTool> = {
   calendar_list_calendars: {
     description: "List Google Calendars accessible on the connected account.",
-    requiredOAuthScopes: requiredCalendar,
+    requiredOAuthScopes: readCalendar,
     input: { properties: {} },
     async run(_input, call) {
       const data = await googleCall<{ items?: Record<string, unknown>[] }>(call, `${CAL_API}/users/me/calendarList`);
@@ -67,7 +75,7 @@ export const calendarTools: Record<string, NativeTool> = {
     description:
       "List Google Calendar events (expanding recurring events in chronological order). Returns event titles, times, attendees and Meet links.",
     external: true,
-    requiredOAuthScopes: requiredCalendar,
+    requiredOAuthScopes: readCalendar,
     input: {
       properties: {
         calendar_id: { type: "string", maxLength: 320, description: "Calendar id (default 'primary')." },
@@ -107,7 +115,7 @@ export const calendarTools: Record<string, NativeTool> = {
   calendar_get_event: {
     description: "Get full details of one Google Calendar event by id.",
     external: true,
-    requiredOAuthScopes: requiredCalendar,
+    requiredOAuthScopes: readCalendar,
     input: {
       properties: {
         calendar_id: { type: "string", maxLength: 320, description: "Calendar id (default 'primary')." },
@@ -129,7 +137,7 @@ export const calendarTools: Record<string, NativeTool> = {
 
   calendar_freebusy: {
     description: "Query free/busy availability across one or more Google Calendars in a time window.",
-    requiredOAuthScopes: requiredCalendar,
+    requiredOAuthScopes: readCalendar,
     input: {
       properties: {
         time_min: { type: "string", minLength: 1, maxLength: 64, description: "ISO 8601 start." },

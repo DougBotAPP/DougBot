@@ -18194,12 +18194,16 @@
     "continueInComposio": "Composioで続ける",
     "googleBundles": {
       "title": "含める機能",
-      "help": "このアカウントでエージェントが使える Google Workspace アプリを選んでください。",
+      "help": "Google には選んだものだけを求めます。タスクにさらに必要なときは、エージェントがチャットで尋ねます。",
       "privacyGmail": "Gmail は既定で非公開のままとなり、接続後もエージェントごとのアクセス許可が必要です。",
       "pickOne": "Google Workspace アプリを少なくとも1つ選択してください。",
       "bundles": {
+        "calendar_read": {
+          "label": "Google カレンダー（表示のみ）",
+          "desc": "予定と空き時間を見るだけで、何も変更しません。"
+        },
         "calendar": {
-          "label": "Google カレンダー",
+          "label": "Google カレンダー（表示と編集）",
           "desc": "予定の閲覧、作成・更新、空き時間の確認ができます。"
         },
         "drive": {
@@ -18210,8 +18214,12 @@
           "label": "Google Drive（作成・開いたファイルのみ）",
           "desc": "範囲を絞った Drive 権限です。この連携で作成または開いたファイルのみ扱えます。"
         },
+        "gmail_read": {
+          "label": "Gmail（読み取りのみ）",
+          "desc": "メールと添付ファイルを検索して読むだけで、下書きや送信はしません。"
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail（読む・下書き・送信）",
           "desc": "スレッドの閲覧、下書き作成、ラベル整理、ルールに沿ったメール送信を行います。"
         }
       }

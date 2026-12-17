@@ -19433,12 +19433,16 @@
     "continueInComposio": "Continua su Composio",
     "googleBundles": {
       "title": "Cosa includere",
-      "help": "Scegli quali app di Google Workspace possono usare gli agenti su questo account.",
+      "help": "A Google viene chiesto solo ciò che selezioni. Se un'attività richiede di più, l'agente te lo chiede in chat.",
       "privacyGmail": "Gmail resta privato per impostazione predefinita e richiede comunque l'accesso per singolo agente dopo il collegamento.",
       "pickOne": "Scegli almeno un'app di Google Workspace.",
       "bundles": {
+        "calendar_read": {
+          "label": "Google Calendar (solo visualizzazione)",
+          "desc": "Vedere impegni e orari liberi, senza modificare nulla."
+        },
         "calendar": {
-          "label": "Google Calendar",
+          "label": "Google Calendar (vedere e modificare)",
           "desc": "Leggi i programmi, crea e aggiorna eventi e controlla la disponibilità."
         },
         "drive": {
@@ -19449,8 +19453,12 @@
           "label": "Google Drive (file creati e aperti)",
           "desc": "Ambito Drive ristretto ai soli file creati o aperti con questa integrazione."
         },
+        "gmail_read": {
+          "label": "Gmail (solo lettura)",
+          "desc": "Cercare e leggere email e allegati, senza bozze né invii."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail (leggere, scrivere bozze e inviare)",
           "desc": "Leggi discussioni, crea bozze, organizza etichette e invia email con le tue regole."
         }
       }

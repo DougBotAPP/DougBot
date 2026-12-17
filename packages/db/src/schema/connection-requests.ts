@@ -36,6 +36,12 @@ export const connectionRequests = pgTable(
     /** Who was asked to connect it because the person can't (`admin_ask`, reason `connector`). */
     askedUserIds: jsonb().$type<string[]>().notNull().default([]),
     state: text().notNull().default("waiting"),
+    /**
+     * The permission bundles the task needs of a connector signed in by bundles (Google Workspace,
+     * docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17): it settles only once the connection's
+     * sign-in gives them. Empty: any working connection settles it.
+     */
+    bundles: jsonb().$type<string[]>().notNull().default([]),
     /** The connection that settled it. */
     connectionId: uuid(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

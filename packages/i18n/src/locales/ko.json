@@ -18189,12 +18189,16 @@
     "continueInComposio": "Composio에서 계속",
     "googleBundles": {
       "title": "포함할 항목",
-      "help": "이 계정에서 에이전트가 사용할 수 있는 Google Workspace 앱을 선택하세요.",
+      "help": "Google에는 선택한 것만 요청합니다. 작업에 더 필요하면 에이전트가 채팅에서 물어봅니다.",
       "privacyGmail": "Gmail은 기본적으로 비공개로 유지되며 연결 후에도 에이전트별 권한 부여가 필요합니다.",
       "pickOne": "Google Workspace 앱을 하나 이상 선택하세요.",
       "bundles": {
+        "calendar_read": {
+          "label": "Google 캘린더(보기만)",
+          "desc": "일정과 빈 시간을 보기만 하고 아무것도 바꾸지 않습니다."
+        },
         "calendar": {
-          "label": "Google 캘린더",
+          "label": "Google 캘린더(보기 및 편집)",
           "desc": "일정 읽기, 만들기 및 수정, 가능 시간 확인이 가능합니다."
         },
         "drive": {
@@ -18205,8 +18209,12 @@
           "label": "Google Drive(만들거나 연 파일)",
           "desc": "좁은 Drive 권한 범위: 이 연동으로 만들거나 연 파일만 접근합니다."
         },
+        "gmail_read": {
+          "label": "Gmail(읽기만)",
+          "desc": "이메일과 첨부 파일을 검색하고 읽기만 하며, 임시 저장이나 전송은 하지 않습니다."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail(읽기, 임시 저장, 보내기)",
           "desc": "스레드 읽기, 초안 작성, 라벨 정리 및 규칙에 따른 이메일 전송을 수행합니다."
         }
       }

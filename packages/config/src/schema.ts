@@ -1560,7 +1560,7 @@ export const envVars = {
   CONNECTOR_GOOGLE_BUNDLES: {
     schema: z.string().default(""),
     description:
-      "Comma-separated Google Workspace bundles offered by the native connector (`calendar`, `drive`, `drive_file`, `gmail`). Empty (default): `calendar,drive,gmail` (for self-hosted Google Cloud Internal apps without Google verification, or verified apps). On multi-tenant clouds before CASA verification, set e.g. `calendar,drive_file`.",
+      "Comma-separated Google Workspace bundles offered by the native connector (`calendar_read`, `calendar`, `drive_file`, `drive`, `gmail_read`, `gmail`). `calendar` and `gmail` bring their read-only bundles (`calendar_read`, `gmail_read`) with them. A sign-in asks only for what the person picks or a task needs, the agenda read-only when nothing says more, and widens later through Google's incremental consent. Empty (default): `calendar,drive,gmail` (for self-hosted Google Cloud Internal apps without Google verification, or verified apps). On multi-tenant clouds before CASA verification, set e.g. `calendar,drive_file`.",
     section: "Connectors",
     example: "calendar,drive,gmail",
   },

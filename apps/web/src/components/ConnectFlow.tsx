@@ -40,6 +40,14 @@ import {
 } from "@dougbot/client/lib/connected";
 import { humanize, isHttpsUrl, sameServer } from "@dougbot/client/lib/custom-tools";
 import { errorText, oauthReturnText } from "@dougbot/client/lib/errors";
+import {
+  type GoogleBundleId,
+  googleBundleLabel,
+  initialGoogleBundles,
+  isGoogleBundle,
+  picksGmail,
+  toggleGoogleBundle,
+} from "@dougbot/client/lib/google-bundles";
 import { safeRedirect } from "@dougbot/client/lib/guards";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
 import { pastedOAuthReturn } from "@dougbot/client/lib/oauth-paste";
@@ -119,6 +127,8 @@ export type FlowState =
       url?: string;
       account?: boolean;
       personal?: boolean;
+      /** Google's permission bundles an agent's card asks for, picked when the dialog opens. */
+      bundles?: string[];
     }
   /** `naming`: a new account the provider didn't name ("Stripe 2"): its name comes first, above its tools. */
   | { step: "done" | 1 | 2; item: ConnectedItem; naming?: boolean };
@@ -206,6 +216,7 @@ export function ConnectFlow({
           initialUrl={flow.url}
           accountOnly={flow.account === true}
           startPersonal={flow.personal}
+          askedBundles={flow.bundles}
           onConnected={(item, naming) => onChange({ step: "done", item, naming })}
           onClose={onClose}
         />
@@ -257,6 +268,7 @@ function ConnectStep({
   initialUrl,
   accountOnly,
   startPersonal,
+  askedBundles,
   onConnected,
   onClose,
 }: {
@@ -267,6 +279,7 @@ function ConnectStep({
   initialUrl?: string;
   accountOnly?: boolean;
   startPersonal?: boolean;
+  askedBundles?: string[];
   /** `naming`: another account of a server the provider didn't name ("Stripe 2"). */
   onConnected: (item: ConnectedItem, naming: boolean) => void;
   onClose: () => void;
@@ -286,29 +299,22 @@ function ConnectStep({
   const oauth = useStartOAuth(org.id);
   const githubApp = useGitHubApp(org.id);
   const installApp = useInstallGitHubApp(org.id);
-  const googleBundlesAvailable = def?.id === "google-workspace" ? (def.availableBundles ?? []) : [];
-  const defaultBundlesKey = (
-    item?.grantedBundles?.length
-      ? item.grantedBundles.filter((b) => googleBundlesAvailable.includes(b))
-      : googleBundlesAvailable
-  ).join(",");
+  // Google asks for the least (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17): what the sign-in
+  // has and what an agent's card asks for, else the agenda read-only.
+  const googleBundlesAvailable = (def?.id === "google-workspace" ? (def.availableBundles ?? []) : []).filter(
+    isGoogleBundle,
+  );
+  const defaultBundlesKey = initialGoogleBundles({
+    offered: googleBundlesAvailable,
+    granted: item?.grantedBundles,
+    asked: askedBundles,
+  }).join(",");
   const [bundles, setBundles] = useState<string[]>(() => (defaultBundlesKey ? defaultBundlesKey.split(",") : []));
   useEffect(() => {
     setBundles(defaultBundlesKey ? defaultBundlesKey.split(",") : []);
   }, [defaultBundlesKey]);
-  const toggleBundle = (bundle: string, on: boolean) => {
-    setBundles((prev) => {
-      const next = new Set(prev);
-      if (on) {
-        if (bundle === "drive") next.delete("drive_file");
-        if (bundle === "drive_file") next.delete("drive");
-        next.add(bundle);
-      } else {
-        next.delete(bundle);
-      }
-      return googleBundlesAvailable.filter((b) => next.has(b));
-    });
-  };
+  const toggleBundle = (bundle: GoogleBundleId, on: boolean) =>
+    setBundles((prev) => toggleGoogleBundle(prev, bundle, on, googleBundlesAvailable));
   const [how, setHow] = useState<"app" | "account">("app");
   const [url, setUrl] = useState(initialUrl ?? "");
   const [label, setLabel] = useState("");
@@ -650,21 +656,11 @@ function ConnectStep({
                     checked={bundles.includes(b)}
                     onCheckedChange={(on) => toggleBundle(b, Boolean(on))}
                   >
-                    {b === "calendar"
-                      ? t("connectFlow.googleBundles.bundles.calendar.label")
-                      : b === "drive"
-                        ? t("connectFlow.googleBundles.bundles.drive.label")
-                        : b === "drive_file"
-                          ? t("connectFlow.googleBundles.bundles.drive_file.label")
-                          : b === "gmail"
-                            ? t("connectFlow.googleBundles.bundles.gmail.label")
-                            : b}
+                    {googleBundleLabel(t, b)}
                   </CheckboxPill>
                 ))}
               </div>
-              {bundles.includes("gmail") && (
-                <p className="small muted">{t("connectFlow.googleBundles.privacyGmail")}</p>
-              )}
+              {picksGmail(bundles) && <p className="small muted">{t("connectFlow.googleBundles.privacyGmail")}</p>}
             </Field>
           )}
           {githubOrgs && <GithubOrgs />}

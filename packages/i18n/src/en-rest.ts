@@ -16517,12 +16517,16 @@ export const enRest = {
     continueInComposio: "Continue on Composio",
     googleBundles: {
       title: "What to include",
-      help: "Choose which Google Workspace apps agents can work with in this account.",
+      help: "Google is asked only for what you pick. When a task needs more, the agent asks you in the chat.",
       privacyGmail: "Gmail stays private by default and still requires per-agent access after connecting.",
       pickOne: "Pick at least one Google Workspace app.",
       bundles: {
+        calendar_read: {
+          label: "Google Calendar (view only)",
+          desc: "See schedules and free time, without changing anything.",
+        },
         calendar: {
-          label: "Google Calendar",
+          label: "Google Calendar (view and edit)",
           desc: "Read schedules, create and update events, and check availability.",
         },
         drive: {
@@ -16533,8 +16537,12 @@ export const enRest = {
           label: "Google Drive (created & opened files)",
           desc: "Narrower Drive scope: only files created or opened with this integration.",
         },
+        gmail_read: {
+          label: "Gmail (read only)",
+          desc: "Search and read emails and attachments, without drafting or sending.",
+        },
         gmail: {
-          label: "Gmail",
+          label: "Gmail (read, draft and send)",
           desc: "Read threads, create drafts, organize labels and send emails with rules.",
         },
       },

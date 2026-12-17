@@ -1,5 +1,12 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
+import {
+  bundlesForAccess,
+  GOOGLE_ACCESS,
+  type GoogleBundleId,
+  googleBundlesCover,
+  offeredGoogleBundles,
+} from "@dougbot/ui/google-bundles";
 import { recordAudit } from "./audit";
 import { connectionWaitId, queueConnectionCheck } from "./connection-check";
 import {
@@ -10,6 +17,8 @@ import {
   findApps,
   unavailableWhy,
 } from "./connectors/apps-catalog";
+import { CONNECTOR_CATALOG } from "./connectors/catalog";
+import { grantedBundlesOf } from "./connectors/connections";
 import type { ServerCatalog } from "./connectors/listing";
 import { presetForServer } from "./connectors/presets";
 import { cardPlace, NO_PERSON_READS } from "./consultations";
@@ -138,7 +147,7 @@ export function createConnectionRequestToolSource(deps: { pubsub?: PubSub; catal
   const tool: ToolDefinition = {
     name: REQUEST_CONNECTION_TOOL,
     description:
-      "When the task needs an app or service this workspace hasn't connected (Google Ads, HubSpot, Notion, Google Drive…), call this instead of saying you have no access or stopping. It posts a one-tap Connect card in this conversation (it opens the app's own connect dialog; whoever can't connect apps sees who can, and they are asked) and your run pauses. Once it's connected you go on by yourself, here, with what you said in `next`: the person never asks again. A day with nobody connecting it ends the wait. Not for a key a command needs (request_secret), nor for an app that is connected but not given to you (request_permission).",
+      "When the task needs an app or service this workspace hasn't connected (Google Ads, HubSpot, Notion, Google Drive…), call this instead of saying you have no access or stopping. It posts a one-tap Connect card in this conversation (it opens the app's own connect dialog; whoever can't connect apps sees who can, and they are asked) and your run pauses. Once it's connected you go on by yourself, here, with what you said in `next`: the person never asks again. A day with nobody connecting it ends the wait. Also when Google (Gmail, Calendar, Drive) is connected but its sign-in doesn't allow what the task needs (reading mail on a sign-in that only reads the agenda, creating an event on a read-only one): pass `access`, and the card asks Google for that alone. Not for a key a command needs (request_secret), nor for an app that is connected but not given to you (request_permission).",
     scope: "",
     inputSchema: {
       type: "object",
@@ -162,6 +171,13 @@ export function createConnectionRequestToolSource(deps: { pubsub?: PubSub; catal
           maxLength: 500,
           description: "What you'll do once it's connected, in your words: you read it again when you go on.",
         },
+        access: {
+          type: "array",
+          items: { type: "string", enum: GOOGLE_ACCESS },
+          maxItems: GOOGLE_ACCESS.length,
+          description:
+            "Google Workspace only: what the task needs of the sign-in, the least that does it (`calendar.read` to see the agenda, `calendar.write` to create or change events, `gmail.read` to read mail, `gmail.write` to draft or send, `drive.read`, `drive.write`). Left out: what the app's name says (Gmail reads mail, Google Calendar reads the agenda).",
+        },
       },
       required: ["service", "why", "next"],
       additionalProperties: false,
@@ -173,6 +189,7 @@ export function createConnectionRequestToolSource(deps: { pubsub?: PubSub; catal
           service: str(input.service),
           why: cutText(str(input.why), 300),
           next: cutText(str(input.next), 500),
+          access: Array.isArray(input.access) ? input.access.filter((a): a is string => typeof a === "string") : [],
         });
       } catch (error) {
         return { content: `Failed: ${error instanceof Error ? error.message : String(error)}`, isError: true };
@@ -223,7 +240,7 @@ function appsCatalogTool(catalog: ServerCatalog | undefined): ToolDefinition {
 async function requestConnection(
   deps: { pubsub?: PubSub; catalog?: ServerCatalog },
   ctx: ToolContext,
-  input: { service: string; why: string; next: string },
+  input: { service: string; why: string; next: string; access?: string[] },
 ): Promise<ToolOutput> {
   const forUserId = await personBehindCall(ctx);
   if (!forUserId) {
@@ -234,7 +251,7 @@ async function requestConnection(
     };
   }
   if (!input.why || !input.next) return { content: "Give `why` and `next`: one short line each.", isError: true };
-  const found = catalogConnector(input.service, deps.catalog);
+  const found = await googleWhenNative(ctx, input, catalogConnector(input.service, deps.catalog), deps.catalog);
   if (!found) {
     return {
       content: `"${input.service}" isn't an app this workspace connects in one click. If it has an MCP server, ask the person for its https address and offer it with offer_connect_app; if it has a web version, use it in your browser with the person signing in.`,
@@ -249,13 +266,27 @@ async function requestConnection(
       isError: true,
     };
   }
-  const standing = await serviceStanding(ctx.db, ctx.orgId, ctx.agentId, found.id, forUserId);
-  if (standing.held) {
+  const bundled = signsInByBundles(found.id);
+  const offered = bundled ? offeredBundles(found.id, deps.catalog) : [];
+  const access = bundled ? (input.access?.length ? input.access : accessByName(input.service)) : [];
+  const bundles = bundled ? bundlesForAccess(access, offered) : [];
+  if (!bundles) {
     return {
-      content: `${found.label} is connected and yours already: use its tools (${searchToolsFor(found.label)}) and carry on.`,
+      content: `This server's ${found.label} doesn't offer ${access.join(", ")}. Tell the person in one line that it isn't available here.`,
+      isError: true,
     };
   }
-  if (standing.working.length > 0) {
+  const standing = await serviceStanding(ctx.db, ctx.orgId, ctx.agentId, found.id, forUserId);
+  // Held, but its sign-in may not give what the task needs (docs/adr/doug-0099-native-google-workspace.md, addendum
+  // 2026-12-17): the card then asks Google for that alone.
+  const widen = standing.held && bundles.length > 0 ? await lacksBundles(ctx.db, standing.held, bundles) : null;
+  if (standing.held && !widen) {
+    const allows = bundled ? await signInAllows(ctx.db, standing.held) : null;
+    return {
+      content: `${found.label} is connected and yours already: use its tools (${searchToolsFor(found.label)}) and carry on.${allows ? ` Its sign-in allows: ${allows}. If the task needs more, call request_connection again with \`access\`.` : ""}`,
+    };
+  }
+  if (!widen && standing.working.length > 0) {
     return {
       content: `${found.label} is connected in this workspace but not given to you: ask for it with request_permission (permission "connector:${standing.working[0]}"). Its card asks whoever gives access, and you go on once they do.`,
       isError: true,
@@ -282,7 +313,9 @@ async function requestConnection(
   }
   const at = await cardPlace(ctx);
   if (!at) return { content: NO_PERSON_READS, isError: true };
-  const may = can(await getMembership(ctx.db, forUserId, ctx.orgId), "manage_connectors");
+  const may =
+    (widen?.ownerUserId != null && widen.ownerUserId === forUserId) ||
+    can(await getMembership(ctx.db, forUserId, ctx.orgId), "manage_connectors");
   const asked = may
     ? []
     : (await adminsOf({ db: ctx.db }, ctx.orgId, "manage_connectors")).filter((id) => id !== forUserId);
@@ -316,6 +349,7 @@ async function requestConnection(
     why: input.why,
     nextStep: input.next,
     askedUserIds: asked,
+    bundles: bundles ?? [],
     expiresAt: until,
   });
   const message = await insertMessage(ctx.db, {
@@ -325,7 +359,18 @@ async function requestConnection(
     body: `Connect ${found.label}: ${input.why}`,
     meta: {
       ...bodyCode(CONNECT_APP_CARD, { name: found.label }),
-      actionCard: { kind: "connect_app", forUserId, params: { connector: found.id, why: input.why, request } },
+      actionCard: {
+        kind: "connect_app",
+        forUserId,
+        params: {
+          connector: found.id,
+          why: input.why,
+          request,
+          // What the sign-in is asked for, and the connection it widens (its people reconnect it with more).
+          ...(bundles.length > 0 ? { bundles } : {}),
+          ...(widen ? { connectionId: widen.id } : {}),
+        },
+      },
     },
   });
   await ctx.db
@@ -372,6 +417,14 @@ async function requestConnection(
   // Connected between the check above and now (another tab): the job settles it at once.
   await queueConnectionCheck(ctx.db, ctx.orgId);
   const who = asked.length > 0 ? joinWords(await namesOf(ctx.db, asked.slice(0, 3))) : "";
+  if (widen) {
+    return {
+      content: may
+        ? `Posted the card to let ${found.label} do more (${access.join(", ")}): the person allows it from there. You wait here and go on by yourself once it's allowed.`
+        : `Posted the card to let ${found.label} do more (${access.join(", ")}). The person who asked can't change the connection: ${who} ${asked.length === 1 ? "was" : "were"} asked to. You wait here and go on by yourself once it's allowed.`,
+      data: { pause: { kind: "connection", id: connectionWaitId(id) }, actionCard: { messageId: message.id } },
+    };
+  }
   return {
     content: may
       ? `Posted the card to connect ${found.label}: the person connects it from there. You wait here and go on by yourself once it's connected.`
@@ -381,6 +434,68 @@ async function requestConnection(
 }
 
 const askGroup = (requestId: string) => `admin-ask:connector:${requestId}`;
+
+/** Google's apps that Composio also connects, which the server's own Google connector stands in for. */
+const GOOGLE_APPS = new Set(["drive", "google-calendar", "gmail"]);
+
+/**
+ * The server's own Google connector in place of a Google app through Composio, when this server offers it and the
+ * agent holds no connection of the Composio one: one sign-in that asks for the least (and the `access` the agent
+ * names is Google's alone).
+ */
+async function googleWhenNative(
+  ctx: ToolContext,
+  input: { service: string; access?: string[] },
+  found: ReturnType<typeof catalogConnector>,
+  catalog: ServerCatalog | undefined,
+) {
+  const native = "google-workspace";
+  if (!catalog?.oauthApps[native] || found?.id === native) return found;
+  if (found ? !GOOGLE_APPS.has(found.id) : !input.access?.length) return found;
+  if (found) {
+    const forUserId = await personBehindCall(ctx).catch(() => null);
+    const own = await serviceStanding(ctx.db, ctx.orgId, ctx.agentId, found.id, forUserId);
+    if (own.held || own.working.length > 0) return found;
+  }
+  return catalogConnector(native, catalog) ?? found;
+}
+
+/** A connector whose sign-in asks for permission bundles (Google Workspace). */
+const signsInByBundles = (id: string) => Boolean(CONNECTOR_CATALOG[id]?.oauth?.bundles);
+
+/** The bundles this server offers of a connector signed in by bundles. */
+function offeredBundles(id: string, catalog: ServerCatalog | undefined): GoogleBundleId[] {
+  const app = catalog?.oauthApps[id] as { bundles?: readonly string[] } | undefined;
+  return offeredGoogleBundles(
+    app?.bundles?.length ? app.bundles : Object.keys(CONNECTOR_CATALOG[id]?.oauth?.bundles ?? {}),
+  );
+}
+
+/** What a Google app's name asks for when the agent said nothing more: Gmail reads mail, Calendar the agenda. */
+function accessByName(service: string): string[] {
+  const s = service.toLowerCase();
+  const out: string[] = [];
+  if (/gmail|google mail|e-?mail/.test(s)) out.push("gmail.read");
+  if (/calendar|agenda|calend/.test(s)) out.push("calendar.read");
+  if (/drive/.test(s)) out.push("drive.read");
+  return out;
+}
+
+/** The connection, when its sign-in lacks one of `bundles`; null when it gives them all. */
+async function lacksBundles(db: Executor, connectionId: string, bundles: readonly string[]) {
+  const [c] = await db.select().from(connectorConnections).where(eq(connectorConnections.id, connectionId));
+  if (!c) return null;
+  return googleBundlesCover(grantedBundlesOf(c) ?? [], bundles) ? null : c;
+}
+
+/** What a bundle-signed connection's sign-in gives, in the agent's words, or null when it isn't one. */
+async function signInAllows(db: Executor, connectionId: string) {
+  const [c] = await db.select().from(connectorConnections).where(eq(connectorConnections.id, connectionId));
+  const granted = c ? grantedBundlesOf(c) : undefined;
+  if (!granted) return null;
+  const access = GOOGLE_ACCESS.filter((a) => bundlesForAccess([a], granted) !== null);
+  return access.length > 0 ? access.join(", ") : "nothing yet";
+}
 
 /** The card's `request` with `patch` applied, and the apps told (`action_card.updated`). */
 async function updateCard(
@@ -488,6 +603,8 @@ export async function settleConnectionRequests(deps: ConnectionRequestDeps, orgI
   for (const r of open) {
     const standing = await serviceStanding(deps.db, orgId, r.agentId, r.service, r.requestedForUserId);
     if (!standing.held) continue;
+    // A request for more of a sign-in waits until the sign-in gives it.
+    if (r.bundles.length > 0 && (await lacksBundles(deps.db, standing.held, r.bundles))) continue;
     const row = await claim(deps.db, r.id, "connected", standing.held);
     if (!row) continue;
     const resumed = await goOn(deps, row).catch(() => false);

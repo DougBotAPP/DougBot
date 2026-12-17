@@ -161,7 +161,13 @@ function Gallery() {
   const openItem = (item: ConnectedItem) => openConnection(item.id);
   // From an agent's card in the chat (`?connect=<catalog id>` or `?mcp=<address>`, `?mcp=` alone: any address): the
   // same sheet the gallery opens, once the catalog is in.
-  const { connected, connect, mcp } = useLocalSearchParams<{ connected?: string; connect?: string; mcp?: string }>();
+  const { connected, connect, mcp, bundles, connection } = useLocalSearchParams<{
+    connected?: string;
+    connect?: string;
+    mcp?: string;
+    bundles?: string;
+    connection?: string;
+  }>();
   const offered = useRef(false);
   useEffect(() => {
     if (offered.current || (connect === undefined && mcp === undefined) || !catalog.data || !mayAdd) return;
@@ -169,7 +175,15 @@ function Gallery() {
     if (!admin && connect && !personalAllowed(connect)) return;
     offered.current = true;
     const def = connect ? catalog.data.connectors.find((d) => d.id === connect) : undefined;
-    if (def) open(def);
+    // A card for more of a Google sign-in (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17): the
+    // sheet opens on signing in, with what the task needs picked, as a new sign-in of the connection it widens.
+    const asked = bundles ? bundles.split(",").filter(Boolean) : [];
+    if (def && asked.length > 0) {
+      const widens = connection ? items.find((i) => i.id === connection) : undefined;
+      sheet.open(
+        <ConnectSheet def={def} bundles={asked} {...(widens ? { item: widens, mode: "reconnect" as const } : {})} />,
+      );
+    } else if (def) open(def);
     else sheet.open(<AddressSheet url={mcp || undefined} />);
   });
   // Back from a sign-in that finished on the link route (`?connected=<id>`): the confirmation, as the web shows

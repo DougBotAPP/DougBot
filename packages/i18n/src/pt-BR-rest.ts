@@ -16465,12 +16465,16 @@ export const ptBRRest = {
     continueInComposio: "Continuar na Composio",
     googleBundles: {
       title: "O que incluir",
-      help: "Escolha quais aplicativos do Google Workspace os agentes podem usar nesta conta.",
+      help: "O Google recebe o pedido só do que você marcar. Quando uma tarefa precisar de mais, o agente pede no chat.",
       privacyGmail: "O Gmail continua privado por padrão e ainda exige liberação por agente depois de conectar.",
       pickOne: "Escolha pelo menos um aplicativo do Google Workspace.",
       bundles: {
+        calendar_read: {
+          label: "Google Agenda (só ver)",
+          desc: "Ver compromissos e horários livres, sem mudar nada.",
+        },
         calendar: {
-          label: "Google Agenda",
+          label: "Google Agenda (ver e editar)",
           desc: "Ler compromissos, criar e atualizar eventos e consultar horários livres.",
         },
         drive: {
@@ -16481,8 +16485,12 @@ export const ptBRRest = {
           label: "Google Drive (arquivos criados e abertos)",
           desc: "Permissão menor no Drive: só arquivos criados ou abertos por esta integração.",
         },
+        gmail_read: {
+          label: "Gmail (só ler)",
+          desc: "Buscar e ler emails e anexos, sem rascunhar nem enviar.",
+        },
         gmail: {
-          label: "Gmail",
+          label: "Gmail (ler, rascunhar e enviar)",
           desc: "Ler conversas, criar rascunhos, organizar marcadores e enviar emails com regras.",
         },
       },

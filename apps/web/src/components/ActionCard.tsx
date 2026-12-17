@@ -212,17 +212,28 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
   const title = name
     ? t("actionCard.connect_app.title", { name })
     : t(simpleScreens(org) ? "apps.connect" : "actionCard.connect_app.mcp");
-  const state = connectAppState(
-    card,
-    connectAppDone(card, connectedItems(connections.data ?? [], servers.data ?? [], defs)),
-  );
+  const items = connectedItems(connections.data ?? [], servers.data ?? [], defs);
+  const state = connectAppState(card, connectAppDone(card, items));
   const admin = can(org, "manage_connectors");
   const may = admin || personalAllowed(card.connector);
   const asked = (card.request?.askedUserIds ?? []).flatMap(
     (id) => dir.members.find((p) => p.userId === id)?.name ?? [],
   );
+  // A card for more of a sign-in (Google, docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17) signs
+  // that connection in again with what the task needs picked.
+  const widens = card.connectionId ? items.find((i) => i.id === card.connectionId) : undefined;
   const start = () =>
-    setFlow(def ? { step: 0, def, personal: !admin } : { step: 0, def: null, url: card.url, personal: !admin });
+    setFlow(
+      def
+        ? {
+            step: 0,
+            def,
+            personal: !admin,
+            ...(widens ? { mode: "reconnect" as const, item: widens } : {}),
+            ...(card.bundles ? { bundles: card.bundles } : {}),
+          }
+        : { step: 0, def: null, url: card.url, personal: !admin },
+    );
   // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the app's tile, its name,
   // "Conector" and one full-width button. No address, no MCP, no state words beyond the button's.
   if (calmChat(org)) {

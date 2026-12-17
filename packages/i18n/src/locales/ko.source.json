@@ -45717,7 +45717,7 @@
     "value": "What to include"
   },
   "connectFlow.googleBundles.help": {
-    "value": "Choose which Google Workspace apps agents can work with in this account."
+    "value": "Google is asked only for what you pick. When a task needs more, the agent asks you in the chat."
   },
   "connectFlow.googleBundles.privacyGmail": {
     "value": "Gmail stays private by default and still requires per-agent access after connecting."
@@ -45725,8 +45725,14 @@
   "connectFlow.googleBundles.pickOne": {
     "value": "Pick at least one Google Workspace app."
   },
+  "connectFlow.googleBundles.bundles.calendar_read.label": {
+    "value": "Google Calendar (view only)"
+  },
+  "connectFlow.googleBundles.bundles.calendar_read.desc": {
+    "value": "See schedules and free time, without changing anything."
+  },
   "connectFlow.googleBundles.bundles.calendar.label": {
-    "value": "Google Calendar"
+    "value": "Google Calendar (view and edit)"
   },
   "connectFlow.googleBundles.bundles.calendar.desc": {
     "value": "Read schedules, create and update events, and check availability."
@@ -45743,8 +45749,14 @@
   "connectFlow.googleBundles.bundles.drive_file.desc": {
     "value": "Narrower Drive scope: only files created or opened with this integration."
   },
+  "connectFlow.googleBundles.bundles.gmail_read.label": {
+    "value": "Gmail (read only)"
+  },
+  "connectFlow.googleBundles.bundles.gmail_read.desc": {
+    "value": "Search and read emails and attachments, without drafting or sending."
+  },
   "connectFlow.googleBundles.bundles.gmail.label": {
-    "value": "Gmail"
+    "value": "Gmail (read, draft and send)"
   },
   "connectFlow.googleBundles.bundles.gmail.desc": {
     "value": "Read threads, create drafts, organize labels and send emails with rules."

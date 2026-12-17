@@ -1,5 +1,6 @@
 import type { Database } from "@dougbot/db";
 import type { AgendaTone } from "@dougbot/ui/blocks/spec";
+import { googleAccessAllowed } from "@dougbot/ui/google-bundles";
 import type { ConnectorTriggerDeps } from "../connector-triggers";
 import { connectorScope } from "../connectors/catalog";
 import {
@@ -10,7 +11,6 @@ import {
 } from "../connectors/connections";
 import { customScope } from "../connectors/custom";
 import { connectOverHttp, type McpSession } from "../connectors/mcp";
-import { GOOGLE_CALENDAR_SCOPE } from "../connectors/native/google/oauth";
 import { presetForServer } from "../connectors/presets";
 import { zonedParts, zonedTimeForward } from "../cron";
 import { freshGrantedKeys, grantKey, hasScope, isAllowed, toolAccess } from "../tools/scopes";
@@ -123,7 +123,8 @@ export async function calendarConnection(db: Database, orgId: string, agentId: s
   const granted = await freshGrantedKeys(db, orgId, agentId);
   for (const c of all) {
     if (c.connector !== "google-workspace") continue;
-    if (c.oauthScopes !== null && !c.oauthScopes.split(/[\s,]+/).includes(GOOGLE_CALENDAR_SCOPE)) continue;
+    // The card only reads: a read-only sign-in serves it (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+    if (c.oauthScopes !== null && !googleAccessAllowed("calendar.read", c.oauthScopes)) continue;
     if (
       isAllowed(
         toolAccess(granted, {

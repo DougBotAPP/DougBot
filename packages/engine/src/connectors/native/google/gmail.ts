@@ -14,12 +14,20 @@ import { recordOperatorEvent } from "../../../operator-events";
 import { stepOutcomeOf } from "../../../step-outcome";
 import { untrustedBlock } from "../../../untrusted";
 import { json, type NativeCall, NativeError, type NativeTool, str } from "../types";
-import { GOOGLE_GMAIL_COMPOSE_SCOPE, GOOGLE_GMAIL_MODIFY_SCOPE, GOOGLE_GMAIL_SEND_SCOPE, googleCall } from "./oauth";
+import {
+  GOOGLE_GMAIL_COMPOSE_SCOPE,
+  GOOGLE_GMAIL_MODIFY_SCOPE,
+  GOOGLE_GMAIL_READ_SCOPE,
+  GOOGLE_GMAIL_SEND_SCOPE,
+  googleCall,
+} from "./oauth";
 
 const { mailAccounts, mailAgentPolicies, mailSends } = schema;
 
 const GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me";
 const requiredReadModify = [GOOGLE_GMAIL_MODIFY_SCOPE] as const;
+/** Reading takes the read-only sign-in too. */
+const readMail = [GOOGLE_GMAIL_MODIFY_SCOPE, GOOGLE_GMAIL_READ_SCOPE] as const;
 const requiredCompose = [GOOGLE_GMAIL_COMPOSE_SCOPE, GOOGLE_GMAIL_MODIFY_SCOPE] as const;
 const requiredSend = [GOOGLE_GMAIL_SEND_SCOPE] as const;
 
@@ -419,7 +427,7 @@ export const gmailTools: Record<string, NativeTool> = {
     description:
       "Search Gmail messages (supports Gmail query syntax like `from:`, `subject:`, `is:unread`, `after:`). Returns ids, senders, subjects and short snippets.",
     external: true,
-    requiredOAuthScopes: requiredReadModify,
+    requiredOAuthScopes: readMail,
     input: {
       properties: {
         query: { type: "string", maxLength: 500, description: "Gmail search query (e.g. 'is:unread from:@acme.com')." },
@@ -471,7 +479,7 @@ export const gmailTools: Record<string, NativeTool> = {
   gmail_read: {
     description: "Read a Gmail message in full (headers, decoded text body and attachment list).",
     external: true,
-    requiredOAuthScopes: requiredReadModify,
+    requiredOAuthScopes: readMail,
     input: {
       properties: {
         message_id: { type: "string", minLength: 1, maxLength: 300 },
@@ -517,7 +525,7 @@ export const gmailTools: Record<string, NativeTool> = {
 
   gmail_list_labels: {
     description: "List Gmail labels on the connected account.",
-    requiredOAuthScopes: requiredReadModify,
+    requiredOAuthScopes: readMail,
     input: { properties: {} },
     async run(_input, call) {
       const linked = await linkedMailPolicy(call);
@@ -541,7 +549,7 @@ export const gmailTools: Record<string, NativeTool> = {
   gmail_get_attachment: {
     description: "Download a Gmail message attachment into DougBot Drive and return its file id and text preview.",
     external: true,
-    requiredOAuthScopes: requiredReadModify,
+    requiredOAuthScopes: readMail,
     input: {
       properties: {
         message_id: { type: "string", minLength: 1, maxLength: 300 },

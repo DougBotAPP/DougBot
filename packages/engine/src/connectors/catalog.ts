@@ -1,3 +1,4 @@
+import { GOOGLE_BUNDLE_SCOPES } from "@dougbot/ui/google-bundles";
 import type { OutcomeKind } from "../context/outcomes";
 
 /**
@@ -78,7 +79,7 @@ export interface ConnectorDefinition {
     pkce?: false;
     /** Extra fixed query params added to the authorize URL (`access_type: "offline"`, `prompt: "consent select_account"`, `include_granted_scopes: "true"`). */
     extraAuthParams?: Record<string, string>;
-    /** Incremental OAuth bundles (`calendar`, `drive`, `drive_file`, `gmail`) mapped to their provider OAuth scopes. */
+    /** Incremental OAuth bundles (`calendar_read`, `calendar`, `drive_file`, `drive`, `gmail_read`, `gmail`) mapped to their provider OAuth scopes. */
     bundles?: Record<string, readonly string[]>;
   };
   /**
@@ -509,23 +510,10 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
         "openid",
         "https://www.googleapis.com/auth/userinfo.email",
         "https://www.googleapis.com/auth/userinfo.profile",
-        "https://www.googleapis.com/auth/calendar",
-        "https://www.googleapis.com/auth/drive",
-        "https://www.googleapis.com/auth/gmail.modify",
-        "https://www.googleapis.com/auth/gmail.compose",
-        "https://www.googleapis.com/auth/gmail.send",
       ],
       scopeSeparator: " ",
-      bundles: {
-        calendar: ["https://www.googleapis.com/auth/calendar"],
-        drive: ["https://www.googleapis.com/auth/drive"],
-        drive_file: ["https://www.googleapis.com/auth/drive.file"],
-        gmail: [
-          "https://www.googleapis.com/auth/gmail.modify",
-          "https://www.googleapis.com/auth/gmail.compose",
-          "https://www.googleapis.com/auth/gmail.send",
-        ],
-      },
+      // The least each task needs (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+      bundles: GOOGLE_BUNDLE_SCOPES,
       extraAuthParams: {
         access_type: "offline",
         prompt: "consent select_account",

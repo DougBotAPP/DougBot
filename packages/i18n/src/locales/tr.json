@@ -18756,12 +18756,16 @@
     "continueInComposio": "Composio ile devam et",
     "googleBundles": {
       "title": "Neler dahil edilsin",
-      "help": "Ajanların bu hesapta kullanabileceği Google Workspace uygulamalarını seç.",
+      "help": "Google'dan yalnızca seçtiğin şey istenir. Bir görev daha fazlasını gerektirirse ajan sohbette sorar.",
       "privacyGmail": "Gmail varsayılan olarak gizli kalır ve bağlandıktan sonra da ajan başına erişim izni gerekir.",
       "pickOne": "En az bir Google Workspace uygulaması seç.",
       "bundles": {
+        "calendar_read": {
+          "label": "Google Takvim (yalnızca görüntüleme)",
+          "desc": "Hiçbir şeyi değiştirmeden etkinlikleri ve boş zamanları gör."
+        },
         "calendar": {
-          "label": "Google Takvim",
+          "label": "Google Takvim (görüntüleme ve düzenleme)",
           "desc": "Programları oku, etkinlik oluştur ve güncelle, müsaitliği kontrol et."
         },
         "drive": {
@@ -18772,8 +18776,12 @@
           "label": "Google Drive (oluşturulan ve açılan dosyalar)",
           "desc": "Daha dar Drive kapsamı: yalnızca bu entegrasyonla oluşturulan veya açılan dosyalar."
         },
+        "gmail_read": {
+          "label": "Gmail (yalnızca okuma)",
+          "desc": "Taslak oluşturmadan veya göndermeden e-postaları ve ekleri ara ve oku."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail (okuma, taslak ve gönderme)",
           "desc": "Konuları oku, taslak oluştur, etiketleri düzenle ve kurallara göre e-posta gönder."
         }
       }
