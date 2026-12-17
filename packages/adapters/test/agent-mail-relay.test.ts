@@ -4,6 +4,7 @@ import {
   type AgentMailRelayIdentity,
   type AgentMailRelayInfo,
   createAgentMailRelayClient,
+  splitFromLine,
 } from "../src";
 import { type RelaySim, startRelaySim } from "./agent-mail-relay-sim";
 
@@ -142,5 +143,21 @@ describe("a 401 from the relay", () => {
     await server.info();
     expect(sim.registrations).toHaveLength(2);
     expect(credentials.row()?.instanceId).toBe(now);
+  });
+});
+
+describe("the From line of an agent's mailbox, as the relay takes it", () => {
+  test("the address is the last <…>, and the name keeps nothing the relay refuses", () => {
+    expect(splitFromLine('"Dev" <dev.acme@relay.test>')).toEqual({ address: "dev.acme@relay.test", name: "Dev" });
+    expect(splitFromLine("dev.acme@relay.test")).toEqual({ address: "dev.acme@relay.test" });
+    expect(splitFromLine('"Suporte <Loja>" <suporte.acme@relay.test>')).toEqual({
+      address: "suporte.acme@relay.test",
+      name: "Suporte Loja",
+    });
+    expect(splitFromLine("Ana > Bob <ab.acme@relay.test>")).toEqual({
+      address: "ab.acme@relay.test",
+      name: "Ana  Bob",
+    });
+    expect(splitFromLine(`"${"x".repeat(150)}" <x.acme@relay.test>`).name).toHaveLength(120);
   });
 });

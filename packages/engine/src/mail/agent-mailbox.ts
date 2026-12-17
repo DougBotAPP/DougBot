@@ -195,7 +195,7 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
         .from(mailAccounts)
         .where(eq(mailAccounts.id, accountId));
       const fromLine = label?.label
-        ? `"${label.label.replace(/["\\\r\n]/g, "")}" <${account.address}>`
+        ? `"${label.label.replace(/["\\\r\n<>]/g, "")}" <${account.address}>`
         : account.address;
 
       const keep = async (mail: OutgoingMail, folder: "sent" | "drafts", extra: Partial<MessageRow> = {}) => {

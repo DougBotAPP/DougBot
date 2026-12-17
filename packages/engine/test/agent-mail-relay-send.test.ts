@@ -180,6 +180,19 @@ describe("with the relay on, an agent's send goes out", () => {
     expect(sim.delivered).toHaveLength(1);
   });
 
+  test("an agent whose name has angle brackets sends as its address", async () => {
+    const r = await setupRelay();
+    await m.f.db
+      .update(schema.mailAccounts)
+      .set({ label: "Suporte <Loja>" })
+      .where(eq(schema.mailAccounts.id, r.accountId));
+    const out = await r.call("mail_dougacme_send", quote);
+    expect(out.content).not.toContain("Mailbox error");
+    expect(sim.delivered).toHaveLength(1);
+    expect(sim.delivered[0]?.fromAddress).toBe(r.address);
+    expect(sim.delivered[0]?.fromName).toBe("Suporte Loja");
+  });
+
   test("a 401 that doesn't come back on a send leaves the agent's address its own", async () => {
     const r = await setupRelay();
     sim.failAuth = 1;

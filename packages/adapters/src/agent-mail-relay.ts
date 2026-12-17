@@ -330,11 +330,22 @@ export function createAgentMailRelayClient(options: AgentMailRelayClientOptions)
   };
 }
 
-/** `"Name" <a@b>` or `a@b`: the address and the name, as the agent's mailbox writes `from`. */
+/**
+ * `"Name" <a@b>` or `a@b`: the address and the name, as the agent's mailbox writes `from`. The address is the last
+ * `<…>`, so a name with angle brackets of its own (an agent called "Suporte <Loja>") never takes its place; the name
+ * keeps none of what the relay refuses in one (quotes, backslashes, angle brackets, line breaks) and at most 120
+ * characters.
+ */
 export function splitFromLine(from: string): { address: string; name?: string } {
-  const m = /^\s*"?([^"<]*?)"?\s*<([^<>\s]+)>\s*$/.exec(from);
+  const m = /^(.*)<([^<>\s]+)>\s*$/s.exec(from);
   if (!m) return { address: from.trim().toLowerCase() };
-  const name = (m[1] ?? "").trim();
+  const name = (m[1] ?? "")
+    .trim()
+    .replace(/^"([\s\S]*)"$/, "$1")
+    .replace(/["\\<>\r\n]/g, "")
+    .trim()
+    .slice(0, 120)
+    .trim();
   return { address: (m[2] ?? "").toLowerCase(), ...(name ? { name } : {}) };
 }
 
