@@ -80,13 +80,15 @@ if (info) {
     }),
   );
   // A widget on the desktop changed (state, edit, delete): the page hears it and reloads at once.
-  ipcRenderer.on(CHANNELS.homeWidgetsChanged, () => {
-    try {
-      window.postMessage({ __dougbotDesktop: true, type: "home-widgets-changed" }, "*");
-    } catch {
-      // A page that is going away hears nothing.
-    }
-  });
+  if (typeof ipcRenderer.on === "function") {
+    ipcRenderer.on(CHANNELS.homeWidgetsChanged, () => {
+      try {
+        window.postMessage({ __dougbotDesktop: true, type: "home-widgets-changed" }, "*");
+      } catch {
+        // A page that is going away hears nothing.
+      }
+    });
+  }
   // The page's copy of each is frozen too: nothing the page runs can add to them or change them.
   try {
     contextBridge.executeInMainWorld({

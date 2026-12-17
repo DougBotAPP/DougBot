@@ -572,16 +572,6 @@ export function manifestWidens(prev: HomeWidgetManifest, next: HomeWidgetManifes
   return false;
 }
 
-export function manifestsEqual(a: HomeWidgetManifest, b: HomeWidgetManifest): boolean {
-  const norm = (m: HomeWidgetManifest) =>
-    JSON.stringify({
-      uses: [...m.uses].sort((x, y) => JSON.stringify(x).localeCompare(JSON.stringify(y))),
-      ai: m.ai,
-      actions: [...m.actions].sort(),
-    });
-  return norm(a) === norm(b);
-}
-
 function walkNodes(
   nodes: unknown,
   path: string,
