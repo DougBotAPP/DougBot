@@ -853,6 +853,7 @@ function ConnectStep({
               <GroupedRow
                 key={b}
                 label={googleBundleLabel(t, b)}
+                labelLines={2}
                 toggle={bundles.includes(b)}
                 onPress={() => setBundles((now) => toggleGoogleBundle(now, b, !now.includes(b), googleOffered))}
               />
