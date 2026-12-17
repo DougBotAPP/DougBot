@@ -84,6 +84,11 @@ A model whose provider has no key fails the run as any agent without a key would
 readable Noul passes the slot as `ronda_judge_down` (`RONDA_JUDGE_DOWN` in `packages/engine/src/ronda.ts`), and its
 event carries `judgeDown`, so `windowStart` doesn't move past it: the next slot whose judge answers reads the same
 changes. The operator sees it as that code on the routine's runs and as the failed `ronda_worth` judgment, by its
-`JUDGMENT_ERRORS` word, in `jev_judgments`. An absent judge keeps §3's rule and the run starts: none given, or the
-workspace has no model to judge with (`off`, `no_model`), since otherwise a workspace without a small model would
-never have a ronda. A person's "Fazer uma ronda agora" still skips the judge.
+`JUDGMENT_ERRORS` word, in `jev_judgments`. An answer with no number in it is marked `unread` by the real judges
+(`JudgeAnswer.unread` in `judge.ts`) rather than read as 0, so it passes as `ronda_judge_down` too, never as
+`ronda_quiet`. An absent judge keeps §3's rule and the run starts: none given, or the workspace has no model to judge
+with (`off`, `no_model`), since otherwise a workspace without a small model would never have a ronda; but when Jev was
+there for the workspace and failed, the small model's "no model" behind it is a failed judge (`judgeWasTried`, set by
+`withJudgeFallback`). A new ronda with no slot that spent a window yet starts from the first judge-down slot's `since`,
+not a sliding day, so what it promised to read again stays in (still floored at a week by `rondaChanges`). A
+person's "Fazer uma ronda agora" still skips the judge.

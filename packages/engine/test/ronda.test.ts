@@ -2,15 +2,18 @@ import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import {
+  createLlmJudge,
   drainOutbox,
   ensureRightHand,
   ensureRightHandRondas,
   getRonda,
+  type Judge,
   RIGHT_HAND,
   RONDA_CRON,
   RONDA_PROMPT,
   rondaChanges,
   setRonda,
+  withJudgeFallback,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { giveMail, imapAccount, mailSetup } from "./mail-fixtures";
@@ -345,4 +348,87 @@ test("new mail in the person's own mailboxes the agent reads is news; another pe
   expect(mine.text).not.toContain("Antigo");
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   expect((await read(bia.id)).text).not.toContain("Contrato");
+});
+
+// ── A judge that fails, as the server chains it (Jev, then the workspace's small model) ─────────────────────────
+
+/** Jev failing the way an outage fails. */
+const jevDown: Judge = {
+  name: "jev",
+  async ask() {
+    throw new Error("jev: Jev answered 503");
+  },
+};
+/** The small-model judge on a workspace with no API key (agents on computer plans only): no model to ask. */
+const noSmallModel = () =>
+  createLlmJudge({ gateway: { complete: async () => ({ text: "{}" }) } as never, resolveModel: async () => null });
+
+test("Jev down and no small model behind it: the slot passes as judge down, not as a workspace with no judge", async () => {
+  f = await setup();
+  f.context.judge = withJudgeFallback(jevDown, noSmallModel());
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  await said("bom dia, pessoal!");
+  const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
+  expect(slot).toMatchObject({ status: "skipped", code: "ronda_judge_down" });
+  expect(await runs()).toEqual([]);
+});
+
+test("no Jev for the workspace and no small model: still no judge at all, the run starts (§3)", async () => {
+  f = await setup();
+  f.context.judge = withJudgeFallback(jevDown, noSmallModel(), () => false);
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  await said("o checkout do site caiu de novo, alguém olha?");
+  const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
+  expect(slot.code).not.toBe("ronda_judge_down");
+  expect(await runs()).toHaveLength(1);
+});
+
+test("a real judge's answer with no number is judge down, and the change waits for the next ronda", async () => {
+  f = await setup();
+  let answer = '{"worth": "sim"}';
+  f.context.judge = createLlmJudge({
+    gateway: { complete: async () => ({ text: answer }) } as never,
+    resolveModel: async () => "claude-haiku-4-5",
+  });
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  await said("o checkout do site caiu de novo, alguém olha?");
+  const slot = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
+  expect(slot).toMatchObject({ status: "skipped", code: "ronda_judge_down" });
+  answer = '{"worth": 0.95}';
+  const next = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
+  expect(next.code).not.toBe("ronda_nothing");
+  expect(await runs()).toHaveLength(1);
+});
+
+test("a new ronda whose judge stays down past a day still reads what its first slot saw", async () => {
+  let judgeUp = false;
+  f = await setup({
+    judge: (kind) => {
+      if (kind !== "ronda_worth") return undefined;
+      if (!judgeUp) throw new Error("Jev answered 503");
+      return 0.9;
+    },
+  });
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  await said("o checkout do site caiu de novo, alguém olha?");
+  const down = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
+  expect(down).toMatchObject({ status: "skipped", code: "ronda_judge_down" });
+  // 25 hours pass with the judge down: the past moves back instead of the clock.
+  const shift = (d: Date | string) => new Date(new Date(d).getTime() - 25 * 3_600_000);
+  const ev = down.event as { since: string; until: string };
+  await f.db
+    .update(schema.routineRuns)
+    .set({
+      at: shift(down.at),
+      event: { ...down.event, since: shift(ev.since).toISOString(), until: shift(ev.until).toISOString() },
+    })
+    .where(eq(schema.routineRuns.id, down.id));
+  await f.db
+    .update(schema.messages)
+    .set({ createdAt: shift(new Date(Date.now() - 60_000)) })
+    .where(eq(schema.messages.orgId, f.org.id));
+  judgeUp = true;
+  const next = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
+  expect(next.code).not.toBe("ronda_nothing");
+  expect(await runs()).toHaveLength(1);
 });

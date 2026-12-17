@@ -12,7 +12,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged, publishRoutineRuns } from "./events";
 import { cutText } from "./format";
 import { judgmentErrorOf } from "./jev-outcomes";
-import type { Judge } from "./judge";
+import { type Judge, judgeWasTried } from "./judge";
 import type { MailDeps } from "./mail/accounts";
 import { requireActiveMembership } from "./organizations";
 import { isRightHand, RIGHT_HAND } from "./right-hand";
@@ -522,7 +522,23 @@ async function windowStart(db: Database, routineId: string, now: Date, currentRu
     .orderBy(desc(sql`${routineRuns.event} ->> 'until'`))
     .limit(1);
   const until = last?.until ? new Date(last.until) : null;
-  return until && !Number.isNaN(until.getTime()) ? until : new Date(now.getTime() - FIRST_WINDOW_MS);
+  if (until && !Number.isNaN(until.getTime())) return until;
+  // No slot spent a window yet: a new ronda whose judge was down keeps the start its first slot saw, or what it
+  // promised to read again slides out of the first day's window (`rondaChanges` still floors it at a week).
+  const [held] = await db
+    .select({ since: sql<string | null>`min(${routineRuns.event} ->> 'since')` })
+    .from(routineRuns)
+    .where(
+      and(
+        eq(routineRuns.routineId, routineId),
+        sql`${routineRuns.id} <> ${currentRunId}::uuid`,
+        sql`${routineRuns.event} ->> 'type' = ${RONDA_EVENT}`,
+        sql`${routineRuns.event} ->> 'judgeDown' = 'true'`,
+      ),
+    );
+  const first = held?.since ? new Date(held.since) : null;
+  const fallback = new Date(now.getTime() - FIRST_WINDOW_MS);
+  return first && !Number.isNaN(first.getTime()) && first < fallback ? first : fallback;
 }
 
 /**
@@ -872,7 +888,7 @@ async function worthARun(
       },
     });
     const p = answers.worth?.noul;
-    if (typeof p !== "number" || !Number.isFinite(p)) return "down";
+    if (answers.worth?.unread || typeof p !== "number" || !Number.isFinite(p)) return "down";
     return p >= threshold ? "worth" : "quiet";
   } catch (error) {
     return absentJudge(error) ? "worth" : "down";
@@ -884,6 +900,7 @@ async function worthARun(
  * failed: §3's rule for an absent judge holds, the run starts.
  */
 const absentJudge = (error: unknown) => {
+  if (judgeWasTried(error)) return false;
   const why = judgmentErrorOf(error);
   return why === "off" || why === "no_model";
 };
