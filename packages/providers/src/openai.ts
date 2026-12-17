@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import OpenAI from "openai";
 import type {
   FunctionTool,
@@ -57,7 +58,10 @@ export function createOpenAIProvider(
 
   return {
     id: "openai",
-    async stream(input, { apiKey, organization, project, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
+    async stream(
+      input,
+      { apiKey, organization, project, session, onDelta, onReasoning, onOutput },
+    ): Promise<ModelResult> {
       const request = laidOut(input);
       const partial: PartialUsage = {
         inputTokens: null,
@@ -78,6 +82,15 @@ export function createOpenAIProvider(
             input: toInput(request.messages),
             max_output_tokens: request.maxTokens,
             store: false,
+            // Route successive calls for one agent conversation to a consistent cache.
+            // Never put a raw identifier or a changing prompt in this hint.
+            ...(session
+              ? {
+                  prompt_cache_key: createHash("sha256")
+                    .update(JSON.stringify(["dougbot", organization, project, request.model, session]))
+                    .digest("hex"),
+                }
+              : {}),
             include: ["reasoning.encrypted_content"],
             ...(request.tools && request.tools.length > 0 ? { tools: toTools(request) } : {}),
             ...(request.outputSchema
