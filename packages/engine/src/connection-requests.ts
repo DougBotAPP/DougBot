@@ -287,6 +287,14 @@ async function requestConnection(
   const unheld = target && bundled ? await privateAccessLacking(ctx.db, ctx.orgId, ctx.agentId, target, access) : null;
   if (unheld) {
     const googleToo = bundles.length > 0 && (await lacksBundles(ctx.db, target as string, bundles)) !== null;
+    // A person's own sign-in: only they turn Gmail on for the agent, on its page. The request is kept waiting (no card,
+    // the run not paused: the agent tells them first), so the check that turning it on queues (`setAgentScopes`,
+    // `grantScopes`) takes the task up again.
+    if (unheld.connection.ownerUserId && !googleToo) {
+      const kept = await keepWaitingForPrivate(deps, ctx, { found, forUserId, input, bundles, access });
+      if (!kept) return { content: NO_PERSON_READS, isError: true };
+      return { content: `${privateStep(unheld)}; ${PRIVATE_GOES_ON}` };
+    }
     const then = googleToo
       ? `once it's on, call request_connection again with \`access\`: the Google sign-in doesn't allow it yet either`
       : "once it's on, carry on";
@@ -537,6 +545,72 @@ function privateStep(unheld: {
     : `Mail on ${c.label} is private to each agent and isn't on for you: ask for it with request_permission (${missing.map((a) => `permission "${privatePermissionId(c.id, a)}"`).join(", then ")}). Its card asks whoever gives access`;
 }
 
+/** What happens once a person's own sign-in has Gmail turned on for the agent: what `settleConnectionRequests` does. */
+const PRIVATE_GOES_ON =
+  "once it's on (within a day), you're told here and go on with the task by yourself: don't wait for it in this reply.";
+
+/**
+ * The request kept waiting for the agent's private access on a person's own sign-in: this run's open one (its access
+ * joined), else a new one with no card and nothing to pause on. Null when there is no conversation to go on in.
+ */
+async function keepWaitingForPrivate(
+  deps: { pubsub?: PubSub },
+  ctx: ToolContext,
+  req: {
+    found: { id: string; label: string };
+    forUserId: string;
+    input: { why: string; next: string };
+    bundles: string[];
+    access: string[];
+  },
+) {
+  const [open] = await ctx.db
+    .select()
+    .from(connectionRequests)
+    .where(
+      and(
+        eq(connectionRequests.orgId, ctx.orgId),
+        eq(connectionRequests.runId, ctx.runId),
+        eq(connectionRequests.service, req.found.id),
+        eq(connectionRequests.state, "waiting"),
+      ),
+    )
+    .limit(1);
+  if (open) {
+    await joinOpenRequest({ db: ctx.db, pubsub: deps.pubsub }, open, req.bundles, req.access);
+    return open.id;
+  }
+  const at = await cardPlace(ctx);
+  if (!at) return null;
+  const id = Bun.randomUUIDv7();
+  const until = new Date(Date.now() + CONNECTION_WAIT_MS);
+  await ctx.db.insert(connectionRequests).values({
+    id,
+    orgId: ctx.orgId,
+    agentId: ctx.agentId,
+    runId: ctx.runId,
+    channelId: at.channelId,
+    threadId: at.threadId,
+    requestedForUserId: req.forUserId,
+    service: req.found.id,
+    label: req.found.label,
+    why: req.input.why,
+    nextStep: req.input.next,
+    askedUserIds: [],
+    bundles: req.bundles,
+    access: req.access,
+    expiresAt: until,
+  });
+  await enqueue(ctx.db, {
+    orgId: ctx.orgId,
+    kind: CONNECTION_REQUEST_EXPIRED_JOB,
+    payload: { requestId: id },
+    dedupeKey: `${CONNECTION_REQUEST_EXPIRED_JOB}:${id}`,
+    runAt: until,
+  });
+  return id;
+}
+
 /** An agent's grants as keys, read fresh (never through the scope cache): a grant made a moment ago counts. */
 async function freshGrants(db: Executor, orgId: string, agentId: string) {
   const rows = await db
@@ -686,8 +760,9 @@ async function goOn(deps: ConnectionRequestDeps, row: ConnectionRequestRow, gran
   const label = row.label;
   const task = await askedFor(deps.db, row);
   const from = `Your request to connect ${label}`;
-  // Connected, but what the task needs of it is private to each agent (Gmail) and not on for this one: its tools
-  // aren't there yet, so the agent asks for them first and goes on once they are.
+  // Connected, but what the task needs of it is private to each agent (Gmail) and not on for this one, on a team
+  // connection: its tools aren't there yet, so the agent asks for them (request_permission, which takes the task up
+  // again once given) and goes on once they are.
   const said = grant
     ? `${label} is connected now. ${grant}; you go on with the task once it's on`
     : `${label} is connected now and its tools are yours`;
@@ -735,6 +810,18 @@ export async function settleConnectionRequests(deps: ConnectionRequestDeps, orgI
     // (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
     if (r.bundles.length > 0 && (await lacksBundles(deps.db, standing.held, r.bundles))) continue;
     const unheld = await privateAccessLacking(deps.db, orgId, r.agentId, standing.held, r.access);
+    if (unheld?.connection.ownerUserId) {
+      // The person's own sign-in: only they turn Gmail on for the agent. The request keeps waiting, so turning it on
+      // (`setAgentScopes`, `grantScopes`, which queue this check) settles it and the task goes on; the run still
+      // waiting on the card reads, once, what to tell them.
+      await resumeRunWithResult(deps.db, {
+        runId: r.runId,
+        waitId: connectionWaitId(r.id),
+        result: { content: `${r.label} is connected now. ${privateStep(unheld)}; ${PRIVATE_GOES_ON}` },
+        waitingOnly: true,
+      });
+      continue;
+    }
     const row = await claim(deps.db, r.id, "connected", standing.held);
     if (!row) continue;
     const resumed = await goOn(deps, row, unheld ? privateStep(unheld) : undefined).catch(() => false);

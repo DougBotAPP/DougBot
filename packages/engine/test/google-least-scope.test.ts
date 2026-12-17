@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { and, eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import {
@@ -22,13 +23,16 @@ import {
   getAgentAccess,
   getMeetingCalendarConnections,
   grantScopes,
+  listAgentScopes,
   missingPermissions,
   type OAuthApps,
   postPersonMessage,
   scheduleMeeting,
+  setAgentScopes,
   startOAuth,
   type ToolContext,
 } from "../src";
+import type { McpConnect } from "../src/connectors/mcp";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { runContext } from "./mail-fixtures";
 
@@ -103,11 +107,12 @@ async function requestTool(fx: Fixture) {
 
 const askedScopes = (authorizeUrl: string) => (new URL(authorizeUrl).searchParams.get("scope") ?? "").split(" ");
 
-async function signIn(fx: Fixture, http: typeof fetch, bundles?: string[]) {
+async function signIn(fx: Fixture, http: typeof fetch, bundles?: string[], personal = false) {
   const deps = depsOf(fx, http);
   const started = await startOAuth(deps, fx.owner.id, fx.org.id, "google-workspace", {
     returnTo: "/settings/connectors",
     ...(bundles ? { bundles } : {}),
+    ...(personal ? { personal: true } : {}),
   });
   const state = new URL(started.authorizeUrl).searchParams.get("state") ?? "";
   const done = await completeOAuth(deps, { id: fx.owner.id }, { state, code: "code" });
@@ -414,6 +419,120 @@ describe("Gmail is each agent's own, whatever the sign-in reads", () => {
   });
 });
 
+/** @dev asks for Gmail, tells the person what to do with what it reads back, and reads the mail once it may. */
+const personalReply = (req: ModelRequest) => {
+  const last = JSON.stringify(req.messages.at(-1)?.content);
+  if (last.includes("its tools are yours")) return { chunks: ["Reading the client's last email now."] };
+  if (last.includes("tool_result")) return { chunks: ["Turn Gmail on for me on my page; I'll carry on then."] };
+  if (last.includes("email"))
+    return {
+      chunks: [],
+      toolUses: [
+        {
+          name: "request_connection",
+          input: { service: "Gmail", access: ["gmail.read"], why: "ler", next: "read the client's last email" },
+        },
+      ],
+    };
+  return { chunks: ["ok"] };
+};
+
+/** What a run read back and said: its row (the transcript) and its steps. */
+async function runSaid(fx: Fixture, runId: string) {
+  const [run] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, runId));
+  const steps = await fx.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.runId, runId));
+  return { run, said: JSON.stringify([run, steps.map((s) => s.data)]) };
+}
+
+/** The person turns Gmail's reading on for the agent on its page, as they were told. */
+async function turnGmailOn(fx: Fixture, connectionId: string) {
+  const grants = await listAgentScopes(fx.db, fx.org.id, fx.agent.id);
+  await setAgentScopes(
+    fx.db,
+    fx.owner.id,
+    fx.org.id,
+    fx.agent.id,
+    [...grants, { connectionId, scope: GMAIL_READ }],
+    async () => null,
+  );
+  await drainOutbox(fx.db, fx.handlers);
+}
+
+describe("a person's own sign-in: the task waits for Gmail on the agent's page", () => {
+  test("signed in from the card: the request waits, the agent says what to do, and turning it on takes the task up", async () => {
+    const { http, state } = googleMock();
+    f = await setup({
+      reply: personalReply as never,
+      toolSources: [createConnectionRequestToolSource({ catalog: { oauthApps: OAUTH_APPS } })],
+    });
+    await f.db.update(schema.agents).set({ ownerUserId: f.owner.id }).where(eq(schema.agents.id, f.agent.id));
+    const msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev read the client's last email",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, msg.id));
+    expect(run?.status).toBe("waiting_input");
+
+    state.granted = `${IDENTITY} ${GOOGLE_SCOPES.gmailRead}`;
+    const { connection } = await signIn(f, http, ["gmail_read"], true);
+    expect(connection.ownerUserId).toBe(f.owner.id);
+    await drainOutbox(f.db, f.handlers);
+
+    // Still waiting: the agent read, once, that only the person turns it on and that it goes on by itself then.
+    expect((await f.db.select().from(schema.connectionRequests))[0]?.state).toBe("waiting");
+    const first = await runSaid(f, run!.id);
+    expect(first.run?.status).toBe("done");
+    expect(first.said).toContain("only they turn it on for you");
+    expect(first.said).toContain("you're told here and go on with the task by yourself");
+    expect(first.said).not.toContain("its tools are yours");
+    const runsBefore = (await f.db.select().from(schema.agentRuns)).length;
+
+    await turnGmailOn(f, connection.id);
+    expect((await f.db.select().from(schema.connectionRequests))[0]?.state).toBe("connected");
+    const runs = await f.db.select().from(schema.agentRuns);
+    expect(runs.length).toBe(runsBefore + 1);
+    const next = runs.find((r) => r.id !== run!.id && r.id !== first.run?.id);
+    expect((await runSaid(f, next!.id)).said).toContain("read the client's last email");
+    expect(await googleTools(f, http, await runContext(f))).toContain("google_gmail_search");
+  });
+
+  test("Gmail already in the person's sign-in: no card, no pause, and turning it on takes the task up", async () => {
+    const { http, state } = googleMock();
+    f = await setup({
+      reply: personalReply as never,
+      toolSources: [createConnectionRequestToolSource({ catalog: { oauthApps: OAUTH_APPS } })],
+    });
+    await f.db.update(schema.agents).set({ ownerUserId: f.owner.id }).where(eq(schema.agents.id, f.agent.id));
+    state.granted = `${IDENTITY} ${GOOGLE_SCOPES.gmailRead}`;
+    const { connection } = await signIn(f, http, ["gmail_read"], true);
+    await drainOutbox(f.db, f.handlers);
+
+    const msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev read the client's last email",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, msg.id));
+    const first = await runSaid(f, run!.id);
+    expect(first.run?.status).toBe("done");
+    expect(first.said).toContain("only they turn it on for you");
+    expect(first.said).toContain("you're told here and go on with the task by yourself");
+    const [request] = await f.db.select().from(schema.connectionRequests);
+    expect(request).toMatchObject({ state: "waiting", messageId: null, access: ["gmail.read"] });
+    const cards = (await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, f.general.id))).filter(
+      (m) => (m.meta.actionCard as { kind?: string } | undefined)?.kind === "connect_app",
+    );
+    expect(cards).toHaveLength(0);
+
+    const runsBefore = (await f.db.select().from(schema.agentRuns)).length;
+    await turnGmailOn(f, connection.id);
+    expect((await f.db.select().from(schema.connectionRequests))[0]?.state).toBe("connected");
+    const runs = await f.db.select().from(schema.agentRuns);
+    expect(runs.length).toBe(runsBefore + 1);
+    const next = runs.find((r) => r.id !== run!.id);
+    expect((await runSaid(f, next!.id)).said).toContain("read the client's last email");
+  });
+});
+
 describe("a second need of the same run joins the open request", () => {
   test("writing the agenda after reading mail: one card asks for both, and the run waits for both", async () => {
     f = await setup();
@@ -485,6 +604,30 @@ describe("the meetings hub on the least sign-in", () => {
     );
     expect(after).toMatchObject({ connected: true, canSchedule: true });
     expect(after?.widen).toBeUndefined();
+  });
+
+  test("the team's Composio calendar that schedules comes before a native sign-in that only reads", async () => {
+    f = await setup();
+    const { http } = googleMock();
+    const connect: McpConnect = async () =>
+      ({ callTool: async () => ({ content: "{}" }), close: async () => {} }) as never;
+    const deps = { ...hubDeps(f, http), connectors: { ...depsOf(f, http), connect } };
+    await f.db.insert(schema.connectorConnections).values({
+      id: randomUUID(),
+      orgId: f.org.id,
+      connector: "google-calendar",
+      label: "Google Calendar",
+      serverUrl: "https://backend.composio.dev/v3/mcp/x",
+      authType: "none",
+      toolPrefix: "gcal",
+      createdByUserId: f.owner.id,
+    });
+    await signIn(f, http); // the agenda read-only
+    const google = (await getMeetingCalendarConnections(deps as never, f.owner.id, f.org.id)).find(
+      (v) => v.provider === "google_calendar",
+    );
+    expect(google).toMatchObject({ connected: true, syncable: true, canSchedule: true });
+    expect(google?.widen).toBeUndefined();
   });
 
   test("a team sign-in made by someone who can't change it any more: read, never offered to widen", async () => {

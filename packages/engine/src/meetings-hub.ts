@@ -527,51 +527,61 @@ async function resolveCalendars(deps: MeetingHubDeps, userId: string, orgId: str
   const connections = usableBy(await activeConnections(deps.db, orgId), userId, can(membership, "manage_connectors"));
   const clients: ExternalCalendarClient[] = [];
   let google = off("google_calendar");
-  // The one that may write first: a person's own read-only sign-in doesn't hide the team's whole calendar.
+  // A calendar that schedules first: the native sign-in that may write, else Composio's; a native one that only reads
+  // is the hub's only when nothing else schedules, and only then does the hub offer to widen it
+  // (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
   const readers = connections.filter(isGoogleWorkspaceCalendar);
-  const native = readers.find(writesGoogleCalendar) ?? readers[0];
-  if (native && deps.connectors) {
-    const writes = writesGoogleCalendar(native);
-    clients.push(googleCalendarClient(deps.connectors, native));
-    // Reading alone: scheduling asks Google for the whole calendar, by whoever may sign this connection in again.
-    const mayWiden = native.ownerUserId ? native.ownerUserId === userId : can(membership, "manage_connectors");
+  const writer = readers.find(writesGoogleCalendar);
+  const reader = readers[0];
+  const composio = connections.find(isComposioGoogleCalendar);
+  const connect = deps.connectors?.connect;
+  if (writer && deps.connectors) {
+    clients.push(googleCalendarClient(deps.connectors, writer));
     google = {
       provider: "google_calendar",
       connected: true,
       syncable: true,
-      canSchedule: writes,
-      accountLabel: native.accountLabel,
-      personal: Boolean(native.ownerUserId),
-      ...(!writes && mayWiden
-        ? { widen: { connector: "google-workspace" as const, connectionId: native.id, bundles: ["calendar"] } }
+      canSchedule: true,
+      accountLabel: writer.accountLabel,
+      personal: Boolean(writer.ownerUserId),
+    };
+  } else if (composio && connect && deps.connectors) {
+    // Through Composio: read and written with the preset's actions, the same calendar the agents' tools use.
+    clients.push(composioCalendarClient({ ...deps.connectors, connect }, composio));
+    google = {
+      provider: "google_calendar",
+      connected: true,
+      syncable: true,
+      canSchedule: true,
+      accountLabel: composio.accountLabel,
+      personal: Boolean(composio.ownerUserId),
+    };
+  } else if (reader && deps.connectors) {
+    clients.push(googleCalendarClient(deps.connectors, reader));
+    // Reading alone: scheduling asks Google for the whole calendar, by whoever may sign this connection in again.
+    const mayWiden = reader.ownerUserId ? reader.ownerUserId === userId : can(membership, "manage_connectors");
+    google = {
+      provider: "google_calendar",
+      connected: true,
+      syncable: true,
+      canSchedule: false,
+      accountLabel: reader.accountLabel,
+      personal: Boolean(reader.ownerUserId),
+      ...(mayWiden
+        ? { widen: { connector: "google-workspace" as const, connectionId: reader.id, bundles: ["calendar"] } }
         : {}),
     };
-  } else {
-    const composio = connections.find(isComposioGoogleCalendar);
-    const connect = deps.connectors?.connect;
-    if (composio && connect && deps.connectors) {
-      // Through Composio: read and written with the preset's actions, the same calendar the agents' tools use.
-      clients.push(composioCalendarClient({ ...deps.connectors, connect }, composio));
-      google = {
-        provider: "google_calendar",
-        connected: true,
-        syncable: true,
-        canSchedule: true,
-        accountLabel: composio.accountLabel,
-        personal: Boolean(composio.ownerUserId),
-      };
-    } else if (composio ?? native) {
-      const shown = (composio ?? native) as ConnectorConnection;
-      // No way to reach it here (no connector deps): shown, read by agents' own tools, not synced here.
-      google = {
-        provider: "google_calendar",
-        connected: true,
-        syncable: false,
-        canSchedule: false,
-        accountLabel: shown.accountLabel,
-        personal: Boolean(shown.ownerUserId),
-      };
-    }
+  } else if (composio ?? reader) {
+    const shown = (composio ?? reader) as ConnectorConnection;
+    // No way to reach it here (no connector deps): shown, read by agents' own tools, not synced here.
+    google = {
+      provider: "google_calendar",
+      connected: true,
+      syncable: false,
+      canSchedule: false,
+      accountLabel: shown.accountLabel,
+      personal: Boolean(shown.ownerUserId),
+    };
   }
   const teams = connections.find(isMicrosoftTeams);
   const microsoft: MeetingCalendarConnectionView = teams
