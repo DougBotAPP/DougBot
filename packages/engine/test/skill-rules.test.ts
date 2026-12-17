@@ -724,9 +724,17 @@ describe("same-turn task rules, permissions, priority & reviewer protection (ADR
     const past = new Date(Date.now() - (SKILL_ARCHIVE_AFTER_DAYS + 5) * 86_400_000);
     await f.db
       .update(schema.skills)
-      .set({ createdAt: past, lastUsedAt: null })
+      .set({ createdAt: past, updatedAt: past, lastUsedAt: null })
       .where(eq(schema.skills.orgId, f.org.id));
 
+    await f.db.update(schema.skills).set({ defaultForNewAgents: true }).where(eq(schema.skills.slug, "stale-normal"));
+    expect(await decayAgentSkills(f.context, f.org.id)).toBe(0);
+    await f.db
+      .update(schema.skills)
+      .set({ defaultForNewAgents: false, updatedAt: new Date() })
+      .where(eq(schema.skills.slug, "stale-normal"));
+    expect(await decayAgentSkills(f.context, f.org.id)).toBe(0);
+    await f.db.update(schema.skills).set({ updatedAt: past }).where(eq(schema.skills.slug, "stale-normal"));
     const archived = await decayAgentSkills(f.context, f.org.id);
     expect(archived).toBe(1);
 
