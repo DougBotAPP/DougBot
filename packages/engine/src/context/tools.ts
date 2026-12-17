@@ -250,7 +250,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           personRequester(ctx),
           rightHandReader(ctx),
         ]);
-        const dm = await agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx));
+        const dm = await agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx), {
+          threadRootId: ctx.threadRootId,
+        });
         // Only where no person reads the answer: a channel never gets what someone said in their DM.
         const theirDm = dm ? await dmWithRunPerson(ctx) : null;
         const kinds = Array.isArray(input.kinds) ? (input.kinds as never[]) : undefined;
@@ -458,7 +460,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           return { content: "Thread not found.", isError: true };
         }
         const from = asker?.channelId === root.channelId ? `From ${privateFrom(asker.name)}: ` : "";
-        const dm = await agentsDmReads(ctx.db, ctx.orgId, root.channelId, () => readerOfCall(ctx));
+        const dm = await agentsDmReads(ctx.db, ctx.orgId, root.channelId, () => readerOfCall(ctx), {
+          threadRootId: root.channelId === ctx.channelId ? ctx.threadRootId : null,
+        });
         if (dm) {
           const thread = await ctx.db
             .select({ id: messages.id })
@@ -515,7 +519,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const from = (channelIds: string[]) =>
           asker && channelIds.includes(asker.channelId) ? `From ${privateFrom(asker.name)}:\n` : "";
         const [item] = await getContextItems(ctx.db, ctx.orgId, [id]);
-        const dm = await agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx));
+        const dm = await agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx), {
+          threadRootId: ctx.threadRootId,
+        });
         if (!item) {
           // A long old message the history showed cut short (token-trim B9): whole, where the agent may read.
           const [message] = await ctx.db
@@ -681,7 +687,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           )
         ).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
         // In the agents' DM: only what was said for the same person.
-        const dm = await agentsDmReads(ctx.db, ctx.orgId, place.channelId, () => readerOfCall(ctx));
+        const dm = await agentsDmReads(ctx.db, ctx.orgId, place.channelId, () => readerOfCall(ctx), {
+          threadRootId: place.channelId === ctx.channelId ? ctx.threadRootId : null,
+        });
         if (dm) {
           const mine = await Promise.all(rows.map((m) => dm.ofMessages([m.id])));
           rows = rows.filter((_, i) => mine[i]);
@@ -1836,8 +1844,12 @@ export async function retrieveForRun(
   const allowed = await injectableChannels(db, input.orgId, input.agentId, input.channelId);
   const people = [...new Set(input.personIds ?? [])];
   // In the agents' DM nobody writes in their own name: the one person a run there is for is the one behind it.
-  const dm = await agentsDmReads(db, input.orgId, input.channelId, () =>
-    input.runId ? readerOfRun(db, input.orgId, input.runId) : Promise.resolve(people[0] ?? null),
+  const dm = await agentsDmReads(
+    db,
+    input.orgId,
+    input.channelId,
+    () => (input.runId ? readerOfRun(db, input.orgId, input.runId) : Promise.resolve(people[0] ?? null)),
+    { runId: input.runId ?? null },
   );
   const query = input.rondaText?.trim() || input.text;
   const activity =

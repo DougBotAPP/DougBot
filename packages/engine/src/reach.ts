@@ -3,14 +3,14 @@ import { and, type Database, desc, eq, gt, inArray, isNull, schema, sql } from "
 import { type AiStatusDeps, agentAiState } from "./ai-status";
 import { canTalkTo, speakerFor, viaAgent } from "./audience";
 import { fedByRoutine, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
-import { chainOfRun, NOTE_DEDUPE_MS, sendNote } from "./consultations";
+import { chainOfRun, NOTE_DEDUPE_MS, originLaneKeyOf, sendNote } from "./consultations";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { getMessage, type Message, messageView } from "./messages";
 import { notifyAgentUnreached } from "./notification-producers";
 import { routineCreatorOf } from "./requester";
 import type { RoutineBrief } from "./routine-brief";
 
-const { agents, agentConsultations, channels, messages, routingDecisions } = schema;
+const { agents, agentConsultations, agentRuns, channels, messages, routingDecisions } = schema;
 
 /**
  * Why an agent's mention didn't wake the agent it names, the one vocabulary every skip uses (`routing_decisions.reason`,
@@ -141,6 +141,14 @@ export async function settleReach(
       : [];
     // A routine's own message speaks for the routine's run that posted it.
     const runId = message.agentRunId ?? (await routinePostRun(db, message));
+    const [originRun] = runId
+      ? await db
+          .select()
+          .from(agentRuns)
+          .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, runId)))
+          .limit(1)
+      : [];
+    const laneKey = originRun ? await originLaneKeyOf(db, message.orgId, originRun) : null;
     const chain = runId ? [...(await chainOfRun(db, message.orgId, runId)), message.authorAgentId as string] : [];
     const place = where?.kind === "channel" ? `#${where.name}` : "a conversation";
     for (const a of asked) {
@@ -181,6 +189,7 @@ export async function settleReach(
             body: `[@${author?.handle ?? "an agent"} mentioned you in ${place} for someone you answer only through other agents, so it reaches you here: answer it, not them]\n\n${message.body}`,
             chain,
             fromMention: true,
+            ...(laneKey ? { laneKey } : {}),
           });
       // `sendNote` drops the same note sent to it within the hour: that earlier one is the delivery.
       const [earlier] =
@@ -195,6 +204,7 @@ export async function settleReach(
                   eq(agentConsultations.askerAgentId, message.authorAgentId as string),
                   eq(agentConsultations.targetAgentId, a.id),
                   eq(agentConsultations.kind, "note"),
+                  laneKey ? eq(agentConsultations.laneKey, laneKey) : undefined,
                   gt(agentConsultations.createdAt, new Date(Date.now() - NOTE_DEDUPE_MS)),
                 ),
               )

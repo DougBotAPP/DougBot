@@ -32,7 +32,8 @@ import { ACTIVE_RUN_STATUSES, queueOnRun } from "./run-inbox";
 import {
   type Arrival,
   inCurrentSession,
-  isPanelSession,
+  isDelegationThread,
+  isIsolatedThread,
   joinsRun,
   placeAfter,
   repliesInThreadSql,
@@ -173,7 +174,7 @@ export async function startOrJoinRun(
               userId: message.authorUserId,
               several: Boolean(options.several),
               tabLink: typeof message.meta?.tabLink === "string" ? message.meta.tabLink : null,
-              panelSession: !message.threadId && isPanelSession(message.meta),
+              panelSession: !message.threadId && isIsolatedThread(message.meta),
             },
           };
   // One active run per agent and conversation (background runs hold no slot): the message goes to it, read at its next step, instead of a second run.
@@ -345,7 +346,7 @@ export async function startOrJoinRun(
       threadRootId,
       triggerMessageId: message.id,
       replyInThread:
-        place?.replyInThread ?? repliesInThreadSql(message.channelId, message.threadId, isPanelSession(message.meta)),
+        place?.replyInThread ?? repliesInThreadSql(message.channelId, message.threadId, isIsolatedThread(message.meta)),
       trigger,
       hop: options.granted ? 1 : message.hop + 1,
       stretchId: options.granted ?? stretchOf(message),
@@ -660,20 +661,39 @@ export async function mayJoin(
         )[0];
   const agentsDm = !!channel && isAgentOnlyDm(channel);
   const [author] = await tx
-    .select({ type: messages.authorType, userId: messages.authorUserId, meta: messages.meta })
+    .select({
+      type: messages.authorType,
+      userId: messages.authorUserId,
+      threadId: messages.threadId,
+      meta: messages.meta,
+    })
     .from(messages)
     .where(and(eq(messages.orgId, message.orgId), eq(messages.id, message.id)));
   if (agentsDm) {
-    const incomingLane = (author?.meta?.consultation as { laneKey?: unknown } | undefined)?.laneKey;
-    const msgLane = typeof incomingLane === "string" && incomingLane ? incomingLane : null;
     const [targetTrigger] = await tx
-      .select({ meta: messages.meta })
+      .select({
+        meta: messages.meta,
+        threadId: messages.threadId,
+        threadRootId: agentRuns.threadRootId,
+        replyInThread: agentRuns.replyInThread,
+      })
       .from(agentRuns)
       .innerJoin(messages, and(eq(messages.id, agentRuns.triggerMessageId), eq(messages.orgId, agentRuns.orgId)))
       .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, runId)));
-    const targetLaneRaw = (targetTrigger?.meta?.consultation as { laneKey?: unknown } | undefined)?.laneKey;
-    const runLane = typeof targetLaneRaw === "string" && targetLaneRaw ? targetLaneRaw : null;
-    if ((msgLane || runLane) && msgLane !== runLane) return false;
+    const msgDelegationRoot = author?.threadId ?? (isDelegationThread(author?.meta) ? message.id : null);
+    const runDelegationRoot =
+      targetTrigger && (targetTrigger.threadId || targetTrigger.replyInThread || isDelegationThread(targetTrigger.meta))
+        ? targetTrigger.threadRootId
+        : null;
+    if (msgDelegationRoot || runDelegationRoot) {
+      if (msgDelegationRoot !== runDelegationRoot) return false;
+    } else {
+      const incomingLane = (author?.meta?.consultation as { laneKey?: unknown } | undefined)?.laneKey;
+      const msgLane = typeof incomingLane === "string" && incomingLane ? incomingLane : null;
+      const targetLaneRaw = (targetTrigger?.meta?.consultation as { laneKey?: unknown } | undefined)?.laneKey;
+      const runLane = typeof targetLaneRaw === "string" && targetLaneRaw ? targetLaneRaw : null;
+      if ((msgLane || runLane) && msgLane !== runLane) return false;
+    }
   }
   if (!agentsDm && author?.type === "person") {
     // Background work acts on its asker's access: another person's own words never join it (`steerWork`).

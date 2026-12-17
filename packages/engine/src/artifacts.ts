@@ -1080,7 +1080,9 @@ async function madeInRoom(db: Database, artifactId: string, roomId: string) {
 /** A file this agent's room saved elsewhere (`placeFile`); in the agents' DM, only one made for the same person. */
 async function ownRoomFile(db: Database, actor: Extract<ArtifactActor, { type: "agent" }>, orgId: string, id: string) {
   if (!(await agentRoom(db, orgId, actor.channelId)) || !(await madeInRoom(db, id, actor.channelId))) return false;
-  const dm = await agentsDmReads(db, orgId, actor.channelId, () => readerOfRun(db, orgId, actor.runId));
+  const dm = await agentsDmReads(db, orgId, actor.channelId, () => readerOfRun(db, orgId, actor.runId), {
+    runId: actor.runId ?? null,
+  });
   return !dm || madeForSamePerson(db, dm, id);
 }
 
@@ -1106,7 +1108,9 @@ async function agentReaches(
       return true;
     return ownRoomFile(db, actor, orgId, a.id);
   }
-  const dm = await agentsDmReads(db, orgId, a.channelId, () => readerOfRun(db, orgId, actor.runId));
+  const dm = await agentsDmReads(db, orgId, a.channelId, () => readerOfRun(db, orgId, actor.runId), {
+    runId: actor.runId ?? null,
+  });
   return !dm || madeForSamePerson(db, dm, a.id);
 }
 

@@ -1,8 +1,11 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { currentHandles } from "./agents";
+import { readerOf } from "./agents-dm-reads";
+import { runAuthorityById } from "./authority";
 import { LATER_JOB } from "./brakes";
 import { stopRun } from "./cancel";
+import { activeDelegationRootOf, originLaneKeyOf } from "./consultations";
 import { INBOX_JOB } from "./dispatch";
 import { agentDmKey, isAgentOnlyDm, openAgentDm } from "./dms";
 import { ConflictError } from "./errors";
@@ -18,6 +21,7 @@ export const INTERRUPT_AGENT_TOOL = "interrupt_agent";
 
 const ACTIVE_RUN_STATUSES = ["running", "waiting_approval", "waiting_input"] as const;
 const WAKE_JOBS = [INBOX_JOB, LATER_JOB] as const;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type OwnershipRefusal =
   | "channel_or_person_turn"
@@ -168,6 +172,11 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
           maxLength: 500,
           description: "Short reason explaining why the delegated work is being stopped.",
         },
+        thread_id: {
+          type: "string",
+          description:
+            "Optional delegation thread_id to interrupt only that workstream without affecting sibling parallel delegations.",
+        },
       },
       required: ["agent"],
       additionalProperties: false,
@@ -198,14 +207,52 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
         .where(and(eq(agents.orgId, ctx.orgId), eq(agents.id, ctx.agentId)));
       const callerHandle = caller?.handle ?? "agent";
       const [callerRun] = await db
-        .select({ hop: agentRuns.hop })
+        .select()
         .from(agentRuns)
         .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)));
+
+      const rawThreadId = typeof input.thread_id === "string" ? input.thread_id.trim() : "";
+      if (rawThreadId && !UUID_RE.test(rawThreadId)) {
+        return refuse("Invalid thread_id: pass the delegation thread_id UUID to interrupt.");
+      }
+
+      const dm = await openAgentDm(db, ctx.orgId, ctx.agentId, target.id);
+      let scopedThreadIds: string[] | null = rawThreadId ? [rawThreadId] : null;
+      if (!scopedThreadIds && callerRun) {
+        const callerLane = await originLaneKeyOf(db, ctx.orgId, callerRun);
+        const callerReader = readerOf(await runAuthorityById(db, ctx.orgId, ctx.runId));
+        const defaultRoot = await activeDelegationRootOf(db, {
+          orgId: ctx.orgId,
+          dmChannelId: dm.id,
+          askerAgentId: ctx.agentId,
+          targetAgentId: target.id,
+          reader: callerReader,
+          laneKey: callerLane,
+        });
+        const laneAsks = await db
+          .select({ rootId: agentConsultations.delegationRootId })
+          .from(agentConsultations)
+          .where(
+            and(
+              eq(agentConsultations.orgId, ctx.orgId),
+              eq(agentConsultations.channelId, dm.id),
+              eq(agentConsultations.askerAgentId, ctx.agentId),
+              eq(agentConsultations.targetAgentId, target.id),
+              eq(agentConsultations.laneKey, callerLane),
+              eq(agentConsultations.status, "open"),
+            ),
+          );
+        const roots = new Set<string>();
+        if (defaultRoot) roots.add(defaultRoot);
+        for (const r of laneAsks) if (r.rootId) roots.add(r.rootId);
+        if (roots.size > 0) scopedThreadIds = [...roots];
+      }
 
       const reasonText = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
       const now = new Date();
       let cancelledQueued = 0;
       const stoppedRunIds: string[] = [];
+      const touchedThreadIds = new Set<string>();
 
       // Step 1: Cancel queued asks from this caller to target FIRST (never touching consult_reply notices).
       const openAsks = await db
@@ -217,6 +264,7 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
             eq(agentConsultations.askerAgentId, ctx.agentId),
             eq(agentConsultations.targetAgentId, target.id),
             eq(agentConsultations.status, "open"),
+            scopedThreadIds ? inArray(agentConsultations.delegationRootId, scopedThreadIds) : undefined,
           ),
         );
 
@@ -243,6 +291,7 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
               reportedAt: now,
             })
             .where(and(eq(agentConsultations.id, c.id), eq(agentConsultations.status, "open")));
+          if (c.delegationRootId) touchedThreadIds.add(c.delegationRootId);
           cancelledQueued++;
           continue;
         }
@@ -285,6 +334,7 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
               } catch (err) {
                 if (!(err instanceof ConflictError)) throw err;
               }
+              if (c.delegationRootId) touchedThreadIds.add(c.delegationRootId);
               cancelledQueued++;
             }
           } else if (inPending || inAfter) {
@@ -305,6 +355,7 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
                 reportedAt: now,
               })
               .where(and(eq(agentConsultations.id, c.id), eq(agentConsultations.status, "open")));
+            if (c.delegationRootId) touchedThreadIds.add(c.delegationRootId);
             cancelledQueued++;
           }
         } else if ((ACTIVE_RUN_STATUSES as readonly string[]).includes(targetRun.status) && (inPending || inAfter)) {
@@ -325,6 +376,7 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
               reportedAt: now,
             })
             .where(and(eq(agentConsultations.id, c.id), eq(agentConsultations.status, "open")));
+          if (c.delegationRootId) touchedThreadIds.add(c.delegationRootId);
           cancelledQueued++;
         }
       }
@@ -338,6 +390,7 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
             eq(agentRuns.orgId, ctx.orgId),
             eq(agentRuns.agentId, target.id),
             inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
+            scopedThreadIds ? inArray(agentRuns.threadRootId, scopedThreadIds) : undefined,
           ),
         );
 
@@ -371,17 +424,19 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
             reason: "delegator_interrupted",
           });
           stoppedRunIds.push(r.id);
+          if (r.replyInThread || r.threadRootId !== r.triggerMessageId) touchedThreadIds.add(r.threadRootId);
         } catch (err) {
           if (!(err instanceof ConflictError)) throw err;
         }
       }
 
-      // Step 3: Record silent `agent_interrupted` notice in the agents' DM (no wake / no new run).
+      // Step 3: Record silent `agent_interrupted` notice in the agents' DM (inside the delegation thread when scoped).
       if (stoppedRunIds.length > 0 || cancelledQueued > 0) {
-        const dm = await openAgentDm(db, ctx.orgId, ctx.agentId, target.id);
+        const noticeThreadId = rawThreadId || (touchedThreadIds.size === 1 ? [...touchedThreadIds][0] : undefined);
         await insertMessage(db, {
           orgId: ctx.orgId,
           channelId: dm.id,
+          ...(noticeThreadId ? { threadId: noticeThreadId } : {}),
           author: {
             type: "agent",
             agentId: ctx.agentId,
@@ -397,6 +452,7 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
               refs: {
                 byAgentId: ctx.agentId,
                 ...(reasonText ? { reason: reasonText } : {}),
+                ...(noticeThreadId ? { threadId: noticeThreadId } : {}),
                 ...(stoppedRunIds.length > 0 ? { stoppedRunIds } : {}),
                 ...(cancelledQueued > 0 ? { cancelledQueued } : {}),
               },
