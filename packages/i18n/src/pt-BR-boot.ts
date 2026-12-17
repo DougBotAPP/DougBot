@@ -1005,7 +1005,7 @@ export const ptBRBoot = {
     pages: "Páginas",
     memory: "Memória",
     usage: "Uso",
-    /** The person's AI plans as rings over their face on the rail (RailUsage.tsx): the card's title, the ring's name with each AI, what is left of a window, an AI that tells no usage (an API key) or no limits yet, how long until a window renews, and the Mídia credits. */
+    /** The connected AIs' usage on the rail (RailUsage.tsx): the card's title, the button's name with each AI, what is left of a window, an AI that tells no usage (an API key) or no limits yet, how long until a window renews, and the Mídia credits. */
     aiUsage: "Uso das IAs",
     aiUsageOf: "Uso das IAs: {{plans}}",
     aiUsageRefresh: "Ver o uso de novo",

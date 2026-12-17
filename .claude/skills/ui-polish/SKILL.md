@@ -240,6 +240,8 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     row of its own under it: the box gives up that width. It is the icon alone in every case, the context's share
     only in its card. The card says what the session cost, and each model's own
     amount when one of them has no known price. `apps/web/test/composer-usage.test.tsx` holds it.
+    The rail's usage of the connected AIs is one icon too, however many there are, a dot only when one runs low:
+    each account's limits are in its hover card. `apps/web/test/lab-shape.test.tsx` holds it.
 
 What the list announced (16 December 2026)
 81. What a conversation's row or a notification announces is what the conversation shows on opening: the words of the

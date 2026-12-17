@@ -321,7 +321,7 @@ export function AccountMenu({
             </span>
           </div>
         )}
-        {/* At the rail's foot the plans are rings over the face (`RailUsage`): the menu carries none. */}
+        {/* At the rail's foot the plans have a button of their own (`RailUsage`): the menu carries none. */}
         {!face && <PlanNearLimitItem />}
         <MenuSeparator />
         {rail && (
