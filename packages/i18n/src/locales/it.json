@@ -29111,6 +29111,7 @@
     "on": "Attive",
     "failed": "Impossibile salvare. Riprova.",
     "loadFailed": "Impossibile caricare le tue scelte adesso.",
+    "uncertain": "La notifica di questo messaggio potrebbe non essere arrivata sul telefono.",
     "category": {
       "waiting": {
         "title": "Ti aspetta",
@@ -29155,7 +29156,22 @@
       "endShort": "Finisce",
       "to": "a",
       "perDay": "Avvisi al giorno",
-      "perDayHelp": "Quante volte al giorno un agente può chiamarti senza che tu l'abbia chiesto. Il resto va nel riepilogo del giorno. I promemoria che hai chiesto non contano."
+      "perDayHelp": "Quante volte al giorno un agente può chiamarti senza che tu l'abbia chiesto. Il resto va nel riepilogo del giorno. I promemoria che hai chiesto non contano.",
+      "lessTitle": "Solo nel riepilogo del giorno",
+      "lessHelp": "Tipi di avvisi che hai mandato al riepilogo del giorno con «Meno di questo» o lasciando la domanda senza risposta. Se ne ripristini uno, potrà chiamarti di nuovo.",
+      "lessStatus": "Solo nel riepilogo del giorno",
+      "restore": "Avvisami di nuovo",
+      "kind": {
+        "check_in": "Domande rimaste aperte",
+        "sector_card": "Novità dai tuoi settori",
+        "ronda": "Cosa vedono gli agenti nei loro giri",
+        "learned_offer": "Proposte di fare qualcosa regolarmente",
+        "media": "GIF dopo le risposte",
+        "proposal": "Suggerimenti su cosa fare",
+        "team_watch": "Qualcosa che blocca il team",
+        "team_card": "Le schede del team",
+        "routine_alert": "Avvisi dalle routine di altre persone"
+      }
     }
   },
   "webPushAsk": {

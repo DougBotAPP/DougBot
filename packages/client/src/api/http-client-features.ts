@@ -1052,6 +1052,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       setPref: (orgId, category, on) =>
         request<NoticePrefs>(`${org(orgId)}/notification-prefs`, { method: "PUT", json: { category, on } }),
       setGate: (orgId, gate) => request<NoticePrefs>(`${org(orgId)}/notification-prefs`, { method: "PUT", json: gate }),
+      restoreNotices: (orgId, category) =>
+        request<NoticePrefs>(`${org(orgId)}/notification-prefs`, { method: "PUT", json: { restore: category } }),
       askAdmins: (orgId, ask) => request<{ sent: number }>(`${org(orgId)}/admin-asks`, { json: ask }),
     } satisfies Partial<HttpApi["notifications"]>,
     actions: {
@@ -2395,6 +2397,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<BlockPipelineApproveResult>(`${org(orgId)}/blocks/${enc(id)}/pipeline/approve`, { json: input }),
       blockPipelineExecute: (orgId, id, input) =>
         request<BlockPipelineExecuteResult>(`${org(orgId)}/blocks/${enc(id)}/pipeline/execute`, { json: input }),
+      blockOpened: (orgId, id) => request<void>(`${org(orgId)}/blocks/${enc(id)}/opened`, { method: "POST" }),
       blockAct: (orgId, id, act) =>
         request<{ act: string; done: true; messageId: string | null }>(
           `${org(orgId)}/blocks/${enc(id)}/acts/${enc(act)}`,

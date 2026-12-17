@@ -27689,6 +27689,7 @@
     "on": "开启",
     "failed": "无法保存。请重试。",
     "loadFailed": "暂时无法加载你的选择。",
+    "uncertain": "这条消息的手机通知可能没有送达。",
     "category": {
       "waiting": {
         "title": "等你处理",
@@ -27733,7 +27734,22 @@
       "endShort": "结束",
       "to": "至",
       "perDay": "每天提醒次数",
-      "perDayHelp": "代理在你没要求的情况下每天可以叫你几次。其余的会进入每日摘要。你自己要求的提醒不计入。"
+      "perDayHelp": "代理在你没要求的情况下每天可以叫你几次。其余的会进入每日摘要。你自己要求的提醒不计入。",
+      "lessTitle": "只进每日摘要",
+      "lessHelp": "你用“少一点这个”或不回答提问而转到每日摘要的通知类型。恢复其中一种，它就可以再次叫你。",
+      "lessStatus": "只进每日摘要",
+      "restore": "恢复通知",
+      "kind": {
+        "check_in": "仍未解决的问题",
+        "sector_card": "你负责领域的新消息",
+        "ronda": "代理巡查时看到的情况",
+        "learned_offer": "把某事定期做的提议",
+        "media": "回复后的 GIF",
+        "proposal": "该做什么的建议",
+        "team_watch": "卡住团队的事",
+        "team_card": "团队的卡片",
+        "routine_alert": "其他人例行任务的提醒"
+      }
     }
   },
   "webPushAsk": {

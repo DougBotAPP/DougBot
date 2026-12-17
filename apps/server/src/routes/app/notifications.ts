@@ -1,6 +1,8 @@
 import { SCREEN_KINDS } from "@dougbot/adapters";
 import {
   askAdmins,
+  type GateCategory,
+  LOWERABLE_CATEGORIES,
   listNotifications,
   markAllNotificationsDone,
   markAllNotificationsRead,
@@ -209,10 +211,17 @@ const NoticeGate = z
     perDay: z.number().int().min(1).max(3).openapi({ description: "Interruptions a day nobody asked for (1 to 3)." }),
   })
   .openapi({ description: "The notice gatekeeper's choices (docs/adr/doug-0204-notice-gatekeeper.md)." });
+const LoweredCategory = z.enum(LOWERABLE_CATEGORIES as [GateCategory, ...GateCategory[]]).openapi({
+  description:
+    "What speaks on its own: `check_in`, `sector_card`, `ronda`, `learned_offer`, `media`, `proposal`, `team_watch`, `team_card`, `routine_alert`.",
+});
 const NoticePrefs = z.object({
   categories: z.array(z.object({ id: NoticeCategory, on: z.boolean() })),
   phones: z.number().int().openapi({ description: "Your phones that get pushes (the phone app)." }),
   gate: NoticeGate,
+  less: z.array(LoweredCategory).openapi({
+    description: 'What you sent to the day\'s summary ("Menos disso", or a question left unanswered).',
+  }),
 });
 
 /**
@@ -427,10 +436,16 @@ export function notificationRoutes(deps: AppDeps) {
       security,
       summary: "Turn one category of notifications on or off for me in this workspace, or change my quiet hours",
       description:
-        "Either `{ category, on }`, or any of `quietStart`, `quietEnd` and `perDay` (docs/adr/doug-0204-notice-gatekeeper.md).",
+        'Either `{ category, on }`, or any of `quietStart`, `quietEnd` and `perDay`, or `{ restore }`: "Voltar a avisar" on a category you sent to the summary (docs/adr/doug-0204-notice-gatekeeper.md).',
       request: {
         params: OrgParams,
-        body: body(z.union([z.object({ category: NoticeCategory, on: z.boolean() }), NoticeGate.partial().strict()])),
+        body: body(
+          z.union([
+            z.object({ category: NoticeCategory, on: z.boolean() }),
+            NoticeGate.partial().strict(),
+            z.object({ restore: LoweredCategory }).strict(),
+          ]),
+        ),
       },
       responses: { 200: json(NoticePrefs), ...errors },
     }),

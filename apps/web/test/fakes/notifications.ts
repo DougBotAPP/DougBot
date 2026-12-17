@@ -172,6 +172,12 @@ export function createFakeNotifications(
       inbox.prefs.gate = { ...(inbox.prefs.gate ?? DEFAULT_PREFS.gate), ...gate } as NonNullable<NoticePrefs["gate"]>;
       return structuredClone(inbox.prefs);
     },
+    restoreNotices: async (orgId, category) => {
+      log("notifications.restoreNotices", orgId, category);
+      inbox.prefs ??= structuredClone(DEFAULT_PREFS);
+      inbox.prefs.less = (inbox.prefs.less ?? []).filter((c) => c !== category);
+      return structuredClone(inbox.prefs);
+    },
     askAdmins: async (orgId, ask) => {
       log("notifications.askAdmins", orgId, ask);
       return { sent: 1 };

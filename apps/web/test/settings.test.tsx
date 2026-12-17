@@ -200,6 +200,30 @@ describe("Configurações do workspace", () => {
     ]);
   });
 
+  test("Notificações: what went to the summary is listed, and Voltar a avisar brings it back (doug-0204 §5)", async () => {
+    const seed = seedState();
+    seed.noticePrefs = {
+      categories: [{ id: "waiting", on: true }],
+      phones: 0,
+      gate: { quietStart: "22:00", quietEnd: "08:00", perDay: 1 },
+      less: ["sector_card", "proposal"],
+    };
+    const { state } = await go(seed, "settings/notifications");
+    const card = screen().getByRole("region", { name: "Quando te interromper" });
+    expect(within(card).getByText("Novidades dos setores")).toBeTruthy();
+    expect(within(card).getAllByText("Só no resumo do dia")).toHaveLength(2);
+    const back = within(card).getAllByRole("button", { name: "Voltar a avisar" });
+    expect(back).toHaveLength(2);
+    await click(back[0] as HTMLElement);
+    await settle(3);
+    expect(state.calls.findLast((c) => c.method === "notifications.restoreNotices")?.args).toEqual([
+      ORG_ID,
+      "sector_card",
+    ]);
+    expect(within(card).queryByText("Novidades dos setores")).toBeNull();
+    expect(within(card).getByText("Sugestões do que fazer")).toBeTruthy();
+  });
+
   test("connected connectors are listed; disconnect asks first", async () => {
     const { state } = await go(
       seedState({ githubApp: { installable: true, installations: [] } }),

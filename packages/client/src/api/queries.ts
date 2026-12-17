@@ -150,6 +150,7 @@ import type {
   Message,
   NoticeCategory,
   NoticeGate,
+  NoticeGateCategory,
   NoticePrefs,
   NotificationCount,
   NotificationEvent,
@@ -4761,6 +4762,15 @@ export const useBlockAct = (orgId: string, id: string) => {
 };
 
 /**
+ * A card's "Abrir" was pressed: the server records it as the person's reaction (doug-0204 §5). Fire and forget, the
+ * apps open the place themselves either way.
+ */
+export const useBlockOpened = (orgId: string, id: string) => {
+  const api = useApi();
+  return () => void api.artifacts.blockOpened(orgId, id).catch(() => undefined);
+};
+
+/**
  * Where a content block's next step is kept: its own key, so a block's state read again (each change, each socket
  * event) never asks the server to decide the next step again. The block's `rev` is part of it: an approval or a step
  * done by someone else moves the rev, and the plan is read again for it.
@@ -5503,6 +5513,25 @@ export function useSetNoticeGate(orgId: string) {
       const before = qc.getQueryData<NoticePrefs>(keys.noticePrefs(orgId));
       qc.setQueryData<NoticePrefs>(keys.noticePrefs(orgId), (prefs) =>
         prefs?.gate ? { ...prefs, gate: { ...prefs.gate, ...gate } } : prefs,
+      );
+      return { before };
+    },
+    onError: (_error, _input, context) => qc.setQueryData(keys.noticePrefs(orgId), context?.before),
+    onSuccess: (prefs) => qc.setQueryData(keys.noticePrefs(orgId), prefs),
+  });
+}
+
+/** "Voltar a avisar" (doug-0204): the category leaves the list at once, and comes back if the server refuses. */
+export function useRestoreNotices(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (category: NoticeGateCategory) => api.notifications.restoreNotices(orgId, category),
+    onMutate: async (category) => {
+      await qc.cancelQueries({ queryKey: keys.noticePrefs(orgId) });
+      const before = qc.getQueryData<NoticePrefs>(keys.noticePrefs(orgId));
+      qc.setQueryData<NoticePrefs>(keys.noticePrefs(orgId), (prefs) =>
+        prefs ? { ...prefs, less: (prefs.less ?? []).filter((c) => c !== category) } : prefs,
       );
       return { before };
     },

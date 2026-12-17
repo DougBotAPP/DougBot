@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { apnsRequest, createFakePushSender, fcmMessage } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
+import { parseBlockSpec } from "@dougbot/ui/blocks/spec";
 import { deliverPush, notify, registerPushDevice } from "../src";
+import { createConversationArtifact } from "../src/artifacts";
 import { openPersonAgentDm } from "../src/dms";
 import {
   type DecideInput,
@@ -12,8 +14,10 @@ import {
   keepCategory,
   lowerCategory,
   markDigested,
+  NOTICE_UNCERTAIN,
   noticeNotNow,
   noticeSaid,
+  OWN_REMINDER,
   pendingDigest,
   pushTtlSeconds,
   quietNow,
@@ -22,8 +26,11 @@ import {
   sweepNoticeGate,
 } from "../src/notice-gate";
 import { askOnceOnOpen, GATE_ASK_META } from "../src/notice-gate-ask";
-import { quietForPeople } from "../src/notification-producers";
-import { type Fixture, setup } from "./fixtures";
+import { noticePrefsView, setNoticeGate } from "../src/notice-prefs";
+import { quietForPeople, remindBrowserHandoffNotifications } from "../src/notification-producers";
+import { wakeSnoozedNotifications } from "../src/notifications";
+import { blockOpened, runBlockAct } from "../src/sector-cards/cards";
+import { addMember, type Fixture, setup } from "./fixtures";
 
 /** The notice gatekeeper (docs/adr/doug-0204-notice-gatekeeper.md). */
 
@@ -298,12 +305,112 @@ describe("pushes", () => {
     expect(await rowsOf()).toHaveLength(1);
   });
 
-  test("the person's own reminder rings through the quiet hours", async () => {
+  /** A message in #general with this meta, as a reminder routine or the server would post it. */
+  const posted = async (meta: Record<string, unknown>) => {
+    const [m] = await f.db
+      .insert(schema.messages)
+      .values({
+        orgId: f.org.id,
+        channelId: f.general.id,
+        authorType: "agent",
+        authorAgentId: f.agent.id,
+        body: "Reminder: Ligar para o contador",
+        meta,
+      })
+      .returning();
+    return m?.id ?? "";
+  };
+
+  test("the person's own reminder rings through the quiet hours; what the server marks a reminder doesn't", async () => {
     await quietAroundNow(true);
     const push = createFakePushSender();
-    const [n] = await reply({ text: "Ligar para o contador", reminder: true });
+    const mine = await posted({ reminder: true, reminderText: "Ligar para o contador", [OWN_REMINDER]: f.owner.id });
+    const [n] = await reply({ text: "Ligar para o contador" }, { messageId: mine });
     await deliverPush({ db: f.db, push }, n?.id ?? "");
     expect(push.sent).toHaveLength(1);
+    // Even marked `reminder`, a message not set by the person for themselves (another's, or the server's) is held.
+    const theirs = await posted({ reminder: true, [OWN_REMINDER]: "someone-else" });
+    const [o] = await reply({ text: "Ligar", reminder: true }, { messageId: theirs });
+    expect((await deliverPush({ db: f.db, push }, o?.id ?? "")).quiet).toBe(true);
+    expect(push.sent).toHaveLength(1);
+  });
+
+  test("an agent's 'still needs you' nag is the server's, not the person's reminder: the quiet hours hold it", async () => {
+    await quietAroundNow(true);
+    const handoffId = crypto.randomUUID();
+    const [n] = await notify(
+      { db: f.db, pubsub: f.pubsub },
+      {
+        orgId: f.org.id,
+        userIds: [f.owner.id],
+        kind: "browser_handoff",
+        groupKey: `browser_handoff:${handoffId}`,
+        waiting: true,
+        actor: { type: "agent", id: f.agent.id },
+        source: { channelId: f.general.id },
+        latest: { text: "Preciso de você no navegador" },
+      },
+    );
+    await remindBrowserHandoffNotifications({ db: f.db, pubsub: f.pubsub }, f.org.id, handoffId);
+    const push = createFakePushSender();
+    expect((await deliverPush({ db: f.db, push }, n?.id ?? "")).quiet).toBe(true);
+    expect(push.sent).toEqual([]);
+  });
+
+  test("the person's own 'Volto a avisar' keeps the quiet hours and rings as they end", async () => {
+    await quietAroundNow(true);
+    const [n] = await reply({ text: "Relatório pronto" });
+    const id = n?.id ?? "";
+    await f.db
+      .update(schema.notifications)
+      .set({ snoozedUntil: new Date(Date.now() - 1000) })
+      .where(eq(schema.notifications.id, id));
+    // Due inside the quiet: it waits for their end, not silenced and not left to the summary.
+    expect(await wakeSnoozedNotifications({ db: f.db, pubsub: f.pubsub })).toBe(0);
+    const [waiting] = await f.db.select().from(schema.notifications).where(eq(schema.notifications.id, id));
+    const end = waiting?.snoozedUntil?.getTime() ?? 0;
+    expect(end).toBeGreaterThan(Date.now() + 55 * 60_000);
+    expect(end).toBeLessThanOrEqual(Date.now() + 61 * 60_000);
+    expect(await rowsOf()).toEqual([]);
+    // The quiet is over (here: turned off) and its time came: it wakes and rings.
+    await f.db
+      .update(organizationMembers)
+      .set({ noticeGate: { quietStart: 0, quietEnd: 0 } })
+      .where(eq(organizationMembers.userId, f.owner.id));
+    await f.db
+      .update(schema.notifications)
+      .set({ snoozedUntil: new Date(Date.now() - 1000) })
+      .where(eq(schema.notifications.id, id));
+    expect(await wakeSnoozedNotifications({ db: f.db, pubsub: f.pubsub })).toBe(1);
+    const push = createFakePushSender();
+    await deliverPush({ db: f.db, push }, id);
+    expect(push.sent).toHaveLength(1);
+  });
+
+  test("what rings through the quiet hours doesn't expire when they start", async () => {
+    f = await setup();
+    const m = new Date().getUTCHours() * 60 + new Date().getUTCMinutes();
+    await f.db
+      .update(organizationMembers)
+      .set({ timezone: "UTC", noticeGate: { quietStart: (m + 2) % 1440, quietEnd: (m + 120) % 1440 } })
+      .where(eq(organizationMembers.userId, f.owner.id));
+    await registerPushDevice(f.db, f.owner.id, { token: "f0e1".repeat(16), platform: "ios", locale: "pt-BR" });
+    const [n] = await notify(
+      { db: f.db, pubsub: f.pubsub },
+      {
+        orgId: f.org.id,
+        userIds: [f.owner.id],
+        kind: "device.in_use",
+        groupKey: `device.in_use:${crypto.randomUUID()}`,
+        actor: { type: "agent", id: f.agent.id },
+        source: { channelId: f.general.id },
+        latest: { text: "Usando seu computador" },
+      },
+    );
+    const push = createFakePushSender();
+    await deliverPush({ db: f.db, push }, n?.id ?? "");
+    expect(push.sent).toHaveLength(1);
+    expect(push.sent[0]?.ttlSeconds ?? 0).toBeGreaterThan(3600);
   });
 
   test("outside them, a push expires before they start", async () => {
@@ -330,6 +437,21 @@ describe("pushes", () => {
     expect(push.sent).toEqual([]);
     const [row] = await rowsOf();
     expect(row?.status).toBe("uncertain");
+  });
+
+  test("an uncertain notice is marked on the message it said, which stays as it was", async () => {
+    f = await setup();
+    const token = "c0d2".repeat(16);
+    await registerPushDevice(f.db, f.owner.id, { token, platform: "ios", locale: "pt-BR" });
+    const push = createFakePushSender({ failing: [token] });
+    const messageId = await posted({});
+    const g = await gate({ key: "m", now: new Date() });
+    await noticeSaid(f.db, g.id, { messageId });
+    const [n] = await reply({ text: "Novidade" }, { messageId });
+    await deliverPush({ db: f.db, push }, n?.id ?? "");
+    const [message] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, messageId));
+    expect(message?.meta[NOTICE_UNCERTAIN]).toBe(true);
+    expect(message?.body).toBe("Reminder: Ligar para o contador");
   });
 });
 
@@ -392,6 +514,238 @@ describe("three in a row with no reaction", () => {
     });
     await gate({ key: "k3", now: at("2026-12-18T10:00:00") });
     expect((await readGatePrefs(f.db, f.org.id, f.owner.id)).ask.check_in).toBeUndefined();
+  });
+});
+
+describe("the morning summary takes what the night held", () => {
+  test("held at night and still true, it is in the first summary after the quiet, with no tick in between", async () => {
+    await inSaoPaulo();
+    const g = await gate({
+      key: "lead",
+      category: "sector_card",
+      now: at("2026-12-17T23:30:00"),
+      validUntil: at("2026-12-18T11:30:00"),
+    });
+    expect([g.outcome, g.held]).toEqual(["digest", true]);
+    // Inside the quiet the summary waits; just after it, it says what was held.
+    expect((await pendingDigest(f.db, f.org.id, f.owner.id, at("2026-12-18T07:59:00"))).lines).toEqual([]);
+    const opening = await pendingDigest(f.db, f.org.id, f.owner.id, at("2026-12-18T08:00:30"));
+    expect(opening.lines).toEqual(["about lead"]);
+  });
+
+  test("quiet hours that end after the first ronda: the summary at their end still has it", async () => {
+    await inSaoPaulo();
+    await setGateSettings(f.db, f.org.id, f.owner.id, { quietStart: "23:00", quietEnd: "09:00" });
+    await gate({ key: "x", category: "ronda", now: at("2026-12-17T23:30:00"), validUntil: at("2026-12-18T23:30:00") });
+    await sweepNoticeGate(f.db, at("2026-12-18T07:59:00"));
+    expect((await pendingDigest(f.db, f.org.id, f.owner.id, at("2026-12-18T08:00:00"))).lines).toEqual([]);
+    expect((await pendingDigest(f.db, f.org.id, f.owner.id, at("2026-12-18T09:01:00"))).lines).toEqual(["about x"]);
+  });
+
+  test("the tick goes through every person in order, a page at a time, however many are still quiet", async () => {
+    await inSaoPaulo();
+    const night = at("2026-12-17T23:30:00");
+    // Three others whose quiet hours last nearly all day, so they are still quiet at the tick.
+    const others = [];
+    for (let i = 0; i < 3; i++) {
+      const m = await addMember(f.db, f.org.id, "member");
+      await f.db
+        .update(organizationMembers)
+        .set({ timezone: ZONE, noticeGate: { quietStart: 0, quietEnd: 23 * 60 + 59 } })
+        .where(eq(organizationMembers.userId, m.id));
+      others.push(m.id);
+      await gate({ key: `o${i}`, userId: m.id, now: night, validUntil: at("2026-12-18T20:00:00") });
+    }
+    await gate({ key: "mine", now: night, validUntil: at("2026-12-18T20:00:00") });
+    // Pages of one: the people still quiet don't keep the owner from being looked at.
+    expect(await sweepNoticeGate(f.db, at("2026-12-18T08:15:00"), 1)).toEqual({ queued: 1, dropped: 0 });
+    const [mine] = await rowsOf();
+    expect(mine?.status).toBe("queued");
+  });
+});
+
+describe("what counts as a reaction", () => {
+  /** Three cards said on three days, each a block of its own. */
+  async function threeCards(react: (artifactId: string, day: string) => Promise<unknown>) {
+    await inSaoPaulo();
+    for (const [i, day] of ["2026-12-15", "2026-12-16", "2026-12-17"].entries()) {
+      const a = await createConversationArtifact(
+        f.artifactDeps,
+        { type: "agent", agentId: f.agent.id, channelId: f.general.id, threadId: null },
+        f.org.id,
+        {
+          title: `Proposta ${i}`,
+          content: { kind: "block", spec: parseBlockSpec({ parts: [{ type: "note", text: "x" }] }) },
+        },
+      );
+      const g = await gate({
+        key: `p${i}`,
+        category: "proposal",
+        wanted: "approval",
+        rings: false,
+        now: at(`${day}T10:00:00`),
+      });
+      await noticeSaid(f.db, g.id, { artifactIds: [a.id] });
+      await react(a.id, day);
+    }
+    await gate({ key: "p3", category: "proposal", wanted: "approval", rings: false, now: at("2026-12-18T10:00:00") });
+    return (await readGatePrefs(f.db, f.org.id, f.owner.id)).ask.proposal;
+  }
+
+  test("pressing a card's own button (here: Aprovar) is a reaction", async () => {
+    const ask = await threeCards((artifactId, day) =>
+      f.db.insert(schema.blockActions).values({
+        orgId: f.org.id,
+        artifactId,
+        act: "approve",
+        kind: "propose_action",
+        payload: {},
+        forUserId: f.owner.id,
+        doneAt: at(`${day}T10:05:00`),
+        doneByUserId: f.owner.id,
+      }),
+    );
+    expect(ask).toBeUndefined();
+  });
+
+  test("opening what a card points to is a reaction, recorded as `opened`", async () => {
+    const ask = await threeCards((artifactId) =>
+      blockOpened({ ...f.artifactDeps, pubsub: f.pubsub }, f.owner.id, f.org.id, artifactId),
+    );
+    expect(ask).toBeUndefined();
+    expect((await rowsOf()).filter((r) => r.reaction === "opened")).toHaveLength(3);
+  });
+
+  test("with no reaction at all the question is queued", async () => {
+    expect((await threeCards(async () => null))?.state).toBe("pending");
+  });
+});
+
+describe("the one question", () => {
+  async function pendingCheckIn() {
+    await inSaoPaulo();
+    await setGateSettings(f.db, f.org.id, f.owner.id, { perDay: 3 });
+    for (const [i, day] of ["2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"].entries())
+      await gate({ key: `k${i}`, now: at(`${day}T10:00:00`) });
+    expect((await readGatePrefs(f.db, f.org.id, f.owner.id)).ask.check_in?.state).toBe("pending");
+  }
+  const askedIn = async (channelId: string) =>
+    (await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, channelId))).filter(
+      (m) => m.meta[GATE_ASK_META],
+    );
+
+  test("two opens at once (web and phone) ask it once", async () => {
+    await pendingCheckIn();
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const deps = { ...f.artifactDeps, pubsub: f.pubsub };
+    const both = await Promise.all([
+      askOnceOnOpen(deps, f.owner.id, f.org.id, dm.id, at("2026-12-18T11:00:00")),
+      askOnceOnOpen(deps, f.owner.id, f.org.id, dm.id, at("2026-12-18T11:00:00")),
+    ]);
+    expect(both.filter(Boolean)).toHaveLength(1);
+    expect(await askedIn(dm.id)).toHaveLength(1);
+  });
+
+  test("the agent's conversation unopened for days: the Doug asks instead; never asked at all, it ends in the summary", async () => {
+    await pendingCheckIn();
+    const deps = { ...f.artifactDeps, pubsub: f.pubsub };
+    const { ensureRightHand } = await import("../src/right-hand");
+    const hand = (await ensureRightHand(f.db, f.org.id)) as string;
+    const dougDm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, hand);
+    // A day later, the Doug's conversation is not the place yet.
+    expect(await askOnceOnOpen(deps, f.owner.id, f.org.id, dougDm.id, at("2026-12-19T11:00:00"))).toBeNull();
+    // Past two days with the agent's conversation never opened, the Doug asks, saying whose notices they are.
+    const asked = await askOnceOnOpen(deps, f.owner.id, f.org.id, dougDm.id, at("2026-12-20T11:00:00"));
+    expect(asked).not.toBeNull();
+    const [message] = await askedIn(dougDm.id);
+    expect(message?.meta[GATE_ASK_META]).toEqual({ category: "check_in" });
+  });
+
+  test("a question nobody could ask expires and the category goes to the summary", async () => {
+    await pendingCheckIn();
+    const late = await gate({ key: "late", now: at("2026-12-24T10:00:00") });
+    expect([late.outcome, late.reason]).toEqual(["digest", "lowered"]);
+    expect((await readGatePrefs(f.db, f.org.id, f.owner.id)).ask.check_in?.state).toBe("done");
+  });
+
+  test("its buttons record `kept` and `less` on the notices it asked about", async () => {
+    await pendingCheckIn();
+    const deps = { ...f.artifactDeps, pubsub: f.pubsub };
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    await askOnceOnOpen(deps, f.owner.id, f.org.id, dm.id, at("2026-12-18T11:00:00"));
+    const [message] = await askedIn(dm.id);
+    const artifactId = (message?.meta.artifacts as { id: string }[] | undefined)?.[0]?.id ?? "";
+    await runBlockAct(deps, f.owner.id, f.org.id, artifactId, "keep");
+    const reactions = (await rowsOf()).map((r) => r.reaction);
+    expect(reactions.filter((r) => r === "kept")).toHaveLength(3);
+    expect(reactions).not.toContain("not_now");
+    expect((await readGatePrefs(f.db, f.org.id, f.owner.id)).less).toEqual([]);
+  });
+
+  test("Menos disso on the question records `less`", async () => {
+    await pendingCheckIn();
+    const deps = { ...f.artifactDeps, pubsub: f.pubsub };
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    await askOnceOnOpen(deps, f.owner.id, f.org.id, dm.id, at("2026-12-18T11:00:00"));
+    const [message] = await askedIn(dm.id);
+    const artifactId = (message?.meta.artifacts as { id: string }[] | undefined)?.[0]?.id ?? "";
+    await runBlockAct(deps, f.owner.id, f.org.id, artifactId, "less");
+    const reactions = (await rowsOf()).map((r) => r.reaction);
+    expect(reactions.filter((r) => r === "less")).toHaveLength(3);
+    expect(reactions).not.toContain("not_now");
+    expect((await readGatePrefs(f.db, f.org.id, f.owner.id)).less).toEqual(["check_in"]);
+  });
+});
+
+describe("Menos disso can be undone", () => {
+  test("the settings list what goes to the summary and bring a category back", async () => {
+    await inSaoPaulo();
+    await lowerCategory(f.db, f.owner.id, f.org.id, "sector_card", at("2026-12-17T09:00:00"));
+    expect((await noticePrefsView(f.db, f.org.id, f.owner.id)).less).toEqual(["sector_card"]);
+    await setNoticeGate(f.db, f.org.id, f.owner.id, { restore: "sector_card" });
+    expect((await readGatePrefs(f.db, f.org.id, f.owner.id)).less).toEqual([]);
+    expect((await noticePrefsView(f.db, f.org.id, f.owner.id)).less).toEqual([]);
+    expect((await gate({ key: "c", category: "sector_card", now: at("2026-12-18T10:00:00") })).outcome).toBe("now");
+  });
+});
+
+describe("unasked pushes go through the gatekeeper", () => {
+  test("an agent's proposal waiting on an admin is one of the day's interruptions, recorded", async () => {
+    f = await setup();
+    const admin = await addMember(f.db, f.org.id, "admin");
+    await f.db
+      .update(organizationMembers)
+      .set({ timezone: "UTC", noticeGate: { quietStart: 0, quietEnd: 0 } })
+      .where(eq(organizationMembers.userId, admin.id));
+    await registerPushDevice(f.db, admin.id, { token: "e0f1".repeat(16), platform: "ios", locale: "pt-BR" });
+    const proposal = () =>
+      notify(
+        { db: f.db, pubsub: f.pubsub },
+        {
+          orgId: f.org.id,
+          userIds: [admin.id],
+          kind: "proposal_waiting",
+          groupKey: `proposals:${crypto.randomUUID()}`,
+          waiting: true,
+          actor: { type: "agent", id: f.agent.id },
+          source: { proposalId: crypto.randomUUID() },
+        },
+      );
+    const push = createFakePushSender();
+    const [first] = await proposal();
+    await deliverPush({ db: f.db, push }, first?.id ?? "");
+    expect(push.sent).toHaveLength(1);
+    // Retried, it is the same notice: sent again, never counted twice.
+    await deliverPush({ db: f.db, push }, first?.id ?? "");
+    const [second] = await proposal();
+    const held = await deliverPush({ db: f.db, push }, second?.id ?? "");
+    expect(held.gated).toBe(true);
+    expect(push.sent).toHaveLength(2);
+    const rows = await f.db.select().from(unaskedNotices).where(eq(unaskedNotices.userId, admin.id));
+    expect(rows.map((r) => [r.category, r.outcome])).toEqual([
+      ["proposal", "now"],
+      ["proposal", "digest"],
+    ]);
   });
 });
 

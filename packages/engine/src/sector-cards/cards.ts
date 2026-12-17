@@ -19,8 +19,11 @@ import {
   lowerCategory,
   markDigested,
   noticeNotNow,
+  noticeReacted,
   noticeSaid,
   pendingDigest,
+  quietNow,
+  readGatePrefs,
 } from "../notice-gate";
 import { KEEP_KIND, LESS_KIND } from "../notice-gate-ask";
 import { can, getMembership } from "../organizations";
@@ -115,6 +118,34 @@ async function inputFor(
     calendar,
     portal: deps.portal ?? null,
   };
+}
+
+/**
+ * The day's brief an opening ronda left for the end of the person's quiet hours (docs/adr/doug-0204-notice-gatekeeper.md
+ * §3): `{ agentId, personId, channelId, since, sources? }`.
+ */
+export const DEFERRED_BRIEF_JOB = "notice_gate.brief";
+
+/** Job `notice_gate.brief`: the day's brief, as the opening would have made it, now that the quiet is over. */
+export async function deliverDeferredBrief(
+  deps: SectorCardDeps,
+  orgId: string,
+  payload: Record<string, unknown>,
+): Promise<Sector[]> {
+  const text = (key: string) => (typeof payload[key] === "string" ? (payload[key] as string) : "");
+  const [agentId, personId, channelId] = [text("agentId"), text("personId"), text("channelId")];
+  if (!agentId || !personId || !channelId) return [];
+  const since = new Date(text("since"));
+  const now = deps.now?.() ?? new Date();
+  return deliverSectorCards(deps, {
+    orgId,
+    agentId,
+    personId,
+    channelId,
+    opening: true,
+    since: Number.isNaN(since.getTime()) ? new Date(now.getTime() - 3_600_000) : since,
+    ...(payload.sources && typeof payload.sources === "object" ? { sources: payload.sources as RondaSources } : {}),
+  });
 }
 
 /**
@@ -262,8 +293,30 @@ export async function deliverSectorCards(
     );
     const fresh = (c: SectorCard) => !shown.keys.get(c.sector)?.has(c.key);
     if (input.opening && !shown.brief) {
+      // The day's one summary comes after the person's quiet hours, whenever they end (doug-0204 §3, §4): an opening
+      // inside them leaves it to a job at their end, which makes it then.
+      const quiet = quietNow(await readGatePrefs(deps.db, input.orgId, input.personId), q.zone, q.now);
+      if (quiet.quiet && quiet.endsAt) {
+        const runAt = new Date(quiet.endsAt.getTime() + 60_000);
+        await enqueue(deps.db, {
+          orgId: input.orgId,
+          kind: DEFERRED_BRIEF_JOB,
+          payload: {
+            agentId: input.agentId,
+            personId: input.personId,
+            channelId: input.channelId,
+            since: input.since.toISOString(),
+            ...(input.sources ? { sources: input.sources } : {}),
+          },
+          runAt,
+          dedupeKey: `${DEFERRED_BRIEF_JOB}:${input.orgId}:${input.personId}:${runAt.toISOString()}`,
+          maxAttempts: 4,
+        });
+        return [];
+      }
       // The day's one summary (docs/adr/doug-0204-notice-gatekeeper.md §3): the cards, and what the gatekeeper kept
-      // for it. Only when it has something to say.
+      // for it, what the quiet hours held included (`pendingDigest` looks at it first). Only when it has something to
+      // say.
       const cards = (await readSectors(q, watched)).filter(fresh);
       const digest = await pendingDigest(deps.db, input.orgId, input.personId, q.now);
       if (cards.length === 0 && digest.lines.length === 0 && digest.heldPushes === 0) return [];
@@ -467,12 +520,14 @@ export async function runBlockAct(
       // (docs/adr/doug-0204-notice-gatekeeper.md §5).
       await noticeNotNow(deps.db, userId, orgId, artifactId);
     } else if (row.kind === LESS_KIND || row.kind === KEEP_KIND) {
-      // "Menos disso" (its category to the day's summary) and the answers to the gatekeeper's one question.
+      // "Menos disso" (its category to the day's summary, recorded as `less` on the card it was pressed on) and the
+      // answers to the gatekeeper's one question (`kept` or `less` on the category's latest notices).
       const category = row.payload.category;
       if (!isGateCategory(category)) throw new ValidationError("Unknown notice category");
-      if (row.kind === LESS_KIND) await lowerCategory(deps.db, userId, orgId, category);
-      else await keepCategory(deps.db, userId, orgId, category);
-      await noticeNotNow(deps.db, userId, orgId, artifactId);
+      if (row.kind === LESS_KIND) {
+        await lowerCategory(deps.db, userId, orgId, category);
+        await noticeReacted(deps.db, userId, orgId, artifactId, "less");
+      } else await keepCategory(deps.db, userId, orgId, category);
     } else if (row.kind === "ask_agent" || row.kind === "propose_draft_message" || row.kind === "propose_action") {
       const text = typeof row.payload.text === "string" ? row.payload.text : "";
       const m = await replyToBlock(deps, userId, orgId, artifactId, { text });
@@ -540,7 +595,28 @@ export async function runBlockAct(
     throw error;
   }
   await markBlockActed(deps, userId, orgId, artifactId, a.version, act).catch(() => undefined);
+  // Any other button that ran is the person's reaction to a gated card (docs/adr/doug-0204-notice-gatekeeper.md §5).
+  if (!GATE_REPLIES.has(row.kind)) await noticeReacted(deps.db, userId, orgId, artifactId, "acted").catch(() => false);
   return { act, done: true, messageId };
+}
+
+/** Buttons whose reaction the gatekeeper already records as theirs ("Agora não", "Menos disso", the question's). */
+const GATE_REPLIES: ReadonlySet<string> = new Set(["skip_routine", "dismiss_proposal", LESS_KIND, KEEP_KIND]);
+
+/**
+ * The person pressed a card's "Abrir" (a place in the app or a link, which the apps open themselves): their reaction
+ * to it, when the gatekeeper let the card through (docs/adr/doug-0204-notice-gatekeeper.md §5). Only someone who may
+ * read the card. Whether a gated card was the one opened.
+ */
+export async function blockOpened(
+  deps: SectorCardDeps,
+  userId: string,
+  orgId: string,
+  artifactId: string,
+): Promise<boolean> {
+  const a = await getArtifact(deps, { type: "person", userId }, orgId, artifactId);
+  if (a.kind !== "block") throw new NotFoundError("Block not found");
+  return noticeReacted(deps.db, userId, orgId, artifactId, "opened");
 }
 
 /**

@@ -193,6 +193,7 @@ import {
 } from "./logic";
 import { BubbleHeadContext, lookRows, RowPartContext, useRhythm, useRowLook } from "./look";
 import { MessageSpokenContext, MessageText, NO_SPOKEN_MENU } from "./MessageText";
+import { NoticeUncertainLine } from "./NoticeUncertainLine";
 import { ProofLine } from "./ProofLine";
 import { PickContext } from "./pick-context";
 import { QuoteAbove, QuotePlate } from "./QuoteLine";
@@ -1299,6 +1300,7 @@ function RowBody({
             {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
             {isAgent ? <HiddenInstructionsLine message={m} /> : null}
             {isAgent ? <HouseAwayLine message={m} /> : null}
+            {isAgent ? <NoticeUncertainLine message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
             {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}

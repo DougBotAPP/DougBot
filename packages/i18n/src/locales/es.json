@@ -28978,6 +28978,7 @@
     "on": "Activado",
     "failed": "No se pudo guardar. Inténtalo de nuevo.",
     "loadFailed": "No se pudieron cargar tus opciones ahora.",
+    "uncertain": "Puede que el aviso de esto en el móvil no haya llegado.",
     "category": {
       "waiting": {
         "title": "Te esperan",
@@ -29022,7 +29023,22 @@
       "endShort": "Termina",
       "to": "a",
       "perDay": "Avisos por día",
-      "perDayHelp": "Cuántas veces al día un agente puede llamarte sin que lo pidas. El resto va al resumen del día. Los recordatorios que pediste no cuentan."
+      "perDayHelp": "Cuántas veces al día un agente puede llamarte sin que lo pidas. El resto va al resumen del día. Los recordatorios que pediste no cuentan.",
+      "lessTitle": "Solo en el resumen del día",
+      "lessHelp": "Tipos de avisos que enviaste al resumen del día con «Menos de esto» o sin responder a la pregunta. Si recuperas uno, puede volver a llamarte.",
+      "lessStatus": "Solo en el resumen del día",
+      "restore": "Volver a avisar",
+      "kind": {
+        "check_in": "Preguntas que quedaron abiertas",
+        "sector_card": "Novedades de tus sectores",
+        "ronda": "Lo que los agentes ven en sus rondas",
+        "learned_offer": "Ofertas de hacer algo siempre",
+        "media": "GIFs después de las respuestas",
+        "proposal": "Sugerencias de qué hacer",
+        "team_watch": "Algo que frena al equipo",
+        "team_card": "Las tarjetas del equipo",
+        "routine_alert": "Alertas de rutinas de otras personas"
+      }
     }
   },
   "webPushAsk": {

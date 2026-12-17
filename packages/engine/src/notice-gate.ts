@@ -1,4 +1,5 @@
 import { and, type Database, desc, type Executor, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
+import { personLocale } from "./requester";
 
 /**
  * The notice gatekeeper (docs/adr/doug-0204-notice-gatekeeper.md): one arbiter per person for every notice they did
@@ -7,14 +8,17 @@ import { and, type Database, desc, type Executor, eq, inArray, rowsOf, schema, s
  * the quiet hours, a push's expiry), then what reads and writes the person's choices and the `unasked_notices` rows.
  */
 
-const { unaskedNotices, organizationMembers, organizationSettings, messages, notifications } = schema;
+const { unaskedNotices, organizationMembers, organizationSettings, messages, notifications, blockActions, routines } =
+  schema;
 
 export const GATE_OUTCOMES = ["silent", "digest", "now", "approval"] as const;
 export type GateOutcome = (typeof GATE_OUTCOMES)[number];
 
 /**
  * What can speak on its own. `digest` is the day's summary itself and `held_push` a push the quiet hours held: neither
- * can be lowered ("Menos disso" sends the others to the summary).
+ * can be lowered ("Menos disso" sends the others to the summary). `team_watch` (the right hand's word on what stops
+ * the team), `team_card` (its "Resumo do dia" and "Semana da equipe" cards) and `routine_alert` (what someone else's
+ * routine found) speak through their pushes (`gatePush`, `postFromLodi`).
  */
 export const GATE_CATEGORIES = [
   "check_in",
@@ -23,6 +27,9 @@ export const GATE_CATEGORIES = [
   "learned_offer",
   "media",
   "proposal",
+  "team_watch",
+  "team_card",
+  "routine_alert",
   "digest",
   "held_push",
 ] as const;
@@ -42,6 +49,13 @@ export type PerDay = (typeof PER_DAY_CHOICES)[number];
 export const UNANSWERED_STREAK = 3;
 /** How long the question waits for an answer before its category goes to the summary. */
 export const ASK_WAIT_MS = 24 * 3600_000;
+/**
+ * How long a question waits for the person to open their conversation with the agent it is about; after that, or
+ * when that agent is gone, it is asked in their conversation with the right hand.
+ */
+export const ASK_ROUTE_MS = 2 * 24 * 3600_000;
+/** A question never asked in this long is given up: its category goes to the summary, as if left unanswered. */
+export const ASK_PENDING_MS = 5 * 24 * 3600_000;
 /** The same item again within this is a duplicate. */
 export const DUPLICATE_WINDOW_MS = 24 * 3600_000;
 /** Kept for a summary that never comes (a workspace without the right hand's ronda) this long, then dropped. */
@@ -56,6 +70,13 @@ export const DIGEST_LINES = 8;
  * right now, and their workspace being held or suspended. A new one is a decision for the ADR.
  */
 export const CRITICAL_PUSH_KINDS: ReadonlySet<string> = new Set(["device.in_use", "org_standing"]);
+
+/**
+ * Where a message says it is a reminder the person set for themselves (§4): `meta.ownReminder` holds their id. Written
+ * only where a reminder routine a person created for themselves fires (`executeRoutineRun`), never by anything the
+ * server says on its own, so it alone rings through the quiet hours.
+ */
+export const OWN_REMINDER = "ownReminder";
 
 export interface AskState {
   /** `pending`: to ask in the next conversation opened with `agentId`; `asked`: waiting; `done`: answered. */
@@ -165,12 +186,19 @@ export function quietNow(prefs: Pick<GatePrefs, "quietStart" | "quietEnd">, zone
 
 /**
  * How long a push provider may keep a push (§4): never past the start of the person's next quiet hours, nor past the
- * notice's own validity, nor past a day. A push allowed during the quiet (a reminder, something critical) isn't
- * bound by it. 0: deliver now or never.
+ * notice's own validity, nor past a day. A push allowed during the quiet (`throughQuiet`: the person's own reminder,
+ * something critical) isn't bound by the quiet's start. 0: deliver now or never.
  */
-export function pushTtlSeconds(input: { now: Date; quiet: QuietNow; validUntil?: Date | null; max?: number }): number {
+export function pushTtlSeconds(input: {
+  now: Date;
+  quiet: QuietNow;
+  validUntil?: Date | null;
+  max?: number;
+  throughQuiet?: boolean;
+}): number {
   const limits = [(input.max ?? PUSH_MAX_TTL_SECONDS) * 1000];
-  if (!input.quiet.quiet && input.quiet.startsAt) limits.push(input.quiet.startsAt.getTime() - input.now.getTime());
+  if (!input.throughQuiet && !input.quiet.quiet && input.quiet.startsAt)
+    limits.push(input.quiet.startsAt.getTime() - input.now.getTime());
   if (input.validUntil) limits.push(input.validUntil.getTime() - input.now.getTime());
   return Math.max(0, Math.floor(Math.min(...limits) / 1000));
 }
@@ -357,16 +385,42 @@ async function ringsOn(db: Executor, orgId: string, userId: string, day: string)
 }
 
 /**
- * The last `UNANSWERED_STREAK` notices of a category that went out, and whether each got a reaction: a press, or the
- * person writing in that conversation after it.
+ * Settles the person's questions (§5), in place: one asked and left a day unanswered, or one still waiting to be asked
+ * after `ASK_PENDING_MS`, sends its category to the summary. Whether anything changed.
+ */
+export function settleAsks(prefs: GatePrefs, now: Date): boolean {
+  let changed = false;
+  for (const category of LOWERABLE_CATEGORIES) {
+    const ask = prefs.ask[category];
+    if (!ask) continue;
+    const age = now.getTime() - Date.parse(ask.at);
+    const over = (ask.state === "asked" && age >= ASK_WAIT_MS) || (ask.state === "pending" && age >= ASK_PENDING_MS);
+    if (!over) continue;
+    if (!prefs.less.includes(category)) prefs.less.push(category);
+    prefs.ask[category] = { ...ask, state: "done", at: now.toISOString() };
+    changed = true;
+  }
+  return changed;
+}
+
+/**
+ * The last `UNANSWERED_STREAK` notices of a category that went out, and whether each got a reaction (§5): any press
+ * on it ("Agora não", "Menos disso", a card's own button or its "Abrir", `reaction`), a button of its cards that ran
+ * (`block_actions` done by the person), or the person writing in that conversation after it. Only none of these is
+ * "no reaction".
  */
 async function unansweredStreak(db: Executor, orgId: string, userId: string, category: GateCategory) {
   const rows = rowsOf<{ agent_id: string | null; reacted: boolean }>(
     await db.execute(sql`select n.agent_id,
-        (n.reaction is not null or exists (
-          select 1 from ${messages} m
-          where m.org_id = n.org_id and m.channel_id = n.channel_id and m.author_user_id = n.user_id
-            and m.created_at > n.created_at and m.deleted_at is null)) as reacted
+        (n.reaction is not null
+          or exists (
+            select 1 from ${messages} m
+            where m.org_id = n.org_id and m.channel_id = n.channel_id and m.author_user_id = n.user_id
+              and m.created_at > n.created_at and m.deleted_at is null)
+          or exists (
+            select 1 from ${blockActions} b
+            where b.org_id = n.org_id and b.done_by_user_id = n.user_id and b.done_at is not null
+              and (n.refs -> 'artifactIds') @> jsonb_build_array(b.artifact_id::text))) as reacted
       from ${unaskedNotices} n
       where n.org_id = ${orgId}::uuid and n.user_id = ${userId} and n.category = ${category}
         and n.outcome in ('now', 'approval') and n.status in ('delivered', 'uncertain')
@@ -394,14 +448,8 @@ export async function gateNotice(db: Executor, input: GateInput): Promise<GateDe
     const zone = await personZone(tx, input.orgId, input.userId);
     const day = zoneDay(zone, now);
     const quiet = quietNow(prefs, zone, now).quiet;
-    let changed = false;
-    const ask = prefs.ask[input.category];
-    // A question about this category nobody answered in a day: it goes to the summary (§5).
-    if (ask?.state === "asked" && now.getTime() - Date.parse(ask.at) >= ASK_WAIT_MS) {
-      if (!prefs.less.includes(input.category)) prefs.less.push(input.category);
-      prefs.ask[input.category] = { ...ask, state: "done", at: now.toISOString() };
-      changed = true;
-    }
+    // A question nobody answered in a day, or never asked in `ASK_PENDING_MS`: its category goes to the summary (§5).
+    let changed = settleAsks(prefs, now);
     const lowered = prefs.less.includes(input.category);
     const [seen] = rowsOf<{ dismissed: boolean; duplicate: boolean }>(
       await tx.execute(sql`select
@@ -513,43 +561,66 @@ export async function noticeOfMessage(db: Executor, orgId: string, userId: strin
   return row ?? null;
 }
 
+/** Where a message says its push wasn't confirmed by any device (§6): the apps show a discreet mark on it. */
+export const NOTICE_UNCERTAIN = "noticeUncertain";
+
 /**
- * Its push wasn't confirmed by the provider (§6): `uncertain`, and nothing else. The message stays in the chat as it
- * is; nothing is sent again or elsewhere.
+ * Its push wasn't confirmed by the provider (§6): `uncertain`, and the message that said it carries
+ * `meta.noticeUncertain`, which the apps show as a discreet mark. Nothing is sent again, nor elsewhere.
  */
 export async function noticeUncertain(db: Executor, id: string, now = new Date()): Promise<void> {
-  await db
+  const [row] = await db
     .update(unaskedNotices)
     .set({ status: "uncertain", settledAt: now })
-    .where(and(eq(unaskedNotices.id, id), eq(unaskedNotices.status, "delivered")));
+    .where(and(eq(unaskedNotices.id, id), eq(unaskedNotices.status, "delivered")))
+    .returning({ orgId: unaskedNotices.orgId, messageId: unaskedNotices.messageId });
+  if (!row?.messageId) return;
+  await db
+    .update(messages)
+    .set({ meta: sql`${messages.meta} || jsonb_build_object(${NOTICE_UNCERTAIN}::text, true)` })
+    .where(and(eq(messages.orgId, row.orgId), eq(messages.id, row.messageId)));
 }
 
 // ── Reactions ────────────────────────────────────────────────────────────────
 
 /**
- * "Agora não" on a card the gatekeeper let through: that item only (§5). Its key is silent from then on. Returns
- * whether a gated notice carried the card.
+ * How the person reacted to a gated card (§5, §6): `not_now` ("Agora não": that item only, its key silent from then
+ * on), `less` ("Menos disso" on it), `acted` (any other button of the card ran), `opened` (its "Abrir"). A press after
+ * "Agora não" or "Menos disso" never takes their place; `not_now` always wins. Returns whether a gated notice carried
+ * the card.
  */
-export async function noticeNotNow(
+export type NoticeReaction = "not_now" | "less" | "acted" | "opened";
+
+export async function noticeReacted(
   db: Executor,
   userId: string,
   orgId: string,
   artifactId: string,
+  reaction: NoticeReaction,
   now = new Date(),
 ): Promise<boolean> {
   const rows = await db
     .update(unaskedNotices)
-    .set({ reaction: "not_now", reactedAt: now })
+    .set({ reaction, reactedAt: now })
     .where(
       and(
         eq(unaskedNotices.orgId, orgId),
         eq(unaskedNotices.userId, userId),
         sql`(${unaskedNotices.refs} -> 'artifactIds') @> jsonb_build_array(${artifactId}::text)`,
+        reaction === "not_now"
+          ? sql`true`
+          : reaction === "less"
+            ? sql`${unaskedNotices.reaction} is distinct from 'not_now'`
+            : sql`${unaskedNotices.reaction} is null`,
       ),
     )
     .returning({ id: unaskedNotices.id });
   return rows.length > 0;
 }
+
+/** "Agora não" on a card the gatekeeper let through: that item only (§5). */
+export const noticeNotNow = (db: Executor, userId: string, orgId: string, artifactId: string, now = new Date()) =>
+  noticeReacted(db, userId, orgId, artifactId, "not_now", now);
 
 /**
  * "Menos disso" (§5): the whole category goes to the summary for this person. Also the answer "só no resumo" to the
@@ -603,34 +674,65 @@ async function reactToLatest(
 
 // ── The quiet's end and the summary ──────────────────────────────────────────
 
+/** People whose held notices the sweep reads at once; it goes on, page after page, until it has read everyone. */
+export const SWEEP_PAGE = 500;
+
 /**
- * The workers' `noticeGate` tick (§4): every notice held by a person's quiet hours whose quiet is over is looked at
- * again. What stopped being true (`valid_until`; a held push whose notification was read, done or is gone) is
- * dropped, the rest is queued for the summary. Queued notices past their validity, or older than `QUEUED_KEPT_MS`,
- * are dropped. Never sends anything.
+ * One person's notices held by their quiet hours, looked at again once the quiet is over (§4): what stopped being true
+ * (`valid_until`; a held push whose notification was read, done or is gone) is dropped, the rest is queued for the
+ * summary. Nothing while the quiet goes on. Called by the sweep and by the summary itself, so what the night held is
+ * in the morning's summary whenever it is made.
  */
-export async function sweepNoticeGate(db: Database, now = new Date()): Promise<{ queued: number; dropped: number }> {
-  const held = rowsOf<{ org_id: string; user_id: string }>(
-    await db.execute(sql`select distinct org_id, user_id from ${unaskedNotices} where status = 'held' limit 500`),
-  );
+export async function releaseHeld(
+  db: Executor,
+  orgId: string,
+  userId: string,
+  now = new Date(),
+): Promise<{ queued: number; dropped: number }> {
+  const prefs = await readGatePrefs(db, orgId, userId);
+  const zone = await personZone(db, orgId, userId);
+  if (quietNow(prefs, zone, now).quiet) return { queued: 0, dropped: 0 };
+  const gone = await db.execute(sql`update ${unaskedNotices} n set status = 'dropped', settled_at = ${now}
+    where n.org_id = ${orgId}::uuid and n.user_id = ${userId} and n.status = 'held'
+      and ((n.valid_until is not null and n.valid_until <= ${now})
+        or (n.category = 'held_push' and not exists (
+          select 1 from ${notifications} x
+          where x.id::text = n.item_key and x.read_at is null and x.done_at is null)))
+    returning n.id`);
+  const kept = await db.execute(sql`update ${unaskedNotices} set status = 'queued'
+    where org_id = ${orgId}::uuid and user_id = ${userId} and status = 'held'
+    returning id`);
+  return { queued: rowsOf(kept).length, dropped: rowsOf(gone).length };
+}
+
+/**
+ * The workers' `noticeGate` tick (§4): every person with notices held by their quiet hours, in order and a page at a
+ * time so nobody is left out however many are still quiet, has them looked at again (`releaseHeld`). Queued notices
+ * past their validity, or older than `QUEUED_KEPT_MS`, are dropped. Never sends anything.
+ */
+export async function sweepNoticeGate(
+  db: Database,
+  now = new Date(),
+  pageSize = SWEEP_PAGE,
+): Promise<{ queued: number; dropped: number }> {
   let queued = 0;
   let dropped = 0;
-  for (const person of held) {
-    const prefs = await readGatePrefs(db, person.org_id, person.user_id);
-    const zone = await personZone(db, person.org_id, person.user_id);
-    if (quietNow(prefs, zone, now).quiet) continue;
-    const gone = await db.execute(sql`update ${unaskedNotices} n set status = 'dropped', settled_at = ${now}
-      where n.org_id = ${person.org_id}::uuid and n.user_id = ${person.user_id} and n.status = 'held'
-        and ((n.valid_until is not null and n.valid_until <= ${now})
-          or (n.category = 'held_push' and not exists (
-            select 1 from ${notifications} x
-            where x.id::text = n.item_key and x.read_at is null and x.done_at is null)))
-      returning n.id`);
-    dropped += rowsOf(gone).length;
-    const kept = await db.execute(sql`update ${unaskedNotices} set status = 'queued'
-      where org_id = ${person.org_id}::uuid and user_id = ${person.user_id} and status = 'held'
-      returning id`);
-    queued += rowsOf(kept).length;
+  let after: { org_id: string; user_id: string } | null = null;
+  for (;;) {
+    const page: { org_id: string; user_id: string }[] = rowsOf<{ org_id: string; user_id: string }>(
+      await db.execute(sql`select distinct org_id, user_id from ${unaskedNotices}
+        where status = 'held'
+          ${after ? sql`and (org_id, user_id) > (${after.org_id}::uuid, ${after.user_id})` : sql``}
+        order by org_id, user_id
+        limit ${pageSize}`),
+    );
+    for (const person of page) {
+      const done = await releaseHeld(db, person.org_id, person.user_id, now);
+      queued += done.queued;
+      dropped += done.dropped;
+    }
+    if (page.length < pageSize) break;
+    after = page[page.length - 1] ?? null;
   }
   const stale = await db.execute(sql`update ${unaskedNotices} set status = 'dropped', settled_at = ${now}
     where status = 'queued'
@@ -651,8 +753,12 @@ export interface Digest {
   heldPushes: number;
 }
 
-/** What waits for the person's summary in this workspace (§3): still true, queued, not yet said. */
+/**
+ * What waits for the person's summary in this workspace (§3): still true, queued, not yet said. What their quiet hours
+ * held is looked at first (`releaseHeld`), so it is here as soon as the quiet is over, not a tick later.
+ */
 export async function pendingDigest(db: Executor, orgId: string, userId: string, now = new Date()): Promise<Digest> {
+  await releaseHeld(db, orgId, userId, now);
   const rows = await db
     .select({
       id: unaskedNotices.id,
@@ -712,23 +818,65 @@ export async function markDigested(db: Executor, ids: readonly string[], now = n
 // ── Pushes ───────────────────────────────────────────────────────────────────
 
 export interface PushGate {
-  /** Not sent: the quiet hours hold it (and it is recorded). */
+  /** Not sent: the quiet hours hold it, or the gatekeeper kept it for the summary (either way it is recorded). */
   held: boolean;
   /** Seconds the provider may keep it. */
   ttlSeconds: number;
   /** The gated notice this push says, if any: its delivery is recorded there. */
   noticeId: string | null;
+  /** Held because the gatekeeper said no to an unasked kind (not the quiet hours). */
+  gated?: boolean;
+}
+
+/** The summary's line for a held push that says nothing of its own (an agent's proposals waiting carry no text). */
+const PUSH_LINES: Partial<Record<GateCategory, { pt: string; en: string }>> = {
+  proposal: { pt: "Sugestões de agentes esperando sua decisão", en: "Agents' suggestions waiting for your decision" },
+  team_watch: { pt: "Algo travando a equipe", en: "Something holding the team up" },
+  routine_alert: { pt: "Um alerta de rotina", en: "A routine's alert" },
+};
+
+/**
+ * The notification kinds nobody asked for that reach the person only as a push (§1, the inventory in the ADR), each
+ * with its category: an agent's proposal waiting on an admin (`proposal_waiting`, `dashboard_proposal`), the right
+ * hand's word on what stops the team (`team_watch`), what a routine someone else created found (`routine_alert`).
+ */
+export async function unaskedPushCategory(
+  db: Executor,
+  row: { orgId: string; userId: string; kind: string; source: unknown },
+): Promise<GateCategory | null> {
+  if (row.kind === "proposal_waiting" || row.kind === "dashboard_proposal") return "proposal";
+  if (row.kind === "team_watch") return "team_watch";
+  if (row.kind === "routine_alert") {
+    const routineId = (row.source as { routineId?: unknown } | null)?.routineId;
+    if (typeof routineId !== "string" || !routineId) return null;
+    const [routine] = await db
+      .select({ creator: routines.createdByUserId })
+      .from(routines)
+      .where(and(eq(routines.orgId, row.orgId), sql`${routines.id}::text = ${routineId}`));
+    return routine && routine.creator !== row.userId ? "routine_alert" : null;
+  }
+  return null;
 }
 
 /**
  * Whether a notification's push goes now (§4), and for how long a provider may keep it. During the quiet hours only
  * the person's own reminders and `CRITICAL_PUSH_KINDS` ring; anything else is recorded as a `held_push` (its
- * notification stays in the inbox and the summary counts it) and never sent later. Outside them, the expiry ends
- * before the next quiet starts and before the gated notice it says stops being true.
+ * notification stays in the inbox and the summary counts it) and never sent later. Outside them, an unasked kind
+ * (`unaskedPushCategory`) asks the gatekeeper like any notice, once per version of its row (a retry finds the same
+ * decision); what goes expires before the next quiet starts (unless it may ring through it) and before the gated
+ * notice it says stops being true.
  */
 export async function gatePush(
   db: Database,
-  row: { id: string; orgId: string; userId: string; kind: string; source: unknown; latest: unknown },
+  row: {
+    id: string;
+    orgId: string;
+    userId: string;
+    kind: string;
+    source: unknown;
+    latest: unknown;
+    count?: number;
+  },
   options: { reminder: boolean; now?: Date },
 ): Promise<PushGate> {
   const now = options.now ?? new Date();
@@ -736,7 +884,7 @@ export async function gatePush(
   const zone = await personZone(db, row.orgId, row.userId);
   const quiet = quietNow(prefs, zone, now);
   const messageId = (row.source as { messageId?: unknown } | null)?.messageId;
-  const notice =
+  let notice =
     typeof messageId === "string" && messageId ? await noticeOfMessage(db, row.orgId, row.userId, messageId) : null;
   const exempt = options.reminder || CRITICAL_PUSH_KINDS.has(row.kind) || notice?.critical === true;
   if (quiet.quiet && !exempt) {
@@ -772,9 +920,49 @@ export async function gatePush(
     }
     return { held: true, ttlSeconds: 0, noticeId: notice?.id ?? null };
   }
+  const category = exempt ? null : await unaskedPushCategory(db, row);
+  if (category) {
+    const key = `push:${row.id}:${row.count ?? 1}`;
+    const [decided] = await db
+      .select()
+      .from(unaskedNotices)
+      .where(
+        and(
+          eq(unaskedNotices.orgId, row.orgId),
+          eq(unaskedNotices.userId, row.userId),
+          eq(unaskedNotices.category, category),
+          eq(unaskedNotices.itemKey, key),
+        ),
+      )
+      .orderBy(desc(unaskedNotices.createdAt))
+      .limit(1);
+    if (decided) {
+      if (decided.outcome !== "now") return { held: true, gated: true, ttlSeconds: 0, noticeId: decided.id };
+      notice = decided;
+    } else {
+      const latest = (row.latest ?? {}) as { title?: unknown; text?: unknown };
+      const said = [latest.title, latest.text].filter((v): v is string => typeof v === "string" && !!v).join(": ");
+      const pt = (await personLocale(db, row.userId)).toLowerCase().startsWith("pt");
+      const line = said || PUSH_LINES[category]?.[pt ? "pt" : "en"] || "";
+      const gate = await gateNotice(db, {
+        orgId: row.orgId,
+        userId: row.userId,
+        source: `push:${row.kind}`.slice(0, 80),
+        category,
+        key,
+        wanted: "now",
+        rings: true,
+        summary: line,
+        now,
+      });
+      if (gate.outcome !== "now") return { held: true, gated: true, ttlSeconds: 0, noticeId: gate.id };
+      const [made] = await db.select().from(unaskedNotices).where(eq(unaskedNotices.id, gate.id));
+      notice = made ?? null;
+    }
+  }
   return {
     held: false,
-    ttlSeconds: pushTtlSeconds({ now, quiet, validUntil: notice?.validUntil ?? null }),
+    ttlSeconds: pushTtlSeconds({ now, quiet, validUntil: notice?.validUntil ?? null, throughQuiet: exempt }),
     noticeId: notice?.id ?? null,
   };
 }

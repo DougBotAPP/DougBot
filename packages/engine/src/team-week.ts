@@ -1329,6 +1329,9 @@ export async function postTeamWeek(
     body: (locale) => pushStrings(locale)[period === "day" ? "teamDayReady" : week],
     meta: { actionCard: card },
     push: built.push,
+    // The card is the right hand speaking on its own: it rings only as the notice gatekeeper allows (doug-0204).
+    // Counted on the card's own day: its slot is when it was due.
+    gate: { category: "team_card", key: `${period}:${slot.toISOString()}`, now: slot },
     posted,
     lodi,
   });

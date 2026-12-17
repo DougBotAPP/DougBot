@@ -25,6 +25,7 @@ import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
+import { personZone, quietNow, readGatePrefs } from "./notice-gate";
 import { noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
 import { enqueuePush } from "./push";
@@ -1397,7 +1398,8 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 /**
  * Snoozed notifications whose time came (worker, every 30 s): back in the inbox on top and unread, as "Volto a avisar"
  * promised, so they reach the person as a new one does (the island and its sound, the desktop banner, one more push
- * keyed by this wake). An approval the person may no longer decide stays out.
+ * keyed by this wake). An approval the person may no longer decide stays out. One due inside the person's quiet hours
+ * waits for their end (doug-0204 §4). Returns how many woke.
  */
 export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<number> {
   const now = nowOf(deps);
@@ -1408,7 +1410,20 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
     .where(and(lte(notifications.snoozedUntil, now), isNull(notifications.doneAt)))
     .returning();
   const users = new Map<string, string>();
+  let woken = 0;
   for (const woke of rows) {
+    // The person's own "Volto a avisar" keeps their quiet hours: due inside them, it wakes as they end, as a notice
+    // that rings (docs/adr/doug-0204-notice-gatekeeper.md §4), never silenced nor left to the summary.
+    const quiet = quietNow(
+      await readGatePrefs(deps.db, woke.orgId, woke.userId),
+      await personZone(deps.db, woke.orgId, woke.userId),
+      now,
+    );
+    if (quiet.quiet && quiet.endsAt) {
+      await deps.db.update(notifications).set({ snoozedUntil: quiet.endsAt }).where(eq(notifications.id, woke.id));
+      continue;
+    }
+    woken++;
     users.set(`${woke.orgId}:${woke.userId}`, woke.orgId);
     if (woke.kind === "approval") {
       const [still] = await deps.db
@@ -1427,7 +1442,7 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
     await enqueuePush(deps.db, r, now, prefs, `push.send:${r.id}:woke:${now.getTime()}`).catch(() => false);
   }
   for (const [key, orgId] of users) await publishCounts(deps, orgId, key.slice(orgId.length + 1));
-  return rows.length;
+  return woken;
 }
 
 /** A read row unread again, unless a newer unread row of its group holds the group's one open slot. */

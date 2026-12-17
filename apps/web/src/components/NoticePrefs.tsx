@@ -1,7 +1,9 @@
 import {
   type NoticeCategory,
   type NoticeGate,
+  type NoticeGateCategory,
   useNoticePrefs,
+  useRestoreNotices,
   useSetNoticeGate,
   useSetNoticePref,
 } from "@dougbot/client";
@@ -98,7 +100,7 @@ export function NoticePrefsSection() {
         <OpenOnPhoneDialog open={phoneCode} onClose={() => setPhoneCode(false)} />
       </Card>
 
-      {prefs.data?.gate && <NoticeGateCard gate={prefs.data.gate} />}
+      {prefs.data?.gate && <NoticeGateCard gate={prefs.data.gate} less={prefs.data.less ?? []} />}
 
       <Card aria-labelledby="notice-what">
         <CardHeader id="notice-what" icon="preference" title={t("noticePrefs.whatTitle")} />
@@ -142,11 +144,12 @@ const PER_DAY = ["1", "2", "3"] as const;
  * "Não incomodar" and "Avisos por dia" (docs/adr/doug-0204-notice-gatekeeper.md): what reaches the person without
  * their asking. Every change saves at once and goes back if the server refuses.
  */
-function NoticeGateCard({ gate }: { gate: NoticeGate }) {
+function NoticeGateCard({ gate, less }: { gate: NoticeGate; less: NoticeGateCategory[] }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const set = useSetNoticeGate(org.id);
+  const restore = useRestoreNotices(org.id);
   const save = (change: Partial<NoticeGate>) =>
     set.mutate(change, { onError: () => toast.show(t("noticePrefs.failed"), "error") });
   return (
@@ -189,6 +192,25 @@ function NoticeGateCard({ gate }: { gate: NoticeGate }) {
             />
           }
         />
+        {less.map((category) => (
+          <PrefRow
+            key={category}
+            id={`notice-less-${category}`}
+            icon="list"
+            label={t(`noticePrefs.gate.kind.${category}`)}
+            status={t("noticePrefs.gate.lessStatus")}
+            control={
+              <Button
+                size="sm"
+                onClick={() =>
+                  restore.mutate(category, { onError: () => toast.show(t("noticePrefs.failed"), "error") })
+                }
+              >
+                {t("noticePrefs.gate.restore")}
+              </Button>
+            }
+          />
+        ))}
       </div>
     </Card>
   );

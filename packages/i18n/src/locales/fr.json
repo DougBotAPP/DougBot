@@ -29104,6 +29104,7 @@
     "on": "Activé",
     "failed": "Impossible d'enregistrer. Réessayez.",
     "loadFailed": "Impossible de charger vos choix pour le moment.",
+    "uncertain": "La notification de ce message n'est peut-être pas arrivée sur le téléphone.",
     "category": {
       "waiting": {
         "title": "Vous attend",
@@ -29148,7 +29149,22 @@
       "endShort": "Se termine",
       "to": "à",
       "perDay": "Alertes par jour",
-      "perDayHelp": "Combien de fois par jour un agent peut t'appeler sans que tu l'aies demandé. Le reste va dans le résumé du jour. Les rappels que tu as demandés ne comptent pas."
+      "perDayHelp": "Combien de fois par jour un agent peut t'appeler sans que tu l'aies demandé. Le reste va dans le résumé du jour. Les rappels que tu as demandés ne comptent pas.",
+      "lessTitle": "Seulement dans le résumé du jour",
+      "lessHelp": "Types d'avis que tu as envoyés au résumé du jour avec « Moins de ça », ou en laissant la question sans réponse. Rétablis-en un et il pourra de nouveau t'appeler.",
+      "lessStatus": "Seulement dans le résumé du jour",
+      "restore": "Me prévenir à nouveau",
+      "kind": {
+        "check_in": "Questions restées ouvertes",
+        "sector_card": "Nouvelles de tes secteurs",
+        "ronda": "Ce que les agents voient pendant leurs rondes",
+        "learned_offer": "Propositions de faire quelque chose régulièrement",
+        "media": "GIF après les réponses",
+        "proposal": "Suggestions de choses à faire",
+        "team_watch": "Quelque chose qui bloque l'équipe",
+        "team_card": "Les cartes de l'équipe",
+        "routine_alert": "Alertes des routines d'autres personnes"
+      }
     }
   },
   "webPushAsk": {

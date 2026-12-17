@@ -1,3 +1,5 @@
+import type { TFunction } from "i18next";
+
 /**
  * "Não incomodar" and "Avisos por dia" on both apps (docs/adr/doug-0204-notice-gatekeeper.md): what a person may
  * choose, and the quiet hours' clock moved a step at a time.
@@ -16,3 +18,12 @@ export function shiftClock(text: string, minutes: number): string {
   const next = (((now + minutes) % 1440) + 1440) % 1440;
   return `${String(Math.floor(next / 60)).padStart(2, "0")}:${String(next % 60).padStart(2, "0")}`;
 }
+
+/**
+ * The line under a message whose push the phone's provider didn't confirm (doug-0204 §6): marked on the message by
+ * the server, said quietly here and never sent again.
+ */
+export const noticeUncertainLine = (t: TFunction, meta: unknown): string | null =>
+  (meta as { noticeUncertain?: unknown } | null | undefined)?.noticeUncertain === true
+    ? t("noticePrefs.uncertain")
+    : null;

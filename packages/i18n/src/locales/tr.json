@@ -28225,6 +28225,7 @@
     "on": "Açık",
     "failed": "Kaydedilemedi. Tekrar deneyin.",
     "loadFailed": "Seçimleriniz şu an yüklenemedi.",
+    "uncertain": "Bunun telefon bildirimi ulaşmamış olabilir.",
     "category": {
       "waiting": {
         "title": "Sizi bekliyor",
@@ -28269,7 +28270,22 @@
       "endShort": "Biter",
       "to": "ile",
       "perDay": "Günlük bildirim",
-      "perDayHelp": "Bir ajanın sen istemeden günde kaç kez seni çağırabileceği. Gerisi günün özetine gider. İstediğin hatırlatıcılar sayılmaz."
+      "perDayHelp": "Bir ajanın sen istemeden günde kaç kez seni çağırabileceği. Gerisi günün özetine gider. İstediğin hatırlatıcılar sayılmaz.",
+      "lessTitle": "Yalnızca günün özetinde",
+      "lessHelp": "“Bundan daha az” ile ya da soruyu yanıtsız bırakarak günün özetine gönderdiğin bildirim türleri. Birini geri getirirsen seni yeniden çağırabilir.",
+      "lessStatus": "Yalnızca günün özetinde",
+      "restore": "Yine haber ver",
+      "kind": {
+        "check_in": "Açık kalan sorular",
+        "sector_card": "Alanlarından haberler",
+        "ronda": "Ajanların turlarında gördükleri",
+        "learned_offer": "Bir şeyi düzenli yapma teklifleri",
+        "media": "Yanıtlardan sonra GIF'ler",
+        "proposal": "Ne yapılacağına dair öneriler",
+        "team_watch": "Ekibi tutan bir şey",
+        "team_card": "Ekibin kartları",
+        "routine_alert": "Başkalarının rutinlerinden uyarılar"
+      }
     }
   },
   "webPushAsk": {

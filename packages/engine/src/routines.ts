@@ -71,6 +71,7 @@ import {
 } from "./mail/watches";
 import { getOrgSettings } from "./management";
 import { getMessage, insertMessageWithRuns, messageView, replyExcerpt } from "./messages";
+import { OWN_REMINDER } from "./notice-gate";
 import { resolveRoutinePaused } from "./notification-producers";
 import {
   deliverOnceExact,
@@ -2820,6 +2821,9 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
             routineRunId: run.id,
             routine: { id: routine.id, name: routine.name, runId: run.id },
             reminder: true,
+            // A reminder the person set for themselves rings through their quiet hours: this path alone writes it
+            // (docs/adr/doug-0204-notice-gatekeeper.md §4).
+            ...(who === creator ? { [OWN_REMINDER]: who } : {}),
           },
         },
         { startRuns: false },

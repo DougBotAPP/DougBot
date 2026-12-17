@@ -5,7 +5,9 @@ import {
   agendaDay,
   createBlockToolSource,
   createWhatsAppAccount,
+  DEFERRED_BRIEF_JOB,
   dayBounds,
+  deliverDeferredBrief,
   deliverSectorCards,
   ensureRightHand,
   eventsOfAnswer,
@@ -253,6 +255,24 @@ describe("the right hand's sector cards (docs/adr/doug-0020-doug-sector-cards.md
     // The same slot again, or the next one: nothing new, nothing posted.
     expect(await deliverSectorCards(w.deps, { ...input, opening: true })).toEqual([]);
     expect(await deliverSectorCards(w.deps, { ...input, opening: false })).toEqual([]);
+  });
+
+  test("an opening inside the person's quiet hours leaves the day's brief to their end, then makes it", async () => {
+    const w = await workspace();
+    await f.db
+      .update(schema.organizationMembers)
+      .set({ timezone: "UTC" })
+      .where(eq(schema.organizationMembers.userId, f.owner.id));
+    await setGateSettings(f.db, f.org.id, f.owner.id, { quietStart: "22:00", quietEnd: "12:00" });
+    const since = new Date(NOW.getTime() - 3_600_000);
+    const input = { orgId: f.org.id, agentId: w.hand, personId: f.owner.id, channelId: w.dm.id, since };
+    expect(await deliverSectorCards(w.deps, { ...input, opening: true })).toEqual([]);
+    const [job] = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, DEFERRED_BRIEF_JOB));
+    expect(job?.nextAttemptAt.toISOString()).toBe("2026-11-19T12:01:00.000Z");
+    const later = { ...w.deps, now: () => new Date("2026-11-19T12:01:00Z") };
+    expect(await deliverDeferredBrief(later, f.org.id, job?.payload ?? {})).toEqual(["whatsapp", "calendar"]);
+    // Said once: the next ronda's opening has nothing more to brief.
+    expect(await deliverSectorCards(later, { ...input, opening: true })).toEqual([]);
   });
 
   test("during the day: a lead that arrived brings its card, one card per thing, within the person's interruptions", async () => {

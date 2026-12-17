@@ -27652,6 +27652,7 @@ export const enRest = {
     on: "On",
     failed: "Couldn't save that. Try again.",
     loadFailed: "Couldn't load your choices right now.",
+    uncertain: "The phone notification for this may not have arrived.",
     gate: {
       title: "When to interrupt you",
       quiet: "Do not disturb",
@@ -27665,6 +27666,22 @@ export const enRest = {
       perDay: "Interruptions a day",
       perDayHelp:
         "How many times a day an agent may call you without you asking. The rest goes to the day's summary. Reminders you asked for don't count.",
+      lessTitle: "Only in the day's summary",
+      lessHelp:
+        "Kinds of notices you sent to the day's summary with “Less of this”, or by leaving the question unanswered. Bring one back and it can call you again.",
+      lessStatus: "Only in the day's summary",
+      restore: "Notify me again",
+      kind: {
+        check_in: "Questions left open",
+        sector_card: "News from your sectors",
+        ronda: "What agents see on their rounds",
+        learned_offer: "Offers to make something recurring",
+        media: "GIFs after answers",
+        proposal: "Suggestions of what to do",
+        team_watch: "Something holding the team up",
+        team_card: "The team's cards",
+        routine_alert: "Alerts from other people's routines",
+      },
     },
     category: {
       waiting: {

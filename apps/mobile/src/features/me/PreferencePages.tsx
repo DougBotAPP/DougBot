@@ -1,11 +1,13 @@
 import {
   type NoticeCategory,
   type NoticeGate,
+  type NoticeGateCategory,
   type StartPage as StartPageId,
   useApi,
   useChannels,
   useDms,
   useNoticePrefs,
+  useRestoreNotices,
   useSetAgentStyle,
   useSetNoticeGate,
   useSetNoticePref,
@@ -158,7 +160,7 @@ export function NotificationsPage() {
         <RetryLine onRetry={() => void prefs.refetch()} />
       ) : prefs.data && prefs.data.categories.length > 0 ? (
         <>
-          {prefs.data.gate && <NoticeGateGroups gate={prefs.data.gate} />}
+          {prefs.data.gate && <NoticeGateGroups gate={prefs.data.gate} less={prefs.data.less ?? []} />}
           <GroupedHeader
             hint={{
               name: t("common.about", { label: t("noticePrefs.whatTitle") }),
@@ -200,11 +202,12 @@ export function NotificationsPage() {
  * groups: the quiet hours' start and end move by half an hour, the day's interruptions are 1, 2 or 3. Each change saves
  * at once and goes back if the server refuses.
  */
-function NoticeGateGroups({ gate }: { gate: NoticeGate }) {
+function NoticeGateGroups({ gate, less }: { gate: NoticeGate; less: NoticeGateCategory[] }) {
   const { t } = useTranslation();
   const toast = useToast();
   const { orgId } = useOrg();
   const set = useSetNoticeGate(orgId);
+  const restore = useRestoreNotices(orgId);
   const save = (change: Partial<NoticeGate>) =>
     set.mutate(change, { onError: () => toast({ title: t("noticePrefs.failed"), icon: "x" }) });
   const clock = (key: "quietStart" | "quietEnd", label: string) => (
@@ -253,6 +256,36 @@ function NoticeGateGroups({ gate }: { gate: NoticeGate }) {
         value={String(gate.perDay)}
         onChange={(key) => save({ perDay: Number(key) as NoticeGate["perDay"] })}
       />
+      {less.length > 0 ? (
+        <>
+          <GroupedHeader
+            hint={{
+              name: t("common.about", { label: t("noticePrefs.gate.lessTitle") }),
+              text: t("noticePrefs.gate.lessHelp"),
+            }}
+          >
+            {t("noticePrefs.gate.lessTitle")}
+          </GroupedHeader>
+          <GroupedList>
+            {less.map((category) => (
+              <GroupedRow
+                key={category}
+                label={t(`noticePrefs.gate.kind.${category}`)}
+                buttons={[
+                  {
+                    icon: "bell",
+                    label: t("noticePrefs.gate.restore"),
+                    onPress: () =>
+                      restore.mutate(category, {
+                        onError: () => toast({ title: t("noticePrefs.failed"), icon: "x" }),
+                      }),
+                  },
+                ]}
+              />
+            ))}
+          </GroupedList>
+        </>
+      ) : null}
     </>
   );
 }

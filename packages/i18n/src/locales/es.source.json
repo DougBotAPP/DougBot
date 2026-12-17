@@ -68615,6 +68615,9 @@
   "noticePrefs.loadFailed": {
     "value": "Couldn't load your choices right now."
   },
+  "noticePrefs.uncertain": {
+    "value": "The phone notification for this may not have arrived."
+  },
   "noticePrefs.gate.title": {
     "value": "When to interrupt you"
   },
@@ -68644,6 +68647,45 @@
   },
   "noticePrefs.gate.perDayHelp": {
     "value": "How many times a day an agent may call you without you asking. The rest goes to the day's summary. Reminders you asked for don't count."
+  },
+  "noticePrefs.gate.lessTitle": {
+    "value": "Only in the day's summary"
+  },
+  "noticePrefs.gate.lessHelp": {
+    "value": "Kinds of notices you sent to the day's summary with “Less of this”, or by leaving the question unanswered. Bring one back and it can call you again."
+  },
+  "noticePrefs.gate.lessStatus": {
+    "value": "Only in the day's summary"
+  },
+  "noticePrefs.gate.restore": {
+    "value": "Notify me again"
+  },
+  "noticePrefs.gate.kind.check_in": {
+    "value": "Questions left open"
+  },
+  "noticePrefs.gate.kind.sector_card": {
+    "value": "News from your sectors"
+  },
+  "noticePrefs.gate.kind.ronda": {
+    "value": "What agents see on their rounds"
+  },
+  "noticePrefs.gate.kind.learned_offer": {
+    "value": "Offers to make something recurring"
+  },
+  "noticePrefs.gate.kind.media": {
+    "value": "GIFs after answers"
+  },
+  "noticePrefs.gate.kind.proposal": {
+    "value": "Suggestions of what to do"
+  },
+  "noticePrefs.gate.kind.team_watch": {
+    "value": "Something holding the team up"
+  },
+  "noticePrefs.gate.kind.team_card": {
+    "value": "The team's cards"
+  },
+  "noticePrefs.gate.kind.routine_alert": {
+    "value": "Alerts from other people's routines"
   },
   "noticePrefs.category.waiting.title": {
     "value": "Waiting for you"

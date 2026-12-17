@@ -23,9 +23,10 @@ import {
 } from "./messages";
 import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } from "./no-ask";
 import { gateNotice, HELD_FOR_SUMMARY, noticeSaid } from "./notice-gate";
-import { LESS_ACT, lessAction } from "./notice-gate-ask";
+import { LESS_ACT, lessAction, lessLabel } from "./notice-gate-ask";
 import { notifyRoutineAlerts, type RoutineAlert } from "./notification-producers";
 import { runReadOutsideById } from "./outside";
+import { personLocale } from "./requester";
 import { isRightHandId } from "./right-hand";
 import { amendChecks, CHECKS_PROPERTY } from "./ronda-checks";
 import { cleanAlertCard, cleanAlertRef, ROUTINE_ALERT_REF_KINDS } from "./routine-alerts";
@@ -892,7 +893,10 @@ function artifactDepsOf(deps: HandOffDeps, db: Database): ArtifactDeps {
   };
 }
 
-function proposalBlockSpec(proposal: RoutineProposal): {
+function proposalBlockSpec(
+  proposal: RoutineProposal,
+  lang: "pt" | "en" = "pt",
+): {
   spec: { parts: Record<string, unknown>[] };
   kind:
     | "propose_calendar_event"
@@ -994,14 +998,21 @@ function proposalBlockSpec(proposal: RoutineProposal): {
       when: "!_acted.approve && !_acted.dismiss && !_acted.less",
       buttons: [
         { label: approveLabel, act: "approve", primary: true },
-        { label: "Agora não", act: "dismiss" },
-        // The notice gatekeeper's "Menos disso" (docs/adr/doug-0204-notice-gatekeeper.md §5).
-        { label: "Menos disso", act: LESS_ACT },
+        { label: lang === "pt" ? "Agora não" : "Not now", act: "dismiss" },
+        // The notice gatekeeper's "Menos disso" (docs/adr/doug-0204-notice-gatekeeper.md §5), in the person's words.
+        { label: lessLabel(lang), act: LESS_ACT },
       ],
     },
     { type: "note", when: "_acted.approve", text: approvedNote },
-    { type: "note", when: "_acted.dismiss", text: "Dispensado." },
-    { type: "note", when: `_acted.${LESS_ACT}`, text: "Combinado: sugestões assim, só no resumo do dia." },
+    { type: "note", when: "_acted.dismiss", text: lang === "pt" ? "Dispensado." : "Dismissed." },
+    {
+      type: "note",
+      when: `_acted.${LESS_ACT}`,
+      text:
+        lang === "pt"
+          ? "Combinado: sugestões assim, só no resumo do dia."
+          : "Okay: suggestions like this only in the day's summary.",
+    },
   );
   return { spec: { parts }, kind, payload };
 }
@@ -1021,6 +1032,9 @@ async function buildProposalArtifacts(
     .from(routines)
     .where(eq(routines.id, brief.routineId));
   const forUserId = routine?.creator ?? null;
+  // The gatekeeper's buttons in the person's language (the rest of the card is written in Portuguese).
+  const lang =
+    !forUserId || (await personLocale(ctx.db, forUserId)).toLowerCase().startsWith("pt") ? ("pt" as const) : "en";
   const artDeps = artifactDepsOf(deps, ctx.db);
   const actor = {
     type: "agent" as const,
@@ -1031,7 +1045,7 @@ async function buildProposalArtifacts(
   };
   const out: { id: string; version: number; title: string }[] = [];
   for (const proposal of proposals) {
-    const built = proposalBlockSpec(proposal);
+    const built = proposalBlockSpec(proposal, lang);
     // A proposal nobody asked for: the notice gatekeeper lets its card in, or it waits for the day's summary; one the
     // person dismissed never comes back (docs/adr/doug-0204-notice-gatekeeper.md).
     const gate = forUserId

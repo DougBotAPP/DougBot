@@ -28294,6 +28294,7 @@
     "on": "An",
     "failed": "Das konnte nicht gespeichert werden. Versuch es noch einmal.",
     "loadFailed": "Deine Auswahl konnte gerade nicht geladen werden.",
+    "uncertain": "Die Benachrichtigung dazu ist vielleicht nicht auf dem Handy angekommen.",
     "category": {
       "waiting": {
         "title": "Wartet auf dich",
@@ -28338,7 +28339,22 @@
       "endShort": "Endet",
       "to": "bis",
       "perDay": "Hinweise pro Tag",
-      "perDayHelp": "Wie oft am Tag ein Agent dich rufen darf, ohne dass du gefragt hast. Der Rest kommt in die Tageszusammenfassung. Erinnerungen, um die du gebeten hast, zählen nicht."
+      "perDayHelp": "Wie oft am Tag ein Agent dich rufen darf, ohne dass du gefragt hast. Der Rest kommt in die Tageszusammenfassung. Erinnerungen, um die du gebeten hast, zählen nicht.",
+      "lessTitle": "Nur in der Tageszusammenfassung",
+      "lessHelp": "Arten von Hinweisen, die du mit „Weniger davon“ oder mit einer unbeantworteten Frage in die Tageszusammenfassung geschickt hast. Holst du eine zurück, darf sie dich wieder rufen.",
+      "lessStatus": "Nur in der Tageszusammenfassung",
+      "restore": "Wieder benachrichtigen",
+      "kind": {
+        "check_in": "Offen gebliebene Fragen",
+        "sector_card": "Neues aus deinen Bereichen",
+        "ronda": "Was Agenten auf ihren Runden sehen",
+        "learned_offer": "Angebote, etwas regelmäßig zu machen",
+        "media": "GIFs nach Antworten",
+        "proposal": "Vorschläge, was zu tun ist",
+        "team_watch": "Etwas, das das Team aufhält",
+        "team_card": "Die Karten des Teams",
+        "routine_alert": "Warnungen aus Routinen anderer"
+      }
     }
   },
   "webPushAsk": {

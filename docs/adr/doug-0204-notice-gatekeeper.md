@@ -19,32 +19,51 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
    ask for goes through `gateNotice` before it is said, with its source, a category, the item's key, what the source
    thinks it deserves (`wanted`) and how long it stays true (`validUntil`). What does not go through it: an answer to
    someone who wrote, a reminder the person set, a routine the person created, an approval the person is waiting on
-   for a task of theirs. Their pushes still keep the quiet hours (§4), but for what is critical.
+   for a task of theirs. Their pushes still keep the quiet hours (§4), but for what is critical. Pushes of kinds nobody
+   asked for that are made outside a source of the table below (`unaskedPushCategory`: an agent's proposal waiting on
+   an admin, a team watch, an alert of someone else's routine) go through it in `gatePush`, once per notification and
+   count (`push:<id>:<count>`, so a retry of the job is the same notice).
 2. **Four ways out:** `silent` (never said), `digest` (said in the day's summary), `now` (said now, may ring) and
    `approval` (a card that waits in the conversation for the person's decision, ringing nothing). A source that can't
    tell (its judge failed, or it has no verdict) passes `wanted: null`, which is never `now`: it goes to the summary.
 3. **Limits.** One summary a day, and only when it has something to say: the right hand's brief at the ronda that opens
-   the day (`deliverSectorCards`) is that summary, and it now also lists what the gatekeeper kept for it. One
+   the day (`deliverSectorCards`) is that summary, and it now also lists what the gatekeeper kept for it. It always
+   comes after the person's quiet hours: an opening ronda inside them leaves the brief to the job `notice_gate.brief`
+   (`DEFERRED_BRIEF_JOB`), a minute after they end, whatever the hour. One
    interruption a day by default (`now` that rings); the person may choose two or three ("Avisos por dia"). Their own
    reminders are outside the count, and so is what is critical.
 4. **Quiet hours.** 22:00 to 08:00 in the person's time zone by default ("Não incomodar", editable, the same start and
    end turning it off). While quiet, only the person's own reminders and the critical alerts listed in code
-   (`CRITICAL_PUSH_KINDS`: someone using their device now, their workspace's standing) ring. A notice wanted `now`
-   during the quiet is `held`; when the quiet ends the workers' `noticeGate` tick looks at it again: what stopped being
-   true (`validUntil`) is dropped, the rest waits for the summary. Nothing is sent at 08:00 in a burst. A push held by
-   the quiet is not sent later either: it stays in the inbox, and the summary says how many came. Every push carries
-   an expiry (`PushMessage.ttlSeconds`, APNs `apns-expiration`, FCM `android.ttl`, Web Push `TTL`) that ends before the
-   next quiet starts and before the notice stops being true, so a phone offline overnight is never woken by it.
+   (`CRITICAL_PUSH_KINDS`: someone using their device now, their workspace's standing) ring. A reminder is the person's
+   own only when the message says so at its origin (`meta.ownReminder`, the person's id, written only by a reminder
+   routine the person made for themselves): `latest.reminder` is written by the server too (an agent's "still needs
+   you" nag) and never counts. A notice wanted `now` during the quiet is `held`; whoever reads it next looks at it
+   again (`releaseHeld`): the summary as it is built (`pendingDigest`), else the workers' `noticeGate` tick, which goes
+   through people in order a page at a time so the ones still quiet never keep the others waiting. What stopped being
+   true (`validUntil`) is dropped, the rest waits for the summary, so what is still true at the summary is said there.
+   Nothing is sent at 08:00 in a burst. A push held by the quiet is not sent later either: it stays in the inbox, and
+   the summary says how many came. The person's own "Volto a avisar" (a snoozed notification) that comes due inside
+   the quiet waits for its end and then rings as a notice. Every push carries an expiry (`PushMessage.ttlSeconds`, APNs
+   `apns-expiration`, FCM `android.ttl`, Web Push `TTL`) that ends before the notice stops being true and, for what may
+   not ring in the quiet, before the next quiet starts, so a phone offline overnight is never woken by it; what rings
+   through the quiet (the person's own reminder, the critical) is not cut at its start.
 5. **Learning from the reaction.** "Agora não" drops that item only: the same key is silent from then on. "Menos
-   disso", beside every "Agora não", sends the whole category to the summary. Three notices of a category in a row
-   with no reaction (no press, no answer from the person in that conversation) make the gatekeeper ask once, in the
-   next conversation the person opens with the agent that sent them: keep telling me, or only in the summary. Left
-   unanswered for a day, the category goes to the summary.
+   disso", beside every "Agora não", sends the whole category to the summary. Any press on a notice's card is a
+   reaction (its own buttons, recorded `acted`; opening what it points to, `opened`, through
+   `POST …/blocks/{artifactId}/opened`), and so is an answer from the person in that conversation; "Menos disso" and
+   the question's answers are recorded as `less` and `kept`. Three notices of a category in a row with no reaction make
+   the gatekeeper ask once, in the next conversation the person opens with the agent that sent them: keep telling me,
+   or only in the summary. Two devices opening it at once ask once (a lock per person). When that conversation is not
+   opened in two days (`ASK_ROUTE_MS`), or the agent is gone, the right hand asks in its own conversation, naming whose
+   notices they are. Left unanswered for a day, or never asked in five days (`ASK_PENDING_MS`), the category goes to
+   the summary. Configurações › Notificações (web) and Você › Notificações (phone) list what went to the summary, each
+   with "Voltar a avisar" (`PUT …/notification-prefs` with `restore`), which brings it back and is never asked again.
 6. **A record of every notice** (`unasked_notices`, one row each, made by `EXTRA_COLUMNS`): source, category, key, way
    out, reason, whether it rang, its status (`held`, `queued` for the summary, `delivered`, `digested`, `dropped`,
    `uncertain`) and the person's reaction, to measure it. When the push provider does not confirm the delivery of a
-   notice that rang, it is marked `uncertain` and stays in the chat as it is: it is neither sent again blindly nor
-   moved to another channel (the outbox does not retry it).
+   notice that rang, it is marked `uncertain`, and so is its message (`meta.noticeUncertain`): the chat shows one quiet
+   line under it, on the web and the phone, that the phone's notice may not have come. It is neither sent again blindly
+   nor moved to another channel (the outbox does not retry it).
 
 ## Inventory (who speaks on their own, and how each is gated)
 
@@ -57,7 +76,19 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
 | "Aprendi a fazer isso" routine offer (`announceLearned`) | `learned_offer` | `approval`, ringing nothing; the offer is left out when the gate says no |
 | A GIF after a reply (`agents.media`) | `media` | `now`, ringing nothing; never in a summary |
 | A routine report's proposals (`hand_off`) | `proposal` | `approval`; a dismissed one never comes back |
+| An agent's memory or skill proposal waiting on an admin (`proposal_waiting`), a dashboard proposal (`dashboard_proposal`) | `proposal` | `now`, in `gatePush` |
+| The team's watch (`team_watch`) | `team_watch` | `now`, in `gatePush` |
+| The team's day and week cards (`team-week.ts` through `postFromLodi`) | `team_card` | `now`; held for the summary, the card is posted quietly |
+| An alert of a routine someone else made (`routine_alert`) | `routine_alert` | `now`, in `gatePush` |
 | Pushes during the quiet hours (`deliverPush`) | `held_push` | held, counted in the next summary |
+
+What stays outside, and why: a person's "Pedir a um admin" (`change_request`, someone asked); the approvals waiting
+on the person (`approvals` digest, which rings nothing, and every request someone waits on: `join_request`,
+`admin_ask`, `whatsapp_needs_person`, a device's request, `secret_request`, an agent's question); the right hand's first
+task after the onboarding (the person is entering that conversation, nothing rings); a widget's alert (the person set
+it) and a failed widget (inbox only); the person's own work and routines (`run_failed`, `routine_*` of their own); the
+account's state to act on (`wallet_credits`, `usage_limit`, `ai_limit`, `plan_reset_unknown`); the welcome; and
+`CRITICAL_PUSH_KINDS`.
 
 A new source that speaks on its own calls `gateNotice` first. A new critical push kind is listed in
 `CRITICAL_PUSH_KINDS` with the reason.
@@ -65,8 +96,8 @@ A new source that speaks on its own calls `gateNotice` first. A new critical pus
 ## Consequences
 
 - With nothing set, a person gets at most one interruption and one summary a day, and nothing rings at night.
-- Configurações › Notificações (web) and Você › Notificações (phone) show "Não incomodar" and "Avisos por dia",
-  also in simple mode. The settings live per person and workspace in `organization_members.notice_gate`.
+- Configurações › Notificações (web) and Você › Notificações (phone) show "Não incomodar", "Avisos por dia" and what
+  went to the summary with "Voltar a avisar", also in simple mode. The settings live per person and workspace in `organization_members.notice_gate`.
 - A workspace without the right hand's rondas has no daily summary: what the gatekeeper keeps for it waits, and is
   dropped when it stops being true. The inbox keeps every notification either way.
 - WhatsApp and Telegram are not proactive channels here; they keep their own rules.
