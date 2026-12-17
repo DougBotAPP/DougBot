@@ -1481,7 +1481,11 @@ function isDarkGlowColor(v: unknown): boolean {
     const h = hexMatch[1];
     const [r, g, b] =
       h.length === 3
-        ? [parseInt(h[0]! + h[0]!, 16), parseInt(h[1]! + h[1]!, 16), parseInt(h[2]! + h[2]!, 16)]
+        ? [
+            parseInt(h.charAt(0) + h.charAt(0), 16),
+            parseInt(h.charAt(1) + h.charAt(1), 16),
+            parseInt(h.charAt(2) + h.charAt(2), 16),
+          ]
         : [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
     return r <= 0x3f && g <= 0x3f && b <= 0x3f;
   }

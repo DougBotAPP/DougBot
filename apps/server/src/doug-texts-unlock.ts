@@ -17,6 +17,7 @@ import {
   protectHouseMaterial,
   setDougTeamTexts,
   setDougTeamTrouble,
+  syncHouseAgentSkills,
 } from "@dougbot/engine";
 import type { Logger } from "./logger";
 
@@ -271,6 +272,12 @@ export function unlockDougTextsThroughRelay(o: {
       if (protectedNow.agents + protectedNow.skills > 0) o.log.info("house material kept by reference", protectedNow);
     } catch (error) {
       o.log.error("the Doug team opened, but rows made before weren't turned into references", { error });
+    }
+    try {
+      const synced = await syncHouseAgentSkills(o.db);
+      if (synced.created + synced.linked + synced.descriptions > 0) o.log.info("house agent skills synced", synced);
+    } catch (error) {
+      o.log.error("the Doug team opened, but house agent skills weren't synced", { error });
     }
   };
   /** Opens the texts with the key kept from before, if there is one and it opens this image's. */

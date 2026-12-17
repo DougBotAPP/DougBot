@@ -360,3 +360,146 @@ export async function protectHouseMaterial(db: Database) {
   if (skillsDone > 0) caches.orgResources.clear();
   return { agents: agentsDone, skills: skillsDone };
 }
+
+/**
+ * Syncs house skills for every active house-template agent (docs/adr/doug-0063-protected-house-material.md):
+ * creates missing org-wide house skill rows (unless previously deleted by the workspace), refreshes descriptions of
+ * existing `house_skill` rows from the roster, and links missing `agent_skills` rows (respecting `enabled: false`
+ * opt-outs and leaving custom workspace skills untouched). Idempotent.
+ */
+export async function syncHouseAgentSkills(
+  db: Database,
+): Promise<{ created: number; linked: number; descriptions: number }> {
+  if (!dougTeamTextsLoaded()) return { created: 0, linked: 0, descriptions: 0 };
+  const agentRows = await db
+    .select({
+      id: schema.agents.id,
+      orgId: schema.agents.orgId,
+      houseTemplate: schema.agents.houseTemplate,
+    })
+    .from(schema.agents)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.agents.orgId))
+    .where(
+      and(
+        isNotNull(schema.agents.houseTemplate),
+        isNull(schema.agents.archivedAt),
+        isNull(schema.agents.deletedAt),
+        isNull(schema.organizations.deletionDueAt),
+      ),
+    );
+  if (agentRows.length === 0) return { created: 0, linked: 0, descriptions: 0 };
+
+  const byOrg = new Map<string, typeof agentRows>();
+  for (const row of agentRows) {
+    const list = byOrg.get(row.orgId) ?? [];
+    list.push(row);
+    byOrg.set(row.orgId, list);
+  }
+
+  let created = 0;
+  let linked = 0;
+  let descriptions = 0;
+
+  for (const [orgId, orgAgents] of byOrg) {
+    const wanted = new Map<string, string[]>();
+    for (const agent of orgAgents) {
+      const tpl = dougAgent(agent.houseTemplate ?? "");
+      if (!tpl) continue;
+      for (const slug of tpl.skills) {
+        if (!dougSkillHere(slug) || !dougSkills().has(slug)) continue;
+        const ids = wanted.get(slug) ?? [];
+        ids.push(agent.id);
+        wanted.set(slug, ids);
+      }
+    }
+    if (wanted.size === 0) continue;
+
+    const existingRows = await db
+      .select({
+        id: schema.skills.id,
+        slug: schema.skills.slug,
+        houseSkill: schema.skills.houseSkill,
+        description: schema.skills.description,
+        deletedAt: schema.skills.deletedAt,
+      })
+      .from(schema.skills)
+      .where(
+        and(
+          eq(schema.skills.orgId, orgId),
+          isNull(schema.skills.ownerUserId),
+          inArray(schema.skills.slug, [...wanted.keys()]),
+        ),
+      );
+    const bySlug = new Map(existingRows.map((r) => [r.slug, r]));
+    const liveSkillIdBySlug = new Map<string, string>();
+    let orgChanged = false;
+
+    for (const slug of wanted.keys()) {
+      const house = dougSkills().get(slug);
+      if (!house) continue;
+      const existing = bySlug.get(slug);
+      if (!existing) {
+        const [inserted] = await db
+          .insert(schema.skills)
+          .values({
+            orgId,
+            slug,
+            name: slug,
+            description: house.description,
+            body: "",
+            houseSkill: slug,
+            metadata: house.metadata,
+            source: "manual",
+          })
+          .onConflictDoNothing()
+          .returning({ id: schema.skills.id });
+        if (inserted) {
+          created++;
+          orgChanged = true;
+          liveSkillIdBySlug.set(slug, inserted.id);
+        } else {
+          const [raced] = await db
+            .select({
+              id: schema.skills.id,
+              houseSkill: schema.skills.houseSkill,
+              deletedAt: schema.skills.deletedAt,
+            })
+            .from(schema.skills)
+            .where(
+              and(eq(schema.skills.orgId, orgId), eq(schema.skills.slug, slug), isNull(schema.skills.ownerUserId)),
+            );
+          if (raced && raced.deletedAt === null && raced.houseSkill === slug) liveSkillIdBySlug.set(slug, raced.id);
+        }
+        continue;
+      }
+      if (existing.deletedAt !== null || existing.houseSkill !== slug) continue;
+      if (existing.description !== house.description) {
+        await db
+          .update(schema.skills)
+          .set({ description: house.description, updatedAt: sql`now()` })
+          .where(eq(schema.skills.id, existing.id));
+        descriptions++;
+        orgChanged = true;
+      }
+      liveSkillIdBySlug.set(slug, existing.id);
+    }
+
+    const linkValues: { orgId: string; agentId: string; skillId: string; enabled: boolean }[] = [];
+    for (const [slug, agentIds] of wanted) {
+      const skillId = liveSkillIdBySlug.get(slug);
+      if (!skillId) continue;
+      for (const agentId of agentIds) linkValues.push({ orgId, agentId, skillId, enabled: true });
+    }
+    if (linkValues.length > 0) {
+      const insertedLinks = await db
+        .insert(schema.agentSkills)
+        .values(linkValues)
+        .onConflictDoNothing()
+        .returning({ skillId: schema.agentSkills.skillId });
+      linked += insertedLinks.length;
+    }
+    if (orgChanged) caches.orgResources.delete(`${orgId}:houseSkills`);
+  }
+
+  return { created, linked, descriptions };
+}
