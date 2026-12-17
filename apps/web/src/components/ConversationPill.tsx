@@ -1,6 +1,7 @@
 import type { ConversationSession, LateReply, Message } from "@dougbot/client";
 import {
   ApiError,
+  earlierSessionsOf,
   sessionOfRun,
   sessionTitle,
   useApi,
@@ -185,10 +186,11 @@ export function SessionsDialog({
   const { org } = useOrg();
   const sessions = useSessions(org.id, channelId);
   const bots = useBotsUsage(org.id, channelId);
-  const earlier = (sessions.data ?? []).filter((s) => !s.current);
+  const allEarlier = (sessions.data ?? []).filter((s) => !s.current);
+  const earlier = earlierSessionsOf(sessions.data ?? []);
   const [chosen, setPicked] = useState<ConversationSession | null>(null);
   const home = open ? sessionOfRun(sessions.data ?? [], open.runId) : null;
-  const opened = home ? (earlier.find((s) => s.id === home.id) ?? null) : null;
+  const opened = home ? (allEarlier.find((s) => s.id === home.id) ?? null) : null;
   const picked = chosen ?? opened;
   return (
     <Dialog
@@ -224,19 +226,22 @@ export function SessionsDialog({
             <p className="vd-muted">{t("places.session.none")}</p>
           ) : (
             <ul className="vd-sessions">
-              {earlier.map((s) => (
-                <li key={s.id ?? "first"}>
-                  <button type="button" className="vd-sessions__row" onClick={() => setPicked(s)}>
-                    <span className="vd-sessions__title">{sessionTitle(s) ?? t("places.session.untitled")}</span>
-                    <span className="vd-sessions__meta">
-                      {when(s.startedAt, i18n.language)} · {t("places.session.messages", { count: s.messages })}
-                    </span>
-                    {s.summary?.status === "done" && s.summary.text && (
-                      <span className="vd-sessions__summary">{s.summary.text}</span>
-                    )}
-                  </button>
-                </li>
-              ))}
+              {earlier.map((s) => {
+                const title = sessionTitle(s) ?? t("places.session.untitled");
+                return (
+                  <li key={s.id ?? "first"}>
+                    <button type="button" className="vd-sessions__row" title={title} onClick={() => setPicked(s)}>
+                      <span className="vd-sessions__title">{title}</span>
+                      <span className="vd-sessions__meta">
+                        {when(s.startedAt, i18n.language)} · {t("places.session.messages", { count: s.messages })}
+                      </span>
+                      {s.summary?.status === "done" && s.summary.text && (
+                        <span className="vd-sessions__summary">{s.summary.text}</span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </DialogBody>

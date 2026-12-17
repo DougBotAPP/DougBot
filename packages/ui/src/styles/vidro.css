@@ -924,7 +924,9 @@ html[data-theme] .channel__acts > .dm-side-toggle {
 .vd-sessions__row {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   width: 100%;
+  min-width: 0;
   padding: 10px 12px;
   border: 0;
   border-radius: 12px;
@@ -939,11 +941,22 @@ html[data-theme] .channel__acts > .dm-side-toggle {
   box-shadow: var(--vd-pill-shadow);
 }
 .vd-sessions__title {
+  min-width: 0;
   font-weight: 600;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .vd-sessions__meta {
+  min-width: 0;
   font-size: 12.5px;
+  line-height: 1.35;
   color: var(--vd-ink-3);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 /* 12px of room on each side inside the scroll (it would clip a tint reaching out), taken back by the margin: the
    rows' words stay where the dialog's other words are. */

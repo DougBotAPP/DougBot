@@ -197,5 +197,110 @@ describe("going back and forth between session tabs", () => {
     expect(current?.id).toBe(back?.id ?? "");
     expect(current?.spans).toEqual([]);
     expect(current?.messages).toBe(0);
+    expect(current?.ownMessages).toBe(0);
+  });
+
+  test("repeated empty switches collapse redundant 0-message continuations and count visible history", async () => {
+    f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const first = await say(
+      f.owner.id,
+      dm.id,
+      "Analisar o relatório financeiro trimestral completo e preparar resumo executivo para a diretoria",
+    );
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, first.id));
+    const followUp = await say(f.owner.id, dm.id, "Incluir comparativo de margem bruta por canal");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, followUp.id));
+
+    const second = await startSession(f.db, f.owner.id, f.org.id, dm.id);
+    await tick();
+    const other = await say(
+      f.owner.id,
+      dm.id,
+      "Revisar a apresentação comercial do novo produto com todos os cases de clientes enterprise",
+    );
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, other.id));
+
+    let a: string | null = null;
+    let b: string | null = second?.id ?? null;
+    for (let i = 0; i < 4; i++) {
+      const toA = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, a);
+      a = toA?.id ?? null;
+      await tick();
+      const toB = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, b);
+      b = toB?.id ?? null;
+      await tick();
+    }
+
+    const sessions = await listSessions(f.db, f.owner.id, f.org.id, dm.id);
+    // Only the current reopened session plus the two original non-empty sessions remain: no repeated empty reopenings.
+    expect(sessions).toHaveLength(3);
+    const current = sessions.find((s) => s.current);
+    expect(current?.id).toBe(b);
+    expect(current?.continuesId).toBe(second?.id ?? null);
+    expect(current?.ownMessages).toBe(0);
+    expect(current?.messages).toBe(1);
+    // Every listed session shows its visible history message count (matching sessionMessages), never misleading 0s.
+    for (const s of sessions) {
+      expect(s.messages).toBeGreaterThan(0);
+      const visible = await sessionMessages(f.db, f.owner.id, f.org.id, dm.id, s.id);
+      expect(s.messages).toBe(visible.length);
+    }
+  });
+
+  test("distinct non-empty branches from the same ancestor stay separate while empty switches collapse", async () => {
+    f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const root = await say(f.owner.id, dm.id, "Planejamento de lançamento Q4");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, root.id));
+
+    // Branch 1 from first session
+    const other = await startSession(f.db, f.owner.id, f.org.id, dm.id);
+    await tick();
+    const oRun = await say(f.owner.id, dm.id, "Assunto paralelo");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, oRun.id));
+
+    const branch1 = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, null);
+    await tick();
+    const b1Run = await say(f.owner.id, dm.id, "Ramo 1: foco em SEO orgânico");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, b1Run.id));
+
+    // Branch 2 from the same first session
+    const branch2 = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, null);
+    await tick();
+    const b2Run = await say(f.owner.id, dm.id, "Ramo 2: foco em mídia paga");
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, b2Run.id));
+
+    // Peek at Branch 1 and Branch 2 without writing, then switch back to the parallel session
+    const peek1 = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, branch1?.id ?? "");
+    await tick();
+    const peek2 = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, branch2?.id ?? "");
+    await tick();
+    const backOther = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, other?.id ?? "");
+    await tick();
+
+    const sessions = await listSessions(f.db, f.owner.id, f.org.id, dm.id);
+    const ids = sessions.map((s) => s.id);
+    // Empty peeks are collapsed out, while both distinct non-empty branches remain listed with full visible counts.
+    expect(ids).not.toContain(peek1?.id ?? "");
+    expect(ids).not.toContain(peek2?.id ?? "");
+    expect(ids).toContain(branch1?.id ?? "");
+    expect(ids).toContain(branch2?.id ?? "");
+    expect(sessions.find((s) => s.id === branch1?.id)).toMatchObject({
+      title: "Ramo 1: foco em SEO orgânico",
+      ownMessages: 1,
+      messages: 2,
+    });
+    expect(sessions.find((s) => s.id === branch2?.id)).toMatchObject({
+      title: "Ramo 2: foco em mídia paga",
+      ownMessages: 1,
+      messages: 2,
+    });
+    expect(sessions.find((s) => s.id === backOther?.id)).toMatchObject({
+      current: true,
+      continuesId: other?.id ?? null,
+      ownMessages: 0,
+      messages: 1,
+    });
   });
 });
