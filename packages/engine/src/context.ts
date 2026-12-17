@@ -63,7 +63,7 @@ import { relayedPersonMessage } from "./message-origin";
 import { postedBySql } from "./message-place";
 import { type Message, unreachedNote } from "./messages";
 import { missionBrief } from "./mission-brief";
-import { handoffGuidance, noticeForOthers, noticeText } from "./notices";
+import { handoffGuidance, noticeForOthers, noticeText, watchedFor } from "./notices";
 import { openRoutineAlerts } from "./notification-producers";
 import { onceRecipientOf } from "./once-tasks";
 import { openRequestsBlock, openRequestsOf } from "./open-requests";
@@ -1054,13 +1054,15 @@ export async function buildRunContext(
           triggerMessageId: run.triggerMessageId,
         }).catch(() => null)
       : null;
-  const speakerPerson = trigger.authorUserId ?? incidentAccountable;
+  // A notice the server wrote for a person (`portal_watch`): their team, time and language, though they wrote nothing.
+  const noticePerson = watchedFor(trigger.meta);
+  const speakerPerson = trigger.authorUserId ?? incidentAccountable ?? noticePerson;
 
   // One statement, two parts: what agents already did in this thread (or DM),
   // and this agent's own work in other conversations the requester is in.
   const requester = trigger.authorUserId;
   // Another agent's request made for a person: this agent's work with that person elsewhere counts too.
-  const workedFor = requester ?? samePerson?.personId ?? null;
+  const workedFor = requester ?? samePerson?.personId ?? noticePerson;
   // A quote reply ("why did the clone hang?"): what the run behind the quoted message did counts as here.
   const quoted = (trigger.meta?.replyTo as { messageId?: unknown } | undefined)?.messageId;
   const quotedId = typeof quoted === "string" ? quoted : null;
@@ -1082,11 +1084,11 @@ export async function buildRunContext(
   ] = await Promise.all([
     authorNames(db, history),
     getChannelMembersCached(db, run.orgId, run.channelId),
-    zoneOf(db, run.orgId, trigger.authorUserId),
+    zoneOf(db, run.orgId, trigger.authorUserId ?? noticePerson),
     // Who "# Your team" lists (below) depends on it: read with the rest, not one more round trip before the model call.
     options.team ? speakerFor(db, run.orgId, speakerPerson) : NO_PERSON,
     // No person reads the agents' DM: the asking agent words the answer for its person.
-    personNotes(db, run, trigger.authorUserId, { language: !background, style: !agentsDm }),
+    personNotes(db, run, trigger.authorUserId ?? noticePerson, { language: !background, style: !agentsDm }),
     originNotes(db, run.orgId, agent.id, run.channelId, history, trigger.authorUserId),
     (async () => {
       if (cachesEnabled()) {
@@ -1212,7 +1214,7 @@ export async function buildRunContext(
   const others = members.filter((m) => m.agentId && m.agentId !== agent.id);
   const here = new Set(others.map((m) => m.agentId as string));
   const teamRows = options.team ? await loadTeam(db, run.orgId) : [];
-  const teamPerson = requester ?? incidentAccountable;
+  const teamPerson = requester ?? incidentAccountable ?? noticePerson;
   // Who "# Your team" names (past TEAM_IN_PROMPT, only how many).
   const named = teammatesFor(teamRows, agent.id, teamPerson, here, talks);
   const listed = [

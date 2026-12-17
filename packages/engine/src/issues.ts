@@ -49,6 +49,7 @@ import { type IssueProjectRef, projectForTask, projectsById } from "./issue-proj
 import { type IssueWorkMeta, issueStartLine } from "./issue-work";
 import { fileIdsOf, getMessage, insertMessage, type MessageView, messageView, postPersonMessage } from "./messages";
 import { enqueueRunJob } from "./mission-runs";
+import type { Notice } from "./notices";
 import { notifyIssueChanged } from "./notification-producers";
 import { can, getMembership, requireActiveMembership } from "./organizations";
 import { membersWhoMaySql } from "./permissions";
@@ -2034,7 +2035,14 @@ export async function askAgentToImplement(
    * The task waits its turn when the agent is at its limit of work at once (`agents.task_limit`), as a mention does,
    * instead of starting beside it: a portal card's (docs/adr/doug-0104-portal-agent-queue.md).
    */
-  options: { queue?: boolean } = {},
+  options: {
+    queue?: boolean;
+    /**
+     * Nobody asked: the server starts it on its own (the client asked for a change at the portal). The start is a
+     * notice only the agent reads, never a line in the person's name, and the task's history says this actor did it.
+     */
+    automatic?: WorkActor;
+  } = {},
 ): Promise<IssueView> {
   const { db } = deps;
   if (!deps.pubsub) throw new Error("askAgentToImplement needs pub/sub");
@@ -2056,7 +2064,8 @@ export async function askAgentToImplement(
   const conversation = await conversationFor(db, issue, { type: "agent", agentId });
   await admitTaskAgents(db, orgId, conversation.channelId, { ids: [agentId] });
   const card: IssueWorkMeta = { issueId: issue.id, number: issue.number, title: issue.title, agentId };
-  const author: WorkActor = by ? { type: "agent", id: by.agentId } : { type: "person", id: userId };
+  const automatic = by ? undefined : options.automatic;
+  const author: WorkActor = by ? { type: "agent", id: by.agentId } : (automatic ?? { type: "person", id: userId });
   // The line is written in the language of the person it is for (`meta.bodyCode` words it again for each reader).
   const startLine = issueStartLine(await personLocale(db, userId), issue.number);
   const { start, runId } = await db.transaction(async (tx) => {
@@ -2066,15 +2075,28 @@ export async function askAgentToImplement(
       orgId,
       channelId: conversation.channelId,
       threadId: conversation.rootId,
-      author: by ? { type: "agent", agentId: by.agentId, runId: by.runId, hop: by.hop } : { type: "person", userId },
+      author: by
+        ? { type: "agent", agentId: by.agentId, runId: by.runId, hop: by.hop }
+        : automatic
+          ? { type: "agent", agentId, runId: null, hop: 0, stretchId: null }
+          : { type: "person", userId },
       body: startLine,
-      origin: by ? "agent" : "system",
+      origin: by || automatic ? "agent" : "system",
       meta: {
         issueId: issue.id,
         issueWorkStart: true,
         bodyCode: "issue_work_start",
         bodyParams: { number: issue.number },
         ...(by ? { agentNote: { runId: by.runId }, consultation: { id: consultationId } } : {}),
+        ...(automatic
+          ? {
+              notice: {
+                kind: "portal_watch",
+                text: startLine,
+                refs: { personId: userId, relayed: "1", issueId: issue.id },
+              } satisfies Notice,
+            }
+          : {}),
       },
     });
     const { run, steered } = options.queue
@@ -2134,7 +2156,7 @@ export async function askAgentToImplement(
       action: "issue.agent_asked",
       target: { type: "issue", id: issue.id },
       details: { agentId },
-      ...(by ? { runId: by.runId, onBehalfOfUserId: userId } : {}),
+      ...(by ? { runId: by.runId, onBehalfOfUserId: userId } : automatic ? { onBehalfOfUserId: userId } : {}),
     });
   });
   // Working in the thread it came from, the start line there already says it (ADR doug-0018).
