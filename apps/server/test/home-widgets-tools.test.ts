@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { eq, schema } from "@dougbot/db";
 import { createHomeWidgetToolSource } from "@dougbot/engine";
 import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
 
@@ -234,4 +235,117 @@ test("agent can set visual style and animation through patch and create, preserv
   });
   expect(conflict.isError).toBe(true);
   expect(conflict.content).toContain("spec ou patch");
+});
+
+test("skin agent keeps every valid accent (violet and all others) through tool result, view, API and snapshot; legacy amber stays amber", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", HOME_WIDGETS: "true" } });
+  const owner = browser(t);
+  await signUp(owner, "accent@example.com");
+  const { orgId, agentId, channelId } = await seedOrg(owner);
+  const ctx = {
+    db: t.db,
+    orgId,
+    agentId,
+    runId: "00000000-0000-4000-8000-000000000003",
+    channelId,
+    threadRootId: "",
+    triggerMessageId: "",
+  };
+  const source = createHomeWidgetToolSource({ db: t.db });
+  const tools = await source.tools(ctx);
+  const byName = new Map(tools.map((entry) => [entry.name, entry]));
+  const call = (name: string, input: Record<string, unknown>) => {
+    const found = byName.get(name);
+    if (!found) throw new Error(`missing tool ${name}`);
+    return found.execute(input, ctx);
+  };
+  const created = await call("create_home_widget", { template: "placar", title: "Cor do time", density: "detailed" });
+  expect(created.isError).toBeUndefined();
+  const widgetId = String((created.data as { widget: { id: string } }).widget.id);
+  // The exact bug measured on Windows 0.8.53: skin=agent + accent=violet was shown as blue.
+  const changed = await call("change_home_widget", {
+    widget_id: widgetId,
+    patch: { accent: "violet", skin: "agent", animation: { speed: "normal", preset: "pulse" } },
+  });
+  expect(changed.isError).toBeUndefined();
+  const changedView = (
+    changed.data as {
+      widget: {
+        specRev: number;
+        spec: { accent?: string; skin?: string; animation?: Record<string, unknown> };
+        state: Record<string, unknown>;
+      };
+    }
+  ).widget;
+  expect(changedView.specRev).toBe(2);
+  expect(changedView.spec.skin).toBe("agent");
+  expect(changedView.spec.accent).toBe("violet");
+  expect(changedView.spec.animation).toEqual({ preset: "pulse", speed: "normal" });
+  const apiView = (await (await owner(`/api/app/organizations/${orgId}/home-widgets/${widgetId}`)).json()) as {
+    widget: { spec: { accent?: string; skin?: string }; accent?: string };
+  };
+  expect(apiView.widget.spec.skin).toBe("agent");
+  expect(apiView.widget.spec.accent).toBe("violet");
+  const snap = (await (await owner(`/api/app/organizations/${orgId}/home-widgets/${widgetId}/snapshot`)).json()) as {
+    spec: { accent?: string; skin?: string };
+  };
+  expect(snap.spec.skin).toBe("agent");
+  expect(snap.spec.accent).toBe("violet");
+  const listed = await call("list_home_widgets", {});
+  const listedWidget = (
+    listed.data as { widgets: Array<{ id: string; spec: { accent?: string; skin?: string } }> }
+  ).widgets.find((w) => w.id === widgetId);
+  expect(listedWidget?.spec.skin).toBe("agent");
+  expect(listedWidget?.spec.accent).toBe("violet");
+
+  // Every other valid accent also survives skin=agent, and blue still works.
+  for (const accent of ["lime", "blue", "green", "teal", "amber", "pink", "orange", "red", "ink", "paper"]) {
+    const patched = await call("change_home_widget", {
+      widget_id: widgetId,
+      patch: { skin: "agent", accent },
+    });
+    expect(patched.isError).toBeUndefined();
+    const view = (patched.data as { widget: { spec: { accent?: string; skin?: string } } }).widget;
+    expect(view.spec.skin).toBe("agent");
+    expect(view.spec.accent).toBe(accent);
+    const read = (await (await owner(`/api/app/organizations/${orgId}/home-widgets/${widgetId}`)).json()) as {
+      widget: { spec: { accent?: string } };
+    };
+    expect(read.widget.spec.accent).toBe(accent);
+  }
+
+  // A legacy example with skin=agent/accent=amber reads as its stored amber, never silently forced to blue.
+  const legacy = await call("create_home_widget", {
+    title: "Legado âmbar",
+    spec: {
+      version: 1,
+      title: "Legado âmbar",
+      accent: "amber",
+      skin: "agent",
+      kind: "local",
+      stateSchema: {},
+      actions: {},
+      blocks: [{ id: "t", type: "text", style: "title", text: "Legado âmbar" }],
+    },
+  });
+  expect(legacy.isError).toBeUndefined();
+  const legacyId = String((legacy.data as { widget: { id: string } }).widget.id);
+  const legacyApi = (await (await owner(`/api/app/organizations/${orgId}/home-widgets/${legacyId}`)).json()) as {
+    widget: { spec: { accent?: string; skin?: string } };
+  };
+  expect(legacyApi.widget.spec.skin).toBe("agent");
+  expect(legacyApi.widget.spec.accent).toBe("amber");
+  // A legacy example row already stored in the database as amber stays amber on read/snapshot too.
+  await t.db.update(schema.homeWidgets).set({ example: true }).where(eq(schema.homeWidgets.id, legacyId));
+  const legacyRead = (await (await owner(`/api/app/organizations/${orgId}/home-widgets/${legacyId}`)).json()) as {
+    widget: { spec: { accent?: string; skin?: string }; example: boolean };
+  };
+  expect(legacyRead.widget.example).toBe(true);
+  expect(legacyRead.widget.spec.accent).toBe("amber");
+  const legacySnap = (await (
+    await owner(`/api/app/organizations/${orgId}/home-widgets/${legacyId}/snapshot`)
+  ).json()) as {
+    spec: { accent?: string; skin?: string };
+  };
+  expect(legacySnap.spec.accent).toBe("amber");
 });

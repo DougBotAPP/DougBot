@@ -456,27 +456,22 @@ function answerOf(row: {
 }
 
 /**
- * Light display normalization: older example water widgets whose saved progress block still said 16 while the goal
- * is 8, and older chat-coloured widgets whose skin said agent while accent stayed amber.
+ * Light display normalization for the one legacy example fixture: older water example widgets whose saved progress
+ * block still said 16 while the goal is 8. Valid `accent` values (including with `skin: "agent"`) are always shown
+ * exactly as stored: the user's or agent's explicit colour choice wins.
  */
 function displaySpecOf(row: { example: boolean; spec: unknown }): HomeWidgetSpec {
-  let spec = row.spec as unknown as HomeWidgetSpec;
+  const spec = row.spec as unknown as HomeWidgetSpec;
+  if (!(row.example && spec.template === "agua" && Array.isArray(spec.blocks))) return spec;
   let changed = false;
-  if (spec.skin === "agent" && spec.accent !== undefined && spec.accent !== "blue") {
-    spec = { ...spec, accent: "blue" };
-    changed = true;
-  }
-  if (row.example && spec.template === "agua" && Array.isArray(spec.blocks)) {
-    const blocks = spec.blocks.map((block) => {
-      if (block && block.type === "progress" && typeof block.max === "number" && block.max > 8) {
-        changed = true;
-        return { ...block, max: 8 };
-      }
-      return block;
-    });
-    if (blocks.some((block, i) => block !== spec.blocks?.[i])) spec = { ...spec, blocks };
-  }
-  return changed ? spec : (row.spec as unknown as HomeWidgetSpec);
+  const blocks = spec.blocks.map((block) => {
+    if (block && block.type === "progress" && typeof block.max === "number" && block.max > 8) {
+      changed = true;
+      return { ...block, max: 8 };
+    }
+    return block;
+  });
+  return changed ? { ...spec, blocks } : spec;
 }
 
 function installViewOf(i: typeof homeWidgetInstalls.$inferSelect): HomeWidgetInstallView {

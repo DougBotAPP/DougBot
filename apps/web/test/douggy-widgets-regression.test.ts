@@ -1023,3 +1023,22 @@ test("connector v1 UI: badge, inline Permitir/Negar card with details, Reconecta
   expect(appDocument.querySelector(".artpane .w-connector-seal--off")?.textContent).toContain("Conector desconectado");
   views.splice(views.indexOf(target), 1);
 });
+
+test("accent violet with skin agent renders wz--accent-violet (not silently blue) in the widget HTML", async () => {
+  const id = "66666666-6666-4666-8666-666666666666";
+  const base = widget(id, "Loja violeta", "pedidos", "granted");
+  base.spec.skin = "agent";
+  base.spec.accent = "violet";
+  base.status = "ok";
+  views.push(base);
+  window.dispatchEvent(new Event("online"));
+  await flushUntil(() => !!appDocument.querySelector(".side"));
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  go(`#/widget/${id}`);
+  await flushUntil(() => !!appDocument.querySelector(".artpane .wz--skin-agent"));
+  const wz = appDocument.querySelector(".artpane .wz")!;
+  expect(wz.className).toContain("wz--skin-agent");
+  expect(wz.className).toContain("wz--accent-violet");
+  expect(wz.className).not.toContain("wz--accent-blue");
+  views.splice(views.indexOf(base), 1);
+});

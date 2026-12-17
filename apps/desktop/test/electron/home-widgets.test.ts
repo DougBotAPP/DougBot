@@ -686,6 +686,7 @@ test("widget renderer supports safe visual styles and animation presets, with re
     expect(css).toContain(".wz.wz--skin-neon");
     expect(css).toContain(".wz.wz--skin-sunset");
     expect(css).toContain(".wz.wz--accent-blue");
+    expect(css).toContain(".wz.wz--accent-violet");
     expect(css).toContain(".wz.wz--surface-outline");
     expect(css).toContain(".wz.wz--pattern-glow");
     expect(css).not.toMatch(/url\(\s*['"]?https?:/i);
@@ -697,7 +698,9 @@ test("widget renderer supports safe visual styles and animation presets, with re
     expect(app).toContain(token);
   }
   expect(surface).toContain("wz--accent-");
+  expect(surface).toContain('"violet"');
   expect(app).toContain("wz--accent-");
+  expect(app).toContain("WZ_ACCENTS = ['lime', 'blue', 'green', 'teal', 'amber', 'violet'");
   expect(app).toContain("prefers-reduced-motion: reduce");
   expect(body).toContain("prefers-reduced-motion: reduce");
   expect(body).toContain('snapshot.spec.animation?.preset !== "count"');

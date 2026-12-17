@@ -309,25 +309,25 @@ test("one-shot template defaults are visual and keep complete data; detailed den
   expect(after.spec.density).toBe("detailed");
   expect(after.specRev).toBe(2);
 
-  const blue = await owner(base(orgId), {
+  const agentAmber = await owner(base(orgId), {
     json: {
       spec: {
         version: 1,
-        title: "Azul",
+        title: "Âmbar",
         accent: "amber",
         skin: "agent",
         platforms: ["desktop"],
         kind: "local",
         stateSchema: {},
         actions: {},
-        blocks: [{ id: "b1", type: "text", text: "Azul" }],
+        blocks: [{ id: "b1", type: "text", text: "Âmbar" }],
       },
     },
   });
-  expect(blue.status).toBe(201);
-  const blueView = ((await blue.json()) as { widget: { spec: Record<string, unknown> } }).widget;
-  expect(blueView.spec.skin).toBe("agent");
-  expect(blueView.spec.accent).toBe("blue");
+  expect(agentAmber.status).toBe(201);
+  const amberView = ((await agentAmber.json()) as { widget: { spec: Record<string, unknown> } }).widget;
+  expect(amberView.spec.skin).toBe("agent");
+  expect(amberView.spec.accent).toBe("amber");
 });
 
 test("permissions, snapshot token/ETag, private masking, asks (30/day + TTL + no text), actions, routine, isolation", async () => {
