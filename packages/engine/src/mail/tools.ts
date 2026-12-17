@@ -969,7 +969,10 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
   return {
     name: "mail",
     async tools(ctx) {
-      if (!deps.mail?.composio && !deps.mail?.imap) return [];
+      // Any path a mailbox can be on: an agent's own (agentmail) and Gmail's own OAuth too, not Composio and IMAP
+      // alone, so a server with IMAP off and no Composio still gives an agent its own mailbox's tools.
+      const mail = deps.mail;
+      if (!mail?.composio && !mail?.imap && !mail?.google && !mail?.agentMail) return [];
       const accounts = await orgMailAccounts(ctx.db, ctx.orgId);
       if (accounts.length === 0) return [];
       const slugs = mailSlugs(accounts.filter((a) => a.address));

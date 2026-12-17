@@ -173,6 +173,13 @@ describe("with the relay on, an agent's send goes out", () => {
     expect(sim.delivered).toHaveLength(1);
   });
 
+  test("with IMAP off and no Composio, the agent still has its own mailbox's tools", async () => {
+    const r = await setupRelay({ imap: false });
+    const out = await r.call("mail_dougacme_send", quote);
+    expect(out.content).not.toContain("Unknown tool");
+    expect(sim.delivered).toHaveLength(1);
+  });
+
   test("a 401 that doesn't come back on a send leaves the agent's address its own", async () => {
     const r = await setupRelay();
     sim.failAuth = 1;
