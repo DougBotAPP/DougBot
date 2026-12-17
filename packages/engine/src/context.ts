@@ -1,4 +1,4 @@
-import { grantedTo, SHARED_COMPUTER_PROTOCOL, sharedFolderOf } from "@dougbot/adapters";
+import { grantedTo, type MachineDisk, SHARED_COMPUTER_PROTOCOL, sharedFolderOf } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, isNull, ne, notInArray, or, rowsOf, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { isAppLocale, localeInfo } from "@dougbot/i18n/locale";
@@ -54,6 +54,7 @@ import {
   multiMachinePrompt,
   type TeamMachine,
 } from "./machine-channels";
+import { disksText, folderWords } from "./machine-disks";
 import type { MachineCaller } from "./machine-hub";
 import { type TaskEnd, taskEndText } from "./machine-task-text";
 import { type MessageMedia, mediaOf } from "./media";
@@ -2574,6 +2575,7 @@ async function machineAccessOf(db: Database, orgId: string, agentId: string, mac
       access: schema.machines.access,
       executors: schema.machines.executors,
       size: schema.machines.size,
+      disks: schema.machines.disks,
       protocol: schema.machines.protocol,
     })
     .from(schema.machines)
@@ -2585,6 +2587,7 @@ async function machineAccessOf(db: Database, orgId: string, agentId: string, mac
     name: m.name,
     managed: m.kind === "managed",
     folders: m.access.folders.filter((f) => f.path !== shared && grantedTo(f, agentId)).map((f) => f.path),
+    disks: m.kind === "managed" ? null : m.disks,
     tools: m.access.tools,
     shared: shared ? { dir: shared, system, os: m.os } : null,
     // Its agents share it (`sharingText`), with `agentes-runner computer` to see who uses it.
@@ -2691,6 +2694,8 @@ export function machineAccessText(a: {
   /** The workspace's own computer: nobody there can allow a folder. */
   managed?: boolean;
   folders: string[];
+  /** Its other disks, which it may ask for; null: unknown. */
+  disks?: readonly MachineDisk[] | null;
   tools: { claude: boolean; codex: boolean; commands: boolean };
 }) {
   const off = switchesOff(a.tools).map((s) => s.name);
@@ -2699,9 +2704,10 @@ export function machineAccessText(a: {
     a.folders.length > 0
       ? `Besides your own folder there, its owner allowed you these folders; use their absolute paths:\n${a.folders
           .slice(0, 30)
-          .map((f) => `- ${f}`)
+          .map((f) => `- ${folderWords(f, a.disks)}`)
           .join("\n")}`
       : "Only your own folder there; no other folders are allowed for you.",
+    disksText(a.disks, a.folders),
     off.length > 0 ? `Turned off on that computer: ${off.join(", ")}.` : "",
     a.managed
       ? `${a.tools.commands ? "You can also read and upload from your home, but not its hidden files and folders. " : ""}Anything else is refused, and nobody can allow more here.`

@@ -1,3 +1,4 @@
+import type { MachineDisk } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNotNull, isNull, or, schema } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { planTitle } from "./ai-account-match";
@@ -10,6 +11,7 @@ import type { WorkspaceComputer } from "./context";
 import { DOUG_RIGHT_HAND, dougAgent } from "./doug-team";
 import { brandMissing } from "./doug-team/brand";
 import { withMissingSkills } from "./doug-team/protected";
+import { disksLine } from "./machine-disks";
 import { can, getMembership } from "./organizations";
 import type { RolePermission } from "./permissions";
 import { INSPECT_AI_TOOL } from "./right-hand-ai";
@@ -142,14 +144,15 @@ export const rightHandTools = (computer: keyof typeof RIGHT_HAND_COMPUTER) =>
  * not the right hand's own, yet reached by naming them in a tool's `computer`, and the place an agent proposed for
  * work there lives on (`propose_agent`'s `computer`), since the right hand's routines have no computer there.
  */
-export const ownComputersLine = (computers: { name: string; os: string }[]) => {
+export const ownComputersLine = (computers: { name: string; os: string; disks?: readonly MachineDisk[] | null }[]) => {
   if (computers.length === 0) return "";
   const os = (o: string) => ({ darwin: "macOS", windows: "Windows", linux: "Linux" })[o] ?? o;
   const named = computers.map((c) => `"${c.name}"${c.os ? ` (${os(c.os)})` : ""}`).join(", ");
   return [
     "# Their own computer",
     `This person connected ${computers.length === 1 ? "a computer of their own" : "computers of their own"}: ${named}. Their scripts, files and programs are there.`,
-    "- Asked for work on it in this conversation (run their scripts, open their files, use a program they have): do it yourself with your tools' `computer` set to its name. Find their scripts or files there yourself (list or search their folders, read a script's top and its --help) before asking where they are, and ask for a folder with request_folder_access when it isn't yours yet.",
+    ...computers.flatMap((c) => (c.disks?.length ? [`- "${c.name}": ${disksLine(c.disks)}`] : [])),
+    "- Asked for work on it in this conversation (run their scripts, open their files, use a program they have): do it yourself with your tools' `computer` set to its name. Find their scripts or files there yourself (list or search their folders, read a script's top and its --help) before asking where they are, and ask for a folder, or a whole disk, with request_folder_access when it isn't yours yet.",
     "- What they already have beats redoing it with AI: a script of theirs that collects or searches something is run as it is, and you read what it writes; never rebuild with the browser what a script of theirs already does.",
     "- Work there that repeats (every day, every week) or that is a whole job: propose an agent that works on that computer (propose_agent with `computer` and its `routine`), since your own routines have no computer there. Its instructions say which scripts to run, from which folder, with what, and what to report.",
   ].join("\n");
@@ -243,7 +246,7 @@ export async function rightHandPrompt(
   // The computers this person connected themselves, read only in their private conversation.
   const own = input.inDm
     ? await db
-        .select({ name: machines.name, os: machines.os })
+        .select({ name: machines.name, os: machines.os, disks: machines.disks })
         .from(machines)
         .where(
           and(

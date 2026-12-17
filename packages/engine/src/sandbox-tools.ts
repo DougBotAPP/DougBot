@@ -1834,7 +1834,12 @@ export function createSandboxToolSource(
     inputSchema: {
       type: "object",
       properties: {
-        path: { type: "string", minLength: 1, maxLength: 1024, description: "Absolute path of the folder there" },
+        path: {
+          type: "string",
+          minLength: 1,
+          maxLength: 1024,
+          description: "Absolute path of the folder there, or of a whole disk (computer_status lists them)",
+        },
         reason: { type: "string", minLength: 1, maxLength: 500, description: "Why you need it, in a sentence" },
         ...computerProp(devices),
       },

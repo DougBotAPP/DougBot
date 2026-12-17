@@ -127,6 +127,15 @@ export interface MachineSizeRecord {
   limit?: { cpus: number; memoryGb: number };
 }
 
+/** A disk of the computer besides its system's, the same shape as `MachineDisk` in the protocol. */
+export interface MachineDiskRecord {
+  name: string;
+  path: string;
+  sizeGb: number;
+  freeGb: number;
+  readOnly?: true;
+}
+
 /** How busy a computer got over the last day (protocol 22: `MachineLoad` in the protocol), and when it said so. */
 export interface MachineLoadRecord {
   loadAvg: number;
@@ -267,6 +276,8 @@ export const machines = pgTable(
     access: jsonb().$type<MachineAccess>(),
     /** Its size (protocol 22, kept from the last runner that said); null: unknown. */
     size: jsonb().$type<MachineSizeRecord>(),
+    /** Its other disks as last reported (docs/adr/doug-0202-the-computers-other-disks.md); null: unknown. */
+    disks: jsonb().$type<MachineDiskRecord[]>(),
     /** Its last day's load (protocol 22); null: unknown. */
     load: jsonb().$type<MachineLoadRecord>(),
     /** Its agents' browsers' last day of traffic, in bytes (protocol 23); null: unknown. */
