@@ -1,0 +1,72 @@
+import { afterEach, expect, test } from "bun:test";
+import type { MailSummary } from "@dougbot/adapters";
+import { eq, schema, sql } from "@dougbot/db";
+import { createRoutine, pollMailWatches } from "../src";
+import { giveMail, imapAccount, type MailFixture, mailSetup } from "./mail-fixtures";
+
+let m: MailFixture;
+afterEach(async () => {
+  await m?.f.close();
+  m = undefined as never;
+});
+
+const mail = (id: string): MailSummary => ({
+  id,
+  from: { address: "a@b.com" },
+  to: [],
+  cc: [],
+  subject: "Hello",
+  date: new Date().toISOString(),
+  snippet: `snippet of ${id}`,
+  unread: true,
+  hasAttachments: false,
+});
+
+/** The next insert into routine_runs fails once, the way a dropped connection or a deadlock would. */
+async function failNextRunInsert(x: MailFixture) {
+  // A sequence, because nextval survives the rollback that the failure causes.
+  await x.f.db.execute(sql`create sequence fail_once_seq`);
+  await x.f.db.execute(sql`
+    create or replace function fail_once_fn() returns trigger language plpgsql as $$
+    begin
+      if nextval('fail_once_seq') = 1 then
+        raise exception 'transient failure (test)';
+      end if;
+      return new;
+    end $$`);
+  await x.f.db.execute(sql`
+    create trigger fail_once_trg before insert on routine_runs
+    for each row execute function fail_once_fn()`);
+}
+
+test("a mail whose run failed to queue is delivered on the next check, not lost", async () => {
+  m = await mailSetup();
+  const account = await imapAccount(m);
+  await giveMail(m, account.id, "read");
+  const routine = await createRoutine({ db: m.f.db, pubsub: m.f.pubsub, mail: m.mail }, m.f.owner.id, m.f.org.id, {
+    agentId: m.f.agent.id,
+    prompt: "Triage new support mail",
+    target: { type: "dm" },
+    trigger: { type: "email", accountId: account.id, folder: "INBOX", filter: {} },
+  });
+  const { poller } = m;
+  const poll = async () => {
+    await m.f.db.update(schema.mailWatches).set({ lastCheckedAt: new Date(Date.now() - 3600_000) });
+    return pollMailWatches(m.deps, { intervalMs: 60_000 });
+  };
+  const runs = () => m.f.db.select().from(schema.routineRuns).where(eq(schema.routineRuns.routineId, routine.id));
+
+  expect(await poll()).toEqual({ checked: 1, fired: 0, failed: 0 });
+
+  poller.deliver("INBOX", mail("n1"));
+  await failNextRunInsert(m);
+  // The first check fails while queueing the run.
+  expect(await poll()).toMatchObject({ checked: 1, failed: 1 });
+  expect(await runs()).toHaveLength(0);
+
+  // The next check must still hand the mail to the routine.
+  expect(await poll()).toEqual({ checked: 1, fired: 1, failed: 0 });
+  const rows = await runs();
+  expect(rows).toHaveLength(1);
+  expect((rows[0]?.event as { messages: { id: string }[] } | undefined)?.messages.map((x) => x.id)).toEqual(["n1"]);
+});
