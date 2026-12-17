@@ -291,7 +291,7 @@ const partsUsed = (fiveHour: number, sevenDay: number) => ({
   at: new Date().toISOString(),
 });
 
-describe("the usage rings and summary above Configurações", () => {
+describe("the usage button above Configurações", () => {
   test("nothing connected and no usage or credits: no button", async () => {
     const state = withChatPrefs(seedState(), {});
     state.credentials = [];
@@ -301,7 +301,7 @@ describe("the usage rings and summary above Configurações", () => {
     expect(usage()).toBeNull();
   });
 
-  test("concentric rings render above Configurações with tightest level; click and card Ver detalhes navigate to Uso", async () => {
+  test("several accounts stay one icon above Configurações, its dot at the tightest level; click and card Ver detalhes navigate to Uso", async () => {
     const nowIso = new Date().toISOString();
     const state = withChatPrefs(seedState(), {});
     state.credentials = [key("deepseek"), key("gemini")];
@@ -364,17 +364,18 @@ describe("the usage rings and summary above Configurações", () => {
     await settle(8);
 
     const buttons = usageButtons();
-    expect(buttons).toHaveLength(2);
-    expect(buttons[1]?.nextElementSibling?.getAttribute("aria-label")).toBe("Configurações");
-    const teamBtn = buttons[0] as HTMLElement;
-    expect(teamBtn.classList.contains("lab-rail-usage--ring")).toBe(true);
-    expect(teamBtn.dataset.level).toBe("limited");
-    expect(teamBtn.getAttribute("aria-label")).toMatch(/^Uso · Uso das IAs: Claude Team, 5 horas 0% restante/);
-    expect(teamBtn.querySelectorAll(".lab-rail-usage__track")).toHaveLength(2);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]?.nextElementSibling?.getAttribute("aria-label")).toBe("Configurações");
+    const button = buttons[0] as HTMLElement;
+    expect(button.dataset.level).toBe("limited");
+    expect(button.getAttribute("aria-label")).toMatch(/^Uso · Uso das IAs: Claude Team, 5 horas 0% restante/);
+    expect(button.getAttribute("aria-label")).toContain("ChatGPT Trabalho");
+    expect(button.textContent).toBe("");
+    expect(button.querySelector(".lab-rail-usage__dot")?.getAttribute("data-level")).toBe("limited");
 
     const asked = () => state.calls.filter((c) => c.method === "machines.refreshAccountUsage").length;
     const before = asked();
-    const card = await hoverCard(teamBtn);
+    const card = await hoverCard(button);
     expect(asked()).toBe(before + 1);
     expect([...card.querySelectorAll(".lab-usage__name")].map((n) => n.textContent)).toEqual([
       "Claude Team",
@@ -397,12 +398,12 @@ describe("the usage rings and summary above Configurações", () => {
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/usage`);
 
-    await act(async () => fireEvent.click(teamBtn));
+    await act(async () => fireEvent.click(button));
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/usage`);
   });
 
-  test("overflow past 5 makers collapses extra makers into +N", async () => {
+  test("six makers are still the one icon, the card listing them all", async () => {
     const state = withChatPrefs(seedState(), {});
     state.credentials = [];
     const makers = ["claude_code", "codex", "antigravity", "grok", "cursor", "opencode"] as const;
@@ -427,25 +428,23 @@ describe("the usage rings and summary above Configurações", () => {
     const api = withPlanUsage(state, { month: "2026-10", money: false, accounts, api: [] });
     await renderApp(`/org/${ORG_ID}/home`, { api });
     await settle(8);
-    expect(rail().querySelectorAll(".lab-rail-usage--ring")).toHaveLength(4);
-    const more = rail().querySelector<HTMLElement>(".lab-rail-usage--more");
-    expect(more?.textContent).toBe("+2");
-    const card = await hoverCard(more as HTMLElement);
+    expect(usageButtons()).toHaveLength(1);
+    const card = await hoverCard(usage() as HTMLElement);
     expect(card.querySelectorAll(".lab-usage__name")).toHaveLength(6);
   });
 
-  test("API keys alone render the summary chart button without a dot", async () => {
+  test("API keys alone render the button without a dot", async () => {
     const okState = withChatPrefs(seedState(), {});
     okState.credentials = [key("openai")];
     const okApi = withPlanUsage(okState, { month: "2026-10", money: false, accounts: [], api: [] });
     await renderApp(`/org/${ORG_ID}/home`, { api: okApi });
     await settle(8);
-    const okSummary = rail().querySelector<HTMLElement>(".lab-rail-usage--summary");
+    const okSummary = rail().querySelector<HTMLElement>(".lab-rail-usage");
     expect(okSummary).not.toBeNull();
     expect(okSummary?.querySelector(".lab-rail-usage__dot")).toBeNull();
   });
 
-  test("tight API spend alone renders the summary chart button with a critical dot", async () => {
+  test("tight API spend alone renders the button with a critical dot", async () => {
     const state = withChatPrefs(seedState(), {});
     state.credentials = [];
     const api = withPlanUsage(state, {
@@ -456,7 +455,7 @@ describe("the usage rings and summary above Configurações", () => {
     });
     await renderApp(`/org/${ORG_ID}/home`, { api });
     await settle(8);
-    const tightSummary = rail().querySelector<HTMLElement>(".lab-rail-usage--summary");
+    const tightSummary = rail().querySelector<HTMLElement>(".lab-rail-usage");
     expect(tightSummary?.querySelector(".lab-rail-usage__dot")?.getAttribute("data-level")).toBe("critical");
   });
 

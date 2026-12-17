@@ -6,12 +6,8 @@ import {
   apiSpendSummary,
   buildRailUsageRows,
   paceOf,
-  paceTick,
   type RailAiRow,
-  RING_GEOM,
-  ringLayout,
-  ringPrimaryRow,
-  ringWindows,
+  worstRowLevel,
 } from "../src/components/lab/rail-usage-model";
 
 const t = ((key: string, o?: Record<string, string>) =>
@@ -74,7 +70,7 @@ const makeRow = (key: string, logo: string, windows: PlanUsage["windows"], limit
 });
 
 describe("rail-usage-model", () => {
-  test("buildRailUsageRows merges planUsage, deduplicates personal accounts, and separates API keys", () => {
+  test("buildRailUsageRows merges planUsage, deduplicates personal accounts, and lists API keys last", () => {
     const planAccount = makeAccount({
       key: "acct_1",
       accountId: "acct_1",
@@ -174,83 +170,32 @@ describe("rail-usage-model", () => {
       ],
       meUserId: "u1",
       credentials,
-      now: NOW,
     });
 
-    expect(built.ringRows.map((r) => r.key)).toEqual(["acct_1", "m1:codex", "acct_extra"]);
-    expect(built.otherRows.map((r) => r.key)).toEqual(["key:cred-1"]);
+    expect(built.map((r) => r.key)).toEqual(["acct_1", "m1:codex", "acct_extra", "key:cred-1"]);
   });
 
-  test("ringWindows keeps primary five_hour + seven_day ahead of sonnet-only windows, handles model groups and passed resets", () => {
-    const claudeThree = makeRow("claude-3", "claude_code", [
-      { kind: "five_hour", usedPercent: 10, resetsAt: LATER },
-      { kind: "seven_day", usedPercent: 40, resetsAt: WEEK_LATER },
-      { kind: "seven_day_sonnet", usedPercent: 95, resetsAt: WEEK_LATER },
-    ]);
-    expect(ringWindows(claudeThree, NOW).map((w) => w.kind)).toEqual(["seven_day", "five_hour"]);
-
-    const modelGroupOnly = makeRow("ag", "antigravity", [
-      { kind: "other", label: "Claude and GPT models · 5h", usedPercent: 80, resetsAt: LATER },
-      { kind: "other", label: "Claude and GPT models · 7d", usedPercent: 25, resetsAt: WEEK_LATER },
-      { kind: "other", label: "Gemini 2.5 Pro models · 5h", usedPercent: 5, resetsAt: LATER },
-    ]);
-    expect(ringWindows(modelGroupOnly, NOW).map((w) => w.label)).toEqual([
-      "Claude and GPT models · 7d",
-      "Claude and GPT models · 5h",
-    ]);
-
-    const resetPassed = makeRow("expired", "codex", [
-      { kind: "five_hour", usedPercent: 100, resetsAt: PAST },
-      { kind: "seven_day", usedPercent: 30, resetsAt: WEEK_LATER },
-    ]);
-    expect(ringWindows(resetPassed, NOW).map((w) => [w.kind, w.used])).toEqual([
-      ["seven_day", 30],
-      ["five_hour", 0],
-    ]);
-  });
-
-  test("ringPrimaryRow surfaces the tightest account within a collapsed maker", () => {
+  test("worstRowLevel is the tightest account's, a window already renewed counting as free", () => {
     const roomy = makeRow("claude-roomy", "claude_code", [{ kind: "five_hour", usedPercent: 10, resetsAt: LATER }]);
-    const exhausted = makeRow("claude-full", "anthropic", [{ kind: "five_hour", usedPercent: 100, resetsAt: LATER }]);
-    expect(ringPrimaryRow({ rows: [roomy, exhausted] }, NOW).key).toBe("claude-full");
+    const almost = makeRow("codex", "codex", [{ kind: "seven_day", usedPercent: 80, resetsAt: WEEK_LATER }]);
+    const group = makeRow("ag", "antigravity", [
+      { kind: "other", label: "Claude and GPT models · 5h", usedPercent: 95, resetsAt: LATER },
+    ]);
+    const full = makeRow("claude-full", "anthropic", [{ kind: "five_hour", usedPercent: 100, resetsAt: LATER }]);
+    const renewed = makeRow("expired", "codex", [{ kind: "five_hour", usedPercent: 100, resetsAt: PAST }]);
+    expect(worstRowLevel([], NOW)).toBe("ok");
+    expect(worstRowLevel([roomy, renewed], NOW)).toBe("ok");
+    expect(worstRowLevel([roomy, almost], NOW)).toBe("almost");
+    expect(worstRowLevel([group, almost], NOW)).toBe("critical");
+    expect(worstRowLevel([almost, full, roomy], NOW)).toBe("limited");
   });
 
-  test("ringLayout collapses by maker, then overflows past slots into +N preserving tightest makers", () => {
-    const r1 = makeRow("c1", "claude_code", [{ kind: "five_hour", usedPercent: 95, resetsAt: LATER }]); // 5% left
-    const r2 = makeRow("c2", "anthropic", [{ kind: "five_hour", usedPercent: 20, resetsAt: LATER }]); // 80% left
-    const r3 = makeRow("o1", "codex", [{ kind: "five_hour", usedPercent: 40, resetsAt: LATER }]); // 60% left
-    const r4 = makeRow("g1", "antigravity", [
-      { kind: "other", label: "Claude and GPT · 5h", usedPercent: 85, resetsAt: LATER },
-    ]); // 15% left
-    const r5 = makeRow("k1", "kimi", [{ kind: "monthly", usedPercent: 50, resetsAt: WEEK_LATER }]); // 50% left
-    const r6 = makeRow("z1", "opencode", [{ kind: "monthly", usedPercent: 10, resetsAt: WEEK_LATER }]); // 90% left
-
-    const collapsed = ringLayout([r1, r2, r3, r4, r5], 4, NOW);
-    expect(collapsed.more).toEqual([]);
-    expect(collapsed.shown.map((g) => g.rows.map((r) => r.key))).toEqual([["c1", "c2"], ["o1"], ["g1"], ["k1"]]);
-
-    const overflow = ringLayout([r1, r2, r3, r4, r5, r6], 4, NOW);
-    expect(overflow.shown.map((g) => g.rows[0]?.key)).toEqual(["c1", "g1", "k1"]);
-    expect(overflow.more.map((r) => r.key)).toEqual(["o1", "z1"]);
-
-    const tightSlot = ringLayout([r1, r3, r4], 1, NOW);
-    expect(tightSlot.shown).toEqual([]);
-    expect(tightSlot.more.map((r) => r.key)).toEqual(["c1", "o1", "g1"]);
-  });
-
-  test("paceOf and paceTick compute remaining-time fraction and SVG tick coordinates", () => {
+  test("paceOf is the share of the window still to come", () => {
     expect(paceOf({ kind: "five_hour", resetsAt: LATER }, NOW)).toBeCloseTo(50, 5);
     expect(
       paceOf({ kind: "other", label: "Claude and GPT models · 7d", resetsAt: "2026-12-05T00:00:00.000Z" }, NOW),
     ).toBeCloseTo(50, 5);
     expect(paceOf({ kind: "five_hour", resetsAt: PAST }, NOW)).toBeNull();
-
-    const radius = 14;
-    const tick = paceTick(radius, 25);
-    expect(tick.x1).toBeCloseTo(RING_GEOM.size / 2, 5);
-    expect(tick.x2).toBeCloseTo(RING_GEOM.size / 2, 5);
-    expect(tick.y1).toBeCloseTo(RING_GEOM.size / 2 + (radius - RING_GEOM.paceTick / 2), 5);
-    expect(tick.y2).toBeCloseTo(RING_GEOM.size / 2 + (radius + RING_GEOM.paceTick / 2), 5);
   });
 
   test("apiSpendSummary hides costs when money is false, includes them when true, and maps budget levels", () => {
