@@ -63552,6 +63552,9 @@
   "meetings.hub.upcoming.connect": {
     "value": "Connect {{name}}"
   },
+  "meetings.hub.upcoming.allowScheduling": {
+    "value": "Allow scheduling"
+  },
   "meetings.hub.upcoming.sync": {
     "value": "Sync"
   },

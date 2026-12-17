@@ -25602,6 +25602,7 @@
         "calendars": "캘린더",
         "connected": "{{name}} · 연결됨",
         "connect": "{{name}} 연결",
+        "allowScheduling": "일정 만들기 허용",
         "sync": "동기화",
         "syncFailed": "{{name}}을(를) 동기화할 수 없습니다.",
         "newMeeting": "새 회의",

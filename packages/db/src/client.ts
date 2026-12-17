@@ -1365,6 +1365,7 @@ export const EXTRA_COLUMNS = [
   // The bundles a request to widen a Google sign-in needs (docs/adr/doug-0099-native-google-workspace.md, addendum
   // 2026-12-17).
   `ALTER TABLE "connection_requests" ADD COLUMN IF NOT EXISTS "bundles" jsonb DEFAULT '[]'::jsonb NOT NULL`,
+  `ALTER TABLE "connection_requests" ADD COLUMN IF NOT EXISTS "access" jsonb DEFAULT '[]'::jsonb NOT NULL`,
   // An agent's request that a person draw their signature on a file, and the run that goes on once it is signed
   // (docs/adr/doug-0171-draw-to-sign.md).
   `CREATE TABLE IF NOT EXISTS "signature_requests" (

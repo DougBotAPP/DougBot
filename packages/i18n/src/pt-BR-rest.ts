@@ -25270,6 +25270,7 @@ export const ptBRRest = {
         calendars: "Calendários",
         connected: "{{name}} · conectado",
         connect: "Conectar {{name}}",
+        allowScheduling: "Permitir agendar",
         sync: "Sincronizar",
         syncFailed: "Não deu para sincronizar {{name}}.",
         newMeeting: "Nova reunião",

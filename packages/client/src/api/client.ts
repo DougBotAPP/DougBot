@@ -856,6 +856,11 @@ export interface MeetingCalendarConnectionItem {
   canSchedule: boolean;
   accountLabel: string | null;
   personal: boolean | null;
+  /**
+   * A Google sign-in that reads the agenda alone, which this person may sign in again so meetings can be made on it:
+   * the connection and the bundles to ask for (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+   */
+  widen?: { connector: "google-workspace"; connectionId: string; bundles: string[] };
 }
 
 export interface MeetingHubRules {

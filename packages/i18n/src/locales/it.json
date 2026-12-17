@@ -27089,6 +27089,7 @@
         "calendars": "Calendari",
         "connected": "{{name}} · collegato",
         "connect": "Collega {{name}}",
+        "allowScheduling": "Consenti la pianificazione",
         "sync": "Sincronizza",
         "syncFailed": "Impossibile sincronizzare {{name}}.",
         "newMeeting": "Nuova riunione",

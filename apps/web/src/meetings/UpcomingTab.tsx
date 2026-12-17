@@ -5,13 +5,15 @@ import type {
   UpcomingMeetingItem,
   UpcomingMeetingsList,
 } from "@dougbot/client";
-import { useApi } from "@dougbot/client";
+import { useApi, useCatalog, useConnections, useCustomServers } from "@dougbot/client";
+import { connectedItems } from "@dougbot/client/lib/connected";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Chip, EmptyState, Icon, Menu, MenuItem, Select, Skeleton, Switch } from "@dougbot/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { useOrg } from "@/components/org-context";
 import { BriefingPanel } from "./BriefingPanel";
 import {
@@ -42,7 +44,11 @@ export function UpcomingTab() {
   const [editing, setEditing] = useState<UpcomingMeetingItem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [briefing, setBriefing] = useState<string | null>(null);
+  const [flow, setFlow] = useState<FlowState | null>(null);
   const uid = useId();
+  const catalog = useCatalog();
+  const connections = useConnections(org.id);
+  const servers = useCustomServers(org.id);
 
   const query = useQuery({
     queryKey: upcomingKey(org.id),
@@ -102,6 +108,20 @@ export function UpcomingTab() {
   const locale = i18n.language;
   const now = Date.now();
   const groups = byDay(data.meetings);
+  // A Google sign-in that reads the agenda alone (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17):
+  // "Permitir agendar" signs that connection in again with the whole calendar picked. Shown only to who may.
+  const defs = catalog.data?.connectors ?? [];
+  const items = connectedItems(connections.data ?? [], servers.data ?? [], defs);
+  const widens = new Map<string, () => void>();
+  for (const c of data.connections) {
+    const def = c.widen && defs.find((d) => d.id === c.widen?.connector);
+    const item = c.widen && items.find((i) => i.id === c.widen?.connectionId);
+    if (!c.widen || !def || !item) continue;
+    const bundles = c.widen.bundles;
+    widens.set(c.provider, () =>
+      setFlow({ step: 0, def, mode: "reconnect", item, personal: Boolean(item.ownerUserId), bundles }),
+    );
+  }
 
   return (
     <div className="mh-upcoming">
@@ -110,11 +130,18 @@ export function UpcomingTab() {
           {data.connections.map((c) => (
             <li key={c.provider}>
               {c.connected ? (
-                <Chip icon="check" tone={c.syncable ? "done" : "neutral"} title={c.accountLabel ?? undefined}>
-                  {c.syncable
-                    ? providerName(t, c.provider)
-                    : t("meetings.hub.upcoming.connected", { name: providerName(t, c.provider) })}
-                </Chip>
+                <>
+                  <Chip icon="check" tone={c.syncable ? "done" : "neutral"} title={c.accountLabel ?? undefined}>
+                    {c.syncable
+                      ? providerName(t, c.provider)
+                      : t("meetings.hub.upcoming.connected", { name: providerName(t, c.provider) })}
+                  </Chip>
+                  {widens.get(c.provider) && (
+                    <Button size="sm" variant="ghost" icon="calendar" onClick={widens.get(c.provider)}>
+                      {t("meetings.hub.upcoming.allowScheduling")}
+                    </Button>
+                  )}
+                </>
               ) : (
                 <Link
                   to="/org/$orgId/settings/$section"
@@ -303,6 +330,14 @@ export function UpcomingTab() {
         ))
       )}
 
+      <ConnectFlow
+        flow={flow}
+        onChange={setFlow}
+        onClose={() => {
+          setFlow(null);
+          qc.invalidateQueries({ queryKey: upcomingKey(org.id) });
+        }}
+      />
       {(creating || editing) && (
         <ScheduleMeetingDialog
           connections={data.connections}

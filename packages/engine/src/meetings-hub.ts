@@ -21,6 +21,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import { googleAccessAllowed } from "@dougbot/ui/google-bundles";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { runPerson } from "./authority";
@@ -41,7 +42,7 @@ import {
   connectionSecret,
 } from "./connectors/connections";
 import type { McpConnect } from "./connectors/mcp";
-import { GOOGLE_CALENDAR_SCOPE, googleCall, hasExternalGoogleAttendees } from "./connectors/native/google/oauth";
+import { googleCall, hasExternalGoogleAttendees } from "./connectors/native/google/oauth";
 import { NativeError } from "./connectors/native/types";
 import { presetForServer } from "./connectors/presets";
 import { zonedParts } from "./cron";
@@ -200,6 +201,12 @@ export interface MeetingCalendarConnectionView {
   accountLabel: string | null;
   /** A person's own connection (true), the team's (false), or DougBot's calendar (null). */
   personal: boolean | null;
+  /**
+   * A Google sign-in that reads the agenda but may not write it, which this person may sign in again with more: the
+   * connection and the bundles that let the hub schedule (docs/adr/doug-0099-native-google-workspace.md, addendum
+   * 2026-12-17). Absent otherwise.
+   */
+  widen?: { connector: "google-workspace"; connectionId: string; bundles: string[] };
 }
 
 export interface MeetingHubRulesView {
@@ -467,9 +474,14 @@ function usableBy(connections: ConnectorConnection[], userId: string, managesCon
     .sort((a, b) => Number(Boolean(b.ownerUserId)) - Number(Boolean(a.ownerUserId)));
 }
 
+/**
+ * A Google sign-in the hub reads the agenda with: the whole calendar or reading it alone, the least a sign-in asks
+ * for (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17). Writing it needs the whole calendar.
+ */
 const isGoogleWorkspaceCalendar = (c: ConnectorConnection) =>
-  c.connector === "google-workspace" &&
-  (c.oauthScopes === null || c.oauthScopes.split(/[\s,]+/).includes(GOOGLE_CALENDAR_SCOPE));
+  c.connector === "google-workspace" && (c.oauthScopes === null || googleAccessAllowed("calendar.read", c.oauthScopes));
+const writesGoogleCalendar = (c: ConnectorConnection) =>
+  c.oauthScopes === null || googleAccessAllowed("calendar.write", c.oauthScopes);
 const isComposioGoogleCalendar = (c: ConnectorConnection) =>
   c.connector === "google-calendar" || presetForServer(c.serverUrl)?.id === "google-calendar";
 const isMicrosoftTeams = (c: ConnectorConnection) =>
@@ -515,16 +527,24 @@ async function resolveCalendars(deps: MeetingHubDeps, userId: string, orgId: str
   const connections = usableBy(await activeConnections(deps.db, orgId), userId, can(membership, "manage_connectors"));
   const clients: ExternalCalendarClient[] = [];
   let google = off("google_calendar");
-  const native = connections.find(isGoogleWorkspaceCalendar);
+  // The one that may write first: a person's own read-only sign-in doesn't hide the team's whole calendar.
+  const readers = connections.filter(isGoogleWorkspaceCalendar);
+  const native = readers.find(writesGoogleCalendar) ?? readers[0];
   if (native && deps.connectors) {
+    const writes = writesGoogleCalendar(native);
     clients.push(googleCalendarClient(deps.connectors, native));
+    // Reading alone: scheduling asks Google for the whole calendar, by whoever may sign this connection in again.
+    const mayWiden = native.ownerUserId ? native.ownerUserId === userId : can(membership, "manage_connectors");
     google = {
       provider: "google_calendar",
       connected: true,
       syncable: true,
-      canSchedule: true,
+      canSchedule: writes,
       accountLabel: native.accountLabel,
       personal: Boolean(native.ownerUserId),
+      ...(!writes && mayWiden
+        ? { widen: { connector: "google-workspace" as const, connectionId: native.id, bundles: ["calendar"] } }
+        : {}),
     };
   } else {
     const composio = connections.find(isComposioGoogleCalendar);
@@ -625,6 +645,13 @@ export function googleCalendarClient(
   connectors: ConnectorDeps,
   connection: ConnectorConnection,
 ): ExternalCalendarClient {
+  const client = googleCalendarWriter(connectors, connection);
+  // A sign-in that only reads the agenda lists it and nothing more: making, moving or cancelling says why it can't.
+  if (writesGoogleCalendar(connection)) return client;
+  return { provider: client.provider, accountLabel: client.accountLabel, list: client.list };
+}
+
+function googleCalendarWriter(connectors: ConnectorDeps, connection: ConnectorConnection): ExternalCalendarClient {
   const call = async <T>(url: string, init: RequestInit = {}, writes = false): Promise<T> => {
     const secret = await connectionSecret(connectors, connection);
     if (!secret)

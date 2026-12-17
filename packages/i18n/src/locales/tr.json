@@ -26259,6 +26259,7 @@
         "calendars": "Takvimler",
         "connected": "{{name}} · bağlı",
         "connect": "{{name}} bağla",
+        "allowScheduling": "Planlamaya izin ver",
         "sync": "Eşitle",
         "syncFailed": "{{name}} eşitlenemedi.",
         "newMeeting": "Yeni toplantı",

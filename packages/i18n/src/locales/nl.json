@@ -26474,6 +26474,7 @@
         "calendars": "Agenda's",
         "connected": "{{name}} · verbonden",
         "connect": "{{name}} verbinden",
+        "allowScheduling": "Plannen toestaan",
         "sync": "Synchroniseren",
         "syncFailed": "Kon {{name}} niet synchroniseren.",
         "newMeeting": "Nieuwe vergadering",

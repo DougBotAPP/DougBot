@@ -23,6 +23,7 @@ import {
   type ConnectAppCard,
   connectAiDone,
   connectAppDone,
+  connectAppMay,
   connectAppState,
   type InstallSkillCard,
   type InviteCard,
@@ -38,7 +39,7 @@ import {
 } from "@dougbot/client/lib/action-cards";
 import { delegateUndoLine } from "@dougbot/client/lib/approval-words";
 import { createsRoutinesFor } from "@dougbot/client/lib/audience";
-import { connectedItems, itemName, personalAllowed } from "@dougbot/client/lib/connected";
+import { connectedItems, itemName } from "@dougbot/client/lib/connected";
 import { setDraftFor } from "@dougbot/client/lib/drafts";
 import { errorText } from "@dougbot/client/lib/errors";
 import { joinNames, whenAt } from "@dougbot/client/lib/format";
@@ -198,7 +199,7 @@ export function ActionCard({ message }: { message: Message }) {
  */
 function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const catalog = useCatalog();
   const connections = useConnections(org.id);
@@ -215,24 +216,23 @@ function ConnectAppCardView({ card }: { card: ConnectAppCard }) {
   const items = connectedItems(connections.data ?? [], servers.data ?? [], defs);
   const state = connectAppState(card, connectAppDone(card, items));
   const admin = can(org, "manage_connectors");
-  const may = admin || personalAllowed(card.connector);
+  // A card for more of a sign-in (Google, docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17) signs
+  // that connection in again with what the task needs picked: only whoever may change it presses it.
+  const { may, personal, widens } = connectAppMay(card, items, { userId: me.user.id, admin });
   const asked = (card.request?.askedUserIds ?? []).flatMap(
     (id) => dir.members.find((p) => p.userId === id)?.name ?? [],
   );
-  // A card for more of a sign-in (Google, docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17) signs
-  // that connection in again with what the task needs picked.
-  const widens = card.connectionId ? items.find((i) => i.id === card.connectionId) : undefined;
   const start = () =>
     setFlow(
       def
         ? {
             step: 0,
             def,
-            personal: !admin,
+            personal,
             ...(widens ? { mode: "reconnect" as const, item: widens } : {}),
             ...(card.bundles ? { bundles: card.bundles } : {}),
           }
-        : { step: 0, def: null, url: card.url, personal: !admin },
+        : { step: 0, def: null, url: card.url, personal },
     );
   // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the app's tile, its name,
   // "Conector" and one full-width button. No address, no MCP, no state words beyond the button's.

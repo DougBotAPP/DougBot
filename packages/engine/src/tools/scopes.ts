@@ -290,6 +290,24 @@ export const toolDenyScope = (name: string) => `deny:${name}`;
  */
 export const isPrivateConnectorScope = (scope: string) => scope.startsWith("google-workspace:gmail.");
 
+/**
+ * Whether grants give an agent a connector scope of one connection as a whole (`google-workspace:gmail.read`): the
+ * scope itself, or, for one that isn't private, every tool of the connection or (a team connection) of the workspace.
+ * What `toolAccess` reads for each of the scope's tools, minus tools turned on or off one by one.
+ */
+export function holdsConnectorScope(
+  granted: Set<string>,
+  connection: { id: string; personal: boolean },
+  scope: string,
+): boolean {
+  if (granted.has(grantKey(connection.id, scope))) return true;
+  if (isPrivateConnectorScope(scope)) return false;
+  return (
+    granted.has(grantKey(connection.id, CONNECTOR_ALL)) ||
+    (!connection.personal && granted.has(grantKey(null, ALL_TOOLS)))
+  );
+}
+
 export type AccessState = "granted" | "inherited" | "denied" | "off";
 
 /**

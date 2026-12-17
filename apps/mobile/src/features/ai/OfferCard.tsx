@@ -15,6 +15,7 @@ import {
 import {
   actionCardOf,
   connectAppDone,
+  connectAppMay,
   connectAppState,
   installSkillDone,
   inviteDone,
@@ -81,6 +82,7 @@ type Card = NonNullable<ReturnType<typeof actionCardOf>>;
 function ConnectApp({ card }: { card: Extract<Card, { kind: "connect_app" }> }) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
+  const me = useMeId();
   const catalog = useCatalog();
   const connections = useConnections(orgId);
   const servers = useCustomServers(orgId);
@@ -94,10 +96,8 @@ function ConnectApp({ card }: { card: Extract<Card, { kind: "connect_app" }> }) 
     ? t("actionCard.connect_app.title", { name })
     : t(!org || simpleScreens(org) ? "apps.connect" : "actionCard.connect_app.mcp");
   // An agent's request (`request_connection`, docs/adr/doug-0039): it goes on by itself once connected.
-  const state = connectAppState(
-    card,
-    connectAppDone(card, connectedItems(connections.data ?? [], servers.data ?? [], defs)),
-  );
+  const items = connectedItems(connections.data ?? [], servers.data ?? [], defs);
+  const state = connectAppState(card, connectAppDone(card, items));
   const asked = (card.request?.askedUserIds ?? []).flatMap(
     (id) => (members.data ?? []).find((m) => m.userId === id)?.name ?? [],
   );
@@ -117,7 +117,8 @@ function ConnectApp({ card }: { card: Extract<Card, { kind: "connect_app" }> }) 
   const query = def
     ? [`connect=${encodeURIComponent(def.id)}`, ...more].join("&")
     : `mcp=${encodeURIComponent(card.url ?? "")}`;
-  const may = can(org, "manage_connectors");
+  // A card that widens a sign-in is pressed only by whoever may change that connection (as on the web).
+  const { may } = connectAppMay(card, items, { userId: me ?? "", admin: can(org, "manage_connectors") });
   const open = () => router.push(`/connectors?${query}` as never);
   // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): the app's tile, its name,
   // "Conector" and one full-width button, as on the web. No address, no MCP.

@@ -27744,6 +27744,7 @@
         "calendars": "Kalendarze",
         "connected": "{{name}} · połączono",
         "connect": "Połącz {{name}}",
+        "allowScheduling": "Zezwól na planowanie",
         "sync": "Synchronizuj",
         "syncFailed": "Nie udało się zsynchronizować {{name}}.",
         "newMeeting": "Nowe spotkanie",

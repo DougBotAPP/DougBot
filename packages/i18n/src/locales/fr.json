@@ -27080,6 +27080,7 @@
         "calendars": "Calendriers",
         "connected": "{{name}} · connecté",
         "connect": "Connecter {{name}}",
+        "allowScheduling": "Autoriser la planification",
         "sync": "Synchroniser",
         "syncFailed": "Impossible de synchroniser {{name}}.",
         "newMeeting": "Nouvelle réunion",

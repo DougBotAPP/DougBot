@@ -25758,6 +25758,7 @@
         "calendars": "日历",
         "connected": "{{name}} · 已连接",
         "connect": "连接 {{name}}",
+        "allowScheduling": "允许安排会议",
         "sync": "同步",
         "syncFailed": "无法同步 {{name}}。",
         "newMeeting": "新会议",

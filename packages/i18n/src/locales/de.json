@@ -26326,6 +26326,7 @@
         "calendars": "Kalender",
         "connected": "{{name}} · verbunden",
         "connect": "{{name}} verbinden",
+        "allowScheduling": "Planen erlauben",
         "sync": "Synchronisieren",
         "syncFailed": "{{name}} konnte nicht synchronisiert werden.",
         "newMeeting": "Neues Meeting",

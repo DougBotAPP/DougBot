@@ -25523,6 +25523,7 @@ export const enRest = {
         calendars: "Calendars",
         connected: "{{name}} · connected",
         connect: "Connect {{name}}",
+        allowScheduling: "Allow scheduling",
         sync: "Sync",
         syncFailed: "Couldn't sync {{name}}.",
         newMeeting: "New meeting",

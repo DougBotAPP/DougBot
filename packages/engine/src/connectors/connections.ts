@@ -1321,6 +1321,8 @@ export async function completeOAuth(
     )
       .filter(Boolean)
       .join(" ") || null;
+  const kept =
+    def.oauth.bundles && oauthScopes ? await askedScopesOf(deps, row, def, account, oauthScopes) : oauthScopes;
   const stored = await storeConnection(deps, {
     orgId: row.orgId,
     actorId: user.id,
@@ -1331,13 +1333,53 @@ export async function completeOAuth(
     ...(account ? { accountLabel: account.label, accountId: account.id } : {}),
     tokenExpiresAt: token.expires_in ? new Date(at.getTime() + token.expires_in * 1000) : null,
     // An empty `scope` (a GitHub App's client, which has no scopes) is unknown, never "none granted".
-    oauthScopes,
+    oauthScopes: kept,
     owner: row.personal ? user.id : null,
   });
   if (stored.connection.connector === "google-workspace") {
     await syncGoogleWorkspaceMailbox(deps, stored.connection, user.id);
   }
   return { ...stored, returnTo: row.returnTo };
+}
+
+/**
+ * Of the scopes a bundle-signed sign-in (Google) came back with, the ones this connection asked for: Google's
+ * incremental consent (`include_granted_scopes`) also returns whatever the same app was given by that account before,
+ * in another workspace too, and a sign-in that asked for the agenda alone must not bring Gmail's tools
+ * (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17). What it asked for is this sign-in's request
+ * plus what the connection it replaces (the same owner's, the same account) kept; identity scopes always stay. A
+ * request or a connection whose scopes weren't recorded (older ones asked for everything) keeps them all.
+ */
+async function askedScopesOf(
+  deps: ConnectorDeps,
+  row: { orgId: string; connector: string; oauthScopes: string | null; personal: boolean; userId: string },
+  def: ConnectorDefinition,
+  account: { id: string } | null | undefined,
+  returned: string,
+): Promise<string> {
+  if (!row.oauthScopes) return returned;
+  const asked = new Set(row.oauthScopes.split(/\s+/).filter(Boolean));
+  const [prev] = await deps.db
+    .select({ accountId: connectorConnections.accountId, oauthScopes: connectorConnections.oauthScopes })
+    .from(connectorConnections)
+    .where(
+      and(
+        eq(connectorConnections.orgId, row.orgId),
+        eq(connectorConnections.connector, row.connector),
+        isNull(connectorConnections.revokedAt),
+        connectionsOf(row.personal ? row.userId : null),
+      ),
+    );
+  const sameAccount = prev && (!prev.accountId || !account || prev.accountId === account.id);
+  if (sameAccount) {
+    if (prev.oauthScopes === null) return returned;
+    for (const scope of prev.oauthScopes.split(/[\s,]+/)) if (scope) asked.add(scope);
+  }
+  const bundled = new Set(Object.values(def.oauth?.bundles ?? {}).flat());
+  return returned
+    .split(" ")
+    .filter((scope) => !bundled.has(scope) || asked.has(scope))
+    .join(" ");
 }
 
 /** This process's refreshes in flight, by connection id: calls that need the same one share it. */

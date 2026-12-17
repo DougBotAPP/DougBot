@@ -25609,6 +25609,7 @@
         "calendars": "カレンダー",
         "connected": "{{name}} · 接続済み",
         "connect": "{{name}} を接続",
+        "allowScheduling": "予定の作成を許可",
         "sync": "同期",
         "syncFailed": "{{name}} を同期できませんでした。",
         "newMeeting": "新しい会議",

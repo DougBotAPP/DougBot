@@ -42,6 +42,11 @@ export const connectionRequests = pgTable(
      * sign-in gives them. Empty: any working connection settles it.
      */
     bundles: jsonb().$type<string[]>().notNull().default([]),
+    /**
+     * What the task needs of such a connector, as its access scopes (`gmail.read`, `calendar.write`): it settles only
+     * once the agent holds the private ones too (Gmail, which no wider grant covers). Empty: nothing more.
+     */
+    access: jsonb().$type<string[]>().notNull().default([]),
     /** The connection that settled it. */
     connectionId: uuid(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

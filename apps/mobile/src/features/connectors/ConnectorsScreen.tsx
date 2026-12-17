@@ -6,6 +6,7 @@ import {
   useCustomServers,
   useMailAccounts,
 } from "@dougbot/client";
+import { connectAppMay } from "@dougbot/client/lib/action-cards";
 import { composioOffText, composioUsageText, nearComposioLimit } from "@dougbot/client/lib/composio";
 import {
   type ConnectedItem,
@@ -179,7 +180,12 @@ function Gallery() {
     // sheet opens on signing in, with what the task needs picked, as a new sign-in of the connection it widens.
     const asked = bundles ? bundles.split(",").filter(Boolean) : [];
     if (def && asked.length > 0) {
-      const widens = connection ? items.find((i) => i.id === connection) : undefined;
+      // Only whoever may change the connection signs it in again (`connectAppMay`): anyone else sees the card's note.
+      const { may, widens } = connectAppMay({ connector: def.id, connectionId: connection }, items, {
+        userId: me,
+        admin,
+      });
+      if (!may) return;
       sheet.open(
         <ConnectSheet def={def} bundles={asked} {...(widens ? { item: widens, mode: "reconnect" as const } : {})} />,
       );

@@ -25710,6 +25710,7 @@
         "calendars": "Kalender",
         "connected": "{{name}} · terhubung",
         "connect": "Hubungkan {{name}}",
+        "allowScheduling": "Izinkan penjadwalan",
         "sync": "Sinkronkan",
         "syncFailed": "Tidak dapat menyinkronkan {{name}}.",
         "newMeeting": "Rapat baru",

@@ -3,6 +3,8 @@ import { and, type Database, type Executor, eq, isNull, schema, sql } from "@dou
 import {
   bundlesForAccess,
   GOOGLE_ACCESS,
+  GOOGLE_BUNDLE_COVERS,
+  GOOGLE_BUNDLE_ORDER,
   type GoogleBundleId,
   googleBundlesCover,
   offeredGoogleBundles,
@@ -37,7 +39,8 @@ import { deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
 import { bodyCode } from "./run-tools";
 import { CONNECT_APP_CARD, catalogConnector, hopOf } from "./setup-tools";
 import { REQUEST_CONNECTION_TOOL } from "./tools/connector-first";
-import { ALL_TOOLS } from "./tools/scopes";
+import { privatePermissionId } from "./tools/permission";
+import { ALL_TOOLS, grantKey, holdsConnectorScope, isPrivateConnectorScope } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { releaseHeldLine } from "./unmade-claims";
 
@@ -277,11 +280,23 @@ async function requestConnection(
     };
   }
   const standing = await serviceStanding(ctx.db, ctx.orgId, ctx.agentId, found.id, forUserId);
+  // Gmail is private to each agent: no grant of the whole connection covers it, so a sign-in that reads mail gives
+  // this agent nothing until it is turned on for it. That comes first, and no Connect card promises tools it won't
+  // have (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+  const target = standing.held ?? standing.working[0] ?? null;
+  const unheld = target && bundled ? await privateAccessLacking(ctx.db, ctx.orgId, ctx.agentId, target, access) : null;
+  if (unheld) {
+    const googleToo = bundles.length > 0 && (await lacksBundles(ctx.db, target as string, bundles)) !== null;
+    const then = googleToo
+      ? `once it's on, call request_connection again with \`access\`: the Google sign-in doesn't allow it yet either`
+      : "once it's on, carry on";
+    return { content: `${privateStep(unheld)}; ${then}.`, isError: true };
+  }
   // Held, but its sign-in may not give what the task needs (docs/adr/doug-0099-native-google-workspace.md, addendum
   // 2026-12-17): the card then asks Google for that alone.
   const widen = standing.held && bundles.length > 0 ? await lacksBundles(ctx.db, standing.held, bundles) : null;
   if (standing.held && !widen) {
-    const allows = bundled ? await signInAllows(ctx.db, standing.held) : null;
+    const allows = bundled ? await signInAllows(ctx.db, ctx.orgId, ctx.agentId, standing.held) : null;
     return {
       content: `${found.label} is connected and yours already: use its tools (${searchToolsFor(found.label)}) and carry on.${allows ? ` Its sign-in allows: ${allows}. If the task needs more, call request_connection again with \`access\`.` : ""}`,
     };
@@ -292,9 +307,10 @@ async function requestConnection(
       isError: true,
     };
   }
-  // Asked again while it still waits (a person wrote meanwhile): the open request is waited on, no second card.
+  // Asked again while it still waits (a person wrote meanwhile): the open request is waited on, no second card. A
+  // need it didn't have (writing the agenda after reading mail) joins it and its card: it settles once all of it came.
   const [open] = await ctx.db
-    .select({ id: connectionRequests.id })
+    .select()
     .from(connectionRequests)
     .where(
       and(
@@ -306,8 +322,11 @@ async function requestConnection(
     )
     .limit(1);
   if (open) {
+    const added = await joinOpenRequest({ db: ctx.db, pubsub: deps.pubsub }, open, bundles, access);
     return {
-      content: `This is the same request to connect ${found.label} that is still open: waiting for it.`,
+      content: added
+        ? `Added ${access.join(", ")} to the request to connect ${found.label} that is still open: its card asks for all of it now, and you go on once all of it is allowed. Waiting for it.`
+        : `This is the same request to connect ${found.label} that is still open: waiting for it.`,
       data: { pause: { kind: "connection", id: connectionWaitId(open.id) } },
     };
   }
@@ -349,7 +368,8 @@ async function requestConnection(
     why: input.why,
     nextStep: input.next,
     askedUserIds: asked,
-    bundles: bundles ?? [],
+    bundles,
+    access,
     expiresAt: until,
   });
   const message = await insertMessage(ctx.db, {
@@ -488,13 +508,91 @@ async function lacksBundles(db: Executor, connectionId: string, bundles: readonl
   return googleBundlesCover(grantedBundlesOf(c) ?? [], bundles) ? null : c;
 }
 
-/** What a bundle-signed connection's sign-in gives, in the agent's words, or null when it isn't one. */
-async function signInAllows(db: Executor, connectionId: string) {
+/**
+ * What a bundle-signed connection lets this agent do, in its words: what the sign-in gives and the agent holds (a
+ * private scope, Gmail, only when it is on for it). Null when it isn't such a connection.
+ */
+async function signInAllows(db: Executor, orgId: string, agentId: string, connectionId: string) {
   const [c] = await db.select().from(connectorConnections).where(eq(connectorConnections.id, connectionId));
   const granted = c ? grantedBundlesOf(c) : undefined;
-  if (!granted) return null;
-  const access = GOOGLE_ACCESS.filter((a) => bundlesForAccess([a], granted) !== null);
+  if (!c || !granted) return null;
+  const grants = await freshGrants(db, orgId, agentId);
+  const access = GOOGLE_ACCESS.filter(
+    (a) =>
+      bundlesForAccess([a], granted) !== null &&
+      (!isPrivateConnectorScope(`${c.connector}:${a}`) ||
+        holdsConnectorScope(grants, { id: c.id, personal: Boolean(c.ownerUserId) }, `${c.connector}:${a}`)),
+  );
   return access.length > 0 ? access.join(", ") : "nothing yet";
+}
+
+/** How the agent gets the private access it lacks on a connection, in its words (without the closing step). */
+function privateStep(unheld: {
+  connection: { id: string; label: string; ownerUserId: string | null };
+  missing: string[];
+}) {
+  const { connection: c, missing } = unheld;
+  return c.ownerUserId
+    ? `Mail on ${c.label} is private to each agent and isn't on for you. It's the person's own sign-in: only they turn it on for you, on your page in Tools and access (in Portuguese, Ferramentas e acesso), under ${c.label}. Tell them in one line`
+    : `Mail on ${c.label} is private to each agent and isn't on for you: ask for it with request_permission (${missing.map((a) => `permission "${privatePermissionId(c.id, a)}"`).join(", then ")}). Its card asks whoever gives access`;
+}
+
+/** An agent's grants as keys, read fresh (never through the scope cache): a grant made a moment ago counts. */
+async function freshGrants(db: Executor, orgId: string, agentId: string) {
+  const rows = await db
+    .select({ connectionId: agentScopes.connectionId, scope: agentScopes.scope })
+    .from(agentScopes)
+    .where(and(eq(agentScopes.orgId, orgId), eq(agentScopes.agentId, agentId)));
+  return new Set(rows.map((g) => grantKey(g.connectionId, g.scope)));
+}
+
+/**
+ * The private access scopes (Gmail's) among `access` that the agent doesn't hold on a connection, with the
+ * connection; null when it holds them all or none is private. A sign-in that gives them is not enough: each agent is
+ * given them by itself (`isPrivateConnectorScope`).
+ */
+async function privateAccessLacking(
+  db: Executor,
+  orgId: string,
+  agentId: string,
+  connectionId: string,
+  access: readonly string[],
+) {
+  const [c] = await db.select().from(connectorConnections).where(eq(connectorConnections.id, connectionId));
+  if (!c) return null;
+  const wanted = access.filter((a) => isPrivateConnectorScope(`${c.connector}:${a}`));
+  if (wanted.length === 0) return null;
+  const grants = await freshGrants(db, orgId, agentId);
+  const missing = wanted.filter(
+    (a) => !holdsConnectorScope(grants, { id: c.id, personal: Boolean(c.ownerUserId) }, `${c.connector}:${a}`),
+  );
+  return missing.length > 0 ? { connection: c, missing } : null;
+}
+
+/**
+ * A second need of the same run joins its open request: the bundles and access it adds go on the row and on the
+ * card (`params.bundles`), and the request settles only once all of them came. True when it added any.
+ */
+async function joinOpenRequest(
+  deps: ConnectionRequestDeps,
+  open: ConnectionRequestRow,
+  bundles: readonly string[],
+  access: readonly string[],
+) {
+  const moreBundles = bundles.filter((b) => !googleBundlesCover(open.bundles, [b]));
+  const moreAccess = access.filter((a) => !open.access.includes(a));
+  if (moreBundles.length === 0 && moreAccess.length === 0) return false;
+  const joined = GOOGLE_BUNDLE_ORDER.filter((b) => open.bundles.includes(b) || moreBundles.includes(b));
+  // The wider of two in one area asks for both (the whole calendar reads it too).
+  const nextBundles = joined.filter((b) => !joined.some((w) => GOOGLE_BUNDLE_COVERS[w] === b));
+  const [row] = await deps.db
+    .update(connectionRequests)
+    .set({ bundles: nextBundles, access: [...open.access, ...moreAccess] })
+    .where(and(eq(connectionRequests.id, open.id), eq(connectionRequests.state, "waiting")))
+    .returning();
+  if (!row) return false;
+  if (moreBundles.length > 0) await updateCardParams(deps, row, { bundles: nextBundles });
+  return true;
 }
 
 /** The card's `request` with `patch` applied, and the apps told (`action_card.updated`). */
@@ -503,12 +601,34 @@ async function updateCard(
   row: ConnectionRequestRow,
   patch: Partial<ConnectionRequestCard>,
 ) {
+  await patchCard(
+    deps,
+    row,
+    sql`jsonb_set(${messages.meta}, '{actionCard,params,request}', coalesce(${messages.meta}->'actionCard'->'params'->'request', '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)`,
+    true,
+  );
+}
+
+/** The card's `params` with `patch` applied (what it asks Google for), and the apps told. */
+async function updateCardParams(deps: ConnectionRequestDeps, row: ConnectionRequestRow, patch: { bundles: string[] }) {
+  await patchCard(
+    deps,
+    row,
+    sql`jsonb_set(${messages.meta}, '{actionCard,params}', coalesce(${messages.meta}->'actionCard'->'params', '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)`,
+  );
+}
+
+/** The card's `meta` rewritten and the apps told; `decided`: the request ended, so a line held on it is let go. */
+async function patchCard(
+  deps: ConnectionRequestDeps,
+  row: ConnectionRequestRow,
+  meta: ReturnType<typeof sql>,
+  decided = false,
+) {
   if (!row.messageId) return;
   const [updated] = await deps.db
     .update(messages)
-    .set({
-      meta: sql`jsonb_set(${messages.meta}, '{actionCard,params,request}', coalesce(${messages.meta}->'actionCard'->'params'->'request', '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)`,
-    })
+    .set({ meta })
     .where(
       and(
         eq(messages.orgId, row.orgId),
@@ -526,7 +646,7 @@ async function updateCard(
     messageId: row.messageId,
     card,
   });
-  await releaseHeldLine(deps, row.orgId, row.messageId);
+  if (decided) await releaseHeldLine(deps, row.orgId, row.messageId);
 }
 
 /** The request's state moves on once: the row as it is now, or null when it had already moved on. */
@@ -562,16 +682,23 @@ const searchToolsFor = (label: string) =>
  * that stopped waiting (a person wrote meanwhile) or ended gets a notice in its conversation, which joins its next run
  * or starts one, with the task. A canceled run stays stopped. True when the agent goes on.
  */
-async function goOn(deps: ConnectionRequestDeps, row: ConnectionRequestRow): Promise<boolean> {
+async function goOn(deps: ConnectionRequestDeps, row: ConnectionRequestRow, grant?: string): Promise<boolean> {
   const label = row.label;
   const task = await askedFor(deps.db, row);
   const from = `Your request to connect ${label}`;
-  const later = `${label} is connected now and its tools are yours (${searchToolsFor(label)}). You were waiting on it to: ${row.nextStep}${task ? `\nWhat you were asked: «${task}»` : ""}\nCarry on with it now, without asking the person again.`;
+  // Connected, but what the task needs of it is private to each agent (Gmail) and not on for this one: its tools
+  // aren't there yet, so the agent asks for them first and goes on once they are.
+  const said = grant
+    ? `${label} is connected now. ${grant}; you go on with the task once it's on`
+    : `${label} is connected now and its tools are yours`;
+  const later = `${said}${grant ? "" : ` (${searchToolsFor(label)})`}. You were waiting on it to: ${row.nextStep}${task ? `\nWhat you were asked: «${task}»` : ""}\nCarry on with it now, without asking the person again.`;
   const resumed = await resumeRunWithResult(deps.db, {
     runId: row.runId,
     waitId: connectionWaitId(row.id),
     result: {
-      content: `${label} is connected now and its tools are yours from your next step (${searchToolsFor(label)}). Carry on with the task: ${row.nextStep}`,
+      content: grant
+        ? `${said}: ${row.nextStep}`
+        : `${said} from your next step (${searchToolsFor(label)}). Carry on with the task: ${row.nextStep}`,
     },
     late: { kind: "wait_result", from, text: later },
     pubsub: deps.pubsub,
@@ -603,11 +730,14 @@ export async function settleConnectionRequests(deps: ConnectionRequestDeps, orgI
   for (const r of open) {
     const standing = await serviceStanding(deps.db, orgId, r.agentId, r.service, r.requestedForUserId);
     if (!standing.held) continue;
-    // A request for more of a sign-in waits until the sign-in gives it.
+    // A request for more of a sign-in waits until the sign-in gives it. What of it is private to each agent (Gmail)
+    // and not on for this one, the agent is told to ask for, never that its tools are there
+    // (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
     if (r.bundles.length > 0 && (await lacksBundles(deps.db, standing.held, r.bundles))) continue;
+    const unheld = await privateAccessLacking(deps.db, orgId, r.agentId, standing.held, r.access);
     const row = await claim(deps.db, r.id, "connected", standing.held);
     if (!row) continue;
-    const resumed = await goOn(deps, row).catch(() => false);
+    const resumed = await goOn(deps, row, unheld ? privateStep(unheld) : undefined).catch(() => false);
     await updateCard(deps, row, {
       state: "connected",
       resumed,

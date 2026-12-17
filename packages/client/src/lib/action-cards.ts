@@ -26,7 +26,7 @@ import type { Level } from "./access-levels";
 import { cardSendsMail, listed, mailedBy } from "./action-card-mail";
 import { workspaceActionContext, workspaceActionWords } from "./actions";
 import { type AppPage, isAppPage } from "./app-pages";
-import type { ConnectedItem } from "./connected";
+import { type ConnectedItem, connectionActs, personalAllowed } from "./connected";
 import { isHttpsUrl, serverCovers } from "./custom-tools";
 import { formatUsd, joinNames } from "./format";
 import { emailNotOut } from "./join-requests";
@@ -143,6 +143,30 @@ export interface ConnectAppCard {
   bundles?: string[];
   /** The connection whose sign-in the card widens: connecting signs it in again with more. */
   connectionId?: string;
+}
+
+/**
+ * Who may press a Connect card's button, and how it connects. A card that widens a sign-in (`connectionId`, Google:
+ * docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17) signs that connection in again, which only whoever
+ * may change it does (its person, or for the team's who manages connectors, `connectionActs`): anyone else, or a viewer
+ * who can't see it, reads who was asked. Any other card: who manages connectors connects the team's, anyone else their
+ * own where the app connects per person. `widens`: the connection to sign in again; `personal`: connect as one's own.
+ */
+export function connectAppMay(
+  card: Pick<ConnectAppCard, "connector" | "connectionId">,
+  items: readonly ConnectedItem[],
+  viewer: { userId: string; admin: boolean },
+): { may: boolean; personal: boolean; widens?: ConnectedItem } {
+  if (card.connectionId) {
+    const widens = items.find((i) => i.id === card.connectionId);
+    if (!widens) return { may: false, personal: !viewer.admin };
+    return {
+      may: connectionActs(widens, viewer.userId, viewer.admin).change,
+      personal: Boolean(widens.ownerUserId),
+      widens,
+    };
+  }
+  return { may: viewer.admin || personalAllowed(card.connector), personal: !viewer.admin };
 }
 
 /** A Connect card the agent waits on: `waiting`, then `connected` (`resumed`: it went on) or `expired`. */

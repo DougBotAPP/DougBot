@@ -17,6 +17,7 @@ import {
   cardMailRows,
   cardSendsMail,
   connectAppDone,
+  connectAppMay,
   connectAppState,
   draftLevels,
   draftMailLevels,
@@ -291,6 +292,41 @@ test("connect-an-app and invite cards: read from the message, a plain http addre
   if (invite?.kind !== "invite_people") throw new Error("not an invite card");
   expect(inviteDone(invite, [])).toBe(false);
   expect(inviteDone(invite, ["ANA@x.com"])).toBe(true);
+});
+
+test("a card that widens a sign-in is pressed only by who may change that connection (Google, doug-0099)", () => {
+  const card = { connector: "google-workspace", connectionId: "c-team" };
+  const item = (id: string, ownerUserId: string | null) => ({ id, ownerUserId }) as never;
+  const team = item("c-team", null);
+  const mine = item("c-mine", "u-ana");
+  const theirs = item("c-theirs", "u-bia");
+  // The team's sign-in: who manages connectors, never a member (the server refuses them).
+  expect(connectAppMay(card, [team], { userId: "u-ana", admin: false })).toEqual({
+    may: false,
+    personal: false,
+    widens: team,
+  });
+  expect(connectAppMay(card, [team], { userId: "u-ana", admin: true })).toEqual({
+    may: true,
+    personal: false,
+    widens: team,
+  });
+  // A person's own: its person signs it in again as their own; nobody else.
+  expect(connectAppMay({ ...card, connectionId: "c-mine" }, [mine], { userId: "u-ana", admin: false })).toMatchObject({
+    may: true,
+    personal: true,
+  });
+  expect(connectAppMay({ ...card, connectionId: "c-theirs" }, [theirs], { userId: "u-ana", admin: true }).may).toBe(
+    false,
+  );
+  // Not one the viewer sees: they read who was asked.
+  expect(connectAppMay({ ...card, connectionId: "c-gone" }, [team], { userId: "u-ana", admin: true }).may).toBe(false);
+  // Any other card: the team's for who manages connectors, else one's own where the app connects per person.
+  expect(connectAppMay({ connector: "linear" }, [], { userId: "u-ana", admin: false })).toEqual({
+    may: true,
+    personal: true,
+  });
+  expect(connectAppMay({ connector: "github" }, [], { userId: "u-ana", admin: false }).may).toBe(false);
 });
 
 test("skill cards: install done once a skill has its link; each update's state from live data after the card", () => {
