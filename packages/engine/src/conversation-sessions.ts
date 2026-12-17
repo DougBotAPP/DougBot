@@ -249,6 +249,16 @@ export function inSessionSql(window: SessionWindow, runId?: string): SQL {
   return runId ? (or(scoped, eq(messages.agentRunId, runId)) as SQL) : scoped;
 }
 
+/**
+ * The condition a run meets to be in `window`: made in its own stretch or in one it carries. A run belongs to the
+ * session it was made in, whenever it ends, so the held and late runs need no word of their own here.
+ */
+export function runInSessionSql(window: SessionWindow): SQL {
+  const at = agentRuns.createdAt;
+  const own = window.until ? and(gte(at, window.from), lt(at, window.until)) : gte(at, window.from);
+  return or(own, ...window.spans.map((s) => and(gte(at, new Date(s.from)), lt(at, new Date(s.until))))) as SQL;
+}
+
 /** Whether a moment falls inside one of these stretches. */
 const inSpans = (at: Date, spans: readonly SessionSpan[]) =>
   spans.some((s) => at >= new Date(s.from) && at < new Date(s.until));
