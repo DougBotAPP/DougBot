@@ -11509,8 +11509,8 @@
   "settings.about.copyright": {
     "value": "Copyright © 2026 Codari Global, LLC and contributors"
   },
-  "settings.about.historyOpenPanel": {
-    "value": "Open what's new"
+  "settings.about.historyTitle": {
+    "value": "Update history"
   },
   "settings.about.historyShowAll": {
     "value": "Show all updates ({{count}})"
@@ -11518,8 +11518,8 @@
   "settings.about.historyShowLess": {
     "value": "Show less"
   },
-  "settings.about.historyTitle": {
-    "value": "Update history"
+  "settings.about.historyOpenPanel": {
+    "value": "Open what's new"
   },
   "settings.title": {
     "value": "Settings"
@@ -12171,6 +12171,411 @@
   },
   "settings.media.giphy.jevLink": {
     "value": "Set up Jev"
+  },
+  "origin.chat": {
+    "value": "Also in this conversation"
+  },
+  "origin.document": {
+    "value": "Found in a document"
+  },
+  "origin.web": {
+    "value": "Found online"
+  },
+  "origin.integration": {
+    "value": "Integration result"
+  },
+  "origin.memory": {
+    "value": "Found in memory"
+  },
+  "origin.inference": {
+    "value": "AI inference"
+  },
+  "origin.unknown": {
+    "value": "No source identified"
+  },
+  "origin.page": {
+    "value": "Page {{page}}"
+  },
+  "rewrite.edited": {
+    "value": "Edited"
+  },
+  "deliveryKit.fallbackName": {
+    "value": "delivery"
+  },
+  "deliveryKit.folder": {
+    "value": "Approved deliveries"
+  },
+  "deliveryKit.approve": {
+    "value": "Approve"
+  },
+  "deliveryKit.approved": {
+    "value": "Approved"
+  },
+  "deliveryKit.approveVersion": {
+    "value": "Approve v{{version}}"
+  },
+  "deliveryKit.unapproveVersion": {
+    "value": "Remove approval of v{{version}}"
+  },
+  "deliveryKit.approvedBy": {
+    "value": "Approved by {{name}}"
+  },
+  "deliveryKit.approveFailed": {
+    "value": "Couldn't change the approval. Try again."
+  },
+  "deliveryKit.download": {
+    "value": "Download approved"
+  },
+  "deliveryKit.downloadCount": {
+    "value": {
+      "one": "Download {{count}} approved",
+      "other": "Download all {{count}} approved"
+    }
+  },
+  "deliveryKit.none": {
+    "value": "Approve a version of a delivery to download them all here at once."
+  },
+  "deliveryKit.preparing": {
+    "value": "Preparing {{done}} of {{total}}…"
+  },
+  "deliveryKit.saved": {
+    "value": {
+      "one": "{{count}} approved file saved",
+      "other": "{{count}} approved files saved, in order"
+    }
+  },
+  "deliveryKit.savedGallery": {
+    "value": {
+      "one": "{{count}} saved to your photos",
+      "other": "{{count}} saved to your photos, in order"
+    }
+  },
+  "deliveryKit.shareRest": {
+    "value": {
+      "one": "{{count}} more isn't a photo or video: share it to Files",
+      "other": "{{count}} more aren't photos or videos: share them to Files"
+    }
+  },
+  "deliveryKit.shareNext": {
+    "value": "Share next"
+  },
+  "deliveryKit.failed": {
+    "value": "Couldn't download the approved files. Try again."
+  },
+  "deliveryKit.partial": {
+    "value": "{{failed}} of {{total}} files couldn't be downloaded."
+  },
+  "deliveryKit.tooLarge": {
+    "value": "Too large for one ZIP: saving the files one by one."
+  },
+  "deliveryKit.galleryDenied": {
+    "value": "Allow DougBot to add to your photos to save them in order."
+  },
+  "deliveryKit.order": {
+    "value": "In delivery order"
+  },
+  "deliveryKit.qr.found": {
+    "value": "QR code"
+  },
+  "deliveryKit.qr.look": {
+    "value": "Read QR code"
+  },
+  "deliveryKit.qr.title": {
+    "value": "What this QR code holds"
+  },
+  "deliveryKit.qr.none": {
+    "value": "No QR code found in this picture."
+  },
+  "deliveryKit.qr.unsupported": {
+    "value": "This browser can't read QR codes. Open the picture on your phone."
+  },
+  "deliveryKit.qr.local": {
+    "value": "Read on this device. Nothing opens until you confirm."
+  },
+  "deliveryKit.qr.kind.link": {
+    "value": "Link"
+  },
+  "deliveryKit.qr.kind.email": {
+    "value": "E-mail"
+  },
+  "deliveryKit.qr.kind.phone": {
+    "value": "Phone"
+  },
+  "deliveryKit.qr.kind.sms": {
+    "value": "Text message"
+  },
+  "deliveryKit.qr.kind.wifi": {
+    "value": "Wi-Fi network"
+  },
+  "deliveryKit.qr.kind.pix": {
+    "value": "Pix code"
+  },
+  "deliveryKit.qr.kind.blocked": {
+    "value": "Blocked address"
+  },
+  "deliveryKit.qr.kind.text": {
+    "value": "Text"
+  },
+  "deliveryKit.qr.opensSite": {
+    "value": "Opens the site"
+  },
+  "deliveryKit.qr.open": {
+    "value": "Open link"
+  },
+  "deliveryKit.qr.openAnyway": {
+    "value": "Open anyway"
+  },
+  "deliveryKit.qr.call": {
+    "value": "Call"
+  },
+  "deliveryKit.qr.write": {
+    "value": "Write e-mail"
+  },
+  "deliveryKit.qr.sendSms": {
+    "value": "Send text"
+  },
+  "deliveryKit.qr.copy": {
+    "value": "Copy"
+  },
+  "deliveryKit.qr.copyPassword": {
+    "value": "Copy password"
+  },
+  "deliveryKit.qr.copyCode": {
+    "value": "Copy Pix code"
+  },
+  "deliveryKit.qr.copied": {
+    "value": "Copied"
+  },
+  "deliveryKit.qr.network": {
+    "value": "Network"
+  },
+  "deliveryKit.qr.password": {
+    "value": "Password"
+  },
+  "deliveryKit.qr.security": {
+    "value": "Security"
+  },
+  "deliveryKit.qr.hiddenNetwork": {
+    "value": "Hidden network"
+  },
+  "deliveryKit.qr.receiver": {
+    "value": "Receiver"
+  },
+  "deliveryKit.qr.amount": {
+    "value": "Amount"
+  },
+  "deliveryKit.qr.pixNote": {
+    "value": "Pay only in your bank's app, after checking the receiver."
+  },
+  "deliveryKit.qr.blockedNote": {
+    "value": "Addresses like this never open from a picture."
+  },
+  "deliveryKit.qr.confirmTitle": {
+    "value": "Open this link?"
+  },
+  "deliveryKit.qr.confirmBody": {
+    "value": "It opens outside DougBot, in your browser."
+  },
+  "deliveryKit.qr.warning.insecure": {
+    "value": "Not secure: the connection isn't encrypted."
+  },
+  "deliveryKit.qr.warning.ipAddress": {
+    "value": "A bare IP address instead of a site name."
+  },
+  "deliveryKit.qr.warning.lookalike": {
+    "value": "The name may imitate a known site."
+  },
+  "deliveryKit.qr.warning.credentials": {
+    "value": "The address hides the real site after an @."
+  },
+  "deliveryKit.qr.warning.shortener": {
+    "value": "A short link: where it goes is only known once it opens."
+  },
+  "deliveryKit.qr.warning.port": {
+    "value": "An unusual port."
+  },
+  "deliveryKit.qr.warning.hiddenCharacters": {
+    "value": "It has invisible characters."
+  },
+  "copyCraft.copyDelivery": {
+    "value": "Copy only the delivery"
+  },
+  "copyCraft.deliveryCopied": {
+    "value": "Copied without the AI's explanation"
+  },
+  "copyCraft.combine.open": {
+    "value": "Combine options"
+  },
+  "copyCraft.combine.title": {
+    "value": "Start of one, end of another"
+  },
+  "copyCraft.combine.hint": {
+    "value": "Tap a start and an end from different options."
+  },
+  "copyCraft.combine.start": {
+    "value": "Start"
+  },
+  "copyCraft.combine.end": {
+    "value": "End"
+  },
+  "copyCraft.combine.preview": {
+    "value": "Combined"
+  },
+  "copyCraft.combine.copy": {
+    "value": "Copy combination"
+  },
+  "copyCraft.combine.copied": {
+    "value": "Combination copied"
+  },
+  "copyCraft.combine.same": {
+    "value": "Same option: pick an end from another one."
+  },
+  "copyCraft.restore.title": {
+    "value": "What changed in this version"
+  },
+  "copyCraft.restore.hint": {
+    "value": "Undo just one detail. Every other edit stays."
+  },
+  "copyCraft.restore.gone": {
+    "value": "(removed)"
+  },
+  "copyCraft.restore.added": {
+    "value": "(new)"
+  },
+  "copyCraft.restore.ask": {
+    "value": "Ask for just this"
+  },
+  "copyCraft.restore.copyWith": {
+    "value": "Copy with this undone"
+  },
+  "copyCraft.restore.copied": {
+    "value": "Copied with that detail back"
+  },
+  "copyCraft.restore.asked": {
+    "value": "Sent. The new version shows here."
+  },
+  "copyCraft.restore.swap": {
+    "value": "Change “{{now}}” back to “{{before}}” and keep everything else as it is."
+  },
+  "copyCraft.restore.remove": {
+    "value": "Remove “{{now}}” and keep everything else as it is."
+  },
+  "copyCraft.restore.putBack": {
+    "value": "Change it back: put “{{before}}” in again and keep everything else as it is."
+  },
+  "copyCraft.standing.offer": {
+    "value": "Do it like this from now on"
+  },
+  "copyCraft.standing.title": {
+    "value": "Keep this correction?"
+  },
+  "copyCraft.standing.said": {
+    "value": "Your correction"
+  },
+  "copyCraft.standing.now": {
+    "value": "Just now"
+  },
+  "copyCraft.standing.nowHint": {
+    "value": "Only for this reply. Nothing is remembered."
+  },
+  "copyCraft.standing.conversation": {
+    "value": "In this conversation"
+  },
+  "copyCraft.standing.conversationHint": {
+    "value": "For this client or conversation. E.g. “no slang with Aurora”."
+  },
+  "copyCraft.standing.work": {
+    "value": "In every piece of this kind"
+  },
+  "copyCraft.standing.workHint": {
+    "value": "Everywhere you ask. E.g. “captions always end with a question”."
+  },
+  "copyCraft.standing.kind": {
+    "value": "Kind of work"
+  },
+  "copyCraft.standing.kinds.caption": {
+    "value": "Captions"
+  },
+  "copyCraft.standing.kinds.email": {
+    "value": "E-mails"
+  },
+  "copyCraft.standing.kinds.message": {
+    "value": "Messages"
+  },
+  "copyCraft.standing.kinds.post": {
+    "value": "Posts"
+  },
+  "copyCraft.standing.kinds.script": {
+    "value": "Scripts"
+  },
+  "copyCraft.standing.who": {
+    "value": "Holds for what you ask {{name}}."
+  },
+  "copyCraft.standing.save": {
+    "value": "Remember"
+  },
+  "copyCraft.standing.done": {
+    "value": "Done"
+  },
+  "copyCraft.standing.cancel": {
+    "value": "Cancel"
+  },
+  "copyCraft.standing.savedConversation": {
+    "value": "{{name}} will do it like this in this conversation."
+  },
+  "copyCraft.standing.savedWork": {
+    "value": "{{name}} will do it like this in {{kind}}."
+  },
+  "copyCraft.standing.keptHere.isolated": {
+    "value": "This conversation is isolated, so the rule stays here."
+  },
+  "copyCraft.standing.keptHere.names_entity": {
+    "value": "It names a client or brand, so the rule stays in this conversation."
+  },
+  "printPrivacy.title": {
+    "value": "Review image"
+  },
+  "printPrivacy.hint": {
+    "value": "Tap the image to blur another area. Check the result before continuing."
+  },
+  "printPrivacy.unavailable": {
+    "value": "Automatic detection unavailable. Check the image before continuing."
+  },
+  "printPrivacy.failed": {
+    "value": "Could not blur the image. Go back and try again."
+  },
+  "printPrivacy.original": {
+    "value": "Use original"
+  },
+  "printPrivacy.copy": {
+    "value": "Use blurred copy"
+  },
+  "printPrivacy.compare": {
+    "value": "View original"
+  },
+  "printPrivacy.preview": {
+    "value": "View blur"
+  },
+  "printPrivacy.name": {
+    "value": "Name"
+  },
+  "printPrivacy.avatar": {
+    "value": "Profile photo"
+  },
+  "printPrivacy.contact": {
+    "value": "Contact or ID"
+  },
+  "printPrivacy.address": {
+    "value": "Address"
+  },
+  "printPrivacy.number": {
+    "value": "Number or amount"
+  },
+  "printPrivacy.manual": {
+    "value": "Marked area"
+  },
+  "printPrivacy.scan": {
+    "value": "Checking on this device…"
   },
   "dougTeam.away.title": {
     "value": "Doug Team without the house material"
@@ -20896,9 +21301,6 @@
   "team.list.search": {
     "value": "Search the team"
   },
-  "team.map.allSectors": {
-    "value": "All departments"
-  },
   "team.list.filterLabel": {
     "value": "Show agents"
   },
@@ -20968,12 +21370,6 @@
   "team.chart.bySector": {
     "value": "By department"
   },
-  "team.chart.collapseAll": {
-    "value": "Collapse all"
-  },
-  "team.chart.collapseBranch": {
-    "value": "Collapse {{name}}'s team"
-  },
   "team.chart.subPerson": {
     "value": "Each agent under the person responsible for it, or under its department's lead when it has none."
   },
@@ -20982,18 +21378,6 @@
   },
   "team.chart.workspace": {
     "value": "Workspace"
-  },
-  "team.chart.zoomIn": {
-    "value": "Zoom in"
-  },
-  "team.chart.zoomLabel": {
-    "value": "Org chart zoom"
-  },
-  "team.chart.zoomOut": {
-    "value": "Zoom out"
-  },
-  "team.chart.zoomReset": {
-    "value": "Reset zoom to 100%"
   },
   "team.chart.responsible": {
     "value": "Responsible: {{names}}"
@@ -21007,11 +21391,8 @@
   "team.chart.dragSector": {
     "value": "Drag onto an agent to make this sector's agents report to it"
   },
-  "team.chart.expandAll": {
-    "value": "Expand all"
-  },
-  "team.chart.expandBranch": {
-    "value": "Expand {{name}}'s team"
+  "team.chart.layoutLabel": {
+    "value": "Org chart layout"
   },
   "team.chart.layoutGrid": {
     "value": "Grid"
@@ -21019,8 +21400,29 @@
   "team.chart.layoutHorizontal": {
     "value": "Horizontal"
   },
-  "team.chart.layoutLabel": {
-    "value": "Org chart layout"
+  "team.chart.collapseAll": {
+    "value": "Collapse all"
+  },
+  "team.chart.expandAll": {
+    "value": "Expand all"
+  },
+  "team.chart.collapseBranch": {
+    "value": "Collapse {{name}}'s team"
+  },
+  "team.chart.expandBranch": {
+    "value": "Expand {{name}}'s team"
+  },
+  "team.chart.zoomLabel": {
+    "value": "Org chart zoom"
+  },
+  "team.chart.zoomIn": {
+    "value": "Zoom in"
+  },
+  "team.chart.zoomOut": {
+    "value": "Zoom out"
+  },
+  "team.chart.zoomReset": {
+    "value": "Reset zoom to 100%"
   },
   "team.map.lead": {
     "value": "Who looks after the agents, the channels they are in, what each one does on its own and what waits for a person. Dashed lines are agents that asked each other in the last day."
@@ -21033,15 +21435,6 @@
   },
   "team.map.hint": {
     "value": "Drag an agent to another channel and {{name}} prepares the change for you to apply"
-  },
-  "team.map.layer.ask": {
-    "value": "Handoffs"
-  },
-  "team.map.layer.line": {
-    "value": "Supervisors"
-  },
-  "team.map.layer.owner": {
-    "value": "Owners"
   },
   "team.map.proposed": {
     "value": "{{name}} prepared the change in your conversation. Apply it there."
@@ -21079,8 +21472,35 @@
   "team.map.emptyViewer": {
     "value": "Whoever manages the agents adds them to channels, and the map shows up here."
   },
+  "team.map.others": {
+    "value": "Other channels"
+  },
+  "team.map.band": {
+    "value": "Supervisors"
+  },
+  "team.map.reportsTo": {
+    "value": "Reports to {{name}}"
+  },
+  "team.map.controlsLabel": {
+    "value": "Map filters and connections"
+  },
+  "team.map.search": {
+    "value": "Search agent or group"
+  },
+  "team.map.sectorLabel": {
+    "value": "Filter by department"
+  },
+  "team.map.allSectors": {
+    "value": "All departments"
+  },
+  "team.map.collapseAll": {
+    "value": "Collapse groups"
+  },
   "team.map.expandAll": {
     "value": "Expand groups"
+  },
+  "team.map.collapseGroup": {
+    "value": "Collapse {{name}}"
   },
   "team.map.expandGroup": {
     "value": "Expand {{name}}"
@@ -21088,29 +21508,14 @@
   "team.map.filteredEmpty": {
     "value": "No agent matches this filter."
   },
-  "team.map.others": {
-    "value": "Other channels"
+  "team.map.layer.owner": {
+    "value": "Owners"
   },
-  "team.map.band": {
+  "team.map.layer.line": {
     "value": "Supervisors"
   },
-  "team.map.collapseAll": {
-    "value": "Collapse groups"
-  },
-  "team.map.collapseGroup": {
-    "value": "Collapse {{name}}"
-  },
-  "team.map.controlsLabel": {
-    "value": "Map filters and connections"
-  },
-  "team.map.reportsTo": {
-    "value": "Reports to {{name}}"
-  },
-  "team.map.search": {
-    "value": "Search agent or group"
-  },
-  "team.map.sectorLabel": {
-    "value": "Filter by department"
+  "team.map.layer.ask": {
+    "value": "Handoffs"
   },
   "team.sectors.lead": {
     "value": "Each department has a lead, a substitute, its agents and their channels and routines."
@@ -26509,33 +26914,6 @@
   "aiCockpit.advancedDialog": {
     "value": "Setup wizard"
   },
-  "aiCockpit.aiSources.allowFreeModels": {
-    "value": "Allow free models"
-  },
-  "aiCockpit.aiSources.allowFreeModelsText": {
-    "value": "Free-tier models (OpenCode Free, :free models, and unpriced local endpoints)."
-  },
-  "aiCockpit.aiSources.allowSubscriptions": {
-    "value": "Allow connected subscriptions"
-  },
-  "aiCockpit.aiSources.allowSubscriptionsText": {
-    "value": "Plan accounts signed in on computers (Claude, Codex, Gemini, OpenCode, etc.)."
-  },
-  "aiCockpit.aiSources.blockPaidApis": {
-    "value": "Block paid APIs (subscriptions and free models only)"
-  },
-  "aiCockpit.aiSources.blockPaidApisText": {
-    "value": "Blocks calls and fallbacks to paid API keys and credit-billed reserve AI. Connected subscriptions and free or zero-cost local models remain allowed."
-  },
-  "aiCockpit.aiSources.saved": {
-    "value": "AI source policy saved"
-  },
-  "aiCockpit.aiSources.subtitle": {
-    "value": "Control which AI sources this workspace may use and block paid API charges."
-  },
-  "aiCockpit.aiSources.title": {
-    "value": "Allowed AI sources"
-  },
   "aiCockpit.slotsTitle": {
     "value": "Your accounts and reserve queue"
   },
@@ -26647,171 +27025,6 @@
   "aiCockpit.selectedCount": {
     "value": "{{count}} selected"
   },
-  "aiCockpit.simulator.agentLabel": {
-    "value": "Agent"
-  },
-  "aiCockpit.simulator.contextChat": {
-    "value": "Direct chat"
-  },
-  "aiCockpit.simulator.contextHandoff": {
-    "value": "Bot→Bot handoff"
-  },
-  "aiCockpit.simulator.contextLabel": {
-    "value": "Context"
-  },
-  "aiCockpit.simulator.contextRoutine": {
-    "value": "Routine / cron"
-  },
-  "aiCockpit.simulator.outcomeBlocked": {
-    "value": "Blocked"
-  },
-  "aiCockpit.simulator.outcomeReady": {
-    "value": "Ready on primary"
-  },
-  "aiCockpit.simulator.outcomeStandIn": {
-    "value": "Stand-in would take over"
-  },
-  "aiCockpit.simulator.outcomeWaiting": {
-    "value": "Waiting"
-  },
-  "aiCockpit.simulator.reasons.account_paused": {
-    "value": "The account is paused in the queue."
-  },
-  "aiCockpit.simulator.reasons.ceiling_reached": {
-    "value": "The account reached its app usage ceiling."
-  },
-  "aiCockpit.simulator.reasons.free_models_disabled": {
-    "value": "Blocked by workspace guardrail: free models are disabled."
-  },
-  "aiCockpit.simulator.reasons.guardrail_autonomy_paused": {
-    "value": "Blocked: autonomous work is paused in workspace guardrails."
-  },
-  "aiCockpit.simulator.reasons.guardrail_paused": {
-    "value": "Blocked by an active workspace or agent pause."
-  },
-  "aiCockpit.simulator.reasons.machine_offline": {
-    "value": "The account's computer is currently offline."
-  },
-  "aiCockpit.simulator.reasons.machine_paused": {
-    "value": "The account's computer is currently paused."
-  },
-  "aiCockpit.simulator.reasons.no_ai_available": {
-    "value": "No AI source is available for this agent right now."
-  },
-  "aiCockpit.simulator.reasons.no_api_key": {
-    "value": "No valid API key found for the configured model."
-  },
-  "aiCockpit.simulator.reasons.no_computer": {
-    "value": "The agent has no computer."
-  },
-  "aiCockpit.simulator.reasons.not_logged_in": {
-    "value": "The account is not signed in on the computer."
-  },
-  "aiCockpit.simulator.reasons.paid_api_blocked": {
-    "value": "Blocked by workspace guardrail: paid APIs are blocked."
-  },
-  "aiCockpit.simulator.reasons.plan_limit": {
-    "value": "All eligible accounts have reached their plan limit."
-  },
-  "aiCockpit.simulator.reasons.primary_free_model": {
-    "value": "The configured free model is ready and would answer immediately."
-  },
-  "aiCockpit.simulator.reasons.primary_paid_api": {
-    "value": "The configured paid API key is ready and would answer immediately."
-  },
-  "aiCockpit.simulator.reasons.primary_ready": {
-    "value": "The primary account is healthy and would answer immediately."
-  },
-  "aiCockpit.simulator.reasons.stand_in_account": {
-    "value": "The primary account could not run, so the next account in the queue would take over."
-  },
-  "aiCockpit.simulator.reasons.stand_in_api": {
-    "value": "No subscription could run, so the API fallback would take over."
-  },
-  "aiCockpit.simulator.reasons.stand_in_house_ai": {
-    "value": "No account or key is available, so the reserve AI would take over."
-  },
-  "aiCockpit.simulator.reasons.subscriptions_disabled": {
-    "value": "Blocked by workspace guardrail: subscriptions are disabled."
-  },
-  "aiCockpit.simulator.resultAccount": {
-    "value": "Account / key"
-  },
-  "aiCockpit.simulator.resultComputer": {
-    "value": "Computer"
-  },
-  "aiCockpit.simulator.resultEffort": {
-    "value": "Effort"
-  },
-  "aiCockpit.simulator.resultModel": {
-    "value": "Model"
-  },
-  "aiCockpit.simulator.resultProvider": {
-    "value": "Provider"
-  },
-  "aiCockpit.simulator.run": {
-    "value": "Simulate (0 tokens)"
-  },
-  "aiCockpit.simulator.running": {
-    "value": "Simulating…"
-  },
-  "aiCockpit.simulator.sourceFreeModel": {
-    "value": "Free model"
-  },
-  "aiCockpit.simulator.sourceHouseAi": {
-    "value": "Reserve AI"
-  },
-  "aiCockpit.simulator.sourceNone": {
-    "value": "No AI"
-  },
-  "aiCockpit.simulator.sourcePaidApi": {
-    "value": "Paid API"
-  },
-  "aiCockpit.simulator.sourceSubscription": {
-    "value": "Subscription"
-  },
-  "aiCockpit.simulator.status.available_backup": {
-    "value": "Backup ready"
-  },
-  "aiCockpit.simulator.status.selected": {
-    "value": "Selected"
-  },
-  "aiCockpit.simulator.status.skipped_blocked_paid_api": {
-    "value": "Blocked (paid API)"
-  },
-  "aiCockpit.simulator.status.skipped_ceiling": {
-    "value": "Skipped (ceiling)"
-  },
-  "aiCockpit.simulator.status.skipped_limited": {
-    "value": "Skipped (limit)"
-  },
-  "aiCockpit.simulator.status.skipped_offline": {
-    "value": "Skipped (offline)"
-  },
-  "aiCockpit.simulator.status.skipped_paused": {
-    "value": "Skipped (paused)"
-  },
-  "aiCockpit.simulator.status.skipped_policy": {
-    "value": "Skipped (policy)"
-  },
-  "aiCockpit.simulator.stepsEmpty": {
-    "value": "No slots evaluated."
-  },
-  "aiCockpit.simulator.stepsTitle": {
-    "value": "Evaluated order"
-  },
-  "aiCockpit.simulator.subtitle": {
-    "value": "Preview which account, model, and fallback would run right now for any agent, without spending tokens."
-  },
-  "aiCockpit.simulator.title": {
-    "value": "Simulate reserve queue"
-  },
-  "aiCockpit.simulator.usageCeiling": {
-    "value": "{{used}}% used · {{ceiling}}% ceiling"
-  },
-  "aiCockpit.simulator.usageOnly": {
-    "value": "{{used}}% used"
-  },
   "aiCockpit.batchApply": {
     "value": "Apply to {{count}}"
   },
@@ -26895,6 +27108,198 @@
   },
   "aiCockpit.openCockpit": {
     "value": "Open surgical cockpit"
+  },
+  "aiCockpit.aiSources.title": {
+    "value": "Allowed AI sources"
+  },
+  "aiCockpit.aiSources.subtitle": {
+    "value": "Control which AI sources this workspace may use and block paid API charges."
+  },
+  "aiCockpit.aiSources.blockPaidApis": {
+    "value": "Block paid APIs (subscriptions and free models only)"
+  },
+  "aiCockpit.aiSources.blockPaidApisText": {
+    "value": "Blocks calls and fallbacks to paid API keys and credit-billed reserve AI. Connected subscriptions and free or zero-cost local models remain allowed."
+  },
+  "aiCockpit.aiSources.allowSubscriptions": {
+    "value": "Allow connected subscriptions"
+  },
+  "aiCockpit.aiSources.allowSubscriptionsText": {
+    "value": "Plan accounts signed in on computers (Claude, Codex, Gemini, OpenCode, etc.)."
+  },
+  "aiCockpit.aiSources.allowFreeModels": {
+    "value": "Allow free models"
+  },
+  "aiCockpit.aiSources.allowFreeModelsText": {
+    "value": "Free-tier models (OpenCode Free, :free models, and unpriced local endpoints)."
+  },
+  "aiCockpit.aiSources.saved": {
+    "value": "AI source policy saved"
+  },
+  "aiCockpit.simulator.title": {
+    "value": "Simulate reserve queue"
+  },
+  "aiCockpit.simulator.subtitle": {
+    "value": "Preview which account, model, and fallback would run right now for any agent, without spending tokens."
+  },
+  "aiCockpit.simulator.agentLabel": {
+    "value": "Agent"
+  },
+  "aiCockpit.simulator.contextLabel": {
+    "value": "Context"
+  },
+  "aiCockpit.simulator.contextChat": {
+    "value": "Direct chat"
+  },
+  "aiCockpit.simulator.contextRoutine": {
+    "value": "Routine / cron"
+  },
+  "aiCockpit.simulator.contextHandoff": {
+    "value": "Bot→Bot handoff"
+  },
+  "aiCockpit.simulator.run": {
+    "value": "Simulate (0 tokens)"
+  },
+  "aiCockpit.simulator.running": {
+    "value": "Simulating…"
+  },
+  "aiCockpit.simulator.outcomeReady": {
+    "value": "Ready on primary"
+  },
+  "aiCockpit.simulator.outcomeStandIn": {
+    "value": "Stand-in would take over"
+  },
+  "aiCockpit.simulator.outcomeWaiting": {
+    "value": "Waiting"
+  },
+  "aiCockpit.simulator.outcomeBlocked": {
+    "value": "Blocked"
+  },
+  "aiCockpit.simulator.sourceSubscription": {
+    "value": "Subscription"
+  },
+  "aiCockpit.simulator.sourceFreeModel": {
+    "value": "Free model"
+  },
+  "aiCockpit.simulator.sourcePaidApi": {
+    "value": "Paid API"
+  },
+  "aiCockpit.simulator.sourceHouseAi": {
+    "value": "Reserve AI"
+  },
+  "aiCockpit.simulator.sourceNone": {
+    "value": "No AI"
+  },
+  "aiCockpit.simulator.resultAccount": {
+    "value": "Account / key"
+  },
+  "aiCockpit.simulator.resultProvider": {
+    "value": "Provider"
+  },
+  "aiCockpit.simulator.resultModel": {
+    "value": "Model"
+  },
+  "aiCockpit.simulator.resultEffort": {
+    "value": "Effort"
+  },
+  "aiCockpit.simulator.resultComputer": {
+    "value": "Computer"
+  },
+  "aiCockpit.simulator.stepsTitle": {
+    "value": "Evaluated order"
+  },
+  "aiCockpit.simulator.stepsEmpty": {
+    "value": "No slots evaluated."
+  },
+  "aiCockpit.simulator.usageCeiling": {
+    "value": "{{used}}% used · {{ceiling}}% ceiling"
+  },
+  "aiCockpit.simulator.usageOnly": {
+    "value": "{{used}}% used"
+  },
+  "aiCockpit.simulator.status.selected": {
+    "value": "Selected"
+  },
+  "aiCockpit.simulator.status.skipped_ceiling": {
+    "value": "Skipped (ceiling)"
+  },
+  "aiCockpit.simulator.status.skipped_limited": {
+    "value": "Skipped (limit)"
+  },
+  "aiCockpit.simulator.status.skipped_paused": {
+    "value": "Skipped (paused)"
+  },
+  "aiCockpit.simulator.status.skipped_offline": {
+    "value": "Skipped (offline)"
+  },
+  "aiCockpit.simulator.status.skipped_blocked_paid_api": {
+    "value": "Blocked (paid API)"
+  },
+  "aiCockpit.simulator.status.skipped_policy": {
+    "value": "Skipped (policy)"
+  },
+  "aiCockpit.simulator.status.available_backup": {
+    "value": "Backup ready"
+  },
+  "aiCockpit.simulator.reasons.primary_ready": {
+    "value": "The primary account is healthy and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.primary_free_model": {
+    "value": "The configured free model is ready and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.primary_paid_api": {
+    "value": "The configured paid API key is ready and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.stand_in_account": {
+    "value": "The primary account could not run, so the next account in the queue would take over."
+  },
+  "aiCockpit.simulator.reasons.stand_in_api": {
+    "value": "No subscription could run, so the API fallback would take over."
+  },
+  "aiCockpit.simulator.reasons.stand_in_house_ai": {
+    "value": "No account or key is available, so the reserve AI would take over."
+  },
+  "aiCockpit.simulator.reasons.paid_api_blocked": {
+    "value": "Blocked by workspace guardrail: paid APIs are blocked."
+  },
+  "aiCockpit.simulator.reasons.subscriptions_disabled": {
+    "value": "Blocked by workspace guardrail: subscriptions are disabled."
+  },
+  "aiCockpit.simulator.reasons.free_models_disabled": {
+    "value": "Blocked by workspace guardrail: free models are disabled."
+  },
+  "aiCockpit.simulator.reasons.guardrail_paused": {
+    "value": "Blocked by an active workspace or agent pause."
+  },
+  "aiCockpit.simulator.reasons.guardrail_autonomy_paused": {
+    "value": "Blocked: autonomous work is paused in workspace guardrails."
+  },
+  "aiCockpit.simulator.reasons.no_api_key": {
+    "value": "No valid API key found for the configured model."
+  },
+  "aiCockpit.simulator.reasons.plan_limit": {
+    "value": "All eligible accounts have reached their plan limit."
+  },
+  "aiCockpit.simulator.reasons.ceiling_reached": {
+    "value": "The account reached its app usage ceiling."
+  },
+  "aiCockpit.simulator.reasons.machine_offline": {
+    "value": "The account's computer is currently offline."
+  },
+  "aiCockpit.simulator.reasons.machine_paused": {
+    "value": "The account's computer is currently paused."
+  },
+  "aiCockpit.simulator.reasons.account_paused": {
+    "value": "The account is paused in the queue."
+  },
+  "aiCockpit.simulator.reasons.no_computer": {
+    "value": "The agent has no computer."
+  },
+  "aiCockpit.simulator.reasons.not_logged_in": {
+    "value": "The account is not signed in on the computer."
+  },
+  "aiCockpit.simulator.reasons.no_ai_available": {
+    "value": "No AI source is available for this agent right now."
   },
   "agentPage.work.sentenceMember": {
     "value": "Thinks with <brain/><end>.</end>"
@@ -51820,11 +52225,11 @@
   "audit.filter.all": {
     "value": "All"
   },
-  "audit.filter.problems": {
-    "value": "Refused and failed"
-  },
   "audit.filter.settings": {
     "value": "Settings changes"
+  },
+  "audit.filter.problems": {
+    "value": "Refused and failed"
   },
   "audit.filter.waiting": {
     "value": "Waiting"
@@ -51879,9 +52284,6 @@
   },
   "audit.outcome.refusedByPerson": {
     "value": "Refused"
-  },
-  "audit.panel.after": {
-    "value": "After"
   },
   "audit.outcome.expired": {
     "value": "Expired"
@@ -52255,12 +52657,6 @@
   "audit.panel.asked": {
     "value": "Asked by"
   },
-  "audit.panel.before": {
-    "value": "Before"
-  },
-  "audit.panel.changes": {
-    "value": "What changed"
-  },
   "audit.panel.nobody": {
     "value": "Nobody: the agent did it on its own"
   },
@@ -52312,11 +52708,20 @@
   "audit.panel.sent": {
     "value": "What was sent"
   },
-  "audit.panel.details": {
-    "value": "Details"
+  "audit.panel.changes": {
+    "value": "What changed"
+  },
+  "audit.panel.before": {
+    "value": "Before"
+  },
+  "audit.panel.after": {
+    "value": "After"
   },
   "audit.panel.emptyValue": {
     "value": "Empty"
+  },
+  "audit.panel.details": {
+    "value": "Details"
   },
   "audit.panel.hidden": {
     "value": "hidden"
@@ -52614,6 +53019,138 @@
   },
   "personalMode.invite.workLocked": {
     "value": "Only whoever manages this workspace can switch it to a team's."
+  },
+  "runUsage.tab": {
+    "value": "By run"
+  },
+  "runUsage.title": {
+    "value": "Usage by run"
+  },
+  "runUsage.about": {
+    "value": "Each piece of work an agent did, with its tokens by kind: new input, output, read from the cache and written to the cache. Usage caps count only new input and output."
+  },
+  "runUsage.sub": {
+    "value": "Runs: {{runs}} · Tokens: {{tokens}}"
+  },
+  "runUsage.export": {
+    "value": "Export CSV"
+  },
+  "runUsage.periodLabel": {
+    "value": "Period"
+  },
+  "runUsage.period.today": {
+    "value": "Today"
+  },
+  "runUsage.period.last7": {
+    "value": "Last 7 days"
+  },
+  "runUsage.period.month": {
+    "value": "This month"
+  },
+  "runUsage.period.lastMonth": {
+    "value": "Last month"
+  },
+  "runUsage.agentLabel": {
+    "value": "Agent"
+  },
+  "runUsage.agentAll": {
+    "value": "Agent: all"
+  },
+  "runUsage.groupLabel": {
+    "value": "Group by"
+  },
+  "runUsage.group.run": {
+    "value": "Run"
+  },
+  "runUsage.group.task": {
+    "value": "Task"
+  },
+  "runUsage.group.agent": {
+    "value": "Agent"
+  },
+  "runUsage.columns.when": {
+    "value": "When"
+  },
+  "runUsage.columns.runs": {
+    "value": "Runs"
+  },
+  "runUsage.columns.input": {
+    "value": "New input"
+  },
+  "runUsage.columns.output": {
+    "value": "Output"
+  },
+  "runUsage.columns.cacheRead": {
+    "value": "Cache read"
+  },
+  "runUsage.columns.cacheWrite": {
+    "value": "Cache written"
+  },
+  "runUsage.columns.total": {
+    "value": "Total"
+  },
+  "runUsage.columns.cost": {
+    "value": "Cost"
+  },
+  "runUsage.place.dm": {
+    "value": "Direct message"
+  },
+  "runUsage.place.hidden": {
+    "value": "A conversation you don't see"
+  },
+  "runUsage.place.noTask": {
+    "value": "No task"
+  },
+  "runUsage.agents": {
+    "value": "Agents: {{n}}"
+  },
+  "runUsage.handoffs": {
+    "value": {
+      "one": "{{count}} handoff",
+      "other": "{{count}} handoffs"
+    }
+  },
+  "runUsage.handoffFrom": {
+    "value": "Handoff from {{agent}}"
+  },
+  "runUsage.truncated": {
+    "value": "Showing the newest {{n}} runs. Pick a shorter period or one agent to see the rest."
+  },
+  "runUsage.emptyTitle": {
+    "value": "No runs in this period"
+  },
+  "runUsage.empty": {
+    "value": "When an agent works, each run shows here with its tokens."
+  },
+  "runUsage.steps.title": {
+    "value": "Run"
+  },
+  "runUsage.steps.calls": {
+    "value": "Model calls: {{n}}"
+  },
+  "runUsage.steps.noCalls": {
+    "value": "No model call with tokens."
+  },
+  "runUsage.steps.tools": {
+    "value": "Tools: {{n}}"
+  },
+  "runUsage.steps.noTools": {
+    "value": "No tool called."
+  },
+  "runUsage.steps.tool": {
+    "value": "Tool"
+  },
+  "runUsage.steps.toolCalls": {
+    "value": "Calls"
+  },
+  "runUsage.steps.images": {
+    "value": "Images"
+  },
+  "runUsage.steps.resultChars": {
+    "value": "Characters back"
+  },
+  "runUsage.steps.errors": {
+    "value": "Failed: {{n}}"
   },
   "peopleUsage.tabs.summary": {
     "value": "Summary"
@@ -53020,6 +53557,39 @@
   "usageViews.whose": {
     "value": "{{name}}'s"
   },
+  "usageViews.breakdown.title": {
+    "value": "Cost breakdown"
+  },
+  "usageViews.breakdown.subtitle": {
+    "value": "Monthly usage split across subscriptions, actual spend, and free models"
+  },
+  "usageViews.breakdown.apiEquivalent": {
+    "value": "API-equivalent cost"
+  },
+  "usageViews.breakdown.apiEquivalentSub": {
+    "value": "Estimated subscription reference"
+  },
+  "usageViews.breakdown.apiEquivalentHint": {
+    "value": "Reference value of what subscription usage would cost at API rates. Not billed separately."
+  },
+  "usageViews.breakdown.subscriptions": {
+    "value": "Subscription usage"
+  },
+  "usageViews.breakdown.paidActual": {
+    "value": "Actual paid spend"
+  },
+  "usageViews.breakdown.paidSplit": {
+    "value": "Own API {{api}} · Credits/Wallet {{credits}}"
+  },
+  "usageViews.breakdown.platform": {
+    "value": "Platform {{amount}}"
+  },
+  "usageViews.breakdown.freeModels": {
+    "value": "Free models"
+  },
+  "usageViews.breakdown.freeZeroCost": {
+    "value": "Cost {{amount}}"
+  },
   "usageViews.cache.title": {
     "value": "Prompt cache"
   },
@@ -53157,39 +53727,6 @@
   },
   "usageViews.apiPriceHint": {
     "value": "When agents use plans, nobody pays by use. This amount is what the same use would cost through the API."
-  },
-  "usageViews.breakdown.apiEquivalent": {
-    "value": "API-equivalent cost"
-  },
-  "usageViews.breakdown.apiEquivalentHint": {
-    "value": "Reference value of what subscription usage would cost at API rates. Not billed separately."
-  },
-  "usageViews.breakdown.apiEquivalentSub": {
-    "value": "Estimated subscription reference"
-  },
-  "usageViews.breakdown.freeModels": {
-    "value": "Free models"
-  },
-  "usageViews.breakdown.freeZeroCost": {
-    "value": "Cost {{amount}}"
-  },
-  "usageViews.breakdown.paidActual": {
-    "value": "Actual paid spend"
-  },
-  "usageViews.breakdown.paidSplit": {
-    "value": "Own API {{api}} · Credits/Wallet {{credits}}"
-  },
-  "usageViews.breakdown.platform": {
-    "value": "Platform {{amount}}"
-  },
-  "usageViews.breakdown.subscriptions": {
-    "value": "Subscription usage"
-  },
-  "usageViews.breakdown.subtitle": {
-    "value": "Monthly usage split across subscriptions, actual spend, and free models"
-  },
-  "usageViews.breakdown.title": {
-    "value": "Cost breakdown"
   },
   "usageViews.moreAgents": {
     "value": {
@@ -53418,6 +53955,12 @@
   },
   "builtinTools.list_artifacts.description": {
     "value": "Lists the Drive files it can see."
+  },
+  "builtinTools.trace_change.label": {
+    "value": "Trace a change"
+  },
+  "builtinTools.trace_change.description": {
+    "value": "Finds where an old price or time is still used: files, schedules and what was already sent."
   },
   "builtinTools.share_artifact.label": {
     "value": "Share file"
@@ -61529,6 +62072,42 @@
   "portalHome.noMatch": {
     "value": "Nothing found for “{{query}}”"
   },
+  "decisionsPage.quick.enter": {
+    "value": "I have 90 seconds"
+  },
+  "decisionsPage.quick.title": {
+    "value": "Quick decisions"
+  },
+  "decisionsPage.quick.time": {
+    "value": "How much time do you have?"
+  },
+  "decisionsPage.quick.meeting": {
+    "value": "Your meeting starts at {{time}}."
+  },
+  "decisionsPage.quick.selection": {
+    "value": "Picked {{total}} of {{waiting}} · Agents involved: {{agents}}"
+  },
+  "decisionsPage.quick.estimate": {
+    "value": "About {{time}}"
+  },
+  "decisionsPage.quick.none": {
+    "value": "These decisions need more time. Try a longer round."
+  },
+  "decisionsPage.quick.skip": {
+    "value": "Decide later"
+  },
+  "decisionsPage.quick.back": {
+    "value": "Revisit skipped item"
+  },
+  "decisionsPage.quick.stop": {
+    "value": "Stop here"
+  },
+  "decisionsPage.quick.summary": {
+    "value": "Decisions made: {{done}} · Left for later: {{left}}"
+  },
+  "decisionsPage.quick.kept": {
+    "value": "Anything you didn’t decide stays on your list."
+  },
   "decisionsPage.filters": {
     "value": "Show"
   },
@@ -61585,6 +62164,66 @@
   },
   "decisionsPage.act.portal": {
     "value": "Send to the portal"
+  },
+  "decisionsPage.routineAlert.inRoutine": {
+    "value": "in {{routine}}"
+  },
+  "decisionsPage.routineAlert.replyTo": {
+    "value": "Reply to {{name}}"
+  },
+  "decisionsPage.routineAlert.replyAgain": {
+    "value": "Reply again"
+  },
+  "decisionsPage.routineAlert.replyHint": {
+    "value": "Sent to your DM with {{name}} with this alert's context."
+  },
+  "decisionsPage.routineAlert.replyPlaceholder": {
+    "value": "Write your reply to {{name}}…"
+  },
+  "decisionsPage.routineAlert.youReplied": {
+    "value": "You replied:"
+  },
+  "decisionsPage.routineAlert.openTarget": {
+    "value": "Open pending item"
+  },
+  "decisionsPage.routineAlert.openLink": {
+    "value": "Open link"
+  },
+  "decisionsPage.routineAlert.openRun": {
+    "value": "View run"
+  },
+  "decisionsPage.routineAlert.viewRoutine": {
+    "value": "View routine"
+  },
+  "decisionsPage.routineAlert.more": {
+    "value": "More options"
+  },
+  "decisionsPage.routineAlert.adjust": {
+    "value": "Adjust"
+  },
+  "decisionsPage.routineAlert.confirm": {
+    "value": "Confirm"
+  },
+  "decisionsPage.routineAlert.sendDraft": {
+    "value": "Send reply"
+  },
+  "decisionsPage.routineAlert.applyChange": {
+    "value": "Apply change"
+  },
+  "decisionsPage.routineAlert.draft": {
+    "value": "Draft"
+  },
+  "decisionsPage.routineAlert.current": {
+    "value": "Current"
+  },
+  "decisionsPage.routineAlert.proposed": {
+    "value": "Proposed"
+  },
+  "decisionsPage.routineAlert.recommended": {
+    "value": "Recommended"
+  },
+  "decisionsPage.routineAlert.alertRefLabel": {
+    "value": "Reply to alert from {{routine}}: {{title}}"
   },
   "decisionsPage.changes.title": {
     "value": "Clients' change requests"
@@ -61772,9 +62411,6 @@
   "usageCaps.subtitle": {
     "value": "Daily and monthly caps in USD or tokens, reset on UTC day or month"
   },
-  "usageCaps.thresholdReached": {
-    "value": "{{percent}}% reached"
-  },
   "usageCaps.agentTitle": {
     "value": "Agent usage caps"
   },
@@ -61844,26 +62480,29 @@
   "usageCaps.nearLimit": {
     "value": "80% reached"
   },
+  "usageCaps.thresholdReached": {
+    "value": "{{percent}}% reached"
+  },
   "usageCaps.atLimit": {
     "value": "Cap reached"
+  },
+  "usageCaps.alertsLabel": {
+    "value": "Consumption alerts (%)"
+  },
+  "usageCaps.alertsHelp": {
+    "value": "Notifies admins when usage crosses these percentages before the cap (up to 5 values between 1 and 99)"
+  },
+  "usageCaps.alertsPlaceholder": {
+    "value": "e.g. 50, 75, 80, 90"
+  },
+  "usageCaps.alertsInvalid": {
+    "value": "Enter up to 5 whole percentages between 1 and 99 (e.g. 50, 75, 90)."
   },
   "usageCaps.workspaceBlockedNote": {
     "value": "A workspace cap is currently reached, blocking unattended work until {{when}}"
   },
   "usageCaps.agentsConfigured": {
     "value": "Agents with caps"
-  },
-  "usageCaps.alertsHelp": {
-    "value": "Notifies admins when usage crosses these percentages before the cap (up to 5 values between 1 and 99)"
-  },
-  "usageCaps.alertsInvalid": {
-    "value": "Enter up to 5 whole percentages between 1 and 99 (e.g. 50, 75, 90)."
-  },
-  "usageCaps.alertsLabel": {
-    "value": "Consumption alerts (%)"
-  },
-  "usageCaps.alertsPlaceholder": {
-    "value": "e.g. 50, 75, 80, 90"
   },
   "usageCaps.saved": {
     "value": "Usage caps saved."
@@ -61874,11 +62513,11 @@
   "usageCaps.notice.workspace": {
     "value": "Workspace usage cap reached"
   },
-  "usageCaps.notice.workspaceThreshold": {
-    "value": "Workspace reached {{percent}}% of its usage cap"
-  },
   "usageCaps.notice.agent": {
     "value": "{{name}} reached its usage cap"
+  },
+  "usageCaps.notice.workspaceThreshold": {
+    "value": "Workspace reached {{percent}}% of its usage cap"
   },
   "usageCaps.notice.agentThreshold": {
     "value": "{{name}} reached {{percent}}% of its usage cap"
@@ -64741,6 +65380,165 @@
   },
   "voice.settings.invalid": {
     "value": "The saved key doesn't open on this server. Paste it again."
+  },
+  "voiceReview.open": {
+    "value": "Review the words"
+  },
+  "voiceReview.title": {
+    "value": "Review before sending"
+  },
+  "voiceReview.intro": {
+    "value": "Fix only names, prices, dates, quantities and times. Everything else stays as you said it."
+  },
+  "voiceReview.reading": {
+    "value": "Reading your audio…"
+  },
+  "voiceReview.failed": {
+    "value": "Couldn't read the audio. You can send it as recorded."
+  },
+  "voiceReview.retry": {
+    "value": "Try again"
+  },
+  "voiceReview.nothingHeard": {
+    "value": "No words were heard in this audio."
+  },
+  "voiceReview.noFacts": {
+    "value": "Nothing here to fix: no names, prices, dates, quantities or times."
+  },
+  "voiceReview.field": {
+    "value": "{{kind}}, said {{said}}"
+  },
+  "voiceReview.wasSaid": {
+    "value": "Said: {{said}}"
+  },
+  "voiceReview.emptyField": {
+    "value": "Fill this in or undo it."
+  },
+  "voiceReview.undo": {
+    "value": "Undo"
+  },
+  "voiceReview.undoAll": {
+    "value": "Undo all fixes"
+  },
+  "voiceReview.kind.name": {
+    "value": "Name"
+  },
+  "voiceReview.kind.price": {
+    "value": "Price"
+  },
+  "voiceReview.kind.date": {
+    "value": "Date"
+  },
+  "voiceReview.kind.time": {
+    "value": "Time"
+  },
+  "voiceReview.kind.quantity": {
+    "value": "Quantity"
+  },
+  "voiceReview.changes": {
+    "value": "Fixes"
+  },
+  "voiceReview.noChanges": {
+    "value": "No fixes yet"
+  },
+  "voiceReview.sendAs": {
+    "value": "What goes"
+  },
+  "voiceReview.asAudio": {
+    "value": "Audio + corrected text"
+  },
+  "voiceReview.asAudioHint": {
+    "value": "The audio goes as recorded. The message's text, which agents read, is the corrected version."
+  },
+  "voiceReview.asText": {
+    "value": "Corrected text only"
+  },
+  "voiceReview.asTextHint": {
+    "value": "The audio is deleted. Only the corrected text is sent."
+  },
+  "voiceReview.sendAudio": {
+    "value": "Send audio"
+  },
+  "voiceReview.sendText": {
+    "value": "Send text only"
+  },
+  "voiceReview.sendAsRecorded": {
+    "value": "Send as recorded"
+  },
+  "voiceReview.discard": {
+    "value": "Delete audio"
+  },
+  "voiceReview.fixedLine": {
+    "value": "Corrected: {{fixes}}"
+  },
+  "voiceReview.fixedHint": {
+    "value": "The audio still says what was recorded. The text has the corrections."
+  },
+  "captureGuide.open": {
+    "value": "Camera"
+  },
+  "captureGuide.retake": {
+    "value": "Retake with this framing"
+  },
+  "captureGuide.close": {
+    "value": "Close the camera"
+  },
+  "captureGuide.photo": {
+    "value": "Photo"
+  },
+  "captureGuide.video": {
+    "value": "Video"
+  },
+  "captureGuide.shoot": {
+    "value": "Take photo"
+  },
+  "captureGuide.record": {
+    "value": "Start recording"
+  },
+  "captureGuide.stop": {
+    "value": "Stop recording"
+  },
+  "captureGuide.flip": {
+    "value": "Switch camera"
+  },
+  "captureGuide.guide": {
+    "value": "Guide"
+  },
+  "captureGuide.guideOn": {
+    "value": "Show the guide"
+  },
+  "captureGuide.guideOff": {
+    "value": "Hide the guide"
+  },
+  "captureGuide.fade": {
+    "value": "Guide at {{percent}}"
+  },
+  "captureGuide.pick": {
+    "value": "Choose a guide"
+  },
+  "captureGuide.pickLibrary": {
+    "value": "From your library"
+  },
+  "captureGuide.noGuide": {
+    "value": "No guide"
+  },
+  "captureGuide.hint": {
+    "value": "Line up with the faded picture. It doesn't go into the photo or video."
+  },
+  "captureGuide.loadFailed": {
+    "value": "Couldn't load the guide. You can still take it."
+  },
+  "captureGuide.noCamera": {
+    "value": "No camera access. Allow it in the phone's Settings."
+  },
+  "captureGuide.noMic": {
+    "value": "Recording without sound: allow the microphone in Settings."
+  },
+  "captureGuide.failed": {
+    "value": "Couldn't take it. Try again."
+  },
+  "captureGuide.recording": {
+    "value": "Recording {{time}}"
   },
   "look.previous": {
     "value": "Previous"
@@ -68871,6 +69669,282 @@
   "composer.format.linkText": {
     "value": "text"
   },
+  "composer.slash.skillsList": {
+    "value": "Agent skills"
+  },
+  "composer.slash.new": {
+    "value": "Open a fresh, empty session"
+  },
+  "composer.slash.compact": {
+    "value": "Compact conversation context now"
+  },
+  "composer.slash.autocompact": {
+    "value": "Toggle auto-compaction or window cap"
+  },
+  "composer.slash.context": {
+    "value": "Inspect live context window usage"
+  },
+  "composer.slash.skill": {
+    "value": "Invoke an enabled agent skill"
+  },
+  "composer.slash.reload-skills": {
+    "value": "Refresh skills from workspace and computer"
+  },
+  "composer.slash.fast": {
+    "value": "Toggle fast mode when supported"
+  },
+  "composer.slash.model": {
+    "value": "Switch or choose the agent model"
+  },
+  "composer.slash.effort": {
+    "value": "Adjust reasoning effort level"
+  },
+  "composer.slash.mcp": {
+    "value": "List connected MCPs and integrations"
+  },
+  "composer.slash.watch": {
+    "value": "Manage watches, ronda and active routines"
+  },
+  "composer.slash.clear": {
+    "value": "Start a fresh conversation session"
+  },
+  "composer.slash.side": {
+    "value": "Ask a side question in a thread"
+  },
+  "composer.slash.usage": {
+    "value": "View plan windows and quota usage"
+  },
+  "composer.slash.cost": {
+    "value": "Inspect conversation token and cost totals"
+  },
+  "composer.slash.goal": {
+    "value": "Create or manage the current goal"
+  },
+  "composer.slash.bug": {
+    "value": "Open bug report and feedback desk"
+  },
+  "composer.slash.toast.compact.scheduled": {
+    "value": "Compaction scheduled for the next turn."
+  },
+  "composer.slash.toast.compact.summarized": {
+    "value": "Conversation compacted into summary."
+  },
+  "composer.slash.toast.compact.nothing_to_compact": {
+    "value": "Not enough messages to compact yet."
+  },
+  "composer.slash.toast.compact.unavailable": {
+    "value": "Compaction is not available here yet."
+  },
+  "composer.slash.toast.autoCompactOn": {
+    "value": "Automatic compaction enabled."
+  },
+  "composer.slash.toast.autoCompactOff": {
+    "value": "Automatic compaction disabled."
+  },
+  "composer.slash.toast.skillsReloaded": {
+    "value": "Skills refreshed."
+  },
+  "composer.slash.toast.fastOn": {
+    "value": "Fast mode enabled."
+  },
+  "composer.slash.toast.fastOff": {
+    "value": "Fast mode disabled."
+  },
+  "composer.slash.toast.fastSavedNotApplied": {
+    "value": "Fast mode saved. Not supported by the active model yet."
+  },
+  "composer.slash.toast.watchRonda": {
+    "value": "Ronda updated to {{schedule}}."
+  },
+  "composer.slash.toast.modelUpdated": {
+    "value": "Model set to {{model}}."
+  },
+  "composer.slash.toast.effortUpdated": {
+    "value": "Effort set to {{effort}}."
+  },
+  "composer.slash.toast.cleared": {
+    "value": "New session started."
+  },
+  "composer.slash.toast.sideNeedText": {
+    "value": "Type your question after /side."
+  },
+  "composer.slash.toast.contextPercent": {
+    "value": "Context occupancy: {{percent}}%"
+  },
+  "composer.slash.toast.bugWebOnly": {
+    "value": "Open DougBot on the web to use the bug report desk."
+  },
+  "slashCard.common.noAgent": {
+    "value": "Select or mention an agent first."
+  },
+  "slashCard.common.on": {
+    "value": "enabled"
+  },
+  "slashCard.common.off": {
+    "value": "disabled"
+  },
+  "slashCard.context.title": {
+    "value": "Session context"
+  },
+  "slashCard.context.empty": {
+    "value": "No context details available yet."
+  },
+  "slashCard.context.occupancy": {
+    "value": "{{used}} of {{window}} tokens ({{percent}}%)"
+  },
+  "slashCard.context.activeSession": {
+    "value": "Active session ({{provider}})"
+  },
+  "slashCard.context.pausedBrake": {
+    "value": "Auto-compaction paused after repeated checks."
+  },
+  "slashCard.context.messageCount": {
+    "value": "Messages in session: {{count}}"
+  },
+  "slashCard.context.autoCompactState": {
+    "value": "Auto-compaction is {{state}}"
+  },
+  "slashCard.context.pending": {
+    "value": "Compaction queued"
+  },
+  "slashCard.context.compactNow": {
+    "value": "Compact now"
+  },
+  "slashCard.context.turnOffAuto": {
+    "value": "Pause auto-compact"
+  },
+  "slashCard.context.turnOnAuto": {
+    "value": "Resume auto-compact"
+  },
+  "slashCard.context.windowAuto": {
+    "value": "Automatic"
+  },
+  "slashCard.mcp.title": {
+    "value": "Connected MCPs and tools"
+  },
+  "slashCard.mcp.empty": {
+    "value": "No connectors or MCP servers found."
+  },
+  "slashCard.mcp.reconnect": {
+    "value": "Needs sign-in"
+  },
+  "slashCard.mcp.active": {
+    "value": "Connected"
+  },
+  "slashCard.mcp.refresh": {
+    "value": "Check servers"
+  },
+  "slashCard.mcp.manage": {
+    "value": "Manage in Settings"
+  },
+  "slashCard.watch.title": {
+    "value": "Watches and routines"
+  },
+  "slashCard.watch.ronda": {
+    "value": "Proactive check-in:"
+  },
+  "slashCard.watch.schedule.off": {
+    "value": "Off"
+  },
+  "slashCard.watch.schedule.daily": {
+    "value": "Daily"
+  },
+  "slashCard.watch.schedule.three_daily": {
+    "value": "3x daily"
+  },
+  "slashCard.watch.schedule.hourly": {
+    "value": "Hourly"
+  },
+  "slashCard.watch.emptyRoutines": {
+    "value": "No routines configured for this agent."
+  },
+  "slashCard.watch.active": {
+    "value": "Active"
+  },
+  "slashCard.watch.paused": {
+    "value": "Paused"
+  },
+  "slashCard.watch.pause": {
+    "value": "Pause"
+  },
+  "slashCard.watch.resume": {
+    "value": "Resume"
+  },
+  "slashCard.watch.openRoutines": {
+    "value": "Open routines"
+  },
+  "slashCard.usage.title": {
+    "value": "Usage and plan limits"
+  },
+  "slashCard.usage.monthTotal": {
+    "value": "Monthly agent total: {{tokens}}"
+  },
+  "slashCard.usage.conversationTotal": {
+    "value": "This conversation: {{tokens}}"
+  },
+  "slashCard.usage.empty": {
+    "value": "No usage data recorded yet."
+  },
+  "slashCard.cost.title": {
+    "value": "Conversation cost and tokens"
+  },
+  "slashCard.cost.empty": {
+    "value": "No model calls recorded yet."
+  },
+  "slashCard.effort.title": {
+    "value": "Reasoning effort"
+  },
+  "slashCard.effort.levels.auto": {
+    "value": "Automatic"
+  },
+  "slashCard.effort.levels.low": {
+    "value": "Low"
+  },
+  "slashCard.effort.levels.medium": {
+    "value": "Medium"
+  },
+  "slashCard.effort.levels.high": {
+    "value": "High"
+  },
+  "slashCard.effort.levels.max": {
+    "value": "Maximum"
+  },
+  "slashCard.effort.fastOn": {
+    "value": "Fast mode enabled"
+  },
+  "slashCard.effort.fastOff": {
+    "value": "Turn on fast mode"
+  },
+  "slashCard.skills.title": {
+    "value": "Available skills"
+  },
+  "slashCard.skills.empty": {
+    "value": "No matching skills enabled for this agent."
+  },
+  "slashCard.skills.use": {
+    "value": "Use"
+  },
+  "slashCard.skills.reload": {
+    "value": "Refresh skills"
+  },
+  "slashCard.goal.title": {
+    "value": "Goals and missions"
+  },
+  "slashCard.goal.pause": {
+    "value": "Pause"
+  },
+  "slashCard.goal.resume": {
+    "value": "Resume"
+  },
+  "slashCard.goal.stop": {
+    "value": "Stop"
+  },
+  "slashCard.goal.empty": {
+    "value": "No active missions in this conversation."
+  },
+  "slashCard.goal.open": {
+    "value": "Open"
+  },
   "houseAi.title": {
     "value": "Reserve AI"
   },
@@ -69936,12 +71010,6 @@
   "aiGov.questions.sensitive_data": {
     "value": "It handles sensitive data, such as health, documents or bank details"
   },
-  "aiGov.reviews.alreadyRevoked": {
-    "value": "Already revoked"
-  },
-  "aiGov.reviews.batchDone": {
-    "value": "Updated {{count}} grants."
-  },
   "aiGov.questions.moves_money": {
     "value": "It can move money or buy things"
   },
@@ -69999,41 +71067,11 @@
   "aiGov.reviews.title": {
     "value": "Access reviews"
   },
-  "aiGov.reviews.toolScope": {
-    "value": "Tool: {{tool}}"
-  },
-  "aiGov.reviews.upToDate": {
-    "value": "Already up to date."
-  },
   "aiGov.reviews.lead": {
     "value": "Every access an agent holds, kept or cut by who manages it."
   },
-  "aiGov.reviews.level.admin": {
-    "value": "Admin"
-  },
-  "aiGov.reviews.level.read": {
-    "value": "Read"
-  },
-  "aiGov.reviews.level.tool": {
-    "value": "Tool"
-  },
-  "aiGov.reviews.level.write": {
-    "value": "Write"
-  },
-  "aiGov.reviews.noFilteredItems": {
-    "value": "No grants match this filter."
-  },
   "aiGov.reviews.cadence": {
     "value": "Open a review"
-  },
-  "aiGov.reviews.cancel": {
-    "value": "Cancel review"
-  },
-  "aiGov.reviews.cancelConfirm": {
-    "value": "Confirm cancel"
-  },
-  "aiGov.reviews.cancelled": {
-    "value": "Review cancelled."
   },
   "aiGov.reviews.every.manual": {
     "value": "Only by hand"
@@ -70050,29 +71088,11 @@
   "aiGov.reviews.every.yearly": {
     "value": "Every year"
   },
-  "aiGov.reviews.filterAgentAll": {
-    "value": "All agents"
-  },
-  "aiGov.reviews.filterAll": {
-    "value": "All ({{count}})"
-  },
-  "aiGov.reviews.filterPending": {
-    "value": "Pending ({{count}})"
-  },
-  "aiGov.reviews.filterRevoked": {
-    "value": "Already revoked ({{count}})"
-  },
   "aiGov.reviews.empty": {
     "value": "No reviews yet."
   },
   "aiGov.reviews.progress": {
     "value": "{{decided}} of {{items}} decided, {{cut}} cut"
-  },
-  "aiGov.reviews.refresh": {
-    "value": "Sync with current access"
-  },
-  "aiGov.reviews.refreshed": {
-    "value": "Synced: {{added}} added, {{removed}} removed."
   },
   "aiGov.reviews.status.open": {
     "value": "Open"
@@ -70080,11 +71100,11 @@
   "aiGov.reviews.status.done": {
     "value": "Closed"
   },
-  "aiGov.reviews.see": {
-    "value": "See"
-  },
   "aiGov.reviews.status.cancelled": {
     "value": "Cancelled"
+  },
+  "aiGov.reviews.see": {
+    "value": "See"
   },
   "aiGov.reviews.openNow": {
     "value": "Open a review now"
@@ -70092,17 +71112,50 @@
   "aiGov.reviews.reviewTitle": {
     "value": "Review {{period}}"
   },
+  "aiGov.reviews.reviewLead": {
+    "value": "Keep what the agent still needs. Cut takes the access away at once."
+  },
+  "aiGov.reviews.noItems": {
+    "value": "No agent holds any access."
+  },
+  "aiGov.reviews.noFilteredItems": {
+    "value": "No grants match this filter."
+  },
+  "aiGov.reviews.items": {
+    "value": "Accesses to review"
+  },
+  "aiGov.reviews.builtin": {
+    "value": "Built-in: {{scope}}"
+  },
+  "aiGov.reviews.toolScope": {
+    "value": "Tool: {{tool}}"
+  },
+  "aiGov.reviews.cutElsewhere": {
+    "value": "Changed on the agent's page"
+  },
+  "aiGov.reviews.alreadyRevoked": {
+    "value": "Already revoked"
+  },
+  "aiGov.reviews.decision.keep": {
+    "value": "Kept"
+  },
+  "aiGov.reviews.decision.cut": {
+    "value": "Cut"
+  },
+  "aiGov.reviews.level.read": {
+    "value": "Read"
+  },
+  "aiGov.reviews.level.write": {
+    "value": "Write"
+  },
+  "aiGov.reviews.level.admin": {
+    "value": "Admin"
+  },
+  "aiGov.reviews.level.tool": {
+    "value": "Tool"
+  },
   "aiGov.reviews.scopes.all": {
     "value": "All workspace tools"
-  },
-  "aiGov.reviews.scopes.browser_use": {
-    "value": "Browse websites in the agent's browser"
-  },
-  "aiGov.reviews.scopes.calendar_read": {
-    "value": "View calendar events and availability"
-  },
-  "aiGov.reviews.scopes.calendar_write": {
-    "value": "Propose new calendar events"
   },
   "aiGov.reviews.scopes.connector_all": {
     "value": "Full access to this connection"
@@ -70110,14 +71163,8 @@
   "aiGov.reviews.scopes.context_read": {
     "value": "Read channel messages, summaries and context"
   },
-  "aiGov.reviews.scopes.database_read": {
-    "value": "Run read-only queries on this database"
-  },
-  "aiGov.reviews.scopes.database_write": {
-    "value": "Write and modify data in this database"
-  },
-  "aiGov.reviews.scopes.desktop_use": {
-    "value": "Control apps on the agent's desktop"
+  "aiGov.reviews.scopes.memory_write": {
+    "value": "Save and update its own memory notes"
   },
   "aiGov.reviews.scopes.drive_read": {
     "value": "Read files and folders in Drive"
@@ -70131,32 +71178,14 @@
   "aiGov.reviews.scopes.issues_write": {
     "value": "Create and update tasks and issues"
   },
-  "aiGov.reviews.scopes.mail_read": {
-    "value": "Read emails in this mailbox"
+  "aiGov.reviews.scopes.calendar_read": {
+    "value": "View calendar events and availability"
   },
-  "aiGov.reviews.scopes.mail_write": {
-    "value": "Send emails from this mailbox"
-  },
-  "aiGov.reviews.scopes.memory_write": {
-    "value": "Save and update its own memory notes"
-  },
-  "aiGov.reviews.scopes.sandbox_run": {
-    "value": "Run code and scripts on the agent's computer"
-  },
-  "aiGov.reviews.scopes.schedule_write": {
-    "value": "Create reminders and recurring routines"
-  },
-  "aiGov.reviews.scopes.setup_write": {
-    "value": "Configure workspace channels, agents and invites"
+  "aiGov.reviews.scopes.calendar_write": {
+    "value": "Propose new calendar events"
   },
   "aiGov.reviews.scopes.skills_read": {
     "value": "Load and use enabled skills"
-  },
-  "aiGov.reviews.scopes.vault_read": {
-    "value": "View and use logins and keys shared in the Vault"
-  },
-  "aiGov.reviews.scopes.vault_write": {
-    "value": "Save, update and remove contacts and items in the Vault"
   },
   "aiGov.reviews.scopes.wiki_read": {
     "value": "Search and read workspace wiki pages"
@@ -70164,38 +71193,83 @@
   "aiGov.reviews.scopes.wiki_write": {
     "value": "Create and edit workspace wiki pages"
   },
-  "aiGov.reviews.reviewLead": {
-    "value": "Keep what the agent still needs. Cut takes the access away at once."
+  "aiGov.reviews.scopes.schedule_write": {
+    "value": "Create reminders and recurring routines"
   },
-  "aiGov.reviews.noItems": {
-    "value": "No agent holds any access."
+  "aiGov.reviews.scopes.sandbox_run": {
+    "value": "Run code and scripts on the agent's computer"
   },
-  "aiGov.reviews.items": {
-    "value": "Accesses to review"
+  "aiGov.reviews.scopes.browser_use": {
+    "value": "Browse websites in the agent's browser"
   },
-  "aiGov.reviews.builtin": {
-    "value": "Built-in: {{scope}}"
+  "aiGov.reviews.scopes.desktop_use": {
+    "value": "Control apps on the agent's desktop"
   },
-  "aiGov.reviews.cutElsewhere": {
-    "value": "Changed on the agent's page"
+  "aiGov.reviews.scopes.setup_write": {
+    "value": "Configure workspace channels, agents and invites"
   },
-  "aiGov.reviews.decision.keep": {
-    "value": "Kept"
+  "aiGov.reviews.scopes.vault_read": {
+    "value": "View and use logins and keys shared in the Vault"
   },
-  "aiGov.reviews.decision.cut": {
-    "value": "Cut"
+  "aiGov.reviews.scopes.vault_write": {
+    "value": "Save, update and remove contacts and items in the Vault"
+  },
+  "aiGov.reviews.scopes.mail_read": {
+    "value": "Read emails in this mailbox"
+  },
+  "aiGov.reviews.scopes.mail_write": {
+    "value": "Send emails from this mailbox"
+  },
+  "aiGov.reviews.scopes.database_read": {
+    "value": "Run read-only queries on this database"
+  },
+  "aiGov.reviews.scopes.database_write": {
+    "value": "Write and modify data in this database"
   },
   "aiGov.reviews.keep": {
     "value": "Keep"
   },
-  "aiGov.reviews.keepAll": {
-    "value": "Keep all ({{count}})"
-  },
   "aiGov.reviews.cut": {
     "value": "Cut"
   },
+  "aiGov.reviews.keepAll": {
+    "value": "Keep all ({{count}})"
+  },
   "aiGov.reviews.cutAll": {
     "value": "Cut all ({{count}})"
+  },
+  "aiGov.reviews.batchDone": {
+    "value": "Updated {{count}} grants."
+  },
+  "aiGov.reviews.filterAll": {
+    "value": "All ({{count}})"
+  },
+  "aiGov.reviews.filterPending": {
+    "value": "Pending ({{count}})"
+  },
+  "aiGov.reviews.filterRevoked": {
+    "value": "Already revoked ({{count}})"
+  },
+  "aiGov.reviews.filterAgentAll": {
+    "value": "All agents"
+  },
+  "aiGov.reviews.refresh": {
+    "value": "Sync with current access"
+  },
+  "aiGov.reviews.refreshed": {
+    "value": "Synced: {{added}} added, {{removed}} removed."
+  },
+  "aiGov.reviews.upToDate": {
+    "value": "Already up to date."
+  },
+  "aiGov.reviews.cancel": {
+    "value": "Cancel review"
+  },
+  "aiGov.reviews.cancelConfirm": {
+    "value": "Confirm cancel"
+  },
+  "aiGov.reviews.cancelled": {
+    "value": "Review cancelled."
   },
   "aiGov.reviews.close": {
     "value": "Close review"
@@ -70215,56 +71289,17 @@
   "aiGov.incidents.emptyWithOperational": {
     "value": "No formal incidents recorded. Automatic operational incidents are listed below."
   },
+  "aiGov.incidents.formalSummary": {
+    "value": "{{formal}} formal AI incidents"
+  },
+  "aiGov.incidents.formalSummaryOpen": {
+    "value": "{{formal}} formal AI incidents, {{openFormal}} open"
+  },
   "aiGov.incidents.system": {
     "value": "Recorded by the server"
   },
   "aiGov.incidents.links": {
     "value": "{{links}} records linked"
-  },
-  "aiGov.incidents.operational.empty": {
-    "value": "No operational incidents detected."
-  },
-  "aiGov.incidents.operational.kind.could_not_start": {
-    "value": "Could not start"
-  },
-  "aiGov.incidents.operational.kind.failed": {
-    "value": "Run failed"
-  },
-  "aiGov.incidents.operational.kind.routine_failed": {
-    "value": "Routine failed"
-  },
-  "aiGov.incidents.operational.kind.stalled": {
-    "value": "Run stalled"
-  },
-  "aiGov.incidents.operational.lead": {
-    "value": "Failures or stalls detected automatically in agent runs and routines. These are the operational incidents counted in Data."
-  },
-  "aiGov.incidents.operational.openLabel": {
-    "value": "Open now"
-  },
-  "aiGov.incidents.operational.promote": {
-    "value": "Record in governance"
-  },
-  "aiGov.incidents.operational.recentLabel": {
-    "value": "Last {{days}} days"
-  },
-  "aiGov.incidents.operational.resolvedAt": {
-    "value": "Resolved {{date}}"
-  },
-  "aiGov.incidents.operational.retries": {
-    "value": "{{count}} retries"
-  },
-  "aiGov.incidents.operational.status.muted": {
-    "value": "Muted"
-  },
-  "aiGov.incidents.operational.status.open": {
-    "value": "Open"
-  },
-  "aiGov.incidents.operational.status.resolved": {
-    "value": "Resolved"
-  },
-  "aiGov.incidents.operational.title": {
-    "value": "Automatic operational incidents"
   },
   "aiGov.incidents.severity.low": {
     "value": "Low"
@@ -70299,12 +71334,6 @@
   "aiGov.incidents.filed": {
     "value": "Incident recorded."
   },
-  "aiGov.incidents.formalSummary": {
-    "value": "{{formal}} formal AI incidents"
-  },
-  "aiGov.incidents.formalSummaryOpen": {
-    "value": "{{formal}} formal AI incidents, {{openFormal}} open"
-  },
   "aiGov.incidents.editTitle": {
     "value": "Edit incident"
   },
@@ -70332,1336 +71361,50 @@
   "aiGov.incidents.save": {
     "value": "Save"
   },
-  "evidence.title": {
-    "value": "Evidence for an audit"
+  "aiGov.incidents.operational.title": {
+    "value": "Automatic operational incidents"
   },
-  "evidence.lead": {
-    "value": "Every record an ISO/IEC 42001 auditor asks for, in one signed file."
+  "aiGov.incidents.operational.lead": {
+    "value": "Failures or stalls detected automatically in agent runs and routines. These are the operational incidents counted in Data."
   },
-  "evidence.from": {
-    "value": "From"
+  "aiGov.incidents.operational.empty": {
+    "value": "No operational incidents detected."
   },
-  "evidence.to": {
-    "value": "To"
+  "aiGov.incidents.operational.recentLabel": {
+    "value": "Last {{days}} days"
   },
-  "evidence.generate": {
-    "value": "Generate pack"
+  "aiGov.incidents.operational.openLabel": {
+    "value": "Open now"
   },
-  "evidence.invalid": {
-    "value": "The end comes before the start."
+  "aiGov.incidents.operational.resolvedAt": {
+    "value": "Resolved {{date}}"
   },
-  "evidence.tooLong": {
-    "value": "At most {{days}} days per pack."
+  "aiGov.incidents.operational.retries": {
+    "value": "{{count}} retries"
   },
-  "evidence.integrity.title": {
-    "value": "Trail integrity"
+  "aiGov.incidents.operational.promote": {
+    "value": "Record in governance"
   },
-  "evidence.integrity.ok": {
-    "value": "Verified: no change found in {{checked}} rows."
+  "aiGov.incidents.operational.kind.failed": {
+    "value": "Run failed"
   },
-  "evidence.integrity.broken": {
-    "value": "The chain breaks at row {{seq}}."
+  "aiGov.incidents.operational.kind.stalled": {
+    "value": "Run stalled"
   },
-  "evidence.controls.title": {
-    "value": "Control map"
+  "aiGov.incidents.operational.kind.could_not_start": {
+    "value": "Could not start"
   },
-  "evidence.controls.lead": {
-    "value": "What the product evidences for each control, and what stays the organization's."
+  "aiGov.incidents.operational.kind.routine_failed": {
+    "value": "Routine failed"
   },
-  "evidence.support.product": {
-    "value": "The product evidences it"
-  },
-  "evidence.support.shared": {
-    "value": "Shared with the organization"
-  },
-  "evidence.support.organization": {
-    "value": "The organization's own"
-  },
-  "evidence.orgDuty": {
-    "value": "Organization: {{duty}}"
-  },
-  "crossMachine.channelLabel": {
-    "value": "Computers in this conversation"
-  },
-  "crossMachine.online": {
-    "value": "online"
-  },
-  "crossMachine.offline": {
-    "value": "offline"
-  },
-  "crossMachine.worksOn": {
-    "value": "Works on {{name}}"
-  },
-  "crossMachine.linkedBadge": {
-    "value": "from another workspace"
-  },
-  "crossMachine.linksTitle": {
-    "value": "Your computers in other workspaces"
-  },
-  "crossMachine.linksHint": {
-    "value": "Bring a computer you connected in another of your workspaces, so this one sees it and its state."
-  },
-  "crossMachine.linksBring": {
-    "value": "Bring here"
-  },
-  "crossMachine.linksRemove": {
-    "value": "Remove from here"
-  },
-  "crossMachine.linksFrom": {
-    "value": "From {{workspace}}"
-  },
-  "crossMachine.linksFailed": {
-    "value": "Couldn't change it. Try again."
-  },
-  "crossMachine.sameWorkspace": {
-    "value": "This computer is already in this workspace."
-  },
-  "composer.slash.skillsList": {
-    "value": "Agent skills"
-  },
-  "composer.slash.new": {
-    "value": "Open a fresh, empty session"
-  },
-  "composer.slash.compact": {
-    "value": "Compact conversation context now"
-  },
-  "composer.slash.autocompact": {
-    "value": "Toggle auto-compaction or window cap"
-  },
-  "composer.slash.context": {
-    "value": "Inspect live context window usage"
-  },
-  "composer.slash.skill": {
-    "value": "Invoke an enabled agent skill"
-  },
-  "composer.slash.reload-skills": {
-    "value": "Refresh skills from workspace and computer"
-  },
-  "composer.slash.fast": {
-    "value": "Toggle fast mode when supported"
-  },
-  "composer.slash.model": {
-    "value": "Switch or choose the agent model"
-  },
-  "composer.slash.effort": {
-    "value": "Adjust reasoning effort level"
-  },
-  "composer.slash.mcp": {
-    "value": "List connected MCPs and integrations"
-  },
-  "composer.slash.watch": {
-    "value": "Manage watches, ronda and active routines"
-  },
-  "composer.slash.clear": {
-    "value": "Start a fresh conversation session"
-  },
-  "composer.slash.side": {
-    "value": "Ask a side question in a thread"
-  },
-  "composer.slash.usage": {
-    "value": "View plan windows and quota usage"
-  },
-  "composer.slash.cost": {
-    "value": "Inspect conversation token and cost totals"
-  },
-  "composer.slash.goal": {
-    "value": "Create or manage the current goal"
-  },
-  "composer.slash.bug": {
-    "value": "Open bug report and feedback desk"
-  },
-  "composer.slash.toast.compact.scheduled": {
-    "value": "Compaction scheduled for the next turn."
-  },
-  "composer.slash.toast.compact.summarized": {
-    "value": "Conversation compacted into summary."
-  },
-  "composer.slash.toast.compact.nothing_to_compact": {
-    "value": "Not enough messages to compact yet."
-  },
-  "composer.slash.toast.compact.unavailable": {
-    "value": "Compaction is not available here yet."
-  },
-  "composer.slash.toast.autoCompactOn": {
-    "value": "Automatic compaction enabled."
-  },
-  "composer.slash.toast.autoCompactOff": {
-    "value": "Automatic compaction disabled."
-  },
-  "composer.slash.toast.skillsReloaded": {
-    "value": "Skills refreshed."
-  },
-  "composer.slash.toast.fastOn": {
-    "value": "Fast mode enabled."
-  },
-  "composer.slash.toast.fastOff": {
-    "value": "Fast mode disabled."
-  },
-  "composer.slash.toast.fastSavedNotApplied": {
-    "value": "Fast mode saved. Not supported by the active model yet."
-  },
-  "composer.slash.toast.watchRonda": {
-    "value": "Ronda updated to {{schedule}}."
-  },
-  "composer.slash.toast.modelUpdated": {
-    "value": "Model set to {{model}}."
-  },
-  "composer.slash.toast.effortUpdated": {
-    "value": "Effort set to {{effort}}."
-  },
-  "composer.slash.toast.cleared": {
-    "value": "New session started."
-  },
-  "composer.slash.toast.sideNeedText": {
-    "value": "Type your question after /side."
-  },
-  "composer.slash.toast.contextPercent": {
-    "value": "Context occupancy: {{percent}}%"
-  },
-  "composer.slash.toast.bugWebOnly": {
-    "value": "Open DougBot on the web to use the bug report desk."
-  },
-  "slashCard.common.noAgent": {
-    "value": "Select or mention an agent first."
-  },
-  "slashCard.common.on": {
-    "value": "enabled"
-  },
-  "slashCard.common.off": {
-    "value": "disabled"
-  },
-  "slashCard.context.title": {
-    "value": "Session context"
-  },
-  "slashCard.context.empty": {
-    "value": "No context details available yet."
-  },
-  "slashCard.context.occupancy": {
-    "value": "{{used}} of {{window}} tokens ({{percent}}%)"
-  },
-  "slashCard.context.activeSession": {
-    "value": "Active session ({{provider}})"
-  },
-  "slashCard.context.pausedBrake": {
-    "value": "Auto-compaction paused after repeated checks."
-  },
-  "slashCard.context.messageCount": {
-    "value": "Messages in session: {{count}}"
-  },
-  "slashCard.context.autoCompactState": {
-    "value": "Auto-compaction is {{state}}"
-  },
-  "slashCard.context.pending": {
-    "value": "Compaction queued"
-  },
-  "slashCard.context.compactNow": {
-    "value": "Compact now"
-  },
-  "slashCard.context.turnOffAuto": {
-    "value": "Pause auto-compact"
-  },
-  "slashCard.context.turnOnAuto": {
-    "value": "Resume auto-compact"
-  },
-  "slashCard.context.windowAuto": {
-    "value": "Automatic"
-  },
-  "slashCard.mcp.title": {
-    "value": "Connected MCPs and tools"
-  },
-  "slashCard.mcp.empty": {
-    "value": "No connectors or MCP servers found."
-  },
-  "slashCard.mcp.reconnect": {
-    "value": "Needs sign-in"
-  },
-  "slashCard.mcp.active": {
-    "value": "Connected"
-  },
-  "slashCard.mcp.refresh": {
-    "value": "Check servers"
-  },
-  "slashCard.mcp.manage": {
-    "value": "Manage in Settings"
-  },
-  "slashCard.watch.title": {
-    "value": "Watches and routines"
-  },
-  "slashCard.watch.ronda": {
-    "value": "Proactive check-in:"
-  },
-  "slashCard.watch.schedule.off": {
-    "value": "Off"
-  },
-  "slashCard.watch.schedule.daily": {
-    "value": "Daily"
-  },
-  "slashCard.watch.schedule.three_daily": {
-    "value": "3x daily"
-  },
-  "slashCard.watch.schedule.hourly": {
-    "value": "Hourly"
-  },
-  "slashCard.watch.emptyRoutines": {
-    "value": "No routines configured for this agent."
-  },
-  "slashCard.watch.active": {
-    "value": "Active"
-  },
-  "slashCard.watch.paused": {
-    "value": "Paused"
-  },
-  "slashCard.watch.pause": {
-    "value": "Pause"
-  },
-  "slashCard.watch.resume": {
-    "value": "Resume"
-  },
-  "slashCard.watch.openRoutines": {
-    "value": "Open routines"
-  },
-  "slashCard.usage.title": {
-    "value": "Usage and plan limits"
-  },
-  "slashCard.usage.monthTotal": {
-    "value": "Monthly agent total: {{tokens}}"
-  },
-  "slashCard.usage.conversationTotal": {
-    "value": "This conversation: {{tokens}}"
-  },
-  "slashCard.usage.empty": {
-    "value": "No usage data recorded yet."
-  },
-  "slashCard.cost.title": {
-    "value": "Conversation cost and tokens"
-  },
-  "slashCard.cost.empty": {
-    "value": "No model calls recorded yet."
-  },
-  "slashCard.effort.title": {
-    "value": "Reasoning effort"
-  },
-  "slashCard.effort.levels.auto": {
-    "value": "Automatic"
-  },
-  "slashCard.effort.levels.low": {
-    "value": "Low"
-  },
-  "slashCard.effort.levels.medium": {
-    "value": "Medium"
-  },
-  "slashCard.effort.levels.high": {
-    "value": "High"
-  },
-  "slashCard.effort.levels.max": {
-    "value": "Maximum"
-  },
-  "slashCard.effort.fastOn": {
-    "value": "Fast mode enabled"
-  },
-  "slashCard.effort.fastOff": {
-    "value": "Turn on fast mode"
-  },
-  "slashCard.skills.title": {
-    "value": "Available skills"
-  },
-  "slashCard.skills.empty": {
-    "value": "No matching skills enabled for this agent."
-  },
-  "slashCard.skills.use": {
-    "value": "Use"
-  },
-  "slashCard.skills.reload": {
-    "value": "Refresh skills"
-  },
-  "slashCard.goal.title": {
-    "value": "Goals and missions"
-  },
-  "slashCard.goal.pause": {
-    "value": "Pause"
-  },
-  "slashCard.goal.resume": {
-    "value": "Resume"
-  },
-  "slashCard.goal.stop": {
-    "value": "Stop"
-  },
-  "slashCard.goal.empty": {
-    "value": "No active missions in this conversation."
-  },
-  "slashCard.goal.open": {
+  "aiGov.incidents.operational.status.open": {
     "value": "Open"
   },
-  "runUsage.tab": {
-    "value": "By run"
-  },
-  "runUsage.title": {
-    "value": "Usage by run"
-  },
-  "runUsage.about": {
-    "value": "Each piece of work an agent did, with its tokens by kind: new input, output, read from the cache and written to the cache. Usage caps count only new input and output."
-  },
-  "runUsage.sub": {
-    "value": "Runs: {{runs}} · Tokens: {{tokens}}"
-  },
-  "runUsage.export": {
-    "value": "Export CSV"
-  },
-  "runUsage.periodLabel": {
-    "value": "Period"
-  },
-  "runUsage.period.today": {
-    "value": "Today"
-  },
-  "runUsage.period.last7": {
-    "value": "Last 7 days"
-  },
-  "runUsage.period.month": {
-    "value": "This month"
-  },
-  "runUsage.period.lastMonth": {
-    "value": "Last month"
-  },
-  "runUsage.agentLabel": {
-    "value": "Agent"
-  },
-  "runUsage.agentAll": {
-    "value": "Agent: all"
-  },
-  "runUsage.groupLabel": {
-    "value": "Group by"
-  },
-  "runUsage.handoffFrom": {
-    "value": "Handoff from {{agent}}"
-  },
-  "runUsage.handoffs": {
-    "value": {
-      "one": "{{count}} handoff",
-      "other": "{{count}} handoffs"
-    }
-  },
-  "runUsage.group.run": {
-    "value": "Run"
-  },
-  "runUsage.group.task": {
-    "value": "Task"
-  },
-  "runUsage.group.agent": {
-    "value": "Agent"
-  },
-  "runUsage.columns.when": {
-    "value": "When"
-  },
-  "runUsage.columns.runs": {
-    "value": "Runs"
-  },
-  "runUsage.columns.input": {
-    "value": "New input"
-  },
-  "runUsage.columns.output": {
-    "value": "Output"
-  },
-  "runUsage.columns.cacheRead": {
-    "value": "Cache read"
-  },
-  "runUsage.columns.cacheWrite": {
-    "value": "Cache written"
-  },
-  "runUsage.columns.total": {
-    "value": "Total"
-  },
-  "runUsage.columns.cost": {
-    "value": "Cost"
-  },
-  "runUsage.place.dm": {
-    "value": "Direct message"
-  },
-  "runUsage.place.hidden": {
-    "value": "A conversation you don't see"
-  },
-  "runUsage.place.noTask": {
-    "value": "No task"
-  },
-  "runUsage.agents": {
-    "value": "Agents: {{n}}"
-  },
-  "runUsage.truncated": {
-    "value": "Showing the newest {{n}} runs. Pick a shorter period or one agent to see the rest."
-  },
-  "runUsage.emptyTitle": {
-    "value": "No runs in this period"
-  },
-  "runUsage.empty": {
-    "value": "When an agent works, each run shows here with its tokens."
-  },
-  "runUsage.steps.title": {
-    "value": "Run"
-  },
-  "runUsage.steps.calls": {
-    "value": "Model calls: {{n}}"
-  },
-  "runUsage.steps.noCalls": {
-    "value": "No model call with tokens."
-  },
-  "runUsage.steps.tools": {
-    "value": "Tools: {{n}}"
-  },
-  "runUsage.steps.noTools": {
-    "value": "No tool called."
-  },
-  "runUsage.steps.tool": {
-    "value": "Tool"
-  },
-  "runUsage.steps.toolCalls": {
-    "value": "Calls"
-  },
-  "runUsage.steps.images": {
-    "value": "Images"
-  },
-  "runUsage.steps.resultChars": {
-    "value": "Characters back"
-  },
-  "runUsage.steps.errors": {
-    "value": "Failed: {{n}}"
-  },
-  "localApps": {
-    "title": "Mini-apps",
-    "subtitle": "Custom interactive apps saved from chat pages and blocks",
-    "saveAsApp": "Save as app",
-    "saving": "Saving...",
-    "openApp": "Open app",
-    "openInWorkspace": "Open",
-    "openWindow": "Open in window",
-    "openChat": "Go to chat",
-    "back": "Back",
-    "rename": "Rename",
-    "renameHint": "Click to rename",
-    "saveName": "Save name",
-    "savedName": "Name updated",
-    "remove": "Remove",
-    "removed": "{{name}} removed",
-    "undo": "Undo",
-    "restored": "App restored",
-    "installApp": "Install app",
-    "uninstallApp": "Uninstall app",
-    "installed": "App installed in applications",
-    "uninstalled": "App uninstalled from applications",
-    "addToDesktop": "Add to Desktop",
-    "removeFromDesktop": "Remove from Desktop",
-    "addedToDesktop": "Shortcut added to Desktop",
-    "removedFromDesktop": "Shortcut removed from Desktop",
-    "search": "Search mini-apps",
-    "clearSearch": "Clear search",
-    "filterLabel": "Filter mini-apps",
-    "moreActions": "More actions",
-    "tabs": {
-      "all": "All",
-      "saved": "Saved",
-      "samples": "Samples"
-    },
-    "badges": {
-      "sample": "Sample",
-      "saved": "Saved",
-      "pinned": "Pinned",
-      "installed": "Installed",
-      "desktop": "Desktop"
-    },
-    "empty": {
-      "allTitle": "No mini-apps yet",
-      "allText": "Save any HTML page or interactive block from chat as its own app.",
-      "filteredTitle": "Nothing found",
-      "filteredText": "Try another word or clear the filters.",
-      "reset": "Clear filters"
-    },
-    "versions": {
-      "label": "Version",
-      "latest": "Latest",
-      "revision": "v{{rev}}",
-      "pin": "Pin this version",
-      "unpin": "Follow latest",
-      "pinnedToast": "Pinned to v{{rev}}",
-      "unpinnedToast": "Following latest version"
-    },
-    "connectors": {
-      "label": "{{count}} connectors",
-      "title": "Connected apps available",
-      "note": "Credentials stay on the DougBot server. Calls only run tools you authorized."
-    },
-    "frame": {
-      "loading": "Loading mini-app...",
-      "failed": "Could not load this mini-app.",
-      "sourceDeleted": "The original chat block was deleted, but this saved copy keeps running.",
-      "notFoundTitle": "Mini-app not found",
-      "notFoundText": "It may have been removed from this workspace.",
-      "backToApps": "See mini-apps",
-      "disabledTitle": "Mini-apps are turned off",
-      "disabledText": "Installable mini-apps are disabled."
-    },
-    "meta": {
-      "sample": "Workspace sample",
-      "count": "{{count}} mini-apps"
-    },
-    "card": {
-      "label": "Apps",
-      "building": "Building {{name}}...",
-      "buildingStepCreate": "Setting up app draft",
-      "buildingStepWrite": "Writing app code",
-      "buildingStepEdit": "Applying updates",
-      "draft": "Draft",
-      "draftReady": "Draft v{{rev}} ready",
-      "publicStatus": "Public · {{slug}}",
-      "workspaceStatus": "Workspace",
-      "invitedStatus": "Invited",
-      "pausedStatus": "Paused",
-      "publish": "Publish",
-      "publishVersion": "Publish v{{rev}}",
-      "openLive": "Open live",
-      "expand": "Open full view"
-    },
-    "view": {
-      "share": "Share",
-      "publish": "Publish",
-      "visibilityPrivate": "Private",
-      "visibilityWorkspace": "Workspace",
-      "visibilityInvited": "Invited",
-      "visibilityPublic": "Public",
-      "databaseUsers": "Database & Users",
-      "releasesRollback": "Releases & Rollback",
-      "securityCheck": "Security Check",
-      "bindingsRoutines": "Bindings & Routines",
-      "pauseSite": "Pause live site",
-      "resumeSite": "Resume live site",
-      "pausedToast": "Live site paused",
-      "resumedToast": "Live site resumed",
-      "deleteApp": "Delete app",
-      "switchVersion": "Switch version"
-    },
-    "share": {
-      "title": "Share {{name}}",
-      "subtitle": "Choose who can open this app and publish a live version.",
-      "teammatesTitle": "Share with teammates",
-      "teammatesDesc": "Workspace members can open this app with their DougBot account.",
-      "worldTitle": "Share with the world",
-      "worldDesc": "Publish on a public link so anyone can open this app.",
-      "invitedOption": "Invited people only",
-      "invitedDesc": "Only invited email addresses or domains can sign in.",
-      "teamAccessButton": "Manage team access",
-      "teamAccessTitle": "Team access",
-      "teamAccessSubtitle": "Choose which workspace people, roles, or channels can open this app.",
-      "teamAccessSaved": "Team access updated",
-      "urlLabel": "App address",
-      "slugPlaceholder": "my-app",
-      "slugChecking": "Checking address...",
-      "slugAvailable": "Address available",
-      "slugTaken": "This address is already taken",
-      "slugInvalid": "Use 3 to 40 lowercase letters, numbers, or hyphens",
-      "copyUrl": "Copy link",
-      "copiedUrl": "Link copied",
-      "openLive": "Open live",
-      "authPolicyLabel": "Sign-in policy",
-      "authOptional": "Optional sign-in",
-      "authRequired": "Sign-in required",
-      "anonInboxLabel": "Allow anonymous inbox submissions",
-      "anonInboxHint": "Visitors can submit new rows to inbox collections without signing in.",
-      "searchableLabel": "Allow search engine indexing",
-      "scanRunning": "Running security check...",
-      "scanPassed": "Security check passed",
-      "scanBlockedTitle": "Publishing blocked by security check",
-      "scanBlockedText": "Fix the blocked findings below before publishing this revision.",
-      "scanWarnTitle": "Review warnings before publishing",
-      "acknowledgeWarnings": "I reviewed these warnings and want to publish anyway",
-      "publishAction": "Publish",
-      "republishAction": "Publish v{{rev}}",
-      "publishing": "Publishing...",
-      "publishedToast": "App published",
-      "unpublishAction": "Unpublish",
-      "unpublishedToast": "App taken offline",
-      "hostingDisabled": "Hosted publishing is disabled."
-    },
-    "findings": {
-      "external_script": "External scripts are not allowed. Use bundled libraries.",
-      "external_stylesheet": "External stylesheets are not allowed. Inline styles instead.",
-      "external_request": "The app reaches the internet on its own, so it can't be published.",
-      "dynamic_code": "Dynamic code evaluation is disabled.",
-      "document_access": "Direct document writes and cookie access are disabled.",
-      "frame_navigation": "Navigating the parent window is disabled.",
-      "sensitive_input": "Password and payment card fields are not allowed.",
-      "obfuscated_script": "Encoded or obfuscated script code was detected.",
-      "workspace_connector": "Workspace connectors cannot be used on external apps.",
-      "undeclared_collection": "Declare every database collection in the app manifest.",
-      "undeclared_connector": "Declare every connector tool in the app manifest.",
-      "credential": "Possible secret or credential found in app source.",
-      "pii": "Possible personal data detected in a public app.",
-      "inbox": "Inbox collection accepts submissions from app visitors.",
-      "published": "Published collection is readable by anyone who can open the app.",
-      "external_url": "App references external links or images.",
-      "invalid_manifest": "The app manifest is invalid.",
-      "invalid_html": "The app page is empty or exceeds the size limit."
-    },
-    "inspector": {
-      "title": "App Inspector",
-      "tabData": "Data",
-      "tabUsers": "Users & Invites",
-      "tabReleases": "Releases",
-      "tabDiagnostics": "Diagnostics & Bindings",
-      "envDraft": "Draft",
-      "envLive": "Live",
-      "collectionLabel": "Collection",
-      "noCollections": "No database collections declared yet.",
-      "rowsCount": "{{count}} rows",
-      "exportCsv": "Export CSV",
-      "exportJson": "Export JSON",
-      "noRecords": "No records in this collection yet.",
-      "usersHeading": "Users",
-      "noUsers": "No users have opened this app yet.",
-      "invitesHeading": "Invites",
-      "invitePlaceholder": "person@company.com or company.com",
-      "inviteSend": "Create invite",
-      "inviteCreated": "Invite created",
-      "inviteCopyToken": "Copy invite link",
-      "inviteCopied": "Invite link copied",
-      "sessionsHeading": "Active sessions",
-      "noSessions": "No active sessions.",
-      "revokeSession": "Revoke",
-      "sessionRevoked": "Session revoked",
-      "noReleases": "No releases published yet.",
-      "releaseNumber": "Release #{{n}}",
-      "currentRelease": "Live now",
-      "rollback": "Rollback",
-      "rolledBackToast": "Rolled back to release #{{n}}",
-      "errorsHeading": "Runtime errors",
-      "noErrors": "No runtime errors recorded.",
-      "occurrences": "{{count}}x",
-      "fixWithAgent": "Fix with agent",
-      "fixPromptSent": "Sent error to chat for the agent to fix",
-      "fixPromptTemplate": "Please inspect app {{appId}} ({{name}}) with read_app, investigate this runtime error, and apply a fix with edit_app: {{message}}",
-      "bindingsHeading": "Routine bindings",
-      "noBindings": "No routine bindings configured yet.",
-      "bindingEnabled": "Active",
-      "bindingDisabled": "Paused",
-      "bindingToggle": "Toggle binding",
-      "presetPersonal": "Personal",
-      "presetShared": "Shared",
-      "presetPublished": "Published",
-      "presetInbox": "Inbox",
-      "presetTeam": "Team"
-    },
-    "authorize": {
-      "title": "Sign in to {{name}}",
-      "titleFallback": "Sign in to DougBot App",
-      "subtitle": "Confirm workspace access to continue to this app.",
-      "confirm": "Continue to app",
-      "cancel": "Cancel",
-      "redirecting": "Verifying your workspace access...",
-      "invalidRequest": "This sign-in link is missing required details or has expired.",
-      "backHome": "Back to DougBot"
-    }
-  },
-  "origin.chat": {
-    "value": "Also in this conversation"
-  },
-  "origin.document": {
-    "value": "Found in a document"
-  },
-  "origin.web": {
-    "value": "Found online"
-  },
-  "origin.integration": {
-    "value": "Integration result"
-  },
-  "origin.memory": {
-    "value": "Found in memory"
-  },
-  "origin.inference": {
-    "value": "AI inference"
-  },
-  "origin.unknown": {
-    "value": "No source identified"
-  },
-  "origin.page": {
-    "value": "Page {{page}}"
-  },
-  "rewrite.edited": {
-    "value": "Edited"
-  },
-  "printPrivacy.title": {
-    "value": "Review image"
-  },
-  "printPrivacy.hint": {
-    "value": "Tap the image to blur another area. Check the result before continuing."
-  },
-  "printPrivacy.unavailable": {
-    "value": "Automatic detection unavailable. Check the image before continuing."
-  },
-  "printPrivacy.failed": {
-    "value": "Could not blur the image. Go back and try again."
-  },
-  "printPrivacy.original": {
-    "value": "Use original"
-  },
-  "printPrivacy.copy": {
-    "value": "Use blurred copy"
-  },
-  "printPrivacy.compare": {
-    "value": "View original"
-  },
-  "printPrivacy.preview": {
-    "value": "View blur"
-  },
-  "printPrivacy.name": {
-    "value": "Name"
-  },
-  "printPrivacy.avatar": {
-    "value": "Profile photo"
-  },
-  "printPrivacy.contact": {
-    "value": "Contact or ID"
-  },
-  "printPrivacy.address": {
-    "value": "Address"
-  },
-  "printPrivacy.number": {
-    "value": "Number or amount"
-  },
-  "printPrivacy.manual": {
-    "value": "Marked area"
-  },
-  "printPrivacy.scan": {
-    "value": "Checking on this device…"
-  },
-  "decisionsPage.quick.enter": {
-    "value": "I have 90 seconds"
-  },
-  "decisionsPage.quick.title": {
-    "value": "Quick decisions"
-  },
-  "decisionsPage.quick.time": {
-    "value": "How much time do you have?"
-  },
-  "decisionsPage.quick.meeting": {
-    "value": "Your meeting starts at {{time}}."
-  },
-  "decisionsPage.quick.selection": {
-    "value": "Picked {{total}} of {{waiting}} · Agents involved: {{agents}}"
-  },
-  "decisionsPage.quick.estimate": {
-    "value": "About {{time}}"
-  },
-  "decisionsPage.quick.none": {
-    "value": "These decisions need more time. Try a longer round."
-  },
-  "decisionsPage.quick.skip": {
-    "value": "Decide later"
-  },
-  "decisionsPage.quick.back": {
-    "value": "Revisit skipped item"
-  },
-  "decisionsPage.quick.stop": {
-    "value": "Stop here"
-  },
-  "decisionsPage.quick.summary": {
-    "value": "Decisions made: {{done}} · Left for later: {{left}}"
-  },
-  "decisionsPage.quick.kept": {
-    "value": "Anything you didn’t decide stays on your list."
-  },
-  "deliveryKit.fallbackName": {
-    "value": "delivery"
-  },
-  "deliveryKit.folder": {
-    "value": "Approved deliveries"
-  },
-  "deliveryKit.approve": {
-    "value": "Approve"
-  },
-  "deliveryKit.approved": {
-    "value": "Approved"
-  },
-  "deliveryKit.approveVersion": {
-    "value": "Approve v{{version}}"
-  },
-  "deliveryKit.unapproveVersion": {
-    "value": "Remove approval of v{{version}}"
-  },
-  "deliveryKit.approvedBy": {
-    "value": "Approved by {{name}}"
-  },
-  "deliveryKit.approveFailed": {
-    "value": "Couldn't change the approval. Try again."
-  },
-  "deliveryKit.download": {
-    "value": "Download approved"
-  },
-  "deliveryKit.downloadCount": {
-    "value": {
-      "one": "Download {{count}} approved",
-      "other": "Download all {{count}} approved"
-    }
-  },
-  "deliveryKit.none": {
-    "value": "Approve a version of a delivery to download them all here at once."
-  },
-  "deliveryKit.preparing": {
-    "value": "Preparing {{done}} of {{total}}…"
-  },
-  "deliveryKit.saved": {
-    "value": {
-      "one": "{{count}} approved file saved",
-      "other": "{{count}} approved files saved, in order"
-    }
-  },
-  "deliveryKit.savedGallery": {
-    "value": {
-      "one": "{{count}} saved to your photos",
-      "other": "{{count}} saved to your photos, in order"
-    }
-  },
-  "deliveryKit.shareRest": {
-    "value": {
-      "one": "{{count}} more isn't a photo or video: share it to Files",
-      "other": "{{count}} more aren't photos or videos: share them to Files"
-    }
-  },
-  "deliveryKit.shareNext": {
-    "value": "Share next"
-  },
-  "deliveryKit.failed": {
-    "value": "Couldn't download the approved files. Try again."
-  },
-  "deliveryKit.partial": {
-    "value": "{{failed}} of {{total}} files couldn't be downloaded."
-  },
-  "deliveryKit.tooLarge": {
-    "value": "Too large for one ZIP: saving the files one by one."
-  },
-  "deliveryKit.galleryDenied": {
-    "value": "Allow DougBot to add to your photos to save them in order."
-  },
-  "deliveryKit.order": {
-    "value": "In delivery order"
-  },
-  "deliveryKit.qr.found": {
-    "value": "QR code"
-  },
-  "deliveryKit.qr.look": {
-    "value": "Read QR code"
-  },
-  "deliveryKit.qr.title": {
-    "value": "What this QR code holds"
-  },
-  "deliveryKit.qr.none": {
-    "value": "No QR code found in this picture."
-  },
-  "deliveryKit.qr.unsupported": {
-    "value": "This browser can't read QR codes. Open the picture on your phone."
-  },
-  "deliveryKit.qr.local": {
-    "value": "Read on this device. Nothing opens until you confirm."
-  },
-  "deliveryKit.qr.kind.link": {
-    "value": "Link"
-  },
-  "deliveryKit.qr.kind.email": {
-    "value": "E-mail"
-  },
-  "deliveryKit.qr.kind.phone": {
-    "value": "Phone"
-  },
-  "deliveryKit.qr.kind.sms": {
-    "value": "Text message"
-  },
-  "deliveryKit.qr.kind.wifi": {
-    "value": "Wi-Fi network"
-  },
-  "deliveryKit.qr.kind.pix": {
-    "value": "Pix code"
-  },
-  "deliveryKit.qr.kind.blocked": {
-    "value": "Blocked address"
-  },
-  "deliveryKit.qr.kind.text": {
-    "value": "Text"
-  },
-  "deliveryKit.qr.opensSite": {
-    "value": "Opens the site"
-  },
-  "deliveryKit.qr.open": {
-    "value": "Open link"
-  },
-  "deliveryKit.qr.openAnyway": {
-    "value": "Open anyway"
-  },
-  "deliveryKit.qr.call": {
-    "value": "Call"
-  },
-  "deliveryKit.qr.write": {
-    "value": "Write e-mail"
-  },
-  "deliveryKit.qr.sendSms": {
-    "value": "Send text"
-  },
-  "deliveryKit.qr.copy": {
-    "value": "Copy"
-  },
-  "deliveryKit.qr.copyPassword": {
-    "value": "Copy password"
-  },
-  "deliveryKit.qr.copyCode": {
-    "value": "Copy Pix code"
-  },
-  "deliveryKit.qr.copied": {
-    "value": "Copied"
-  },
-  "deliveryKit.qr.network": {
-    "value": "Network"
-  },
-  "deliveryKit.qr.password": {
-    "value": "Password"
-  },
-  "deliveryKit.qr.security": {
-    "value": "Security"
-  },
-  "deliveryKit.qr.hiddenNetwork": {
-    "value": "Hidden network"
-  },
-  "deliveryKit.qr.receiver": {
-    "value": "Receiver"
-  },
-  "deliveryKit.qr.amount": {
-    "value": "Amount"
-  },
-  "deliveryKit.qr.pixNote": {
-    "value": "Pay only in your bank's app, after checking the receiver."
-  },
-  "deliveryKit.qr.blockedNote": {
-    "value": "Addresses like this never open from a picture."
-  },
-  "deliveryKit.qr.confirmTitle": {
-    "value": "Open this link?"
-  },
-  "deliveryKit.qr.confirmBody": {
-    "value": "It opens outside DougBot, in your browser."
-  },
-  "deliveryKit.qr.warning.insecure": {
-    "value": "Not secure: the connection isn't encrypted."
-  },
-  "deliveryKit.qr.warning.ipAddress": {
-    "value": "A bare IP address instead of a site name."
-  },
-  "deliveryKit.qr.warning.lookalike": {
-    "value": "The name may imitate a known site."
-  },
-  "deliveryKit.qr.warning.credentials": {
-    "value": "The address hides the real site after an @."
-  },
-  "deliveryKit.qr.warning.shortener": {
-    "value": "A short link: where it goes is only known once it opens."
-  },
-  "deliveryKit.qr.warning.port": {
-    "value": "An unusual port."
-  },
-  "deliveryKit.qr.warning.hiddenCharacters": {
-    "value": "It has invisible characters."
-  },
-  "copyCraft.copyDelivery": {
-    "value": "Copy only the delivery"
-  },
-  "copyCraft.deliveryCopied": {
-    "value": "Copied without the AI's explanation"
-  },
-  "copyCraft.combine.open": {
-    "value": "Combine options"
-  },
-  "copyCraft.combine.title": {
-    "value": "Start of one, end of another"
-  },
-  "copyCraft.combine.hint": {
-    "value": "Tap a start and an end from different options."
-  },
-  "copyCraft.combine.start": {
-    "value": "Start"
-  },
-  "copyCraft.combine.end": {
-    "value": "End"
-  },
-  "copyCraft.combine.preview": {
-    "value": "Combined"
-  },
-  "copyCraft.combine.copy": {
-    "value": "Copy combination"
-  },
-  "copyCraft.combine.copied": {
-    "value": "Combination copied"
-  },
-  "copyCraft.combine.same": {
-    "value": "Same option: pick an end from another one."
-  },
-  "copyCraft.restore.title": {
-    "value": "What changed in this version"
-  },
-  "copyCraft.restore.hint": {
-    "value": "Undo just one detail. Every other edit stays."
-  },
-  "copyCraft.restore.gone": {
-    "value": "(removed)"
-  },
-  "copyCraft.restore.added": {
-    "value": "(new)"
-  },
-  "copyCraft.restore.ask": {
-    "value": "Ask for just this"
-  },
-  "copyCraft.restore.copyWith": {
-    "value": "Copy with this undone"
-  },
-  "copyCraft.restore.copied": {
-    "value": "Copied with that detail back"
-  },
-  "copyCraft.restore.asked": {
-    "value": "Sent. The new version shows here."
-  },
-  "copyCraft.restore.swap": {
-    "value": "Change “{{now}}” back to “{{before}}” and keep everything else as it is."
-  },
-  "copyCraft.restore.remove": {
-    "value": "Remove “{{now}}” and keep everything else as it is."
-  },
-  "copyCraft.restore.putBack": {
-    "value": "Change it back: put “{{before}}” in again and keep everything else as it is."
-  },
-  "copyCraft.standing.offer": {
-    "value": "Do it like this from now on"
-  },
-  "copyCraft.standing.title": {
-    "value": "Keep this correction?"
-  },
-  "copyCraft.standing.said": {
-    "value": "Your correction"
-  },
-  "copyCraft.standing.now": {
-    "value": "Just now"
-  },
-  "copyCraft.standing.nowHint": {
-    "value": "Only for this reply. Nothing is remembered."
-  },
-  "copyCraft.standing.conversation": {
-    "value": "In this conversation"
-  },
-  "copyCraft.standing.conversationHint": {
-    "value": "For this client or conversation. E.g. “no slang with Aurora”."
-  },
-  "copyCraft.standing.work": {
-    "value": "In every piece of this kind"
-  },
-  "copyCraft.standing.workHint": {
-    "value": "Everywhere you ask. E.g. “captions always end with a question”."
-  },
-  "copyCraft.standing.kind": {
-    "value": "Kind of work"
-  },
-  "copyCraft.standing.kinds.caption": {
-    "value": "Captions"
-  },
-  "copyCraft.standing.kinds.email": {
-    "value": "E-mails"
-  },
-  "copyCraft.standing.kinds.message": {
-    "value": "Messages"
-  },
-  "copyCraft.standing.kinds.post": {
-    "value": "Posts"
-  },
-  "copyCraft.standing.kinds.script": {
-    "value": "Scripts"
-  },
-  "copyCraft.standing.who": {
-    "value": "Holds for what you ask {{name}}."
-  },
-  "copyCraft.standing.save": {
-    "value": "Remember"
-  },
-  "copyCraft.standing.done": {
-    "value": "Done"
-  },
-  "copyCraft.standing.cancel": {
-    "value": "Cancel"
-  },
-  "copyCraft.standing.savedConversation": {
-    "value": "{{name}} will do it like this in this conversation."
-  },
-  "copyCraft.standing.savedWork": {
-    "value": "{{name}} will do it like this in {{kind}}."
-  },
-  "copyCraft.standing.keptHere.isolated": {
-    "value": "This conversation is isolated, so the rule stays here."
-  },
-  "copyCraft.standing.keptHere.names_entity": {
-    "value": "It names a client or brand, so the rule stays in this conversation."
-  },
-  "builtinTools.trace_change.label": {
-    "value": "Trace a change"
-  },
-  "builtinTools.trace_change.description": {
-    "value": "Finds where an old price or time is still used: files, schedules and what was already sent."
-  },
-  "voiceReview.open": {
-    "value": "Review the words"
-  },
-  "voiceReview.title": {
-    "value": "Review before sending"
-  },
-  "voiceReview.intro": {
-    "value": "Fix only names, prices, dates, quantities and times. Everything else stays as you said it."
-  },
-  "voiceReview.reading": {
-    "value": "Reading your audio…"
-  },
-  "voiceReview.failed": {
-    "value": "Couldn't read the audio. You can send it as recorded."
-  },
-  "voiceReview.retry": {
-    "value": "Try again"
-  },
-  "voiceReview.nothingHeard": {
-    "value": "No words were heard in this audio."
-  },
-  "voiceReview.noFacts": {
-    "value": "Nothing here to fix: no names, prices, dates, quantities or times."
-  },
-  "voiceReview.field": {
-    "value": "{{kind}}, said {{said}}"
-  },
-  "voiceReview.wasSaid": {
-    "value": "Said: {{said}}"
-  },
-  "voiceReview.emptyField": {
-    "value": "Fill this in or undo it."
-  },
-  "voiceReview.undo": {
-    "value": "Undo"
-  },
-  "voiceReview.undoAll": {
-    "value": "Undo all fixes"
-  },
-  "voiceReview.kind.name": {
-    "value": "Name"
-  },
-  "voiceReview.kind.price": {
-    "value": "Price"
-  },
-  "voiceReview.kind.date": {
-    "value": "Date"
-  },
-  "voiceReview.kind.time": {
-    "value": "Time"
-  },
-  "voiceReview.kind.quantity": {
-    "value": "Quantity"
-  },
-  "voiceReview.changes": {
-    "value": "Fixes"
-  },
-  "voiceReview.noChanges": {
-    "value": "No fixes yet"
-  },
-  "voiceReview.sendAs": {
-    "value": "What goes"
-  },
-  "voiceReview.asAudio": {
-    "value": "Audio + corrected text"
-  },
-  "voiceReview.asAudioHint": {
-    "value": "The audio goes as recorded. The message's text, which agents read, is the corrected version."
-  },
-  "voiceReview.asText": {
-    "value": "Corrected text only"
-  },
-  "voiceReview.asTextHint": {
-    "value": "The audio is deleted. Only the corrected text is sent."
-  },
-  "voiceReview.sendAudio": {
-    "value": "Send audio"
-  },
-  "voiceReview.sendText": {
-    "value": "Send text only"
-  },
-  "voiceReview.sendAsRecorded": {
-    "value": "Send as recorded"
-  },
-  "voiceReview.discard": {
-    "value": "Delete audio"
-  },
-  "voiceReview.fixedLine": {
-    "value": "Corrected: {{fixes}}"
-  },
-  "voiceReview.fixedHint": {
-    "value": "The audio still says what was recorded. The text has the corrections."
-  },
-  "captureGuide.open": {
-    "value": "Camera"
-  },
-  "captureGuide.retake": {
-    "value": "Retake with this framing"
-  },
-  "captureGuide.close": {
-    "value": "Close the camera"
-  },
-  "captureGuide.photo": {
-    "value": "Photo"
-  },
-  "captureGuide.video": {
-    "value": "Video"
-  },
-  "captureGuide.shoot": {
-    "value": "Take photo"
-  },
-  "captureGuide.record": {
-    "value": "Start recording"
-  },
-  "captureGuide.stop": {
-    "value": "Stop recording"
-  },
-  "captureGuide.flip": {
-    "value": "Switch camera"
-  },
-  "captureGuide.guide": {
-    "value": "Guide"
-  },
-  "captureGuide.guideOn": {
-    "value": "Show the guide"
-  },
-  "captureGuide.guideOff": {
-    "value": "Hide the guide"
-  },
-  "captureGuide.fade": {
-    "value": "Guide at {{percent}}"
-  },
-  "captureGuide.pick": {
-    "value": "Choose a guide"
-  },
-  "captureGuide.pickLibrary": {
-    "value": "From your library"
-  },
-  "captureGuide.noGuide": {
-    "value": "No guide"
-  },
-  "captureGuide.hint": {
-    "value": "Line up with the faded picture. It doesn't go into the photo or video."
-  },
-  "captureGuide.loadFailed": {
-    "value": "Couldn't load the guide. You can still take it."
-  },
-  "captureGuide.noCamera": {
-    "value": "No camera access. Allow it in the phone's Settings."
-  },
-  "captureGuide.noMic": {
-    "value": "Recording without sound: allow the microphone in Settings."
-  },
-  "captureGuide.failed": {
-    "value": "Couldn't take it. Try again."
-  },
-  "captureGuide.recording": {
-    "value": "Recording {{time}}"
+  "aiGov.incidents.operational.status.resolved": {
+    "value": "Resolved"
+  },
+  "aiGov.incidents.operational.status.muted": {
+    "value": "Muted"
   },
   "impactReview.confirm": {
     "value": "Confirm"
@@ -72322,6 +72065,90 @@
   },
   "scrollTest.page.posts.text7": {
     "value": "Three days until vacation and I'm already mentally on the beach."
+  },
+  "evidence.title": {
+    "value": "Evidence for an audit"
+  },
+  "evidence.lead": {
+    "value": "Every record an ISO/IEC 42001 auditor asks for, in one signed file."
+  },
+  "evidence.from": {
+    "value": "From"
+  },
+  "evidence.to": {
+    "value": "To"
+  },
+  "evidence.generate": {
+    "value": "Generate pack"
+  },
+  "evidence.invalid": {
+    "value": "The end comes before the start."
+  },
+  "evidence.tooLong": {
+    "value": "At most {{days}} days per pack."
+  },
+  "evidence.integrity.title": {
+    "value": "Trail integrity"
+  },
+  "evidence.integrity.ok": {
+    "value": "Verified: no change found in {{checked}} rows."
+  },
+  "evidence.integrity.broken": {
+    "value": "The chain breaks at row {{seq}}."
+  },
+  "evidence.controls.title": {
+    "value": "Control map"
+  },
+  "evidence.controls.lead": {
+    "value": "What the product evidences for each control, and what stays the organization's."
+  },
+  "evidence.support.product": {
+    "value": "The product evidences it"
+  },
+  "evidence.support.shared": {
+    "value": "Shared with the organization"
+  },
+  "evidence.support.organization": {
+    "value": "The organization's own"
+  },
+  "evidence.orgDuty": {
+    "value": "Organization: {{duty}}"
+  },
+  "crossMachine.channelLabel": {
+    "value": "Computers in this conversation"
+  },
+  "crossMachine.online": {
+    "value": "online"
+  },
+  "crossMachine.offline": {
+    "value": "offline"
+  },
+  "crossMachine.worksOn": {
+    "value": "Works on {{name}}"
+  },
+  "crossMachine.linkedBadge": {
+    "value": "from another workspace"
+  },
+  "crossMachine.linksTitle": {
+    "value": "Your computers in other workspaces"
+  },
+  "crossMachine.linksHint": {
+    "value": "Bring a computer you connected in another of your workspaces, so this one sees it and its state."
+  },
+  "crossMachine.linksBring": {
+    "value": "Bring here"
+  },
+  "crossMachine.linksRemove": {
+    "value": "Remove from here"
+  },
+  "crossMachine.linksFrom": {
+    "value": "From {{workspace}}"
+  },
+  "crossMachine.linksFailed": {
+    "value": "Couldn't change it. Try again."
+  },
+  "crossMachine.sameWorkspace": {
+    "value": "This computer is already in this workspace."
   },
   "attachRecall.open": {
     "value": "From this conversation"

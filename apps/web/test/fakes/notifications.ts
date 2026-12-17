@@ -92,9 +92,11 @@ export function createFakeNotifications(
           asker: n.actors[0] ?? null,
           source: structuredClone(n.source),
           question: (n.kind === "agent_question" ? n.latest.text : n.latest.title) ?? n.latest.text ?? "",
-          // A routine's alert (doug-0165) carries why and by when, as `listWaiting` gives them.
+          // A routine's alert (doug-0165) carries why, by when, card and reply, as `listWaiting` gives them.
           ...(n.kind === "routine_alert" && n.latest.text ? { detail: n.latest.text } : {}),
           ...(n.kind === "routine_alert" && n.latest.dueAt ? { dueAt: n.latest.dueAt } : {}),
+          ...(n.kind === "routine_alert" && n.latest.card ? { card: structuredClone(n.latest.card) } : {}),
+          ...(n.kind === "routine_alert" && n.latest.reply ? { reply: structuredClone(n.latest.reply) } : {}),
           since: n.createdAt,
         }));
       return { items, count: items.length };
@@ -117,6 +119,17 @@ export function createFakeNotifications(
       const n = find(id);
       n.snoozedUntil = until;
       return structuredClone(n);
+    },
+    reply: async (orgId, id, text) => {
+      log("notifications.reply", orgId, id, text);
+      const n = find(id);
+      const at = new Date().toISOString();
+      const messageId = `msg-${id}`;
+      const channelId = `dm-${n.source.agentId ?? n.actors[0]?.id ?? "agent"}`;
+      n.readAt ??= at;
+      n.updatedAt = at;
+      n.latest = { ...n.latest, reply: { text: text.trim(), at, messageId, channelId } };
+      return { notification: structuredClone(n), messageId, channelId };
     },
     readAll: async (orgId, filter) => {
       log("notifications.readAll", orgId, filter);

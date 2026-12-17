@@ -18,6 +18,19 @@ const WaitingItem = z
       .string()
       .optional()
       .openapi({ description: "`routine_alert`: when it must be dealt with, when it has a deadline." }),
+    card: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .openapi({ description: "`routine_alert`: structured ready-to-decide visual card payload." }),
+    reply: z
+      .object({
+        text: z.string(),
+        at: z.string(),
+        messageId: z.string(),
+        channelId: z.string(),
+      })
+      .optional()
+      .openapi({ description: "`routine_alert`: the person's latest reply sent to the agent's DM." }),
     since: z.string(),
   })
   .openapi("WaitingItem");

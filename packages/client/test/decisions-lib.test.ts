@@ -10,6 +10,7 @@ import {
   inDecisionFilter,
   matchesQuery,
 } from "../src/lib/decisions";
+import { openTarget, replyTarget, routineAlertRunTarget } from "../src/lib/notifications";
 
 const n = (kind: AppNotification["kind"], reason?: string) => ({ kind, latest: reason ? { reason } : {} });
 
@@ -116,5 +117,58 @@ describe("an approval's words in Decisões (docs/adr/doug-0055-redesign-vidro.md
     expect(inDecisionFilter("approve", n("approval"), ads)).toBe(false);
     // Not known yet: the kind alone says it.
     expect(decisionKindOf(n("approval"))).toBe("approve");
+  });
+});
+
+describe("routine_alert routing and direct reply (doug-0165 addendum)", () => {
+  const alert = (
+    source: AppNotification["source"],
+    actors: AppNotification["actors"] = [{ type: "agent", id: "a1" }],
+  ): AppNotification => ({
+    id: "n-alert",
+    kind: "routine_alert",
+    waiting: true,
+    actors,
+    count: 1,
+    source,
+    latest: { title: "Trocar o perfil do X?", text: "@dougbot_app dá 404" },
+    readAt: null,
+    doneAt: null,
+    snoozedUntil: null,
+    createdAt: "2026-12-15T10:00:00Z",
+    updatedAt: "2026-12-15T10:00:00Z",
+  });
+
+  test("replyTarget supports routine_alert when an agent is present", () => {
+    expect(replyTarget(alert({ routineId: "r1", agentId: "a1" }))).toEqual({
+      kind: "routine_alert",
+      notificationId: "n-alert",
+    });
+    expect(replyTarget(alert({ routineId: "r1" }, []))).toBeNull();
+  });
+
+  test("openTarget opens validated refs first, else its own alert dialog; routineAlertRunTarget opens Execuções at runId", () => {
+    expect(openTarget(alert({ routineId: "r1", runId: "run-9", approvalId: "ap-1" }))).toEqual({
+      to: "/org/$orgId/approvals",
+      search: { open: "ap-1" },
+    });
+    expect(openTarget(alert({ routineId: "r1", runId: "run-9", issueNumber: 42 }))).toEqual({
+      to: "/org/$orgId/issues/$number",
+      params: { number: "42" },
+    });
+    expect(openTarget(alert({ routineId: "r1", runId: "run-9" }))).toEqual({
+      to: "/org/$orgId/notifications",
+      search: { open: "n-alert" },
+    });
+    expect(routineAlertRunTarget(alert({ routineId: "r1", runId: "run-9" }))).toEqual({
+      to: "/org/$orgId/routines",
+      search: { open: "r1", tab: "runs", run: "run-9" },
+    });
+  });
+
+  test("mechanical guard: waiting routine_alert never lands on bare routine settings", () => {
+    const target = openTarget(alert({ routineId: "r1" }));
+    expect(target).not.toBeNull();
+    expect(target?.to).not.toBe("/org/$orgId/routines");
   });
 });

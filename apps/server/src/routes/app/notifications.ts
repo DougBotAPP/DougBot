@@ -11,6 +11,7 @@ import {
   NOTIFICATION_KINDS,
   noticePrefsView,
   notificationCounts,
+  replyRoutineAlert,
   setNoticePref,
   snoozeNotification,
 } from "@dougbot/engine";
@@ -37,6 +38,7 @@ export const NotificationSource = z.object({
   questionId: z.string().optional(),
   missionId: z.string().optional(),
   routineId: z.string().optional(),
+  runId: z.string().optional(),
   machineId: z.string().optional(),
   handoffId: z.string().optional(),
   proposalId: z
@@ -71,6 +73,8 @@ export const NotificationSource = z.object({
     .string()
     .optional()
     .openapi({ description: "`company_request`: the company's request on the installation's page." }),
+  url: z.string().optional().openapi({ description: "`routine_alert`: validated external https URL." }),
+  refLabel: z.string().optional().openapi({ description: "`routine_alert`: label of the referenced destination." }),
   label: z.string().optional(),
 });
 
@@ -88,6 +92,23 @@ const Notification = z
       dueAt: z.string().optional().openapi({
         description: "`routine_alert`: when what the routine found must be dealt with, when it has a deadline.",
       }),
+      card: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .openapi({ description: "`routine_alert`: structured ready-to-decide visual card payload." }),
+      reply: z
+        .object({
+          text: z.string(),
+          at: z.string(),
+          messageId: z.string(),
+          channelId: z.string(),
+        })
+        .optional()
+        .openapi({ description: "`routine_alert`: the person's latest reply sent to the agent's DM." }),
+      executorAgentId: z
+        .string()
+        .optional()
+        .openapi({ description: "`routine_alert`: optional specialist agent executing the decision." }),
       emojis: z.array(z.string()).optional(),
       quote: z.string().optional(),
       statusFrom: z.string().optional(),
@@ -327,6 +348,44 @@ export function notificationRoutes(deps: AppDeps) {
       const { until } = c.req.valid("json");
       return c.json(
         await snoozeNotification(nd, c.get("user").id, orgId, notificationId, until === null ? null : new Date(until)),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/notifications/{notificationId}/reply",
+      tags,
+      security,
+      summary: "Reply to a routine alert in the agent's DM, preserving the alert open until resolved",
+      request: {
+        params: NotificationParams,
+        body: body(z.object({ text: z.string().min(1).max(4000) })),
+      },
+      responses: {
+        200: json(
+          z.object({
+            notification: Notification,
+            messageId: z.uuid(),
+            channelId: z.uuid(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, notificationId } = c.req.valid("param");
+      const { text } = c.req.valid("json");
+      return c.json(
+        await replyRoutineAlert(
+          { db, pubsub: deps.adapters.pubsub, judge: deps.extras?.context?.judge },
+          c.get("user").id,
+          orgId,
+          notificationId,
+          { text },
+        ),
         200,
       );
     },

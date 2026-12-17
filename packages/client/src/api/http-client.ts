@@ -50,6 +50,7 @@ import type {
   Organization,
   Person,
   RosterMember,
+  RoutineAlertReplyResult,
   ServerTelemetry,
   ServerUpdate,
   SidebarView,
@@ -345,6 +346,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<AppNotification>(`${org(orgId)}/notifications/${enc(id)}/done`, { json: { done } }),
       snooze: (orgId, id, until) =>
         request<AppNotification>(`${org(orgId)}/notifications/${enc(id)}/snooze`, { json: { until } }),
+      reply: (orgId, id, text) =>
+        request<RoutineAlertReplyResult>(`${org(orgId)}/notifications/${enc(id)}/reply`, { json: { text } }),
     }),
     actions: lazyNamespace(loadFeatures, "actions"),
     actionCards: lazyNamespace(loadFeatures, "actionCards"),

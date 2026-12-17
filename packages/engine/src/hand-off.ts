@@ -25,6 +25,7 @@ import { notifyRoutineAlerts, type RoutineAlert } from "./notification-producers
 import { runReadOutsideById } from "./outside";
 import { isRightHandId } from "./right-hand";
 import { amendChecks, CHECKS_PROPERTY } from "./ronda-checks";
+import { cleanAlertCard, cleanAlertRef, ROUTINE_ALERT_REF_KINDS } from "./routine-alerts";
 import type { RoutineBrief } from "./routine-brief";
 import { endedItsRoutine, personCanPost, tellRoutineFinished } from "./routine-state";
 import { goalOf } from "./run-goal";
@@ -148,11 +149,32 @@ const ALERTS_PROPERTY = {
       text: {
         type: "string",
         maxLength: 280,
-        description: "Impact and resolution.",
+        description: "Why it matters and what settles it, in one line.",
       },
       due_at: {
         type: "string",
         description: "YYYY-MM-DD or ISO 8601. No push until due within 36h.",
+      },
+      ref: {
+        type: "object",
+        description: "Typed reference to the real pending object (validated server-side).",
+        properties: {
+          kind: { type: "string", enum: [...ROUTINE_ALERT_REF_KINDS] },
+          id: { type: "string", maxLength: 80 },
+          url: { type: "string", maxLength: 500 },
+          label: { type: "string", maxLength: 80 },
+        },
+        required: ["kind"],
+        additionalProperties: false,
+      },
+      card: {
+        type: "object",
+        description:
+          "Optional ready-to-decide visual card (`kind`: diff | conversation | budget | choices | checklist | release | access | media) with primary_action, secondary_action, where_label.",
+      },
+      executor_agent_id: {
+        type: "string",
+        description: "Optional UUID of the specialist agent who will execute the person's decision.",
       },
     },
     required: ["key", "title"],
@@ -185,11 +207,18 @@ export function routineAlertsOf(input: unknown): { alerts: RoutineAlert[] | unde
     if (dueRaw && Number.isNaN(due))
       return { error: `Alert "${title}" has an invalid \`due_at\`: YYYY-MM-DD or ISO 8601.` };
     const text = str(r.text, 280);
+    const ref = cleanAlertRef(r.ref);
+    const card = cleanAlertCard(r.card);
+    const execRaw = str(r.executor_agent_id ?? r.executorAgentId, 64);
+    const executorAgentId = /^[0-9a-f-]{36}$/i.test(execRaw) ? execRaw : undefined;
     out.push({
       key,
       title,
       ...(text ? { text } : {}),
       ...(Number.isNaN(due) ? {} : { dueAt: new Date(due).toISOString() }),
+      ...(ref ? { ref } : {}),
+      ...(card ? { card } : {}),
+      ...(executorAgentId ? { executorAgentId } : {}),
     });
   }
   return { alerts: out };
@@ -1549,7 +1578,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
           );
           if (!settled) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
           await saveChecks();
-          return { quiet: true as const, routineId: brief.routineId };
+          return { quiet: true as const, routineId: brief.routineId, routineRunId: brief.routineRunId };
         }
         const report = routineReportParts(input.report);
         const delivered = await deliverRoutineReport(tx, {
@@ -1565,7 +1594,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         });
         if (!delivered) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
         await saveChecks();
-        return { delivered, routineId: brief.routineId };
+        return { delivered, routineId: brief.routineId, routineRunId: brief.routineRunId };
       });
       if ("refused" in handed) {
         if ("unheard" in handed && handed.unheard) {
@@ -1573,7 +1602,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         }
         return { content: handed.refused ?? "", isError: true };
       }
-      const { routineId } = handed;
+      const { routineId, routineRunId } = handed;
       // The message people read, where its alerts open; a `wake_me` notice is only the agent's.
       const posted = !handed.quiet && input.wake_me !== true ? handed.delivered.message : null;
       const filed =
@@ -1584,6 +1613,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
               {
                 orgId: ctx.orgId,
                 routineId,
+                routineRunId,
                 alerts,
                 said: posted && { channelId: posted.channelId, threadId: posted.threadId, messageId: posted.id },
               },

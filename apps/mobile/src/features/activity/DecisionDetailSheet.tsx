@@ -61,13 +61,17 @@ export function DecisionDetailSheet({
   ].filter((v): v is string => Boolean(v?.trim()));
 
   const target = !isConversationOnlyQuestion(n) ? replyTarget(n) : null;
-  const canQuickReply = n.kind === "agent_question" && target !== null;
-  const suggestions = canQuickReply ? (n.latest.suggestions ?? []) : [];
+  const canQuickReply = (n.kind === "agent_question" || n.kind === "routine_alert") && target !== null;
+  const suggestions = canQuickReply && n.kind === "agent_question" ? (n.latest.suggestions ?? []) : [];
 
   const issueHref: AppHref | null = n.source.issueNumber != null ? `/issues/${n.source.issueNumber}` : null;
-  const conversationChannelId = n.source.dmId ?? n.source.channelId ?? null;
+  const conversationChannelId = n.latest.reply?.channelId ?? n.source.dmId ?? n.source.channelId ?? null;
   const conversationHref: AppHref | null = conversationChannelId
-    ? chatHref(conversationChannelId, n.source.threadId ?? null, n.source.messageId ?? null)
+    ? chatHref(
+        conversationChannelId,
+        n.source.threadId ?? null,
+        n.latest.reply?.messageId ?? n.source.messageId ?? null,
+      )
     : null;
 
   const navigateTo = (dest: AppHref) => {
@@ -125,7 +129,11 @@ export function DecisionDetailSheet({
         <View style={styles.meta}>
           {who ? <Face who={who} size={22} live={false} /> : null}
           <Text variant="small" tone="muted" style={styles.grow}>
-            {[requesterName, n.source.label ? `#${n.source.label}` : null, when.short(n.createdAt)]
+            {[
+              requesterName,
+              n.source.label ? (n.kind === "routine_alert" ? n.source.label : `#${n.source.label}`) : null,
+              when.short(n.createdAt),
+            ]
               .filter(Boolean)
               .join(" · ")}
           </Text>
