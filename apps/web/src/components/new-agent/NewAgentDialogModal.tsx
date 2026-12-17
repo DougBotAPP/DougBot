@@ -542,8 +542,6 @@ export function NewAgentDialog({
           apps: setupApps,
         },
         ownerUserId: me.user.id,
-        // A personal workspace's agent answers only its owner (ADR 0159); a team's, everyone.
-        audience: { mode: personal ? "owner" : "everyone", userIds: [], roleIds: [], consultable: true },
         appearance: draft.look,
       });
       // Made: the Doug carries it into the team (docs/adr/doug-0060-animations.md, addendum 2026-11-30).

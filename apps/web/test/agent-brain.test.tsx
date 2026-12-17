@@ -319,7 +319,6 @@ describe("Quem pensa: the draft", () => {
     instructions: "",
     model: "claude-sonnet-5-5",
     owner: "u-joao",
-    audience: { mode: "everyone", userIds: [] },
     brain: { brain: "model", model: null },
   };
   const api: BrainChoice = { brain: "model", model: null };
@@ -359,8 +358,7 @@ describe("Velocidade (ADR 0149)", () => {
     await api.sandbox.setTarget(ORG_ID, ADA_ID, "machine_1");
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada && line) ada.brain = { kind: "codex", model: "GPT-6 Sol", ...line };
-    api.agents.brain = async () =>
-      fakeAgentBrain(ADA_ID, { brain: "codex", effectiveModel: "gpt-6-sol", onlyOwner: true, ...patch });
+    api.agents.brain = async () => fakeAgentBrain(ADA_ID, { brain: "codex", effectiveModel: "gpt-6-sol", ...patch });
     return open(state, api);
   }
 

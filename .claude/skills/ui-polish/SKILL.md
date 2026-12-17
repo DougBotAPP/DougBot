@@ -76,7 +76,9 @@ Components
 
 Discord-style layout
 32. Members column on the right, open by default on desktop, toggled from the header. Roles have configurable colours and their marks are full circles.
-33. Agents hold no roles. Their card shows "Quem pode falar" as plain lines (mark or face, then name) with an "Editar" link, never pills.
+33. Agents hold no roles and answer the whole team (docs/adr/doug-0201-agents-answer-the-whole-team.md): no screen says
+    whom an agent answers, asks for access to one or offers to narrow it. `apps/web/test/audience.test.tsx` and
+    `packages/i18n/test/plain-computer-copy.test.ts` hold it.
 34. Unread is a bold name and a left pill. A red count only for mentions.
 35. The left sidebar has one "Mensagens diretas" section. The pinned bar under the header stays.
 

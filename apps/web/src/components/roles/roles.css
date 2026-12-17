@@ -437,9 +437,8 @@ html:not([data-pointer]) .roles-head__name:focus-visible {
 .roles-empty.ac-actline {
   align-items: center;
 }
-/* Administrador's note, and the agents tab's note when the cargo's people can't talk to agents. */
-.roles-adminnote,
-.roles-talkgate {
+/* Administrador's note. */
+.roles-adminnote {
   margin: 0;
   padding: var(--space-3) var(--space-4);
   border-radius: 14px;
@@ -449,9 +448,6 @@ html:not([data-pointer]) .roles-head__name:focus-visible {
   line-height: 20px;
   color: var(--ink2);
 }
-.roles-talkgate.ac-actline {
-  align-items: center;
-}
 .roles-agentnote {
   margin: 0 var(--space-1);
   font-size: 13px;
@@ -459,8 +455,7 @@ html:not([data-pointer]) .roles-head__name:focus-visible {
   color: var(--muted);
 }
 .roles-agentnote .ac-icon,
-.roles-adminnote .ac-icon,
-.roles-talkgate .ac-icon {
+.roles-adminnote .ac-icon {
   color: var(--faint);
 }
 

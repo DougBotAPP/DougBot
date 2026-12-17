@@ -2,18 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Channel, OrgRole, OrgRoles, Person } from "@dougbot/client";
-import { audiencePatch } from "@dougbot/client/lib/audience";
 import { COMPUTERS_ROW, giveRole, newRoleInput, roleLock } from "@dougbot/client/lib/roles";
 import { sectorMarkSvg } from "@dougbot/ui/brand/sector-marks";
 import { memberActions, withAddresses } from "../../src/features/members/logic";
 import {
   ADVANCED,
-  agentAudienceLine,
-  agentIntent,
-  agentLosingLine,
-  agentTicked,
-  agentWhoPatch,
-  audienceValid,
   channelAudienceLine,
   channelGroups,
   channelIntent,
@@ -23,7 +16,6 @@ import {
   givableRoles,
   glanceLine,
   heldStep,
-  listedAgents,
   mailLossQuestion,
   moveRole,
   orderChanged,
@@ -34,7 +26,6 @@ import {
   rowIntent,
   stepIntent,
   tabValues,
-  talkGate,
   whoCanChanged,
   whoCanHolders,
   whoCanLines,
@@ -47,7 +38,7 @@ import { SETTINGS_SECTIONS, visibleSections } from "../../src/features/settings/
 import { ICON_NAMES } from "../../src/ui/icons.data";
 import { GROUPED_ROW, TOUCH } from "../../src/ui/rhythm";
 import { ditherPaths, roleMarkFit, roleMarkIcon } from "../../src/ui/role-mark";
-import { agent, translator } from "./fixtures";
+import { translator } from "./fixtures";
 
 const APP = join(import.meta.dir, "..", "..", "app", "(app)");
 const SRC = join(import.meta.dir, "..", "..", "src");
@@ -172,10 +163,15 @@ describe("Cargos on the phone: where they live (P1, plan §1.4)", () => {
     expect(visibleSections(org(["read", "manage_members"])).map((s) => s.id)).not.toContain("roles");
     expect(SETTINGS_SECTIONS.find((s) => s.id === "roles")?.href).toBe("/settings/roles");
     const layout = readFileSync(join(APP, "_layout.tsx"), "utf8");
-    const pages = ["index", "[roleId]", "permissions", "who", "channels", "channel", "agents", "agent"];
+    const pages = ["index", "[roleId]", "permissions", "who", "channels", "channel"];
     for (const page of [...pages, "people", "add", "look", "rename", "new", "person"]) {
       expect(existsSync(join(APP, "settings", "roles", `${page}.tsx`))).toBe(true);
       expect(layout).toContain(`name="settings/roles/${page}"`);
+    }
+    // Who talks to an agent isn't a cargo's to set (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+    for (const page of ["agents", "agent"]) {
+      expect(existsSync(join(APP, "settings", "roles", `${page}.tsx`))).toBe(false);
+      expect(layout).not.toContain(`name="settings/roles/${page}"`);
     }
     // The levels' screen and the "on the computer" line went with the old page.
     expect(existsSync(join(APP, "settings", "roles", "area.tsx"))).toBe(false);
@@ -194,9 +190,9 @@ describe("Cargos on the phone: where they live (P1, plan §1.4)", () => {
 describe("What a cargo adds (P2, P3)", () => {
   test("its reach line, Todos' without the +, Administrador in words", async () => {
     const t = await translator("pt-BR");
-    expect(reachLine(t, suporte, everyone, AREAS)).toBe("+3 permissões · +2 canais · +1 agente");
-    expect(reachLine(t, fin, everyone, AREAS)).toBe("+2 permissões · +1 canal · +1 agente");
-    expect(reachLine(t, everyone, everyone, AREAS)).toBe("9 permissões · 4 canais · 3 agentes");
+    expect(reachLine(t, suporte, everyone, AREAS)).toBe("+3 permissões · +2 canais");
+    expect(reachLine(t, fin, everyone, AREAS)).toBe("+2 permissões · +1 canal");
+    expect(reachLine(t, everyone, everyone, AREAS)).toBe("9 permissões · 4 canais");
     expect(reachLine(t, admin, everyone, AREAS)).toBe("Pode tudo");
     // What Todos already gives adds nothing.
     expect(reachLine(t, role({ id: "x", permissions: ["post"] }), everyone, AREAS)).toBe("Só o que Todos podem");
@@ -204,18 +200,18 @@ describe("What a cargo adds (P2, P3)", () => {
       "Só ler",
     );
     // Channels the viewer doesn't see count, never named.
-    expect(reachLine(t, { ...fin, hiddenChannels: 2 }, everyone, AREAS)).toBe("+2 permissões · +3 canais · +1 agente");
+    expect(reachLine(t, { ...fin, hiddenChannels: 2 }, everyone, AREAS)).toBe("+2 permissões · +3 canais");
     const en = await translator("en");
-    expect(reachLine(en, suporte, everyone, AREAS)).toBe("+3 permissions · +2 channels · +1 agent");
+    expect(reachLine(en, suporte, everyone, AREAS)).toBe("+3 permissions · +2 channels");
   });
 
   test("the glance under its name starts with its people; the tabs' values are the reach's numbers", async () => {
     const t = await translator("pt-BR");
-    expect(glanceLine(t, suporte, everyone, AREAS, 3)).toBe("3 pessoas · +3 permissões · +2 canais · +1 agente");
-    expect(glanceLine(t, suporte, everyone, AREAS, 0)).toBe("Ninguém · +3 permissões · +2 canais · +1 agente");
-    expect(tabValues(t, suporte, everyone, AREAS)).toEqual({ permissions: "+3", channels: "+2", agents: "+1" });
-    expect(tabValues(t, everyone, everyone, AREAS)).toEqual({ permissions: "9", channels: "4", agents: "3" });
-    expect(tabValues(t, role({ id: "x" }), everyone, AREAS)).toEqual({ permissions: "", channels: "", agents: "" });
+    expect(glanceLine(t, suporte, everyone, AREAS, 3)).toBe("3 pessoas · +3 permissões · +2 canais");
+    expect(glanceLine(t, suporte, everyone, AREAS, 0)).toBe("Ninguém · +3 permissões · +2 canais");
+    expect(tabValues(t, suporte, everyone, AREAS)).toEqual({ permissions: "+3", channels: "+2" });
+    expect(tabValues(t, everyone, everyone, AREAS)).toEqual({ permissions: "9", channels: "4" });
+    expect(tabValues(t, role({ id: "x" }), everyone, AREAS)).toEqual({ permissions: "", channels: "" });
     expect(tabValues(t, admin, everyone, AREAS).permissions).toBe("Pode tudo");
   });
 });
@@ -497,104 +493,6 @@ describe("Canais (P6, P6b)", () => {
   });
 });
 
-describe("Agentes (P7, P7b)", () => {
-  const max = agent({ id: "max", name: "Max", ownerUserId: "ana" });
-  const people = [person("ana"), person("carla", { roleIds: ["suporte"] }), person("rui")];
-  const nameOf = (id: string) => people.find((p) => p.userId === id)?.name;
-  const limitedMax = { ...max, audience: { mode: "people" as const, userIds: ["ana"], roleIds: ["suporte"] } };
-  const ownerOnly = { ...max, audience: { mode: "owner" as const, userIds: [], roleIds: [] } };
-
-  test("the right hand and agents gone aren't listed; who talks to each, in words", async () => {
-    const t = await translator("pt-BR");
-    const lodi = agent({ id: "lodi", name: "Lodi", builtin: "right_hand" });
-    const gone = agent({ id: "old", name: "Old", former: "archived" });
-    expect(listedAgents([max, lodi, gone, agent({ id: "ada", name: "Ada" })]).map((a) => a.name)).toEqual([
-      "Ada",
-      "Max",
-    ]);
-    expect(agentAudienceLine(t, max, roles, nameOf)).toBe("Todos falam");
-    expect(agentAudienceLine(t, limitedMax, roles, nameOf)).toBe("Só Suporte e ana");
-    expect(agentAudienceLine(t, ownerOnly, roles, nameOf)).toBe("Só ana");
-    expect(agentTicked(fin, max)).toBe(true);
-    expect(agentTicked(suporte, limitedMax)).toBe(true);
-    expect(agentTicked(fin, limitedMax)).toBe(false);
-    expect(agentTicked(everyone, limitedMax)).toBe(false);
-  });
-
-  test("a tap follows W7's table: narrow from everyone, drop or add the cargo, open to everyone from Todos", () => {
-    expect(agentIntent(suporte, max, roles)).toEqual({
-      kind: "who",
-      start: { mode: "people", userIds: [], roleIds: ["admin", "fin"], consultable: true },
-    });
-    expect(agentIntent(suporte, limitedMax, roles)).toEqual({
-      kind: "save",
-      audience: { mode: "people", userIds: ["ana"], roleIds: [], consultable: true },
-    });
-    expect(agentIntent(fin, limitedMax, roles)).toEqual({
-      kind: "save",
-      audience: { mode: "people", userIds: ["ana"], roleIds: ["suporte", "fin"], consultable: true },
-    });
-    expect(agentIntent(fin, ownerOnly, roles)).toEqual({
-      kind: "who",
-      start: { mode: "people", userIds: [], roleIds: ["fin"], consultable: true },
-    });
-    // The cargo was the only one listed besides the owner: only the owner is left.
-    const onlySuporte = { ...max, audience: { mode: "people" as const, userIds: [], roleIds: ["suporte"] } };
-    expect(agentIntent(suporte, onlySuporte, roles)).toEqual({
-      kind: "save",
-      audience: { mode: "owner", userIds: [], roleIds: [], consultable: true },
-    });
-    expect(agentIntent(everyone, limitedMax, roles)).toEqual({
-      kind: "save",
-      audience: { mode: "everyone", userIds: [], roleIds: [], consultable: true },
-    });
-  });
-
-  test("a tick, an untick or Quem fala com keeps Outros agentes podem consultar as it was saved", () => {
-    // Off, on someone's plan only its owner turns it back on (ADR 0059 §5): a cargo's tab never does.
-    const closed = {
-      ...max,
-      audience: { mode: "people" as const, userIds: [], roleIds: ["suporte"], consultable: false },
-    };
-    const sent = (intent: ReturnType<typeof agentIntent>) =>
-      audiencePatch(intent.kind === "save" ? intent.audience : intent.start).consultable;
-    expect(sent(agentIntent(fin, closed, roles))).toBe(false);
-    expect(sent(agentIntent(suporte, { ...closed, ownerUserId: null }, roles))).toBe(false);
-    expect(sent(agentIntent(suporte, closed, roles))).toBe(false);
-    const open = { ...max, audience: { mode: "everyone" as const, userIds: [], roleIds: [], consultable: false } };
-    expect(sent(agentIntent(suporte, open, roles))).toBe(false);
-    expect(sent(agentIntent(everyone, closed, roles))).toBe(false);
-    // P7b: whatever is picked, Salvar sends the saved switch.
-    expect(agentWhoPatch({ mode: "people", userIds: ["rui"], roleIds: [] }, { consultable: false })).toEqual({
-      mode: "people",
-      userIds: ["rui"],
-      roleIds: [],
-      consultable: false,
-    });
-    expect(read("features/roles/AgentsScreen.tsx")).toContain("const next = agentWhoPatch(who, saved);");
-  });
-
-  test("Quem fala com needs someone, and says who stops talking to it", async () => {
-    const t = await translator("pt-BR");
-    expect(audienceValid({ mode: "people", userIds: [], roleIds: [] }, max)).toBe(false);
-    expect(audienceValid({ mode: "owner", userIds: [], roleIds: [] }, { ownerUserId: null })).toBe(false);
-    expect(audienceValid({ mode: "people", userIds: [], roleIds: ["fin"] }, max)).toBe(true);
-    const next = { mode: "people" as const, userIds: [], roleIds: ["suporte"] };
-    expect(agentLosingLine(t, max, next, people, "me")).toBe("Deixam de falar com Max: rui.");
-    expect(agentLosingLine(t, max, { mode: "everyone", userIds: [], roleIds: [] }, people, "me")).toBe(
-      "Ninguém perde.",
-    );
-  });
-
-  test("without Conversar com agentes for Todos or the cargo, the tab says so first", () => {
-    expect(talkGate(suporte, everyone)).toBe(false);
-    const quiet = { ...everyone, permissions: ["post"] };
-    expect(talkGate(suporte, quiet)).toBe(true);
-    expect(talkGate({ ...suporte, permissions: ["talk_to_agents"] }, quiet)).toBe(false);
-    expect(talkGate(admin, quiet)).toBe(false);
-  });
-});
-
 describe("The order (P2's Ordenar), people and new cargos", () => {
   const list = [admin, suporte, fin];
 
@@ -741,7 +639,6 @@ describe("RoleMark: the web's mark on the phone", () => {
       "features/dashboards/EditRolesScreen.tsx",
       "features/files/ShareSheet.tsx",
       "features/devices/AudienceScreen.tsx",
-      "features/agents/setup/SetupStepScreen.tsx",
       "features/roles/parts.tsx",
     ])
       expect({ file, icon: /RoleMark color=\{\w+\.color\} icon=\{\w+\.icon\}/.test(read(file)) }).toEqual({

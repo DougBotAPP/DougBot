@@ -65,10 +65,9 @@ import { AiRow, Note, PlanHoldNote, usePlanHold } from "./parts";
  * its owner's, or that computer's own sign-in), one row per account, which is the plan choice (another plan's starts
  * on that plan's default model), then the model, that plan's usage with, at its limit, the owner's other accounts that
  * could think instead, and
- * "Configuração avançada" (ADR 0086: effort, context window, "Atende outras pessoas", the API when away, on a screen of
- * its own). Each choice saves at once. Another AI, or one more login of an account other agents think with where it
+ * "Configuração avançada" (ADR 0086: effort, context window, the API when away, on a screen of its own). Each choice saves at once. Another AI, or one more login of an account other agents think with where it
  * may have one per agent ("Também usada por Theo"), goes through Connect an AI. Its owner and admins open it; only its
- * owner picks an account or lets other people talk to it on the plan (`canUsePlans`).
+ * owner picks an account (`canUsePlans`).
  */
 
 /** Opens an agent's AI. */

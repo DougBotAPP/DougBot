@@ -900,8 +900,7 @@
     "reason": {
       "no_computer": "Wymaga podłączonego komputera",
       "exec_off": "Komputer nie pozwala uruchamiać poleceń",
-      "runner_outdated": "Komputer wymaga aktualizacji",
-      "not_in_audience": "Nie pracuje z tobą"
+      "runner_outdated": "Komputer wymaga aktualizacji"
     }
   },
   "mission": {
@@ -1127,7 +1126,6 @@
     "talk": "Czat",
     "task": "Zadanie",
     "owner": "właściciel: {{name}}",
-    "cantTalk": "Ten agent nie pracuje z tobą.",
     "now": "Teraz",
     "freeHint": "Wołaj go, kiedy potrzebujesz",
     "does": "Czym się zajmuje",
@@ -3031,8 +3029,6 @@
     "taskNoAi": "{{name}} nie ma jeszcze AI: zadanie poczeka, aż jakieś zostanie połączone.",
     "connect": "Połącz AI",
     "moveHere": "Przenieś tutaj",
-    "audience": "Komu odpowiada",
-    "audience_female": "Komu odpowiada",
     "another": "Inne AI",
     "question": "Jak {{name}} będzie myśleć?",
     "questionAny": "Jak agenci będą myśleć?",
@@ -3118,10 +3114,6 @@
       "channels_few": "{{count}} kanały",
       "channels_many": "{{count}} kanałów",
       "channels_other": "{{count}} kanału",
-      "agents_one": "{{count}} agent",
-      "agents_few": "{{count}} agentów",
-      "agents_many": "{{count}} agentów",
-      "agents_other": "{{count}} agenta",
       "more": "+{{what}}",
       "all": "Może wszystko",
       "owner": "Może wszystko, zawsze",
@@ -3130,8 +3122,7 @@
     },
     "tabs": {
       "permissions": "Uprawnienia",
-      "channels": "Kanały",
-      "agents": "Agenci"
+      "channels": "Kanały"
     },
     "addOwners": "Dodaj właścicieli",
     "icons": {
@@ -3227,21 +3218,6 @@
       "invited": "Tylko dodane osoby",
       "invitedSub": "Nikt nowy go nie widzi. Kto jest, zostaje.",
       "unsee": "Kto jest, zostaje. Przestają widzieć: {{names}}."
-    },
-    "agents": {
-      "header": "Kto ma {{name}}, rozmawia z",
-      "headerBase": "Wszyscy rozmawiają z",
-      "hint": "To dotyczy osób. Co robi każdy agent, jest na jego stronie.",
-      "everyone": "Rozmawiają wszyscy",
-      "gate": "Kto ma tylko {{name}}, nie rozmawia z agentami.",
-      "gateOn": "Włącz Rozmowę z agentami",
-      "locked": "Zmienić to może tylko {{owner}}, osoba odpowiedzialna za {{name}}, albo ktoś, kto edytuje agentów.",
-      "locked_female": "Zmienić to może tylko {{owner}}, osoba odpowiedzialna za {{name}}, albo ktoś, kto edytuje agentów.",
-      "lockedNoOwner": "Zmienić to może tylko ktoś, kto edytuje agentów.",
-      "none": "Nie ma jeszcze agentów.",
-      "some": "Tylko niektóre role i osoby",
-      "addPerson": "Dodaj osobę",
-      "losing": "Przestają rozmawiać z {{agent}}: {{names}}."
     },
     "people": {
       "removed": "{{person}} nie ma już roli {{name}}",

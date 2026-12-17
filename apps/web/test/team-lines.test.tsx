@@ -250,15 +250,15 @@ describe("Responde a, by clicking (ADR 0148 addendum)", () => {
 });
 
 /**
- * I hold "Edit agents", but Atlas answers João, its owner, and someone else, not me: the key doesn't reach it (ADR 0085
- * addendum of 2026-11-17), so I put nobody under it, and no Undo puts anyone back there. Bia, like Ada, answers
- * everyone. Answering someone besides its owner, Atlas isn't private: it is still listed.
+ * I hold "Edit agents", but Atlas was kept to João before agents answered the whole team, so how it works stays his: the
+ * key doesn't reach it (docs/adr/doug-0201), I put nobody under it, and no Undo puts anyone back there. It is still
+ * listed.
  */
 const unreached = () => {
   const state = withRightHand(seedState());
   meWithRole(state, ["manage_agents"]);
   const atlas = state.agents.find((a) => a.id === ATLAS_ID);
-  if (atlas) atlas.audience = { mode: "people", userIds: ["u-someone"] };
+  if (atlas) atlas.canManage = false;
   state.agents.push({
     ...(state.agents.find((a) => a.id === ADA_ID) as Agent),
     id: BIA,

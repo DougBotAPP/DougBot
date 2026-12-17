@@ -3,8 +3,6 @@ import { keys, useAgents, useApi, useSetComputerTarget, useUpdateAgent } from "@
 import type { BrainScreen } from "@dougbot/client/lib/agent-edit";
 import { fallbackSummary } from "@dougbot/client/lib/agent-fallback";
 import { autonomyWords, setupOutcome } from "@dougbot/client/lib/agent-setup";
-import { signInPlan } from "@dougbot/client/lib/ai-accounts";
-import { EVERYONE_AUDIENCE, setupPlanQuestion } from "@dougbot/client/lib/audience";
 import { thinksWith } from "@dougbot/client/lib/brain";
 import {
   type Advanced,
@@ -48,7 +46,6 @@ import { NO_COMPUTER } from "@/components/AgentComputer";
 import { DEFAULT_KEY } from "@/components/AgentFields";
 import { AddAccount, OpenPage } from "@/components/ai/AddAccountFlow";
 import { CliMissing } from "@/components/ai/CliMissing";
-import { PlanReplies } from "@/components/ai/PlanReplies";
 import { PlanHold } from "@/components/ai/plan-hold";
 import { AudienceCard } from "@/components/arrival/AudienceCard";
 import { HaveList, HaveRow, sortHave } from "@/components/arrival/ConnectHave";
@@ -56,7 +53,6 @@ import { TeamScene, useDawn } from "@/components/arrival/TeamScene";
 import { useConnectAi } from "@/components/ConnectAi";
 import { ToolOffWayOut } from "@/components/devices/ToolOneClick";
 import { useOrg } from "@/components/org-context";
-import { useWidenAsk } from "@/components/ReachLines";
 import { ToolsOffHereNote, useIsThisMac } from "@/components/ThisMac";
 import { useAdminsLock } from "@/hooks/usePersonalView";
 import { modelLimitText, notSharedText } from "@/lib/plan-usage";
@@ -98,7 +94,6 @@ interface Before {
   machineId: string;
   key: string | undefined;
   apiModel: string;
-  onlyOwner: boolean;
 }
 
 /** A switch made here: to what, what each agent had, and what to say. */
@@ -108,8 +103,6 @@ interface Switched {
   others: { id: string; name: string; brain: BrainKind; account: string | null; model: string | null }[];
   line: string;
   missed: string[];
-  /** "Atende outras pessoas" off after it, as the server put it. */
-  onlyOwnerAfter: boolean;
 }
 
 /**
@@ -136,7 +129,6 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
   const update = useUpdateAgent(org.id, agent.id);
   const setTarget = useSetComputerTarget(org.id);
   const connect = useConnectAi();
-  const asks = useWidenAsk(agent);
   const hasOthers = (useAgents(org.id).data ?? []).some((a) => a.id !== agent.id);
   // Accounts a sign-in here just brought, before the next fetch has them.
   const [added, setAdded] = useState<MachineAccount[]>([]);
@@ -267,7 +259,6 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
         machineId: work.machineId,
         key: saved.key,
         apiModel: saved.model,
-        onlyOwner: view.onlyOwner,
       };
       // What each of the others had, read before anything changes ("Desfazer" puts it back).
       const theirs = await Promise.all(
@@ -278,7 +269,7 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
           ),
         ),
       );
-      const result = await saveRow(row);
+      await saveRow(row);
       const others: Switched["others"] = [];
       const missed: string[] = [];
       for (const [i, a] of team.entries()) {
@@ -299,52 +290,20 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
         else missed.push(a.name);
       }
       refresh(team.map((a) => a.id));
-      // Moved onto a plan it answers only its owner from now on (ADR 0059 §5): said, with that owner's name to anyone
-      // else. Another account of the same plan changes nobody it answers.
-      const owner =
-        row.brain !== "model" && row.brain !== view.brain && result?.onlyOwner === true && !view.onlyOwner
-          ? view.canUsePlans
-            ? t("common.you")
-            : ownerFirst
-          : null;
       const movedTo = row.moves ? s.nameOf(row.moves.name) : null;
       const names = [agent.name, ...others.map((o) => o.name)];
       const line =
         names.length > 1
           ? t("connectAi.doneAll", { names: namesText(t, names, 2), label: row.title })
-          : t(
-              owner
-                ? movedTo
-                  ? "agentPage.work.saved.brainMovedOwner"
-                  : "agentPage.work.saved.brainOwner"
-                : movedTo
-                  ? "agentPage.work.saved.brainMoved"
-                  : "agentPage.work.saved.brain",
-              { ...g, brain: row.title, computer: movedTo ?? "", owner: owner ?? "" },
-            );
-      setSwitched({ row, before, others, line, missed, onlyOwnerAfter: result?.onlyOwner ?? view.onlyOwner });
+          : t(movedTo ? "agentPage.work.saved.brainMoved" : "agentPage.work.saved.brain", {
+              ...g,
+              brain: row.title,
+              computer: movedTo ?? "",
+            });
+      setSwitched({ row, before, others, line, missed });
       setPicked(undefined);
       setDir("fwd");
       setTrail(["glance", "done"]);
-      // Off the plan it still answers only its owner: one click lets back in whoever it answered before. "Só algumas
-      // pessoas ou cargos" with nobody picked has no one to let back in: no action.
-      if (row.kind === "key" && view.brain !== "model" && view.onlyOwner) {
-        const people = (agent.audience?.userIds?.length ?? 0) + (agent.audience?.roleIds?.length ?? 0);
-        toast.show(
-          t("aiAccounts.share.backOnApi", g),
-          "info",
-          agent.audience?.mode === "people" && people === 0
-            ? undefined
-            : {
-                label: people ? t("aiAccounts.share.letPeople", g) : t("aiAccounts.share.letEveryone", g),
-                run: () =>
-                  void api.agents.setBrain(org.id, agent.id, { onlyOwner: false }).then(
-                    () => refresh(),
-                    () => toast.show(t("agentPage.work.failed"), "error"),
-                  ),
-              },
-        );
-      }
     } catch (e) {
       failed(e);
     } finally {
@@ -363,15 +322,12 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
       // Only a key picked by name changed the key (and maybe the model): those go back.
       if (row.kind === "key" && row.keyId !== undefined)
         await update.mutateAsync({ credentialId: b.key ?? null, model: b.apiModel });
-      const share = b.onlyOwner !== switched.onlyOwnerAfter ? { onlyOwner: b.onlyOwner } : {};
       // From one key to another the brain never changed: only the key and the model go back.
       if (b.brain !== "model" || row.brain !== "model")
         await api.agents.setBrain(
           org.id,
           agent.id,
-          b.brain === "model"
-            ? { brain: "model", ...share }
-            : { brain: b.brain, account: b.account, model: b.model, ...share },
+          b.brain === "model" ? { brain: "model" } : { brain: b.brain, account: b.account, model: b.model },
         );
       for (const o of others)
         await api.agents
@@ -482,7 +438,6 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
     effort: s.effort,
     speed: s.speedOn ? view.speed : "standard",
     contextTokens: s.savedContext,
-    onlyOwner: view.onlyOwner,
     ...(pinShown ? { accountPinned: view.accountPinned === true } : {}),
   };
   const m = more ?? moreNow;
@@ -499,29 +454,15 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
     if ((!isAuto(s.modelNow) || m.effort === null) && m.effort !== was) input.effort = m.effort ?? AUTO;
     if (s.kind !== "model") {
       if (s.speedOn && m.speed !== view.speed) input.speed = m.speed;
-      if (m.onlyOwner !== view.onlyOwner) input.onlyOwner = m.onlyOwner;
       if (m.accountPinned !== undefined && m.accountPinned !== (view.accountPinned === true))
         input.accountPinned = m.accountPinned;
     }
     if (m.contextTokens !== s.savedContext) input.contextTokens = m.contextTokens;
     if (Object.keys(input).length === 0) return home();
-    // Letting more people in on someone else's plan asks first: it spends their plan.
-    if (input.onlyOwner === false && !(await asks.ask(EVERYONE_AUDIENCE)([]))) return;
     setBusy(true);
     try {
-      const result = await api.agents.setBrain(org.id, agent.id, { brain: s.kind, ...input });
+      await api.agents.setBrain(org.id, agent.id, { brain: s.kind, ...input });
       refresh();
-      if (input.onlyOwner !== undefined)
-        toast.show(
-          !m.onlyOwner && result.onlyOwner
-            ? t("aiAccounts.share.pickPeople", g)
-            : !m.onlyOwner
-              ? t("aiAccounts.share.savedEveryone", g)
-              : view.canUsePlans
-                ? t("aiAccounts.share.savedOwner", g)
-                : t("aiAccounts.share.savedOwnerOf", { ...g, owner: ownerFirst ?? "" }),
-          !m.onlyOwner && result.onlyOwner ? "info" : undefined,
-        );
       setMore(null);
       home();
     } catch (e) {
@@ -573,7 +514,6 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
             effort: isAuto(view.effectiveModel) ? AUTO : s.effort,
             ...(s.speedOn ? { speed: view.speed } : {}),
             contextTokens: s.shownContext,
-            onlyOwner: view.onlyOwner,
             ...autonomy,
           }
         : null;
@@ -587,7 +527,6 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
         effort: s.kind === "model" ? null : s.effort,
         speed: s.speedOn ? view.speed : "standard",
         contextTokens: s.shownContext,
-        onlyOwner: view.onlyOwner,
       },
     }),
     ...(carried ? [autonomyWords(t, carried)] : []),
@@ -596,13 +535,8 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
   const thinksWithNothing =
     s.kind !== "model" && s.currentRow?.kind === "plan" && view.accountsSupported && view.computer !== null;
   const copyOn = setup !== null && hasOthers && !thinksWithNothing;
-  const copyTo = async (agentIds: string[], opens: { agent: string; owner: string }[]) => {
+  const copyTo = async (agentIds: string[]) => {
     if (!setup) return;
-    // Letting more people talk to agents on other people's plans asks once, before anything saves.
-    if (
-      !(await asks.confirm(setupPlanQuestion(t, { kind: s.kind, provider: s.currentAccount?.provider ?? null }, opens)))
-    )
-      return;
     setBusy(true);
     try {
       const results = await api.agents.applySetup(org.id, { setup, agentIds });
@@ -987,19 +921,6 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
               onChange={(n) => setMore({ ...m, contextTokens: n })}
             />,
           )}
-          {s.kind !== "model" && agent.ownerUserId && (
-            <div className="bd-row">
-              <PlanReplies
-                agent={agent.name}
-                owner={view.canUsePlans ? undefined : (ownerFirst ?? undefined)}
-                on={!m.onlyOwner}
-                onChange={(on) => setMore({ ...m, onlyOwner: !on })}
-                brain={s.kind}
-                plan={signInPlan(view, s.agentRow, s.kind)}
-                coding={s.plan}
-              />
-            </div>
-          )}
           {m.accountPinned !== undefined && (
             <div className="bd-row">
               <PinAccount on={m.accountPinned} onChange={(on) => setMore({ ...m, accountPinned: on })} />
@@ -1240,7 +1161,6 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
         effort: m.effort,
         speed: m.speed,
         contextTokens: m.contextTokens,
-        onlyOwner: m.onlyOwner,
         ...(m.accountPinned !== undefined ? { accountPinned: m.accountPinned } : {}),
       };
       return footer({
@@ -1377,10 +1297,9 @@ function BrainFlow({ view, onClose, at }: { view: AgentBrain; onClose: () => voi
           onWithAutonomy={setWithAutonomy}
           busy={busy}
           onClose={() => setCopying(false)}
-          onUse={(agentIds, opens) => void copyTo(agentIds, opens)}
+          onUse={(agentIds) => void copyTo(agentIds)}
         />
       )}
-      {asks.dialog}
     </Dialog>
   );
 }

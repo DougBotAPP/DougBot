@@ -1,4 +1,4 @@
-import type { Agent, AgentAudience } from "@dougbot/client";
+import type { Agent } from "@dougbot/client";
 import type { AccessResource, Level, LevelState } from "@dougbot/client/lib/access-levels";
 import type { EditorsValue } from "@dougbot/client/lib/audience";
 import type { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -36,7 +36,6 @@ export interface Draft {
   /** The budget as typed ("" = the workspace default). */
   budget: string;
   owner: string;
-  audience: AgentAudience;
   /** "Quem pode editar": the choice and who is picked (kept while "owner" is chosen; saved empty then). */
   editors: EditorsValue;
   levels: Record<string, LevelState>;
@@ -62,7 +61,7 @@ export interface AgentEdit {
   /** The change for a key (a field, or `levels:{id}`). */
   changeOf: (key: string) => Change | undefined;
   can: (field: Field) => boolean;
-  errors: { name?: string; handle?: string; budget?: string; audience?: string; repos?: string; instructions?: string };
+  errors: { name?: string; handle?: string; budget?: string; repos?: string; instructions?: string };
   /** The access tree's resources (empty while loading or unavailable). */
   resources: AccessResource[];
   accessState: "loading" | "ready" | "unavailable";
@@ -145,7 +144,6 @@ export function LockNote({ field }: { field: Field }) {
     field === "look" ||
     field === "levels" ||
     field === "repos" ||
-    field === "audience" ||
     field === "editors" ||
     field === "channels" ||
     field === "machine" ||

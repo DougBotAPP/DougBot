@@ -340,7 +340,7 @@ export function PinAccount({ on, onChange }: { on: boolean; onChange: (on: boole
   const { t } = useTranslation();
   const id = useId();
   return (
-    <div className="plan-replies">
+    <div className="plan-pin">
       <span className="ac-hintline">
         <label htmlFor={id}>{t("agentPage.work.brain.pinned")}</label>
         <InfoHint name={t("common.about", { label: t("agentPage.work.brain.pinned") })}>

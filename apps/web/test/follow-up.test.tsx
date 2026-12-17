@@ -280,14 +280,11 @@ test("a mention its message explains leaves the conversation; what stays opens p
     said("m-skip-folded", 8, "@ada wasn't woken", skipped("m-named", "audience")),
     said("m-skip", 7, "@ada wasn't woken", skipped("elsewhere", "callable")),
   );
-  // Only some people may talk to Ada: the message that named her says so, with the way to let João in.
-  const ada = state.agents.find((a) => a.id === ADA_ID);
-  if (ada) ada.audience = { mode: "people", userIds: ["u-walter"] };
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(6);
 
   const text = () => document.body.textContent ?? "";
-  expect(screen().getByRole("button", { name: /Deixar João falar com/ })).toBeTruthy();
+  expect(screen().queryByRole("button", { name: /falar com/ })).toBeNull();
   expect(text()).toContain("O CI passou");
   // One line for the mention no message here explains; the other folded into its message's own line.
   expect(screen().getAllByText(/A menção de Atlas não chamou Ada/).length).toBe(1);

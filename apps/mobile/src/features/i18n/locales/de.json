@@ -860,8 +860,7 @@
     "reason": {
       "no_computer": "Braucht einen verbundenen Computer",
       "exec_off": "Der Computer erlaubt keine Befehle",
-      "runner_outdated": "Der Computer braucht ein Update",
-      "not_in_audience": "Arbeitet nicht mit dir"
+      "runner_outdated": "Der Computer braucht ein Update"
     }
   },
   "mission": {
@@ -1067,7 +1066,6 @@
     "talk": "Chat",
     "task": "Aufgabe",
     "owner": "Verantwortlich: {{name}}",
-    "cantTalk": "Dieser Agent arbeitet nicht mit dir.",
     "now": "Jetzt",
     "freeHint": "Ruf ihn, wenn du ihn brauchst",
     "does": "Was er macht",
@@ -2771,8 +2769,6 @@
     "taskNoAi": "{{name}} hat noch keine KI: Die Aufgabe wartet, bis eine verbunden ist.",
     "connect": "KI verbinden",
     "moveHere": "Hierher verschieben",
-    "audience": "Wem er antwortet",
-    "audience_female": "Wem sie antwortet",
     "another": "Andere KI",
     "question": "Wie soll {{name}} denken?",
     "questionAny": "Wie sollen die Agenten denken?",
@@ -2854,8 +2850,6 @@
       "permissions_other": "{{count}} Berechtigungen",
       "channels_one": "{{count}} Kanal",
       "channels_other": "{{count}} Kanäle",
-      "agents_one": "{{count}} Agent",
-      "agents_other": "{{count}} Agenten",
       "more": "+{{what}}",
       "all": "Darf alles",
       "owner": "Darf alles, immer",
@@ -2864,8 +2858,7 @@
     },
     "tabs": {
       "permissions": "Berechtigungen",
-      "channels": "Kanäle",
-      "agents": "Agenten"
+      "channels": "Kanäle"
     },
     "addOwners": "Inhaber hinzufügen",
     "icons": {
@@ -2957,21 +2950,6 @@
       "invited": "Nur wer hinzugefügt wird",
       "invitedSub": "Niemand Neues sieht ihn. Wer drin ist, bleibt.",
       "unsee": "Wer drin ist, bleibt. Sehen ihn nicht mehr: {{names}}."
-    },
-    "agents": {
-      "header": "Wer {{name}} hat, spricht mit",
-      "headerBase": "Alle sprechen mit",
-      "hint": "Das gilt für Personen. Was jeder Agent tut, steht auf seiner Seite.",
-      "everyone": "Alle sprechen mit ihm",
-      "gate": "Wer nur {{name}} hat, spricht nicht mit Agenten.",
-      "gateOn": "Mit Agenten sprechen einschalten",
-      "locked": "Nur {{owner}}, zuständig für {{name}}, oder wer Agenten bearbeitet, ändert das.",
-      "locked_female": "Nur {{owner}}, zuständig für {{name}}, oder wer Agenten bearbeitet, ändert das.",
-      "lockedNoOwner": "Nur wer Agenten bearbeitet, ändert das.",
-      "none": "Noch keine Agenten.",
-      "some": "Nur manche Rollen und Personen",
-      "addPerson": "Person hinzufügen",
-      "losing": "Sprechen nicht mehr mit {{agent}}: {{names}}."
     },
     "people": {
       "removed": "{{person}} hat {{name}} nicht mehr",

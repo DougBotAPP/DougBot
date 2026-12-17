@@ -840,8 +840,7 @@
     "reason": {
       "no_computer": "Butuh komputer yang terhubung",
       "exec_off": "Komputer tidak mengizinkan menjalankan perintah",
-      "runner_outdated": "Komputer perlu diperbarui",
-      "not_in_audience": "Tidak bekerja denganmu"
+      "runner_outdated": "Komputer perlu diperbarui"
     }
   },
   "mission": {
@@ -1037,7 +1036,6 @@
     "talk": "Obrolan",
     "task": "Tugas",
     "owner": "pemilik: {{name}}",
-    "cantTalk": "Agen ini tidak bekerja denganmu.",
     "now": "Sekarang",
     "freeHint": "Panggil saat kamu butuh",
     "does": "Apa yang dikerjakannya",
@@ -2641,8 +2639,6 @@
     "taskNoAi": "{{name}} belum punya AI: tugasnya menunggu sampai ada yang terhubung.",
     "connect": "Hubungkan AI",
     "moveHere": "Pindahkan ke sini",
-    "audience": "Siapa yang dia layani",
-    "audience_female": "Siapa yang dia layani",
     "another": "AI lain",
     "question": "Dengan apa {{name}} akan berpikir?",
     "questionAny": "Dengan apa agen akan berpikir?",
@@ -2722,7 +2718,6 @@
     "reach": {
       "permissions_other": "{{count}} izin",
       "channels_other": "{{count}} kanal",
-      "agents_other": "{{count}} agen",
       "more": "+{{what}}",
       "all": "Bisa semuanya",
       "owner": "Bisa semuanya, selalu",
@@ -2731,8 +2726,7 @@
     },
     "tabs": {
       "permissions": "Izin",
-      "channels": "Kanal",
-      "agents": "Agen"
+      "channels": "Kanal"
     },
     "addOwners": "Tambah pemilik",
     "icons": {
@@ -2822,21 +2816,6 @@
       "invited": "Hanya yang ditambahkan",
       "invitedSub": "Tidak ada orang baru yang melihatnya. Yang sudah ada tetap.",
       "unsee": "Yang sudah ada tetap. Tidak melihatnya lagi: {{names}}."
-    },
-    "agents": {
-      "header": "Yang punya {{name}} bicara dengan",
-      "headerBase": "Semua orang bicara dengan",
-      "hint": "Ini tentang orang. Apa yang dilakukan tiap agen ada di halamannya.",
-      "everyone": "Semua orang bicara dengannya",
-      "gate": "Yang hanya punya {{name}} tidak bicara dengan agen.",
-      "gateOn": "Nyalakan Bicara dengan agen",
-      "locked": "Hanya {{owner}}, penanggung jawab {{name}}, atau yang mengedit agen yang bisa mengubahnya.",
-      "locked_female": "Hanya {{owner}}, penanggung jawab {{name}}, atau yang mengedit agen yang bisa mengubahnya.",
-      "lockedNoOwner": "Hanya yang mengedit agen yang bisa mengubahnya.",
-      "none": "Belum ada agen.",
-      "some": "Hanya beberapa peran dan orang",
-      "addPerson": "Tambah orang",
-      "losing": "Tidak bicara lagi dengan {{agent}}: {{names}}."
     },
     "people": {
       "removed": "{{person}} tidak punya {{name}} lagi",

@@ -656,10 +656,6 @@ describe("the agent's no-AI card", () => {
       { brain: "claude_code", account: "acct_1" },
     ]);
     expect(plan.textContent).toContain("Ada agora pensa com Walter.");
-    // On his plan she answers only him until he turns on Atende outras pessoas (ADR 0059 §5).
-    expect(within(plan).getByRole("switch", { name: "Atende outras pessoas" }).getAttribute("aria-checked")).toBe(
-      "false",
-    );
     expect(calls(state, "chat.answerNow").map((c) => c.args)).toEqual([[ORG_ID, "m-noai"]]);
     await click(within(plan).getByRole("button", { name: "Pronto" }));
     expect(screen().queryByRole("dialog")).toBeNull();
@@ -1032,10 +1028,6 @@ describe("Conectar uma IA for an agent with no AI: what the person already has, 
     ]);
     expect(calls(state, "machines.beginAccountLogin")).toHaveLength(0);
     expect(box.textContent).toContain("Ada agora pensa com Claude Team.");
-    // On his plan she answers only him until he lets everyone in (ADR 0059 §5).
-    expect(within(box).getByRole("switch", { name: "Atende outras pessoas" }).getAttribute("aria-checked")).toBe(
-      "false",
-    );
     expect(calls(state, "chat.answerNow").map((c) => c.args)).toEqual([[ORG_ID, "m-noai"]]);
     await click(within(box).getByRole("button", { name: "Pronto" }));
     expect(screen().queryByRole("dialog")).toBeNull();
@@ -1055,20 +1047,6 @@ describe("Conectar uma IA for an agent with no AI: what the person already has, 
     expect(use.closest(".ac-dialog__foot")).not.toBeNull();
     expect(use.querySelector(":scope > .ac-btn__label")?.textContent).toBe(
       "Usar Conta compartilhada do time de atendimento ao cliente da Acme · Max",
-    );
-  });
-
-  test("Só algumas pessoas with nobody picked: Atende outras pessoas lets nobody in, so it goes back off and says why", async () => {
-    const state = walters(withCard(), ADA_ID);
-    for (const a of state.agents) if (a.id === ADA_ID) a.audience = { mode: "people", userIds: [] };
-    const { box } = await connectAda(state, { accounts: [team] });
-    await useHave(box, "Claude Team");
-    const replies = () => within(box).getByRole("switch", { name: "Atende outras pessoas" });
-    await click(replies(), 6);
-    expect(calls(state, "agents.setBrain").at(-1)?.args).toEqual([ORG_ID, ADA_ID, { onlyOwner: false }]);
-    expect(replies().getAttribute("aria-checked")).toBe("false");
-    expect(document.body.textContent).toContain(
-      "A Ada só atende as pessoas escolhidas, e ninguém foi escolhido ainda. Escolha em Quem pode falar.",
     );
   });
 

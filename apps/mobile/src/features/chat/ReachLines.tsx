@@ -1,35 +1,15 @@
-import {
-  type Agent,
-  type AgentAudience,
-  type ForeignMailbox,
-  type Message,
-  useAddChannelMember,
-  useChannels,
-  useRoles,
-  useWidenAudience,
-} from "@dougbot/client";
-import {
-  type AgentUnavailableEvent,
-  audienceNotice,
-  audienceWith,
-  audienceWithMe,
-  canEditAudience,
-  modeOf,
-  opensOthersPlan,
-  unavailableNotice,
-  widenQuestion,
-} from "@dougbot/client/lib/audience";
+import { type Message, useAddChannelMember, useChannels } from "@dougbot/client";
+import { type AgentUnavailableEvent, unavailableNotice } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
 import { type ReachEntry, reachKey, reachOf, reachOpens } from "@dougbot/client/lib/reach";
 import { calmChat } from "@dougbot/client/lib/simple-mode";
-import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { Alert, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useOrg, useOrgMaybe } from "@/providers/org";
-import { Button, LineIcon, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@/ui";
-import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
+import { LineIcon, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@/ui";
+import { useDirectory, useOrgId } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
 import { boldRuns } from "./actions";
 import { ConsultPairRow, useConsultById } from "./ConsultGroup";
@@ -40,7 +20,7 @@ const LIST_GAP = 8;
 /**
  * On the phone, under an agent's message, every agent it @named that its mention didn't wake (`meta.reach`): one
  * outside the conversation got it by direct message (the two agents' pair row, opening their conversation), one it couldn't call
- * says why, and the agent's owner can let that person talk to it. The receipts' card, as the team actions' rows
+ * says why. The receipts' card, as the team actions' rows
  * beside it (TeamChecks.tsx): a sunken fill here stood apart from the raised cards under the same reply.
  */
 export function ReachLines({ message: m }: { message: Message }) {
@@ -118,12 +98,10 @@ function Row({ entry: e, channelId, authorId }: { entry: ReachEntry; channelId: 
           ) : null}
         </View>
       </View>
-      {/* The action under the words, on their column: a long one ("Deixar Heitor Lima falar com ela") beside them
-          squeezed the words into three cut lines. */}
-      {addable || (!handed && agent && e.userId) ? (
-        <View style={[styles.act, styles.acts]}>
-          {addable ? <AddToChannel agentId={e.agentId} channelId={channelId} name={g.name} /> : null}
-          {!handed && agent && e.userId ? <AllowTalkAction agent={agent} userId={e.userId} /> : null}
+      {/* The action under the words, on their column: beside them it squeezed the words into three cut lines. */}
+      {addable ? (
+        <View style={styles.act}>
+          <AddToChannel agentId={e.agentId} channelId={channelId} name={g.name} />
         </View>
       ) : null}
     </View>
@@ -153,92 +131,14 @@ function AddToChannel({ agentId, channelId, name }: { agentId: string; channelId
   );
 }
 
-/**
- * "Deixar Ana falar com ele": lets `userId` talk to the agent, for its owner and who manages agents, when its
- * audience keeps them out (a routine's creator it couldn't reach). Nothing otherwise.
- */
-export function AllowTalkAction({ agent, userId }: { agent: Agent; userId: string }) {
+/** In place of the composer, in an agent's conversation, for who may not call agents (`canTalk`): why, in one line. */
+export function AgentLocked() {
   const { t } = useTranslation();
-  const orgId = useOrgId();
-  const { org } = useOrg();
-  const me = useMeId();
-  const dir = useDirectory();
-  const toast = useToast();
-  const save = useWidenAudience(orgId, agent.id);
-  const ask = useWidenAsk(agent);
-  const person = dir.memberById.get(userId)?.name;
-  const audience = audienceWith(agent, userId);
-  if (!person || !audience || !me || modeOf(agent) === "everyone" || !canEditAudience(org ?? undefined, agent, me))
-    return null;
-  const g = agentGrammar(agent.name);
-  return (
-    <RowAction
-      label={t("reach.allow", { person, context: g.context })}
-      onPress={() => {
-        if (save.busy || save.done) return;
-        tapHaptic();
-        // A failure says why (it used to do nothing at all, and the person was left guessing).
-        save
-          .saveAsync(audience, ask(audience))
-          .then((saved) => saved && toast({ title: t("reach.allowed", { person, name: g.name }) }))
-          .catch((error: unknown) => toast({ title: errorText(t, error), icon: "x" }));
-      }}
-    />
-  );
-}
-
-/**
- * "Quero falar com ele": who manages agents (or owns it) lets themselves into an agent that keeps them out. Nothing
- * when it answers them already. On someone else's plan it asks first (`useWidenAsk`).
- */
-export function LetMeTalkButton({ agent }: { agent: Agent }) {
-  const { t } = useTranslation();
-  const orgId = useOrgId();
-  const { org } = useOrg();
-  const me = useMeId();
-  const toast = useToast();
-  const save = useWidenAudience(orgId, agent.id);
-  const ask = useWidenAsk(agent);
-  const audience = me ? audienceWithMe(org ?? undefined, agent, me) : null;
-  if (!audience) return null;
-  const g = agentGrammar(agent.name);
-  return (
-    <Button
-      variant="primary"
-      size="sm"
-      label={t("reach.allowMe", g)}
-      disabled={save.busy || save.done}
-      onPress={() => {
-        tapHaptic();
-        save
-          .saveAsync(audience, ask(audience))
-          .then((saved) => saved && toast({ title: t("reach.allowedMe", g) }))
-          .catch((error: unknown) => toast({ title: errorText(t, error), icon: "x" }));
-      }}
-    />
-  );
-}
-
-/**
- * In place of the composer, in a conversation with an agent that doesn't answer me (who manages agents opens it): why,
- * and "Quero falar com ele" when I may let myself in.
- */
-export function AgentLocked({ agent }: { agent: Agent }) {
-  const { t } = useTranslation();
-  const dir = useDirectory();
-  const roles = useRoles(useOrgId()).data?.roles;
-  const notice = audienceNotice(
-    t,
-    agent,
-    (id) => dir.memberById.get(id)?.name,
-    (id) => roles?.find((r) => r.id === id)?.name,
-  );
   return (
     <View style={styles.locked}>
       <Text variant="small" tone="muted" style={styles.lockedText}>
-        {notice}
+        {unavailableNotice(t)}
       </Text>
-      <LetMeTalkButton agent={agent} />
     </View>
   );
 }
@@ -250,8 +150,6 @@ export function AgentLocked({ agent }: { agent: Agent }) {
 export function UnavailableLines({ notices }: { notices: AgentUnavailableEvent[] }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const dir = useDirectory();
-  const roles = useRoles(useOrgId()).data?.roles;
   if (notices.length === 0) return null;
   return (
     <View style={styles.unavailable} accessibilityLiveRegion="polite">
@@ -259,13 +157,7 @@ export function UnavailableLines({ notices }: { notices: AgentUnavailableEvent[]
         <View key={n.agentId} style={styles.unavailableRow}>
           <LineIcon name="lock" size={13} color={colors.muted} variant="footnote" />
           <Text variant="footnote" tone="muted" style={styles.grow}>
-            {unavailableNotice(
-              t,
-              n,
-              dir.agentById.get(n.agentId),
-              (id) => dir.memberById.get(id)?.name,
-              (id) => roles?.find((r) => r.id === id)?.name,
-            )}
+            {unavailableNotice(t)}
           </Text>
         </View>
       ))}
@@ -273,45 +165,9 @@ export function UnavailableLines({ notices }: { notices: AgentUnavailableEvent[]
   );
 }
 
-/**
- * The one question before a wider audience (`widenQuestion`), as an alert: on someone else's plan, that it uses their
- * plan and they get an email, and the mailboxes other people gave the agent that it loses. `ask(next)(mailboxes)`
- * answers whether to go on, at once when there is nothing to ask. Every save that widens an audience goes through it.
- */
-export function useWidenAsk(agent: Agent | undefined) {
-  const { t } = useTranslation();
-  const dir = useDirectory();
-  const me = useMeId();
-  return (next: AgentAudience) =>
-    (mailboxes: ForeignMailbox[]): Promise<boolean> => {
-      if (!agent) return Promise.resolve(true);
-      const owner =
-        me && opensOthersPlan(agent, next, me)
-          ? (dir.memberById.get(agent.ownerUserId ?? "")?.name ?? t("channel.unknownPerson"))
-          : null;
-      return confirmQuestion(t, widenQuestion(t, agent, owner, mailboxes));
-    };
-}
-
-/** Asks `question` with Cancel and Continue (none: yes at once). */
-export function confirmQuestion(t: TFunction, question: { title: string; description: string } | null) {
-  if (!question) return Promise.resolve(true);
-  return new Promise<boolean>((answer) =>
-    Alert.alert(
-      question.title,
-      question.description,
-      [
-        { text: t("common.cancel"), style: "cancel", onPress: () => answer(false) },
-        { text: t("common.continue"), onPress: () => answer(true) },
-      ],
-      { cancelable: true, onDismiss: () => answer(false) },
-    ),
-  );
-}
-
 const styles = StyleSheet.create({
   list: { gap: LIST_GAP },
-  locked: { alignItems: "center", gap: 10, paddingVertical: 6 },
+  locked: { alignItems: "center", paddingVertical: 6 },
   unavailable: { gap: 4, paddingHorizontal: 16, paddingBottom: 6 },
   unavailableRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   grow: { flex: 1, minWidth: 0 },
@@ -335,8 +191,6 @@ const styles = StyleSheet.create({
   words: { flexShrink: 1, minWidth: 0 },
   // The text column: the icon's 15 and the 8 after it.
   act: { paddingLeft: 15 + 8, alignItems: "flex-start" },
-  // Two actions side by side, 16 apart (`.ac-acts`), wrapping under each other when they don't fit.
-  acts: { flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 8 },
   // The pill and, under it on its left edge, Adicionar ao grupo.
   talk: { alignItems: "flex-start", gap: 4 },
   detail: { marginTop: 2 },

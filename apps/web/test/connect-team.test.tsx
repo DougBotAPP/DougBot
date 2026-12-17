@@ -8,7 +8,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, fakeMachinesOf, LODI_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
-import { hintOf, shownText } from "./hint";
+import { shownText } from "./hint";
 import { renderApp, screen, settle } from "./render";
 
 /*
@@ -287,7 +287,7 @@ describe("the end: who woke, why the others stayed, what they think with", () =>
     expect(facesOf(dialog)).toEqual(["done", "done", "done"]);
   });
 
-  test("Choose one: Use this agent; it thinks with the account, and a Team seat's terms behind the audience's ⓘ", async () => {
+  test("Choose one: Use this agent; it thinks with the account", async () => {
     const { machines, dialog } = await team();
     machines?.endLogin("login_1", { state: "done", account: max(1, { label: "Claude Team", plan: "team" }) });
     await click(within(dialog).getByRole("button", { name: "Escolher" }));
@@ -302,7 +302,6 @@ describe("the end: who woke, why the others stayed, what they think with", () =>
     await settle(8);
     expect(shownText(dialog)).toContain("A Ada já pensa com o seu Claude Team");
     expect(shownText(dialog)).toContain("1 agente acordou");
-    expect(hintOf("os termos do plano", dialog).text).toContain("Cada assento do");
   });
 });
 

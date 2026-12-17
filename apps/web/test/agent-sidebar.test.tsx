@@ -408,7 +408,6 @@ describe("what the viewer sees", () => {
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) {
       ada.ownerUserId = OTHER;
-      ada.audience = { mode: "owner", userIds: [] };
       ada.seesDetails = false;
     }
     await openDm({ state });

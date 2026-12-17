@@ -519,8 +519,8 @@ export const words: EmailWords = {
     everyone: "Iedereen in de workspace",
     onlyYou: "Alleen jij",
     you: "Jij",
-    note: "Ongedaan maken? Wijzig Wie mag praten op de pagina van de agent.",
-    button: "Bekijk wie mag praten",
+    note: "Ongedaan maken? Wijzig het op de pagina van de agent.",
+    button: "Pagina van de agent openen",
     why: (org) =>
       `Je krijgt deze e-mail omdat een agent van jou in ${org} met je abonnement denkt en iemand anders heeft gewijzigd wie met hem mag praten.`,
     personal: {

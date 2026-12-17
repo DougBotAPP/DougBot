@@ -141,7 +141,6 @@ function mockRoutineBrainView(
     accounts: [],
     canManageAccounts: false,
     accountsSupported: false,
-    onlyOwner: false,
     canUsePlans: true,
     canUseOthersPlans: true,
     ownSignIn: false,

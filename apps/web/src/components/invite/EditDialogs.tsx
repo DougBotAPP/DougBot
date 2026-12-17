@@ -1,9 +1,8 @@
-import type { Agent, InvitationWithStatus, InviteLink, InviteLinkTtl } from "@dougbot/client";
+import type { InvitationWithStatus, InviteLink, InviteLinkTtl } from "@dougbot/client";
 import { useChannels, useEditInviteLink, useUpdateInvitation } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatShortDate, timeLeft } from "@dougbot/client/lib/format";
 import { Button, Dialog, DialogBody, DialogFooter, Field, FormStack, Input, Locked, SwapLabel } from "@dougbot/ui";
-import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -12,20 +11,6 @@ import { useCopied } from "./copied";
 import { AgentsField, ChannelsField, changedChoices, FieldLine, RoleField, useInviteChoices } from "./InviteFields";
 import { LinkLimits } from "./InviteLinkLimits";
 import "./invite.css";
-
-/** An agent's page opens over the dialog's place: the dialog closes for it. */
-function useGoToAgent(onClose: () => void) {
-  const { org } = useOrg();
-  const navigate = useNavigate();
-  return (a: Agent) => {
-    onClose();
-    void navigate({
-      to: "/org/$orgId/agents/$agentId",
-      params: { orgId: org.id, agentId: a.id },
-      search: { tab: "settings", sec: "audience" },
-    });
-  };
-}
 
 /**
  * Editar link (ADR 0184): its address to copy, then what it gives (Cargo · Canais · Agentes), how long it works (its
@@ -54,7 +39,6 @@ export function EditLinkDialog({
   const [expiresIn, setExpiresIn] = useState<InviteLinkTtl | "keep">("keep");
   const [maxUses, setMaxUses] = useState<number | null>(link.maxUses ?? null);
   const [error, setError] = useState<string | null>(null);
-  const goTo = useGoToAgent(onClose);
   const until = link.neverExpires
     ? t("invites.never")
     : t("invites.untilDate", { date: formatShortDate(i18n.language, link.expiresAt) });
@@ -106,7 +90,7 @@ export function EditLinkDialog({
             )}
             <RoleField choices={choices} id="edit-link-role" />
             <ChannelsField choices={choices} id="edit-link-channels" />
-            <AgentsField choices={choices} id="edit-link-agents" live={open} onGo={goTo} />
+            <AgentsField choices={choices} id="edit-link-agents" />
             <LinkLimits
               expiresIn={expiresIn}
               onExpiresIn={setExpiresIn}
@@ -159,7 +143,6 @@ export function EditInvitationDialog({
   };
   const choices = useInviteChoices(was, { exact: true });
   const [error, setError] = useState<string | null>(null);
-  const goTo = useGoToAgent(onClose);
   const off = invitation.status === "expired" || !timeLeft(t, invitation.expiresAt);
   const submit = () => {
     setError(null);
@@ -193,7 +176,7 @@ export function EditInvitationDialog({
             <FormStack>
               <RoleField choices={choices} id="edit-invitation-role" />
               <ChannelsField choices={choices} id="edit-invitation-channels" />
-              <AgentsField choices={choices} id="edit-invitation-agents" live={open} onGo={goTo} />
+              <AgentsField choices={choices} id="edit-invitation-agents" />
               {error && <FieldLine tone="danger">{error}</FieldLine>}
             </FormStack>
           )}

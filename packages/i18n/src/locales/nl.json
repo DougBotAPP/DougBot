@@ -488,7 +488,6 @@
       "mine": "Mijn agents eerst",
       "working": "Aan het werk eerst"
     },
-    "showAll": "Agents tonen die niet met mij praten",
     "showHidden": "Verborgen agents tonen ({{count}})",
     "hide": "Verbergen in de zijbalk",
     "unhide": "Tonen in de zijbalk",
@@ -504,9 +503,6 @@
     "count_one": "{{count}} agent",
     "count_other": "{{count}} agents",
     "workingIn": "aan het werk in #{{channel}}",
-    "talksOnly": "praat alleen met {{name}}",
-    "talksOnlyMore_one": "praat alleen met {{name}} en {{count}} ander",
-    "talksOnlyMore_other": "praat alleen met {{name}} en {{count}} anderen",
     "changeGroup": "Naar afdeling verplaatsen",
     "newGroupWith": "Nieuwe afdeling met {{name}}",
     "dmsEmpty": "Je gesprekken met mensen verschijnen hier."
@@ -1072,7 +1068,6 @@
       "rules": "Regels",
       "instructions": "Instructies",
       "none": "Nog niets",
-      "audience": "Wie ermee mag praten",
       "owner": "Eigenaar",
       "all": "Alle instellingen"
     }
@@ -1478,12 +1473,10 @@
     "portalRing": "{{pct}}% goedgekeurd"
   },
   "profile": {
-    "audience": "Wie kan praten",
     "cardLabel": "Profiel",
     "roles": "Rollen",
     "memberSince": "Lid sinds",
     "messageTo": "Bericht aan {{name}}",
-    "audienceEdit": "Bewerken",
     "nowIn": "nu, in #{{channel}}",
     "more": "Meer",
     "of": "Profiel van {{name}}",
@@ -1501,10 +1494,8 @@
     "budgetUsed": "{{percent}} van het budget gebruikt deze maand",
     "spendLabel": "Budget gebruikt deze maand",
     "former": "Niet meer in deze werkruimte",
-    "askAccess": "Toegang vragen",
     "detailsHiddenTitle": "Hoe het werkt",
-    "detailsHidden": "Alleen de mensen aan wie {{name}} antwoordt, wie hem mag bewerken, de verantwoordelijke en admins zien de instructies, tools, het geheugen en het gebruik.",
-    "detailsHidden_female": "Alleen de mensen aan wie {{name}} antwoordt, wie haar mag bewerken, de verantwoordelijke en admins zien de instructies, tools, het geheugen en het gebruik."
+    "detailsHidden": "Alleen wie {{name}} mag bewerken, de verantwoordelijke en admins zien de instructies, tools, het geheugen en het gebruik."
   },
   "aiAccounts": {
     "usage": {
@@ -1545,45 +1536,12 @@
       }
     },
     "share": {
-      "switch": "Antwoordt andere mensen",
-      "switchAll": "Andere mensen antwoorden",
-      "line": {
-        "off": "{{name}} antwoordt alleen jou, op je {{plan}}.",
-        "off_female": "{{name}} antwoordt alleen jou, op je {{plan}}.",
-        "on": "{{name}} antwoordt iedereen die met hem mag praten, op je {{plan}}.",
-        "on_female": "{{name}} antwoordt iedereen die met haar mag praten, op je {{plan}}.",
-        "offAll": "Ze antwoorden alleen jou, op je {{plan}}.",
-        "onAll": "Ze antwoorden iedereen die met ze mag praten, op je {{plan}}."
-      },
-      "lineOf": {
-        "off": "{{name}} antwoordt alleen {{owner}}, op het {{plan}} van {{owner}}.",
-        "on": "{{name}} antwoordt iedereen die met hem mag praten, op het {{plan}} van {{owner}}.",
-        "on_female": "{{name}} antwoordt iedereen die met haar mag praten, op het {{plan}} van {{owner}}."
-      },
-      "plan": {
-        "own": "{{provider}}-abonnement",
-        "seat": "{{provider}}-plek",
-        "coding": "{{label}}-abonnement"
-      },
       "terms": {
         "about": "de voorwaarden van het abonnement",
         "own": "{{provider}}-abonnementen zijn voor persoonlijk gebruik. Anderen het jouwe laten gebruiken is een grijs gebied in de voorwaarden van {{provider}}.",
         "seat": "Elke {{provider}}-plek is voor één persoon. Anderen de jouwe laten gebruiken is een grijs gebied in de voorwaarden van {{provider}}.",
         "other": "{{maker}} zegt dat het abonnement alleen voor de abonnee is. Anderen het jouwe laten gebruiken is een grijs gebied in de voorwaarden van {{maker}}."
-      },
-      "savedEveryone": "{{name}} antwoordt nu ook andere mensen.",
-      "savedEveryone_female": "{{name}} antwoordt nu ook andere mensen.",
-      "savedOwner": "{{name}} antwoordt nu alleen jou.",
-      "savedOwner_female": "{{name}} antwoordt nu alleen jou.",
-      "savedOwnerOf": "{{name}} antwoordt nu alleen {{owner}}.",
-      "backOnApi": "{{name}} werkt weer via de API en antwoordt nog steeds alleen jou.",
-      "backOnApi_female": "{{name}} werkt weer via de API en antwoordt nog steeds alleen jou.",
-      "letEveryone": "Laat {{name}} iedereen antwoorden",
-      "letEveryone_female": "Laat {{name}} iedereen antwoorden",
-      "letPeople": "Laat {{name}} andere mensen antwoorden",
-      "letPeople_female": "Laat {{name}} andere mensen antwoorden",
-      "pickPeople": "{{name}} antwoordt alleen de gekozen mensen, en er is nog niemand gekozen. Kies ze bij Wie mag praten.",
-      "pickPeople_female": "{{name}} antwoordt alleen de gekozen mensen, en er is nog niemand gekozen. Kies ze bij Wie mag praten."
+      }
     },
     "add": {
       "paste": "Plakken",
@@ -6272,8 +6230,6 @@
       "budget": "Maandbudget",
       "perMonth": "/maand",
       "budgetHelp": "Bij de limiet stopt hij en laat het weten, zoals elke agent.",
-      "audience": "Wie het mag gebruiken",
-      "audienceHelp": "Wie erbuiten valt, ziet {{name}} niet in de zijbalk.",
       "lock": "{{name}} kan niet gearchiveerd of verwijderd worden.",
       "own": {
         "title": "Wat {{name}} uit zichzelf doet",
@@ -6669,14 +6625,10 @@
       "permissions_other": "+{{count}} rechten",
       "channels_one": "+{{count}} kanaal",
       "channels_other": "+{{count}} kanalen",
-      "agents_one": "+{{count}} agent",
-      "agents_other": "+{{count}} agents",
       "basePermissions_one": "{{count}} recht",
       "basePermissions_other": "{{count}} rechten",
       "baseChannels_one": "{{count}} kanaal",
       "baseChannels_other": "{{count}} kanalen",
-      "baseAgents_one": "{{count}} agent",
-      "baseAgents_other": "{{count}} agents",
       "owner": "Mag alles, altijd",
       "admin": "Mag alles",
       "none": "Alleen wat Iedereen mag",
@@ -6690,7 +6642,6 @@
     "tabs": {
       "permissions": "Rechten",
       "channels": "Kanalen",
-      "agents": "Agents",
       "people": "Mensen"
     },
     "gone": "Iemand heeft deze rol verwijderd.",
@@ -6749,26 +6700,11 @@
       "unsee": "Wie erin zit, blijft. Zien het niet meer:"
     },
     "agents": {
-      "line": "Wie {{name}} heeft, praat met de aangevinkte agents.",
-      "lineBase": "Iedereen praat met de aangevinkte agents.",
-      "hint": "Dit gaat over mensen. Wat elke agent doet, staat op zijn pagina.",
-      "noTalk": "Wie alleen {{name}} heeft, praat niet met agents.",
-      "turnOnTalk": "Met agents praten aanzetten",
       "search": "Agent zoeken",
-      "notYours": "Alleen {{owner}}, verantwoordelijk voor {{name}}, of wie agents bewerkt, wijzigt dit.",
-      "notYoursNoOwner": "Alleen wie agents bewerkt, wijzigt dit.",
-      "none": "Er zijn nog geen agents.",
       "noMatch": "Geen agent met ‘{{q}}’."
-    },
-    "talks": {
-      "title": "Wie praat met {{name}}",
-      "some": "Alleen sommige rollen en mensen",
-      "ownerDesc": "Wie verantwoordelijk is voor {{name}}",
-      "losing": "Praten niet meer met {{agent}}:"
     },
     "holders": {
       "agent": "{{name}} is een agent. Agents hebben geen rol.",
-      "seeAgents": "Agents bekijken",
       "removed": "{{person}} heeft {{name}} niet meer",
       "undo": "Ongedaan maken",
       "selfTitle": "Jezelf uit {{name}} halen?",
@@ -9090,16 +9026,7 @@
       "why": "{{name}}: {{why}}",
       "stayedHand": "{{name}} heeft nog geen AI voor je.",
       "again": "{{name}} koppelen",
-      "againMany": "De {{n}} koppelen",
-      "audience": {
-        "offAll": "Met je abonnement antwoorden ze alleen jou.",
-        "onAll": "Ze antwoorden iedereen die met ze kan praten.",
-        "off": "Met je abonnement antwoordt {{name}} alleen jou.",
-        "on": "{{name}} antwoordt iedereen die met hem kan praten.",
-        "on_female": "{{name}} antwoordt iedereen die met haar kan praten.",
-        "share": "Openzetten voor het team",
-        "unshare": "Alleen ik"
-      }
+      "againMany": "De {{n}} koppelen"
     },
     "billing": "Een abonnement meldt zich aan op de computer van de workspace, en die computer hoort bij een actief DougBot-abonnement.",
     "billingWeb": "Kies er een op het web, op DougBot.",
@@ -9670,26 +9597,14 @@
     "noAi_female": "Kon dit niet aan <b>{{name}}</b> geven: zij is niet {{place}} en heeft nog geen AI gekoppeld",
     "inChannel": "in #{{name}}",
     "inHere": "in dit gesprek",
-    "blocked": "Kon <b>{{name}}</b> niet roepen: alleen de mensen die voor hem zorgen kunnen dat",
-    "blocked_female": "Kon <b>{{name}}</b> niet roepen: alleen de mensen die voor haar zorgen kunnen dat",
+    "blocked": "Kon <b>{{name}}</b> niet roepen",
+    "blocked_female": "Kon <b>{{name}}</b> niet roepen",
     "routineRead": "Kon <b>{{name}}</b> niet roepen: deze routine kijkt en meldt alleen",
     "routinePost": "<b>{{name}}</b> niet geroepen: een routine die alleen kijkt en meldt, wekt niemand",
     "outside": "Niet {{place}}",
     "routine": "Routine {{name}}",
     "add": "Aan kanaal toevoegen",
-    "added": "{{name}} is lid geworden van het kanaal.",
-    "allow": "Laat {{person}} met hem praten",
-    "allow_female": "Laat {{person}} met haar praten",
-    "allowed": "Klaar: {{person}} kan nu met {{name}} praten.",
-    "allowMe": "Ik wil met hem praten",
-    "allowMe_female": "Ik wil met haar praten",
-    "allowedMe": "Klaar: je kunt nu met {{name}} praten.",
-    "mailLossTitle": "Toegang tot de mailbox weghalen?",
-    "mailLoss": "{{name}} heeft toegang tot de mailbox van {{owners}}. Als meer mensen met hem praten, kunnen ze via hem bij die e-mails komen, dus deze toegang wordt weggehaald. Wie de mailbox heeft gekoppeld, kan die toegang opnieuw geven.",
-    "mailLoss_female": "{{name}} heeft toegang tot de mailbox van {{owners}}. Als meer mensen met haar praten, kunnen ze via haar bij die e-mails komen, dus deze toegang wordt weggehaald. Wie de mailbox heeft gekoppeld, kan die toegang opnieuw geven.",
-    "planTitle": "Het abonnement van {{owner}} gebruiken?",
-    "planOpen": "Gesprekken met {{name}} gebruiken het {{plan}}-abonnement van {{owner}} en de limieten ervan. {{owner}} krijgt hierover een e-mail.",
-    "plansTitle": "De abonnementen van {{owners}} gebruiken?"
+    "added": "{{name}} is lid geworden van het kanaal."
   },
   "teamChecks": {
     "group": "Wat de agent niet herhaalde",
@@ -11060,7 +10975,6 @@
       "cannotAssign": "We konden niet controleren of agenten dit account kunnen gebruiken. Controleer de verbinding en de accountregels.",
       "assignLater": "Je kunt dit ook later doen. Het account blijft op dit werkstation bewaard.",
       "replaceChat": "Dit account vervangt de chat-AI van de geselecteerde agenten.",
-      "privatePlan": "Als je van een API-sleutel naar een abonnement overstapt, antwoordt de agent alleen nog aan jou.",
       "notNow": "Niet nu",
       "assignLimit": "Je kunt het account aan maximaal {{count}} agenten tegelijk toewijzen.",
       "assignCount_one": "Aan {{count}} agent toewijzen",
@@ -11243,10 +11157,6 @@
         "brain_female": "{{name}} denkt nu met {{brain}}.",
         "brainMoved": "{{name}} werkt nu op {{computer}} en denkt met {{brain}}.",
         "brainMoved_female": "{{name}} werkt nu op {{computer}} en denkt met {{brain}}.",
-        "brainOwner": "{{name}} denkt nu met {{brain}} en antwoordt alleen {{owner}}.",
-        "brainOwner_female": "{{name}} denkt nu met {{brain}} en antwoordt alleen {{owner}}.",
-        "brainMovedOwner": "{{name}} werkt nu op {{computer}}, denkt met {{brain}} en antwoordt alleen {{owner}}.",
-        "brainMovedOwner_female": "{{name}} werkt nu op {{computer}}, denkt met {{brain}} en antwoordt alleen {{owner}}.",
         "account": "{{name}} gebruikt nu het account {{account}}.",
         "account_female": "{{name}} gebruikt nu het account {{account}}.",
         "computer": "{{name}} werkt nu op {{computer}}.",
@@ -11340,21 +11250,19 @@
         },
         "advanced": {
           "title": "Geavanceerde instellingen",
-          "answers": "Wie het antwoordt",
           "defaults": "Terug naar standaard",
           "contents": {
             "model": "Contextvenster",
             "modelFixed": "Inspanning en contextvenster",
-            "auto": "Contextvenster en wie het antwoordt",
-            "fixed": "Inspanning, contextvenster en wie het antwoordt",
-            "autoSpeed": "Snelheid, contextvenster en wie het antwoordt",
-            "fixedSpeed": "Inspanning, snelheid, contextvenster en wie het antwoordt"
+            "auto": "Contextvenster",
+            "fixed": "Inspanning en contextvenster",
+            "autoSpeed": "Snelheid en contextvenster",
+            "fixedSpeed": "Inspanning, snelheid en contextvenster"
           },
           "allDefault": "Alles standaard",
           "effort": "Inspanning: {{level}}",
           "speed": "Snelheid: snel",
-          "context": "Context: {{size}}",
-          "sharing": "Antwoordt andere mensen"
+          "context": "Context: {{size}}"
         },
         "copy": {
           "row": "Gebruiken bij andere agents",
@@ -11610,7 +11518,6 @@
       "key": "Sleutel",
       "budget": "Budget",
       "owner": "Eigenaar",
-      "audience": "Wie mag praten",
       "editors": "Wie mag bewerken",
       "channels": "Kanalen",
       "machine": "Computer",
@@ -11652,10 +11559,10 @@
       "memberOwner": "Je ziet hoe {{name}} werkt. Wie bewerkt: beheerders en {{owner}} (eigenaar).",
       "memberOwner_female": "Je ziet hoe {{name}} werkt. Wie bewerkt: beheerders en {{owner}} (eigenaar).",
       "memberOwnerPersonal": "Je ziet hoe {{name}} werkt. Wie bewerkt: {{owner}} (eigenaar) en de mensen die deze ruimte beheren.",
-      "owner": "Jij bent eigenaar van {{name}}: jij wijzigt de instructies, de rol, de skills, het uiterlijk, wie mag praten of bewerken, de kanalen en de computer. De rest alleen beheerders.",
-      "owner_female": "Jij bent eigenaar van {{name}}: jij wijzigt de instructies, de rol, de skills, het uiterlijk, wie mag praten of bewerken, de kanalen en de computer. De rest alleen beheerders.",
-      "ownerKeeper": "Jij bent eigenaar van {{name}}: jij wijzigt de instructies, de rol, de skills, het uiterlijk, wie mag praten of bewerken, de groepsgesprekken en de computer. De rest alleen {{keeper}}.",
-      "ownerPersonal": "Jij bent eigenaar van {{name}}: jij wijzigt de instructies, de rol, de skills, het uiterlijk, wie mag praten of bewerken, de groepsgesprekken en de computer. De rest alleen de mensen die deze ruimte beheren.",
+      "owner": "Jij bent eigenaar van {{name}}: jij wijzigt de instructies, de rol, de skills, het uiterlijk, wie mag bewerken, de kanalen en de computer. De rest alleen beheerders.",
+      "owner_female": "Jij bent eigenaar van {{name}}: jij wijzigt de instructies, de rol, de skills, het uiterlijk, wie mag bewerken, de kanalen en de computer. De rest alleen beheerders.",
+      "ownerKeeper": "Jij bent eigenaar van {{name}}: jij wijzigt de instructies, de rol, de skills, het uiterlijk, wie mag bewerken, de groepsgesprekken en de computer. De rest alleen {{keeper}}.",
+      "ownerPersonal": "Jij bent eigenaar van {{name}}: jij wijzigt de instructies, de rol, de skills, het uiterlijk, wie mag bewerken, de groepsgesprekken en de computer. De rest alleen de mensen die deze ruimte beheren.",
       "ownerAccess": "Alleen beheerders geven of ontnemen toegang en repository's.",
       "ownerAccessKeeper": "Alleen {{keeper}} geeft of ontneemt toegang en repository's.",
       "ownerAccessPersonal": "Alleen de mensen die deze ruimte beheren, geven of ontnemen toegang en repository's."
@@ -11924,7 +11831,6 @@
       "brain": "Wie denkt",
       "budget": "Budget",
       "owner": "Eigenaar",
-      "audience": "Wie mag praten",
       "editors": "Wie mag bewerken",
       "channels": "Kanalen",
       "computer": "Computer",
@@ -12241,27 +12147,6 @@
       "okOne": "Lid worden van {{channel}}",
       "ok_one": "Lid worden van {{count}} kanaal",
       "ok_other": "Lid worden van {{count}} kanalen"
-    },
-    "who": {
-      "todo": "Praten met iedereen bij {{org}}",
-      "todoPersonal": "Praten met iedereen hier",
-      "todoDesc": "Iedereen kan me aanroepen.",
-      "todoPlan": "Alleen met jou praten",
-      "todoPlanDesc": "Je abonnement is persoonlijk.",
-      "doneEveryone": "Ik praat met iedereen bij {{org}}",
-      "doneEveryonePersonal": "Ik praat met iedereen hier",
-      "doneYou": "Ik praat alleen met jou",
-      "doneOwner": "Ik praat alleen met {{name}}",
-      "donePeople": "Ik praat met de mensen die je hebt gekozen",
-      "title": "Wie met {{name}} praat",
-      "title_female": "Wie met {{name}} praat",
-      "people": "Mensen en rollen",
-      "add": "Mensen kiezen",
-      "addMore": "Iemand anders toevoegen",
-      "you": "jij",
-      "youCap": "Jij",
-      "ownerHelp": "Krijgt zijn goedkeuringsverzoeken en meldingen.",
-      "ownerHelp_female": "Krijgt haar goedkeuringsverzoeken en meldingen."
     },
     "how": {
       "todo": "Zie hoe ik werk",
@@ -12672,8 +12557,6 @@
     "price": "US$ {{input}} / {{output}} per miljoen tokens",
     "plans": "Met een abonnement, op een computer",
     "plansHelp": "Claude Code of Codex met het abonnement van degene die de computer heeft gekoppeld. Geen sleutel nodig.",
-    "planOnlyOwner": "Met een abonnement antwoordt {{name}} eerst alleen {{owner}}. Op de pagina van {{name}} kan {{owner}} kiezen of hij ook andere mensen antwoordt.",
-    "planOnlyOwner_female": "Met een abonnement antwoordt {{name}} eerst alleen {{owner}}. Op de pagina van {{name}} kan {{owner}} kiezen of zij ook andere mensen antwoordt.",
     "partly": "{{name}} is klaar, maar een deel van wat je koos is niet opgeslagen. {{reason}}",
     "partly_female": "{{name}} is klaar, maar een deel van wat je koos is niet opgeslagen. {{reason}}",
     "planNotSaved": "{{name}} is klaar, maar {{brain}} kon nu niet worden ingesteld. Kies het opnieuw bij Wie denkt, op de pagina van {{name}}.",
@@ -12960,8 +12843,6 @@
       "more": "Nog {{count}} tonen",
       "find": "Mensen en agents zoeken"
     },
-    "agentsOnlyYou": "Je agents antwoorden alleen jou.",
-    "agentsOnlyYouHint": "Met een abonnement kun je op de pagina van elke agent instellen dat hij ook anderen antwoordt.",
     "filters": "Mensen filteren",
     "rolesOf": "Rollen van {{name}}",
     "rolesAdd": "Rol toevoegen",
@@ -13256,7 +13137,7 @@
     "channelsHint": "Waar de persoon meteen in zit. De kanalen van de rol staan al aangevinkt.",
     "channelsHintPersonal": "Waar de persoon meteen in zit.",
     "agents": "Agents",
-    "agentsHint": "Met wie de persoon werkt. Ze staan bovenaan in de lijst. Een beperkte agent gaat de persoon ook antwoorden.",
+    "agentsHint": "Met wie de persoon werkt. Ze staan bovenaan in de lijst.",
     "addChannel": "Kanaal toevoegen…",
     "addChannelPersonal": "Gesprek toevoegen…",
     "addAgent": "Agent toevoegen…",
@@ -13272,17 +13153,8 @@
     "groupRole_other": "Van de rollen {{roles}}",
     "agent": {
       "byRole": "Via de rol {{role}}",
-      "opens": "Beperkt · jij geeft vrij",
-      "locked": "Beperkt · alleen {{name}} geeft vrij",
-      "lockedNoOwner": "Beperkt · alleen beheerders geven vrij",
-      "mailbox": "Leest de e-mail van {{names}}",
-      "mailboxHint": "Hem voor meer mensen openzetten neemt die toegang weg. Beslis op de pagina van de agent.",
-      "plan": "Antwoordt alleen {{name}}",
-      "planMine": "Antwoordt alleen jou",
       "rightHand": "Iedereen heeft {{name}}"
     },
-    "opens_one": "{{names}} gaat iedereen antwoorden die via deze uitnodiging binnenkomt.",
-    "opens_other": "{{names}} gaan iedereen antwoorden die via deze uitnodiging binnenkomt.",
     "noTalk": "Met deze rol praat de persoon niet met agents.",
     "admin": "Met {{role}} ziet de persoon alle agents.",
     "offline": "De server was niet bereikbaar. Er is niets verstuurd.",
@@ -15215,10 +15087,6 @@
       "tokens": "{{tokens}} tokens van het abonnement",
       "cost": "{{cost}} via de API"
     },
-    "reachWarning": {
-      "blocked": "Deze routine kan <b>{{name}}</b> niet roepen: alleen de mensen die voor hem zorgen kunnen dat. De rest van de routine draait gewoon.",
-      "blocked_female": "Deze routine kan <b>{{name}}</b> niet roepen: alleen de mensen die voor haar zorgen kunnen dat. De rest van de routine draait gewoon."
-    },
     "report": {
       "always": "Elke keer",
       "when_new": "Alleen als er iets nieuws is",
@@ -16003,44 +15871,13 @@
     }
   },
   "audience": {
-    "section": "Wie mag praten",
-    "title": "Wie met {{name}} mag praten",
-    "title_female": "Wie met {{name}} mag praten",
-    "notListed": "Mensen die niet op de lijst staan, krijgen geen antwoord.",
-    "agentsToo": "Dit geldt ook voor agents.",
-    "peopleOnly": "Dit geldt alleen voor mensen.",
-    "consultable": "Andere agents kunnen {{name}} raadplegen",
-    "consultable_female": "Andere agents kunnen {{name}} raadplegen",
-    "consultableHint": "Voor mensen die niet op de lijst staan, antwoordt hij alleen de agent die het vroeg, nooit henzelf. Gevoelige acties vragen nog steeds om goedkeuring van de mensen die voor hem verantwoordelijk zijn.",
-    "consultableHint_female": "Voor mensen die niet op de lijst staan, antwoordt zij alleen de agent die het vroeg, nooit henzelf. Gevoelige acties vragen nog steeds om goedkeuring van de mensen die voor haar verantwoordelijk zijn.",
-    "agents": {
-      "consulted": "Dit geldt alleen voor mensen. Andere agents kunnen {{name}} nog steeds raadplegen voor mensen die niet op de lijst staan.",
-      "blocked": "Dit geldt ook voor agents. Geen andere agent kan {{name}} bereiken voor mensen die niet op de lijst staan.",
-      "plan": "Dit geldt ook voor agents. {{name}} gebruikt het AI-abonnement van de verantwoordelijke, dat alleen die persoon helpt, dus geen andere agent kan {{name}} bereiken voor mensen die niet op de lijst staan."
-    },
     "mode": {
       "everyone": "Iedereen in de werkruimte",
       "people": "Alleen bepaalde mensen of rollen",
-      "owner": "Alleen de eigenaar",
-      "everyonePersonal": "Iedereen hier",
-      "peoplePersonal": "Alleen bepaalde mensen"
-    },
-    "modeText": {
-      "everyone": "Iedereen in de werkruimte kan {{name}} roepen.",
-      "everyone_female": "Iedereen in de werkruimte kan {{name}} roepen.",
-      "people": "Kies de mensen en rollen die met {{name}} mogen praten.",
-      "people_female": "Kies de mensen en rollen die met {{name}} mogen praten.",
-      "owner": "Alleen {{owner}} praat met {{name}}. In lijsten zien alleen {{owner}}, admins en wie mag bewerken {{name}}.",
-      "owner_female": "Alleen {{owner}} praat met {{name}}. In lijsten zien alleen {{owner}}, admins en wie mag bewerken {{name}}.",
-      "noOwner": "Stel een eigenaar in om deze optie te gebruiken.",
-      "everyonePersonal": "Iedereen hier kan {{name}} roepen.",
-      "everyonePersonal_female": "Iedereen hier kan {{name}} roepen.",
-      "peoplePersonal": "Kies de mensen die met {{name}} mogen praten.",
-      "peoplePersonal_female": "Kies de mensen die met {{name}} mogen praten."
+      "owner": "Alleen de eigenaar"
     },
     "people": "Mensen",
     "roles": "Rollen",
-    "rolesHint": "Iedereen met de rol mag praten, ook wie hem later krijgt.",
     "roleMembers_one": "{{count}} persoon",
     "roleMembers_other": "{{count}} mensen",
     "picked": "Gekozen",
@@ -16051,30 +15888,11 @@
     "searchPeople": "Mensen zoeken",
     "noMatch": "Geen rol of persoon met die naam.",
     "noMatchPeople": "Niemand met die naam.",
-    "pickSomeone": "Kies minstens één persoon of rol.",
-    "chip": {
-      "owner": "Persoonlijk",
-      "people": "Beperkt",
-      "ownerPersonal": "Alleen jij"
-    },
     "summary": {
-      "everyone": "Iedereen in de werkruimte",
-      "everyonePersonal": "Iedereen hier",
-      "owner": "Alleen {{name}}",
-      "nobody": "Voorlopig niemand",
-      "someone": "Bepaalde mensen",
       "people": "{{names}}",
       "many": "{{names}} en nog {{count}}",
       "manyPeople_one": "{{names}} en nog {{count}} persoon",
       "manyPeople_other": "{{names}} en nog {{count}} mensen"
-    },
-    "notice": {
-      "only": "{{name}} antwoordt alleen {{names}}.",
-      "only_female": "{{name}} antwoordt alleen {{names}}.",
-      "some": "{{name}} antwoordt alleen bepaalde mensen.",
-      "some_female": "{{name}} antwoordt alleen bepaalde mensen.",
-      "nobody": "{{name}} antwoordt nu niemand.",
-      "nobody_female": "{{name}} antwoordt nu niemand."
     }
   },
   "editors": {
@@ -20268,7 +20086,7 @@
     },
     "agent": {
       "ownerOrAdmin": "Alleen de eigenaar van de agent of een beheerder kan dit doen.",
-      "detailsHidden": "Alleen wie met {{agentName}} praat, ziet hoe het werkt.",
+      "detailsHidden": "Alleen wie voor {{agentName}} zorgt, ziet hoe het werkt.",
       "brainNotAllowed": "Alleen een beheerder of de eigenaar van de agent kiest zijn AI.",
       "undoForbidden": "Alleen de persoon voor wie de agent werkte, zijn eigenaar of een beheerder kan dit ongedaan maken.",
       "undoSkillsAdmins": "Alleen wie de agent mag bewerken, kan een wijziging in de skills ongedaan maken of opnieuw doen."

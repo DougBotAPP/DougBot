@@ -97,7 +97,6 @@ test("a popover with words and controls of its own has the menu's room, its word
     dashboards: topLevel(await read(join(SRC, "pages/dashboards.css"))),
     issues: topLevel(await read(join(SRC, "pages/issues.css"))),
     layout: topLevel(await read(join(SRC, "layout.css"))),
-    card: topLevel(await read(join(SRC, "components/profile-card.css"))),
   };
   const boxes: [keyof typeof sheets, string][] = [
     ["calendar", ".cal-pop.ac-popover"],
@@ -106,18 +105,13 @@ test("a popover with words and controls of its own has the menu's room, its word
     ["issues", ".issues-display.ac-popover"],
     ["issues", ".issue-github__pop.ac-popover"],
     ["layout", ".profile-card"],
-    ["card", ".mcard-audience.ac-popover"],
   ];
   for (const [sheet, box] of boxes) {
     expect(last(sheets[sheet], box, "--menu-pad")).toBe("var(--space-2)");
-    // The audience editor's foot room is its pinned Cancelar and Salvar's own, so it scrolls nothing below them.
-    expect(last(sheets[sheet], box, "padding")).toBe(
-      box === ".mcard-audience.ac-popover" ? "var(--menu-pad) var(--menu-pad) 0" : "var(--menu-pad)",
-    );
+    expect(last(sheets[sheet], box, "padding")).toBe("var(--menu-pad)");
     // The corner is the menu's (`.ac-menu`), from that room: none of them sets its own.
     expect(last(sheets[sheet], box, "border-radius")).toBeUndefined();
   }
-  expect(last(sheets.card, ".mcard-audience__acts", "padding")).toBe("12px 0 var(--menu-pad)");
   // Words further in; the buttons' row back on the room, in its corners.
   expect(last(sheets.calendar, ".cal-pop .cal-details", "padding")).toBe("var(--popover-in)");
   expect(last(sheets.calendar, ".cal-pop .cal-details__actions:has(>.ac-btn)", "margin-bottom")).toBe(neg);
@@ -131,9 +125,6 @@ test("a popover with words and controls of its own has the menu's room, its word
   );
   expect(last(sheets.layout, ".channel-card>div", "padding")).toBe("var(--popover-in)");
   expect(last(sheets.layout, ".channel-card .profile-card__actions", "margin-bottom")).toBe(neg);
-  expect(last(sheets.card, ".mcard-audience.ac-popover>:not(.mcard-audience__acts)", "margin-inline")).toBe(
-    "var(--popover-in)",
-  );
 });
 
 test("a button inside a field is as far from its end as from its top and bottom, its corner the field's less that", async () => {

@@ -517,7 +517,6 @@ describe("publishing", () => {
         name: "Privado",
         handle: "privado",
         ownerUserId: "u-other-owner",
-        audience: { mode: "owner", userIds: [] },
         seesDetails: false,
       },
       {

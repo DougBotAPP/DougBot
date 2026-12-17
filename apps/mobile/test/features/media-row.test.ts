@@ -82,7 +82,6 @@ describe("MediaRow", () => {
       ["features/roles/RoleScreen.tsx", 1],
       ["features/roles/PermissionsScreen.tsx", 1],
       ["features/roles/ChannelsScreen.tsx", 2],
-      ["features/roles/AgentsScreen.tsx", 3],
       ["features/roles/PeopleScreen.tsx", 3],
       ["features/roles/LookScreen.tsx", 1],
       ["features/vault/VaultScreen.tsx", 2],

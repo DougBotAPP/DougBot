@@ -563,8 +563,8 @@ export const ptBR: Words = {
     everyone: "Todo mundo no workspace",
     onlyYou: "Só você",
     you: "Você",
-    note: "Para desfazer, mude Quem pode falar na página do agente.",
-    button: "Ver quem pode falar",
+    note: "Para desfazer, mude na página do agente.",
+    button: "Abrir a página do agente",
     why: (org) =>
       `Você recebeu este e-mail porque um agente seu na ${org} pensa com o seu plano e outra pessoa mudou quem pode falar com ele.`,
     personal: {

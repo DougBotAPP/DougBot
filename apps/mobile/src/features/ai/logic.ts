@@ -239,7 +239,7 @@ export function existingRows(
  * provider's default), "Automático" too; on a computer "Automático" keeps picking its own.
  */
 export function advancedResetInput(
-  view: Pick<AgentBrain, "brain" | "onlyOwner">,
+  view: Pick<AgentBrain, "brain">,
   now: Advanced,
   autoModel: boolean,
 ): AgentBrainInput {
@@ -253,7 +253,6 @@ export function advancedResetInput(
       : {
           ...(autoModel ? {} : { effort: to.effort }),
           ...(to.speed !== now.speed ? { speed: to.speed } : {}),
-          ...(to.onlyOwner !== view.onlyOwner ? { onlyOwner: to.onlyOwner } : {}),
           ...(now.accountPinned ? { accountPinned: false } : {}),
         }),
   };

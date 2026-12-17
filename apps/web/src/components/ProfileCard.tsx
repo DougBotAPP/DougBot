@@ -1,4 +1,4 @@
-import type { Agent, AgentAudience, DmTarget } from "@dougbot/client";
+import type { Agent, DmTarget } from "@dougbot/client";
 import {
   agentWorkingIn,
   useAgentDetail,
@@ -10,21 +10,10 @@ import {
   useSendDm,
   useSetMemberRoles,
   useSettings,
-  useUpdateAgent,
 } from "@dougbot/client";
 import { type WorkPlaceNames, workDetail } from "@dougbot/client/lib/agent-work";
-import {
-  audienceLines,
-  audienceNotice,
-  audienceOf,
-  audiencePatch,
-  audienceWithMe,
-  canEditAudience,
-  canTalk,
-  modeOf,
-  seesDetails,
-} from "@dougbot/client/lib/audience";
-import { brainLine, engineOfBrain } from "@dougbot/client/lib/brain";
+import { canTalk, seesDetails } from "@dougbot/client/lib/audience";
+import { brainLine } from "@dougbot/client/lib/brain";
 import { errorText } from "@dougbot/client/lib/errors";
 import { clockHour, formatMonthYear, formatPercent, relativeTime, shortModel } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -44,7 +33,6 @@ import {
   Menu,
   Meter,
   PlanMeter,
-  Popover,
   ProviderLogo,
   RoleMark,
   Token,
@@ -53,7 +41,6 @@ import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AudienceChoice, audienceValid } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
 import { useOpensComputer } from "@/components/computer/facts";
@@ -63,7 +50,6 @@ import { NoAiChip } from "@/components/NoAi";
 import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
 import { HOVER_OPEN_MS, ProfileTrigger } from "@/components/ProfileTrigger";
-import { LetMeTalkButton, useWidenAsk } from "@/components/ReachLines";
 import { useEmojiLabels } from "@/components/Reactions";
 import { RolesPicker } from "@/components/roles/RolesPicker";
 import { colorOf, ProfileSky } from "@/components/Sky";
@@ -73,7 +59,6 @@ import { type AgentShown, agentLine, personLine, useAgentPresence, usePersonPres
 import { type MenuEntry, tidy } from "@/lib/context-menu";
 import { planMeterText, usageShown } from "@/lib/plan-usage";
 import { useToast } from "@/lib/toast";
-import { AskAccessButton } from "@/pages/agent/PublicCard";
 import { useStreams } from "@/realtime/context";
 import { useAgentMenu, usePersonMenu } from "./entity-menus";
 import "./profile-card.css";
@@ -486,7 +471,6 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const roles = useRoles(org.id).data?.roles ?? [];
   const channels = useChannels(org.id).data;
   const agentEntries = useAgentMenu();
   const openComputer = useOpenComputer();
@@ -501,7 +485,6 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
   const workingIn = useStreams((s) => agentWorkingIn(s, agent.id));
   const busy = workingIn !== null;
   const here = workingIn ? channels?.find((c) => c.id === workingIn)?.name : undefined;
-  const lines = audienceLines(agent, roles, dir.members);
   const toComputer = opensComputer
     ? () => {
         onDone();
@@ -572,37 +555,6 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
           </span>
         </div>
       )}
-      {details && (
-        <section className="mcard__section" aria-label={t("profile.audience")}>
-          <div className="mcard__label-row">
-            <span className="mcard__label">{t("profile.audience")}</span>
-            {canEditAudience(org, agent, me.user.id) && <AudienceEdit agent={agent} />}
-          </div>
-          <ul className="mcard__who">
-            {lines.map((l) =>
-              l.kind === "person" ? (
-                <li key={`p-${l.person.userId}`}>
-                  <Avatar size="xs" name={l.person.name} imageUrl={l.person.avatarUrl ?? l.person.image} />
-                  {l.person.name}
-                </li>
-              ) : l.kind === "role" ? (
-                <li key={`r-${l.role.id}`}>
-                  <RoleMark color={l.role.color} icon={l.role.icon} size={18} />
-                  {l.role.name}
-                </li>
-              ) : (
-                <li key="everyone">
-                  {l.role && <RoleMark color={l.role.color} icon={l.role.icon} size={18} />}
-                  {t("audience.summary.everyone")}
-                </li>
-              ),
-            )}
-          </ul>
-          {owner && modeOf(agent) === "people" && (
-            <span className="small muted">{t("audience.ownerAlways", { name: owner })}</span>
-          )}
-        </section>
-      )}
       <dl className="profile-card__facts">
         {shown && (
           <>
@@ -640,93 +592,9 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
       {canTalk(agent) ? (
         <MessageBox target={{ agentId: agent.id }} label={t("home.ask.label", g)} onSent={onDone} />
       ) : (
-        <>
-          <p className="small muted">{audienceNotice(t, agent, (id) => dir.memberById.get(id)?.name, dir.roleName)}</p>
-          <div className="profile-card__actions">
-            {audienceWithMe(org, agent, me.user.id) ? (
-              <LetMeTalkButton agent={agent} />
-            ) : (
-              <AskAccessButton agent={agent} />
-            )}
-          </div>
-        </>
+        <p className="small muted">{t("channel.perms.agentsDenied")}</p>
       )}
     </CardShell>
-  );
-}
-
-/**
- * "Editar" beside "Quem pode falar": the agent Settings tab's choice (roles and people), saved the same way.
- */
-function AudienceEdit({ agent }: { agent: Agent }) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const update = useUpdateAgent(org.id, agent.id);
-  const asks = useWidenAsk(agent);
-  const g = agentGrammar(agent.name);
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<AgentAudience>(() => audienceOf(agent));
-  const valid = audienceValid(draft, agent.ownerUserId);
-  return (
-    <>
-      <Popover
-        open={open}
-        onOpenChange={(o) => {
-          setOpen(o);
-          if (!o) return;
-          setDraft(audienceOf(agent));
-        }}
-        side="right"
-        align="start"
-        label={t("audience.title", g)}
-        className="mcard-audience"
-        trigger={
-          <button type="button" className="mcard__edit">
-            {t("profile.audienceEdit")}
-          </button>
-        }
-      >
-        <span className="mcard-audience__title">{t("audience.title", g)}</span>
-        <Locked when={update.isPending}>
-          <AudienceChoice
-            compact
-            value={draft}
-            onChange={setDraft}
-            ownerUserId={agent.ownerUserId}
-            agentName={agent.name}
-            idPrefix={`mcard-audience-${agent.id}`}
-            onPlan={engineOfBrain(agent.brain?.kind) !== "agent"}
-          />
-        </Locked>
-        {!valid && (
-          <span className="small mcard-audience__err" role="alert">
-            {draft.mode === "owner" ? t("audience.modeText.noOwner") : t("audience.pickSomeone")}
-          </span>
-        )}
-        <div className="mcard-audience__acts">
-          <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!valid}
-            loading={update.isPending}
-            onClick={async () => {
-              if (!(await asks.ask(draft)([]))) return;
-              update.mutate(
-                { audience: audiencePatch(draft) },
-                { onSuccess: () => setOpen(false), onError: (e) => toast.show(errorText(t, e), "error") },
-              );
-            }}
-          >
-            {t("common.save")}
-          </Button>
-        </div>
-      </Popover>
-      {asks.dialog}
-    </>
   );
 }
 

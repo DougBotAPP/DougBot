@@ -40,16 +40,11 @@ const agent = (setup: AgentSetupChecklist | null, ownerUserId: string | null = "
 
 describe("setup checklist", () => {
   test("who manages the agent sees every step; its owner the ones they may change; anyone else none", () => {
-    expect(setupSteps(agent(fresh()), { meId: "u_admin", admin: true })).toEqual(["ai", "apps", "where", "who", "how"]);
+    expect(setupSteps(agent(fresh()), { meId: "u_admin", admin: true })).toEqual(["ai", "apps", "where", "how"]);
     // Its owner edits how it works (ADR 0085 addendum of 2026-11-17): "how" too, never its apps.
-    expect(setupSteps(agent(fresh()), { meId: "u_owner", admin: false, edits: true })).toEqual([
-      "ai",
-      "where",
-      "who",
-      "how",
-    ]);
+    expect(setupSteps(agent(fresh()), { meId: "u_owner", admin: false, edits: true })).toEqual(["ai", "where", "how"]);
     // An older server says nothing of editing: "how" stays out.
-    expect(setupSteps(agent(fresh()), { meId: "u_owner", admin: false })).toEqual(["ai", "where", "who"]);
+    expect(setupSteps(agent(fresh()), { meId: "u_owner", admin: false })).toEqual(["ai", "where"]);
     expect(setupSteps(agent(fresh()), { meId: "u_other", admin: false })).toEqual([]);
     // Someone its "Who can edit" names edits it on its page: the checklist stays its owner's and its managers'.
     expect(setupSteps(agent(fresh()), { meId: "u_editor", admin: false, edits: true })).toEqual([]);
@@ -61,10 +56,10 @@ describe("setup checklist", () => {
   });
 
   test("a step is done when confirmed or when its data says so; the next is the first not done", () => {
-    const done = setupDone({ role: null, done: ["who"] }, { ai: true, apps: false, where: true });
-    expect([...done].sort()).toEqual(["ai", "where", "who"]);
-    expect(nextStep(["ai", "apps", "where", "who", "how"], done)).toBe("apps");
-    expect(nextStep(["ai", "where", "who"], done)).toBeNull();
+    const done = setupDone({ role: null, done: ["how"] }, { ai: true, apps: false, where: true });
+    expect([...done].sort()).toEqual(["ai", "how", "where"]);
+    expect(nextStep(["ai", "apps", "where", "how"], done)).toBe("apps");
+    expect(nextStep(["ai", "where"], done)).toBeNull();
   });
 
   test("the role's suggestions: its apps, its channels by name, else #general", () => {
@@ -132,9 +127,6 @@ describe("setup checklist", () => {
       suggested: "o Intercom",
       channels: null,
       firstChannel: "#suporte",
-      audience: "everyone",
-      otherOwner: null,
-      onPlan: false,
     };
     expect(setupRow(t, "ai", false, facts)).toEqual({
       title: "agentSetup.ai.todo",
@@ -148,11 +140,6 @@ describe("setup checklist", () => {
     expect(setupRow(t, "where", true, { ...facts, channels: "#suporte" }).title).toBe(
       'agentSetup.where.done {"channels":"#suporte"}',
     );
-    expect(setupRow(t, "who", false, { ...facts, onPlan: true }).title).toBe("agentSetup.who.todoPlan");
-    expect(setupRow(t, "who", true, { ...facts, audience: "owner", otherOwner: "Ana" }).title).toBe(
-      'agentSetup.who.doneOwner {"name":"Ana"}',
-    );
-    expect(setupRow(t, "who", true, { ...facts, audience: "owner" }).title).toBe("agentSetup.who.doneYou");
     expect(setupRow(t, "how", false, { ...facts, role: null }).desc).toBe("agentSetup.how.todoDescBlank");
     expect(setupRow(t, "how", true, facts)).toEqual({ title: "agentSetup.how.done", action: "agentSetup.see" });
   });
@@ -167,14 +154,9 @@ describe("setup checklist", () => {
       suggested: null,
       channels: null,
       firstChannel: null,
-      audience: "everyone",
-      otherOwner: null,
-      onPlan: false,
       personal: true,
     };
     expect(setupRow(t, "apps", false, facts).title).toBe("agentSetup.apps.todoNonePersonal");
-    expect(setupRow(t, "who", false, facts).title).toBe("agentSetup.who.todoPersonal");
-    expect(setupRow(t, "who", true, facts).title).toBe("agentSetup.who.doneEveryonePersonal");
     // The rest reads as in a team's workspace.
     expect(setupRow(t, "ai", false, facts).title).toBe("agentSetup.ai.todo");
   });
@@ -229,7 +211,7 @@ describe("the right hand's first run (ADR 0155 §6, ADR 0162)", () => {
     expect([...firstRunDone(setup, { ...none, context: true, team: true })]).toEqual(["about", "team"]);
     expect([...firstRunDone({ role: null, done: ["apps", "people"] }, none)]).toEqual(["apps", "people"]);
     // A stored step of a new agent's checklist ticks nothing here.
-    expect([...firstRunDone({ role: null, done: ["ai", "who"] }, none)]).toEqual([]);
+    expect([...firstRunDone({ role: null, done: ["ai", "how"] }, none)]).toEqual([]);
   });
 
   test("on a hold the rows wait for the plan, a skipped one stays done, and no ask shows", () => {

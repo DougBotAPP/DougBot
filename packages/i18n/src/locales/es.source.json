@@ -1319,9 +1319,6 @@
   "sidebarAgents.sort.working": {
     "value": "Working first"
   },
-  "sidebarAgents.showAll": {
-    "value": "Show agents that don't talk to me"
-  },
   "sidebarAgents.showHidden": {
     "value": "Show hidden agents ({{count}})"
   },
@@ -1366,15 +1363,6 @@
   },
   "sidebarAgents.workingIn": {
     "value": "working in #{{channel}}"
-  },
-  "sidebarAgents.talksOnly": {
-    "value": "only talks to {{name}}"
-  },
-  "sidebarAgents.talksOnlyMore": {
-    "value": {
-      "one": "only talks to {{name}} and {{count}} more",
-      "other": "only talks to {{name}} and {{count}} more"
-    }
   },
   "sidebarAgents.changeGroup": {
     "value": "Move to department"
@@ -2714,9 +2702,6 @@
   "lab.agent.none": {
     "value": "None yet"
   },
-  "lab.agent.audience": {
-    "value": "Who can talk to it"
-  },
   "lab.agent.owner": {
     "value": "Owner"
   },
@@ -3746,9 +3731,6 @@
   "places.portalRing": {
     "value": "{{pct}}% approved"
   },
-  "profile.audience": {
-    "value": "Who can talk"
-  },
   "profile.cardLabel": {
     "value": "Profile"
   },
@@ -3760,9 +3742,6 @@
   },
   "profile.messageTo": {
     "value": "Message {{name}}"
-  },
-  "profile.audienceEdit": {
-    "value": "Edit"
   },
   "profile.nowIn": {
     "value": "now, in #{{channel}}"
@@ -3815,14 +3794,11 @@
   "profile.former": {
     "value": "No longer in this workspace"
   },
-  "profile.askAccess": {
-    "value": "Ask for access"
-  },
   "profile.detailsHiddenTitle": {
     "value": "How it works"
   },
   "profile.detailsHidden": {
-    "value": "Only the people {{name}} answers, whoever can edit it, its owner and admins see its instructions, tools, memory and usage."
+    "value": "Only whoever can edit {{name}}, its owner and admins see its way of working, tools, memory and usage."
   },
   "aiAccounts.usage.almost": {
     "value": "Almost at the limit"
@@ -3911,41 +3887,6 @@
   "aiAccounts.usage.offer.connect": {
     "value": "Connect another account"
   },
-  "aiAccounts.share.switch": {
-    "value": "Answers other people"
-  },
-  "aiAccounts.share.switchAll": {
-    "value": "Answer other people"
-  },
-  "aiAccounts.share.line.off": {
-    "value": "{{name}} answers only you, on your {{plan}}."
-  },
-  "aiAccounts.share.line.on": {
-    "value": "{{name}} answers anyone who can talk to him, on your {{plan}}.",
-    "female": "{{name}} answers anyone who can talk to her, on your {{plan}}."
-  },
-  "aiAccounts.share.line.offAll": {
-    "value": "They answer only you, on your {{plan}}."
-  },
-  "aiAccounts.share.line.onAll": {
-    "value": "They answer anyone who can talk to them, on your {{plan}}."
-  },
-  "aiAccounts.share.lineOf.off": {
-    "value": "{{name}} answers only {{owner}}, on {{owner}}'s {{plan}}."
-  },
-  "aiAccounts.share.lineOf.on": {
-    "value": "{{name}} answers anyone who can talk to him, on {{owner}}'s {{plan}}.",
-    "female": "{{name}} answers anyone who can talk to her, on {{owner}}'s {{plan}}."
-  },
-  "aiAccounts.share.plan.own": {
-    "value": "{{provider}} plan"
-  },
-  "aiAccounts.share.plan.seat": {
-    "value": "{{provider}} seat"
-  },
-  "aiAccounts.share.plan.coding": {
-    "value": "{{label}} plan"
-  },
   "aiAccounts.share.terms.about": {
     "value": "the plan's terms"
   },
@@ -3957,27 +3898,6 @@
   },
   "aiAccounts.share.terms.other": {
     "value": "{{maker}} says the plan is for its subscriber only. Letting other people use yours is a gray area in {{maker}}'s terms."
-  },
-  "aiAccounts.share.savedEveryone": {
-    "value": "Now {{name}} answers other people."
-  },
-  "aiAccounts.share.savedOwner": {
-    "value": "{{name}} now answers only you."
-  },
-  "aiAccounts.share.savedOwnerOf": {
-    "value": "{{name}} now answers only {{owner}}."
-  },
-  "aiAccounts.share.backOnApi": {
-    "value": "{{name}} is back on the API and still answers only you."
-  },
-  "aiAccounts.share.letEveryone": {
-    "value": "Let {{name}} answer everyone"
-  },
-  "aiAccounts.share.letPeople": {
-    "value": "Let {{name}} answer other people"
-  },
-  "aiAccounts.share.pickPeople": {
-    "value": "{{name}} answers only the people picked, and nobody is picked yet. Pick them under Who can talk."
   },
   "aiAccounts.add.paste": {
     "value": "Paste"
@@ -15331,12 +15251,6 @@
   "rightHand.settings.budgetHelp": {
     "value": "When it reaches the limit, it stops and tells you, like any agent."
   },
-  "rightHand.settings.audience": {
-    "value": "Who can use it"
-  },
-  "rightHand.settings.audienceHelp": {
-    "value": "Outside it, a person doesn't see {{name}} in the sidebar."
-  },
   "rightHand.settings.lock": {
     "value": "{{name}} can't be archived or deleted."
   },
@@ -16366,12 +16280,6 @@
       "other": "+{{count}} channels"
     }
   },
-  "rolesPage.reach.agents": {
-    "value": {
-      "one": "+{{count}} agent",
-      "other": "+{{count}} agents"
-    }
-  },
   "rolesPage.reach.basePermissions": {
     "value": {
       "one": "{{count}} permission",
@@ -16382,12 +16290,6 @@
     "value": {
       "one": "{{count}} channel",
       "other": "{{count}} channels"
-    }
-  },
-  "rolesPage.reach.baseAgents": {
-    "value": {
-      "one": "{{count}} agent",
-      "other": "{{count}} agents"
     }
   },
   "rolesPage.reach.owner": {
@@ -16422,9 +16324,6 @@
   },
   "rolesPage.tabs.channels": {
     "value": "Channels"
-  },
-  "rolesPage.tabs.agents": {
-    "value": "Agents"
   },
   "rolesPage.tabs.people": {
     "value": "People"
@@ -16570,53 +16469,14 @@
   "rolesPage.sees.unsee": {
     "value": "Whoever is in stays. No longer seeing it:"
   },
-  "rolesPage.agents.line": {
-    "value": "People with {{name}} talk to the checked agents."
-  },
-  "rolesPage.agents.lineBase": {
-    "value": "Everyone talks to the checked agents."
-  },
-  "rolesPage.agents.hint": {
-    "value": "This is about people. What each agent does is on its page."
-  },
-  "rolesPage.agents.noTalk": {
-    "value": "People with only {{name}} don't talk to agents."
-  },
-  "rolesPage.agents.turnOnTalk": {
-    "value": "Turn on Talk to agents"
-  },
   "rolesPage.agents.search": {
     "value": "Search agents"
-  },
-  "rolesPage.agents.notYours": {
-    "value": "Only {{owner}}, who is responsible for {{name}}, or someone who edits agents changes it."
-  },
-  "rolesPage.agents.notYoursNoOwner": {
-    "value": "Only someone who edits agents changes it."
-  },
-  "rolesPage.agents.none": {
-    "value": "There are no agents yet."
   },
   "rolesPage.agents.noMatch": {
     "value": "No agent matches “{{q}}”."
   },
-  "rolesPage.talks.title": {
-    "value": "Who talks to {{name}}"
-  },
-  "rolesPage.talks.some": {
-    "value": "Only some roles and people"
-  },
-  "rolesPage.talks.ownerDesc": {
-    "value": "Whoever is responsible for {{name}}"
-  },
-  "rolesPage.talks.losing": {
-    "value": "No longer talking to {{agent}}:"
-  },
   "rolesPage.holders.agent": {
     "value": "{{name}} is an agent. Agents have no role."
-  },
-  "rolesPage.holders.seeAgents": {
-    "value": "See Agents"
   },
   "rolesPage.holders.removed": {
     "value": "{{person}} no longer has {{name}}"
@@ -22165,24 +22025,6 @@
   "connectAi.team.againMany": {
     "value": "Connect the {{n}}"
   },
-  "connectAi.team.audience.offAll": {
-    "value": "On your subscription, they answer only you."
-  },
-  "connectAi.team.audience.onAll": {
-    "value": "They answer anyone who can talk to them."
-  },
-  "connectAi.team.audience.off": {
-    "value": "On your subscription, {{name}} answers only you."
-  },
-  "connectAi.team.audience.on": {
-    "value": "{{name}} answers anyone who can talk to them."
-  },
-  "connectAi.team.audience.share": {
-    "value": "Open to the team"
-  },
-  "connectAi.team.audience.unshare": {
-    "value": "Only me"
-  },
   "connectAi.billing": {
     "value": "A plan signs in on the workspace's computer, and the computer comes with an active agentes.chat plan."
   },
@@ -23463,8 +23305,8 @@
     "value": "in this conversation"
   },
   "reach.blocked": {
-    "value": "Couldn't call <b>{{name}}</b>: only the people who look after him can",
-    "female": "Couldn't call <b>{{name}}</b>: only the people who look after her can"
+    "value": "Couldn't call <b>{{name}}</b>",
+    "female": "Couldn't call <b>{{name}}</b>"
   },
   "reach.routineRead": {
     "value": "Couldn't call <b>{{name}}</b>: this routine only looks and tells"
@@ -23483,36 +23325,6 @@
   },
   "reach.added": {
     "value": "{{name}} joined the channel."
-  },
-  "reach.allow": {
-    "value": "Let {{person}} talk to him",
-    "female": "Let {{person}} talk to her"
-  },
-  "reach.allowed": {
-    "value": "Done: {{person}} can now talk to {{name}}."
-  },
-  "reach.allowMe": {
-    "value": "Let me talk to him",
-    "female": "Let me talk to her"
-  },
-  "reach.allowedMe": {
-    "value": "Done: you can now talk to {{name}}."
-  },
-  "reach.mailLossTitle": {
-    "value": "Remove mailbox access?"
-  },
-  "reach.mailLoss": {
-    "value": "{{name}} has access to the mailbox of {{owners}}. With more people talking to him, they could reach those emails through him, so that access is removed. Whoever connected the mailbox can give it again.",
-    "female": "{{name}} has access to the mailbox of {{owners}}. With more people talking to her, they could reach those emails through her, so that access is removed. Whoever connected the mailbox can give it again."
-  },
-  "reach.planTitle": {
-    "value": "Use {{owner}}'s plan?"
-  },
-  "reach.planOpen": {
-    "value": "Conversations with {{name}} will use {{owner}}'s {{plan}} plan and its limits. {{owner}} will get an email about it."
-  },
-  "reach.plansTitle": {
-    "value": "Use the plans of {{owners}}?"
   },
   "teamChecks.group": {
     "value": "What the agent didn't repeat"
@@ -26881,9 +26693,6 @@
   "aiCockpit.assignment.replaceChat": {
     "value": "This account will replace the chat AI for the selected agents."
   },
-  "aiCockpit.assignment.privatePlan": {
-    "value": "When switching from an API key to a plan, an agent starts replying only to you."
-  },
   "aiCockpit.assignment.notNow": {
     "value": "Not now"
   },
@@ -27360,12 +27169,6 @@
   "agentPage.work.saved.brainMoved": {
     "value": "{{name}} now works on {{computer}} and thinks with {{brain}}."
   },
-  "agentPage.work.saved.brainOwner": {
-    "value": "{{name}} now thinks with {{brain}} and answers only {{owner}}."
-  },
-  "agentPage.work.saved.brainMovedOwner": {
-    "value": "{{name}} now works on {{computer}}, thinks with {{brain}} and answers only {{owner}}."
-  },
   "agentPage.work.saved.account": {
     "value": "{{name}} now uses the {{account}} account."
   },
@@ -27576,9 +27379,6 @@
   "agentPage.work.brain.advanced.title": {
     "value": "Advanced settings"
   },
-  "agentPage.work.brain.advanced.answers": {
-    "value": "Who it answers"
-  },
   "agentPage.work.brain.advanced.defaults": {
     "value": "Back to defaults"
   },
@@ -27589,16 +27389,16 @@
     "value": "Effort and context window"
   },
   "agentPage.work.brain.advanced.contents.auto": {
-    "value": "Context window and who it answers"
+    "value": "Context window"
   },
   "agentPage.work.brain.advanced.contents.fixed": {
-    "value": "Effort, context window and who it answers"
+    "value": "Effort and context window"
   },
   "agentPage.work.brain.advanced.contents.autoSpeed": {
-    "value": "Speed, context window and who it answers"
+    "value": "Speed and context window"
   },
   "agentPage.work.brain.advanced.contents.fixedSpeed": {
-    "value": "Effort, speed, context window and who it answers"
+    "value": "Effort, speed and context window"
   },
   "agentPage.work.brain.advanced.allDefault": {
     "value": "All defaults"
@@ -27611,9 +27411,6 @@
   },
   "agentPage.work.brain.advanced.context": {
     "value": "Context: {{size}}"
-  },
-  "agentPage.work.brain.advanced.sharing": {
-    "value": "Answers other people"
   },
   "agentPage.work.brain.copy.row": {
     "value": "Use on other agents"
@@ -28258,9 +28055,6 @@
   "agentPage.fields.owner": {
     "value": "Owner"
   },
-  "agentPage.fields.audience": {
-    "value": "Who can talk"
-  },
   "agentPage.fields.editors": {
     "value": "Who can edit"
   },
@@ -28355,13 +28149,13 @@
     "value": "You see how {{name}} works. Who edits: {{owner}} (owner) and the people who run this space."
   },
   "agentPage.readOnly.owner": {
-    "value": "You own {{name}}: you change the instructions, role, skills, look, who can talk or edit, the channels and the computer. The rest, only admins."
+    "value": "You own {{name}}: you change the instructions, role, skills, look, who can edit, the channels and the computer. The rest, only admins."
   },
   "agentPage.readOnly.ownerKeeper": {
-    "value": "You own {{name}}: you change the instructions, role, skills, look, who can talk or edit, the group conversations and the computer. The rest, only {{keeper}}."
+    "value": "You own {{name}}: you change the instructions, role, skills, look, who can edit, the group conversations and the computer. The rest, only {{keeper}}."
   },
   "agentPage.readOnly.ownerPersonal": {
-    "value": "You own {{name}}: you change the instructions, role, skills, look, who can talk or edit, the group conversations and the computer. The rest, only the people who run this space."
+    "value": "You own {{name}}: you change the instructions, role, skills, look, who can edit, the group conversations and the computer. The rest, only the people who run this space."
   },
   "agentPage.readOnly.ownerAccess": {
     "value": "Only admins give or take away access and repositories."
@@ -29063,9 +28857,6 @@
   },
   "agentPage.settings.owner": {
     "value": "Owner"
-  },
-  "agentPage.settings.audience": {
-    "value": "Who can talk"
   },
   "agentPage.settings.editors": {
     "value": "Who can edit"
@@ -29826,57 +29617,6 @@
       "one": "Join {{count}} channel",
       "other": "Join {{count}} channels"
     }
-  },
-  "agentSetup.who.todo": {
-    "value": "Talk to everyone at {{org}}"
-  },
-  "agentSetup.who.todoPersonal": {
-    "value": "Talk to everyone here"
-  },
-  "agentSetup.who.todoDesc": {
-    "value": "Anyone can call me."
-  },
-  "agentSetup.who.todoPlan": {
-    "value": "Talk only to you"
-  },
-  "agentSetup.who.todoPlanDesc": {
-    "value": "Your plan is personal."
-  },
-  "agentSetup.who.doneEveryone": {
-    "value": "I talk to everyone at {{org}}"
-  },
-  "agentSetup.who.doneEveryonePersonal": {
-    "value": "I talk to everyone here"
-  },
-  "agentSetup.who.doneYou": {
-    "value": "I talk only to you"
-  },
-  "agentSetup.who.doneOwner": {
-    "value": "I talk only to {{name}}"
-  },
-  "agentSetup.who.donePeople": {
-    "value": "I talk to the people you picked"
-  },
-  "agentSetup.who.title": {
-    "value": "Who talks to {{name}}"
-  },
-  "agentSetup.who.people": {
-    "value": "People and roles"
-  },
-  "agentSetup.who.add": {
-    "value": "Choose people"
-  },
-  "agentSetup.who.addMore": {
-    "value": "Add someone else"
-  },
-  "agentSetup.who.you": {
-    "value": "you"
-  },
-  "agentSetup.who.youCap": {
-    "value": "You"
-  },
-  "agentSetup.who.ownerHelp": {
-    "value": "Gets its approval requests and alerts."
   },
   "agentSetup.how.todo": {
     "value": "See how I work"
@@ -30742,10 +30482,6 @@
   "newAgent.plansHelp": {
     "value": "Claude Code or Codex with the subscription of whoever connected the computer. No key needed."
   },
-  "newAgent.planOnlyOwner": {
-    "value": "On a plan, {{name}} starts answering only {{owner}}. On {{name}}'s page, {{owner}} can choose whether he answers other people.",
-    "female": "On a plan, {{name}} starts answering only {{owner}}. On {{name}}'s page, {{owner}} can choose whether she answers other people."
-  },
   "newAgent.partly": {
     "value": "{{name}} is ready, but part of what you chose wasn't saved. {{reason}}"
   },
@@ -31402,12 +31138,6 @@
   },
   "members.column.find": {
     "value": "Find people and agents"
-  },
-  "members.agentsOnlyYou": {
-    "value": "Your agents answer only you."
-  },
-  "members.agentsOnlyYouHint": {
-    "value": "On a plan, you can let each one answer other people on its page."
   },
   "members.filters": {
     "value": "Filter people"
@@ -32158,7 +31888,7 @@
     "value": "Agents"
   },
   "invites.agentsHint": {
-    "value": "Who the person works with. They sit at the top of their list. A restricted agent starts answering them."
+    "value": "Who the person works with. They sit at the top of their list."
   },
   "invites.addChannel": {
     "value": "Add a channel…"
@@ -32202,35 +31932,8 @@
   "invites.agent.byRole": {
     "value": "Through the {{role}} role"
   },
-  "invites.agent.opens": {
-    "value": "Restricted · you let them in"
-  },
-  "invites.agent.locked": {
-    "value": "Restricted · only {{name}} lets people in"
-  },
-  "invites.agent.lockedNoOwner": {
-    "value": "Restricted · only admins let people in"
-  },
-  "invites.agent.mailbox": {
-    "value": "Reads {{names}}'s email"
-  },
-  "invites.agent.mailboxHint": {
-    "value": "Opening it to more people takes that access away. Decide on the agent's page."
-  },
-  "invites.agent.plan": {
-    "value": "Only answers {{name}}"
-  },
-  "invites.agent.planMine": {
-    "value": "Only answers you"
-  },
   "invites.agent.rightHand": {
     "value": "Everyone has {{name}}"
-  },
-  "invites.opens": {
-    "value": {
-      "one": "{{names}} starts answering whoever joins through this invitation.",
-      "other": "{{names}} start answering whoever joins through this invitation."
-    }
   },
   "invites.noTalk": {
     "value": "With this role, the person doesn't talk to agents."
@@ -36540,10 +36243,6 @@
   "routines.usage.cost": {
     "value": "{{cost}} on the API"
   },
-  "routines.reachWarning.blocked": {
-    "value": "This routine won't be able to call <b>{{name}}</b>: only the people who look after him can. The rest of the routine runs as usual.",
-    "female": "This routine won't be able to call <b>{{name}}</b>: only the people who look after her can. The rest of the routine runs as usual."
-  },
   "routines.report.always": {
     "value": "Every time"
   },
@@ -38459,37 +38158,6 @@
   "jev.consent.unavailable": {
     "value": "This isn't available here."
   },
-  "audience.section": {
-    "value": "Who can talk"
-  },
-  "audience.title": {
-    "value": "Who can talk to {{name}}"
-  },
-  "audience.notListed": {
-    "value": "People not on the list get no reply."
-  },
-  "audience.agentsToo": {
-    "value": "This covers agents too."
-  },
-  "audience.peopleOnly": {
-    "value": "This covers people only."
-  },
-  "audience.consultable": {
-    "value": "Other agents can consult {{name}}"
-  },
-  "audience.consultableHint": {
-    "value": "For people not on the list, he answers only the agent that asked, never them directly. Sensitive actions still need approval from the people who look after him.",
-    "female": "For people not on the list, she answers only the agent that asked, never them directly. Sensitive actions still need approval from the people who look after her."
-  },
-  "audience.agents.consulted": {
-    "value": "This covers people only. Other agents can still consult {{name}} for anyone not on the list."
-  },
-  "audience.agents.blocked": {
-    "value": "This covers agents too. No other agent can reach {{name}} for anyone not on the list."
-  },
-  "audience.agents.plan": {
-    "value": "This covers agents too. {{name}} uses its owner's AI plan, which serves only its owner, so no other agent can reach {{name}} for anyone not on the list."
-  },
   "audience.mode.everyone": {
     "value": "Everyone in the workspace"
   },
@@ -38499,38 +38167,11 @@
   "audience.mode.owner": {
     "value": "Only the owner"
   },
-  "audience.mode.everyonePersonal": {
-    "value": "Everyone here"
-  },
-  "audience.mode.peoplePersonal": {
-    "value": "Only some people"
-  },
-  "audience.modeText.everyone": {
-    "value": "Anyone in the workspace can call {{name}}."
-  },
-  "audience.modeText.people": {
-    "value": "Pick the people and roles that can talk to {{name}}."
-  },
-  "audience.modeText.owner": {
-    "value": "Only {{owner}} talks to {{name}}. Lists show {{name}} only to {{owner}}, admins and whoever can edit."
-  },
-  "audience.modeText.noOwner": {
-    "value": "Set an owner to use this option."
-  },
-  "audience.modeText.everyonePersonal": {
-    "value": "Anyone here can call {{name}}."
-  },
-  "audience.modeText.peoplePersonal": {
-    "value": "Pick the people who can talk to {{name}}."
-  },
   "audience.people": {
     "value": "People"
   },
   "audience.roles": {
     "value": "Roles"
-  },
-  "audience.rolesHint": {
-    "value": "Anyone with the role can talk, including whoever gets it later."
   },
   "audience.roleMembers": {
     "value": {
@@ -38562,33 +38203,6 @@
   "audience.noMatchPeople": {
     "value": "Nobody with that name."
   },
-  "audience.pickSomeone": {
-    "value": "Pick at least one person or role."
-  },
-  "audience.chip.owner": {
-    "value": "Personal"
-  },
-  "audience.chip.people": {
-    "value": "Restricted"
-  },
-  "audience.chip.ownerPersonal": {
-    "value": "Only you"
-  },
-  "audience.summary.everyone": {
-    "value": "Everyone in the workspace"
-  },
-  "audience.summary.everyonePersonal": {
-    "value": "Everyone here"
-  },
-  "audience.summary.owner": {
-    "value": "Only {{name}}"
-  },
-  "audience.summary.nobody": {
-    "value": "No one for now"
-  },
-  "audience.summary.someone": {
-    "value": "Some people"
-  },
   "audience.summary.people": {
     "value": "{{names}}"
   },
@@ -38600,15 +38214,6 @@
       "one": "{{names}} and {{count}} more person",
       "other": "{{names}} and {{count}} more people"
     }
-  },
-  "audience.notice.only": {
-    "value": "{{name}} only replies to {{names}}."
-  },
-  "audience.notice.some": {
-    "value": "{{name}} only replies to some people."
-  },
-  "audience.notice.nobody": {
-    "value": "{{name}} isn't replying to anyone right now."
   },
   "editors.section": {
     "value": "Who can edit"
@@ -48894,7 +48499,7 @@
     "value": "Only the agent's owner or an admin can do this."
   },
   "errors.agent.detailsHidden": {
-    "value": "Only who talks to {{agentName}} sees how it works."
+    "value": "Only who looks after {{agentName}} sees how it works."
   },
   "errors.agent.brainNotAllowed": {
     "value": "Only an admin or the agent's owner chooses its AI."

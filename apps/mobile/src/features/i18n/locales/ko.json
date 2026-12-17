@@ -840,8 +840,7 @@
     "reason": {
       "no_computer": "연결된 컴퓨터가 필요해요",
       "exec_off": "컴퓨터에서 명령 실행을 허용하지 않아요",
-      "runner_outdated": "컴퓨터 업데이트가 필요해요",
-      "not_in_audience": "나와 함께 일하지 않아요"
+      "runner_outdated": "컴퓨터 업데이트가 필요해요"
     }
   },
   "mission": {
@@ -1037,7 +1036,6 @@
     "talk": "채팅",
     "task": "작업",
     "owner": "소유자: {{name}}",
-    "cantTalk": "이 에이전트는 나와 함께 일하지 않아요.",
     "now": "지금",
     "freeHint": "필요할 때 불러 주세요",
     "does": "하는 일",
@@ -2641,8 +2639,6 @@
     "taskNoAi": "{{name}}에게 아직 AI가 없어요. AI가 연결될 때까지 작업이 기다려요.",
     "connect": "AI 연결",
     "moveHere": "여기로 옮기기",
-    "audience": "답할 대상",
-    "audience_female": "답할 대상",
     "another": "다른 AI",
     "question": "{{name}}은(는) 어떤 AI로 생각할까요?",
     "questionAny": "에이전트는 어떤 AI로 생각할까요?",
@@ -2722,7 +2718,6 @@
     "reach": {
       "permissions_other": "권한 {{count}}개",
       "channels_other": "채널 {{count}}개",
-      "agents_other": "에이전트 {{count}}개",
       "more": "+{{what}}",
       "all": "모든 것을 할 수 있음",
       "owner": "항상 모든 것을 할 수 있음",
@@ -2731,8 +2726,7 @@
     },
     "tabs": {
       "permissions": "권한",
-      "channels": "채널",
-      "agents": "에이전트"
+      "channels": "채널"
     },
     "addOwners": "소유자 추가",
     "icons": {
@@ -2822,21 +2816,6 @@
       "invited": "추가된 사람만",
       "invitedSub": "새로운 사람은 볼 수 없어요. 지금 있는 사람은 그대로예요.",
       "unsee": "지금 있는 사람은 그대로예요. 더 이상 볼 수 없는 사람: {{names}}."
-    },
-    "agents": {
-      "header": "{{name}} 역할을 가진 사람이 대화하는 에이전트",
-      "headerBase": "모든 사람이 대화하는 에이전트",
-      "hint": "사람에 관한 설정이에요. 각 에이전트가 하는 일은 그 에이전트의 페이지에 있어요.",
-      "everyone": "모든 사람이 대화해요",
-      "gate": "{{name}} 역할만 가진 사람은 에이전트와 대화하지 않아요.",
-      "gateOn": "에이전트와 대화 켜기",
-      "locked": "{{name}} 담당자인 {{owner}} 님이나 에이전트를 편집하는 사람만 바꿀 수 있어요.",
-      "locked_female": "{{name}} 담당자인 {{owner}} 님이나 에이전트를 편집하는 사람만 바꿀 수 있어요.",
-      "lockedNoOwner": "에이전트를 편집하는 사람만 바꿀 수 있어요.",
-      "none": "아직 에이전트가 없어요.",
-      "some": "일부 역할과 사람만",
-      "addPerson": "사람 추가",
-      "losing": "{{agent}}와(과) 더 이상 대화할 수 없는 사람: {{names}}."
     },
     "people": {
       "removed": "{{person}} 님은 이제 {{name}} 역할이 없어요",

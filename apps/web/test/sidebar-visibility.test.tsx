@@ -23,14 +23,14 @@ const as = (role: "owner" | "member", state = seedState()) => {
   return state;
 };
 /**
- * Acme where Ada answers only João, her owner, and is Integrations' only agent; #eng sits in Engenharia, and
+ * Acme where I can't call Ada (the server's `canTalk`), and she is Integrations' only agent; #eng sits in Engenharia, and
  * Diretoria holds only private channels I'm not in (the server leaves them out of my list). I am Walter, with a DM
  * with each agent (Atlas's the latest).
  */
 function acme(role: "owner" | "member") {
   const state = as(role);
   const ada = state.agents.find((a) => a.id === ADA_ID);
-  if (ada) ada.audience = { mode: "owner", userIds: [] };
+  if (ada) ada.canTalk = false;
   state.agentGroups = [{ id: INTEGRATIONS, name: "Integrations", agentIds: [ADA_ID] }];
   state.channelCategories = [
     { id: ENGINEERING, name: "Engenharia", position: 0 },
@@ -108,22 +108,10 @@ describe("what a member's sidebar lists", () => {
     expect(picker.textContent).not.toContain("Ada");
   });
 
-  test("owners and admins see every category, and the agents that talk to them until they show the rest", async () => {
+  test("owners and admins see every category, and the agents they can call", async () => {
     await go(acme("owner"));
     expect(sections()).toEqual(["Time", "Grupos", "Engenharia", "Diretoria"]);
     expect(agentRows()).toEqual(["Atlas"]);
-    cleanup();
-    const state = acme("owner");
-    state.sidebarView = { agentSort: "arranged", showAllAgents: true, pins: null };
-    await go(state);
-    expect(sections()).toEqual(["Time", "Integrations", "Grupos", "Engenharia", "Diretoria"]);
-    expect(agentRows()).toEqual(["Atlas", "Ada"]);
-    // The lock explains itself: the line under the name says who it talks to.
-    const ada = within(nav()).getByRole("link", { name: /^Ada/ });
-    expect(within(ada).getByRole("img", { name: "Pessoal" })).toBeTruthy();
-    expect(ada.querySelector(".sidebar__item-role")?.textContent).toBe("só fala com João");
-    // Who it talks to is words, not the role's tag.
-    expect(ada.querySelector(".sidebar__item-role")?.classList.contains("ac-tag")).toBe(false);
   });
 });
 
@@ -181,12 +169,12 @@ describe("bringing agents from another app, where agents are made", () => {
 });
 
 describe("an agent's row", () => {
-  test("the role on its own line under the name, and the lock alone at the row's end", async () => {
+  test("the role on its own line under the name, and nothing at the row's end", async () => {
     const state = acme("owner");
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) Object.assign(ada, { role: "Assistente de e-mails e agenda da diretoria", ownerUserId: "u-walter" });
-    // Ada answers Walter and João; pinned or not, the role line is the same.
-    if (ada) ada.audience = { mode: "people", userIds: ["u-joao"] };
+    // Pinned or not, the role line is the same.
+    if (ada) ada.canTalk = true;
     state.sidebarView = {
       agentSort: "arranged",
       showAllAgents: false,
@@ -200,9 +188,7 @@ describe("an agent's row", () => {
       ["sidebar__item-label ac-captop", "Ada"],
       ["sidebar__item-role ac-tag", "Assistente de e-mails e agenda da diretoria"],
     ]);
-    // Nothing at the row's end shares the name's line with the role: only the lock.
-    const end = row?.querySelector(":scope > .sidebar__item-meta");
-    expect(end?.textContent).toBe("");
-    expect(end?.querySelector(".sidebar__lock")).not.toBeNull();
+    // No mark of whom it answers: the whole team.
+    expect(row?.querySelector(".sidebar__lock")).toBeNull();
   });
 });

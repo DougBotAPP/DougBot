@@ -445,7 +445,7 @@ export const EMAIL_SAMPLES: Record<string, EmailTemplate> = {
     plan: "Claude",
     was: { mode: "people", names: ["Design", "Bia Lima"] },
     now: { mode: "everyone", names: [] },
-    url: `${APP}/org/${ORG}/agents/${ORG}?tab=settings&sec=audience`,
+    url: `${APP}/org/${ORG}/agents/${ORG}`,
   },
   /** An admin gave an agent a teammate's Claude plan (`use_others_plans`). */
   "plan_lent.pt-BR": {

@@ -811,7 +811,8 @@ export function NewMissionForm({
   const create = useCreateMission(orgId);
   const [goal, setGoal] = useState(initialGoal);
   const [picked, setPicked] = useState<string | null>(null);
-  const list = eligible.data ?? [];
+  // With roles that call no agent there is nobody to pick, as on the web (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+  const list = (eligible.data ?? []).filter((a) => a.reason !== "not_in_audience");
   const usable = list.filter((a) => a.eligible !== false);
   const agentId =
     picked ??

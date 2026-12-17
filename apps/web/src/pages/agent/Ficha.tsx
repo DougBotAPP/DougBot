@@ -1,6 +1,6 @@
 import type { Agent, Routine } from "@dougbot/client";
 import { useAgentDetail, useAgentSkills, useRoutines, useUpdateAgent, useUsage } from "@dougbot/client";
-import { audienceSummary, editorsMode, editorsOf, editorsSummary, modeOf } from "@dougbot/client/lib/audience";
+import { editorsMode, editorsOf, editorsSummary } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatMonth, formatPercent, formatUsd, whenAt } from "@dougbot/client/lib/format";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -36,11 +36,11 @@ import { AgentAsksLine, agentConnectorTools } from "./AgentTools";
 import { ComputerNow } from "./ComputerNow";
 import { useAgentEdit } from "./context";
 import { useRepoSuffix } from "./Repos";
-import { AudienceEditor, BudgetEditor, ChannelsEditor, EditorsEditor, OwnerEditor } from "./SettingsTab";
+import { BudgetEditor, ChannelsEditor, EditorsEditor, OwnerEditor } from "./SettingsTab";
 import { Cell, WorkCard } from "./Work";
 
 /** The fact sheet's own dialogs; who thinks, where it works and the browser open the page's (`openWork`). */
-type FichaDialog = "access" | "usage" | "budget" | "owner" | "audience" | "editors" | "channels" | "routines";
+type FichaDialog = "access" | "usage" | "budget" | "owner" | "editors" | "channels" | "routines";
 
 /** How many of what it may use the row names before "and N more". */
 const USES_NAMED = 2;
@@ -85,10 +85,8 @@ export function Ficha() {
     : t("agentPage.numbers.budget", { percent: formatPercent(locale, used) });
 
   const owner = agent.ownerUserId ? dir.memberById.get(agent.ownerUserId) : undefined;
-  // Alone in a personal workspace, being its owner and who talks to it say nothing new while they hold what they hold
-  // there (the person's, everyone or only them): Settings keeps both, and a list of people always shows (ADR 0159).
+  // Alone in a personal workspace, being its owner says nothing new: Settings keeps it (ADR 0159).
   const ownerShown = !(solo && agent.ownerUserId === me.user.id);
-  const audienceShown = !solo || modeOf(agent) === "people";
   // Who edits how it works (ADR 0085 addendum of 2026-11-17), the same way: alone, only once it names someone. Nobody
   // edits how the right hand works (ADR 0137).
   const editorsShown = !isRightHand(agent) && (!solo || editorsMode(editorsOf(agent)) === "people");
@@ -204,17 +202,6 @@ export function Ficha() {
               onOpen={() => setOpen("owner")}
             />
           )}
-          {audienceShown && (
-            <Cell
-              row
-              icon={<Icon name="message" size={16} />}
-              label={t("audience.section")}
-              value={audienceSummary(t, agent, (id) => dir.memberById.get(id)?.name, dir.roleName, org)}
-              open={shownOpen === "audience"}
-              openLabel={t("audience.section")}
-              onOpen={() => setOpen("audience")}
-            />
-          )}
           {editorsShown && (
             <Cell
               row
@@ -284,17 +271,9 @@ export function Ficha() {
         title={t("newAgent.owner")}
         fields={["owner"]}
         // Choosing an owner who was in the lists takes them out of them (OwnerEditor): Cancel puts them all back.
-        reverts={["owner", "audience", "editors"]}
+        reverts={["owner", "editors"]}
       >
         <OwnerEditor />
-      </EditDialog>
-      <EditDialog
-        open={open === "audience"}
-        onClose={() => setOpen(null)}
-        title={t("audience.title", g)}
-        fields={["audience"]}
-      >
-        <AudienceEditor layout="rows" />
       </EditDialog>
       {/* Who edits it: the kit's shared access dialog, saved at once, for its owner and who manages it; the rest read
           the line (ADR 0085 addendum of 2026-11-17). */}

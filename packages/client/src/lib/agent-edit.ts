@@ -49,13 +49,7 @@ export {
 export const PERSONAL_AGENT_TABS = ["overview", "instructions", "memory", "access", "settings", "advanced"] as const;
 
 /** Configurações' sections that a personal workspace shows in Advanced. */
-export const ADVANCED_SECTIONS: readonly AgentSection[] = [
-  "owner",
-  "editors",
-  "channels",
-  "computer",
-  "danger",
-];
+export const ADVANCED_SECTIONS: readonly AgentSection[] = ["owner", "editors", "channels", "computer", "danger"];
 
 /** The tab that shows for an address: a personal workspace's advanced sections in Advanced; a team's has no Advanced. */
 export function shownAgentTab(tab: AgentTab, sec: AgentSection | undefined, personal: boolean): AgentTab {

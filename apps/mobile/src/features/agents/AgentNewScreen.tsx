@@ -8,7 +8,7 @@ import {
   takenHandles,
 } from "@dougbot/client/lib/new-agent";
 import { can } from "@dougbot/client/lib/permissions";
-import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
+import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -114,14 +114,12 @@ export function AgentNewScreen({ channel }: { channel?: string | undefined }) {
     if (!ready) return;
     setCreating(true);
     try {
-      const personal = isPersonal(org);
       const created = await api.agents.create(orgId, {
         name: trimmedName,
         handle,
         ...(role.trim() ? { role: role.trim() } : {}),
         ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
         ...(meId ? { ownerUserId: meId } : {}),
-        audience: { mode: personal ? "owner" : "everyone", userIds: [], roleIds: [], consultable: true },
         appearance: look,
       });
       if (channel) {

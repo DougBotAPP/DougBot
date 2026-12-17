@@ -87,8 +87,6 @@ function withSupport(state = seedState()) {
     name: "Max",
     handle: "max",
     role: "Atendimento",
-    audienceMode: "people",
-    audience: { mode: "people", userIds: [], roleIds: [SUPORTE] },
   });
   return withRightHand(state);
 }
@@ -129,6 +127,15 @@ async function openFrom(trigger: HTMLElement) {
   trigger.focus();
   await act(async () => fireEvent.keyDown(trigger, { key: "Enter" }));
 }
+/** Picks an agent in Agentes. */
+async function pickAgent(name: RegExp) {
+  const agents = within(dialog()).getByRole("combobox", { name: "Agentes" });
+  await key(agents, "ArrowDown");
+  await settle(4);
+  await click(within(screen().getByRole("listbox", { name: "Agentes" })).getByRole("option", { name }));
+  await key(agents, "Escape");
+}
+
 /** Ticks cargos in the dialog's Cargo menu, then closes it. */
 async function pickRoles(...names: string[]) {
   await openFrom(within(dialog()).getByRole("button", { name: /^Cargo/ }));
@@ -219,9 +226,7 @@ describe("the invite dialog, one screen", () => {
       "O que a pessoa pode fazer. Cargos somam ao que Todos podem. Vale só para pessoas.",
     );
     expect(hintOf("Canais", invite).text).toBe("Onde a pessoa já entra. Os canais do cargo vêm marcados.");
-    expect(hintOf("Agentes", invite).text).toBe(
-      "Com quem a pessoa trabalha. Ficam no topo da lista dela. Um agente restrito passa a responder a ela.",
-    );
+    expect(hintOf("Agentes", invite).text).toBe("Com quem a pessoa trabalha. Ficam no topo da lista dela.");
     // Todos' "Membro" with no cargo; #general and Doug stay, each saying why.
     expect(within(invite).getByRole("button", { name: /^Cargo/ }).textContent).toBe("Membro");
     expect(tokensOf("invite-channels")).toEqual(["general"]);
@@ -235,15 +240,17 @@ describe("the invite dialog, one screen", () => {
     expect(document.activeElement === within(invite).getByLabelText("Para")).toBe(true);
   });
 
-  test("a cargo brings its channels and agents, taken out stays out; the send carries them and closes on a toast", async () => {
+  test("a cargo brings its channels, and an agent added by hand taken out stays out; the send carries them and closes on a toast", async () => {
     const { state } = await members(withSupport());
     await openInvite();
     await address("marina@example.com");
     expect(within(dialog()).getByRole("button", { name: "Convidar 1 pessoa" })).toBeTruthy();
     await pickRoles("Suporte");
     expect(within(dialog()).getByRole("button", { name: /^Cargo/ }).textContent).toBe("Suporte");
-    // Its channel and its agent come in, fading in, each saying where it came from.
+    // Its channel comes in, fading in, saying where it came from; no agent does: they all answer the whole team.
     expect(tokensOf("invite-channels")).toEqual(["general", "suporte"]);
+    expect(tokensOf("invite-agents")).toEqual(["Doug"]);
+    await pickAgent(/^Max/);
     expect(tokensOf("invite-agents")).toEqual(["Doug", "Max"]);
     const suporte = within(dialog()).getByText("suporte").closest(".ac-token") as HTMLElement;
     expect(suporte.hasAttribute("data-fresh")).toBe(true);
@@ -294,17 +301,8 @@ describe("the invite dialog, one screen", () => {
     expect(invite.querySelector("#invite-to-line")?.textContent).toBe("Quem já está ou já foi convidado fica de fora.");
   });
 
-  test("agents: each one says whether it can go and why; a restricted one you open starts answering the person", async () => {
-    const state = withSupport();
-    const atlas = state.agents.find((a) => a.id === ATLAS_ID) as Agent;
-    Object.assign(atlas, { audienceMode: "people", audience: { mode: "people", userIds: [], roleIds: [] } });
-    // Ada reads João's mailbox: opening her to someone new would take it.
-    const ada = state.agents.find((a) => a.id === ADA_ID) as Agent;
-    Object.assign(ada, { audienceMode: "people", audience: { mode: "people", userIds: [], roleIds: [] } });
-    state.mailLoss = {
-      [ADA_ID]: [{ accountId: "mb-1", address: "joao@acme.com.br", ownerUserId: "u-joao", ownerName: "João" }],
-    };
-    const { router } = await members(state);
+  test("agents: one plain list, since each answers whoever joins; the right hand alone says everyone has it", async () => {
+    await members(withSupport());
     await openInvite();
     const field = within(dialog()).getByRole("combobox", { name: "Agentes" });
     await key(field, "ArrowDown");
@@ -313,17 +311,11 @@ describe("the invite dialog, one screen", () => {
     const row = (name: string) => within(list).getByRole("option", { name: new RegExp(`^${name}`) });
     expect(row("Doug").getAttribute("aria-disabled")).toBe("true");
     expect(row("Doug").textContent).toContain("Todo mundo tem o Doug");
-    expect(row("Atlas").textContent).toContain("Restrito · você libera");
-    expect(row("Max").textContent).toContain("Restrito · você libera");
-    expect(row("Ada").textContent).toContain("Lê o e-mail de João");
+    for (const name of ["Atlas", "Max", "Ada"]) expect(row(name).getAttribute("aria-disabled")).not.toBe("true");
+    expect(list.textContent).not.toMatch(/Restrito|libera|Lê o e-mail/);
     await click(row("Atlas"));
     expect(tokensOf("invite-agents")).toEqual(["Doug", "Atlas"]);
-    expect(dialog().textContent).toContain("Atlas passa a responder a quem entrar por este convite.");
-    // A mailbox is never taken unasked: Ada's row opens her page, where that is decided.
-    await click(row("Ada"));
-    await settle(4);
-    expect(screen().queryByRole("dialog", { name: "Convidar para a Acme" })).toBeNull();
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
+    expect(dialog().textContent).not.toContain("passa a responder");
   });
 
   test("with a cargo, Max goes by it; a cargo that can't talk to agents leaves the field off and says so", async () => {
@@ -385,7 +377,7 @@ describe("the invite dialog, one screen", () => {
     await members(state);
     await openInvite();
     await address("nova@example.com");
-    await pickRoles("Suporte");
+    await pickAgent(/^Max/);
     await click(within(dialog()).getByRole("button", { name: "Convidar 1 pessoa" }));
     await settle(6);
     expect(dialog().textContent).toContain("Um dos agentes saiu do time. Tire o marcado para enviar.");
@@ -465,7 +457,7 @@ describe("the invite dialog, one screen", () => {
     await settle(6);
     expect(state.calls.filter((c) => c.method === "invites.createLink").at(-1)?.args).toEqual([
       ORG_ID,
-      { roleIds: [SUPORTE], channelIds: [SUPORTE_CH], agentIds: [MAX_ID], expiresIn: "30d", maxUses: null },
+      { roleIds: [SUPORTE], channelIds: [SUPORTE_CH], agentIds: [], expiresIn: "30d", maxUses: null },
     ]);
     expect(field().value).toBe("http://localhost:3000/invite/link-2");
     const writes = await withClipboard(() => click(within(dialog()).getByRole("button", { name: "Copiar link" })));
