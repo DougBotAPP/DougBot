@@ -400,5 +400,176 @@
   },
   "auth.where.findQr": {
     "value": "Where's the QR code?"
+  },
+  "appLock.title": {
+    "value": "App lock"
+  },
+  "appLock.biometric.faceId": {
+    "value": "Face ID"
+  },
+  "appLock.biometric.touchId": {
+    "value": "Touch ID"
+  },
+  "appLock.biometric.face": {
+    "value": "Face unlock"
+  },
+  "appLock.biometric.fingerprint": {
+    "value": "Fingerprint"
+  },
+  "appLock.biometric.biometrics": {
+    "value": "Biometrics"
+  },
+  "appLock.biometric.devicePasscode": {
+    "value": "Device passcode"
+  },
+  "appLock.timeout.immediate": {
+    "value": "Immediately"
+  },
+  "appLock.timeout.1m": {
+    "value": "After 1 minute"
+  },
+  "appLock.timeout.5m": {
+    "value": "After 5 minutes"
+  },
+  "appLock.timeout.15m": {
+    "value": "After 15 minutes"
+  },
+  "appLock.timeout.1h": {
+    "value": "After 1 hour"
+  },
+  "appLock.prompt.unlock": {
+    "value": "Unlock DougBot with {{method}}"
+  },
+  "appLock.prompt.enable": {
+    "value": "Confirm {{method}} to turn on app lock"
+  },
+  "appLock.prompt.disable": {
+    "value": "Confirm your identity to turn off app lock"
+  },
+  "appLock.lock.title": {
+    "value": "DougBot is locked"
+  },
+  "appLock.lock.enterPin": {
+    "value": "Enter your 6-digit PIN to continue."
+  },
+  "appLock.lock.useBiometric": {
+    "value": "Unlock with {{method}} to continue."
+  },
+  "appLock.lock.unlockWith": {
+    "value": "Unlock with {{method}}"
+  },
+  "appLock.lock.biometricFailed": {
+    "value": "Authentication didn't succeed. Try again."
+  },
+  "appLock.lock.biometricLockout": {
+    "value": "Too many biometric attempts. Use your PIN or device passcode."
+  },
+  "appLock.lock.biometricUnavailable": {
+    "value": "Biometrics aren't available on this device right now."
+  },
+  "appLock.lock.forgotAction": {
+    "value": "Forgot PIN? Sign out"
+  },
+  "appLock.lock.signOutTitle": {
+    "value": "Sign out to reset lock?"
+  },
+  "appLock.lock.signOutText": {
+    "value": "This signs you out of all accounts on this phone and turns off app lock."
+  },
+  "appLock.pin.enteredCount": {
+    "value": "{{entered}} of {{total}} digits entered"
+  },
+  "appLock.pin.backspace": {
+    "value": "Delete digit"
+  },
+  "appLock.pin.wrong": {
+    "value": "Wrong PIN. Try again."
+  },
+  "appLock.pin.mismatch": {
+    "value": "PINs didn't match. Try again."
+  },
+  "appLock.pin.lockedOut": {
+    "value": "Too many wrong attempts. Try again in {{seconds}} s."
+  },
+  "appLock.pin.createTitle": {
+    "value": "Create a 6-digit PIN"
+  },
+  "appLock.pin.createSub": {
+    "value": "Stored securely on this phone only."
+  },
+  "appLock.pin.enterCurrent": {
+    "value": "Enter your current PIN"
+  },
+  "appLock.pin.enterCurrentSub": {
+    "value": "Confirm your PIN to continue."
+  },
+  "appLock.pin.enterNew": {
+    "value": "Enter a new 6-digit PIN"
+  },
+  "appLock.pin.confirmNew": {
+    "value": "Confirm your PIN"
+  },
+  "appLock.pin.confirmNewSub": {
+    "value": "Enter the same 6 digits again."
+  },
+  "appLock.pin.switchSub": {
+    "value": "Set a PIN before turning off biometrics."
+  },
+  "appLock.settings.enable": {
+    "value": "Lock DougBot"
+  },
+  "appLock.settings.enableHint": {
+    "value": "Protects this app locally on this phone. Works on both cloud and self-hosted servers."
+  },
+  "appLock.settings.methodSection": {
+    "value": "Unlock method"
+  },
+  "appLock.settings.setPin": {
+    "value": "Set app PIN"
+  },
+  "appLock.settings.changePin": {
+    "value": "Change app PIN"
+  },
+  "appLock.settings.removePin": {
+    "value": "Remove app PIN"
+  },
+  "appLock.settings.methodHintWithPin": {
+    "value": "Your 6-digit PIN is hashed and stored only in this phone's secure keystore."
+  },
+  "appLock.settings.methodHintDeviceFallback": {
+    "value": "Uses your device's passcode if biometrics fail."
+  },
+  "appLock.settings.autoLockSection": {
+    "value": "Auto-lock"
+  },
+  "appLock.settings.autoLock": {
+    "value": "Lock automatically"
+  },
+  "appLock.settings.autoLockHint": {
+    "value": "How long after leaving the app before it locks again."
+  },
+  "appLock.settings.privacySection": {
+    "value": "Privacy"
+  },
+  "appLock.settings.privacyScreen": {
+    "value": "Hide content in app switcher"
+  },
+  "appLock.settings.privacyScreenHint": {
+    "value": "Blurs or hides DougBot in recent apps and prevents screenshots on Android."
+  },
+  "appLock.settings.lockNow": {
+    "value": "Lock app now"
+  },
+  "appLock.toast.enabled": {
+    "value": "App lock turned on"
+  },
+  "appLock.toast.disabled": {
+    "value": "App lock turned off"
+  },
+  "appLock.toast.pinSaved": {
+    "value": "App PIN saved"
+  },
+  "appLock.toast.pinRemoved": {
+    "value": "App PIN removed"
   }
 }

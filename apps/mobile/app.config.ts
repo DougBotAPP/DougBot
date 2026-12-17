@@ -209,6 +209,8 @@ const BUNDLE_ID = `app.dougbot${suffix}`;
 const CAMERA_USE = "To take pictures for your conversations and your agents' photos, and to scan QR codes.";
 // Voice messages and voice calls share the microphone's text (expo-audio and react-native-webrtc both set it).
 const MICROPHONE_USE = "To record voice messages and to talk on voice calls.";
+// App lock (issue #711): Face ID prompt when unlocking the app on iPhone.
+const FACE_ID_USE = "To unlock DougBot with Face ID.";
 
 /**
  * Paths the app no longer has, so a stale link, notification or restored URL never lands on "not found": the old
@@ -348,8 +350,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // for the Q&A in a browser). Never in a build.
       ["expo-router", { redirects: LEGACY_REDIRECTS, ...(prancha ? { root: "./prancha" } : {}) }],
       ["expo-screen-orientation", { initialOrientation: "PORTRAIT_UP" }],
-      // Keychain only: no Face ID prompt anywhere in the app, so no Face ID text (the plugin's default declares one).
+      // Keychain only: Face ID text is owned by expo-local-authentication below (not SecureStore's default).
       ["expo-secure-store", { faceIDPermission: false }],
+      ["expo-local-authentication", { faceIDPermission: FACE_ID_USE }],
       // Every ready language, so Android 13+ and iOS offer it as the app's own language.
       [
         "expo-localization",
