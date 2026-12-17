@@ -631,6 +631,8 @@ export function createSandboxToolSource(
     vault?: VaultDeps;
     /** `ADMIN_COMMAND_KEY` (docs/adr/doug-0064-admin-commands.md): `run_as_admin` is offered only with it. */
     adminCommandKey?: string;
+    /** Whether `PERSON_APPS_ENABLED` is active on this server (reported by `computer_status`). */
+    personAppsEnabled?: boolean;
   },
 ): ToolSource {
   /**
@@ -1062,7 +1064,11 @@ export function createSandboxToolSource(
       inputSchema: { type: "object", properties: { ...computerProp(devices) }, additionalProperties: false },
       async execute(input, ctx) {
         try {
-          const others = devices ? await devicesForRequester(ctx, str(input.computer)) : null;
+          const others = devices
+            ? await devicesForRequester(ctx, str(input.computer), {
+                ...(deps.personAppsEnabled !== undefined ? { personAppsEnabled: deps.personAppsEnabled } : {}),
+              })
+            : null;
           if (others?.only) return others.only;
           const target = await agentComputerInfo(deps, ctx.orgId, ctx.agentId);
           const more = others?.text ? `\n\n${others.text}` : "";

@@ -5608,6 +5608,37 @@
       "plan": "{{name}} myśli z planem właściciela, więc całym komputerem sterują tylko on i administratorzy zarządzający agentami",
       "other": "Możesz sterować przeglądarką agenta {{name}}, ale nie całym komputerem",
       "role": "Twoja rola daje ci przeglądarkę agenta {{name}}, a nie cały komputer"
+    },
+    "controls": {
+      "title": "Co agenci mogą tu kontrolować",
+      "about": "Pokazuje, co obsługuje ten komputer, jakiego ustawienia serwera lub uprawnienia brakuje oraz jak agenci uzyskują dostęp do twoich osobistych kart Chrome.",
+      "targetedNote": "Agenci pozostają na swoim głównym komputerze i korzystają z {{name}} na żądanie, gdy poprosi o to uprawniona osoba.",
+      "apps": {
+        "title": "Aplikacje lokalne",
+        "serverOffChip": "Wyłączone na serwerze",
+        "unknownChip": "Nie zgłoszono",
+        "ready": "Gotowe na {{name}}. Agenci z uprawnieniami Ekran i Uruchamianie kodu mogą tu odczytywać i obsługiwać natywne aplikacje (bez przeglądarek).",
+        "serverOff": "Obsługiwane przez {{name}}, ale wyłączone na tym serwerze. Poproś administratora serwera o włączenie `PERSON_APPS_ENABLED=true` i ponowne uruchomienie serwera.",
+        "unavailable": "Sterowanie aplikacjami lokalnymi nie jest dostępne na tym komputerze.",
+        "unknown": "Zaktualizuj lub ponownie połącz aplikację DougBot na {{name}}, aby zgłosić obsługę aplikacji lokalnych."
+      },
+      "desktop": {
+        "title": "Wizualna kontrola pulpitu",
+        "ready": "Gotowe na {{name}}. Agenci mogą tu wizualnie sprawdzać i obsługiwać aplikacje.",
+        "off": "Obsługiwane przez {{name}}, ale wyłączone w przełącznikach komputera.",
+        "windowsUnsupported": "Niedostępne w systemie Windows. To ograniczenie platformy, a nie wyłączone uprawnienie. Użyj aplikacji lokalnych dla natywnych programów Windows lub panelu rozszerzenia Chrome dla osobistej przeglądarki.",
+        "platformUnsupported": "Wizualna kontrola pulpitu nie jest dostępna w tym systemie. To ograniczenie platformy, a nie wyłączone uprawnienie.",
+        "unknown": "Ten komputer nie zgłosił jeszcze obsługi wizualnej kontroli pulpitu."
+      },
+      "personalBrowser": {
+        "title": "Osobiste karty przeglądarki (Chrome)",
+        "connectedChip": "Panel połączony",
+        "disconnectedChip": "Panel rozłączony",
+        "extensionChip": "Rozszerzenie Chrome",
+        "connected": "Panel boczny rozszerzenia DougBot w Chrome jest połączony. Agenci priorytetowo używają twojej otwartej karty Chrome zamiast osobnej przeglądarki agenta.",
+        "disconnected": "Panel boczny rozszerzenia DougBot w Chrome jest rozłączony. Otwórz panel boczny DougBot z paska narzędzi Chrome obok karty, aby agenci mogli ją czytać lub na niej działać. Przeglądarka agenta na tym komputerze korzysta z osobnego profilu.",
+        "guidance": "Aby agenci mogli czytać lub działać w twoich własnych kartach Chrome, otwórz panel boczny rozszerzenia DougBot obok karty. Przeglądarka agenta na tym komputerze korzysta z osobnego profilu."
+      }
     }
   },
   "wallet": {
@@ -21273,7 +21304,11 @@
       "desktop_install": "Zainstaluj na tym komputerze ekrany agentów:",
       "not_as_root": "Ekrany i terminale agentów nigdy nie działają jako root. Uruchom runnera jako zwykły użytkownik.",
       "runner_bun_old": "To wymaga runnera na Bun 1.3.5 lub nowszym. Zaktualizuj runnera na tym komputerze.",
-      "terminal_unsupported": "Terminale działają tylko na komputerach z Linuksem i Makach."
+      "terminal_unsupported": "Terminale działają tylko na komputerach z Linuksem i Makach.",
+      "apps_own_users": "Agenci działają na tym serwerze jako oddzielni użytkownicy, więc lokalne aplikacje osobiste nie są tu dostępne. Sparuj osobisty komputer z Windows lub Mac.",
+      "apps_no_display": "Ten komputer nie ma sesji graficznej dla aplikacji lokalnych.",
+      "apps_unsupported": "Sterowanie aplikacjami lokalnymi nie jest obsługiwane w systemie tego komputera.",
+      "apps_download": "Nie udało się pobrać pomocnika aplikacji lokalnych na tym komputerze. Sprawdź połączenie i spróbuj ponownie."
     },
     "egress": {
       "draining": "Sieć się zmienia. Otwarte sesje komputera uruchomią się ponownie o {{when}}.",
