@@ -179,5 +179,78 @@
   },
   "picker": {
     "none": "Tidak ada yang cocok dengan “{{text}}”."
+  },
+  "appLock": {
+    "title": "Kunci aplikasi",
+    "biometric": {
+      "faceId": "Face ID",
+      "touchId": "Touch ID",
+      "face": "Buka kunci wajah",
+      "fingerprint": "Sidik jari",
+      "biometrics": "Biometrik",
+      "devicePasscode": "Kode sandi perangkat"
+    },
+    "timeout": {
+      "immediate": "Segera",
+      "1m": "Setelah 1 menit",
+      "5m": "Setelah 5 menit",
+      "15m": "Setelah 15 menit",
+      "1h": "Setelah 1 jam"
+    },
+    "prompt": {
+      "unlock": "Buka kunci DougBot dengan {{method}}",
+      "enable": "Konfirmasi {{method}} untuk mengaktifkan kunci aplikasi",
+      "disable": "Konfirmasi identitas kamu untuk menonaktifkan kunci aplikasi"
+    },
+    "lock": {
+      "title": "DougBot terkunci",
+      "enterPin": "Masukkan PIN 6 digit untuk melanjutkan.",
+      "useBiometric": "Buka kunci dengan {{method}} untuk melanjutkan.",
+      "unlockWith": "Buka kunci dengan {{method}}",
+      "biometricFailed": "Autentikasi gagal. Coba lagi.",
+      "biometricLockout": "Terlalu banyak percobaan biometrik. Gunakan PIN atau kode sandi perangkat.",
+      "biometricUnavailable": "Biometrik sedang tidak tersedia di perangkat ini.",
+      "forgotAction": "Lupa PIN? Keluar",
+      "signOutTitle": "Keluar untuk mengatur ulang kunci?",
+      "signOutText": "Ini akan mengeluarkan semua akun di ponsel ini dan menonaktifkan kunci aplikasi."
+    },
+    "pin": {
+      "enteredCount": "{{entered}} dari {{total}} digit dimasukkan",
+      "backspace": "Hapus digit",
+      "wrong": "PIN salah. Coba lagi.",
+      "mismatch": "PIN tidak cocok. Coba lagi.",
+      "lockedOut": "Terlalu banyak percobaan salah. Coba lagi dalam {{seconds}} dtk.",
+      "createTitle": "Buat PIN 6 digit",
+      "createSub": "Disimpan aman hanya di ponsel ini.",
+      "enterCurrent": "Masukkan PIN saat ini",
+      "enterCurrentSub": "Konfirmasi PIN kamu untuk melanjutkan.",
+      "enterNew": "Masukkan PIN 6 digit baru",
+      "confirmNew": "Konfirmasi PIN kamu",
+      "confirmNewSub": "Masukkan 6 digit yang sama lagi.",
+      "switchSub": "Atur PIN terlebih dahulu sebelum mematikan biometrik."
+    },
+    "settings": {
+      "enable": "Kunci DougBot",
+      "enableHint": "Melindungi aplikasi secara lokal di ponsel ini. Berfungsi di server cloud maupun self-hosted.",
+      "methodSection": "Metode buka kunci",
+      "setPin": "Atur PIN aplikasi",
+      "changePin": "Ubah PIN aplikasi",
+      "removePin": "Hapus PIN aplikasi",
+      "methodHintWithPin": "PIN 6 digit kamu di-hash dan hanya disimpan di penyimpanan kunci aman ponsel ini.",
+      "methodHintDeviceFallback": "Menggunakan kode sandi perangkat jika biometrik gagal.",
+      "autoLockSection": "Kunci otomatis",
+      "autoLock": "Kunci secara otomatis",
+      "autoLockHint": "Berapa lama setelah meninggalkan aplikasi sebelum terkunci kembali.",
+      "privacySection": "Privasi",
+      "privacyScreen": "Sembunyikan konten di pengalih aplikasi",
+      "privacyScreenHint": "Memburamkan atau menyembunyikan DougBot di aplikasi terbaru dan mencegah tangkapan layar di Android.",
+      "lockNow": "Kunci aplikasi sekarang"
+    },
+    "toast": {
+      "enabled": "Kunci aplikasi diaktifkan",
+      "disabled": "Kunci aplikasi dinonaktifkan",
+      "pinSaved": "PIN aplikasi disimpan",
+      "pinRemoved": "PIN aplikasi dihapus"
+    }
   }
 }

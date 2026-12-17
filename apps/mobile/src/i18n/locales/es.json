@@ -180,5 +180,78 @@
   },
   "picker": {
     "none": "Nada coincide con “{{text}}”."
+  },
+  "appLock": {
+    "title": "Bloqueo de la app",
+    "biometric": {
+      "faceId": "Face ID",
+      "touchId": "Touch ID",
+      "face": "Reconocimiento facial",
+      "fingerprint": "Huella digital",
+      "biometrics": "Biometría",
+      "devicePasscode": "Código del dispositivo"
+    },
+    "timeout": {
+      "immediate": "De inmediato",
+      "1m": "Después de 1 minuto",
+      "5m": "Después de 5 minutos",
+      "15m": "Después de 15 minutos",
+      "1h": "Después de 1 hora"
+    },
+    "prompt": {
+      "unlock": "Desbloquear DougBot con {{method}}",
+      "enable": "Confirma {{method}} para activar el bloqueo",
+      "disable": "Confirma tu identidad para desactivar el bloqueo"
+    },
+    "lock": {
+      "title": "DougBot está bloqueado",
+      "enterPin": "Ingresa tu PIN de 6 dígitos para continuar.",
+      "useBiometric": "Desbloquea con {{method}} para continuar.",
+      "unlockWith": "Desbloquear con {{method}}",
+      "biometricFailed": "No se pudo autenticar. Inténtalo de nuevo.",
+      "biometricLockout": "Demasiados intentos biométricos. Usa tu PIN o el código del dispositivo.",
+      "biometricUnavailable": "La biometría no está disponible en este dispositivo ahora.",
+      "forgotAction": "¿Olvidaste tu PIN? Cerrar sesión",
+      "signOutTitle": "¿Cerrar sesión para restablecer el bloqueo?",
+      "signOutText": "Esto cierra todas las cuentas en este teléfono y desactiva el bloqueo de la app."
+    },
+    "pin": {
+      "enteredCount": "{{entered}} de {{total}} dígitos ingresados",
+      "backspace": "Borrar dígito",
+      "wrong": "PIN incorrecto. Inténtalo de nuevo.",
+      "mismatch": "Los PIN no coinciden. Inténtalo de nuevo.",
+      "lockedOut": "Demasiados intentos incorrectos. Inténtalo de nuevo en {{seconds}} s.",
+      "createTitle": "Crea un PIN de 6 dígitos",
+      "createSub": "Se guarda de forma segura solo en este teléfono.",
+      "enterCurrent": "Ingresa tu PIN actual",
+      "enterCurrentSub": "Confirma tu PIN para continuar.",
+      "enterNew": "Ingresa un nuevo PIN de 6 dígitos",
+      "confirmNew": "Confirma tu PIN",
+      "confirmNewSub": "Ingresa los mismos 6 dígitos otra vez.",
+      "switchSub": "Define un PIN antes de desactivar la biometría."
+    },
+    "settings": {
+      "enable": "Bloquear DougBot",
+      "enableHint": "Protege la app localmente en este teléfono. Funciona en servidores en la nube y propios.",
+      "methodSection": "Método de desbloqueo",
+      "setPin": "Definir PIN de la app",
+      "changePin": "Cambiar PIN de la app",
+      "removePin": "Eliminar PIN de la app",
+      "methodHintWithPin": "Tu PIN de 6 dígitos se guarda con hash solo en el almacén seguro de este teléfono.",
+      "methodHintDeviceFallback": "Usa el código del dispositivo si falla la biometría.",
+      "autoLockSection": "Bloqueo automático",
+      "autoLock": "Bloquear automáticamente",
+      "autoLockHint": "Cuánto tiempo pasa al salir de la app antes de bloquearse otra vez.",
+      "privacySection": "Privacidad",
+      "privacyScreen": "Ocultar contenido en apps recientes",
+      "privacyScreenHint": "Desenfoca u oculta DougBot en el selector de apps y bloquea capturas en Android.",
+      "lockNow": "Bloquear app ahora"
+    },
+    "toast": {
+      "enabled": "Bloqueo de la app activado",
+      "disabled": "Bloqueo de la app desactivado",
+      "pinSaved": "PIN de la app guardado",
+      "pinRemoved": "PIN de la app eliminado"
+    }
   }
 }
