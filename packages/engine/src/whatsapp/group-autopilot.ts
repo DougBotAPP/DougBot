@@ -44,6 +44,7 @@ import {
 } from "./groups";
 import { storeWhatsAppMessage, WHATSAPP_GROUP_SESSION_MINUTES } from "./inbound";
 import { hearWhatsAppAudio } from "./transcribe";
+import { startWhatsAppTyping } from "./typing";
 
 /**
  * A WhatsApp group's autopilot (docs/adr/doug-0161-whatsapp-group-autopilot.md): what the group said becomes a message
@@ -263,8 +264,8 @@ export async function runGroupAutopilot(
 
   // Read, as a person would: the group's ticks turn blue.
   const gateway = gatewayOrNull(deps, account);
-  if (gateway && chat.unread > 0) {
-    const token = await accountToken(deps, account);
+  const token = gateway ? await accountToken(deps, account) : null;
+  if (gateway && token && chat.unread > 0) {
     const unread = await deps.db
       .select({ waId: messages.waId })
       .from(messages)
@@ -275,77 +276,89 @@ export async function runGroupAutopilot(
     await gateway.markRead(token, { chat: chat.jid, ids: unread.map((m) => m.waId) }).catch(() => {});
   }
 
-  if (!mixed && requesterMember && deps.relay) {
-    await placeInGroupChannel(deps.db, targetOrgId, channelId, { userId: requesterMember });
-    // Only members are in the group's turn: the files of this turn go with the message, as the one who asked uploads
-    // them, so the run opens each whole (a PDF's every page, the picture itself). A mixed group gets the words alone.
-    const attachments: string[] = [];
-    for (const row of allowedRows) {
-      if (attachments.length >= GROUP_FILES_MAX) break;
-      if (row.fromMe || !GROUP_FILE_KINDS.includes(row.kind)) continue;
-      if (config.relayedUntil && row.at <= config.relayedUntil) continue;
-      const kept = await keepWhatsAppFile(deps, account, row, {
-        userId: requesterMember,
-        channelId,
-        orgId: targetOrgId,
-      });
-      if (kept && !attachments.includes(kept)) attachments.push(kept);
-    }
-    const input = { body, origin: "whatsapp" as const, meta: { readOutside: true, whatsappGroup: turn } };
-    // A file kept before somewhere this message can't carry it: the turn still goes, with what the files say.
-    await (attachments.length > 0
-      ? deps
-          .relay(requesterMember, targetOrgId, channelId, { ...input, attachments })
-          .catch(() => (deps.relay as NonNullable<typeof deps.relay>)(requesterMember, targetOrgId, channelId, input))
-      : deps.relay(requesterMember, targetOrgId, channelId, input));
-  } else {
-    const { message, runs, steered } = await insertMessageWithRuns(
-      deps.db,
-      {
-        orgId: targetOrgId,
-        channelId,
-        threadId: null,
-        author: { type: "app", appId: config.id },
-        body,
-        origin: "integration",
-        meta: {
-          app: {
-            id: config.id,
-            name: `WhatsApp · ${chat.name}`.slice(0, 80),
-            color: WHATSAPP_GREEN,
-            sender: turn.requester.name,
+  const typing =
+    gateway && token
+      ? startWhatsAppTyping(gateway, token, { chat: chat.jid }, { refreshMs: deps.typingRefreshMs })
+      : null;
+  let posted = false;
+  try {
+    if (!mixed && requesterMember && deps.relay) {
+      await placeInGroupChannel(deps.db, targetOrgId, channelId, { userId: requesterMember });
+      // Only members are in the group's turn: the files of this turn go with the message, as the one who asked uploads
+      // them, so the run opens each whole (a PDF's every page, the picture itself). A mixed group gets the words alone.
+      const attachments: string[] = [];
+      for (const row of allowedRows) {
+        if (attachments.length >= GROUP_FILES_MAX) break;
+        if (row.fromMe || !GROUP_FILE_KINDS.includes(row.kind)) continue;
+        if (config.relayedUntil && row.at <= config.relayedUntil) continue;
+        const kept = await keepWhatsAppFile(deps, account, row, {
+          userId: requesterMember,
+          channelId,
+          orgId: targetOrgId,
+        });
+        if (kept && !attachments.includes(kept)) attachments.push(kept);
+      }
+      const input = { body, origin: "whatsapp" as const, meta: { readOutside: true, whatsappGroup: turn } };
+      // A file kept before somewhere this message can't carry it: the turn still goes, with what the files say.
+      await (attachments.length > 0
+        ? deps
+            .relay(requesterMember, targetOrgId, channelId, { ...input, attachments })
+            .catch(() => (deps.relay as NonNullable<typeof deps.relay>)(requesterMember, targetOrgId, channelId, input))
+        : deps.relay(requesterMember, targetOrgId, channelId, input));
+      posted = true;
+    } else {
+      const { message, runs, steered } = await insertMessageWithRuns(
+        deps.db,
+        {
+          orgId: targetOrgId,
+          channelId,
+          threadId: null,
+          author: { type: "app", appId: config.id },
+          body,
+          origin: "integration",
+          meta: {
+            app: {
+              id: config.id,
+              name: `WhatsApp · ${chat.name}`.slice(0, 80),
+              color: WHATSAPP_GREEN,
+              sender: turn.requester.name,
+            },
+            readOutside: true,
+            whatsappGroup: turn,
           },
-          readOutside: true,
-          whatsappGroup: turn,
         },
-      },
-      { startRuns: true },
-    );
-    if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
-    const answering = [
-      ...runs.map((r) => ({ agentId: r.agentId, runId: r.id })),
-      ...steered.map((s) => ({ agentId: s.agentId, runId: s.id })),
-    ];
-    if (answering.length > 0) {
-      await publishChannelEvent(deps.pubsub, {
-        type: "message.routed",
-        channelId,
-        messageId: message.id,
-        seenBy: [...new Set([...message.mentionedAgentIds, ...answering.map((r) => r.agentId)])],
-        pickedBy: answering.map((r) => r.agentId),
-        runs: answering,
-        strategy: "mention",
-      });
+        { startRuns: true },
+      );
+      if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
+      const answering = [
+        ...runs.map((r) => ({ agentId: r.agentId, runId: r.id })),
+        ...steered.map((s) => ({ agentId: s.agentId, runId: s.id })),
+      ];
+      if (answering.length > 0) {
+        await publishChannelEvent(deps.pubsub, {
+          type: "message.routed",
+          channelId,
+          messageId: message.id,
+          seenBy: [...new Set([...message.mentionedAgentIds, ...answering.map((r) => r.agentId)])],
+          pickedBy: answering.map((r) => r.agentId),
+          runs: answering,
+          strategy: "mention",
+        });
+      }
+      for (const run of runs) {
+        await publishChannelEvent(deps.pubsub, {
+          type: "agent.thinking",
+          channelId,
+          threadId: message.threadId,
+          agentId: run.agentId,
+          runId: run.id,
+        });
+      }
+      posted = answering.length > 0;
     }
-    for (const run of runs) {
-      await publishChannelEvent(deps.pubsub, {
-        type: "agent.thinking",
-        channelId,
-        threadId: message.threadId,
-        agentId: run.agentId,
-        runId: run.id,
-      });
-    }
+  } finally {
+    // When a run was started/steered, hand off without flashing `paused` so `executeRun` keeps typing active.
+    await typing?.stop({ clear: !posted });
   }
   await publishWhatsAppChanged(deps, account, { chatId: chat.id });
   return "posted";

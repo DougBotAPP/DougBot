@@ -646,6 +646,7 @@ import {
 } from "./usage-pause";
 import { savedVaultItemForRequest } from "./vault";
 import { waitsOnTakeover } from "./waits";
+import { startRunWhatsAppTyping, type WhatsAppTypingDeps, type WhatsAppTypingHandle } from "./whatsapp/typing";
 import { recordWikiReads, retrieveWikiForRun } from "./wiki";
 import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
 import { withWikiLinks } from "./wiki-links";
@@ -849,6 +850,8 @@ export interface EngineDeps {
   warmBrowser?(at: { orgId: string; agentId: string; threadRootId: string }): void;
   /** Lets go of the phones a run held once it ends (`releaseRunPhones`, bring your own devices). */
   releaseRunPhones?(run: { id: string; orgId: string; agentId: string }): Promise<unknown>;
+  /** WhatsApp gateway & keys: runs triggered from WhatsApp keep the chat's typing indicator active while working. */
+  whatsapp?: WhatsAppTypingDeps;
 }
 
 /**
@@ -1697,12 +1700,16 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
       .catch(() => undefined);
   const heartbeat = setInterval(() => void beat(), RUN_HEARTBEAT_MS);
   const steerGate = { close: () => {} };
+  const whatsappTyping: { current: WhatsAppTypingHandle | null } = { current: null };
   try {
     // Its rows name the agent or routine that acted, not the system (docs/adr/doug-0152-auditable-ai-governance.md §3).
-    return await asRunWork(deps.db, runId, () => executeRunInner(deps, runId, options, prof, abort.signal, steerGate));
+    return await asRunWork(deps.db, runId, () =>
+      executeRunInner(deps, runId, options, prof, abort.signal, steerGate, whatsappTyping),
+    );
   } finally {
     steerGate.close();
     clearInterval(heartbeat);
+    await whatsappTyping.current?.stop();
     unregisterRunAbort(runId, abort);
     if (prof.stages.length > 0) {
       deps.onRunProfile?.({ runId, stages: prof.stages, parts: prof.parts, total: prof.total() });
@@ -1745,6 +1752,7 @@ async function executeRunInner(
   prof: ReturnType<typeof createProfiler>,
   signal: AbortSignal,
   steerGate: { close: () => void },
+  whatsappTyping: { current: WhatsAppTypingHandle | null },
 ) {
   const { db } = deps;
   // A job for one wait for the computer (back, grace, plan reset, room): only while the run still waits on it.
@@ -1980,6 +1988,18 @@ async function executeRunInner(
   const where = { channelId: run.channelId, threadId: replyThreadId, agentId: run.agentId, runId: run.id };
   // Background work (a routine's run, or long work) says so: the apps keep it out of the conversation's "working" row.
   let bg: { background?: true } = run.background || run.workId ? { background: true as const } : {};
+  let whatsappTypingStarted = false;
+  const beginWhatsAppTyping = async () => {
+    if (whatsappTypingStarted || !deps.whatsapp || run.background || !topLevel || !topTrigger || signal.aborted) return;
+    whatsappTypingStarted = true;
+    const handle = await startRunWhatsAppTyping(deps.whatsapp, run, channelRow, topTrigger, signal);
+    if (!handle) return;
+    if (signal.aborted) {
+      await handle.stop();
+      return;
+    }
+    whatsappTyping.current = handle;
+  };
   if (!askingForRoom) {
     await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg });
     await publishChannelEvent(deps.pubsub, {
@@ -1989,6 +2009,7 @@ async function executeRunInner(
       agentId: run.agentId,
       runId: run.id,
     });
+    await beginWhatsAppTyping();
   }
   // Every way a held run comes back (an approval decided, a question answered, a secret given, its computer
   // back, its plan reset) passes here: the agent's status stops saying it waits now, not at the apps' next refetch,
@@ -2252,6 +2273,7 @@ async function executeRunInner(
       agentId: run.agentId,
       runId: run.id,
     });
+    await beginWhatsAppTyping();
     await publishChannelEvent(deps.pubsub, event("running"));
     await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
     await publishQueueChanged(deps.pubsub, run.orgId, machineId);
