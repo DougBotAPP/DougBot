@@ -200,6 +200,7 @@
     desktopBusy: {}
   };
   function hwBase() { return '/api/app/organizations/' + encodeURIComponent(HW.orgId || '') + '/home-widgets'; }
+  function orgBase() { return '/api/app/organizations/' + encodeURIComponent(HW.orgId || ''); }
   function hwKey(suffix) { return 'douggy:' + (HW.orgId || '') + ':' + (HW.userId || '') + ':' + suffix; }
   function desktopBridge() {
     return typeof window !== 'undefined' && !!(window.__agentesDesktop && window.__agentesDesktop.homeWidgets === true && window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function');
@@ -2245,7 +2246,7 @@
       novo: { id: 'novo', title: 'Nova conversa', msgs: [], widgetId: null, pending: null, building: null },
       placar: {
         id: 'placar', title: 'Placar do jogo', widgetId: null, pending: { type: 'phone', reqType: 'placar' }, building: null,
-        msgs: [{ role: 'user', text: 'Crie um widget de Tela de Início com placar retrô para contar minhas vitórias e derrotas no pickleball.' }]
+        msgs: [{ role: 'user', text: 'Crie um widget de Tela de Início com placar retrô para contar minhas vitórias e derrotas.' }]
       },
       reuniao: {
         id: 'reuniao', title: 'Próxima reunião', widgetId: 'reuniao', pending: null, building: null,
@@ -2303,7 +2304,7 @@
     return w;
   }
   function detectWidgetRequest(t) {
-    if (/placar|pickleball|vitoria|derrota|pontuacao/.test(t)) return 'placar';
+    if (/placar|vitoria|derrota|pontuacao/.test(t)) return 'placar';
     if (/reuniao|agenda|compromisso|chamada/.test(t)) return 'reuniao';
     if (/pedido|planilha|vendas|loja/.test(t)) return 'pedidos';
     if (/mercado|compras|corredor|feira|lista de compras/.test(t)) return 'mercado';
@@ -3356,7 +3357,7 @@
 
   // ---------- casca r4: sidebar, topbar, chat, página do widget ----------
   // The creation instruction is a normal editable message, so the existing chat flow creates the widget.
-  var CREATE_WIDGET_PROMPT = 'Crie um widget de Tela de Início com placar retrô para contar minhas vitórias e derrotas no pickleball.';
+  var CREATE_WIDGET_PROMPT = 'Crie um widget para a Tela de Início.';
   function sidebarHTML() {
     var path = parseHash().path;
     function footLink(href, ic, label) {
@@ -3408,12 +3409,12 @@
   }
 
   function chatInnerHTML(conv) {
-    var empty = !conv.msgs.length && !conv.building && !conv.pending;
+    var empty = !conv.msgs.length && !conv.building && !conv.pending && !conv.agentBusy;
     var inner;
     if (empty) inner = chatEmptyHTML();
     else {
       var msgs = conv.msgs.map(function (m) { return messageHTML(m, conv); }).join('');
-      inner = '<div class="msgs">' + msgs + (conv.pending ? pendingHTML(conv) : '') + (conv.building ? buildingHTML(conv) : '') + '</div>';
+      inner = '<div class="msgs">' + msgs + (conv.pending ? pendingHTML(conv) : '') + (conv.building ? buildingHTML(conv) : '') + (conv.agentBusy ? agentWorkingHTML(conv) : '') + '</div>';
     }
     return '<div class="chatbody" id="chatbody">' + inner + '</div>' + chatComposerHTML(conv);
   }
@@ -3623,9 +3624,10 @@
     if (n && (n.msgs.length || n.widgetId || n.pending || n.building)) {
       var nid = 'c' + (store.seq++);
       var copy = deep(n); copy.id = nid; convs[nid] = copy;
-      convs.novo = { id: 'novo', title: 'Nova conversa', msgs: [], widgetId: null, pending: null, building: null };
+      convs.novo = { id: 'novo', title: 'Nova conversa', msgs: [], widgetId: null, pending: null, building: null, skill: null };
     }
     clearTimeout(store.buildTimer1); clearTimeout(store.buildTimer2);
+    if (convs.novo) convs.novo.skill = null;
     store.chat.active = 'novo'; store.chat.draft = ''; store.chat.skill = null; store.plusOpen = false; store.menuOpen = false; store.drawerOpen = false;
     store.panelOpen = true; store.suppressPanelOpen = false;
   }
@@ -3635,6 +3637,8 @@
   }
   function createWidgetChat() {
     freshChat();
+    var conv = store.chat.convs.novo;
+    if (conv) conv.skill = 'create_widget';
     store.chat.draft = CREATE_WIDGET_PROMPT;
     store.chat.skill = 'create_widget';
     store.focusAfterRender = '#chat-input';
@@ -3731,11 +3735,165 @@
     store.scrollChat = true; render(); scrollChatToBottom();
   }
 
+  var AGENT_POLL_MS = 900;
+  function sleepMs(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+  function newClientId() {
+    try { if (crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID(); } catch (e) {}
+    return 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+  }
+  function widgetSignature(v) {
+    return JSON.stringify([v && v.rev, v && v.specRev, v && v.name, v && v.permission, v && v.data, v && v.updatedAt, v && v.status, v && v.connectorState]);
+  }
+  function agentWorkingHTML() {
+    return '<div class="msg msg--bot">' + botAvatar() + '<div class="msg__body"><div class="progress" role="status" aria-live="polite">' +
+      '<p class="progress__line"><span class="progress__ico">' + icon('spin', 'spin') + '</span><span>O agente está trabalhando…</span></p>' +
+    '</div></div></div>';
+  }
+  async function resolveWidgetAgent() {
+    var st = null;
+    try { st = await api(orgBase() + '/ai-status'); } catch (e) { if (e && e.unauthorized) throw e; }
+    var ready = {};
+    if (st && Array.isArray(st.agents)) st.agents.forEach(function (a) { if (a && a.state === 'ready') ready[a.agentId] = true; });
+    var list = await api(orgBase() + '/agents');
+    var agents = (list && list.agents) || [];
+    var candidates = agents.filter(function (a) {
+      if (!a || a.canTalk === false) return false;
+      return st && Array.isArray(st.agents) ? ready[a.id] === true : true;
+    });
+    if (!candidates.length) return null;
+    var rh = candidates.filter(function (a) { return a.builtin === 'right_hand' && a.listed !== false; })[0];
+    return rh || candidates.filter(function (a) { return a.listed !== false; })[0] || candidates[0];
+  }
+  async function openWidgetAgentDm(agentId) {
+    var res = await api(orgBase() + '/dms', { method: 'POST', body: { agentId: agentId } });
+    if (!res || !res.channelId) throw new Error('Não foi possível abrir a conversa com o agente');
+    return res.channelId;
+  }
+  async function postAgentChat(channelId, body) {
+    return api(orgBase() + '/channels/' + encodeURIComponent(channelId) + '/messages', {
+      method: 'POST',
+      body: { body: body, clientId: newClientId() }
+    });
+  }
+  async function listAgentChat(channelId, limit) {
+    var data = await api(orgBase() + '/channels/' + encodeURIComponent(channelId) + '/messages?limit=' + (limit || 30));
+    return (data && data.messages) || [];
+  }
+  async function fetchWidgetViews() {
+    var data = await api(hwBase());
+    return (data && data.widgets) || [];
+  }
+  async function sendAgentChat(conv, text) {
+    if (conv.agentBusy) { showToast('Só um instante: o agente está respondendo.'); return; }
+    conv.msgs.push({ role: 'user', text: text });
+    store.scrollChat = true;
+    if (!navigator.onLine || HW.offline) {
+      conv.msgs.push({ role: 'bot', type: 'text', text: 'Sem internet: criar um widget precisa de conexão.' });
+      render(); scrollChatToBottom(); return;
+    }
+    conv.agentBusy = true;
+    render(); scrollChatToBottom();
+    try {
+      var channelId = conv.channelId;
+      if (!channelId) {
+        var ag = await resolveWidgetAgent();
+        if (!ag) {
+          conv.agentBusy = false;
+          conv.msgs.push({ role: 'bot', type: 'text', text: 'Nenhum agente com IA disponível neste workspace. Conecte uma IA a um agente e tente de novo.' });
+          showToast('Nenhum agente com IA disponível');
+          render(); scrollChatToBottom(); return;
+        }
+        channelId = await openWidgetAgentDm(ag.id);
+        conv.channelId = channelId;
+        conv.agentId = ag.id;
+        conv.agentName = ag.name || 'Agente';
+      }
+      if (!conv._agentSeenMsgs) conv._agentSeenMsgs = {};
+      if (!conv._agentSeenWidgets) conv._agentSeenWidgets = {};
+      if (!conv._agentInitialized) {
+        try { (await listAgentChat(channelId, 50)).forEach(function (m) { if (m && m.id) conv._agentSeenMsgs[m.id] = true; }); } catch (e) { if (e && e.unauthorized) throw e; }
+        try { (await fetchWidgetViews()).forEach(function (v) { if (v && v.id) conv._agentSeenWidgets[v.id] = widgetSignature(v); }); } catch (e) { if (e && e.unauthorized) throw e; }
+        conv._agentInitialized = true;
+      }
+      var posted = await postAgentChat(channelId, text);
+      if (posted && posted.id) conv._agentSeenMsgs[posted.id] = true;
+      var deadline = Date.now() + 120000;
+      var changedView = null;
+      var gotReply = false;
+      var replyAt = 0;
+      while (Date.now() < deadline) {
+        await sleepMs(AGENT_POLL_MS);
+        try {
+          var views = await fetchWidgetViews();
+          for (var i = 0; i < views.length; i++) {
+            var v = views[i];
+            if (!v || !v.id) continue;
+            var sig = widgetSignature(v);
+            if (conv._agentSeenWidgets[v.id] !== sig) {
+              conv._agentSeenWidgets[v.id] = sig;
+              if (!changedView) changedView = v;
+            }
+          }
+        } catch (e) { if (e && e.unauthorized) throw e; }
+        try {
+          var msgs = await listAgentChat(channelId, 30);
+          msgs.forEach(function (m) {
+            if (!m || !m.id || conv._agentSeenMsgs[m.id]) return;
+            conv._agentSeenMsgs[m.id] = true;
+            if (m.author && m.author.type === 'agent' && m.body && m.body.trim()) {
+              conv.msgs.push({ role: 'bot', type: 'text', text: m.body });
+              if (!gotReply) replyAt = Date.now();
+              gotReply = true;
+            }
+          });
+          if (gotReply) { render(); scrollChatToBottom(); }
+        } catch (e) { if (e && e.unauthorized) throw e; }
+        if (changedView) break;
+        if (gotReply && Date.now() - replyAt > 3000) break;
+      }
+      conv.agentBusy = false;
+      if (changedView) {
+        var existing = widgetById(changedView.id);
+        var isNew = !existing;
+        if (existing) applyViewToExisting(existing, changedView); else store.widgets.push(mapView(changedView));
+        cacheState();
+        var cw = widgetById(changedView.id);
+        if (cw) {
+          if (isNew) {
+            conv.widgetId = cw.id;
+            conv.msgs.push({ role: 'bot', type: 'result', widgetId: cw.id, platform: 'web' });
+            if (cw.connector && currentPerm(cw) !== 'granted') {
+              conv.msgs.push({ role: 'bot', type: 'perm', connector: cw.connector.id, widgetId: cw.id, mode: cw.connector.id === 'pedidos' ? 'bg' : 'inline' });
+            }
+            store.panelOpen = true;
+            showToast('Widget criado pelo agente');
+          } else {
+            showToast('Widget atualizado pelo agente');
+          }
+          notifyDesktopWidget(cw.id);
+          schedulePageStatus(cw);
+        }
+      } else if (!gotReply) {
+        conv.msgs.push({ role: 'bot', type: 'text', text: 'O agente ainda está trabalhando. Abra a conversa no DougBot ou envie outra mensagem para tentar de novo.' });
+      }
+      store.scrollChat = true;
+      render();
+      scrollChatToBottom();
+    } catch (e) {
+      conv.agentBusy = false;
+      if (e && e.unauthorized) return;
+      conv.msgs.push({ role: 'bot', type: 'text', text: e && e.network ? 'Sem internet: criar um widget precisa de conexão.' : ('Não foi possível falar com o agente: ' + (e && e.message ? e.message : 'erro')) });
+      showToast(e && e.network ? 'Sem internet' : 'Não foi possível falar com o agente');
+      store.scrollChat = true; render(); scrollChatToBottom();
+    }
+  }
+
   function sendChat(convId, raw) {
     var conv = store.chat.convs[convId]; if (!conv) return;
     var text = String(raw || '').trim(); if (!text) return;
     if (conv.building) { showToast('Só um instante: o widget está sendo preparado.'); return; }
     store.chat.draft = ''; store.chat.skill = null; store.plusOpen = false;
+    if (conv.skill === 'create_widget') { sendAgentChat(conv, text); return; }
     var t = norm(text);
     if (conv.pending && conv.pending.type === 'phone') {
       conv.msgs.push({ role: 'user', text: text });
@@ -3782,7 +3940,7 @@
         return;
       }
     }
-    conv.msgs.push({ role: 'bot', type: 'text', text: 'Por aqui eu crio widgets de Tela de Início. Peça, por exemplo: “Crie um widget com placar retrô para contar minhas vitórias e derrotas no pickleball.”' });
+    conv.msgs.push({ role: 'bot', type: 'text', text: 'Por aqui eu crio widgets de Tela de Início. Peça, por exemplo: “Crie um widget com placar retrô para contar minhas vitórias e derrotas.”' });
     store.scrollChat = true; render(); scrollChatToBottom();
   }
 
@@ -3816,7 +3974,7 @@
   }
 
   function sampleEditFor(w) {
-    if (!w) return 'Crie um widget de Tela de Início com placar retrô para contar minhas vitórias e derrotas no pickleball.';
+    if (!w) return 'Crie um widget de Tela de Início com placar retrô para contar minhas vitórias e derrotas.';
     if (w.tpl === 'agua') return 'Mude a meta para 10.';
     if (w.tpl === 'placar') return 'Deixe o placar azul.';
     if (w.tpl === 'mercado') return 'Adicione tomate e queijo.';

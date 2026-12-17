@@ -162,6 +162,11 @@ let stateFailures = 0;
 let stateRetries = 0;
 const calls: Array<{ method: string; url: string; body: unknown }> = [];
 let appDocument: Document;
+const AGENT_ID = "77777777-7777-4777-8777-777777777777";
+const AGENT_CHANNEL = "88888888-8888-4888-8888-888888888888";
+const AGENT_WIDGET_ID = "99999999-9999-4999-8999-999999999999";
+let agentMessages: Array<Record<string, unknown>> = [];
+let agentCreated = false;
 
 function response(status: number, body: unknown) {
   const raw = JSON.stringify(body);
@@ -286,6 +291,58 @@ beforeAll(async () => {
         return response(500, { error: { code: "internal_error", message: "Falha simulada 500" } });
       }
       return response(200, { state: { agua: 4, goal: 8 }, stateRev: 2, applied: 1, deduped: 0 });
+    }
+    if (url.pathname === `/api/app/organizations/${ORG}/ai-status` && method === "GET") {
+      return response(200, { any: true, agents: [{ agentId: AGENT_ID, state: "ready" }] });
+    }
+    if (url.pathname === `/api/app/organizations/${ORG}/agents` && method === "GET") {
+      return response(200, {
+        agents: [
+          { id: AGENT_ID, name: "Douggy IA QA", handle: "douggy-ia-qa", builtin: null, canTalk: true, listed: true },
+        ],
+      });
+    }
+    if (url.pathname === `/api/app/organizations/${ORG}/dms` && method === "POST") {
+      return response(200, { channelId: AGENT_CHANNEL });
+    }
+    if (url.pathname === `/api/app/organizations/${ORG}/channels/${AGENT_CHANNEL}/messages`) {
+      if (method === "GET") return response(200, { messages: agentMessages });
+      if (method === "POST") {
+        const payload = (body ?? {}) as { body?: string; clientId?: string };
+        const msg = {
+          id: `agent-msg-${agentMessages.length + 1}`,
+          channelId: AGENT_CHANNEL,
+          author: { type: "person", id: "u1" },
+          body: payload.body ?? "",
+          clientId: payload.clientId ?? null,
+          createdAt: new Date().toISOString(),
+        };
+        agentMessages.push(msg);
+        if (!agentCreated) {
+          const made = widget(AGENT_WIDGET_ID, "Loja do QA", "pedidos");
+          made.example = false;
+          const connector = {
+            id: "conn-loja-qa",
+            app: "Loja QA local",
+            scope: "read",
+            what: "Ler dados de Loja QA (somente leitura).",
+            cta: "Permitir leitura",
+            allowTitle: "Permitir leitura de Loja QA?",
+          };
+          made.connector = connector;
+          made.spec.connector = connector;
+          views.push(made);
+          agentCreated = true;
+          agentMessages.push({
+            id: `agent-msg-${agentMessages.length + 1}`,
+            channelId: AGENT_CHANNEL,
+            author: { type: "agent", id: AGENT_ID },
+            body: "Widget Loja do QA criado com conector somente leitura.",
+            createdAt: new Date().toISOString(),
+          });
+        }
+        return response(201, msg);
+      }
     }
     if (url.pathname === `/api/app/organizations/${ORG}/home-widgets` && method === "GET") {
       return response(200, { widgets: views });
@@ -952,7 +1009,7 @@ test("P-3 chat one-shot creates for web directly, without platform prompt or Exe
   views.pop();
 });
 
-test("M-2 sidebar Criar widget opens chat with the editable instruction focused; Nova conversa stays blank", async () => {
+test("M-2 sidebar Criar widget opens chat with a real-agent instruction and creates via messages, never a template", async () => {
   go("#/widgets");
   await flushUntil(
     () =>
@@ -967,26 +1024,64 @@ test("M-2 sidebar Criar widget opens chat with the editable instruction focused;
   click(entry);
   await flushUntil(() => window.location.hash === "#/chat" && !!appDocument.querySelector("[data-chat-input]"));
   const input = appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement;
-  expect(input.value).toContain("Crie um widget");
-  expect(input.value).toContain("Tela de Início");
+  expect(input.value).toBe("Crie um widget para a Tela de Início.");
+  expect(input.value.toLowerCase()).not.toContain("pickleball");
   expect(appDocument.querySelector("[data-chat-send]")?.hasAttribute("disabled")).toBe(false);
   expect(appDocument.querySelector(".composer__skilltag")?.textContent).toContain("Criar widget");
   await flushUntil(() => appDocument.activeElement === input);
 
-  // The instruction is editable and sending it (even with extra details) enters the existing chat creation flow.
-  input.value = `${input.value} Quero que apareça no tamanho médio.`;
+  // The editable instruction is sent to the real agent DM (messages + create_home_widget server-side), not apiCreateTemplate.
+  const prompt = `${input.value} Use o conector Loja QA local e mostre os pedidos de hoje.`;
+  input.value = prompt;
   input.dispatchEvent(new Event("input", { bubbles: true }));
-  expect(appDocument.querySelector("[data-chat-send]")?.hasAttribute("disabled")).toBe(false);
+  const beforeCalls = calls.length;
+  const beforeViews = views.length;
   appDocument
-    .querySelector("[data-chat-form]")!
-    .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    .querySelector("[data-chat-form]")
+    ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   expect(appDocument.querySelector(".quick[data-act='quick-phone']")).toBeNull();
   await flushUntil(() => !!appDocument.querySelector(".progress"));
-  expect(appDocument.querySelector(".msgs")?.textContent).toContain("Quero que apareça no tamanho médio.");
-  expect(appDocument.body.textContent).not.toContain("Por aqui eu crio widgets");
+  await flushUntil(
+    () =>
+      calls
+        .slice(beforeCalls)
+        .some(
+          (c) =>
+            c.method === "POST" &&
+            c.url === `/api/app/organizations/${ORG}/channels/${AGENT_CHANNEL}/messages` &&
+            (c.body as { body?: string })?.body === prompt,
+        ),
+    5000,
+  );
+  await flushUntil(
+    () =>
+      !!appDocument.querySelector(".chat-widget .wz")?.textContent?.includes("Loja do QA") &&
+      !!appDocument.body.textContent?.includes("Widget Loja do QA criado com conector somente leitura."),
+    6000,
+  );
+  const flowCalls = calls.slice(beforeCalls);
+  expect(flowCalls.some((c) => c.method === "GET" && c.url === `/api/app/organizations/${ORG}/ai-status`)).toBe(true);
+  expect(flowCalls.some((c) => c.method === "GET" && c.url === `/api/app/organizations/${ORG}/agents`)).toBe(true);
+  expect(
+    flowCalls.some(
+      (c) =>
+        c.method === "POST" &&
+        c.url === `/api/app/organizations/${ORG}/dms` &&
+        (c.body as { agentId?: string })?.agentId === AGENT_ID,
+    ),
+  ).toBe(true);
+  expect(flowCalls.some((c) => c.method === "POST" && c.url.includes("/home-widgets"))).toBe(false);
+  expect(views.length).toBe(beforeViews + 1);
+  const lastView = views.at(-1);
+  expect(lastView?.title).toBe("Loja do QA");
+  expect((lastView?.connector as { app?: string } | undefined)?.app).toBe("Loja QA local");
+  expect(appDocument.querySelector(".permcard")).toBeTruthy();
   expect(appDocument.querySelector(".composer__skilltag")).toBeNull();
+  views.pop();
+  agentCreated = false;
+  agentMessages = [];
 
-  // Nova conversa keeps opening a blank chat (archiving the one just started, without creating anything yet).
+  // Nova conversa keeps opening a blank chat.
   click(appDocument.querySelector("[data-act='new-chat']"));
   await flushUntil(() => !!appDocument.querySelector("[data-chat-input]"));
   const blank = appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement;
@@ -1000,9 +1095,8 @@ test("M-2 sidebar Criar widget opens chat with the editable instruction focused;
   click(appDocument.querySelector(".plusmenu [data-act='create-widget']"));
   await flushUntil(
     () =>
-      (appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement | null)?.value.startsWith(
-        "Crie um widget",
-      ) ?? false,
+      (appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement | null)?.value ===
+      "Crie um widget para a Tela de Início.",
   );
   expect(appDocument.querySelector("[data-chat-send]")?.hasAttribute("disabled")).toBe(false);
   expect(appDocument.querySelector(".composer__skilltag")?.textContent).toContain("Criar widget");
