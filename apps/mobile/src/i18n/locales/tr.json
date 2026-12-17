@@ -180,5 +180,78 @@
   },
   "picker": {
     "none": "“{{text}}” ile eşleşen bir şey yok."
+  },
+  "appLock": {
+    "title": "Uygulama kilidi",
+    "biometric": {
+      "faceId": "Face ID",
+      "touchId": "Touch ID",
+      "face": "Yüz tanıma",
+      "fingerprint": "Parmak izi",
+      "biometrics": "Biyometri",
+      "devicePasscode": "Cihaz parolası"
+    },
+    "timeout": {
+      "immediate": "Hemen",
+      "1m": "1 dakika sonra",
+      "5m": "5 dakika sonra",
+      "15m": "15 dakika sonra",
+      "1h": "1 saat sonra"
+    },
+    "prompt": {
+      "unlock": "DougBot kilidini {{method}} ile aç",
+      "enable": "Uygulama kilidini açmak için {{method}} doğrulayın",
+      "disable": "Uygulama kilidini kapatmak için kimliğinizi doğrulayın"
+    },
+    "lock": {
+      "title": "DougBot kilitli",
+      "enterPin": "Devam etmek için 6 haneli PIN kodunuzu girin.",
+      "useBiometric": "Devam etmek için {{method}} ile kilidi açın.",
+      "unlockWith": "{{method}} ile kilidi aç",
+      "biometricFailed": "Kimlik doğrulama başarısız oldu. Tekrar deneyin.",
+      "biometricLockout": "Çok fazla biyometrik deneme yapıldı. PIN kodunuzu veya cihaz parolanızı kullanın.",
+      "biometricUnavailable": "Biyometri şu anda bu cihazda kullanılamıyor.",
+      "forgotAction": "PIN’i unuttunuz mu? Çıkış yap",
+      "signOutTitle": "Kilidi sıfırlamak için çıkış yapılsın mı?",
+      "signOutText": "Bu işlem bu telefondaki tüm hesaplardan çıkış yapar ve uygulama kilidini kapatır."
+    },
+    "pin": {
+      "enteredCount": "{{total}} haneden {{entered}} tanesi girildi",
+      "backspace": "Rakamı sil",
+      "wrong": "Yanlış PIN. Tekrar deneyin.",
+      "mismatch": "PIN kodları eşleşmedi. Tekrar deneyin.",
+      "lockedOut": "Çok fazla hatalı deneme. {{seconds}} sn içinde tekrar deneyin.",
+      "createTitle": "6 haneli bir PIN oluşturun",
+      "createSub": "Yalnızca bu telefonda güvenli şekilde saklanır.",
+      "enterCurrent": "Mevcut PIN kodunuzu girin",
+      "enterCurrentSub": "Devam etmek için PIN kodunuzu doğrulayın.",
+      "enterNew": "Yeni 6 haneli PIN girin",
+      "confirmNew": "PIN kodunuzu onaylayın",
+      "confirmNewSub": "Aynı 6 rakamı tekrar girin.",
+      "switchSub": "Biyometriyi kapatmadan önce bir PIN belirleyin."
+    },
+    "settings": {
+      "enable": "DougBot’u kilitle",
+      "enableHint": "Bu uygulamayı yalnızca bu telefonda korur. Hem bulut hem de kendi sunucularınızda çalışır.",
+      "methodSection": "Kilit açma yöntemi",
+      "setPin": "Uygulama PIN’i belirle",
+      "changePin": "Uygulama PIN’ini değiştir",
+      "removePin": "Uygulama PIN’ini kaldır",
+      "methodHintWithPin": "6 haneli PIN kodunuz özetlenir ve yalnızca bu telefonun güvenli deposunda saklanır.",
+      "methodHintDeviceFallback": "Biyometri başarısız olursa cihaz parolanızı kullanır.",
+      "autoLockSection": "Otomatik kilitleme",
+      "autoLock": "Otomatik kilitle",
+      "autoLockHint": "Uygulamadan ayrıldıktan ne kadar sonra tekrar kilitleneceği.",
+      "privacySection": "Gizlilik",
+      "privacyScreen": "Son uygulamalarda içeriği gizle",
+      "privacyScreenHint": "Uygulama değiştiricide DougBot’u bulanıklaştırır veya gizler ve Android’de ekran görüntüsünü engeller.",
+      "lockNow": "Uygulamayı şimdi kilitle"
+    },
+    "toast": {
+      "enabled": "Uygulama kilidi açıldı",
+      "disabled": "Uygulama kilidi kapatıldı",
+      "pinSaved": "Uygulama PIN’i kaydedildi",
+      "pinRemoved": "Uygulama PIN’i kaldırıldı"
+    }
   }
 }

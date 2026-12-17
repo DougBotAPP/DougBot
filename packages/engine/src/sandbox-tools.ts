@@ -19,7 +19,6 @@ import {
   type TaskExecutor,
   VAULT_PROTOCOL,
   vaultAad,
-  workspacePath,
 } from "@dougbot/adapters";
 import { and, eq, isNull, schema } from "@dougbot/db";
 import { ADMIN_DOOR, ADMIN_DOOR_MISSING, ADMIN_TOOL, adminDoorMissing, adminTicket } from "./admin-commands";
@@ -57,7 +56,7 @@ import { copyToComputer } from "./file-pulls";
 import { readForModel } from "./file-reader";
 import { cutText, formatBytes, textOfBytes } from "./format";
 import { mergeReposOfCall } from "./git/repos";
-import { fullMachinePath, pathInOwnFolder, requestFolderAccess } from "./machine-access";
+import { pathInOwnFolder, requestFolderAccess } from "./machine-access";
 import {
   HOLD_MAX_MS,
   type HoldRow,
@@ -116,9 +115,14 @@ import {
   SANDBOX_LIMITS,
   SANDBOX_SCOPE,
   type SandboxDeps,
+  shellQuote,
+  toolPath,
   truncateOutput,
   withSandbox,
 } from "./sandbox";
+
+export { shellQuote, toolPath };
+
 import { friendlyLabel, requestSecretTool } from "./secret-request-tool";
 import { MAKE_KEY_TOOL, REQUEST_SECRET_TOOL, secretFilePaths } from "./secrets";
 import { agentSkillByName, type SkillDeps, skillFilesOf, skillFilesOver, skillFolderFiles } from "./skills";
@@ -363,7 +367,7 @@ const heldForApproval = (error: unknown, verb: string): ToolOutput | null =>
   (error.code === "approval_needed" || (error.code === "not_allowed" && policyRefusal(error.message)))
     ? { content: `${verb}: ${error.message}`, isError: true, data: { code: `command.${error.code}` } }
     : null;
-const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+const quote = shellQuote;
 
 const RUNNERS = {
   python: { ext: "py", bin: "python3" },
@@ -488,18 +492,6 @@ export function computerSentence(info: ComputerInfo) {
   ]
     .filter(Boolean)
     .join(" ");
-}
-
-/**
- * A file tool's path: relative to the agent's folder, or absolute on a
- * connected computer that grants folders (protocol 10), where the runner
- * checks it against the folders allowed for this agent (`not_allowed`).
- */
-export function toolPath(raw: string, info: ComputerInfo, hasComputer = false): string {
-  return (
-    ((hasComputer || (info.kind === "machine" && info.protocol >= ACCESS_PROTOCOL)) && fullMachinePath(raw)) ||
-    workspacePath(raw)
-  );
 }
 
 /** What the model sees from a command: exit code first (it is the line kept in "Recent actions"). */
@@ -639,6 +631,8 @@ export function createSandboxToolSource(
     vault?: VaultDeps;
     /** `ADMIN_COMMAND_KEY` (docs/adr/doug-0064-admin-commands.md): `run_as_admin` is offered only with it. */
     adminCommandKey?: string;
+    /** Whether `PERSON_APPS_ENABLED` is active on this server (reported by `computer_status`). */
+    personAppsEnabled?: boolean;
   },
 ): ToolSource {
   /**
@@ -1070,7 +1064,11 @@ export function createSandboxToolSource(
       inputSchema: { type: "object", properties: { ...computerProp(devices) }, additionalProperties: false },
       async execute(input, ctx) {
         try {
-          const others = devices ? await devicesForRequester(ctx, str(input.computer)) : null;
+          const others = devices
+            ? await devicesForRequester(ctx, str(input.computer), {
+                ...(deps.personAppsEnabled !== undefined ? { personAppsEnabled: deps.personAppsEnabled } : {}),
+              })
+            : null;
           if (others?.only) return others.only;
           const target = await agentComputerInfo(deps, ctx.orgId, ctx.agentId);
           const more = others?.text ? `\n\n${others.text}` : "";

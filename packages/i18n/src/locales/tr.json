@@ -901,6 +901,7 @@
       "tomorrow": "Yarın · {{day}}",
       "wasDue": "Son gün {{when}}",
       "due": "Son gün {{when}}",
+      "by": "En geç {{when}}",
       "todayShort": "bugün",
       "tomorrowShort": "yarın",
       "nowCount_one": "Şimdi {{count}}",
@@ -995,6 +996,9 @@
     "sessionRename": "Sekmeyi yeniden adlandır",
     "sessionRenameLabel": "Sekme adı",
     "sessionsTabs": "Oturumlar",
+    "sessionsOpen": "Açık sekmeler",
+    "sessionsScrollPrev": "Önceki sekmeler",
+    "sessionsScrollNext": "Sonraki sekmeler",
     "sessions": "Diğer oturumlar",
     "sessionUntitled": "Başlıksız oturum",
     "sessionFirst": "Sohbet",
@@ -5152,6 +5156,37 @@
       "plan": "{{name}} sahibinin planıyla düşünüyor, bu yüzden tüm bilgisayarı yalnızca sahibi ve ajanları yöneten yöneticiler kontrol eder",
       "other": "{{name}} adlı ajanın tarayıcısını kontrol edebilirsiniz, tüm bilgisayarı değil",
       "role": "Rolünüz size {{name}} adlı ajanın tarayıcısını verir, tüm bilgisayarı değil"
+    },
+    "controls": {
+      "title": "Ajanların burada kontrol edebilecekleri",
+      "about": "Bu bilgisayarın neleri desteklediğini, hangi sunucu ayarının veya iznin eksik olduğunu ve ajanların kişisel Chrome sekmelerinize nasıl ulaştığını gösterir.",
+      "targetedNote": "Ajanlar ana bilgisayarlarında kalır ve yetkili bir kişi istediğinde talep üzerine {{name}} bilgisayarını hedefler.",
+      "apps": {
+        "title": "Yerel uygulamalar",
+        "serverOffChip": "Sunucuda kapalı",
+        "unknownChip": "Bildirilmedi",
+        "ready": "{{name}} üzerinde hazır. Ekran ve Kod çalıştır izinlerine sahip ajanlar buradaki yerel uygulamaları okuyup kullanabilir (web tarayıcıları hariç).",
+        "serverOff": "{{name}} tarafından destekleniyor ancak bu sunucuda kapalı. Sunucu yöneticisinden `PERSON_APPS_ENABLED=true` ayarını açıp sunucuyu yeniden başlatmasını isteyin.",
+        "unavailable": "Yerel uygulama kontrolü bu bilgisayarda kullanılamıyor.",
+        "unknown": "Yerel uygulama desteğini bildirmek için {{name}} üzerindeki DougBot uygulamasını güncelleyin veya yeniden bağlayın."
+      },
+      "desktop": {
+        "title": "Görsel masaüstü kontrolü",
+        "ready": "{{name}} üzerinde hazır. Ajanlar burada uygulamaları görsel olarak inceleyip kullanabilir.",
+        "off": "{{name}} tarafından destekleniyor ancak bilgisayar anahtarlarında kapalı.",
+        "windowsUnsupported": "Windows üzerinde kullanılamıyor. Bu kapalı bir izin değil, platform sınırıdır. Yerel Windows uygulamaları için yerel uygulamaları, kişisel tarayıcınız için Chrome uzantı panelini kullanın.",
+        "platformUnsupported": "Görsel masaüstü kontrolü bu sistemde kullanılamıyor. Bu kapalı bir izin değil, platform sınırıdır.",
+        "unknown": "Bu bilgisayar henüz görsel masaüstü kontrol desteğini bildirmedi."
+      },
+      "personalBrowser": {
+        "title": "Kişisel tarayıcı sekmeleri (Chrome)",
+        "connectedChip": "Panel bağlı",
+        "disconnectedChip": "Panel bağlı değil",
+        "extensionChip": "Chrome uzantısı",
+        "connected": "DougBot Chrome uzantısı yan paneliniz bağlı. Ajanlar ayrı ajan tarayıcısını açmak yerine açık Chrome sekmenize öncelik verir.",
+        "disconnected": "DougBot Chrome uzantısı yan paneliniz bağlı değil. Ajanların orada okuma veya işlem yapabilmesi için sekmenizin yanında Chrome araç çubuğundan DougBot yan panelini açın. Bu bilgisayardaki ajan tarayıcısı ayrı bir profil kullanır.",
+        "guidance": "Ajanların kendi Chrome sekmelerinizi okuması veya kullanması için sekmenin yanında DougBot Chrome uzantısı yan panelini açın. Bu bilgisayardaki ajan tarayıcısı ayrı bir profil kullanır."
+      }
     }
   },
   "wallet": {
@@ -18501,6 +18536,7 @@
       "web_crawl": "Siteyi tara · Firecrawl Local",
       "image_search": "Görsel ara",
       "place_search": "Yer ara",
+      "people_search": "Şirket ve kişi ara",
       "create_routine": "Rutin oluştur",
       "update_routine": "Rutini güncelle",
       "delete_routine": "Rutini sil",
@@ -19977,7 +20013,11 @@
       "desktop_install": "Ajanların ekranlarını bu bilgisayara kurun:",
       "not_as_root": "Ajanların ekranları ve terminalleri asla root olarak çalışmaz. Runner'ı normal bir kullanıcıyla çalıştırın.",
       "runner_bun_old": "Bunun için runner'ın Bun 1.3.5 veya daha yeni sürümde çalışması gerekir. Bu bilgisayardaki runner'ı güncelleyin.",
-      "terminal_unsupported": "Terminaller yalnızca Linux ve Mac bilgisayarlarda çalışır."
+      "terminal_unsupported": "Terminaller yalnızca Linux ve Mac bilgisayarlarda çalışır.",
+      "apps_own_users": "Ajanlar bu sunucuda ayrı kullanıcılar olarak çalışır, bu yüzden yerel kişisel uygulamalar burada kullanılamaz. Bunun yerine kişisel bir Windows veya Mac bilgisayar eşleştirin.",
+      "apps_no_display": "Bu bilgisayarda yerel uygulamalar için grafik oturumu yok.",
+      "apps_unsupported": "Yerel uygulama kontrolü bu bilgisayarın sisteminde desteklenmiyor.",
+      "apps_download": "Bu bilgisayarda yerel uygulamalar yardımcısı indirilemedi. Bağlantıyı kontrol edip tekrar deneyin."
     },
     "egress": {
       "draining": "Ağ değişiyor. Bilgisayarın açık oturumları {{when}} saatinde yeniden başlayacak.",

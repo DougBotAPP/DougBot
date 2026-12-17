@@ -49,9 +49,18 @@ describe("local network keys (Expo Dev Launcher leftovers)", () => {
     }
   });
 
-  test("the app config uses the plugin, and declares no Face ID text", () => {
+  test("the app config uses the plugin, keeps SecureStore off Face ID, and configures local authentication", () => {
     const config = readFileSync(join(import.meta.dir, "../app.config.ts"), "utf8");
     expect(config).toContain("./plugins/with-local-network");
     expect(config).toContain("faceIDPermission: false");
+    expect(config).toContain('"expo-local-authentication"');
+    const dir = join(import.meta.dir, "../assets/locales");
+    const en = JSON.parse(readFileSync(join(dir, "en.json"), "utf8")).ios.NSFaceIDUsageDescription as string;
+    expect(en).toBe("To unlock DougBot with Face ID.");
+    for (const f of readdirSync(dir).filter((name) => name.endsWith(".json"))) {
+      const text = JSON.parse(readFileSync(join(dir, f), "utf8")).ios.NSFaceIDUsageDescription as string;
+      expect(text?.length).toBeGreaterThan(8);
+      if (f !== "en.json") expect(text).not.toBe(en);
+    }
   });
 });

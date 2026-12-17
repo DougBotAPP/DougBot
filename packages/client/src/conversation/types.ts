@@ -31,7 +31,10 @@ export interface ConversationSession {
   title: string | null;
   /** The name a person gave its tab, shown before any other (`sessionTitle`). Optional for older servers. */
   name?: string | null;
+  /** Visible top-level messages in this session (its own stretch and any stretches it reopens). */
   messages: number;
+  /** Top-level messages in this session's own stretch alone. Optional for older servers. */
+  ownMessages?: number;
   /** What a reopened session carries from the one it reopened. */
   spans: SessionSpan[];
   /** Runs at work when it started: they and their messages stay in the session before. */
@@ -246,6 +249,53 @@ export function latestOfChains(sessions: readonly ConversationSession[]): Conver
     if (s.spans.some((span) => new Date(span.from).getTime() === 0)) goneOn.add("first");
   }
   return sessions.filter((s) => !goneOn.has(s.id ?? "first"));
+}
+
+/**
+ * The earlier sessions for "Sessões anteriores": collapses closed empty reopenings whose ancestor is still listed,
+ * keeps the latest head of each continuation chain without hiding distinct non-empty branches, and leaves out the
+ * current session as well as blank closed "+" sessions with no history or summary.
+ */
+export function earlierSessionsOf(sessions: readonly ConversationSession[]): ConversationSession[] {
+  if (sessions.length === 0) return [];
+  const hasFirst = sessions.some((s) => s.id === null);
+  const byId = new Map<string, ConversationSession>();
+  for (const s of sessions) if (s.id) byId.set(s.id, s);
+
+  const isEmptyReopening = (s: ConversationSession): boolean => {
+    if (s.current || s.spans.length === 0) return false;
+    if (s.summary?.status === "done") return false;
+    const own = s.ownMessages ?? s.messages;
+    if (own > 0) return false;
+    if (s.continuesId && byId.has(s.continuesId)) return true;
+    return !s.continuesId && hasFirst && s.spans.some((span) => new Date(span.from).getTime() === 0);
+  };
+
+  const chronological = [...sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const collapsedParent = new Map<string, string | null>();
+  const resolveContinues = (id: string | null): string | null => {
+    const seen = new Set<string>();
+    let cur = id;
+    while (cur && collapsedParent.has(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      cur = collapsedParent.get(cur) ?? null;
+    }
+    return cur;
+  };
+
+  const kept: ConversationSession[] = [];
+  for (const s of chronological) {
+    const continuesId = resolveContinues(s.continuesId);
+    if (s.id && isEmptyReopening(s)) {
+      collapsedParent.set(s.id, continuesId);
+      continue;
+    }
+    kept.push(continuesId === s.continuesId ? s : { ...s, continuesId });
+  }
+
+  return latestOfChains(kept.reverse()).filter(
+    (s) => !s.current && (s.messages > 0 || s.spans.length > 0 || s.summary?.status === "done"),
+  );
 }
 
 export interface ConversationContextStatus {

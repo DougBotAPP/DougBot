@@ -97,4 +97,38 @@ describe("naming a session's tab", () => {
     const other = await addMember(f.db, f.org.id, "member", "Caio");
     await expect(renameSession(f.db, other.id, f.org.id, dm.id, s.id, "Meu nome")).rejects.toThrow();
   });
+
+  test("independent branches reopened from the first session keep separate tab names", async () => {
+    f = await setup();
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    await say(dm.id, "Conversa inicial");
+    await startSession(f.db, f.owner.id, f.org.id, dm.id);
+    await tick();
+    await say(dm.id, "Outro assunto");
+
+    // Continuation A: reopened from `first` and continued with its own messages.
+    const branchA = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, null);
+    if (!branchA?.id) throw new Error("no branchA");
+    await tick();
+    await say(dm.id, "Pedido da continuação A");
+
+    // Continuation B: reopened directly from `first` again, forming a sibling branch.
+    const branchB = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, null);
+    if (!branchB?.id) throw new Error("no branchB");
+    await tick();
+
+    await renameSession(f.db, f.owner.id, f.org.id, dm.id, branchA.id, "Ramo A");
+    await renameSession(f.db, f.owner.id, f.org.id, dm.id, branchB.id, "Ramo B");
+
+    const list = await listSessions(f.db, f.owner.id, f.org.id, dm.id);
+    expect(list.find((s) => s.id === null)?.name).toBe("Ramo A");
+    expect(list.find((s) => s.id === branchA.id)?.name).toBe("Ramo A");
+    expect(list.find((s) => s.id === branchB.id)?.name).toBe("Ramo B");
+    expect(await currentSessionTitle(f.db, f.org.id, dm.id)).toBe("Ramo B");
+
+    // Continuing branch A keeps branch A's name and never picks up branch B's.
+    const branchA2 = await reopenSession(f.db, f.owner.id, f.org.id, dm.id, branchA.id);
+    expect(branchA2?.name).toBe("Ramo A");
+    expect(await currentSessionTitle(f.db, f.org.id, dm.id)).toBe("Ramo A");
+  });
 });

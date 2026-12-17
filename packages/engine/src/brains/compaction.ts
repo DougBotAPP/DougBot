@@ -3,7 +3,7 @@ import {
   type BrainCompactionTrigger,
   SESSION_COMPACTION_PROTOCOL,
 } from "@dougbot/adapters";
-import { and, desc, type Executor, eq, isNull, schema } from "@dougbot/db";
+import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
 import type { BrainKind } from "./types";
 
 /**
@@ -362,13 +362,18 @@ export async function loadBrainSession(
   return row ?? null;
 }
 
-/** Loads the most recently updated `brain_sessions` row for a conversation/thread (and optional agent). */
+/**
+ * Loads the most recently updated `brain_sessions` row for a conversation/thread (and optional agent). A row keeps the
+ * root of the run that started it (`ensureBrainSession`), so the main conversation's are found by their runs: the ones
+ * answered there, not in a thread nor in the background. `since`: only runs made from then on (the session open now).
+ */
 export async function loadLatestConversationBrainSession(
   db: Executor,
   orgId: string,
   channelId: string,
-  opts: { threadRootId?: string | null; agentId?: string | null } = {},
+  opts: { threadRootId?: string | null; agentId?: string | null; since?: Date | null } = {},
 ): Promise<BrainSessionRow | null> {
+  const { agentRuns } = schema;
   const [row] = await db
     .select()
     .from(schema.brainSessions)
@@ -378,7 +383,14 @@ export async function loadLatestConversationBrainSession(
         eq(schema.brainSessions.channelId, channelId),
         opts.threadRootId
           ? eq(schema.brainSessions.threadRootId, opts.threadRootId)
-          : isNull(schema.brainSessions.threadRootId),
+          : or(
+              isNull(schema.brainSessions.threadRootId),
+              sql`exists (select 1 from ${agentRuns} r
+                where r.org_id = ${orgId}::uuid and r.channel_id = ${channelId}::uuid
+                  and r.brain_session_id = ${schema.brainSessions.id}
+                  and r.thread_root_id = r.trigger_message_id and not r.reply_in_thread and not r.background
+                  ${opts.since ? sql`and r.created_at >= ${opts.since.toISOString()}::timestamptz` : sql``})`,
+            ),
         ...(opts.agentId ? [eq(schema.brainSessions.agentId, opts.agentId)] : []),
       ),
     )

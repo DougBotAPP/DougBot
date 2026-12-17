@@ -906,6 +906,7 @@
       "tomorrow": "Morgen · {{day}}",
       "wasDue": "Was voor {{when}}",
       "due": "Klaar op {{when}}",
+      "by": "Uiterlijk {{when}}",
       "todayShort": "vandaag",
       "tomorrowShort": "morgen",
       "nowCount_one": "{{count}} nu",
@@ -1000,6 +1001,9 @@
     "sessionRename": "Tabblad hernoemen",
     "sessionRenameLabel": "Naam van het tabblad",
     "sessionsTabs": "Sessies",
+    "sessionsOpen": "Open tabbladen",
+    "sessionsScrollPrev": "Vorige tabbladen",
+    "sessionsScrollNext": "Volgende tabbladen",
     "sessions": "Andere sessies",
     "sessionUntitled": "Sessie zonder titel",
     "sessionFirst": "Gesprek",
@@ -5236,6 +5240,37 @@
       "plan": "{{name}} denkt met het abonnement van de eigenaar, dus alleen die en beheerders die agents beheren bedienen de hele computer",
       "other": "Je kunt de browser van {{name}} bedienen, niet de hele computer",
       "role": "Je rol geeft je de browser van {{name}}, niet de hele computer"
+    },
+    "controls": {
+      "title": "Wat agenten hier kunnen bedienen",
+      "about": "Laat zien wat deze computer ondersteunt, welke serverinstelling of machtiging nog ontbreekt en hoe agenten je persoonlijke Chrome-tabbladen bereiken.",
+      "targetedNote": "Agenten blijven op hun hoofdcomputer en richten zich op aanvraag op {{name}} wanneer een gemachtigde persoon daarom vraagt.",
+      "apps": {
+        "title": "Lokale apps",
+        "serverOffChip": "Uit op server",
+        "unknownChip": "Niet gemeld",
+        "ready": "Klaar op {{name}}. Agenten met machtigingen voor Scherm en Code uitvoeren kunnen hier native apps lezen en bedienen (geen webbrowsers).",
+        "serverOff": "Ondersteund door {{name}}, maar uitgeschakeld op deze server. Vraag de serverbeheerder om `PERSON_APPS_ENABLED=true` in te schakelen en de server opnieuw te starten.",
+        "unavailable": "Bediening van lokale apps is niet beschikbaar op deze computer.",
+        "unknown": "Werk de DougBot-app op {{name}} bij of verbind opnieuw om ondersteuning voor lokale apps te melden."
+      },
+      "desktop": {
+        "title": "Visuele bureaubladbediening",
+        "ready": "Klaar op {{name}}. Agenten kunnen apps hier visueel bekijken en bedienen.",
+        "off": "Ondersteund door {{name}}, maar uitgeschakeld in de schakelaars van deze computer.",
+        "windowsUnsupported": "Niet beschikbaar op Windows. Dit is een platformbeperking, geen uitgeschakelde machtiging. Gebruik lokale apps voor native Windows-programma’s of het Chrome-extensiepaneel voor je persoonlijke browser.",
+        "platformUnsupported": "Visuele bureaubladbediening is niet beschikbaar op dit systeem. Dit is een platformbeperking, geen uitgeschakelde machtiging.",
+        "unknown": "Deze computer heeft ondersteuning voor visuele bureaubladbediening nog niet gemeld."
+      },
+      "personalBrowser": {
+        "title": "Persoonlijke browsertabbladen (Chrome)",
+        "connectedChip": "Paneel verbonden",
+        "disconnectedChip": "Paneel verbroken",
+        "extensionChip": "Chrome-extensie",
+        "connected": "Je zijpaneel van de DougBot Chrome-extensie is verbonden. Agenten geven voorrang aan je geopende Chrome-tabblad in plaats van hun aparte browser te openen.",
+        "disconnected": "Je zijpaneel van de DougBot Chrome-extensie is niet verbonden. Open het DougBot-zijpaneel via de werkbalk van Chrome naast je tabblad zodat agenten daar kunnen lezen of handelen. De agentbrowser op deze computer gebruikt een apart profiel.",
+        "guidance": "Open het zijpaneel van de DougBot Chrome-extensie naast het tabblad om agenten in je eigen Chrome-tabbladen te laten lezen of handelen. De agentbrowser op deze computer gebruikt een apart profiel."
+      }
     }
   },
   "wallet": {
@@ -18676,6 +18711,7 @@
       "web_crawl": "Site crawlen · Firecrawl Local",
       "image_search": "Afbeeldingen zoeken",
       "place_search": "Plaatsen zoeken",
+      "people_search": "Bedrijven en personen zoeken",
       "create_routine": "Routine maken",
       "update_routine": "Routine bijwerken",
       "delete_routine": "Routine verwijderen",
@@ -20152,7 +20188,11 @@
       "desktop_install": "Installeer op deze computer de schermen van de agents:",
       "not_as_root": "De schermen en terminals van de agents draaien nooit als root. Start de runner als een gewone gebruiker.",
       "runner_bun_old": "Hiervoor is de runner op Bun 1.3.5 of nieuwer nodig. Werk de runner op deze computer bij.",
-      "terminal_unsupported": "Terminals werken alleen op Linux- en Mac-computers."
+      "terminal_unsupported": "Terminals werken alleen op Linux- en Mac-computers.",
+      "apps_own_users": "Agenten werken op deze server als aparte gebruikers, dus lokale persoonlijke apps zijn hier niet beschikbaar. Koppel in plaats daarvan een persoonlijke Windows- of Mac-computer.",
+      "apps_no_display": "Deze computer heeft geen grafische sessie voor lokale apps.",
+      "apps_unsupported": "Bediening van lokale apps wordt niet ondersteund op het systeem van deze computer.",
+      "apps_download": "Kon het hulpprogramma voor lokale apps niet downloaden op deze computer. Controleer de verbinding en probeer het opnieuw."
     },
     "egress": {
       "draining": "Het netwerk verandert. Open sessies van de computer starten om {{when}} opnieuw.",

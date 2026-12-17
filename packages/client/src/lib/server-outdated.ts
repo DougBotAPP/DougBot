@@ -63,3 +63,53 @@ export function howToAlert(t: (key: HowToKey) => string, howTo: UpdateHowTo) {
     guideUrl: howTo.guideUrl || null,
   };
 }
+
+/** Whether the machine's updater is live and can trigger (or is tracking) a one-click server update. */
+export function canOneClickServerUpdate(update: ServerUpdate | null | undefined): boolean {
+  if (!update?.updater) return false;
+  return update.available || update.state === "requested" || update.state === "updating" || update.state === "failed";
+}
+
+/** Whether a server update has been requested or is currently running. */
+export function isServerUpdateBusy(update: ServerUpdate | null | undefined): boolean {
+  return update?.state === "requested" || update?.state === "updating";
+}
+
+export type ServerUpdatePhase = "idle" | "requested" | "updating" | "reconnecting" | "done" | "failed";
+
+/**
+ * Live UI phase for an in-app server update across polling, container restart disconnects (`reconnecting`) and
+ * recovery on the new version (`done`). Shared between desktop/web and mobile so every platform tracks updates
+ * identically.
+ */
+export function resolveServerUpdatePhase(input: {
+  update: ServerUpdate | null | undefined;
+  /** True once this session triggered an update or observed `requested`/`updating`. */
+  watching: boolean;
+  /** The server's commit before the update began (null when unknown). */
+  startedFromCommit?: string | null;
+  /** True when the latest status poll failed (e.g. network error / 502 while the container restarts). */
+  pollError: boolean;
+  /** True while `POST /api/app/server-update` is in flight. */
+  requestPending?: boolean;
+  /** True when `POST /api/app/server-update` failed. */
+  requestError?: boolean;
+}): ServerUpdatePhase {
+  const { update, watching, startedFromCommit, pollError, requestPending, requestError } = input;
+  if (requestPending) return "requested";
+  if (requestError && !watching) return "failed";
+  if (watching && pollError) return "reconnecting";
+  if (update?.state === "failed") return "failed";
+  if (watching) {
+    if (update?.state === "done") return "done";
+    const commitChanged = Boolean(startedFromCommit && update?.current && update.current !== startedFromCommit);
+    if (update && (!update.available || commitChanged) && update.state !== "requested" && update.state !== "updating") {
+      return "done";
+    }
+    if (commitChanged && update?.available === false) return "done";
+  }
+  if (update?.state === "updating") return "updating";
+  if (update?.state === "requested") return "requested";
+  if (requestError) return "failed";
+  return "idle";
+}

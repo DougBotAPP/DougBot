@@ -179,5 +179,78 @@
   },
   "picker": {
     "none": "没有与“{{text}}”匹配的内容。"
+  },
+  "appLock": {
+    "title": "应用锁",
+    "biometric": {
+      "faceId": "面容 ID",
+      "touchId": "触控 ID",
+      "face": "人脸解锁",
+      "fingerprint": "指纹",
+      "biometrics": "生物识别",
+      "devicePasscode": "设备密码"
+    },
+    "timeout": {
+      "immediate": "立即",
+      "1m": "1 分钟后",
+      "5m": "5 分钟后",
+      "15m": "15 分钟后",
+      "1h": "1 小时后"
+    },
+    "prompt": {
+      "unlock": "使用{{method}}解锁 DougBot",
+      "enable": "验证{{method}}以开启应用锁",
+      "disable": "验证身份以关闭应用锁"
+    },
+    "lock": {
+      "title": "DougBot 已锁定",
+      "enterPin": "请输入 6 位 PIN 码以继续。",
+      "useBiometric": "请使用{{method}}解锁以继续。",
+      "unlockWith": "使用{{method}}解锁",
+      "biometricFailed": "验证未成功，请重试。",
+      "biometricLockout": "生物识别尝试次数过多，请改用 PIN 码或设备密码。",
+      "biometricUnavailable": "当前设备上暂不可用生物识别。",
+      "forgotAction": "忘记 PIN 码？退出登录",
+      "signOutTitle": "退出登录以重置锁定？",
+      "signOutText": "这将退出此手机上的所有账号并关闭应用锁。"
+    },
+    "pin": {
+      "enteredCount": "已输入 {{entered}} / {{total}} 位数字",
+      "backspace": "删除一位数字",
+      "wrong": "PIN 码不正确，请重试。",
+      "mismatch": "两次输入的 PIN 码不一致，请重试。",
+      "lockedOut": "错误次数过多，请在 {{seconds}} 秒后重试。",
+      "createTitle": "创建 6 位 PIN 码",
+      "createSub": "仅安全存储在这台手机本地。",
+      "enterCurrent": "输入当前 PIN 码",
+      "enterCurrentSub": "请验证你的 PIN 码以继续。",
+      "enterNew": "输入新的 6 位 PIN 码",
+      "confirmNew": "确认你的 PIN 码",
+      "confirmNewSub": "请再次输入相同的 6 位数字。",
+      "switchSub": "关闭生物识别前请先设置 PIN 码。"
+    },
+    "settings": {
+      "enable": "锁定 DougBot",
+      "enableHint": "仅在此手机本地保护应用。云端和自托管服务器均可使用。",
+      "methodSection": "解锁方式",
+      "setPin": "设置应用 PIN 码",
+      "changePin": "修改应用 PIN 码",
+      "removePin": "移除应用 PIN 码",
+      "methodHintWithPin": "你的 6 位 PIN 码经过哈希加密，仅保存在本机安全密钥库中。",
+      "methodHintDeviceFallback": "生物识别失败时将使用设备密码。",
+      "autoLockSection": "自动锁定",
+      "autoLock": "自动锁定时间",
+      "autoLockHint": "离开应用后多久再次锁定。",
+      "privacySection": "隐私",
+      "privacyScreen": "在最近任务中隐藏内容",
+      "privacyScreenHint": "在应用切换器中模糊或隐藏 DougBot，并在 Android 上禁止截屏。",
+      "lockNow": "立即锁定应用"
+    },
+    "toast": {
+      "enabled": "已开启应用锁",
+      "disabled": "已关闭应用锁",
+      "pinSaved": "已保存应用 PIN 码",
+      "pinRemoved": "已移除应用 PIN 码"
+    }
   }
 }

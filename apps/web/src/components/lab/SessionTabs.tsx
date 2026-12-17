@@ -32,8 +32,18 @@ import {
   sessionRootKey,
 } from "@dougbot/client/lib/session-tabs";
 import { usageLine } from "@dougbot/client/lib/usage";
-import { Icon, Menu, MenuItem } from "@dougbot/ui";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Icon, Menu, MenuHeading, MenuItem, MenuSeparator } from "@dougbot/ui";
+import {
+  type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { RenameField } from "@/components/RenameField";
@@ -46,8 +56,56 @@ import { useOrg } from "../org-context";
 /** A run at work: an inactive tab it belongs to shows a dot. */
 const AT_WORK = new Set(["running", "queued", "thinking", "waiting_approval"]);
 
+/** Horizontal pointer travel before a press becomes a strip pan (CSS px). */
+const PAN_SLOP = 5;
+/** Share of the strip's visible width scrolled by a single arrow click. */
+const SCROLL_STEP_RATIO = 0.7;
+const MIN_SCROLL_STEP = 120;
+
 const sameKeys = (a: readonly string[] | null, b: readonly string[]) =>
   a !== null && a.length === b.length && a.every((k, i) => k === b[i]);
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+/** Updates `scrollLeft` immediately without fighting CSS `scroll-behavior: smooth`. */
+function setInstantScrollLeft(el: HTMLElement, next: number) {
+  const prev = el.style.scrollBehavior;
+  el.style.scrollBehavior = "auto";
+  el.scrollLeft = next;
+  el.style.scrollBehavior = prev;
+}
+
+/** Whether `tabEl`'s full pill sits inside the strip's visible area (clear of edge fades when wide enough). */
+function isTabVisibleInStrip(strip: HTMLElement, tabEl: HTMLElement) {
+  const pill = tabEl.closest<HTMLElement>(".lab-sessions__tab") ?? tabEl;
+  const stripRect = strip.getBoundingClientRect();
+  const pillRect = pill.getBoundingClientRect();
+  if (stripRect.width <= 0 || pillRect.width <= 0) return true;
+  const pad = stripRect.width > pillRect.width + 64 ? 28 : 4;
+  return pillRect.left >= stripRect.left + pad && pillRect.right <= stripRect.right - pad;
+}
+
+/** Centers `tabEl`'s pill inside `strip` without scrolling outer containers; falls back to `scrollIntoView`. */
+function scrollTabIntoView(strip: HTMLElement, tabEl: HTMLElement, behavior: ScrollBehavior) {
+  const pill = tabEl.closest<HTMLElement>(".lab-sessions__tab") ?? tabEl;
+  const maxScroll = Math.max(0, strip.scrollWidth - strip.clientWidth);
+  if (maxScroll > 1) {
+    const stripRect = strip.getBoundingClientRect();
+    const pillRect = pill.getBoundingClientRect();
+    if (stripRect.width > 0 && pillRect.width > 0) {
+      const pillLeft = pillRect.left - stripRect.left + strip.scrollLeft;
+      const target = Math.max(0, Math.min(maxScroll, pillLeft - (strip.clientWidth - pillRect.width) / 2));
+      if (behavior === "auto" || typeof strip.scrollTo !== "function") {
+        setInstantScrollLeft(strip, target);
+      } else {
+        strip.scrollTo({ left: target, behavior });
+      }
+      return;
+    }
+  }
+  tabEl.scrollIntoView?.({ block: "nearest", inline: "center", behavior });
+}
 
 export function SessionTabs({ channelId, name }: { channelId: string; name: string }) {
   // A conversation's tabs are its own: another conversation starts from what it kept.
@@ -107,36 +165,160 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
     return roots;
   }, [runIds, list]);
 
-  // Past the width the tabs scroll sideways: a soft fade on the side that has more.
+  // Past the width the tabs scroll sideways: edge fades, scroll arrows, pointer panning, wheel scroll, and menu access.
   const stripRef = useRef<HTMLDivElement>(null);
+  const lastWidthRef = useRef<number | null>(null);
+  const didMountRef = useRef(false);
+  const panRef = useRef<{ pointerId: number; startX: number; startScrollLeft: number; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
   const [more, setMore] = useState({ start: false, end: false });
+  const [panning, setPanning] = useState(false);
   const tabKeys = openKeys.join(",");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the tabs change.
+  const tabSignature = tabs.map((tab) => `${tab.rootKey}:${tab.session?.name ?? tab.session?.title ?? ""}`).join("|");
+
+  const syncMore = useCallback(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const startMore = maxScroll > 1 && el.scrollLeft > 1;
+    const endMore = maxScroll > 1 && el.scrollLeft < maxScroll - 1;
+    setMore((now) => (now.start === startMore && now.end === endMore ? now : { start: startMore, end: endMore }));
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the tabs or their titles change.
   useEffect(() => {
     const el = stripRef.current;
     if (!el) return;
-    const read = () => {
-      const startMore = el.scrollLeft > 1;
-      const endMore = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-      setMore((now) => (now.start === startMore && now.end === endMore ? now : { start: startMore, end: endMore }));
+    const onResize = () => {
+      syncMore();
+      const width = el.clientWidth;
+      const prev = lastWidthRef.current;
+      lastWidthRef.current = width;
+      if (prev !== null && width !== prev && el.scrollWidth > width + 1) {
+        const active = el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+        if (active && !isTabVisibleInStrip(el, active)) {
+          scrollTabIntoView(el, active, "auto");
+          syncMore();
+        }
+      }
     };
-    read();
-    el.addEventListener("scroll", read, { passive: true });
-    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
+    const onWheel = (e: WheelEvent) => {
+      const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+      if (maxScroll <= 1) return;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1;
+      const dx = e.deltaX * unit;
+      const dy = e.deltaY * unit;
+      const delta = Math.abs(dx) >= Math.abs(dy) ? dx : dy;
+      if (delta === 0) return;
+      const next = Math.max(0, Math.min(maxScroll, el.scrollLeft + delta));
+      if (Math.abs(next - el.scrollLeft) < 0.5) return;
+      e.preventDefault();
+      setInstantScrollLeft(el, next);
+      syncMore();
+    };
+    syncMore();
+    lastWidthRef.current = el.clientWidth;
+    el.addEventListener("scroll", syncMore, { passive: true });
+    el.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("resize", onResize);
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onResize);
     watch?.observe(el);
     return () => {
-      el.removeEventListener("scroll", read);
+      el.removeEventListener("scroll", syncMore);
+      el.removeEventListener("wheel", onWheel);
+      window.removeEventListener("resize", onResize);
       watch?.disconnect();
     };
-  }, [tabKeys]);
-  // The tab in front stays in sight.
+  }, [tabKeys, tabSignature, syncMore]);
+
+  // The tab in front stays in sight whenever it or the open tabs change.
   // biome-ignore lint/correctness/useExhaustiveDependencies: looked at again when the tab in front or the tabs change.
   useLayoutEffect(() => {
-    const active = stripRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [currentRoot, tabKeys]);
+    const el = stripRef.current;
+    const active = el?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (el && active) {
+      const behavior: ScrollBehavior = !didMountRef.current || prefersReducedMotion() ? "auto" : "smooth";
+      scrollTabIntoView(el, active, behavior);
+      syncMore();
+    }
+    didMountRef.current = true;
+  }, [currentRoot, tabKeys, syncMore]);
 
   if (!api.sessions) return null;
+
+  const overflowing = more.start || more.end;
+  const showMenu = closed.length > 0 || overflowing;
+  const menuLabel = overflowing ? t("lab.sessionsTabs") : t("lab.sessions");
+
+  const scrollStripBy = (direction: -1 | 1) => {
+    const el = stripRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    if (maxScroll <= 1) return;
+    const step = Math.max(MIN_SCROLL_STEP, Math.round(el.clientWidth * SCROLL_STEP_RATIO));
+    const target = Math.max(0, Math.min(maxScroll, el.scrollLeft + direction * step));
+    const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
+    if (behavior === "auto" || typeof el.scrollTo !== "function") {
+      setInstantScrollLeft(el, target);
+    } else {
+      el.scrollTo({ left: target, behavior });
+    }
+    syncMore();
+  };
+
+  const onStripPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || e.pointerType === "touch" || renaming !== null) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest(".lab-sessions__close, input")) return;
+    const el = stripRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+    panRef.current = { pointerId: e.pointerId, startX: e.clientX, startScrollLeft: el.scrollLeft, moved: false };
+  };
+  const onStripPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const pan = panRef.current;
+    const el = stripRef.current;
+    if (!pan || !el || pan.pointerId !== e.pointerId) return;
+    const dx = e.clientX - pan.startX;
+    if (!pan.moved) {
+      if (Math.abs(dx) < PAN_SLOP) return;
+      pan.moved = true;
+      setPanning(true);
+      try {
+        el.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore capture errors for synthetic pointer events.
+      }
+    }
+    e.preventDefault();
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const next = Math.max(0, Math.min(maxScroll, pan.startScrollLeft - dx));
+    setInstantScrollLeft(el, next);
+    syncMore();
+  };
+  const finishPan = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const pan = panRef.current;
+    const el = stripRef.current;
+    if (!pan || pan.pointerId !== e.pointerId) return;
+    panRef.current = null;
+    try {
+      if (el?.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore release errors when capture was never established.
+    }
+    if (pan.moved) {
+      setPanning(false);
+      suppressClickRef.current = true;
+      setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    }
+  };
+  const onStripClickCapture = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
   const current = list.find((s) => s.current) ?? null;
   const fresh = sessionFresh(current, loaded);
@@ -232,31 +414,56 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
     });
   const onStripKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-    const all = [...(stripRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
-    if (all.length === 0) return;
+    const el = stripRef.current;
+    const all = [...(el?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
+    if (!el || all.length === 0) return;
     const at = all.indexOf(document.activeElement as HTMLElement);
-    const from = at < 0 ? all.findIndex((el) => el.getAttribute("aria-selected") === "true") : at;
+    const from = at < 0 ? all.findIndex((node) => node.getAttribute("aria-selected") === "true") : at;
     const to =
       e.key === "Home"
         ? 0
         : e.key === "End"
           ? all.length - 1
           : (from + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length;
+    const target = all[to];
+    if (!target) return;
     e.preventDefault();
-    all[to]?.focus();
+    target.focus({ preventScroll: true });
+    scrollTabIntoView(el, target, prefersReducedMotion() ? "auto" : "smooth");
+    syncMore();
   };
   const newLabel = t("lab.sessionNewWith", { name });
 
   return (
-    <div className="lab-sessions">
+    <div className="lab-sessions" data-overflowing={overflowing || undefined}>
+      {overflowing && (
+        <button
+          type="button"
+          className="lab-sessions__btn lab-sessions__scroll"
+          aria-label={t("lab.sessionsScrollPrev")}
+          title={t("lab.sessionsScrollPrev")}
+          disabled={!more.start}
+          onClick={() => scrollStripBy(-1)}
+        >
+          <Icon name="chevronLeft" size={16} />
+        </button>
+      )}
       <div
         ref={stripRef}
         className="lab-sessions__strip"
         role="tablist"
         aria-label={t("lab.sessionsTabs")}
+        data-overflowing={overflowing || undefined}
+        data-panning={panning || undefined}
         data-more-start={more.start || undefined}
         data-more-end={more.end || undefined}
         onKeyDown={onStripKey}
+        onPointerDown={onStripPointerDown}
+        onPointerMove={onStripPointerMove}
+        onPointerUp={finishPan}
+        onPointerCancel={finishPan}
+        onLostPointerCapture={finishPan}
+        onClickCapture={onStripClickCapture}
       >
         {tabs.map((tab) => {
           const title = titleOf(tab);
@@ -335,6 +542,18 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
           );
         })}
       </div>
+      {overflowing && (
+        <button
+          type="button"
+          className="lab-sessions__btn lab-sessions__scroll"
+          aria-label={t("lab.sessionsScrollNext")}
+          title={t("lab.sessionsScrollNext")}
+          disabled={!more.end}
+          onClick={() => scrollStripBy(1)}
+        >
+          <Icon name="chevronRight" size={16} />
+        </button>
+      )}
       <button
         type="button"
         className="lab-sessions__btn"
@@ -345,18 +564,13 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
       >
         <Icon name="plus" size={18} />
       </button>
-      {closed.length > 0 && (
+      {showMenu && (
         <Menu
-          align="start"
-          label={t("lab.sessions")}
+          align="end"
+          label={menuLabel}
           onOpenChange={setClosedMenuOpen}
           trigger={
-            <button
-              type="button"
-              className="lab-sessions__btn"
-              aria-label={t("lab.sessions")}
-              title={t("lab.sessions")}
-            >
+            <button type="button" className="lab-sessions__btn" aria-label={menuLabel} title={menuLabel}>
               <Icon name="chevronDown" size={18} />
             </button>
           }
@@ -369,6 +583,43 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
               </div>
             ) : null;
           })}
+          {overflowing && (
+            <>
+              {closed.length > 0 && <MenuHeading>{t("lab.sessionsOpen")}</MenuHeading>}
+              {tabs.map((tab) => {
+                const title = titleOf(tab);
+                const working = !tab.current && busyRoots.has(tab.rootKey);
+                return (
+                  <MenuItem
+                    key={tab.rootKey}
+                    icon="thread"
+                    current={tab.current}
+                    hint={working ? <span className="lab-sessions__dot" aria-hidden="true" /> : undefined}
+                    onSelect={() => {
+                      if (tab.current) {
+                        const el = stripRef.current;
+                        const activeEl = el?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+                        if (el && activeEl) {
+                          scrollTabIntoView(el, activeEl, prefersReducedMotion() ? "auto" : "smooth");
+                          syncMore();
+                        }
+                        return;
+                      }
+                      goTo(tab);
+                    }}
+                  >
+                    {title}
+                  </MenuItem>
+                );
+              })}
+              {closed.length > 0 && (
+                <>
+                  <MenuSeparator />
+                  <MenuHeading>{t("lab.sessions")}</MenuHeading>
+                </>
+              )}
+            </>
+          )}
           {closed.map((s) => (
             <MenuItem
               key={s.id ?? "first"}

@@ -143,10 +143,17 @@ export const EXEMPT_FILES = new Set([
   "scripts/leak-names.ts",
 ]);
 
-/** One file's ordinary word that reads as a denied one (a quote, a column pattern): that hash alone, in that file. */
-export const ORDINARY_WORDS: Readonly<Record<string, string>> = {
+/**
+ * A file's ordinary words that read as denied ones (a quote, a column pattern, cities of the official list): those
+ * hashes alone, in that file.
+ */
+export const ORDINARY_WORDS: Readonly<Record<string, string | readonly string[]>> = {
   "docs/adr/0143-antigravity-brain.md": "fc31b4d727b363a75f6fe3eca421b0c7a5541a868144ebe132038f3d67e0d7d7",
   "packages/engine/src/databases/connections.ts": "1dac8da6118ead38d9debbabbff9917383a2eb5a04b2b186abd05f4534939166",
+  "packages/engine/src/people/tables.gen.ts": [
+    "ff06535ac1029cca2fc2b86ac7355a7b4e0b8d839fc76b51d30833f4e1347ddc",
+    "fd78440895bdd9d7e77e6f07cee9d0e4ff79dbc0fb0854291eeb2c80d15fd925",
+  ],
 };
 
 /** The public tunnel domain and setup option are product identifiers. Keep checking standalone
@@ -171,7 +178,7 @@ export const namesIn = (path: string, text: string, cache?: Map<string, string>,
     DENIED_N,
     FIRST_WORD_HASHES,
     cache,
-  ).filter((leak) => leak !== `1-gram:${ORDINARY_WORDS[path]}`);
+  ).filter((leak) => ![ORDINARY_WORDS[path] ?? []].flat().some((hash) => leak === `1-gram:${hash}`));
 
 export const exemptFromNames = (path: string) =>
   EXEMPT_FILES.has(path) ||

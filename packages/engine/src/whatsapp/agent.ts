@@ -67,8 +67,9 @@ import { untrustedBlock } from "../untrusted";
 import { checkUsageCap } from "../usage-caps";
 import {
   accountToken,
+  automaticChatMessages,
   gatewayOrNull,
-  inSendTurn,
+  inReplyTurn,
   publishWhatsAppChanged,
   requireWhatsAppUse,
   teamDougHere,
@@ -89,6 +90,7 @@ import {
 } from "./inbound";
 import { hasAccountShares, resolveSharedMemberOrg } from "./shared";
 import { hearWhatsAppAudio } from "./transcribe";
+import { startWhatsAppTyping, type WhatsAppTypingHandle } from "./typing";
 import { sendVoiceNote, speaksNow } from "./voice-notes";
 
 /**
@@ -150,10 +152,11 @@ export function whatsappAgentState(
   account: Pick<WhatsAppAccountRow, "agentId" | "agentOn" | "agentQuietMinutes"> &
     Partial<Pick<WhatsAppAccountRow, "teamDoug" | "agentMode">>,
   chat: Pick<ChatRow, "group" | "agentOff" | "needsPerson" | "personAt"> &
-    Partial<Pick<ChatRow, "memberUserId" | "pausedUntil">>,
+    Partial<Pick<ChatRow, "memberUserId" | "pausedUntil" | "ignored">>,
   now = new Date(),
 ): { state: WhatsAppAgentState; quietUntil: Date | null } {
-  if (!teamDougHere(account, chat) && (!account.agentId || !account.agentOn)) return { state: null, quietUntil: null };
+  if (chat.ignored || (!teamDougHere(account, chat) && (!account.agentId || !account.agentOn)))
+    return { state: null, quietUntil: null };
   if (chat.agentOff) return { state: "off", quietUntil: null };
   if (chat.needsPerson) return { state: "person", quietUntil: null };
   // In suggest mode a person sends every reply, so `personAt` must not pause the agent for the next inbound message.
@@ -993,7 +996,7 @@ async function latestMessage(deps: Pick<WhatsAppDeps, "db">, chatId: string) {
   const [row] = await deps.db
     .select({ id: messages.id, fromMe: messages.fromMe })
     .from(messages)
-    .where(and(eq(messages.chatId, chatId), sql`${messages.raw}->>'_autoRule' is distinct from 'welcome'`))
+    .where(and(automaticChatMessages(chatId), sql`${messages.raw}->>'_autoRule' is distinct from 'welcome'`))
     .orderBy(desc(messages.at), desc(messages.createdAt))
     .limit(1);
   return row ?? null;
@@ -1002,7 +1005,10 @@ async function latestMessage(deps: Pick<WhatsAppDeps, "db">, chatId: string) {
 /** Whether the number said something in the conversation after this message (the agent or a person on the phone). */
 async function answeredSince(deps: Pick<WhatsAppDeps, "db">, chatId: string, messageId: string) {
   const messages = schema.whatsappMessages;
-  const [trigger] = await deps.db.select({ at: messages.at }).from(messages).where(eq(messages.id, messageId));
+  const [trigger] = await deps.db
+    .select({ at: messages.at })
+    .from(messages)
+    .where(and(automaticChatMessages(chatId), eq(messages.id, messageId)));
   if (!trigger) return true;
   const [later] = await deps.db
     .select({ id: messages.id })
@@ -1034,10 +1040,13 @@ async function handOver(
   note: string,
 ) {
   const chatId = chat.id;
-  await deps.db
-    .update(schema.whatsappChats)
+  const chats = schema.whatsappChats;
+  const [changed] = await deps.db
+    .update(chats)
     .set({ needsPerson: true, agentNote: note.slice(0, 300), suggestion: null })
-    .where(eq(schema.whatsappChats.id, chatId));
+    .where(and(eq(chats.id, chatId), eq(chats.ignored, false)))
+    .returning({ id: chats.id });
+  if (!changed) return;
   await publishWhatsAppChanged(deps, account, { chatId });
   await needsPerson(deps, account, chat, agentId, "handoff");
   await fireRoutineEvent(
@@ -1130,7 +1139,8 @@ export async function answerWhatsAppChat(
   const standing = async () => {
     const found = await load(deps, input.chatId);
     if (!found) return "gone" as const;
-    if (!gatewayOrNull(deps, found.account) || found.account.status !== "connected") return "not_on" as const;
+    if (found.chat.ignored || !gatewayOrNull(deps, found.account) || found.account.status !== "connected")
+      return "not_on" as const;
     // A group with its own settings (docs/adr/doug-0161-whatsapp-group-autopilot.md): its mode, quiet and trigger;
     // the autopilot answers through its own job, never here.
     const config = found.chat.group ? await groupConfigOf(deps.db, found.chat.id) : null;
@@ -1194,7 +1204,20 @@ export async function answerWhatsAppChat(
       .orderBy(desc(messages.at))
       .limit(Math.min(Math.max(chat.unread, 1), 50));
     await gateway.markRead(token, { chat: chat.jid, ids: unread.map((m) => m.waId) }).catch(() => {});
-    return (await relayToMember(deps, account, chat, deps.relay, agent.id, targetOrgId)) ? "relayed" : "stale";
+    const typing = startWhatsAppTyping(
+      gateway,
+      token,
+      { chat: chat.jid, ...(unread[0]?.waId ? { messageId: unread[0].waId } : {}) },
+      { refreshMs: deps.typingRefreshMs },
+    );
+    let relayed = false;
+    try {
+      relayed = (await relayToMember(deps, account, chat, deps.relay, agent.id, targetOrgId)) !== null;
+      return relayed ? "relayed" : "stale";
+    } finally {
+      // On relay, hand off smoothly without flashing `paused`: `executeRun` owns the typing lifecycle from here.
+      await typing.stop({ clear: !relayed });
+    }
   }
   const cap = await checkUsageCap(deps.db, targetOrgId, { agentId: agent.id, personWaiting: false, now: now() });
   if (cap.blocked) return "usage_cap";
@@ -1217,241 +1240,227 @@ export async function answerWhatsAppChat(
     }
   }
 
-  const conversation = () =>
-    deps.db
-      .select({
-        fromMe: messages.fromMe,
-        kind: messages.kind,
-        body: messages.body,
-        seen: messages.seen,
-        at: messages.at,
-        senderName: messages.senderName,
-        senderJid: messages.senderJid,
-      })
-      .from(messages)
-      // What never left was never said to them.
-      .where(and(eq(messages.chatId, chat.id), ne(messages.status, "failed")))
-      .orderBy(desc(messages.at), desc(messages.createdAt))
-      .limit(WHATSAPP_AGENT_HISTORY)
-      .then((rows) => rows.reverse().map((row) => whatsappLine(row, chat.group)));
-  const [org] = await deps.db
-    .select({ name: schema.organizations.name })
-    .from(schema.organizations)
-    .where(eq(schema.organizations.id, account.orgId));
-  // The agent answers; the number's own AI thinks for it when it has one (`whatsapp/brain.ts`).
-  const thinker = await whatsappMind(deps.db, agent, account);
-  let lines = await conversation();
-  // Pictures, stickers, videos and documents they sent, looked at once for whoever answers (`whatsapp/files.ts`).
-  if (
-    (await seeWhatsAppFiles(deps, account, chat, thinker, { conversation: lines.join("\n"), terms: [agent.name] })) > 0
-  ) {
-    lines = await conversation();
-  }
-  // What the agent knows from its work, found for what this conversation is about (docs/adr/doug-0004-whatsapp-bridge.md).
-  const knowledge = await knowledgeFor(deps, agent, lines.join("\n"));
-  // A portal client reads their own work (`whatsapp/contacts.ts`), read here by code: nothing of anyone else's.
-  const client = chat.portalClient
-    ? {
-        name: chat.portalClient,
-        work: await clientWorkFor(deps, account.orgId, chat.portalClient, now()).catch(() => ""),
-      }
-    : null;
-  // The group's own instructions follow the number's (written by someone who manages connectors).
-  const instructed = config?.instructions
-    ? { ...account, instructions: `${account.instructions}\n\n## In this group\n${config.instructions}`.trim() }
-    : account;
-  const asked = {
-    workspace: org?.name ?? "",
-    agent,
-    account: instructed,
-    chat,
-    lines,
-    now: now(),
-    ...knowledge,
-    client,
-  };
-  // A plan's route takes a bounded prompt; an API model reads it all (a plan standing in for it, the bounded one).
-  const routePrompt = fitWhatsAppPrompt(asked, ROUTE_LIMITS.prompt);
-  const prompt = thinker.brain === "model" ? whatsappAgentPrompt(asked) : routePrompt;
-
-  let answer: WhatsAppAgentAnswer;
-  try {
-    // A GIF only with GIF search on in auto mode, and not again soon after the agent sent one here.
-    const gifs =
-      !suggestMode &&
-      !!deps.gifs?.available() &&
-      !!deps.gifs.video &&
-      !(await agentSentVideo(deps, chat.id, new Date(now().getTime() - WHATSAPP_GIF_EVERY_MINUTES * 60_000)));
-    answer = await ask(deps, thinker, { prompt, routePrompt }, account.agentMessages, chat.group, gifs);
-    if (!gifs) delete answer.gif;
-    answer.messages = spokenLike(account, answer.messages);
-  } catch (error) {
-    if (!options.finalAttempt && !(error instanceof PermanentJobError)) throw error;
-    // An AI that couldn't answer is no reason to leave the conversation (docs/adr/doug-0002-whatsapp-agent.md,
-    // addendum 2026-12-08): it tries once more a little later, and the next message is answered as ever. Only when
-    // the later try fails too do the number's people hear it, the conversation still the agent's. Why, in the
-    // error's own words, is kept for whoever looks: nothing of it goes to WhatsApp.
-    const why = error instanceof Error ? error.message.replace(/\s+/g, " ").trim() : "";
-    await deps.db
-      .update(schema.whatsappChats)
-      .set({ agentNote: (why ? `failed: ${why}` : "failed").slice(0, 300) })
-      .where(eq(schema.whatsappChats.id, chat.id));
-    const later =
-      !options.late &&
-      (await enqueue(deps.db, {
-        orgId: account.orgId,
-        kind: WHATSAPP_AGENT_JOB,
-        payload: { chatId: chat.id, messageId: input.messageId, late: true },
-        dedupeKey: `whatsapp.agent_late:${input.messageId}`,
-        runAt: new Date(now().getTime() + WHATSAPP_AGENT_LATE_MS),
-        maxAttempts: WHATSAPP_AGENT_ATTEMPTS,
-      }));
-    if (!later) await needsPerson(deps, account, chat, agent.id, "failed");
-    return "failed";
-  }
-  if (answer.action === "wait") {
-    if (suggestMode && chat.suggestion !== null) {
-      await deps.db.update(schema.whatsappChats).set({ suggestion: null }).where(eq(schema.whatsappChats.id, chat.id));
-      await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+  let token: string | null = null;
+  let typing: WhatsAppTypingHandle | null = null;
+  if (!suggestMode) {
+    token = await accountToken(deps, account);
+    // Read before answering, as a person would: the other side's ticks turn blue, and nothing here stays unread.
+    let latestWaId: string | undefined;
+    if (chat.unread > 0) {
+      const unread = await deps.db
+        .select({ waId: messages.waId })
+        .from(messages)
+        .where(and(eq(messages.chatId, chat.id), eq(messages.fromMe, false)))
+        .orderBy(desc(messages.at))
+        .limit(Math.min(chat.unread, 50));
+      latestWaId = unread[0]?.waId;
+      await deps.db.update(schema.whatsappChats).set({ unread: 0 }).where(eq(schema.whatsappChats.id, chat.id));
+      await gateway.markRead(token, { chat: chat.jid, ids: unread.map((row) => row.waId) }).catch(() => {});
+    } else {
+      const [trigger] = await deps.db
+        .select({ waId: messages.waId })
+        .from(messages)
+        .where(eq(messages.id, input.messageId))
+        .limit(1);
+      latestWaId = trigger?.waId;
     }
-    return "wait";
-  }
-
-  // The model took its time: whoever wrote or decided meanwhile comes first.
-  if (typeof (await standing()) === "string") return "interrupted";
-
-  if (suggestMode) {
-    if (answer.action === "handoff" && answer.messages.length === 0) {
-      await handOver(deps, account, chat, agent.id, answer.note || "handoff");
-      return "handoff";
-    }
-    // Zero gateway side effects in suggest mode: no read receipt, no typing indicator, no auto-send.
-    const suggestion: schema.WhatsAppChatSuggestion = {
-      id: Bun.randomUUIDv7(),
-      agentId: agent.id,
-      messages: answer.messages,
-      forMessageId: input.messageId,
-      action: answer.action === "handoff" ? "handoff" : "reply",
-      note: answer.note || "",
-      ...(answer.voice ? { voice: true } : {}),
-      createdAt: now().toISOString(),
-    };
-    await deps.db.update(schema.whatsappChats).set({ suggestion }).where(eq(schema.whatsappChats.id, chat.id));
-    await publishWhatsAppChanged(deps, account, { chatId: chat.id });
-    return "suggested";
-  }
-
-  // Everything said in a group is read by people outside the workspace: the workspace's DLP, and always the
-  // identifiers and payment data, before it leaves (docs/adr/doug-0161-whatsapp-group-autopilot.md).
-  if (chat.group && answer.messages.length > 0) {
-    const screened: string[] = [];
-    for (const text of answer.messages) {
-      const out = await screenGroupOutbound(deps.db, account, chat.id, text, { agentId: agent.id });
-      if (out.text === null) {
-        await handOver(deps, account, chat, agent.id, "dlp");
-        return "dlp_blocked";
-      }
-      screened.push(out.text);
-    }
-    answer.messages = screened;
-  }
-  const token = await accountToken(deps, account);
-  // Read before answering, as a person would: the other side's ticks turn blue, and nothing here stays unread.
-  if (chat.unread > 0) {
-    const unread = await deps.db
-      .select({ waId: messages.waId })
-      .from(messages)
-      .where(and(eq(messages.chatId, chat.id), eq(messages.fromMe, false)))
-      .orderBy(desc(messages.at))
-      .limit(Math.min(chat.unread, 50));
-    await deps.db.update(schema.whatsappChats).set({ unread: 0 }).where(eq(schema.whatsappChats.id, chat.id));
-    await gateway.markRead(token, { chat: chat.jid, ids: unread.map((row) => row.waId) }).catch(() => {});
-  }
-  // A voice note instead (`whatsapp/voice-notes.ts`): to a voice message, or now and then when the agent asked for one.
-  // One that fails is written instead.
-  const spoken =
-    answer.action === "reply" &&
-    (await speaksNow(deps, account, chat.id, { text: answer.messages.join(" "), wanted: answer.voice === true })) &&
-    (await sendVoiceNote(deps, account, chat, agent.id, answer.messages.join(" ")).then(
-      async (sent) => {
-        // A voice note keeps a group's conversation going, as a written message does.
-        if (chat.group) {
-          await deps.db
-            .update(schema.whatsappChats)
-            .set({ agentSessionUntil: new Date(sent.at.getTime() + WHATSAPP_GROUP_SESSION_MINUTES * 60_000) })
-            .where(eq(schema.whatsappChats.id, chat.id));
-        }
-        await publishWhatsAppChanged(deps, account, { chatId: chat.id });
-        return true;
-      },
-      () => false,
-    ));
-  let typed = 0;
-  for (const text of spoken ? [] : answer.messages) {
-    const pace = PACE[account.agentPace] ?? 1;
-    const wait = Math.round(
-      Math.min(
-        Math.max(TYPING_MS.base + text.length * TYPING_MS.perChar, TYPING_MS.min),
-        TYPING_MS.max,
-        Math.max(TYPING_MS.total - typed, TYPING_MS.min),
-      ) * pace,
+    // Show "typing…" while files are inspected and the model prepares a response; refresh periodically for long calls.
+    typing = startWhatsAppTyping(
+      gateway,
+      token,
+      { chat: chat.jid, ...(latestWaId ? { messageId: latestWaId } : {}) },
+      { refreshMs: deps.typingRefreshMs },
     );
-    typed += wait;
-    await gateway.setTyping(token, { chat: chat.jid, typing: true }).catch(() => {});
-    await sleep(wait);
-    const sent = await inSendTurn(account, chat.jid, () => gateway.sendText(token, { to: chat.jid, text }));
-    const message: WhatsAppMessage = {
-      id: sent.id,
-      chat: bareJid(chat.jid),
-      sender: account.jid ?? "",
-      senderName: account.pushName,
-      fromMe: true,
-      group: chat.group,
-      groupName: chat.group ? chat.name : "",
-      at: sent.at,
-      kind: "text",
-      text,
-      replyTo: null,
-      media: null,
-      raw: null,
-    };
-    const stored = await storeWhatsAppMessage(deps.db, account, message, { agentId: agent.id });
-    if (!stored.fresh) {
-      // The gateway's own event for this message came first and read as a person writing from the phone.
-      await deps.db
-        .update(messages)
-        .set({ sentByAgentId: agent.id })
-        .where(and(eq(messages.accountId, account.id), eq(messages.waId, sent.id)));
-      await deps.db
-        .update(schema.whatsappChats)
-        .set({ personAt: chat.personAt })
-        .where(eq(schema.whatsappChats.id, chat.id));
-    }
-    // The agent's own message keeps a group's conversation going, as anyone's does.
-    if (chat.group) {
-      await deps.db
-        .update(schema.whatsappChats)
-        .set({ agentSessionUntil: new Date(sent.at.getTime() + WHATSAPP_GROUP_SESSION_MINUTES * 60_000) })
-        .where(eq(schema.whatsappChats.id, chat.id));
-    }
-    await publishWhatsAppChanged(deps, account, { chatId: chat.id });
   }
-  // A GIF last, the way people react (docs/adr/doug-0008-whatsapp-gif.md). Not found or not sent: the answer went.
-  if (answer.gif && deps.gifs?.video) {
-    const gif = await findGifVideo(deps.gifs, answer.gif).catch(() => null);
-    const sent = gif
-      ? await inSendTurn(account, chat.jid, () =>
-          gateway.sendFile(token, {
-            to: chat.jid,
-            kind: "video",
-            bytes: gif.bytes,
-            mimeType: "video/mp4",
-            fileName: "gif.mp4",
-            gif: true,
-          }),
-        ).catch(() => null)
+
+  try {
+    const conversation = () =>
+      deps.db
+        .select({
+          fromMe: messages.fromMe,
+          kind: messages.kind,
+          body: messages.body,
+          seen: messages.seen,
+          at: messages.at,
+          senderName: messages.senderName,
+          senderJid: messages.senderJid,
+        })
+        .from(messages)
+        // What never left was never said to them.
+        .where(and(automaticChatMessages(chat.id), ne(messages.status, "failed")))
+        .orderBy(desc(messages.at), desc(messages.createdAt))
+        .limit(WHATSAPP_AGENT_HISTORY)
+        .then((rows) => rows.reverse().map((row) => whatsappLine(row, chat.group)));
+    const [org] = await deps.db
+      .select({ name: schema.organizations.name })
+      .from(schema.organizations)
+      .where(eq(schema.organizations.id, account.orgId));
+    // The agent answers; the number's own AI thinks for it when it has one (`whatsapp/brain.ts`).
+    const thinker = await whatsappMind(deps.db, agent, account);
+    let lines = await conversation();
+    // Pictures, stickers, videos and documents they sent, looked at once for whoever answers (`whatsapp/files.ts`).
+    if (
+      (await seeWhatsAppFiles(deps, account, chat, thinker, { conversation: lines.join("\n"), terms: [agent.name] })) >
+      0
+    ) {
+      lines = await conversation();
+    }
+    // What the agent knows from its work, found for what this conversation is about (docs/adr/doug-0004-whatsapp-bridge.md).
+    const knowledge = await knowledgeFor(deps, agent, lines.join("\n"));
+    // A portal client reads their own work (`whatsapp/contacts.ts`), read here by code: nothing of anyone else's.
+    const client = chat.portalClient
+      ? {
+          name: chat.portalClient,
+          work: await clientWorkFor(deps, account.orgId, chat.portalClient, now()).catch(() => ""),
+        }
       : null;
-    if (sent) {
+    // The group's own instructions follow the number's (written by someone who manages connectors).
+    const instructed = config?.instructions
+      ? { ...account, instructions: `${account.instructions}\n\n## In this group\n${config.instructions}`.trim() }
+      : account;
+    const asked = {
+      workspace: org?.name ?? "",
+      agent,
+      account: instructed,
+      chat,
+      lines,
+      now: now(),
+      ...knowledge,
+      client,
+    };
+    // A plan's route takes a bounded prompt; an API model reads it all (a plan standing in for it, the bounded one).
+    const routePrompt = fitWhatsAppPrompt(asked, ROUTE_LIMITS.prompt);
+    const prompt = thinker.brain === "model" ? whatsappAgentPrompt(asked) : routePrompt;
+
+    let answer: WhatsAppAgentAnswer;
+    try {
+      // A GIF only with GIF search on in auto mode, and not again soon after the agent sent one here.
+      const gifs =
+        !suggestMode &&
+        !!deps.gifs?.available() &&
+        !!deps.gifs.video &&
+        !(await agentSentVideo(deps, chat.id, new Date(now().getTime() - WHATSAPP_GIF_EVERY_MINUTES * 60_000)));
+      answer = await ask(deps, thinker, { prompt, routePrompt }, account.agentMessages, chat.group, gifs);
+      if (!gifs) delete answer.gif;
+      answer.messages = spokenLike(account, answer.messages);
+    } catch (error) {
+      if (!options.finalAttempt && !(error instanceof PermanentJobError)) throw error;
+      if (typeof (await standing()) === "string") return "interrupted";
+      // An AI that couldn't answer is no reason to leave the conversation (docs/adr/doug-0002-whatsapp-agent.md,
+      // addendum 2026-12-08): it tries once more a little later, and the next message is answered as ever. Only when
+      // the later try fails too do the number's people hear it, the conversation still the agent's. Why, in the
+      // error's own words, is kept for whoever looks: nothing of it goes to WhatsApp.
+      const why = error instanceof Error ? error.message.replace(/\s+/g, " ").trim() : "";
+      await deps.db
+        .update(schema.whatsappChats)
+        .set({ agentNote: (why ? `failed: ${why}` : "failed").slice(0, 300) })
+        .where(eq(schema.whatsappChats.id, chat.id));
+      const later =
+        !options.late &&
+        (await enqueue(deps.db, {
+          orgId: account.orgId,
+          kind: WHATSAPP_AGENT_JOB,
+          payload: { chatId: chat.id, messageId: input.messageId, late: true },
+          dedupeKey: `whatsapp.agent_late:${input.messageId}`,
+          runAt: new Date(now().getTime() + WHATSAPP_AGENT_LATE_MS),
+          maxAttempts: WHATSAPP_AGENT_ATTEMPTS,
+        }));
+      if (!later) await needsPerson(deps, account, chat, agent.id, "failed");
+      return "failed";
+    }
+    if (answer.action === "wait") {
+      if (suggestMode && chat.suggestion !== null) {
+        await deps.db
+          .update(schema.whatsappChats)
+          .set({ suggestion: null })
+          .where(eq(schema.whatsappChats.id, chat.id));
+        await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+      }
+      return "wait";
+    }
+
+    // The model took its time: whoever wrote or decided meanwhile comes first.
+    if (typeof (await standing()) === "string") return "interrupted";
+
+    if (suggestMode) {
+      if (answer.action === "handoff" && answer.messages.length === 0) {
+        await handOver(deps, account, chat, agent.id, answer.note || "handoff");
+        return "handoff";
+      }
+      // Zero gateway side effects in suggest mode: no read receipt, no typing indicator, no auto-send.
+      const suggestion: schema.WhatsAppChatSuggestion = {
+        id: Bun.randomUUIDv7(),
+        agentId: agent.id,
+        messages: answer.messages,
+        forMessageId: input.messageId,
+        action: answer.action === "handoff" ? "handoff" : "reply",
+        note: answer.note || "",
+        ...(answer.voice ? { voice: true } : {}),
+        createdAt: now().toISOString(),
+      };
+      await deps.db.update(schema.whatsappChats).set({ suggestion }).where(eq(schema.whatsappChats.id, chat.id));
+      await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+      return "suggested";
+    }
+
+    // Everything said in a group is read by people outside the workspace: the workspace's DLP, and always the
+    // identifiers and payment data, before it leaves (docs/adr/doug-0161-whatsapp-group-autopilot.md).
+    if (chat.group && answer.messages.length > 0) {
+      const screened: string[] = [];
+      for (const text of answer.messages) {
+        const out = await screenGroupOutbound(deps.db, account, chat.id, text, { agentId: agent.id });
+        if (out.text === null) {
+          await handOver(deps, account, chat, agent.id, "dlp");
+          return "dlp_blocked";
+        }
+        screened.push(out.text);
+      }
+      answer.messages = screened;
+    }
+    const activeToken = token ?? (await accountToken(deps, account));
+    // A voice note instead (`whatsapp/voice-notes.ts`): to a voice message, or now and then when the agent asked for one.
+    // One that fails is written instead.
+    let triedVoice = false;
+    const spoken =
+      answer.action === "reply" &&
+      (await speaksNow(deps, account, chat.id, { text: answer.messages.join(" "), wanted: answer.voice === true })) &&
+      (await (async () => {
+        triedVoice = true;
+        await typing?.refresh({ recording: true });
+        return sendVoiceNote(deps, account, chat, agent.id, answer.messages.join(" "));
+      })().then(
+        async (sent) => {
+          // A voice note keeps a group's conversation going, as a written message does.
+          if (chat.group) {
+            await deps.db
+              .update(schema.whatsappChats)
+              .set({ agentSessionUntil: new Date(sent.at.getTime() + WHATSAPP_GROUP_SESSION_MINUTES * 60_000) })
+              .where(eq(schema.whatsappChats.id, chat.id));
+          }
+          await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+          return true;
+        },
+        () => false,
+      ));
+    let typed = 0;
+    const texts = spoken ? [] : answer.messages;
+    for (const [i, text] of texts.entries()) {
+      const pace = PACE[account.agentPace] ?? 1;
+      const wait = Math.round(
+        Math.min(
+          Math.max(TYPING_MS.base + text.length * TYPING_MS.perChar, TYPING_MS.min),
+          TYPING_MS.max,
+          Math.max(TYPING_MS.total - typed, TYPING_MS.min),
+        ) * pace,
+      );
+      typed += wait;
+      // Typing is already active for the first message unless we switched to recording above; re-send after each send.
+      if (i > 0 || triedVoice) await typing?.refresh({ recording: false });
+      await sleep(wait);
+      const sent = await inReplyTurn(deps.db, account, chat, () =>
+        gateway.sendText(activeToken, { to: chat.jid, text }),
+      );
+      if (!sent) return "interrupted";
       const message: WhatsAppMessage = {
         id: sent.id,
         chat: bareJid(chat.jid),
@@ -1461,14 +1470,15 @@ export async function answerWhatsAppChat(
         group: chat.group,
         groupName: chat.group ? chat.name : "",
         at: sent.at,
-        kind: "video",
-        text: "",
+        kind: "text",
+        text,
         replyTo: null,
-        media: { mimeType: "video/mp4", fileName: null, seconds: null },
-        raw: sent.message,
+        media: null,
+        raw: null,
       };
       const stored = await storeWhatsAppMessage(deps.db, account, message, { agentId: agent.id });
       if (!stored.fresh) {
+        // The gateway's own event for this message came first and read as a person writing from the phone.
         await deps.db
           .update(messages)
           .set({ sentByAgentId: agent.id })
@@ -1478,16 +1488,70 @@ export async function answerWhatsAppChat(
           .set({ personAt: chat.personAt })
           .where(eq(schema.whatsappChats.id, chat.id));
       }
+      // The agent's own message keeps a group's conversation going, as anyone's does.
+      if (chat.group) {
+        await deps.db
+          .update(schema.whatsappChats)
+          .set({ agentSessionUntil: new Date(sent.at.getTime() + WHATSAPP_GROUP_SESSION_MINUTES * 60_000) })
+          .where(eq(schema.whatsappChats.id, chat.id));
+      }
       await publishWhatsAppChanged(deps, account, { chatId: chat.id });
     }
+    // A GIF last, the way people react (docs/adr/doug-0008-whatsapp-gif.md). Not found or not sent: the answer went.
+    if (answer.gif && deps.gifs?.video) {
+      const gif = await findGifVideo(deps.gifs, answer.gif).catch(() => null);
+      const sent = gif
+        ? await inReplyTurn(deps.db, account, chat, () =>
+            gateway.sendFile(activeToken, {
+              to: chat.jid,
+              kind: "video",
+              bytes: gif.bytes,
+              mimeType: "video/mp4",
+              fileName: "gif.mp4",
+              gif: true,
+            }),
+          ).catch(() => null)
+        : null;
+      if (sent) {
+        const message: WhatsAppMessage = {
+          id: sent.id,
+          chat: bareJid(chat.jid),
+          sender: account.jid ?? "",
+          senderName: account.pushName,
+          fromMe: true,
+          group: chat.group,
+          groupName: chat.group ? chat.name : "",
+          at: sent.at,
+          kind: "video",
+          text: "",
+          replyTo: null,
+          media: { mimeType: "video/mp4", fileName: null, seconds: null },
+          raw: sent.message,
+        };
+        const stored = await storeWhatsAppMessage(deps.db, account, message, { agentId: agent.id });
+        if (!stored.fresh) {
+          await deps.db
+            .update(messages)
+            .set({ sentByAgentId: agent.id })
+            .where(and(eq(messages.accountId, account.id), eq(messages.waId, sent.id)));
+          await deps.db
+            .update(schema.whatsappChats)
+            .set({ personAt: chat.personAt })
+            .where(eq(schema.whatsappChats.id, chat.id));
+        }
+        await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+      }
+    }
+    if (answer.action === "handoff") {
+      await handOver(deps, account, chat, agent.id, answer.note || "handoff");
+      return "handoff";
+    }
+    // Answered: a notice of an earlier failure here has nothing left to wait on.
+    await resolveWhatsAppNeedsPerson(deps, account.orgId, chat.id).catch(() => {});
+    return "reply";
+  } finally {
+    await typing?.stop();
   }
-  if (answer.action === "handoff") {
-    await handOver(deps, account, chat, agent.id, answer.note || "handoff");
-    return "handoff";
-  }
-  // Answered: a notice of an earlier failure here has nothing left to wait on.
-  await resolveWhatsAppNeedsPerson(deps, account.orgId, chat.id).catch(() => {});
-  return "reply";
 }
 
 /** What goes out, without the stock phrases of a model where the number wants it so (`humanize.ts`). */

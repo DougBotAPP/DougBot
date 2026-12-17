@@ -27,13 +27,16 @@ export function RoutineReportCard({
   name,
   parts,
   text,
+  spoken = false,
 }: {
   routineId: string;
   /** The name the message carries, when the routine itself isn't in the viewer's list. */
   name: string;
   parts: RoutineReportParts;
-  /** The full report (the message's text). */
+  /** The report's words the card opens on demand: all of them, or what comes after the ones said above it. */
   text: string;
+  /** Its opening words stand above the card, as its agent's message: with nothing new they are the one line. */
+  spoken?: boolean;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -73,7 +76,7 @@ export function RoutineReportCard({
     return (
       <div className="rrc rrc--quiet">
         <Head title={title} routine={routine} />
-        <p className="rrc__headline">{parts.headline}</p>
+        {!spoken && <p className="rrc__headline">{parts.headline}</p>}
         {(full || details) && (
           <div className="rrc__acts">
             {full}

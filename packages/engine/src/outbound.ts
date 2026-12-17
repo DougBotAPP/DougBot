@@ -7,6 +7,7 @@ import {
   urlsIn,
 } from "@dougbot/adapters";
 import { and, desc, eq, gt, inArray, isNull, not, or, schema, sql } from "@dougbot/db";
+import { PEOPLE_SEARCH_TOOL } from "./people";
 import { PLACE_SEARCH_TOOL } from "./places";
 import type { ToolContext, ToolOutput } from "./tools/types";
 import { IMAGE_SEARCH_TOOL, WEB_CRAWL_TOOL, WEB_FETCH_TOOL, WEB_MAP_TOOL, WEB_SEARCH_TOOL } from "./web-tools";
@@ -83,7 +84,8 @@ const readsPublicWeb = (tool: string) =>
   tool === WEB_MAP_TOOL ||
   tool === WEB_CRAWL_TOOL ||
   tool === IMAGE_SEARCH_TOOL ||
-  tool === PLACE_SEARCH_TOOL;
+  tool === PLACE_SEARCH_TOOL ||
+  tool === PEOPLE_SEARCH_TOOL;
 
 /**
  * One tool result into what the run read. A private result's address that copies text the run read before is no

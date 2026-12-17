@@ -309,6 +309,8 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "connector_connections_sign_in_id_index" ON "connector_connections" ("sign_in_id")`,
   // The number's agent answering (docs/adr/doug-0002-whatsapp-agent.md): added to tables that may already exist.
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_on" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "ignored" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "restored_at" timestamp with time zone`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "agent_off" boolean NOT NULL DEFAULT false`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "person_at" timestamp with time zone`,
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "needs_person" boolean NOT NULL DEFAULT false`,
@@ -1170,7 +1172,9 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "session_summaries_org_id_channel_id_until_at_index" ON "session_summaries" ("org_id", "channel_id", "until_at")`,
   // The voice of the calls (docs/adr/doug-0035-phone-calls.md, addendum 2026-11-19): chosen per workspace, offered by
   // the line, and kept on each call with what it cost in credits.
-  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "phone_engine" text NOT NULL DEFAULT 'gpt-live'`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "phone_engine" text`,
+  `ALTER TABLE "organization_settings" ALTER COLUMN "phone_engine" DROP NOT NULL`,
+  `ALTER TABLE "organization_settings" ALTER COLUMN "phone_engine" DROP DEFAULT`,
   `ALTER TABLE "phone_lines" ADD COLUMN IF NOT EXISTS "engines" jsonb NOT NULL DEFAULT '["gpt-live"]'::jsonb`,
   `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "engine" text NOT NULL DEFAULT 'gpt-live'`,
   `ALTER TABLE "phone_calls" ADD COLUMN IF NOT EXISTS "credits" integer`,

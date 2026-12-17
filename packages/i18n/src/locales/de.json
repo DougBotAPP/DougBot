@@ -901,6 +901,7 @@
       "tomorrow": "Morgen · {{day}}",
       "wasDue": "Fällig am {{when}}",
       "due": "Fällig {{when}}",
+      "by": "Bis {{when}}",
       "todayShort": "heute",
       "tomorrowShort": "morgen",
       "nowCount_one": "{{count}} jetzt",
@@ -995,6 +996,9 @@
     "sessionRename": "Tab umbenennen",
     "sessionRenameLabel": "Name des Tabs",
     "sessionsTabs": "Sitzungen",
+    "sessionsOpen": "Geöffnete Tabs",
+    "sessionsScrollPrev": "Vorherige Tabs",
+    "sessionsScrollNext": "Nächste Tabs",
     "sessions": "Andere Sitzungen",
     "sessionUntitled": "Sitzung ohne Titel",
     "sessionFirst": "Unterhaltung",
@@ -5175,6 +5179,37 @@
       "plan": "{{name}} denkt mit dem Abo der Person, der der Agent gehört, deshalb steuern nur sie und Admins, die Agenten verwalten, den ganzen Computer",
       "other": "Du kannst den Browser von {{name}} steuern, nicht den ganzen Computer",
       "role": "Deine Rolle gibt dir den Browser von {{name}}, nicht den ganzen Computer"
+    },
+    "controls": {
+      "title": "Was Agenten hier steuern können",
+      "about": "Zeigt, was dieser Computer unterstützt, welche Server-Einstellung oder Berechtigung noch fehlt und wie Agenten deine persönlichen Chrome-Tabs erreichen.",
+      "targetedNote": "Agenten bleiben auf ihrem Hauptcomputer und nutzen {{name}} bei Bedarf, wenn eine berechtigte Person darum bittet.",
+      "apps": {
+        "title": "Lokale Apps",
+        "serverOffChip": "Auf Server aus",
+        "unknownChip": "Nicht gemeldet",
+        "ready": "Bereit auf {{name}}. Agenten mit den Berechtigungen Bildschirm und Code ausführen können hier native Apps lesen und bedienen (keine Webbrowser).",
+        "serverOff": "Von {{name}} unterstützt, aber auf diesem Server deaktiviert. Bitte den Server-Administrator, `PERSON_APPS_ENABLED=true` zu aktivieren und den Server neu zu starten.",
+        "unavailable": "Die Steuerung lokaler Apps ist auf diesem Computer nicht verfügbar.",
+        "unknown": "Aktualisiere oder verbinde die DougBot-App auf {{name}} neu, damit die Unterstützung für lokale Apps gemeldet wird."
+      },
+      "desktop": {
+        "title": "Visuelle Desktop-Steuerung",
+        "ready": "Bereit auf {{name}}. Agenten können Apps hier visuell ansehen und bedienen.",
+        "off": "Von {{name}} unterstützt, aber in den Schaltern dieses Computers deaktiviert.",
+        "windowsUnsupported": "Unter Windows nicht verfügbar. Das ist eine Plattformgrenze, keine deaktivierte Berechtigung. Nutze lokale Apps für native Windows-Programme oder das Chrome-Erweiterungspanel für deinen persönlichen Browser.",
+        "platformUnsupported": "Visuelle Desktop-Steuerung ist auf diesem System nicht verfügbar. Das ist eine Plattformgrenze, keine deaktivierte Berechtigung.",
+        "unknown": "Dieser Computer hat noch nicht gemeldet, ob visuelle Desktop-Steuerung unterstützt wird."
+      },
+      "personalBrowser": {
+        "title": "Persönliche Browser-Tabs (Chrome)",
+        "connectedChip": "Panel verbunden",
+        "disconnectedChip": "Panel getrennt",
+        "extensionChip": "Chrome-Erweiterung",
+        "connected": "Dein DougBot-Seitenpanel in Chrome ist verbunden. Agenten bevorzugen deinen offenen Chrome-Tab statt ihren eigenen separaten Browser zu öffnen.",
+        "disconnected": "Dein DougBot-Seitenpanel in Chrome ist getrennt. Öffne das DougBot-Seitenpanel über die Chrome-Symbolleiste neben deinem Tab, damit Agenten dort lesen oder handeln können. Der Agenten-Browser auf diesem Computer nutzt ein separates Profil.",
+        "guidance": "Damit Agenten deine eigenen Chrome-Tabs lesen oder bedienen können, öffne das DougBot-Seitenpanel der Chrome-Erweiterung neben dem Tab. Der Agenten-Browser auf diesem Computer nutzt ein separates Profil."
+      }
     }
   },
   "wallet": {
@@ -18564,6 +18599,7 @@
       "web_crawl": "Website crawlen · Firecrawl Local",
       "image_search": "Bilder suchen",
       "place_search": "Orte suchen",
+      "people_search": "Firmen und Personen suchen",
       "create_routine": "Routine erstellen",
       "update_routine": "Routine ändern",
       "delete_routine": "Routine löschen",
@@ -20040,7 +20076,11 @@
       "desktop_install": "Installiere auf diesem Computer die Bildschirme der Agenten:",
       "not_as_root": "Bildschirme und Terminals der Agenten laufen nie als root. Starte den Runner als normaler Benutzer.",
       "runner_bun_old": "Dafür braucht der Runner Bun 1.3.5 oder neuer. Aktualisiere den Runner auf diesem Computer.",
-      "terminal_unsupported": "Terminals laufen nur auf Linux- und Mac-Computern."
+      "terminal_unsupported": "Terminals laufen nur auf Linux- und Mac-Computern.",
+      "apps_own_users": "Agenten arbeiten auf diesem Server als eigene Benutzer, daher sind lokale persönliche Apps hier nicht verfügbar. Verbinde stattdessen einen persönlichen Windows- oder Mac-Computer.",
+      "apps_no_display": "Dieser Computer hat keine grafische Sitzung für lokale Apps.",
+      "apps_unsupported": "Die Steuerung lokaler Apps wird auf dem System dieses Computers nicht unterstützt.",
+      "apps_download": "Das Hilfsprogramm für lokale Apps konnte auf diesem Computer nicht heruntergeladen werden. Prüfe die Verbindung und versuche es erneut."
     },
     "egress": {
       "draining": "Das Netzwerk ändert sich. Offene Sitzungen des Computers starten um {{when}} neu.",

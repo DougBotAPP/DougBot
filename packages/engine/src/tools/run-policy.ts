@@ -85,6 +85,8 @@ export type ToolKind =
   | { kind: "mission" }
   /** `update_widget`: a widget's refresh run reports its data (ADR 0135 §5); no other run's. */
   | { kind: "widget" }
+  /** `finish_stage`: stage checkpoint for non-routine CLI runs (docs/adr/doug-0198-stage-checkpoints-and-session-rotation.md). */
+  | { kind: "stage" }
   /** A tool this table doesn't know (no scope it reads): never a routine's. */
   | { kind: "unknown" };
 
@@ -260,7 +262,7 @@ const ROUTINE_REACH = new Set([
 ]);
 
 /** What a run an integration app's message started reads without asking (ADR 0252): the web holds nothing of ours. */
-const PUBLIC_READS = new Set(["web_search", "web_fetch", "image_search"]);
+const PUBLIC_READS = new Set(["web_search", "web_fetch", "image_search", "people_search"]);
 
 /**
  * What the right hand's own routines also reach at `never` (ADR 9005 §7): a new version of a post already at the
@@ -342,6 +344,7 @@ const READS = new Set([
   "web_crawl",
   "image_search",
   "place_search",
+  "people_search",
   "list_dashboards",
   "list_boards",
   "read_board",
@@ -548,6 +551,7 @@ export function toolKind(tool: PolicyTool): ToolKind {
     (tool.name === "set_goal" && tool.scope === "")
   )
     return { kind: "self" };
+  if (tool.name === "finish_stage" && tool.scope === "") return { kind: "stage" };
   // Long work (ADR 0121): the run's own work only; who may go to the background is the tool source's.
   if (!tool.scope && SELF_WORK.has(tool.name)) return { kind: "self" };
   if (tool.name === "permission_prompt") return { kind: "computer" };
@@ -594,6 +598,7 @@ export const REFUSALS = {
   widgetOnly:
     "This run keeps a widget up to date: it only reads (your tools' reads, the web, your browser) and answers with update_widget. Nothing else here: no posting, handing off, changing or asking anyone. If you can't get the data, call update_widget with `failed` and why.",
   widgetToolOnly: "update_widget belongs to a widget's update run; in a conversation, use create_widget instead.",
+  routineStage: "Routines manage their own session cap and do not use finish_stage.",
 } as const;
 
 /** Tools that speak here whose refusal in a routine says what it does instead, by name; any other: `routineHere`. */
@@ -639,6 +644,10 @@ export function toolPolicy(
   if (what.kind === "widget") return refuse(REFUSALS.widgetToolOnly);
   if (what.kind === "directory" || what.kind === "pass" || what.kind === "self" || what.kind === "computer") {
     return ALLOW;
+  }
+  // Stage checkpoints change nothing outside the run (no approval card even at "always"), but routines have their own cap.
+  if (what.kind === "stage") {
+    return authority.kind === "routine" ? refuse(REFUSALS.routineStage) : ALLOW;
   }
   // A person's run and a run nobody is behind work alike: as the agent, with every tool its scopes give.
   // The mission's own tools check that the run works for the mission (`runActsForMission`).
@@ -705,7 +714,7 @@ function widgetRunPolicy(what: ToolKind, asks: boolean): PolicyDecision {
 }
 
 /** The public web's reads a widget's refresh run starts with. */
-const WIDGET_WEB = new Set(["web_search", "web_fetch", "web_map", "web_crawl", "place_search"]);
+const WIDGET_WEB = new Set(["web_search", "web_fetch", "web_map", "web_crawl", "place_search", "people_search"]);
 
 /** Most tools a widget's refresh run starts with in hand (`widgetUpFront`): past it, a search away as before. */
 // ponytail: a count in list order; rank by the widget's ask and its last `sources` when workspaces outgrow it.

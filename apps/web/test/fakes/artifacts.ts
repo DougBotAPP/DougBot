@@ -21,6 +21,7 @@ import type {
   ArtifactVersion,
   BlockPipelineAction,
   BlockPipelineAgentOption,
+  BlockPipelineAlternativeAgent,
   BlockPipelineClientOption,
   BlockPipelineExecuteInput,
   BlockPipelineFileOption,
@@ -82,6 +83,8 @@ export interface MockPipelineSetup {
   agents: BlockPipelineAgentOption[] | null;
   /** The producer the plan suggests; absent: the first one. */
   suggestedAgentId: string | null;
+  /** Runner-up matching producers offered beside the suggested one. */
+  alternativeAgents: BlockPipelineAlternativeAgent[];
   existingCards: BlockPipelineLinkedCard[];
   attachableFiles: BlockPipelineFileOption[];
   /** The card the block is already tied to (an art review after production). */
@@ -100,6 +103,7 @@ const pipelineDefaults = (): MockPipelineSetup => ({
   listsByClient: {},
   agents: null,
   suggestedAgentId: null,
+  alternativeAgents: [],
   existingCards: [],
   attachableFiles: [],
   linkedCard: null,
@@ -454,6 +458,7 @@ export function createMockArtifacts(
         ctaLabel: say(action, null),
         secondaryAction: action === "handoff_and_card" ? "create_card_only" : null,
         secondaryLabel: action === "handoff_and_card" ? w.actions.create_card_only() : null,
+        ...(setup.alternativeAgents.length ? { alternativeAgents: setup.alternativeAgents } : {}),
         source: setup.source,
         confidence: 0.86,
         latencyMs: 120,
@@ -501,30 +506,35 @@ export function createMockArtifacts(
     switch (input.action) {
       case "handoff_and_card":
       case "create_card_only": {
-        const cardId = mockId("card");
-        const taskNumber = agent ? setup.taskNumber : null;
+        const existing = input.cardId
+          ? (madeCards.get(input.cardId) ??
+            setup.existingCards.find((c) => c.id === input.cardId) ??
+            (setup.linkedCard?.id === input.cardId ? setup.linkedCard : undefined))
+          : undefined;
+        const cardId = existing?.id ?? input.cardId ?? mockId("card");
+        const taskNumber = agent ? (existing?.taskNumber ?? setup.taskNumber) : (existing?.taskNumber ?? null);
         const card: BlockPipelineLinkedCard = {
           id: cardId,
-          client: input.client ?? "",
-          title: input.title ?? "",
-          type: "carousel",
-          state: agent ? "doing" : "todo",
-          listId: input.listId ?? null,
-          listName,
-          produceOn: input.produceOn ?? null,
-          date: input.postDate ?? null,
-          taskId: agent ? mockId("task") : null,
+          client: input.client ?? existing?.client ?? "",
+          title: input.title || existing?.title || "",
+          type: existing?.type ?? "carousel",
+          state: agent ? "doing" : (existing?.state ?? "todo"),
+          listId: input.listId ?? existing?.listId ?? null,
+          listName: listName ?? existing?.listName ?? null,
+          produceOn: input.produceOn ?? existing?.produceOn ?? null,
+          date: input.postDate ?? existing?.date ?? null,
+          taskId: agent ? (existing?.taskId ?? mockId("task")) : (existing?.taskId ?? null),
           taskNumber,
-          memberIds: [],
-          filesCount: 0,
-          itemId: null,
+          memberIds: agent ? [agent.id] : (existing?.memberIds ?? []),
+          filesCount: existing?.filesCount ?? 0,
+          itemId: existing?.itemId ?? null,
         };
         madeCards.set(cardId, card);
         return {
           cardId,
           client: card.client,
           listId: card.listId,
-          listName,
+          listName: card.listName,
           taskId: card.taskId,
           taskNumber,
           agentId: agent?.id ?? null,

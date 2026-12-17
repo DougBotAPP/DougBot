@@ -542,6 +542,90 @@ describe("a content block's next step (Jev pipeline)", () => {
     });
   });
 
+  test("multiple matching producers appear as quick choices and a human member can be picked", async () => {
+    const HUMAN_EDITOR: BlockPipelineAgentOption = {
+      id: "user-editor-1",
+      kind: "person",
+      name: "Editor Humano",
+      handle: "editor-humano",
+      role: "Editor",
+      line: "",
+      houseTemplate: null,
+      look: null,
+    };
+    configureMockPipeline({
+      ...GESTAO,
+      agents: [HUMAN_EDITOR, SONY, ROSA],
+      suggestedAgentId: HUMAN_EDITOR.id,
+      alternativeAgents: [{ id: SONY.id, kind: "agent", name: SONY.name, handle: SONY.handle }],
+    });
+    const { block, executed } = await renderBlock("Roteiro Cold Brew", CAROUSEL);
+    fireEvent.click(within(block).getByRole("button", { name: "Aprovar copy" }));
+    await settle(10);
+    const inPanel = within(panelOf(block));
+    expect(inPanel.getByRole("button", { name: "Encaminhar para Editor Humano e criar card" })).toBeTruthy();
+    expect(inPanel.getByRole("button", { name: "Criar card e passar para Sony" })).toBeTruthy();
+    expect(inPanel.getByRole("button", { name: "Só criar card" })).toBeTruthy();
+
+    fireEvent.click(inPanel.getByRole("button", { name: "Criar card e passar para Sony" }));
+    await settle(10);
+    expect(executed()).toHaveLength(1);
+    expect(executed()[0]).toMatchObject({ action: "handoff_and_card", agentId: SONY.id, client: "cafe-aurora" });
+  });
+
+  test("putting approved copy into an existing card lists open cards and updates the selected card directly", async () => {
+    const cardA: BlockPipelineLinkedCard = {
+      id: "card-existing-a",
+      client: "cafe-aurora",
+      title: "Pauta 01 - Cold Brew",
+      type: "carousel",
+      state: "todo",
+      listId: "l-08",
+      listName: "Semana 08 a 14 dez",
+      produceOn: null,
+      date: null,
+      taskId: null,
+      taskNumber: null,
+      memberIds: [],
+      filesCount: 0,
+      itemId: null,
+    };
+    const cardB: BlockPipelineLinkedCard = {
+      ...cardA,
+      id: "card-existing-b",
+      title: "Pauta 02 - Bastidores",
+      listId: "l-15",
+      listName: "Semana 15 a 21 dez",
+    };
+    configureMockPipeline({ ...GESTAO, existingCards: [cardA, cardB] });
+    const { block, executed } = await renderBlock("Carrossel Cold Brew", CAROUSEL);
+    fireEvent.click(within(block).getByRole("button", { name: "Aprovar copy" }));
+    await settle(10);
+    const inPanel = within(panelOf(block));
+
+    fireEvent.click(inPanel.getByRole("button", { name: "Colocar no card já existente" }));
+    await settle(4);
+    expect(inPanel.getByRole("radio", { name: /Pauta 01 - Cold Brew/ })).toBeTruthy();
+    expect(inPanel.getByRole("radio", { name: /Pauta 02 - Bastidores/ })).toBeTruthy();
+    // Main action stays disabled until a card is picked.
+    expect(
+      (inPanel.getByRole("button", { name: "Colocar no card e passar para Rosa" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    fireEvent.click(inPanel.getByRole("radio", { name: /Pauta 02 - Bastidores/ }));
+    await settle(4);
+    fireEvent.click(inPanel.getByRole("button", { name: "Só colocar no card" }));
+    await settle(10);
+    expect(executed()).toHaveLength(1);
+    expect(executed()[0]).toMatchObject({
+      action: "create_card_only",
+      client: "cafe-aurora",
+      cardId: "card-existing-b",
+    });
+    expect(executed()[0]?.listId).toBeUndefined();
+    expect(executed()[0]?.title).toBeUndefined();
+  });
+
   test("no semicolons or em dashes in anything the pipeline says", async () => {
     configureMockPipeline(GESTAO);
     const { block } = await renderBlock("Carrossel Cold Brew", CAROUSEL);

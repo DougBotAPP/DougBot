@@ -198,6 +198,46 @@ function linkOf(value: string): TabLink | null {
   }
 }
 
+/** Explicitly asks for the agent's own separate browser rather than the person's personal browser. */
+const AGENT_BROWSER_RE =
+  /\b(seu navegador|teu navegador|navegador do agente|navegador do bot|your browser|your own browser|agent'?s? browser)\b/i;
+
+/** Explicitly asks to read or act in the person's own personal browser / open Chrome tab. */
+const PERSONAL_BROWSER_RE =
+  /\b(meu navegador|minha aba(?:\s+(?:aberta|atual|do\s+\w+))?|aba\s+(?:aberta\s+)?no\s+meu\s+(?:navegador|chrome|edge|pc|computador)|meu\s+(?:chrome|google\s+chrome|edge|browser)|navegador\s+pessoal|minha\s+janela\s+do\s+(?:navegador|chrome|edge)|my\s+(?:personal\s+)?(?:browser|chrome|google\s+chrome|edge)|my\s+(?:open|current|active)\s+(?:browser\s+)?tab|tab\s+i\s+have\s+open|open\s+tab\s+in\s+my\s+(?:browser|chrome|edge))\b/i;
+
+/** True when the person explicitly asked to read or operate their own personal browser / open tab. */
+export function explicitPersonalBrowserRequest(text: string | null | undefined): boolean {
+  if (!text) return false;
+  if (AGENT_BROWSER_RE.test(text)) return false;
+  return PERSONAL_BROWSER_RE.test(text);
+}
+
+/** Guidance when the person's Chrome extension side panel is disconnected. */
+export const PERSON_BROWSER_DISCONNECTED_TEXT =
+  "The person's DougBot Chrome extension side panel isn't connected right now. Because they asked about their personal browser tab, do NOT open your own separate browser profile (browser_*) or call desktop_read as a fallback. Tell them clearly that the Chrome extension side panel is disconnected and guide them to open/connect the DougBot side panel in Chrome (click the DougBot icon in Chrome's toolbar beside the tab they want you to use) and confirm.";
+
+/** Guidance when the person's Chrome extension side panel IS connected and they asked about their personal browser. */
+export const PERSON_BROWSER_PREFER_TEXT =
+  "The person explicitly asked about their personal browser tab and their DougBot Chrome extension side panel is connected. Use person_browser_read, person_browser_do, or person_browser_task instead of your separate agent browser (browser_*).";
+
+export type PersonBrowserStatus =
+  | { connected: true; link: TabLink }
+  | { connected: false; reason: "panel_disconnected"; message: string };
+
+/** Whether the person's Chrome extension side panel is currently connected in this workspace. */
+export async function personBrowserStatus(
+  db: Database,
+  orgId: string,
+  userId: string,
+  now = Date.now(),
+  linkId?: string,
+): Promise<PersonBrowserStatus> {
+  const link = await tabLinkOf(db, orgId, userId, now, linkId);
+  if (link) return { connected: true, link };
+  return { connected: false, reason: "panel_disconnected", message: PERSON_BROWSER_DISCONNECTED_TEXT };
+}
+
 /**
  * The person's live link in this workspace, or null when no panel of theirs is open. With `linkId` (the panel a run's
  * message was typed in) only that panel's link: a session never acts in another session's tab. Without it, a panel

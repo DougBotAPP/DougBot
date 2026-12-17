@@ -277,17 +277,27 @@ export const useServerTelemetry = () => {
   return useQuery({ queryKey: keys.telemetry, queryFn: () => api.system.telemetry() });
 };
 
+/** How often `/api/app/server-update` polls while an update runs, while reconnecting after restart, and when idle. */
+export const SERVER_UPDATE_POLL_MS = 10_000;
+export const SERVER_UPDATE_RECONNECT_POLL_MS = 3_000;
+export const SERVER_UPDATE_IDLE_POLL_MS = 30 * 60_000;
+
 /**
  * Whether a newer DougBot is published (ADR doug-0063): `null` for everyone but the installation's owner. Read again
- * every 10 seconds while an update runs, every half hour otherwise.
+ * every 10 seconds while an update runs (every 3 seconds if the server is temporarily unreachable while restarting),
+ * and every half hour otherwise.
  */
 export const useServerUpdate = () => {
   const api = useApi();
   return useQuery({
     queryKey: keys.serverUpdate,
     queryFn: () => api.system.serverUpdate(),
-    refetchInterval: (q) =>
-      q.state.data?.state === "requested" || q.state.data?.state === "updating" ? 10_000 : 30 * 60_000,
+    refetchInterval: (q) => {
+      const state = q.state.data?.state;
+      const active = state === "requested" || state === "updating";
+      if (!active) return SERVER_UPDATE_IDLE_POLL_MS;
+      return q.state.error ? SERVER_UPDATE_RECONNECT_POLL_MS : SERVER_UPDATE_POLL_MS;
+    },
     retry: false,
   });
 };

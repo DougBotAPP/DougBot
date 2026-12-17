@@ -931,6 +931,7 @@
       "tomorrow": "Demain · {{day}}",
       "wasDue": "Prévue le {{when}}",
       "due": "À rendre {{when}}",
+      "by": "Pour {{when}}",
       "todayShort": "aujourd'hui",
       "tomorrowShort": "demain",
       "nowCount_one": "{{count}} maintenant",
@@ -1029,6 +1030,9 @@
     "sessionRename": "Renommer l'onglet",
     "sessionRenameLabel": "Nom de l'onglet",
     "sessionsTabs": "Liste des sessions",
+    "sessionsOpen": "Onglets ouverts",
+    "sessionsScrollPrev": "Onglets précédents",
+    "sessionsScrollNext": "Onglets suivants",
     "sessions": "Autres sessions",
     "sessionUntitled": "Session sans titre",
     "sessionFirst": "Conversation",
@@ -5401,6 +5405,37 @@
       "plan": "{{name}} réfléchit avec l'abonnement de son propriétaire, donc seuls cette personne et les admins qui gèrent les agents contrôlent tout l'ordinateur",
       "other": "Vous pouvez contrôler le navigateur de {{name}}, pas tout l'ordinateur",
       "role": "Votre rôle vous donne le navigateur de {{name}}, pas tout l'ordinateur"
+    },
+    "controls": {
+      "title": "Ce que les agents peuvent contrôler ici",
+      "about": "Indique ce que cet ordinateur prend en charge, quel réglage serveur ou quelle autorisation manque et comment les agents accèdent à vos onglets Chrome personnels.",
+      "targetedNote": "Les agents restent sur leur ordinateur principal et ciblent {{name}} à la demande lorsqu’une personne autorisée le demande.",
+      "apps": {
+        "title": "Applications locales",
+        "serverOffChip": "Désactivé sur le serveur",
+        "unknownChip": "Non signalé",
+        "ready": "Prêt sur {{name}}. Les agents disposant des autorisations Écran et Exécuter du code peuvent lire et piloter des applications natives ici (hors navigateurs web).",
+        "serverOff": "Pris en charge par {{name}}, mais désactivé sur ce serveur. Demandez à l’administrateur du serveur d’activer `PERSON_APPS_ENABLED=true` et de redémarrer le serveur.",
+        "unavailable": "Le contrôle des applications locales n’est pas disponible sur cet ordinateur.",
+        "unknown": "Mettez à jour ou reconnectez l’application DougBot sur {{name}} pour signaler la prise en charge des applications locales."
+      },
+      "desktop": {
+        "title": "Contrôle visuel du bureau",
+        "ready": "Prêt sur {{name}}. Les agents peuvent inspecter et piloter des applications visuellement ici.",
+        "off": "Pris en charge par {{name}}, mais désactivé dans les réglages de l’ordinateur.",
+        "windowsUnsupported": "Indisponible sur Windows. Il s’agit d’une limite de la plateforme, pas d’une option désactivée. Utilisez les applications locales pour les logiciels natifs Windows ou le panneau de l’extension Chrome pour votre navigateur personnel.",
+        "platformUnsupported": "Le contrôle visuel du bureau n’est pas disponible sur ce système. Il s’agit d’une limite de la plateforme, pas d’une option désactivée.",
+        "unknown": "Cet ordinateur n’a pas encore signalé la prise en charge du contrôle visuel du bureau."
+      },
+      "personalBrowser": {
+        "title": "Onglets du navigateur personnel (Chrome)",
+        "connectedChip": "Panneau connecté",
+        "disconnectedChip": "Panneau déconnecté",
+        "extensionChip": "Extension Chrome",
+        "connected": "Votre panneau latéral de l’extension Chrome DougBot est connecté. Les agents utilisent en priorité votre onglet Chrome ouvert plutôt que leur propre navigateur séparé.",
+        "disconnected": "Votre panneau latéral de l’extension Chrome DougBot est déconnecté. Ouvrez le panneau latéral DougBot depuis la barre d’outils Chrome à côté de votre onglet pour que les agents puissent y lire ou agir. Le navigateur de l’agent sur cet ordinateur utilise un profil séparé.",
+        "guidance": "Pour laisser les agents lire ou agir dans vos propres onglets Chrome, ouvrez le panneau latéral de l’extension Chrome DougBot à côté de l’onglet. Le navigateur de l’agent sur cet ordinateur utilise un profil séparé."
+      }
     }
   },
   "wallet": {
@@ -19169,6 +19204,7 @@
       "web_crawl": "Explorer le site · Firecrawl Local",
       "image_search": "Rechercher des images",
       "place_search": "Rechercher des lieux",
+      "people_search": "Rechercher des entreprises et des personnes",
       "create_routine": "Créer une routine",
       "update_routine": "Modifier une routine",
       "delete_routine": "Supprimer une routine",
@@ -20675,7 +20711,11 @@
       "desktop_install": "Installez les écrans des agents sur cet ordinateur :",
       "not_as_root": "Les écrans et les terminaux des agents ne fonctionnent jamais en root. Lancez le runner avec un utilisateur normal.",
       "runner_bun_old": "Il faut le runner sur Bun 1.3.5 ou plus récent. Mettez à jour le runner sur cet ordinateur.",
-      "terminal_unsupported": "Les terminaux fonctionnent uniquement sur les ordinateurs Linux et Mac."
+      "terminal_unsupported": "Les terminaux fonctionnent uniquement sur les ordinateurs Linux et Mac.",
+      "apps_own_users": "Les agents travaillent sous des utilisateurs distincts sur ce serveur, les applications personnelles locales ne sont donc pas disponibles ici. Associez un ordinateur personnel Windows ou Mac.",
+      "apps_no_display": "Cet ordinateur n’a pas de session graphique pour les applications locales.",
+      "apps_unsupported": "Le contrôle des applications locales n’est pas pris en charge sur le système de cet ordinateur.",
+      "apps_download": "Impossible de télécharger l’utilitaire d’applications locales sur cet ordinateur. Vérifiez sa connexion et réessayez."
     },
     "egress": {
       "draining": "Le réseau change. Les sessions ouvertes de l’ordinateur redémarreront à {{when}}.",

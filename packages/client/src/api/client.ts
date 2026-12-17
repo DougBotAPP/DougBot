@@ -549,6 +549,7 @@ import type {
   StorageTestResult,
   StrategyView,
   SuggestedAi,
+  TabLinkStatus,
   TaskManagerView,
   TaskOutput,
   TaskQueueMove,
@@ -2150,6 +2151,8 @@ export interface ApiClient {
   /** Connected computers (ADR 0025): machines running `agentes-runner`. */
   machines: {
     list(orgId: string): Promise<Machine[]>;
+    /** Whether this person's Chrome extension side panel is currently linked (`GET …/tab-link`). */
+    tabLinkStatus?(orgId: string): Promise<TabLinkStatus>;
     rename(orgId: string, machineId: string, name: string): Promise<{ id: string; name: string }>;
     /** Revokes its token and disconnects the runner at once; agents on it are left with no computer. */
     remove(orgId: string, machineId: string): Promise<void>;
@@ -3820,6 +3823,7 @@ export interface ApiClient {
       accountId: string,
       chatId: string,
       patch: {
+        ignored?: boolean;
         tags?: string[];
         notes?: string;
         checklist?: WhatsAppChatChecklistItem[];

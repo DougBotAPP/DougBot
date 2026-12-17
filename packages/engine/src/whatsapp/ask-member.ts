@@ -92,7 +92,7 @@ export async function askWhoThisIs(
     .select()
     .from(schema.whatsappChats)
     .where(eq(schema.whatsappChats.id, String(payload.chatId)));
-  if (!chat || chat.group || chat.memberUserId || chat.portalClient || !chat.name.trim()) return none;
+  if (!chat || chat.ignored || chat.group || chat.memberUserId || chat.portalClient || !chat.name.trim()) return none;
   const [account] = await db
     .select()
     .from(schema.whatsappAccounts)
@@ -229,7 +229,7 @@ export async function confirmWhoThisIs(
     .from(schema.whatsappChats)
     .where(eq(schema.whatsappChats.id, String(payload.chatId)));
   const userId = chat?.memberUserId;
-  if (!chat || !userId || userId !== payload.userId) return;
+  if (!chat || chat.ignored || !userId || userId !== payload.userId) return;
   const [account] = await deps.db
     .select()
     .from(schema.whatsappAccounts)

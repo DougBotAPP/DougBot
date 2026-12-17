@@ -201,3 +201,16 @@ messages were read again before the tab came forward. Now the tab comes forward 
   turn is never sent. Which session is reopened is decided in its turn, from the tab's latest session then
   (`latestOfTab`), so a tab left and gone back to before the first answer keeps what was said in it.
 - The server reads only the session it reopens and the one it makes (`listSessions`' `only`), not the whole list.
+
+## Addendum 2026-12-17: a reopened session's use
+
+The use beside the message box counted only the runs made after the last boundary. Going back to a tab is a boundary
+too, so the tab read as unused and the button was gone until the agent answered again. The use is now the session's as
+its messages are: its own stretch and the ones it carries (`runInSessionSql`, read by `conversationUsage`). A session
+with no call yet still shows no button.
+
+The context window in the same card, `/context` and `/compact` never found the main conversation's CLI session: they
+looked for a `brain_sessions` row with no thread root, and every row has the root of the run that started it. They now
+find it by its runs (`loadLatestConversationBrainSession`): answered in the main conversation, not in a thread nor in
+the background, and made since the boundary. A reopened session shows its use with no context window until the next
+turn, since that turn starts a new CLI session.

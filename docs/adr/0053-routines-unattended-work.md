@@ -327,3 +327,21 @@ From a QA report (issue #414) of a person's reminders made from the chat (`sched
    person confirms them on one approval card and nothing is cancelled before. A second single cancel in the same run
    is refused and points to `ids` (`remindersCancelledBy`, from the `routine.cancelled` audit rows that now carry the
    run). An agent whose approvals are set to never ask (ADR 0173) asks for nothing, as for every other call.
+
+## Addendum 2026-12-16: a report's opening is said in the conversation
+
+The card of the 2026-11-29 addendum stood in place of the report's words, which waited behind "Ver relatório completo".
+The conversation list and the notifications announce a message by its first words, so a person read "Bom dia, …" in the
+list, opened the conversation and found those words nowhere.
+
+1. **The opening is the agent's message, the card holds the rest.** `reportWords` (`packages/client/src/lib/routines.ts`)
+   cuts the text in two, between paragraphs or list items only: the opening (80 characters at least, so a bare greeting
+   never stands alone) is drawn as any message of its agent, over the card, and the card opens what comes after it. A
+   report that opens with a table or code, or with little after its opening, is said whole and its card has no button
+   for the text. The web and the phone alike.
+2. **Nothing new** keeps its card to the routine's line and its ways out: the words over it are the one line, so the
+   headline isn't said a second time. On the `routine_handoff` notice, which has no message of its own, the card keeps
+   the headline and the full text.
+3. **It opens on those words.** An unread report opens at its "Novas" line, its opening at the top. The web judged where
+   to land before the card, loaded apart, had a size: the list stuck to its end and the card pushed the words off the
+   top. It looks again while late pieces grow (`landAtLine` in `ChannelPage.tsx`), until the person does something.

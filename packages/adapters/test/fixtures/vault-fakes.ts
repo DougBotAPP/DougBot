@@ -5,12 +5,16 @@
  */
 import {
   type BitwardenKdf,
+  type BitwardenKey,
   deriveMasterKey,
-  encryptBytes,
   encryptString,
-  type SymmetricKey,
+  isCoseKey,
+  makeCoseKey,
+  sealLoginCipherBlob,
   stretchMasterKey,
   symmetricKeyFrom,
+  toHex,
+  wrapSymmetricKey,
 } from "../../src/vault/bitwarden-crypto";
 import type {
   OnePasswordClient,
@@ -44,16 +48,26 @@ export interface FakeLogin {
   type?: number;
   /** Encrypted with a key of its own (wrapped in the user key), as newer clients do. */
   ownKey?: boolean;
+  /** Encrypted as a V2 SealedCipherBlob (`Cipher.Data` with `format_version: 1`). */
+  blob?: boolean;
   /** Encrypted with a key that isn't the account's (what an organization's cipher looks like to us). */
   foreignKey?: boolean;
 }
 
 export interface FakeBitwardenOptions {
   email?: string;
+  /** Custom `MasterPasswordUnlock.Salt` (when set, differs from `email`). */
+  masterPasswordSalt?: string;
   masterPassword?: string;
   clientId?: string;
   clientSecret?: string;
   kdf?: BitwardenKdf;
+  /** V2 encryption mode: COSE user key (XAES-256-GCM or XChaCha20-Poly1305) + minimum client version check. */
+  v2?: "xaes256-gcm" | "xchacha20-poly1305";
+  /** Minimum `bitwarden-client-version` accepted on `/connect/token` (defaults to `2026.10.1` when `v2` is set). */
+  minClientVersion?: string;
+  /** Override the protected user key returned by `/connect/token` (e.g. to simulate an unsupported format). */
+  protectedUserKeyOverride?: string;
   folders?: string[];
   logins?: FakeLogin[];
   /** Vaultwarden and older servers differ from Bitwarden's in casing: the client reads both. */
@@ -72,10 +86,19 @@ export interface FakeCall {
   headers: Record<string, string>;
 }
 
-const randomKey = (): { bytes: Uint8Array; key: SymmetricKey } => {
-  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(64));
-  return { bytes, key: symmetricKeyFrom(bytes) };
-};
+const randomV1Key = (): BitwardenKey => symmetricKeyFrom(globalThis.crypto.getRandomValues(new Uint8Array(64)));
+
+function versionLessThan(actual: string, minimum: string): boolean {
+  const parse = (v: string) => v.split(".").map((n) => Number(n));
+  const a = parse(actual);
+  const b = parse(minimum);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const av = a[i] ?? 0;
+    const bv = b[i] ?? 0;
+    if (av !== bv) return av < bv;
+  }
+  return false;
+}
 
 /** PascalCase keys to camelCase, deeply (`access_token` stays as is). */
 function camelize(value: unknown): unknown {
@@ -95,29 +118,58 @@ export async function createFakeBitwarden(options: FakeBitwardenOptions = {}) {
   const apiUrl = options.apiUrl ?? "https://api.bitwarden.com";
   const shape = (body: unknown) => (options.casing === "camel" ? camelize(body) : body);
 
-  const user = randomKey();
-  const masterKey = await deriveMasterKey(masterPassword, email, kdf);
-  const protectedUserKey = encryptBytes(user.bytes, stretchMasterKey(masterKey));
+  const userKey: BitwardenKey = options.v2 ? makeCoseKey(options.v2) : randomV1Key();
+  const kdfSalt = options.masterPasswordSalt ?? email;
+  const masterKey = await deriveMasterKey(masterPassword, kdfSalt, kdf);
+  const protectedUserKey = options.protectedUserKeyOverride ?? wrapSymmetricKey(userKey, stretchMasterKey(masterKey));
+  const minClientVersion = options.minClientVersion ?? (options.v2 ? "2026.10.1" : undefined);
 
   const folderNames = options.folders ?? ["Agents", "Personal"];
   const folders = folderNames.map((name) => ({
     Id: globalThis.crypto.randomUUID(),
-    Name: encryptString(name, user.key),
+    Name: encryptString(name, userKey),
     RevisionDate: "2026-10-01T12:00:00.000Z",
   }));
   const folderId = (name: string | null | undefined) =>
     name ? (folders[folderNames.indexOf(name)]?.Id ?? globalThis.crypto.randomUUID()) : null;
 
   const ciphers = (options.logins ?? []).map((login) => {
-    const own = login.ownKey ? randomKey() : null;
-    const key = login.foreignKey ? randomKey().key : (own?.key ?? user.key);
+    const makeKey = (): BitwardenKey => (options.v2 ? makeCoseKey(options.v2) : randomV1Key());
+    const own = login.ownKey ? makeKey() : null;
+    const key = login.foreignKey ? makeKey() : (own ?? userKey);
+    const wrappedOwn = own ? wrapSymmetricKey(own, userKey) : null;
+    if (login.blob) {
+      return {
+        Id: login.id,
+        OrganizationId: login.organizationId ?? null,
+        FolderId: folderId(login.folder),
+        Type: login.type ?? 1,
+        Key: wrappedOwn,
+        Data: sealLoginCipherBlob(
+          {
+            name: login.name,
+            notes: "a note that may hold anything",
+            ...(login.username !== undefined ? { username: login.username } : {}),
+            ...(login.password !== undefined ? { password: login.password } : {}),
+            ...(login.uris !== undefined ? { uris: login.uris } : {}),
+          },
+          key,
+        ),
+        Name: null,
+        Notes: null,
+        Reprompt: 0,
+        RevisionDate: "2026-10-02T08:30:00.000Z",
+        DeletedDate: login.deletedDate ?? null,
+        Login: null,
+      };
+    }
     const enc = (text: string | undefined) => (text === undefined ? null : encryptString(text, key));
     return {
       Id: login.id,
       OrganizationId: login.organizationId ?? null,
       FolderId: folderId(login.folder),
       Type: login.type ?? 1,
-      Key: own ? encryptBytes(own.bytes, user.key) : null,
+      Key: wrappedOwn,
       Name: enc(login.name),
       Notes: enc("a note that may hold anything"),
       Reprompt: 0,
@@ -139,6 +191,8 @@ export async function createFakeBitwarden(options: FakeBitwardenOptions = {}) {
     html: false,
     /** The token endpoint answers 429 with this Retry-After. */
     rateLimitRetryAfter: null as string | null,
+    /** The token endpoint answers 400 with this OAuth error code (e.g. `invalid_client_version`). */
+    tokenError: null as string | null,
     /** Every API call answers 401, whatever the token. */
     rejectAll: false,
     /** Requests never answer (until aborted). */
@@ -177,6 +231,19 @@ export async function createFakeBitwarden(options: FakeBitwardenOptions = {}) {
       if (state.rateLimitRetryAfter !== null) {
         return json({ error: "rate_limited", detail: clientSecret }, 429, { "retry-after": state.rateLimitRetryAfter });
       }
+      if (state.tokenError !== null) {
+        return json({ error: state.tokenError, error_description: `client rejected (${clientSecret})` }, 400);
+      }
+      const clientVersion = headers["bitwarden-client-version"] ?? "";
+      if (!clientVersion) {
+        return json({ error: "version_header_missing", error_description: "missing version" }, 400);
+      }
+      if (minClientVersion && versionLessThan(clientVersion, minClientVersion)) {
+        return json(
+          { error: "invalid_client_version", error_description: "Please update your app to continue using Bitwarden" },
+          400,
+        );
+      }
       const form = new URLSearchParams(body ?? "");
       if (
         form.get("grant_type") !== "client_credentials" ||
@@ -200,7 +267,7 @@ export async function createFakeBitwarden(options: FakeBitwardenOptions = {}) {
           Parallelism: kdfFields.KdfParallelism,
         },
         MasterKeyEncryptedUserKey: protectedUserKey,
-        Salt: email.toLowerCase(),
+        Salt: kdfSalt.toLowerCase(),
       };
       const tokenBody = {
         access_token: accessToken,
@@ -208,11 +275,13 @@ export async function createFakeBitwarden(options: FakeBitwardenOptions = {}) {
         token_type: "Bearer",
         scope: "api",
         ...(options.unlockOptionsOnly ? {} : { Key: protectedUserKey, ...kdfFields }),
-        PrivateKey: encryptString("not a real private key", user.key),
+        PrivateKey: encryptString("not a real private key", userKey),
         ResetMasterPassword: false,
         UserDecryptionOptions: {
           HasMasterPassword: true,
-          ...(options.unlockOptionsOnly ? { MasterPasswordUnlock: unlock } : {}),
+          ...(options.unlockOptionsOnly || options.masterPasswordSalt || options.v2
+            ? { MasterPasswordUnlock: unlock }
+            : {}),
         },
       };
       // The token endpoint keeps its OAuth names (snake_case) and Bitwarden's own in either casing.
@@ -240,6 +309,7 @@ export async function createFakeBitwarden(options: FakeBitwardenOptions = {}) {
         if (state.refuseNew) return json({ message: `policy forbids it (${clientSecret})` }, 400);
         // As clients send it: camelCase, every text already an EncString.
         const sent = JSON.parse(body ?? "{}") as {
+          encryptedByKeyId?: string;
           type: number;
           folderId: string | null;
           organizationId: string | null;
@@ -253,6 +323,9 @@ export async function createFakeBitwarden(options: FakeBitwardenOptions = {}) {
             uris: { uri: string; uriChecksum?: string; match: number | null }[];
           };
         };
+        if (isCoseKey(userKey) && sent.encryptedByKeyId && sent.encryptedByKeyId !== toHex(userKey.keyId)) {
+          return json({ message: "Cipher was not encrypted with the current user key." }, 400);
+        }
         const created = {
           Id: globalThis.crypto.randomUUID(),
           OrganizationId: sent.organizationId,
@@ -284,7 +357,7 @@ export async function createFakeBitwarden(options: FakeBitwardenOptions = {}) {
     state,
     folders,
     /** The account's key, for a test to open what the client encrypted. */
-    userKey: user.key,
+    userKey,
     /** How many access tokens the identity server gave. */
     tokens: () => tokens,
     /** Every token given so far stops working (a new one works). */

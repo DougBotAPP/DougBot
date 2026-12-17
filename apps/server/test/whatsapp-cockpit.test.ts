@@ -30,6 +30,8 @@ type Chat = {
   id: string;
   name: string;
   agent: string | null;
+  group: boolean;
+  ignored: boolean;
   agentQuietUntil: string | null;
   pausedUntil: string | null;
   tags: string[];
@@ -335,6 +337,58 @@ describe("replies by rule", () => {
 });
 
 describe("the conversations' list", () => {
+  test("ignore one contact and one group for the number, keep history and restore separately", async () => {
+    const f = await start();
+    const n = await number(f);
+    const group = "123456789@g.us";
+    await n.hears("oi");
+    await n.hears("bom dia", group);
+    const all = await n.chats();
+    const ana = all.find((c) => !c.group)?.id ?? "";
+    const team = all.find((c) => c.group)?.id ?? "";
+    const change = (id: string, ignored: unknown) =>
+      f.api(`${n.base}/chats/${id}/meta`, { method: "PATCH", json: { ignored } });
+    expect((await change(ana, "false")).status).toBe(400);
+    expect((await change(crypto.randomUUID(), true)).status).toBe(404);
+    await f.server.db
+      .update(schema.whatsappChats)
+      .set({ needsPerson: true, agentOff: true })
+      .where(eq(schema.whatsappChats.id, ana));
+    for (const id of [ana, team]) {
+      const res = await change(id, true);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ ignored: true, needsPerson: false, unread: 0, agent: null });
+    }
+    await n.patch({ agentId: f.agentId, agentOn: true, autoReply: rules() });
+    await n.hears("preço");
+    await n.hears("outra mensagem");
+    await n.hears("@5511911112222 preço", group);
+    expect(n.sends()).toEqual([]);
+    expect(await n.jobs()).toBe(0);
+    for (const query of ["", "?filter=groups", "?filter=unread", "?filter=awaiting_reply", "?q=preço"]) {
+      expect(await n.chats(query)).toEqual([]);
+    }
+    expect(await n.chats("?filter=ignored")).toHaveLength(2);
+    expect(await n.chats("?filter=ignored&q=outra")).toMatchObject([{ id: ana, ignored: true, unread: 0 }]);
+    expect((await n.messages(ana)).map((m) => m.body)).toContain("preço");
+    const list = await f.read<{ accounts: Account[] }>("");
+    expect(list.accounts[0]).toMatchObject({
+      unreadCount: 0,
+      needsPersonCount: 0,
+      suggestionsCount: 0,
+      ignoredCount: 2,
+    });
+    await n.hears("preço", "5521988887777", "Beto");
+    expect(n.sends()).toEqual(["Custa R$ 100."]);
+    await change(ana, false);
+    expect(await n.chats("?filter=awaiting_reply&q=Ana")).toEqual([]);
+    expect(await n.chats("?q=Ana")).toMatchObject([{ id: ana, ignored: false, agent: "off" }]);
+    expect(await n.chats("?filter=ignored")).toMatchObject([{ id: team }]);
+    await change(team, false);
+    expect(await n.chats("?filter=groups")).toMatchObject([{ id: team, ignored: false }]);
+    expect(await n.chats("?filter=ignored")).toHaveLength(0);
+  }, 30_000);
+
   test("filters, words in contacts, tags and messages, and what waits on each number", async () => {
     const f = await start();
     const n = await number(f);
@@ -609,6 +663,7 @@ describe("beside a conversation", () => {
         },
         speak: async () => ({ bytes: new Uint8Array([1, 2, 3]), mimeType: "audio/mpeg" }),
         voices: async () => [],
+        defaultVoice: async () => "nLSNxtDmAgEDCV5VA6oz",
         preview: async () => null,
       },
     };
@@ -618,6 +673,43 @@ describe("beside a conversation", () => {
       .from(schema.whatsappMessages)
       .where(and(eq(schema.whatsappMessages.chatId, id), eq(schema.whatsappMessages.kind, "audio")));
     expect(spoken).toMatchObject({ body: "Oi, *Ana*.", sentByUserId: userId, sentByAgentId: null });
+  }, 30_000);
+});
+
+describe("the voices a workspace picks from", () => {
+  test("a voice cloned in the server's account is its owner's: another workspace neither lists nor hears it", async () => {
+    const [cloned, library] = ["c".repeat(20), "e".repeat(20)];
+    const http = globalThis.fetch;
+    const sample = (id: string) => `https://storage.googleapis.com/x/${id}.mp3`;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith("/v1/voices")) {
+        return Response.json({
+          voices: [
+            { voice_id: cloned, name: "Rui", category: "cloned", preview_url: sample(cloned) },
+            { voice_id: library, name: "Lia", category: "premade", preview_url: sample(library) },
+          ],
+        });
+      }
+      if (url.startsWith("https://storage.googleapis.com/x/")) return new Response(new Uint8Array([1, 2, 3]));
+      return http(input, init);
+    }) as typeof fetch;
+    try {
+      const f = await start({ env: { ELEVENLABS_API_KEY: "key-1", ALLOW_SIGNUP: "true" } });
+      const seen = async (who: Browser, orgId: string) => {
+        const at = `/api/app/organizations/${orgId}/whatsapp/voices`;
+        const list = (await (await who(at)).json()) as { voices: { id: string }[] };
+        const heard = await Promise.all([cloned, library].map(async (id) => (await who(`${at}/${id}/preview`)).status));
+        return { voices: list.voices.map((v) => v.id), heard };
+      };
+      const other = browser(f.server);
+      await signUp(other, "other@example.com");
+      const theirs = await seedOrg(other);
+      expect(await seen(f.owner, f.orgId)).toEqual({ voices: [cloned, library], heard: [200, 200] });
+      expect(await seen(other, theirs.orgId)).toEqual({ voices: [library], heard: [404, 200] });
+    } finally {
+      globalThis.fetch = http;
+    }
   }, 30_000);
 });
 

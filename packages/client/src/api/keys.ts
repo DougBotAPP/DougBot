@@ -180,6 +180,7 @@ export const keys = {
   computers: (orgId: string) => ["org", orgId, "sandbox", "computer"] as const,
   agentSecrets: (orgId: string, agentId: string) => ["org", orgId, "agent-secrets", agentId] as const,
   machines: (orgId: string) => ["org", orgId, "machines"] as const,
+  tabLinkStatus: (orgId: string) => ["org", orgId, "tab-link"] as const,
   /** A computer's CLI MCP servers (not under `machines`: a computer's events don't run its CLIs again). */
   machineMcps: (orgId: string, machineId: string) => ["org", orgId, "machine-mcps", machineId] as const,
   /** Devices (under `machines`: every computer event refetches them too). */

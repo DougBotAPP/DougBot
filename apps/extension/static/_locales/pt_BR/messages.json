@@ -12,7 +12,7 @@
     "message": "Conectar ao DougBot"
   },
   "setupLead": {
-    "message": "O endereço em que você abre o DougBot. O Chrome pede uma vez para a extensão poder acessá-lo."
+    "message": "Use o dougbot.app ou o endereço do seu próprio servidor."
   },
   "setupField": {
     "message": "Endereço do servidor"
@@ -21,16 +21,13 @@
     "message": "Conectar"
   },
   "setupBadAddress": {
-    "message": "Digite um endereço como https://dougbot.app."
+    "message": "Digite um endereço como dougbot.app ou http://192.168.0.10:3000."
   },
   "setupDenied": {
     "message": "Sem essa permissão a extensão não consegue abrir o DougBot. Tente de novo e escolha Permitir."
   },
   "signInTitle": {
     "message": "Entre no DougBot"
-  },
-  "signInLead": {
-    "message": "Entre numa aba: este painel abre suas conversas assim que você entrar."
   },
   "signInOpen": {
     "message": "Entrar"
@@ -629,7 +626,7 @@
     "message": "Enviar áudio"
   },
   "panelRefused": {
-    "message": "$HOST$ não aceita esta cópia da extensão (ID $ID$). Instale a versão da Chrome Web Store ou peça a quem cuida do servidor para incluir esse ID em BROWSER_EXTENSION_IDS.",
+    "message": "$HOST$ não aceita esta cópia da extensão (ID $ID$). Se o servidor é seu, atualize-o para a versão mais recente. Se você instalou a extensão à mão, use a da Chrome Web Store.",
     "placeholders": {
       "host": {
         "content": "$1"
@@ -913,5 +910,50 @@
   },
   "standInHouse": {
     "message": "a IA reserva do DougBot"
+  },
+  "setupOwnServer": {
+    "message": "Ou o seu próprio servidor"
+  },
+  "setupExample": {
+    "message": "Ex.: http://192.168.0.10:3000 ou https://doug.suaempresa.com"
+  },
+  "setupChecking": {
+    "message": "Procurando o DougBot…"
+  },
+  "setupUseHost": {
+    "message": "Usar $HOST$",
+    "placeholders": {
+      "host": {
+        "content": "$1",
+        "example": "dougbot.app"
+      }
+    }
+  },
+  "setupUnreachable": {
+    "message": "Não deu para chegar a $HOST$. Confira o endereço e se o servidor está ligado e acessível deste computador.",
+    "placeholders": {
+      "host": {
+        "content": "$1",
+        "example": "192.168.0.10:3000"
+      }
+    }
+  },
+  "setupNotDougbot": {
+    "message": "$HOST$ respondeu, mas não é um servidor DougBot. Confira o endereço e a porta.",
+    "placeholders": {
+      "host": {
+        "content": "$1",
+        "example": "192.168.0.10:3000"
+      }
+    }
+  },
+  "signInLeadAt": {
+    "message": "Entre na sua conta de $HOST$ numa aba. Este painel abre suas conversas assim que você entrar.",
+    "placeholders": {
+      "host": {
+        "content": "$1",
+        "example": "dougbot.app"
+      }
+    }
   }
 }

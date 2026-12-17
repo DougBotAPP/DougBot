@@ -1596,6 +1596,18 @@ export const useMachines = (orgId: string, enabled = true, pollMs: number | fals
   });
 };
 
+/** Whether this person's Chrome extension side panel is currently connected (`GET …/tab-link`). */
+export const useTabLinkStatus = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.tabLinkStatus(orgId),
+    queryFn: async () => (api.machines.tabLinkStatus ? api.machines.tabLinkStatus(orgId) : null),
+    enabled: enabled && Boolean(api.machines.tabLinkStatus),
+    retry: false,
+    meta: { quiet: true },
+  });
+};
+
 /** The person's own computers across their workspaces, and whether each is in this one (doug-0160). */
 export const useAccountMachines = (orgId: string, enabled = true, pollMs: number | false = false) => {
   const api = useApi();

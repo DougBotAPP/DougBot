@@ -4983,17 +4983,29 @@ export interface BlockPipelineListOption {
   isCurrentWeek: boolean;
 }
 
-/** An agent that can produce the work. */
+/** A producer that can take the work: an agent of the workspace or one of its members. */
 export interface BlockPipelineAgentOption {
   id: string;
+  /** Whether this producer is an AI agent or a person of the team; absent reads as `"agent"`. */
+  kind?: "agent" | "person";
   name: string;
   handle: string;
   role: string;
   line: string;
   houseTemplate: string | null;
   look: Required<AgentLookInput> | null;
+  /** A workspace member's avatar URL when `kind === "person"`. */
+  avatarUrl?: string | null;
   /** Why it is the suggested producer, when it is. */
   suggestedReason?: string | null;
+}
+
+/** Another matching producer the panel offers as a one-press alternative beside the main suggestion. */
+export interface BlockPipelineAlternativeAgent {
+  id: string;
+  kind: "agent" | "person";
+  name: string;
+  handle: string;
 }
 
 /** A Drive file the card can carry. */
@@ -5039,6 +5051,8 @@ export interface BlockPipelineRecommendation {
   ctaLabel: string;
   secondaryAction: BlockPipelineAction | null;
   secondaryLabel: string | null;
+  /** Runner-up matching producers for this content (e.g. a second editor), shown as quick choices. */
+  alternativeAgents?: BlockPipelineAlternativeAgent[];
   source: "jev" | "llm" | "rules";
   confidence: number;
   latencyMs: number;
@@ -6592,10 +6606,22 @@ export interface Machine {
    */
   desktopUse?: { available: boolean; reason: string | null; code?: string | null } | null;
   /**
+   * ADR 0258: whether agents can inspect and operate native local apps on this computer (`hello.apps`), plus
+   * whether `PERSON_APPS_ENABLED` is active on the server (`serverEnabled`). Null or absent when not reported.
+   */
+  apps?: { available: boolean; reason: string | null; code?: string | null; serverEnabled?: boolean } | null;
+  /**
    * ADR 0115: its workspace disk (free GB, share in use) and the shared folder's size (GB, measured hourly), as its
    * runner last said; null or absent for people who don't manage it, or when its runner doesn't say.
    */
   disk?: { freeGb: number; use: number | null; sharedGb: number | null } | null;
+}
+
+/** Whether this person's DougBot Chrome extension side panel is currently connected (`GET …/tab-link`). */
+export interface TabLinkStatus {
+  connected: boolean;
+  allowed: boolean;
+  mode: "approve" | "auto" | null;
 }
 
 /** Whether the organization uses the server's own computer (`GET …/machines/host`). */

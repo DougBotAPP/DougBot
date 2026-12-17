@@ -464,6 +464,7 @@ export function useUpdateWhatsAppChatMeta(orgId: string, accountId: string) {
       ...patch
     }: {
       chatId: string;
+      ignored?: boolean;
       tags?: string[];
       notes?: string;
       checklist?: WhatsAppChatChecklistItem[];

@@ -4,8 +4,10 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { ServerUpdate } from "@dougbot/client";
+import { keys } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { updaterCommand } from "@/components/ServerUpdate";
+import { resetOutdatedHidden } from "@/components/ServerOutdated";
+import { resetServerUpdateFlow, updaterCommand } from "@/components/ServerUpdate";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -15,6 +17,8 @@ import { renderApp, screen, settle } from "./render";
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  resetServerUpdateFlow();
+  resetOutdatedHidden();
 });
 
 const OLD = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -34,10 +38,10 @@ const available = (over: Partial<ServerUpdate> = {}): ServerUpdate => ({
 type State = ReturnType<typeof seedState>;
 let path = () => "";
 const go = async (state: State) => {
-  const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
-  path = () => router.state.location.pathname;
+  const rendered = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+  path = () => rendered.router.state.location.pathname;
   await settle(8);
-  return state;
+  return { state, ...rendered };
 };
 const click = async (el: Element) => {
   await act(async () => fireEvent.click(el));
@@ -55,7 +59,7 @@ test("Uso is at the foot for every member; the update only when the owner has on
 });
 
 test("a newer DougBot: the dialog says from where to where and what changed, and asks the updater", async () => {
-  const state = await go(seedState({ serverUpdate: available() }));
+  const { state, services } = await go(seedState({ serverUpdate: available() }));
   await click(within(foot()).getByRole("button", { name: "Atualizar o DougBot" }));
   const dialog = screen().getByRole("dialog", { name: "Atualizar o DougBot" });
   expect(dialog.textContent).toContain("Da versão 1111111 para a 2222222");
@@ -68,6 +72,23 @@ test("a newer DougBot: the dialog says from where to where and what changed, and
   expect(state.calls.some((c) => c.method === "system.requestServerUpdate")).toBe(true);
   expect(dialog.textContent).toContain("Pedido. O servidor começa em até um minuto.");
   expect(within(dialog).getByRole("button", { name: "Atualizar agora" }).hasAttribute("disabled")).toBe(true);
+
+  // When the updated server comes back with state "done", the dialog stays open with success feedback and Reload.
+  state.serverUpdate = available({
+    current: NEW,
+    latest: NEW,
+    available: false,
+    behind: 0,
+    changes: [],
+    state: "done",
+    since: new Date().toISOString(),
+  });
+  await act(async () => {
+    await services.queryClient.refetchQueries({ queryKey: keys.serverUpdate });
+  });
+  await settle(5);
+  expect(dialog.textContent).toContain("DougBot atualizado.");
+  expect(within(dialog).getByRole("button", { name: "Recarregar" })).toBeTruthy();
 });
 
 test("no updater on the machine: the command comes from the server address, never private GitHub, and no button to press", async () => {

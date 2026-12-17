@@ -3736,15 +3736,18 @@ function Chat({
                     key: "main-chat",
                     icon: "chat" as const,
                     label: t("mobile.vidro.chat.mainChat"),
-                    checked: !fresh && session.view !== undefined,
-                    disabled: reopenSessionMut.isPending || !session.view,
+                    checked: session.view ? (session.view.local ? !fresh : Boolean(session.view.main?.current)) : false,
+                    disabled:
+                      reopenSessionMut.isPending ||
+                      !session.view ||
+                      (!session.view.local && Boolean(session.view.main?.current)),
                     onPress: () => {
-                      if (session.view) {
-                        reopenSessionMut.mutate({
-                          id: session.view.local ? ALL_ID : FIRST_ID,
-                          local: session.view.local,
-                        });
-                      }
+                      if (!session.view) return;
+                      if (!session.view.local && session.view.main?.current) return;
+                      reopenSessionMut.mutate({
+                        id: session.view.local ? ALL_ID : (session.view.main?.id ?? FIRST_ID),
+                        local: session.view.local,
+                      });
                     },
                   },
                   {

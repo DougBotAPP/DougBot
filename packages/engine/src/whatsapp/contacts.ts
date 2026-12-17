@@ -12,8 +12,9 @@ import { can, getMembership } from "../organizations";
 import { rightHandId } from "../right-hand";
 import {
   accountToken,
+  automaticChatMessages,
   gatewayForAccount,
-  inSendTurn,
+  inReplyTurn,
   publishWhatsAppChanged,
   requireWhatsAppUse,
   teamDougHere,
@@ -23,6 +24,7 @@ import {
 import { keepWhatsAppFile, sendWhatsAppArtifact, WHATSAPP_CAPTION_MAX, WHATSAPP_FILE_KINDS } from "./files";
 import { storeWhatsAppMessage } from "./inbound";
 import { isAccountAvailableToOrg } from "./shared";
+import { startWhatsAppTyping } from "./typing";
 import { sendVoiceNote, speaksNow } from "./voice-notes";
 
 /**
@@ -218,7 +220,7 @@ async function unanswered(
     .from(messages)
     .where(
       and(
-        eq(messages.chatId, chat.id),
+        automaticChatMessages(chat.id),
         eq(messages.fromMe, false),
         lastOut ? gt(messages.at, lastOut.at) : undefined,
         // The same second as the last one relayed may hold one that wasn't: its id tells.
@@ -406,7 +408,7 @@ export async function mirrorAgentReply(
     .where(and(eq(schema.whatsappChats.accountId, from.accountId), eq(schema.whatsappChats.id, from.chatId)));
   // Only while the contact is still that person and the one who answers them there is still this agent: the
   // number's agent, or the Doug while it is on for the team (docs/adr/doug-0043-doug-on-whatsapp.md, doug-0172).
-  if (!chat || account.status !== "connected" || !asked.userId || chat.memberUserId !== asked.userId) {
+  if (!chat || chat.ignored || account.status !== "connected" || !asked.userId || chat.memberUserId !== asked.userId) {
     return 0;
   }
   const expectedAgentId =
@@ -425,14 +427,26 @@ export async function mirrorAgentReply(
     !card &&
     files.length === 0 &&
     from.voice === true &&
-    (await speaksNow(deps, account, chat.id, { text: said, wanted: false })) &&
-    (await sendVoiceNote(deps, account, chat, message.authorAgentId, said).then(
-      () => true,
-      () => false,
-    ))
+    (await speaksNow(deps, account, chat.id, { text: said, wanted: false }))
   ) {
-    await publishWhatsAppChanged(deps, account, { chatId: chat.id });
-    return 1;
+    const voiceGateway = gatewayForAccount(deps, account);
+    const voiceToken = await accountToken(deps, account);
+    const recording = startWhatsAppTyping(
+      voiceGateway,
+      voiceToken,
+      { chat: chat.jid, recording: true },
+      { refreshMs: deps.typingRefreshMs },
+    );
+    const voiceSent = await sendVoiceNote(deps, account, chat, message.authorAgentId, said)
+      .then(
+        () => true,
+        () => false,
+      )
+      .finally(() => recording.stop());
+    if (voiceSent) {
+      await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+      return 1;
+    }
   }
   let sent = 0;
   // One file and a short text: the text is its caption, as a person sends a picture with a line. Else the words first.
@@ -462,7 +476,8 @@ export async function mirrorAgentReply(
   const gateway = gatewayForAccount(deps, account);
   const token = await accountToken(deps, account);
   for (const text of said ? whatsappPieces(said) : []) {
-    const out = await inSendTurn(account, chat.jid, () => gateway.sendText(token, { to: chat.jid, text }));
+    const out = await inReplyTurn(deps.db, account, chat, () => gateway.sendText(token, { to: chat.jid, text }));
+    if (!out) return sent;
     const stored: WhatsAppMessage = {
       id: out.id,
       chat: bareJid(chat.jid),

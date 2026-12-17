@@ -194,11 +194,11 @@ export function groupSenderAllowed(
  */
 export function groupAgentState(
   account: Pick<WhatsAppAccountRow, "agentQuietMinutes">,
-  chat: Pick<ChatRow, "agentOff" | "needsPerson" | "personAt" | "pausedUntil">,
+  chat: Pick<ChatRow, "agentOff" | "needsPerson" | "personAt" | "pausedUntil"> & Partial<Pick<ChatRow, "ignored">>,
   config: Pick<WhatsAppGroupConfigRow, "autopilotMode" | "quietMinutes">,
   now = new Date(),
 ): "on" | "quiet" | "off" | "person" {
-  if (config.autopilotMode === "off" || chat.agentOff) return "off";
+  if (config.autopilotMode === "off" || chat.ignored || chat.agentOff) return "off";
   if (chat.needsPerson) return "person";
   const quiet = config.quietMinutes ?? account.agentQuietMinutes;
   const personUntil =
