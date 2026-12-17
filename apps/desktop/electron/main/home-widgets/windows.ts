@@ -303,6 +303,13 @@ function openWindow(key: string, entry: StoredWidget, state: WidgetSurfaceState,
   });
   windows.set(key, win);
   pinnedWindows.set(key, entry.pinned === true);
+  // Windows can ignore the constructor height on a hidden transparent frameless window and open it at maxHeight.
+  // Reassert the placed content size before showing so a new widget always starts at its preset (M = 384x430).
+  try {
+    win.setContentSize(place.width, place.height, false);
+  } catch {
+    // The window went meanwhile.
+  }
   if (entry.pinned === true) {
     try {
       win.setAlwaysOnTop(true, "floating");
@@ -328,6 +335,11 @@ function openWindow(key: string, entry: StoredWidget, state: WidgetSurfaceState,
   const showOnce = () => {
     if (shown || win.isDestroyed()) return;
     shown = true;
+    try {
+      win.setContentSize(place.width, place.height, false);
+    } catch {
+      // The window went meanwhile.
+    }
     if (options.focus) {
       win.show();
       win.focus();

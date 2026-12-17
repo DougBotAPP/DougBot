@@ -348,6 +348,9 @@ export function WidgetSurface() {
       if (action === "pause") {
         setPanel("none");
         setLocalNotice(result.routinePaused ? "Widget desativado · rotina pausada" : "Widget desativado");
+      } else if (action === "refresh") {
+        setPanel("none");
+        setLocalNotice(result?.refreshed ? "Widget atualizado" : "Atualização solicitada");
       } else if (action === "activate") {
         setPanel("none");
         setLocalNotice(result.routineResumed ? "Widget ativado · rotina retomada" : "Widget ativado");

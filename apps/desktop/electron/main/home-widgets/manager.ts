@@ -31,7 +31,7 @@ import {
 } from "../../shared/home-widgets";
 import { goodId } from "../ids";
 import { logWidget } from "./log";
-import { appRequest, RemoteError, remoteErrorOf, runtimeRequest } from "./remote";
+import { appRequest, type RemoteAnswer, RemoteError, remoteErrorOf, runtimeRequest } from "./remote";
 import { type StoredWidget, WidgetStore, widgetKey } from "./store";
 
 const POLL_MS = 2_000;
@@ -1111,6 +1111,8 @@ export interface ManagementResult {
   widget?: DesktopWidgetInfo;
   routinePaused?: boolean;
   routineResumed?: boolean;
+  refreshed?: boolean;
+  refreshStatus?: string;
 }
 
 function parseOpacityNumber(raw: unknown, label: string, min: number, max: number, fallback: number): number {
@@ -1153,8 +1155,33 @@ export async function manageWidget(
     case "refresh": {
       runtime.pollTimer = clearTimer(runtime.pollTimer);
       runtime.error = null;
+      let answer: RemoteAnswer;
+      try {
+        answer = await appRequest(
+          entry.origin,
+          "POST",
+          `/api/app/organizations/${encodeURIComponent(entry.orgId)}/home-widgets/${encodeURIComponent(entry.widgetId)}/refresh`,
+          {},
+          { timeoutMs: 60_000 },
+        );
+      } catch (error) {
+        const remote =
+          error instanceof RemoteError
+            ? error
+            : new RemoteError(error instanceof Error ? error.message : String(error), 0, "network");
+        throw remote.status === 0 ? "Atualizar precisa de internet" : "Não foi possível atualizar agora";
+      }
+      if (answer.status === 401) throw "Sessão expirada · Entre novamente no DougBot";
+      if (answer.status === 403) throw "Sem permissão para atualizar este widget";
+      if (answer.status === 404) throw "Widget não encontrado";
+      if (answer.status !== 200) throw "Não foi possível atualizar agora";
+      const payload = isRecord(answer.body) ? answer.body : {};
+      const result = isRecord(payload.result) ? payload.result : null;
+      const refreshStatus = typeof result?.status === "string" ? result.status : "";
+      runtime.offline = false;
+      runtime.retryCount = 0;
       await pollSnapshot(runtime);
-      return { widget: infoOf(entry) };
+      return { widget: infoOf(entry), refreshed: refreshStatus === "ok", refreshStatus };
     }
     case "pause": {
       const result = await setActiveEntry(entry, false);
