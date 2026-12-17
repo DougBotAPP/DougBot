@@ -1,5 +1,5 @@
 import type { ServerUpdate, ServerUpdateNotice, UpdateHowTo } from "@dougbot/client";
-import { howToUpdate, latestLabel } from "@dougbot/client/lib/server-outdated";
+import { canOneClickServerUpdate, howToUpdate, latestLabel } from "@dougbot/client/lib/server-outdated";
 import type { DougFaceName } from "@dougbot/ui/motion/doug-face";
 
 /**
@@ -160,7 +160,7 @@ export function resolveUpdateHero(input: {
     version,
     releaseDate,
     notes,
-    canOneClick: Boolean(serverUpdate?.updater && (serverUpdate.available || state !== "idle")),
+    canOneClick: canOneClickServerUpdate(serverUpdate),
     state,
     howTo: howToUpdate(notice, serverUpdate),
   };

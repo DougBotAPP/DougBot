@@ -615,6 +615,40 @@ describe("RealtimeConnection", () => {
     expect(got).toEqual([event]);
   });
 
+  test("reconnectNow wakes a socket waiting in backoff immediately and checks an open one", () => {
+    const { factory, sockets } = fakeSockets();
+    const clock = manualTimers();
+    const conn = new RealtimeConnection({
+      url: "ws://x",
+      createSocket: factory,
+      timers: clock.timers,
+      pingMs: 0,
+      pongTimeoutMs: 5_000,
+      backoffMs: [500, 1000, 10_000],
+    });
+    let reconnected = 0;
+    conn.onReconnect(() => reconnected++);
+    conn.start();
+    sockets[0]?.open();
+
+    // Server restarts and drops the socket; client enters backoff.
+    sockets[0]?.drop();
+    expect(conn.status).toBe("reconnecting");
+    expect(clock.pending.map((p) => p.ms)).toEqual([500]);
+
+    // Server update completes: reconnectNow cancels the backoff timer and opens right away.
+    conn.reconnectNow();
+    expect(clock.pending).toEqual([]);
+    expect(sockets.length).toBe(2);
+    sockets[1]?.open();
+    expect(conn.status).toBe("open");
+    expect(reconnected).toBe(1);
+
+    // Calling reconnectNow while open probes the socket with a ping.
+    conn.reconnectNow();
+    expect(sockets[1]?.sent.at(-1)).toEqual({ type: "ping" });
+  });
+
   test("a channel the server drops or refuses on a live socket is asked for again and caught up", () => {
     const { factory, sockets } = fakeSockets();
     const clock = manualTimers();
