@@ -66620,6 +66620,12 @@
   "chat.work.step.retryingThread": {
     "value": "Tried the conversation again"
   },
+  "chat.work.step.analyzingReferenceVideo": {
+    "value": "Analyzed the reference video"
+  },
+  "chat.work.step.checkingVideoEdit": {
+    "value": "Checked the video edit"
+  },
   "chat.work.step.showingVideoStyles": {
     "value": "Showed video styles"
   },
@@ -67075,6 +67081,12 @@
   },
   "chat.activity.retryingThread": {
     "value": "trying the conversation again"
+  },
+  "chat.activity.analyzingReferenceVideo": {
+    "value": "analyzing the reference video"
+  },
+  "chat.activity.checkingVideoEdit": {
+    "value": "checking the video edit"
   },
   "chat.activity.showingVideoStyles": {
     "value": "showing video styles"

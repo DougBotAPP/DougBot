@@ -153,6 +153,8 @@ export type ActivityKind =
   | "cancelingMeeting"
   | "searchingMeetings"
   | "retryingThread"
+  | "analyzingReferenceVideo"
+  | "checkingVideoEdit"
   | "showingVideoStyles"
   | "findingSounds"
   | "settingTimeline"
@@ -268,6 +270,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   read_review: "readingIssues",
   archive_review: "updatingWork",
   // The video studio: its styles shown as a card, the house's sound bank, and an edit's timeline beside the review.
+  analyze_reference_video: "analyzingReferenceVideo",
+  check_video_edit: "checkingVideoEdit",
   present_video_templates: "showingVideoStyles",
   search_audio_bank: "findingSounds",
   set_review_timeline: "settingTimeline",
