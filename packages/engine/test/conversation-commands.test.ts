@@ -135,6 +135,65 @@ describe("conversation /context and /compact commands", () => {
     expect(after.session?.compactionInstructions).toBe("preserve stacktraces");
   });
 
+  test("finds the main conversation's session by its runs, never a thread's or background work's", async () => {
+    const fx = await setup();
+    f = fx;
+    await fx.db.update(schema.agents).set({ brain: "claude_code" }).where(eq(schema.agents.id, fx.agent.id));
+    const status = () => getConversationContextStatus(fx.db, fx.owner.id, fx.org.id, fx.general.id);
+    /** A run and its session, stored as the executor does: the row carries the run's root, never null. */
+    const worked = async (usedTokens: number, at: { root?: string; inThread?: boolean; background?: boolean } = {}) => {
+      const trigger = crypto.randomUUID();
+      const id = `bs-${crypto.randomUUID()}`;
+      const root = at.root ?? trigger;
+      await fx.db.insert(schema.agentRuns).values({
+        orgId: fx.org.id,
+        agentId: fx.agent.id,
+        channelId: fx.general.id,
+        threadRootId: root,
+        triggerMessageId: trigger,
+        replyInThread: at.inThread ?? false,
+        background: at.background ?? false,
+        trigger: "mention",
+        hop: 1,
+        brainSessionId: id,
+      });
+      await fx.db.insert(schema.brainSessions).values({
+        id,
+        orgId: fx.org.id,
+        agentId: fx.agent.id,
+        channelId: fx.general.id,
+        threadRootId: root,
+        provider: "claude_code",
+        lastUsedTokens: usedTokens,
+        contextWindow: 200_000,
+      });
+      await Bun.sleep(5);
+      return id;
+    };
+
+    const main = await worked(50_000);
+    await worked(60_000, { root: crypto.randomUUID() });
+    await worked(70_000, { inThread: true });
+    await worked(80_000, { background: true });
+    const before = await status();
+    expect(before.session?.id).toBe(main);
+    expect(before.session?.percent).toBe(25);
+
+    const compact = await compactConversationNow(
+      { db: fx.db, context: fx.context },
+      fx.owner.id,
+      fx.org.id,
+      fx.general.id,
+    );
+    expect(compact.mode).toBe("scheduled");
+    expect(compact.sessionId).toBe(main);
+
+    await startSession(fx.db, fx.owner.id, fx.org.id, fx.general.id);
+    // Held from the session before: its turn ends after the boundary, and the new session still has none.
+    await fx.db.update(schema.brainSessions).set({ updatedAt: new Date() }).where(eq(schema.brainSessions.id, main));
+    expect((await status()).session).toBeNull();
+  });
+
   test("startSession (/new) zeroes /context metrics and makes /compact treat the fresh session as empty", async () => {
     f = await setup();
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
