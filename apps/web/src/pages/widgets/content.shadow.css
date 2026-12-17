@@ -1,6 +1,6 @@
 @import "@dougbot/ui/dougbot-tokens.css";
 @import "@dougbot/ui/lab-tokens.css";
 @import "@dougbot/ui/home-widgets.css";
-@import "./base.css";
-@import "./app.css";
-@import "./i18n.css";
+@import "./base.shadow.css";
+@import "./app.shadow.css";
+@import "./i18n.shadow.css";

@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { mountWidgets, type WidgetsController, type WidgetsView } from "./app.js";
-import contentCss from "./content.css?inline";
+import contentCss from "./content.shadow.css?inline";
 import "./widgets-page.css";
 
 export function WidgetsPage() {
