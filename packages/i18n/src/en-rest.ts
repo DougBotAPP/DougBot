@@ -11286,6 +11286,7 @@ export const enRest = {
       previous_running: "Skipped: the previous one was still running",
       ronda_nothing: "Skipped: nothing changed since the last check",
       ronda_quiet: "Skipped: nothing worth acting on",
+      ronda_judge_down: "Skipped: couldn't weigh what changed, the next check reads it again",
       previous_waiting: "Skipped: the previous one was still waiting for someone",
       waiting_computer: "Skipped: waiting for the agent's computer",
       waiting_plan: "Skipped: waiting on the plan",

@@ -16048,6 +16048,7 @@
       "previous_running": "Pominięto: poprzednie uruchomienie wciąż trwało",
       "ronda_nothing": "Pominięty: nic się nie zmieniło od ostatniego obchodu",
       "ronda_quiet": "Pominięty: nic wartego działania",
+      "ronda_judge_down": "Pominięty: nie udało się ocenić zmian, następny obchód sprawdzi je ponownie",
       "previous_waiting": "Pominięto: poprzednie uruchomienie wciąż czekało na kogoś",
       "waiting_computer": "Pominięto: czeka na komputer agenta",
       "waiting_plan": "Pominięto: czeka na plan",

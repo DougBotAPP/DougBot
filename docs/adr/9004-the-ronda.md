@@ -77,3 +77,13 @@ A model whose provider has no key fails the run as any agent without a key would
 - Most slots cost nothing (no change) or one cheap judgment (`ronda_quiet`), visible in Rotinas and on the card.
 - Not in this decision: agents proposing their own routines when they see a request repeat, and a daily digest outside
   the app (WhatsApp or push) for a person who didn't open it. Both build on the ronda's record.
+
+## Addendum 2026-12-17: a judge that fails keeps the ronda quiet
+
+§3 changes for a failed judge: in doubt, nobody is interrupted. A judgment that throws, times out or gives no
+readable Noul passes the slot as `ronda_judge_down` (`RONDA_JUDGE_DOWN` in `packages/engine/src/ronda.ts`), and its
+event carries `judgeDown`, so `windowStart` doesn't move past it: the next slot whose judge answers reads the same
+changes. The operator sees it as that code on the routine's runs and as the failed `ronda_worth` judgment, by its
+`JUDGMENT_ERRORS` word, in `jev_judgments`. An absent judge keeps §3's rule and the run starts: none given, or the
+workspace has no model to judge with (`off`, `no_model`), since otherwise a workspace without a small model would
+never have a ronda. A person's "Fazer uma ronda agora" still skips the judge.

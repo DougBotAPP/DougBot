@@ -96,6 +96,57 @@ test("something changed but the judge finds nothing worth it: the slot passes qu
   expect(judged()).toHaveLength(1);
 });
 
+test("the judge fails: nobody is interrupted, and the next ronda with a judge reads the same changes", async () => {
+  let judgeUp = false;
+  f = await setup({
+    judge: (kind) => {
+      if (kind !== "ronda_worth") return undefined;
+      if (!judgeUp) throw new Error("Jev answered 503");
+      return 0.9;
+    },
+  });
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  await said("o checkout do site caiu de novo, alguém olha?");
+  const down = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
+  expect(down).toMatchObject({ status: "skipped", code: "ronda_judge_down" });
+  expect(down.event).toMatchObject({ judgeDown: true });
+  expect(judged()).toHaveLength(1);
+  expect(await runs()).toEqual([]);
+  const fromAgent = await f.db.select().from(schema.messages).where(eq(schema.messages.authorType, "agent"));
+  expect(fromAgent).toEqual([]);
+
+  // The judge is back: the window did not move, so the same message is still news and the run starts on it.
+  judgeUp = true;
+  const next = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
+  expect(next.status).not.toBe("skipped");
+  expect(judged()).toHaveLength(2);
+  expect(JSON.stringify((judged()[1] as unknown as { state: unknown }).state)).toContain("o checkout do site caiu");
+  expect(await runs()).toHaveLength(1);
+});
+
+test("a judge's answer it can't read counts as a judge that failed", async () => {
+  f = await setup({ judge: (kind) => (kind === "ronda_worth" ? { noul: Number.NaN } : undefined) });
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  await said("o checkout do site caiu de novo, alguém olha?");
+  const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
+  expect(slot).toMatchObject({ status: "skipped", code: "ronda_judge_down" });
+  expect(await runs()).toEqual([]);
+});
+
+test("no judge at all (no model on the workspace to judge with): the run starts, as ADR 9004 §3 says", async () => {
+  f = await setup({
+    judge: (kind) => {
+      if (kind === "ronda_worth") throw new Error("judge: no small model on this workspace's keys");
+      return undefined;
+    },
+  });
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  await said("o checkout do site caiu de novo, alguém olha?");
+  const slot = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
+  expect(slot.status).not.toBe("skipped");
+  expect(await runs()).toHaveLength(1);
+});
+
 test("worth a run: the agent works in the background on what changed, read as data", async () => {
   const requests: ModelRequest[] = [];
   f = await setup({

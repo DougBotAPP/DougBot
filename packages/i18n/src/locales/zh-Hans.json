@@ -14571,6 +14571,7 @@
       "previous_running": "已跳过：上一次仍在运行",
       "ronda_nothing": "已跳过：自上次巡查以来没有变化",
       "ronda_quiet": "已跳过：没有值得处理的事",
+      "ronda_judge_down": "已跳过：无法评估变化，下次巡查会再看",
       "previous_waiting": "已跳过：上一次仍在等人回复",
       "waiting_computer": "已跳过：正在等待智能体的电脑",
       "waiting_plan": "已跳过：正在等待套餐",
