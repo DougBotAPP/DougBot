@@ -242,6 +242,8 @@ test("without issues:write, find_tools says a task is our board and to ask, besi
   expect(given?.description).not.toContain("A task goes on our board");
 });
 
+const DESKTOP_READ =
+  "- desktop_read: Reads the agent's desktop as text, with a number for each button, field and menu.";
 const DESKTOP_DO =
   "- desktop_do: Does several steps on the agent's desktop in one go (open an app, click, type, press keys), checking each one.";
 const RUN_CODE = `permission "sandbox:run" (Run code: Run code and skill scripts on the agent's computer (files kept between conversations).)`;
@@ -257,12 +259,14 @@ test('the desktop, which "all tools" never covers, is named with what giving it 
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "*" }]);
   const ctx = await nothingLoaded();
   expect(await findTools(ctx, "click a button in an app")).toContain(
-    `${NOT_YET}ask a person with request_permission (the permission as written here, and why), if the request needs it.\n- permission "desktop:use" (Use its desktop: Use any app on its own desktop on the agent's computer; people can watch and take control. It can run anything there, so it also needs Run code, and the desktop turned on on that computer.) and ${RUN_CODE}, for:\n  ${DESKTOP_DO}\n`,
+    `${NOT_YET}ask a person with request_permission (the permission as written here, and why), if the request needs it.\n- permission "desktop:use" (Use its desktop: Use any app on its own desktop on the agent's computer; people can watch and take control. It can run anything there, so it also needs Run code, and the desktop turned on on that computer.) and ${RUN_CODE}, for:\n  ${DESKTOP_READ}\n  ${DESKTOP_DO}\n`,
   );
 
   // Its own permission given, Run code is what's left to ask for: named, and a call says so.
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "desktop:use" }]);
-  expect(await findTools(ctx, "click a button in an app")).toContain(`\n- ${RUN_CODE}, for:\n  ${DESKTOP_DO}\n`);
+  expect(await findTools(ctx, "click a button in an app")).toContain(
+    `\n- ${RUN_CODE}, for:\n  ${DESKTOP_READ}\n  ${DESKTOP_DO}\n`,
+  );
   const call = await f.tools?.invoke(ctx, { toolUseId: "tu_desktop", name: "desktop_do", input: { steps: [] } });
   expect(call?.type === "result" ? call.output.content : "").toBe(
     'Not allowed: this agent lacks the scope sandbox:run. If the request needs it, call request_permission now with permission "sandbox:run": a card asks a person and your work goes on once they decide. Never ask the person to try again',
