@@ -26,6 +26,9 @@ if (OUT) {
 
   const snapshot = () => {
     try {
+      // A separately published app (its own HTML entry and CSS, not in the workspace bundle) lays out outside
+      // this check's stylesheets; the test marks its root so its screens don't reach Chromium dressed in the app's CSS.
+      if (document.querySelector("[data-geometry-skip]")) return;
       const html = document.body?.innerHTML;
       if (!html || html.length < 200) return;
       // A screen in another language is another screen: its longer words are what the check measures there.

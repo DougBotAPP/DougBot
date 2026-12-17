@@ -188,7 +188,9 @@ function click(el: Element | null) {
 }
 
 beforeAll(async () => {
-  document.body.innerHTML = '<div id="app"></div><div id="toast" class="toast" role="status"></div>';
+  // The standalone app has its own HTML entry and CSS (public/douggy-widgets/assets), not the workspace bundle the
+  // geometry check lays screens out with; keep its happy-dom screens out of that capture.
+  document.body.innerHTML = '<div id="app" data-geometry-skip></div><div id="toast" class="toast" role="status"></div>';
   // happy-dom does not implement scrolling or layout; the app calls scrollTo and checks element rects for focus.
   (window as unknown as { scrollTo: () => void }).scrollTo = () => {};
   const anyEl = window.HTMLElement.prototype as unknown as {
