@@ -315,7 +315,7 @@ describe("what a card in Gestão carries (compileBlockForPortalCard)", () => {
     expect(kept.length / edits.length).toBe(1);
     expect(out.caption).toBe("Legenda editada pela Ana com emoji ☕");
     // The cover's title was `{gancho}`: it reads the hook picked now, not the recommended one.
-    expect(out.description).toContain("01 [Capa] O segredo do espresso perfeito");
+    expect(out.description).toContain("**01 [Capa] O segredo do espresso perfeito**");
     expect(out.description).not.toContain("Seu café esfria antes da reunião?");
     // What wasn't edited stays as the agent wrote it.
     expect(out.description).toContain("Arábica do Sul de Minas");
@@ -339,10 +339,10 @@ describe("what a card in Gestão carries (compileBlockForPortalCard)", () => {
   test("a script's beats, its notes and screens, and the scenes flagged in a cut's review", () => {
     const script = compileBlockForPortalCard(REEL_SCRIPT, {}, "Reels dos erros", "pt-BR");
     expect(script.scenesCount).toBe(3);
-    expect(script.description).toContain("Roteiro (rápido · selfie):");
-    expect(script.description).toContain("[0:00] (Gancho) Você moe o café na hora? | Nota: close no moedor");
-    expect(script.description).toContain("[0:05] (Erro 1) Água fervendo queima o grão | Tela: 92 graus");
-    expect(script.description).toContain("Gancho: Três erros no seu espresso");
+    expect(script.description).toContain("### Roteiro\nRitmo: rápido\nEstilo: selfie");
+    expect(script.description).toContain("**[0:00] Gancho**\nVocê moe o café na hora?\nNota: close no moedor");
+    expect(script.description).toContain("**[0:05] Erro 1**\nÁgua fervendo queima o grão\nTela: 92 graus");
+    expect(script.description).toContain("### Gancho\n**Três erros no seu espresso**");
 
     const cut = compileBlockForPortalCard(
       CUT_REVIEW,
@@ -350,10 +350,10 @@ describe("what a card in Gestão carries (compileBlockForPortalCard)", () => {
       "Corte final",
       "pt-BR",
     );
-    expect(cut.description).toContain("[0:04] Barista prepara o espresso\n  Corte: Encurtar 2s");
+    expect(cut.description).toContain("**[0:04]**\nBarista prepara o espresso\nCorte: Encurtar 2s");
     // A scene flagged with no note asks for its review in words.
-    expect(cut.description).toContain("[0:09] Cliente sorri\n  Corte: Revisar esta cena");
-    expect(cut.description).not.toContain("Abertura com o logo\n  Corte");
+    expect(cut.description).toContain("**[0:09]**\nCliente sorri\nCorte: Revisar esta cena");
+    expect(cut.description).not.toContain("Abertura com o logo\nCorte");
   });
 
   test("only the schedule's chosen posts and the chosen ideas go, with their days and owners", () => {

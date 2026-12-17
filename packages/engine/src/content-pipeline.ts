@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ApprovalPortal, PortalCard, PortalList, PubSub, VideoCopies } from "@dougbot/adapters";
 import { and, desc, eq, gte, isNull, ne, or, schema, sql } from "@dougbot/db";
+import { sheetPlain, sheetTag } from "@dougbot/ui/blocks/card-sheet";
 import {
   type BlockSpec,
   buildPipelineSteps,
@@ -1496,7 +1497,7 @@ async function planOf(
     title: compiled.title,
     type: classified.portalType,
     caption: compiled.caption,
-    descriptionPreview: cut(compiled.description, 400),
+    descriptionPreview: cut(sheetPlain(compiled.description), 400),
     slidesCount: compiled.slidesCount,
     scenesCount: compiled.scenesCount,
     hasArtNotes: compiled.hasArtNotes,
@@ -1960,7 +1961,7 @@ async function runAction(
   files: { id: string; name: string }[],
 ): Promise<Done> {
   const taskDeps: PortalTaskDeps = { db: deps.db, pubsub: deps.pubsub, log: deps.log };
-  const tag = `[Bloco: ${ctx.artifactId}]`;
+  const tag = sheetTag(ctx.artifactId);
   const note = input.note ? input.note.trim().slice(0, 2000) : "";
   /** What follows a card change on the board: its task now, and an agent put first on it starting. Never fails it. */
   const follow = async (cardId: string, startProducer: Producer | null) => {

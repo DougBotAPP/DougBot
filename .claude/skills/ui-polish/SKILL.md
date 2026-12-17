@@ -257,6 +257,14 @@ Feathered edges (17 December 2026)
     box (a negative margin to the work area's edge), the strip runs out by the same variable (`--board-bleed`), and it
     fades into a solid ground, never the see-through `--pane`. `apps/web/test/portal-tabs-css.test.ts` holds it.
 
+The same work, the same drawing (17 December 2026)
+84. Work a person approved in the chat (a script, a carousel, a copy) is drawn by the same pieces wherever it goes: the
+    card in Gestão and its task read the description through `readCardSheet` and draw it with the block's own `Part`,
+    never as a run of text with our marks in it. A support translation stands under its text, a step quieter. A sheet
+    is edited by its button alone. A scene's words and its words on screen start on one line, and its heading's
+    controls wrap. `packages/ui/test/card-sheet.test.ts`, `apps/web/test/card-sheet.test.tsx`,
+    `apps/web/test/card-sheet-css.test.ts` and `apps/mobile/test/features/card-sheet.test.ts` hold it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
