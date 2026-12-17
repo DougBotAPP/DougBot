@@ -37,7 +37,24 @@ describe("the portal board's feathered edges", () => {
     expect(last(declarations(css, ".portal-plan .portal-canvas"), "--canvas")).toBe(
       "var(--lab-pane, var(--vd-base, var(--pane)))",
     );
+    // Where the canvas is drawn (Quadros) it is as solid: `--pane` is see-through, and the cards were cut at the edge.
+    for (const theme of ["light", "dark"]) {
+      const canvas = last(declarations(css, `[data-theme="${theme}"] .portal-canvas`), "--canvas");
+      expect(canvas).toContain("var(--lab-pane, var(--vd-base))");
+    }
     const reduced = atRule(raw, "@media (prefers-reduced-transparency: reduce)");
     expect(reduced).toContain("backdrop-filter: none");
+  });
+
+  test("the strips lie on the scroller's own edges: one variable says how far both run past the canvas", async () => {
+    const css = topLevel(await sheet());
+    const out = "calc(-1 * var(--board-bleed))";
+    // The board ran out to the work area's edges while its strips stayed 24 px inside: a hard dark band on the cards.
+    const scroller = declarations(css, "[data-theme] .page.portal .portal-canvas > .issues-boardwrap");
+    expect(last(scroller, "margin-inline")).toBe(out);
+    expect(last(declarations(css, "[data-theme] .page.portal .portal-canvas"), "--board-bleed")).toBe("var(--page-x)");
+    expect(last(declarations(css, ".portal-canvas::before"), "left")).toBe(out);
+    expect(last(declarations(css, ".portal-canvas::after"), "right")).toBe(out);
+    expect(last(declarations(css, ".portal-edge"), "margin")).toBe(`calc(-1 * var(--feather)) ${out} 0`);
   });
 });
