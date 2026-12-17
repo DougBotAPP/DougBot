@@ -35,7 +35,7 @@ import {
 } from "../src";
 import { holdWidgetForAi, widgetFailureCode } from "../src/dashboards/refresh-ledger";
 import { monthStartUtc } from "../src/usage";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup, WITHOUT_RESEARCH_CAP } from "./fixtures";
 import {
   agentRunRow,
   channelRoutine,
@@ -62,7 +62,11 @@ function lazyDashboardTools() {
 /** A fixture whose agent answers widget runs with `widgetReply` (and any other run with "Ok."). */
 async function setupWidgets(
   widgetReply: (req: ModelRequest, call: number) => FakeReply | Error,
-  options: { budgetNanoUsd?: number; contextTools?: boolean } = {},
+  options: {
+    budgetNanoUsd?: number;
+    contextTools?: boolean;
+    researchBudget?: NonNullable<Parameters<typeof setup>[0]>["researchBudget"];
+  } = {},
 ) {
   const tools = lazyDashboardTools();
   let calls = 0;
@@ -731,7 +735,7 @@ describe("a refresh that waits (ADR 0135 §6)", () => {
         if (call < 8) return { chunks: [], toolUses: [{ name: "search_context", input: { query: `vendas ${call}` } }] };
         return { chunks: [], toolUses: [build] };
       },
-      { budgetNanoUsd: BUDGET, contextTools: true },
+      { budgetNanoUsd: BUDGET, contextTools: true, researchBudget: WITHOUT_RESEARCH_CAP },
     );
 
   test("paused near its budget's limit, Update now lets it go on now, and it updates", async () => {

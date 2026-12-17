@@ -215,7 +215,7 @@ export async function changeSkillAsAgent(
   const isHouse = skill.houseSkill !== null;
   if (isHouse && edits.length > 0) {
     throw new ForbiddenError(
-      "House skill files can't be modified by agents; only workspace rules can be added via body or old_text/new_text.",
+      "House skill files can't be modified by agents. Only workspace rules can be added via body or old_text/new_text.",
     );
   }
   const own = skill.origin === "agent";

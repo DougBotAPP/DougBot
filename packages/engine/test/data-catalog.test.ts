@@ -201,7 +201,8 @@ describe("the gateway reads the classification", () => {
     expect(result.output.content).not.toContain(EMAIL);
     expect(result.output.content).toContain("[REDACTED:CPF]");
     const [masked] = await auditRows(CATALOG_MASKED_AUDIT);
-    expect(JSON.stringify(masked?.details)).not.toContain("529");
+    expect(JSON.stringify(masked?.details)).not.toContain(CPF);
+    expect(JSON.stringify(masked?.details)).not.toContain(EMAIL);
     expect(masked?.details).toMatchObject({ data: { classification: "confidencial", domain: "Contratos" } });
     const [call] = await auditRows("tool.call");
     expect(call?.details).toMatchObject({

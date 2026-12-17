@@ -63,6 +63,7 @@ import {
   type FakeScheduleAnswers,
   type GatewayEmbeddings,
   localDateTimeOf,
+  type ResearchBudgetConfig,
   type RunExecutorDeps,
   type SandboxDeps,
   type ServerCatalog,
@@ -196,6 +197,20 @@ export const TEST_SCHEDULES: FakeScheduleAnswers = {
   amanhã: { error: "time_missing" },
 };
 
+/** Turns the per-run research cap off for tests about another mechanism that repeats low-novelty reads. */
+export const WITHOUT_RESEARCH_CAP: Partial<ResearchBudgetConfig> = {
+  warnCalls: 999,
+  maxCalls: 999,
+  minCallsForDiminishing: 999,
+  diminishingWarnCalls: 999,
+  diminishingEndCalls: 999,
+  diminishingWarnSteps: 999,
+  diminishingEndSteps: 999,
+  minCallsForBudgetReserve: 999,
+  contextWarnShare: 2,
+  contextSynthesisShare: 2,
+};
+
 /**
  * A fresh database with one organization (owner `ana`), its `general`
  * channel, an Anthropic credential and one agent `@dev` in `general`.
@@ -205,6 +220,8 @@ export async function setup(
   options: {
     reply?: Parameters<typeof createFakeProvider>[0];
     budgetNanoUsd?: number | null;
+    /** Override the per-run research/read budget thresholds (tests about other mechanisms). */
+    researchBudget?: Partial<ResearchBudgetConfig>;
     platform?: PlatformCredentials;
     /** The house AI (docs/adr/doug-0047-house-ai.md) on the gateway; absent: none. */
     house?: HouseAi;
@@ -484,6 +501,7 @@ export async function setup(
     artifacts: artifactDeps,
     sandbox: sandboxDeps,
     toolsOnDemand: options.toolsOnDemand ?? false,
+    ...(options.researchBudget ? { researchBudget: options.researchBudget } : {}),
     ...(options.conductJudges !== undefined ? { conductJudges: options.conductJudges } : {}),
     ...(options.warmBrowser ? { warmBrowser: options.warmBrowser } : {}),
     ...(options.gifs ? { gifs: options.gifs } : {}),

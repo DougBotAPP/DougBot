@@ -8,6 +8,9 @@ import { renderPlanToMp4 } from "../eval/sony-qa-fixtures";
 import { extractJsonValue, parseTimelineDraftFromModel } from "../eval/sony-qa-models";
 import { formatSonyQaMarkdown, type SonyQaCaseVerdict, summarizeDeterministicEval } from "../eval/sony-qa-report";
 
+// The two render tests need ffmpeg; skip where it is absent, as the WhatsApp media tests do.
+const it = test.skipIf(!Bun.which("ffmpeg"));
+
 describe("SONY QA standalone evaluation helpers", () => {
   test("generateSonyQaSyntheticCases produces 560 balanced deterministic cases (435 defective + 125 valid)", () => {
     const cases = generateSonyQaSyntheticCases();
@@ -542,7 +545,7 @@ describe("SONY QA standalone evaluation helpers", () => {
     }
   }, 15_000);
 
-  test("renderPlanToMp4 renders literal percent strings like SALE 50% cleanly without drawtext expansion loss", async () => {
+  it("renderPlanToMp4 renders literal percent strings like SALE 50% cleanly without drawtext expansion loss", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sony-qa-percent-"));
     try {
       const mp4 = join(dir, "sale_50.mp4");
@@ -681,7 +684,7 @@ describe("SONY QA standalone evaluation helpers", () => {
     expect(md).toContain("| `claude-sonnet` | claude | `sonnet` |");
   });
 
-  test("Round 5 regressions: direct renderPlanToMp4 enforces bounds, B-roll zoom, exact 9ms-gap frames, and CLI validates paths", async () => {
+  it("Round 5 regressions: direct renderPlanToMp4 enforces bounds, B-roll zoom, exact 9ms-gap frames, and CLI validates paths", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sony-qa-r5-"));
     try {
       const baseClip = {

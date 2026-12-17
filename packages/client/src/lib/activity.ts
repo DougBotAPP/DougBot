@@ -266,6 +266,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   archive_review: "updatingWork",
   // The video studio: its styles shown as a card, the house's sound bank, and an edit's timeline beside the review.
   present_video_templates: "showingVideoStyles",
+  analyze_reference_video: "readingDrive",
+  check_video_edit: "readingDrive",
   search_audio_bank: "findingSounds",
   set_review_timeline: "settingTimeline",
   // A sector card shown to the person (docs/adr/doug-0020-doug-sector-cards.md).

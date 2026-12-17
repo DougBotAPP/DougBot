@@ -36,7 +36,7 @@ import {
   fitContextWindow,
   KEEP_TOOL_STEPS,
 } from "../src/context-budget";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup, WITHOUT_RESEARCH_CAP } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 /** Token-trim items B3, B5, B8–B11 (ADR 0043): the model reads less, or reads it from the cache. */
@@ -368,6 +368,7 @@ test("B12: an agent that needs a cut tool result calls expand and reads it whole
   const reads = 9;
   f = await setup({
     contextTools: true,
+    researchBudget: WITHOUT_RESEARCH_CAP,
     toolSources: [
       {
         name: "logs",
