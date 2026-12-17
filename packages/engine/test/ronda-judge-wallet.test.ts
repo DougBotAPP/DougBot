@@ -89,7 +89,8 @@ test("right after a restart (cold memo) Jev through the wallet that fails is jud
   const clock = { now: 1_800_000_000_000 };
   const { key, calls } = wired({ ready: () => "ready", relay: async () => new Response("{}", { status: 503 }) }, clock);
   await key.ready();
-  expect(key.forOrg(f.org.id).there()).toBe(true); // nothing asked the wallet yet in this process: there until it says otherwise
+  // Nothing asked the wallet yet in this process: not known before, read again after the call fills it.
+  expect(key.forOrg(f.org.id).there()).toBe(false);
   const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
   await said("o checkout do site caiu de novo, alguém olha?");
   const a = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");

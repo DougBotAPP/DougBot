@@ -361,7 +361,9 @@ export function withJudgeFallback(
           // Jev was there for this workspace and failed: the fallback's own error ("no small model") must not read as
           // a workspace with no judge at all (`judgeWasTried`); nor does Jev's pause after a failure (`JevOffError`
           // while it is there). Past the platform's cap Jev is turned away by policy: that stays "no judge".
-          if (there && !refusedByPolicy(error) && late && typeof late === "object" && Object.isExtensible(late)) {
+          // Read again after: a first call fills what was not known yet (a wallet not asked in this process).
+          const tried = there || primaryThere(request.orgId);
+          if (tried && !refusedByPolicy(error) && late && typeof late === "object" && Object.isExtensible(late)) {
             Object.assign(late, { judgeTried: true });
           }
           throw late;

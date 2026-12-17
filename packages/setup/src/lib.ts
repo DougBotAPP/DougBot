@@ -1243,7 +1243,11 @@ export function jevStateOf(status: number, body?: unknown, via: "typesafe" | "op
   const words = `${typeof detail === "string" ? detail : `${detail?.error_type ?? ""} ${detail?.message ?? ""}`} ${
     typeof b?.error?.message === "string" ? b.error.message : ""
   }`;
-  if (status === 402 || /credit|balance|billing|payment|funds/i.test(words)) return "no_credit" as const;
+  if (status === 402) return "no_credit" as const;
+  // A rate limit or an outage passes whatever its words say ("add credits" in a 429 is no empty account).
+  if (status === 429) return "rate_limited" as const;
+  if (status >= 500) return "down" as const;
+  if (/credit|balance|billing|payment|funds/i.test(words)) return "no_credit" as const;
   if (via === "openrouter") {
     if (status === 403 && /key limit/i.test(words)) return "no_credit" as const;
     if (status === 403 && /flagged|moderation/i.test(words)) return null;
@@ -1251,8 +1255,6 @@ export function jevStateOf(status: number, body?: unknown, via: "typesafe" | "op
   }
   // 403 is TypeSafe's answer to a request without a key.
   if (status === 401 || status === 403) return "invalid" as const;
-  if (status === 429) return "rate_limited" as const;
-  if (status >= 500) return "down" as const;
   return null;
 }
 

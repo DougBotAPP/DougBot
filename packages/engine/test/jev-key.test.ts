@@ -81,6 +81,9 @@ describe("what an answer says about the key", () => {
       [429, undefined, "rate_limited"],
       [500, undefined, "down"],
       [529, { detail: { error_type: "overloaded_error" } }, "down"],
+      // A rate limit or an outage whose words mention credits is still a rate limit or an outage.
+      [429, { error: { message: "Rate limit exceeded. Add 10 credits to unlock more requests" } }, "rate_limited"],
+      [503, { detail: "billing service unavailable" }, "down"],
     ];
     for (const [status, body, state] of table)
       expect({ status, state: jevStateOf(status, body) }).toEqual({ status, state });

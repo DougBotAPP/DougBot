@@ -550,7 +550,7 @@ async function windowStart(db: Database, routineId: string, now: Date, currentRu
 
 /**
  * Since when this ronda's judge has been down without a break: the first `judgeDown` slot after the last slot that
- * wasn't one (`now` when this is the first).
+ * wasn't one, slots let through past the hold (`judgeDownHeld`) still part of it (`now` when this is the first).
  */
 async function judgeDownSince(db: Database, routineId: string, currentRunId: string, now: Date): Promise<Date> {
   const [row] = await db
@@ -566,6 +566,7 @@ async function judgeDownSince(db: Database, routineId: string, currentRunId: str
           where r.routine_id = ${routineId}::uuid and r.id <> ${currentRunId}::uuid
             and r.event ->> 'type' = ${RONDA_EVENT}
             and coalesce(r.event ->> 'judgeDown', '') <> 'true'
+            and coalesce(r.event ->> 'judgeDownHeld', '') <> 'true'
         ), '-infinity'::timestamptz)`,
       ),
     );
@@ -860,6 +861,8 @@ export async function rondaGate(
   const event = {
     ...rondaEvent(changes, since, now),
     ...(quiet === RONDA_JUDGE_DOWN ? { judgeDown: true } : {}),
+    // Let through past the hold: part of the same outage, so it never restarts the day (`judgeDownSince`).
+    ...(heldTooLong && !forced && changes.count > 0 ? { judgeDownHeld: true } : {}),
     ...(quiet
       ? {}
       : {
