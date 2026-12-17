@@ -4,6 +4,7 @@ import {
   AGENT_ROLE_MAX,
   BROWSER_PROFILE_PROTOCOL,
   CLI_INSTALL_PROTOCOL,
+  cliInstallsOn,
   DESKTOP_PROTOCOL,
   EGRESS_SHARE_PROTOCOL,
   HEARTBEAT_MS,
@@ -34,7 +35,7 @@ import { readAgentBrainChain } from "./account-policy";
 import { getAgent, workspaceHomeId } from "./agents";
 import { listsAgentSql, managesAgent, managesAgentSql, REACH_COLUMNS } from "./audience";
 import { type AuditEntry, recordAudit } from "./audit";
-import { actingFor } from "./audit-chain";
+import { actingFor, withAuditOperation } from "./audit-chain";
 import { isSandboxedBrain } from "./brains/types";
 import { caches } from "./cache";
 import { isCoderRole } from "./coder-role";
@@ -405,6 +406,7 @@ export async function computerDriving(db: Database, userId: string, orgId: strin
       machineId: agents.machineId,
       account: agents.brainAccountId,
       builtin: agents.builtin,
+      brain: agents.brain,
       ...REACH_COLUMNS,
     })
     .from(agents)
@@ -532,7 +534,14 @@ export function egressOnRoute(m: Pick<MachineRow, "egress" | "egressVia">, lende
  * The machines of an org as one person sees them: every member sees them;
  * the workspace path and the access report only admins and the pairer.
  */
-async function machineViews(db: Database, actorId: string, orgId: string, only?: string, now = new Date()) {
+async function machineViews(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  only?: string,
+  now = new Date(),
+  options: { personAppsEnabled?: boolean } = {},
+) {
   const membership = await requirePermission(db, actorId, orgId, "read");
   const admin = can(membership, "configure");
   const rows = await db
@@ -642,10 +651,14 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
        * (`CLI_INSTALL_PROTOCOL`); never the workspace's own computer, which installs them itself.
        */
       cliInstall: !managed && m.protocol >= CLI_INSTALL_PROTOCOL,
+      /** Which of them it installs from here (`cliInstallsOn`); empty on the workspace's own computer. */
+      cliInstalls: managed
+        ? []
+        : cliInstallsOn({ protocol: m.protocol, os: m.os, system: m.executors?.mode === "system" }),
       /** The coding CLIs there that can't start, with their own error line; admins and the pairer only. */
       cliErrors: (admin || mine) && !managed ? (m.executors?.broken ?? null) : null,
       pairedBy: m.pairedByUserId ? { id: m.pairedByUserId, name: pairedByName ?? "" } : null,
-      // A private agent stays out for whom it is unlisted (`listsAgentTo`), but not on the computer of who paired it.
+      // An agent stays out for whom it is unlisted (`listsAgentTo`), but not on the computer of who paired it.
       agents: using
         .filter((a) => a.machineId === m.id && (a.listed || mine))
         .map((a) => ({ id: a.id, name: a.name, handle: a.handle })),
@@ -688,6 +701,15 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
             code: m.executors.desktopUse.code ?? null,
           }
         : null,
+      /** Whether agents can inspect/operate native local apps there (ADR 0258); null when its runner doesn't say. */
+      apps: m.executors?.apps
+        ? {
+            available: m.executors.apps.available,
+            reason: m.executors.apps.reason ?? null,
+            code: m.executors.apps.code ?? null,
+            serverEnabled: options.personAppsEnabled === true,
+          }
+        : null,
       /** This person may rename, delete or reduce its access. */
       canManage: admin || mine,
       createdAt: m.createdAt.toISOString(),
@@ -696,15 +718,27 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
 }
 
 /** `GET …/machines`. */
-export function listMachines(db: Database, actorId: string, orgId: string, now = new Date()) {
-  return machineViews(db, actorId, orgId, undefined, now);
+export function listMachines(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  now = new Date(),
+  options: { personAppsEnabled?: boolean } = {},
+) {
+  return machineViews(db, actorId, orgId, undefined, now, options);
 }
 
 export type MachineView = Awaited<ReturnType<typeof listMachines>>[number];
 
 /** One machine as `actorId` sees it. */
-export async function machineView(db: Database, actorId: string, orgId: string, machineId: string) {
-  const [view] = await machineViews(db, actorId, orgId, machineId);
+export async function machineView(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  machineId: string,
+  options: { personAppsEnabled?: boolean } = {},
+) {
+  const [view] = await machineViews(db, actorId, orgId, machineId, new Date(), options);
   if (!view) throw new NotFoundError("Computer not found", "machine.not_found");
   return view;
 }
@@ -1214,4 +1248,120 @@ export async function setAgentComputerTarget(
     await wakeAgentsBrainWaits(deps, orgId, [agentId], { delayMs: TARGET_WAKE_DELAY_MS });
   }
   return target;
+}
+
+export interface BulkComputerTargetResult {
+  target: ComputerTarget;
+  /** Agents whose computer changed to `target`. */
+  updated: string[];
+  /** Eligible agents already on `target`. */
+  unchanged: string[];
+}
+
+/**
+ * Points many agents (all eligible in the workspace, or the subset named by `agentIds`) at one connected computer,
+ * or at none with null. Applies the same per-agent permission and `mayBeHomeFor` rules as `setAgentComputerTarget`;
+ * agents the actor may not move (and the right hand, which can't be given a computer) are left untouched, and a
+ * request with no eligible agent among assignable candidates is refused with `machine.forbidden`.
+ */
+export async function setAgentsComputerTarget(
+  deps: Pick<MachineDeps, "db" | "pubsub">,
+  actorId: string,
+  orgId: string,
+  input: { machineId: string | null; agentIds?: string[] },
+  options: { wakeWaits?: boolean } = {},
+): Promise<BulkComputerTargetResult> {
+  const membership = await requirePermission(deps.db, actorId, orgId, "read");
+  const machine = input.machineId ? await getMachine(deps.db, orgId, input.machineId) : null;
+  if (input.machineId && !machine) throw new NotFoundError("Computer not found", "machine.not_found");
+  if (machine && !mayBeHomeFor(machine, actorId, can(membership, "administrator"))) {
+    throw new ForbiddenError(
+      `${machine.name} can't be an agent's computer here: agents live on the workspace computer and use ${machine.name} when they name it.`,
+      "device.not_home",
+    );
+  }
+  const nextMachineId = machine?.id ?? null;
+  const target: ComputerTarget = machine
+    ? { kind: "machine", machineId: machine.id, name: machine.name, online: machineOnline(machine) }
+    : { kind: "none" };
+  const requested = input.agentIds ? [...new Set(input.agentIds)] : null;
+  if (requested && requested.length === 0) return { target, updated: [], unchanged: [] };
+  const conditions = [eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.deletedAt)];
+  if (requested) conditions.push(inArray(agents.id, requested));
+  const candidates = await deps.db
+    .select({
+      id: agents.id,
+      machineId: agents.machineId,
+      builtin: agents.builtin,
+      brain: agents.brain,
+      ...REACH_COLUMNS,
+    })
+    .from(agents)
+    .where(and(...conditions));
+  const assignable = candidates.filter((a) => !(nextMachineId && isRightHand(a)));
+  const eligible = assignable.filter((a) => {
+    if (managesAgent(a, actorId, membership)) return true;
+    if (a.ownerUserId !== actorId) return false;
+    return machine?.kind !== "connected" || machine.pairedByUserId === actorId;
+  });
+  if (eligible.length === 0) {
+    if (assignable.length > 0) {
+      throw new ForbiddenError("Only an admin or the agent's owner can choose its computer", "machine.forbidden");
+    }
+    return { target, updated: [], unchanged: [] };
+  }
+  const toMove = eligible.filter((a) => a.machineId !== nextMachineId);
+  const unchanged = eligible.filter((a) => a.machineId === nextMachineId).map((a) => a.id);
+  const movedIds = toMove.map((a) => a.id);
+  if (toMove.length > 0) {
+    const who = actingFor(actorId);
+    await deps.db.transaction(async (tx) => {
+      await tx
+        .update(agents)
+        .set({
+          machineId: nextMachineId,
+          // An account is a folder on one computer (ADR 0041): another computer starts on its own sign-in.
+          brainAccountId: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(agents.orgId, orgId), inArray(agents.id, movedIds)));
+      await withAuditOperation(
+        tx,
+        {
+          orgId,
+          kind: "bulk_change",
+          summary: machine
+            ? `Computer ${machine.name} for ${toMove.length} agents`
+            : `No computer for ${toMove.length} agents`,
+          ...who,
+        },
+        async () => {
+          for (const a of toMove) {
+            await recordAudit(tx, {
+              orgId,
+              ...who,
+              action: "agent.computer_target",
+              target: { type: "agent", id: a.id },
+              details: { from: a.machineId, to: nextMachineId, name: machine?.name ?? null },
+            });
+          }
+        },
+      );
+    });
+    for (const id of movedIds) caches.agents.delete(`${orgId}:${id}`);
+    caches.agents.delete(`${orgId}:team`);
+    for (const id of movedIds) {
+      await publishOrgEvent(deps.pubsub, {
+        type: "org.broadcast",
+        orgId,
+        event: { type: "agent.computer", agentId: id, target },
+      });
+    }
+    await publishMachineAgentsChanged(deps.pubsub, orgId);
+    if (options.wakeWaits !== false) {
+      const { wakeAgentsBrainWaits } = await import("./usage-pause");
+      await wakeAgentsBrainWaits(deps, orgId, movedIds, { delayMs: TARGET_WAKE_DELAY_MS });
+    }
+  }
+  return { target, updated: movedIds, unchanged };
 }

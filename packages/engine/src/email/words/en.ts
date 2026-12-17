@@ -351,6 +351,16 @@ export const en = {
       why: () => "You got this email because this address asked to join a personal workspace on DougBot.",
     },
   },
+  /** A code to sign in to a published app (doug-0191): the app's own name, shortened and made inert. */
+  appCode: {
+    subject: (code: string) => `${code} is your sign-in code`,
+    preheader: "Type it in the app to sign in. It works for 10 minutes.",
+    headline: "Your code",
+    body: (app: string): Text => ["Type this code to sign in to the app ", { b: app }, "."],
+    small: ["It works for 10 minutes. If you didn't ask, ", { nobr: "ignore this email." }] as Text,
+    why: (app: string) =>
+      `You got this email because someone typed this address to sign in to ${app}, an app made on DougBot.`,
+  },
   joinCode: {
     subject: (code: string) => `${code} is your DougBot code`,
     preheader: "Type it on the page to ask to join. It works for 10 minutes.",
@@ -610,8 +620,8 @@ export const en = {
     everyone: "Everyone in the workspace",
     onlyYou: "Only you",
     you: "You",
-    note: "To undo it, change Who can talk on the agent's page.",
-    button: "See who can talk",
+    note: "To undo it, change it on the agent's page.",
+    button: "Open the agent's page",
     why: (org: string) =>
       `You got this email because an agent of yours in ${org} thinks with your plan and someone else changed who can talk to it.`,
     personal: {

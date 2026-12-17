@@ -318,8 +318,6 @@
     "refused": "Rifiutato",
     "refusedSubF": "{{name}} se ne ricorderà la prossima volta.",
     "refusedSubM": "{{name}} se ne ricorderà la prossima volta.",
-    "alwaysUndoF": "Per annullarlo, apri il suo profilo, in Sempre approvati.",
-    "alwaysUndoM": "Per annullarlo, apri il suo profilo, in Sempre approvati.",
     "via": "Tramite",
     "why": "{{name}} ha detto prima: “{{text}}”",
     "saidText": "“{{text}}”",
@@ -882,8 +880,7 @@
     "reason": {
       "no_computer": "Serve un computer connesso",
       "exec_off": "Il computer non consente di eseguire comandi",
-      "runner_outdated": "Il computer ha bisogno di un aggiornamento",
-      "not_in_audience": "Non lavora con te"
+      "runner_outdated": "Il computer ha bisogno di un aggiornamento"
     }
   },
   "mission": {
@@ -1099,7 +1096,6 @@
     "talk": "Chatta",
     "task": "Attività",
     "owner": "proprietario: {{name}}",
-    "cantTalk": "Questo agente non lavora con te.",
     "now": "Ora",
     "freeHint": "Chiamalo quando ti serve",
     "does": "Cosa fa",
@@ -2894,8 +2890,6 @@
     "taskNoAi": "{{name}} non ha ancora un'IA: l'attività aspetta finché non ne viene connessa una.",
     "connect": "Collega un'IA",
     "moveHere": "Spostalo qui",
-    "audience": "A chi risponde",
-    "audience_female": "A chi risponde",
     "another": "Un'altra IA",
     "question": "Come penserà {{name}}?",
     "questionAny": "Come penseranno gli agenti?",
@@ -2979,9 +2973,6 @@
       "channels_one": "{{count}} canale",
       "channels_many": "{{count}} canali",
       "channels_other": "{{count}} canali",
-      "agents_one": "{{count}} agente",
-      "agents_many": "{{count}} agenti",
-      "agents_other": "{{count}} agenti",
       "more": "+{{what}}",
       "all": "Può tutto",
       "owner": "Può tutto, sempre",
@@ -2990,8 +2981,7 @@
     },
     "tabs": {
       "permissions": "Permessi",
-      "channels": "Canali",
-      "agents": "Agenti"
+      "channels": "Canali"
     },
     "addOwners": "Aggiungi proprietari",
     "icons": {
@@ -3085,21 +3075,6 @@
       "invited": "Solo chi viene aggiunto",
       "invitedSub": "Nessuno di nuovo lo vede. Chi c'è resta.",
       "unsee": "Chi c'è resta. Non lo vedono più: {{names}}."
-    },
-    "agents": {
-      "header": "Chi ha {{name}} parla con",
-      "headerBase": "Tutti parlano con",
-      "hint": "Riguarda le persone. Cosa fa ogni agente è nella sua pagina.",
-      "everyone": "Tutti ci parlano",
-      "gate": "Chi ha solo {{name}} non parla con gli agenti.",
-      "gateOn": "Attiva Parlare con gli agenti",
-      "locked": "Solo {{owner}}, responsabile di {{name}}, o chi modifica gli agenti lo cambia.",
-      "locked_female": "Solo {{owner}}, responsabile di {{name}}, o chi modifica gli agenti lo cambia.",
-      "lockedNoOwner": "Solo chi modifica gli agenti lo cambia.",
-      "none": "Ancora nessun agente.",
-      "some": "Solo alcuni ruoli e persone",
-      "addPerson": "Aggiungi persona",
-      "losing": "Non parlano più con {{agent}}: {{names}}."
     },
     "people": {
       "removed": "{{person}} non ha più {{name}}",

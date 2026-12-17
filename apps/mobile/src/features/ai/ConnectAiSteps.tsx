@@ -1,4 +1,12 @@
-import type { BrainScope, Credential, Edition, Machine, MachineAccount, MachineAccountKind } from "@dougbot/client";
+import type {
+  AiAccounts,
+  BrainScope,
+  Credential,
+  Edition,
+  Machine,
+  MachineAccount,
+  MachineAccountKind,
+} from "@dougbot/client";
 import {
   keys,
   useAgentBrain,
@@ -9,17 +17,12 @@ import {
   useCliInstall,
   useComputerSetup,
   useCredentials,
+  useMachinePause,
   useMachines,
   useModels,
 } from "@dougbot/client";
-import {
-  accountTitle,
-  type ExistingAi,
-  groupPlans,
-  listsExisting,
-  planWordOf,
-  signInPlan,
-} from "@dougbot/client/lib/ai-accounts";
+import { useAccountDestination } from "@dougbot/client/lib/account-assignment";
+import { accountTitle, type ExistingAi, groupPlans, listsExisting, planWordOf } from "@dougbot/client/lib/ai-accounts";
 import { computerEdition, computerName, managedNamed, setupView } from "@dougbot/client/lib/computer";
 import { CUSTOM_PROVIDER } from "@dougbot/client/lib/endpoints";
 import { errorText, holdText, keyRefusal } from "@dougbot/client/lib/errors";
@@ -32,6 +35,9 @@ import {
   cliOneClick,
   GIT_FOR_WINDOWS_URL,
   installableCli,
+  isPaused,
+  machineTitle,
+  serverCliCommand,
 } from "@dougbot/client/lib/machines";
 import {
   type AiChoice,
@@ -58,7 +64,7 @@ import {
   planTitle,
 } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
-import { geminiPersonal, isPlanId, planOf, providerFitsChoice, signInProviderOf } from "@dougbot/client/lib/plans";
+import { geminiPersonal, isPlanId, providerFitsChoice, signInProviderOf } from "@dougbot/client/lib/plans";
 import {
   keyLooksValid,
   keyName,
@@ -69,12 +75,13 @@ import {
   providerOf,
   providersForKey,
 } from "@dougbot/client/lib/providers";
-import { agentOnKey, rightHandOnKey, savedKeyLine, thinksWithLine } from "@dougbot/client/lib/right-hand";
+import { agentOnKey, isRightHand, rightHandOnKey, savedKeyLine, thinksWithLine } from "@dougbot/client/lib/right-hand";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from "react-native";
+import { serverUrl } from "@/lib/server";
 import { paysHere } from "@/lib/store";
 import {
   Button,
@@ -95,6 +102,7 @@ import { router } from "@/ui/navigation";
 import { SetupWait } from "../computer/SetupWait";
 import { ToolOffWayOut } from "../devices/ToolOneClick";
 import { SheetHeader } from "../new/parts";
+import { CommandBlock } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useMeId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
@@ -111,7 +119,6 @@ import {
   OpenPage,
   PasteField,
   PlanHoldNote,
-  PlanReplies,
   Step,
   StepsCard,
   usePlanHold,
@@ -138,6 +145,7 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
   const asks = agentId !== undefined;
   const brain = useAgentBrain(orgId, agentId ?? "", asks, poll);
   const ai = useAiAccounts(orgId, asks, poll);
+  const machines = useMachines(orgId, asks, poll);
   // Codex's own sign-in is known only by a usage read with it: looked up again here (it comes back as
   // `machine.updated`, or with the next poll), so a computer's own ChatGPT sign-in shows before any turn ran.
   useEffect(() => {
@@ -148,6 +156,7 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
   const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
   const view = brain.data;
   const row = ai.data?.computers.find((c) => c.machineId === view?.computer?.machineId);
+  const liveMachine = machines.data?.find((m) => m.id === view?.computer?.machineId);
   // Once ready, the workspace's computer is every agent's: a view from before that still has none is asked again
   // now with the accounts (a coding plan reads that computer's row there), not at their next poll. Until both
   // answers are in (`catchUp`, bounded), every plan reads as ready with its sign-in loading, as the rest of the page
@@ -182,6 +191,7 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
           // computer the person connected whether its own sign-in is there (`ownSignInFor`).
           brain: view && (ai.data || !(isPlanId(choice) || view.ownSignIn)) ? view : undefined,
           computer: row,
+          paused: liveMachine ? isPaused(liveMachine) : undefined,
           caughtUp: caught,
           standing: org?.standing,
         });
@@ -198,11 +208,12 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
 export type PlanGates = ReturnType<typeof usePlanGates>;
 
 /** `usePlanGates` for a person who owns no agent yet: each plan's gate on the computer it would sign in on. */
-export function useGatesWithoutAgent(orgId: string, on: boolean) {
+export function useGatesWithoutAgent(orgId: string, on: boolean, fresh = false) {
   const { org } = useAiOrg();
   const ai = useAiAccounts(orgId, on);
   const machines = useMachines(orgId, on);
   const setupQ = useComputerSetup(orgId, on);
+  const place = useAccountDestination(ai.data?.computers, fresh);
   const edition = computerEdition(setupQ.data);
   const setup = setupView(setupQ.data, setupQ.dataUpdatedAt);
   const at = (choice: PlanChoice) =>
@@ -210,11 +221,18 @@ export function useGatesWithoutAgent(orgId: string, on: boolean) {
       choice,
       edition,
       setup,
-      computers: ai.data?.computers,
+      computers: place.scoped,
       machines: machines.data,
       standing: org?.standing,
     });
-  return { at, edition, accounts: ai.data?.accounts };
+  return {
+    at,
+    edition,
+    accounts: ai.data?.accounts,
+    ...place,
+    error: ai.error ?? setupQ.error,
+    retry: () => void Promise.all([ai.refetch(), setupQ.refetch()]),
+  };
 }
 
 type GatesWithoutAgent = ReturnType<typeof useGatesWithoutAgent>;
@@ -244,7 +262,8 @@ export interface ConnectAiFlowProps {
    * to, for the agents they create (`onAccount` once it's in).
    */
   bare?: boolean;
-  onAccount?: () => void;
+  addAccount?: boolean;
+  onAccount?: (account: AiAccounts["accounts"][number]) => void;
   /** Someone else's agent the sheet is for, to an admin: its owner's accounts shown locked, and the workspace's keys. */
   theirs?: { id: string; name: string };
   /** Only an admin adds an API key. */
@@ -294,7 +313,7 @@ export function ConnectAiFlow(props: ConnectAiFlowProps) {
   const forAgent = agents.find((a) => a.id === agentId) ?? theirs;
   const [polls, setPolls] = useState(false);
   const gates = usePlanGates(orgId, forAgent?.id, polls ? PLAN_POLL_MS : false);
-  const bareGates = useGatesWithoutAgent(orgId, props.bare === true);
+  const bareGates = useGatesWithoutAgent(orgId, props.bare === true, props.addAccount);
   const machines = useMachines(orgId);
   const gateAt = (choice: PlanChoice) => (agentId !== undefined ? gates.gateOf(choice) : bareGates.at(choice).gate);
   const machineAt = (choice: PlanChoice) => {
@@ -327,7 +346,9 @@ export function ConnectAiFlow(props: ConnectAiFlowProps) {
     if (onPlan && shown === "preparing") markWaited();
   }, [onPlan, shown, markWaited]);
   const dims = (choice: PlanChoice) =>
-    agentId !== undefined ? gateDims(gates.gateOf(choice)) : props.bare === true && gateDims(bareGates.at(choice).gate);
+    agentId !== undefined
+      ? gateDims(gates.gateOf(choice))
+      : props.bare === true && !bareGates.needsChoice && gateDims(bareGates.at(choice).gate);
   const go = (next: FlowView) => {
     // Another plan moves on to the next agent with no AI once this one thinks with a plan from here.
     if (next.page === "plan" && pickedAgent !== undefined && hasAi(pickedAgent)) setPickedAgent(undefined);
@@ -682,9 +703,9 @@ function Hero({ mark, title, sub }: { mark: ReactNode; title: string; sub: strin
 }
 
 /**
- * The web's `CliMissing` on the phone: Claude Code or Codex isn't on a computer someone connected, or won't start
+ * The web's `CliMissing` on the phone: a coding CLI isn't on a computer someone connected, or won't start
  * there. Whoever connected it installs it from here (it runs on the computer), anyone else asks them, anyone looks
- * again. The page's own "Use an API key now" stays under it.
+ * again. The server's own computer with an older runner gets the line for its terminal. The page's own "Use an API key now" stays under it.
  */
 function CliMissingCard({
   machine,
@@ -716,6 +737,7 @@ function CliMissingCard({
     (install?.state === "failed" && install.cause === "git_missing") ||
     (broken === CLI_GIT_MISSING && install?.state !== "failed");
   const fail = (err: unknown) => toast({ title: errorText(t, err), icon: "x" });
+  const command = broken === null ? serverCliCommand(machine, oneClick, cli, serverUrl()) : null;
   const text = running
     ? t("connectAi.cli.installing", words)
     : gitMissing
@@ -730,7 +752,7 @@ function CliMissingCard({
             : oneClick?.kind === "outdated"
               ? t("common.joinSentences", {
                   a: t("connectAi.cli.missing", words),
-                  b: t("connectAi.cli.outdated", { computer }),
+                  b: t(command ? "connectAi.cli.serverCommand" : "connectAi.cli.outdated", { computer }),
                 })
               : t("connectAi.cli.missing", words)));
   const failedBefore = install?.state === "failed" || install?.state === "canceled";
@@ -744,6 +766,7 @@ function CliMissingCard({
     />
   ) : (
     <View style={styles.gap}>
+      {command ? <CommandBlock command={command} /> : null}
       {gitMissing ? <OpenPage href={GIT_FOR_WINDOWS_URL} label={t("connectAi.cli.getGit")} primary /> : null}
       {oneClick?.kind === "allow" && broken === null ? (
         <Button
@@ -831,39 +854,6 @@ function InfoCard({
   );
 }
 
-/**
- * "Atende outras pessoas" for the agent a plan's page is for (ADR 0059 §5): on this plan's brain it is the agent's
- * own, changed at once; before the move it waits, and the move carries it (`move`), else the agent starts on its
- * owner alone. `plan`: the plan of the sign-in it thinks with there, an account's or the computer's own.
- */
-function useReplies(gates: PlanGates, agentId: string | undefined, kind: MachineAccountKind) {
-  const { t } = useTranslation();
-  const { orgId } = useAiOrg();
-  const api = useApi();
-  const qc = useQueryClient();
-  const toast = useToast();
-  // The agent it was switched on for, before its move.
-  const [waiting, setWaiting] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const { view } = gates;
-  const live = view !== undefined && view.agentId === agentId && view.brain === kind;
-  const on = live ? !view.onlyOwner : waiting !== null && waiting === agentId;
-  const change = async (next: boolean) => {
-    if (!agentId) return;
-    if (!live) return setWaiting(next ? agentId : null);
-    setBusy(true);
-    try {
-      qc.setQueryData(keys.agentBrain(orgId, agentId), await api.agents.setBrain(orgId, agentId, { onlyOwner: !next }));
-    } catch {
-      toast({ title: t("agentPage.work.failed"), icon: "x" });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const plan = live ? signInPlan(view, gates.row, kind) : null;
-  return { on, change, busy, move: on ? { onlyOwner: false } : {}, plan };
-}
-
 /** One plan's page: its mark, for which agent, then its steps on the agent's computer. */
 function PlanPage(
   props: ConnectAiFlowProps & {
@@ -881,21 +871,6 @@ function PlanPage(
   const { choice, agents, locked, onView, gates, agentId, onAgent } = props;
   const agent = agents.find((a) => a.id === agentId);
   const [done, setDone] = useState<{ agentId: string; agent: string; label: string } | null>(null);
-  const kind = kindOf(choice);
-  const replies = useReplies(gates, agentId, kind);
-  // The team's right hand's own AI for the person serves them alone: no switch.
-  const repliesRow =
-    gates.view?.scope === "mine" ? null : (
-      <PlanReplies
-        agent={done?.agent ?? agent?.name ?? ""}
-        on={replies.on}
-        onChange={(on) => void replies.change(on)}
-        brain={kind}
-        plan={replies.plan}
-        coding={planOf(choice)}
-        disabled={replies.busy}
-      />
-    );
   // Which agent the account is for, in the app's picker: each agent with its face.
   const pick = () =>
     void pickOne({
@@ -913,7 +888,6 @@ function PlanPage(
         <Text variant="title2" tone="ink" style={styles.center}>
           {t("aiAccounts.done.savedAgent", { agent: done.agent, label: done.label })}
         </Text>
-        <View style={styles.doneReplies}>{repliesRow}</View>
       </View>
     );
   }
@@ -927,14 +901,52 @@ function PlanPage(
       {locked ? (
         <Note icon="lock">{locked}</Note>
       ) : props.bare ? (
-        <PlanWithoutAgent
-          choice={choice}
-          gates={props.bareGates}
-          mayAddKey={props.mayAddKey}
-          onKey={() => onView({ page: "key" })}
-          onComputer={props.onComputer}
-          onDone={() => props.onAccount?.()}
-        />
+        <View style={styles.gap}>
+          {props.addAccount && (props.bareGates.canChoose || props.bareGates.selected) ? (
+            <GroupedList>
+              <GroupedRow
+                icon="laptop"
+                label={props.bareGates.selected?.name ?? t("aiCockpit.assignment.chooseComputer")}
+                labelLines={0}
+                {...(props.bareGates.canChoose
+                  ? {
+                      chevron: true,
+                      onPress: () =>
+                        void pickOne({
+                          title: t("aiCockpit.assignment.chooseComputer"),
+                          value: props.bareGates.selected?.machineId,
+                          options: (props.bareGates.computers ?? []).map((item) => ({
+                            key: item.machineId,
+                            label: item.name,
+                          })),
+                        }).then((key) => {
+                          if (key) props.bareGates.setPicked(key);
+                        }),
+                    }
+                  : {})}
+              />
+            </GroupedList>
+          ) : null}
+          {props.addAccount && (props.bareGates.error || props.bareGates.missing) ? (
+            <>
+              <Note icon="x">
+                {t(props.bareGates.missing ? "aiCockpit.assignment.missingComputer" : "common.loadFailed")}
+              </Note>
+              <Button variant="secondary" label={t("common.retry")} onPress={props.bareGates.retry} />
+            </>
+          ) : props.bareGates.needsChoice ? null : (
+            <PlanWithoutAgent
+              key={props.bareGates.selected?.machineId}
+              choice={choice}
+              fresh={props.addAccount}
+              gates={props.bareGates}
+              mayAddKey={props.mayAddKey}
+              onKey={() => onView({ page: "key" })}
+              onComputer={props.onComputer}
+              onDone={props.onAccount}
+            />
+          )}
+        </View>
       ) : agent ? (
         <>
           <GroupedHeader>{t("connectAi.agent")}</GroupedHeader>
@@ -955,8 +967,6 @@ function PlanPage(
             justReady={props.justReady}
             onComputer={props.onComputer}
             onKey={() => onView({ page: "key" })}
-            move={replies.move}
-            repliesRow={repliesRow}
             {...(choice === "claude" && props.email ? { email: props.email } : {})}
             {...(props.login ? { login: props.login } : {})}
             onDone={(account) => {
@@ -984,6 +994,7 @@ function PlanWithoutAgent({
   mayAddKey,
   onKey,
   onComputer,
+  fresh = false,
   onDone,
 }: {
   choice: PlanChoice;
@@ -992,7 +1003,8 @@ function PlanWithoutAgent({
   mayAddKey: boolean;
   onKey: () => void;
   onComputer: () => void;
-  onDone: () => void;
+  fresh?: boolean;
+  onDone?: (account: AiAccounts["accounts"][number]) => void;
 }) {
   const { t } = useTranslation();
   const { orgId, org } = useAiOrg();
@@ -1001,10 +1013,15 @@ function PlanWithoutAgent({
   const [added, setAdded] = useState<MachineAccount | null>(null);
   const { gate, computer } = gates.at(choice);
   // An account of this plan they already have (their agents deleted) thinks for the next one: no second sign-in.
-  const has = added ?? freePlanAccount(gates.accounts, choice);
+  const has = added ?? (!fresh && freePlanAccount(gates.accounts, choice));
   const cloud = gates.edition === "cloud";
   const managed = machines.data?.find((m) => m.kind === "managed");
-  const name = cloud ? computerName(t, org?.name ?? "", managed, isPersonal(org)) : (computer?.name ?? "");
+  const name = cloud && !fresh ? computerName(t, org?.name ?? "", managed, isPersonal(org)) : (computer?.name ?? "");
+  const complete = (account: MachineAccount) => {
+    if (!computer) return;
+    setAdded(account);
+    onDone?.({ ...account, machineId: computer.machineId, computer: computer.name });
+  };
   const steps = gate.state === "ready" || gate.state === "preparing" || (gate.state === "offline" && signingIn);
   // Only whoever connected the computers there signs a plan in on them: a computer of their own is the way on.
   const elsewhere = gate.state === "locked" && !cloud;
@@ -1035,25 +1052,24 @@ function PlanWithoutAgent({
       {elsewhere && can(org, "pair_computers") ? (
         <Button variant="primary" wide label={t("connectAi.connectMine")} onPress={onComputer} />
       ) : null}
-      {(offersKeyNow(gate, holdText(t, org?.standing) !== null) || (elsewhere && mayAddKey)) && !signingIn ? (
+      {mayAddKey && (offersKeyNow(gate, holdText(t, org?.standing) !== null) || elsewhere) && !signingIn ? (
         <Button variant="ghost" wide label={t("connectAi.wait.useKey")} onPress={onKey} />
       ) : null}
       {steps ? (
         <AddAccount
           machineId={computer?.machineId ?? ""}
           kind={kindOf(choice)}
-          computer={cloud ? t("connectAi.theComputer") : name}
+          computer={cloud && !fresh ? t("connectAi.theComputer") : name}
+          fresh={fresh}
           {...(isPlanId(choice) ? { provider: choice } : {})}
           local={computer?.mine}
           ready={gate.state === "ready"}
-          onAdded={(a) => {
-            setAdded(a);
-            onDone();
-          }}
+          onAdded={complete}
+          onUse={fresh ? complete : undefined}
           onSigningIn={setSigningIn}
         />
       ) : null}
-      {steps ? <Note icon="info">{t("connectAi.forNewAgentsHint")}</Note> : null}
+      {steps && !fresh ? <Note icon="info">{t("connectAi.forNewAgentsHint")}</Note> : null}
     </View>
   );
 }
@@ -1064,8 +1080,6 @@ function PlanSteps({
   agentId,
   agentName,
   justReady,
-  move,
-  repliesRow,
   email,
   login,
   onKey,
@@ -1077,10 +1091,6 @@ function PlanSteps({
   agentId: string;
   agentName: string;
   justReady?: boolean;
-  /** "Atende outras pessoas" switched on before the move: the move says so. */
-  move: { onlyOwner?: boolean };
-  /** Who the agent answers, under its steps (`PlanReplies`). */
-  repliesRow: ReactNode;
   /** One more login of the account with this email (`ConnectAiFlowProps.email`). */
   email?: string;
   /** A row of what the person already has: one more login of that account, or a free login of it signed back in. */
@@ -1103,6 +1113,8 @@ function PlanSteps({
   const [failedAccount, setFailedAccount] = useState<MachineAccount | null>(null);
   const [saving, setSaving] = useState(false);
   const [other, setOther] = useState(false);
+  const [movingComputer, setMovingComputer] = useState(false);
+  const agentList = useAgents(orgId);
   // A sign-in begun here keeps its steps while its computer is offline: they say Reconectando, and it goes on.
   const [signingIn, setSigningIn] = useState(false);
   // It turned ready while the person watched (here or on another plan's page), or they came because it did.
@@ -1128,7 +1140,7 @@ function PlanSteps({
     try {
       qc.setQueryData(
         keys.agentBrain(orgId, agentId),
-        await api.agents.setBrain(orgId, agentId, { brain: a.kind, account: a.id, ...move }),
+        await api.agents.setBrain(orgId, agentId, { brain: a.kind, account: a.id }),
       );
       refresh();
       onDone(a);
@@ -1142,7 +1154,7 @@ function PlanSteps({
     try {
       qc.setQueryData(
         keys.agentBrain(orgId, agentId),
-        await api.agents.setBrain(orgId, agentId, { brain: kind, account: null, ...move }),
+        await api.agents.setBrain(orgId, agentId, { brain: kind, account: null }),
       );
       refresh();
       onDone(null);
@@ -1177,6 +1189,39 @@ function PlanSteps({
   const ready = gate.state === "ready";
   const useKey = <Button variant="ghost" wide label={t("connectAi.wait.useKey")} onPress={onKey} />;
   const hold = holdText(t, org?.standing);
+  const currentAgent = agentList.data?.find((a) => a.id === agentId);
+  const hostLabel = t("machines.host.label");
+  const alternatives =
+    !isRightHand(currentAgent) && view?.computer
+      ? view.machines
+          .filter((m) => {
+            if (m.machineId === view.computer?.machineId || !m.online) return false;
+            const live = machines.data?.find((x) => x.id === m.machineId);
+            return live ? !isPaused(live) : m.paused !== true;
+          })
+          .sort(
+            (a, b) =>
+              Number(b.options.some((o) => o.kind === kind && o.available)) -
+              Number(a.options.some((o) => o.kind === kind && o.available)),
+          )
+          .map((m) => {
+            const live = machines.data?.find((x) => x.id === m.machineId);
+            return { id: m.machineId, name: live ? machineTitle(live, hostLabel) : m.name };
+          })
+      : [];
+  const switchComputer = async (targetMachineId: string) => {
+    if (movingComputer) return;
+    setMovingComputer(true);
+    try {
+      await api.sandbox.setTarget(orgId, agentId, targetMachineId);
+      refresh();
+      void qc.invalidateQueries({ queryKey: keys.computers(orgId) });
+    } catch (error) {
+      toast({ title: errorText(t, error), icon: "x" });
+    } finally {
+      setMovingComputer(false);
+    }
+  };
   const wait = (
     <GateWait
       gate={gate}
@@ -1186,6 +1231,9 @@ function PlanSteps({
       computer={computer}
       edition={edition}
       signingIn={signingIn}
+      alternatives={alternatives}
+      movingComputer={movingComputer}
+      onSwitchComputer={(id) => void switchComputer(id)}
       onComputer={onComputer}
     />
   );
@@ -1280,7 +1328,6 @@ function PlanSteps({
           onSigningIn={setSigningIn}
         />
       ) : null}
-      {steps || ownable ? repliesRow : null}
     </View>
   );
 }
@@ -1297,6 +1344,9 @@ function GateWait({
   computer,
   edition,
   signingIn,
+  alternatives = [],
+  movingComputer = false,
+  onSwitchComputer,
   onComputer,
 }: {
   gate: PlanGate;
@@ -1308,12 +1358,17 @@ function GateWait({
   computer: string;
   edition: Edition | null;
   signingIn: boolean;
+  alternatives?: { id: string; name: string }[];
+  movingComputer?: boolean;
+  onSwitchComputer?: (machineId: string) => void;
   onComputer: () => void;
 }) {
   const { t } = useTranslation();
   const { orgId, org } = useAiOrg();
   const { colors: c } = useTheme();
+  const toast = useToast();
   const machines = useMachines(orgId, edition !== null);
+  const pause = useMachinePause(orgId);
   const hold = holdText(t, org?.standing);
   const row = machines.data?.find((m) => m.id === machineId);
   // Offline or unsupported: what's going on there and what comes next (on the Cloud, by itself: the page asks again).
@@ -1358,6 +1413,63 @@ function GateWait({
     row.kind !== "managed"
   ) {
     wait = <CliMissingCard machine={row} kind={kind} computer={computer} reason={gate.reason} />;
+  } else if (why && gate.state === "paused" && !hold) {
+    const canResume = Boolean(row?.canManage && row.remotePause);
+    const [firstAlt] = alternatives;
+    const moveAction =
+      onSwitchComputer && firstAlt ? (
+        <Button
+          size="sm"
+          variant="primary"
+          loading={movingComputer}
+          disabled={pause.isPending}
+          label={
+            alternatives.length === 1
+              ? t("connectAi.wait.useComputer", { computer: firstAlt.name })
+              : t("connectAi.wait.switchComputer")
+          }
+          onPress={() => {
+            if (alternatives.length === 1) return onSwitchComputer(firstAlt.id);
+            void pickOne({
+              title: t("connectAi.wait.switchComputer"),
+              options: alternatives.map((alt) => ({ key: alt.id, label: alt.name })),
+            }).then((picked) => {
+              if (picked) onSwitchComputer(picked);
+            });
+          }}
+        />
+      ) : null;
+    const resumeAction =
+      canResume && row ? (
+        <Button
+          size="sm"
+          variant={moveAction ? "secondary" : "primary"}
+          loading={pause.isPending}
+          disabled={movingComputer}
+          label={t("machines.remotePause.resume")}
+          onPress={() =>
+            pause.mutate(
+              { machineId: row.id, input: "resume" },
+              { onError: (err) => toast({ title: errorText(t, err), icon: "x" }) },
+            )
+          }
+        />
+      ) : null;
+    wait = (
+      <InfoCard
+        icon="pause"
+        action={
+          moveAction || resumeAction ? (
+            <View style={styles.gap}>
+              {moveAction}
+              {resumeAction}
+            </View>
+          ) : undefined
+        }
+      >
+        {why.text}
+      </InfoCard>
+    );
   } else if (why && !(gate.state === "offline" && signingIn)) {
     wait = <InfoCard icon={why.rechecks ? "clock" : "laptop"}>{why.text}</InfoCard>;
   } else if (gate.state === "missing") {
@@ -1574,8 +1686,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   hero: { alignItems: "center", gap: 8, paddingTop: 6, paddingBottom: 4 },
   done: { alignItems: "center", gap: 12, paddingVertical: 24, paddingHorizontal: 10 },
-  // The page's lists' width, under the centered words.
-  doneReplies: { alignSelf: "stretch", marginHorizontal: -10, marginTop: 8 },
   info: { borderRadius: 14, padding: 14, gap: 10 },
   keySteps: { marginTop: 16, gap: 10 },
   others: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 6 },

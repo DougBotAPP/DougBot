@@ -1,8 +1,8 @@
 import type { Message } from "@dougbot/client";
-import { voiceAudioGone, voiceAudioUrl, voiceExpired, voiceOf } from "@dougbot/client/lib/voice";
+import { voiceAudioGone, voiceAudioUrl, voiceExpired, voiceFixLine, voiceOf } from "@dougbot/client/lib/voice";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { appHeaders, authedFetch, lastCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
 import { Text } from "@/ui";
@@ -54,6 +54,7 @@ export const VoiceMessage = memo(function VoiceMessage({
 
   const words = useMemo(() => spokenWords(message), [message]);
   if (!voice) return null;
+  const fixed = voiceFixLine(voice);
   const more = words && !open && (words.length > ONE_LINE || words.includes("\n"));
   const flip = () => {
     if (open) opened.delete(message.id);
@@ -74,23 +75,31 @@ export const VoiceMessage = memo(function VoiceMessage({
       goneText={t("voice.expired")}
       below={
         words ? (
-          <Pressable
-            onPress={flip}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: open }}
-            accessibilityLabel={open ? t("voice.hideText") : t("voice.showText")}
-            hitSlop={8}
-            style={styles.words}
-          >
-            <Text variant="small" tone="muted" numberOfLines={open ? undefined : 1} selectable={open}>
-              {words}
-            </Text>
-            {more ? (
-              <Text variant="footnote" tone="faint" numberOfLines={1}>
-                {t("mobile.voice.seeAll")}
+          <View style={styles.below}>
+            <Pressable
+              onPress={flip}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open }}
+              accessibilityLabel={open ? t("voice.hideText") : t("voice.showText")}
+              hitSlop={8}
+              style={styles.words}
+            >
+              <Text variant="small" tone="muted" numberOfLines={open ? undefined : 1} selectable={open}>
+                {words}
+              </Text>
+              {more ? (
+                <Text variant="footnote" tone="faint" numberOfLines={1}>
+                  {t("mobile.voice.seeAll")}
+                </Text>
+              ) : null}
+            </Pressable>
+            {fixed ? (
+              // The voice eraser (ADR 0100, addendum 2026-12-15): what its sender put right; the audio says it as recorded.
+              <Text variant="footnote" tone="faint" accessibilityHint={t("voiceReview.fixedHint")}>
+                {t("voiceReview.fixedLine", { fixes: fixed })}
               </Text>
             ) : null}
-          </Pressable>
+          </View>
         ) : null
       }
     />
@@ -99,4 +108,5 @@ export const VoiceMessage = memo(function VoiceMessage({
 
 const styles = StyleSheet.create({
   words: { paddingBottom: 2, gap: 2 },
+  below: { gap: 2 },
 });

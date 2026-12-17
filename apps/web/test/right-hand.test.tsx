@@ -111,10 +111,8 @@ describe("the right hand's row in the sidebar", () => {
     expect(pinRow()?.textContent).toContain("2");
   });
 
-  test("outside its audience, there is no row", async () => {
-    await go(
-      withRightHand(seedState(), { ownerUserId: "u-joao", audience: { mode: "people", userIds: [], roleIds: ["r"] } }),
-    );
+  test("where my roles call no agent, there is no row", async () => {
+    await go(withRightHand(seedState(), { ownerUserId: "u-joao", canTalk: false }));
     expect(pinRow()).toBeNull();
   });
 });

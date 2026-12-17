@@ -24,6 +24,12 @@ export type ActivityKind =
   | "readingIssues"
   | "readingDrive"
   | "writingDrive"
+  | "tracingChange"
+  | "creatingApp"
+  | "editingApp"
+  | "readingApp"
+  | "readingAppData"
+  | "writingAppData"
   | "searchingMemory"
   | "updatingMemory"
   | "checkingCalendar"
@@ -190,6 +196,13 @@ const BUILTIN: Record<string, ActivityKind> = {
   update_artifact: "writingDrive",
   file_artifacts: "writingDrive",
   drive_folder: "writingDrive",
+  trace_change: "tracingChange",
+  create_app: "creatingApp",
+  write_app: "editingApp",
+  edit_app: "editingApp",
+  read_app: "readingApp",
+  query_app_data: "readingAppData",
+  write_app_data: "writingAppData",
   // Media made with the workspace's credits (ADR doug-0011).
   generate_image: "creatingImage",
   generate_video: "creatingVideo",
@@ -280,6 +293,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   forget: "updatingMemory",
   update_memory: "updatingMemory",
   save_how_to: "updatingMemory",
+  set_strategy: "updatingMemory",
+  show_strategy: "searchingMemory",
   propose_instruction_change: "updatingMemory",
   list_events: "checkingCalendar",
   find_free_time: "checkingCalendar",
@@ -376,6 +391,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   web_crawl: "readingWeb",
   image_search: "searchingWeb",
   place_search: "searchingWeb",
+  people_search: "searchingWeb",
   read_conversation: "readingConversation",
   history_search: "searchingMemory",
   history_read: "readingConversation",
@@ -424,6 +440,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   say_now: "postingMessage",
   // The goal of the work and how it will know it's done (docs/adr/doug-0042-goal-of-the-work.md): its plan.
   set_goal: "updatingPlan",
+  // Stage checkpointing in multi-stage work (docs/adr/doug-0198-stage-checkpoints-and-session-rotation.md): never raw tool name.
+  finish_stage: "updatingPlan",
   send_dm: "sendingDm",
   set_status: "settingStatus",
   set_reply_style: "settingReplyStyle",

@@ -19,7 +19,11 @@ import {
   isHereServer,
   type KeepRunning,
   type LocalServerStatus,
+  REASON_TEXT,
+  type ReachChoice,
   type ReachStage,
+  reachChoice,
+  readyAddress,
   type ServeProblem,
 } from "../../control/local-server";
 import {
@@ -32,7 +36,7 @@ import {
   serverShown,
 } from "../../control/server";
 import { pairedHomes } from "../../control/store";
-import { useLocalServer, useOnShown, usePending, useTailnet } from "../../hooks";
+import { useLocalServer, useOnShown, usePending } from "../../hooks";
 import { OrgTile } from "../../ui/bits";
 import { CopyDetails, ReachProblem, ReachProgress, ReachRow, ServerTile } from "../../ui/here";
 import { CardTitle, hintFor, PrefCard, PrefHead, PrefRow } from "../../ui/settings";
@@ -386,9 +390,7 @@ function HereServer({
   const { t, i18n } = useTranslation();
   const host = useHost();
   const toast = useToast();
-  const tailnet = useTailnet();
   const [reaching, setReaching] = useState(false);
-  // What turning reach on or off is doing, said while it takes (Tailscale, its HTTPS page, the restart).
   const [stage, setStage] = useState<ReachStage | null>(null);
   const [reachProblem, setReachProblem] = useState<ServeProblem | null>(null);
   const [busy, run] = usePending<"restart" | "stop" | "start" | "usage" | "backup" | "restore">();
@@ -399,7 +401,9 @@ function HereServer({
   // The backup "Restore…" goes back to, while its sheet is open.
   const [restoring, setRestoring] = useState<string | null>(null);
   const [noPassword, setNoPassword] = useState(false);
-  const address = local.publicUrl ?? local.url ?? "";
+  const address = readyAddress(local) ?? "";
+  const tunnel = local.publicTunnel;
+  const mode = reachChoice(local);
   const running = local.phase === "running";
   const up = running || local.phase === "starting" || local.phase === "updating";
   const { backups } = local;
@@ -409,6 +413,7 @@ function HereServer({
 
   // The owner signs in on this computer without one (the app's one-time sign-in): elsewhere they need a password.
   useEffect(() => {
+    setNoPassword(false);
     if (!running || !address) return;
     let live = true;
     void host
@@ -445,12 +450,12 @@ function HereServer({
   const act = (what: NonNullable<typeof busy>, action: () => Promise<unknown>) =>
     run(what, () => action().catch(() => toast(t("desktop.common.error"), "alert")));
   useEffect(() => host.onLocalReach(setStage), [host]);
-  const reach = async (on: boolean) => {
+  const reach = async (choice: ReachChoice) => {
     setReaching(true);
     setStage(null);
     setReachProblem(null);
     try {
-      const result = await host.setLocalReach(on);
+      const result = await host.setLocalReach(choice);
       // Stopped waiting by the person: nothing went wrong to say.
       if (!result.ok && result.problem.reason !== "stopped") setReachProblem(result.problem);
     } catch {
@@ -482,12 +487,32 @@ function HereServer({
         <PrefRow
           lead={<ServerTile kind="here" />}
           title={t("desktop.server.title")}
-          desc={t(local.reach ? "desktop.servers.hereTailnet" : "desktop.servers.hereOnly")}
+          desc={t(
+            tunnel
+              ? "desktop.servers.hereManaged"
+              : local.reach
+                ? "desktop.servers.hereTailnet"
+                : "desktop.servers.hereOnly",
+          )}
           end={chip}
         />
         <PrefRow
           title={t("desktop.server.address")}
-          desc={<span className="dk-path">{address}</span>}
+          desc={
+            address ? (
+              <span className="dk-path">{address}</span>
+            ) : running && tunnel && !reaching ? (
+              <span aria-live="polite">
+                {t(
+                  tunnel === "starting"
+                    ? "desktop.here.reachStage.tunnel"
+                    : tunnel === "ready"
+                      ? "desktop.server.tunnelDown"
+                      : REASON_TEXT[tunnel],
+                )}
+              </span>
+            ) : undefined
+          }
           end={
             <>
               {address && shown(address) ? (
@@ -512,11 +537,7 @@ function HereServer({
             </>
           }
         />
-        {local.installedVersion && (
-          <PrefRow title={t("desktop.server.installedVersion")} desc={local.installedVersion} />
-        )}
-        {local.serverVersion && <PrefRow title={t("desktop.server.internalVersion")} desc={local.serverVersion} />}
-        {noPassword && (
+        {address && noPassword && (
           <PrefRow
             desc={
               <span className="dk-honest ac-iconline">
@@ -549,13 +570,18 @@ function HereServer({
           />
         )}
         <ReachRow
-          tailnet={tailnet}
-          on={local.reach}
-          busy={reaching || !running}
-          onChange={(on) => (on ? void reach(true) : setReachOffAsk(true))}
+          on={mode}
+          busy={reaching || !running || busy !== null}
+          onChange={(choice) => (choice ? void reach(choice) : setReachOffAsk(true))}
+          onMethodChange={() => setReachProblem(null)}
+          feedback={
+            reaching && stage ? (
+              <ReachProgress stage={stage} />
+            ) : reachProblem ? (
+              <ReachProblem problem={reachProblem} text="prefs" />
+            ) : null
+          }
         />
-        {reaching && stage && <PrefRow desc={<ReachProgress stage={stage} />} />}
-        {reachProblem && <PrefRow desc={<ReachProblem problem={reachProblem} text="prefs" />} />}
         <PrefRow
           title={t("desktop.server.phone")}
           desc={local.reach ? undefined : t("desktop.server.phoneOff")}
@@ -563,13 +589,17 @@ function HereServer({
             <Button
               size="sm"
               icon="phone"
-              disabled={!local.reach || !running}
+              disabled={!local.reach || !running || !address.startsWith("https://") || local.tailnetDown || reaching}
               onClick={() => void host.openExternal(`${address}/?open=phone`).catch(() => {})}
             >
               {t("desktop.server.showQr")}
             </Button>
           }
         />
+        {local.installedVersion && (
+          <PrefRow title={t("desktop.server.installedVersion")} desc={local.installedVersion} />
+        )}
+        {local.serverVersion && <PrefRow title={t("desktop.server.internalVersion")} desc={local.serverVersion} />}
         <PrefRow
           title={t("desktop.here.usage")}
           hint={hintFor(
@@ -596,7 +626,7 @@ function HereServer({
           end={
             <Button
               size="sm"
-              disabled={!running}
+              disabled={!running || !address}
               onClick={() => void host.openExternal(`${address}/?open=jev`).catch(() => {})}
             >
               {t("desktop.servers.open")}

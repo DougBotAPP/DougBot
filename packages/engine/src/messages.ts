@@ -67,7 +67,7 @@ import { cleanPageRef, type PageRefInput } from "./page-ref";
 import { maySql } from "./permissions";
 import { takeOpenedSession } from "./person-browser/sessions";
 import { afterReplyAnswered } from "./questions";
-import { asksForImage, isQuickAck } from "./quick-ack";
+import { generationHint, isQuickAck } from "./quick-ack";
 import { rightHandReaches } from "./right-hand";
 import {
   type Arrival,
@@ -1804,7 +1804,6 @@ export async function postPersonMessage(
       channelId,
       threadId: message.threadId,
       messageId: message.id,
-      deniedHere: can(workspace, "talk_to_agents") && !can(membership, "talk_to_agents"),
     });
   }
   // Delivered to the agent's task in progress: it reads it at its next step, now, or wakes from a wait.
@@ -1845,8 +1844,8 @@ export async function postPersonMessage(
     });
   }
   // The runs answer where the message is, or under it when its channel replies in threads (ADR 0214). A message that
-  // asks for a picture says so now: its wait shows as the run starts (`asksForImage`).
-  const image = runs.length > 0 && asksForImage(message.body);
+  // asks for an image or video says so now: its wait shows as the run starts (`generationHint`).
+  const hint = runs.length ? generationHint(message.body) : undefined;
   for (const run of runs) {
     await publishChannelEvent(deps.pubsub, {
       type: "agent.thinking",
@@ -1854,7 +1853,7 @@ export async function postPersonMessage(
       threadId: run.replyInThread ? message.id : message.threadId,
       agentId: run.agentId,
       runId: run.id,
-      ...(image ? { image: true as const } : {}),
+      ...hint,
     });
   }
   return view;
@@ -2177,6 +2176,23 @@ export async function attachmentRefsFor(db: Database, userId: string, orgId: str
     throw new ValidationError(`At most ${MAX_MESSAGE_ATTACHMENTS} files per message`, "message.too_many_attachments", {
       max: MAX_MESSAGE_ATTACHMENTS,
     });
+  }
+  // Fast path for freshly uploaded files already in the per-process artifact & version caches (0 SQL queries).
+  if (cachesEnabled() && wanted.length > 0) {
+    const cachedOut: { id: string; version: number; title: string; width?: number; height?: number }[] = [];
+    for (const id of wanted) {
+      const a = caches.artifacts.get(`${orgId}:${id}`) as typeof schema.artifacts.$inferSelect | null | undefined;
+      if (!a || a.orgId !== orgId || a.deletedAt !== null) break;
+      const allowed = a.channelId === channelId || (a.createdByType === "person" && a.createdById === userId);
+      if (!allowed) break;
+      const v = caches.artifactVersions.get(`${orgId}:${id}:${a.currentVersion}`) as
+        | typeof schema.artifactVersions.$inferSelect
+        | null
+        | undefined;
+      if (!v) break;
+      cachedOut.push({ id: a.id, version: a.currentVersion, title: a.title, ...pictureSize(v) });
+    }
+    if (cachedOut.length === wanted.length) return cachedOut;
   }
   const a = schema.artifacts;
   const v = schema.artifactVersions;

@@ -48,3 +48,45 @@ test("a folder without .env or a compose file is no install", () => {
   expect(isDougBots(folder({ ".env": "X=1\n" }))).toBe(false);
   expect(isDougBots(join(tmpdir(), "no-such-folder-install-test"))).toBe(false);
 });
+
+test("the VPS shortcut uses country only without a manual language, keeping the host default offline", () => {
+  const choose = INSTALLER.match(/^choose_language\(\) \{\n[\s\S]*?^\}\n/m)?.[0];
+  const detect = INSTALLER.match(/^ {2}if \[ "\$MYDOUG" = 1 \] && \[ "\$PLAN" = 0 \] && [\s\S]*?^ {2}fi\n/m)?.[0];
+  expect(detect).toBeDefined();
+  const run = (country: string, language = "") => {
+    const script = `${choose}
+      curl() { echo "loc=$COUNTRY"; }
+      MYDOUG=1 PLAN=0
+      choose_language
+      ${detect}
+      echo "$SAY"`;
+    return Bun.spawnSync(["sh", "-ec", script], {
+      env: { COUNTRY: country, LANG_FLAG: language, LANG: "en_US.UTF-8", PATH: "/usr/bin:/bin" },
+    })
+      .stdout.toString()
+      .trim();
+  };
+  expect(run("BR")).toBe("pt");
+  expect(run("BR", "en")).toBe("en");
+  expect(run("US", "pt")).toBe("pt");
+  expect(run("")).toBe("en");
+});
+
+test("the VPS shortcut approves Docker and reaches setup unchanged", () => {
+  const bin = folder({});
+  for (const [command, result] of [
+    ["id", "0"],
+    ["uname", '$(case "$1" in -s) echo Linux;; *) echo x86_64;; esac)'],
+  ] as const) {
+    writeFileSync(join(bin, command), `#!/bin/sh\necho ${result}\n`, { mode: 0o755 });
+  }
+  const plan = Bun.spawnSync(["sh", "-s", "--", "--lang", "en", "--plan", "--mydoug"], {
+    stdin: Buffer.from(INSTALLER),
+    env: { HOME: bin, PATH: `${bin}:/usr/bin:/bin` },
+  });
+  expect(plan.exitCode).toBe(0);
+  const output = plan.stdout.toString();
+  expect(output).toContain("setup.js --lang en --mydoug");
+  expect(output).not.toContain("once you say yes");
+  expect(output).not.toContain("won't install it on its own");
+});

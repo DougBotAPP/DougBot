@@ -13,6 +13,7 @@ import {
   browserNoAnswerMessage,
   browserOffMessage,
   cliInstallFailure,
+  cliKind,
   cliOneClick,
   commandInReason,
   computerKind,
@@ -31,6 +32,7 @@ import {
   installCommand,
   isHandheld,
   isPaused,
+  isSignInCode,
   isUrlWithoutCode,
   LOGIN_RECONNECT_MS,
   LoginReadError,
@@ -38,6 +40,7 @@ import {
   loginFailureLine,
   loginRead,
   loginReadPasses,
+  looksLikeSignInCode,
   machineReasonText,
   normalizeUserCode,
   oneClickTerminal,
@@ -48,6 +51,7 @@ import {
   platformOf,
   profileRefusalLine,
   profileToolOff,
+  serverCliCommand,
   sharedFolderFacts,
   sharedFolderOf,
   shellQuote,
@@ -540,6 +544,54 @@ describe("the shared folder (ADR 0115)", () => {
       expect(isUrlWithoutCode(ok)).toBe(false);
     }
   });
+
+  test("Claude's sign-in code accepts both legacy ?state= links and Claude Code's short authorize links", () => {
+    const legacy = "https://claude.ai/oauth/authorize?code=true&state=st4te";
+    expect(isSignInCode("c0de-from-claude#st4te", legacy)).toBe(true);
+    expect(looksLikeSignInCode("c0de-from-claude#st4te", legacy)).toBe(true);
+    expect(isSignInCode("c0de-from-claude#other", legacy)).toBe(false);
+    expect(looksLikeSignInCode("c0de-from-claude#other", legacy)).toBe(false);
+    expect(isSignInCode("https://claude.ai/cb#st4te", legacy)).toBe(false);
+    expect(looksLikeSignInCode("hunter2-password", legacy)).toBe(false);
+
+    const shortLogin =
+      "https://claude.ai/oauth/authorize?z-t8XmumWtrlW91tS7rl16MJO2p6NZaC9sjJyL-W-Axc0&login_hint=ana%40acme.com";
+    const shortSetup = "https://claude.ai/oauth/authorize?INoWDwT8EdmRNjXCZgDVs7bBZmEt3R6tonokUdZttQvI";
+    const realCodeWithOtherState =
+      "3lsovDulxcxT9QbHH6RUZJzB0QhMyp6ABCDEF1234567890a#otherStateToken1234567890abcdef1234567890";
+    const realCodeNoHash = "3lsovDulxcxT9QbHH6RUZJzB0QhMyp6ABCDEF1234567890a";
+    const codeMatchingShort =
+      "3lsovDulxcxT9QbHH6RUZJzB0QhMyp6ABCDEF1234567890a#t8XmumWtrlW91tS7rl16MJO2p6NZaC9sjJyL-W-Axc0";
+    const codeMatchingSetup =
+      "3lsovDulxcxT9QbHH6RUZJzB0QhMyp6ABCDEF1234567890a#INoWDwT8EdmRNjXCZgDVs7bBZmEt3R6tonokUdZttQvI";
+
+    // Matching the opaque query handle auto-sends; other valid Claude code shapes avoid the false warning and wait for Send.
+    expect(isSignInCode(codeMatchingShort, shortLogin)).toBe(true);
+    expect(isSignInCode(codeMatchingSetup, shortSetup)).toBe(true);
+    expect(isSignInCode(realCodeWithOtherState, shortLogin)).toBe(false);
+    expect(isSignInCode(realCodeNoHash, shortLogin)).toBe(false);
+    expect(looksLikeSignInCode(realCodeWithOtherState, shortLogin)).toBe(true);
+    expect(looksLikeSignInCode(realCodeNoHash, shortLogin)).toBe(true);
+    expect(looksLikeSignInCode(realCodeNoHash, shortSetup)).toBe(true);
+
+    // URLs, API/setup keys, passwords, spaces and malformed strings still warn.
+    for (const bad of [
+      "",
+      "hunter2-password",
+      "123456",
+      "meu codigo do claude",
+      shortLogin,
+      "https://platform.claude.com/oauth/code/callback",
+      `sk-ant-api03-${"x".repeat(32)}`,
+      `sk-ant-oat01-${"x".repeat(32)}`,
+      "c0de#",
+      "#t8XmumWtrlW91tS7rl16MJO2p6NZaC9sjJyL-W-Axc0",
+    ]) {
+      expect(isSignInCode(bad, shortLogin)).toBe(false);
+      expect(looksLikeSignInCode(bad, shortLogin)).toBe(false);
+    }
+    expect(looksLikeSignInCode(realCodeNoHash, "not-a-url")).toBe(false);
+  });
 });
 
 describe("pausing from the apps", () => {
@@ -581,15 +633,22 @@ describe("one click where a tool is off (ADR 0036 §8)", () => {
   test("a coding CLI: whoever connected it installs it, anyone else asks, never where no installer runs", () => {
     const pc = { kind: "connected", pairedBy: bia, cliInstall: true, os: "windows", mode: "single" } as Pick<
       Machine,
-      "kind" | "pairedBy" | "cliInstall" | "os" | "mode"
+      "kind" | "pairedBy" | "cliInstall" | "cliInstalls" | "os" | "mode"
     >;
     expect(cliOneClick(pc, "u-bia", "claude")).toEqual({ kind: "allow" });
     expect(cliOneClick({ ...pc, cliInstall: false }, "u-bia", "claude")).toEqual({ kind: "outdated" });
     expect(cliOneClick(pc, "u-caio", "claude")).toEqual({ kind: "ask", ownerId: "u-bia", ownerName: "Bia Rocha" });
-    // OpenAI's Windows build has no installer of its own; root's agents get theirs from the computer's setup.
+    // OpenAI's Windows build has no installer of its own.
     expect(cliOneClick(pc, "u-bia", "codex")).toBeNull();
     expect(cliOneClick({ ...pc, os: "darwin" }, "u-bia", "codex")).toEqual({ kind: "allow" });
-    expect(cliOneClick({ ...pc, os: "linux", mode: "system" }, "u-bia", "claude")).toBeNull();
+    expect(cliOneClick({ ...pc, os: "linux", mode: "system" }, "u-bia", "claude")).toEqual({ kind: "outdated" });
+    // What the computer says it installs goes before the older rule.
+    const linux = { ...pc, os: "linux", cliInstalls: ["claude", "codex", "opencode", "antigravity"] } as typeof pc;
+    expect(cliOneClick(linux, "u-bia", "opencode")).toEqual({ kind: "allow" });
+    expect(cliOneClick({ ...linux, mode: "system" }, "u-bia", "antigravity")).toEqual({ kind: "allow" });
+    expect(cliOneClick({ ...linux, cliInstalls: ["claude", "codex"] }, "u-bia", "opencode")).toEqual({
+      kind: "outdated",
+    });
     expect(cliOneClick({ ...pc, kind: "managed" }, "u-bia", "claude")).toBeNull();
     expect(installableCli("claude_code")).toBe("claude");
     const words = { program: "Claude Code", computer: "PC" };
@@ -603,6 +662,32 @@ describe("one click where a tool is off (ADR 0036 §8)", () => {
       'connectAi.cli.failed {"computer":"PC","message":"curl: (6)"}',
     );
     expect(installableCli("cursor")).toBeNull();
+    for (const kind of ["claude_code", "codex", "opencode", "antigravity"]) {
+      const cli = installableCli(kind);
+      expect(cli && cliKind(cli)).toBe(kind as never);
+    }
+  });
+
+  test("the server's own computer with an older runner: a line for its terminal, to anyone, since no app updates it", () => {
+    const host = {
+      kind: "host",
+      pairedBy: bia,
+      cliInstall: true,
+      cliInstalls: ["claude", "codex"],
+      os: "linux",
+      mode: "single",
+    } as Pick<Machine, "kind" | "pairedBy" | "cliInstall" | "cliInstalls" | "os" | "mode">;
+    const at = "https://dougbot.example.com/";
+    for (const who of ["u-bia", "u-caio"]) {
+      const click = cliOneClick(host, who, "antigravity");
+      expect(click).toEqual({ kind: "outdated" });
+      expect(serverCliCommand(host, click, "antigravity", at)).toBe(
+        "curl -fsSL https://dougbot.example.com/api/machines/install.sh | sh -s -- --requirements antigravity",
+      );
+    }
+    // One that installs it from here needs no terminal, and a person's own computer updates its app.
+    expect(serverCliCommand(host, cliOneClick(host, "u-bia", "codex"), "codex", at)).toBeNull();
+    expect(serverCliCommand({ ...host, kind: "connected" }, { kind: "outdated" }, "opencode", at)).toBeNull();
   });
 
   test("Prefiro no Terminal: the same switches as one command, only for who turns them on, where there may be no app", () => {

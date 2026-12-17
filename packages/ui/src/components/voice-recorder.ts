@@ -240,6 +240,8 @@ export interface VoiceRecorderOptions {
   /** Asked before the microphone opens: false stops there (the app says why). */
   allowed?: () => Promise<boolean>;
   onTake: (take: VoiceTake) => void;
+  /** The voice eraser (ADR 0100, addendum 2026-12-15): the take, to read back before it goes, instead of `onTake`. */
+  onReview?: (take: VoiceTake) => void;
   onNotice: (notice: VoiceNotice) => void;
   /** Each second it records, never while starting or paused: the others see "gravando áudio…". */
   onRecording?: () => void;
@@ -256,7 +258,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
   const current = useRef<Recording | null>(null);
   const opening = useRef(false);
   const released = useRef(false);
-  /** Dropped while the microphone was still opening (another conversation, the composer gone): nothing to keep. */
+  /** Dropped while the microphone was opening or finishing: nothing to keep. */
   const dropped = useRef(false);
   const latest = useRef(options);
   latest.current = options;
@@ -270,23 +272,29 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
     setSeconds(0);
   }, []);
 
-  const send = useCallback(async () => {
-    const rec = current.current;
-    if (!rec) return;
-    current.current = null;
-    const silent = Math.max(0, ...rec.levels) < SILENCE;
-    const take = await rec.finish();
-    idle();
-    if (take.durationMs < MIN_MS) latest.current?.onNotice("tooShort");
-    else if (silent) latest.current?.onNotice("silent");
-    else latest.current?.onTake(take);
-  }, [idle]);
+  /** Ends the take: it goes (`onTake`), or with `review` it is read back first (`onReview`). */
+  const send = useCallback(
+    async (review?: "review") => {
+      const rec = current.current;
+      if (!rec) return;
+      current.current = null;
+      const silent = Math.max(0, ...rec.levels) < SILENCE;
+      const take = await rec.finish();
+      idle();
+      if (dropped.current) return;
+      if (take.durationMs < MIN_MS) latest.current?.onNotice("tooShort");
+      else if (silent) latest.current?.onNotice("silent");
+      else if (review === "review" && latest.current?.onReview) latest.current.onReview(take);
+      else latest.current?.onTake(take);
+    },
+    [idle],
+  );
 
   const discard = useCallback(
     (say: boolean) => {
       const rec = current.current;
       if (!rec) {
-        if (opening.current) dropped.current = true;
+        dropped.current = true;
         return;
       }
       rec.cancel();
@@ -458,6 +466,10 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
     () => ({
       onPointerDown: (e: React.PointerEvent) => {
         if (e.button !== 0 || current.current || opening.current) return;
+        const microphone = e.currentTarget;
+        const preventRetargetedClick = (event: Event) => event.preventDefault();
+        if (e.pointerType === "touch")
+          microphone.addEventListener("touchend", preventRetargetedClick, { passive: false, once: true });
         let holding = false;
         pressTimer.current = setTimeout(() => {
           holding = true;
@@ -475,6 +487,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
         const cancel = () => {
           window.removeEventListener("pointerup", up);
           window.removeEventListener("pointercancel", cancel);
+          microphone.removeEventListener("touchend", preventRetargetedClick);
           if (pressTimer.current) clearTimeout(pressTimer.current);
           if (holding) {
             released.current = true;

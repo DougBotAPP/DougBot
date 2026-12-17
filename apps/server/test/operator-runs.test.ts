@@ -7,6 +7,7 @@ import {
   monthStartUtc,
   type ToolSource,
 } from "@dougbot/engine";
+import { everyoneWithout } from "../../../packages/engine/test/fixtures";
 import { createLogger } from "../src/logger";
 import { createOperatorApp } from "../src/operator/app";
 import {
@@ -171,8 +172,6 @@ beforeAll(async () => {
       headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
       body: JSON.stringify({ held }),
     });
-  const audience = (audienceMode: "everyone" | "owner") =>
-    t.db.update(schema.agents).set({ audienceMode }).where(eq(schema.agents.id, org.agentId));
 
   owner = browser(t);
   await signUp(owner, "owner@acme.test");
@@ -195,11 +194,13 @@ beforeAll(async () => {
   // A second message while the agent's run for the first hasn't started: that run takes both.
   sent.first = await post(owner, BODY.first, false);
   sent.second = await post(owner, BODY.second);
-  // Someone the agent doesn't answer mentions it, with a handle nobody has.
+  // Someone whose roles talk to no agent mentions it, with a handle nobody has.
   member = await joinByInvitation(t, owner, org.orgId, "member@acme.test");
-  await audience("owner");
+  const everyone = await t.db.select().from(schema.orgRoles).where(eq(schema.orgRoles.kind, "everyone"));
+  await everyoneWithout(t.db, org.orgId, "talk_to_agents");
   sent.blocked = await post(member, BODY.blocked);
-  await audience("everyone");
+  for (const role of everyone)
+    await t.db.update(schema.orgRoles).set({ permissions: role.permissions }).where(eq(schema.orgRoles.id, role.id));
   // A run that fails (its agent is on hold), then one left waiting on an approval.
   expect((await hold(true)).status).toBe(200);
   sent.held = await post(owner, BODY.held);
@@ -1054,7 +1055,7 @@ test("what an explanation works out as things are now: holds, standing, and who 
     });
   expect((await explain(sent.look)).agents[0]?.now).toMatchObject({ overBudget: true });
 
-  await t.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, org.agentId));
+  await everyoneWithout(t.db, org.orgId, "talk_to_agents");
   expect((await put(`/orgs/${org.orgId}/agents/${org.agentId}/hold`, { held: true })).status).toBe(200);
   expect((await explain(sent.blocked)).agents[0]?.now).toMatchObject({ held: true, mayTalk: false });
   expect((await explain(sent.look)).agents[0]?.now).toMatchObject({ held: true, mayTalk: true });

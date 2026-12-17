@@ -262,6 +262,14 @@ export const words: EmailWords = {
       why: () => "이 주소로 DougBot의 개인 워크스페이스에 참여를 요청해서 이 메일을 보내 드렸어요.",
     },
   },
+  appCode: {
+    subject: (code) => `로그인 코드: ${code}`,
+    preheader: "앱에 입력하면 로그인할 수 있어요. 10분 동안 유효해요.",
+    headline: "인증 코드",
+    body: (app) => ["이 코드를 입력하면 ", { b: app }, " 앱에 로그인할 수 있어요."],
+    small: ["10분 동안 유효해요. 요청한 적이 없다면 ", { nobr: "이 메일은 무시하세요." }],
+    why: (app) => `누군가 DougBot에서 만든 앱 ${app}에 로그인하려고 이 주소를 입력해서 이 메일을 보내 드렸어요.`,
+  },
   joinCode: {
     subject: (code) => `DougBot 인증 코드: ${code}`,
     preheader: "페이지에 입력하면 참여를 요청할 수 있어요. 10분 동안 유효해요.",
@@ -469,8 +477,8 @@ export const words: EmailWords = {
     everyone: "워크스페이스의 모든 사람",
     onlyYou: "나만",
     you: "나",
-    note: "되돌리려면 에이전트 페이지에서 대화할 수 있는 사람을 바꾸세요.",
-    button: "대화할 수 있는 사람 보기",
+    note: "되돌리려면 에이전트 페이지에서 바꾸세요.",
+    button: "에이전트 페이지 열기",
     why: (org) =>
       `${org}에 있는 내 에이전트가 내 플랜으로 생각하고, 다른 사람이 그 에이전트와 대화할 수 있는 사람을 바꿔서 이 메일을 보내 드렸어요.`,
     personal: {

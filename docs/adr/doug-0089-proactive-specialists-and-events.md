@@ -22,7 +22,7 @@ Previously, autonomous proactive sweeps ("Acompanhar sozinho", ADR 9004 and ADR 
 - **Agenda (`calendar_events`, `calendar_proposals`, and Google Calendar when connected)**: events starting in the next 24h (for pre-meeting preparation) and pending calendar proposals.
 - **Portal (`portal_posts`)**: posts where a client requested adjustments (`adjust_requested` / `adjusting`, with latest client note) and recently approved posts (`approved`).
 - **Tarefas (`issues`)**: 24–48h look-ahead before due date (`dueSoon`) and tasks assigned to humans that are blocked or stalled without progress (`blockedOrHumanStalled`).
-- **Shared team mailboxes (`ronda-mail.ts`)**: `rondaMail` now includes shared team mailboxes (`createdByUserId IS NULL`) and explicitly watched `mailAccounts` in addition to the person's own mailbox.
+- **Shared team mailboxes (`ronda-mail.ts`)**: `rondaMail` now includes shared team mailboxes (`createdByUserId IS NULL`) and the person's own mailboxes. The watch list can narrow that set.
 - **Resilient window**: `windowStart` ignores `status = 'failed'` runs, and critical state sensors (overdue, dueSoon, stale, unanswered, needs_person, adjust_requested) use `lastCompletedAt` (`status IN ('reported', 'silent')`) bounded to 7 days so a `ronda_quiet` skip never hides an unresolved item.
 
 ### 2. Fifteen New Workspace `ROUTINE_EVENTS` (`routines.ts`, `kanban-events.ts`, `proactive-events.ts`)
@@ -66,3 +66,19 @@ Every proposal card also includes an **Agora não** (`dismiss_proposal`) button 
 
 - `asksGatedAction` no longer false-positives when an agent asks leave only to **draft or prepare** an email or post (`DRAFT_ONLY_ASK` without `HARD_GATED_ASK`), while keeping the gate on any question about sending, publishing, paying, or deleting.
 - `sweepInstinctCheckIns` now follows up on open proposal cards (unacted `block_actions` or `meta.proactiveProposals`) and explicit awaiting-confirmation commitments in addition to questions ending with `?`, with a configurable `maxPerDay` cap (default 2/day/person) and daily tracking via `instinctCheckInRows` in `autonomy-report.ts`.
+
+## Addendum (2026-12-15): Project Manager Ronda, File Delivery, Open Loops & Friction Sensor
+
+To move Doug and specialist rondas from passive executors to autonomous project managers across all connected apps and workspace operations:
+
+1. **Routine file/attachment delivery (`hand-off.ts`)**: `hand_off` accepts `artifact_ids` (up to 10) to promote by-product files created during the same run inside the routine's private room (e.g. downloaded email attachments, exports, PDFs) into `brief.deliverTo.channelId` so they arrive directly attached on the DM message.
+2. **Universal 1-click `action` proposal (`hand-off.ts`, `learned-words.ts`, `sector-cards/cards.ts`)**: `RoutineProposal` adds `kind: "action"` (`propose_action`) with `instruction` and optional `action_label`, allowing 1-click approval cards for any connected-app, Drive, routine, or organizational action (the card shows the instruction that `replyToBlock` sends to the agent, whose tools still pass through `ToolGateway`).
+3. **Open commitments in the ronda judge (`ronda.ts`)**: `openCommitments` loads active org/agent/person memories (`open_question`, `decision`, `note`, `fact` with empty `channelIds`) and passes them as `open_commitments` to `worthARun`, so the judge can weigh a small change against an open commitment.
+4. **Zero-LLM operational friction sensor (`ronda-changes.ts`)**: `frictionSignals` detects recurring routine failures (`>= 2` in 7 days) and Kanban board list bottlenecks (`>= 2` cards stalled past `staleHours`, scoped by `visibleBoardIdsFor` and the watch list) so rondas proactively suggest organizational and process fixes.
+5. **DM-first Project Manager posture (`context.ts`, `right-hand-ronda.ts`)**: `buildRoutineContext` separates proactive rondas from silent alert-only routines (removing the "never a chat message" constraint on rondas), and `rightHandRondaBrief` / `specialistRondaBrief` instruct agents to cross-reference open loops, chase stalled work, deliver verified files, and propose concrete improvements.
+
+## Addendum (2026-12-15) — Following work across rounds
+
+A dependency outlives the turn that found it. Keep its next check in the existing ronda ledger so the configured schedule, pause, tool permissions and budget still govern the work. The last successful firing supplies the next snapshot, bound to the same person, agent and watched sources. A silent update through `hand_off.checks` can carry the work forward without posting to the DM or touching alerts. A match prompts verification. Closing requires the agent to record what it observed.
+
+The morning round revisits old risks and uses the existing guaranteed-report path. Later rounds reserve space for each source and put conflicts, matching task references and blocked deadlines first. A due check can start a run on a quiet day. Urgent changes can start one directly for the right hand and autonomous specialists. The existing conservative setting keeps the judge for incoming signals. The follow-through and isolation cases live in `packages/engine/test/ronda-follow-through.test.ts`.

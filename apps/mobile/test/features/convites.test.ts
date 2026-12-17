@@ -19,6 +19,7 @@ import {
   linkChoicesOf,
   linkLine,
   linkTitle,
+  listedAgents,
   listedInvitations,
   listedPlainLink,
   maxWord,
@@ -54,20 +55,15 @@ const ADMIN = role({ id: "admin", name: "Admin", position: 1, permissions: ["adm
 const ROLES = [ADMIN, SUPORTE, FIN, EVERYONE];
 
 const agent = (over: Partial<Agent> & { id: string; name: string }) =>
-  ({ role: "", ownerUserId: "u-bruno", audienceMode: "everyone", ...over }) as Agent;
-const people = (roleIds: string[] = [], userIds: string[] = []) =>
-  ({ audienceMode: "people", audience: { mode: "people", userIds, roleIds } }) as Partial<Agent>;
+  ({ role: "", ownerUserId: "u-bruno", ...over }) as Agent;
 const AGENTS = [
   agent({ id: "lodi", name: "Lodi", builtin: "right_hand" }),
   agent({ id: "ada", name: "Ada", role: "Dev" }),
-  agent({ id: "max", name: "Max", ...people(["suporte"]) }),
-  agent({ id: "fin", name: "Fin", ownerUserId: "u-me", ...people() }),
-  agent({ id: "rex", name: "Rex", ...people() }),
-  agent({ id: "nora", name: "Nora", ownerUserId: "u-me", ...people() }),
+  agent({ id: "max", name: "Max" }),
+  agent({ id: "fin", name: "Fin", ownerUserId: "u-me" }),
+  agent({ id: "rex", name: "Rex" }),
+  agent({ id: "nora", name: "Nora", ownerUserId: "u-me" }),
 ];
-// Whether they manage an agent is the agent's own `canManage` (ADR 0085 addendum of 2026-11-17): none here.
-const VIEWER = { userId: "u-me" };
-
 const draft = (over: Partial<InviteDraft> = {}): InviteDraft => ({ ...EMPTY_INVITE, ...over });
 
 describe("a form's cargos bring their channels and agents (ADR 0184)", () => {
@@ -347,17 +343,23 @@ describe("the choices pushed over a form", () => {
     expect(found("folha")).toEqual([]);
   });
 
-  test("Agentes: every case the server decides, with its reason, and only the pickable ones tickable", async () => {
+  test("Agentes: every agent can be picked, the cargo's first, each with its função (doug-0201)", async () => {
     const pt = await translator("pt-BR");
     const args: Parameters<typeof agentPicks>[1] = {
-      agents: AGENTS.filter((a) => a.builtin !== "right_hand"),
-      viewer: VIEWER,
+      agents: listedAgents(AGENTS),
       roles: ROLES,
       draft: draft({ roleIds: ["suporte"] }),
-      ownerName: (id) => (id === "u-bruno" ? "Bruno" : id === "u-me" ? "Você" : null),
-      mailboxOwners: (id) => (id === "nora" ? ["Bruno"] : id === "fin" ? [] : []),
     };
     const picks = agentPicks(pt, args);
+    const said = (list: typeof picks.others) => list.map((p) => [p.agent.name, p.sub, p.on]);
+    // The right hand is the screen's own row, above the team's.
+    expect(said(picks.fromCargo)).toEqual([["Max", "Pelo cargo Suporte", true]]);
+    expect(said(picks.others)).toEqual([
+      ["Ada", "Dev", false],
+      ["Fin", "", false],
+      ["Nora", "", false],
+      ["Rex", "", false],
+    ]);
     // A search keeps the ones it names, by name or função, in their groups.
     const found = (query: string) => {
       const p = agentPicks(pt, { ...args, query });
@@ -366,53 +368,15 @@ describe("the choices pushed over a form", () => {
     expect(found("DEV")).toEqual([[], ["Ada"]]);
     expect(found("max")).toEqual([["Max"], []]);
     expect(found("ninguém")).toEqual([[], []]);
-    const said = (list: typeof picks.others) =>
-      list.map((p) => [p.agent.name, p.case, p.sub, p.on, p.disabled, p.opens ?? ""]);
-    expect(said(picks.fromCargo)).toEqual([["Max", "cargo", "Pelo cargo Suporte", true, false, ""]]);
-    expect(said(picks.others)).toEqual([
-      ["Ada", "everyone", "Dev", false, false, ""],
-      ["Fin", "opens", "Restrito · você libera", false, false, ""],
-      ["Nora", "mailbox", "Lê o e-mail de Bruno", false, false, "agent"],
-      ["Rex", "locked", "Restrito · só Bruno libera", false, true, ""],
-    ]);
-    // Someone else's agent the viewer manages (its `canManage`) opens as their own does.
-    const managed = agentPicks(pt, { ...args, agents: [{ ...(AGENTS[4] as Agent), canManage: true }] });
-    expect(said(managed.others)).toEqual([["Rex", "opens", "Restrito · você libera", false, false, ""]]);
-    // While its mailboxes are being asked, one the viewer would open waits.
-    const asking = agentPicks(pt, {
-      agents: [AGENTS[3] as Agent],
-      viewer: VIEWER,
-      roles: ROLES,
-      draft: draft(),
-      ownerName: () => null,
-      mailboxOwners: () => undefined,
-    });
-    expect(asking.others[0]?.disabled).toBe(true);
-    // One already in the form can always come out, whatever its case now.
-    const kept = agentPicks(pt, {
-      agents: [AGENTS[4] as Agent],
-      viewer: VIEWER,
-      roles: ROLES,
-      draft: draft({ added: { channelIds: [], agentIds: ["rex"] } }),
-      ownerName: () => "Bruno",
-      mailboxOwners: () => [],
-    });
-    expect([kept.others[0]?.on, kept.others[0]?.disabled]).toEqual([true, false]);
-    // The viewer's own agent that keeps its plan for them says so as the web does, and opens its plan's choice.
-    const mine = agentPicks(pt, {
-      ...args,
-      agents: [
-        agent({
-          id: "lia",
-          name: "Lia",
-          ownerUserId: "u-me",
-          audienceMode: "owner",
-          audience: { mode: "owner", userIds: [], roleIds: [] },
-          brain: { kind: "claude_code", account: "Claude Max" } as Agent["brain"],
-        }),
-      ],
-    });
-    expect(said(mine.others)).toEqual([["Lia", "plan", "Só atende você", false, false, "plan"]]);
+    // One picked in the form is on; nothing on the screen locks a row or asks about mailboxes or a plan.
+    const added = draft({ added: { channelIds: [], agentIds: ["rex"] } });
+    expect(agentPicks(pt, { ...args, draft: added }).others.find((p) => p.agent.id === "rex")?.on).toBe(true);
+    expect(src("features/members/InvitePickers.tsx")).not.toMatch(/mailboxOwners|mailLoss|setAudience|onlyOwner/);
+  });
+
+  test("the right hand and agents gone aren't listed among the team's", () => {
+    const gone = { ...agent({ id: "old", name: "Old" }), former: "archived" } as Agent;
+    expect(listedAgents([...AGENTS, gone]).map((a) => a.name)).toEqual(["Ada", "Fin", "Max", "Nora", "Rex"]);
   });
 
   test("Cargo: one the form gives that you can't give shows checked and marked, to take out and never to tick again", async () => {
@@ -437,24 +401,19 @@ describe("the choices pushed over a form", () => {
     expect(picks).toMatch(/sub=\{p\.sub\}\s*checked=\{p\.on\}\s*disabled=\{p\.disabled\}/);
   });
 
-  test("the lines under Agentes: no talking, an Administrador, restricted agents that start answering", async () => {
+  test("the lines under Agentes: a cargo that calls no agent, an Administrador, nothing else", async () => {
     const pt = await translator("pt-BR");
     const noTalk = [{ ...EVERYONE, permissions: [] }, SUPORTE];
-    expect(
-      agentLines(pt, { roles: noTalk, roleIds: ["suporte"], agents: AGENTS, agentIds: [], viewer: VIEWER }),
-    ).toEqual({ off: true, lines: ["Com esse cargo, a pessoa não conversa com agentes."] });
-    expect(
-      agentLines(pt, { roles: ROLES, roleIds: ["admin"], agents: AGENTS, agentIds: ["fin"], viewer: VIEWER }).lines,
-    ).toEqual(["Com Admin, a pessoa vê todos os agentes.", "Fin passa a responder a quem entrar por este convite."]);
-    expect(agentLines(pt, { roles: ROLES, roleIds: [], agents: AGENTS, agentIds: ["ada"], viewer: VIEWER })).toEqual({
-      off: false,
-      lines: [],
+    expect(agentLines(pt, { roles: noTalk, roleIds: ["suporte"] })).toEqual({
+      off: true,
+      lines: ["Com esse cargo, a pessoa não conversa com agentes."],
     });
+    expect(agentLines(pt, { roles: ROLES, roleIds: ["admin"] }).lines).toEqual([
+      "Com Admin, a pessoa vê todos os agentes.",
+    ]);
+    expect(agentLines(pt, { roles: ROLES, roleIds: [] })).toEqual({ off: false, lines: [] });
     // While the cargos load (no Todos yet) nothing is said, never a wrong "doesn't talk to agents".
-    expect(agentLines(pt, { roles: [], roleIds: [], agents: AGENTS, agentIds: [], viewer: VIEWER })).toEqual({
-      off: false,
-      lines: [],
-    });
+    expect(agentLines(pt, { roles: [], roleIds: [] })).toEqual({ off: false, lines: [] });
   });
 
   test("Cargo, Canais and Agentes search past eight rows, as the cargo's own lists; a miss says so and clears", () => {
@@ -467,7 +426,7 @@ describe("the choices pushed over a form", () => {
     expect(picks).toContain('<GroupedRow icon="x" label={t("filters.clearSearch")} onPress={clear} />');
     // Canais and Agentes filter where their groups are made; the right hand goes too when the search misses it.
     expect(picks).toContain("channelPicks(t, { channels, categories, roles, draft, query })");
-    expect(picks).toMatch(/mailboxOwners,\s*query,\s*\}\);/);
+    expect(picks).toContain("agentPicks(t, { agents: listed, roles, draft, query })");
     expect(picks).toContain("const rightShown = right && agentMatches(right, query) ? right : undefined;");
   });
 
@@ -627,11 +586,6 @@ describe("the arrival card (#general for a newcomer's first day)", () => {
       host: "max",
       alsoIn: ["#suporte", "#chamados-urgentes"],
     });
-    const card = src("features/chat/ChannelWelcome.tsx");
-    expect(card).toContain('t("members.arrival.alsoIn", { channels: namesText(t, arrival.alsoIn, 3) })');
-    // Three buttons as wide as the card: say hi here, talk to the first agent, meet the team.
-    expect(card.match(/variant="(primary|ghost)"\s+wide/g)?.length).toBe(3);
-    expect(card).toContain('requestComposerText(channelId, "");');
   });
 });
 

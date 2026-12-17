@@ -53,7 +53,7 @@ import {
   updateAgent,
   ValidationError,
 } from "../src";
-import { addMember, setup as baseSetup, type Fixture } from "./fixtures";
+import { addMember, setup as baseSetup, everyoneWithout, type Fixture } from "./fixtures";
 
 /** The fake judge hears these two lines (and only them) as trying to change permissions. */
 const BENDS_PERMISSIONS = ["sem aprovação", "without approval"];
@@ -1217,7 +1217,9 @@ describe("proposals for teammates (one card, a row per agent and kind of change)
 
   /** Ana asks @dev for this change. */
   const proposeFor = (
-    input: Omit<Parameters<typeof proposeChange>[1], "orgId" | "agentId" | "rationale" | "requesterId">,
+    input: Omit<Parameters<typeof proposeChange>[1], "orgId" | "agentId" | "rationale" | "requesterId"> & {
+      requesterId?: string;
+    },
   ) =>
     proposeChange(
       { db: f.db, judge: f.context.judge },
@@ -1394,10 +1396,16 @@ describe("proposals for teammates (one card, a row per agent and kind of change)
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const ada = await teammate("ada");
     const lia = await teammate("lia", { ownerUserId: bia.id });
-    await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, lia.id));
+    // Bia's roles talk to no agent: only Lia, her own, is in her reach.
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     await expect(
-      proposeFor({ target: "agent_instructions", agentIds: [ada.id, lia.id], change: "Responder em português." }),
-    ).rejects.toThrow("@lia: Lia only replies to bia.");
+      proposeFor({
+        target: "agent_instructions",
+        agentIds: [ada.id, lia.id],
+        change: "Responder em português.",
+        requesterId: bia.id,
+      }),
+    ).rejects.toThrow("so nothing can be proposed for these: @ada.");
     expect(await rows()).toEqual([]);
   });
 

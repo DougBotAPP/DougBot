@@ -24,11 +24,8 @@ import {
 import {
   changedLists,
   INVITE_LINK_TTL,
-  type InviteAgentCase,
   type InviteLists,
   type InviteStart,
-  inviteAgentCase,
-  invitePickable,
   inviteStart,
   type LinkChoices,
 } from "@dougbot/client/lib/invite-start";
@@ -502,70 +499,38 @@ export function channelPicks(
 
 export interface AgentPick {
   agent: Agent;
-  case: InviteAgentCase;
   sub: string;
   on: boolean;
-  /** Can't be ticked here (its row says why), or its mailboxes are still being asked. */
-  disabled: boolean;
-  /** Its row opens a page instead: the agent's (its mailboxes), or its plan's "Atende outras pessoas". */
-  opens?: "agent" | "plan";
 }
+
+/** The agents an invitation offers: the team's, without the right hand (everyone has it) and those gone. */
+export const listedAgents = <A extends Pick<Agent, "builtin" | "former" | "name">>(agents: readonly A[]) =>
+  agents.filter((a) => a.builtin !== "right_hand" && !a.former).sort((a, b) => a.name.localeCompare(b.name));
 
 /** Whether an agent's name or função has every word of a search (Agentes, as the web's cargo Agentes). */
 export const agentMatches = (a: Pick<Agent, "name" | "role">, query: string) =>
   matchesWords(`${a.name} ${a.role}`, query);
 
 /**
- * Agentes' rows, the server's cases (`inviteAgentCase`): what the picked cargos bring first, then the team's, each
- * saying how it would go. One already in the form can always come out. A search keeps the ones it names.
+ * Agentes' rows: what the picked cargos bring first, then the team's, each with its função. Every agent answers the
+ * whole team (docs/adr/doug-0201-agents-answer-the-whole-team.md), so any may be picked. A search keeps the ones it names.
  */
 export function agentPicks(
   t: TFunction,
   args: {
     agents: readonly Agent[];
-    viewer: { userId: string };
     roles: readonly OrgRole[];
     draft: Pick<InviteDraft, "roleIds" | "added" | "removed">;
-    ownerName: (userId: string | null) => string | null;
-    /** Whose mailboxes opening it would take; undefined while that is being asked. */
-    mailboxOwners: (agentId: string) => readonly string[] | undefined;
     query?: string;
   },
 ): { fromCargo: AgentPick[]; others: AgentPick[] } {
-  const { roles, draft, viewer } = args;
+  const { roles, draft } = args;
   const own = inviteStart(roles, draft.roleIds, NO_START, NO_START).agentIds;
   const on = startOf(roles, draft).agentIds;
   const picked = sortRoles(roles.filter((r) => draft.roleIds.includes(r.id)));
   const pick = (a: Agent): AgentPick => {
-    const owners = args.mailboxOwners(a.id);
-    const kind = inviteAgentCase(a, viewer, own, owners ?? []);
-    const owner = args.ownerName(a.ownerUserId);
-    const sub =
-      kind === "everyone"
-        ? a.role
-        : kind === "cargo"
-          ? t("invites.agent.byRole", { role: picked.find((r) => r.agentIds?.includes(a.id))?.name ?? "" })
-          : kind === "opens"
-            ? t("invites.agent.opens")
-            : kind === "mailbox"
-              ? t("invites.agent.mailbox", { names: joinNames([...(owners ?? [])], t) })
-              : kind === "plan" && a.ownerUserId === viewer.userId
-                ? t("invites.agent.planMine")
-                : owner
-                  ? t(kind === "plan" ? "invites.agent.plan" : "invites.agent.locked", { name: owner })
-                  : t("invites.agent.lockedNoOwner");
-    const isOn = on.includes(a.id);
-    const waiting = kind === "opens" && owners === undefined;
-    const opens =
-      kind === "mailbox" ? "agent" : kind === "plan" && a.ownerUserId === viewer.userId ? "plan" : undefined;
-    return {
-      agent: a,
-      case: kind,
-      sub,
-      on: isOn,
-      disabled: !isOn && (!invitePickable(kind) || waiting) && !opens,
-      ...(opens && !isOn ? { opens } : {}),
-    };
+    const cargo = picked.find((r) => r.agentIds?.includes(a.id));
+    return { agent: a, sub: cargo ? t("invites.agent.byRole", { role: cargo.name }) : a.role, on: on.includes(a.id) };
   };
   const listed = args.agents
     .filter((a) => agentMatches(a, args.query ?? ""))
@@ -576,23 +541,13 @@ export function agentPicks(
   };
 }
 
-/** Whether Agentes asks whose mailboxes an agent holds: restricted, not a picked cargo's, and the viewer's to open. */
-export const asksMailboxes = (a: Agent, viewer: { userId: string }, cargoAgentIds: readonly string[]) =>
-  inviteAgentCase(a, viewer, cargoAgentIds) === "opens";
-
 /**
- * The lines under Agentes: a person who won't talk to agents (neither Todos nor a picked cargo lets them, the field
- * goes off), a picked Administrador sees them all, and the restricted agents that start answering them.
+ * The line under Agentes: a person who won't talk to agents (neither Todos nor a picked cargo lets them, the field goes
+ * off), or a picked Administrador, who sees them all.
  */
 export function agentLines(
   t: TFunction,
-  args: {
-    roles: readonly OrgRole[];
-    roleIds: readonly string[];
-    agents: readonly Agent[];
-    agentIds: readonly string[];
-    viewer: { userId: string };
-  },
+  args: { roles: readonly OrgRole[]; roleIds: readonly string[] },
 ): { off: boolean; lines: string[] } {
   const everyone = everyoneOf(args.roles);
   // Every workspace has Todos: none means the cargos are still loading, and nothing is said yet.
@@ -601,18 +556,7 @@ export function agentLines(
   const talks = [everyone, ...picked].some((r) => grants(r.permissions).has("talk_to_agents"));
   if (!talks) return { off: true, lines: [t("invites.noTalk")] };
   const admin = picked.find((r) => r.permissions.includes("administrator"));
-  const own = inviteStart(args.roles, args.roleIds, NO_START, NO_START).agentIds;
-  const opened = args.agentIds.flatMap((id) => {
-    const a = args.agents.find((x) => x.id === id);
-    return a && inviteAgentCase(a, args.viewer, own) === "opens" ? [a.name] : [];
-  });
-  return {
-    off: false,
-    lines: [
-      ...(admin ? [t("invites.admin", { role: admin.name })] : []),
-      ...(opened.length ? [t("invites.opens", { count: opened.length, names: joinNames(opened, t) })] : []),
-    ],
-  };
+  return { off: false, lines: admin ? [t("invites.admin", { role: admin.name })] : [] };
 }
 
 /**

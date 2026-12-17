@@ -5,6 +5,7 @@ setupDom();
 
 import type { ApiClient, ConversationSession, Message, WorkView } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { storeSessionTabs } from "@/lib/session-tabs-store";
 import {
   ADA_ID,
   createFakeApi,
@@ -312,10 +313,6 @@ describe("worst case", () => {
   });
 });
 
-/*
- * Calm chat's working line names the task its long work is on, and once the person wrote while it works, a new ask can
- * go to a tab of its own (ADR 0121 addendum 2026-12-11): no "Isso vai levar um tempo…" line in the conversation.
- */
 describe("a long work at it in a DM with tabs", () => {
   const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
   const work = (channelId: string): WorkView => ({
@@ -375,27 +372,100 @@ describe("a long work at it in a DM with tabs", () => {
     if (wroteSince) state.messages.push(msg("again", 1, { body: "e faz também a legenda do outro vídeo" }));
   };
 
-  test("the dots say the task, its #N and Parar; the server's line draws no row", async () => {
-    await open(ADA_ID, seedSessions(), prepare(false));
-    expect(document.querySelector('[data-message-id="anchor"]')).toBeNull();
-    const line = document.querySelector(".calm-typing") as HTMLElement;
-    expect(line.querySelector(".calm-work__text")?.textContent).toBe(
-      "Trabalhando em Subir a versão empilhada · há 6 min",
-    );
-    expect(within(line).getByRole("button", { name: "Abrir tarefa #97" })).toBeTruthy();
-    expect(document.querySelector(".calm-work--ask")).toBeNull();
+  test("a status reply times only its own turn, alongside the background clock", async () => {
+    await open(ADA_ID, seedSessions(), (seed, channelId) => {
+      prepare(true)(seed, channelId);
+      const last = seed.messages.at(-1) as Message;
+      last.body = "Já terminou?";
+      seed.messages.push({
+        ...last,
+        id: "status",
+        createdAt: minutesAgo(0),
+        author: { type: "agent", id: ADA_ID },
+        agentRunId: "r-status",
+        body: "Trabalhando em segundo plano.",
+        meta: { workStatusMs: 375 },
+      });
+    });
+    expect(document.querySelector(".work-reply-time")?.textContent).toBe("Respondeu · < 1 s");
+    expect(document.querySelector(".calm-work__clock")?.textContent).toContain("6 min");
   });
 
-  test("once the person wrote while it works, a new ask can go to a new tab", async () => {
+  test("a silent anchor gets a single strip, not a typing indicator", async () => {
+    await open(ADA_ID, seedSessions(), prepare(false));
+    expect(document.querySelector('[data-message-id="anchor"]')).toBeNull();
+    expect(document.querySelector(".calm-typing")).toBeNull();
+    expect(
+      screen().getByRole("button", { name: "Ver passos: Subir a versão empilhada · Em segundo plano · 6 min" }),
+    ).toBeTruthy();
+  });
+
+  test("a silent work with no title, plan or issue still names the background clock", async () => {
+    await open(ADA_ID, seedSessions(), (seed, channelId) => {
+      prepare(true)(seed, channelId);
+      const task = seed.messages.find((message) => message.id === "anchor")?.longWork;
+      if (!task) throw new Error("missing task");
+      task.title = "";
+      task.issue = null;
+    });
+    expect(screen().getByRole("button", { name: "Ver passos: Trabalhando em segundo plano · 6 min" })).toBeTruthy();
+    expect(document.querySelector(".calm-typing")).toBeNull();
+  });
+
+  test("no false queue promise after a new ask, the normal plus still creates a tab", async () => {
     const { server } = await open(ADA_ID, seedSessions(), prepare(true));
-    const ask = document.querySelector(".calm-work--ask") as HTMLElement;
-    expect(ask.textContent).toContain("Pedido novo? Fica para depois desta, ou");
-    await press(within(ask).getByRole("button", { name: "Abrir nova aba" }));
-    // A new tab in front, the work's tab kept beside it (its title is the sessions' clock's business).
+    expect(document.body.textContent).not.toContain("Fica para depois desta");
+    const previous = clock;
+    clock = Date.now();
+    await press(plus("Ada"));
+    clock = previous;
     expect(server.calls.start).toBe(1);
     expect(tabs()).toHaveLength(2);
     expect(tabs()[1]?.getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement?.tagName).toBe("TEXTAREA");
+    expect(document.querySelector(".calm-work")).toBeNull();
+  });
+
+  test("two runs of the same agent: the foreground keeps its own activity, the strip stops only its run", async () => {
+    const { state, view } = await open(ADA_ID, seedSessions(), (seed, channelId) => {
+      prepare(true)(seed, channelId);
+      const anchor = seed.messages.find((message) => message.id === "anchor");
+      if (anchor?.longWork) anchor.longWork.requestedByUserId = seed.me?.user.id ?? null;
+    });
+    const socket = view.sockets.last();
+    const channelId = state.messages.find((message) => message.id === "anchor")?.channelId as string;
+    await act(async () => socket.open());
+    await settle(4);
+    for (const runId of ["r-up", "r-new"]) {
+      await act(async () =>
+        socket.push({
+          type: "event",
+          channelId,
+          event: {
+            type: "agent.run",
+            runId,
+            agentId: ADA_ID,
+            channelId,
+            status: "running",
+            threadId: null,
+            startedAt: minutesAgo(runId === "r-up" ? 6 : 0),
+          },
+        }),
+      );
+    }
+    await settle(10);
+    const live = document.querySelector(".calm-typing") as HTMLElement;
+    expect(live.textContent).not.toContain("6 min");
+    expect(live.querySelector(".calm-typing__phrase")).toBeTruthy();
+    expect(live.querySelectorAll("button.stop-run")).toHaveLength(1);
+    await press(screen().getByRole("button", { name: "Parar trabalho: Subir a versão empilhada" }));
+    expect(state.calls.filter((call) => call.method === "agents.cancelRun").map((call) => call.args[1])).toEqual([
+      "r-up",
+    ]);
+    await press(within(live).getByRole("button", { name: "Parar" }));
+    expect(state.calls.filter((call) => call.method === "agents.cancelRun").map((call) => call.args[1])).toEqual([
+      "r-up",
+      "r-new",
+    ]);
   });
 });
 
@@ -591,5 +661,383 @@ describe("switching tabs at the speed of a click (addendum 2026-12-11)", () => {
     expect(server.calls.reopen).toEqual(["s-campaign", fresh ?? ""]);
     expect(active()).toBe("Nova sessão");
     expect(names()).toEqual(["Campanha de Natal", "Nova sessão"]);
+  });
+});
+
+describe("competing continuations of the first session", () => {
+  test("both continuations remain accessible and switching preserves each branch's head", async () => {
+    const t = (m: number) => new Date(Date.UTC(2026, 11, 9, 10, m)).toISOString();
+    const branched: ConversationSession[] = [
+      // Continuation B: reopened directly from `first` (1 interval, without A's request), currently active.
+      {
+        id: "b1",
+        startedAt: t(50),
+        endedAt: null,
+        current: true,
+        title: "Conversa inicial",
+        messages: 0,
+        spans: [{ from: EPOCH, until: t(10) }],
+        heldRunIds: [],
+        continuesId: null,
+      },
+      // Continuation A: 4 intervals including the identifiable request, inactive.
+      {
+        id: "a4",
+        startedAt: t(40),
+        endedAt: t(50),
+        current: false,
+        title: "Pedido da continuação A",
+        messages: 1,
+        spans: [
+          { from: EPOCH, until: t(10) },
+          { from: t(15), until: t(20) },
+          { from: t(25), until: t(30) },
+          { from: t(35), until: t(38) },
+        ],
+        heldRunIds: [],
+        continuesId: "a3",
+      },
+      {
+        id: "a3",
+        startedAt: t(35),
+        endedAt: t(38),
+        current: false,
+        title: "Pedido da continuação A",
+        messages: 1,
+        spans: [
+          { from: EPOCH, until: t(10) },
+          { from: t(15), until: t(20) },
+          { from: t(25), until: t(30) },
+        ],
+        heldRunIds: [],
+        continuesId: "a2",
+      },
+      {
+        id: "a2",
+        startedAt: t(25),
+        endedAt: t(30),
+        current: false,
+        title: "Pedido da continuação A",
+        messages: 1,
+        spans: [
+          { from: EPOCH, until: t(10) },
+          { from: t(15), until: t(20) },
+        ],
+        heldRunIds: [],
+        continuesId: "a1",
+      },
+      {
+        id: "a1",
+        startedAt: t(15),
+        endedAt: t(20),
+        current: false,
+        title: "Pedido da continuação A",
+        messages: 1,
+        spans: [{ from: EPOCH, until: t(10) }],
+        heldRunIds: [],
+        continuesId: null,
+      },
+      {
+        id: "other",
+        startedAt: t(10),
+        endedAt: t(15),
+        current: false,
+        title: "Outra aba",
+        messages: 1,
+        spans: [],
+        heldRunIds: [],
+        continuesId: null,
+      },
+      {
+        id: null,
+        startedAt: t(0),
+        endedAt: t(10),
+        current: false,
+        title: "Conversa inicial",
+        messages: 3,
+        spans: [],
+        heldRunIds: [],
+        continuesId: null,
+      },
+    ];
+    const { server } = await open(ADA_ID, branched);
+    // Continuation B is active as its own tab; Continuation A is accessible in "Outras sessões".
+    expect(names()).toEqual(["Conversa inicial"]);
+    expect(active()).toBe("Conversa inicial");
+
+    const menu = within(document.querySelector(".lab-head") as HTMLElement).getByRole("button", {
+      name: "Outras sessões",
+    });
+    await act(async () => fireEvent.pointerDown(menu, { button: 0, ctrlKey: false }));
+    await settle(6);
+    const itemA = await screen().findByRole("menuitem", { name: /Pedido da continuação A/ });
+    await press(itemA);
+    // Opening Continuation A reopens `a4` (never `b1` or `first`) and shows both branches side by side.
+    expect(server.calls.reopen).toEqual(["a4"]);
+    expect(names()).toEqual(["Conversa inicial", "Pedido da continuação A"]);
+    expect(active()).toBe("Pedido da continuação A");
+
+    // Switching back to Continuation B reopens `b1` while keeping Continuation A open and intact.
+    await press(tabs()[0] as HTMLElement);
+    expect(server.calls.reopen).toEqual(["a4", "b1"]);
+    expect(names()).toEqual(["Conversa inicial", "Pedido da continuação A"]);
+    expect(active()).toBe("Conversa inicial");
+  });
+});
+
+/** Six distinct sessions with messages so all can stay open at once and overflow a narrow strip. */
+function seedManySessions(): ConversationSession[] {
+  const base = Date.parse("2026-12-09T09:00:00.000Z");
+  const titles = ["Planejamento", "Design", "Campanha", "Financeiro", "Suporte", "Lançamento"];
+  return titles
+    .map((title, idx) => ({
+      id: idx === 0 ? null : `s-${idx}`,
+      startedAt: new Date(base + idx * 3_600_000).toISOString(),
+      endedAt: idx === titles.length - 1 ? null : new Date(base + (idx + 1) * 3_600_000).toISOString(),
+      current: idx === titles.length - 1,
+      title,
+      messages: 2,
+      spans: [],
+      heldRunIds: [],
+      continuesId: null,
+    }))
+    .reverse();
+}
+
+/** Gives the strip real horizontal layout geometry so overflow, drag, wheel and auto-centering can be exercised. */
+function mockStripGeometry(el: HTMLElement, initialWidth: number, tabWidth = 120, gap = 4) {
+  const box = { clientWidth: initialWidth };
+  const scrollCalls: ScrollToOptions[] = [];
+  const totalWidth = () => {
+    const count = el.querySelectorAll(".lab-sessions__tab").length;
+    return count === 0 ? 0 : count * tabWidth + (count - 1) * gap;
+  };
+  Object.defineProperty(el, "clientWidth", { configurable: true, get: () => box.clientWidth });
+  Object.defineProperty(el, "scrollWidth", { configurable: true, get: totalWidth });
+  el.scrollTo = ((arg: ScrollToOptions | number, y?: number) => {
+    const opts: ScrollToOptions = typeof arg === "number" ? { left: arg, top: y } : arg;
+    scrollCalls.push(opts);
+    if (typeof opts.left === "number") el.scrollLeft = opts.left;
+  }) as typeof el.scrollTo;
+  const rect = (left: number, width: number): DOMRect =>
+    ({
+      left,
+      right: left + width,
+      width,
+      top: 0,
+      bottom: 40,
+      height: 40,
+      x: left,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect;
+  el.getBoundingClientRect = () => rect(0, box.clientWidth);
+  const attachTabRects = () => {
+    const pills = [...el.querySelectorAll<HTMLElement>(".lab-sessions__tab")];
+    pills.forEach((pill, i) => {
+      pill.getBoundingClientRect = () => rect(i * (tabWidth + gap) - el.scrollLeft, tabWidth);
+    });
+  };
+  attachTabRects();
+  return {
+    box,
+    scrollCalls,
+    attachTabRects,
+    resizeTo: async (nextWidth: number) => {
+      box.clientWidth = nextWidth;
+      attachTabRects();
+      await act(async () => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      await settle(4);
+    },
+  };
+}
+
+describe("overflow navigation in narrow windows", () => {
+  async function openOverflowing(withClosed = false) {
+    const device = domWindow().happyDOM.settings.device;
+    device.prefersReducedMotion = "no-preference";
+    const seed = seedManySessions();
+    const { server, state, view } = await open(ADA_ID, seed, (fakeState, channelId) => {
+      const openRoots = withClosed ? ["s-1", "s-2", "s-3", "s-4", "s-5"] : ["first", "s-1", "s-2", "s-3", "s-4", "s-5"];
+      const userId = fakeState.me?.user.id ?? "";
+      storeSessionTabs(userId, ORG_ID, channelId, openRoots);
+    });
+    const el = strip();
+    const geo = mockStripGeometry(el, 800);
+    await geo.resizeTo(240);
+    return { el, geo, server, state, view };
+  }
+
+  test("scroll arrows appear when tabs overflow and step to reach the first and last tab", async () => {
+    const { el, geo } = await openOverflowing();
+    const head = document.querySelector(".lab-head") as HTMLElement;
+    const prev = within(head).getByRole("button", { name: "Abas anteriores" }) as HTMLButtonElement;
+    const next = within(head).getByRole("button", { name: "Próximas abas" }) as HTMLButtonElement;
+
+    // Active tab is the last one ("Lançamento"), so narrowing kept it in view at the right end.
+    expect(active()).toBe("Lançamento");
+    expect(el.scrollLeft).toBeGreaterThan(0);
+    expect(prev.disabled).toBe(false);
+    expect(next.disabled).toBe(true);
+
+    // Step left all the way to the first tab.
+    while (!prev.hasAttribute("disabled")) await press(prev);
+    expect(el.scrollLeft).toBe(0);
+    expect(prev.disabled).toBe(true);
+    expect(next.disabled).toBe(false);
+    expect(el.hasAttribute("data-more-start")).toBe(false);
+    expect(el.hasAttribute("data-more-end")).toBe(true);
+
+    // Step right all the way back to the last tab.
+    while (!next.hasAttribute("disabled")) await press(next);
+    expect(el.scrollLeft).toBe(el.scrollWidth - el.clientWidth);
+    expect(next.disabled).toBe(true);
+    expect(prev.disabled).toBe(false);
+
+    // Widening so every tab fits hides both scroll arrows.
+    await geo.resizeTo(900);
+    expect(within(head).queryByRole("button", { name: "Abas anteriores" })).toBeNull();
+    expect(within(head).queryByRole("button", { name: "Próximas abas" })).toBeNull();
+  });
+
+  test("pointer drag scrolls horizontally and suppresses accidental tab clicks, while small presses still select", async () => {
+    const { el, server } = await openOverflowing();
+    // Start from the left end.
+    el.scrollLeft = 0;
+    await act(async () => fireEvent.scroll(el));
+    await settle(2);
+
+    const firstTab = tabs()[0] as HTMLElement;
+    const reopenBefore = server.calls.reopen.length;
+
+    // Drag left by 160px on a tab: scrolls right and does NOT switch tabs on release.
+    await act(async () => {
+      fireEvent.pointerDown(firstTab, { button: 0, pointerId: 1, pointerType: "mouse", clientX: 200 });
+      fireEvent.pointerMove(el, { pointerId: 1, pointerType: "mouse", clientX: 40 });
+    });
+    expect(el.hasAttribute("data-panning")).toBe(true);
+    expect(el.scrollLeft).toBe(160);
+
+    await act(async () => {
+      fireEvent.pointerUp(el, { pointerId: 1, pointerType: "mouse", clientX: 40 });
+      fireEvent.click(firstTab);
+    });
+    await settle(4);
+    expect(el.hasAttribute("data-panning")).toBe(false);
+    expect(server.calls.reopen.length).toBe(reopenBefore);
+    expect(active()).toBe("Lançamento");
+
+    // Touch pointers leave native touch scrolling untouched.
+    await act(async () => {
+      fireEvent.pointerDown(firstTab, { button: 0, pointerId: 2, pointerType: "touch", clientX: 200 });
+      fireEvent.pointerMove(el, { pointerId: 2, pointerType: "touch", clientX: 100 });
+      fireEvent.pointerUp(el, { pointerId: 2, pointerType: "touch", clientX: 100 });
+    });
+    expect(el.scrollLeft).toBe(160);
+
+    // A short press (under 5px slop) still clicks and selects the tab.
+    await act(async () => {
+      fireEvent.pointerDown(firstTab, { button: 0, pointerId: 3, pointerType: "mouse", clientX: 50 });
+      fireEvent.pointerMove(el, { pointerId: 3, pointerType: "mouse", clientX: 52 });
+      fireEvent.pointerUp(el, { pointerId: 3, pointerType: "mouse", clientX: 52 });
+      fireEvent.click(firstTab);
+    });
+    await settle(10);
+    expect(active()).toBe("Planejamento");
+  });
+
+  test("mouse wheel and horizontal trackpad scroll move the strip and leave edge gestures free", async () => {
+    const { el } = await openOverflowing();
+    el.scrollLeft = 0;
+    await act(async () => fireEvent.scroll(el));
+    await settle(2);
+
+    // Vertical mouse wheel down scrolls horizontally right.
+    const down = new WheelEvent("wheel", { deltaY: 120, deltaX: 0, cancelable: true, bubbles: true });
+    await act(async () => {
+      el.dispatchEvent(down);
+    });
+    expect(down.defaultPrevented).toBe(true);
+    expect(el.scrollLeft).toBe(120);
+
+    // Trackpad horizontal swipe scrolls right further.
+    const swipe = new WheelEvent("wheel", { deltaX: 80, deltaY: 4, cancelable: true, bubbles: true });
+    await act(async () => {
+      el.dispatchEvent(swipe);
+    });
+    expect(swipe.defaultPrevented).toBe(true);
+    expect(el.scrollLeft).toBe(200);
+
+    // At scrollLeft 0, scrolling further left is not hijacked.
+    el.scrollLeft = 0;
+    const atStart = new WheelEvent("wheel", { deltaX: -60, deltaY: 0, cancelable: true, bubbles: true });
+    await act(async () => {
+      el.dispatchEvent(atStart);
+    });
+    expect(atStart.defaultPrevented).toBe(false);
+    expect(el.scrollLeft).toBe(0);
+  });
+
+  test("overflow menu lists every open tab with the active one marked and selects hidden tabs", async () => {
+    const { el } = await openOverflowing(false);
+    const head = document.querySelector(".lab-head") as HTMLElement;
+    const trigger = within(head).getByRole("button", { name: "Sessões" });
+
+    await act(async () => fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false }));
+    await settle(6);
+
+    // All 6 open tabs appear, with the active session marked via aria-current.
+    const items = screen().getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent?.trim())).toEqual([
+      "Planejamento",
+      "Design",
+      "Campanha",
+      "Financeiro",
+      "Suporte",
+      "Lançamento",
+    ]);
+    const currentItem = items.find((i) => i.getAttribute("aria-current") === "true");
+    expect(currentItem?.textContent?.trim()).toBe("Lançamento");
+
+    // Pick the first tab from the menu: it becomes active and scrolls into view.
+    await press(items[0] as HTMLElement);
+    expect(active()).toBe("Planejamento");
+    expect(el.scrollLeft).toBe(0);
+  });
+
+  test("overflow menu shows both open tabs and closed sessions when both exist", async () => {
+    await openOverflowing(true);
+    const head = document.querySelector(".lab-head") as HTMLElement;
+    const trigger = within(head).getByRole("button", { name: "Sessões" });
+
+    await act(async () => fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false }));
+    await settle(6);
+
+    const menu = screen().getByRole("menu");
+    expect(menu.textContent).toContain("Abas abertas");
+    expect(menu.textContent).toContain("Outras sessões");
+  });
+
+  test("keyboard navigation moves focus across all tabs and scrolls the focused tab into view", async () => {
+    const { el, geo } = await openOverflowing();
+    // Move to the first tab and verify End jumps focus and scroll all the way to the last tab.
+    await press(tabs()[0] as HTMLElement);
+    expect(active()).toBe("Planejamento");
+    expect(el.scrollLeft).toBe(0);
+    geo.attachTabRects();
+
+    const first = tabs()[0] as HTMLElement;
+    const last = tabs().at(-1) as HTMLElement;
+    first.focus();
+
+    await act(async () => fireEvent.keyDown(first, { key: "End" }));
+    expect(document.activeElement).toBe(last);
+    expect(el.scrollLeft).toBe(el.scrollWidth - el.clientWidth);
+
+    await act(async () => fireEvent.keyDown(last, { key: "Home" }));
+    expect(document.activeElement).toBe(first);
+    expect(el.scrollLeft).toBe(0);
   });
 });

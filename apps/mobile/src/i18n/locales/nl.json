@@ -30,9 +30,9 @@
       "line": "Server: {{host}} ·",
       "change": "Wijzigen",
       "title": "Waar staat je agentes.chat?",
-      "subtitle": "Het adres dat je team in de browser opent.",
+      "subtitle": "Voer alleen de naam vóór .mydoug.app in of het volledige serveradres.",
       "label": "Serveradres",
-      "placeholder": "agentes.jouwteam.ts.net",
+      "placeholder": "studio.mydoug.app",
       "use": "Deze server gebruiken",
       "checking": "Controleren…",
       "scan": "QR-code scannen",
@@ -45,7 +45,7 @@
       "footOn": "Inloggen op {{host}}",
       "footSwitch": "Wijzigen",
       "now": "Nu op {{host}}",
-      "invalid": "Controleer het adres, iets als agentes.jouwteam.ts.net.",
+      "invalid": "Controleer het adres, iets als studio.mydoug.app.",
       "unreachable": "We kunnen {{host}} niet bereiken. Controleer het adres en je verbinding en probeer het opnieuw.",
       "unreachableTailscale": "We kunnen {{host}} niet bereiken. Hij staat op Tailscale: open de Tailscale-app, maak verbinding en probeer het opnieuw. Al verbonden? De computer van de server slaapt misschien, of de app is gesloten.",
       "certificate": "Het certificaat van {{host}} is niet geldig. Neem contact op met wie de server beheert.",
@@ -180,5 +180,78 @@
   },
   "picker": {
     "none": "Niets komt overeen met “{{text}}”."
+  },
+  "appLock": {
+    "title": "App-vergrendeling",
+    "biometric": {
+      "faceId": "Face ID",
+      "touchId": "Touch ID",
+      "face": "Gezichtsherkenning",
+      "fingerprint": "Vingerafdruk",
+      "biometrics": "Biometrie",
+      "devicePasscode": "Toegangscode van apparaat"
+    },
+    "timeout": {
+      "immediate": "Direct",
+      "1m": "Na 1 minuut",
+      "5m": "Na 5 minuten",
+      "15m": "Na 15 minuten",
+      "1h": "Na 1 uur"
+    },
+    "prompt": {
+      "unlock": "DougBot ontgrendelen met {{method}}",
+      "enable": "Bevestig {{method}} om app-vergrendeling in te schakelen",
+      "disable": "Bevestig je identiteit om app-vergrendeling uit te schakelen"
+    },
+    "lock": {
+      "title": "DougBot is vergrendeld",
+      "enterPin": "Voer je 6-cijferige pincode in om door te gaan.",
+      "useBiometric": "Ontgrendel met {{method}} om door te gaan.",
+      "unlockWith": "Ontgrendelen met {{method}}",
+      "biometricFailed": "Verificatie is mislukt. Probeer het opnieuw.",
+      "biometricLockout": "Te veel biometrische pogingen. Gebruik je pincode of de toegangscode van je apparaat.",
+      "biometricUnavailable": "Biometrie is momenteel niet beschikbaar op dit apparaat.",
+      "forgotAction": "Pincode vergeten? Uitloggen",
+      "signOutTitle": "Uitloggen om de vergrendeling te resetten?",
+      "signOutText": "Hiermee log je uit bij alle accounts op deze telefoon en schakel je app-vergrendeling uit."
+    },
+    "pin": {
+      "enteredCount": "{{entered}} van {{total}} cijfers ingevoerd",
+      "backspace": "Cijfer wissen",
+      "wrong": "Onjuiste pincode. Probeer het opnieuw.",
+      "mismatch": "Pincodes komen niet overeen. Probeer het opnieuw.",
+      "lockedOut": "Te veel foute pogingen. Probeer het opnieuw over {{seconds}} s.",
+      "createTitle": "Maak een 6-cijferige pincode",
+      "createSub": "Veilig alleen op deze telefoon opgeslagen.",
+      "enterCurrent": "Voer je huidige pincode in",
+      "enterCurrentSub": "Bevestig je pincode om door te gaan.",
+      "enterNew": "Voer een nieuwe 6-cijferige pincode in",
+      "confirmNew": "Bevestig je pincode",
+      "confirmNewSub": "Voer dezelfde 6 cijfers opnieuw in.",
+      "switchSub": "Stel een pincode in voordat je biometrie uitschakelt."
+    },
+    "settings": {
+      "enable": "DougBot vergrendelen",
+      "enableHint": "Beveiligt deze app lokaal op deze telefoon. Werkt op zowel cloud- als zelf-gehoste servers.",
+      "methodSection": "Ontgrendelmethode",
+      "setPin": "App-pincode instellen",
+      "changePin": "App-pincode wijzigen",
+      "removePin": "App-pincode verwijderen",
+      "methodHintWithPin": "Je 6-cijferige pincode wordt gehasht en alleen opgeslagen in de beveiligde sleutelopslag.",
+      "methodHintDeviceFallback": "Gebruikt de toegangscode van je apparaat als biometrie mislukt.",
+      "autoLockSection": "Automatisch vergrendelen",
+      "autoLock": "Automatisch vergrendelen",
+      "autoLockHint": "Hoe lang na het verlaten van de app deze opnieuw vergrendelt.",
+      "privacySection": "Privacy",
+      "privacyScreen": "Inhoud verbergen in app-kiezer",
+      "privacyScreenHint": "Vervaagt of verbergt DougBot in recente apps en blokkeert screenshots op Android.",
+      "lockNow": "App nu vergrendelen"
+    },
+    "toast": {
+      "enabled": "App-vergrendeling ingeschakeld",
+      "disabled": "App-vergrendeling uitgeschakeld",
+      "pinSaved": "App-pincode opgeslagen",
+      "pinRemoved": "App-pincode verwijderd"
+    }
   }
 }

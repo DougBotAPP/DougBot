@@ -220,6 +220,12 @@
   }
 }
 @container (max-width: 260px) {
+  .tw__fix-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tw__fix-t b {
+    margin-block: 0;
+  }
   .tw__stat:first-child:nth-last-child(4),
   .tw__stat:first-child:nth-last-child(4) ~ .tw__stat {
     flex-basis: 100%;

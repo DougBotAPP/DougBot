@@ -13,7 +13,7 @@ import type {
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { StreamsStore } from "./context";
 
-/** `O Theo só responde a Walter.` per channel: only for me, never stored. */
+/** An agent I mentioned and my roles don't let me call, per channel: only for me, never stored. */
 export interface LiveNotice {
   key: string;
   agentId: string;
@@ -42,7 +42,7 @@ export interface LiveState {
   secrets: Record<string, SecretRequest>;
   /** `memory.updated` cards per channel (live; they aren't in the message list). */
   memory: Record<string, LiveMemoryCard[]>;
-  /** `O Theo só responde a Walter.` per channel: only for me, never stored. */
+  /** An agent I mentioned and my roles don't let me call, per channel: only for me, never stored. */
   notices: Record<string, LiveNotice[]>;
   /** Stopped runs someone continued (`run.continued`, or our own "Continuar"): run id -> the new run's id. */
   continued: Record<string, string | null>;

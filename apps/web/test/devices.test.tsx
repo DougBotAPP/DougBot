@@ -8,7 +8,21 @@ import { ANDROID_SLOW_MS, ANDROID_USB_DRIVERS, IPHONE_RESTART_MS, SETUP_STALL_MS
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, fakeDevicesOf, fakeMachinesOf } from "./fake-api";
 import { notification } from "./fakes/notifications";
-import { ANA, acmeDevices, acmeState, BUILD_PC, IMAC, IPHONE, LIA, MAC, ORG_ID, PIXEL, RUI } from "./fixtures/devices";
+import {
+  ANA,
+  acmeDevices,
+  acmeState,
+  BUILD_PC,
+  IMAC,
+  IPHONE,
+  LIA,
+  MAC,
+  ORG_ID,
+  PIXEL,
+  RUI,
+  SAM,
+  THEO,
+} from "./fixtures/devices";
 import { renderApp, screen, settle, showIn } from "./render";
 
 let home: string | undefined;
@@ -82,6 +96,161 @@ async function open(
 }
 
 describe("Settings › Devices", () => {
+  test("assign all previews the chosen computer, skips agents already there and retries only failures", async () => {
+    const state = acmeState();
+    const first = state.agents[0];
+    if (!first) throw new Error("no agent");
+    state.agents.push(
+      { ...first, id: "third", handle: "rosa", name: "Rosa" },
+      { ...first, id: "hand", handle: "doug", name: "Doug", builtin: "right_hand" },
+    );
+    const api = createFakeApi(state);
+    const machines = fakeMachinesOf.get(api);
+    if (!machines) throw new Error("no machines");
+    machines.setSetup({ state: "ready" });
+    const pairedBy = { id: SAM, name: "Sam" };
+    machines.pair({ id: MAC, name: "MacBook", kind: "connected", pairedBy });
+    machines.pair({ id: BUILD_PC, name: "Servidor", kind: "connected", pairedBy });
+    await api.sandbox.setTarget(ORG_ID, LIA, MAC);
+    await api.sandbox.setTarget(ORG_ID, "third", BUILD_PC);
+    const send = api.sandbox.setTarget;
+    let fail = true;
+    api.sandbox.setTarget = async (orgId, agentId, machineId) => {
+      if (fail && agentId === LIA) throw new Error("offline");
+      return send(orgId, agentId, machineId);
+    };
+    const { services } = await renderApp(`/org/${ORG_ID}/settings/devices`, { api });
+    await settle(8);
+    await showIn(services, "pt-BR");
+    const snapshot = () => (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
+    const preview = async () => {
+      const name = "Atribuir todos os agentes";
+      await click(screen().getByRole("button", { name }));
+      const dialog = screen().getByRole("dialog", { name });
+      const server = within(dialog).getByRole("radio", { name: /Servidor/ });
+      await click(server);
+      expect(server.getAttribute("aria-checked")).toBe("true");
+      return dialog;
+    };
+    snapshot();
+    const dialog = await preview();
+    const form = within(dialog);
+    expect(form.getByRole("status").textContent).toBe("2 para Servidor");
+    expect(form.getByRole("checkbox", { name: /Lia.*MacBook/ }).getAttribute("aria-checked")).toBe("true");
+    expect(form.getByRole("checkbox", { name: /Theo.*Nenhum computador/ }).getAttribute("aria-checked")).toBe("true");
+    expect(dialog.textContent).toContain("conta de IA");
+    expect(dialog.textContent).not.toContain("Rosa");
+    expect(dialog.textContent).not.toContain("Doug");
+    snapshot();
+    await click(form.getByRole("button", { name: "Só sem computador" }));
+    expect(form.getByRole("status").textContent).toBe("1 para Servidor");
+    expect(form.getByRole("checkbox", { name: /Lia/ }).getAttribute("aria-checked")).toBe("false");
+    expect(form.getByRole("checkbox", { name: "Todos" }).getAttribute("aria-checked")).toBe("mixed");
+    expect(dialog.textContent).not.toContain("conta de IA");
+    snapshot();
+    await click(form.getByRole("checkbox", { name: /Theo/ }));
+    expect(form.getByRole("button", { name: "Atribuir" }).hasAttribute("disabled")).toBe(true);
+    await click(form.getByRole("checkbox", { name: "Todos" }));
+    expect(form.getByRole("status").textContent).toBe("2 para Servidor");
+    await click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(calls(state, "sandbox.setTarget")).toHaveLength(2);
+    await click(within(await preview()).getByRole("button", { name: "Atribuir" }));
+    expect(screen().getByText("Não foi possível atribuir: Lia.")).toBeTruthy();
+    expect(
+      calls(state, "sandbox.setTarget")
+        .slice(2)
+        .map((call) => call.args),
+    ).toEqual([[ORG_ID, THEO, BUILD_PC]]);
+    fail = false;
+    await click(screen().getByRole("button", { name: "Tentar de novo" }));
+    const retry = screen().getByRole("dialog", { name: "Atribuir todos os agentes" });
+    expect(within(retry).getByRole("status").textContent).toBe("1 para Servidor");
+    expect(retry.textContent).toContain("Lia");
+    expect(retry.textContent).not.toContain("Theo");
+    await click(within(retry).getByRole("button", { name: "Atribuir" }));
+    expect(
+      calls(state, "sandbox.setTarget")
+        .slice(3)
+        .map((call) => call.args),
+    ).toEqual([[ORG_ID, LIA, BUILD_PC]]);
+    expect(screen().queryByText("Não foi possível atribuir: Lia.")).toBeNull();
+    expect(screen().getByRole("combobox", { name: "Computador de Lia" }).textContent).toContain("Servidor");
+    snapshot();
+  });
+
+  test("a monitored computer requires a new approval and assigns only the new local device to an agent", async () => {
+    servedAt("https://app.agentes.chat/");
+    const state = acmeState();
+    const api = createFakeApi(state);
+    const source = {
+      id: "source-only",
+      name: "Studio",
+      orgName: "Design",
+      orgId: "design",
+      online: true,
+      os: "darwin",
+    };
+    api.machines.accountMachines = async () => [{ ...source, state: "linked" }];
+    const { services } = await renderApp(`/org/${ORG_ID}/settings/devices`, { api });
+    await settle(8);
+    await showIn(services, "en");
+    expect(screen().getByRole("button", { name: "Stop monitoring" })).toBeTruthy();
+    expect(screen().queryByRole("combobox", { name: "Lia's computer" })).toBeNull();
+    await click(screen().getByRole("button", { name: "Use with agents" }));
+    const dialog = screen().getByRole("dialog", { name: "Connect Studio" });
+    expect(dialog.textContent).toContain("Acme");
+    expect(dialog.textContent).toContain("Design");
+    await click(within(dialog).getByRole("button", { name: "I'm on this computer" }));
+    expect(calls(state, "devices.createLink")[0]?.args).toEqual([ORG_ID, "computer"]);
+    expect(within(dialog).getByRole("link", { name: "Open the DougBot app" })).toBeTruthy();
+    expect(dialog.textContent).not.toContain("terminal");
+    expect(calls(state, "sandbox.setTarget")).toHaveLength(0);
+    expect(calls(state, "machines.link")).toHaveLength(0);
+    const request = acmeDevices().requests[0];
+    if (!request) throw new Error("no join request");
+    fakeDevicesOf.get(api)?.setLink({ status: "asking", request: { ...request, name: "Studio" } });
+    await refetch(services);
+    const localId = `m-${request.id}`;
+    fakeMachinesOf.get(api)?.pair({ id: localId, name: "Studio", pairedBy: { id: SAM, name: "Sam" } });
+    await click(screen().getByRole("button", { name: "Let it join" }));
+    await click(screen().getByRole("button", { name: "Choose agents" }));
+    (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
+    await click(screen().getByRole("button", { name: "Assign Lia to Studio" }));
+    expect(calls(state, "sandbox.setTarget").map((call) => call.args)).toEqual([[ORG_ID, LIA, localId]]);
+    expect(screen().queryByRole("button", { name: "Assign Lia to Studio" })).toBeNull();
+    expect(screen().getByRole("button", { name: "Assign Theo to Studio" })).toBeTruthy();
+    (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
+  });
+
+  test("after skipping setup, a Cloud agent can move to a newly paired computer, only after confirmation", async () => {
+    const state = acmeState();
+    const api = createFakeApi(state);
+    const machines = fakeMachinesOf.get(api);
+    if (!machines) throw new Error("no machines");
+    machines.setSetup({ state: "ready" });
+    machines.pair({ id: "workspace", name: "Workspace computer", kind: "managed", pairedBy: null });
+    await api.sandbox.setTarget(ORG_ID, LIA, "workspace");
+    const { services } = await renderApp(`/org/${ORG_ID}/settings/devices`, { api });
+    await settle(8);
+    await showIn(services, "en");
+    expect(screen().queryByRole("combobox", { name: "Lia's computer" })).toBeNull();
+    machines.pair({ id: MAC, name: "MacBook", kind: "connected", pairedBy: { id: SAM, name: "Sam" } });
+    await refetch(services);
+    const pick = () => screen().getByRole("combobox", { name: "Lia's computer" });
+    expect(pick().textContent).toContain("Workspace computer");
+    const change = async () => {
+      pick().focus();
+      await act(async () => fireEvent.keyDown(pick(), { key: "Enter" }));
+      await click(screen().getByRole("option", { name: /^MacBook/ }));
+      return screen().getByRole("dialog", { name: "Move Lia to MacBook?" });
+    };
+    await click(within(await change()).getByRole("button", { name: "Cancel" }));
+    expect(calls(state, "sandbox.setTarget")).toHaveLength(1);
+    await click(within(await change()).getByRole("button", { name: "Move" }));
+    expect(calls(state, "sandbox.setTarget")[1]?.args).toEqual([ORG_ID, LIA, MAC]);
+    expect(pick().textContent).toContain("MacBook");
+  });
+
   test("old Computers links land on Devices, and so does the desktop app's ?open=devices", async () => {
     const { router } = await open(`/org/${ORG_ID}/settings/computers`);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices`);

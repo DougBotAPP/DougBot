@@ -210,6 +210,38 @@ describe("Entrar (e-mail primeiro)", () => {
     expect(calls[0]).toEqual({ method: "signInSocial", args: ["github", "/"] });
   });
 
+  for (const reset of [false, true]) {
+    test(`Google-only account on a local fallback goes to recovery, email delivery: ${reset}`, async () => {
+      const state = seedState({
+        me: null,
+        authConfig: {
+          composeService: "dougbot",
+          googleRelay: false,
+          socialProviders: { google: false, github: false },
+        },
+      });
+      const { api } = authApi({ ...ACCOUNT, password: false, providers: ["google"] }, { state, reset });
+      const { auth, calls } = createFakeAuth();
+      await renderApp("/login", { api, auth });
+      await type("E-mail", "marina@acme.com.br");
+      await press(/^Continuar(?! com)/);
+      expect(screen().queryByRole("button", { name: /Continuar com Google/ })).toBeNull();
+      expect(calls).toEqual([]);
+      if (reset) {
+        expect(heading()).toBe("Te mando um link para criar outra senha.");
+        await press(/^Enviar link/);
+        expect(calls[0]?.method).toBe("requestPasswordReset");
+      } else {
+        expect(heading()).toBe("Este servidor não manda e-mail.");
+        expect(document.querySelector(".machine-command__code")?.textContent).toBe(
+          "docker compose run --rm dougbot password-link marina@acme.com.br",
+        );
+        await press("Voltar para a senha");
+        expect(screen().getByLabelText("E-mail")).toBeTruthy();
+      }
+    });
+  }
+
   test("the way used last is marked on its button's corner: a provider's, or the e-mail's Continuar", async () => {
     rememberSignIn("github");
     try {

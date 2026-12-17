@@ -151,6 +151,7 @@ function OneApprovalAsk({
   tail,
   summary = false,
   headless = false,
+  oneTime = false,
 }: {
   approval: Approval;
   agent: Agent | undefined;
@@ -163,6 +164,7 @@ function OneApprovalAsk({
   summary?: boolean;
   /** Inside the conversation card's "Ver antes": the dialog's title says what it is, so no header. */
   headless?: boolean;
+  oneTime?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -305,14 +307,14 @@ function OneApprovalAsk({
             <Button size="sm" onClick={() => setMode("refuse")}>
               {t("approval.refuse")}
             </Button>
-            <ApproveAlways approval={approval} agent={agent} />
+            {!oneTime && <ApproveAlways approval={approval} agent={agent} />}
           </>
         )
       }
       // No countdown (ADR 0273): when it runs out shows in its details and on the card once it has.
       end={tail}
       under={
-        !refusing && agent && changesWhenAsks(agent, approval) ? (
+        !oneTime && !refusing && agent && changesWhenAsks(agent, approval) ? (
           <WhenAsksLink approval={approval} agent={agent} />
         ) : undefined
       }

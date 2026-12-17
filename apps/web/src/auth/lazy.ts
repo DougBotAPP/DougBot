@@ -21,6 +21,7 @@ const METHODS: Record<keyof AuthClient, true> = {
   desktopRedeem: true,
   signInOneTime: true,
   ownerClaim: true,
+  ownerGoogle: true,
 };
 
 /** An `AuthClient` whose code (Better Auth's client) loads on its first call, off the page's first paint. */

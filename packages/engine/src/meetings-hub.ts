@@ -3,6 +3,7 @@ import {
   cleanOutside,
   MEETING_TERMINAL_STATES,
   type MeetingPlatform,
+  type MeetingSessionPlatform,
   type MeetingSessionState,
 } from "@dougbot/adapters";
 import {
@@ -50,6 +51,7 @@ import {
   extractMeetingUrls,
   type MeetingDeps,
   type MeetingSessionView,
+  meetingBotAvailable,
   type ParsedMeetingUrl,
   parseMeetingUrl,
   startMeetingSession,
@@ -1189,7 +1191,7 @@ export async function listUpcomingMeetings(
     meetings: rows.map((r) => eventView(r, rules, self, sessionOf(r))),
     connections: views,
     rules,
-    bridgeAvailable: Boolean(deps.meetings?.bridge),
+    bridgeAvailable: deps.meetings ? await meetingBotAvailable(deps.meetings, orgId) : false,
     syncedAt:
       (
         syncedAt ?? (lastSyncs.has(`${orgId}:${userId}`) ? new Date(lastSyncs.get(`${orgId}:${userId}`)!) : null)
@@ -1603,7 +1605,8 @@ const AUTO_JOIN_SCAN_MAX = 2_000;
  * `limit` of them, and other people's manual meetings never hide one set to join (docs/adr/doug-0127-meetings-hub.md).
  */
 export async function autoJoinDueMeetings(deps: MeetingHubDeps, options: { limit?: number } = {}): Promise<number> {
-  if (!deps.meetings?.bridge) return 0;
+  const bridge = deps.meetings?.bridge;
+  if (!bridge || (bridge.relay?.alone && !(await bridge.relay.offered()))) return 0;
   const at = nowOf(deps);
   const limit = Math.min(Math.max(options.limit ?? 20, 1), 100);
   const t = schema.meetingScheduledEvents;
@@ -1996,7 +1999,7 @@ export function createMeetingHubToolSource(deps: MeetingHubDeps | null): ToolSou
 export interface MeetingLibraryItem {
   id: string;
   title: string;
-  platform: MeetingPlatform;
+  platform: MeetingSessionPlatform;
   urlLabel: string;
   status: MeetingSessionState;
   failureReason: string | null;
@@ -2018,7 +2021,7 @@ export async function listMeetingLibrary(
   deps: Pick<MeetingHubDeps, "db">,
   userId: string,
   orgId: string,
-  options: { q?: string; platform?: MeetingPlatform; limit?: number } = {},
+  options: { q?: string; platform?: MeetingSessionPlatform; limit?: number } = {},
 ): Promise<{ sessions: MeetingLibraryItem[]; totals: { meetings: number; minutes: number } }> {
   await requireMember(deps.db, userId, orgId);
   const channels = await userVisibleChannels(deps.db, orgId, userId, { archived: true });
@@ -2053,7 +2056,7 @@ export async function listMeetingLibrary(
     sessions: rows.map(({ row, segmentCount }) => ({
       id: row.id,
       title: row.title,
-      platform: row.platform as MeetingPlatform,
+      platform: row.platform as MeetingSessionPlatform,
       urlLabel: row.urlLabel,
       status: row.status as MeetingSessionState,
       failureReason: row.failureReason,

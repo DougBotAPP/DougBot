@@ -11,6 +11,7 @@ import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { AppLockOverlay, AppLockProvider, useAppLock } from "@/features/app-lock";
 import { Entering } from "@/features/auth/Entering";
 import { forgetInvite, loadPendingInvite, waitingAsk } from "@/features/auth/invite";
 import { resumesAsk } from "@/features/auth/invite-steps";
@@ -91,7 +92,9 @@ function Gate() {
     void SystemUI.setBackgroundColorAsync(colors.bg).catch(() => {});
   }, [colors.bg]);
   const navigationTheme = useNavigationTheme();
-  const signedIn = session.signedIn;
+  const pathname = usePathname();
+  const choosing = session.choosingServer && ["/sign-in", "/server", "/scan"].includes(pathname);
+  const signedIn = session.signedIn && !choosing;
   const inApp = signedIn || session.pending;
   // The server down or out of reach (a self-hosted one, often): the splash stays and says so, never the first run.
   const down = useServerDown(signedIn && !session.pending);
@@ -111,7 +114,6 @@ function Gate() {
   // A workspace being deleted opens as ever, read-only, under its notice (ADR 0088 §7): only a suspension covers it.
   const suspended = ready && signedIn && org.state ? suspendedOf(org.state.orgs, org.state.orgId) : null;
   // Apagar conta opened from that screen goes over it: the screen steps aside while it is open.
-  const pathname = usePathname();
   // Every screen the person opens, as its route's pattern: what a report (or the file a crashed build leaves) is read
   // beside when its stack says nothing (ADR 0104, addendum of 2026-11-29; `lib/breadcrumbs.ts`).
   useEffect(() => recordScreen(pathname), [pathname]);
@@ -181,7 +183,7 @@ function Gate() {
   );
   if (firstRun !== firstRunBefore) setFirstRunBefore(firstRun);
   const suspendedShown = suspended !== null && !deletingAccount;
-  const covered = suspendedShown || down !== null || (firstRun && fresh) || !!accountDeletion;
+  const baseCovered = suspendedShown || down !== null || (firstRun && fresh) || !!accountDeletion;
 
   // A button outside the app pressed (the Action Button, Siri): the splash leaves at once for it.
   const pressWaiting = usePressWaiting();
@@ -197,8 +199,96 @@ function Gate() {
   return (
     // The native bars (headers, back button tint, interface style) read React Navigation's theme: ours.
     <NavigationThemeProvider value={navigationTheme}>
+      <AppLockProvider signedIn={signedIn} ready={ready && !launching}>
+        <GateContent
+          launching={launching}
+          down={down}
+          scheme={scheme}
+          colorsBg={colors.bg}
+          appViewRef={appViewRef}
+          baseCovered={baseCovered}
+          inApp={inApp}
+          firstRun={firstRun}
+          onInvite={onInvite}
+          fresh={fresh}
+          orgName={org.state?.org?.name ?? null}
+          entering={entering}
+          orgState={org.state}
+          suspended={suspended}
+          suspendedShown={suspendedShown}
+          accountDeletionDueAt={accountDeletion?.dueAt ?? null}
+          ready={ready}
+          fontsReady={fontsReady}
+          hideNative={hideNative}
+          launched={launched}
+          signedIn={signedIn}
+          launchPhase={launchPhase}
+          hasUpdateHero={hasUpdateHero}
+          pressWaiting={pressWaiting}
+        />
+      </AppLockProvider>
+    </NavigationThemeProvider>
+  );
+}
+
+function GateContent({
+  launching,
+  down,
+  scheme,
+  colorsBg,
+  appViewRef,
+  baseCovered,
+  inApp,
+  firstRun,
+  onInvite,
+  fresh,
+  orgName,
+  entering,
+  orgState,
+  suspended,
+  suspendedShown,
+  accountDeletionDueAt,
+  ready,
+  fontsReady,
+  hideNative,
+  launched,
+  signedIn,
+  launchPhase,
+  hasUpdateHero,
+  pressWaiting,
+}: {
+  launching: boolean;
+  down: ReturnType<typeof useServerDown>;
+  scheme: "light" | "dark";
+  colorsBg: string;
+  appViewRef: React.RefObject<ComponentRef<typeof View> | null>;
+  baseCovered: boolean;
+  inApp: boolean;
+  firstRun: boolean;
+  onInvite: boolean;
+  fresh: boolean;
+  orgName: string | null;
+  entering: boolean;
+  orgState: ReturnType<typeof useOrgGate>["state"];
+  suspended: Parameters<typeof SuspendedWorkspace>[0]["suspended"] | null;
+  suspendedShown: boolean;
+  accountDeletionDueAt: string | null;
+  ready: boolean;
+  fontsReady: boolean;
+  hideNative: () => void;
+  launched: () => void;
+  signedIn: boolean;
+  launchPhase: ReturnType<typeof launchPhaseOf>;
+  hasUpdateHero: boolean;
+  pressWaiting: boolean;
+}) {
+  const appLock = useAppLock();
+  const covered = baseCovered || appLock.locked || appLock.privacyCurtain;
+
+  return (
+    <>
       <StatusBar style={launching && down === null ? "dark" : scheme === "dark" ? "light" : "dark"} animated />
-      {/* Under the suspended screen or the waiting splash the app stays mounted, out of screen readers' reach. */}
+      {/* Under the suspended screen, app lock or waiting splash the app stays mounted, out of screen readers' reach. */}
       <View
         ref={appViewRef}
         collapsable={false}
@@ -206,7 +296,7 @@ function Gate() {
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
       >
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colorsBg } }}>
           <Stack.Protected guard={inApp} redirectTo="/sign-in">
             <Stack.Screen name="(app)" />
           </Stack.Protected>
@@ -219,15 +309,14 @@ function Gate() {
           invitation is accepted instead). */}
       {firstRun ? (
         <View style={onInvite ? { display: "none" } : StyleSheet.absoluteFill}>
-          <OnboardingFlow
-            another={fresh ? (org.state?.org?.name ?? null) : null}
-            onLeave={fresh ? newWorkspaceDone : undefined}
-          />
+          <OnboardingFlow another={fresh ? orgName : null} onLeave={fresh ? newWorkspaceDone : undefined} />
         </View>
       ) : null}
-      {entering ? <Entering org={org.state?.org?.name ?? null} /> : null}
-      {org.state && suspended && suspendedShown ? <SuspendedWorkspace state={org.state} suspended={suspended} /> : null}
-      {accountDeletion ? <DeletingAccount dueAt={accountDeletion.dueAt} /> : null}
+      {entering ? <Entering org={orgName} /> : null}
+      {orgState && suspended && suspendedShown ? <SuspendedWorkspace state={orgState} suspended={suspended} /> : null}
+      {accountDeletionDueAt ? <DeletingAccount dueAt={accountDeletionDueAt} /> : null}
+      {/* App lock gate and app-switcher privacy curtain sit above every screen and right beneath LaunchSplash. */}
+      <AppLockOverlay />
       {launching ? (
         <LaunchSplash
           ready={ready}
@@ -244,7 +333,7 @@ function Gate() {
           hurry={pressWaiting}
         />
       ) : null}
-    </NavigationThemeProvider>
+    </>
   );
 }
 

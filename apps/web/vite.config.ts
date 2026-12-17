@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import babel from "@rolldown/plugin-babel";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
@@ -41,7 +43,11 @@ export default defineConfig({
   ],
   // One copy of Yjs: it checks its own types with instanceof (live files, ADR 0196).
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // Vite rewrites import.meta.resolve to a virtual module that Bun cannot load in the image.
+      "print-ocr-core": dirname(createRequire(import.meta.url).resolve("tesseract-wasm")),
+    },
     dedupe: ["yjs", "lib0", "y-protocols", "prosemirror-model", "prosemirror-state", "prosemirror-view"],
   },
   server: {
@@ -65,6 +71,8 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         screen: fileURLToPath(new URL("./screen.html", import.meta.url)),
+        // A published app's outer page (docs/adr/doug-0191-published-apps.md): like the screen's, never the web app.
+        "app-shell": fileURLToPath(new URL("./app-shell.html", import.meta.url)),
       },
       output: {
         codeSplitting: {
@@ -95,15 +103,26 @@ export default defineConfig({
               priority: 22,
             },
             {
+              // The apps' bridge, shared by `/app-shell.html` (doug-0191) and the web app's own frame for an app: apart, so
+              // a visitor with no account loads nothing of the workspace.
+              name: "app-shell-shared",
+              includeDependenciesRecursively: false,
+              test: (id) =>
+                /packages[\\/]client[\\/]src[\\/]lib[\\/](?:isolated-page|local-app-(?:host|libs|page|shell))\.ts(?:\?|$)/.test(
+                  id,
+                ),
+              priority: 22,
+            },
+            {
               // Collapse remaining static entry shards ($initial) of `index.html`, their stylesheets included, into one chunk
-              // BEFORE non-initial groups. Exclude virtual helpers (`\0…`) and `/screen.html`'s graph so `screen.html` never
+              // BEFORE non-initial groups. Exclude virtual helpers (`\0…`) and the small pages' graphs so `screen.html` and `app-shell.html` never
               // imports `main.tsx`. The pages and `main.tsx` stay in their entry chunks: an entry chunk left with nothing
               // but stylesheets is deleted by Vite as pure CSS, and index.html then ships with no script and no stylesheet.
               name: "app-initial",
               tags: ["$initial"],
               includeDependenciesRecursively: false,
               test: (id) =>
-                !/^\0|apps[\\/]web[\\/](?:(?:index|screen)\.html|src[\\/]main\.tsx(?:\?|$)|src[\\/]screen[\\/]|src[\\/]lib[\\/]canvas|src[\\/]components[\\/]desktop[\\/](?:link|paste))|packages[\\/]client[\\/]src[\\/](?:desktop[\\/]|realtime[\\/]socket-url|lib[\\/]seat\b)/.test(
+                !/^\0|apps[\\/]web[\\/](?:(?:index|screen|app-shell)\.html|src[\\/]main\.tsx(?:\?|$)|src[\\/](?:screen|app-shell)[\\/]|src[\\/]lib[\\/]canvas|src[\\/]components[\\/]desktop[\\/](?:link|paste))|packages[\\/]client[\\/]src[\\/](?:desktop[\\/]|realtime[\\/]socket-url|lib[\\/](?:seat\b|isolated-page|local-app-))/.test(
                   id,
                 ),
               priority: 15,

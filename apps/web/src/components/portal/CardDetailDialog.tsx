@@ -20,6 +20,7 @@ import {
   portalArticleIsLong,
   portalCardApprovalReadiness,
   portalCardInApproval,
+  portalCardText,
   portalChecks,
   portalClientName,
   portalDayOf,
@@ -53,11 +54,13 @@ import {
   TimeSelect,
   useAutoGrow,
 } from "@dougbot/ui";
+import { readCardSheet } from "@dougbot/ui/blocks/card-sheet";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LinkPill } from "@/chat/LinkPill";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
+import { CardSheet } from "@/components/blocks/CardSheet";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
@@ -306,6 +309,7 @@ function Detail({
           <Locked when={!changes}>
             <Description
               text={card.description}
+              members={card.members}
               changes={changes}
               onSave={(description) => patch({ description })}
               onWriting={onWriting}
@@ -716,24 +720,30 @@ const ROWS_WRITING = 10;
  * The card's description. Read, it is an article: the app's own formatting (headings, bold, lists, rules, line
  * breaks as written), every address a link, a long one folded with "Show more" under it. "Edit" makes it a field
  * with a formatting bar that writes the marks for the person; "Save" keeps it, "Cancel" and Esc leave it as it was.
+ * Work that came from the conversation (a script, slides, a caption) is drawn as the conversation drew it, and there
+ * only "Edit" opens the words: a press on them is for copying and for the pieces' own buttons.
  */
 function Description({
   text,
+  members,
   changes,
   onSave,
   onWriting,
 }: {
   text: string;
+  /** Who is on the card: the first agent's colour marks its pieces. */
+  members: readonly string[];
   changes: boolean;
   onSave: (text: string) => void;
   onWriting: (writing: boolean) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const select = useRef<[number, number] | null>(null);
   const article = portalArticle(text);
+  const sheet = useMemo(() => readCardSheet(portalCardText(text), i18n.language), [text, i18n.language]);
   const long = portalArticleIsLong(article);
   useAutoGrow(field, draft ?? "", draft !== null);
   useLayoutEffect(() => {
@@ -870,12 +880,13 @@ function Description({
           <div
             className="portal-article__text"
             data-folded={(long && !open) || undefined}
-            data-editable={changes || undefined}
+            data-sheet={sheet ? true : undefined}
+            data-editable={(changes && !sheet) || undefined}
             onClick={(e) => {
-              if (changes && !(e.target as Element).closest("a, button")) start();
+              if (changes && !sheet && !(e.target as Element).closest("a, button")) start();
             }}
           >
-            <Markdown source={article} variant="message" />
+            {sheet ? <CardSheet pieces={sheet} members={members} /> : <Markdown source={article} variant="message" />}
           </div>
           {long && (
             <Button

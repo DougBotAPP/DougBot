@@ -543,6 +543,24 @@ export class RealtimeConnection {
     return this.socket !== null && this.socket.readyState === OPEN;
   }
 
+  /**
+   * Reconnects right away when waiting in a backoff timer (e.g. right after a server update brings the container back
+   * online), or checks whether an apparently open socket is still alive across a restart.
+   */
+  reconnectNow() {
+    if (this.stopped) return;
+    if (this.status === "reconnecting") {
+      if (this.retryTimer !== null) {
+        this.timers.clearTimeout(this.retryTimer);
+        this.retryTimer = null;
+      }
+      this.attempt = 0;
+      this.open();
+      return;
+    }
+    if (this.isOpen) this.checkAlive();
+  }
+
   onError(listener: (code: string, channelId?: string) => void) {
     this.errorListeners.add(listener);
     return () => {

@@ -1,3 +1,4 @@
+import { probeSecondBrain } from "@dougbot/engine";
 import type { Edition } from "@dougbot/modules";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 
@@ -6,6 +7,9 @@ const HealthResponse = z
     status: z.enum(["ok", "degraded", "draining"]),
     version: z.string().openapi({ example: "0.1.0" }),
     edition: z.enum(["selfhost", "cloud"]),
+    secondBrain: z.enum(["qmd", "portable", "unavailable"]).openapi({
+      description: "Synthetic memory ranking check in this process. No workspace data or model calls.",
+    }),
     database: z.enum(["ok", "unreachable"]),
     modules: z.array(z.string()).openapi({ description: "Extra modules loaded by this edition." }),
     restart: z.enum(["waiting", "ready"]).optional().openapi({
@@ -42,6 +46,15 @@ export interface HealthDeps {
   restart?: () => "waiting" | "ready" | null;
 }
 
+// Readiness remains independent of optional search acceleration. Cache only the synthetic
+// verdict so repeated public health requests do not create an SQLite database per request.
+let recall: { at: number; mode: ReturnType<typeof probeSecondBrain> } | undefined;
+function memoryHealth() {
+  const now = performance.now();
+  if (!recall || now - recall.at >= 60_000) recall = { at: now, mode: probeSecondBrain() };
+  return recall.mode;
+}
+
 async function healthOf(deps: HealthDeps) {
   const database = await deps
     .pingDatabase()
@@ -52,6 +65,7 @@ async function healthOf(deps: HealthDeps) {
   return {
     status: draining ? ("draining" as const) : database === "ok" ? ("ok" as const) : ("degraded" as const),
     version: deps.version,
+    secondBrain: memoryHealth(),
     edition: deps.edition,
     database,
     modules: deps.modules,

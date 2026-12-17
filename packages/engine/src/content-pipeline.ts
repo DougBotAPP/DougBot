@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ApprovalPortal, PortalCard, PortalList, PubSub, VideoCopies } from "@dougbot/adapters";
 import { and, desc, eq, gte, isNull, ne, or, schema, sql } from "@dougbot/db";
+import { sheetPlain, sheetTag } from "@dougbot/ui/blocks/card-sheet";
 import {
   type BlockSpec,
   buildPipelineSteps,
@@ -45,17 +46,30 @@ import {
   writeBlockPipeline,
 } from "./block-state";
 import { requireChannelAccess } from "./channels";
+import { openDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { type Judge, type JudgeAnswer, type JudgeQuestion, judgeNameFor } from "./judge";
 import { postPersonMessage } from "./messages";
-import { can, type Membership } from "./organizations";
+import { can, listMembers, type Membership } from "./organizations";
 import { findConversationPortalCards } from "./portal-card-links";
 import { cardDayRefusal, realDay } from "./portal-list-weeks";
 import { personLocale } from "./requester";
 import { isRightHand } from "./right-hand";
 import { closedRefusal } from "./standing";
 
-const { agents, artifacts, artifactVersions, blockStates, issues, messages, portalClients, users } = schema;
+const {
+  agents,
+  artifacts,
+  artifactVersions,
+  blockStates,
+  channelMembers,
+  issues,
+  messages,
+  organizationMembers,
+  orgRoles,
+  portalClients,
+  users,
+} = schema;
 
 /**
  * A content block's next step (docs/adr/doug-0152-jev-content-pipeline.md): what a person's approval of a carousel, a
@@ -77,14 +91,18 @@ const EXECUTIONS_KEPT = 12;
 /** Clients whose lists one plan reads, and how many at once. */
 const CLIENTS_READ = 60;
 const LISTS_AT_ONCE = 6;
-/** Cards offered to pick from. */
-const EXISTING_CARDS = 40;
+/** Cards offered to pick from: enough for the active client plus other clients when switched. */
+const EXISTING_CARDS = 60;
+const PREFERRED_EXISTING_CARDS = 40;
+/** Runner-up matching producers offered as quick one-press choices beside the primary recommendation. */
+const ALTERNATIVE_PRODUCERS = 2;
 /** Drive files of the conversation offered to put on a card. */
 const RECENT_FILES = 20;
 /** Cards one batch makes. */
 const BATCH_CARDS = 20;
 /** The same ids the portal mints (`c-…`, `l-…`) or its own portal's UUIDs. */
 const PORTAL_ID = /^(?:[a-z]-[0-9a-f]{6,32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const UUID_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type BlockPipelineContentKind = ContentKind;
 export type BlockPipelineStage = PipelineStage;
@@ -114,13 +132,22 @@ export interface BlockPipelineListOption {
 
 export interface BlockPipelineAgentOption {
   id: string;
+  kind?: "agent" | "person";
   name: string;
   handle: string;
   role: string;
   line: string;
   houseTemplate: string | null;
   look: { color: string; eyes: string; accessory: string } | null;
+  avatarUrl?: string | null;
   suggestedReason?: string | null;
+}
+
+export interface BlockPipelineAlternativeAgent {
+  id: string;
+  kind: "agent" | "person";
+  name: string;
+  handle: string;
 }
 
 export interface BlockPipelineFileOption {
@@ -163,6 +190,7 @@ export interface BlockPipelineRecommendation {
   ctaLabel: string;
   secondaryAction: BlockPipelineAction | null;
   secondaryLabel: string | null;
+  alternativeAgents?: BlockPipelineAlternativeAgent[];
   source: BlockPipelineSource;
   confidence: number;
   latencyMs: number;
@@ -286,6 +314,19 @@ const AGENT_COLUMNS = {
   builtin: agents.builtin,
 };
 
+/** A producer the work can be handed to: an agent the person may talk to, or a member of the workspace. */
+interface Producer {
+  id: string;
+  kind: "agent" | "person";
+  name: string;
+  handle: string;
+  role: string;
+  line: string;
+  houseTemplate: string | null;
+  look: { color: string; eyes: string; accessory: string } | null;
+  avatarUrl: string | null;
+}
+
 /** Everything a block's next step is decided from, read once per request. */
 interface PipelineContext {
   artifactId: string;
@@ -307,6 +348,7 @@ interface PipelineContext {
   classified: ContentClassification;
   compiled: CompiledPortalCardContent;
   eligibleAgents: AgentRow[];
+  producers: Producer[];
   portalActive: boolean;
   /** The portal as this person sees it (no finance unless an administrator); null: none here. */
   portal: ApprovalPortal | null;
@@ -386,23 +428,92 @@ const SPECIALISTS: Partial<Record<ContentKind | "review", { templates: string[];
   review: { templates: ["social-media", "max"], words: /social|atendim|cliente|account|comunic/ },
 };
 
-/** The agent best fitted to produce this kind of content, never the block's own author while another one fits. */
-function matchSpecialist(kind: ContentKind | "review", candidates: AgentRow[], creator: AgentRow | null) {
+interface AssignmentStats {
+  sameClientAndType: number;
+  sameType: number;
+  sameClient: number;
+}
+
+interface RankedProducer {
+  producer: Producer;
+  score: number;
+  stats: AssignmentStats;
+}
+
+/** How many Gestão cards each producer leads for this client and post type. */
+function assignmentHistory(cards: readonly PortalCard[], clientSlug: string | null, portalType: PortalType) {
+  const map = new Map<string, AssignmentStats>();
+  for (const card of cards) {
+    if (card.material || card.finance || card.members.length === 0) continue;
+    const lead = card.members[0];
+    if (!lead) continue;
+    const cur = map.get(lead) ?? { sameClientAndType: 0, sameType: 0, sameClient: 0 };
+    const matchClient = !!clientSlug && card.client === clientSlug;
+    const matchType = card.type === portalType;
+    if (matchType) {
+      cur.sameType += 1;
+      if (matchClient) cur.sameClientAndType += 1;
+    }
+    if (matchClient) cur.sameClient += 1;
+    map.set(lead, cur);
+  }
+  return map;
+}
+
+/**
+ * Whether a producer's words say they do this work. An agent is often named after it ("editor-de-video"); a person's
+ * name never counts ("Duarte" is no designer), and their role does from the start of a word.
+ */
+function fitsWords(rule: RegExp, producer: Producer): boolean {
+  if (producer.kind === "agent")
+    return rule.test(plain(`${producer.handle} ${producer.name} ${producer.role} ${producer.line}`));
+  return new RegExp(`(?:^|[^a-z0-9])(?:${rule.source})`).test(plain(`${producer.role} ${producer.line}`));
+}
+
+/**
+ * Producers best fitted for this kind of content, ranked by real Gestão assignment history (same client and post
+ * type first, then same post type across clients), house template, and handle/name/role words. Never puts the
+ * block's own author first while another producer fits.
+ */
+function rankSpecialists(
+  kind: ContentKind | "review",
+  candidates: readonly Producer[],
+  creator: AgentRow | null,
+  history: ReadonlyMap<string, AssignmentStats>,
+): RankedProducer[] {
   const rule = SPECIALISTS[kind];
-  if (!rule || candidates.length === 0) return null;
+  if (!rule || candidates.length === 0) return [];
   const scored = candidates
-    .map((agent) => {
-      const template = (agent.houseTemplate ?? "").toLowerCase();
-      const handle = agent.handle.toLowerCase();
-      const rank = rule.templates.findIndex((t) => t === template || t === handle);
-      const words = plain(`${agent.handle} ${agent.name} ${agent.role} ${agent.statusText ?? ""}`);
-      const score = rank >= 0 ? 10 - rank : rule.words.test(words) ? 1 : 0;
-      return { agent, score };
+    .map((producer, index) => {
+      const stats = history.get(producer.id) ?? { sameClientAndType: 0, sameType: 0, sameClient: 0 };
+      const template = (producer.houseTemplate ?? "").toLowerCase();
+      const handle = producer.handle.toLowerCase();
+      const rank = producer.kind === "agent" ? rule.templates.findIndex((t) => t === template || t === handle) : -1;
+      const templateScore = rank >= 0 ? 10 - rank : 0;
+      const wordScore = fitsWords(rule.words, producer) ? 5 : 0;
+      const otherClientType = Math.max(0, stats.sameType - stats.sameClientAndType);
+      const historyTypeScore = Math.min(stats.sameClientAndType, 10) * 8 + Math.min(otherClientType, 10) * 3;
+      const base = templateScore + wordScore + historyTypeScore;
+      const clientTie = base > 0 ? Math.min(stats.sameClient, 5) * 0.5 : 0;
+      return {
+        producer,
+        score: base + clientTie,
+        stats,
+        isCreator: producer.kind === "agent" && producer.id === creator?.id,
+        index,
+      };
     })
     .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score);
-  const other = scored.find((s) => s.agent.id !== creator?.id);
-  return (other ?? scored[0])?.agent ?? null;
+    .sort(
+      (a, b) =>
+        Number(a.isCreator) - Number(b.isCreator) ||
+        b.score - a.score ||
+        b.stats.sameClientAndType - a.stats.sameClientAndType ||
+        b.stats.sameType - a.stats.sameType ||
+        Number(a.producer.kind === "person") - Number(b.producer.kind === "person") ||
+        a.index - b.index,
+    );
+  return scored.map(({ producer, score, stats }) => ({ producer, score, stats }));
 }
 
 /** The client a block is for: the account it names, its conversation, its title or tags; the only one when one. */
@@ -457,8 +568,21 @@ function sortLists(lists: BlockPipelineListOption[], today: string) {
     .map((x) => x.l);
 }
 
-const agentOption = (agent: AgentRow): BlockPipelineAgentOption => ({
+const producerOption = (producer: Producer): BlockPipelineAgentOption => ({
+  id: producer.id,
+  kind: producer.kind,
+  name: producer.name,
+  handle: producer.handle,
+  role: producer.role,
+  line: producer.line,
+  houseTemplate: producer.houseTemplate,
+  look: producer.look,
+  ...(producer.avatarUrl ? { avatarUrl: producer.avatarUrl } : {}),
+});
+
+const agentToProducer = (agent: AgentRow): Producer => ({
   id: agent.id,
+  kind: "agent",
   name: agent.name,
   handle: agent.handle,
   role: agent.role,
@@ -471,6 +595,7 @@ const agentOption = (agent: AgentRow): BlockPipelineAgentOption => ({
         accessory: agent.appearance.accessory ?? "",
       }
     : null,
+  avatarUrl: null,
 });
 
 /** A card as the panel shows it, with its list's name and its task. */
@@ -563,6 +688,7 @@ async function loadContext(
     classified,
     compiled,
     eligibleAgents: [],
+    producers: [],
     portalActive: false,
     portal: null,
     rawPortal: deps.portal ?? null,
@@ -577,13 +703,37 @@ async function loadContext(
   };
   if (!classified.applicable) return base;
 
-  const rows = (await deps.db
-    .select(AGENT_COLUMNS)
-    .from(agents)
-    .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt), isNull(agents.archivedAt)))) as AgentRow[];
+  const [rows, members, roles] = await Promise.all([
+    deps.db
+      .select(AGENT_COLUMNS)
+      .from(agents)
+      .where(and(eq(agents.orgId, orgId), isNull(agents.deletedAt), isNull(agents.archivedAt))) as Promise<AgentRow[]>,
+    listMembers(deps.db, orgId).catch(() => []),
+    deps.db
+      .select({ id: orgRoles.id, name: orgRoles.name, kind: orgRoles.kind })
+      .from(orgRoles)
+      .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.kind, "custom")))
+      .catch(() => []),
+  ]);
   const speaker = speakerOf(membership);
   base.eligibleAgents = rows.filter((agent) => !isRightHand(agent) && canTalkTo(agent, userId, speaker));
   if (a.createdBy.type === "agent") base.creatorAgent = rows.find((agent) => agent.id === a.createdBy.id) ?? null;
+  const roleById = new Map(roles.map((r) => [r.id, r.name]));
+  const personProducers: Producer[] = members.map((m) => ({
+    id: m.userId,
+    kind: "person",
+    name: m.name,
+    handle: m.handle,
+    role: m.roleIds
+      .map((id) => roleById.get(id))
+      .filter((n): n is string => !!n)
+      .join(" · "),
+    line: m.statusText ?? "",
+    houseTemplate: null,
+    look: null,
+    avatarUrl: m.avatarUrl ?? (m.image?.startsWith("http") ? m.image : null),
+  }));
+  base.producers = [...base.eligibleAgents.map(agentToProducer), ...personProducers];
 
   base.portalActive = Boolean(deps.portal && (await portalHere(deps.db, orgId)));
   if (base.portalActive && deps.portal) {
@@ -669,16 +819,19 @@ async function loadPortal(deps: ContentPipelineDeps, orgId: string, ctx: Pipelin
   const preferred = ctx.linkedCard?.client ?? matchClient(ctx)?.client ?? null;
   // A card that only looks like this work is offered first, never taken on its own.
   const likely = new Map(found.candidates.map((id, i) => [id, found.candidates.length - i]));
-  ctx.existingCards = visible
-    .filter(isOpenCard)
-    .sort(
-      (x, y) =>
-        (likely.get(y.id) ?? 0) - (likely.get(x.id) ?? 0) ||
-        Number(y.client === preferred) - Number(x.client === preferred) ||
-        y.updatedAt - x.updatedAt,
-    )
-    .slice(0, EXISTING_CARDS)
-    .map((card) => linkedOf(card, listNames, ctx.taskRefs));
+  const open = visible.filter(isOpenCard);
+  const byOrder = (x: PortalCard, y: PortalCard) =>
+    (likely.get(y.id) ?? 0) - (likely.get(x.id) ?? 0) || y.updatedAt - x.updatedAt;
+  const ofPreferred = preferred ? open.filter((c) => c.client === preferred).sort(byOrder) : [];
+  const ofOthers = (preferred ? open.filter((c) => c.client !== preferred) : open).sort(byOrder);
+  const picked =
+    ofPreferred.length > 0
+      ? [
+          ...ofPreferred.slice(0, PREFERRED_EXISTING_CARDS),
+          ...ofOthers.slice(0, EXISTING_CARDS - Math.min(ofPreferred.length, PREFERRED_EXISTING_CARDS)),
+        ]
+      : ofOthers.slice(0, EXISTING_CARDS);
+  ctx.existingCards = picked.map((card) => linkedOf(card, listNames, ctx.taskRefs));
 }
 
 /**
@@ -856,9 +1009,10 @@ async function attachableFilesOf(
 /** What the rules give: the baseline Jev decides over, and the answer when Jev doesn't. */
 interface Picks {
   action: PipelineAction;
-  agent: AgentRow | null;
+  agent: Producer | null;
   client: BlockPipelineClientOption | null;
   list: BlockPipelineListOption | null;
+  ranked: RankedProducer[];
 }
 
 function resolveStructuralNextStep(ctx: PipelineContext): Picks {
@@ -868,7 +1022,11 @@ function resolveStructuralNextStep(ctx: PipelineContext): Picks {
   const lists = client ? (ctx.listsByClient[client.client] ?? []) : [];
   const list =
     (linkedCard?.listId ? lists.find((l) => l.id === linkedCard.listId) : undefined) ?? matchList(lists, ctx);
-  const none: Picks = { action: "none", agent: null, client, list };
+  const history = assignmentHistory(ctx.cards, client?.client ?? null, classified.portalType);
+  const specialtyKind = classified.initialStage === "review" ? "review" : classified.contentKind;
+  const ranked = rankSpecialists(specialtyKind, ctx.producers, ctx.creatorAgent, history);
+  const top = ranked[0]?.producer ?? null;
+  const none: Picks = { action: "none", agent: null, client, list, ranked };
 
   // A step was done and nobody approved anything since: the work is with its producer or the client now. Files put on
   // a card and not sent yet are the one step left.
@@ -877,7 +1035,7 @@ function resolveStructuralNextStep(ctx: PipelineContext): Picks {
     if (last.action === "attach_to_card" && !last.postId && linkedCard && portalActive) {
       return { ...none, action: "send_to_client_portal" };
     }
-    return { ...none, agent: ctx.eligibleAgents.find((a) => a.id === ctx.persisted?.agentId) ?? null };
+    return { ...none, agent: ctx.producers.find((a) => a.id === ctx.persisted?.agentId) ?? null };
   }
 
   if (classified.initialStage === "review") {
@@ -887,20 +1045,17 @@ function resolveStructuralNextStep(ctx: PipelineContext): Picks {
       return { ...none, action };
     }
     if (portalActive && ctx.clients.length > 0) return { ...none, action: "create_card_only" };
-    const agent = matchSpecialist("review", ctx.eligibleAgents, ctx.creatorAgent);
-    return agent ? { ...none, action: "handoff_agent_only", agent } : none;
+    return top ? { ...none, action: "handoff_agent_only", agent: top } : none;
   }
   if (classified.contentKind === "schedule" || classified.contentKind === "ideas") {
     const chosen = ctx.compiled.selectedScheduleItems.length + ctx.compiled.selectedIdeas.length;
     if (portalActive && chosen > 0) return { ...none, action: "batch_schedule_cards" };
-    const agent = matchSpecialist(classified.contentKind, ctx.eligibleAgents, ctx.creatorAgent);
-    if (portalActive && client && agent) return { ...none, action: "handoff_and_card", agent };
-    return agent ? { ...none, action: "handoff_agent_only", agent } : none;
+    if (portalActive && client && top) return { ...none, action: "handoff_and_card", agent: top };
+    return top ? { ...none, action: "handoff_agent_only", agent: top } : none;
   }
-  const agent = matchSpecialist(classified.contentKind, ctx.eligibleAgents, ctx.creatorAgent);
-  if (portalActive && client && agent) return { ...none, action: "handoff_and_card", agent };
+  if (portalActive && client && top) return { ...none, action: "handoff_and_card", agent: top };
   if (portalActive && client) return { ...none, action: "create_card_only" };
-  if (agent) return { ...none, action: "handoff_agent_only", agent };
+  if (top) return { ...none, action: "handoff_agent_only", agent: top };
   return none;
 }
 
@@ -990,6 +1145,29 @@ function keepDecision(key: string, value: { answers: Record<string, JudgeAnswer>
 
 const criterion = (text: string) => cut(oneLine(text), 240);
 
+/** The key a producer takes in Jev's `target_agent` question: agents keep their handle, people get `person:`. */
+const judgeKeyOf = (p: Producer) => (p.kind === "agent" ? p.handle : `person:${p.handle || p.id}`);
+
+/** The producers offered to Jev, ranked fits first, then remaining agents and people with Gestão history. */
+function judgeProducers(ctx: PipelineContext, base: Picks) {
+  const history = assignmentHistory(ctx.cards, base.client?.client ?? null, ctx.classified.portalType);
+  const seen = new Set<string>();
+  const list: Producer[] = [];
+  const add = (p: Producer) => {
+    if (seen.has(p.id)) return;
+    seen.add(p.id);
+    list.push(p);
+  };
+  for (const r of base.ranked) add(r.producer);
+  for (const p of ctx.producers) if (p.kind === "agent") add(p);
+  for (const p of ctx.producers) {
+    if (p.kind !== "person") continue;
+    const st = history.get(p.id);
+    if (st && (st.sameType > 0 || st.sameClient > 0)) add(p);
+  }
+  return { keys: new Map(list.map((p) => [judgeKeyOf(p), p])), history };
+}
+
 /** Asks the judge for the next step, its producer, client and week, over what the rules found. */
 async function askJudge(
   deps: ContentPipelineDeps,
@@ -1004,7 +1182,7 @@ async function askJudge(
   const kept = decisions.get(keys.full ?? keys.base);
   if (kept && !input?.refresh && Date.now() - kept.at < DECISION_TTL_MS) return kept;
 
-  const agentKeys = new Map(ctx.eligibleAgents.map((a) => [a.handle, a]));
+  const { keys: agentKeys, history } = judgeProducers(ctx, base);
   const clientKeys = new Map(ctx.clients.map((c) => [c.client, c]));
   const lists = base.client ? (ctx.listsByClient[base.client.client] ?? []) : [];
   const listKeys = new Map(lists.map((l, i) => [`list_${i + 1}`, l]));
@@ -1039,13 +1217,21 @@ async function askJudge(
     questions.target_agent = {
       type: "choice",
       instructions:
-        "Which specialist should produce the next step of this content (design for carousels and static art, video editing for reels, paid media for ads)? Never the agent who wrote it when someone else fits.",
+        "Which specialist (agent or team member) should produce the next step of this content (design for carousels and static art, video editing for reels, paid media for ads)? Prefer the producer the team actually assigns to similar cards in Gestão when assignment history is present. Never the agent who wrote it when someone else fits.",
       criteria: {
         ...Object.fromEntries(
-          [...agentKeys].map(([handle, a]) => [
-            handle,
-            criterion(`${a.name} (@${a.handle}): ${a.role}${a.statusText ? `. ${a.statusText}` : ""}`),
-          ]),
+          [...agentKeys].map(([key, p]) => {
+            const st = history.get(p.id);
+            const hist =
+              st && st.sameType > 0
+                ? `. Leads ${st.sameClientAndType} ${ctx.classified.portalType} cards for this client (${st.sameType} total)`
+                : "";
+            const tag = p.kind === "person" ? "team member" : `@${p.handle}`;
+            return [
+              key,
+              criterion(`${p.name} (${tag})${p.role ? `: ${p.role}` : ""}${p.line ? `. ${p.line}` : ""}${hist}`),
+            ];
+          }),
         ),
         none: "No specialist handoff needed.",
       },
@@ -1134,7 +1320,9 @@ function mergeJudge(ctx: PipelineContext, base: Picks, answers: Record<string, J
     if (!(approved && (action === "revise" || action === "none"))) picks.action = action;
   }
   const agentPick = answers.target_agent?.choice;
-  const agent = agentPick ? ctx.eligibleAgents.find((a) => a.handle === agentPick) : undefined;
+  const agent = agentPick
+    ? ctx.producers.find((p) => judgeKeyOf(p) === agentPick || (p.kind === "agent" && p.handle === agentPick))
+    : undefined;
   if (agent) picks.agent = agent;
   const clientPick = answers.target_client?.choice;
   const client = clientPick ? ctx.clients.find((c) => c.client === clientPick) : undefined;
@@ -1309,7 +1497,7 @@ async function planOf(
     title: compiled.title,
     type: classified.portalType,
     caption: compiled.caption,
-    descriptionPreview: cut(compiled.description, 400),
+    descriptionPreview: cut(sheetPlain(compiled.description), 400),
     slidesCount: compiled.slidesCount,
     scenesCount: compiled.scenesCount,
     hasArtNotes: compiled.hasArtNotes,
@@ -1359,6 +1547,15 @@ async function planOf(
         : 0.7;
   const words = recommendationWords(ctx, picks);
   const secondary = secondaryOf(ctx, picks);
+  // Runner-up matching producers (e.g. a second video editor) so the panel offers them in one press.
+  const alternativeAgents: BlockPipelineAlternativeAgent[] =
+    picks.action === "handoff_and_card" || picks.action === "handoff_agent_only" || picks.action === "create_card_only"
+      ? picks.ranked
+          .map((r) => r.producer)
+          .filter((p) => p.id !== picks.agent?.id && !(p.kind === "agent" && p.id === ctx.creatorAgent?.id))
+          .slice(0, ALTERNATIVE_PRODUCERS)
+          .map((p) => ({ id: p.id, kind: p.kind, name: p.name, handle: p.handle }))
+      : [];
   // The card the work already has is changed in place, never made twice.
   const cardId =
     picks.action === "handoff_agent_only" || picks.action === "batch_schedule_cards"
@@ -1379,16 +1576,32 @@ async function planOf(
     ctaLabel: words.cta(picks.action),
     secondaryAction: secondary,
     secondaryLabel: secondary ? words.cta(secondary) : null,
+    ...(alternativeAgents.length ? { alternativeAgents } : {}),
     source,
     confidence: Math.round(confidence * 100) / 100,
     latencyMs: Math.round(performance.now() - startedAt),
   };
   const pt = ctx.locale.toLowerCase().startsWith("pt");
-  const agentsOffered = ctx.eligibleAgents.map((agent) => ({
-    ...agentOption(agent),
-    ...(agent.id === picks.agent?.id
+  // Suggested and matching producers first, then remaining agents, then remaining team members.
+  const rankedIds = new Set(picks.ranked.map((r) => r.producer.id));
+  const orderedProducers: Producer[] = [];
+  const added = new Set<string>();
+  const pushProducer = (p: Producer) => {
+    if (added.has(p.id)) return;
+    added.add(p.id);
+    orderedProducers.push(p);
+  };
+  if (picks.agent) pushProducer(picks.agent);
+  for (const r of picks.ranked) pushProducer(r.producer);
+  for (const p of ctx.producers) if (p.kind === "agent") pushProducer(p);
+  for (const p of ctx.producers) if (p.kind === "person") pushProducer(p);
+  const agentsOffered = orderedProducers.map((producer) => ({
+    ...producerOption(producer),
+    ...(producer.id === picks.agent?.id
       ? { suggestedReason: pt ? "Combina com este tipo de conteúdo" : "Fits this kind of content" }
-      : {}),
+      : rankedIds.has(producer.id)
+        ? { suggestedReason: pt ? "Também produz este formato" : "Also produces this format" }
+        : {}),
   }));
   return {
     ...common,
@@ -1543,19 +1756,60 @@ export async function executeBlockPipeline(
     if (!from || !to || from > to) throw new ValidationError("A week is two real days, the first not after the last");
   }
 
-  let agent: AgentRow | null = null;
+  let agent: Producer | null = null;
   if (input.agentId) {
-    const [row] = (await deps.db
-      .select(AGENT_COLUMNS)
-      .from(agents)
-      .where(
-        and(eq(agents.orgId, orgId), eq(agents.id, input.agentId), isNull(agents.deletedAt), isNull(agents.archivedAt)),
-      )) as AgentRow[];
-    if (!row) throw new NotFoundError("Agent not found");
-    if (!canTalkTo(row, userId, speakerOf(ctx.membership))) {
-      throw new ForbiddenError("You can't hand work to this agent");
+    if (UUID_ID.test(input.agentId)) {
+      const [row] = (await deps.db
+        .select(AGENT_COLUMNS)
+        .from(agents)
+        .where(
+          and(
+            eq(agents.orgId, orgId),
+            eq(agents.id, input.agentId),
+            isNull(agents.deletedAt),
+            isNull(agents.archivedAt),
+          ),
+        )) as AgentRow[];
+      if (row) {
+        if (!canTalkTo(row, userId, speakerOf(ctx.membership))) {
+          throw new ForbiddenError("You can't hand work to this agent");
+        }
+        agent = agentToProducer(row);
+      }
     }
-    agent = row;
+    if (!agent) {
+      const [member] = await deps.db
+        .select({
+          userId: users.id,
+          name: users.name,
+          handle: organizationMembers.handle,
+          statusText: organizationMembers.statusText,
+          image: users.image,
+        })
+        .from(organizationMembers)
+        .innerJoin(users, eq(users.id, organizationMembers.userId))
+        .where(
+          and(
+            eq(organizationMembers.orgId, orgId),
+            eq(organizationMembers.userId, input.agentId),
+            isNull(users.deletionDueAt),
+          ),
+        );
+      if (member) {
+        agent = {
+          id: member.userId,
+          kind: "person",
+          name: member.name,
+          handle: member.handle ?? "",
+          role: "",
+          line: member.statusText ?? "",
+          houseTemplate: null,
+          look: null,
+          avatarUrl: member.image?.startsWith("/api/app/avatars/") ? member.image : null,
+        };
+      }
+    }
+    if (!agent) throw new NotFoundError("Agent not found");
   }
 
   const fileIds = [...new Set(input.artifactIds ?? [])];
@@ -1703,18 +1957,18 @@ async function runAction(
   orgId: string,
   ctx: PipelineContext,
   input: BlockPipelineExecuteInput,
-  agent: AgentRow | null,
+  agent: Producer | null,
   files: { id: string; name: string }[],
 ): Promise<Done> {
   const taskDeps: PortalTaskDeps = { db: deps.db, pubsub: deps.pubsub, log: deps.log };
-  const tag = `[Bloco: ${ctx.artifactId}]`;
+  const tag = sheetTag(ctx.artifactId);
   const note = input.note ? input.note.trim().slice(0, 2000) : "";
-  /** What follows a card change on the board: its task now, and the agent put first on it starting. Never fails it. */
-  const follow = async (cardId: string, startAgent: AgentRow | null) => {
+  /** What follows a card change on the board: its task now, and an agent put first on it starting. Never fails it. */
+  const follow = async (cardId: string, startProducer: Producer | null) => {
     if (!ctx.rawPortal) return;
     try {
       await syncPortalTasks(taskDeps, ctx.rawPortal, orgId, { cardId });
-      if (startAgent) await startPortalAgent(taskDeps, userId, orgId, cardId, startAgent.id);
+      if (startProducer?.kind === "agent") await startPortalAgent(taskDeps, userId, orgId, cardId, startProducer.id);
     } catch (error) {
       deps.log?.warn("content pipeline: a card's task could not follow it", {
         card: cardId,
@@ -1754,32 +2008,46 @@ async function runAction(
       if (!portal) throw new NotFoundError("Approval portal is not available in this workspace", "portal.off");
       const handing = input.action === "handoff_and_card";
       if (handing && !agent) throw new ValidationError("Pick who produces it", "pipeline.agent_required");
-      const client = clientOf();
-      const list = await listOf(portal, client);
-      const description = cut([ctx.compiled.description, note, tag].filter(Boolean).join("\n\n"), 20_000);
-      const fields = {
-        title: cut(oneLine(input.title ?? "") || ctx.compiled.title, 120),
-        type: ctx.classified.portalType,
-        caption: (input.caption ?? ctx.compiled.caption).slice(0, 5000),
-        description,
-        ...(list ? { list: list.id } : {}),
-        ...(input.produceOn ? { produceOn: input.produceOn } : {}),
-        ...(input.postDate ? { date: input.postDate } : {}),
-        ...(note ? { note } : {}),
-      };
+      const blockBody = cut([ctx.compiled.description, note, tag].filter(Boolean).join("\n\n"), 20_000);
+      let client: string;
+      let list: { id: string; name: string } | null;
       let card: PortalCard;
       if (input.cardId) {
         const existing = (await portal.cards()).find((c) => c.id === input.cardId);
-        if (!existing || existing.finance || existing.material || existing.client !== client) {
+        if (!existing || existing.finance || existing.material) {
           throw new NotFoundError("Card not found");
         }
+        if (input.client && existing.client !== input.client) {
+          throw new NotFoundError("Card not found");
+        }
+        client = existing.client;
+        if (!ctx.clients.some((c) => c.client === client)) throw new NotFoundError("Client not found");
+        list = await listOf(portal, client);
         const merged = [...existing.files, ...files.filter((f) => !existing.files.some((e) => e.id === f.id))];
         if (merged.length > PORTAL_SEND_FILES)
           throw new ValidationError(`A card takes at most ${PORTAL_SEND_FILES} files`);
+        const prevDesc = existing.description.trim();
+        // The block's part ends at its tag: written again, only that part changes and the card's own briefing stays.
+        const tagAt = prevDesc.indexOf(tag);
+        const own = tagAt >= 0 ? prevDesc.slice(tagAt + tag.length).trim() : prevDesc === blockBody ? "" : prevDesc;
+        const description = own ? cut(`${blockBody}\n\n${own}`, 20_000) : blockBody;
+        const explicitTitle = oneLine(input.title ?? "");
+        const caption =
+          input.caption !== undefined && input.caption !== null
+            ? input.caption.slice(0, 5000)
+            : ctx.compiled.caption.trim()
+              ? ctx.compiled.caption.slice(0, 5000)
+              : undefined;
         card = await portal.updateCard(
           existing.id,
           {
-            ...fields,
+            ...(explicitTitle ? { title: cut(explicitTitle, 120) } : {}),
+            description,
+            ...(caption !== undefined ? { caption } : {}),
+            ...(list ? { list: list.id } : {}),
+            ...(input.produceOn ? { produceOn: input.produceOn } : {}),
+            ...(input.postDate ? { date: input.postDate } : {}),
+            ...(note ? { note } : {}),
             ...(handing && agent
               ? { state: "doing" as const, members: [agent.id, ...existing.members.filter((m) => m !== agent.id)] }
               : {}),
@@ -1788,6 +2056,18 @@ async function runAction(
           userId,
         );
       } else {
+        client = clientOf();
+        list = await listOf(portal, client);
+        const fields = {
+          title: cut(oneLine(input.title ?? "") || ctx.compiled.title, 120),
+          type: ctx.classified.portalType,
+          caption: (input.caption ?? ctx.compiled.caption).slice(0, 5000),
+          description: blockBody,
+          ...(list ? { list: list.id } : {}),
+          ...(input.produceOn ? { produceOn: input.produceOn } : {}),
+          ...(input.postDate ? { date: input.postDate } : {}),
+          ...(note ? { note } : {}),
+        };
         card = await portal.createCard(
           client,
           {
@@ -1804,7 +2084,7 @@ async function runAction(
         cardId: card.id,
         client,
         listId: list?.id ?? card.list,
-        listName: list?.name ?? null,
+        listName: list?.name ?? (card.list ? (planNameOf(ctx, client, card.list) ?? null) : null),
         ...(await taskOf(card.id)),
         agentId: agent?.id ?? null,
         agentName: agent?.name ?? null,
@@ -1885,19 +2165,25 @@ async function runAction(
         ? "segue o conteúdo aprovado para você produzir."
         : "here is the approved content for you to produce.";
       // The block is named in the message's meta, never as machine text in what people read.
-      const body = [
-        `@${agent.handle} ${intro}`,
-        ctx.compiled.description,
-        note ? `${pt ? "Recado" : "Note"}: ${note}` : "",
-      ]
+      const mention = agent.handle ? `@${agent.handle}` : agent.name;
+      const body = [`${mention} ${intro}`, ctx.compiled.description, note ? `${pt ? "Recado" : "Note"}: ${note}` : ""]
         .filter(Boolean)
         .join("\n\n");
-      await postPersonMessage({ db: deps.db, pubsub: deps.pubsub, judge: deps.judge }, userId, orgId, ctx.channelId, {
-        body,
-        threadId: ctx.threadId,
-        meta: { blockPipeline: { artifactId: ctx.artifactId } },
-        ...(files.length ? { attachments: files.map((f) => f.id) } : {}),
-      });
+      // Someone outside this conversation hears no mention made in it: the work reaches them in the direct messages.
+      const away = agent.kind === "person" && agent.id !== userId && !(await isIn(deps.db, ctx.channelId, agent.id));
+      const to = away ? (await openDm(deps.db, userId, orgId, { userId: agent.id }, { pubsub: deps.pubsub })).id : null;
+      await postPersonMessage(
+        { db: deps.db, pubsub: deps.pubsub, judge: deps.judge },
+        userId,
+        orgId,
+        to ?? ctx.channelId,
+        {
+          body,
+          threadId: to ? null : ctx.threadId,
+          meta: { blockPipeline: { artifactId: ctx.artifactId } },
+          ...(files.length ? { attachments: files.map((f) => f.id) } : {}),
+        },
+      );
       return { agentId: agent.id, agentName: agent.name, filesCount: files.length };
     }
 
@@ -1924,10 +2210,10 @@ async function runAction(
       ).slice(0, BATCH_CARDS);
       if (items.length === 0) throw new ValidationError("Pick at least one post", "pipeline.items_required");
       const created: NonNullable<PersistedPipelineExecution["createdCards"]> = [];
-      let first: { cardId: string; agent: AgentRow | null } | null = null;
+      let first: { cardId: string; agent: Producer | null } | null = null;
       for (const item of items) {
-        // A post that names its owner goes to that agent alone; the agent picked in the panel takes the rest.
-        const producer = item.owner.trim() ? ownerAgent(item.owner, ctx.eligibleAgents) : agent;
+        // A post that names its owner goes to that producer alone; the one picked in the panel takes the rest.
+        const producer = item.owner.trim() ? ownerAgent(item.owner, ctx.producers) : agent;
         try {
           const card = await portal.createCard(
             client,
@@ -1980,10 +2266,19 @@ async function runAction(
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * The agent a schedule's post names as its owner: its name or handle exactly, or as a whole word of the owner's
+ * The producer a schedule's post names as its owner: its name or handle exactly, or as a whole word of the owner's
  * text ("Rosa e Sony" names Rosa), never inside another word ("Mariana" never names @ana).
  */
-function ownerAgent(owner: string, candidates: AgentRow[]): AgentRow | null {
+async function isIn(db: ContentPipelineDeps["db"], channelId: string, userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: channelMembers.channelId })
+    .from(channelMembers)
+    .where(and(eq(channelMembers.channelId, channelId), eq(channelMembers.userId, userId)))
+    .limit(1);
+  return row !== undefined;
+}
+
+function ownerAgent(owner: string, candidates: readonly Producer[]): Producer | null {
   const said = plain(owner).replace(/^@/, "").trim();
   if (!said) return null;
   for (const a of candidates) {

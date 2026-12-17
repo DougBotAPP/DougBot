@@ -6,7 +6,7 @@ import {
   type PlanWindowKind,
 } from "@dougbot/adapters";
 import { and, type Database, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
-import { catalogModelOf, nanoUsdToUsd, planModelCostNanoUsd, summedCostNanoUsd } from "@dougbot/providers";
+import { listPriceModelOf, nanoUsdToUsd, planModelCostNanoUsd, summedCostNanoUsd } from "@dougbot/providers";
 import { modelLimitOf } from "@dougbot/providers/plans";
 import { agentIdsWithDetails, canTalkTo, speakerFor } from "./audience";
 import { ownSignInProven, pickOwnSignInStandIn } from "./brains/select";
@@ -128,7 +128,7 @@ export const tokensOf = (u: Counts) => u.input + u.output + u.cacheRead + u.cach
 
 /** What these tokens (an hour's or a day's) would cost through the API, in nano-USD; null for a model without a price. */
 export function apiNano(model: string | null, u: Counts): number | null {
-  const id = catalogModelOf(model);
+  const id = listPriceModelOf(model);
   if (id)
     return summedCostNanoUsd(id, {
       inputTokens: u.input,
@@ -276,7 +276,7 @@ interface Context {
       archived: boolean;
       audience: Pick<
         typeof agents.$inferSelect,
-        "audienceMode" | "audienceUserIds" | "audienceRoleIds" | "ownerUserId" | "consultable" | "brain"
+        "audienceMode" | "audienceUserIds" | "audienceRoleIds" | "ownerUserId"
       >;
     }
   >;
@@ -314,8 +314,6 @@ async function loadContext(db: Database, orgId: string): Promise<Context> {
           audienceUserIds: agents.audienceUserIds,
           audienceRoleIds: agents.audienceRoleIds,
           ownerUserId: agents.ownerUserId,
-          consultable: agents.consultable,
-          brain: agents.brain,
         },
       })
       .from(agents)

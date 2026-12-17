@@ -19,6 +19,7 @@ test("health reports database state", async () => {
     version: "1.2.3",
     edition: "selfhost",
     database: "ok",
+    secondBrain: "qmd",
     modules: ["x"],
   });
   const down = createApp({
@@ -28,6 +29,16 @@ test("health reports database state", async () => {
     pingDatabase: async () => Promise.reject(new Error("x")),
   });
   expect((await down.request("/api/health")).status).toBe(503);
+});
+
+test("the cloud API and its separate job workers both exercise the memory ranker", async () => {
+  const deps = { edition: "cloud" as const, version: "1", modules: [], pingDatabase: async () => {} };
+  const path = "/api/health";
+  const api = await createApp(deps).request(path);
+  const worker = await workerHealth(deps)(new Request(`http://localhost${path}`));
+  for (const response of [api, worker]) {
+    expect(await response.json()).toMatchObject({ edition: "cloud", status: "ok", secondBrain: "qmd" });
+  }
 });
 
 test("health answers 503 once the server is shutting down, so a proxy stops sending requests first", async () => {
@@ -83,6 +94,7 @@ test("a worker process answers its health check alone, as the app does, so its c
     version: "1.2.3",
     edition: "selfhost",
     database: "ok",
+    secondBrain: "qmd",
     modules: [],
   });
   expect((await fetch(new Request("http://localhost:3000/api/app/me"))).status).toBe(404);

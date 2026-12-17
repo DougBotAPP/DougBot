@@ -10,7 +10,14 @@ import { insertMessageWithRuns, messageView } from "../messages";
 import { isAutoMovedWork } from "../notices";
 import { PermanentJobError } from "../outbox";
 import { checkUsageCap } from "../usage-caps";
-import { accountToken, gatewayOrNull, inSendTurn, publishWhatsAppChanged, type WhatsAppAccountRow } from "./accounts";
+import {
+  accountToken,
+  automaticChatMessages,
+  gatewayOrNull,
+  inReplyTurn,
+  publishWhatsAppChanged,
+  type WhatsAppAccountRow,
+} from "./accounts";
 import { WHATSAPP_AGENT_PER_NUMBER, type WhatsAppAgentDeps, whatsappLine } from "./agent";
 import { whatsappMind } from "./brain";
 
@@ -37,6 +44,7 @@ import {
 } from "./groups";
 import { storeWhatsAppMessage, WHATSAPP_GROUP_SESSION_MINUTES } from "./inbound";
 import { hearWhatsAppAudio } from "./transcribe";
+import { startWhatsAppTyping } from "./typing";
 
 /**
  * A WhatsApp group's autopilot (docs/adr/doug-0161-whatsapp-group-autopilot.md): what the group said becomes a message
@@ -146,7 +154,7 @@ export async function runGroupAutopilot(
   const [trigger] = await deps.db
     .select()
     .from(messages)
-    .where(and(eq(messages.chatId, chat.id), eq(messages.id, input.messageId)));
+    .where(and(automaticChatMessages(chat.id), eq(messages.id, input.messageId)));
   if (!trigger || trigger.fromMe) return "stale";
   if (config.relayedUntil && trigger.at <= config.relayedUntil) return "stale";
 
@@ -199,7 +207,7 @@ export async function runGroupAutopilot(
   const rows = await deps.db
     .select()
     .from(messages)
-    .where(and(eq(messages.chatId, chat.id), lte(messages.at, upTo), ne(messages.status, "failed")))
+    .where(and(automaticChatMessages(chat.id), lte(messages.at, upTo), ne(messages.status, "failed")))
     .orderBy(desc(messages.at), desc(messages.createdAt))
     .limit(GROUP_TRANSCRIPT_LINES * 2);
   const members = new Map<string, string | null>();
@@ -256,8 +264,8 @@ export async function runGroupAutopilot(
 
   // Read, as a person would: the group's ticks turn blue.
   const gateway = gatewayOrNull(deps, account);
-  if (gateway && chat.unread > 0) {
-    const token = await accountToken(deps, account);
+  const token = gateway ? await accountToken(deps, account) : null;
+  if (gateway && token && chat.unread > 0) {
     const unread = await deps.db
       .select({ waId: messages.waId })
       .from(messages)
@@ -268,77 +276,89 @@ export async function runGroupAutopilot(
     await gateway.markRead(token, { chat: chat.jid, ids: unread.map((m) => m.waId) }).catch(() => {});
   }
 
-  if (!mixed && requesterMember && deps.relay) {
-    await placeInGroupChannel(deps.db, targetOrgId, channelId, { userId: requesterMember });
-    // Only members are in the group's turn: the files of this turn go with the message, as the one who asked uploads
-    // them, so the run opens each whole (a PDF's every page, the picture itself). A mixed group gets the words alone.
-    const attachments: string[] = [];
-    for (const row of allowedRows) {
-      if (attachments.length >= GROUP_FILES_MAX) break;
-      if (row.fromMe || !GROUP_FILE_KINDS.includes(row.kind)) continue;
-      if (config.relayedUntil && row.at <= config.relayedUntil) continue;
-      const kept = await keepWhatsAppFile(deps, account, row, {
-        userId: requesterMember,
-        channelId,
-        orgId: targetOrgId,
-      });
-      if (kept && !attachments.includes(kept)) attachments.push(kept);
-    }
-    const input = { body, origin: "whatsapp" as const, meta: { readOutside: true, whatsappGroup: turn } };
-    // A file kept before somewhere this message can't carry it: the turn still goes, with what the files say.
-    await (attachments.length > 0
-      ? deps
-          .relay(requesterMember, targetOrgId, channelId, { ...input, attachments })
-          .catch(() => (deps.relay as NonNullable<typeof deps.relay>)(requesterMember, targetOrgId, channelId, input))
-      : deps.relay(requesterMember, targetOrgId, channelId, input));
-  } else {
-    const { message, runs, steered } = await insertMessageWithRuns(
-      deps.db,
-      {
-        orgId: targetOrgId,
-        channelId,
-        threadId: null,
-        author: { type: "app", appId: config.id },
-        body,
-        origin: "integration",
-        meta: {
-          app: {
-            id: config.id,
-            name: `WhatsApp · ${chat.name}`.slice(0, 80),
-            color: WHATSAPP_GREEN,
-            sender: turn.requester.name,
+  const typing =
+    gateway && token
+      ? startWhatsAppTyping(gateway, token, { chat: chat.jid }, { refreshMs: deps.typingRefreshMs })
+      : null;
+  let posted = false;
+  try {
+    if (!mixed && requesterMember && deps.relay) {
+      await placeInGroupChannel(deps.db, targetOrgId, channelId, { userId: requesterMember });
+      // Only members are in the group's turn: the files of this turn go with the message, as the one who asked uploads
+      // them, so the run opens each whole (a PDF's every page, the picture itself). A mixed group gets the words alone.
+      const attachments: string[] = [];
+      for (const row of allowedRows) {
+        if (attachments.length >= GROUP_FILES_MAX) break;
+        if (row.fromMe || !GROUP_FILE_KINDS.includes(row.kind)) continue;
+        if (config.relayedUntil && row.at <= config.relayedUntil) continue;
+        const kept = await keepWhatsAppFile(deps, account, row, {
+          userId: requesterMember,
+          channelId,
+          orgId: targetOrgId,
+        });
+        if (kept && !attachments.includes(kept)) attachments.push(kept);
+      }
+      const input = { body, origin: "whatsapp" as const, meta: { readOutside: true, whatsappGroup: turn } };
+      // A file kept before somewhere this message can't carry it: the turn still goes, with what the files say.
+      await (attachments.length > 0
+        ? deps
+            .relay(requesterMember, targetOrgId, channelId, { ...input, attachments })
+            .catch(() => (deps.relay as NonNullable<typeof deps.relay>)(requesterMember, targetOrgId, channelId, input))
+        : deps.relay(requesterMember, targetOrgId, channelId, input));
+      posted = true;
+    } else {
+      const { message, runs, steered } = await insertMessageWithRuns(
+        deps.db,
+        {
+          orgId: targetOrgId,
+          channelId,
+          threadId: null,
+          author: { type: "app", appId: config.id },
+          body,
+          origin: "integration",
+          meta: {
+            app: {
+              id: config.id,
+              name: `WhatsApp · ${chat.name}`.slice(0, 80),
+              color: WHATSAPP_GREEN,
+              sender: turn.requester.name,
+            },
+            readOutside: true,
+            whatsappGroup: turn,
           },
-          readOutside: true,
-          whatsappGroup: turn,
         },
-      },
-      { startRuns: true },
-    );
-    if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
-    const answering = [
-      ...runs.map((r) => ({ agentId: r.agentId, runId: r.id })),
-      ...steered.map((s) => ({ agentId: s.agentId, runId: s.id })),
-    ];
-    if (answering.length > 0) {
-      await publishChannelEvent(deps.pubsub, {
-        type: "message.routed",
-        channelId,
-        messageId: message.id,
-        seenBy: [...new Set([...message.mentionedAgentIds, ...answering.map((r) => r.agentId)])],
-        pickedBy: answering.map((r) => r.agentId),
-        runs: answering,
-        strategy: "mention",
-      });
+        { startRuns: true },
+      );
+      if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
+      const answering = [
+        ...runs.map((r) => ({ agentId: r.agentId, runId: r.id })),
+        ...steered.map((s) => ({ agentId: s.agentId, runId: s.id })),
+      ];
+      if (answering.length > 0) {
+        await publishChannelEvent(deps.pubsub, {
+          type: "message.routed",
+          channelId,
+          messageId: message.id,
+          seenBy: [...new Set([...message.mentionedAgentIds, ...answering.map((r) => r.agentId)])],
+          pickedBy: answering.map((r) => r.agentId),
+          runs: answering,
+          strategy: "mention",
+        });
+      }
+      for (const run of runs) {
+        await publishChannelEvent(deps.pubsub, {
+          type: "agent.thinking",
+          channelId,
+          threadId: message.threadId,
+          agentId: run.agentId,
+          runId: run.id,
+        });
+      }
+      posted = answering.length > 0;
     }
-    for (const run of runs) {
-      await publishChannelEvent(deps.pubsub, {
-        type: "agent.thinking",
-        channelId,
-        threadId: message.threadId,
-        agentId: run.agentId,
-        runId: run.id,
-      });
-    }
+  } finally {
+    // When a run was started/steered, hand off without flashing `paused` so `executeRun` keeps typing active.
+    await typing?.stop({ clear: !posted });
   }
   await publishWhatsAppChanged(deps, account, { chatId: chat.id });
   return "posted";
@@ -481,7 +501,7 @@ export async function mirrorGroupAgentReply(
     if (out) sent++;
     else caption = "";
   }
-  const store = async (out: { id: string; at: Date }, text: string) => {
+  const store = async (out: { id: string; at: Date }, text: string, msgMentions: string[] = []) => {
     const stored: WhatsAppMessage = {
       id: out.id,
       chat: bareJid(chat.jid),
@@ -494,6 +514,7 @@ export async function mirrorGroupAgentReply(
       kind: "text",
       text,
       replyTo: null,
+      ...(msgMentions.length ? { mentions: msgMentions } : {}),
       media: null,
       raw: null,
     };
@@ -501,7 +522,7 @@ export async function mirrorGroupAgentReply(
     if (!kept.fresh) {
       await deps.db
         .update(schema.whatsappMessages)
-        .set({ sentByAgentId: message.authorAgentId })
+        .set({ sentByAgentId: message.authorAgentId, ...(msgMentions.length ? { mentions: msgMentions } : {}) })
         .where(and(eq(schema.whatsappMessages.accountId, account.id), eq(schema.whatsappMessages.waId, out.id)));
       await deps.db
         .update(schema.whatsappChats)
@@ -511,10 +532,12 @@ export async function mirrorGroupAgentReply(
   };
   const pieces = caption || !said ? [] : whatsappPieces(said);
   for (const [i, text] of pieces.entries()) {
-    const out = await inSendTurn(account, chat.jid, () =>
-      gateway.sendText(token, { to: chat.jid, text, ...(i === 0 && mentions.length ? { mentions } : {}) }),
+    const msgMentions = i === 0 && mentions.length ? mentions : [];
+    const out = await inReplyTurn(deps.db, account, chat, () =>
+      gateway.sendText(token, { to: chat.jid, text, ...(msgMentions.length ? { mentions: msgMentions } : {}) }),
     );
-    await store(out, text);
+    if (!out) return sent;
+    await store(out, text, msgMentions);
     sent++;
   }
   for (const artifactId of caption ? [] : files) {

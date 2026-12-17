@@ -10,8 +10,6 @@ import {
   DialogBody,
   DialogFooter,
   Field,
-  Icon,
-  type IconName,
   Input,
   Locked,
   Menu,
@@ -19,6 +17,7 @@ import {
   MenuRadioGroup,
   MenuSeparator,
   overLimit,
+  SectorMark,
   Textarea,
 } from "@dougbot/ui";
 import { type DragEvent, type ReactNode, useState } from "react";
@@ -129,7 +128,7 @@ export function GroupNameDialog({ purpose, onClose }: { purpose: GroupDialogFor;
                       className="roles-iconpick"
                       onClick={() => setIcon(n)}
                     >
-                      <Icon name={n as IconName} size={18} />
+                      <SectorMark group={{ color, icon: n }} size={22} />
                     </button>
                   ))}
                 </div>

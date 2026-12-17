@@ -138,6 +138,7 @@ type TurnText = {
   system: string;
   thisTurn?: string;
   thisTurnFound?: string;
+  thisTurnRecall?: string;
   session?: BrainSession;
   orgId: string;
   agentId: string;
@@ -257,10 +258,11 @@ export async function cliSessionTurn<T extends TurnText>(
   const requestedBlock = canLoadSkill
     ? requestedSkillsBlock(resolveRequestedSkills(turn.trigger ?? "", dbSkills, DEFAULT_KNOWLEDGE))
     : "";
-  const thisTurn = [plan.update, head, requestedBlock, defaultKnowledgeTurnHint(matchedKnowledge)]
+  const recall = found && now.endsWith(found) ? turn.thisTurnRecall : undefined;
+  const thisTurn = [plan.update, head, requestedBlock, defaultKnowledgeTurnHint(matchedKnowledge), recall]
     .filter(Boolean)
     .join("\n\n");
-  const { thisTurnFound: _found, keepSkillsList: _keepSkills, ...rest } = turn;
+  const { thisTurnFound: _found, thisTurnRecall: _recall, keepSkillsList: _keepSkills, ...rest } = turn;
   const weight: CliTurnWeight = {
     systemChars: plan.system.length,
     sections: Object.fromEntries([...contextSections(plan.system)].map(([h, text]) => [h, text.length])),

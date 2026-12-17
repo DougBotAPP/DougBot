@@ -1,7 +1,7 @@
 import { and, type Database, eq, inArray, isNull, like, ne, not, schema } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { namesLabel, namesOf } from "./approvals";
-import { canTalkTo, speakerFor } from "./audience";
+import { keptFor } from "./audience";
 import { accountablePerson, type RunAuthority, runChain, steeredByOthers } from "./authority";
 import { auditLabel } from "./connectors/personal";
 import { getMembership } from "./organizations";
@@ -124,9 +124,9 @@ export async function personalLostNote(ctx: RunRef, toolName: string): Promise<s
 
 /**
  * Whether the person behind a run may use one person's own thing through this agent. A mailbox (ADR 0038): its
- * owner, or someone the agent answers directly, as its owner gave it access for (a consultation by someone outside
- * its audience doesn't count); nobody behind the run (an agent's own work, a watch) widens nobody's reach, so it serves
- * as its grant says (`nobody: true`); the team's right hand, which everyone talks to, uses one only for its owner, in
+ * owner, or someone the agent's stored audience takes, as its owner gave it access for (`keptFor`: an agent that
+ * answered only its owner answers the team now, never with their mailbox); nobody behind the run (an agent's own work,
+ * a watch) widens nobody's reach, so it serves as its grant says (`nobody: true`); the team's right hand, which everyone talks to, uses one only for its owner, in
  * their own DM with it (ADR 0137), and the team's only with `rightHandTeam`. A connection (`ownerOnly`): only its
  * owner (`ownerOnlyPerson`), as a personal Vault item or skill. The returned check takes the thing's owner; null is
  * the team's.
@@ -147,7 +147,8 @@ export async function personalUseCheck(
   const person = personOfRun(authority);
   if (!person) return (ownerId) => !ownerId || options.nobody;
   const agent = await getAgent(ctx.db, ctx.orgId, ctx.agentId);
-  const direct = !!agent && canTalkTo(agent, person, await speakerFor(ctx.db, ctx.orgId, person));
+  const roleIds = (await getMembership(ctx.db, person, ctx.orgId))?.roleIds ?? [];
+  const direct = !!agent && keptFor(agent, person, roleIds);
   return (ownerId) => !ownerId || direct || ownerId === person;
 }
 

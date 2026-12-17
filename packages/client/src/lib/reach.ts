@@ -1,12 +1,10 @@
-import type { Agent, RoutineAccess } from "../api/types";
-import { audienceAdmits, canTalk } from "./audience";
-import { MENTION } from "./markdown";
+import type { RoutineAccess } from "../api/types";
 
 /**
  * Why an agent's message didn't wake an agent it named (the server's `meta.reach`, `reach.ts`): `not_in_channel`, it
- * went to it as a note instead; `audience`, the person behind it can't talk to it (with a `consultationId`: it was
- * consulted privately for them instead); `routine_creator_reach`, a
- * routine's creator can't (or the routine only looks and tells).
+ * went to it as a note instead; `audience`, the roles of the person behind it call no agent (older messages: the agent
+ * didn't answer them, or, with a `consultationId`, was consulted privately for them); `routine_creator_reach`, the same
+ * for a routine's creator (or the routine only looked and told).
  */
 export type ReachReason = "not_in_channel" | "audience" | "routine_creator_reach";
 
@@ -24,7 +22,7 @@ export interface ReachEntry {
   noAi?: true;
   /** Old messages: the own message of a routine then set to only look and tell named it, which woke nobody. */
   routinePost?: true;
-  /** Whose reach fell short: the agent's owner may let them talk to it. */
+  /** Whose reach fell short. */
   userId?: string;
   routine?: { id: string; name: string; creatorUserId: string | null; access: RoutineAccess };
 }
@@ -67,23 +65,3 @@ export const reachKey = (e: ReachEntry) =>
           : reachByAccess(e)
             ? ("reach.routineRead" as const)
             : ("reach.blocked" as const);
-
-/**
- * The agents a routine's prompt names that it won't be able to call, for its dialog (a warning, never a block): the
- * ones its creator can't talk to (`creatorUserId` when someone else's routine is being edited, else the viewer).
- * Never the routine's own agent.
- */
-export function routineReachWarnings(
-  prompt: string,
-  agents: readonly Agent[],
-  options: { agentId: string | null; creatorUserId?: string | null; creatorRoleIds?: readonly string[] },
-): { agent: Agent }[] {
-  const handles = new Set([...prompt.matchAll(MENTION)].map((m) => (m[2] ?? "").toLowerCase()));
-  return agents.flatMap((agent) => {
-    if (agent.id === options.agentId || !handles.has(agent.handle.toLowerCase())) return [];
-    const reaches = options.creatorUserId
-      ? audienceAdmits(agent, options.creatorUserId, options.creatorRoleIds)
-      : canTalk(agent);
-    return reaches ? [] : [{ agent }];
-  });
-}

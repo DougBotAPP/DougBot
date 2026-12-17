@@ -248,6 +248,14 @@ export const words: EmailWords = {
       why: () => "你收到这封邮件，是因为这个地址请求加入 DougBot 上的一个个人工作区。",
     },
   },
+  appCode: {
+    subject: (code) => `你的登录验证码：${code}`,
+    preheader: "在应用中输入它即可登录。10 分钟内有效。",
+    headline: "你的验证码",
+    body: (app) => ["输入这个验证码，即可登录应用 ", { b: app }, "。"],
+    small: "10 分钟内有效。如果不是你本人请求，忽略这封邮件即可。",
+    why: (app) => `你收到这封邮件，是因为有人输入了这个地址，请求登录 ${app}，一个用 DougBot 制作的应用。`,
+  },
   joinCode: {
     subject: (code) => `你的 DougBot 验证码：${code}`,
     preheader: "在页面上输入它即可请求加入。10 分钟内有效。",
@@ -441,8 +449,8 @@ export const words: EmailWords = {
     everyone: "工作区里的所有人",
     onlyYou: "只有你",
     you: "你",
-    note: "要撤销，请在智能体页面修改谁可以对话。",
-    button: "查看谁可以对话",
+    note: "要撤销，请在智能体页面修改。",
+    button: "打开智能体页面",
     why: (org) => `你收到这封邮件，是因为你在 ${org} 的智能体使用你的套餐思考，而其他人修改了谁可以和它对话。`,
     personal: {
       why: () => "你收到这封邮件，是因为你的一个智能体使用你的套餐思考，而其他人修改了谁可以和它对话。",

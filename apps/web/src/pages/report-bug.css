@@ -417,7 +417,7 @@
   background: var(--t3-accent);
   box-shadow: inset 0 0 0 1px var(--t3-primary);
 }
-[data-theme] .t3-composer .ac-composer__row {
+[data-theme] .t3-composer .ac-composer__row:not(.ac-composer__voice) {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:

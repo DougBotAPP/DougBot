@@ -63,6 +63,7 @@ export const ROUTINE_CODE_TEXT: Record<string, string> = {
   reminder_sent: "Reminder sent",
   once_sent: "Sent",
   recipient_unreachable: "Not sent: the person it was for is no longer in the workspace",
+  once_condition_met: "Cancelled by itself: the person it waited on already answered",
 };
 
 export const routineCodeText = (code: string | null | undefined) => (code && ROUTINE_CODE_TEXT[code]) || code || "";

@@ -50,7 +50,7 @@ async function ada(view: Partial<AgentBrain>, owner = "u-walter") {
   const api = createFakeApi(state);
   fakeMachinesOf.get(api)?.pair({ id: "machine_1", name: "MacBook", os: "darwin" });
   await api.sandbox.setTarget(ORG_ID, ADA_ID, "machine_1");
-  const brain = fakeAgentBrain(ADA_ID, { brain: "claude_code", effectiveModel: "sonnet", onlyOwner: true, ...view });
+  const brain = fakeAgentBrain(ADA_ID, { brain: "claude_code", effectiveModel: "sonnet", ...view });
   api.agents.brain = async (_orgId, agentId) => structuredClone({ ...brain, agentId });
   await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api });
   await settle(8);

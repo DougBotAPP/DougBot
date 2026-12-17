@@ -43,7 +43,8 @@ import type { TFunction } from "i18next";
 export const offersKeyNow = (gate: PlanGate, held: boolean) =>
   gate.state === "preparing"
     ? gate.view !== null && !held
-    : !held && (gate.state === "offline" || gate.state === "missing" || gate.state === "unsupported");
+    : !held &&
+      (gate.state === "offline" || gate.state === "paused" || gate.state === "missing" || gate.state === "unsupported");
 
 /** Where the flow is: the first page, the plans, one plan's page, the API key's, or that key's makers. */
 export type FlowView =
@@ -238,7 +239,7 @@ export function existingRows(
  * provider's default), "Automático" too; on a computer "Automático" keeps picking its own.
  */
 export function advancedResetInput(
-  view: Pick<AgentBrain, "brain" | "onlyOwner">,
+  view: Pick<AgentBrain, "brain">,
   now: Advanced,
   autoModel: boolean,
 ): AgentBrainInput {
@@ -252,7 +253,6 @@ export function advancedResetInput(
       : {
           ...(autoModel ? {} : { effort: to.effort }),
           ...(to.speed !== now.speed ? { speed: to.speed } : {}),
-          ...(to.onlyOwner !== view.onlyOwner ? { onlyOwner: to.onlyOwner } : {}),
           ...(now.accountPinned ? { accountPinned: false } : {}),
         }),
   };

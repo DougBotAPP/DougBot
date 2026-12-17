@@ -7,7 +7,7 @@ import {
   resourcesOf,
   saveLevels,
 } from "@dougbot/client/lib/access-levels";
-import { canEditAudience, managesAgent } from "@dougbot/client/lib/audience";
+import { managesAgent, setsEditors } from "@dougbot/client/lib/audience";
 import type { ConnectedItem } from "@dougbot/client/lib/connected";
 import { githubDisconnectNote } from "@dougbot/client/lib/github-app";
 import { useQueryClient } from "@tanstack/react-query";
@@ -101,8 +101,7 @@ function AgentLevelRow({
   // Giving an agent a connector is an admin's call, like its scopes; one's own personal connection goes on the agents
   // its person may change (the server checks both again).
   const mayChange =
-    (personal ? Boolean(agent && canEditAudience(undefined, agent, me ?? "")) : managesAgent(agent)) &&
-    Boolean(resource);
+    (personal ? Boolean(agent && setsEditors(agent, me ?? "")) : managesAgent(agent)) && Boolean(resource);
   const choose = (level: Level) => {
     if (!resource || level === current) return;
     setSaving(level);

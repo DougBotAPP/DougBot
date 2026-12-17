@@ -28,6 +28,7 @@ import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
 import { noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
 import { enqueuePush } from "./push";
+import type { RoutineAlertCard, RoutineAlertReply } from "./routine-alerts";
 import type { ApprovalOrigin } from "./tools/run-policy";
 
 const { notifications, organizationMembers } = schema;
@@ -425,6 +426,10 @@ export interface NotificationSource {
   /** A kanban/CRM board and card (doug-0088): the apps open the board or the specific card. */
   boardId?: string;
   cardId?: string;
+  /** `routine_alert`: validated external https URL when `ref.kind === "url"` (doug-0165 addendum). */
+  url?: string;
+  /** `routine_alert`: human label of the referenced destination (e.g. "Calendário de marketing"). */
+  refLabel?: string;
   /** Channel name, thread title, issue title, topic title, mission or routine name, widget or board title. */
   label?: string;
 }
@@ -438,6 +443,12 @@ export interface NotificationLatest {
   meta?: PreviewMeta;
   /** `routine_alert`: when what the routine found must be dealt with (ISO 8601), only when it has a deadline. */
   dueAt?: string;
+  /** `routine_alert`: structured ready-to-decide Vidro card payload (doug-0165 addendum). */
+  card?: RoutineAlertCard;
+  /** `routine_alert`: the person's latest reply sent to the agent's DM (preserved across re-reports). */
+  reply?: RoutineAlertReply;
+  /** `routine_alert`: optional specialist agent responsible for acting on the person's decision. */
+  executorAgentId?: string;
   title?: string;
   emojis?: string[];
   quote?: string;
@@ -641,8 +652,9 @@ function mergeLatest(next: Record<string, unknown>, before: Record<string, unkno
     for (const [kind, n] of Object.entries(next.created as Record<string, number>)) sum[kind] = (sum[kind] ?? 0) + n;
     return { ...next, created: sum };
   }
-  if (!Array.isArray(next.names) || !Array.isArray(before.names)) return next;
-  return { ...next, names: [...new Set([...before.names, ...next.names])].slice(0, MAX_NAMES) };
+  const base = before.reply && !next.reply ? { ...next, reply: before.reply } : next;
+  if (!Array.isArray(base.names) || !Array.isArray(before.names)) return base;
+  return { ...base, names: [...new Set([...before.names, ...base.names])].slice(0, MAX_NAMES) };
 }
 
 /** Drops empty values so the stored JSON holds only what is set. */
@@ -798,7 +810,8 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
             actors: mergeActors(input.actor, open.actors),
             count: sql`${notifications.count} + 1`,
             latest: Object.keys(latest).length ? mergeLatest(latest, open.latest) : open.latest,
-            source: { ...open.source, ...source },
+            // A routine's alert opens the message of the run that found it: new words never keep the last run's message.
+            source: input.kind === "routine_alert" ? source : { ...open.source, ...source },
             readAt: null,
             updatedAt: now,
           })
@@ -1178,9 +1191,48 @@ export async function dropRunFailure(deps: NotificationDeps, orgId: string, key:
   }
 }
 
+/** A routine alert's place: where the message of the run that found it is. */
+export type AlertPlace = Pick<NotificationSource, "channelId" | "threadId" | "messageId" | "dmId">;
+
+/**
+ * Where a routine's alerts open, changed with nothing said again (no badge, no push): a run that posted once more about
+ * what is already open moves its rows to the new message (`groupKey`), and one whose channel a person lost (`channelId`)
+ * keeps its words and loses the place (`place` null).
+ */
+export async function placeRoutineAlerts(
+  deps: NotificationDeps,
+  orgId: string,
+  match: { userId: string; groupKey: string } | { userId: string; channelId: string },
+  place: AlertPlace | null,
+) {
+  const kept = sql`${notifications.source} - 'channelId' - 'threadId' - 'messageId' - 'dmId'`;
+  const rows = await deps.db
+    .update(notifications)
+    .set({ source: sql`(${kept}) || ${JSON.stringify(compact(place ?? {}))}::jsonb` })
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        eq(notifications.userId, match.userId),
+        eq(notifications.kind, "routine_alert"),
+        "groupKey" in match
+          ? and(eq(notifications.groupKey, match.groupKey), isNull(notifications.doneAt))
+          : sql`${notifications.source}->>'channelId' = ${match.channelId}`,
+      ),
+    )
+    .returning();
+  for (const row of rows)
+    if (!row.doneAt)
+      await publishUserEvent(deps.pubsub, orgId, row.userId, {
+        type: "notification.upserted",
+        notification: notificationView(row),
+        alert: false,
+      });
+}
+
 /**
  * Access lost: a person's notifications from a channel they left go for good, snippets included. Approvals stay:
- * who is told is `notifiedIds` and who keeps one is who may decide it (`stillDecides`), not the channel.
+ * who is told is `notifiedIds` and who keeps one is who may decide it (`stillDecides`), not the channel. A routine's
+ * alert stays too, without its place: it is the person's own (`notifyRoutineAlerts`) and opens as its own words.
  */
 export async function clearChannelNotifications(
   deps: NotificationDeps,
@@ -1188,6 +1240,7 @@ export async function clearChannelNotifications(
   userId: string,
   channelId: string,
 ): Promise<number> {
+  await placeRoutineAlerts(deps, orgId, { userId, channelId }, null);
   const rows = await deps.db
     .delete(notifications)
     .where(

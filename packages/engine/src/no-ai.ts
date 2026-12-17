@@ -3,7 +3,7 @@ import { and, type Database, desc, type Executor, eq, gt, inArray, isNull, schem
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { aiConnectIntent, type ConnectIntent } from "./ai-intent";
 import { type AgentAi, type AiStatusDeps, agentAiState, NO_AI_REASONS, orgHasAi } from "./ai-status";
-import { audienceError, canTalkTo, type Speaker, speakerFor } from "./audience";
+import { canTalkTo, type Speaker, speakerFor, talkError } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { BRAIN_NAMES } from "./brains/types";
@@ -16,7 +16,7 @@ import { publishChannelEvent, publishMessageCreated, publishRouted } from "./eve
 import type { Judge } from "./judge";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
 import { can, type Membership, requireActiveMembership } from "./organizations";
-import { type RightHandStandIn, type StandInWhy, standInWhy } from "./right-hand";
+import { type RightHandStandIn, rightHandPerson, type StandInWhy, standInWhy } from "./right-hand";
 import { type RouterDeps, routeMessage } from "./router";
 import { inChannelRun } from "./run-scope";
 import { bodyCode } from "./run-tools";
@@ -26,7 +26,7 @@ import { continueStretch, stretchCardOf } from "./stretch";
 import { continueUsagePause, usagePauseCardOf } from "./usage-pause";
 import { withWikiLinks } from "./wiki-links";
 
-const { agentRunSteps, agentRuns, agents, messages, routingDecisions } = schema;
+const { agentRunSteps, agentRuns, agents, messages, rightHandBrains, routingDecisions } = schema;
 
 /**
  * The card's English body (the apps show `chat.body.no_ai`, `no_ai_signed_out` for a sign-in that ended, or
@@ -102,13 +102,24 @@ export const noAiCardOf = (m: Pick<Message, "authorType" | "meta">): NoAiCard | 
   return m.authorType === "agent" && card && typeof card.agentId === "string" ? (card as NoAiCard) : null;
 };
 
-/** Agents with a card (`code`: of that kind) in this conversation within `NO_AI_CARD_EVERY_MS`. */
+/**
+ * Agents with a card (`code`: of that kind) in this conversation within `NO_AI_CARD_EVERY_MS`. A card from before the
+ * person `forUser` gave their right hand another AI says nothing of the new one: it doesn't count.
+ */
 async function cardsPosted(
   db: Executor,
   run: Pick<AgentRun, "orgId" | "channelId">,
   threadId: string | null,
   code: string = NO_AI,
+  forUser?: string | null,
 ) {
+  const [own] = forUser
+    ? await db
+        .select({ at: rightHandBrains.updatedAt })
+        .from(rightHandBrains)
+        .where(and(eq(rightHandBrains.orgId, run.orgId), eq(rightHandBrains.userId, forUser)))
+    : [];
+  const since = Math.max(Date.now() - NO_AI_CARD_EVERY_MS, own?.at.getTime() ?? 0);
   const rows = await db
     .select({ agentId: messages.authorAgentId })
     .from(messages)
@@ -117,7 +128,7 @@ async function cardsPosted(
         eq(messages.orgId, run.orgId),
         eq(messages.channelId, run.channelId),
         threadId ? eq(messages.threadId, threadId) : isNull(messages.threadId),
-        gt(messages.createdAt, new Date(Date.now() - NO_AI_CARD_EVERY_MS)),
+        gt(messages.createdAt, new Date(since)),
         isNull(messages.deletedAt),
         sql`${messages.meta}->>'bodyCode' = ${code}`,
       ),
@@ -143,7 +154,9 @@ export async function postNoAiCard(
 ): Promise<Message | null> {
   const { db } = deps;
   const threadId = replyThreadOf(run);
-  const posted = await cardsPosted(db, run, threadId);
+  const [author] = await db.select({ builtin: agents.builtin }).from(agents).where(eq(agents.id, run.agentId));
+  const person = author ? await rightHandPerson(db, author, run) : null;
+  const posted = await cardsPosted(db, run, threadId, NO_AI, person);
   if (posted.includes(run.agentId)) return null;
   const orgHasNoAi = !(await orgHasAi(deps, run.orgId));
   const repeated = (agentIds: (string | null)[]) =>
@@ -159,7 +172,7 @@ export async function postNoAiCard(
   const card = await db.transaction(async (tx) => {
     // The agents of one message fail together: they take turns here, so the organization gets one card.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`no-ai-card:${run.channelId}:${threadId ?? ""}`}))`);
-    if (repeated(await cardsPosted(tx, run, threadId))) return null;
+    if (repeated(await cardsPosted(tx, run, threadId, NO_AI, person))) return null;
     const noAi: NoAiCard = {
       agentId: run.agentId,
       forUserId,
@@ -454,7 +467,7 @@ async function rerouteNoAiMessage(deps: AnswerNowDeps, userId: string, membershi
  * person's own message any failed run that did nothing starts again the same way ("Tentar de novo": no second
  * copy of the message); a failed one it can't restart (long work, background) isn't returned. The
  * same people as "Continuar" (`mayStopRun`). 409 `ai.still_missing` while there's still none;
- * 403 `audience.*` when the agent no longer answers who asked; pressed again, it returns what answers the
+ * 403 `channel.agents_denied` when the roles of who asked no longer talk to agents; pressed again, it returns what answers the
  * message. On a stretch's pause card it is that card's Continuar (`continueStretch`, ADR 0089).
  */
 export async function answerNow(
@@ -493,10 +506,7 @@ export async function answerNow(
     const ready: AnsweringRun[] = [];
     for (const r of allowed) if ((await agentAiState(deps, r.agent, r.run)).state !== "no_ai") ready.push(r);
     if (ready.length === 0) throw stillMissing();
-    // Who the agent answers may have narrowed since (an agent moved onto a plan answers only its owner until they
-    // turn on Atende outras pessoas, ADR 0059 §5):
-    // a run starts again only for someone it still answers.
-    // …and whose roles still let them talk to agents (`talk_to_agents`, ADR 0085).
+    // A run starts again only for someone whose roles still let them talk to agents (`talk_to_agents`, ADR 0085).
     const talks = new Map<string | null, Speaker>();
     for (const r of ready)
       if (!talks.has(r.requester)) talks.set(r.requester, await speakerFor(deps.db, orgId, r.requester));
@@ -504,7 +514,7 @@ export async function answerNow(
       canTalkTo(r.agent, r.requester, talks.get(r.requester) ?? { talks: false, roleIds: [] }),
     );
     const [first] = ready;
-    if (heard.length === 0 && first) throw await audienceError(deps.db, first.agent);
+    if (heard.length === 0 && first) throw talkError(first.agent);
     const runs: Answering = [];
     let worked = false;
     for (const r of heard) {

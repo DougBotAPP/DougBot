@@ -139,23 +139,13 @@ test("only the sessions the panel opened count, and the tokens of the rest are d
   expect(await take(tokens[1] ?? "")).toEqual({ agentId: v.dev.id, runId: ctx.runId });
 });
 
-test("an archived agent, or one the person may not talk to, is no agent to open a session with", async () => {
+test("an archived agent is no agent to open a session with", async () => {
   v = await vaultSetup();
   const ctx = await sessionRun({ panelSession: true });
   const tool = await toolIn(ctx);
   const infra = (await v.f.db.select().from(schema.agents).where(eq(schema.agents.handle, "infra")))[0];
   if (!infra) throw new Error("no infra");
-  await v.f.db
-    .update(schema.agents)
-    .set({ ownerUserId: v.bruno.id, audienceMode: "people", audienceUserIds: [v.bruno.id] })
-    .where(eq(schema.agents.id, infra.id));
-  const closed = await tool?.execute({ sessions: [{ task: "x", agent: "@infra" }] }, ctx);
-  expect(closed?.isError).toBe(true);
-  expect(closed?.content).toBe("No agent @infra in this workspace.");
-  await v.f.db
-    .update(schema.agents)
-    .set({ audienceMode: "everyone", archivedAt: new Date() })
-    .where(eq(schema.agents.id, infra.id));
+  await v.f.db.update(schema.agents).set({ archivedAt: new Date() }).where(eq(schema.agents.id, infra.id));
   const archived = await tool?.execute({ sessions: [{ task: "x", agent: "@infra" }] }, ctx);
   expect(archived?.content).toBe("No agent @infra in this workspace.");
 });

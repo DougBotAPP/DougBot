@@ -2,7 +2,6 @@ import type {
   AccountDeletionPlan,
   ActiveRun,
   Agent,
-  AgentAudience,
   AgentBrain,
   AgentEditors,
   AgentGroup,
@@ -48,7 +47,6 @@ import type {
   EmailChange,
   EndpointCheck,
   FeedbackOffer,
-  ForeignMailbox,
   FormerAgent,
   Gif,
   GifKey,
@@ -118,6 +116,7 @@ import type {
   SpeechKey,
   StoragePlatform,
   StorageUsage,
+  StrategyView,
   TaskManagerView,
   TaskSteps,
   TeamProposalCard,
@@ -130,7 +129,7 @@ import type {
 import { ApiError, type MachineMcpsView, withToggle } from "@dougbot/client";
 import type { SignatureRequest } from "@dougbot/client/lib/action-cards";
 import { moveInGroups } from "@dougbot/client/lib/agent-groups";
-import { answersOthers, audienceOf, listsAllAgents } from "@dougbot/client/lib/audience";
+import { listsAllAgents } from "@dougbot/client/lib/audience";
 import type { ChatPrefs } from "@dougbot/client/lib/chat-look";
 import { DOUG_TEMPLATE } from "@dougbot/client/lib/doug-team";
 import { ISSUES_VIEW_DEFAULT } from "@dougbot/client/lib/issues-view";
@@ -297,8 +296,6 @@ export interface FakeState {
   brandState?: { brand: BrandView | null; pending: boolean };
   /** What a one-click proposed agent thinks with (default: what its draft suggested). */
   proposalAi?: "account" | "model" | "none";
-  /** By agent: the mailboxes others gave it, which a wider audience would take (`agents.mailLoss`; default none). */
-  mailLoss?: Record<string, ForeignMailbox[]>;
   /** By role: the mailboxes agents would lose if someone got it (`roles.mailLoss`; default none). */
   roleMailLoss?: Record<string, RoleMailLoss[]>;
   /** Overrides `account.authConfig` (default: GitHub only, sign-up open). */
@@ -436,6 +433,8 @@ export interface FakeState {
   /** The workspace's busy-message mode (docs/adr/doug-0091-steer-like-lab.md); unset: `steer`. */
   busyMessageMode?: "steer" | "queue";
   memories: Memory[];
+  /** Each client's strategy (docs/adr/doug-0173-strategy-in-force.md; default none). */
+  strategies?: StrategyView[];
   proposals: Proposal[];
   reactions: Record<string, ReactionCount[]>;
   autoReply: Record<string, boolean>;
@@ -1544,7 +1543,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
   };
   /**
    * `GET …/roles`: the roles with how many hold each, what each reaches (the channels limited to it, `everyone` the
-   * public ones; the agents whose audience lists it, `everyone` those that answer everyone) and the areas.
+   * public ones; the agents `everyone` alone, since they answer the whole team) and the areas.
    */
   const rolesPayload = () => ({
     roles: roles().map((r) => ({
@@ -1559,15 +1558,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         )
         .map((c) => c.id),
       hiddenChannels: 0,
-      agentIds: state.agents
-        .filter((a) => {
-          if (a.builtin === "right_hand" || a.former) return false;
-          const mode = a.audience?.mode ?? a.audienceMode ?? "everyone";
-          return r.kind === "everyone"
-            ? mode === "everyone"
-            : mode === "people" && (a.audience?.roleIds ?? []).includes(r.id);
-        })
-        .map((a) => a.id),
+      agentIds:
+        r.kind === "everyone"
+          ? state.agents.filter((a) => a.builtin !== "right_hand" && !a.former).map((a) => a.id)
+          : [],
     })),
     areas: structuredClone(PERMISSION_AREAS),
     colors: ["indigo", "violet", "rose", "amber", "green", "teal", "graphite"],
@@ -1622,19 +1616,12 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
   };
   // Budgets like the backend: every agent has one (its own or the default); members see only percentages.
   const seesCost = () => state.me?.organizations[0]?.role !== "member";
-  // Same rule as the backend: everyone, the listed people, or only the owner (who can always talk to it).
-  const talksToMe = (a: Agent) => {
-    const mode = a.audience?.mode ?? "everyone";
-    const me = state.me?.user.id ?? "";
-    return (
-      mode === "everyone" || a.ownerUserId === me || (mode === "people" && (a.audience?.userIds ?? []).includes(me))
-    );
-  };
-  // The server's `listsAgentTo`: Equipe, its sectors, the counts and every list name only these. Who sees every agent
-  // sees all but a private one (it answers only its owner); else who it answers, who edits it and admins.
+  // Same rule as the backend (docs/adr/doug-0201): agents answer the whole team. A test that wants one refused to me (my
+  // roles call no agent) sets `canTalk: false` on it.
+  const talksToMe = (a: Agent) => a.canTalk !== false;
+  // The server's `listsAgentTo`: Equipe, its sectors, the counts and every list name only these.
   const listsToMe = (a: Agent) =>
-    (listsAllAgents(state.me ? withPermissions(state.me).organizations[0] : undefined) &&
-      answersOthers(audienceOf(a), a.ownerUserId)) ||
+    listsAllAgents(state.me ? withPermissions(state.me).organizations[0] : undefined) ||
     talksToMe(a) ||
     rightsOf(a).canEdit ||
     seesCost();
@@ -1649,26 +1636,18 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
   };
   /**
    * What I may do with an agent, as the server's `agentRights` (ADR 0085 addendum of 2026-11-17): my keys over agents
-   * reach every agent for owners and administrators, else the ones with no owner and the ones whose audience takes me;
-   * "Edit agents" there manages it; its owner, who manages it and the people its "Who can edit" names edit it; "Create
+   * reach every agent that answers the team (one kept private before keeps its inner workings, which a test says with
+   * `canManage: false`); "Edit agents" manages it; its owner, who manages it and the people its "Who can edit" names edit it; "Create
    * routines" where the keys reach sets up its routines too. A test may set any of them on the agent itself.
    */
   const rightsOf = (a: Agent) => {
     const me = state.me?.user.id ?? "";
     const myRoles = state.members.find((m) => m.userId === me)?.roleIds ?? [];
-    const mode = a.audience?.mode ?? "everyone";
-    const reach =
-      holds("administrator") ||
-      !a.ownerUserId ||
-      a.ownerUserId === me ||
-      mode === "everyone" ||
-      (mode === "people" &&
-        ((a.audience?.userIds ?? []).includes(me) || (a.audience?.roleIds ?? []).some((r) => myRoles.includes(r))));
     const named =
       (a.editors?.userIds ?? []).includes(me) || (a.editors?.roleIds ?? []).some((r) => myRoles.includes(r));
-    const canManage = a.canManage ?? (holds("manage_agents") && reach);
+    const canManage = a.canManage ?? holds("manage_agents");
     const canEdit = a.canEdit ?? (a.ownerUserId === me || canManage || named);
-    const canManageRoutines = a.canManageRoutines ?? (canEdit || (holds("manage_routines") && reach));
+    const canManageRoutines = a.canManageRoutines ?? (canEdit || holds("manage_routines"));
     return { canManage, canEdit, canManageRoutines };
   };
   /** The agent with what I may do with it and its "Who can edit", as the server sends it (`toAgent`). */
@@ -1738,6 +1717,24 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       setArea: async () => ({ calibration: null }),
       apply: async () => ({ calibration: null }),
       undo: async () => ({ calibration: null }),
+    },
+    scrollTests: {
+      list: async () => [],
+      create: async () => {
+        throw new Error("Unexpected scroll test creation");
+      },
+      results: async () => {
+        throw new Error("Unexpected scroll test results");
+      },
+      revoke: async () => {
+        throw new Error("Unexpected scroll test revocation");
+      },
+    },
+    // Checks before sending: no conflict and every link opens, until a test says otherwise.
+    sendChecks: {
+      links: async (_orgId: string, _channelId: string, urls: string[]) =>
+        urls.map((url) => ({ url, verdict: "open" as const })),
+      promise: async () => ({ conflict: null, alternative: null }),
     },
     system: {
       health: async () => ({ status: "ok", version: "test", edition: state.edition ?? "cloud" }),
@@ -2104,6 +2101,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         localApps: false,
         ...state.authConfig,
       }),
+      reserveTunnelAlias: async (label) => {
+        log("account.reserveTunnelAlias", label);
+        return { url: `https://${label}.${state.authConfig?.tunnelDomain}` };
+      },
       signInOptions: async (input, humanCheck) => {
         if (humanCheck !== undefined) state.calls.push({ method: "account.signInOptions", args: [input, humanCheck] });
         return state.signInOptions ?? { account: false, password: false, providers: [], canSignUp: true };
@@ -3179,7 +3180,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const ids = input.agentIds ?? [];
         state.agentGroups = [
           ...(state.agentGroups ?? []).map((g) => ({ ...g, agentIds: g.agentIds.filter((id) => !ids.includes(id)) })),
-          { id: crypto.randomUUID(), name: input.name, agentIds: ids },
+          { id: crypto.randomUUID(), ...input, agentIds: ids },
         ];
         return structuredClone(state.agentGroups);
       },
@@ -3349,7 +3350,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             .map((c) => c.id),
           canTalk: true,
           canManage: rightsOf(a).canManage,
-          ...(a.seesDetails === false ? { capabilities: [], canTalk: false, seesDetails: false } : {}),
+          ...(a.seesDetails === false ? { capabilities: [], seesDetails: false } : {}),
         })),
         people: state.members
           .filter((m) => state.agents.some((a) => a.ownerUserId === m.userId))
@@ -3358,17 +3359,16 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       }),
       list: async () =>
         state.agents.map((a) => {
-          const mode = a.audience?.mode ?? "everyone";
           const canTalk = talksToMe(a);
           const { monthlyBudgetUsd, ...rest } = a;
-          // Same rule as the backend: how it works only for who it answers, who edits it and admins.
-          const seesDetails = canTalk || seesCost() || rightsOf(a).canEdit;
+          // Same rule as the backend: how it works only for who it answers, who edits it and admins; one kept
+          // private before says `seesDetails: false`.
+          const seesDetails = a.seesDetails ?? (canTalk || seesCost() || rightsOf(a).canEdit);
           return {
             ...rest,
             ...(seesCost() ? { monthlyBudgetUsd } : {}),
             ...(seesDetails ? {} : { instructions: "" }),
             budgetUsedPercent: percentOf(a),
-            audienceMode: mode,
             canTalk,
             ...withRights(a, seesDetails),
             seesDetails,
@@ -3392,11 +3392,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           hasCredential: Boolean(input.credentialId),
           monthlyBudgetUsd: input.monthlyBudgetUsd ?? null,
           createdAt: NOW.toISOString(),
-          audience: input.audience ?? { mode: "everyone", userIds: [] },
           ...(input.editors ? { editors: savedEditors(input.editors, input.ownerUserId ?? null) } : {}),
           ...(input.appearance ? { appearance: input.appearance } : {}),
-          // As the backend: every new agent starts with its setup checklist (ADR 0155 §2), who and how done.
-          setup: { role: input.setup?.role ?? null, done: ["who", "how"] },
+          // As the backend: every new agent starts with its setup checklist (ADR 0155 §2), how it works done.
+          setup: { role: input.setup?.role ?? null, done: ["how"] },
         };
         state.agents.push(agent);
         if (input.proposal) Object.assign(proposalCard(input.proposal).card, { state: "created", agentId: agent.id });
@@ -3423,7 +3422,6 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             hasCredential: false,
             monthlyBudgetUsd: null,
             createdAt: NOW.toISOString(),
-            audience: { mode: "everyone", userIds: [] },
             ...(d.appearance ? { appearance: d.appearance } : {}),
           };
           state.agents.push(agent);
@@ -3536,8 +3534,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             hasCredential: false,
             monthlyBudgetUsd: null,
             createdAt: NOW.toISOString(),
-            audience: { mode: "everyone", userIds: [] },
-            setup: { role: null, done: ["who", "how"] },
+            setup: { role: null, done: ["how"] },
           });
         }
         // The card in the person's DM with the right hand, already created.
@@ -3619,7 +3616,6 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           hasCredential: false,
           monthlyBudgetUsd: null,
           createdAt: NOW.toISOString(),
-          audience: { mode: "everyone", userIds: [] },
           ...(draft.appearance ? { appearance: draft.appearance } : {}),
         };
         state.agents.push(agent);
@@ -3667,17 +3663,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           }
           agent.previousHandles = [...(agent.previousHandles ?? []).filter((h) => h !== input.handle), agent.handle];
         }
-        // As the backend: a mailbox given since the person was asked refuses the save.
-        const { mailLossSeen, approvalsLevel, editors, ...fields } = input;
+        const { approvalsLevel, editors, ...fields } = input;
         // As the backend: a level is the agent's own choice; null follows the workspace's again.
         if (approvalsLevel !== undefined)
           Object.assign(agent, {
             approvalsLevel: approvalsLevel ?? state.approvalsLevel ?? "risky",
             approvalsLevelOwn: approvalsLevel !== null,
           });
-        if (mailLossSeen && (state.mailLoss?.[agentId] ?? []).some((m) => !mailLossSeen.includes(m.accountId))) {
-          throw new ApiError(409, "agent.mail_loss_changed", "It holds a mailbox you weren't asked about");
-        }
         Object.assign(agent, fields);
         // "Who can edit" (ADR 0085 addendum of 2026-11-17): the whole lists, after the owner it has now.
         if (editors) agent.editors = savedEditors(editors, agent.ownerUserId);
@@ -3698,10 +3690,6 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!agent) throw new ApiError(404, "not_found", "Agent not found");
         if (agent.setup) agent.setup = { ...agent.setup, closed: true };
         return { ...agent };
-      },
-      mailLoss: async (orgId, agentId, audience) => {
-        log("agents.mailLoss", orgId, agentId, audience);
-        return state.mailLoss?.[agentId] ?? [];
       },
       archive: async (orgId, agentId) => log("agents.archive", orgId, agentId),
       unarchive: async (orgId, agentId) => {
@@ -4001,11 +3989,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const b = brainOf(agentId);
         const brain = input.brain ?? b.brain;
         const changed = brain !== b.brain;
-        // ADR 0059 §5: onto a plan, only its owner talks to it until its owner or an admin lets others in.
         const row = state.agents.find((a) => a.id === agentId);
-        // "Só algumas pessoas" with nobody picked already answers its owner alone: the server leaves it as it is.
-        const restricted = row?.audience?.mode === "people" && !answersOthers(audienceOf(row), row.ownerUserId);
-        const onlyOwner = restricted || (input.onlyOwner ?? (changed && brain !== "model" ? true : b.onlyOwner));
         const model = brain === "model" ? null : input.model !== undefined ? input.model : changed ? null : b.model;
         const option = b.options.find((o) => o.kind === brain);
         const fallbackMode =
@@ -4062,7 +4046,6 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
                 accountPinned: input.brainChain?.mode === "pinned",
               }
             : {}),
-          onlyOwner,
         };
         brains.set(agentId, next);
         if (row && (row.brain || fallbackMode !== "inherit")) {
@@ -4073,22 +4056,6 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             ...(fallbackMode !== "inherit" ? { fallbackMode } : {}),
             ...(fallbackMode === "custom" && fallbacks.length > 0 ? { fallbackCount: fallbacks.length } : {}),
           };
-        }
-        // Its row, as the server keeps it: onto a plan only its owner, its "who can talk" list kept; on, back to that
-        // list, or everyone with none.
-        if (row && !restricted && (changed || input.onlyOwner !== undefined)) {
-          const was = audienceOf(row);
-          const base: AgentAudience = changed && brain !== "model" ? { mode: "owner", userIds: was.userIds } : was;
-          row.audience =
-            input.onlyOwner === undefined
-              ? base
-              : input.onlyOwner
-                ? { mode: "owner", userIds: was.userIds }
-                : answersOthers(base, row.ownerUserId)
-                  ? base
-                  : was.userIds.length > 0
-                    ? { mode: "people", userIds: was.userIds }
-                    : { mode: "everyone", userIds: [] };
         }
         return structuredClone(next);
       },
@@ -4216,7 +4183,6 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             canEdit: right.canEdit,
             canUsePlans: b.canUsePlans ?? true,
             ownSignIn: b.ownSignIn ?? true,
-            onlyOwner: b.onlyOwner ?? false,
             brain: b.brain,
             model: b.model,
             effectiveModel: b.effectiveModel,
@@ -4279,11 +4245,6 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             ...(patch.brainChain !== undefined
               ? { brainChain: nextChain, accountPinned: nextChain?.mode === "pinned" }
               : {}),
-            ...(nextChat?.onlyOwner !== undefined
-              ? { onlyOwner: nextChat.onlyOwner }
-              : patch.onlyOwner !== undefined
-                ? { onlyOwner: patch.onlyOwner }
-                : {}),
           };
           brains.set(agentId, updatedBrain);
           if (state.aiCockpit) {
@@ -4417,7 +4378,6 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             hasCredential: false,
             monthlyBudgetUsd: null,
             createdAt: NOW.toISOString(),
-            audience: { mode: "everyone", userIds: [] },
           });
         }
         for (const c of bundle.channels) add("channel", c.key, c.name);
@@ -4631,6 +4591,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       correct: async (orgId, messageId, body) => {
         log("chat.correct", orgId, messageId, body);
+      },
+      keepCorrection: async (orgId, messageId, input) => {
+        log("chat.keepCorrection", orgId, messageId, input);
+        return { ruleId: `rule-${messageId}`, scope: input.scope, work: input.work ?? null, keptHere: null };
       },
       setComment: async (orgId, messageId, state_) => {
         log("chat.setComment", orgId, messageId, state_);
@@ -5191,6 +5155,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       confirm: async (orgId, id) => patchMemory(orgId, id, { confirmed: true }),
       listTeam: async () => state.memories.filter((m) => !m.agentId && !m.archived),
+      strategies: async () => state.strategies ?? [],
       makeTeam: async (orgId, id) => {
         log("memory.team", orgId, id);
         const m = state.memories.find((x) => x.id === id);
@@ -5207,6 +5172,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     },
     dms: {
       list: async () => state.dms.map(dmRow),
+      mostTalked: async () => ({ talked: [], recent: [] }),
       open: async (orgId, target) => {
         log("dms.open", orgId, target);
         const existing = state.dms.find((d) =>
@@ -6083,7 +6049,6 @@ export function fakeAgentBrain(agentId: string, patch: Partial<AgentBrain> = {})
     accounts: [],
     canManageAccounts: true,
     accountsSupported: true,
-    onlyOwner: false,
     canUsePlans: true,
     ownSignIn: true,
     ownUsage: {},

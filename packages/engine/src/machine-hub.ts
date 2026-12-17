@@ -86,6 +86,7 @@ import {
   MACHINE_CONTROL_TOPIC,
   MachineDroppedError,
   MachineOfflineError,
+  MachinePausedError,
   type MachineRow,
   machineAgents,
   machineOnline,
@@ -384,7 +385,9 @@ export function requestTimeoutMs(request: MachineRequest) {
   return 120_000;
 }
 
-type RpcReply = { ok: true; data: unknown } | { ok: false; error: { code: string; message: string } };
+type RpcReply =
+  | { ok: true; data: unknown }
+  | { ok: false; error: { code: string; message: string; until?: string | null } };
 
 /** What a tool of the right hand reads when its request would go out under its own id: nothing was sent. */
 export const RIGHT_HAND_OWN_ID_MESSAGE =
@@ -1340,6 +1343,9 @@ export function createMachineHub(deps: MachineHubDeps) {
           // The agent's process there went away mid-request (its worker stopped, the runner is stopping).
           else if (frame.error.code === "dropped") {
             reject(new MachineDroppedError(conn.name, { message: frame.error.message }));
+          } else if (frame.error.code === "paused") {
+            // Runner refused new work while paused (e.g. account.begin or a pause race): preserve the computer's name.
+            reject(new MachinePausedError(conn.name || "computer", conn.pause?.until ?? null));
           } else reject(new MachineRequestError(frame.error.code, frame.error.message));
         },
         fail(error) {
@@ -1425,6 +1431,7 @@ export function createMachineHub(deps: MachineHubDeps) {
           if (reply?.ok) return reply.data as MachineReplies[Op];
           const error = reply && !reply.ok ? reply.error : { code: "internal", message: "no reply" };
           if (error.code === "offline") throw new MachineOfflineError(machine.name, machine.kind);
+          if (error.code === "paused") throw new MachinePausedError(machine.name, error.until ?? null);
           if (error.code === "dropped" || error.code === "server_stop") {
             throw new MachineDroppedError(machine.name, {
               serverStop: error.code === "server_stop",
@@ -1511,10 +1518,19 @@ export function createMachineHub(deps: MachineHubDeps) {
               : "dropped"
             : error instanceof MachineOfflineError
               ? "offline"
-              : error instanceof MachineRequestError
-                ? error.code
-                : "internal";
-        reply = { ok: false, error: { code, message: error instanceof Error ? error.message : String(error) } };
+              : error instanceof MachinePausedError
+                ? "paused"
+                : error instanceof MachineRequestError
+                  ? error.code
+                  : "internal";
+        reply = {
+          ok: false,
+          error: {
+            code,
+            message: error instanceof Error ? error.message : String(error),
+            ...(error instanceof MachinePausedError ? { until: error.until } : {}),
+          },
+        };
       } finally {
         running.delete(rpcId);
       }

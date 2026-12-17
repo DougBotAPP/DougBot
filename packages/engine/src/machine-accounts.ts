@@ -87,8 +87,10 @@ import { BRAIN_NAMES, BRAIN_PLAN_NAMES, brainRunsOn } from "./brains/types";
 import { caches } from "./cache";
 import { claudeAuthMethodFor, claudeAuthPolicy } from "./claude-auth-policy";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { forgetFreeLimits } from "./free-model-rotation";
 import { type MachineCaller, MachineRequestError } from "./machine-hub";
 import {
+  assertNotPaused,
   getMachine,
   MACHINE_CONTROL_TOPIC,
   MachineOfflineError,
@@ -400,10 +402,9 @@ export async function releaseAgents(
       brainAccountId: null,
       brainAccountLentBy: null,
       brain: sql`case when ${ownSignIn} then "agents"."brain" else 'model' end`,
-      // Someone else's plan leaves with its switch: its owner's own sign-in doesn't answer others.
+      // Someone else's plan leaves with its switch.
       // `brain_extra_usage` is unused here; the previous release still reads it during a deploy or after a rollback.
       brainExtraUsage: sql`case when ${lent} then false else "agents"."brain_extra_usage" end`,
-      audienceMode: sql`case when ${lent} and ${ownSignIn} then 'owner' else "agents"."audience_mode" end`,
       updatedAt: now,
     })
     .where(
@@ -1647,6 +1648,8 @@ export async function beginAccountLogin(
                 ? PLAN_KEYS_PROTOCOL
                 : ACCOUNTS_PROTOCOL,
   );
+  // Starting a sign-in is refused on a paused computer (runner `handleAccount`): fail early with the computer's name.
+  await assertNotPaused(deps.db, machine);
   // Once for every agent of its owner there, where the runner can (protocol 29; ChatGPT's 38, Gemini's 58).
   const shared = protocol >= sharedSignInProtocol(kind) && sharedSignIn(kind, provider);
   const again = accountId !== undefined;
@@ -1912,6 +1915,7 @@ async function signedInAgain(
 ): Promise<boolean> {
   const kind = kindOf(row);
   forgetPlanLimit(row.machineId, kind, row.id);
+  forgetFreeLimits(row.machineId, row.id);
   // Gemini's other model groups have a cache entry of their own (`ownPoolModel`): a Claude model stands for them.
   if (kind === "antigravity") forgetPlanLimit(row.machineId, kind, row.id, "claude");
   clearProviderFailure(accountFailureKey(row.machineId, kind, row.id));

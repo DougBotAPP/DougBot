@@ -1,6 +1,6 @@
 import type { DmTarget } from "@dougbot/client";
 import { addDm, useDms } from "@dougbot/client";
-import { audienceNotice, canTalk, seesDetails } from "@dougbot/client/lib/audience";
+import { canTalk, seesDetails } from "@dougbot/client/lib/audience";
 import { isGone } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isRightHand, rightHandSeenKey } from "@dougbot/client/lib/right-hand";
@@ -12,7 +12,6 @@ import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
-import { AudienceChip } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentDoingLine } from "@/components/AgentDoingLine";
 import { AgentSetupIntro, useSetupSteps } from "@/components/AgentSetup";
@@ -26,7 +25,6 @@ import { SessionTabs } from "@/components/lab/SessionTabs";
 import { COMPACT_QUERY, NavBack, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ProfileTrigger } from "@/components/ProfileCard";
-import { LetMeTalkButton } from "@/components/ReachLines";
 import { RightHandIntro } from "@/components/RightHandIntro";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
@@ -175,7 +173,6 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               )}
               <h1 className={agent || person ? "channel__title ac-captop" : "channel__title"}>
                 <span className="channel__name">{name}</span>
-                {agent && <AudienceChip agent={agent} />}
               </h1>
               {agent && <AgentDoingLine agentId={agent.id} />}
               {agent && (
@@ -266,13 +263,11 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
           : setup && agent
             ? { intro: <AgentSetupIntro agent={agent} />, introAfterLoad: true }
             : {}),
+        dm: true,
         dmAgentId: agent?.id,
         dmPersonId: person?.userId,
-        locked:
-          agent && !canTalk(agent)
-            ? audienceNotice(t, agent, (uid) => dir.memberById.get(uid)?.name, dir.roleName)
-            : undefined,
-        lockedAction: agent ? <LetMeTalkButton agent={agent} /> : undefined,
+        // Their own roles don't let them talk to agents (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+        locked: agent && !canTalk(agent) ? t("channel.perms.agentsDenied") : undefined,
         emptyText: agent ? t("dm.emptyAgent", agentGrammar(agent.name, name)) : undefined,
         emptyTitle: agent ? t("chat.sayHiAgent", agentGrammar(agent.name, name)) : t("chat.sayHiPerson", { name }),
       }}

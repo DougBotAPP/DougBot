@@ -318,8 +318,6 @@
     "refused": "Refusé",
     "refusedSubF": "{{name}} s'en souviendra la prochaine fois.",
     "refusedSubM": "{{name}} s'en souviendra la prochaine fois.",
-    "alwaysUndoF": "Pour annuler, ouvrez son profil, dans Toujours approuvé.",
-    "alwaysUndoM": "Pour annuler, ouvrez son profil, dans Toujours approuvé.",
     "via": "Via",
     "why": "{{name}} a dit avant : « {{text}} »",
     "saidText": "« {{text}} »",
@@ -882,8 +880,7 @@
     "reason": {
       "no_computer": "Il faut un ordinateur connecté",
       "exec_off": "L'ordinateur n'autorise pas l'exécution de commandes",
-      "runner_outdated": "L'ordinateur doit être mis à jour",
-      "not_in_audience": "Ne travaille pas avec vous"
+      "runner_outdated": "L'ordinateur doit être mis à jour"
     }
   },
   "mission": {
@@ -1099,7 +1096,6 @@
     "talk": "Discuter",
     "task": "Tâche",
     "owner": "responsable : {{name}}",
-    "cantTalk": "Cet agent ne travaille pas avec vous.",
     "now": "Maintenant",
     "freeHint": "Appelez-le quand vous en avez besoin",
     "does": "Ce qu'il fait",
@@ -2894,8 +2890,6 @@
     "taskNoAi": "{{name}} n'a pas encore d'IA : la tâche attend qu'une IA soit connectée.",
     "connect": "Connecter une IA",
     "moveHere": "Le déplacer ici",
-    "audience": "À qui il répond",
-    "audience_female": "À qui elle répond",
     "another": "Une autre IA",
     "question": "Comment réfléchira {{name}} ?",
     "questionAny": "Comment réfléchiront les agents ?",
@@ -2979,9 +2973,6 @@
       "channels_one": "{{count}} canal",
       "channels_many": "{{count}} canaux",
       "channels_other": "{{count}} canaux",
-      "agents_one": "{{count}} agent",
-      "agents_many": "{{count}} agents",
-      "agents_other": "{{count}} agents",
       "more": "+{{what}}",
       "all": "Peut tout faire",
       "owner": "Peut tout faire, toujours",
@@ -2990,8 +2981,7 @@
     },
     "tabs": {
       "permissions": "Permissions",
-      "channels": "Canaux",
-      "agents": "Agents"
+      "channels": "Canaux"
     },
     "addOwners": "Ajouter des propriétaires",
     "icons": {
@@ -3085,21 +3075,6 @@
       "invited": "Seulement qui est ajouté",
       "invitedSub": "Personne de nouveau ne le voit. Qui y est reste.",
       "unsee": "Qui y est reste. Ne le voient plus : {{names}}."
-    },
-    "agents": {
-      "header": "Qui a {{name}} parle à",
-      "headerBase": "Tout le monde parle à",
-      "hint": "Ceci concerne les personnes. Ce que fait chaque agent est sur sa page.",
-      "everyone": "Tout le monde lui parle",
-      "gate": "Qui a seulement {{name}} ne parle pas aux agents.",
-      "gateOn": "Activer Parler aux agents",
-      "locked": "Seuls {{owner}}, responsable de {{name}}, ou une personne qui modifie les agents peuvent le changer.",
-      "locked_female": "Seuls {{owner}}, responsable de {{name}}, ou une personne qui modifie les agents peuvent le changer.",
-      "lockedNoOwner": "Seule une personne qui modifie les agents peut le changer.",
-      "none": "Pas encore d'agent.",
-      "some": "Seulement certains rôles et personnes",
-      "addPerson": "Ajouter une personne",
-      "losing": "Ne parlent plus à {{agent}} : {{names}}."
     },
     "people": {
       "removed": "{{person}} n'a plus {{name}}",

@@ -1,0 +1,173 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Message } from "../api/types";
+import { replyOf } from "./reply";
+
+type Row = { kind: string; key: string; message?: Message };
+const change =
+  /^(?:(?:por favor|consegue|você pode|pode|poderia|quero que|só|so|agora|please|can you|could you)[, ]+)*(?:trocar?|troque|mud[ae]r?|alter[ae]r?|substitu(?:a|i|ir)|corrige|corrija|corrigir|ajust[ae]r?|reescrev[ae]r?|tir[ae]r?|remov[ae]r?|colocar?|coloque|inclu[ai]|adicion[ae]r?|deix[ae]r?|edit|replace|change|remove|rewrite|fix|swap|cambia|sustituye|quita|reemplaza)\b/iu;
+
+function plain(m: Message) {
+  return (
+    m.author.type === "agent" &&
+    m.author.id &&
+    m.agentRunId &&
+    !m.local &&
+    !m.longWork &&
+    !m.liveRef &&
+    !m.pinned &&
+    !m.actions?.length &&
+    !m.reactions?.length &&
+    !m.mentionedAgentIds.length &&
+    m.body.trim() &&
+    m.body.length <= 16000 &&
+    !/::\w+\[|```/.test(m.body) &&
+    Object.keys(m.meta ?? {}).every(
+      (k) => k === "origins" || k === "work" || k === "speedFallback" || k === "modelStandIn",
+    )
+  );
+}
+
+export function editRequest(previous: Message, ask: Message, agent: string | null) {
+  const quote = replyOf(ask.meta);
+  return Boolean(
+    plain(previous) &&
+      previous.author.id === agent &&
+      ask.author.type === "person" &&
+      previous.channelId === ask.channelId &&
+      previous.threadId === ask.threadId &&
+      (!quote || quote.messageId === previous.id) &&
+      change.test(
+        ask.body
+          .trim()
+          .replace(/^@\S+\s+/, "")
+          .replace(/^gostei[, ]+mas\s+/i, ""),
+      ) &&
+      !/\b(?:outra versão|nova opção|alternativa|another version)\b/iu.test(ask.body),
+  );
+}
+
+function split(text: string) {
+  if (typeof Intl.Segmenter !== "function") return Array.from(text);
+  return Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), (part) => part.segment);
+}
+
+export function changedSpan(before: string, after: string) {
+  const a = split(before),
+    b = split(after);
+  let i = 0,
+    j = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return {
+    left: a.slice(0, i).join(""),
+    right: a.slice(a.length - j).join(""),
+    removed: a.slice(i, a.length - j),
+    added: b.slice(i, b.length - j),
+  };
+}
+
+// Fold only consecutive, closely matching replies. Keep server ids for actions and never mutate cached history.
+export function rewriteRows<T extends Row>(rows: T[], focus?: string | null, arrived?: string): T[] {
+  const result: T[] = [];
+  let anchor = -1;
+  let previous: Message | undefined;
+  let changed = false;
+  for (const row of rows) {
+    const m = row.kind === "message" ? row.message : undefined;
+    const last = previous;
+    previous = m;
+    const original = result[anchor];
+    const prev = original?.message;
+    if (
+      m &&
+      last &&
+      prev &&
+      original &&
+      prev.id !== focus &&
+      m.id !== focus &&
+      plain(m) &&
+      m.channelId === last.channelId &&
+      m.threadId === last.threadId &&
+      editRequest(prev, last, m.author.id) &&
+      m.body !== prev.body &&
+      !last.local &&
+      m.agentRunId !== prev.agentRunId &&
+      !last.receipts?.handled.some((h) => h.agentId === m.author.id && h.runId && h.runId !== m.agentRunId)
+    ) {
+      const span = changedSpan(prev.body, m.body);
+      const kept = span.left.length + span.right.length;
+      if (kept >= Math.max(4, Math.max(prev.body.length, m.body.length) * 0.45)) {
+        // `ask`: what the person asked that turned this version into the next ("Faça assim daqui pra frente").
+        const versions = [
+          ...(prev.rewrite?.versions ?? []),
+          { id: prev.id, body: prev.body, ask: last.body.trim().replace(/^@\S+\s+/u, "") },
+        ];
+        result[anchor] = {
+          ...original,
+          key: row.key,
+          message: { ...m, rewrite: { versions, animate: arrived === m.id } },
+        };
+        changed = true;
+        continue;
+      }
+    }
+    if (m?.author.type === "agent") anchor = result.length;
+    else if (m?.author.type !== "person" || last?.author.type === "person") anchor = -1;
+    result.push(row);
+  }
+  return changed ? result : rows;
+}
+
+export function useRewriteRows<T extends Row>(rows: T[], focus?: string | null) {
+  const previousTail = useRef<string | undefined>(undefined);
+  const tail = rows.at(-1)?.message?.id;
+  const projected = useMemo(() => {
+    const ask = rows.at(-2)?.message;
+    return rewriteRows(rows, focus, ask && previousTail.current === ask.id ? tail : undefined);
+  }, [rows, focus, tail]);
+  useLayoutEffect(() => {
+    previousTail.current = tail;
+  }, [tail]);
+  return projected;
+}
+
+export function rewriteFrame(span: ReturnType<typeof changedSpan>, progress: number) {
+  const { left, right, removed, added } = span;
+  const n = Math.floor(progress * (removed.length + added.length));
+  return {
+    left,
+    right,
+    marked:
+      n < removed.length ? removed.slice(0, removed.length - n).join("") : added.slice(0, n - removed.length).join(""),
+  };
+}
+
+export function useRewriteFrame(m: Message, reduced: boolean) {
+  const before = m.rewrite?.versions.at(-1)?.body;
+  const [active, setActive] = useState(() => (!reduced && m.rewrite?.animate ? m.id : null));
+  const [progress, setProgress] = useState(0);
+  const span = useMemo(
+    () => (!reduced && before && active === m.id ? changedSpan(before, m.body) : null),
+    [active, before, m.body, m.id, reduced],
+  );
+  useEffect(() => {
+    if (!span) return;
+    const start = Date.now();
+    const duration = Math.min(1450, Math.max(440, (span.added.length + span.removed.length) * 65));
+    const timer = setInterval(() => {
+      const p = (Date.now() - start - 160) / duration;
+      if (p >= 1) {
+        clearInterval(timer);
+        setActive(null);
+      } else if (p > 0) setProgress(p);
+    }, 32);
+    return () => clearInterval(timer);
+  }, [span]);
+  return span ? rewriteFrame(span, progress) : null;
+}
+
+export function editing(messages: readonly Message[], agent: string | null, trigger?: string | null) {
+  const ask = messages.at(-1),
+    previous = messages.findLast((m) => m.author.type === "agent");
+  return Boolean(ask && previous && (!trigger || trigger === ask.id) && editRequest(previous, ask, agent));
+}

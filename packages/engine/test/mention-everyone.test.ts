@@ -16,7 +16,6 @@ import {
   postPersonMessage,
   receiptsFor,
   replyPolicyFor,
-  setAgentAudience,
   setMemberRoles,
   WHY_ANSWER_FOR_EVERYONE,
 } from "../src";
@@ -32,7 +31,7 @@ afterEach(async () => {
 const deps = () => ({ db: f.db, pubsub: f.pubsub });
 
 /**
- * #general: Ana (owner), Bia and Caio (members), `@dev` (answers anyone) and `@ops` (answers only Caio, its owner);
+ * #general: Ana (owner), Bia and Caio (members), `@dev` and `@ops` (Caio's);
  * `@fora` and Doug are outside it (a Doug who is a member hears @todos: right-hand.test.ts).
  */
 async function world() {
@@ -49,7 +48,6 @@ async function world() {
     { name: "Ops", handle: "ops", ownerUserId: caio.id },
     model,
   );
-  await setAgentAudience(f.db, f.owner.id, f.org.id, ops.id, { mode: "owner", userIds: [] });
   await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: ops.id });
   const fora = await createAgent(f.db, f.owner.id, f.org.id, { name: "Fora", handle: "fora" }, model);
   const [lodi] = await f.db
@@ -71,17 +69,18 @@ describe("@todos (a mention of everyone)", () => {
       expect(mentionsEveryone(body)).toBe(false);
   });
 
-  test("an owner's @todos mentions every person and wakes every agent that answers them here, never Doug", async () => {
+  test("an owner's @todos mentions every person and wakes every agent here, never Doug", async () => {
     const { bia, caio, ops, fora, lodi } = await world();
     const m = await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "@todos reunião às 15h" });
-    expect(m.meta).toMatchObject({ mentionsEveryone: true, everyoneAgentIds: [f.agent.id] });
+    expect(m.meta.mentionsEveryone).toBe(true);
+    expect(new Set(m.meta.everyoneAgentIds as string[])).toEqual(new Set([f.agent.id, ops.id]));
     expect(new Set(m.mentionedUserIds)).toEqual(new Set([bia.id, caio.id]));
-    // `@ops` answers only Caio and `@fora` isn't here; Doug is never one of everyone.
-    expect(m.mentionedAgentIds).toEqual([f.agent.id]);
-    for (const id of [ops.id, fora.id, lodi.id]) expect(m.mentionedAgentIds).not.toContain(id);
+    // `@fora` isn't here; Doug is never one of everyone.
+    expect(new Set(m.mentionedAgentIds)).toEqual(new Set([f.agent.id, ops.id]));
+    for (const id of [fora.id, lodi.id]) expect(m.mentionedAgentIds).not.toContain(id);
     // No "won't answer you" notice for agents nobody named.
     expect(m.notices ?? []).toEqual([]);
-    const [run] = await runsOf(m.id);
+    const run = (await runsOf(m.id)).find((r) => r.agentId === f.agent.id);
     expect(run).toMatchObject({ agentId: f.agent.id, trigger: "mention", hop: 1 });
     // Not named, so it may stay quiet like an agent the router brought in.
     expect(replyPolicyFor(run as NonNullable<typeof run>, { authorType: "person", meta: m.meta }).mayPass).toBe(true);
@@ -108,7 +107,7 @@ describe("@todos (a mention of everyone)", () => {
   });
 
   test("without `mention_everyone` it stays plain text, until a role gives it", async () => {
-    const { bia } = await world();
+    const { bia, ops } = await world();
     const plain = await postPersonMessage(deps(), bia.id, f.org.id, f.general.id, { body: "@todos bom dia" });
     expect(plain.meta.mentionsEveryone).toBeUndefined();
     expect(plain.mentionedUserIds).toEqual([]);
@@ -120,7 +119,7 @@ describe("@todos (a mention of everyone)", () => {
     const loud = await postPersonMessage(deps(), bia.id, f.org.id, f.general.id, { body: "@todos bom dia" });
     expect(loud.meta.mentionsEveryone).toBe(true);
     expect(loud.mentionedUserIds).toContain(f.owner.id);
-    expect(loud.mentionedAgentIds).toEqual([f.agent.id]);
+    expect(new Set(loud.mentionedAgentIds)).toEqual(new Set([f.agent.id, ops.id]));
   });
 
   test("an agent never mentions everyone, and a message's meta can't claim it", async () => {

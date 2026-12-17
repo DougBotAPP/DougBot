@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, type FakeState, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, settle } from "./render";
 
 /** A new agent's setup checklist (ADR 0155 §2): the top of its DM, in its voice, for whoever sets it up. */
 
@@ -14,7 +14,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const withSetup = (state: FakeState, done: ("ai" | "apps" | "where" | "who" | "how")[] = []) => {
+const withSetup = (state: FakeState, done: ("ai" | "apps" | "where" | "how")[] = []) => {
   const ada = state.agents.find((a) => a.id === ADA_ID);
   if (ada) ada.setup = { role: "dev", done };
   return state;
@@ -36,9 +36,9 @@ describe("the setup checklist in a new agent's DM", () => {
     const c = card();
     expect(c).toBeTruthy();
     expect(document.body.textContent).toContain("Pra eu começar, me ajuda com estas coisas rápidas:");
-    // In its chat (ADR 0164): its AI, apps and channels, and who it talks to as a line that only informs; how it
-    // works stays on its page.
-    expect(c?.querySelectorAll(".setup-row")).toHaveLength(4);
+    // In its chat (ADR 0164): its AI, apps and channels; how it works stays on its page. Who it talks to is no step:
+    // the whole team (docs/adr/doug-0201).
+    expect(c?.querySelectorAll(".setup-row")).toHaveLength(3);
     expect(c?.querySelectorAll(".setup-cl__meter i")).toHaveLength(3);
     // It thinks already (the AI status says ready) and it is in #eng: two of the three counted done.
     expect(c?.textContent).toContain("Já tenho uma IA para pensar");
@@ -50,26 +50,12 @@ describe("the setup checklist in a new agent's DM", () => {
   test("made from its card it says what it said there, in its own voice (ADR 0164)", async () => {
     const state = seedState();
     const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (ada) ada.setup = { role: "dev", done: ["who", "how"], hello: "Programo, reviso PRs e investigo bugs." };
+    if (ada) ada.setup = { role: "dev", done: ["how"], hello: "Programo, reviso PRs e investigo bugs." };
     await openDm(state);
     const text = document.body.textContent ?? "";
     expect(text).toContain("Programo, reviso PRs e investigo bugs.");
     expect(text).not.toContain("Você me pediu");
     expect(text).not.toContain("bugs..");
-  });
-
-  test("a step's button opens its dialog; saving confirms the step", async () => {
-    const state = withSetup(seedState());
-    await openDm(state);
-    const who = [...(card()?.querySelectorAll<HTMLElement>(".setup-row") ?? [])].find((r) =>
-      r.textContent?.includes("Falar com todos de Acme"),
-    );
-    expect(who).toBeTruthy();
-    await click(within(who as HTMLElement).getByRole("button", { name: "Escolher" }));
-    const dialog = screen().getByRole("dialog");
-    await click(within(dialog).getByRole("button", { name: "Salvar" }));
-    expect(state.calls).toContainEqual({ method: "agents.confirmSetup", args: [ORG_ID, ADA_ID, "who"] });
-    expect(card()?.textContent).toContain("Falo com todos de Acme");
   });
 
   test("closing it drops the card and the ask for good, with the steps left as they were (ADR 0155 §2)", async () => {
@@ -88,7 +74,7 @@ describe("the setup checklist in a new agent's DM", () => {
   });
 
   test("with nothing left, its greeting asks for no help over a card that is all done", async () => {
-    const state = withSetup(seedState(), ["apps", "who", "how"]);
+    const state = withSetup(seedState(), ["apps", "how"]);
     await openDm(state);
     expect(card()?.textContent).toContain("3 de 3");
     expect(document.body.textContent).not.toContain("Pra eu começar");
@@ -100,7 +86,7 @@ describe("the setup checklist in a new agent's DM", () => {
     expect(card()).toBeNull();
   });
 
-  test("alone in a personal workspace nobody else could talk to it, nor a channel to join: neither step, back once someone joins (ADR 0159)", async () => {
+  test("alone in a personal workspace there is no channel to join: no such step, back once someone joins (ADR 0159)", async () => {
     const personal = (alone: boolean) => {
       const state = withSetup(seedState());
       const org = state.me?.organizations[0];
@@ -112,7 +98,7 @@ describe("the setup checklist in a new agent's DM", () => {
     expect(card()?.querySelectorAll(".setup-row")).toHaveLength(2);
     cleanup();
     await openDm(personal(false));
-    expect(card()?.querySelectorAll(".setup-row")).toHaveLength(4);
+    expect(card()?.querySelectorAll(".setup-row")).toHaveLength(3);
   });
 });
 

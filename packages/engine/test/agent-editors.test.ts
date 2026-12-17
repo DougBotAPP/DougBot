@@ -38,7 +38,6 @@ import {
   requireAgentDetails,
   seesAgentDetails,
   seesAgentDetailsSql,
-  setAgentAudience,
   setAgentEditors,
   setMemberRoles,
   setReportsTo,
@@ -49,6 +48,7 @@ import {
   ValidationError,
 } from "../src";
 import { addMember, addUser, everyoneWithout, type Fixture, setup } from "./fixtures";
+import { storeAudience } from "./store-audience";
 
 /**
  * "Who can edit" (ADR 0085, addendum of 2026-11-17): an agent's owner, who manages it and the people and roles it names
@@ -107,8 +107,7 @@ const agentOf = (ownerUserId: string | null, name: string, extra: Partial<AgentI
   createAgent(f.db, f.owner.id, f.org.id, { name, handle: name.toLowerCase(), ownerUserId, ...extra }, MODEL);
 
 /** Kept to its owner: a private agent. */
-const keepPrivate = (w: World, agentId: string) =>
-  setAgentAudience(f.db, w.bia.id, f.org.id, agentId, { mode: "owner", userIds: [] });
+const keepPrivate = (w: World, agentId: string) => storeAudience(f.db, agentId, { mode: "owner", userIds: [] });
 
 const rowOf = async (agentId: string) => {
   const [row] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, agentId));
@@ -168,7 +167,7 @@ describe("the rules in code and in SQL agree", () => {
   test("who is told: who manages the agent, and who edits it", async () => {
     const w = await world();
     const ada = await agentOf(w.bia.id, "Ada");
-    await setAgentAudience(f.db, w.bia.id, f.org.id, ada.id, {
+    await storeAudience(f.db, ada.id, {
       mode: "people",
       userIds: [w.leo.id],
       roleIds: [w.roles.support.id],
@@ -267,35 +266,33 @@ describe('"Who can edit" (setAgentEditors)', () => {
     await keepPrivate(w, ada.id);
     await createAgentGroup({ db: f.db }, f.owner.id, f.org.id, { name: "Privado", agentIds: [ada.id] });
     await everyoneWithout(f.db, f.org.id, "view_all_agents");
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     const listing = async (userId: string) => ({
       team: (await getTeam(f.db, userId, f.org.id)).agents.map((a) => a.name).sort(),
       groups: (await listAgentGroups(f.db, userId, f.org.id)).map((g) => `${g.name}:${g.agentIds.length}`),
       count: (await orgOverview(f.db, userId, f.org.id)).agents,
     });
-    // Dev answers everyone; Ada, only Bia.
-    expect(await listing(w.eva.id)).toEqual({ team: ["Dev"], groups: [], count: 1 });
+    // Her roles neither talk to agents nor list them.
+    expect(await listing(w.eva.id)).toEqual({ team: [], groups: [], count: 0 });
     await setAgentEditors(f.db, w.bia.id, f.org.id, ada.id, { userIds: [w.eva.id], roleIds: [] });
-    expect(await listing(w.eva.id)).toEqual({ team: ["Ada", "Dev"], groups: ["Privado:1"], count: 2 });
+    expect(await listing(w.eva.id)).toEqual({ team: ["Ada"], groups: ["Privado:1"], count: 1 });
   });
 });
 
 describe("one change of an agent, or a new one, is decided whole against the agent as it was", () => {
-  test("who manages it leaves themselves out of who talks to it and names themselves in one change (editAgent)", async () => {
+  test("who manages it changes every part in one change (editAgent)", async () => {
     const w = await world();
     const ada = await agentOf(w.bia.id, "Ada");
     const heard: RealtimeEvent[] = [];
     f.pubsub.subscribe(orgTopic(f.org.id), (e) => heard.push(e));
-    // Ada answers everyone, so Lara's "Edit agents" reaches it: every part is hers to make, the last ones included.
+    // Nothing of Ada is kept, so Lara's "Edit agents" reaches it: every part is hers to make.
     const saved = await editAgent({ db: f.db, pubsub: f.pubsub }, w.lara.id, f.org.id, ada.id, {
       fields: { role: "QA" },
-      audience: { mode: "people", userIds: [w.leo.id] },
       editors: { userIds: [w.lara.id], roleIds: [] },
       appearance: { color: "teal", eyes: "happy" },
     });
     const changed = {
       role: "QA",
-      audienceMode: "people",
-      audienceUserIds: [w.leo.id],
       editorUserIds: [w.lara.id],
       appearance: { color: "teal", eyes: "happy", accessory: "none" },
     };
@@ -303,12 +300,6 @@ describe("one change of an agent, or a new one, is decided whole against the age
     expect(await rowOf(ada.id)).toMatchObject(changed);
     // The apps hear it once, after it is saved.
     expect(heard).toEqual([{ type: "org.broadcast", orgId: f.org.id, event: { type: "agents.changed" } }]);
-    // From now on she edits it, without managing it.
-    const membership = await getMembership(f.db, w.lara.id, f.org.id);
-    expect([managesAgent(saved, w.lara.id, membership), editsAgent(saved, w.lara.id, membership)]).toEqual([
-      false,
-      true,
-    ]);
   });
 
   test("a part the person may not make, or a value refused on the way, saves none of the change", async () => {
@@ -325,28 +316,25 @@ describe("one change of an agent, or a new one, is decided whole against the age
         editors: { userIds: [w.eva.id, w.rui.id], roleIds: [] },
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
-    // Its owner makes every part, but a role that isn't the workspace's refuses the audience, and with it the rest.
+    // Its owner makes every part, but a role that isn't the workspace's refuses the editors, and with them the rest.
     await expect(
       editAgent(deps, w.bia.id, f.org.id, ada.id, {
         fields: { role: "QA" },
-        audience: { mode: "people", userIds: [w.leo.id], roleIds: [crypto.randomUUID()] },
-        editors: { userIds: [], roleIds: [] },
+        editors: { userIds: [], roleIds: [crypto.randomUUID()] },
       }),
     ).rejects.toBeInstanceOf(ValidationError);
     // A change of nothing is who manages it's alone.
     await expect(editAgent(deps, w.eva.id, f.org.id, ada.id, {})).rejects.toBeInstanceOf(ForbiddenError);
     expect(await rowOf(ada.id)).toMatchObject({
       role: "",
-      audienceMode: "everyone",
-      audienceUserIds: [],
       editorUserIds: [w.eva.id],
     });
     expect(heard).toEqual([]);
   });
 
-  test("its creator gives a new agent who talks to it, who edits it and its look, though the audience leaves them out", async () => {
+  test("its creator gives a new agent who edits it and its look, though someone else owns it", async () => {
     const w = await world();
-    // Lara holds "Edit agents": she makes Bia an agent that answers Leo, names herself in its list and dresses it.
+    // Lara holds "Edit agents": she makes Bia an agent, names herself in its list and dresses it.
     const iara = await createAgent(
       f.db,
       w.lara.id,
@@ -355,7 +343,6 @@ describe("one change of an agent, or a new one, is decided whole against the age
         name: "Iara",
         handle: "iara",
         ownerUserId: w.bia.id,
-        audience: { mode: "people", userIds: [w.leo.id] },
         editors: { userIds: [w.lara.id], roleIds: [] },
         appearance: { color: "rose", eyes: "dots" },
       },
@@ -363,8 +350,6 @@ describe("one change of an agent, or a new one, is decided whole against the age
     );
     const made = {
       ownerUserId: w.bia.id,
-      audienceMode: "people",
-      audienceUserIds: [w.leo.id],
       editorUserIds: [w.lara.id],
       appearance: { color: "rose", eyes: "dots", accessory: "none" },
     };
@@ -375,12 +360,7 @@ describe("one change of an agent, or a new one, is decided whole against the age
       .from(schema.auditLog)
       .where(eq(schema.auditLog.targetId, iara.id))
       .orderBy(asc(schema.auditLog.id));
-    expect(audit.map((a) => a.action)).toEqual([
-      "agent.created",
-      "agent.audience_changed",
-      "agent.editors_changed",
-      "agent.appearance_changed",
-    ]);
+    expect(audit.map((a) => a.action)).toEqual(["agent.created", "agent.editors_changed", "agent.appearance_changed"]);
     // A value refused on the way makes no agent: its handle stays free.
     await expect(
       createAgent(
@@ -391,8 +371,7 @@ describe("one change of an agent, or a new one, is decided whole against the age
           name: "Nina",
           handle: "nina",
           ownerUserId: w.bia.id,
-          audience: { mode: "people", userIds: [], roleIds: [crypto.randomUUID()] },
-          editors: { userIds: [w.lara.id], roleIds: [] },
+          editors: { userIds: [w.lara.id], roleIds: [crypto.randomUUID()] },
         },
         MODEL,
       ),
@@ -453,7 +432,7 @@ describe("who changes what of an agent (updateAgent)", () => {
   test('"Edit agents" changes anything of an agent whose audience takes them or nobody owns; an administrator any', async () => {
     const w = await world();
     const ada = await agentOf(w.bia.id, "Ada");
-    await setAgentAudience(f.db, w.bia.id, f.org.id, ada.id, {
+    await storeAudience(f.db, ada.id, {
       mode: "people",
       userIds: [w.leo.id],
       roleIds: [w.roles.support.id],
@@ -515,7 +494,7 @@ describe("a private agent is out of reach of the keys alone", () => {
     expect((await listRoutines(f.db, w.walt.id, f.org.id)).find((r) => r.id === routine.id)).toMatchObject({
       canManage: true,
     });
-    // Who it names sees how it works and manages its routines, still not talking to it.
+    // Who it names sees how it works and manages its routines.
     await setAgentEditors(f.db, w.bia.id, f.org.id, ada.id, { userIds: [w.lara.id], roleIds: [] });
     expect((await requireAgentDetails(f.db, w.lara.id, f.org.id, ada.id)).id).toBe(ada.id);
     expect((await listRoutines(f.db, w.lara.id, f.org.id)).find((r) => r.id === routine.id)).toMatchObject({

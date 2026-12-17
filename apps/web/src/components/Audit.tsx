@@ -213,6 +213,7 @@ export function AuditSection({ agent }: { agent?: string }) {
               <Button
                 size="sm"
                 icon="shield"
+                aria-label={t("audit.integrity.check")}
                 loading={integrity.isPending}
                 onClick={() => integrity.mutate()}
                 title={t("audit.integrity.hint")}

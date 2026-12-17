@@ -1,13 +1,13 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { setupDom } from "../testing/dom";
 
 setupDom();
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { Composer, ComposerFile, type ComposerProps, type ComposerVoice } from "../src";
+import { Composer, ComposerFile, type ComposerProps } from "../src";
 import type { VoiceNotice } from "../src/components/voice-recorder";
-import { fakeMicrophone } from "../testing/microphone";
+import { fakeMicrophone, composerVoiceLabels as LABELS } from "../testing/microphone";
 
 let restore = () => {};
 afterEach(() => {
@@ -15,30 +15,13 @@ afterEach(() => {
   restore();
 });
 
-const LABELS: ComposerVoice["labels"] = {
-  record: "Gravar áudio",
-  recording: "Gravando áudio",
-  pause: "Pausar",
-  resume: "Continuar gravando",
-  discard: "Apagar gravação",
-  send: "Enviar áudio",
-  listen: "Ouvir sua gravação",
-  stopListening: "Parar de ouvir",
-  keys: "Enter envia · Esc apaga",
-  keysHold: "Solte para enviar · Esc apaga",
-  keysPaused: "Pausado · Espaço ouve · Enter envia · Esc apaga",
-  left: (s: number) => `faltam ${s} s`,
-  askDiscard: "Apagar o áudio? O texto fica.",
-  askDelete: "Apagar",
-  askKeep: "Manter",
-};
-
 function setup(start = "", rest: Partial<ComposerProps> = {}) {
-  restore = fakeMicrophone();
+  const stopped = mock(() => {});
+  restore = fakeMicrophone(stopped);
   const takes: string[] = [];
   const notices: VoiceNotice[] = [];
   const sent: string[] = [];
-  function Box() {
+  function Box({ scope }: { scope: string }) {
     const [v, setV] = useState(start);
     return (
       <Composer
@@ -46,6 +29,7 @@ function setup(start = "", rest: Partial<ComposerProps> = {}) {
         onChange={setV}
         onSend={(text) => sent.push(text)}
         label="Mensagem para #eng"
+        placeholder="Fale com o time"
         sendLabel="Enviar"
         attachLabel="Anexar arquivo"
         onFiles={() => {}}
@@ -68,7 +52,7 @@ function setup(start = "", rest: Partial<ComposerProps> = {}) {
           },
         }}
         voice={{
-          scope: "c",
+          scope,
           // The app reads the box itself when the take goes (`ChannelPage`): here, what it would read.
           onTake: () => takes.push(v),
           onNotice: (n) => notices.push(n),
@@ -78,22 +62,24 @@ function setup(start = "", rest: Partial<ComposerProps> = {}) {
       />
     );
   }
-  render(<Box />);
-  return { takes, notices, sent };
+  const view = render(<Box scope="c" />);
+  return { takes, notices, sent, stopped, switchChannel: () => view.rerender(<Box scope="other" />) };
 }
 
 const field = () => screen.getByRole("textbox", { name: "Mensagem para #eng" }) as HTMLTextAreaElement;
-const take = () => document.querySelector(".ac-composer__attachments > .ac-composer__voice");
-const hint = () => document.querySelector(".ac-composer__voice-hint")?.textContent ?? null;
+const recorder = () => document.querySelector(".ac-composer__voice");
+const take = () => document.querySelector(".ac-composer__attachments > .ac-composer__audio");
+const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+const finish = () => act(async () => fireEvent.click(button(LABELS.finish)));
 const wait = (ms: number) => act(() => Bun.sleep(ms));
 
-async function record() {
+async function record(duration = 800) {
   await act(async () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: "Gravar áudio" }), { button: 0 });
     fireEvent.pointerUp(window);
   });
   // Long enough to be a take (0.7 s), and past the click that follows the press.
-  await wait(800);
+  await wait(duration);
 }
 
 async function pause() {
@@ -108,31 +94,90 @@ const key = (on: Element, init: KeyboardEventInit) => {
   return kept;
 };
 
-describe("a take is a row above the text", () => {
-  test("in the files' strip, with the field, attach and emoji still there, and delete at the row's end", async () => {
-    setup("", {
-      attachments: <ComposerFile name="tela.png" status="done" removeLabel="Remover tela.png" onRemove={() => {}} />,
+describe("record, attach, then send", () => {
+  test("the touch that started recording cannot click Finish in the microphone's old place", async () => {
+    const out = setup();
+    const microphone = button(LABELS.record);
+    await act(async () => {
+      fireEvent.pointerDown(microphone, { button: 0, pointerType: "touch" });
+      fireEvent.pointerUp(microphone, { pointerType: "touch" });
     });
-    await record();
-    const row = take() as HTMLElement;
-    expect(row).toBeTruthy();
-    // First in the strip, before the files attached before it.
-    expect(row.parentElement?.firstElementChild).toBe(row);
-    expect(row.parentElement?.textContent).toContain("tela.png");
-    expect(row.lastElementChild?.getAttribute("aria-label")).toBe("Apagar gravação");
-    expect(field().disabled).toBe(false);
-    // Emoji is in the "+" menu now (docs/adr/doug-0055-redesign-vidro.md), the "+" itself named by attach here.
-    for (const name of ["Anexar arquivo", "Pausar", "Enviar áudio"])
-      expect(screen.getByRole("button", { name })).toBeTruthy();
-    // Nothing fixes the card's height: what is typed or attached during the take grows it as always.
-    expect((document.querySelector(".ac-composer") as HTMLElement).style.maxHeight).toBe("");
+    expect(fireEvent.touchEnd(microphone, { cancelable: true })).toBe(false);
+    expect(button(LABELS.finish)).toBeTruthy();
+    expect(out.notices).toEqual([]);
+    expect(out.takes).toEqual([]);
   });
 
-  test("the css hides neither the field, nor the tools, nor the pills while there is a take", async () => {
-    const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
-    expect(css).not.toContain(".ac-composer[data-voice] textarea");
-    expect(css).not.toContain(".ac-composer[data-voice] .ac-composer__pills");
-    expect(css).not.toContain(".ac-composer[data-voice] .ac-composer__tools");
+  test("only the recorder during capture; finishing restores the regular box with a playable attachment", async () => {
+    const out = setup("", {
+      attachments: <ComposerFile name="tela.png" status="done" removeLabel="Remover tela.png" onRemove={() => {}} />,
+      pills: <span>Contexto</span>,
+    });
+    const original = field();
+    await record();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByText("Contexto")).toBeNull();
+    expect(document.querySelector(".ac-composer__attachments")).toBeNull();
+    expect(screen.getAllByRole("button").map((control) => control.getAttribute("aria-label"))).toEqual([
+      LABELS.discard,
+      LABELS.pause,
+      LABELS.finish,
+    ]);
+    expect(out.stopped).not.toHaveBeenCalled();
+    await finish();
+    expect(out.stopped).toHaveBeenCalledTimes(1);
+    expect(out.takes).toEqual([]);
+    expect(recorder()).toBeNull();
+    expect(field()).toBe(original);
+    expect(field().placeholder).toBe("Fale com o time");
+    expect(document.activeElement).toBe(field());
+    expect(screen.getByText("Contexto")).toBeTruthy();
+    expect(take()?.parentElement?.firstElementChild).toBe(take());
+    expect(take()?.parentElement?.textContent).toContain("tela.png");
+    expect(take()?.contains(button(LABELS.player.play))).toBe(true);
+    expect(take()?.contains(screen.getByRole("slider", { name: LABELS.player.seek }))).toBe(true);
+    expect(take()?.contains(button(LABELS.discard))).toBe(true);
+    expect(screen.queryByRole("button", { name: LABELS.record })).toBeNull();
+    expect(button("Anexar arquivo").disabled).toBe(false);
+    expect(button(LABELS.send).disabled).toBe(false);
+  });
+
+  test("releasing a hold attaches without sending, even with no text", async () => {
+    const out = setup();
+    const microphone = button(LABELS.record);
+    fireEvent.pointerDown(microphone, { button: 0 });
+    await wait(400);
+    expect(recorder()).toBeTruthy();
+    expect(screen.queryByRole("button", { name: LABELS.pause })).toBeNull();
+    expect(screen.queryByRole("button", { name: LABELS.finish })).toBeNull();
+    await wait(800);
+    await act(async () => fireEvent.pointerUp(microphone));
+    expect(out.takes).toEqual([]);
+    expect(take()).toBeTruthy();
+    fireEvent.click(button(LABELS.send));
+    expect(out.takes).toEqual([""]);
+    expect(take()).toBeNull();
+  });
+
+  test("too short: no attachment, no send, the original draft returns", async () => {
+    const out = setup("anotações");
+    await record(20);
+    await finish();
+    expect(take()).toBeNull();
+    expect(out.notices).toEqual(["tooShort"]);
+    expect(out.takes).toEqual([]);
+    expect(field().value).toBe("anotações");
+  });
+
+  test("switching conversations drops the unsent recording", async () => {
+    const out = setup();
+    await record();
+    await finish();
+    expect(take()).toBeTruthy();
+    out.switchChannel();
+    expect(take()).toBeNull();
+    expect(button("Enviar").disabled).toBe(true);
+    expect(out.takes).toEqual([]);
   });
 
   test("with files attached and no typed text, data-typed stays off so the microphone stays available", () => {
@@ -156,27 +201,17 @@ describe("a take is a row above the text", () => {
   });
 });
 
-describe("nothing typed: the take's keys as they were", () => {
-  test("Enter sends the take, from the page or from the empty field, and never a text message", async () => {
+describe("recording shortcuts", () => {
+  test("Enter finishes; only a new Enter from the field sends", async () => {
     const out = setup();
     await record();
-    expect(hint()).toBe(LABELS.keys);
-    await act(async () => {
-      fireEvent.keyDown(document.body, { key: "Enter" });
-      await Bun.sleep(20);
-    });
+    await act(async () => fireEvent.keyDown(document.body, { key: "Enter" }));
+    expect(take()).toBeTruthy();
+    key(field(), { key: "Enter", repeat: true });
+    expect(out.takes).toEqual([]);
+    key(field(), { key: "Enter" });
     expect(out.takes).toEqual([""]);
-    expect(out.sent).toEqual([]);
     expect(take()).toBeNull();
-
-    await record();
-    act(() => field().focus());
-    expect(hint()).toBe(LABELS.keys);
-    await act(async () => {
-      fireEvent.keyDown(field(), { key: "Enter" });
-      await Bun.sleep(20);
-    });
-    expect(out.takes).toEqual(["", ""]);
     expect(out.sent).toEqual([]);
   });
 
@@ -184,11 +219,26 @@ describe("nothing typed: the take's keys as they were", () => {
     const out = setup();
     await record();
     await pause();
-    expect(hint()).toBe(LABELS.keysPaused);
+    expect(recorder()?.contains(button(LABELS.listen))).toBe(true);
+    expect(recorder()?.contains(button(LABELS.resume))).toBe(true);
     expect(key(document.body, { key: " " })).toBe(false);
     key(document.body, { key: "Escape" });
     expect(take()).toBeNull();
+    expect(field().placeholder).toBe("Fale com o time");
     expect(out.notices).toEqual(["deleted"]);
+    expect(out.takes).toEqual([]);
+  });
+
+  test("Escape with a draft pauses while asking, then keeps the recording without sending", async () => {
+    const out = setup("anotações");
+    await record();
+    key(document.body, { key: "Escape" });
+    expect(screen.getByText(LABELS.askDiscard)).toBeTruthy();
+    key(document.body, { key: "Enter" });
+    expect(button(LABELS.resume)).toBeTruthy();
+    await finish();
+    expect(field().value).toBe("anotações");
+    expect(take()).toBeTruthy();
     expect(out.takes).toEqual([]);
   });
 
@@ -208,37 +258,44 @@ describe("nothing typed: the take's keys as they were", () => {
     expect(key(document.body, { key: "Enter", keyCode: 229 })).toBe(true);
     expect(key(document.body, { key: "Escape", isComposing: true })).toBe(true);
     await wait(20);
-    expect(take()).toBeTruthy();
+    expect(recorder()).toBeTruthy();
     expect(out.takes).toEqual([]);
   });
 });
 
 describe("text beside the take", () => {
-  test("with the focus in the field the keys are the field's: Space types, Enter sends the take with the text", async () => {
+  test("the field accepts text after a paused recording is attached; Enter sends both", async () => {
     const out = setup("olha a tela");
     await record();
     await pause();
-    act(() => field().focus());
-    // The keys line is for keys that are the take's: here they are the field's.
-    expect(hint()).toBeNull();
+    await finish();
+    expect(field().value).toBe("olha a tela");
     expect(key(field(), { key: " " })).toBe(true);
-    expect(screen.getByRole("button", { name: "Ouvir sua gravação" })).toBeTruthy();
-    await act(async () => {
-      fireEvent.keyDown(field(), { key: "Enter" });
-      await Bun.sleep(20);
-    });
-    expect(out.takes).toEqual(["olha a tela"]);
+    fireEvent.change(field(), { target: { value: "olha a tela agora" } });
+    key(field(), { key: "Enter" });
+    expect(out.takes).toEqual(["olha a tela agora"]);
     expect(out.sent).toEqual([]);
-    // Out of the field the keys line comes back.
+  });
+
+  test("removing the audio leaves the text and other attachments intact", async () => {
+    const out = setup("olha a tela", {
+      attachments: <ComposerFile name="tela.png" status="done" removeLabel="Remover tela.png" onRemove={() => {}} />,
+    });
     await record();
-    act(() => field().blur());
-    expect(hint()).toBe(LABELS.keys);
+    await finish();
+    fireEvent.click(button(LABELS.discard));
+    expect(take()).toBeNull();
+    expect(field().value).toBe("olha a tela");
+    expect(button("Remover tela.png")).toBeTruthy();
+    fireEvent.click(button("Enviar"));
+    expect(out.takes).toEqual([]);
+    expect(out.sent).toEqual(["olha a tela"]);
   });
 
   test("Esc never drops both: the row asks in place, Enter keeps, Apagar deletes the audio and the text stays", async () => {
     const out = setup("olha a tela");
     await record();
-    act(() => field().focus());
+    await finish();
     key(field(), { key: "Escape" });
     expect(take()).toBeNull();
     expect(screen.getByText(LABELS.askDiscard)).toBeTruthy();
@@ -251,9 +308,7 @@ describe("text beside the take", () => {
     expect(take()).toBeTruthy();
     expect(out.takes).toEqual([]);
     expect(out.notices).toEqual([]);
-    // Esc from outside the field asks too.
-    act(() => field().blur());
-    key(document.body, { key: "Escape" });
+    key(field(), { key: "Escape" });
     expect(screen.getByText(LABELS.askDiscard)).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Apagar" })));
     expect(take()).toBeNull();
@@ -266,7 +321,8 @@ describe("text beside the take", () => {
   test("Manter keeps the take and puts the focus back in the field", async () => {
     setup("olha a tela");
     await record();
-    key(document.body, { key: "Escape" });
+    await finish();
+    key(field(), { key: "Escape" });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Manter" })));
     expect(take()).toBeTruthy();
     expect(document.activeElement).toBe(field());
@@ -275,6 +331,7 @@ describe("text beside the take", () => {
   test("uploads still running hold the take's send, as they hold a typed message's", async () => {
     const out = setup("olha a tela", { sendBlocked: true });
     await record();
+    await finish();
     const send = screen.getByRole("button", { name: "Enviar áudio" }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     await act(async () => {
@@ -284,5 +341,43 @@ describe("text beside the take", () => {
     });
     expect(out.takes).toEqual([]);
     expect(take()).toBeTruthy();
+  });
+});
+
+describe("the voice eraser (ADR 0100, addendum 2026-12-15)", () => {
+  test("Revisar o texto ends the take and hands it to be read back, never sent", async () => {
+    const reviewed: number[] = [];
+    const takes: string[] = [];
+    restore = fakeMicrophone();
+    render(
+      <Composer
+        value=""
+        onChange={() => {}}
+        onSend={() => {}}
+        label="Mensagem para #eng"
+        sendLabel="Enviar"
+        voice={{
+          scope: "c",
+          onTake: () => takes.push("take"),
+          onReview: (t) => reviewed.push(t.durationMs),
+          onNotice: () => {},
+          labels: { ...LABELS, review: "Revisar o texto" },
+        }}
+      />,
+    );
+    await record();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Revisar o texto" }));
+      await Bun.sleep(20);
+    });
+    expect(reviewed).toHaveLength(1);
+    expect(takes).toEqual([]);
+    expect(take()).toBeNull();
+  });
+
+  test("without onReview there is no such button", async () => {
+    setup();
+    await record();
+    expect(screen.queryByRole("button", { name: "Revisar o texto" })).toBeNull();
   });
 });

@@ -154,17 +154,42 @@ export const EXEMPT_FILES = new Set([
   "scripts/leak-names.ts",
 ]);
 
-/** One file's ordinary word that reads as a denied one (a quote, a column pattern): that hash alone, in that file. */
-export const ORDINARY_WORDS: Readonly<Record<string, string>> = {
+/**
+ * A file's ordinary words that read as denied ones (a quote, a column pattern, cities of the official list): those
+ * hashes alone, in that file.
+ */
+export const ORDINARY_WORDS: Readonly<Record<string, string | readonly string[]>> = {
   "docs/adr/0143-antigravity-brain.md": "fc31b4d727b363a75f6fe3eca421b0c7a5541a868144ebe132038f3d67e0d7d7",
   "packages/engine/src/databases/connections.ts": "1dac8da6118ead38d9debbabbff9917383a2eb5a04b2b186abd05f4534939166",
+  "packages/engine/src/people/tables.gen.ts": [
+    "ff06535ac1029cca2fc2b86ac7355a7b4e0b8d839fc76b51d30833f4e1347ddc",
+    "fd78440895bdd9d7e77e6f07cee9d0e4ff79dbc0fb0854291eeb2c80d15fd925",
+  ],
 };
 
-/** The denied names a file's text or path holds, its one ordinary word let through. */
+/** The public tunnel domain and setup option are product identifiers. Keep checking standalone
+ * names, lookalike domains and every other word in the same file. */
+function productIdentifiers(path: string, text: string) {
+  if (!text.toLowerCase().includes("mydoug")) return text;
+  let source = text.replace(/\bmydoug\\?\.app\b(?![-\w]|\.[\w-])/gi, "dougbot.app");
+  if (path === "packages/client/src/lib/tunnel-name.ts") source = source.replace("|mydoug|", "|dougbot|");
+  if (path.startsWith("packages/setup/") || path === "install.sh" || path === "SELF_HOSTING.md") {
+    source = source.replace(/--mydoug\b/g, "--tunnel").replace(/\bMYDOUG\b|DOUGBOT_SETUP_MYDOUG/g, "TUNNEL");
+    if (path.endsWith(".ts")) {
+      source = source.replace(/(?<=\.|const |\(|\{ )mydoug\b|\bmydoug(?=\??:)/g, "tunnel");
+    }
+  }
+  return source;
+}
+
 export const namesIn = (path: string, text: string, cache?: Map<string, string>, more?: ReadonlySet<string>) =>
-  findHashedLeaks(text, more ? new Set([...DENIED_1, ...more]) : DENIED_1, DENIED_N, FIRST_WORD_HASHES, cache).filter(
-    (leak) => leak !== `1-gram:${ORDINARY_WORDS[path]}`,
-  );
+  findHashedLeaks(
+    productIdentifiers(path, text),
+    more ? new Set([...DENIED_1, ...more]) : DENIED_1,
+    DENIED_N,
+    FIRST_WORD_HASHES,
+    cache,
+  ).filter((leak) => ![ORDINARY_WORDS[path] ?? []].flat().some((hash) => leak === `1-gram:${hash}`));
 
 export const exemptFromNames = (path: string) =>
   EXEMPT_FILES.has(path) ||

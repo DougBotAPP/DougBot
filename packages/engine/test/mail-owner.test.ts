@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, like, schema } from "@dougbot/db";
 import {
-  audienceMailLoss,
   ConflictError,
   createRole,
   createRoutine,
@@ -16,7 +15,6 @@ import {
   type RoutineBrief,
   removeMember,
   roleMailLoss,
-  setAgentAudience,
   setAgentBrain,
   setMemberRoles,
   type ToolContext,
@@ -24,6 +22,7 @@ import {
 } from "../src";
 import { addMember, makeAdmin } from "./fixtures";
 import { giveMail, imapAccount, type MailFixture, mailSetup } from "./mail-fixtures";
+import { storeAudience } from "./store-audience";
 
 /**
  * A person's own mailbox (ADR 0038): only the people its owner let in reach it through the agent, at use time and
@@ -117,90 +116,20 @@ test("someone the agent doesn't answer directly never reaches its owner's mailbo
   expect(refused.type === "result" && refused.output.isError).toBe(true);
 
   // The mailbox's owner lets her in: then she reaches it, and the grant stays.
-  await setAgentAudience(f.db, f.owner.id, f.org.id, f.agent.id, { mode: "people", userIds: [lia.id] });
+  await storeAudience(f.db, f.agent.id, { mode: "people", userIds: [lia.id] });
   expect(await mailTools(await runFor(lia.id))).toContain("mail_support_search");
   expect((await mailScopes()).length).toBeGreaterThan(0);
 });
 
-test("an agent whose audience someone else widens, or that gets a new owner, loses the mailboxes others gave it", async () => {
+test("an agent that gets a new owner loses the mailboxes others gave it", async () => {
   m = await mailSetup();
   const { f } = m;
   const carla = await addMember(f.db, f.org.id, "member", "carla");
-  await makeAdmin(f.db, f.org.id, carla.id);
-  await f.db
-    .update(schema.agents)
-    .set({ ownerUserId: f.owner.id, audienceMode: "owner" })
-    .where(eq(schema.agents.id, f.agent.id));
   const account = await imapAccount(m);
-  await giveMail(m, account.id, "read");
-
-  // An admin opens it to everyone: the owner's mailbox no longer goes with it.
-  await setAgentAudience(f.db, carla.id, f.org.id, f.agent.id, { mode: "everyone", userIds: [] });
-  expect(await mailScopes()).toEqual([]);
-  const [audit] = await f.db
-    .select()
-    .from(schema.auditLog)
-    .where(and(eq(schema.auditLog.action, "agent.mail_access_changed"), eq(schema.auditLog.actorId, carla.id)));
-  expect(audit?.details).toEqual({ accountId: account.id, level: "none", reason: "audience_widened" });
-
-  // Given again for an owner-only agent, then handed to Carla: it goes again.
-  await setAgentAudience(f.db, f.owner.id, f.org.id, f.agent.id, { mode: "owner", userIds: [] });
+  await storeAudience(f.db, f.agent.id, { mode: "owner", userIds: [] });
   await giveMail(m, account.id, "read");
   expect((await mailScopes()).length).toBeGreaterThan(0);
   await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { ownerUserId: carla.id });
-  expect(await mailScopes()).toEqual([]);
-});
-
-test("before widening, the apps can ask which mailboxes would go: whose they are, and nothing is taken", async () => {
-  m = await mailSetup();
-  const { f } = m;
-  const carla = await addMember(f.db, f.org.id, "member", "carla");
-  await makeAdmin(f.db, f.org.id, carla.id);
-  const lia = await addMember(f.db, f.org.id, "member", "lia");
-  await f.db
-    .update(schema.agents)
-    .set({ ownerUserId: f.owner.id, audienceMode: "owner" })
-    .where(eq(schema.agents.id, f.agent.id));
-  const account = await imapAccount(m);
-  await giveMail(m, account.id, "read");
-
-  const everyone = { mode: "everyone" as const, userIds: [] };
-  expect(await audienceMailLoss(f.db, carla.id, f.org.id, f.agent.id, everyone)).toEqual([
-    { accountId: account.id, address: account.address, ownerUserId: f.owner.id, ownerName: f.owner.name },
-  ]);
-  expect(
-    await audienceMailLoss(f.db, carla.id, f.org.id, f.agent.id, { mode: "people", userIds: [carla.id] }),
-  ).toHaveLength(1);
-  expect((await mailScopes()).length).toBeGreaterThan(0);
-  // Letting nobody new in, or the mailbox being the actor's own: nothing to ask.
-  expect(await audienceMailLoss(f.db, carla.id, f.org.id, f.agent.id, { mode: "owner", userIds: [] })).toEqual([]);
-  expect(await audienceMailLoss(f.db, f.owner.id, f.org.id, f.agent.id, everyone)).toEqual([]);
-  // Only who may change the audience asks.
-  await expect(audienceMailLoss(f.db, lia.id, f.org.id, f.agent.id, everyone)).rejects.toBeInstanceOf(ForbiddenError);
-});
-
-test("a mailbox given after the person was asked refuses the save, so nothing is taken unasked", async () => {
-  m = await mailSetup();
-  const { f } = m;
-  const carla = await addMember(f.db, f.org.id, "member", "carla");
-  await makeAdmin(f.db, f.org.id, carla.id);
-  await f.db
-    .update(schema.agents)
-    .set({ ownerUserId: f.owner.id, audienceMode: "owner" })
-    .where(eq(schema.agents.id, f.agent.id));
-  const account = await imapAccount(m);
-  await giveMail(m, account.id, "read");
-  const everyone = { mode: "everyone" as const, userIds: [] };
-
-  // Asked when it held nothing, then the owner gave it a mailbox.
-  await expect(setAgentAudience(f.db, carla.id, f.org.id, f.agent.id, everyone, [])).rejects.toBeInstanceOf(
-    ConflictError,
-  );
-  const [kept] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id));
-  expect(kept?.audienceMode).toBe("owner");
-  expect((await mailScopes()).length).toBeGreaterThan(0);
-
-  await setAgentAudience(f.db, carla.id, f.org.id, f.agent.id, everyone, [account.id]);
   expect(await mailScopes()).toEqual([]);
 });
 
@@ -332,11 +261,12 @@ async function ownerOnlyWithMailbox(level: "read" | "read_write" = "read") {
   return { carla, account };
 }
 
-test("an admin who lets an owner-only agent out through its brain settings takes the owner's mailbox from it", async () => {
+test("a change of what the agent thinks with, whoever makes it, takes no mailbox from it", async () => {
   m = await mailSetup();
   const { carla } = await ownerOnlyWithMailbox();
+  const before = await mailScopes();
   await setAgentBrain({ db: m.f.db }, carla.id, m.f.org.id, m.f.agent.id, { onlyOwner: false });
-  expect(await mailScopes()).toEqual([]);
+  expect(await mailScopes()).toEqual(before);
 });
 
 test("a consultation that roots in someone's routine is theirs: outside the audience, no mailbox", async () => {
@@ -436,7 +366,7 @@ test("a mail watch stops feeding the routine once the agent lost the mailbox", a
   });
   const [watch] = await f.db.select().from(schema.mailWatches).where(eq(schema.mailWatches.routineId, routine.id));
   if (!watch) throw new Error("no watch");
-  await setAgentAudience(f.db, carla.id, f.org.id, f.agent.id, { mode: "everyone", userIds: [] });
+  await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { ownerUserId: carla.id });
   expect(await mailScopes()).toEqual([]);
   const mail = {
     id: "m1",

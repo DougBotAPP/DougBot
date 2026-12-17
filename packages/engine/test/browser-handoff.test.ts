@@ -60,7 +60,7 @@ import {
   ValidationError,
   waitIfPersonInControl,
 } from "../src";
-import { addMember, addUser, type Fixture, setup } from "./fixtures";
+import { addMember, addUser, everyoneWithout, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 let f: Fixture;
@@ -984,14 +984,12 @@ describe("take over", () => {
     await startTakeover(deps(), f.owner.id, f.org.id, f.agent.id);
   });
 
-  test("a run consulted for someone outside the agent's audience: that person never sees its screen nor is asked for help", async () => {
+  test("a run consulted for someone whose roles talk to no agent: that person never sees its screen nor is asked for help", async () => {
     await start();
     const ana = await addMember(f.db, f.org.id, "member", "ana");
     await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, userId: ana.id });
-    await f.db
-      .update(schema.agents)
-      .set({ audienceMode: "owner", ownerUserId: f.owner.id })
-      .where(eq(schema.agents.id, f.agent.id));
+    await f.db.update(schema.agents).set({ ownerUserId: f.owner.id }).where(eq(schema.agents.id, f.agent.id));
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     // Another agent asked it for her (ADR 0085 addendum): her run, though she may not talk to it.
     const { runId } = await runFor(ana.id);
     await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, runId));

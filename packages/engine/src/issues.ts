@@ -18,10 +18,10 @@ import {
 } from "@dougbot/db";
 import { plainLine, plainLines } from "@dougbot/ui/markdown";
 import { getAgent } from "./agents";
-import { audienceError, canTalkTo, speakerFor } from "./audience";
+import { canTalkTo, speakerFor, talkError } from "./audience";
 import { recordAudit } from "./audit";
 import { runAuthorityById, runPerson } from "./authority";
-import { hasOrgResource, markOrgResource } from "./cache";
+import { caches, hasOrgResource, markOrgResource } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { startOrJoinRun } from "./dispatch";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -1735,7 +1735,10 @@ async function keepFilesWithTask(
       ),
     )
     .returning({ id: artifacts.id });
-  for (const f of moved) await enqueueIndex(db, { orgId: task.orgId, kind: "file", sourceId: f.id });
+  for (const f of moved) {
+    caches.artifacts.delete(`${task.orgId}:${f.id}`);
+    await enqueueIndex(db, { orgId: task.orgId, kind: "file", sourceId: f.id });
+  }
   if (moved.length > 0) await publishListChanged(deps.pubsub, task.orgId, "artifacts");
 }
 
@@ -2040,7 +2043,7 @@ export async function askAgentToImplement(
   const issue = await findVisible(db, actor, orgId, { id: issueId });
   const agent = await getAgent(db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (!canTalkTo(agent, userId, await speakerFor(db, orgId, userId))) throw await audienceError(db, agent);
+  if (!canTalkTo(agent, userId, await speakerFor(db, orgId, userId))) throw talkError(agent);
   // It goes first among whoever has the task, everyone else staying: the first agent is the one the task's
   // conversation answers with (ADR 0188).
   const had = await assigneesOfIssue(db, issue.id);

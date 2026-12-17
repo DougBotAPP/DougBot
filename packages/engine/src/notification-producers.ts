@@ -18,6 +18,7 @@ import { isMediaAfterReply } from "./media";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
 import { isAutoMovedWork, isQuietNotice } from "./notices";
 import {
+  type AlertPlace,
   dropRunFailure,
   joinRunFailure,
   type NotificationActor,
@@ -25,6 +26,7 @@ import {
   type NotificationSource,
   notificationSnippet,
   notify,
+  placeRoutineAlerts,
   remindNotifications,
   resolveNotifications,
   retargetNotifications,
@@ -32,6 +34,12 @@ import {
 } from "./notifications";
 import { getMembership } from "./organizations";
 import { maySql, type RolePermission } from "./permissions";
+import {
+  type RoutineAlertCard,
+  type RoutineAlertRef,
+  type RoutineAlertReply,
+  resolveRoutineAlertRef,
+} from "./routine-alerts";
 import { replyThreadOf } from "./runs";
 import { secretLabelOf } from "./secrets";
 import { stretchCardOf } from "./stretch";
@@ -483,6 +491,7 @@ export async function notifyQuestion(deps: NotificationDeps, q: QuestionRow) {
       ...(channel?.kind === "dm" ? { dmId: q.channelId } : {}),
       ...(channel?.kind === "channel" ? { label: channel.name } : {}),
       questionId: q.id,
+      runId: q.runId,
     },
     latest: { text: notificationSnippet(q.text), suggestions: q.choices ?? undefined },
   });
@@ -997,6 +1006,14 @@ export interface RoutineAlert {
   text?: string;
   /** When it must be dealt with (ISO 8601): one due further than a day and a half away waits on Início, off the phone. */
   dueAt?: string;
+  /** Typed reference to the real object waiting on the person (validated server-side, doug-0165 addendum). */
+  ref?: RoutineAlertRef;
+  /** Structured Vidro card payload for ready-to-decide presentation. */
+  card?: RoutineAlertCard;
+  /** Optional specialist agent in this org responsible for acting on the person's decision. */
+  executorAgentId?: string;
+  /** The person's latest reply from Decisões/Início, read back by `openRoutineAlerts` for the next run's brief. */
+  reply?: RoutineAlertReply;
 }
 
 /** One alert's group; without `key`, the prefix every alert of the routine starts with. */
@@ -1022,14 +1039,42 @@ export async function openRoutineAlerts(
     )
     .orderBy(notifications.groupKey, sql`${notifications.updatedAt} desc`);
   return rows.map((r) => {
-    const l = r.latest as { title?: string; text?: string; dueAt?: string };
+    const l = r.latest as {
+      title?: string;
+      text?: string;
+      dueAt?: string;
+      card?: RoutineAlertCard;
+      reply?: RoutineAlertReply;
+      executorAgentId?: string;
+    };
     return {
       key: r.groupKey.slice(prefix.length),
       title: l.title ?? "",
       ...(l.text ? { text: l.text } : {}),
       ...(l.dueAt ? { dueAt: l.dueAt } : {}),
+      ...(l.card ? { card: l.card } : {}),
+      ...(l.executorAgentId ? { executorAgentId: l.executorAgentId } : {}),
+      ...(l.reply ? { reply: l.reply } : {}),
     };
   });
+}
+
+/** Where an alert opens for `userId`: the run's message in a channel or DM they read, else nowhere. */
+async function alertPlace(
+  deps: NotificationDeps,
+  orgId: string,
+  userId: string,
+  said: { channelId: string; threadId: string | null; messageId: string },
+): Promise<AlertPlace | null> {
+  const channel = await getChannelCached(deps.db, orgId, said.channelId);
+  if (channel?.kind !== "channel" && channel?.kind !== "dm") return null;
+  if (!(await readableChannelIds(deps.db, orgId, userId, [said.channelId])).has(said.channelId)) return null;
+  return {
+    channelId: said.channelId,
+    ...(said.threadId ? { threadId: said.threadId } : {}),
+    messageId: said.messageId,
+    ...(channel.kind === "dm" ? { dmId: said.channelId } : {}),
+  };
 }
 
 /**
@@ -1037,10 +1082,18 @@ export async function openRoutineAlerts(
  * routine (its creator, else its agent's owner) in "Esperando você", never in the chat. One already open with the same
  * words changes nothing (no second sound); with new words its row is updated. What was open and isn't listed any more
  * is resolved for everyone; one a person resolved keeps resolved for them while its words stay the same.
+ * `said`: the message the same run posted, where the alert opens (addendum 2026-12-16); without it, or for someone who
+ * can't read that conversation, the alert opens as its own words.
  */
 export async function notifyRoutineAlerts(
   deps: NotificationDeps,
-  input: { orgId: string; routineId: string; alerts: readonly RoutineAlert[] },
+  input: {
+    orgId: string;
+    routineId: string;
+    routineRunId?: string;
+    alerts: readonly RoutineAlert[];
+    said?: { channelId: string; threadId: string | null; messageId: string } | null;
+  },
 ): Promise<{ raised: number; resolved: number }> {
   const r = await routineAudience(deps, input.orgId, input.routineId);
   if (!r || r.draft) return { raised: 0, resolved: 0 };
@@ -1054,16 +1107,33 @@ export async function notifyRoutineAlerts(
     });
   const to = r.creator ?? r.owner;
   if (!to) return { raised: 0, resolved };
+  const place = input.said ? await alertPlace(deps, input.orgId, to, input.said) : null;
   const same = (a: RoutineAlert, b: RoutineAlert | undefined) =>
-    b !== undefined && a.title === b.title && (a.text ?? "") === (b.text ?? "") && (a.dueAt ?? "") === (b.dueAt ?? "");
+    b !== undefined &&
+    a.title === b.title &&
+    (a.text ?? "") === (b.text ?? "") &&
+    (a.dueAt ?? "") === (b.dueAt ?? "") &&
+    JSON.stringify(a.card ?? null) === JSON.stringify(b.card ?? null) &&
+    (a.executorAgentId ?? "") === (b.executorAgentId ?? "");
   let raised = 0;
   for (const asked of input.alerts) {
+    let executorAgentId: string | undefined;
+    if (asked.executorAgentId && /^[0-9a-f-]{36}$/i.test(asked.executorAgentId)) {
+      const [execAgent] = await deps.db
+        .select({ id: agents.id })
+        .from(agents)
+        .where(and(eq(agents.id, asked.executorAgentId), eq(agents.orgId, input.orgId), isNull(agents.archivedAt)))
+        .limit(1);
+      if (execAgent) executorAgentId = execAgent.id;
+    }
     // As it is kept, so it compares with what is open.
     const alert: RoutineAlert = {
       key: asked.key,
       title: notificationSnippet(asked.title, 160),
       ...(asked.text ? { text: notificationSnippet(asked.text) } : {}),
       ...(asked.dueAt ? { dueAt: asked.dueAt } : {}),
+      ...(asked.card ? { card: asked.card } : {}),
+      ...(executorAgentId ? { executorAgentId } : {}),
     };
     const groupKey = routineAlertGroup(input.routineId, alert.key);
     if (
@@ -1071,8 +1141,10 @@ export async function notifyRoutineAlerts(
         alert,
         open.find((o) => o.key === alert.key),
       )
-    )
+    ) {
+      if (place) await placeRoutineAlerts(deps, input.orgId, { userId: to, groupKey }, place);
       continue;
+    }
     // Resolved by the person with these same words: still resolved for them.
     const [settled] = await deps.db
       .select({ id: notifications.id })
@@ -1088,6 +1160,7 @@ export async function notifyRoutineAlerts(
       )
       .limit(1);
     if (settled) continue;
+    const resolvedRef = await resolveRoutineAlertRef(deps.db, input.orgId, to, asked.ref);
     const made = await notify(deps, {
       orgId: input.orgId,
       userIds: [to],
@@ -1095,11 +1168,20 @@ export async function notifyRoutineAlerts(
       groupKey,
       waiting: true,
       actor: agent(r.agentId),
-      source: { routineId: input.routineId, label: r.name, ...(r.agentId ? { agentId: r.agentId } : {}) },
+      source: {
+        routineId: input.routineId,
+        label: r.name,
+        ...(r.agentId ? { agentId: r.agentId } : {}),
+        ...(input.routineRunId ? { runId: input.routineRunId } : {}),
+        ...place,
+        ...resolvedRef,
+      },
       latest: {
         title: alert.title,
         ...(alert.text ? { text: alert.text } : {}),
         ...(alert.dueAt ? { dueAt: alert.dueAt } : {}),
+        ...(alert.card ? { card: alert.card } : {}),
+        ...(alert.executorAgentId ? { executorAgentId: alert.executorAgentId } : {}),
       },
     });
     raised += made.length;
@@ -2056,4 +2138,36 @@ export async function notifyWhatsAppNeedsPerson(
 /** Someone answered in the conversation, gave it back, or the agent answered: nothing waits there any more. */
 export async function resolveWhatsAppNeedsPerson(deps: NotificationDeps, orgId: string, chatId: string) {
   await resolveNotifications(deps, orgId, { groupKey: whatsappNeedsPersonGroup(chatId) });
+}
+
+/**
+ * A team member handed a WhatsApp conversation to a colleague (by mentioning them in the composer): opens the exact
+ * conversation for that person, with an optional short note.
+ */
+export async function notifyWhatsAppHandoff(
+  deps: NotificationDeps,
+  input: {
+    orgId: string;
+    accountId: string;
+    chatId: string;
+    chatName: string;
+    byUserId: string;
+    toUserId: string;
+    note?: string;
+  },
+) {
+  await notify(deps, {
+    orgId: input.orgId,
+    userIds: [input.toUserId],
+    kind: "whatsapp_needs_person",
+    groupKey: `${whatsappNeedsPersonGroup(input.chatId)}:${input.toUserId}`,
+    waiting: true,
+    actor: { type: "user", id: input.byUserId },
+    source: { accountId: input.accountId, chatId: input.chatId, label: input.chatName },
+    latest: {
+      title: input.chatName,
+      reason: "handoff",
+      ...(input.note ? { body: input.note.slice(0, 200) } : {}),
+    },
+  });
 }

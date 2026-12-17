@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { orgTopic, userTopic } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import { insertMessage, notify, proposeDashboardAudience } from "@dougbot/engine";
+import { everyoneWithout } from "../../../packages/engine/test/fixtures";
 import { type Browser, browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 /** The boards and widgets routes (ADR 0135): who sees and changes what, and what each route answers. */
@@ -394,13 +395,17 @@ test("+ Widget: checked input, an agent the person may talk to, room on the boar
   // An agent the person can't talk to, or one no longer in the team, never looks after a widget.
   const rex = await read<{ id: string }>(
     await s.api(s.owner, "/agents", {
-      json: { name: "Rex", handle: "rex", audience: { mode: "people", userIds: [] } },
+      json: { name: "Rex", handle: "rex" },
     }),
     201,
   );
+  const everyone = await t.db.select().from(schema.orgRoles).where(eq(schema.orgRoles.kind, "everyone"));
+  await everyoneWithout(t.db, s.orgId, "talk_to_agents");
   const unreachable = await s.api(s.ana, path, { json: { ...valid, agentId: rex.id } });
   expect(unreachable.status).toBe(403);
   expect(await codeOf(unreachable)).toBe("widget.agent_unreachable");
+  for (const role of everyone)
+    await t.db.update(schema.orgRoles).set({ permissions: role.permissions }).where(eq(schema.orgRoles.id, role.id));
   const max = await read<{ id: string }>(
     await s.api(s.owner, "/agents", { json: { name: "Max", handle: "max" } }),
     201,
@@ -821,16 +826,6 @@ test("+ Widget's cost line and suggestions, for an agent the person may talk to"
   expect((await cost(s.ana, s.agentId, "minute")).status).toBe(400);
   expect((await s.api(s.ana, "/widget-cost?schedule=hour")).status).toBe(400);
 
-  const rex = await read<{ id: string }>(
-    await s.api(s.owner, "/agents", {
-      json: { name: "Rex", handle: "rex", audience: { mode: "people", userIds: [] } },
-    }),
-    201,
-  );
-  const unreachable = await cost(s.ana, rex.id, "hour");
-  expect(unreachable.status).toBe(403);
-  expect(await codeOf(unreachable)).toBe("widget.agent_unreachable");
-
   const ideas = await read<{ agentId: string; sources: string[]; suggestions: unknown[] }>(
     await s.api(s.ana, `/widget-suggestions/${s.agentId}`),
   );
@@ -838,6 +833,17 @@ test("+ Widget's cost line and suggestions, for an agent the person may talk to"
   expect(Array.isArray(ideas.sources)).toBe(true);
   expect(Array.isArray(ideas.suggestions)).toBe(true);
   expect(ideas.suggestions.length).toBeLessThanOrEqual(3);
+
+  const rex = await read<{ id: string }>(
+    await s.api(s.owner, "/agents", {
+      json: { name: "Rex", handle: "rex" },
+    }),
+    201,
+  );
+  await everyoneWithout(t.db, s.orgId, "talk_to_agents");
+  const unreachable = await cost(s.ana, rex.id, "hour");
+  expect(unreachable.status).toBe(403);
+  expect(await codeOf(unreachable)).toBe("widget.agent_unreachable");
   const hidden = await s.api(s.ana, `/widget-suggestions/${rex.id}`);
   expect(hidden.status).toBe(403);
   expect(await codeOf(hidden)).toBe("widget.agent_unreachable");

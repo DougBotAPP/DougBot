@@ -114,7 +114,6 @@ function follow(api: ReturnType<typeof createFakeApi>, first: AgentBrain) {
       ...(input.account !== undefined ? { account: input.account } : {}),
       ...(input.effort !== undefined ? { effort: input.effort } : {}),
       ...(input.speed !== undefined ? { speed: input.speed } : {}),
-      ...(input.onlyOwner !== undefined ? { onlyOwner: input.onlyOwner } : {}),
     };
     return next;
   };
@@ -520,7 +519,7 @@ describe("Quem pensa: Automático", () => {
     const state = await onClaude();
     const d = await brainDialog();
     // "Mais opções" names what it holds: with a fixed model, the effort first.
-    expect(lineOf(d, "Mais opções")).toBe("Esforço, janela de contexto e quem atende");
+    expect(lineOf(d, "Mais opções")).toBe("Esforço e janela de contexto");
     await toScreen(d, "Modelo");
     // Each with what it is for.
     expect(rowsOf(d)).toEqual([
@@ -546,7 +545,7 @@ describe("Quem pensa: Automático", () => {
     expect(brainCalls(state)).toEqual([{ brain: "claude_code", model: "auto", effort: "auto" }]);
     // The model picks the effort too: no ramp to set, and the place says so and how to set it.
     expect(lineOf(d, "Modelo")).toBe("Automático");
-    expect(lineOf(d, "Mais opções")).toBe("Janela de contexto e quem atende");
+    expect(lineOf(d, "Mais opções")).toBe("Velocidade e janela de contexto");
     await toScreen(d, "Mais opções");
     expect(lineOf(d, "Esforço")).toBe("Automático");
     await toScreen(d, "Esforço");
@@ -769,7 +768,7 @@ describe("Velocidade (ADR 0149)", () => {
     await api.sandbox.setTarget(ORG_ID, ADA_ID, "machine_1");
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada && line) ada.brain = { kind: "codex", model: "GPT-6 Sol", ...line };
-    follow(api, fakeAgentBrain(ADA_ID, { brain: "codex", effectiveModel: "gpt-6-sol", onlyOwner: true, ...patch }));
+    follow(api, fakeAgentBrain(ADA_ID, { brain: "codex", effectiveModel: "gpt-6-sol", ...patch }));
     return open(state, api);
   }
   const speed = (d: HTMLElement) => within(d).queryByRole("radiogroup", { name: "Velocidade" });
@@ -784,7 +783,7 @@ describe("Velocidade (ADR 0149)", () => {
   test("on a ChatGPT plan with a model that has it: Padrão first, Rápida saved with Concluído, the help says what it costs", async () => {
     const { state } = await onChatGpt();
     const d = await brainDialog();
-    expect(lineOf(d, "Mais opções")).toBe("Esforço, velocidade, janela de contexto e quem atende");
+    expect(lineOf(d, "Mais opções")).toBe("Esforço, velocidade e janela de contexto");
     await toScreen(d, "Mais opções");
     expect(lineOf(d, "Velocidade")).toBe("Padrão");
     await toScreen(d, "Velocidade");

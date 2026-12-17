@@ -34,6 +34,21 @@ const ChannelParams = OrgParams.extend({ channelId: z.uuid() });
 const ClipParams = OrgParams.extend({ clipId: z.uuid() });
 // The count is the engine's to refuse (`message.too_many_attachments`), as for a typed message.
 const AttachmentIds = z.array(z.uuid());
+// The voice eraser (ADR 0100, addendum 2026-12-15): the bounds of what is parsed; the engine checks each correction.
+const Review = z.object({
+  said: z.string().max(MAX_MESSAGE_LENGTH * 2),
+  fixes: z
+    .array(
+      z.object({
+        kind: z.enum(["name", "price", "date", "time", "quantity"]),
+        start: z.number().int().min(0),
+        end: z.number().int().min(1),
+        from: z.string().max(200),
+        to: z.string().max(200),
+      }),
+    )
+    .max(40),
+});
 
 function audioResponse(c: Context, audio: Uint8Array, contentType: string) {
   return rangedResponse(audio, c.req.header("range"), {
@@ -119,6 +134,14 @@ export function voiceRoutes(deps: AppDeps) {
                   description:
                     "JSON array of file (artifact) ids you uploaded or of this channel, as a typed message's `attachments`: stored as the message's `meta.artifacts`.",
                 }),
+                review: z
+                  .string()
+                  .max(MAX_MESSAGE_LENGTH * 4)
+                  .optional()
+                  .openapi({
+                    description:
+                      "JSON `{ said, fixes }`: the words read back from `…/voice/dictate` and the facts put right (names, prices, dates, quantities, times; `voice.bad_review` otherwise). The corrected words are the message's `body`, posted at once with no second transcription; `meta.voice.fixes` lists them.",
+                  }),
               }),
             },
           },
@@ -157,6 +180,18 @@ export function voiceRoutes(deps: AppDeps) {
       } catch {
         peaks = [];
       }
+      let review: z.infer<typeof Review> | null = null;
+      if (form.review) {
+        let parsed: unknown = null;
+        try {
+          parsed = JSON.parse(form.review);
+        } catch {
+          parsed = null;
+        }
+        const checked = Review.safeParse(parsed);
+        if (!checked.success) throw new ValidationError("review is { said, fixes }", "voice.bad_review");
+        review = checked.data;
+      }
       try {
         const accepted = await acceptVoiceClip(voice(), user.id, orgId, channelId, {
           audio: new Uint8Array(await file.arrayBuffer()),
@@ -172,6 +207,7 @@ export function voiceRoutes(deps: AppDeps) {
           language: form.language ?? null,
           text: form.text ?? null,
           attachments: attachments.data,
+          review,
         });
         deps.wakeWorkers?.();
         return c.json(accepted, 202);

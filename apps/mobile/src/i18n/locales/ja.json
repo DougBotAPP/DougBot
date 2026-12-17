@@ -30,9 +30,9 @@
       "line": "サーバー: {{host}} ·",
       "change": "変更",
       "title": "あなたのagentes.chatはどこにありますか？",
-      "subtitle": "チームがブラウザで開いているアドレスです。",
+      "subtitle": ".mydoug.app の前の名前だけ、またはサーバーの完全なアドレスを入力してください。",
       "label": "サーバーのアドレス",
-      "placeholder": "agentes.yourteam.ts.net",
+      "placeholder": "studio.mydoug.app",
       "use": "このサーバーを使う",
       "checking": "確認中…",
       "scan": "QRコードを読み取る",
@@ -45,7 +45,7 @@
       "footOn": "ログイン先: {{host}}",
       "footSwitch": "変更",
       "now": "{{host}}に接続中",
-      "invalid": "アドレスを確認してください（例: agentes.yourteam.ts.net）。",
+      "invalid": "アドレスを確認してください（例: studio.mydoug.app）。",
       "unreachable": "{{host}}に接続できません。アドレスと接続を確認して、もう一度お試しください。",
       "unreachableTailscale": "{{host}}に接続できません。Tailscale上のサーバーです。Tailscaleアプリを開いて接続し、もう一度お試しください。すでに接続済みの場合は、サーバーのコンピュータがスリープ中か、アプリが閉じている可能性があります。",
       "certificate": "{{host}}の証明書が無効です。サーバーの管理者に相談してください。",
@@ -179,5 +179,78 @@
   },
   "picker": {
     "none": "「{{text}}」に一致するものはありません。"
+  },
+  "appLock": {
+    "title": "アプリロック",
+    "biometric": {
+      "faceId": "Face ID",
+      "touchId": "Touch ID",
+      "face": "顔認証",
+      "fingerprint": "指紋認証",
+      "biometrics": "生体認証",
+      "devicePasscode": "端末のパスコード"
+    },
+    "timeout": {
+      "immediate": "すぐに",
+      "1m": "1分後",
+      "5m": "5分後",
+      "15m": "15分後",
+      "1h": "1時間後"
+    },
+    "prompt": {
+      "unlock": "{{method}}でDougBotのロックを解除",
+      "enable": "アプリロックを有効にするため{{method}}で確認",
+      "disable": "アプリロックを無効にするため本人確認"
+    },
+    "lock": {
+      "title": "DougBotはロックされています",
+      "enterPin": "続けるには6桁のPINを入力してください。",
+      "useBiometric": "続けるには{{method}}でロックを解除してください。",
+      "unlockWith": "{{method}}でロックを解除",
+      "biometricFailed": "認証できませんでした。もう一度お試しください。",
+      "biometricLockout": "生体認証の試行回数が多すぎます。PINまたは端末のパスコードを使用してください。",
+      "biometricUnavailable": "現在この端末では生体認証を利用できません。",
+      "forgotAction": "PINをお忘れですか？ログアウト",
+      "signOutTitle": "ログアウトしてロックを解除しますか？",
+      "signOutText": "この端末のすべてのアカウントからログアウトし、アプリロックをオフにします。"
+    },
+    "pin": {
+      "enteredCount": "{{total}}桁中{{entered}}桁入力済み",
+      "backspace": "1文字削除",
+      "wrong": "PINが違います。もう一度お試しください。",
+      "mismatch": "PINが一致しません。もう一度お試しください。",
+      "lockedOut": "入力ミスが多すぎます。{{seconds}}秒後にもう一度お試しください。",
+      "createTitle": "6桁のPINを作成",
+      "createSub": "この端末のみに安全に保存されます。",
+      "enterCurrent": "現在のPINを入力",
+      "enterCurrentSub": "続けるにはPINを確認してください。",
+      "enterNew": "新しい6桁のPINを入力",
+      "confirmNew": "PINを再入力して確認",
+      "confirmNewSub": "同じ6桁の数字をもう一度入力してください。",
+      "switchSub": "生体認証をオフにする前にPINを設定してください。"
+    },
+    "settings": {
+      "enable": "DougBotをロック",
+      "enableHint": "この端末上でアプリをローカルに保護します。クラウドとセルフホストの両方で動作します。",
+      "methodSection": "ロック解除方法",
+      "setPin": "アプリPINを設定",
+      "changePin": "アプリPINを変更",
+      "removePin": "アプリPINを削除",
+      "methodHintWithPin": "6桁のPINはハッシュ化され、この端末の安全なキーストアのみに保存されます。",
+      "methodHintDeviceFallback": "生体認証に失敗した場合は端末のパスコードを使用します。",
+      "autoLockSection": "自動ロック",
+      "autoLock": "自動的にロック",
+      "autoLockHint": "アプリを閉じてから再びロックされるまでの時間です。",
+      "privacySection": "プライバシー",
+      "privacyScreen": "アプリスイッチャーで内容を隠す",
+      "privacyScreenHint": "最近のアプリ一覧でDougBotをぼかすか非表示にし、Androidではスクリーンショットを防止します。",
+      "lockNow": "今すぐアプリをロック"
+    },
+    "toast": {
+      "enabled": "アプリロックをオンにしました",
+      "disabled": "アプリロックをオフにしました",
+      "pinSaved": "アプリPINを保存しました",
+      "pinRemoved": "アプリPINを削除しました"
+    }
   }
 }

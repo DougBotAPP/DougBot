@@ -313,13 +313,12 @@ html:not([data-pointer]) .bd-line:focus-visible {
 .bd-switch > .ac-switch {
   margin-top: 1px;
 }
-/* "Atende outras pessoas" reads like the switch lines around it: its words in the same size and weight, its terms
-   under them. */
-.bd-row .plan-replies {
+/* "Só esta conta" reads like the switch lines around it: its words in the same size and weight. */
+.bd-row .plan-pin {
   font-size: 14.5px;
   line-height: 22px;
 }
-.bd-row .plan-replies > :first-child {
+.bd-row .plan-pin > :first-child {
   font-weight: 400;
 }
 

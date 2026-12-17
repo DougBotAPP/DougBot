@@ -34,6 +34,7 @@ import { useAuth } from "@/auth/context";
 import { CenteredLayout } from "@/components/AuthLayout";
 import { LoadingLine } from "@/components/Loading";
 import { signOutByHand } from "@/hooks/useSignOut";
+import { voiceLabels } from "@/lib/voice-labels";
 import { RealtimeProvider, useStreams } from "@/realtime/context";
 import { type Conversation, ReportTimeline } from "./report-bug/ReportTimeline";
 import { ReportTour, useTour } from "./report-bug/ReportTour";
@@ -669,23 +670,7 @@ export function ReportBugPage() {
           if (!busy && !screen.recording) send.mutate(recorded);
         },
         onNotice: (said) => setNotice(said === "deleted" ? null : said),
-        labels: {
-          record: t("voice.record"),
-          recording: t("voice.recording"),
-          pause: t("voice.pause"),
-          resume: t("voice.resume"),
-          discard: t("voice.discard"),
-          send: t("voice.send"),
-          listen: t("voice.listen"),
-          stopListening: t("voice.stopListening"),
-          keys: t("voice.keys"),
-          keysHold: t("voice.keysHold"),
-          keysPaused: t("voice.keysPaused"),
-          left: (seconds) => t("voice.left", { seconds }),
-          askDiscard: t("voice.askDiscard"),
-          askDelete: t("voice.askDelete"),
-          askKeep: t("voice.askKeep"),
-        },
+        labels: voiceLabels(t),
       }
     : undefined;
   const chips =

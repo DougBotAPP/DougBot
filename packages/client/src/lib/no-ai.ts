@@ -15,10 +15,11 @@ import type {
   OrgStanding,
 } from "../api/types";
 import { ownSignInReady, ownSignIns, planWordOf } from "./ai-accounts";
-import { answersOthers, audienceOf, managesAgent } from "./audience";
+import { managesAgent } from "./audience";
 import { type BillingHold, billingHoldOf } from "./billing";
 import { type SetupView, setupPending } from "./computer";
 import { firstName } from "./format";
+import { isPaused } from "./machines";
 import { can } from "./permissions";
 import { CODING_PLANS, isPlanId, loginPerAgent, PLAN_IDS, type PlanId } from "./plans";
 import { isRightHand } from "./right-hand";
@@ -494,6 +495,7 @@ export type PlanGate =
   /** The Cloud's computer on its way; `view` null: it said ready and the agent gets it on the next refresh. */
   | { state: "preparing"; view: SetupView | null }
   | { state: "offline" }
+  | { state: "paused" }
   /** No computer for the agent: none connected (self-host), or the Cloud's said ready and still gave it none. */
   | { state: "missing" }
   /** `overdue`: on the Cloud, it should have passed by itself by now and didn't. */
@@ -545,6 +547,7 @@ export function planGate({
   setup,
   brain,
   computer,
+  paused,
   caughtUp = false,
   standing,
   now = Date.now(),
@@ -554,6 +557,8 @@ export function planGate({
   setup: SetupView | null;
   brain: AgentBrain | undefined;
   computer: AiComputer | undefined;
+  /** Live pause state from the machines list (keeps pace with `machine.updated` before brain/accounts refetch). */
+  paused?: boolean;
   caughtUp?: boolean;
   standing?: Pick<OrgStanding, "state" | "reason"> | null;
   now?: number;
@@ -566,6 +571,7 @@ export function planGate({
   if (!brain.computer)
     return edition === "cloud" && !caughtUp ? { state: "preparing", view: null } : { state: "missing" };
   if (!brain.computer.online) return { state: "offline" };
+  if (paused ?? (brain.computer.paused === true || computer?.paused === true)) return { state: "paused" };
   const option = brain.options.find((o) => o.kind === kindOf(choice));
   if (!option?.available) return unsupportedGate(option?.reason ?? "not_reported", edition, setup, now);
   if (!brain.accountsSupported) return unsupportedGate("runner_old", edition, setup, now);
@@ -593,7 +599,7 @@ export function planGateWithoutAgent({
   edition: Edition | null;
   setup: SetupView | null;
   computers: readonly AiComputer[] | undefined;
-  machines?: readonly Pick<Machine, "id" | "pairedBy">[] | undefined;
+  machines?: readonly (Pick<Machine, "id" | "pairedBy"> & Partial<Pick<Machine, "paused">>)[] | undefined;
   standing?: Pick<OrgStanding, "state" | "reason"> | null;
   now?: number;
 }): { gate: PlanGate; computer?: AiComputer } {
@@ -603,9 +609,18 @@ export function planGateWithoutAgent({
   if (!computers || !edition) return { gate: { state: "loading" } };
   const kind = kindOf(choice);
   const machineOf = (c: AiComputer) => machines?.find((m) => m.id === c.machineId);
-  const fits = (c: AiComputer) => c.online && c.brains[kind] === true && (!isPlanId(choice) || c.keys);
+  const computerPaused = (c: AiComputer) => {
+    const m = machineOf(c);
+    return m?.paused !== undefined ? isPaused({ paused: m.paused }, now) : c.paused === true;
+  };
+  const fits = (c: AiComputer) =>
+    c.online && !computerPaused(c) && c.brains[kind] === true && (!isPlanId(choice) || c.keys);
   const addable = computers.filter((c) => c.canAdd);
-  const computer = addable.find(fits) ?? addable.find((c) => c.online) ?? addable[0];
+  const computer =
+    addable.find(fits) ??
+    addable.find((c) => c.online && !computerPaused(c)) ??
+    addable.find((c) => c.online) ??
+    addable[0];
   if (!computer) {
     // `canAdd` is also false on a runner too old for accounts: one they connected, or nobody did, is that.
     const old = computers.find((c) => c.mine || machineOf(c)?.pairedBy === null);
@@ -619,6 +634,7 @@ export function planGateWithoutAgent({
     return { gate: { state: "locked", who: "computer" }, computer: first };
   }
   if (!computer.online) return { gate: { state: "offline" }, computer };
+  if (computerPaused(computer)) return { gate: { state: "paused" }, computer };
   if (computer.brains[kind] !== true)
     return {
       gate: unsupportedGate(computer.off?.[kind] ?? "not_reported", edition, setup, now),
@@ -714,9 +730,11 @@ export function gateLine(
   const edition = asked === "cloud" && machine?.kind && machine.kind !== "managed" ? "selfhost" : asked;
   const rechecks = gateRechecks(gate, edition);
   const program = t(`brain.card.${kind}`);
-  if (hold && (gate.state === "offline" || gate.state === "unsupported")) return { text: hold, rechecks: false };
+  if (hold && (gate.state === "offline" || gate.state === "paused" || gate.state === "unsupported"))
+    return { text: hold, rechecks: false };
   if (gate.state === "missing" && edition === "cloud")
     return { text: t("aiAccounts.connect.needsCloud.stuck", { computer, program }), rechecks };
+  if (gate.state === "paused") return { text: t("brain.paused", { computer }), rechecks: false };
   if (gate.state === "offline") {
     const seen = machine?.lastSeenAt ? Date.parse(machine.lastSeenAt) : null;
     if (edition === "cloud" && seen !== null && now - seen >= CLOUD_AWAY_MS)
@@ -938,18 +956,6 @@ export function defaultTarget<A extends { id: string }>({
   for (const id of [picked, asked]) if (id && agents.some((a) => a.id === id)) return id;
   if (set.filter((a) => !hasAi(a.id)).length >= 2) return ALL_AGENTS;
   return first;
-}
-
-/**
- * Every agent with an AI is the viewer's and answers only them, so someone invited now has no agent to talk to (the
- * note before inviting). False while no agent has an AI.
- */
-export function onlyOwnerReplies(agents: readonly Agent[], hasAi: (agentId: string) => boolean, viewerId: string) {
-  const thinking = agents.filter((a) => hasAi(a.id));
-  return (
-    thinking.length > 0 &&
-    thinking.every((a) => a.ownerUserId === viewerId && !answersOthers(audienceOf(a), a.ownerUserId))
-  );
 }
 
 /**

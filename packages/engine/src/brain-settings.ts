@@ -68,16 +68,7 @@ import {
   routineBrainOf,
 } from "./account-policy";
 import { type Agent, getAgent, rememberAgentSetup, setupOfAgent } from "./agents";
-import {
-  type AgentAudience,
-  answersOthers,
-  audienceChanged,
-  audienceOf,
-  dropMailIfWidened,
-  managesAgent,
-  OWNER_ONLY,
-  planOpened,
-} from "./audience";
+import { managesAgent, planOpened } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import {
@@ -121,7 +112,14 @@ import {
   sameLogins,
   sharesSignIns,
 } from "./machine-accounts";
-import { getMachine, type MachineRow, machineOnline, mayBeHomeFor, publishMachineAgentsChanged } from "./machines";
+import {
+  getMachine,
+  type MachineRow,
+  machineOnline,
+  machinePause,
+  mayBeHomeFor,
+  publishMachineAgentsChanged,
+} from "./machines";
 import {
   agentMissionApproval,
   type CommandApproval,
@@ -490,6 +488,7 @@ export interface BrainComputer {
   machineId: string;
   name: string;
   online: boolean;
+  paused?: boolean;
 }
 
 /** A computer the caller may give the agent, with what it offers (the page moves the agent to one that has a brain). */
@@ -596,7 +595,7 @@ export interface AgentBrainView {
   canManageAccounts: boolean;
   /** The computer's runner knows accounts (protocol 13). */
   accountsSupported: boolean;
-  /** Nobody but its owner talks to it ("Atende outras pessoas" off, ADR 0059 §5). */
+  /** The right hand keeps its owner's plan for their own conversations (ADR 0059 §5); false for any other agent. */
   onlyOwner: boolean;
   /**
    * The caller owns the agent, so its plans are the caller's own: they sign one in for it. Admins choose among its
@@ -713,7 +712,13 @@ async function settingsAgent(db: Database, agent: Agent, userId: string, account
         sql`(${schema.machines.kind} in ('managed', 'host') or ${schema.machines.pairedByUserId} = ${userId})`,
       ),
     )
-    .orderBy(sql`${schema.machines.kind} = 'managed' desc`, schema.machines.createdAt)
+    .orderBy(
+      sql`${schema.machines.kind} = 'managed' desc`,
+      sql`(${schema.machines.paused} and (${schema.machines.pausedUntil} is null or ${schema.machines.pausedUntil} > now())) asc`,
+      sql`${schema.machines.online} desc`,
+      sql`${schema.machines.kind} = 'host' desc`,
+      schema.machines.createdAt,
+    )
     .limit(1);
   return { ...agent, machineId: machine?.id ?? null, ownerUserId: userId };
 }
@@ -737,7 +742,13 @@ export async function candidateMachines(
         // Where workspaces have their own computer, a brought one only for whoever paired it (`mayBeHomeFor`).
         (mayBeHomeFor(m, userId, false) || m.id === current),
     )
-    .map((m) => ({ machineId: m.id, name: m.name, online: machineOnline(m), options: brainOptions(m) }));
+    .map((m) => ({
+      machineId: m.id,
+      name: m.name,
+      online: machineOnline(m),
+      paused: machinePause(m) !== null,
+      options: brainOptions(m),
+    }));
 }
 
 async function agentMachine(db: Database, orgId: string, machineId: string | null) {
@@ -763,7 +774,14 @@ function view(
     effectiveModel: brain === "model" ? null : (agent.brainModel ?? defaultBrainModel(brain)),
     fallback: false,
     extraUsage: paysExtraUsage(agent),
-    computer: machine ? { machineId: machine.id, name: machine.name, online: machineOnline(machine) } : null,
+    computer: machine
+      ? {
+          machineId: machine.id,
+          name: machine.name,
+          online: machineOnline(machine),
+          paused: machinePause(machine) !== null,
+        }
+      : null,
     options: brainOptions(machine),
     machines,
     canEdit: true,
@@ -777,7 +795,7 @@ function view(
     autoCompact: agent.autoCompact !== false,
     ...accounts,
     // The right hand keeps its audience: the switch says whether other people's DMs think with the plan.
-    onlyOwner: isRightHand(agent) ? !agent.planForOthers : !answersOthers(audienceOf(agent), agent.ownerUserId),
+    onlyOwner: isRightHand(agent) && !agent.planForOthers,
     canUsePlans: agent.ownerUserId === userId,
     // Every plan that serves the workspace is listed for whoever chooses (ADR 0059 §3): no permission lends one.
     canUseOthersPlans: true,
@@ -1467,10 +1485,9 @@ export interface AgentBrainInput {
   /** Ignored: older apps still send it (paid extra usage follows the plan, ADR 0118). */
   extraUsage?: unknown;
   /**
-   * "Atende outras pessoas" turned off (ADR 0059 §5): true, only its owner talks
-   * to it; false, whoever its "who can talk" list lets in (everyone with no
-   * list). Omitted = keep it; a switch onto a plan makes it its owner's only,
-   * until its owner or an admin lets more people in.
+   * The team's right hand alone (ADR 0059 §5): true, its team conversations don't think with its owner's plan. Any
+   * other agent answers the whole team whoever thinks for it (docs/adr/doug-0201-agents-answer-the-whole-team.md):
+   * older apps still send it, and it says nothing there.
    */
   onlyOwner?: unknown;
   /**
@@ -1502,26 +1519,6 @@ export interface AgentBrainInput {
   handoffBrain?: unknown;
   /** Per-agent deterministic reserve chain and end-of-queue fallback (`null` clears; omitted keeps). */
   brainChain?: unknown;
-}
-
-const EVERYONE: AgentAudience = { mode: "everyone", userIds: [], roleIds: [] };
-
-/**
- * Who it answers after this change: a switch onto a plan (`ontoPlan`) makes it its owner's only (ADR 0059 §5). From
- * one of its owner's plans to another it keeps whoever its owner already let in.
- */
-function nextAudience(agent: Agent, ontoPlan: boolean, onlyOwner: boolean | undefined): AgentAudience {
-  const current = audienceOf(agent);
-  // One that already answers its owner alone keeps its mode: "Só algumas pessoas" with nobody picked stays that.
-  const narrow = (a: AgentAudience) => (answersOthers(a, agent.ownerUserId) ? OWNER_ONLY : a);
-  const base = ontoPlan ? narrow(current) : current;
-  if (onlyOwner === undefined) return base;
-  if (onlyOwner) return narrow(base);
-  if (answersOthers(base, agent.ownerUserId)) return base;
-  // Its "who can talk" list decides who comes back: it stays while the agent is its owner's only. One a person
-  // restricted ("Só algumas pessoas ou cargos", even with nobody picked yet) stays restricted: never everyone.
-  const kept = agent.audienceUserIds.length > 0 || agent.audienceRoleIds.length > 0 || agent.audienceMode === "people";
-  return kept ? { mode: "people", userIds: agent.audienceUserIds, roleIds: agent.audienceRoleIds } : EVERYONE;
 }
 
 /** Validates a context AI override (`routineBrain` or `handoffBrain`) for an agent. */
@@ -1690,7 +1687,7 @@ export async function setAgentBrain(
   options: {
     remember?: boolean;
     audit?: Record<string, unknown>;
-    /** Called in its transaction when the save lets more people talk to it on its owner's plan (`planOpened`). */
+    /** Called in its transaction when the save lets the right hand answer others on its owner's plan (`planOpened`). */
     onPlanOpened?: () => void;
     /** Reports whether anything changed and whether runners need a refresh (doug-0093). */
     onResult?: (result: BrainSaveResult) => void;
@@ -1838,13 +1835,8 @@ export async function setAgentBrain(
     throw new ValidationError("autoCompact is on or off", "brain.invalid");
   }
   const autoCompact = input.autoCompact === undefined ? agent.autoCompact !== false : input.autoCompact;
-  // The right hand keeps its audience: "Atende outras pessoas" is its own switch, off when it moves onto a plan.
-  // Onto someone else's plan it starts on its owner alone, as onto a plan (ADR 0059 §5).
-  // Already on a plan, another kind of plan (Claude to ChatGPT) is not a move onto one: whoever its owner let in
-  // stays, as when only the account or the model changes. A plan that changes hands still starts on its owner alone.
-  const ontoPlan = isComputerBrain(brain) && (ownerSwitch || (changed && !isComputerBrain(from)));
-  const to = rightHand ? audienceOf(agent) : nextAudience(agent, ontoPlan, input.onlyOwner as boolean | undefined);
-  const audience = to.mode === agent.audienceMode ? null : to;
+  // Who thinks for an agent never changes whom it answers: everyone (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+  // `onlyOwner` ("Atende outras pessoas" off) is only the right hand's, where it is its plan's switch.
   const planForOthers = !rightHand
     ? agent.planForOthers
     : input.onlyOwner !== undefined
@@ -1902,7 +1894,7 @@ export async function setAgentBrain(
     routineChanged ||
     handoffChanged ||
     chainChanged;
-  if (!thinks && !audience) {
+  if (!thinks) {
     options.onResult?.({ changed: false, machineRelevant: false });
     return view(agent, machine, machines, accounts, userId, await loadFallbackViews(deps.db, orgId, agentId));
   }
@@ -1916,8 +1908,7 @@ export async function setAgentBrain(
     pinned !== agent.brainAccountPinned ||
     routineChanged ||
     handoffChanged ||
-    chainChanged ||
-    Boolean(audience);
+    chainChanged;
   const { row, released } = await deps.db.transaction(async (tx) => {
     // A login made for one agent thinks for one: the check is taken again under its row's lock, so two agents
     // picking it at once can't both have it.
@@ -1978,13 +1969,6 @@ export async function setAgentBrain(
         // that changes hands keeps it off there too, so that release never spends someone else's extra usage.
         // Goes with the column (ADR 0118's 2026-11-15 addendum).
         ...(newPlan || ownerSwitch ? { brainExtraUsage: false } : {}),
-        // The people and roles lists stay while it is its owner's only, for when it is let out again.
-        ...(audience
-          ? {
-              audienceMode: audience.mode,
-              ...(audience.mode === "everyone" ? { audienceUserIds: [], audienceRoleIds: [] } : {}),
-            }
-          : {}),
         updatedAt: new Date(),
       })
       .where(and(eq(schema.agents.id, agentId), eq(schema.agents.orgId, orgId)))
@@ -1996,19 +1980,12 @@ export async function setAgentBrain(
         }
         throw error;
       });
-    // Onto a plan it answered nobody on it before: one that keeps answering others opens that plan to them.
-    const planFrom = (changed || ownerSwitch) && isComputerBrain(brain) ? OWNER_ONLY : audienceOf(agent);
-    let opened = false;
-    if (row && audience) {
-      await dropMailIfWidened(tx, orgId, agentId, agent.ownerUserId, audienceOf(agent), audienceOf(row), userId);
-      const to = { ...audience, consultable: agent.consultable };
-      opened = await audienceChanged(tx, orgId, userId, row, audienceOf(agent), to, planFrom);
-    } else if (row && rightHand) {
-      if (planForOthers && !agent.planForOthers) {
-        const plan = { id: row.id, brain: row.brain, ownerUserId: agent.ownerUserId };
-        opened = await planOpened(tx, orgId, userId, plan, OWNER_ONLY, audienceOf(row));
-      }
-    } else if (row && changed) opened = await planOpened(tx, orgId, userId, row, planFrom, audienceOf(row));
+    const opened =
+      !!row &&
+      rightHand &&
+      planForOthers &&
+      !agent.planForOthers &&
+      (await planOpened(tx, orgId, userId, { id: row.id, brain: row.brain, ownerUserId: agent.ownerUserId }));
     if (opened) options.onPlanOpened?.();
     if (normalizedFallbacks !== null) {
       await tx
@@ -2051,7 +2028,6 @@ export async function setAgentBrain(
     return { row, released };
   });
   caches.agents.delete(`${orgId}:${agentId}`);
-  if (audience) caches.agents.delete(`${orgId}:team`);
   forgetAgents(orgId, released);
   await wakeAgentsBrainWaits(deps, orgId, released);
   // Another model chosen: the note that its model left its plan's list is done.
@@ -2134,7 +2110,6 @@ export async function setAgentBrain(
     handoffBrain,
     brainChain,
     ...(apiModelUpdate ?? {}),
-    ...(audience ? { audienceMode: audience.mode } : {}),
   };
   // Never what new agents start with: its plan and its switch are its own.
   if (thinks && options.remember !== false && !rightHand) {
@@ -2892,7 +2867,7 @@ export async function agentBrainSummaries(
   db: Database,
   viewerId: string,
   orgId: string,
-  agents: readonly (Pick<Agent, "audienceMode" | "audienceUserIds" | "audienceRoleIds" | "consultable"> & {
+  agents: readonly (Pick<Agent, "audienceMode" | "audienceUserIds" | "audienceRoleIds"> & {
     id: string;
     brain: string;
     brainModel: string | null;
@@ -2996,6 +2971,7 @@ export interface AiComputer {
   machineId: string;
   name: string;
   online: boolean;
+  paused?: boolean;
   /** The caller connected it. */
   mine: boolean;
   /** The caller adds accounts there (they connected it, or nobody did), on a runner that knows accounts. */
@@ -3094,6 +3070,7 @@ export async function listAiAccounts(deps: BrainDeps, userId: string, orgId: str
         machineId: m.id,
         name: m.name,
         online: machineOnline(m),
+        paused: machinePause(m) !== null,
         mine: m.pairedByUserId === userId,
         canAdd: mayAddAccounts(m, userId) && m.protocol >= ACCOUNTS_PROTOCOL,
         keys: m.protocol >= PLAN_KEYS_PROTOCOL,

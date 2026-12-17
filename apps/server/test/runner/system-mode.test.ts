@@ -526,7 +526,7 @@ test("a system-mode runner (root) without workers does no agent work; machine-le
     "xcode.fix",
     // Looking again for the coding CLIs only reads the computer's PATH: root answers it.
     "clis.check",
-    // Root installs nothing for the agents' users (the computer's setup does): it answers unsupported.
+    // Root installs a coding CLI for every agent's user (`/usr/local/bin`), never an agent's worker.
     "cli.install",
     // Opening Xcode on the Mac, beside its fix (listed in `MACHINE_OPS` order).
     "xcode.open",
@@ -552,7 +552,7 @@ test("a system-mode runner (root) without workers does no agent work; machine-le
   ]);
   const install = { op: "cli.install", action: "start", tool: "claude" } as unknown as MachineRequest;
   const installer = { ...ctx, cliInstall: () => ({ install: { tool: "claude" as const, state: "running" as const } }) };
-  expect(await handleRequest(installer, install, scope)).toEqual({ install: { tool: "claude", state: "unsupported" } });
+  expect(await handleRequest(installer, install, scope)).toEqual({ install: { tool: "claude", state: "running" } });
 
   if (posix) {
     system = false;

@@ -82,6 +82,9 @@ export function eventsOfAnswer(answer: unknown): DayEvent[] {
   const out: DayEvent[] = [];
   for (const item of itemsOf(answer)) {
     if (str(get(item, "status")) === "cancelled") continue;
+    const attendees = get(item, "attendees");
+    if (Array.isArray(attendees) && attendees.some((a) => a?.self === true && a.responseStatus === "declined"))
+      continue;
     const allDay = !!str(get(item, "start", "date")) && !str(get(item, "start", "dateTime"));
     const start = timeOf(get(item, "start"));
     if (!start && !allDay) continue;

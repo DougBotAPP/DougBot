@@ -1,6 +1,7 @@
 /* Fallback & priority order card inside each agent's settings (`FallbackCard.tsx`). */
 
 .fb-card {
+  container: fallback / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -96,29 +97,29 @@
 .fb-row__acts {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
 .fb-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  justify-content: flex-end;
+  gap: var(--space-2);
   flex-wrap: wrap;
   padding-top: var(--space-1);
 }
 
 .fb-footer__end {
-  margin-left: auto;
   flex-shrink: 0;
 }
 
-@media (max-width: 760px) {
+@container fallback (max-width: 520px) {
   .fb-row {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .fb-row__controls {
+  .fb-row__controls,
+  .fb-row--primary > .fb-row__acts {
     grid-column: 1 / -1;
     justify-content: space-between;
     flex-wrap: wrap;

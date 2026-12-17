@@ -376,6 +376,9 @@ export interface AuthConfig {
   firstRun: boolean;
   /** No account yet, and the first one only through the owner link (`/owner#claim=…`; absent: false). */
   ownerClaim?: boolean;
+  ownerGoogle?: boolean;
+  tunnelDomain?: string;
+  localOnly?: boolean;
   /** "Esqueci a senha" can send its e-mail. */
   passwordReset?: boolean;
   /** The app's service in the server's compose file, for the commands run there; null or absent: not known. */
@@ -429,6 +432,12 @@ export interface AuthConfig {
   walletUnreached?: boolean;
   /** Installable Mini-Apps are turned on for this server (`LOCAL_APPS`, ADR doug-0133); absent or false: off. */
   localApps?: boolean;
+  /** Hosted DougBot Apps publishing is turned on (`APPS_HOSTING`); absent defaults to true when localApps is on. */
+  appsHosting?: boolean;
+  /** Base domain for published DougBot Apps (`APPS_DOMAIN`, e.g. `example.net`); null when served under `/a/<slug>`. */
+  appsDomain?: string | null;
+  /** Optional subdomain label prefix for published DougBot Apps (`APPS_HOST_PREFIX`, e.g. `app-`). */
+  appsHostPrefix?: string | null;
   /**
    * The signed-in person is this server's installation owner, on a self-hosted server: Settings › Company requests
    * (the companies that asked for DougBot on `/empresas`) is theirs. Absent on agents's own servers and from an older.
@@ -511,6 +520,7 @@ export interface Instance {
   signup: "open" | "invite";
   /** No account yet, and the first one only through the owner link the setup printed (absent: false). */
   ownerClaim?: boolean;
+  publicTunnel?: { status: "starting" | "ready" | "unavailable" | "capacity" | "suspended" | "owner_required" };
   /**
    * One of DougBot's own servers (dougbot.app): `/terms` and `/privacy` are DougBot's own documents there by default,
    * in English, with `/termos` and `/privacidade` in Portuguese. Any other server serves them when it names its
@@ -541,6 +551,16 @@ export interface Instance {
   personalComputer?: boolean;
   /** Where the house's texts stand here. Absent: a server never given them, or an older one. */
   houseTexts?: HouseTexts;
+}
+
+/** Where to download the Android APK and which build is live (`GET /api/android/latest`, doug-0170). */
+export interface AndroidLatest {
+  url: string;
+  packageName: string;
+  versionCode: number;
+  versionName: string;
+  sizeBytes: number | null;
+  updatedAt: string | null;
 }
 
 /** A client's name and color, as `GET /api/instance` sends them (ADR doug-0032). */
@@ -1174,26 +1194,13 @@ export interface EndpointCheck {
   error?: string;
 }
 
-/** Who can talk to an agent: everyone, some people, or only its owner. */
-export type AudienceMode = "everyone" | "people" | "owner";
-
 /** "Quem pode editar" (ADR 0085, addendum of 2026-11-17): who edits an agent besides its owner and who manages it. */
 export interface AgentEditors {
   userIds: string[];
   roleIds: string[];
 }
 
-export interface AgentAudience {
-  mode: AudienceMode;
-  /** For `people` (the owner can always talk to it). */
-  userIds: string[];
-  /** For `people`: whoever holds one of these roles at the time (not `everyone`). Older servers leave it out. */
-  roleIds?: string[];
-  /** Other agents may consult it for people outside the audience (it answers them only). Absent = on. */
-  consultable?: boolean;
-}
-
-/** A mailbox someone else gave the agent, which a wider audience takes from it (only its owner gives it again). */
+/** A mailbox someone else gave an agent, which it may lose (only its owner gives it again). */
 export interface ForeignMailbox {
   accountId: string;
   address: string;
@@ -1222,13 +1229,11 @@ export interface Agent {
   budgetUsedPercent?: number;
   createdAt: string;
   /** Expected from the backend; absent = everyone. */
-  audience?: AgentAudience;
-  audienceMode?: AudienceMode;
   /** Whether I can talk to it (absent = yes). */
   canTalk?: boolean;
   /**
    * Whether I manage it (ADR 0085, addendum of 2026-11-17): "Editar qualquer agente" where it reaches (owners and
-   * administrators every agent, anyone else the agents whose audience takes them and the ones with no owner).
+   * administrators every agent, anyone else the ones not kept from them and the ones with no owner).
    * Everything about it, its apps, budget and owner included. Absent = no.
    */
   canManage?: boolean;
@@ -1244,9 +1249,8 @@ export interface Agent {
    */
   seesDetails?: boolean;
   /**
-   * Whether my lists and pickers name it; absent = yes (an older server). False for a private agent (it answers only its
-   * owner) to anyone but its owner, administrators and who its "Quem pode editar" names: its messages and its public
-   * card still show.
+   * Whether my lists and pickers name it; absent = yes (an older server). False when my roles neither talk to agents
+   * nor see them all: its messages and its public card still show.
    */
   listed?: boolean;
   /** Its look (color, eyes, accessory), from the backend's allow-list. */
@@ -1311,7 +1315,7 @@ export interface Agent {
  */
 export type SetupStep = AgentSetupStep | "about" | "team" | "people";
 /** A new agent's own steps (ADR 0155 §2). */
-export type AgentSetupStep = "ai" | "apps" | "where" | "who" | "how";
+export type AgentSetupStep = "ai" | "apps" | "where" | "how";
 
 /** A new agent's setup checklist (ADR 0155 §2). */
 export interface AgentSetupChecklist {
@@ -1506,9 +1510,6 @@ export interface AgentInput {
   credentialId?: string | null;
   ownerUserId?: string | null;
   monthlyBudgetUsd?: number | null;
-  audience?: AgentAudience;
-  /** With `audience`: the mailboxes the person agreed it loses; losing another refuses the save (409). */
-  mailLossSeen?: string[];
   /**
    * "Quem pode editar" (ADR 0085, addendum of 2026-11-17): the whole lists, empty for only who looks after it. Its
    * owner or who manages it sends it; never on the team's right hand.
@@ -2117,6 +2118,9 @@ export interface MachineLink {
 }
 
 export interface Message {
+  /** Client-only projection of consecutive copy revisions in the chat. */
+  /** `ask`: the person's request that turned that version into the next (`rewriteRows`). */
+  rewrite?: { versions: { id: string; body: string; ask?: string }[]; animate: boolean };
   id: string;
   channelId: string;
   threadId: string | null;
@@ -2610,8 +2614,9 @@ export type ChannelEvent =
       runId: string | null;
       /** A routine's background run: never the conversation's working indicator. */
       background?: boolean;
-      /** Its message asks for a picture: the picture's wait shows from now (`LiveRun.imageAsked`). */
+      /** A generation requested by the message, before its tool call (`LiveRun.mediaAsked`). */
       image?: boolean;
+      video?: boolean;
     }
   /**
    * An agent asked another agent (`ask_agent`) and waits for it: "Dev está perguntando ao Infra…". `note`: it
@@ -4244,6 +4249,11 @@ export interface MessageVoice {
    * message from before typed text could go with a take: its `body` is the words.
    */
   text?: string;
+  /**
+   * The voice eraser (ADR 0100, addendum 2026-12-15): facts its sender put right in the words before sending. `body`
+   * holds the corrected words; the audio still says `from`.
+   */
+  fixes?: { kind: string; from: string; to: string }[];
 }
 
 /** A recording I sent didn't become a message: nothing was said, or the conversation refused it. */
@@ -4349,6 +4359,7 @@ export const AGENT_ACTION_KINDS = [
   "memory.saved",
   "memory.updated",
   "memory.forgotten",
+  "strategy.changed",
   "routine.created",
   "routine.updated",
   "routine.deleted",
@@ -4434,6 +4445,7 @@ export interface AgentActionTarget {
  *   `assigneeId` of the one assignee
  * - `memory.saved`: `text` (and `previousText` when it replaced one); `memory.updated`: `text`, `previousText`;
  *   `memory.forgotten`: `text`
+ * - `strategy.changed`: `change` (a `StrategyChange`, read by `strategyChangeOf`)
  * - `routine.created`: `name`, `rule` (an `ApiRule`, said in the person's language), `schedule` (the server's
  *   English words, never shown), `active`; `routine.updated`: `name`,
  *   `fields` (name, prompt, target, schedule, active), `active`, `schedule`
@@ -4446,7 +4458,40 @@ export interface AgentActionTarget {
  *   person who clicked: Undo puts each setting back; or one row applied at once from what they asked, `fields` then
  *   `instructions`, `role` or `apps`, ADR 0092 §5)
  */
-export type AgentActionParams = Record<string, string | number | boolean | null | string[] | ApiRule>;
+export type AgentActionParams = Record<string, string | number | boolean | null | string[] | ApiRule | StrategyChange>;
+
+/** One version of a client's strategy (docs/adr/doug-0173-strategy-in-force.md). */
+export interface StrategyVersion {
+  id: string;
+  headline: string;
+  parts: { label: string; value: string }[];
+  /** Why it took the last one's place; empty when nobody said. */
+  why: string;
+  by: string | null;
+  since: string;
+  /** When another took its place; null: in force. */
+  until: string | null;
+  endedBecause: string;
+}
+
+/** A client's (or subject's) strategy: the one in force and the ones before it, the newest first. */
+export interface StrategyView {
+  key: string;
+  about: string;
+  current: StrategyVersion | null;
+  history: StrategyVersion[];
+}
+
+/** What a swap did, on its receipt: a part is null where it didn't exist. */
+export interface StrategyChange {
+  about: string;
+  headline: string;
+  why: string;
+  by: string | null;
+  /** The one before; null: the first. */
+  previous: { headline: string; since: string } | null;
+  parts: { label: string; before: string | null; after: string | null }[];
+}
 
 export interface AgentAction {
   id: string;
@@ -4917,17 +4962,29 @@ export interface BlockPipelineListOption {
   isCurrentWeek: boolean;
 }
 
-/** An agent that can produce the work. */
+/** A producer that can take the work: an agent of the workspace or one of its members. */
 export interface BlockPipelineAgentOption {
   id: string;
+  /** Whether this producer is an AI agent or a person of the team; absent reads as `"agent"`. */
+  kind?: "agent" | "person";
   name: string;
   handle: string;
   role: string;
   line: string;
   houseTemplate: string | null;
   look: Required<AgentLookInput> | null;
+  /** A workspace member's avatar URL when `kind === "person"`. */
+  avatarUrl?: string | null;
   /** Why it is the suggested producer, when it is. */
   suggestedReason?: string | null;
+}
+
+/** Another matching producer the panel offers as a one-press alternative beside the main suggestion. */
+export interface BlockPipelineAlternativeAgent {
+  id: string;
+  kind: "agent" | "person";
+  name: string;
+  handle: string;
 }
 
 /** A Drive file the card can carry. */
@@ -4973,6 +5030,8 @@ export interface BlockPipelineRecommendation {
   ctaLabel: string;
   secondaryAction: BlockPipelineAction | null;
   secondaryLabel: string | null;
+  /** Runner-up matching producers for this content (e.g. a second editor), shown as quick choices. */
+  alternativeAgents?: BlockPipelineAlternativeAgent[];
   source: "jev" | "llm" | "rules";
   confidence: number;
   latencyMs: number;
@@ -5236,6 +5295,8 @@ export interface ArtifactRef {
   height?: number;
   /** A generated picture or video: how it was made, for its frame (`generationLookOf`, ADR doug-0011). */
   generation?: unknown;
+  /** Linked DougBot App id (`la_…`): chat renders an inline interactive preview card. */
+  localAppId?: string | null;
 }
 
 /** Card, file-detail, and approval payloads returned alongside messages with `?include=cards` (ADR 0268). */
@@ -5715,7 +5776,15 @@ export type RoutineTargetInput = { type: "channel"; channelId: string } | { type
  */
 export type RoutineTarget =
   | RoutineTargetInput
-  | { type: "conversation"; channelId: string; threadId: string | null; reminder?: boolean; forUserId?: string }
+  | {
+      type: "conversation";
+      channelId: string;
+      threadId: string | null;
+      reminder?: boolean;
+      forUserId?: string;
+      /** A one-off that cancels itself once this person answers (or sends a file) before its time. */
+      cancelIf?: { userId: string; waitFor: "reply" | "file"; since: string };
+    }
   /** A widget's own routine (ADR 0135): it redoes the widget in place; changed from the widget, not here. */
   | { type: "widget"; widgetId: string; dashboardId: string };
 
@@ -6415,6 +6484,13 @@ export interface AgentComputer {
 /** No computer, or a machine someone connected with the runner. */
 export type ComputerTarget = { kind: "none" } | { kind: "machine"; machineId: string; name: string; online: boolean };
 
+/** `PUT …/agents/computer/target`: result of assigning many agents to one computer at once. */
+export interface BulkComputerTargetResult {
+  target: ComputerTarget;
+  updated: string[];
+  unchanged: string[];
+}
+
 export type MachineOs = "linux" | "darwin" | "windows" | "other";
 
 /** `connected`: a person paired it; `host`: the server's own; `managed`: the workspace's own (ADR 0056 §10). */
@@ -6492,6 +6568,8 @@ export interface Machine {
    * (`…/cli-install`); `false` or absent: its app is too old, or it is the workspace's own computer.
    */
   cliInstall?: boolean;
+  /** Which of them it installs from the apps; absent from an older server (`cliOneClick` then goes by `cliInstall`). */
+  cliInstalls?: InstallableCli[];
   /**
    * The coding CLIs there that can't start (`claude`, `codex`…), each with its own last error line, or
    * `CLI_GIT_MISSING`; null or absent for people who don't manage it.
@@ -6507,10 +6585,22 @@ export interface Machine {
    */
   desktopUse?: { available: boolean; reason: string | null; code?: string | null } | null;
   /**
+   * ADR 0258: whether agents can inspect and operate native local apps on this computer (`hello.apps`), plus
+   * whether `PERSON_APPS_ENABLED` is active on the server (`serverEnabled`). Null or absent when not reported.
+   */
+  apps?: { available: boolean; reason: string | null; code?: string | null; serverEnabled?: boolean } | null;
+  /**
    * ADR 0115: its workspace disk (free GB, share in use) and the shared folder's size (GB, measured hourly), as its
    * runner last said; null or absent for people who don't manage it, or when its runner doesn't say.
    */
   disk?: { freeGb: number; use: number | null; sharedGb: number | null } | null;
+}
+
+/** Whether this person's DougBot Chrome extension side panel is currently connected (`GET …/tab-link`). */
+export interface TabLinkStatus {
+  connected: boolean;
+  allowed: boolean;
+  mode: "approve" | "auto" | null;
 }
 
 /** Whether the organization uses the server's own computer (`GET …/machines/host`). */
@@ -7694,6 +7784,7 @@ export interface BrainMachine {
   machineId: string;
   name: string;
   online: boolean;
+  paused?: boolean;
   options: BrainOption[];
 }
 
@@ -7779,7 +7870,7 @@ export interface AgentBrain {
   /** As stored; null = the brain's default. */
   model: string | null;
   effectiveModel: string | null;
-  computer: { machineId: string; name: string; online: boolean } | null;
+  computer: { machineId: string; name: string; online: boolean; paused?: boolean } | null;
   options: BrainOption[];
   /** Every computer the caller may give the agent, with what each offers ("Vai para o Mac mini"). */
   machines: BrainMachine[];
@@ -7811,8 +7902,6 @@ export interface AgentBrain {
   canManageAccounts: boolean;
   /** False while the app on the computer is too old for accounts (nothing about them shows). */
   accountsSupported: boolean;
-  /** Nobody but the agent's owner talks to it ("Atende outras pessoas" off). */
-  onlyOwner: boolean;
   /** The viewer owns the agent: only they connect its plan. */
   canUsePlans: boolean;
   /**
@@ -7945,6 +8034,7 @@ export interface AiComputer {
   machineId: string;
   name: string;
   online: boolean;
+  paused?: boolean;
   /** The viewer connected it. */
   mine: boolean;
   /** The viewer adds accounts there (they connected it, or nobody did), on a runner that knows accounts. */
@@ -8013,10 +8103,6 @@ export interface AgentBrainInput {
   scope?: BrainScope;
   brain?: BrainKind;
   model?: string | null;
-  /**
-   * "Atende outras pessoas" turned off: false lets in whoever its "who can talk" list allows (everyone with no list).
-   */
-  onlyOwner?: boolean;
   /** One of the viewer's own accounts; null = "Conta deste computador". */
   account?: string | null;
   /** The account thinks for another agent: take it from that one. */
@@ -8047,13 +8133,12 @@ export interface AiCockpitAgent {
   canEdit: boolean;
   canUsePlans: boolean;
   ownSignIn: boolean;
-  onlyOwner: boolean;
   brain: BrainKind;
   model: string | null;
   effectiveModel: string | null;
   apiModel: string;
   credentialId: string | null;
-  computer: { machineId: string; name: string; online: boolean } | null;
+  computer: { machineId: string; name: string; online: boolean; paused?: boolean } | null;
   options: BrainOption[];
   account: string | null;
   accountPinned: boolean;
@@ -8096,13 +8181,11 @@ export interface AiCockpitBatchInput {
       moveAccount?: boolean;
       effort?: BrainEffortSetting | null;
       speed?: BrainSpeed;
-      onlyOwner?: boolean;
     };
     routineBrain?: ContextBrainSetting | null;
     handoffBrain?: ContextBrainSetting | null;
     brainChain?: AgentBrainChain | null;
     contextTokens?: number | null;
-    onlyOwner?: boolean;
   };
 }
 
@@ -8176,8 +8259,6 @@ export interface AgentSetup {
   /** Omitted = each agent keeps its own. */
   speed?: BrainSpeed;
   contextTokens?: number | null;
-  /** "Atende outras pessoas" off, for the agents that move onto the plan. */
-  onlyOwner?: boolean;
   /** Its Autonomia, wherever the caller may set it by hand, whatever the AI takes; omitted = each keeps its own. */
   autonomy?: CommandApproval;
 }
@@ -8204,8 +8285,6 @@ export interface AgentSetupResult {
   params?: Record<string, string>;
   /** Its Autonomia changes, whatever its AI does: wherever the caller may set it by hand, `skipped` agents too. */
   autonomy?: { from: CommandApproval; to: CommandApproval };
-  /** It lets more people talk to it on its owner's plan, someone else's: the apps ask first (`setupPlanQuestion`). */
-  opensPlan?: true;
 }
 
 /** `GET …/agent-setup`: what a new agent starts thinking with (the last setup saved or used on others). */
@@ -8886,6 +8965,7 @@ export interface NotificationSource {
   topicId?: string;
   approvalId?: string;
   questionId?: string;
+  runId?: string;
   missionId?: string;
   routineId?: string;
   /** `skill_update`: the skill. */
@@ -8919,8 +8999,105 @@ export interface NotificationSource {
   widgetId?: string;
   /** A message in a live file's conversation (ADR 0199): the file, opened with it at `messageId`. */
   artifactId?: string;
+  /** `routine_alert`: validated external https URL when `ref.kind === "url"`. */
+  url?: string;
+  /** `routine_alert`: human label of the referenced destination. */
+  refLabel?: string;
   /** Channel name, thread title, issue title, topic title, mission or routine name (or the computer's name). */
   label?: string;
+}
+
+/** Structured ready-to-decide visual card for a `routine_alert` (doug-0165 addendum). */
+export type RoutineAlertCard =
+  | {
+      kind: "diff";
+      before: { title: string; detail?: string };
+      after: { title: string; detail?: string };
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "conversation";
+      from: string;
+      channel?: string;
+      incoming?: string;
+      draft: string;
+      time?: string;
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "budget";
+      current: string;
+      proposed: string;
+      note?: string;
+      series?: number[];
+      seriesLabel?: string;
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "choices";
+      options: { label: string; detail?: string; recommended?: boolean }[];
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "checklist";
+      items: { label: string; detail?: string; tag?: string }[];
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "release";
+      branch: string;
+      summary?: string;
+      checks?: { label: string; tone?: "ok" | "warn" | "bad" }[];
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "access";
+      target: string;
+      scopes?: string[];
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "media";
+      items: { title: string; channel?: string; when?: string; preview?: string }[];
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    };
+
+/** The person's latest reply to a `routine_alert` (kept on the notification row, doug-0165 addendum). */
+export interface RoutineAlertReply {
+  text: string;
+  at: string;
+  messageId: string;
+  channelId: string;
+}
+
+/** `message.meta.alertRef`: context line above a reply sent from Decisões to an agent's DM. */
+export interface AlertMessageRef {
+  routineId?: string;
+  key: string;
+  title: string;
+  routineName?: string;
+}
+
+export interface RoutineAlertReplyResult {
+  notification: AppNotification;
+  messageId: string;
+  channelId: string;
 }
 
 /** What the card shows (plain text; only @mentions are highlighted). */
@@ -8934,6 +9111,12 @@ export interface NotificationLatest {
   /** Issue title, the approval's action title, the topic's question. */
   /** `routine_alert`: when what the routine found must be dealt with (ISO 8601), only when it has a deadline. */
   dueAt?: string;
+  /** `routine_alert`: structured ready-to-decide Vidro card payload (doug-0165 addendum). */
+  card?: RoutineAlertCard;
+  /** `routine_alert`: the person's latest reply sent to the agent's DM (preserved across re-reports). */
+  reply?: RoutineAlertReply;
+  /** `routine_alert`: optional specialist agent responsible for acting on the person's decision. */
+  executorAgentId?: string;
   title?: string;
   /** Reactions: distinct emojis (≤ 5) and my message's snippet. */
   emojis?: string[];
@@ -9493,6 +9676,8 @@ export interface WaitingItem {
   /** `routine_alert` (doug-0165): why it matters, in the agent's words, and its deadline when it has one. */
   detail?: string;
   dueAt?: string;
+  card?: RoutineAlertCard;
+  reply?: RoutineAlertReply;
   since: string;
 }
 
@@ -11045,7 +11230,7 @@ export interface XcodeFix {
 }
 
 /** The coding CLIs a computer installs from the apps (`INSTALLABLE_CLIS`). */
-export type InstallableCli = "claude" | "codex";
+export type InstallableCli = "claude" | "codex" | "opencode" | "antigravity";
 
 /**
  * Where an install of a coding CLI stands (`…/cli-install`): `failed` with the installer's `message`, or a `cause`:
@@ -11913,7 +12098,7 @@ export type PhotoMoods = Partial<Record<PhotoMood, string>>;
 /** A portrait's look; the rest comes from the agent's name and role (doug-0167). */
 export type PortraitStyle = "realistic" | "animated" | "bot" | "pixel";
 
-/** A picture made for an agent: a portrait in a look (Muse Images 1.0) or its photo animated in one state. */
+/** A picture made for an agent: a portrait in a look (Muse Images) or its photo animated in one state. */
 export interface AgentPicture {
   id: string;
   kind: "portrait" | "mood";

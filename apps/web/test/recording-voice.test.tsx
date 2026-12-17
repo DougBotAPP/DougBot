@@ -237,6 +237,7 @@ describe("“gravando áudio…” beside “está digitando…”", () => {
     const { socket } = await open(state, api);
     await record();
     await act(() => Bun.sleep(800));
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Concluir gravação" })));
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Enviar áudio" })));
     // On its way: still one frame every 3 s.
     await act(() => Bun.sleep(3300));

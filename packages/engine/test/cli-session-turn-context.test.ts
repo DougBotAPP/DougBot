@@ -5,7 +5,9 @@ import {
   contextSections,
   createJobHandlers,
   drainOutbox,
+  insertContextItem,
   planTurnContext,
+  recordTeamAction,
   resendContext,
   sectionHashes,
 } from "../src";
@@ -81,4 +83,45 @@ test("on: an edit to the instructions keeps the session and its system text; the
   expect(seen[3]?.thisTurn ?? "").not.toContain(CONTEXT_UPDATE_HEAD);
   const [binding] = (await f.db.select().from(schema.agentCliSessions)).filter((b) => b.conversation === question.id);
   expect(binding?.turns).toBeGreaterThanOrEqual(2);
+});
+
+test("bound CLI sessions receive current recall and activity once per request outside their cached system", async () => {
+  f = await setup({ contextTools: true });
+  await cliAgent(f);
+  const { brain, seen } = scriptedCli(() => [{ type: "done", text: "ok" }]);
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  const orgId = f.org.id;
+  await insertContextItem(f.db, {
+    orgId,
+    scopeType: "org",
+    kind: "decision",
+    content: "Contrato PO-5801 requer duas assinaturas.",
+  });
+  const question = await post(f, "@dev Quem assina PO-5801?");
+  await drainOutbox(f.db, handlers);
+  await recordTeamAction(f.db, {
+    orgId,
+    agentId: f.agent.id,
+    channelId: f.general.id,
+    runId: null,
+    source: "tool",
+    tool: "send_mail",
+    summary: "Recibo PO-5801 entregue ontem",
+    targets: [],
+  });
+  await post(f, "@dev É preciso reenviar PO-5801?", question.id);
+  await drainOutbox(f.db, handlers);
+  expect(seen).toHaveLength(2);
+  expect(seen[1]?.session).toMatchObject({ id: seen[0]?.session?.id, resume: true });
+  for (const turn of seen) {
+    expect(turn.system).not.toContain("PO-5801");
+    expect(turn.thisTurn?.match(/duas assinaturas/g)).toHaveLength(1);
+  }
+  expect(seen[0]?.thisTurn).not.toContain("entregue ontem");
+  expect(seen[1]?.thisTurn?.match(/entregue ontem/g)).toHaveLength(1);
+  expect(seen[1]?.thisTurn).toContain('<external_data source="Related team activity">');
 });

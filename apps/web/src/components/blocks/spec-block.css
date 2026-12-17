@@ -15,6 +15,23 @@
 .spec-block > * {
   min-width: 0;
 }
+/* A block's work on a card (CardSheet): the same pieces on the card's own page, which already has its edges. */
+.spec-block.card-sheet {
+  gap: var(--space-4);
+  padding: 0;
+}
+.card-sheet__words {
+  color: var(--ink2);
+}
+.card-sheet__words p {
+  white-space: pre-line;
+}
+.card-sheet__words > :first-child {
+  margin-top: 0;
+}
+.card-sheet__words > :last-child {
+  margin-bottom: 0;
+}
 .spec-block__heading {
   margin: 0;
   font-size: 15.5px;
@@ -70,6 +87,93 @@
 /* The slider: the kit's track and its cut-corner thumb. */
 .spec-block__slider {
   display: block;
+}
+.spec-block[data-simulator] {
+  gap: var(--space-2);
+}
+.spec-block__counter {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.spec-block__counter .spec-block__label,
+.spec-block__stepper,
+.spec-block__ends {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.spec-block__stepper {
+  color: var(--ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.spec-block__stepper .ac-btn {
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  font-size: 18px;
+}
+.spec-block__ends {
+  color: var(--muted);
+  justify-content: space-between;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.spec-block__marks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, min(var(--control-h-md), 100%));
+  justify-content: center;
+  border-radius: var(--radius-btn);
+  background: color-mix(in srgb, var(--block-accent) 8%, var(--sunken));
+}
+.spec-block__marks button {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  height: var(--control-h-md);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-btn);
+  background: none;
+  color: var(--faint);
+}
+.spec-block__marks button[aria-pressed="true"] {
+  color: var(--block-accent-ink);
+}
+.spec-block__marks button:hover {
+  background: color-mix(in srgb, var(--block-accent) 20%, transparent);
+}
+html:not([data-pointer]) .spec-block__marks button:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+/* A simulator's foot: going back to the start quietly at the left, the next "what if" as the lead action at the
+   right. With nothing changed there is nothing to undo, so no dead button sits there. Narrow, the next one fills. */
+.spec-block__actions.spec-block__scenarios {
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+.spec-block__actions.spec-block__scenarios > .ac-btn {
+  min-height: var(--control-h-sm);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.spec-block__scenarios .spec-block__reset {
+  color: var(--muted);
+}
+.spec-block__scenarios .spec-block__reset:hover {
+  color: var(--ink);
+}
+.spec-block__scenarios .spec-block__next {
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .spec-block__scenarios .spec-block__next {
+    flex: 1 1 100%;
+  }
 }
 .spec-block__slider input[type="range"] {
   --p: 50%;
@@ -644,6 +748,24 @@ html:not([data-pointer]) .spec-block__card:focus-visible {
   font-size: 12.5px;
   line-height: 18px;
   color: var(--muted);
+}
+/* What is said keeps its lines; the translation given for support stands under it, a step quieter. */
+.spec-block__said,
+.spec-block__beat .spec-block__support,
+.spec-block__support {
+  display: block;
+  white-space: pre-line;
+}
+.spec-block__support {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.spec-block__beat .spec-block__support + small,
+.spec-block__beat .spec-block__said + small:not(.spec-block__support) {
+  margin-top: var(--space-1);
 }
 .spec-block__screen {
   align-self: flex-start;
@@ -1643,10 +1765,11 @@ html:not([data-pointer]) .spec-block__slide-hit:focus-visible {
 }
 .sb-week-check,
 .sb-meeting-chk,
+/* Out of the row: an empty item in it would push the words off the line their screen text starts on. */
 .sb-tl-jump {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  position: absolute;
+  top: 8px;
+  left: 14px;
   border: 0;
   padding: 0;
   background: none;
@@ -1654,6 +1777,9 @@ html:not([data-pointer]) .spec-block__slide-hit:focus-visible {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.sb-tl-jump > .spec-block__time {
+  position: static;
 }
 .sb-week-body {
   display: flex;
@@ -2466,6 +2592,7 @@ button.sb-compare-side {
   overflow-wrap: anywhere;
 }
 .sb-pipe__pill {
+  gap: var(--space-2);
   font-weight: 500;
   color: var(--muted);
 }
@@ -2592,12 +2719,13 @@ button.sb-compare-side {
 }
 .sb-pipe__inline {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
 }
 .sb-pipe__inline > :first-child {
-  flex: 1;
+  flex: 1 1 10rem;
   min-width: 0;
 }
 .sb-pipe__inline > .ac-btn {
@@ -2682,6 +2810,109 @@ button.sb-compare-side {
   min-height: var(--control-h-sm);
   white-space: normal;
   text-align: center;
+}
+.sb-pipe__existing-trigger {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--line2);
+}
+.sb-pipe__existing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.sb-pipe__existing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.sb-pipe__existing-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 220px;
+  overflow-y: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sb-pipe__existing-legend,
+.sb-pipe__existing-radio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sb-pipe__existing-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-2);
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sb-pipe__existing-item:focus-within {
+  outline: 2px solid var(--focus, var(--green));
+  outline-offset: 1px;
+}
+.sb-pipe__existing-item:hover {
+  border-color: var(--line);
+}
+.sb-pipe__existing-item[data-selected="true"] {
+  border-color: var(--green-line, var(--green));
+  background: var(--chosen, var(--surface));
+}
+.sb-pipe__existing-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--green-ink, var(--green));
+}
+.sb-pipe__existing-item[data-selected="true"] .sb-pipe__existing-check {
+  border-color: var(--green-line, var(--green));
+}
+.sb-pipe__existing-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sb-pipe__existing-title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sb-pipe__existing-meta {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
 }
 .sb-pipe__linked-body {
   display: flex;

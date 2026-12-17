@@ -12,8 +12,9 @@ export function botColor(look: AgentLookInput): string {
       name: look.name ?? "",
       handle: look.handle,
       role: look.role,
+      builtin: look.builtin,
       id: look.id ?? look.color,
-      look: look.shape ? { shape: look.shape, color: look.color, eyes: look.eyes, accessory: look.accessory } : null,
+      look,
     }),
   );
 }

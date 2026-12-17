@@ -103,10 +103,10 @@ function machine(opts: {
     /** The commit of the export the build saw, and whether the export is still there afterwards. */
     exported: () => readFileSync(join(state, "exported"), "utf8").trim(),
     exportLeft: () => existsSync(join(repo, ".source-offer/commit.tar")),
-    publish(args: string[] = []) {
+    publish(args: string[] = [], env: Record<string, string> = {}) {
       const run = Bun.spawnSync(["bash", join(repo, "deploy/publish-image.sh"), ...args], {
         cwd: dir,
-        env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, STUB_STATE: state, STUB_ROOT: root },
+        env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir, STUB_STATE: state, STUB_ROOT: root, ...env },
       });
       const calls = readFileSync(join(state, "calls"), "utf8").split("\n").filter(Boolean);
       return { code: run.exitCode, out: `${run.stdout}${run.stderr}`, calls };
@@ -179,8 +179,8 @@ describe("deploy/publish-image.sh", () => {
     expect(calls.some((c) => c.includes("imagetools"))).toBe(false);
   });
 
-  /** Published all the same, with the warning at the start and at the end. */
-  function publishedWithout(texts: string | null, why: string, sealed?: Uint8Array | Buffer) {
+  /** Nothing published, saying why; with `WITHOUT_TEAM=yes`, published with the warning at the start and at the end. */
+  function refusedWithout(texts: string | null, why: string, sealed?: Uint8Array | Buffer) {
     const at = machine({
       builder: true,
       platforms: amd64WithArm,
@@ -188,7 +188,13 @@ describe("deploy/publish-image.sh", () => {
       texts,
       sealed,
     });
-    const { code, out, calls } = at.publish();
+    const refused = at.publish();
+    expect(refused.code).toBe(1);
+    expect(refused.out).toContain(why);
+    expect(refused.out).toContain("Nothing published");
+    expect(refused.calls.some((c) => c.startsWith("docker buildx"))).toBe(false);
+
+    const { code, out, calls } = at.publish([], { WITHOUT_TEAM: "yes" });
     expect(code).toBe(0);
     expect(out.split("WARNING: this image goes WITHOUT the Doug team:").length - 1).toBe(2);
     expect(out).toContain(why);
@@ -197,18 +203,18 @@ describe("deploy/publish-image.sh", () => {
     return calls;
   }
 
-  test("without the texts it publishes without the team, and says so", () => {
-    const calls = publishedWithout(null, ".doug-texts/texts.enc or .doug-texts/texts.json");
+  test("without the texts it publishes nothing, unless told to", () => {
+    const calls = refusedWithout(null, ".doug-texts/texts.enc or .doug-texts/texts.json");
     expect(calls.some((c) => c.startsWith(check))).toBe(false);
   });
 
-  test("the original, which the cleaning never marked, publishes without the team", () => {
-    publishedWithout(JSON.stringify(TEST_DOUG_TEAM_TEXTS), "the original is never published");
-    publishedWithout(JSON.stringify(standIns), "the original is never published");
+  test("the original, which the cleaning never marked, isn't published", () => {
+    refusedWithout(JSON.stringify(TEST_DOUG_TEAM_TEXTS), "the original is never published");
+    refusedWithout(JSON.stringify(standIns), "the original is never published");
   });
 
-  test("a broken file publishes without the team", () => {
-    publishedWithout("{ broken", "was not accepted (refused: the file is not JSON)");
+  test("a broken file publishes nothing", () => {
+    refusedWithout("{ broken", "was not accepted (refused: the file is not JSON)");
   });
 
   test("a sealed bundle publishes with the team and no warning", () => {
@@ -226,8 +232,8 @@ describe("deploy/publish-image.sh", () => {
     expect(calls[0]).toStartWith(check);
   });
 
-  test("a corrupt sealed file publishes without the team", () => {
-    publishedWithout(null, ".doug-texts/texts.enc was not accepted", Buffer.from("not-sealed"));
+  test("a corrupt sealed file publishes nothing", () => {
+    refusedWithout(null, ".doug-texts/texts.enc was not accepted", Buffer.from("not-sealed"));
   });
 
   test("the check runs on the Bun the Dockerfile builds with", () => {

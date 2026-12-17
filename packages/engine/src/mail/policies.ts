@@ -1,6 +1,6 @@
 import { and, type Database, type Executor, eq, inArray, like, schema } from "@dougbot/db";
 import { type Agent, getAgent } from "../agents";
-import { audienceError, canTalkTo, managesAgent, speakerFor } from "../audience";
+import { canTalkTo, managesAgent, speakerFor, talkError } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
@@ -190,7 +190,7 @@ async function mayChangeMail(
     // Its rules can loosen at any level, for an agent that answers them; otherwise they may only lower it.
     if (canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) return true;
     if (lowering) return false;
-    throw await audienceError(db, agent);
+    throw talkError(agent);
   }
   if (!lowering) throw await mailOwnerOnlyError(db, account);
   // Who manages the agent (`managesAgent`, ADR 0085 addendum of 2026-11-17), never every holder of the key.

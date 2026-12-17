@@ -152,6 +152,15 @@ export async function addMember(db: Database, orgId: string, role: TestRole, nam
   return user;
 }
 
+/** A member of #general whose roles talk to no agent: they reach Dev, their own, and nobody else's agent. */
+export async function mutedOwner(f: Fixture, name: string) {
+  const user = await addMember(f.db, f.org.id, "member", name);
+  await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, userId: user.id });
+  await f.db.update(schema.agents).set({ ownerUserId: user.id }).where(eq(schema.agents.id, f.agent.id));
+  await everyoneWithout(f.db, f.org.id, "talk_to_agents");
+  return user;
+}
+
 const WORKDAYS = ["MO", "TU", "WE", "TH", "FR"];
 /** "YYYY-MM-DDTHH:mm" `days` after today at `time`, in the question's zone (date math, not language). */
 const dayAt =

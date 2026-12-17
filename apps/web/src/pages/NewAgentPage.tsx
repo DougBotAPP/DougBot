@@ -1,4 +1,4 @@
-import type { Agent, AgentAudience, AgentProposal } from "@dougbot/client";
+import type { Agent, AgentProposal } from "@dougbot/client";
 import {
   ApiError,
   useAgentProposal,
@@ -16,7 +16,6 @@ import {
   useModels,
   useNewAgentSetup,
   usePlatformKey,
-  useRoles,
   useSettings,
   useSkills,
 } from "@dougbot/client";
@@ -91,7 +90,6 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { LevelRow, useConnectedById } from "@/components/AccessLevels";
 import { AskAdminButton } from "@/components/AdminAsk";
-import { AudienceChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import {
   BrainPickSelect,
@@ -217,7 +215,6 @@ interface SavedDraft {
   skillIds: string[] | null;
   channelIds: string[];
   owner: string;
-  audience: AgentAudience;
   model: string;
   plan: PlanChoice | null;
   connectPlan: AiPlan | null;
@@ -322,7 +319,6 @@ function NewAgentFlow({
   const { org, me } = useOrg();
   const api = useApi();
   const members = useMembers(org.id);
-  const roleList = useRoles(org.id);
   // Every agent, unlisted ones too: a new one takes neither their names nor their handles.
   const agents = useAllAgents(org.id);
   const models = useModels();
@@ -430,14 +426,10 @@ function NewAgentFlow({
   const asked = channelId ? [channelId] : [];
   const [channelIds, setChannelIds] = useState<Set<string>>(new Set(was?.channelIds ?? draft?.channelIds ?? asked));
   const [owner, setOwner] = useState(was?.owner ?? me.user.id);
-  // A personal workspace's new agent answers only its owner until they say otherwise (ADR 0159), as the server makes
-  // its agents; a team's answers everyone.
   // A personal workspace's agent starts with every app at write, custom ones too (ADR 0159 §3a).
   const personal = isPersonal(org);
-  const audienceAtFirst = (): AgentAudience => ({ mode: personal ? "owner" : "everyone", userIds: [] });
-  const [audience, setAudience] = useState<AgentAudience>(was?.audience ?? audienceAtFirst);
-  // Alone in a personal workspace there is nobody else to own it or talk to it: its owner and who talks to it leave
-  // the screen while they hold that default (ADR 0159). Its page's Settings still has both.
+  // Alone in a personal workspace there is nobody else to own it: its owner leaves the screen while it is the person
+  // (ADR 0159). Its page's Settings still has it.
   const { solo } = usePersonalView();
   const keeper = useKeeperName();
   // "Automático" for every new agent: each task gets its model and effort; a fixed model is one click away.
@@ -564,7 +556,6 @@ function NewAgentFlow({
       skillIds: skillIds ? [...skillIds] : null,
       channelIds: [...channelIds],
       owner,
-      audience,
       model,
       plan,
       connectPlan,
@@ -584,9 +575,7 @@ function NewAgentFlow({
     [connectedList],
   );
   const ownerId = owner === NO_OWNER ? null : owner;
-  // Alone, both are the person's and leave the screen while they hold that: mine, answering only me.
   const ownerHidden = solo && ownerId === me.user.id;
-  const audienceHidden = ownerHidden && audience.mode === "owner";
   const ownerMember = (members.data ?? []).find((m) => m.userId === ownerId);
   const ownerFirst = ownerMember?.name.split(/\s+/)[0] ?? null;
   const displayName = name.trim() || t("newAgent.defaultName");
@@ -627,8 +616,6 @@ function NewAgentFlow({
     name,
     handle,
     taken,
-    ownerUserId: ownerId,
-    audience,
     budget,
     modelOk:
       plan !== null || connectPlan !== null || connectAfter || (isAuto(model) ? usable.size > 0 : usable.has(model)),
@@ -649,8 +636,6 @@ function NewAgentFlow({
     }
     if (e.field === "instructions")
       return overLimitText(t, locale, instructions.trim().length, FIELD_LIMITS.instructions);
-    if (e.field === "audience")
-      return e.code === "noOwner" ? t("audience.modeText.noOwner") : t("audience.pickSomeone");
     if (e.field === "budget") return t("newAgent.budgetInvalid");
     return t("newAgent.errors.modelUnavailable");
   };
@@ -756,12 +741,6 @@ function NewAgentFlow({
       // Its setup checklist suggests from the ready-made role it started from (ADR 0155 §2).
       setup: { role: role && role !== "custom" ? role : null },
       ownerUserId: ownerId,
-      audience: {
-        mode: audience.mode,
-        userIds: audience.mode === "people" ? audience.userIds : [],
-        roleIds: audience.mode === "people" ? (audience.roleIds ?? []) : [],
-        consultable: audience.consultable ?? true,
-      },
       credentialId: key !== DEFAULT_KEY ? key : null,
       monthlyBudgetUsd: amount,
       appearance: look,
@@ -909,7 +888,6 @@ function NewAgentFlow({
     setSkillIds(library.data ? new Set(library.data.filter((s) => s.defaultForNewAgents).map((s) => s.id)) : null);
     setChannelIds(new Set(asked));
     setOwner(me.user.id);
-    setAudience(audienceAtFirst());
     startWith(startOf(me.user.id));
     setAiPicked(false);
     setWithAutonomy(true);
@@ -1063,18 +1041,6 @@ function NewAgentFlow({
       {text}
     </span>
   );
-  const audienceText = () => {
-    if (audience.mode === "everyone") return t(modeKey(org, "audience.summary.everyone"));
-    if (audience.mode === "owner")
-      return ownerFirst ? t("audience.summary.owner", { name: ownerFirst }) : t("audience.summary.nobody");
-    if (audience.userIds.length === 0 && ownerFirst)
-      return ownerId === me.user.id ? t("audience.onlyYouForNow") : t("audience.onlyOwnerForNow", { name: ownerFirst });
-    const names = (members.data ?? [])
-      .filter((m) => m.userId === ownerId || audience.userIds.includes(m.userId))
-      .map((m) => m.name.split(/\s+/)[0] ?? m.name);
-    const roles = (roleList.data?.roles ?? []).filter((r) => audience.roleIds?.includes(r.id)).map((r) => r.name);
-    return names.length + roles.length ? joinNames([...roles, ...names], t) : t("audience.summary.nobody");
-  };
   // For who can't give access here: why, beside the list's own line.
   const accessHint = managesAgents ? null : (
     <InfoHint name={t("common.about", { label: t("newAgent.steps.tools.title") })}>
@@ -1582,33 +1548,11 @@ function NewAgentFlow({
                 onChange={(v) => {
                   setOwner(v);
                   if (!aiPicked) startWith(startOf(v === NO_OWNER ? null : v));
-                  if (v !== NO_OWNER) setAudience((a) => ({ ...a, userIds: a.userIds.filter((id) => id !== v) }));
                 }}
               />
             ) : (
               <OwnerValue member={ownerMember} meId={me.user.id} />
             )}
-          </>
-        )}
-        {!audienceHidden && (
-          <>
-            <div className="newag__sect">
-              <h2>
-                <Icon name="message" />
-                {t("audience.title", g)}
-              </h2>
-            </div>
-            <Card as="div" className="newag__card">
-              <AudienceChoice
-                compact
-                value={audience}
-                onChange={setAudience}
-                ownerUserId={ownerId}
-                agentName={displayName}
-                idPrefix="ag-audience"
-              />
-              {errorLine(errorOf("audience"))}
-            </Card>
           </>
         )}
       </>
@@ -1662,14 +1606,6 @@ function NewAgentFlow({
           />
           {connectPlan && <SettingNote icon="key">{brainChosen?.description}</SettingNote>}
           {brainChosen?.needs && <SettingNote icon="info">{t(`brain.modelHow.${brainChosen.needs}`)}</SettingNote>}
-          {plan && (
-            <span className="small muted">
-              {t("newAgent.planOnlyOwner", {
-                ...g,
-                owner: ownerId === me.user.id ? t("common.you") : (ownerFirst ?? t("common.you")),
-              })}
-            </span>
-          )}
           {connectAfter && !held && <SettingNote icon="info">{t("newAgent.noAi")}</SettingNote>}
           {connectsHere && (
             <span className="newag__connect">
@@ -1829,7 +1765,6 @@ function NewAgentFlow({
                 t("newAgent.owner"),
                 <span>{ownerMember?.name ?? t("newAgent.noOwnerAdmins")}</span>,
               )}
-            {!audienceHidden && row("where", "message", t("audience.section"), <span>{audienceText()}</span>)}
             {draft?.routine && (
               <div className="newag__rv">
                 <span className="newag__rv-k">
@@ -2093,11 +2028,6 @@ function NewAgentFlow({
                 {!ownerHidden && (
                   <PreviewSection label={t("newAgent.owner")}>
                     <span className="newag__chips">{chip("person", ownerFirst ?? t("newAgent.noOwnerOption"))}</span>
-                  </PreviewSection>
-                )}
-                {!audienceHidden && (
-                  <PreviewSection label={t("audience.section")}>
-                    <span className="newag__chips">{chip("message", audienceText())}</span>
                   </PreviewSection>
                 )}
                 <PreviewSection label={t("newAgent.modelAndCost")}>

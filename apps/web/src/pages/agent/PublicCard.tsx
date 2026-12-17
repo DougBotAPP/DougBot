@@ -1,6 +1,6 @@
 import type { Agent } from "@dougbot/client";
 import { useAgentDetail } from "@dougbot/client";
-import { audienceSummary } from "@dougbot/client/lib/audience";
+import { canTalk } from "@dougbot/client/lib/audience";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { tellsNameStory } from "@dougbot/client/lib/right-hand";
 import { type AgentColor, Avatar, Button, Card, CardHeader, Chip, Icon } from "@dougbot/ui";
@@ -13,23 +13,9 @@ import { AgentCover } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 
-/** "Pedir acesso": a direct message to the agent's owner (none without one: the note names the admins). */
-export function AskAccessButton({ agent, size = "sm" }: { agent: Pick<Agent, "ownerUserId">; size?: "sm" | "md" }) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  if (!agent.ownerUserId) return null;
-  return (
-    <Button asChild size={size} variant="primary" icon="message">
-      <Link to="/org/$orgId/dm/person/$userId" params={{ orgId: org.id, userId: agent.ownerUserId }}>
-        {t("profile.askAccess")}
-      </Link>
-    </Button>
-  );
-}
-
 /**
  * The agent's page for someone who doesn't see how it works (`seesDetails`): its face, name and role, who answers
- * for it, who it answers, where it works, and a way to ask for access. No tabs.
+ * for it, where it works, and its conversation: it answers the whole team (docs/adr/doug-0201). No tabs.
  */
 export function AgentPublicCard({
   agent,
@@ -90,16 +76,6 @@ export function AgentPublicCard({
                   <span>{owner ? t("agentPage.overview.ownerRole") : t("newAgent.noOwnerHelp")}</span>
                 </span>
               </div>
-              <div className="agp-kv">
-                <div>
-                  <span className="agp-k">{t("audience.section")}</span>
-                  <span className="agp-chips">
-                    <Chip icon="message">
-                      {audienceSummary(t, agent, (id) => dir.memberById.get(id)?.name, dir.roleName)}
-                    </Chip>
-                  </span>
-                </div>
-              </div>
             </Card>
             <Card as="section" className="agp-card" aria-labelledby="pub-where">
               <CardHeader id="pub-where" icon="channel" title={t("agentPage.overview.where", g)} />
@@ -118,9 +94,15 @@ export function AgentPublicCard({
             <Card as="section" className="agp-card" aria-labelledby="pub-hidden">
               <CardHeader id="pub-hidden" icon="lock" title={t("profile.detailsHiddenTitle")} />
               <p className="small muted">{t("profile.detailsHidden", agentGrammar(agent.name))}</p>
-              <div className="ac-acts">
-                <AskAccessButton agent={agent} />
-              </div>
+              {canTalk(agent) && (
+                <div className="ac-acts">
+                  <Button asChild size="sm" variant="primary" icon="message">
+                    <Link to="/org/$orgId/dm/agent/$agentId" params={{ orgId: org.id, agentId: agent.id }}>
+                      {t("agent.chat")}
+                    </Link>
+                  </Button>
+                </div>
+              )}
             </Card>
           </div>
         </div>

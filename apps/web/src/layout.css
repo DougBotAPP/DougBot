@@ -1395,7 +1395,7 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
 .channel__empty {
   margin: auto 16px;
 }
-/* "O Theo só responde a Walter.": muted, only for me. */
+/* My roles don't let me talk to agents: muted, only for me. */
 .channel__notice {
   margin: 4px 24px;
   padding: 4px 12px;
@@ -1416,12 +1416,7 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
   border-radius: var(--radius-full);
   background: var(--info);
 }
-/* A lock when not everyone can talk to the agent (the tooltip says who). */
-.sidebar__item-meta--audience {
-  display: inline-flex;
-  align-items: center;
-}
-/* An agent's name over its role, like a two-line list item: the name has the row less the lock or count, the role
+/* An agent's name over its role, like a two-line list item: the name has the row less the count, the role
    the line under it, one line ending in "…" (the row's title has it whole). */
 .sidebar__item-text {
   display: flex;
@@ -1436,8 +1431,7 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
   text-overflow: ellipsis;
   font-size: 12.5px;
   font-weight: 400;
-  /* The role's tag's height: a row keeps its height whichever its second line shows (the tag, who it talks to, why
-     it is out). */
+  /* The role's tag's height: a row keeps its height whichever its second line shows (the tag, why it is out). */
   line-height: 18px;
   color: var(--faint);
 }
@@ -1521,11 +1515,6 @@ span.work-line {
 }
 .sidebar[data-rail="true"] .sidebar__item-spin {
   display: none;
-}
-.sidebar__lock {
-  display: inline-flex;
-  flex: none;
-  color: var(--faint);
 }
 /* First-message suggestions in an empty conversation: neutral buttons that wrap, each inside the card. */
 .channel__suggestions {
@@ -3974,7 +3963,7 @@ html:not([data-pointer]) .profile-trigger:focus-visible {
   gap: 12px;
 }
 /* A paragraph or a list in the app's own stacks takes the stack's gap, not its browser margins on top: an agent card's
-   "só responde a" note sat 25px from the bar and the button around it, its gap 12. The kit does the same in its cards
+   note sat 25px from the bar and the button around it, its gap 12. The kit does the same in its cards
    and forms; a class with margins of its own keeps them. */
 :where(
   .profile-card__body,
@@ -4096,7 +4085,7 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   align-items: center;
   gap: 2px;
   padding: 0 4px;
-  vertical-align: bottom;
+  vertical-align: baseline;
   white-space: nowrap;
 }
 .message-ref .ac-icon {
@@ -4106,6 +4095,7 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   color: var(--ink-muted);
 }
 .message-ref--none {
+  gap: var(--icon-gap-sm);
   border-radius: var(--radius-cut);
   background: var(--surface-sunken);
   color: var(--ink-muted);
@@ -4209,6 +4199,9 @@ html:not([data-pointer]) .channel-ref:focus-visible {
  * scroll the words inside their box. Only a cut message is clipped: one that shows whole keeps whatever reaches past
  * its lines.
  */
+.msg-clip > p {
+  hyphens: auto;
+}
 .msg-clip--cut {
   max-height: 360px;
   overflow-y: clip;
@@ -9522,28 +9515,107 @@ a.machine-row__name:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+.computers-assign {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.computers-assign > .ac-btn {
+  justify-self: start;
+  max-width: 100%;
+  min-height: var(--control-h-sm);
+  height: auto;
+  padding-block: var(--space-1);
+}
+.computers-assign > .ac-btn .ac-btn__label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.computers-batch__targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: var(--space-3);
+}
+.computers-batch__targets .ac-option,
+.computers-batch__agent {
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+.computers-batch__text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.computers-batch__text strong {
+  font-weight: 600;
+}
+.computers-batch__group {
+  display: grid;
+  gap: var(--space-2);
+}
+.computers-batch__tools,
+.computers-batch__retry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  padding-inline: var(--space-4);
+}
+.computers-batch__tools label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-h-sm);
+  cursor: pointer;
+  font-weight: 600;
+}
+.computers-batch__retry,
+.computers-batch__note {
+  overflow-wrap: anywhere;
+}
 .computers-agent {
   flex-wrap: wrap;
 }
 .computers-agent__main {
   flex: 1 1 200px;
   min-width: 0;
-  gap: 4px;
+  overflow-wrap: anywhere;
+  line-height: 24px;
+}
+.computers-assign .computers-agent__main {
+  flex-basis: 9rem;
 }
 .computers-agent__pick {
   flex: none;
-  min-width: 180px;
+  min-width: min(100%, 180px);
+  max-width: 100%;
 }
-.computers-agent__value {
-  display: inline-flex;
-  align-items: center;
+.computers-agent__pick.ac-select--sm .ac-select__trigger {
+  height: auto;
+  min-height: var(--control-h-sm);
+  padding-block: var(--space-1);
+}
+.computers-agent__pick .ac-select__value {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.computers-agent__value.ac-iconline {
+  align-items: flex-start;
   gap: 6px;
+  line-height: 18px;
   min-width: 0;
   font-weight: 600;
 }
 .computers-agent__value--ro {
-  height: 30px;
-  padding: 0 10px 0 8px;
+  min-height: var(--control-h-sm);
+  overflow-wrap: anywhere;
+  padding-block: calc((var(--control-h-sm) - 18px) / 2);
+  padding-inline: var(--space-2) 10px;
   border-radius: var(--radius-full);
   background: var(--surface-sunken);
   color: var(--ink2);
@@ -11241,14 +11313,9 @@ html:not([data-pointer]) .agp-cell:focus-visible {
 .agp-brainsel .newag__sel-value {
   gap: 10px;
 }
-/*
- * "Atende outras pessoas" (`PlanReplies`), under a plan's account and at the end of a plan's panel: its label with
- * the switch at the end of its line, the switch's middle on the label's capitals' middle as an `.ac-iconline` lead's
- * is; under them the line saying whom the agent answers, the plan's terms behind its ⓘ, under the switch too, so the
- * sentence has the whole width on a phone. The label is in the type of the switches beside it (a plan's panel gives
- * its own).
- */
-.plan-replies {
+/* "Só esta conta" (`PinAccount`): its label with the switch at the end of its line, the switch's middle on the label's
+   capitals' middle as an `.ac-iconline` lead's is. */
+.plan-pin {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
@@ -11257,25 +11324,15 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   line-height: 20px;
   color: var(--ink);
 }
-.plan-replies > :first-child {
+.plan-pin > :first-child {
   font-weight: 600;
 }
-.plan-replies > label {
-  cursor: pointer;
-}
-.plan-replies__terms {
-  grid-column: 1 / -1;
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 400;
-  color: var(--muted);
-}
-.plan-replies > .ac-switch {
+.plan-pin > .ac-switch {
   /* Browsers without the lh unit: the 20px line. */
   translate: 0 calc(10px - var(--cap-mid) - 50%);
 }
 @supports (top: 1lh) {
-  .plan-replies > .ac-switch {
+  .plan-pin > .ac-switch {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
@@ -13132,7 +13189,7 @@ html:not([data-pointer]) button.agp-roletag:focus-visible .agp-roletag__pen {
   }
 }
 
-/* Who can talk to an agent: the choice cards' pictures (neutral tiles, like the other option cards). */
+/* Who can edit an agent: the choice cards' pictures (neutral tiles, like the other option cards). */
 .audience-card__icon {
   display: inline-grid;
   place-items: center;
@@ -13876,13 +13933,12 @@ html:not([data-pointer]) .channel-perms__target:focus-visible {
 .sidebar__section--group[data-open="false"] .sidebar__section-body > [data-live="true"] {
   display: flex;
 }
-/* A group stands apart from the agents above it; its mark in gray, as quiet as its name. */
 .sidebar:not([data-rail="true"]) .sidebar__section--group {
   margin-top: 8px;
 }
-.sidebar__section--group .sidebar__section-toggle > .ac-rolemark {
-  filter: grayscale(1);
-  opacity: 0.6;
+.sidebar__section--group .sidebar__section-toggle {
+  gap: var(--space-2);
+  min-height: calc(var(--control-icon-lg) + 2 * var(--row-py));
 }
 .sidebar__section-count {
   min-width: 24px;
@@ -14396,6 +14452,9 @@ html:not([data-pointer]) .sidebar__bell:focus-visible {
     grid-template-columns: auto 1fr auto;
     row-gap: 8px;
   }
+  .sidebar-setup__moves:has(> [data-idle]):not(:has(> :not([data-idle]))) {
+    display: none;
+  }
   .sidebar-setup__row > .ac-seg {
     grid-row: 2;
     grid-column: 2 / -1;
@@ -14895,17 +14954,6 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
     padding-bottom: calc(16px + var(--cap-top) - 2 * var(--cap-mid) - 0.5lh);
   }
 }
-/* Who the agents answer ends a plan's panel, as its foot: the icon on the switch's line in the mark's column, the
-   words in the panel's type on the text's. */
-.ai-panel__replies {
-  font-size: 14px;
-  line-height: 20px;
-}
-.ai-panel__replies > .plan-replies {
-  flex: 1;
-  min-width: 0;
-  font-size: inherit;
-}
 /* The Computer step's lines are the well's own, at its gap. */
 .onb__wait > .setup-wait {
   display: contents;
@@ -15123,8 +15171,8 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   font: inherit;
   font-weight: 600;
 }
-.jev__body {
-  flex-direction: column;
+.jev__body:not(.ac-actrow) {
+  flex-flow: column nowrap;
   align-items: stretch;
 }
 .jev__body > .ac-btn {
@@ -15893,11 +15941,23 @@ html:not([data-pointer]) .voice-tile:has(.voice-tile__radio:focus-visible) {
 .rh-flat__list > .settings-row:first-child {
   border-top: 0;
 }
-/* A flat row's icon stands bare in the line: no plate, the same height so the label's centring holds. */
+/* A bare icon takes one line and stays beside the first line when the label wraps. */
 .rh-flat .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark)) {
   width: 20px;
+  height: 22px;
   background: none;
   box-shadow: none;
+}
+@supports (top: 1lh) {
+  .rh-flat .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark)) {
+    height: 1lh;
+  }
+}
+.rh-flat .settings-row--lead:has(> .settings-row__text > .settings-row__status:not(:empty)) > .settings-row__icon {
+  align-self: flex-start;
+}
+.rh-flat .settings-row--toggle:has(> .settings-row__value) > .settings-row__text {
+  padding-block: 0;
 }
 /* What a switch holds while it is on (the approvals' kinds, budget and guidance): under it, indented to its words. */
 .rh-flat__sub {

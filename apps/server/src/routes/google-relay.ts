@@ -74,8 +74,11 @@ export interface GoogleSignIn {
 export function betterAuthGoogle(clientId: string, clientSecret: string): GoogleSignIn {
   const provider = google({ clientId, clientSecret, prompt: "select_account" });
   return {
-    authorizationUrl: ({ state, codeVerifier, nonce, redirectURI }) =>
-      provider.createAuthorizationURL({ state, codeVerifier, redirectURI, additionalParams: { nonce } }),
+    async authorizationUrl({ state, codeVerifier, nonce, redirectURI }) {
+      const url = await provider.createAuthorizationURL({ state, codeVerifier, redirectURI });
+      url.searchParams.set("nonce", nonce);
+      return url;
+    },
     async claims({ code, codeVerifier, nonce, redirectURI }) {
       const tokens = await provider.validateAuthorizationCode({ code, codeVerifier, redirectURI }).catch(() => null);
       if (!tokens?.idToken) return null;
@@ -104,8 +107,7 @@ export function relayReturnOrigin(value: unknown): string | null {
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return null;
-  if (url.pathname !== RELAY_CALLBACK_PATH) return null;
+  if (url.protocol !== "https:" || value !== `${url.origin}${RELAY_CALLBACK_PATH}`) return null;
   return url.origin;
 }
 

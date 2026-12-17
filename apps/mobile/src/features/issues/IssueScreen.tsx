@@ -30,9 +30,10 @@ import {
 } from "@dougbot/client/lib/issues";
 import { aiStateOf } from "@dougbot/client/lib/no-ai";
 import { shownSteps } from "@dougbot/client/lib/work";
+import { readCardSheet } from "@dougbot/ui/blocks/card-sheet";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -65,6 +66,7 @@ import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
 import { SocialMark } from "@/ui/auth/SocialMarks";
 import { router } from "@/ui/navigation";
 import { openConnectAi } from "../ai/NoAiCard";
+import { CardSheet } from "../blocks/CardSheet";
 import { MessageText } from "../chat/MessageText";
 import { IssueWorkLine, useShareWork } from "../chat/WorkLine";
 import { chatHref } from "../links/logic";
@@ -596,11 +598,15 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Description({ issue: i }: { issue: Issue }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // A card's task carries the card's work, drawn as on the card and in the conversation.
+  const sheet = useMemo(() => readCardSheet(i.description, i18n.language), [i.description, i18n.language]);
   return (
     <Group title={t("issues.description")}>
       <View style={styles.desc}>
-        {i.description.trim() ? (
+        {sheet ? (
+          <CardSheet pieces={sheet} members={i.assignees.map((a) => a.id)} />
+        ) : i.description.trim() ? (
           <MessageText body={i.description} />
         ) : (
           <Text variant="body" tone="faint">

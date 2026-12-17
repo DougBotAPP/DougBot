@@ -844,17 +844,19 @@ describe.if(ROOT)("the agents' isolation on this computer, as root", () => {
     "Gradle and the Kotlin daemon: two agents build at once, each with its own daemons",
     async () => {
       const kotlin = /kotlinc-jvm (\d+\.\d+\.\d+)/.exec(runSync("kotlinc", ["-version"]).output)?.[1] ?? "2.2.21";
+      // Both agents start with empty caches. Shared CI IPs hit Maven Central's 429 limit even
+      // through the plugin portal, which redirects there. Prefer Google's Central mirror for both.
+      const central = 'maven("https://maven-central.storage-download.googleapis.com/maven2/"); mavenCentral()';
       const builds = [A, B].map((u) => {
         const dir = path.join(systemLauncher(u).home, "app");
         mkdirSync(path.join(dir, "src/main/kotlin"), { recursive: true });
-        // The plugin portal's POM for the Kotlin plugin points at a BOM it doesn't serve; Maven Central has it.
         writeFileSync(
           path.join(dir, "settings.gradle.kts"),
-          'pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }\nrootProject.name = "app"\n',
+          `pluginManagement { repositories { ${central}; gradlePluginPortal() } }\nrootProject.name = "app"\n`,
         );
         writeFileSync(
           path.join(dir, "build.gradle.kts"),
-          `plugins { kotlin("jvm") version "${kotlin}" }\nrepositories { mavenCentral() }\n`,
+          `plugins { kotlin("jvm") version "${kotlin}" }\nrepositories { ${central} }\n`,
         );
         writeFileSync(path.join(dir, "src/main/kotlin/Main.kt"), 'fun main() = println("hi")\n');
         must("chown", ["-R", `${u.uid}:${agentGid(u.user)}`, dir]);

@@ -35,7 +35,12 @@ function repaired(schema: unknown): unknown {
       if (types.length === 0 || !types.every((t) => typeof t === "string" && TYPES.has(t))) next = undefined;
     } else if (key === "required") {
       if (!Array.isArray(value)) next = undefined;
-      else if (!value.every((v) => typeof v === "string")) next = value.filter((v) => typeof v === "string");
+      else {
+        const uniq = [...new Set(value.filter((v): v is string => typeof v === "string"))];
+        if (uniq.length !== value.length) next = uniq;
+      }
+    } else if (key === "enum") {
+      if (!Array.isArray(value) || value.length === 0) next = undefined;
     } else if (key === "$ref") {
       if (typeof value !== "string") next = undefined;
     } else if (SCHEMA_MAP.has(key)) {
@@ -76,10 +81,10 @@ function read(schema: unknown): JsonSchema {
   // No provider takes a request with one this long: it would cost the whole turn.
   if (JSON.stringify(schema).length > SCHEMA_LIMITS.chars) throw new UnusableSchema("its input schema is too large");
   const { type, properties } = schema;
-  if (type !== undefined && !(Array.isArray(type) ? type : [type]).includes("object")) {
+  if (type !== undefined && type !== null && !(Array.isArray(type) ? type : [type]).includes("object")) {
     throw new UnusableSchema("its input schema doesn't describe an object");
   }
-  if (properties !== undefined && !isObject(properties)) {
+  if (properties !== undefined && properties !== null && !isObject(properties)) {
     throw new UnusableSchema("its input schema's properties aren't an object");
   }
   const fixed = repaired(schema) as JsonSchema;

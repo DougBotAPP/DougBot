@@ -9,7 +9,7 @@ import {
   parseWidgetSuggestions,
   widgetSuggestions,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 let deps: DashboardDeps;
@@ -161,7 +161,7 @@ describe("what a widget costs (ADR 0135 §7)", () => {
 
   test("only for an agent the person can talk to", async () => {
     const nina = await addMember(f.db, f.org.id, "member", "nina");
-    await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, f.agent.id));
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     await expect(estimateWidgetCost(deps, nina.id, f.org.id, f.agent.id, "hour")).rejects.toMatchObject({
       code: "widget.agent_unreachable",
     });

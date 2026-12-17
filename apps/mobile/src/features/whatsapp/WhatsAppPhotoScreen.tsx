@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAndroidBackDismiss } from "@/ui/android/useAndroidBackDismiss";
 import { goBack } from "@/ui/navigation";
 import { ZoomableImage } from "../files/ZoomableImage";
 import { useOrgId } from "../shared/hooks";
@@ -36,6 +37,7 @@ export function WhatsAppPhotoScreen({
   const drag = useSharedValue(0);
   const [chrome, setChrome] = useState(true);
   const close = () => goBack();
+  useAndroidBackDismiss(close);
   const file = ownFile((base) => whatsappFileUrl(orgId, accountId, messageId, base));
   const backdrop = useAnimatedStyle(() => ({ opacity: 1 - Math.min(Math.abs(drag.value) / (height * 0.6), 0.85) }));
   const bar = useAnimatedStyle(() => ({ opacity: (chrome ? 1 : 0) * (1 - Math.min(Math.abs(drag.value) / 80, 1)) }));

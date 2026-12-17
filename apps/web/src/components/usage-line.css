@@ -22,177 +22,195 @@ html:not([data-pointer]) .usage-line:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
-/* The conversation's use at the composer's foot: system chrome, same tone and size as the composer's hint. */
-.composer-usage {
+/* The message box and, outside its round end, the session's use: the box gives up that much width. A box grown tall by
+   its text keeps the button level with its last row, where its own buttons are. */
+.composer-line {
   display: flex;
-  justify-content: flex-end;
-  padding: 2px 2px 0;
+  align-items: flex-end;
+  gap: var(--space-2);
 }
-.composer-usage__trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink-muted);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  line-height: 16px;
-  cursor: pointer;
-}
-html:not([data-pointer]) .composer-usage__trigger:focus-visible {
-  outline: 2px solid var(--focus-color);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.composer-usage__line {
+.composer-line > .ac-composer {
+  flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.composer-usage__chev {
+.composer-usage__trigger.ac-btn {
+  --composer-row: 50px;
+  display: flex;
   flex: none;
-  opacity: 0.65;
+  margin-block-end: calc((var(--composer-row) - var(--control-h-sm)) / 2);
+  border-radius: var(--radius-full);
+  color: var(--vd-accent);
 }
-@media (max-width: 560px) {
-  .composer-usage__line {
-    max-width: 62vw;
+/* The voice button, taller than send, is in the row. */
+.ac-composer[data-trailing]:not([data-sendable]) ~ .composer-usage__trigger.ac-btn {
+  --composer-row: 58px;
+}
+/* A phone's box takes the whole row while it records. */
+@media (max-width: 760px) {
+  .ac-composer[data-voice] ~ .composer-usage__trigger {
+    display: none;
   }
 }
-
-/* The composer's popover: the card inside owns its edges and padding. */
-.composer-usage__pop.ac-menu {
-  --menu-pad: 0;
-  width: auto;
-  min-width: 0;
-  max-width: none;
-  max-height: var(--radix-popover-content-available-height);
-  gap: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+@media (pointer: coarse) {
+  .composer-line > .composer-usage__trigger.ac-btn,
+  .composer-line > .ac-composer[data-trailing]:not([data-sendable]) ~ .composer-usage__trigger.ac-btn {
+    --composer-row: 62px;
+  }
+  .composer-usage__trigger.ac-btn::after {
+    inset: calc((var(--control-h-sm) - var(--touch-target)) / 2);
+  }
+}
+.composer-usage__trigger:is(:hover, [aria-expanded="true"]) {
+  background: var(--plate);
 }
 
-/*
- * The card behind the composer's line: a headline total, then consumption, model and rate as rows of
- * icon + label + value. No plate per row, only hairlines; values right-aligned and tabular; three type sizes only
- * (10 eyebrow and section, 12.5 rows, 20 total).
- */
-.usage-card {
-  display: flex;
-  flex-direction: column;
+.composer-usage__pop.ac-popover {
+  --menu-pad: var(--space-3);
   width: 320px;
-  max-width: calc(100vw - 24px);
-  color: var(--ink);
+  min-width: 0;
+}
+.usage-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .usage-card__head {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 13px 14px 11px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 500;
 }
-.usage-card__eyebrow {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.09em;
-  line-height: 1;
-  text-transform: uppercase;
-}
-.usage-card__hero {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
+.usage-card__context {
   min-width: 0;
 }
-.usage-card__hero b {
-  color: var(--ink);
-  font-size: 20px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  white-space: nowrap;
+.usage-card__context:not(:last-child) {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line);
 }
-.usage-card__hero span {
-  color: var(--ink2);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.usage-card__context .usage-card__head {
+  flex-wrap: nowrap;
 }
-.usage-card__section {
-  padding: 4px 0;
-  border-top: 1px solid var(--line);
+.usage-card__context .usage-card__head > :first-child {
+  flex-shrink: 0;
+  max-width: 100%;
 }
-.usage-card__title {
-  display: block;
-  padding: 8px 14px 2px;
-  color: var(--faint);
-  font-size: 10px;
-  font-weight: 650;
-  letter-spacing: 0.1em;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-.usage-card__row {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  align-items: start;
-  column-gap: 9px;
-  min-height: 30px;
-  padding: 7px 14px;
-}
-.usage-card__row + .usage-card__row {
-  border-top: 1px solid var(--line);
-}
-.usage-card__icon {
-  width: 16px;
-  height: 16px;
-  color: var(--faint);
-}
-.usage-card__label {
-  min-width: 0;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.35;
-}
-.usage-card__value {
+.usage-card__context [title] {
   min-width: 0;
   overflow: hidden;
-  color: var(--ink);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.35;
-  text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.usage-card__foot {
-  padding: 8px 14px;
+.usage-card__context strong {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--ink);
+  font-weight: 550;
+}
+.usage-card__total,
+.usage-card__cost b {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-md);
+  line-height: var(--space-6);
+}
+.usage-card__total b {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: var(--text-h2);
+  letter-spacing: var(--track-tight);
+}
+.usage-card__cost {
+  margin-inline-start: auto;
+  text-align: end;
+}
+.usage-card__cost b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.usage-card [data-kind="input"] {
+  --usage-tone: var(--vd-accent);
+}
+.usage-card [data-kind="output"] {
+  --usage-tone: var(--ink);
+}
+.usage-card [data-kind="cache"] {
+  --usage-tone: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+.usage-card__bar {
+  display: flex;
+  gap: calc(var(--space-1) / 2);
+  height: var(--space-2);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.usage-card__bar > span {
+  background: var(--usage-tone);
+}
+.usage-card__section,
+.usage-card dl {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+.usage-card__section {
   border-top: 1px solid var(--line);
-  color: var(--faint);
-  font-size: 10px;
-  line-height: 1.35;
+  padding-top: var(--space-3);
 }
-/* A phone: the hero a step smaller, and the one long value (the rate) below its label instead of cut. */
-@media (max-width: 340px) {
-  .usage-card__hero b {
-    font-size: 18px;
+.usage-card__section > span {
+  font-size: var(--text-xs);
+  font-weight: 550;
+}
+.usage-card__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(65%);
+  column-gap: var(--space-3);
+}
+@media (max-width: 360px) {
+  .usage-card__row:not([data-kind]) {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .usage-card__hero span {
-    font-size: 11px;
+  .usage-card__row:not([data-kind]) dd {
+    text-align: start;
+    overflow-wrap: anywhere;
   }
 }
-@media (max-width: 300px) {
-  .usage-card__hero {
-    gap: 5px;
+.usage-card__row[data-kind] dt {
+  display: flex;
+  gap: var(--space-2);
+}
+.usage-card__row[data-kind] dt::before {
+  content: "";
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-top: calc(0.7em - var(--cap-mid) - var(--space-1));
+  background: var(--usage-tone);
+  border-radius: var(--radius-full);
+}
+@supports (top: 1lh) {
+  .usage-card__row[data-kind] dt::before {
+    margin-top: calc(0.5lh - var(--cap-mid) - var(--space-1));
   }
-  .usage-card__hero b {
-    font-size: 17px;
-  }
+}
+.usage-card__row dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 500;
+  text-align: end;
+}
+.usage-card__row[data-kind] dd {
+  font-variant-numeric: tabular-nums;
+}
+.usage-card__row-cost {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-xs);
 }
 
 .usage-tip__body {

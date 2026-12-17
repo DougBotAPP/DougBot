@@ -1,0 +1,58 @@
+/*
+ * The checks a draft gets before it leaves (`SendChecks.tsx`): one quiet line each in the composer's header, drawn like
+ * the reply line above it (`.composer-quote`): sunken, 12.5 on 18, muted. Words and their actions are an action line:
+ * the actions beside the words while they fit, under them otherwise.
+ */
+.send-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.composer-quote + .send-checks,
+.composer-page + .send-checks,
+.send-checks + .composer-page {
+  margin-top: var(--space-1);
+}
+.send-check.ac-iconline {
+  gap: var(--icon-gap-sm);
+  padding: 4px 8px 4px 10px;
+  border-radius: var(--radius-item);
+  background: var(--sunken);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.send-check > .ac-icon {
+  color: var(--ink2);
+}
+.send-check__line {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+  gap: 0 var(--space-3);
+}
+.send-check__words {
+  flex: 1 1 16em;
+  min-width: 0;
+  color: var(--ink2);
+}
+.send-check__quiet {
+  color: var(--muted);
+}
+.send-check__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+.send-check__offer {
+  font-weight: 600;
+}
+.send-check__quiet-btn {
+  color: var(--muted);
+}
+.send-check button {
+  font-size: inherit;
+  line-height: inherit;
+}

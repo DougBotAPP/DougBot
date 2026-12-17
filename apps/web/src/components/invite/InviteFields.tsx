@@ -1,17 +1,14 @@
-import type { Agent, Channel, OrgRole } from "@dougbot/client";
+import type { Channel, OrgRole } from "@dougbot/client";
 import { channelMembersQuery, useApi, useChannelCategories, useChannels, useRoles } from "@dougbot/client";
-import { EVERYONE_AUDIENCE, listsAgent } from "@dougbot/client/lib/audience";
+import { listsAgent } from "@dougbot/client/lib/audience";
 import { joinNames } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import {
   changedLists,
-  type InviteAgentCase,
   type InviteLists,
   type InviteRefusal,
   type InviteStart,
   invitableChannels,
-  inviteAgentCase,
-  invitePickable,
   inviteReach,
   inviteRefusalText,
   inviteStart,
@@ -337,58 +334,29 @@ export function ChannelsField({
   );
 }
 
-/** An agent refused when sending (`inviteRefusal`): it left the team, or the viewer may no longer open it. */
+/** An agent refused when sending (`inviteRefusal`): it left the team. */
 type RefusedAgent = Extract<InviteRefusal, { kind: "agent" }>;
 
-/** The order the list shows agents in: the ones that go first, then why the others don't. */
-const CASE_ORDER: Record<InviteAgentCase, number> = { cargo: 0, everyone: 1, opens: 2, locked: 3, mailbox: 4, plan: 5 };
-
 /**
- * Agentes: the right hand first, fixed (everyone has it); then the cargo's agents and the ones added: who the person
- * starts with (pinned on top of their list, named in the e-mail). The list says for each agent whether it can go and,
- * when not, why; a row that reads someone's mailbox, or that keeps its owner's plan and is the viewer's, opens its page
- * (`onGo`), where that is decided.
+ * Agentes: the right hand first, fixed (everyone has it); then the ones added: who the person starts with (pinned on
+ * top of their list, named in the e-mail). Every agent answers whoever joins
+ * (docs/adr/doug-0201-agents-answer-the-whole-team.md), so any of them may go.
  */
 export function AgentsField({
   choices,
   id,
-  live,
   refused,
-  onGo,
 }: {
   choices: InviteChoices;
   id: string;
-  /** While the dialog is open: whose mailboxes each agent the viewer may open reads, asked once. */
-  live: boolean;
   refused?: RefusedAgent | null;
-  onGo: (agent: Agent) => void;
 }) {
   const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const api = useApi();
+  const { org } = useOrg();
   const dir = useDirectory(org.id);
-  // Who may open an agent to them: its owner, or who manages that agent (`inviteAgentCase` reads it from the agent).
-  const viewer = { userId: me.user.id };
   const right = dir.agents.find(isRightHand);
   const listed = dir.agents.filter((a) => !isRightHand(a) && listsAgent(org, a));
-  const cargoAgents = choices.own.agentIds;
-  // A restricted agent the viewer may open goes only when that takes nobody's mailbox: asked of the server.
-  const candidates = listed.filter((a) => inviteAgentCase(a, viewer, cargoAgents) === "opens");
-  const mail = useQueries({
-    queries: candidates.map((a) => ({
-      queryKey: ["invite-mail-loss", org.id, a.id],
-      queryFn: () => api.agents.mailLoss(org.id, a.id, EVERYONE_AUDIENCE),
-      enabled: live,
-      staleTime: 30_000,
-    })),
-  });
-  const owners = new Map(
-    candidates.map((a, i) => [a.id, (mail[i]?.data ?? []).map((m) => m.ownerName ?? t("channel.unknownPerson"))]),
-  );
-  const caseOf = (a: Agent) => inviteAgentCase(a, viewer, cargoAgents, owners.get(a.id) ?? []);
   const reach = inviteReach(choices.roles, choices.roleIds);
-  const ownerName = (a: Agent) => (a.ownerUserId ? dir.memberById.get(a.ownerUserId)?.name : undefined);
-  const fromRole = new Set(cargoAgents);
   const byId = new Map(listed.map((a) => [a.id, a]));
   const shown = choices.start.agentIds.filter((aid) => byId.has(aid) || refused?.id === aid);
   const tokens: ChipFieldToken[] = [
@@ -406,46 +374,17 @@ export function AgentsField({
     ...shown.map((aid) => {
       const a = byId.get(aid);
       const name = a?.name ?? refused?.name ?? "?";
-      const role = choices.roleOf(aid);
       return {
         key: aid,
         label: name,
         leading: a ? <AgentAvatar name={a.name} appearance={lookOf(a)} size="xs" /> : undefined,
         removeLabel: t("common.removeName", { name }),
-        tip: role ? t("invites.fromRole", { role: role.name }) : undefined,
-        fresh: fromRole.has(aid),
         state: refused?.id === aid ? ("invalid" as const) : undefined,
       };
     }),
   ];
-  const describe = (a: Agent, c: InviteAgentCase): string => {
-    const owner = ownerName(a);
-    switch (c) {
-      case "everyone":
-        return a.role ?? "";
-      case "cargo":
-        return t("invites.agent.byRole", { role: choices.roleOf(a.id)?.name ?? "" });
-      case "opens":
-        return t("invites.agent.opens");
-      case "locked":
-        return owner ? t("invites.agent.locked", { name: owner }) : t("invites.agent.lockedNoOwner");
-      case "mailbox":
-        return t("invites.agent.mailbox", { names: joinNames([...new Set(owners.get(a.id) ?? [])], t) });
-      case "plan":
-        return a.ownerUserId === me.user.id
-          ? t("invites.agent.planMine")
-          : t("invites.agent.plan", { name: owner ?? "" });
-    }
-  };
-  const cargoNames = sortRoles(choices.roles.filter((r) => choices.roleIds.includes(r.id))).map((r) => r.name);
   const agentsGroup = t("invites.agents");
-  const sorted = [...listed].sort(
-    (a, b) => CASE_ORDER[caseOf(a)] - CASE_ORDER[caseOf(b)] || a.name.localeCompare(b.name),
-  );
   const rows: ChipFieldOption[] = [
-    ...sorted
-      .filter((a) => caseOf(a) === "cargo")
-      .map((a) => row(a, t("invites.groupRole", { count: cargoNames.length, roles: joinNames(cargoNames, t) }))),
     ...(right
       ? [
           {
@@ -459,39 +398,22 @@ export function AgentsField({
           },
         ]
       : []),
-    ...sorted.filter((a) => caseOf(a) !== "cargo").map((a) => row(a, agentsGroup)),
+    ...[...listed]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((a) => ({
+        value: a.id,
+        label: a.name,
+        leading: <AgentAvatar name={a.name} appearance={lookOf(a)} size="sm" />,
+        description: a.role ?? "",
+        group: agentsGroup,
+        picked: choices.start.agentIds.includes(a.id),
+      })),
   ];
-  function row(a: Agent, group: string): ChipFieldOption {
-    const c = caseOf(a);
-    const mine = a.ownerUserId === me.user.id;
-    const goes = c === "mailbox" || (c === "plan" && mine);
-    const description = describe(a, c);
-    return {
-      value: a.id,
-      label: a.name,
-      leading: <AgentAvatar name={a.name} appearance={lookOf(a)} size="sm" />,
-      description: c === "mailbox" ? <span title={t("invites.agent.mailboxHint")}>{description}</span> : description,
-      words: description,
-      group,
-      disabled: !invitePickable(c) && !goes,
-      goes,
-      picked: choices.start.agentIds.includes(a.id),
-    };
-  }
-  // The restricted ones picked start answering whoever joins: said, by name.
-  const opening = shown.flatMap((aid) => {
-    const a = byId.get(aid);
-    return a && caseOf(a) === "opens" ? [a.name] : [];
-  });
   const label = t("invites.agents");
   const lineId = `${id}-line`;
   const admin = sortRoles(
     choices.roles.filter((r) => choices.roleIds.includes(r.id) && r.permissions.includes("administrator")),
   )[0];
-  const notes = [
-    admin ? t("invites.admin", { role: admin.name }) : null,
-    opening.length ? t("invites.opens", { count: opening.length, names: joinNames(opening, t) }) : null,
-  ].filter((n): n is string => n !== null);
   return (
     <Field label={label} id={id} hint={{ name: t("common.about", { label }), text: t("invites.agentsHint") }}>
       <ChipField
@@ -499,15 +421,11 @@ export function AgentsField({
         onRemove={(aid) => choices.set("agentIds", aid, false)}
         placeholder={t("invites.addAgent")}
         options={rows}
-        onPick={(o) => {
-          const a = byId.get(o.value);
-          if (o.goes && a) onGo(a);
-          else choices.set("agentIds", o.value, !o.picked);
-        }}
+        onPick={(o) => choices.set("agentIds", o.value, !o.picked)}
         listLabel={label}
         empty={(query) => (query ? t("invites.noAgent", { query }) : t("invites.noAgents"))}
         disabled={!reach.talks}
-        aria-describedby={refused || !reach.talks || notes.length ? lineId : undefined}
+        aria-describedby={refused || !reach.talks || admin ? lineId : undefined}
       />
       {refused ? (
         <FieldLine id={lineId} tone="danger">
@@ -516,11 +434,7 @@ export function AgentsField({
       ) : !reach.talks ? (
         <FieldLine id={lineId}>{t("invites.noTalk")}</FieldLine>
       ) : (
-        notes.length > 0 && (
-          <FieldLine id={lineId}>
-            {notes.length > 1 ? t("common.joinSentences", { a: notes[0], b: notes[1] }) : notes[0]}
-          </FieldLine>
-        )
+        admin && <FieldLine id={lineId}>{t("invites.admin", { role: admin.name })}</FieldLine>
       )}
     </Field>
   );

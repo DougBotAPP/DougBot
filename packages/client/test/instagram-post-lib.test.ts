@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { feedAspect, igInitials, postActions, postProfile, showsAsPost } from "../src/lib/instagram-post";
+import { igInitials, postActions, postAspect, postProfile, showsAsPost, tallPost } from "../src/lib/instagram-post";
 
 // A design piece in a conversation is the post it becomes, the same on the web and the phone.
 
@@ -20,12 +20,16 @@ test("the profile: the Gestão client's handle and name, else the client named, 
   expect(igInitials("usuário do instagram")).toBe("UD");
 });
 
-test("the post takes its first slide's shape inside Instagram's 4:5 to 1.91:1", () => {
-  expect(feedAspect(1080, 1350)).toBe(0.8);
-  expect(feedAspect(1080, 1920)).toBe(0.8);
-  expect(feedAspect(1080, 1080)).toBe(1);
-  expect(feedAspect(1920, 600)).toBe(1.91);
-  expect(feedAspect(0, 0)).toBe(0.8);
+test("the post takes its first slide's own shape, a 9:16 whole and never cut to the feed's 4:5", () => {
+  expect(postAspect(1080, 1350)).toBe(0.8);
+  expect(postAspect(1080, 1440)).toBe(0.75);
+  expect(postAspect(1080, 1920)).toBe(9 / 16);
+  expect(postAspect(720, 1280)).toBe(9 / 16);
+  expect(postAspect(1080, 1080)).toBe(1);
+  expect(postAspect(600, 1920)).toBe(9 / 16);
+  expect(postAspect(1920, 600)).toBe(1.91);
+  expect(postAspect(0, 0)).toBe(0.8);
+  expect([9 / 16, 0.75, 0.8, 1].map(tallPost)).toEqual([true, false, false, false]);
 });
 
 test("a design piece with slides is a post; a video keeps its card", () => {

@@ -101,6 +101,7 @@ import { announceLearned } from "./learned-line";
 import { isLearnedLine, isMemoryReviewLine, LEARNED_LINE_JOB } from "./learned-words";
 import { platformCapReached } from "./limits";
 import { liveJobHandlers } from "./live/jobs";
+import { processAppEventJob } from "./local-apps/app-events";
 import { wakeForAccessDecision } from "./machine-access";
 import type { MachineCaller } from "./machine-hub";
 import {
@@ -567,7 +568,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     // `tell_agent` and `ask_agent` are counted in `meta.work.steps`: a direct run reply with 0 steps ran no tools
     // and therefore cannot have a `tool_result` reach refusal.
     const workSteps = (message.meta.work as { steps?: unknown } | undefined)?.steps;
-    if (message.agentRunId && workSteps === 0) return [];
+    if (message.agentRunId && !message.meta.routine && workSteps === 0) return [];
     const authority = await runAuthorityById(deps.db, message.orgId, ownRunId);
     const brief = authority.kind !== "person" ? (authority.brief ?? null) : null;
     const [routineRun] = brief
@@ -846,20 +847,11 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
               ? await dispatchMentions(deps.db, input, { maxHops: deps.maxHops, onlyAgentIds: allowed })
               : { runs: [] };
             const dropped = "dropped" in res ? (res.dropped ?? []) : [];
-            // A member its mention didn't reach hears it as a note, or the people here read why not.
-            const reach = await settleReach(deps, message, {
+            // The people here read why a member its mention named wasn't reached.
+            await settleReach(deps, message, {
               blocked: [...dropped.filter((d) => d.reason === "audience").map((d) => d.agentId), ...refused],
             });
-            // A member consulted by note instead (it takes consultations) was reached: no "wasn't woken" notice.
-            const consulted = new Set(reach.filter((e) => e.consultationId).map((e) => e.agentId));
-            const noAi = new Set(reach.filter((e) => e.noAi).map((e) => e.agentId));
-            await reportDroppedMentions(
-              { db: deps.db, pubsub: deps.pubsub },
-              message,
-              dropped
-                .filter((d) => !consulted.has(d.agentId))
-                .map((d) => (noAi.has(d.agentId) ? { ...d, noAi: true } : d)),
-            );
+            await reportDroppedMentions({ db: deps.db, pubsub: deps.pubsub }, message, dropped);
             await publishRouted(deps.pubsub, message, {
               strategy: "mention",
               seenBy: message.mentionedAgentIds,
@@ -1129,6 +1121,9 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         reaction: String(job.payload.reaction),
       });
     },
+    "local_app.event": async (job) => {
+      await processAppEventJob(deps, orgOf(job), job.payload);
+    },
     "routine.run": async (job) => {
       await executeRoutineRun(
         {
@@ -1138,6 +1133,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
           ai: { gateway: deps.gateway, machines: deps.machines ?? null },
           mail: deps.mail,
           keyWrappers: deps.connectors?.keyWrappers,
+          connectors: deps.connectors ?? undefined,
           ...(deps.artifacts
             ? {
                 sectorCards: {

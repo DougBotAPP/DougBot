@@ -40,6 +40,7 @@
 .updates__day {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
 }
 /* A day's mark ("09.dez") in the code face, held at the top of the column while its changes scroll under it, on the
    panel's own ground so nothing shows through. */

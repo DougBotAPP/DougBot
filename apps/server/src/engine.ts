@@ -89,6 +89,7 @@ import {
   createGoalToolSource,
   createHandOffToolSource,
   createHistoryToolSource,
+  createImpactToolSource,
   createInterruptAgentToolSource,
   createIssueToolSource,
   createJevJudge,
@@ -112,6 +113,7 @@ import {
   createModelGateway,
   createNativeConnectorToolSource,
   createPassToolSource,
+  createPeopleToolSource,
   createPermissionToolSource,
   createPersonAppsToolSource,
   createPersonBrowserToolSource,
@@ -134,6 +136,7 @@ import {
   createSignatureToolSource,
   createSkillToolSource,
   createSpeechSettings,
+  createStageToolSource,
   createStreamBroker,
   createSupportToolSource,
   createT3CodeToolSource,
@@ -172,8 +175,10 @@ import {
   GrokBrain,
   getAgentCached,
   gptLiveOwnKey,
+  HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE,
   type HouseAi,
   type HouseVoiceDeps,
+  hasOwnerPhoneLine,
   hubBrainLink,
   INTEGRATION_DELIVERY_JOB,
   isAgentesCloud,
@@ -199,6 +204,7 @@ import {
   officeLiveExporter,
   outboundFetch,
   type PhoneDeps,
+  phoneEngineOf,
   platformCapJudge,
   platformCapReached,
   postPersonMessage,
@@ -231,9 +237,11 @@ import {
   type VoiceDeps,
   type WalletCharges,
   type WalletViewDeps,
+  WEB_SEARCH_TOOL,
   type WhatsAppAgentDeps,
   walletRelayModelAccess,
   warmAgentBrowser,
+  webSearchOf,
   withComposio,
   withJudgeFallback,
   withJudgmentLog,
@@ -241,6 +249,7 @@ import {
 } from "@dougbot/engine";
 import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, modelInfo } from "@dougbot/providers";
 import { LIVE_VOICE_NANO_USD_PER_SECOND } from "@dougbot/providers/live-voice";
+import { createLocalAppsToolSource } from "../../../packages/engine/src/local-apps/tools";
 import { type AppleTokenRevoker, appleTokenRevoker } from "./auth";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
 import { peopleUrl } from "./people-url";
@@ -393,6 +402,10 @@ export function buildEngine(o: EngineOptions) {
   // GIFs for installations without a GIPHY key (addendum 2026-12-11): this server's own, where it reaches the wallet
   // itself; whether it has a key now is asked on every request.
   if (directWallet && adapters.gifs) walletRelayServices.gifs = { gifs: adapters.gifs };
+  // This server's meeting bot for other installations' Google Meet calls (docs/adr/doug-0126-meeting-bot.md, addendum
+  // 2026-12-15), as many at once as its operator lends.
+  if (directWallet && adapters.meeting && config.WALLET_RELAY_MEETINGS > 0)
+    walletRelayServices.meetings = { bridge: adapters.meeting, atOnce: config.WALLET_RELAY_MEETINGS };
   const audioBankRelay = !audioBankOff && !s3AudioBank ? (dougWallet?.relay ?? null) : null;
   const tuning = { kinds: config.EMBEDDINGS_KINDS, queryTimeoutMs: config.EMBEDDINGS_QUERY_TIMEOUT_MS };
   const embeddings: GatewayEmbeddings | undefined =
@@ -586,9 +599,10 @@ export function buildEngine(o: EngineOptions) {
     keyWrapper: adapters.keyWrapper,
     keyWrappers,
     publicUrl: config.PUBLIC_URL,
-    // The house voice is paid from the same credits as Mídia (ADR doug-0011), where this server reaches the wallet
-    // itself; through DougBot's wallet relay the relay's own house line places and charges the call (`relay` below).
-    media: directWallet,
+    // Doug Wallet (direct on Cloud, relay on self-host): read for balance and pricing in both modes; direct charging
+    // runs only when `mode !== "relay"`, while self-host calls are metered and charged by the relay (`relay` below).
+    media: adapters.zimMedia ?? null,
+    walletOn: dougWallet ? (orgId: string) => dougWallet.on(orgId, "phone-call") : null,
     // A call paid in credits reserves its limit as a voice session does (docs/adr/doug-0135-doug-wallet.md §6).
     charges: directWallet ? (dougWallet?.charges ?? null) : null,
     houseLine:
@@ -622,6 +636,16 @@ export function buildEngine(o: EngineOptions) {
       houseLine: { url: config.PHONE_SERVICE_URL.replace(/\/+$/, ""), token: config.PHONE_SERVICE_SECRET },
       publicUrl: config.PUBLIC_URL,
     };
+  walletOwn["phone-call"] = (orgId) => hasOwnerPhoneLine({ db }, orgId);
+  walletPrice["phone-call"] = async (pricing, orgId) => {
+    const engine = await phoneEngineOf({ db }, orgId);
+    if (engine === "qwen") {
+      const perMinute = (await adapters.zimMedia?.catalog())?.calls?.qwen?.creditsPerMinute;
+      return typeof perMinute === "number" && perMinute > 0 ? { unit: "minute", credits: perMinute } : null;
+    }
+    const credits = Math.ceil(creditsAt(HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE, pricing));
+    return credits > 0 ? { unit: "minute", credits } : null;
+  };
   const media: MediaDeps = {
     db,
     zimMedia: adapters.zimMedia ?? null,
@@ -898,6 +922,27 @@ export function buildEngine(o: EngineOptions) {
   const conductJudges = config.CONDUCT_JUDGES !== "off";
   // The workspace's cap of live background works (ADR 0121 §7).
   setWorkOrgCap(config.AGENT_WORK_MAX_PER_ORG);
+  // Reading the web, for every agent and run (ADR 0109): a search service when configured, else Brave paid by the
+  // workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.7), else the agent's own browser, else
+  // DuckDuckGo's HTML page.
+  const webTools = createWebToolSource({
+    braveKey: config.BRAVE_SEARCH_API_KEY,
+    searxngUrl: config.SEARXNG_URL,
+    // Firecrawl Local first, at no credits (docs/adr/doug-0113-firecrawl-local.md); pages it or a plain GET can't
+    // read, through Firecrawl when it is set (docs/adr/doug-0068-firecrawl.md).
+    firecrawlLocal: o.firecrawlLocal ?? null,
+    firecrawl:
+      config.FIRECRAWL_API_KEY || config.FIRECRAWL_URL
+        ? { key: config.FIRECRAWL_API_KEY, url: config.FIRECRAWL_URL }
+        : null,
+    browser: browserTools.readPage,
+    resolveHost: o.resolveHost,
+    // The way out (docs/adr/doug-0075-ip-fixo.md): a computer that lends the workspace its internet (ADR 0237),
+    // then the workspace's fixed IP, then this server's own address.
+    lent: (orgId) => egressFetch.wayOut(orgId),
+    wallet: webWallet,
+    usage: gateway,
+  });
   const tools = createToolGateway({
     sources: [
       // A question for what the agent could find, or a secret asked in the chat, is held first (ADR 0109).
@@ -963,6 +1008,8 @@ export function buildEngine(o: EngineOptions) {
       createApprovalGrantToolSource({ pubsub: adapters.pubsub }),
       // The goal of the work and how to know it's done, read by the turn-end judge (docs/adr/doug-0042).
       createGoalToolSource(),
+      // Mid-run stage checkpoints and session rotation for computer CLI runs (docs/adr/doug-0198).
+      createStageToolSource(sandbox),
       // The option it would use among the files its reply offers (`meta.pick`): checked in the apps, with "Usar".
       createFilePickToolSource(),
       // A GIF or the agent's sticker when asked (ADR 0091): listed by the workspace's switches and the agent's.
@@ -1084,6 +1131,12 @@ export function buildEngine(o: EngineOptions) {
       createSignatureToolSource({ pubsub: adapters.pubsub, artifacts, live }),
       // Live blocks and votes in the agent's own conversation (ADR 0113).
       createBlockToolSource(artifacts),
+      // Interactive web apps (docs/adr/doug-0133-mini-apps.md): gated by LOCAL_APPS.
+      ...(config.LOCAL_APPS
+        ? [createLocalAppsToolSource({ artifacts, pubsub: adapters.pubsub, enabled: config.LOCAL_APPS })]
+        : []),
+      // Where a changed price or time is still used, before anything is adjusted (`trace_change`, ADR 0113).
+      createImpactToolSource(artifacts),
       // The editing styles offered before a video is edited, as a live block (docs/adr/doug-0136).
       createVideoTemplateToolSource(artifacts),
       createChatToolSource({ pubsub: adapters.pubsub, artifacts, gif: createAgentGifPoster(adapters.gifs) }),
@@ -1180,6 +1233,7 @@ export function buildEngine(o: EngineOptions) {
         vault,
         // Approved commands as the computer's administrator (docs/adr/doug-0064-admin-commands.md).
         ...(config.ADMIN_COMMAND_KEY ? { adminCommandKey: config.ADMIN_COMMAND_KEY } : {}),
+        personAppsEnabled: config.PERSON_APPS_ENABLED,
       }),
       // Phones through connected computers and waiting for a device (bring your own devices).
       createDeviceToolSource({
@@ -1202,25 +1256,13 @@ export function buildEngine(o: EngineOptions) {
       }),
       browserTools,
       webTask,
-      // Reading the web, for every agent and run (ADR 0109): a search service when configured, else Brave paid by the
-      // workspace's Doug Wallet (docs/adr/doug-0135-doug-wallet.md §8.7), else the agent's own browser, else
-      // DuckDuckGo's HTML page.
-      createWebToolSource({
-        braveKey: config.BRAVE_SEARCH_API_KEY,
-        searxngUrl: config.SEARXNG_URL,
-        // Firecrawl Local first, at no credits (docs/adr/doug-0113-firecrawl-local.md); pages it or a plain GET can't
-        // read, through Firecrawl when it is set (docs/adr/doug-0068-firecrawl.md).
-        firecrawlLocal: o.firecrawlLocal ?? null,
-        firecrawl:
-          config.FIRECRAWL_API_KEY || config.FIRECRAWL_URL
-            ? { key: config.FIRECRAWL_API_KEY, url: config.FIRECRAWL_URL }
-            : null,
-        browser: browserTools.readPage,
+      webTools,
+      // Companies, who runs them and how to reach them (docs/adr/doug-0199-people-search.md): no key, no account.
+      createPeopleToolSource({
+        indexUrl: config.COMPANY_INDEX_URL,
         resolveHost: o.resolveHost,
-        // The way out (docs/adr/doug-0075-ip-fixo.md): a computer that lends the workspace its internet (ADR 0237),
-        // then the workspace's fixed IP, then this server's own address.
         lent: (orgId) => egressFetch.wayOut(orgId),
-        wallet: webWallet,
+        webSearch: webSearchOf(webTools, WEB_SEARCH_TOOL),
         usage: gateway,
       }),
       // Places for a reply's cards and map (docs/adr/doug-0054-rich-answers.md): Google Places with its key, else
@@ -1233,10 +1275,11 @@ export function buildEngine(o: EngineOptions) {
         judge: context.judge,
         vision,
         publicUrl: config.PUBLIC_URL,
+        personAppsEnabled: config.PERSON_APPS_ENABLED,
       }),
       // The person's own apps on their connected computer (ADR 0258): off by default (`PERSON_APPS_ENABLED=true` to enable).
       ...(config.PERSON_APPS_ENABLED
-        ? [createPersonAppsToolSource({ machines: { hub: machineHub }, enabled: true })]
+        ? [createPersonAppsToolSource({ machines: { hub: machineHub }, pubsub: adapters.pubsub, enabled: true })]
         : []),
       // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
       // open, and only in a run that person is behind.

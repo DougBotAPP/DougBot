@@ -58,6 +58,7 @@ import {
   restoreHostComputer,
   safeEqual,
   setAgentComputerTarget,
+  setAgentsComputerTarget,
   setCalibrationArea,
   setMachineMcpEnabled,
   setMachinePause,
@@ -208,6 +209,10 @@ export const Machine = z
       description:
         "Its coding CLIs can be looked for again from here (`POST …/clis/check`) and installed by the person who paired it (`…/cli-install`); `false`: its app is too old, or it is the workspace's own computer.",
     }),
+    cliInstalls: z.array(z.enum(INSTALLABLE_CLIS)).openapi({
+      description:
+        "The coding CLIs it installs from here, by its app, its system and its mode; empty on the workspace's own computer.",
+    }),
     cliErrors: z.record(z.string(), z.string()).nullable().openapi({
       description:
         "The coding CLIs there that can't start (`claude`, `codex`…), each with its own last error line; `git_missing`: Claude Code on Windows without Git for Windows. Null unless admin or the person who paired it.",
@@ -257,6 +262,25 @@ export const Machine = z
       .openapi({
         description:
           "Whether agents can use their own desktops there (protocol 21, ADR 0062): only where each agent works as its own OS user. Null when its runner doesn't report it.",
+      }),
+    apps: z
+      .object({
+        available: z.boolean(),
+        reason: z.string().nullable().openapi({ description: "Why local apps can't be used there, from the runner." }),
+        code: z.string().nullable().openapi({
+          description:
+            "That reason as a code (`apps_own_users`, `apps_no_display`, `apps_unsupported`, `apps_download`); null when available or from older runners.",
+        }),
+        serverEnabled: z.boolean().openapi({
+          description:
+            "Whether `PERSON_APPS_ENABLED` is active on this server (distinguishes computer support from server configuration).",
+        }),
+      })
+      .nullable()
+      .optional()
+      .openapi({
+        description:
+          "Whether agents can inspect and operate native local apps on this computer (ADR 0258); null when its runner doesn't report it.",
       }),
     networkTransition: z
       .object({ state: z.enum(["draining", "restart_required"]), deadline: z.string(), agents: z.array(z.string()) })
@@ -587,7 +611,14 @@ export function machineAppRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ machines: await listMachines(db, c.get("user").id, orgId) }, 200);
+      return c.json(
+        {
+          machines: await listMachines(db, c.get("user").id, orgId, new Date(), {
+            personAppsEnabled: deps.config.PERSON_APPS_ENABLED,
+          }),
+        },
+        200,
+      );
     },
   );
 
@@ -811,7 +842,10 @@ export function machineAppRoutes(deps: AppDeps) {
     },
   );
 
-  const CliTool = z.enum(INSTALLABLE_CLIS).openapi({ description: "`claude` (Claude Code) or `codex` (Codex)." });
+  const CliTool = z.enum(INSTALLABLE_CLIS).openapi({
+    description:
+      "`claude` (Claude Code), `codex` (Codex), `opencode` (OpenCode) or `antigravity` (the Antigravity CLI, for Gemini plans).",
+  });
   const CliInstallView = z
     .object({
       install: z
@@ -1565,6 +1599,40 @@ export function machineAppRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, machineId } = c.req.valid("param");
       const result = await moveAgentsFromMachine(outageDeps(), c.get("user").id, orgId, machineId, c.req.valid("json"));
+      return c.json(result, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/agents/computer/target",
+      tags,
+      security,
+      summary: "Point all eligible agents (or the named subset) at one connected computer, or at none with null",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            machineId: z.uuid().nullable(),
+            agentIds: z.array(z.uuid()).min(1).max(200).optional(),
+          }),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            target: ComputerTarget,
+            updated: z.array(z.uuid()),
+            unchanged: z.array(z.uuid()),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const result = await setAgentsComputerTarget({ db, pubsub }, c.get("user").id, orgId, c.req.valid("json"));
       return c.json(result, 200);
     },
   );

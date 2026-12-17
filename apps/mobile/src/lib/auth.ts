@@ -3,7 +3,6 @@ import type { SignInProvider } from "@dougbot/client";
 import { createAuthClient } from "better-auth/react";
 import { getRandomBytes } from "expo-crypto";
 import * as Linking from "expo-linking";
-import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import i18n from "i18next";
 import { Platform } from "react-native";
@@ -11,6 +10,7 @@ import { SCHEME } from "@/config";
 import { placeKey, prefixOf } from "./server";
 import { cookieTo, serverOf } from "./server-choice";
 import { challengeOf, newVerifier } from "./sign-in-proof";
+import { cachedSecureStore } from "./storage";
 
 /**
  * Better Auth for the app (ADR 0035 §3): the session cookie lives in SecureStore (Expo plugin), social
@@ -27,7 +27,14 @@ const createClient = (server: string, storagePrefix: string) =>
         if (i18n.language) request.headers.set("accept-language", i18n.language);
       },
     },
-    plugins: [expoClient({ scheme: SCHEME, storagePrefix, storage: SecureStore })],
+    plugins: [
+      expoClient({
+        scheme: SCHEME,
+        storagePrefix,
+        storage: cachedSecureStore,
+        cookiePrefix: ["__Host-better-auth", "better-auth"],
+      }),
+    ],
   });
 
 type AuthClient = ReturnType<typeof createClient>;
@@ -60,13 +67,23 @@ export async function forgetSession(place: string = placeKey()): Promise<void> {
     .catch(() => {});
 }
 
+// A 307/308 must never replay a QR secret or Google verifier on another origin. RN's default fetch ignores redirect mode.
+async function redeemFetch(url: string | URL | Request, init?: RequestInit) {
+  const { fetch } = await import("expo/fetch");
+  return fetch(url, { ...init, credentials: "omit", redirect: "error" });
+}
+
 /**
  * Trades a one-time sign-in for a session (a connect link's token, the claim of an approved request): false when it
  * was refused (expired or already used) or never reached the server. The session arrives a moment after the answer.
  */
 export async function signInOneTime(token: string, place: string = placeKey()): Promise<boolean> {
   const res = await authClient(place)
-    .$fetch("/sign-in/one-time-token", { method: "POST", body: { token } })
+    .$fetch("/sign-in/one-time-token", {
+      method: "POST",
+      body: { token },
+      customFetchImpl: redeemFetch,
+    })
     .catch(() => null);
   return Boolean(res && !res.error);
 }
@@ -94,7 +111,11 @@ export async function signInWithBrowser(
   });
   if (res.error) return res;
   const redeemed = await client
-    .$fetch<{ signedIn: boolean; error?: string }>("/phone/redeem", { method: "POST", body: { verifier } })
+    .$fetch<{ signedIn: boolean; error?: string }>("/phone/redeem", {
+      customFetchImpl: redeemFetch,
+      method: "POST",
+      body: { verifier },
+    })
     .catch(() => null);
   // Refused at the provider's return (an account this server doesn't make): the server's code, which the Expo plugin
   // drops from the link, so the screen says why instead of "it didn't finish".
@@ -129,7 +150,11 @@ export async function signInWithGoogleRelay(
   const code = opened.type === "success" ? new URL(opened.url).searchParams.get("phone_code") : null;
   if (!code) return { error: null };
   const redeemed = await authClient(place)
-    .$fetch<{ signedIn: boolean; error?: string }>("/phone/redeem", { method: "POST", body: { verifier, code } })
+    .$fetch<{ signedIn: boolean; error?: string }>("/phone/redeem", {
+      customFetchImpl: redeemFetch,
+      method: "POST",
+      body: { verifier, code },
+    })
     .catch(() => null);
   const refused = redeemed?.data?.error;
   return { error: refused ? { status: 403, code: refused, message: "", statusText: "" } : null };

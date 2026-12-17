@@ -1,7 +1,7 @@
 import type { Agent, AgentSetupStep } from "@dougbot/client";
 import { useAgentAccess, useAgentDetail, useAiStatus, useCloseSetup, useMe } from "@dougbot/client";
 import { levelOf, resourcesOf } from "@dougbot/client/lib/access-levels";
-import { audienceOf, editsAgent, managesAgent } from "@dougbot/client/lib/audience";
+import { editsAgent, managesAgent } from "@dougbot/client/lib/audience";
 import { firstName, NAMES_SHOWN, namesText, roleInSentence } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { aiStateOf, planHoldPhoneLine } from "@dougbot/client/lib/no-ai";
@@ -28,28 +28,25 @@ import { Button, Icon, IconButton, type IconName, MEDIA_ROW, MediaRow, Text, use
 import { GlassCard } from "@/ui/GlassCard";
 import { openConnectAi } from "../../ai/NoAiCard";
 import { usePlanHold } from "../../ai/parts";
-import { resourceName, useConnectedById, usePersonalView } from "../../settings/hooks";
+import { resourceName, useConnectedById } from "../../settings/hooks";
 import { AgentFace } from "../../shared/Face";
 import { useColors, useDirectory, useMeId } from "../../shared/hooks";
 import { successHaptic, tapHaptic } from "../../shared/parts";
 import { openSetupStep } from "./SetupStepScreen";
-import { setupStepsInSight } from "./steps";
 import { useAgentChannels } from "./useAgentChannels";
 
 /*
  * A new agent's setup checklist on the phone (ADR 0155 §2), as on the web: the top of its DM, drawn by the app and
- * never stored, in its voice. Five steps (think, apps, channels, who talks to it, how it works); each button opens a
- * screen of its own with the suggestion marked (managing is a pushed screen), think opens Connect AI. Only who may set
- * the agent up sees it: who manages agents all the steps, its owner the ones they may change. Its screen shows the
- * same card while something is left. Alone in a personal workspace (ADR 0159), "who talks to it" isn't asked while it
- * holds its default (`setupStepsInSight`), and the rows read the workspace's own words.
+ * never stored, in its voice. Four steps (think, apps, channels, how it works); each button opens a screen of its own
+ * with the suggestion marked (managing is a pushed screen), think opens Connect AI. Only who may set the agent up sees
+ * it: who manages agents all the steps, its owner the ones they may change. Its screen shows the same card while
+ * something is left. In a personal workspace (ADR 0159) the rows read the workspace's own words.
  */
 
 const STEP_ICON: Record<AgentSetupStep, IconName> = {
   ai: "brain",
   apps: "bolt",
   where: "hash",
-  who: "members",
   how: "doc",
 };
 
@@ -59,10 +56,8 @@ const ARRIVED = new Set<string>();
 /** The steps this person sees for this agent (none: the checklist isn't theirs, or the agent has none). */
 export function useSetupSteps(agent: Agent | undefined): AgentSetupStep[] {
   const meId = useMeId();
-  const { solo } = usePersonalView();
   if (!agent || !meId) return [];
-  const steps = setupSteps(agent, { meId, admin: managesAgent(agent), edits: editsAgent(agent) });
-  return setupStepsInSight(steps, audienceOf(agent), solo);
+  return setupSteps(agent, { meId, admin: managesAgent(agent), edits: editsAgent(agent) });
 }
 
 /**
@@ -174,7 +169,6 @@ export function AgentSetupCard({
 }) {
   const { t } = useTranslation();
   const { org, orgId } = useOrg();
-  const dir = useDirectory();
   const meId = useMeId();
   const { steps, done, doneHere, all, ready, held, connectors, granted, inChannels, visible } = useSetupProgress(agent);
   const items = useConnectedById();
@@ -203,9 +197,6 @@ export function AgentSetupCard({
   const suggestedApps = connectors.filter((r) => r.connector && suggested[r.connector]);
   const placeable = visible.list.filter((ch) => addsAgentsTo(ch, meId, org));
   const firstChannel = placeable.find((ch) => suggestedChannels(role, placeable).includes(ch.id));
-  const audience = audienceOf(agent);
-  const owner = agent.ownerUserId ? dir.memberById.get(agent.ownerUserId) : undefined;
-  const ownerIsMe = Boolean(meId && agent.ownerUserId === meId);
   const rowOf = (step: AgentSetupStep) =>
     setupRow(t, step, done.has(step), {
       org: org?.name ?? "",
@@ -220,9 +211,6 @@ export function AgentSetupCard({
           )
         : null,
       firstChannel: firstChannel ? `#${firstChannel.name}` : null,
-      audience: audience.mode,
-      otherOwner: !ownerIsMe && owner ? firstName(owner.name) : null,
-      onPlan: Boolean(agent.brain && agent.brain.kind !== "model"),
       personal: isPersonal(org),
     });
 

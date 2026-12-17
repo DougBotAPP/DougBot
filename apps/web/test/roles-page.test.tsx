@@ -5,17 +5,7 @@ setupDom();
 
 import type { Agent, Channel, OrgRole } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import {
-  ADA_ID,
-  ATLAS_ID,
-  createFakeApi,
-  ENG_ID,
-  type FakeState,
-  GENERAL_ID,
-  ORG_ID,
-  seedRoles,
-  seedState,
-} from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, type FakeState, GENERAL_ID, ORG_ID, seedRoles, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -106,8 +96,6 @@ function acme(extra: (state: FakeState) => void = () => {}) {
     { type: "person", id: "u-diego" },
   ];
   state.channelMembers["chan-diretoria"] = [{ type: "person", id: "u-walter" }];
-  const atlas = state.agents.find((a) => a.id === ATLAS_ID) as Agent;
-  atlas.audience = { mode: "owner", userIds: [], roleIds: [] };
   extra(state);
   return state;
 }
@@ -193,7 +181,6 @@ function worst(state: FakeState) {
   const ada = state.agents.find((a) => a.id === ADA_ID) as Agent;
   ada.name = "Bartholomew";
   ada.role = "Especialista em atendimento ao cliente corporativo";
-  ada.audience = { mode: "people", userIds: ["u-ola", "u-bart"], roleIds: ["role-w0", "role-w1", "role-w2"] };
   state.roleMailLoss = {
     "role-w0": [
       {
@@ -246,19 +233,12 @@ describe("the worst case, as the geometry check measures it", () => {
     await settle(4);
   });
 
-  test("its channels, agents and people with the longest names", async () => {
+  test("its channels and people with the longest names", async () => {
     const state = worst(seedState());
     await open("roles/role-w0?tab=channels", state);
     expect(
       screen()
         .getByRole("checkbox", { name: /#atendimento-clientes-corporativos-regiao-sudeste$/ })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    cleanup();
-    await open("roles/role-w0?tab=agents", worst(seedState()));
-    expect(
-      screen()
-        .getByRole("checkbox", { name: /^Bartholomew/ })
         .getAttribute("aria-checked"),
     ).toBe("true");
     cleanup();
@@ -310,8 +290,8 @@ describe("Settings › Cargos, the list (W1)", () => {
       "Suporte",
       "Financeiro",
     ]);
-    // Todos says what everyone has; a cargo what it adds, its channels and agents counted.
-    expect(reach("Todos")).toEqual(["9 permissões", "2 canais", "1 agente"]);
+    // Todos says what everyone has; a cargo what it adds, its channels counted.
+    expect(reach("Todos")).toEqual(["9 permissões", "2 canais"]);
     expect(reach("Dono")).toEqual(["Pode tudo, sempre"]);
     expect(reach("Admin")).toEqual(["Pode tudo"]);
     expect(reach("Suporte")).toEqual(["+2 permissões", "+1 canal"]);
@@ -435,7 +415,7 @@ describe("a cargo's page (W2, W3, W4)", () => {
       within(screen().getAllByRole("tablist").at(-1) as HTMLElement)
         .getAllByRole("tab")
         .map((t) => t.textContent),
-    ).toEqual(["Permissões", "Canais", "Agentes", "Pessoas 2"]);
+    ).toEqual(["Permissões", "Canais", "Pessoas 2"]);
     const create = permRow("Criar grupos");
     expect(within(create).getByRole("button", { name: "Todos" })).toBeTruthy();
     const toggle = within(create).getByRole("switch");
@@ -533,7 +513,7 @@ describe("a cargo's page (W2, W3, W4)", () => {
       within(screen().getAllByRole("tablist").at(-1) as HTMLElement)
         .getAllByRole("tab")
         .map((t) => t.textContent),
-    ).toEqual(["Permissões", "Canais", "Agentes"]);
+    ).toEqual(["Permissões", "Canais"]);
     const chip = () =>
       within(permRow("Aprovar ações dos agentes")).getByRole("button", { name: /^Só Admin e Suporte/ });
     await click(chip());
@@ -624,44 +604,6 @@ describe("a cargo's Canais and Agentes (W5–W8)", () => {
     await click(within(dialog).getByRole("button", { name: "Salvar" }));
     expect(last(state, "chat.update")?.slice(1)).toEqual([ENG_ID, { visibility: "private", audienceRoleIds: [FIN] }]);
   });
-
-  test("unticking an agent everyone talks to asks who talks to it: every other cargo ticked, Administrador's too", async () => {
-    // Talking to an agent has no Administrador pass: saving as it opens takes Ada from no cargo's people but Suporte's.
-    for (const page of [SUPORTE, "everyone"]) {
-      await open(`roles/${page}?tab=agents`);
-      await click(screen().getByRole("checkbox", { name: /^Ada/ }));
-      const dialog = screen().getByRole("dialog", { name: "Quem fala com Ada" });
-      const ticked = (name: string) =>
-        within(dialog)
-          .getByRole("checkbox", { name: new RegExp(`^${name}`) })
-          .getAttribute("aria-checked");
-      expect([ticked("Admin"), ticked("Suporte"), ticked("Financeiro")]).toEqual([
-        "true",
-        page === SUPORTE ? "false" : "true",
-        "true",
-      ]);
-      cleanup();
-    }
-  });
-
-  test("its agents; one only its owner talks to opens who talks to it, the cargo ticked", async () => {
-    await open(`roles/${SUPORTE}?tab=agents`);
-    const box = (name: string) => screen().getByRole("checkbox", { name: new RegExp(`^${name}`) });
-    expect(box("Ada").getAttribute("aria-checked")).toBe("true");
-    expect(box("Atlas").getAttribute("aria-checked")).toBe("false");
-    await click(box("Atlas"));
-    const dialog = screen().getByRole("dialog", { name: "Quem fala com Atlas" });
-    expect(
-      within(dialog)
-        .getByRole("radio", { name: /Só alguns cargos e pessoas/ })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    expect(
-      within(dialog)
-        .getByRole("checkbox", { name: /^Suporte/ })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-  });
 });
 
 describe("a cargo's Pessoas (W9)", () => {
@@ -736,7 +678,7 @@ describe("look, create and the members' menu (W12, W13, W15)", () => {
     expect(remove.disabled).toBe(false);
   });
 
-  test("Criar cargo from another one copies its channels and agents too", async () => {
+  test("Criar cargo from another one copies its channels too", async () => {
     const state = await open("roles");
     await click(screen().getByRole("button", { name: "Criar cargo" }));
     const dialog = screen().getByRole("dialog", { name: "Criar cargo" });
@@ -800,20 +742,5 @@ describe("REVIEW P1 P2", () => {
         ],
       },
     ]);
-  });
-
-  test("P2: Todos' tick keeps the agent's saved consultable", async () => {
-    const state = acme((s) => {
-      const atlas = s.agents.find((a) => a.id === ATLAS_ID) as Agent;
-      atlas.audience = { mode: "owner", userIds: [], roleIds: [], consultable: false };
-    });
-    await open("roles/everyone?tab=agents", state);
-    await click(screen().getByRole("checkbox", { name: /^Atlas/ }));
-    const ask = screen().queryByRole("button", { name: "Continuar" });
-    if (ask) await click(ask);
-    await settle(4);
-    const sent = last(state, "agents.update")?.[2] as { audience: { mode: string; consultable?: boolean } };
-    expect(sent.audience.mode).toBe("everyone");
-    expect(sent.audience.consultable).toBe(false);
   });
 });

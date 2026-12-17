@@ -116,6 +116,12 @@ export function SettingsSheet() {
           label={t("mobile.me.notifications")}
           onPress={() => open("/me/notifications")}
         />
+        <GlassMenuRow
+          key="appLock"
+          icon="lock"
+          label={t("mobile.appLock.title")}
+          onPress={() => open("/me/app-lock")}
+        />
         {talkEntry.available() ? (
           <GlassMenuRow
             key="shortcuts"

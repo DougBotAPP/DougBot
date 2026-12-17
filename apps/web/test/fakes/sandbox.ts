@@ -49,5 +49,39 @@ export function createFakeSandbox(
       }
       return targetOf(agentId);
     },
+    setTargets: async (orgId, machineId, agentIds) => {
+      log("sandbox.setTargets", orgId, machineId, agentIds);
+      const agents = await ctx.lookup.agents(orgId);
+      const picked = agentIds
+        ? agents.filter((a) => agentIds.includes(a.id) && !(machineId && a.builtin === "right_hand"))
+        : agents.filter((a) => !(machineId && a.builtin === "right_hand"));
+      const touched = new Set<string>(machineId ? [machineId] : []);
+      const updated: string[] = [];
+      const unchanged: string[] = [];
+      for (const a of picked) {
+        const before = targets.get(a.id) ?? null;
+        if (before === machineId) {
+          unchanged.push(a.id);
+          continue;
+        }
+        if (before) touched.add(before);
+        if (machineId) targets.set(a.id, machineId);
+        else targets.delete(a.id);
+        updated.push(a.id);
+      }
+      if (machines) {
+        for (const id of touched) {
+          machines.setAgents(
+            id,
+            agents.filter((a) => targets.get(a.id) === id).map((a) => ({ id: a.id, name: a.name, handle: a.handle })),
+          );
+        }
+      }
+      const m = machineId ? machines?.peek(machineId) : undefined;
+      const target: ComputerTarget = m
+        ? { kind: "machine", machineId: m.id, name: m.name, online: m.online }
+        : { kind: "none" };
+      return { target, updated, unchanged };
+    },
   };
 }

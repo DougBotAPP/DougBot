@@ -4,7 +4,6 @@ import i18next, { type TFunction } from "i18next";
 import type { Agent, OrgRole, OrgSummary, Proposal, ProposalSettingField } from "../src/api/types";
 import { ADVANCED_SECTIONS, AGENT_SECTIONS, sameEditors } from "../src/lib/agent-edit";
 import {
-  canEditAudience,
   createsRoutinesFor,
   editorsMode,
   editorsOf,
@@ -17,6 +16,7 @@ import {
   managesAgent,
   managesRoutinesOf,
   opensDm,
+  setsEditors,
 } from "../src/lib/audience";
 import { decidersOf } from "../src/lib/proposals";
 import { managesTeamAgents } from "../src/lib/team-plan";
@@ -142,8 +142,9 @@ describe("Who can edit: what it names", () => {
     );
   });
 
-  test("Settings has its section right after Who can talk, in Advanced for a personal workspace", () => {
-    expect(AGENT_SECTIONS.indexOf("editors")).toBe(AGENT_SECTIONS.indexOf("audience") + 1);
+  test("Settings has its section, in Advanced for a personal workspace, and none for whom it answers (doug-0201)", () => {
+    expect(AGENT_SECTIONS).toContain("editors");
+    expect(AGENT_SECTIONS as readonly string[]).not.toContain("audience");
     expect(ADVANCED_SECTIONS).toContain("editors");
   });
 });
@@ -163,14 +164,14 @@ describe("Who can edit: what each person may do, from the server's flags", () =>
     expect(managesRoutinesOf(iara())).toBe(false);
   });
 
-  test("who talks to it and who edits it: its owner or who manages it, never the key alone nor a named editor", () => {
-    expect(canEditAudience(member, iara(), "u-ana")).toBe(true);
-    expect(canEditAudience(keyHolder, iara({ canManage: true }), "u-carla")).toBe(true);
+  test("who changes who edits it: its owner or who manages it, never the key alone nor a named editor", () => {
+    expect(setsEditors(iara(), "u-ana")).toBe(true);
+    expect(setsEditors(iara({ canManage: true }), "u-carla")).toBe(true);
     // "Edit agents" that doesn't reach it: someone's private agent.
-    expect(canEditAudience(keyHolder, iara({ canManage: false }), "u-carla")).toBe(false);
+    expect(setsEditors(iara({ canManage: false }), "u-carla")).toBe(false);
     // Named in "Who can edit": they edit how it works, not who edits it.
     const named = iara({ canEdit: true, editors: { userIds: ["u-eva"], roleIds: [] } });
-    expect(canEditAudience(member, named, "u-eva")).toBe(false);
+    expect(setsEditors(named, "u-eva")).toBe(false);
   });
 
   test("whose lists show it: who it answers, who manages it, and who edits it; never the key alone", () => {
@@ -288,65 +289,33 @@ describe("decidersOf: whom a row sent with Ask an admin went to", () => {
     decider,
     settings: [{ field, from: false, to: true, ...(field === "skill" ? { skillId: "s-sheets" } : {}) }],
   });
-  const ownerOnly = { mode: "owner" as const, userIds: [], roleIds: [] };
   const editors = { userIds: ["u-eva"], roleIds: ["r-support"] };
-  /** No other agent known: a row that names none. */
-  const none = () => undefined;
 
   test("a skill row goes to who manages it, its owner and the people and roles its Who can edit names", () => {
-    const privateIara = iara({ audience: ownerOnly, editors });
-    expect(decidersOf(row("skill"), people, roles, privateIara, none)).toEqual([
+    const named = iara({ editors });
+    expect(decidersOf(row("skill"), people, roles, named)).toEqual(["Ana Souza", "Bruno Lima", "Carla", "Davi", "Eva"]);
+    // Sent to someone who doesn't see how it works, `editors` comes empty: only the rest.
+    expect(decidersOf(row("skill"), people, roles, { ...named, editors: { userIds: [], roleIds: [] } })).toEqual([
       "Ana Souza",
       "Bruno Lima",
-      "Davi",
-      "Eva",
+      "Carla",
     ]);
-    // Sent to someone who doesn't see how it works, `editors` comes empty: only the rest.
-    expect(
-      decidersOf(row("skill"), people, roles, { ...privateIara, editors: { userIds: [], roleIds: [] } }, none),
-    ).toEqual(["Ana Souza", "Bruno Lima"]);
   });
 
   test("any other row: who manages it alone, its owner where they decide too; never its named editors", () => {
-    const privateIara = iara({ audience: ownerOnly, editors });
-    // "Edit agents" doesn't reach a private agent: Carla isn't asked.
-    expect(decidersOf(row("model"), people, roles, privateIara, none)).toEqual(["Bruno Lima"]);
-    expect(decidersOf(row("audience"), people, roles, privateIara, none)).toEqual(["Ana Souza", "Bruno Lima"]);
-    // Answering everyone, the key reaches it.
-    expect(decidersOf(row("model"), people, roles, iara({ editors }), none)).toEqual(["Bruno Lima", "Carla"]);
+    const named = iara({ editors });
+    expect(decidersOf(row("model"), people, roles, named)).toEqual(["Bruno Lima", "Carla"]);
+    expect(decidersOf(row("audience"), people, roles, named)).toEqual(["Ana Souza", "Bruno Lima", "Carla"]);
     // A row of its owner's: their name first.
     expect(
-      decidersOf(
-        row("audience", { type: "user", userId: "u-ana", name: "Ana Souza" }),
-        people,
-        roles,
-        privateIara,
-        none,
-      ),
-    ).toEqual(["Ana Souza", "Bruno Lima"]);
-  });
-
-  test("a Reports to row goes only to who manages the agent and the one it goes under (the server's settingsDeciders)", () => {
-    const line = (to: string | null): Pick<Proposal, "decider" | "settings"> => ({
-      decider: { type: "admins" },
-      settings: [{ field: "reports_to", from: null, to }],
-    });
-    // Nina is Davi's and answers only him: the key doesn't reach her, so Carla can't put Iara under her.
-    const nina = iara({ id: "a-nina", name: "Nina", ownerUserId: "u-davi", audience: ownerOnly });
-    const agentOf = (id: string) => (id === nina.id ? nina : undefined);
-    expect(decidersOf(line(nina.id), people, roles, iara(), agentOf)).toEqual(["Bruno Lima"]);
-    // Under an agent the key reaches, everyone who manages Iara.
-    const open = iara({ id: "a-nina", name: "Nina", ownerUserId: "u-davi" });
-    expect(decidersOf(line(open.id), people, roles, iara(), () => open)).toEqual(["Bruno Lima", "Carla"]);
-    // Out of any line, or under an agent no longer known: who manages Iara.
-    expect(decidersOf(line(null), people, roles, iara(), agentOf)).toEqual(["Bruno Lima", "Carla"]);
-    expect(decidersOf(line("a-gone"), people, roles, iara(), agentOf)).toEqual(["Bruno Lima", "Carla"]);
+      decidersOf(row("audience", { type: "user", userId: "u-ana", name: "Ana Souza" }), people, roles, named),
+    ).toEqual(["Ana Souza", "Bruno Lima", "Carla"]);
   });
 
   test("an AI account's row goes to its owner alone; an agent no longer here, to nobody", () => {
-    expect(decidersOf(row("ai_account", { type: "account_owner" }), people, roles, iara({ editors }), none)).toEqual([
+    expect(decidersOf(row("ai_account", { type: "account_owner" }), people, roles, iara({ editors }))).toEqual([
       "Ana Souza",
     ]);
-    expect(decidersOf(row("skill"), people, roles, undefined, none)).toEqual([]);
+    expect(decidersOf(row("skill"), people, roles, undefined)).toEqual([]);
   });
 });

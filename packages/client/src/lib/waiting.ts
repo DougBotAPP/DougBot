@@ -15,6 +15,8 @@ export function waitingAway(
 ): WaitingItem[] {
   return (items ?? []).filter(
     (i) =>
+      // A routine's alert (doug-0165) has no card to answer in the message it opens.
+      i.kind !== "routine_alert" &&
       i.source.channelId === channelId &&
       typeof i.source.messageId === "string" &&
       !loaded.has(i.source.messageId) &&
@@ -31,7 +33,15 @@ export const waitingNotification = (item: WaitingItem): AppNotification => ({
   actors: item.asker ? [item.asker] : [],
   count: 1,
   source: item.source,
-  latest: {},
+  // A routine's alert (doug-0165) opens as its own words when it has no message.
+  latest:
+    item.kind === "routine_alert"
+      ? {
+          title: item.question,
+          ...(item.detail ? { text: item.detail } : {}),
+          ...(item.dueAt ? { dueAt: item.dueAt } : {}),
+        }
+      : {},
   readAt: null,
   doneAt: null,
   snoozedUntil: null,

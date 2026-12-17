@@ -1116,7 +1116,7 @@ const SETUP_TOOLS_PERSONAL: Record<string, string> = {
   [OFFER_INVITES_TOOL]:
     "Offer to invite someone the person trusts (family, a partner, someone who helps them) to this workspace with a card in this conversation: its button opens the app's invite dialog with these addresses filled in, as members. A person who may invite sends it there (and may change roles); you send nothing. Use it when they ask to invite or add someone by email, never on your own.",
   [PROPOSE_SETTINGS_TOOL]:
-    "Change agents' settings with one card in this conversation: the model, the AI account it thinks with, its monthly budget, its owner, who may talk to it, the channels it joins or leaves and whether it answers there without a mention, the skills it has on, its name, its look, its department, who it reports to, or archiving it. Change only the agents the person named, never the rest of their agents. A change the person who asked may make, with nothing read from outside this turn, applies at once with Undo. Any other waits on the card for who may make it, and one they can't make they send from there. The result says which: never say it is done before it does. Instructions, a role or apps go through propose_instruction_change.",
+    "Change agents' settings with one card in this conversation: the model, the AI account it thinks with, its monthly budget, its owner, the channels it joins or leaves and whether it answers there without a mention, the skills it has on, its name, its look, its department, who it reports to, or archiving it. Change only the agents the person named, never the rest of their agents. A change the person who asked may make, with nothing read from outside this turn, applies at once with Undo. Any other waits on the card for who may make it, and one they can't make they send from there. The result says which: never say it is done before it does. Instructions, a role or apps go through propose_instruction_change.",
   [OFFER_ANSWERS_TOOL]:
     "Ask the person one short question with answers to tap under it, in this conversation: each tap sends the answer as their own message (several at once with `multiple`), and they can always type instead. Use it for the questions that set their agents up (what they want help with, what takes most of their time, when they want to hear from their agents), one per turn, with `step` and `of` ('Pergunta 2 de 3'). The question shows as your message: write nothing else in this turn and end it. Their answer comes as their next message.",
   [PROPOSE_TEAM_TOOL]:
@@ -1521,7 +1521,6 @@ interface SettingsChangeInput {
   budget_usd?: unknown;
   budget_default?: unknown;
   owner?: unknown;
-  who_talks?: { everyone?: unknown; roles?: unknown; people?: unknown };
   join?: unknown;
   leave?: unknown;
   replies?: unknown;
@@ -1561,32 +1560,6 @@ async function wantedLines(
         : `No one called "${change.owner}" here.`;
     const [person] = found;
     if (person) lines.push({ field: "owner", to: person.userId, label: { to: person.name } });
-  }
-  if (change.who_talks) {
-    const roles = names(change.who_talks.roles);
-    const named = names(change.who_talks.people);
-    if (change.who_talks.everyone === true || roles.length + named.length === 0)
-      lines.push({ field: "audience", to: { mode: "everyone", userIds: [], roleIds: [] } });
-    else {
-      const rows = await ctx.db
-        .select({ id: orgRoles.id, name: orgRoles.name })
-        .from(orgRoles)
-        .where(and(eq(orgRoles.orgId, ctx.orgId), eq(orgRoles.kind, "custom")));
-      const picked = roles.map((r) => rows.find((x) => x.name.toLowerCase() === r.toLowerCase()));
-      if (picked.some((r) => !r)) return `Roles here: ${rows.map((r) => r.name).join(", ")}.`;
-      const people: { userId: string; name: string }[] = [];
-      for (const who of named) {
-        const found = await findMember(ctx, who);
-        if (found.length !== 1 || !found[0])
-          return found.length ? `Several people match "${who}": ask which one.` : `No one called "${who}" here.`;
-        people.push(found[0]);
-      }
-      lines.push({
-        field: "audience",
-        to: { mode: "people", userIds: people.map((p) => p.userId), roleIds: picked.map((r) => r?.id ?? "") },
-        label: { to: [...picked.map((r) => r?.name), ...people.map((p) => p.name)].join(", ") },
-      });
-    }
   }
   if (typeof change.ai_account === "string") {
     const rows = await ctx.db
@@ -1720,16 +1693,6 @@ const CHANGE_PROPERTIES = {
     minLength: 1,
     maxLength: 200,
     description: "A person's @handle, email or name.",
-  },
-  who_talks: {
-    type: "object",
-    properties: {
-      everyone: { type: "boolean" },
-      roles: { type: "array", items: { type: "string", minLength: 1, maxLength: 80 }, maxItems: 20 },
-      people: { type: "array", items: { type: "string", minLength: 1, maxLength: 200 }, maxItems: 20 },
-    },
-    additionalProperties: false,
-    description: "Everyone, or only people with these roles (by name) and these people (@handle, email or name).",
   },
   join: { type: "array", items: { type: "string", minLength: 1, maxLength: 81 }, maxItems: 10 },
   leave: { type: "array", items: { type: "string", minLength: 1, maxLength: 81 }, maxItems: 10 },
@@ -1894,8 +1857,8 @@ function settingsTool(deps: { pubsub?: PubSub }, own = false): ToolDefinition {
   return {
     name: own ? REQUEST_SETTINGS_TOOL : PROPOSE_SETTINGS_TOOL,
     description: own
-      ? "Ask a person to change a setting of your own, with one card in this conversation: turn on or off a skill installed here, join or leave a channel or how you answer there, your model, the AI account you think with, your monthly budget, your owner, who may talk to you, your name, your look, the department you are in or who you report to. Use it whenever a request needs a setting of yours you don't have, instead of telling the person how to change it by hand or saying you can't ask. Nothing changes until a person clicks, even when the person who asked could change it: the card waits for whoever may (they send one they can't decide from there), and the result says which. Apps and permissions: request_permission. A skill not installed yet: offer_install_skill."
-      : `Change teammates' settings with one card in this conversation: the model, the AI account it thinks with, its monthly budget, its owner, who may talk to it, the channels it joins or leaves and whether it answers there without a mention, the skills it has on, its name, its look, its department, who it reports to, or archiving it. ${ONLY_NAMED} A change the person who asked may make, with nothing read from outside this turn, applies at once with Undo. Any other waits on the card for who may make it, and one they can't make they send from there. The result says which: never say it is done before it does. Instructions, a role or apps go through propose_instruction_change.`,
+      ? "Ask a person to change a setting of your own, with one card in this conversation: turn on or off a skill installed here, join or leave a channel or how you answer there, your model, the AI account you think with, your monthly budget, your owner, your name, your look, the department you are in or who you report to. Use it whenever a request needs a setting of yours you don't have, instead of telling the person how to change it by hand or saying you can't ask. Nothing changes until a person clicks, even when the person who asked could change it: the card waits for whoever may (they send one they can't decide from there), and the result says which. Apps and permissions: request_permission. A skill not installed yet: offer_install_skill."
+      : `Change teammates' settings with one card in this conversation: the model, the AI account it thinks with, its monthly budget, its owner, the channels it joins or leaves and whether it answers there without a mention, the skills it has on, its name, its look, its department, who it reports to, or archiving it. ${ONLY_NAMED} A change the person who asked may make, with nothing read from outside this turn, applies at once with Undo. Any other waits on the card for who may make it, and one they can't make they send from there. The result says which: never say it is done before it does. Instructions, a role or apps go through propose_instruction_change.`,
     scope: own ? "" : SETUP_SCOPE,
     inputSchema: own
       ? {

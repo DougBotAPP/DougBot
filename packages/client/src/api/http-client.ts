@@ -23,6 +23,7 @@ import type {
   AgentStyle,
   AgentUsage,
   AiStatus,
+  AndroidLatest,
   AppNotification,
   AuthConfig,
   Channel,
@@ -49,6 +50,7 @@ import type {
   Organization,
   Person,
   RosterMember,
+  RoutineAlertReplyResult,
   ServerTelemetry,
   ServerUpdate,
   SidebarView,
@@ -152,6 +154,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }
       },
       instance: () => request<Instance>("/api/instance"),
+      androidLatest: () => nullOn(404, () => request<AndroidLatest>("/api/android/latest")),
       legal: () => request<LegalFacts>("/api/app/legal"),
       telemetry: () => nullOn(404, () => request<ServerTelemetry>("/api/app/telemetry")),
       reportVitals: (report) => request<void>("/api/app/client-vitals", { method: "POST", json: report }),
@@ -317,6 +320,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     }),
     dms: {
       list: async (orgId) => (await request<{ dms: DirectMessage[] }>(`${org(orgId)}/dms`)).dms,
+      mostTalked: (orgId) => request<{ talked: string[]; recent: string[] }>(`${org(orgId)}/me/most-talked-agents`),
       open: (orgId, target) =>
         request<{ channelId: string; dm?: DirectMessage }>(`${org(orgId)}/dms`, { json: target }),
       markRead: (orgId, channelId) => request<void>(`${org(orgId)}/channels/${enc(channelId)}/read`, { json: {} }),
@@ -342,6 +346,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<AppNotification>(`${org(orgId)}/notifications/${enc(id)}/done`, { json: { done } }),
       snooze: (orgId, id, until) =>
         request<AppNotification>(`${org(orgId)}/notifications/${enc(id)}/snooze`, { json: { until } }),
+      reply: (orgId, id, text) =>
+        request<RoutineAlertReplyResult>(`${org(orgId)}/notifications/${enc(id)}/reply`, { json: { text } }),
     }),
     actions: lazyNamespace(loadFeatures, "actions"),
     actionCards: lazyNamespace(loadFeatures, "actionCards"),
@@ -408,6 +414,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         const params = new URLSearchParams();
         if (opts.version) params.set("version", String(opts.version));
         if (opts.format) params.set("format", opts.format);
+        if (opts.name) params.set("name", opts.name);
         const qs = params.toString();
         return `${base}${org(orgId)}/artifacts/${enc(id)}/file${qs ? `?${qs}` : ""}`;
       },
@@ -424,6 +431,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
     localApps: lazyNamespace(loadFeatures, "localApps"),
     crm: lazyNamespace(loadFeatures, "crm"),
     calibration: lazyNamespace(loadFeatures, "calibration"),
+    sendChecks: lazyNamespace(loadFeatures, "sendChecks"),
+    scrollTests: lazyNamespace(loadFeatures, "scrollTests"),
     cliMcps: lazyNamespace(loadFeatures, "cliMcps"),
     media: lazyNamespace(loadFeatures, "media"),
     wallet: lazyNamespace(loadFeatures, "wallet"),

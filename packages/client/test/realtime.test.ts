@@ -615,6 +615,40 @@ describe("RealtimeConnection", () => {
     expect(got).toEqual([event]);
   });
 
+  test("reconnectNow wakes a socket waiting in backoff immediately and checks an open one", () => {
+    const { factory, sockets } = fakeSockets();
+    const clock = manualTimers();
+    const conn = new RealtimeConnection({
+      url: "ws://x",
+      createSocket: factory,
+      timers: clock.timers,
+      pingMs: 0,
+      pongTimeoutMs: 5_000,
+      backoffMs: [500, 1000, 10_000],
+    });
+    let reconnected = 0;
+    conn.onReconnect(() => reconnected++);
+    conn.start();
+    sockets[0]?.open();
+
+    // Server restarts and drops the socket; client enters backoff.
+    sockets[0]?.drop();
+    expect(conn.status).toBe("reconnecting");
+    expect(clock.pending.map((p) => p.ms)).toEqual([500]);
+
+    // Server update completes: reconnectNow cancels the backoff timer and opens right away.
+    conn.reconnectNow();
+    expect(clock.pending).toEqual([]);
+    expect(sockets.length).toBe(2);
+    sockets[1]?.open();
+    expect(conn.status).toBe("open");
+    expect(reconnected).toBe(1);
+
+    // Calling reconnectNow while open probes the socket with a ping.
+    conn.reconnectNow();
+    expect(sockets[1]?.sent.at(-1)).toEqual({ type: "ping" });
+  });
+
   test("a channel the server drops or refuses on a live socket is asked for again and caught up", () => {
     const { factory, sockets } = fakeSockets();
     const clock = manualTimers();
@@ -795,13 +829,15 @@ describe("live agent runs: their words show whole, once posted", () => {
     expect(Object.keys(runsInChannel(s, "c1")[0] ?? {})).not.toContain("text");
   });
 
-  test("a run started by a request for a picture holds it (`imageAsked`) through its later events", () => {
+  test("a run started by a request for a picture holds it (`mediaAsked`) through its later events", () => {
     let s = applyChannelEvent(emptyStreams, { type: "agent.thinking", ...base, image: true } as Ev);
-    expect(runsInChannel(s, "c1")[0]).toMatchObject({ status: "thinking", imageAsked: true });
+    expect(runsInChannel(s, "c1")[0]).toMatchObject({ status: "thinking", mediaAsked: "image" });
     s = play([tool("read_artifact", "t1"), { type: "agent.run", ...base, status: "running" } as Ev], s);
-    expect(runsInChannel(s, "c1")[0]?.imageAsked).toBe(true);
+    expect(runsInChannel(s, "c1")[0]?.mediaAsked).toBe("image");
+    const video = applyChannelEvent(emptyStreams, { type: "agent.thinking", ...base, video: true } as Ev);
+    expect(runsInChannel(video, "c1")[0]?.mediaAsked).toBe("video");
     const other = applyChannelEvent(emptyStreams, { type: "agent.thinking", ...base } as Ev);
-    expect(runsInChannel(other, "c1")[0]?.imageAsked).toBeUndefined();
+    expect(runsInChannel(other, "c1")[0]?.mediaAsked).toBeUndefined();
   });
 
   test("the face in the kit's words: thinking, at a call, thinking again, writing, asking; nothing once it ends", () => {

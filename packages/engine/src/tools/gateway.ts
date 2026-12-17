@@ -41,7 +41,10 @@ import { type CostKind, costlyGate, costlyKind, LONG_STEPS, unrequested } from "
 import { markOrgResource } from "../cache";
 import { countToolCall } from "../connector-usage";
 import { actionLevel, nameWords, openEnded } from "../connectors/classify";
+import { activeConnections, toolPrefixOfConnection } from "../connectors/connections";
+import { undecidedToolsOf } from "../connectors/custom";
 import { missingConnectors, type ServerCatalog } from "../connectors/listing";
+import { exposedToolName } from "../connectors/mcp";
 import { diagnosisOf } from "../connectors/mcp-recovery";
 import { answersAgentsOnly, consultationOrigin } from "../consultations";
 import { recordOutcome } from "../context/outcomes";
@@ -84,6 +87,7 @@ import { relayedRefusal, routineCreatorOf } from "../requester";
 import { isRightHand, isRightHandId, RIGHT_HAND_NOT_OFFERED } from "../right-hand";
 import { type RoutineBrief, routineBriefOf } from "../routine-brief";
 import { keysOfCall, RUN_CODE_TOOL, routineKeysAllowed, routineKeysKind } from "../routine-keys";
+import { routineReadKey } from "../routine-script";
 import { addRunStep } from "../runs";
 import { describeWhen } from "../schedule";
 import { REQUEST_SECRET_TOOL } from "../secrets";
@@ -103,7 +107,16 @@ import { isWhatsAppWeb, WHATSAPP_PAGE_FIRST, whatsappPageWay } from "../whatsapp
 import { workHomePlace } from "../works";
 import { checkToolCall } from "./checks";
 import { BROWSER_CONNECTOR_FIRST, browserFirst, browserOpens, connectorFirst } from "./connector-first";
-import { type BlockedTool, compactSchema, HARNESS_PREFIX, presentTools, resolveCall } from "./directory";
+import {
+  type BlockedTool,
+  closestTool,
+  compactSchema,
+  HARNESS_PREFIX,
+  presentTools,
+  queryNames,
+  resolveCall,
+  searchGaps,
+} from "./directory";
 import { canonicalJson, validateJson } from "./json-schema";
 import { withListingMemo } from "./listing-memo";
 import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
@@ -123,10 +136,12 @@ import {
   withWhy,
 } from "./run-policy";
 import {
+  ALL_TOOLS,
   accessWithNeeds,
   BUILTIN_SCOPES,
   freshGrantedKeys,
   grantedScopeKeys,
+  grantKey,
   holdsConnection,
   isAllowed,
   NOT_IN_ALL,
@@ -489,6 +504,48 @@ const INPUT_ALIASES = new Map<string, (input: Record<string, unknown>) => Record
   ],
 ]);
 
+/** The same, for tools where it is only a name: the field as models write it, and the one the tool takes. */
+export const FIELD_ALIASES: Readonly<Record<string, Record<string, string>>> = {
+  whatsapp_read: {
+    conversation_id: "conversation",
+    chat_id: "conversation",
+    chat: "conversation",
+    id: "conversation",
+  },
+  whatsapp_conversations: { account: "number", query: "who" },
+  whatsapp_search: { account: "number", q: "query" },
+  find_agent: { need: "query" },
+  comment_issue: { body: "text", comment: "text" },
+  delete_routine: { routine_id: "id", routine: "id" },
+  send_dm: { to: "person" },
+  read_document: { artifact_id: "file", file_id: "file", id: "file" },
+  read_spreadsheet: { artifact_id: "file", file_id: "file", id: "file" },
+  read_presentation: { artifact_id: "file", file_id: "file", id: "file" },
+  read_canvas: { artifact_id: "file", file_id: "file", id: "file" },
+  read_artifact: { file: "artifact_id", file_id: "artifact_id" },
+  read_conversation: { thread: "thread_id", message_id: "message" },
+  product_help: { question: "query" },
+  crm_search_contacts: { query: "q" },
+  crm_search_companies: { query: "q" },
+  portal_card: { card_id: "card" },
+};
+
+/** What a CLI writes for its own screen into a call's arguments, never a field of ours. */
+const HARNESS_FIELDS = ["toolSummary"];
+
+/** A call of one of our own tools with the field names the tool has, where what was meant is sure. */
+function withOwnFields(tool: ToolDefinition, given: Record<string, unknown>): Record<string, unknown> {
+  // A provider's arguments can parse to something else than an object: refused below, as it came.
+  if (typeof given !== "object" || given === null || Array.isArray(given)) return given;
+  const fields = (tool.inputSchema.properties as Record<string, unknown> | undefined) ?? {};
+  let input = INPUT_ALIASES.get(tool.name)?.(given) ?? given;
+  for (const [from, to] of Object.entries(FIELD_ALIASES[tool.name] ?? {}))
+    if (!(from in fields) && to in fields) input = renamed(input, from, to);
+  const extra = HARNESS_FIELDS.filter((k) => k in input && !(k in fields));
+  if (extra.length > 0) input = Object.fromEntries(Object.entries(input).filter(([k]) => !extra.includes(k)));
+  return input;
+}
+
 /** Whether a call of this tool opens an approval card, by the policy's answer or the tool's own marks. */
 const needsApproval = (tool: ToolDefinition, decision: PolicyDecision) =>
   decision.action === "approve" || isSensitive(tool);
@@ -663,6 +720,19 @@ export type InvokeResult =
  *    computer) is held once when the team already did it to the same target,
  *    and recorded for the team once it went out (ADR 0064, `team-actions.ts`).
  */
+/** `find_tools`, the run's or a connector's. */
+const FIND_TOOLS = /(^|_)find_tools$/;
+
+/** Tools a server gained that no admin turned on yet, and where one does. */
+const waitingLine = ({ label, names }: { label: string; names: string[] }) =>
+  `${label} has new tools an admin hasn't turned on yet, on its row in Settings › Connected apps (in Portuguese, Configurações › Apps conectados): ${names.slice(0, 20).join(", ")}${names.length > 20 ? "…" : ""}.`;
+
+/** What a search says of the apps its queries name: why one has no tools, and the tools waiting to be turned on. */
+const appNotes = (
+  apps: { problems: string[]; waiting: { label: string; names: string[] }[] },
+  queries: readonly string[],
+) => [...apps.problems, ...apps.waiting.filter((w) => queries.some((q) => queryNames(q)(w.label))).map(waitingLine)];
+
 /** The names a call may mean: its own, and the one a directory's `use_tool` carries. */
 const calledNames = (call: { name: string; input: Record<string, unknown> }) =>
   [call.name, call.input.tool]
@@ -810,6 +880,153 @@ export function createToolGateway(deps: {
       });
       return [{ tool, permissions }];
     });
+  }
+
+  /** What a search names beside the agent's tools: the ones not allowed, who to ask, and the apps it has nothing of. */
+  async function lacking(
+    ctx: ToolContext,
+    authority: RunAuthority | null,
+    all: Map<string, ToolDefinition>,
+    usable: ToolDefinition[],
+  ) {
+    const [tools, connectors] = await Promise.all([
+      notAllowed(ctx, authority, all).catch(() => []),
+      deps.catalog
+        ? missingConnectors(
+            ctx.db,
+            ctx.orgId,
+            deps.catalog,
+            { usable, listed: all.values() },
+            await ownerOnlyPerson(ctx),
+          ).catch(() => [])
+        : [],
+    ]);
+    const ask = usable.some((t) => t.name === REQUEST_PERMISSION_TOOL) ? REQUEST_PERMISSION_TOOL : null;
+    return { tools, ask, connectors };
+  }
+
+  /** Why connections have no tools now, only of the ones the agent holds something of. */
+  async function heldProblems(ctx: ToolContext, problems: ToolReload["problems"]): Promise<string[]> {
+    if (problems.length === 0) return [];
+    const [keys, connections] = await Promise.all([
+      grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
+      activeConnections(ctx.db, ctx.orgId),
+    ]);
+    // "All tools" reaches the team's connections, never a person's own.
+    const everything = keys.has(grantKey(null, ALL_TOOLS));
+    const team = new Set(connections.filter((c) => !c.ownerUserId).map((c) => c.id));
+    return problems
+      .filter((p) => holdsConnection(keys, p.connectionId) || (everything && team.has(p.connectionId)))
+      .map((p) => p.message);
+  }
+
+  /**
+   * Tools a connected server gained after an admin reviewed it: listed to nobody until one turns them on, so the agent
+   * says that instead of "it doesn't exist". Only of connections the agent holds and the run's person may use.
+   */
+  async function waitingReview(ctx: ToolContext): Promise<{ id: string; label: string; names: string[] }[]> {
+    const [keys, connections, person] = await Promise.all([
+      grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
+      activeConnections(ctx.db, ctx.orgId),
+      ownerOnlyPerson(ctx),
+    ]);
+    const everything = keys.has(grantKey(null, ALL_TOOLS));
+    const held = connections.filter((c) =>
+      c.ownerUserId
+        ? c.ownerUserId === person && holdsConnection(keys, c.id)
+        : everything || holdsConnection(keys, c.id),
+    );
+    const undecided = await undecidedToolsOf(
+      ctx.db,
+      held.filter((c) => c.reviewedAt).map((c) => c.id),
+    );
+    return held.flatMap((c) => {
+      const names = undecided.filter((t) => t.connectionId === c.id).map((t) => t.name);
+      const prefix = toolPrefixOfConnection(c);
+      return names.length > 0
+        ? [{ id: c.id, label: c.label, names: names.map((n) => exposedToolName(prefix, n)) }]
+        : [];
+    });
+  }
+
+  /**
+   * The apps a search names, or a name's own, before it answers: one whose listing came back empty or failed is listed
+   * again, as a call of its tool would. `problems`: why it still has none; `waiting`: tools an admin has yet to turn on.
+   */
+  async function askedApps(
+    ctx: ToolContext,
+    found: Map<string, ToolDefinition>,
+    asked: { queries: readonly string[]; names: readonly string[] },
+  ) {
+    const listed = new Set([...found.values()].map((t) => t.connectionId));
+    const named = asked.queries.map(queryNames);
+    const silent = (await activeConnections(ctx.db, ctx.orgId)).filter((c) => !listed.has(c.id));
+    const again = [
+      ...asked.names.filter((n) => !closestTool([...found.values()], n)),
+      // As a name of its tools: what `reload` knows a connection by.
+      ...silent
+        .filter((c) => named.some((is) => is(c.label) || is(toolPrefixOfConnection(c))))
+        .map((c) => `${toolPrefixOfConnection(c)}_`),
+    ];
+    const read = again.length > 0 ? await reread(ctx, again) : { reloaded: false, problems: [] };
+    const [all, problems, waiting] = await Promise.all([
+      read.reloaded ? allTools(ctx) : found,
+      heldProblems(ctx, read.problems),
+      waitingReview(ctx),
+    ]);
+    return { all, problems, waiting };
+  }
+
+  /**
+   * What a CLI session's `tool_search` and `tool_describe` read (docs/adr/doug-0068-agent-as-cli-session.md, addendum
+   * 2026-12-15): the tools the agent may call, each by its own name; for a search, `notes` of what it lacks of what was
+   * asked; for a name that is none of them, `why`. An app asked for whose listing came back empty or failed is listed
+   * again first, as a call of its tool would.
+   */
+  async function reach(
+    ctx: ToolContext,
+    asked: { queries?: readonly string[]; names?: readonly string[]; limit?: number },
+  ): Promise<{ tools: ToolDefinition[]; notes: string[]; why: Map<string, string> }> {
+    const authority = await authorityOf(ctx);
+    const queries = (asked.queries ?? []).filter((q) => q.trim() !== "");
+    const names = (asked.names ?? []).filter(Boolean);
+    const found = await allTools(ctx);
+    const { all, problems, waiting } = await askedApps(ctx, found, { queries, names });
+    const tools = await grantedFor(ctx, authority, all);
+    const unknown = names.filter((n) => !closestTool(tools, n));
+    const why = new Map<string, string>();
+    if (queries.length === 0 && unknown.length === 0) return { tools, notes: [], why };
+    const blocked = await lacking(ctx, authority, all, tools);
+    for (const name of unknown) {
+      const tool = closestTool(
+        blocked.tools.map((b) => b.tool),
+        name,
+      );
+      const gaps = tool
+        ? searchGaps(
+            tool.name,
+            [],
+            { ...blocked, tools: blocked.tools.filter((b) => b.tool === tool), connectors: [] },
+            1,
+          )
+        : [
+            ...problems,
+            ...waiting.flatMap((w) => {
+              const it = closestTool(
+                w.names.map((n) => ({ name: n })),
+                name,
+              );
+              return it ? [waitingLine({ label: w.label, names: [it.name] })] : [];
+            }),
+          ];
+      if (gaps.length > 0) why.set(name, gaps.join("\n"));
+    }
+    const notes = [
+      ...problems,
+      ...queries.flatMap((q) => searchGaps(q, tools, blocked, asked.limit)),
+      ...appNotes({ problems: [], waiting }, queries),
+    ];
+    return { tools, notes: queries.length > 0 ? [...new Set(notes)] : [], why };
   }
 
   /**
@@ -1480,6 +1697,7 @@ export function createToolGateway(deps: {
   return {
     list,
     granted,
+    reach,
 
     async invoke(ctx: ToolContext, raw: ToolCall): Promise<InvokeResult> {
       // The model's arguments land in jsonb and text columns (steps, approvals, the audit): a NUL would fail them.
@@ -1505,6 +1723,14 @@ export function createToolGateway(deps: {
           approvedOneOff = ONE_OFF_AHEAD.has(stored.tool);
         }
       }
+      // A search that names an app whose listing failed: listed again before it answers, or told why it has no tools.
+      let appsNotes: string[] = [];
+      if (FIND_TOOLS.test(call.name) && !all.has(call.name) && typeof call.input?.query === "string") {
+        const queries = [call.input.query];
+        const apps = await askedApps(ctx, all, { queries, names: [] });
+        all = apps.all;
+        appsNotes = appNotes(apps, queries);
+      }
       let directoryTool: ToolDefinition | undefined;
       let unknownInDirectory: string | null = null;
       /** What the call names, through a directory too; nothing of the sources by that name is `unknownInDirectory`. */
@@ -1515,22 +1741,7 @@ export function createToolGateway(deps: {
         unknownInDirectory = null;
         if (all.has(call.name)) return;
         const usable = await grantedFor(ctx, authority, all);
-        const blocked = async () => {
-          const [tools, connectors] = await Promise.all([
-            notAllowed(ctx, authority, all).catch(() => []),
-            deps.catalog
-              ? missingConnectors(
-                  ctx.db,
-                  ctx.orgId,
-                  deps.catalog,
-                  { usable, listed: all.values() },
-                  await ownerOnlyPerson(ctx),
-                ).catch(() => [])
-              : [],
-          ]);
-          const ask = usable.some((t) => t.name === REQUEST_PERMISSION_TOOL) ? REQUEST_PERMISSION_TOOL : null;
-          return { tools, ask, connectors };
-        };
+        const blocked = async () => ({ ...(await lacking(ctx, authority, all, usable)), notes: appsNotes });
         const resolved = resolveCall(presentTools(usable, isSensitive, ctx.loadedGroups, blocked), all, call);
         if ("error" in resolved) unknownInDirectory = resolved.error;
         else {
@@ -1548,12 +1759,7 @@ export function createToolGateway(deps: {
           await resolveNamed();
         }
         if (unknownInDirectory && again.problems.length > 0) {
-          // Only of a connection the agent holds something of.
-          const keys = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
-          missing = again.problems
-            .filter((p) => holdsConnection(keys, p.connectionId))
-            .map((p) => `\n${p.message}`)
-            .join("");
+          missing = (await heldProblems(ctx, again.problems)).map((message) => `\n${message}`).join("");
         }
       }
       const step = { id: ctx.runId, orgId: ctx.orgId };
@@ -1562,17 +1768,25 @@ export function createToolGateway(deps: {
         ctx.runId ? addRunStep(db, run, kind, data) : Promise.resolve();
       const viaDirectory = call !== requested;
       let tool = unknownInDirectory ? undefined : (all.get(call.name) ?? directoryTool);
-      const alias = tool && !tool.connectionId ? INPUT_ALIASES.get(tool.name) : undefined;
-      if (alias) call = { ...call, input: alias(call.input) };
+      if (tool && !tool.connectionId) call = { ...call, input: withOwnFields(tool, call.input) };
       // What the live chip shows (the short label of a built-in tool, never a connector's input; the app and its
       // service): the chat's line of this call says the same after the run. A permission check also keeps its
       // command, masked, to open.
+      const routineRead =
+        authority?.kind === "routine" &&
+        authority.brief?.scriptKey &&
+        tool &&
+        !isSensitive(tool) &&
+        toolKind(tool).kind === "read"
+          ? routineReadKey(tool)
+          : null;
       const detail = toolDetail(call.name, call.input);
       const command = toolCommand(call.name, call.input);
       await record(ctx.db, step, "tool_call", {
         toolUseId: call.toolUseId,
         name: call.name,
         input: call.input,
+        ...(ctx.routineRead ? { scripted: true } : {}),
         ...(detail ? { detail } : {}),
         ...(command ? { command } : {}),
         // What the name was resolved to, kept with the call: the same name may be a connected server's another day.
@@ -1648,6 +1862,7 @@ export function createToolGateway(deps: {
           isError: output.isError === true,
           content: shown(output.shownContent ?? output.content),
           ...resultSize(output.content),
+          ...(routineRead && ran && !dlpFound && !output.isError && !output.images?.length ? { routineRead } : {}),
           // Pictures put before the model: what a run's usage detail counts (docs/adr/0063-usage-views.md).
           ...(output.images?.length ? { images: output.images.length } : {}),
           // `shown` drops the outside-content envelope; learning still needs to know the text came from outside.
@@ -1693,6 +1908,9 @@ export function createToolGateway(deps: {
         if (lost) return finish({ content: lost, isError: true, data: { code: "tool.personal_lost" } });
         const content = `${unknownInDirectory ?? `Unknown tool ${call.name}`}${missing}`;
         return finish({ content, isError: true, data: unknown });
+      }
+      if (ctx.routineRead && ctx.routineRead !== routineRead) {
+        return finish({ content: "Routine read changed. Check the current tools.", isError: true }, "refused");
       }
       // Put right before anything reads it: every check below sees what will really run.
       const { why: saidWhy, ...bare } = call.input;
@@ -1931,6 +2149,10 @@ export function createToolGateway(deps: {
         ? "The workspace's data catalog classifies this source as sensitive: a person approves every access."
         : null;
       const forced = dlpAsks ?? mandatoryAsks ?? catalogAsks;
+      // A speculative read never opens a card or consumes an approval. A normal call can ask in context.
+      if (ctx.routineRead && (wouldAsk || forced || dlpFound)) {
+        return finish({ content: "Routine read requires review. Use the normal tool flow.", isError: true }, "refused");
+      }
       if (forced) {
         approves = true;
         unasked = false;

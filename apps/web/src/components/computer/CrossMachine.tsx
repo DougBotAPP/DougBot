@@ -1,8 +1,10 @@
 import type { AccountMachine, MachineLink } from "@dougbot/client";
 import { useAccountMachines, useLinkMachine, useMachineLinks } from "@dougbot/client";
 import { agentComputer, type ChannelComputer, spansComputers } from "@dougbot/client/lib/channel-machines";
+import { otherComputers } from "@dougbot/client/lib/devices";
 import { errorText } from "@dougbot/client/lib/errors";
 import { computerKind } from "@dougbot/client/lib/machines";
+import { can } from "@dougbot/client/lib/permissions";
 import { Button, ComputerPortrait, GroupHeading, List } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -65,12 +67,12 @@ export function AgentComputerBadge({ channelId, agentId }: { channelId: string; 
  * Settings › Devices: the person's own computers in their other workspaces, each brought here or taken out in one
  * press. Hidden when they have none.
  */
-export function AccountComputersCard() {
+export function AccountComputersCard({ onUse }: { onUse: (machine: AccountMachine) => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const mine = useAccountMachines(org.id);
   const links = useMachineLinks(org.id);
-  const others = (mine.data ?? []).filter((m) => m.state !== "native");
+  const others = otherComputers(mine.data ?? [], org.id);
   // Someone else's computer brought here: shown, taken out only by them or an administrator.
   const theirs = (links.data ?? []).filter((l) => !others.some((m) => m.id === l.machineId));
   if (others.length === 0 && theirs.length === 0) return null;
@@ -80,7 +82,7 @@ export function AccountComputersCard() {
       <p className="account-computers__hint">{t("crossMachine.linksHint")}</p>
       <List className="dv-list" role="list" aria-labelledby="account-computers-title">
         {others.map((m) => (
-          <AccountComputerRow key={m.id} machine={m} />
+          <AccountComputerRow key={m.id} machine={m} onUse={onUse} />
         ))}
         {theirs.map((l) => (
           <LinkedComputerRow key={l.id} link={l} />
@@ -90,7 +92,13 @@ export function AccountComputersCard() {
   );
 }
 
-function AccountComputerRow({ machine: m }: { machine: AccountMachine }) {
+function AccountComputerRow({
+  machine: m,
+  onUse,
+}: {
+  machine: AccountMachine;
+  onUse: (machine: AccountMachine) => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -112,7 +120,7 @@ function AccountComputerRow({ machine: m }: { machine: AccountMachine }) {
       <span className="dv-row__acts ac-acts">
         <Button
           size="sm"
-          variant={linked ? undefined : "primary"}
+          variant="ghost"
           loading={change.isPending}
           disabled={change.isPending}
           onClick={() =>
@@ -124,6 +132,11 @@ function AccountComputerRow({ machine: m }: { machine: AccountMachine }) {
         >
           {t(linked ? "crossMachine.linksRemove" : "crossMachine.linksBring")}
         </Button>
+        {can(org, "pair_computers") && (
+          <Button size="sm" onClick={() => onUse(m)}>
+            {t("crossMachine.use")}
+          </Button>
+        )}
       </span>
     </div>
   );

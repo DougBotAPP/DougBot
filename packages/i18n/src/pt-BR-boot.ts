@@ -277,6 +277,7 @@ export const ptBRBoot = {
       create: "Criar a conta de dono",
       noLink: "Abra o link de dono deste servidor",
       noLinkLead: "Esta página precisa do link de dono deste servidor (termina em #claim=…).",
+      retry: "Abra de novo o link privado de dono para tentar com o Google ou criar a conta com e-mail e senha.",
       wrongLink: "Este link não é deste servidor.",
       wrongLinkLead: "Abra o link de dono mais recente deste servidor.",
       taken: "Este servidor já tem dono.",
@@ -533,7 +534,6 @@ export const ptBRBoot = {
       mine: "Meus primeiro",
       working: "Trabalhando primeiro",
     },
-    showAll: "Mostrar agentes que não falam comigo",
     showHidden: "Mostrar agentes ocultos ({{count}})",
     hide: "Ocultar da barra",
     unhide: "Mostrar na barra",
@@ -551,9 +551,6 @@ export const ptBRBoot = {
     count_other: "{{count}} agentes",
     /** Under an agent's name while it works, lower case like its role. */
     workingIn: "trabalhando em #{{channel}}",
-    talksOnly: "só fala com {{name}}",
-    talksOnlyMore_one: "só fala com {{name}} e mais {{count}}",
-    talksOnlyMore_other: "só fala com {{name}} e mais {{count}}",
     changeGroup: "Mudar de setor",
     newGroupWith: "Novo setor com {{name}}",
     dmsEmpty: "Suas conversas com pessoas aparecem aqui.",
@@ -951,6 +948,7 @@ export const ptBRBoot = {
       tomorrow: "Amanhã · {{day}}",
       wasDue: "Era para {{when}}",
       due: "Entrega {{when}}",
+      by: "Até {{when}}",
       todayShort: "hoje",
       tomorrowShort: "amanhã",
       nowCount_one: "{{count}} agora",
@@ -1003,7 +1001,7 @@ export const ptBRBoot = {
     pages: "Páginas",
     memory: "Memória",
     usage: "Uso",
-    /** The person's AI plans as rings over their face on the rail (RailUsage.tsx): the card's title, the ring's name with each AI, what is left of a window, an AI that tells no usage (an API key) or no limits yet, how long until a window renews, and the Mídia credits. */
+    /** The connected AIs' usage on the rail (RailUsage.tsx): the card's title, the button's name with each AI, what is left of a window, an AI that tells no usage (an API key) or no limits yet, how long until a window renews, and the Mídia credits. */
     aiUsage: "Uso das IAs",
     aiUsageOf: "Uso das IAs: {{plans}}",
     aiUsageRefresh: "Ver o uso de novo",
@@ -1040,6 +1038,9 @@ export const ptBRBoot = {
     sessionRename: "Renomear aba",
     sessionRenameLabel: "Nome da aba",
     sessionsTabs: "Sessões",
+    sessionsOpen: "Abas abertas",
+    sessionsScrollPrev: "Abas anteriores",
+    sessionsScrollNext: "Próximas abas",
     sessions: "Outras sessões",
     sessionUntitled: "Sessão sem título",
     sessionFirst: "Conversa",
@@ -1109,7 +1110,6 @@ export const ptBRBoot = {
       rules: "Regras",
       instructions: "Instruções",
       none: "Nada ainda",
-      audience: "Quem pode falar",
       owner: "Responsável",
       all: "Todos os ajustes",
     },
@@ -1532,12 +1532,10 @@ export const ptBRBoot = {
     portalRing: "{{pct}}% aprovado",
   },
   profile: {
-    audience: "Quem pode falar",
     cardLabel: "Perfil",
     roles: "Cargos",
     memberSince: "No workspace desde",
     messageTo: "Mensagem para {{name}}",
-    audienceEdit: "Editar",
     nowIn: "agora, em #{{channel}}",
     more: "Mais",
     of: "Perfil de {{name}}",
@@ -1555,12 +1553,11 @@ export const ptBRBoot = {
     budgetUsed: "{{percent}} do orçamento usado este mês",
     spendLabel: "Orçamento usado no mês",
     former: "Não faz mais parte deste workspace",
-    askAccess: "Pedir acesso",
     detailsHiddenTitle: "Como trabalha",
     detailsHidden:
-      "Como {{name}} trabalha, ferramentas, memória e uso ficam só para quem conversa com ele, quem pode editá-lo, o responsável e os admins.",
+      "Como {{name}} trabalha, ferramentas, memória e uso ficam só para quem pode editá-lo, o responsável e os admins.",
     detailsHidden_female:
-      "Como {{name}} trabalha, ferramentas, memória e uso ficam só para quem conversa com ela, quem pode editá-la, o responsável e os admins.",
+      "Como {{name}} trabalha, ferramentas, memória e uso ficam só para quem pode editá-la, o responsável e os admins.",
   },
   // Widgets (ADR 0135).
   aiAccounts: {

@@ -131,5 +131,14 @@ export function createBetterAuthClient(origin = window.location.origin, language
         )
       )?.signedIn === true,
     ownerClaim: (input) => toResult(client.$fetch("/owner-claim", { method: "POST", body: input })),
+    ownerGoogle: (token) =>
+      toResult(
+        client.$fetch("/google-relay/owner", {
+          method: "POST",
+          mode: "same-origin",
+          redirect: "error",
+          body: { token },
+        }),
+      ),
   };
 }

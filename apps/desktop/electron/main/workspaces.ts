@@ -401,12 +401,17 @@ interface State {
 
 const state: State = { list: [], logos: new Map(), checked: null, askedOnFocus: null, wake: null };
 let isHereProbe: (origin: string) => boolean = () => false;
+let waitingForTunnel: (origin: string) => boolean = () => false;
 let inFlight: Promise<void> | null = null;
 let stopped = false;
 
 /** The server here's check (`local-server`'s `isHere`), set once at start: this module never imports it. */
-export function setIsHere(probe: (origin: string) => boolean): void {
+export function setIsHere(
+  probe: (origin: string) => boolean,
+  waiting: (origin: string) => boolean = () => false,
+): void {
   isHereProbe = probe;
+  waitingForTunnel = waiting;
 }
 
 /** The workspaces of every server, as last read (the site's own server included). */
@@ -572,7 +577,10 @@ async function refresh(): Promise<void> {
       const agentsPromise = agentsHere(server, here)
         ? servedHere(homeDir(), server).then((served) => !served)
         : Promise.resolve(false);
-      const [agents, answer] = await Promise.all([agentsPromise, ask(server, cookie, logos)]);
+      const [agents, answer] = await Promise.all([
+        agentsPromise,
+        waitingForTunnel(server) ? null : ask(server, cookie, logos),
+      ]);
       if (answer) return compose(server, answer.signedIn, answer.orgs, answer.accounts ?? [], here, agents);
       // Not reached (offline, an error): what it said last stays, marked since when.
       const old = before.find((s) => s.server === server);
@@ -609,6 +617,7 @@ function tell(server: string, org: Org, count: number, account: string | null): 
 
 /** Who the main window is signed in as on `server` (the account's id); null when signed out there or it didn't answer. */
 export async function windowUser(server: string): Promise<string | null> {
+  if (waitingForTunnel(server)) return null;
   let url: URL;
   try {
     url = new URL(server);
@@ -633,6 +642,7 @@ export async function withSession(
   body: string | null,
 ): Promise<SiteAnswer> {
   if (!serversGet().servers.includes(server)) throw "not a server of this app";
+  if (waitingForTunnel(server)) throw "not_ready";
   if (!sitePathAllowed(method, path) || (body !== null && Buffer.byteLength(body) > SITE_BODY_MAX)) throw "not allowed";
   let url: URL;
   try {
@@ -668,7 +678,8 @@ export async function uploadArtifactWithSession(
   contentType: string,
   bytes: Buffer,
 ): Promise<string | null> {
-  if (!serversGet().servers.includes(server) || !goodId(orgId) || !goodId(channelId)) return null;
+  if (!serversGet().servers.includes(server) || waitingForTunnel(server) || !goodId(orgId) || !goodId(channelId))
+    return null;
   let url: URL;
   try {
     url = new URL(`${server}/api/app/organizations/${orgId}/artifacts/files`);
@@ -709,7 +720,7 @@ export async function dictateVoiceWithSession(
   durationMs: number,
   language?: string,
 ): Promise<{ text: string } | { error: string }> {
-  if (!serversGet().servers.includes(server) || !goodId(orgId) || !goodId(channelId)) {
+  if (!serversGet().servers.includes(server) || waitingForTunnel(server) || !goodId(orgId) || !goodId(channelId)) {
     return { error: "bad_target" };
   }
   let url: URL;

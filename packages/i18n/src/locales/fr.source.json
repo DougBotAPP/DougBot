@@ -671,6 +671,9 @@
   "auth.owner.noLinkLead": {
     "value": "This page needs this server's owner link (it ends in #claim=…)."
   },
+  "auth.owner.retry": {
+    "value": "Open the private owner link again to retry with Google or create your account with an email and password."
+  },
   "auth.owner.wrongLink": {
     "value": "This link isn't this server's."
   },
@@ -1316,9 +1319,6 @@
   "sidebarAgents.sort.working": {
     "value": "Working first"
   },
-  "sidebarAgents.showAll": {
-    "value": "Show agents that don't talk to me"
-  },
   "sidebarAgents.showHidden": {
     "value": "Show hidden agents ({{count}})"
   },
@@ -1363,15 +1363,6 @@
   },
   "sidebarAgents.workingIn": {
     "value": "working in #{{channel}}"
-  },
-  "sidebarAgents.talksOnly": {
-    "value": "only talks to {{name}}"
-  },
-  "sidebarAgents.talksOnlyMore": {
-    "value": {
-      "one": "only talks to {{name}} and {{count}} more",
-      "other": "only talks to {{name}} and {{count}} more"
-    }
   },
   "sidebarAgents.changeGroup": {
     "value": "Move to department"
@@ -2303,6 +2294,9 @@
   "home.agenda.due": {
     "value": "Due {{when}}"
   },
+  "home.agenda.by": {
+    "value": "By {{when}}"
+  },
   "home.agenda.todayShort": {
     "value": "today"
   },
@@ -2707,9 +2701,6 @@
   },
   "lab.agent.none": {
     "value": "None yet"
-  },
-  "lab.agent.audience": {
-    "value": "Who can talk to it"
   },
   "lab.agent.owner": {
     "value": "Owner"
@@ -3740,9 +3731,6 @@
   "places.portalRing": {
     "value": "{{pct}}% approved"
   },
-  "profile.audience": {
-    "value": "Who can talk"
-  },
   "profile.cardLabel": {
     "value": "Profile"
   },
@@ -3754,9 +3742,6 @@
   },
   "profile.messageTo": {
     "value": "Message {{name}}"
-  },
-  "profile.audienceEdit": {
-    "value": "Edit"
   },
   "profile.nowIn": {
     "value": "now, in #{{channel}}"
@@ -3809,14 +3794,11 @@
   "profile.former": {
     "value": "No longer in this workspace"
   },
-  "profile.askAccess": {
-    "value": "Ask for access"
-  },
   "profile.detailsHiddenTitle": {
     "value": "How it works"
   },
   "profile.detailsHidden": {
-    "value": "Only the people {{name}} answers, whoever can edit it, its owner and admins see its instructions, tools, memory and usage."
+    "value": "Only whoever can edit {{name}}, its owner and admins see its way of working, tools, memory and usage."
   },
   "aiAccounts.usage.almost": {
     "value": "Almost at the limit"
@@ -3905,41 +3887,6 @@
   "aiAccounts.usage.offer.connect": {
     "value": "Connect another account"
   },
-  "aiAccounts.share.switch": {
-    "value": "Answers other people"
-  },
-  "aiAccounts.share.switchAll": {
-    "value": "Answer other people"
-  },
-  "aiAccounts.share.line.off": {
-    "value": "{{name}} answers only you, on your {{plan}}."
-  },
-  "aiAccounts.share.line.on": {
-    "value": "{{name}} answers anyone who can talk to him, on your {{plan}}.",
-    "female": "{{name}} answers anyone who can talk to her, on your {{plan}}."
-  },
-  "aiAccounts.share.line.offAll": {
-    "value": "They answer only you, on your {{plan}}."
-  },
-  "aiAccounts.share.line.onAll": {
-    "value": "They answer anyone who can talk to them, on your {{plan}}."
-  },
-  "aiAccounts.share.lineOf.off": {
-    "value": "{{name}} answers only {{owner}}, on {{owner}}'s {{plan}}."
-  },
-  "aiAccounts.share.lineOf.on": {
-    "value": "{{name}} answers anyone who can talk to him, on {{owner}}'s {{plan}}.",
-    "female": "{{name}} answers anyone who can talk to her, on {{owner}}'s {{plan}}."
-  },
-  "aiAccounts.share.plan.own": {
-    "value": "{{provider}} plan"
-  },
-  "aiAccounts.share.plan.seat": {
-    "value": "{{provider}} seat"
-  },
-  "aiAccounts.share.plan.coding": {
-    "value": "{{label}} plan"
-  },
   "aiAccounts.share.terms.about": {
     "value": "the plan's terms"
   },
@@ -3951,27 +3898,6 @@
   },
   "aiAccounts.share.terms.other": {
     "value": "{{maker}} says the plan is for its subscriber only. Letting other people use yours is a gray area in {{maker}}'s terms."
-  },
-  "aiAccounts.share.savedEveryone": {
-    "value": "Now {{name}} answers other people."
-  },
-  "aiAccounts.share.savedOwner": {
-    "value": "{{name}} now answers only you."
-  },
-  "aiAccounts.share.savedOwnerOf": {
-    "value": "{{name}} now answers only {{owner}}."
-  },
-  "aiAccounts.share.backOnApi": {
-    "value": "{{name}} is back on the API and still answers only you."
-  },
-  "aiAccounts.share.letEveryone": {
-    "value": "Let {{name}} answer everyone"
-  },
-  "aiAccounts.share.letPeople": {
-    "value": "Let {{name}} answer other people"
-  },
-  "aiAccounts.share.pickPeople": {
-    "value": "{{name}} answers only the people picked, and nobody is picked yet. Pick them under Who can talk."
   },
   "aiAccounts.add.paste": {
     "value": "Paste"
@@ -11503,8 +11429,8 @@
   "settings.about.copyright": {
     "value": "Copyright © 2026 Codari Global, LLC and contributors"
   },
-  "settings.about.historyOpenPanel": {
-    "value": "Open what's new"
+  "settings.about.historyTitle": {
+    "value": "Update history"
   },
   "settings.about.historyShowAll": {
     "value": "Show all updates ({{count}})"
@@ -11512,8 +11438,8 @@
   "settings.about.historyShowLess": {
     "value": "Show less"
   },
-  "settings.about.historyTitle": {
-    "value": "Update history"
+  "settings.about.historyOpenPanel": {
+    "value": "Open what's new"
   },
   "settings.title": {
     "value": "Settings"
@@ -12165,6 +12091,411 @@
   },
   "settings.media.giphy.jevLink": {
     "value": "Set up Jev"
+  },
+  "origin.chat": {
+    "value": "Also in this conversation"
+  },
+  "origin.document": {
+    "value": "Found in a document"
+  },
+  "origin.web": {
+    "value": "Found online"
+  },
+  "origin.integration": {
+    "value": "Integration result"
+  },
+  "origin.memory": {
+    "value": "Found in memory"
+  },
+  "origin.inference": {
+    "value": "AI inference"
+  },
+  "origin.unknown": {
+    "value": "No source identified"
+  },
+  "origin.page": {
+    "value": "Page {{page}}"
+  },
+  "rewrite.edited": {
+    "value": "Edited"
+  },
+  "deliveryKit.fallbackName": {
+    "value": "delivery"
+  },
+  "deliveryKit.folder": {
+    "value": "Approved deliveries"
+  },
+  "deliveryKit.approve": {
+    "value": "Approve"
+  },
+  "deliveryKit.approved": {
+    "value": "Approved"
+  },
+  "deliveryKit.approveVersion": {
+    "value": "Approve v{{version}}"
+  },
+  "deliveryKit.unapproveVersion": {
+    "value": "Remove approval of v{{version}}"
+  },
+  "deliveryKit.approvedBy": {
+    "value": "Approved by {{name}}"
+  },
+  "deliveryKit.approveFailed": {
+    "value": "Couldn't change the approval. Try again."
+  },
+  "deliveryKit.download": {
+    "value": "Download approved"
+  },
+  "deliveryKit.downloadCount": {
+    "value": {
+      "one": "Download {{count}} approved",
+      "other": "Download all {{count}} approved"
+    }
+  },
+  "deliveryKit.none": {
+    "value": "Approve a version of a delivery to download them all here at once."
+  },
+  "deliveryKit.preparing": {
+    "value": "Preparing {{done}} of {{total}}…"
+  },
+  "deliveryKit.saved": {
+    "value": {
+      "one": "{{count}} approved file saved",
+      "other": "{{count}} approved files saved, in order"
+    }
+  },
+  "deliveryKit.savedGallery": {
+    "value": {
+      "one": "{{count}} saved to your photos",
+      "other": "{{count}} saved to your photos, in order"
+    }
+  },
+  "deliveryKit.shareRest": {
+    "value": {
+      "one": "{{count}} more isn't a photo or video: share it to Files",
+      "other": "{{count}} more aren't photos or videos: share them to Files"
+    }
+  },
+  "deliveryKit.shareNext": {
+    "value": "Share next"
+  },
+  "deliveryKit.failed": {
+    "value": "Couldn't download the approved files. Try again."
+  },
+  "deliveryKit.partial": {
+    "value": "{{failed}} of {{total}} files couldn't be downloaded."
+  },
+  "deliveryKit.tooLarge": {
+    "value": "Too large for one ZIP: saving the files one by one."
+  },
+  "deliveryKit.galleryDenied": {
+    "value": "Allow DougBot to add to your photos to save them in order."
+  },
+  "deliveryKit.order": {
+    "value": "In delivery order"
+  },
+  "deliveryKit.qr.found": {
+    "value": "QR code"
+  },
+  "deliveryKit.qr.look": {
+    "value": "Read QR code"
+  },
+  "deliveryKit.qr.title": {
+    "value": "What this QR code holds"
+  },
+  "deliveryKit.qr.none": {
+    "value": "No QR code found in this picture."
+  },
+  "deliveryKit.qr.unsupported": {
+    "value": "This browser can't read QR codes. Open the picture on your phone."
+  },
+  "deliveryKit.qr.local": {
+    "value": "Read on this device. Nothing opens until you confirm."
+  },
+  "deliveryKit.qr.kind.link": {
+    "value": "Link"
+  },
+  "deliveryKit.qr.kind.email": {
+    "value": "E-mail"
+  },
+  "deliveryKit.qr.kind.phone": {
+    "value": "Phone"
+  },
+  "deliveryKit.qr.kind.sms": {
+    "value": "Text message"
+  },
+  "deliveryKit.qr.kind.wifi": {
+    "value": "Wi-Fi network"
+  },
+  "deliveryKit.qr.kind.pix": {
+    "value": "Pix code"
+  },
+  "deliveryKit.qr.kind.blocked": {
+    "value": "Blocked address"
+  },
+  "deliveryKit.qr.kind.text": {
+    "value": "Text"
+  },
+  "deliveryKit.qr.opensSite": {
+    "value": "Opens the site"
+  },
+  "deliveryKit.qr.open": {
+    "value": "Open link"
+  },
+  "deliveryKit.qr.openAnyway": {
+    "value": "Open anyway"
+  },
+  "deliveryKit.qr.call": {
+    "value": "Call"
+  },
+  "deliveryKit.qr.write": {
+    "value": "Write e-mail"
+  },
+  "deliveryKit.qr.sendSms": {
+    "value": "Send text"
+  },
+  "deliveryKit.qr.copy": {
+    "value": "Copy"
+  },
+  "deliveryKit.qr.copyPassword": {
+    "value": "Copy password"
+  },
+  "deliveryKit.qr.copyCode": {
+    "value": "Copy Pix code"
+  },
+  "deliveryKit.qr.copied": {
+    "value": "Copied"
+  },
+  "deliveryKit.qr.network": {
+    "value": "Network"
+  },
+  "deliveryKit.qr.password": {
+    "value": "Password"
+  },
+  "deliveryKit.qr.security": {
+    "value": "Security"
+  },
+  "deliveryKit.qr.hiddenNetwork": {
+    "value": "Hidden network"
+  },
+  "deliveryKit.qr.receiver": {
+    "value": "Receiver"
+  },
+  "deliveryKit.qr.amount": {
+    "value": "Amount"
+  },
+  "deliveryKit.qr.pixNote": {
+    "value": "Pay only in your bank's app, after checking the receiver."
+  },
+  "deliveryKit.qr.blockedNote": {
+    "value": "Addresses like this never open from a picture."
+  },
+  "deliveryKit.qr.confirmTitle": {
+    "value": "Open this link?"
+  },
+  "deliveryKit.qr.confirmBody": {
+    "value": "It opens outside DougBot, in your browser."
+  },
+  "deliveryKit.qr.warning.insecure": {
+    "value": "Not secure: the connection isn't encrypted."
+  },
+  "deliveryKit.qr.warning.ipAddress": {
+    "value": "A bare IP address instead of a site name."
+  },
+  "deliveryKit.qr.warning.lookalike": {
+    "value": "The name may imitate a known site."
+  },
+  "deliveryKit.qr.warning.credentials": {
+    "value": "The address hides the real site after an @."
+  },
+  "deliveryKit.qr.warning.shortener": {
+    "value": "A short link: where it goes is only known once it opens."
+  },
+  "deliveryKit.qr.warning.port": {
+    "value": "An unusual port."
+  },
+  "deliveryKit.qr.warning.hiddenCharacters": {
+    "value": "It has invisible characters."
+  },
+  "copyCraft.copyDelivery": {
+    "value": "Copy only the delivery"
+  },
+  "copyCraft.deliveryCopied": {
+    "value": "Copied without the AI's explanation"
+  },
+  "copyCraft.combine.open": {
+    "value": "Combine options"
+  },
+  "copyCraft.combine.title": {
+    "value": "Start of one, end of another"
+  },
+  "copyCraft.combine.hint": {
+    "value": "Tap a start and an end from different options."
+  },
+  "copyCraft.combine.start": {
+    "value": "Start"
+  },
+  "copyCraft.combine.end": {
+    "value": "End"
+  },
+  "copyCraft.combine.preview": {
+    "value": "Combined"
+  },
+  "copyCraft.combine.copy": {
+    "value": "Copy combination"
+  },
+  "copyCraft.combine.copied": {
+    "value": "Combination copied"
+  },
+  "copyCraft.combine.same": {
+    "value": "Same option: pick an end from another one."
+  },
+  "copyCraft.restore.title": {
+    "value": "What changed in this version"
+  },
+  "copyCraft.restore.hint": {
+    "value": "Undo just one detail. Every other edit stays."
+  },
+  "copyCraft.restore.gone": {
+    "value": "(removed)"
+  },
+  "copyCraft.restore.added": {
+    "value": "(new)"
+  },
+  "copyCraft.restore.ask": {
+    "value": "Ask for just this"
+  },
+  "copyCraft.restore.copyWith": {
+    "value": "Copy with this undone"
+  },
+  "copyCraft.restore.copied": {
+    "value": "Copied with that detail back"
+  },
+  "copyCraft.restore.asked": {
+    "value": "Sent. The new version shows here."
+  },
+  "copyCraft.restore.swap": {
+    "value": "Change “{{now}}” back to “{{before}}” and keep everything else as it is."
+  },
+  "copyCraft.restore.remove": {
+    "value": "Remove “{{now}}” and keep everything else as it is."
+  },
+  "copyCraft.restore.putBack": {
+    "value": "Change it back: put “{{before}}” in again and keep everything else as it is."
+  },
+  "copyCraft.standing.offer": {
+    "value": "Do it like this from now on"
+  },
+  "copyCraft.standing.title": {
+    "value": "Keep this correction?"
+  },
+  "copyCraft.standing.said": {
+    "value": "Your correction"
+  },
+  "copyCraft.standing.now": {
+    "value": "Just now"
+  },
+  "copyCraft.standing.nowHint": {
+    "value": "Only for this reply. Nothing is remembered."
+  },
+  "copyCraft.standing.conversation": {
+    "value": "In this conversation"
+  },
+  "copyCraft.standing.conversationHint": {
+    "value": "For this client or conversation. E.g. “no slang with Aurora”."
+  },
+  "copyCraft.standing.work": {
+    "value": "In every piece of this kind"
+  },
+  "copyCraft.standing.workHint": {
+    "value": "Everywhere you ask. E.g. “captions always end with a question”."
+  },
+  "copyCraft.standing.kind": {
+    "value": "Kind of work"
+  },
+  "copyCraft.standing.kinds.caption": {
+    "value": "Captions"
+  },
+  "copyCraft.standing.kinds.email": {
+    "value": "E-mails"
+  },
+  "copyCraft.standing.kinds.message": {
+    "value": "Messages"
+  },
+  "copyCraft.standing.kinds.post": {
+    "value": "Posts"
+  },
+  "copyCraft.standing.kinds.script": {
+    "value": "Scripts"
+  },
+  "copyCraft.standing.who": {
+    "value": "Holds for what you ask {{name}}."
+  },
+  "copyCraft.standing.save": {
+    "value": "Remember"
+  },
+  "copyCraft.standing.done": {
+    "value": "Done"
+  },
+  "copyCraft.standing.cancel": {
+    "value": "Cancel"
+  },
+  "copyCraft.standing.savedConversation": {
+    "value": "{{name}} will do it like this in this conversation."
+  },
+  "copyCraft.standing.savedWork": {
+    "value": "{{name}} will do it like this in {{kind}}."
+  },
+  "copyCraft.standing.keptHere.isolated": {
+    "value": "This conversation is isolated, so the rule stays here."
+  },
+  "copyCraft.standing.keptHere.names_entity": {
+    "value": "It names a client or brand, so the rule stays in this conversation."
+  },
+  "printPrivacy.title": {
+    "value": "Review image"
+  },
+  "printPrivacy.hint": {
+    "value": "Tap the image to blur another area. Check the result before continuing."
+  },
+  "printPrivacy.unavailable": {
+    "value": "Automatic detection unavailable. Check the image before continuing."
+  },
+  "printPrivacy.failed": {
+    "value": "Could not blur the image. Go back and try again."
+  },
+  "printPrivacy.original": {
+    "value": "Use original"
+  },
+  "printPrivacy.copy": {
+    "value": "Use blurred copy"
+  },
+  "printPrivacy.compare": {
+    "value": "View original"
+  },
+  "printPrivacy.preview": {
+    "value": "View blur"
+  },
+  "printPrivacy.name": {
+    "value": "Name"
+  },
+  "printPrivacy.avatar": {
+    "value": "Profile photo"
+  },
+  "printPrivacy.contact": {
+    "value": "Contact or ID"
+  },
+  "printPrivacy.address": {
+    "value": "Address"
+  },
+  "printPrivacy.number": {
+    "value": "Number or amount"
+  },
+  "printPrivacy.manual": {
+    "value": "Marked area"
+  },
+  "printPrivacy.scan": {
+    "value": "Checking on this device…"
   },
   "dougTeam.away.title": {
     "value": "Doug Team without the house material"
@@ -14920,12 +15251,6 @@
   "rightHand.settings.budgetHelp": {
     "value": "When it reaches the limit, it stops and tells you, like any agent."
   },
-  "rightHand.settings.audience": {
-    "value": "Who can use it"
-  },
-  "rightHand.settings.audienceHelp": {
-    "value": "Outside it, a person doesn't see {{name}} in the sidebar."
-  },
   "rightHand.settings.lock": {
     "value": "{{name}} can't be archived or deleted."
   },
@@ -15955,12 +16280,6 @@
       "other": "+{{count}} channels"
     }
   },
-  "rolesPage.reach.agents": {
-    "value": {
-      "one": "+{{count}} agent",
-      "other": "+{{count}} agents"
-    }
-  },
   "rolesPage.reach.basePermissions": {
     "value": {
       "one": "{{count}} permission",
@@ -15971,12 +16290,6 @@
     "value": {
       "one": "{{count}} channel",
       "other": "{{count}} channels"
-    }
-  },
-  "rolesPage.reach.baseAgents": {
-    "value": {
-      "one": "{{count}} agent",
-      "other": "{{count}} agents"
     }
   },
   "rolesPage.reach.owner": {
@@ -16011,9 +16324,6 @@
   },
   "rolesPage.tabs.channels": {
     "value": "Channels"
-  },
-  "rolesPage.tabs.agents": {
-    "value": "Agents"
   },
   "rolesPage.tabs.people": {
     "value": "People"
@@ -16159,53 +16469,14 @@
   "rolesPage.sees.unsee": {
     "value": "Whoever is in stays. No longer seeing it:"
   },
-  "rolesPage.agents.line": {
-    "value": "People with {{name}} talk to the checked agents."
-  },
-  "rolesPage.agents.lineBase": {
-    "value": "Everyone talks to the checked agents."
-  },
-  "rolesPage.agents.hint": {
-    "value": "This is about people. What each agent does is on its page."
-  },
-  "rolesPage.agents.noTalk": {
-    "value": "People with only {{name}} don't talk to agents."
-  },
-  "rolesPage.agents.turnOnTalk": {
-    "value": "Turn on Talk to agents"
-  },
   "rolesPage.agents.search": {
     "value": "Search agents"
-  },
-  "rolesPage.agents.notYours": {
-    "value": "Only {{owner}}, who is responsible for {{name}}, or someone who edits agents changes it."
-  },
-  "rolesPage.agents.notYoursNoOwner": {
-    "value": "Only someone who edits agents changes it."
-  },
-  "rolesPage.agents.none": {
-    "value": "There are no agents yet."
   },
   "rolesPage.agents.noMatch": {
     "value": "No agent matches “{{q}}”."
   },
-  "rolesPage.talks.title": {
-    "value": "Who talks to {{name}}"
-  },
-  "rolesPage.talks.some": {
-    "value": "Only some roles and people"
-  },
-  "rolesPage.talks.ownerDesc": {
-    "value": "Whoever is responsible for {{name}}"
-  },
-  "rolesPage.talks.losing": {
-    "value": "No longer talking to {{agent}}:"
-  },
   "rolesPage.holders.agent": {
     "value": "{{name}} is an agent. Agents have no role."
-  },
-  "rolesPage.holders.seeAgents": {
-    "value": "See Agents"
   },
   "rolesPage.holders.removed": {
     "value": "{{person}} no longer has {{name}}"
@@ -18015,6 +18286,21 @@
   },
   "onboarding.first.companyLead": {
     "value": "Doug reads this before building the team."
+  },
+  "onboarding.first.shortcut": {
+    "value": "Public shortcut (optional)"
+  },
+  "onboarding.first.reserve": {
+    "value": "Reserve"
+  },
+  "onboarding.first.shortcutHint": {
+    "value": "One permanent name for DougBot. Your current address still works."
+  },
+  "onboarding.first.taken": {
+    "value": "That name is taken. Choose another."
+  },
+  "onboarding.first.unavailable": {
+    "value": "Could not confirm. Retry or continue without the shortcut."
   },
   "onboarding.first.name": {
     "value": "Company name"
@@ -20126,7 +20412,7 @@
     "value": "Then open DougBot, tap “I have my own server” and type <0>{{host}}</0>."
   },
   "install.page.phoneNeedsHttps": {
-    "value": "The phone app only connects over HTTPS, and this server has no HTTPS address yet. Ask whoever runs it to run the installer again and choose Tailscale or a domain."
+    "value": "The phone app needs HTTPS. Ask whoever runs this server to turn on the DougBot domain or set up another HTTPS address."
   },
   "install.page.phoneBrowser": {
     "value": "Use it in the browser"
@@ -20780,16 +21066,16 @@
     "value": "This server only opens on the computer it runs on, so your phone can't reach it."
   },
   "openOnPhone.localOnlyHow": {
-    "value": "Installed on a server? Run the installer again and choose Tailscale or a domain. Running inside the DougBot app? Turn on access from the phone and the team in Preferences › Servers. Then come back here."
+    "value": "On a VPS, run the installer again with --network dougbot. In the desktop app, turn on the DougBot domain in Preferences › Servers. Then open the verified HTTPS address and come back here."
   },
   "openOnPhone.localOnlyHere": {
-    "value": "Turn on Reach it from your phone and teammates. Then come back here."
+    "value": "Choose “From anywhere · DougBot domain” and turn on access. Then come back here."
   },
   "openOnPhone.needsHttps": {
     "value": "Your phone needs an HTTPS address, and this server is at {{host}} without one."
   },
   "openOnPhone.needsHttpsHow": {
-    "value": "On the server, run the installer again and choose Tailscale (private, no domain needed) or your own domain. Then open DougBot at the new address and come back here."
+    "value": "On the server, run the installer again with --network dougbot or set up another HTTPS address. Open the verified address and come back here."
   },
   "team.title": {
     "value": "Team"
@@ -20875,9 +21161,6 @@
   "team.list.search": {
     "value": "Search the team"
   },
-  "team.map.allSectors": {
-    "value": "All departments"
-  },
   "team.list.filterLabel": {
     "value": "Show agents"
   },
@@ -20947,12 +21230,6 @@
   "team.chart.bySector": {
     "value": "By department"
   },
-  "team.chart.collapseAll": {
-    "value": "Collapse all"
-  },
-  "team.chart.collapseBranch": {
-    "value": "Collapse {{name}}'s team"
-  },
   "team.chart.subPerson": {
     "value": "Each agent under the person responsible for it, or under its department's lead when it has none."
   },
@@ -20961,18 +21238,6 @@
   },
   "team.chart.workspace": {
     "value": "Workspace"
-  },
-  "team.chart.zoomIn": {
-    "value": "Zoom in"
-  },
-  "team.chart.zoomLabel": {
-    "value": "Org chart zoom"
-  },
-  "team.chart.zoomOut": {
-    "value": "Zoom out"
-  },
-  "team.chart.zoomReset": {
-    "value": "Reset zoom to 100%"
   },
   "team.chart.responsible": {
     "value": "Responsible: {{names}}"
@@ -20986,11 +21251,8 @@
   "team.chart.dragSector": {
     "value": "Drag onto an agent to make this sector's agents report to it"
   },
-  "team.chart.expandAll": {
-    "value": "Expand all"
-  },
-  "team.chart.expandBranch": {
-    "value": "Expand {{name}}'s team"
+  "team.chart.layoutLabel": {
+    "value": "Org chart layout"
   },
   "team.chart.layoutGrid": {
     "value": "Grid"
@@ -20998,8 +21260,29 @@
   "team.chart.layoutHorizontal": {
     "value": "Horizontal"
   },
-  "team.chart.layoutLabel": {
-    "value": "Org chart layout"
+  "team.chart.collapseAll": {
+    "value": "Collapse all"
+  },
+  "team.chart.expandAll": {
+    "value": "Expand all"
+  },
+  "team.chart.collapseBranch": {
+    "value": "Collapse {{name}}'s team"
+  },
+  "team.chart.expandBranch": {
+    "value": "Expand {{name}}'s team"
+  },
+  "team.chart.zoomLabel": {
+    "value": "Org chart zoom"
+  },
+  "team.chart.zoomIn": {
+    "value": "Zoom in"
+  },
+  "team.chart.zoomOut": {
+    "value": "Zoom out"
+  },
+  "team.chart.zoomReset": {
+    "value": "Reset zoom to 100%"
   },
   "team.map.lead": {
     "value": "Who looks after the agents, the channels they are in, what each one does on its own and what waits for a person. Dashed lines are agents that asked each other in the last day."
@@ -21012,15 +21295,6 @@
   },
   "team.map.hint": {
     "value": "Drag an agent to another channel and {{name}} prepares the change for you to apply"
-  },
-  "team.map.layer.ask": {
-    "value": "Handoffs"
-  },
-  "team.map.layer.line": {
-    "value": "Supervisors"
-  },
-  "team.map.layer.owner": {
-    "value": "Owners"
   },
   "team.map.proposed": {
     "value": "{{name}} prepared the change in your conversation. Apply it there."
@@ -21058,8 +21332,35 @@
   "team.map.emptyViewer": {
     "value": "Whoever manages the agents adds them to channels, and the map shows up here."
   },
+  "team.map.others": {
+    "value": "Other channels"
+  },
+  "team.map.band": {
+    "value": "Supervisors"
+  },
+  "team.map.reportsTo": {
+    "value": "Reports to {{name}}"
+  },
+  "team.map.controlsLabel": {
+    "value": "Map filters and connections"
+  },
+  "team.map.search": {
+    "value": "Search agent or group"
+  },
+  "team.map.sectorLabel": {
+    "value": "Filter by department"
+  },
+  "team.map.allSectors": {
+    "value": "All departments"
+  },
+  "team.map.collapseAll": {
+    "value": "Collapse groups"
+  },
   "team.map.expandAll": {
     "value": "Expand groups"
+  },
+  "team.map.collapseGroup": {
+    "value": "Collapse {{name}}"
   },
   "team.map.expandGroup": {
     "value": "Expand {{name}}"
@@ -21067,29 +21368,14 @@
   "team.map.filteredEmpty": {
     "value": "No agent matches this filter."
   },
-  "team.map.others": {
-    "value": "Other channels"
+  "team.map.layer.owner": {
+    "value": "Owners"
   },
-  "team.map.band": {
+  "team.map.layer.line": {
     "value": "Supervisors"
   },
-  "team.map.collapseAll": {
-    "value": "Collapse groups"
-  },
-  "team.map.collapseGroup": {
-    "value": "Collapse {{name}}"
-  },
-  "team.map.controlsLabel": {
-    "value": "Map filters and connections"
-  },
-  "team.map.reportsTo": {
-    "value": "Reports to {{name}}"
-  },
-  "team.map.search": {
-    "value": "Search agent or group"
-  },
-  "team.map.sectorLabel": {
-    "value": "Filter by department"
+  "team.map.layer.ask": {
+    "value": "Handoffs"
   },
   "team.sectors.lead": {
     "value": "Each department has a lead, a substitute, its agents and their channels and routines."
@@ -21589,6 +21875,9 @@
   "connectAi.cli.outdated": {
     "value": "Update the agentes.chat app on {{computer}} to install from here."
   },
+  "connectAi.cli.serverCommand": {
+    "value": "Run this in {{computer}}'s terminal. On Linux, as root:"
+  },
   "connectAi.cli.asked": {
     "value": "Request sent. {{name}} gets a button to install it."
   },
@@ -21735,24 +22024,6 @@
   },
   "connectAi.team.againMany": {
     "value": "Connect the {{n}}"
-  },
-  "connectAi.team.audience.offAll": {
-    "value": "On your subscription, they answer only you."
-  },
-  "connectAi.team.audience.onAll": {
-    "value": "They answer anyone who can talk to them."
-  },
-  "connectAi.team.audience.off": {
-    "value": "On your subscription, {{name}} answers only you."
-  },
-  "connectAi.team.audience.on": {
-    "value": "{{name}} answers anyone who can talk to them."
-  },
-  "connectAi.team.audience.share": {
-    "value": "Open to the team"
-  },
-  "connectAi.team.audience.unshare": {
-    "value": "Only me"
   },
   "connectAi.billing": {
     "value": "A plan signs in on the workspace's computer, and the computer comes with an active agentes.chat plan."
@@ -21921,6 +22192,12 @@
   },
   "connectAi.wait.useKey": {
     "value": "Use an API key now"
+  },
+  "connectAi.wait.useComputer": {
+    "value": "Move to {{computer}}"
+  },
+  "connectAi.wait.switchComputer": {
+    "value": "Switch computer"
   },
   "connectAi.wait.connecting": {
     "value": "This server's computer connects within a minute. You sign in here as soon as it does."
@@ -23028,8 +23305,8 @@
     "value": "in this conversation"
   },
   "reach.blocked": {
-    "value": "Couldn't call <b>{{name}}</b>: only the people who look after him can",
-    "female": "Couldn't call <b>{{name}}</b>: only the people who look after her can"
+    "value": "Couldn't call <b>{{name}}</b>",
+    "female": "Couldn't call <b>{{name}}</b>"
   },
   "reach.routineRead": {
     "value": "Couldn't call <b>{{name}}</b>: this routine only looks and tells"
@@ -23048,36 +23325,6 @@
   },
   "reach.added": {
     "value": "{{name}} joined the channel."
-  },
-  "reach.allow": {
-    "value": "Let {{person}} talk to him",
-    "female": "Let {{person}} talk to her"
-  },
-  "reach.allowed": {
-    "value": "Done: {{person}} can now talk to {{name}}."
-  },
-  "reach.allowMe": {
-    "value": "Let me talk to him",
-    "female": "Let me talk to her"
-  },
-  "reach.allowedMe": {
-    "value": "Done: you can now talk to {{name}}."
-  },
-  "reach.mailLossTitle": {
-    "value": "Remove mailbox access?"
-  },
-  "reach.mailLoss": {
-    "value": "{{name}} has access to the mailbox of {{owners}}. With more people talking to him, they could reach those emails through him, so that access is removed. Whoever connected the mailbox can give it again.",
-    "female": "{{name}} has access to the mailbox of {{owners}}. With more people talking to her, they could reach those emails through her, so that access is removed. Whoever connected the mailbox can give it again."
-  },
-  "reach.planTitle": {
-    "value": "Use {{owner}}'s plan?"
-  },
-  "reach.planOpen": {
-    "value": "Conversations with {{name}} will use {{owner}}'s {{plan}} plan and its limits. {{owner}} will get an email about it."
-  },
-  "reach.plansTitle": {
-    "value": "Use the plans of {{owners}}?"
   },
   "teamChecks.group": {
     "value": "What the agent didn't repeat"
@@ -23159,6 +23406,9 @@
   },
   "agentActions.memory.forgotten": {
     "value": "Removed from <b>memory</b>: {{text}}"
+  },
+  "agentActions.strategy.changed": {
+    "value": "Put <b>{{about}}'s strategy</b> in force: {{headline}}"
   },
   "agentActions.routine.created": {
     "value": "Created the routine <b>{{name}}</b> · {{schedule}}"
@@ -23531,6 +23781,81 @@
   },
   "agentActions.errors.generic": {
     "value": "Could not undo. Try again."
+  },
+  "strategyCard.changed": {
+    "value": "Strategy replaced"
+  },
+  "strategyCard.first": {
+    "value": "Strategy set"
+  },
+  "strategyCard.adjusted": {
+    "value": "Strategy adjusted"
+  },
+  "strategyCard.changedUndone": {
+    "value": "Swap undone"
+  },
+  "strategyCard.firstUndone": {
+    "value": "Strategy undone"
+  },
+  "strategyCard.left": {
+    "value": "Out, held since {{date}}"
+  },
+  "strategyCard.out": {
+    "value": "Out"
+  },
+  "strategyCard.now": {
+    "value": "In force now"
+  },
+  "strategyCard.nowSince": {
+    "value": "In force now, since {{date}}"
+  },
+  "strategyCard.until": {
+    "value": "Held until {{date}}"
+  },
+  "strategyCard.back": {
+    "value": "Back in force"
+  },
+  "strategyCard.span": {
+    "value": "{{from}} to {{to}}"
+  },
+  "strategyCard.reason": {
+    "value": "Reason: {{why}}"
+  },
+  "strategyCard.by": {
+    "value": "Decided by {{name}}"
+  },
+  "strategyCard.byYou": {
+    "value": "Decided by you"
+  },
+  "strategyCard.see": {
+    "value": "See what changes"
+  },
+  "strategyCard.details": {
+    "value": "See the details"
+  },
+  "strategyCard.close": {
+    "value": "Close"
+  },
+  "strategyCard.before": {
+    "value": "Before"
+  },
+  "strategyCard.after": {
+    "value": "Now"
+  },
+  "strategyCard.same": {
+    "value": "{{value}}, unchanged"
+  },
+  "strategyCard.wasNone": {
+    "value": "There was none"
+  },
+  "strategyCard.gone": {
+    "value": "Out"
+  },
+  "strategyCard.none": {
+    "value": "None in force now"
+  },
+  "strategyCard.redo": {
+    "value": "Redo"
   },
   "inlineProposal.group": {
     "value": "Change proposed by {{name}}"
@@ -25183,10 +25508,10 @@
     "value": "push to {{branch}} in {{repo}}"
   },
   "approval.always.done": {
-    "value": "Approved. {{name}} won't ask for this again."
+    "value": "{{name}} has permission"
   },
-  "approval.always.undoHere": {
-    "value": "To undo it, go to Tools and access, on {{name}}'s page."
+  "approval.always.repeat": {
+    "value": "Can repeat this action without asking for approval."
   },
   "approval.always.open": {
     "value": "Open"
@@ -26311,35 +26636,92 @@
   "aiCockpit.connectAccount": {
     "value": "Connect account"
   },
+  "aiCockpit.assignment.emptyHere": {
+    "value": "No accounts connected on {{computer}}."
+  },
+  "aiCockpit.assignment.connectFirst": {
+    "value": "Sign in to your account. Then choose which agents use it."
+  },
+  "aiCockpit.assignment.chooseComputer": {
+    "value": "Choose a computer"
+  },
+  "aiCockpit.assignment.missingComputer": {
+    "value": "The selected computer is no longer available. Refresh the list or choose another computer."
+  },
+  "aiCockpit.assignment.workspaceKey": {
+    "value": "API keys belong to the workspace, not to a specific computer."
+  },
+  "aiCockpit.assignment.connected": {
+    "value": "Account connected"
+  },
+  "aiCockpit.assignment.assignAccount": {
+    "value": "Assign account"
+  },
+  "aiCockpit.assignment.assignLabel": {
+    "value": "Assign {{label}} to agents"
+  },
+  "aiCockpit.assignment.assign": {
+    "value": "Assign"
+  },
+  "aiCockpit.assignment.assignOne": {
+    "value": "Which agent should use this account?"
+  },
+  "aiCockpit.assignment.assignMany": {
+    "value": "Which agents should use this account?"
+  },
+  "aiCockpit.assignment.pickAll": {
+    "value": "Select all"
+  },
+  "aiCockpit.assignment.clearAgents": {
+    "value": "Clear selection"
+  },
+  "aiCockpit.assignment.searchAgents": {
+    "value": "Search agents"
+  },
+  "aiCockpit.assignment.noMatches": {
+    "value": "No agents found. Try another name."
+  },
+  "aiCockpit.assignment.noAgentsHere": {
+    "value": "No other agents are available on this computer. You can assign this account later."
+  },
+  "aiCockpit.assignment.cannotAssign": {
+    "value": "We couldn't confirm whether agents can use this account. Check the connection and the account rules."
+  },
+  "aiCockpit.assignment.assignLater": {
+    "value": "You can also do this later. The account stays on this computer."
+  },
+  "aiCockpit.assignment.replaceChat": {
+    "value": "This account will replace the chat AI for the selected agents."
+  },
+  "aiCockpit.assignment.notNow": {
+    "value": "Not now"
+  },
+  "aiCockpit.assignment.assignLimit": {
+    "value": "You can assign this account to up to {{count}} agents at a time."
+  },
+  "aiCockpit.assignment.assignCount": {
+    "value": {
+      "one": "Assign to {{count}} agent",
+      "other": "Assign to {{count}} agents"
+    }
+  },
+  "aiCockpit.assignment.assigned": {
+    "value": {
+      "one": "Account assigned to {{count}} agent.",
+      "other": "Account assigned to {{count}} agents."
+    }
+  },
+  "aiCockpit.assignment.assignFailed": {
+    "value": "Couldn't assign this account to {{names}}. Try again."
+  },
+  "aiCockpit.assignment.usedBy": {
+    "value": "Used by {{names}}"
+  },
+  "aiCockpit.assignment.unassigned": {
+    "value": "No agents"
+  },
   "aiCockpit.advancedDialog": {
     "value": "Setup wizard"
-  },
-  "aiCockpit.aiSources.allowFreeModels": {
-    "value": "Allow free models"
-  },
-  "aiCockpit.aiSources.allowFreeModelsText": {
-    "value": "Free-tier models (OpenCode Free, :free models, and unpriced local endpoints)."
-  },
-  "aiCockpit.aiSources.allowSubscriptions": {
-    "value": "Allow connected subscriptions"
-  },
-  "aiCockpit.aiSources.allowSubscriptionsText": {
-    "value": "Plan accounts signed in on computers (Claude, Codex, Gemini, OpenCode, etc.)."
-  },
-  "aiCockpit.aiSources.blockPaidApis": {
-    "value": "Block paid APIs (subscriptions and free models only)"
-  },
-  "aiCockpit.aiSources.blockPaidApisText": {
-    "value": "Blocks calls and fallbacks to paid API keys and credit-billed reserve AI. Connected subscriptions and free or zero-cost local models remain allowed."
-  },
-  "aiCockpit.aiSources.saved": {
-    "value": "AI source policy saved"
-  },
-  "aiCockpit.aiSources.subtitle": {
-    "value": "Control which AI sources this workspace may use and block paid API charges."
-  },
-  "aiCockpit.aiSources.title": {
-    "value": "Allowed AI sources"
   },
   "aiCockpit.slotsTitle": {
     "value": "Your accounts and reserve queue"
@@ -26438,7 +26820,7 @@
     "value": "Queue end: waits for reset"
   },
   "aiCockpit.ladderEmpty": {
-    "value": "Connect an account to build your primary and reserve slots."
+    "value": "Connect your first account. You can add a backup later."
   },
   "aiCockpit.policySaved": {
     "value": "Account rules saved"
@@ -26451,171 +26833,6 @@
   },
   "aiCockpit.selectedCount": {
     "value": "{{count}} selected"
-  },
-  "aiCockpit.simulator.agentLabel": {
-    "value": "Agent"
-  },
-  "aiCockpit.simulator.contextChat": {
-    "value": "Direct chat"
-  },
-  "aiCockpit.simulator.contextHandoff": {
-    "value": "Bot→Bot handoff"
-  },
-  "aiCockpit.simulator.contextLabel": {
-    "value": "Context"
-  },
-  "aiCockpit.simulator.contextRoutine": {
-    "value": "Routine / cron"
-  },
-  "aiCockpit.simulator.outcomeBlocked": {
-    "value": "Blocked"
-  },
-  "aiCockpit.simulator.outcomeReady": {
-    "value": "Ready on primary"
-  },
-  "aiCockpit.simulator.outcomeStandIn": {
-    "value": "Stand-in would take over"
-  },
-  "aiCockpit.simulator.outcomeWaiting": {
-    "value": "Waiting"
-  },
-  "aiCockpit.simulator.reasons.account_paused": {
-    "value": "The account is paused in the queue."
-  },
-  "aiCockpit.simulator.reasons.ceiling_reached": {
-    "value": "The account reached its app usage ceiling."
-  },
-  "aiCockpit.simulator.reasons.free_models_disabled": {
-    "value": "Blocked by workspace guardrail: free models are disabled."
-  },
-  "aiCockpit.simulator.reasons.guardrail_autonomy_paused": {
-    "value": "Blocked: autonomous work is paused in workspace guardrails."
-  },
-  "aiCockpit.simulator.reasons.guardrail_paused": {
-    "value": "Blocked by an active workspace or agent pause."
-  },
-  "aiCockpit.simulator.reasons.machine_offline": {
-    "value": "The account's computer is currently offline."
-  },
-  "aiCockpit.simulator.reasons.machine_paused": {
-    "value": "The account's computer is currently paused."
-  },
-  "aiCockpit.simulator.reasons.no_ai_available": {
-    "value": "No AI source is available for this agent right now."
-  },
-  "aiCockpit.simulator.reasons.no_api_key": {
-    "value": "No valid API key found for the configured model."
-  },
-  "aiCockpit.simulator.reasons.no_computer": {
-    "value": "The agent has no computer."
-  },
-  "aiCockpit.simulator.reasons.not_logged_in": {
-    "value": "The account is not signed in on the computer."
-  },
-  "aiCockpit.simulator.reasons.paid_api_blocked": {
-    "value": "Blocked by workspace guardrail: paid APIs are blocked."
-  },
-  "aiCockpit.simulator.reasons.plan_limit": {
-    "value": "All eligible accounts have reached their plan limit."
-  },
-  "aiCockpit.simulator.reasons.primary_free_model": {
-    "value": "The configured free model is ready and would answer immediately."
-  },
-  "aiCockpit.simulator.reasons.primary_paid_api": {
-    "value": "The configured paid API key is ready and would answer immediately."
-  },
-  "aiCockpit.simulator.reasons.primary_ready": {
-    "value": "The primary account is healthy and would answer immediately."
-  },
-  "aiCockpit.simulator.reasons.stand_in_account": {
-    "value": "The primary account could not run, so the next account in the queue would take over."
-  },
-  "aiCockpit.simulator.reasons.stand_in_api": {
-    "value": "No subscription could run, so the API fallback would take over."
-  },
-  "aiCockpit.simulator.reasons.stand_in_house_ai": {
-    "value": "No account or key is available, so the reserve AI would take over."
-  },
-  "aiCockpit.simulator.reasons.subscriptions_disabled": {
-    "value": "Blocked by workspace guardrail: subscriptions are disabled."
-  },
-  "aiCockpit.simulator.resultAccount": {
-    "value": "Account / key"
-  },
-  "aiCockpit.simulator.resultComputer": {
-    "value": "Computer"
-  },
-  "aiCockpit.simulator.resultEffort": {
-    "value": "Effort"
-  },
-  "aiCockpit.simulator.resultModel": {
-    "value": "Model"
-  },
-  "aiCockpit.simulator.resultProvider": {
-    "value": "Provider"
-  },
-  "aiCockpit.simulator.run": {
-    "value": "Simulate (0 tokens)"
-  },
-  "aiCockpit.simulator.running": {
-    "value": "Simulating…"
-  },
-  "aiCockpit.simulator.sourceFreeModel": {
-    "value": "Free model"
-  },
-  "aiCockpit.simulator.sourceHouseAi": {
-    "value": "Reserve AI"
-  },
-  "aiCockpit.simulator.sourceNone": {
-    "value": "No AI"
-  },
-  "aiCockpit.simulator.sourcePaidApi": {
-    "value": "Paid API"
-  },
-  "aiCockpit.simulator.sourceSubscription": {
-    "value": "Subscription"
-  },
-  "aiCockpit.simulator.status.available_backup": {
-    "value": "Backup ready"
-  },
-  "aiCockpit.simulator.status.selected": {
-    "value": "Selected"
-  },
-  "aiCockpit.simulator.status.skipped_blocked_paid_api": {
-    "value": "Blocked (paid API)"
-  },
-  "aiCockpit.simulator.status.skipped_ceiling": {
-    "value": "Skipped (ceiling)"
-  },
-  "aiCockpit.simulator.status.skipped_limited": {
-    "value": "Skipped (limit)"
-  },
-  "aiCockpit.simulator.status.skipped_offline": {
-    "value": "Skipped (offline)"
-  },
-  "aiCockpit.simulator.status.skipped_paused": {
-    "value": "Skipped (paused)"
-  },
-  "aiCockpit.simulator.status.skipped_policy": {
-    "value": "Skipped (policy)"
-  },
-  "aiCockpit.simulator.stepsEmpty": {
-    "value": "No slots evaluated."
-  },
-  "aiCockpit.simulator.stepsTitle": {
-    "value": "Evaluated order"
-  },
-  "aiCockpit.simulator.subtitle": {
-    "value": "Preview which account, model, and fallback would run right now for any agent, without spending tokens."
-  },
-  "aiCockpit.simulator.title": {
-    "value": "Simulate reserve queue"
-  },
-  "aiCockpit.simulator.usageCeiling": {
-    "value": "{{used}}% used · {{ceiling}}% ceiling"
-  },
-  "aiCockpit.simulator.usageOnly": {
-    "value": "{{used}}% used"
   },
   "aiCockpit.batchApply": {
     "value": "Apply to {{count}}"
@@ -26701,6 +26918,198 @@
   "aiCockpit.openCockpit": {
     "value": "Open surgical cockpit"
   },
+  "aiCockpit.aiSources.title": {
+    "value": "Allowed AI sources"
+  },
+  "aiCockpit.aiSources.subtitle": {
+    "value": "Control which AI sources this workspace may use and block paid API charges."
+  },
+  "aiCockpit.aiSources.blockPaidApis": {
+    "value": "Block paid APIs (subscriptions and free models only)"
+  },
+  "aiCockpit.aiSources.blockPaidApisText": {
+    "value": "Blocks calls and fallbacks to paid API keys and credit-billed reserve AI. Connected subscriptions and free or zero-cost local models remain allowed."
+  },
+  "aiCockpit.aiSources.allowSubscriptions": {
+    "value": "Allow connected subscriptions"
+  },
+  "aiCockpit.aiSources.allowSubscriptionsText": {
+    "value": "Plan accounts signed in on computers (Claude, Codex, Gemini, OpenCode, etc.)."
+  },
+  "aiCockpit.aiSources.allowFreeModels": {
+    "value": "Allow free models"
+  },
+  "aiCockpit.aiSources.allowFreeModelsText": {
+    "value": "Free-tier models (OpenCode Free, :free models, and unpriced local endpoints)."
+  },
+  "aiCockpit.aiSources.saved": {
+    "value": "AI source policy saved"
+  },
+  "aiCockpit.simulator.title": {
+    "value": "Simulate reserve queue"
+  },
+  "aiCockpit.simulator.subtitle": {
+    "value": "Preview which account, model, and fallback would run right now for any agent, without spending tokens."
+  },
+  "aiCockpit.simulator.agentLabel": {
+    "value": "Agent"
+  },
+  "aiCockpit.simulator.contextLabel": {
+    "value": "Context"
+  },
+  "aiCockpit.simulator.contextChat": {
+    "value": "Direct chat"
+  },
+  "aiCockpit.simulator.contextRoutine": {
+    "value": "Routine / cron"
+  },
+  "aiCockpit.simulator.contextHandoff": {
+    "value": "Bot→Bot handoff"
+  },
+  "aiCockpit.simulator.run": {
+    "value": "Simulate (0 tokens)"
+  },
+  "aiCockpit.simulator.running": {
+    "value": "Simulating…"
+  },
+  "aiCockpit.simulator.outcomeReady": {
+    "value": "Ready on primary"
+  },
+  "aiCockpit.simulator.outcomeStandIn": {
+    "value": "Stand-in would take over"
+  },
+  "aiCockpit.simulator.outcomeWaiting": {
+    "value": "Waiting"
+  },
+  "aiCockpit.simulator.outcomeBlocked": {
+    "value": "Blocked"
+  },
+  "aiCockpit.simulator.sourceSubscription": {
+    "value": "Subscription"
+  },
+  "aiCockpit.simulator.sourceFreeModel": {
+    "value": "Free model"
+  },
+  "aiCockpit.simulator.sourcePaidApi": {
+    "value": "Paid API"
+  },
+  "aiCockpit.simulator.sourceHouseAi": {
+    "value": "Reserve AI"
+  },
+  "aiCockpit.simulator.sourceNone": {
+    "value": "No AI"
+  },
+  "aiCockpit.simulator.resultAccount": {
+    "value": "Account / key"
+  },
+  "aiCockpit.simulator.resultProvider": {
+    "value": "Provider"
+  },
+  "aiCockpit.simulator.resultModel": {
+    "value": "Model"
+  },
+  "aiCockpit.simulator.resultEffort": {
+    "value": "Effort"
+  },
+  "aiCockpit.simulator.resultComputer": {
+    "value": "Computer"
+  },
+  "aiCockpit.simulator.stepsTitle": {
+    "value": "Evaluated order"
+  },
+  "aiCockpit.simulator.stepsEmpty": {
+    "value": "No slots evaluated."
+  },
+  "aiCockpit.simulator.usageCeiling": {
+    "value": "{{used}}% used · {{ceiling}}% ceiling"
+  },
+  "aiCockpit.simulator.usageOnly": {
+    "value": "{{used}}% used"
+  },
+  "aiCockpit.simulator.status.selected": {
+    "value": "Selected"
+  },
+  "aiCockpit.simulator.status.skipped_ceiling": {
+    "value": "Skipped (ceiling)"
+  },
+  "aiCockpit.simulator.status.skipped_limited": {
+    "value": "Skipped (limit)"
+  },
+  "aiCockpit.simulator.status.skipped_paused": {
+    "value": "Skipped (paused)"
+  },
+  "aiCockpit.simulator.status.skipped_offline": {
+    "value": "Skipped (offline)"
+  },
+  "aiCockpit.simulator.status.skipped_blocked_paid_api": {
+    "value": "Blocked (paid API)"
+  },
+  "aiCockpit.simulator.status.skipped_policy": {
+    "value": "Skipped (policy)"
+  },
+  "aiCockpit.simulator.status.available_backup": {
+    "value": "Backup ready"
+  },
+  "aiCockpit.simulator.reasons.primary_ready": {
+    "value": "The primary account is healthy and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.primary_free_model": {
+    "value": "The configured free model is ready and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.primary_paid_api": {
+    "value": "The configured paid API key is ready and would answer immediately."
+  },
+  "aiCockpit.simulator.reasons.stand_in_account": {
+    "value": "The primary account could not run, so the next account in the queue would take over."
+  },
+  "aiCockpit.simulator.reasons.stand_in_api": {
+    "value": "No subscription could run, so the API fallback would take over."
+  },
+  "aiCockpit.simulator.reasons.stand_in_house_ai": {
+    "value": "No account or key is available, so the reserve AI would take over."
+  },
+  "aiCockpit.simulator.reasons.paid_api_blocked": {
+    "value": "Blocked by workspace guardrail: paid APIs are blocked."
+  },
+  "aiCockpit.simulator.reasons.subscriptions_disabled": {
+    "value": "Blocked by workspace guardrail: subscriptions are disabled."
+  },
+  "aiCockpit.simulator.reasons.free_models_disabled": {
+    "value": "Blocked by workspace guardrail: free models are disabled."
+  },
+  "aiCockpit.simulator.reasons.guardrail_paused": {
+    "value": "Blocked by an active workspace or agent pause."
+  },
+  "aiCockpit.simulator.reasons.guardrail_autonomy_paused": {
+    "value": "Blocked: autonomous work is paused in workspace guardrails."
+  },
+  "aiCockpit.simulator.reasons.no_api_key": {
+    "value": "No valid API key found for the configured model."
+  },
+  "aiCockpit.simulator.reasons.plan_limit": {
+    "value": "All eligible accounts have reached their plan limit."
+  },
+  "aiCockpit.simulator.reasons.ceiling_reached": {
+    "value": "The account reached its app usage ceiling."
+  },
+  "aiCockpit.simulator.reasons.machine_offline": {
+    "value": "The account's computer is currently offline."
+  },
+  "aiCockpit.simulator.reasons.machine_paused": {
+    "value": "The account's computer is currently paused."
+  },
+  "aiCockpit.simulator.reasons.account_paused": {
+    "value": "The account is paused in the queue."
+  },
+  "aiCockpit.simulator.reasons.no_computer": {
+    "value": "The agent has no computer."
+  },
+  "aiCockpit.simulator.reasons.not_logged_in": {
+    "value": "The account is not signed in on the computer."
+  },
+  "aiCockpit.simulator.reasons.no_ai_available": {
+    "value": "No AI source is available for this agent right now."
+  },
   "agentPage.work.sentenceMember": {
     "value": "Thinks with <brain/><end>.</end>"
   },
@@ -26759,12 +27168,6 @@
   },
   "agentPage.work.saved.brainMoved": {
     "value": "{{name}} now works on {{computer}} and thinks with {{brain}}."
-  },
-  "agentPage.work.saved.brainOwner": {
-    "value": "{{name}} now thinks with {{brain}} and answers only {{owner}}."
-  },
-  "agentPage.work.saved.brainMovedOwner": {
-    "value": "{{name}} now works on {{computer}}, thinks with {{brain}} and answers only {{owner}}."
   },
   "agentPage.work.saved.account": {
     "value": "{{name}} now uses the {{account}} account."
@@ -26976,9 +27379,6 @@
   "agentPage.work.brain.advanced.title": {
     "value": "Advanced settings"
   },
-  "agentPage.work.brain.advanced.answers": {
-    "value": "Who it answers"
-  },
   "agentPage.work.brain.advanced.defaults": {
     "value": "Back to defaults"
   },
@@ -26989,16 +27389,16 @@
     "value": "Effort and context window"
   },
   "agentPage.work.brain.advanced.contents.auto": {
-    "value": "Context window and who it answers"
+    "value": "Context window"
   },
   "agentPage.work.brain.advanced.contents.fixed": {
-    "value": "Effort, context window and who it answers"
+    "value": "Effort and context window"
   },
   "agentPage.work.brain.advanced.contents.autoSpeed": {
-    "value": "Speed, context window and who it answers"
+    "value": "Speed and context window"
   },
   "agentPage.work.brain.advanced.contents.fixedSpeed": {
-    "value": "Effort, speed, context window and who it answers"
+    "value": "Effort, speed and context window"
   },
   "agentPage.work.brain.advanced.allDefault": {
     "value": "All defaults"
@@ -27011,9 +27411,6 @@
   },
   "agentPage.work.brain.advanced.context": {
     "value": "Context: {{size}}"
-  },
-  "agentPage.work.brain.advanced.sharing": {
-    "value": "Answers other people"
   },
   "agentPage.work.brain.copy.row": {
     "value": "Use on other agents"
@@ -27445,6 +27842,9 @@
   "agentPage.work.computer.online": {
     "value": "On"
   },
+  "agentPage.work.computer.paused": {
+    "value": "Paused right now"
+  },
   "agentPage.work.computer.offline": {
     "value": "Offline right now"
   },
@@ -27655,9 +28055,6 @@
   "agentPage.fields.owner": {
     "value": "Owner"
   },
-  "agentPage.fields.audience": {
-    "value": "Who can talk"
-  },
   "agentPage.fields.editors": {
     "value": "Who can edit"
   },
@@ -27752,13 +28149,13 @@
     "value": "You see how {{name}} works. Who edits: {{owner}} (owner) and the people who run this space."
   },
   "agentPage.readOnly.owner": {
-    "value": "You own {{name}}: you change the instructions, role, skills, look, who can talk or edit, the channels and the computer. The rest, only admins."
+    "value": "You own {{name}}: you change the instructions, role, skills, look, who can edit, the channels and the computer. The rest, only admins."
   },
   "agentPage.readOnly.ownerKeeper": {
-    "value": "You own {{name}}: you change the instructions, role, skills, look, who can talk or edit, the group conversations and the computer. The rest, only {{keeper}}."
+    "value": "You own {{name}}: you change the instructions, role, skills, look, who can edit, the group conversations and the computer. The rest, only {{keeper}}."
   },
   "agentPage.readOnly.ownerPersonal": {
-    "value": "You own {{name}}: you change the instructions, role, skills, look, who can talk or edit, the group conversations and the computer. The rest, only the people who run this space."
+    "value": "You own {{name}}: you change the instructions, role, skills, look, who can edit, the group conversations and the computer. The rest, only the people who run this space."
   },
   "agentPage.readOnly.ownerAccess": {
     "value": "Only admins give or take away access and repositories."
@@ -28460,9 +28857,6 @@
   },
   "agentPage.settings.owner": {
     "value": "Owner"
-  },
-  "agentPage.settings.audience": {
-    "value": "Who can talk"
   },
   "agentPage.settings.editors": {
     "value": "Who can edit"
@@ -29223,57 +29617,6 @@
       "one": "Join {{count}} channel",
       "other": "Join {{count}} channels"
     }
-  },
-  "agentSetup.who.todo": {
-    "value": "Talk to everyone at {{org}}"
-  },
-  "agentSetup.who.todoPersonal": {
-    "value": "Talk to everyone here"
-  },
-  "agentSetup.who.todoDesc": {
-    "value": "Anyone can call me."
-  },
-  "agentSetup.who.todoPlan": {
-    "value": "Talk only to you"
-  },
-  "agentSetup.who.todoPlanDesc": {
-    "value": "Your plan is personal."
-  },
-  "agentSetup.who.doneEveryone": {
-    "value": "I talk to everyone at {{org}}"
-  },
-  "agentSetup.who.doneEveryonePersonal": {
-    "value": "I talk to everyone here"
-  },
-  "agentSetup.who.doneYou": {
-    "value": "I talk only to you"
-  },
-  "agentSetup.who.doneOwner": {
-    "value": "I talk only to {{name}}"
-  },
-  "agentSetup.who.donePeople": {
-    "value": "I talk to the people you picked"
-  },
-  "agentSetup.who.title": {
-    "value": "Who talks to {{name}}"
-  },
-  "agentSetup.who.people": {
-    "value": "People and roles"
-  },
-  "agentSetup.who.add": {
-    "value": "Choose people"
-  },
-  "agentSetup.who.addMore": {
-    "value": "Add someone else"
-  },
-  "agentSetup.who.you": {
-    "value": "you"
-  },
-  "agentSetup.who.youCap": {
-    "value": "You"
-  },
-  "agentSetup.who.ownerHelp": {
-    "value": "Gets its approval requests and alerts."
   },
   "agentSetup.how.todo": {
     "value": "See how I work"
@@ -30139,10 +30482,6 @@
   "newAgent.plansHelp": {
     "value": "Claude Code or Codex with the subscription of whoever connected the computer. No key needed."
   },
-  "newAgent.planOnlyOwner": {
-    "value": "On a plan, {{name}} starts answering only {{owner}}. On {{name}}'s page, {{owner}} can choose whether he answers other people.",
-    "female": "On a plan, {{name}} starts answering only {{owner}}. On {{name}}'s page, {{owner}} can choose whether she answers other people."
-  },
   "newAgent.partly": {
     "value": "{{name}} is ready, but part of what you chose wasn't saved. {{reason}}"
   },
@@ -30800,12 +31139,6 @@
   "members.column.find": {
     "value": "Find people and agents"
   },
-  "members.agentsOnlyYou": {
-    "value": "Your agents answer only you."
-  },
-  "members.agentsOnlyYouHint": {
-    "value": "On a plan, you can let each one answer other people on its page."
-  },
   "members.filters": {
     "value": "Filter people"
   },
@@ -31021,6 +31354,9 @@
   },
   "members.dialog.title": {
     "value": "Invite to {{org}}"
+  },
+  "members.dialog.localOnly": {
+    "value": "This address only works on this computer. Turn on remote access to invite people."
   },
   "members.dialog.titlePersonal": {
     "value": "Invite someone to your workspace"
@@ -31576,7 +31912,7 @@
     "value": "Agents"
   },
   "invites.agentsHint": {
-    "value": "Who the person works with. They sit at the top of their list. A restricted agent starts answering them."
+    "value": "Who the person works with. They sit at the top of their list."
   },
   "invites.addChannel": {
     "value": "Add a channel…"
@@ -31620,35 +31956,8 @@
   "invites.agent.byRole": {
     "value": "Through the {{role}} role"
   },
-  "invites.agent.opens": {
-    "value": "Restricted · you let them in"
-  },
-  "invites.agent.locked": {
-    "value": "Restricted · only {{name}} lets people in"
-  },
-  "invites.agent.lockedNoOwner": {
-    "value": "Restricted · only admins let people in"
-  },
-  "invites.agent.mailbox": {
-    "value": "Reads {{names}}'s email"
-  },
-  "invites.agent.mailboxHint": {
-    "value": "Opening it to more people takes that access away. Decide on the agent's page."
-  },
-  "invites.agent.plan": {
-    "value": "Only answers {{name}}"
-  },
-  "invites.agent.planMine": {
-    "value": "Only answers you"
-  },
   "invites.agent.rightHand": {
     "value": "Everyone has {{name}}"
-  },
-  "invites.opens": {
-    "value": {
-      "one": "{{names}} starts answering whoever joins through this invitation.",
-      "other": "{{names}} start answering whoever joins through this invitation."
-    }
   },
   "invites.noTalk": {
     "value": "With this role, the person doesn't talk to agents."
@@ -35958,10 +36267,6 @@
   "routines.usage.cost": {
     "value": "{{cost}} on the API"
   },
-  "routines.reachWarning.blocked": {
-    "value": "This routine won't be able to call <b>{{name}}</b>: only the people who look after him can. The rest of the routine runs as usual.",
-    "female": "This routine won't be able to call <b>{{name}}</b>: only the people who look after her can. The rest of the routine runs as usual."
-  },
   "routines.report.always": {
     "value": "Every time"
   },
@@ -37877,37 +38182,6 @@
   "jev.consent.unavailable": {
     "value": "This isn't available here."
   },
-  "audience.section": {
-    "value": "Who can talk"
-  },
-  "audience.title": {
-    "value": "Who can talk to {{name}}"
-  },
-  "audience.notListed": {
-    "value": "People not on the list get no reply."
-  },
-  "audience.agentsToo": {
-    "value": "This covers agents too."
-  },
-  "audience.peopleOnly": {
-    "value": "This covers people only."
-  },
-  "audience.consultable": {
-    "value": "Other agents can consult {{name}}"
-  },
-  "audience.consultableHint": {
-    "value": "For people not on the list, he answers only the agent that asked, never them directly. Sensitive actions still need approval from the people who look after him.",
-    "female": "For people not on the list, she answers only the agent that asked, never them directly. Sensitive actions still need approval from the people who look after her."
-  },
-  "audience.agents.consulted": {
-    "value": "This covers people only. Other agents can still consult {{name}} for anyone not on the list."
-  },
-  "audience.agents.blocked": {
-    "value": "This covers agents too. No other agent can reach {{name}} for anyone not on the list."
-  },
-  "audience.agents.plan": {
-    "value": "This covers agents too. {{name}} uses its owner's AI plan, which serves only its owner, so no other agent can reach {{name}} for anyone not on the list."
-  },
   "audience.mode.everyone": {
     "value": "Everyone in the workspace"
   },
@@ -37917,38 +38191,11 @@
   "audience.mode.owner": {
     "value": "Only the owner"
   },
-  "audience.mode.everyonePersonal": {
-    "value": "Everyone here"
-  },
-  "audience.mode.peoplePersonal": {
-    "value": "Only some people"
-  },
-  "audience.modeText.everyone": {
-    "value": "Anyone in the workspace can call {{name}}."
-  },
-  "audience.modeText.people": {
-    "value": "Pick the people and roles that can talk to {{name}}."
-  },
-  "audience.modeText.owner": {
-    "value": "Only {{owner}} talks to {{name}}. Lists show {{name}} only to {{owner}}, admins and whoever can edit."
-  },
-  "audience.modeText.noOwner": {
-    "value": "Set an owner to use this option."
-  },
-  "audience.modeText.everyonePersonal": {
-    "value": "Anyone here can call {{name}}."
-  },
-  "audience.modeText.peoplePersonal": {
-    "value": "Pick the people who can talk to {{name}}."
-  },
   "audience.people": {
     "value": "People"
   },
   "audience.roles": {
     "value": "Roles"
-  },
-  "audience.rolesHint": {
-    "value": "Anyone with the role can talk, including whoever gets it later."
   },
   "audience.roleMembers": {
     "value": {
@@ -37980,33 +38227,6 @@
   "audience.noMatchPeople": {
     "value": "Nobody with that name."
   },
-  "audience.pickSomeone": {
-    "value": "Pick at least one person or role."
-  },
-  "audience.chip.owner": {
-    "value": "Personal"
-  },
-  "audience.chip.people": {
-    "value": "Restricted"
-  },
-  "audience.chip.ownerPersonal": {
-    "value": "Only you"
-  },
-  "audience.summary.everyone": {
-    "value": "Everyone in the workspace"
-  },
-  "audience.summary.everyonePersonal": {
-    "value": "Everyone here"
-  },
-  "audience.summary.owner": {
-    "value": "Only {{name}}"
-  },
-  "audience.summary.nobody": {
-    "value": "No one for now"
-  },
-  "audience.summary.someone": {
-    "value": "Some people"
-  },
   "audience.summary.people": {
     "value": "{{names}}"
   },
@@ -38018,15 +38238,6 @@
       "one": "{{names}} and {{count}} more person",
       "other": "{{names}} and {{count}} more people"
     }
-  },
-  "audience.notice.only": {
-    "value": "{{name}} only replies to {{names}}."
-  },
-  "audience.notice.some": {
-    "value": "{{name}} only replies to some people."
-  },
-  "audience.notice.nobody": {
-    "value": "{{name}} isn't replying to anyone right now."
   },
   "editors.section": {
     "value": "Who can edit"
@@ -38972,6 +39183,9 @@
   },
   "brain.offline": {
     "value": "{{computer}} is offline right now."
+  },
+  "brain.paused": {
+    "value": "{{computer}} is paused right now."
   },
   "brain.modelLabel": {
     "value": "Model"
@@ -44917,6 +45131,9 @@
   "toolNames.label.image_search": {
     "value": "Search for pictures"
   },
+  "toolNames.label.people_search": {
+    "value": "Search for companies and people"
+  },
   "toolNames.label.create_routine": {
     "value": "Create routine"
   },
@@ -48191,6 +48408,9 @@
   "errors.machine.paused": {
     "value": "{{name}} is paused: nothing new starts on it until it's resumed."
   },
+  "errors.machine.thisComputer": {
+    "value": "This computer"
+  },
   "errors.machine.timeout": {
     "value": "The computer didn't answer in time. Try again."
   },
@@ -48303,7 +48523,7 @@
     "value": "Only the agent's owner or an admin can do this."
   },
   "errors.agent.detailsHidden": {
-    "value": "Only who talks to {{agentName}} sees how it works."
+    "value": "Only who looks after {{agentName}} sees how it works."
   },
   "errors.agent.brainNotAllowed": {
     "value": "Only an admin or the agent's owner chooses its AI."
@@ -50665,6 +50885,9 @@
   "computers.agents.pick": {
     "value": "{{name}}'s computer"
   },
+  "computers.agents.all": {
+    "value": "Apply to all"
+  },
   "computers.agents.state.online": {
     "value": "online"
   },
@@ -50676,6 +50899,15 @@
   },
   "computers.agents.saved": {
     "value": "{{name}} now uses {{computer}}."
+  },
+  "computers.agents.savedAll": {
+    "value": {
+      "one": "1 agent now uses {{computer}}.",
+      "other": "{{count}} agents now use {{computer}}."
+    }
+  },
+  "computers.agents.allAlready": {
+    "value": "All agents already use {{computer}}."
   },
   "computers.about": {
     "value": "About this computer"
@@ -51622,11 +51854,11 @@
   "audit.filter.all": {
     "value": "All"
   },
-  "audit.filter.problems": {
-    "value": "Refused and failed"
-  },
   "audit.filter.settings": {
     "value": "Settings changes"
+  },
+  "audit.filter.problems": {
+    "value": "Refused and failed"
   },
   "audit.filter.waiting": {
     "value": "Waiting"
@@ -51681,9 +51913,6 @@
   },
   "audit.outcome.refusedByPerson": {
     "value": "Refused"
-  },
-  "audit.panel.after": {
-    "value": "After"
   },
   "audit.outcome.expired": {
     "value": "Expired"
@@ -52057,12 +52286,6 @@
   "audit.panel.asked": {
     "value": "Asked by"
   },
-  "audit.panel.before": {
-    "value": "Before"
-  },
-  "audit.panel.changes": {
-    "value": "What changed"
-  },
   "audit.panel.nobody": {
     "value": "Nobody: the agent did it on its own"
   },
@@ -52114,11 +52337,20 @@
   "audit.panel.sent": {
     "value": "What was sent"
   },
-  "audit.panel.details": {
-    "value": "Details"
+  "audit.panel.changes": {
+    "value": "What changed"
+  },
+  "audit.panel.before": {
+    "value": "Before"
+  },
+  "audit.panel.after": {
+    "value": "After"
   },
   "audit.panel.emptyValue": {
     "value": "Empty"
+  },
+  "audit.panel.details": {
+    "value": "Details"
   },
   "audit.panel.hidden": {
     "value": "hidden"
@@ -52416,6 +52648,138 @@
   },
   "personalMode.invite.workLocked": {
     "value": "Only whoever manages this workspace can switch it to a team's."
+  },
+  "runUsage.tab": {
+    "value": "By run"
+  },
+  "runUsage.title": {
+    "value": "Usage by run"
+  },
+  "runUsage.about": {
+    "value": "Each piece of work an agent did, with its tokens by kind: new input, output, read from the cache and written to the cache. Usage caps count only new input and output."
+  },
+  "runUsage.sub": {
+    "value": "Runs: {{runs}} · Tokens: {{tokens}}"
+  },
+  "runUsage.export": {
+    "value": "Export CSV"
+  },
+  "runUsage.periodLabel": {
+    "value": "Period"
+  },
+  "runUsage.period.today": {
+    "value": "Today"
+  },
+  "runUsage.period.last7": {
+    "value": "Last 7 days"
+  },
+  "runUsage.period.month": {
+    "value": "This month"
+  },
+  "runUsage.period.lastMonth": {
+    "value": "Last month"
+  },
+  "runUsage.agentLabel": {
+    "value": "Agent"
+  },
+  "runUsage.agentAll": {
+    "value": "Agent: all"
+  },
+  "runUsage.groupLabel": {
+    "value": "Group by"
+  },
+  "runUsage.group.run": {
+    "value": "Run"
+  },
+  "runUsage.group.task": {
+    "value": "Task"
+  },
+  "runUsage.group.agent": {
+    "value": "Agent"
+  },
+  "runUsage.columns.when": {
+    "value": "When"
+  },
+  "runUsage.columns.runs": {
+    "value": "Runs"
+  },
+  "runUsage.columns.input": {
+    "value": "New input"
+  },
+  "runUsage.columns.output": {
+    "value": "Output"
+  },
+  "runUsage.columns.cacheRead": {
+    "value": "Cache read"
+  },
+  "runUsage.columns.cacheWrite": {
+    "value": "Cache written"
+  },
+  "runUsage.columns.total": {
+    "value": "Total"
+  },
+  "runUsage.columns.cost": {
+    "value": "Cost"
+  },
+  "runUsage.place.dm": {
+    "value": "Direct message"
+  },
+  "runUsage.place.hidden": {
+    "value": "A conversation you don't see"
+  },
+  "runUsage.place.noTask": {
+    "value": "No task"
+  },
+  "runUsage.agents": {
+    "value": "Agents: {{n}}"
+  },
+  "runUsage.handoffs": {
+    "value": {
+      "one": "{{count}} handoff",
+      "other": "{{count}} handoffs"
+    }
+  },
+  "runUsage.handoffFrom": {
+    "value": "Handoff from {{agent}}"
+  },
+  "runUsage.truncated": {
+    "value": "Showing the newest {{n}} runs. Pick a shorter period or one agent to see the rest."
+  },
+  "runUsage.emptyTitle": {
+    "value": "No runs in this period"
+  },
+  "runUsage.empty": {
+    "value": "When an agent works, each run shows here with its tokens."
+  },
+  "runUsage.steps.title": {
+    "value": "Run"
+  },
+  "runUsage.steps.calls": {
+    "value": "Model calls: {{n}}"
+  },
+  "runUsage.steps.noCalls": {
+    "value": "No model call with tokens."
+  },
+  "runUsage.steps.tools": {
+    "value": "Tools: {{n}}"
+  },
+  "runUsage.steps.noTools": {
+    "value": "No tool called."
+  },
+  "runUsage.steps.tool": {
+    "value": "Tool"
+  },
+  "runUsage.steps.toolCalls": {
+    "value": "Calls"
+  },
+  "runUsage.steps.images": {
+    "value": "Images"
+  },
+  "runUsage.steps.resultChars": {
+    "value": "Characters back"
+  },
+  "runUsage.steps.errors": {
+    "value": "Failed: {{n}}"
   },
   "peopleUsage.tabs.summary": {
     "value": "Summary"
@@ -52822,6 +53186,39 @@
   "usageViews.whose": {
     "value": "{{name}}'s"
   },
+  "usageViews.breakdown.title": {
+    "value": "Cost breakdown"
+  },
+  "usageViews.breakdown.subtitle": {
+    "value": "Monthly usage split across subscriptions, actual spend, and free models"
+  },
+  "usageViews.breakdown.apiEquivalent": {
+    "value": "API-equivalent cost"
+  },
+  "usageViews.breakdown.apiEquivalentSub": {
+    "value": "Estimated subscription reference"
+  },
+  "usageViews.breakdown.apiEquivalentHint": {
+    "value": "Reference value of what subscription usage would cost at API rates. Not billed separately."
+  },
+  "usageViews.breakdown.subscriptions": {
+    "value": "Subscription usage"
+  },
+  "usageViews.breakdown.paidActual": {
+    "value": "Actual paid spend"
+  },
+  "usageViews.breakdown.paidSplit": {
+    "value": "Own API {{api}} · Credits/Wallet {{credits}}"
+  },
+  "usageViews.breakdown.platform": {
+    "value": "Platform {{amount}}"
+  },
+  "usageViews.breakdown.freeModels": {
+    "value": "Free models"
+  },
+  "usageViews.breakdown.freeZeroCost": {
+    "value": "Cost {{amount}}"
+  },
   "usageViews.cache.title": {
     "value": "Prompt cache"
   },
@@ -52959,39 +53356,6 @@
   },
   "usageViews.apiPriceHint": {
     "value": "When agents use plans, nobody pays by use. This amount is what the same use would cost through the API."
-  },
-  "usageViews.breakdown.apiEquivalent": {
-    "value": "API-equivalent cost"
-  },
-  "usageViews.breakdown.apiEquivalentHint": {
-    "value": "Reference value of what subscription usage would cost at API rates. Not billed separately."
-  },
-  "usageViews.breakdown.apiEquivalentSub": {
-    "value": "Estimated subscription reference"
-  },
-  "usageViews.breakdown.freeModels": {
-    "value": "Free models"
-  },
-  "usageViews.breakdown.freeZeroCost": {
-    "value": "Cost {{amount}}"
-  },
-  "usageViews.breakdown.paidActual": {
-    "value": "Actual paid spend"
-  },
-  "usageViews.breakdown.paidSplit": {
-    "value": "Own API {{api}} · Credits/Wallet {{credits}}"
-  },
-  "usageViews.breakdown.platform": {
-    "value": "Platform {{amount}}"
-  },
-  "usageViews.breakdown.subscriptions": {
-    "value": "Subscription usage"
-  },
-  "usageViews.breakdown.subtitle": {
-    "value": "Monthly usage split across subscriptions, actual spend, and free models"
-  },
-  "usageViews.breakdown.title": {
-    "value": "Cost breakdown"
   },
   "usageViews.moreAgents": {
     "value": {
@@ -53179,6 +53543,18 @@
   "builtinTools.save_how_to.description": {
     "value": "Saves how it did something that took figuring out, to reuse next time."
   },
+  "builtinTools.set_strategy.label": {
+    "value": "Change the strategy"
+  },
+  "builtinTools.set_strategy.description": {
+    "value": "Puts the strategy a person decided in force and keeps the one before in its history."
+  },
+  "builtinTools.show_strategy.label": {
+    "value": "See the strategy"
+  },
+  "builtinTools.show_strategy.description": {
+    "value": "Shows the strategy in force and the ones before it."
+  },
   "builtinTools.update_memory.label": {
     "value": "Update memory"
   },
@@ -53208,6 +53584,12 @@
   },
   "builtinTools.list_artifacts.description": {
     "value": "Lists the Drive files it can see."
+  },
+  "builtinTools.trace_change.label": {
+    "value": "Trace a change"
+  },
+  "builtinTools.trace_change.description": {
+    "value": "Finds where an old price or time is still used: files, schedules and what was already sent."
   },
   "builtinTools.share_artifact.label": {
     "value": "Share file"
@@ -57148,6 +57530,18 @@
   },
   "mediaGen.viewerEdit": {
     "value": "Edit"
+  },
+  "mediaGen.editRequest": {
+    "value": "Describe your edit…"
+  },
+  "mediaGen.cropDownload": {
+    "value": "Download crop"
+  },
+  "mediaGen.cropPosition": {
+    "value": "Crop position"
+  },
+  "mediaGen.cropFailed": {
+    "value": "Couldn’t crop this image. Try again."
   },
   "mediaGen.viewerToVideo": {
     "value": "Make a video"
@@ -61307,6 +61701,42 @@
   "portalHome.noMatch": {
     "value": "Nothing found for “{{query}}”"
   },
+  "decisionsPage.quick.enter": {
+    "value": "I have 90 seconds"
+  },
+  "decisionsPage.quick.title": {
+    "value": "Quick decisions"
+  },
+  "decisionsPage.quick.time": {
+    "value": "How much time do you have?"
+  },
+  "decisionsPage.quick.meeting": {
+    "value": "Your meeting starts at {{time}}."
+  },
+  "decisionsPage.quick.selection": {
+    "value": "Picked {{total}} of {{waiting}} · Agents involved: {{agents}}"
+  },
+  "decisionsPage.quick.estimate": {
+    "value": "About {{time}}"
+  },
+  "decisionsPage.quick.none": {
+    "value": "These decisions need more time. Try a longer round."
+  },
+  "decisionsPage.quick.skip": {
+    "value": "Decide later"
+  },
+  "decisionsPage.quick.back": {
+    "value": "Revisit skipped item"
+  },
+  "decisionsPage.quick.stop": {
+    "value": "Stop here"
+  },
+  "decisionsPage.quick.summary": {
+    "value": "Decisions made: {{done}} · Left for later: {{left}}"
+  },
+  "decisionsPage.quick.kept": {
+    "value": "Anything you didn’t decide stays on your list."
+  },
   "decisionsPage.filters": {
     "value": "Show"
   },
@@ -61363,6 +61793,66 @@
   },
   "decisionsPage.act.portal": {
     "value": "Send to the portal"
+  },
+  "decisionsPage.routineAlert.inRoutine": {
+    "value": "in {{routine}}"
+  },
+  "decisionsPage.routineAlert.replyTo": {
+    "value": "Reply to {{name}}"
+  },
+  "decisionsPage.routineAlert.replyAgain": {
+    "value": "Reply again"
+  },
+  "decisionsPage.routineAlert.replyHint": {
+    "value": "Sent to your DM with {{name}} with this alert's context."
+  },
+  "decisionsPage.routineAlert.replyPlaceholder": {
+    "value": "Write your reply to {{name}}…"
+  },
+  "decisionsPage.routineAlert.youReplied": {
+    "value": "You replied:"
+  },
+  "decisionsPage.routineAlert.openTarget": {
+    "value": "Open pending item"
+  },
+  "decisionsPage.routineAlert.openLink": {
+    "value": "Open link"
+  },
+  "decisionsPage.routineAlert.openRun": {
+    "value": "View run"
+  },
+  "decisionsPage.routineAlert.viewRoutine": {
+    "value": "View routine"
+  },
+  "decisionsPage.routineAlert.more": {
+    "value": "More options"
+  },
+  "decisionsPage.routineAlert.adjust": {
+    "value": "Adjust"
+  },
+  "decisionsPage.routineAlert.confirm": {
+    "value": "Confirm"
+  },
+  "decisionsPage.routineAlert.sendDraft": {
+    "value": "Send reply"
+  },
+  "decisionsPage.routineAlert.applyChange": {
+    "value": "Apply change"
+  },
+  "decisionsPage.routineAlert.draft": {
+    "value": "Draft"
+  },
+  "decisionsPage.routineAlert.current": {
+    "value": "Current"
+  },
+  "decisionsPage.routineAlert.proposed": {
+    "value": "Proposed"
+  },
+  "decisionsPage.routineAlert.recommended": {
+    "value": "Recommended"
+  },
+  "decisionsPage.routineAlert.alertRefLabel": {
+    "value": "Reply to alert from {{routine}}: {{title}}"
   },
   "decisionsPage.changes.title": {
     "value": "Clients' change requests"
@@ -61550,9 +62040,6 @@
   "usageCaps.subtitle": {
     "value": "Daily and monthly caps in USD or tokens, reset on UTC day or month"
   },
-  "usageCaps.thresholdReached": {
-    "value": "{{percent}}% reached"
-  },
   "usageCaps.agentTitle": {
     "value": "Agent usage caps"
   },
@@ -61622,26 +62109,29 @@
   "usageCaps.nearLimit": {
     "value": "80% reached"
   },
+  "usageCaps.thresholdReached": {
+    "value": "{{percent}}% reached"
+  },
   "usageCaps.atLimit": {
     "value": "Cap reached"
+  },
+  "usageCaps.alertsLabel": {
+    "value": "Consumption alerts (%)"
+  },
+  "usageCaps.alertsHelp": {
+    "value": "Notifies admins when usage crosses these percentages before the cap (up to 5 values between 1 and 99)"
+  },
+  "usageCaps.alertsPlaceholder": {
+    "value": "e.g. 50, 75, 80, 90"
+  },
+  "usageCaps.alertsInvalid": {
+    "value": "Enter up to 5 whole percentages between 1 and 99 (e.g. 50, 75, 90)."
   },
   "usageCaps.workspaceBlockedNote": {
     "value": "A workspace cap is currently reached, blocking unattended work until {{when}}"
   },
   "usageCaps.agentsConfigured": {
     "value": "Agents with caps"
-  },
-  "usageCaps.alertsHelp": {
-    "value": "Notifies admins when usage crosses these percentages before the cap (up to 5 values between 1 and 99)"
-  },
-  "usageCaps.alertsInvalid": {
-    "value": "Enter up to 5 whole percentages between 1 and 99 (e.g. 50, 75, 90)."
-  },
-  "usageCaps.alertsLabel": {
-    "value": "Consumption alerts (%)"
-  },
-  "usageCaps.alertsPlaceholder": {
-    "value": "e.g. 50, 75, 80, 90"
   },
   "usageCaps.saved": {
     "value": "Usage caps saved."
@@ -61652,11 +62142,11 @@
   "usageCaps.notice.workspace": {
     "value": "Workspace usage cap reached"
   },
-  "usageCaps.notice.workspaceThreshold": {
-    "value": "Workspace reached {{percent}}% of its usage cap"
-  },
   "usageCaps.notice.agent": {
     "value": "{{name}} reached its usage cap"
+  },
+  "usageCaps.notice.workspaceThreshold": {
+    "value": "Workspace reached {{percent}}% of its usage cap"
   },
   "usageCaps.notice.agentThreshold": {
     "value": "{{name}} reached {{percent}}% of its usage cap"
@@ -62654,8 +63144,77 @@
   "meetings.join.submit": {
     "value": "Join meeting"
   },
+  "meetings.join.viaDougBot": {
+    "value": "DougBot's own bot joins this call. The audio passes through dougbot.app on its way here and isn't kept there."
+  },
+  "meetings.capture.action": {
+    "value": "Record meeting"
+  },
+  "meetings.capture.text": {
+    "value": "DougBot hears the meeting's tab and your microphone. Nobody joins the room."
+  },
+  "meetings.capture.noticeLabel": {
+    "value": "Notice for the meeting's chat"
+  },
+  "meetings.capture.notice": {
+    "value": "I'm recording and transcribing this meeting with DougBot to write the minutes. If you'd rather I stopped, just say so."
+  },
+  "meetings.capture.pick": {
+    "value": "In the window that opens, pick the meeting's tab and leave its audio on."
+  },
+  "meetings.capture.submit": {
+    "value": "Copy notice and record"
+  },
+  "meetings.capture.defaultTitle": {
+    "value": "Meeting of {{when}}"
+  },
+  "meetings.capture.unsupported": {
+    "value": "Open DougBot in Chrome or Edge on a computer, at an https address."
+  },
+  "meetings.capture.noAudio": {
+    "value": "The tab came without audio. Pick the meeting's tab and turn its audio on in the same window."
+  },
+  "meetings.capture.noSpeech": {
+    "value": "Transcription isn't set up yet in Settings › Voice."
+  },
+  "meetings.capture.recording": {
+    "value": "Recording"
+  },
+  "meetings.capture.saving": {
+    "value": "Saving the recording"
+  },
+  "meetings.capture.waiting": {
+    "value": "No answer from the server. The recording goes on in this computer."
+  },
+  "meetings.capture.paste": {
+    "value": "Notice copied. Paste it in the meeting's chat."
+  },
+  "meetings.capture.micOn": {
+    "value": "Microphone on"
+  },
+  "meetings.capture.micOff": {
+    "value": "Microphone off"
+  },
+  "meetings.capture.noMic": {
+    "value": "Without your microphone"
+  },
+  "meetings.capture.stop": {
+    "value": "Stop recording"
+  },
+  "meetings.capture.done": {
+    "value": "Recording ended. The minutes will arrive in the conversation."
+  },
+  "meetings.capture.over": {
+    "value": "The recording was ended. The minutes will arrive in the conversation."
+  },
+  "meetings.capture.origin": {
+    "value": "Recorded in the browser"
+  },
   "meetings.card.leave": {
     "value": "Leave meeting"
+  },
+  "meetings.card.admitHint": {
+    "value": "Meet may show only Deny for a bot. Whoever is in the call opens the ⋮ menu beside it and lets it in."
   },
   "meetings.card.noticeConfirmed": {
     "value": "Notice confirmed in the chat"
@@ -62727,7 +63286,7 @@
     "value": "The platform showed a CAPTCHA, and the bot never gets around one."
   },
   "meetings.failure.bot_blocked": {
-    "value": "The meeting's policy blocked outside bots."
+    "value": "The platform refused the bot by itself, before anyone in the meeting saw the request. Sending it again now makes it worse: record the meeting from your own browser."
   },
   "meetings.failure.signin_required": {
     "value": "The meeting asks for a sign-in to join."
@@ -62791,6 +63350,12 @@
   },
   "meetings.settings.logoHint": {
     "value": "Shows DougBot's official icon on the call's tile, even when it joins as a guest."
+  },
+  "meetings.settings.relay": {
+    "value": "DougBot's bot on Google Meet"
+  },
+  "meetings.settings.relayHint": {
+    "value": "It joins with its own Google account when your own bot has none. The audio passes through dougbot.app and isn't kept there."
   },
   "meetings.settings.on": {
     "value": "On"
@@ -64331,20 +64896,14 @@
   "voice.recording": {
     "value": "Recording audio"
   },
+  "voice.finish": {
+    "value": "Finish recording"
+  },
   "voice.discard": {
     "value": "Delete recording"
   },
   "voice.stopListening": {
     "value": "Stop listening"
-  },
-  "voice.keys": {
-    "value": "Enter sends · Esc deletes"
-  },
-  "voice.keysHold": {
-    "value": "Release to send · Esc deletes"
-  },
-  "voice.keysPaused": {
-    "value": "Paused · Space listens · Enter sends · Esc deletes"
   },
   "voice.askDiscard": {
     "value": "Delete the audio? Your text stays."
@@ -64450,6 +65009,165 @@
   },
   "voice.settings.invalid": {
     "value": "The saved key doesn't open on this server. Paste it again."
+  },
+  "voiceReview.open": {
+    "value": "Review the words"
+  },
+  "voiceReview.title": {
+    "value": "Review before sending"
+  },
+  "voiceReview.intro": {
+    "value": "Fix only names, prices, dates, quantities and times. Everything else stays as you said it."
+  },
+  "voiceReview.reading": {
+    "value": "Reading your audio…"
+  },
+  "voiceReview.failed": {
+    "value": "Couldn't read the audio. You can send it as recorded."
+  },
+  "voiceReview.retry": {
+    "value": "Try again"
+  },
+  "voiceReview.nothingHeard": {
+    "value": "No words were heard in this audio."
+  },
+  "voiceReview.noFacts": {
+    "value": "Nothing here to fix: no names, prices, dates, quantities or times."
+  },
+  "voiceReview.field": {
+    "value": "{{kind}}, said {{said}}"
+  },
+  "voiceReview.wasSaid": {
+    "value": "Said: {{said}}"
+  },
+  "voiceReview.emptyField": {
+    "value": "Fill this in or undo it."
+  },
+  "voiceReview.undo": {
+    "value": "Undo"
+  },
+  "voiceReview.undoAll": {
+    "value": "Undo all fixes"
+  },
+  "voiceReview.kind.name": {
+    "value": "Name"
+  },
+  "voiceReview.kind.price": {
+    "value": "Price"
+  },
+  "voiceReview.kind.date": {
+    "value": "Date"
+  },
+  "voiceReview.kind.time": {
+    "value": "Time"
+  },
+  "voiceReview.kind.quantity": {
+    "value": "Quantity"
+  },
+  "voiceReview.changes": {
+    "value": "Fixes"
+  },
+  "voiceReview.noChanges": {
+    "value": "No fixes yet"
+  },
+  "voiceReview.sendAs": {
+    "value": "What goes"
+  },
+  "voiceReview.asAudio": {
+    "value": "Audio + corrected text"
+  },
+  "voiceReview.asAudioHint": {
+    "value": "The audio goes as recorded. The message's text, which agents read, is the corrected version."
+  },
+  "voiceReview.asText": {
+    "value": "Corrected text only"
+  },
+  "voiceReview.asTextHint": {
+    "value": "The audio is deleted. Only the corrected text is sent."
+  },
+  "voiceReview.sendAudio": {
+    "value": "Send audio"
+  },
+  "voiceReview.sendText": {
+    "value": "Send text only"
+  },
+  "voiceReview.sendAsRecorded": {
+    "value": "Send as recorded"
+  },
+  "voiceReview.discard": {
+    "value": "Delete audio"
+  },
+  "voiceReview.fixedLine": {
+    "value": "Corrected: {{fixes}}"
+  },
+  "voiceReview.fixedHint": {
+    "value": "The audio still says what was recorded. The text has the corrections."
+  },
+  "captureGuide.open": {
+    "value": "Camera"
+  },
+  "captureGuide.retake": {
+    "value": "Retake with this framing"
+  },
+  "captureGuide.close": {
+    "value": "Close the camera"
+  },
+  "captureGuide.photo": {
+    "value": "Photo"
+  },
+  "captureGuide.video": {
+    "value": "Video"
+  },
+  "captureGuide.shoot": {
+    "value": "Take photo"
+  },
+  "captureGuide.record": {
+    "value": "Start recording"
+  },
+  "captureGuide.stop": {
+    "value": "Stop recording"
+  },
+  "captureGuide.flip": {
+    "value": "Switch camera"
+  },
+  "captureGuide.guide": {
+    "value": "Guide"
+  },
+  "captureGuide.guideOn": {
+    "value": "Show the guide"
+  },
+  "captureGuide.guideOff": {
+    "value": "Hide the guide"
+  },
+  "captureGuide.fade": {
+    "value": "Guide at {{percent}}"
+  },
+  "captureGuide.pick": {
+    "value": "Choose a guide"
+  },
+  "captureGuide.pickLibrary": {
+    "value": "From your library"
+  },
+  "captureGuide.noGuide": {
+    "value": "No guide"
+  },
+  "captureGuide.hint": {
+    "value": "Line up with the faded picture. It doesn't go into the photo or video."
+  },
+  "captureGuide.loadFailed": {
+    "value": "Couldn't load the guide. You can still take it."
+  },
+  "captureGuide.noCamera": {
+    "value": "No camera access. Allow it in the phone's Settings."
+  },
+  "captureGuide.noMic": {
+    "value": "Recording without sound: allow the microphone in Settings."
+  },
+  "captureGuide.failed": {
+    "value": "Couldn't take it. Try again."
+  },
+  "captureGuide.recording": {
+    "value": "Recording {{time}}"
   },
   "look.previous": {
     "value": "Previous"
@@ -65938,6 +66656,24 @@
   "chat.work.step.checkingPurchase": {
     "value": "Checked a purchase"
   },
+  "chat.work.step.tracingChange": {
+    "value": "Checked what a change affects"
+  },
+  "chat.work.step.creatingApp": {
+    "value": "Created an app draft"
+  },
+  "chat.work.step.editingApp": {
+    "value": "Edited an app draft"
+  },
+  "chat.work.step.readingApp": {
+    "value": "Reviewed an app"
+  },
+  "chat.work.step.readingAppData": {
+    "value": "Read app data"
+  },
+  "chat.work.step.writingAppData": {
+    "value": "Saved app data"
+  },
   "chat.work.step.publishingMarketplace": {
     "value": "Published to the Marketplace"
   },
@@ -66366,6 +67102,24 @@
   },
   "chat.activity.checkingPurchase": {
     "value": "checking a purchase"
+  },
+  "chat.activity.tracingChange": {
+    "value": "checking what a change affects"
+  },
+  "chat.activity.creatingApp": {
+    "value": "creating an app draft"
+  },
+  "chat.activity.editingApp": {
+    "value": "editing an app draft"
+  },
+  "chat.activity.readingApp": {
+    "value": "reviewing an app"
+  },
+  "chat.activity.readingAppData": {
+    "value": "reading app data"
+  },
+  "chat.activity.writingAppData": {
+    "value": "saving app data"
   },
   "chat.activity.publishingMarketplace": {
     "value": "publishing to the Marketplace"
@@ -67985,10 +68739,10 @@
     "value": "From {{from}} to {{to}}"
   },
   "serverOutdated.run": {
-    "value": "On the server, in DougBot's folder (the one with docker-compose.yml and .env), run the command below. If it answers \"permission denied\", put `sudo` before each `docker compose`."
+    "value": "In the server's terminal, paste the command below. It finds DougBot's folder by itself (`/opt/dougbot` when installed as root, `~/dougbot` otherwise). If it answers \"permission denied\", run `sudo -i` and paste it again."
   },
   "serverOutdated.runPinned": {
-    "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). If it answers \"permission denied\", put `sudo` before the `sed` and before each `docker compose`. In DougBot's folder, this takes that line out and updates:"
+    "value": "This server is held on a version (`DOUGBOT_IMAGE` in .env). Pasted in its terminal, this finds DougBot's folder, takes that line out and updates. If it answers \"permission denied\", run `sudo -i` and paste it again:"
   },
   "serverOutdated.kept": {
     "value": "Your settings stay in .env, and nothing is lost."
@@ -68523,6 +69277,282 @@
   "composer.format.linkText": {
     "value": "text"
   },
+  "composer.slash.skillsList": {
+    "value": "Agent skills"
+  },
+  "composer.slash.new": {
+    "value": "Open a fresh, empty session"
+  },
+  "composer.slash.compact": {
+    "value": "Compact conversation context now"
+  },
+  "composer.slash.autocompact": {
+    "value": "Toggle auto-compaction or window cap"
+  },
+  "composer.slash.context": {
+    "value": "Inspect live context window usage"
+  },
+  "composer.slash.skill": {
+    "value": "Invoke an enabled agent skill"
+  },
+  "composer.slash.reload-skills": {
+    "value": "Refresh skills from workspace and computer"
+  },
+  "composer.slash.fast": {
+    "value": "Toggle fast mode when supported"
+  },
+  "composer.slash.model": {
+    "value": "Switch or choose the agent model"
+  },
+  "composer.slash.effort": {
+    "value": "Adjust reasoning effort level"
+  },
+  "composer.slash.mcp": {
+    "value": "List connected MCPs and integrations"
+  },
+  "composer.slash.watch": {
+    "value": "Manage watches, ronda and active routines"
+  },
+  "composer.slash.clear": {
+    "value": "Start a fresh conversation session"
+  },
+  "composer.slash.side": {
+    "value": "Ask a side question in a thread"
+  },
+  "composer.slash.usage": {
+    "value": "View plan windows and quota usage"
+  },
+  "composer.slash.cost": {
+    "value": "Inspect conversation token and cost totals"
+  },
+  "composer.slash.goal": {
+    "value": "Create or manage the current goal"
+  },
+  "composer.slash.bug": {
+    "value": "Open bug report and feedback desk"
+  },
+  "composer.slash.toast.compact.scheduled": {
+    "value": "Compaction scheduled for the next turn."
+  },
+  "composer.slash.toast.compact.summarized": {
+    "value": "Conversation compacted into summary."
+  },
+  "composer.slash.toast.compact.nothing_to_compact": {
+    "value": "Not enough messages to compact yet."
+  },
+  "composer.slash.toast.compact.unavailable": {
+    "value": "Compaction is not available here yet."
+  },
+  "composer.slash.toast.autoCompactOn": {
+    "value": "Automatic compaction enabled."
+  },
+  "composer.slash.toast.autoCompactOff": {
+    "value": "Automatic compaction disabled."
+  },
+  "composer.slash.toast.skillsReloaded": {
+    "value": "Skills refreshed."
+  },
+  "composer.slash.toast.fastOn": {
+    "value": "Fast mode enabled."
+  },
+  "composer.slash.toast.fastOff": {
+    "value": "Fast mode disabled."
+  },
+  "composer.slash.toast.fastSavedNotApplied": {
+    "value": "Fast mode saved. Not supported by the active model yet."
+  },
+  "composer.slash.toast.watchRonda": {
+    "value": "Ronda updated to {{schedule}}."
+  },
+  "composer.slash.toast.modelUpdated": {
+    "value": "Model set to {{model}}."
+  },
+  "composer.slash.toast.effortUpdated": {
+    "value": "Effort set to {{effort}}."
+  },
+  "composer.slash.toast.cleared": {
+    "value": "New session started."
+  },
+  "composer.slash.toast.sideNeedText": {
+    "value": "Type your question after /side."
+  },
+  "composer.slash.toast.contextPercent": {
+    "value": "Context occupancy: {{percent}}%"
+  },
+  "composer.slash.toast.bugWebOnly": {
+    "value": "Open DougBot on the web to use the bug report desk."
+  },
+  "slashCard.common.noAgent": {
+    "value": "Select or mention an agent first."
+  },
+  "slashCard.common.on": {
+    "value": "enabled"
+  },
+  "slashCard.common.off": {
+    "value": "disabled"
+  },
+  "slashCard.context.title": {
+    "value": "Session context"
+  },
+  "slashCard.context.empty": {
+    "value": "No context details available yet."
+  },
+  "slashCard.context.occupancy": {
+    "value": "{{used}} of {{window}} tokens ({{percent}}%)"
+  },
+  "slashCard.context.activeSession": {
+    "value": "Active session ({{provider}})"
+  },
+  "slashCard.context.pausedBrake": {
+    "value": "Auto-compaction paused after repeated checks."
+  },
+  "slashCard.context.messageCount": {
+    "value": "Messages in session: {{count}}"
+  },
+  "slashCard.context.autoCompactState": {
+    "value": "Auto-compaction is {{state}}"
+  },
+  "slashCard.context.pending": {
+    "value": "Compaction queued"
+  },
+  "slashCard.context.compactNow": {
+    "value": "Compact now"
+  },
+  "slashCard.context.turnOffAuto": {
+    "value": "Pause auto-compact"
+  },
+  "slashCard.context.turnOnAuto": {
+    "value": "Resume auto-compact"
+  },
+  "slashCard.context.windowAuto": {
+    "value": "Automatic"
+  },
+  "slashCard.mcp.title": {
+    "value": "Connected MCPs and tools"
+  },
+  "slashCard.mcp.empty": {
+    "value": "No connectors or MCP servers found."
+  },
+  "slashCard.mcp.reconnect": {
+    "value": "Needs sign-in"
+  },
+  "slashCard.mcp.active": {
+    "value": "Connected"
+  },
+  "slashCard.mcp.refresh": {
+    "value": "Check servers"
+  },
+  "slashCard.mcp.manage": {
+    "value": "Manage in Settings"
+  },
+  "slashCard.watch.title": {
+    "value": "Watches and routines"
+  },
+  "slashCard.watch.ronda": {
+    "value": "Proactive check-in:"
+  },
+  "slashCard.watch.schedule.off": {
+    "value": "Off"
+  },
+  "slashCard.watch.schedule.daily": {
+    "value": "Daily"
+  },
+  "slashCard.watch.schedule.three_daily": {
+    "value": "3x daily"
+  },
+  "slashCard.watch.schedule.hourly": {
+    "value": "Hourly"
+  },
+  "slashCard.watch.emptyRoutines": {
+    "value": "No routines configured for this agent."
+  },
+  "slashCard.watch.active": {
+    "value": "Active"
+  },
+  "slashCard.watch.paused": {
+    "value": "Paused"
+  },
+  "slashCard.watch.pause": {
+    "value": "Pause"
+  },
+  "slashCard.watch.resume": {
+    "value": "Resume"
+  },
+  "slashCard.watch.openRoutines": {
+    "value": "Open routines"
+  },
+  "slashCard.usage.title": {
+    "value": "Usage and plan limits"
+  },
+  "slashCard.usage.monthTotal": {
+    "value": "Monthly agent total: {{tokens}}"
+  },
+  "slashCard.usage.conversationTotal": {
+    "value": "This conversation: {{tokens}}"
+  },
+  "slashCard.usage.empty": {
+    "value": "No usage data recorded yet."
+  },
+  "slashCard.cost.title": {
+    "value": "Conversation cost and tokens"
+  },
+  "slashCard.cost.empty": {
+    "value": "No model calls recorded yet."
+  },
+  "slashCard.effort.title": {
+    "value": "Reasoning effort"
+  },
+  "slashCard.effort.levels.auto": {
+    "value": "Automatic"
+  },
+  "slashCard.effort.levels.low": {
+    "value": "Low"
+  },
+  "slashCard.effort.levels.medium": {
+    "value": "Medium"
+  },
+  "slashCard.effort.levels.high": {
+    "value": "High"
+  },
+  "slashCard.effort.levels.max": {
+    "value": "Maximum"
+  },
+  "slashCard.effort.fastOn": {
+    "value": "Fast mode enabled"
+  },
+  "slashCard.effort.fastOff": {
+    "value": "Turn on fast mode"
+  },
+  "slashCard.skills.title": {
+    "value": "Available skills"
+  },
+  "slashCard.skills.empty": {
+    "value": "No matching skills enabled for this agent."
+  },
+  "slashCard.skills.use": {
+    "value": "Use"
+  },
+  "slashCard.skills.reload": {
+    "value": "Refresh skills"
+  },
+  "slashCard.goal.title": {
+    "value": "Goals and missions"
+  },
+  "slashCard.goal.pause": {
+    "value": "Pause"
+  },
+  "slashCard.goal.resume": {
+    "value": "Resume"
+  },
+  "slashCard.goal.stop": {
+    "value": "Stop"
+  },
+  "slashCard.goal.empty": {
+    "value": "No active missions in this conversation."
+  },
+  "slashCard.goal.open": {
+    "value": "Open"
+  },
   "houseAi.title": {
     "value": "Reserve AI"
   },
@@ -68623,7 +69653,7 @@
     "value": "Portrait"
   },
   "photo.studio.noModel": {
-    "value": "Muse Images 1.0 isn't available right now."
+    "value": "Muse Images isn't available right now."
   },
   "photo.studio.style": {
     "value": "Style"
@@ -69588,12 +70618,6 @@
   "aiGov.questions.sensitive_data": {
     "value": "It handles sensitive data, such as health, documents or bank details"
   },
-  "aiGov.reviews.alreadyRevoked": {
-    "value": "Already revoked"
-  },
-  "aiGov.reviews.batchDone": {
-    "value": "Updated {{count}} grants."
-  },
   "aiGov.questions.moves_money": {
     "value": "It can move money or buy things"
   },
@@ -69651,41 +70675,11 @@
   "aiGov.reviews.title": {
     "value": "Access reviews"
   },
-  "aiGov.reviews.toolScope": {
-    "value": "Tool: {{tool}}"
-  },
-  "aiGov.reviews.upToDate": {
-    "value": "Already up to date."
-  },
   "aiGov.reviews.lead": {
     "value": "Every access an agent holds, kept or cut by who manages it."
   },
-  "aiGov.reviews.level.admin": {
-    "value": "Admin"
-  },
-  "aiGov.reviews.level.read": {
-    "value": "Read"
-  },
-  "aiGov.reviews.level.tool": {
-    "value": "Tool"
-  },
-  "aiGov.reviews.level.write": {
-    "value": "Write"
-  },
-  "aiGov.reviews.noFilteredItems": {
-    "value": "No grants match this filter."
-  },
   "aiGov.reviews.cadence": {
     "value": "Open a review"
-  },
-  "aiGov.reviews.cancel": {
-    "value": "Cancel review"
-  },
-  "aiGov.reviews.cancelConfirm": {
-    "value": "Confirm cancel"
-  },
-  "aiGov.reviews.cancelled": {
-    "value": "Review cancelled."
   },
   "aiGov.reviews.every.manual": {
     "value": "Only by hand"
@@ -69702,29 +70696,11 @@
   "aiGov.reviews.every.yearly": {
     "value": "Every year"
   },
-  "aiGov.reviews.filterAgentAll": {
-    "value": "All agents"
-  },
-  "aiGov.reviews.filterAll": {
-    "value": "All ({{count}})"
-  },
-  "aiGov.reviews.filterPending": {
-    "value": "Pending ({{count}})"
-  },
-  "aiGov.reviews.filterRevoked": {
-    "value": "Already revoked ({{count}})"
-  },
   "aiGov.reviews.empty": {
     "value": "No reviews yet."
   },
   "aiGov.reviews.progress": {
     "value": "{{decided}} of {{items}} decided, {{cut}} cut"
-  },
-  "aiGov.reviews.refresh": {
-    "value": "Sync with current access"
-  },
-  "aiGov.reviews.refreshed": {
-    "value": "Synced: {{added}} added, {{removed}} removed."
   },
   "aiGov.reviews.status.open": {
     "value": "Open"
@@ -69732,11 +70708,11 @@
   "aiGov.reviews.status.done": {
     "value": "Closed"
   },
-  "aiGov.reviews.see": {
-    "value": "See"
-  },
   "aiGov.reviews.status.cancelled": {
     "value": "Cancelled"
+  },
+  "aiGov.reviews.see": {
+    "value": "See"
   },
   "aiGov.reviews.openNow": {
     "value": "Open a review now"
@@ -69744,17 +70720,50 @@
   "aiGov.reviews.reviewTitle": {
     "value": "Review {{period}}"
   },
+  "aiGov.reviews.reviewLead": {
+    "value": "Keep what the agent still needs. Cut takes the access away at once."
+  },
+  "aiGov.reviews.noItems": {
+    "value": "No agent holds any access."
+  },
+  "aiGov.reviews.noFilteredItems": {
+    "value": "No grants match this filter."
+  },
+  "aiGov.reviews.items": {
+    "value": "Accesses to review"
+  },
+  "aiGov.reviews.builtin": {
+    "value": "Built-in: {{scope}}"
+  },
+  "aiGov.reviews.toolScope": {
+    "value": "Tool: {{tool}}"
+  },
+  "aiGov.reviews.cutElsewhere": {
+    "value": "Changed on the agent's page"
+  },
+  "aiGov.reviews.alreadyRevoked": {
+    "value": "Already revoked"
+  },
+  "aiGov.reviews.decision.keep": {
+    "value": "Kept"
+  },
+  "aiGov.reviews.decision.cut": {
+    "value": "Cut"
+  },
+  "aiGov.reviews.level.read": {
+    "value": "Read"
+  },
+  "aiGov.reviews.level.write": {
+    "value": "Write"
+  },
+  "aiGov.reviews.level.admin": {
+    "value": "Admin"
+  },
+  "aiGov.reviews.level.tool": {
+    "value": "Tool"
+  },
   "aiGov.reviews.scopes.all": {
     "value": "All workspace tools"
-  },
-  "aiGov.reviews.scopes.browser_use": {
-    "value": "Browse websites in the agent's browser"
-  },
-  "aiGov.reviews.scopes.calendar_read": {
-    "value": "View calendar events and availability"
-  },
-  "aiGov.reviews.scopes.calendar_write": {
-    "value": "Propose new calendar events"
   },
   "aiGov.reviews.scopes.connector_all": {
     "value": "Full access to this connection"
@@ -69762,14 +70771,8 @@
   "aiGov.reviews.scopes.context_read": {
     "value": "Read channel messages, summaries and context"
   },
-  "aiGov.reviews.scopes.database_read": {
-    "value": "Run read-only queries on this database"
-  },
-  "aiGov.reviews.scopes.database_write": {
-    "value": "Write and modify data in this database"
-  },
-  "aiGov.reviews.scopes.desktop_use": {
-    "value": "Control apps on the agent's desktop"
+  "aiGov.reviews.scopes.memory_write": {
+    "value": "Save and update its own memory notes"
   },
   "aiGov.reviews.scopes.drive_read": {
     "value": "Read files and folders in Drive"
@@ -69783,32 +70786,14 @@
   "aiGov.reviews.scopes.issues_write": {
     "value": "Create and update tasks and issues"
   },
-  "aiGov.reviews.scopes.mail_read": {
-    "value": "Read emails in this mailbox"
+  "aiGov.reviews.scopes.calendar_read": {
+    "value": "View calendar events and availability"
   },
-  "aiGov.reviews.scopes.mail_write": {
-    "value": "Send emails from this mailbox"
-  },
-  "aiGov.reviews.scopes.memory_write": {
-    "value": "Save and update its own memory notes"
-  },
-  "aiGov.reviews.scopes.sandbox_run": {
-    "value": "Run code and scripts on the agent's computer"
-  },
-  "aiGov.reviews.scopes.schedule_write": {
-    "value": "Create reminders and recurring routines"
-  },
-  "aiGov.reviews.scopes.setup_write": {
-    "value": "Configure workspace channels, agents and invites"
+  "aiGov.reviews.scopes.calendar_write": {
+    "value": "Propose new calendar events"
   },
   "aiGov.reviews.scopes.skills_read": {
     "value": "Load and use enabled skills"
-  },
-  "aiGov.reviews.scopes.vault_read": {
-    "value": "View and use logins and keys shared in the Vault"
-  },
-  "aiGov.reviews.scopes.vault_write": {
-    "value": "Save, update and remove contacts and items in the Vault"
   },
   "aiGov.reviews.scopes.wiki_read": {
     "value": "Search and read workspace wiki pages"
@@ -69816,38 +70801,83 @@
   "aiGov.reviews.scopes.wiki_write": {
     "value": "Create and edit workspace wiki pages"
   },
-  "aiGov.reviews.reviewLead": {
-    "value": "Keep what the agent still needs. Cut takes the access away at once."
+  "aiGov.reviews.scopes.schedule_write": {
+    "value": "Create reminders and recurring routines"
   },
-  "aiGov.reviews.noItems": {
-    "value": "No agent holds any access."
+  "aiGov.reviews.scopes.sandbox_run": {
+    "value": "Run code and scripts on the agent's computer"
   },
-  "aiGov.reviews.items": {
-    "value": "Accesses to review"
+  "aiGov.reviews.scopes.browser_use": {
+    "value": "Browse websites in the agent's browser"
   },
-  "aiGov.reviews.builtin": {
-    "value": "Built-in: {{scope}}"
+  "aiGov.reviews.scopes.desktop_use": {
+    "value": "Control apps on the agent's desktop"
   },
-  "aiGov.reviews.cutElsewhere": {
-    "value": "Changed on the agent's page"
+  "aiGov.reviews.scopes.setup_write": {
+    "value": "Configure workspace channels, agents and invites"
   },
-  "aiGov.reviews.decision.keep": {
-    "value": "Kept"
+  "aiGov.reviews.scopes.vault_read": {
+    "value": "View and use logins and keys shared in the Vault"
   },
-  "aiGov.reviews.decision.cut": {
-    "value": "Cut"
+  "aiGov.reviews.scopes.vault_write": {
+    "value": "Save, update and remove contacts and items in the Vault"
+  },
+  "aiGov.reviews.scopes.mail_read": {
+    "value": "Read emails in this mailbox"
+  },
+  "aiGov.reviews.scopes.mail_write": {
+    "value": "Send emails from this mailbox"
+  },
+  "aiGov.reviews.scopes.database_read": {
+    "value": "Run read-only queries on this database"
+  },
+  "aiGov.reviews.scopes.database_write": {
+    "value": "Write and modify data in this database"
   },
   "aiGov.reviews.keep": {
     "value": "Keep"
   },
-  "aiGov.reviews.keepAll": {
-    "value": "Keep all ({{count}})"
-  },
   "aiGov.reviews.cut": {
     "value": "Cut"
   },
+  "aiGov.reviews.keepAll": {
+    "value": "Keep all ({{count}})"
+  },
   "aiGov.reviews.cutAll": {
     "value": "Cut all ({{count}})"
+  },
+  "aiGov.reviews.batchDone": {
+    "value": "Updated {{count}} grants."
+  },
+  "aiGov.reviews.filterAll": {
+    "value": "All ({{count}})"
+  },
+  "aiGov.reviews.filterPending": {
+    "value": "Pending ({{count}})"
+  },
+  "aiGov.reviews.filterRevoked": {
+    "value": "Already revoked ({{count}})"
+  },
+  "aiGov.reviews.filterAgentAll": {
+    "value": "All agents"
+  },
+  "aiGov.reviews.refresh": {
+    "value": "Sync with current access"
+  },
+  "aiGov.reviews.refreshed": {
+    "value": "Synced: {{added}} added, {{removed}} removed."
+  },
+  "aiGov.reviews.upToDate": {
+    "value": "Already up to date."
+  },
+  "aiGov.reviews.cancel": {
+    "value": "Cancel review"
+  },
+  "aiGov.reviews.cancelConfirm": {
+    "value": "Confirm cancel"
+  },
+  "aiGov.reviews.cancelled": {
+    "value": "Review cancelled."
   },
   "aiGov.reviews.close": {
     "value": "Close review"
@@ -69867,56 +70897,17 @@
   "aiGov.incidents.emptyWithOperational": {
     "value": "No formal incidents recorded. Automatic operational incidents are listed below."
   },
+  "aiGov.incidents.formalSummary": {
+    "value": "{{formal}} formal AI incidents"
+  },
+  "aiGov.incidents.formalSummaryOpen": {
+    "value": "{{formal}} formal AI incidents, {{openFormal}} open"
+  },
   "aiGov.incidents.system": {
     "value": "Recorded by the server"
   },
   "aiGov.incidents.links": {
     "value": "{{links}} records linked"
-  },
-  "aiGov.incidents.operational.empty": {
-    "value": "No operational incidents detected."
-  },
-  "aiGov.incidents.operational.kind.could_not_start": {
-    "value": "Could not start"
-  },
-  "aiGov.incidents.operational.kind.failed": {
-    "value": "Run failed"
-  },
-  "aiGov.incidents.operational.kind.routine_failed": {
-    "value": "Routine failed"
-  },
-  "aiGov.incidents.operational.kind.stalled": {
-    "value": "Run stalled"
-  },
-  "aiGov.incidents.operational.lead": {
-    "value": "Failures or stalls detected automatically in agent runs and routines. These are the operational incidents counted in Data."
-  },
-  "aiGov.incidents.operational.openLabel": {
-    "value": "Open now"
-  },
-  "aiGov.incidents.operational.promote": {
-    "value": "Record in governance"
-  },
-  "aiGov.incidents.operational.recentLabel": {
-    "value": "Last {{days}} days"
-  },
-  "aiGov.incidents.operational.resolvedAt": {
-    "value": "Resolved {{date}}"
-  },
-  "aiGov.incidents.operational.retries": {
-    "value": "{{count}} retries"
-  },
-  "aiGov.incidents.operational.status.muted": {
-    "value": "Muted"
-  },
-  "aiGov.incidents.operational.status.open": {
-    "value": "Open"
-  },
-  "aiGov.incidents.operational.status.resolved": {
-    "value": "Resolved"
-  },
-  "aiGov.incidents.operational.title": {
-    "value": "Automatic operational incidents"
   },
   "aiGov.incidents.severity.low": {
     "value": "Low"
@@ -69951,12 +70942,6 @@
   "aiGov.incidents.filed": {
     "value": "Incident recorded."
   },
-  "aiGov.incidents.formalSummary": {
-    "value": "{{formal}} formal AI incidents"
-  },
-  "aiGov.incidents.formalSummaryOpen": {
-    "value": "{{formal}} formal AI incidents, {{openFormal}} open"
-  },
   "aiGov.incidents.editTitle": {
     "value": "Edit incident"
   },
@@ -69983,6 +70968,711 @@
   },
   "aiGov.incidents.save": {
     "value": "Save"
+  },
+  "aiGov.incidents.operational.title": {
+    "value": "Automatic operational incidents"
+  },
+  "aiGov.incidents.operational.lead": {
+    "value": "Failures or stalls detected automatically in agent runs and routines. These are the operational incidents counted in Data."
+  },
+  "aiGov.incidents.operational.empty": {
+    "value": "No operational incidents detected."
+  },
+  "aiGov.incidents.operational.recentLabel": {
+    "value": "Last {{days}} days"
+  },
+  "aiGov.incidents.operational.openLabel": {
+    "value": "Open now"
+  },
+  "aiGov.incidents.operational.resolvedAt": {
+    "value": "Resolved {{date}}"
+  },
+  "aiGov.incidents.operational.retries": {
+    "value": "{{count}} retries"
+  },
+  "aiGov.incidents.operational.promote": {
+    "value": "Record in governance"
+  },
+  "aiGov.incidents.operational.kind.failed": {
+    "value": "Run failed"
+  },
+  "aiGov.incidents.operational.kind.stalled": {
+    "value": "Run stalled"
+  },
+  "aiGov.incidents.operational.kind.could_not_start": {
+    "value": "Could not start"
+  },
+  "aiGov.incidents.operational.kind.routine_failed": {
+    "value": "Routine failed"
+  },
+  "aiGov.incidents.operational.status.open": {
+    "value": "Open"
+  },
+  "aiGov.incidents.operational.status.resolved": {
+    "value": "Resolved"
+  },
+  "aiGov.incidents.operational.status.muted": {
+    "value": "Muted"
+  },
+  "impactReview.confirm": {
+    "value": "Confirm"
+  },
+  "impactReview.back": {
+    "value": "Back"
+  },
+  "impactReview.nothingSent": {
+    "value": "Nothing will be sent."
+  },
+  "impactReview.ref.file": {
+    "value": "file {{id}}"
+  },
+  "impactReview.ref.schedule": {
+    "value": "schedule {{id}}"
+  },
+  "impactReview.ref.sent": {
+    "value": "sent item {{id}}"
+  },
+  "impactReview.domino.label": {
+    "value": "What the change touches"
+  },
+  "impactReview.domino.change": {
+    "value": "{{from}} → {{to}}"
+  },
+  "impactReview.domino.status.draft": {
+    "value": "Draft"
+  },
+  "impactReview.domino.status.file": {
+    "value": "File"
+  },
+  "impactReview.domino.status.scheduled": {
+    "value": "Scheduled"
+  },
+  "impactReview.domino.status.scheduledAt": {
+    "value": "Goes out {{when}}"
+  },
+  "impactReview.domino.status.sent": {
+    "value": "Already sent"
+  },
+  "impactReview.domino.prepareCorrection": {
+    "value": "Prepare a correction"
+  },
+  "impactReview.domino.kept": {
+    "value": "{{title}} stays as it is"
+  },
+  "impactReview.domino.keptHint": {
+    "value": "Another event with the same value: left alone."
+  },
+  "impactReview.domino.correctionHint": {
+    "value": "Already out: only a correction is prepared, for you to approve before it goes."
+  },
+  "impactReview.domino.prepare": {
+    "value": {
+      "one": "Prepare {{count}} adjustment",
+      "other": "Prepare {{count}} adjustments"
+    }
+  },
+  "impactReview.domino.pickOne": {
+    "value": "Pick at least one"
+  },
+  "impactReview.domino.confirmLine": {
+    "value": {
+      "one": "{{count}} adjustment prepared for you to review. Nothing is sent.",
+      "other": "{{count}} adjustments prepared for you to review. Nothing is sent."
+    }
+  },
+  "impactReview.domino.confirmCorrections": {
+    "value": {
+      "one": "{{count}} correction of something already sent waits for your approval.",
+      "other": "{{count}} corrections of things already sent wait for your approval."
+    }
+  },
+  "impactReview.domino.sayHead": {
+    "value": "Prepare these adjustments for \"{{subject}}\" ({{from}} → {{to}}), and send nothing:"
+  },
+  "impactReview.domino.sayEdit": {
+    "value": "- {{title}} ({{ref}}): {{from}} → {{to}}"
+  },
+  "impactReview.domino.sayCorrection": {
+    "value": "- {{title}} ({{ref}}): already sent. Only prepare a correction for me to approve."
+  },
+  "impactReview.domino.sayLeft": {
+    "value": "Leave untouched: {{list}}."
+  },
+  "impactReview.domino.sayKept": {
+    "value": "Keep as it is (another event): {{list}}."
+  },
+  "impactReview.xray.label": {
+    "value": "Art X-ray"
+  },
+  "impactReview.xray.status.confirmed": {
+    "value": "Confirmed"
+  },
+  "impactReview.xray.status.calculated": {
+    "value": "Calculated"
+  },
+  "impactReview.xray.status.presumed": {
+    "value": "Presumed"
+  },
+  "impactReview.xray.status.contradictory": {
+    "value": "Contradicts"
+  },
+  "impactReview.xray.count": {
+    "value": "{{count}} {{status}}"
+  },
+  "impactReview.xray.calc": {
+    "value": "Calculated: {{calc}}"
+  },
+  "impactReview.xray.noSource": {
+    "value": "No source: an assumption."
+  },
+  "impactReview.xray.source": {
+    "value": "Source"
+  },
+  "impactReview.xray.fixTo": {
+    "value": "Fix to {{fix}}"
+  },
+  "impactReview.xray.spot": {
+    "value": "Show on the art"
+  },
+  "impactReview.xray.published": {
+    "value": "This piece is already out: nothing on it changes from here."
+  },
+  "impactReview.xray.fix": {
+    "value": {
+      "one": "Fix {{count}} in the draft",
+      "other": "Fix {{count}} in the draft"
+    }
+  },
+  "impactReview.xray.pickOne": {
+    "value": "Pick what to fix"
+  },
+  "impactReview.xray.confirmLine": {
+    "value": {
+      "one": "{{count}} claim fixed in a new version of the draft. Nothing is published or sent.",
+      "other": "{{count}} claims fixed in a new version of the draft. Nothing is published or sent."
+    }
+  },
+  "impactReview.xray.sayHead": {
+    "value": "In the draft ({{ref}}, v{{version}}), fix only this and keep everything else:"
+  },
+  "impactReview.xray.sayFix": {
+    "value": "- {{label}}: \"{{value}}\" → \"{{fix}}\""
+  },
+  "impactReview.xray.saySource": {
+    "value": " (source: {{source}})"
+  },
+  "impactReview.xray.sayEnd": {
+    "value": "Save it as a new version of the draft. Publish and send nothing."
+  },
+  "impactReview.restore.label": {
+    "value": "Put a detail back"
+  },
+  "impactReview.restore.now": {
+    "value": "Now · v{{version}}"
+  },
+  "impactReview.restore.was": {
+    "value": "In v{{version}}"
+  },
+  "impactReview.restore.keepsRest": {
+    "value": "Everything else stays as in v{{version}}."
+  },
+  "impactReview.restore.restore": {
+    "value": {
+      "one": "Put back {{count}} detail",
+      "other": "Put back {{count}} details"
+    }
+  },
+  "impactReview.restore.pickOne": {
+    "value": "Pick a detail"
+  },
+  "impactReview.restore.confirmLine": {
+    "value": "A new version is saved from v{{version}}. The earlier ones stay in the history."
+  },
+  "impactReview.restore.sayHead": {
+    "value": "In {{ref}} (v{{current}}), put back only:"
+  },
+  "impactReview.restore.sayItem": {
+    "value": "- {{label}} as it was in v{{from}}: \"{{was}}\" (now \"{{now}}\")"
+  },
+  "impactReview.restore.sayEnd": {
+    "value": "Keep everything else exactly as in v{{current}} and save it as a new version. Send nothing."
+  },
+  "creativeReview.comments.title": {
+    "value": "Comments that sell"
+  },
+  "creativeReview.comments.lead": {
+    "value": "Real words from customers, each turned into a copy argument. Pick the ones the copy will stand on."
+  },
+  "creativeReview.comments.said": {
+    "value": "What they said"
+  },
+  "creativeReview.comments.benefit": {
+    "value": "Benefit they found"
+  },
+  "creativeReview.comments.argument": {
+    "value": "Copy argument"
+  },
+  "creativeReview.comments.pick": {
+    "value": "Use this argument"
+  },
+  "creativeReview.comments.picked": {
+    "value": "Chosen"
+  },
+  "creativeReview.comments.count": {
+    "value": {
+      "one": "{{count}} argument chosen",
+      "other": "{{count}} arguments chosen"
+    }
+  },
+  "creativeReview.comments.none": {
+    "value": "Pick at least one argument"
+  },
+  "creativeReview.comments.send": {
+    "value": "Write the copy from these"
+  },
+  "creativeReview.comments.say": {
+    "value": "Write the copy from these real comments and their arguments:\n{{list}}"
+  },
+  "creativeReview.swap.title": {
+    "value": "Brand-swap test"
+  },
+  "creativeReview.swap.lead": {
+    "value": "If the line still reads true signed by a competitor, it says nothing only your brand can say."
+  },
+  "creativeReview.swap.original": {
+    "value": "As written"
+  },
+  "creativeReview.swap.swapped": {
+    "value": "Signed by {{rival}}"
+  },
+  "creativeReview.swap.generic": {
+    "value": "Generic: {{rival}} could sign it"
+  },
+  "creativeReview.swap.specific": {
+    "value": "Only {{brand}} can say this"
+  },
+  "creativeReview.swap.noMention": {
+    "value": "The brand isn't named in this copy"
+  },
+  "creativeReview.swap.differential": {
+    "value": "Differential"
+  },
+  "creativeReview.swap.ask": {
+    "value": "What can only {{brand}} say?"
+  },
+  "creativeReview.swap.placeholder": {
+    "value": "Example: the only clinic in town open on Sundays"
+  },
+  "creativeReview.swap.send": {
+    "value": "Rewrite from this differential"
+  },
+  "creativeReview.swap.say": {
+    "value": "Our differential: {{text}}. Rewrite the copy from it so a competitor couldn't sign it."
+  },
+  "creativeReview.swap.sayKeep": {
+    "value": "Rewrite the copy from the differential: {{text}}. A competitor shouldn't be able to sign it."
+  },
+  "creativeReview.outtakes.title": {
+    "value": "Behind the scenes"
+  },
+  "creativeReview.outtakes.lead": {
+    "value": "Spontaneous moments outside the planned take. Watch each one and approve it before it's used."
+  },
+  "creativeReview.outtakes.kind.laugh": {
+    "value": "Laugh"
+  },
+  "creativeReview.outtakes.kind.improv": {
+    "value": "Improvised line"
+  },
+  "creativeReview.outtakes.kind.slip": {
+    "value": "Slip"
+  },
+  "creativeReview.outtakes.kind.reaction": {
+    "value": "Reaction"
+  },
+  "creativeReview.outtakes.kind.aside": {
+    "value": "Aside"
+  },
+  "creativeReview.outtakes.heard": {
+    "value": "Heard in the footage"
+  },
+  "creativeReview.outtakes.play": {
+    "value": "Play the moment"
+  },
+  "creativeReview.outtakes.pause": {
+    "value": "Pause"
+  },
+  "creativeReview.outtakes.approve": {
+    "value": "Approve"
+  },
+  "creativeReview.outtakes.decline": {
+    "value": "Leave out"
+  },
+  "creativeReview.outtakes.approved": {
+    "value": "Approved"
+  },
+  "creativeReview.outtakes.declined": {
+    "value": "Left out"
+  },
+  "creativeReview.outtakes.undo": {
+    "value": "Change"
+  },
+  "creativeReview.outtakes.pending": {
+    "value": {
+      "one": "{{count}} moment to review",
+      "other": "{{count}} moments to review"
+    }
+  },
+  "creativeReview.outtakes.allReviewed": {
+    "value": "All moments reviewed"
+  },
+  "creativeReview.outtakes.failed": {
+    "value": "This video can't be played here"
+  },
+  "creativeReview.outtakes.send": {
+    "value": "Use the approved moments"
+  },
+  "creativeReview.outtakes.say": {
+    "value": "Use only these approved behind-the-scenes moments:\n{{list}}"
+  },
+  "creativeReview.outtakes.noneApproved": {
+    "value": "Approve a moment to use it"
+  },
+  "creativeReview.panorama.title": {
+    "value": "Continuous carousel"
+  },
+  "creativeReview.panorama.lead": {
+    "value": "One wide photo across the slides, joining as people swipe."
+  },
+  "creativeReview.panorama.drag": {
+    "value": "Drag the frame to choose what goes in"
+  },
+  "creativeReview.panorama.slides": {
+    "value": "Slides"
+  },
+  "creativeReview.panorama.slide": {
+    "value": "Slide {{n}}"
+  },
+  "creativeReview.panorama.ratio": {
+    "value": "Each slide {{ratio}}"
+  },
+  "creativeReview.panorama.export": {
+    "value": {
+      "one": "Export {{count}} slide",
+      "other": "Export {{count}} slides"
+    }
+  },
+  "creativeReview.panorama.exporting": {
+    "value": "Cutting the slides…"
+  },
+  "creativeReview.panorama.exported": {
+    "value": {
+      "one": "{{count}} slide ready, in order",
+      "other": "{{count}} slides ready, in order"
+    }
+  },
+  "creativeReview.panorama.again": {
+    "value": "Export again"
+  },
+  "creativeReview.panorama.open": {
+    "value": "Open slide {{n}}"
+  },
+  "creativeReview.panorama.failed": {
+    "value": "The slides couldn't be exported. Try again."
+  },
+  "creativeReview.panorama.loading": {
+    "value": "Loading the photo…"
+  },
+  "creativeReview.panorama.whole": {
+    "value": "The whole photo fits: nothing to drag"
+  },
+  "scrollTest.action": {
+    "value": "Test in a feed"
+  },
+  "scrollTest.actionHint": {
+    "value": "See if people stop on it and get the offer"
+  },
+  "scrollTest.title": {
+    "value": "Scroll test"
+  },
+  "scrollTest.lead": {
+    "value": "Put this piece in a short feed and ask real people what they remember and understood. You get a link to send yourself: nothing is sent for you."
+  },
+  "scrollTest.offer": {
+    "value": "What should people understand it offers?"
+  },
+  "scrollTest.offerHint": {
+    "value": "Only you see this. Whoever opens the link never does."
+  },
+  "scrollTest.offerPlaceholder": {
+    "value": "Example: 20% off the first month of the Pro plan"
+  },
+  "scrollTest.caption": {
+    "value": "Post text (optional)"
+  },
+  "scrollTest.captionHint": {
+    "value": "Shown under the piece, as a post's text."
+  },
+  "scrollTest.privacy": {
+    "value": "The link shows only this piece and the post text. Never the conversation, the file's name or what you wrote above."
+  },
+  "scrollTest.make": {
+    "value": "Make link"
+  },
+  "scrollTest.making": {
+    "value": "Making link…"
+  },
+  "scrollTest.copy": {
+    "value": "Copy link"
+  },
+  "scrollTest.copied": {
+    "value": "Link copied"
+  },
+  "scrollTest.share": {
+    "value": "Share"
+  },
+  "scrollTest.shareText": {
+    "value": "Can you help me with a one-minute test? Scroll the feed and answer three quick questions:"
+  },
+  "scrollTest.revoke": {
+    "value": "Revoke"
+  },
+  "scrollTest.revokeConfirm": {
+    "value": "Revoke this link? It stops opening right away. The answers stay here."
+  },
+  "scrollTest.revoked": {
+    "value": "Revoked"
+  },
+  "scrollTest.live": {
+    "value": "Open"
+  },
+  "scrollTest.links": {
+    "value": "Your links"
+  },
+  "scrollTest.newLink": {
+    "value": "New link"
+  },
+  "scrollTest.version": {
+    "value": "Version {{version}}"
+  },
+  "scrollTest.made": {
+    "value": "Made {{date}}"
+  },
+  "scrollTest.results": {
+    "value": "Results"
+  },
+  "scrollTest.back": {
+    "value": "Back"
+  },
+  "scrollTest.answers": {
+    "value": {
+      "one": "{{count}} answer",
+      "other": "{{count}} answers"
+    }
+  },
+  "scrollTest.none": {
+    "value": "No answers yet. Send the link to a few people: their answers show up here as they come in."
+  },
+  "scrollTest.few": {
+    "value": {
+      "one": "Only {{count}} answer so far: too few to read much into.",
+      "other": "Only {{count}} answers so far: too few to read much into."
+    }
+  },
+  "scrollTest.headline.recalled": {
+    "value": "remembered something before seeing it again"
+  },
+  "scrollTest.headline.seen": {
+    "value": "say they saw it"
+  },
+  "scrollTest.headline.understood": {
+    "value": "wrote what it offers"
+  },
+  "scrollTest.headline.dwell": {
+    "value": "median time on screen"
+  },
+  "scrollTest.headline.dwellNone": {
+    "value": "not measured"
+  },
+  "scrollTest.headline.seconds": {
+    "value": "{{seconds}} s"
+  },
+  "scrollTest.yourOffer": {
+    "value": "What you meant it to offer"
+  },
+  "scrollTest.compare": {
+    "value": "Read their words next to yours. Nothing here is estimated: these are the answers as people wrote them."
+  },
+  "scrollTest.table.recall": {
+    "value": "Remembered"
+  },
+  "scrollTest.table.seen": {
+    "value": "Saw it"
+  },
+  "scrollTest.table.understood": {
+    "value": "Understood it as"
+  },
+  "scrollTest.table.dwell": {
+    "value": "On screen"
+  },
+  "scrollTest.seen.yes": {
+    "value": "Yes"
+  },
+  "scrollTest.seen.no": {
+    "value": "No"
+  },
+  "scrollTest.seen.unsure": {
+    "value": "Not sure"
+  },
+  "scrollTest.nothingRemembered": {
+    "value": "Didn't remember any"
+  },
+  "scrollTest.didntGet": {
+    "value": "Didn't get it"
+  },
+  "scrollTest.notMeasured": {
+    "value": "not measured"
+  },
+  "scrollTest.errors.offerRequired": {
+    "value": "Write what the piece should offer."
+  },
+  "scrollTest.errors.notMedia": {
+    "value": "Only a picture or a video goes in a feed."
+  },
+  "scrollTest.errors.tooMany": {
+    "value": "This file already has {{limit}} open links of yours. Revoke one first."
+  },
+  "scrollTest.errors.failed": {
+    "value": "Couldn't make the link. Try again."
+  },
+  "scrollTest.errors.revokeFailed": {
+    "value": "Couldn't revoke the link. Try again."
+  },
+  "scrollTest.errors.load": {
+    "value": "Couldn't load the results."
+  },
+  "scrollTest.page.title": {
+    "value": "A one-minute feed test"
+  },
+  "scrollTest.page.intro": {
+    "value": "Scroll through this short feed as you normally would. Then answer three quick questions. No account needed."
+  },
+  "scrollTest.page.start": {
+    "value": "Start"
+  },
+  "scrollTest.page.feedHint": {
+    "value": "Scroll as you normally would"
+  },
+  "scrollTest.page.feedDone": {
+    "value": "I've reached the end"
+  },
+  "scrollTest.page.recall": {
+    "value": "Without scrolling back: what do you remember from the feed? Any post, brand or offer."
+  },
+  "scrollTest.page.recallPlaceholder": {
+    "value": "Whatever comes to mind"
+  },
+  "scrollTest.page.recallNone": {
+    "value": "I don't remember any"
+  },
+  "scrollTest.page.seenQ": {
+    "value": "Did you see this one in the feed?"
+  },
+  "scrollTest.page.understoodQ": {
+    "value": "In your own words: what is it offering?"
+  },
+  "scrollTest.page.understoodPlaceholder": {
+    "value": "What you understood"
+  },
+  "scrollTest.page.understoodNone": {
+    "value": "I didn't get it"
+  },
+  "scrollTest.page.next": {
+    "value": "Next"
+  },
+  "scrollTest.page.send": {
+    "value": "Send answers"
+  },
+  "scrollTest.page.sending": {
+    "value": "Sending…"
+  },
+  "scrollTest.page.done": {
+    "value": "Thanks! Your answers went to whoever sent you this link."
+  },
+  "scrollTest.page.already": {
+    "value": "You've already answered this one. Thanks!"
+  },
+  "scrollTest.page.gone": {
+    "value": "This link doesn't open anymore."
+  },
+  "scrollTest.page.goneHint": {
+    "value": "Whoever sent it may have closed the test."
+  },
+  "scrollTest.page.full": {
+    "value": "This test isn't taking more answers."
+  },
+  "scrollTest.page.failed": {
+    "value": "Couldn't send. Try again."
+  },
+  "scrollTest.page.loading": {
+    "value": "Loading the feed…"
+  },
+  "scrollTest.page.privacy": {
+    "value": "Your answers go only to whoever sent you the link, without your name."
+  },
+  "scrollTest.page.step": {
+    "value": "Question {{n}} of 3"
+  },
+  "scrollTest.page.posts.pieceName": {
+    "value": "Lily"
+  },
+  "scrollTest.page.posts.name0": {
+    "value": "Sarah"
+  },
+  "scrollTest.page.posts.text0": {
+    "value": "Morning run done, 5 km before the rain started."
+  },
+  "scrollTest.page.posts.name1": {
+    "value": "Coffee Corner"
+  },
+  "scrollTest.page.posts.text1": {
+    "value": "New batch of beans roasted today. The kitchen smells amazing."
+  },
+  "scrollTest.page.posts.name2": {
+    "value": "Mike"
+  },
+  "scrollTest.page.posts.text2": {
+    "value": "Does anyone have a good book for a long flight? Accepting suggestions."
+  },
+  "scrollTest.page.posts.name3": {
+    "value": "City Parks"
+  },
+  "scrollTest.page.posts.text3": {
+    "value": "The north trail is open again after the repairs. See you there this weekend."
+  },
+  "scrollTest.page.posts.name4": {
+    "value": "Emma"
+  },
+  "scrollTest.page.posts.text4": {
+    "value": "Finally finished painting the living room. Never again."
+  },
+  "scrollTest.page.posts.name5": {
+    "value": "Jake"
+  },
+  "scrollTest.page.posts.text5": {
+    "value": "Sunset from the office window today. Not a bad Tuesday."
+  },
+  "scrollTest.page.posts.name6": {
+    "value": "Olivia"
+  },
+  "scrollTest.page.posts.text6": {
+    "value": "Tried a new pasta recipe: lemon, garlic and a lot of pepper. Recommended."
+  },
+  "scrollTest.page.posts.name7": {
+    "value": "Tom"
+  },
+  "scrollTest.page.posts.text7": {
+    "value": "Three days until vacation and I'm already mentally on the beach."
   },
   "evidence.title": {
     "value": "Evidence for an audit"
@@ -70068,412 +71758,163 @@
   "crossMachine.sameWorkspace": {
     "value": "This computer is already in this workspace."
   },
-  "composer.slash.skillsList": {
-    "value": "Agent skills"
+  "attachRecall.open": {
+    "value": "From this conversation"
   },
-  "composer.slash.new": {
-    "value": "Open a fresh, empty session"
+  "attachRecall.hint": {
+    "value": "Hold + and slide up to go back in time"
   },
-  "composer.slash.compact": {
-    "value": "Compact conversation context now"
+  "attachRecall.listLabel": {
+    "value": "Earlier in this conversation"
   },
-  "composer.slash.autocompact": {
-    "value": "Toggle auto-compaction or window cap"
+  "attachRecall.empty": {
+    "value": "Nothing to bring back yet"
   },
-  "composer.slash.context": {
-    "value": "Inspect live context window usage"
+  "attachRecall.loading": {
+    "value": "Looking back…"
   },
-  "composer.slash.skill": {
-    "value": "Invoke an enabled agent skill"
+  "attachRecall.release": {
+    "value": "Let go to add"
   },
-  "composer.slash.reload-skills": {
-    "value": "Refresh skills from workspace and computer"
+  "attachRecall.cancel": {
+    "value": "Slide down to cancel"
   },
-  "composer.slash.fast": {
-    "value": "Toggle fast mode when supported"
+  "attachRecall.kind.photo": {
+    "value": "Photo"
   },
-  "composer.slash.model": {
-    "value": "Switch or choose the agent model"
+  "attachRecall.kind.video": {
+    "value": "Video"
   },
-  "composer.slash.effort": {
-    "value": "Adjust reasoning effort level"
+  "attachRecall.kind.text": {
+    "value": "Text"
   },
-  "composer.slash.mcp": {
-    "value": "List connected MCPs and integrations"
+  "attachRecall.kind.document": {
+    "value": "Document"
   },
-  "composer.slash.watch": {
-    "value": "Manage watches, ronda and active routines"
+  "attachRecall.kind.message": {
+    "value": "Message"
   },
-  "composer.slash.clear": {
-    "value": "Start a fresh conversation session"
+  "attachRecall.addedFile": {
+    "value": "{{name}} added again, nothing uploaded"
   },
-  "composer.slash.side": {
-    "value": "Ask a side question in a thread"
+  "attachRecall.addedText": {
+    "value": "Words added to your message"
   },
-  "composer.slash.usage": {
-    "value": "View plan windows and quota usage"
+  "attachRecall.reused": {
+    "value": "{{name}} was already here: attached without uploading again"
   },
-  "composer.slash.cost": {
-    "value": "Inspect conversation token and cost totals"
+  "attachRecall.full": {
+    "value": "This message already has as many files as it can take"
   },
-  "composer.slash.goal": {
-    "value": "Create or manage the current goal"
+  "attachRecall.forgotten.title.photo": {
+    "value": "Forgot the photo?"
   },
-  "composer.slash.bug": {
-    "value": "Open bug report and feedback desk"
+  "attachRecall.forgotten.title.video": {
+    "value": "Forgot the video?"
   },
-  "composer.slash.toast.compact.scheduled": {
-    "value": "Compaction scheduled for the next turn."
+  "attachRecall.forgotten.title.document": {
+    "value": "Forgot the document?"
   },
-  "composer.slash.toast.compact.summarized": {
-    "value": "Conversation compacted into summary."
+  "attachRecall.forgotten.title.file": {
+    "value": "Forgot the attachment?"
   },
-  "composer.slash.toast.compact.nothing_to_compact": {
-    "value": "Not enough messages to compact yet."
+  "attachRecall.forgotten.body": {
+    "value": "Your message mentions a file but nothing is attached."
   },
-  "composer.slash.toast.compact.unavailable": {
-    "value": "Compaction is not available here yet."
+  "attachRecall.forgotten.latestPhoto": {
+    "value": "Add my latest photo"
   },
-  "composer.slash.toast.autoCompactOn": {
-    "value": "Automatic compaction enabled."
+  "attachRecall.forgotten.pick": {
+    "value": "Choose a file"
   },
-  "composer.slash.toast.autoCompactOff": {
-    "value": "Automatic compaction disabled."
+  "attachRecall.forgotten.fromHere": {
+    "value": "From this conversation"
   },
-  "composer.slash.toast.skillsReloaded": {
-    "value": "Skills refreshed."
+  "attachRecall.forgotten.sendAnyway": {
+    "value": "Send anyway"
   },
-  "composer.slash.toast.fastOn": {
-    "value": "Fast mode enabled."
+  "attachRecall.forgotten.keep": {
+    "value": "Keep writing"
   },
-  "composer.slash.toast.fastOff": {
-    "value": "Fast mode disabled."
-  },
-  "composer.slash.toast.fastSavedNotApplied": {
-    "value": "Fast mode saved. Not supported by the active model yet."
-  },
-  "composer.slash.toast.watchRonda": {
-    "value": "Ronda updated to {{schedule}}."
-  },
-  "composer.slash.toast.modelUpdated": {
-    "value": "Model set to {{model}}."
-  },
-  "composer.slash.toast.effortUpdated": {
-    "value": "Effort set to {{effort}}."
-  },
-  "composer.slash.toast.cleared": {
-    "value": "New session started."
-  },
-  "composer.slash.toast.sideNeedText": {
-    "value": "Type your question after /side."
-  },
-  "composer.slash.toast.contextPercent": {
-    "value": "Context occupancy: {{percent}}%"
-  },
-  "composer.slash.toast.bugWebOnly": {
-    "value": "Open DougBot on the web to use the bug report desk."
-  },
-  "slashCard.common.noAgent": {
-    "value": "Select or mention an agent first."
-  },
-  "slashCard.common.on": {
-    "value": "enabled"
-  },
-  "slashCard.common.off": {
-    "value": "disabled"
-  },
-  "slashCard.context.title": {
-    "value": "Session context"
-  },
-  "slashCard.context.empty": {
-    "value": "No context details available yet."
-  },
-  "slashCard.context.occupancy": {
-    "value": "{{used}} of {{window}} tokens ({{percent}}%)"
-  },
-  "slashCard.context.activeSession": {
-    "value": "Active session ({{provider}})"
-  },
-  "slashCard.context.pausedBrake": {
-    "value": "Auto-compaction paused after repeated checks."
-  },
-  "slashCard.context.messageCount": {
-    "value": "Messages in session: {{count}}"
-  },
-  "slashCard.context.autoCompactState": {
-    "value": "Auto-compaction is {{state}}"
-  },
-  "slashCard.context.pending": {
-    "value": "Compaction queued"
-  },
-  "slashCard.context.compactNow": {
-    "value": "Compact now"
-  },
-  "slashCard.context.turnOffAuto": {
-    "value": "Pause auto-compact"
-  },
-  "slashCard.context.turnOnAuto": {
-    "value": "Resume auto-compact"
-  },
-  "slashCard.context.windowAuto": {
-    "value": "Automatic"
-  },
-  "slashCard.mcp.title": {
-    "value": "Connected MCPs and tools"
-  },
-  "slashCard.mcp.empty": {
-    "value": "No connectors or MCP servers found."
-  },
-  "slashCard.mcp.reconnect": {
-    "value": "Needs sign-in"
-  },
-  "slashCard.mcp.active": {
-    "value": "Connected"
-  },
-  "slashCard.mcp.refresh": {
-    "value": "Check servers"
-  },
-  "slashCard.mcp.manage": {
-    "value": "Manage in Settings"
-  },
-  "slashCard.watch.title": {
-    "value": "Watches and routines"
-  },
-  "slashCard.watch.ronda": {
-    "value": "Proactive check-in:"
-  },
-  "slashCard.watch.schedule.off": {
-    "value": "Off"
-  },
-  "slashCard.watch.schedule.daily": {
-    "value": "Daily"
-  },
-  "slashCard.watch.schedule.three_daily": {
-    "value": "3x daily"
-  },
-  "slashCard.watch.schedule.hourly": {
-    "value": "Hourly"
-  },
-  "slashCard.watch.emptyRoutines": {
-    "value": "No routines configured for this agent."
-  },
-  "slashCard.watch.active": {
-    "value": "Active"
-  },
-  "slashCard.watch.paused": {
-    "value": "Paused"
-  },
-  "slashCard.watch.pause": {
-    "value": "Pause"
-  },
-  "slashCard.watch.resume": {
-    "value": "Resume"
-  },
-  "slashCard.watch.openRoutines": {
-    "value": "Open routines"
-  },
-  "slashCard.usage.title": {
-    "value": "Usage and plan limits"
-  },
-  "slashCard.usage.monthTotal": {
-    "value": "Monthly agent total: {{tokens}}"
-  },
-  "slashCard.usage.conversationTotal": {
-    "value": "This conversation: {{tokens}}"
-  },
-  "slashCard.usage.empty": {
-    "value": "No usage data recorded yet."
-  },
-  "slashCard.cost.title": {
-    "value": "Conversation cost and tokens"
-  },
-  "slashCard.cost.empty": {
-    "value": "No model calls recorded yet."
-  },
-  "slashCard.effort.title": {
-    "value": "Reasoning effort"
-  },
-  "slashCard.effort.levels.auto": {
-    "value": "Automatic"
-  },
-  "slashCard.effort.levels.low": {
-    "value": "Low"
-  },
-  "slashCard.effort.levels.medium": {
-    "value": "Medium"
-  },
-  "slashCard.effort.levels.high": {
-    "value": "High"
-  },
-  "slashCard.effort.levels.max": {
-    "value": "Maximum"
-  },
-  "slashCard.effort.fastOn": {
-    "value": "Fast mode enabled"
-  },
-  "slashCard.effort.fastOff": {
-    "value": "Turn on fast mode"
-  },
-  "slashCard.skills.title": {
-    "value": "Available skills"
-  },
-  "slashCard.skills.empty": {
-    "value": "No matching skills enabled for this agent."
-  },
-  "slashCard.skills.use": {
-    "value": "Use"
-  },
-  "slashCard.skills.reload": {
-    "value": "Refresh skills"
-  },
-  "slashCard.goal.title": {
-    "value": "Goals and missions"
-  },
-  "slashCard.goal.pause": {
-    "value": "Pause"
-  },
-  "slashCard.goal.resume": {
-    "value": "Resume"
-  },
-  "slashCard.goal.stop": {
-    "value": "Stop"
-  },
-  "slashCard.goal.empty": {
-    "value": "No active missions in this conversation."
-  },
-  "slashCard.goal.open": {
-    "value": "Open"
-  },
-  "runUsage.tab": {
-    "value": "By run"
-  },
-  "runUsage.title": {
-    "value": "Usage by run"
-  },
-  "runUsage.about": {
-    "value": "Each piece of work an agent did, with its tokens by kind: new input, output, read from the cache and written to the cache. Usage caps count only new input and output."
-  },
-  "runUsage.sub": {
-    "value": "Runs: {{runs}} · Tokens: {{tokens}}"
-  },
-  "runUsage.export": {
-    "value": "Export CSV"
-  },
-  "runUsage.periodLabel": {
-    "value": "Period"
-  },
-  "runUsage.period.today": {
-    "value": "Today"
-  },
-  "runUsage.period.last7": {
-    "value": "Last 7 days"
-  },
-  "runUsage.period.month": {
-    "value": "This month"
-  },
-  "runUsage.period.lastMonth": {
-    "value": "Last month"
-  },
-  "runUsage.agentLabel": {
-    "value": "Agent"
-  },
-  "runUsage.agentAll": {
-    "value": "Agent: all"
-  },
-  "runUsage.groupLabel": {
-    "value": "Group by"
-  },
-  "runUsage.handoffFrom": {
-    "value": "Handoff from {{agent}}"
-  },
-  "runUsage.handoffs": {
+  "promiseCheck.busy": {
     "value": {
-      "one": "{{count}} handoff",
-      "other": "{{count}} handoffs"
+      "one": "{{day}} you already have {{count}} commitment.",
+      "other": "{{day}} you already have {{count}} commitments."
     }
   },
-  "runUsage.group.run": {
-    "value": "Run"
+  "promiseCheck.meeting": {
+    "value": "You'll be in “{{title}}” until {{until}}."
   },
-  "runUsage.group.task": {
-    "value": "Task"
+  "promiseCheck.meetingPrivate": {
+    "value": "You'll be in a meeting until {{until}}."
   },
-  "runUsage.group.agent": {
-    "value": "Agent"
+  "promiseCheck.offer": {
+    "value": "Promise “{{when}}”"
   },
-  "runUsage.columns.when": {
-    "value": "When"
+  "promiseCheck.offerHint": {
+    "value": "Changes only the deadline in your message"
   },
-  "runUsage.columns.runs": {
-    "value": "Runs"
+  "promiseCheck.noOffer": {
+    "value": "No quieter day this week."
   },
-  "runUsage.columns.input": {
-    "value": "New input"
+  "promiseCheck.dismiss": {
+    "value": "Keep it"
   },
-  "runUsage.columns.output": {
-    "value": "Output"
+  "promiseCheck.region": {
+    "value": "Before you promise"
   },
-  "runUsage.columns.cacheRead": {
-    "value": "Cache read"
+  "promiseCheck.links.region": {
+    "value": "Links as the recipient opens them"
   },
-  "runUsage.columns.cacheWrite": {
-    "value": "Cache written"
+  "promiseCheck.links.test": {
+    "value": {
+      "one": "Test the link as the recipient",
+      "other": "Test the {{count}} links as the recipient"
+    }
   },
-  "runUsage.columns.total": {
-    "value": "Total"
+  "promiseCheck.links.testHint": {
+    "value": "Opened with none of your sign-ins, on public addresses only"
   },
-  "runUsage.columns.cost": {
-    "value": "Cost"
+  "promiseCheck.links.checking": {
+    "value": "Opening as the recipient…"
   },
-  "runUsage.place.dm": {
-    "value": "Direct message"
+  "promiseCheck.links.allOpen": {
+    "value": {
+      "one": "The link opens for whoever gets it.",
+      "other": "The {{count}} links open for whoever gets them."
+    }
   },
-  "runUsage.place.hidden": {
-    "value": "A conversation you don't see"
+  "promiseCheck.links.asksAccess": {
+    "value": "{{site}} asks for access or a sign-in."
   },
-  "runUsage.place.noTask": {
-    "value": "No task"
+  "promiseCheck.links.blocked": {
+    "value": {
+      "one": "{{count}} person here can't open this file.",
+      "other": "{{count}} people here can't open this file."
+    }
   },
-  "runUsage.agents": {
-    "value": "Agents: {{n}}"
+  "promiseCheck.links.broken": {
+    "value": "{{site}} isn't there."
   },
-  "runUsage.truncated": {
-    "value": "Showing the newest {{n}} runs. Pick a shorter period or one agent to see the rest."
+  "promiseCheck.links.unchecked": {
+    "value": "Couldn't test {{site}}."
   },
-  "runUsage.emptyTitle": {
-    "value": "No runs in this period"
+  "promiseCheck.links.failed": {
+    "value": "Couldn't test the links. Try again."
   },
-  "runUsage.empty": {
-    "value": "When an agent works, each run shows here with its tokens."
+  "promiseCheck.links.retry": {
+    "value": "Test again"
   },
-  "runUsage.steps.title": {
-    "value": "Run"
+  "promiseCheck.selfCancel.chip": {
+    "value": "Cancels itself"
   },
-  "runUsage.steps.calls": {
-    "value": "Model calls: {{n}}"
+  "promiseCheck.selfCancel.hint_reply": {
+    "value": "Goes only if they haven't answered by then"
   },
-  "runUsage.steps.noCalls": {
-    "value": "No model call with tokens."
+  "promiseCheck.selfCancel.hint_file": {
+    "value": "Goes only if they haven't sent a file by then"
   },
-  "runUsage.steps.tools": {
-    "value": "Tools: {{n}}"
-  },
-  "runUsage.steps.noTools": {
-    "value": "No tool called."
-  },
-  "runUsage.steps.tool": {
-    "value": "Tool"
-  },
-  "runUsage.steps.toolCalls": {
-    "value": "Calls"
-  },
-  "runUsage.steps.images": {
-    "value": "Images"
-  },
-  "runUsage.steps.resultChars": {
-    "value": "Characters back"
-  },
-  "runUsage.steps.errors": {
-    "value": "Failed: {{n}}"
+  "promiseCheck.selfCancel.cancelled": {
+    "value": "Cancelled by itself: they already answered"
   }
 }

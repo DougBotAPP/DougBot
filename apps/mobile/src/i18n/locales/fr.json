@@ -30,9 +30,9 @@
       "line": "Serveur : {{host}} ·",
       "change": "Changer",
       "title": "Où est votre agentes.chat ?",
-      "subtitle": "L'adresse que votre équipe ouvre dans le navigateur.",
+      "subtitle": "Saisissez le nom avant .mydoug.app ou l’adresse complète du serveur.",
       "label": "Adresse du serveur",
-      "placeholder": "agentes.votreequipe.ts.net",
+      "placeholder": "studio.mydoug.app",
       "use": "Utiliser ce serveur",
       "checking": "Vérification…",
       "scan": "Scanner un QR code",
@@ -45,7 +45,7 @@
       "footOn": "Connexion à {{host}}",
       "footSwitch": "Changer",
       "now": "Maintenant sur {{host}}",
-      "invalid": "Vérifiez l'adresse, du type agentes.votreequipe.ts.net.",
+      "invalid": "Vérifiez l'adresse, du type studio.mydoug.app.",
       "unreachable": "Impossible de joindre {{host}}. Vérifiez l'adresse et votre connexion, puis réessayez.",
       "unreachableTailscale": "Impossible de joindre {{host}}. Il est sur Tailscale : ouvrez l'app Tailscale, connectez-vous et réessayez. Déjà connecté ? L'ordinateur du serveur est peut-être en veille, ou son app est fermée.",
       "certificate": "Le certificat de {{host}} n'est pas valide. Contactez la personne qui gère le serveur.",
@@ -180,5 +180,78 @@
   },
   "picker": {
     "none": "Rien pour « {{text}} »."
+  },
+  "appLock": {
+    "title": "Verrouillage de l’app",
+    "biometric": {
+      "faceId": "Face ID",
+      "touchId": "Touch ID",
+      "face": "Reconnaissance faciale",
+      "fingerprint": "Empreinte digitale",
+      "biometrics": "Biométrie",
+      "devicePasscode": "Code de l’appareil"
+    },
+    "timeout": {
+      "immediate": "Immédiatement",
+      "1m": "Après 1 minute",
+      "5m": "Après 5 minutes",
+      "15m": "Après 15 minutes",
+      "1h": "Après 1 heure"
+    },
+    "prompt": {
+      "unlock": "Déverrouiller DougBot avec {{method}}",
+      "enable": "Confirmez {{method}} pour activer le verrouillage",
+      "disable": "Confirmez votre identité pour désactiver le verrouillage"
+    },
+    "lock": {
+      "title": "DougBot est verrouillé",
+      "enterPin": "Saisissez votre code PIN à 6 chiffres pour continuer.",
+      "useBiometric": "Déverrouillez avec {{method}} pour continuer.",
+      "unlockWith": "Déverrouiller avec {{method}}",
+      "biometricFailed": "L’authentification a échoué. Réessayez.",
+      "biometricLockout": "Trop de tentatives biométriques. Utilisez votre code PIN ou le code de l’appareil.",
+      "biometricUnavailable": "La biométrie n’est pas disponible sur cet appareil pour le moment.",
+      "forgotAction": "PIN oublié ? Se déconnecter",
+      "signOutTitle": "Se déconnecter pour réinitialiser le verrouillage ?",
+      "signOutText": "Cela vous déconnecte de tous les comptes sur ce téléphone et désactive le verrouillage."
+    },
+    "pin": {
+      "enteredCount": "{{entered}} chiffres sur {{total}} saisis",
+      "backspace": "Effacer un chiffre",
+      "wrong": "Code PIN incorrect. Réessayez.",
+      "mismatch": "Les codes PIN ne correspondent pas. Réessayez.",
+      "lockedOut": "Trop de tentatives incorrectes. Réessayez dans {{seconds}} s.",
+      "createTitle": "Créez un code PIN à 6 chiffres",
+      "createSub": "Stocké en toute sécurité uniquement sur ce téléphone.",
+      "enterCurrent": "Saisissez votre code PIN actuel",
+      "enterCurrentSub": "Confirmez votre code PIN pour continuer.",
+      "enterNew": "Saisissez un nouveau code PIN à 6 chiffres",
+      "confirmNew": "Confirmez votre code PIN",
+      "confirmNewSub": "Saisissez à nouveau les mêmes 6 chiffres.",
+      "switchSub": "Définissez un code PIN avant de désactiver la biométrie."
+    },
+    "settings": {
+      "enable": "Verrouiller DougBot",
+      "enableHint": "Protège cette app localement sur ce téléphone. Fonctionne sur les serveurs cloud et auto-hébergés.",
+      "methodSection": "Méthode de déverrouillage",
+      "setPin": "Définir un code PIN",
+      "changePin": "Modifier le code PIN",
+      "removePin": "Supprimer le code PIN",
+      "methodHintWithPin": "Votre code PIN à 6 chiffres est haché et conservé uniquement dans le trousseau sécurisé.",
+      "methodHintDeviceFallback": "Utilise le code de l’appareil si la biométrie échoue.",
+      "autoLockSection": "Verrouillage automatique",
+      "autoLock": "Verrouiller automatiquement",
+      "autoLockHint": "Délai après avoir quitté l’app avant qu’elle ne se verrouille à nouveau.",
+      "privacySection": "Confidentialité",
+      "privacyScreen": "Masquer le contenu dans le sélecteur d’apps",
+      "privacyScreenHint": "Floute ou masque DougBot dans les apps récentes et empêche les captures d’écran sur Android.",
+      "lockNow": "Verrouiller l’app maintenant"
+    },
+    "toast": {
+      "enabled": "Verrouillage de l’app activé",
+      "disabled": "Verrouillage de l’app désactivé",
+      "pinSaved": "Code PIN enregistré",
+      "pinRemoved": "Code PIN supprimé"
+    }
   }
 }

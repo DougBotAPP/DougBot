@@ -1,5 +1,6 @@
 import { MailError, OutboundAddressError } from "@dougbot/adapters";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import { SseError } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { McpSession } from "./mcp";
@@ -64,17 +65,24 @@ const codeOf = (error: unknown) => {
   return typeof code === "string" ? code : "";
 };
 
+const SSE_POST_STATUS = /^Error POSTing to endpoint \(HTTP (\d+)\):/;
+
+function httpStatusFailure(status: number, message: string, phase: McpPhase): McpFailure {
+  const of = (kind: McpFailureKind): McpFailure => ({ kind, phase, status });
+  if (status === 401 || status === 403) return of("auth");
+  // 404 once the session is open is the session gone; while opening it, nothing is at that address.
+  if ((status === 404 && phase === "call") || ((status === 404 || status === 400) && NO_SESSION.test(message)))
+    return of("session");
+  if (status >= 500) return of("server");
+  return of(status === 404 || status === 405 || status === 410 ? "lasting" : "other");
+}
+
 export function mcpFailure(error: unknown, phase: McpPhase): McpFailure {
   const of = (kind: McpFailureKind, more: Partial<McpFailure> = {}): McpFailure => ({ kind, phase, ...more });
   if (error instanceof UnauthorizedError) return of("auth", { status: 401 });
-  if (error instanceof StreamableHTTPError) {
-    const status = error.code ?? -1;
-    if (status === 401 || status === 403) return of("auth", { status });
-    // 404 once the session is open is the session gone; while opening it, nothing is at that address.
-    if ((status === 404 && phase === "call") || ((status === 404 || status === 400) && NO_SESSION.test(error.message)))
-      return of("session", { status });
-    if (status >= 500) return of("server", { status });
-    return of(status === 404 || status === 405 || status === 410 ? "lasting" : "other", { status });
+  if (error instanceof StreamableHTTPError) return httpStatusFailure(error.code ?? -1, error.message, phase);
+  if (error instanceof SseError && typeof error.code === "number") {
+    return httpStatusFailure(error.code, error.message, phase);
   }
   if (error instanceof McpError) {
     if (error.code === ErrorCode.RequestTimeout) return of("timeout");
@@ -85,6 +93,8 @@ export function mcpFailure(error: unknown, phase: McpPhase): McpFailure {
   if (error instanceof OutboundAddressError) return of("lasting");
   if (error instanceof McpListTimeout) return of("timeout");
   if (!(error instanceof Error)) return of("other");
+  const ssePost = SSE_POST_STATUS.exec(error.message);
+  if (ssePost?.[1]) return httpStatusFailure(Number(ssePost[1]), error.message, phase);
   if (error.name === "TimeoutError" || error.name === "AbortError") return of("timeout");
   // An answer arrived and couldn't be read. The error quotes it, so its words say nothing of the connection.
   if (error instanceof SyntaxError || error.name.endsWith("ZodError")) return of("other");

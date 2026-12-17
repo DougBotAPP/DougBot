@@ -150,6 +150,7 @@ export async function listMachineOutages(
             name: agents.name,
             machineId: agents.machineId,
             createdAt: agents.createdAt,
+            brain: agents.brain,
             ...REACH_COLUMNS,
           })
           .from(agents)
@@ -167,6 +168,7 @@ export async function listMachineOutages(
           name: agents.name,
           machineId: agents.machineId,
           createdAt: agents.createdAt,
+          brain: agents.brain,
           ...REACH_COLUMNS,
         })
         .from(agents)

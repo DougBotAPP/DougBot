@@ -1,7 +1,7 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, ne, rowsOf, schema, sql } from "@dougbot/db";
 import type { Agent } from "./agents";
-import { audienceError, canTalkTo, managesAgent, speakerOf } from "./audience";
+import { canTalkTo, managesAgent, speakerOf, talkError } from "./audience";
 import { blockedBetween } from "./block-checks";
 import { caches, cachesEnabled } from "./cache";
 import { getChannelCached, getChannelMembersCached } from "./channel-cache";
@@ -133,8 +133,7 @@ export async function openDm(
       .from(agents)
       .where(and(eq(agents.id, target.agentId), eq(agents.orgId, orgId), isNull(agents.archivedAt)));
     if (!agent) throw new NotFoundError("Agent not found");
-    // Who manages the agent opens it anyway (its composer says why it won't answer and offers to let them in); a
-    // private agent stays closed to who merely holds "Editar qualquer agente" (ADR 0085 addendum of 2026-11-17).
+    // Only someone whose roles talk to no agent is kept out, and who manages the agent opens it anyway.
     if (!canTalkTo(agent, actorId, speakerOf(membership)) && !managesAgent(agent, actorId, membership))
       blockedAgent = agent;
     other = `a:${target.agentId}`;
@@ -158,7 +157,7 @@ export async function openDm(
   if (!found && "userId" in target && (await blockedBetween(db, orgId, actorId, target.userId)))
     throw new ForbiddenError("You can't message this person", "block.dm");
   // A new DM with an agent this person can't talk to isn't started (unless they manage agents); an old one stays readable.
-  if (!found && blockedAgent) throw await audienceError(db, blockedAgent);
+  if (!found && blockedAgent) throw talkError(blockedAgent);
   if (found) await reopenDm(db, orgId, found);
   const created = found
     ? null
@@ -315,6 +314,43 @@ export interface DmSummary {
   everRead: boolean;
   /** When the DM began: where it sorts until its first message. */
   openedAt: Date;
+}
+
+/** How far back "the agents I talk to most" looks: long enough to be a habit, short enough to follow a new one. */
+export const MOST_TALKED_DAYS = 30;
+
+/**
+ * The agents this person writes to, in two orders: `talked`, first the most; `recent`, first the last one. Read from
+ * their own messages of the last `MOST_TALKED_DAYS` days, in the agent's DM (its threads too) or naming it anywhere else
+ * in the workspace. Not what agents wrote back, nor a routine's brief posted in the person's name. An agent they never
+ * wrote to isn't in it.
+ */
+export async function mostTalkedAgents(db: Database, actorId: string, orgId: string, now = new Date()) {
+  await requirePermission(db, actorId, orgId, "read");
+  const since = new Date(now.getTime() - MOST_TALKED_DAYS * 86_400_000).toISOString();
+  const rows = rowsOf<{ id: string; place: number }>(
+    await db.execute(sql`with mine as (
+        select m.id, m.channel_id, m.created_at, m.mentioned_agent_ids
+        from ${messages} m
+        where m.author_user_id = ${actorId} and m.org_id = ${orgId}::uuid and m.deleted_at is null
+          and m.created_at >= ${since}::timestamptz and m.meta->'routine' is null
+      ), talked as (
+        select mine.id, mine.created_at, cm.agent_id
+        from mine
+        join ${channels} c on c.id = mine.channel_id and c.kind = 'dm'
+        join ${channelMembers} cm on cm.channel_id = c.id and cm.agent_id is not null
+        union
+        select mine.id, mine.created_at, named.agent_id
+        from mine cross join lateral unnest(mine.mentioned_agent_ids) as named(agent_id)
+      )
+      select agent_id as id, (row_number() over (order by max(created_at) desc, agent_id))::int as place from talked
+      group by agent_id
+      order by count(*) desc, max(created_at) desc, agent_id`),
+  );
+  return {
+    talked: rows.map((r) => r.id),
+    recent: [...rows].sort((a, b) => a.place - b.place).map((r) => r.id),
+  };
 }
 
 /**

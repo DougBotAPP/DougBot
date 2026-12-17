@@ -18,9 +18,9 @@ import {
 import { mediaWords } from "../../src/features/media-gen/words";
 
 const muse: MediaModel = {
-  id: "muse-image-1",
+  id: "muse-image-2",
   kind: "image",
-  label: "Muse Images 1.0",
+  label: "Muse Images 2.0",
   description: "",
   qualities: ["1K", "2K"],
   defaultQuality: "1K",
@@ -71,7 +71,7 @@ describe("the phone's modes", () => {
 
   test("a video model with none of them isn't offered", () => {
     expect(phoneModels([muse, seedance, editor], "video").map((m) => m.id)).toEqual(["seedance-2.5"]);
-    expect(phoneModels([muse, seedance, editor], "image").map((m) => m.id)).toEqual(["muse-image-1"]);
+    expect(phoneModels([muse, seedance, editor], "image").map((m) => m.id)).toEqual(["muse-image-2"]);
   });
 
   test("a mode the phone lacks falls back to one it has", () => {
@@ -91,12 +91,12 @@ describe("the form", () => {
       prompt: "  ",
       uploading: false,
     });
-    expect(f.model?.id).toBe("muse-image-1");
+    expect(f.model?.id).toBe("muse-image-2");
     expect(f.aspect).toBe("1:1");
     expect(f.quality).toBe("1K");
     expect(f.why).toBe("prompt");
     expect(f.price).toBe(10);
-    expect(f.ask).toEqual({ model: "muse-image-1", quality: "1K", aspect: "1:1" });
+    expect(f.ask).toEqual({ model: "muse-image-2", quality: "1K", aspect: "1:1" });
   });
 
   test("a video starts 16:9 with the default length, priced per second, with or without sound", () => {

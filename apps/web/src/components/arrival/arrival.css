@@ -321,16 +321,38 @@
   flex-direction: column;
   gap: var(--form-gap);
 }
-.arrival-opts {
+.arrival-opts,
+.arrival-opts__more:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
-/* From a conversation (ADR 0160, addendum): every screen is the sky with who wakes, the title, one thing in the middle
-   (the accounts, the choices, or one instruction) and a footer that is always the same: a note on one line at its
-   start, the secondary action and the main one at its end, as tall as each other. */
+.arrival-opts__computer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3);
+  background: var(--raised);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.arrival-opts__computer > span {
+  flex: 1 1 16rem;
+}
+.arrival-opts__more:not([hidden]) {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--line2);
+}
 .arrival-chat .arrival-hero {
-  height: 132px;
+  height: calc(var(--control-h-lg) + var(--control-h-md));
+}
+.arrival-chat .team-scene__row {
+  inset-block: 0;
+}
+.arrival-chat:has(.arrival-opts--choices) .arrival-lede {
+  padding-block: var(--space-4) var(--space-2);
 }
 .arrival-lede--row {
   display: flex;
@@ -362,32 +384,25 @@
   margin-top: 0;
 }
 
-/* The footer: buttons of one height; its note never wraps (a longer thing belongs under the instruction). */
-.arrival-chat .ac-dialog__foot {
-  flex-wrap: nowrap;
-}
 .arrival-chat .ac-dialog__foot .ac-btn {
-  height: 40px;
+  height: auto;
+  min-height: var(--control-h-md);
 }
-.arrival-chat .ac-dialog__foot-note {
-  white-space: nowrap;
-  overflow: hidden;
+.arrival-chat .ac-dialog__foot .ac-btn__label {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
 }
-.arrival-chat .ac-dialog__foot-note .ac-iconline > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.arrival-chat .ac-dialog__foot .ac-btn--ghost:not(.ac-btn--icon):last-child {
+  margin-inline-end: 0;
 }
-.arrival-chat .ac-dialog__foot-acts {
-  flex-wrap: nowrap;
+.arrival-chat:has(.arrival-opts--choices) .ac-dialog__foot {
+  padding-block: var(--space-3) var(--space-4);
 }
 /* On a phone the dialog is a sheet with buttons as wide as it: the note takes the line over them, whole. */
 @media (max-width: 640px) {
-  .arrival-chat .ac-dialog__foot {
-    flex-wrap: wrap;
-  }
   .arrival-chat .ac-dialog__foot-note {
     flex-basis: 100%;
-    white-space: normal;
   }
 }
 /* A plan's own actions in the dialog's footer: gone while the plan has none to offer. */
@@ -496,10 +511,6 @@
   flex: none;
   margin-inline-start: auto;
   font-size: 13.5px;
-}
-/* A plan that asks for one login per agent there: said at its card's end, quietly. */
-.arrival-opts__tag--quiet {
-  color: var(--ink-muted);
 }
 /* Whom of them: one row each, a long name whole (it wraps, never cut; ADR 0160 addendum) with the box and the face on
    its first line, the list scrolling inside the dialog and fading at its foot, as every account's does. */
@@ -610,25 +621,6 @@
 .ai-strip__face[data-state="failed"] .ai-strip__badge {
   background: var(--attention);
   color: #fff;
-}
-/* Whom they answer, over a hairline under who woke: the icon on the first line, the way to change it in the words. */
-.ai-aud {
-  align-self: stretch;
-  margin: 14px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  color: var(--ink-muted);
-  font-size: 14px;
-  line-height: 20px;
-}
-.ai-aud > .ac-icon {
-  color: var(--faint);
-}
-/* The words, the way to change them and the ⓘ in one flow of text: the ⓘ sits on the words' capitals (the kit's
-   inline hint), wherever the line wraps. */
-.ai-aud__text {
-  flex: 1;
-  min-width: 0;
 }
 .agp-addacct__starting {
   color: var(--ink-muted);
@@ -856,11 +848,6 @@ html:not([data-pointer]) .arrival-have__link:focus-visible {
   font-weight: 600;
   line-height: 24px;
 }
-/*
- * A tile beside a title and its one line: the two lines as a block on the tile's middle, and what ends the card (the
- * chevron, "No subscription") on the same middle, so the three share one centre. Each card holds only these, never a
- * list ("Another plan" opens into cards of their own).
- */
 .arrival-opts .ac-option {
   align-items: center;
   width: 100%;
@@ -868,14 +855,34 @@ html:not([data-pointer]) .arrival-have__link:focus-visible {
 .arrival-opts .ac-option > .ac-option__text {
   flex: 1;
 }
-/* One line under each title, so every card is the same height: a long list of plans ends in an ellipsis. */
-.arrival-opts .ac-option__text {
-  min-width: 0;
+.arrival-opts--choices {
+  container-type: inline-size;
 }
-.arrival-opts .ac-option__desc {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.arrival-opts--choices .ac-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  row-gap: var(--space-1);
+}
+.arrival-opts--choices .ac-option > .ac-option__text {
+  display: contents;
+}
+.arrival-opts--choices .ac-option__desc {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+.arrival-opts--choices .ac-option__head {
+  align-items: center;
+}
+@container (width >= 400px) {
+  .arrival-opts--choices > .ac-option > .ac-option__text {
+    display: flex;
+  }
+}
+.arrival-opts--choices .ac-option__head > .ac-option__title {
+  flex-basis: auto;
+}
+.arrival-opts .ac-option__text {
+  overflow-wrap: anywhere;
 }
 /* What ends a card stays on its middle, beside both lines. */
 .arrival-opts__end {
@@ -884,21 +891,14 @@ html:not([data-pointer]) .arrival-have__link:focus-visible {
   color: var(--faint);
 }
 .arrival-opts__tag {
-  flex: none;
+  max-width: 100%;
   align-self: center;
   color: var(--ok);
   font-size: 12.5px;
   font-weight: 600;
-  white-space: nowrap;
 }
-/*
- * On the narrowest phones the tag would squeeze its card's title onto two lines beside the tile: the title and its
- * line already say it ("Começar grátis", "Com os modelos grátis"), so the tag steps aside there.
- */
-@media (max-width: 359px) {
-  .arrival-opts__tag {
-    display: none;
-  }
+.arrival-opts__tag--quiet {
+  color: var(--ink-muted);
 }
 .arrival-opts__tile {
   display: grid;
@@ -914,10 +914,18 @@ html:not([data-pointer]) .arrival-have__link:focus-visible {
     var(--top);
 }
 /* Four marks in one tile: the other plans. */
+.arrival-opts--choices :is(.arrival-opts__tile, .ac-brand--sm) {
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--radius-md);
+}
 .arrival-opts__tile--four {
-  grid-template-columns: 1fr 1fr;
-  gap: 3px;
-  padding: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: var(--space-1);
+}
+.arrival-opts__tile--four :is(.ac-brand, svg) {
+  width: var(--space-3);
+  height: var(--space-3);
 }
 @media (max-width: 760px) {
   .ac-dialog.arrival-connect {

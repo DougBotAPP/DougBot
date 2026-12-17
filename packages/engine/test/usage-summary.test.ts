@@ -1,6 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { botsUsage, conversationUsage, sectionsUsage, sidebarUsage, usageForRuns } from "../src";
+import {
+  botsUsage,
+  conversationUsage,
+  postPersonMessage,
+  reopenSession,
+  sectionsUsage,
+  sidebarUsage,
+  startSession,
+  usageForRuns,
+} from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 /**
@@ -211,6 +220,35 @@ test("a conversation's use starts at its last session boundary", async () => {
   expect(usage.estimated).toBe(false);
 });
 
+test("going back to a tab shows what that tab used, and nothing of the other one", async () => {
+  f = await setup();
+  const say = (body: string) =>
+    postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
+  const spend = async (input: number) => {
+    await Bun.sleep(5);
+    const made = await run({ agentId: f.agent.id, channelId: f.general.id });
+    await used(made.id, f.agent.id, input, 0, 100_000_000);
+    await Bun.sleep(5);
+  };
+  const tokens = async () => (await conversationUsage(f.db, f.owner.id, f.org.id, { channelId: f.general.id })).tokens;
+
+  await say("the first tab");
+  await spend(1000);
+  const second = await startSession(f.db, f.owner.id, f.org.id, f.general.id);
+  expect(await tokens()).toBe(0);
+  await say("the second tab");
+  await spend(200);
+  expect(await tokens()).toBe(200);
+
+  await reopenSession(f.db, f.owner.id, f.org.id, f.general.id, null);
+  expect(await tokens()).toBe(1000);
+  await spend(30);
+  expect(await tokens()).toBe(1030);
+
+  await reopenSession(f.db, f.owner.id, f.org.id, f.general.id, second?.id ?? "");
+  expect(await tokens()).toBe(200);
+});
+
 test("each bot in the conversation carries what it used over the last seven days", async () => {
   f = await setup();
   const top = await run({ agentId: f.agent.id, channelId: f.general.id });
@@ -261,4 +299,29 @@ test("sectionsUsage and sidebarUsage merge identical models used across multiple
   expect(side.sections[0]?.usage.models).toHaveLength(1);
   expect(side.sections[0]?.usage.tokens).toBe(500);
   expect(side.sections[0]?.usage.costUsd).toBeCloseTo(1, 9);
+});
+
+test("a Gemini plan's model with its level in the name has a price, so the session keeps its amount", async () => {
+  f = await setup();
+  const top = await run({ agentId: f.agent.id, channelId: f.general.id });
+  const plan = (provider: string, model: string) => ({
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    kind: "agent" as const,
+    runId: top.id,
+    provider,
+    model,
+    requestedModel: model,
+    inputTokens: 1000,
+    outputTokens: 100,
+    costNanoUsd: 0,
+    billedTo: "plan" as const,
+  });
+  await f.db
+    .insert(schema.usageRecords)
+    .values([plan("antigravity", "gemini-4-neon-high"), plan("claude_code", "claude-sonnet-5-5")]);
+  const usage = await conversationUsage(f.db, f.owner.id, f.org.id, { channelId: f.general.id });
+  expect(usage.estimated).toBe(true);
+  expect(usage.costUsd).toBeGreaterThan(0);
+  expect(usage.models.every((m) => m.costUsd !== null && m.price !== null)).toBe(true);
 });

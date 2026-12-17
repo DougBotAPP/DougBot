@@ -10,7 +10,7 @@ import { contextSections } from "./turn-context";
  * A lean context for a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §12), measured against the lab: one
  * system text under `SYSTEM_BUDGET` characters, the agent's own instructions and its essential memory always in it,
  * the product's mechanics only as room allows, no skills menu (the CLI lists its own skills), and "# This turn" kept
- * to the time, the place and why it was called (memory found for the trigger is the agent's own `search_context`).
+ * to the time, the place, why it was called and the authorized memory retrieved for this request.
  */
 
 /** Most characters of a CLI session's system text. */
@@ -26,7 +26,7 @@ export const DELIVERY_HEADING = "# Delivering files";
  * computer is delivered by attaching it, never by a path or by its content pasted in the reply.
  */
 export const DELIVERY_RULE = `${DELIVERY_HEADING}
-A file you make or change on your computer (a script, a CSV, a chart, a document) reaches the person only when you attach it with upload_file (or save it with create_artifact) before your final answer, each file the work produced. A path on your computer is not something they can open: never answer with only a path, or with a file's content pasted instead of the file.`;
+Before your final answer, attach every file you made or changed with upload_file or save it with create_artifact. Never substitute a local path or pasted contents.`;
 
 const AVAILABLE_SKILLS_RE = /^Available skills/i;
 
@@ -87,8 +87,12 @@ const FIRST = [
   /^(Chat format|How to reply)/i,
   /^Instinct mode$/i,
   /^About (the organization|the person)/i,
+  // Who each person is (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+  /^Who is who$/i,
   /^Instructions for /i,
   /^Rules people gave you/i,
+  // What each client's work follows now (docs/adr/doug-0173-strategy-in-force.md).
+  /^Strategies in force$/i,
   /^Where you are/i,
   // The date and the person's language: a line, never dropped for a playbook.
   /^Now$/i,

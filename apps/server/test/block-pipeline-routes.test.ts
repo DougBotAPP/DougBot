@@ -190,3 +190,27 @@ test("a send to the client's approval counts against the portal's own per-person
   expect(sent.status).toBe(429);
   expect(((await sent.json()) as { error: { code: string } }).error.code).toBe("rate_limited");
 });
+
+test("execute accepts a human member id and can put approved copy into an existing card", async () => {
+  const { b, me, portal, week, base } = await studio();
+  const existing = await portal.createCard(
+    "cafe-aurora",
+    { title: "Card já criado", type: "carousel", state: "todo", list: week.id },
+    me.id,
+  );
+  const res = await b(`${base}/execute`, {
+    json: {
+      version: 1,
+      clientRequestId: "http-existing-human-1",
+      action: "handoff_and_card",
+      agentId: me.id,
+      client: "cafe-aurora",
+      cardId: existing.id,
+    },
+  });
+  expect(res.status).toBe(200);
+  const cards = await portal.cards("cafe-aurora");
+  expect(cards).toHaveLength(1);
+  expect(cards[0]).toMatchObject({ id: existing.id, title: "Card já criado", state: "doing" });
+  expect(cards[0]?.members[0]).toBe(me.id);
+});

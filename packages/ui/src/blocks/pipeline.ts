@@ -5,8 +5,9 @@
  * and shared state, with no Node or DOM, so the server, the web and the phone read a block the same way.
  */
 
+import { SHEET_RULE, sheetCopy, sheetGroup, sheetHook, sheetNote, sheetScript, sheetSlides } from "./card-sheet";
 import type { BlockPart, BlockSpec, BlockViewPart, DraftChannel, MarkedText } from "./spec";
-import { compileBlock, viewBlock } from "./spec";
+import { compileBlock, splitSupport, viewBlock } from "./spec";
 
 /**
  * Where the server keeps a block's way through the pipeline inside `block_states.state`, beside `_acted`: written by
@@ -150,6 +151,7 @@ export function classifyContentBlock(spec: BlockSpec, title?: string): ContentCl
   const tags: string[] = [];
   let accountHint: string | null = null;
   let reviewableTimeline = false;
+  let videoOpening = false;
   let adFormat = "";
   let postDraft = false;
   eachPart(spec.parts, (p) => {
@@ -163,6 +165,7 @@ export function classifyContentBlock(spec: BlockSpec, title?: string): ContentCl
     )
       accountHint = p.account.trim();
     if (p.type === "timeline" && p.reviewable === true) reviewableTimeline = true;
+    if (p.type === "hooks" && p.items[0]?.cuts) videoOpening = true;
     if (p.type === "ad_preview" && !adFormat && p.format) adFormat = p.format;
   });
   const hints = plain([...tags, title ?? ""].join(" "));
@@ -177,7 +180,7 @@ export function classifyContentBlock(spec: BlockSpec, title?: string): ContentCl
     const kind = CAROUSEL_WORDS.test(hints) ? "carousel" : "image";
     return result(kind, kind, "review");
   }
-  if (types.has("timeline")) return result("reel", "reel", reviewableTimeline ? "review" : "copy");
+  if (videoOpening || types.has("timeline")) return result("reel", "reel", reviewableTimeline ? "review" : "copy");
   if (types.has("slides")) return result("carousel", "carousel", "copy");
   if (types.has("ad_preview")) {
     const adHints = plain(`${adFormat} ${hints}`);
@@ -369,7 +372,8 @@ export interface CompiledPortalCardContent {
   selectedIdeas: Array<{ id: string; title: string; format: string; thesis?: string; owner?: string }>;
 }
 
-const DESCRIPTION_CHARS = 6000;
+/** A card takes 20,000 characters: the block's work whole, with room for a note and the card's own briefing. */
+const DESCRIPTION_CHARS = 17_000;
 const SUMMARY_CHARS = 500;
 const TITLE_CHARS = 120;
 
@@ -409,6 +413,24 @@ const GENERIC_TITLES = new Set([
   "slides",
 ]);
 
+/** Words that help whoever reads the post, not words of it: they never go in the caption the client gets. */
+const SUPPORT_COPY = /tradu|translat|apoio|support/i;
+const CAPTION_COPY = /legenda|caption/i;
+/** A text of the post that isn't its caption. */
+const OTHER_COPY =
+  /locu|voz|voice|\bvo\b|fala|roteiro|script|coment|comment|headline|t[ií]tulo|gancho|hook|\bcta\b|chamada|\btela\b|screen|\barte?\b/i;
+const LANGUAGE = /\b(?:pt|en|es)\b|portugu|ingl|engl|espan|spanish/i;
+
+/** The post's caption among the texts a block holds to paste: the one called so, never its translation. */
+function captionOf(copies: readonly { label: string; text: string }[]): string {
+  const own = copies.filter((c) => !SUPPORT_COPY.test(c.label));
+  const named = own.filter((c) => CAPTION_COPY.test(c.label));
+  const picked = named.length ? named : own.filter((c) => !OTHER_COPY.test(c.label));
+  // The same caption in two languages is one caption and its translation: the first is the post's.
+  const one = picked.length > 1 && picked.every((c) => LANGUAGE.test(c.label)) ? picked.slice(0, 1) : picked;
+  return one.map((c) => splitSupport(c.text).main).join("\n\n");
+}
+
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const marked = (t: MarkedText) => `${t.before}${t.mark}${t.after}`;
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
@@ -444,7 +466,16 @@ export function compileBlockForPortalCard(
   }
 
   const sections: string[] = [];
-  const captions: string[] = [];
+  const copies: { label: string; text: string }[] = [];
+  /** A title waits for what it is over: one over nothing the card keeps (a slider, a vote) stays off. */
+  let head = "";
+  const put = (section: string) => {
+    if (!section.trim()) return;
+    if (head) sections.push(`## ${head}`);
+    else if (!section.startsWith("#") && sections.at(-1)?.startsWith("### ")) sections.push(SHEET_RULE);
+    head = "";
+    sections.push(section);
+  };
   const selectedScheduleItems: CompiledPortalCardContent["selectedScheduleItems"] = [];
   const selectedIdeas: CompiledPortalCardContent["selectedIdeas"] = [];
   let hook = "";
@@ -462,110 +493,118 @@ export function compileBlockForPortalCard(
 
   eachView(parts, (p) => {
     switch (p.kind) {
+      case "heading":
+        head = oneLine(p.text);
+        break;
+      case "more":
+      case "card":
+        if (p.label.trim()) head = oneLine(p.label);
+        break;
+      case "text":
+        put(p.text.trim());
+        break;
+      case "note":
+        if (p.text.trim()) put(sheetNote(p.text));
+        break;
+      case "list":
+        put(p.items.map((x) => `· ${oneLine(x)}`).join("\n"));
+        break;
       case "hook": {
-        const text = oneLine(marked(p.text));
+        const text = marked(p.text).trim();
         if (!text) break;
-        if (!hook) hook = text;
-        sections.push(`${p.label || w.hook}: ${text}`);
+        if (!hook) hook = oneLine(splitSupport(text).main);
+        put(sheetHook(p.label || w.hook, text));
         break;
       }
       case "hooks": {
-        const text = oneLine(p.selected);
+        const text = p.selected.trim();
         if (!text) break;
-        if (!hook) hook = text;
+        if (!hook) hook = oneLine(splitSupport(text).main);
         const angle = p.items.find((x) => x.selected)?.angle;
-        sections.push(`${w.hook}${angle ? ` (${angle})` : ""}: ${text}`);
+        put(sheetHook(`${w.hook}${angle ? ` (${angle})` : ""}`, text));
         break;
       }
       case "slides": {
         takeAccount(p.account);
         if (!p.items.length) break;
-        const lines = [`${p.label || w.slides}:`];
-        p.items.forEach((s, i) => {
-          slidesCount += 1;
+        slidesCount += p.items.length;
+        for (const s of p.items) {
           takeTitle(s.title);
-          const n = String(i + 1).padStart(2, "0");
-          lines.push(`${n}${s.tag ? ` [${s.tag}]` : ""} ${oneLine(s.title)}`.trimEnd());
-          if (s.text.trim()) lines.push(s.text.trim());
-          if (s.art.trim()) {
-            hasArtNotes = true;
-            lines.push(`${w.art}: ${oneLine(s.art)}`);
-          }
-        });
-        sections.push(lines.join("\n"));
+          if (s.art.trim()) hasArtNotes = true;
+        }
+        put(sheetSlides(p.label || w.slides, p.items, w));
         break;
       }
       case "poster": {
         const headline = oneLine(marked(p.title));
         takeTitle(headline);
-        const lines = [`${w.piece}:`];
-        if (p.eyebrow.trim()) lines.push(oneLine(p.eyebrow));
-        if (headline) lines.push(headline);
-        if (p.sub.trim()) lines.push(p.sub.trim());
-        if (p.art.trim()) {
-          hasArtNotes = true;
-          lines.push(`${w.art}: ${oneLine(p.art)}`);
-        }
-        if (lines.length > 1) sections.push(lines.join("\n"));
+        if (p.art.trim()) hasArtNotes = true;
+        if (![headline, p.eyebrow, p.sub, p.art].some((x) => x.trim())) break;
+        put(sheetSlides(w.piece, [{ tag: p.eyebrow, title: headline, text: p.sub, art: p.art, cta: p.button }], w));
         break;
       }
       case "copy": {
         const text = p.text.trim();
-        if (text) captions.push(text);
+        if (!text) break;
+        copies.push({ label: p.label, text });
+        put(sheetCopy(p.label || w.caption, text));
         break;
       }
       case "timeline": {
         if (!p.items.length) break;
-        const how = [p.pace, p.style].map((x) => x.trim()).filter(Boolean);
-        const lines = [`${p.label || w.script}${how.length ? ` (${how.join(" · ")})` : ""}:`];
-        for (const b of p.items) {
-          scenesCount += 1;
-          let line = `[${b.time}]${b.stage ? ` (${b.stage})` : ""} ${oneLine(b.text)}`;
-          if (b.note.trim()) line += ` | ${w.note}: ${oneLine(b.note)}`;
-          if (b.screen.trim()) line += ` | ${w.screen}: ${oneLine(b.screen)}`;
-          lines.push(line);
-          if (b.flagged) lines.push(`  ${w.cut}: ${oneLine(b.flagNote) || w.flagged}`);
-        }
-        sections.push(lines.join("\n"));
+        scenesCount += p.items.length;
+        const beats = p.items.map((b) => ({ ...b, cut: b.flagged ? oneLine(b.flagNote) || w.flagged : "" }));
+        put(sheetScript(p.label || w.script, p, beats, w));
         break;
       }
       case "ad_preview": {
         takeAccount(p.account);
         takeTitle(p.headline);
-        const lines = [`${p.label || w.ad}:`];
+        if (p.art.trim()) hasArtNotes = true;
         const meta = [p.platform, p.account, p.format].map((x) => x.trim()).filter(Boolean);
-        if (meta.length) lines.push(meta.join(" · "));
-        if (p.headline.trim()) lines.push(`${w.headline}: ${oneLine(p.headline)}`);
-        if (p.body.trim()) lines.push(p.body.trim());
-        if (p.cta.trim()) lines.push(`${w.cta}: ${oneLine(p.cta)}`);
-        if (p.art.trim()) {
-          hasArtNotes = true;
-          lines.push(`${w.art}: ${oneLine(p.art)}`);
-        }
-        sections.push(lines.join("\n"));
+        const facts = [
+          [w.ad, meta.join(" · ")],
+          [w.headline, p.headline],
+          [w.cta, p.cta],
+          [w.art, p.art],
+        ].flatMap(([name, value]) => (value?.trim() ? [`${name}: ${oneLine(value)}`] : []));
+        if (facts.length) put(sheetGroup(p.label || w.ad, facts));
+        if (p.body.trim()) put(sheetCopy(w.adText, p.body));
         break;
       }
       case "channel_draft": {
         takeTitle(p.subject);
+        if (p.subject.trim()) put(`${w.subject}: ${oneLine(p.subject)}`);
         const text = p.text.trim();
-        if (text) captions.push(text);
-        const meta = [p.channelLabel, p.subject ? `${w.subject}: ${oneLine(p.subject)}` : ""].filter(Boolean);
-        if (meta.length) sections.push(meta.join(" · "));
+        if (!text) break;
+        copies.push({ label: "", text });
+        put(sheetCopy(p.channelLabel || w.caption, text));
         break;
       }
-      case "fields": {
-        const lines = p.items.filter((x) => x.value.trim()).map((x) => `${x.label}: ${oneLine(x.value)}`);
-        if (lines.length) sections.push(lines.join("\n"));
+      case "fields":
+        put(
+          p.items
+            .filter((x) => x.value.trim())
+            .map((x) => `${x.label}: ${oneLine(x.value)}`)
+            .join("\n"),
+        );
         break;
-      }
-      case "tags": {
-        if (p.items.length) sections.push(`${w.tags}: ${p.items.join(" · ")}`);
+      case "tags":
+        if (p.items.length) put(`${w.tags}: ${p.items.join(" · ")}`);
+        break;
+      case "references": {
+        const saved = p.items.filter((x) => x.saved);
+        const lines = (saved.length ? saved : p.items).map((x) => {
+          const name = oneLine([x.source, x.title].filter((y) => y.trim()).join(": ")).replace(/[[\]]/g, "");
+          return `- ${x.url ? `[${name}](${x.url})` : name}${x.insight.trim() ? ` · ${oneLine(x.insight)}` : ""}`;
+        });
+        if (lines.length) put(sheetGroup(p.label || w.references, lines));
         break;
       }
       case "ideas": {
         const chosen = p.items.filter((x) => x.selected);
         if (!chosen.length) break;
-        const lines = [`${w.ideas}:`];
+        const lines: string[] = [];
         for (const x of chosen) {
           takeTitle(x.title);
           selectedIdeas.push({
@@ -577,14 +616,14 @@ export function compileBlockForPortalCard(
           });
           lines.push(`· ${x.format}: ${oneLine(x.title)}${x.thesis.trim() ? ` (${oneLine(x.thesis)})` : ""}`);
         }
-        sections.push(lines.join("\n"));
+        put(sheetGroup(w.ideas, lines));
         break;
       }
       case "schedule_grid": {
         takeAccount(p.account);
         const chosen = p.items.filter((x) => x.selected);
         if (!chosen.length) break;
-        const lines = [`${p.label || w.schedule}:`];
+        const lines: string[] = [];
         for (const x of chosen) {
           takeTitle(x.title);
           selectedScheduleItems.push({
@@ -598,23 +637,24 @@ export function compileBlockForPortalCard(
           const meta = [x.format, x.owner].map((y) => y.trim()).filter(Boolean);
           lines.push(`· ${x.day}: ${oneLine(x.title)}${meta.length ? ` (${meta.join(" · ")})` : ""}`);
         }
-        sections.push(lines.join("\n"));
+        put(sheetGroup(p.label || w.schedule, lines));
         break;
       }
       case "art_review": {
         takeAccount(p.account);
         const v = p.activeVariant;
         takeTitle(v.title);
-        const lines = [`${p.label || w.artChosen}: ${oneLine(v.label)}`];
-        if (v.eyebrow?.trim()) lines.push(oneLine(v.eyebrow));
-        if (v.title?.trim()) lines.push(oneLine(v.title));
-        if (v.sub?.trim()) lines.push(v.sub.trim());
+        const lines = [oneLine(v.label), oneLine(v.eyebrow ?? ""), oneLine(v.title ?? ""), (v.sub ?? "").trim()];
+        put(sheetGroup(p.label || w.artChosen, lines.filter(Boolean)));
         if (p.pins.length) {
           hasArtNotes = true;
-          lines.push(`${w.pins}:`);
-          for (const pin of p.pins) lines.push(`· (${pin.x}%, ${pin.y}%) ${oneLine(pin.note)}`);
+          put(
+            sheetGroup(
+              w.pins,
+              p.pins.map((pin) => `· (${pin.x}%, ${pin.y}%) ${oneLine(pin.note)}`),
+            ),
+          );
         }
-        sections.push(lines.join("\n"));
         break;
       }
       default:
@@ -622,14 +662,14 @@ export function compileBlockForPortalCard(
     }
   });
 
-  const caption = captions.join("\n\n");
+  const caption = captionOf(copies);
   const cleanTitle = oneLine(title);
   const generic = !cleanTitle || cleanTitle.length < 4 || GENERIC_TITLES.has(plain(cleanTitle));
   const picked = (generic ? hook || firstTitle || cleanTitle : cleanTitle) || firstTitle || w.untitled;
   const cardTitle = cut(oneLine(picked), TITLE_CHARS) || w.untitled;
 
-  const body = [...(caption ? [`${w.caption}:\n${caption}`] : []), ...sections];
-  if (accountHint) body.push(`${w.account}: ${accountHint}`);
+  // The account leads, as it does on a post: after a text to paste it would read as the text's last line.
+  const body = [...(accountHint ? [`${w.account}: ${accountHint}`] : []), ...sections];
   const description = cut(body.join("\n\n").trim(), DESCRIPTION_CHARS);
 
   const counts = [
@@ -728,6 +768,8 @@ export function pipelineWords(locale: string) {
         handoff_agent_only: (agent?: string | null) => (agent ? `Passar para ${agent}` : "Passar adiante"),
         batch_schedule_cards: (n?: number | null) =>
           n ? `Criar ${n} ${n === 1 ? "card" : "cards"} no cronograma` : "Criar cards no cronograma",
+        put_in_existing_card: (agent?: string | null) =>
+          agent ? `Colocar no card e passar para ${agent}` : "Colocar no card já existente",
         revise: () => "Pedir ajustes",
         none: () => "Nada a fazer agora",
       },
@@ -739,7 +781,13 @@ export function pipelineWords(locale: string) {
         newListName: "Nome da semana",
         card: "Card",
         existingCard: "Card que já existe",
+        putInExistingCard: "Colocar no card já existente",
+        pickExistingCard: "Escolha o card",
+        onlyPutInCard: "Só colocar no card",
+        noExistingCards: "Nenhum card aberto para este cliente ainda.",
+        searchCards: "Buscar card…",
         newCard: "Card novo",
+        personTag: "Equipe",
         title: "Título",
         caption: "Legenda",
         produceOn: "Produzir em",
@@ -795,6 +843,10 @@ export function pipelineWords(locale: string) {
         cut: "Corte",
         flagged: "Revisar esta cena",
         ad: "Anúncio",
+        adText: "Copy do anúncio",
+        pace: "Ritmo",
+        style: "Estilo",
+        references: "Referências",
         headline: "Título",
         cta: "Chamada",
         subject: "Assunto",
@@ -838,6 +890,8 @@ export function pipelineWords(locale: string) {
       handoff_agent_only: (agent?: string | null) => (agent ? `Hand to ${agent}` : "Hand off"),
       batch_schedule_cards: (n?: number | null) =>
         n ? `Create ${n} ${n === 1 ? "card" : "cards"} on the schedule` : "Create cards on the schedule",
+      put_in_existing_card: (agent?: string | null) =>
+        agent ? `Put in card and hand to ${agent}` : "Put in an existing card",
       revise: () => "Ask for changes",
       none: () => "Nothing to do now",
     },
@@ -849,7 +903,13 @@ export function pipelineWords(locale: string) {
       newListName: "Week name",
       card: "Card",
       existingCard: "Existing card",
+      putInExistingCard: "Put in an existing card",
+      pickExistingCard: "Choose the card",
+      onlyPutInCard: "Only put in card",
+      noExistingCards: "No open cards for this client yet.",
+      searchCards: "Search cards…",
       newCard: "New card",
+      personTag: "Team",
       title: "Title",
       caption: "Caption",
       produceOn: "Produce on",
@@ -905,6 +965,10 @@ export function pipelineWords(locale: string) {
       cut: "Cut",
       flagged: "Review this scene",
       ad: "Ad",
+      adText: "Ad copy",
+      pace: "Pace",
+      style: "Style",
+      references: "References",
       headline: "Headline",
       cta: "Call to action",
       subject: "Subject",

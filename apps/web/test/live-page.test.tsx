@@ -400,7 +400,7 @@ describe("the live file's page", () => {
     };
     await click((await formats()).getByRole("menuitem", { name: "Excel (.xlsx)" }));
     expect(saved.at(-1)?.url).toContain("format=xlsx");
-    expect(saved.at(-1)?.name).toBe("orcamento.xlsx");
+    expect(saved.at(-1)?.name).toBe("Orçamento.xlsx");
     // A spreadsheet also goes as CSV; never as a canvas's JSON.
     const again = await formats();
     expect(again.getByRole("menuitem", { name: "CSV (.csv, primeira aba)" })).toBeTruthy();

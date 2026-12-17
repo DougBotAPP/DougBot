@@ -19,7 +19,7 @@ export type ModelBrand =
 
 const RULES: readonly (readonly [RegExp, ModelBrand])[] = [
   [/vertigo|mirage|\bzim\b/i, "zim"],
-  [/muse[-_ ]?image|\bmeta\b/i, "meta"],
+  [/muse[-_ ]?(image|video)|\bmeta\b/i, "meta"],
   [/seedance|seedream|\bsd\d|bytedance/i, "bytedance"],
   [/nano[-_ ]?banana|omni[-_ ]?flash|gemini|veo/i, "google"],
   [/minimax|\bh3\b/i, "minimax"],

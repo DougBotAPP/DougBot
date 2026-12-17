@@ -93,4 +93,47 @@ describe("Nova sessão through the shared client (the web's routes)", () => {
     expect(first?.id).toBe("first");
     expect(sessionTitle(first ?? session({}))).toBe("Monta o relatório");
   });
+
+  test("main chat target follows the latest continuation of `first` instead of forking `first` again", async () => {
+    const epoch = "1970-01-01T00:00:00.000Z";
+    const { api } = server(() => ({
+      sessions: [
+        session({ id: "s2", startedAt: "2026-11-21T10:00:00Z", current: true }),
+        session({
+          id: "a2",
+          startedAt: "2026-11-21T09:30:00Z",
+          endedAt: "2026-11-21T10:00:00Z",
+          current: false,
+          continuesId: "a1",
+          spans: [
+            { from: epoch, until: "2026-11-21T08:30:00Z" },
+            { from: "2026-11-21T09:00:00Z", until: "2026-11-21T09:20:00Z" },
+          ],
+        }),
+        session({
+          id: "a1",
+          startedAt: "2026-11-21T09:00:00Z",
+          endedAt: "2026-11-21T09:20:00Z",
+          current: false,
+          spans: [{ from: epoch, until: "2026-11-21T08:30:00Z" }],
+        }),
+        session({ id: null, startedAt: "2026-11-21T08:00:00Z", endedAt: "2026-11-21T08:30:00Z", current: false }),
+      ],
+    }));
+    const view = await fetchSessions(api, "o", "c");
+    expect(view.main).toEqual({ id: "a2", current: false });
+
+    const { api: onMain } = server(() => ({
+      sessions: [
+        session({
+          id: "a2",
+          startedAt: "2026-11-21T09:30:00Z",
+          current: true,
+          spans: [{ from: epoch, until: "2026-11-21T08:30:00Z" }],
+        }),
+        session({ id: null, startedAt: "2026-11-21T08:00:00Z", endedAt: "2026-11-21T08:30:00Z", current: false }),
+      ],
+    }));
+    expect((await fetchSessions(onMain, "o", "c")).main).toEqual({ id: "a2", current: true });
+  });
 });

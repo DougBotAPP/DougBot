@@ -36,12 +36,14 @@ test("a DM's sessions: start one, list them, read and reopen the first", async (
   };
   expect(first.messages.map((m) => m.body)).toEqual(["Primeira conversa"]);
   expect((await api(`/channels/${channelId}/sessions/first/reopen`, { json: {} })).status).toBe(200);
-  // The current session (now the reopened one) isn't reopened again.
+  // The current session (now the reopened one) isn't reopened again and carries the visible history count.
   const after = (await (await api(`/channels/${channelId}/sessions`)).json()) as {
-    sessions: { id: string | null; current: boolean }[];
+    sessions: { id: string | null; current: boolean; messages: number; ownMessages: number }[];
   };
   expect(after.sessions).toHaveLength(3);
-  const current = after.sessions.find((s) => s.current)?.id as string;
+  const currentSession = after.sessions.find((s) => s.current);
+  expect(currentSession).toMatchObject({ messages: 1, ownMessages: 0 });
+  const current = currentSession?.id as string;
   expect((await api(`/channels/${channelId}/sessions/${current}/reopen`, { json: {} })).status).toBe(404);
 
   // A tab's name (addendum 2026-12-11): the reopened first conversation's tab, said by its newest session.

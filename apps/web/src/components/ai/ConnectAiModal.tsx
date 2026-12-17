@@ -28,7 +28,6 @@ import {
   type ExistingSignIn,
   freePlanAccount,
   gateDims,
-  kindOf,
   noAiLockedLine,
   type PlanChoice,
   type PlanGate,
@@ -40,7 +39,7 @@ import {
   signsInPerAgent,
 } from "@dougbot/client/lib/no-ai";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
-import { isPlanId, planOf } from "@dougbot/client/lib/plans";
+import { isPlanId } from "@dougbot/client/lib/plans";
 import { keyThinks, providerGuess, providerLabel } from "@dougbot/client/lib/providers";
 import {
   isRightHand,
@@ -60,9 +59,11 @@ import {
   Dialog,
   DialogBody,
   DialogFooter,
+  Field,
   Icon,
   type IconName,
   ProviderLogo,
+  Select,
   SettingNote,
   Spinner,
 } from "@dougbot/ui";
@@ -73,6 +74,7 @@ import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState 
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import "../no-ai.css";
+import { AccountAssignmentDialog } from "@/components/ai/AccountAssignmentDialog";
 import {
   AiPicker,
   ExistingRows,
@@ -82,7 +84,6 @@ import {
   type KeyDraft,
   KeyPanel,
   KeyUntested,
-  PlanAudience,
   PlanHold,
   PlanPanel,
   PlanWithoutAgent,
@@ -97,6 +98,7 @@ import { ConnectChoices } from "@/components/arrival/ConnectChoices";
 import { bestHave, ConnectHave, haveId } from "@/components/arrival/ConnectHave";
 import { ConnectScene, isScenePlan, type SceneAgent, TeamScene, useDawn } from "@/components/arrival/TeamScene";
 import { type ConnectAiRequest, useConnectAi } from "@/components/ConnectAi";
+import { ErrorState } from "@/components/Loading";
 import { NEW_AGENT_EVENT, type NewAgentRequest } from "@/components/new-agent/NewAgentDialog";
 import { useOrg } from "@/components/org-context";
 import { KeyRefused, ProviderKeySelect } from "@/components/ProviderKey";
@@ -270,6 +272,8 @@ export function ConnectAiDialog({
   // An API key is the organization's (admins); a plan thinks only for its owner's agents (ADR 0059 §3).
   const mayAddKey = can(org, "manage_credentials");
   const hold = usePlanHold();
+  const { addAccount } = request;
+  const [assignment, setAssignment] = useState(addAccount?.assign);
   // The team's right hand thinks with each person's own AI (ADR 0137 §11): everyone's to connect for their DM.
   const mine = dir.agents.filter((a) => a.ownerUserId === me.user.id || isRightHand(a));
   // An agent's card names whom to choose from. Opened for one agent, it is for that agent alone: the title names it,
@@ -304,6 +308,7 @@ export function ConnectAiDialog({
   // every one of them already thinks).
   const teamAsk =
     hold === null &&
+    !addAccount &&
     !request.arrival &&
     !request.chat &&
     request.plan === undefined &&
@@ -387,7 +392,7 @@ export function ConnectAiDialog({
     : (handAlone ?? (wide ? undefined : named ? (named.length === 1 ? named[0] : undefined) : request.agentId));
   const one = only ? dir.agentById.get(only) : undefined;
   const rightHand = isRightHand(one);
-  const pool = request.forNewAgent ? [] : one ? [one.id] : team ? forTeam : wide ? chat.set : named;
+  const pool = request.forNewAgent || addAccount ? [] : one ? [one.id] : team ? forTeam : wide ? chat.set : named;
   // In the order asked for: the conversation's agent leads "All agents", so its computer is the one a plan signs in on.
   const pooled = pool
     ? pool.flatMap((id) => {
@@ -453,12 +458,12 @@ export function ConnectAiDialog({
   const credentials = useCredentials(org.id, mayUseKeys && forId !== undefined);
   // No agent of theirs yet, and it isn't opened for someone else's: a plan signs in for the agents they create.
   const bare = agents.length === 0 && !theirs && !named && !team;
-  const bareGates = useGatesWithoutAgent(org.id, bare);
+  const bareGates = useGatesWithoutAgent(org.id, bare, addAccount);
   const gateOf = (c: PlanChoice): PlanGate =>
     agents.length > 0 ? gates.gateOf(c) : bare ? bareGates.at(c).gate : { state: "loading" };
   const [used, setUsed] = useState<ExistingUsed | null>(null);
   const [login, setLogin] = useState<ExistingSignIn | null>(null);
-  const [picked, setPicked] = useState<AiChoice | null>(request.start ?? null);
+  const [picked, setPicked] = useState<AiChoice | null>(request.start ?? (addAccount ? "claude" : null));
   const choice =
     picked ??
     request.plan ??
@@ -639,6 +644,18 @@ export function ConnectAiDialog({
   // On the onboarding the pairing opens over this dialog too (and leaves for no page there, `stay`), for whoever may
   // pair a computer; the panel then says the step goes on by itself once it is in (`pairsHere`).
   const toComputers = settingUp && !can(org, "pair_computers") ? undefined : onPairComputer;
+  const assignComputer = others.length > 0 && machines.data?.some((machine) => machine.pairedBy?.id === me.user.id);
+  const choiceProps = {
+    mayAddKey,
+    needsComputer: gateOf("claude").state === "missing",
+    assignComputer,
+    onComputer:
+      assignComputer && connect
+        ? () => connect.pair({ step: "agents" })
+        : can(org, "pair_computers")
+          ? toComputers
+          : undefined,
+  };
   const keySelect = mayAddKey && !keySaved && (
     <ProviderKeySelect
       value={draft.provider}
@@ -669,16 +686,28 @@ export function ConnectAiDialog({
           />
         }
       />
-    ) : bare ? (
+    ) : addAccount && bareGates.error ? (
+      <ErrorState onRetry={bareGates.retry} />
+    ) : addAccount && bareGates.missing ? (
+      <SettingNote icon="alert" live action={<Button onClick={bareGates.retry}>{t("common.retry")}</Button>}>
+        {t("aiCockpit.assignment.missingComputer")}
+      </SettingNote>
+    ) : addAccount && bareGates.needsChoice ? null : bare ? (
       <PlanWithoutAgent
-        key={choice}
+        key={`${choice}:${bareGates.selected?.machineId ?? ""}`}
         choice={choice}
         gates={bareGates}
+        fresh={Boolean(addAccount)}
         mayAddKey={mayAddKey}
         onKey={() => setPicked("key")}
         onComputer={toComputers}
         pairsHere={settingUp}
-        onDone={() => {
+        onDone={(account) => {
+          const computer = bareGates.selected;
+          if (addAccount && computer) {
+            setAssignment({ ...account, machineId: computer.machineId, computer: computer.name });
+            void qc.invalidateQueries({ queryKey: keys.planUsage(org.id) });
+          }
           void qc.invalidateQueries({ queryKey: keys.aiAccounts(org.id) });
           done();
         }}
@@ -728,7 +757,7 @@ export function ConnectAiDialog({
         }}
       />
     );
-  const freeDone = bare && choice !== "key" && freePlanAccount(bareGates.accounts, choice);
+  const freeDone = bare && !addAccount && choice !== "key" && freePlanAccount(bareGates.accounts, choice);
   // That plan's next step is an agent that thinks with it, for whoever may make one (never over one being made).
   const makeWith = freeDone && !request.forNewAgent && !settingUp && makesAgents(org) ? freeDone : undefined;
   const doneFooter = (
@@ -763,6 +792,9 @@ export function ConnectAiDialog({
       done(next.choice);
     },
   });
+  if (assignment && !hold) {
+    return <AccountAssignmentDialog account={assignment} justConnected={!addAccount?.assign} onClose={onClose} />;
+  }
   if (team) {
     // For the whole team (ADR 0160, addendum): which AI under one line saying for whom, whom of them, then the plan's
     // steps (one login per agent in turn where it can't share one sign-in there), and who woke.
@@ -1027,14 +1059,6 @@ export function ConnectAiDialog({
             {everyone.length > 1 && (
               <FaceStrip agents={faces(everyone)} stateOf={(a) => (awoke(a.id) ? "done" : "failed")} />
             )}
-            {/* Whom they answer, on the plan just connected (its seat's own words): the team's right hand serves each
-                person alone. A plan only: `finished` is never true for a key, which has no subscription to answer on. */}
-            <PlanAudience
-              agents={faces(thinking)}
-              brain={kindOf(choice)}
-              plan={thinksWith?.plan ?? null}
-              coding={planOf(choice)}
-            />
           </div>
         ) : chosen ? (
           <div className="arrival-main__steps">
@@ -1092,7 +1116,7 @@ export function ConnectAiDialog({
                 )}
               </>
             ) : (
-              <ConnectChoices mayAddKey={mayAddKey} dims={dims} perAgent={perAgent} onPick={(next) => pick(next)} />
+              <ConnectChoices {...choiceProps} perAgent={perAgent} onPick={(next) => pick(next)} />
             )}
           </div>
         )}
@@ -1310,7 +1334,7 @@ export function ConnectAiDialog({
                 )}
               </>
             ) : (
-              <ConnectChoices mayAddKey={mayAddKey} dims={dims} onPick={(next) => pick(next)} />
+              <ConnectChoices {...choiceProps} onPick={(next) => pick(next)} />
             )}
           </div>
         )}
@@ -1411,8 +1435,7 @@ export function ConnectAiDialog({
               </div>
             ) : (
               <ConnectChoices
-                mayAddKey={mayAddKey}
-                dims={(c) => (agents.length > 0 || bare) && gateDims(gateOf(c))}
+                {...choiceProps}
                 onPick={(next) => {
                   setPicked(next);
                   setLogin(null);
@@ -1435,36 +1458,68 @@ export function ConnectAiDialog({
       </Dialog>
     );
   }
+  const destination =
+    addAccount &&
+    !hold &&
+    choice !== "key" &&
+    (bareGates.canChoose && bareGates.computers ? (
+      <Field label={t("aiCockpit.computerFilter")}>
+        <Select
+          value={bareGates.selected?.machineId}
+          placeholder={t("aiCockpit.assignment.chooseComputer")}
+          onValueChange={bareGates.setPicked}
+          options={bareGates.computers.map((computer) => ({
+            value: computer.machineId,
+            label: computer.name,
+            leading: <Icon name="computer" />,
+          }))}
+        />
+      </Field>
+    ) : bareGates.selected ? (
+      <SettingNote icon="computer">
+        <strong className="account-destination">{bareGates.selected.name}</strong>
+      </SettingNote>
+    ) : null);
   return (
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
       title={
-        one && (theirs || target === one.id)
-          ? t("connectAi.titleFor", agentGrammar(one.name))
-          : t("connectAi.title.any")
+        addAccount
+          ? t("aiCockpit.connectAccount")
+          : one && (theirs || target === one.id)
+            ? t("connectAi.titleFor", agentGrammar(one.name))
+            : t("connectAi.title.any")
       }
       closeLabel={t("common.close")}
-      width={600}
+      description={
+        addAccount && !hold
+          ? t(choice === "key" ? "aiCockpit.assignment.workspaceKey" : "aiCockpit.assignment.connectFirst")
+          : undefined
+      }
+      width={addAccount ? 500 : 600}
     >
       <DialogBody>
-        <ConnectScene
-          agents={dir.agents}
-          connected={connected}
-          waiting={Boolean(hold)}
-          lit={isScenePlan(picked) ? picked : null}
-        />
+        {!addAccount && (
+          <ConnectScene
+            agents={dir.agents}
+            connected={connected}
+            waiting={Boolean(hold)}
+            lit={isScenePlan(picked) ? picked : null}
+          />
+        )}
         {/* A link opens this before the agents and their AI load, and what it opens on follows them. */}
         {hold ? (
           // Every way in lands here, a card's or a key pasted in the composer: nothing connects before the plan.
           <PlanHold hold={hold} />
-        ) : dir.loading || status.isPending ? (
+        ) : !addAccount && (dir.loading || status.isPending) ? (
           <Spinner />
         ) : used && forAgent ? (
           <ExistingThinks agent={forAgent} used={used} />
         ) : (
           <AiPicker
             choice={login ? null : choice}
+            beforeProvider={destination}
             // Kept while a row's sign-in is open: its panel, under that row, says when it's done.
             have={(held) =>
               forAgent &&
@@ -1500,7 +1555,7 @@ export function ConnectAiDialog({
               if (next !== "key" && Object.keys(linked).length > 0)
                 setPickedTarget(defaultTarget({ agents: planAgents, hasAi, set: setOf(next) }));
             }}
-            dims={(c) => (agents.length > 0 || bare) && gateDims(gateOf(c))}
+            dims={(c) => !bareGates.needsChoice && (agents.length > 0 || bare) && gateDims(gateOf(c))}
             busy={add.isPending}
             keySelect={keySelect}
             panel={panel}

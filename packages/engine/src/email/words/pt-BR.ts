@@ -300,6 +300,15 @@ export const ptBR: Words = {
       why: () => "Você recebeu este e-mail porque este endereço pediu para entrar num workspace pessoal no DougBot.",
     },
   },
+  appCode: {
+    subject: (code) => `${code} é seu código para entrar`,
+    preheader: "Digite no app para entrar. Vale por 10 minutos.",
+    headline: "Seu código",
+    body: (app) => ["Digite este código para entrar no app ", { b: app }, "."],
+    small: ["Vale por 10 minutos. Se não foi você, ", { nobr: "ignore este e-mail." }],
+    why: (app) =>
+      `Você recebeu este e-mail porque alguém digitou este endereço para entrar em ${app}, um app feito no DougBot.`,
+  },
   joinCode: {
     subject: (code) => `${code} é seu código do DougBot`,
     preheader: "Digite na página para pedir para entrar. Vale por 10 minutos.",
@@ -554,8 +563,8 @@ export const ptBR: Words = {
     everyone: "Todo mundo no workspace",
     onlyYou: "Só você",
     you: "Você",
-    note: "Para desfazer, mude Quem pode falar na página do agente.",
-    button: "Ver quem pode falar",
+    note: "Para desfazer, mude na página do agente.",
+    button: "Abrir a página do agente",
     why: (org) =>
       `Você recebeu este e-mail porque um agente seu na ${org} pensa com o seu plano e outra pessoa mudou quem pode falar com ele.`,
     personal: {

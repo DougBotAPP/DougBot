@@ -57,7 +57,7 @@ const OrgRole = z
       .openapi({ description: "Channels limited to it that you don't see: counted, never named." }),
     agentIds: z.array(z.uuid()).openapi({
       description:
-        "The agents it lets people talk to: those whose audience lists it; for `everyone`, those that answer the whole workspace. The right hand and archived agents aside.",
+        "For `everyone`, every agent, since each answers the whole team; empty for any other role. The right hand and archived agents aside.",
     }),
   })
   .openapi("OrgRole");

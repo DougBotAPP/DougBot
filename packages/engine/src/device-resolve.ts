@@ -18,6 +18,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { formatDuration } from "./machine-task-text";
 import { taskRequester } from "./machine-tasks";
 import { notify, resolveNotifications } from "./notifications";
+import { tabLinkOf } from "./person-browser/link";
 import { personAtComputerWay } from "./runner-update";
 import { onceInListing } from "./tools/listing-memo";
 import type { ToolContext, ToolOutput } from "./tools/types";
@@ -601,11 +602,66 @@ export function offThereText(m: {
   )}.`;
 }
 
-/** `offThereText` of each of the workspace's computers. Not in `listDevices`: its access is for admins and the pairer. */
-async function offThere(db: Database, orgId: string) {
+/**
+ * Clear capability breakdown for a connected computer (`apps` vs `desktopUse` vs separate agent `browser`), so the
+ * agent never confuses a server setting (`PERSON_APPS_ENABLED`), a platform limitation (Windows `desktopUse.available=false`),
+ * or a disabled switch on the computer.
+ */
+export function computerControlsText(
+  m: {
+    name: string;
+    kind: string;
+    os: string;
+    access: { tools: { desktop?: boolean; commands?: boolean; browser?: boolean } } | null;
+    executors: {
+      apps?: { available: boolean; reason?: string; code?: string };
+      desktopUse?: { available: boolean; reason?: string; code?: string };
+      browser?: { available: boolean; reason?: string };
+    };
+  },
+  options: { personAppsEnabled?: boolean } = {},
+): string {
+  if (m.kind === "managed") return "";
+  const parts: string[] = [];
+  const apps = m.executors.apps;
+  if (apps) {
+    if (apps.available) {
+      if (options.personAppsEnabled === true) {
+        parts.push(`local apps: ready (apps_list / apps_read / apps_act with computer: "${m.name}")`);
+      } else if (options.personAppsEnabled === false) {
+        parts.push(
+          "local apps: supported by this computer, but disabled on this server (PERSON_APPS_ENABLED is off — server admin must set PERSON_APPS_ENABLED=true and restart)",
+        );
+      } else {
+        parts.push("local apps: supported by this computer (requires PERSON_APPS_ENABLED=true on the server)");
+      }
+    } else {
+      parts.push(`local apps: unavailable (${apps.reason ?? apps.code ?? "not supported"})`);
+    }
+  }
+  const desktop = m.executors.desktopUse;
+  if (desktop && !desktop.available) {
+    if (m.os === "windows" || desktop.code === "desktop_use_linux") {
+      parts.push(
+        `visual desktop control (desktop_*): not supported on ${osName(m.os)} (platform limitation, not a disabled toggle)`,
+      );
+    } else {
+      parts.push(`visual desktop control (desktop_*): unavailable (${desktop.reason ?? desktop.code ?? "not ready"})`);
+    }
+  } else if (desktop?.available && m.access && !m.access.tools.desktop) {
+    parts.push("visual desktop control (desktop_*): turned off on this computer");
+  }
+  if (parts.length === 0) return "";
+  return `Controls: ${parts.join("; ")}.`;
+}
+
+/** `offThereText` + `computerControlsText` of each of the workspace's computers. */
+async function machineDetails(db: Database, orgId: string, options: { personAppsEnabled?: boolean } = {}) {
   const rows = await db
     .select({
       id: machines.id,
+      name: machines.name,
+      kind: machines.kind,
       os: machines.os,
       execAllowed: machines.execAllowed,
       access: machines.access,
@@ -613,10 +669,23 @@ async function offThere(db: Database, orgId: string) {
     })
     .from(machines)
     .where(and(eq(machines.orgId, orgId), isNull(machines.deletedAt)));
-  return new Map(rows.map((m) => [m.id, offThereText(m)]));
+  return new Map(
+    rows.map((m) => [
+      m.id,
+      {
+        off: offThereText(m),
+        controls: computerControlsText(m, options),
+      },
+    ]),
+  );
 }
 
-function computerLine(d: ComputerDevice, people: Map<string, string>, requester: string | null, off = "") {
+function computerLine(
+  d: ComputerDevice,
+  people: Map<string, string>,
+  requester: string | null,
+  details?: { off?: string; controls?: string },
+) {
   const size = [d.cpus ? `${d.cpus} CPUs` : "", d.memoryGb ? `${d.memoryGb} GB` : ""].filter(Boolean).join(", ");
   const facts = [osName(d.os), d.arch, size].filter(Boolean).join(" ");
   const owner =
@@ -634,7 +703,8 @@ function computerLine(d: ComputerDevice, people: Map<string, string>, requester:
   return [
     `- "${d.name}" (${facts}; ${owner}${d.systemMode ? "; each agent its own user" : ""}): ${statusWords(d.status, people)}.`,
     tools ? `  Tools: ${tools}.` : "",
-    off ? `  ${off}` : "",
+    details?.controls ? `  ${details.controls}` : "",
+    details?.off ? `  ${details.off}` : "",
     ...phones.map((line) => `  Phone ${line}.`),
   ]
     .filter(Boolean)
@@ -648,6 +718,7 @@ function computerLine(d: ComputerDevice, people: Map<string, string>, requester:
 export async function devicesForRequester(
   ctx: ToolContext,
   asked: string,
+  options: { personAppsEnabled?: boolean } = {},
 ): Promise<{ text: string; only?: ToolOutput }> {
   const requester = await deviceRequester(ctx);
   if (!requester) return { text: "" };
@@ -661,7 +732,13 @@ export async function devicesForRequester(
     ...devices.flatMap((d) => d.phones.map((p) => (p.status.kind === "in_use" ? p.status.userId : null))),
   ]);
   const forWhom = people.get(requester) ?? "the person you work for";
-  const off = await offThere(ctx.db, ctx.orgId).catch(() => new Map<string, string>());
+  const details = await machineDetails(ctx.db, ctx.orgId, options).catch(
+    () => new Map<string, { off: string; controls: string }>(),
+  );
+  const tabLink = await tabLinkOf(ctx.db, ctx.orgId, requester).catch(() => null);
+  const personalBrowserLine = tabLink
+    ? `Personal browser (${forWhom}'s own Chrome via extension panel): connected — use person_browser_* for their open browser tab (not browser_* or desktop_*).`
+    : `Personal browser (${forWhom}'s own Chrome via extension panel): disconnected — to read or operate their personal browser tab, ask them to open the DougBot Chrome extension side panel beside the tab (do not use browser_* or desktop_read instead).`;
   if (asked.trim()) {
     const phones = devices.flatMap((d) => d.phones.map((p) => ({ ...p, host: d })));
     const found = pickDevice<{ id: string; name: string }>([...devices, ...phones], asked, "device", (i) =>
@@ -671,7 +748,7 @@ export async function devicesForRequester(
     const computer = devices.find((d) => d.id === found.item.id);
     const phone = phones.find((p) => p.id === found.item.id);
     const line = computer
-      ? computerLine(computer, people, requester, computer.mayUse ? off.get(computer.id) : "")
+      ? computerLine(computer, people, requester, computer.mayUse ? details.get(computer.id) : undefined)
       : phone
         ? `- Phone ${phoneLine(phone, people)}, on "${phone.host.name}".`
         : "";
@@ -679,7 +756,11 @@ export async function devicesForRequester(
     return {
       text: "",
       only: {
-        content: `${line}\n${may ? `You may use it for ${forWhom}.` : `It isn't shared with ${forWhom}: using it asks its owner.`}`,
+        content: [
+          line,
+          may ? `You may use it for ${forWhom}.` : `It isn't shared with ${forWhom}: using it asks its owner.`,
+          ...(computer ? [personalBrowserLine] : []),
+        ].join("\n"),
       },
     };
   }
@@ -697,7 +778,7 @@ export async function devicesForRequester(
           { ...d, phones: d.phones.filter((p) => p.mayUse) },
           people,
           requester,
-          d.mayUse || d.id === home ? off.get(d.id) : "",
+          d.mayUse || d.id === home ? details.get(d.id) : undefined,
         );
         // A phone shared on its own grants none of its computer's commands.
         return d.mayUse || d.id === home
@@ -707,7 +788,8 @@ export async function devicesForRequester(
       others.length > 0
         ? `Not shared with ${forWhom} (using one asks its owner): ${others.map((d) => `"${d.name}"`).join(", ")}.`
         : "",
-      "Name a computer with `computer` on run_code, start_task and the file tools, and a phone with the phone tools' `phone`. When one isn't ready, wait_for_device starts by itself once it is.",
+      personalBrowserLine,
+      "Name a computer with `computer` on run_code, start_task, apps_* (when enabled), and the file tools, and a phone with the phone tools' `phone`. When one isn't ready, wait_for_device starts by itself once it is.",
     ]
       .filter(Boolean)
       .join("\n"),

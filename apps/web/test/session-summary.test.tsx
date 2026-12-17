@@ -5,8 +5,8 @@ setupDom();
 
 import type { ConversationSession, SessionSummary } from "@dougbot/client";
 import { cleanup } from "@testing-library/react";
-import { SessionSummaryCard } from "@/components/ConversationPill";
-import { createFakeApi, seedState } from "./fake-api";
+import { SessionSummaryCard, SessionsDialog } from "@/components/ConversationPill";
+import { createFakeApi, GENERAL_ID, seedState } from "./fake-api";
 import { renderPage, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -43,4 +43,89 @@ test("a closed session's summary: writing, then a quiet line when it failed, the
   );
   expect(done).toContain("Ana marcou a reunião.");
   expect(done).toContain("Decidido");
+});
+
+test("SessionsDialog deduplicates empty reopenings, preserves distinct branches, and shows visible message counts", async () => {
+  const EPOCH = "1970-01-01T00:00:00.000Z";
+  const atMin = (m: number) => new Date(Date.UTC(2026, 11, 15, 12, m)).toISOString();
+  const longTitle = "Analisar o relatório financeiro trimestral completo e preparar resumo executivo para a diretoria";
+  const state = seedState();
+  const api = createFakeApi(state);
+  if (!api.sessions) throw new Error("expected fake sessions api");
+  api.sessions = {
+    ...api.sessions,
+    list: async () => ({
+      sessions: [
+        {
+          id: "b-current",
+          startedAt: atMin(40),
+          endedAt: null,
+          current: true,
+          title: "Conversa B",
+          messages: 2,
+          ownMessages: 0,
+          spans: [{ from: atMin(10), until: atMin(20) }],
+          heldRunIds: [],
+          continuesId: "b",
+        },
+        {
+          id: "a-empty-peek",
+          startedAt: atMin(30),
+          endedAt: atMin(40),
+          current: false,
+          title: longTitle,
+          messages: 0,
+          spans: [{ from: EPOCH, until: atMin(10) }],
+          heldRunIds: [],
+          continuesId: null,
+        },
+        {
+          id: "br2",
+          startedAt: atMin(25),
+          endedAt: atMin(30),
+          current: false,
+          title: "Ramo 2: mídia paga",
+          messages: 3,
+          ownMessages: 1,
+          spans: [{ from: EPOCH, until: atMin(10) }],
+          heldRunIds: [],
+          continuesId: null,
+        },
+        {
+          id: "b",
+          startedAt: atMin(10),
+          endedAt: atMin(20),
+          current: false,
+          title: "Conversa B",
+          messages: 2,
+          ownMessages: 2,
+          spans: [],
+          heldRunIds: [],
+          continuesId: null,
+        },
+        {
+          id: null,
+          startedAt: atMin(0),
+          endedAt: atMin(10),
+          current: false,
+          title: longTitle,
+          messages: 4,
+          ownMessages: 4,
+          spans: [],
+          heldRunIds: [],
+          continuesId: null,
+        },
+      ],
+    }),
+  };
+
+  await renderPage(<SessionsDialog channelId={GENERAL_ID} onClose={() => {}} />, { api, org: true });
+  await settle(4);
+
+  const rows = [...document.querySelectorAll<HTMLButtonElement>(".vd-sessions__row")];
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.getAttribute("title")).toBe("Ramo 2: mídia paga");
+  expect(rows[0]?.querySelector(".vd-sessions__title")?.textContent).toBe("Ramo 2: mídia paga");
+  expect(rows[0]?.querySelector(".vd-sessions__meta")?.textContent).toContain("3 mensagens");
+  expect(document.body.textContent).not.toContain("0 mensagens");
 });

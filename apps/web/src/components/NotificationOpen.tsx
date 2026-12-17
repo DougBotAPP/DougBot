@@ -8,6 +8,7 @@ import {
   opensOnComputer,
   openTarget,
 } from "@dougbot/client/lib/notifications";
+import { alertAlone } from "@dougbot/client/lib/routine-alerts";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -57,7 +58,7 @@ function goToInbox(navigate: Navigate, orgId: string, replace: boolean) {
 
 /** The routine whose details a target opens, when it is one. */
 function routineOf(target: OpenTarget): string | null {
-  return target.to === "/org/$orgId/routines" && target.search ? target.search.open : null;
+  return target.to === "/org/$orgId/routines" && target.search ? (target.search.open ?? null) : null;
 }
 
 /**
@@ -104,6 +105,11 @@ export function useNotificationOpener() {
       const agent = n.actors[0];
       if (openDetails && n.kind === "catch_up_closed" && n.count > 1 && agent?.type === "agent") {
         openDetails({ kind: "usage_queue", id: agent.id, tab: "skipped" });
+        return "dialog";
+      }
+      // What a routine found, with no message to open: its own words, over the page the person is on.
+      if (openDetails && alertAlone(n)) {
+        openDetails({ kind: "alert", id: n.id, notice: n });
         return "dialog";
       }
       // A device's notice: its page (a phone's, a computer's), or the list where a computer asks to join.
@@ -181,7 +187,7 @@ export function useOpenPushed() {
         // A dialog over the inbox: the inbox first (without `?open`, so a reload doesn't redo it), since any
         // navigation after it would close the dialog (`DetailsHost`).
         const target = openTarget(n);
-        const overInbox = replace && ((target && routineOf(target)) || opensOnComputer(n));
+        const overInbox = replace && ((target && routineOf(target)) || opensOnComputer(n) || alertAlone(n));
         if (overInbox) await goToInbox(navigate, orgId, true);
         // A message of an earlier session of its conversation (docs/adr/doug-0068, addendum 2026-11-27): that
         // session opens over the conversation, at the message.

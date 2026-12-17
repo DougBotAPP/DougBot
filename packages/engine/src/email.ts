@@ -158,6 +158,12 @@ export type EmailTemplate =
    */
   | { kind: "join_code"; locale?: EmailLocale; orgName: string; code: string; url: string; personal?: true }
   /**
+   * A code to sign in to a published app (docs/adr/doug-0191-published-apps.md): the app's name is its author's, so it
+   * is shortened, made inert and kept out of the subject, and the email has no link. Its outbox row goes like
+   * `join_code`'s.
+   */
+  | { kind: "app_code"; locale?: EmailLocale; appName: string; code: string; url: string }
+  /**
    * A code to type before deleting (ADR 0088 §2): the workspace `orgName`, or without it the account `email`. No
    * button: the dialog is already open. `support`: whom to write to if it wasn't them, as `account_deleted`'s. Its
    * outbox row goes like `join_code`'s.
@@ -282,9 +288,9 @@ export type EmailTemplate =
   /** An owner restored a workspace that was being deleted, one email per member. */
   | { kind: "workspace_restored"; locale: EmailLocale; orgName: string; byName: string; url: string; personal?: true }
   /**
-   * Someone else let more people talk to an agent that thinks with the reader's plan (ADR 0059 §5), to the plan's
+   * Someone else let more people use the right hand on the reader's plan (ADR 0059 §5, doug-0201), to the plan's
    * owner. `plan`: its maker's name ("Claude"). `was`/`now`: who could talk to it, names resolved (the reader aside).
-   * `url`: the agent's Who can talk.
+   * `url`: the agent's page.
    */
   | {
       kind: "plan_opened";
@@ -960,6 +966,17 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
         c.why(org),
       );
     }
+    case "app_code": {
+      const c = w.appCode;
+      const app = inertText(t.appName, 40);
+      return doc(
+        c.subject(t.code),
+        c.preheader,
+        c.headline,
+        [{ p: c.body(app) }, { code: t.code }, { small: c.small }],
+        c.why(app),
+      );
+    }
     case "deletion_code": {
       const c = inMode(w.deletionCode, t.personal);
       const org = t.orgName === undefined ? null : inertText(t.orgName);
@@ -1597,7 +1614,7 @@ export async function queuePlanOpenedEmail(
       plan: planName(agent.brain, account?.provider ?? undefined),
       was: audience(from),
       now: audience(to),
-      url: `${publicUrl.replace(/\/$/, "")}/org/${orgId}/agents/${agentId}?tab=settings&sec=audience`,
+      url: `${publicUrl.replace(/\/$/, "")}/org/${orgId}/agents/${agentId}`,
       ...(await modeStamp(db, orgId)),
     },
   });

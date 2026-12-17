@@ -1,15 +1,21 @@
 import {
   type AgentGroup,
+  type AiLimit,
+  type Channel,
   keys,
+  type OrgSummary,
   useAgentGroups,
+  useAiLimits,
   useArchivedChannels,
   useChannelCategories,
   useChannels,
   useMe,
   useMuteChannel,
   usePortalOverview,
+  usePrefetchMessages,
   useServerUpdate,
 } from "@dougbot/client";
+import { WORK_TICK_MS } from "@dougbot/client/lib/agent-work";
 import { canTalk } from "@dougbot/client/lib/audience";
 import { FOLDER_LIMIT, sectorFolders, sectorOfTab, sectorTab } from "@dougbot/client/lib/lab-list";
 import { waitingComputerByAgent } from "@dougbot/client/lib/machine-outages";
@@ -18,11 +24,34 @@ import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { WORKING_POLL_MS } from "@dougbot/client/lib/working";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
+import { LegendList, type LegendListRef, type LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { useQueryClient } from "@tanstack/react-query";
-import { useIsFocused } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { BlurTargetView } from "expo-blur";
+import { useIsFocused, useScrollToTop } from "expo-router";
+import {
+  type ComponentRef,
+  memo,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, Text as RNText, StyleSheet, View } from "react-native";
+import {
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Platform,
+  RefreshControl,
+  Text as RNText,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import Animated, { useSharedValue } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LivePause } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
 import { STORED } from "@/lib/storage";
@@ -31,18 +60,30 @@ import {
   FILTER_MARK,
   Filters,
   GroupedRow,
+  Icon,
   PULL_TINT,
   PullOrbit,
-  RoleMark,
   SCREEN_X,
+  SectorMark,
   SkeletonList,
   SwipeRow,
+  TabFoot,
   Text,
+  useConvoPreview,
   useTheme,
 } from "@/ui";
+import { AndroidBlurTargetProvider, useRegisterActiveTabBlurTarget } from "@/ui/android/BlurContext";
+import { androidLiveBlurEnabled } from "@/ui/android/glass-android";
 import { liquidHere } from "@/ui/Glass";
 import { glassInk } from "@/ui/glass-look";
+import { useEntranceStyle } from "@/ui/motion/light";
+import { PullDoug, useDougRefresh } from "@/ui/motion/PullDoug";
 import { router } from "@/ui/navigation";
+import { PAGE_X } from "@/ui/rhythm";
+import { SearchField } from "@/ui/SearchField";
+import { Stage } from "@/ui/Stage";
+import { useTextScale } from "@/ui/text-scale";
+import { useReducedMotion } from "@/ui/theme";
 import { HouseTextsNotice } from "../agents/HouseTexts";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { useCategoryMenus } from "../categories/menus";
@@ -58,15 +99,19 @@ import { usePortalOn } from "../portal/hooks";
 import type { SearchFilter } from "../search/logic";
 import { SearchResults } from "../search/SearchResults";
 import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
+import { type Directory, useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/queries";
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { useTabHeader } from "../shared/tabHeader";
 import { searchTabShown } from "../shell/places";
-import { TabScreen } from "../shell/TabScreen";
+import { TabScreen, TabTop, TitleRow, tabHeaderHeight, tabRootEnd } from "../shell/TabScreen";
 import { useTabPlaces } from "../shell/useTabPlaces";
+import { usePresenceOf } from "../status/hooks";
+import { AndroidAppUpdateNotice } from "../updates/AndroidAppUpdateNotice";
+import { useAndroidUpdateWatcher } from "../updates/useAndroidAppUpdate";
 import { ConversationRowView, UnreadPill } from "./ConversationRowView";
+import { buildChatsVirtualItems, type ChatsVirtualItem, chatsItemKey, getChatsItemType } from "./chats-list-items";
 import { DeletingNotice } from "./DeletingNotice";
 import { FirstAgentEmpty } from "./Greeting";
 import { CollapsibleSection, SeeAllRow, useCollapsedSections, useHomeCollapsed } from "./HomeSection";
@@ -88,6 +133,7 @@ import {
 import { PinnedDougCard } from "./PinnedDougCard";
 import { shouldShowPinnedDoug } from "./pinned-doug";
 import { usePins } from "./pins";
+import { type ChatsRowEnv, ChatsRowEnvContext } from "./row-env";
 import {
   labParts,
   openSectorOf,
@@ -127,11 +173,13 @@ const OTHER_CHANNELS = "otherChannels";
 /** The chips over the lab's list that aren't a category of the person's: Todas and Não lidas. */
 const ALL_TAB = "all";
 const UNREAD_TAB = "unread";
+/** No AI account at its limit: one array for every row, so a memoized row never sees a new one for nothing. */
+const NO_LIMITS: readonly AiLimit[] = [];
+/** Android 12 (API 31) is where the system blurs a view behind another one (`BlurTargetView`), when `ANDROID_LIVE_BLUR` is enabled. */
+const BLUR_TARGETS = androidLiveBlurEnabled(Platform.OS, Platform.Version);
 const NO_GROUPS: AgentGroup[] = [];
 /** A closed part's faces of who works in it: at most this many. */
 const PART_FACES = 3;
-/** A sector's mark beside its part's name. */
-const PART_MARK = 18;
 
 export function ChatsScreen() {
   return (
@@ -166,6 +214,7 @@ function Home() {
     { key: "messages", label: t("mobile.find.messages") },
     { key: "files", label: t("mobile.find.files") },
   ];
+  const searchChips = <Filters items={kinds} value={kind} onChange={(k) => setKind(k as SearchFilter)} />;
   const dir = useDirectory();
   const list = useConversations();
   const work = useWorkingNow();
@@ -185,8 +234,11 @@ function Home() {
     failed: portal.isError,
   });
   const archived = useArchivedChannels(orgId).data?.length ?? 0;
-  const menus = useCategoryMenus();
   const mute = useMuteChannel(orgId);
+  const toggleMute = useCallback((channelId: string, muted: boolean) => mute.mutate({ channelId, muted }), [mute]);
+  const menus = useCategoryMenus(toggleMute);
+  // The workspace's AI accounts at their limit, read once here for every row (one query, not one per row).
+  const aiLimits = useAiLimits(orgId).data?.alerts ?? NO_LIMITS;
 
   useEffect(() => {
     if (!focused) return;
@@ -218,7 +270,7 @@ function Home() {
   // chips over the list (the owner, 29 November 2026).
   // Modo Dev and a personal workspace keep the sections below.
   const lab = labShape(org);
-  const labMenus = useLabMenus(pinnedId);
+  const labMenus = useLabMenus(pinnedId, toggleMute);
   const labSource = useLabSource();
   const pinnedRow = pinnedId
     ? (allRows.find(
@@ -321,6 +373,14 @@ function Home() {
   // One conversation's row: its long press (the lab's menu or the sections'), and swiped left Fixar no topo (or
   // Desafixar) and on a channel Silenciar (or Reativar), on panes.
   const rowMenus = lab ? labMenus : menus;
+  // The long press reads the menus of the moment through a ref, so every row keeps one function and its memo holds.
+  const rowMenusRef = useRef(rowMenus);
+  rowMenusRef.current = rowMenus;
+  const openRowMenu = useCallback((r: ConversationRow) => rowMenusRef.current.openRowMenu(r), []);
+  const stableRowActions = useCallback((r: ConversationRow) => rowMenusRef.current.rowActionsOf(r), []);
+  // iOS's own menu is drawn with the row: it keeps the menus' own function, so its actions are never a step behind.
+  const holdActions = Platform.OS === "android" ? stableRowActions : rowMenus.rowActionsOf;
+  const holdLabel = t("sidebarPins.pin");
   // Every visible row joins the shared mobile live-avatar budget (working agents first, capped at MOBILE_ALIVE_MAX).
   const rowOf = (r: ConversationRow, shown: boolean, pinned: boolean, divider = false) => {
     const view = (
@@ -331,9 +391,10 @@ function Home() {
         divider={divider}
         agent={agentStates.get(r.key)}
         pinned={pinned}
-        onHold={rowMenus.openRowMenu}
-        holdLabel={t("sidebarPins.pin")}
-        holdActions={rowMenus.rowActionsOf}
+        onHold={openRowMenu}
+        holdLabel={holdLabel}
+        holdActions={holdActions}
+        aiLimits={aiLimits}
         {...(r.kind === "dm" && !r.channelId ? { onStart: startDm } : {})}
       />
     );
@@ -403,9 +464,7 @@ function Home() {
         count={rows.length}
         collapsed={!open}
         onToggle={() => partState.change((list) => togglePart(list, id, byDefault))}
-        {...(sector
-          ? { mark: <RoleMark color={sector.color ?? "graphite"} icon={sector.icon ?? "person"} size={PART_MARK} /> }
-          : {})}
+        mark={sector ? <SectorMark group={sector} /> : <Icon name="layers" />}
         menuDots={false}
         menu={{
           label: t("lab.folders.options", { name: title }),
@@ -444,7 +503,7 @@ function Home() {
           ...sectors.map((g) => ({
             key: sectorTab(g.id),
             label: g.name,
-            mark: <RoleMark color={g.color ?? "graphite"} icon={g.icon ?? "person"} size={FILTER_MARK} />,
+            mark: <SectorMark group={g} size={FILTER_MARK} />,
           })),
           ...labMenus.folders.map((f) => ({ key: f.id, label: f.name })),
         ]}
@@ -526,6 +585,7 @@ function Home() {
     </>
   ) : null;
 
+  useAndroidUpdateWatcher();
   const me = useMe();
   const serverUpdate = useServerUpdate();
   const [, setHeroRev] = useState(0);
@@ -567,7 +627,7 @@ function Home() {
       find={{
         query,
         onQuery: setQuery,
-        chips: <Filters items={kinds} value={kind} onChange={(k) => setKind(k as SearchFilter)} />,
+        chips: searchChips,
       }}
       // The owner on 4 December 2026: over the large title, "Hoje" closed to one line, its chevron opening the
       // person's own widgets small (each one's choice, the web's), the search a round glass button in the top bar.
@@ -603,6 +663,7 @@ function Home() {
             <DeletingNotice />
           ) : (
             <>
+              <AndroidAppUpdateNotice />
               <SetupNotice />
               {lab ? null : <HouseTextsNotice />}
               {/* In the lab's list what stopped work is a row inside "Hoje" (`TodayStrip`), its notices whole in a
@@ -719,6 +780,379 @@ function Home() {
     </TabScreen>
   );
 
+  // Android's home (the list's whole length is drawn on a phone that can't afford it): one virtualized list, only
+  // the rows on screen and a few past them, recycled by their type. Its top is the same as the tab's (the title, the
+  // chips, the notices, the Doug's card) in the list's header; the top bar and the tab bar's foot sit over it. Loading,
+  // a failure, an empty workspace and one being deleted keep the tab's page. A search stays in this list (its results
+  // in the header), so the field keeps the keyboard as the words come.
+  const androidList = Platform.OS === "android" && !failed && !empty && !list.loading && !org?.deletion;
+  const safe = useSafeAreaInsets();
+  const foot = useContext(TabFoot);
+  const scrollY = useSharedValue(0);
+  const listRef = useRef<LegendListRef>(null);
+  // A press on the tab already on show takes the list back to the top, as the tab's page does.
+  useScrollToTop(listRef as never);
+  const blurTargetRef = useRef<ComponentRef<typeof View>>(null);
+  useRegisterActiveTabBlurTarget(BLUR_TARGETS && androidList ? blurTargetRef : null, focused);
+  const headIn = useEntranceStyle(0, focused);
+  const bodyIn = useEntranceStyle(1, focused);
+  const androidPull = useDougRefresh(
+    <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />,
+  );
+
+  const lastScrollYRef = useRef(0);
+  const scrollCap = showHero ? 240 : 24;
+  const scrollFloor = showHero ? -240 : 0;
+  const onListScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      // A finite number only: a list hands a `NaN` offset for a frame as it settles (as `useTabScroll`).
+      // Clamp & deduplicate writes so scrolling past the header hairline threshold stays silent to Reanimated.
+      const y = e?.nativeEvent?.contentOffset?.y;
+      const finite = typeof y === "number" && Number.isFinite(y) ? y : 0;
+      const clamped = finite < scrollFloor ? scrollFloor : finite > scrollCap ? scrollCap : finite;
+      if (clamped === lastScrollYRef.current) return;
+      lastScrollYRef.current = clamped;
+      scrollY.value = clamped;
+    },
+    [scrollY, scrollCap, scrollFloor],
+  );
+  const searching = Boolean(query.trim());
+  const virtualItems: ChatsVirtualItem[] = useMemo(
+    () =>
+      androidList && !searching
+        ? buildChatsVirtualItems({
+            unreadSplit,
+            labList,
+            sections,
+            others,
+            archived,
+            collapsed,
+            lab,
+            pinsChosen: pins.chosen,
+            pinnedId,
+            openFolder,
+            unreadOnly,
+            showPinnedDoug,
+          })
+        : [],
+    [
+      androidList,
+      searching,
+      unreadSplit,
+      labList,
+      sections,
+      others,
+      archived,
+      collapsed,
+      lab,
+      pins.chosen,
+      pinnedId,
+      openFolder,
+      unreadOnly,
+      showPinnedDoug,
+    ],
+  );
+  const agentStatesRef = useRef(agentStates);
+  agentStatesRef.current = agentStates;
+  const virtualActionsRef = useRef({
+    toggle,
+    categoryMenu: menus.categoryMenu,
+    sectionTitle,
+    seeAllLabel,
+    openFolder,
+  });
+  virtualActionsRef.current = { toggle, categoryMenu: menus.categoryMenu, sectionTitle, seeAllLabel, openFolder };
+  const listExtraData = useMemo(
+    () => ({ agentStates, collapsed, clientsHere, folders: labMenus.folders }),
+    [agentStates, collapsed, clientsHere, labMenus.folders],
+  );
+  const renderVirtualItem = useCallback(
+    ({ item }: LegendListRenderItemProps<ChatsVirtualItem>) => {
+      switch (item.type) {
+        case "unread-header":
+          return (
+            <View style={styles.unreadHead}>
+              <RNText
+                accessibilityRole="header"
+                maxFontSizeMultiplier={1.3}
+                style={[styles.unreadLabel, { color: ink.ink3 }]}
+              >
+                {unreadWords.unread.toUpperCase()}
+              </RNText>
+              <View style={[styles.unreadCountPill, { backgroundColor: unreadPillBg }]}>
+                <RNText maxFontSizeMultiplier={1.2} style={[styles.unreadCountText, { color: unreadPillInk }]}>
+                  {String(item.count)}
+                </RNText>
+              </View>
+            </View>
+          );
+        case "section-header": {
+          const { toggle: toggleSection, categoryMenu, sectionTitle: titleOf } = virtualActionsRef.current;
+          if (item.kind === "all") return <SectionLabel text={unreadWords.all} />;
+          if (item.kind === "others")
+            return (
+              <CollapsibleSection
+                title={t(modeKey(org, "shell.otherChannels"))}
+                count={item.count}
+                collapsed={item.collapsed}
+                onToggle={() => toggleSection(OTHER_CHANNELS)}
+              >
+                {null}
+              </CollapsibleSection>
+            );
+          const s = item.block;
+          if (!s) return null;
+          const hold = s.categoryId ? categoryMenu(s.categoryId, s.name ?? "") : undefined;
+          // The section's header alone: its rows follow as items of their own.
+          return (
+            <CollapsibleSection
+              title={titleOf(s)}
+              count={s.total}
+              collapsed={item.collapsed}
+              onToggle={() => toggleSection(s.key)}
+              panel
+              {...(hold
+                ? { menu: { label: t("channelCategories.options", { name: s.name ?? "" }), onPress: hold } }
+                : {})}
+            >
+              {null}
+            </CollapsibleSection>
+          );
+        }
+        case "row":
+          // No key and no SwipeRow on Android recycled rows: LegendList pools native row views; long press holds Pin/Mute.
+          return (
+            <ConversationRowView
+              row={item.row}
+              live={item.live}
+              divider={item.divider}
+              agent={agentStatesRef.current.get(item.row.key)}
+              pinned={item.pinned}
+              onHold={openRowMenu}
+              holdLabel={holdLabel}
+              holdActions={holdActions}
+              aiLimits={aiLimits}
+              {...(item.row.kind === "dm" && !item.row.channelId ? { onStart: startDm } : {})}
+            />
+          );
+        case "see-all": {
+          const { seeAllLabel: seeAllOf, openFolder: folder } = virtualActionsRef.current;
+          const s = item.block;
+          if (item.kind === "section" && s)
+            return (
+              <SeeAllRow
+                label={seeAllOf(s)}
+                onPress={() => openKindList(s.categoryId ? categoryListKind(s.categoryId) : (s.key as ListKind))}
+              />
+            );
+          if (item.kind === "archived")
+            return (
+              <SeeAllRow
+                label={t("channel.archivedCount", { count: item.count ?? 0 })}
+                onPress={() => router.push("/archived-channels")}
+              />
+            );
+          return folder ? (
+            <SeeAllRow label={t("lab.folders.edit")} onPress={() => router.push(categoryHref({ id: folder.id }))} />
+          ) : null;
+        }
+        case "other-channel":
+          return (
+            <GroupedRow
+              icon="lock"
+              label={`#${item.channel.name}`}
+              onPress={() => router.push(chatHref(item.channel.id))}
+            />
+          );
+        case "empty-folder":
+          return (
+            <Text variant="small" tone="faint" style={styles.folderEmpty}>
+              {item.folder ? t("lab.folders.empty") : t("lab.noUnread")}
+            </Text>
+          );
+      }
+    },
+    [
+      t,
+      org,
+      unreadWords,
+      ink.ink3,
+      unreadPillBg,
+      unreadPillInk,
+      openRowMenu,
+      holdLabel,
+      holdActions,
+      aiLimits,
+      startDm,
+    ],
+  );
+  // The page's search: a large title's field of its own under it, else the field beside the small title.
+  const androidSearchField = !(lab && searchTabShown(liquidHere, places.length));
+  const androidHeader = useMemo(
+    () => (
+      <>
+        <Animated.View style={headIn}>
+          {showHero && heroModel ? (
+            <>
+              <UpdateHero
+                model={heroModel}
+                scrollY={scrollY}
+                notesOpen={notesOpen}
+                paused={notesOpen}
+                onToggleNotes={() => setNotesOpen((prev) => !prev)}
+                onDismiss={dismissHero}
+              />
+              {todayStripNode}
+            </>
+          ) : (
+            todayStripNode
+          )}
+          <TitleRow
+            title={t("mobile.vidro.place.chats")}
+            large={lab}
+            {...(!lab ? { find: { query, onQuery: setQuery, chips: searchChips } } : {})}
+            search={androidSearchField && !lab}
+          />
+          {lab && androidSearchField ? (
+            <View style={styles.searchUnder}>
+              <SearchField
+                value={query}
+                onChangeText={setQuery}
+                placeholder={t("mobile.vidro.search")}
+                onCancel={() => setQuery("")}
+                returnKeyType="search"
+                autoCorrect={false}
+                autoCapitalize="none"
+              />
+              {searching ? <View style={styles.searchChips}>{searchChips}</View> : null}
+            </View>
+          ) : null}
+          {searching ? undefined : labChips}
+        </Animated.View>
+        <Animated.View style={bodyIn}>
+          {searching ? (
+            <SearchResults q={query.trim()} filter={kind} />
+          ) : (
+            <>
+              <AndroidAppUpdateNotice />
+              <SetupNotice />
+              {lab ? null : <HouseTextsNotice />}
+              {lab ? null : <OutageNotices />}
+              {lab ? null : <AiLimitNotices />}
+              {list.stale ? <HomeServerNotice retry={list.refetch} /> : null}
+              {lab ? null : (
+                <SectionErrorBoundary component="HomeWidgets" screen="/">
+                  <HomeWidgets />
+                </SectionErrorBoundary>
+              )}
+              {showPinnedDoug && pinnedRow ? (
+                <PinnedDougCard
+                  row={pinnedRow}
+                  agent={agentStates.get(pinnedRow.key)}
+                  onStart={startDm}
+                  onHold={openRowMenu}
+                  holdLabel={holdLabel}
+                />
+              ) : null}
+            </>
+          )}
+        </Animated.View>
+      </>
+    ),
+    [
+      headIn,
+      showHero,
+      heroModel,
+      scrollY,
+      notesOpen,
+      dismissHero,
+      todayStripNode,
+      t,
+      lab,
+      query,
+      searchChips,
+      androidSearchField,
+      searching,
+      labChips,
+      bodyIn,
+      kind,
+      list.stale,
+      list.refetch,
+      showPinnedDoug,
+      pinnedRow,
+      agentStates,
+      startDm,
+      openRowMenu,
+      holdLabel,
+    ],
+  );
+  const listContentStyle = useMemo(
+    () => ({
+      paddingTop: tabHeaderHeight(safe.top),
+      paddingBottom: tabRootEnd(Platform.OS, safe.bottom) + (foot?.height ?? 0),
+    }),
+    [safe.top, safe.bottom, foot?.height],
+  );
+  const androidBody = (
+    <>
+      <Stage />
+      <LivePause paused={!focused}>
+        <ChatsRowEnvProvider org={org ?? null} orgId={orgId} dir={dir} allChannels={allChannels} aiLimits={aiLimits}>
+          <SectionErrorBoundary component="ChatsList" screen="/">
+            <LegendList
+              ref={listRef}
+              data={virtualItems}
+              renderItem={renderVirtualItem}
+              keyExtractor={chatsItemKey}
+              getItemType={getChatsItemType}
+              estimatedItemSize={76}
+              drawDistance={450}
+              recycleItems
+              maintainVisibleContentPosition={false}
+              extraData={listExtraData}
+              ListHeaderComponent={androidHeader}
+              onScroll={onListScroll}
+              scrollEventThrottle={16}
+              refreshControl={androidPull.refreshControl}
+              keyboardDismissMode="on-drag"
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={listContentStyle}
+            />
+          </SectionErrorBoundary>
+        </ChatsRowEnvProvider>
+      </LivePause>
+    </>
+  );
+  // The list under the top bar is what the bar's glass blurs on Android 12 and later; the bar and the foot sit beside
+  // it, never inside what they blur.
+  const androidHome = (
+    <View style={styles.root}>
+      {BLUR_TARGETS ? (
+        <BlurTargetView ref={blurTargetRef} style={styles.root}>
+          <AndroidBlurTargetProvider value={null}>{androidBody}</AndroidBlurTargetProvider>
+        </BlurTargetView>
+      ) : (
+        <View ref={blurTargetRef} style={styles.root}>
+          {androidBody}
+        </View>
+      )}
+      <AndroidBlurTargetProvider value={BLUR_TARGETS ? blurTargetRef : null}>
+        {showHero ? null : (
+          <SectionErrorBoundary component="PullDoug" screen="/" silent>
+            <PullDoug
+              y={scrollY}
+              top={tabHeaderHeight(safe.top)}
+              refreshing={androidPull.refreshing}
+              done={androidPull.done}
+            />
+          </SectionErrorBoundary>
+        )}
+        <TabTop y={scrollY} paused={!focused} />
+        {foot?.node}
+      </AndroidBlurTargetProvider>
+    </View>
+  );
+
   const notesShown = Boolean(showHero && heroModel && notesOpen);
   return (
     <View style={styles.root}>
@@ -730,7 +1164,7 @@ function Home() {
           accessibilityElementsHidden={notesShown}
           importantForAccessibility={notesShown ? "no-hide-descendants" : "auto"}
         >
-          {tabScreen}
+          {androidList ? androidHome : tabScreen}
         </View>
       </LivePause>
       {showHero && heroModel && notesOpen ? (
@@ -750,6 +1184,9 @@ function Home() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   folderEmpty: { paddingHorizontal: 22, paddingVertical: 8 },
+  // Android's field under the large title: the page's sides, 8 under the title and 8 over what follows.
+  searchUnder: { paddingHorizontal: PAGE_X, paddingTop: 8, paddingBottom: 8 },
+  searchChips: { paddingTop: 8 },
   // The chips sit 4 under the title's row and 8 over the first conversation.
   chips: { paddingTop: 0, paddingBottom: 6 },
   // The widgets 8 under the top bar.
@@ -783,4 +1220,76 @@ const styles = StyleSheet.create({
     lineHeight: 13,
     fontVariant: ["tabular-nums"],
   },
+});
+
+/**
+ * Isolates reactive list environment subscriptions (`useNow`, `usePresenceOf`, `useWhen`, text scale) inside a
+ * memoized subtree boundary so periodic heartbeats never re-render `Home` or rebuild its header callbacks.
+ */
+const ChatsRowEnvProvider = memo(function ChatsRowEnvProvider({
+  org,
+  orgId,
+  dir,
+  allChannels,
+  aiLimits,
+  children,
+}: {
+  org: OrgSummary | null;
+  orgId: string;
+  dir: Directory;
+  allChannels: readonly Channel[] | undefined;
+  aiLimits: readonly AiLimit[];
+  children: ReactNode;
+}) {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const { scheme } = useTheme();
+  const reduced = useReducedMotion();
+  const { fontScale } = useWindowDimensions();
+  const appScale = useTextScale();
+  const when = useWhen();
+  const presenceOf = usePresenceOf();
+  const now = useNow(WORK_TICK_MS);
+  const preview = useConvoPreview();
+  const prefetch = usePrefetchMessages(orgId);
+  const channelById = useMemo(() => new Map((allChannels ?? []).map((ch) => [ch.id, ch])), [allChannels]);
+  const rowEnv = useMemo<ChatsRowEnv>(
+    () => ({
+      org,
+      dir,
+      presenceOf,
+      when,
+      channelById,
+      now,
+      aiLimits,
+      prefetch,
+      t,
+      language: i18n.language,
+      colors: c,
+      scheme,
+      preview,
+      fontScale,
+      appScale,
+      reduced,
+    }),
+    [
+      org,
+      dir,
+      presenceOf,
+      when,
+      channelById,
+      now,
+      aiLimits,
+      prefetch,
+      t,
+      i18n.language,
+      c,
+      scheme,
+      preview,
+      fontScale,
+      appScale,
+      reduced,
+    ],
+  );
+  return <ChatsRowEnvContext.Provider value={rowEnv}>{children}</ChatsRowEnvContext.Provider>;
 });

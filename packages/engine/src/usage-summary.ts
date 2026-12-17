@@ -1,7 +1,7 @@
 import { and, type Database, eq, gte, inArray, ne, schema, sql } from "@dougbot/db";
-import { catalogModelOf, MODEL_CATALOG, nanoUsdToUsd, planModelPricesOf } from "@dougbot/providers";
+import { listPriceModelOf, MODEL_CATALOG, nanoUsdToUsd, planModelPricesOf } from "@dougbot/providers";
 import { listChannels, requireChannelAccess } from "./channels";
-import { sessionWindowAt } from "./conversation-sessions";
+import { runInSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { apiNano } from "./plan-usage";
 import { getThread } from "./threads";
 import { canViewCost } from "./usage";
@@ -79,7 +79,7 @@ const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : N
 
 /** The list price of a model, US$ per million tokens, from the API catalog else the plan's table. */
 function priceOf(model: string, plan: boolean): { input: number; output: number } | null {
-  const id = catalogModelOf(model);
+  const id = listPriceModelOf(model);
   const listed = id ? MODEL_CATALOG[id]?.prices : undefined;
   if (listed) return { input: listed.input / 1000, output: listed.output / 1000 };
   if (!plan) return null;
@@ -227,8 +227,9 @@ export async function usageForRuns(
 
 /**
  * What the current session's model calls used: a thread's runs, or the channel's top-level ones, made since the last
- * "Nova sessão" boundary (all of them when the conversation never had one). A run belongs to the session it was
- * created in, as its context does, so a run held from the session before stays out of this one's total. The cost is
+ * "Nova sessão" boundary (all of them when the conversation never had one), with the stretches a reopened session
+ * carries: going back to a tab shows what that tab used, not zero. A run belongs to the session it was created in, as
+ * its context does, so a run held from the session before stays out of this one's total. The cost is
  * the recorded one, not a delta.
  */
 export async function conversationUsage(
@@ -247,7 +248,7 @@ export async function conversationUsage(
     await requireChannelAccess(db, actorId, orgId, channelId);
   }
   const money = await canViewCost(db, actorId, orgId);
-  // The session open now: its runs are the ones created at or after its boundary (none before the first boundary).
+  // The session open now (no window before the first boundary).
   const window = await sessionWindowAt(db, orgId, channelId, new Date()).catch(() => null);
   const rows = await db
     .select({
@@ -270,7 +271,7 @@ export async function conversationUsage(
         ne(usageRecords.provider, WEB_USAGE_PROVIDER),
         eq(agentRuns.channelId, channelId),
         threadId ? eq(agentRuns.threadRootId, threadId) : eq(agentRuns.threadRootId, agentRuns.triggerMessageId),
-        window ? gte(agentRuns.createdAt, window.from) : undefined,
+        window ? runInSessionSql(window) : undefined,
       ),
     )
     .groupBy(usageRecords.model, usageRecords.provider, usageRecords.billedTo);

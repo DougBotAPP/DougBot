@@ -160,6 +160,7 @@ export const keys = {
   /** All the agents' memories, for the workspace's map. */
   orgMemories: (orgId: string) => ["org", orgId, "memories"] as const,
   teamMemories: (orgId: string) => ["org", orgId, "team-memories"] as const,
+  strategies: (orgId: string) => ["org", orgId, "strategies"] as const,
   memory: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "memory"] as const,
   /** Under `memory`: invalidating an agent's memories also refreshes "O que sabe sobre você". */
   memoryAboutMe: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "memory", "me"] as const,
@@ -168,6 +169,7 @@ export const keys = {
   /** A chat card's rows (under `proposals`: deciding any refreshes it too). */
   cardProposals: (orgId: string, ids: string[]) => ["org", orgId, "proposals", "card", ids.join(",")] as const,
   dms: (orgId: string) => ["org", orgId, "dms"] as const,
+  mostTalkedAgents: (orgId: string) => ["org", orgId, "most-talked-agents"] as const,
   dmReads: (orgId: string, channelId: string) => ["org", orgId, "dmReads", channelId] as const,
   storage: (orgId: string) => ["org", orgId, "storage"] as const,
   artifacts: (orgId: string) => ["org", orgId, "artifacts"] as const,
@@ -178,6 +180,7 @@ export const keys = {
   computers: (orgId: string) => ["org", orgId, "sandbox", "computer"] as const,
   agentSecrets: (orgId: string, agentId: string) => ["org", orgId, "agent-secrets", agentId] as const,
   machines: (orgId: string) => ["org", orgId, "machines"] as const,
+  tabLinkStatus: (orgId: string) => ["org", orgId, "tab-link"] as const,
   /** A computer's CLI MCP servers (not under `machines`: a computer's events don't run its CLIs again). */
   machineMcps: (orgId: string, machineId: string) => ["org", orgId, "machine-mcps", machineId] as const,
   /** Devices (under `machines`: every computer event refetches them too). */
@@ -269,6 +272,10 @@ export const keys = {
   artifact: (orgId: string, id: string, version?: number) =>
     ["org", orgId, "artifacts", "one", id, version ?? "latest"] as const,
   artifactVersions: (orgId: string, id: string) => ["org", orgId, "artifacts", "versions", id] as const,
+  /** Under `artifacts`: any change to the files reads them again (docs/adr/doug-0195-delivery-kit.md). */
+  deliveryApprovals: (orgId: string, id: string) => ["org", orgId, "artifacts", "approvals", id] as const,
+  approvedDeliveries: (orgId: string, channelId: string) =>
+    ["org", orgId, "artifacts", "approved-deliveries", channelId] as const,
   poll: (orgId: string, id: string) => ["org", orgId, "polls", id] as const,
   blockState: (orgId: string, id: string, version: number) => ["org", orgId, "blocks", id, version] as const,
   choices: (orgId: string, id: string) => ["org", orgId, "choices", id] as const,
@@ -364,6 +371,10 @@ export const keys = {
     ["org", orgId, "whatsapp", accountId, "chats", chatId, "details"] as const,
   whatsappChatMedia: (orgId: string, accountId: string, chatId: string, tab: string) =>
     ["org", orgId, "whatsapp", accountId, "chats", chatId, "media", tab] as const,
+  whatsappAccountFiles: (orgId: string, accountId: string, q = "") =>
+    q
+      ? (["org", orgId, "whatsapp", accountId, "files", q] as const)
+      : (["org", orgId, "whatsapp", accountId, "files"] as const),
   whatsappQuickReplies: (orgId: string, accountId?: string | null) =>
     ["org", orgId, "whatsapp", "quick-replies", accountId ?? "all"] as const,
   /** Everything of the Vault (ADR 0144), the prefix `vault.changed` refreshes. */

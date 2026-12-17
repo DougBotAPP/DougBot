@@ -311,8 +311,6 @@
     "refused": "Geweigerd",
     "refusedSubF": "{{name}} onthoudt het voor de volgende keer.",
     "refusedSubM": "{{name}} onthoudt het voor de volgende keer.",
-    "alwaysUndoF": "Om het ongedaan te maken, open je haar profiel, bij Altijd goedgekeurd.",
-    "alwaysUndoM": "Om het ongedaan te maken, open je zijn profiel, bij Altijd goedgekeurd.",
     "via": "Via",
     "why": "{{name}} zei eerder: “{{text}}”",
     "saidText": "“{{text}}”",
@@ -862,8 +860,7 @@
     "reason": {
       "no_computer": "Heeft een gekoppelde computer nodig",
       "exec_off": "De computer staat het uitvoeren van opdrachten niet toe",
-      "runner_outdated": "De computer heeft een update nodig",
-      "not_in_audience": "Werkt niet met jou"
+      "runner_outdated": "De computer heeft een update nodig"
     }
   },
   "mission": {
@@ -1069,7 +1066,6 @@
     "talk": "Gesprek",
     "task": "Taak",
     "owner": "eigenaar: {{name}}",
-    "cantTalk": "Deze agent werkt niet met jou.",
     "now": "Nu",
     "freeHint": "Roep hem als je hem nodig hebt",
     "does": "Wat hij doet",
@@ -2773,8 +2769,6 @@
     "taskNoAi": "{{name}} heeft nog geen AI: de taak wacht tot er een is gekoppeld.",
     "connect": "Een AI koppelen",
     "moveHere": "Hierheen verplaatsen",
-    "audience": "Wie hij helpt",
-    "audience_female": "Wie zij helpt",
     "another": "Een andere AI",
     "question": "Hoe gaat {{name}} denken?",
     "questionAny": "Hoe gaan de agents denken?",
@@ -2856,8 +2850,6 @@
       "permissions_other": "{{count}} rechten",
       "channels_one": "{{count}} kanaal",
       "channels_other": "{{count}} kanalen",
-      "agents_one": "{{count}} agent",
-      "agents_other": "{{count}} agents",
       "more": "+{{what}}",
       "all": "Mag alles",
       "owner": "Mag alles, altijd",
@@ -2866,8 +2858,7 @@
     },
     "tabs": {
       "permissions": "Rechten",
-      "channels": "Kanalen",
-      "agents": "Agents"
+      "channels": "Kanalen"
     },
     "addOwners": "Eigenaren toevoegen",
     "icons": {
@@ -2959,21 +2950,6 @@
       "invited": "Alleen wie wordt toegevoegd",
       "invitedSub": "Niemand nieuw ziet het. Wie erin zit, blijft.",
       "unsee": "Wie erin zit, blijft. Zien het niet meer: {{names}}."
-    },
-    "agents": {
-      "header": "Wie {{name}} heeft, praat met",
-      "headerBase": "Iedereen praat met",
-      "hint": "Dit gaat over mensen. Wat elke agent doet, staat op zijn pagina.",
-      "everyone": "Iedereen praat ermee",
-      "gate": "Wie alleen {{name}} heeft, praat niet met agents.",
-      "gateOn": "Met agents praten aanzetten",
-      "locked": "Alleen {{owner}}, verantwoordelijk voor {{name}}, of wie agents bewerkt, wijzigt dit.",
-      "locked_female": "Alleen {{owner}}, verantwoordelijk voor {{name}}, of wie agents bewerkt, wijzigt dit.",
-      "lockedNoOwner": "Alleen wie agents bewerkt, wijzigt dit.",
-      "none": "Nog geen agents.",
-      "some": "Alleen sommige rollen en mensen",
-      "addPerson": "Persoon toevoegen",
-      "losing": "Praten niet meer met {{agent}}: {{names}}."
     },
     "people": {
       "removed": "{{person}} heeft {{name}} niet meer",

@@ -9,11 +9,10 @@ import {
   onConsultedRunFinished,
   openPersonAgentDm,
   RIGHT_HAND,
-  setAgentAudience,
   type ToolContext,
   type ToolSideEffects,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -173,13 +172,13 @@ describe("a task Doug hands on (ADR 0137 §13)", () => {
     expect(back[0]?.body).toContain("Campanha pronta");
   });
 
-  test("an agent the person can't talk to is refused before any task is made, saying who can let them in", async () => {
+  test("an agent the person can't talk to is refused before any task is made, saying why", async () => {
     f = await setup({ rightHand: true });
     const bob = await addMember(f.db, f.org.id, "member", "bob");
-    await setAgentAudience(f.db, f.owner.id, f.org.id, f.agent.id, { mode: "owner", userIds: [] });
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     const out = await createIssue(await lodiRun(bob.id, "pede pro dev"), { title: "Algo", assignees: ["@dev"] });
     expect(out.isError).toBe(true);
-    expect(out.content).toContain("its owner or an admin can let them in");
+    expect(out.content).toContain("doesn't let them call agents");
     expect(await f.db.select().from(schema.issues)).toEqual([]);
   });
 

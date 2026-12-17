@@ -10,6 +10,7 @@ import {
   type NotificationSource,
 } from "./notifications";
 import { requirePermission } from "./organizations";
+import type { RoutineAlertCard, RoutineAlertReply } from "./routine-alerts";
 
 const { agents, notifications } = schema;
 
@@ -31,6 +32,8 @@ export interface WaitingItem {
   /** `routine_alert` (doug-0165): why it matters, in the agent's words, and its deadline when it has one. */
   detail?: string;
   dueAt?: string;
+  card?: RoutineAlertCard;
+  reply?: RoutineAlertReply;
   since: string;
 }
 
@@ -47,16 +50,21 @@ const questionOf = (kind: string, latest: NotificationLatest) =>
     QUESTION_CHARS,
   );
 
-/** What a routine found (doug-0165) says besides its title: why, and by when. */
+/** What a routine found (doug-0165) says besides its title: why, by when, card and reply. */
 const alertParts = (kind: string, latest: NotificationLatest) =>
   kind === "routine_alert"
-    ? { ...(latest.text ? { detail: latest.text } : {}), ...(latest.dueAt ? { dueAt: latest.dueAt } : {}) }
+    ? {
+        ...(latest.text ? { detail: latest.text } : {}),
+        ...(latest.dueAt ? { dueAt: latest.dueAt } : {}),
+        ...(latest.card ? { card: latest.card } : {}),
+        ...(latest.reply ? { reply: latest.reply } : {}),
+      }
     : {};
 
 /**
  * What waits on the person, oldest first, with how many. The inbox's rule decides what they still see (not done, not
  * snoozed, an approval only while they may decide it); an item asked in a conversation stays only while they can
- * still read that conversation. Two statements whatever the number of items.
+ * still read that conversation, but for a routine's alert, which only loses its link there. Two statements whatever the number of items.
  */
 export async function listWaiting(
   deps: NotificationDeps,
@@ -81,7 +89,13 @@ export async function listWaiting(
   const asked = rows.flatMap((r) => (typeof r.source.channelId === "string" ? [r.source.channelId] : []));
   const readable = await readableChannelIds(db, orgId, userId, asked);
   const items = rows
-    .filter((r) => typeof r.source.channelId !== "string" || readable.has(r.source.channelId))
+    .flatMap((r) => {
+      if (typeof r.source.channelId !== "string" || readable.has(r.source.channelId)) return [r];
+      // A routine's alert is the person's own (doug-0165): its message out of reach, it stays as its own words.
+      if (r.kind !== "routine_alert") return [];
+      const { channelId: _c, threadId: _t, messageId: _m, dmId: _d, ...source } = r.source;
+      return [{ ...r, source }];
+    })
     .map((r) => ({
       id: r.id,
       kind: r.kind as NotificationKind,
@@ -140,7 +154,8 @@ export async function waitingOnPerson(
     .limit(MAX_IN_PROMPT + 1);
   return rows.map((r) => ({
     agentName: r.agentName,
-    channelId: typeof r.source.channelId === "string" ? r.source.channelId : null,
+    // Nobody asked a routine's alert in the conversation it opens: its words are the person's own, never quoted there.
+    channelId: typeof r.source.channelId === "string" && r.kind !== "routine_alert" ? r.source.channelId : null,
     question: questionOf(r.kind, r.latest as NotificationLatest),
   }));
 }

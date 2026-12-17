@@ -55,7 +55,6 @@ test("Doug's old settings address opens Doug's page: three groups, the face open
       brain: onPlan ? "claude_code" : "model",
       ...(onPlan ? { account: "acc-ana" } : {}),
       accounts: [planOf(state.me?.user.id)],
-      onlyOwner: true,
       canUsePlans: true,
       canEdit: true,
       workspaceAi: {
@@ -308,7 +307,6 @@ test("the worst case keeps its shape: a very long account and owner name stay un
       brain: "claude_code",
       account: "acc-ana",
       accounts: [{ ...(planOf(owner?.userId) as object), label: long, mine: false } as never],
-      onlyOwner: false,
       canUsePlans: true,
       canEdit: true,
     });
@@ -323,17 +321,6 @@ test("the worst case keeps its shape: a very long account and owner name stay un
   const rule = css.split("\n.rh-value {")[1]?.split("}")[0] ?? "";
   expect(rule).toContain("overflow-wrap: anywhere");
   expect(rule).not.toMatch(/ellipsis|nowrap/);
-});
-
-test("Quem pode usar sits one card gap under its head, with no margin of its own", async () => {
-  const state = withRightHand(seedState());
-  await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api: createFakeApi(state) });
-  await settle(8);
-  const card = document.getElementById("rh-audience")?.closest(".ac-card") as HTMLElement;
-  expect(card.querySelector(".ac-card__head")?.nextElementSibling?.querySelector('[role="radiogroup"]')).toBeTruthy();
-  expect(await Bun.file(new URL("../src/layout.css", import.meta.url).pathname).text()).not.toContain(
-    "rh-set__audience",
-  );
 });
 
 describe("the agent's page beside its conversation", () => {

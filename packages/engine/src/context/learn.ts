@@ -118,7 +118,15 @@ export const learnTags = (agent: {
 // ── Trust ────────────────────────────────────────────────────────────────────
 
 /** Tools whose results are someone else's words: the web, pages, mail. */
-const OUTSIDE_TOOLS = new Set(["web_search", "web_fetch", "web_map", "web_crawl", "image_search", "place_search"]);
+const OUTSIDE_TOOLS = new Set([
+  "web_search",
+  "web_fetch",
+  "web_map",
+  "web_crawl",
+  "image_search",
+  "place_search",
+  "people_search",
+]);
 /** The envelopes outside content reaches a model in (MCP and connector answers, pages, mail, databases). */
 const OUTSIDE_MARK = /<\s*(?:external_data|page_content|email_content|database_rows|untrusted_data)\b/i;
 
@@ -200,7 +208,14 @@ export async function ownWords(
 // ── At turn end ──────────────────────────────────────────────────────────────
 
 /** Tool calls that already wrote memory: the run kept what it learned itself. */
-const WROTE_MEMORY = new Set(["remember", "save_how_to", "update_memory", "update_skill", "create_skill"]);
+const WROTE_MEMORY = new Set([
+  "remember",
+  "save_how_to",
+  "set_strategy",
+  "update_memory",
+  "update_skill",
+  "create_skill",
+]);
 /** Tool calls that write a skill. */
 const SKILL_WRITES = new Set(["update_skill", "create_skill"]);
 

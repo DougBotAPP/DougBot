@@ -49,6 +49,13 @@ import { callWhenBack, type MachineCaller, MachineRequestError } from "../machin
 import { requestMadePassword, requestVaultKey, vaultUpdateText } from "../machine-provider";
 import { MachineOfflineError, MachinePausedError } from "../machines";
 import { missionOfRun } from "../mission-context";
+import {
+  explicitPersonalBrowserRequest,
+  PERSON_BROWSER_DISCONNECTED_TEXT,
+  PERSON_BROWSER_PREFER_TEXT,
+  tabLinkOf,
+} from "../person-browser/link";
+import { personBehindCall } from "../requester";
 import { isRightHand } from "../right-hand";
 import { machineScope, screenKey } from "../right-hand-seats";
 import { getSandboxSettings, SANDBOX_SCOPE, SandboxUnavailableError, withConnectedMachine } from "../sandbox";
@@ -939,6 +946,33 @@ export function createBrowserToolSource(
   > {
     const policy = await channelBrowserVerdict(ctx.db, ctx.orgId, ctx.channelId, ctx.agentId);
     if (!policy.allowed) return { ok: false, text: policy.text };
+    // When the person explicitly asked about their own personal browser tab, prioritize `person_browser_*`
+    // (or guide them to connect the Chrome extension panel) instead of opening the agent's separate browser profile.
+    if (!opts.own && ctx.triggerMessageId) {
+      const [trigger] = await ctx.db
+        .select({ body: schema.messages.body, meta: schema.messages.meta })
+        .from(schema.messages)
+        .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, ctx.triggerMessageId)))
+        .limit(1)
+        .catch(() => []);
+      if (trigger && explicitPersonalBrowserRequest(trigger.body)) {
+        const person = await personBehindCall(ctx).catch(() => null);
+        if (person) {
+          const metaTabLink = (trigger.meta as Record<string, unknown> | null | undefined)?.tabLink;
+          const link = await tabLinkOf(
+            ctx.db,
+            ctx.orgId,
+            person,
+            now(),
+            typeof metaTabLink === "string" ? metaTabLink : undefined,
+          ).catch(() => null);
+          return {
+            ok: false,
+            text: link ? PERSON_BROWSER_PREFER_TEXT : PERSON_BROWSER_DISCONNECTED_TEXT,
+          };
+        }
+      }
+    }
     if (!hub) return { ok: false, text: "Connected computers are not available on this server.", noComputer: true };
     const caller = hub;
     const askedComputer = opts.own ? "" : (opts.computer?.trim() ?? "");

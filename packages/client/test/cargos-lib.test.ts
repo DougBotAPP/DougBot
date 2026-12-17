@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Agent, OrgRole } from "../src/api/types";
-import { audienceWithRole, roleTalksTo } from "../src/lib/audience";
+import type { OrgRole } from "../src/api/types";
 import {
   channelReach,
   deleteLeavers,
@@ -138,31 +137,6 @@ describe("what a cargo reaches", () => {
       roleSees(fin, limited),
       roleSees(everyone, limited),
     ]).toEqual([true, true, false, false]);
-  });
-
-  test("whom an agent answers through a cargo, and its audience with the cargo in or out", () => {
-    const agent = (audience: Agent["audience"]) => ({ id: "a", name: "Max", ownerUserId: "ana", audience }) as Agent;
-    const all = agent({ mode: "everyone", userIds: [], roleIds: [] });
-    const some = agent({ mode: "people", userIds: ["bia"], roleIds: ["suporte"] });
-    const own = agent({ mode: "owner", userIds: [], roleIds: [] });
-    expect([
-      roleTalksTo(suporte, all),
-      roleTalksTo(suporte, some),
-      roleTalksTo(fin, some),
-      roleTalksTo(everyone, some),
-    ]).toEqual([true, true, false, false]);
-    expect(audienceWithRole(some, "suporte", false)).toEqual({
-      mode: "people",
-      userIds: ["bia"],
-      roleIds: [],
-      consultable: true,
-    });
-    expect(audienceWithRole(own, "fin", true)).toEqual({
-      mode: "people",
-      userIds: [],
-      roleIds: ["fin"],
-      consultable: true,
-    });
   });
 });
 

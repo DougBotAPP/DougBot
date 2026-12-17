@@ -30,9 +30,9 @@
       "line": "Serwer: {{host}} ·",
       "change": "Zmień",
       "title": "Gdzie działa twój agentes.chat?",
-      "subtitle": "Adres, który twój zespół otwiera w przeglądarce.",
+      "subtitle": "Wpisz samą nazwę przed .mydoug.app lub pełny adres serwera.",
       "label": "Adres serwera",
-      "placeholder": "agentes.twojzespol.ts.net",
+      "placeholder": "studio.mydoug.app",
       "use": "Użyj tego serwera",
       "checking": "Sprawdzanie…",
       "scan": "Zeskanuj kod QR",
@@ -45,7 +45,7 @@
       "footOn": "Logowanie na {{host}}",
       "footSwitch": "Zmień",
       "now": "Teraz na {{host}}",
-      "invalid": "Sprawdź adres, na przykład agentes.twojzespol.ts.net.",
+      "invalid": "Sprawdź adres, na przykład studio.mydoug.app.",
       "unreachable": "Nie możemy połączyć się z {{host}}. Sprawdź adres i połączenie, a potem spróbuj ponownie.",
       "unreachableTailscale": "Nie możemy połączyć się z {{host}}. Jest w Tailscale: otwórz aplikację Tailscale, połącz się i spróbuj ponownie. Już połączono? Komputer serwera może być uśpiony albo mieć zamkniętą aplikację.",
       "certificate": "Certyfikat {{host}} jest nieprawidłowy. Porozmawiaj z osobą, która zarządza serwerem.",
@@ -182,5 +182,78 @@
   },
   "picker": {
     "none": "Nic nie pasuje do „{{text}}”."
+  },
+  "appLock": {
+    "title": "Blokada aplikacji",
+    "biometric": {
+      "faceId": "Face ID",
+      "touchId": "Touch ID",
+      "face": "Rozpoznawanie twarzy",
+      "fingerprint": "Odcisk palca",
+      "biometrics": "Biometria",
+      "devicePasscode": "Kod urządzenia"
+    },
+    "timeout": {
+      "immediate": "Natychmiast",
+      "1m": "Po 1 minucie",
+      "5m": "Po 5 minutach",
+      "15m": "Po 15 minutach",
+      "1h": "Po 1 godzinie"
+    },
+    "prompt": {
+      "unlock": "Odblokuj DougBot za pomocą {{method}}",
+      "enable": "Potwierdź {{method}}, aby włączyć blokadę aplikacji",
+      "disable": "Potwierdź swoją tożsamość, aby wyłączyć blokadę aplikacji"
+    },
+    "lock": {
+      "title": "DougBot jest zablokowany",
+      "enterPin": "Wpisz swój 6-cyfrowy PIN, aby kontynuować.",
+      "useBiometric": "Odblokuj za pomocą {{method}}, aby kontynuować.",
+      "unlockWith": "Odblokuj przez {{method}}",
+      "biometricFailed": "Uwierzytelnianie nie powiodło się. Spróbuj ponownie.",
+      "biometricLockout": "Zbyt wiele prób biometrycznych. Użyj kodu PIN lub kodu urządzenia.",
+      "biometricUnavailable": "Biometria jest obecnie niedostępna na tym urządzeniu.",
+      "forgotAction": "Nie pamiętasz PIN-u? Wyloguj się",
+      "signOutTitle": "Wylogować się, aby zresetować blokadę?",
+      "signOutText": "Spowoduje to wylogowanie ze wszystkich kont na tym telefonie i wyłączenie blokady aplikacji."
+    },
+    "pin": {
+      "enteredCount": "Wpisano {{entered}} z {{total}} cyfr",
+      "backspace": "Usuń cyfrę",
+      "wrong": "Błędny PIN. Spróbuj ponownie.",
+      "mismatch": "Kody PIN nie są takie same. Spróbuj ponownie.",
+      "lockedOut": "Zbyt wiele błędnych prób. Spróbuj ponownie za {{seconds}} s.",
+      "createTitle": "Utwórz 6-cyfrowy PIN",
+      "createSub": "Przechowywany bezpiecznie wyłącznie na tym telefonie.",
+      "enterCurrent": "Wpisz obecny PIN",
+      "enterCurrentSub": "Potwierdź swój PIN, aby kontynuować.",
+      "enterNew": "Wpisz nowy 6-cyfrowy PIN",
+      "confirmNew": "Potwierdź PIN",
+      "confirmNewSub": "Wpisz ponownie te same 6 cyfr.",
+      "switchSub": "Ustaw PIN przed wyłączeniem biometrii."
+    },
+    "settings": {
+      "enable": "Zablokuj DougBot",
+      "enableHint": "Chroni aplikację lokalnie na tym telefonie. Działa z serwerami w chmurze i własnymi.",
+      "methodSection": "Metoda odblokowania",
+      "setPin": "Ustaw PIN aplikacji",
+      "changePin": "Zmień PIN aplikacji",
+      "removePin": "Usuń PIN aplikacji",
+      "methodHintWithPin": "Twój 6-cyfrowy PIN jest haszowany i przechowywany wyłącznie w bezpiecznym magazynie telefonu.",
+      "methodHintDeviceFallback": "Używa kodu urządzenia, jeśli biometria zawiedzie.",
+      "autoLockSection": "Automatyczna blokada",
+      "autoLock": "Blokuj automatycznie",
+      "autoLockHint": "Po jakim czasie od opuszczenia aplikacji blokuje się ona ponownie.",
+      "privacySection": "Prywatność",
+      "privacyScreen": "Ukryj treść w podglądzie aplikacji",
+      "privacyScreenHint": "Rozmywa lub ukrywa DougBot w ostatnich aplikacjach i blokuje zrzuty ekranu na Androidzie.",
+      "lockNow": "Zablokuj aplikację teraz"
+    },
+    "toast": {
+      "enabled": "Blokada aplikacji włączona",
+      "disabled": "Blokada aplikacji wyłączona",
+      "pinSaved": "PIN aplikacji zapisany",
+      "pinRemoved": "PIN aplikacji usunięty"
+    }
   }
 }

@@ -144,7 +144,6 @@ describe("renaming an agent on its page", () => {
       instructions: "",
       model: "m",
       owner: "u1",
-      audience: { mode: "everyone", userIds: [] },
     };
     expect(handleAfterRename(saved, "Ada")).toBe("ada");
     expect(handleAfterRename(saved, " Ada ")).toBe("ada");

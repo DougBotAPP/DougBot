@@ -1,4 +1,5 @@
 import {
+  type Agent,
   type BlockChange,
   useBlockAct,
   useBlockPipelineApprove,
@@ -24,6 +25,8 @@ import {
   parseBlockSpec,
   pipelineWords,
   type SlideEdit,
+  splitMarked,
+  splitSupport,
   viewBlock,
 } from "@dougbot/ui/blocks/spec";
 import * as Clipboard from "expo-clipboard";
@@ -50,6 +53,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import Svg, { Path } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { botDoAgente, corDoBot } from "@/brand/bots";
 import { openLink } from "@/lib/open-link";
@@ -68,7 +72,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { accentInk } from "@/ui/palette";
-import { CARD_PAD } from "@/ui/rhythm";
+import { CARD_PAD, TOUCH } from "@/ui/rhythm";
 import { useTheme } from "@/ui/theme";
 import { ChartView } from "../chat/ChartCard";
 import { keepSize, keptHeightAfter, keptSize, PAST_RULE } from "../chat/kept-sizes";
@@ -78,7 +82,10 @@ import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { tapHaptic } from "../shared/parts";
 import { BlockPipeline } from "./BlockPipeline";
+import { BrandSwapPart, CommentProofPart, OuttakesPart, PanoramaPart } from "./CreativeReview";
+import { ArtXrayPart, ImpactReviewPart, VersionRestorePart } from "./ImpactParts";
 import { INLINE_HEIGHT } from "./logic";
+import { OpeningStudio } from "./OpeningStudio";
 import { PieceViewer } from "./PieceViewer";
 import { AgendaPart, SourcePart } from "./SectorParts";
 import {
@@ -100,7 +107,7 @@ import {
  * (`say`, sent at once), which buttons already sent theirs, and a note about one piece written on the whole screen
  * (`note`, true once it went).
  */
-const Copy = createContext<{
+export const Copy = createContext<{
   accent: string;
   accentInk: string;
   /**
@@ -111,7 +118,8 @@ const Copy = createContext<{
   said: ReadonlySet<string>;
   busy: boolean;
   agentName: string;
-  note: (text: string) => Promise<boolean>;
+  /** Absent where the pieces only read (a card's work): its whole-screen view takes no note. */
+  note?: (text: string) => Promise<boolean>;
   /** A button's server action (`act`) and a place it opens (docs/adr/doug-0020-doug-sector-cards.md). */
   act: (name: string) => void;
   acting: boolean;
@@ -123,14 +131,13 @@ const Copy = createContext<{
   said: new Set(),
   busy: false,
   agentName: "",
-  note: async () => false,
   act: () => {},
   acting: false,
   open: () => {},
 });
 
 /** A button's message to the agent; `approves` marks an approval of the work without reading its words. */
-type SayFn = (key: string, text: string, label?: string, approves?: boolean) => void;
+type SayFn = (key: string, text: string, label?: string, approves?: boolean, openingIndex?: number) => void;
 
 /**
  * A studio part's own approval button (`key`): its message goes as any, and it moves the block on to its next step,
@@ -145,6 +152,9 @@ function approving<T extends { say: SayFn }>(copy: T, key: string, label: string
 
 /** Live caption text from the block's first `copy` part so feed previews follow hook switches and edits. */
 const CopyCaption = createContext<string>("");
+
+/** Which block and version the parts belong to: a part that calls the server for its block (`panorama`) reads it. */
+const BlockId = createContext<{ id: string; version: number }>({ id: "", version: 0 });
 
 /** Current viewer identity for collaborative block voting and change attribution. */
 const CurrentUser = createContext<{ id: string; name: string } | null>(null);
@@ -169,7 +179,22 @@ const keptOf = (key: string) => {
   return k;
 };
 
-type Values = ReturnType<typeof useBlockValues>;
+export type Values = ReturnType<typeof useBlockValues>;
+
+/** The colours an agent's pieces take: its own for what is chosen, its bot's for the marks, that one as ink. */
+export function pieceTones(agent: Agent | undefined, scheme: "light" | "dark") {
+  const look = agentLook(agent);
+  const bot = corDoBot(
+    botDoAgente({
+      name: agent?.name ?? "",
+      handle: agent?.handle,
+      role: agent?.role,
+      id: agent?.id ?? look.color,
+      look: look.shape ? { shape: look.shape, color: look.color, eyes: look.eyes, accessory: look.accessory } : null,
+    }),
+  );
+  return { accent: look.color, mark: bot, markInk: accentInk(bot, scheme) };
+}
 
 /**
  * A live block drawn by the app itself (ADR 0113): the parts the agent described, with the app's own controls, over
@@ -200,18 +225,10 @@ export function SpecBlock({
   const dir = useDirectory();
   const toast = useToast();
   const agent = dir.agentById.get(agentId);
-  const look = agentLook(agent);
-  const accent = look.color;
-  const botColor = corDoBot(
-    botDoAgente({
-      name: agent?.name ?? "",
-      handle: agent?.handle,
-      role: agent?.role,
-      id: agent?.id ?? look.color,
-      look: look.shape ? { shape: look.shape, color: look.color, eyes: look.eyes, accessory: look.accessory } : null,
-    }),
-  );
+  const tones = pieceTones(agent, scheme);
+  const { accent } = tones;
   const blockKey = `${id}@${version}`;
+  const blockIdentity = useMemo(() => ({ id, version }), [id, version]);
   const compiled = useMemo(() => {
     try {
       return compileBlock(parseBlockSpec(raw));
@@ -267,6 +284,11 @@ export function SpecBlock({
   }
 
   const tall = !screen && height > INLINE_HEIGHT;
+  const { next, reset } = view.scenarios ?? {};
+  const applyScenario = (patch: Record<string, number>) => {
+    tapHaptic();
+    values.set(patch);
+  };
   // Cut at the card's height, or under the cap before the first measure: a text there reads no taller than its room,
   // so a measure taken then only ever raises the height kept (`keptHeightAfter`). Kept as measured, a block with one
   // long text read short cut, showed whole, read tall and was cut again, on every layout. Opened, it has no cap at all.
@@ -294,7 +316,7 @@ export function SpecBlock({
     );
   };
   const same = sent !== null && sent.text === view.send?.text;
-  const say: SayFn = async (key, text, label, approves) => {
+  const say: SayFn = async (key, text, label, approves, openingIndex) => {
     if (reply.isPending || saying.current) return;
     tapHaptic();
     // A button that approves content's work also approves it on the server, first: everyone sees it approved, the
@@ -309,7 +331,11 @@ export function SpecBlock({
       }
     }
     reply.mutate(
-      { text, clientId: randomUUID() },
+      {
+        text,
+        clientId: randomUUID(),
+        opening: openingIndex === undefined ? undefined : { version, index: openingIndex },
+      },
       {
         onSuccess: () => {
           const next = new Set(said).add(key);
@@ -371,7 +397,7 @@ export function SpecBlock({
     <View>
       <View style={capped ? (tall ? styles.cut : styles.unmeasured) : undefined}>
         <View
-          style={styles.body}
+          style={[styles.body, view.scenarios && styles.simulator]}
           onLayout={(e: LayoutChangeEvent) => {
             // Under the cut a clamped text fills its room, so a reading below the cut is the parts' whole height.
             const next = keptHeightAfter(height, Math.ceil(e.nativeEvent.layout.height), capped, INLINE_HEIGHT);
@@ -382,8 +408,8 @@ export function SpecBlock({
         >
           <Copy.Provider
             value={{
-              accent: botColor,
-              accentInk: accentInk(botColor, scheme),
+              accent: tones.mark,
+              accentInk: tones.markInk,
               say,
               said,
               busy: reply.isPending,
@@ -396,7 +422,9 @@ export function SpecBlock({
           >
             <CurrentUser.Provider value={me?.user ? { id: me.user.id, name: me.user.name } : null}>
               <CopyCaption.Provider value={firstCopy}>
-                <Parts parts={view.parts} values={values} accent={accent} />
+                <BlockId.Provider value={blockIdentity}>
+                  <Parts parts={view.parts} values={values} accent={accent} />
+                </BlockId.Provider>
               </CopyCaption.Provider>
             </CurrentUser.Provider>
           </Copy.Provider>
@@ -408,6 +436,19 @@ export function SpecBlock({
       {tall && !open ? (
         <View style={styles.more}>
           <Button variant="ghost" size="sm" icon="down" label={t("channel.long.more")} onPress={openWhole} />
+        </View>
+      ) : null}
+      {view.scenarios ? (
+        <View style={[styles.foot, styles.scenarios, { borderTopColor: c.line2 }]}>
+          {/* Back to the start only once something changed (never a dead button); the next "what if" leads. */}
+          {reset ? (
+            <Button size="sm" variant="ghost" label={view.scenarios.resetLabel} onPress={() => applyScenario(reset)} />
+          ) : null}
+          {next ? (
+            <View style={styles.nextScenario}>
+              <Button size="sm" wide variant="primary" label={next.label} onPress={() => applyScenario(next.set)} />
+            </View>
+          ) : null}
         </View>
       ) : null}
       {view.send ? (
@@ -462,9 +503,10 @@ function Parts({ parts, values, accent }: { parts: BlockViewPart[]; values: Valu
   );
 }
 
-function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values; accent: AgentColorName }) {
+export function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values; accent: AgentColorName }) {
   const c = useColors();
   const copy = useContext(Copy);
+  const block = useContext(BlockId);
   const { t } = useTranslation();
   const set = (raw: unknown) => {
     const name = "name" in p ? p.name : undefined;
@@ -508,13 +550,85 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
           ))}
         </View>
       );
-    case "slider":
+    case "slider": {
+      const picture = p.pictogram;
+      if (picture) {
+        const change = (amount: number) => {
+          tapHaptic();
+          set(amount);
+        };
+        return (
+          <View>
+            <View style={styles.counter}>
+              <Text variant="footnote" tone="muted" style={[styles.flex, styles.semi]}>
+                {p.label}
+              </Text>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="−"
+                hint={p.label}
+                disabled={!p.value}
+                onPress={() => change(p.value - 1)}
+              />
+              <Text variant="footnote" style={styles.number} accessibilityLiveRegion="polite">
+                {p.shown} / {p.max}
+              </Text>
+              <Button
+                variant="ghost"
+                size="sm"
+                label="+"
+                hint={p.label}
+                disabled={p.value === p.max}
+                onPress={() => change(p.value + 1)}
+              />
+            </View>
+            <View style={[styles.marks, { backgroundColor: alpha(copy.accent, 0.08) }]}>
+              {picture.marks.map((mark) => (
+                <Pressable
+                  key={mark.position}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${p.label}: ${mark.position}`}
+                  accessibilityState={{ selected: mark.filled }}
+                  style={styles.markButton}
+                  onPress={() => change(mark.target)}
+                >
+                  <Svg
+                    width={24}
+                    height={24}
+                    viewBox="0 0 24 24"
+                    stroke={mark.filled ? copy.accentInk : c.faint}
+                    strokeWidth={1.6}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    fill="none"
+                  >
+                    <Path d={picture.body} fill={mark.filled ? copy.accent : "none"} />
+                    {picture.detail ? <Path d={picture.detail} /> : null}
+                  </Svg>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        );
+      }
       return (
         <View>
           <Label text={p.label} value={p.shown} />
           <Slider part={p} onChange={set} />
+          {p.ends ? (
+            <View style={styles.ends}>
+              <Text variant="caption" tone="muted">
+                {p.ends[0]}
+              </Text>
+              <Text variant="caption" tone="muted">
+                {p.ends[1]}
+              </Text>
+            </View>
+          ) : null}
         </View>
       );
+    }
     case "choice":
       return (
         <View>
@@ -754,15 +868,22 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
           ))}
         </View>
       );
-    case "hook":
+    case "hook": {
+      const { main, support } = splitMarked(p.text);
       return (
         <View>
           {p.label ? <Eyebrow text={p.label} /> : null}
           <Text variant="title" style={styles.hook}>
-            <Marked text={p.text} color={copy.accentInk} />
+            <Marked text={main} color={copy.accentInk} />
           </Text>
+          {support ? (
+            <Text variant="footnote" tone="muted" style={styles.support}>
+              {support}
+            </Text>
+          ) : null}
         </View>
       );
+    }
     case "hooks":
       return <HookPicker part={p} values={values} />;
     case "ideas":
@@ -813,6 +934,20 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
       return <ReferencesPart part={p} values={values} copy={copy} />;
     case "video_templates":
       return <VideoTemplates part={p} />;
+    case "comment_proof":
+      return <CommentProofPart part={p} values={values} copy={copy} />;
+    case "brand_swap":
+      return <BrandSwapPart part={p} values={values} copy={copy} />;
+    case "outtakes":
+      return <OuttakesPart part={p} values={values} copy={copy} />;
+    case "panorama":
+      return <PanoramaPart part={p} values={values} blockId={block.id} version={block.version} />;
+    case "impact_review":
+      return <ImpactReviewPart part={p} values={values} copy={copy} />;
+    case "art_xray":
+      return <ArtXrayPart part={p} values={values} copy={copy} />;
+    case "version_restore":
+      return <VersionRestorePart part={p} values={values} copy={copy} />;
   }
 }
 
@@ -1061,43 +1196,51 @@ function Timeline({ part: p, values }: { part: Extract<BlockViewPart, { kind: "t
     else prev[String(idx)] = "1";
     values.set({ [p.stateKey]: { ...obj, flagged: prev } });
   };
-  const beat = (x: (typeof p.items)[number], big: boolean) => (
-    <>
-      <View style={styles.beatTop}>
-        <Text
-          variant={big ? "subhead" : "caption"}
-          style={[styles.time, styles.bold, { color: copy.accentInk, fontFamily: fonts.mono }]}
-        >
-          {x.time}
-        </Text>
-        {x.stage ? (
-          <View style={[styles.stagePill, { backgroundColor: c.sunken, borderColor: c.line2 }]}>
-            <Text variant="caption" tone="ink2" style={styles.bold}>
-              {x.stage.toUpperCase()}
+  const beat = (x: (typeof p.items)[number], big: boolean) => {
+    const { main, support } = splitSupport(x.text);
+    return (
+      <>
+        <View style={styles.beatTop}>
+          <Text
+            variant={big ? "subhead" : "caption"}
+            style={[styles.time, styles.bold, { color: copy.accentInk, fontFamily: fonts.mono }]}
+          >
+            {x.time}
+          </Text>
+          {x.stage ? (
+            <View style={[styles.stagePill, { backgroundColor: c.sunken, borderColor: c.line2 }]}>
+              <Text variant="caption" tone="ink2" style={styles.bold}>
+                {x.stage.toUpperCase()}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {main ? <Text variant={big ? "title" : "subhead"}>{main}</Text> : null}
+        {support ? (
+          <Text variant={big ? "body" : "footnote"} tone="muted" style={styles.support}>
+            {support}
+          </Text>
+        ) : null}
+        {x.note ? (
+          <Text variant={big ? "body" : "footnote"} tone="muted">
+            {x.note}
+          </Text>
+        ) : null}
+        {x.screen ? (
+          <View style={[styles.screen, { backgroundColor: c.sunken, borderColor: c.line2 }]}>
+            <Text variant={big ? "subhead" : "caption"} tone="ink2" style={styles.bold}>
+              {x.screen}
             </Text>
           </View>
         ) : null}
-      </View>
-      <Text variant={big ? "title" : "subhead"}>{x.text}</Text>
-      {x.note ? (
-        <Text variant={big ? "body" : "footnote"} tone="muted">
-          {x.note}
-        </Text>
-      ) : null}
-      {x.screen ? (
-        <View style={[styles.screen, { backgroundColor: c.sunken, borderColor: c.line2 }]}>
-          <Text variant={big ? "subhead" : "caption"} tone="ink2" style={styles.bold}>
-            {x.screen}
-          </Text>
-        </View>
-      ) : null}
-    </>
-  );
+      </>
+    );
+  };
   return (
     <View style={styles.tlWrap}>
       {p.label || p.pace || p.teleprompter || p.reviewable ? (
         <View style={styles.tlHead}>
-          <View style={styles.tlTitleRow}>
+          <View style={styles.tlNameRow}>
             {p.label ? <Eyebrow text={p.label} /> : null}
             {p.pace ? (
               <View style={[styles.pacePill, { backgroundColor: c.chosen, borderColor: c.greenGlow }]}>
@@ -1237,7 +1380,7 @@ function Timeline({ part: p, values }: { part: Extract<BlockViewPart, { kind: "t
           {p.items.map((x, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: paragraphs of the spoken script, in order
             <Text key={i} variant="title" style={styles.prompterLine}>
-              {x.text}
+              {splitSupport(x.text).main}
             </Text>
           ))}
         </View>
@@ -1736,6 +1879,21 @@ function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: 
     }
     values.set(patch);
   };
+  if (p.items[0]?.cuts) {
+    return (
+      <OpeningStudio
+        part={p}
+        busy={copy.busy}
+        said={copy.said}
+        onUse={(key, text, index) => {
+          const item = p.items[index];
+          if (!item) return;
+          pickHook(item.text);
+          copy.say(key, text, undefined, false, index);
+        }}
+      />
+    );
+  }
   return (
     <View style={styles.hooksWrap}>
       <View style={styles.hooksHead}>
@@ -2251,6 +2409,9 @@ const BIG_PAD = CARD_PAD + 4;
 
 const styles = StyleSheet.create({
   body: { gap: 14, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 14 },
+  simulator: { gap: 8 },
+  scenarios: { flexDirection: "row", alignItems: "center", gap: 8 },
+  nextScenario: { flex: 1, minWidth: 0 },
   cut: { height: INLINE_HEIGHT, overflow: "hidden" },
   unmeasured: { maxHeight: INLINE_HEIGHT + PAST_RULE, overflow: "hidden" },
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 56 },
@@ -2267,6 +2428,10 @@ const styles = StyleSheet.create({
   list: { gap: 2 },
   listRow: { flexDirection: "row", gap: 8 },
   label: { flexDirection: "row", alignItems: "baseline", gap: 12, marginBottom: 6 },
+  counter: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 4 },
+  marks: { flexDirection: "row", flexWrap: "wrap", borderRadius: 12 },
+  markButton: { width: "16.66%", minWidth: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
+  ends: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
   slider: { height: 36, justifyContent: "center" },
   rail: { position: "absolute", left: 0, height: 6, borderRadius: 999, right: 0 },
   thumb: {
@@ -2385,6 +2550,8 @@ const styles = StyleSheet.create({
   },
   timeline: { marginLeft: 5, borderLeftWidth: 2 },
   beat: { gap: 2, paddingLeft: 14, paddingVertical: 8 },
+  /** A translation given for support, under what is said: a step apart from it, two from the shot that follows. */
+  support: { marginTop: 2, marginBottom: 4 },
   dot: { position: "absolute", left: -6, top: 13, width: 10, height: 10, borderRadius: 5 },
   time: { fontVariant: ["tabular-nums"] },
   beatBig: {
@@ -2445,7 +2612,15 @@ const styles = StyleSheet.create({
   tlWrap: { gap: 8 },
   tlHead: { gap: 8 },
   tlTitleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  tlControls: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  // What doesn't fit beside goes under, whole: a long title over its pace, the copy button under the two modes.
+  tlNameRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  tlControls: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
   pacePill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
   beatTop: { flexDirection: "row", alignItems: "center", gap: 6 },
   stagePill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },

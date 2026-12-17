@@ -552,9 +552,17 @@ export function connectorRoutes(deps: AppDeps) {
     if (!isCustom(connection)) return;
     const judge = deps.extras?.context?.judge;
     const custom = { ...connectorDeps, judge, blobs: adapters.platformBlobs, log: deps.log };
-    await syncCustomTools(custom, connection).catch(() => {});
+    // Its tools come in on the first listing that works; until then, why they didn't is in the log.
+    const failed = (step: string) => (error: unknown) =>
+      deps.log?.warn("a new connection's tools didn't come in", {
+        orgId: connection.orgId,
+        connectionId: connection.id,
+        step,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    await syncCustomTools(custom, connection).catch(failed("list"));
     if (presetForServer(connection.serverUrl)) {
-      await acceptCustomSuggestion(connectorDeps, userId, connection.orgId, connection.id).catch(() => {});
+      await acceptCustomSuggestion(connectorDeps, userId, connection.orgId, connection.id).catch(failed("accept"));
     }
   }
 

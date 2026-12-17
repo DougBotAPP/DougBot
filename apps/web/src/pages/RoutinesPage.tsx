@@ -181,7 +181,6 @@ import { SwitchComputerDialog } from "@/components/MachineOutages";
 import { McpEventPanel } from "@/components/McpEventPanel";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
-import { RoutineReachWarnings } from "@/components/RoutineReachWarnings";
 import { RoutineTemplateSelect } from "@/components/RoutineTemplates";
 import { SleepsNotice } from "@/components/SleepsNotice";
 import { useComputerEdition, useNamesComputers } from "@/components/WorkspaceComputer";
@@ -771,10 +770,16 @@ export function RoutinesPage({
       </div>
       {open && (
         <RoutineDetails
-          key={open.id}
+          key={`${open.id}:${urlSearch?.tab ?? ""}:${urlSearch?.run ?? ""}`}
           routine={open}
           now={now}
-          history={open.id === history?.id ? history : undefined}
+          history={
+            open.id === history?.id
+              ? history
+              : urlSearch?.tab === "runs" || urlSearch?.run
+                ? { runId: urlSearch.run }
+                : undefined
+          }
           onClose={() => showRoutine(null)}
         />
       )}
@@ -1256,6 +1261,15 @@ function RoutineRow({
           {!widget && !reminder && routineKindOf(r) === "once" && (
             <Chip icon="clock" className="routine-row__chip">
               {t("routines.onceChip")}
+            </Chip>
+          )}
+          {r.target.type === "conversation" && r.target.cancelIf && (
+            <Chip
+              icon="check"
+              className="routine-row__chip"
+              title={t(`promiseCheck.selfCancel.hint_${r.target.cancelIf.waitFor}`)}
+            >
+              {t("promiseCheck.selfCancel.chip")}
             </Chip>
           )}
           {ownAiSummary && (
@@ -2288,7 +2302,6 @@ function RoutinePrompt({
         </div>
         <LimitLine id={`routine-prompt-${r.id}-limit`} value={draft} limit={limit} />
         <p className="issue-new__hint small muted">{t("issues.edit.hint")}</p>
-        <RoutineReachWarnings prompt={draft} agentId={r.agentId} creatorUserId={r.createdByUserId} />
       </>
     );
   return (
@@ -3747,11 +3760,6 @@ function RoutineDialog({
                   </HintLine>
                   <OwnActions routine={routine} labelled />
                 </div>
-                <RoutineReachWarnings
-                  prompt={prompt}
-                  agentId={agentId || null}
-                  creatorUserId={routine?.createdByUserId}
-                />
               </>
             )}
             {(!agentId || !scheduleOk) && !overLimit(prompt, promptLimit) && (
@@ -3848,7 +3856,6 @@ function DialogRoutineAiPicker({
     accounts: [],
     canManageAccounts: false,
     accountsSupported: false,
-    onlyOwner: true,
     canUsePlans: false,
     canUseOthersPlans: false,
     ownSignIn: false,

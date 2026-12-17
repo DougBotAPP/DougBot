@@ -278,6 +278,8 @@ export const enBoot = {
       create: "Create the owner account",
       noLink: "Open this server's owner link",
       noLinkLead: "This page needs this server's owner link (it ends in #claim=…).",
+      retry:
+        "Open the private owner link again to retry with Google or create your account with an email and password.",
       wrongLink: "This link isn't this server's.",
       wrongLinkLead: "Open the newest owner link made for this server.",
       taken: "This server already has its owner.",
@@ -537,7 +539,6 @@ export const enBoot = {
     order: "Order",
     noAi: "no AI yet",
     sort: { recent: "Latest message", arranged: "Workspace's order", mine: "Mine first", working: "Working first" },
-    showAll: "Show agents that don't talk to me",
     showHidden: "Show hidden agents ({{count}})",
     hide: "Hide from the sidebar",
     unhide: "Show in the sidebar",
@@ -555,9 +556,6 @@ export const enBoot = {
     count_one: "{{count}} agent",
     count_other: "{{count}} agents",
     workingIn: "working in #{{channel}}",
-    talksOnly: "only talks to {{name}}",
-    talksOnlyMore_one: "only talks to {{name}} and {{count}} more",
-    talksOnlyMore_other: "only talks to {{name}} and {{count}} more",
     changeGroup: "Move to department",
     newGroupWith: "New department with {{name}}",
     dmsEmpty: "Your conversations with people show up here.",
@@ -959,6 +957,8 @@ export const enBoot = {
       wasDue: "Was due {{when}}",
       /** A task under way: when it is due ("today", "tomorrow", "Friday 20"). */
       due: "Due {{when}}",
+      /** What a routine found: by when a person has to deal with it. */
+      by: "By {{when}}",
       todayShort: "today",
       tomorrowShort: "tomorrow",
       nowCount_one: "{{count}} now",
@@ -1015,7 +1015,7 @@ export const enBoot = {
     pages: "Pages",
     memory: "Memory",
     usage: "Usage",
-    /** The person's AI plans as rings over their face on the rail (RailUsage.tsx): the card's title, the ring's name with each AI, what is left of a window, an AI that tells no usage (an API key) or no limits yet, how long until a window renews, and the Mídia credits. */
+    /** The connected AIs' usage on the rail (RailUsage.tsx): the card's title, the button's name with each AI, what is left of a window, an AI that tells no usage (an API key) or no limits yet, how long until a window renews, and the Mídia credits. */
     aiUsage: "AI usage",
     aiUsageOf: "AI usage: {{plans}}",
     aiUsageRefresh: "Check usage again",
@@ -1052,6 +1052,9 @@ export const enBoot = {
     sessionRename: "Rename tab",
     sessionRenameLabel: "Tab name",
     sessionsTabs: "Sessions",
+    sessionsOpen: "Open tabs",
+    sessionsScrollPrev: "Previous tabs",
+    sessionsScrollNext: "Next tabs",
     sessions: "Other sessions",
     sessionUntitled: "Untitled session",
     sessionFirst: "Conversation",
@@ -1121,7 +1124,6 @@ export const enBoot = {
       rules: "Rules",
       instructions: "Instructions",
       none: "None yet",
-      audience: "Who can talk to it",
       owner: "Owner",
       all: "All settings",
     },
@@ -1543,12 +1545,10 @@ export const enBoot = {
     portalRing: "{{pct}}% approved",
   },
   profile: {
-    audience: "Who can talk",
     cardLabel: "Profile",
     roles: "Roles",
     memberSince: "Member since",
     messageTo: "Message {{name}}",
-    audienceEdit: "Edit",
     nowIn: "now, in #{{channel}}",
     more: "More",
     of: "Profile of {{name}}",
@@ -1566,10 +1566,9 @@ export const enBoot = {
     budgetUsed: "{{percent}} of the budget used this month",
     spendLabel: "Budget used this month",
     former: "No longer in this workspace",
-    askAccess: "Ask for access",
     detailsHiddenTitle: "How it works",
     detailsHidden:
-      "Only the people {{name}} answers, whoever can edit it, its owner and admins see its way of working, tools, memory and usage.",
+      "Only whoever can edit {{name}}, its owner and admins see its way of working, tools, memory and usage.",
   },
   // Widgets (ADR 0135): what every surface shows of one. The web and the phone add their own keys here, above the end.
   aiAccounts: {

@@ -13,7 +13,16 @@ import { schedulesOf } from "./context/summaries";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { cutText, stringsOf } from "./format";
 import { watchesFor } from "./mail/watches";
-import { ONCE_DELIVERIES, type OnceDelivery, type OnceRecipient } from "./once-tasks";
+import {
+  ONCE_DELIVERIES,
+  ONCE_WAITS_FOR,
+  type OnceCancelIf,
+  type OnceDelivery,
+  type OnceRecipient,
+  oncePreviewKey,
+  rememberOncePreview,
+  takeOnceConfirmation,
+} from "./once-tasks";
 import { getMembership } from "./organizations";
 import { relayedRefusal, relayedRequest } from "./requester";
 import { isRightHand } from "./right-hand";
@@ -693,6 +702,19 @@ async function recipientText(ctx: ToolContext, r: OnceRecipient) {
   return "that WhatsApp conversation";
 }
 
+/** `schedule_once`'s `cancel_if`: whose answer (or file) makes it cancel itself before its time. */
+const ONCE_CANCEL_IF_SCHEMA = {
+  type: "object",
+  description:
+    'Only for "se a Bia não mandar o cartaz até 17h, cobra ela": {"user":"@bia","waits_for":"file"} ("reply" for any answer). Checked again right before it goes: already done, it cancels itself.',
+  properties: {
+    user: { type: "string", maxLength: 200 },
+    waits_for: { type: "string", enum: ONCE_WAITS_FOR },
+  },
+  required: ["user", "waits_for"],
+  additionalProperties: false,
+} as const;
+
 /** `schedule_once`'s recipient, as the model writes it. */
 const ONCE_RECIPIENT_SCHEMA = {
   type: "object",
@@ -982,6 +1004,11 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           },
           recipient: ONCE_RECIPIENT_SCHEMA,
           delivery_mode: { type: "string", enum: ONCE_DELIVERIES },
+          cancel_if: ONCE_CANCEL_IF_SCHEMA,
+          confirmed: {
+            type: "boolean",
+            description: "cancel_if: true only after the person said yes to text and time",
+          },
         },
         required: ["title", "at"],
         additionalProperties: false,
@@ -1008,6 +1035,51 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
           const message = str(input.message).trim();
           const instructions = str(input.instructions).trim();
           const title = str(input.title).trim();
+          // A message that cancels itself goes only after the person confirmed its words and time (in code, never
+          // left to the model): the first call shows them, the second, with `confirmed`, schedules it.
+          const cancelRaw = input.cancel_if as Record<string, unknown> | undefined;
+          let cancelIf: Omit<OnceCancelIf, "since"> | null = null;
+          if (cancelRaw) {
+            if (recipient?.kind === "whatsapp") {
+              return { content: "A message that cancels itself goes in DougBot, not on WhatsApp.", isError: true };
+            }
+            const waited = await onceRecipientFrom(ctx, requester, { kind: "dm", user: cancelRaw.user });
+            if (waited && "content" in waited) return waited;
+            if (waited?.kind !== "dm") return { content: "Say whose answer it waits on (`user`).", isError: true };
+            cancelIf = { userId: waited.userId, waitFor: cancelRaw.waits_for === "file" ? "file" : "reply" };
+            const words = delivery === "send_exact" ? message || instructions : instructions || message;
+            const place = await conversationOf(ctx);
+            const key = oncePreviewKey({
+              personId: requester,
+              delivery,
+              orgId: ctx.orgId,
+              agentId: ctx.agentId,
+              ...place,
+              words,
+              at: when.at.toISOString(),
+              recipient,
+              cancelIf,
+            });
+            // `confirmed` counts only when these exact words and time were shown and the person wrote after that.
+            const confirmed =
+              input.confirmed === true &&
+              (await takeOnceConfirmation(ctx.db, { key, orgId: ctx.orgId, ...place, personId: requester }));
+            if (!confirmed) {
+              await rememberOncePreview(ctx.db, key);
+              const who = await recipientText(ctx, { kind: "dm", userId: cancelIf.userId });
+              return {
+                content: `${input.confirmed === true ? "The person hasn't said yes to these exact words and this time yet. " : ""}Not scheduled yet. Ask the person to confirm, in their language, before anything is set: the exact words «${words}», ${when.description}${recipient ? `, to ${await recipientText(ctx, recipient)}` : ", here"}, and that it cancels itself if ${who.replace(/ by DM$/, "")} ${cancelIf.waitFor === "file" ? "sends a file" : "answers"} before then. Ask for a simple yes in their language. Once they say yes, call schedule_once again with the same input and confirmed: true.`,
+                data: {
+                  oncePreview: {
+                    at: when.at.toISOString(),
+                    text: words,
+                    waitsOn: cancelIf.userId,
+                    waitFor: cancelIf.waitFor,
+                  },
+                },
+              };
+            }
+          }
           const conv = await conversationOf(ctx);
           const base = { agentId: ctx.agentId, ...conv, at: when.at, timezone: when.timezone, title };
           if (recipient?.kind === "whatsapp") {
@@ -1057,6 +1129,7 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
             text,
             recipient,
             delivery,
+            cancelIf,
           });
           const row = await routineRow(ctx.db, ctx.orgId, task.id);
           if (row) {
@@ -1074,7 +1147,7 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
               ? `it sends that message word for word${recipient ? ` to ${await recipientText(ctx, recipient)}` : " here"}`
               : `you do it then${recipient ? `, for ${await recipientText(ctx, recipient)}` : ""}, and tell how it went here`;
           return {
-            content: `Scheduled one-off task ${task.id} "${task.name}" for ${when.description}: ${what}. It happens once and never repeats (not a routine). Confirm it to the person with that day, date, time and time zone, in their language, and say they can cancel it in Rotinas.`,
+            content: `Scheduled one-off task ${task.id} "${task.name}" for ${when.description}: ${what}.${cancelIf ? " Right before it goes, it checks the conversation again: if the person it waits on already answered, it cancels itself and sends nothing." : ""} It happens once and never repeats (not a routine). Confirm it to the person with that day, date, time and time zone, in their language, and say they can cancel it in Rotinas.`,
             data: { routine: { id: task.id }, once: { at: when.at.toISOString(), delivery } },
           };
         } catch (error) {
@@ -1226,11 +1299,6 @@ export function createScheduleToolSource(deps: Omit<RoutineDeps, "db">): ToolSou
             .select({
               id: agents.id,
               handle: agents.handle,
-              audienceMode: agents.audienceMode,
-              audienceUserIds: agents.audienceUserIds,
-              audienceRoleIds: agents.audienceRoleIds,
-              consultable: agents.consultable,
-              brain: agents.brain,
               ownerUserId: agents.ownerUserId,
             })
             .from(agents)

@@ -27,6 +27,7 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { SwipeBackHost } from "@/ui/android/SwipeBackHost";
 import { Stage } from "@/ui/Stage";
 
 /**
@@ -46,15 +47,23 @@ function stagedLayout({
 }: {
   children: ReactElement;
   route: { name: string };
-  options: { presentation?: string };
+  options: { presentation?: string; gestureEnabled?: boolean };
 }) {
-  if (OWN_STAGE.has(route.name) || (options.presentation && options.presentation !== "card")) return children;
-  return (
+  const card = !options.presentation || options.presentation === "card";
+  const needsStage = !OWN_STAGE.has(route.name) && card;
+  // Android's edge swipe back (the iPhone's interactive pop) on every pushed card, a conversation and an agent's
+  // profile included: they draw their own stage, but they are pushed like any other. Not the tabs, sheets, modals or
+  // a screen that turned the gesture off.
+  const canSwipeBack = route.name !== "(tabs)" && options.gestureEnabled !== false && card;
+  const page = needsStage ? (
     <View style={styles.staged}>
       <Stage />
       {children}
     </View>
+  ) : (
+    children
   );
+  return <SwipeBackHost enabled={canSwipeBack}>{page}</SwipeBackHost>;
 }
 
 /** A link straight to a pushed screen or a sheet still has the tabs under it (the back button works). */
@@ -291,6 +300,8 @@ function AppStack() {
         options={{ animation: "none", contentStyle: { backgroundColor: colors.bg } }}
       />
       <Stack.Screen name="approval/[id]" options={approvalSheet} />
+      {/* A routine's alert with no message to open (docs/adr/doug-0165-routine-alerts.md): as tall as its words. */}
+      <Stack.Screen name="alert/[id]" options={pushSheet} />
       <Stack.Screen name="approval-details/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="approval-text/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="join-requests" options={requestsSheet} />
@@ -330,6 +341,7 @@ function AppStack() {
       <Stack.Screen name="invite-edit" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="suggest-person" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/notifications" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="me/app-lock" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/approvals" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/start" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="me/activity" options={{ ...pushed, ...scrollUnder }} />
@@ -361,8 +373,6 @@ function AppStack() {
       <Stack.Screen name="settings/roles/who" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/roles/channels" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/roles/channel" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="settings/roles/agents" options={{ ...pushed, ...scrollUnder }} />
-      <Stack.Screen name="settings/roles/agent" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/roles/people" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/roles/add" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/roles/look" options={{ ...pushed, ...scrollUnder }} />
@@ -385,6 +395,7 @@ function AppStack() {
       <Stack.Screen name="settings/computers/rename" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/computers/folder" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/computers/agent" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="settings/computers/all" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/audit/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/audit/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="settings/governance" options={{ ...pushed, ...scrollUnder }} />
@@ -410,6 +421,7 @@ function AppStack() {
       <Stack.Screen name="new-channel" options={channelSheet} />
       <Stack.Screen name="new-chat" options={formSheet} />
       <Stack.Screen name="file-share" options={requestsSheet} />
+      <Stack.Screen name="scroll-test" options={requestsSheet} />
       <Stack.Screen name="code" options={formSheet} />
       <Stack.Screen name="chart" options={formSheet} />
       {/* A message's table in full screen: its header row stands below an opaque bar as the rows scroll under it. */}

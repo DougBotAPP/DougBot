@@ -10,4 +10,6 @@ export interface RoutinesSearchState {
   q?: string;
   agent?: string;
   done?: boolean;
+  tab?: "details" | "runs";
+  run?: string;
 }

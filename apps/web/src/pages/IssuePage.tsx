@@ -49,9 +49,10 @@ import {
   useAutoGrow,
   WorkSweep,
 } from "@dougbot/ui";
+import { readCardSheet } from "@dougbot/ui/blocks/card-sheet";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { renderIdRef } from "@/chat/IdRef";
@@ -59,6 +60,7 @@ import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
 import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
 import { IssueWorkBlock } from "@/components/BackgroundWork";
+import { CardSheet } from "@/components/blocks/CardSheet";
 import { ConsultExecutionTree } from "@/components/ConsultGroup";
 import { EditInPlace, useFocusAtEnd, useSavedFlash, useSent } from "@/components/EditInPlace";
 import { GitHubMark } from "@/components/GitHubMark";
@@ -459,7 +461,7 @@ function IssueDescription({
   draft?: string | null;
   onDraft?: (v: string | null) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const action = useIssueAction(org.id);
   const wikiLink = useWikiLinkRenderer();
@@ -469,6 +471,8 @@ function IssueDescription({
   const canceled = useRef(false);
   const sent = useSent<string>(i.description);
   const description = sent.pending ?? i.description;
+  // A card's task carries the card's work, drawn here as on the card and in the conversation.
+  const sheet = useMemo(() => readCardSheet(description, i18n.language), [description, i18n.language]);
   const ref = useFocusAtEnd<HTMLTextAreaElement>(draft !== null);
   // As tall as its text where the engine can't size it from CSS (`field-sizing`, which the Mac app's WebKit lacks).
   useAutoGrow(ref, draft ?? "", draft !== null);
@@ -532,7 +536,11 @@ function IssueDescription({
     >
       {description ? (
         <div className="issue-description">
-          <Markdown source={description} variant="message" wikiLink={wikiLink} idRef={renderIdRef} />
+          {sheet ? (
+            <CardSheet pieces={sheet} members={i.assignees.map((a) => a.id)} />
+          ) : (
+            <Markdown source={description} variant="message" wikiLink={wikiLink} idRef={renderIdRef} />
+          )}
         </div>
       ) : (
         // With the files it was created with and no text, the files say it all; the pencil still opens the box.

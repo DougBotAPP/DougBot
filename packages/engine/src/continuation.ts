@@ -1,10 +1,8 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, schema, sql } from "@dougbot/db";
 import type { ModelMessage } from "@dougbot/providers";
-import { type Agent, getAgentCached } from "./agents";
-import { answersOthers, audienceOf } from "./audience";
+import { getAgentCached } from "./agents";
 import { accountablePerson, runAuthority } from "./authority";
-import { isComputerBrain } from "./brains/types";
 import { endsAsking } from "./brakes";
 import { cachesEnabled, hasOrgResource } from "./cache";
 import { canceledBy } from "./cancel";
@@ -819,6 +817,7 @@ const goalOfJudged = (g: RunGoal) => {
 const UNPOSTED = new Set([
   "stuck",
   "step_limit",
+  "research_budget",
   "widget",
   "quiet",
   "decision",
@@ -1100,7 +1099,7 @@ export async function tellWakeSkipped(
   run: AgentRun,
   messageId: string,
   skipped: { handle: string; why: string }[],
-  reason: "audience" | "callable" | "no_ai",
+  reason: "audience" | "callable",
 ) {
   if (run.background || skipped.length === 0) return;
   const told = new Set(
@@ -1123,31 +1122,19 @@ export async function tellWakeSkipped(
 export const WAKE_SKIPPED_STEP =
   "The people here see that under your message. Don't mention it again for this: if the work still needs it, say once what it should do, without the @, so someone who can reach it hands it over, and leave it there.";
 
-/**
- * Why an agent's mention couldn't reach `a` for the person behind it (`person`, null for nobody): the real cause, so
- * the author says it right. Its owner's own plan answering only its owner (ADR 0059 §5) keeps everyone else out,
- * consultations too.
- */
-function unreachableWhy(a: Agent, person: string | null) {
-  if (isComputerBrain(a.brain) && !answersOthers({ ...audienceOf(a), consultable: false }, a.ownerUserId))
-    return "it thinks with its owner's own AI plan, which answers only its owner";
-  const who = person ? "the person you work for isn't one" : "nobody is behind this work";
-  return a.consultable
-    ? `only certain people may talk to it, and ${who}`
-    : `only certain people may talk to it, it takes no requests from other agents for anyone else, and ${who}`;
-}
+/** Why an agent's mention couldn't reach one: only the person behind it can be the cause (`canTalkTo`). */
+const UNREACHABLE_WHY = "the role of the person you work for doesn't let them call agents";
 
 /**
- * Agents an agent's @mention selected that dispatch couldn't wake because only certain people may talk to them and
- * the person behind the message isn't one (nobody, for a run with no requester), and that no consultation reached
- * (`settleReach` asks the ones that take them): the skip goes in the message's routing decision (`settleReach`
+ * Agents an agent's @mention selected that dispatch couldn't wake because the roles of the person behind the message
+ * talk to no agent (`canTalkTo`): the skip goes in the message's routing decision (`settleReach`
  * records the audience ones), and the author hears it once per stretch (`tellWakeSkipped`). Agents not in the
  * conversation are told by `unreachedNote` already. Never throws.
  */
 export async function reportDroppedMentions(
   deps: { db: Database; pubsub?: PubSub },
   message: { id: string; orgId: string; agentRunId: string | null },
-  dropped: { agentId: string; handle: string; reason: "not_in_channel" | "audience"; noAi?: boolean }[],
+  dropped: { agentId: string; handle: string; reason: "not_in_channel" | "audience" }[],
 ) {
   if (dropped.length === 0) return;
   try {
@@ -1169,7 +1156,6 @@ export async function reportDroppedMentions(
       .from(schema.agentRuns)
       .where(and(eq(schema.agentRuns.orgId, message.orgId), eq(schema.agentRuns.id, message.agentRunId)));
     if (!sender || sender.background) return;
-    const person = (await runAuthority(deps.db, sender)).personId;
     const rows = await deps.db
       .select()
       .from(schema.agents)
@@ -1182,22 +1168,11 @@ export async function reportDroppedMentions(
           ),
         ),
       );
-    const noAi = new Set(audience.filter((d) => d.noAi).map((d) => d.agentId));
-    // One notice per cause: the app words people read under it come from `refs.reason`.
     await tellWakeSkipped(
       deps,
       sender,
       message.id,
-      rows
-        .filter((a) => noAi.has(a.id))
-        .map((a) => ({ handle: a.handle, why: "it has no AI connected, so nothing could answer it" })),
-      "no_ai",
-    );
-    await tellWakeSkipped(
-      deps,
-      sender,
-      message.id,
-      rows.filter((a) => !noAi.has(a.id)).map((a) => ({ handle: a.handle, why: unreachableWhy(a, person) })),
+      rows.map((a) => ({ handle: a.handle, why: UNREACHABLE_WHY })),
       "audience",
     );
   } catch {

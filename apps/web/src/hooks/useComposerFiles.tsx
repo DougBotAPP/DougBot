@@ -72,6 +72,8 @@ export function useComposerFiles(channelId: string | null, focus?: () => void) {
   const add = (list: File[]) => {
     const room = MAX_ATTACHMENTS - files.length;
     if (list.length > room) toast.show(t("channel.tooManyFiles", { max: MAX_ATTACHMENTS }), "error");
+    const entries: { key: string; file: File }[] = [];
+    const added: PendingFile[] = [];
     for (const file of list.slice(0, Math.max(0, room))) {
       if (!fitsUpload(file)) {
         toast.show(t("files.tooLarge", { name: file.name, max: MAX_UPLOAD_MB }), "error");
@@ -80,19 +82,50 @@ export function useComposerFiles(channelId: string | null, focus?: () => void) {
       const key = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const preview = previewKind(file.type) === "image" ? (objectUrls.create(file) ?? undefined) : undefined;
       if (preview) previews.current.add(preview);
-      setFiles((prev) => [
-        ...prev,
-        {
-          key,
-          file,
-          name: file.name,
-          icon: fileIcon(file.name, file.type),
-          size: file.size,
-          preview,
-          status: "uploading",
-        },
-      ]);
-      uploadOne(key, file);
+      entries.push({ key, file });
+      added.push({
+        key,
+        file,
+        name: file.name,
+        icon: fileIcon(file.name, file.type),
+        size: file.size,
+        preview,
+        status: "uploading",
+      });
+    }
+    if (added.length > 0) setFiles((prev) => [...prev, ...added]);
+    const batchable =
+      entries.length >= 2 &&
+      Boolean(api.artifacts.uploadBatch) &&
+      entries.every((e) => e.file.size <= 4 * 1024 * 1024) &&
+      entries.reduce((sum, e) => sum + e.file.size, 0) <= 16 * 1024 * 1024;
+    if (batchable && api.artifacts.uploadBatch) {
+      api.artifacts
+        .uploadBatch(
+          org.id,
+          entries.map((e) => e.file),
+          channelId ? { channelId } : {},
+        )
+        .then(({ artifacts: saved }) => {
+          const byKey = new Map(
+            entries
+              .map((e, i) => [e.key, saved[i]] as const)
+              .filter((pair): pair is [string, NonNullable<(typeof saved)[number]>] => Boolean(pair[1])),
+          );
+          setFiles((prev) =>
+            prev.map((f) => {
+              const s = byKey.get(f.key);
+              return s ? { ...f, status: "done", ref: { id: s.id, version: s.version, title: s.title } } : f;
+            }),
+          );
+        })
+        .catch((error) => {
+          const keys = new Set(entries.map((e) => e.key));
+          setFiles((prev) => prev.map((f) => (keys.has(f.key) ? { ...f, status: "failed" } : f)));
+          failed(error);
+        });
+    } else {
+      for (const { key, file } of entries) uploadOne(key, file);
     }
     focus?.();
   };

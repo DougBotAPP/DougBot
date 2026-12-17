@@ -1,8 +1,8 @@
 import { loadLanguage, reloadOnLanguageChange } from "./lang";
-import { originPattern, serverOrigin } from "./protocol";
+import { connectTyped, openServers } from "./server-check";
 import { SERVER_KEY, type WorkerSnapshot } from "./settings";
-import { el, followTheme, t } from "./setup";
-import { brandHeader, createStatusRelay, openSidePanelFromCurrentWindow } from "./status-ui";
+import { DOUGBOT_SERVER, el, followTheme, t } from "./setup";
+import { brandHeader, createStatusRelay, holdCaret, openSidePanelFromCurrentWindow } from "./status-ui";
 
 /**
  * Guided first-run Onboarding page (`onboarding.html`):
@@ -18,6 +18,9 @@ reloadOnLanguageChange();
 followTheme();
 
 let editingServer = false;
+/** What the person typed in the server field, kept while the card is drawn again (a status, a server found in a tab). */
+let typedServer: string | null = null;
+let serverInput: HTMLInputElement | null = null;
 let serverNote = "";
 let serverNoteTone: "neutral" | "ok" | "warn" = "neutral";
 
@@ -63,50 +66,78 @@ function stepItem(
   return item;
 }
 
+/** DougBot servers open in the person's tabs, looked up once: step 1 offers them before the field. */
+let openTabsServers: string[] = [];
+void openServers(null).then((origins) => {
+  openTabsServers = origins;
+  const snapshot = relay.snapshot();
+  if (origins.length > 0 && snapshot) render(snapshot);
+});
+
 function renderServerForm(current: string | null): HTMLElement {
-  const input = el("input", {
-    type: "url",
+  const input: HTMLInputElement = el("input", {
+    type: "text",
     className: "text-input",
-    value: current ?? "https://dougbot.app",
-    placeholder: "https://dougbot.app",
+    value: typedServer ?? (current && current !== DOUGBOT_SERVER ? current : ""),
+    placeholder: "http://192.168.0.10:3000",
     spellcheck: false,
+    inputMode: "url",
+    oninput: () => {
+      typedServer = input.value;
+    },
   });
+  serverInput = input;
   const note = el("p", { className: "note" }, serverNote);
   note.dataset.tone = serverNoteTone;
+  const say = (text: string, tone: "neutral" | "ok" | "warn") => {
+    serverNote = text;
+    serverNoteTone = tone;
+    note.textContent = text;
+    note.dataset.tone = tone;
+  };
 
-  const submitBtn = el("button", { type: "submit", className: "btn btn--primary" }, t("setupConnect"));
-  const form = el("form", {}, el("div", { className: "inline-form" }, input, submitBtn), note);
-
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const origin = serverOrigin(input.value);
-    if (!origin) {
-      serverNote = t("setupBadAddress");
-      serverNoteTone = "warn";
-      note.textContent = serverNote;
-      note.dataset.tone = "warn";
-      return;
-    }
-    serverNote = "";
-    // Requested synchronously in the click handler so Chrome honours the user gesture.
-    void chrome.permissions.request({ origins: [originPattern(origin)] }).then(async (granted) => {
-      if (!granted) {
-        serverNote = t("setupDenied");
-        serverNoteTone = "warn";
-        note.textContent = serverNote;
-        note.dataset.tone = "warn";
-        return;
-      }
+  const go = (typed: string) => {
+    const attempt = connectTyped(typed);
+    if (!attempt) return say(t("setupBadAddress"), "warn");
+    say(t("setupChecking"), "neutral");
+    void attempt.found.then(async (result) => {
+      if (result === "denied") return say(t("setupDenied"), "warn");
+      if (!result.ok)
+        return say(t(result.why === "not-dougbot" ? "setupNotDougbot" : "setupUnreachable", result.host), "warn");
+      say("", "neutral");
       editingServer = false;
-      await chrome.storage.local.set({ [SERVER_KEY]: origin });
+      typedServer = null;
+      await chrome.storage.local.set({ [SERVER_KEY]: result.origin });
       relay.send({ type: "refresh" });
     });
-  });
+  };
 
+  const choice = (origin: string, primary: boolean) =>
+    el(
+      "button",
+      { type: "button", className: `btn ${primary ? "btn--primary" : "btn--secondary"}`, onclick: () => go(origin) },
+      t("setupUseHost", new URL(origin).host),
+    );
+  const offered = [...openTabsServers.filter((o) => o !== DOUGBOT_SERVER), DOUGBOT_SERVER];
+  const submitBtn = el("button", { type: "submit", className: "btn btn--secondary" }, t("setupConnect"));
+  const form = el(
+    "form",
+    { noValidate: true },
+    el("div", { className: "action-strip" }, ...offered.map((o, i) => choice(o, i === 0))),
+    el("p", { className: "step__lead step__lead--or" }, t("setupOwnServer")),
+    el("div", { className: "inline-form" }, input, submitBtn),
+    el("p", { className: "hint" }, t("setupExample")),
+    note,
+  );
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    go(input.value);
+  });
   return form;
 }
 
 function render(snapshot: WorkerSnapshot) {
+  const putCaret = holdCaret(serverInput);
   const step1Done =
     Boolean(snapshot.server) &&
     snapshot.connection !== "unconfigured" &&
@@ -162,7 +193,7 @@ function render(snapshot: WorkerSnapshot) {
             ),
           ]
         : [
-            el("p", { className: "step__lead" }, t("signInLead")),
+            el("p", { className: "step__lead" }, t("signInLeadAt", hostOf(snapshot.server))),
             el(
               "div",
               { className: "action-strip" },
@@ -223,4 +254,5 @@ function render(snapshot: WorkerSnapshot) {
   );
 
   root.replaceChildren(brandHeader(t("onboardingPage"), { label: t("settingsPage"), href: "options.html" }), card);
+  putCaret(serverInput);
 }

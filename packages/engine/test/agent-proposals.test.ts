@@ -822,7 +822,7 @@ describe("one request, one card: channels, mailboxes and a routine", () => {
     ).map((m) => (m.meta.notice as { text: string }).text);
     expect(texts[0]).toContain("Not given yet: the mailbox ana@acme.com (only ana gives it).");
     expect(texts[1]).toContain("GitHub (an admin)");
-    // Caio's own plan account thinks for the next one, which then answers only Caio: Ana gives it once it answers her.
+    // Caio's own plan account thinks for the next one: it answers Ana like any agent, and her mailbox is still hers to give.
     const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, caio.id, f.org.id, {
       name: "MacBook",
       exec: true,
@@ -851,9 +851,7 @@ describe("one request, one card: channels, mailboxes and a routine", () => {
       .from(schema.messages)
       .where(sql`${schema.messages.meta}->'notice'->>'kind' = 'proposal_result'`)
       .orderBy(schema.messages.createdAt);
-    expect(JSON.stringify(said.at(-1)?.meta.notice)).toContain(
-      "the mailbox ana@acme.com (only ana gives it, once it answers ana:",
-    );
+    expect(JSON.stringify(said.at(-1)?.meta.notice)).toContain("the mailbox ana@acme.com (only ana gives it).");
   });
 
   test("a member who only creates agents gives the new agent her own mailbox in one click", async () => {

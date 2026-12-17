@@ -538,6 +538,55 @@ describe("the confirmation email", () => {
     }
   });
 
+  test("the owner proof goes in a same-origin POST body, never in the address or a forwarded request", async () => {
+    const sent: unknown[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      sent.push({
+        url: String(url),
+        method: init?.method,
+        mode: init?.mode,
+        redirect: init?.redirect,
+        body: init?.body,
+      });
+      return Response.json({ message: "Wrong link" }, { status: 401 });
+    }) as typeof fetch;
+    try {
+      const auth = createBetterAuthClient("https://ana.example");
+      expect(await auth.ownerGoogle("private-claim")).toMatchObject({ ok: false, status: 401 });
+      expect(sent).toEqual([
+        {
+          url: "https://ana.example/api/auth/google-relay/owner",
+          method: "POST",
+          mode: "same-origin",
+          redirect: "error",
+          body: JSON.stringify({ token: "private-claim" }),
+        },
+      ]);
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+
+  test("the real web auth client follows the private owner's JSON redirect to the Google relay", async () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    const originalFetch = globalThis.fetch;
+    const origin = "https://ana.example";
+    const relay = "https://dougbot.app/api/google-relay/start?state=example";
+    const location = { href: `${origin}/owner`, origin };
+    try {
+      globalThis.fetch = (async () => Response.json({ url: relay, redirect: true })) as unknown as typeof fetch;
+      const auth = createBetterAuthClient(origin);
+      Object.defineProperty(globalThis, "window", { configurable: true, value: { location } });
+      expect(await auth.ownerGoogle("private-claim")).toEqual({ ok: true });
+      expect(location.href).toBe(relay);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
   test("the auth client settles when the request gets no answer: status 0, never a page spinning forever", async () => {
     const real = globalThis.fetch;
     globalThis.fetch = (async () => {
@@ -555,6 +604,7 @@ describe("the confirmation email", () => {
       expect(await auth.sendVerificationEmail("bia@example.com")).toEqual(none);
       expect(await auth.signInSocial("github", "/")).toEqual(none);
       expect(await auth.ownerClaim({ token: "t", name: "Bia", email: "bia@example.com", password: "x" })).toEqual(none);
+      expect(await auth.ownerGoogle("private-claim")).toEqual(none);
       expect(await auth.signInOneTime("t")).toEqual(none);
       expect(await auth.desktopHandoff("r")).toEqual(none);
       expect(await auth.desktopOpen("c")).toBeNull();

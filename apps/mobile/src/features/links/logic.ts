@@ -1,5 +1,6 @@
 import type { AiStatus, AppNotification, NotificationKind, NotificationSource } from "@dougbot/client";
 import { openTarget, ROUTINE_TROUBLE, targetPath } from "@dougbot/client/lib/notifications";
+import { alertAlone } from "@dougbot/client/lib/routine-alerts";
 import { deviceHref, deviceNoticeOf } from "../devices/logic";
 import { isSafeId } from "../shared/logic";
 
@@ -17,6 +18,7 @@ export type AppHref =
   | `/approval/${string}`
   | `/approval/${string}?mode=refuse`
   | `/approval-details/${string}`
+  | `/alert/${string}`
   | `/approval-text/${string}`
   | `/mission/${string}`
   | `/chat/${string}?handoff=${string}`
@@ -186,7 +188,9 @@ const PUSH_IDS = [
 ] as const;
 
 /** A push as the notification it names, from the ids it carried (checked), so it opens where its inbox row opens. */
-export function pushAsNotification(p: PushPayload): Pick<AppNotification, "kind" | "source" | "actors" | "latest"> {
+export function pushAsNotification(
+  p: PushPayload,
+): Pick<AppNotification, "kind" | "source" | "actors" | "latest"> & Partial<Pick<AppNotification, "id">> {
   const source: NotificationSource = {};
   for (const key of PUSH_IDS) {
     const v = p[key];
@@ -200,6 +204,7 @@ export function pushAsNotification(p: PushPayload): Pick<AppNotification, "kind"
     source.sessionId = p.sessionId;
   const reason = pushReason(p.reason);
   return {
+    ...(isSafeId(p.notificationId) ? { id: p.notificationId } : {}),
     kind: (typeof p.kind === "string" ? p.kind : "") as NotificationKind,
     source,
     actors: [],
@@ -308,7 +313,7 @@ function queryParam(query: string, name: string): string | undefined {
  * workspace's AI status (`ai`).
  */
 export function notificationHref(
-  n: Pick<AppNotification, "kind" | "source"> & Partial<Pick<AppNotification, "latest">>,
+  n: Pick<AppNotification, "kind" | "source"> & Partial<Pick<AppNotification, "latest" | "id">>,
   ai?: Pick<AiStatus, "any" | "agents">,
   {
     inConversation = false,
@@ -329,12 +334,26 @@ export function notificationHref(
   if (n.kind === "computer_ready") return computerReadyHref(ai);
   // A change someone sent to whoever decides (ADR 0137) is decided on its card in the row: the DM it came from is theirs.
   if (n.kind === "change_request") return null;
-  // What a routine found (doug-0165) opens the routine, like the web.
-  if (
-    ROUTINE_TROUBLE.has(n.kind) ||
-    n.kind === "routine_alert" ||
-    (n.kind === "routine_finished" && !s.messageId && !s.threadId)
-  )
+  // What a routine found (doug-0165): open its validated reference or posted message first; with none, its own words
+  // in a sheet (`/alert/:id`), never the routine's instructions.
+  if (n.kind === "routine_alert") {
+    if (isSafeId(s.approvalId)) return `/approval/${s.approvalId}`;
+    if (s.issueNumber != null && Number.isSafeInteger(s.issueNumber))
+      return isSafeId(s.messageId) ? `/issues/${s.issueNumber}?m=${s.messageId}` : `/issues/${s.issueNumber}`;
+    if (isSafeId(s.cardId) && isSafeId(s.boardId)) return `/kanban/card/${s.cardId}?board=${s.boardId}`;
+    if (isSafeId(s.boardId)) return `/kanban/${s.boardId}`;
+    if (isSafeId(s.artifactId)) return fileHref(s.artifactId, isSafeId(s.messageId) ? s.messageId : null);
+    if (isSafeId(s.channelId))
+      return chatHref(
+        s.channelId,
+        isSafeId(s.threadId) ? s.threadId : null,
+        isSafeId(s.messageId) ? s.messageId : null,
+      );
+    if (isSafeId(s.dmId))
+      return chatHref(s.dmId, isSafeId(s.threadId) ? s.threadId : null, isSafeId(s.messageId) ? s.messageId : null);
+    if (alertAlone(n)) return isSafeId(n.id) ? `/alert/${n.id}` : "/activity";
+  }
+  if (ROUTINE_TROUBLE.has(n.kind) || (n.kind === "routine_finished" && !s.messageId && !s.threadId))
     return routineHref(s.routineId);
   // Asking for one more browser profile: the agent's page, where its browsers are (or Devices without an agent id).
   if (n.kind === "browser_profile_request") return isSafeId(s.agentId) ? `/agent/${s.agentId}` : "/settings/devices";

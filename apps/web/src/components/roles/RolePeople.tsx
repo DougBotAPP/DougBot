@@ -101,17 +101,7 @@ export const mailTitle = (t: TFunction, lost: readonly RoleMailLoss[]) => {
  * A cargo's Pessoas (W9): who holds it, each with Tirar (Desfazer in its toast; on oneself, a question first), and
  * Adicionar pessoas. Someone above the viewer only shows. An agent found by the search says agents have no cargo.
  */
-export function RolePeople({
-  role,
-  data,
-  people,
-  onAgents,
-}: {
-  role: OrgRole;
-  data: OrgRoles;
-  people: Person[];
-  onAgents: () => void;
-}) {
+export function RolePeople({ role, data, people }: { role: OrgRole; data: OrgRoles; people: Person[] }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const toast = useToast();
@@ -166,14 +156,7 @@ export function RolePeople({
           )
         }
       />
-      {agent && (
-        <p className="roles-empty ac-actline">
-          <span>{t("rolesPage.holders.agent", { name: agent.name })}</span>
-          <Button size="sm" variant="ghost" onClick={onAgents}>
-            {t("rolesPage.holders.seeAgents")}
-          </Button>
-        </p>
-      )}
+      {agent && <p className="roles-empty">{t("rolesPage.holders.agent", { name: agent.name })}</p>}
       {holders.length === 0 ? (
         <p className="roles-empty ac-actline">
           <span>{t("rolesPage.nobody", { name })}</span>

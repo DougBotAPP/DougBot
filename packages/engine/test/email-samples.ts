@@ -319,6 +319,8 @@ export const EMAIL_SAMPLES: Record<string, EmailTemplate> = {
     reason: "Só aceitamos pessoas do time de design por enquanto.",
   },
   "join_code.en": { kind: "join_code", locale: "en", orgName: "Souza Bakery", code: "482913", url: APP },
+  "app_code.en": { kind: "app_code", locale: "en", appName: "Bakery orders", code: "482913", url: APP },
+  "app_code.pt-BR": { kind: "app_code", locale: "pt-BR", appName: "Pedidos da padaria", code: "482913", url: APP },
   /** Before deleting a workspace, on a server with a support address. */
   "deletion_code-workspace.en": {
     kind: "deletion_code",
@@ -443,7 +445,7 @@ export const EMAIL_SAMPLES: Record<string, EmailTemplate> = {
     plan: "Claude",
     was: { mode: "people", names: ["Design", "Bia Lima"] },
     now: { mode: "everyone", names: [] },
-    url: `${APP}/org/${ORG}/agents/${ORG}?tab=settings&sec=audience`,
+    url: `${APP}/org/${ORG}/agents/${ORG}`,
   },
   /** An admin gave an agent a teammate's Claude plan (`use_others_plans`). */
   "plan_lent.pt-BR": {

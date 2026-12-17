@@ -8,7 +8,7 @@ import { LOCALE_CODES } from "../src/locale";
 test("the pinned-version command says it may need sudo", () => {
   for (const locale of LOCALE_CODES) {
     const words = serverText(locale, "serverOutdated.runPinned");
-    expect({ locale, sudo: words.includes("`sudo`") && words.includes("permission denied") }).toEqual({
+    expect({ locale, sudo: /`sudo( -i)?`/.test(words) && words.includes("permission denied") }).toEqual({
       locale,
       sudo: true,
     });
@@ -20,7 +20,7 @@ test("the pinned-version command says it may need sudo", () => {
 test("every command that updates a server says it may need sudo", () => {
   for (const locale of LOCALE_CODES) {
     const words = serverText(locale, "serverOutdated.run");
-    expect({ locale, sudo: words.includes("`sudo`") && words.includes("permission denied") }).toEqual({
+    expect({ locale, sudo: /`sudo( -i)?`/.test(words) && words.includes("permission denied") }).toEqual({
       locale,
       sudo: true,
     });
@@ -31,7 +31,7 @@ test("the install page's Upgrades says it too, in every language", () => {
   for (const locale of LOCALE_CODES) {
     const upgrades = HELP[locale]["install-on-a-server"]?.sections.find((s) => s.id === "upgrades");
     const words = upgrades?.blocks.filter((block) => typeof block === "string").join(" ") ?? "";
-    expect({ locale, sudo: words.includes("`sudo`") && words.includes("permission denied") }).toEqual({
+    expect({ locale, sudo: /`sudo( -i)?`/.test(words) && words.includes("permission denied") }).toEqual({
       locale,
       sudo: true,
     });

@@ -252,7 +252,7 @@ async function requestConnection(
   const standing = await serviceStanding(ctx.db, ctx.orgId, ctx.agentId, found.id, forUserId);
   if (standing.held) {
     return {
-      content: `${found.label} is connected and yours already: use its tools (find_tools "${found.label}" when they aren't listed) and carry on.`,
+      content: `${found.label} is connected and yours already: use its tools (${searchToolsFor(found.label)}) and carry on.`,
     };
   }
   if (standing.working.length > 0) {
@@ -438,6 +438,10 @@ async function askedFor(db: Executor, row: ConnectionRequestRow) {
   return m?.body ? cutText(m.body, 600) : "";
 }
 
+/** How to reach the tools of an app just connected: a CLI session has `tool_search`, every other run `find_tools`. */
+const searchToolsFor = (label: string) =>
+  `when they aren't listed, find them with tool_search "${label}", or find_tools when that is the one you have`;
+
 /**
  * The agent goes on once the service is connected: the run still waiting on it reads the result and resumes; a run
  * that stopped waiting (a person wrote meanwhile) or ended gets a notice in its conversation, which joins its next run
@@ -447,12 +451,12 @@ async function goOn(deps: ConnectionRequestDeps, row: ConnectionRequestRow): Pro
   const label = row.label;
   const task = await askedFor(deps.db, row);
   const from = `Your request to connect ${label}`;
-  const later = `${label} is connected now and its tools are yours (find_tools "${label}" when they aren't listed). You were waiting on it to: ${row.nextStep}${task ? `\nWhat you were asked: «${task}»` : ""}\nCarry on with it now, without asking the person again.`;
+  const later = `${label} is connected now and its tools are yours (${searchToolsFor(label)}). You were waiting on it to: ${row.nextStep}${task ? `\nWhat you were asked: «${task}»` : ""}\nCarry on with it now, without asking the person again.`;
   const resumed = await resumeRunWithResult(deps.db, {
     runId: row.runId,
     waitId: connectionWaitId(row.id),
     result: {
-      content: `${label} is connected now and its tools are yours from your next step (find_tools "${label}" when they aren't listed). Carry on with the task: ${row.nextStep}`,
+      content: `${label} is connected now and its tools are yours from your next step (${searchToolsFor(label)}). Carry on with the task: ${row.nextStep}`,
     },
     late: { kind: "wait_result", from, text: later },
     pubsub: deps.pubsub,

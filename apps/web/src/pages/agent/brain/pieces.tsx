@@ -27,6 +27,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { PlanModels } from "@/components/PlanModels";
+import "./brain-dialog.css";
 
 /*
  * The pieces of "Quem pensa" (ADR 0032 §5, addendum 2026-11-10), drawn like the rest of the dialogs under the sky: no
@@ -339,7 +340,7 @@ export function PinAccount({ on, onChange }: { on: boolean; onChange: (on: boole
   const { t } = useTranslation();
   const id = useId();
   return (
-    <div className="plan-replies">
+    <div className="plan-pin">
       <span className="ac-hintline">
         <label htmlFor={id}>{t("agentPage.work.brain.pinned")}</label>
         <InfoHint name={t("common.about", { label: t("agentPage.work.brain.pinned") })}>

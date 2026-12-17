@@ -60,6 +60,7 @@ import {
   Button,
   Checkbox,
   CountBadge,
+  CountChip,
   cx,
   Dialog,
   DialogBody,
@@ -75,7 +76,7 @@ import {
   MenuRadioGroup,
   MenuSeparator,
   MenuSub,
-  RoleMark,
+  SectorMark,
   Skeleton,
   TIP_GAP,
   TIP_HOLD_MS,
@@ -821,7 +822,7 @@ export function LabSidebar() {
                 onClick={() => setTab(sectorTab(g.id))}
                 {...entityMenu(() => partEntries(g.name))}
               >
-                <RoleMark color={g.color ?? "graphite"} icon={g.icon ?? "person"} size={16} />
+                <SectorMark group={g} size={16} />
                 <TabWord>{g.name}</TabWord>
                 <UsageBadge usage={usageOf(`sector:${g.id}`)} period="today" />
               </button>
@@ -895,7 +896,7 @@ export function LabSidebar() {
               key={g.id}
               id={`group:${g.id}`}
               label={g.name}
-              mark={<RoleMark color={g.color ?? "graphite"} icon={g.icon ?? "person"} size={16} />}
+              mark={<SectorMark group={g} />}
               rows={inSector}
               open={parts.isOpen(`group:${g.id}`, partsOpen)}
               onToggle={() => parts.toggle(`group:${g.id}`, partsOpen)}
@@ -1150,36 +1151,56 @@ function ListPart({
   const working = rows.filter((r) => r.agent && atWork.has(r.agent.id));
   return (
     <section className="lab-side__part" data-open={open || undefined} aria-label={label}>
-      <div className="lab-side__part-head" {...entityMenu(entries)}>
-        <button
-          type="button"
-          className="lab-side__part-toggle"
-          aria-expanded={open}
-          aria-controls={bodyId}
-          onClick={onToggle}
-        >
-          <Icon name="chevronDown" size={14} className="lab-side__part-chevron" />
-          {mark}
-          <span className="lab-side__part-name">{label}</span>
-          <span className="lab-side__part-count">{rows.length}</span>
-        </button>
-        {!open && working.length > 0 && (
-          <span
-            className="lab-side__part-faces"
-            role="img"
-            aria-label={t("sidebarAgents.working", { count: working.length })}
-          >
-            {working.slice(0, 3).map((r) => (
-              <AgentAvatar key={r.key} agentId={r.agent?.id ?? ""} name={r.name} size="xs" />
-            ))}
+      <button
+        type="button"
+        className="lab-side__part-toggle"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={onToggle}
+        {...entityMenu(entries)}
+      >
+        <span className="lab-side__part-content">
+          <span className="lab-side__part-title">
+            <span className="lab-side__part-name">
+              {mark ?? <Icon name="layers" className="lab-side__part-rest" />}
+              {label}
+            </span>
+            <CountChip
+              size="sm"
+              className="lab-side__part-count"
+              role={mark ? "img" : undefined}
+              aria-label={mark ? t("sidebarAgents.count", { count: rows.length }) : undefined}
+            >
+              {rows.length}
+            </CountChip>
           </span>
-        )}
-        {!open && unread > 0 && (
-          <CountBadge className={cx("lab-side__part-unread", !calls && "lab-side__face-count--quiet")}>
-            {badgeCount(unread)}
-          </CountBadge>
-        )}
-      </div>
+          {!open && (working.length > 0 || unread > 0) && (
+            <span className="lab-side__part-activity">
+              {working.length > 0 && (
+                <span
+                  className="lab-side__part-faces"
+                  role="img"
+                  aria-label={t("sidebarAgents.working", { count: working.length })}
+                >
+                  {working.slice(0, 3).map((row) => (
+                    <AgentAvatar key={row.key} agentId={row.agent?.id ?? ""} name={row.name} size="xs" />
+                  ))}
+                </span>
+              )}
+              {unread > 0 && (
+                <CountBadge
+                  className={cx("lab-side__part-unread", !calls && "lab-side__face-count--quiet")}
+                  role="img"
+                  aria-label={t("shell.unread", { count: unread })}
+                >
+                  {badgeCount(unread)}
+                </CountBadge>
+              )}
+            </span>
+          )}
+        </span>
+        <Icon name="chevronDown" size={16} className="lab-side__part-chevron" />
+      </button>
       <ul id={bodyId} className="lab-side__list lab-side__list--all lab-side__part-body">
         {children}
       </ul>
@@ -1894,9 +1915,9 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         data-has-lens={(!inline && endLens.active) || undefined}
       >
         {!inline && <RailLens lens={endLens} />}
-        {/* From the top: the usage of every AI connected, Configurações, the notifications, the face (the owner, 27
+        {/* From the top: the usage of every AI connected (one icon, its card on hover), Configurações, the notifications, the face (the owner, 27
             November 2026). */}
-        <RailUsage rail={railRef} inline={inline} />
+        <RailUsage inline={inline} />
         {/* Configurações between the usage and the notifications (the owner, 27 November 2026). */}
         <Link
           to="/org/$orgId/settings"

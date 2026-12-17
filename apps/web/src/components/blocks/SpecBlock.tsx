@@ -15,6 +15,8 @@ import {
   type MarkedText,
   parseBlockSpec,
   type SlideEdit,
+  splitMarked,
+  splitSupport,
   viewBlock,
 } from "@dougbot/ui/blocks/spec";
 import { useNavigate } from "@tanstack/react-router";
@@ -40,6 +42,9 @@ import { copyText } from "@/lib/context-menu";
 import { useDarkTheme } from "@/lib/grow";
 import { useToast } from "@/lib/toast";
 import { BlockPipeline, useBlockPipeline } from "./BlockPipeline";
+import { BrandSwapPart, CommentProofPart, OuttakesPart, PanoramaPart } from "./CreativeReview";
+import { ArtXrayPart, ImpactReviewPart, VersionRestorePart } from "./ImpactParts";
+import { OpeningStudio } from "./OpeningStudio";
 import { SourceMark } from "./SourceMark";
 import {
   AdPreviewPart,
@@ -61,7 +66,7 @@ import "./spec-block.css";
  * button that approves the work (its `label` and words read as an approval, or `approves`) also moves the block on to
  * its next step (docs/adr/doug-0152-jev-content-pipeline.md).
  */
-type SayFn = (key: string, text: string, label?: string, approves?: boolean) => void;
+type SayFn = (key: string, text: string, label?: string, approves?: boolean, openingIndex?: number) => void;
 const Say = createContext<{ say: SayFn; said: ReadonlySet<string>; busy: boolean }>({
   say: () => {},
   said: new Set(),
@@ -79,6 +84,9 @@ const Acts = createContext<{ act: (name: string) => void; busy: string | null; o
 
 /** Live caption text from the block's first `copy` part so feed previews track hook changes and inline edits. */
 const CopyCaption = createContext<string>("");
+
+/** Which block and version the parts belong to: a part that calls the server for its block (`panorama`) reads it. */
+const BlockId = createContext<{ id: string; version: number }>({ id: "", version: 0 });
 
 /** Current viewer identity for collaborative block voting and presence attributions. */
 const CurrentUser = createContext<{ id: string; name: string } | null>(null);
@@ -126,6 +134,7 @@ export function SpecBlock({
   const agent = dir.anyAgent(agentId);
   const toast = useToast();
   const blockKey = `${id}@${version}`;
+  const blockIdentity = useMemo(() => ({ id, version }), [id, version]);
   const compiled = useMemo(() => {
     try {
       return compileBlock(parseBlockSpec(raw));
@@ -182,6 +191,7 @@ export function SpecBlock({
   }
 
   const tall = !big && height > INLINE_HEIGHT;
+  const { next, reset } = view.scenarios ?? {};
   const openWhole = () => {
     reveal();
     keptOf(blockKey).open = true;
@@ -204,7 +214,7 @@ export function SpecBlock({
     );
   };
   const same = sent !== null && sent.text === view.send?.text;
-  const say: SayFn = async (key, text, label, approves) => {
+  const say: SayFn = async (key, text, label, approves, openingIndex) => {
     if (reply.isPending || saying.current) return;
     saying.current = true;
     try {
@@ -216,7 +226,11 @@ export function SpecBlock({
       saying.current = false;
     }
     reply.mutate(
-      { text, clientId: crypto.randomUUID() },
+      {
+        text,
+        clientId: crypto.randomUUID(),
+        opening: openingIndex === undefined ? undefined : { version, index: openingIndex },
+      },
       {
         onSuccess: () => {
           const next = new Set(said).add(key);
@@ -251,6 +265,7 @@ export function SpecBlock({
         <div
           ref={body}
           className="spec-block"
+          data-simulator={view.scenarios ? true : undefined}
           data-fresh="true"
           style={{ "--block-accent": tones.fill, "--block-accent-ink": tones.stroke } as CSSProperties}
         >
@@ -258,7 +273,9 @@ export function SpecBlock({
             <Say.Provider value={{ say, said, busy: reply.isPending }}>
               <Acts.Provider value={{ act, busy: busyAct, open: openPlace }}>
                 <CopyCaption.Provider value={firstCopy}>
-                  <Parts parts={view.parts} values={values} />
+                  <BlockId.Provider value={blockIdentity}>
+                    <Parts parts={view.parts} values={values} />
+                  </BlockId.Provider>
                 </CopyCaption.Provider>
               </Acts.Provider>
             </Say.Provider>
@@ -270,6 +287,32 @@ export function SpecBlock({
           <Button variant="ghost" size="sm" icon="chevronDown" onClick={openWhole}>
             {t("channel.long.more")}
           </Button>
+        </div>
+      )}
+      {view.scenarios && (
+        <div className="live-block__foot spec-block__actions spec-block__scenarios">
+          {reset && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="undo"
+              className="spec-block__reset"
+              onClick={() => values.set(reset)}
+            >
+              {view.scenarios.resetLabel}
+            </Button>
+          )}
+          {next && (
+            <Button
+              size="sm"
+              variant="primary"
+              icon="sparkle"
+              className="spec-block__next"
+              onClick={() => values.set(next.set)}
+            >
+              {next.label}
+            </Button>
+          )}
         </div>
       )}
       <BlockPipeline pipe={pipe} open={openPlace} />
@@ -301,7 +344,7 @@ export function SpecBlock({
   );
 }
 
-type Values = ReturnType<typeof useBlockValues>;
+export type Values = ReturnType<typeof useBlockValues>;
 
 /** A studio part's own approval button (`key`): its message goes as any, and it moves the block on to its next step. */
 function approving(speak: { say: SayFn; said: ReadonlySet<string>; busy: boolean }, key: string, label: string) {
@@ -321,10 +364,11 @@ function Parts({ parts, values }: { parts: BlockViewPart[]; values: Values }) {
   );
 }
 
-function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
+export function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
   const id = useId();
   const speak = useContext(Say);
   const acts = useContext(Acts);
+  const block = useContext(BlockId);
   const set = (raw: unknown) => {
     const name = "name" in p ? p.name : undefined;
     if (typeof name !== "string") return;
@@ -349,6 +393,65 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
         </ul>
       );
     case "slider": {
+      const picture = p.pictogram;
+      if (picture) {
+        return (
+          <fieldset className="spec-block__counter" aria-label={p.label}>
+            <div className="spec-block__label">
+              <span>{p.label}</span>
+              <div className="spec-block__stepper">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`${p.label} − 1`}
+                  disabled={!p.value}
+                  onClick={() => set(p.value - 1)}
+                >
+                  −
+                </Button>
+                <output>
+                  {p.shown} / {p.max}
+                </output>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`${p.label} + 1`}
+                  disabled={p.value === p.max}
+                  onClick={() => set(p.value + 1)}
+                >
+                  +
+                </Button>
+              </div>
+            </div>
+            <div className="spec-block__marks">
+              {picture.marks.map((mark) => (
+                <button
+                  type="button"
+                  key={mark.position}
+                  aria-label={`${p.label}: ${mark.position}`}
+                  aria-pressed={mark.filled}
+                  onClick={() => set(mark.target)}
+                >
+                  <svg
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path d={picture.body} fill={mark.filled ? "var(--block-accent)" : "none"} />
+                    {picture.detail && <path d={picture.detail} />}
+                  </svg>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        );
+      }
       const pct = ((p.value - p.min) / (p.max - p.min)) * 100;
       return (
         <label className="spec-block__slider" htmlFor={id}>
@@ -363,9 +466,16 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
             max={p.max}
             step={p.step}
             value={p.value}
+            aria-valuetext={p.shown}
             style={{ "--p": `${pct}%` } as CSSProperties}
             onChange={(e) => set(e.target.value)}
           />
+          {p.ends && (
+            <span className="spec-block__ends" aria-hidden="true">
+              <span>{p.ends[0]}</span>
+              <span>{p.ends[1]}</span>
+            </span>
+          )}
         </label>
       );
     }
@@ -593,15 +703,18 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
           ))}
         </div>
       );
-    case "hook":
+    case "hook": {
+      const { main, support } = splitMarked(p.text);
       return (
         <div className="spec-block__hook">
           {p.label && <div className="spec-block__eyebrow">{p.label}</div>}
           <p>
-            <Marked text={p.text} />
+            <Marked text={main} />
           </p>
+          {support && <small className="spec-block__support">{support}</small>}
         </div>
       );
+    }
     case "hooks":
       return <HookPicker part={p} values={values} />;
     case "ideas":
@@ -663,8 +776,22 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
       return <ChecklistPart part={p} values={values} speak={speak} />;
     case "references":
       return <ReferencesPart part={p} values={values} speak={speak} />;
+    case "impact_review":
+      return <ImpactReviewPart part={p} values={values} speak={speak} />;
+    case "art_xray":
+      return <ArtXrayPart part={p} values={values} speak={speak} />;
+    case "version_restore":
+      return <VersionRestorePart part={p} values={values} speak={speak} />;
     case "video_templates":
       return <VideoTemplates part={p} />;
+    case "comment_proof":
+      return <CommentProofPart part={p} values={values} speak={speak} />;
+    case "brand_swap":
+      return <BrandSwapPart part={p} values={values} speak={speak} />;
+    case "outtakes":
+      return <OuttakesPart part={p} values={values} speak={speak} />;
+    case "panorama":
+      return <PanoramaPart part={p} values={values} blockId={block.id} version={block.version} />;
   }
 }
 
@@ -891,6 +1018,7 @@ function IdeasDeck({ part: p, values }: { part: Extract<BlockViewPart, { kind: "
 /** Reactive A/B/C hook switcher bound to `name` in shared block state, with optional team vote stack. */
 function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: "hooks" }>; values: Values }) {
   const viewer = useContext(CurrentUser);
+  const speak = useContext(Say);
   const pickHook = (text: string) => {
     const patch: Record<string, unknown> = { [p.name]: text };
     if (p.collaborative && viewer) {
@@ -898,6 +1026,21 @@ function HookPicker({ part: p, values }: { part: Extract<BlockViewPart, { kind: 
     }
     values.set(patch);
   };
+  if (p.items[0]?.cuts) {
+    return (
+      <OpeningStudio
+        part={p}
+        busy={speak.busy}
+        said={speak.said}
+        onUse={(key, text, index) => {
+          const item = p.items[index];
+          if (!item) return;
+          pickHook(item.text);
+          speak.say(key, text, undefined, false, index);
+        }}
+      />
+    );
+  }
   return (
     <div className="spec-block__hooks-wrap">
       <div className="spec-block__hooks-head">
@@ -1343,7 +1486,7 @@ function Timeline({ part: p, values }: { part: Extract<BlockViewPart, { kind: "t
               </button>
               <span className="spec-block__beat">
                 {x.stage && <span className="spec-block__stage">{x.stage}</span>}
-                {x.text}
+                <Said text={x.text} />
                 {x.note && <small>{x.note}</small>}
               </span>
               {p.reviewable ? (
@@ -1360,11 +1503,22 @@ function Timeline({ part: p, values }: { part: Extract<BlockViewPart, { kind: "t
         <div className="spec-block__prompter">
           {p.items.map((x, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: paragraphs of the spoken script, in order
-            <p key={i}>{x.text}</p>
+            <p key={i}>{splitSupport(x.text).main}</p>
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+/** What a scene says, its line breaks kept, and the translation that came with it under it, quieter. */
+function Said({ text }: { text: string }) {
+  const { main, support } = splitSupport(text);
+  return (
+    <>
+      {main && <span className="spec-block__said">{main}</span>}
+      {support && <small className="spec-block__support">{support}</small>}
+    </>
   );
 }
 

@@ -29,7 +29,7 @@ import {
   usedPercentOf,
 } from "./account-policy";
 import { updateAgent } from "./agents";
-import { answersOthers, audienceOf, listsAgentTo, managesAgent } from "./audience";
+import { listsAgentTo, managesAgent } from "./audience";
 import {
   type AiComputer,
   type BrainComputer,
@@ -78,7 +78,7 @@ import {
 import { HOUSE_AI_CREDENTIAL, HOUSE_AI_LABEL, HOUSE_AI_MODEL, onHouseAi } from "./house-ai";
 import type { MachineAccountView } from "./machine-accounts";
 import type { MachineStatus } from "./machine-hub";
-import { machineOnline, publishMachineAgentsChanged } from "./machines";
+import { machineOnline, machinePause, publishMachineAgentsChanged } from "./machines";
 import { lackedModelsOf, modelSpent } from "./model-quota";
 import { can, requirePermission } from "./organizations";
 import { isRightHand, servingPlans, thinkingAgent } from "./right-hand";
@@ -217,13 +217,20 @@ export async function getAiCockpit(deps: { db: Database }, userId: string, orgId
       // Any manager of the workspace's right hand can assign their own plans to it (`scope: "workspace"`).
       canUsePlans: rightHand ? canEdit : a.ownerUserId === userId,
       ownSignIn: Boolean(machine?.pairedByUserId) && machine?.pairedByUserId === a.ownerUserId,
-      onlyOwner: rightHand ? !a.planForOthers : !answersOthers(audienceOf(a), a.ownerUserId),
+      onlyOwner: rightHand && !a.planForOthers,
       brain,
       model: brain === "model" ? null : a.brainModel,
       effectiveModel: brain === "model" ? null : (a.brainModel ?? defaultBrainModel(brain)),
       apiModel: a.model,
       credentialId: a.credentialId,
-      computer: machine ? { machineId: machine.id, name: machine.name, online: machineOnline(machine) } : null,
+      computer: machine
+        ? {
+            machineId: machine.id,
+            name: machine.name,
+            online: machineOnline(machine),
+            paused: machinePause(machine) !== null,
+          }
+        : null,
       options: brainOptions(machine),
       account: a.brainAccountId,
       accountPinned: a.brainAccountPinned,

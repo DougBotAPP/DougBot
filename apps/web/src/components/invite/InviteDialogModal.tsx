@@ -1,4 +1,4 @@
-import type { Agent, BatchInviteResult, InviteBatch, InviteLinkMade } from "@dougbot/client";
+import type { BatchInviteResult, InviteBatch, InviteLinkMade } from "@dougbot/client";
 import { keys, useAllInvitations, useApi, useAuthConfig, useChannels, useWorkspaceLimits } from "@dougbot/client";
 import { errorText, noAnswer } from "@dougbot/client/lib/errors";
 import { formatShortDate } from "@dougbot/client/lib/format";
@@ -35,14 +35,14 @@ import {
   Textarea,
 } from "@dougbot/ui";
 import { type UseMutationResult, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { OnlyYouNote } from "@/components/AgentAudience";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { MembersFull } from "@/components/Limits";
+import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { RemoteAccessHelp } from "@/components/ThisMac";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEdited } from "@/hooks/useEdited";
 import { useTextLimit } from "@/hooks/useTextLimit";
@@ -76,16 +76,16 @@ export function InviteDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { org, me } = useOrg();
+  const { org } = useOrg();
   const toast = useToast();
   const api = useApi();
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const dir = useDirectory(org.id);
   const again = useInviteDialog();
   const held = usePlanHold() !== null;
   // A server that sends no email invites through the link only.
-  const byLink = !sendsEmail(useAuthConfig().data);
+  const config = useAuthConfig();
+  const byLink = !sendsEmail(config.data);
   const [how, setHow] = useState<"mail" | "link">("mail");
   const mode = byLink ? "link" : how;
   const invitations = useAllInvitations(org.id);
@@ -134,16 +134,6 @@ export function InviteDialog({
   const ready = all.filter((c) => stateOf(c) === "ok");
   const bad = all.some((c) => !c.valid);
   const leftOut = all.some((c) => stateOf(c) === "member" || stateOf(c) === "invited");
-
-  // An agent's page opens over this dialog's place: the dialog closes for it.
-  const goTo = (a: Agent) => {
-    onClose();
-    void navigate({
-      to: "/org/$orgId/agents/$agentId",
-      params: { orgId: org.id, agentId: a.id },
-      search: { tab: "settings", sec: "audience" },
-    });
-  };
 
   const sendNow = async () => {
     if (all !== chips) {
@@ -220,7 +210,7 @@ export function InviteDialog({
     };
   });
 
-  if (held) {
+  if (held || !config.data || config.data.localOnly) {
     return (
       <Dialog
         open={open}
@@ -230,11 +220,22 @@ export function InviteDialog({
         width={480}
       >
         <DialogBody>
-          <p>{t("standing.billing.invites")}</p>
+          {held ? (
+            <p>{t("standing.billing.invites")}</p>
+          ) : config.isPending ? (
+            <LoadingLine width={320} />
+          ) : !config.data ? (
+            <ErrorState error={config.error} onRetry={() => void config.refetch()} />
+          ) : (
+            <div className="stack-4">
+              <p>{t("members.dialog.localOnly")}</p>
+              <RemoteAccessHelp />
+            </div>
+          )}
         </DialogBody>
         <DialogFooter>
           <Button onClick={onClose}>{t("common.close")}</Button>
-          {can(org, "manage_billing") && (
+          {held && can(org, "manage_billing") && (
             <BillingLinkButton orgId={org.id} from="hold" variant="primary">
               {t("standing.billing.cta.payment")}
             </BillingLinkButton>
@@ -259,7 +260,6 @@ export function InviteDialog({
         <DialogBody className="invite-dialog" onKeyDown={onKeys}>
           <FormStack>
             <MembersFull />
-            <OnlyYouNote orgId={org.id} viewerId={me.user.id} />
             {!byLink && (
               <Segmented
                 block
@@ -309,9 +309,7 @@ export function InviteDialog({
                 <AgentsField
                   choices={choices}
                   id="invite-agents"
-                  live={open}
                   refused={failure?.kind === "agent" ? failure : null}
-                  onGo={goTo}
                 />
                 {failure?.kind === "role" && (
                   <FieldLine tone="danger">
@@ -353,7 +351,7 @@ export function InviteDialog({
                 {failure?.kind === "offline" && <FieldLine tone="danger">{t("invites.offline")}</FieldLine>}
               </>
             ) : (
-              <LinkForm make={make} choices={choices} fromChannelId={request.channelId} live={open} onGo={goTo} />
+              <LinkForm make={make} choices={choices} fromChannelId={request.channelId} />
             )}
           </FormStack>
         </DialogBody>
@@ -400,14 +398,10 @@ function LinkForm({
   make,
   choices,
   fromChannelId,
-  live,
-  onGo,
 }: {
   make: UseMutationResult<InviteLinkMade, Error, LinkChoices>;
   choices: ReturnType<typeof useInviteChoices>;
   fromChannelId?: string;
-  live: boolean;
-  onGo: (agent: Agent) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -498,7 +492,7 @@ function LinkForm({
       </Field>
       <RoleField choices={choices} id="invite-link-role" />
       <ChannelsField choices={choices} id="invite-link-channels" fromChannelId={fromChannelId} />
-      <AgentsField choices={choices} id="invite-link-agents" live={live} onGo={onGo} />
+      <AgentsField choices={choices} id="invite-link-agents" />
       <LinkLimits
         expiresIn={expiresIn}
         onExpiresIn={(v) => v !== "keep" && setExpiresIn(v)}

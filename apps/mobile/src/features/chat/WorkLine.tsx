@@ -4,6 +4,7 @@ import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
 import {
   blockedText,
+  compactWork,
   type WorkTone,
   workChatLine,
   workIsOver,
@@ -18,7 +19,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from "
 import { useTranslation } from "react-i18next";
 import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useOrg, useOrgMaybe } from "@/providers/org";
-import { haptics, LineIcon, PixelOrbit, Text, useToast } from "@/ui";
+import { haptics, Icon, LineIcon, PixelOrbit, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
@@ -85,49 +86,6 @@ const originHref = (work: WorkView) =>
 /** Legacy thread href when a work still has human replies inside its anchor thread. */
 const threadHref = (work: WorkView) =>
   chatHref(work.channelId, work.threadId ?? work.anchorMessageId, work.question?.messageId);
-
-/**
- * Calm chat's working line names the task its long work is on (ADR 0121 addendum 2026-12-11): "Trabalhando em Subir a
- * versão · há 6 min", then its #N and Parar, beside the dots. No message says it moved.
- */
-export function CalmWorkTask({ work }: { work: WorkView }) {
-  const c = useColors();
-  const { t, stop, ctx } = useWorkActions(work);
-  // The technical view's reading of the same work, for its clock, task and stop.
-  const view = workChatLine(t, work, { ...ctx, calm: false });
-  const title = work.title.trim();
-  const [before = "", after = ""] = t("work.chat.doingTitled", { title: "\u0000" }).split("\u0000");
-  const number = view.task?.number;
-  return (
-    <View style={styles.calmTask}>
-      <Text variant="small" tone="muted" numberOfLines={1} style={styles.calmTaskText}>
-        {title ? (
-          <>
-            {before}
-            <Text variant="small" style={[styles.calmTaskTitle, { color: c.ink }]}>
-              {title}
-            </Text>
-            {after}
-          </>
-        ) : (
-          t("work.chat.doing")
-        )}
-        {view.meta ? ` · ${view.meta}` : ""}
-      </Text>
-      {number !== undefined && view.task && (
-        <Action label={view.task.label} onPress={() => router.push(`/issues/${number}`)} />
-      )}
-      {view.stop && (
-        <Action
-          label={t("work.stop")}
-          danger
-          disabled={stop.isPending}
-          onPress={() => stop.mutate(view.stop?.runId as string)}
-        />
-      )}
-    </View>
-  );
-}
 
 /** At most this many actions on an issue card's summary line. */
 const MAX_ACTIONS = 3;
@@ -493,11 +451,7 @@ export function ActiveWorkStrip({
   onJump?: (messageId: string) => void;
 }) {
   const meId = useMeId();
-  const org = useOrgMaybe()?.org;
   const [expanded, setExpanded] = useState(false);
-  // Calm chat (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04): no bar over the composer, the
-  // dots in the timeline say an agent is at work and its name in the header opens what it does and its stop.
-  if (calmChat(org)) return null;
   const active = works.filter((w) => !workIsOver(w)).sort((a, b) => stripPriority(a, meId) - stripPriority(b, meId));
   if (active.length === 0) return null;
   const shown = expanded ? active : active.slice(0, 1);
@@ -529,39 +483,72 @@ function ActiveWorkStripRow({
 }) {
   const c = useColors();
   const { stop, ctx, t } = useWorkActions(work);
-  const view = workChatLine(t, work, ctx);
-  if (!view) return null;
+  const view = compactWork(t, work, ctx);
   const mark = toneMark(view.tone, c);
+  const questionId = work.state === "waiting_input" && work.question?.messageId;
+  const open = () => {
+    if (!ctx.calm) return view.jumpMessageId && onJump?.(view.jumpMessageId);
+    if (questionId && onJump) return onJump(questionId);
+    if (work.runId) return router.push(`/task-manager/${work.runId}`);
+    if (view.task) router.push(`/issues/${view.task.number}`);
+  };
   return (
     <View style={[styles.stripRow, { backgroundColor: c.raised, borderColor: c.line2 }]}>
       <Pressable
-        onPress={() => view.jumpMessageId && onJump?.(view.jumpMessageId)}
+        onPress={open}
         accessibilityRole="button"
+        accessibilityLabel={
+          ctx.calm
+            ? [
+                questionId ? t("work.chat.seeInChat") : t("taskManager.actions.steps"),
+                view.title,
+                view.status,
+                view.duration,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : undefined
+        }
         style={({ pressed }) => [styles.stripMain, pressed && styles.pressed]}
       >
-        {view.tone === "working" ? (
+        {ctx.calm ? (
+          <Icon
+            name={view.tone === "working" ? "list" : "clock"}
+            size={16}
+            color={view.tone === "working" ? c.greenText : c.warn}
+          />
+        ) : view.tone === "working" ? (
           <LineIcon variant="small" size={12} mark>
             <PixelOrbit color="sky" size={12} />
           </LineIcon>
         ) : (
           <LineIcon variant="small" name={mark.icon} size={12} color={mark.color} />
         )}
-        {ctx.agentName ? (
+        {!ctx.calm && ctx.agentName ? (
           <Text variant="caption" tone="ink" style={styles.bold} numberOfLines={1}>
             {ctx.agentName}
           </Text>
         ) : null}
-        <Text variant="caption" tone="ink2" style={styles.grow} numberOfLines={1}>
-          {view.strip}
+        <Text variant="caption" tone="ink2" style={[styles.grow, ctx.calm && styles.bold]} numberOfLines={1}>
+          {ctx.calm ? (view.tone === "working" ? view.title : view.status) : view.strip}
         </Text>
-        {view.meta ? (
+        {ctx.calm ? (
+          <>
+            {view.duration && (
+              <Text variant="caption" tone="muted" numberOfLines={1}>
+                {view.duration}
+              </Text>
+            )}
+            <Icon name="right" size={14} color={c.greenText} />
+          </>
+        ) : view.meta ? (
           <Text variant="caption" tone="muted" numberOfLines={1}>
             {view.meta}
           </Text>
         ) : null}
       </Pressable>
       <View style={styles.stripActs}>
-        {view.task ? (
+        {!ctx.calm && view.task ? (
           <Pressable
             onPress={() => router.push(`/issues/${view.task?.number}`)}
             accessibilityRole="button"
@@ -582,12 +569,17 @@ function ActiveWorkStripRow({
             }}
             disabled={stop.isPending}
             accessibilityRole="button"
+            accessibilityLabel={ctx.calm ? `${t("taskManager.actions.stopTask")}: ${view.title}` : undefined}
             hitSlop={{ top: 12, bottom: 12, left: 6, right: 6 }}
             style={({ pressed }) => pressed && styles.pressed}
           >
-            <Text variant="caption" style={[styles.bold, { color: stop.isPending ? c.faint : c.danger }]}>
-              {t("work.stop")}
-            </Text>
+            {ctx.calm ? (
+              <Icon name="stop" size={18} color={stop.isPending ? c.faint : c.ink2} />
+            ) : (
+              <Text variant="caption" style={[styles.bold, { color: stop.isPending ? c.faint : c.danger }]}>
+                {t("work.stop")}
+              </Text>
+            )}
           </Pressable>
         ) : null}
         {extraCount > 0 ? (
@@ -692,9 +684,6 @@ export function useShareWork(issue: Issue): { share: () => void; pending: boolea
 }
 
 const styles = StyleSheet.create({
-  calmTask: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, minWidth: 0 },
-  calmTaskText: { flexShrink: 1 },
-  calmTaskTitle: { fontWeight: "600" },
   line: {
     flexDirection: "row",
     gap: 10,

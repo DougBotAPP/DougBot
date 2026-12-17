@@ -318,8 +318,6 @@
     "refused": "Rechazado",
     "refusedSubF": "{{name}} lo tendrá en cuenta la próxima vez.",
     "refusedSubM": "{{name}} lo tendrá en cuenta la próxima vez.",
-    "alwaysUndoF": "Para deshacerlo, abre su perfil, en Siempre aprobado.",
-    "alwaysUndoM": "Para deshacerlo, abre su perfil, en Siempre aprobado.",
     "via": "A través de",
     "why": "{{name}} dijo antes: “{{text}}”",
     "saidText": "“{{text}}”",
@@ -882,8 +880,7 @@
     "reason": {
       "no_computer": "Necesita una computadora conectada",
       "exec_off": "La computadora no permite ejecutar comandos",
-      "runner_outdated": "La computadora necesita una actualización",
-      "not_in_audience": "No trabaja contigo"
+      "runner_outdated": "La computadora necesita una actualización"
     }
   },
   "mission": {
@@ -1099,7 +1096,6 @@
     "talk": "Chatear",
     "task": "Tarea",
     "owner": "responsable: {{name}}",
-    "cantTalk": "Este agente no trabaja contigo.",
     "now": "Ahora",
     "freeHint": "Llámalo cuando lo necesites",
     "does": "Qué hace",
@@ -2894,8 +2890,6 @@
     "taskNoAi": "{{name}} todavía no tiene IA: la tarea espera hasta que se conecte una.",
     "connect": "Conectar una IA",
     "moveHere": "Moverla aquí",
-    "audience": "A quién atiende",
-    "audience_female": "A quién atiende",
     "another": "Otra IA",
     "question": "¿Cómo va a pensar {{name}}?",
     "questionAny": "¿Cómo van a pensar los agentes?",
@@ -2979,9 +2973,6 @@
       "channels_one": "{{count}} canal",
       "channels_many": "{{count}} canales",
       "channels_other": "{{count}} canales",
-      "agents_one": "{{count}} agente",
-      "agents_many": "{{count}} agentes",
-      "agents_other": "{{count}} agentes",
       "more": "+{{what}}",
       "all": "Puede todo",
       "owner": "Puede todo, siempre",
@@ -2990,8 +2981,7 @@
     },
     "tabs": {
       "permissions": "Permisos",
-      "channels": "Canales",
-      "agents": "Agentes"
+      "channels": "Canales"
     },
     "addOwners": "Agregar propietarios",
     "icons": {
@@ -3085,21 +3075,6 @@
       "invited": "Solo quien sea agregado",
       "invitedSub": "Nadie nuevo lo ve. Quien está, sigue.",
       "unsee": "Quien ya está sigue. Dejan de verlo: {{names}}."
-    },
-    "agents": {
-      "header": "Quien tiene {{name}} habla con",
-      "headerBase": "Todo el mundo habla con",
-      "hint": "Esto es sobre personas. Lo que hace cada agente está en su página.",
-      "everyone": "Todos hablan con él",
-      "gate": "Quien solo tiene {{name}} no habla con agentes.",
-      "gateOn": "Activar Hablar con agentes",
-      "locked": "Solo {{owner}}, responsable de {{name}}, o quien edita agentes lo cambia.",
-      "locked_female": "Solo {{owner}}, responsable de {{name}}, o quien edita agentes lo cambia.",
-      "lockedNoOwner": "Solo quien edita agentes lo cambia.",
-      "none": "Todavía no hay agentes.",
-      "some": "Solo algunos roles y personas",
-      "addPerson": "Agregar persona",
-      "losing": "Dejan de hablar con {{agent}}: {{names}}."
     },
     "people": {
       "removed": "{{person}} ya no tiene {{name}}",

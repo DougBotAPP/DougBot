@@ -22,13 +22,14 @@ import { type AiStatusDeps, rightHandWorkAi } from "./ai-status";
 import { decidesAgentApprovals, MAX_OWN_ACTIONS, OWN_ACTION_NAME } from "./approval-rules";
 import { cancelRoutineAhead, type RoutineAheadView, routinesAhead } from "./approvals";
 import {
-  audienceError,
   audienceSql,
   canTalkTo,
+  keptFor,
   managesRoutinesOf,
   managesRoutinesSql,
   speakerFor,
   speakerOf,
+  talkError,
 } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
@@ -71,7 +72,14 @@ import {
 import { getOrgSettings } from "./management";
 import { getMessage, insertMessageWithRuns, messageView, replyExcerpt } from "./messages";
 import { resolveRoutinePaused } from "./notification-producers";
-import { deliverOnceExact, type OnceDelivery, type OnceRecipient } from "./once-tasks";
+import {
+  deliverOnceExact,
+  type OnceCancelIf,
+  type OnceDelivery,
+  type OnceRecipient,
+  onceCancelIfOf,
+  onceConditionMet,
+} from "./once-tasks";
 import { can, getMembership, requirePermission } from "./organizations";
 import { PermanentJobError } from "./outbox";
 import { maySql } from "./permissions";
@@ -110,6 +118,7 @@ import {
 } from "./routine-hooks";
 import { afterRoutineRunEnded, endRoutineRun } from "./routine-ledger";
 import { startRoutineRun } from "./routine-room";
+import { scriptKey } from "./routine-script";
 import { pauseRoutine, personCanPost, type RoutinePausedReason, retireSpentOnce } from "./routine-state";
 import {
   cronToRule,
@@ -123,6 +132,7 @@ import {
 import { providerFailure } from "./runs";
 import { describeWhen, parseSchedule, parseScheduleOrOnce, readSchedule, type ScheduleOrOnceParse } from "./schedule";
 import { deliverSectorCards, type SectorCardDeps } from "./sector-cards/cards";
+import { calendarReader } from "./sector-cards/google-calendar";
 import { assertCanWork, closedRefusal, deletionPending, orgStanding, standingRefusal } from "./standing";
 import { alwaysAsks } from "./tools/gateway";
 import { checkUsageCap } from "./usage-caps";
@@ -178,12 +188,16 @@ export type RoutineTarget =
       recipient?: OnceRecipient;
       /** A one-off task's delivery: `send_exact` posts `prompt` word for word with no run; `run_agent` asks the agent. */
       delivery?: OnceDelivery;
+      /** A one-off that cancels itself once its person answers or sends a file (`onceConditionMet`). */
+      cancelIf?: OnceCancelIf;
     }
   /**
    * Redoes a widget in place (ADR 0135 §4): its runs speak only through `update_widget`. Its schedule, instructions
    * and name follow the widget (`syncWidgetRoutine`); people change them from the widget, never here.
    */
   | { type: "widget"; widgetId: string; dashboardId: string };
+// App events are addressed to a binding. They cannot be selected by a workspace-wide subscription.
+export const APP_ROUTINE_EVENTS = ["app.record_created", "app.agent_trigger"] as const;
 export const ROUTINE_EVENTS = [
   "sentry.issue_created",
   "github.pr_opened",
@@ -229,7 +243,9 @@ export type RoutineEvent = (typeof ROUTINE_EVENTS)[number];
  * The webhook an event comes through (`webhooks.ts`): a routine on it never runs while the workspace has none. The
  * GitHub App's own webhook (`github-app-installs.ts`) keeps installations in step and fires no routine.
  */
-export const EVENT_WEBHOOK: Partial<Record<RoutineEvent, "github" | "sentry" | "frameio">> = {
+export const EVENT_WEBHOOK: Partial<
+  Record<RoutineEvent | (typeof APP_ROUTINE_EVENTS)[number], "github" | "sentry" | "frameio">
+> = {
   "github.pr_opened": "github",
   "deploy.succeeded": "github",
   "sentry.issue_created": "sentry",
@@ -245,7 +261,7 @@ export const EVENT_WEBHOOK: Partial<Record<RoutineEvent, "github" | "sentry" | "
 export async function missingEventSource(
   db: Executor,
   orgId: string,
-  event: RoutineEvent,
+  event: RoutineEvent | (typeof APP_ROUTINE_EVENTS)[number],
 ): Promise<"github" | "sentry" | "frameio" | null> {
   const provider = EVENT_WEBHOOK[event];
   if (!provider) return null;
@@ -470,7 +486,7 @@ export type RoutineTriggerInput =
       rule?: Omit<ScheduleRule, "freq"> & { freq: ScheduleRule["freq"] | "once" };
       timezone?: string;
     }
-  | { type: "event"; event: RoutineEvent }
+  | { type: "event"; event: RoutineEvent | (typeof APP_ROUTINE_EVENTS)[number] }
   /** Once, at this moment (ISO 8601). */
   | { type: "once"; at: string; timezone?: string }
   /** New mail in a mailbox the routine's agent can read; `folder` default the inbox. */
@@ -1409,7 +1425,11 @@ async function resolveTrigger(
     return { ...none, triggerType: "event", event: WEBHOOK_EVENT as string | null, nextRunAt: null as Date | null };
   }
   // Mail events need a mailbox and a folder, webhook calls an address: only through their own triggers.
-  if (!ROUTINE_EVENTS.includes(trigger.event) || trigger.event === "email.received" || trigger.event === WEBHOOK_EVENT)
+  if (
+    ![...ROUTINE_EVENTS, ...APP_ROUTINE_EVENTS].includes(trigger.event) ||
+    trigger.event === "email.received" ||
+    trigger.event === WEBHOOK_EVENT
+  )
     throw new ValidationError("Unknown event", "routine.unknown_event");
   return { ...none, triggerType: "event", event: trigger.event as string | null, nextRunAt: null as Date | null };
 }
@@ -1598,7 +1618,7 @@ export async function createRoutine(
   const agent = await getAgent(db, orgId, input.agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   // A routine asks the agent on its creator's behalf: only people who can talk to it create one.
-  if (!canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) throw await audienceError(db, agent);
+  if (!canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) throw talkError(agent);
   const prompt = input.prompt.trim().slice(0, 10_000);
   if (!prompt) throw new ValidationError("Say what the agent should do", "routine.prompt_required");
   await checkTarget(db, orgId, agent.id, input.target, actorId);
@@ -1749,8 +1769,8 @@ export async function listRoutines(db: Database, actorId: string, orgId: string,
 
 /**
  * Whether `viewerId` sees a routine at all (its name, schedule, runs): its creator, who manages the agent's routines
- * (`managesRoutinesOf`: who edits the agent, "Criar rotinas" where it reaches) or who the agent answers. A private
- * agent's routines stay hidden from who merely holds "Criar rotinas" or "Editar qualquer agente" (ADR 0085 addendum
+ * (`managesRoutinesOf`: who edits the agent, "Criar rotinas" where it reaches) or who talks to the agent and whose workings weren't kept from them (`keptFor`). A
+ * private agent's routines stay hidden from who merely holds "Criar rotinas" or "Editar qualquer agente" (ADR 0085 addendum
  * of 2026-11-17), so an agent hidden from someone doesn't show through its routines on Início, Rotinas or the calendar.
  */
 export async function routineSeer(
@@ -1767,8 +1787,6 @@ export async function routineSeer(
         audienceMode: agents.audienceMode,
         audienceUserIds: agents.audienceUserIds,
         audienceRoleIds: agents.audienceRoleIds,
-        consultable: agents.consultable,
-        brain: agents.brain,
         editorUserIds: agents.editorUserIds,
         editorRoleIds: agents.editorRoleIds,
       })
@@ -1778,7 +1796,11 @@ export async function routineSeer(
   const talks = speakerOf(membership);
   const listed = new Set(
     agentRows
-      .filter((a) => canTalkTo(a, viewerId, talks) || managesRoutinesOf(a, viewerId, membership))
+      .filter(
+        (a) =>
+          (canTalkTo(a, viewerId, talks) && keptFor(a, viewerId, talks.roleIds)) ||
+          managesRoutinesOf(a, viewerId, membership),
+      )
       .map((a) => a.id),
   );
   return (r) => r.createdByUserId === viewerId || listed.has(r.agentId);
@@ -1911,8 +1933,7 @@ export async function updateRoutine(
   }
   const agent = await getAgent(db, orgId, agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (set.agentId && !canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId)))
-    throw await audienceError(db, agent);
+  if (set.agentId && !canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) throw talkError(agent);
   const brainDeps = { db, ...(deps.ai?.gateway ? { gateway: deps.ai.gateway } : {}) };
   if (patch.brain !== undefined) {
     const nextBrain =
@@ -1952,6 +1973,10 @@ export async function updateRoutine(
     const prompt = patch.prompt.trim().slice(0, 10_000);
     if (!prompt) throw new ValidationError("Say what the agent should do", "routine.prompt_required");
     set.prompt = prompt;
+  }
+  // An ordinary target edit cannot silently remove the condition or redirect a confirmed reminder.
+  if (onceCancelIfOf(targetOf(current)) && patch.target !== undefined) {
+    throw new ValidationError("Cancel this reminder and confirm a new one to change its destination");
   }
   const target = patch.target ?? targetOf(current);
   if (patch.target !== undefined || set.agentId) {
@@ -2299,7 +2324,7 @@ export async function duplicateRoutine(
   if (targetOf(current).type === "widget") throw new ForbiddenError(WIDGET_ROUTINE_FIXED, "routine.widget_fixed");
   const agent = await getAgent(db, orgId, current.agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (!canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) throw await audienceError(db, agent);
+  if (!canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) throw talkError(agent);
   // Whoever copies it becomes its creator: they must be able to post where it reports.
   await checkTarget(db, orgId, agent.id, targetOf(current), actorId);
   const copiedBrain = current.brain
@@ -2820,6 +2845,23 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     return;
   }
 
+  // A one-off that cancels itself: what it waits on is read again now, from the conversation, never from the time it
+  // was set up; already answered, the slot passes and the task ends (`once_condition_met`).
+  const cancelIf = once && target.type === "conversation" ? onceCancelIfOf(target) : null;
+  if (
+    cancelIf &&
+    target.type === "conversation" &&
+    (await onceConditionMet(db, {
+      orgId: routine.orgId,
+      agentId: agent.id,
+      channelId: target.channelId,
+      recipient: target.recipient ?? null,
+      cancelIf,
+    }))
+  ) {
+    return skip("once_condition_met");
+  }
+
   // A one-off task that sends its words as they are (docs/adr/doug-0153-one-off-scheduled-tasks.md): no run, the
   // recipient checked again now.
   if (once && target.type === "conversation" && target.delivery === "send_exact") {
@@ -2889,6 +2931,27 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
       {
         db,
         judge: deps.context ? judgeOf(deps.context) : null,
+        googleCalendar: async (_db, orgId, _personId, from, to) => {
+          const reader =
+            deps.sectorCards?.calendar !== undefined
+              ? deps.sectorCards.calendar
+              : await calendarReader(deps.connectors ?? deps.sectorCards?.connectors, orgId, agent.id);
+          const events = reader ? await reader(new Date(from), new Date(to)) : [];
+          return {
+            connected: !!reader,
+            events: events.flatMap((e) =>
+              e.start
+                ? [
+                    {
+                      title: e.title,
+                      startAt: e.start.toISOString(),
+                      endAt: e.end?.toISOString(),
+                    },
+                  ]
+                : [],
+            ),
+          };
+        },
         mail: deps.keyWrappers
           ? {
               keyWrappers: deps.keyWrappers,
@@ -2904,7 +2967,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     // The right hand's cards (docs/adr/doug-0020-doug-sector-cards.md): the day's brief at the opening, else what
     // arrived and needs the person. In code, before the gate's verdict: a quiet slot still brings a lead that came in.
     const shown =
-      deps.sectorCards && isRightHand(agent)
+      deps.sectorCards && isRightHand(agent) && !("skip" in ronda && ronda.disabled)
         ? await deliverSectorCards(deps.sectorCards, {
             orgId: routine.orgId,
             agentId: agent.id,
@@ -2912,6 +2975,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
             channelId: deliverTo.channelId,
             opening: !("skip" in ronda) && ronda.opening,
             since: ronda.since,
+            sources: ronda.sources,
           })
         : [];
     if ("skip" in ronda) return skip(ronda.skip);
@@ -2940,7 +3004,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     deliverTo,
     ...(target.type === "artifact" ? { toDrive: true } : {}),
     access: routineAccessOf(routine.access),
-    report: routineReportOf(routine.report),
+    report: opening ? "always" : routineReportOf(routine.report),
     trigger: run.trigger,
     dueAt: run.at.toISOString(),
     ...(widget ? { widget } : {}),
@@ -2948,6 +3012,9 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     // The day's opening thinks with the agent's own AI, not the ronda's or routine's lighter model (ADR 9005 §4, doug-0085).
     ...(opening ? {} : ownBrain ? { brain: ownBrain } : rondaModel),
   };
+  if (routine.triggerType === "schedule" && !widget && !isRondaTarget(routine.target) && !run.event) {
+    brief.scriptKey = scriptKey(routine, brief);
+  }
   // The widget shows it is being redone (its last data stays on screen).
   if (widget) await widgetRunStarting(deps, routine.orgId, widget.widgetId);
   const started = await startRoutineRun(deps, {
@@ -3054,7 +3121,7 @@ export async function takeOverRoutine(
   await requireRoutineManager(db, actorId, orgId, current.agentId);
   const agent = await getAgent(db, orgId, current.agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (!canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) throw await audienceError(db, agent);
+  if (!canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) throw talkError(agent);
   const target = targetOf(current);
   if (
     (target.type === "channel" || target.type === "conversation") &&
@@ -3142,7 +3209,7 @@ export async function createReminder(
   const membership = await requirePermission(db, requesterId, orgId, "post");
   const agent = await getAgent(db, orgId, input.agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (!canTalkTo(agent, requesterId, speakerOf(membership))) throw await audienceError(db, agent);
+  if (!canTalkTo(agent, requesterId, speakerOf(membership))) throw talkError(agent);
   const message = input.message.trim().slice(0, 2000);
   if (!message) throw new ValidationError("Say what to remind", "reminder.text_required");
   if (input.forUserId && input.forUserId !== requesterId) {
@@ -3217,6 +3284,8 @@ export async function createOnceTask(
     text: string;
     recipient?: OnceRecipient | null;
     delivery: OnceDelivery;
+    /** Cancels itself when this person answers (or sends a file) before its time. */
+    cancelIf?: Omit<OnceCancelIf, "since"> | null;
   },
   now = new Date(),
 ): Promise<RoutineView> {
@@ -3224,7 +3293,7 @@ export async function createOnceTask(
   const membership = await requirePermission(db, requesterId, orgId, "post");
   const agent = await getAgent(db, orgId, input.agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
-  if (!canTalkTo(agent, requesterId, speakerOf(membership))) throw await audienceError(db, agent);
+  if (!canTalkTo(agent, requesterId, speakerOf(membership))) throw talkError(agent);
   const text = input.text.trim().slice(0, MAX_ONCE_TASK_TEXT);
   if (!text) throw new ValidationError("Say what to do or send", "once.text_required");
   if (Number.isNaN(input.at.getTime()) || input.at.getTime() <= now.getTime()) {
@@ -3247,11 +3316,15 @@ export async function createOnceTask(
   if (recipient?.kind === "whatsapp" && input.delivery === "send_exact") {
     throw new ValidationError("A WhatsApp message goes out through its approval", "once.whatsapp_needs_approval");
   }
+  if (input.cancelIf && !(await getMembership(db, input.cancelIf.userId, orgId))) {
+    throw new ValidationError("That person isn't in this workspace", "once.recipient_not_member");
+  }
   const target: RoutineTarget = {
     ...conversation,
     reminder: false,
     delivery: input.delivery,
     ...(recipient ? { recipient } : {}),
+    ...(input.cancelIf ? { cancelIf: { ...input.cancelIf, since: now.toISOString() } } : {}),
   };
   const name = input.title.trim().slice(0, 120) || routineNameOf(text) || "Task";
   const [row] = await db
@@ -3286,6 +3359,7 @@ export async function createOnceTask(
       via: "agent",
       delivery: input.delivery,
       ...(recipient ? { recipient: recipient.kind } : {}),
+      ...(input.cancelIf ? { cancelIf: input.cancelIf.waitFor } : {}),
     },
   });
   await publishListChanged(deps.pubsub, orgId, "routines");

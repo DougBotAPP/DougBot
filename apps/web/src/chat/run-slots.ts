@@ -1,7 +1,7 @@
 import { browserSteps, isQuiet, type LiveRun } from "@dougbot/client";
 import { waitsForWords } from "@dougbot/client/lib/activity";
 import { isMediaAfterReply } from "@dougbot/client/lib/media";
-import { makingImage } from "@dougbot/client/lib/work";
+import { makingMedia } from "@dougbot/client/lib/work";
 
 /**
  * One block per agent answer, from "pensando" to the final message, at the end of the conversation, where its message
@@ -142,5 +142,5 @@ export const rowShows = (r: LiveRun, now: number) =>
   !waitsForWords(r) ||
   Boolean(r.draft?.text.trim()) ||
   browserSteps(r.work).length > 0 ||
-  makingImage(r) ||
+  makingMedia(r) !== null ||
   isQuiet(r, now);

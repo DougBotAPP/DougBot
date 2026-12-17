@@ -50,12 +50,13 @@ import {
   setAgentAppearance,
   setAgentCoAuthor,
   setAgentComputerTarget,
+  setAgentsComputerTarget,
   setMyLocale,
   TASK_OFFLINE_GRACE_MS,
   type ToolContext,
   updateAgent,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 import { type FakeRunnerOptions, fakeRunner, pairMachine, RUNNER } from "./machine-fixtures";
 import { until } from "./stream-fixtures";
 
@@ -817,13 +818,15 @@ describe("machines and targets", () => {
     expect(machine?.agents.map((a) => a.handle)).toEqual(["dev", "qa"]);
   });
 
-  test("a private agent on a computer is named only to who lists it and to who paired that computer", async () => {
+  test("an agent on a computer is named only to who lists it and to who paired that computer", async () => {
     f = await setup();
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const carl = await addMember(f.db, f.org.id, "member", "carl");
     const box = await pair(bia.id, "Bia's laptop");
     await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, box.machineId);
-    await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, f.agent.id));
+    // Roles that neither talk to agents nor see them all list none.
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
+    await everyoneWithout(f.db, f.org.id, "view_all_agents");
     const named = async (userId: string) =>
       (await listMachines(f.db, userId, f.org.id))[0]?.agents.map((a) => a.handle);
     expect(await named(carl.id)).toEqual([]);
@@ -2528,4 +2531,69 @@ test("personal computer IPs are neither stored nor broadcast to workspace reader
     .set({ egress: { ip: "8.8.8.8", at: new Date().toISOString() } })
     .where(eq(schema.machines.id, paired.machineId));
   for (const actor of [f.owner, guest]) expect((await listMachines(f.db, actor.id, f.org.id))[0]?.egress).toBeNull();
+});
+
+test("bulk computer target assigns all eligible agents at once, skips the right hand, and enforces ownership", async () => {
+  f = await setup({ machines: true, rightHand: true });
+  const srv = await pair(f.owner.id, "Servidor");
+  const extra = await createAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    { name: "Rosa", handle: "rosa" },
+    { model: "claude-sonnet-5-5" },
+  );
+  const member = await addMember(f.db, f.org.id, "member", "Bia");
+  const biaAgent = await createAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    { name: "Mark", handle: "mark", ownerUserId: member.id },
+    { model: "claude-sonnet-5-5" },
+  );
+  const biaAgent2 = await createAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    { name: "Copy", handle: "copy", ownerUserId: member.id },
+    { model: "claude-sonnet-5-5" },
+  );
+  // Pre-assign one agent so we verify `updated` vs `unchanged`.
+  await setAgentComputerTarget(deps(), f.owner.id, f.org.id, f.agent.id, srv.machineId);
+
+  // Member can't assign agents to a machine they didn't pair.
+  await expect(
+    setAgentsComputerTarget(deps(), member.id, f.org.id, { machineId: srv.machineId }),
+  ).rejects.toMatchObject({ code: "machine.forbidden" });
+
+  // Owner assigns every eligible agent to Servidor in one operation; right hand is untouched.
+  const bulk = await setAgentsComputerTarget(deps(), f.owner.id, f.org.id, { machineId: srv.machineId });
+  expect(bulk.target).toMatchObject({ kind: "machine", machineId: srv.machineId, name: "Servidor" });
+  expect(bulk.unchanged).toEqual([f.agent.id]);
+  expect(bulk.updated.sort()).toEqual([extra.id, biaAgent.id, biaAgent2.id].sort());
+
+  // Right hand still has no computer.
+  const rightHands = await f.db
+    .select({ id: schema.agents.id, machineId: schema.agents.machineId })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, "right_hand")));
+  expect(rightHands).toHaveLength(1);
+  expect(rightHands[0]?.machineId).toBeNull();
+
+  // Audit rows for the moved agents are folded into one bulk operation.
+  const auditRows = await f.db
+    .select({ action: schema.auditLog.action, operationId: schema.auditLog.operationId })
+    .from(schema.auditLog)
+    .where(and(eq(schema.auditLog.orgId, f.org.id), eq(schema.auditLog.action, "agent.computer_target")));
+  const bulkOpIds = new Set(auditRows.filter((r) => r.operationId !== null).map((r) => r.operationId));
+  expect(bulkOpIds.size).toBe(1);
+  expect(auditRows.filter((r) => r.operationId !== null)).toHaveLength(3);
+
+  // Member who pairs their own computer can bulk-move only their own agents to it.
+  const biaMac = await pairMachine(deps(), member.id, f.org.id, { name: "Mac da Bia" });
+  const movedMine = await setAgentsComputerTarget(deps(), member.id, f.org.id, { machineId: biaMac.machineId });
+  expect(movedMine.updated.sort()).toEqual([biaAgent.id, biaAgent2.id].sort());
+  expect(await getAgentComputer(f.db, f.owner.id, f.org.id, extra.id)).toMatchObject({
+    target: { kind: "machine", machineId: srv.machineId },
+  });
 });

@@ -55,6 +55,8 @@ export interface ToolContext {
    * do is the run policy's (`run-policy.ts`), read from who is behind the run, never from this flag.
    */
   background?: boolean;
+  /** A server-initiated read must still resolve to this same read and proceed without asking. */
+  routineRead?: string;
   /**
    * The call runs because a person approved it (`executeApproved`): the computer runs its command even
    * when its command policy would hold it. Never set from a call's input.
@@ -137,6 +139,11 @@ export interface ToolDefinition {
   serviceIcon?: string;
   /** What a connection's tool names start with (`stripe_2`): a big connector's directory is named with it. */
   toolPrefix?: string;
+  /**
+   * The name several of the connection's tools would share (cut at 64, or once its signs became `_`), when `name` is
+   * one made to tell them apart: what an admin allowed or denied by it holds for each of them.
+   */
+  sharedName?: string;
   /** Needs a person's approval for every call. Merge, deploy and rollback do by their name too. */
   sensitive?: boolean;
   /**

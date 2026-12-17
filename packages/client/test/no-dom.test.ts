@@ -35,10 +35,9 @@ const FORBIDDEN: [RegExp, string][] = [
   [/\bimport\.meta\.env\b/, "import.meta.env (Vite)"],
   [/\b(HTMLElement|HTMLCanvasElement|HTMLInputElement|FileList|MutationObserver|IntersectionObserver)\b/, "DOM type"],
   [/from\s+["']react-dom(\/[^"']*)?["']/, "react-dom"],
-  // `@dougbot/ui/markdown`, `/agent-talk`, a rich answer's cards, `/clip`, `/plan-state`, `/mcp-apps` and
-  // `/message-file` are plain TypeScript the engine or both apps read too (held below).
+  // Only these plain TypeScript modules may be shared. Check their imports and browser globals below too.
   [
-    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|blocks\/pipeline|clip|plan-state|mcp-apps|message-file)["'])(\/[^"']*)?["']/,
+    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|answer\/origins|blocks\/pipeline|blocks\/spec|clip|plan-state|mcp-apps|message-file|search|voice-facts)["'])(\/[^"']*)?["']/,
     "@dougbot/ui",
   ],
   [/from\s+["']@tanstack\/react-router["']/, "@tanstack/react-router (web routing)"],
@@ -69,6 +68,15 @@ describe("@dougbot/client stays platform-neutral", () => {
     ["agent-talk.ts", ["./markdown", "./widgets/spec"]],
     ["widgets/spec.ts", []],
     ["answer/cards.ts", []],
+    ["answer/origins.ts", []],
+    ["search.ts", []],
+    ["voice-facts.ts", []],
+    ["blocks/spec.ts", ["./expr", "./creative-review", "./impact-review", "./pipeline"]],
+    ["blocks/expr.ts", []],
+    ["blocks/creative-review.ts", ["./expr", "./spec"]],
+    ["blocks/impact-review.ts", ["./expr", "./spec"]],
+    ["blocks/pipeline.ts", ["./card-sheet", "./spec"]],
+    ["blocks/card-sheet.ts", ["./spec"]],
     ["clip.ts", []],
     ["plan-state.ts", []],
     ["mcp-apps/index.ts", []],
@@ -76,7 +84,8 @@ describe("@dougbot/client stays platform-neutral", () => {
   ])("@dougbot/ui's %s, shared with it, holds to the same rules", (file, imports) => {
     const source = code(readFileSync(join(SRC, "..", "..", "ui", "src", file), "utf8"));
     expect(FORBIDDEN.filter(([re]) => re.test(source)).map(([, what]) => what)).toEqual([]);
-    expect([...source.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1])).toEqual(imports);
+    const dependencies = [...source.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]);
+    expect([...new Set(dependencies)]).toEqual(imports);
   });
 
   test("no .tsx: shared code builds elements without JSX", () => {

@@ -5,13 +5,28 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "reac
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { openLink } from "@/lib/open-link";
-import { Button, GroupedHeader, GroupedList, GroupedRow, Icon, Segmented, Sheet, Text, useTheme } from "@/ui";
+import {
+  Button,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  type HeaderAction,
+  type HeaderMenuItem,
+  Icon,
+  Segmented,
+  Sheet,
+  Text,
+  useTheme,
+} from "@/ui";
 import { router } from "@/ui/navigation";
+import { chooseAction } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
 import { PushedHeader, useSurface } from "../shared/parts";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { Decided, Decision } from "./Decision";
 import { DesignReview } from "./DesignReview";
+import { videoDownloadFileName } from "./design-logic";
+import { useReviewDownload } from "./download";
 import { notesOf, reviewOpen, versionFile } from "./logic";
 import { useReviewWords } from "./media";
 import { type Draft, NoteDraft } from "./NoteDraft";
@@ -64,7 +79,7 @@ function formatDuration(fromIso: string, toIso: string) {
 
 function Detail({ review }: { review: VideoReview }) {
   const w = useReviewWords();
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors: c } = useTheme();
   const api = useApi();
   const orgId = useOrgId();
@@ -94,6 +109,86 @@ function Detail({ review }: { review: VideoReview }) {
   const notes = notesOf(review.notes, version);
   const shownVersion = review.versions.find((v) => v.version === version);
   const header = [review.client, w.version(version), w.status[review.status]].filter(Boolean).join(" · ");
+  const dl = useReviewDownload();
+  const canDownloadVideo = review.status !== "archived" && Boolean(file);
+  const originalVideoUrl =
+    canDownloadVideo && file
+      ? (api.videoReviews?.videoUrl(orgId, review.id, version, { original: true }) ??
+        api.artifacts.fileUrl(orgId, file))
+      : "";
+  const videoTarget = {
+    url: originalVideoUrl,
+    cacheKey: `${review.id}-v${version}-video`,
+    fileName: videoDownloadFileName(review.title, version),
+    mime: "video/mp4",
+    mediaKind: "video" as const,
+  };
+  const menuChoices: HeaderMenuItem[] = originalVideoUrl
+    ? [
+        {
+          icon: "download",
+          sf: "square.and.arrow.down",
+          label: w.download,
+          onPress: () => void dl.download(videoTarget, "download"),
+        },
+        {
+          icon: "photos",
+          sf: "photo.on.rectangle",
+          label: t("mobile.files.savePhotos"),
+          onPress: () => void dl.saveToPhotos(videoTarget),
+        },
+        {
+          icon: "share",
+          sf: "square.and.arrow.up",
+          label: t("mobile.files.send"),
+          onPress: () => void dl.share(videoTarget),
+        },
+      ]
+    : [];
+  const headerActions: HeaderAction[] = originalVideoUrl
+    ? [
+        {
+          icon: "download",
+          sf: "square.and.arrow.down",
+          label: w.download,
+          disabled: dl.busy !== null,
+          onPress: () => void dl.download(videoTarget, "download"),
+        },
+        {
+          icon: "more",
+          sf: "ellipsis",
+          label: t("mobile.files.more"),
+          disabled: dl.busy !== null,
+          menu: menuChoices,
+          onPress: () => chooseAction(review.title, menuChoices, t("mobile.common.cancel")),
+        },
+      ]
+    : [];
+  const approvedDock = !open && version === review.version && review.status === "approved" && Boolean(originalVideoUrl);
+  const dockActions = approvedDock ? (
+    <View style={styles.row}>
+      <View style={styles.grow}>
+        <Button
+          variant="secondary"
+          wide
+          label={t("mobile.files.savePhotos")}
+          loading={dl.busy === "photos"}
+          disabled={dl.busy !== null}
+          onPress={() => void dl.saveToPhotos(videoTarget)}
+        />
+      </View>
+      <View style={styles.grow}>
+        <Button
+          variant="primary"
+          wide
+          label={w.download}
+          loading={dl.busy === "download"}
+          disabled={dl.busy !== null}
+          onPress={() => void dl.download(videoTarget, "download")}
+        />
+      </View>
+    </View>
+  ) : undefined;
   const parts = review.taskId
     ? (reviews.data ?? [])
         .filter((r) => r.taskId === review.taskId)
@@ -115,13 +210,13 @@ function Detail({ review }: { review: VideoReview }) {
 
   return (
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
-      <PushedHeader title={review.title} subtitle={header} solid={false} grouped />
+      <PushedHeader title={review.title} subtitle={header} solid={false} grouped actions={headerActions} />
       <KeyboardAwareScrollView
         ref={scroll as never}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         bottomOffset={24}
-        contentContainerStyle={[styles.content, { paddingBottom: 120 + insets.bottom }]}
+        contentContainerStyle={[styles.content, { paddingBottom: (approvedDock ? 168 : 120) + insets.bottom }]}
       >
         {parts.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.parts}>
@@ -181,17 +276,37 @@ function Detail({ review }: { review: VideoReview }) {
             onPoint={(p) => (open ? setDraft({ atMs: p.atMs, endMs: null, x: p.x, y: p.y }) : undefined)}
           />
         ) : null}
-        {shownVersion?.light ? (
-          <Button
-            variant={hd ? "primary" : "secondary"}
-            size="sm"
-            label={w.hd}
-            hint={hd ? w.hdOn : w.hdOff}
-            onPress={() => {
-              startAt.current = controls.current?.now() ?? 0;
-              setHd((on) => !on);
-            }}
-          />
+        {shownVersion?.light || (!approvedDock && originalVideoUrl) ? (
+          <View style={styles.row}>
+            {shownVersion?.light ? (
+              <View style={styles.grow}>
+                <Button
+                  variant={hd ? "primary" : "secondary"}
+                  size="sm"
+                  wide={!approvedDock && Boolean(originalVideoUrl)}
+                  label={w.hd}
+                  hint={hd ? w.hdOn : w.hdOff}
+                  onPress={() => {
+                    startAt.current = controls.current?.now() ?? 0;
+                    setHd((on) => !on);
+                  }}
+                />
+              </View>
+            ) : null}
+            {!approvedDock && originalVideoUrl ? (
+              <View style={styles.grow}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  wide={Boolean(shownVersion?.light)}
+                  label={w.download}
+                  loading={dl.busy === "download"}
+                  disabled={dl.busy !== null}
+                  onPress={() => void dl.download(videoTarget, "download")}
+                />
+              </View>
+            ) : null}
+          </View>
         ) : null}
         <SendNext review={review} />
         {shownVersion?.note ? (
@@ -326,7 +441,7 @@ function Detail({ review }: { review: VideoReview }) {
           />
         ) : null}
       </Sheet>
-      {open ? <Decision review={review} /> : <Decided review={review} version={version} />}
+      {open ? <Decision review={review} /> : <Decided review={review} version={version} actions={dockActions} />}
     </View>
   );
 }

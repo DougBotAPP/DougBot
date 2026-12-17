@@ -3,6 +3,7 @@ import { cutText } from "../format";
 import { oneLine } from "../mail/text";
 import { PASS_TOOL } from "../reply-policy";
 import type { JsonSchema } from "./json-schema";
+import { labelWords, toolWords, waysToSay } from "./tool-words";
 import type { ToolDefinition } from "./types";
 
 /**
@@ -61,9 +62,15 @@ export interface BlockedTool {
 
 /**
  * Read when `find_tools` runs. `ask`: the tool that asks a person for a permission, when this run may call it.
- * `connectors`: the connectors the agent could get, named when a search asks for one.
+ * `connectors`: the connectors the agent could get, named when a search asks for one. `notes`: why an app the search
+ * names has no tools, or not all of them, right now.
  */
-export type BlockedTools = () => Promise<{ tools: BlockedTool[]; ask: string | null; connectors?: MissingConnector[] }>;
+export type BlockedTools = () => Promise<{
+  tools: BlockedTool[];
+  ask: string | null;
+  connectors?: MissingConnector[];
+  notes?: string[];
+}>;
 
 const sizeOf = (t: ToolDefinition) => t.name.length + t.description.length + JSON.stringify(t.inputSchema).length;
 
@@ -102,7 +109,44 @@ function directoryCall(input: Record<string, unknown>): { named: string; args: u
 
 /** What a harness puts before our MCP tools' names (Claude Code's `mcp__agentes__find_tools`). */
 export const HARNESS_PREFIX = /^mcp__agentes__/;
-const bareName = (name: string) => name.trim().replace(HARNESS_PREFIX, "");
+export const bareName = (name: string) => name.trim().replace(HARNESS_PREFIX, "");
+
+/** A name with nothing of how it is written: `get-sentEmail` and `get_sent_email` are one. */
+const spelledAs = (name: string) =>
+  name
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_");
+
+/** The one tool whose name is `name` written another way (a hyphen, capitals); undefined when none or several. */
+function sameName<T extends { name: string }>(tools: Iterable<T>, name: string): T | undefined {
+  const asked = spelledAs(name);
+  const same = [...tools].filter((t) => spelledAs(t.name) === asked);
+  return same.length === 1 ? same[0] : undefined;
+}
+
+/**
+ * The tool a name means, to read it (never to run it): exact, written another way, or without its app's prefix when
+ * only one tool ends so.
+ */
+export function closestTool<T extends { name: string }>(tools: readonly T[], name: string): T | undefined {
+  const n = bareName(name);
+  const found = tools.find((t) => t.name === n) ?? sameName(tools, n);
+  if (found || !n) return found;
+  const ending = `_${spelledAs(n)}`;
+  const ends = tools.filter((t) => spelledAs(t.name).endsWith(ending));
+  return ends.length === 1 ? ends[0] : undefined;
+}
+
+/** A list with each directory's real tools in its place, once each: what a CLI session's catalog holds. */
+export function withoutDirectories<T extends object>(tools: readonly T[]): T[] {
+  const out = new Map<string, T>();
+  for (const t of tools) {
+    const role = roles.get(t as unknown as ToolDefinition);
+    for (const real of role ? (role.tools as unknown as T[]) : [t]) out.set((real as { name: string }).name, real);
+  }
+  return [...out.values()];
+}
 
 /** The names a directory's `use_tool` may mean by `name`: as written, after its connector's prefix, after the one before. */
 function spellings(role: DirectoryRole, name: string) {
@@ -158,8 +202,18 @@ function nearNames(name: string, names: Iterable<string>) {
 }
 
 /**
+ * Whether two names say the same tool of two accounts: they differ only by the number an app's second account takes
+ * in its prefix (`instagram_3_get_posts`, `instagram_get_posts`).
+ */
+function otherAccount(a: string, b: string) {
+  const bare = (name: string) => name.replace(/_\d+(?=_)/, "");
+  return a !== b && bare(a) === bare(b);
+}
+
+/**
  * Nothing runs by that name: what the agent can call instead. `within`: the directory whose `use_tool` named it.
- * A close name is given exactly (and the directory that runs it, when it isn't listed); else where to search.
+ * A close name is given exactly (and the directory that runs it, when it isn't listed); else where to search. The same
+ * tool of another account is never given as the name meant: it would read, or post, as somebody else.
  */
 function unknownTool(
   name: string,
@@ -168,7 +222,11 @@ function unknownTool(
   within: DirectoryRole | null,
 ) {
   const head = within ? `No ${within.label} tool named "${name}".` : `Unknown tool ${name}`;
-  const near = nearNames(name, [...all.keys(), ...shown.filter((t) => roles.has(t)).map((t) => t.name)]);
+  const names = [...all.keys(), ...shown.filter((t) => roles.has(t)).map((t) => t.name)];
+  const near = nearNames(
+    name,
+    names.filter((n) => !otherAccount(n, name)),
+  );
   const via = (exact: string) => {
     if (shown.some((t) => t.name === exact)) return "";
     const runs = shown.find((t) => roles.get(t)?.kind === "use" && roles.get(t)?.tools.some((r) => r.name === exact));
@@ -177,6 +235,10 @@ function unknownTool(
   const end = within ? "" : ".";
   if (near.length === 1) return `${head}${end} The exact name is ${near[0]}${via(near[0] as string)}.`;
   if (near.length > 1) return `${head}${end} Exact names close to it: ${near.join(", ")}.`;
+  const others = names.filter((n) => otherAccount(n, name)).sort();
+  if (others.length > 0) {
+    return `${head}${end} ${others.join(", ")} ${others.length === 1 ? "is the same tool of another account" : "are the same tool of other accounts"}: never use it in this one's place unless that account is the one asked for.`;
+  }
   return within
     ? `${head} Find the exact name with ${within.prefix ? directoryName(within.prefix, "find") : ON_DEMAND_FIND}.`
     : head;
@@ -201,6 +263,8 @@ export function resolveCall<C extends { name: string; input: Record<string, unkn
   let within: DirectoryRole | null = null;
   for (let hop = 0; hop <= 3; hop++) {
     if (all.has(current.name)) return { call: current };
+    const rewritten = sameName(all.values(), current.name);
+    if (rewritten) return { call: { ...current, name: rewritten.name } };
     const listed = listedTool(shown, current.name);
     const role = directoryRole(listed);
     if (!listed || !role) break;
@@ -383,6 +447,8 @@ export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"
   if (tool.name && MARKETPLACE_TOOLS.has(tool.name) && !tool.connectionId) return MARKETPLACE_GROUP;
   if (tool.name && CRM_TOOLS.has(tool.name) && !tool.connectionId) return CRM_GROUP;
   if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return LIVE_FILES_GROUP;
+  if (tool.name && STRATEGY_TOOLS.has(tool.name) && !tool.connectionId) return STRATEGY_GROUP;
+  if (tool.name && LOCAL_APPS_TOOLS.has(tool.name) && !tool.connectionId) return LOCAL_APPS_GROUP;
   if (tool.name && DRIVE_TOOLS_BY_NAME.has(tool.name) && !tool.connectionId) return "drive";
   const prefix = tool.scope.split(":")[0] ?? "";
   return prefix.startsWith("custom") ? `custom:${tool.connectionId ?? prefix}` : prefix;
@@ -416,6 +482,8 @@ const CORE_TOOLS: ReadonlySet<string> = new Set([
   "person_browser_devtools",
   "person_browser_do",
   "person_browser_hand_over",
+  // Interactive web apps: create_app is offered up front when LOCAL_APPS is enabled; editing/data tools load on demand.
+  "create_app",
 ]);
 
 /**
@@ -519,6 +587,24 @@ export const LIVE_FILE_TOOLS: ReadonlySet<string> = new Set([
 ]);
 export const LIVE_FILES_GROUP = "files";
 
+/** Interactive web apps (`local-apps/tools.ts`): built in when `LOCAL_APPS` is on; editing/data tools load on demand. */
+export const LOCAL_APPS_TOOLS: ReadonlySet<string> = new Set([
+  "create_app",
+  "write_app",
+  "edit_app",
+  "read_app",
+  "query_app_data",
+  "write_app_data",
+]);
+export const LOCAL_APPS_GROUP = "apps";
+
+/**
+ * A client's strategy (docs/adr/doug-0173-strategy-in-force.md): named in every run (`persistenceLine`) and loaded when
+ * the message is about one (`aboutStrategy`), so a greeting doesn't carry their schemas.
+ */
+export const STRATEGY_TOOLS: ReadonlySet<string> = new Set(["set_strategy", "show_strategy"]);
+export const STRATEGY_GROUP = "strategy";
+
 /**
  * Built-in tools with no scope that go with the Drive's group, loaded when a run works on files: `request_signature`
  * (docs/adr/doug-0171-draw-to-sign.md), whose definition up front in every run would outweigh the DM's size ceiling.
@@ -539,11 +625,13 @@ export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
 /** How a group is named for the model and the judge ("Browser", "GitHub", a connector's label). */
 const GROUP_LABELS: Record<string, string> = {
   [RARE_GROUP]:
-    "More of the conversation (reading a channel or a message by its link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping delegated work, your usage, instruction changes, your own settings, the agents' line on commits, feedback on this app)",
+    "More of the conversation (reading a channel or message by link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping delegated work, your usage, instruction changes, your own settings, commit credit, feedback on this app)",
   drive: "Files (Drive)",
   [DASHBOARD_GROUP]: "Dashboards and widgets (numbers and charts kept up to date, boards to share)",
   [LIVE_FILES_GROUP]: "Live spreadsheets, slides, canvases and documents, and pictures in them",
+  [LOCAL_APPS_GROUP]: "Interactive web apps (create, edit, inspect and query app collections)",
   issues: "Issues",
+  [STRATEGY_GROUP]: "Client strategies",
   [KANBAN_GROUP]: "Boards (quadros: strategic schedules, CRM pipelines and action boards as lists of cards)",
   [MARKETPLACE_GROUP]: "Marketplace (publish bot or skill)",
   [CRM_GROUP]: "CRM (contacts, companies, and linking WhatsApp chats to contacts)",
@@ -600,8 +688,8 @@ export const listsEveryTool = (ctx: { loadedGroups?: readonly string[] | null })
 /**
  * The directory of a run's tools not loaded yet: `find_tools` searches them
  * (BM25, no model call) and `use_tool` runs one by its name, through the
- * gateway like any direct call. Its description names every group, so the
- * model knows what it can reach. The search ranks the run's `loaded` tools
+ * gateway like any direct call. describeCapabilities lists the groups and
+ * counts once in the system prompt. The search ranks the run's `loaded` tools
  * too: a model that searches for a tool it already has is told to call it,
  * never ahead of a better match. And the `blocked` ones: a missing permission
  * then reads as one, not as a missing capability.
@@ -615,7 +703,6 @@ function onDemandTools(
   every?: string[],
 ): ToolDefinition[] {
   const groups = deferrableGroups(tools);
-  const areas = groups.map((g) => `${g.label} (${g.tools.length})`);
   const label = "other";
   // Its search lists a person's own connection's tools (only ever in that person's runs): its call is theirs to read.
   const personal = [...tools, ...loaded].find((t) => t.ownerUserId)?.ownerUserId;
@@ -623,7 +710,7 @@ function onDemandTools(
     name: ON_DEMAND_FIND,
     description: every
       ? `Search all your tools${every.length ? ` (the conversation's and ${every.join(", ")})` : ""} by what you need to do; returns the best matches with their exact names, what each needs (input) and whether it asks a person's approval. Call one directly, or with \`${ON_DEMAND_USE}\`. It also tells which tools you aren't allowed to use yet and how to ask for them. Search before saying you can't do something.`
-      : `More tools you have, loaded when you need them: ${areas.join(", ")}. Find them by what you need to do; returns the best matches with their exact names, what each needs (input) and whether it asks a person's approval. Then call one with \`${ON_DEMAND_USE}\`. It also tells which tools you aren't allowed to use yet and how to ask for them. Search before saying you can't do something.`,
+      : `Search on-demand and loaded tools by task before saying you can't do something. Returns names, inputs, approval requirements and how to request missing permissions. Run a match with \`${ON_DEMAND_USE}\`.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -690,17 +777,6 @@ function onDemandTools(
   return [find, use];
 }
 
-const words = (s: string) =>
-  s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .split(/[^a-z0-9]+/)
-    .filter((w) => w.length > 1);
-
-/** A singular-ish stem, so "ads" finds "ad" and "campaigns" finds "campaign". */
-const stem = (w: string) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
-
 /** What the search reads in a tool: its name (twice: it matters most), description and input's names and descriptions. */
 function docOf(t: ToolDefinition, prefix: string) {
   const name = t.name.startsWith(`${prefix}_`) ? t.name.slice(prefix.length + 1) : t.name;
@@ -708,27 +784,38 @@ function docOf(t: ToolDefinition, prefix: string) {
   const input = Object.entries(props)
     .map(([k, v]) => `${k} ${v?.description ?? ""}`)
     .join(" ");
-  return [...words(name), ...words(name), ...words(t.description), ...words(input)].map(stem);
+  const said = toolWords(name);
+  return [...Array.from({ length: 3 }, () => said).flat(), ...toolWords(t.description), ...toolWords(input)];
 }
 
 /** BM25 ranking of the connector's tools for a query (best first, only tools that match). */
 export function rankTools(tools: ToolDefinition[], prefix: string, query: string): ToolDefinition[] {
-  const terms = [...new Set(words(query).map(stem))];
+  const terms = [...new Set(toolWords(query))];
   if (terms.length === 0) return [];
   const docs = tools.map((t) => docOf(t, prefix));
   const avg = docs.reduce((n, d) => n + d.length, 0) / Math.max(docs.length, 1);
-  const df = new Map<string, number>();
-  for (const d of docs) for (const w of new Set(d)) df.set(w, (df.get(w) ?? 0) + 1);
+  const vocabulary = new Set(docs.flat());
   const k1 = 1.2;
   const b = 0.75;
+  const rarity = (w: string) => {
+    const n = docs.filter((d) => d.includes(w)).length;
+    return Math.log(1 + (docs.length - n + 0.5) / (n + 0.5));
+  };
+  // Each term with the words it may be in a tool's other language, the best one counting: never for more than the term
+  // itself where the tools have it.
+  const asked = terms.map((term) => {
+    const own = vocabulary.has(term) ? rarity(term) : Number.POSITIVE_INFINITY;
+    return waysToSay(term, vocabulary).map(({ w, share }) => ({ w, worth: share * Math.min(rarity(w), own) }));
+  });
   const scored = docs.map((d, i) => {
     let score = 0;
-    for (const term of terms) {
-      const tf = d.filter((w) => w === term).length;
-      if (tf === 0) continue;
-      const n = df.get(term) ?? 0;
-      const idf = Math.log(1 + (docs.length - n + 0.5) / (n + 0.5));
-      score += (idf * tf * (k1 + 1)) / (tf + k1 * (1 - b + (b * d.length) / avg));
+    for (const ways of asked) {
+      score += Math.max(
+        ...ways.map(({ w, worth }) => {
+          const tf = d.filter((x) => x === w).length;
+          return tf === 0 ? 0 : (worth * (tf * (k1 + 1))) / (tf + k1 * (1 - b + (b * d.length) / avg));
+        }),
+      );
     }
     return { tool: tools[i] as ToolDefinition, score };
   });
@@ -758,13 +845,18 @@ export const HOW_TO_GET: Record<MissingConnector["state"], (label: string) => st
     "Connected in this workspace but needs reconnecting: an admin clicks Reconnect on its row in Settings › Connected apps (in Portuguese, Configurações › Apps conectados › Reconectar).",
 };
 
-/** The connectors the agent lacks that the query names (every word of a label or of an id), with how to get each. */
-function connectorsToGet(query: string, connectors: MissingConnector[] = []) {
-  const terms = new Set(words(query).map(stem));
-  const isNamed = (name: string) => {
-    const named = words(name).map(stem);
+/** Whether a query names an app: every word of one of its names is there. */
+export function queryNames(query: string): (name: string) => boolean {
+  const terms = new Set(labelWords(query));
+  return (name) => {
+    const named = labelWords(name);
     return named.length > 0 && named.every((w) => terms.has(w));
   };
+}
+
+/** The connectors the agent lacks that the query names (every word of a label or of an id), with how to get each. */
+function connectorsToGet(query: string, connectors: MissingConnector[] = []) {
+  const isNamed = queryNames(query);
   const lines = connectors
     .filter((c) => c.names.some(isNamed))
     .map((c) => `- ${c.label}: ${c.description} ${HOW_TO_GET[c.state](c.label)}`);
@@ -800,6 +892,7 @@ function findTools(
   const matches = ranked.filter((t) => !blockedOf.has(t)).slice(0, limit);
   const notAllowed = ranked.slice(0, limit).flatMap((t) => blockedOf.get(t) ?? []);
   const toGet = connectorsToGet(query, blocked.connectors);
+  const notes = blocked.notes ?? [];
   // No dedicated tool, or only weak matches (the best one has under half the query's words): the general means.
   const weak = !matches[0] || coverage(matches[0], prefix, query) < 0.5;
   const general =
@@ -807,7 +900,14 @@ function findTools(
       ? `General means you have for "${query}", whatever the words:\n${means.map((m) => `- ${m}`).join("\n")}`
       : "";
   if (matches.length === 0 && notAllowed.length === 0) {
-    return `No ${label} tool matches "${query}". Try other words (${areas.slice(0, 12).join(", ")}).${general ? `\n\n${general}` : ""}${toGet ? `\n\n${toGet}` : ""}`;
+    return `No ${label} tool matches "${query}". Try other words (${areas.slice(0, 12).join(", ")}).${[
+      ...notes,
+      general,
+      toGet,
+    ]
+      .filter(Boolean)
+      .map((part) => `\n\n${part}`)
+      .join("")}`;
   }
   const listed = new Set(loaded);
   const lead = matches.findIndex((t) => !listed.has(t));
@@ -832,6 +932,15 @@ function findTools(
     );
     parts.push(`${label} tools for "${query}" (call one with ${useName}):\n${lines.join("\n")}`);
   }
+  parts.push(...notAllowedParts(notAllowed, blocked.ask), ...notes);
+  if (general) parts.push(general);
+  if (toGet) parts.push(toGet);
+  return parts.join("\n\n");
+}
+
+/** What a search says of the tools it found that the agent may not use yet, and who changes that. */
+function notAllowedParts(notAllowed: BlockedTool[], ask: string | null): string[] {
+  const parts: string[] = [];
   // What it does in one sentence, never its input: nothing here is a way to call it.
   const named = (t: ToolDefinition) => `- ${t.name}: ${oneLine(t.description.split(/(?<=[.!?])\s/)[0] ?? "", 200)}`;
   const byPermission = new Map<string, string[]>();
@@ -841,8 +950,8 @@ function findTools(
     byPermission.set(head, [...(byPermission.get(head) ?? []), `  ${named(tool)}`]);
   }
   if (byPermission.size > 0) {
-    const how = blocked.ask
-      ? `ask a person with ${blocked.ask} (the permission as written here, and why), if the request needs it.`
+    const how = ask
+      ? `ask a person with ${ask} (the permission as written here, and why), if the request needs it.`
       : "a person can turn these on for you; you can't ask for them from here.";
     const lines = [...byPermission].flatMap(([head, entries]) => [head, ...entries]);
     parts.push(`Not allowed for you yet: ${how}\n${lines.join("\n")}`);
@@ -857,17 +966,37 @@ function findTools(
       `Beyond your access to their connector; only an admin can change it, on your page in Tools and access (in Portuguese, Ferramentas e acesso):\n${beyond.join("\n")}`,
     );
   }
-  if (general) parts.push(general);
-  if (toGet) parts.push(toGet);
-  return parts.join("\n\n");
+  return parts;
+}
+
+/**
+ * What the agent lacks for a query, as `find_tools` says it: the tools it may not use among the `limit` best
+ * matches, and the apps it names that the agent has nothing of.
+ */
+export function searchGaps(
+  query: string,
+  usable: ToolDefinition[],
+  blocked: Awaited<ReturnType<BlockedTools>>,
+  limit = FIND_DEFAULT,
+): string[] {
+  const blockedOf = new Map(blocked.tools.map((b) => [b.tool, b]));
+  const ranked = rankTools([...usable, ...blockedOf.keys()], "", query).slice(0, limit);
+  const toGet = connectorsToGet(query, blocked.connectors);
+  return [
+    ...notAllowedParts(
+      ranked.flatMap((t) => blockedOf.get(t) ?? []),
+      blocked.ask,
+    ),
+    ...(toGet ? [toGet] : []),
+  ];
 }
 
 /** How many of the query's words a tool's text has, as a share (0 to 1). */
 function coverage(tool: ToolDefinition, prefix: string, query: string) {
-  const terms = [...new Set(words(query).map(stem))];
+  const terms = [...new Set(toolWords(query))];
   if (terms.length === 0) return 0;
   const doc = new Set(docOf(tool, prefix));
-  return terms.filter((t) => doc.has(t)).length / terms.length;
+  return terms.filter((t) => waysToSay(t, doc).some(({ w }) => doc.has(w))).length / terms.length;
 }
 
 /**
@@ -913,6 +1042,8 @@ export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], 
     out.push("the web: `web_search` to search it, `web_fetch` to read any public page");
   if (names.has("place_search"))
     out.push("places: `place_search` for shops, restaurants and the like in an area, with ratings, photos and a map");
+  if (names.has("people_search"))
+    out.push("companies and people: `people_search` for leads, who owns a company and how to reach it");
   if (names.has("browser_open") || names.has("browser_do"))
     out.push(
       "your browser (`browser_*`): any website or web app, search engines included, used as a person would, signed in to their account with their help (a service with no connector but a web version)",

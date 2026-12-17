@@ -1,4 +1,10 @@
-import { DEFAULT_VOICE_OUT, isVoiceOutId, VOICE_OUT_MAX_CHARS, WhatsAppGatewayError } from "@dougbot/adapters";
+import {
+  DEFAULT_VOICE_OUT,
+  DEFAULT_VOICE_OUT_FEMALE,
+  isVoiceOutId,
+  VOICE_OUT_MAX_CHARS,
+  WhatsAppGatewayError,
+} from "@dougbot/adapters";
 import {
   clearWhatsAppBrain,
   createKanbanCardFromWhatsAppChat,
@@ -14,6 +20,8 @@ import {
   getWhatsAppBrain,
   getWhatsAppChatDetails,
   getWhatsAppGroupConfig,
+  handoffWhatsAppChat,
+  listWhatsAppAccountFiles,
   listWhatsAppAccountShares,
   listWhatsAppAccounts,
   listWhatsAppChatMedia,
@@ -22,6 +30,7 @@ import {
   listWhatsAppQuickReplies,
   listWhatsAppStickers,
   makeWhatsAppLinkCode,
+  mayUseVoice,
   pauseWhatsAppChatAgent,
   reactToWhatsAppMessage,
   readWhatsAppChat,
@@ -33,6 +42,7 @@ import {
   retryWhatsAppMessage,
   sendWhatsAppDriveFile,
   sendWhatsAppFile,
+  sendWhatsAppMessageFile,
   sendWhatsAppPix,
   sendWhatsAppSticker,
   sendWhatsAppSuggestion,
@@ -51,6 +61,7 @@ import {
   updateWhatsAppAccount,
   updateWhatsAppChatMeta,
   updateWhatsAppQuickReply,
+  voicesFor,
   WHATSAPP_AGENT_MODES,
   WHATSAPP_AGENT_STYLE_BOUNDS,
   WHATSAPP_BRAIN_KINDS,
@@ -64,6 +75,7 @@ import {
   WHATSAPP_INSTRUCTIONS_MAX,
   WHATSAPP_LABEL_MAX,
   WHATSAPP_MEDIA_TABS,
+  WHATSAPP_MENTIONS_MAX,
   WHATSAPP_PAGE_MAX,
   WHATSAPP_QUICK_REPLY_MAX,
   WHATSAPP_SEND_FILE_MAX_BYTES,
@@ -152,7 +164,25 @@ const SendFileFields = z.object({
   voice: z.enum(["true", "false"]).optional(),
   as: z.enum(["auto", "document"]).optional(),
   replyToId: z.uuid().optional(),
+  mentions: z.string().max(8000).optional(),
 });
+
+function parseMentionsField(raw: string | undefined): string[] | undefined {
+  if (!raw?.trim()) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) return parsed.filter((v): v is string => typeof v === "string");
+    } catch {
+      return undefined;
+    }
+  }
+  return trimmed
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
 
 const STYLE = WHATSAPP_AGENT_STYLE_BOUNDS;
 const AgentStyle = z
@@ -294,6 +324,7 @@ const Account = z
     kanbanBoardId: z.string().nullable().openapi({ description: "The board its conversations become cards on." }),
     unreadCount: z.number().int().openapi({ description: "Unread messages; 0 for someone not on its list." }),
     needsPersonCount: z.number().int().openapi({ description: "Conversations waiting for a person." }),
+    ignoredCount: z.number().int(),
     suggestionsCount: z.number().int().openapi({ description: "Conversations with a pending reply suggestion." }),
     mine: z.boolean().openapi({ description: "The asker is on its list." }),
     manage: z.boolean().openapi({ description: "The asker may change or remove it." }),
@@ -311,6 +342,7 @@ const Chat = z
     phone: z.string().nullable().openapi({ description: "The other person's digits; null for a group." }),
     name: z.string().openapi({ description: "As WhatsApp tells it (outside text); empty until it does." }),
     group: z.boolean(),
+    ignored: z.boolean(),
     lastAt: z.string().nullable(),
     lastText: z.string().openapi({ description: "The latest message's words (outside text); empty for a file." }),
     lastKind: z.string(),
@@ -408,6 +440,16 @@ const Message = z
     reactions: z
       .array(z.object({ emoji: z.string(), count: z.number().int(), mine: z.boolean() }))
       .openapi({ description: "Each emoji once, the most given first; `mine`: the number gave it." }),
+    mentions: z
+      .array(
+        z.object({
+          jid: z.string(),
+          phone: z.string().nullable(),
+          name: z.string(),
+          isMe: z.boolean(),
+        }),
+      )
+      .openapi({ description: "People mentioned with @ in this message, resolved with their known names." }),
     size: z
       .object({ width: z.number(), height: z.number() })
       .nullable()
@@ -640,6 +682,7 @@ export function whatsappRoutes(deps: AppDeps) {
             phone: z.string().max(32).optional(),
             text: z.string().min(1).max(WHATSAPP_TEXT_MAX),
             replyToId: z.uuid().nullable().optional(),
+            mentions: z.array(z.string().max(120)).max(WHATSAPP_MENTIONS_MAX).optional(),
             keepFailed: z.boolean().optional().openapi({
               description:
                 "With `chatId`: a text that doesn't leave is kept in the conversation as `failed` (`…/retry` sends it again) instead of a 502.",
@@ -751,6 +794,7 @@ export function whatsappRoutes(deps: AppDeps) {
                   voice: { type: "string" as const, enum: ["true", "false"] },
                   as: { type: "string" as const, enum: ["auto", "document"] },
                   replyToId: { type: "string" as const, format: "uuid" },
+                  mentions: { type: "string" as const, description: "JSON array or comma-separated WhatsApp JIDs." },
                 },
               },
             },
@@ -807,6 +851,7 @@ export function whatsappRoutes(deps: AppDeps) {
             voice: form.voice === "true",
             document: form.as === "document",
             replyToId: form.replyToId ?? null,
+            mentions: parseMentionsField(form.mentions),
           }),
         );
         return sent.refused ?? c.json(sent.value, 201);
@@ -1111,14 +1156,25 @@ export function whatsappRoutes(deps: AppDeps) {
       security,
       summary: "The voices a number's agent may speak in (whoever manages connectors)",
       description:
-        "`on`: the server has a voice (ElevenLabs). `default`: the one used until a number picks another. 502 when the provider doesn't answer.",
+        "`on`: the server has a voice (ElevenLabs). `default`: the one used until a number picks another, `defaultFemale` in its place for an agent with a feminine name. Voices come recommended first, then the account's own, then the rest (`group`). 502 when the provider doesn't answer.",
       request: { params: OrgParams },
       responses: {
         200: json(
           z.object({
             on: z.boolean(),
             default: z.string(),
-            voices: z.array(z.object({ id: z.string(), name: z.string(), labels: z.array(z.string()) })),
+            defaultFemale: z.string(),
+            voices: z.array(
+              z.object({
+                id: z.string(),
+                name: z.string(),
+                labels: z.array(z.string()),
+                group: z.enum(["recommended", "own", "other"]),
+                gender: z.enum(["male", "female"]).optional(),
+                language: z.string().optional(),
+                tone: z.enum(["natural", "calm", "clear", "lively", "confident"]).optional(),
+              }),
+            ),
           }),
         ),
         ...gatewayDown,
@@ -1130,9 +1186,15 @@ export function whatsappRoutes(deps: AppDeps) {
       await requirePermission(wa.db, c.get("user").id, orgId, "manage_connectors");
       // A voice paid by the workspace's Doug Wallet is on only while it can pay (docs/adr/doug-0135-doug-wallet.md §8.6).
       const spoken = wa.voiceOut && (!wa.voiceOut.availableFor || (await wa.voiceOut.availableFor(orgId)));
-      if (!wa.voiceOut || !spoken) return c.json({ on: false, default: DEFAULT_VOICE_OUT, voices: [] }, 200);
+      const none = { on: false, default: DEFAULT_VOICE_OUT, defaultFemale: DEFAULT_VOICE_OUT_FEMALE, voices: [] };
+      if (!wa.voiceOut || !spoken) return c.json(none, 200);
       try {
-        return c.json({ on: true, default: DEFAULT_VOICE_OUT, voices: await wa.voiceOut.voices() }, 200);
+        const [voices, male, female] = await Promise.all([
+          voicesFor(wa, orgId),
+          wa.voiceOut.defaultVoice("male"),
+          wa.voiceOut.defaultVoice("female"),
+        ]);
+        return c.json({ on: true, default: male, defaultFemale: female, voices }, 200);
       } catch (error) {
         deps.log?.warn("Voice list failed", { error: String(error) });
         return apiError(c, 502, "whatsapp.voice_unavailable", "The voice provider isn't answering right now");
@@ -1148,7 +1210,8 @@ export function whatsappRoutes(deps: AppDeps) {
       return apiError(c, 400, "invalid_request", "Not a voice");
     }
     await requirePermission(wa.db, c.get("user").id, orgId, "manage_connectors");
-    const sample = await wa.voiceOut?.preview(voiceId).catch(() => null);
+    const allowed = wa.voiceOut && (await mayUseVoice(wa, orgId, voiceId));
+    const sample = allowed ? await wa.voiceOut?.preview(voiceId, orgId).catch(() => null) : null;
     if (!sample) return apiError(c, 404, "not_found", "This voice has no sample");
     return new Response(sample.bytes, {
       headers: {
@@ -1277,6 +1340,7 @@ export function whatsappRoutes(deps: AppDeps) {
                 jid: z.string(),
                 lid: z.string().nullable(),
                 phone: z.string().nullable(),
+                name: z.string(),
                 isAdmin: z.boolean(),
                 isSuperAdmin: z.boolean(),
                 member: z.object({ userId: z.string(), name: z.string() }).nullable(),
@@ -1546,6 +1610,10 @@ export function whatsappRoutes(deps: AppDeps) {
         params: ChatParams,
         body: body(
           z.object({
+            ignored: z.boolean().optional().openapi({
+              description:
+                "Keep this chat in the ignored list for everyone on the number, without unread counts or automatic replies.",
+            }),
             tags: z.array(z.string().max(200)).max(100).optional(),
             notes: z.string().max(40_000).optional(),
             checklist: z
@@ -1655,6 +1723,7 @@ export function whatsappRoutes(deps: AppDeps) {
             kind: z.enum(["reply", "followup"]),
             direction: z.string().max(1000).optional(),
             save: z.boolean().optional(),
+            agentId: z.uuid().optional(),
           }),
         ),
       },
@@ -1858,7 +1927,14 @@ export function whatsappRoutes(deps: AppDeps) {
       description: "As WhatsApp shows its type; a written document or a table goes as its PDF.",
       request: {
         params: ChatParams,
-        body: body(z.object({ artifactId: z.uuid(), caption: z.string().max(1000).optional() })),
+        body: body(
+          z.object({
+            artifactId: z.uuid(),
+            caption: z.string().max(1000).optional(),
+            replyToId: z.uuid().nullable().optional(),
+            mentions: z.array(z.string().max(120)).max(WHATSAPP_MENTIONS_MAX).optional(),
+          }),
+        ),
       },
       responses: {
         201: json(
@@ -1884,6 +1960,125 @@ export function whatsappRoutes(deps: AppDeps) {
         sendWhatsAppDriveFile(wa, user.id, orgId, accountId, { ...c.req.valid("json"), chatId }),
       );
       return sent.refused ?? c.json(sent.value, 201);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/files",
+      tags,
+      security,
+      summary: "Recent file attachments across this number's conversations (the number's people)",
+      request: {
+        params: AccountParams,
+        query: z.object({
+          q: z.string().max(200).optional(),
+          limit: z.coerce.number().int().min(1).max(WHATSAPP_PAGE_MAX).optional(),
+        }),
+      },
+      responses: {
+        200: json(
+          z.object({
+            items: z.array(
+              z.object({
+                messageId: z.string(),
+                chatId: z.string(),
+                chatName: z.string(),
+                kind: z.enum(["image", "video", "audio", "document"]),
+                fileName: z.string().nullable(),
+                mimeType: z.string(),
+                caption: z.string(),
+                at: z.string(),
+              }),
+            ),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, accountId } = c.req.valid("param");
+      const { q, limit } = c.req.valid("query");
+      return c.json(await listWhatsAppAccountFiles(wa, c.get("user").id, orgId, accountId, { q, limit }), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/message-file",
+      tags,
+      security,
+      summary: "Re-send an attachment from another WhatsApp message on this number (the number's people)",
+      request: {
+        params: ChatParams,
+        body: body(
+          z.object({
+            sourceMessageId: z.uuid(),
+            caption: z.string().max(WHATSAPP_TEXT_MAX).optional(),
+            replyToId: z.uuid().nullable().optional(),
+            mentions: z.array(z.string().max(120)).max(WHATSAPP_MENTIONS_MAX).optional(),
+          }),
+        ),
+      },
+      responses: {
+        201: json(
+          z.object({
+            chatId: z.string(),
+            kind: z.enum(["image", "video", "audio", "document"]),
+            why: z.enum(["too_large", "format"]).nullable(),
+            messageId: z.string().nullable(),
+          }),
+          "Sent",
+        ),
+        ...tooMany,
+        ...gatewayDown,
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, accountId, chatId } = c.req.valid("param");
+      const user = c.get("user");
+      if (await limited(`whatsapp-send:${user.id}`, WHATSAPP_SENDS_PER_PERSON)) {
+        return apiError(c, 429, "rate_limited", "Slow down");
+      }
+      const sent = await reaching(c, () =>
+        sendWhatsAppMessageFile(wa, user.id, orgId, accountId, { ...c.req.valid("json"), chatId }),
+      );
+      return sent.refused ?? c.json(sent.value, 201);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/whatsapp/accounts/{accountId}/chats/{chatId}/handoff",
+      tags,
+      security,
+      summary: "Hand a WhatsApp conversation to a workspace colleague (the number's people)",
+      description:
+        "Sends nothing to WhatsApp: notifies the colleague directly with a link to the conversation and records any note.",
+      request: {
+        params: ChatParams,
+        body: body(
+          z.object({
+            toUserId: z.string().min(1).max(120),
+            note: z.string().max(500).optional(),
+          }),
+        ),
+      },
+      responses: {
+        200: json(z.object({ chatId: z.string(), toUserId: z.string() })),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, accountId, chatId } = c.req.valid("param");
+      return c.json(
+        await handoffWhatsAppChat(wa, c.get("user").id, orgId, accountId, chatId, c.req.valid("json")),
+        200,
+      );
     },
   );
 

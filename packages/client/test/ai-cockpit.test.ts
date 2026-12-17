@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { MachineAccount } from "../src/api/types";
 import {
+  canAssignAccount,
   ceilingReservedPercent,
   chainRuleKindOf,
   escalationLadderSteps,
@@ -32,6 +33,20 @@ function acct(id: string, over: Partial<MachineAccount> = {}): MachineAccount {
 }
 
 describe("ai-cockpit helpers", () => {
+  test("assignment never moves a private login or bypasses its owner, status, or chat policy", () => {
+    expect(canAssignAccount(acct("free"))).toBe(true);
+    expect(canAssignAccount(acct("occupied", { usedBy: ["Ada"] }))).toBe(false);
+    expect(canAssignAccount(acct("occupied", { usedByIds: ["ada"] }))).toBe(false);
+    const shared = acct("shared", { shared: true, usedBy: ["Ada"] });
+    expect(canAssignAccount(shared)).toBe(true);
+    expect(canAssignAccount({ ...shared, mine: false })).toBe(false);
+    expect(canAssignAccount({ ...shared, status: "signed_out" })).toBe(false);
+    expect(canAssignAccount({ ...shared, accountRole: "paused" })).toBe(false);
+    expect(canAssignAccount({ ...shared, policy: { allowedOrigins: ["routine", "handoff"] } })).toBe(false);
+    expect(canAssignAccount({ ...shared, policy: { allowedOrigins: [] } })).toBe(false);
+    expect(canAssignAccount({ ...shared, policy: { allowedOrigins: ["chat"] } })).toBe(true);
+  });
+
   test("partitionAccountSlots separates numbered queue slots, unplaced queue, isolated, and paused", () => {
     const p = partitionAccountSlots([
       acct("r2", { useOrder: 3, accountRole: "queue" }),

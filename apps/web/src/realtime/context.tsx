@@ -208,7 +208,7 @@ function runChangedStructurally(a: StreamsState["runs"][string], b: StreamsState
     a.provisional !== b.provisional ||
     a.triggerMessageId !== b.triggerMessageId ||
     a.steerNow !== b.steerNow ||
-    a.imageAsked !== b.imageAsked
+    a.mediaAsked !== b.mediaAsked
   );
 }
 
@@ -1262,10 +1262,9 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
         cachePinned(qc, orgId, channelId, event.messageId, event.type === "message.pinned");
         void qc.invalidateQueries({ queryKey: keys.pins(orgId, channelId) });
       }
-      // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): the conversation's sessions read again, so the
-      // screen empties to the new one and the header's session tabs follow.
-      if (event.type === "conversation.session") {
-        void qc.invalidateQueries({ queryKey: sessionKeys.list(orgId, channelId) });
+      if (event.type === "run.finished" || (event.type === "conversation.session" && event.change === "started")) {
+        void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId, "context-status"] });
+        void qc.invalidateQueries({ queryKey: ["org", orgId, "usage-conversation", channelId] });
       }
       if (event.type === "phone.call") {
         qc.setQueryData(callKeys.one(orgId, event.call.id), event.call);

@@ -3,12 +3,18 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AuthConfig, ComputerSetup, Machine, StorageConfig } from "@dougbot/client";
 import { showsAbout } from "@dougbot/client/lib/about";
-import { type SetupView, setupView } from "@dougbot/client/lib/computer";
+import {
+  agentComputerPick,
+  batchStillValid,
+  computerBatches,
+  NO_COMPUTER,
+  type SetupView,
+  setupView,
+} from "@dougbot/client/lib/computer";
 import { proofToSend } from "@dougbot/client/lib/deletion";
 import { changedByText, changesSinceLink, skillPendingViews, skillUpdateWords } from "@dougbot/client/lib/skills";
 import { storageUsageLine } from "@dougbot/client/lib/storage";
 import {
-  agentComputerPick,
   areaValues,
   exportFileName,
   GROUP_LABEL,
@@ -17,7 +23,6 @@ import {
   MODE_LINE_ICON,
   machineFacts,
   missingIdeas,
-  NO_COMPUTER,
   nameOnLeave,
   noComputerKey,
   pauseText,
@@ -291,9 +296,6 @@ describe("a personal workspace's settings on the phone (ADR 0159 §3): one short
   test("alone, what has nobody else to be for waits until someone joins, unless it was set", () => {
     // Who approves for you: only the right hand's part while alone with no cover set.
     expect(src("me/ApprovalsPage.tsx")).toContain("{solo && !cover ? null : (");
-    // Answers other people on a plan: hidden while off, but on the agent's Advanced, where the switch always is.
-    expect(src("ai/parts.tsx")).toContain("if (solo && !on && !keep) return null;");
-    expect(src("ai/AgentAdvancedScreen.tsx")).toMatch(/disabled=\{busy\}\s+keep\s+\/>/);
     // Delegated approvals move from You to Advanced in a personal workspace.
     expect(src("me/MeScreen.tsx")).toMatch(/\{personal \? null : \(\s+<GroupedRow\s+key="approvals"/);
   });
@@ -482,11 +484,31 @@ describe("Computadores", () => {
     const own = machine({ id: "own", kind: "managed", os: "", pairedBy: null });
     const machines = [mini, box, own];
 
+    test("batch previews prioritize online computers, skip unchanged rows and reject stale moves", () => {
+      const row = (id: string, value: string, canPick = true) => ({
+        agent: { id, name: id },
+        pick: { value, canPick, choices: [{ ...mini, online: false }, box, own], noComputer: null },
+      });
+      const rows = [row("infra", "mini"), row("dev", NO_COMPUTER), row("ops", "box"), row("guest", NO_COMPUTER, false)];
+      const batches = computerBatches(rows);
+      expect(batches.map((batch) => batch.machine.id)).toEqual(["box", "own", "mini"]);
+      const target = batches[0];
+      if (!target) throw new Error("Missing computer");
+      expect(target.agents.map((agent) => agent.id)).toEqual(["infra", "dev"]);
+      expect(target.agents.filter((agent) => !agent.from).map((agent) => agent.id)).toEqual(["dev"]);
+      expect(batchStillValid(target, computerBatches([...rows].reverse(), "box")[0])).toBe(true);
+      const changed = computerBatches([row("infra", "own"), row("dev", NO_COMPUTER)], "box")[0];
+      expect(batchStillValid(target, changed)).toBe(false);
+      expect(batchStillValid(target, undefined)).toBe(false);
+      expect(computerBatches([row("infra", "box"), row("ops", "box")], "box")).toEqual([]);
+    });
+
     test("admins pick any computer", () => {
       const pick = agentComputerPick({
-        agent: { id: "infra", ownerUserId: "u9" },
+        agent: { id: "infra", ownerUserId: "u9", canManage: true },
         meId: "u9",
-        admin: true,
+        administrator: true,
+        edition: "selfhost",
         machines,
         setup: null,
       });
@@ -494,20 +516,22 @@ describe("Computadores", () => {
       expect(pick.choices.map((m) => m.id)).toEqual(["mini", "box", "own"]);
     });
 
-    test("an agent's owner, the ones they connected (and the one it uses); anyone else only reads", () => {
+    test("owners can also return to the workspace computer; anyone else only reads", () => {
       const owner = agentComputerPick({
         agent: { id: "infra", ownerUserId: "u2" },
         meId: "u2",
-        admin: false,
+        administrator: false,
+        edition: "selfhost",
         machines,
         setup: null,
       });
-      expect(owner.choices.map((m) => m.id)).toEqual(["mini", "box"]);
+      expect(owner.choices.map((m) => m.id)).toEqual(["mini", "box", "own"]);
       expect(owner.canPick).toBe(true);
       const member = agentComputerPick({
         agent: { id: "infra", ownerUserId: "u2" },
         meId: "u3",
-        admin: false,
+        administrator: false,
+        edition: "selfhost",
         machines,
         setup: null,
       });
@@ -516,9 +540,10 @@ describe("Computadores", () => {
 
     test("no computer: offered only for an agent that has none", () => {
       const pick = agentComputerPick({
-        agent: { id: "dev", ownerUserId: null },
+        agent: { id: "dev", ownerUserId: null, canManage: true },
         meId: "u1",
-        admin: true,
+        administrator: true,
+        edition: "selfhost",
         machines,
         setup: null,
       });
@@ -528,15 +553,35 @@ describe("Computadores", () => {
 
     test("while the workspace's own computer is on its way, no computer stands for it", () => {
       const pick = agentComputerPick({
-        agent: { id: "dev", ownerUserId: null },
+        agent: { id: "dev", ownerUserId: null, canManage: true },
         meId: "u1",
-        admin: true,
+        administrator: true,
+        edition: "cloud",
         machines,
         setup: preparing(),
       });
       expect(pick.noComputer).toBe("workspace");
       expect(pick.choices.map((m) => m.id)).toEqual(["mini", "box"]);
       expect(noComputerKey("workspace")).toBe("computerSetup.title");
+    });
+
+    test("managing an agent alone cannot grant access to someone else's Cloud computer or move the right hand", () => {
+      const input = {
+        agent: { id: "dev", ownerUserId: null, canManage: true },
+        meId: "u2",
+        administrator: false,
+        edition: "cloud" as const,
+        machines,
+        setup: { ...preparing(), phase: "ready" as const },
+      };
+      expect(agentComputerPick(input).choices.map((machine) => machine.id)).toEqual(["box", "own"]);
+      expect(agentComputerPick({ ...input, edition: null, setup: null }).choices.map((machine) => machine.id)).toEqual([
+        "box",
+        "own",
+      ]);
+      expect(agentComputerPick({ ...input, edition: "selfhost", setup: null }).choices).toHaveLength(3);
+      expect(agentComputerPick({ ...input, administrator: true }).choices).toHaveLength(3);
+      expect(agentComputerPick({ ...input, agent: { ...input.agent, builtin: "right_hand" } }).canPick).toBe(false);
     });
   });
 

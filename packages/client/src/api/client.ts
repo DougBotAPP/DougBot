@@ -1,5 +1,7 @@
 import type { AppLocale } from "@dougbot/i18n/locale";
 import type { PlanModel } from "@dougbot/providers/plans";
+import type { OpeningPick } from "@dougbot/ui/blocks/spec";
+import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import type { CalibrationApi } from "../calibration/api";
 import type { CliMcpsApi } from "../cli-mcps/api";
 import type {
@@ -21,6 +23,8 @@ import type { KanbanApi } from "../kanban/api";
 import type { SignatureRequest } from "../lib/action-cards";
 import type { AiGovernanceApi } from "../lib/ai-governance-types";
 import type { ChatPrefs } from "../lib/chat-look";
+import type { WorkKind } from "../lib/copy-craft";
+import type { ApprovedDelivery } from "../lib/delivery-kit";
 import type { OnboardingStepId } from "../lib/onboarding";
 import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
@@ -35,6 +39,8 @@ import type { FileComment, LiveRefInput } from "../live/types";
 import type { LocalAppsApi } from "../local-apps/api";
 import type { MarketplaceApi } from "../marketplace/api";
 import type { MediaApi } from "../media/types";
+import type { ScrollTestsApi } from "../scroll-tests/api";
+import type { SendChecksApi } from "../send-checks/api";
 import type {
   SecretToVaultInput,
   VaultConnectInput,
@@ -68,6 +74,7 @@ import type {
 import type { WalletApi } from "../wallet/types";
 import type {
   WhatsAppAccount,
+  WhatsAppAccountFile,
   WhatsAppAccountPatch,
   WhatsAppAccountShares,
   WhatsAppBrain,
@@ -109,7 +116,6 @@ import type {
   Agent,
   AgentAccess,
   AgentAction,
-  AgentAudience,
   AgentBrain,
   AgentBrainInput,
   AgentBrowserSettings,
@@ -154,6 +160,7 @@ import type {
   AiCockpitSimulateResult,
   AiLimit,
   AiStatus,
+  AndroidLatest,
   ApiRule,
   AppConsent,
   AppConsentDecision,
@@ -202,6 +209,7 @@ import type {
   BrowserProfile,
   BugDeskPeer,
   BugReportDesk,
+  BulkComputerTargetResult,
   BusyMessageMode,
   CalendarEvent,
   CalendarEventInput,
@@ -277,7 +285,6 @@ import type {
   FeedbackOffer,
   FileConversationRef,
   FixedIp,
-  ForeignMailbox,
   FormerAgent,
   GifKey,
   GifPage,
@@ -478,6 +485,7 @@ import type {
   RondaSources,
   RosterMember,
   Routine,
+  RoutineAlertReplyResult,
   RoutineBrain,
   RoutineBrainInput,
   RoutineHook,
@@ -538,7 +546,9 @@ import type {
   StorageMigration,
   StorageSave,
   StorageTestResult,
+  StrategyView,
   SuggestedAi,
+  TabLinkStatus,
   TaskManagerView,
   TaskOutput,
   TaskQueueMove,
@@ -624,6 +634,12 @@ export interface MeetingSegmentItem {
   createdAt: string;
 }
 
+/** A recording's beat, with a piece of sound when there is one (base64 of a 16-bit mono WAV at 16 kHz). */
+export interface MeetingCaptureInput {
+  elapsedMs: number;
+  piece?: { seq: number; from: "me" | "meeting"; startMs: number; audio: string };
+}
+
 export interface MeetingSessionItem {
   id: string;
   orgId: string;
@@ -631,7 +647,7 @@ export interface MeetingSessionItem {
   threadId: string | null;
   cardMessageId: string | null;
   transcriptArtifactId: string | null;
-  platform: "google_meet" | "microsoft_teams";
+  platform: MeetingPlatformId;
   urlLabel: string;
   title: string;
   displayName: string;
@@ -698,7 +714,8 @@ export interface MeetingBriefing {
 }
 
 /** Search, questions and insights across meetings (docs/adr/doug-0127-meetings-hub.md, phase 3). */
-export type MeetingPlatformId = "google_meet" | "microsoft_teams";
+/** A bot's call, or a meeting recorded by a person's browser (`computer`). */
+export type MeetingPlatformId = "google_meet" | "microsoft_teams" | "computer";
 
 export interface MeetingHistoryHit {
   sessionId: string;
@@ -778,6 +795,11 @@ export interface MeetingSettingsInfo {
   platforms: { google_meet: boolean; microsoft_teams: boolean };
   displayName: string;
   useLogoCamera: boolean;
+  /**
+   * DougBot's own bot for this server's Google Meet calls; null where it isn't offered. `next`: the next one goes
+   * through it, so its audio crosses dougbot.app.
+   */
+  relay: { on: boolean; next: boolean } | null;
   canConfigure: boolean;
 }
 
@@ -787,6 +809,7 @@ export interface MeetingSettingsPatch {
   platforms?: { google_meet?: boolean; microsoft_teams?: boolean };
   displayName?: string;
   useLogoCamera?: boolean;
+  relay?: boolean;
 }
 
 export interface MeetingJoinInput {
@@ -878,7 +901,7 @@ export interface ScheduledMeetingPatch {
 export interface MeetingLibraryItem {
   id: string;
   title: string;
-  platform: "google_meet" | "microsoft_teams";
+  platform: MeetingPlatformId;
   urlLabel: string;
   status: string;
   failureReason: string | null;
@@ -901,6 +924,8 @@ export interface ApiClient {
   system: {
     health(): Promise<Health>;
     instance(): Promise<Instance>;
+    /** Newest standalone Android APK build from `ANDROID_APK_URL`, or `null` when unavailable (doug-0170). */
+    androidLatest?(): Promise<AndroidLatest | null>;
     /** The company details the legal pages fill in (`LEGAL_*`): public, nothing secret. */
     legal(): Promise<LegalFacts>;
     /** `null` unless I am the installation's owner (and not on DougBot itself). */
@@ -1008,6 +1033,11 @@ export interface ApiClient {
         text?: string | null;
         /** Files (artifact ids) sent with the take. */
         attachments?: string[];
+        /**
+         * The voice eraser (ADR 0100, addendum 2026-12-15): the words read back by `dictate` and the facts put right.
+         * The corrected words become the message, with no second transcription.
+         */
+        review?: { said: string; fixes: VoiceFix[] } | null;
       },
     ): Promise<{ clipId: string }>;
   };
@@ -1084,6 +1114,7 @@ export interface ApiClient {
   };
   account: {
     authConfig(): Promise<AuthConfig>;
+    reserveTunnelAlias(label: string): Promise<{ url: string }>;
     /**
      * Whether the e-mail has an account and how it signs in (rate limited: `rate_limited` 429). `access`: the
      * early-access link's token, when the page has one. `humanCheck`: the bot check's token, when the server has one
@@ -1524,7 +1555,7 @@ export interface ApiClient {
     removeAgentPhoto(orgId: string, agentId: string): Promise<void>;
     /** Its picture studio (docs/adr/doug-0167-animated-agent-pictures.md): who edits its look. */
     pictures(orgId: string, agentId: string): Promise<AgentPictureStudio>;
-    /** A portrait in a look, drawn from the agent's name and role on Muse Images 1.0, paid from the wallet. */
+    /** A portrait in a look, drawn from the agent's name and role on Muse Images, paid from the wallet. */
     drawPortrait(
       orgId: string,
       agentId: string,
@@ -1606,8 +1637,6 @@ export interface ApiClient {
     confirmSetup(orgId: string, agentId: string, step: SetupStep): Promise<Agent>;
     /** Closes its checklist for good (ADR 0155 §2, addendum 2026-12-08): the card never shows again. */
     closeSetup(orgId: string, agentId: string): Promise<Agent>;
-    /** The mailboxes saving `audience` would take from it (others gave them), taking nothing: ask before widening. */
-    mailLoss(orgId: string, agentId: string, audience: AgentAudience): Promise<ForeignMailbox[]>;
     archive(orgId: string, agentId: string): Promise<void>;
     /** An archived agent back in the team (who manages agents); never a deleted one. */
     unarchive(orgId: string, agentId: string): Promise<void>;
@@ -1891,6 +1920,20 @@ export interface ApiClient {
     /** Corrects an agent's reply: it becomes a lesson for that agent. */
     correct(orgId: string, messageId: string, body: string): Promise<void>;
     /**
+     * "Faça assim daqui pra frente": keeps a correction of an agent's written work as a rule for this conversation or
+     * for one kind of work (`lib/copy-craft.ts`). `keptHere` says why one asked for every piece of work stayed here.
+     */
+    keepCorrection(
+      orgId: string,
+      messageId: string,
+      input: { body: string; scope: "conversation" | "work"; work?: WorkKind | null },
+    ): Promise<{
+      ruleId: string;
+      scope: "conversation" | "work";
+      work: WorkKind | null;
+      keptHere: "isolated" | "names_entity" | null;
+    }>;
+    /**
      * "Responder agora" once an AI is connected: the agent answers what it couldn't. `messageId` is its
      * no-AI card or the person's message. 409 `ai.still_missing` while there's still no AI.
      */
@@ -2055,6 +2098,8 @@ export interface ApiClient {
     computer(orgId: string, agentId: string): Promise<AgentComputer>;
     /** Which computer the agent uses: a connected machine, or `null` for none. */
     setTarget(orgId: string, agentId: string, machineId: string | null): Promise<ComputerTarget>;
+    /** Point all eligible agents (or the named subset) at one connected computer, or `null` for none. */
+    setTargets(orgId: string, machineId: string | null, agentIds?: string[]): Promise<BulkComputerTargetResult>;
   };
   /** Bring your own devices: computers people connect and the phones they reach, as agents' targets. */
   devices: {
@@ -2103,6 +2148,8 @@ export interface ApiClient {
   /** Connected computers (ADR 0025): machines running `agentes-runner`. */
   machines: {
     list(orgId: string): Promise<Machine[]>;
+    /** Whether this person's Chrome extension side panel is currently linked (`GET …/tab-link`). */
+    tabLinkStatus?(orgId: string): Promise<TabLinkStatus>;
     rename(orgId: string, machineId: string, name: string): Promise<{ id: string; name: string }>;
     /** Revokes its token and disconnects the runner at once; agents on it are left with no computer. */
     remove(orgId: string, machineId: string): Promise<void>;
@@ -2316,6 +2363,8 @@ export interface ApiClient {
     listAll(orgId: string): Promise<Memory[]>;
     /** Memória do time (ADR 0167): what people asked every agent to keep. */
     listTeam(orgId: string): Promise<Memory[]>;
+    /** Each client's strategy, in force and before (docs/adr/doug-0173-strategy-in-force.md); older servers: 404. */
+    strategies(orgId: string): Promise<StrategyView[]>;
     /** Tornar do time (ADR 0167): an agent's memory becomes the team's; its copies are archived. */
     makeTeam(orgId: string, memoryId: string): Promise<Memory>;
     /** Adds a workspace-wide team rule directly (`kind: "preference"`). */
@@ -2383,6 +2432,8 @@ export interface ApiClient {
   dms: {
     /** My direct conversations, with unread counts. */
     list(orgId: string): Promise<DirectMessage[]>;
+    /** The agents I write to (the last 30 days): first the most, and first the latest; an older server has no such address. */
+    mostTalked(orgId: string): Promise<{ talked: string[]; recent: string[] }>;
     /**
      * The DM channel with a person or an agent, created on first use; `dm`: it as the list has it (none from an older
      * server, or while it isn't in the list yet).
@@ -2511,6 +2562,10 @@ export interface ApiClient {
   crm: CrmApi;
   /** A computer's measurement and level (docs/adr/doug-0076-computer-calibration.md). */
   calibration: CalibrationApi;
+  /** Checks a draft gets before it leaves: its links as the recipients open them, a deadline against my day. */
+  sendChecks: SendChecksApi;
+  /** Scroll tests: a picture or video in a feed behind a link the person shares (docs/adr/doug-0191-scroll-test.md). */
+  scrollTests: ScrollTestsApi;
   /** A computer's coding CLIs' own MCP servers (docs/adr/doug-0152-cli-mcps.md). */
   cliMcps: CliMcpsApi;
   /**
@@ -2958,6 +3013,8 @@ export interface ApiClient {
     /** "Lembrar depois": hidden until `until` (ISO). */
     /** `until: null` ends a snooze early (undo). */
     snooze(orgId: string, id: string, until: string | null): Promise<AppNotification>;
+    /** Reply to a `routine_alert` in the agent's DM, keeping the alert open until resolved (doug-0165 addendum). */
+    reply(orgId: string, id: string, text: string): Promise<RoutineAlertReplyResult>;
     /** "Marcar tudo como lido": the ids it changed (undo marks them unread again). */
     readAll(orgId: string, filter?: NotificationFilter): Promise<{ ids: string[] }>;
     /** "Concluir todas" but what waits on me: the ids it changed (undo brings each back with `done(…, false)`). */
@@ -3006,7 +3063,7 @@ export interface ApiClient {
     /** Keeps a block in the Drive (ADR 0113). */
     keep(orgId: string, id: string): Promise<Artifact>;
     /** Sends what a person picked in a block to the agent that made it, as their own message. */
-    reply(orgId: string, id: string, text: string, clientId: string): Promise<{ id: string }>;
+    reply(orgId: string, id: string, text: string, clientId: string, opening?: OpeningPick): Promise<{ id: string }>;
     /** A card's button that runs on the server (`act`), once (doug-0020). */
     blockAct(orgId: string, id: string, act: string): Promise<{ act: string; done: true; messageId: string | null }>;
     /** A block's state, the same for everyone (ADR 0113). */
@@ -3029,6 +3086,13 @@ export interface ApiClient {
     setBlockState(orgId: string, id: string, version: number, values: Record<string, unknown>): Promise<BlockState>;
     /** A random pick the server makes once, for everyone. */
     drawBlock(orgId: string, id: string, version: number, name: string, options: string[]): Promise<BlockState>;
+    /** A block's continuous carousel cut into numbered slides that join, saved in its conversation (`panorama`). */
+    exportPanorama(
+      orgId: string,
+      id: string,
+      version: number,
+      name: string,
+    ): Promise<{ files: { id: string; name: string }[]; block: BlockState }>;
     /**
      * A block's button pressed away from the block (a notification's, docs/adr/doug-0021-lock-screen.md): the server
      * runs it as a tap would. `clientId` keeps a press that arrives twice from sending twice. A button with a server
@@ -3065,7 +3129,12 @@ export interface ApiClient {
     fileUrl(
       orgId: string,
       id: string,
-      options?: { version?: number; format?: "csv" | "patch" | "pdf" | "docx" | "xlsx" | "pptx" | "md" },
+      options?: {
+        version?: number;
+        format?: "csv" | "patch" | "pdf" | "docx" | "xlsx" | "pptx" | "md";
+        /** The saved copy's name (`deliveryFileName`); the stored file keeps its own. */
+        name?: string;
+      },
     ): string;
     /**
      * Same-origin URL of an uploaded picture's light copy (a WebP, `tile` about 640 px, `view` 2048 px), kept by the
@@ -3089,6 +3158,35 @@ export interface ApiClient {
         reviewId?: string | null;
       } & UploadOptions,
     ): Promise<ArtifactDetail>;
+    /** Uploads several files at once (up to 10) in one request and one transaction. */
+    uploadBatch?(
+      orgId: string,
+      files: File[],
+      options?: {
+        channelId?: string | null;
+        threadId?: string | null;
+        reviewId?: string | null;
+      } & UploadOptions,
+    ): Promise<{ artifacts: ArtifactDetail[] }>;
+    /**
+     * The file this conversation already holds with these bytes (SHA-256 and size), renamed or not, or null
+     * (`lib/same-upload.ts`): attached again instead of uploaded. Absent from an API without it.
+     */
+    sameFile?(
+      orgId: string,
+      channelId: string,
+      input: { sha256: string; size: number },
+    ): Promise<{ id: string; version: number; title: string } | null>;
+    /**
+     * A file's approved versions (docs/adr/doug-0195-delivery-kit.md), approving one and taking it back; a
+     * conversation's approved versions for "Baixar aprovados" (`lib/delivery-kit.ts`). Absent from an API without them.
+     */
+    approvals?(orgId: string, id: string): Promise<DeliveryApproval[]>;
+    approve?(orgId: string, id: string, version: number, approved: boolean): Promise<DeliveryApproval[]>;
+    approvedDeliveries?(
+      orgId: string,
+      channelId: string,
+    ): Promise<{ conversation: string | null; items: ApprovedDelivery[] }>;
     /** A new version of an uploaded file (multipart, ≤ 50 MB). */
     uploadVersion(orgId: string, id: string, file: File, options?: { note?: string }): Promise<ArtifactDetail>;
     /** The bytes of a file version (inline previews of images and PDFs). */
@@ -3487,6 +3585,13 @@ export interface ApiClient {
     updateSettings(orgId: string, patch: MeetingSettingsPatch): Promise<MeetingSettingsInfo>;
     list(orgId: string, options?: { channelId?: string; limit?: number }): Promise<{ sessions: MeetingSessionItem[] }>;
     join(orgId: string, input: MeetingJoinInput): Promise<{ session: MeetingSessionItem; deduplicated: boolean }>;
+    /** A recording from this browser: started, then kept going with what was heard (doug-0126 addendum). */
+    capture?(orgId: string, input: { title: string; channelId?: string }): Promise<MeetingSessionItem>;
+    capturePiece?(
+      orgId: string,
+      sessionId: string,
+      input: MeetingCaptureInput,
+    ): Promise<{ segment: MeetingSegmentItem | null }>;
     get(orgId: string, sessionId: string, limit?: number): Promise<MeetingSessionItem>;
     leave(orgId: string, sessionId: string): Promise<MeetingSessionItem>;
     /** The Meetings hub (docs/adr/doug-0127-meetings-hub.md). Optional so older fakes type-check. */
@@ -3501,7 +3606,7 @@ export interface ApiClient {
     updateHubRules?(orgId: string, patch: Partial<MeetingHubRules>): Promise<MeetingHubRules>;
     library?(
       orgId: string,
-      options?: { q?: string; platform?: "google_meet" | "microsoft_teams"; limit?: number },
+      options?: { q?: string; platform?: MeetingPlatformId; limit?: number },
     ): Promise<MeetingLibrary>;
     /** Minutes, send to project, follow-up and briefing (doug-0127 phase 2). Optional so older fakes type-check. */
     summarize?(orgId: string, sessionId: string, templateId?: MeetingSummaryTemplateId): Promise<MeetingSessionItem>;
@@ -3717,6 +3822,7 @@ export interface ApiClient {
       accountId: string,
       chatId: string,
       patch: {
+        ignored?: boolean;
         tags?: string[];
         notes?: string;
         checklist?: WhatsAppChatChecklistItem[];
@@ -3750,7 +3856,7 @@ export interface ApiClient {
       orgId: string,
       accountId: string,
       chatId: string,
-      input: { kind: "reply" | "followup"; direction?: string; save?: boolean },
+      input: { kind: "reply" | "followup"; direction?: string; save?: boolean; agentId?: string },
     ): Promise<{ text: string; suggestion?: WhatsAppChatSuggestion }>;
     /** Sends the conversation's pending reply suggestion as the logged-in user and clears it. */
     sendSuggestion?(
@@ -3781,8 +3887,28 @@ export interface ApiClient {
       orgId: string,
       accountId: string,
       chatId: string,
-      input: { artifactId: string; caption?: string },
+      input: { artifactId: string; caption?: string; replyToId?: string | null; mentions?: string[] },
     ): Promise<{ chatId: string; kind: "image" | "video" | "audio" | "document"; messageId: string | null }>;
+    /** Recent file attachments across this number's conversations. */
+    accountFiles?(
+      orgId: string,
+      accountId: string,
+      options?: { q?: string; limit?: number },
+    ): Promise<{ items: WhatsAppAccountFile[] }>;
+    /** Re-sends an attachment from another WhatsApp message on this number. */
+    sendMessageFile?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      input: { sourceMessageId: string; caption?: string; replyToId?: string | null; mentions?: string[] },
+    ): Promise<WhatsAppFileSent>;
+    /** Hands a conversation to a workspace colleague (sends nothing to WhatsApp). */
+    handoff?(
+      orgId: string,
+      accountId: string,
+      chatId: string,
+      input: { toUserId: string; note?: string },
+    ): Promise<{ chatId: string; toUserId: string }>;
     /** Synthesizes text as a voice message and sends it into the conversation. */
     sendVoiceText?(
       orgId: string,
@@ -3922,3 +4048,11 @@ export interface ApiClient {
 
 /** Everything is served by the HTTP backend (apps/server/src/routes/app). */
 export type HttpApi = ApiClient;
+
+/** One approved version of a file (docs/adr/doug-0195-delivery-kit.md). */
+export interface DeliveryApproval {
+  version: number;
+  approvedAt: string;
+  /** Null once the person who approved has left. */
+  approvedBy: { id: string; name: string } | null;
+}

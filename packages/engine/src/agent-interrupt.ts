@@ -189,7 +189,7 @@ export function createInterruptAgentToolSource(deps: { pubsub?: PubSub } = {}): 
         .select()
         .from(agents)
         .where(and(eq(agents.orgId, ctx.orgId), eq(agents.handle, handle), isNull(agents.archivedAt)));
-      if (!target) return refuse(await noAgentText(ctx, [handle], { viaAgent: true }));
+      if (!target) return refuse(await noAgentText(ctx, [handle]));
       if (target.id === ctx.agentId) return refuse("You cannot interrupt yourself.");
 
       const [caller] = await db

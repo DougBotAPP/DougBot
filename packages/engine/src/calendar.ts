@@ -903,6 +903,21 @@ async function visibleEvents(db: Database, userId: string, orgId: string, from: 
     );
 }
 
+/** Same audience, series exceptions and edited occurrences as the person's calendar. */
+export async function visibleMeetings(db: Database, userId: string, orgId: string, from: Date, to: Date) {
+  const rows = await visibleEvents(db, userId, orgId, from, to);
+  const attendees = await attendeesOf(
+    db,
+    rows.map((r) => r.id),
+  );
+  const declined = new Set(
+    attendees
+      .filter((a) => a.attendeeType === "person" && a.attendeeId === userId && a.status === "declined")
+      .map((a) => a.eventId),
+  );
+  return expand(rows, from, to).filter((o) => !declined.has(o.row.id));
+}
+
 /** The calendar view: events (with recurrences expanded), routine runs, reminders, issue deadlines and my pending proposals. */
 export async function calendarRange(deps: CalendarDeps, userId: string, orgId: string, fromIso: string, toIso: string) {
   const { db } = deps;

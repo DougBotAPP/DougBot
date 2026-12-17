@@ -290,6 +290,15 @@ export const words: EmailWords = {
         "Bu e-postayı, bu adresle DougBot'ta kişisel bir çalışma alanına katılma isteği gönderildiği için aldınız.",
     },
   },
+  appCode: {
+    subject: (code) => `Giriş kodunuz: ${code}`,
+    preheader: "Giriş yapmak için uygulamaya yazın. 10 dakika geçerli.",
+    headline: "Kodunuz",
+    body: (app) => [{ b: app }, " uygulamasına giriş yapmak için bu kodu yazın."],
+    small: ["10 dakika geçerli. Siz istemediyseniz ", { nobr: "bu e-postayı yok sayın." }],
+    why: (app) =>
+      `Bu e-postayı, biri DougBot'ta yapılmış ${app} uygulamasına giriş yapmak için bu adresi yazdığı için aldınız.`,
+  },
   joinCode: {
     subject: (code) => `DougBot kodunuz: ${code}`,
     preheader: "Katılma isteği göndermek için sayfaya yazın. 10 dakika geçerli.",
@@ -509,8 +518,8 @@ export const words: EmailWords = {
     everyone: "Workspace'teki herkes",
     onlyYou: "Yalnızca sen",
     you: "Sen",
-    note: "Geri almak için ajanın sayfasında Kimler konuşabilir ayarını değiştir.",
-    button: "Kimlerin konuşabildiğini gör",
+    note: "Geri almak için ajanın sayfasında değiştir.",
+    button: "Ajanın sayfasını aç",
     why: (org) =>
       `Bu e-postayı, ${org} içindeki bir ajanın senin planınla düşündüğü ve başka biri onunla kimlerin konuşabileceğini değiştirdiği için aldın.`,
     personal: {

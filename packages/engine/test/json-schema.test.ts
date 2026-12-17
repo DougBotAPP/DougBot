@@ -104,4 +104,53 @@ describe("a schema that names itself", () => {
     expect(nestsTooDeep(deep)).toBe(true);
     expect(nestsTooDeep({ type: "object", properties: { a: { type: "string" } } })).toBe(false);
   });
+
+  test("null properties/type, empty enums and duplicate required fields are repaired instead of dropping the tool", () => {
+    expect(toolInputSchema({ type: "object", properties: null })).toEqual({ type: "object" });
+    expect(toolInputSchema({ type: null, properties: { q: { type: "string" } } })).toEqual({
+      type: "object",
+      properties: { q: { type: "string" } },
+    });
+    expect(
+      toolInputSchema({
+        type: "object",
+        properties: { a: { type: "string", enum: [] }, b: { type: "string", enum: "bad" } },
+        required: ["a", "a", "b"],
+      }),
+    ).toEqual({
+      type: "object",
+      properties: { a: { type: "string" }, b: { type: "string" } },
+      required: ["a", "b"],
+    });
+  });
+
+  test("validateJson honors OpenAPI nullable: true and additionalProperties: false beside unions or patternProperties", () => {
+    const nullableSchema = {
+      type: "object",
+      properties: {
+        cursor: { type: "string", nullable: true },
+        status: { type: "string", enum: ["open", "closed"], nullable: true },
+      },
+    };
+    expect(validateJson(nullableSchema, { cursor: null, status: null })).toEqual([]);
+    expect(validateJson(nullableSchema, { cursor: "abc", status: "open" })).toEqual([]);
+    expect(validateJson(nullableSchema, { cursor: 123 })).toEqual(["input.cursor: expected string"]);
+
+    expect(
+      validateJson(
+        { type: "object", patternProperties: { "^x-": { type: "string" } }, additionalProperties: false },
+        { "x-tag": "ok" },
+      ),
+    ).toEqual([]);
+    expect(
+      validateJson(
+        {
+          type: "object",
+          oneOf: [{ properties: { a: { type: "string" } } }, { properties: { b: { type: "number" } } }],
+          additionalProperties: false,
+        },
+        { b: 1 },
+      ),
+    ).toEqual([]);
+  });
 });

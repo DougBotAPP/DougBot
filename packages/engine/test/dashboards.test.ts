@@ -31,7 +31,7 @@ import {
   widensDashboardAudience,
   widgetHistory,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 let deps: DashboardDeps;
@@ -585,14 +585,11 @@ describe("widgets", () => {
     await expect(createWidget(deps, nina.id, f.org.id, made.id, { ...input, prompt: "  " })).rejects.toMatchObject({
       code: "widget.prompt_required",
     });
-    await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, f.agent.id));
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     await expect(createWidget(deps, nina.id, f.org.id, made.id, input)).rejects.toMatchObject({
       code: "widget.agent_unreachable",
     });
-    await f.db
-      .update(schema.agents)
-      .set({ audienceMode: "everyone", archivedAt: new Date() })
-      .where(eq(schema.agents.id, f.agent.id));
+    await f.db.update(schema.agents).set({ archivedAt: new Date() }).where(eq(schema.agents.id, f.agent.id));
     await expect(createWidget(deps, nina.id, f.org.id, made.id, input)).rejects.toMatchObject({
       code: "widget.agent_archived",
     });

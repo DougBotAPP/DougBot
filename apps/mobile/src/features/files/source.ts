@@ -1,8 +1,10 @@
 import { type ApiClient, type ArtifactDetail, isLiveFileKind, keys, useApi } from "@dougbot/client";
+import { deliveryFileName, type KitFile } from "@dougbot/client/lib/delivery-kit";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Directory, File, Paths } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
 import * as Sharing from "expo-sharing";
+import i18n from "i18next";
 import { useMemo, useState } from "react";
 import { Platform } from "react-native";
 import { appHeaders, lastCookie, readCookie } from "@/lib/auth";
@@ -132,7 +134,25 @@ export async function localCopy(
   a: ArtifactDetail,
   use: "send" | "view" = "send",
 ): Promise<{ uri: string; source: ShareSource }> {
-  const source = shareSource(a);
+  const shared = shareSource(a);
+  // An uploaded or generated file leaves by what it is (docs/adr/doug-0195-delivery-kit.md): its title, "v2" when it
+  // has versions, the extension its bytes have. Only the copy is named: the stored file keeps its own name.
+  const source =
+    a.content.kind === "file" && shared.from === "download"
+      ? {
+          ...shared,
+          name: deliveryFileName({
+            title: a.title,
+            kind: a.kind,
+            fileName: a.content.name,
+            contentType: a.content.contentType,
+            version: a.shownVersion,
+            latest: a.version,
+            madeByAgent: a.createdBy.type === "agent",
+            fallback: i18n.t("deliveryKit.fallbackName"),
+          }),
+        }
+      : shared;
   const file = cacheFile(a, safeFileName(source.name), use);
   if (source.from === "text") {
     file.write(source.text);
@@ -211,4 +231,61 @@ export function openInDrive(_orgId: string, a: Pick<ArtifactDetail, "id" | "show
       resolve();
     }, 60),
   );
+}
+
+/**
+ * "Baixar aprovados" on a phone (docs/adr/doug-0195-delivery-kit.md): the kit's pictures and clips go to Fotos one
+ * after another in delivery order (add-only access), so the gallery shows them in sequence; what Fotos doesn't take
+ * (a PDF, a document) comes back to go through the share sheet one by one. `onStep` counts what is done.
+ */
+export async function saveKitToPhone(
+  api: ApiClient,
+  orgId: string,
+  files: readonly KitFile[],
+  onStep: (done: number) => void,
+): Promise<{ gallery: number; rest: KitFile[]; failed: number; denied: boolean }> {
+  const pictures = files.filter((f) => f.place === "gallery");
+  const rest = files.filter((f) => f.place !== "gallery");
+  let gallery = 0;
+  let failed = 0;
+  let denied = false;
+  if (pictures.length > 0) {
+    const perm = await MediaLibrary.requestPermissionsAsync(true, ["photo", "video"]);
+    denied = !perm.granted;
+  }
+  let done = 0;
+  for (const f of denied ? [] : pictures) {
+    try {
+      const uri = await kitCopy(api, orgId, f);
+      // One at a time, in order: each new photo lands after the one before.
+      await MediaLibrary.Asset.create(uri);
+      gallery++;
+    } catch {
+      failed++;
+    }
+    onStep(++done);
+  }
+  return { gallery, rest: denied ? files.slice() : rest, failed, denied };
+}
+
+/** One kit file through the share sheet (Salvar em Arquivos, other apps), named as in the kit. */
+export async function shareKitFile(api: ApiClient, orgId: string, f: KitFile): Promise<void> {
+  if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
+  const uri = await kitCopy(api, orgId, f);
+  await Sharing.shareAsync(
+    uri,
+    Platform.OS === "android" && f.item.contentType ? { mimeType: f.item.contentType, dialogTitle: f.name } : {},
+  );
+}
+
+/** A kit file's local copy under its kit name ("01 - Logo Acme v2.png"), in a folder of its own. */
+async function kitCopy(api: ApiClient, orgId: string, f: KitFile): Promise<string> {
+  const dir = new Directory(Paths.cache, "kit", `${f.item.artifactId}-${f.item.version}`);
+  dir.create({ intermediates: true, idempotent: true });
+  const numbered = f.path.split("/").at(-1) ?? f.name;
+  const file = new File(dir, safeFileName(numbered));
+  if (file.exists) file.delete();
+  const r = await remote(api, orgId, f.item.artifactId, f.item.version);
+  const done = await File.downloadFileAsync(r.uri, file, { headers: r.headers, idempotent: true });
+  return done.uri;
 }

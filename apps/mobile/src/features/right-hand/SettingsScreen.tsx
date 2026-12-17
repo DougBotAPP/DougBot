@@ -7,7 +7,6 @@ import {
   useApi,
   useModelLabel,
   usePlatformKey,
-  useRoles,
   useSetTeamWeekPrefs,
   useSettings,
   useTeamWeekPrefs,
@@ -15,7 +14,6 @@ import {
   useUpdateSettings,
   useWorkspaceUsesApi,
 } from "@dougbot/client";
-import { agentsReach, audienceOf, audiencePatch } from "@dougbot/client/lib/audience";
 import { modelRows } from "@dougbot/client/lib/brain-picker";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
@@ -51,7 +49,6 @@ import { PlanHoldNote, usePlanHold } from "../ai/parts";
 import { openComputer } from "../computer/AgentComputerRow";
 import { useAgentComputer } from "../computer/useAgentComputer";
 import { useFailed } from "../routines/hooks";
-import { usePersonalView } from "../settings/hooks";
 import { Gap, SettingsPage } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { type Directory, useColors, useDirectory, useMeId } from "../shared/hooks";
@@ -418,15 +415,11 @@ function Form({ agent }: { agent: Agent }) {
   const toast = useToast();
   const failed = useFailed();
   const usesApi = useWorkspaceUsesApi(orgId);
-  const { solo } = usePersonalView();
   const dir = useDirectory();
   const planKind = agent.brain && agent.brain.kind !== "model" ? agent.brain.kind : null;
-  const roles = useRoles(orgId).data?.roles ?? [];
   const update = useUpdateAgent(orgId, agent.id);
   const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
   const g = agentGrammar(agent.name);
-  const audience = audienceOf(agent);
-  const picked = audience.mode === "people" ? audience.roleIds : [];
   const save = (patch: Parameters<typeof update.mutate>[0]) => update.mutate(patch, { onError: failed });
   const saveBudget = () => {
     const typed = budget.trim().replace(",", ".");
@@ -437,17 +430,6 @@ function Form({ agent }: { agent: Agent }) {
     }
     if (amount !== (agent.monthlyBudgetUsd ?? null)) save({ monthlyBudgetUsd: amount });
   };
-  // The people picked on the web stay; nobody and no role left picked: everyone again.
-  const toggleRole = (id: string) => {
-    const roleIds = picked.includes(id) ? picked.filter((r) => r !== id) : [...picked, id];
-    const people = roleIds.length > 0 || audience.userIds.length > 0;
-    save({
-      audience: audiencePatch(people ? { ...audience, mode: "people", roleIds } : { ...audience, mode: "everyone" }),
-    });
-  };
-  const everyone = audience.mode === "everyone";
-  // Whether the narrowed audience holds for other agents too, as the web says under it.
-  const reach = agentsReach(audience, false, agent.ownerUserId);
   return (
     <>
       <GroupedHeader
@@ -510,27 +492,6 @@ function Form({ agent }: { agent: Agent }) {
           </GroupedList>
         </>
       ) : null}
-
-      {solo ? null : (
-        <>
-          <GroupedHeader>{t("rightHand.settings.audience")}</GroupedHeader>
-          <GroupedList>
-            <GroupedRow
-              icon="members"
-              label={t("audience.mode.everyone")}
-              checked={everyone}
-              onPress={() => !everyone && save({ audience: audiencePatch({ ...audience, mode: "everyone" }) })}
-            />
-            {roles.map((r) => (
-              <GroupedRow key={r.id} label={r.name} checked={picked.includes(r.id)} onPress={() => toggleRole(r.id)} />
-            ))}
-          </GroupedList>
-          <GroupedFooter>
-            {t("common.joinSentences", { a: t("rightHand.settings.audienceHelp", g), b: t("audience.rolesHint") })}
-            {reach ? ` ${t(`audience.agents.${reach}`, g)}` : ""}
-          </GroupedFooter>
-        </>
-      )}
 
       <Gap />
       <GroupedList>

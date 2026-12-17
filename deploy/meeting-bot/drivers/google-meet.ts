@@ -1,198 +1,532 @@
-import { isAllowedNavigationUrl } from "../chrome";
+import { type BrowserHandle, isAllowedNavigationUrl } from "../chrome";
 import { isStopCommand } from "../gate";
 import type { DriverFailureCode, MeetingPlatformDriver } from "./types";
 
 /**
- * Google Meet guest web driver (docs/adr/doug-0126-meeting-bot.md).
- * Validated against live Google Meet:
- * - Handles guest flow ("Continuar como convidado" / "Continue as a guest").
- * - Always mutes microphone; leaves virtual logo camera on when `useLogoCamera` is enabled, else mutes camera.
- * - Fails closed on CAPTCHA, sign-in redirect, lobby denial, or closed/unreadable chat.
- * - Enforces top-level host allowlist.
+ * Google Meet guest web driver (docs/adr/doug-0126-meeting-bot.md, addendum 2026-12-15).
+ *
+ * What the page really shows, and the mistakes this file must not make again:
+ * - A guest's page always carries a hidden textarea (reCAPTCHA's answer field). It is never the chat box: only a
+ *   visible one counts, or the chat is taken for open and never opened.
+ * - "Send a reaction" matches "send". The send button is the one beside the chat box, never the page's first.
+ * - The waiting room has a "Leave call" button too. Being in the call takes the call's own controls.
+ * - "You can't join this video call" at once is Google's refusal, asked to nobody; a person's has words of its own.
+ *   It falls on more than half of a guest's knocks, whatever the server or the browser (measured by Vexa, Apache-2.0,
+ *   github.com/Vexa-ai/vexa, whose driver taught this file that and the waiting room): the bot knocks again, as anyone
+ *   would. A person's refusal is final. Refused before the form shows is another thing: Meet keeps that one
+ *   meeting shut to the bot after too many knocks (some 45 in 12 minutes did it, while another meeting opened from the
+ *   same server, 2026-12-15). Knocking on makes it last; the bot waits, and then gives up and says so.
+ * - What people write or are called is not the page speaking: once inside, only the call's controls say where the bot
+ *   is, and only the chat's own panel is read for the notice and for "notes stop".
+ * - Every screen is waited for, never given a fixed sleep.
+ * The microphone is always muted, the camera only shows the static logo, and nothing about the browser is disguised.
  */
-export const googleMeetDriver: MeetingPlatformDriver = {
-  platform: "google_meet",
 
-  async joinAndWaitLobby(browser, input, onState, isCancelled) {
-    onState("joining");
-    await browser.navigate(input.meetingUrl);
-    await Bun.sleep(5000);
+export interface MeetTimings {
+  /** How long the pre-join form may take to be ready. */
+  prejoinMs: number;
+  pollMs: number;
+  /** How long Google's sign-in page may show: with an account, Meet passes through it and comes back. */
+  signInMs: number;
+  /** How long the call's own screen must hold before the bot believes it was admitted. */
+  settleMs: number;
+  /**
+   * Waits before knocking again after Google's own refusal, which nobody in the call saw: one knock more each. Eight
+   * in all: every entry measured came by the eighth, and each refused one makes the next calls' harder.
+   */
+  refusalRetryDelaysMs: number[];
+  /** Waits when Meet refuses before the form even shows: that meeting is shut to the bot for a while. */
+  throttledRetryDelaysMs: number[];
+  /** How long the chat may take to open. */
+  chatMs: number;
+  /** How long the notice may take to show in the chat once sent. */
+  confirmMs: number;
+  noticeTries: number;
+  /** How long the bot waits to be out of the call once it pressed to leave. */
+  leaveMs: number;
+  /** How long a notice on the screen is watched for a send error before it counts. */
+  sendErrorMs: number;
+}
 
-    const pre = await browser.eval<{ href: string; text: string }>(`(() => ({
-      href: location.href,
-      text: (document.body?.innerText || "").replace(/\\s+/g, " ").trim().slice(0, 1000),
-    }))()`);
+export const MEET_TIMINGS: MeetTimings = {
+  prejoinMs: 60_000,
+  pollMs: 1000,
+  signInMs: 15_000,
+  settleMs: 1500,
+  refusalRetryDelaysMs: [2000, 3000, 4000, 6000, 8000, 12_000, 20_000],
+  throttledRetryDelaysMs: [30_000, 90_000, 180_000],
+  chatMs: 20_000,
+  confirmMs: 15_000,
+  noticeTries: 3,
+  leaveMs: 5000,
+  sendErrorMs: 3000,
+};
 
-    if (!isAllowedNavigationUrl("google_meet", pre.href)) return { ok: false, reason: "platform_changed" };
-    if (/accounts\.google\.com/i.test(pre.href)) return { ok: false, reason: "signin_required" };
-    if (/captcha|recaptcha|verify you are human|não sou um robô/i.test(pre.text))
-      return { ok: false, reason: "captcha" };
+export type MeetScreen =
+  | "loading"
+  | "prejoin"
+  | "waiting"
+  | "in_call"
+  | "refused_by_person"
+  | "refused_by_meet"
+  | "no_answer"
+  | "ended"
+  | "captcha"
+  | "signin"
+  | "elsewhere";
 
-    // Dismiss cookie / informational modals
-    await browser.eval(`(() => {
-      const re = /continuar sem|continue without|entendi|got it|dispensar|dismiss|aceitar tudo|accept all|rejeitar tudo|reject all/i;
-      for (const b of document.querySelectorAll("button, [role=button]")) {
-        const label = (b.innerText || b.getAttribute("aria-label") || "").trim();
-        if (re.test(label)) b.click();
-      }
-    })()`);
-    await Bun.sleep(800);
-
-    // Mute microphone always; mute camera unless static DougBot logo virtual camera is enabled
-    await browser.eval(`(() => {
-      const keepCam = ${JSON.stringify(input.useLogoCamera)};
-      for (const b of document.querySelectorAll("[role=button][data-is-muted='false'], button[data-is-muted='false']")) {
-        const label = (b.getAttribute("aria-label") || "").trim();
-        if (/microfone|microphone|micro/i.test(label)) b.click();
-        else if (!keepCam && /câmera|camera|caméra/i.test(label)) b.click();
-      }
-    })()`);
-
-    // Click "Continuar como convidado" / "Continue as a guest" when shown
-    const clickedGuest = await browser.eval<boolean>(`(() => {
-      const re = /continuar como convidado|continue as a? ?guest|continuer en tant qu/i;
-      for (const b of document.querySelectorAll("button, [role=button]")) {
-        const label = (b.innerText || b.getAttribute("aria-label") || "").replace(/\\s+/g, " ").trim();
-        if (re.test(label)) { b.click(); return true; }
-      }
-      return false;
-    })()`);
-    if (clickedGuest) await Bun.sleep(1500);
-
-    // Fill name and click "Pedir para participar" / "Ask to join" / "Join now"
-    const clickedJoin = await browser.eval<boolean>(`(async () => {
-      const input = document.querySelector("input[type='text'], input[placeholder*='nome' i], input[placeholder*='name' i], input[aria-label*='nome' i], input[aria-label*='name' i]");
-      if (input) {
-        input.focus();
-        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
-        setter.call(input, ${JSON.stringify(input.displayName)});
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-      await new Promise((r) => setTimeout(r, 400));
-      const re = /pedir para participar|participar agora|ask to join|join now|demander à participer|participer maintenant/i;
-      for (const b of document.querySelectorAll("button, [role=button]")) {
-        const label = (b.innerText || b.getAttribute("aria-label") || "").replace(/\\s+/g, " ").trim();
-        if (re.test(label) && !b.disabled) { b.click(); return true; }
-      }
-      return false;
-    })()`);
-    if (!clickedJoin) return { ok: false, reason: "platform_changed" };
-
-    onState("in_lobby");
-    const deadline = Date.now() + input.lobbyTimeoutSec * 1000;
-    while (Date.now() < deadline) {
-      if (isCancelled()) return { ok: false, reason: "denied" };
-      const st = await browser.eval<{ href: string; inCall: boolean; denied: boolean; captcha: boolean }>(`(() => {
-        const text = (document.body?.innerText || "").replace(/\\s+/g, " ").trim();
-        const inCall = Boolean(document.querySelector(
-          "button[aria-label*='Sair da chamada' i], button[aria-label*='Leave call' i], button[aria-label*='Quitter l' i]"
-        ));
-        const denied = /não pode participar|can't join|you cannot join|recusou|denied your request|someone in the call denied/i.test(text);
-        const captcha = /captcha|recaptcha|verify you are human|não sou um robô/i.test(text);
-        return { href: location.href, inCall, denied, captcha };
-      })()`);
-      if (!isAllowedNavigationUrl("google_meet", st.href)) return { ok: false, reason: "platform_changed" };
-      if (/accounts\.google\.com/i.test(st.href)) return { ok: false, reason: "signin_required" };
-      if (st.captcha) return { ok: false, reason: "captcha" };
-      if (st.denied) return { ok: false, reason: "denied" };
-      if (st.inCall) {
-        onState("gating");
-        return { ok: true };
-      }
-      await Bun.sleep(2000);
+/** The helpers every page script shares. Labels in English (what the bot asks for), Portuguese, Spanish and French. */
+const PAGE = String.raw`
+  const vis = (el) => Boolean(el) && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+  const clean = (t) => (t || "").replace(/[’ʼ]/g, "'").replace(/\s+/g, " ").trim();
+  const label = (el) => clean(el.getAttribute("aria-label") || el.innerText);
+  // What a button says, without its icon: Meet draws icons as words ("arrow_forward") inside the same text.
+  const words = (el) => {
+    const copy = el.cloneNode(true);
+    for (const icon of copy.querySelectorAll("i, [class*='google-symbols'], [class*='material-icons'], [aria-hidden='true']")) icon.remove();
+    return clean(copy.textContent) || label(el);
+  };
+  const buttons = (root) => [...(root || document).querySelectorAll("button, [role=button]")].filter(vis);
+  const pageText = () => clean(document.body ? document.body.innerText : "");
+  const LEAVE = /^(leave call|sair da chamada|salir de la llamada|abandonar la llamada|quitter l'appel)/i;
+  const leaveButton = () => buttons().find((b) => LEAVE.test(label(b)));
+  const CHAT = /^(chat with everyone|conversar com todos|bate-papo com todos|chat com todos|chatear con todos|chat con todos|chatear con todo el mundo|discuter avec tous|discuter avec tout le monde|chat avec tout le monde|in-call messages|mensagens na chamada)/i;
+  const chatButton = () => buttons().find((b) => b.getAttribute("data-panel-id") === "2") || buttons().find((b) => CHAT.test(label(b)));
+  const SHARE = /^(share screen|present now|apresentar agora|compartilhar tela|presentar ahora|compartir pantalla|présenter maintenant|partager l'écran)/i;
+  const shareButton = () => buttons().find((b) => SHARE.test(label(b)));
+  // What Meet puts on the tile of who is talking (its own class names, as Vexa reads them): only a hint for the transcript.
+  const SPEAKING = ".Oaajhc, .HX2H7, .wEsLMd, .OgVli";
+  const isCaptcha = (t) => /recaptcha/i.test((t.name || "") + " " + (t.id || "") + " " + (t.className || ""));
+  const chatBox = () => {
+    const boxes = [...document.querySelectorAll("textarea")].filter((t) => vis(t) && !isCaptcha(t));
+    const named = boxes.find((t) => /messag|mensa(gem|je)/i.test(clean(t.getAttribute("aria-label") || t.placeholder)));
+    if (named) return named;
+    const b = chatButton();
+    const open = b && (b.getAttribute("aria-expanded") === "true" || b.getAttribute("aria-pressed") === "true");
+    return open && boxes.length === 1 ? boxes[0] : undefined;
+  };
+  // Pressed once and left to open: pressing again while the panel is on its way closes it.
+  const openChat = () => {
+    const b = chatButton();
+    const since = Date.now() - (window.__dougChatPress || 0);
+    const opening = b && (b.getAttribute("aria-expanded") === "true" || b.getAttribute("aria-pressed") === "true");
+    if (!b || chatBox() || since < (opening ? 30000 : 3000)) return;
+    window.__dougChatPress = Date.now();
+    b.click();
+  };
+  const chatPanel = () => {
+    const box = chatBox();
+    if (!box) return null;
+    const leave = leaveButton();
+    let panel = box;
+    for (let el = box.parentElement; el && el !== document.body; el = el.parentElement) {
+      if ((leave && el.contains(leave)) || el.querySelector("[data-participant-id]")) break;
+      panel = el;
     }
-    return { ok: false, reason: "lobby_timeout" satisfies DriverFailureCode };
-  },
+    return panel === box ? null : panel;
+  };
+  const chatText = () => { const p = chatPanel(); return p ? p.innerText || "" : ""; };
+  const bare = (t) => (t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const timesIn = (text, what) => bare(text).split(bare(what)).length - 1;
+  const sendButton = (box) => {
+    for (let el = box.parentElement, up = 0; el && el !== document.body && up < 8; el = el.parentElement, up++) {
+      const b = buttons(el).find((x) => /\b(send|enviar|envoyer)\b/i.test(label(x)) && !/reaction|reaç|reacc|réaction/i.test(label(x)));
+      if (b) return b;
+    }
+    return null;
+  };
+  const dialogs = () => [...document.querySelectorAll("[role=dialog], [role=alertdialog]")].filter(vis);
+  /** Closes what stands over the page. True when it answered a "Join now", which sends the bot on its way. */
+  const closeNotices = () => {
+    let entered = false;
+    const ok = /^(got it|ok|okay|dismiss|continue|entendi|dispensar|continuar|entendido|descartar|cerrar|j'ai compris|compris|ignorer|continuer|close|fechar|fermer)$/i;
+    for (const d of dialogs()) {
+      if (chatBox() && d.contains(chatBox())) continue;
+      // "Someone is taking notes" and "shared with <notetaker>" ask every newcomer to press Join now.
+      const enter = /taking notes|gemini|will be shared with/i.test(clean(d.innerText)) && buttons(d).find((x) => /^join now$/i.test(words(x)));
+      if (enter) { enter.click(); entered = true; continue; }
+      const b = buttons(d).find((x) => ok.test(words(x)) || ok.test(label(x)));
+      if (b) b.click();
+    }
+    return entered;
+  };
+  const mute = (keepCam) => {
+    for (const b of document.querySelectorAll("[data-is-muted='false']")) {
+      const l = label(b);
+      if (/micro|\bmic\b/i.test(l)) b.click();
+      else if (!keepCam && /c[âa]mera|c[áa]mara|caméra/i.test(l)) b.click();
+    }
+  };
+  const nameBox = () => [...document.querySelectorAll("input")].find((i) => vis(i) && !i.disabled && /^(text|)$/i.test(i.getAttribute("type") || ""));
+  const JOIN = /(ask to join|join now|join anyway|pedir para participar|participar agora|participar mesmo assim|solicitar unirse|pedir unirse|unirse ahora|demander à participer|participer maintenant|participer à la réunion)$/i;
+  const isJoin = (b) => JOIN.test(words(b));
+  const joinButton = () => dialogs().flatMap((d) => buttons(d)).find(isJoin) || buttons().find(isJoin);
+  const GUEST = /(continue (as a|as) ?guest|continuar como convidado|continuar como invitado|continuer en tant qu'invité)$/i;
+  const guestButton = () => buttons().find((b) => GUEST.test(words(b)));
+  const SAYS = {
+    waiting: /asking to (be let in|join)|you'll join the call when|please wait until a meeting host|someone (will let|lets) you in|pedindo para participar|você (vai participar|participará) da chamada quando|aguarde até que (um|o) organizador|solicitando unirse|te unirás a la llamada cuando|espera a que (un|el) organizador|demande (de participation )?en cours|vous (rejoindrez|participerez à) l'appel (quand|lorsqu|dès)/i,
+    person: /denied your request|recusou (a )?(sua|seu) (solicitação|pedido)|(sua|seu) (solicitação|pedido) (para participar )?foi (recusad|negad)[ao]|(rechaz|deneg)ó tu solicitud|a refusé votre demande/i,
+    noAnswer: /no one responded to your request|ninguém respondeu|nadie (ha respondido|respondió)|personne n'a répondu/i,
+    refused: /you can't join this (video )?(call|meeting)|you aren't allowed to join|(você )?não pode participar d[ea]st[ea] (video)?chamada|no puedes unirte a esta (video)?llamada|vous ne pouvez pas (participer à|rejoindre) cet(te)? (appel|visioconférence|réunion)/i,
+    ended: /you('ve| have)? (left the (meeting|call)|been removed)|(the|this) (call|meeting) (has )?ended|você (saiu da|foi removid[ao] da)|a (chamada|reunião) (foi encerrada|terminou)|(saliste|has salido|te han (quitado|eliminado)) de la|vous avez (quitté|été (exclu|retiré))/i,
+    human: /verify (that )?you('re| are) (a )?human|confirme que você não é um robô|não sou um robô|no soy un robot|je ne suis pas un robot/i,
+  };
+  const screen = () => {
+    if (/^accounts\.google\.com$/i.test(location.hostname)) return "signin";
+    const text = pageText();
+    const challenge = [...document.querySelectorAll("iframe[src*='recaptcha'][src*='bframe']")].some((f) => vis(f) && f.getBoundingClientRect().height > 150);
+    const leave = leaveButton();
+    if (leave) {
+      // Once inside, a chat line that says "asking to be let in" takes nobody out.
+      if (window.__dougAdmitted) return "in_call";
+      if (!SAYS.waiting.test(text) && (chatButton() || shareButton())) return "in_call";
+      return "waiting";
+    }
+    if (challenge || SAYS.human.test(text)) return "captcha";
+    if (joinButton() || guestButton()) return "prejoin";
+    if (SAYS.person.test(text)) return "refused_by_person";
+    if (SAYS.noAnswer.test(text)) return "no_answer";
+    if (SAYS.refused.test(text)) return "refused_by_meet";
+    if (SAYS.waiting.test(text)) return "waiting";
+    if (SAYS.ended.test(text)) return "ended";
+    return "loading";
+  };
+`;
 
-  async postAndConfirmNotice(browser, notice, sessionCode) {
-    // Open chat panel if textarea is not already mounted
-    await browser.eval(`(() => {
-      if (document.querySelector("textarea")) return;
-      const re = /conversar com todos|chat com todos|chat with everyone|mensagens na chamada|in-call messages|chat/i;
-      for (const b of document.querySelectorAll("button, [role=button]")) {
-        const label = (b.getAttribute("aria-label") || b.innerText || "").replace(/\\s+/g, " ").trim();
-        if (re.test(label)) { b.click(); break; }
+const inPage = (body: string) => `(async () => { ${PAGE} ${body} })()`;
+
+/** Evaluates on a page that may be changing under it: a script lost to a navigation reads as null, asked again later. */
+async function ask<T>(browser: BrowserHandle, body: string): Promise<T | null> {
+  try {
+    return (await browser.eval<T>(inPage(body))) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function screenOf(browser: BrowserHandle): Promise<MeetScreen> {
+  const at = await ask<{ href: string; screen: MeetScreen }>(
+    browser,
+    "return { href: location.href, screen: screen() };",
+  );
+  if (!at) return "loading";
+  if (at.screen === "signin") return "signin";
+  return isAllowedNavigationUrl("google_meet", at.href) || at.href === "" ? at.screen : "elsewhere";
+}
+
+/** The meeting's address asking for the page in English, so a server abroad reads the same words. */
+export function inEnglish(meetingUrl: string): string {
+  const url = new URL(meetingUrl);
+  url.searchParams.set("hl", "en");
+  return url.href;
+}
+
+type AskOutcome =
+  | { ok: true }
+  | { ok: false; reason: DriverFailureCode; refusedByMeet?: "asked" | "before_asking"; noAnswer?: boolean };
+
+export function createGoogleMeetDriver(partial: Partial<MeetTimings> = {}): MeetingPlatformDriver {
+  const t: MeetTimings = { ...MEET_TIMINGS, ...partial };
+
+  /** The form filled and sent, whenever it is ready. Ends with the bot asked to come in, or already inside. */
+  async function askToJoin(
+    browser: BrowserHandle,
+    input: Parameters<MeetingPlatformDriver["joinAndWaitLobby"]>[1],
+    isCancelled: () => boolean,
+  ): Promise<AskOutcome> {
+    const until = Date.now() + t.prejoinMs;
+    let asked = false;
+    let signInSince: number | null = null;
+    while (Date.now() < until) {
+      if (isCancelled()) return { ok: false, reason: "denied" };
+      const now = await screenOf(browser);
+      if (now !== "signin") signInSince = null;
+      if (now === "elsewhere") return { ok: false, reason: "platform_changed" };
+      if (now === "signin") {
+        signInSince ??= Date.now();
+        if (Date.now() - signInSince >= t.signInMs) return { ok: false, reason: "signin_required" };
+        await Bun.sleep(t.pollMs);
+        continue;
       }
-    })()`);
-    await Bun.sleep(1200);
-
-    const res = await browser.eval<{ hasInput: boolean; confirmed: boolean; emptyAfter: boolean; hasError: boolean }>(
-      `(async () => {
-        const ta = document.querySelector("textarea[aria-label*='mensagem' i], textarea[aria-label*='message' i], textarea");
-        if (!ta || ta.disabled) return { hasInput: false, confirmed: false, emptyAfter: false, hasError: false };
-        ta.focus();
-        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
-        setter.call(ta, ${JSON.stringify(notice)});
-        ta.dispatchEvent(new Event("input", { bubbles: true }));
-        await new Promise((r) => setTimeout(r, 300));
-        const sendBtn = [...document.querySelectorAll("button, [role=button]")].find((b) =>
-          /enviar|send|envoyer/i.test((b.getAttribute("aria-label") || b.innerText || "").trim()) && !b.disabled
+      if (now === "captcha") return { ok: false, reason: "captcha" };
+      if (now === "refused_by_person") return { ok: false, reason: "denied" };
+      if (now === "refused_by_meet")
+        return { ok: false, reason: "bot_blocked", refusedByMeet: asked ? "asked" : "before_asking" };
+      if (now === "no_answer") return { ok: false, reason: "lobby_timeout", noAnswer: true };
+      if (now === "waiting" || now === "in_call") return { ok: true };
+      if (now === "prejoin") {
+        const pressed = await ask<boolean>(
+          browser,
+          `
+          if (closeNotices()) return true;
+          const box = nameBox();
+          mute(${JSON.stringify(input.useLogoCamera)});
+          if (box && box.value !== ${JSON.stringify(input.displayName)}) {
+            box.focus();
+            Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(box, ${JSON.stringify(input.displayName)});
+            box.dispatchEvent(new Event("input", { bubbles: true }));
+            box.dispatchEvent(new Event("change", { bubbles: true }));
+            await new Promise((r) => setTimeout(r, 400));
+          }
+          const join = joinButton();
+          if (!join && guestButton()) { guestButton().click(); return false; }
+          if (!join || join.disabled || join.getAttribute("aria-disabled") === "true") return false;
+          join.click();
+          return true;`,
         );
-        if (!sendBtn) return { hasInput: true, confirmed: false, emptyAfter: false, hasError: false };
-        sendBtn.click();
-        await new Promise((r) => setTimeout(r, 3000));
-        const body = document.body?.innerText || "";
-        return {
-          hasInput: true,
-          confirmed: body.includes(${JSON.stringify(sessionCode)}),
-          emptyAfter: (ta.value || "").trim() === "",
-          hasError: /não enviada|failed to send|tentar novamente|retry/i.test(body),
-        };
-      })()`,
-    );
-
-    if (!res.hasInput) return { ok: false, reason: "chat_closed" };
-    if (!res.confirmed || !res.emptyAfter || res.hasError) return { ok: false, reason: "notice_unconfirmed" };
-    return { ok: true };
-  },
-
-  async observeRoom(browser, sessionCode) {
-    const raw = await browser.eval<{
-      inCall: boolean;
-      chatReadable: boolean;
-      chatLines: string[];
-      activeSpeaker: string;
-      participants: Array<{ id: string | null; name: string }>;
-    }>(`(() => {
-      const inCall = Boolean(document.querySelector(
-        "button[aria-label*='Sair da chamada' i], button[aria-label*='Leave call' i], button[aria-label*='Quitter l' i]"
-      ));
-      const ta = document.querySelector("textarea");
-      const chatReadable = Boolean(ta && !ta.disabled);
-      const chatLines = (document.body?.innerText || "").split("\\n").map((l) => l.trim()).filter(Boolean).slice(-60);
-      const tiles = [...document.querySelectorAll("[data-participant-id]")];
-      const participants = tiles.map((el) => ({
-        id: el.getAttribute("data-participant-id"),
-        name: (el.querySelector("[data-self-name], [class*='name'], span")?.textContent || el.textContent || "").trim().slice(0, 80),
-      })).filter((p) => p.name);
-      // Detect active speaker indicator in Meet tiles
-      let activeSpeaker = "";
-      for (const el of tiles) {
-        if (el.querySelector("[aria-label*='falando' i], [aria-label*='speaking' i]") || el.getAttribute("data-is-speaking") === "true") {
-          activeSpeaker = (el.querySelector("[data-self-name], span")?.textContent || "").trim().slice(0, 80);
-          if (activeSpeaker) break;
+        // Asked: the page takes a moment to turn, and a second press too soon could ask twice.
+        if (pressed) {
+          asked = true;
+          const turned = Date.now() + Math.max(5000, t.pollMs * 5);
+          while (Date.now() < turned && !isCancelled()) {
+            await Bun.sleep(Math.min(250, t.pollMs));
+            if ((await screenOf(browser)) !== "prejoin") break;
+            await ask(browser, "return closeNotices();");
+          }
+          continue;
         }
       }
-      return { inCall, chatReadable, chatLines, activeSpeaker, participants };
-    })()`);
+      await Bun.sleep(t.pollMs);
+    }
+    return { ok: false, reason: asked ? "lobby_timeout" : "platform_changed" };
+  }
 
-    const stopRequested = raw.chatLines.some((line) => isStopCommand(line, sessionCode));
-    return {
-      inCall: raw.inCall,
-      activeSpeaker: raw.activeSpeaker,
-      participants: raw.participants.length > 0 ? raw.participants : null,
-      totalCount: raw.participants.length,
-      chat: { chatReadable: raw.chatReadable, stopRequested },
-    };
-  },
+  /** The waiting room, for as long as it takes, until the call's own screen holds. */
+  async function waitForAdmission(
+    browser: BrowserHandle,
+    deadline: number,
+    isCancelled: () => boolean,
+  ): Promise<AskOutcome> {
+    let inSince: number | null = null;
+    let lostSince: number | null = null;
+    let signInSince: number | null = null;
+    while (Date.now() < deadline) {
+      if (isCancelled()) return { ok: false, reason: "denied" };
+      const now = await screenOf(browser);
+      if (now !== "signin") signInSince = null;
+      if (now === "in_call") {
+        inSince ??= Date.now();
+        if (Date.now() - inSince >= t.settleMs) {
+          await ask(browser, "window.__dougAdmitted = true; return true;");
+          return { ok: true };
+        }
+        await Bun.sleep(Math.min(t.pollMs, Math.max(50, t.settleMs / 3)));
+        continue;
+      }
+      inSince = null;
+      if (now === "elsewhere") return { ok: false, reason: "platform_changed" };
+      if (now === "signin") {
+        signInSince ??= Date.now();
+        if (Date.now() - signInSince >= t.signInMs) return { ok: false, reason: "signin_required" };
+        await Bun.sleep(t.pollMs);
+        continue;
+      }
+      if (now === "captcha") return { ok: false, reason: "captcha" };
+      if (now === "refused_by_person") return { ok: false, reason: "denied" };
+      if (now === "refused_by_meet") return { ok: false, reason: "bot_blocked", refusedByMeet: "asked" };
+      if (now === "no_answer") return { ok: false, reason: "lobby_timeout", noAnswer: true };
+      // A notice can cover the waiting room or the call: nothing moves until it is answered.
+      await ask(browser, "return closeNotices();");
+      // Back at the form, the call over, or a screen nobody knows: given a while, since a page that turns shows these.
+      if (now === "waiting") lostSince = null;
+      else {
+        lostSince ??= Date.now();
+        if (Date.now() - lostSince >= t.prejoinMs) return { ok: false, reason: "platform_changed" };
+      }
+      await Bun.sleep(t.pollMs);
+    }
+    return { ok: false, reason: "lobby_timeout" };
+  }
 
-  async leaveCall(browser) {
-    await browser
-      .eval(`(() => {
-        const btn = document.querySelector("button[aria-label*='Sair da chamada' i], button[aria-label*='Leave call' i], button[aria-label*='Quitter l' i]");
-        if (btn) btn.click();
-      })()`)
-      .catch(() => {});
-  },
-};
+  return {
+    platform: "google_meet",
+
+    async joinAndWaitLobby(browser, input, onState, isCancelled) {
+      const deadline = Date.now() + input.lobbyTimeoutSec * 1000;
+      const delays: Record<"asked" | "before_asking", number[]> = input.knockOnce
+        ? { asked: [], before_asking: [] }
+        : { asked: [...t.refusalRetryDelaysMs], before_asking: [...t.throttledRetryDelaysMs] };
+      for (;;) {
+        onState("joining");
+        await browser.navigate(inEnglish(input.meetingUrl));
+        await Bun.sleep(Math.min(500, t.pollMs));
+        let got = await askToJoin(browser, input, isCancelled);
+        if (got.ok) {
+          if ((await screenOf(browser)) !== "in_call") onState("in_lobby");
+          got = await waitForAdmission(browser, deadline, isCancelled);
+        }
+        if (got.ok) {
+          onState("gating");
+          return { ok: true };
+        }
+        // Nobody answered in Meet's own time: the host may only be late, so the bot asks again while it may still wait.
+        if (got.noAnswer && Date.now() + t.prejoinMs < deadline) continue;
+        // Google's own refusal, which no person gave or saw: the bot knocks again, while it may still wait.
+        const wait = got.refusedByMeet ? delays[got.refusedByMeet].shift() : undefined;
+        if (wait === undefined || Date.now() + wait >= deadline) return { ok: false, reason: got.reason };
+        const until = Date.now() + wait;
+        while (Date.now() < until) {
+          if (isCancelled()) return { ok: false, reason: "denied" };
+          await Bun.sleep(Math.min(t.pollMs, Math.max(1, until - Date.now())));
+        }
+      }
+    },
+
+    async postAndConfirmNotice(browser, notice) {
+      // 1. The chat, open and ready to write in.
+      const openBy = Date.now() + t.chatMs;
+      let box: "ready" | "closed" | "disabled" | null = null;
+      while (Date.now() < openBy) {
+        box = await ask<"ready" | "closed" | "disabled">(
+          browser,
+          `
+          closeNotices();
+          mute(true);
+          const box = chatBox();
+          return !box ? "closed" : box.disabled || box.readOnly ? "disabled" : "ready";`,
+        );
+        if (box === "ready") break;
+        if (box === "closed") await ask(browser, "openChat(); return true;");
+        await Bun.sleep(Math.min(300, t.pollMs));
+      }
+      if (box !== "ready") return { ok: false, reason: "chat_closed" };
+
+      // 2. The notice, sent once: again only when the platform says it didn't go, or never took it from the box.
+      const words = JSON.stringify(notice);
+      const FAILED = `/couldn't (be )?sen[dt]|not sent|failed to send|wasn't sent|não (foi )?enviada|falha ao enviar|no se (pudo enviar|ha enviado|envió)|non envoyé|échec de l'envoi/gi`;
+      const look = () =>
+        ask<{ seen: number; lastFailed: boolean; empty: boolean; errors: number }>(
+          browser,
+          `
+          const box = chatBox();
+          const chat = clean(chatText());
+          const at = chat.lastIndexOf(clean(${words}));
+          return {
+            seen: timesIn(chat, ${words}),
+            lastFailed: at >= 0 && ${FAILED}.test(chat.slice(at)),
+            empty: Boolean(box) && clean(box.value) === "",
+            errors: (pageText().match(${FAILED}) || []).length,
+          };`,
+        );
+      // The panel may still be drawing earlier lines: the count to beat is the one that holds.
+      let before = await look();
+      await Bun.sleep(Math.min(600, t.pollMs));
+      before = (await look()) ?? before;
+
+      for (let attempt = 0; attempt < t.noticeTries; attempt++) {
+        const base = { ...(before ?? { seen: 0, lastFailed: false, empty: true, errors: 0 }) };
+        const sent = await ask<boolean>(
+          browser,
+          `
+          const box = chatBox();
+          if (!box || box.disabled) return false;
+          box.focus();
+          Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(box, ${words});
+          box.dispatchEvent(new Event("input", { bubbles: true }));
+          box.dispatchEvent(new Event("change", { bubbles: true }));
+          for (let i = 0; i < 20; i++) {
+            const b = sendButton(box);
+            if (b && !b.disabled && b.getAttribute("aria-disabled") !== "true") { b.click(); return true; }
+            await new Promise((r) => setTimeout(r, 150));
+          }
+          return false;`,
+        );
+        const confirmBy = Date.now() + (sent ? t.confirmMs : t.pollMs);
+        let failed = !sent;
+        let left = false;
+        let seenSince: number | null = null;
+        while (Date.now() < confirmBy || seenSince !== null) {
+          const st = await look();
+          if (st) {
+            left = left || st.empty;
+            // An earlier error that cleared no longer hides a new one with the same words.
+            base.errors = Math.min(base.errors, st.errors);
+            // Under the newest line, it is that line's error, even when an older try left the same words on the page.
+            if (st.errors > base.errors || (st.seen > base.seen && st.lastFailed)) {
+              failed = true;
+              before = st;
+              break;
+            }
+            // On the screen at once does not mean it went: the error, when there is one, comes a moment later.
+            if (st.empty && st.seen > base.seen) {
+              seenSince ??= Date.now();
+              if (Date.now() - seenSince >= t.sendErrorMs) return { ok: true };
+            } else seenSince = null;
+          } else if (Date.now() >= confirmBy) break;
+          await Bun.sleep(Math.min(300, t.pollMs));
+        }
+        // It left the box and no error came, yet it never showed: saying it twice would be no surer.
+        if (left && !failed) break;
+      }
+      return { ok: false, reason: "notice_unconfirmed" };
+    },
+
+    async observeRoom(browser, sessionCode) {
+      const raw = await browser.eval<{
+        screen: MeetScreen;
+        chatReadable: boolean;
+        stopLines: string[];
+        activeSpeaker: string;
+        participants: Array<{ id: string | null; name: string }>;
+        total: number;
+      }>(
+        inPage(`
+        const at = screen();
+        if (at === "in_call") closeNotices();
+        const box = chatBox();
+        // Someone's press or a new layout can close the panel: the chat is opened again, its notices must be readable.
+        if (at === "in_call") openChat();
+        const panel = chatPanel();
+        const said = panel ? [...panel.querySelectorAll("[data-message-id], [jsname='dTKtvb']")].filter(vis) : [];
+        const lines = (said.length > 0 ? said.map((m) => m.innerText || "").join("\\n") : chatText()).split("\\n").map((l) => l.trim());
+        const stopLines = lines.filter((l) => l.length < 40 && /notes\\s+stop/i.test(l));
+        // Each tile writes its name twice (the label and its tooltip) and holds icons drawn as words.
+        const nameOf = (el) => {
+          const named = [...el.querySelectorAll("span.notranslate, [data-self-name]")].find((x) => !x.closest("i") && clean(x.textContent));
+          return clean(named ? named.textContent : "").slice(0, 80);
+        };
+        // The bot's own tile is the one with the camera's effects, and is not among the people it lists.
+        const isSelf = (el) => Boolean(el.querySelector("button[aria-label='Backgrounds and effects']")) || /visual_effects/.test(el.textContent || "");
+        const others = new Map();
+        let self = false;
+        let activeSpeaker = "";
+        for (const el of document.querySelectorAll("[data-participant-id]")) {
+          if (isSelf(el)) { self = true; continue; }
+          const name = nameOf(el);
+          if (!name) continue;
+          others.set(el.getAttribute("data-participant-id"), name);
+          if (!activeSpeaker && (el.getAttribute("data-is-speaking") === "true" || el.querySelector(SPEAKING))) activeSpeaker = name;
+        }
+        // The People button's number counts everyone, the bot too, even those without a tile on the screen.
+        const people = buttons().find((b) => /^(people|pessoas|personas|participants)/i.test(clean(b.textContent)) || /^(people|pessoas|personas|participants)/i.test(label(b)));
+        const badge = Number((clean(people ? people.textContent + " " + label(people) : "").match(/\\d+/) || [0])[0]);
+        const total = Math.max(badge, others.size + (self || others.size > 0 ? 1 : 0));
+        return { screen: at, chatReadable: Boolean(box) && !box.disabled, stopLines, activeSpeaker, participants: [...others].map(([id, name]) => ({ id, name })), total };`),
+      );
+      return {
+        inCall: raw.screen === "in_call",
+        activeSpeaker: raw.activeSpeaker,
+        participants: raw.participants.length > 0 ? raw.participants : null,
+        totalCount: raw.total,
+        chat: {
+          chatReadable: raw.chatReadable,
+          stopRequested: raw.stopLines.some((line) => isStopCommand(line, sessionCode)),
+        },
+      };
+    },
+
+    async leaveCall(browser) {
+      const left = await ask<boolean>(browser, "const b = leaveButton(); if (b) b.click(); return !b;");
+      if (left !== false) return;
+      // A browser closed on the click never tells Meet it went: the bot stays on everyone's screen for a minute more.
+      const until = Date.now() + t.leaveMs;
+      while (Date.now() < until) {
+        await Bun.sleep(Math.min(200, t.pollMs));
+        if (await ask<boolean>(browser, "return !leaveButton();")) break;
+      }
+      await Bun.sleep(Math.min(700, t.pollMs));
+    },
+  };
+}
+
+export const googleMeetDriver = createGoogleMeetDriver();

@@ -1,8 +1,6 @@
 import {
   type InviteLink,
   type InviteLinkMade,
-  useAgents,
-  useAiStatus,
   useAllInvitations,
   useAuthConfig,
   useChannels,
@@ -28,7 +26,6 @@ import {
 import { sendsEmail } from "@dougbot/client/lib/join-requests";
 import { membersFull } from "@dougbot/client/lib/limits";
 import { overLimitText } from "@dougbot/client/lib/message-length";
-import { aiStateOf, onlyOwnerReplies } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
@@ -59,7 +56,7 @@ import { router } from "@/ui/navigation";
 import { usePlanHold } from "../ai/parts";
 import { Page } from "../me/parts";
 import { Gap } from "../settings/parts";
-import { useColors, useMeId } from "../shared/hooks";
+import { useColors } from "../shared/hooks";
 import { copyText, errorHaptic, goBack, successHaptic } from "../shared/parts";
 import { overLimit } from "../shared/TextArea";
 import {
@@ -312,7 +309,6 @@ function InviteForm() {
         </View>
       )}
       <MembersFullNote />
-      <OnlyYouNote />
       {mode === "email" ? (
         <>
           <Gap />
@@ -575,22 +571,6 @@ function WhoQuestion({ onFamily }: { onFamily: () => void }) {
       </GroupedList>
       <GroupedFooter>{t("personalMode.invite.lead")}</GroupedFooter>
     </Page>
-  );
-}
-
-/** Before inviting, while every agent with an AI answers only the person: they'd invite people to a silent team. */
-function OnlyYouNote() {
-  const { t } = useTranslation();
-  const { orgId } = useOrg();
-  const meId = useMeId();
-  const agents = useAgents(orgId).data ?? [];
-  const status = useAiStatus(orgId).data;
-  const thinks = (id: string) => (aiStateOf(status, id) ?? "no_ai") !== "no_ai";
-  if (!meId || !onlyOwnerReplies(agents, thinks, meId)) return null;
-  return (
-    <GroupedFooter>
-      {t("common.joinSentences", { a: t("members.agentsOnlyYou"), b: t("members.agentsOnlyYouHint") })}
-    </GroupedFooter>
   );
 }
 

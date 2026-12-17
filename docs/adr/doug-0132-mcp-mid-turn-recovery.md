@@ -83,3 +83,29 @@ it, only a read is sent again. The daemon's own resend rules to the server are u
 - A server that hangs holds up to two run starts more than before in its first minute; then once a minute, as before.
 - A write cut off mid-call is left to the agent and the person to check, by design.
 - A server that removes all its tools is seen after at most ten minutes.
+
+## Addendum 2026-12-15: an app's tools come in, and stay
+
+**Context.** Apps connected and allowed still had no tools in some runs (issues #685 and #686), each time for a cause on
+this side of the connection.
+
+**Decision.**
+
+- **A failed refresh keeps the last good list for an hour** (`SERVE_STALE_MS`), as long as that list is served while
+  nothing fails; it was dropped at ten minutes. A refused sign-in or a wrong address drops it at once, and an empty
+  answer still does at ten minutes.
+- **A first listing waits 15 s** (`FIRST_LIST_TIMEOUT_MS`; 8 s after that), a refresh behind a run four times as long,
+  and a listing that ends after its run stopped waiting is kept for the next one.
+- **Composio's listing has an end** (20 s, and 30 s for any read of its API): one that hung was awaited by every run
+  until the server restarted. An action is never cut: it may have run.
+- **A listed service's tools come in whatever its first sync did.** A connection whose tools were never read, never
+  decided or marked removed gets them on the next listing. A server by address still waits for an admin, and what
+  someone turned off stays off.
+- **A token refused before its time is renewed once**, under the same lease as any renewal, before the connection is
+  marked to reconnect. A wrong client of this server's own never marks a person's connection.
+- **Servers as they are**: the older HTTP+SSE transport, `nextCursor: null`, a cursor that repeats, `null` for `type` or
+  `properties`, an empty `enum`; a union at the root keeps every variant's fields, and `nullable` is honored.
+- **Names**: two tools that come out with one name are told apart (doug-0068, addendum 2026-12-15 (2)); `-` and `_` are the
+  same in a connection's prefix; a call of the second account's tool never lists the first one again.
+
+**Consequence.** A server that hangs holds the first run after a restart 15 s instead of 8.

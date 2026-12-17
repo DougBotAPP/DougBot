@@ -30,9 +30,9 @@
       "line": "서버: {{host}} ·",
       "change": "변경",
       "title": "내 agentes.chat은 어디에 있나요?",
-      "subtitle": "팀이 브라우저에서 여는 주소예요.",
+      "subtitle": ".mydoug.app 앞의 이름만 입력하거나 서버 주소 전체를 입력하세요.",
       "label": "서버 주소",
-      "placeholder": "agentes.yourteam.ts.net",
+      "placeholder": "studio.mydoug.app",
       "use": "이 서버 사용",
       "checking": "확인하는 중…",
       "scan": "QR 코드 스캔",
@@ -45,7 +45,7 @@
       "footOn": "로그인할 서버: {{host}}",
       "footSwitch": "변경",
       "now": "지금 {{host}}에 연결됨",
-      "invalid": "주소를 확인해 주세요. agentes.yourteam.ts.net 같은 형식이에요.",
+      "invalid": "주소를 확인해 주세요. studio.mydoug.app 같은 형식이에요.",
       "unreachable": "{{host}}에 연결할 수 없어요. 주소와 연결 상태를 확인하고 다시 시도해 주세요.",
       "unreachableTailscale": "{{host}}에 연결할 수 없어요. Tailscale에 있는 서버예요. Tailscale 앱을 열고 연결한 뒤 다시 시도하세요. 이미 연결돼 있나요? 서버 컴퓨터가 잠자기 상태이거나 앱이 닫혀 있을 수 있어요.",
       "certificate": "{{host}}의 인증서가 유효하지 않아요. 서버 관리자에게 문의해 주세요.",
@@ -179,5 +179,78 @@
   },
   "picker": {
     "none": "“{{text}}”에 맞는 항목이 없어요."
+  },
+  "appLock": {
+    "title": "앱 잠금",
+    "biometric": {
+      "faceId": "Face ID",
+      "touchId": "Touch ID",
+      "face": "얼굴 인식",
+      "fingerprint": "지문 인식",
+      "biometrics": "생체 인증",
+      "devicePasscode": "기기 암호"
+    },
+    "timeout": {
+      "immediate": "즉시",
+      "1m": "1분 후",
+      "5m": "5분 후",
+      "15m": "15분 후",
+      "1h": "1시간 후"
+    },
+    "prompt": {
+      "unlock": "{{method}}(으)로 DougBot 잠금 해제",
+      "enable": "앱 잠금을 켜려면 {{method}} 인증을 확인하세요",
+      "disable": "앱 잠금을 끄려면 본인 인증을 확인하세요"
+    },
+    "lock": {
+      "title": "DougBot이 잠겨 있어요",
+      "enterPin": "계속하려면 6자리 PIN을 입력하세요.",
+      "useBiometric": "계속하려면 {{method}}(으)로 잠금을 해제하세요.",
+      "unlockWith": "{{method}}(으)로 잠금 해제",
+      "biometricFailed": "인증하지 못했어요. 다시 시도해 주세요.",
+      "biometricLockout": "생체 인증 시도가 너무 많아요. PIN 또는 기기 암호를 사용해 주세요.",
+      "biometricUnavailable": "지금 이 기기에서는 생체 인증을 사용할 수 없어요.",
+      "forgotAction": "PIN을 잊으셨나요? 로그아웃",
+      "signOutTitle": "로그아웃해서 잠금을 초기화할까요?",
+      "signOutText": "이 기기의 모든 계정에서 로그아웃하고 앱 잠금을 끕니다."
+    },
+    "pin": {
+      "enteredCount": "{{total}}자리 중 {{entered}}자리 입력됨",
+      "backspace": "숫자 지우기",
+      "wrong": "PIN이 맞지 않아요. 다시 시도해 주세요.",
+      "mismatch": "PIN이 일치하지 않아요. 다시 시도해 주세요.",
+      "lockedOut": "잘못된 시도가 너무 많아요. {{seconds}}초 후에 다시 시도해 주세요.",
+      "createTitle": "6자리 PIN 만들기",
+      "createSub": "이 기기에만 안전하게 저장돼요.",
+      "enterCurrent": "현재 PIN 입력",
+      "enterCurrentSub": "계속하려면 PIN을 확인해 주세요.",
+      "enterNew": "새 6자리 PIN 입력",
+      "confirmNew": "PIN 확인",
+      "confirmNewSub": "같은 6자리 숫자를 한 번 더 입력하세요.",
+      "switchSub": "생체 인증을 끄기 전에 PIN을 설정해 주세요."
+    },
+    "settings": {
+      "enable": "DougBot 잠금",
+      "enableHint": "이 기기에서 앱을 로컬로 보호해요. 클라우드와 셀프 호스팅 서버 모두에서 작동해요.",
+      "methodSection": "잠금 해제 방법",
+      "setPin": "앱 PIN 설정",
+      "changePin": "앱 PIN 변경",
+      "removePin": "앱 PIN 삭제",
+      "methodHintWithPin": "6자리 PIN은 해시 처리되어 이 기기의 보안 키 저장소에만 보관돼요.",
+      "methodHintDeviceFallback": "생체 인증에 실패하면 기기 암호를 사용해요.",
+      "autoLockSection": "자동 잠금",
+      "autoLock": "자동으로 잠금",
+      "autoLockHint": "앱을 나간 뒤 다시 잠길 때까지의 시간이에요.",
+      "privacySection": "개인정보 보호",
+      "privacyScreen": "최근 앱 화면에서 내용 숨기기",
+      "privacyScreenHint": "최근 앱 전환 화면에서 DougBot을 흐리게 하거나 숨기고 Android에서 스크린샷을 막아요.",
+      "lockNow": "지금 앱 잠그기"
+    },
+    "toast": {
+      "enabled": "앱 잠금이 켜졌어요",
+      "disabled": "앱 잠금이 꺼졌어요",
+      "pinSaved": "앱 PIN이 저장됐어요",
+      "pinRemoved": "앱 PIN이 삭제됐어요"
+    }
   }
 }

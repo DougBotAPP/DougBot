@@ -1,10 +1,13 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, or, rowsOf, schema, sql } from "@dougbot/db";
 import { isCustomModel, isKnownModel } from "@dougbot/providers";
 import { canTalkTo, managesRoutinesOf, speakerFor } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { accessSql, howToSql } from "./context/items";
+import { memoryReferences, memoryTerms, recallRank, referenceMatch, referenceOrder } from "./context/second-brain";
 import { nextCronTime } from "./cron";
+import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged, publishRoutineRuns } from "./events";
 import { cutText } from "./format";
@@ -13,6 +16,7 @@ import type { MailDeps } from "./mail/accounts";
 import { requireActiveMembership } from "./organizations";
 import { isRightHand, RIGHT_HAND } from "./right-hand";
 import {
+  type GoogleCalendarReader,
   isRondaTarget,
   RONDA_EVENT,
   type RondaChanges,
@@ -20,6 +24,9 @@ import {
   rondaChanges,
   rondaEvent,
 } from "./ronda-changes";
+import { reviewChecks } from "./ronda-checks";
+import { maskCredentials } from "./tool-detail";
+import { neutralizeUntrusted } from "./untrusted";
 
 const { agents, routines, routineRuns } = schema;
 
@@ -115,7 +122,7 @@ export const RONDA_PROMPT = [
   "This is your ronda: you look at the operation on your own, as its owner would, and nobody asked for anything.",
   "The server gathered what changed since your last ronda (below, as data). Read it with your role in mind, then check the real sources with your tools before you conclude anything.",
   "Do what you can do yourself now, inside your permissions: move a stuck task forward, look into what failed and fix it or open a task for it, prepare what is coming, research what the work needs (sites, references, numbers). Hand work to the agent it belongs to with tell_agent instead of doing another agent's job.",
-  "Bring the person only what is worth their attention: what you did and its result, a finding with its link, a draft ready to approve, or a decision only they can make. One short message through hand_off, in their language, most important first.",
+  "Bring the person only what is worth their attention: what you did and its result, a finding with its link, a draft ready to approve, or a decision only they can make. For persistent items waiting on the person, file them in hand_off's `alerts` with `text` (impact and what settles it), `ref` (pointing to the real approval, task, file, card, message or external https URL when one exists), and `card` when a ready-to-decide visual (diff, draft reply, budget, choices, checklist, release, access or media) makes deciding a single click; use `message` in their language when posting directly to the conversation.",
   "Never repeat what your last ronda already reported unless it changed. When nothing deserves anything, just finish: silence is a good ronda.",
 ].join("\n\n");
 
@@ -180,9 +187,7 @@ function resolveProactivity(agentRaw: unknown, routineRaw: unknown, schedule: Ro
   const level: ProactivityLevel =
     schedule === "off"
       ? "off"
-      : typeof rawLevel === "string" &&
-          (PROACTIVITY_LEVELS as readonly string[]).includes(rawLevel) &&
-          rawLevel !== "off"
+      : typeof rawLevel === "string" && (PROACTIVITY_LEVELS as readonly string[]).includes(rawLevel)
         ? (rawLevel as ProactivityLevel)
         : "active";
   return {
@@ -224,12 +229,12 @@ export async function getRonda(db: Database, actorId: string, orgId: string, age
     nextRunAt: row?.active && row.nextRunAt ? row.nextRunAt.toISOString() : null,
     model: rondaModelOf(row?.target).model ?? null,
     level: proactivity.level,
-    sources: proactivity.sources,
+    sources: row && row.createdByUserId !== actorId ? {} : proactivity.sources,
     recent: recent.map((r) => ({
       at: r.at.toISOString(),
       status: r.status,
       code: r.code,
-      summary: cutText(r.summary, 400),
+      summary: row?.createdByUserId === actorId ? cutText(r.summary, 400) : "",
     })),
   };
 }
@@ -517,9 +522,9 @@ async function windowStart(db: Database, routineId: string, now: Date, currentRu
  * critical stateful items (overdue/due-soon/stale tasks & cards, unanswered WhatsApp, upcoming calendar, portal
  * adjustments) remain inside the resilient window until a ronda actually runs on them.
  */
-async function lastCompletedStart(db: Database, routineId: string, currentRunId: string): Promise<Date | null> {
+async function lastCompleted(db: Database, routineId: string, currentRunId: string) {
   const [last] = await db
-    .select({ until: sql<string | null>`${routineRuns.event} ->> 'until'` })
+    .select({ event: routineRuns.event, summary: routineRuns.summary })
     .from(routineRuns)
     .where(
       and(
@@ -531,25 +536,103 @@ async function lastCompletedStart(db: Database, routineId: string, currentRunId:
     )
     .orderBy(desc(sql`${routineRuns.event} ->> 'until'`))
     .limit(1);
-  const until = last?.until ? new Date(last.until) : null;
-  return until && !Number.isNaN(until.getTime()) ? until : null;
+  const until = typeof last?.event?.until === "string" ? new Date(last.event.until) : null;
+  return {
+    event: last?.event,
+    summary: last?.summary ?? "",
+    at: until && Number.isFinite(until.getTime()) ? until : null,
+  };
 }
 
-/** The last thing a ronda told people (its record), for the judge not to spend a run on news already given. */
-async function lastRecord(db: Database, routineId: string): Promise<string> {
-  const [last] = await db
-    .select({ summary: routineRuns.summary })
-    .from(routineRuns)
-    .where(and(eq(routineRuns.routineId, routineId), inArray(routineRuns.status, ["reported", "silent"])))
-    .orderBy(desc(routineRuns.at))
-    .limit(1);
-  return last?.summary ?? "";
+/**
+ * Active open loops, commitments and key notes in memory for this agent and person, passed to `worthARun` so the
+ * judge recognizes when an incoming email, message, file or board update resolves or threatens something open.
+ */
+async function openCommitments(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  personId: string,
+  query: string,
+  evidence: string,
+) {
+  const { contextItems } = schema;
+  const incoming = memoryTerms(evidence).refs;
+  const rows = await db
+    .select({
+      id: contextItems.id,
+      kind: contextItems.kind,
+      trust: contextItems.trust,
+      title: contextItems.title,
+      content: sql<string>`left(${contextItems.content}, 1200)`,
+    })
+    .from(contextItems)
+    .where(
+      and(
+        eq(contextItems.orgId, orgId),
+        eq(contextItems.status, "active"),
+        isNull(contextItems.supersededBy),
+        eq(contextItems.disputed, false),
+        // Old outside-derived questions can corroborate an incoming case, never force a wake-up.
+        or(
+          eq(contextItems.trust, "high"),
+          incoming.length ? and(eq(contextItems.kind, "open_question"), referenceMatch(incoming)) : undefined,
+        ),
+        sql`not ${accessSql()} and not ${howToSql()}`,
+        inArray(contextItems.kind, ["open_question", "decision", "note", "fact"]),
+        sql`cardinality(${contextItems.channelIds}) = 0`,
+        or(eq(contextItems.agentId, agentId), isNull(contextItems.agentId)),
+        or(
+          eq(contextItems.scopeType, "org"),
+          and(eq(contextItems.scopeType, "agent"), eq(contextItems.agentId, agentId)),
+          and(eq(contextItems.scopeType, "person"), eq(contextItems.scopeId, personId)),
+        ),
+      ),
+    )
+    .orderBy(
+      ...referenceOrder(query),
+      desc(sql`${contextItems.kind} = 'open_question'`),
+      desc(contextItems.pinned),
+      desc(contextItems.updatedAt),
+    )
+    .limit(query ? 192 : 12);
+  const eligible = rows.filter(
+    (r) => r.trust === "high" || memoryReferences(`${r.title} ${r.content}`).some((ref) => incoming.includes(ref)),
+  );
+  if (eligible.length === 0) return { text: "", matched: false };
+  const ranked = recallRank(
+    eligible.map((r) => ({ id: r.id, title: r.title, body: r.content })),
+    query,
+  );
+  const byId = new Map(eligible.map((r) => [r.id, r]));
+  const open = eligible.filter((r) => r.kind === "open_question");
+  const links = incoming.flatMap((ref) => {
+    const candidates = open.filter((r) => memoryReferences(`${r.title} ${r.content}`).includes(ref));
+    return candidates.length === 1 && candidates[0]?.trust === "high" && ranked.includes(candidates[0].id)
+      ? candidates
+      : [];
+  });
+  // Reserve half the list for open work even when incoming mail matches many notes.
+  const relevant = new Set([...links.slice(0, 3).map((r) => r.id), ...ranked]);
+  const order = new Set([...[...relevant].slice(0, 6), ...byId.keys()]);
+  const text = cutText(
+    [...order]
+      .slice(0, 12)
+      .flatMap((id) => byId.get(id) ?? [])
+      .map(
+        (r) =>
+          `- [${r.kind}${r.trust === "low" ? " · untrusted lead, verify at source" : ""}] ${cutText(neutralizeUntrusted(maskCredentials([r.title, r.content].filter(Boolean).join(": "))).replace(/\s+/g, " "), 280)}`,
+      )
+      .join("\n"),
+    2000,
+  );
+  return { text, matched: links.length > 0 };
 }
 
 /** `since`: where the slot's window started (what "arrived" means for the right hand's cards). */
 export type RondaGate =
-  | { skip: typeof RONDA_NOTHING | typeof RONDA_QUIET; since: Date }
-  | { event: Record<string, unknown>; opening: boolean; since: Date };
+  | { skip: typeof RONDA_NOTHING | typeof RONDA_QUIET; since: Date; sources?: RondaSources; disabled?: boolean }
+  | { event: Record<string, unknown>; opening: boolean; since: Date; sources: RondaSources };
 
 /** The calendar day of `at` in `zone` (`2026-11-17`). */
 const dayIn = (at: Date, zone: string) => {
@@ -584,6 +667,7 @@ async function opensTheDay(
         eq(routineRuns.routineId, routine.id),
         sql`${routineRuns.id} <> ${run.id}::uuid`,
         sql`${routineRuns.event} ->> 'opening' = 'true'`,
+        inArray(routineRuns.status, ["reported", "silent"]),
       ),
     )
     .orderBy(desc(routineRuns.at))
@@ -600,7 +684,13 @@ async function opensTheDay(
  * start: a ronda that saw changes should not go silent because a cheap call failed.
  */
 export async function rondaGate(
-  deps: { db: Database; judge?: Judge | null; now?: Date; mail?: Omit<MailDeps, "db"> | null },
+  deps: {
+    db: Database;
+    judge?: Judge | null;
+    now?: Date;
+    googleCalendar?: GoogleCalendarReader;
+    mail?: Omit<MailDeps, "db"> | null;
+  },
   input: {
     routine: Pick<RoutineRow, "id" | "orgId" | "target"> & Partial<Pick<RoutineRow, "timezone" | "proactivity">>;
     run: { id: string; trigger: string };
@@ -617,9 +707,9 @@ export async function rondaGate(
   },
 ): Promise<RondaGate> {
   const now = deps.now ?? new Date();
-  const [since, lastCompletedAt, agentProRow] = await Promise.all([
+  const [since, previous, agentProRow] = await Promise.all([
     windowStart(deps.db, input.routine.id, now, input.run.id),
-    lastCompletedStart(deps.db, input.routine.id, input.run.id),
+    lastCompleted(deps.db, input.routine.id, input.run.id),
     input.agent.proactivity !== undefined
       ? Promise.resolve({ proactivity: input.agent.proactivity })
       : deps.db
@@ -630,41 +720,87 @@ export async function rondaGate(
   ]);
   const proactivity = resolveProactivity(agentProRow?.proactivity, input.routine.proactivity, "daily");
   if (proactivity.level === "off" && input.run.trigger !== "manual") {
-    return { skip: RONDA_NOTHING, since };
+    return { skip: RONDA_NOTHING, since, disabled: true };
   }
   const threshold = worthThresholdOf(proactivity.level);
+  // The right hand's first ronda of the day always runs (ADR 9005 §4): it opens the person's day.
+  const opening =
+    isRightHand(input.agent) &&
+    (await opensTheDay(deps.db, { id: input.routine.id, timezone: input.routine.timezone ?? null }, input.run, now));
+  const checkScope = sha256(JSON.stringify([input.agent.id, input.personId, proactivity.sources]));
+  const sameScope = previous.event?.checkScope === checkScope;
   const changes = await rondaChanges(deps.db, {
     orgId: input.routine.orgId,
     agentId: input.agent.id,
     personId: input.personId,
     since,
-    lastCompletedAt,
+    lastCompletedAt: previous.at,
     now,
+    opening,
+    googleCalendar: deps.googleCalendar,
+    previousMeetings: sameScope ? previous.event?.meetings : undefined,
     mail: deps.mail,
     sources: proactivity.sources,
   });
-  // The right hand's first ronda of the day always runs (ADR 9005 §4): it opens the person's day.
-  const opening =
-    isRightHand(input.agent) &&
-    (await opensTheDay(deps.db, { id: input.routine.id, timezone: input.routine.timezone ?? null }, input.run, now));
-  const asked = input.run.trigger === "manual" || opening;
-  const quiet =
-    !asked &&
-    (changes.count === 0
+  const review = reviewChecks(sameScope ? previous.event?.checks : [], now, changes.evidence ?? changes.text);
+  const scheduled =
+    input.run.trigger === "manual" ||
+    opening ||
+    review.due.length > 0 ||
+    (proactivity.level !== "conservative" &&
+      (review.hits.length > 0 ||
+        ((changes.urgent || changes.matchedWork) && (isRightHand(input.agent) || proactivity.level === "autonomous"))));
+  const { text: commitments, matched } =
+    scheduled || changes.count
+      ? await openCommitments(
+          deps.db,
+          input.routine.orgId,
+          input.agent.id,
+          input.personId,
+          [changes.text, review.text].filter(Boolean).join("\n"),
+          changes.evidence ?? "",
+        )
+      : { text: "", matched: false };
+  const forced =
+    scheduled ||
+    (matched &&
+      proactivity.level !== "conservative" &&
+      (isRightHand(input.agent) || proactivity.level === "autonomous"));
+  const quiet = forced
+    ? null
+    : changes.count === 0
       ? RONDA_NOTHING
       : deps.judge &&
-          !(await worthARun(deps.judge, input, changes, await lastRecord(deps.db, input.routine.id), threshold))
+          !(await worthARun(
+            deps.judge,
+            input,
+            changes,
+            sameScope ? previous.summary : "",
+            [review.text, commitments].filter(Boolean).join("\n"),
+            threshold,
+          ))
         ? RONDA_QUIET
-        : null);
+        : null;
   // Kept on the slot either way: the run reads it, and the next ronda's window starts at `until`.
   const event = {
     ...rondaEvent(changes, since, now),
+    ...(quiet
+      ? {}
+      : {
+          checkScope,
+          checks: review.checks,
+          ...(review.text ? { review: review.text } : {}),
+          ...(commitments ? { commitments } : {}),
+          ...(changes.meetings ? { meetings: changes.meetings } : {}),
+        }),
     level: proactivity.level,
     ...(Object.keys(proactivity.sources).length > 0 ? { sources: proactivity.sources } : {}),
     ...(opening ? { opening: true } : {}),
   };
   await deps.db.update(routineRuns).set({ event }).where(eq(routineRuns.id, input.run.id));
-  return quiet ? { skip: quiet, since } : { event, opening, since };
+  return quiet
+    ? { skip: quiet, since, sources: proactivity.sources }
+    : { event, opening, since, sources: proactivity.sources };
 }
 
 /** The judge's read (§3): is there something here this agent should act on or bring to the person? */
@@ -676,6 +812,7 @@ async function worthARun(
   },
   changes: RondaChanges,
   record: string,
+  commitments: string,
   threshold = RONDA_WORTH_THRESHOLD,
 ): Promise<boolean> {
   try {
@@ -690,18 +827,19 @@ async function worthARun(
           role: input.agent.role,
           instructions: cutText(input.agent.instructions, 1500),
         },
-        changes: cutText(changes.text, 6000),
+        changes: changes.judgeText ?? cutText(changes.text, 6000),
+        ...(commitments ? { open_commitments: cutText(commitments, 2000) } : {}),
         last_ronda_record: cutText(record, 1500),
       },
       questions: {
         worth: {
           type: "noul",
           instructions:
-            "`agent` makes rounds of its workspace on its own, as an owner would, with nobody asking. `changes` is what happened since its last round. Is there something in `changes` that this agent, given its role and instructions, should act on now or bring to the person's attention (something broke or failed, work is stuck or late, a decision waits too long, a request or an opportunity in the conversations that fits its role)? `last_ronda_record` is what it already found or reported last time: the same thing again is not new.",
+            "`agent` acts as a proactive project manager making rounds of its workspace on its own, with nobody asking. `changes` is what happened since its last round. `open_commitments` (when present) are active open loops, promises, deadlines and notes from memory. Is there something in `changes` that this agent, given its role, instructions and `open_commitments`, should act on now, cross-reference, follow up on, or bring to the person's attention (an expected email/file/attachment arrived, something resolves or threatens an open commitment or deadline, something broke or keeps failing, operational friction or bottleneck, work is stuck or late, a decision waits too long, or an opportunity)? `last_ronda_record` is what it already found or reported last time: the same thing again is not new.",
           criteria: {
-            true: "Something fits this agent's role and deserves action or the person's attention now: a failure to look into, stuck or late work it can move, a decision waiting too long, a request, a problem or an opportunity in the conversations that is its business.",
+            true: "Something fits this agent's role or `open_commitments` and deserves action, verification, follow-up, or the person's attention now: an expected deliverable/file/reply arrived, an open commitment or deadline is affected, recurring friction or bottleneck, a failure to look into, stuck or late work it can move, a decision waiting too long, or a request/opportunity.",
             false:
-              "Routine noise or someone else's business: chatter, thanks, work moving normally, things done, matters outside its role, or only what its last round already handled.",
+              "Routine noise or someone else's business: newsletters, chatter, thanks, work moving normally, things done with no follow-up needed, matters outside its role, or only what its last round already handled.",
           },
         },
       },

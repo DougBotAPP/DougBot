@@ -28,6 +28,8 @@ const portalId = (prefix: string) =>
       new RegExp(`^(?:${prefix}-[0-9a-f]{6,32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`, "i"),
     );
 const ClientId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
+const ProducerId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const ProducerKind = z.enum(["agent", "person"]);
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const RequestId = z
   .string()
@@ -149,6 +151,9 @@ const Plan = z
       ctaLabel: z.string(),
       secondaryAction: Action.nullable(),
       secondaryLabel: z.string().nullable(),
+      alternativeAgents: z
+        .array(z.object({ id: z.string(), kind: ProducerKind, name: z.string(), handle: z.string() }))
+        .optional(),
       source: Source.openapi({
         description: "Who decided: Jev, the workspace's model, or the rules when neither answered.",
       }),
@@ -169,12 +174,14 @@ const Plan = z
       agents: z.array(
         z.object({
           id: z.string(),
+          kind: ProducerKind.optional(),
           name: z.string(),
           handle: z.string(),
           role: z.string(),
           line: z.string(),
           houseTemplate: z.string().nullable(),
           look: z.object({ color: z.string(), eyes: z.string(), accessory: z.string() }).nullable(),
+          avatarUrl: z.string().nullable().optional(),
           suggestedReason: z.string().nullable().optional(),
         }),
       ),
@@ -339,7 +346,7 @@ export function blockPipelineRoutes(deps: AppDeps) {
             version: z.number().int().min(1),
             clientRequestId: RequestId,
             action: Action,
-            agentId: z.uuid().nullable().optional(),
+            agentId: ProducerId.nullable().optional(),
             client: ClientId.nullable().optional(),
             listId: portalId("l").nullable().optional(),
             newListName: z.string().trim().min(1).max(80).nullable().optional(),

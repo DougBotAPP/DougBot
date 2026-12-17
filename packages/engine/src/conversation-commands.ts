@@ -236,7 +236,11 @@ export async function getConversationContextStatus(
   const agent = await resolveConversationAgent(db, orgId, channelId, opts.agentId);
   const window = threadId ? null : await sessionWindowAt(db, orgId, channelId, new Date());
   const rawSessionRow = agent
-    ? await loadLatestConversationBrainSession(db, orgId, channelId, { threadRootId: threadId, agentId: agent.id })
+    ? await loadLatestConversationBrainSession(db, orgId, channelId, {
+        threadRootId: threadId,
+        agentId: agent.id,
+        since: window?.from,
+      })
     : null;
   const sessionRow = rawSessionRow && (!window || rawSessionRow.updatedAt >= window.from) ? rawSessionRow : null;
 
@@ -357,6 +361,7 @@ export async function compactConversationNow(
     const rawSessionRow = await loadLatestConversationBrainSession(db, orgId, channelId, {
       threadRootId: threadId,
       agentId: agent.id,
+      since: window?.from,
     });
     const sessionRow = rawSessionRow && (!window || rawSessionRow.updatedAt >= window.from) ? rawSessionRow : null;
     if (sessionRow && (brain === "claude_code" || brain === "codex" || brain === "antigravity")) {

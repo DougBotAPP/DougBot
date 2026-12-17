@@ -161,7 +161,7 @@ describe("Quem pensa (its dialog)", () => {
     expect(shownText(d)).not.toContain("No MacBook");
   });
 
-  test("Claude: the agent moves to the MacBook first, then thinks there; Pronto says both, and whom it answers now", async () => {
+  test("Claude: the agent moves to the MacBook first, then thinks there; Pronto says both, and nothing of whom it answers", async () => {
     const { state } = await open();
     const d = await brainDialog();
     await toScreen(d, "Trocar de conta");
@@ -171,15 +171,15 @@ describe("Quem pensa (its dialog)", () => {
     await settle(6);
     expect(callOrder(state)).toEqual(["sandbox.setTarget", "agents.setBrain"]);
     expect(state.calls.find((c) => c.method === "sandbox.setTarget")?.args.slice(1)).toEqual([ADA_ID, "machine_1"]);
-    // Choosing a plan asks nothing: it answers only its owner until they say otherwise. Its own default model.
+    // Choosing a plan asks nothing and narrows nobody (doug-0201). Its own default model.
     expect(brainCalls(state)).toEqual([{ brain: "claude_code", model: null }]);
     expect(brainScreen(d)).toBe("Pronto");
-    expect(shownText(d)).toContain("A Ada agora trabalha no MacBook, pensa com Claude e só atende você.");
+    expect(shownText(d)).toContain("A Ada agora trabalha no MacBook e pensa com Claude.");
     await done(d);
     expect(screen().queryByRole("dialog")).toBeNull();
   });
 
-  test("from the API onto a plan on the computer it works on: it answers only its owner from now on, said on Pronto", async () => {
+  test("from the API onto a plan on the computer it works on: it still answers the whole team", async () => {
     const state = seedState();
     const api = createFakeApi(state);
     pairMac(api, true);
@@ -194,11 +194,11 @@ describe("Quem pensa (its dialog)", () => {
     expect(brainCalls(state).at(-1)).toMatchObject({ brain: "claude_code" });
     // It stays where it works: the only move is the one this test set up.
     expect(callOrder(state)).toEqual(["sandbox.setTarget", "agents.setBrain"]);
-    expect(shownText(d)).toContain("e só atende você.");
+    expect(shownText(d)).not.toMatch(/só atende|só responde/);
     expect(shownText(d)).not.toContain("trabalha no MacBook");
   });
 
-  test("an admin who isn't its owner moves it from the API onto a plan: the rows and Pronto say whose plan it is and whom it answers", async () => {
+  test("an admin who isn't its owner moves it from the API onto a plan: the rows and Pronto say whose plan it is", async () => {
     const state = seedState();
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) ada.ownerUserId = "u-walter";
@@ -222,7 +222,7 @@ describe("Quem pensa (its dialog)", () => {
     await confirmScreen(d);
     await settle(6);
     expect(brainCalls(state).at(-1)).toMatchObject({ brain: "claude_code" });
-    expect(shownText(d)).toContain("A Ada agora pensa com Claude e só atende Walter.");
+    expect(shownText(d)).toContain("A Ada agora pensa com Claude.");
   });
 
   test("Mais opções has no switch to answer through the API, with an API key in the workspace or without one", async () => {
@@ -235,7 +235,7 @@ describe("Quem pensa (its dialog)", () => {
       return d;
     };
     const d = await plan(seedState());
-    expect(within(d).getAllByRole("switch")).toHaveLength(1);
+    expect(within(d).queryAllByRole("switch")).toHaveLength(0);
     expect(d.textContent).not.toContain("chave de API se o plano parar");
     cleanup();
     const none = await plan(
@@ -660,8 +660,12 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
   });
 
   /** Claude's sign-in started from a new login in the dialog, its code field showing; the sign-in window a stand-in. */
-  async function codeField() {
+  async function codeField(url?: string) {
     const { state, api } = await onMac({ accounts: [work, theos] });
+    if (url) {
+      const realBegin = api.machines.beginAccountLogin;
+      api.machines.beginAccountLogin = async (...args) => ({ ...(await realBegin(...args)), url });
+    }
     const d = await brainDialog();
     const block = await addLogin(d, "Pessoal");
     const realOpen = window.open;
@@ -794,6 +798,19 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
     const send = within(block).getByRole("button", { name: "Enviar ao MacBook" }) as HTMLButtonElement;
     expect(send.disabled).toBe(false);
     await click(send);
+    await delivered();
+  });
+
+  test("Claude Code's short authorize link (no ?state=): valid codes don't falsely warn, URLs/keys still do", async () => {
+    const shortUrl = "https://claude.ai/oauth/authorize?z-t8XmumWtrlW91tS7rl16MJO2p6NZaC9sjJyL-W-Axc0";
+    const { block, paste, sealed, delivered } = await codeField(shortUrl);
+    await paste("https://platform.claude.com/oauth/code/callback");
+    expect(sealed()).toBeNull();
+    expect(shownText(block)).toContain("Isso não parece o código do Claude.");
+    await paste("3lsovDulxcxT9QbHH6RUZJzB0QhMyp6ABCDEF1234567890a#otherStateToken1234567890abcdef1234567890");
+    expect(sealed()).toBeNull();
+    expect(shownText(block)).not.toContain("Isso não parece o código do Claude.");
+    await click(within(block).getByRole("button", { name: "Enviar ao MacBook" }));
     await delivered();
   });
 

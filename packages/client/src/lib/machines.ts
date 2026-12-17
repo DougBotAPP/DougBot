@@ -111,7 +111,14 @@ export const GIT_FOR_WINDOWS_URL = "https://git-scm.com/downloads/win";
 
 /** The coding CLI a brain runs, when the computer installs it from the apps (`INSTALLABLE_CLIS`); null otherwise. */
 export const installableCli = (kind: string): InstallableCli | null =>
-  kind === "claude_code" || kind === "claude" ? "claude" : kind === "codex" ? "codex" : null;
+  kind === "claude_code"
+    ? "claude"
+    : kind === "claude" || kind === "codex" || kind === "opencode" || kind === "antigravity"
+      ? kind
+      : null;
+
+/** The account kind a CLI answers for, which names it in words (`brain.card.*`). */
+export const cliKind = (cli: InstallableCli) => (cli === "claude" ? "claude_code" : cli);
 
 /** Why an install of a coding CLI failed, in words, with the installer's own line; null when it didn't fail. */
 export function cliInstallFailure(
@@ -129,19 +136,39 @@ export function cliInstallFailure(
  * What one click does where a coding CLI isn't on `m`, for the person `meId`, as `toolOneClick` for a switch: `allow`
  * installs it there (they paired it), `ask` sends whoever paired it the same button, `outdated` means its app must
  * update first. Null where nobody installs from here (the workspace's own computer installs its own, or nobody is
- * behind it), and `allow` only where an installer exists there: never Codex on Windows, nor a computer whose agents
- * are users of their own (its setup installs for them).
+ * behind it), and only Claude Code has an installer on Windows. A computer says which ones it installs (`cliInstalls`);
+ * an older server doesn't, and then they are Claude Code and Codex, never where each agent is a user of its own.
+ * The server's own computer has no app to update and asks nobody: it is `outdated` to everyone (`serverCliCommand`).
  */
 export function cliOneClick(
-  m: Pick<Machine, "kind" | "pairedBy" | "cliInstall" | "os" | "mode"> | null | undefined,
+  m: Pick<Machine, "kind" | "pairedBy" | "cliInstall" | "cliInstalls" | "os" | "mode"> | null | undefined,
   meId: string | null | undefined,
   cli: InstallableCli,
 ): ToolOneClick | null {
   if (!m || m.kind === "managed" || !m.pairedBy) return null;
-  if (m.mode === "system" || (cli === "codex" && m.os === "windows")) return null;
+  if (cli !== "claude" && m.os === "windows") return null;
+  const older: InstallableCli[] = m.cliInstall && m.mode !== "system" ? ["claude", "codex"] : [];
+  const installs = (m.cliInstalls ?? older).includes(cli);
+  if (!installs && onlyFromTerminal(m)) return { kind: "outdated" };
   if (m.pairedBy.id !== meId) return { kind: "ask", ownerId: m.pairedBy.id, ownerName: m.pairedBy.name };
-  return m.cliInstall ? { kind: "allow" } : { kind: "outdated" };
+  return installs ? { kind: "allow" } : { kind: "outdated" };
 }
+/** The server's own computer, or one where each agent is a user of its own: a service nobody updates from an app. */
+const onlyFromTerminal = (m: Pick<Machine, "kind" | "mode">) => m.kind === "host" || m.mode === "system";
+
+/**
+ * The line that installs `cli` for every agent of the server's own computer (or of one in system mode), pasted in its
+ * terminal (as root on Linux), where its runner is too old to do it from here (`outdated`): its service keeps the
+ * runner it was set up with. The server's installer puts it in `/usr/local/bin`, which agents of any user see; one
+ * installed by hand in root's home they never do. Null anywhere else: a person's computer updates its app.
+ */
+export const serverCliCommand = (
+  m: Pick<Machine, "kind" | "mode">,
+  oneClick: ToolOneClick | null,
+  cli: InstallableCli,
+  origin: string,
+) =>
+  onlyFromTerminal(m) && oneClick?.kind === "outdated" ? `${installCommand(origin)} -s -- --requirements ${cli}` : null;
 
 /**
  * "Prefiro no Terminal" under the one-click button: the same switches as a command, for the person who turns them on
@@ -436,20 +463,61 @@ export const machineTitle = (m: Pick<Machine, "name" | "kind">, hostLabel: strin
  */
 export const namesComputers = (machines: readonly unknown[] | null | undefined) => (machines?.length ?? 0) > 1;
 
+/** Opaque handle in Claude Code's short authorize link (`https://claude.ai/oauth/authorize?<token>`). */
+const SHORT_AUTH_TOKEN = /^[A-Za-z0-9_-]{20,}$/;
+/** Pasted Claude code shape when the sign-in link has no `state=`: `<code>#<state>` or one long opaque token. */
+const CLAUDE_CODE_PAIR = /^[A-Za-z0-9._~+/=-]{16,}#[A-Za-z0-9._~+/=-]{16,}$/;
+const CLAUDE_CODE_TOKEN = /^[A-Za-z0-9._~+/=-]{24,}$/;
+
+function signInUrlTokens(signInUrl: string): { valid: boolean; state: string | null; shortTokens: string[] } {
+  let url: URL;
+  try {
+    url = new URL(signInUrl);
+  } catch {
+    return { valid: false, state: null, shortTokens: [] };
+  }
+  const state = url.searchParams.get("state");
+  if (state) return { valid: true, state, shortTokens: [] };
+  // Newer Claude Code CLIs print `https://claude.ai/oauth/authorize?<token>` (with optional `&login_hint=…`),
+  // where the bare query key is an opaque handle instead of `state=`.
+  const shortTokens: string[] = [];
+  for (const [k, v] of url.searchParams) {
+    if (v === "" && SHORT_AUTH_TOKEN.test(k)) {
+      shortTokens.push(k);
+      if (k.startsWith("z-") && k.length >= 22) shortTokens.push(k.slice(2));
+      break;
+    }
+  }
+  return { valid: true, state: null, shortTokens };
+}
+
 /**
- * A code pasted for a Claude sign-in is this sign-in's when it ends with `#<state>` of its link (what
- * Claude's page shows). Only then does a paste go to the computer without a tap: anything else from the
- * clipboard (a password) waits for the person.
+ * A code pasted for a Claude sign-in is this sign-in's when it ends with `#<state>` of its link (or `#<token>` of a
+ * short authorize link). Only then does a paste go to the computer without a tap: anything else from the clipboard
+ * (a password) waits for the person.
  */
 export function isSignInCode(text: string, signInUrl: string): boolean {
-  let state: string | null = null;
-  try {
-    state = new URL(signInUrl).searchParams.get("state");
-  } catch {
-    return false;
-  }
+  const { valid, state, shortTokens } = signInUrlTokens(signInUrl);
+  if (!valid) return false;
   const code = text.trim();
-  return Boolean(state) && code.length > (state?.length ?? 0) + 1 && code.endsWith(`#${state}`) && !/\s/.test(code);
+  if (!code || /\s/.test(code) || /^https?:\/\//i.test(code)) return false;
+  if (state) return code.length > state.length + 1 && code.endsWith(`#${state}`);
+  return shortTokens.some((token) => code.length > token.length + 1 && code.endsWith(`#${token}`));
+}
+
+/**
+ * Whether `text` looks like a Claude sign-in code for `signInUrl`, so the UI doesn't falsely warn "not Claude's code".
+ * When the link carries `state=`, it must match that exact state; when Claude Code prints a short link without
+ * `state=`, any non-URL opaque code (not an `sk-ant-` key) is accepted without a warning while still waiting for Send
+ * unless `isSignInCode` matches.
+ */
+export function looksLikeSignInCode(text: string, signInUrl: string): boolean {
+  const { valid, state } = signInUrlTokens(signInUrl);
+  if (!valid) return false;
+  if (state) return isSignInCode(text, signInUrl);
+  const code = text.trim();
+  if (!code || /\s/.test(code) || /^https?:\/\//i.test(code) || /^sk-ant-/i.test(code)) return false;
+  return CLAUDE_CODE_PAIR.test(code) || CLAUDE_CODE_TOKEN.test(code);
 }
 
 /**

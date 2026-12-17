@@ -576,6 +576,7 @@ html[data-shape="lab"] .shell__work > .outages {
    `--side-in` inside the card's padding, and the toggle's glyph, the search's and every time end as far from the other
    side. On the sidebar itself, whatever holds it (the shell, the phone's drawer, the first paint's ghost). */
 .lab-side {
+  --side-gutter: 14px;
   --side-in: 12px;
   --side-face: 44px;
   --side-doug-face: 52px;
@@ -600,7 +601,7 @@ html[data-shape="lab"] .shell .sidebar.lab-side {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px 14px 14px;
+  padding: 16px var(--side-gutter) 14px;
   border: 1px solid transparent;
   border-radius: var(--lab-radius);
   background:
@@ -917,8 +918,8 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   flex-direction: column;
   /* 4 up into the gap over it, for the ring of the first thing in it (the scroller would cut it): what it holds keeps
      its place. Its foot fades into the card's instead of ending on a line, and the last row scrolls clear of that. */
-  margin: -4px -14px 0;
-  padding: 4px 14px var(--side-foot);
+  margin: -4px calc(-1 * var(--side-gutter, 0px)) 0;
+  padding: 4px var(--side-gutter, 0px) var(--side-foot, var(--space-4));
   overflow-y: auto;
   overscroll-behavior: contain;
   /* The fade spares the scrollbar (the kit's strip, as wide as it). */
@@ -941,73 +942,103 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
 .lab-side__item {
   position: relative;
 }
-/* A part of Todas that closes, a team's sector or the other conversations (issue #486): a head of one 32 line whose
-   chevron starts on the faces' edge and whose unread ends on the times', the sector's mark and name, how many are in
-   it. Closed, its rows go but the one open now (the full sidebar's way), and the head says who works and what is
-   unread in it. */
 .lab-side__part {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
 }
 .lab-side__part + .lab-side__part {
-  margin-top: 4px;
-}
-.lab-side__part-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 0 var(--side-in);
+  margin-top: var(--space-1);
 }
 .lab-side__part-toggle {
-  flex: 1 1 auto;
-  min-width: 0;
+  --part-mark: var(--control-icon-lg);
   display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
+  align-items: flex-start;
+  gap: var(--space-2);
   margin: 0;
-  padding: 0;
+  padding: var(--row-py) var(--side-in);
   border: 0;
+  border-radius: var(--control-r-sm);
   background: transparent;
-  color: var(--muted);
+  color: var(--ink);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--control-fs-sm);
   font-weight: 650;
-  text-align: left;
+  line-height: 1.4;
+  text-align: start;
   cursor: pointer;
+  transition: background-color var(--dur-fast) var(--out);
+}
+.lab-side__part-toggle[aria-expanded="true"] {
+  background-color: var(--lab-control);
 }
 .lab-side__part-toggle:hover {
-  color: var(--ink);
+  background-color: var(--lab-hover);
+}
+.lab-side__part-toggle:active {
+  background-color: var(--lab-active);
 }
 html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
   outline: none;
-  border-radius: 8px;
   box-shadow: var(--focus-ring);
 }
-.lab-side__part-chevron {
-  flex: none;
-  color: var(--faint);
-  transition: transform 160ms ease;
+.lab-side__part-name > :is(.ac-sectormark, .lab-side__part-rest) {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: var(--part-mark);
+  height: var(--part-mark);
 }
-.lab-side__part:not([data-open]) .lab-side__part-chevron {
+.lab-side__part-rest {
+  color: var(--muted);
+}
+.lab-side__part-chevron {
+  margin-block-start: calc((var(--part-mark) - var(--control-icon-sm)) / 2);
+  color: var(--muted);
+}
+.lab-side__part-toggle:is(:hover, [aria-expanded="true"]) .lab-side__part-chevron {
+  color: var(--ink);
+}
+.lab-side__part-toggle[aria-expanded="false"] .lab-side__part-chevron {
   transform: rotate(-90deg);
 }
-.lab-side__part-name {
+.lab-side__part-content {
+  flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
 }
-.lab-side__part-count {
-  flex: none;
-  color: var(--faint);
-  font-weight: 550;
-  font-variant-numeric: tabular-nums;
+.lab-side__part-title,
+.lab-side__part-activity {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.lab-side__part-name {
+  position: relative;
+  min-width: 0;
+  text-indent: calc(var(--part-mark) + var(--icon-gap));
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.lab-side__part-name::first-line {
+  line-height: var(--part-mark);
+}
+.lab-side .lab-side__part-count.ac-countchip {
+  align-self: flex-start;
+  margin-block-start: calc((var(--part-mark) - var(--count-h)) / 2);
+  color: var(--muted);
+  background: var(--lab-hair);
+  font-weight: 600;
 }
 .lab-side__part-faces {
   flex: none;
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
 }
 .lab-side .lab-side__part-unread.ac-count {
   flex: none;
@@ -1022,11 +1053,6 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
   .lab-side__part-body
   > .lab-side__item:not(:has(> .lab-side__row[data-status="active"])) {
   display: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lab-side__part-chevron {
-    transition: none;
-  }
 }
 /* The list's first load (ConversationsLoading): the real rows' boxes with shapes in them, so nothing moves when the
    rows take their place. */
@@ -1738,73 +1764,9 @@ html:not([data-pointer])
 .lab-rail--inline .lab-rail-wallet + .lab-rail__end {
   margin-left: 0;
 }
-/* Concentric usage rings (`RailUsage`) on the rail: remaining-capacity arcs + pace ticks around the maker's logo,
-   collapsing into +N past the rail's free room. */
+/* The usage button (`RailUsage`): the icon alone, its dot (below) at the corner. */
 .lab-rail__button.lab-rail-usage {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-}
-.lab-rail-usage__ring {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-.lab-rail-usage__track {
-  fill: none;
-  stroke: color-mix(in srgb, var(--ink) 12%, transparent);
-}
-.lab-rail-usage__track:is([data-level="critical"], [data-level="limited"]) {
-  stroke: color-mix(in srgb, var(--danger) 38%, transparent);
-}
-.lab-rail-usage__arc {
-  fill: none;
-  stroke: var(--ok);
-}
-.lab-rail-usage__arc[data-level="almost"] {
-  stroke: var(--warn);
-}
-.lab-rail-usage__arc:is([data-level="critical"], [data-level="limited"]) {
-  stroke: var(--danger);
-}
-.lab-rail-usage__pace {
-  stroke: var(--ink);
-  opacity: 0.72;
-}
-.lab-rail-usage__logo {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-}
-.lab-rail-usage__logo :is(svg, img) {
-  width: 14px;
-  height: 14px;
-}
-.lab-rail--inline .lab-rail-usage__logo,
-.lab-rail--inline .lab-rail-usage__logo :is(svg, img) {
-  width: 18px;
-  height: 18px;
-}
-.lab-rail-usage--more {
-  font-size: 11px;
-  font-weight: 650;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-.lab-rail-usage--more[data-level="almost"] {
-  color: var(--warn);
-}
-.lab-rail-usage--more:is([data-level="critical"], [data-level="limited"]) {
-  color: var(--danger);
 }
 /* The usage's card (`RailUsageCard`), left of the rail and level with its button's foot: a pinned heading with the
    shortcut to Configurações › IA e uso, then scrollable sections for connected accounts (grouped windows + per-model
@@ -1814,7 +1776,6 @@ html:not([data-pointer])
   flex-direction: column;
   gap: 8px;
   width: min(340px, calc(100vw - 16px));
-  max-height: min(60vh, var(--radix-popover-content-available-height));
   padding: 8px;
   overflow: hidden;
 }
@@ -1862,7 +1823,7 @@ html:not([data-pointer])
   padding: 4px 8px;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-2);
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -1886,11 +1847,11 @@ html:not([data-pointer]) .lab-usage__open:focus-visible {
   padding: 0;
   list-style: none;
 }
-.lab-usage__plan {
+.lab-usage__plan.ac-iconline {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
-  align-items: center;
+  column-gap: normal;
   row-gap: 4px;
   min-width: 0;
   padding: 4px;
@@ -1900,8 +1861,6 @@ html:not([data-pointer]) .lab-usage__open:focus-visible {
 }
 .lab-usage__plan > :first-child {
   grid-column: 1;
-  align-self: start;
-  margin-top: 1px;
 }
 /* The bare mark, 16 across, as the lab's card draws it beside the name. */
 .lab-usage__plan > .ac-brand.lab-usage__mark,
@@ -2184,6 +2143,7 @@ html:not([data-pointer]) .lab-usage__open:focus-visible {
 }
 
 /* ── The conversation's header (the lab's): the pill, the sessions, how it thinks ── */
+.channel__header.lab-head,
 html[data-shape="lab"] .channel__header.lab-head {
   display: flex;
   flex-wrap: nowrap;
@@ -2198,6 +2158,7 @@ html[data-shape="lab"] .channel__header.lab-head {
   backdrop-filter: none;
   box-shadow: inset 0 1px 0 var(--lab-head-top-spec);
 }
+.lab-head .dm-who,
 html[data-shape="lab"] .lab-head .dm-who {
   flex: none;
   position: relative;
@@ -2216,6 +2177,7 @@ html[data-shape="lab"] .lab-head .dm-who__text > .ac-avatar {
   width: 24px;
   height: 24px;
 }
+.lab-head .lab-head__pill,
 html[data-shape="lab"] .lab-head__pill {
   display: flex;
   align-items: center;
@@ -2261,10 +2223,11 @@ html[data-shape="lab"] .channel__header.lab-head {
 }
 /* The conversation's sessions as a browser's tabs (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10):
    the tab in front is the well, the others quiet words that light up on hover. Past the header's width the strip
-   scrolls sideways, "+" and "⌄" stay. */
+   scrolls sideways by drag, wheel, arrows or the sessions menu, while "+" and "⌄" stay. */
 .lab-sessions {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-width: 0;
+  container: lab-sessions / inline-size;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -2277,9 +2240,11 @@ html[data-shape="lab"] .channel__header.lab-head {
   gap: 4px;
   /* Room for the well's shadow and a tab's focus ring inside the strip, which scrolls and would cut them. */
   margin: -4px 0;
-  padding: 4px 2px;
+  padding: var(--space-1);
   overflow-x: auto;
   overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
   scrollbar-width: none;
 }
 .lab-sessions__strip::-webkit-scrollbar {
@@ -2290,14 +2255,40 @@ html[data-shape="lab"] .channel__header.lab-head {
     scroll-behavior: smooth;
   }
 }
+.lab-sessions__strip[data-overflowing] {
+  cursor: grab;
+}
+.lab-sessions__strip[data-panning],
+.lab-sessions__strip[data-panning] .lab-sessions__select,
+html[data-desktop] .lab-sessions__strip[data-panning] .lab-sessions__select {
+  cursor: grabbing;
+  scroll-behavior: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.lab-sessions__strip[data-panning] .lab-sessions__tab:active {
+  transform: none;
+}
 .lab-sessions__strip[data-more-end] {
-  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - clamp(12px, 14%, 32px)), transparent);
 }
 .lab-sessions__strip[data-more-start] {
-  mask-image: linear-gradient(to right, transparent, #000 32px);
+  mask-image: linear-gradient(to right, transparent, #000 clamp(12px, 14%, 32px));
 }
 .lab-sessions__strip[data-more-start][data-more-end] {
-  mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 clamp(12px, 14%, 32px),
+    #000 calc(100% - clamp(12px, 14%, 32px)),
+    transparent
+  );
+}
+/* Below 260px the scroll arrows step aside so the active tab stays readable; drag, wheel, keys and "⌄" remain. */
+@container lab-sessions (max-width: 260px) {
+  .lab-sessions__scroll {
+    display: none;
+  }
 }
 .lab-sessions__tab {
   flex: none;
@@ -2457,9 +2448,14 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
     padding: calc(env(safe-area-inset-top, 0px) + 8px) 8px 8px;
   }
   /* The name gives way by wrapping inside its pill, which keeps its place after the way back: never cut or dropped. */
-  html[data-shape="lab"] .lab-head .dm-who {
-    flex: 0 1 auto;
+  html .shell[data-shape="lab"] .channel__header.lab-head .dm-who {
+    flex: none;
+    max-width: 45%;
     min-width: 0;
+    padding: 0;
+  }
+  [data-shape="lab"] .lab-head .lab-head__pill > .ac-avatar {
+    margin-inline-end: 0;
   }
   html[data-shape="lab"] .lab-head__pill {
     min-width: 0;
@@ -2816,7 +2812,7 @@ html[data-shape="lab"] .ac-menu .ac-menu__item:is(:hover, [data-highlighted]) .a
   color: var(--ink);
 }
 
-/* The usage summary button's corner dot (`RailUsage`): a tone of the tightest item when one runs low. */
+/* The usage button's corner dot (`RailUsage`): a tone of the tightest item when one runs low. */
 .lab-rail-usage__dot {
   background: var(--warn);
 }
@@ -2876,7 +2872,7 @@ html[data-shape="lab"] .ac-popover.lab-usage__card {
   padding: 14px 16px 16px;
   gap: 12px;
 }
-/* A window or ring running low reads amber, not the lime the glass gives `--warn` (vidro.css): lime is what is
+/* A window or the button's dot running low reads amber, not the lime the glass gives `--warn` (vidro.css): lime is what is
    happening now, amber is "careful" (the kit's own warn tones, tokens.css). */
 html[data-shape="lab"] :is(.lab-usage__card, .lab-rail-usage) {
   --warn: #e0a84a;
@@ -3040,6 +3036,7 @@ html[data-shape="lab"] :is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-bt
     .lab-side__new > .ac-icon,
     .lab-side__filter,
     .lab-side__tablist > button,
+    .lab-side__part-toggle,
     .lab-side__part-chevron,
     .lab-side__part[data-open] > .lab-side__part-body > .lab-side__item,
     .lab-rail__button,

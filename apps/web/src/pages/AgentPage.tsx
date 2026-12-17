@@ -1,4 +1,4 @@
-import type { Agent, AgentAudience, AgentDetail, AgentInput, AgentSkill } from "@dougbot/client";
+import type { Agent, AgentDetail, AgentInput, AgentSkill } from "@dougbot/client";
 import {
   keys,
   useAgentAccess,
@@ -16,8 +16,6 @@ import {
 import { type Level, levelsOf, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { groupOf, NO_GROUP } from "@dougbot/client/lib/agent-groups";
 import {
-  audienceOf,
-  audiencePatch,
   type EditorsValue,
   editorsPatch,
   editorsSummary,
@@ -28,7 +26,6 @@ import {
 } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
-import { joinNames } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { overLimitText, tooLongToSend } from "@dougbot/client/lib/message-length";
 import { can } from "@dougbot/client/lib/permissions";
@@ -62,13 +59,11 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { resourceName, useConnectedById, useSetLevels } from "@/components/AccessLevels";
-import { audienceValid } from "@/components/AgentAudience";
 import { DEFAULT_KEY, keyOptions, NO_OWNER, usd } from "@/components/AgentFields";
 import { DeleteAgentDialog } from "@/components/DeleteAgentDialog";
 import { LoadingPage } from "@/components/Loading";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
-import { useWidenAsk } from "@/components/ReachLines";
 import { RightHandSettingsSection } from "@/components/RightHandSettings";
 import { useDirectory } from "@/hooks/useDirectory";
 import {
@@ -322,7 +317,6 @@ function AgentProfile({
   const visible = useVisibleChannels();
   const items = useConnectedById();
   const update = useUpdateAgent(org.id, agent.id);
-  const asks = useWidenAsk(agent);
   const setLevels = useSetLevels();
   const [edits, setEdits] = useState<Edits>({});
   const [saving, setSaving] = useState(false);
@@ -357,7 +351,6 @@ function AgentProfile({
           : undefined,
       budget: admin && d ? (d.monthlyBudgetUsd ?? null) : undefined,
       owner: agent.ownerUserId ?? NO_OWNER,
-      audience: audienceOf(agent),
       editors: editorsValueOf(agent),
       levels: access.data ? levelsOf(access.data) : undefined,
       repos: repos.data ? repoChoiceOf(repos.data) : undefined,
@@ -385,7 +378,6 @@ function AgentProfile({
         ? ""
         : new Intl.NumberFormat(i18n.language, { useGrouping: false, maximumFractionDigits: 2 }).format(saved.budget)),
     owner: edits.owner ?? saved.owner,
-    audience: edits.audience ?? saved.audience,
     editors: edits.editors ?? saved.editors ?? editorsValueOf(agent),
     levels: { ...(saved.levels ?? {}), ...(edits.levels ?? {}) },
     repos: edits.repos ?? saved.repos,
@@ -408,16 +400,6 @@ function AgentProfile({
     ].join(" · ");
   const memberName = (id: string) =>
     id === NO_OWNER ? t("newAgent.noOwnerOption") : (dir.memberById.get(id)?.name ?? t("channel.unknownPerson"));
-  const audienceText = (a: AgentAudience, owner: string) => {
-    const first = (id: string) => memberName(id).split(/\s+/)[0] ?? "";
-    if (a.mode === "everyone") return t("audience.summary.everyone");
-    if (a.mode === "owner")
-      return owner === NO_OWNER ? t("audience.summary.nobody") : t("audience.summary.owner", { name: first(owner) });
-    const ids = [...new Set([...(owner === NO_OWNER ? [] : [owner]), ...a.userIds])];
-    const roles = (a.roleIds ?? []).flatMap((id) => dir.roleName(id) ?? []);
-    const names = [...roles, ...ids.map(first)];
-    return names.length ? joinNames(names, t) : t("audience.summary.nobody");
-  };
   // "Quem pode editar" as its row on the overview says it, with the owner it has then.
   const editorsText = (e: EditorsValue | undefined, owner: string) =>
     editorsSummary(
@@ -532,13 +514,6 @@ function AgentProfile({
       }
       case "owner":
         return { ...base, label: label("owner"), was: memberName(saved.owner), now: memberName(draft.owner) };
-      case "audience":
-        return {
-          ...base,
-          label: label("audience"),
-          was: audienceText(saved.audience, saved.owner),
-          now: audienceText(draft.audience, draft.owner),
-        };
       case "editors":
         return {
           ...base,
@@ -569,13 +544,6 @@ function AgentProfile({
         undefined)
       : undefined,
     budget: edits.budget !== undefined && readBudget(edits.budget).invalid ? t("agent.budgetInvalid") : undefined,
-    audience:
-      (fields.has("audience") || fields.has("owner")) &&
-      !audienceValid(draft.audience, draft.owner === NO_OWNER ? null : draft.owner)
-        ? draft.audience.mode === "owner"
-          ? t("audience.modeText.noOwner")
-          : t("audience.pickSomeone")
-        : undefined,
     repos:
       fields.has("repos") && draft.repos?.mode === "some" && draft.repos.list.length === 0
         ? t("repos.emptyError")
@@ -585,8 +553,7 @@ function AgentProfile({
         ? overLimitText(t, i18n.language, draft.instructions.trim().length, FIELD_LIMITS.instructions)
         : undefined,
   };
-  const problem =
-    errors.name ?? errors.handle ?? errors.budget ?? errors.audience ?? errors.repos ?? errors.instructions;
+  const problem = errors.name ?? errors.handle ?? errors.budget ?? errors.repos ?? errors.instructions;
   const dirty = changes.length > 0;
 
   /* ---------- Editing ---------- */
@@ -627,7 +594,6 @@ function AgentProfile({
       toast.show(problem, "error");
       return false;
     }
-    if (fields.has("audience") && !(await asks.ask(draft.audience)([]))) return false;
     setSaving(true);
     const done: Field[] = [];
     let failed = false;
@@ -652,9 +618,6 @@ function AgentProfile({
     if (fields.has("key")) put("key", "credentialId", draft.key === DEFAULT_KEY ? null : (draft.key ?? null));
     if (fields.has("budget")) put("budget", "monthlyBudgetUsd", budgetValue(draft.budget) ?? null);
     if (fields.has("owner")) put("owner", "ownerUserId", draft.owner === NO_OWNER ? null : draft.owner);
-    if (fields.has("audience")) {
-      put("audience", "audience", audiencePatch(draft.audience));
-    }
     // "Quem pode editar": the whole lists, empty under "owner" (ADR 0085 addendum of 2026-11-17).
     if (fields.has("editors")) put("editors", "editors", editorsPatch(draft.editors));
     if (fields.has("look")) put("look", "appearance", normalizeAppearance(draft.look));
@@ -1173,7 +1136,6 @@ function AgentProfile({
       </Dialog>
 
       <DeleteAgentDialog agent={deleting ? agent : null} onClose={() => setDeleting(false)} onDeleted={leave} />
-      {asks.dialog}
     </AgentEditProvider>
   );
 }

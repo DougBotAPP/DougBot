@@ -281,10 +281,21 @@ export const caches = {
   queryVectors: new TtlCache<unknown>(24 * 3600_000, 1000),
   /** Light previews of design review slides (`orgId:config:previewKey`), avoiding repeated bucket reads. */
   designPreviews: new TtlCache<{ body: Uint8Array; contentType: string }>(3600_000, 200),
+  /** Active artifact rows (`orgId:artifactId`), invalidated on every artifact write/share/delete/restore. */
+  artifacts: new TtlCache<unknown>(TTL_MS, 5000),
+  /** Immutable artifact version rows (`orgId:artifactId:version`), invalidated on storage migration or purge. */
+  artifactVersions: new TtlCache<unknown>(300_000, 10_000),
+  /** Active storage config DB row per org (`orgId:active`, never decrypted secrets), invalidated on storage switch. */
+  storageConfig: new TtlCache<unknown>(TTL_MS, 1000),
+  /** Workspace limits row (`orgId:limits`), invalidated on `setOrgLimits`. */
+  orgLimits: new TtlCache<unknown>(TTL_MS, 1000),
 };
 
 /** `caches.contextPresence`'s key for whether an agent holds a rule people gave (`rulesForRun`). */
 export const rulesPresenceKey = (orgId: string, agentId: string) => `${orgId}:rules:${agentId}`;
+
+/** `caches.contextPresence`'s key for whether a workspace holds a strategy in force (`strategiesForPrompt`). */
+export const strategiesPresenceKey = (orgId: string) => `${orgId}:strategies`;
 
 /**
  * Whether `orgId` has any row matching `probe` (for tables that are empty in most orgs).

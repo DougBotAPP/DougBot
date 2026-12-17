@@ -118,6 +118,8 @@ describe("/reportabug (docs/adr/doug-0064-report-a-bug.md)", () => {
       fireEvent.pointerUp(window);
     });
     await act(() => Bun.sleep(800));
+    await click(screen().getByRole("button", { name: "Concluir gravação" }));
+    expect(sent).toHaveLength(0);
     await click(screen().getByRole("button", { name: "Enviar áudio" }));
     await settle(8);
     expect(sent).toHaveLength(1);

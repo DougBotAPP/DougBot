@@ -6,7 +6,7 @@ import {
   useVideoReviews,
   type VideoReviewSummary,
 } from "@dougbot/client";
-import { feedAspect, postActions, postProfile, showsAsPost } from "@dougbot/client/lib/instagram-post";
+import { postActions, postAspect, postProfile, showsAsPost, tallPost } from "@dougbot/client/lib/instagram-post";
 import { Button, Chip, type ChipTone, Icon } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -168,7 +168,7 @@ function DesignPost({ review, w }: { review: VideoReviewSummary; w: ReviewWords 
       : { href: slideUrl(1).replace(/\?w=\d+$/, ""), file: `${named}.png` };
   return (
     <section className="vr-post" aria-label={d.igPost(name)} data-status={review.status}>
-      <div className="ig">
+      <div className={tallPost(aspect) ? "ig ig--tall" : "ig"}>
         <IgHead avatar={<IgAvatar name={name} />} handle={handle} />
         <div className="ig-media" style={{ aspectRatio: String(aspect) }}>
           <div
@@ -196,7 +196,7 @@ function DesignPost({ review, w }: { review: VideoReviewSummary; w: ReviewWords 
                     draggable={false}
                     onLoad={(e) => {
                       const img = e.currentTarget;
-                      if (i === 0) setAspect(feedAspect(img.naturalWidth, img.naturalHeight));
+                      if (i === 0) setAspect(postAspect(img.naturalWidth, img.naturalHeight));
                     }}
                   />
                 </button>

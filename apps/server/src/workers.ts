@@ -48,6 +48,7 @@ import {
   expireQuestions,
   expireSecretRequests,
   type FeedbackFileDeps,
+  findEndedComposioAccounts,
   fireDueRoutines,
   forgetUnusedAgentMailRelayInstallations,
   forgetUnusedWalletRelayRegistrations,
@@ -355,6 +356,8 @@ export const WORKER_INTERVALS_MS = {
   telegramPurge: 6 * 3600_000,
   /** Composio accounts' state: mailboxes (expired → "Reconnect") and connectors marked to reconnect (working again → active). */
   mailReconcile: 15 * 60_000,
+  /** Connectors whose Composio account ended with no webhook to say so: marked to reconnect. */
+  composioAccounts: 3600_000,
   /** Workspaces past their deletion's date that nothing keeps any more (a hold lifted, a job lost): also at boot. */
   deletions: 3600_000,
   /** The right hand's ronda for people who have none yet (ADR 9005 §6): who joined or came back. Also at boot. */
@@ -942,6 +945,11 @@ export function startWorkers(deps: WorkerDeps) {
       const connectors = await reconcileComposioConnectors(db, composio.client);
       if (connectors.healed > 0) log.info("connectors working again at Composio", { healed: connectors.healed });
       for (const failure of connectors.failed) log.warn("connector account check failed", failure);
+    });
+    every("composioAccounts", WORKER_INTERVALS_MS.composioAccounts, async () => {
+      const found = await findEndedComposioAccounts(db, composio.client);
+      if (found.ended > 0) log.info("connectors whose sign-in ended at Composio", { ended: found.ended });
+      for (const failure of found.failed) log.warn("connector account check failed", failure);
     });
   }
 

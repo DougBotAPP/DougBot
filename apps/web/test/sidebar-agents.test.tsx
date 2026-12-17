@@ -157,50 +157,16 @@ describe("Agentes and its groups", () => {
     expect(views(state).at(-1)).toMatchObject({ agentSort: "mine" });
   });
 
-  test("an owner shows the agents that don't talk to them from the ⋯; a member has no such choice", async () => {
-    const state = seedState();
-    const ada = state.agents.find((a) => a.id === ADA_ID);
-    if (ada) ada.audience = { mode: "owner", userIds: [] };
-    await go(state);
-    expect(rowsIn(section("Time"))).toEqual(["Atlas"]);
-    // The one not listed is in Equipe: Time's "···" says how many (no row under the agents in a team's full sidebar,
-    // docs/adr/doug-0055-redesign-vidro.md).
-    expect(nav().querySelector(".sidebar__see-all")).toBeNull();
-    const menu = await openMenu("Opções de Agentes");
-    expect(within(menu).getByRole("menuitem", { name: "Mais 1 agente na Equipe" })).toBeTruthy();
-    await click(within(menu).getByRole("menuitemcheckbox", { name: "Mostrar agentes que não falam comigo" }));
-    await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
-    await settle(2);
-    expect(rowsIn(section("Time"))).toEqual(["Ada", "Atlas"]);
-    expect(nav().querySelector(".sidebar__see-all")).toBeNull();
-    expect(views(state).at(-1)).toMatchObject({ showAllAgents: true });
-    cleanup();
-    await go(asMember(seedState()));
-    const theirs = await openMenu("Opções de Agentes");
-    expect(within(theirs).queryByRole("menuitemcheckbox")).toBeNull();
-  });
-
   test("with Ver todos os agentes off on Todos, a member's sidebar points at no agent that doesn't talk to them", async () => {
     const hidingAda = (state: State) => {
       const ada = state.agents.find((a) => a.id === ADA_ID);
-      if (ada) Object.assign(ada, { ownerUserId: "u-other", audience: { mode: "people", userIds: ["u-third"] } });
+      if (ada) Object.assign(ada, { ownerUserId: "u-other", canTalk: false });
       return asMember(state);
     };
     await go(hidingAda(seedState()));
     expect(rowsIn(section("Time"))).toEqual(["Atlas"]);
     const told = await openMenu("Opções de Agentes");
     expect(within(told).getByRole("menuitem", { name: "Mais 1 agente na Equipe" })).toBeTruthy();
-    await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
-    await settle(2);
-    cleanup();
-    // Someone else's private agent (it answers only its owner) is unlisted: not even counted.
-    const personal = asMember(seedState());
-    const ada = personal.agents.find((a) => a.id === ADA_ID);
-    if (ada) Object.assign(ada, { ownerUserId: "u-other", audience: { mode: "owner", userIds: [] } });
-    await go(personal);
-    expect(rowsIn(section("Time"))).toEqual(["Atlas"]);
-    const none = await openMenu("Opções de Agentes");
-    expect(within(none).queryByRole("menuitem", { name: /na Equipe$/ })).toBeNull();
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
     await settle(2);
     cleanup();

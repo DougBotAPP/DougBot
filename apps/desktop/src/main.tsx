@@ -1,3 +1,4 @@
+import { locateLanguage } from "@dougbot/client/lib/country-locale";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { installTitleTips, switchTheme } from "@dougbot/ui";
 import { lazy, StrictMode, Suspense } from "react";
@@ -33,7 +34,7 @@ const fakeHost = inElectron()
           macReady: params.get("mac") === "ready",
           here: {
             phase: (params.get("phase") as LocalPhase | null) ?? undefined,
-            reach: params.get("reach") === "1",
+            reach: params.get("reach") === "managed" ? "managed" : params.get("reach") === "1",
             back: params.get("back"),
             run: params.get("run") !== "0",
             owner: params.get("owner") !== "0",
@@ -64,6 +65,8 @@ if (fakeHost && window.screen.availHeight < 860) {
 }
 
 const needWebAssets = host.window !== "notch";
+const firstLanguage =
+  !fakeHost && host.window === "welcome" && !readPref(LOCALE_PREF, null) ? locateLanguage(systemLocale(), fetch) : null;
 // The browser's own language, or `?lang=` while designing.
 const [i18n] = await Promise.all([
   loadDesktopI18n(fakeHost && params.get("lang") ? pickLocale([params.get("lang")]) : systemLocale(), host.platform, {
@@ -72,6 +75,9 @@ const [i18n] = await Promise.all([
   ...(needWebAssets ? [import("./styles.css"), import("./lab.css")] : []),
 ]);
 document.documentElement.lang = i18n.language;
+void firstLanguage?.then((language) => {
+  if (!readPref(LOCALE_PREF, null) && language !== i18n.language) switchDesktopLocale(i18n, language, host.platform);
+});
 // A language picked in Preferences reaches every open window.
 window.addEventListener("storage", (e) => {
   if (e.key === `agentes.desktop.${LOCALE_PREF}`) {

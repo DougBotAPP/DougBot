@@ -1,3 +1,4 @@
+import { ignoreWords } from "@dougbot/client/lib/whatsapp-ignore";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -7,6 +8,23 @@ import { useTranslation } from "react-i18next";
  */
 const en = {
   title: "WhatsApp",
+  ignore: ignoreWords.en,
+  sharing: {
+    number: (name?: string | null) => (name ? `Doug number shared by ${name}` : "Shared Doug number"),
+    unlink: "Unlink",
+    unlinked: "Number unlinked from this workspace",
+    copied: (code: string, phone: string) => `Code ${code} copied — send it to ${phone} on WhatsApp`,
+    link: "Link my WhatsApp",
+    code: (code: string) => `Code: ${code}`,
+    switch: "Use **/ws** in a direct or group chat to switch workspaces.",
+    label: "Share Doug’s number with other workspaces",
+    name: "Shared Doug number",
+    hint: "Other workspaces you manage can use this number to talk to Doug directly and connect groups. Use /ws in either chat. They can’t see this workspace’s customer conversations.",
+    remove: (name: string) => `Remove ${name}`,
+    removed: (name: string) => `Stopped sharing with ${name}`,
+    add: "Add workspace…",
+    added: "Number shared with the workspace",
+  },
   account: "Number",
   search: "Search conversations",
   newChat: "New conversation",
@@ -80,6 +98,7 @@ const en = {
     awaiting_reply: "Awaiting",
     clients: "Clients",
     groups: "Groups",
+    ignored: ignoreWords.en.filter,
     clear: "Clear filter",
   },
   handoff: {
@@ -205,6 +224,25 @@ const en = {
     pixCopied: "Pix code copied",
   },
   composer: { placeholder: "Message", send: "Send", attach: "Attach a file", offline: "This number isn't connected" },
+  mentions: {
+    listLabel: "People, agents and files",
+    filesListLabel: "Workspace and conversation files",
+    participants: "Group participants",
+    agents: "Agents",
+    team: "Team",
+    files: "Files",
+    admin: "Admin",
+    notOnNumber: "not on number",
+    driveSource: "Drive",
+    chatSource: (chat: string) => (chat ? `WhatsApp · ${chat}` : "WhatsApp"),
+    askAgent: (name: string) => `Ask ${name} to draft a reply`,
+    askAgentPlaceholder: (name: string) => `Optional direction for ${name}…`,
+    askAgentDone: (name: string) => `${name} drafted a reply`,
+    handoffPerson: (name: string) => `Hand off to ${name}`,
+    handoffPlaceholder: (name: string) => `Optional note for ${name}…`,
+    handoffDone: (name: string) => `Conversation handed off to ${name}`,
+    cancelCall: "Cancel",
+  },
   sentBy: (name: string) => `Sent by ${name}`,
   doug: {
     title: "Talk with Doug on this number",
@@ -287,7 +325,24 @@ const en = {
     voiceNotesHint:
       "It answers a voice message with one, and now and then sends a short one on its own. Never with a link, a number or a list: those it writes.",
     voice: "Voice",
-    voiceDefault: "Default",
+    voiceDefault: (name: string) => (name ? `Default (${name})` : "Default"),
+    voiceGroups: {
+      recommended: "Recommended",
+      own: "Your voices",
+      portuguese: "Portuguese",
+      other: "Other languages",
+    },
+    voiceWords: {
+      genders: { male: "male", female: "female" },
+      tones: { natural: "natural", calm: "calm", clear: "clear", lively: "lively", confident: "confident" },
+    },
+    voiceSearch: {
+      search: "Search voices",
+      searchPlaceholder: "Name or gender",
+      noResults: "No voice found",
+      list: "Voices",
+    },
+    noSample: "This voice's sample didn't play. Try again.",
     listen: "Listen",
     voiceOff: "There is no voice on this server: it needs an ElevenLabs key.",
     minutes: (n: number) => (n < 60 ? `${n} minutes` : n === 60 ? "1 hour" : `${n / 60} hours`),
@@ -381,7 +436,24 @@ const en = {
 };
 
 const ptBR: typeof en = {
+  ignore: ignoreWords.pt,
   title: "WhatsApp",
+  sharing: {
+    number: (name) => (name ? `Número do Doug compartilhado de ${name}` : "Número do Doug compartilhado"),
+    unlink: "Desvincular",
+    unlinked: "Número desvinculado deste workspace",
+    copied: (code, phone) => `Código ${code} copiado — envie no WhatsApp para ${phone}`,
+    link: "Vincular meu WhatsApp",
+    code: (code) => `Código: ${code}`,
+    switch: "Use **/ws** no 1:1 ou em grupos para trocar de workspace.",
+    label: "Compartilhar número do Doug com outros workspaces",
+    name: "Número compartilhado do Doug",
+    hint: "Outros workspaces que você gerencia podem usar este mesmo número para falar 1:1 com o Doug (troca via /ws) e conectar grupos (via /ws no grupo). Conversas de clientes deste workspace nunca ficam visíveis lá.",
+    remove: (name) => `Remover ${name}`,
+    removed: (name) => `Compartilhamento removido de ${name}`,
+    add: "Adicionar workspace…",
+    added: "Número compartilhado com o workspace",
+  },
   account: "Número",
   search: "Buscar conversas",
   newChat: "Nova conversa",
@@ -455,6 +527,7 @@ const ptBR: typeof en = {
     awaiting_reply: "Aguardando",
     clients: "Clientes",
     groups: "Grupos",
+    ignored: ignoreWords.pt.filter,
     clear: "Limpar filtro",
   },
   handoff: {
@@ -585,6 +658,25 @@ const ptBR: typeof en = {
     attach: "Anexar arquivo",
     offline: "Este número não está conectado",
   },
+  mentions: {
+    listLabel: "Pessoas, agentes e arquivos",
+    filesListLabel: "Arquivos do workspace e das conversas",
+    participants: "Participantes do grupo",
+    agents: "Agentes",
+    team: "Equipe",
+    files: "Arquivos",
+    admin: "Admin",
+    notOnNumber: "fora do número",
+    driveSource: "Arquivos",
+    chatSource: (chat: string) => (chat ? `WhatsApp · ${chat}` : "WhatsApp"),
+    askAgent: (name: string) => `Pedir resposta para ${name}`,
+    askAgentPlaceholder: (name: string) => `Orientação opcional para ${name}…`,
+    askAgentDone: (name: string) => `${name} preparou uma sugestão de resposta`,
+    handoffPerson: (name: string) => `Passar conversa para ${name}`,
+    handoffPlaceholder: (name: string) => `Nota opcional para ${name}…`,
+    handoffDone: (name: string) => `Conversa passada para ${name}`,
+    cancelCall: "Cancelar",
+  },
   sentBy: (name: string) => `Enviada por ${name}`,
   doug: {
     title: "Falar com o Doug por este número",
@@ -668,7 +760,24 @@ const ptBR: typeof en = {
     voiceNotesHint:
       "Responde áudio com áudio e, de vez em quando, manda um áudio curto por conta própria. Nunca com link, número ou lista: isso ele escreve.",
     voice: "Voz",
-    voiceDefault: "Padrão",
+    voiceDefault: (name: string) => (name ? `Padrão (${name})` : "Padrão"),
+    voiceGroups: {
+      recommended: "Recomendadas",
+      own: "Suas vozes",
+      portuguese: "Em português",
+      other: "Em outros idiomas",
+    },
+    voiceWords: {
+      genders: { male: "masculina", female: "feminina" },
+      tones: { natural: "natural", calm: "calma", clear: "clara", lively: "animada", confident: "firme" },
+    },
+    voiceSearch: {
+      search: "Buscar vozes",
+      searchPlaceholder: "Nome ou gênero",
+      noResults: "Nenhuma voz encontrada",
+      list: "Vozes",
+    },
+    noSample: "A amostra desta voz não tocou. Tente de novo.",
     listen: "Ouvir",
     voiceOff: "Este servidor não tem voz: falta uma chave do ElevenLabs.",
     minutes: (n: number) => (n < 60 ? `${n} minutos` : n === 60 ? "1 hora" : `${n / 60} horas`),

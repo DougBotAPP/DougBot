@@ -187,8 +187,8 @@ export interface LiveRun {
   cards?: Record<string, AnswerCard>;
   /** Live reasoning/thinking streamed while the agent works (`agent.reasoning`, never stored). */
   reasoning?: string;
-  /** The message that started it asks for a picture (`agent.thinking`'s `image`): its wait shows from the start. */
-  imageAsked?: boolean;
+  /** The image or video requested at the start of the run (`agent.thinking`). */
+  mediaAsked?: "image" | "video";
 }
 
 export interface LiveDraft {
@@ -775,7 +775,7 @@ function applyEvent(state: StreamsState, event: StreamEvent, now: number): Strea
       return upsert(
         s,
         { ...event, runId: event.runId },
-        { status: "thinking", ...(event.image ? { imageAsked: true } : {}) },
+        { status: "thinking", ...(event.video ? { mediaAsked: "video" } : event.image ? { mediaAsked: "image" } : {}) },
       );
     }
     case "agent.browser.waiting": {

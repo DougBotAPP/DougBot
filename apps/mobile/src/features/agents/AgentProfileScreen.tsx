@@ -13,7 +13,7 @@ import {
   useTeam,
   useUsage,
 } from "@dougbot/client";
-import { editsAgent, listsAgent, managesAgent, seesDetails } from "@dougbot/client/lib/audience";
+import { canTalk, editsAgent, managesAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { resolveBotState } from "@dougbot/client/lib/bot-state";
 import { brainLine } from "@dougbot/client/lib/brain";
 import { formatPercent } from "@dougbot/client/lib/format";
@@ -37,7 +37,6 @@ import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { useCalls } from "../call/CallProvider";
 import { rightHandRole } from "../chat/header-line";
-import { LetMeTalkButton } from "../chat/ReachLines";
 import { useOpenDm } from "../new/useOpenDm";
 import { openRightHandSettings } from "../right-hand/SettingsScreen";
 import { useColors, useDirectory, useErrorToast, useMeId, useNow, useOrgId, useWhen } from "../shared/hooks";
@@ -138,7 +137,6 @@ function Profile({ id }: { id: string }) {
   const look = agentLook(agent);
   const name = agent?.name ?? detail.data?.name ?? "";
   const { removing, chooseRemove } = useRemoveAgent(id, name);
-  const ownerId = agent?.ownerUserId ?? null;
   const roleName = (agent?.role || detail.data?.role || "").trim();
   const plain = plainRole(agent?.instructions || detail.data?.instructions);
   // One line under the name (the mockup's "Faz as capas e posts do estúdio"): what it does in plain words, else its
@@ -448,7 +446,9 @@ function Profile({ id }: { id: string }) {
   });
   // The face just under the bar's back button, as in the mockup.
   const top = insets.top + 40;
-  const talkable = details || !ownerId;
+  // Every agent answers the whole team (docs/adr/doug-0201-agents-answer-the-whole-team.md): only who may not call any
+  // agent has no button to talk to it.
+  const talkable = canTalk(agent);
   const canEditLook = Boolean(meId && agent?.ownerUserId === meId) || managesAgent(agent) || editsAgent(agent);
   const menuActions = [
     ...(canEditLook
@@ -512,7 +512,7 @@ function Profile({ id }: { id: string }) {
             icon: "handset",
             label: t("mobile.agentLite.call"),
             onPress: chooseCall,
-            disabled: !calls || !talkable || agent?.canTalk === false,
+            disabled: !calls || !talkable,
           },
           {
             key: "tasks",
@@ -549,12 +549,9 @@ function Profile({ id }: { id: string }) {
           talkable
             ? {
                 label: t("mobile.agentLite.talk"),
-                disabled: !listsAgent(org, agent),
                 onPress: () => void openDm({ agentId: id }),
               }
-            : ownerId
-              ? { label: t("profile.askAccess"), onPress: () => void openDm({ userId: ownerId }) }
-              : null
+            : null
         }
         note={
           <>
@@ -568,12 +565,11 @@ function Profile({ id }: { id: string }) {
                 />
               </View>
             ) : null}
-            {agent?.canTalk === false ? (
+            {agent && !details ? (
               <Text variant="small" tone="muted" style={styles.noteText}>
-                {details ? t("mobile.agent.cantTalk") : t("profile.detailsHidden", agentGrammar(name))}
+                {t("profile.detailsHidden", agentGrammar(name))}
               </Text>
             ) : null}
-            {agent ? <LetMeTalkButton agent={agent} /> : null}
             <HouseAwayNote house={agent?.houseInstructions} />
           </>
         }

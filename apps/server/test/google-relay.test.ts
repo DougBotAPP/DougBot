@@ -1,17 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { createMemoryRateLimiter } from "@dougbot/adapters";
 import { type Database, eq, like, schema } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
+import { pinnedOwner } from "@dougbot/engine";
 import { desktopChallenge } from "../src/desktop-sign-in";
 import {
+  betterAuthGoogle,
   type GoogleClaims,
   type GoogleSignIn,
   googleRelayRoutes,
   RELAY_CALLBACK_PATH,
   relayReturnOrigin,
 } from "../src/routes/google-relay";
-import { browser, createTestServer, type TestServer } from "./harness";
+import type { TunnelStatus } from "../src/tunnel-address";
+import { type Browser, browser, createTestServer, type TestServer } from "./harness";
 
 /**
  * Google sign-in through DougBot's site (docs/adr/doug-0061-google-relay.md): the site's relay (start, Google's
@@ -25,6 +28,24 @@ const RETURN = `${SERVER}${RELAY_CALLBACK_PATH}`;
 const key = () => randomBytes(32).toString("base64url");
 const s256 = (v: string) => createHash("sha256").update(v).digest("base64url");
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+const CLAIM = "claim-token-0123456789abcdefghijklmnopqrstu";
+const MANAGED = { PUBLIC_TUNNEL: "on", OWNER_CLAIM_SHA256: sha256(CLAIM) };
+const OWNER_START = "/api/auth/google-relay/owner";
+
+test("the actual Google authorization URL binds the relay nonce, state and PKCE challenge", async () => {
+  const provider = betterAuthGoogle(CLIENT_ID, "test-secret");
+  const state = key();
+  const nonce = key();
+  const codeVerifier = key();
+  const redirectURI = `${BROKER}/api/google-relay/callback`;
+  const url = await provider.authorizationUrl({ state, nonce, codeVerifier, redirectURI });
+  expect(url.origin).toBe("https://accounts.google.com");
+  expect(url.searchParams.getAll("nonce")).toEqual([nonce]);
+  expect(url.searchParams.get("state")).toBe(state);
+  expect(url.searchParams.get("redirect_uri")).toBe(redirectURI);
+  expect(url.searchParams.get("code_challenge")).toBe(s256(codeVerifier));
+  expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+});
 
 /** Google as the relay sees it: the authorization URL carries the relay's state and nonce; the code says who. */
 function fakeGoogle(who: (nonce: string) => GoogleClaims | null = (nonce) => claimsFor("ana@acme.test", nonce)) {
@@ -112,6 +133,9 @@ describe("the relay on DougBot's site", () => {
       `${SERVER}${RELAY_CALLBACK_PATH}/x`,
       `https://eve:pw@acme.example${RELAY_CALLBACK_PATH}`,
       `${RETURN}?next=https://evil.example`,
+      `${RETURN}?`,
+      `${SERVER}/other/..${RELAY_CALLBACK_PATH}`,
+      `${SERVER}\\${RELAY_CALLBACK_PATH.slice(1)}`,
       `${RETURN}#frag`,
       `javascript:alert(1)`,
       "/api/auth/google-relay/callback",
@@ -223,17 +247,25 @@ describe("a server signing in through the relay", () => {
   });
 
   /** A server at SERVER whose relay is a broker on its own database, reached through `fetch`. */
-  async function serverWithRelay(env: Record<string, string> = {}, who?: (nonce: string) => GoogleClaims | null) {
+  async function serverWithRelay(
+    env: Record<string, string> = {},
+    google = fakeGoogle().google,
+    publicTunnelStatus?: () => TunnelStatus,
+  ) {
     const relayDb = await createTestDatabase();
-    const app = broker(relayDb.db, fakeGoogle(who).google);
+    const app = broker(relayDb.db, google);
     const redeemed: string[] = [];
     const relayFetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
       if (url !== `${BROKER}/api/google-relay/redeem`) throw new Error(`unexpected fetch: ${url}`);
-      redeemed.push(url);
+      redeemed.push(JSON.stringify({ url, headers: init?.headers, body: init?.body }));
       return app.request("/redeem", init);
     }) as typeof fetch;
-    t = await createTestServer({ env: { PUBLIC_URL: SERVER, ...env }, googleRelayFetch: relayFetch });
+    t = await createTestServer({
+      env: { PUBLIC_URL: SERVER, ...env },
+      googleRelayFetch: relayFetch,
+      publicTunnelStatus,
+    });
     const closeServer = t.close;
     t.close = async () => {
       await closeServer();
@@ -242,19 +274,22 @@ describe("a server signing in through the relay", () => {
     return { app, redeemed };
   }
 
+  async function googleReturn(app: Broker, toRelay: URL, origin = SERVER) {
+    expect(`${toRelay.origin}${toRelay.pathname}`).toBe(`${BROKER}/api/google-relay/start`);
+    expect(toRelay.searchParams.get("return")).toBe(`${origin}${RELAY_CALLBACK_PATH}`);
+    const atRelay = await app.request(`/start?${toRelay.searchParams}`);
+    const google = new URL(atRelay.headers.get("location") ?? "");
+    expect(google.searchParams.get("redirect_uri")).toBe(`${BROKER}/api/google-relay/callback`);
+    const relayState = google.searchParams.get("state") ?? "";
+    return new URL((await app.request(`/callback?code=good-code&state=${relayState}`)).headers.get("location") ?? "");
+  }
+
   /** "Continue with Google" through the relay: where the browser lands back on the server, and that browser. */
   async function continueWithGoogle(app: Broker, redirect = "/org/start", more: Record<string, string> = {}) {
     const web = browser(t);
     const start = await web(`/api/auth/google-relay/start?${new URLSearchParams({ redirect, ...more })}`);
     expect(start.status).toBe(302);
-    const toRelay = new URL(start.headers.get("location") ?? "");
-    expect(`${toRelay.origin}${toRelay.pathname}`).toBe(`${BROKER}/api/google-relay/start`);
-    expect(toRelay.searchParams.get("return")).toBe(RETURN);
-    const atRelay = await app.request(`/start?${toRelay.searchParams}`);
-    const relayState = new URL(atRelay.headers.get("location") ?? "").searchParams.get("state") ?? "";
-    const back = new URL(
-      (await app.request(`/callback?code=good-code&state=${relayState}`)).headers.get("location") ?? "",
-    );
+    const back = await googleReturn(app, new URL(start.headers.get("location") ?? ""));
     const landed = await web(`${back.pathname}${back.search}`);
     expect(landed.status).toBe(302);
     return { location: landed.headers.get("location") ?? "", web, back };
@@ -263,24 +298,66 @@ describe("a server signing in through the relay", () => {
   const session = async (web: ReturnType<typeof browser>) =>
     (await (await web("/api/auth/get-session")).json()) as { user?: { email: string } } | null;
 
+  const ownerStart = (web: Browser, token = CLAIM, origin: string | null = SERVER) =>
+    web(OWNER_START, { origin, json: { token } });
+
+  async function pendingOwner(app: Broker, web: Browser) {
+    const response = await ownerStart(web);
+    expect(response.status).toBe(200);
+    const start = (await response.json()) as { url: string; redirect: boolean };
+    expect(start.redirect).toBe(true);
+    const toRelay = new URL(start.url);
+    expect([...toRelay.searchParams.keys()].sort()).toEqual([
+      "code_challenge",
+      "code_challenge_method",
+      "return",
+      "state",
+    ]);
+    expect(start.url).not.toContain(CLAIM);
+    expect(start.url).not.toContain(sha256(CLAIM));
+    const [cookie] = response.headers.getSetCookie();
+    expect(cookie).toMatch(/^__Host-dougbot_google_relay=.+; /);
+    expect(cookie).toContain("Max-Age=600");
+    expect(cookie).toContain("Path=/;");
+    expect(cookie).toContain("Secure");
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("SameSite=Lax");
+    expect(cookie).not.toContain("Domain=");
+    expect(cookie).not.toContain(CLAIM);
+    expect(cookie).not.toContain(sha256(CLAIM));
+    const back = await googleReturn(app, toRelay);
+    return `${back.pathname}${back.search}`;
+  }
+
   test("the sign-in page offers Google through the relay only where it is on", async () => {
     await serverWithRelay();
     const config = await (await t.app.request("/api/app/auth-config")).json();
     expect(config).toMatchObject({ googleRelay: true, socialProviders: { google: false } });
     await t.close();
-    t = await createTestServer({ env: { PUBLIC_URL: SERVER, GOOGLE_RELAY_URL: "off" } });
-    expect(await (await t.app.request("/api/app/auth-config")).json()).toMatchObject({ googleRelay: false });
-    expect((await t.app.request("/api/auth/google-relay/start")).status).toBe(404);
-    await t.close();
-    t = await createTestServer({ env: { PUBLIC_URL: SERVER, GOOGLE_CLIENT_ID: "own", GOOGLE_CLIENT_SECRET: "own" } });
+    t = await createTestServer({ env: { ...MANAGED, PUBLIC_URL: SERVER, GOOGLE_RELAY_URL: "off" } });
     expect(await (await t.app.request("/api/app/auth-config")).json()).toMatchObject({
       googleRelay: false,
+      ownerGoogle: false,
+    });
+    expect((await t.app.request("/api/auth/google-relay/start")).status).toBe(404);
+    expect((await ownerStart(browser(t))).status).toBe(404);
+    await t.close();
+    t = await createTestServer({
+      env: { ...MANAGED, PUBLIC_URL: SERVER, GOOGLE_CLIENT_ID: "own", GOOGLE_CLIENT_SECRET: "own" },
+    });
+    expect(await (await t.app.request("/api/app/auth-config")).json()).toMatchObject({
+      googleRelay: false,
+      ownerGoogle: false,
       socialProviders: { google: true },
     });
+    expect((await ownerStart(browser(t))).status).toBe(404);
     await t.close();
     // The relay can only send people back to an https address.
-    t = await createTestServer({ env: { PUBLIC_URL: "http://localhost:3000" } });
-    expect(await (await t.app.request("/api/app/auth-config")).json()).toMatchObject({ googleRelay: false });
+    t = await createTestServer({ env: { ...MANAGED, PUBLIC_URL: "http://localhost:3000" } });
+    expect(await (await t.app.request("/api/app/auth-config")).json()).toMatchObject({
+      googleRelay: false,
+      ownerGoogle: false,
+    });
   });
 
   test("a return without this browser's state is refused before the relay is asked", async () => {
@@ -296,6 +373,103 @@ describe("a server signing in through the relay", () => {
     const swapped = await web(`/api/auth/google-relay/callback?${other.back.searchParams}`);
     expect(swapped.headers.get("location")).toBe(`${SERVER}/login?error=state_mismatch`);
     expect(redeemed).toHaveLength(1);
+  });
+
+  test("a trusted alias starts on the canonical HTTPS origin before setting the state cookie", async () => {
+    const origin = "https://team.example:8443";
+    const { app, redeemed } = await serverWithRelay({ PUBLIC_URL: origin, EXTRA_TRUSTED_ORIGINS: SERVER });
+    const page = "/invite/abc?tab=team";
+    const path = `/api/auth/google-relay/start?${new URLSearchParams({ redirect: page })}`;
+    const move = await browser(t)(path, { headers: { host: new URL(SERVER).host }, origin: null });
+    expect(move.headers.get("location")).toBe(`${origin}${path}`);
+    expect(move.headers.getSetCookie()).toHaveLength(0);
+    const web = browser(t);
+    const start = await web(path, { headers: { host: new URL(origin).host }, origin: null });
+    const back = await googleReturn(app, new URL(start.headers.get("location") ?? ""), origin);
+    expect(back.origin).toBe(origin);
+    const landed = await web(`${back.pathname}${back.search}`, { origin: null });
+    expect(landed.headers.get("location")).toBe(page);
+    expect(redeemed).toHaveLength(1);
+    expect(redeemed[0]).toContain(origin);
+    expect(await session(web)).toMatchObject({ user: { email: "ana@acme.test" } });
+  });
+
+  test("a pending owner return stays bound to its installation, port and relay across restarts", async () => {
+    const { app } = await serverWithRelay(MANAGED);
+    const web = browser(t);
+    const back = await pendingOwner(app, web);
+    const attempts: string[] = [];
+    const record = (async (input: string | Request | URL) => {
+      attempts.push(String(input));
+      return new Response(null, { status: 400 });
+    }) as typeof fetch;
+    for (const [origin, relay] of [
+      [SERVER, "https://new-relay.example"],
+      [`${SERVER}:8443`, BROKER],
+      ["https://other.example", BROKER],
+    ] as const) {
+      const changed = await createTestServer({
+        env: { ...MANAGED, PUBLIC_URL: origin, GOOGLE_RELAY_URL: relay },
+        googleRelayFetch: record,
+      });
+      try {
+        const result = await changed.app.request(back, { headers: { cookie: web.cookie() } });
+        expect(attempts).toEqual([]);
+        expect(result.headers.get("location")).toBe(`${origin}/login?error=state_mismatch`);
+        expect(await pinnedOwner(changed.db)).toBeNull();
+      } finally {
+        await changed.close();
+      }
+    }
+    expect((await web(back)).headers.get("location")).toBe("/onboarding");
+  });
+
+  test("a managed server never starts or completes a Google session on its Docker loopback host", async () => {
+    const { app, redeemed } = await serverWithRelay(MANAGED);
+    const headers = { host: "localhost:3080" };
+    const web = browser(t);
+    const path = "/api/auth/google-relay/start?redirect=%2Finvite%2Fteam";
+    const moved = await web(path, { headers, origin: null });
+    expect(moved.headers.get("location")).toBe(`${SERVER}${path}`);
+    expect(moved.headers.getSetCookie()).toHaveLength(0);
+    expect((await web(OWNER_START, { headers, origin: SERVER, json: { token: CLAIM } })).status).toBe(403);
+    const back = await pendingOwner(app, web);
+    const refused = await web(back, { headers, origin: null });
+    expect(refused.headers.get("location")).toBe(`${SERVER}/login?error=state_mismatch`);
+    expect(refused.headers.getSetCookie()).toHaveLength(0);
+    expect(redeemed).toHaveLength(0);
+    const accepted = await web(back, { headers: { host: new URL(SERVER).host }, origin: null });
+    expect(accepted.headers.get("location")).toBe("/onboarding");
+    expect(redeemed).toHaveLength(1);
+  });
+
+  test("a late Google callback does not cancel the fresh sign-in after reconnecting", async () => {
+    const { app, redeemed } = await serverWithRelay(MANAGED);
+    const web = browser(t);
+    const stale = await pendingOwner(app, web);
+    const fresh = await pendingOwner(app, web);
+    expect((await web(stale)).headers.get("location")).toBe(`${SERVER}/login?error=state_mismatch`);
+    expect(redeemed).toHaveLength(0);
+    expect((await web(fresh)).headers.get("location")).toBe("/onboarding");
+    expect(redeemed).toHaveLength(1);
+    expect((await web(fresh)).headers.get("location")).toBe(`${SERVER}/login?error=state_mismatch`);
+    expect(await t.db.select().from(schema.users)).toHaveLength(1);
+  });
+
+  test("after Google fails the private link still works with a password, not a public signup", async () => {
+    const { app, redeemed } = await serverWithRelay(MANAGED, fakeGoogle(() => null).google);
+    const web = browser(t);
+    const back = await pendingOwner(app, web);
+    expect((await web(back)).headers.get("location")).toBe(`${SERVER}/login?error=invalid_code`);
+    expect(redeemed).toHaveLength(0);
+    expect(await session(web)).toBeNull();
+    expect(await (await web("/api/app/auth-config")).json()).toMatchObject({ ownerClaim: true, signupOpen: false });
+    const credentials = { email: "bia@acme.test", name: "Bia", password: "correct horse battery" };
+    expect((await web("/api/auth/sign-up/email", { origin: SERVER, json: credentials })).status).toBe(403);
+    const claim = await web("/api/auth/owner-claim", { origin: SERVER, json: { token: CLAIM, ...credentials } });
+    expect(claim.status).toBe(201);
+    expect(await session(web)).toMatchObject({ user: { id: await pinnedOwner(t.db), email: credentials.email } });
+    expect((await ownerStart(web)).status).toBe(409);
   });
 
   test("the account with that confirmed address signs in, and Google is linked to it", async () => {
@@ -325,6 +499,104 @@ describe("a server signing in through the relay", () => {
     expect(await session(web)).toBeNull();
   });
 
+  test("a desktop owner pairs only at a live address and keeps control of the unverified email", async () => {
+    let status: TunnelStatus = "starting";
+    const { app } = await serverWithRelay(
+      { INSTALL_MODE: "desktop", PUBLIC_TUNNEL: "on", OWNER_KEY_SHA256: sha256(CLAIM) },
+      undefined,
+      () => status,
+    );
+    const email = "ana@acme.test";
+    const created = await browser(t)("/api/auth/owner-key", { origin: null, json: { key: CLAIM, name: "Ana", email } });
+    expect(created.status).toBe(200);
+    const { userId, token } = (await created.json()) as { userId: string; token: string };
+    const desktop = browser(t);
+    const exchange = "/api/auth/sign-in/one-time-token";
+    expect((await desktop(exchange, { origin: SERVER, json: { token } })).status).toBe(200);
+    const mint = () => desktop("/api/app/phone-sign-in", { origin: SERVER, json: {} });
+    expect((await mint()).status).toBe(503);
+    status = "unavailable";
+    expect((await mint()).status).toBe(503);
+    expect(
+      await t.db.select().from(schema.verifications).where(like(schema.verifications.identifier, "phone-sign-in:%")),
+    ).toHaveLength(0);
+    status = "ready";
+    const qr = await mint();
+    expect(qr.status).toBe(201);
+    const code = (await qr.json()) as { token: string; server: string };
+    expect(code.server).toBe(SERVER);
+    const trade = {
+      origin: null,
+      headers: { "x-agentes-client": "mobile", "expo-origin": "agenteschat://" },
+      json: { token: code.token },
+    };
+    const phone = browser(t);
+    const paired = await phone(exchange, trade);
+    expect(paired.status).toBe(200);
+    expect(paired.headers.getSetCookie().some((cookie) => cookie.startsWith("__Host-"))).toBe(true);
+    expect(await (await phone("/api/app/me")).json()).toMatchObject({
+      user: { id: userId, email, hasPassword: false },
+    });
+    expect((await browser(t)(exchange, trade)).status).toBe(401);
+    const { location, web } = await continueWithGoogle(app);
+    expect(location).toBe(`${SERVER}/login?error=account_not_linked&email=ana%40acme.test`);
+    expect(await session(web)).toBeNull();
+    const password = "correct horse battery";
+    expect((await desktop("/api/app/me/password", { origin: SERVER, json: { password } })).status).toBe(204);
+    expect((await web("/api/auth/sign-in/email", { origin: SERVER, json: { email, password } })).status).toBe(200);
+    expect(await session(web)).toMatchObject({ user: { id: userId, email } });
+    expect(await t.db.select().from(schema.users)).toHaveLength(1);
+  });
+
+  test("the desktop gets a separate managed session only after Google and the matching browser confirmation", async () => {
+    const { app } = await serverWithRelay(MANAGED);
+    const owner = browser(t);
+    await owner(await pendingOwner(app, owner), { origin: null });
+    const desktop = browser(t);
+    const verifier = key();
+    const opened = await desktop("/api/auth/desktop/open", { origin: SERVER, json: { challenge: s256(verifier) } });
+    const { requestId, code } = (await opened.json()) as { requestId: string; code: string };
+    const redirect = `/desktop/sign-in?provider=google&request=${requestId}&done=1`;
+    const { web, location } = await continueWithGoogle(app, redirect);
+    expect(location).toBe(redirect);
+    const request = { origin: SERVER, json: { requestId } };
+    expect(await (await web("/api/auth/desktop/request", request)).json()).toEqual({ code });
+    const redeem = () => desktop("/api/auth/desktop/redeem", { origin: SERVER, json: { verifier } });
+    expect(await (await redeem()).json()).toEqual({ signedIn: false });
+    expect(await session(desktop)).toBeNull();
+    expect(await (await web("/api/auth/desktop/handoff", request)).json()).toEqual({ ok: true });
+    const pickedUp = await redeem();
+    expect(await pickedUp.json()).toEqual({ signedIn: true });
+    expect(pickedUp.headers.getSetCookie().some((cookie) => cookie.startsWith("__Host-"))).toBe(true);
+    expect(await session(desktop)).toMatchObject({ user: { id: await pinnedOwner(t.db) } });
+    expect((await session(desktop))?.user).toEqual((await session(web))?.user);
+    expect(await (await redeem()).json()).toEqual({ signedIn: false });
+    expect(await t.db.select().from(schema.users)).toHaveLength(1);
+  });
+
+  test("a Google refusal keeps the desktop request but never confirms it or forwards private parameters", async () => {
+    const { app } = await serverWithRelay(MANAGED);
+    const desktop = browser(t);
+    const verifier = key();
+    const opened = await desktop("/api/auth/desktop/open", { origin: SERVER, json: { challenge: s256(verifier) } });
+    const { requestId } = (await opened.json()) as { requestId: string };
+    const path = `/desktop/sign-in?provider=google&request=${requestId}`;
+    const redirect = `${path}&done=1&access=${key()}#sensitive`;
+    const web = browser(t);
+    const start = await web(`/api/auth/google-relay/start?${new URLSearchParams({ redirect })}`);
+    const state = new URL(start.headers.get("location") ?? "").searchParams.get("state");
+    const denied = await web(`${RELAY_CALLBACK_PATH}?error=access_denied&state=${state}`);
+    expect(denied.headers.get("location")).toBe(`${SERVER}${path}&error=access_denied`);
+    expect(await session(web)).toBeNull();
+    const refused = await continueWithGoogle(app, redirect);
+    expect(refused.location).toBe(`${SERVER}${path}&error=OWNER_CLAIM_REQUIRED`);
+    expect(await session(refused.web)).toBeNull();
+    const result = await desktop("/api/auth/desktop/redeem", { origin: SERVER, json: { verifier } });
+    expect(await result.json()).toEqual({ signedIn: false });
+    const invalid = await continueWithGoogle(app, "/desktop/sign-in?provider=google&request=bad&done=1");
+    expect(invalid.location).toBe(`${SERVER}/login?error=OWNER_CLAIM_REQUIRED`);
+  });
+
   test("the first account on an open server is made, as with Google's own sign-in", async () => {
     const { app } = await serverWithRelay();
     const { location, web } = await continueWithGoogle(app);
@@ -335,7 +607,7 @@ describe("a server signing in through the relay", () => {
   });
 
   test("an invite-only server refuses a new address with the same screen", async () => {
-    const { app } = await serverWithRelay({}, (nonce) => claimsFor("bia@acme.test", nonce));
+    const { app } = await serverWithRelay({}, fakeGoogle((nonce) => claimsFor("bia@acme.test", nonce)).google);
     const { internalAdapter } = await t.auth.$context;
     await internalAdapter.createUser(
       { name: "Ana", email: "ana@acme.test", emailVerified: true },
@@ -347,14 +619,188 @@ describe("a server signing in through the relay", () => {
     expect((await t.db.select().from(schema.users)).map((u) => u.email)).toEqual(["ana@acme.test"]);
   });
 
-  test("a server that waits for its owner's link never gets its owner through Google", async () => {
-    const { app } = await serverWithRelay({
-      OWNER_CLAIM_SHA256: sha256("claim-token-0123456789abcdefghijklmnopqrstu"),
-    });
+  test("without a public tunnel the owner link stays password-only, even with the relay", async () => {
+    const { app } = await serverWithRelay({ OWNER_CLAIM_SHA256: sha256(CLAIM) });
+    expect(await (await t.app.request("/api/app/auth-config")).json()).toMatchObject({ ownerGoogle: false });
+    expect((await ownerStart(browser(t))).status).toBe(404);
+    const start = await browser(t)("/api/auth/google-relay/start");
+    expect(start.headers.get("set-cookie")).toMatch(/^dougbot_google_relay=.+; Path=\/api\/auth\/google-relay;/);
     const { location, web } = await continueWithGoogle(app);
     expect(location).toBe(`${SERVER}/login?error=OWNER_CLAIM_REQUIRED`);
     expect(await session(web)).toBeNull();
     expect(await t.db.select().from(schema.users)).toEqual([]);
+  });
+
+  test("only the managed server's same-origin owner POST can start a Google claim", async () => {
+    const { app } = await serverWithRelay({ ...MANAGED, ALLOW_SIGNUP: "true" });
+    const web = browser(t);
+    expect(await (await web("/api/app/auth-config")).json()).toMatchObject({ ownerClaim: true, ownerGoogle: true });
+    expect((await ownerStart(web, key())).status).toBe(401);
+    expect((await ownerStart(web, CLAIM, null)).status).toBe(403);
+    const native = await web(OWNER_START, { origin: null, headers: { "expo-origin": SERVER }, json: { token: CLAIM } });
+    expect(native.status).toBe(403);
+    expect((await ownerStart(web, CLAIM, "https://other.example")).status).toBe(403);
+    expect((await web(OWNER_START)).status).not.toBe(200);
+    expect(web.cookie()).toBe("");
+    const ordinary = await continueWithGoogle(app, "/invite/team", { access: key(), ownerProof: sha256(CLAIM) });
+    expect(ordinary.location).toBe(`${SERVER}/login?error=OWNER_CLAIM_REQUIRED`);
+    expect(await session(ordinary.web)).toBeNull();
+    expect(await t.db.select().from(schema.users)).toEqual([]);
+  });
+
+  test("the Google adapter verifies signed tokens and completes ownership at the managed address, not the broker", async () => {
+    const origin = "https://d-01234567890123456789.teams.example";
+    const { app, redeemed } = await serverWithRelay(
+      { ...MANAGED, PUBLIC_URL: origin },
+      betterAuthGoogle(CLIENT_ID, "test-secret"),
+    );
+    const web = browser(t);
+    const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const jwk = { ...publicKey.export({ format: "jwk" }), alg: "RS256", kid: "test-key", use: "sig" };
+    const part = (data: object) => Buffer.from(JSON.stringify(data)).toString("base64url");
+    for (const correct of [false, true]) {
+      const owner = await ownerStart(web, CLAIM, origin);
+      const relay = new URL(((await owner.json()) as { url: string }).url);
+      expect(relay.origin).toBe(BROKER);
+      expect(relay.searchParams.get("return")).toBe(`${origin}${RELAY_CALLBACK_PATH}`);
+      const start = await app.request(`/start${relay.search}`);
+      const google = new URL(start.headers.get("location") ?? "");
+      const nonce = google.searchParams.get("nonce");
+      expect(nonce).toBeTruthy();
+      const claims = claimsFor("ana@acme.test", correct ? (nonce ?? "") : key());
+      const payload = `${part({ alg: jwk.alg, kid: jwk.kid })}.${part({ ...claims, iat: Math.floor(Date.now() / 1000) })}`;
+      const signature = sign("RSA-SHA256", Buffer.from(payload), privateKey).toString("base64url");
+      const real = globalThis.fetch;
+      const exchanges: URLSearchParams[] = [];
+      let callback: Response;
+      try {
+        globalThis.fetch = (async (input, init) => {
+          const url = input instanceof Request ? input.url : String(input);
+          if (url === "https://www.googleapis.com/oauth2/v3/certs") return Response.json({ keys: [jwk] });
+          if (url !== "https://oauth2.googleapis.com/token") throw new Error("Unexpected provider request");
+          exchanges.push(new URLSearchParams(String(init?.body)));
+          return Response.json({ token_type: "Bearer", access_token: "test", id_token: `${payload}.${signature}` });
+        }) as typeof fetch;
+        callback = await app.request(`/callback?code=good-code&state=${google.searchParams.get("state")}`);
+      } finally {
+        globalThis.fetch = real;
+      }
+      expect(exchanges).toHaveLength(1);
+      expect(exchanges[0]?.get("redirect_uri")).toBe(`${BROKER}/api/google-relay/callback`);
+      expect(s256(exchanges[0]?.get("code_verifier") ?? "")).toBe(google.searchParams.get("code_challenge") ?? "");
+      const back = new URL(callback.headers.get("location") ?? "");
+      expect(back.origin).toBe(origin);
+      expect(back.searchParams.has("ticket")).toBe(correct);
+      const result = await web(`${back.pathname}${back.search}`, { origin: null });
+      expect(result.headers.get("location")).toBe(correct ? "/onboarding" : `${origin}/login?error=invalid_code`);
+      if (!correct) {
+        expect(await session(web)).toBeNull();
+        expect(await pinnedOwner(t.db)).toBeNull();
+      }
+    }
+    expect(redeemed).toHaveLength(1);
+    expect(await session(web)).toMatchObject({ user: { id: await pinnedOwner(t.db), emailVerified: true } });
+    expect(await t.db.select().from(schema.users)).toHaveLength(1);
+  });
+
+  test("a private claim creates a verified Google owner, signs in, and spends the claim", async () => {
+    const { app, redeemed } = await serverWithRelay(MANAGED);
+    const web = browser(t);
+    const back = await pendingOwner(app, web);
+    const missing = await browser(t)(back);
+    expect(missing.headers.get("location")).toBe(`${SERVER}/login?error=state_mismatch`);
+    expect(redeemed).toHaveLength(0);
+    const landed = await web(back);
+    expect(landed.headers.get("location")).toBe("/onboarding");
+    expect(redeemed).toHaveLength(1);
+    expect(redeemed[0]).not.toContain(CLAIM);
+    expect(redeemed[0]).not.toContain(sha256(CLAIM));
+    expect(
+      landed.headers.getSetCookie().some((cookie) => cookie.startsWith("__Host-dougbot_google_relay=; Max-Age=0")),
+    ).toBe(true);
+    expect(await session(web)).toMatchObject({ user: { email: "ana@acme.test", emailVerified: true } });
+    const owner = await pinnedOwner(t.db);
+    expect(owner).toBeTruthy();
+    expect(await t.db.select().from(schema.users)).toMatchObject([
+      { id: owner, name: "Ana", image: "https://lh3.googleusercontent.com/a/ana" },
+    ]);
+    expect(await t.db.select().from(schema.accounts)).toMatchObject([
+      { providerId: "google", accountId: "google-ana@acme.test", userId: owner, password: null },
+    ]);
+    expect((await web(back)).headers.get("location")).toBe(`${SERVER}/login?error=state_mismatch`);
+    expect((await ownerStart(browser(t))).status).toBe(409);
+    expect(await (await web("/api/app/auth-config")).json()).toMatchObject({ ownerClaim: false, ownerGoogle: false });
+    const again = await continueWithGoogle(app);
+    expect(await session(again.web)).toMatchObject({ user: { id: owner } });
+    expect(await t.db.select().from(schema.users)).toHaveLength(1);
+  });
+
+  test("rotating the link voids a Google claim already in flight", async () => {
+    const { app } = await serverWithRelay(MANAGED);
+    const web = browser(t);
+    const back = await pendingOwner(app, web);
+    t.config.OWNER_CLAIM_SHA256 = sha256(key());
+    expect((await web(back)).headers.get("location")).toBe(`${SERVER}/login?error=state_mismatch`);
+    expect(await session(web)).toBeNull();
+    expect(await t.db.select().from(schema.users)).toEqual([]);
+  });
+
+  test("a Google owner invites a teammate who returns to that workspace on the installation, never the broker", async () => {
+    let email = "owner@acme.test";
+    const { app } = await serverWithRelay(MANAGED, fakeGoogle((nonce) => claimsFor(email, nonce)).google);
+    const owner = browser(t);
+    const landed = await owner(await pendingOwner(app, owner), { origin: null });
+    expect(landed.headers.get("location")).toBe("/onboarding");
+    const made = await owner("/api/app/organizations", {
+      origin: SERVER,
+      json: { name: "Acme", timezone: "America/Sao_Paulo", finished: true },
+    });
+    expect(made.status).toBe(201);
+    const { organization } = (await made.json()) as { organization: { id: string; role: string } };
+    expect(organization.role).toBe("owner");
+    const invited = await owner(`/api/app/organizations/${organization.id}/invitations`, {
+      origin: SERVER,
+      json: { email: "guest@acme.test", roleIds: [] },
+    });
+    expect(invited.status).toBe(201);
+    const link = new URL(((await invited.json()) as { url: string }).url);
+    expect(link.origin).toBe(SERVER);
+    expect(link.pathname).toStartWith("/invite/");
+    expect(link.href).not.toContain(CLAIM);
+    email = "other@acme.test";
+    const stranger = await continueWithGoogle(app, `${link.pathname}?join=1&mail=${key()}#sensitive`);
+    const retry = new URL(stranger.location);
+    expect(`${retry.origin}${retry.pathname}`).toBe(`${SERVER}/login`);
+    expect(Object.fromEntries(retry.searchParams)).toEqual({ error: "SIGNUP_CLOSED", redirect: link.pathname });
+    expect(retry.hash).toBe("");
+    expect(await session(stranger.web)).toBeNull();
+    email = "guest@acme.test";
+    const guest = await continueWithGoogle(app, retry.searchParams.get("redirect") ?? "");
+    expect(guest.location).toBe(link.pathname);
+    const token = link.pathname.slice("/invite/".length);
+    const joined = await guest.web(`/api/app/invitations/${token}/accept`, { origin: SERVER, json: {} });
+    expect(joined.status).toBe(200);
+    expect(await (await guest.web("/api/app/me")).json()).toMatchObject({
+      user: { email, emailVerified: true },
+      organizations: [{ id: organization.id, role: "member" }],
+    });
+    expect(await session(owner)).toMatchObject({ user: { email: "owner@acme.test" } });
+    expect(await t.db.select().from(schema.users)).toHaveLength(2);
+  });
+
+  test("a password claim that wins during Google sign-in prevents even open signup on that return", async () => {
+    const { app } = await serverWithRelay({ ...MANAGED, ALLOW_SIGNUP: "true" });
+    const web = browser(t);
+    const back = await pendingOwner(app, web);
+    const password = await browser(t)("/api/auth/owner-claim", {
+      origin: SERVER,
+      json: { token: CLAIM, email: "bia@acme.test", name: "Bia", password: "correct horse battery" },
+    });
+    expect(password.status).toBe(201);
+    expect((await web(back)).headers.get("location")).toBe(`${SERVER}/login?error=OWNER_EXISTS`);
+    expect(await session(web)).toBeNull();
+    expect(await t.db.select().from(schema.users)).toMatchObject([{ email: "bia@acme.test" }]);
+    expect(await t.db.select().from(schema.accounts)).toMatchObject([{ providerId: "credential" }]);
   });
 
   test("an answer that says the address isn't confirmed signs no one in", async () => {
@@ -365,12 +811,17 @@ describe("a server signing in through the relay", () => {
         emailVerified: false,
         name: "Ana",
       })) as unknown as typeof fetch;
-    t = await createTestServer({ env: { PUBLIC_URL: SERVER }, googleRelayFetch: lying });
+    t = await createTestServer({ env: { ...MANAGED, PUBLIC_URL: SERVER }, googleRelayFetch: lying });
     const web = browser(t);
     const start = await web("/api/auth/google-relay/start?redirect=/");
     const state = new URL(start.headers.get("location") ?? "").searchParams.get("state") ?? "";
     const landed = await web(`/api/auth/google-relay/callback?ticket=${key()}&state=${state}`);
     expect(landed.headers.get("location")).toBe(`${SERVER}/login?error=email_not_verified`);
+    const owner = (await (await ownerStart(web)).json()) as { url: string };
+    const ownerState = new URL(owner.url).searchParams.get("state");
+    const refused = await web(`/api/auth/google-relay/callback?ticket=${key()}&state=${ownerState}`);
+    expect(refused.headers.get("location")).toBe(`${SERVER}/login?error=email_not_verified`);
+    expect(await session(web)).toBeNull();
     expect(await t.db.select().from(schema.users)).toEqual([]);
   });
 });

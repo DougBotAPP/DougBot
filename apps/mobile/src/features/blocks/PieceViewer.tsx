@@ -65,8 +65,8 @@ export function PieceViewer({
   start: number;
   agentName: string;
   onClose: () => void;
-  /** Sends the note to the agent; true once it went. */
-  onNote: (text: string) => Promise<boolean>;
+  /** Sends the note to the agent; true once it went. Absent: the pieces are only read. */
+  onNote?: (text: string) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
   const c = useColors();
@@ -92,7 +92,7 @@ export function PieceViewer({
   const page = pages[at] ?? pages[0];
   const send = async () => {
     const text = note.trim();
-    if (!text || busy || !page) return;
+    if (!text || busy || !page || !onNote) return;
     setBusy(true);
     const ok = await onNote(t("mobile.blocks.noteMessage", { about: page.about, note: text }));
     setBusy(false);
@@ -238,40 +238,42 @@ export function PieceViewer({
               )}
             />
           )}
-          <View style={[styles.foot, { borderTopColor: c.line2 }]}>
-            {sentOn === at ? (
-              <View style={styles.sent}>
-                <View style={[styles.mark, { backgroundColor: c.ok }]} />
-                <Text variant="footnote" tone="muted">
-                  {t("mobile.blocks.noteSent", { name: agentName })}
-                </Text>
+          {onNote ? (
+            <View style={[styles.foot, { borderTopColor: c.line2 }]}>
+              {sentOn === at ? (
+                <View style={styles.sent}>
+                  <View style={[styles.mark, { backgroundColor: c.ok }]} />
+                  <Text variant="footnote" tone="muted">
+                    {t("mobile.blocks.noteSent", { name: agentName })}
+                  </Text>
+                </View>
+              ) : null}
+              <View style={styles.row}>
+                <TextInput
+                  value={note}
+                  onChangeText={setNote}
+                  placeholder={page ? t("mobile.blocks.notePlaceholder", { about: page.about }) : ""}
+                  placeholderTextColor={c.faint}
+                  multiline
+                  maxLength={NOTE_CHARS}
+                  accessibilityLabel={t("mobile.blocks.noteLabel")}
+                  style={[
+                    styles.field,
+                    fieldText("body"),
+                    { color: c.ink, backgroundColor: c.raised, borderColor: c.line2 },
+                  ]}
+                />
+                <Button
+                  variant="primary"
+                  icon="send"
+                  label={t("mobile.blocks.send")}
+                  disabled={!note.trim()}
+                  loading={busy}
+                  onPress={() => void send()}
+                />
               </View>
-            ) : null}
-            <View style={styles.row}>
-              <TextInput
-                value={note}
-                onChangeText={setNote}
-                placeholder={page ? t("mobile.blocks.notePlaceholder", { about: page.about }) : ""}
-                placeholderTextColor={c.faint}
-                multiline
-                maxLength={NOTE_CHARS}
-                accessibilityLabel={t("mobile.blocks.noteLabel")}
-                style={[
-                  styles.field,
-                  fieldText("body"),
-                  { color: c.ink, backgroundColor: c.raised, borderColor: c.line2 },
-                ]}
-              />
-              <Button
-                variant="primary"
-                icon="send"
-                label={t("mobile.blocks.send")}
-                disabled={!note.trim()}
-                loading={busy}
-                onPress={() => void send()}
-              />
             </View>
-          </View>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>

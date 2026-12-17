@@ -3,7 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { AppNotification } from "@dougbot/client";
+import { type AppNotification, keys } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ideaHeadline } from "../src/pages/Decisions";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakePortalOf, ORG_ID, seedState } from "./fake-api";
@@ -78,9 +78,9 @@ function state(notifications = inbox()) {
 const go = async (s = state(), seed?: (portal: FakePortal) => void) => {
   const api = createFakeApi(s);
   if (seed) seed(fakePortalOf.get(api) as FakePortal);
-  const { router } = await renderApp(`/org/${ORG_ID}/waiting`, { api });
+  const { router, services } = await renderApp(`/org/${ORG_ID}/waiting`, { api });
   await settle(10);
-  return { api, state: s, router };
+  return { api, state: s, router, services };
 };
 const click = async (el: Element) => {
   await act(async () => fireEvent.click(el));
@@ -93,6 +93,155 @@ const chip = (name: string | RegExp) =>
 const tudo = () => chip(/^Tudo · \d+$/);
 const sidebarCount = () =>
   document.querySelector('.places a[href$="/waiting"] .places__count')?.textContent?.trim() ?? null;
+
+describe("Decisões rápidas", () => {
+  const sample = (text = "Qual capa?") => {
+    const choices = ["Verde", "Azul"];
+    const question = {
+      id: "q-1",
+      agentId: ADA_ID,
+      channelId: ENG_ID,
+      threadId: null,
+      messageId: "m-q",
+      text,
+      choices,
+      status: "open",
+      answer: null,
+      answeredByUserId: null,
+    };
+    const data = state([
+      ...inbox().filter((notice) => notice.kind !== "agent_question"),
+      notification({
+        id: "n-q",
+        kind: "agent_question",
+        waiting: true,
+        actors: [{ type: "agent", id: ADA_ID }],
+        source: { channelId: ENG_ID, questionId: question.id },
+        latest: { text, suggestions: choices },
+      }),
+    ]);
+    data.messages.push({
+      id: question.messageId,
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ADA_ID },
+      body: "",
+      mentionedAgentIds: [],
+      agentRunId: "r-1",
+      meta: { question },
+      createdAt: ago(25),
+    });
+    return data;
+  };
+  const enter = () => click(screen().getByRole("button", { name: "Tenho 90 segundos" }));
+  const dialog = () => within(screen().getByRole("dialog", { name: "Decisões rápidas" }));
+  const choose = (name: string | RegExp) => click(dialog().getByRole("button", { name }));
+  const withApproval = () => {
+    const data = sample();
+    const request = data.approvals.find((approval) => approval.id === "ap-merge");
+    if (!request) throw new Error("Missing request");
+    Object.assign(request, {
+      tool: "list_items",
+      scope: "read",
+      title: "Listar peças",
+      detail: "Catálogo",
+      routine: true,
+      params: {},
+    });
+    return { data, request };
+  };
+
+  test("only offers eligible decisions, and skipping, revisiting and stopping never decide them", async () => {
+    const { state: data } = await go(sample());
+    await enter();
+    expect(dialog().getByRole("radio", { name: "90 s" }).getAttribute("aria-checked")).toBe("true");
+    expect(dialog().getByText("Qual capa?")).toBeTruthy();
+    expect(dialog().getByText("1 / 1")).toBeTruthy();
+    await choose("Decidir depois");
+    expect(dialog().getByText("Decisões tomadas: 0 · Para depois: 1")).toBeTruthy();
+    await choose("Rever a que pulei");
+    await choose("Parar por aqui");
+    expect(dialog().getByText("O que você não decidiu continua na lista.")).toBeTruthy();
+    expect(
+      data.calls.filter(({ method }) =>
+        /^(questions\.|approvals\.(approve|refuse)|notifications\.(snooze|done))/.test(method),
+      ),
+    ).toEqual([]);
+  });
+
+  test("can lengthen a short round and only counts an answer after the server confirms it", async () => {
+    const data = sample(`Capa ${"alternativa".repeat(22)}?`);
+    let release!: () => void;
+    data.answerHold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await go(data);
+    await enter();
+    await click(dialog().getByRole("radio", { name: "30 s" }));
+    expect(dialog().getByText(/precisam de mais tempo/)).toBeTruthy();
+    await click(dialog().getByRole("radio", { name: "3 min" }));
+    await choose(/Verde/);
+    expect(dialog().getByRole("button", { name: "Decidir depois" }).hasAttribute("disabled")).toBe(true);
+    await act(async () => release());
+    await settle(8);
+    expect(data.calls.filter(({ method }) => method === "questions.answer").map(({ args }) => args)).toEqual([
+      [ORG_ID, "q-1", { choice: "Verde" }],
+    ]);
+    expect(dialog().getByText("Decisões tomadas: 1 · Para depois: 0")).toBeTruthy();
+    expect(dialog().getByText("Verde")).toBeTruthy();
+  });
+
+  test("a race with someone else's answer shows the failure rather than a success", async () => {
+    const data = sample();
+    data.answeredElsewhere = new Set(["q-1"]);
+    await go(data);
+    await enter();
+    await choose(/Azul/);
+    expect(dialog().getByRole("alert").textContent).toContain("já foi respondida");
+    expect(dialog().queryByText(/Decisões tomadas: 1/)).toBeNull();
+  });
+
+  test("uses the existing approval card, not a bulk or permanent approval", async () => {
+    const { data } = withApproval();
+    await go(data);
+    await enter();
+    await choose("Decidir depois");
+    expect(dialog().queryByText(/Aprovar sempre|Mudar quando perguntar/)).toBeNull();
+    await choose("Aprovar");
+    expect(data.calls.filter(({ method }) => method === "approvals.approve")).toHaveLength(1);
+    expect(dialog().getByText("Decisões tomadas: 1 · Para depois: 1")).toBeTruthy();
+    await choose("Rever a que pulei");
+    expect(dialog().getByText("Qual capa?")).toBeTruthy();
+  });
+
+  test("a permission revoked mid-round removes the request without counting it as my decision", async () => {
+    const { data, request } = withApproval();
+    const { services } = await go(data);
+    await enter();
+    await choose("Decidir depois");
+    expect(dialog().getByText("Aprovar")).toBeTruthy();
+    request.canDecide = false;
+    await act(async () => services.queryClient.invalidateQueries({ queryKey: keys.approvals(ORG_ID) }));
+    await settle(6);
+    expect(dialog().queryByText("Aprovar")).toBeNull();
+    expect(dialog().getByText("Decisões tomadas: 0 · Para depois: 1")).toBeTruthy();
+  });
+
+  test("mentions only the meeting time before my next appointment", async () => {
+    const api = createFakeApi(sample());
+    await api.calendar.create(ORG_ID, {
+      title: "Reunião confidencial",
+      start: ago(-4),
+      end: ago(-30),
+      recurrence: "none",
+      participants: [{ type: "person", id: "other" }],
+    });
+    await renderApp(`/org/${ORG_ID}/waiting`, { api });
+    await settle(10);
+    expect(screen().getByText(/Sua reunião começa às/)).toBeTruthy();
+    expect(document.querySelector(".quick-invite")?.textContent).not.toContain("confidencial");
+  });
+});
 
 describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
   test("the chips sort what waits by what it asks, Tudo counts it all, and the search finds a row by its words", async () => {
@@ -365,6 +514,60 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     const signBtn = within(signRow).getByRole("button", { name: "Assinar" });
     await click(signBtn);
     expect(router.state.location.pathname).toContain(`/c/${ENG_ID}`);
+  });
+
+  test("routine_alert shows agent, routine name, real text without duplicating title, diff card, and replies inline", async () => {
+    const s = state([
+      ...inbox(),
+      notification({
+        id: "n-ronda",
+        kind: "routine_alert",
+        waiting: true,
+        actors: [{ type: "agent", id: ADA_ID }],
+        source: {
+          routineId: "rot-ronda",
+          runId: "run-42",
+          agentId: ADA_ID,
+          label: "Ronda",
+          refLabel: "Site e MCP",
+          url: "https://x.com/dougbotapp",
+        },
+        latest: {
+          title: "Trocar o perfil do X nos dois links?",
+          text: "O @dougbot_app retorna 404 no rodapé e no conector.",
+          card: {
+            kind: "diff",
+            before: { title: "@dougbot_app", detail: "Perfil não encontrado (404)" },
+            after: { title: "@dougbotapp", detail: "Conta conectada pela equipe" },
+            primaryAction: "Corrigir no site e no MCP",
+            secondaryAction: "Usar outro @",
+            whereLabel: "Site e MCP",
+          },
+        },
+        createdAt: ago(2),
+      }),
+    ]);
+    await go(s);
+    const row = document.querySelector<HTMLElement>('[data-n="n-ronda"]') as HTMLElement;
+    expect(row).toBeTruthy();
+    // Agent name and routine name are shown; title appears once (never duplicated as subtitle) and text is visible.
+    expect(row.textContent).toContain("Ada");
+    expect(row.textContent).toContain("na Ronda");
+    expect(row.textContent?.split("Trocar o perfil do X nos dois links?").length).toBe(2);
+    expect(row.textContent).toContain("O @dougbot_app retorna 404 no rodapé e no conector.");
+    expect(row.textContent).toContain("@dougbotapp");
+    expect(row.textContent).toContain("Site e MCP");
+
+    // 1-click primary action sends the decision straight to notifications.reply.
+    await click(within(row).getByRole("button", { name: "Corrigir no site e no MCP" }));
+    expect(
+      s.calls.some(
+        (c) =>
+          c.method === "notifications.reply" &&
+          c.args[1] === "n-ronda" &&
+          String(c.args[2] ?? "").includes("@dougbotapp"),
+      ),
+    ).toBe(true);
   });
 });
 

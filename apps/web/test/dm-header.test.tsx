@@ -386,7 +386,7 @@ describe("agent-only calls and sessions stay off human-only conversations, while
     const state = withRightHand(seedState());
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) {
-      ada.audience = { mode: "owner", userIds: [], roleIds: [] };
+      ada.canTalk = false;
       ada.ownerUserId = "u-joao";
     }
     const header = await go(state, `dm/agent/${ADA_ID}`);

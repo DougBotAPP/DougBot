@@ -2,7 +2,7 @@ import { initialsOf } from "@dougbot/tokens/names";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useState } from "react";
-import { Text as RNText, StyleSheet } from "react-native";
+import { Text as RNText } from "react-native";
 import type { PhotoSource } from "@/lib/photo";
 import { useTheme } from "@/ui/theme";
 import { initialText } from "@/ui/type-scale";
@@ -64,7 +64,7 @@ export function PersonAvatar({ name, size, photo, radius = size * 0.3 }: PersonA
           transition={0}
           contentFit="cover"
           onError={() => setFailed(true)}
-          style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
+          style={{ position: "absolute", top: 0, left: 0, width: size, height: size, borderRadius: radius }}
           accessibilityIgnoresInvertColors
         />
       ) : null}

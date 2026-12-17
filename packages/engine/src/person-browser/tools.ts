@@ -29,6 +29,7 @@ import type { Navigator } from "../web-task";
 import {
   callTab,
   type OpenSession,
+  PERSON_BROWSER_DISCONNECTED_TEXT,
   TAB_ACT_MS,
   TAB_ASK_MS,
   TAB_LOOK_MS,
@@ -172,7 +173,7 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
     if (!link) {
       return {
         ok: false,
-        text: "The person's DougBot panel isn't open in their Chrome now. Use your own browser, or ask them to open the panel (the DougBot button in Chrome's toolbar).",
+        text: PERSON_BROWSER_DISCONNECTED_TEXT,
       };
     }
     const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);

@@ -11,20 +11,22 @@ import {
 } from "@dougbot/client/lib/approval-kind";
 import {
   alwaysRoutineName,
+  approvalGranted,
   approveAlwaysHint,
   approveAlwaysLabel,
   decisionOutcome,
 } from "@dougbot/client/lib/approval-words";
 import { nextLabel, whenAt } from "@dougbot/client/lib/format";
-import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { Button, cx, Icon, Tip } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { useContext } from "react";
 import { useTranslation } from "react-i18next";
+import { AgentAvatar } from "@/components/AgentAvatar";
 import { useDraftButton } from "@/components/ApprovalDraft";
 import { OpenDetailsContext } from "@/components/details-link";
-import { prepareBurst } from "@/components/Sky";
+import { botColorOf, prepareBurst } from "@/components/Sky";
+import { botWhoOf, lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { useOpenAgentPanel } from "./agent-panel-context";
 import { useOrg } from "./org-context";
@@ -97,7 +99,7 @@ export function ApproveAlways({
   // Those it approves too go with their edits: one that can't be sent holds this yes as well.
   const theirs = useApprovalDraftsState(also);
   if (!approveAlwaysOffered(approval)) return null;
-  const g = agentGrammar(agent?.name ?? t("channel.unknownAgent"));
+  const name = agent?.name || t("channel.unknownAgent");
   const kind = approval.approveAlways;
   const routine = alwaysRoutineName(t, approval);
   // In a conversation: the agent's Acesso in the panel beside it; elsewhere, its page.
@@ -133,18 +135,36 @@ export function ApproveAlways({
           );
           return;
         }
+        const { title, subtitle, label } = approvalGranted(t, name);
         toast.show(
-          t("approval.always.done", { name: g.name }),
-          "info",
-          { label: t("approval.always.open"), run: open },
-          t("approval.always.undoHere", { context: g.context, name: g.name }),
+          title,
+          "success",
+          {
+            label,
+            run: open,
+            agentLink: {
+              icon: "key",
+              color: botColorOf(agent),
+              avatar: (
+                <AgentAvatar
+                  name={name}
+                  who={botWhoOf(agent)}
+                  appearance={lookOf(agent)}
+                  imageUrl={agent?.photo}
+                  framed={false}
+                  parado
+                />
+              ),
+            },
+          },
+          subtitle,
         );
       },
       () => {},
     );
   };
   return (
-    <Tip tip={approveAlwaysHint(t, approval, g.name)} look="ac-hint__bubble ac-glass" align="center" button>
+    <Tip tip={approveAlwaysHint(t, approval, name)} look="ac-hint__bubble ac-glass" align="center" button>
       <Button
         size="sm"
         variant={primary ? "primary" : undefined}

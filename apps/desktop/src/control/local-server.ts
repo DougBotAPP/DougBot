@@ -5,7 +5,16 @@
  */
 
 import { CLOUD_SERVER } from "@dougbot/client/lib/server";
+import type { ReachChoice, ServeError as ServeProblem, TunnelFailure, TunnelStatus } from "../../electron/shared/types";
 import type { Platform } from "./platform";
+
+export type {
+  ReachChoice,
+  ReachResult,
+  ReachStage,
+  ServeError as ServeProblem,
+  TunnelStatus,
+} from "../../electron/shared/types";
 
 /** `restarting`: it stopped by itself and starts again in a moment (nobody has to start it). */
 export type LocalPhase = "off" | "starting" | "updating" | "running" | "stopped" | "restarting" | "failing";
@@ -22,9 +31,9 @@ export interface LocalServerStatus {
   phase: LocalPhase;
   /** Its loopback address. */
   url: string | null;
-  /** Its address for people: the Tailscale one with reach on. */
   publicUrl: string | null;
   reach: boolean;
+  publicTunnel: TunnelStatus | null;
   /** Usage statistics on (`TELEMETRY`). */
   usage: boolean;
   /** The installed bundle's version, even while the server is stopped or restarting. */
@@ -100,31 +109,27 @@ const COVER_TAILNET = { app: "openTailscale", tray: "tailnetTray", terminal: "ta
  */
 export const coverTailnet = (platform: Platform, tailnet: Tailnet | null) =>
   tailnet?.state === "on" ? "tailnetDns" : COVER_TAILNET[tailscaleFrom(platform, tailnet)];
-/**
- * Why reach didn't turn on: HTTPS off in the tailnet, Tailscale's permission (Linux), Tailscale missing or refusing,
- * Tailscale installed but not connected here (`app`: its Mac app is there to open), the person stopped waiting for
- * HTTPS, or the server didn't answer again at its new address. `back`: turning it off, the server didn't answer again
- * at this computer's own address.
- */
-export type ServeProblem =
-  | { reason: "https"; url: string | null }
-  | { reason: "operator" }
-  | { reason: "serve" }
-  | { reason: "notConnected"; app: boolean }
-  | { reason: "stopped" }
-  | { reason: "start" }
-  | { reason: "back" };
-/**
- * What turning reach on or off is doing now (`local-server://reach`): Tailscale sharing it, Tailscale waiting for
- * HTTPS to be allowed at `url`, the server starting again at its new address, the window signing in there.
- */
-export type ReachStage = { stage: "sharing" | "restarting" | "signingIn" } | { stage: "approve"; url: string };
-export type ReachResult = { ok: true; url: string } | { ok: false; problem: ServeProblem };
+
+export function reachChoice(status: LocalServerStatus): ReachChoice {
+  return status.publicTunnel ? "managed" : status.reach ? "tailscale" : false;
+}
+
+export const isTunnelFailure = (reason: ServeProblem["reason"] | undefined): reason is TunnelFailure =>
+  reason === "unavailable" || reason === "capacity" || reason === "suspended" || reason === "owner_required";
+
+export function readyAddress(status: LocalServerStatus): string | null {
+  if (!status.publicTunnel) return status.publicUrl ?? status.url;
+  return status.phase === "running" && status.publicTunnel === "ready" && status.publicUrl?.startsWith("https://")
+    ? status.publicUrl
+    : null;
+}
 
 export interface LocalChoice {
+  language?: string;
+  google?: boolean;
   name?: string;
   email?: string;
-  reach: boolean;
+  reach: ReachChoice;
   usage: boolean;
 }
 
@@ -146,6 +151,7 @@ export const NO_SERVER: LocalServerStatus = {
   url: null,
   publicUrl: null,
   reach: false,
+  publicTunnel: null,
   usage: true,
   installedVersion: null,
   serverVersion: null,
@@ -166,12 +172,13 @@ export const NO_SERVER: LocalServerStatus = {
 };
 
 /** "Setting it up", in order; access from other devices only when it was asked for. */
-export const setupSteps = (reach: boolean): SetupStep[] => [
+export const setupSteps = (reach: boolean, google = false): SetupStep[] => [
   "database",
   "start",
-  "account",
+  ...(google ? [] : (["account"] as const)),
   "computer",
   ...(reach ? (["reach"] as const) : []),
+  ...(google ? (["account"] as const) : []),
 ];
 
 /** Each step's state from the changes that arrived; a step not heard of yet is still to do. */
@@ -268,6 +275,10 @@ export function hereView(status: LocalServerStatus, answering: string | null): H
 
 /** Why reach didn't turn on, in `desktop.here.reason.*`'s words. */
 export const REASON_TEXT: Record<ServeProblem["reason"], string> = {
+  unavailable: "desktop.here.reason.unavailable",
+  capacity: "desktop.here.reason.capacity",
+  suspended: "desktop.here.reason.suspended",
+  owner_required: "desktop.here.reason.owner_required",
   https: "desktop.here.reason.https",
   operator: "desktop.here.reason.operator",
   serve: "desktop.here.reason.serve",
@@ -282,6 +293,9 @@ export function hereLine(status: LocalServerStatus): string {
   switch (status.phase) {
     case "running":
       if (!status.reach) return "desktop.server.onlyHere";
+      if (status.publicTunnel === "starting") return "desktop.here.reachStage.tunnel";
+      if (status.publicTunnel)
+        return readyAddress(status) ? "desktop.server.fromAnywhere" : "desktop.server.tunnelDown";
       return status.tailnetDown ? "desktop.server.tailnetDown" : "desktop.server.onTailnet";
     case "starting":
       return "desktop.server.starting";
@@ -326,12 +340,13 @@ export function coverHere(
   status: LocalServerStatus,
   current: string | null,
   reachable: boolean,
-): "starting" | "migrating" | "stopped" | "otherBuild" | "failing" | "tailnetOff" | null {
+): "starting" | "migrating" | "stopped" | "otherBuild" | "failing" | "tunnel" | "tailnetOff" | null {
   if (!isHereServer(status, current)) return null;
   // Starting again by itself: the same wait as a start, never "stopped".
   if (status.phase === "starting" || status.phase === "restarting") return "starting";
   if (status.phase === "updating") return "migrating";
   if (status.phase === "failing") return status.otherBuild ? "otherBuild" : "failing";
   if (status.phase !== "running") return "stopped";
+  if (status.publicTunnel) return readyAddress(status) && reachable ? null : "tunnel";
   return status.reach && current === status.publicUrl && !reachable ? "tailnetOff" : null;
 }

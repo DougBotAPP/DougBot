@@ -1,8 +1,6 @@
-import type { Agent, AgentAudience, Channel, OrgRole, OrgRoles, Person } from "@dougbot/client";
-import { channelMembersQuery, keys, useApi, useSetRowHolders, useWidenAudience } from "@dougbot/client";
-import { audienceAdmits, audienceOf, audiencePatch } from "@dougbot/client/lib/audience";
+import type { Channel, OrgRole, OrgRoles, Person } from "@dougbot/client";
+import { channelMembersQuery, keys, useApi, useSetRowHolders } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { agentGrammar } from "@dougbot/client/lib/grammar";
 import type { RolePermission } from "@dougbot/client/lib/permissions";
 import {
   COMPUTERS_ROW,
@@ -34,9 +32,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AudiencePeoplePicker, audienceValid } from "@/components/AgentAudience";
 import { useOrg } from "@/components/org-context";
-import { useWidenAsk } from "@/components/ReachLines";
 import { Names } from "./parts";
 
 const isAdmin = (r: OrgRole) => !isEveryone(r) && r.permissions.includes("administrator");
@@ -451,150 +447,5 @@ function WhoSees({
         </Button>
       </DialogFooter>
     </Dialog>
-  );
-}
-
-/**
- * "Quem fala com a Ada" (W8): the agent page's "Quem pode falar" in a dialog: Todos, only some cargos and people, or
- * only the person responsible; who stops talking to it said live. Saves as the agent page does, asking first when it
- * opens someone's plan or takes a mailbox.
- */
-export function WhoTalksDialog({
-  agent,
-  start,
-  onClose,
-  people,
-}: {
-  agent: Agent | null;
-  /** Its audience as the dialog opens (the cargo ticked or unticked already). */
-  start: AgentAudience;
-  onClose: () => void;
-  people: Person[];
-}) {
-  const last = useOpening(agent);
-  if (!last) return null;
-  return (
-    <TalksDialog
-      key={last.n}
-      agent={last.value}
-      open={agent !== null}
-      start={start}
-      onClose={onClose}
-      people={people}
-    />
-  );
-}
-
-function TalksDialog({
-  agent,
-  open,
-  start,
-  onClose,
-  people,
-}: {
-  agent: Agent;
-  open: boolean;
-  start: AgentAudience;
-  onClose: () => void;
-  people: Person[];
-}) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const widen = useWidenAudience(org.id, agent.id);
-  const asks = useWidenAsk(agent);
-  const [audience, setAudience] = useState<AgentAudience>(start);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<unknown>(null);
-  const g = agentGrammar(agent.name);
-  const owner = people.find((p) => p.userId === agent.ownerUserId);
-  const before = audienceOf(agent);
-  const as = (a: AgentAudience): Agent => ({ ...agent, audience: { ...a, consultable: before.consultable } });
-  const losing = people.filter(
-    (p) =>
-      p.userId !== agent.ownerUserId &&
-      audienceAdmits(agent, p.userId, p.roleIds ?? []) &&
-      !audienceAdmits(as(audience), p.userId, p.roleIds ?? []),
-  );
-  const valid = audienceValid(audience, agent.ownerUserId);
-  const same =
-    audience.mode === before.mode &&
-    (audience.mode !== "people" ||
-      ([...audience.userIds].sort().join() === [...before.userIds].sort().join() &&
-        [...(audience.roleIds ?? [])].sort().join() === [...before.roleIds].sort().join()));
-  const title = t("rolesPage.talks.title", { name: agent.name });
-  const save = async () => {
-    setBusy(true);
-    setFailed(null);
-    try {
-      const next = audiencePatch({ ...audience, consultable: before.consultable });
-      if (await widen.saveAsync(next, asks.ask(next))) onClose();
-    } catch (e) {
-      // The failure's toast is the app's own (a failed write); the button reads "Tentar de novo".
-      setFailed(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => !next && !busy && onClose()}
-        title={title}
-        closeLabel={t("common.close")}
-        width={480}
-      >
-        <Locked when={busy}>
-          <DialogBody>
-            <OptionList
-              attached
-              aria-label={title}
-              value={audience.mode}
-              onValueChange={(mode) => setAudience((a) => ({ ...a, mode }))}
-              options={[
-                { value: "everyone", title: t("rolesPage.everyoneName"), description: t("rolesPage.who.everyoneDesc") },
-                {
-                  value: "people",
-                  title: t("rolesPage.talks.some"),
-                  children: (
-                    <AudiencePeoplePicker
-                      value={{ userIds: audience.userIds, roleIds: audience.roleIds ?? [] }}
-                      onChange={(v) => setAudience((a) => ({ ...a, ...v }))}
-                      ownerUserId={agent.ownerUserId}
-                      idPrefix={`talks-${agent.id}`}
-                      everyRole
-                    />
-                  ),
-                },
-                {
-                  value: "owner",
-                  title: owner ? t("rolesPage.only", { names: owner.name }) : t("audience.mode.owner"),
-                  description: t("rolesPage.talks.ownerDesc", g),
-                  disabled: !agent.ownerUserId,
-                },
-              ]}
-            />
-            <Lines
-              live={
-                losing.length > 0 ? (
-                  <PeopleLine prefix={t("rolesPage.talks.losing", { ...g, agent: agent.name })} people={losing} />
-                ) : (
-                  t("rolesPage.who.nobody")
-                )
-              }
-            />
-          </DialogBody>
-        </Locked>
-        <DialogFooter bar>
-          <Button onClick={onClose} disabled={busy}>
-            {t("common.cancel")}
-          </Button>
-          <Button variant="primary" disabled={same || !valid} loading={busy} onClick={() => void save()}>
-            {failed !== null ? t("common.retry") : t("common.save")}
-          </Button>
-        </DialogFooter>
-      </Dialog>
-      {asks.dialog}
-    </>
   );
 }

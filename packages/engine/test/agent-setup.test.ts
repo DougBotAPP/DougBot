@@ -161,7 +161,8 @@ describe("Usar em outros agentes", () => {
         brainAccountId: ANAS,
         brainModel: "opus",
         brainEffort: "high",
-        audienceMode: "owner",
+        // Who it answers never changes with what it thinks with.
+        audienceMode: "everyone",
       });
       // Each is its own change in the audit log, saying where it came from.
       const [audit] = await w.brainAudits(id);
@@ -324,23 +325,15 @@ describe("Usar em outros agentes on someone else's plan (ADR 0059 §5)", () => {
     expect(await w.row(w.zoe)).toMatchObject({ brainAccountId: BIAS });
   });
 
-  test("an admin letting more people talk to Ana's agent on her plan: the preview says so, and Ana gets an email", async () => {
+  test("an agent moved onto its owner's plan by an admin: applied, with nothing to ask and no email", async () => {
     const w = await world();
     const { fx, deps, caio } = w;
-    const open = { ...ANA_CLAUDE(w.mac), onlyOwner: false };
-    const use = (userId: string, setup: AgentSetupInput, preview?: boolean) =>
-      applyAgentSetup(deps, userId, fx.org.id, { setup, agentIds: [w.theo], ...(preview ? { preview } : {}) });
-    expect(await use(caio.id, open, true)).toEqual([{ agentId: w.theo, status: "applied", opensPlan: true }]);
-    // The MacBook's own sign-in is Ana's plan too: she connected it.
-    expect(await use(caio.id, { ...open, account: null }, true)).toEqual([
-      { agentId: w.theo, status: "applied", opensPlan: true },
-    ]);
-    // Only its owner, or Ana herself: nothing to ask.
-    expect(await use(caio.id, { ...open, onlyOwner: true }, true)).toEqual([{ agentId: w.theo, status: "applied" }]);
-    expect(await use(fx.owner.id, open, true)).toEqual([{ agentId: w.theo, status: "applied" }]);
+    const use = (setup: AgentSetupInput, preview?: boolean) =>
+      applyAgentSetup(deps, caio.id, fx.org.id, { setup, agentIds: [w.theo], ...(preview ? { preview } : {}) });
+    for (const onlyOwner of [false, true])
+      expect(await use({ ...ANA_CLAUDE(w.mac), onlyOwner }, true)).toEqual([{ agentId: w.theo, status: "applied" }]);
+    expect(await use({ ...ANA_CLAUDE(w.mac), onlyOwner: false })).toEqual([{ agentId: w.theo, status: "applied" }]);
     expect(await planJobs(w)).toHaveLength(0);
-    expect(await use(caio.id, open)).toEqual([{ agentId: w.theo, status: "applied", opensPlan: true }]);
-    expect(await planJobs(w)).toHaveLength(1);
   });
 });
 

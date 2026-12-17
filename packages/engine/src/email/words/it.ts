@@ -282,6 +282,15 @@ export const words: EmailWords = {
         "Ricevi questa email perché questo indirizzo ha chiesto di entrare in uno spazio di lavoro personale su DougBot.",
     },
   },
+  appCode: {
+    subject: (code) => `${code} è il tuo codice di accesso`,
+    preheader: "Inseriscilo nell’app per accedere. Vale per 10 minuti.",
+    headline: "Il tuo codice",
+    body: (app) => ["Inserisci questo codice per accedere all’app ", { b: app }, "."],
+    small: ["Vale per 10 minuti. Se non l’hai chiesto tu, ", { nobr: "ignora questa email." }],
+    why: (app) =>
+      `Ricevi questa email perché qualcuno ha inserito questo indirizzo per accedere a ${app}, un’app creata su DougBot.`,
+  },
   joinCode: {
     subject: (code) => `${code} è il tuo codice DougBot`,
     preheader: "Inseriscilo nella pagina per chiedere di entrare. Vale per 10 minuti.",
@@ -506,8 +515,8 @@ export const words: EmailWords = {
     everyone: "Tutti nel workspace",
     onlyYou: "Solo tu",
     you: "Tu",
-    note: "Per annullare, cambia Chi può parlare nella pagina dell'agente.",
-    button: "Vedi chi può parlare",
+    note: "Per annullare, cambialo nella pagina dell'agente.",
+    button: "Apri la pagina dell'agente",
     why: (org) =>
       `Ricevi questa email perché un tuo agente in ${org} pensa con il tuo piano e qualcun altro ha cambiato chi può parlarci.`,
     personal: {

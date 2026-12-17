@@ -8,6 +8,7 @@ import {
   TAB_LINK_BEAT_MS,
   TAB_LINK_MS,
   tabCallFor,
+  tabLinkOf,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError } from "../../http/errors";
@@ -42,6 +43,42 @@ export function tabLinkRoutes(deps: AppDeps) {
     const m = await getMembership(db, userId, orgId);
     return Boolean(m && !readRefusal(m.standing));
   };
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/tab-link",
+      tags,
+      security,
+      summary: "Whether this person's Chrome extension side panel is currently connected in this workspace",
+      request: { params: OrgParams },
+      responses: {
+        200: json(
+          z.object({
+            connected: z.boolean(),
+            allowed: z.boolean(),
+            mode: z.enum(["approve", "auto"]).nullable(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await member(user.id, orgId)))
+        return apiError(c, 403, "org.not_member", "Not a member of this organization");
+      const link = await tabLinkOf(db, orgId, user.id);
+      return c.json(
+        {
+          connected: link !== null,
+          allowed: link?.allowed === true,
+          mode: link?.mode ?? null,
+        },
+        200,
+      );
+    },
+  );
 
   app.openapi(
     createRoute({

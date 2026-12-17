@@ -37,8 +37,16 @@ export interface PhoneDeps {
   publicUrl: string;
   fetch?: typeof fetch;
   now?: () => Date;
-  /** The credit wallet (Zim Mídia, ADR doug-0011) that pays the house voice; null: only GPT-Live calls. */
+  /**
+   * The credit wallet (Doug Wallet / Zim Mídia, ADR doug-0011, doug-0135): read for balance and pricing in both
+   * `direct` (Cloud) and `relay` (Self-Host) modes; direct charging only runs when `mode !== "relay"`.
+   */
   media?: ZimMedia | null;
+  /**
+   * Whether the workspace keeps `phone-call` switched on in Doug Wallet (`dougWallet.on(orgId, "phone-call")`).
+   * Applied to the built-in house line on direct servers; an owner's own line is unaffected.
+   */
+  walletOn?: ((orgId: string) => Promise<boolean>) | null;
   /**
    * The wallet's reservations, where this server reaches the wallet itself (docs/adr/doug-0135-doug-wallet.md §6): a
    * call paid in credits holds its limit at its price, by its own id, until its charge is written, so calls placed at
@@ -106,6 +114,8 @@ export const PHONE_RECORDING_MAX_BYTES = 25 * 1024 * 1024;
 export const PHONE_BRIEF_MAX = 4000;
 
 const AAD = (userId: string) => `phone-line|${userId}`;
+const directMediaOf = (deps: Pick<PhoneDeps, "media">) =>
+  deps.media && deps.media.mode !== "relay" ? deps.media : null;
 const hash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 const now = (deps: Pick<PhoneDeps, "now">) => deps.now?.() ?? new Date();
 const E164 = /^\+[1-9]\d{7,14}$/;
@@ -278,7 +288,7 @@ async function probeHouseLine(deps: PhoneDeps): Promise<HouseProbe | null> {
   } catch {
     const degraded: HouseProbe = {
       fromNumber: "",
-      engines: deps.media ? ["qwen", "gpt-live"] : ["gpt-live"],
+      engines: directMediaOf(deps) ? ["qwen", "gpt-live"] : ["gpt-live"],
       capabilities: [],
       unreachable: true,
       expiresAt: currentMs + HOUSE_CACHE_ERR_MS,
@@ -344,6 +354,11 @@ async function linesFor(deps: Pick<PhoneDeps, "db">, orgId: string, preferUserId
       ),
     );
   return rows.map((r) => r.line).sort((a, b) => Number(b.userId === preferUserId) - Number(a.userId === preferUserId));
+}
+
+/** Whether any owner of this workspace has connected their own calling service (`phone_lines`). */
+export async function hasOwnerPhoneLine(deps: Pick<PhoneDeps, "db">, orgId: string): Promise<boolean> {
+  return (await linesFor(deps, orgId, null)).length > 0;
 }
 
 function lineFromRow(row: typeof schema.phoneLines.$inferSelect, token: string): ResolvedLine {
@@ -428,11 +443,24 @@ async function capabilitiesForCall(
   return [];
 }
 
-/** Picks the call engine: workspace choice when supported by the line, else Qwen on the house line if available. */
+/** Default call engine when the workspace hasn't picked one: Qwen on the built-in house line when available, else GPT-Live. */
+function defaultPhoneEngine(
+  deps: Pick<PhoneDeps, "media">,
+  source: PhoneLineSource,
+  engines: readonly PhoneEngine[],
+  via?: "relay",
+): PhoneEngine {
+  if (source === "house" && engines.includes("qwen") && (directMediaOf(deps) || via === "relay")) return "qwen";
+  return engines.includes("gpt-live") ? "gpt-live" : (engines[0] ?? "gpt-live");
+}
+
+/** Picks the call engine: explicit workspace choice when supported, else Qwen on the house line if available. */
 async function resolveCallEngine(deps: PhoneDeps, orgId: string, line: ResolvedLine): Promise<PhoneEngine> {
-  const chosen = await phoneEngineOf(deps, orgId);
-  if (line.engines.includes(chosen)) return chosen;
-  if (line.source === "house" && line.engines.includes("qwen") && (deps.media || line.via === "relay")) return "qwen";
+  const chosen = await chosenPhoneEngineOf(deps, orgId);
+  if (chosen && line.engines.includes(chosen)) return chosen;
+  if (!chosen) return defaultPhoneEngine(deps, line.source, line.engines, line.via);
+  if (line.source === "house" && line.engines.includes("qwen") && (directMediaOf(deps) || line.via === "relay"))
+    return "qwen";
   return chosen;
 }
 
@@ -445,13 +473,20 @@ export async function phoneLineView(deps: PhoneDeps, userId: string, orgId: stri
   const house = !ownerLine && deps.houseLine ? await probeHouseLine(deps) : relayed;
   const source: PhoneLineSource = ownerLine ? "owner" : house ? "house" : "none";
   const rawEngines = ownerLine ? ownerLine.engines : house ? house.engines : ["gpt-live"];
-  const engines = rawEngines.filter(isEngine);
+  const filtered = rawEngines.filter(isEngine);
+  const engines: PhoneEngine[] = filtered.length ? filtered : ["gpt-live"];
   const capabilities = ownerLine ? ownerLine.capabilities.filter(isCapability) : house ? house.capabilities : [];
-  const chosenEngine = await phoneEngineOf(deps, orgId);
+  const chosenEngine = await chosenPhoneEngineOf(deps, orgId);
+  const via = relayed ? "relay" : undefined;
+  const fallback = defaultPhoneEngine(deps, source, engines, via);
   const engine =
-    source === "house" && !engines.includes(chosenEngine) && engines.includes("qwen") && (deps.media || relayed)
-      ? "qwen"
-      : chosenEngine;
+    chosenEngine && engines.includes(chosenEngine)
+      ? chosenEngine
+      : chosenEngine
+        ? source === "house" && engines.includes("qwen") && (directMediaOf(deps) || relayed)
+          ? "qwen"
+          : chosenEngine
+        : fallback;
   return {
     state: source === "none" ? "off" : "ok",
     source,
@@ -461,9 +496,9 @@ export async function phoneLineView(deps: PhoneDeps, userId: string, orgId: stri
     mine: mine ? { url: mine.url, fromNumber: mine.fromNumber, hint: mine.tokenHint } : null,
     editable: membership.role === "owner",
     engine,
-    engines: engines.length ? engines : ["gpt-live"],
+    engines,
     canChoose: can(membership, "configure"),
-    credits: await houseCredits(deps, orgId),
+    credits: await lineCredits(deps, orgId, engine, source),
   };
 }
 
@@ -488,25 +523,22 @@ async function checkLine(deps: PhoneDeps, url: string, token: string) {
   return lineInfoOf(body);
 }
 
-/** The voice the workspace's calls go out with. */
-export async function phoneEngineOf(deps: Pick<PhoneDeps, "db">, orgId: string): Promise<PhoneEngine> {
+/** The voice explicitly chosen for this workspace's phone calls, or null when using the line's default. */
+async function chosenPhoneEngineOf(deps: Pick<PhoneDeps, "db">, orgId: string): Promise<PhoneEngine | null> {
   const [row] = await deps.db
     .select({ engine: schema.organizationSettings.phoneEngine })
     .from(schema.organizationSettings)
     .where(eq(schema.organizationSettings.orgId, orgId));
-  return isEngine(row?.engine) ? row.engine : "gpt-live";
+  return isEngine(row?.engine) ? row.engine : null;
 }
 
-/** The house voice's price per minute and the workspace's credits; null when there is no wallet or it doesn't answer. */
-async function houseCredits(deps: Pick<PhoneDeps, "media">, orgId: string) {
-  if (!deps.media) return null;
-  try {
-    const [catalog, wallet] = await Promise.all([deps.media.catalog(), deps.media.balance(orgId)]);
-    const perMinute = catalog.calls?.qwen?.creditsPerMinute;
-    return typeof perMinute === "number" && perMinute > 0 ? { perMinute, balance: wallet.balance } : null;
-  } catch {
-    return null;
-  }
+/** The voice the workspace's calls go out with (defaults to `fallback` when none was chosen yet). */
+export async function phoneEngineOf(
+  deps: Pick<PhoneDeps, "db">,
+  orgId: string,
+  fallback: PhoneEngine = "qwen",
+): Promise<PhoneEngine> {
+  return (await chosenPhoneEngineOf(deps, orgId)) ?? fallback;
 }
 
 /**
@@ -516,18 +548,44 @@ async function houseCredits(deps: Pick<PhoneDeps, "media">, orgId: string) {
 export const HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE = 116_000_000;
 
 /**
- * The credits a minute of this call costs the workspace, and its balance; null when nobody can pay: no wallet, a wallet
- * that didn't answer, or one reached through the relay, which never charges a metered service
- * (docs/adr/doug-0135-doug-wallet.md §2). The house voice has its own price; GPT-Live on the server's line is a metered
- * `gpt-live` charge at the wallet's usage price.
+ * The credits per minute and balance shown for the active line and voice (works on both `direct` and `relay` servers).
+ * Null when the call isn't paid in credits (an owner's own line on GPT-Live) or the wallet doesn't answer.
  */
-async function callCredits(deps: Pick<PhoneDeps, "media">, orgId: string, engine: PhoneEngine) {
-  if (engine === "qwen") return houseCredits(deps, orgId);
-  if (!deps.media || deps.media.mode === "relay") return null;
+async function lineCredits(
+  deps: Pick<PhoneDeps, "media">,
+  orgId: string,
+  engine: PhoneEngine,
+  source: PhoneLineSource,
+) {
+  if (engine !== "qwen" && source !== "house") return null;
+  if (!deps.media) return null;
   try {
     const [catalog, wallet] = await Promise.all([deps.media.catalog(), deps.media.balance(orgId)]);
-    const perMinute = Math.ceil(creditsAt(HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE, catalog.usage ?? WALLET_DEFAULT_PRICING));
-    return perMinute > 0 ? { perMinute, balance: wallet.balance } : null;
+    const perMinute =
+      engine === "qwen"
+        ? catalog.calls?.qwen?.creditsPerMinute
+        : Math.ceil(creditsAt(HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE, catalog.usage ?? WALLET_DEFAULT_PRICING));
+    return typeof perMinute === "number" && perMinute > 0 ? { perMinute, balance: wallet.balance } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The credits a minute of this call costs the workspace, and its balance, for direct server charging; null when nobody
+ * can pay directly: no wallet, a wallet that didn't answer, or one reached through the relay, which meters and charges
+ * on its own (docs/adr/doug-0135-doug-wallet.md §2).
+ */
+async function callCredits(deps: Pick<PhoneDeps, "media">, orgId: string, engine: PhoneEngine) {
+  const media = directMediaOf(deps);
+  if (!media) return null;
+  try {
+    const [catalog, wallet] = await Promise.all([media.catalog(), media.balance(orgId)]);
+    const perMinute =
+      engine === "qwen"
+        ? catalog.calls?.qwen?.creditsPerMinute
+        : Math.ceil(creditsAt(HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE, catalog.usage ?? WALLET_DEFAULT_PRICING));
+    return typeof perMinute === "number" && perMinute > 0 ? { perMinute, balance: wallet.balance } : null;
   } catch {
     return null;
   }
@@ -540,7 +598,7 @@ export async function setPhoneEngine(deps: PhoneDeps, userId: string, orgId: str
   if (!isEngine(engine)) throw new ValidationError("Unknown voice", "phone.engine_unknown");
   if (
     engine === "qwen" &&
-    !deps.media &&
+    !directMediaOf(deps) &&
     !(deps.relay && !deps.houseLine && (await deps.relay.served().catch(() => false)))
   )
     throw new ValidationError("The house voice needs credits, which this server doesn't have", "phone.no_credits");
@@ -868,6 +926,12 @@ export async function placePhoneCall(
   if (line.via === "relay") {
     // The relay sizes, holds and charges the call against the workspace's wallet; here only whether it can pay now.
     const ready = deps.relay ? await deps.relay.ready(input.orgId).catch(() => "unavailable" as const) : "unavailable";
+    if (ready === "off")
+      return {
+        ok: false,
+        reason: "no_wallet",
+        message: "Phone calls are switched off in this workspace's Doug Wallet.",
+      };
     if (ready === "empty")
       return {
         ok: false,
@@ -882,6 +946,12 @@ export async function placePhoneCall(
         message: "The credits wallet didn't answer: the call can't go out now.",
       };
   } else if (engine === "qwen" || line.source === "house") {
+    if (line.source === "house" && deps.walletOn && !(await deps.walletOn(input.orgId).catch(() => true)))
+      return {
+        ok: false,
+        reason: "no_wallet",
+        message: "Phone calls are switched off in this workspace's Doug Wallet.",
+      };
     const credits = await callCredits(deps, input.orgId, engine);
     const noWallet = {
       ok: false as const,
@@ -918,8 +988,8 @@ export async function placePhoneCall(
         reason: "no_credits",
         message:
           engine === "qwen"
-            ? `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${balance}. Tell the person to add credits in Mídia, or to switch the calls' voice to GPT-Live in Settings › Voice.`
-            : `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${balance}. Tell the person to add credits in Mídia, or to connect their own phone line in Settings › Voice.`,
+            ? `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${balance}. Tell the person to add credits in Doug Wallet, or to switch the calls' voice to GPT-Live in Settings › Voice.`
+            : `Not enough credits for a call: a minute costs ${credits.perMinute} credits and the workspace has ${balance}. Tell the person to add credits in Doug Wallet, or to connect their own phone line in Settings › Voice.`,
       };
   }
   // A call that never goes out holds nothing.
@@ -1857,10 +1927,11 @@ async function applyPhoneCallReport(
   };
   // The house voice is charged by the second from the workspace's credits, once (the call's id is the key). A call
   // through the relay was charged there.
-  if (!fromRelay && call.engine === "qwen" && deps.media && seconds !== null && seconds > 0) {
+  const directMedia = directMediaOf(deps);
+  if (!fromRelay && call.engine === "qwen" && directMedia && seconds !== null && seconds > 0) {
     try {
       const asked = Date.now();
-      const charged = await deps.media.chargeCall(call.orgId, { idempotencyKey: call.id, engine: "qwen", seconds });
+      const charged = await directMedia.chargeCall(call.orgId, { idempotencyKey: call.id, engine: "qwen", seconds });
       await took(charged, asked);
       await deps.db
         .update(schema.phoneCalls)
@@ -1871,10 +1942,10 @@ async function applyPhoneCallReport(
     }
   }
   // GPT-Live on the server's own line (no owner's line) runs on the server's key: a metered `gpt-live` charge, once.
-  if (!fromRelay && call.engine === "gpt-live" && !call.lineUserId && deps.media && seconds !== null && seconds > 0) {
+  if (!fromRelay && call.engine === "gpt-live" && !call.lineUserId && directMedia && seconds !== null && seconds > 0) {
     try {
       const asked = Date.now();
-      const charged = await deps.media.chargeUsage(call.orgId, {
+      const charged = await directMedia.chargeUsage(call.orgId, {
         idempotencyKey: `phone-call:${call.id}`,
         service: "gpt-live",
         costNanoUsd: Math.round((seconds / 60) * HOUSE_GPT_LIVE_NANO_USD_PER_MINUTE),

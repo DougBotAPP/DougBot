@@ -1,7 +1,6 @@
-import { type AgentAudience, useAgentDetail, useAgentGroups, useModels, useSettings, useUsage } from "@dougbot/client";
+import { useAgentDetail, useAgentGroups, useModels, useSettings, useUsage } from "@dougbot/client";
 import { groupOf, NO_GROUP } from "@dougbot/client/lib/agent-groups";
-import { audienceSummary, editorsMode, editorsPatch, editorsSummary } from "@dougbot/client/lib/audience";
-import { engineOfBrain } from "@dougbot/client/lib/brain";
+import { editorsMode, editorsPatch, editorsSummary } from "@dougbot/client/lib/audience";
 import { modelUnpriced } from "@dougbot/client/lib/endpoints";
 import { formatMonth, formatPercent, formatTokensShort, formatUsd } from "@dougbot/client/lib/format";
 import { addsAgentsTo } from "@dougbot/client/lib/permissions";
@@ -9,9 +8,8 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { Button, Card, CheckboxPill, Chip, Field, Icon, type IconName, Meter, Select, SettingNote } from "@dougbot/ui";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AudienceChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { AgentComputerPanel } from "@/components/AgentComputer";
+import { AgentComputerPanel, useAgentComputerChoices } from "@/components/AgentComputer";
 import { AgentEditorsDialog } from "@/components/AgentEditors";
 import {
   BudgetField,
@@ -28,7 +26,6 @@ import { AgentSecretsList } from "@/components/AgentSecrets";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { ReportsList, ReportsToField } from "@/components/team/ReportsTo";
-import { useComputerEdition } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
 import {
   ADVANCED_SECTIONS,
@@ -54,7 +51,6 @@ const SECTION_ICON: Record<(typeof AGENT_SECTIONS)[number], IconName> = {
   brain: "bulb",
   budget: "wallet",
   owner: "members",
-  audience: "message",
   editors: "edit",
   channels: "channel",
   computer: "computer",
@@ -197,7 +193,7 @@ function ReportsTo() {
 }
 
 /**
- * Configurações: identity and look, who thinks (and the API's model and key), budget, owner, audience, channels, computer.
+ * Configurações: identity and look, who thinks (and the API's model and key), budget, owner, channels, computer.
  * In a personal workspace (ADR 0159 §3) it comes in two parts: `basic` (its name, look and budget, the Settings tab) and
  * `advanced` (the rest, with who it reports to and its brakes, in the Advanced tab).
  */
@@ -219,8 +215,8 @@ export function SettingsTab({
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
-  const edition = useComputerEdition(org.id);
   const { agent, g, viewer, draft, set, can, changes, ownerFirst, openWork } = useAgentEdit();
+  const computers = useAgentComputerChoices(agent);
   const admin = viewer === "admin";
   const groups = useAgentGroups(org.id).data ?? [];
   const inGroup = groupOf(groups, agent.id);
@@ -349,12 +345,6 @@ export function SettingsTab({
             </Section>
           )}
 
-          {has("audience") && (
-            <Section id="audience" title={t("audience.title", g)} fields={["audience"]}>
-              <AudienceEditor />
-            </Section>
-          )}
-
           {has("editors") && (
             <Section id="editors" title={t("editors.title", g)} fields={["editors"]}>
               <EditorsEditor />
@@ -398,8 +388,7 @@ export function SettingsTab({
                 <AgentComputerPanel
                   agent={agent}
                   machineNote={
-                    // The Cloud's agents all work on the workspace's own computer: nothing to pick.
-                    can("machine") && edition === "selfhost" ? (
+                    can("machine") && computers.show ? (
                       <Button
                         size="sm"
                         icon="computer"
@@ -553,8 +542,6 @@ export function OwnerEditor() {
             meId={me.user.id}
             onChange={(v) => {
               set("owner", v);
-              if (v !== NO_OWNER && draft.audience.userIds.includes(v))
-                set("audience", { ...draft.audience, userIds: draft.audience.userIds.filter((id) => id !== v) });
               // Its owner always edits it: out of "Quem pode editar" too.
               if (v !== NO_OWNER && draft.editors.userIds.includes(v))
                 set("editors", { ...draft.editors, userIds: draft.editors.userIds.filter((id) => id !== v) });
@@ -566,55 +553,6 @@ export function OwnerEditor() {
         <OwnerValue member={owner} meId={me.user.id} />
       )}
       <span className="small muted">{ownerId ? t("newAgent.ownerHelp") : t("newAgent.noOwnerHelp")}</span>
-    </>
-  );
-}
-
-/** Who can talk to it. */
-/** `layout`: the choices as cards (the Settings tab) or as rows (a dialog, where three cards leave one alone). */
-export function AudienceEditor({ layout = "cards" }: { layout?: "cards" | "rows" } = {}) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const { agent, draft, set, can, errors } = useAgentEdit();
-  const ownerId = draft.owner === NO_OWNER ? null : draft.owner;
-  // On a plan (ADR 0059 §5) only its owner lets more people in. Here every role is offered, in a personal workspace
-  // too (ADR 0159): its own page keeps the whole choice.
-  const onPlan = engineOfBrain(agent.brain?.kind) !== "agent";
-  const chooseAudience = (next: AgentAudience) => set("audience", next);
-  return (
-    <>
-      {can("audience") ? (
-        <>
-          <AudienceChoice
-            compact
-            layout={layout}
-            value={draft.audience}
-            onChange={chooseAudience}
-            ownerUserId={ownerId}
-            agentName={agent.name}
-            idPrefix="agp-audience"
-            onPlan={onPlan}
-            everyRole
-          />
-          {errors.audience && (
-            <span className="newag__err" role="alert">
-              <Icon name="info" size={14} />
-              {errors.audience}
-            </span>
-          )}
-          <WasLine changeKey="audience" />
-        </>
-      ) : (
-        <>
-          <span className="agp-chips">
-            <Chip icon="message">
-              {audienceSummary(t, agent, (id) => dir.memberById.get(id)?.name, dir.roleName, org)}
-            </Chip>
-          </span>
-          <span className="small muted">{t("audience.notListed")}</span>
-        </>
-      )}
     </>
   );
 }

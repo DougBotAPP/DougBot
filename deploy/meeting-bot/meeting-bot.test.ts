@@ -3,10 +3,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startMeetingEgress } from "../meeting-egress/proxy";
+import { ensurePulseNullSink, PULSE_ENV, PULSE_SOCKET } from "./audio";
 import { ensureDougBotLogoY4m, findDougBotLogoPng, logoCompositeArgs, renderDougBotCameraPpm } from "./avatar";
 import { SessionBuffer } from "./buffer";
 import {
   buildMeetingChromeFlags,
+  CdpClient,
   FORBIDDEN_CHROME_FLAGS,
   isAllowedNavigationUrl,
   launchMeetingBrowser,
@@ -30,8 +32,49 @@ describe("meeting-bot invariants (doug-0126)", () => {
     for (const forbidden of FORBIDDEN_CHROME_FLAGS) {
       expect(flags.some((f) => f.includes(forbidden))).toBe(false);
     }
+    // Without it a Chromium signs the bot's account out at Google the second time it opens.
+    expect(flags).toContain("--allow-browser-signin=false");
     expect(flags).toContain("--force-webrtc-ip-handling-policy=disable_non_proxied_udp");
     expect(flags).toContain("--use-file-for-fake-video-capture=/tmp/logo.y4m");
+  });
+
+  test("Chrome and the recorder reach the same PulseAudio, whatever HOME each one has", async () => {
+    expect(PULSE_ENV.PULSE_SERVER).toBe(`unix:${PULSE_SOCKET}`);
+    expect(PULSE_SOCKET.startsWith(tmpdir())).toBe(true);
+    // Without it the session fails before knocking: `null` is never taken for a sink.
+    const path = process.env.PATH;
+    process.env.PATH = "/nonexistent";
+    try {
+      expect(await ensurePulseNullSink()).toBeNull();
+    } finally {
+      process.env.PATH = path;
+    }
+  });
+
+  test("a page that goes away answers what was waiting on it with an error, never with silence", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("no", { status: 400 })),
+      websocket: {
+        message(ws) {
+          ws.close();
+        },
+      },
+    });
+    cleanups.push(async () => void (await server.stop(true)));
+    const client = await CdpClient.connect(`ws://127.0.0.1:${server.port}`);
+    expect(
+      await client.send("Runtime.evaluate").then(
+        () => "answered",
+        (e: Error) => e.message,
+      ),
+    ).toBe("CDP closed");
+    expect(
+      await client.send("Page.reload").then(
+        () => "answered",
+        (e: Error) => e.message,
+      ),
+    ).toBe("CDP closed");
   });
 
   test("platform navigation allowlist rejects non-platform and dangerous schemes", () => {

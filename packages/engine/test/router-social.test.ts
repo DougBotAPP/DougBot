@@ -13,7 +13,7 @@ import {
   routeMessage,
   socialReaction,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(() => f?.close());
@@ -337,10 +337,9 @@ describe("an agent reacts to a purely social message nobody answers, with the em
     f = await setup({ reply: goodnight });
     const ops = await addOps();
     const bia = await addBia();
-    await f.db
-      .update(schema.agents)
-      .set({ ownerUserId: f.owner.id, audienceMode: "owner" })
-      .where(eq(schema.agents.id, f.agent.id));
+    // Her roles talk to no agent: Ops is her own.
+    await f.db.update(schema.agents).set({ ownerUserId: bia.id }).where(eq(schema.agents.id, ops.id));
+    await everyoneWithout(f.db, f.org.id, "talk_to_agents");
     await said(bia.id, "can someone check the logs?", minutesAgo(5));
     await answered(f.agent.id, "The logs are clean.", minutesAgo(4));
     const night = await post(bia.id, "boa noite pessoal");

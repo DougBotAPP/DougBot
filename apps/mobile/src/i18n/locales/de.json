@@ -30,9 +30,9 @@
       "line": "Server: {{host}} ·",
       "change": "Ändern",
       "title": "Wo läuft dein agentes.chat?",
-      "subtitle": "Die Adresse, die dein Team im Browser öffnet.",
+      "subtitle": "Gib nur den Namen vor .mydoug.app oder die vollständige Serveradresse ein.",
       "label": "Serveradresse",
-      "placeholder": "agentes.deinteam.ts.net",
+      "placeholder": "studio.mydoug.app",
       "use": "Diesen Server nutzen",
       "checking": "Wird geprüft…",
       "scan": "QR-Code scannen",
@@ -45,7 +45,7 @@
       "footOn": "Anmeldung auf {{host}}",
       "footSwitch": "Wechseln",
       "now": "Jetzt auf {{host}}",
-      "invalid": "Prüf die Adresse, etwa agentes.deinteam.ts.net.",
+      "invalid": "Prüf die Adresse, etwa studio.mydoug.app.",
       "unreachable": "Wir erreichen {{host}} nicht. Prüf die Adresse und deine Verbindung und versuch es noch einmal.",
       "unreachableTailscale": "Wir erreichen {{host}} nicht. Der Server läuft über Tailscale: Öffne die Tailscale-App, verbinde dich und versuch es noch einmal. Schon verbunden? Der Computer, auf dem er läuft, schläft vielleicht oder seine App ist geschlossen.",
       "certificate": "Das Zertifikat von {{host}} ist ungültig. Sprich mit der Person, die den Server betreibt.",
@@ -180,5 +180,78 @@
   },
   "picker": {
     "none": "Nichts passt zu „{{text}}“."
+  },
+  "appLock": {
+    "title": "App-Sperre",
+    "biometric": {
+      "faceId": "Face ID",
+      "touchId": "Touch ID",
+      "face": "Gesichtserkennung",
+      "fingerprint": "Fingerabdruck",
+      "biometrics": "Biometrie",
+      "devicePasscode": "Gerätecode"
+    },
+    "timeout": {
+      "immediate": "Sofort",
+      "1m": "Nach 1 Minute",
+      "5m": "Nach 5 Minuten",
+      "15m": "Nach 15 Minuten",
+      "1h": "Nach 1 Stunde"
+    },
+    "prompt": {
+      "unlock": "DougBot mit {{method}} entsperren",
+      "enable": "Bestätige {{method}}, um die App-Sperre zu aktivieren",
+      "disable": "Bestätige deine Identität, um die App-Sperre zu deaktivieren"
+    },
+    "lock": {
+      "title": "DougBot ist gesperrt",
+      "enterPin": "Gib deine 6-stellige PIN ein, um fortzufahren.",
+      "useBiometric": "Entsperre mit {{method}}, um fortzufahren.",
+      "unlockWith": "Mit {{method}} entsperren",
+      "biometricFailed": "Authentifizierung fehlgeschlagen. Versuche es erneut.",
+      "biometricLockout": "Zu viele biometrische Versuche. Nutze deine PIN oder den Gerätecode.",
+      "biometricUnavailable": "Biometrie ist auf diesem Gerät gerade nicht verfügbar.",
+      "forgotAction": "PIN vergessen? Abmelden",
+      "signOutTitle": "Abmelden, um die Sperre zurückzusetzen?",
+      "signOutText": "Dadurch wirst du von allen Konten auf diesem Telefon abgemeldet und die App-Sperre wird deaktiviert."
+    },
+    "pin": {
+      "enteredCount": "{{entered}} von {{total}} Ziffern eingegeben",
+      "backspace": "Ziffer löschen",
+      "wrong": "Falsche PIN. Versuche es erneut.",
+      "mismatch": "Die PINs stimmen nicht überein. Versuche es erneut.",
+      "lockedOut": "Zu viele falsche Versuche. Versuche es in {{seconds}} s erneut.",
+      "createTitle": "6-stellige PIN erstellen",
+      "createSub": "Sicher nur auf diesem Telefon gespeichert.",
+      "enterCurrent": "Aktuelle PIN eingeben",
+      "enterCurrentSub": "Bestätige deine PIN, um fortzufahren.",
+      "enterNew": "Neue 6-stellige PIN eingeben",
+      "confirmNew": "PIN bestätigen",
+      "confirmNewSub": "Gib dieselben 6 Ziffern erneut ein.",
+      "switchSub": "Lege eine PIN fest, bevor du die Biometrie deaktivierst."
+    },
+    "settings": {
+      "enable": "DougBot sperren",
+      "enableHint": "Schützt diese App lokal auf diesem Telefon. Funktioniert für Cloud- und selbst gehostete Server.",
+      "methodSection": "Entsperrmethode",
+      "setPin": "App-PIN festlegen",
+      "changePin": "App-PIN ändern",
+      "removePin": "App-PIN entfernen",
+      "methodHintWithPin": "Deine 6-stellige PIN wird gehasht und nur im sicheren Schlüsselspeicher abgelegt.",
+      "methodHintDeviceFallback": "Verwendet den Gerätecode, wenn Biometrie fehlschlägt.",
+      "autoLockSection": "Automatische Sperre",
+      "autoLock": "Automatisch sperren",
+      "autoLockHint": "Zeit nach dem Verlassen der App, bis sie wieder gesperrt wird.",
+      "privacySection": "Datenschutz",
+      "privacyScreen": "Inhalte im App-Umschalter verbergen",
+      "privacyScreenHint": "Verwischt oder verbirgt DougBot in den zuletzt genutzten Apps und sperrt Screenshots unter Android.",
+      "lockNow": "App jetzt sperren"
+    },
+    "toast": {
+      "enabled": "App-Sperre aktiviert",
+      "disabled": "App-Sperre deaktiviert",
+      "pinSaved": "App-PIN gespeichert",
+      "pinRemoved": "App-PIN entfernt"
+    }
   }
 }

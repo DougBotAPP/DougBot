@@ -126,7 +126,6 @@ describe("Usar em outros agentes", () => {
       model: "opus",
       effort: "high",
       contextTokens: 400_000,
-      onlyOwner: true,
     });
     expect(setupOfBrain({ ...view, brain: "model" })).toBeNull();
     expect(setupOfBrain({ ...view, computer: null })).toBeNull();

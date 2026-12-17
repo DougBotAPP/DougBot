@@ -182,7 +182,7 @@ async function reachOf(db: Database, actor: Membership, actorId: string, orgId: 
       .from(channelMembers)
       .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.userId, actorId))),
     db
-      .select({ id: agents.id, mode: agents.audienceMode, roleIds: agents.audienceRoleIds })
+      .select({ id: agents.id })
       .from(agents)
       .where(and(eq(agents.orgId, orgId), isNull(agents.archivedAt), isNull(agents.builtin)))
       .orderBy(asc(agents.createdAt), asc(agents.name)),
@@ -196,13 +196,14 @@ async function reachOf(db: Database, actor: Membership, actorId: string, orgId: 
       return {
         channelIds: rooms.filter((c) => c.visibility === "public").map((c) => c.id),
         hiddenChannels: 0,
-        agentIds: bots.filter((a) => a.mode === "everyone").map((a) => a.id),
+        agentIds: bots.map((a) => a.id),
       };
     const limited = rooms.filter((c) => c.visibility === "private" && c.roleIds.includes(role.id));
     return {
       channelIds: limited.filter(sees).map((c) => c.id),
       hiddenChannels: limited.filter((c) => !sees(c)).length,
-      agentIds: bots.filter((a) => a.mode === "people" && a.roleIds.includes(role.id)).map((a) => a.id),
+      // No role opens an agent: every one answers the whole team (docs/adr/doug-0201-agents-answer-the-whole-team.md).
+      agentIds: [],
     };
   };
 }

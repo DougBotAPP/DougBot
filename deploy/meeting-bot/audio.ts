@@ -1,6 +1,6 @@
-import { existsSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 /**
  * PulseAudio null-sink capture with speaker-change chunking & sample-clock drift correction
@@ -148,7 +148,7 @@ export class SpeakerAudioCapturer {
         "--channels=1",
         "--latency-msec=100",
       ],
-      { stdout: "pipe", stderr: "ignore" },
+      { env: { ...process.env, ...PULSE_ENV }, stdout: "pipe", stderr: "ignore" },
     );
     void this.readLoop();
   }
@@ -253,36 +253,53 @@ export class SpeakerAudioCapturer {
   }
 }
 
-/** Starts a dedicated PulseAudio daemon with `module-suspend-on-idle` disabled and a null-sink. */
+/**
+ * The one address everything that plays or records uses. Each program finds PulseAudio through its own HOME otherwise,
+ * and Chrome's is a folder of its own: it found none, played to nobody, and the recorder heard silence.
+ */
+export const PULSE_SOCKET = join(tmpdir(), "dougbot-pulse", "native");
+export const PULSE_ENV = { PULSE_SERVER: `unix:${PULSE_SOCKET}` } as const;
+
+async function hasSink(sinkName: string): Promise<boolean> {
+  const proc = Bun.spawn(["pactl", "list", "short", "sinks"], {
+    env: { ...process.env, ...PULSE_ENV },
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  const out = await new Response(proc.stdout).text();
+  return (await proc.exited) === 0 && out.split("\n").some((line) => line.split("\t")[1] === sinkName);
+}
+
+/**
+ * The container's PulseAudio with a null sink, started once and checked: null when it can't be had, and then no session
+ * may go on, since it would sit in a call hearing nothing. `-n` leaves out the default modules, `module-suspend-on-idle`
+ * among them, so the sample clock never stalls in silence.
+ */
 export async function ensurePulseNullSink(sinkName = "dougbot_meeting"): Promise<string | null> {
-  const pulseDir = join(tmpdir(), "dougbot-pulse");
+  if (!Bun.which("pulseaudio") || !Bun.which("pactl") || !Bun.which("parec")) return null;
   try {
-    const check = Bun.spawn(["which", "pulseaudio"], { stdout: "ignore", stderr: "ignore" });
-    if ((await check.exited) !== 0) return null;
-    const sockPath = join(pulseDir, "native");
-    if (existsSync(sockPath)) {
-      try {
-        unlinkSync(sockPath);
-      } catch {}
-    }
+    if (await hasSink(sinkName)) return `${sinkName}.monitor`;
+    const dir = dirname(PULSE_SOCKET);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (existsSync(PULSE_SOCKET)) unlinkSync(PULSE_SOCKET);
     Bun.spawn(
       [
         "pulseaudio",
-        "--start",
+        "-n",
+        "--daemonize=no",
+        "--use-pid-file=no",
         "--exit-idle-time=-1",
         "--disallow-exit",
-        "--load=module-null-sink sink_name=" + sinkName,
-        "--load=module-native-protocol-unix",
+        `--load=module-null-sink sink_name=${sinkName}`,
+        `--load=module-native-protocol-unix auth-anonymous=1 socket=${PULSE_SOCKET}`,
       ],
-      { stdout: "ignore", stderr: "ignore" },
+      // The container's own HOME is read-only: PulseAudio keeps its files beside the socket.
+      { env: { ...process.env, HOME: dir, XDG_RUNTIME_DIR: dir }, stdout: "ignore", stderr: "ignore" },
     );
-    await Bun.sleep(600);
-    // Explicitly unload module-suspend-on-idle so the sample clock never stalls in silence
-    await Bun.spawn(["pactl", "unload-module", "module-suspend-on-idle"], { stdout: "ignore", stderr: "ignore" })
-      .exited;
-    await Bun.spawn(["pactl", "set-default-sink", sinkName], { stdout: "ignore", stderr: "ignore" }).exited;
-    return `${sinkName}.monitor`;
-  } catch {
-    return null;
-  }
+    for (let i = 0; i < 50; i++) {
+      await Bun.sleep(100);
+      if (await hasSink(sinkName)) return `${sinkName}.monitor`;
+    }
+  } catch {}
+  return null;
 }

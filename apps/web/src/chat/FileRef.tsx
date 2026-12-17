@@ -66,7 +66,7 @@ export function FileRef({ link }: { link: FileLink }) {
     return (
       <span className="message-ref message-ref--none">
         <Icon name="lock" size={14} />
-        {t("share.fileRefNone")}
+        <span className="channel-ref__text">{t("share.fileRefNone")}</span>
       </span>
     );
   }

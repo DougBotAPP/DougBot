@@ -1,0 +1,88 @@
+.account-destination,
+.account-impact {
+  overflow-wrap: anywhere;
+}
+
+.account-summary,
+.account-agent {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.account-summary {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.account-summary > .ac-brand {
+  width: 24px;
+  height: 24px;
+}
+
+.account-question {
+  display: flex;
+  align-items: center;
+  column-gap: var(--space-3);
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: var(--space-1);
+}
+
+.account-agents {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-section);
+}
+
+.account-agent {
+  padding: var(--row-py) var(--space-3);
+  cursor: pointer;
+}
+
+.account-agent:first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+.account-agent:last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+.account-agent + .account-agent {
+  border-top: 1px solid var(--line);
+}
+
+.account-agent:hover {
+  background: var(--plate-soft);
+}
+
+.account-agent[data-selected="true"] {
+  background: var(--chosen-bg);
+}
+
+html:not([data-pointer]) .account-agent:has(:focus-visible) {
+  box-shadow: var(--focus-ring-inset);
+}
+
+.account-agent__name {
+  display: contents;
+}
+
+.account-agent__name > strong {
+  line-height: 24px;
+}
+
+.account-agent__name > .small {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.account-agent > :last-child {
+  grid-area: 1 / 3;
+}

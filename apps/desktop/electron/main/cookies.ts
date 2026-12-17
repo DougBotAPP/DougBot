@@ -106,8 +106,17 @@ export function cookieFor(domain: string | undefined, secure: boolean, path: str
 }
 
 /** Whether the window's cookie goes with a request to `url`. */
-export const sentTo = (cookie: CookieEntry, url: URL): boolean =>
-  cookieFor(cookie.domain, cookie.secure === true, cookie.path, url);
+export function sentTo(cookie: CookieEntry, url: URL): boolean {
+  if (cookie.name.startsWith("__Host-")) {
+    return (
+      cookie.secure === true &&
+      cookie.path === "/" &&
+      cookie.domain?.toLowerCase() === url.hostname &&
+      url.protocol === "https:"
+    );
+  }
+  return cookieFor(cookie.domain, cookie.secure === true, cookie.path, url);
+}
 
 /** The `Cookie` header for a server from the window's cookies for it. */
 export function cookieHeader(cookies: Iterable<readonly [string, string]>): string {

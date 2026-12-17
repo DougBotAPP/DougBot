@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { catalogModelOf, isKnownModel } from "../src/catalog";
+import { catalogModelOf, isKnownModel, listPriceModelOf } from "../src/catalog";
 
 /*
  * `catalogModelOf` cuts a closing `[…]` by index instead of `/\[[^\]]*\]$/`, which backtracks on a long run of `[`
@@ -33,4 +33,13 @@ test("a long run of [ is read at once", () => {
   expect(catalogModelOf(`[${"[".repeat(100_000)}`)).toBeNull();
   expect(catalogModelOf(`claude-opus-5-5${"[".repeat(100_000)}]`)).toBe("claude-opus-5-5");
   expect(performance.now() - started).toBeLessThan(500);
+});
+
+test("a plan's model with its thinking level in the name reads the model's list price", () => {
+  for (const level of ["low", "medium", "high", "xhigh"])
+    expect(listPriceModelOf(`gemini-4-neon-${level}`)).toBe("gemini-4-neon");
+  expect(listPriceModelOf("claude-opus-5-5-high")).toBe("claude-opus-5-5");
+  expect(listPriceModelOf("claude-opus-5-5[1m]")).toBe("claude-opus-5-5");
+  expect(listPriceModelOf("unlisted-high")).toBeNull();
+  expect(listPriceModelOf(null)).toBeNull();
 });

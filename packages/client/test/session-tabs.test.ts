@@ -163,7 +163,7 @@ describe("resolveSessionTabs", () => {
     expect(tabs.closed.map((s) => s.id)).toEqual(["s3", "s2", "s1"]);
   });
 
-  test("an older session reopened twice is one tab, the current one", () => {
+  test("an older session reopened twice keeps both branches with stable keys", () => {
     const first = session({ id: null, startedAt: at(0), endedAt: at(10) });
     const x = session({ id: "x", startedAt: at(10), endedAt: at(20) });
     const x1 = session({
@@ -180,9 +180,260 @@ describe("resolveSessionTabs", () => {
       continuesId: "x",
       spans: [{ from: at(10), until: at(20) }],
     });
-    const tabs = resolveSessionTabs({ sessions: [x2, x1, x, first], storedKeys: ["x"] });
-    expect(tabs.tabs).toHaveLength(1);
-    expect(tabs.tabs[0]?.session?.id).toBe("x2");
+    const list = [x2, x1, x, first];
+    expect(sessionRootKey(x1, list)).toBe("x");
+    expect(sessionRootKey(x2, list)).toBe("x2");
+    const tabs = resolveSessionTabs({ sessions: list, storedKeys: ["x"] });
+    expect(tabs.openKeys).toEqual(["x", "x2"]);
+    expect(tabs.tabs.map((t) => [t.rootKey, t.session?.id, t.current])).toEqual([
+      ["x", "x1", false],
+      ["x2", "x2", true],
+    ]);
+    // Continuing the forked branch keeps its own stable key without colliding with `x`.
+    const x2b = session({
+      id: "x2b",
+      startedAt: at(40),
+      current: true,
+      continuesId: "x2",
+      spans: [
+        { from: at(10), until: at(20) },
+        { from: at(30), until: at(40) },
+      ],
+    });
+    const after = withCurrent(x2b)(list) ?? [];
+    expect(sessionRootKey(x2b, after)).toBe("x2");
+    expect(sessionRootKey(x1, after)).toBe("x");
+  });
+
+  test("two independent continuations of `first` (4 intervals vs 1 interval) stay separate and accessible", () => {
+    const first = session({ id: null, startedAt: at(0), endedAt: at(10), title: "Conversa inicial", messages: 3 });
+    const other = session({ id: "other", startedAt: at(10), endedAt: at(15), title: "Outro assunto", messages: 1 });
+    // Continuation A: reopened from `first`, carried through 4 intervals including the user's request.
+    const a1 = session({
+      id: "a1",
+      startedAt: at(15),
+      endedAt: at(20),
+      continuesId: null,
+      spans: [{ from: EPOCH, until: at(10) }],
+      title: "Pedido importante A",
+      messages: 2,
+    });
+    const a2 = session({
+      id: "a2",
+      startedAt: at(25),
+      endedAt: at(30),
+      continuesId: "a1",
+      spans: [
+        { from: EPOCH, until: at(10) },
+        { from: at(15), until: at(20) },
+      ],
+      title: "Pedido importante A",
+      messages: 2,
+    });
+    const a3 = session({
+      id: "a3",
+      startedAt: at(35),
+      endedAt: at(40),
+      continuesId: "a2",
+      spans: [
+        { from: EPOCH, until: at(10) },
+        { from: at(15), until: at(20) },
+        { from: at(25), until: at(30) },
+      ],
+      title: "Pedido importante A",
+      messages: 2,
+    });
+    const a4 = session({
+      id: "a4",
+      startedAt: at(45),
+      endedAt: at(50),
+      continuesId: "a3",
+      spans: [
+        { from: EPOCH, until: at(10) },
+        { from: at(15), until: at(20) },
+        { from: at(25), until: at(30) },
+        { from: at(35), until: at(40) },
+      ],
+      title: "Pedido importante A",
+      messages: 1,
+    });
+    // Continuation B: reopened again directly from `first`, only 1 interval, without A's request.
+    const b1 = session({
+      id: "b1",
+      startedAt: at(55),
+      endedAt: null,
+      current: true,
+      continuesId: null,
+      spans: [{ from: EPOCH, until: at(10) }],
+      title: "Conversa inicial",
+      messages: 0,
+    });
+    const list = [b1, a4, a3, a2, a1, other, first];
+
+    expect(sessionRootKey(a4, list)).toBe(FIRST_SESSION_KEY);
+    expect(sessionRootKey(b1, list)).toBe("b1");
+    expect(latestOfTab(list, FIRST_SESSION_KEY)).toBe(a4);
+    expect(latestOfTab(list, "b1")).toBe(b1);
+
+    // With existing open tabs, Continuation A stays on `first` and Continuation B opens as its own tab.
+    const withStored = resolveSessionTabs({ sessions: list, storedKeys: [FIRST_SESSION_KEY, "other"] });
+    expect(withStored.openKeys).toEqual([FIRST_SESSION_KEY, "other", "b1"]);
+    expect(withStored.currentRoot).toBe("b1");
+    expect(withStored.tabs.find((t) => t.rootKey === FIRST_SESSION_KEY)?.session).toBe(a4);
+    expect(withStored.tabs.find((t) => t.rootKey === "b1")?.session).toBe(b1);
+    expect(withStored.closed).toEqual([]);
+
+    // Without stored keys, Continuation A is still accessible in "Outras sessões", never hidden behind B.
+    const freshDevice = resolveSessionTabs({ sessions: list, storedKeys: null });
+    expect(freshDevice.openKeys).toEqual(["b1"]);
+    expect(freshDevice.closed.map((s) => s.id)).toEqual(["a4", "other"]);
+
+    // Switching to Continuation A locally and then on the server preserves A's spans and both tabs' keys.
+    const shownA = reopenedLocally(list, a4, at(60));
+    expect(shownA.id).toBe(`pending:${FIRST_SESSION_KEY}`);
+    expect(shownA.continuesId).toBe("a4");
+    expect(shownA.spans).toHaveLength(5);
+    const pendingList = withCurrent(shownA)(list) ?? [];
+    expect(sessionRootKey(shownA, pendingList)).toBe(FIRST_SESSION_KEY);
+    expect(sessionRootKey(b1, pendingList)).toBe("b1");
+    const pendingTabs = resolveSessionTabs({ sessions: pendingList, storedKeys: [FIRST_SESSION_KEY, "other", "b1"] });
+    expect(pendingTabs.openKeys).toEqual([FIRST_SESSION_KEY, "other", "b1"]);
+    expect(pendingTabs.currentRoot).toBe(FIRST_SESSION_KEY);
+
+    const a5 = session({
+      id: "a5",
+      startedAt: at(61),
+      endedAt: null,
+      current: true,
+      continuesId: "a4",
+      spans: shownA.spans,
+      title: "Pedido importante A",
+      messages: 0,
+    });
+    const afterA = withCurrent(a5)(list) ?? [];
+    expect(sessionRootKey(a5, afterA)).toBe(FIRST_SESSION_KEY);
+    expect(sessionRootKey(b1, afterA)).toBe("b1");
+
+    // Switching back to Continuation B preserves B's context and leaves Continuation A intact.
+    const shownB = reopenedLocally(afterA, b1, at(65));
+    expect(shownB.id).toBe("pending:b1");
+    expect(shownB.continuesId).toBe("b1");
+    expect(shownB.spans).toEqual([{ from: EPOCH, until: at(10) }]);
+    const b2 = session({
+      id: "b2",
+      startedAt: at(66),
+      endedAt: null,
+      current: true,
+      continuesId: "b1",
+      spans: [{ from: EPOCH, until: at(10) }],
+      title: "Conversa inicial",
+      messages: 0,
+    });
+    const afterB = withCurrent(b2)(afterA) ?? [];
+    expect(sessionRootKey(b2, afterB)).toBe("b1");
+    expect(sessionRootKey(a5, afterB)).toBe(FIRST_SESSION_KEY);
+    const backTabs = resolveSessionTabs({ sessions: afterB, storedKeys: [FIRST_SESSION_KEY, "other", "b1"] });
+    expect(backTabs.openKeys).toEqual([FIRST_SESSION_KEY, "other", "b1"]);
+    expect(backTabs.tabs.find((t) => t.rootKey === FIRST_SESSION_KEY)?.session?.id).toBe("a5");
+    expect(backTabs.tabs.find((t) => t.rootKey === "b1")?.session?.id).toBe("b2");
+  });
+
+  test("an earlier empty sibling of `first` never hides a later continuation with messages", () => {
+    const first = session({ id: null, startedAt: at(0), endedAt: at(10), title: "Inicial", messages: 2 });
+    const emptyB1 = session({
+      id: "b1",
+      startedAt: at(12),
+      endedAt: at(15),
+      continuesId: null,
+      spans: [{ from: EPOCH, until: at(10) }],
+      messages: 0,
+    });
+    const richA1 = session({
+      id: "a1",
+      startedAt: at(20),
+      endedAt: at(25),
+      continuesId: null,
+      spans: [{ from: EPOCH, until: at(10) }],
+      title: "Pedido real",
+      messages: 3,
+    });
+    const emptyB2 = session({
+      id: "b2",
+      startedAt: at(30),
+      current: true,
+      continuesId: "b1",
+      spans: [{ from: EPOCH, until: at(10) }],
+      messages: 0,
+    });
+    const list = [emptyB2, richA1, emptyB1, first];
+    expect(sessionRootKey(emptyB2, list)).toBe(FIRST_SESSION_KEY);
+    expect(sessionRootKey(richA1, list)).toBe("a1");
+    const tabs = resolveSessionTabs({ sessions: list, storedKeys: [FIRST_SESSION_KEY] });
+    expect(tabs.openKeys).toEqual([FIRST_SESSION_KEY]);
+    expect(tabs.closed.map((s) => s.id)).toEqual(["a1"]);
+  });
+
+  test("mid-chain forks and rolled-off ancestors keep distinct branch keys; pending preview does not split a branch", () => {
+    const first = session({ id: null, startedAt: at(0), endedAt: at(10) });
+    const a1 = session({ id: "a1", startedAt: at(15), endedAt: at(20), spans: [{ from: EPOCH, until: at(10) }] });
+    const a2 = session({
+      id: "a2",
+      startedAt: at(25),
+      endedAt: at(30),
+      continuesId: "a1",
+      spans: [{ from: EPOCH, until: at(10) }],
+    });
+    const forkC1 = session({
+      id: "c1",
+      startedAt: at(35),
+      endedAt: at(40),
+      continuesId: "a1",
+      spans: [{ from: EPOCH, until: at(10) }],
+    });
+    const forkC2 = session({
+      id: "c2",
+      startedAt: at(45),
+      current: true,
+      continuesId: "c1",
+      spans: [{ from: EPOCH, until: at(10) }],
+    });
+    const forked = [forkC2, forkC1, a2, a1, first];
+    expect(sessionRootKey(a2, forked)).toBe(FIRST_SESSION_KEY);
+    expect(sessionRootKey(forkC2, forked)).toBe("c1");
+
+    // Rolled-off ancestor of A alongside a fresh fork B from `first`.
+    const deepA = session({
+      id: "a9",
+      startedAt: at(50),
+      endedAt: at(55),
+      continuesId: "a8",
+      spans: [{ from: EPOCH, until: at(10) }],
+    });
+    const forkB = session({
+      id: "b1",
+      startedAt: at(60),
+      current: true,
+      continuesId: null,
+      spans: [{ from: EPOCH, until: at(10) }],
+    });
+    expect(sessionRootKey(deepA, [forkB, deepA])).toBe(FIRST_SESSION_KEY);
+    expect(sessionRootKey(forkB, [forkB, deepA])).toBe("b1");
+
+    // Pending local preview racing with the server's real continuation for the same head: no phantom third tab.
+    const pending = reopenedLocally(forked, a2, at(50));
+    const serverA3 = session({
+      id: "a3",
+      startedAt: at(51),
+      current: false,
+      continuesId: "a2",
+      spans: pending.spans,
+    });
+    const raced = [pending, serverA3, ...forked.map((s) => ({ ...s, current: false }))];
+    expect(sessionRootKey(pending, raced)).toBe(FIRST_SESSION_KEY);
+    expect(sessionRootKey(serverA3, raced)).toBe(FIRST_SESSION_KEY);
+    const tabs = resolveSessionTabs({ sessions: raced, storedKeys: [FIRST_SESSION_KEY, "c1"] });
+    expect(tabs.openKeys).toEqual([FIRST_SESSION_KEY, "c1"]);
+    expect(tabs.closed).toEqual([]);
   });
 });
 

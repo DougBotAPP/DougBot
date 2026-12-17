@@ -456,6 +456,7 @@ describe.skipIf(!ffmpeg)("Meta Cloud API real ffmpeg media, voice notes, and Dri
       },
       speak: async () => ({ bytes: mp3Bytes, mimeType: "audio/mpeg" }),
       voices: async () => [],
+      defaultVoice: async () => "nLSNxtDmAgEDCV5VA6oz",
       preview: async () => null,
     };
 

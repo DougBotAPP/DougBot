@@ -326,8 +326,6 @@ export const featureKeysEn = {
     refused: "Declined",
     refusedSubF: "{{name}} will remember next time.",
     refusedSubM: "{{name}} will remember next time.",
-    alwaysUndoF: "To undo it, open her profile, in Always approved.",
-    alwaysUndoM: "To undo it, open his profile, in Always approved.",
     via: "Through",
     why: "{{name}} said before: “{{text}}”",
     saidText: "“{{text}}”",
@@ -909,7 +907,6 @@ export const featureKeysEn = {
       no_computer: "Needs the agent's computer",
       exec_off: "The computer doesn't allow running commands",
       runner_outdated: "The computer needs an update",
-      not_in_audience: "Doesn't work with you",
     },
   },
   mission: {
@@ -1136,7 +1133,6 @@ export const featureKeysEn = {
     talk: "Chat",
     task: "Task",
     owner: "owner: {{name}}",
-    cantTalk: "This agent doesn't work with you.",
     now: "Now",
     freeHint: "Call it when you need",
     does: "What it does",
@@ -2925,8 +2921,6 @@ export const featureKeysEn = {
     taskNoAi: "{{name}} has no AI yet: the task waits until one is connected.",
     connect: "Connect an AI",
     moveHere: "Move it here",
-    audience: "Who he answers",
-    audience_female: "Who she answers",
     another: "Another AI",
     /** Connect an AI, first page: one question, then the two ways and what the workspace already has. */
     question: "How will {{name}} think?",
@@ -3026,8 +3020,6 @@ export const featureKeysEn = {
       permissions_other: "{{count}} permissions",
       channels_one: "{{count}} channel",
       channels_other: "{{count}} channels",
-      agents_one: "{{count}} agent",
-      agents_other: "{{count}} agents",
       /** Before what a role adds beyond Everyone: "+3 permissions". */
       more: "+{{what}}",
       all: "Can do everything",
@@ -3039,7 +3031,6 @@ export const featureKeysEn = {
     tabs: {
       permissions: "Permissions",
       channels: "Channels",
-      agents: "Agents",
     },
     addOwners: "Add owners",
     /** Each role icon's name, for screen readers on the icon grid. */
@@ -3141,23 +3132,6 @@ export const featureKeysEn = {
       invited: "Only who is added",
       invitedSub: "Nobody new sees it. Who's in stays.",
       unsee: "Who's in stays. No longer see it: {{names}}.",
-    },
-    agents: {
-      /** Over the agents a role talks to: "People with Support talk to". */
-      header: "People with {{name}} talk to",
-      /** The same over the agents Everyone talks to. */
-      headerBase: "Everyone talks to",
-      hint: "This is about people. What each agent does is on its page.",
-      everyone: "Everyone talks to it",
-      gate: "People with only {{name}} don't talk to agents.",
-      gateOn: "Turn on Talk to agents",
-      locked: "Only {{owner}}, who looks after {{name}}, or someone who edits agents changes it.",
-      locked_female: "Only {{owner}}, who looks after {{name}}, or someone who edits agents changes it.",
-      lockedNoOwner: "Only someone who edits agents changes it.",
-      none: "No agents yet.",
-      some: "Only some roles and people",
-      addPerson: "Add a person",
-      losing: "No longer talk to {{agent}}: {{names}}.",
     },
     people: {
       removed: "{{person}} no longer has {{name}}",

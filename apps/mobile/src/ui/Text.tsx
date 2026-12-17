@@ -124,19 +124,23 @@ const VARIANT_STYLE: Record<TextVariant, [TypeStyle, Weight?]> = {
  * 15 semibold (a row's name), body 14.5/21, callout 15.5/24 (a conversation's words), subhead/small 13.5/19, footnote
  * 12.5/17, label 12.5 semibold, caption 12/16 in Inter; eyebrow the mockups' section label: 10.5, spaced capitals.
  */
+const VARIANT_CACHE: Partial<Record<TextVariant, TextStyle>> = {};
+
 export function variantStyle(variant: TextVariant): TextStyle {
+  const hit = VARIANT_CACHE[variant];
+  if (hit) return hit;
   const [style, weight] = VARIANT_STYLE[variant];
   const base = systemText(style, weight);
+  let computed: TextStyle = base;
   if (variant === "display")
-    return { ...base, fontFamily: DB_FONTES.titulo800, letterSpacing: -0.03 * (base.fontSize ?? 22) };
-  if (variant === "display2" || variant === "title2")
-    return { ...base, fontFamily: DB_FONTES.titulo800, letterSpacing: -0.02 * (base.fontSize ?? 18) };
-  if (variant === "eyebrow")
-    return { ...base, textTransform: "uppercase", letterSpacing: 0.14 * (base.fontSize ?? 10.5) };
-  return base;
+    computed = { ...base, fontFamily: DB_FONTES.titulo800, letterSpacing: -0.03 * (base.fontSize ?? 22) };
+  else if (variant === "display2" || variant === "title2")
+    computed = { ...base, fontFamily: DB_FONTES.titulo800, letterSpacing: -0.02 * (base.fontSize ?? 18) };
+  else if (variant === "eyebrow")
+    computed = { ...base, textTransform: "uppercase", letterSpacing: 0.14 * (base.fontSize ?? 10.5) };
+  VARIANT_CACHE[variant] = computed;
+  return computed;
 }
-
-const base0 = (variant: TextVariant) => variantStyle(variant);
 
 /** Variants that are chrome (timestamps, meta) or already big grow less with the text size setting. */
 const MAX_SCALE: Partial<Record<TextVariant, number>> = {
@@ -177,11 +181,11 @@ export function Text({ variant = "body", tone, style, maxFontSizeMultiplier, ...
   const appScale = useTextScale();
   const color = colors[tone ?? DEFAULT_TONE[variant]];
   const cap = maxFontSizeMultiplier ?? MAX_SCALE[variant];
-  const own = StyleSheet.flatten(style) as TextStyle | undefined;
+  const own = style == null ? undefined : (StyleSheet.flatten(style) as TextStyle | undefined);
   const fixed = own?.fontSize != null || (cap != null && cap > 0 && cap <= 1);
-  const family = familyFor({ ...base0(variant), ...own });
-  const k = appScale === 1 || fixed ? 1 : cap != null && cap > 0 ? Math.min(appScale, cap) : appScale;
   const base = variantStyle(variant);
+  const family = familyFor(own ? { ...base, ...own } : base);
+  const k = appScale === 1 || fixed ? 1 : cap != null && cap > 0 ? Math.min(appScale, cap) : appScale;
   const sized = k === 1 ? base : { ...base, ...scaleMetrics(base.fontSize ?? 17, base.lineHeight ?? 22, k) };
   // A line set over the variant (and no size of its own) grows with the size, or the letters clip.
   const line = k !== 1 && own?.lineHeight != null ? { lineHeight: Math.round(own.lineHeight * k) } : null;

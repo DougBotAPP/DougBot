@@ -29,6 +29,12 @@ const PANE = 92;
 /** Pulled at least this far, the swipe is the action itself (the system's full swipe); short of it, the row waits open. */
 const FULL = 200;
 
+/**
+ * How far the finger moves sideways before the row takes the swipe (the pan's `activeOffsetX` of [-14, 14]): past the
+ * library's 10, so a list's vertical scroll and Android's edge swipe back keep a slightly slanted move.
+ */
+const ACTIVE_X = 14;
+
 /** One action, or two side by side (Fixar · Silenciar), on a side. */
 type Side = SwipeAction | readonly SwipeAction[] | undefined;
 const actionsOf = (side: Side): readonly SwipeAction[] => (side ? ("label" in side ? [side] : side) : []);
@@ -82,6 +88,8 @@ export function SwipeRow({ left, right, children }: { left?: Side; right?: Side;
     <ReanimatedSwipeable
       ref={ref}
       friction={1}
+      dragOffsetFromLeft={ACTIVE_X}
+      dragOffsetFromRight={-ACTIVE_X}
       // Past the panes the row still follows, at half the finger's pace, so a full pull is reachable and feels heavy.
       overshootFriction={2}
       leftThreshold={(PANE * Math.max(1, lefts.length)) / 2}

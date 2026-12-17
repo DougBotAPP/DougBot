@@ -1,26 +1,27 @@
 import { useMediaOverview } from "@dougbot/client";
 import {
-  DOUG_SHUT_ROW,
   ditherPass,
-  dougCells,
   dougPlace,
-  GEN_ADVANCE,
   GEN_GROUND,
-  GEN_SCENE,
   GEN_SWEEP_LINE,
   GEN_TONES,
-  type GenTone,
   genSceneScale,
-  type PixelChar,
   paintWaiting,
   passRows,
   pixelWords,
-  pixelWordsWidth,
   REVEAL_MS,
   REVEAL_PASSES,
   REVEAL_TOTAL_MS,
+  WAVE_HEIGHT,
+  WAVE_MS,
+  WAVE_WIDTH,
   waitProgress,
+  waveEyes,
+  wavePixels,
+  wavePose,
+  waveSize,
 } from "@dougbot/ui/gen-reveal";
+import { useViewability } from "@legendapp/list/react-native";
 import {
   AlphaType,
   Canvas,
@@ -48,7 +49,7 @@ import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withT
 import { scheduleOnRN } from "react-native-worklets";
 import { useLoop } from "@/agent/loop";
 import { Icon, IconButton, Text } from "@/ui";
-import { useLightMotion } from "@/ui/motion/light";
+import { useAppInFront, useLightMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { openNewMedia } from "../media-gen/nav";
 import { ModelLogo } from "../media-gen/parts";
@@ -85,7 +86,7 @@ const hidden = { accessibilityElementsHidden: true, importantForAccessibility: "
 /**
  * A generated picture or video in its frame, as the web's `GenCard` (docs/adr/doug-0011-media-generation.md, addendum
  * 2026-12-08): the picture on a dark ground, the model's logo and name, how it was made, the price, and "Usar na
- * Mídia". While it is made, the Doug in pixels with its square filling with lime over "GERANDO SUA IMAGEM…"; when it
+ * Mídia". While it is made, waves pass behind the pixel Doug over "GERANDO SUA IMAGEM…"; when it
  * arrives, four dither passes before the photo. Several of one reply are one card, swiped through, with "1 / 4" and
  * dots. All of it is light motion (doug-0147's addendum 2026-12-07): still pictures moved by transforms and opacity on
  * the UI thread, never a frame clock, and nothing moves with Reduce Motion.
@@ -99,7 +100,7 @@ export function GenCard({ slides, aspect }: { slides: GenSlide[]; aspect?: strin
   const width = genCardWidth(column, ratio);
   const height = Math.round(width / ratio);
   if (!first) return null;
-  const at = Math.min(index, slides.length - 1);
+  const at = Math.max(0, Math.min(index, slides.length - 1));
   const current = slides[at] ?? first;
   const many = slides.length > 1;
   const onSwipe = (e: NativeSyntheticEvent<NativeScrollEvent>) =>
@@ -116,11 +117,13 @@ export function GenCard({ slides, aspect }: { slides: GenSlide[]; aspect?: strin
             pagingEnabled
             scrollEnabled={many}
             showsHorizontalScrollIndicator={false}
+            onScroll={many ? onSwipe : undefined}
+            scrollEventThrottle={100}
             onMomentumScrollEnd={onSwipe}
           >
             {slides.map((s, i) => (
               <View key={s.key} style={{ width, height }}>
-                <SlideView slide={s} width={width} height={height} active={i === at} set={done} />
+                <SlideView slide={s} width={width} height={height} distance={Math.abs(i - at)} set={done} />
               </View>
             ))}
           </ScrollView>
@@ -138,7 +141,6 @@ export function GenCard({ slides, aspect }: { slides: GenSlide[]; aspect?: strin
               </View>
             </>
           ) : null}
-          {current.state === "waiting" ? <Bar since={current.since} expectedMs={current.expectedMs} /> : null}
         </View>
         {current.facts ? <Foot slides={slides} current={current} /> : null}
       </View>
@@ -214,13 +216,13 @@ function SlideView({
   slide,
   width,
   height,
-  active,
+  distance,
   set,
 }: {
   slide: GenSlide;
   width: number;
   height: number;
-  active: boolean;
+  distance: number;
   set: { id: string; version?: number }[];
 }) {
   const { t } = useTranslation();
@@ -242,8 +244,12 @@ function SlideView({
         </Text>
       </View>
     );
-  if (slide.state === "waiting" || !slide.artifactId)
-    return <Waiting kind={slide.kind} width={width} height={height} active={active} />;
+  if (slide.state === "waiting" || !slide.artifactId) {
+    // Keep a still Doug in the neighbouring slide so a slow swipe never reveals a blank card.
+    if (distance > 1) return null;
+    const props = { slide, width, height };
+    return distance === 0 ? <WaitingInView {...props} /> : <Waiting {...props} visible={false} />;
+  }
   const id = slide.artifactId;
   const open = () =>
     router.push({
@@ -338,181 +344,144 @@ function PressableFill({ onPress, label, children }: { onPress: () => void; labe
   );
 }
 
-type Rect = [number, number, number, number];
-
-/** The wait's still parts, recorded once per size: the halo, the Doug's square dim and lit, its head, its eyes, the words. */
-function waitRects(width: number, height: number, words: readonly PixelChar[] | null) {
-  // The scene shrinks with a small card, as on the web.
-  const scene = genSceneScale(width, height);
-  const halo: Rect[] = [];
-  // The halo as one frame of the web's (still here: it doesn't breathe on the phone).
-  paintWaiting(
-    (tone: GenTone, x, y, w, h) => {
-      if (tone === "halo") halo.push([x, y, w, h]);
-    },
-    { t: 0, width, height, unit: scene, words: null },
-  );
-  const place = dougPlace(width, height, scene);
-  const cellRect = ([i, j]: [number, number]): Rect => [i * place.cell, j * place.cell, place.cell, place.cell];
-  const lime = dougCells("l").map(cellRect);
-  const head = [...dougCells("h"), ...dougCells("e")].map(cellRect);
-  const eyes = dougCells("e").map(cellRect);
-  const shut = dougCells("e")
-    .filter(([, j]) => j === DOUG_SHUT_ROW)
-    .map(cellRect);
-  const px = GEN_SCENE.fontPx * scene;
-  const letters: Rect[] = [];
-  const x0 = words ? Math.round((width - pixelWordsWidth(words) * px) / 2) : 0;
-  const s = Math.max(1, px - 0.5);
-  words?.forEach((cells, k) => {
-    for (const [i, j] of cells) letters.push([x0 + (k * GEN_ADVANCE + i) * px, place.wordsY + j * px, s, s]);
-  });
-  // The three dots after the words, where the web counts them.
-  const dots: Rect[] = words
-    ? [0, 1, 2].map((d) => [x0 + ((words.length + d) * GEN_ADVANCE + 2) * px, place.wordsY + 6 * px, s, s])
-    : [];
-  return { halo, lime, head, eyes, shut, letters, dots, place };
+// The same small bitmap for both passes and every card, built only when a wait comes on screen.
+let sheet: SkImage | null | undefined;
+function waveImage() {
+  if (sheet === undefined) {
+    const info = {
+      width: WAVE_WIDTH,
+      height: WAVE_HEIGHT,
+      colorType: ColorType.RGBA_8888,
+      alphaType: AlphaType.Unpremul,
+    };
+    sheet = Skia.Image.MakeImage(info, Skia.Data.fromBytes(new Uint8Array(wavePixels().buffer)), WAVE_WIDTH * 4);
+  }
+  return sheet;
 }
 
-function picture(rects: Rect[], color: string, w: number, h: number) {
-  return createPicture(
-    (canvas) => {
-      const paint = Skia.Paint();
-      paint.setColor(Skia.Color(color));
-      for (const [x, y, rw, rh] of rects) canvas.drawRect(Skia.XYWHRect(x, y, rw, rh), paint);
-    },
-    { width: w, height: h },
-  );
-}
-
-/**
- * The wait: the still parts drawn once (halo, dim square, head, words), the lime rising over the square in a
- * clip moved from below, the eyes looking and blinking, the dots counting, each a light loop (`useLoop`).
- */
-function Waiting({
-  kind,
-  width,
-  height,
-  active,
-}: {
-  kind: "image" | "video";
-  width: number;
-  height: number;
-  active: boolean;
-}) {
-  const { t } = useTranslation();
-  const label = t(kind === "video" ? "mediaGen.makingVideo" : "mediaGen.makingImage");
-  const words = useMemo(() => pixelWords(label), [label]);
-  const r = useMemo(() => waitRects(width, height, words), [width, height, words]);
-  const size = r.place.size;
-  const pics = useMemo(
-    () => ({
-      still: createPicture(
-        (canvas) => {
-          const paint = Skia.Paint();
-          const fill = (rects: Rect[], color: string, dx = 0, dy = 0) => {
-            paint.setColor(Skia.Color(color));
-            for (const [x, y, rw, rh] of rects) canvas.drawRect(Skia.XYWHRect(x + dx, y + dy, rw, rh), paint);
-          };
-          fill(r.halo, GEN_TONES.halo);
-          fill(r.lime, GEN_TONES.limeDim, r.place.x, r.place.y);
-          fill(r.letters, GEN_TONES.words);
-        },
-        { width, height },
-      ),
-      lime: picture(r.lime, GEN_TONES.lime, size, size),
-      head: picture(r.head, GEN_TONES.head, size, size),
-      eyes: picture(r.eyes, GEN_TONES.eye, size, size),
-      shut: picture(r.shut, GEN_TONES.eye, size, size),
-    }),
-    [r, width, height, size],
-  );
-  const fill = useLoop(4200, active);
-  const eyes = useLoop(5600, active);
-  const dots = useLoop(1200, active);
-  const cell = r.place.cell;
-  // Still (Reduce Motion, off screen): the lime halfway, the eyes in the middle, the three dots.
-  const limeStyle = useAnimatedStyle(() => {
-    const f = fill.value === 0 ? 0.55 : Math.min(1, fill.value * 1.15);
-    return { transform: [{ translateY: size * (1 - f) }] };
-  });
-  const limeInner = useAnimatedStyle(() => {
-    const f = fill.value === 0 ? 0.55 : Math.min(1, fill.value * 1.15);
-    return { transform: [{ translateY: -size * (1 - f) }] };
-  });
-  const lookOf = (p: number) => {
-    "worklet";
-    const t = p * 5.6;
-    return { blink: t % 2.8 > 2.66, look: [0, -1, 0, 1][Math.floor(t / 1.4) % 4] ?? 0 };
+function waveStyle(phase: number, second: boolean, height: number) {
+  "worklet";
+  const { angle, offset, stretch, opacity } = wavePose(phase, second);
+  return {
+    opacity,
+    transform: [{ rotate: `${angle}deg` }, { translateY: height * offset }, { scaleY: stretch }],
   };
-  const openStyle = useAnimatedStyle(() => {
-    const e = lookOf(eyes.value);
-    return { opacity: e.blink ? 0 : 1, transform: [{ translateX: e.look * cell }] };
+}
+
+type WaitProps = { slide: GenSlide; width: number; height: number };
+
+/** Only the selected slide subscribes to the chat row. The same row visibility as the chat's stickers. */
+function WaitingInView(props: WaitProps) {
+  const [visible, setVisible] = useState(true);
+  useViewability(({ isViewable }) => setVisible(isViewable), "stickers");
+  return <Waiting {...props} visible={visible} />;
+}
+
+function Waiting({ slide, width, height, visible }: WaitProps & { visible: boolean }) {
+  const { t } = useTranslation();
+  const label = t(slide.kind === "video" ? "mediaGen.makingVideo" : "mediaGen.makingImage");
+  const phase = useLoop(WAVE_MS, visible);
+  const size = waveSize(width, height);
+  const first = useAnimatedStyle(() => waveStyle(phase.value, false, size.height));
+  const second = useAnimatedStyle(() => waveStyle(phase.value, true, size.height));
+  const words = useMemo(() => pixelWords(label), [label]);
+  const { still, eye, wordsY } = useMemo(() => {
+    const unit = genSceneScale(width, height);
+    const { eyes: eye, wordsY } = dougPlace(width, height, unit);
+    const still = createPicture(
+      (canvas) => {
+        const paint = Skia.Paint();
+        // Shade the centre behind the words once, with soft concentric ovals.
+        paint.setColor(Skia.Color("rgba(16,19,22,0.085)"));
+        for (let i = 0; i < 32; i++) {
+          const f = i / 32;
+          canvas.drawOval(Skia.XYWHRect((width * f) / 2, (height * f) / 2, width * (1 - f), height * (1 - f)), paint);
+        }
+        const colors = {
+          head: Skia.Color(GEN_TONES.head),
+          halo: Skia.Color(GEN_TONES.halo),
+          lime: Skia.Color(GEN_TONES.lime),
+          words: Skia.Color(GEN_TONES.words),
+        };
+        paintWaiting(
+          (tone, x, y, w, h) => {
+            paint.setColor(colors[tone]);
+            canvas.drawRect(Skia.XYWHRect(x, y, w, h), paint);
+          },
+          { width, height, unit, words },
+        );
+      },
+      { width, height },
+    );
+    return { still, eye, wordsY };
+  }, [width, height, words]);
+  const cell = eye.cell;
+  const gaze = useAnimatedStyle(() => {
+    const { x, open } = waveEyes(phase.value);
+    return { transform: [{ translateX: cell * x }, { scaleY: open }] };
   });
-  const shutStyle = useAnimatedStyle(() => {
-    const e = lookOf(eyes.value);
-    return { opacity: e.blink ? 1 : 0, transform: [{ translateX: e.look * cell }] };
-  });
-  // One dot, then two, then three; all three when still.
-  const secondDot = useAnimatedStyle(() => ({ opacity: dots.value === 0 || dots.value * 3 >= 1 ? 1 : 0 }));
-  const thirdDot = useAnimatedStyle(() => ({ opacity: dots.value === 0 || dots.value * 3 >= 2 ? 1 : 0 }));
-  const dotStyles = [null, secondDot, thirdDot];
-  const box = { position: "absolute" as const, left: r.place.x, top: r.place.y, width: size, height: size };
+  const image = visible ? waveImage() : null;
+  const box = {
+    ...size,
+    position: "absolute" as const,
+    left: (width - size.width) / 2,
+    top: (height - size.height) / 2,
+  };
   return (
-    <View style={{ width, height }} accessible accessibilityRole="progressbar" accessibilityLabel={label}>
+    <View
+      style={[styles.wait, { width, height }]}
+      accessible={visible}
+      accessibilityRole="progressbar"
+      accessibilityLabel={label}
+    >
       <View style={StyleSheet.absoluteFill} {...hidden}>
+        {image
+          ? [first, second].map((style, i) => (
+              <Animated.View key={i === 0 ? "rise" : "fall"} style={[box, style]}>
+                <Canvas style={size}>
+                  <SkiaImage image={image} x={0} y={0} width={size.width} height={size.height} fit="fill" />
+                </Canvas>
+              </Animated.View>
+            ))
+          : null}
         <Canvas style={{ width, height }}>
-          <Picture picture={pics.still} />
+          <Picture picture={still} />
         </Canvas>
-        <Animated.View style={[box, styles.clip, limeStyle]}>
-          <Animated.View style={limeInner}>
-            <Canvas style={{ width: size, height: size }}>
-              <Picture picture={pics.lime} />
-            </Canvas>
-          </Animated.View>
-        </Animated.View>
-        <View style={box}>
-          <Canvas style={{ width: size, height: size }}>
-            <Picture picture={pics.head} />
-          </Canvas>
-        </View>
-        <Animated.View style={[box, openStyle]}>
-          <Canvas style={{ width: size, height: size }}>
-            <Picture picture={pics.eyes} />
-          </Canvas>
-        </Animated.View>
-        <Animated.View style={[box, shutStyle]}>
-          <Canvas style={{ width: size, height: size }}>
-            <Picture picture={pics.shut} />
-          </Canvas>
-        </Animated.View>
-        {r.dots.map(([x, y, w, h], i) => (
-          <Animated.View
-            // biome-ignore lint/suspicious/noArrayIndexKey: three fixed dots
-            key={i}
-            style={[
-              { position: "absolute", left: x, top: y, width: w, height: h, backgroundColor: GEN_TONES.words },
-              dotStyles[i],
-            ]}
-          />
-        ))}
+        <Animated.View
+          style={[
+            styles.eyes,
+            {
+              left: eye.left,
+              top: eye.top,
+              width: 8 * cell,
+              height: 4 * cell,
+              borderLeftWidth: 2 * cell,
+              borderRightWidth: 2 * cell,
+            },
+            gaze,
+          ]}
+        />
+        {words ? null : (
+          <Text variant="caption" style={[styles.words, { top: wordsY }]}>
+            {label}
+          </Text>
+        )}
+        {visible && slide.state === "waiting" ? <Bar since={slide.since} expectedMs={slide.expectedMs} /> : null}
       </View>
-      {words ? null : (
-        <Text variant="caption" style={[styles.words, { top: r.place.wordsY }]} {...hidden}>
-          {label}
-        </Text>
-      )}
     </View>
   );
 }
 
-/** The thin bar on the picture's foot while it is made: it steps on twice a second, never full by itself. */
+/** The thin bar advances every two seconds while the app is in front. */
 function Bar({ since, expectedMs }: { since: number; expectedMs: number }) {
+  const active = useAppInFront();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 2000);
     return () => clearInterval(timer);
-  }, []);
+  }, [active]);
   const p = waitProgress(now - since, expectedMs);
   return (
     <View style={styles.bar} {...hidden}>
@@ -677,6 +646,8 @@ function Arrival({
 
 const styles = StyleSheet.create({
   wrap: { alignSelf: "stretch" },
+  wait: { overflow: "hidden", backgroundColor: "#101316" },
+  eyes: { position: "absolute", borderColor: "#fff" },
   card: { borderRadius: 16, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
   clip: { overflow: "hidden" },
   count: {

@@ -12,6 +12,7 @@ import {
   loginFailureLine,
   loginRead,
   loginReadPasses,
+  looksLikeSignInCode,
   otherThanHint,
 } from "@dougbot/client/lib/machines";
 import { GEMINI_ENTERPRISE_PROVIDER, planKeyFits, signInKey } from "@dougbot/client/lib/plans";
@@ -994,7 +995,7 @@ function AddAccountFlow({
                   false,
                   key.length > 0,
                 )}
-            {!busy && key && !isSignInCode(key, login.url) && (
+            {!busy && key && !looksLikeSignInCode(key, login.url) && (
               <SettingNote icon="alert">{t("agentPage.work.brain.add.notCode")}</SettingNote>
             )}
             {local && !busy && <span>{t("agentPage.work.brain.add.local", { computer })}</span>}

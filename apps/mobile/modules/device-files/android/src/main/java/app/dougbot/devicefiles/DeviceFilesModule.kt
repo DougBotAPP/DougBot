@@ -10,6 +10,10 @@ import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -35,6 +39,23 @@ class DeviceFilesModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("DeviceFiles")
+
+    AsyncFunction("printLines") { uri: String, promise: Promise ->
+      val source = Uri.parse(uri)
+      require(source.scheme == "file" || source.scheme == "content")
+      val image = InputImage.fromFilePath(context, source)
+      val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+      recognizer.process(image).addOnSuccessListener { result ->
+        promise.resolve(result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
+          val box = line.boundingBox ?: return@mapNotNull null
+          mapOf("text" to line.text, "left" to box.left.toDouble() / image.width,
+            "right" to box.right.toDouble() / image.width, "top" to box.top.toDouble() / image.height,
+            "bottom" to box.bottom.toDouble() / image.height)
+        })
+      }.addOnFailureListener { error ->
+        promise.reject("ERR_PRINT_LINES", "Could not read the image", error)
+      }.addOnCompleteListener { recognizer.close() }
+    }
 
     Function("canSave") { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q }
 
