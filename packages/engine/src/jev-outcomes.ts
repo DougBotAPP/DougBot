@@ -59,8 +59,13 @@ export function answerRowOf(type: string, answer: JudgeAnswer | undefined): Judg
   const row: JudgmentAnswerRow = { t: type };
   if (!answer) return row;
   let p: number | undefined;
-  if (type === "noul") p = answer.noul;
-  else if (type === "choice") {
+  if (type === "noul") {
+    if (answer.unread) {
+      row.u = 1;
+      return row;
+    }
+    p = answer.noul;
+  } else if (type === "choice") {
     if (answer.choice) row.c = answer.choice;
     p = (answer.choice ? answer.probabilities?.[answer.choice] : undefined) ?? answer.confidence;
   } else if (type === "score") {
@@ -115,8 +120,10 @@ export function withJudgmentLog(judge: Judge, db: Executor, as?: string): Judge 
       const started = performance.now();
       try {
         const answers = await judge.ask(request);
-        // An answer with no number in it (`unread`) is kept as a bad answer, not as a clean "no" (ADR 9004 addendum).
-        const unread = Object.values(answers).some((a) => a?.unread);
+        // Questions answered with no number are kept as `u`, never as a clean "no"; a judgment with nothing readable
+        // at all is a bad answer (ADR 9004 addendum 2026-12-17).
+        const all = Object.values(answers);
+        const unread = all.length > 0 && all.every((a) => a?.unread);
         record(request, started, unread ? "bad_answer" : null, answers);
         return answers;
       } catch (error) {

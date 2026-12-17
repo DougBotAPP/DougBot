@@ -6,6 +6,8 @@ import {
   createJevJudge,
   createJevKey,
   createLlmJudge,
+  type Judge,
+  jevReport,
   platformCapJudge,
   setOrgLimits,
   setRonda,
@@ -51,6 +53,7 @@ test("Jev rate-limited (429), wired as the server wires it: judge down, never re
     createJevJudge({ key, gateway: f.gateway, fetch: jevFetch }),
     noSmallModel(),
     (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).usable()),
+    (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).there()),
   );
   const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
   await said("bom dia, pessoal!");
@@ -113,4 +116,81 @@ test("an unreadable answer is kept in jev_judgments as bad_answer, not as a clea
   const rows = (await f.db.select().from(schema.jevJudgments)).filter((r) => r.kind === "ronda_worth");
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ error: "bad_answer" });
+});
+
+/** Jev on an installation key whose every answer is `status`, wired as the server wires it, with no small model. */
+async function jevAnswering(status: number) {
+  let calls = 0;
+  const jevFetch = (async () => {
+    calls++;
+    return new Response(JSON.stringify({ detail: "no" }), { status });
+  }) as unknown as typeof fetch;
+  const key = createJevKey({
+    db: f.db,
+    keyWrapper: f.keyWrapper,
+    keyWrappers: [f.keyWrapper],
+    envKey: "ts_test_key_1",
+    fetch: jevFetch,
+  });
+  await key.ready();
+  f.context.judge = withJudgeFallback(
+    createJevJudge({ key, gateway: f.gateway, fetch: jevFetch }),
+    noSmallModel(),
+    (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).usable()),
+    (orgId) => (orgId === undefined ? key.usable() : key.forOrg(orgId).there()),
+  );
+  return () => calls;
+}
+
+test("Jev paused after a rate limit: the next slot in the pause is judge down too, not no judge", async () => {
+  f = await setup();
+  const calls = await jevAnswering(429);
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  await said("o checkout do site caiu de novo, alguém olha?");
+  const a = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
+  const b = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
+  expect(calls()).toBe(1);
+  expect([a.code, b.code]).toEqual(["ronda_judge_down", "ronda_judge_down"]);
+  expect(await runs()).toHaveLength(0);
+});
+
+test("a refused Jev key is no judge until someone fixes it: the slot that found out is quiet, the next one runs", async () => {
+  f = await setup();
+  await jevAnswering(401);
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  await said("o checkout do site caiu de novo, alguém olha?");
+  const a = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
+  expect(a.code).toBe("ronda_judge_down");
+  const b = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
+  expect(b.code).not.toBe("ronda_judge_down");
+  expect(await runs()).toHaveLength(1);
+});
+
+test("one unreadable question keeps the judgment's other answers on record, marked, never as a no", async () => {
+  f = await setup();
+  const judge: Judge = {
+    name: "jev",
+    async ask() {
+      return { g0: { noul: 0.92 }, g1: { noul: 0.04 }, g2: { noul: 0, unread: true } };
+    },
+  };
+  const noul = { type: "noul" as const, instructions: "x", criteria: { true: "y", false: "n" } };
+  await withJudgmentLog(judge, f.db).ask({
+    orgId: f.org.id,
+    kind: "tool_groups",
+    calibrated: true,
+    keys: { g0: "browser", g1: "kanban", g2: "mail" },
+    state: {},
+    questions: { g0: noul, g1: noul, g2: noul },
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  const [row] = await f.db.select().from(schema.jevJudgments);
+  expect(row).toMatchObject({
+    kind: "tool_groups",
+    error: null,
+    answers: { g0: { p: 0.92, k: "browser" }, g1: { p: 0.04, k: "kanban" }, g2: { t: "noul", u: 1, k: "mail" } },
+  });
+  expect(row?.answers.g2).not.toHaveProperty("p");
+  const report = await jevReport(f.db, { since: new Date(Date.now() - 60_000), until: new Date(Date.now() + 60_000) });
+  expect(report.judgments.find((j) => j.kind === "tool_groups")?.failed ?? {}).toEqual({});
 });

@@ -335,6 +335,11 @@ export function withJudgeFallback(
   primary: Judge,
   fallback: Judge,
   primaryOn: (orgId?: string) => boolean = () => true,
+  /**
+   * Whether `primary` is set up for the workspace even while paused (`JevOrgSource.there`): its failure, or its pause
+   * after one, is a failed judge, not an absent one (`judgeWasTried`). `primaryOn` by default.
+   */
+  primaryThere: (orgId?: string) => boolean = primaryOn,
 ): Judge {
   return {
     get name() {
@@ -344,8 +349,8 @@ export function withJudgeFallback(
       return primaryOn(orgId) ? judgeNameFor(primary, orgId) : judgeNameFor(fallback, orgId);
     },
     async ask(request) {
-      // Read before asking: a failure (a 429, a refused key, an empty wallet) turns the key off on its way out.
-      const there = primaryOn(request.orgId);
+      // Read before asking: a failure (a 429, an outage) pauses the key on its way out.
+      const there = primaryThere(request.orgId);
       try {
         return await primary.ask(request);
       } catch (error) {
@@ -354,8 +359,8 @@ export function withJudgeFallback(
           return await fallback.ask(request);
         } catch (late) {
           // Jev was there for this workspace and failed: the fallback's own error ("no small model") must not read as
-          // a workspace with no judge at all (`judgeWasTried`). Jev turned away by policy (off, the platform's cap)
-          // was never asked: that stays "no judge".
+          // a workspace with no judge at all (`judgeWasTried`); nor does Jev's pause after a failure (`JevOffError`
+          // while it is there). Past the platform's cap Jev is turned away by policy: that stays "no judge".
           if (there && !refusedByPolicy(error) && late && typeof late === "object" && Object.isExtensible(late)) {
             Object.assign(late, { judgeTried: true });
           }
@@ -366,10 +371,8 @@ export function withJudgeFallback(
   };
 }
 
-/** Jev not asked at all: off for the workspace (`JevOffError`), or past the platform's AI cap (`platformCapJudge`). */
-const refusedByPolicy = (error: unknown) =>
-  (error as { name?: unknown } | null)?.name === "JevOffError" ||
-  (error instanceof Error && error.message === "platform_cap");
+/** Jev turned away by policy: past the platform's AI cap for the month (`platformCapJudge`). */
+const refusedByPolicy = (error: unknown) => error instanceof Error && error.message === "platform_cap";
 
 /** Whether a judge error came after a judge that was there was asked and failed (`withJudgeFallback`). */
 export const judgeWasTried = (error: unknown) => (error as { judgeTried?: unknown } | null)?.judgeTried === true;

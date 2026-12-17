@@ -132,6 +132,12 @@ export interface JevOrgSource {
   usable(): boolean;
   /** The way a call goes now; null when none (no key, the wallet empty, off or unserved, or skipped for now). */
   way(): Promise<JevWay | null>;
+  /**
+   * Whether Jev is set up for this workspace, paused for an outage or a rate limit or not: false only for what lasts
+   * until someone acts (no key, a key refused or out of credit, the wallet empty or not serving Jev). A judge that
+   * fails while this holds failed; without it there is no judge (ADR 9004 addendum 2026-12-17).
+   */
+  there(): boolean;
 }
 
 /** A fixed key (evals, tests), or the installation's. */
@@ -594,6 +600,10 @@ export function createJevKey(deps: {
       }
       if (!wallet || walletSkipped(orgId) || (await walletReady(orgId)) !== "ready") return null;
       return wallet.mode === "relay" ? relayWay(orgId) : null;
+    },
+    there() {
+      if (current() !== null) return state !== "invalid" && state !== "no_credit";
+      return Boolean(wallet) && memoOf(orgId).ready === "ready";
     },
   });
 

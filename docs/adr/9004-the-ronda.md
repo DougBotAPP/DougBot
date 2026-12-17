@@ -89,8 +89,12 @@ changes. The operator sees it as that code on the routine's runs and as the fail
 `ronda_quiet`. An absent judge keeps §3's rule and the run starts: none given, or the workspace has no model to judge
 with (`off`, `no_model`), since otherwise a workspace without a small model would never have a ronda; but when Jev was
 there for the workspace and failed, the small model's "no model" behind it is a failed judge (`judgeWasTried`, set by
-`withJudgeFallback`, which reads whether Jev was there before asking it, since a 429 or a refused key turns the key off
-on the way out). Jev turned away by policy (off, or past the platform's AI cap) was never asked, so that stays no judge.
-An unreadable answer is kept in `jev_judgments` as `bad_answer`, not as a clean "no". A new ronda with no slot that spent a window yet starts from the first judge-down slot's `since`,
+`withJudgeFallback`, which reads `JevOrgSource.there` before asking). Jev is "there" while it is set up for the
+workspace, paused after an outage or a rate limit included; it isn't when nothing would answer until someone acts: no
+key, a key refused or out of credit, the wallet empty or not serving Jev. So a pause after a failure keeps the ronda
+quiet, while a key that stays refused doesn't mute it for good (only the slot that found out is quiet). Past the
+platform's AI cap Jev is turned away by policy, never asked: that stays no judge. A question answered with no number
+is kept in `jev_judgments` as `u` (no `p`, so tuning never reads it as 0) beside the judgment's other answers; a
+judgment with nothing readable at all is a `bad_answer`. A new ronda with no slot that spent a window yet starts from the first judge-down slot's `since`,
 not a sliding day, so what it promised to read again stays in (still floored at a week by `rondaChanges`). A
 person's "Fazer uma ronda agora" still skips the judge.
