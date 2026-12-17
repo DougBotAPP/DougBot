@@ -14,27 +14,89 @@ export const MAX_OPEN_TABS = 12;
 
 const isEpoch = (from: string) => new Date(from).getTime() === 0;
 
-/**
- * The stable key of the tab a session belongs to: its chain's root, `first` for the conversation's first session (a
- * session that carries a stretch from the beginning went on with it). A root no longer listed is named by the id the
- * chain points at.
- */
-export function sessionRootKey(
-  session: Pick<ConversationSession, "id" | "continuesId" | "spans">,
-  allSessions: readonly Pick<ConversationSession, "id" | "continuesId" | "spans">[],
-): string {
-  const byId = new Map(allSessions.flatMap((s) => (s.id ? [[s.id, s] as const] : [])));
+type SessionKeyNode = Pick<ConversationSession, "id" | "continuesId" | "spans"> & {
+  startedAt?: string;
+  pending?: boolean;
+};
+
+interface SessionGraph {
+  byId: Map<string, SessionKeyNode>;
+  primaryChild: Map<string, SessionKeyNode>;
+}
+
+const timeOf = (at: string | undefined) => {
+  if (!at) return Number.POSITIVE_INFINITY;
+  const ms = Date.parse(at);
+  return Number.isFinite(ms) ? ms : Number.POSITIVE_INFINITY;
+};
+
+const isEarlierNode = (a: SessionKeyNode, b: SessionKeyNode) => {
+  const ta = timeOf(a.startedAt);
+  const tb = timeOf(b.startedAt);
+  if (ta !== tb) return ta < tb;
+  return (a.id ?? "").localeCompare(b.id ?? "") < 0;
+};
+
+function directParentKey(node: SessionKeyNode, byId: ReadonlyMap<string, SessionKeyNode>): string | null {
+  if (node.id === null) return null;
+  if (node.continuesId) {
+    if (byId.has(node.continuesId)) return node.continuesId;
+    // Parent rolled past the list's end: a stretch from the beginning still ties the chain back to `first`.
+    return node.spans.some((span) => isEpoch(span.from)) ? FIRST_SESSION_KEY : node.continuesId;
+  }
+  return node.spans.some((span) => isEpoch(span.from)) ? FIRST_SESSION_KEY : null;
+}
+
+function buildSessionGraph(allSessions: readonly SessionKeyNode[], extra?: SessionKeyNode): SessionGraph {
+  const byId = new Map<string, SessionKeyNode>();
+  for (const s of allSessions) if (s.id) byId.set(s.id, s);
+  if (extra?.id && !byId.has(extra.id)) byId.set(extra.id, extra);
+
+  // When a session is reopened more than once (forked), the earliest non-pending continuation keeps its parent's
+  // tab key and every sibling fork starts its own stable branch key so independent continuations never collide.
+  const primaryChild = new Map<string, SessionKeyNode>();
+  const register = (s: SessionKeyNode) => {
+    if (s.id === null || s.pending) return;
+    const parentKey = directParentKey(s, byId);
+    if (!parentKey) return;
+    const kept = primaryChild.get(parentKey);
+    if (!kept || isEarlierNode(s, kept)) primaryChild.set(parentKey, s);
+  };
+  for (const s of allSessions) register(s);
+  if (extra && (!extra.id || !allSessions.some((s) => s.id === extra.id))) register(extra);
+
+  return { byId, primaryChild };
+}
+
+function rootKeyInGraph(session: SessionKeyNode, graph: SessionGraph): string {
   const visited = new Set<string>();
   let node = session;
   for (;;) {
-    if (node.id === null || node.spans.some((span) => isEpoch(span.from))) return FIRST_SESSION_KEY;
+    if (node.id === null) return FIRST_SESSION_KEY;
     if (visited.has(node.id)) return node.id;
     visited.add(node.id);
-    if (!node.continuesId) return node.id;
-    const parent = byId.get(node.continuesId);
-    if (!parent) return node.continuesId;
+    const parentKey = directParentKey(node, graph.byId);
+    if (!parentKey) return node.id;
+    // A pending local preview continues its target without splitting real siblings into a new branch.
+    if (!node.pending) {
+      const primary = graph.primaryChild.get(parentKey);
+      if (primary && primary.id !== node.id) return node.id;
+    }
+    if (parentKey === FIRST_SESSION_KEY) return FIRST_SESSION_KEY;
+    const parent = graph.byId.get(parentKey);
+    if (!parent) return parentKey;
     node = parent;
   }
+}
+
+/**
+ * The stable key of the tab a session belongs to: its branch's root, `first` for the primary chain of the
+ * conversation's first session. When an earlier session (including `first`) is reopened into independent branches,
+ * the earliest continuation keeps the parent's key and each sibling branch keeps its fork session's id. A root no
+ * longer listed is named by the id the chain points at.
+ */
+export function sessionRootKey(session: SessionKeyNode, allSessions: readonly SessionKeyNode[]): string {
+  return rootKeyInGraph(session, buildSessionGraph(allSessions, session));
 }
 
 export interface SessionTab {
@@ -79,15 +141,16 @@ export function resolveSessionTabs({
       openKeys: [FIRST_SESSION_KEY],
       currentRoot: FIRST_SESSION_KEY,
     };
+  const graph = buildSessionGraph(sessions);
   const latestByRoot = new Map<string, ConversationSession>();
   for (const head of latestOfChains(sessions)) {
-    const key = sessionRootKey(head, sessions);
+    const key = rootKeyInGraph(head, graph);
     const kept = latestByRoot.get(key);
-    // Two heads of one chain (an older session reopened twice): the current one, else the newest.
+    // Distinct branches have distinct keys; only a pending local preview and its server session can share one.
     if (!kept || (!kept.current && (head.current || head.startedAt > kept.startedAt))) latestByRoot.set(key, head);
   }
   const current = sessions.find((s) => s.current) ?? null;
-  const currentRoot = current ? sessionRootKey(current, sessions) : ([...latestByRoot.keys()][0] ?? FIRST_SESSION_KEY);
+  const currentRoot = current ? rootKeyInGraph(current, graph) : ([...latestByRoot.keys()][0] ?? FIRST_SESSION_KEY);
 
   const seen = new Set<string>();
   let openKeys = (storedKeys ?? [currentRoot]).filter((key) => {
@@ -144,9 +207,10 @@ export function closeSessionTab(
 
 /** The tab's latest session in a list: the current one when it is the tab in front, else the newest of its heads. */
 export function latestOfTab(sessions: readonly ConversationSession[], rootKey: string): ConversationSession | null {
+  const graph = buildSessionGraph(sessions);
   let best: ConversationSession | null = null;
   for (const head of latestOfChains(sessions)) {
-    if (sessionRootKey(head, sessions) !== rootKey) continue;
+    if (rootKeyInGraph(head, graph) !== rootKey) continue;
     if (!best || (!best.current && (head.current || head.startedAt > best.startedAt))) best = head;
   }
   return best;

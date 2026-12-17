@@ -122,23 +122,55 @@ async function rowsOf(db: Executor, orgId: string, channelId: string): Promise<R
     .orderBy(asc(conversationSessions.startedAt));
 }
 
+const isEpochSpan = (span: SessionSpan) => new Date(span.from).getTime() === 0;
+
+function directParentOfRow(
+  row: Pick<Row, "id" | "continuesId" | "spans">,
+  byId: ReadonlyMap<string, Row>,
+): string | null {
+  if (row.continuesId) {
+    if (byId.has(row.continuesId)) return row.continuesId;
+    return row.spans.some(isEpochSpan) ? FIRST_TAB : row.continuesId;
+  }
+  return row.spans.some(isEpochSpan) ? FIRST_TAB : null;
+}
+
 /**
- * The tab a session belongs to (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10): its chain's root,
- * `first` for the conversation's first session (a session that carries a stretch from the beginning went on with it).
+ * The tab a session belongs to (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10): its branch's root,
+ * `first` for the primary continuation of the conversation's first session. Independent forks from the same parent
+ * keep distinct branch keys: the earliest continuation keeps its parent's key and sibling forks keep their own id.
  * The apps key their tabs the same way (`sessionRootKey`, packages/client/src/lib/session-tabs.ts).
  */
-function tabOf(row: Pick<Row, "id" | "continuesId" | "spans">, byId: ReadonlyMap<string, Row>): string {
-  const seen = new Set<string>();
-  let node = row;
-  for (;;) {
-    if (node.spans.some((span) => new Date(span.from).getTime() === 0)) return FIRST_TAB;
-    if (seen.has(node.id)) return node.id;
-    seen.add(node.id);
-    if (!node.continuesId) return node.id;
-    const parent = byId.get(node.continuesId);
-    if (!parent) return node.continuesId;
-    node = parent;
+function tabResolver(rows: readonly Row[]) {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const primaryChild = new Map<string, Row>();
+  for (const r of rows) {
+    const parentKey = directParentOfRow(r, byId);
+    if (!parentKey) continue;
+    const kept = primaryChild.get(parentKey);
+    if (
+      !kept ||
+      r.startedAt.getTime() < kept.startedAt.getTime() ||
+      (r.startedAt.getTime() === kept.startedAt.getTime() && r.id.localeCompare(kept.id) < 0)
+    )
+      primaryChild.set(parentKey, r);
   }
+  return (row: Pick<Row, "id" | "continuesId" | "spans">): string => {
+    const seen = new Set<string>();
+    let node = row;
+    for (;;) {
+      if (seen.has(node.id)) return node.id;
+      seen.add(node.id);
+      const parentKey = directParentOfRow(node, byId);
+      if (!parentKey) return node.id;
+      const primary = primaryChild.get(parentKey);
+      if (primary && primary.id !== node.id) return node.id;
+      if (parentKey === FIRST_TAB) return FIRST_TAB;
+      const parent = byId.get(parentKey);
+      if (!parent) return parentKey;
+      node = parent;
+    }
+  };
 }
 
 /** The names people gave the conversation's tabs, by tab. */
@@ -465,7 +497,7 @@ export async function currentSessionTitle(db: Database, orgId: string, channelId
   const rows = await rowsOf(db, orgId, channelId);
   const row = rows.at(-1);
   if (!row) return (await stretchFacts(db, orgId, channelId, null, null)).title;
-  const named = (await tabNamesOf(db, orgId, channelId)).get(tabOf(row, new Map(rows.map((r) => [r.id, r]))));
+  const named = (await tabNamesOf(db, orgId, channelId)).get(tabResolver(rows)(row));
   if (named) return named;
   const own = await stretchFacts(db, orgId, channelId, row.startedAt, null, { own: row.heldRunIds, late: [] });
   if (own.title || row.spans.length === 0) return own.title;
@@ -488,7 +520,7 @@ export async function listSessions(
   const only = options.only;
   const wanted = (id: string | null) => !only || only.id === id;
   const starterIds = [...new Set(rows.flatMap((r) => (r.startedBy && wanted(r.id) ? [r.startedBy] : [])))];
-  const byId = new Map(rows.map((r) => [r.id, r]));
+  const tabOf = tabResolver(rows);
   const [summaries, starters, names] = await Promise.all([
     db
       .select()
@@ -558,7 +590,7 @@ export async function listSessions(
       endedAt: next ? next.startedAt.toISOString() : null,
       current: !next,
       title: facts.title,
-      name: names.get(tabOf(row, byId)) ?? null,
+      name: names.get(tabOf(row)) ?? null,
       messages: facts.messages,
       ownMessages: facts.ownMessages,
       spans: row.spans,
@@ -694,7 +726,7 @@ export async function renameSession(
   const row = sessionId === null ? null : rows.find((r) => r.id === sessionId);
   // The first session is listed only once a boundary closed it.
   if (sessionId === null ? rows.length === 0 : !row) throw new NotFoundError("Session not found");
-  const tab = row ? tabOf(row, new Map(rows.map((r) => [r.id, r]))) : FIRST_TAB;
+  const tab = row ? tabResolver(rows)(row) : FIRST_TAB;
   const where = and(
     eq(conversationSessionNames.orgId, orgId),
     eq(conversationSessionNames.channelId, channelId),

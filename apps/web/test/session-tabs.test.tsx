@@ -664,6 +664,127 @@ describe("switching tabs at the speed of a click (addendum 2026-12-11)", () => {
   });
 });
 
+describe("competing continuations of the first session", () => {
+  test("both continuations remain accessible and switching preserves each branch's head", async () => {
+    const t = (m: number) => new Date(Date.UTC(2026, 11, 9, 10, m)).toISOString();
+    const branched: ConversationSession[] = [
+      // Continuation B: reopened directly from `first` (1 interval, without A's request), currently active.
+      {
+        id: "b1",
+        startedAt: t(50),
+        endedAt: null,
+        current: true,
+        title: "Conversa inicial",
+        messages: 0,
+        spans: [{ from: EPOCH, until: t(10) }],
+        heldRunIds: [],
+        continuesId: null,
+      },
+      // Continuation A: 4 intervals including the identifiable request, inactive.
+      {
+        id: "a4",
+        startedAt: t(40),
+        endedAt: t(50),
+        current: false,
+        title: "Pedido da continuação A",
+        messages: 1,
+        spans: [
+          { from: EPOCH, until: t(10) },
+          { from: t(15), until: t(20) },
+          { from: t(25), until: t(30) },
+          { from: t(35), until: t(38) },
+        ],
+        heldRunIds: [],
+        continuesId: "a3",
+      },
+      {
+        id: "a3",
+        startedAt: t(35),
+        endedAt: t(38),
+        current: false,
+        title: "Pedido da continuação A",
+        messages: 1,
+        spans: [
+          { from: EPOCH, until: t(10) },
+          { from: t(15), until: t(20) },
+          { from: t(25), until: t(30) },
+        ],
+        heldRunIds: [],
+        continuesId: "a2",
+      },
+      {
+        id: "a2",
+        startedAt: t(25),
+        endedAt: t(30),
+        current: false,
+        title: "Pedido da continuação A",
+        messages: 1,
+        spans: [
+          { from: EPOCH, until: t(10) },
+          { from: t(15), until: t(20) },
+        ],
+        heldRunIds: [],
+        continuesId: "a1",
+      },
+      {
+        id: "a1",
+        startedAt: t(15),
+        endedAt: t(20),
+        current: false,
+        title: "Pedido da continuação A",
+        messages: 1,
+        spans: [{ from: EPOCH, until: t(10) }],
+        heldRunIds: [],
+        continuesId: null,
+      },
+      {
+        id: "other",
+        startedAt: t(10),
+        endedAt: t(15),
+        current: false,
+        title: "Outra aba",
+        messages: 1,
+        spans: [],
+        heldRunIds: [],
+        continuesId: null,
+      },
+      {
+        id: null,
+        startedAt: t(0),
+        endedAt: t(10),
+        current: false,
+        title: "Conversa inicial",
+        messages: 3,
+        spans: [],
+        heldRunIds: [],
+        continuesId: null,
+      },
+    ];
+    const { server } = await open(ADA_ID, branched);
+    // Continuation B is active as its own tab; Continuation A is accessible in "Outras sessões".
+    expect(names()).toEqual(["Conversa inicial"]);
+    expect(active()).toBe("Conversa inicial");
+
+    const menu = within(document.querySelector(".lab-head") as HTMLElement).getByRole("button", {
+      name: "Outras sessões",
+    });
+    await act(async () => fireEvent.pointerDown(menu, { button: 0, ctrlKey: false }));
+    await settle(6);
+    const itemA = await screen().findByRole("menuitem", { name: /Pedido da continuação A/ });
+    await press(itemA);
+    // Opening Continuation A reopens `a4` (never `b1` or `first`) and shows both branches side by side.
+    expect(server.calls.reopen).toEqual(["a4"]);
+    expect(names()).toEqual(["Conversa inicial", "Pedido da continuação A"]);
+    expect(active()).toBe("Pedido da continuação A");
+
+    // Switching back to Continuation B reopens `b1` while keeping Continuation A open and intact.
+    await press(tabs()[0] as HTMLElement);
+    expect(server.calls.reopen).toEqual(["a4", "b1"]);
+    expect(names()).toEqual(["Conversa inicial", "Pedido da continuação A"]);
+    expect(active()).toBe("Conversa inicial");
+  });
+});
+
 /** Six distinct sessions with messages so all can stay open at once and overflow a narrow strip. */
 function seedManySessions(): ConversationSession[] {
   const base = Date.parse("2026-12-09T09:00:00.000Z");
