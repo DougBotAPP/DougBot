@@ -115,7 +115,9 @@ export function withJudgmentLog(judge: Judge, db: Executor, as?: string): Judge 
       const started = performance.now();
       try {
         const answers = await judge.ask(request);
-        record(request, started, null, answers);
+        // An answer with no number in it (`unread`) is kept as a bad answer, not as a clean "no" (ADR 9004 addendum).
+        const unread = Object.values(answers).some((a) => a?.unread);
+        record(request, started, unread ? "bad_answer" : null, answers);
         return answers;
       } catch (error) {
         record(request, started, judgmentErrorOf(error), {});

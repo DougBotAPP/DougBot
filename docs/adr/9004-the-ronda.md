@@ -89,6 +89,8 @@ changes. The operator sees it as that code on the routine's runs and as the fail
 `ronda_quiet`. An absent judge keeps §3's rule and the run starts: none given, or the workspace has no model to judge
 with (`off`, `no_model`), since otherwise a workspace without a small model would never have a ronda; but when Jev was
 there for the workspace and failed, the small model's "no model" behind it is a failed judge (`judgeWasTried`, set by
-`withJudgeFallback`). A new ronda with no slot that spent a window yet starts from the first judge-down slot's `since`,
+`withJudgeFallback`, which reads whether Jev was there before asking it, since a 429 or a refused key turns the key off
+on the way out). Jev turned away by policy (off, or past the platform's AI cap) was never asked, so that stays no judge.
+An unreadable answer is kept in `jev_judgments` as `bad_answer`, not as a clean "no". A new ronda with no slot that spent a window yet starts from the first judge-down slot's `since`,
 not a sliding day, so what it promised to read again stays in (still floored at a week by `rondaChanges`). A
 person's "Fazer uma ronda agora" still skips the judge.
