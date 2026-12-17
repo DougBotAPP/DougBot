@@ -319,7 +319,7 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
             subject,
             text,
             html: textHtml(text),
-            idempotencyKey: `agent-mail:${id}`,
+            idempotencyKey: mail.idempotencyKey ?? `agent-mail:${id}`,
             ...(headers && Object.keys(headers).length ? { headers } : {}),
             ...(attachments?.length ? { attachments } : {}),
           });

@@ -12,6 +12,7 @@ import { type ArtifactDeps, createFileArtifact, fileForModel, fileReach } from "
 import { recordAudit } from "../audit";
 import { fedByRoutine, runAuthorityById } from "../authority";
 import { mailboxConnector } from "../connector-usage";
+import { sha256 } from "../crypto";
 import { DRIVE_FILE_INPUT, driveFileFor } from "../drive-file";
 import { cutText } from "../format";
 import { recordOperatorEvent } from "../operator-events";
@@ -278,6 +279,18 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
     const m = await withMailbox(db, account, (p) => p.read(id));
     remember(account.id, m);
     return m;
+  }
+
+  /**
+   * One send's idempotency key: the run, the mailbox and the exact message (verb, From, recipients, subject, text, the
+   * message it answers, its files). A timeout says "temporary; you may retry later", and the model's retry is a new
+   * tool call with the same message: with the same key, a sender that takes one (MillionSend, DougBot's mail relay)
+   * sends it once even when the first try went out and only its answer was lost.
+   */
+  function sendKey(runId: string, accountId: string, verb: string, input: Record<string, unknown>, p: Planned) {
+    const files = Array.isArray(input.attachments) ? input.attachments.map(String) : [];
+    const what = [runId, accountId, verb, p.from, p.to, p.cc, p.bcc, p.subject, p.body, str(input.message_id), files];
+    return `agent-mail:${sha256(JSON.stringify(what))}`;
   }
 
   /** A mailbox failure as the model sees it; refused credentials mark the account for reconnecting. */
@@ -698,6 +711,10 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
             ...(verb === "reply" ? { inReplyTo: str(input.message_id) } : {}),
             ...(verb === "forward" ? { forwardOf: str(input.message_id) } : {}),
             ...(attached.length > 0 ? { attachments: attached } : {}),
+            // Only an agent's own mailbox sends with a key (MillionSend, the mail relay); IMAP and Gmail take none.
+            ...(ctx.runId && account.via === "agentmail"
+              ? { idempotencyKey: sendKey(ctx.runId, account.id, verb, input, p) }
+              : {}),
           };
           const sendId = Bun.randomUUIDv7();
           const protect = verb === "reply" && ctx.runId;
