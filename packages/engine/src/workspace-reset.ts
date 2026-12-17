@@ -159,6 +159,8 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats", "instance_app_slu
  * `MESSAGE_BATCH` at a time and then whatever came meanwhile.
  */
 export const RESET_ERASES = [
+  // What the notice gatekeeper decided (docs/adr/doug-0204-notice-gatekeeper.md): it spoke of what the reset erases.
+  "unasked_notices",
   // Another workspace's computers brought in (docs/adr/doug-0160-cross-machine-agent-channels.md): the owner brings them again.
   "account_machine_links",
   "integration_app_channels",

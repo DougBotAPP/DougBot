@@ -15375,6 +15375,18 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .settings-row--acts > .settings-row__end > .ac-select__trigger {
   flex: 0 1 auto;
 }
+/* A time of day in that group (Não incomodar's start and end, doug-0204): an in-row control, as wide as "00:00". */
+.settings-row--acts > .settings-row__end > .ac-time {
+  width: calc(5ch + 2 * var(--control-px-sm) + 2px);
+  height: var(--control-h-sm);
+  padding: 0 var(--control-px-sm);
+  border-radius: var(--control-r-sm);
+  font-size: var(--control-fs-sm);
+}
+/* The words between them sit on the controls' middle. */
+.settings-row--acts > .settings-row__end > .muted {
+  align-self: center;
+}
 .settings-row__lead {
   display: flex;
   align-items: center;

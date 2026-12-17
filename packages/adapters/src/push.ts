@@ -32,7 +32,16 @@ export interface PushMessage {
    * whose tokens are the APNs sandbox's (ADR 0178). No topic: the sender's first app.
    */
   apns?: { topic?: string; sandbox?: boolean };
+  /**
+   * How long the provider may keep it for a phone that is away, in seconds (docs/adr/doug-0204-notice-gatekeeper.md):
+   * never past the person's next quiet hours nor past the notice's own validity. 0: now or never. Absent: a day.
+   */
+  ttlSeconds?: number;
 }
+
+/** A message's time to live at the provider: its own, else `fallback`, whole seconds and never below 0. */
+export const pushTtlOf = (m: Pick<PushMessage, "ttlSeconds">, fallback: number) =>
+  m.ttlSeconds === undefined || !Number.isFinite(m.ttlSeconds) ? fallback : Math.max(0, Math.floor(m.ttlSeconds));
 
 /** One button a push brings: its id (what a press answers with) and its words. */
 export interface PushAction {

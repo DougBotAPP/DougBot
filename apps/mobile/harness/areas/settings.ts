@@ -119,6 +119,8 @@ export const SETTINGS_FIXTURES: Fixture[] = [
     categories: ["waiting", "replies", "mentions", "threads", "tasks", "routines", "computers", "reactions"].map(
       (id) => ({ id, on: id !== "reactions" }),
     ),
+    // "Não incomodar" and "Avisos por dia" (docs/adr/doug-0204-notice-gatekeeper.md), as a new person has them.
+    gate: { quietStart: "22:00", quietEnd: "08:00", perDay: 1 },
   }),
   get("/overview", {
     name: "Estúdio Farol",

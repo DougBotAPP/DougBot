@@ -407,6 +407,7 @@ import type {
   MySuggestion,
   NewAgentSetup,
   NoticeCategory,
+  NoticeGate,
   NoticePrefs,
   NotificationCount,
   NotificationFilter,
@@ -3022,6 +3023,8 @@ export interface ApiClient {
     /** What reaches my devices as a notification in this workspace (ADR 0071 §8). */
     prefs(orgId: string): Promise<NoticePrefs>;
     setPref(orgId: string, category: NoticeCategory, on: boolean): Promise<NoticePrefs>;
+    /** "Não incomodar" and "Avisos por dia": what isn't given stays (doug-0204). */
+    setGate(orgId: string, gate: Partial<NoticeGate>): Promise<NoticePrefs>;
     /** "Pedir a um admin": an inbox row for whoever may do it (`admin_ask`); how many it reached. */
     askAdmins(orgId: string, ask: AdminAsk): Promise<{ sent: number }>;
   };

@@ -165,6 +165,13 @@ export const organizationMembers = pgTable(
      */
     noticePrefs: jsonb().$type<Record<string, boolean>>().notNull().default({}),
     /**
+     * The gatekeeper's choices and what it learned for this person (docs/adr/doug-0204-notice-gatekeeper.md): quiet
+     * hours (`quietStart`/`quietEnd`, minutes past midnight), interruptions a day (`perDay`), categories sent to the
+     * summary (`less`) and the one question about a category (`ask`). Read only through `gatePrefsOf`. Made by
+     * `EXTRA_COLUMNS`.
+     */
+    noticeGate: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    /**
      * What opens when the app starts in this workspace (ADR 0108): `home` (Início, Conversas on the phone), `last`
      * (where the person was, which each device keeps) or `channel` (`start_channel_id`).
      */

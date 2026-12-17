@@ -29144,6 +29144,18 @@
         "title": "Reazioni",
         "help": "Quando qualcuno reagisce a un tuo messaggio"
       }
+    },
+    "gate": {
+      "title": "Quando interromperti",
+      "quiet": "Non disturbare",
+      "quietHelp": "In queste ore suonano solo i tuoi promemoria e gli avvisi critici. Il resto aspetta il riepilogo del giorno.",
+      "start": "Inizio di non disturbare",
+      "end": "Fine di non disturbare",
+      "startShort": "Inizia",
+      "endShort": "Finisce",
+      "to": "a",
+      "perDay": "Avvisi al giorno",
+      "perDayHelp": "Quante volte al giorno un agente può chiamarti senza che tu l'abbia chiesto. Il resto va nel riepilogo del giorno. I promemoria che hai chiesto non contano."
     }
   },
   "webPushAsk": {

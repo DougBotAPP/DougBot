@@ -12,6 +12,17 @@ import { publishMessageCreated } from "../events";
 import type { Judge } from "../judge";
 import { OFFER_ACT_KINDS } from "../learned-words";
 import { insertMessage, type MessageView, messageView } from "../messages";
+import {
+  gateNotice,
+  isGateCategory,
+  keepCategory,
+  lowerCategory,
+  markDigested,
+  noticeNotNow,
+  noticeSaid,
+  pendingDigest,
+} from "../notice-gate";
+import { KEEP_KIND, LESS_KIND } from "../notice-gate-ask";
 import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { personLocale } from "../requester";
@@ -251,9 +262,38 @@ export async function deliverSectorCards(
     );
     const fresh = (c: SectorCard) => !shown.keys.get(c.sector)?.has(c.key);
     if (input.opening && !shown.brief) {
+      // The day's one summary (docs/adr/doug-0204-notice-gatekeeper.md §3): the cards, and what the gatekeeper kept
+      // for it. Only when it has something to say.
       const cards = (await readSectors(q, watched)).filter(fresh);
-      if (cards.length === 0) return [];
-      await postSectorCards(deps, { ...input, body: q.words.briefToday, cards, why: "brief", day, notify: true });
+      const digest = await pendingDigest(deps.db, input.orgId, input.personId, q.now);
+      if (cards.length === 0 && digest.lines.length === 0 && digest.heldPushes === 0) return [];
+      const body = [
+        q.words.briefToday,
+        ...(digest.lines.length
+          ? [
+              "",
+              q.words.digestKept,
+              ...digest.lines.map((l) => `• ${l}`),
+              ...(digest.more ? [q.words.digestMore(digest.more)] : []),
+            ]
+          : []),
+        ...(digest.heldPushes ? ["", q.words.digestHeld(digest.heldPushes)] : []),
+      ].join("\n");
+      const message = await postSectorCards(deps, { ...input, body, cards, why: "brief", day, notify: true });
+      await markDigested(deps.db, digest.ids, q.now);
+      const said = await gateNotice(deps.db, {
+        orgId: input.orgId,
+        userId: input.personId,
+        source: "sector_cards",
+        category: "digest",
+        key: `brief:${day}`,
+        wanted: "now",
+        rings: false,
+        agentId: input.agentId,
+        channelId: input.channelId,
+        now: q.now,
+      });
+      await noticeSaid(deps.db, said.id, { messageId: message.id }, q.now);
       return cards.map((c) => c.sector);
     }
     if (shown.arrived >= CARDS_PER_DAY) return [];
@@ -264,7 +304,37 @@ export async function deliverSectorCards(
       )
     ).filter((c) => c.urgent && fresh(c));
     if (cards.length === 0) return [];
-    await postSectorCards(deps, { ...input, body: q.words.arrived, cards, why: "arrived", day, notify: true });
+    // What arrived asks the gatekeeper first (docs/adr/doug-0204-notice-gatekeeper.md): it interrupts only within the
+    // person's day and limit; otherwise its line waits for tomorrow's summary.
+    const gate = await gateNotice(deps.db, {
+      orgId: input.orgId,
+      userId: input.personId,
+      source: "sector_cards",
+      category: "sector_card",
+      key: cards
+        .map((c) => `${c.sector}:${c.key}`)
+        .sort()
+        .join(","),
+      wanted: "now",
+      summary: cards.map((c) => c.title).join(" · "),
+      validUntil: new Date(q.now.getTime() + 12 * 3_600_000),
+      agentId: input.agentId,
+      channelId: input.channelId,
+      now: q.now,
+    });
+    if (gate.outcome !== "now") return [];
+    const message = await postSectorCards(deps, {
+      ...input,
+      body: q.words.arrived,
+      cards,
+      why: "arrived",
+      day,
+      notify: true,
+    });
+    const artifactIds = (
+      (message.meta[SECTOR_CARDS_META] as { items?: { artifactId: string }[] } | undefined)?.items ?? []
+    ).map((i) => i.artifactId);
+    await noticeSaid(deps.db, gate.id, { messageId: message.id, artifactIds }, q.now);
     return cards.map((c) => c.sector);
   } catch {
     return [];
@@ -393,7 +463,16 @@ export async function runBlockAct(
       const { acceptRoutineOffer } = await import("../learned-line");
       await acceptRoutineOffer(deps, userId, orgId, row.payload);
     } else if (row.kind === "skip_routine" || row.kind === "dismiss_proposal") {
-      // "Agora não" / "Dispensar": nothing to run, the choice is made.
+      // "Agora não" / "Dispensar": nothing to run, the choice is made, and the gatekeeper never brings that item back
+      // (docs/adr/doug-0204-notice-gatekeeper.md §5).
+      await noticeNotNow(deps.db, userId, orgId, artifactId);
+    } else if (row.kind === LESS_KIND || row.kind === KEEP_KIND) {
+      // "Menos disso" (its category to the day's summary) and the answers to the gatekeeper's one question.
+      const category = row.payload.category;
+      if (!isGateCategory(category)) throw new ValidationError("Unknown notice category");
+      if (row.kind === LESS_KIND) await lowerCategory(deps.db, userId, orgId, category);
+      else await keepCategory(deps.db, userId, orgId, category);
+      await noticeNotNow(deps.db, userId, orgId, artifactId);
     } else if (row.kind === "ask_agent" || row.kind === "propose_draft_message" || row.kind === "propose_action") {
       const text = typeof row.payload.text === "string" ? row.payload.text : "";
       const m = await replyToBlock(deps, userId, orgId, artifactId, { text });

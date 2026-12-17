@@ -28327,6 +28327,18 @@
         "title": "Reaktionen",
         "help": "Wenn jemand auf eine Nachricht von dir reagiert"
       }
+    },
+    "gate": {
+      "title": "Wann du gestört wirst",
+      "quiet": "Nicht stören",
+      "quietHelp": "In dieser Zeit klingeln nur deine eigenen Erinnerungen und kritische Warnungen. Der Rest wartet auf die Tageszusammenfassung.",
+      "start": "Beginn von Nicht stören",
+      "end": "Ende von Nicht stören",
+      "startShort": "Beginnt",
+      "endShort": "Endet",
+      "to": "bis",
+      "perDay": "Hinweise pro Tag",
+      "perDayHelp": "Wie oft am Tag ein Agent dich rufen darf, ohne dass du gefragt hast. Der Rest kommt in die Tageszusammenfassung. Erinnerungen, um die du gebeten hast, zählen nicht."
     }
   },
   "webPushAsk": {

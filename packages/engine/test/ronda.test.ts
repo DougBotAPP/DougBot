@@ -118,6 +118,34 @@ test("worth a run: the agent works in the background on what changed, read as da
   expect(seen).toContain("o checkout do site caiu de novo");
 });
 
+test("a scheduled ronda's report that isn't urgent waits for the day's summary: in the conversation, ringing nobody (doug-0204)", async () => {
+  f = await setup({
+    judge: (kind) => (kind === "ronda_worth" ? 0.9 : undefined),
+    handOff: true,
+    reply: (req) =>
+      JSON.stringify(req.messages).includes("Posted.")
+        ? { chunks: ["Feito."] }
+        : {
+            chunks: [],
+            toolUses: [{ name: "hand_off", input: { message: "Vi que o checkout caiu de novo; vale olhar hoje." } }],
+          },
+  });
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "daily", "UTC");
+  await said("o checkout do site caiu de novo, alguém olha?");
+  await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
+  await drainOutbox(f.db, f.handlers);
+  const [notice] = await f.db.select().from(schema.unaskedNotices);
+  expect(notice).toMatchObject({ category: "ronda", outcome: "digest", status: "queued", userId: f.owner.id });
+  const [report] = await f.db
+    .select()
+    .from(schema.messages)
+    .where(eq(schema.messages.id, notice?.messageId ?? ""));
+  expect(report?.meta).toMatchObject({ heldForSummary: true });
+  expect(report?.body).toContain("checkout caiu");
+  const told = await f.db.select().from(schema.notifications).where(eq(schema.notifications.userId, f.owner.id));
+  expect(told).toEqual([]);
+});
+
 test("the ronda's own model: its run thinks with it on the workspace's key, the agent's other runs keep theirs", async () => {
   const requests: ModelRequest[] = [];
   f = await setup({

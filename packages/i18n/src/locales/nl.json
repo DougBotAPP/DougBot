@@ -28485,6 +28485,18 @@
         "title": "Reacties",
         "help": "Als iemand reageert op een bericht van jou"
       }
+    },
+    "gate": {
+      "title": "Wanneer je gestoord wordt",
+      "quiet": "Niet storen",
+      "quietHelp": "In deze uren gaan alleen je eigen herinneringen en kritieke meldingen af. De rest wacht op de samenvatting van de dag.",
+      "start": "Begin van niet storen",
+      "end": "Einde van niet storen",
+      "startShort": "Begint",
+      "endShort": "Eindigt",
+      "to": "tot",
+      "perDay": "Meldingen per dag",
+      "perDayHelp": "Hoe vaak per dag een agent je mag roepen zonder dat je erom vroeg. De rest gaat naar de samenvatting van de dag. Herinneringen waar je om vroeg tellen niet mee."
     }
   },
   "webPushAsk": {

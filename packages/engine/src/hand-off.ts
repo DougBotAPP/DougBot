@@ -5,6 +5,7 @@ import { type ArtifactDeps, createConversationArtifact, filesOfRun } from "./art
 import { fromApp, runAuthority } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { sameSentence } from "./context/items";
+import { sha256 } from "./crypto";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { houseAwayMark } from "./doug-team/protected";
 import { cutText, stringsOf } from "./format";
@@ -21,6 +22,8 @@ import {
   unreachedPeople,
 } from "./messages";
 import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } from "./no-ask";
+import { gateNotice, HELD_FOR_SUMMARY, noticeSaid } from "./notice-gate";
+import { LESS_ACT, lessAction } from "./notice-gate-ask";
 import { notifyRoutineAlerts, type RoutineAlert } from "./notification-producers";
 import { runReadOutsideById } from "./outside";
 import { isRightHandId } from "./right-hand";
@@ -644,6 +647,7 @@ export async function deliverRoutineReport(
     .returning({
       id: routineRuns.id,
       urgent: sql<boolean>`${routineRuns.event}->>'type' = 'ronda.changes' and ${routineRuns.event}->>'urgent' = 'true'`,
+      ronda: sql<boolean>`coalesce(${routineRuns.event}->>'type' = 'ronda.changes' and ${routineRuns.event}->>'opening' is distinct from 'true', false)`,
     });
   if (!open) return null;
   const relays = await runReadOutsideById(tx, run.orgId, run.id);
@@ -696,6 +700,24 @@ export async function deliverRoutineReport(
           );
       }
     }
+    // A scheduled ronda's report that isn't the day's opening is a notice nobody asked for (doug-0204 §1): urgent news
+    // asks to be said now, anything else waits for the day's summary. Held, it is still in the conversation, quietly.
+    const gate =
+      open.ronda && brief.trigger === "schedule" && brief.creatorUserId
+        ? await gateNotice(tx, {
+            orgId: run.orgId,
+            userId: brief.creatorUserId,
+            source: "ronda",
+            category: "ronda",
+            key: brief.routineRunId,
+            wanted: open.urgent ? "now" : "digest",
+            summary: text.split("\n").find((line) => line.trim()) ?? text,
+            agentId: run.agentId,
+            channelId: brief.deliverTo.channelId,
+            validUntil: new Date(Date.now() + 24 * 3600_000),
+          })
+        : null;
+    const held = gate && gate.outcome !== "now" ? { [HELD_FOR_SUMMARY]: true } : {};
     // Its saved files come with it, as a reply's do: no other card of the run reaches the people.
     const files = await filesOfRun(tx, run.orgId, run.id, brief.deliverTo.channelId);
     const attached = [...files, ...(input.proposalArtifacts ?? [])];
@@ -703,6 +725,7 @@ export async function deliverRoutineReport(
     // nothing unread (a routine's repeats were most of a busy channel's noise). One that mentions someone, carries a
     // GIF, carries files, or carries structured proposals/report is a message of its own.
     const today =
+      gate?.outcome === "now" ||
       open.urgent ||
       input.gif ||
       input.proposals?.length ||
@@ -730,6 +753,7 @@ export async function deliverRoutineReport(
       if (message) {
         await enqueueIndex(tx, { orgId: run.orgId, kind: "message", sourceId: message.id });
         await tx.update(routineRuns).set({ messageId: message.id }).where(eq(routineRuns.id, brief.routineRunId));
+        if (gate) await noticeSaid(tx, gate.id, { messageId: message.id, channelId: message.channelId });
         // What this run's text names out of reach, for the tool's result (not what earlier runs named).
         return {
           message: {
@@ -768,9 +792,11 @@ export async function deliverRoutineReport(
         ...(relays ? { readOutside: true } : {}),
         ...hiding,
         ...withoutHouse,
+        ...held,
       },
     });
     await tx.update(routineRuns).set({ messageId: message.id }).where(eq(routineRuns.id, brief.routineRunId));
+    if (gate) await noticeSaid(tx, gate.id, { messageId: message.id, channelId: message.channelId });
     return { message, runs: [] };
   }
   return deliverNotice(tx, {
@@ -965,14 +991,17 @@ function proposalBlockSpec(proposal: RoutineProposal): {
     {
       type: "actions",
       align: "start",
-      when: "!_acted.approve && !_acted.dismiss",
+      when: "!_acted.approve && !_acted.dismiss && !_acted.less",
       buttons: [
         { label: approveLabel, act: "approve", primary: true },
         { label: "Agora não", act: "dismiss" },
+        // The notice gatekeeper's "Menos disso" (docs/adr/doug-0204-notice-gatekeeper.md §5).
+        { label: "Menos disso", act: LESS_ACT },
       ],
     },
     { type: "note", when: "_acted.approve", text: approvedNote },
     { type: "note", when: "_acted.dismiss", text: "Dispensado." },
+    { type: "note", when: `_acted.${LESS_ACT}`, text: "Combinado: sugestões assim, só no resumo do dia." },
   );
   return { spec: { parts }, kind, payload };
 }
@@ -1003,6 +1032,23 @@ async function buildProposalArtifacts(
   const out: { id: string; version: number; title: string }[] = [];
   for (const proposal of proposals) {
     const built = proposalBlockSpec(proposal);
+    // A proposal nobody asked for: the notice gatekeeper lets its card in, or it waits for the day's summary; one the
+    // person dismissed never comes back (docs/adr/doug-0204-notice-gatekeeper.md).
+    const gate = forUserId
+      ? await gateNotice(ctx.db, {
+          orgId: ctx.orgId,
+          userId: forUserId,
+          source: "routine_proposal",
+          category: "proposal",
+          key: sha256(`${built.kind}:${proposal.title.trim().toLowerCase()}`),
+          wanted: "approval",
+          rings: false,
+          summary: proposal.title,
+          agentId: ctx.agentId,
+          channelId: brief.deliverTo.channelId,
+        })
+      : null;
+    if (gate && gate.outcome !== "approval") continue;
     const a = await createConversationArtifact(artDeps, actor, ctx.orgId, {
       title: proposal.title,
       content: { kind: "block", spec: parseBlockSpec(built.spec) },
@@ -1024,7 +1070,9 @@ async function buildProposalArtifacts(
         payload: {},
         forUserId,
       },
+      lessAction(ctx.orgId, a.id, "proposal", forUserId),
     ]);
+    if (gate) await noticeSaid(ctx.db, gate.id, { artifactIds: [a.id] });
     out.push({ id: a.id, version: a.version, title: a.title });
   }
   return out;

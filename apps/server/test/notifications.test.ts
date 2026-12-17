@@ -294,6 +294,16 @@ test("notification prefs: every category with its default, one switched per call
   expect(again.categories.find((c) => c.id === "threads")?.on).toBe(true);
   const bad = await api("/notification-prefs", { method: "PUT", json: { category: "everything", on: true } });
   expect(bad.status).toBe(400);
+  // "Não incomodar" and "Avisos por dia" (docs/adr/doug-0204-notice-gatekeeper.md): the defaults, then a change.
+  expect((first as Prefs & { gate?: unknown }).gate).toEqual({ quietStart: "22:00", quietEnd: "08:00", perDay: 1 });
+  const quiet = await api("/notification-prefs", { method: "PUT", json: { quietStart: "23:30", perDay: 2 } });
+  expect(((await quiet.json()) as Prefs & { gate?: unknown }).gate).toEqual({
+    quietStart: "23:30",
+    quietEnd: "08:00",
+    perDay: 2,
+  });
+  for (const json of [{ perDay: 5 }, { quietEnd: "25:00" }])
+    expect((await api("/notification-prefs", { method: "PUT", json })).status).toBe(400);
   // Not a member: refused, as for the inbox.
   await owner(`/api/app/organizations/${orgId}/invitations`, { json: { email: "other@example.com", role: "member" } });
   const other = browser(t);

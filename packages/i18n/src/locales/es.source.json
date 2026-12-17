@@ -68615,6 +68615,36 @@
   "noticePrefs.loadFailed": {
     "value": "Couldn't load your choices right now."
   },
+  "noticePrefs.gate.title": {
+    "value": "When to interrupt you"
+  },
+  "noticePrefs.gate.quiet": {
+    "value": "Do not disturb"
+  },
+  "noticePrefs.gate.quietHelp": {
+    "value": "In these hours only your own reminders and critical alerts ring. The rest waits for the day's summary."
+  },
+  "noticePrefs.gate.start": {
+    "value": "Start of do not disturb"
+  },
+  "noticePrefs.gate.end": {
+    "value": "End of do not disturb"
+  },
+  "noticePrefs.gate.startShort": {
+    "value": "Starts"
+  },
+  "noticePrefs.gate.endShort": {
+    "value": "Ends"
+  },
+  "noticePrefs.gate.to": {
+    "value": "to"
+  },
+  "noticePrefs.gate.perDay": {
+    "value": "Interruptions a day"
+  },
+  "noticePrefs.gate.perDayHelp": {
+    "value": "How many times a day an agent may call you without you asking. The rest goes to the day's summary. Reminders you asked for don't count."
+  },
   "noticePrefs.category.waiting.title": {
     "value": "Waiting for you"
   },

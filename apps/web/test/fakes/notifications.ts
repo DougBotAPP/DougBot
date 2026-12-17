@@ -26,6 +26,7 @@ const DEFAULT_PREFS: NoticePrefs = {
     { id: "reactions", on: false },
   ],
   phones: 0,
+  gate: { quietStart: "22:00", quietEnd: "08:00", perDay: 1 },
 };
 
 const counts = (items: AppNotification[], now: number): NotificationCounts =>
@@ -163,6 +164,12 @@ export function createFakeNotifications(
       log("notifications.setPref", orgId, category, on);
       inbox.prefs ??= structuredClone(DEFAULT_PREFS);
       inbox.prefs.categories = inbox.prefs.categories.map((c) => (c.id === category ? { ...c, on } : c));
+      return structuredClone(inbox.prefs);
+    },
+    setGate: async (orgId, gate) => {
+      log("notifications.setGate", orgId, gate);
+      inbox.prefs ??= structuredClone(DEFAULT_PREFS);
+      inbox.prefs.gate = { ...(inbox.prefs.gate ?? DEFAULT_PREFS.gate), ...gate } as NonNullable<NoticePrefs["gate"]>;
       return structuredClone(inbox.prefs);
     },
     askAdmins: async (orgId, ask) => {

@@ -490,6 +490,8 @@ export * from "./missions-engine";
 export { forgetSpentModels } from "./model-quota";
 export * from "./net-guard";
 export * from "./no-ai";
+export * from "./notice-gate";
+export * from "./notice-gate-ask";
 export * from "./notice-prefs";
 export * from "./notification-producers";
 export * from "./notifications";

@@ -17,6 +17,7 @@ import {
   type SectorCardDeps,
   sectorPills,
   setBlockState,
+  setGateSettings,
   showSectorCard,
 } from "../src";
 import type { ToolContext } from "../src/tools/types";
@@ -254,7 +255,7 @@ describe("the right hand's sector cards (docs/adr/doug-0020-doug-sector-cards.md
     expect(await deliverSectorCards(w.deps, { ...input, opening: false })).toEqual([]);
   });
 
-  test("during the day: a lead that arrived brings its card, one card per thing, at most six a day", async () => {
+  test("during the day: a lead that arrived brings its card, one card per thing, within the person's interruptions", async () => {
     const w = await workspace({ calendar: false });
     const input = { orgId: f.org.id, agentId: w.hand, personId: f.owner.id, channelId: w.dm.id, opening: false };
     // Before the window: nothing arrived.
@@ -262,17 +263,32 @@ describe("the right hand's sector cards (docs/adr/doug-0020-doug-sector-cards.md
     const since = new Date(NOW.getTime() - 3_600_000);
     expect(await deliverSectorCards(w.deps, { ...input, since })).toEqual(["whatsapp"]);
     expect(await deliverSectorCards(w.deps, { ...input, since })).toEqual([]);
-    for (let i = 0; i < 8; i++) {
-      await f.db
-        .update(schema.whatsappChats)
-        .set({ lastAt: new Date(NOW.getTime() - 60_000 + i) })
-        .where(eq(schema.whatsappChats.id, w.chat.id));
-      await deliverSectorCards(w.deps, { ...input, since });
-    }
-    const arrived = (await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, w.dm.id))).filter(
-      (m) => (m.meta.sectorCards as { why?: string } | undefined)?.why === "arrived",
-    );
-    expect(arrived).toHaveLength(6);
+    let tick = 0;
+    const arrive = async (times: number) => {
+      for (let i = 0; i < times; i++) {
+        await f.db
+          .update(schema.whatsappChats)
+          .set({ lastAt: new Date(NOW.getTime() - 60_000 + tick++) })
+          .where(eq(schema.whatsappChats.id, w.chat.id));
+        await deliverSectorCards(w.deps, { ...input, since });
+      }
+    };
+    const arrived = async () =>
+      (await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, w.dm.id))).filter(
+        (m) => (m.meta.sectorCards as { why?: string } | undefined)?.why === "arrived",
+      );
+    // One interruption a day by default (docs/adr/doug-0204-notice-gatekeeper.md): the rest waits for the summary.
+    await arrive(4);
+    expect(await arrived()).toHaveLength(1);
+    const queued = await f.db
+      .select()
+      .from(schema.unaskedNotices)
+      .where(eq(schema.unaskedNotices.category, "sector_card"));
+    expect(queued.filter((n) => n.status === "queued").length).toBeGreaterThan(0);
+    // Three a day when the person chooses so, never past the six cards of a day either way.
+    await setGateSettings(f.db, f.org.id, f.owner.id, { perDay: 3 });
+    await arrive(4);
+    expect(await arrived()).toHaveLength(3);
   });
 
   test("an agent's own block can't hold a server action", async () => {

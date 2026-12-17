@@ -28258,6 +28258,18 @@
         "title": "Tepkiler",
         "help": "Biri mesajınıza tepki verdiğinde"
       }
+    },
+    "gate": {
+      "title": "Seni ne zaman rahatsız edelim",
+      "quiet": "Rahatsız etme",
+      "quietHelp": "Bu saatlerde yalnızca kendi hatırlatıcıların ve kritik uyarılar çalar. Gerisi günün özetini bekler.",
+      "start": "Rahatsız etme başlangıcı",
+      "end": "Rahatsız etme bitişi",
+      "startShort": "Başlar",
+      "endShort": "Biter",
+      "to": "ile",
+      "perDay": "Günlük bildirim",
+      "perDayHelp": "Bir ajanın sen istemeden günde kaç kez seni çağırabileceği. Gerisi günün özetine gider. İstediğin hatırlatıcılar sayılmaz."
     }
   },
   "webPushAsk": {

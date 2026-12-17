@@ -12,6 +12,7 @@ import {
   noticePrefsView,
   notificationCounts,
   replyRoutineAlert,
+  setNoticeGate,
   setNoticePref,
   snoozeNotification,
 } from "@dougbot/engine";
@@ -200,9 +201,18 @@ const NoticeCategory = z.enum(NOTICE_CATEGORIES).openapi({
   description:
     "`waiting` (approvals, questions, help in the browser, anything waiting on you), `replies` (an agent's answer to you), `mentions` (mentions and DMs), `threads`, `tasks`, `routines` (missions and routines that stopped or failed), `computers`, `reactions`.",
 });
+const Clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const NoticeGate = z
+  .object({
+    quietStart: Clock.openapi({ description: "When your quiet hours start, `HH:MM` in your time zone." }),
+    quietEnd: Clock.openapi({ description: "When they end; the same as the start turns them off." }),
+    perDay: z.number().int().min(1).max(3).openapi({ description: "Interruptions a day nobody asked for (1 to 3)." }),
+  })
+  .openapi({ description: "The notice gatekeeper's choices (docs/adr/doug-0204-notice-gatekeeper.md)." });
 const NoticePrefs = z.object({
   categories: z.array(z.object({ id: NoticeCategory, on: z.boolean() })),
   phones: z.number().int().openapi({ description: "Your phones that get pushes (the phone app)." }),
+  gate: NoticeGate,
 });
 
 /**
@@ -415,14 +425,21 @@ export function notificationRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/notification-prefs",
       tags,
       security,
-      summary: "Turn one category of notifications on or off for me in this workspace",
-      request: { params: OrgParams, body: body(z.object({ category: NoticeCategory, on: z.boolean() })) },
+      summary: "Turn one category of notifications on or off for me in this workspace, or change my quiet hours",
+      description:
+        "Either `{ category, on }`, or any of `quietStart`, `quietEnd` and `perDay` (docs/adr/doug-0204-notice-gatekeeper.md).",
+      request: {
+        params: OrgParams,
+        body: body(z.union([z.object({ category: NoticeCategory, on: z.boolean() }), NoticeGate.partial().strict()])),
+      },
       responses: { 200: json(NoticePrefs), ...errors },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const { category, on } = c.req.valid("json");
-      return c.json(await setNoticePref(db, orgId, c.get("user").id, category, on), 200);
+      const input = c.req.valid("json");
+      const userId = c.get("user").id;
+      if ("category" in input) return c.json(await setNoticePref(db, orgId, userId, input.category, input.on), 200);
+      return c.json(await setNoticeGate(db, orgId, userId, input), 200);
     },
   );
 

@@ -1,4 +1,12 @@
-import { dmReads, listDms, markChannelRead, mostTalkedAgents, openDm, setChannelMuted } from "@dougbot/engine";
+import {
+  askOnceOnOpen,
+  dmReads,
+  listDms,
+  markChannelRead,
+  mostTalkedAgents,
+  openDm,
+  setChannelMuted,
+} from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   type AppDeps,
@@ -136,7 +144,12 @@ export function dmRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
-      await markChannelRead(db, c.get("user").id, orgId, channelId, new Date(), adapters.pubsub);
+      const userId = c.get("user").id;
+      await markChannelRead(db, userId, orgId, channelId, new Date(), adapters.pubsub);
+      // The notice gatekeeper's one question about a category, asked in the next conversation the person opens with
+      // the agent it is about (docs/adr/doug-0204-notice-gatekeeper.md §5). It never fails the read.
+      const artifacts = deps.extras?.artifacts;
+      if (artifacts) await askOnceOnOpen({ ...artifacts, db, pubsub: adapters.pubsub }, userId, orgId, channelId);
       return c.body(null, 204);
     },
   );

@@ -1,5 +1,22 @@
-import { type NoticeCategory, useNoticePrefs, useSetNoticePref } from "@dougbot/client";
-import { Button, Card, CardHeader, Chip, Icon, type IconName, InfoHint, Switch } from "@dougbot/ui";
+import {
+  type NoticeCategory,
+  type NoticeGate,
+  useNoticePrefs,
+  useSetNoticeGate,
+  useSetNoticePref,
+} from "@dougbot/client";
+import {
+  Button,
+  Card,
+  CardHeader,
+  Chip,
+  Icon,
+  type IconName,
+  InfoHint,
+  Segmented,
+  Switch,
+  TimeSelect,
+} from "@dougbot/ui";
 import { cloneElement, isValidElement, type ReactElement, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadingLine } from "@/components/Loading";
@@ -81,6 +98,8 @@ export function NoticePrefsSection() {
         <OpenOnPhoneDialog open={phoneCode} onClose={() => setPhoneCode(false)} />
       </Card>
 
+      {prefs.data?.gate && <NoticeGateCard gate={prefs.data.gate} />}
+
       <Card aria-labelledby="notice-what">
         <CardHeader id="notice-what" icon="preference" title={t("noticePrefs.whatTitle")} />
         {prefs.data ? (
@@ -114,6 +133,64 @@ export function NoticePrefsSection() {
         )}
       </Card>
     </>
+  );
+}
+
+const PER_DAY = ["1", "2", "3"] as const;
+
+/**
+ * "Não incomodar" and "Avisos por dia" (docs/adr/doug-0204-notice-gatekeeper.md): what reaches the person without
+ * their asking. Every change saves at once and goes back if the server refuses.
+ */
+function NoticeGateCard({ gate }: { gate: NoticeGate }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const set = useSetNoticeGate(org.id);
+  const save = (change: Partial<NoticeGate>) =>
+    set.mutate(change, { onError: () => toast.show(t("noticePrefs.failed"), "error") });
+  return (
+    <Card aria-labelledby="notice-when">
+      <CardHeader id="notice-when" icon="clock" title={t("noticePrefs.gate.title")} />
+      <div className="settings-rows">
+        <PrefRow
+          id="notice-quiet"
+          icon="clock"
+          label={t("noticePrefs.gate.quiet")}
+          hint={t("noticePrefs.gate.quietHelp")}
+          actions={
+            <>
+              <TimeSelect
+                value={gate.quietStart}
+                onChange={(quietStart) => quietStart !== gate.quietStart && save({ quietStart })}
+                aria-label={t("noticePrefs.gate.start")}
+              />
+              <span className="muted">{t("noticePrefs.gate.to")}</span>
+              <TimeSelect
+                value={gate.quietEnd}
+                onChange={(quietEnd) => quietEnd !== gate.quietEnd && save({ quietEnd })}
+                aria-label={t("noticePrefs.gate.end")}
+              />
+            </>
+          }
+        />
+        <PrefRow
+          id="notice-per-day"
+          icon="bell"
+          label={t("noticePrefs.gate.perDay")}
+          hint={t("noticePrefs.gate.perDayHelp")}
+          control={
+            <Segmented
+              size="sm"
+              label={t("noticePrefs.gate.perDay")}
+              value={String(gate.perDay) as (typeof PER_DAY)[number]}
+              onValueChange={(v) => save({ perDay: Number(v) as NoticeGate["perDay"] })}
+              options={PER_DAY.map((v) => ({ value: v, label: v }))}
+            />
+          }
+        />
+      </div>
+    </Card>
   );
 }
 

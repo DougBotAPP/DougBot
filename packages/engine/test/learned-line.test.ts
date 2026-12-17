@@ -248,6 +248,8 @@ describe("the offer to make it a routine", () => {
     expect(acts.map((a) => [a.act, a.kind, a.forUserId])).toEqual([
       ["yes", "make_routine", f.owner.id],
       ["skip", "skip_routine", f.owner.id],
+      // "Menos disso" (docs/adr/doug-0204-notice-gatekeeper.md): offers like this to the day's summary.
+      ["less", "notice_less", f.owner.id],
     ]);
 
     await runBlockAct(deps(), f.owner.id, f.org.id, block, "yes");
@@ -278,7 +280,7 @@ describe("the offer to make it a routine", () => {
     expect(line?.body).toEndWith("Quer que eu faça isso sozinho, com frequência?");
     const block = blockOf(line);
     const acts = await f.db.select().from(schema.blockActions).where(eq(schema.blockActions.artifactId, block));
-    expect(acts.map((a) => a.act).sort()).toEqual(["monthly", "skip", "weekdays", "weekly"]);
+    expect(acts.map((a) => a.act).sort()).toEqual(["less", "monthly", "skip", "weekdays", "weekly"]);
     await runBlockAct(deps(), f.owner.id, f.org.id, block, "monthly");
     const [routine] = await f.db.select().from(schema.routines).where(eq(schema.routines.agentId, f.agent.id));
     expect(routine?.rule).toMatchObject({ freq: "monthly", byMonthDay: [1], times: ["09:00"] });

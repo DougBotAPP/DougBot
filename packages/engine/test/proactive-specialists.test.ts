@@ -581,7 +581,7 @@ describe("evolved Instinct Mode: draft-only questions and open proposal check-in
       .set({ finishedAt: new Date(noon.getTime() - 12 * 3600_000) })
       .where(eq(schema.agentRuns.orgId, f.org.id));
 
-    expect(await sweepInstinctCheckIns({ db: f.db, pubsub: f.pubsub, maxPerDay: 1 }, noon)).toBe(1);
+    expect(await sweepInstinctCheckIns({ db: f.db, pubsub: f.pubsub }, noon)).toBe(1);
     const today = new Date().toISOString().slice(0, 10);
     const stats = await instinctCheckInRows(f.db, { from: today, days: 1, orgId: f.org.id });
     expect(stats).toEqual([{ day: today, orgId: f.org.id, sent: 1, answered: 0 }]);

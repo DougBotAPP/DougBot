@@ -23,7 +23,9 @@ import {
 } from "./media";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
 import { missionOfThread } from "./missions";
+import { gateNotice, noticeDropped, noticeSaid } from "./notice-gate";
 import { enqueue } from "./outbox";
+import { personBehindCall } from "./requester";
 import { routineBriefOf } from "./routine-brief";
 import { inChannelRun } from "./run-scope";
 import { standingRefusal } from "./standing";
@@ -82,6 +84,8 @@ const WEEK_MS = 7 * 24 * 3600_000;
 
 /** Why no sticker or GIF followed a reply (logs and tests). */
 export type AgentMediaSkip =
+  /** The notice gatekeeper kept it back: the person's quiet hours, or "Menos disso" on GIFs (doug-0204). */
+  | "notice_gate"
   /** Not an agent's reply in a run: a card, a notice, a server-written line, a hand-off, deleted. */
   | "not_reply"
   /** The reply is itself a GIF or a sticker. */
@@ -770,8 +774,31 @@ export async function maybeSendAgentMedia(
   }
   if (judged.fits < AGENT_MEDIA_THRESHOLDS[level]) return skip("unfit");
 
+  // A GIF after the answer is something nobody asked for (docs/adr/doug-0204-notice-gatekeeper.md): it rings nothing,
+  // but the person's quiet hours and "Menos disso" on GIFs keep it back. Never in a summary.
+  const person = await personBehindCall({ db, orgId: reply.orgId, runId, triggerMessageId: "" });
+  const gate = person
+    ? await gateNotice(db, {
+        orgId: reply.orgId,
+        userId: person,
+        source: "agent_media",
+        category: "media",
+        key: reply.id,
+        wanted: "now",
+        rings: false,
+        digestable: false,
+        agentId,
+        channelId: reply.channelId,
+        now: at,
+      })
+    : null;
+  if (gate && gate.outcome !== "now") return skip("notice_gate");
+
   const media = await chooseMedia(deps, reply, settings, judged, gif);
-  if (!media) return skip("no_choice");
+  if (!media) {
+    if (gate) await noticeDropped(db, gate.id);
+    return skip("no_choice");
+  }
 
   const lockKey = `agent-media:${reply.channelId}:${reply.threadId ?? ""}`;
   const posted = await db.transaction(async (tx) => {
@@ -790,7 +817,11 @@ export async function maybeSendAgentMedia(
       meta: { media, [MEDIA_AFTER_KEY]: reply.id },
     });
   });
-  if (typeof posted === "string") return skip(posted);
+  if (typeof posted === "string") {
+    if (gate) await noticeDropped(db, gate.id);
+    return skip(posted);
+  }
+  if (gate) await noticeSaid(db, gate.id, { messageId: posted.id });
   await publishMessageCreated(deps.pubsub, messageView(posted));
   return { sent: media, messageId: posted.id };
 }

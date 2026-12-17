@@ -1,5 +1,6 @@
 import { and, type Database, eq, schema, sql } from "@dougbot/db";
 import { caches } from "./cache";
+import { type GateSettingsView, gateSettingsView, readGatePrefs, setGateSettings } from "./notice-gate";
 import type { NotificationKind } from "./notifications";
 import { requirePermission } from "./organizations";
 
@@ -100,6 +101,8 @@ export interface NoticePrefsView {
   categories: { id: NoticeCategory; on: boolean }[];
   /** The person's phones that get pushes (the phone app, any workspace): the settings say where they arrive. */
   phones: number;
+  /** "Não incomodar" and "Avisos por dia" (docs/adr/doug-0204-notice-gatekeeper.md). */
+  gate: GateSettingsView;
 }
 
 /** The person's choices in this workspace, every category in order, and how many phones they have. */
@@ -113,7 +116,20 @@ export async function noticePrefsView(db: Database, orgId: string, userId: strin
   return {
     categories: NOTICE_CATEGORIES.map((id) => ({ id, on: prefs[id] ?? NOTICE_DEFAULTS[id] })),
     phones: phones?.n ?? 0,
+    gate: gateSettingsView(await readGatePrefs(db, orgId, userId)),
   };
+}
+
+/** Changes the person's quiet hours or interruptions a day in this workspace (doug-0204); what isn't given stays. */
+export async function setNoticeGate(
+  db: Database,
+  orgId: string,
+  userId: string,
+  input: { quietStart?: string; quietEnd?: string; perDay?: number },
+): Promise<NoticePrefsView> {
+  await requirePermission(db, userId, orgId, "read");
+  await setGateSettings(db, orgId, userId, input);
+  return noticePrefsView(db, orgId, userId);
 }
 
 /** Turns one category on or off for the person in this workspace (one key of the row's JSON). */

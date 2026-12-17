@@ -176,6 +176,30 @@ describe("Configurações do workspace", () => {
     expect(screen().getByRole("dialog", { name: "Parear celular" })).toBeTruthy();
   });
 
+  test("Notificações: Não incomodar and Avisos por dia save at once (doug-0204)", async () => {
+    const { state } = await go(seedState(), "settings/notifications");
+    const card = screen().getByRole("region", { name: "Quando te interromper" });
+    expect(hintOf("Não incomodar", card).text).toBe(
+      "Nesse horário só tocam seus lembretes e alertas críticos. O resto espera o resumo do dia.",
+    );
+    const start = within(card).getByRole("combobox", { name: "Início do não incomodar" }) as HTMLInputElement;
+    const end = within(card).getByRole("combobox", { name: "Fim do não incomodar" }) as HTMLInputElement;
+    expect([start.value, end.value]).toEqual(["22:00", "08:00"]);
+    const perDay = within(card).getByRole("radiogroup", { name: "Avisos por dia" });
+    expect(within(perDay).getByRole("radio", { name: "1" }).getAttribute("aria-checked")).toBe("true");
+    await click(within(perDay).getByRole("radio", { name: "3" }));
+    await settle(3);
+    expect(state.calls.findLast((c) => c.method === "notifications.setGate")?.args).toEqual([ORG_ID, { perDay: 3 }]);
+    expect(within(perDay).getByRole("radio", { name: "3" }).getAttribute("aria-checked")).toBe("true");
+    await type(start, "23:30");
+    await act(async () => fireEvent.blur(start));
+    await settle(3);
+    expect(state.calls.findLast((c) => c.method === "notifications.setGate")?.args).toEqual([
+      ORG_ID,
+      { quietStart: "23:30" },
+    ]);
+  });
+
   test("connected connectors are listed; disconnect asks first", async () => {
     const { state } = await go(
       seedState({ githubApp: { installable: true, installations: [] } }),

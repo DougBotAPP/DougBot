@@ -27652,6 +27652,20 @@ export const enRest = {
     on: "On",
     failed: "Couldn't save that. Try again.",
     loadFailed: "Couldn't load your choices right now.",
+    gate: {
+      title: "When to interrupt you",
+      quiet: "Do not disturb",
+      quietHelp:
+        "In these hours only your own reminders and critical alerts ring. The rest waits for the day's summary.",
+      start: "Start of do not disturb",
+      end: "End of do not disturb",
+      startShort: "Starts",
+      endShort: "Ends",
+      to: "to",
+      perDay: "Interruptions a day",
+      perDayHelp:
+        "How many times a day an agent may call you without you asking. The rest goes to the day's summary. Reminders you asked for don't count.",
+    },
     category: {
       waiting: {
         title: "Waiting for you",

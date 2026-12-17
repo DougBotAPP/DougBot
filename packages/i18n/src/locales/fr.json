@@ -29137,6 +29137,18 @@
         "title": "Réactions",
         "help": "Quand quelqu'un réagit à l'un de vos messages"
       }
+    },
+    "gate": {
+      "title": "Quand te déranger",
+      "quiet": "Ne pas déranger",
+      "quietHelp": "Pendant ces heures, seuls tes propres rappels et les alertes critiques sonnent. Le reste attend le résumé du jour.",
+      "start": "Début de ne pas déranger",
+      "end": "Fin de ne pas déranger",
+      "startShort": "Commence",
+      "endShort": "Se termine",
+      "to": "à",
+      "perDay": "Alertes par jour",
+      "perDayHelp": "Combien de fois par jour un agent peut t'appeler sans que tu l'aies demandé. Le reste va dans le résumé du jour. Les rappels que tu as demandés ne comptent pas."
     }
   },
   "webPushAsk": {

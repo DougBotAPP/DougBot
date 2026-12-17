@@ -14,6 +14,13 @@ const PT = {
   asked: "Aqui está:",
   nothing: "Nada novo por aqui agora.",
   arrived: "Chegou isto pra você:",
+  // The day's summary of what the gatekeeper kept (docs/adr/doug-0204-notice-gatekeeper.md §3).
+  digestKept: "Guardei isto pro resumo:",
+  digestMore: (n: number) => (n === 1 ? "e mais 1 coisa." : `e mais ${n} coisas.`),
+  digestHeld: (n: number) =>
+    n === 1
+      ? "1 aviso chegou enquanto era hora de silêncio: está nas notificações."
+      : `${n} avisos chegaram enquanto era hora de silêncio: estão nas notificações.`,
   whatsapp: "WhatsApp",
   calendar: "Agenda",
   proposals: "Propostas",
@@ -81,6 +88,12 @@ const EN: typeof PT = {
   asked: "Here it is:",
   nothing: "Nothing new here right now.",
   arrived: "This came in for you:",
+  digestKept: "I kept these for your summary:",
+  digestMore: (n: number) => (n === 1 ? "and 1 more thing." : `and ${n} more things.`),
+  digestHeld: (n: number) =>
+    n === 1
+      ? "1 notice came in during your quiet hours: it's in your notifications."
+      : `${n} notices came in during your quiet hours: they're in your notifications.`,
   whatsapp: "WhatsApp",
   calendar: "Calendar",
   proposals: "Proposals",

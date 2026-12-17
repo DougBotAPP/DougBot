@@ -27367,6 +27367,19 @@ export const ptBRRest = {
     on: "Ligado",
     failed: "Não deu para salvar. Tente de novo.",
     loadFailed: "Não deu para carregar suas escolhas agora.",
+    gate: {
+      title: "Quando te interromper",
+      quiet: "Não incomodar",
+      quietHelp: "Nesse horário só tocam seus lembretes e alertas críticos. O resto espera o resumo do dia.",
+      start: "Início do não incomodar",
+      end: "Fim do não incomodar",
+      startShort: "Começa",
+      endShort: "Termina",
+      to: "até",
+      perDay: "Avisos por dia",
+      perDayHelp:
+        "Quantas vezes por dia um agente pode te chamar sem você ter pedido. O resto vai para o resumo do dia. Lembretes que você pediu não contam.",
+    },
     category: {
       waiting: {
         title: "Esperando você",

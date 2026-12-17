@@ -37,6 +37,9 @@ export const OFFER_ACT_KINDS = new Set([
   "propose_create_task",
   "propose_action",
   "dismiss_proposal",
+  // "Menos disso" and the gatekeeper's question (docs/adr/doug-0204-notice-gatekeeper.md): one choice closes the card.
+  "notice_less",
+  "notice_keep",
   "whatsapp_is_me",
   "whatsapp_not_me",
 ]);
@@ -246,19 +249,31 @@ export interface OfferButton {
   act: string;
   label: string;
   cadence: Cadence | null;
+  /** "Menos disso": offers like this go to the day's summary (docs/adr/doug-0204-notice-gatekeeper.md §5). */
+  less?: true;
 }
 
 /** The act of "Agora não". */
 export const SKIP_ACT = "skip";
 
-/** The offer's buttons: "Sim" for a named cadence, else one per offered cadence; then "Agora não". */
+/** The act of "Menos disso". */
+export const OFFER_LESS_ACT = "less";
+
+/** The offer's buttons: "Sim" for a named cadence, else one per offered cadence; then "Agora não" and "Menos disso". */
 export function offerButtons(cadence: Cadence | null, lang: LearnedLang): OfferButton[] {
   const skip = { act: SKIP_ACT, label: lang === "pt" ? "Agora não" : "Not now", cadence: null };
+  const less = {
+    act: OFFER_LESS_ACT,
+    label: lang === "pt" ? "Menos disso" : "Less of this",
+    cadence: null,
+    less: true as const,
+  };
   if (cadence)
-    return [{ act: "yes", label: lang === "pt" ? "Sim, fazer sempre" : "Yes, make it recurring", cadence }, skip];
+    return [{ act: "yes", label: lang === "pt" ? "Sim, fazer sempre" : "Yes, make it recurring", cadence }, skip, less];
   return [
     ...OFFERED_CADENCES.map((o) => ({ act: o.act, label: cadenceButton(o.cadence, lang), cadence: o.cadence })),
     skip,
+    less,
   ];
 }
 
@@ -279,13 +294,17 @@ export function offerSpec(buttons: OfferButton[], lang: LearnedLang): { parts: R
       ...buttons.map((b) => ({
         type: "note",
         when: `_acted.${b.act}`,
-        text: b.cadence
+        text: b.less
           ? lang === "pt"
-            ? `Tarefa que se repete criada: ${cadenceWords(b.cadence, "pt")}. Ela está em Repetições.`
-            : `Recurring task made: ${cadenceWords(b.cadence, "en")}. It's in Recurring tasks.`
-          : lang === "pt"
-            ? "Combinado. Fica guardado para quando você pedir."
-            : "Okay. It's saved for when you ask.",
+            ? "Combinado. Ofertas assim, só no resumo do dia."
+            : "Okay. Offers like this only in the day's summary."
+          : b.cadence
+            ? lang === "pt"
+              ? `Tarefa que se repete criada: ${cadenceWords(b.cadence, "pt")}. Ela está em Repetições.`
+              : `Recurring task made: ${cadenceWords(b.cadence, "en")}. It's in Recurring tasks.`
+            : lang === "pt"
+              ? "Combinado. Fica guardado para quando você pedir."
+              : "Okay. It's saved for when you ask.",
       })),
     ],
   };

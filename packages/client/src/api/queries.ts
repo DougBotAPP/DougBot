@@ -149,6 +149,7 @@ import type {
   Me,
   Message,
   NoticeCategory,
+  NoticeGate,
   NoticePrefs,
   NotificationCount,
   NotificationEvent,
@@ -5483,6 +5484,25 @@ export function useSetNoticePref(orgId: string) {
       const before = qc.getQueryData<NoticePrefs>(keys.noticePrefs(orgId));
       qc.setQueryData<NoticePrefs>(keys.noticePrefs(orgId), (prefs) =>
         prefs ? { ...prefs, categories: prefs.categories.map((c) => (c.id === category ? { ...c, on } : c)) } : prefs,
+      );
+      return { before };
+    },
+    onError: (_error, _input, context) => qc.setQueryData(keys.noticePrefs(orgId), context?.before),
+    onSuccess: (prefs) => qc.setQueryData(keys.noticePrefs(orgId), prefs),
+  });
+}
+
+/** "Não incomodar" and "Avisos por dia" (doug-0204): the choice shows at once, and goes back if the server refuses. */
+export function useSetNoticeGate(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (gate: Partial<NoticeGate>) => api.notifications.setGate(orgId, gate),
+    onMutate: async (gate) => {
+      await qc.cancelQueries({ queryKey: keys.noticePrefs(orgId) });
+      const before = qc.getQueryData<NoticePrefs>(keys.noticePrefs(orgId));
+      qc.setQueryData<NoticePrefs>(keys.noticePrefs(orgId), (prefs) =>
+        prefs?.gate ? { ...prefs, gate: { ...prefs.gate, ...gate } } : prefs,
       );
       return { before };
     },

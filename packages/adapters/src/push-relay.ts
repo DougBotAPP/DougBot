@@ -1,4 +1,4 @@
-import { PushError, type PushMessage, type PushResult, type PushSender } from "./push";
+import { PushError, type PushMessage, type PushResult, type PushSender, pushTtlOf } from "./push";
 import { APNS_PUSH_TOKEN } from "./push-apns";
 import { FCM_PUSH_TOKEN } from "./push-fcm";
 
@@ -166,6 +166,7 @@ function relayMessageOf(m: PushMessage) {
     body: m.body,
     data: m.data,
     ...(m.priority ? { priority: m.priority } : {}),
+    ...(m.ttlSeconds !== undefined ? { ttlSeconds: pushTtlOf(m, 0) } : {}),
     // An iPhone's app and environment, and the buttons its notification shows (ADR 0178).
     ...(m.platform === "ios" && m.apns ? { apns: m.apns } : {}),
     ...(m.platform === "ios" && m.category ? { category: m.category } : {}),

@@ -22,6 +22,8 @@ import {
 } from "./learned-words";
 import { isMediaAfterReply } from "./media";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
+import { gateNotice, noticeSaid } from "./notice-gate";
+import { LESS_KIND } from "./notice-gate-ask";
 import { isQuickAck } from "./quick-ack";
 import { lineLocale, personBehindCall } from "./requester";
 import { createRoutine, requireRoutineManager } from "./routines";
@@ -208,7 +210,7 @@ export async function announceLearned(
   const lang: LearnedLang = (await lineLocale(db, run.orgId, person, run.id)).toLowerCase().startsWith("pt")
     ? "pt"
     : "en";
-  const offer = person ? await offerFor(db, run, found, person) : null;
+  let offer = person ? await offerFor(db, run, found, person) : null;
 
   // Claimed first: two moments of the same run (a turn's end, the learning job) never both speak of one skill.
   const [claimed] = await db
@@ -219,6 +221,25 @@ export async function announceLearned(
   if (!claimed) return skip("said");
   try {
     const where = { channelId: answer.channelId, threadId: answer.threadId };
+    // The offer is a card nobody asked for: the notice gatekeeper lets it in, or the line goes alone
+    // (docs/adr/doug-0204-notice-gatekeeper.md). It rings nothing: it sits under the answer the person is reading.
+    const gate =
+      offer && person
+        ? await gateNotice(db, {
+            orgId: run.orgId,
+            userId: person,
+            source: "learned_offer",
+            category: "learned_offer",
+            key: found.skill.id,
+            wanted: "approval",
+            rings: false,
+            summary: `${offerTitle(lang)}: ${found.skill.description.slice(0, 120) || found.skill.name}`,
+            agentId: run.agentId,
+            channelId: answer.channelId,
+            now,
+          })
+        : null;
+    if (gate && gate.outcome !== "approval") offer = null;
     let link: { id: string; version: number; title: string } | null = null;
     if (offer && person) {
       const buttons = offerButtons(offer.cadence, lang);
@@ -233,18 +254,20 @@ export async function announceLearned(
           orgId: run.orgId,
           artifactId: a.id,
           act: b.act,
-          kind: b.cadence ? "make_routine" : "skip_routine",
-          payload: b.cadence
-            ? {
-                agentId: run.agentId,
-                skillId: found.skill.id,
-                name: found.skill.description.slice(0, 120) || found.skill.name,
-                prompt: routinePrompt(found.skill, offer.request, lang),
-                rule: ruleOf(b.cadence),
-                channelId: answer.channelId,
-                threadId: answer.threadId,
-              }
-            : {},
+          kind: b.less ? LESS_KIND : b.cadence ? "make_routine" : "skip_routine",
+          payload: b.less
+            ? { category: "learned_offer" }
+            : b.cadence
+              ? {
+                  agentId: run.agentId,
+                  skillId: found.skill.id,
+                  name: found.skill.description.slice(0, 120) || found.skill.name,
+                  prompt: routinePrompt(found.skill, offer?.request ?? "", lang),
+                  rule: ruleOf(b.cadence),
+                  channelId: answer.channelId,
+                  threadId: answer.threadId,
+                }
+              : {},
           forUserId: person,
         })),
       );
@@ -264,6 +287,8 @@ export async function announceLearned(
         ...(link ? { artifacts: [link] } : {}),
       },
     });
+    if (gate && offer)
+      await noticeSaid(db, gate.id, { messageId: message.id, artifactIds: link ? [link.id] : [] }, now);
     await publishMessageCreated(deps.pubsub, messageView(message));
     return {
       messageId: message.id,

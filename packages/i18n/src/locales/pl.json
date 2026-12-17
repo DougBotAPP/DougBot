@@ -29849,6 +29849,18 @@
         "title": "Reakcje",
         "help": "Gdy ktoś zareaguje na twoją wiadomość"
       }
+    },
+    "gate": {
+      "title": "Kiedy ci przeszkadzać",
+      "quiet": "Nie przeszkadzać",
+      "quietHelp": "W tych godzinach dzwonią tylko twoje przypomnienia i krytyczne alerty. Reszta czeka na podsumowanie dnia.",
+      "start": "Początek trybu nie przeszkadzać",
+      "end": "Koniec trybu nie przeszkadzać",
+      "startShort": "Zaczyna się",
+      "endShort": "Kończy się",
+      "to": "do",
+      "perDay": "Powiadomienia dziennie",
+      "perDayHelp": "Ile razy dziennie agent może cię wezwać, choć o to nie prosiłeś. Reszta trafia do podsumowania dnia. Przypomnienia, o które prosiłeś, się nie liczą."
     }
   },
   "webPushAsk": {

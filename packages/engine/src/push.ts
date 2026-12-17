@@ -14,6 +14,7 @@ import { earlierSessionOf } from "./conversation-sessions";
 import { errorNumber } from "./errors";
 import { mediaOf } from "./media";
 import { type PreviewMediaKind, previewMediaKind, voiceOf } from "./message-preview";
+import { gatePush, noticeUncertain } from "./notice-gate";
 import { NOTICE_KINDS, type NoticePrefs, noticeOn, readNoticePrefs } from "./notice-prefs";
 import type { NotificationActor, NotificationLatest, NotificationSource } from "./notifications";
 import { enqueue } from "./outbox";
@@ -347,6 +348,10 @@ export interface PushDelivery {
   failed: number;
   /** Held because the person has the app open: a later `push.send` decides. */
   held?: boolean;
+  /** Held by the person's quiet hours (docs/adr/doug-0204-notice-gatekeeper.md): never sent later. */
+  quiet?: boolean;
+  /** A gated notice's push no device confirmed: marked `uncertain`, not tried again. */
+  uncertain?: boolean;
 }
 
 /** Same rule as the web's approval card: production, irreversible or external actions are high risk. */
@@ -473,6 +478,28 @@ async function unattendedNews(db: Database, row: NotificationRow): Promise<boole
 }
 
 /**
+ * A reminder the person set for themselves, which rings even in their quiet hours (doug-0204 §4): their "remind me"
+ * on a notification, or a reminder routine they created whose message this is.
+ */
+async function ownReminder(db: Database, row: NotificationRow): Promise<boolean> {
+  if ((row.latest as NotificationLatest & { reminder?: boolean }).reminder === true) return true;
+  const messageId = (row.source as NotificationSource).messageId;
+  if (!messageId) return false;
+  const [message] = await db
+    .select({ meta: messages.meta })
+    .from(messages)
+    .where(and(eq(messages.orgId, row.orgId), eq(messages.id, String(messageId))))
+    .limit(1);
+  const meta = (message?.meta ?? {}) as { reminder?: unknown; routineId?: unknown };
+  if (meta.reminder !== true || typeof meta.routineId !== "string") return false;
+  const [routine] = await db
+    .select({ creator: schema.routines.createdByUserId })
+    .from(schema.routines)
+    .where(and(eq(schema.routines.orgId, row.orgId), eq(schema.routines.id, meta.routineId)));
+  return routine?.creator === row.userId;
+}
+
+/**
  * What a push quotes of the latest message: never a body the server wrote (English: only the apps word it, by its code,
  * so the push says to open it), and of a reply a restart or its computer cut, only what the agent itself wrote.
  */
@@ -519,6 +546,12 @@ export async function deliverPush(
   const phones = deps.push ? targets.phones : [];
   const browsers = deps.webPush ? targets.browsers : [];
   if (phones.length === 0 && browsers.length === 0) return none;
+
+  // The person's quiet hours and the notice's own validity (docs/adr/doug-0204-notice-gatekeeper.md §4): held now is
+  // never sent later (the inbox keeps it, the summary counts it), and what goes carries an expiry that ends before the
+  // next quiet starts.
+  const gate = await gatePush(db, row, { reminder: await ownReminder(db, row), now });
+  if (gate.held) return { ...none, quiet: true };
 
   if (
     !options.held &&
@@ -621,6 +654,7 @@ export async function deliverPush(
       ...renderPush(pushLocale(d.locale), text),
       data,
       priority: row.waiting ? "high" : "default",
+      ttlSeconds: gate.ttlSeconds,
       // A device's notice has buttons on the lock screen (Stop; Allow once, Always, No), by its kind.
       ...(row.kind.startsWith("device.") ? { category: row.kind } : {}),
       // A live block's buttons, and "Abrir" in the phone's language.
@@ -657,7 +691,7 @@ export async function deliverPush(
             endpoint: d.token,
             keys: d.webKeys as WebPushKeys,
             payload: { title, body, tag: row.id, url: pushPagePath(row.orgId), data },
-            ttlSeconds: WEB_PUSH_TTL_SECONDS,
+            ttlSeconds: Math.min(WEB_PUSH_TTL_SECONDS, gate.ttlSeconds),
             urgency: row.waiting ? "high" : "normal",
             topic: row.id.replace(/-/g, ""),
           })
@@ -675,6 +709,12 @@ export async function deliverPush(
 
   if (gone.length > 0) {
     await db.delete(pushDevices).where(and(eq(pushDevices.userId, row.userId), inArray(pushDevices.token, gone)));
+  }
+  if (sent === 0 && failures.length > 0 && gate.noticeId) {
+    // A notice nobody asked for that no device took (§6): uncertain, and that is all. It stays in the chat as it is;
+    // nothing is sent again blindly, nor through another channel.
+    await noticeUncertain(db, gate.noticeId, now);
+    return { sent, removed: gone.length, failed: failures.length, uncertain: true };
   }
   if (sent === 0 && failures.length > 0) {
     const retryable = failures.every((f) => f.retryable);

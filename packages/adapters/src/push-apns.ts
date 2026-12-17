@@ -1,5 +1,5 @@
 import { type ClientHttp2Session, connect, constants } from "node:http2";
-import type { PushMessage, PushResult, PushSender } from "./push";
+import { type PushMessage, type PushResult, type PushSender, pushTtlOf } from "./push";
 import { pemToDer } from "./push-fcm";
 import { base64url, mapLimit } from "./push-util";
 
@@ -49,8 +49,9 @@ export const apnsAppIdValid = (id: string) => id.length <= APNS_APP_ID_MAX && AP
  * One message's APNs request: its headers and JSON body. An alert with the title, the text and the default
  * sound; the deep link data under `body`, where expo-notifications reads a notification's data; `category`
  * names the buttons the app registered for it. Always priority 10: Apple delivers 5 when it suits the phone's
- * battery, which may be minutes later, and every push here is something a person is told about. A day's
- * expiration, so a phone that was away still gets it.
+ * battery, which may be minutes later, and every push here is something a person is told about. The message's own
+ * expiration (docs/adr/doug-0204-notice-gatekeeper.md), else a day's, so a phone that was away still gets it; 0 is
+ * "now or never" for Apple.
  */
 export function apnsRequest(m: PushMessage, topic: string, now = Date.now()) {
   return {
@@ -58,7 +59,7 @@ export function apnsRequest(m: PushMessage, topic: string, now = Date.now()) {
       "apns-topic": topic,
       "apns-push-type": "alert",
       "apns-priority": "10",
-      "apns-expiration": String(Math.floor(now / 1000) + APNS_TTL_SECONDS),
+      "apns-expiration": String(m.ttlSeconds === 0 ? 0 : Math.floor(now / 1000) + pushTtlOf(m, APNS_TTL_SECONDS)),
       "content-type": "application/json",
     } as Record<string, string>,
     body: {

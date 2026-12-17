@@ -1,15 +1,18 @@
 import {
   type NoticeCategory,
+  type NoticeGate,
   type StartPage as StartPageId,
   useApi,
   useChannels,
   useDms,
   useNoticePrefs,
   useSetAgentStyle,
+  useSetNoticeGate,
   useSetNoticePref,
   useSetShowActivity,
   useSetStart,
 } from "@dougbot/client";
+import { NOTICE_PER_DAY, QUIET_STEP_MINUTES, shiftClock } from "@dougbot/client/lib/notice-gate";
 import { type AppLocale, readyLocales } from "@dougbot/i18n/locale";
 import { SOUND_STYLES, type SoundStyle } from "@dougbot/ui/sfx";
 import { useFocusEffect } from "expo-router";
@@ -29,6 +32,7 @@ import {
   GroupedList,
   GroupedRow,
   type IconName,
+  Segmented,
   SkeletonList,
   THEME_PREFERENCES,
   type ThemePreference,
@@ -154,6 +158,7 @@ export function NotificationsPage() {
         <RetryLine onRetry={() => void prefs.refetch()} />
       ) : prefs.data && prefs.data.categories.length > 0 ? (
         <>
+          {prefs.data.gate && <NoticeGateGroups gate={prefs.data.gate} />}
           <GroupedHeader
             hint={{
               name: t("common.about", { label: t("noticePrefs.whatTitle") }),
@@ -187,6 +192,68 @@ export function NotificationsPage() {
         </>
       ) : null}
     </Page>
+  );
+}
+
+/**
+ * "Não incomodar" and "Avisos por dia" (docs/adr/doug-0204-notice-gatekeeper.md), the web's card as the phone's
+ * groups: the quiet hours' start and end move by half an hour, the day's interruptions are 1, 2 or 3. Each change saves
+ * at once and goes back if the server refuses.
+ */
+function NoticeGateGroups({ gate }: { gate: NoticeGate }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const { orgId } = useOrg();
+  const set = useSetNoticeGate(orgId);
+  const save = (change: Partial<NoticeGate>) =>
+    set.mutate(change, { onError: () => toast({ title: t("noticePrefs.failed"), icon: "x" }) });
+  const clock = (key: "quietStart" | "quietEnd", label: string) => (
+    <GroupedRow
+      label={label}
+      value={gate[key]}
+      buttons={[
+        {
+          icon: "back",
+          label: t("mobile.remind.minuteLess", { n: QUIET_STEP_MINUTES }),
+          onPress: () => save({ [key]: shiftClock(gate[key], -QUIET_STEP_MINUTES) }),
+        },
+        {
+          icon: "right",
+          label: t("mobile.remind.minuteMore", { n: QUIET_STEP_MINUTES }),
+          onPress: () => save({ [key]: shiftClock(gate[key], QUIET_STEP_MINUTES) }),
+        },
+      ]}
+    />
+  );
+  return (
+    <>
+      <GroupedHeader
+        hint={{
+          name: t("common.about", { label: t("noticePrefs.gate.quiet") }),
+          text: t("noticePrefs.gate.quietHelp"),
+        }}
+      >
+        {t("noticePrefs.gate.quiet")}
+      </GroupedHeader>
+      <GroupedList>
+        {clock("quietStart", t("noticePrefs.gate.startShort"))}
+        {clock("quietEnd", t("noticePrefs.gate.endShort"))}
+      </GroupedList>
+      <GroupedHeader
+        hint={{
+          name: t("common.about", { label: t("noticePrefs.gate.perDay") }),
+          text: t("noticePrefs.gate.perDayHelp"),
+        }}
+      >
+        {t("noticePrefs.gate.perDay")}
+      </GroupedHeader>
+      <Segmented
+        wide
+        items={NOTICE_PER_DAY.map((n) => ({ key: String(n), label: String(n) }))}
+        value={String(gate.perDay)}
+        onChange={(key) => save({ perDay: Number(key) as NoticeGate["perDay"] })}
+      />
+    </>
   );
 }
 

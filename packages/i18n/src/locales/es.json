@@ -29011,6 +29011,18 @@
         "title": "Reacciones",
         "help": "Cuando alguien reacciona a un mensaje tuyo"
       }
+    },
+    "gate": {
+      "title": "Cuándo interrumpirte",
+      "quiet": "No molestar",
+      "quietHelp": "En este horario solo suenan tus propios recordatorios y las alertas críticas. El resto espera al resumen del día.",
+      "start": "Inicio de no molestar",
+      "end": "Fin de no molestar",
+      "startShort": "Empieza",
+      "endShort": "Termina",
+      "to": "a",
+      "perDay": "Avisos por día",
+      "perDayHelp": "Cuántas veces al día un agente puede llamarte sin que lo pidas. El resto va al resumen del día. Los recordatorios que pediste no cuentan."
     }
   },
   "webPushAsk": {
