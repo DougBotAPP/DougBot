@@ -306,8 +306,6 @@
   max-height: 190px;
   overflow-y: auto;
   padding-right: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--w-line) transparent;
 }
 
 .wz-lock {

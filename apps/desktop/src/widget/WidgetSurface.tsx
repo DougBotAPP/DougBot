@@ -1,4 +1,4 @@
-import { DougLogoImage } from "@dougbot/ui";
+import { DougLogoImage, switchTheme } from "@dougbot/ui";
 import {
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
@@ -125,7 +125,7 @@ export function WidgetSurface() {
 
   useEffect(() => {
     if (!state) return;
-    document.documentElement.dataset.theme = state.theme;
+    switchTheme(state.theme);
     document.title = state.title || "Douggy Widget";
   }, [state]);
 

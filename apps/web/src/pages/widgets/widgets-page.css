@@ -16,6 +16,10 @@
   flex: none;
   padding-inline: var(--page-x);
 }
+/* Shadow controls inherit the same keyboard-only focus ring as the workspace. */
+html:not([data-pointer]) .widgets-page__content {
+  --widget-keyboard-ring: var(--focus-ring);
+}
 .widgets-page__content {
   display: block;
   min-height: 0;
@@ -39,12 +43,11 @@
   }
   .widgets-page .ac-seg {
     width: 100%;
-    height: var(--control-h, 40px);
+    --seg-h: var(--control-h-md);
   }
   .widgets-page .ac-seg .ac-seg__item {
     flex: 1 0 auto;
     padding-inline: var(--space-1);
-    height: 100%;
   }
 }
 @container (max-width: 420px) {

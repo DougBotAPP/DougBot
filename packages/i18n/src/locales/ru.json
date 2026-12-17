@@ -28806,6 +28806,9 @@
         "withdrawingRequest": "Отозвал запрос",
         "releasingAgent": "Освободил ожидающего агента",
         "schedulingAction": "Подготовил действие на потом",
+        "readingWidgets": "Просмотрены виджеты",
+        "creatingWidget": "Создан виджет",
+        "updatingWidget": "Обновлён виджет",
         "updatingDashboard": "Поработал над дашбордом",
         "testingOnPhone": "Проверил на телефоне",
         "waitingForDevice": "Ждал устройство",
@@ -28958,6 +28961,9 @@
       "withdrawingRequest": "отзывает запрос",
       "releasingAgent": "освобождает ожидающего агента",
       "schedulingAction": "готовит действие на потом",
+      "readingWidgets": "просматривает виджеты",
+      "creatingWidget": "создаёт виджет",
+      "updatingWidget": "обновляет виджет",
       "updatingDashboard": "работает над дашбордом",
       "testingOnPhone": "проверяет на телефоне",
       "waitingForDevice": "ждёт устройство",
@@ -29300,6 +29306,7 @@
     "restoreOrder": "Вернуть порядок по умолчанию"
   },
   "widgets": {
+    "tab": "Виджеты",
     "kinds": {
       "auto": "Автоматически",
       "kpi": "Число",

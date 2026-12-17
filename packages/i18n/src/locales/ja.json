@@ -26609,6 +26609,9 @@
         "withdrawingRequest": "リクエストを取り下げました",
         "releasingAgent": "待機中のエージェントを解放しました",
         "schedulingAction": "後で行う操作を準備しました",
+        "readingWidgets": "ウィジェットを確認しました",
+        "creatingWidget": "ウィジェットを作成しました",
+        "updatingWidget": "ウィジェットを更新しました",
         "updatingDashboard": "ダッシュボードで作業しました",
         "testingOnPhone": "スマートフォンでテストしました",
         "waitingForDevice": "デバイスを待ちました",
@@ -26761,6 +26764,9 @@
       "withdrawingRequest": "リクエストを取り下げ中",
       "releasingAgent": "待機中のエージェントを解放中",
       "schedulingAction": "後で行う操作を準備中",
+      "readingWidgets": "ウィジェットを確認中",
+      "creatingWidget": "ウィジェットを作成中",
+      "updatingWidget": "ウィジェットを更新中",
       "updatingDashboard": "ダッシュボードで作業中",
       "testingOnPhone": "スマートフォンでテスト中",
       "waitingForDevice": "デバイスを待機中",
@@ -27085,6 +27091,7 @@
     "restoreOrder": "デフォルトの順番に戻す"
   },
   "widgets": {
+    "tab": "ウィジェット",
     "kinds": {
       "auto": "自動",
       "kpi": "数値",

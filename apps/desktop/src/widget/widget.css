@@ -60,8 +60,10 @@ input {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.spin {
-  animation: dw-spin 900ms linear infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .spin {
+    animation: dw-spin 900ms linear infinite;
+  }
 }
 @keyframes dw-spin {
   to {
@@ -190,8 +192,6 @@ input {
   flex-direction: column;
   gap: 9px;
   padding: 1px 1px 2px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--w-line) transparent;
 }
 .widget-shell[data-size="p"] .widget-body {
   gap: 6px;
@@ -901,8 +901,6 @@ button.w-check:hover {
 }
 .wt-scroll {
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--w-line) transparent;
 }
 .wz--p .wz-rtitle,
 .wz--p .wz-cups {

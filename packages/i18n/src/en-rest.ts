@@ -26956,6 +26956,9 @@ export const enRest = {
         withdrawingRequest: "Withdrew a request",
         releasingAgent: "Released a waiting agent",
         schedulingAction: "Prepared an action for later",
+        readingWidgets: "Reviewed widgets",
+        creatingWidget: "Created a widget",
+        updatingWidget: "Updated a widget",
         updatingDashboard: "Worked on a dashboard",
         testingOnPhone: "Tested on a phone",
         waitingForDevice: "Waited for a device",
@@ -27109,6 +27112,9 @@ export const enRest = {
       withdrawingRequest: "withdrawing a request",
       releasingAgent: "releasing a waiting agent",
       schedulingAction: "preparing an action for later",
+      readingWidgets: "reviewing widgets",
+      creatingWidget: "creating a widget",
+      updatingWidget: "updating a widget",
       updatingDashboard: "working on a dashboard",
       testingOnPhone: "testing on a phone",
       waitingForDevice: "waiting for a device",
@@ -27487,6 +27493,7 @@ export const enRest = {
     restoreOrder: "Restore default order",
   },
   widgets: {
+    tab: "Widgets",
     kinds: {
       auto: "Auto",
       kpi: "Number",

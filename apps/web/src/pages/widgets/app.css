@@ -13,8 +13,10 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.spin {
-  animation: dw-spin 900ms linear infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .spin {
+    animation: dw-spin 900ms linear infinite;
+  }
 }
 @keyframes dw-spin {
   to {
@@ -43,10 +45,9 @@ textarea,
 select {
   font-family: inherit;
 }
-:where(button, a, input, textarea, select, [tabindex]:not([tabindex="-1"])):focus-visible {
-  outline: 2px solid var(--db-verde-acento);
-  outline-offset: 2px;
-  box-shadow: var(--dw-focus);
+.widget-space :is(button, a, input, textarea, select, [tabindex]:not([tabindex="-1"])):focus {
+  outline: none;
+  box-shadow: var(--widget-keyboard-ring, none);
 }
 .app,
 .main,
@@ -640,9 +641,6 @@ dialog h2[tabindex="-1"]:focus {
   color: var(--db-texto-leve);
   opacity: 1;
 }
-.composer__input:focus-visible {
-  box-shadow: none;
-}
 .composer__plus,
 .composer__mic {
   border-radius: var(--dw-radius-full);
@@ -1213,9 +1211,6 @@ dialog h2[tabindex="-1"]:focus {
   color: var(--db-texto-leve);
   opacity: 1;
 }
-.chg__input:focus-visible {
-  box-shadow: none;
-}
 .chg .sendbtn {
   width: 44px;
   height: 44px;
@@ -1647,7 +1642,7 @@ button.ios-pill {
   flex-direction: column;
   gap: 10px;
   padding: 14px 12px;
-  border-radius: 26px;
+  border-radius: var(--radius-section);
   overflow-y: auto;
 }
 .ios-picker__head {

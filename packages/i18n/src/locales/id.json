@@ -26710,6 +26710,9 @@
         "withdrawingRequest": "Menarik permintaan",
         "releasingAgent": "Melepaskan agen yang sedang menunggu",
         "schedulingAction": "Menyiapkan tindakan untuk nanti",
+        "readingWidgets": "Memeriksa widget",
+        "creatingWidget": "Membuat widget",
+        "updatingWidget": "Memperbarui widget",
         "updatingDashboard": "Mengerjakan dasbor",
         "testingOnPhone": "Menguji di ponsel",
         "waitingForDevice": "Menunggu perangkat",
@@ -26862,6 +26865,9 @@
       "withdrawingRequest": "menarik permintaan",
       "releasingAgent": "melepaskan agen yang sedang menunggu",
       "schedulingAction": "menyiapkan tindakan untuk nanti",
+      "readingWidgets": "sedang memeriksa widget",
+      "creatingWidget": "sedang membuat widget",
+      "updatingWidget": "sedang memperbarui widget",
       "updatingDashboard": "mengerjakan dasbor",
       "testingOnPhone": "menguji di ponsel",
       "waitingForDevice": "menunggu perangkat",
@@ -27186,6 +27192,7 @@
     "restoreOrder": "Kembalikan urutan bawaan"
   },
   "widgets": {
+    "tab": "Widget",
     "kinds": {
       "auto": "Otomatis",
       "kpi": "Angka",

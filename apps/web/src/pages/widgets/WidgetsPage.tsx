@@ -1,5 +1,15 @@
 import { useAuthConfig } from "@dougbot/client";
-import { Button, DOUG_LOGO_URL, EmptyState, Menu, MenuItem, onThemeChange, PageHeader, Segmented } from "@dougbot/ui";
+import {
+  Button,
+  DOUG_LOGO_URL,
+  EmptyState,
+  Menu,
+  MenuItem,
+  onThemeChange,
+  PageHeader,
+  Segmented,
+  switchTheme,
+} from "@dougbot/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadingCards } from "@/components/Loading";
@@ -25,6 +35,7 @@ export function WidgetsPage() {
 }
 
 export function WidgetsWorkspace({ orgId, userId, locale }: { orgId: string; userId: string; locale: string }) {
+  const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const controller = useRef<WidgetsController | null>(null);
   const [view, setView] = useState<WidgetsView | null>(null);
@@ -39,7 +50,7 @@ export function WidgetsWorkspace({ orgId, userId, locale }: { orgId: string; use
     panel.innerHTML = '<div id="app"></div><div id="toast" class="toast" role="status" aria-live="polite"></div>';
     root.replaceChildren(sheet, panel);
     const theme = () => {
-      panel.dataset.theme = document.documentElement.dataset.theme ?? "dark";
+      switchTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark", panel);
     };
     theme();
     const off = onThemeChange(theme);
@@ -66,7 +77,7 @@ export function WidgetsWorkspace({ orgId, userId, locale }: { orgId: string; use
   return (
     <div className="page page--full widgets-page">
       <PageHeader
-        title="Widgets"
+        title={t("widgets.tab")}
         count={view ? `${view.count} / 5` : undefined}
         actions={
           <>
@@ -88,19 +99,19 @@ export function WidgetsWorkspace({ orgId, userId, locale }: { orgId: string; use
               (view.count > 0 || current === "models" || view.conversations.length > 0) && (
                 <Button
                   className="widgets-page__new"
-                  aria-label={pt ? "Novo widget" : "New widget"}
+                  aria-label={t("widgets.untitled")}
                   variant="primary"
                   icon="plus"
                   onClick={() => controller.current?.newChat()}
                 >
-                  {pt ? "Novo widget" : "New widget"}
+                  {t("widgets.untitled")}
                 </Button>
               )}
           </>
         }
       >
         <Segmented
-          label="Widgets"
+          label={t("widgets.tab")}
           size="sm"
           value={current}
           onValueChange={(v) =>

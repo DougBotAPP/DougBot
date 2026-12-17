@@ -27296,6 +27296,9 @@
         "withdrawingRequest": "Bir isteği geri çekti",
         "releasingAgent": "Bekleyen bir ajanı serbest bıraktı",
         "schedulingAction": "Sonrası için bir işlem hazırladı",
+        "readingWidgets": "Widget'ları inceledi",
+        "creatingWidget": "Bir widget oluşturdu",
+        "updatingWidget": "Bir widget güncelledi",
         "updatingDashboard": "Bir pano üzerinde çalıştı",
         "testingOnPhone": "Telefonda test etti",
         "waitingForDevice": "Bir cihazı bekledi",
@@ -27448,6 +27451,9 @@
       "withdrawingRequest": "bir isteği geri çekiyor",
       "releasingAgent": "bekleyen bir ajanı serbest bırakıyor",
       "schedulingAction": "sonrası için bir işlem hazırlıyor",
+      "readingWidgets": "widget'ları inceliyor",
+      "creatingWidget": "bir widget oluşturuyor",
+      "updatingWidget": "bir widget güncelliyor",
       "updatingDashboard": "bir pano üzerinde çalışıyor",
       "testingOnPhone": "telefonda test ediyor",
       "waitingForDevice": "bir cihazı bekliyor",
@@ -27778,6 +27784,7 @@
     "restoreOrder": "Varsayılan sırayı geri yükle"
   },
   "widgets": {
+    "tab": "Widget'lar",
     "kinds": {
       "auto": "Otomatik",
       "kpi": "Sayı",

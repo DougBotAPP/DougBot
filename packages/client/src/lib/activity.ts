@@ -116,6 +116,9 @@ export type ActivityKind =
   | "withdrawingRequest"
   | "releasingAgent"
   | "schedulingAction"
+  | "readingWidgets"
+  | "creatingWidget"
+  | "updatingWidget"
   | "updatingDashboard"
   | "testingOnPhone"
   | "waitingForDevice"
@@ -428,6 +431,11 @@ const BUILTIN: Record<string, ActivityKind> = {
   withdraw_request: "withdrawingRequest",
   release_waiting_agent: "releasingAgent",
   schedule_action: "schedulingAction",
+  home_widgets: "readingWidgets",
+  list_home_widgets: "readingWidgets",
+  create_home_widget: "creatingWidget",
+  change_home_widget: "updatingWidget",
+  update_home_widget: "updatingWidget",
   create_dashboard: "updatingDashboard",
   create_widget: "updatingDashboard",
   update_widget: "updatingDashboard",

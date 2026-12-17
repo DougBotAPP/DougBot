@@ -28892,6 +28892,9 @@
         "withdrawingRequest": "Wycofano prośbę",
         "releasingAgent": "Zwolniono czekającego agenta",
         "schedulingAction": "Przygotowano działanie na później",
+        "readingWidgets": "Sprawdzono widżety",
+        "creatingWidget": "Utworzono widżet",
+        "updatingWidget": "Zaktualizowano widżet",
         "updatingDashboard": "Praca nad dashboardem",
         "testingOnPhone": "Przetestowano na telefonie",
         "waitingForDevice": "Czekano na urządzenie",
@@ -29044,6 +29047,9 @@
       "withdrawingRequest": "wycofywanie prośby",
       "releasingAgent": "zwalnianie czekającego agenta",
       "schedulingAction": "przygotowywanie działania na później",
+      "readingWidgets": "sprawdza widżety",
+      "creatingWidget": "tworzy widżet",
+      "updatingWidget": "aktualizuje widżet",
       "updatingDashboard": "praca nad dashboardem",
       "testingOnPhone": "testowanie na telefonie",
       "waitingForDevice": "czekanie na urządzenie",
@@ -29387,6 +29393,7 @@
     "restoreOrder": "Przywróć domyślną kolejność"
   },
   "widgets": {
+    "tab": "Widżety",
     "kinds": {
       "auto": "Automatycznie",
       "kpi": "Liczba",

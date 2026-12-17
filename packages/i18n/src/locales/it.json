@@ -28197,6 +28197,9 @@
         "withdrawingRequest": "Ha ritirato una richiesta",
         "releasingAgent": "Ha liberato un agente in attesa",
         "schedulingAction": "Ha preparato un'azione per dopo",
+        "readingWidgets": "Ha consultato i widget",
+        "creatingWidget": "Ha creato un widget",
+        "updatingWidget": "Ha aggiornato un widget",
         "updatingDashboard": "Ha lavorato su una dashboard",
         "testingOnPhone": "Ha testato su un telefono",
         "waitingForDevice": "Ha atteso un dispositivo",
@@ -28349,6 +28352,9 @@
       "withdrawingRequest": "ritirando una richiesta",
       "releasingAgent": "liberando un agente in attesa",
       "schedulingAction": "preparando un'azione per dopo",
+      "readingWidgets": "sta consultando i widget",
+      "creatingWidget": "sta creando un widget",
+      "updatingWidget": "sta aggiornando un widget",
       "updatingDashboard": "lavorando su una dashboard",
       "testingOnPhone": "testando su un telefono",
       "waitingForDevice": "aspettando un dispositivo",
@@ -28684,6 +28690,7 @@
     "restoreOrder": "Ripristina ordine predefinito"
   },
   "widgets": {
+    "tab": "Widget",
     "kinds": {
       "auto": "Automatico",
       "kpi": "Numero",

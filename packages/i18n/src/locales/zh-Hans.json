@@ -26787,6 +26787,9 @@
         "withdrawingRequest": "撤回了一项请求",
         "releasingAgent": "放行了一个等待中的智能体",
         "schedulingAction": "准备了一个稍后执行的操作",
+        "readingWidgets": "已查看小组件",
+        "creatingWidget": "已创建小组件",
+        "updatingWidget": "已更新小组件",
         "updatingDashboard": "处理了一个仪表盘",
         "testingOnPhone": "在手机上测试了",
         "waitingForDevice": "等待了设备",
@@ -26939,6 +26942,9 @@
       "withdrawingRequest": "撤回请求",
       "releasingAgent": "放行等待中的智能体",
       "schedulingAction": "准备稍后执行的操作",
+      "readingWidgets": "正在查看小组件",
+      "creatingWidget": "正在创建小组件",
+      "updatingWidget": "正在更新小组件",
       "updatingDashboard": "处理仪表盘",
       "testingOnPhone": "在手机上测试",
       "waitingForDevice": "等待设备",
@@ -27264,6 +27270,7 @@
     "restoreOrder": "恢复默认顺序"
   },
   "widgets": {
+    "tab": "小组件",
     "kinds": {
       "auto": "自动",
       "kpi": "数字",

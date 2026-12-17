@@ -66160,6 +66160,15 @@
   "chat.work.step.schedulingAction": {
     "value": "Prepared an action for later"
   },
+  "chat.work.step.readingWidgets": {
+    "value": "Reviewed widgets"
+  },
+  "chat.work.step.creatingWidget": {
+    "value": "Created a widget"
+  },
+  "chat.work.step.updatingWidget": {
+    "value": "Updated a widget"
+  },
   "chat.work.step.updatingDashboard": {
     "value": "Worked on a dashboard"
   },
@@ -66606,6 +66615,15 @@
   },
   "chat.activity.schedulingAction": {
     "value": "preparing an action for later"
+  },
+  "chat.activity.readingWidgets": {
+    "value": "reviewing widgets"
+  },
+  "chat.activity.creatingWidget": {
+    "value": "creating a widget"
+  },
+  "chat.activity.updatingWidget": {
+    "value": "updating a widget"
   },
   "chat.activity.updatingDashboard": {
     "value": "working on a dashboard"
@@ -67476,6 +67494,9 @@
   },
   "contextMenu.restoreOrder": {
     "value": "Restore default order"
+  },
+  "widgets.tab": {
+    "value": "Widgets"
   },
   "widgets.kinds.auto": {
     "value": "Auto"

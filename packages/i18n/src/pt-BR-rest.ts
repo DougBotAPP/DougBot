@@ -26739,6 +26739,9 @@ export const ptBRRest = {
         withdrawingRequest: "Retirou um pedido",
         releasingAgent: "Liberou um agente que esperava",
         schedulingAction: "Preparou uma ação para depois",
+        readingWidgets: "Consultou os widgets",
+        creatingWidget: "Criou um widget",
+        updatingWidget: "Atualizou um widget",
         updatingDashboard: "Mexeu num painel",
         testingOnPhone: "Testou num celular",
         waitingForDevice: "Esperou um dispositivo",
@@ -26891,6 +26894,9 @@ export const ptBRRest = {
       withdrawingRequest: "retirando um pedido",
       releasingAgent: "liberando um agente que esperava",
       schedulingAction: "preparando uma ação para depois",
+      readingWidgets: "consultando os widgets",
+      creatingWidget: "criando um widget",
+      updatingWidget: "atualizando um widget",
       updatingDashboard: "mexendo num painel",
       testingOnPhone: "testando num celular",
       waitingForDevice: "esperando um dispositivo",
@@ -27261,6 +27267,7 @@ export const ptBRRest = {
     restoreOrder: "Restaurar ordem padrão",
   },
   widgets: {
+    tab: "Widgets",
     kinds: {
       auto: "Automático",
       kpi: "Número",

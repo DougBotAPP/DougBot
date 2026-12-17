@@ -1809,10 +1809,6 @@ button.w-btn--primary:hover {
 .modal:focus {
   outline: none;
 }
-.sheet:focus-visible,
-.modal:focus-visible {
-  box-shadow: var(--dw-focus);
-}
 
 @container (max-width: 1079px) {
   .widget-space[data-route="permitir"] .page {
