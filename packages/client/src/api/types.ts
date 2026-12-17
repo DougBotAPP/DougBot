@@ -9031,8 +9031,105 @@ export interface NotificationSource {
   widgetId?: string;
   /** A message in a live file's conversation (ADR 0199): the file, opened with it at `messageId`. */
   artifactId?: string;
+  /** `routine_alert`: validated external https URL when `ref.kind === "url"`. */
+  url?: string;
+  /** `routine_alert`: human label of the referenced destination. */
+  refLabel?: string;
   /** Channel name, thread title, issue title, topic title, mission or routine name (or the computer's name). */
   label?: string;
+}
+
+/** Structured ready-to-decide visual card for a `routine_alert` (doug-0165 addendum). */
+export type RoutineAlertCard =
+  | {
+      kind: "diff";
+      before: { title: string; detail?: string };
+      after: { title: string; detail?: string };
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "conversation";
+      from: string;
+      channel?: string;
+      incoming?: string;
+      draft: string;
+      time?: string;
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "budget";
+      current: string;
+      proposed: string;
+      note?: string;
+      series?: number[];
+      seriesLabel?: string;
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "choices";
+      options: { label: string; detail?: string; recommended?: boolean }[];
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "checklist";
+      items: { label: string; detail?: string; tag?: string }[];
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "release";
+      branch: string;
+      summary?: string;
+      checks?: { label: string; tone?: "ok" | "warn" | "bad" }[];
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "access";
+      target: string;
+      scopes?: string[];
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    }
+  | {
+      kind: "media";
+      items: { title: string; channel?: string; when?: string; preview?: string }[];
+      primaryAction?: string;
+      secondaryAction?: string;
+      whereLabel?: string;
+    };
+
+/** The person's latest reply to a `routine_alert` (kept on the notification row, doug-0165 addendum). */
+export interface RoutineAlertReply {
+  text: string;
+  at: string;
+  messageId: string;
+  channelId: string;
+}
+
+/** `message.meta.alertRef`: context line above a reply sent from Decisões to an agent's DM. */
+export interface AlertMessageRef {
+  routineId?: string;
+  key: string;
+  title: string;
+  routineName?: string;
+}
+
+export interface RoutineAlertReplyResult {
+  notification: AppNotification;
+  messageId: string;
+  channelId: string;
 }
 
 /** What the card shows (plain text; only @mentions are highlighted). */
@@ -9046,6 +9143,12 @@ export interface NotificationLatest {
   /** Issue title, the approval's action title, the topic's question. */
   /** `routine_alert`: when what the routine found must be dealt with (ISO 8601), only when it has a deadline. */
   dueAt?: string;
+  /** `routine_alert`: structured ready-to-decide Vidro card payload (doug-0165 addendum). */
+  card?: RoutineAlertCard;
+  /** `routine_alert`: the person's latest reply sent to the agent's DM (preserved across re-reports). */
+  reply?: RoutineAlertReply;
+  /** `routine_alert`: optional specialist agent responsible for acting on the person's decision. */
+  executorAgentId?: string;
   title?: string;
   /** Reactions: distinct emojis (≤ 5) and my message's snippet. */
   emojis?: string[];
@@ -9605,6 +9708,8 @@ export interface WaitingItem {
   /** `routine_alert` (doug-0165): why it matters, in the agent's words, and its deadline when it has one. */
   detail?: string;
   dueAt?: string;
+  card?: RoutineAlertCard;
+  reply?: RoutineAlertReply;
   since: string;
 }
 

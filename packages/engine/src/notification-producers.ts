@@ -34,6 +34,12 @@ import {
 } from "./notifications";
 import { getMembership } from "./organizations";
 import { maySql, type RolePermission } from "./permissions";
+import {
+  type RoutineAlertCard,
+  type RoutineAlertRef,
+  type RoutineAlertReply,
+  resolveRoutineAlertRef,
+} from "./routine-alerts";
 import { replyThreadOf } from "./runs";
 import { secretLabelOf } from "./secrets";
 import { stretchCardOf } from "./stretch";
@@ -1000,6 +1006,14 @@ export interface RoutineAlert {
   text?: string;
   /** When it must be dealt with (ISO 8601): one due further than a day and a half away waits on Início, off the phone. */
   dueAt?: string;
+  /** Typed reference to the real object waiting on the person (validated server-side, doug-0165 addendum). */
+  ref?: RoutineAlertRef;
+  /** Structured Vidro card payload for ready-to-decide presentation. */
+  card?: RoutineAlertCard;
+  /** Optional specialist agent in this org responsible for acting on the person's decision. */
+  executorAgentId?: string;
+  /** The person's latest reply from Decisões/Início, read back by `openRoutineAlerts` for the next run's brief. */
+  reply?: RoutineAlertReply;
 }
 
 /** One alert's group; without `key`, the prefix every alert of the routine starts with. */
@@ -1025,12 +1039,22 @@ export async function openRoutineAlerts(
     )
     .orderBy(notifications.groupKey, sql`${notifications.updatedAt} desc`);
   return rows.map((r) => {
-    const l = r.latest as { title?: string; text?: string; dueAt?: string };
+    const l = r.latest as {
+      title?: string;
+      text?: string;
+      dueAt?: string;
+      card?: RoutineAlertCard;
+      reply?: RoutineAlertReply;
+      executorAgentId?: string;
+    };
     return {
       key: r.groupKey.slice(prefix.length),
       title: l.title ?? "",
       ...(l.text ? { text: l.text } : {}),
       ...(l.dueAt ? { dueAt: l.dueAt } : {}),
+      ...(l.card ? { card: l.card } : {}),
+      ...(l.executorAgentId ? { executorAgentId: l.executorAgentId } : {}),
+      ...(l.reply ? { reply: l.reply } : {}),
     };
   });
 }
@@ -1066,6 +1090,7 @@ export async function notifyRoutineAlerts(
   input: {
     orgId: string;
     routineId: string;
+    routineRunId?: string;
     alerts: readonly RoutineAlert[];
     said?: { channelId: string; threadId: string | null; messageId: string } | null;
   },
@@ -1084,15 +1109,31 @@ export async function notifyRoutineAlerts(
   if (!to) return { raised: 0, resolved };
   const place = input.said ? await alertPlace(deps, input.orgId, to, input.said) : null;
   const same = (a: RoutineAlert, b: RoutineAlert | undefined) =>
-    b !== undefined && a.title === b.title && (a.text ?? "") === (b.text ?? "") && (a.dueAt ?? "") === (b.dueAt ?? "");
+    b !== undefined &&
+    a.title === b.title &&
+    (a.text ?? "") === (b.text ?? "") &&
+    (a.dueAt ?? "") === (b.dueAt ?? "") &&
+    JSON.stringify(a.card ?? null) === JSON.stringify(b.card ?? null) &&
+    (a.executorAgentId ?? "") === (b.executorAgentId ?? "");
   let raised = 0;
   for (const asked of input.alerts) {
+    let executorAgentId: string | undefined;
+    if (asked.executorAgentId && /^[0-9a-f-]{36}$/i.test(asked.executorAgentId)) {
+      const [execAgent] = await deps.db
+        .select({ id: agents.id })
+        .from(agents)
+        .where(and(eq(agents.id, asked.executorAgentId), eq(agents.orgId, input.orgId), isNull(agents.archivedAt)))
+        .limit(1);
+      if (execAgent) executorAgentId = execAgent.id;
+    }
     // As it is kept, so it compares with what is open.
     const alert: RoutineAlert = {
       key: asked.key,
       title: notificationSnippet(asked.title, 160),
       ...(asked.text ? { text: notificationSnippet(asked.text) } : {}),
       ...(asked.dueAt ? { dueAt: asked.dueAt } : {}),
+      ...(asked.card ? { card: asked.card } : {}),
+      ...(executorAgentId ? { executorAgentId } : {}),
     };
     const groupKey = routineAlertGroup(input.routineId, alert.key);
     if (
@@ -1119,6 +1160,7 @@ export async function notifyRoutineAlerts(
       )
       .limit(1);
     if (settled) continue;
+    const resolvedRef = await resolveRoutineAlertRef(deps.db, input.orgId, to, asked.ref);
     const made = await notify(deps, {
       orgId: input.orgId,
       userIds: [to],
@@ -1130,12 +1172,16 @@ export async function notifyRoutineAlerts(
         routineId: input.routineId,
         label: r.name,
         ...(r.agentId ? { agentId: r.agentId } : {}),
+        ...(input.routineRunId ? { runId: input.routineRunId } : {}),
         ...place,
+        ...resolvedRef,
       },
       latest: {
         title: alert.title,
         ...(alert.text ? { text: alert.text } : {}),
         ...(alert.dueAt ? { dueAt: alert.dueAt } : {}),
+        ...(alert.card ? { card: alert.card } : {}),
+        ...(alert.executorAgentId ? { executorAgentId: alert.executorAgentId } : {}),
       },
     });
     raised += made.length;

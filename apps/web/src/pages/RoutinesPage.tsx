@@ -771,10 +771,16 @@ export function RoutinesPage({
       </div>
       {open && (
         <RoutineDetails
-          key={open.id}
+          key={`${open.id}:${urlSearch?.tab ?? ""}:${urlSearch?.run ?? ""}`}
           routine={open}
           now={now}
-          history={open.id === history?.id ? history : undefined}
+          history={
+            open.id === history?.id
+              ? history
+              : urlSearch?.tab === "runs" || urlSearch?.run
+                ? { runId: urlSearch.run }
+                : undefined
+          }
           onClose={() => showRoutine(null)}
         />
       )}

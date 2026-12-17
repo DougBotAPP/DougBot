@@ -5,6 +5,7 @@ import { drainOutbox, runRoutineNow } from "../src";
 import { routineAlertsOf } from "../src/hand-off";
 import { clearChannelNotifications, markNotificationDone } from "../src/notifications";
 import { alertDueLater, alertDueSoon, pushWorthy } from "../src/push";
+import { alertRefLine, alertRefOf, replyRoutineAlert } from "../src/routine-alerts";
 import { listWaiting } from "../src/waiting";
 import { type Fixture, setup } from "./fixtures";
 import { channelRoutine, messagesIn, routineDeps } from "./routine-fixtures";
@@ -95,6 +96,76 @@ describe("a routine's alerts", () => {
     await run();
     await run();
     expect((await alerts()).filter((a) => !a.doneAt)).toEqual([]);
+  });
+
+  test("records runId, resolves valid refs, drops invalid refs, and replies in the agent's DM with alertRef preserved across runs", async () => {
+    const WITH_CARD = {
+      key: "x-profile-404",
+      title: "Trocar o perfil do X nos dois links?",
+      text: "O @dougbot_app retorna 404 no rodapé e no MCP.",
+      ref: { kind: "url", url: "https://x.com/dougbotapp", label: "Perfil do X" },
+      card: {
+        kind: "diff",
+        before: { title: "@dougbot_app", detail: "Perfil não encontrado (404)" },
+        after: { title: "@dougbotapp", detail: "Conta conectada pela equipe" },
+        primary_action: "Corrigir nos dois links",
+        where_label: "Site e MCP",
+      },
+    };
+    const UPDATED_CARD = { ...WITH_CARD, text: "Ainda aguardando confirmação do @ oficial." };
+    const { run, alerts, briefs } = await withRuns([[WITH_CARD], [UPDATED_CARD]]);
+    await run();
+    const [row] = await alerts();
+    expect(row).toBeDefined();
+    const src = (row?.source ?? {}) as Record<string, unknown>;
+    const lat = (row?.latest ?? {}) as Record<string, unknown>;
+    expect(src.runId).toBeTruthy();
+    expect(src.url).toBe("https://x.com/dougbotapp");
+    expect(src.refLabel).toBe("Perfil do X");
+    expect(lat.card).toMatchObject({ kind: "diff" });
+
+    // Reply goes to the person's DM with the agent via postPersonMessage, keeping the alert open.
+    const replied = await replyRoutineAlert({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, row?.id ?? "", {
+      text: "Pode trocar para @dougbotapp nos dois lugares.",
+    });
+    expect(replied.notification.doneAt).toBeNull();
+    expect(replied.notification.latest.reply?.text).toContain("@dougbotapp");
+
+    const [dmMsg] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, replied.messageId));
+    expect(dmMsg?.channelId).toBe(replied.channelId);
+    const parsedRef = alertRefOf(dmMsg?.meta);
+    expect(parsedRef).toMatchObject({ key: "x-profile-404", title: WITH_CARD.title });
+    expect(alertRefLine(dmMsg?.meta)).toContain("x-profile-404");
+
+    // Next routine run sees the person's reply in its brief and preserves latest.reply on update.
+    await run();
+    expect(briefs[1]).toContain("person replied");
+    expect(briefs[1]).toContain("@dougbotapp");
+    const [afterUpdate] = await alerts();
+    const updatedLatest = (afterUpdate?.latest ?? {}) as Record<string, unknown>;
+    expect(updatedLatest.reply).toMatchObject({
+      messageId: replied.messageId,
+      channelId: replied.channelId,
+    });
+  });
+});
+
+describe("hand_off's alerts ref & card sanitization", () => {
+  test("drops non-https URLs and keeps structured card safely bounded", () => {
+    const parsed = routineAlertsOf([
+      {
+        key: "bad-url",
+        title: "Link inseguro",
+        text: "Checar",
+        ref: { kind: "url", url: "javascript:alert(1)" },
+        card: { kind: "budget", current: "R$ 3.400", proposed: "R$ 2.700", series: [3400, 3200, 2700] },
+      },
+    ]);
+    expect("alerts" in parsed).toBe(true);
+    if ("alerts" in parsed) {
+      expect(parsed.alerts?.[0]?.ref).toBeUndefined();
+      expect(parsed.alerts?.[0]?.card).toMatchObject({ kind: "budget", current: "R$ 3.400", proposed: "R$ 2.700" });
+    }
   });
 });
 

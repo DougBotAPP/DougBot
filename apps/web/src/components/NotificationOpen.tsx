@@ -58,7 +58,7 @@ function goToInbox(navigate: Navigate, orgId: string, replace: boolean) {
 
 /** The routine whose details a target opens, when it is one. */
 function routineOf(target: OpenTarget): string | null {
-  return target.to === "/org/$orgId/routines" && target.search ? target.search.open : null;
+  return target.to === "/org/$orgId/routines" && target.search ? (target.search.open ?? null) : null;
 }
 
 /**

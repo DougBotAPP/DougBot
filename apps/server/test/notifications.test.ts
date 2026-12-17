@@ -300,3 +300,83 @@ test("notification prefs: every category with its default, one switched per call
   await signUp(other, "other@example.com");
   expect((await other(`/api/app/organizations/${orgId}/notification-prefs`)).status).toBe(403);
 });
+
+test("routine_alert reply posts to the agent DM with alertRef, stores latest.reply, and keeps the alert open", async () => {
+  t = await createTestServer({ reply: () => ({ chunks: ["Vou corrigir agora."] }) });
+  const { owner, api, orgId, userId, agentId } = await signedIn();
+  const deps = { db: t.db, pubsub: t.adapters.pubsub };
+
+  await notify(deps, {
+    orgId,
+    userIds: [userId],
+    kind: "routine_alert",
+    groupKey: "routine-alert:r1:x-profile",
+    waiting: true,
+    actor: { type: "agent", id: agentId },
+    source: { routineId: "r1", runId: "run-1", label: "Ronda" },
+    latest: {
+      title: "O perfil do X citado no site não existe",
+      text: "Você prefere corrigir o link para @dougbotapp ou remover o botão?",
+    },
+  });
+
+  const page = (await (await api("/notifications?filter=waiting")).json()) as Page;
+  const alert = page.items.find((n) => n.kind === "routine_alert");
+  expect(alert).toBeDefined();
+
+  // CSRF and validation guards
+  expect(
+    (
+      await api(`/notifications/${alert?.id}/reply`, {
+        json: { text: "Corrigir" },
+        origin: "https://evil.example",
+      })
+    ).status,
+  ).toBe(403);
+  expect((await api(`/notifications/${alert?.id}/reply`, { json: { text: "   " } })).status).toBe(400);
+
+  // Reply succeeds, opens DM with agent, attaches meta.alertRef, and keeps doneAt === null
+  const res = await api(`/notifications/${alert?.id}/reply`, {
+    json: { text: "Pode apontar para @dougbotapp" },
+  });
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as {
+    channelId: string;
+    messageId: string;
+    notification: Item;
+  };
+  expect(typeof body.channelId).toBe("string");
+  expect(typeof body.messageId).toBe("string");
+  expect(body.notification.doneAt).toBeNull();
+  expect(body.notification.waiting).toBe(true);
+  expect(body.notification.latest.reply).toMatchObject({
+    text: "Pode apontar para @dougbotapp",
+    channelId: body.channelId,
+    messageId: body.messageId,
+  });
+
+  // Message is stored in the DM channel with meta.alertRef
+  const msgs = (await (await api(`/channels/${body.channelId}/messages`)).json()) as {
+    messages: Array<{ id: string; body: string; meta: Record<string, unknown> | null }>;
+  };
+  const posted = msgs.messages.find((m) => m.id === body.messageId);
+  expect(posted?.body).toBe("Pode apontar para @dougbotapp");
+  expect(posted?.meta).toMatchObject({
+    alertRef: {
+      routineId: "r1",
+      key: "x-profile",
+      title: "O perfil do X citado no site não existe",
+      routineName: "Ronda",
+    },
+  });
+
+  // Non-member cannot reply
+  await owner(`/api/app/organizations/${orgId}/invitations`, { json: { email: "other@example.com", role: "member" } });
+  const other = browser(t);
+  await signUp(other, "other@example.com");
+  expect(
+    (await other(`/api/app/organizations/${orgId}/notifications/${alert?.id}/reply`, { json: { text: "oi" } })).status,
+  ).toBe(403);
+
+  await t.drain();
+});

@@ -7,7 +7,12 @@ import { daysBetween, localDay } from "./team-agenda";
  * message the routine posted about it; one it only filed on Início has no message, and opens as its own words.
  */
 export const alertAlone = (n: Pick<AppNotification, "kind" | "source">): boolean =>
-  n.kind === "routine_alert" && !n.source.messageId;
+  n.kind === "routine_alert" &&
+  !n.source.messageId &&
+  !n.source.approvalId &&
+  n.source.issueNumber == null &&
+  !n.source.boardId &&
+  !n.source.artifactId;
 
 /** A day near now in words ("hoje", "amanhã"), else the weekday and its number. */
 export function nearDay(t: TFunction, locale: string, day: string, today: string): string {

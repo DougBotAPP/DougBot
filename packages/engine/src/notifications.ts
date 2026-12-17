@@ -28,6 +28,7 @@ import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
 import { noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
 import { enqueuePush } from "./push";
+import type { RoutineAlertCard, RoutineAlertReply } from "./routine-alerts";
 import type { ApprovalOrigin } from "./tools/run-policy";
 
 const { notifications, organizationMembers } = schema;
@@ -425,6 +426,10 @@ export interface NotificationSource {
   /** A kanban/CRM board and card (doug-0088): the apps open the board or the specific card. */
   boardId?: string;
   cardId?: string;
+  /** `routine_alert`: validated external https URL when `ref.kind === "url"` (doug-0165 addendum). */
+  url?: string;
+  /** `routine_alert`: human label of the referenced destination (e.g. "Calendário de marketing"). */
+  refLabel?: string;
   /** Channel name, thread title, issue title, topic title, mission or routine name, widget or board title. */
   label?: string;
 }
@@ -438,6 +443,12 @@ export interface NotificationLatest {
   meta?: PreviewMeta;
   /** `routine_alert`: when what the routine found must be dealt with (ISO 8601), only when it has a deadline. */
   dueAt?: string;
+  /** `routine_alert`: structured ready-to-decide Vidro card payload (doug-0165 addendum). */
+  card?: RoutineAlertCard;
+  /** `routine_alert`: the person's latest reply sent to the agent's DM (preserved across re-reports). */
+  reply?: RoutineAlertReply;
+  /** `routine_alert`: optional specialist agent responsible for acting on the person's decision. */
+  executorAgentId?: string;
   title?: string;
   emojis?: string[];
   quote?: string;
@@ -641,8 +652,9 @@ function mergeLatest(next: Record<string, unknown>, before: Record<string, unkno
     for (const [kind, n] of Object.entries(next.created as Record<string, number>)) sum[kind] = (sum[kind] ?? 0) + n;
     return { ...next, created: sum };
   }
-  if (!Array.isArray(next.names) || !Array.isArray(before.names)) return next;
-  return { ...next, names: [...new Set([...before.names, ...next.names])].slice(0, MAX_NAMES) };
+  const base = before.reply && !next.reply ? { ...next, reply: before.reply } : next;
+  if (!Array.isArray(base.names) || !Array.isArray(before.names)) return base;
+  return { ...base, names: [...new Set([...before.names, ...base.names])].slice(0, MAX_NAMES) };
 }
 
 /** Drops empty values so the stored JSON holds only what is set. */

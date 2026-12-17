@@ -334,9 +334,25 @@ export function notificationHref(
   if (n.kind === "computer_ready") return computerReadyHref(ai);
   // A change someone sent to whoever decides (ADR 0137) is decided on its card in the row: the DM it came from is theirs.
   if (n.kind === "change_request") return null;
-  // What a routine found that needs me (doug-0165) opens the message it posted (below); with none, its own words in a
-  // sheet, like the web's dialog. Never the routine: its instructions aren't what the person came to read.
-  if (alertAlone(n)) return isSafeId(n.id) ? `/alert/${n.id}` : "/activity";
+  // What a routine found (doug-0165): open its validated reference or posted message first; with none, its own words
+  // in a sheet (`/alert/:id`), never the routine's instructions.
+  if (n.kind === "routine_alert") {
+    if (isSafeId(s.approvalId)) return `/approval/${s.approvalId}`;
+    if (s.issueNumber != null && Number.isSafeInteger(s.issueNumber))
+      return isSafeId(s.messageId) ? `/issues/${s.issueNumber}?m=${s.messageId}` : `/issues/${s.issueNumber}`;
+    if (isSafeId(s.cardId) && isSafeId(s.boardId)) return `/kanban/card/${s.cardId}?board=${s.boardId}`;
+    if (isSafeId(s.boardId)) return `/kanban/${s.boardId}`;
+    if (isSafeId(s.artifactId)) return fileHref(s.artifactId, isSafeId(s.messageId) ? s.messageId : null);
+    if (isSafeId(s.channelId))
+      return chatHref(
+        s.channelId,
+        isSafeId(s.threadId) ? s.threadId : null,
+        isSafeId(s.messageId) ? s.messageId : null,
+      );
+    if (isSafeId(s.dmId))
+      return chatHref(s.dmId, isSafeId(s.threadId) ? s.threadId : null, isSafeId(s.messageId) ? s.messageId : null);
+    if (alertAlone(n)) return isSafeId(n.id) ? `/alert/${n.id}` : "/activity";
+  }
   if (ROUTINE_TROUBLE.has(n.kind) || (n.kind === "routine_finished" && !s.messageId && !s.threadId))
     return routineHref(s.routineId);
   // Asking for one more browser profile: the agent's page, where its browsers are (or Devices without an agent id).

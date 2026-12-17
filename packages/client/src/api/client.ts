@@ -487,6 +487,7 @@ import type {
   RondaSources,
   RosterMember,
   Routine,
+  RoutineAlertReplyResult,
   RoutineBrain,
   RoutineBrainInput,
   RoutineHook,
@@ -3016,6 +3017,8 @@ export interface ApiClient {
     /** "Lembrar depois": hidden until `until` (ISO). */
     /** `until: null` ends a snooze early (undo). */
     snooze(orgId: string, id: string, until: string | null): Promise<AppNotification>;
+    /** Reply to a `routine_alert` in the agent's DM, keeping the alert open until resolved (doug-0165 addendum). */
+    reply(orgId: string, id: string, text: string): Promise<RoutineAlertReplyResult>;
     /** "Marcar tudo como lido": the ids it changed (undo marks them unread again). */
     readAll(orgId: string, filter?: NotificationFilter): Promise<{ ids: string[] }>;
     /** "Concluir todas" but what waits on me: the ids it changed (undo brings each back with `done(…, false)`). */

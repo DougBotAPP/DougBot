@@ -1074,7 +1074,7 @@ function AlertRow({ orgId, item, dir }: { orgId: string; item: WaitingItem; dir:
   const acts = useAlertActs(orgId, item.id);
   const agent = item.asker?.type === "agent" ? dir.agentById.get(item.asker.id) : undefined;
   const due = alertDue(t, i18n.language, item.dueAt);
-  const detail = [due?.text, item.detail, item.source.label].filter(Boolean).join(" · ");
+  const detail = [agent?.name, due?.text, item.detail, item.source.label].filter(Boolean).join(" · ");
   return (
     <li className="lab-mural__alert">
       <button type="button" className="lab-mural__row" onClick={() => open(waitingNotification(item), orgId)}>
