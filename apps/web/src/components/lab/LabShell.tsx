@@ -1915,9 +1915,9 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         data-has-lens={(!inline && endLens.active) || undefined}
       >
         {!inline && <RailLens lens={endLens} />}
-        {/* From the top: the usage of every AI connected, Configurações, the notifications, the face (the owner, 27
+        {/* From the top: the usage of every AI connected (one icon, its card on hover), Configurações, the notifications, the face (the owner, 27
             November 2026). */}
-        <RailUsage rail={railRef} inline={inline} />
+        <RailUsage inline={inline} />
         {/* Configurações between the usage and the notifications (the owner, 27 November 2026). */}
         <Link
           to="/org/$orgId/settings"
