@@ -95,6 +95,8 @@ accounts continue to act only for plan usage limits and provider errors.
     `brainSessionId` with `retired-session`, updating `agent_cli_sessions` if bound); all others and runners < 73 →
     `"unsupported"`.
   - Pre-turn estimate: `lastUsedTokens + ceil(inputChars / 4) >= 0.8 * window` (or `compactionPending` from retries).
+    In events mode, an incoming turn estimated at 5% of the window or more lowers the trigger to 72%.
+    This reserves room for tool results while keeping the growth checks and failure brakes.
     Never guesses a fixed window: `autoContextFor` returns `null` for `claude_code` and `codex` (amending ADR 0086);
     missing usage stays `null`, never `0`.
   - Brakes: 2 consecutive compactions leaving occupancy ≥ 70% pause auto-compaction and deliver a quiet
@@ -124,3 +126,19 @@ Running Claude Code through DougBot with `brainModel === "auto"` + `brainEffort 
 
 - **Automático parity default**: `PINNED_PLAN_CHOICE` now uses tier `large` and effort `high`, and `pinnedPlanModel("claude_code")` returns `"opus"` (matching direct flagship quality while preserving per-agent prompt cache stability).
 - **Fixed Claude Code effort default**: `fixedModelDefaultEffort("claude_code")` returns `"high"` when transitioning from `"auto"` effort to a fixed model in `modelInput()` and `BrainDialog` (`saveModel`), instead of falling back to `"medium"`. Other providers keep `"medium"`.
+
+## Optional ephemeral Codex threads
+
+Set `DOUGBOT_CODEX_EPHEMERAL=1` in the environment of the computer running the runner, then restart the
+runner. Start a new conversation when changing this policy. Existing saved thread references remain intact.
+In the default mode the runner can resume durable threads across restarts.
+
+The opt-in mode uses [ephemeral app-server threads](https://developers.openai.com/codex/app-server/)
+and [ephemeral exec](https://developers.openai.com/codex/noninteractive/). The live process can reuse a thread
+across turns. When it exits, a required resume reports `session_not_found` for the normal handoff path.
+One-shot exec cannot keep a warm thread. Rebuilding context after eviction can cost extra tokens.
+
+This controls local Codex thread persistence. It leaves DougBot history intact and makes no guarantee about
+account-side history or retention. The independent OpenAI Responses adapter keeps `store: false` and sends
+an opaque, stable cache hint when a conversation is available. Cache hits depend on the provider
+and the shared prefix.

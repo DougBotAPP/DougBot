@@ -289,6 +289,23 @@ const toolRun = (steps: number): ModelMessage[] => [
 ];
 const withExpand = [{ name: "expand" }, { name: "read_log" }];
 
+test("large tool logs move the cut in pairs, with recent results and error evidence intact", () => {
+  const run = toolRun(7);
+  for (const m of run) {
+    if (typeof m.content !== "string")
+      for (const block of m.content) {
+        if (block.type === "tool_result") block.content += "x".repeat(36000);
+      }
+  }
+  const before = JSON.stringify(run);
+  const view = JSON.stringify(cutOldToolSteps(run, withExpand));
+  expect(view).toContain("expand toolu_0 reopens it whole");
+  for (const i of [1, 2, 3, 4, 5, 6]) expect(view).not.toContain(`expand toolu_${i} reopens it whole`);
+  expect(view.startsWith(JSON.stringify(cutOldToolSteps(run.slice(0, -2), withExpand)).slice(0, -1))).toBe(true);
+  expect(JSON.stringify(run)).toBe(before);
+  expect(cutOldToolSteps(run, [])).toBe(run);
+});
+
 test("B12: old tool calls and results read cut, reopened by expand; the last steps, errors and answers whole", () => {
   const steps = 14;
   const run = toolRun(steps);
