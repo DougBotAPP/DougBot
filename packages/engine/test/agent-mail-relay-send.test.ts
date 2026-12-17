@@ -36,16 +36,24 @@ async function setupRelay(options: { timeoutMs?: number; imap?: boolean; sends?:
   if (options.sends === false) sim.sends = false;
   const blobs = createMemoryBlobStore();
   const credentials = agentMailRelayCredentials(m.f.db, () => m.deps.keyWrappers, sim.url);
+  /** The network to the relay and the adapters' clock. */
+  const net = { offline: false, now: Date.now() };
+  const relayFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    if (net.offline) throw new TypeError("fetch failed: network unreachable");
+    return fetch(input, init);
+  }) as typeof fetch;
   /** One server process's adapter (each process makes its own at start). */
   const adapterOf = () =>
     createRelayedAgentMailAdapter({
       db: m.f.db,
       blobs,
+      now: () => net.now,
       client: createAgentMailRelayClient({
         url: sim.url,
         credentials,
         publicUrl: "http://127.0.0.1:3000",
         timeoutMs: options.timeoutMs ?? 2_000,
+        fetch: relayFetch,
       }),
     });
   const adapter = adapterOf();
@@ -67,7 +75,7 @@ async function setupRelay(options: { timeoutMs?: number; imap?: boolean; sends?:
     const [row] = await m.f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.id, accountId));
     return row as unknown as MailAccountRef;
   };
-  return { adapter, adapterOf, credentials, accountId, address, call, account, ctx };
+  return { adapter, adapterOf, credentials, net, accountId, address, call, account, ctx };
 }
 
 const quote = { to: ["ana@acme.com"], subject: "Orçamento", body: "Segue o orçamento." };
@@ -131,5 +139,46 @@ describe("on the relay, a send that can't go out says so in the relay's words", 
       .catch((e: Error) => e);
     expect((refused as Error).message).toContain("MILLIONSEND_API_KEY or SMTP_URL");
     expect(email.sent).toHaveLength(0);
+  });
+});
+
+describe("with the relay on, an agent's send goes out", () => {
+  test("a process whose adapter hasn't asked the relay yet (a worker, or just restarted) sends", async () => {
+    const r = await setupRelay();
+    // Another process of the same server: same database and credentials (the relay's last info saved, sends: true),
+    // its own adapter, made at its start. The agent's run lands here before anything in it asked the relay.
+    const [row] = await m.f.db.select().from(schema.instanceAgentMailRelay);
+    expect(row).toMatchObject({ domain: "relay.test", sends: true });
+    m.mail.agentMail = r.adapterOf();
+    const out = await r.call("mail_dougacme_send", quote);
+    expect(out.content).not.toContain("Mailbox error");
+    expect(sim.delivered).toHaveLength(1);
+  });
+
+  test("a process whose first look at the relay failed, with no answer kept, sends once it is back", async () => {
+    const r = await setupRelay();
+    // No answer kept (as right after this server registered again), and the relay out of reach at the first tick.
+    await m.f.db.update(schema.instanceAgentMailRelay).set({ domain: "", sends: false });
+    const worker = r.adapterOf();
+    m.mail.agentMail = worker;
+    r.net.offline = true;
+    // The workers' tick: reconcile (which asks `ready`), then the inbox; both fail quietly or are retried later.
+    expect(await worker.reconcile()).toEqual({ released: [], claimed: [], conflicts: [] });
+    // The relay is back a minute later; the next reconcile is 6 hours away and the inbox sync never asks `ready`.
+    r.net.offline = false;
+    r.net.now += 60_000;
+    await worker.syncInbox();
+    const out = await r.call("mail_dougacme_send", quote);
+    expect(out.content).not.toContain("Mailbox error");
+    expect(sim.delivered).toHaveLength(1);
+  });
+
+  test("a 401 that doesn't come back on a send leaves the agent's address its own", async () => {
+    const r = await setupRelay();
+    sim.failAuth = 1;
+    const out = await r.call("mail_dougacme_send", quote);
+    expect(out.content).not.toContain("this address isn't this server's");
+    expect(sim.delivered).toHaveLength(1);
+    expect(sim.registrations).toHaveLength(1);
   });
 });

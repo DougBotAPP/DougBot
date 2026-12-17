@@ -152,6 +152,11 @@ export interface AgentMailAdapterDeps {
    * relay, the relay's words. Absent: this server's own sender, which a person sets up.
    */
   notSending?: () => MailError;
+  /**
+   * Asked before a send reads whether the sender delivers: on DougBot's mail relay, that answer is the relay's, held in
+   * this process only once it was asked (a worker, or a server just started, hasn't yet). It asks the relay if needed.
+   */
+  ready?: () => Promise<boolean>;
 }
 
 /** `MailAdapters.agentMail`: on with a domain and a secret. */
@@ -270,6 +275,8 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
           return { id: await keep(mail, "drafts") };
         },
         async send(mail) {
+          // On the relay, whether it sends is its answer: asked now if this process hasn't heard it yet.
+          if (deps.ready) await deps.ready().catch(() => false);
           if (!deps.email.delivers)
             throw (
               deps.notSending?.() ??

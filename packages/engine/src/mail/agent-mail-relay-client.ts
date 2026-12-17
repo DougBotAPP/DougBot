@@ -187,6 +187,7 @@ export function createRelayedAgentMailAdapter(deps: RelayedAgentMailDeps): Agent
       blobs,
       email: sender,
       domain: "",
+      ready,
       // Never MILLIONSEND_API_KEY or SMTP_URL here: on the relay, it is the relay that sends.
       notSending: () =>
         info
