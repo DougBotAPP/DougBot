@@ -1439,6 +1439,7 @@ button.icon-btn:hover {
   gap: 2px;
   width: min(300px, calc(100vw - 24px));
   max-height: min(460px, calc(100vh - 140px));
+  overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
   padding: 4px;
@@ -1471,6 +1472,8 @@ button.icon-btn:hover {
   align-items: center;
   gap: var(--space-2);
   flex: none;
+  width: 100%;
+  min-width: 0;
   height: auto;
   min-height: var(--control-sm);
   padding: var(--space-1) var(--space-2);
@@ -1487,6 +1490,7 @@ button.icon-btn:hover {
 }
 .menu__row--two {
   min-height: 48px;
+  padding: 6px var(--space-2);
 }
 .menu__row:hover,
 .menu__row.is-active,
@@ -1505,19 +1509,23 @@ button.icon-btn:hover {
 .menu__text {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
   flex: 1;
 }
 .menu__label {
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   line-height: 18px;
   overflow-wrap: anywhere;
 }
 .menu__sub {
+  min-width: 0;
   font-size: 12px;
   line-height: 16px;
   color: var(--vd-ink-2);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 .menu__ws {
@@ -1796,14 +1804,26 @@ button.icon-btn:hover {
 .menu__working {
   flex: none;
 }
-/* A list of work: the name and its line under it each on one line, cut at the end. */
+/* A list of work: title clamped up to two lines and its metadata on one clean line under it. */
 .menu__row--line .menu__label {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   min-width: 0;
 }
-.menu__row--line .menu__line,
+.menu__row--line .menu__color {
+  margin-top: 5px;
+}
+.menu__row--line .menu__line {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 .menu__row--line .menu__sub {
+  display: block;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;

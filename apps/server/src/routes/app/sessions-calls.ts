@@ -45,7 +45,14 @@ export const ConversationSession = z
     current: z.boolean(),
     title: z.string().nullable().openapi({ description: "The first thing a person said in it." }),
     name: z.string().nullable().openapi({ description: "The name a person gave its tab, shown before the title." }),
-    messages: z.number().int(),
+    messages: z
+      .number()
+      .int()
+      .openapi({ description: "Visible top-level messages in this session, including carried stretches." }),
+    ownMessages: z
+      .number()
+      .int()
+      .openapi({ description: "Top-level messages in this session's own stretch alone (0 for an empty reopening)." }),
     spans: z.array(Span).openapi({ description: "What a reopened session carries from the one it reopened." }),
     heldRunIds: z.array(z.string()).openapi({
       description: "Runs at work when it started: they and their messages stay in the session before.",
