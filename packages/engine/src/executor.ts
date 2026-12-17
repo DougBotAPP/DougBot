@@ -242,6 +242,7 @@ import {
   announceConsultationChange,
   answersHandOffs,
   answersOpen,
+  answersOpenQuestion,
   consultedInBackground,
   isHandledDuplicateWake,
   markConsultationsHandledForRun,
@@ -527,6 +528,7 @@ import {
   guardrailPausedRunError,
   isTerminal,
   keyRefused,
+  MAX_TOKENS_ERROR,
   NO_AI,
   OUR_ERROR,
   PERSON_LIMIT,
@@ -8994,6 +8996,7 @@ async function executeRunInner(
 
       // Final answer.
       if (result.stopReason === "refusal") return fail("model_refused");
+      const truncated = result.stopReason === "max_tokens";
       closing = true;
       // Long work (ADR 0121): a move its tool made in this turn is taken now, so the answer goes home as the report. A
       // work still in line parks instead of ending, and the check-ins it never read are no new input.
@@ -9039,6 +9042,11 @@ async function executeRunInner(
               .from(routineRuns)
               .where(and(eq(routineRuns.id, routineRunId), eq(routineRuns.orgId, run.orgId)))
           : [];
+        if (truncated && !record && !wantsQuiet && routineRun?.status !== "reported") {
+          if (transcript.messages.length > messagesBeforeTurn) transcript.messages.splice(messagesBeforeTurn);
+          await saveTranscript(db, transcript);
+          return fail(MAX_TOKENS_ERROR, { code: MAX_TOKENS_ERROR });
+        }
         const routineSteps = !record && !wantsQuiet ? await loadRecentSteps().catch(() => []) : [];
         const routinePriorFailure =
           !record &&
@@ -9264,7 +9272,11 @@ async function executeRunInner(
             (transcript.executedCalls ?? 0) <= transcript.takenOver &&
             updates.length === 0 &&
             !saved) ||
-          (!anythingPosted && (wantsQuiet || !said) && updates.length === 0 && !saved && !transcript.reported))
+          (!anythingPosted &&
+            (wantsQuiet || (!said && !truncated)) &&
+            updates.length === 0 &&
+            !saved &&
+            !transcript.reported))
       ) {
         const how = transcript.passed ? "pass" : wantsQuiet ? "sentinel" : "empty";
         if (await endQuietly(how, transcript.passed?.reason ?? "")) return;
@@ -9289,14 +9301,22 @@ async function executeRunInner(
         ? said
         : (await heldWords(transcript.heldWording && transcript.reacted && restatesReaction(said) ? "" : said)) ||
           (transcript.heldWording ?? "");
-      // The message is the final answer only: the last model call's text. Without it, a short closing line.
+      const t = transcript;
+      const betweenAgents = Boolean(channelRow && isAgentOnlyDm(channelRow));
+      const noUsableDelivery = !words && updates.length === 0 && !saved && !anythingPosted && !silent;
+      const truncatedEmpty = truncated && noUsableDelivery;
+      const owesQuestionAnswer =
+        !truncatedEmpty && betweenAgents && noUsableDelivery && (await answersOpenQuestion(db, run).catch(() => false));
+      const allowFallbackDone = !truncatedEmpty && !owesQuestionAnswer;
+      // The message is the final answer only: the last model call's text. Without it, a short closing line,
+      // except when output hit `max_tokens` with no usable delivery or when answering an `ask_agent` question.
       const written = silent
         ? ""
         : words ||
           (updates.length > 0 ? updates.map(describeUpdate).join("\n") : "") ||
           saved ||
-          closingSummary(transcript, anythingPosted) ||
-          (result.executedCount > 0 && !anythingPosted ? DONE_TEXT : "");
+          (truncatedEmpty ? "" : closingSummary(transcript, anythingPosted, allowFallbackDone)) ||
+          (allowFallbackDone && result.executedCount > 0 && !anythingPosted ? DONE_TEXT : "");
       // It changed something since its last message and wrote nothing more: its receipts still go out.
       // So does what it read since then that hid instructions: the people hear it under a line that closes the run.
       const owesLine = !silent && anythingPosted;
@@ -9314,8 +9334,14 @@ async function executeRunInner(
               : text === DONE_TEXT
                 ? bodyCode("done")
                 : undefined;
-      const t = transcript;
-      const betweenAgents = Boolean(channelRow && isAgentOnlyDm(channelRow));
+      // Output hit `max_tokens` with no usable text, artifact, memory update, or prior delivery:
+      // preserve prior tool results/state in the transcript and fail explicitly instead of closing with `DONE_TEXT`.
+      if (truncatedEmpty) {
+        if (await isCanceled()) return stopCanceled("");
+        if (t.messages.length > messagesBeforeTurn) t.messages.splice(messagesBeforeTurn);
+        await saveTranscript(db, t);
+        return fail(MAX_TOKENS_ERROR, { code: MAX_TOKENS_ERROR });
+      }
       const executedCountInTurn = (t.executedCalls ?? 0) - turnExecutedBefore;
       const emptyExempt =
         policy.mayPass ||
@@ -9776,7 +9802,18 @@ async function executeRunInner(
         const posted =
           text && !repeatsLastPost(text)
             ? await db.transaction(async (tx) => {
-                const m = await post(tx, replyThreadId, text, withFallback(t, withCode(takeMemoryUpdates(t), code)));
+                const m = await post(
+                  tx,
+                  replyThreadId,
+                  text,
+                  withFallback(
+                    t,
+                    withCode(
+                      truncated ? { ...(takeMemoryUpdates(t) ?? {}), truncated: true } : takeMemoryUpdates(t),
+                      code,
+                    ),
+                  ),
+                );
                 t.postedUpTo = t.messages.length;
                 t.postedCount++;
                 await addRunStep(tx, run, "message", { messageId: m.id });
@@ -9820,7 +9857,13 @@ async function executeRunInner(
               tx,
               workThread(),
               text,
-              withFallback(t, withCode({ ...takeMemoryUpdates(t), ...ended, ...home }, code)),
+              withFallback(
+                t,
+                withCode(
+                  { ...takeMemoryUpdates(t), ...ended, ...home, ...(truncated ? { truncated: true } : {}) },
+                  code,
+                ),
+              ),
             )
           : null;
         t.postedUpTo = t.messages.length;
@@ -10568,7 +10611,7 @@ function heardSaidNow(t: Transcript, from: number, at?: number) {
  * the last post ("Installed Go and built it."), else a plain "Done." when it
  * used tools, else nothing (an empty reply fails the run).
  */
-function closingSummary(t: Transcript, anythingPosted: boolean): string {
+function closingSummary(t: Transcript, anythingPosted: boolean, allowFallbackDone = true): string {
   // What it wrote up to its line on the way (`say_now`) was that line: never the reply. The work it called in that
   // same response is work, though: a run that did it and wrote nothing after still closes with "Done.".
   const said = t.saidNow?.at(-1)?.at;
@@ -10580,6 +10623,7 @@ function closingSummary(t: Transcript, anythingPosted: boolean): string {
     .filter(Boolean)
     .at(-1);
   if (last) return last;
+  if (!allowFallbackDone) return "";
   const usedTools = t.messages
     .slice(t.postedUpTo)
     .some((m) => typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use" && !isSayNow(b.name)));
