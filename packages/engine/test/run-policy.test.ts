@@ -100,10 +100,15 @@ describe("run policy table", () => {
     expect(toolKind(builtIn("vault_delete", "vault:write"))).toEqual({ kind: "internal", area: "vault" });
     // WhatsApp suggestion (doug-0141): writes only an internal suggestion card inside the app.
     expect(toolKind(builtIn("whatsapp_suggest", ""))).toEqual({ kind: "internal", area: "whatsapp" });
+    // Video reference inspection and QA checks are read-only diagnostics even when grouped under Drive.
+    expect(toolKind(builtIn("analyze_reference_video", "drive:write")).kind).toBe("read");
+    expect(toolKind(builtIn("check_video_edit", "drive:write")).kind).toBe("read");
   });
 
   test("routine stored as read (ADR 0109): the same as act, the web and the browser included", () => {
     for (const r of [routine("read"), { kind: "routine", personId: null, brief: null } as RunAuthority]) {
+      expect(decide(r, builtIn("analyze_reference_video", "drive:write"))).toBe("allow");
+      expect(decide(r, builtIn("check_video_edit", "drive:write"))).toBe("allow");
       expect(decide(r, builtIn("web_search"))).toBe("allow");
       expect(decide(r, builtIn("web_fetch"))).toBe("allow");
       expect(decide(r, builtIn("browser_open", "browser:use"))).toBe("allow");

@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { Glob } from "bun";
+import { BINARY_FILES } from "../../../scripts/leak-names";
+import { leaksOf, scriptLeaksOf } from "../scripts/build-sony-craft";
 
 /*
  * The Doug team's material is the house's craft with no client's data (docs/adr/doug-0030-time-doug.md): every file of
@@ -61,6 +63,17 @@ const DENIED = new Set([
   "82117e0f8b03115fd4521eb6ee1b299e1a23d6b76ed8dc5a84285c436dbe6a19",
   "86ccdd0438c410a59a3318ee851ca27aff2ca97f3db570b00e5a148484d18bdb",
   "919df93652392b73ca6bbc306b0beeb75a94a46c7f55ffc2c67916a123ecaa25",
+  "ed9a57b414b0e8155c03951f0f5f20e306631f708355e532f2bd5e07dee83172",
+  "8f21c971ebcb9ddb51d84fb7eb3a4fbb4a7a86daeca7c465e4de14b983cd8b60",
+  "33a1d8e30a7a7657629961638ee08947a1f100e7242ba7b2f5fafa83c30fba5f",
+  "2de47b5f7eda92dd73649c08e6f727b1509ce146a802b5e1d4e1b5aa76823bca",
+  "1508b697895abf03d55c3841f59236ab92c9ba6ba89795c8337fcf392fdee8b4",
+  "4a2326c64ab2287ead87a51d07628f24c245cbf1147a2065707456d732594cba",
+  "24d4b96f58da6d4a8512313bbd02a28ebf0ca95dec6e4c86ef78ce7f01e788ac",
+  "31611159e7e6ff7843ea4627745e89225fc866621cfcfdbd40871af4413747cc",
+  "23635671b14ff3f69e01d9f32f74ae309de09a953f6b49385b3a81b3239237db",
+  "1f5f0f5b433dd405691bfa977b051b6d82dd7c876cba335099202e7c97a036af",
+  "0325efebee212ed2fd26ef7744f7a6a19b8012b774b9f96c6f0474c9c899e0f6",
 ]);
 
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]*[a-z]/i;
@@ -73,6 +86,7 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 /** Lower case, no accents, split on anything that isn't a letter or a digit. */
 export const wordsOf = (line: string) =>
   line
+    .replace(/\bdon['’]t\b/gi, "dont")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
@@ -129,7 +143,7 @@ function dougTeamBlocks(text: string) {
 
 describe("the Doug team's material", () => {
   test("holds no email, phone, outside address or denied name", async () => {
-    const files = [...new Glob("**/*").scanSync({ cwd: DIR, onlyFiles: true })].sort();
+    const files = [...new Glob("**/*").scanSync({ cwd: DIR, onlyFiles: true, dot: true })].sort();
     expect(files.length).toBeGreaterThan(60);
     const hits: string[] = [];
     for (const file of files) await scan(file, await Bun.file(join(DIR, file)).text(), hits);
@@ -140,10 +154,30 @@ describe("the Doug team's material", () => {
   // DOUG_TEAM_TEXTS_DIR pointed at their folder to hold them to the same rule before they are published.
   test.if(Boolean(process.env.DOUG_TEAM_TEXTS_DIR))("the texts, kept apart, hold none of it either", async () => {
     const dir = process.env.DOUG_TEAM_TEXTS_DIR as string;
-    const files = [...new Glob("{agents,skills}/**/*.md").scanSync({ cwd: dir, onlyFiles: true })].sort();
-    expect(files.length).toBeGreaterThan(60);
+    const files = [...new Glob("**/*").scanSync({ cwd: dir, onlyFiles: true, dot: true })].sort();
+    const CODE_FILE = /\.(py|sh|js|mjs|jsx|ts|css|html)$/i;
+    let scanned = 0;
     const hits: string[] = [];
-    for (const file of files) await scan(file, await Bun.file(join(dir, file)).text(), hits);
+    for (const file of files) {
+      const parts = file.split("/");
+      if (
+        file === "texts.json" ||
+        BINARY_FILES.test(file) ||
+        parts.includes(".git") ||
+        parts.includes("node_modules") ||
+        file.includes("__pycache__") ||
+        file.endsWith(".pyc")
+      ) {
+        continue;
+      }
+      const text = await Bun.file(join(dir, file)).text();
+      if (text.includes("\0")) continue;
+      scanned++;
+      for (const leak of leaksOf(file, DENIED)) hits.push(`${file} (path): ${leak}`);
+      const bodyLeaks = CODE_FILE.test(file) ? scriptLeaksOf(text, DENIED) : leaksOf(text, DENIED);
+      for (const leak of bodyLeaks) hits.push(`${file}: ${leak}`);
+    }
+    expect(scanned).toBeGreaterThan(600);
     expect(hits).toEqual([]);
   });
 

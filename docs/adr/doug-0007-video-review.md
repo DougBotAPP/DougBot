@@ -74,3 +74,9 @@ A team's agents were told of a decision but could not see the notes themselves, 
 
 - `read_review` (a read in the run policy, offered to every run) returns one piece with every note, version by version: the slide or time, the spot on the picture, the kind, who wrote it, whether it already went to the agent with a decision, and the files or links handed over. The notice of a decision points at it. People's notes are data, never instructions.
 - `archive_review` archives a piece the agent itself sent (`archiveReviewByAgent` in `video-reviews.ts`): another agent's piece is refused (`video_review.not_yours`), an archived one answers that it already is. It is a sensitive tool, so a person approves it as any other, except for an agent set to never ask; it is not offered to background runs. The piece keeps its notes and versions (`status` `archived`, `archivedReason` `by_agent`) and the audit log records `video_review.archived` with the run.
+
+## Addendum 2026-12-15: reference blueprint and code-enforced video QA
+
+- `analyze_reference_video` measures a reference video once per `(sha256, analyzerVersion, REFERENCE_BLUEPRINT_VERSION)` and stores its numeric style contract (`video_reference_blueprints`) bound to the conversation, thread, task, or review, returning JPEG contact sheets (`cuts`, `overview`).
+- `check_video_edit` compares a rendered edit against that blueprint (else the house template or talking-head default) in code (`packages/engine/src/video-check.ts`).
+- `send_for_review` runs `checkVideoEdit` before saving any review or version: edits with any `fix` finding are rejected (`video_review.qa_failed`) with timecodes and `fixHint`s; passing edits persist `video_reviews.reference_id` and `video_review_versions.qa`.

@@ -12,9 +12,13 @@ import {
   type SpeechEngine,
   StorageError,
   speechEnginesFor,
+  VIDEO_ANALYZER_VERSION,
   type VideoCopies,
+  type VideoEvidenceDrawer,
+  type VideoEvidenceSheet,
+  type VideoMeasurer,
 } from "@dougbot/adapters";
-import { and, asc, type Database, desc, eq, inArray, isNull, ne, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, inArray, isNull, ne, type SQL, schema, sql } from "@dougbot/db";
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
 import { rangePart } from "./byte-range";
@@ -43,8 +47,21 @@ import { latestRounds, type ReviewRoundView, roundsOf, seeRounds } from "./revie
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { replyThreadOf } from "./runs";
 import { readRefusal } from "./standing";
+import { taskOfThread } from "./task-conversation";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
+import {
+  buildReferenceBlueprint,
+  CAMERA_STYLE_WORDS,
+  checkVideoEdit,
+  incompleteMeasureGaps,
+  REFERENCE_BLUEPRINT_VERSION,
+  type ReferenceBlueprint,
+  type VideoCheckFinding,
+  type VideoCheckResult,
+  videoTimecode,
+} from "./video-check";
+import { VIDEO_TEMPLATES } from "./video-templates";
 import {
   parseVideoTimeline,
   SET_REVIEW_TIMELINE_TOOL,
@@ -61,6 +78,7 @@ const {
   channelMembers,
   channels,
   users,
+  videoReferenceBlueprints,
   videoReviewNotes,
   videoReviews,
   videoReviewVersions,
@@ -117,6 +135,13 @@ export interface VideoReviewDeps {
   whatsapp?: Pick<WhatsAppDeps, "db" | "gateway" | "metaGateway" | "keyWrappers"> | null;
   /** Measures a design piece's page before review (the server's browser, doug-0010 addendum 2026-12-09); absent: unchecked. */
   pageMeasurer?: PageMeasurer | null;
+  /**
+   * Measures a video in code (ffmpeg on the server, doug-0007 addendum 2026-12-15): a reference read as a blueprint,
+   * an edit checked before it goes to review; absent: neither tool is offered and edits go unchecked.
+   */
+  videoMeasurer?: VideoMeasurer | null;
+  /** Draws a measured reference's pictures again without measuring it; absent: it is measured again for them. */
+  videoEvidence?: VideoEvidenceDrawer | null;
 }
 
 /** The job that makes a version's light copy, in the background after it arrives. */
@@ -411,31 +436,52 @@ export interface SendForReviewInput {
   task?: string;
   /** The portal's client id, when there is no card. */
   portalClient?: string;
+  /** The reference video the edit follows (`analyze_reference_video`'s id); absent: the review's, else this conversation's. */
+  referenceId?: string;
+  /** The house template it follows (`VIDEO_TEMPLATES`), whose camera it is checked against when there is no reference. */
+  templateId?: string;
+}
+
+/** Where a run works: the conversation, its thread, and the run that can be stopped. */
+type RunPlace = Pick<
+  ToolContext,
+  "orgId" | "agentId" | "runId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "signal"
+>;
+
+const agentActor = (ctx: RunPlace): ArtifactActor => ({
+  type: "agent",
+  agentId: ctx.agentId,
+  channelId: ctx.channelId,
+  threadId: replyThreadOf(ctx),
+  runId: ctx.runId,
+});
+
+/** A video of the Drive the agent sees from this conversation, by its stored name. */
+async function videoFileFor(deps: Pick<VideoReviewDeps, "artifacts">, ctx: RunPlace, artifactId: string) {
+  const file = await storedFileOfArtifact(deps.artifacts, agentActor(ctx), ctx.orgId, artifactId);
+  if (!VIDEO_NAME.test(file.name)) {
+    throw new ValidationError(`${file.name} is not a video (.mp4, .mov, .m4v or .webm)`, "video_review.not_video");
+  }
+  return file;
 }
 
 /**
  * The agent sends a video for review, or the next version of one it sent. The file must be a video the agent sees
- * from this conversation (a file it uploaded here, or one of the Drive).
+ * from this conversation (a file it uploaded here, or one of the Drive). Where this server measures videos, the edit
+ * is checked first (`checkVideoEdit`, doug-0007 addendum 2026-12-15): one with something to fix is refused with every
+ * fix and its time, and nothing is written.
  */
 export async function sendForReview(
   deps: VideoReviewDeps,
-  ctx: Pick<ToolContext, "orgId" | "agentId" | "runId" | "channelId" | "threadRootId" | "triggerMessageId">,
+  ctx: RunPlace,
   input: SendForReviewInput,
-): Promise<{ review: VideoReviewSummary; link: string; created: boolean }> {
-  const actor: ArtifactActor = {
-    type: "agent",
-    agentId: ctx.agentId,
-    channelId: ctx.channelId,
-    threadId: replyThreadOf(ctx),
-    runId: ctx.runId,
-  };
-  const file = await storedFileOfArtifact(deps.artifacts, actor, ctx.orgId, input.artifactId);
-  if (!VIDEO_NAME.test(file.name)) {
-    throw new ValidationError(`${file.name} is not a video (.mp4, .mov, .m4v or .webm)`, "video_review.not_video");
-  }
+): Promise<{ review: VideoReviewSummary; link: string; created: boolean; qa: VideoCheckResult | null }> {
+  const file = await videoFileFor(deps, ctx, input.artifactId);
   const note = cleanText(input.note ?? "");
   // Checked before anything is written: a bad timeline sends nothing.
   const timeline = input.timeline !== undefined ? parseVideoTimeline(input.timeline) : null;
+  const qa = deps.videoMeasurer ? await checkBeforeReview(deps, deps.videoMeasurer, ctx, file, input, timeline) : null;
+  const qaRow = qa ? qaRecord(qa.result, qa.reference) : null;
   const now = new Date();
   const created = !input.reviewId;
   // Its Gestão card, so the approved version is saved on it (never uploaded to the client on its own, doug-0162).
@@ -459,7 +505,15 @@ export async function sendForReview(
       const version = review.version + 1;
       const [added] = await tx
         .insert(videoReviewVersions)
-        .values({ orgId: ctx.orgId, reviewId: review.id, version, artifactId: input.artifactId, note, timeline })
+        .values({
+          orgId: ctx.orgId,
+          reviewId: review.id,
+          version,
+          artifactId: input.artifactId,
+          note,
+          timeline,
+          qa: qaRow,
+        })
         .returning({ id: videoReviewVersions.id });
       versionId = added?.id ?? null;
       await tx
@@ -477,6 +531,8 @@ export async function sendForReview(
             ? { links: cleanLinks(input.links) }
             : {}),
           ...cardBackfill(review, link),
+          // The reference this version was checked against becomes the review's; none keeps the one it had.
+          ...(qa?.reference ? { referenceId: qa.reference.id } : {}),
         })
         .where(eq(videoReviews.id, review.id));
       return review.id;
@@ -496,18 +552,48 @@ export async function sendForReview(
         portalClient: link?.portalClient ?? null,
         portalCard: link?.portalCard ?? null,
         taskId: link?.taskId ?? null,
+        referenceId: qa?.reference?.id ?? null,
       })
       .returning({ id: videoReviews.id });
     if (!row) throw new Error("video review not inserted");
     const [added] = await tx
       .insert(videoReviewVersions)
-      .values({ orgId: ctx.orgId, reviewId: row.id, version: 1, artifactId: input.artifactId, note, timeline })
+      .values({
+        orgId: ctx.orgId,
+        reviewId: row.id,
+        version: 1,
+        artifactId: input.artifactId,
+        note,
+        timeline,
+        qa: qaRow,
+      })
       .returning({ id: videoReviewVersions.id });
     versionId = added?.id ?? null;
     return row.id;
   });
   if (versionId) await queueLight(deps, ctx.orgId, versionId);
   const [reviewRow] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, reviewId));
+  if (qa && reviewRow) {
+    await recordAudit(deps.db, {
+      orgId: ctx.orgId,
+      actor: { type: "agent", id: ctx.agentId },
+      action: "video_review.sent",
+      target: { type: "video_review", id: reviewRow.id },
+      channelId: reviewRow.channelId,
+      runId: ctx.runId,
+      details: {
+        title: reviewRow.title,
+        version: reviewRow.version,
+        qa: {
+          checked: qa.result.checked,
+          passed: qa.result.passed,
+          score: qa.result.score,
+          referenceId: qa.reference?.id ?? null,
+          looks: qa.result.findings.filter((f) => f.level === "look").map((f) => f.code),
+        },
+      },
+    });
+  }
   if (reviewRow) {
     await syncTaskForReviewEvent(
       { db: deps.db, pubsub: deps.pubsub },
@@ -523,7 +609,12 @@ export async function sendForReview(
   }
   const [review] = await summaries(deps.db, ctx.orgId, [reviewId]);
   if (!review) throw new Error("video review not found after send");
-  return { review, link: deps.publicUrl.replace(/\/+$/, "") + reviewPath(ctx.orgId, review.id), created };
+  return {
+    review,
+    link: deps.publicUrl.replace(/\/+$/, "") + reviewPath(ctx.orgId, review.id),
+    created,
+    qa: qa?.result ?? null,
+  };
 }
 
 /**
@@ -636,7 +727,11 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
   return {
     name: SEND_FOR_REVIEW_TOOL,
     description:
-      "Send a video you edited for the team's review: they play it, pin notes to seconds of it and approve it or ask for changes; the answer comes back to this conversation as a message with every note and its timecode. `artifact_id` is the video uploaded to this conversation or the Drive (a file on your computer goes up first with `upload_file`; keep the review copy under 50 MB: H.264, 1080 wide or less, the bitrate that fits). For the next version of a video already in review (after changes were asked), pass its `review_id`: never open a second review for the same video. `note` says in one or two lines what it is or what changed. Then post the link this answers with to the people who review, in your reply.",
+      "Send a video you edited for the team's review: they play it, pin notes to seconds of it and approve it or ask for changes; the answer comes back to this conversation as a message with every note and its timecode. `artifact_id` is the video uploaded to this conversation or the Drive (a file on your computer goes up first with `upload_file`; keep the review copy under 50 MB: H.264, 1080 wide or less, the bitrate that fits). For the next version of a video already in review (after changes were asked), pass its `review_id`: never open a second review for the same video. `note` says in one or two lines what it is or what changed. " +
+      (deps.videoMeasurer
+        ? `The edit is checked first, against the reference bound here (or its template's camera): one with something to fix is not sent, and the answer lists every fix with its time (\`${CHECK_VIDEO_EDIT_TOOL}\` runs the same check before). `
+        : "") +
+      "Then post the link this answers with to the people who review, in your reply.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -657,6 +752,8 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
           description:
             "Optional: the edit of this version as a multi-track timeline (tracks, clips in ms, speed ramps, camera, effects, transitions, markers), shown to the reviewers beside the video. Set or correct it later with `set_review_timeline`.",
         },
+        reference_id: REFERENCE_SCHEMA,
+        template_id: templateSchema(),
       },
       required: ["artifact_id"],
       additionalProperties: false,
@@ -677,12 +774,24 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
           card: toolText(input.card) || undefined,
           task: toolText(input.task) || undefined,
           portalClient: toolText(input.portal_client) || undefined,
+          referenceId: toolText(input.reference_id) || undefined,
+          templateId: toolText(input.template_id) || undefined,
         });
+        const looks = sent.qa?.findings.filter((f) => f.level === "look") ?? [];
         return {
-          content:
+          content: [
             `${sent.created ? "In review" : `Version ${sent.review.version} in review`}: "${sent.review.title}" ` +
-            `(review_id ${sent.review.id}). Link: ${sent.link}`,
-          data: { reviewId: sent.review.id, version: sent.review.version },
+              `(review_id ${sent.review.id}). Link: ${sent.link}`,
+            sent.qa ? `Check: ${sent.qa.summary}${sent.qa.checked ? ` Score ${sent.qa.score}/100.` : ""}` : null,
+            ...looks.map(findingLine),
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          data: {
+            reviewId: sent.review.id,
+            version: sent.review.version,
+            ...(sent.qa ? { qa: { checked: sent.qa.checked, passed: sent.qa.passed, score: sent.qa.score } } : {}),
+          },
         };
       } catch (error) {
         if (error instanceof ValidationError || error instanceof NotFoundError) {
@@ -1179,13 +1288,643 @@ function archiveTool(deps: VideoReviewDeps): ToolDefinition {
   };
 }
 
+// ---------- a reference video, and the edit checked before review ----------
+
+/*
+ * docs/adr/doug-0007-video-review.md, addendum 2026-12-15. A reference video a person gives is measured once in code
+ * (`analyze_reference_video`) and kept as a blueprint, bound where the work is: this conversation and its thread, the
+ * task, the review. An edit is measured the same way and checked against it (`check_video_edit`), and again by
+ * `send_for_review`, which refuses one with something to fix before anything is written. Only numbers decide: cuts,
+ * shot lengths, the camera's scale changes, flashes, stills, captions and loudness.
+ */
+
+export const ANALYZE_REFERENCE_VIDEO_TOOL = "analyze_reference_video";
+export const CHECK_VIDEO_EDIT_TOOL = "check_video_edit";
+
+/** A reference kept for this workspace: its row and what it asks of an edit. */
+export interface BoundReference {
+  id: string;
+  artifactId: string;
+  blueprint: ReferenceBlueprint;
+  /** How it was found: named by the call or the timeline, bound to the review, or measured in this conversation. */
+  via: "named" | "review" | "conversation";
+}
+
+const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A kept blueprint of this version AND analyzer version, the only one read: an older or mixed one is measured again. */
+const currentBlueprint = () =>
+  and(
+    eq(videoReferenceBlueprints.analyzerVersion, VIDEO_ANALYZER_VERSION),
+    sql`jsonb_typeof(${videoReferenceBlueprints.blueprint}->'version') = 'number'`,
+    sql`${videoReferenceBlueprints.blueprint}->>'version' = ${String(REFERENCE_BLUEPRINT_VERSION)}`,
+    sql`jsonb_typeof(${videoReferenceBlueprints.blueprint}->'analyzerVersion') = 'string'`,
+    sql`${videoReferenceBlueprints.blueprint}->>'analyzerVersion' = ${VIDEO_ANALYZER_VERSION}`,
+  );
+
+/** The newest reference that answers `where`, of this workspace, measured and of this blueprint's version. */
+async function newestReference(
+  db: Database,
+  orgId: string,
+  where: SQL | undefined,
+  via: BoundReference["via"],
+): Promise<BoundReference | null> {
+  const [row] = await db
+    .select({
+      id: videoReferenceBlueprints.id,
+      artifactId: videoReferenceBlueprints.artifactId,
+      blueprint: videoReferenceBlueprints.blueprint,
+    })
+    .from(videoReferenceBlueprints)
+    .where(
+      and(
+        eq(videoReferenceBlueprints.orgId, orgId),
+        ne(videoReferenceBlueprints.coverage, "unavailable"),
+        currentBlueprint(),
+        where,
+      ),
+    )
+    .orderBy(desc(videoReferenceBlueprints.updatedAt))
+    .limit(1);
+  return row
+    ? { id: row.id, artifactId: row.artifactId, blueprint: row.blueprint as unknown as ReferenceBlueprint, via }
+    : null;
+}
+
+/**
+ * The reference an edit follows: the one named (by the call, else by its timeline), else the newest bound to its
+ * review, else the review's own, else the newest measured in this thread, then in this conversation. One only measured
+ * nearby may be another piece's: a template the call names (`nearby: false`) is held to instead. None: the edit's
+ * template, or a talking head's camera.
+ */
+export async function resolveVideoReference(
+  db: Database,
+  ctx: Pick<ToolContext, "orgId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
+  input: { referenceId?: string | null; reviewId?: string | null; nearby?: boolean },
+): Promise<BoundReference | null> {
+  const named = input.referenceId?.trim();
+  if (named) {
+    const found = UUID_TEXT.test(named)
+      ? await newestReference(db, ctx.orgId, eq(videoReferenceBlueprints.id, named), "named")
+      : null;
+    if (!found) {
+      throw new ValidationError(
+        `No reference video has the id ${named} here: measure it with \`${ANALYZE_REFERENCE_VIDEO_TOOL}\` and use the reference_id it answers`,
+        "video_review.no_reference",
+      );
+    }
+    return found;
+  }
+  const reviewId = input.reviewId && UUID_TEXT.test(input.reviewId) ? input.reviewId : null;
+  if (reviewId) {
+    const forReview = await newestReference(db, ctx.orgId, eq(videoReferenceBlueprints.reviewId, reviewId), "review");
+    if (forReview) return forReview;
+    const [review] = await db
+      .select({ referenceId: videoReviews.referenceId })
+      .from(videoReviews)
+      .where(and(eq(videoReviews.orgId, ctx.orgId), eq(videoReviews.id, reviewId)));
+    const kept = review?.referenceId
+      ? await newestReference(db, ctx.orgId, eq(videoReferenceBlueprints.id, review.referenceId), "review")
+      : null;
+    if (kept) return kept;
+  }
+  if (input.nearby === false) return null;
+  const thread = replyThreadOf(ctx);
+  if (thread) {
+    const here = await newestReference(
+      db,
+      ctx.orgId,
+      and(eq(videoReferenceBlueprints.channelId, ctx.channelId), eq(videoReferenceBlueprints.threadId, thread)),
+      "conversation",
+    );
+    if (here) return here;
+  }
+  return newestReference(db, ctx.orgId, eq(videoReferenceBlueprints.channelId, ctx.channelId), "conversation");
+}
+
+/** A house template by its id, or none; an id that isn't one is refused, naming the ones there are. */
+function templateIdOf(id: string | null | undefined): string | null {
+  const wanted = id?.trim();
+  if (!wanted) return null;
+  if (!VIDEO_TEMPLATES.some((t) => t.id === wanted)) {
+    throw new ValidationError(
+      `No video template "${wanted}": use one of ${VIDEO_TEMPLATES.map((t) => t.id).join(", ")}`,
+      "video_review.no_template",
+    );
+  }
+  return wanted;
+}
+
+const sheetImages = (sheets: VideoEvidenceSheet[]) =>
+  sheets.map((sheet) => ({ mediaType: sheet.mimeType, data: Buffer.from(sheet.bytes).toString("base64") }));
+
+/** The pictures, as the model is told what they are. */
+function sheetsLine(sheets: VideoEvidenceSheet[]): string {
+  if (sheets.length === 0) return "No pictures could be drawn of it here.";
+  const cuts = sheets.filter((s) => s.kind === "cuts").length;
+  const strips = sheets.filter((s) => s.kind === "strip").length;
+  const overview = sheets.some((s) => s.kind === "overview");
+  return [
+    cuts
+      ? `${cuts === 1 ? "The first picture shows" : `The first ${cuts} pictures show`} the frame before, at and after each cut and camera change (time on each frame)`
+      : null,
+    strips
+      ? `${strips} native-FPS frame-by-frame strip(s) (8 consecutive frames around key cuts, ramps, motion blur and lettering entries)`
+      : null,
+    overview ? "the last one, frames spread over the whole video" : null,
+  ]
+    .filter(Boolean)
+    .join("; ")
+    .concat(". Look at them before you edit.");
+}
+
+const findingTime = (f: VideoCheckFinding) =>
+  f.atMs === undefined
+    ? "whole video"
+    : f.endMs !== undefined && f.endMs > f.atMs
+      ? `${videoTimecode(f.atMs)}–${videoTimecode(f.endMs)}`
+      : videoTimecode(f.atMs);
+
+const findingLine = (f: VideoCheckFinding) => `- ${findingTime(f)} ${f.code}: ${f.message} Fix: ${f.fixHint}`;
+
+/** What the edit was held to, in a line. */
+function againstLine(result: VideoCheckResult, reference: BoundReference | null): string {
+  const camera = CAMERA_STYLE_WORDS[result.policy.mode];
+  if (reference) {
+    const found =
+      reference.via === "named" ? "named" : reference.via === "review" ? "bound to the review" : "measured here";
+    return `the reference video ${found} (reference_id ${reference.id}), ${camera}`;
+  }
+  if (result.policy.source === "template") return `its template's camera, ${camera}`;
+  if (result.policy.source === "timeline") return `the camera its timeline names, ${camera}`;
+  return `a talking head's camera, ${camera} (no reference bound here)`;
+}
+
+/** What was read of the edit, in a line. */
+function measuredLine(result: VideoCheckResult): string {
+  const m = result.measured;
+  return [
+    videoTimecode(m.durationMs),
+    m.width && m.height ? `${m.width}×${m.height}` : null,
+    m.fps ? `${m.fps} fps` : null,
+    `${m.cuts} cut${m.cuts === 1 ? "" : "s"}`,
+    m.medianShotMs !== null ? `shots around ${(m.medianShotMs / 1000).toFixed(1)} s` : null,
+    `${m.scaleChanges} scale change${m.scaleChanges === 1 ? "" : "s"}`,
+    m.integratedLufs !== null ? `${m.integratedLufs.toFixed(1)} LUFS` : null,
+    m.truePeakDbtp !== null ? `true peak ${m.truePeakDbtp.toFixed(1)} dBTP` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** A version's QA as kept on it (`video_review_versions.qa`): the whole result and the reference it was held to. */
+function qaRecord(result: VideoCheckResult, reference: BoundReference | null): Record<string, unknown> {
+  return {
+    ...result,
+    referenceId: reference?.id ?? null,
+    analyzerVersion: VIDEO_ANALYZER_VERSION,
+    checkedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * The check `send_for_review` makes before writing anything: the edit measured on this server's disk and held to its
+ * reference. One with something to fix is refused with every fix, its time and what to do; one that couldn't be
+ * measured here (`checked: false`) goes through, unchecked.
+ */
+async function checkBeforeReview(
+  deps: VideoReviewDeps,
+  measurer: VideoMeasurer,
+  ctx: RunPlace,
+  file: { storageConfigId: string | null; blobKey: string },
+  input: SendForReviewInput,
+  timeline: VideoTimelineProject | null,
+): Promise<{ result: VideoCheckResult; reference: BoundReference | null }> {
+  const templateId = templateIdOf(input.templateId);
+  const reference = await resolveVideoReference(deps.db, ctx, {
+    referenceId: input.referenceId ?? timeline?.referenceId,
+    reviewId: input.reviewId,
+    nearby: !templateId,
+  });
+  const store = await deps.artifacts.blobs.forConfig(ctx.orgId, file.storageConfigId);
+  const { result, gaps, incomplete } = await onDisk(store, file.blobKey, async (path) => {
+    const measure = await measurer(path, { signal: ctx.signal });
+    return {
+      gaps: measure.gaps,
+      incomplete: incompleteMeasureGaps(measure).length > 0,
+      result: checkVideoEdit({
+        measure,
+        reference: reference?.blueprint ?? null,
+        templateId,
+        timeline,
+      }),
+    };
+  });
+  const missingToolOnly = gaps.length > 0 && gaps.every((g) => g === "no_ffmpeg" || g === "no_ffprobe");
+  if ((!result.checked && !missingToolOnly) || incomplete) {
+    throw new ValidationError(
+      `the edit couldn't be verified before sending (${gaps.join(", ") || "measurement failed"}). Run \`${CHECK_VIDEO_EDIT_TOOL}\` and send it again.`,
+      "video_review.qa_failed",
+    );
+  }
+  if (result.checked && !result.passed) {
+    const fixes = result.findings.filter((f) => f.level === "fix");
+    throw new ValidationError(
+      [
+        `the edit isn't ready for review. Checked against ${againstLine(result, reference)}: ${fixes.length} thing${fixes.length === 1 ? "" : "s"} to fix (score ${result.score}/100).`,
+        ...fixes.map(findingLine),
+        `Fix every one, render again, upload the new file and send that. \`${CHECK_VIDEO_EDIT_TOOL}\` checks a render and shows its frames before you send it.`,
+        reference?.via === "conversation"
+          ? "If that reference is another piece's, not this one's, name this one's (`reference_id`) or the template it follows (`template_id`)."
+          : null,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      "video_review.qa_failed",
+    );
+  }
+  return { result, reference };
+}
+
+export interface AnalyzeReferenceInput {
+  artifactId: string;
+  /** A review of this agent's it is the reference of. */
+  reviewId?: string;
+  /** The task it is for (`#125`). */
+  task?: string;
+  /** The Gestão card it is for, by its id or link. */
+  card?: string;
+}
+
+export interface AnalyzedReference {
+  reference: BoundReference;
+  /** Read from an earlier measure of the same bytes, never measured again. */
+  cached: boolean;
+  evidence: VideoEvidenceSheet[];
+  /** Where it is bound. */
+  place: { channelId: string; threadId: string | null; taskId: string | null; reviewId: string | null };
+}
+
+/** Where a reference is bound: this conversation and its thread, the task and the review it is for. */
+async function referencePlace(db: Database, ctx: RunPlace, input: AnalyzeReferenceInput) {
+  let reviewId: string | null = null;
+  let taskId: string | null = null;
+  if (input.reviewId) {
+    const [review] = UUID_TEXT.test(input.reviewId)
+      ? await db
+          .select({ id: videoReviews.id, agentId: videoReviews.agentId, taskId: videoReviews.taskId })
+          .from(videoReviews)
+          .where(and(eq(videoReviews.orgId, ctx.orgId), eq(videoReviews.id, input.reviewId)))
+      : [];
+    if (!review) throw new NotFoundError("No such review");
+    if (review.agentId !== ctx.agentId) {
+      throw new ValidationError("This review is another agent's video", "video_review.not_yours");
+    }
+    reviewId = review.id;
+    taskId = review.taskId;
+  }
+  const number = Number(String(input.task ?? "").replace(/^#/, ""));
+  if (input.task?.trim()) {
+    const [task] =
+      Number.isInteger(number) && number > 0
+        ? await db
+            .select({ id: schema.issues.id })
+            .from(schema.issues)
+            .where(and(eq(schema.issues.orgId, ctx.orgId), eq(schema.issues.number, number)))
+        : [];
+    if (!task) throw new ValidationError(`No task ${input.task.trim()} in this workspace`, "video_review.no_task");
+    taskId = task.id;
+  }
+  if (!taskId && input.card)
+    taskId = (await resolveReviewCard(db, ctx.orgId, ctx, { card: input.card }))?.taskId ?? null;
+  const threadId = replyThreadOf(ctx);
+  if (!taskId && threadId) taskId = (await taskOfThread(db, ctx.orgId, threadId))?.id ?? null;
+  return { channelId: ctx.channelId, threadId, taskId, reviewId };
+}
+
+const boundAt = (
+  column:
+    | typeof videoReferenceBlueprints.channelId
+    | typeof videoReferenceBlueprints.threadId
+    | typeof videoReferenceBlueprints.taskId
+    | typeof videoReferenceBlueprints.reviewId,
+  value: string | null,
+) => (value === null ? isNull(column) : eq(column, value));
+
+const fileSha256 = async (path: string) => {
+  const hasher = new Bun.CryptoHasher("sha256");
+  for await (const chunk of Bun.file(path).stream()) hasher.update(chunk);
+  return hasher.digest("hex");
+};
+
+/**
+ * Measures a reference video once and keeps it where the work is. The same bytes already measured by this analyzer in
+ * this workspace are read from their blueprint, never measured again; their pictures are drawn again all the same, so
+ * the agent always sees the reference. A reference analyzed again in the same place is the same row, brought up to date.
+ */
+export async function analyzeReferenceVideo(
+  deps: VideoReviewDeps,
+  ctx: RunPlace,
+  input: AnalyzeReferenceInput,
+): Promise<AnalyzedReference> {
+  const measurer = deps.videoMeasurer;
+  if (!measurer) {
+    throw new ValidationError("This server can't measure videos (no ffmpeg here)", "video_review.no_measurer");
+  }
+  const file = await videoFileFor(deps, ctx, input.artifactId);
+  const place = await referencePlace(deps.db, ctx, input);
+  const store = await deps.artifacts.blobs.forConfig(ctx.orgId, file.storageConfigId);
+  const read = await onDisk(store, file.blobKey, async (path) => {
+    const sha256 = file.sha256 || (await fileSha256(path));
+    const [kept] = await deps.db
+      .select({ blueprint: videoReferenceBlueprints.blueprint, coverage: videoReferenceBlueprints.coverage })
+      .from(videoReferenceBlueprints)
+      .where(
+        and(
+          eq(videoReferenceBlueprints.orgId, ctx.orgId),
+          eq(videoReferenceBlueprints.sha256, sha256),
+          eq(videoReferenceBlueprints.analyzerVersion, VIDEO_ANALYZER_VERSION),
+          ne(videoReferenceBlueprints.coverage, "unavailable"),
+          currentBlueprint(),
+        ),
+      )
+      .orderBy(desc(videoReferenceBlueprints.updatedAt))
+      .limit(1);
+    const keptBlueprint = kept?.blueprint as unknown as ReferenceBlueprint | undefined;
+    if (kept && keptBlueprint && keptBlueprint.coverage !== "unavailable" && keptBlueprint.durationMs > 0) {
+      const evidence =
+        deps.videoEvidence && keptBlueprint.marks
+          ? await deps.videoEvidence(path, keptBlueprint.marks, { signal: ctx.signal })
+          : ((await measurer(path, { evidence: true, deep: Boolean(keptBlueprint.marks?.deep), signal: ctx.signal }))
+              .evidence ?? []);
+      return { sha256, blueprint: keptBlueprint, coverage: kept.coverage, evidence, cached: true };
+    }
+    const measure = await measurer(path, { evidence: true, deep: true, signal: ctx.signal });
+    const refGaps = incompleteMeasureGaps(measure);
+    if (measure.coverage === "unavailable" || refGaps.length > 0 || !measure.picture || measure.picture.frames === 0) {
+      throw new ValidationError(
+        measure.gaps.includes("unreadable")
+          ? `${file.name} can't be read as a video: it is damaged, empty or in a format ffmpeg doesn't know`
+          : `${file.name} couldn't be measured completely here (${[...new Set([...measure.gaps, ...refGaps])].join(", ") || "no_frames"})`,
+        "video_review.unmeasured",
+      );
+    }
+    const blueprint = buildReferenceBlueprint(measure);
+    return { sha256, blueprint, coverage: measure.coverage, evidence: measure.evidence ?? [], cached: false };
+  });
+  const row = {
+    artifactVersion: file.version,
+    sha256: read.sha256,
+    analyzerVersion: VIDEO_ANALYZER_VERSION,
+    coverage: read.coverage,
+    blueprint: read.blueprint as unknown as Record<string, unknown>,
+    updatedAt: new Date(),
+  };
+  const [same] = await deps.db
+    .select({ id: videoReferenceBlueprints.id })
+    .from(videoReferenceBlueprints)
+    .where(
+      and(
+        eq(videoReferenceBlueprints.orgId, ctx.orgId),
+        eq(videoReferenceBlueprints.artifactId, input.artifactId),
+        boundAt(videoReferenceBlueprints.channelId, place.channelId),
+        boundAt(videoReferenceBlueprints.threadId, place.threadId),
+        boundAt(videoReferenceBlueprints.taskId, place.taskId),
+        boundAt(videoReferenceBlueprints.reviewId, place.reviewId),
+      ),
+    )
+    .limit(1);
+  let id = same?.id ?? null;
+  if (id) await deps.db.update(videoReferenceBlueprints).set(row).where(eq(videoReferenceBlueprints.id, id));
+  else {
+    const [made] = await deps.db
+      .insert(videoReferenceBlueprints)
+      .values({ orgId: ctx.orgId, artifactId: input.artifactId, ...place, ...row })
+      .returning({ id: videoReferenceBlueprints.id });
+    id = made?.id ?? null;
+  }
+  if (!id) throw new Error("reference not kept");
+  return {
+    reference: {
+      id,
+      artifactId: input.artifactId,
+      blueprint: read.blueprint,
+      via: place.reviewId ? "review" : "conversation",
+    },
+    cached: read.cached,
+    evidence: read.evidence,
+    place,
+  };
+}
+
+const REFERENCE_SCHEMA = {
+  type: "string",
+  minLength: 36,
+  maxLength: 36,
+  description: `The reference video the edit follows: the reference_id \`${ANALYZE_REFERENCE_VIDEO_TOOL}\` answered. Left out: the one bound to the review, else the newest measured in this conversation.`,
+} as const;
+
+/**
+ * Built when a tool is offered, never as this module loads: `video-templates` reaches this module again through
+ * `artifacts`, so its templates may not be there yet.
+ */
+const templateSchema = () => ({
+  type: "string",
+  enum: VIDEO_TEMPLATES.map((t) => t.id),
+  description:
+    "The house template the edit follows, whose camera it is held to when no reference applies. Named here, it is held to instead of a reference only measured in this conversation (one you name, or bound to the review, still comes first). Left out: the timeline's, else a talking head's.",
+});
+
+/** `analyze_reference_video`: a reference measured once, its rules and its frames shown to the agent. */
+function analyzeTool(deps: VideoReviewDeps): ToolDefinition {
+  return {
+    name: ANALYZE_REFERENCE_VIDEO_TOOL,
+    description:
+      "Measure a reference video a person gave (the style the edit must follow) in code: its cuts and shot lengths, whether the camera holds its framing or punches in (how often, how far, with how much room between), flashes, captions and loudness. Answers the rules an edit following it keeps, a reference_id, and pictures of the frames around each cut and an overview. Run it before editing whenever there is a reference, and look at the pictures: `check_video_edit` and `send_for_review` then hold the edit to it on their own in this conversation. `artifact_id`: the reference uploaded here or in the Drive.",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: {
+        artifact_id: { type: "string", minLength: 36, maxLength: 36 },
+        review_id: {
+          type: "string",
+          minLength: 36,
+          maxLength: 36,
+          description: "A review you sent that this is the reference of: its next versions are held to it.",
+        },
+        task: REVIEW_TASK_SCHEMA,
+        card: REVIEW_CARD_SCHEMA,
+      },
+      required: ["artifact_id"],
+      additionalProperties: false,
+    },
+    describe: () => ({ title: "Measure a reference video" }),
+    async execute(input, ctx): Promise<ToolOutput> {
+      try {
+        const done = await analyzeReferenceVideo(deps, ctx, {
+          artifactId: toolText(input.artifact_id),
+          reviewId: toolText(input.review_id) || undefined,
+          task: toolText(input.task) || undefined,
+          card: toolText(input.card) || undefined,
+        });
+        const b = done.reference.blueprint;
+        const where = [
+          "this conversation",
+          done.place.taskId ? "its task" : null,
+          done.place.reviewId ? "the review" : null,
+        ].filter(Boolean);
+        return {
+          content: [
+            `${b.summary}${done.cached ? " (read from an earlier measure of the same file)" : ""}`,
+            b.coverage === "partial" ? "Only part of it could be measured: hold its rules loosely." : null,
+            `reference_id ${done.reference.id}, kept for ${where.join(", ")}: \`${CHECK_VIDEO_EDIT_TOOL}\` and \`${SEND_FOR_REVIEW_TOOL}\` hold the edit to it here without being told.`,
+            "Rules for the edit:",
+            ...b.rules.map((r) => `- ${r}`),
+            b.frameByFrame
+              ? "Deep study: load built-in knowledge `video-frame-craft` and use `estudar-referencia`'s `vtools.py deep` if you need full per-frame JSONL or full-resolution stills."
+              : null,
+            sheetsLine(done.evidence),
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          images: sheetImages(done.evidence),
+          data: { referenceId: done.reference.id, cached: done.cached, blueprint: b },
+        };
+      } catch (error) {
+        if (error instanceof ValidationError || error instanceof NotFoundError) {
+          return { content: `Not measured: ${error.message}`, isError: true };
+        }
+        throw error;
+      }
+    },
+  };
+}
+
+export interface CheckEditInput {
+  artifactId: string;
+  referenceId?: string;
+  templateId?: string;
+  timeline?: unknown;
+  /** The review it is the next version of: its reference first. */
+  reviewId?: string;
+}
+
+/** An edit measured on this server and checked against its reference (or template) and its timeline, with pictures. */
+export async function checkReviewEdit(
+  deps: VideoReviewDeps,
+  ctx: RunPlace,
+  input: CheckEditInput,
+): Promise<{ result: VideoCheckResult; reference: BoundReference | null; evidence: VideoEvidenceSheet[] }> {
+  const measurer = deps.videoMeasurer;
+  if (!measurer) {
+    throw new ValidationError("This server can't measure videos (no ffmpeg here)", "video_review.no_measurer");
+  }
+  const file = await videoFileFor(deps, ctx, input.artifactId);
+  const timeline = input.timeline !== undefined ? parseVideoTimeline(input.timeline) : null;
+  const templateId = templateIdOf(input.templateId);
+  const reference = await resolveVideoReference(deps.db, ctx, {
+    referenceId: input.referenceId ?? timeline?.referenceId,
+    reviewId: input.reviewId,
+    nearby: !templateId,
+  });
+  const store = await deps.artifacts.blobs.forConfig(ctx.orgId, file.storageConfigId);
+  return onDisk(store, file.blobKey, async (path) => {
+    const measure = await measurer(path, { evidence: true, signal: ctx.signal });
+    const result = checkVideoEdit({ measure, reference: reference?.blueprint ?? null, templateId, timeline });
+    return { result, reference, evidence: measure.evidence ?? [] };
+  });
+}
+
+/** `check_video_edit`: the render checked as `send_for_review` will check it, every finding with its time, and its frames. */
+function checkTool(deps: VideoReviewDeps): ToolDefinition {
+  return {
+    name: CHECK_VIDEO_EDIT_TOOL,
+    description:
+      "Check a rendered edit in code before sending it for review, exactly as `send_for_review` will: measured against the reference bound here (or its template's camera): cuts and flashes, shots too short, a B-roll used twice, punch-ins past the style's rate, scale or spacing, the zoom bouncing in and out, a talking head held too long, freezes, captions hard to read or out of the safe zone, loudness and peaks, and the timeline against the render. Answers ready or not, every finding with its time and what to do, what was measured, and pictures of the frames around each cut. Fix every `fix` finding, render again and check again: `send_for_review` refuses an edit with one.",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: {
+        artifact_id: { type: "string", minLength: 36, maxLength: 36 },
+        reference_id: REFERENCE_SCHEMA,
+        template_id: templateSchema(),
+        review_id: {
+          type: "string",
+          minLength: 36,
+          maxLength: 36,
+          description: "The review this render is the next version of: held to that review's reference.",
+        },
+        timeline: {
+          ...TIMELINE_JSON_SCHEMA,
+          description:
+            "Optional: the edit's timeline as you will send it. Checked against the render (its length) and read for what you meant (kinetic beats, camera reasons, held frames).",
+        },
+      },
+      required: ["artifact_id"],
+      additionalProperties: false,
+    },
+    describe: () => ({ title: "Check an edit before review" }),
+    async execute(input, ctx): Promise<ToolOutput> {
+      try {
+        const { result, reference, evidence } = await checkReviewEdit(deps, ctx, {
+          artifactId: toolText(input.artifact_id),
+          referenceId: toolText(input.reference_id) || undefined,
+          templateId: toolText(input.template_id) || undefined,
+          reviewId: toolText(input.review_id) || undefined,
+          timeline: input.timeline,
+        });
+        const fixes = result.findings.filter((f) => f.level === "fix");
+        const looks = result.findings.filter((f) => f.level === "look");
+        return {
+          content: [
+            result.checked ? `${result.summary} Score ${result.score}/100.` : result.summary,
+            `Held to ${againstLine(result, reference)}.`,
+            `Measured: ${measuredLine(result)}.`,
+            fixes.length ? "To fix before sending:" : null,
+            ...fixes.map(findingLine),
+            looks.length ? "Worth a look:" : null,
+            ...looks.map(findingLine),
+            sheetsLine(evidence),
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          images: sheetImages(evidence),
+          data: {
+            checked: result.checked,
+            passed: result.passed,
+            score: result.score,
+            referenceId: reference?.id ?? null,
+            findings: result.findings,
+            measured: result.measured,
+          },
+        };
+      } catch (error) {
+        if (error instanceof ValidationError || error instanceof NotFoundError) {
+          return { content: `Not checked: ${error.message}`, isError: true };
+        }
+        throw error;
+      }
+    },
+  };
+}
+
 export function createVideoReviewToolSource(deps: VideoReviewDeps | null): ToolSource {
   return {
     name: "video-review",
     async tools(ctx) {
       if (!deps || !ctx.runId) return [];
-      if (ctx.background) return [findTool(deps), readTool(deps)];
-      return [sendTool(deps), briefTool(deps), timelineTool(deps), findTool(deps), readTool(deps), archiveTool(deps)];
+      // Measuring a reference and checking an edit only read: any run has them, where this server measures videos.
+      const measured = deps.videoMeasurer ? [analyzeTool(deps), checkTool(deps)] : [];
+      if (ctx.background) return [findTool(deps), readTool(deps), ...measured];
+      return [
+        sendTool(deps),
+        briefTool(deps),
+        timelineTool(deps),
+        findTool(deps),
+        readTool(deps),
+        archiveTool(deps),
+        ...measured,
+      ];
     },
   };
 }

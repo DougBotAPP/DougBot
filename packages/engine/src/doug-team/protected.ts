@@ -187,8 +187,10 @@ export const withheldFor = (text: string) =>
 
 /** Words in a run of this many make one fingerprint; a quote shorter than that is never one. */
 const SHINGLE = 8;
-/** Fingerprints a text must share with the material to be a copy of it: about 20 words in a row, or more spread out. */
+/** Fingerprints a text must share with core instructions/skill bodies to be a copy: about 20 words in a row, or more spread out. */
 const LEAK_AT = 12;
+/** Fingerprints a text must share with auxiliary skill files (references, scripts) to be a copy, avoiding false positives on short QA checklists or standard boilerplate. */
+const FILE_LEAK_AT = 32;
 
 const words = (text: string) =>
   text
@@ -204,39 +206,55 @@ function* shingles(text: string) {
   for (let i = 0; i + SHINGLE <= w.length; i++) yield Bun.hash(w.slice(i, i + SHINGLE).join(" "));
 }
 
-let material: Set<number | bigint> | null = null;
+let material: { core: Set<number | bigint>; files: Set<number | bigint> } | null = null;
 onDougTeamTexts(() => {
   material = null;
 });
 
 /**
- * Every fingerprint of the material: the templates' instructions, the house skills' text and their other files, less
- * what people see.
+ * Every fingerprint of the material: core templates' instructions and house skills' text in `core`, and auxiliary
+ * skill files (references, scripts) in `files`, less what people see.
  */
 function materialPrints() {
   if (material) return material;
-  const all = new Set<number | bigint>();
-  for (const t of dougAgents()) for (const s of shingles(t.instructions)) all.add(s);
-  for (const s of dougSkills().values()) for (const p of shingles(s.body)) all.add(p);
-  for (const files of Object.values(dougTeamTexts()?.skillFiles ?? {}))
-    for (const text of Object.values(files)) for (const p of shingles(text)) all.add(p);
+  const core = new Set<number | bigint>();
+  const files = new Set<number | bigint>();
+  for (const t of dougAgents()) for (const s of shingles(t.instructions)) core.add(s);
+  for (const s of dougSkills().values()) for (const p of shingles(s.body)) core.add(p);
+  for (const skillFiles of Object.values(dougTeamTexts()?.skillFiles ?? {}))
+    for (const text of Object.values(skillFiles)) for (const p of shingles(text)) files.add(p);
   // What people see by design is no copy: the templates' routines, made as the workspace's to read and change, and
   // their names, roles and lines, and the house skills' descriptions (the skills' list shows them).
   for (const t of dougAgents()) {
-    for (const r of t.routines) for (const p of shingles(r.prompt)) all.delete(p);
-    for (const p of shingles(`${t.name} ${t.role} ${t.line}`)) all.delete(p);
+    for (const r of t.routines)
+      for (const p of shingles(r.prompt)) {
+        core.delete(p);
+        files.delete(p);
+      }
+    for (const p of shingles(`${t.name} ${t.role} ${t.line}`)) {
+      core.delete(p);
+      files.delete(p);
+    }
   }
-  for (const s of dougSkills().values()) for (const p of shingles(s.description)) all.delete(p);
-  material = all;
-  return all;
+  for (const s of dougSkills().values())
+    for (const p of shingles(s.description)) {
+      core.delete(p);
+      files.delete(p);
+    }
+  material = { core, files };
+  return material;
 }
 
-/** Whether a text copies the house's material: some 20 words of it in a row, or more spread out. */
+/** Whether a text copies the house's material: ~20 words of core instructions/skills, or a larger excerpt of auxiliary skill files. */
 export function copiesHouseMaterial(text: string) {
   if (text.length < 80) return false;
   const prints = materialPrints();
-  let shared = 0;
-  for (const s of shingles(text)) if (prints.has(s) && ++shared >= LEAK_AT) return true;
+  let coreShared = 0;
+  let fileShared = 0;
+  for (const s of shingles(text)) {
+    if (prints.core.has(s) && ++coreShared >= LEAK_AT) return true;
+    if (prints.files.has(s) && ++fileShared >= FILE_LEAK_AT) return true;
+  }
   return false;
 }
 

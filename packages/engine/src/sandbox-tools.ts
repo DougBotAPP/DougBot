@@ -51,6 +51,8 @@ import {
   secretsMayGo,
   workspaceDevices,
 } from "./device-resolve";
+import { houseSkillFiles } from "./doug-team/protected";
+import { safeSkillFilePath } from "./doug-team/texts";
 import { ToolOffError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { copyToComputer } from "./file-pulls";
@@ -121,7 +123,7 @@ import {
 } from "./sandbox";
 import { friendlyLabel, requestSecretTool } from "./secret-request-tool";
 import { MAKE_KEY_TOOL, REQUEST_SECRET_TOOL, secretFilePaths } from "./secrets";
-import { agentSkillByName, type SkillDeps, skillFilesOf, skillFilesOver, skillFolderFiles } from "./skills";
+import { agentSkillByName, runsCode, type SkillDeps, skillFilesOf, skillFilesOver, skillFolderFiles } from "./skills";
 import { maskSecrets } from "./tool-detail";
 import { MAX_RESULT_CHARS } from "./tools/gateway";
 import { WHY_MAX_CHARS } from "./tools/run-policy";
@@ -1330,7 +1332,9 @@ export function createSandboxToolSource(
           // player), never as a file on the reply (docs/adr/doug-0067-edits-go-to-review.md).
           const reviewNote =
             ctx.runId && !ctx.background && VIDEO_NAME.test(done.name)
-              ? ` If this video is your edit for people to approve, send it with send_for_review (artifact_id ${done.id}${input.attach === false ? "" : "; upload it with attach false so it isn't on your reply too"}): the conversation gets the review's card and its player.`
+              ? input.attach === false
+                ? ` If this video is an edited deliverable for people to approve, verify it with check_video_edit and send it with send_for_review (artifact_id ${done.id}): the conversation gets the review's card and its player.`
+                : ` Reminder: if this video is an edited deliverable for review, upload it with attach false so it isn't on your reply too, verify it with check_video_edit, and send it with send_for_review (artifact_id ${done.id}): the conversation gets the review's card and its player.`
               : "";
           const saved = `Uploaded ${path} as "${done.title}" (file, ${formatBytes(done.size)}), artifact ${done.id}, version ${done.version}.`;
           // Kept in the Drive alone: no card on the reply (the files people review stay one).
@@ -1420,64 +1424,107 @@ export function createSandboxToolSource(
           const skill = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, str(input.skill), ctx.runId);
           if (!skill) return { content: `No skill named ${str(input.skill)} is enabled for you.`, isError: true };
           const listed = await skillFilesOf(ctx.db, skill);
-          const target = listed.find((f) => f.path === toolPath(str(input.path), computerInfo));
-          if (target?.status !== "script") {
+          const rawTargetPath = toolPath(str(input.path), computerInfo);
+          const dbTarget = listed.find((f) => f.path === rawTargetPath);
+          const houseFiles = skill.houseSkill !== null ? houseSkillFiles(skill.houseSkill) : {};
+          const housePaths = Object.keys(houseFiles)
+            .filter((p) => safeSkillFilePath(p))
+            .sort();
+          const isHouseScript =
+            skill.houseSkill !== null &&
+            safeSkillFilePath(rawTargetPath) &&
+            Object.hasOwn(houseFiles, rawTargetPath) &&
+            runsCode(rawTargetPath);
+          const targetPath = dbTarget?.status === "script" ? dbTarget.path : isHouseScript ? rawTargetPath : null;
+          if (!targetPath) {
             return { content: `${str(input.path)} is not a script of ${skill.name}.`, isError: true };
           }
-          const ext = /\.([a-z0-9]+)$/i.exec(target.path)?.[1]?.toLowerCase() ?? "";
+          const ext = /\.([a-z0-9]+)$/i.exec(targetPath)?.[1]?.toLowerCase() ?? "";
           const bin = SCRIPT_RUNNERS[ext];
           if (!bin) return { content: `Scripts .${ext} can't run here.`, isError: true };
           const timeout = timeoutOf(input, execTimeout, maxTimeout);
           const base = `.skills/${skill.name}`;
           const args = (Array.isArray(input.args) ? input.args : []).map((a) => quote(String(a))).join(" ");
           // What an older runner can't receive (a big PDF) stays behind instead of failing every run.
-          let left = "";
+          const leftNotes: string[] = [];
           // A skill can hold thousands of files: copied once a version. Its scripts go on every run, so what runs (and
           // what a person approved) is the skill's, whatever was written over them on the computer since.
           const copiedMark = `${base}/.copied-v${skill.version}`;
           // Files past a `write` have their own mark: a runner brought up to date gets them without the rest again.
           const largeMark = `${base}/.copied-large-v${skill.version}`;
           const scripts = listed.filter((f) => f.status === "script").map((f) => f.path);
+          const houseMark =
+            housePaths.length > 0
+              ? (() => {
+                  const hash = new Bun.CryptoHasher("sha256");
+                  for (const p of housePaths) {
+                    hash.update(`\0${p}\0`);
+                    hash.update(houseFiles[p] ?? "");
+                  }
+                  return `${base}/.copied-house-${hash.digest("hex").slice(0, 16)}`;
+                })()
+              : null;
           const started = Date.now();
           const mark = (path: string, c: ComputerHandle) =>
             c.provider.writeFile(c.id, path, new TextEncoder().encode(skill.name));
           const result = await run(
             ctx,
             async (computer) => {
-              const copied = await computer.provider.readFile(computer.id, copiedMark);
-              const wanted = copied ? scripts : undefined;
-              for (const f of await skillFolderFiles(skillDeps(ctx), skill, wanted, MAX_INLINE_FILE_BYTES)) {
-                await computer.provider.writeFile(computer.id, `${base}/${f.path}`, f.data);
-              }
-              if (!copied) await mark(copiedMark, computer);
-              const large = await skillFilesOver(ctx.db, skill, MAX_INLINE_FILE_BYTES);
-              const refusal = large.length > 0 ? await computer.provider.pullRefusal(computer.id) : null;
-              if (refusal) {
-                left = `Not copied to ${base}/: ${large.map((f) => f.path).join(", ")}. ${refusal}`;
-              } else if (large.length > 0) {
-                const pull = { ...skillDeps(ctx), publicUrl: deps.publicUrl };
-                const whole = await computer.provider.readFile(computer.id, largeMark);
-                for (const f of large) {
-                  if (!whole || scripts.includes(f.path)) {
-                    await copyToComputer(pull, ctx, computer, `${base}/${f.path}`, f);
+              if (houseMark) {
+                const houseCopied = await computer.provider.readFile(computer.id, houseMark);
+                const toWrite = houseCopied ? (Object.hasOwn(houseFiles, targetPath) ? [targetPath] : []) : housePaths;
+                const oversized: string[] = [];
+                for (const p of toWrite) {
+                  const data = new TextEncoder().encode(houseFiles[p] ?? "");
+                  if (data.byteLength > MAX_INLINE_FILE_BYTES) {
+                    oversized.push(p);
+                    continue;
                   }
+                  await computer.provider.writeFile(computer.id, `${base}/${p}`, data);
                 }
-                if (!whole) await mark(largeMark, computer);
+                if (oversized.length > 0) {
+                  leftNotes.push(
+                    `Not copied to ${base}/: ${oversized.join(", ")} (exceeds ${formatBytes(MAX_INLINE_FILE_BYTES)} inline limit).`,
+                  );
+                }
+                if (!houseCopied) await mark(houseMark, computer);
+              }
+              if (listed.length > 0) {
+                const copied = await computer.provider.readFile(computer.id, copiedMark);
+                const wanted = copied ? scripts : undefined;
+                for (const f of await skillFolderFiles(skillDeps(ctx), skill, wanted, MAX_INLINE_FILE_BYTES)) {
+                  await computer.provider.writeFile(computer.id, `${base}/${f.path}`, f.data);
+                }
+                if (!copied) await mark(copiedMark, computer);
+                const large = await skillFilesOver(ctx.db, skill, MAX_INLINE_FILE_BYTES);
+                const refusal = large.length > 0 ? await computer.provider.pullRefusal(computer.id) : null;
+                if (refusal) {
+                  leftNotes.push(`Not copied to ${base}/: ${large.map((f) => f.path).join(", ")}. ${refusal}`);
+                } else if (large.length > 0) {
+                  const pull = { ...skillDeps(ctx), publicUrl: deps.publicUrl };
+                  const whole = await computer.provider.readFile(computer.id, largeMark);
+                  for (const f of large) {
+                    if (!whole || scripts.includes(f.path)) {
+                      await copyToComputer(pull, ctx, computer, `${base}/${f.path}`, f);
+                    }
+                  }
+                  if (!whole) await mark(largeMark, computer);
+                }
               }
               const r = await execLive(ctx, computer, {
-                command: scriptCommand(bin, `${base}/${target.path}`, args),
+                command: scriptCommand(bin, `${base}/${targetPath}`, args),
                 timeoutSeconds: timeout,
                 ...(ctx.approved ? { approved: true } : {}),
               });
-              await auditMachineExec(ctx, computer, `${skill.name}/${target.path} ${args}`.trim(), r);
+              await auditMachineExec(ctx, computer, `${skill.name}/${targetPath} ${args}`.trim(), r);
               return r;
             },
-            { computer: input.computer, label: `Running ${skill.name}/${target.path}` },
+            { computer: input.computer, label: `Running ${skill.name}/${targetPath}` },
           );
           const seconds = Math.round((Date.now() - started) / 1000);
-          const output = execOutput(`run_skill_script ${skill.name}/${target.path}`, result, seconds, timeout);
-          if (!left) return output;
-          return { ...output, content: `${output.content}\n${left}` };
+          const output = execOutput(`run_skill_script ${skill.name}/${targetPath}`, result, seconds, timeout);
+          if (leftNotes.length === 0) return output;
+          return { ...output, content: `${output.content}\n${leftNotes.join("\n")}` };
         } catch (error) {
           return heldForApproval(error, "Not run") ?? failed(error);
         }

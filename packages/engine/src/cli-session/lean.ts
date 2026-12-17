@@ -1,7 +1,8 @@
 import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
 import { STUDIO_HEADINGS } from "../chess-studio";
 import { memoryReviewSettingsOf } from "../context/memory-review";
-import { skillBodyOf } from "../doug-team/protected";
+import { houseSkillFiles, skillBodyOf } from "../doug-team/protected";
+import { runsCode } from "../skills";
 import { T3_CODER_HEADING } from "../t3-code/playbook";
 import { contextSections } from "./turn-context";
 
@@ -12,12 +13,12 @@ import { contextSections } from "./turn-context";
  * to the time, the place and why it was called (memory found for the trigger is the agent's own `search_context`).
  */
 
-/** Most characters of a CLI session's system text (the lab's whole is ~27k). */
-export const SYSTEM_BUDGET = 30_000;
+/** Most characters of a CLI session's system text. */
+export const SYSTEM_BUDGET = 64_000;
 /** Most characters of the essential memory that goes in every session. */
 export const ESSENTIAL_MEMORY_BUDGET = 8_000;
-/** Most skills one agent's CLI holds, the ones of its job first. */
-export const SKILLS_MAX_PER_AGENT = 20;
+/** Most skills one agent's CLI holds, the ones of its job first (matches runner cli-skills SKILLS_MAX). */
+export const SKILLS_MAX_PER_AGENT = 100;
 export const ESSENTIAL_HEADING = "# Your memory (essential)";
 export const DELIVERY_HEADING = "# Delivering files";
 /**
@@ -27,15 +28,22 @@ export const DELIVERY_HEADING = "# Delivering files";
 export const DELIVERY_RULE = `${DELIVERY_HEADING}
 A file you make or change on your computer (a script, a CSV, a chart, a document) reaches the person only when you attach it with upload_file (or save it with create_artifact) before your final answer, each file the work produced. A path on your computer is not something they can open: never answer with only a path, or with a file's content pasted instead of the file.`;
 
+const AVAILABLE_SKILLS_RE = /^Available skills/i;
+
 /** Sections a CLI session never reads in its system text: the CLI does these itself, or the agent asks for them. */
 const LEFT_OUT: readonly RegExp[] = [
-  /^Available skills/i, // the CLI's own skills (§6)
+  AVAILABLE_SKILLS_RE, // the CLI's own skills (§6), unless the brain doesn't consume native skill plugins
   /^Team memory/i, // searchable with search_context; essentials are the agent's own
   /^(Your teammates now|The team now|Their agents now)/i, // changes every turn: asked when needed
   /^Your open tasks/i,
   // The CLI lists `react` with its own description, which says the same (doug-0068 addendum 2026-12-05).
   /^Reacting$/i,
 ];
+
+export interface LeanSystemOptions {
+  /** Keep `# Available skills` in the system text (for CLIs that do not consume `turn.skills` as a native plugin dir). */
+  keepSkillsList?: boolean;
+}
 
 /**
  * Sections whose text follows the state of things (the place, the reminders waiting, what isn't set up): last, so a
@@ -55,7 +63,8 @@ const VOLATILE = [
 const volatile = (heading: string) => VOLATILE.some((r) => r.test(heading));
 
 /** A section a CLI session never reads in its system text (`LEFT_OUT`): not dropped for want of room. */
-export const leftOutOfCli = (heading: string) => LEFT_OUT.some((r) => r.test(heading));
+export const leftOutOfCli = (heading: string, options?: LeanSystemOptions) =>
+  LEFT_OUT.some((r) => !(options?.keepSkillsList && r === AVAILABLE_SKILLS_RE) && r.test(heading));
 
 const exactly = (heading: string) => new RegExp(`^${heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
 
@@ -98,6 +107,11 @@ const FIRST = [
 
 /** Least room worth keeping the start of a ranked section that doesn't fit whole (doug-0142 §4). */
 const PART_MIN = 600;
+/** Minimum room guaranteed for `# Your instructions` before reserving room for critical system sections. */
+const INSTRUCTIONS_FLOOR = 12_000;
+/** Sections that may grow large and must yield reserved space to critical system rules. */
+const EXPANDABLE = [/^Your (own )?instructions/i, /^Your memory \(essential\)/i];
+const isExpandable = (heading: string) => EXPANDABLE.some((r) => r.test(heading));
 /** What ends a section kept only in part, so the agent knows the rest exists. */
 export const PART_CUT_MARK = "\n[… the rest of this section did not fit]";
 
@@ -108,38 +122,56 @@ const rank = (heading: string) => {
 
 /**
  * The system text cut to its budget: the left-out sections gone, then sections kept by priority (the preamble and
- * the `FIRST` ones, then the rest in their own order) while they fit; a `FIRST` one that doesn't fit whole keeps its
- * first lines and says the rest is missing (`cut`). What is kept stays in its original order, the `VOLATILE` ones
- * moved last, so the text is the same for the same inputs.
+ * the `FIRST` ones, then the rest in their own order) while they fit; critical system sections reserve room so large
+ * instructions or essential memory never evict them, and a `FIRST` one that doesn't fit whole keeps its first lines
+ * and says the rest is missing (`cut`). What is kept stays in its original order, the `VOLATILE` ones moved last, so
+ * the text is the same for the same inputs.
  */
-export function leanSystem(system: string, budget = SYSTEM_BUDGET): { text: string; dropped: string[]; cut: string[] } {
-  const sections = [...contextSections(system)].filter(([heading]) => !leftOutOfCli(heading));
+export function leanSystem(
+  system: string,
+  budget = SYSTEM_BUDGET,
+  options?: LeanSystemOptions,
+): { text: string; dropped: string[]; cut: string[] } {
+  const sections = [...contextSections(system)].filter(([heading]) => !leftOutOfCli(heading, options));
   const order = sections
     .map(([heading, text], i) => ({ heading, text, i, r: heading === "" ? -1 : rank(heading) }))
     .sort((a, b) => a.r - b.r || a.i - b.i);
+  const preambleSize = order.filter((s) => s.r === -1).reduce((sum, s) => sum + s.text.length + 2, 0);
+  const criticalSize = order
+    .filter((s) => s.r > 0 && s.r < FIRST.length && !isExpandable(s.heading))
+    .reduce((sum, s) => sum + s.text.length + 2, 0);
+  const instructionsFloor = Math.min(INSTRUCTIONS_FLOOR, Math.floor(Math.max(0, budget - preambleSize) * 0.5));
+  let remainingCritical = Math.min(criticalSize, Math.max(0, budget - preambleSize - instructionsFloor));
   let room = budget;
   const kept = new Map<number, string>();
   const dropped: string[] = [];
   /** Ranked sections kept only in part. */
   const cut: string[] = [];
   for (const s of order) {
-    if (s.text.length + 2 <= room) {
+    const expandable = s.r >= 0 && isExpandable(s.heading);
+    const critical = s.r > 0 && s.r < FIRST.length && !expandable;
+    const avail = expandable ? Math.max(0, room - remainingCritical) : room;
+    if (s.text.length + 2 <= avail) {
       kept.set(s.i, s.text);
       room -= s.text.length + 2;
-    } else if (s.r === 0 && room > 100) {
+    } else if (s.r === 0 && avail > 100) {
       // Never drop the agent's own instructions completely if they exceed the remaining budget.
-      kept.set(s.i, s.text.slice(0, room - 2).trimEnd());
-      room = 0;
-    } else if (s.r > 0 && s.r < FIRST.length && room >= PART_MIN) {
+      const sliced = s.text.slice(0, avail - 2).trimEnd();
+      kept.set(s.i, sliced);
+      cut.push(s.heading);
+      room -= sliced.length + 2;
+    } else if (s.r > 0 && s.r < FIRST.length && avail >= PART_MIN) {
       // A ranked section keeps its start, whole lines up to the room left, rather than vanishing (doug-0142 §4).
-      const head = s.text.slice(0, room - 2 - PART_CUT_MARK.length);
-      const text = `${head.slice(0, Math.max(head.lastIndexOf("\n"), 0)).trimEnd()}${PART_CUT_MARK}`;
+      const head = s.text.slice(0, avail - 2 - PART_CUT_MARK.length);
+      const cutAt = head.lastIndexOf("\n");
+      const text = `${(cutAt > 0 ? head.slice(0, cutAt) : head).trimEnd()}${PART_CUT_MARK}`;
       kept.set(s.i, text);
       cut.push(s.heading);
       room -= text.length + 2;
     } else dropped.push(s.heading);
+    if (critical) remainingCritical = Math.max(0, remainingCritical - (s.text.length + 2));
   }
-  const left = [...contextSections(system).keys()].filter(leftOutOfCli);
+  const left = [...contextSections(system).keys()].filter((h) => leftOutOfCli(h, options));
   const ordered = [
     ...sections.map((s, i) => [s, i] as const).filter(([[h]]) => !volatile(h)),
     ...sections.map((s, i) => [s, i] as const).filter(([[h]]) => volatile(h)),
@@ -212,10 +244,57 @@ export async function essentialMemory(
     : null;
 }
 
+/** Safety cap below runner `SKILL_BODY_MAX` (65,536) so appended file indexes never drop a skill. */
+const CLI_SKILL_BODY_CAP = 60_000;
+const CLI_SKILL_LISTED_FILES = 40;
+
 /**
- * The skills enabled for the agent's job, for its CLI to hold (§6): the ones it made or learned, then those used
- * most, then house skills, up to `SKILLS_MAX_PER_AGENT`. Resolves protected house skill bodies via `skillBodyOf` and
- * omits only skills with an empty body.
+ * Formats a skill body for CLI delivery (`turn.skills` / `--plugin-dir`): preserves protected house resolution via
+ * `skillBodyOf` and appends a bounded index of attached house scripts/reference files so CLI sessions discover
+ * `run_skill_script` / `read_skill_file` targets without needing a `load_skill` tool round-trip.
+ */
+function cliSkillBody(houseSkill: string | null, rawBody: string): string {
+  const base = skillBodyOf({ houseSkill, body: rawBody });
+  if (!base.trim() || !houseSkill) return base;
+  const files = houseSkillFiles(houseSkill);
+  const paths = Object.keys(files).sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b));
+  if (paths.length === 0) return base;
+
+  const header =
+    "\n\n## Files in this skill\nScripts live on the server and run via `run_skill_script(skill, path, args)`; reference files are read via `read_skill_file(skill, path)`.";
+  if (base.length + header.length >= CLI_SKILL_BODY_CAP - 40) return base;
+
+  const candidateLines = paths
+    .slice(0, CLI_SKILL_LISTED_FILES)
+    .map((p) =>
+      runsCode(p) ? `- ${p} (script: run with run_skill_script)` : `- ${p} (reference: read with read_skill_file)`,
+    );
+
+  if (paths.length > CLI_SKILL_LISTED_FILES) {
+    const folded = new Map<string, number>();
+    for (const p of paths.slice(CLI_SKILL_LISTED_FILES)) {
+      const folder = `${p.split("/").slice(0, -1).slice(0, 2).join("/") || "."}/`;
+      folded.set(folder, (folded.get(folder) ?? 0) + 1);
+    }
+    for (const [folder, count] of folded) {
+      candidateLines.push(`- ${folder} (${count} more, list with read_skill_file)`);
+    }
+  }
+
+  let out = `${base}${header}`;
+  let added = 0;
+  for (const line of candidateLines) {
+    if (out.length + line.length + 1 > CLI_SKILL_BODY_CAP) break;
+    out = `${out}\n${line}`;
+    added++;
+  }
+  return added > 0 ? out : base;
+}
+
+/**
+ * The skills enabled for the agent's job, for its CLI to hold (§6): person rules and the ones it made or learned,
+ * then house skills, then those used most, up to `SKILLS_MAX_PER_AGENT`. Resolves protected house skill bodies via
+ * `skillBodyOf`, appends bounded house file/script indexes, and omits only skills with an empty body.
  */
 export async function jobSkills(db: Executor, orgId: string, agentId: string) {
   const { agentSkills, skillRevisions, skills } = schema;
@@ -243,8 +322,8 @@ export async function jobSkills(db: Executor, orgId: string, agentId: string) {
     .orderBy(
       sql`coalesce((coalesce(${skillRevisions.metadata}, ${skills.metadata})->>'personRules')::boolean, false) desc`,
       sql`(${skills.ownerAgentId} = ${agentId}::uuid) desc nulls last`,
-      desc(skills.useCount),
       sql`(${skills.houseSkill} is not null) desc`,
+      desc(skills.useCount),
       skills.slug,
     )
     .limit(SKILLS_MAX_PER_AGENT);
@@ -252,7 +331,7 @@ export async function jobSkills(db: Executor, orgId: string, agentId: string) {
     .map((r) => ({
       slug: r.slug,
       description: r.description,
-      body: skillBodyOf({ houseSkill: r.houseSkill, body: r.body }),
+      body: cliSkillBody(r.houseSkill, r.body),
     }))
     .filter((s) => s.body.trim().length > 0);
 }

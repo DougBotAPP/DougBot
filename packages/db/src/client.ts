@@ -543,6 +543,30 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "video_review_versions" ADD COLUMN IF NOT EXISTS "post_state" text NOT NULL DEFAULT ''`,
   // A version's edit as a multi-track timeline (docs/adr/doug-0007-video-review.md, `video-timeline.ts`).
   `ALTER TABLE "video_review_versions" ADD COLUMN IF NOT EXISTS "timeline" jsonb`,
+  // Reference videos measured once and bound where the work is, the reference a review follows and each version's QA
+  // (docs/adr/doug-0007-video-review.md, addendum 2026-12-15).
+  `CREATE TABLE IF NOT EXISTS "video_reference_blueprints" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "artifact_id" uuid NOT NULL,
+    "artifact_version" integer NOT NULL DEFAULT 1,
+    "sha256" text NOT NULL,
+    "analyzer_version" text NOT NULL,
+    "coverage" text NOT NULL,
+    "blueprint" jsonb NOT NULL,
+    "channel_id" uuid,
+    "thread_id" uuid,
+    "task_id" uuid,
+    "review_id" uuid,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "video_reference_blueprints_org_id_sha256_analyzer_version_index" ON "video_reference_blueprints" ("org_id", "sha256", "analyzer_version")`,
+  `CREATE INDEX IF NOT EXISTS "video_reference_blueprints_org_id_channel_id_updated_at_index" ON "video_reference_blueprints" ("org_id", "channel_id", "updated_at")`,
+  `CREATE INDEX IF NOT EXISTS "video_reference_blueprints_org_id_task_id_index" ON "video_reference_blueprints" ("org_id", "task_id")`,
+  `CREATE INDEX IF NOT EXISTS "video_reference_blueprints_org_id_review_id_index" ON "video_reference_blueprints" ("org_id", "review_id")`,
+  `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "reference_id" uuid`,
+  `ALTER TABLE "video_review_versions" ADD COLUMN IF NOT EXISTS "qa" jsonb`,
   // Rounds of changes asked of a person, their log, the client's own notes and where each person is told
   // (docs/adr/doug-0012-editor-delivery.md §10–§12).
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "portal_versions" jsonb NOT NULL DEFAULT '{}'::jsonb`,

@@ -2096,6 +2096,9 @@ export async function fileForModel(
   return read.audio ? audioForModel(deps, a, v, body) : read;
 }
 
+const VIDEO_PREVIEW_NOTE =
+  "[Preview note: this is only a coarse multi-second frame summary. Do NOT infer cut cadence, zoom/punch-in timing, or caption sizing from these preview frames — analyze the actual video file via analyze_reference_video or import_file.]";
+
 /**
  * A video as an AI takes it in (docs/adr/doug-0034-whatsapp-files.md): frames spread over it, shown in order, and its
  * sound in words, kept beside its bytes like an audio file's. ffmpeg that fails leaves the note `readForModel` wrote.
@@ -2115,12 +2118,19 @@ async function videoForModel(
     mediaType: "image/jpeg",
     data: Buffer.from(frame).toString("base64"),
   }));
-  if (!glance.audio) return { images, note: `${shown}. It has no sound.` };
+  if (!glance.audio) return { images, note: `${shown}. It has no sound.\n${VIDEO_PREVIEW_NOTE}` };
   const heard = await audioForModel(deps, a, v, glance.audio, "audio/mpeg");
   if (heard.text !== undefined) {
-    return { images, text: heard.text, note: `${shown}; what is said in it, transcribed, follows.` };
+    return {
+      images,
+      text: heard.text,
+      note: `${shown}; what is said in it, transcribed, follows.\n${VIDEO_PREVIEW_NOTE}`,
+    };
   }
-  return { images, note: `${shown}. ${heard.note.replace(/^It is an audio file/, "Its sound")}` };
+  return {
+    images,
+    note: `${shown}. ${heard.note.replace(/^It is an audio file/, "Its sound")}\n${VIDEO_PREVIEW_NOTE}`,
+  };
 }
 
 /** The most audio an agent hears at once: what a voice note may be. */

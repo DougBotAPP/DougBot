@@ -6,6 +6,7 @@ import {
   createAgent,
   createOrganization,
   decideApprovals,
+  dougSkills,
   drainOutbox,
   ForbiddenError,
   getAgentComputer,
@@ -21,11 +22,13 @@ import {
   setAgentAccess,
   setAgentMergeRepositories,
   setAgentSkills,
+  setDougTeamTexts,
   type ToolContext,
   toolAccess,
   updateSandboxSettings,
   vaultUpdateText,
 } from "../src";
+import { TEST_DOUG_TEAM_TEXTS } from "./doug-team-texts";
 import { addMember, addUser, type Fixture, setup } from "./fixtures";
 import { connectedComputer } from "./machine-fixtures";
 
@@ -425,6 +428,92 @@ describe("Drive and skills", () => {
     ).toEqual([".skills/graficos/scripts/plot.py", ".skills/graficos/.copied-large-v1"]);
     await call(ctx, "run_skill_script", { skill: "graficos", path: "scripts/plot.py" });
     expect(pulls()).toHaveLength(1);
+  });
+
+  test("run_skill_script materializes and runs house skill scripts with hash caching, and load_skill folds large house file lists", async () => {
+    const slug = [...dougSkills().keys()][0];
+    if (!slug) throw new Error("expected at least one test house skill");
+    const extraFiles: Record<string, string> = {
+      "scripts/render.py": "print('house-render')",
+      "references/guide.md": "# Guide\nSteps.",
+    };
+    for (let i = 0; i < 110; i++) extraFiles[`presets/sub/p${i}.json`] = `{"id":${i}}`;
+    setDougTeamTexts({
+      ...TEST_DOUG_TEAM_TEXTS,
+      skillFiles: { [slug]: extraFiles },
+    });
+    try {
+      f = await setup({ machines: true, skillTools: true, reply: () => ({ chunks: ["ok"] }) });
+      const { paired, runner } = await connectedComputer(f);
+      const [house] = await f.db
+        .insert(schema.skills)
+        .values({
+          orgId: f.org.id,
+          slug,
+          name: slug,
+          description: "House skill with scripts",
+          body: "",
+          source: "manual",
+          origin: "person",
+          houseSkill: slug,
+        })
+        .returning();
+      if (!house) throw new Error("house skill insert failed");
+      await setAgentSkills(f.db, f.owner.id, f.org.id, f.agent.id, [{ skillId: house.id, enabled: true }]);
+      const ctx = await runCtx();
+
+      // load_skill formats house files with the 100-item cap/folding and script annotation.
+      const loaded = (await call(ctx, "load_skill", { name: slug })).content;
+      expect(loaded).toContain("- scripts/render.py (script: runs with run_skill_script");
+      expect(loaded).toContain("- references/guide.md (reference file,");
+      expect(loaded).toContain("- presets/sub/ (12 more, read_skill_file on this path lists them)");
+      expect(loaded.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(101);
+
+      // read_skill_file on a house script with a computer/bridge reminds about run_skill_script.
+      const readScript = await call({ ...ctx, bridge: { machineId: paired.machineId } }, "read_skill_file", {
+        name: slug,
+        path: "scripts/render.py",
+      });
+      expect(readScript.isError).toBeFalsy();
+      expect(readScript.content).toContain("print('house-render')");
+      expect(readScript.content).toContain("run_skill_script");
+
+      // run_skill_script materializes house files with a content-hash mark and executes the script.
+      runner.files.clear();
+      const first = await call(ctx, "run_skill_script", {
+        skill: slug,
+        path: "scripts/render.py",
+        args: ["--mode", "fast"],
+      });
+      expect(first).toMatchObject({ isError: false });
+      expect(runner.files.get(`.skills/${slug}/scripts/render.py`)).toBeDefined();
+      expect(runner.files.get(`.skills/${slug}/references/guide.md`)).toBeDefined();
+      const markKey = [...runner.files.keys()].find((k) => k.startsWith(`.skills/${slug}/.copied-house-`));
+      expect(markKey).toBeDefined();
+      expect(runner.sent.find((s) => s.type === "request" && s.op === "exec")).toMatchObject({
+        command: `python3 .skills/${slug}/scripts/render.py '--mode' 'fast'`,
+      });
+
+      // Non-script house files are refused by run_skill_script.
+      expect((await call(ctx, "run_skill_script", { skill: slug, path: "references/guide.md" })).isError).toBe(true);
+
+      // Second run hits the hash mark and only refreshes the target script (not all 112 files).
+      const writes = () => runner.sent.filter((s) => s.type === "request" && s.op === "write");
+      const before = writes().length;
+      runner.files.set(`.skills/${slug}/scripts/render.py`, new TextEncoder().encode("tampered"));
+      const second = await call(ctx, "run_skill_script", { skill: slug, path: "scripts/render.py" });
+      expect(second).toMatchObject({ isError: false });
+      expect(
+        writes()
+          .slice(before)
+          .map((w) => w.path),
+      ).toEqual([`.skills/${slug}/scripts/render.py`]);
+      expect(new TextDecoder().decode(runner.files.get(`.skills/${slug}/scripts/render.py`))).toBe(
+        "print('house-render')",
+      );
+    } finally {
+      setDougTeamTexts(TEST_DOUG_TEAM_TEXTS);
+    }
   });
 });
 

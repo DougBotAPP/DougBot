@@ -293,7 +293,7 @@ import { deliverNotice, publishDelivery } from "./delivery";
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
-import { copiesHouseMaterial, houseAwayMark, withheldFor } from "./doug-team/protected";
+import { agentInstructions, copiesHouseMaterial, houseAwayMark, withheldFor } from "./doug-team/protected";
 import {
   BudgetExceededError,
   codedErrorMessage,
@@ -2594,7 +2594,7 @@ async function executeRunInner(
           runId: run.id,
           agent: isRightHand(agent)
             ? { name: agent.name, role: RIGHT_HAND_AUTO.role, instructions: RIGHT_HAND_AUTO.instructions }
-            : { name: agent.name, role: agent.role, instructions: agent.instructions },
+            : { name: agent.name, role: agent.role, instructions: agentInstructions(agent) },
           // A go-ahead ("sim") is sized by the proposal it accepts (doug-0052, addendum 2026-11-24).
           message:
             (goAhead ? acceptedProposal(trigger?.body ?? topTrigger?.body ?? "", recent) : null) ??
@@ -2641,7 +2641,7 @@ async function executeRunInner(
                 orgId: run.orgId,
                 agentId: agent.id,
                 runId: run.id,
-                agent: { name: agent.name, role: agent.role, instructions: agent.instructions },
+                agent: { name: agent.name, role: agent.role, instructions: agentInstructions(agent) },
                 message: trigger?.body ?? "",
                 recent,
                 tools: granted,
@@ -2723,7 +2723,7 @@ async function executeRunInner(
                 orgId: run.orgId,
                 agentId: agent.id,
                 runId: run.id,
-                agent: { name: agent.name, role: agent.role, instructions: agent.instructions },
+                agent: { name: agent.name, role: agent.role, instructions: agentInstructions(agent) },
                 message: trigger?.body ?? topTrigger?.body ?? "",
                 recent: await recentMessages(),
                 candidates: lines,
@@ -3290,7 +3290,7 @@ async function executeRunInner(
                   agentId: agent.id,
                   channelId: run.channelId,
                   text: trigger?.body ?? "",
-                  known: agent.instructions,
+                  known: agentInstructions(agent),
                   // A person's own preferences come in for the runs they are behind (ADR 0120).
                   personIds: personId ? [personId] : [],
                   runId: run.id,
@@ -7428,6 +7428,7 @@ async function executeRunInner(
                 }
               : {}),
           }),
+          { keepSkillsList: turnPlan.kind !== "claude_code" || isRightHand(agent) },
         );
         // Where the weight is (cli-session/weight.ts): the sizes of what this session's turn sends, its first turn.
         const cliWeight = sessionTurn.weight;

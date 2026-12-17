@@ -313,8 +313,10 @@ const CEILING = {
   // The Doug's WhatsApp number rules (fc7965bd7f) add 330 to its system: 26.366 in CI on 2026-12-11; 26.500 keeps 134.
   // The right hand's `inspect_ai` rule (9b3e2f0bfd, 363), the settings card naming only the agents asked (40) and the
   // WhatsApp rules' new sentence on instructions and the team (330) add 733: 26.769 in CI on 2026-12-12; 27.100 keeps 331.
-  agent: { system: 15_100, tools: 30_800 },
-  noComputer: { tools: 24_100 },
-  browser: { tools: 35_100 },
-  doug: { system: 27_100, tools: 30_800 },
+  // Direct tool promotion for `read_skill_file`, `run_skill_script`, and `import_file` adds ~2.05k on computer/browser
+  // runs and ~0.41k without a computer (measured 2026-12-15: 32.845, 24.505, 37.193, 32.857); ~250 margin kept per ceiling.
+  agent: { system: 15_100, tools: 33_100 },
+  noComputer: { tools: 24_750 },
+  browser: { tools: 37_450 },
+  doug: { system: 27_100, tools: 33_100 },
 };

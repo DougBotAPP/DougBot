@@ -106,8 +106,8 @@ export async function dougTeamTextsOfBytes(
   return textsOfBundle(JSON.parse(Buffer.from(bytes).toString("utf8")));
 }
 
-/** A skill's other files that are text the model may read: its references and notes. */
-const SKILL_FILE = /\.(md|txt|json)$/i;
+/** A skill's other text files (references, notes, templates, and runnable scripts). */
+const SKILL_FILE = /\.(md|txt|json|py|sh|js|mjs|jsx|ts|css|html)$/i;
 
 /** Every file under `dir`, as paths relative to it with `/` between parts. */
 function filesUnder(dir: string): string[] {

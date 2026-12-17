@@ -210,9 +210,13 @@ export async function changeSkillAsAgent(
   if (!reads.loaded) throw new ValidationError(`Load the skill ${name} with load_skill first, then change it.`);
   const skill = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, name, ctx.runId);
   if (!skill) throw new NotFoundError(`No skill named ${name} is enabled for you.`);
-  // House skills are read-only for agents (docs/adr/doug-0063-protected-house-material.md, doug-0096).
-  if (skill.houseSkill !== null) {
-    throw new ForbiddenError("House skills can't be modified by agents.");
+  // House skill files/scripts are read-only for agents; only the workspace addition (`skills.body`, rendered under
+  // `## Added by this workspace` by `skillBodyOf`) may be updated.
+  const isHouse = skill.houseSkill !== null;
+  if (isHouse && edits.length > 0) {
+    throw new ForbiddenError(
+      "House skill files can't be modified by agents; only workspace rules can be added via body or old_text/new_text.",
+    );
   }
   const own = skill.origin === "agent";
   const isOwnAgentSkill = own && skill.ownerAgentId === ctx.agentId;
@@ -223,7 +227,19 @@ export async function changeSkillAsAgent(
   let text = rawTrimmed;
   if (isPatch) {
     const patched = patchSkillBody(skill.body, oldText ?? "", newText ?? "");
-    if ("error" in patched) throw new ValidationError(patched.error);
+    if ("error" in patched) {
+      if (isHouse && !skill.body.trim()) {
+        throw new ValidationError(
+          "This house skill has no workspace additions yet (its built-in house text is read-only). Omit old_text and pass body to add workspace-specific rules or lessons.",
+        );
+      }
+      if (isHouse && patched.error.includes("not in the current skill body")) {
+        throw new ValidationError(
+          "old_text is not in this house skill's workspace additions (its built-in house text is read-only). Call load_skill to see the '## Added by this workspace' section, or pass body to update workspace additions.",
+        );
+      }
+      throw new ValidationError(patched.error);
+    }
     text = patched.body;
     if (looksLikeSecret(text)) throw new ValidationError("This looks like a credential, so it can't go in a skill.");
   }
@@ -270,7 +286,8 @@ export async function changeSkillAsAgent(
   const agentsImprove = !own && !skill.locked && !skill.ownerUserId ? await agentsImproveSkill(ctx.db, skill) : false;
 
   const verdict = skillUpdateVerdict({
-    houseSkill: skill.houseSkill !== null,
+    houseSkill: isHouse,
+    houseOverlay: isHouse && edits.length === 0,
     origin: skill.origin,
     isOwnAgentSkill,
     locked: skill.locked,
@@ -345,7 +362,7 @@ export async function changeSkillAsAgent(
         ...(isPatch ? { patched: true } : {}),
         ...(marksPersonRules ? { personRules: true } : {}),
       };
-      if (sharedWithOthers) {
+      if (sharedWithOthers && !isHouse) {
         // Other agents keep reading their own installed revision or `skills.body`; only update files if needed.
         if (textFiles.length > 0) {
           await writeSkillChange({ db, blobs }, skill, {

@@ -2808,6 +2808,20 @@ export class BrainManager {
           .digest("hex")
           .slice(0, 16)
       : null;
+    const activeSkills = mode === "work" && !ctx.delegated ? cliSkillsOf(req.skills) : [];
+    const skills =
+      activeSkills.length > 0
+        ? createHash("sha256")
+            .update(
+              JSON.stringify(
+                [...activeSkills]
+                  .sort((a, b) => a.slug.localeCompare(b.slug))
+                  .map((s) => [s.slug, s.description, s.body]),
+              ),
+            )
+            .digest("hex")
+            .slice(0, 16)
+        : null;
     return {
       cwd,
       personal: req.personalMcp === true,
@@ -2829,6 +2843,8 @@ export class BrainManager {
       coAuthors: coAuthorLines(ctx.agent),
       // The computer's own CLI servers turned on or off for the workspace: a new one (resumed) with the new switches.
       cliMcp: cliMcpSignature(req, ctx.delegated !== undefined),
+      // Enabled CLI skills plugin: restarts cleanly (resumed) when skills are added, removed or edited so `--plugin-dir` stays fresh.
+      skills,
     };
   }
 
