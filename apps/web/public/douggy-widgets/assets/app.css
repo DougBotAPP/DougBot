@@ -79,6 +79,8 @@ code, kbd, pre { font-family: var(--db-f-codigo); }
 .newchat { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 10px; margin-bottom: 8px; border-radius: var(--db-r-2); border: 1px solid var(--db-vidro-borda); background: var(--db-chapa-leve); color: var(--db-texto); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: var(--dw-e1); text-align: left; }
 .newchat:hover { background: var(--db-chapa); }
 .newchat .ic { width: 18px; height: 18px; }
+.newchat--create { background: color-mix(in srgb, var(--db-verde-acento) 12%, var(--db-chapa-leve)); border-color: color-mix(in srgb, var(--db-verde-acento) 38%, var(--db-vidro-borda)); }
+.newchat--create .ic { color: var(--db-verde-acento); }
 .side__label { padding: 8px 10px 4px; font-size: 11px; line-height: 14px; letter-spacing: 0.07em; text-transform: uppercase; font-weight: 600; color: var(--db-texto-2); }
 .side__nav { display: flex; flex-direction: column; gap: 2px; }
 .convlink { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: var(--db-r-2); color: var(--db-texto-2); text-decoration: none; font-size: 14px; font-weight: 500; }
@@ -201,6 +203,9 @@ body[data-layout="widgetfull"] .artpane--full { flex: 1; min-height: 0; }
 .composer__box:focus-within { box-shadow: var(--dw-e2), var(--dw-ring); }
 .composer__input { flex: 1; min-width: 0; min-height: 44px; max-height: 120px; padding: 11px 4px; border: 0; background: transparent; color: var(--db-texto); font: inherit; font-size: 15px; line-height: 22px; resize: none; outline: none; }
 .composer__input::placeholder { color: var(--db-texto-leve); opacity: 1; }
+.composer__skill { max-width: 720px; margin: 0 auto 6px; display: flex; align-items: center; gap: 6px; }
+.composer__skilltag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--dw-radius-full); border: 1px solid color-mix(in srgb, var(--db-verde-acento) 35%, var(--db-vidro-borda)); background: color-mix(in srgb, var(--db-verde-acento) 10%, var(--db-palco-3)); color: var(--db-texto); font-size: 12px; line-height: 16px; font-weight: 600; }
+.composer__skilltag .ic { width: 14px; height: 14px; color: var(--db-verde-acento); }
 .composer__input:focus-visible { box-shadow: none; }
 .composer__plus, .composer__mic { border-radius: var(--dw-radius-full); background: var(--db-chapa-leve); box-shadow: var(--dw-e1); margin-bottom: 0; }
 .composer__plus:hover, .composer__mic:hover { background: var(--db-chapa); }

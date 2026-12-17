@@ -1073,7 +1073,7 @@
   }
   var UI = {
     en: {
-      'Nova conversa': 'New chat', 'CONVERSAS DE EXEMPLO': 'EXAMPLE CHATS', 'Widgets': 'Widgets',
+      'Nova conversa': 'New chat', 'Criar widget': 'Create widget', 'CONVERSAS DE EXEMPLO': 'EXAMPLE CHATS', 'Widgets': 'Widgets',
       'Ajustes · Widgets': 'Settings · Widgets', 'Estados e erros': 'States and errors', 'Atalhos Android': 'Android shortcuts',
       'Pergunte ou peça um widget…': 'Ask or describe a widget…', 'No que posso ajudar?': 'How can I help?',
       'Widgets para a Tela de Início': 'Home screen widgets', 'Criar um widget para a Tela de Início': 'Create a home screen widget',
@@ -1114,7 +1114,7 @@
       'Segurar Tela de Início': 'Hold Home Screen', 'Editar': 'Edit', 'Adicionar Widget': 'Add Widget', 'Deslizar → Widgets': 'Swipe → Widgets'
     },
     es: {
-      'Nova conversa': 'Nueva conversación', 'CONVERSAS DE EXEMPLO': 'CONVERSACIONES DE EJEMPLO', 'Widgets': 'Widgets',
+      'Nova conversa': 'Nueva conversación', 'Criar widget': 'Crear widget', 'CONVERSAS DE EXEMPLO': 'CONVERSACIONES DE EJEMPLO', 'Widgets': 'Widgets',
       'Ajustes · Widgets': 'Ajustes · Widgets', 'Estados e erros': 'Estados y errores', 'Atalhos Android': 'Atajos Android',
       'Pergunte ou peça um widget…': 'Pregunta o pide un widget…', 'No que posso ajudar?': '¿En qué puedo ayudar?',
       'Widgets para a Tela de Início': 'Widgets para la pantalla de inicio', 'Criar um widget para a Tela de Início': 'Crear un widget para la pantalla de inicio',
@@ -1135,7 +1135,7 @@
       'Só você vê · exemplo': 'Solo tú lo ves · ejemplo', 'Tentar de novo': 'Intentar de nuevo', 'Voltar ao DougBot': 'Volver a DougBot'
     },
     fr: {
-      'Nova conversa': 'Nouvelle conversation', 'CONVERSAS DE EXEMPLO': 'CONVERSATIONS D’EXEMPLE', 'Widgets': 'Widgets',
+      'Nova conversa': 'Nouvelle conversation', 'Criar widget': 'Créer un widget', 'CONVERSAS DE EXEMPLO': 'CONVERSATIONS D’EXEMPLE', 'Widgets': 'Widgets',
       'Ajustes · Widgets': 'Réglages · Widgets', 'Estados e erros': 'États et erreurs', 'Atalhos Android': 'Raccourcis Android',
       'Pergunte ou peça um widget…': 'Posez une question ou demandez un widget…', 'No que posso ajudar?': 'Comment puis-je aider ?',
       'Widgets para a Tela de Início': 'Widgets pour l’écran d’accueil', 'Criar um widget para a Tela de Início': 'Créer un widget pour l’écran d’accueil',
@@ -1156,7 +1156,7 @@
       'Só você vê · exemplo': 'Vous seul le voyez · exemple', 'Tentar de novo': 'Réessayer', 'Voltar ao DougBot': 'Retour à DougBot'
     },
     de: {
-      'Nova conversa': 'Neuer Chat', 'CONVERSAS DE EXEMPLO': 'BEISPIELGESPRÄCHE', 'Widgets': 'Widgets',
+      'Nova conversa': 'Neuer Chat', 'Criar widget': 'Widget erstellen', 'CONVERSAS DE EXEMPLO': 'BEISPIELGESPRÄCHE', 'Widgets': 'Widgets',
       'Ajustes · Widgets': 'Einstellungen · Widgets', 'Estados e erros': 'Zustände und Fehler', 'Atalhos Android': 'Android-Verknüpfungen',
       'Pergunte ou peça um widget…': 'Frage oder beschreibe ein Widget…', 'No que posso ajudar?': 'Wie kann ich helfen?',
       'Widgets para a Tela de Início': 'Widgets für den Startbildschirm', 'Criar um widget para a Tela de Início': 'Startbildschirm-Widget erstellen',
@@ -1177,7 +1177,7 @@
       'Só você vê · exemplo': 'Nur du siehst es · Beispiel', 'Tentar de novo': 'Erneut versuchen', 'Voltar ao DougBot': 'Zurück zu DougBot'
     },
     it: {
-      'Nova conversa': 'Nuova chat', 'CONVERSAS DE EXEMPLO': 'CHAT DI ESEMPIO', 'Widgets': 'Widget',
+      'Nova conversa': 'Nuova chat', 'Criar widget': 'Crea widget', 'CONVERSAS DE EXEMPLO': 'CHAT DI ESEMPIO', 'Widgets': 'Widget',
       'Ajustes · Widgets': 'Impostazioni · Widget', 'Estados e erros': 'Stati ed errori', 'Atalhos Android': 'Scorciatoie Android',
       'Pergunte ou peça um widget…': 'Chiedi o descrivi un widget…', 'No que posso ajudar?': 'Come posso aiutare?',
       'Widgets para a Tela de Início': 'Widget per la schermata iniziale', 'Criar um widget para a Tela de Início': 'Crea un widget per la schermata iniziale',
@@ -1198,7 +1198,7 @@
       'Só você vê · exemplo': 'Solo tu lo vedi · esempio', 'Tentar de novo': 'Riprova', 'Voltar ao DougBot': 'Torna a DougBot'
     },
     nl: {
-      'Nova conversa': 'Nieuw gesprek', 'CONVERSAS DE EXEMPLO': 'VOORBEELDGESPREKKEN', 'Widgets': 'Widgets',
+      'Nova conversa': 'Nieuw gesprek', 'Criar widget': 'Widget maken', 'CONVERSAS DE EXEMPLO': 'VOORBEELDGESPREKKEN', 'Widgets': 'Widgets',
       'Ajustes · Widgets': 'Instellingen · Widgets', 'Estados e erros': 'Statussen en fouten', 'Atalhos Android': 'Android-snelkoppelingen',
       'Pergunte ou peça um widget…': 'Vraag of beschrijf een widget…', 'No que posso ajudar?': 'Waarmee kan ik helpen?',
       'Widgets para a Tela de Início': 'Widgets voor het startscherm', 'Criar um widget para a Tela de Início': 'Maak een widget voor het startscherm',
@@ -1219,7 +1219,7 @@
       'Só você vê · exemplo': 'Alleen jij ziet het · voorbeeld', 'Tentar de novo': 'Opnieuw proberen', 'Voltar ao DougBot': 'Terug naar DougBot'
     },
     ja: {
-      'Nova conversa': '新しいチャット', 'CONVERSAS DE EXEMPLO': 'サンプル会話', 'Widgets': 'ウィジェット',
+      'Nova conversa': '新しいチャット', 'Criar widget': 'ウィジェットを作成', 'CONVERSAS DE EXEMPLO': 'サンプル会話', 'Widgets': 'ウィジェット',
       'Ajustes · Widgets': '設定 · ウィジェット', 'Estados e erros': '状態とエラー', 'Atalhos Android': 'Android ショートカット',
       'Pergunte ou peça um widget…': '質問するか、ウィジェットを頼む…', 'No que posso ajudar?': '何をお手伝いしましょうか？',
       'Widgets para a Tela de Início': 'ホーム画面ウィジェット', 'Criar um widget para a Tela de Início': 'ホーム画面ウィジェットを作成',
@@ -1240,7 +1240,7 @@
       'Só você vê · exemplo': '自分のみ表示 · サンプル', 'Tentar de novo': '再試行', 'Voltar ao DougBot': 'DougBot に戻る'
     },
     ko: {
-      'Nova conversa': '새 대화', 'CONVERSAS DE EXEMPLO': '예시 대화', 'Widgets': '위젯',
+      'Nova conversa': '새 대화', 'Criar widget': '위젯 만들기', 'CONVERSAS DE EXEMPLO': '예시 대화', 'Widgets': '위젯',
       'Ajustes · Widgets': '설정 · 위젯', 'Estados e erros': '상태 및 오류', 'Atalhos Android': 'Android 단축키',
       'Pergunte ou peça um widget…': '질문하거나 위젯을 요청하세요…', 'No que posso ajudar?': '무엇을 도와드릴까요?',
       'Widgets para a Tela de Início': '홈 화면 위젯', 'Criar um widget para a Tela de Início': '홈 화면 위젯 만들기',
@@ -1261,7 +1261,7 @@
       'Só você vê · exemplo': '나만 보기 · 예시', 'Tentar de novo': '다시 시도', 'Voltar ao DougBot': 'DougBot으로 돌아가기'
     },
     'zh-Hans': {
-      'Nova conversa': '新对话', 'CONVERSAS DE EXEMPLO': '示例对话', 'Widgets': '小组件',
+      'Nova conversa': '新对话', 'Criar widget': '创建小组件', 'CONVERSAS DE EXEMPLO': '示例对话', 'Widgets': '小组件',
       'Ajustes · Widgets': '设置 · 小组件', 'Estados e erros': '状态与错误', 'Atalhos Android': 'Android 快捷方式',
       'Pergunte ou peça um widget…': '提问或描述一个小组件…', 'No que posso ajudar?': '我能帮你什么？',
       'Widgets para a Tela de Início': '主屏幕小组件', 'Criar um widget para a Tela de Início': '创建主屏幕小组件',
@@ -1282,7 +1282,7 @@
       'Só você vê · exemplo': '仅自己可见 · 示例', 'Tentar de novo': '重试', 'Voltar ao DougBot': '返回 DougBot'
     },
     id: {
-      'Nova conversa': 'Percakapan baru', 'CONVERSAS DE EXEMPLO': 'CONTOH PERCAKAPAN', 'Widgets': 'Widget',
+      'Nova conversa': 'Percakapan baru', 'Criar widget': 'Buat widget', 'CONVERSAS DE EXEMPLO': 'CONTOH PERCAKAPAN', 'Widgets': 'Widget',
       'Ajustes · Widgets': 'Pengaturan · Widget', 'Estados e erros': 'Status dan galat', 'Atalhos Android': 'Pintasan Android',
       'Pergunte ou peça um widget…': 'Tanya atau minta widget…', 'No que posso ajudar?': 'Ada yang bisa dibantu?',
       'Widgets para a Tela de Início': 'Widget layar utama', 'Criar um widget para a Tela de Início': 'Buat widget layar utama',
@@ -1303,7 +1303,7 @@
       'Só você vê · exemplo': 'Hanya Anda yang lihat · contoh', 'Tentar de novo': 'Coba lagi', 'Voltar ao DougBot': 'Kembali ke DougBot'
     },
     tr: {
-      'Nova conversa': 'Yeni sohbet', 'CONVERSAS DE EXEMPLO': 'ÖRNEK SOHBETLER', 'Widgets': 'Widget’lar',
+      'Nova conversa': 'Yeni sohbet', 'Criar widget': 'Widget oluştur', 'CONVERSAS DE EXEMPLO': 'ÖRNEK SOHBETLER', 'Widgets': 'Widget’lar',
       'Ajustes · Widgets': 'Ayarlar · Widget’lar', 'Estados e erros': 'Durumlar ve hatalar', 'Atalhos Android': 'Android kısayolları',
       'Pergunte ou peça um widget…': 'Sor veya bir widget iste…', 'No que posso ajudar?': 'Nasıl yardımcı olabilirim?',
       'Widgets para a Tela de Início': 'Ana ekran widget’ları', 'Criar um widget para a Tela de Início': 'Ana ekran widget’ı oluştur',
@@ -1324,7 +1324,7 @@
       'Só você vê · exemplo': 'Yalnızca sen görürsün · örnek', 'Tentar de novo': 'Tekrar dene', 'Voltar ao DougBot': 'DougBot’a dön'
     },
     pl: {
-      'Nova conversa': 'Nowa rozmowa', 'CONVERSAS DE EXEMPLO': 'PRZYKŁADOWE ROZMOWY', 'Widgets': 'Widgety',
+      'Nova conversa': 'Nowa rozmowa', 'Criar widget': 'Utwórz widget', 'CONVERSAS DE EXEMPLO': 'PRZYKŁADOWE ROZMOWY', 'Widgets': 'Widgety',
       'Ajustes · Widgets': 'Ustawienia · Widgety', 'Estados e erros': 'Stany i błędy', 'Atalhos Android': 'Skróty Android',
       'Pergunte ou peça um widget…': 'Zapytaj lub opisz widget…', 'No que posso ajudar?': 'W czym mogę pomóc?',
       'Widgets para a Tela de Início': 'Widgety na ekran główny', 'Criar um widget para a Tela de Início': 'Utwórz widget na ekran główny',
@@ -1345,7 +1345,7 @@
       'Só você vê · exemplo': 'Tylko Ty widzisz · przykład', 'Tentar de novo': 'Spróbuj ponownie', 'Voltar ao DougBot': 'Wróć do DougBota'
     },
     ru: {
-      'Nova conversa': 'Новый чат', 'CONVERSAS DE EXEMPLO': 'ПРИМЕРЫ ЧАТОВ', 'Widgets': 'Виджеты',
+      'Nova conversa': 'Новый чат', 'Criar widget': 'Создать виджет', 'CONVERSAS DE EXEMPLO': 'ПРИМЕРЫ ЧАТОВ', 'Widgets': 'Виджеты',
       'Ajustes · Widgets': 'Настройки · Виджеты', 'Estados e erros': 'Состояния и ошибки', 'Atalhos Android': 'Ярлыки Android',
       'Pergunte ou peça um widget…': 'Спросите или опишите виджет…', 'No que posso ajudar?': 'Чем помочь?',
       'Widgets para a Tela de Início': 'Виджеты для главного экрана', 'Criar um widget para a Tela de Início': 'Создать виджет для главного экрана',
@@ -2207,7 +2207,7 @@
     emptyDemo: false,
     perm: { reuniao: 'pending', pedidos: 'pending' },
     questions: {},
-    chat: { convs: {}, active: 'novo', draft: '', openWidget: null },
+    chat: { convs: {}, active: 'novo', draft: '', openWidget: null, skill: null },
     panelOpen: true,
     suppressPanelOpen: false,
     pageChange: '',
@@ -3355,6 +3355,8 @@
 
 
   // ---------- casca r4: sidebar, topbar, chat, página do widget ----------
+  // The creation instruction is a normal editable message, so the existing chat flow creates the widget.
+  var CREATE_WIDGET_PROMPT = 'Crie um widget de Tela de Início com placar retrô para contar minhas vitórias e derrotas no pickleball.';
   function sidebarHTML() {
     var path = parseHash().path;
     function footLink(href, ic, label) {
@@ -3364,6 +3366,7 @@
     return '<aside class="side' + (store.drawerOpen ? ' is-open' : '') + '" aria-label="Navegação do DougBot">' +
       '<div class="side__brand">' + logo() + '<button type="button" class="iconbtn side__close" data-act="close-drawer" aria-label="Fechar menu">' + icon('x') + '</button></div>' +
       '<button type="button" class="newchat" data-act="new-chat">' + icon('plus') + '<span>Nova conversa</span></button>' +
+      '<button type="button" class="newchat newchat--create" data-act="create-widget">' + icon('sparkle') + '<span>Criar widget</span></button>' +
       '<div class="side__sp"></div>' +
       '<div class="side__foot">' +
         '<nav class="side__more" aria-label="Seções">' +
@@ -3421,7 +3424,7 @@
       '<h1 class="chat-empty__title">No que posso ajudar?</h1>' +
       '<p class="chat-empty__sub"><span class="chip chip--ghost">' + icon('widgets') + 'Widgets para a Tela de Início</span></p>' +
       '<div class="sugs" role="group" aria-label="Sugestões">' +
-        '<button type="button" class="sug sug--main" data-act="sug" data-v="criar">' + icon('sparkle') + 'Criar um widget para a Tela de Início</button>' +
+        '<button type="button" class="sug sug--main" data-act="create-widget">' + icon('sparkle') + 'Criar um widget para a Tela de Início</button>' +
         '<button type="button" class="sug" data-act="sug" data-v="agua">Contador de água</button>' +
         '<button type="button" class="sug" data-act="sug" data-v="pedidos">Pedidos da planilha</button>' +
         '<button type="button" class="sug" data-act="sug" data-v="widgets">Ver meus widgets</button>' +
@@ -3552,10 +3555,11 @@
     var draft = store.chat.draft || '';
     return '<form class="composer" data-chat-form autocomplete="off">' +
       (store.plusOpen ? '<div class="plusmenu" role="menu" aria-label="Mais opções">' +
-        '<button type="button" class="plusmenu__item" role="menuitem" data-act="sug" data-v="criar">' + icon('sparkle') + 'Criar um widget para a Tela de Início</button>' +
+        '<button type="button" class="plusmenu__item" role="menuitem" data-act="create-widget">' + icon('sparkle') + 'Criar widget</button>' +
         '<button type="button" class="plusmenu__item" role="menuitem" data-act="go" data-href="#/widgets">' + icon('widgets') + 'Ver meus widgets</button>' +
         '<button type="button" class="plusmenu__item" role="menuitem" data-act="go" data-href="#/ajustes">' + icon('settings') + 'Modelos em Ajustes › Widgets</button>' +
       '</div>' : '') +
+      (store.chat.skill === 'create_widget' ? '<div class="composer__skill" role="status"><span class="composer__skilltag">' + icon('sparkle') + 'Criar widget</span></div>' : '') +
       '<div class="composer__box">' +
         '<button type="button" class="iconbtn composer__plus" data-act="composer-plus" aria-label="Mais opções" aria-haspopup="menu" aria-expanded="' + (store.plusOpen ? 'true' : 'false') + '">' + icon('plus') + '</button>' +
         '<textarea id="chat-input" class="composer__input" rows="1" placeholder="Pergunte ou peça um widget…" aria-label="Mensagem para o DougBot" data-chat-input>' + esc(draft) + '</textarea>' +
@@ -3614,7 +3618,7 @@
     var b = $('#chatbody');
     if (b) b.scrollTop = b.scrollHeight;
   }
-  function newChat() {
+  function freshChat() {
     var convs = store.chat.convs, n = convs.novo;
     if (n && (n.msgs.length || n.widgetId || n.pending || n.building)) {
       var nid = 'c' + (store.seq++);
@@ -3622,8 +3626,18 @@
       convs.novo = { id: 'novo', title: 'Nova conversa', msgs: [], widgetId: null, pending: null, building: null };
     }
     clearTimeout(store.buildTimer1); clearTimeout(store.buildTimer2);
-    store.chat.active = 'novo'; store.chat.draft = ''; store.plusOpen = false; store.menuOpen = false; store.drawerOpen = false;
+    store.chat.active = 'novo'; store.chat.draft = ''; store.chat.skill = null; store.plusOpen = false; store.menuOpen = false; store.drawerOpen = false;
     store.panelOpen = true; store.suppressPanelOpen = false;
+  }
+  function newChat() {
+    freshChat();
+    if (location.hash === '#/chat') render(); else go('#/chat');
+  }
+  function createWidgetChat() {
+    freshChat();
+    store.chat.draft = CREATE_WIDGET_PROMPT;
+    store.chat.skill = 'create_widget';
+    store.focusAfterRender = '#chat-input';
     if (location.hash === '#/chat') render(); else go('#/chat');
   }
 
@@ -3721,7 +3735,7 @@
     var conv = store.chat.convs[convId]; if (!conv) return;
     var text = String(raw || '').trim(); if (!text) return;
     if (conv.building) { showToast('Só um instante: o widget está sendo preparado.'); return; }
-    store.chat.draft = ''; store.plusOpen = false;
+    store.chat.draft = ''; store.chat.skill = null; store.plusOpen = false;
     var t = norm(text);
     if (conv.pending && conv.pending.type === 'phone') {
       conv.msgs.push({ role: 'user', text: text });
@@ -5135,6 +5149,12 @@
     if (!dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
   }
 
+  function autoSizeChatInput(t) {
+    if (!t) return;
+    t.style.height = 'auto';
+    t.style.height = Math.min(120, Math.max(24, t.scrollHeight)) + 'px';
+  }
+
   function applyAfterRender() {
     var dialog = document.querySelector('.modal[role="dialog"], .sheet[role="dialog"]');
     if (dialog) {
@@ -5154,9 +5174,14 @@
         var target = document.activeElement;
         requestAnimationFrame(function () {
           if (target && document.contains(target) && document.activeElement !== target) target.focus({ preventScroll: true });
+          if (target && target.matches && target.matches('[data-chat-input]') && typeof target.setSelectionRange === 'function') {
+            try { target.setSelectionRange(target.value.length, target.value.length); } catch (e) {}
+          }
         });
       }
     }
+    var draftInput = document.querySelector('[data-chat-input]');
+    if (draftInput && draftInput.value) autoSizeChatInput(draftInput);
     if (store.scrollToShortcut) scrollShortcutIntoView();
     if (parseHash().path === '/atalhos' && sc.fluxo === 'voz' && sc.etapa === 'voz-ouvindo' && !sc.voiceTimer) scheduleVoice();
     if (store.scrollChat) { store.scrollChat = false; scrollChatToBottom(); }
@@ -5424,10 +5449,11 @@
     if (act === 'open-drawer') { store.drawerOpen = true; render(); store.focusAfterRender = '.side__close'; return; }
     if (act === 'close-drawer') { store.drawerOpen = false; render(); return; }
     if (act === 'new-chat') { newChat(); return; }
+    if (act === 'create-widget') { createWidgetChat(); return; }
     if (act === 'go') { store.plusOpen = false; store.menuOpen = false; go(el.dataset.href); return; }
     if (act === 'sug') {
       var v = el.dataset.v; store.plusOpen = false;
-      if (v === 'criar') { sendChat(store.chat.active, 'Crie um widget de Tela de Início com placar retrô para contar minhas vitórias e derrotas no pickleball.'); }
+      if (v === 'criar') { createWidgetChat(); }
       else if (v === 'agua') { sendChat(store.chat.active, 'Crie um widget de Tela de Início que conta os copos de água que eu bebo, com meta de 8.'); }
       else if (v === 'pedidos') { go('#/chat?c=pedidos'); }
       else if (v === 'widgets') { go('#/widgets'); }
@@ -5874,7 +5900,7 @@
       store.chat.draft = t.value;
       var sb = document.querySelector('[data-chat-send]');
       if (sb) sb.disabled = !t.value.trim();
-      t.style.height = 'auto'; t.style.height = Math.min(120, Math.max(24, t.scrollHeight)) + 'px';
+      autoSizeChatInput(t);
       return;
     }
     if (t.matches('[data-page-input]')) {

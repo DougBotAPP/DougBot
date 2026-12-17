@@ -952,6 +952,64 @@ test("P-3 chat one-shot creates for web directly, without platform prompt or Exe
   views.pop();
 });
 
+test("M-2 sidebar Criar widget opens chat with the editable instruction focused; Nova conversa stays blank", async () => {
+  go("#/widgets");
+  await flushUntil(
+    () =>
+      appDocument.body.dataset.layout === "page" &&
+      appDocument.querySelector(".page .h1")?.textContent === "Widgets" &&
+      !!appDocument.querySelector(".side [data-act='create-widget']"),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const entry = appDocument.querySelector(".side [data-act='create-widget']") as HTMLButtonElement;
+  expect(entry.textContent).toContain("Criar widget");
+
+  click(entry);
+  await flushUntil(() => window.location.hash === "#/chat" && !!appDocument.querySelector("[data-chat-input]"));
+  const input = appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement;
+  expect(input.value).toContain("Crie um widget");
+  expect(input.value).toContain("Tela de Início");
+  expect(appDocument.querySelector("[data-chat-send]")?.hasAttribute("disabled")).toBe(false);
+  expect(appDocument.querySelector(".composer__skilltag")?.textContent).toContain("Criar widget");
+  await flushUntil(() => appDocument.activeElement === input);
+
+  // The instruction is editable and sending it (even with extra details) enters the existing chat creation flow.
+  input.value = `${input.value} Quero que apareça no tamanho médio.`;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  expect(appDocument.querySelector("[data-chat-send]")?.hasAttribute("disabled")).toBe(false);
+  appDocument
+    .querySelector("[data-chat-form]")!
+    .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  expect(appDocument.querySelector(".quick[data-act='quick-phone']")).toBeNull();
+  await flushUntil(() => !!appDocument.querySelector(".progress"));
+  expect(appDocument.querySelector(".msgs")?.textContent).toContain("Quero que apareça no tamanho médio.");
+  expect(appDocument.body.textContent).not.toContain("Por aqui eu crio widgets");
+  expect(appDocument.querySelector(".composer__skilltag")).toBeNull();
+
+  // Nova conversa keeps opening a blank chat (archiving the one just started, without creating anything yet).
+  click(appDocument.querySelector("[data-act='new-chat']"));
+  await flushUntil(() => !!appDocument.querySelector("[data-chat-input]"));
+  const blank = appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement;
+  expect(blank.value).toBe("");
+  expect(appDocument.querySelector(".composer__skilltag")).toBeNull();
+  expect(appDocument.querySelector("[data-chat-send]")?.hasAttribute("disabled")).toBe(true);
+
+  // The composer "+" entry uses the same action, not a second pipeline.
+  click(appDocument.querySelector("[data-act='composer-plus']"));
+  await flushUntil(() => !!appDocument.querySelector(".plusmenu [data-act='create-widget']"));
+  click(appDocument.querySelector(".plusmenu [data-act='create-widget']"));
+  await flushUntil(
+    () =>
+      (appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement | null)?.value.startsWith(
+        "Crie um widget",
+      ) ?? false,
+  );
+  expect(appDocument.querySelector("[data-chat-send]")?.hasAttribute("disabled")).toBe(false);
+  expect(appDocument.querySelector(".composer__skilltag")?.textContent).toContain("Criar widget");
+  click(appDocument.querySelector("[data-act='new-chat']"));
+  await flushUntil(() => (appDocument.querySelector("[data-chat-input]") as HTMLTextAreaElement | null)?.value === "");
+});
+
 test("connector v1 UI: badge, inline Permitir/Negar card with details, Reconectar state and unified menu", async () => {
   const id = "44444444-4444-4444-8444-444444444444";
   const connId = "55555555-5555-4555-8555-555555555555";
