@@ -38,6 +38,22 @@ export const CHANGE_BODY_MAX = 90;
 /** Newest first. A new entry goes on top. */
 export const CHANGELOG: readonly ChangeEntry[] = [
   {
+    id: "2026-12-17-other-disks",
+    date: "2026-12-17",
+    kind: "fixed",
+    icon: "drive",
+    pt: {
+      title: "O Doug enxerga seus outros discos",
+      body: "HD externo e partições: ele acha o disco e pede a sua permissão para usar.",
+      example: "Organiza os vídeos que estão no meu HD externo.",
+    },
+    en: {
+      title: "Doug sees your other disks",
+      body: "External drives and partitions: it finds the disk and asks you before using it.",
+      example: "Sort the videos on my external drive.",
+    },
+  },
+  {
     id: "2026-12-09-approvals-in-words",
     date: "2026-12-09",
     kind: "better",

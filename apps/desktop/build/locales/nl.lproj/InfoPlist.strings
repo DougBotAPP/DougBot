@@ -3,5 +3,7 @@
 "NSDesktopFolderUsageDescription" = "Hiermee kunnen de agents die op deze Mac werken bestanden op je bureaublad openen.";
 "NSDocumentsFolderUsageDescription" = "Hiermee kunnen de agents die op deze Mac werken bestanden in je map Documenten openen.";
 "NSDownloadsFolderUsageDescription" = "Hiermee kunnen de agents die op deze Mac werken bestanden in je map Downloads openen.";
+"NSRemovableVolumesUsageDescription" = "Laat de agents die op deze Mac werken bestanden openen op de externe schijven die je toestaat.";
+"NSNetworkVolumesUsageDescription" = "Laat de agents die op deze Mac werken bestanden openen in de netwerkmappen die je toestaat.";
 "NSLocalNetworkUsageDescription" = "Hiermee kunnen de agents die op deze Mac werken Android-telefoons op je wifi vinden en er verbinding mee maken.";
 "NSAppleEventsUsageDescription" = "Laat agenten op deze Mac apps automatiseren die jij toestaat.";

@@ -98,6 +98,8 @@ const FIRST = [
   // Two short notes on the list above, before any unranked section.
   /^Writing to the wiki$/i,
   /^Your computer's tools$/i,
+  // Where its work may be, other disks included: short, and without it the agent only knows its own folder (doug-0202).
+  /^Your folders on the computer /i,
 ];
 
 /** Least room worth keeping the start of a ranked section that doesn't fit whole (doug-0142 §4). */

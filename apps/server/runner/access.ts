@@ -8,6 +8,7 @@ import {
   grantedTo,
   isAccountId,
   type MachineAgent,
+  type MachineDisk,
   type RunnerAccess,
   type RunnerFolderGrant,
   type RunnerTools,
@@ -170,6 +171,33 @@ export function checkFolder(
   const why = refusedFolder(path.resolve(abs), real, opts);
   if (why) throw new ControlError("invalid_path", why);
   return real;
+}
+
+/**
+ * Why an agent's request for `abs` could never be allowed, or null: said to the agent at once, with the disks it may
+ * ask for, instead of showing the person a question whose "Allow" fails (`/Volumes`, the whole home, a path that isn't
+ * there). In a box a missing folder may only be hidden from the runner, so the person is still asked.
+ */
+export function unaskable(
+  abs: string,
+  opts: { home?: string; runnerHome?: string; workspace?: string; disks?: readonly MachineDisk[] | null } = {},
+): string | null {
+  const say = (why: string) =>
+    `${why}. ${
+      opts.disks?.length
+        ? `The other disks on this computer now, each one a folder you may ask for: ${opts.disks.map((d) => `"${d.path}"`).join(", ")}. `
+        : ""
+    }Ask again with the path of the folder you need.`;
+  let real: string;
+  try {
+    real = realpathSync.native(abs);
+    if (!statSync(real).isDirectory()) return say(`${abs} is a file, and only folders can be allowed`);
+  } catch (err) {
+    const gone = ["ENOENT", "ENOTDIR"].includes((err as NodeJS.ErrnoException).code ?? "");
+    return gone && !runnerContained() ? say(`${abs} doesn't exist on this computer`) : null;
+  }
+  const why = refusedFolder(path.resolve(abs), real, opts);
+  return why ? say(why) : null;
 }
 
 const findFolder = (access: RunnerAccess, folder: string) => access.folders.findIndex((f) => samePath(f.path, folder));
