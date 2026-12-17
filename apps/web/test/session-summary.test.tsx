@@ -51,7 +51,12 @@ test("SessionsDialog deduplicates empty reopenings, preserves distinct branches,
   const longTitle = "Analisar o relatório financeiro trimestral completo e preparar resumo executivo para a diretoria";
   const state = seedState();
   const api = createFakeApi(state);
-  if (!api.sessions) throw new Error("expected fake sessions api");
+  api.sessions ??= {
+    list: async () => ({ sessions: [] }),
+    start: async () => ({ session: null }),
+    messages: async () => ({ messages: [] }),
+    reopen: async () => ({ session: null }),
+  };
   api.sessions = {
     ...api.sessions,
     list: async () => ({
