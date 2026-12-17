@@ -968,12 +968,12 @@ const UNOWNED: Record<
   { head: string; why: Record<"adjusting" | "today" | "late", string>; held: (name: string) => string }
 > = {
   "pt-BR": {
-    head: "Aviso automático da Gestão de projetos: estes posts estão sem responsável. Passe cada um para quem deve fazer e diga com quem ficou.",
+    head: "Aviso automático da Gestão de projetos: estes posts estão sem responsável. Passe cada um para quem deve fazer.",
     why: { adjusting: "o cliente pediu ajuste", today: "é para hoje", late: "era para ontem" },
     held: (name) => `; na Gestão está com ${name}, que não está neste workspace`,
   },
   en: {
-    head: "Automatic notice from Gestão de projetos: nobody has these posts. Hand each to whoever should make it and say who has it.",
+    head: "Automatic notice from Gestão de projetos: nobody has these posts. Hand each to whoever should make it.",
     why: { adjusting: "the client asked for a change", today: "it is for today", late: "it was for yesterday" },
     held: (name) => `; in Gestão ${name} has it, who isn't in this workspace`,
   },
@@ -1017,7 +1017,7 @@ async function askAssistant(deps: PortalTaskDeps, orgId: string, who: Writers, u
 /**
  * What the server found watching the board, told to the assistant where its owner talks with it: a notice only it
  * reads, never a message in the owner's name (they typed nothing, and it would read as their answer to whatever the
- * assistant asked them). The run it wakes works for the owner; what matters to them, it says in its reply.
+ * assistant asked them). The run it wakes works for the owner; it speaks to them only when something needs them.
  */
 async function tellAssistant(
   deps: PortalTaskDeps,
@@ -1312,12 +1312,12 @@ export const PORTAL_ADJUST_STALL_MS = 2 * 60 * 60_000;
 
 const STALLED: Record<NoticeLocale, { head: string; held: (name: string) => string; nobody: string }> = {
   "pt-BR": {
-    head: "Aviso automático da Gestão de projetos: o cliente pediu ajuste nestes posts há mais de 2 horas e a nova versão ainda não subiu. Veja o que travou com quem está com cada um, destrave e diga como ficou.",
+    head: "Aviso automático da Gestão de projetos: o cliente pediu ajuste nestes posts há mais de 2 horas e a nova versão ainda não subiu. Veja o que travou com quem está com cada um e destrave.",
     held: (name) => `está com ${name}`,
     nobody: "sem responsável",
   },
   en: {
-    head: "Automatic notice from Gestão de projetos: the client asked for a change on these posts over 2 hours ago and the new version isn't up yet. See what is holding each with whoever has it, get it moving and say how it stands.",
+    head: "Automatic notice from Gestão de projetos: the client asked for a change on these posts over 2 hours ago and the new version isn't up yet. See what is holding each with whoever has it and get it moving.",
     held: (name) => `${name} has it`,
     nobody: "nobody has it",
   },

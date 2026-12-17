@@ -32,6 +32,7 @@ import {
 import { runAuthority } from "../src/authority";
 import { buildRunContext } from "../src/context";
 import { isAgentOnlyNotice, PORTAL_WATCH_GUIDANCE } from "../src/notices";
+import { loadReplyPolicy, replyPolicyFor } from "../src/reply-policy";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -389,6 +390,8 @@ describe("the approval portal's cards as tasks", () => {
     if (!runs[0] || !lodi) throw new Error("the right hand has no run");
     const read = await buildRunContext(f.db, runs[0], lodi, { maxMessages: 10, team: true });
     const turn = JSON.stringify(read.messages);
+    // Handled out of the owner's sight: it may end with nothing said.
+    expect(await loadReplyPolicy(f.db, f.org.id, runs[0].id)).toMatchObject({ mayPass: true, listsPass: true });
     expect(turn).toContain("checked by the server on its own");
     expect(turn).toContain("Reel sem dono");
     expect(turn).toContain(PORTAL_WATCH_GUIDANCE);
@@ -441,6 +444,10 @@ describe("the approval portal's cards as tasks", () => {
       .orderBy(desc(schema.messages.createdAt));
     expect(start).toMatchObject({ authorType: "agent", authorAgentId: f.agent.id, authorUserId: null });
     expect(isAgentOnlyNotice(start?.meta)).toBe(true);
+    // Its work is answered in the task's conversation, as any task's.
+    expect(replyPolicyFor({ agentId: f.agent.id, trigger: "mention", background: false, hop: 1 }, start).mayPass).toBe(
+      false,
+    );
     const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, rightHand);
     expect(
       await f.db.select({ id: schema.messages.id }).from(schema.messages).where(eq(schema.messages.channelId, dm.id)),

@@ -225,9 +225,12 @@ export const HANDED_TASK_GUIDANCE =
 export const INSTINCT_CHECK_IN_GUIDANCE =
   "Only you see this. If you can settle it yourself now with what you have (a sensible default, something you can undo), do it and tell them in one line that it is done and what you assumed. Otherwise send them one short line in their language, a yes-or-no question that moves it ('did you settle the Brasília flight, or shall I take it?'), never a reminder of what they owe, never the whole question again. If the conversation shows it no longer matters, pass.";
 
-/** How the run woken by what the server found watching the board tells its person, who never saw the notice. */
+/**
+ * How the run woken by what the server found watching the board ends: the work happens out of the person's sight, and
+ * they hear of it only when it needs them.
+ */
 export const PORTAL_WATCH_GUIDANCE =
-  "Only you see this: nobody here wrote it or asked you anything. Do it now, then tell them in one line, in their language, how it stands, naming the posts (they can't see this list).";
+  "Only you see this: nobody here wrote it or asked you anything. Settle it out of their sight: do it now with your tools, with no line before or while you work. When it is handled, or already moving with whoever has it, pass: nothing is posted. Write here only when it needs this person (a decision, something only they can do, or a post you couldn't get moving): one line in their language with what you need from them, naming the post, since they can't see this list.";
 
 /**
  * A notice as the agent it is for reads it in its conversation (null when the message isn't one); `personal`: a

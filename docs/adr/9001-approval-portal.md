@@ -389,7 +389,9 @@ was theirs too.
 
 - **Both are notices only the agent reads** (`portal_watch` in `notices.ts`, one of `AGENT_ONLY_NOTICES`):
   `tellAssistant` in `approval-portal-tasks.ts`, and `askAgentToImplement` with `automatic`, whose history line names
-  the assistant as who asked. People read what the agent says once it acted, which names the posts.
+  the assistant as who asked. The watching is handled out of sight: the assistant may end its
+  turn with nothing posted (`replyPolicyFor`) and writes to the owner only when a post needs them. A task's start is
+  answered in the task's conversation, as any.
 - **The run still works for the owner** (`refs.personId`, read by `messageRoot`, always `relayed`): the same
   permissions as before, and nothing in it counts as their words.
 - **`postPersonMessage` no longer takes the origin `portal`**, so the server can't write its own words there again. The
