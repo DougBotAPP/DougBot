@@ -104,9 +104,9 @@ the client sent back and what is ready.
       next turn, and what changed is read from the bridge. A call that fails loses nothing: the worker's tick
       finds the same change.
     - A change the client asks for goes to whoever has the post, by code: an agent starts on it at once, a person
-      is named in the line the task's conversation gets. A post nobody has goes to the assistant: one message in
-      its owner's own conversation with it (the only place it may assign a task), written by code in the owner's
-      name and saying it is automatic, listing the posts with their client and kind and nothing the client wrote.
+      is named in the line the task's conversation gets. A post nobody has goes to the assistant: one notice in
+      its owner's own conversation with it (the only place it may assign a task), which only the assistant reads
+      (addendum 2026-12-17), listing the posts with their client and kind and nothing the client wrote.
       Who takes each is the assistant's judgment.
     - The posts' days are watched by code: on the day a post is to be made, and the day after when it still hasn't
       gone up, the assistant says so once in the task's conversation (from 8h in the owner's time), naming the
@@ -379,3 +379,21 @@ lost among everything else said there. The team wants each client's group to kee
   agent's work on the task is said there too; a task that already has its room keeps it.
 - **The app opens the thread with the agent named in its box** (`thread:<root>` handed draft, `ChannelPage`), for the
   person to write what they want. A client with no group the person reads asks in the DM, as before.
+
+## Addendum 2026-12-17: what the server starts on its own is never written in a person's name
+
+The assistant was told of posts nobody has, and of changes that stalled, by a message written as the workspace's owner.
+They saw a bubble of theirs they never sent, it named the session after itself, and it counted as their answer to
+whatever the assistant had asked them. The line that starts an agent on a client's change ("Pode fazer a tarefa #12")
+was theirs too.
+
+- **Both are notices only the agent reads** (`portal_watch` in `notices.ts`, one of `AGENT_ONLY_NOTICES`):
+  `tellAssistant` in `approval-portal-tasks.ts`, and `askAgentToImplement` with `automatic`, whose history line names
+  the assistant as who asked. The watching is handled out of sight: the assistant may end its
+  turn with nothing posted (`replyPolicyFor`) and writes to the owner only when a post needs them. A task's start is
+  answered in the task's conversation, as any.
+- **The run still works for the owner** (`refs.personId`, read by `messageRoot`, always `relayed`): the same
+  permissions as before, and nothing in it counts as their words.
+- **`postPersonMessage` no longer takes the origin `portal`**, so the server can't write its own words there again. The
+  origin stays for what was stored, and for a card's thread, which a person opens (`portalCardThread`).
+- An agent a person puts on a card still starts on that person's line: they did ask.

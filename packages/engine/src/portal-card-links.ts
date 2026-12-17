@@ -1,6 +1,7 @@
 import type { ApprovalPortal, PortalCard } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { cachesEnabled, hasOrgResource } from "./cache";
+import { watchedFor } from "./notices";
 import { untrustedBlock } from "./untrusted";
 
 const { agentRunSteps, issues, messages, portalCards, portalLists, videoReviews, videoReviewVersions } = schema;
@@ -487,7 +488,11 @@ export async function sendAuthorizationForRun(
       : meta.issueWork || meta.issueWorkStart || meta.bodyCode === "issue_work_start"
         ? "issue_work"
         : null;
-  const personId = asked?.authorUserId ?? (trigger?.authorType === "person" ? trigger.authorUserId : null) ?? null;
+  const personId =
+    asked?.authorUserId ??
+    (trigger?.authorType === "person" ? trigger.authorUserId : null) ??
+    watchedFor(trigger?.meta) ??
+    null;
   return { explicitRequest: Boolean(asked), blockedTrigger, personId };
 }
 

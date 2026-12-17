@@ -29,6 +29,7 @@ export const NOTICE_KINDS = [
   "agent_interrupted",
   "team_incident",
   "review_decision",
+  "portal_watch",
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
@@ -62,6 +63,7 @@ export const AGENT_ONLY_NOTICES: ReadonlySet<string> = new Set<NoticeKind>([
   "agent_interrupted",
   "team_incident",
   "review_decision",
+  "portal_watch",
 ]);
 
 /** A message that is a notice only its agent reads: left out of the conversation. */
@@ -260,6 +262,7 @@ export function noticeView(
     case "agent_interrupted":
     case "team_incident":
     case "review_decision":
+    case "portal_watch":
       return line("chat.notice.other", { name: names.author });
     default:
       kind satisfies never;
