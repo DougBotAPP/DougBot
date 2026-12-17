@@ -26,18 +26,34 @@ export type JevShownState = "off" | "ok" | "invalid" | "no_credit";
  * Where Jev is called and paid: TypeSafe's own API, OpenRouter with an OpenRouter key (ADR 0073 §9), or DougBot's
  * relay during the courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md), paid by DougBot.
  */
-export type JevVia = "typesafe" | "openrouter" | "relay";
+export type JevVia = "typesafe" | "openrouter" | "opencode-go" | "relay";
 
 /** The courtesy week's credentials as a key: `jevr_<trialId>.<secret>`, sent to the relay without the prefix. */
 export const JEV_RELAY_KEY_PREFIX = "jevr_";
 
+// Internal only. A space cannot occur in a saved key (KEY_SHAPE). Go keys have no unique prefix.
+const GO_PREFIX = "opencode-go ";
+const GO_URL = "https://opencode.ai/inference/go/systemone/v1/systemone";
+
 /** OpenRouter's keys start with `sk-or-` (`sk-or-v1-…`), the relay's with `jevr_`; any other key is TypeSafe's. */
 export const jevViaOf = (key: string): JevVia =>
-  key.startsWith(JEV_RELAY_KEY_PREFIX) ? "relay" : key.startsWith("sk-or-") ? "openrouter" : "typesafe";
+  key.startsWith(GO_PREFIX)
+    ? "opencode-go"
+    : key.startsWith(JEV_RELAY_KEY_PREFIX)
+      ? "relay"
+      : key.startsWith("sk-or-")
+        ? "openrouter"
+        : "typesafe";
 
 /** Who answered, in an error's words. */
 const whoOf = (via: JevVia) =>
-  via === "openrouter" ? "OpenRouter" : via === "relay" ? "DougBot's Jev relay" : "TypeSafe";
+  via === "opencode-go"
+    ? "OpenCode Go"
+    : via === "openrouter"
+      ? "OpenRouter"
+      : via === "relay"
+        ? "DougBot's Jev relay"
+        : "TypeSafe";
 
 /**
  * Jev's name on OpenRouter: the aliases go to `~typesafe/jev-latest`, which also answers images and boxes there
@@ -241,21 +257,38 @@ export interface JevCall {
  */
 async function systemOne(apiKey: string, call: JevCall) {
   const via = jevViaOf(apiKey);
+  const go = via === "opencode-go";
   const openRouter = via === "openrouter";
   if (via === "relay" && !call.relayUrl) return { state: "invalid" as const, status: 0, body: null };
-  const url = openRouter
-    ? `${OPENROUTER_URL}/api/alpha/decisions`
+  const url = go
+    ? GO_URL
+    : openRouter
+      ? `${OPENROUTER_URL}/api/alpha/decisions`
+      : via === "relay"
+        ? `${call.relayUrl}/api/jev-relay/v1/systemone`
+        : `${(call.baseURL ?? "https://api.typesafe.ai").replace(/\/$/, "")}/v1/systemone`;
+  const bearer = go
+    ? apiKey.slice(GO_PREFIX.length)
     : via === "relay"
-      ? `${call.relayUrl}/api/jev-relay/v1/systemone`
-      : `${(call.baseURL ?? "https://api.typesafe.ai").replace(/\/$/, "")}/v1/systemone`;
-  const bearer = via === "relay" ? apiKey.slice(JEV_RELAY_KEY_PREFIX.length) : apiKey;
+      ? apiKey.slice(JEV_RELAY_KEY_PREFIX.length)
+      : apiKey;
   const auth = { authorization: `Bearer ${bearer}`, "content-type": "application/json" };
+  // Go exposes the numbered release for both decisions and image questions.
+  const model = call.body.model;
+  const bodyModel = openRouter
+    ? openRouterJevModel(model)
+    : go && (model === "jev-latest" || model === "jev-preview")
+      ? "jev-1.14"
+      : model;
   let res: Response;
   try {
     res = await (call.fetch ?? fetch)(url, {
       method: "POST",
-      headers: openRouter ? { ...auth, ...OPENROUTER_HEADERS } : { ...auth, ...call.headers },
-      body: JSON.stringify(openRouter ? { ...call.body, model: openRouterJevModel(call.body.model) } : call.body),
+      ...(go ? { redirect: "error" as const } : {}),
+      headers: openRouter
+        ? { ...auth, ...OPENROUTER_HEADERS }
+        : { ...call.headers, ...(go ? { "user-agent": "DougBot" } : {}), ...auth },
+      body: JSON.stringify({ ...call.body, model: bodyModel }),
       signal: AbortSignal.timeout(call.timeoutMs),
     });
   } catch (error) {
@@ -336,7 +369,10 @@ export async function deleteJevKey(tx: Executor, actor: AuditEntry["actor"]) {
 }
 
 const envError = () =>
-  new ConflictError("The Jev key is set in this server's settings (TYPESAFE_API_KEY).", "jev_key_env");
+  new ConflictError(
+    "The Jev key is set in this server's settings (TYPESAFE_API_KEY or JEV_OPENCODE_GO_API_KEY).",
+    "jev_key_env",
+  );
 const invalidError = (key: string) =>
   new ValidationError(`${whoOf(jevViaOf(key))} didn't accept this key.`, "jev_key_invalid");
 const TRIAL_AAD = "instance-jev-trial";
@@ -350,6 +386,8 @@ export function createJevKey(deps: {
   keyWrapper: KeyWrapper;
   keyWrappers: KeyWrapper[];
   envKey?: string;
+  /** Dedicated OpenCode Go subscription for server-wide decisions. Never inferred from a chat account. */
+  goKey?: string;
   fetch?: typeof fetch;
   baseURL?: string;
   /** `JEV_RELAY_URL`: where the courtesy week calls; null or undefined when it is off (or this server is the relay). */
@@ -361,9 +399,10 @@ export function createJevKey(deps: {
   now?: () => number;
 }): JevKey {
   const now = deps.now ?? Date.now;
-  const env = deps.envKey?.trim() || null;
+  const go = deps.goKey?.trim();
+  const env = go || deps.envKey?.trim() || null;
   // An env key that can't be sent reads as not accepted, and nothing calls with it.
-  const envKey = env && KEY_SHAPE.test(env) ? env : null;
+  const envKey = env && KEY_SHAPE.test(env) ? (go ? GO_PREFIX + go : env) : null;
   const tsa = { fetch: deps.fetch, baseURL: deps.baseURL };
   /** The saved row as last read. `key` is null when it doesn't open (another `AGENTES_SECRET`). */
   let saved: { key: string | null; hint: string; at: number } | null = null;
@@ -438,7 +477,7 @@ export function createJevKey(deps: {
     const onTrial = !env && !saved && trialKey() !== null;
     return {
       source: env ? "env" : saved ? "settings" : onTrial ? "trial" : null,
-      via: env ? jevViaOf(env) : saved?.key ? jevViaOf(saved.key) : onTrial ? "relay" : null,
+      via: go ? "opencode-go" : env ? jevViaOf(env) : saved?.key ? jevViaOf(saved.key) : onTrial ? "relay" : null,
       hint: env ? env.slice(-4) : (saved?.hint ?? null),
       state: !env && !saved && !onTrial ? "off" : state === "invalid" || state === "no_credit" ? state : "ok",
       trial: trialHold(),

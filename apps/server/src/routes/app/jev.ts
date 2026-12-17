@@ -28,16 +28,15 @@ const Jev = z
   .object({
     source: z.enum(["env", "settings", "trial"]).nullable().openapi({
       description:
-        "`env`: `TYPESAFE_API_KEY`, read-only here. `settings`: added here. `trial`: DougBot's courtesy week, while no key is set. Null: none.",
+        "`env`: `TYPESAFE_API_KEY` or `JEV_OPENCODE_GO_API_KEY`, read-only here. `settings`: added here. `trial`: DougBot's courtesy week, while no key is set. Null: none.",
     }),
-    via: z.enum(["typesafe", "openrouter", "relay"]).nullable().openapi({
+    via: z.enum(["typesafe", "openrouter", "opencode-go", "relay"]).nullable().openapi({
       description:
-        "Who the key is from: Jev is called and paid through TypeSafe, through OpenRouter with an OpenRouter key, or through DougBot's relay during the courtesy week. Null: no key, or a saved one this server can't open.",
+        "Who the key is from: Jev is called and paid through OpenCode Go, through TypeSafe, through OpenRouter with an OpenRouter key, or through DougBot's relay during the courtesy week. Null: no key, or a saved one this server can't open.",
     }),
     hint: z.string().nullable().openapi({ description: "The key's last 4 characters. The key is never returned." }),
     state: z.enum(["off", "ok", "invalid", "no_credit"]).openapi({
-      description:
-        "What its owner can fix: TypeSafe or OpenRouter refused the key, or its account is out of credit. Else `ok`.",
+      description: "What its owner can fix: The provider refused the key, or its account is out of credit. Else `ok`.",
     }),
     month: z
       .object({ decisions: z.number().int(), costUsd: z.number() })
@@ -146,13 +145,13 @@ export function jevRoutes(deps: AppDeps) {
       path: "/jev",
       tags,
       summary: "Add or replace the Jev key",
-      description: `${notFound} A TypeSafe key, or an OpenRouter key (pasted, or the workspace's own) that calls the same Jev through OpenRouter. Checked first: a refused key is not stored (422 \`jev_key_invalid\`). 409 \`jev_key_env\` while \`TYPESAFE_API_KEY\` is set. Recorded in every workspace's audit log, with the key's last 4 characters.`,
+      description: `${notFound} A TypeSafe key, or an OpenRouter key (pasted, or the workspace's own) that calls the same Jev through OpenRouter. Checked first: a refused key is not stored (422 \`jev_key_invalid\`). 409 \`jev_key_env\` while an environment key is set. Recorded in every workspace's audit log, with the key's last 4 characters.`,
       security,
       request: { body: body(ApiKey) },
       responses: {
         200: json(Jev),
         ...errors,
-        422: errorResponse("TypeSafe or OpenRouter refused the key, or it can't be one (`jev_key_invalid`)"),
+        422: errorResponse("The provider refused the key, or it can't be one (`jev_key_invalid`)"),
         ...tooMany,
       },
     }),
@@ -208,7 +207,7 @@ export function jevRoutes(deps: AppDeps) {
       path: "/jev",
       tags,
       summary: "Remove the Jev key",
-      description: `${notFound} 409 \`jev_key_env\` while \`TYPESAFE_API_KEY\` is set. Recorded in every workspace's audit log.`,
+      description: `${notFound} 409 \`jev_key_env\` while an environment key is set. Recorded in every workspace's audit log.`,
       security,
       responses: { 200: json(Jev), 401: errors[401], 404: errors[404], 409: errors[409] },
     }),

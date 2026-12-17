@@ -435,3 +435,58 @@ describe("Jev through OpenRouter (ADR 0073 §9)", () => {
     expect(or.calls[0]?.url).toBe("https://openrouter.ai/api/alpha/decisions");
   });
 });
+
+describe("OpenCode Go decisions", () => {
+  function server(fetch: typeof globalThis.fetch, goKey = "example-go-token") {
+    const keyWrapper = createLocalKeyWrapper(SECRET);
+    return createJevKey({
+      db: {} as Fixture["db"],
+      keyWrapper,
+      keyWrappers: [keyWrapper],
+      goKey,
+      envKey: "sk-or-other",
+      fetch,
+      now: () => clock.now,
+    });
+  }
+
+  test("checks and image questions stay on Go, regardless of chat or TypeSafe settings", async () => {
+    const requests: Request[] = [];
+    const fetch = (async (url: string, init: RequestInit) => {
+      requests.push(new Request(url, init));
+      return Response.json({ model: "jev-1.14", answers: { ok: { noul: 1 } } });
+    }) as unknown as typeof globalThis.fetch;
+    const key = server(fetch);
+    expect(await key.check()).toMatchObject({ source: "env", via: "opencode-go", hint: "oken", state: "ok" });
+    const assets = { "<pic>": { data_base64: "eA==", format: "png" } };
+    const questions = { place: { type: "box", instructions: "Find the square" } };
+    await callJev(key, {
+      body: { model: "jev-preview", assets, questions },
+      timeoutMs: 6000,
+      headers: { "TypeSafe-Danger-Zone-Images": "true" },
+      fetch,
+      baseURL: "https://example.invalid",
+    });
+    expect(requests).toHaveLength(2);
+    for (const req of requests) {
+      expect(req.url).toBe("https://opencode.ai/inference/go/systemone/v1/systemone");
+      expect(req.redirect).toBe("error");
+      expect(req.headers.get("authorization")).toBe("Bearer example-go-token");
+      expect(await req.clone().json()).toMatchObject({ model: "jev-1.14" });
+    }
+    expect(requests[1]?.headers.get("TypeSafe-Danger-Zone-Images")).toBe("true");
+    expect(await requests[1]?.json()).toMatchObject({ assets, questions });
+  });
+
+  test("bad image leaves text enabled, a quota limit backs off without switching keys", async () => {
+    const wire = typesafe(400, { status: 429, retryAfter: "120" }, 200);
+    const key = server(wire.fetch);
+    expect(await live(key, wire.fetch)).toBe("failed");
+    expect(key.usable()).toBe(true);
+    expect(await live(key, wire.fetch)).toBe("failed");
+    expect(await live(key, wire.fetch)).toBe("off");
+    expect(wire.keys).toEqual(["example-go-token", "example-go-token"]);
+    tick(121000);
+    expect(await live(key, wire.fetch)).toBe("answered");
+  });
+});
