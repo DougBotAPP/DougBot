@@ -452,7 +452,7 @@ test.if(posix)(
     expect(readFileSync(path.join(pc.dir, "dougbot-runner.mjs"), "utf8")).toBe("// the runner\n");
     const unit = readFileSync(path.join(pc.units, "dougbot-runner.service"), "utf8");
     expect(unit).toContain(`"${pc.dir}/dougbot-runner.mjs" start`);
-    expect(unit).toContain(`AGENTES_RUNNER_HOME=${pc.launch.home}`);
+    expect(unit).toContain(`DOUGBOT_RUNNER_HOME=${pc.launch.home}`);
     // The launcher is DougBot's own file now, and the earlier name is gone.
     expect(lstatSync(pc.launchers.dougbot).isFile()).toBe(true);
     expect(readFileSync(pc.launchers.dougbot, "utf8")).toContain(`${pc.dir}/dougbot-runner.mjs`);
