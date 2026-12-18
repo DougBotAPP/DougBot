@@ -587,8 +587,8 @@ test.skipIf(!posix)(
     expect(settings.permissions.allow).toBeUndefined();
     const mcp = JSON.parse(readFileSync(path.join(dir, "mcp.json"), "utf8"));
     expect(mcp.mcpServers.agentes.env).toMatchObject({
-      AGENTES_MCP_TASK: "local",
-      AGENTES_MCP_BRANCHES: "agentes/dev/",
+      DOUGBOT_MCP_TASK: "local",
+      DOUGBOT_MCP_BRANCHES: "agentes/dev/",
     });
   },
   15_000,

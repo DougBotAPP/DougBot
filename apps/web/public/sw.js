@@ -131,7 +131,7 @@ self.addEventListener("push", (event) => {
         // without one, and Chrome may show its own "updated in the background" note. So the safe way is to
         // show it silently and close it at once, instead of skipping it. Its tag (its own when the push has
         // none) closes just this one, never the others still waiting in the system's list.
-        const tag = payload.tag ?? `agentes-quiet-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const tag = payload.tag ?? `dougbot-quiet-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         await self.registration.showNotification(payload.title, { ...options, tag, silent: true });
         const shown = await self.registration.getNotifications({ tag });
         for (const notification of shown) notification.close();

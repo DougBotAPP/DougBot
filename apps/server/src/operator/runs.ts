@@ -731,7 +731,7 @@ export function registerOperatorRuns(api: OpenAPIHono, { db, config }: OperatorD
     async (c) => {
       const trace = await operatorRunTrace(db, c.req.valid("param").runId, {
         ...c.req.valid("query"),
-        secret: config.AGENTES_SECRET,
+        secret: config.DOUGBOT_SECRET,
       });
       if (!trace) return apiError(c, 404, "not_found", "No run with this id");
       const { machine } = trace;
@@ -766,7 +766,7 @@ export function registerOperatorRuns(api: OpenAPIHono, { db, config }: OperatorD
       const range = { ...query, from: from ? new Date(from) : undefined, to: to ? new Date(to) : undefined };
       const found = groupBy
         ? await operatorToolCallCounts(db, orgId, { ...range, groupBy })
-        : await operatorToolCalls(db, orgId, { ...range, secret: config.AGENTES_SECRET });
+        : await operatorToolCalls(db, orgId, { ...range, secret: config.DOUGBOT_SECRET });
       if (!found) return apiError(c, 404, "not_found", "No such workspace, or no such run in it");
       const dates = { from: found.from.toISOString(), to: found.to.toISOString() };
       return c.json(

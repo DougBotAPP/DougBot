@@ -7,7 +7,7 @@ import { useColors, useOrgId } from "@/features/shared/hooks";
 import { router } from "@/ui/navigation";
 
 /**
- * A bare link to an agent's request for help in its browser (`agenteschat://handoff/<id>`): the request
+ * A bare link to an agent's request for help in its browser (`dougbot://handoff/<id>`): the request
  * lives in its conversation, so this finds where its notice in "Esperando você" opens (the conversation with
  * the card in control, or the agent's computer) and goes there; without it, to the activity.
  */

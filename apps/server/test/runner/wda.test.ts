@@ -14,6 +14,7 @@ import {
   HelperGone,
   HelperSlow,
   helperBundleId,
+  helperBundleIdFor,
   helperReason,
   IosHelper,
   mjpegStream,
@@ -78,7 +79,7 @@ test("signing: the Personal Team first, under a bundle id of its own, built for 
   });
   expect(teams).toEqual([TEAM, { id: "Z9Y8X7W6V5", name: "Acme", free: false }]);
   expect(teamLabel(TEAM)).toBe("Sam Rivera (Personal Team)");
-  expect(helperBundleId(TEAM.id)).toBe("chat.agentes.wda.a1b2c3d4e5");
+  expect(helperBundleId(TEAM.id)).toBe("app.dougbot.wda.a1b2c3d4e5");
   const device = buildArgs("/w/WebDriverAgent.xcodeproj", "/w/d", { kind: "device", udid: IPHONE, team: TEAM.id });
   expect(device.slice(0, 2)).toEqual(["xcodebuild", "build-for-testing"]);
   expect(device).toContain(`id=${IPHONE}`);
@@ -87,7 +88,7 @@ test("signing: the Personal Team first, under a bundle id of its own, built for 
     "-allowProvisioningDeviceRegistration",
     "CODE_SIGN_STYLE=Automatic",
     `DEVELOPMENT_TEAM=${TEAM.id}`,
-    "PRODUCT_BUNDLE_IDENTIFIER=chat.agentes.wda.a1b2c3d4e5",
+    "PRODUCT_BUNDLE_IDENTIFIER=app.dougbot.wda.a1b2c3d4e5",
   ])
     expect(device).toContain(a);
   const sim = buildArgs("/w/WebDriverAgent.xcodeproj", "/w/s", { kind: "simulator" });
@@ -123,6 +124,21 @@ const profile = (team: string, name: string, days: number, over: { platform?: st
 </dict>
 </plist>`;
 };
+
+test("the helper's bundle id: DougBot's for a new team, the earlier one where this user already built under it", () => {
+  // Nothing built yet, or only the simulator's (no team), or another team's: DougBot's.
+  expect(helperBundleIdFor(TEAM.id, [])).toBe("app.dougbot.wda.a1b2c3d4e5");
+  expect(helperBundleIdFor(TEAM.id, [{}, { team: "Z9Y8X7W6V5" }])).toBe("app.dougbot.wda.a1b2c3d4e5");
+  // A build from before the id was recorded was under the earlier prefix: the team keeps it, for every phone.
+  expect(helperBundleIdFor(TEAM.id, [{ team: TEAM.id }])).toBe("chat.agentes.wda.a1b2c3d4e5");
+  expect(helperBundleIdFor(TEAM.id, [{ team: TEAM.id, bundleId: "chat.agentes.wda.a1b2c3d4e5" }])).toBe(
+    "chat.agentes.wda.a1b2c3d4e5",
+  );
+  expect(helperBundleIdFor(TEAM.id, [{ team: TEAM.id, bundleId: "app.dougbot.wda.a1b2c3d4e5" }])).toBe(
+    "app.dougbot.wda.a1b2c3d4e5",
+  );
+  expect(helperBundleId(TEAM.id, true)).toBe("chat.agentes.wda.a1b2c3d4e5");
+});
 
 test("Apple teams from every source: Xcode's cache, profiles, signing identities; ordered, free flagged, three answers", () => {
   // Xcode 26.5 and later can keep an empty cache while Settings › Apple Accounts shows the account.
@@ -428,7 +444,14 @@ test("a real iPhone's helper: built under the Personal Team, checked once on the
   const run = m.calls().find((c) => c[0] === "xcrun" && c[2] === "test-without-building") as string[];
   expect(run).toContain(`id=${IPHONE}`);
   expect(m.calls().some((c) => c[0] === "wda" && c[2] === "/status")).toBe(true);
-  expect(m.meta()).toMatchObject({ xcode: "26.3", wda: WDA_VERSION, team: TEAM.id, checkedAt: expect.any(Number) });
+  expect(build).toContain("PRODUCT_BUNDLE_IDENTIFIER=app.dougbot.wda.a1b2c3d4e5");
+  expect(m.meta()).toMatchObject({
+    xcode: "26.3",
+    wda: WDA_VERSION,
+    team: TEAM.id,
+    bundleId: "app.dougbot.wda.a1b2c3d4e5",
+    checkedAt: expect.any(Number),
+  });
   // An op: it runs until let go.
   const up = await m.helper.run("device", IPHONE, m.xcrun);
   expect((await up.client.screenshot()).subarray(1, 4).toString()).toBe("PNG");
@@ -472,6 +495,21 @@ test("a real iPhone's helper: built under the Personal Team, checked once on the
   expect(builds()).toBe(4);
   for (let i = 0; i < 400 && m.meta().wda !== WDA_VERSION; i++) await Bun.sleep(25);
   expect(m.meta()).toMatchObject({ wda: WDA_VERSION, checkedAt: expect.any(Number) });
+});
+
+test("a phone set up before keeps its helper's bundle id: renewed under it, its check kept", async () => {
+  const m = await mac();
+  const metaFile = path.join(m.root, ".agentes-runner", "wda", IPHONE, "meta.json");
+  mkdirSync(path.dirname(metaFile), { recursive: true });
+  // Built and checked under the earlier id, before the id was recorded, from an older WebDriverAgent.
+  const checkedAt = Date.parse("2026-11-08T04:00:00Z");
+  writeFileSync(metaFile, JSON.stringify({ xcode: "26.3", team: TEAM.id, builtAt: checkedAt, checkedAt }));
+  expect(m.helper.need(IPHONE, m.xcrun)).toBe(null);
+  const builds = () => m.calls().filter((c) => c[2] === "build-for-testing") as string[][];
+  for (let i = 0; i < 400 && builds().length < 1; i++) await Bun.sleep(25);
+  for (let i = 0; i < 400 && m.meta().wda !== WDA_VERSION; i++) await Bun.sleep(25);
+  expect(builds()[0]).toContain("PRODUCT_BUNDLE_IDENTIFIER=chat.agentes.wda.a1b2c3d4e5");
+  expect(m.meta()).toMatchObject({ wda: WDA_VERSION, bundleId: "chat.agentes.wda.a1b2c3d4e5", checkedAt });
 });
 
 test("another runner of this user builds it or holds the phone: this one waits, running nothing", async () => {

@@ -90,7 +90,7 @@ export function parsePlist(xml: string): Plist {
 
 export function usbmuxFrame(message: Record<string, string | number>, tag: number): Buffer {
   const body = Buffer.from(
-    plistXml({ ClientVersionString: "agentes", ProgName: "agentes", kLibUSBMuxVersion: 3, ...message }),
+    plistXml({ ClientVersionString: "dougbot", ProgName: "dougbot", kLibUSBMuxVersion: 3, ...message }),
   );
   const head = Buffer.alloc(16);
   head.writeUInt32LE(16 + body.length, 0);

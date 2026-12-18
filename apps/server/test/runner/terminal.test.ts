@@ -148,7 +148,7 @@ test("a runner running as root opens a shell only through a launcher that runs i
 test("the agent's login shell in its folder, through its launcher, with TERM and nothing of the runner's environment", async () => {
   const folder = tempDir("term-");
   dirs.push(folder);
-  process.env.AGENTES_TEST_RUNNER_SECRET = "s3cret";
+  process.env.DOUGBOT_TEST_RUNNER_SECRET = "s3cret";
   try {
     const t = setup({}, async () => runnerTerminalUser(folder));
     const { shell } = await t.open();
@@ -161,7 +161,7 @@ test("the agent's login shell in its folder, through its launcher, with TERM and
     expect(JSON.stringify(shell.opts)).not.toContain("s3cret");
     expect([shell.opts.cols, shell.opts.rows]).toEqual([80, 24]);
   } finally {
-    delete process.env.AGENTES_TEST_RUNNER_SECRET;
+    delete process.env.DOUGBOT_TEST_RUNNER_SECRET;
   }
 
   // In system mode the launcher runs it as the agent's own user.

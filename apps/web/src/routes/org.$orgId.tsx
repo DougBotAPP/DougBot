@@ -94,8 +94,8 @@ function LeaveChannelHost() {
   useEffect(() => {
     if (initial) return;
     const onAsk = (e: Event) => setInitial((e as CustomEvent<LeavingChannel>).detail);
-    window.addEventListener("agentes:channel-leave", onAsk);
-    return () => window.removeEventListener("agentes:channel-leave", onAsk);
+    window.addEventListener("dougbot:channel-leave", onAsk);
+    return () => window.removeEventListener("dougbot:channel-leave", onAsk);
   }, [initial]);
   if (!initial) return null;
   return (
@@ -117,10 +117,10 @@ function PaletteHost() {
     };
     const onOpen = () => setLoaded(true);
     window.addEventListener("keydown", onKey);
-    window.addEventListener("agentes:palette", onOpen);
+    window.addEventListener("dougbot:palette", onOpen);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("agentes:palette", onOpen);
+      window.removeEventListener("dougbot:palette", onOpen);
     };
   }, [loaded]);
   if (!loaded) return null;

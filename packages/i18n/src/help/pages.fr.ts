@@ -19,7 +19,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "how",
         heading: "Comment ça fonctionne",
         blocks: [
-          "Il tourne dans l’app, avec sa propre base de données intégrée, et garde tout dans un seul dossier de cet ordinateur, `.agentes` dans votre dossier personnel. Rien d’autre à installer : ni Docker, ni base de données à configurer.",
+          "Il tourne dans l’app, avec sa propre base de données intégrée, et garde tout dans un seul dossier de cet ordinateur, `.dougbot` dans votre dossier personnel. Rien d’autre à installer : ni Docker, ni base de données à configurer.",
           "Il démarre avec l’app et s’arrête quand vous la quittez. L’app vous demande confirmation avant de quitter, car personne ne peut utiliser agentes.chat tant qu’elle n’est pas rouverte. Pour l’arrêter un moment sans quitter l’app, cliquez sur l’icône agentes.chat près de l’horloge et choisissez **Arrêter** dans le menu **⋯** de sa carte.",
         ],
       },
@@ -89,7 +89,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "backups",
         heading: "Sauvegardes",
         blocks: [
-          "Avec **Sauvegarder chaque nuit** activé (app 0.8.1 et plus récente), dans **Préférences\u00a0›\u00a0Serveurs**, l’app enregistre chaque nuit à 3:00 la base de données, les fichiers et le `.env` dans `.agentes/backups`, dans votre dossier personnel. Un ordinateur en veille à ce moment-là sauvegarde dès qu’il se réveille. **Sauvegarder maintenant** fait la même chose tout de suite. Chaque sauvegarde arrête le serveur un instant, et les deux plus récentes sont gardées.",
+          "Avec **Sauvegarder chaque nuit** activé (app 0.8.1 et plus récente), dans **Préférences\u00a0›\u00a0Serveurs**, l’app enregistre chaque nuit à 3:00 la base de données, les fichiers et le `.env` dans `.dougbot/backups`, dans votre dossier personnel. Un ordinateur en veille à ce moment-là sauvegarde dès qu’il se réveille. **Sauvegarder maintenant** fait la même chose tout de suite. Chaque sauvegarde arrête le serveur un instant, et les deux plus récentes sont gardées.",
           "**Copier dans** place aussi chaque nouvelle sauvegarde dans un dossier de votre choix, comme une clé USB ou iCloud Drive, où les deux plus récentes sont gardées. Elles contiennent vos clés\u00a0: gardez-les privées. **Restaurer…** ramène agentes.chat à une sauvegarde\u00a0: messages, fichiers et réglages. Il s’arrête une minute, et ce qui était là avant est gardé dans le dossier des sauvegardes.",
         ],
       },
@@ -99,14 +99,14 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "Tout ce qu’agentes.chat garde sur cet ordinateur se trouve dans des dossiers de votre dossier personnel, pas dans l’app. Mettre l’app à la corbeille n’en supprime donc rien, et n’arrête pas agentes.chat s’il tourne.",
           "Pour recommencer, appuyez sur **Effacer et repartir de zéro…** dans **Préférences\u00a0›\u00a0Serveurs**. agentes.chat s’arrête ici et tout ce qu’il contient part dans un nouveau dossier de votre dossier personnel, nommé `DougBot erased` suivi de la date du jour, où il reste jusqu’à ce que vous le supprimiez. Ce que ses agents gardaient sur cet ordinateur, comme leurs navigateurs et leurs connexions, est supprimé de `.dougbot-runner`. Ses espaces de travail disparaissent pour tous ceux qui les utilisent. Ensuite, la fenêtre de bienvenue s’ouvre et vous le configurez de nouveau avec un nouveau compte propriétaire. Les fichiers des agents, dans `dougbot` ou `agentes` dans votre dossier personnel, restent où ils sont.",
-          "Pour le retrouver plus tard, quittez l’app, mettez de côté un dossier `.agentes` plus récent s’il y en a un, renommez le dossier `DougBot erased` en `.agentes`, puis ouvrez l’app et configurez-le à nouveau sur cet ordinateur. Il revient avec ses espaces de travail et son propriétaire tels qu’ils étaient. Ce que ses agents gardaient sur cet ordinateur ne revient pas : ils doivent se reconnecter.",
+          "Pour le retrouver plus tard, quittez l’app, mettez de côté un dossier `.dougbot` plus récent s’il y en a un, renommez le dossier `DougBot erased` en `.dougbot`, puis ouvrez l’app et configurez-le à nouveau sur cet ordinateur. Il revient avec ses espaces de travail et son propriétaire tels qu’ils étaient. Ce que ses agents gardaient sur cet ordinateur ne revient pas : ils doivent se reconnecter.",
           "Pour retirer complètement agentes.chat de cet ordinateur\u00a0:",
           {
             list: [
               "Désactivez **Ouvrir à la connexion** dans **Préférences\u00a0›\u00a0Général**.",
               "Quittez l’app. Fermer sa fenêtre ne suffit pas. Sur un Mac, cliquez sur son icône dans le Dock, puis choisissez **Quitter agentes.chat** dans le menu agentes.chat, en haut de l’écran, ou appuyez sur ⌘Q. Sous Windows et Linux, cliquez sur l’icône agentes.chat près de l’horloge et choisissez **Quitter agentes.chat**. S’il demande **Quitter agentes.chat\u00a0?**, appuyez sur **Quitter**.",
               "Supprimez l’app. Sur un Mac, mettez-la à la corbeille. Sous Windows et Linux, désinstallez-la comme n’importe quelle autre app.",
-              "Supprimez ces dossiers de votre dossier personnel. Ils contiennent vos données, et une fois supprimées elles ne reviennent pas, alors gardez d’abord une sauvegarde ailleurs si vous pourriez en avoir besoin\u00a0: `.agentes` (messages, fichiers, comptes, réglages et sauvegardes), chaque dossier `DougBot erased`, `.dougbot-runner` (ce que les agents gardent sur cet ordinateur, comme leurs navigateurs et leurs connexions) et `dougbot` ou `agentes` (les fichiers des agents). Les dossiers dont le nom commence par un point sont masqués. Sur un Mac, ouvrez votre dossier personnel dans le Finder et appuyez sur ⇧⌘. (Maj, Commande et la touche point) pour les afficher.",
+              "Supprimez ces dossiers de votre dossier personnel. Ils contiennent vos données, et une fois supprimées elles ne reviennent pas, alors gardez d’abord une sauvegarde ailleurs si vous pourriez en avoir besoin\u00a0: `.dougbot` (messages, fichiers, comptes, réglages et sauvegardes), chaque dossier `DougBot erased`, `.dougbot-runner` (ce que les agents gardent sur cet ordinateur, comme leurs navigateurs et leurs connexions) et `dougbot` ou `agentes` (les fichiers des agents). Les dossiers dont le nom commence par un point sont masqués. Sur un Mac, ouvrez votre dossier personnel dans le Finder et appuyez sur ⇧⌘. (Maj, Commande et la touche point) pour les afficher.",
               "Supprimez les dossiers de l’app elle-même. Ils ne contiennent que ses réglages, les connexions de sa fenêtre et ses journaux. Sur un Mac\u00a0: tout ce dont le nom commence par `app.dougbot.desktop` dans les dossiers Application Support, Caches, HTTPStorages, Logs, Preferences et WebKit de `~/Library`, et `DougBot.plist` dans `~/Library/LaunchAgents`. Sous Windows\u00a0: `%APPDATA%\\app.dougbot.desktop` et `%LOCALAPPDATA%\\app.dougbot.desktop`. Sous Linux\u00a0: `~/.config/app.dougbot.desktop` et `~/.local/share/app.dougbot.desktop`. Sur un Mac, pour ouvrir l’un de ces dossiers, appuyez sur ⇧⌘G dans le Finder et tapez son chemin, par exemple `~/Library/Caches`.",
             ],
           },
@@ -129,13 +129,13 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
           },
           {
             list: [
-              "[Installez agentes.chat sur un serveur](/help/install-on-a-server) sans le démarrer pour l'instant\u00a0: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. Dans son `.env`, mettez dans `DOUGBOT_SECRET` la valeur de `AGENTES_SECRET` de `~/.agentes/.env`, à la place de celle créée par la configuration, puis démarrez seulement la base de données\u00a0: `docker compose up -d postgres`.",
+              "[Installez agentes.chat sur un serveur](/help/install-on-a-server) sans le démarrer pour l'instant\u00a0: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. Dans son `.env`, mettez dans `DOUGBOT_SECRET` la valeur de `DOUGBOT_SECRET` (`AGENTES_SECRET` dans un dossier créé par une version antérieure) de `~/.dougbot/.env`, à la place de celle créée par la configuration, puis démarrez seulement la base de données\u00a0: `docker compose up -d postgres`.",
               "Chargez l’export\u00a0: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
-              "Démarrez-le avec `docker compose up -d`, copiez `~/.agentes/files` dedans comme le montre le guide complet, et connectez-vous comme avant.",
+              "Démarrez-le avec `docker compose up -d`, copiez `~/.dougbot/files` dedans comme le montre le guide complet, et connectez-vous comme avant.",
             ],
           },
         ],
@@ -272,7 +272,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
               "vos fichiers et vos connexions",
               "les dossiers des autres agents, y compris ceux des autres espaces de travail, et les connexions que gardent leurs navigateurs",
               "le jeton qui connecte cet ordinateur",
-              "sur un ordinateur qui fait aussi tourner agentes.chat, sa base de données et ses clés dans `.agentes`",
+              "sur un ordinateur qui fait aussi tourner agentes.chat, sa base de données et ses clés dans `.dougbot`",
             ],
           },
           "agentes.chat refuse les commandes qui citent ses clés, ses jetons et les connexions enregistrées, mais c’est une règle, pas un mur. Les **Commandes** sont activées par défaut. Désactivez-les dans la question de l’app avant d’appuyer sur **Autoriser**, ou plus tard dans **Préférences\u00a0›\u00a0Outils**, où chaque espace de travail a son propre interrupteur (app 0.8.1 et plus récente) et où l’app demande confirmation avant d’en réactiver un. Claude Code et Codex lancent leurs propres commandes dans le dossier de l’agent, selon leurs propres règles, même avec les commandes désactivées.",

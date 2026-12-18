@@ -111,9 +111,9 @@ describe("Configurações → Armazenamento", () => {
     expect((await line({ kind: "bucket", folder: null })).textContent).toContain(
       "Os arquivos ficam no bucket configurado para ele.",
     );
-    const folder = await line({ kind: "disk", folder: "/Users/walter/.agentes/files" });
-    expect(folder.textContent).toContain("Os arquivos ficam em /Users/walter/.agentes/files.");
-    expect(folder.querySelector("code")?.textContent).toBe("/Users/walter/.agentes/files");
+    const folder = await line({ kind: "disk", folder: "/Users/walter/.dougbot/files" });
+    expect(folder.textContent).toContain("Os arquivos ficam em /Users/walter/.dougbot/files.");
+    expect(folder.querySelector("code")?.textContent).toBe("/Users/walter/.dougbot/files");
     // Show the folder is the desktop app's, on its own server: never in a browser.
     expect(within(section()).queryByRole("button", { name: "Mostrar a pasta" })).toBeNull();
   });
@@ -156,7 +156,7 @@ describe("Configurações → Armazenamento", () => {
       "2.4 GB of files · 38 GB free on disk",
     ]);
     // The desktop app's folder: nothing there yet, on a big disk.
-    const folder: StoragePlatform = { kind: "disk", folder: "/Users/walter/.agentes/files" };
+    const folder: StoragePlatform = { kind: "disk", folder: "/Users/walter/.dougbot/files" };
     const empty = { platformBytes: 0, ownBucketBytes: 0, disk: { sizeBytes: 2048 * GB, freeBytes: 1.5 * 1024 * GB } };
     expect((await lines({ storagePlatform: folder, storageUsage: empty }))[1]).toBe(
       "Nenhum arquivo · 1,5 TB livres no disco",
@@ -245,7 +245,7 @@ describe("Configurações → Armazenamento", () => {
       await go(seedState({ storagePlatform: platform }));
       return within(section()).queryByRole("button", { name: "Mostrar a pasta" });
     };
-    const folder: StoragePlatform = { kind: "disk", folder: "/Users/walter/.agentes/files" };
+    const folder: StoragePlatform = { kind: "disk", folder: "/Users/walter/.dougbot/files" };
     try {
       // An app from before it could: nothing.
       app({}, true);

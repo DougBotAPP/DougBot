@@ -37,7 +37,7 @@
     {
       "xid": 20971523,
       "override": false,
-      "class": ["chromium-browser (/home/agent/.agentes/browser)", "Chromium-browser"],
+      "class": ["chromium-browser (/home/agent/.dougbot/browser)", "Chromium-browser"],
       "pid": 8997,
       "types": ["normal"],
       "stack": 3,

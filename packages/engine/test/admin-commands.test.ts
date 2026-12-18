@@ -167,7 +167,7 @@ describe("run_as_admin", () => {
     expect(ran?.content).toContain("ran true");
     const [exec] = execs() as unknown as { command: string; approved?: boolean }[];
     expect(exec?.approved).toBe(true);
-    const file = exec?.command.match(/^sudo -n (\S+) (\.agentes\/admin-[0-9a-f]{32}\.json);/);
+    const file = exec?.command.match(/^sudo -n (\S+) (\.dougbot\/admin-[0-9a-f]{32}\.json);/);
     expect(file?.[1]).toBe(ADMIN_DOOR);
     const key = [...runner.files.keys()].find((k) => k.endsWith(file?.[2] ?? "?")) as string;
     const ticket = JSON.parse(new TextDecoder().decode(runner.files.get(key))) as AdminTicket;

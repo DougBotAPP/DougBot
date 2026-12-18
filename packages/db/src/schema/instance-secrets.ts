@@ -7,7 +7,7 @@ import { users } from "./auth";
  * TypeSafe key for Jev (ADR 0073), the GIPHY key for GIFs (ADR 0091), the speech provider's key (ADR 0100) and the
  * GitHub App made from Settings (ADR 0156; its `key_hint` is the app's public slug), and the audit trail's
  * Ed25519 signing key, made by the server itself (docs/adr/doug-0152-auditable-ai-governance.md). Not a tenant's, so no `org_id`.
- * They travel with backups and open only with the same `AGENTES_SECRET`.
+ * They travel with backups and open only with the same `DOUGBOT_SECRET`.
  */
 export const instanceSecrets = pgTable(
   "instance_secrets",

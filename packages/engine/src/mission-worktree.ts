@@ -48,7 +48,7 @@ const { missions, machineTasks, missionEvents, agentRuns } = schema;
  * worktree at `.worktrees/m-<short id>` on the branch
  * `agentes/<short id>/<slug>`, from the branch checked out in `repo_dir`.
  * When it is new and the project has something to prepare it with (a
- * lockfile, `agentes.json`), a `setup` task runs there first. The main
+ * lockfile, `dougbot.json`), a `setup` task runs there first. The main
  * session and every item then work in that folder: write items one at a
  * time (each ends in a commit), read items in parallel. Items that can't
  * start now (the folder is busy, the computer is full or away) wait in our
@@ -106,7 +106,7 @@ export const worktreeBlocksWork = (mission: Pick<MissionRow, "status" | "worktre
   (mission.status === "active" || mission.status === "awaiting_close") &&
   (mission.worktreeState === "preparing" || mission.worktreeState === "failed");
 
-/** The folder the `.agentes/` files go to now; null while there is none to write (preparing, failed, removed). */
+/** The folder the `.dougbot/` files go to now; null while there is none to write (preparing, failed, removed). */
 export const missionFilesDir = (mission: Pick<MissionRow, "repoDir" | "worktreePath" | "worktreeState">) =>
   mission.worktreeState === "ready"
     ? (mission.worktreePath ?? mission.repoDir)

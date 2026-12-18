@@ -422,7 +422,7 @@ test("no read carries a job's payload, a password, a computer's secrets, or a fi
   for (const hidden of HIDDEN) expect({ hidden, stored: stored.includes(hidden) }).toEqual({ hidden, stored: true });
   for (const path of EVERY_READ) {
     const text = await (await get(path)).text();
-    for (const hidden of [...HIDDEN, t.config.AGENTES_SECRET]) {
+    for (const hidden of [...HIDDEN, t.config.DOUGBOT_SECRET]) {
       expect({ path, hidden, leaked: text.includes(hidden) }).toEqual({ path, hidden, leaked: false });
     }
     expect(text).not.toMatch(/"[^"]*(token|password|secret|hash|cipher|key)[^"]*":/i);

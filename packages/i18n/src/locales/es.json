@@ -2883,7 +2883,7 @@
       "start": "Empezar",
       "change": "Cambiar algo",
       "started": "Empezado",
-      "startedToast": "El plan empezó: queda fijado arriba del hilo y en .agentes/mission.md.",
+      "startedToast": "El plan empezó: queda fijado arriba del hilo y en .dougbot/mission.md.",
       "ownerStarts": "Solo {{name}} puede empezarlo",
       "see": "Ver plan",
       "after": {
@@ -14842,7 +14842,7 @@
       "signature": "Firma",
       "signedOff": "Desactivada: el agente recibe cualquier llamada a la dirección.",
       "signedOn": "Activada: solo pasan las llamadas firmadas con el secreto.",
-      "signedHelp": "Envía el HMAC-SHA256 del cuerpo (en una llamada GET: de su query string, sin el ?) en X-Agentes-Signature (sha256=…). El X-Hub-Signature-256 de GitHub también funciona.",
+      "signedHelp": "Envía el HMAC-SHA256 del cuerpo (en una llamada GET: de su query string, sin el ?) en X-DougBot-Signature (sha256=…). El X-Hub-Signature-256 de GitHub también funciona.",
       "addSecret": "Exigir una firma",
       "newSecret": "Nuevo secreto",
       "newSecretTitle": "¿Crear un nuevo secreto?",

@@ -130,7 +130,7 @@ test("a server of one's own that asked for it hears when someone is about to rec
     {
       url: "http://speech.test/v1/warm",
       method: "POST",
-      headers: { authorization: "Bearer own-server-key", "x-agentes-org": orgId },
+      headers: { authorization: "Bearer own-server-key", "x-dougbot-org": orgId, "x-agentes-org": orgId },
     },
   ]);
 });

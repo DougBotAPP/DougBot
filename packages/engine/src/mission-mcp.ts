@@ -606,7 +606,7 @@ async function run(
           : mission.branch
             ? "When you end, whatever you changed is committed for you as one commit (you may commit along the way too)."
             : "Other items work in this folder after you: leave it tidy.",
-        "Read .agentes/ first. When you are done, report, and request_review if there is something to show.",
+        "Read .dougbot/ first. When you are done, report, and request_review if there is something to show.",
         "",
         cutText(str(args.prompt), MISSION_LIMITS.sendText * 2),
       ].join("\n");

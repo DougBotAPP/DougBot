@@ -1,5 +1,5 @@
 /**
- * The server here's folder (`~/.agentes`), as `agentes-server` keeps it, and everything the app does to it that
+ * The server here's folder (`~/.dougbot`), as `agentes-server` keeps it, and everything the app does to it that
  * needs no running process: its settings (`.env`), its secrets, the copies of the server the app carries (one per
  * app version, the previous one kept so an update that doesn't start goes back), backups, and the erase's order.
  */
@@ -74,7 +74,7 @@ const isDir = (path: string): boolean => {
   }
 };
 
-/** What `~/.agentes` holds: nothing, the app's own server (its owner key is there), or one installed from the terminal. */
+/** What a server folder holds: nothing, the app's own server (its owner key is there), or one installed from the terminal. */
 export function installed(folder: Folder): Installed {
   if (isFile(folder.ownerKey())) return "app";
   if (isFile(folder.env()) || isFile(folder.ready())) return "terminal";
@@ -154,9 +154,13 @@ export function writeEnv(folder: Folder, entries: ReadonlyArray<readonly [string
   writePrivate(folder.env(), envSet(readEnv(folder), entries), true);
 }
 
+/** The master secret's name in the folder's .env, and the name a folder made before the DougBot names has it under. */
+export const SECRET_ENV = "DOUGBOT_SECRET";
+export const LEGACY_SECRET_ENV = "AGENTES_SECRET";
+
 const ENV_HEADER =
   "# DougBot on this computer, run by the DougBot app. Help:\n" +
-  "# https://dougbot.app/docs/run-on-your-computer. AGENTES_SECRET encrypts the keys stored in the database: it\n" +
+  "# https://dougbot.app/docs/run-on-your-computer. DOUGBOT_SECRET encrypts the keys stored in the database: it\n" +
   "# travels with the folder in a backup, and changing it makes them unreadable.\n";
 
 /** The port the server takes and the address it answers at. */
@@ -245,7 +249,11 @@ export async function prepare(folder: Folder, usage: boolean, pickPort: () => Pr
     ["OWNER_KEY_SHA256", sha256Hex(key.trim())],
     ["HOST_COMPUTER_TOKEN", token.trim()],
   ];
-  if (envGet(env, "AGENTES_SECRET") === null) entries.push(["AGENTES_SECRET", randomBytes(48).toString("base64")]);
+  // A folder made before the DougBot names has its secret as AGENTES_SECRET, which the server still reads: never a
+  // second one beside it, or the keys stored in its database would no longer open (docs/adr/doug-0210-dougbot-env-names.md).
+  if (envGet(env, SECRET_ENV) === null && envGet(env, LEGACY_SECRET_ENV) === null) {
+    entries.push([SECRET_ENV, randomBytes(48).toString("base64")]);
+  }
   if (envGet(env, "PUBLIC_TUNNEL") === null) entries.push(["PUBLIC_TUNNEL", "off"]);
   if (envGet(env, "PORT") === null) {
     const port = await pickPort();
@@ -332,6 +340,9 @@ export function setNotHeldCheck(check: NotHeld): void {
 }
 
 export const notHeld = (folder: Folder): void => notHeldCheck(folder);
+
+/** The check in place now, for a test that sets its own and puts it back. */
+export const notHeldCheckNow = (): NotHeld => notHeldCheck;
 
 /**
  * Copies the app's server (`<bundle>/server`, `<bundle>/web`) into `app/<version>` unless it is there, points
@@ -421,7 +432,18 @@ export function updateFromAfter(
 
 // ───────────────────────────── backups ─────────────────────────────
 
-/** The backups `backup` wrote in `dir` (`agentes-*.tar.gz`), newest first. Only those: the "Copy to" folder is the person's own. */
+/** A backup's name: `dougbot-<YYYY-MM-DD-HHMMSS>.tar.gz`. */
+export const BACKUP_PREFIX = "dougbot-";
+/** What app versions before December 2026 named them (docs/adr/doug-0206-own-folders.md): still listed, restored and pruned. */
+const LEGACY_BACKUP_PREFIX = "agentes-";
+const isBackupName = (name: string): boolean =>
+  (name.startsWith(BACKUP_PREFIX) || name.startsWith(LEGACY_BACKUP_PREFIX)) && name.endsWith(".tar.gz");
+
+/** When a backup was made, from its name (`YYYY-MM-DD-HHMMSS`); null for a name that isn't a backup's. */
+export const backupStamp = (name: string): string | null =>
+  isBackupName(name) ? name.slice(name.indexOf("-") + 1, -".tar.gz".length) : null;
+
+/** The backups `backup` wrote in `dir` (`dougbot-*.tar.gz`, and older ones' names), newest first. Only those: the "Copy to" folder is the person's own. */
 export function backupFiles(dir: string): Array<{ at: number; path: string }> {
   let names: string[];
   try {
@@ -430,7 +452,7 @@ export function backupFiles(dir: string): Array<{ at: number; path: string }> {
     return [];
   }
   return names
-    .filter((name) => name.startsWith("agentes-") && name.endsWith(".tar.gz") && isFile(join(dir, name)))
+    .filter((name) => isBackupName(name) && isFile(join(dir, name)))
     .map((name) => ({ at: modified(join(dir, name)), path: join(dir, name) }))
     .sort((a, b) => b.at - a.at);
 }

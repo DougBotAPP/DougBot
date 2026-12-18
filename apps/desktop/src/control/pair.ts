@@ -1,7 +1,7 @@
 /**
  * Pairing this computer from the app itself, the Cloud included. A workspace the person is signed in to: the card the
  * app shows once after sign-in and Preferences › This Mac pair it with the main window's session, which confirms the
- * runner's code. A pair link from the web (`agenteschat://pair`, checked in `deep-link.ts`): the runner asks with the
+ * runner's code. A pair link from the web (`dougbot://pair`, checked in `deep-link.ts`): the runner asks with the
  * link, and the link's maker lets it in on the web. Either way the person confirmed in the app first.
  */
 import type { DeviceAudience } from "@dougbot/client";

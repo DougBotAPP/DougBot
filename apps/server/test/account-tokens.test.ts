@@ -14,7 +14,7 @@ let userId: string;
 let secret: string;
 beforeEach(async () => {
   t = await createTestServer();
-  secret = t.config.AGENTES_SECRET;
+  secret = t.config.DOUGBOT_SECRET;
   userId = crypto.randomUUID();
   await t.db.insert(schema.users).values({ id: userId, name: "Bia", email: "bia@example.com" });
 });

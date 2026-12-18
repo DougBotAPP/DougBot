@@ -22,7 +22,7 @@ export type LocalPhase = "off" | "starting" | "updating" | "running" | "stopped"
 export interface LocalServerStatus {
   /** This build carries the server (Mac and Linux builds do). */
   bundled: boolean;
-  /** What `~/.agentes` holds: the app's own server, or one installed from the terminal. */
+  /** What `~/.dougbot` holds: the app's own server, or one installed from the terminal. */
   installed: "none" | "app" | "terminal";
   /** The app runs it (it starts with the app). */
   run: boolean;
@@ -155,7 +155,7 @@ export const NO_SERVER: LocalServerStatus = {
   usage: true,
   installedVersion: null,
   serverVersion: null,
-  dir: "~/.agentes",
+  dir: "~/.dougbot",
   systemName: null,
   serving: false,
   claim: null,
@@ -320,7 +320,7 @@ export function hereBanner(status: LocalServerStatus): "stopped" | "otherBuild" 
 
 /**
  * Where the server here keeps uploaded files: `files` in its folder (`FILES_DIR`, apps/server native.ts), written
- * with the folder's own separator (`C:\Users\ana\.agentes` on Windows).
+ * with the folder's own separator (`C:\Users\ana\.dougbot` on Windows).
  */
 export const filesFolder = (dir: string) => `${dir}${dir.includes("\\") ? "\\" : "/"}files`;
 

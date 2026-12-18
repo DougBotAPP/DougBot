@@ -56,7 +56,7 @@ function parseRecord(value: string | undefined): Record<string, unknown> | null 
 
 type TrustsOrigins = { isTrustedOrigin(url: string): boolean };
 
-/** A link into the app (`agenteschat://…`), never a web address. */
+/** A link into the app (`dougbot://…`, or `agenteschat://…` from its older builds), never a web address. */
 export function isAppLink(context: TrustsOrigins, link: unknown): link is string {
   if (typeof link !== "string") return false;
   try {

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import type { MachineReplies } from "@dougbot/adapters/machine-protocol";
+import { type MachineReplies, uploadHeaders } from "@dougbot/adapters/machine-protocol";
 import { RunnerError } from "./errors";
 import { hiddenIn, type Resolved, resolveInWorkspace } from "./paths";
 import { zipFolder } from "./zip";
@@ -154,9 +154,7 @@ export async function pushPath(opts: PushOptions): Promise<MachineReplies["push"
       headers: {
         authorization: `Bearer ${opts.token}`,
         "content-type": contentType,
-        "x-agentes-file-name": encodeURIComponent(name),
-        "x-agentes-sha256": sha256,
-        "x-agentes-upload-id": opts.uploadId,
+        ...uploadHeaders({ name: encodeURIComponent(name), sha256, uploadId: opts.uploadId }),
       },
       signal: AbortSignal.any(signals),
     });

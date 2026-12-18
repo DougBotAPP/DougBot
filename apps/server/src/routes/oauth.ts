@@ -60,7 +60,7 @@ const LIMITS = {
   mcpDay: { limit: 5000, windowMs: 86_400_000 },
 };
 
-/** Open to any origin, without credentials: MCP Inspector and vscode.dev call from a browser. `x-agentes-client` is never allowed. */
+/** Open to any origin, without credentials: MCP Inspector and vscode.dev call from a browser. `x-dougbot-client` (or the older `x-agentes-client`) is never allowed. */
 const publicCors = cors({
   origin: "*",
   allowMethods: ["GET", "POST", "DELETE", "OPTIONS"],

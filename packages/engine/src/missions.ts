@@ -118,7 +118,7 @@ const {
  *   machine (`claude -p --resume`) as a new machine task. A session that
  *   can't hear now (an item's task still runs, a paused mission, an offline
  *   computer) gets the text in `missions.inbox` later.
- * - `.agentes/` files (mission.md, decisions.md) are written to the machine
+ * - `.dougbot/` files (mission.md, decisions.md) are written to the machine
  *   after every change (debounced job `mission.sync_files`); notes.md is read
  *   back after each mission task.
  */
@@ -218,7 +218,7 @@ const OPEN = OPEN_MISSION_STATUSES;
 export interface MissionDeps {
   db: Database;
   pubsub?: PubSub;
-  /** Connected computers: start, resume and cancel tasks; read and write `.agentes/`. */
+  /** Connected computers: start, resume and cancel tasks; read and write `.dougbot/`. */
   hub?: MachineCaller | null;
   /** Drive (uploads of review files and artifacts). */
   artifacts?: ArtifactDeps;
@@ -582,7 +582,7 @@ export async function postMissionMessage(
   return message;
 }
 
-/** Marks the `.agentes/` files for writing and schedules the (debounced) sync. */
+/** Marks the `.dougbot/` files for writing and schedules the (debounced) sync. */
 export async function requestFilesSync(db: Executor, mission: Pick<MissionRow, "id" | "orgId">, delayMs = 2000) {
   await db.update(missions).set({ filesDirtyAt: new Date() }).where(eq(missions.id, mission.id));
   const at = Date.now() + delayMs;
@@ -2357,7 +2357,7 @@ export async function transferMission(
 /**
  * The owner points the mission at a computer they paired (after a hand-over,
  * or to move it). Sessions don't move with it: new ones start from the
- * `.agentes/` files. `repoDir`: where the repository is on that machine.
+ * `.dougbot/` files. `repoDir`: where the repository is on that machine.
  */
 export async function setMissionMachine(
   deps: MissionDeps,
@@ -3244,7 +3244,7 @@ export async function missionSummary(deps: MissionDeps, userId: string, orgId: s
   };
 }
 
-// ── Files (.agentes/) ────────────────────────────────────────────────────────
+// ── Files (.dougbot/) ────────────────────────────────────────────────────────
 
 export const MISSION_FILE_NAMES = ["mission.md", "decisions.md", "notes.md"] as const;
 

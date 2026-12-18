@@ -302,7 +302,7 @@ export function approvalPortalAdapters(
       db,
       blobs,
       publicUrl: config.PUBLIC_URL,
-      secret: config.AGENTES_SECRET,
+      secret: config.DOUGBOT_SECRET,
     }),
     approvalPortalEmbedded: true,
   };
@@ -383,9 +383,9 @@ async function clientCustomizations(
 }
 
 /**
- * The installation's key wrappers as the boot builds them: `AGENTES_SECRET`'s, unless a module gives its own, then
+ * The installation's key wrappers as the boot builds them: `DOUGBOT_SECRET`'s, unless a module gives its own, then
  * the module's older ones. For a command that seals what the server will open (`main.ts wallet-relay-attach`,
- * docs/adr/doug-0135-doug-wallet.md §5): sealed with `AGENTES_SECRET` alone, an identity would read on a server whose
+ * docs/adr/doug-0135-doug-wallet.md §5): sealed with `DOUGBOT_SECRET` alone, an identity would read on a server whose
  * module wraps keys as "sealed with a key this server doesn't have". `modules` are the entry's own, as `startServer`
  * gets them; the client's module is added here as the boot adds it. A command builds no other adapter, so a module's
  * `adapters` sees only the key wrappers among its `defaults`.
@@ -399,7 +399,7 @@ export async function installationKeyWrappers(o: {
 }): Promise<KeyWrapper[]> {
   const customized = await clientCustomizations(o.config, o.log);
   const modules = [...(o.modules ?? []), ...(customized.module ? [customized.module] : [])];
-  const keys = { keyWrapper: createLocalKeyWrapper(o.config.AGENTES_SECRET), legacyKeyWrappers: [] };
+  const keys = { keyWrapper: createLocalKeyWrapper(o.config.DOUGBOT_SECRET), legacyKeyWrappers: [] };
   const { adapters } = await resolveAdapters(
     modules,
     { config: o.config, db: o.db, edition: o.edition, version: releaseOf(o.config) },
@@ -506,7 +506,7 @@ async function boot(
 
   // Browser push's VAPID key is sealed with the installation's key wrappers, read once modules had their
   // say (`resolved`, ADR 0071).
-  const localKeyWrapper = createLocalKeyWrapper(config.AGENTES_SECRET);
+  const localKeyWrapper = createLocalKeyWrapper(config.DOUGBOT_SECRET);
   const publicTunnel = await preparePublicTunnel({ db: database.db, config, key: localKeyWrapper, log });
   let resolved: Adapters | null = null;
   // The push relay's credentials are sealed the same way (ADR 0152).

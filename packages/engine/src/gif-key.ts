@@ -13,7 +13,7 @@ const { instanceSecrets } = schema;
  */
 
 /**
- * `invalid`: a saved key that doesn't open on this server (another `AGENTES_SECRET`), or one in `GIPHY_API_KEY` that
+ * `invalid`: a saved key that doesn't open on this server (another `DOUGBOT_SECRET`), or one in `GIPHY_API_KEY` that
  * can't be a key. GIPHY's answers to searches leave it as it is.
  */
 export type GifKeyState = "off" | "ok" | "invalid";
@@ -77,7 +77,7 @@ export function createGifKey(deps: {
   const env = deps.envKey?.trim() || null;
   // An env key that can't be sent reads as invalid, and nothing calls with it.
   const envKey = env && KEY_SHAPE.test(env) ? env : null;
-  /** The saved row as last read. `key` is null when it doesn't open (another `AGENTES_SECRET`). */
+  /** The saved row as last read. `key` is null when it doesn't open (another `DOUGBOT_SECRET`). */
   let saved: { key: string | null; hint: string; at: number } | null = null;
   let readAt = Number.NEGATIVE_INFINITY;
   let reading: Promise<void> | null = null;

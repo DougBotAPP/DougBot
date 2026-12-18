@@ -68,7 +68,7 @@ export interface ThisMacDeps {
   showRequests(): Promise<void>;
   /** System Settings on a permission's list; absent: the page's request is refused. */
   openPrivacy?(pane: PrivacyPane): Promise<void>;
-  /** The server here's folder (`~/.agentes`), as the app runs it now. */
+  /** The server here's folder (`~/.dougbot`), as the app runs it now. */
   localDir(): Promise<string>;
   /** A folder of this computer in Finder or the file manager; rejects when it isn't one. */
   revealFolder(path: string): Promise<void>;

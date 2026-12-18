@@ -43,6 +43,7 @@ import {
   T3_CODE_LIMITS,
   type ToolNotice,
   type TurnContext,
+  uploadHeaders,
 } from "@dougbot/adapters/machine-protocol";
 import { saysDiskFull } from "@dougbot/adapters/redact";
 import type { AccountGrant } from "./accounts";
@@ -1520,7 +1521,7 @@ export class Supervisor {
             type: "mcp.result",
             callId: f.callId,
             ok: false,
-            error: { code: "not_allowed", message: "This computer runs agentes tools only with the server's token" },
+            error: { code: "not_allowed", message: "This computer runs DougBot tools only with the server's token" },
           });
           return;
         }
@@ -1949,9 +1950,7 @@ export class Supervisor {
           authorization: `Bearer ${this.opts.token}`,
           "content-type":
             typeof end.contentType === "string" && end.contentType ? end.contentType : "application/octet-stream",
-          "x-agentes-file-name": typeof end.name === "string" ? end.name : "",
-          "x-agentes-sha256": sha256,
-          "x-agentes-upload-id": req.uploadId,
+          ...uploadHeaders({ name: typeof end.name === "string" ? end.name : "", sha256, uploadId: req.uploadId }),
         },
         signal: AbortSignal.any([AbortSignal.timeout(UPLOAD_TIMEOUT_MS), signal]),
       });

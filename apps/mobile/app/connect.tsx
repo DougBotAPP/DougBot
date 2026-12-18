@@ -30,7 +30,8 @@ let followed: string | null = null;
 let entering: { link: string; to: string } | null = null;
 
 /**
- * A connect link, `agenteschat://connect?server=…[&token=…]` (the web app's QR code, the self-host setup):
+ * A connect link, `dougbot://connect?server=…[&token=…]` (the web app's QR code, the self-host setup; an older server's
+ * `agenteschat://connect` too):
  * the server is checked and shown under the question, on that server's own sky (dusk on a team's own: you see where
  * you are going), and nothing changes until the person confirms, so a QR code never points the app somewhere else on
  * its own. With a token, the app lands signed in.

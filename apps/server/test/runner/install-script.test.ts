@@ -42,10 +42,10 @@ import {
   RUNNER_BUN_SHA256,
   RUNNER_BUN_VERSION,
   RUNNER_BUN_WINDOWS_SHA256,
-  SYSTEM_BROWSER_DIR,
   shQuote,
   withoutTrailingSlashes,
 } from "../../runner/install-script";
+import { LEGACY_NAMES } from "../../runner/names";
 import { launchdPlist, systemdUnit, windowsTaskCommand } from "../../runner/service";
 import { removeDirs, tempDir } from "./helpers";
 
@@ -111,8 +111,8 @@ mkdir -p "$dir/bun-linux-aarch64" && cp "$FAKE_BUN" "$dir/bun-linux-aarch64/bun"
     if (real) symlinkSync(real, path.join(sys, tool));
   }
   const log = path.join(root, "log");
-  // DougBot's names on Linux, the earlier ones on a Mac (names.ts).
-  const names = system === "Linux" ? "dougbot" : "agentes";
+  // DougBot's names on every new computer (docs/adr/doug-0211-runner-names.md).
+  const names = "dougbot";
   return {
     home,
     fake,
@@ -258,7 +258,7 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32")(
-  "the runner's names: DougBot's on a new Linux computer, the earlier ones where a runner already is and on a Mac",
+  "the runner's names: DougBot's on every new computer, the earlier ones only where this server's runner already is",
   () => {
     const fresh = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) });
     const r = fresh.install(installScript("https://x.test"), ["--no-service"]);
@@ -269,8 +269,21 @@ test.skipIf(process.platform === "win32")(
     expect(readdirSync(path.join(fresh.home, ".dougbot-runner/bin"))).toEqual(["dougbot-runner"]);
     expect(r.out).not.toContain("agentes");
 
+    // An earlier folder that isn't this server's runner (empty, or agentes.chat's) is never touched.
+    const other = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) });
+    mkdirSync(path.join(other.home, ".agentes-runner"));
+    writeFileSync(path.join(other.home, ".agentes-runner/config.json"), '{ "server": "https://agentes.chat" }\n');
+    const beside = other.install(installScript("https://x.test"), ["--no-service"]);
+    expect(beside.status).toBe(0);
+    expect(beside.log).toContain("curl https://x.test/runner/dougbot-runner.mjs");
+    expect(readdirSync(path.join(other.home, ".agentes-runner"))).toEqual(["config.json"]);
+    expect(existsSync(path.join(other.home, ".dougbot-runner/dougbot-runner.mjs"))).toBe(true);
+
+    // This server's runner under the earlier names is updated where it is; `service install` moves it.
     const earlier = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) });
     mkdirSync(path.join(earlier.home, ".agentes-runner"));
+    writeFileSync(path.join(earlier.home, ".agentes-runner/config.json"), '{ "server": "https://x.test" }\n');
+    writeFileSync(path.join(earlier.home, ".agentes-runner/agentes-runner.mjs"), "// DougBot runner (old)\n");
     const again = earlier.install(installScript("https://x.test"), ["--no-service"]);
     expect(again.status).toBe(0);
     expect(again.log).toContain("curl https://x.test/runner/agentes-runner.mjs");
@@ -280,9 +293,11 @@ test.skipIf(process.platform === "win32")(
     ]);
     expect(existsSync(path.join(earlier.home, ".dougbot-runner"))).toBe(false);
 
+    // A Mac gets DougBot's names too.
     const mac = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) }, "Darwin");
     expect(mac.install(installScript("https://x.test"), ["--no-service"]).status).toBe(0);
-    expect(existsSync(path.join(mac.home, ".agentes-runner/agentes-runner.mjs"))).toBe(true);
+    expect(existsSync(path.join(mac.home, ".dougbot-runner/dougbot-runner.mjs"))).toBe(true);
+    expect(existsSync(path.join(mac.home, ".agentes-runner"))).toBe(false);
   },
   30_000,
 );
@@ -386,7 +401,7 @@ test.skipIf(process.platform === "win32")(
         ...process.env,
         PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
         HOME: dir,
-        AGENTES_RUNNER_HOME: path.join(dir, "home"),
+        DOUGBOT_RUNNER_HOME: path.join(dir, "home"),
       },
       encoding: "utf8",
     });
@@ -417,7 +432,7 @@ test.skipIf(process.platform === "win32")(
         ...process.env,
         PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
         HOME: dir,
-        AGENTES_RUNNER_HOME: path.join(dir, "home"),
+        DOUGBOT_RUNNER_HOME: path.join(dir, "home"),
       },
       // A process group of its own, which the interrupt stays in.
       detached: true,
@@ -451,6 +466,44 @@ test("every Bun build the installer picks has its SHA-256", () => {
   for (const sha of Object.values(RUNNER_BUN_SHA256)) expect(sha).toMatch(/^[0-9a-f]{64}$/);
 });
 
+test.skipIf(process.platform === "win32")(
+  "a home named under agentes.chat's AGENTES_RUNNER_HOME is still the one installed to; DougBot's wins (doug-0210)",
+  () => {
+    const dir = tempDir("install-");
+    dirs.push(dir);
+    const site = path.join(dir, "site");
+    mkdirSync(path.join(site, "runner"), { recursive: true });
+    writeFileSync(path.join(site, "runner", "dougbot-runner.mjs"), "process.exit(0);\n");
+    const { DOUGBOT_RUNNER_HOME: _own, AGENTES_RUNNER_HOME: _old, ...env } = process.env;
+    const install = (homes: Record<string, string>) =>
+      spawnSync("sh", ["-s", "--", "--no-service"], {
+        input: installScript(`file://${site}`),
+        env: { ...env, PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`, HOME: dir, ...homes },
+        encoding: "utf8",
+      });
+    const connected = (home: string) => {
+      mkdirSync(home, { recursive: true });
+      writeFileSync(path.join(home, "config.json"), '{ "token": "agm_x" }\n');
+    };
+    const older = path.join(dir, "older-home");
+    connected(older);
+    expect(install({ AGENTES_RUNNER_HOME: older }).status).toBe(0);
+    // The launcher it writes names the home under DougBot's name.
+    const launcher = readFileSync(path.join(older, "bin", "dougbot-runner"), "utf8");
+    expect(launcher).toContain(older);
+    expect(launcher).toContain("export DOUGBOT_RUNNER_HOME");
+    expect(launcher).not.toContain("AGENTES_");
+
+    const own = path.join(dir, "own-home");
+    connected(own);
+    const other = path.join(dir, "other-home");
+    expect(install({ DOUGBOT_RUNNER_HOME: own, AGENTES_RUNNER_HOME: other }).status).toBe(0);
+    expect(existsSync(path.join(own, "bin", "dougbot-runner"))).toBe(true);
+    expect(existsSync(other)).toBe(false);
+  },
+  20_000,
+);
+
 test.skipIf(process.platform === "win32")("--enroll-file reaches pair, also in a home already connected", () => {
   const dir = tempDir("install-");
   dirs.push(dir);
@@ -473,7 +526,7 @@ test.skipIf(process.platform === "win32")("--enroll-file reaches pair, also in a
         ...process.env,
         PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
         HOME: dir,
-        AGENTES_RUNNER_HOME: home,
+        DOUGBOT_RUNNER_HOME: home,
       },
       encoding: "utf8",
     });
@@ -497,7 +550,7 @@ test.skipIf(process.platform === "win32")(
     const args = ["--server", "http://127.0.0.1:3000", "--host-token-file", token, "--no-exec"];
     const run = mac.install(installScript("https://agentes.test"), args);
     expect(run.status).toBe(0);
-    expect(run.log).toContain("curl http://127.0.0.1:3000/runner/agentes-runner.mjs");
+    expect(run.log).toContain("curl http://127.0.0.1:3000/runner/dougbot-runner.mjs");
     expect(run.log).toContain(`service install --host --server http://127.0.0.1:3000 --token-file ${token} --no-exec`);
     expect(run.log).not.toContain(" pair ");
     expect(statSync(token).mode & 0o777).toBe(0o600);
@@ -508,8 +561,8 @@ test.skipIf(process.platform === "win32")(
 
     // Connected as one of the person's computers: its launchd agent stays theirs.
     const paired = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) }, "Darwin");
-    mkdirSync(path.join(paired.home, ".agentes-runner"), { recursive: true });
-    writeFileSync(path.join(paired.home, ".agentes-runner/config.json"), '{ "token": "agm_x" }\n');
+    mkdirSync(path.join(paired.home, ".dougbot-runner"), { recursive: true });
+    writeFileSync(path.join(paired.home, ".dougbot-runner/config.json"), '{ "token": "agm_x" }\n');
     const refused = paired.install(installScript("https://agentes.test"), ["--host-token-file", token]);
     expect(refused.status).toBe(1);
     expect(refused.out).toContain("already connected to DougBot as a computer");
@@ -557,9 +610,12 @@ function rootLinux() {
     .replace(RUNNER_BUN_SHA256["linux-aarch64"], createHash("sha256").update(FAKE_ZIP).digest("hex"))
     // The fake computer is an arm64 one: its agent-browser is what fakeComputer's curl serves for any other download.
     .replace(AGENT_BROWSER_SHA256["linux-arm64"], createHash("sha256").update("#!/usr/bin/env node\n").digest("hex"))
-    .replaceAll(shQuote(SYSTEM_BROWSER_DIR), shQuote(at("opt/browser")))
-    .replaceAll("'/opt/agentes-runner'", shQuote(at("opt")))
-    .replaceAll("'/var/lib/agentes-runner'", shQuote(at("var")))
+    .replaceAll("'/opt/dougbot-runner'", shQuote(at("opt")))
+    .replaceAll("'/var/lib/dougbot-runner'", shQuote(at("var")))
+    .replaceAll("'/usr/local/bin/dougbot-runner'", shQuote(at("bin/dougbot-runner")))
+    // A computer in system mode since before DougBot's names (docs/adr/doug-0211-runner-names.md).
+    .replaceAll("'/opt/agentes-runner'", shQuote(at("legacy-opt")))
+    .replaceAll("'/var/lib/agentes-runner'", shQuote(at("legacy-var")))
     .replaceAll("'/usr/local/bin/agentes-runner'", shQuote(at("bin/agentes-runner")))
     .replace(/^CHROME_EXE=.*$/m, `CHROME_EXE=${shQuote(at("google/chrome/chrome"))}`)
     .replace(/^CHROME_KEYRING=.*$/m, `CHROME_KEYRING=${shQuote(at("keyrings/google-chrome.gpg"))}`)
@@ -604,16 +660,50 @@ test.skipIf(process.platform === "win32")(
       // Its agent-browser (arm64 here), for every agent's user to run.
       "opt/browser": "755",
       [`opt/browser/agent-browser-${AGENT_BROWSER_VERSION}`]: "755",
-      "opt/agentes-runner.mjs": "644",
-      "bin/agentes-runner": "755",
-      // The same command under DougBot's name: a link, its own mode never used.
-      "bin/dougbot-runner": "777",
+      "opt/dougbot-runner.mjs": "644",
+      "bin/dougbot-runner": "755",
       var: "700",
     });
     expect(modes("022")).toEqual(strict);
   },
   // Two whole installs, each a shell running real tools.
   30_000,
+);
+
+test.skipIf(process.platform === "win32")(
+  "install.sh --system on a computer from before DougBot's names: this server's runner updated in its folders, agentes.chat's left alone",
+  () => {
+    const earlier = (bundle: string, server: string) => {
+      const pc = rootLinux();
+      mkdirSync(pc.at("bin"), { recursive: true, mode: 0o755 });
+      mkdirSync(pc.at("legacy-opt"), { recursive: true });
+      mkdirSync(pc.at("legacy-var"), { recursive: true });
+      writeFileSync(pc.at("legacy-opt/agentes-runner.mjs"), bundle);
+      writeFileSync(pc.at("legacy-var/config.json"), `{ "server": "${server}" }\n`);
+      const r = pc.install(pc.script, ["--system", "--no-pair", "--no-start"]);
+      expect(r.status).toBe(0);
+      return pc;
+    };
+    // Connected to this server: updated where it is, its service install then moves it to DougBot's names.
+    const ours = earlier("// an earlier runner\n", "https://agentes.test");
+    expect(readFileSync(ours.at("legacy-opt/agentes-runner.mjs"), "utf8")).toBe("#!/usr/bin/env node\n");
+    expect(existsSync(ours.at("opt"))).toBe(false);
+    expect(existsSync(ours.at("var"))).toBe(false);
+    // A DougBot runner by its file, whatever server it was connected to.
+    const marked = earlier("// DougBot runner (2026-11-20)\n", "https://elsewhere.test");
+    expect(existsSync(marked.at("legacy-opt/bin/bun"))).toBe(true);
+    expect(existsSync(marked.at("opt"))).toBe(false);
+    // agentes.chat's runner: a new install beside it, nothing of its own touched.
+    const other = earlier("// agentes.chat runner (2026-11-01)\n", "https://agentes.chat");
+    expect(readFileSync(other.at("legacy-opt/agentes-runner.mjs"), "utf8")).toBe(
+      "// agentes.chat runner (2026-11-01)\n",
+    );
+    expect(readdirSync(other.at("legacy-opt"))).toEqual(["agentes-runner.mjs"]);
+    expect(readdirSync(other.at("legacy-var"))).toEqual(["config.json"]);
+    expect(existsSync(other.at("opt/dougbot-runner.mjs"))).toBe(true);
+    expect(existsSync(other.at("bin/dougbot-runner"))).toBe(true);
+  },
+  60_000,
 );
 
 /** What the fake downloads serve for agent-browser. */
@@ -735,7 +825,7 @@ test.skipIf(process.platform === "win32")(
     // No Chrome for Testing anywhere.
     expect(r.log).not.toContain("chrome-for-testing");
     expect(readdirSync(pc.browser())).toEqual([`agent-browser-${AGENT_BROWSER_VERSION}`]);
-    expect(existsSync(pc.at("opt/agentes-runner.mjs"))).toBe(true);
+    expect(existsSync(pc.at("opt/dougbot-runner.mjs"))).toBe(true);
 
     // Again, with Chrome there: nothing of it is installed or set again, whoever installed it.
     rmSync(pc.at("systemd/agentes-chrome-update.timer"));
@@ -760,14 +850,14 @@ test.skipIf(process.platform === "win32")(
     expect(existsSync(forged.at("keyrings/google-chrome.gpg"))).toBe(false);
     expect(existsSync(forged.at("apt/sources.list.d/google-chrome.sources"))).toBe(false);
     expect(r.log).not.toContain("google-chrome-stable");
-    expect(existsSync(forged.at("opt/agentes-runner.mjs"))).toBe(false);
+    expect(existsSync(forged.at("opt/dougbot-runner.mjs"))).toBe(false);
 
     const failing = rootX64({ aptFails: "google-chrome-stable" });
     const r2 = failing.run();
     expect(r2.status).toBe(0);
     expect(r2.out).toContain("Installing Google Chrome failed: run this installer again.");
     expect(existsSync(failing.chrome)).toBe(false);
-    expect(existsSync(failing.at("opt/agentes-runner.mjs"))).toBe(true);
+    expect(existsSync(failing.at("opt/dougbot-runner.mjs"))).toBe(true);
     expect(r2.log).toContain("service install --system --no-start");
 
     // No apt: the person installs Chrome, told so.
@@ -828,7 +918,7 @@ test.skipIf(process.platform === "win32")(
       "■  the agent-browser download didn't match its checksum, so it was not installed",
     );
     expect(readdirSync(ab.browser())).toEqual([]);
-    expect(existsSync(ab.at("opt/agentes-runner.mjs"))).toBe(false);
+    expect(existsSync(ab.at("opt/dougbot-runner.mjs"))).toBe(false);
 
     const pc = rootX64();
     const curl = path.join(pc.fake, "curl");
@@ -844,7 +934,7 @@ test.skipIf(process.platform === "win32")(
     expect(r.status).toBe(0);
     expect(r.out).toContain("failed: each agent installs what's missing at its browser's first use");
     expect(readdirSync(pc.browser())).toEqual([]);
-    expect(existsSync(pc.at("opt/agentes-runner.mjs"))).toBe(true);
+    expect(existsSync(pc.at("opt/dougbot-runner.mjs"))).toBe(true);
   },
   30_000,
 );
@@ -926,7 +1016,7 @@ test.skipIf(process.platform === "win32")(
     const r2 = failing.run();
     expect(r2.status).toBe(0);
     expect(r2.out).toContain("Installing Chromium failed: run this installer again.");
-    expect(existsSync(failing.at("opt/agentes-runner.mjs"))).toBe(true);
+    expect(existsSync(failing.at("opt/dougbot-runner.mjs"))).toBe(true);
 
     // No apt: the person installs Chromium, told how.
     const noApt = rootArm();
@@ -1022,7 +1112,7 @@ printf '#!/bin/sh\\necho "Chromium 157.0.8103.38 snap"\\n' > '${pc.at("snap/chro
     expect(readdirSync(pc.at("lib"))).toEqual(["codex"]);
     expect(r.out).toContain(`Codex 0.167.0, in ${pc.at("bin/codex")}`);
     // Nothing of the runner: it stops there.
-    expect(r.log).not.toContain("agentes-runner.mjs");
+    expect(r.log).not.toContain("dougbot-runner.mjs");
 
     // Again: all there, nothing installed.
     const again = pc.install(script, ["--requirements", "browser,claude,codex"]);
@@ -1138,7 +1228,7 @@ test.skipIf(process.platform === "win32")(
     expect(ok.log).toContain("install -y --no-install-recommends bubblewrap passt nftables\n");
     expect(ok.out).toContain("The packages for the agents' box");
     // Nothing else: the runner, the browser and the screens are no part of it.
-    expect(ok.log).not.toContain("agentes-runner.mjs");
+    expect(ok.log).not.toContain("dougbot-runner.mjs");
     expect(ok.log).not.toContain("chromium");
     // Ubuntu 22.04's apt has no passt: a warning, not a failure, and the runner keeps the CLIs' own sandboxes.
     writeFileSync(
@@ -1338,17 +1428,17 @@ test.skipIf(process.platform === "win32")(
 test("service files: systemd unit, launchd plist and the Windows task command", () => {
   const launch = {
     runtime: "/usr/bin/node",
-    script: "/home/me/.agentes-runner/agentes-runner.mjs",
-    home: "/home/me/.agentes-runner",
+    script: "/home/me/.dougbot-runner/dougbot-runner.mjs",
+    home: "/home/me/.dougbot-runner",
   };
   const unit = systemdUnit(launch);
-  expect(unit).toContain('ExecStart="/usr/bin/node" "/home/me/.agentes-runner/agentes-runner.mjs" start');
+  expect(unit).toContain('ExecStart="/usr/bin/node" "/home/me/.dougbot-runner/dougbot-runner.mjs" start');
   expect(unit).toContain("Restart=always");
   expect(unit).toContain("RestartSec=5");
   expect(unit).toContain("RestartPreventExitStatus=0 2 3");
   // Restarting the runner (an update) leaves background tasks running.
   expect(unit).toContain("KillMode=process");
-  expect(unit).toContain('Environment="AGENTES_RUNNER_HOME=/home/me/.agentes-runner"');
+  expect(unit).toContain('Environment="DOUGBOT_RUNNER_HOME=/home/me/.dougbot-runner"');
   expect(unit).toContain("Description=DougBot runner (connected computer)");
   // The server's own computer as a user unit: the setup's simple mode (ADR 0153 §5).
   expect(systemdUnit(launch, ["host", "--server", "http://127.0.0.1:3000"])).toContain(
@@ -1359,20 +1449,25 @@ test("service files: systemd unit, launchd plist and the Windows task command", 
     'Environment="PATH=/home/me/.local/bin:/usr/bin"',
   );
 
-  const plist = launchdPlist({ ...launch, script: "/Users/me/a&b/agentes-runner.mjs" });
-  expect(plist).toContain("<string>chat.agentes.runner</string>");
-  expect(plist).toContain("<string>/Users/me/a&amp;b/agentes-runner.mjs</string>");
+  const plist = launchdPlist({ ...launch, script: "/Users/me/a&b/dougbot-runner.mjs" });
+  expect(plist).toContain("<string>app.dougbot.runner</string>");
+  expect(plist).toContain("<string>/Users/me/a&amp;b/dougbot-runner.mjs</string>");
   expect(plist).toContain("<key>RunAtLoad</key>");
   expect(plist).toContain("<key>AbandonProcessGroup</key>\n  <true/>");
-  expect(plist).toContain("<string>/home/me/.agentes-runner/runner.log</string>");
+  expect(plist).toContain("<string>/home/me/.dougbot-runner/runner.log</string>");
+
+  // A runner kept under the earlier names (docs/adr/doug-0211-runner-names.md) keeps its label and task.
+  expect(launchdPlist(launch, ["start"], LEGACY_NAMES)).toContain("<string>chat.agentes.runner</string>");
+  expect(systemdUnit(launch, ["start"], LEGACY_NAMES)).toContain('"/home/me/.dougbot-runner/dougbot-runner.mjs" start');
+  expect(windowsTaskCommand(launch, "agentes-runner").install).toContain("/TN agentes-runner ");
 
   const win = windowsTaskCommand({
     runtime: "C:\\Program Files\\nodejs\\node.exe",
-    script: "C:\\Users\\me\\.agentes-runner\\agentes-runner.mjs",
-    home: "C:\\Users\\me\\.agentes-runner",
+    script: "C:\\Users\\me\\.dougbot-runner\\dougbot-runner.mjs",
+    home: "C:\\Users\\me\\.dougbot-runner",
   });
   expect(win.install).toBe(
-    'schtasks /Create /TN agentes-runner /SC ONLOGON /RL LIMITED /F /TR "\\"C:\\Program Files\\nodejs\\node.exe\\" \\"C:\\Users\\me\\.agentes-runner\\agentes-runner.mjs\\" start"',
+    'schtasks /Create /TN dougbot-runner /SC ONLOGON /RL LIMITED /F /TR "\\"C:\\Program Files\\nodejs\\node.exe\\" \\"C:\\Users\\me\\.dougbot-runner\\dougbot-runner.mjs\\" start"',
   );
 });
 
@@ -1400,7 +1495,7 @@ test.skipIf(process.platform === "win32")(
           ...process.env,
           PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
           HOME: dir,
-          AGENTES_RUNNER_HOME: home,
+          DOUGBOT_RUNNER_HOME: home,
         },
         encoding: "utf8",
       });
@@ -1440,14 +1535,19 @@ test("the PowerShell installer: the link and server baked in, Bun pinned by SHA-
   }
   expect(ps).toContain("https://github.com/oven-sh/bun/releases/download/bun-v$BunVersion/bun-$Target.zip");
   expect(ps).toContain("Get-FileHash -Algorithm SHA256");
-  expect(ps).toContain('"$Server/runner/agentes-runner.mjs"');
+  expect(ps).toContain('"$Server/runner/$Name.mjs"');
+  expect(ps).toContain("$Name = 'dougbot-runner'");
+  // This server's runner under the earlier names moves to DougBot's; agentes.chat's is never touched.
+  expect(ps).toContain("$Legacy = Join-Path $env:USERPROFILE '.agentes-runner'");
+  expect(ps).toContain("Move-Item -LiteralPath $Legacy -Destination $RunnerHome");
+  expect(ps).toContain('-like "*$Legacy*"');
   expect(ps).toContain("& $Bun $Bundle pair --server $Server --link $Link");
   expect(ps).toContain("Register-ScheduledTask -TaskName $Task");
-  expect(ps).toContain("$Task = 'agentes-runner'");
+  expect(ps).toContain("$Task = $Name");
   expect(ps).toContain("[Environment]::GetFolderPath('Startup')");
   // Everything runs from the last line, and nothing exits the window `iex` runs in.
   expect(ps.trimEnd().split("\n").at(-1)).toBe(
-    'try { Install-AgentesRunner } catch { Write-Host "$([char]0x25A0)  $($_.Exception.Message)" -ForegroundColor Red }',
+    'try { Install-DougBotRunner } catch { Write-Host "$([char]0x25A0)  $($_.Exception.Message)" -ForegroundColor Red }',
   );
   expect(ps).not.toMatch(/^\s*exit\b/m);
   expect(ps.split("{").length).toBe(ps.split("}").length);
@@ -1563,7 +1663,7 @@ const WINDOWS_CMDLETS: Record<string, string[] | "builtin"> = {
 };
 /** Variables Windows sets for every signed-in user, and the installer's own. */
 const WINDOWS_ENV = ["PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432", "USERPROFILE", "USERDOMAIN", "USERNAME"];
-const OWN_ENV = ["AGENTES_RUNNER_HOME", "AGENTES_FRAME"];
+const OWN_ENV = ["DOUGBOT_RUNNER_HOME", "AGENTES_RUNNER_HOME", "DOUGBOT_FRAME"];
 /** .NET Framework 4.x types (what Windows PowerShell 5.1 runs on) the installer uses. */
 const FRAMEWORK_TYPES = [
   "Security.Principal.WindowsIdentity",

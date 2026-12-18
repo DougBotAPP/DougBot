@@ -723,7 +723,7 @@ export function accountRoutes(deps: AppDeps) {
       const found = await signInOptions(db, email, signupPolicy(config), access);
       // Checked once: the step after this one, for this address, goes with the pass and no second check.
       if (!deps.adapters.humanCheck) return c.json(found, 200);
-      const pass = humanPassesFor(deriveSecret(config.AGENTES_SECRET, "human-pass")).issue(email, ip);
+      const pass = humanPassesFor(deriveSecret(config.DOUGBOT_SECRET, "human-pass")).issue(email, ip);
       return c.json({ ...found, pass }, 200);
     },
   );
@@ -1121,7 +1121,7 @@ export function accountRoutes(deps: AppDeps) {
       security,
       summary: "A one-time sign-in for the phone app",
       description:
-        "For the QR code of “Parear celular”: `agenteschat://connect?server=…&token=…`. The phone trades the token at `POST /api/auth/sign-in/one-time-token` for a session of its own: once, within a few minutes, and only while this session lasts. No code is issued while the installation is local-only or its managed address is not ready.",
+        "For the QR code of “Parear celular”: `dougbot://connect?server=…&token=…`. The phone trades the token at `POST /api/auth/sign-in/one-time-token` for a session of its own: once, within a few minutes, and only while this session lasts. No code is issued while the installation is local-only or its managed address is not ready.",
       responses: {
         201: json(
           z.object({
@@ -2130,7 +2130,7 @@ export function accountRoutes(deps: AppDeps) {
     async (c) => {
       const { invitation, token } = await createInvitation(db, c.get("user").id, c.req.valid("param").orgId, {
         ...c.req.valid("json"),
-        secret: config.AGENTES_SECRET,
+        secret: config.DOUGBOT_SECRET,
       });
       const url = `${config.PUBLIC_URL.replace(/\/$/, "")}/invite/${token}`;
       await queueInvitationEmail(db, {
@@ -2140,7 +2140,7 @@ export function accountRoutes(deps: AppDeps) {
         role: invitation.role,
         url,
         inviterId: c.get("user").id,
-        secret: config.AGENTES_SECRET,
+        secret: config.DOUGBOT_SECRET,
       });
       deps.wakeWorkers?.();
       return c.json(
@@ -2201,7 +2201,7 @@ export function accountRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const user = c.get("user");
-      const mail = { secret: config.AGENTES_SECRET, proof: c.req.valid("query").mail };
+      const mail = { secret: config.DOUGBOT_SECRET, proof: c.req.valid("query").mail };
       const joined = await acceptInvitation(db, user, c.req.valid("param").token, new Date(), mail);
       await announceMembers(deps.adapters.pubsub, joined.orgId);
       // A request to join they had waiting closed as they joined: the admins' notice goes with the last one.

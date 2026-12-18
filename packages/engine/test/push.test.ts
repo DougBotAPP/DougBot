@@ -1129,8 +1129,8 @@ describe("VAPID keys", () => {
       vapidPublicKey: old.publicKey,
       vapidPrivateKey: JSON.stringify(await sealSecret(other, old.privateKey, "instance_push:vapid")),
     });
-    // Made a moment ago by a server with another AGENTES_SECRET: an error, so two servers never take turns.
-    await expect(vapidKeys(f.db, [f.keyWrapper], config)).rejects.toThrow("AGENTES_SECRET");
+    // Made a moment ago by a server with another DOUGBOT_SECRET: an error, so two servers never take turns.
+    await expect(vapidKeys(f.db, [f.keyWrapper], config)).rejects.toThrow("DOUGBOT_SECRET");
     expect((await f.db.select().from(schema.instancePush))[0]?.vapidPublicKey).toBe(old.publicKey);
 
     const later = new Date(Date.now() + VAPID_KEEP_NEW_MS + 1000);

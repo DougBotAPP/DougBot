@@ -204,7 +204,7 @@ export async function createTestServer(
   const push = createFakePushSender();
   const webPush = options.webPush === undefined ? createFakeWebPushSender() : options.webPush;
   const platformBlobs = createMemoryBlobStore({ kind: options.platformKind, sign: options.signedBlobs });
-  const keyWrapper = createLocalKeyWrapper(config.AGENTES_SECRET);
+  const keyWrapper = createLocalKeyWrapper(config.DOUGBOT_SECRET);
   const phones = options.pushFetch
     ? createServerPushSenders(config, {
         db,
@@ -250,7 +250,7 @@ export async function createTestServer(
           db,
           blobs: platformBlobs,
           publicUrl: config.PUBLIC_URL,
-          secret: config.AGENTES_SECRET,
+          secret: config.DOUGBOT_SECRET,
         })
       : (options.approvalPortal ?? null),
     ...(options.approvalPortalEmbedded ? { approvalPortalEmbedded: true } : {}),
@@ -596,7 +596,7 @@ export async function googleSignIn(
     ...(options.earlyAccess ? { additionalData: { earlyAccess: options.earlyAccess } } : {}),
   };
   const starter = browser(t);
-  const phone = { origin: null, headers: { "expo-origin": "agenteschat://", "x-agentes-client": "mobile" } };
+  const phone = { origin: null, headers: { "expo-origin": "agenteschat://", "x-dougbot-client": "mobile" } };
   const start = await starter("/api/auth/sign-in/social", { json: body, ...(app === "phone" ? phone : {}) });
   if (start.status !== 200) throw new Error(`sign-in start: ${start.status} ${await start.text()}`);
   const authorizationURL = ((await start.json()) as { url: string }).url;

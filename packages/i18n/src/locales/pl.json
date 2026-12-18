@@ -2990,7 +2990,7 @@
       "start": "Rozpocznij",
       "change": "Zmień coś",
       "started": "Rozpoczęto",
-      "startedToast": "Plan ruszył: zostaje przypięty na górze wątku i w .agentes/mission.md.",
+      "startedToast": "Plan ruszył: zostaje przypięty na górze wątku i w .dougbot/mission.md.",
       "ownerStarts": "Tylko {{name}} może go rozpocząć",
       "see": "Zobacz plan",
       "after": {
@@ -15372,7 +15372,7 @@
       "signature": "Podpis",
       "signedOff": "Wyłączony: agent dostaje każde wywołanie adresu.",
       "signedOn": "Włączony: przechodzą tylko wywołania podpisane sekretem.",
-      "signedHelp": "Wyślij HMAC-SHA256 treści (przy wywołaniu GET: jego query stringa, bez ?) w nagłówku X-Agentes-Signature (sha256=…). X-Hub-Signature-256 z GitHuba też działa.",
+      "signedHelp": "Wyślij HMAC-SHA256 treści (przy wywołaniu GET: jego query stringa, bez ?) w nagłówku X-DougBot-Signature (sha256=…). X-Hub-Signature-256 z GitHuba też działa.",
       "addSecret": "Wymagaj podpisu",
       "newSecret": "Nowy sekret",
       "newSecretTitle": "Utworzyć nowy sekret?",

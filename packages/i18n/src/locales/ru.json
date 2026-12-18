@@ -2988,7 +2988,7 @@
       "start": "Начать",
       "change": "Изменить что-то",
       "started": "Начато",
-      "startedToast": "План запущен: он закреплён вверху ветки и в .agentes/mission.md.",
+      "startedToast": "План запущен: он закреплён вверху ветки и в .dougbot/mission.md.",
       "ownerStarts": "Начать может только {{name}}",
       "see": "Посмотреть план",
       "after": {
@@ -15385,7 +15385,7 @@
       "signature": "Подпись",
       "signedOff": "Выключена: агент получает любой вызов на этот адрес.",
       "signedOn": "Включена: проходят только вызовы, подписанные секретом.",
-      "signedHelp": "Отправляйте HMAC-SHA256 тела запроса (для вызова GET: его строки запроса, без ?) в X-Agentes-Signature (sha256=…). X-Hub-Signature-256 от GitHub тоже подойдёт.",
+      "signedHelp": "Отправляйте HMAC-SHA256 тела запроса (для вызова GET: его строки запроса, без ?) в X-DougBot-Signature (sha256=…). X-Hub-Signature-256 от GitHub тоже подойдёт.",
       "addSecret": "Требовать подпись",
       "newSecret": "Новый секрет",
       "newSecretTitle": "Создать новый секрет?",

@@ -1,3 +1,4 @@
+import path from "node:path";
 import {
   AGENT_BROWSER_SHA256,
   AGENT_BROWSER_VERSION,
@@ -15,8 +16,8 @@ import {
 } from "@dougbot/setup/src/box";
 import { TERM_SH } from "@dougbot/setup/src/term-sh";
 import { BOX_APT_PACKAGES } from "./box-plan";
-import { DEFAULT_AGENT_UID_RANGE, SYSTEM_RUNNER_HOME } from "./config";
-import { WINDOWS_TASK } from "./service";
+import { DEFAULT_AGENT_UID_RANGE, LEGACY_SYSTEM_RUNNER_HOME, SYSTEM_RUNNER_HOME } from "./config";
+import { DOUGBOT_NAMES, LEGACY_NAMES } from "./names";
 
 /** Quotes a value for POSIX sh (single quotes; a `'` becomes `'\''`). */
 export function shQuote(value: string): string {
@@ -101,10 +102,19 @@ export const DESKTOP_DOCK_APT_PACKAGES = ["xfce4-docklike-plugin"] as const;
 export const ISOLATION_APT_PACKAGES = ["nftables", "iproute2", "acl"] as const;
 
 /** System mode: the runner and its Bun (root's, readable by the agents' users), and the command on the PATH. */
-export const SYSTEM_RUNNER_DIR = "/opt/agentes-runner";
-export const SYSTEM_LAUNCHER = "/usr/local/bin/agentes-runner";
+export const SYSTEM_RUNNER_DIR: string = DOUGBOT_NAMES.systemDir;
+export const SYSTEM_LAUNCHER: string = DOUGBOT_NAMES.systemLauncher;
+/**
+ * The same on a computer installed in system mode before DougBot's names, which keeps its folders
+ * (docs/adr/doug-0211-runner-names.md): the installer updates it there, and its runner reads its browser there.
+ */
+export const LEGACY_SYSTEM_RUNNER_DIR: string = LEGACY_NAMES.systemDir;
+export const LEGACY_SYSTEM_LAUNCHER: string = LEGACY_NAMES.systemLauncher;
+/** System mode's folder of the runner whose file is `script`: the earlier one when it runs from there. */
+export const systemRunnerDir = (script: string | undefined = process.argv[1]) =>
+  script && path.dirname(script) === LEGACY_SYSTEM_RUNNER_DIR ? LEGACY_SYSTEM_RUNNER_DIR : SYSTEM_RUNNER_DIR;
 /** System mode on x86_64 and arm64: `agent-browser-<version>`, root's, for every agent's user to run. */
-export const SYSTEM_BROWSER_DIR = `${SYSTEM_RUNNER_DIR}/browser`;
+export const SYSTEM_BROWSER_DIR = `${systemRunnerDir()}/browser`;
 
 /** Where Google Chrome stable's Linux package (`google-chrome-stable`) installs it. */
 export const GOOGLE_CHROME_LINUX = "/opt/google/chrome/chrome";
@@ -249,16 +259,21 @@ agy_to() {
  *   curl -fsSL <publicUrl>/api/machines/install.sh | sh -s -- [--dir DIR] [--no-exec] [--name NAME] [--no-service]
  *
  * Picks the runtime, downloads the runner bundle from
- * `<publicUrl>/runner/agentes-runner.mjs`, writes a launcher in
- * `~/.agentes-runner/bin`, connects this computer with a device code
- * (`agentes-runner pair` prints a code and a link and waits for someone to
+ * `<publicUrl>/runner/dougbot-runner.mjs`, writes a launcher in
+ * `~/.dougbot-runner/bin`, connects this computer with a device code
+ * (`dougbot-runner pair` prints a code and a link and waits for someone to
  * confirm it on the site, ADR 0036 §5) and installs the service. A home
  * that is already connected keeps its connection (running it again updates
- * the runner).
+ * the runner). A runner installed before DougBot's names, in
+ * `~/.agentes-runner`, is updated there when it is this server's
+ * (`ours`: connected to it, or a DougBot runner), and its service install
+ * moves it to DougBot's names (`service-move.ts`,
+ * docs/adr/doug-0211-runner-names.md); an agentes.chat runner there is
+ * never touched, and this one goes to `~/.dougbot-runner` beside it.
  *
  * The runtime is a Bun with `Bun.Terminal`, which the agents' screens and
  * terminals need (ADR 0058): the computer's own, else `RUNNER_BUN_VERSION`
- * fetched into `~/.agentes-runner/runtime` and checked against
+ * fetched into `~/.dougbot-runner/runtime` and checked against
  * `RUNNER_BUN_SHA256`. Only when that can't be had (another platform, no
  * unzip, no download) Node.js 22+ or an older Bun, and it says what that
  * runner lacks.
@@ -290,13 +305,13 @@ agy_to() {
  * the address the script names (the server's own machine, say, reaching it at
  * `http://127.0.0.1:3000` while people use a tailnet name). With `--system`,
  * or alone on a Mac (agents working as the person there), `--host-token-file
- * PATH` makes this the server's own computer: the service runs `agentes-runner
+ * PATH` makes this the server's own computer: the service runs `dougbot-runner
  * host` with the server's `HOST_COMPUTER_TOKEN` from that file instead of
  * pairing, with `--no-exec` passed on. A computer already connected (its
  * home has a token) is refused: its service would be replaced.
  *
  * `--enroll-file FILE` (any mode) connects with a code issued for this
- * computer instead (`agentes-runner pair --enroll-file`, ADR 0056 §10),
+ * computer instead (`dougbot-runner pair --enroll-file`, ADR 0056 §10),
  * connected before or not.
  *
  * `--host-token-file` alone on Linux as a user other than root is the
@@ -308,7 +323,7 @@ agy_to() {
  * the Antigravity CLI (Gemini plans) in /usr/local/bin.
  *
  * `--link CODE` (any mode, baked in by `/i/<code>`, so `curl -fsSL <publicUrl>/i/<code> | sh` takes no arguments)
- * connects with a connect link's code instead (`agentes-runner pair --link`): the link's maker lets this computer
+ * connects with a connect link's code instead (`dougbot-runner pair --link`): the link's maker lets this computer
  * join. Run as root on Linux where systemd keeps agents apart (`+BPF_FRAMEWORK`), it installs the runner for the
  * whole computer as `--system` does; anywhere else, for the user who runs it.
  */
@@ -431,11 +446,11 @@ download() {
   fi
 }
 
-# The frame from here on, its runner commands drawing in it (AGENTES_FRAME=1): what the refusals above leave out.
+# The frame from here on, its runner commands drawing in it (DOUGBOT_FRAME=1): what the refusals above leave out.
 start_frame() {
   t_intro "connect this computer"
-  AGENTES_FRAME=1
-  export AGENTES_FRAME
+  DOUGBOT_FRAME=1
+  export DOUGBOT_FRAME
 }
 
 # Downloads the runner to $BUNDLE and writes $LAUNCHER (home $RUNNER_HOME, runtime $RUNTIME).
@@ -452,8 +467,8 @@ get_runner() {
   mv -f "$BUNDLE.download" "$BUNDLE"
   {
     printf '#!/bin/sh\\n'
-    printf 'AGENTES_RUNNER_HOME=%s\\n' "$(quote "$RUNNER_HOME")"
-    printf 'export AGENTES_RUNNER_HOME\\n'
+    printf 'DOUGBOT_RUNNER_HOME=%s\\n' "$(quote "$RUNNER_HOME")"
+    printf 'export DOUGBOT_RUNNER_HOME\\n'
     printf 'exec %s %s "$@"\\n' "$(quote "$RUNTIME")" "$(quote "$BUNDLE")"
   } > "$LAUNCHER.new"
   chmod 755 "$LAUNCHER.new"
@@ -1050,6 +1065,30 @@ install_requirements() {
 # Chrome for Testing, which runners before Google Chrome used: removed once the runner restarted without it.
 forget_testing_chrome() { rm -rf "$BROWSER_DIR"/chrome-* "$BROWSER_DIR"/.chrome-*; }
 
+# Whether the runner in folder $1 (home $2) was installed before DougBot's names by DougBot: connected to this server,
+# or a DougBot runner by its file. Updated there, then its service install moves it to DougBot's names; an agentes.chat
+# runner there is never touched (docs/adr/doug-0211-runner-names.md).
+ours() {
+  [ -f "$1/${LEGACY_NAMES.bundle}" ] || return 1
+  # Connected to this server: its own config, or one of its organizations' homes (the server's own computer, host).
+  for OURS_CONF in "$2/config.json" "$2"/orgs/*/config.json; do
+    if [ -f "$OURS_CONF" ] && grep -qF "\\"server\\": \\"$SERVER\\"" "$OURS_CONF" 2>/dev/null; then return 0; fi
+  done
+  grep -qF 'DougBot runner (' "$1/${LEGACY_NAMES.bundle}" 2>/dev/null
+}
+
+# After a service install: the launcher it renamed, or the home it moved, to DougBot's names (service-move.ts) is
+# where the commands are now. A home's \`orgs\` (desktop apps' homes) stays behind, so the folder itself may remain.
+follow_move() {
+  [ -e "$LAUNCHER" ] && return 0
+  if [ -x "\${LAUNCHER%/*}/${DOUGBOT_NAMES.command}" ]; then
+    LAUNCHER="\${LAUNCHER%/*}/${DOUGBOT_NAMES.command}"
+  elif [ "$RUNNER_HOME" = "$HOME/${LEGACY_NAMES.dir}" ] && [ -x "$HOME/${DOUGBOT_NAMES.dir}/bin/${DOUGBOT_NAMES.command}" ]; then
+    RUNNER_HOME="$HOME/${DOUGBOT_NAMES.dir}"
+    LAUNCHER="$RUNNER_HOME/bin/${DOUGBOT_NAMES.command}"
+  fi
+}
+
 # This server's computer replaces the service a connected runner in $RUNNER_HOME runs as (the root unit,
 # or the launchd agent's label), which would leave that connection's server without this computer.
 not_connected_for_host() {
@@ -1076,13 +1115,25 @@ install_system() {
   systemctl --version 2>/dev/null | grep -q '+BPF_FRAMEWORK' ||
     die "--system needs systemd built with BPF_FRAMEWORK (systemctl --version shows +BPF_FRAMEWORK), as on Debian 13; Ubuntu's isn't, so agents can't work on this computer as users of their own"
   SYSTEM_DIR=${shQuote(SYSTEM_RUNNER_DIR)}
-  BROWSER_DIR=${shQuote(SYSTEM_BROWSER_DIR)}
   RUNNER_HOME=${shQuote(SYSTEM_RUNNER_HOME)}
+  BUNDLE="$SYSTEM_DIR/${DOUGBOT_NAMES.bundle}"
+  LAUNCHER=${shQuote(SYSTEM_LAUNCHER)}
+  # A computer in system mode since before DougBot's names keeps its folders (docs/adr/doug-0211-runner-names.md):
+  # moved to DougBot's names already, or this server's runner under the earlier ones, which its service install moves.
+  LEGACY_DIR=${shQuote(LEGACY_SYSTEM_RUNNER_DIR)}
+  LEGACY_HOME=${shQuote(LEGACY_SYSTEM_RUNNER_HOME)}
+  if [ ! -e "$SYSTEM_DIR" ]; then
+    if [ -f "$LEGACY_DIR/${DOUGBOT_NAMES.bundle}" ]; then
+      SYSTEM_DIR=$LEGACY_DIR RUNNER_HOME=$LEGACY_HOME BUNDLE="$LEGACY_DIR/${DOUGBOT_NAMES.bundle}"
+    elif ours "$LEGACY_DIR" "$LEGACY_HOME"; then
+      SYSTEM_DIR=$LEGACY_DIR RUNNER_HOME=$LEGACY_HOME BUNDLE="$LEGACY_DIR/${LEGACY_NAMES.bundle}"
+      LAUNCHER=${shQuote(LEGACY_SYSTEM_LAUNCHER)}
+    fi
+  fi
+  BROWSER_DIR="$SYSTEM_DIR/browser"
   not_connected_for_host
   start_frame
   system_packages
-  BUNDLE="$SYSTEM_DIR/agentes-runner.mjs"
-  LAUNCHER=${shQuote(SYSTEM_LAUNCHER)}
   mkdir -p "$SYSTEM_DIR/bin" "$RUNNER_HOME" "$(dirname "$LAUNCHER")"
   # Folders someone else made earlier would let them swap what root runs.
   chown 0:0 "$SYSTEM_DIR" "$SYSTEM_DIR/bin" "$RUNNER_HOME"
@@ -1095,6 +1146,8 @@ install_system() {
   set -- service install --system --no-start
   if [ -n "$UID_RANGE" ]; then set -- "$@" --agent-uid-range "$UID_RANGE"; fi
   "$LAUNCHER" "$@" || die "installing the service failed"
+  # A stopped runner under the earlier names took DougBot's there and then: its launcher is DougBot's from here on.
+  follow_move
   if [ -n "$HOST_TOKEN_FILE" ]; then
     # Only root reads the token.
     chmod 600 "$HOST_TOKEN_FILE"
@@ -1107,21 +1160,28 @@ install_system() {
     connect
     if [ "$NO_START" -eq 0 ]; then "$LAUNCHER" service install --system $WHEN_IDLE || die "starting the service failed"; fi
   fi
+  follow_move
   if [ "$NO_START" -eq 0 ]; then forget_testing_chrome; fi
-  finish dougbot-runner
+  finish ${DOUGBOT_NAMES.command}
 }
 
 install_user() {
-  # DougBot's names on Linux (runner/names.ts); the earlier ones where a runner already has them, and on a Mac, whose
-  # desktop app finds a runner there.
+  # DougBot's names (runner/names.ts, docs/adr/doug-0211-runner-names.md). This server's runner installed before them
+  # is updated where it is, under them, and its service install moves it to DougBot's; an agentes.chat runner in
+  # ~/.agentes-runner is never touched (ours).
   NAMES=dougbot
-  if [ "$(uname -s)" != Linux ] || [ -d "$HOME/.agentes-runner" ]; then NAMES=agentes; fi
-  if [ -n "\${AGENTES_RUNNER_HOME:-}" ] && [ -f "$AGENTES_RUNNER_HOME/agentes-runner.mjs" ]; then NAMES=agentes; fi
-  RUNNER_HOME="\${AGENTES_RUNNER_HOME:-$HOME/.$NAMES-runner}"
+  # A home set under the name before DougBot's (AGENTES_RUNNER_HOME) is still read (docs/adr/doug-0210-dougbot-env-names.md).
+  HOME_SET="\${DOUGBOT_RUNNER_HOME:-\${AGENTES_RUNNER_HOME:-}}"
+  RUNNER_HOME="\${HOME_SET:-$HOME/${DOUGBOT_NAMES.dir}}"
+  if [ -n "$HOME_SET" ]; then
+    if [ -f "$HOME_SET/${LEGACY_NAMES.bundle}" ]; then NAMES=agentes; fi
+  elif [ ! -e "$RUNNER_HOME/${DOUGBOT_NAMES.bundle}" ] && ours "$HOME/${LEGACY_NAMES.dir}" "$HOME/${LEGACY_NAMES.dir}"; then
+    RUNNER_HOME="$HOME/${LEGACY_NAMES.dir}" NAMES=agentes
+  fi
   BUNDLE="$RUNNER_HOME/$NAMES-runner.mjs"
   LAUNCHER="$RUNNER_HOME/bin/$NAMES-runner"
   if [ -f "$RUNNER_HOME/config.json" ] && grep -q '"managedBy": *"desktop"' "$RUNNER_HOME/config.json" 2>/dev/null; then
-    die "this computer is connected by the DougBot app, so manage it there (or set AGENTES_RUNNER_HOME to another folder)"
+    die "this computer is connected by the DougBot app, so manage it there (or set DOUGBOT_RUNNER_HOME to another folder)"
   fi
   not_connected_for_host
   start_frame
@@ -1176,7 +1236,8 @@ install_user() {
     if [ "$NO_EXEC" -eq 1 ]; then set -- "$@" --no-exec; fi
     if [ -n "$WHEN_IDLE" ]; then set -- "$@" --when-idle; fi
     "$LAUNCHER" "$@" || die "installing this server's computer failed"
-    finish "\${LAUNCHER%/*}/dougbot-runner"
+    follow_move
+    finish "\${LAUNCHER%/*}/${DOUGBOT_NAMES.command}"
     return 0
   fi
   connect
@@ -1192,9 +1253,11 @@ install_user() {
 
   if [ "$SERVICE" -eq 1 ]; then
     if ! "$LAUNCHER" service install $WHEN_IDLE; then
+      follow_move
       t_warn "Couldn't install the service. Start the runner yourself:"
       t_cmd "\${LAUNCHER%/*}/dougbot-runner start"
     fi
+    follow_move
   else
     t_gap
     t_info "Start the runner (keep it running, for example in tmux):"
@@ -1352,11 +1415,15 @@ export const RUNNER_BUN_WINDOWS_SHA256 = {
  *   irm <publicUrl>/i/<code>/ps | iex
  *
  * The shell installer's steps for one user, in PowerShell 5.1 or 7: the pinned Bun (`RUNNER_BUN_VERSION`, checked
- * against `RUNNER_BUN_WINDOWS_SHA256`) in `%USERPROFILE%\.agentes-runner\runtime`, kept when it is there at that
- * version; the runner bundle from `<publicUrl>/runner/agentes-runner.mjs`; a launcher `bin\agentes-runner.cmd`;
- * `agentes-runner pair --link <code>`, which waits for the link's maker to let this computer join; then a Scheduled
- * Task at sign-in that keeps `agentes-runner start` running hidden (restarted every minute if it stops), or, where
- * a user may not add tasks, a line in the Startup folder. A runner already running from that home is stopped first,
+ * against `RUNNER_BUN_WINDOWS_SHA256`) in `%USERPROFILE%\.dougbot-runner\runtime`, kept when it is there at that
+ * version; the runner bundle from `<publicUrl>/runner/dougbot-runner.mjs`; a launcher `bin\dougbot-runner.cmd`;
+ * `dougbot-runner pair --link <code>`, which waits for the link's maker to let this computer join; then a Scheduled
+ * Task at sign-in that keeps `dougbot-runner start` running hidden (restarted every minute if it stops), or, where
+ * a user may not add tasks, a line in the Startup folder. This server's runner installed before DougBot's names, in
+ * `%USERPROFILE%\.agentes-runner` (connected to this server, or a DougBot runner by its file), is stopped, its folder
+ * renamed `.dougbot-runner`, the agents' checkouts that borrow its cache pointed there, and its task and Startup line
+ * under the earlier name taken off; one that can't move now (a file in use) is updated where it is, under its names.
+ * An agentes.chat runner there is never touched (docs/adr/doug-0211-runner-names.md). A runner already running from that home is stopped first,
  * so the new one takes over. A home the agentes app manages is left alone. Everything runs from the last line, so a
  * download cut short runs nothing, and nothing calls `exit` (under `iex` it would close the window). The text is
  * ASCII only (`psText`).
@@ -1367,7 +1434,7 @@ export function installScriptPowerShell(publicUrl: string, options: { link?: str
   return `# DougBot runner installer for Windows: connects this computer to your organization.
 # Usage, with a link made under Settings > Devices: irm <server>/i/<code>/ps | iex
 
-function Install-AgentesRunner {
+function Install-DougBotRunner {
   $T0 = Get-Date
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
@@ -1375,7 +1442,7 @@ function Install-AgentesRunner {
   $Server = ${server}
   $Link = ${psQuote(options.link ?? "")}
   $BunVersion = ${psQuote(RUNNER_BUN_VERSION)}
-  $Task = ${psQuote(WINDOWS_TASK)}
+  $Name = ${psQuote(DOUGBOT_NAMES.command)}
   $Devices = ${psText("Settings › Devices")}
   $Bar = [char]0x2502
   function Say([string]$Mark, [string]$Text, [string]$Color) { Write-Host "$Mark  $Text" -ForegroundColor $Color }
@@ -1398,7 +1465,65 @@ function Install-AgentesRunner {
     'ARM64' { $Target = 'windows-aarch64'; $Sha = ${psQuote(sha["windows-aarch64"])} }
     default { throw "There's no runner for Windows on $Arch." }
   }
-  $RunnerHome = if ($env:AGENTES_RUNNER_HOME) { $env:AGENTES_RUNNER_HOME } else { Join-Path $env:USERPROFILE '.agentes-runner' }
+  $Legacy = Join-Path $env:USERPROFILE ${psQuote(LEGACY_NAMES.dir)}
+  $Startups = [Environment]::GetFolderPath('Startup')
+  # This server's runner under the earlier names: connected to it, or a DougBot runner by its file. Never the other app's.
+  function Ours([string]$Dir) {
+    $File = Join-Path $Dir ${psQuote(LEGACY_NAMES.bundle)}
+    $Conf = Join-Path $Dir 'config.json'
+    if (-not (Test-Path $File)) { return $false }
+    if ((Test-Path $Conf) -and ((Get-Content -Raw $Conf) -match '"managedBy":\\s*"desktop"')) { return $false }
+    if ((Test-Path $Conf) -and ((Get-Content -Raw $Conf).Contains('"server": "' + $Server + '"'))) { return $true }
+    return [bool](Select-String -Path $File -SimpleMatch -Pattern 'DougBot runner (' -List -Quiet)
+  }
+  $SetHome = if ($env:DOUGBOT_RUNNER_HOME) { $env:DOUGBOT_RUNNER_HOME } else { $env:AGENTES_RUNNER_HOME }
+  if ($SetHome) {
+    $RunnerHome = $SetHome
+    if (Test-Path (Join-Path $RunnerHome ${psQuote(LEGACY_NAMES.bundle)})) { $Name = ${psQuote(LEGACY_NAMES.command)} }
+  } else {
+    $RunnerHome = Join-Path $env:USERPROFILE ${psQuote(DOUGBOT_NAMES.dir)}
+    if (-not (Test-Path $RunnerHome) -and (Ours $Legacy)) {
+      # Its runner stops, its folder takes DougBot's name, and its task under the earlier name goes.
+      $OldTask = Get-ScheduledTask -TaskName ${psQuote(LEGACY_NAMES.windowsTask)} -ErrorAction SilentlyContinue
+      $OldTask = $OldTask | Where-Object { ($_.Actions | ForEach-Object { $_.Arguments }) -join ' ' -like "*$Legacy*" }
+      if ($OldTask) { Stop-ScheduledTask -TaskName ${psQuote(LEGACY_NAMES.windowsTask)} -ErrorAction SilentlyContinue }
+      $OldLock = Join-Path $Legacy 'runner.lock'
+      if (Test-Path $OldLock) {
+        # Only its own Bun: a lock left by a runner that died may name a process that has nothing to do with it.
+        try {
+          $Held = Get-Process -Id ((Get-Content -Raw $OldLock | ConvertFrom-Json).pid) -ErrorAction Stop
+          if ($Held.ProcessName -eq 'bun') { Stop-Process -Id $Held.Id -Force -ErrorAction SilentlyContinue }
+        } catch { }
+        Start-Sleep -Seconds 2
+      }
+      try {
+        Move-Item -LiteralPath $Legacy -Destination $RunnerHome -ErrorAction Stop
+        if ($OldTask) { Unregister-ScheduledTask -TaskName ${psQuote(LEGACY_NAMES.windowsTask)} -Confirm:$false -ErrorAction SilentlyContinue }
+        $OldStartup = Join-Path $Startups ${psQuote(`${LEGACY_NAMES.command}.cmd`)}
+        if ((Test-Path $OldStartup) -and (Get-Content -Raw $OldStartup).Contains($Legacy)) { Remove-Item -Force $OldStartup }
+        foreach ($Old in @(${psQuote(LEGACY_NAMES.bundle)}, ${psQuote(`bin\\${LEGACY_NAMES.command}.cmd`)}, ${psQuote(`bin\\${LEGACY_NAMES.command}-start.ps1`)})) {
+          Remove-Item -Force (Join-Path $RunnerHome $Old) -ErrorAction SilentlyContinue
+        }
+        # Agents' checkouts borrow the objects of the cache in the home by its path: they follow it.
+        $Conf = Get-Content -Raw (Join-Path $RunnerHome 'config.json') -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
+        $Roots = @($Conf.workspace) + @($Conf.access.folders | ForEach-Object { $_.path }) | Where-Object { $_ -and (Test-Path $_) }
+        foreach ($Root in $Roots) {
+          Get-ChildItem -LiteralPath $Root -Recurse -Depth 6 -File -Filter 'alternates' -ErrorAction SilentlyContinue |
+            Where-Object { $_.DirectoryName -like '*objects\\info' } | ForEach-Object {
+              $Text = [IO.File]::ReadAllText($_.FullName)
+              $Next = $Text.Replace($Legacy + '\\', $RunnerHome + '\\').Replace($Legacy.Replace('\\', '/') + '/', $RunnerHome.Replace('\\', '/') + '/')
+              if ($Next -ne $Text) { [IO.File]::WriteAllText($_.FullName, $Next) }
+            }
+        }
+        Step "Moved $Legacy to $RunnerHome"
+      } catch {
+        # A file in use: it stays where it is, under its names, updated there (its task starts it again below).
+        $RunnerHome = $Legacy
+        $Name = ${psQuote(LEGACY_NAMES.command)}
+      }
+    }
+  }
+  $Task = $Name
   $Config = Join-Path $RunnerHome 'config.json'
   if ((Test-Path $Config) -and ((Get-Content -Raw $Config) -match '"managedBy":\\s*"desktop"')) {
     throw 'This computer is connected by the DougBot app, so manage it there.'
@@ -1414,7 +1539,7 @@ function Install-AgentesRunner {
   $Bun = Join-Path $Runtime 'bun.exe'
   $Have = try { (& $Bun --version) } catch { '' }
   if ($Have -ne $BunVersion) {
-    $Work = Join-Path ([IO.Path]::GetTempPath()) ('agentes-' + [guid]::NewGuid())
+    $Work = Join-Path ([IO.Path]::GetTempPath()) ('dougbot-' + [guid]::NewGuid())
     New-Item -ItemType Directory -Path $Work | Out-Null
     try {
       Info "Downloading Bun $BunVersion"
@@ -1431,25 +1556,25 @@ function Install-AgentesRunner {
   }
   Step "Bun $BunVersion (SHA-256 checked)"
 
-  $Bundle = Join-Path $RunnerHome 'agentes-runner.mjs'
+  $Bundle = Join-Path $RunnerHome "$Name.mjs"
   Info "Downloading the runner from $Server"
-  Invoke-WebRequest -UseBasicParsing -Uri "$Server/runner/agentes-runner.mjs" -OutFile "$Bundle.download"
+  Invoke-WebRequest -UseBasicParsing -Uri "$Server/runner/$Name.mjs" -OutFile "$Bundle.download"
   Move-Item -Force "$Bundle.download" $Bundle
-  $Launcher = Join-Path $Bin 'agentes-runner.cmd'
+  $Launcher = Join-Path $Bin "$Name.cmd"
   # The launcher names nothing by its path: the runner's folder is the one above its own (%~dp0), so it is plain ASCII
   # for any user name and any code page.
-  Save $Launcher @('@echo off', 'for %%I in ("%~dp0..") do set "AGENTES_RUNNER_HOME=%%~fI"', '"%~dp0..\\runtime\\bun.exe" "%~dp0..\\agentes-runner.mjs" %*') $false
-  # The command under DougBot's name, beside the one every installed computer already has.
-  Copy-Item -Force $Launcher (Join-Path $Bin 'dougbot-runner.cmd')
+  Save $Launcher @('@echo off', 'for %%I in ("%~dp0..") do set "DOUGBOT_RUNNER_HOME=%%~fI"', ('"%~dp0..\\runtime\\bun.exe" "%~dp0..\\' + $Name + '.mjs" %*')) $false
+  # The command under DougBot's name, beside the one a computer installed under the earlier names has.
+  if ($Name -ne ${psQuote(DOUGBOT_NAMES.command)}) { Copy-Item -Force $Launcher (Join-Path $Bin ${psQuote(`${DOUGBOT_NAMES.command}.cmd`)}) }
   Step "The runner, from $Server"
   Gap
 
   # Waits until the link's maker lets this computer join (or says no). It draws in this frame.
-  $env:AGENTES_RUNNER_HOME = $RunnerHome
-  $env:AGENTES_FRAME = '1'
+  $env:DOUGBOT_RUNNER_HOME = $RunnerHome
+  $env:DOUGBOT_FRAME = '1'
   & $Bun $Bundle pair --server $Server --link $Link
   $Paired = $LASTEXITCODE
-  Remove-Item Env:AGENTES_FRAME -ErrorAction SilentlyContinue
+  Remove-Item Env:DOUGBOT_FRAME -ErrorAction SilentlyContinue
   if ($Paired -eq 130) { return }
   if ($Paired -ne 0) { throw 'Connecting this computer failed.' }
 
@@ -1458,8 +1583,8 @@ function Install-AgentesRunner {
   if (Test-Path $Lock) {
     try { Stop-Process -Id ((Get-Content -Raw $Lock | ConvertFrom-Json).pid) -Force -ErrorAction SilentlyContinue } catch { }
   }
-  $Start = Join-Path $Bin 'agentes-runner-start.ps1'
-  Save $Start @("\`$env:AGENTES_RUNNER_HOME = $(Q $RunnerHome)", "& $(Q $Bun) $(Q $Bundle) start") $true
+  $Start = Join-Path $Bin "$Name-start.ps1"
+  Save $Start @("\`$env:DOUGBOT_RUNNER_HOME = $(Q $RunnerHome)", "& $(Q $Bun) $(Q $Bundle) start") $true
   $Run = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Start + '"'
   try {
     # The signed-in account as Windows itself names it: on a workgroup computer USERDOMAIN can hold the workgroup's
@@ -1476,7 +1601,7 @@ function Install-AgentesRunner {
     Step "Runs in the background from sign-in (Task Scheduler: $Task)"
   } catch {
     # Some computers don't let a user add tasks: the Startup folder starts it at sign-in instead.
-    $Startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'agentes-runner.cmd'
+    $Startup = Join-Path $Startups "$Name.cmd"
     # The path to the script may have the user's name in it: this .cmd reads its next lines as UTF-8.
     Save $Startup @('@echo off', 'chcp 65001 >nul', "start """" /min powershell.exe $Run") $false
     Start-Process powershell.exe -WindowStyle Hidden -ArgumentList $Run
@@ -1491,6 +1616,6 @@ function Install-AgentesRunner {
   Write-Host "$([char]0x2514)  Done in $Took" -ForegroundColor Green
 }
 
-try { Install-AgentesRunner } catch { Write-Host "$([char]0x25A0)  $($_.Exception.Message)" -ForegroundColor Red }
+try { Install-DougBotRunner } catch { Write-Host "$([char]0x25A0)  $($_.Exception.Message)" -ForegroundColor Red }
 `;
 }

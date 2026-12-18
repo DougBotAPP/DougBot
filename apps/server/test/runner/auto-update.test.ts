@@ -15,7 +15,7 @@ import { removeDirs, tempDir } from "./helpers";
 const dirs: string[] = [];
 afterEach(() => removeDirs(dirs));
 
-const SERVICE = { AGENTES_RUNNER_SERVICE: "systemd" };
+const SERVICE = { DOUGBOT_RUNNER_SERVICE: "systemd" };
 const OLD = "#!/usr/bin/env node\n// agentes-runner 1\n";
 const NEW = "#!/usr/bin/env node\n// agentes-runner 2\n";
 

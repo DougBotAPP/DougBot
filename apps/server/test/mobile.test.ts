@@ -16,7 +16,7 @@ import {
 } from "./harness";
 
 /**
- * The phone app (ADR 0035): no `Origin`, `X-Agentes-Client: mobile`, the
+ * The phone app (ADR 0035): no `Origin`, `X-DougBot-Client: mobile`, the
  * session cookie in a `Cookie` header; push devices; account deletion; Sign
  * in with Apple.
  */
@@ -28,7 +28,9 @@ afterEach(async () => {
   await current?.close();
 });
 
-const MOBILE = { "x-agentes-client": "mobile" };
+const MOBILE = { "x-dougbot-client": "mobile" };
+/** The header under its older name, which phone builds in people's hands send (docs/adr/doug-0209-dougbot-wire-names.md). */
+const LEGACY_MOBILE = { "x-agentes-client": "mobile" };
 /** The account's password, which the app sends to prove it's them (`DELETE /account`). */
 /** An iPhone's APNs device token (ADR 0178). */
 const TOKEN = "0a1b2c3d".repeat(8);
@@ -72,8 +74,24 @@ describe("app sessions: CSRF without an Origin", () => {
     // A foreign Origin is refused even with the app header.
     expect((await create({ json: { name: "X" }, origin: "https://evil.example", headers: MOBILE })).status).toBe(403);
     expect((await create({ json: { name: "X" }, origin: null })).status).toBe(403);
-    const webHeader = await create({ json: { name: "X" }, origin: null, headers: { "x-agentes-client": "web" } });
+    const webHeader = await create({ json: { name: "X" }, origin: null, headers: { "x-dougbot-client": "web" } });
     expect(webHeader.status).toBe(403);
+    expect((await create({ json: { name: "X" }, origin: null, headers: { "x-agentes-client": "web" } })).status).toBe(
+      403,
+    );
+    // A phone build from before doug-0209 sends only the older name, and still gets through.
+    const onboarding = `/api/app/organizations/${organization.id}/onboarding`;
+    const older = await owner(onboarding, {
+      method: "PATCH",
+      json: { finished: true },
+      origin: null,
+      headers: LEGACY_MOBILE,
+    });
+    expect(older.ok).toBe(true);
+    expect((await owner(onboarding, { method: "PATCH", json: { finished: true }, origin: null })).status).toBe(403);
+    expect((await create({ json: { name: "X" }, origin: "https://evil.example", headers: LEGACY_MOBILE })).status).toBe(
+      403,
+    );
 
     const app = await fromApp(owner, "/api/app/organizations", { json: { name: "Phone" } });
     expect(app.status).toBe(201);
@@ -121,7 +139,7 @@ describe("app sessions: CSRF without an Origin", () => {
       headers: {
         origin: "https://evil.example",
         "access-control-request-method": "POST",
-        "access-control-request-headers": "x-agentes-client, content-type",
+        "access-control-request-headers": "x-dougbot-client, x-agentes-client, content-type",
       },
     });
     expect(res.headers.get("access-control-allow-origin")).toBeNull();
@@ -142,6 +160,7 @@ describe("app sessions: CSRF without an Origin", () => {
     };
     expect(await upgrade({ origin: ORIGIN, cookie: owner.cookie() })).toBe("upgraded");
     expect(await upgrade({ ...MOBILE, cookie: owner.cookie() })).toBe("upgraded");
+    expect(await upgrade({ ...LEGACY_MOBILE, cookie: owner.cookie() })).toBe("upgraded");
     expect(await upgrade({ cookie: owner.cookie() })).toBe(403);
     expect(await upgrade({ origin: "https://evil.example", ...MOBILE, cookie: owner.cookie() })).toBe(403);
     expect(await upgrade({ ...MOBILE })).toBe(401);

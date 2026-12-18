@@ -1,11 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
-import { ConfigError, envVars, loadConfig, mcpCallerIdentity, redactConfig, testConfig } from "./index";
+import {
+  ConfigError,
+  envValue,
+  envVars,
+  LEGACY_ENV_NAMES,
+  loadConfig,
+  mcpCallerIdentity,
+  redactConfig,
+  testConfig,
+} from "./index";
 import { parseFirebaseServiceAccount, parsePemKey } from "./pem";
 
 const valid = {
   DATABASE_URL: "postgres://u:p@localhost:5432/db",
-  AGENTES_SECRET: "x".repeat(48),
+  DOUGBOT_SECRET: "x".repeat(48),
 };
 
 /** A VAPID pair as the env takes it: the uncompressed public point and the private `d`, base64url. */
@@ -130,19 +139,34 @@ describe("loadConfig", () => {
     }
   });
 
-  test("the master secret under DougBot's name, or an older install's AGENTES_SECRET: one value", () => {
+  test("the master secret under DougBot's name, or an older install's AGENTES_SECRET (doug-0210)", () => {
     const secret = "d".repeat(48);
-    const { AGENTES_SECRET: _, ...bare } = valid;
-    expect(loadConfig({ ...bare, DOUGBOT_SECRET: secret }).AGENTES_SECRET).toBe(secret);
+    const { DOUGBOT_SECRET: _, ...bare } = valid;
+    expect(loadConfig({ ...bare, DOUGBOT_SECRET: secret }).DOUGBOT_SECRET).toBe(secret);
+    // A .env written before the DougBot name, with only AGENTES_SECRET: it still loads, with that secret.
     expect(loadConfig({ ...bare, AGENTES_SECRET: secret }).DOUGBOT_SECRET).toBe(secret);
-    expect(loadConfig({ ...bare, AGENTES_SECRET: secret, DOUGBOT_SECRET: secret }).AGENTES_SECRET).toBe(secret);
-    expect(() => loadConfig({ ...bare, AGENTES_SECRET: secret, DOUGBOT_SECRET: "e".repeat(48) })).toThrow(
-      /different values/,
-    );
+    // Both set: DougBot's wins.
+    expect(loadConfig({ ...bare, AGENTES_SECRET: "e".repeat(48), DOUGBOT_SECRET: secret }).DOUGBOT_SECRET).toBe(secret);
+    // Empty is unset, under either name.
+    expect(loadConfig({ ...bare, DOUGBOT_SECRET: "", AGENTES_SECRET: secret }).DOUGBOT_SECRET).toBe(secret);
+    expect(() => loadConfig({ ...bare, AGENTES_SECRET: "" })).toThrow(/DOUGBOT_SECRET is required/);
+    // The older name is no setting of its own: the loaded config has only DougBot's.
+    expect(Object.keys(loadConfig({ ...bare, AGENTES_SECRET: secret }))).not.toContain("AGENTES_SECRET");
+    expect(LEGACY_ENV_NAMES).toEqual({ DOUGBOT_SECRET: "AGENTES_SECRET" });
+  });
+
+  test("envValue: DougBot's name, else the older one, empty as unset", () => {
+    expect(envValue({ DOUGBOT_SECRET: "a" }, "DOUGBOT_SECRET")).toBe("a");
+    expect(envValue({ AGENTES_SECRET: "b" }, "DOUGBOT_SECRET")).toBe("b");
+    expect(envValue({ DOUGBOT_SECRET: "a", AGENTES_SECRET: "b" }, "DOUGBOT_SECRET")).toBe("a");
+    expect(envValue({ PORT: "" }, "PORT")).toBeUndefined();
+    // A variable with no older name reads only its own.
+    expect(envValue({ AGENTES_PORT: "1" }, "PORT")).toBeUndefined();
   });
 
   test("rejects a short secret and a non-postgres URL", () => {
-    expect(() => loadConfig({ ...valid, AGENTES_SECRET: "short" })).toThrow(/AGENTES_SECRET/);
+    expect(() => loadConfig({ ...valid, DOUGBOT_SECRET: "short" })).toThrow(/DOUGBOT_SECRET/);
+    expect(() => loadConfig({ DATABASE_URL: valid.DATABASE_URL, AGENTES_SECRET: "short" })).toThrow(/DOUGBOT_SECRET/);
     expect(() => loadConfig({ ...valid, DATABASE_URL: "mysql://x" })).toThrow(/DATABASE_URL/);
   });
 
@@ -388,7 +412,7 @@ describe("redactConfig", () => {
       loadConfig({ ...valid, GITHUB_CLIENT_SECRET: "gh", SMTP_URL: "smtps://u:p@smtp.example.com" }),
     );
     expect(redacted.DATABASE_URL).toBe("********");
-    expect(redacted.AGENTES_SECRET).toBe("********");
+    expect(redacted.DOUGBOT_SECRET).toBe("********");
     expect(redacted.GITHUB_CLIENT_SECRET).toBe("********");
     expect(redacted.SMTP_URL).toBe("********");
     expect(redacted.PORT).toBe(3000);

@@ -228,16 +228,16 @@ test("our bridge in the agent's .cursor/mcp.json: the run and the token only as 
   expect(config.mcpServers[CODEX_MCP_SERVER]).toEqual({
     type: "stdio",
     command: "/usr/bin/bun",
-    args: ["/r/runner.js", "mcp", "--run", envRef("AGENTES_MCP_RUN")],
+    args: ["/r/runner.js", "mcp", "--run", envRef("DOUGBOT_MCP_RUN")],
     env: {
-      AGENTES_MCP_TOKEN: envRef("AGENTES_MCP_TOKEN"),
-      AGENTES_MCP_SOCKET: envRef("AGENTES_MCP_SOCKET"),
-      AGENTES_RUNNER_HOME: envRef("AGENTES_RUNNER_HOME"),
+      DOUGBOT_MCP_TOKEN: envRef("DOUGBOT_MCP_TOKEN"),
+      DOUGBOT_MCP_SOCKET: envRef("DOUGBOT_MCP_SOCKET"),
+      DOUGBOT_RUNNER_HOME: envRef("DOUGBOT_RUNNER_HOME"),
     },
   });
   expect(cursorMcpEntry({ url: "https://x.test/mcp" })).toEqual({
     url: "https://x.test/mcp",
-    headers: { Authorization: `Bearer ${envRef("AGENTES_MCP_TOKEN")}` },
+    headers: { Authorization: `Bearer ${envRef("DOUGBOT_MCP_TOKEN")}` },
   });
 });
 
@@ -372,7 +372,7 @@ test.skipIf(!posix)(
     expect(first).toMatchObject({ run: RUN, token: "tok_run" });
     const folder = await agentWorkspace(ctx.workspaceReal, AGENT);
     const mcp = JSON.parse(readFileSync(path.join(folder, ".cursor", "mcp.json"), "utf8"));
-    expect(mcp.mcpServers[CODEX_MCP_SERVER].args).toContain(envRef("AGENTES_MCP_RUN"));
+    expect(mcp.mcpServers[CODEX_MCP_SERVER].args).toContain(envRef("DOUGBOT_MCP_RUN"));
     expect(JSON.parse(readFileSync(cursorChatsFile(home), "utf8"))).toEqual({ [SESSION]: CHAT });
 
     await handleRequest(ctx, turn({ runId: RUN.replace(/1$/, "2"), prompt: "and now?" }), scope as never);

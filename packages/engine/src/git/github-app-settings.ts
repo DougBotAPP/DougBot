@@ -22,7 +22,7 @@ const { instanceSecrets } = schema;
  * slug and page), read again a minute after the last read, so a server that didn't make it sees it too.
  */
 
-/** `invalid`: a saved app that doesn't open on this server (another `AGENTES_SECRET`). */
+/** `invalid`: a saved app that doesn't open on this server (another `DOUGBOT_SECRET`). */
 export interface GitHubAppSetupView {
   source: "env" | "settings" | null;
   slug: string | null;
@@ -309,7 +309,7 @@ const manifestMac = (secret: string, body: string) =>
     .digest();
 
 /**
- * The manifest flow's `state`: who started it and where they land, signed (HMAC of `AGENTES_SECRET`), one hour. The
+ * The manifest flow's `state`: who started it and where they land, signed (HMAC of `DOUGBOT_SECRET`), one hour. The
  * callback needs the same person's session: a leaked state with someone else's code can't plant their app here.
  */
 export function issueManifestState(secret: string, claims: { userId: string; returnTo: string }, now = Date.now()) {

@@ -34,7 +34,7 @@ export interface SpeechKeyView {
   provider: SpeechKeyProviderId | null;
   /** The key's last 4 characters, or the server's address. The key itself never leaves the server. */
   hint: string | null;
-  /** `invalid`: a saved key that doesn't open on this server (another `AGENTES_SECRET`). */
+  /** `invalid`: a saved key that doesn't open on this server (another `DOUGBOT_SECRET`). */
   state: "off" | "ok" | "invalid";
   /** Engines set in this server's environment; they stay behind the saved one. */
   envProviders: SpeechKeyProviderId[];

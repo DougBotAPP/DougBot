@@ -43,9 +43,13 @@ $data = Join-Path $env:APPDATA "app.dougbot.desktop"
 New-Item -ItemType Directory -Force $data | Out-Null
 Set-Content (Join-Path $data "bridge-sentinel.txt") "keep"
 Set-Content (Join-Path $data "servers.json") '{"current":"https://dougbot.app","servers":["https://dougbot.app"]}'
-$agentes = Join-Path $HOME ".agentes"
-New-Item -ItemType Directory -Force $agentes | Out-Null
-Set-Content (Join-Path $agentes "bridge-sentinel.txt") "keep"
+# The server's folder: DougBot's own, and the one it shared before (docs/adr/doug-0206-own-folders.md).
+$serverData = Join-Path $HOME ".dougbot"
+$legacyData = Join-Path $HOME ".agentes"
+foreach ($folder in @($serverData, $legacyData)) {
+  New-Item -ItemType Directory -Force $folder | Out-Null
+  Set-Content (Join-Path $folder "bridge-sentinel.txt") "keep"
+}
 $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 # A fresh account has no Run key yet.
 if (-not (Test-Path $run)) { New-Item -Path $run -Force | Out-Null }
@@ -60,6 +64,7 @@ function SchemeCommand($scheme) {
   if (Test-Path $k) { return (Get-ItemProperty $k).'(default)' } else { return $null }
 }
 Write-Host "dougbot:// before the update: $(SchemeCommand 'dougbot')"
+Write-Host "agenteschat:// before the update: $(SchemeCommand 'agenteschat')"
 
 # The update.
 $start = Get-Date
@@ -77,7 +82,7 @@ $entries = @(Entries)
 if ($entries.Count -ne 1) { Fail "expected one DougBot entry in Apps, found $($entries.Count)" }
 if ((Get-ItemProperty $entries[0].PSPath).UninstallString -notlike "*$newDir*") { Fail "the one entry is not the new app's" }
 if ((Get-ItemProperty $run).DougBot -ne "`"$newExe`" --autostart") { Fail "the login entry is $((Get-ItemProperty $run).DougBot)" }
-foreach ($file in @((Join-Path $data "bridge-sentinel.txt"), (Join-Path $agentes "bridge-sentinel.txt"), (Join-Path $data "servers.json"))) {
+foreach ($file in @((Join-Path $data "bridge-sentinel.txt"), (Join-Path $serverData "bridge-sentinel.txt"), (Join-Path $legacyData "bridge-sentinel.txt"), (Join-Path $data "servers.json"))) {
   if (-not (Test-Path $file)) { Fail "the person's data is gone: $file" }
 }
 $lnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\DougBot.lnk"
@@ -95,13 +100,16 @@ if ($running.Count -eq 0) { Fail "the new app ended within 20 s" }
 Write-Host "ok: the new app runs from $newExe, the old install ($oldDirNow) is gone"
 
 # The app's links open the new app: a connector's sign-in comes back from the browser through `dougbot://` (the
-# installer and the app both write the keys; electron-builder's NSIS never did, so the browser had nothing to open).
-foreach ($scheme in @("dougbot", "agenteschat")) {
-  $command = SchemeCommand $scheme
-  Write-Host "${scheme}:// after the update: $command"
-  if ($command -ne "`"$newExe`" `"%1`"") { Fail "${scheme}:// opens $command, not the new app" }
-  if ($null -eq (Get-ItemProperty "HKCU:\Software\Classes\$scheme").'URL Protocol') { Fail "${scheme} has no URL Protocol value" }
-}
+# installer and the app both write the key; electron-builder's NSIS never did, so the browser had nothing to open).
+$command = SchemeCommand "dougbot"
+Write-Host "dougbot:// after the update: $command"
+if ($command -ne "`"$newExe`" `"%1`"") { Fail "dougbot:// opens $command, not the new app" }
+if ($null -eq (Get-ItemProperty "HKCU:\Software\Classes\dougbot").'URL Protocol') { Fail "dougbot has no URL Protocol value" }
+# agentes.chat's scheme is that app's own (docs/adr/doug-0207-dougbot-link-scheme.md): the key the Tauri app left for
+# its exe is gone, and nothing of DougBot's opens it.
+$legacy = SchemeCommand "agenteschat"
+Write-Host "agenteschat:// after the update: $legacy"
+if ($legacy -and ($legacy -like "*$oldExe*" -or $legacy -like "*$newExe*")) { Fail "agenteschat:// still opens DougBot: $legacy" }
 # And the system really opens it with one: the app closed, a link starts it.
 Get-Process | Where-Object { $_.Path -like "$newDir*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep 3
@@ -113,15 +121,20 @@ Write-Host "ok: a dougbot:// link opens $newExe"
 Get-Process | Where-Object { $_.Path -like "$newDir*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 if ($ElectronSetup) {
   Start-Sleep 3
+  # agentes.chat's own claim on its scheme: the upgrade, and the app's start after it, leave it as it is.
+  $foreign = "`"C:\Program Files\agentes.chat\agentes.chat.exe`" `"%1`""
+  New-Item -Path "HKCU:\Software\Classes\agenteschat\shell\open\command" -Force | Out-Null
+  Set-ItemProperty "HKCU:\Software\Classes\agenteschat\shell\open\command" -Name "(default)" -Value $foreign
   $upgrade = Start-Process $ElectronSetup -ArgumentList "/S --updated" -PassThru
   if (-not $upgrade.WaitForExit(240000) -or $upgrade.ExitCode -ne 0) { Fail "Electron upgrade failed" }
   $installed = (Get-Item $newExe).VersionInfo.ProductVersion
   if ($installed -notin @($env:VERSION, "${env:VERSION}.0")) { Fail "installed Electron $installed, expected $env:VERSION" }
-  foreach ($folder in @($data, $agentes)) {
+  foreach ($folder in @($data, $serverData, $legacyData)) {
     if ((Get-Content (Join-Path $folder "bridge-sentinel.txt")) -ne "keep") { Fail "the Electron upgrade lost data" }
   }
   Start-Process $newExe
   Start-Sleep 20
   if (-not (Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $newExe })) { Fail "upgraded app did not stay open" }
-  Write-Host "ok: Electron $env:VERSION opened after the signed handoff, data intact"
+  if ((SchemeCommand "agenteschat") -ne $foreign) { Fail "agenteschat:// was taken from agentes.chat: $(SchemeCommand 'agenteschat')" }
+  Write-Host "ok: Electron $env:VERSION opened after the signed handoff, data intact, agentes.chat's link left to it"
 }

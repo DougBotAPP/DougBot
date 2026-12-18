@@ -23,6 +23,7 @@ import {
 } from "@dougbot/client/boot";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { installTitleTips, SKELETON_DELAY_MS, setClientProductName, trackInput, watchSight } from "@dougbot/ui/boot";
+import { onDesktopEvent } from "@dougbot/ui/desktop-events";
 import { AppProviders, type AppServices } from "./app/providers";
 import { createQueryClient } from "./app/query-client";
 import { backToSignIn } from "./app/unauthorized";
@@ -401,7 +402,7 @@ window.addEventListener("vite:preloadError", (event) => {
   void handlePreloadError(event, { reload: () => reloadForNewVersion() });
 });
 // Local server restarted and is answering again (desktop cover.ts): refetch active queries so open views recover.
-window.addEventListener("agentes:server-recovered", () => {
+onDesktopEvent(window, "server-recovered", () => {
   void queryClient.refetchQueries({ type: "active" });
 });
 

@@ -6,11 +6,25 @@
  * caught by anyone else can't be used.
  */
 
-/** Stored as the state's `returnTo` when the phone app started the authorization. */
-export const APP_OAUTH_RETURN = "app:connectors";
+/**
+ * Stored as the state's `returnTo` when the phone app started the authorization and waits on `APP_OAUTH_REDIRECT`.
+ * A phone sends it only to a server whose `GET /api/instance` says `appScheme: "dougbot"`
+ * (docs/adr/doug-0207-dougbot-link-scheme.md).
+ */
+export const APP_OAUTH_RETURN = "app:dougbot";
 
 /** The phone app's deep link (its scheme in apps/mobile/app.config.ts) that receives `state` and `code`. */
-export const APP_OAUTH_REDIRECT = "agenteschat://connectors/oauth";
+export const APP_OAUTH_REDIRECT = "dougbot://connectors/oauth";
+
+/**
+ * The marker phone builds from before doug-0207 send, and new builds send to a server that predates it. Such a build
+ * waits for `LEGACY_APP_OAUTH_REDIRECT` (on iOS its sign-in sheet catches only that scheme), so a state that carries
+ * this marker goes back there.
+ */
+export const LEGACY_APP_OAUTH_RETURN = "app:connectors";
+
+/** agentes.chat's scheme, which the phone app still registers for the builds and servers above (doug-0207). */
+export const LEGACY_APP_OAUTH_REDIRECT = "agenteschat://connectors/oauth";
 
 /**
  * The start of the state's `returnTo` when the desktop app's window started the authorization (ADR 0036): the
@@ -19,10 +33,9 @@ export const APP_OAUTH_REDIRECT = "agenteschat://connectors/oauth";
 export const DESKTOP_OAUTH_RETURN = "desktop:";
 
 /**
- * The desktop app's deep link (its scheme in apps/desktop tauri.conf.json, read by deep_link.rs) that receives
- * `org`, `state` and `code`: the app opens them in its window, which finishes with the window's session.
+ * The desktop app's deep link (its scheme in apps/desktop/electron-builder.yml, read by electron/main/deep-link.ts)
+ * that receives `org`, `state` and `code`: the app opens them in its window, which finishes with the window's session.
  */
-// DougBot: only the desktop app reads this link, so it carries the app's own scheme (it answers to both).
 export const DESKTOP_OAUTH_REDIRECT = "dougbot://desktop/connectors/oauth";
 
 const sitePath = (input: string | undefined): input is string =>
@@ -30,7 +43,7 @@ const sitePath = (input: string | undefined): input is string =>
 
 /** A safe `returnTo`: an app's marker, or a path on our site (never another host); "/" otherwise. */
 export function oauthReturnTo(input: string | undefined): string {
-  if (input === APP_OAUTH_RETURN) return APP_OAUTH_RETURN;
+  if (input === APP_OAUTH_RETURN || input === LEGACY_APP_OAUTH_RETURN) return input;
   if (input?.startsWith(DESKTOP_OAUTH_RETURN)) {
     const path = input.slice(DESKTOP_OAUTH_RETURN.length);
     return DESKTOP_OAUTH_RETURN + (sitePath(path) ? path : "/");
@@ -63,8 +76,8 @@ export function pasteReturnTo(input: string | undefined): string {
   return PASTE_OAUTH_RETURN + path;
 }
 
-/** The authorization was started by the phone app. */
-export const isAppReturn = (returnTo: string) => returnTo === APP_OAUTH_RETURN;
+/** The authorization was started by the phone app (either marker). */
+export const isAppReturn = (returnTo: string) => returnTo === APP_OAUTH_RETURN || returnTo === LEGACY_APP_OAUTH_RETURN;
 
 /** The authorization was started by the desktop app's window. */
 export const isDesktopReturn = (returnTo: string) => returnTo.startsWith(DESKTOP_OAUTH_RETURN);
@@ -73,11 +86,16 @@ export const isDesktopReturn = (returnTo: string) => returnTo.startsWith(DESKTOP
 export const desktopReturnPath = (returnTo: string) => returnTo.slice(DESKTOP_OAUTH_RETURN.length) || "/";
 
 /**
- * The app's deep link with what the provider sent back (or why it refused). GitHub's return from installing the
- * GitHub App adds its `installation_id` (the app finishes with `…/github-app/complete`).
+ * The phone app's deep link for the marker it started with (`returnTo`), with what the provider sent back (or why it
+ * refused). GitHub's return from installing the GitHub App adds its `installation_id` (the app finishes with
+ * `…/github-app/complete`).
  */
-export function appOAuthRedirect(input: { state?: string; code?: string; error?: string; installationId?: number }) {
-  const url = new URL(withParams(APP_OAUTH_REDIRECT, input));
+export function appOAuthRedirect(
+  returnTo: string,
+  input: { state?: string; code?: string; error?: string; installationId?: number },
+) {
+  const link = returnTo === LEGACY_APP_OAUTH_RETURN ? LEGACY_APP_OAUTH_REDIRECT : APP_OAUTH_REDIRECT;
+  const url = new URL(withParams(link, input));
   if (input.installationId) url.searchParams.set("installation_id", String(input.installationId));
   return url.toString();
 }
@@ -90,7 +108,7 @@ export function desktopOAuthRedirect(input: { org: string; state?: string; code?
 /**
  * A mailbox's return from Composio (mail accounts.ts) rides the same link. The callback has read the account
  * already, so the link only says how it went: `state=mail` and `code=connected|failed`, in the fields the apps
- * pass on (deep_link.rs). apps/web DesktopConnectorPage.tsx reads it.
+ * pass on (electron/main/deep-link.ts). apps/web DesktopConnectorPage.tsx reads it.
  */
 export const DESKTOP_MAIL_STATE = "mail";
 

@@ -61,6 +61,10 @@ test("push a file: PUT with the machine token, name, sha256 and type", async () 
   expect(call.headers).toEqual({
     authorization: "Bearer agm_secret",
     "content-type": "application/pdf",
+    // DougBot's names, and the older ones a server not yet updated reads (doug-0209).
+    "x-dougbot-file-name": encodeURIComponent("relatório final.pdf"),
+    "x-dougbot-sha256": sha(content),
+    "x-dougbot-upload-id": "u1",
     "x-agentes-file-name": encodeURIComponent("relatório final.pdf"),
     "x-agentes-sha256": sha(content),
     "x-agentes-upload-id": "u1",
@@ -92,7 +96,7 @@ test("push a folder: zipped as <folder>.zip, symlinks left out", async () => {
   expect(receipt.contentType).toBe("application/zip");
   expect(receipt.sha256).toBe(sha(call.body));
   expect(receipt.size).toBe(call.body.byteLength);
-  expect(call.headers["x-agentes-file-name"]).toBe("site.zip");
+  expect(call.headers["x-dougbot-file-name"]).toBe("site.zip");
   const entries = readZip(call.body, { maxFiles: 10, maxBytes: 1_000_000 });
   expect(entries.map((e) => e.path).sort()).toEqual(["site/assets/app.js", "site/index.html"]);
 });

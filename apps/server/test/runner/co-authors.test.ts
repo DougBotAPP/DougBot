@@ -80,12 +80,12 @@ describe("the lines a request carries", () => {
     expect(coAuthorEnv([], "/h", {})).toEqual({});
     expect(coAuthorEnv([NICK, ANA], "/runner home/git-hooks", {})).toEqual({
       GIT_CONFIG_PARAMETERS: "'core.hooksPath=/runner home/git-hooks'",
-      AGENTES_CO_AUTHORS: `${NICK}\n${ANA}`,
+      DOUGBOT_CO_AUTHORS: `${NICK}\n${ANA}`,
     });
     expect(coAuthorEnv([NICK], "/it's", { GIT_CONFIG_PARAMETERS: "'a.b=1'" })).toEqual({
       GIT_CONFIG_PARAMETERS: "'a.b=1' 'core.hooksPath=/it'\\''s'",
-      AGENTES_GIT_CONFIG_PARAMETERS: "'a.b=1'",
-      AGENTES_CO_AUTHORS: NICK,
+      DOUGBOT_GIT_CONFIG_PARAMETERS: "'a.b=1'",
+      DOUGBOT_CO_AUTHORS: NICK,
     });
   });
 

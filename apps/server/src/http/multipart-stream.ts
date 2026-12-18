@@ -223,7 +223,7 @@ export async function readStreamedUpload(
   let pending: Buffer = Buffer.alloc(0);
 
   const openDiskSink = async (p: Extract<Part, { kind: "file" }>) => {
-    dir = await mkdtemp(join(tmpdir(), "agentes-upload-"));
+    dir = await mkdtemp(join(tmpdir(), "dougbot-upload-"));
     const path = join(dir, "file");
     const sink = Bun.file(path).writer({ highWaterMark: DISK_FLUSH_BYTES });
     p.path = path;
@@ -497,7 +497,7 @@ export async function readStreamedUploadBatch(
   let pending: Buffer = Buffer.alloc(0);
 
   const openDiskSink = async (p: Extract<Part, { kind: "file" }>) => {
-    if (!dir) dir = await mkdtemp(join(tmpdir(), "agentes-upload-batch-"));
+    if (!dir) dir = await mkdtemp(join(tmpdir(), "dougbot-upload-batch-"));
     const path = join(dir, `file-${diskFileIndex++}`);
     const sink = Bun.file(path).writer({ highWaterMark: DISK_FLUSH_BYTES });
     p.path = path;

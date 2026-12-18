@@ -49,33 +49,33 @@ const exec = (command: string) => ({ op: "exec" as const, command, timeoutSecond
 
 test("an env secret reaches the agent's commands, never their output; other agents don't get it", async () => {
   const { call, give, home } = setup();
-  const sent = await give(dev, "req-0001-aaaa", "AGENTES_DEMO_TOKEN", { kind: "env" });
+  const sent = await give(dev, "req-0001-aaaa", "DOUGBOT_DEMO_TOKEN", { kind: "env" });
   expect(await sent.deliver()).toEqual({ size: VALUE.length });
   expect(existsSync(path.join(home, "secrets", "01a142cb", "store.json"))).toBe(false);
   const stagedBox = readFileSync(path.join(home, "secrets", "01a142cb", "staged", "req-0001-aaaa"), "utf8");
   expect(stagedBox).not.toContain(VALUE);
-  const staged = (await call({ agent: dev, ...exec('echo "[$AGENTES_DEMO_TOKEN]"') })) as { stdout: string };
+  const staged = (await call({ agent: dev, ...exec('echo "[$DOUGBOT_DEMO_TOKEN]"') })) as { stdout: string };
   expect(staged.stdout.trim()).toBe("[]");
   expect(await sent.activate()).toEqual({ size: VALUE.length });
 
   const used = (await call({
     agent: dev,
-    ...exec(`test "$AGENTES_DEMO_TOKEN" = "${VALUE}" && echo matches`),
+    ...exec(`test "$DOUGBOT_DEMO_TOKEN" = "${VALUE}" && echo matches`),
   })) as {
     stdout: string;
   };
   expect(used.stdout.trim()).toBe("matches");
   const printed = (await call({
     agent: dev,
-    ...exec('echo "token=$AGENTES_DEMO_TOKEN"; echo "$AGENTES_DEMO_TOKEN" >&2'),
+    ...exec('echo "token=$DOUGBOT_DEMO_TOKEN"; echo "$DOUGBOT_DEMO_TOKEN" >&2'),
   })) as {
     stdout: string;
     stderr: string;
   };
-  expect(printed.stdout.trim()).toBe("token=[secret:AGENTES_DEMO_TOKEN]");
-  expect(printed.stderr.trim()).toBe("[secret:AGENTES_DEMO_TOKEN]");
+  expect(printed.stdout.trim()).toBe("token=[secret:DOUGBOT_DEMO_TOKEN]");
+  expect(printed.stderr.trim()).toBe("[secret:DOUGBOT_DEMO_TOKEN]");
 
-  const other = (await call({ agent: ops, ...exec('echo "[$AGENTES_DEMO_TOKEN]"') })) as { stdout: string };
+  const other = (await call({ agent: ops, ...exec('echo "[$DOUGBOT_DEMO_TOKEN]"') })) as { stdout: string };
   expect(other.stdout.trim()).toBe("[]");
 
   // Stored outside the workspace, private to the user; the key is gone once used.
@@ -88,16 +88,16 @@ test("an env secret reaches the agent's commands, never their output; other agen
 
 test("a file a command wrote the value into is read back redacted; other files come back as they are", async () => {
   const { call, give } = setup();
-  await (await give(dev, "req-0002-dump", "AGENTES_DEMO_TOKEN", { kind: "env" })).commit();
+  await (await give(dev, "req-0002-dump", "DOUGBOT_DEMO_TOKEN", { kind: "env" })).commit();
   await call({
     agent: dev,
-    ...exec('printf "token=%s\\n" "$AGENTES_DEMO_TOKEN" > dump.txt; printf "plain" > plain.txt'),
+    ...exec('printf "token=%s\\n" "$DOUGBOT_DEMO_TOKEN" > dump.txt; printf "plain" > plain.txt'),
   });
   const read = async (p: string) => {
     const out = (await call({ agent: dev, op: "read", path: p, maxBytes: 1024 })) as { base64: string; size: number };
     return Buffer.from(out.base64, "base64").toString("utf8");
   };
-  expect(await read("dump.txt")).toBe("token=[secret:AGENTES_DEMO_TOKEN]\n");
+  expect(await read("dump.txt")).toBe("token=[secret:DOUGBOT_DEMO_TOKEN]\n");
   expect(await read("plain.txt")).toBe("plain");
 });
 
@@ -144,17 +144,17 @@ test("the agent browser's profile (its logins) never leaves through the file too
       scope(),
     );
   const folder = path.join(ws, "dev-01a142cb");
-  mkdirSync(path.join(folder, ".agentes", "browser", "Default"), { recursive: true });
-  writeFileSync(path.join(folder, ".agentes", "browser", "Default", "Cookies"), "sid=a-working-login");
-  writeFileSync(path.join(folder, ".agentes", "notes.md"), "next: auth");
-  symlinkSync(path.join(folder, ".agentes", "browser"), path.join(folder, "profile-link"));
+  mkdirSync(path.join(folder, ".dougbot", "browser", "Default"), { recursive: true });
+  writeFileSync(path.join(folder, ".dougbot", "browser", "Default", "Cookies"), "sid=a-working-login");
+  writeFileSync(path.join(folder, ".dougbot", "notes.md"), "next: auth");
+  symlinkSync(path.join(folder, ".dougbot", "browser"), path.join(folder, "profile-link"));
   const read = (p: string) => call({ agent: dev, op: "read", path: p, maxBytes: 1000 });
   const push = (p: string) =>
     call({ agent: dev, op: "push", path: p, url: "https://x/u", uploadId: "u1", maxBytes: 1e6 });
   for (const p of [
-    ".agentes/browser/Default/Cookies",
-    "./.agentes/browser/Default/Cookies",
-    ".agentes/browser",
+    ".dougbot/browser/Default/Cookies",
+    "./.dougbot/browser/Default/Cookies",
+    ".dougbot/browser",
     "profile-link/Default/Cookies",
   ]) {
     expect([p, await errorCode(() => read(p))]).toEqual([p, "bad_request"]);
@@ -162,13 +162,13 @@ test("the agent browser's profile (its logins) never leaves through the file too
   }
   expect(uploads).toHaveLength(0);
   // A folder that holds it goes as a zip without it.
-  for (const p of [".agentes", "."]) {
+  for (const p of [".dougbot", "."]) {
     await push(p);
     const names = readZip(uploads.at(-1) as Uint8Array, { maxFiles: 100, maxBytes: 1e6 }).map((e) => e.path);
-    expect([p, names.some((n) => n.endsWith(".agentes/notes.md"))]).toEqual([p, true]);
+    expect([p, names.some((n) => n.endsWith(".dougbot/notes.md"))]).toEqual([p, true]);
     expect([p, names.filter((n) => n.includes("browser"))]).toEqual([p, []]);
   }
-  expect(await read(".agentes/notes.md")).toMatchObject({ base64: Buffer.from("next: auth").toString("base64") });
+  expect(await read(".dougbot/notes.md")).toMatchObject({ base64: Buffer.from("next: auth").toString("base64") });
 });
 
 test("replacing a file secret removes its old path before it becomes untracked", async () => {
@@ -354,17 +354,17 @@ test("the log line names the action, never the value", () => {
     op: "secret",
     action: "deliver",
     requestId: "req-0004-dddd",
-    name: "AGENTES_DEMO_TOKEN",
+    name: "DOUGBOT_DEMO_TOKEN",
     target: { kind: "env" },
     aad: "x",
     box: { v: 1, epk: "e", iv: "i", ct: "c" },
   });
-  expect(line).toBe("[dev] secret deliver AGENTES_DEMO_TOKEN");
+  expect(line).toBe("[dev] secret deliver DOUGBOT_DEMO_TOKEN");
 });
 
 test("live output never shows a value split between two chunks", async () => {
   const { ctx, give } = setup();
-  await (await give(dev, "req-0005-eeee", "AGENTES_DEMO_TOKEN", { kind: "env" })).commit();
+  await (await give(dev, "req-0005-eeee", "DOUGBOT_DEMO_TOKEN", { kind: "env" })).commit();
   const live: string[] = [];
   const half = VALUE.length / 2;
   const reply = (await handleRequest(
@@ -379,7 +379,7 @@ test("live output never shows a value split between two chunks", async () => {
     { signal: new AbortController().signal, output: (_s, chunk) => live.push(chunk) },
   )) as { stdout: string };
   expect(live.length).toBeGreaterThan(0);
-  expect(live.join("")).toBe("a=[secret:AGENTES_DEMO_TOKEN]\n");
+  expect(live.join("")).toBe("a=[secret:DOUGBOT_DEMO_TOKEN]\n");
   expect(live.join("")).not.toContain(VALUE.slice(0, half));
-  expect(reply.stdout).toBe("a=[secret:AGENTES_DEMO_TOKEN]\n");
+  expect(reply.stdout).toBe("a=[secret:DOUGBOT_DEMO_TOKEN]\n");
 });

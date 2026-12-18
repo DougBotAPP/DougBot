@@ -249,7 +249,7 @@ async function serve(mode: Mode) {
     LOG_LEVEL: "error",
   });
   const log = createLogger("error");
-  const keyWrapper = enginePkg.createLocalKeyWrapper(config.AGENTES_SECRET);
+  const keyWrapper = enginePkg.createLocalKeyWrapper(config.DOUGBOT_SECRET);
   const platformBlobs = adaptersPkg.createMemoryBlobStore();
   const adapters = {
     search: adaptersPkg.createPostgresSearchResolver(db),
@@ -274,7 +274,7 @@ async function serve(mode: Mode) {
       db,
       blobs: platformBlobs,
       publicUrl: config.PUBLIC_URL,
-      secret: config.AGENTES_SECRET,
+      secret: config.DOUGBOT_SECRET,
     }),
     approvalPortalEmbedded: true,
     zimMedia: null,

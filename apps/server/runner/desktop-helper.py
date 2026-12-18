@@ -1312,7 +1312,7 @@ class Desktop:
         if not self.tools["scrot"]:
             raise HelperError("unavailable", "scrot isn't installed")
         if self.shots is None:
-            self.shots = tempfile.mkdtemp(prefix="agentes-desktop-")
+            self.shots = tempfile.mkdtemp(prefix="dougbot-desktop-")
         path = os.path.join(self.shots, "shot.jpg")
         argv = [self.tools["scrot"], "--silent", "--overwrite", "--quality", str(quality)]
         if region:
@@ -1420,7 +1420,7 @@ import json, sys
 import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
-w = Gtk.Window(title="agentes-desktop-self-check")
+w = Gtk.Window(title="dougbot-desktop-self-check")
 e = Gtk.Entry()
 def done(entry):
     sys.stdout.write(json.dumps(entry.get_text()) + "\\n")

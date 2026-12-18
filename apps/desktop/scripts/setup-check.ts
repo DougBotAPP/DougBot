@@ -79,7 +79,7 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-// A home of its own: `~/.agentes` (the server here), the app's settings and the runners' homes all live under it.
+// A home of its own: `~/.dougbot` (the server here), the app's settings and the runners' homes all live under it.
 const base = homeName ? join(tmpdir(), homeName) : tmpdir();
 mkdirSync(base, { recursive: true });
 const home = mkdtempSync(join(base, "dougbot-setup-"));
