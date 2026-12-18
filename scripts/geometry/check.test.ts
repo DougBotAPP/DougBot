@@ -208,6 +208,7 @@ describe("geometry check", () => {
     const reverse = cssSheets("reverse");
     expect(app[0]).toBe("src/styles.css");
     expect(app).not.toContain("src/app-shell/shell.css");
+    expect(app.filter((f) => f.startsWith("src/pages/widgets/"))).toEqual(["src/pages/widgets/widgets-page.css"]);
     expect(app).toContain("src/components/artifacts/delivery-kit.css");
     expect(reverse.at(-1)).toBe("src/styles.css");
     expect([...reverse].sort()).toEqual([...app].sort());

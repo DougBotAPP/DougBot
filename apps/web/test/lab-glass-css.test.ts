@@ -13,7 +13,7 @@ const parseBox = (value: string | undefined) => (value ?? "").trim().split(/\s+/
 
 describe("lab glassmorphic surface, clearance and motion", () => {
   test("light mode defines white specular tokens instead of dark --dg-luz reflections", async () => {
-    const lab = topLevel(await read("lab.css"));
+    const lab = topLevel(await read("../../../packages/ui/src/styles/lab-tokens.css"));
     const lightSel = 'html[data-shape="lab"][data-theme="light"]';
     const rim = last(lab, lightSel, "--lab-glass-rim") ?? "";
     const lens = last(lab, lightSel, "--lab-lens-shadow") ?? "";

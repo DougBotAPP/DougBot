@@ -12,6 +12,13 @@ describe("the rail's pages (doug-0045's addendum of 2026-12-08)", () => {
     expect(ids(more)).toEqual(RAIL_PAGES.filter((id) => !RAIL_DEFAULT.includes(id)));
   });
 
+  test("Widgets is a workspace tab and follows the saved rail when enabled", () => {
+    const available = pages("home", "apps", "widgets");
+    expect(ids(railSplit(available, null).bar)).toEqual(["home", "apps", "widgets"]);
+    expect(ids(railSplit(available, ["apps"]).more)).toEqual(["widgets"]);
+    expect(ids(railSplit(pages("home"), ["widgets"]).bar)).toEqual(["home"]);
+  });
+
   test("chosen: Início first, then the person's order; a page not here waits hidden", () => {
     const { bar, more } = railSplit(pages("home", "review", "whatsapp", "drive", "team"), [
       "drive",

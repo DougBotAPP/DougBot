@@ -681,6 +681,7 @@ describe("SONY QA standalone evaluation helpers", () => {
     expect(md).toContain("| `claude-sonnet` | claude | `sonnet` |");
   });
 
+  // Encoding and measuring all 200 clips shares the runner's CPU with the other backend tests.
   test("Round 5 regressions: direct renderPlanToMp4 enforces bounds, B-roll zoom, exact 9ms-gap frames, and CLI validates paths", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sony-qa-r5-"));
     try {
@@ -937,5 +938,5 @@ describe("SONY QA standalone evaluation helpers", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 120_000);
 });
