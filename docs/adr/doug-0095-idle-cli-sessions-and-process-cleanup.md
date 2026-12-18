@@ -172,3 +172,37 @@ updates) and 14 after 6 h.
   so the process is the one that turn keeps. A chat turn's gets neither secrets nor folders, as the turn.
 - Both sides keep a session for 24 h (`PREWARM_LAUNCH_MS`, `PREWARM_RECENT_MS`).
 - Measuring it: `timings.warm` only counts on turns a person's message started; a notice's turn has no typing before it.
+
+## 2026-12-17 · Explicit addresses in a shared channel
+
+The web and phone clients recognize a completed leading `@handle ` locally. Only the Claude agent's id
+accompanies the typing frame. If the person already sent a frame while entering the handle, a private hint
+can follow once per three seconds without consuming a typing or recording slot. Neither the draft nor the
+address appears in public events.
+
+The server checks channel access, posting and speaking rights, membership of the agent, thread ownership and
+the current computer. A recent session resumes only in its own conversation. An unaddressed channel message,
+a suspended agent or an offline computer starts nothing. The server accepts one hint per agent per minute,
+up to two different agents in that conversation. The model sees the question only after the person sends it.
+
+An eligible first conversation can start one empty Claude process per runner on protocol 87. The runner checks
+memory and leaves existing conversations and the slot for a waiting person alone. A one-use reservation expires
+in a minute and identifies the workspace, channel, conversation, agent, person and computer. Losing it or
+receiving the actual turn on another server costs a cold start. A hint grants no access and carries no text,
+secrets or run token.
+
+The actual turn selects its account and permissions afresh. With matching launch settings, the runner sends
+the current system text through Claude's `initialize` and verifies the returned CLI version before delivering
+the person's message. An incompatible or failed launch is discarded. The first MCP list waits for an active
+turn and rechecks the bridge identity on wake. Tool calls while idle are refused immediately. Discarding an
+unused launch releases the pending list too.
+
+The locked chat profile starts with a fixed base prompt for DougBot tools. Agent and workspace instructions
+still travel privately. A regular work launch can start with just Claude's Read and ToolSearch, the same
+permission prompt and the authorized DougBot bridge. The prediction uses the agent's role and workspace
+setting alone. The server checks the actual question after send. A checkout, coding role, native skills,
+personal servers or delegated permissions keep their own tool sets.
+
+The runner includes this choice in its launch signature. A subsequent task resumes the same conversation
+with the full tool set. Once that happens a short follow-up keeps the full process. The session records
+the initial choice in its existing delivered context. Older runners keep their regular native tools.

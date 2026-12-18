@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { listenResumedTopic, type PubSub } from "@dougbot/adapters";
 
 /**
@@ -309,6 +310,39 @@ export function hasOrgResource(orgId: string, resource: string, probe: () => Pro
 /** Clears an org-resource presence flag so the next check sees newly inserted rows. */
 export function markOrgResource(orgId: string, resource: string): void {
   caches.orgResources.delete(`${orgId}:${resource}`);
+}
+
+/**
+ * Per-run read memoization for repeated lookups within the same pre-model preparation (e.g. `machines`,
+ * `machine_accounts`, and the CLI session binding just upserted). Strictly scoped to one `executeRun` invocation
+ * and cleared before calling the brain so retries and subsequent turns always read fresh database state.
+ */
+const runReadMemo = new AsyncLocalStorage<Map<string, Promise<unknown>>>();
+
+export function withRunReadMemo<T>(fn: () => Promise<T>): Promise<T> {
+  return runReadMemo.run(new Map(), fn);
+}
+
+export function memoizedRunRead<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const store = runReadMemo.getStore();
+  if (!store) return load();
+  const hit = store.get(key);
+  if (hit) return hit as Promise<T>;
+  const pending = load().catch((err) => {
+    if (store.get(key) === pending) store.delete(key);
+    throw err;
+  });
+  store.set(key, pending);
+  return pending;
+}
+
+export function seedRunReadMemo<T>(key: string, value: T): void {
+  const store = runReadMemo.getStore();
+  if (store) store.set(key, Promise.resolve(value));
+}
+
+export function clearRunReadMemo(): void {
+  runReadMemo.getStore()?.clear();
 }
 
 const channelLatestOrg = new Map<string, string>();

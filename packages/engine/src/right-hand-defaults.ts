@@ -65,7 +65,10 @@ export async function giveRightHandSkills(db: Executor, orgId: string, agentId: 
     await db.insert(agentSkills).values({ orgId, agentId, skillId: row.id, enabled: true }).onConflictDoNothing();
     made++;
   }
-  if (made > 0) caches.orgResources.delete(`${orgId}:houseSkills`);
+  if (made > 0) {
+    caches.orgResources.delete(`${orgId}:houseSkills`);
+    caches.orgResources.delete(`${orgId}:skills`);
+  }
   return made;
 }
 

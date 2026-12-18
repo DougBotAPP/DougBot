@@ -1,4 +1,4 @@
-import type { ChannelEvent } from "../api/types";
+import type { Agent, ChannelEvent } from "../api/types";
 
 /**
  * "Marina está digitando…" and "Marina está gravando áudio…": who is typing or recording a voice message per channel,
@@ -10,6 +10,14 @@ export const TYPING_SEND_EVERY_MS = 3000;
 
 /** What a person is doing in the box: writing, or recording a voice message (the frame's `kind: "voice"`). */
 export type TypingKind = "typing" | "voice";
+
+/** Only an unambiguous leading address, completed with a space. Never send text from the composer. */
+export function typingAgent(text: string, agents: readonly Pick<Agent, "id" | "handle" | "brain">[]) {
+  const handle = /^\s*@([a-z0-9][a-z0-9_-]{1,31})\s/i.exec(text)?.[1]?.toLowerCase();
+  return handle
+    ? agents.find((a) => a.brain?.kind === "claude_code" && a.handle.toLowerCase() === handle)?.id
+    : undefined;
+}
 
 export type TypingState = Record<string, Record<string, { until: number; threadId: string | null; kind: TypingKind }>>;
 
@@ -99,5 +107,20 @@ export function typingThrottle(every = TYPING_SEND_EVERY_MS) {
     last = now;
     sent = kind;
     return true;
+  };
+}
+
+/** Completing an address between public frames may send one private hint. Leave the next frame
+ * available for a follow-up or a voice recording, even when the person types the address quickly. */
+export function typingFrames() {
+  const broadcast = typingThrottle();
+  let hintedAt = Number.NEGATIVE_INFINITY;
+  return (now: number, text?: string, kind?: TypingKind, keepAlive?: boolean, agentId?: string) => {
+    const show = broadcast(now, text, kind, keepAlive);
+    if (agentId && kind !== "voice" && (show || now - hintedAt >= TYPING_SEND_EVERY_MS)) {
+      hintedAt = now;
+      if (!show) return "hint";
+    }
+    return show ? "typing" : null;
   };
 }

@@ -99,8 +99,19 @@ export function standingWordsOf(system: string): string {
   return [about, you].filter(Boolean).join("\n");
 }
 
-/** The line a CLI turn reads when its words call for built-in knowledge, or "". */
-export function defaultKnowledgeTurnHint(entries: readonly DefaultKnowledge[]): string {
+/** Avoid a second model round trip for one short, self-contained product guide on a fresh question.
+ * A standing match alone never puts a guide into every conversation. Workspace skills stay behind load_skill. */
+export function defaultKnowledgeTurnHint(entries: readonly DefaultKnowledge[], firstQuestion?: string): string {
   if (entries.length === 0) return "";
+  const guide = entries.length === 1 ? entries[0] : undefined;
+  if (
+    firstQuestion &&
+    guide &&
+    DEFAULT_KNOWLEDGE.includes(guide) &&
+    !guide.files &&
+    guide.body.length <= 5_000 &&
+    guide.matches(firstQuestion)
+  )
+    return `# Built-in knowledge\nAlready loaded for this question: ${guide.slug}.\n\n${guide.body}`;
   return `# Built-in knowledge\nRelevant default knowledge for this task: load ${entries.map((e) => `\`${e.slug}\``).join(", ")} with \`load_skill\` before acting.`;
 }

@@ -1,5 +1,4 @@
 import { and, desc, type Executor, eq, isNotNull, isNull, ne, schema, sql } from "@dougbot/db";
-import { isRoutineRoomKey } from "../routine-brief";
 import { goalOf } from "../run-goal";
 import { replyThreadOf } from "../runs";
 import { redactCredentials, scrubSignIns } from "../tool-detail";
@@ -159,15 +158,6 @@ export async function readHandoffHistory(
   options: { excludeMessageId?: string | null } = {},
 ): Promise<HandoffHistory> {
   const excludeId = options.excludeMessageId ?? null;
-  const [userPage, assistantPage] = await Promise.all([
-    readConversationHistory(db, scope, { author: "user", limit: excludeId ? 2 : 1 }),
-    readConversationHistory(db, scope, { author: "assistant", limit: excludeId ? 2 : 1 }),
-  ]);
-
-  const latestUser = userPage.messages.find((m) => m.id !== excludeId);
-  const latestAssistant = assistantPage.messages.find((m) => m.id !== excludeId);
-  const latest = [latestUser, latestAssistant].filter((m): m is HistoryMessageRow => Boolean(m));
-
   const recent: HistoryMessageRow[] = [];
   let before: string | undefined;
   let size = 0;
@@ -194,9 +184,18 @@ export async function readHandoffHistory(
     if (size >= targetChars || page.messages.length < 20) break;
   }
 
+  // The pages are newest first and already scoped to this reader. Only look beyond them
+  // when the budget cut off one side of the conversation, keeping the latest of both.
+  const latestOf = async (author: HistoryMessageRow["author"]) => {
+    const found = recent.find((row) => row.author === author);
+    if (found || !hasOlder) return found;
+    const page = await readConversationHistory(db, scope, { author, limit: excludeId ? 2 : 1 });
+    return page.messages.find((row) => row.id !== excludeId);
+  };
+  const latest = await Promise.all([latestOf("user"), latestOf("assistant")]);
   return {
     recent,
-    latest,
+    latest: latest.filter((row): row is HistoryMessageRow => Boolean(row)),
     hasOlder,
     resetSessionId: scope.resetSessionId,
   };
@@ -472,12 +471,7 @@ export async function buildReplacementHandoff(
     return null;
   }
 
-  const [channel] = await db
-    .select({ dmKey: schema.channels.dmKey })
-    .from(schema.channels)
-    .where(and(eq(schema.channels.id, run.channelId), eq(schema.channels.orgId, run.orgId)))
-    .limit(1);
-  const isRoutine = options.routine === true || Boolean(run.background) || isRoutineRoomKey(channel?.dmKey);
+  const isRoutine = options.routine === true || Boolean(run.background) || scope.routineRoom;
 
   const history = await readHandoffHistory(db, scope, {
     excludeMessageId: options.excludeMessageId,

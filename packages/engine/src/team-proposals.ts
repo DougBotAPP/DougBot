@@ -32,7 +32,7 @@ import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { setAgentBrain } from "./brain-settings";
-import { invalidateOrg } from "./cache";
+import { invalidateOrg, markOrgResource } from "./cache";
 import {
   addChannelMember,
   archiveChannel,
@@ -795,6 +795,7 @@ async function insertSkill(db: Database, userId: string, orgId: string, s: TeamS
     })
     .returning({ id: skills.id });
   if (!row) throw new Error("skill insert returned nothing");
+  markOrgResource(orgId, "skills");
   await recordAudit(db, {
     orgId,
     ...actingFor(userId),

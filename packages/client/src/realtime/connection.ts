@@ -268,12 +268,18 @@ export class RealtimeConnection {
    * Tells the channel we're typing, or recording a voice message (`voice`), in one of its threads or not (call it
    * throttled: see `typingThrottle`).
    */
-  sendTyping(channelId: string, threadId?: string | null, kind: TypingKind = "typing") {
+  sendTyping(
+    channelId: string,
+    threadId?: string | null,
+    kind: TypingKind = "typing",
+    agentId?: string,
+    hintOnly = false,
+  ) {
     this.send({
       type: "typing",
       channelId,
       ...(threadId ? { threadId } : {}),
-      ...(kind === "voice" ? { kind } : {}),
+      ...(kind === "voice" ? { kind } : agentId ? { agentId, ...(hintOnly ? { hintOnly } : {}) } : {}),
     });
   }
 

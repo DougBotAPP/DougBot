@@ -498,7 +498,10 @@ export async function syncHouseAgentSkills(
         .returning({ skillId: schema.agentSkills.skillId });
       linked += insertedLinks.length;
     }
-    if (orgChanged) caches.orgResources.delete(`${orgId}:houseSkills`);
+    if (orgChanged) {
+      caches.orgResources.delete(`${orgId}:houseSkills`);
+      caches.orgResources.delete(`${orgId}:skills`);
+    }
   }
 
   return { created, linked, descriptions };

@@ -58,7 +58,7 @@ import {
   startThreadCache,
   type TypingKind,
   type TypingState,
-  typingThrottle,
+  typingFrames,
   unmarkStopping,
   useApi,
 } from "@dougbot/client";
@@ -407,7 +407,13 @@ export interface ChatLive {
    * "I'm typing" (or `voice`: recording, with `keepAlive` while it uploads) here or in a thread, throttled (at most one
    * frame every 3 s, `typingThrottle`).
    */
-  sendTyping: (threadId: string | null, text?: string, kind?: TypingKind, keepAlive?: boolean) => void;
+  sendTyping: (
+    threadId: string | null,
+    text?: string,
+    kind?: TypingKind,
+    keepAlive?: boolean,
+    agentId?: string,
+  ) => void;
   /** Agents I named here that won't answer me, newest last (`agent.unavailable`). */
   notices: AgentUnavailableEvent[];
 }
@@ -526,10 +532,12 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
     );
     return () => clearTimeout(timer);
   }, [typingEnds]);
-  const throttle = useMemo(() => typingThrottle(), []);
+  const throttle = useMemo(() => typingFrames(), []);
   const sendTyping = useCallback(
-    (threadId: string | null, text?: string, kind?: TypingKind, keepAlive?: boolean) => {
-      if (connection && throttle(Date.now(), text, kind, keepAlive)) connection.sendTyping(channelId, threadId, kind);
+    (threadId: string | null, text?: string, kind?: TypingKind, keepAlive?: boolean, agentId?: string) => {
+      if (!connection) return;
+      const frame = throttle(Date.now(), text, kind, keepAlive, agentId);
+      if (frame) connection.sendTyping(channelId, threadId, kind, agentId, frame === "hint");
     },
     [connection, channelId, throttle],
   );

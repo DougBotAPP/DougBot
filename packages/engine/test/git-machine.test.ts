@@ -769,6 +769,44 @@ describe("prompt text and permissions", () => {
 });
 
 describe("agents' commits and the GitHub App (ADR 0156)", () => {
+  test("the checkout can finish while GitHub is still resolving credit for the same turn", async () => {
+    const w = await world();
+    const synced = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    w.answers.fn = () => {
+      synced.resolve();
+      return [];
+    };
+    const fetch = (async (input: string | URL | Request) => {
+      if (!String(input).endsWith("/user/6550201")) return new Response("unexpected", { status: 500 });
+      await release.promise;
+      return Response.json({ login: "ana-test" });
+    }) as typeof globalThis.fetch;
+    await f.db.insert(schema.accounts).values({
+      id: crypto.randomUUID(),
+      accountId: "6550201",
+      providerId: "github",
+      userId: f.owner.id,
+    });
+    const code = prepareAgentCode(
+      { ...w.machineDeps, github: { app: APP, http: { apiUrl: API, fetch } } },
+      {
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        threadRootId: null,
+        trigger: "hi",
+        messages: [],
+        session: { machineId: w.paired.machineId, cwd: "" },
+      },
+    );
+    try {
+      await synced.promise;
+    } finally {
+      release.resolve();
+    }
+    expect((await code)?.start).toContain("6550201+ana-test@users.noreply.github.com");
+  });
+
   test("authored as the app's bot where the workspace installed it; each turn credits the person who linked GitHub", async () => {
     const w = await world();
     const app = { ...APP, slug: "agentes-machine-test" };

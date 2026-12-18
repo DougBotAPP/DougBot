@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import {
   type BrainEvent,
   createIssue,
@@ -251,6 +251,13 @@ test("pieceOf: a routine's brief or call, a task's ids, else the conversation", 
     id: routineId,
   });
   const issueId = crypto.randomUUID();
+  const message = await post(f, "Tarefa da equipe");
+  await f.db.update(schema.messages).set({ meta: { issueId } }).where(eq(schema.messages.id, message.id));
+  const stored = await countQueries(() =>
+    pieceOf(f.db, { ...run, triggerMessageId: message.id, issueId: crypto.randomUUID() }, f.general.id),
+  );
+  expect(stored.queries).toBe(1);
+  expect(stored.result).toEqual({ kind: "task", id: issueId });
   expect(await pieceOf(f.db, run, f.general.id, { issueId })).toEqual({ kind: "task", id: issueId });
   expect(await pieceOf(f.db, { ...run, issueId }, f.general.id, {})).toEqual({ kind: "task", id: issueId });
   expect(await pieceOf(f.db, run, f.general.id, {})).toEqual({ kind: "conversation", id: f.general.id });

@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 86;
+export const MACHINE_PROTOCOL_VERSION = 87;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -980,6 +980,21 @@ export const T3_CODE_PROTOCOL = 78;
  * sent to an older runner.
  */
 export const BRAIN_PREWARM_PROTOCOL = 79;
+/** A new, empty Claude process. Only the eventual brain.turn can give it a system prompt or a user message. */
+export const FIRST_TURN_PREWARM_PROTOCOL = 87;
+/** Confirmed with the CLI's own initialize reply before any prompt is sent, even if hello reported a newer CLI. */
+export function supportsDeferredSystem(version: unknown): boolean {
+  const patch = typeof version === "string" && /^2\.1\.(\d+)(?: \(Claude Code\))?$/.exec(version);
+  return !!patch && Number(patch[1]) >= 351;
+}
+
+export type FirstTurnPrewarm = Pick<
+  BrainTurnRequest,
+  "model" | "effort" | "speed" | "contextTokens" | "autoCompact" | "readAnswer"
+> & {
+  mode: "chat" | "work";
+  asks?: "always" | "never";
+};
 /**
  * From this protocol on (additive): the desktop app lists the agents using this computer's screen or a browser here
  * (`computerUse.list`, `ComputerUseAgent`) and stops one of them (`computerUse.stop`, by `agentId`). The runner lets go
@@ -3034,6 +3049,9 @@ export interface BrainTurnRequest {
   system: string;
   /** Protocol 40 (`CONVERSATION_PROTOCOL`), Claude Code: what holds for this conversation, read once per session. */
   conversation?: string;
+  /** Protocol 87. Claude Code may start a factual thread with Read and ToolSearch as its only native tools.
+   * Never a grant. A normal work turn resumes the same conversation with its usual launch settings. */
+  readAnswer?: true;
   /** What this turn says (the new user message). */
   prompt: string;
   /**
@@ -3607,7 +3625,7 @@ export type MachineRequest = (
   /** Protocol 24: a plan picks who answers a message (ADR 0074); the request's agent is the one it is lent to. */
   | ({ op: "brain.route" } & BrainRouteRequest)
   /** `BRAIN_PREWARM_PROTOCOL`: the request's agent's Claude Code process for `session`, started ahead of its turn. */
-  | { op: "brain.prewarm"; session: string }
+  | { op: "brain.prewarm"; session: string; first?: FirstTurnPrewarm }
   /** Protocol 11: clone or update the agent's checkouts through our git proxy. */
   | ({ op: "git.sync" } & GitSyncRequest)
   /** Protocol 14: the mission's worktree (ADR 0044). */

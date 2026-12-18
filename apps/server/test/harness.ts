@@ -47,6 +47,7 @@ import {
   type MeetingHubDeps,
   type ResolveHost,
   type ToolSource,
+  type TypingIn,
 } from "@dougbot/engine";
 import type { ClientOverrides } from "@dougbot/modules";
 import { PROVIDER_IDS } from "@dougbot/providers";
@@ -84,6 +85,7 @@ export async function createTestServer(
     env?: Record<string, string>;
     reply?: Parameters<typeof createFakeProvider>[0];
     toolSources?: ToolSource[];
+    toolsOnDemand?: boolean;
     /** In-process MCP servers for the connector tool source. */
     mcpConnect?: McpConnect;
     /** Fake outbound HTTP (OAuth token endpoints). */
@@ -281,7 +283,7 @@ export async function createTestServer(
     github: options.github,
     judge: createFakeJudge(options.judge),
     schedules: createFakeScheduleReader({ ...TEST_SCHEDULES, ...options.schedules }),
-    toolsOnDemand: false,
+    toolsOnDemand: options.toolsOnDemand ?? false,
     emailArt: options.emailArt,
     jevFetch: options.jevFetch,
     routerQuietMs: 0,
@@ -375,7 +377,7 @@ export async function createTestServer(
     log,
   });
   /** Where people typed, as the socket handed it to `cliPrewarm` (start.ts wires the same). */
-  const typed: { orgId: string; channelId: string; threadId: string | null }[] = [];
+  const typed: TypingIn[] = [];
   const realtime = createRealtime({
     db,
     auth,
