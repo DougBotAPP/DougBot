@@ -11,7 +11,7 @@ import { InfoHint, useInfoHint } from "./InfoHint";
 import { MEDIA_ROW } from "./media-row";
 import { useOpenMotion } from "./motion/light";
 import { GROUPED_ROW } from "./rhythm";
-import { useSimpleMode } from "./simple-mode";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { Text, textLineOf } from "./Text";
 import { ToggleSwitch } from "./Toggle";
 import { useFontScale } from "./text-scale";
@@ -69,7 +69,8 @@ export function GroupedList({ children }: { children?: ReactNode }) {
   const { colors: c, scheme } = useTheme();
   // A row that comes or goes while the list is on screen fades; what is around it slides into place on the one spring.
   const open = useOpenMotion();
-  const look = glassLook(scheme, "card", useSimpleMode());
+  const simple = useSimpleMode();
+  const look = glassLook(scheme, "card", simple);
   const items = Children.toArray(children).filter(isValidElement);
   if (items.length === 0) return null;
   return (
@@ -79,7 +80,7 @@ export function GroupedList({ children }: { children?: ReactNode }) {
         layout={open.slide}
         // The rim as a per-side border, no shadow: on iOS every box shadow is an offscreen layer, and a settings page
         // holds many lists.
-        style={[styles.list, glassBox(look, LIST_RADIUS)]}
+        style={[styles.list, glassBox(look, simple ? SIMPLE_LAYOUT.cardRadius : LIST_RADIUS)]}
       >
         <GlassFill look={look} />
         {items.map((child, i) => (

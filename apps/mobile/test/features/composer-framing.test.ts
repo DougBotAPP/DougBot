@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SEND_POP } from "@dougbot/ui/motion/micro";
+import { SIMPLE_LAYOUT } from "../../src/ui/simple-mode";
 
 const composer = readFileSync(join(import.meta.dir, "../../src/ui/Composer.tsx"), "utf8");
 
@@ -36,6 +37,14 @@ describe("composer concentric framing, circular clearance, and centering", () =>
     expect(composer).toContain("const FIELD_RADIUS = FIELD / 2;");
     expect(composer).toContain("const BUTTON_RADIUS = SEND / 2;");
     expect(send / 2 + inset).toBe(field / 2);
+  });
+
+  test("simple mode tightens the field's corners without resizing its buttons or its border", () => {
+    expect(SIMPLE_LAYOUT.fieldRadius).toBeLessThan(field / 2);
+    expect(SIMPLE_LAYOUT.fieldRadius).toBeGreaterThan(SIMPLE_LAYOUT.cardRadius);
+    expect(styleBlock("simpleField")).toContain("borderRadius: SIMPLE_LAYOUT.fieldRadius");
+    expect(styleBlock("simpleFill")).toContain("borderRadius: SIMPLE_LAYOUT.fieldRadius - EDGE_BORDER");
+    expect(styleBlock("simpleField")).not.toMatch(/height|padding|width/i);
   });
 
   test("buttons stay strictly inside the inner pill during scale animations and hold rings", () => {

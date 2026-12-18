@@ -51,7 +51,7 @@ import { SendPop, useSendPop } from "./motion/send-pop";
 import { NATIVE_FIELD, NativeField, type NativeFieldHandle } from "./NativeField";
 import { PressScale } from "./PressScale";
 import { SystemMenu } from "./SystemMenu";
-import { useSimpleMode } from "./simple-mode";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { spliceWords } from "./splice-words";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
@@ -628,6 +628,7 @@ export function Composer({
         <View
           style={[
             styles.field,
+            simple && styles.simpleField,
             {
               paddingLeft: (onPlus || plusMenu ? INSET : NO_PLUS_LEFT) - EDGE_BORDER,
               paddingRight: INSET - EDGE_BORDER,
@@ -649,7 +650,7 @@ export function Composer({
            * surface: it sits on this same glass on every platform (iOS 26's Liquid Glass, the blur, Android's color).
            */}
           {simple ? (
-            <View style={[styles.fieldGlass, { backgroundColor: rim.solid }]} />
+            <View style={[styles.simpleFill, { backgroundColor: rim.solid }]} />
           ) : NATIVE_FIELD ? (
             // iOS 26's own Liquid Glass, one view, as the system's Messages field (doug-0070's addendum 2026-12-07):
             // the only glass the app keeps while everything else stays solid (doug-0147).
@@ -1139,6 +1140,8 @@ const styles = StyleSheet.create({
     paddingVertical: INSET - EDGE_BORDER,
   },
   fieldGlass: { ...StyleSheet.absoluteFill, borderRadius: FIELD_RADIUS - EDGE_BORDER, borderCurve: "circular" },
+  simpleField: { borderRadius: SIMPLE_LAYOUT.fieldRadius },
+  simpleFill: { ...StyleSheet.absoluteFill, borderRadius: SIMPLE_LAYOUT.fieldRadius - EDGE_BORDER },
   fieldGlow: { position: "absolute", left: 0, right: 0, bottom: -BOTTOM_GLOW_HALO_H },
   idle: { alignItems: "center", justifyContent: "center" },
   holdHint: { paddingTop: 8, minHeight: 20, alignItems: "center" },

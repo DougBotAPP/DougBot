@@ -12,6 +12,22 @@ const last = (sheet: string, selector: string, property: string) =>
 const parseBox = (value: string | undefined) => (value ?? "").trim().split(/\s+/).map(Number.parseFloat);
 
 describe("lab glassmorphic surface, clearance and motion", () => {
+  test("simple mode leaves more room for the conversation and keeps a phone's full-width bubbles", async () => {
+    const css = await builtCss("src/styles.css");
+    const sheet = topLevel(css);
+    const root = 'html[data-shape="lab"][data-simple-mode]';
+    const desktop = atRule(css, "@media (min-width: 761px)");
+    expect(last(sheet, root, "--lab-radius")).toBe("12px");
+    expect(last(desktop, `${root} .shell`, "padding-left")).toBe("4px");
+    expect(
+      last(sheet, 'html[data-simple-mode][data-shape="lab"] .shell__main--chat .ac-composer', "border-radius"),
+    ).toBe("16px");
+    const bubble = 'html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text';
+    expect(last(sheet, bubble, "padding")).toBe("10px 12px");
+    expect(last(sheet, bubble, "--bubble-w")).toBeUndefined();
+    expect(last(atRule(css, "@media (min-width: 601px)"), bubble, "--bubble-w")).toBe("var(--simple-bubble-width)");
+  });
+
   test("simple mode keeps my bubbles distinct and leaves incoming mentions highlighted", async () => {
     const sheet = topLevel(await builtCss("src/styles.css"));
     const root = 'html[data-simple-mode][data-shape="lab"]';

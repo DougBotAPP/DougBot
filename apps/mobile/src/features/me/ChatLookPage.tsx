@@ -109,6 +109,7 @@ function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boole
         <View
           style={[
             bubbled ? lookRows.bubble : styles.bubble,
+            simple && bubbled && lookRows.simpleBubble,
             bubbled && styles.meCorner,
             {
               backgroundColor: myGlass.base,
@@ -168,6 +169,7 @@ function PreviewRow({ line, first, dm }: { line: Line; first: boolean; dm: boole
           <View
             style={[
               lookRows.bubble,
+              simple && lookRows.simpleBubble,
               styles.otherCorner,
               {
                 backgroundColor: theirsGlass.base,

@@ -11,6 +11,7 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo, useSta
 import { type LayoutChangeEvent, StyleSheet, useWindowDimensions } from "react-native";
 import { useOrg } from "@/providers/org";
 import { useTheme } from "@/ui";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { keepSize, keptSize } from "./kept-sizes";
 import {
   BUBBLES_EDGE,
@@ -84,7 +85,8 @@ export const useRhythm = () => CHAT_RHYTHM[useRowLook().style];
 export function useLayoutKey(): string {
   const { width, fontScale } = useWindowDimensions();
   const { style, faces, text } = useRowLook();
-  return `${Math.round(width)}:${fontScale}:${style}:${faces ? 1 : 0}:${text?.fontSize ?? 0}`;
+  const simple = useSimpleMode();
+  return `${Math.round(width)}:${fontScale}:${style}:${faces ? 1 : 0}:${text?.fontSize ?? 0}:${simple ? 1 : 0}`;
 }
 
 /**
@@ -153,6 +155,7 @@ export const lookRows = StyleSheet.create({
     borderWidth: 1,
     borderCurve: "continuous",
   },
+  simpleBubble: { paddingVertical: 10, paddingHorizontal: SIMPLE_LAYOUT.inset, borderRadius: SIMPLE_LAYOUT.cardRadius },
   // An agent's row: its cards the column's whole width, a little in from the screen's edge (`bareRow`); its bubble
   // keeps the room a person's row keeps on the other side (`BUBBLES_END` less `BUBBLES_EDGE`).
   bareRow: { paddingLeft: 16, paddingRight: 16 },

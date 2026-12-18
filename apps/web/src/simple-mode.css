@@ -26,6 +26,9 @@ html[data-shape="lab"][data-simple-mode][data-theme="light"] {
 
 /* Multi-layer backgrounds use an image for the solid fill over the rim. */
 html[data-shape="lab"][data-simple-mode] {
+  --lab-radius: 12px;
+  --simple-gap: var(--space-2);
+  --simple-bubble-width: min(84%, 760px);
   --lab-ground-art: none;
   --lab-pane-rim: var(--lab-hair);
   --lab-pane-shadow: none;
@@ -63,6 +66,8 @@ html[data-simple-mode][data-shape="lab"] .ac-composer::before {
 }
 html[data-simple-mode] .lab-side {
   --side-doug-face: var(--side-face);
+  --side-plate-r: 8px;
+  --side-gutter: var(--simple-gap);
 }
 html[data-simple-mode] .lab-side__doug[data-status="active"] {
   background: var(--lab-active);
@@ -79,7 +84,137 @@ html[data-simple-mode][data-shape="lab"] .lab-head__pill:not(:hover) {
   background: transparent;
 }
 
-/* Mentions retain their attention colour. The rim stays the same width so switching modes doesn't move the text. */
+/* The rail's negative margin uses its own padding to reach the page. Keep both in step with the gap. */
+@media (min-width: 761px) {
+  html[data-shape="lab"][data-simple-mode] .shell {
+    gap: var(--simple-gap);
+    padding-left: 4px;
+    padding-bottom: 4px;
+  }
+  html[data-shape="lab"][data-simple-mode]:not([data-desktop]) .shell {
+    padding-top: 4px;
+  }
+  html[data-simple-mode] .lab-rail:not(.lab-rail--inline) {
+    --rail-air: var(--simple-gap);
+  }
+  /* The same 40px for the balance, with room for its focus ring on either side. */
+  html[data-simple-mode] .lab-rail:not(.lab-rail--inline) .lab-rail-wallet {
+    max-width: calc(100% + 2 * var(--space-1));
+    padding-inline: 0;
+  }
+  html[data-simple-mode][data-shape="lab"] .shell .sidebar.lab-side:not(.lab-side--rail) {
+    gap: var(--simple-gap);
+    padding-block: 12px;
+  }
+  html[data-simple-mode][data-shape="lab"] .dm-side:not(.dm-side--float) {
+    margin-left: var(--simple-gap);
+    border-radius: var(--lab-radius);
+    border-color: var(--lab-hair);
+    box-shadow: none;
+  }
+  html[data-simple-mode][data-shape="lab"] .channel__header.lab-head {
+    min-height: 56px;
+    padding: 6px 12px;
+  }
+  html[data-simple-mode] .shell__main--chat .channel__composer {
+    padding-inline: 16px;
+    padding-bottom: 12px;
+  }
+  html[data-simple-mode] .shell__main--chat .channel__col > .channel__messages {
+    padding-top: 16px;
+  }
+  html[data-shape="lab"][data-simple-mode] .settings__nav {
+    margin-top: 12px;
+    max-height: calc(100% - 12px);
+    padding: 12px;
+    border-radius: var(--lab-radius);
+  }
+}
+@media (min-width: 941px) {
+  html[data-simple-mode] .settings {
+    gap: 28px;
+  }
+}
+@media (min-width: 1280px) {
+  html[data-simple-mode][data-shape="lab"] .thread-panel--docked {
+    margin-left: var(--simple-gap);
+    border-radius: var(--lab-radius);
+    border-color: var(--lab-hair);
+    box-shadow: none;
+  }
+}
+html[data-simple-mode][data-shape="lab"] .settings__nav .settings__link,
+html[data-simple-mode] .lab-rail__button,
+html[data-simple-mode] .lab-rail__lens {
+  border-radius: 8px;
+}
+html[data-simple-mode] :is(.vd-menu, .vd-acct__group, .vd-acct__out, .rrc, .lab-mural__tile) {
+  border-radius: var(--lab-radius);
+}
+html[data-simple-mode] .ac-dialog.vd-acct {
+  border-top-left-radius: 18px;
+  border-top-right-radius: 18px;
+}
+html[data-simple-mode] .ac-tabbar__capsule {
+  border-radius: 16px;
+  background: var(--lab-raised);
+  box-shadow: inset 0 0 0 1px var(--lab-hair);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-simple-mode] .vd-tabbar.ac-tabbar .ac-tabbar__item,
+html[data-simple-mode] .ac-tabbar__indicator {
+  border-radius: var(--lab-radius);
+}
+html[data-simple-mode] .ac-seg {
+  --seg-r: 10px;
+}
+html[data-simple-mode] .ac-seg :is(.ac-seg__pill, .ac-seg__item) {
+  border-radius: calc(var(--seg-r) - var(--seg-in));
+}
+html[data-simple-mode] .vd-settings {
+  gap: 12px;
+}
+html[data-simple-mode] .vd-menu__row {
+  padding-block: 10px;
+}
+
+/* Recover space around the conversation without changing type size, controls or the scroll fade. */
+html[data-simple-mode][data-shape="lab"] .shell__main--chat .ac-composer {
+  border-radius: 16px;
+}
+html[data-simple-mode] .shell__main--chat .channel__messages[data-look="bubbles"] {
+  padding-inline: 8px;
+}
+html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text {
+  padding: 10px 12px;
+}
+html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text {
+  border-radius: 4px var(--lab-radius) var(--lab-radius);
+}
+html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text:has(+ .ac-eventpill) {
+  border-bottom-left-radius: 4px;
+}
+html[data-simple-mode] .channel__messages .ac-msg--own[data-look="bubbles"] .ac-msg__text {
+  border-radius: var(--lab-radius) var(--lab-radius) 6px;
+}
+html[data-simple-mode]
+  .channel__messages
+  .ac-msg--own[data-look="bubbles"]:is([data-run="mid"], [data-run="end"])
+  .ac-msg__text {
+  border-top-right-radius: 6px;
+}
+@media (min-width: 601px) {
+  html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text,
+  html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text + .ac-eventpill {
+    --bubble-w: var(--simple-bubble-width);
+  }
+  html[data-simple-mode] .channel__messages .ac-msg--own[data-look="bubbles"] > .ac-msg__body {
+    --own-max: var(--simple-bubble-width);
+  }
+}
+
+/* Mentions retain their attention colour. */
 html[data-simple-mode][data-shape="lab"]
   .channel__messages
   .ac-msg[data-look="bubbles"]:not(.ac-msg--own, .ac-msg--mentions-me)

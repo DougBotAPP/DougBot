@@ -65,7 +65,7 @@ import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
 import { haptics } from "@/ui/haptics";
 import { goBack } from "@/ui/navigation";
-import { useSimpleMode } from "@/ui/simple-mode";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { bubbleGlass } from "../chat/bubble-glass";
 import { ChatBackdrop } from "../chat/ChatBackdrop";
 import { streamedPart } from "../review/media";
@@ -1205,6 +1205,7 @@ const Bubble = memo(function Bubble({
         <View
           style={[
             styles.bubble,
+            simple && styles.simpleBubble,
             shape === "audio" ? styles.bubbleVoice : null,
             media ? styles.bubbleMedia : null,
             { backgroundColor: glass.base, ...glass.look.rim, borderWidth: glass.look.rimWidth },
@@ -1465,6 +1466,7 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     overflow: "hidden",
   },
+  simpleBubble: { borderRadius: SIMPLE_LAYOUT.cardRadius, maxWidth: "84%" },
   bubbleVoice: { width: "80%", paddingTop: 4, paddingBottom: 6, paddingLeft: 6 },
   bubbleMedia: { padding: 3, paddingTop: 3, paddingBottom: 3, paddingLeft: 3, paddingRight: 3 },
   mediaPad: { paddingHorizontal: 6, paddingTop: 3 },

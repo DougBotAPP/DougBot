@@ -9,7 +9,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Icon, Text, useTheme } from "@/ui";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
-import { useSimpleMode } from "@/ui/simple-mode";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { bubbleGlass } from "../chat/bubble-glass";
 import { playedLime } from "./LiveWave";
 import { nextSpeed } from "./logic";
@@ -270,6 +270,7 @@ export const VoicePlayer = memo(function VoicePlayer({
           glass
             ? [
                 styles.frame,
+                simple && styles.simpleFrame,
                 mine ? styles.frameCutMine : styles.frameCutTheirs,
                 { backgroundColor: glass.base, ...glass.look.rim, borderWidth: glass.look.rimWidth },
               ]
@@ -323,6 +324,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   frameCutMine: { borderBottomRightRadius: 8 },
+  simpleFrame: { borderRadius: SIMPLE_LAYOUT.cardRadius },
   frameCutTheirs: { borderBottomLeftRadius: 8 },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   play: { width: PLAY, height: PLAY, borderRadius: PLAY / 2 },

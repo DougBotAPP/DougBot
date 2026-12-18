@@ -11,7 +11,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Button, CARD_PAD, Icon, type IconName, Text, TOOL_H, useTheme } from "@/ui";
 import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
-import { useSimpleMode } from "@/ui/simple-mode";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { routineHref } from "../links/logic";
 import { useRoutineControls, useWhenText } from "../routines/hooks";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
@@ -81,6 +81,7 @@ export function RoutineReportCard({
   const look = glassLook(scheme, "card", simpleMode);
   const frame = [
     styles.card,
+    simpleMode && styles.simpleCard,
     simpleMode
       ? { backgroundColor: look.solid, ...look.rim }
       : { backgroundColor: colors.raised, borderColor: colors.glassEdge },
@@ -264,6 +265,7 @@ function PauseButton({ routine }: { routine: Routine }) {
 
 const styles = StyleSheet.create({
   card: { gap: 12, padding: CARD_PAD, borderRadius: 22, borderWidth: 1, alignSelf: "stretch" },
+  simpleCard: { padding: SIMPLE_LAYOUT.inset, borderRadius: SIMPLE_LAYOUT.cardRadius },
   quiet: { gap: 8 },
   head: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
   // The mark in the middle of the title's first line.

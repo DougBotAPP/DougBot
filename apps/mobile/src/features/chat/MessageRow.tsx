@@ -767,9 +767,9 @@ function RowBody({
       <View
         style={[
           bubbled ? lookRows.bubble : styles.bubble,
+          simple && bubbled && lookRows.simpleBubble,
           styles.bubbleEnd,
-          // At most 280 wide (`.mine`): a long one wraps instead of running to the conversation's edge.
-          styles.mineMax,
+          simple ? styles.simpleMineMax : styles.mineMax,
           BUBBLE_RUN[run],
           // My bubble: the redesign's glass (`bubbleGlass`: neutral in dark, pale green in light), its rim a per-side
           // border; with Tom forte the brand's green itself (`ownBubble`).
@@ -1184,6 +1184,7 @@ function RowBody({
                     <View
                       style={[
                         lookRows.bubble,
+                        simple && lookRows.simpleBubble,
                         wide && (agentFrame ? styles.wideAgentBubble : styles.wideBubble),
                         OTHER_RUN[run],
                         agentFrame && !wide && lookRows.agentBubble,
@@ -1864,6 +1865,7 @@ const styles = StyleSheet.create({
   wideLine: { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", rowGap: 4 },
   bubbleEnd: { alignSelf: "flex-end" },
   mineMax: { maxWidth: 280 },
+  simpleMineMax: { maxWidth: 320 },
   retry: { fontWeight: "600", textDecorationLine: "underline" },
   stamp: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 16, marginLeft: "auto" },
   // The time and marks over the bubble's bottom-right corner, on the room the words leave (`stampRoom`).
