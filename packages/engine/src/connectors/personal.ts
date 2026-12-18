@@ -5,6 +5,7 @@ import { actingFor } from "../audit-chain";
 import { runAuthorityById } from "../authority";
 import { caches } from "../cache";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { mailboxOwnerSql } from "../mail/owner";
 import { can, type Membership, requirePermission } from "../organizations";
 import { ownerApprovers, personalUseCheck } from "../personal-use";
 import { ALL_TOOLS, grantedScopeKeys, grantKey, isAllowed, listAgentScopes, toolAccess } from "../tools/scopes";
@@ -264,7 +265,7 @@ export async function agentScopesFor(db: Database, actorId: string, orgId: strin
       .from(connectorConnections)
       .where(and(eq(connectorConnections.orgId, orgId), inArray(connectorConnections.id, ids))),
     db
-      .select({ id: schema.mailAccounts.id, owner: schema.mailAccounts.createdByUserId })
+      .select({ id: schema.mailAccounts.id, owner: mailboxOwnerSql })
       .from(schema.mailAccounts)
       .where(and(eq(schema.mailAccounts.orgId, orgId), inArray(schema.mailAccounts.id, ids))),
   ]);

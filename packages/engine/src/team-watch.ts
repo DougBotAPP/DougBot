@@ -7,6 +7,7 @@ import { backgroundAiState } from "./ai-status";
 import { postApprovalsDigest } from "./approvals-digest";
 import { managesAgentSql } from "./audience";
 import type { JobDeps } from "./jobs";
+import { mailboxOwnerSql } from "./mail/owner";
 import {
   inboxVisible,
   type NotificationDeps,
@@ -472,6 +473,8 @@ async function problemsOf(db: Database, orgId: string, now: Date): Promise<Probl
       id: mailAccounts.id,
       address: mailAccounts.address,
       label: mailAccounts.label,
+      owner: mailboxOwnerSql,
+      via: mailAccounts.via,
       by: mailAccounts.createdByUserId,
       since: mailAccounts.updatedAt,
     })
@@ -487,7 +490,13 @@ async function problemsOf(db: Database, orgId: string, now: Date): Promise<Probl
       episode: at(m.since),
       since: m.since,
       ripe: m.since < stale && recent(m.since),
-      to: m.by,
+      // The team's Google mailbox (docs/adr/doug-0099-native-google-workspace.md) is signed in again by whoever may
+      // manage connectors, as a team connection; an older one saved with nobody's name still reaches nobody.
+      ...(m.owner
+        ? { to: m.owner }
+        : m.via === "google"
+          ? { to: m.by, needs: "manage_connectors" as const, orElse: "manage_connectors" as const }
+          : { to: null }),
     });
 
   // A refused password does not heal by itself, and its row keeps no time of the refusal: told at the next look.

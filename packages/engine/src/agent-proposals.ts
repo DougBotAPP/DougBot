@@ -18,6 +18,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishAgentsChanged, publishChannelEvent } from "./events";
 import { setAgentComputerTarget } from "./machines";
 import { mailboxChoices, mailboxIdIn } from "./mail/accounts";
+import { mailboxOwnedBy, mailboxOwnerSql } from "./mail/owner";
 import { DEFAULT_MAIL_POLICY, setAgentMail } from "./mail/policies";
 import { setAgentChannels } from "./management";
 import { getMessage, type Message } from "./messages";
@@ -349,7 +350,7 @@ async function offerOf(db: Database, at: DraftPlace): Promise<Offer> {
             address: mailAccounts.address,
             label: mailAccounts.label,
             provider: mailAccounts.provider,
-            ownerUserId: mailAccounts.createdByUserId,
+            ownerUserId: mailboxOwnerSql,
             ownerKey: mailAccounts.ownerKey,
             agentId: mailAccounts.agentId,
           })
@@ -357,7 +358,7 @@ async function offerOf(db: Database, at: DraftPlace): Promise<Offer> {
           .where(
             and(
               eq(mailAccounts.orgId, at.orgId),
-              eq(mailAccounts.createdByUserId, at.personId),
+              mailboxOwnedBy(at.personId),
               eq(mailAccounts.status, "active"),
               isNull(mailAccounts.revokedAt),
             ),

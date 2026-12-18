@@ -42,6 +42,7 @@ import type { MemoryJudging } from "./context/items";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishUserEvent } from "./events";
 import { cutMarked } from "./format";
+import { mailboxOwnedBy } from "./mail/owner";
 import { type MailPreview, parseMailDetail, withoutReplyPrefix } from "./mail/preview";
 import { notifyApproval, notifyNewcomers, resolveApprovalNotifications } from "./notification-producers";
 import { can, type Membership, requirePermission } from "./organizations";
@@ -848,7 +849,7 @@ export async function cancelMailboxApprovals(tx: Executor, orgId: string, userId
   const mailboxes = await tx
     .select({ id: mailAccounts.id })
     .from(mailAccounts)
-    .where(and(eq(mailAccounts.orgId, orgId), eq(mailAccounts.createdByUserId, userId)));
+    .where(and(eq(mailAccounts.orgId, orgId), mailboxOwnedBy(userId)));
   const connections = await tx
     .select({ id: connectorConnections.id })
     .from(connectorConnections)
