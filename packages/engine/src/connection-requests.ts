@@ -1,5 +1,5 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
 import {
   bundlesForAccess,
   GOOGLE_ACCESS,
@@ -285,20 +285,21 @@ async function requestConnection(
   // have (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
   const target = standing.held ?? standing.working[0] ?? null;
   const unheld = target && bundled ? await privateAccessLacking(ctx.db, ctx.orgId, ctx.agentId, target, access) : null;
-  if (unheld) {
-    const googleToo = bundles.length > 0 && (await lacksBundles(ctx.db, target as string, bundles)) !== null;
+  // The sign-in lacks it too (a person's sign-in that only reads the agenda): Gmail can't be turned on for the agent
+  // before Google allows it, so the one way is the card that widens the sign-in, and the request then keeps waiting
+  // for the private access (`settleConnectionRequests`), never a step the screens don't offer yet.
+  const googleToo =
+    unheld !== null && bundles.length > 0 && (await lacksBundles(ctx.db, target as string, bundles)) !== null;
+  if (unheld && !googleToo) {
     // A person's own sign-in: only they turn Gmail on for the agent, on its page. The request is kept waiting (no card,
     // the run not paused: the agent tells them first), so the check that turning it on queues (`setAgentScopes`,
     // `grantScopes`) takes the task up again.
-    if (unheld.connection.ownerUserId && !googleToo) {
+    if (unheld.connection.ownerUserId) {
       const kept = await keepWaitingForPrivate(deps, ctx, { found, forUserId, input, bundles, access });
       if (!kept) return { content: NO_PERSON_READS, isError: true };
       return { content: `${privateStep(unheld)}; ${PRIVATE_GOES_ON}` };
     }
-    const then = googleToo
-      ? `once it's on, call request_connection again with \`access\`: the Google sign-in doesn't allow it yet either`
-      : "once it's on, carry on";
-    return { content: `${privateStep(unheld)}; ${then}.`, isError: true };
+    return { content: `${privateStep(unheld)}; once it's on, carry on.`, isError: true };
   }
   // Held, but its sign-in may not give what the task needs (docs/adr/doug-0099-native-google-workspace.md, addendum
   // 2026-12-17): the card then asks Google for that alone.
@@ -446,10 +447,17 @@ async function requestConnection(
   await queueConnectionCheck(ctx.db, ctx.orgId);
   const who = asked.length > 0 ? joinWords(await namesOf(ctx.db, asked.slice(0, 3))) : "";
   if (widen) {
+    // Mail is private to each agent: Google allowing it isn't the agent having it yet, and the agent is told only what
+    // will happen (`settleConnectionRequests`).
+    const then = !unheld
+      ? "You wait here and go on by yourself once it's allowed."
+      : unheld.connection.ownerUserId
+        ? "Mail is also private to each agent: once Google allows it you're told here, the person turns it on for you on your page, and you go on with the task by yourself once it's on."
+        : "Mail is also private to each agent: once Google allows it you're told here how to ask for it.";
     return {
       content: may
-        ? `Posted the card to let ${found.label} do more (${access.join(", ")}): the person allows it from there. You wait here and go on by yourself once it's allowed.`
-        : `Posted the card to let ${found.label} do more (${access.join(", ")}). The person who asked can't change the connection: ${who} ${asked.length === 1 ? "was" : "were"} asked to. You wait here and go on by yourself once it's allowed.`,
+        ? `Posted the card to let ${found.label} do more (${access.join(", ")}): the person allows it from there. ${then}`
+        : `Posted the card to let ${found.label} do more (${access.join(", ")}). The person who asked can't change the connection: ${who} ${asked.length === 1 ? "was" : "were"} asked to. ${then}`,
       data: { pause: { kind: "connection", id: connectionWaitId(id) }, actionCard: { messageId: message.id } },
     };
   }
@@ -683,8 +691,12 @@ async function updateCard(
   );
 }
 
-/** The card's `params` with `patch` applied (what it asks Google for), and the apps told. */
-async function updateCardParams(deps: ConnectionRequestDeps, row: ConnectionRequestRow, patch: { bundles: string[] }) {
+/** The card's `params` with `patch` applied (what it asks Google for, the connection it widens), and the apps told. */
+async function updateCardParams(
+  deps: ConnectionRequestDeps,
+  row: ConnectionRequestRow,
+  patch: { bundles: string[] } | { connectionId: string },
+) {
   await patchCard(
     deps,
     row,
@@ -801,6 +813,7 @@ export async function settleConnectionRequests(deps: ConnectionRequestDeps, orgI
     .from(connectionRequests)
     .where(and(eq(connectionRequests.orgId, orgId), eq(connectionRequests.state, "waiting")))
     .limit(200);
+  await followReconnected(deps, orgId, open);
   const settled: string[] = [];
   for (const r of open) {
     const standing = await serviceStanding(deps.db, orgId, r.agentId, r.service, r.requestedForUserId);
@@ -834,6 +847,63 @@ export async function settleConnectionRequests(deps: ConnectionRequestDeps, orgI
     settled.push(row.id);
   }
   return settled;
+}
+
+/**
+ * Reconnecting makes a new connection and revokes the old one (`storeConnection`, one per owner and connector), so a
+ * waiting card that widens a sign-in (`params.connectionId`) would name a connection nobody can sign in again: it
+ * follows the one now in its place (the same owner's, of the same connector), and the apps are told. Whether that one
+ * already gives what the card asks is the settle that follows (docs/adr/doug-0099-native-google-workspace.md, addendum
+ * 2026-12-17).
+ */
+async function followReconnected(deps: ConnectionRequestDeps, orgId: string, open: ConnectionRequestRow[]) {
+  const ids = open.filter((r) => r.messageId && r.bundles.length > 0).map((r) => r.messageId as string);
+  if (ids.length === 0) return;
+  const cards = await deps.db
+    .select({ id: messages.id, widens: sql<string | null>`${messages.meta}->'actionCard'->'params'->>'connectionId'` })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        inArray(messages.id, ids),
+        sql`${messages.meta}->'actionCard'->>'kind' = 'connect_app'`,
+      ),
+    );
+  const named = [...new Set(cards.map((c) => c.widens).filter((id): id is string => Boolean(id)))];
+  if (named.length === 0) return;
+  const gone = await deps.db
+    .select({
+      id: connectorConnections.id,
+      connector: connectorConnections.connector,
+      ownerUserId: connectorConnections.ownerUserId,
+    })
+    .from(connectorConnections)
+    .where(
+      and(
+        eq(connectorConnections.orgId, orgId),
+        inArray(connectorConnections.id, named),
+        isNotNull(connectorConnections.revokedAt),
+      ),
+    );
+  if (gone.length === 0) return;
+  const live = await deps.db
+    .select({
+      id: connectorConnections.id,
+      connector: connectorConnections.connector,
+      ownerUserId: connectorConnections.ownerUserId,
+    })
+    .from(connectorConnections)
+    .where(and(eq(connectorConnections.orgId, orgId), isNull(connectorConnections.revokedAt)));
+  const inPlaceOf = new Map<string, string>();
+  for (const old of gone) {
+    const now = live.find((c) => c.connector === old.connector && c.ownerUserId === old.ownerUserId);
+    if (now) inPlaceOf.set(old.id, now.id);
+  }
+  for (const card of cards) {
+    const next = card.widens ? inPlaceOf.get(card.widens) : undefined;
+    const row = next ? open.find((r) => r.messageId === card.id) : undefined;
+    if (next && row) await updateCardParams(deps, row, { connectionId: next });
+  }
 }
 
 /**

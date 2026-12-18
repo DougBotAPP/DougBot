@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { and, eq, schema } from "@dougbot/db";
+import { and, eq, isNull, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import {
   bundlesForAccess,
@@ -94,6 +94,22 @@ async function googleTools(fx: Fixture, http: typeof fetch, ctx: ToolContext) {
     sources: [createNativeConnectorToolSource({ ...depsOf(fx, http), artifacts: fx.artifactDeps })],
   });
   return (await gateway.list(ctx)).map((t) => t.name).filter((n) => n.startsWith("google_"));
+}
+
+/** The workspace's Google connection in force now (reconnecting replaces it). */
+async function liveGoogle(fx: Fixture) {
+  const [c] = await fx.db
+    .select()
+    .from(schema.connectorConnections)
+    .where(
+      and(
+        eq(schema.connectorConnections.orgId, fx.org.id),
+        eq(schema.connectorConnections.connector, "google-workspace"),
+        isNull(schema.connectorConnections.revokedAt),
+      ),
+    );
+  if (!c) throw new Error("no live Google connection");
+  return c;
 }
 
 /** `request_connection` as the agent calls it, in a run of the owner's request. */
@@ -372,18 +388,40 @@ describe("Gmail is each agent's own, whatever the sign-in reads", () => {
     expect(again.content).toContain("Its sign-in allows: calendar.read, gmail.read");
   });
 
-  test("the card that widens Gmail settles only once the agent has its tools", async () => {
+  test("neither the sign-in nor the agent reads mail: one card widens the sign-in, then the agent asks for Gmail", async () => {
     f = await setup();
     const { http, state } = googleMock();
     const { connection } = await signIn(f, http); // the agenda alone
     const { ctx, call } = await requestTool(f);
 
-    // Neither Google's sign-in nor the agent's access reads mail: access first, no card promising tools.
+    // Gmail can't be given to the agent before Google allows it: the card that widens the sign-in comes first, and
+    // the agent is told only what happens then.
     const first = await call({ service: "Gmail", access: ["gmail.read"], why: "ler", next: "ler" });
-    expect(first.isError).toBe(true);
-    expect(first.content).toContain("the Google sign-in doesn't allow it yet either");
-    expect(await f.db.select().from(schema.connectionRequests)).toHaveLength(0);
+    expect(first.isError).toBeFalsy();
+    expect(first.content).toContain("Posted the card to let Google Workspace do more (gmail.read)");
+    expect(first.content).toContain("you're told here how to ask for it");
+    const [waiting] = await f.db.select().from(schema.connectionRequests);
+    expect(waiting).toMatchObject({ state: "waiting", bundles: ["gmail_read"], access: ["gmail.read"] });
+    const [posted] = await f.db
+      .select()
+      .from(schema.messages)
+      .where(eq(schema.messages.id, waiting?.messageId ?? ""));
+    expect(posted?.meta.actionCard).toMatchObject({ params: { connectionId: connection.id, bundles: ["gmail_read"] } });
 
+    state.granted = `${IDENTITY} ${GOOGLE_SCOPES.calendarRead} ${GOOGLE_SCOPES.gmailRead}`;
+    await signIn(f, http, ["calendar_read", "gmail_read"]);
+    await drainOutbox(f.db, f.handlers);
+    expect((await f.db.select().from(schema.connectionRequests))[0]?.state).toBe("connected");
+    expect((await googleTools(f, http, ctx)).some((n) => n.startsWith("google_gmail_"))).toBe(false);
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: (await liveGoogle(f)).id, scope: GMAIL_READ }]);
+    expect(await googleTools(f, http, ctx)).toContain("google_gmail_search");
+  });
+
+  test("the card that widens Gmail settles only once the agent has its tools", async () => {
+    f = await setup();
+    const { http, state } = googleMock();
+    const { connection } = await signIn(f, http); // the agenda alone
+    const { ctx, call } = await requestTool(f);
     await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: connection.id, scope: GMAIL_READ }]);
     const card = await call({ service: "Gmail", access: ["gmail.read"], why: "ler", next: "ler" });
     expect(JSON.stringify(card.data)).toContain("connection");
@@ -530,6 +568,138 @@ describe("a person's own sign-in: the task waits for Gmail on the agent's page",
     expect(runs.length).toBe(runsBefore + 1);
     const next = runs.find((r) => r.id !== run!.id);
     expect((await runSaid(f, next!.id)).said).toContain("read the client's last email");
+  });
+});
+
+describe("a person's sign-in that only reads the agenda, asked for mail", () => {
+  test("the card widens it first; the request then waits for Gmail on the agent's page, which now offers it", async () => {
+    const { http, state } = googleMock();
+    f = await setup({
+      reply: personalReply as never,
+      toolSources: [createConnectionRequestToolSource({ catalog: { oauthApps: OAUTH_APPS } })],
+    });
+    await f.db.update(schema.agents).set({ ownerUserId: f.owner.id }).where(eq(schema.agents.id, f.agent.id));
+    const { connection } = await signIn(f, http, undefined, true); // the agenda alone, the person's own
+    await drainOutbox(f.db, f.handlers);
+    const msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev read the client's last email",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, msg.id));
+    // Never told to turn on what the page can't offer yet: the card that widens the sign-in, and the run waits on it.
+    expect(run?.status).toBe("waiting_input");
+    const [request] = await f.db.select().from(schema.connectionRequests);
+    expect(request).toMatchObject({ state: "waiting", bundles: ["gmail_read"], access: ["gmail.read"] });
+    const [card] = await f.db
+      .select()
+      .from(schema.messages)
+      .where(eq(schema.messages.id, request?.messageId ?? ""));
+    expect(card?.meta.actionCard).toMatchObject({ params: { connectionId: connection.id, bundles: ["gmail_read"] } });
+    const before = (await getAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id)).connectors.find(
+      (c) => c.connectionId === connection.id,
+    );
+    expect(before?.scopes.map((x) => x.scope)).not.toContain(GMAIL_READ);
+
+    // The person allows it from the card: Google gives mail, the page offers it, and the request still waits for it.
+    state.granted = `${IDENTITY} ${GOOGLE_SCOPES.calendarRead} ${GOOGLE_SCOPES.gmailRead}`;
+    const widened = await signIn(f, http, ["calendar_read", "gmail_read"], true);
+    await drainOutbox(f.db, f.handlers);
+    expect((await f.db.select().from(schema.connectionRequests))[0]?.state).toBe("waiting");
+    const told = await runSaid(f, run!.id);
+    expect(told.run?.status).toBe("done");
+    expect(told.said).toContain("only they turn it on for you");
+    expect(told.said).not.toContain("its tools are yours");
+    const page = (await getAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id)).connectors.find(
+      (c) => c.connectionId === widened.connection.id,
+    );
+    expect(page?.scopes.map((x) => x.scope)).toContain(GMAIL_READ);
+
+    // Turned on there: the task goes on with the tools.
+    const runsBefore = (await f.db.select().from(schema.agentRuns)).length;
+    await turnGmailOn(f, widened.connection.id);
+    expect((await f.db.select().from(schema.connectionRequests))[0]?.state).toBe("connected");
+    expect((await f.db.select().from(schema.agentRuns)).length).toBe(runsBefore + 1);
+    expect(await googleTools(f, http, await runContext(f))).toContain("google_gmail_search");
+  });
+});
+
+describe("reconnecting while cards wait", () => {
+  test("a card that widens the sign-in follows the new connection; what came settles, the rest keeps its button", async () => {
+    f = await setup();
+    const { http, state } = googleMock();
+    const { connection: first } = await signIn(f, http); // the agenda alone, every agent's
+    const call = async (input: Record<string, unknown>) => (await requestTool(f)).call(input);
+    await call({ service: "Google Calendar", access: ["calendar.write"], why: "criar", next: "criar" });
+    await call({ service: "Google Drive", access: ["drive.write"], why: "salvar", next: "salvar" });
+    const rows = await f.db.select().from(schema.connectionRequests);
+    expect(rows).toHaveLength(2);
+    const cardOf = async (bundle: string) => {
+      const row = (await f.db.select().from(schema.connectionRequests)).find((r) => r.bundles.includes(bundle));
+      const [m] = await f.db
+        .select()
+        .from(schema.messages)
+        .where(eq(schema.messages.id, row?.messageId ?? ""));
+      const card = m?.meta.actionCard as { params?: { connectionId?: string } } | undefined;
+      return { row, params: card?.params ?? {} };
+    };
+    expect((await cardOf("drive")).params.connectionId).toBe(first.id);
+
+    // The calendar card is pressed: the sign-in comes back as a new connection with the whole calendar.
+    state.granted = `${IDENTITY} ${GOOGLE_SCOPES.calendar}`;
+    const { connection: second } = await signIn(f, http, ["calendar"]);
+    await drainOutbox(f.db, f.handlers);
+    const drive = await cardOf("drive");
+    expect(drive.row?.state).toBe("waiting");
+    expect(drive.params.connectionId).toBe(second.id);
+    // The apps read who may press it from that connection (`connectAppMay`): a live one, its people may again.
+    expect((await liveGoogle(f)).id).toBe(second.id);
+    expect((await cardOf("calendar")).row?.state).toBe("connected");
+
+    // And once a sign-in gives Drive too, that one settles as well.
+    state.granted = `${IDENTITY} ${GOOGLE_SCOPES.calendar} ${GOOGLE_SCOPES.drive}`;
+    await signIn(f, http, ["calendar", "drive"]);
+    await drainOutbox(f.db, f.handlers);
+    expect((await cardOf("drive")).row?.state).toBe("connected");
+  });
+});
+
+describe("signing in again from a client that names no bundles", () => {
+  test("it asks for what the connection had, never less; a first sign-in still asks for the least", async () => {
+    f = await setup();
+    const { http, state } = googleMock();
+    const all = [
+      GOOGLE_SCOPES.calendar,
+      GOOGLE_SCOPES.drive,
+      GOOGLE_SCOPES.gmailModify,
+      GOOGLE_SCOPES.gmailCompose,
+      GOOGLE_SCOPES.gmailSend,
+    ];
+    const fresh = await signIn(f, http);
+    expect(askedScopes(fresh.started.authorizeUrl)).toContain(GOOGLE_SCOPES.calendarRead);
+    expect(askedScopes(fresh.started.authorizeUrl)).not.toContain(GOOGLE_SCOPES.gmailModify);
+
+    state.granted = `${IDENTITY} ${all.join(" ")}`;
+    const full = await signIn(f, http, ["calendar", "drive", "gmail"]);
+    await f.db
+      .update(schema.connectorConnections)
+      .set({ status: "needs_reconnect" })
+      .where(eq(schema.connectorConnections.id, full.connection.id));
+    // The app was removed at Google: the new consent gives what it asks for, so it asks for all it had.
+    const again = await signIn(f, http);
+    const asked = askedScopes(again.started.authorizeUrl);
+    for (const scope of all) expect(asked).toContain(scope);
+    expect(asked).not.toContain(GOOGLE_SCOPES.calendarRead);
+    expect(connectionView(again.connection, OAUTH_APPS).grantedBundles).toEqual(
+      expect.arrayContaining(["calendar", "drive", "gmail"]),
+    );
+
+    // One made before scopes were recorded (it asked for everything) asks for everything the server offers.
+    await f.db
+      .update(schema.connectorConnections)
+      .set({ oauthScopes: null })
+      .where(eq(schema.connectorConnections.id, again.connection.id));
+    const old = await signIn(f, http);
+    for (const scope of all) expect(askedScopes(old.started.authorizeUrl)).toContain(scope);
   });
 });
 

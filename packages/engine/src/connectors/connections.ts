@@ -3,7 +3,9 @@ import type { KeyWrapper } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import {
   defaultGoogleBundles,
+  GOOGLE_BUNDLE_COVERS,
   GOOGLE_BUNDLE_ORDER,
+  type GoogleBundleId,
   grantedGoogleBundles,
   offeredGoogleBundles,
 } from "@dougbot/ui/google-bundles";
@@ -1028,6 +1030,41 @@ function resolveRequestedOAuthScopes(
   return { scopes, stateScopes: scopes.join(" ") };
 }
 
+/**
+ * What signing in again asks for when the client named no bundles (an app from the stores that predates them):
+ * everything the connection it replaces had (all the server offers for one whose scopes weren't recorded), never less,
+ * since a consent Google no longer remembers returns only what is asked. Undefined, the least, for a first sign-in or
+ * one that had no bundle (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+ */
+async function reconnectBundles(
+  db: Database,
+  orgId: string,
+  connector: string,
+  owner: string | null,
+  app: NonNullable<OAuthApps[string]>,
+): Promise<string[] | undefined> {
+  const [prev] = await db
+    .select()
+    .from(connectorConnections)
+    .where(
+      and(
+        eq(connectorConnections.orgId, orgId),
+        eq(connectorConnections.connector, connector),
+        isNull(connectorConnections.revokedAt),
+        connectionsOf(owner),
+      ),
+    );
+  const had = prev ? grantedBundlesOf(prev) : undefined;
+  if (!had || had.length === 0) return undefined;
+  const oauth = CONNECTOR_CATALOG[connector]?.oauth;
+  const offered = offeredGoogleBundles(app.bundles?.length ? app.bundles : Object.keys(oauth?.bundles ?? {}));
+  // The wider of two in one area is asked alone: the whole calendar reads it too.
+  const kept = offered.filter(
+    (b) => had.includes(b) && !had.some((w) => GOOGLE_BUNDLE_COVERS[w as GoogleBundleId] === b),
+  );
+  return kept.length > 0 ? kept : undefined;
+}
+
 export async function startOAuth(
   deps: ConnectorDeps,
   actorId: string,
@@ -1049,7 +1086,10 @@ export async function startOAuth(
     if (native) return { authorizeUrl: native, state: "" };
     throw new ValidationError(`OAuth for ${def.label} is not configured on this server`);
   }
-  const { scopes, stateScopes } = resolveRequestedOAuthScopes(def, app, options.bundles);
+  const bundles =
+    options.bundles ??
+    (def.oauth.bundles ? await reconnectBundles(deps.db, orgId, connector, personal ? actorId : null, app) : undefined);
+  const { scopes, stateScopes } = resolveRequestedOAuthScopes(def, app, bundles);
   const returnTo = oauthReturnTo(options.returnTo);
   const state = randomToken(32);
   const verifier = randomToken(48);
