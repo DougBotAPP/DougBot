@@ -692,6 +692,9 @@ configs:
       # after the app in a pass of its own: a gateway that doesn't start never sends the app back to the version before.
       update_whatsapp() {
         if ! docker compose config --services | grep -qx whatsapp; then return 0; fi
+        # `up` alone starts the image already here: a gateway on :latest would stay on the day it was installed.
+        docker compose pull --quiet whatsapp >/dev/null 2>&1 ||
+          say "couldn't pull a new WhatsApp gateway image, starting the one already here"
         docker compose up --detach whatsapp >/dev/null 2>&1 ||
           say "the WhatsApp gateway didn't start, the app stays on the new version: docker compose logs whatsapp"
       }

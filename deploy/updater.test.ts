@@ -45,6 +45,7 @@ case "$*" in
 "pull --quiet "*) exit "$(val pull_fails || echo 0)" ;;
 "image inspect --format {{.Id}} "*) val latest ;;
 "compose run --rm --no-deps -T dougbot migrate") exit "$(val migrate_fails || echo 0)" ;;
+"compose pull --quiet whatsapp") exit "$(val whatsapp_pull_fails || echo 0)" ;;
 "compose up --detach whatsapp") exit "$(val whatsapp_fails || echo 0)" ;;
 "compose up --detach --remove-orphans --wait"*) [[ -n \${DOUGBOT_IMAGE:-} ]] && exit 0; exit "$(val up_fails || echo 0)" ;;
 esac
@@ -164,6 +165,22 @@ describe("deploy/updater/update.sh", () => {
     expect(out).toContain("the WhatsApp gateway didn't start");
     expect(out).toContain("updated to 222222222222");
     expect(existsSync(skip())).toBe(false);
+  });
+
+  test("the WhatsApp gateway's image is pulled before it comes up, so :latest doesn't stay on install day", () => {
+    const { calls } = run();
+    const pull = calls.indexOf("docker compose pull --quiet whatsapp");
+    const up = calls.indexOf("docker compose up --detach whatsapp");
+    expect(pull).toBeGreaterThanOrEqual(0);
+    expect(up).toBeGreaterThan(pull);
+  });
+
+  test("a WhatsApp pull that fails is said and the gateway still comes up on the image here", () => {
+    writeFileSync(join(state, "whatsapp_pull_fails"), "1");
+    const { calls, out } = run();
+    expect(out).toContain("couldn't pull a new WhatsApp gateway image");
+    expect(calls).toContain("docker compose up --detach whatsapp");
+    expect(out).toContain("updated to 222222222222");
   });
 
   test("the new compose file is written over the old one in place, so the file keeps its owner and mode", () => {
