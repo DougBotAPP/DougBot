@@ -221,3 +221,23 @@ test("engine: a quick answer in between runs on the small model at once and leav
   tier.current = "medium";
   expect(await say("@dev refatora o teste também")).toBe("claude-opus-5-5");
 });
+
+test("engine: a new session picks its own model, with nothing of the one before to keep", async () => {
+  const tier = { current: "large" };
+  f = await setup({
+    judge: (kind, id) => (kind === "auto_model" ? (id === "tier" ? tier.current : "high") : undefined),
+    reply: () => ({ chunks: ["ok"] }),
+  });
+  await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model: AUTO_MODEL });
+  const say = async (body: string) => {
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
+    await drainOutbox(f.db, f.handlers);
+    return f.provider.calls.at(-1)?.request.model;
+  };
+  expect(await say("@dev refatora o módulo de cobrança")).toBe("claude-opus-5-5");
+  await f.db
+    .insert(schema.conversationSessions)
+    .values({ id: crypto.randomUUID(), orgId: f.org.id, channelId: f.general.id, startedBy: f.owner.id });
+  tier.current = "medium";
+  expect(await say("@dev e ajusta o teste também")).toBe("claude-sonnet-5-5");
+});

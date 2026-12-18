@@ -1,13 +1,13 @@
 import { and, desc, type Executor, eq, lt, ne, schema, sql } from "@dougbot/db";
 import { type ThreadAutoPick, threadAutoPick } from "./auto-model";
-import { inChannelRun } from "./run-scope";
+import { inChannelRun, inSessionOf } from "./run-scope";
 import { replyThreadOf } from "./runs";
 
 /**
- * The agent's run before this one where it answers (the same thread, or the channel's main timeline), as the prompt
- * cache sees it: what its last model call sent (`prefix`, `prompt-prefix.ts`) and the model "Automático" last picked for
- * the thread's work (`pick`, `stickyChoice`). Reads a few keys of a few rows, never a whole transcript. Null: no run
- * before.
+ * The agent's run before this one where it answers (the same thread, or the session in front of the channel's main
+ * timeline), as the prompt cache sees it: what its last model call sent (`prefix`, `prompt-prefix.ts`) and the model
+ * "Automático" last picked for the thread's work (`pick`, `stickyChoice`). Reads a few keys of a few rows, never a
+ * whole transcript. Null: no run before.
  */
 export interface PreviousThreadRun {
   id: string;
@@ -52,6 +52,8 @@ export async function previousThreadRun(
         eq(r.agentId, run.agentId),
         eq(r.channelId, run.channelId),
         replyThreadOf(run) ? eq(r.threadRootId, run.threadRootId) : inChannelRun(sql`${r}`),
+        // A new session starts another conversation: nothing of the one before is in its prompt, or worth keeping for it.
+        inSessionOf(sql`${r}`, run.createdAt, run.id),
         ne(r.id, run.id),
         lt(r.createdAt, run.createdAt),
       ),
