@@ -319,8 +319,9 @@ function Row({
   said,
   labelAfter,
 }: Omit<GroupedRowProps, "hint"> & { said?: string; labelAfter?: ReactNode }) {
+  const simple = useSimpleMode();
   const { colors: c, scheme } = useTheme();
-  const plate = glassLook(scheme, "plate");
+  const plate = glassLook(scheme, "plate", simple);
   const fontScale = useFontScale();
   const tone = danger ? c.danger : faint ? c.faint : c.ink;
   // A switch answers the finger as it flips, as `Toggle` does.

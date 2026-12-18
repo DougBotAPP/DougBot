@@ -525,9 +525,13 @@ export function Composer({
             accessibilityRole="button"
             // 32 tall: the slop reaches 44 without pushing the field down.
             hitSlop={{ top: 6, bottom: 6 }}
-            style={[styles.pill, { ...rim.rim, borderWidth: rim.rimWidth, overflow: "hidden" }]}
+            style={[
+              styles.pill,
+              simple && styles.simpleButton,
+              { ...rim.rim, borderWidth: rim.rimWidth, overflow: "hidden" },
+            ]}
           >
-            <Glass liquid style={styles.pillGlass} />
+            <Glass liquid style={[styles.pillGlass, simple && styles.simpleButton]} />
             <View style={styles.pillIn}>
               {s.mark ?? <Icon name={s.icon} size={17} color={colors.muted} />}
               <RNText
@@ -683,7 +687,7 @@ export function Composer({
                       accessibilityLabel: t("mobile.a11y.attach"),
                     }
                   : {})}
-                style={[styles.plus, NATIVE_FIELD && styles.clearWell]}
+                style={[styles.plus, NATIVE_FIELD && styles.clearWell, simple && styles.simpleButton]}
               >
                 <View style={styles.center}>
                   <Icon name="plus" size={NATIVE_FIELD ? 20 : 18} color={colors.ink2} />
@@ -698,7 +702,12 @@ export function Composer({
               accessibilityRole="button"
               accessibilityLabel={t("mobile.a11y.attach")}
               hitSlop={BUTTON_HIT_SLOP}
-              style={[styles.plus, NATIVE_FIELD && styles.clearWell, holding && styles.underOverlay]}
+              style={[
+                styles.plus,
+                NATIVE_FIELD && styles.clearWell,
+                simple && styles.simpleButton,
+                holding && styles.underOverlay,
+              ]}
               {...(holding ? UNDER_OVERLAY_A11Y : {})}
             >
               <View style={styles.center}>
@@ -778,7 +787,7 @@ export function Composer({
                 accessibilityRole="button"
                 accessibilityLabel={mediaButton.label}
                 hitSlop={BUTTON_HIT_SLOP}
-                style={styles.media}
+                style={[styles.media, simple && styles.simpleButton]}
               >
                 <View style={styles.center}>
                   <Icon name="sticker" size={18} color={colors.muted} />
@@ -787,7 +796,7 @@ export function Composer({
             </Animated.View>
           ) : null}
           {/* The microphone while nothing is typed (also with files waiting) or while it records; typed words hide it. */}
-          {showMic ? <View style={styles.micBox}>{mic}</View> : null}
+          {showMic ? <View style={[styles.micBox, simple && styles.simpleButton]}>{mic}</View> : null}
           {showLiveVoice && liveVoice ? (
             <GreenCircleButton label={liveVoice.label} icon="waveform" onPress={liveVoice.onPress} />
           ) : !button && !mediaButton && !dictating && !holding && !showMic && voiceOff ? (
@@ -795,7 +804,7 @@ export function Composer({
           ) : !button && !mediaButton && !dictating && !holding && !showMic ? (
             // Nothing to send yet: the send's place stays, quiet, so the field never shifts when words come.
             <View
-              style={[styles.send, styles.idle, { backgroundColor: BUTTON_WELL }]}
+              style={[styles.send, styles.idle, { backgroundColor: BUTTON_WELL }, simple && styles.simpleButton]}
               importantForAccessibility="no-hide-descendants"
               accessibilityElementsHidden
             >
@@ -843,7 +852,8 @@ export function Composer({
 /** Tactile lime round button at the composer's end: live voice waveform when idle or voice-off mic hint. */
 function GreenCircleButton({ label, icon, onPress }: { label: string; icon: "mic" | "waveform"; onPress: () => void }) {
   const { scheme } = useTheme();
-  const look = glassLook(scheme, "green", useSimpleMode());
+  const simple = useSimpleMode();
+  const look = glassLook(scheme, "green", simple);
   return (
     <PressScale
       to={0.9}
@@ -851,7 +861,7 @@ function GreenCircleButton({ label, icon, onPress }: { label: string; icon: "mic
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={BUTTON_HIT_SLOP}
-      style={[styles.send, { backgroundColor: look.solid }]}
+      style={[styles.send, simple && styles.simpleButton, { backgroundColor: look.solid }]}
     >
       <View style={styles.center}>
         <Icon name={icon} size={20} color={look.ink} />
@@ -880,7 +890,8 @@ function SendButton({
   // The press, the send turning into stop and the button coming and going are light motion: one-shot, on the UI thread.
   const light = useLightMotion();
   const press = { ...motion.press, reduceMotion: ReduceMotion.Never };
-  const look = glassLook(scheme, "green", useSimpleMode());
+  const simple = useSimpleMode();
+  const look = glassLook(scheme, "green", simple);
   const mode = useSharedValue(stop ? 1 : 0);
   const ring = useSharedValue(0);
   const pressed = useSharedValue(0);
@@ -966,7 +977,13 @@ function SendButton({
       exiting={instantExit || !light ? undefined : SEND_OUT}
       style={styles.sendBox}
     >
-      <SendPop count={popped} turbo={turbo} size={SEND} radius={BUTTON_RADIUS} reduced={!light}>
+      <SendPop
+        count={popped}
+        turbo={turbo}
+        size={SEND}
+        radius={simple ? SIMPLE_LAYOUT.buttonRadius : BUTTON_RADIUS}
+        reduced={!light}
+      >
         {hold ? (
           <>
             <Canvas style={styles.ring} pointerEvents="none">
@@ -1006,7 +1023,7 @@ function SendButton({
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 accessibilityHint={hold.hint}
-                style={[styles.send, { backgroundColor: look.solid }, pressStyle]}
+                style={[styles.send, simple && styles.simpleButton, { backgroundColor: look.solid }, pressStyle]}
               >
                 {glyphs}
               </Animated.View>
@@ -1020,7 +1037,7 @@ function SendButton({
             accessibilityRole="button"
             accessibilityLabel={label}
             hitSlop={BUTTON_HIT_SLOP}
-            style={[styles.send, { backgroundColor: look.solid }]}
+            style={[styles.send, simple && styles.simpleButton, { backgroundColor: look.solid }]}
           >
             {glyphs}
           </PressScale>
@@ -1140,6 +1157,7 @@ const styles = StyleSheet.create({
     paddingVertical: INSET - EDGE_BORDER,
   },
   fieldGlass: { ...StyleSheet.absoluteFill, borderRadius: FIELD_RADIUS - EDGE_BORDER, borderCurve: "circular" },
+  simpleButton: { borderRadius: SIMPLE_LAYOUT.buttonRadius },
   simpleField: { borderRadius: SIMPLE_LAYOUT.fieldRadius },
   simpleFill: { ...StyleSheet.absoluteFill, borderRadius: SIMPLE_LAYOUT.fieldRadius - EDGE_BORDER },
   fieldGlow: { position: "absolute", left: 0, right: 0, bottom: -BOTTOM_GLOW_HALO_H },

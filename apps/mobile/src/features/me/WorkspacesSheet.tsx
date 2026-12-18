@@ -7,6 +7,7 @@ import { Count, SheetScreen, Text, useTheme } from "@/ui";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { goBack } from "../shared/parts";
 import { useOpenWorkspaceRow, useWorkspacesAcross, WorkspaceMark } from "./WorkspacesPages";
 import { switcherRows } from "./workspaces-logic";
@@ -108,9 +109,10 @@ function WorkspaceTile({
   org: Parameters<typeof WorkspaceMark>[0]["org"] & { name: string };
   server: string;
 }) {
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   if (org.logo) return <WorkspaceMark org={org} server={server} size={38} />;
-  const look = glassLook(scheme, here && scheme === "dark" ? "green" : "plate");
+  const look = glassLook(scheme, here && scheme === "dark" ? "green" : "plate", simple);
   return (
     <View style={[styles.tile, look.rim, { borderWidth: look.rimWidth, backgroundColor: look.fill[1] }]}>
       <RNText style={[styles.initial, { color: look.ink }]}>{(org.name.trim()[0] ?? "?").toLocaleUpperCase()}</RNText>

@@ -94,17 +94,22 @@ describe("the rail of pages, its icons straight on the window's ground", () => {
     expect(last(TOP, ".lab-rail__group", "gap")).toBe("var(--rail-gap)");
   });
 
-  test("simple mode narrows the margins and still fits every button, the wallet and the focus ring", () => {
+  test("simple mode grows the targets and glyphs inside the same slim column, including the wallet and focus ring", () => {
     const simple = read("apps/web/src/simple-mode.css");
     const desktop = atRule(simple, "@media (min-width: 761px)");
     const root = 'html[data-shape="lab"][data-simple-mode]';
     const rail = "html[data-simple-mode] .lab-rail:not(.lab-rail--inline)";
     const scope = new Map([...RAIL, ...own(topLevel(simple), root), ...own(desktop, rail)]);
-    const air = pixels("var(--rail-air)", scope);
-    expect(air).toBe(pixels(last(desktop, `${root} .shell`, "gap"), scope));
-    expect(air).toBeLessThan(pixels("var(--rail-air)"));
+    const button = pixels("var(--rail-btn)", scope);
+    expect(button).toBe(40);
+    expect(pixels("var(--rail-icon)", scope)).toBe(20);
+    expect(button + pixels("var(--rail-gap)", scope)).toBeGreaterThanOrEqual(pixels("var(--touch-target)"));
+    expect(pixels(last(desktop, rail, "margin-left"), scope)).toBe(
+      -pixels(last(desktop, `${root} .shell`, "gap"), scope),
+    );
     const width = pixels(last(TOP, ".lab-rail", "width"), scope);
-    expect(width).toBeGreaterThanOrEqual(pixels("var(--touch-target)"));
+    expect(width).toBe(48);
+    expect(width).toBeGreaterThanOrEqual(button + 2 * RING);
     const wallet = last(desktop, `${rail} .lab-rail-wallet`, "max-width") ?? "";
     const balance = pixels(wallet.replace("100%", "var(--rail-btn)"), scope);
     expect(balance).toBeGreaterThanOrEqual(40);

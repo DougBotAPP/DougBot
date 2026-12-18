@@ -37,6 +37,7 @@ import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassInk, glassLook } from "@/ui/glass-look";
 import { LimeInput } from "@/ui/LimeInput";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { Face } from "../shared/Face";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { pickOne, showActionSheet } from "../shared/PickerSheet";
@@ -793,9 +794,10 @@ const ListColumn = memo(function ListColumn({
 }) {
   const live = column >= 0;
   const { i18n } = useTranslation();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const glass = glassLook(scheme, "card");
+  const glass = glassLook(scheme, "card", simple);
   // Its own week, never its cards' dates (docs/adr/doug-0057-redesign-vidro-celular.md, addendum 2026-11-22).
   const dates = material || !group.week ? null : spanWords(i18n.language, group.week.from, group.week.to);
   const listRef = useAnimatedRef<Animated.View>();

@@ -156,8 +156,9 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const w = useWhatsAppWords();
   const { t, i18n } = useTranslation();
   const wa = useWa();
+  const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
-  const rim = glassLook(scheme, "card");
+  const rim = glassLook(scheme, "card", simple);
   const orgId = useOrgId();
   const api = useApi();
   const qc = useQueryClient();
@@ -1297,8 +1298,9 @@ function StickerPicture({ message: m, accountId }: { message: WhatsAppMessage; a
 
 /** The round button at the pill's end in the green glass: send once there are words, or a locked take. */
 function RoundButton({ glyph, label, onPress }: { glyph: "mic" | "send"; label: string; onPress: () => void }) {
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
-  const green = glassLook(scheme, "green");
+  const green = glassLook(scheme, "green", simple);
   return (
     <Pressable
       onPress={onPress}

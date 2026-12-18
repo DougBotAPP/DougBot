@@ -4,5 +4,4 @@ import { createContext, useContext } from "react";
 export const SimpleModeContext = createContext(false);
 export const useSimpleMode = () => useContext(SimpleModeContext);
 
-/** Leave the size of the controls inside each surface alone. */
-export const SIMPLE_LAYOUT = { cardRadius: 12, fieldRadius: 16, inset: 12 } as const;
+export { SIMPLE_LAYOUT } from "./glass-look";

@@ -24,9 +24,15 @@ export const GlassCard = memo(function GlassCard({ kind = "card", radius = 22, s
   const { scheme } = useTheme();
   const simple = useSimpleMode();
   const look = glassLook(scheme, kind, simple);
-  const corner = simple && kind === "card" ? Math.min(radius, SIMPLE_LAYOUT.cardRadius) : radius;
   return (
-    <View style={[glassBox(look, corner), { backgroundColor: look.solid }, style]}>
+    <View
+      style={[
+        glassBox(look, radius),
+        { backgroundColor: look.solid },
+        style,
+        simple && { backgroundColor: look.solid, borderRadius: Math.min(radius, SIMPLE_LAYOUT.cardRadius) },
+      ]}
+    >
       {children}
       {simple ? null : <PressRim radius={radius} scheme={scheme} />}
     </View>

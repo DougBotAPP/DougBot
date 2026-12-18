@@ -109,7 +109,7 @@ describe("Stage on Android", () => {
     expect(stage).toContain("const simple = useSimpleMode()");
     expect(androidBranch).toContain("if (!simple && NativeStageView)");
     expect(androidBranch).toContain("<NativeStageView");
-    expect(androidBranch).toContain("backgroundColor: look.base");
+    expect(androidBranch).toContain("backgroundColor: simple ? colors.bg : look.base");
     expect(androidBranch).not.toContain("<Svg");
     expect(androidBranch).not.toContain("RadialGradient");
   });

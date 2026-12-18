@@ -15,6 +15,7 @@ import { Chip, Icon, systemText, Text, useTheme, weights } from "@/ui";
 import { BUTTON_LABEL, BUTTON_SIZES } from "@/ui/Button";
 import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { ownSource } from "../review/media";
 import { useColors, useOrgId, useWhen } from "../shared/hooks";
 import { Tile } from "../shared/parts";
@@ -47,6 +48,7 @@ export function ClientMark({
 }) {
   const source = usePersonPhoto(logo ?? null);
   const [failed, setFailed] = useState(false);
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const radius = Math.round(size * 0.3);
   if (source && !failed) {
@@ -62,7 +64,7 @@ export function ClientMark({
   }
   const paint = color ? CLIENT_COLOR[color] : null;
   // No logo and no color of the team's: neutral glass with its initials (rule 7, only the brand's colors), never a hue.
-  const glass = glassLook(scheme, "plate");
+  const glass = glassLook(scheme, "plate", simple);
   return (
     <View
       style={[

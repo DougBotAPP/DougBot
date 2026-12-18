@@ -1,35 +1,57 @@
 /* Keep the workspace's layout, tools and focus rings. The same surface tokens follow the member into panels. */
 html[data-shape="lab"][data-simple-mode] {
-  --lab-ground: #0e1010;
-  --lab-pane: #131516;
-  --lab-raised: #1a1c1d;
-  --lab-theirs: #222526;
-  --lab-mine: #202b1b;
-  --lab-mine-rim: #bafa541f;
-  --lab-composer-bg: #242728;
-  --lab-hair: #ffffff12;
-  --lab-active: #292c2d;
-  --simple-count: #b6fa49;
+  --lab-ground: #101113;
+  --lab-pane: #151618;
+  --lab-raised: #1b1d1f;
+  --lab-theirs: #222427;
+  --lab-mine: #343b44;
+  --lab-composer-bg: #25272a;
+  --lab-hair: #ffffff14;
+  --lab-active: #303338;
+  --lab-hover: #282a2d;
+  --lab-lime-bg: #e3e6e9;
+  --lab-lime-ink: #17191c;
+  --vd-accent: #bbcee3;
+  --simple-status: #8bc8ac;
+  --simple-alert: #efbd77;
 }
 html[data-shape="lab"][data-simple-mode][data-theme="light"] {
-  --lab-ground: #ecefea;
+  --lab-ground: #eceef0;
   --lab-pane: #fff;
-  --lab-raised: #f9faf7;
-  --lab-theirs: #f5f6f3;
-  --lab-mine: #e9f4dc;
-  --lab-mine-rim: #7a9c453d;
-  --lab-composer-bg: #f4f6f2;
-  --lab-hair: #161a1814;
-  --lab-active: #e9ece5;
-  --simple-count: #426708;
+  --lab-raised: #f8f9fa;
+  --lab-theirs: #f2f3f5;
+  --lab-mine: #e1e7ef;
+  --lab-composer-bg: #f3f4f6;
+  --lab-hair: #15191e17;
+  --lab-active: #e2e5e9;
+  --lab-hover: #eceef1;
+  --lab-lime-bg: #30343b;
+  --lab-lime-ink: #fff;
+  --vd-accent: #3c5974;
+  --simple-status: #317256;
+  --simple-alert: #86520f;
 }
 
-/* Multi-layer backgrounds use an image for the solid fill over the rim. */
+/* Pages, floating layers and the kit all read the same surfaces. Multi-layer borders need an image for the fill. */
 html[data-shape="lab"][data-simple-mode] {
-  --lab-radius: 12px;
+  --lab-radius: 8px;
+  --radius-item: 6px;
+  --radius-md: 6px;
+  --radius-btn: 6px;
+  --radius-lg: var(--lab-radius);
+  --radius-xl: var(--lab-radius);
+  --radius-section: var(--lab-radius);
   --simple-gap: var(--space-2);
   --simple-bubble-width: min(84%, 760px);
   --lab-ground-art: none;
+  --lab-control: var(--lab-theirs);
+  --lab-float-bg: var(--lab-raised);
+  --lab-mine-rim: var(--lab-hair);
+  --lab-mine-glass: var(--lab-mine);
+  --lab-theirs-glass: var(--lab-theirs);
+  --lab-sheen: none;
+  --lab-pointer-spec: transparent;
+  --lab-top-spec: transparent;
   --lab-pane-rim: var(--lab-hair);
   --lab-pane-shadow: none;
   --lab-glass-bg: linear-gradient(var(--lab-raised), var(--lab-raised));
@@ -41,40 +63,187 @@ html[data-shape="lab"][data-simple-mode] {
   --lab-widget-bg: var(--lab-card-bg);
   --lab-widget-shadow: none;
   --lab-head-top-spec: transparent;
-  --lab-lens-bg: linear-gradient(var(--lab-active), var(--lab-active));
+  --lab-lens-bg: var(--lab-active);
   --lab-lens-hover-bg: var(--lab-hover);
   --lab-pill-hover-bg: var(--lab-hover);
-  --lab-lens-shadow: 0 0 transparent;
+  --lab-lens-shadow: none;
   --lab-lens-hover-shadow: none;
-  --lab-well-bg: var(--lab-active);
+  --lab-well-bg: var(--lab-theirs);
   --lab-well-shadow: none;
-  --lab-lime-bg: #b6fa49;
+  --lab-well-focus: var(--focus-ring);
   --lab-lime-shadow: none;
   --lab-composer-shadow: inset 0 0 0 1px var(--lab-hair);
   --lab-composer-focus-shadow: inset 0 0 0 1px var(--muted);
   --lab-composer-ready-shadow: var(--lab-composer-focus-shadow);
+  --vd-ground: var(--lab-ground);
+  --vd-ground-art: none;
+  --vd-base: var(--lab-pane);
+  --vd-pane: var(--lab-pane);
+  --vd-grain: none;
+  --vd-pane-sheen: none;
+  --vd-pane-shadow: none;
+  --vd-glass: var(--lab-glass-bg);
+  --vd-rim: var(--lab-hair);
+  --vd-edge: var(--lab-hair);
+  --vd-shadow: none;
+  --vd-pill: var(--lab-theirs);
+  --vd-pill-shadow: none;
+  --vd-chosen: var(--lab-active);
+  --vd-mine: var(--lab-mine);
+  --vd-green: var(--lab-lime-bg);
+  --vd-on-green: var(--lab-lime-ink);
+  --vd-green-shadow: none;
+  --vd-relief-out: none;
+  --vd-relief-press: none;
+  --vd-card: var(--lab-card-bg);
   --vd-chip: var(--lab-theirs);
   --vd-chip-shadow: none;
+  --db-verde: var(--lab-lime-bg);
+  --db-verde-claro: var(--lab-lime-bg);
+  --db-verde-fundo: var(--lab-lime-bg);
+  --db-verde-tinta: var(--lab-lime-ink);
+  --db-verde-suave: var(--lab-active);
+  --db-verde-luz: var(--vd-accent);
+  --db-vidro: var(--lab-raised);
+  --db-vidro-leve: var(--lab-raised);
+  --db-vidro-cartao: var(--lab-card-bg);
+  --db-vidro-borda: var(--lab-hair);
+  --db-vidro-brilho: none;
+  --dg-edge: none;
+  --dg-shadow: none;
+  --dg-shadow-lg: none;
+  --dg-glow: transparent;
+  --dg-reflection: transparent;
+  --dg-lime-chosen: var(--lab-active);
+  --glass: var(--lab-raised);
+  --glass-solid: var(--lab-raised);
+  --attention: var(--simple-alert);
+  --warn: var(--simple-alert);
+  --ok: var(--simple-status);
 }
 html[data-simple-mode] .shell .sidebar.lab-side::before,
+html[data-simple-mode] .ac-tabbar__indicator::after,
+html[data-simple-mode] .ac-avatar--framed::before,
 html[data-simple-mode][data-shape="lab"] .ac-composer::after {
   content: none;
 }
-html[data-simple-mode][data-shape="lab"] .ac-composer::before {
+/* The remaining blurs live in the floating chrome and in sheets loaded with their page. */
+html[data-simple-mode][data-shape="lab"] .ac-composer::before,
+html[data-simple-mode] :is(.vd-glass, .portal-canvas, .shell__pages)::before,
+html[data-simple-mode] .portal-canvas::after,
+html[data-simple-mode][data-shape="lab"]
+  :is(
+    .ac-menu,
+    .ac-toast,
+    .vd-tabbar,
+    .vd-boot__frost,
+    .ap-bar--float,
+    .ap-review__head,
+    .portal-pipeline .portal-card[data-client-color],
+    .portal-edge,
+    .wiki-minigraph__label,
+    .wiki-graph__legend,
+    .wiki-dropzone,
+    .newag__foot,
+    .newag .onb__rail,
+    .newag__pv-state,
+    .newag__on-sky,
+    .nac__glass,
+    .cl-glass,
+    .cp-tabbar,
+    .rh-player__play,
+    .sb-opening__play .ac-icon,
+    .sb-vt__aspect,
+    .gen-card__arrow,
+    .gen-card__count,
+    .gen-card__dots,
+    .thread-panel__close,
+    .brw-dim,
+    .brw-mf__hist ol,
+    .brw-mf__over
+  ) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+html[data-simple-mode][data-shape="lab"]
+  :is(.ac-dialog, .ac-menu, .ac-popover, .ac-toast, .ac-glass, .dg-glass, .vd-inl, .ac-msg__actions, .lab-rail-label) {
+  --r-outer: var(--lab-radius);
+  border-radius: var(--lab-radius);
+  border-color: var(--lab-hair);
+  background: var(--lab-float-bg);
+  box-shadow: inset 0 0 0 1px var(--lab-hair);
+}
+html[data-simple-mode]
+  :is(
+    .ap-bar--float,
+    .ap-review__head,
+    .newag__foot,
+    .agp-tabs__bar,
+    .agp-savebar,
+    .drive-selbar,
+    .drive-uploads,
+    .cp-tabbar,
+    .brw-mf__hist ol
+  ) {
+  background: var(--lab-pane);
+}
+html[data-simple-mode][data-shape="lab"]
+  :is(
+    .ac-btn,
+    .ac-menu__item,
+    .ac-chip,
+    .lab-side__search,
+    .lab-side__filter,
+    .lab-head__brain,
+    .vd-voice,
+    .vd-wspill,
+    .shell__bar-round,
+    .vd-acct__icon,
+    .settings-row__icon,
+    .rrc__metric
+  ) {
+  border-radius: var(--radius-sm);
+}
+html[data-simple-mode][data-shape="lab"] .ac-composer :is(.ac-btn, .vd-voice) {
+  border-radius: var(--radius-sm);
+}
+html[data-simple-mode][data-shape="lab"] .ac-avatar--framed,
+html[data-simple-mode] .lab-side__face > .lab-side__group-face {
+  border-radius: var(--radius-sm);
+  background: var(--lab-active);
+}
+html[data-simple-mode] .lab-side__group-face,
+html[data-simple-mode] .settings-row__icon,
+html[data-simple-mode] .lab-head__brain:not(:hover) {
+  background: var(--lab-theirs);
+}
+html[data-simple-mode] .lab-side :is(.lab-side__top, .lab-side__tabs) > .ac-btn--icon .ac-icon {
+  width: var(--control-icon-lg);
+  height: var(--control-icon-lg);
+}
+html[data-simple-mode][data-shape="lab"] .ac-seg__pill,
+html[data-simple-mode] .ac-tabbar__indicator {
+  background: var(--lab-active);
+  box-shadow: none;
+}
+html[data-simple-mode][data-shape="lab"] .vd-tabbar.ac-tabbar .ac-tabbar__item[aria-current="page"] {
+  color: var(--ink);
+}
+html[data-simple-mode][data-shape="lab"] .ac-switch[data-state="checked"]:not(:disabled) {
+  background-color: var(--simple-status);
+}
 html[data-simple-mode] .lab-side {
   --side-doug-face: var(--side-face);
-  --side-plate-r: 8px;
+  --side-plate-r: var(--radius-sm);
   --side-gutter: var(--simple-gap);
 }
 html[data-simple-mode] .lab-side__doug[data-status="active"] {
   background: var(--lab-active);
 }
 html[data-simple-mode] .lab-side .lab-side__count.ac-count:not(.lab-side__count--quiet) {
-  color: var(--simple-count);
-  background: color-mix(in srgb, var(--simple-count) 12%, transparent);
+  color: var(--ink);
+  background: var(--lab-mine);
+  border-radius: var(--radius-xs);
 }
 html[data-simple-mode] .lab-sessions__tab,
 html[data-simple-mode][data-shape="lab"] .lab-head__pill {
@@ -84,7 +253,7 @@ html[data-simple-mode][data-shape="lab"] .lab-head__pill:not(:hover) {
   background: transparent;
 }
 
-/* The rail's negative margin uses its own padding to reach the page. Keep both in step with the gap. */
+/* Keep the same 48px column. Its larger buttons leave four pixels on each side for keyboard focus. */
 @media (min-width: 761px) {
   html[data-shape="lab"][data-simple-mode] .shell {
     gap: var(--simple-gap);
@@ -95,11 +264,17 @@ html[data-simple-mode][data-shape="lab"] .lab-head__pill:not(:hover) {
     padding-top: 4px;
   }
   html[data-simple-mode] .lab-rail:not(.lab-rail--inline) {
-    --rail-air: var(--simple-gap);
+    --rail-btn: var(--control-h-md);
+    --rail-icon: var(--control-icon-lg);
+    --rail-air: var(--space-1);
+    --rail-gap: var(--space-1);
+    --rail-count-x: 0px;
+    --rail-count-y: 0px;
+    margin-left: calc(-1 * var(--simple-gap));
   }
-  /* The same 40px for the balance, with room for its focus ring on either side. */
   html[data-simple-mode] .lab-rail:not(.lab-rail--inline) .lab-rail-wallet {
-    max-width: calc(100% + 2 * var(--space-1));
+    max-width: var(--rail-btn);
+    min-height: var(--rail-btn);
     padding-inline: 0;
   }
   html[data-simple-mode][data-shape="lab"] .shell .sidebar.lab-side:not(.lab-side--rail) {
@@ -144,19 +319,16 @@ html[data-simple-mode][data-shape="lab"] .lab-head__pill:not(:hover) {
   }
 }
 html[data-simple-mode][data-shape="lab"] .settings__nav .settings__link,
+html[data-simple-mode][data-shape="lab"] .settings__nav .settings__link::before,
 html[data-simple-mode] .lab-rail__button,
 html[data-simple-mode] .lab-rail__lens {
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
-html[data-simple-mode] :is(.vd-menu, .vd-acct__group, .vd-acct__out, .rrc, .lab-mural__tile) {
+html[data-simple-mode] :is(.vd-card, .ac-card, .vd-menu, .vd-acct__group, .vd-acct__out, .rrc, .lab-mural__tile) {
   border-radius: var(--lab-radius);
 }
-html[data-simple-mode] .ac-dialog.vd-acct {
-  border-top-left-radius: 18px;
-  border-top-right-radius: 18px;
-}
 html[data-simple-mode] .ac-tabbar__capsule {
-  border-radius: 16px;
+  border-radius: 10px;
   background: var(--lab-raised);
   box-shadow: inset 0 0 0 1px var(--lab-hair);
   -webkit-backdrop-filter: none;
@@ -164,10 +336,10 @@ html[data-simple-mode] .ac-tabbar__capsule {
 }
 html[data-simple-mode] .vd-tabbar.ac-tabbar .ac-tabbar__item,
 html[data-simple-mode] .ac-tabbar__indicator {
-  border-radius: var(--lab-radius);
+  border-radius: var(--radius-sm);
 }
 html[data-simple-mode] .ac-seg {
-  --seg-r: 10px;
+  --seg-r: var(--lab-radius);
 }
 html[data-simple-mode] .ac-seg :is(.ac-seg__pill, .ac-seg__item) {
   border-radius: calc(var(--seg-r) - var(--seg-in));
@@ -180,8 +352,8 @@ html[data-simple-mode] .vd-menu__row {
 }
 
 /* Recover space around the conversation without changing type size, controls or the scroll fade. */
-html[data-simple-mode][data-shape="lab"] .shell__main--chat .ac-composer {
-  border-radius: 16px;
+html[data-simple-mode][data-shape="lab"] .ac-composer {
+  border-radius: 10px;
 }
 html[data-simple-mode] .shell__main--chat .channel__messages[data-look="bubbles"] {
   padding-inline: 8px;
@@ -196,13 +368,13 @@ html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__
   border-bottom-left-radius: 4px;
 }
 html[data-simple-mode] .channel__messages .ac-msg--own[data-look="bubbles"] .ac-msg__text {
-  border-radius: var(--lab-radius) var(--lab-radius) 6px;
+  border-radius: var(--lab-radius) var(--lab-radius) 4px;
 }
 html[data-simple-mode]
   .channel__messages
   .ac-msg--own[data-look="bubbles"]:is([data-run="mid"], [data-run="end"])
   .ac-msg__text {
-  border-top-right-radius: 6px;
+  border-top-right-radius: 4px;
 }
 @media (min-width: 601px) {
   html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text,
@@ -215,6 +387,14 @@ html[data-simple-mode]
 }
 
 /* Mentions retain their attention colour. */
+html[data-simple-mode][data-shape="lab"]
+  .channel__messages
+  .ac-msg--mentions-me[data-look="bubbles"]:not(.ac-msg--own)
+  .ac-msg__text {
+  border-color: var(--attention);
+  background: color-mix(in srgb, var(--attention) 14%, var(--lab-theirs));
+  box-shadow: none;
+}
 html[data-simple-mode][data-shape="lab"]
   .channel__messages
   .ac-msg[data-look="bubbles"]:not(.ac-msg--own, .ac-msg--mentions-me)

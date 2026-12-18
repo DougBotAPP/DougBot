@@ -20,6 +20,7 @@ import { haptics, useTheme } from "@/ui";
 import { liquidHere } from "@/ui/Glass";
 import { stageLook } from "@/ui/glass-look";
 import type { SFSymbolName } from "@/ui/headerActions";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { tabGlyphKey } from "@/ui/tabGlyphs";
 import { tabGlyphFamily } from "@/ui/tabIcons";
 
@@ -55,8 +56,9 @@ export default function TabsLayout() {
       : iosSize !== undefined
         ? { fontSize: iosSize, fontWeight: "500" as const }
         : null;
-  const lime = TAB_LIME[scheme];
-  const stage = stageLook(scheme).base;
+  const simple = useSimpleMode();
+  const lime = simple ? colors.ink : TAB_LIME[scheme];
+  const stage = simple ? colors.bg : stageLook(scheme).base;
   const { backgroundColor, indicatorColor } = nativeTabBarChrome(Platform.OS, liquidHere, stage, TAB_INDICATOR[scheme]);
   return (
     <NativeTabs
@@ -64,11 +66,13 @@ export default function TabsLayout() {
       iconColor={{ default: colors.faint, selected: lime }}
       labelStyle={{ default: { color: colors.faint, ...sized }, selected: { color: colors.ink, ...sized } }}
       // iOS 26 draws its own glass; Android and older iOS take the stage's color.
-      backgroundColor={backgroundColor}
+      backgroundColor={simple ? stage : backgroundColor}
+      blurEffect={simple ? "none" : undefined}
+      disableTransparentOnScrollEdge={simple || undefined}
       // iOS draws badge text in white whatever we ask: a red dark enough for it, in both themes.
       badgeBackgroundColor={TAB_BADGE.background}
       badgeTextColor={TAB_BADGE.text}
-      indicatorColor={indicatorColor}
+      indicatorColor={simple ? colors.chosen : indicatorColor}
       labelVisibilityMode="labeled"
       // iOS 26: reading down a list, the bar folds to the current tab and comes back on the way up (the system's own).
       minimizeBehavior="onScrollDown"

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { CHROME_MAX_SCALE, Glass, Icon, IconButton, type IconName, liquidHere, PressScale, Text, useTheme } from "@/ui";
 import { glassLook } from "@/ui/glass-look";
+import { useSimpleMode } from "@/ui/simple-mode";
 import {
   DOCK_CAPSULE_PAD,
   DOCK_DONE_HEIGHT,
@@ -29,9 +30,10 @@ export {
  * the full remote desktop stays visible and clickable. `inside`: within a full-bleed cover box, near its bottom.
  */
 export function EdgeDock({ children, inside = false }: { children: ReactNode; inside?: boolean }) {
+  const simple = useSimpleMode();
   const { scheme, shadows } = useTheme();
   // The redesign's glass pill: the bright rim of clear glass, one color per side.
-  const rim = glassLook(scheme, "clear");
+  const rim = glassLook(scheme, "clear", simple);
   return (
     <View pointerEvents="box-none" style={[styles.dock, inside && styles.inside]}>
       <View style={[styles.lift, { boxShadow: shadows.e2 }]}>
@@ -100,7 +102,8 @@ export function DockDone({
   loading?: boolean;
 }) {
   const { scheme } = useTheme();
-  const look = dockDoneLook(scheme);
+  const simple = useSimpleMode();
+  const look = dockDoneLook(scheme, simple);
   return (
     <PressScale
       to={0.92}
@@ -116,12 +119,13 @@ export function DockDone({
       <Glass
         liquid
         interactive={false}
+        solid={simple}
         intensity={50}
         tint={look.tint}
         opaque={look.opaque}
         style={[styles.doneGlass, look.rim, { borderWidth: look.rimWidth }]}
       >
-        {liquidHere ? (
+        {liquidHere && !simple ? (
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.tint }]} />
         ) : null}
         {loading ? (

@@ -5,6 +5,7 @@ import { glassLook } from "./glass-look";
 import { Icon, type IconName } from "./Icon";
 import { PressScale } from "./PressScale";
 import { TOOL_H, TOUCH } from "./rhythm";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { useTheme } from "./theme";
 
 export interface IconButtonProps {
@@ -42,7 +43,9 @@ export function IconButton({
   const { colors } = useTheme();
   const edge = usePlateEdge();
   const side = small ? TOOL_H : SIZE;
-  const glyph = small ? 18 : 20;
+  const simple = useSimpleMode();
+  const glyph = simple ? (small ? 20 : 22) : small ? 18 : 20;
+  const radius = simple ? SIMPLE_LAYOUT.buttonRadius : side / 2;
   return (
     <PressScale
       to={0.9}
@@ -51,13 +54,13 @@ export function IconButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={small ? (TOUCH - TOOL_H) / 2 : 4}
-      style={{ width: side, height: side, borderRadius: side / 2 }}
+      style={{ width: side, height: side, borderRadius: radius }}
     >
       {plate ? (
         <Glass
           liquid
           intensity={40}
-          style={[{ flexGrow: 1, borderRadius: side / 2, alignItems: "center", justifyContent: "center" }, edge]}
+          style={[{ flexGrow: 1, borderRadius: radius, alignItems: "center", justifyContent: "center" }, edge]}
         >
           {mark ?? <Icon name={icon} size={glyph} color={colors.ink2} />}
         </Glass>
@@ -75,8 +78,9 @@ export function IconButton({
  * the sides and the bottom), drawn as a per-side border with no offscreen shadow; nothing on iOS, where it is glass.
  */
 export function usePlateEdge() {
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   if (Platform.OS === "ios") return null;
-  const look = glassLook(scheme, "plate");
+  const look = glassLook(scheme, "plate", simple);
   return { borderWidth: look.rimWidth, ...look.rim };
 }

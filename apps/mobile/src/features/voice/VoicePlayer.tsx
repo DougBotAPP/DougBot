@@ -190,7 +190,7 @@ export const VoicePlayer = memo(function VoicePlayer({
   const dot = useAnimatedStyle(() => ({ transform: [{ translateX: progress.value * Math.max(0, width - DOT) }] }));
   const started = playing || at > 0;
   const seconds = clockSeconds(durationMs, at, started);
-  const button = glassLook(scheme, "clear");
+  const button = glassLook(scheme, "clear", simple);
   const label = `${playing ? t("voice.stop") : t("voice.play")}, ${voiceClock(durationMs)}`;
   const glass = framed ? bubbleGlass(scheme, mine, simple) : null;
 

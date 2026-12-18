@@ -6,6 +6,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useReducedMotion, useTheme } from "@/ui";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { holdAt, SLIDE_CANCEL, SLIDE_LOCK } from "./logic";
 import { WaGlyph } from "./look";
 
@@ -95,8 +96,9 @@ export function MicButton({
       { scale: 1 + 0.25 * grow.value },
     ],
   }));
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
-  const green = glassLook(scheme, "green");
+  const green = glassLook(scheme, "green", simple);
 
   return (
     <GestureDetector gesture={pan}>

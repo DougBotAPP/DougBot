@@ -11,6 +11,7 @@ import { Platform, Pressable, Text as RNText, StyleSheet, View } from "react-nat
 import { Icon, type IconName, LineIcon, Text, useTheme } from "@/ui";
 import { spokenActions } from "@/ui/a11y";
 import { router } from "@/ui/navigation";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { MessageText } from "../chat/MessageText";
 import { LiveCover } from "../live-files/shared/LiveCover";
 import { useColors, useOrgId } from "../shared/hooks";
@@ -88,6 +89,7 @@ export function AttachmentTile({
   const { t, i18n } = useTranslation();
   const c = useColors();
   const { scheme } = useTheme();
+  const simple = useSimpleMode();
   const info = detail ? fileInfo(detail) : null;
   const content = detail?.content;
   const name = detail?.kind === "file" ? info?.name || file.title : detail?.title || file.title;
@@ -140,7 +142,7 @@ export function AttachmentTile({
         accessibilityLabel={`${name}, ${meta}`}
         style={({ pressed }) => [
           styles.compactFile,
-          glassSurface(scheme),
+          glassSurface(scheme, simple),
           { width: !detail && rowWidth ? Math.max(width, rowWidth) : width },
           pressed && styles.pressed,
         ]}

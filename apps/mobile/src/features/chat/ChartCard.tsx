@@ -20,6 +20,7 @@ import { fonts, Icon, IconButton, PressScale, Text, useReducedMotion, useTheme }
 import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { useColors } from "../shared/hooks";
 import { areaFillPath, chartGlassSlices, chartGlassTones, donutArcPaths } from "./chart-look";
 import { keepOpen, keptOpen } from "./kept-sizes";
@@ -42,11 +43,12 @@ const EASE = Easing.out(Easing.cubic);
  */
 export const ChartCard = memo(function ChartCard({ spec, accent = "sky" }: { spec: ChartSpec; accent?: string }) {
   const { t } = useTranslation();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const c = useColors();
-  const cardLook = glassLook(scheme, "card");
-  const tabLook = glassLook(scheme, "clear");
-  const pillLook = glassLook(scheme, "plate");
+  const cardLook = glassLook(scheme, "card", simple);
+  const tabLook = glassLook(scheme, "clear", simple);
+  const pillLook = glassLook(scheme, "plate", simple);
   // Its data names it (`keyOf`): it grows in only the first time it shows, and flipped to its table it comes back as
   // the table when its row comes back into view (`keptOpen`), at the size the list kept for it.
   const [key] = useState(() => keyOf(spec));
@@ -120,10 +122,11 @@ export const ChartCard = memo(function ChartCard({ spec, accent = "sky" }: { spe
  */
 export function ChartSheet() {
   const { t } = useTranslation();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const cardLook = glassLook(scheme, "card");
+  const cardLook = glassLook(scheme, "card", simple);
   const cardSurface = { backgroundColor: cardLook.solid, ...cardLook.rim, borderWidth: cardLook.rimWidth };
   const chart = opened;
   if (!chart) {
@@ -234,9 +237,10 @@ function Picked({ text }: { text: string | null }) {
 
 function Bars({ spec, accent, big, still }: { spec: ChartSpec; accent: string; big: boolean; still: boolean }) {
   const { i18n } = useTranslation();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const c = useColors();
-  const wellLook = glassLook(scheme, "well");
+  const wellLook = glassLook(scheme, "well", simple);
   const values = spec.series[0]?.values ?? [];
   const max = Math.max(0, ...values) || 1;
   const [rail, onRail] = useWidth();
@@ -376,10 +380,11 @@ export function Line({
   still?: boolean;
 }) {
   const { i18n } = useTranslation();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const c = useColors();
   const dark = scheme === "dark";
-  const cardLook = glassLook(scheme, "card");
+  const cardLook = glassLook(scheme, "card", simple);
   const reduced = useReducedMotion() || still;
   const [width, onLayout] = useWidth();
   const h = height ?? (big ? 240 : 150);
@@ -506,9 +511,10 @@ export function Line({
 
 function Pie({ spec, accent, big }: { spec: ChartSpec; accent: string; big: boolean }) {
   const { i18n } = useTranslation();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const dark = scheme === "dark";
-  const wellLook = glassLook(scheme, "well");
+  const wellLook = glassLook(scheme, "well", simple);
   const size = big ? 200 : 128;
   const strokeWidth = Math.round(size * 0.2);
   const center = size / 2;

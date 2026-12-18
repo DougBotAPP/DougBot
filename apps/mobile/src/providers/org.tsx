@@ -5,7 +5,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { accountFailed, chooseOrg, openOrgs } from "@/lib/org-choice";
 import { orgValueName, usePlace } from "@/lib/server";
 import { readValueSync, writeValue } from "@/lib/storage";
-import { SimpleModeContext } from "@/ui/simple-mode";
+import { WorkspaceAppearance } from "@/ui/theme";
 import { deviceLocale, i18n, readLocaleState, rememberLocale, setLocale } from "./i18n";
 import { useSession } from "./session";
 
@@ -139,9 +139,7 @@ export function OrgProvider({ children }: { children: ReactNode }) {
 function WorkspaceContext({ value, children }: { value: OrgGate; children: ReactNode }) {
   return (
     <OrgContext.Provider value={value}>
-      <SimpleModeContext.Provider value={simpleModeOf(value.state?.org?.chatPrefs)}>
-        {children}
-      </SimpleModeContext.Provider>
+      <WorkspaceAppearance simple={simpleModeOf(value.state?.org?.chatPrefs)}>{children}</WorkspaceAppearance>
     </OrgContext.Provider>
   );
 }

@@ -31,6 +31,8 @@ export interface GlassRim {
 export interface GlassLook {
   /** The surface: one light, solid color (what the gradient below now holds at both ends). */
   solid: string;
+  /** A flat surface caps only the corner radius, never the size of its hit area. */
+  radiusLimit?: number;
   /** The fill, from the top left to the bottom right (`start`/`end` below), with `locations`: kept for callers. */
   fill: readonly [string, string, ...string[]];
   locations: readonly [number, number, ...number[]];
@@ -166,43 +168,56 @@ const LIGHT: Record<GlassKind, GlassLook> = {
   ),
 };
 
-const flat = (solid: string, edge: string, ink: string) => specular(solid, edge, edge, edge, edge, ink);
-const SIMPLE = {
+export const SIMPLE_LAYOUT = { buttonRadius: 6, cardRadius: 8, fieldRadius: 10, inset: 12 } as const;
+export const SIMPLE_ACCENT = { dark: "#C2CFDA", light: "#45535B" } as const;
+
+const uniformRim = (edge: string) => rim(edge, edge, edge, edge);
+const flat = (solid: string, edge: string, ink: string) => ({
+  ...specular(solid, edge, edge, edge, edge, ink),
+  radiusLimit: SIMPLE_LAYOUT.cardRadius,
+});
+export const SIMPLE_SURFACES: Record<Scheme, Record<GlassKind, GlassLook>> = {
   dark: {
-    card: flat("#222526", "#FFFFFF12", DARK.card.ink),
-    own: flat("#202B1B", "#BAFA541F", DARK.own.ink),
-    clear: flat("#242728", "#FFFFFF12", DARK.clear.ink),
-    green: flat("#B6FA49", "#B6FA49", DARK.green.ink),
+    card: flat("#222427", "#FFFFFF14", DARK.card.ink),
+    own: flat("#343B44", "#FFFFFF14", DARK.own.ink),
+    clear: flat("#25272A", "#FFFFFF14", DARK.clear.ink),
+    plate: flat("#303338", "#FFFFFF14", DARK.plate.ink),
+    well: flat("#1B1D1F", "#FFFFFF14", DARK.well.ink),
+    green: flat("#E3E6E9", "#E3E6E9", "#17191C"),
   },
   light: {
-    card: flat("#F5F6F3", "#161A1814", LIGHT.card.ink),
-    own: flat("#E9F4DC", "#7A9C453D", LIGHT.own.ink),
-    clear: flat("#F4F6F2", "#161A1814", LIGHT.clear.ink),
-    green: flat("#B6FA49", "#B6FA49", LIGHT.green.ink),
+    card: flat("#F2F3F5", "#15191E17", LIGHT.card.ink),
+    own: flat("#E1E7EF", "#15191E17", LIGHT.own.ink),
+    clear: flat("#F3F4F6", "#15191E17", LIGHT.clear.ink),
+    plate: flat("#E2E5E9", "#15191E17", LIGHT.plate.ink),
+    well: flat("#E9EBEF", "#15191E17", LIGHT.well.ink),
+    green: flat("#30343B", "#30343B", "#FFFFFF"),
   },
 };
 
 export function glassLook(scheme: Scheme, kind: GlassKind, simple = false): GlassLook {
-  if (simple) return SIMPLE[scheme][kind === "well" || kind === "plate" ? "clear" : kind];
+  if (simple) return SIMPLE_SURFACES[scheme][kind];
   return (scheme === "dark" ? DARK : LIGHT)[kind];
 }
 
 /** Directional lime focus rim for recessed input wells (`SearchField`, `TabScreen` inline search). */
-export const focusRim = (scheme: Scheme): GlassRim =>
-  scheme === "dark"
-    ? rim(
-        "rgba(184, 255, 51, 0.62)",
-        "rgba(184, 255, 51, 0.42)",
-        "rgba(184, 255, 51, 0.32)",
-        "rgba(184, 255, 51, 0.48)",
-      )
-    : rim("rgba(62, 107, 0, 0.42)", "rgba(62, 107, 0, 0.32)", "rgba(62, 107, 0, 0.28)", "rgba(62, 107, 0, 0.36)");
+export const focusRim = (scheme: Scheme, simple = false): GlassRim =>
+  simple
+    ? uniformRim(SIMPLE_ACCENT[scheme])
+    : scheme === "dark"
+      ? rim(
+          "rgba(184, 255, 51, 0.62)",
+          "rgba(184, 255, 51, 0.42)",
+          "rgba(184, 255, 51, 0.32)",
+          "rgba(184, 255, 51, 0.48)",
+        )
+      : rim("rgba(62, 107, 0, 0.42)", "rgba(62, 107, 0, 0.32)", "rgba(62, 107, 0, 0.28)", "rgba(62, 107, 0, 0.36)");
 
 /** A glass piece's own box: its rim as a per-side border, its corner, its fill clipped to it. */
 export const glassBox = (look: GlassLook, radius: number): ViewStyle => ({
   ...look.rim,
   borderWidth: look.rimWidth,
-  borderRadius: radius,
+  borderRadius: Math.min(radius, look.radiusLimit ?? radius),
   overflow: "hidden",
 });
 
@@ -210,8 +225,8 @@ export const glassBox = (look: GlassLook, radius: number): ViewStyle => ({
  * Directional specular bevel glass surface (docs/adr/doug-0045-simple-mode.md, Addendum 2026-12-03): composes
  * `glassLook` / `glassBox` with a brighter top catchlight and restrained bottom lip, never a `boxShadow` or blur.
  */
-export function specularGlassBox(scheme: Scheme, kind: GlassKind, radius: number): ViewStyle {
-  const look = glassLook(scheme, kind);
+export function specularGlassBox(scheme: Scheme, kind: GlassKind, radius: number, simple = false): ViewStyle {
+  const look = glassLook(scheme, kind, simple);
   return {
     ...glassBox(look, radius),
     backgroundColor: look.solid,

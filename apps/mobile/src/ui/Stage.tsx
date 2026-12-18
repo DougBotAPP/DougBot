@@ -18,7 +18,7 @@ import { useTheme } from "./theme";
  * build without that module.
  */
 export const Stage = memo(function Stage() {
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const simple = useSimpleMode();
   const look = stageLook(scheme);
   const rawId = useId();
@@ -65,7 +65,7 @@ export const Stage = memo(function Stage() {
     return (
       <View
         pointerEvents="none"
-        style={[styles.fixed, { backgroundColor: look.base }]}
+        style={[styles.fixed, { backgroundColor: simple ? colors.bg : look.base }]}
         accessibilityElementsHidden
         importantForAccessibility="no"
       />
@@ -76,7 +76,7 @@ export const Stage = memo(function Stage() {
     return (
       <View
         pointerEvents="none"
-        style={[styles.fixed, { backgroundColor: look.base }]}
+        style={[styles.fixed, { backgroundColor: simple ? colors.bg : look.base }]}
         accessibilityElementsHidden
         importantForAccessibility="no"
       >
@@ -91,7 +91,7 @@ export const Stage = memo(function Stage() {
   return (
     <View
       pointerEvents="none"
-      style={[styles.fixed, { backgroundColor: look.base }]}
+      style={[styles.fixed, { backgroundColor: simple ? colors.bg : look.base }]}
       accessibilityElementsHidden
       importantForAccessibility="no"
     >
