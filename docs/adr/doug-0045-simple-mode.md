@@ -585,6 +585,8 @@ person's choice with new defaults.
    It is a convenience of this browser, kept per person and workspace (`STORAGE_KEYS.sidebarArrangement`), read back by
    `arrangementOf`; anything unknown reads as the default. The tabs, the search, Não lidas and the collapsed rail are
    as they were.
+4. **The Doug a little smaller.** On top of the parts it took too much of the list: its face is 48 (the rows' 44, it
+   was 52) and its name 16 (the rows' 15, it was 17), 4 above the first part.
 
 The rules are pure in `packages/client/src/lib/lab-list.ts` (`ListArrangement`, `byFolder`, `byKind`) and the web draws
 them in `LabSidebar`. `packages/client/test/lab-sectors.test.ts` and `apps/web/test/lab-shape.test.tsx` hold it; the
