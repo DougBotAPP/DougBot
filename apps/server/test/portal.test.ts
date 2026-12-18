@@ -110,6 +110,7 @@ test("the overview counts each client's columns and the board puts every post in
       name: string | null;
       mode: string;
       madeAs: string | null;
+      portalPolicy: string;
     }[];
   };
   // The client with open work first; what is posted isn't open.
@@ -124,6 +125,7 @@ test("the overview counts each client's columns and the board puts every post in
     madeAs: null,
     name: null,
     mode: "schedule",
+    portalPolicy: "optional",
   });
   expect(overview.clients[1]).toMatchObject({ open: 0, counts: { posted: 1 } });
 

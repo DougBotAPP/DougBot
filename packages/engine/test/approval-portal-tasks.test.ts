@@ -542,9 +542,11 @@ describe("the approval portal's cards as tasks", () => {
     expect(told).toHaveLength(1);
     expect(told[0]?.body).toContain('"Carrossel antigo" (acme, carousel): o cliente pediu ajuste');
 
-    // The finished card is history: no task, and it isn't something to make on the board.
+    // The finished card is history: no task, nothing open to make, and listed under delivered/posted cards.
     expect(await portalTaskOf(f.db, f.org.id, finished.id)).toBeNull();
-    expect((await portalBoard(portal, "acme")).cards).toEqual({ todo: [], doing: [] });
+    const board = await portalBoard(portal, "acme");
+    expect({ todo: board.cards.todo, doing: board.cards.doing }).toEqual({ todo: [], doing: [] });
+    expect(board.cards.posted.map((c) => c.id)).toEqual([finished.id]);
     // Nothing is made twice.
     expect(await portalTasksTick(deps, portal)).toMatchObject({ created: 0, changes: [] });
     expect((await portal.cards()).length).toBe(3);

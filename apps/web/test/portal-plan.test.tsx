@@ -533,8 +533,11 @@ describe("moving things on the boards", () => {
     expect(orderAfterDrop(ids, "nope", 0)).toEqual(ids);
   });
 
-  test("on the client's board a team card moves between A produzir and Em produção, and no further", async () => {
-    const { state } = await go("portal?client=acme");
+  test("on the client's board a team card moves freely when portal is optional and stops at Em produção when required", async () => {
+    const { state } = await go("portal?client=acme", withPortal(), (portal) => {
+      fill(portal);
+      portal.policies.acme = "required";
+    });
     const column = (name: string) => main().querySelector(`.issues-col[aria-label="${name}"]`) as HTMLElement;
     const titles = (name: string) =>
       [...column(name).querySelectorAll(".portal-card .issue-card__title")].map((c) => c.textContent);
@@ -542,14 +545,16 @@ describe("moving things on the boards", () => {
     const face = within(column("A produzir")).getByRole("article", { name: "Ideia solta" });
     face.focus();
     await key(face, " ");
-    // While it moves, the portal's columns show they take none.
+    // When portal is required, columns past Em produção are gated and explain why.
     expect(column("Para aprovação").hasAttribute("data-closed")).toBe(true);
     expect(column("Em produção").hasAttribute("data-closed")).toBe(false);
     await key(document.activeElement ?? face, "ArrowRight");
-    // Past In production there is nowhere to go: the portal's columns are no drop target.
+    // Past In production there is nowhere to go when portal is required.
     await key(document.activeElement ?? face, "ArrowRight");
     await key(document.activeElement ?? face, " ");
-    expect(calls(state, "portal.updateCard")).toEqual([[ORG_ID, "c-000004", { state: "doing" }]]);
+    expect(calls(state, "portal.moveCardStage")).toEqual([
+      [ORG_ID, "c-000004", { client: "acme", stage: "doing", approvalChannel: undefined, note: undefined }],
+    ]);
     expect(titles("Em produção")).toContain("Ideia solta");
     expect(titles("A produzir")).toEqual(["Story de enquete"]);
     expect(column("Para aprovação").hasAttribute("data-closed")).toBe(false);
@@ -584,7 +589,7 @@ describe("a card opened", () => {
     return { ...app, dialog: screen().getByRole("dialog", { name: "Reel do treino" }) };
   };
 
-  test("the day it is made and the day it goes out are two fields, each saying what it is; its stage is read only", async () => {
+  test("the day it is made and the day it goes out are two fields, each saying what it is; stage can be changed by editors", async () => {
     const { dialog } = await open();
     const produce = within(dialog).getByText("Data de produção").closest(".ac-field") as HTMLElement;
     const post = within(dialog).getByText("Data do post").closest(".ac-field") as HTMLElement;
@@ -595,8 +600,7 @@ describe("a card opened", () => {
     expect(post.textContent).toMatch(/14 de /);
     expect((within(dialog).getByRole("combobox", { name: "Hora" }) as HTMLInputElement).value).toBe("18:00");
     const stage = within(dialog).getByRole("group", { name: "Etapa" });
-    expect(stage.querySelector(".portal-stagechip")?.textContent).toBe("Em produção");
-    expect(stage.querySelector("button, input, select")).toBeNull();
+    expect(within(stage).getByRole("combobox", { name: "Etapa" }).textContent).toContain("Em produção");
     expect(
       within(dialog).getByRole("group", { name: "Etiquetas" }).querySelector(".portal-labelchip")?.textContent,
     ).toBe("em edição");

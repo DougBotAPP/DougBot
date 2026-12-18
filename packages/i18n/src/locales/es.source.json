@@ -66563,6 +66563,15 @@
   "chat.work.step.schedulingAction": {
     "value": "Prepared an action for later"
   },
+  "chat.work.step.readingWidgets": {
+    "value": "Reviewed widgets"
+  },
+  "chat.work.step.creatingWidget": {
+    "value": "Created a widget"
+  },
+  "chat.work.step.updatingWidget": {
+    "value": "Updated a widget"
+  },
   "chat.work.step.updatingDashboard": {
     "value": "Worked on a dashboard"
   },
@@ -66610,6 +66619,12 @@
   },
   "chat.work.step.retryingThread": {
     "value": "Tried the conversation again"
+  },
+  "chat.work.step.analyzingReferenceVideo": {
+    "value": "Analyzed the reference video"
+  },
+  "chat.work.step.checkingVideoEdit": {
+    "value": "Checked the video edit"
   },
   "chat.work.step.showingVideoStyles": {
     "value": "Showed video styles"
@@ -67010,6 +67025,15 @@
   "chat.activity.schedulingAction": {
     "value": "preparing an action for later"
   },
+  "chat.activity.readingWidgets": {
+    "value": "reviewing widgets"
+  },
+  "chat.activity.creatingWidget": {
+    "value": "creating a widget"
+  },
+  "chat.activity.updatingWidget": {
+    "value": "updating a widget"
+  },
   "chat.activity.updatingDashboard": {
     "value": "working on a dashboard"
   },
@@ -67057,6 +67081,12 @@
   },
   "chat.activity.retryingThread": {
     "value": "trying the conversation again"
+  },
+  "chat.activity.analyzingReferenceVideo": {
+    "value": "analyzing the reference video"
+  },
+  "chat.activity.checkingVideoEdit": {
+    "value": "checking the video edit"
   },
   "chat.activity.showingVideoStyles": {
     "value": "showing video styles"
@@ -67879,6 +67909,9 @@
   },
   "contextMenu.restoreOrder": {
     "value": "Restore default order"
+  },
+  "widgets.tab": {
+    "value": "Widgets"
   },
   "widgets.kinds.auto": {
     "value": "Auto"

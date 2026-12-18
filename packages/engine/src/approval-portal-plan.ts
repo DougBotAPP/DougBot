@@ -14,6 +14,7 @@ import { type PortalColumn, portalColumnOf } from "./approval-portal";
 import type { CardReview } from "./approval-portal-reviews";
 import { ValidationError } from "./errors";
 import { listMembers } from "./organizations";
+import { type CardWorkflow, noWorkflows, type PortalApprovalChannel, type WorkflowsOf } from "./portal-card-workflow";
 import { cardDayRefusal } from "./portal-list-weeks";
 import { isCreationPortalWork } from "./portal-task-sync";
 import { personBehindCall } from "./requester";
@@ -28,7 +29,7 @@ import type { ToolDefinition, ToolOutput } from "./tools/types";
 
 /** A card as the schedule shows it. */
 export interface PlanCard extends PortalCard {
-  /** Where the post is: the card's own stage, or the portal's once it was sent. */
+  /** Where the post is: the card's own stage, manual workflow stage, or the portal's once sent. */
   stage: PortalColumn;
   /** When it goes out: the portal's date once it is there, else the card's own. */
   postOn: string | null;
@@ -38,6 +39,24 @@ export interface PlanCard extends PortalCard {
   review: CardReview | null;
   /** Confirmed live in portal.items() with uploaded media files. */
   portalVerified?: boolean;
+  /** External approval channel when approved outside the client portal. */
+  approvalChannel?: PortalApprovalChannel | null;
+  /** Optional note recorded with manual approval or movement. */
+  approvalNote?: string | null;
+  /** User id who recorded the external approval. */
+  approvedBy?: string | null;
+  /** Display name of who recorded the external approval. */
+  approvedByName?: string | null;
+  /** ISO timestamp when external approval was recorded. */
+  approvedAt?: string | null;
+  /** User id who marked the card delivered manually. */
+  deliveredBy?: string | null;
+  /** Display name of who marked the card delivered manually. */
+  deliveredByName?: string | null;
+  /** ISO timestamp when the card was marked delivered manually. */
+  deliveredAt?: string | null;
+  /** True when the card's stage comes from a manual workflow move rather than an active portal post. */
+  manualStage?: boolean;
 }
 
 /** Each card's review in Review, by card id: `cardReviews` bound to a workspace (none: no review is read). */
@@ -61,8 +80,24 @@ export interface PortalPlan {
  * one (ADR 9001, addendum 2026-11-18): approved by the team, it is `approved`, ready to go up; in Review or sent back,
  * it is being made. Else the card's own stage.
  */
-export function cardStage(card: PortalCard, item: PortalItem | undefined, review: CardReview | null = null) {
-  if (item) return portalColumnOf(item);
+export function cardStage(
+  card: PortalCard,
+  item: PortalItem | undefined,
+  review: CardReview | null = null,
+  workflow: CardWorkflow | null = null,
+): PortalColumn {
+  if (item) {
+    const itemStage = portalColumnOf(item);
+    if (workflow) {
+      const wfMs = Date.parse(workflow.updatedAt);
+      const itemMs = item.updatedAt ? Date.parse(item.updatedAt) : Number.NaN;
+      if (!Number.isFinite(itemMs) || (Number.isFinite(wfMs) && wfMs + 1000 >= itemMs)) {
+        return workflow.stage;
+      }
+    }
+    return itemStage;
+  }
+  if (workflow) return workflow.stage;
   if (card.item) return "approval";
   if (card.done) return "posted";
   if (review?.status === "approved") return "approved";
@@ -74,16 +109,35 @@ export const planCard = (
   card: PortalCard,
   items: Map<string, PortalItem>,
   review: CardReview | null = null,
+  workflow: CardWorkflow | null = null,
 ): PlanCard => {
   const item = card.item ? items.get(card.item) : undefined;
   const own = card.item || card.done || card.material || card.finance ? null : review;
+  const wf = card.material || card.finance ? null : workflow;
+  const stage = cardStage(card, item, own, wf);
+  const manualStage = Boolean(
+    wf && (!item || stage !== portalColumnOf(item) || Boolean(wf.approvalChannel) || Boolean(wf.deliveredAt)),
+  );
   return {
     ...card,
-    stage: cardStage(card, item, own),
+    stage,
     postOn: item?.scheduledFor ?? card.date,
     link: item?.link ?? null,
     review: own,
     portalVerified: Boolean(item && item.files > 0),
+    ...(wf
+      ? {
+          approvalChannel: wf.approvalChannel,
+          approvalNote: wf.approvalNote,
+          approvedBy: wf.approvedBy,
+          approvedByName: wf.approvedByName,
+          approvedAt: wf.approvedAt,
+          deliveredBy: wf.deliveredBy,
+          deliveredByName: wf.deliveredByName,
+          deliveredAt: wf.deliveredAt,
+          manualStage,
+        }
+      : {}),
   };
 };
 
@@ -94,6 +148,7 @@ export async function portalPlan(
   portal: ApprovalPortal,
   client: string,
   reviewsOf: ReviewsOf = noReviews,
+  workflowsOf: WorkflowsOf = noWorkflows,
 ): Promise<PortalPlan> {
   const [items, cards, lists, labels] = await Promise.all([
     portal.items(),
@@ -101,10 +156,12 @@ export async function portalPlan(
     portal.lists(client),
     portal.labels(),
   ]);
-  const reviews = await reviewsOf(cards);
+  const [reviews, workflows] = await Promise.all([reviewsOf(cards), workflowsOf(cards)]);
   const mine = new Map(items.filter((item) => item.client === client).map((item) => [item.id, item]));
   const known = new Set(lists.map((list) => list.id));
-  const sorted = [...cards].sort(byOrder).map((card) => planCard(card, mine, reviews.get(card.id) ?? null));
+  const sorted = [...cards]
+    .sort(byOrder)
+    .map((card) => planCard(card, mine, reviews.get(card.id) ?? null, workflows.get(card.id) ?? null));
   const carded = new Set(cards.map((card) => card.item).filter(Boolean));
   return {
     client,
@@ -149,16 +206,26 @@ export async function myPortalWork(
   timeZone = "America/Sao_Paulo",
   reviewsOf: ReviewsOf = noReviews,
   queue: ReadonlyMap<string, number> = new Map(),
+  workflowsOf: WorkflowsOf = noWorkflows,
 ): Promise<MyPortalWork> {
   const [items, all] = await Promise.all([portal.items(), portal.cards()]);
   const cards = all.filter((card) => card.members.includes(member) && !card.material && !card.finance);
-  const [reviews, place] = await Promise.all([reviewsOf(cards), schedulePlace(portal, cards)]);
+  const [reviews, workflows, place] = await Promise.all([
+    reviewsOf(cards),
+    workflowsOf(cards),
+    schedulePlace(portal, cards),
+  ]);
   const byKey = new Map(items.map((item) => [`${item.client}/${item.id}`, item]));
   const today = portalDay(now, timeZone);
   const work: MyPortalWork = { today, late: [], today_: [], next: [], undated: [], inReview: [] };
   for (const card of cards) {
     const item = card.item ? byKey.get(`${card.client}/${card.item}`) : undefined;
-    const plan = planCard(card, new Map(item ? [[item.id, item]] : []), reviews.get(card.id) ?? null);
+    const plan = planCard(
+      card,
+      new Map(item ? [[item.id, item]] : []),
+      reviews.get(card.id) ?? null,
+      workflows.get(card.id) ?? null,
+    );
     // Already made (in internal Review, with the client, approved, scheduled, or posted): never creation work.
     if (!isCreationPortalWork(plan.stage, plan.review?.status ?? null)) {
       if (plan.stage === "approval" || plan.review?.status === "in_review") work.inReview.push(plan);
@@ -417,9 +484,10 @@ export async function portalPipeline(
   now = new Date(),
   timeZone = "America/Sao_Paulo",
   reviewsOf: ReviewsOf = noReviews,
+  workflowsOf: WorkflowsOf = noWorkflows,
 ): Promise<{ day: string; state: PortalState; entries: PipelineEntry[] }> {
   const [items, cards] = await Promise.all([portal.items(), portal.cards()]);
-  const reviews = await reviewsOf(cards);
+  const [reviews, workflows] = await Promise.all([reviewsOf(cards), workflowsOf(cards)]);
   const day = portalDay(now, timeZone);
   const byKey = new Map(items.map((item) => [`${item.client}/${item.id}`, item]));
   const carded = new Set<string>();
@@ -427,7 +495,12 @@ export async function portalPipeline(
   for (const card of cards) {
     const item = card.item ? byKey.get(`${card.client}/${card.item}`) : undefined;
     if (item) carded.add(`${item.client}/${item.id}`);
-    const plan = planCard(card, new Map(item ? [[item.id, item]] : []), reviews.get(card.id) ?? null);
+    const plan = planCard(
+      card,
+      new Map(item ? [[item.id, item]] : []),
+      reviews.get(card.id) ?? null,
+      workflows.get(card.id) ?? null,
+    );
     if (plan.stage === "posted" || card.material || card.finance) continue;
     entries.push({
       client: card.client,

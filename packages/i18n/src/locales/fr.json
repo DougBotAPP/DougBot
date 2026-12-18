@@ -2436,6 +2436,60 @@
       "add_one": "Ajouter {{count}} fichier",
       "add_many": "Ajouter {{count}} fichiers",
       "add_other": "Ajouter {{count}} fichiers"
+    },
+    "policy": {
+      "label": "Portail client",
+      "optional": "Facultatif (déplacement libre)",
+      "required": "Obligatoire (via le Portail uniquement)",
+      "optionalShort": "Facultatif",
+      "requiredShort": "Obligatoire",
+      "optionalHint": "Les cartes peuvent avancer dans toutes les étapes, enregistrer une approbation externe et être marquées comme livrées manuellement.",
+      "requiredHint": "Les cartes sans publication sur le portail restent en production jusqu’à leur envoi sur le portail d’approbation client.",
+      "saved": "Paramètre du portail client mis à jour.",
+      "requiredError": "Ce client exige un envoi au portail d’approbation avant d’avancer après la production. Envoyez via le Portail ou passez ce paramètre en facultatif.",
+      "gatedHint": "Portail obligatoire pour ce client. Envoyez via le Portail ou modifiez le paramètre client pour déplacer manuellement."
+    },
+    "externalApproval": {
+      "action": "Enregistrer une approbation externe",
+      "title": "Enregistrer une approbation externe",
+      "text": "Enregistrez une approbation donnée hors du portail et déplacez la carte vers Approuvé.",
+      "channel": "Canal d’approbation",
+      "channelOptional": "Canal d’approbation (facultatif)",
+      "channelNone": "Non précisé",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "E-mail",
+        "in_person": "En personne",
+        "phone": "Téléphone",
+        "other": "Autre"
+      },
+      "note": "Remarque (facultatif)",
+      "notePlaceholder": "Approuvé par le client sur WhatsApp après relecture de la version finale",
+      "confirm": "Enregistrer l’approbation",
+      "done": "Approbation externe enregistrée pour « {{title}} ».",
+      "badge": "Approuvé via {{channel}}",
+      "approvedManually": "Approuvé manuellement"
+    },
+    "manualStage": {
+      "moveHeading": "Déplacer vers l’étape",
+      "markDelivered": "Marquer comme livré",
+      "deliveredBadge": "Livré manuellement",
+      "deliveredDone": "« {{title}} » marqué comme livré.",
+      "movedDone": "« {{title}} » déplacé vers {{column}}.",
+      "deliveredBy": "Livré par {{name}}",
+      "approvedBy": "Approuvé par {{name}}",
+      "postedTitle": "Publiés et livrés"
+    },
+    "cardHistory": {
+      "title": "Historique des déplacements",
+      "empty": "Aucun changement d’étape enregistré pour le moment.",
+      "stageChanged": "Déplacé de {{from}} vers {{to}}",
+      "stageSet": "Déplacé vers {{to}}",
+      "externalApproved": "Approbation externe enregistrée",
+      "externalApprovedVia": "Approbation externe enregistrée via {{channel}}",
+      "delivered": "Marqué comme livré",
+      "sentToPortal": "Envoyé au portail client",
+      "by": "par {{name}}"
     }
   },
   "liveVoice": {
@@ -28328,6 +28382,9 @@
         "withdrawingRequest": "A retiré une demande",
         "releasingAgent": "A libéré un agent en attente",
         "schedulingAction": "A préparé une action pour plus tard",
+        "readingWidgets": "A consulté les widgets",
+        "creatingWidget": "A créé un widget",
+        "updatingWidget": "A mis à jour un widget",
         "updatingDashboard": "A travaillé sur un tableau de bord",
         "testingOnPhone": "A testé sur un téléphone",
         "waitingForDevice": "A attendu un appareil",
@@ -28344,6 +28401,8 @@
         "cancelingMeeting": "A annulé une réunion",
         "searchingMeetings": "A cherché dans les réunions passées",
         "retryingThread": "A relancé la conversation",
+        "analyzingReferenceVideo": "A analysé la vidéo de référence",
+        "checkingVideoEdit": "A vérifié le montage vidéo",
         "showingVideoStyles": "A montré des styles de vidéo",
         "findingSounds": "A cherché des sons",
         "settingTimeline": "A ajouté la timeline du montage",
@@ -28480,6 +28539,9 @@
       "withdrawingRequest": "retrait d'une demande",
       "releasingAgent": "libération d'un agent en attente",
       "schedulingAction": "préparation d'une action pour plus tard",
+      "readingWidgets": "consulte les widgets",
+      "creatingWidget": "crée un widget",
+      "updatingWidget": "met à jour un widget",
       "updatingDashboard": "travail sur un tableau de bord",
       "testingOnPhone": "test sur un téléphone",
       "waitingForDevice": "attente d'un appareil",
@@ -28496,6 +28558,8 @@
       "cancelingMeeting": "annulation d’une réunion",
       "searchingMeetings": "recherche dans les réunions passées",
       "retryingThread": "nouvelle tentative de la conversation",
+      "analyzingReferenceVideo": "analyse la vidéo de référence",
+      "checkingVideoEdit": "vérifie le montage vidéo",
       "showingVideoStyles": "affichage de styles de vidéo",
       "findingSounds": "recherche de sons",
       "settingTimeline": "ajout de la timeline du montage",
@@ -28794,6 +28858,7 @@
     "restoreOrder": "Rétablir l'ordre par défaut"
   },
   "widgets": {
+    "tab": "Widgets",
     "kinds": {
       "auto": "Automatique",
       "kpi": "Nombre",

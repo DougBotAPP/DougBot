@@ -1,7 +1,7 @@
-import type { PortalItem } from "@dougbot/client";
+import type { PortalApprovalChannel, PortalItem } from "@dougbot/client";
 import { useApproveForClient } from "@dougbot/client";
-import { portalErrorText } from "@dougbot/client/lib/portal";
-import { Button, Dialog, DialogBody, DialogFooter, Field, Locked, Textarea } from "@dougbot/ui";
+import { PORTAL_APPROVAL_CHANNELS, portalErrorText } from "@dougbot/client/lib/portal";
+import { Button, Dialog, DialogBody, DialogFooter, Field, Locked, Select, Textarea } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -12,8 +12,8 @@ const NOTE_MAX = 500;
 
 /**
  * "Approve for the client" (ADR 9001 §19): an administrator's way out when the client stopped answering at the
- * portal. The post turns Approved there as if the client had approved it; the reason is optional and goes on the
- * card's comments and in the audit log. The portal's refusal shows here in its own words.
+ * portal. The post turns Approved there as if the client had approved it; the optional channel and reason go on the
+ * card's comments, history, and audit log. The portal's refusal shows here in its own words.
  */
 export function ApproveForClientDialog({ item, onClose }: { item: PortalItem | null; onClose: () => void }) {
   const { t } = useTranslation();
@@ -36,12 +36,18 @@ function ApproveForm({ item, onClose }: { item: PortalItem; onClose: () => void 
   const { org } = useOrg();
   const toast = useToast();
   const approve = useApproveForClient(org.id);
+  const [channel, setChannel] = useState<PortalApprovalChannel | "none">("none");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const submit = () => {
     setError(null);
     approve.mutate(
-      { client: item.client, itemId: item.id, note: note.trim() || undefined },
+      {
+        client: item.client,
+        itemId: item.id,
+        note: note.trim() || undefined,
+        ...(channel !== "none" ? { channel } : {}),
+      },
       {
         onSuccess: () => {
           toast.show(t("portal.approveForClient.done", { title: item.title }));
@@ -61,6 +67,19 @@ function ApproveForm({ item, onClose }: { item: PortalItem; onClose: () => void 
     >
       <Locked when={approve.isPending}>
         <DialogBody>
+          <Field label={t("portal.externalApproval.channelOptional")}>
+            <Select<PortalApprovalChannel | "none">
+              value={channel}
+              onValueChange={setChannel}
+              options={[
+                { value: "none", label: t("portal.externalApproval.channelNone") },
+                ...PORTAL_APPROVAL_CHANNELS.map((value) => ({
+                  value,
+                  label: t(`portal.externalApproval.channels.${value}`),
+                })),
+              ]}
+            />
+          </Field>
           <Field label={t("portal.approveForClient.note")}>
             <Textarea
               value={note}

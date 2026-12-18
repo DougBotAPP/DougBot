@@ -54,6 +54,7 @@ export default defineConfig({
           "main-window": resolve("electron/preload/main-window.ts"),
           "local-app-window": resolve("electron/preload/local-app-window.ts"),
           cover: resolve("electron/preload/cover.ts"),
+          widget: resolve("electron/preload/widget.ts"),
         },
         output: { format: "cjs", entryFileNames: "[name].cjs" },
       },
@@ -70,7 +71,9 @@ export default defineConfig({
       sourcemap: false,
       // The windows' app (index.html) and the main window's cover (cover.html), on its own: small, and it opens
       // without the rest.
-      rollupOptions: { input: { main: resolve("index.html"), cover: resolve("cover.html") } },
+      rollupOptions: {
+        input: { main: resolve("index.html"), cover: resolve("cover.html"), widget: resolve("widget.html") },
+      },
     },
   },
 });

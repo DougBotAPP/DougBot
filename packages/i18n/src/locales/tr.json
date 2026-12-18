@@ -2353,6 +2353,60 @@
       "more": "Daha fazla göster",
       "add_one": "{{count}} dosya ekle",
       "add_other": "{{count}} dosya ekle"
+    },
+    "policy": {
+      "label": "Müşteri portalı",
+      "optional": "İsteğe bağlı (serbest taşıma)",
+      "required": "Zorunlu (yalnızca Portal üzerinden)",
+      "optionalShort": "İsteğe bağlı",
+      "requiredShort": "Zorunlu",
+      "optionalHint": "Kartlar tüm aşamalarda taşınabilir, harici onay kaydedilebilir ve manuel olarak teslim edildi işaretlenebilir.",
+      "requiredHint": "Portal gönderisi olmayan kartlar müşteri onay portalına gönderilene kadar üretim aşamasında kalır.",
+      "saved": "Müşteri portalı ayarı güncellendi.",
+      "requiredError": "Bu müşteri için üretimden sonraki aşamalara geçmeden önce onay portalına gönderim zorunludur. Portal üzerinden gönderin veya ayarı isteğe bağlı yapın.",
+      "gatedHint": "Bu müşteri için portal zorunludur. Manuel taşımak için Portal üzerinden gönderin veya müşteri ayarını değiştirin."
+    },
+    "externalApproval": {
+      "action": "Harici onay kaydet",
+      "title": "Harici onay kaydet",
+      "text": "Portal dışında alınan müşteri onayını kaydedin ve kartı Onaylandı aşamasına taşıyın.",
+      "channel": "Onay kanalı",
+      "channelOptional": "Onay kanalı (isteğe bağlı)",
+      "channelNone": "Belirtilmedi",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "E-posta",
+        "in_person": "Yüz yüze",
+        "phone": "Telefon",
+        "other": "Diğer"
+      },
+      "note": "Not (isteğe bağlı)",
+      "notePlaceholder": "Son tasarım incelendikten sonra müşteri WhatsApp üzerinden onayladı",
+      "confirm": "Onayı kaydet",
+      "done": "“{{title}}” için harici onay kaydedildi.",
+      "badge": "{{channel}} üzerinden onaylandı",
+      "approvedManually": "Manuel onaylandı"
+    },
+    "manualStage": {
+      "moveHeading": "Aşamaya taşı",
+      "markDelivered": "Teslim edildi olarak işaretle",
+      "deliveredBadge": "Manuel teslim edildi",
+      "deliveredDone": "“{{title}}” teslim edildi olarak işaretlendi.",
+      "movedDone": "“{{title}}” {{column}} aşamasına taşındı.",
+      "deliveredBy": "Teslim eden: {{name}}",
+      "approvedBy": "Onaylayan: {{name}}",
+      "postedTitle": "Yayınlanan ve teslim edilen"
+    },
+    "cardHistory": {
+      "title": "Hareket geçmişi",
+      "empty": "Henüz kayıtlı aşama değişikliği yok.",
+      "stageChanged": "{{from}} aşamasından {{to}} aşamasına taşındı",
+      "stageSet": "{{to}} aşamasına taşındı",
+      "externalApproved": "Harici onay kaydedildi",
+      "externalApprovedVia": "{{channel}} üzerinden harici onay kaydedildi",
+      "delivered": "Teslim edildi olarak işaretlendi",
+      "sentToPortal": "Müşteri portalına gönderildi",
+      "by": "{{name}} tarafından"
     }
   },
   "liveVoice": {
@@ -27455,6 +27509,9 @@
         "withdrawingRequest": "Bir isteği geri çekti",
         "releasingAgent": "Bekleyen bir ajanı serbest bıraktı",
         "schedulingAction": "Sonrası için bir işlem hazırladı",
+        "readingWidgets": "Widget'ları inceledi",
+        "creatingWidget": "Bir widget oluşturdu",
+        "updatingWidget": "Bir widget güncelledi",
         "updatingDashboard": "Bir pano üzerinde çalıştı",
         "testingOnPhone": "Telefonda test etti",
         "waitingForDevice": "Bir cihazı bekledi",
@@ -27471,6 +27528,8 @@
         "cancelingMeeting": "Toplantıyı iptal etti",
         "searchingMeetings": "Geçmiş toplantılarda arama yaptı",
         "retryingThread": "Konuşmayı yeniden denedi",
+        "analyzingReferenceVideo": "Referans videoyu analiz etti",
+        "checkingVideoEdit": "Video kurgusunu kontrol etti",
         "showingVideoStyles": "Video stillerini gösterdi",
         "findingSounds": "Ses aradı",
         "settingTimeline": "Kurgunun zaman çizelgesini ekledi",
@@ -27607,6 +27666,9 @@
       "withdrawingRequest": "bir isteği geri çekiyor",
       "releasingAgent": "bekleyen bir ajanı serbest bırakıyor",
       "schedulingAction": "sonrası için bir işlem hazırlıyor",
+      "readingWidgets": "widget'ları inceliyor",
+      "creatingWidget": "bir widget oluşturuyor",
+      "updatingWidget": "bir widget güncelliyor",
       "updatingDashboard": "bir pano üzerinde çalışıyor",
       "testingOnPhone": "telefonda test ediyor",
       "waitingForDevice": "bir cihazı bekliyor",
@@ -27623,6 +27685,8 @@
       "cancelingMeeting": "toplantıyı iptal ediyor",
       "searchingMeetings": "geçmiş toplantılarda arıyor",
       "retryingThread": "konuşmayı yeniden deniyor",
+      "analyzingReferenceVideo": "referans videoyu analiz ediyor",
+      "checkingVideoEdit": "video kurgusunu kontrol ediyor",
       "showingVideoStyles": "video stilleri gösteriliyor",
       "findingSounds": "ses aranıyor",
       "settingTimeline": "kurgunun zaman çizelgesi ekleniyor",
@@ -27916,6 +27980,7 @@
     "restoreOrder": "Varsayılan sırayı geri yükle"
   },
   "widgets": {
+    "tab": "Widget'lar",
     "kinds": {
       "auto": "Otomatik",
       "kpi": "Sayı",

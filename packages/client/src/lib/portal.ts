@@ -3,6 +3,9 @@ import { ApiError } from "../api/http";
 import type {
   PlanCard,
   PortalAgentWork,
+  PortalApprovalChannel,
+  PortalBoard,
+  PortalBoardCard,
   PortalCard,
   PortalCardReview,
   PortalClientColor,
@@ -13,6 +16,7 @@ import type {
   PortalListKind,
   PortalPipelineEntry,
   PortalPlan,
+  PortalPolicy,
   PortalStatus,
   PortalTaskRef,
   PortalType,
@@ -40,6 +44,19 @@ export const PORTAL_COLUMNS: readonly PortalColumn[] = [
 export const PORTAL_BOARD_COLUMNS = ["todo", "doing", "approval", "adjusting", "approved", "scheduled"] as const;
 export type PortalBoardColumn = (typeof PORTAL_BOARD_COLUMNS)[number];
 export const PORTAL_TYPES: readonly PortalType[] = ["reel", "carousel", "image", "story"];
+/** External approval channels for off-portal approval recording. */
+export const PORTAL_APPROVAL_CHANNELS: readonly PortalApprovalChannel[] = [
+  "whatsapp",
+  "email",
+  "in_person",
+  "phone",
+  "other",
+];
+/** Per-client portal enforcement modes. */
+export const PORTAL_POLICIES: readonly PortalPolicy[] = ["optional", "required"];
+/** Safe reader for a column's team/manual cards on a board. */
+export const portalBoardCards = (board: PortalBoard, column: PortalColumn): PortalBoardCard[] =>
+  board.cards[column] ?? [];
 /** A send takes at most this many files (`PORTAL_SEND_FILES`, packages/engine/src/approval-portal.ts). */
 export const PORTAL_SEND_FILES = 20;
 
@@ -139,6 +156,42 @@ export const sortPortalClients = (clients: readonly PortalClientSummary[]) =>
 /** When a published post went out: its publication, else the date it was set for, else its last change. */
 export const portalPostedAt = (item: Pick<PortalItem, "publishedAt" | "scheduledFor" | "updatedAt">) =>
   item.publishedAt ?? item.scheduledFor ?? item.updatedAt;
+
+/** A published portal item or a manually delivered card in the Posted/Delivered view. */
+export type PortalPostedEntry =
+  | { kind: "item"; id: string; at: string | null; item: PortalItem }
+  | { kind: "card"; id: string; at: string | null; card: PortalBoardCard };
+
+/** When a manually delivered card was completed: `deliveredAt`, else its card `date`, else `updatedAt`. */
+export const portalCardDeliveredAt = (
+  card: Pick<PortalBoardCard, "deliveredAt" | "date" | "updatedAt">,
+): string | null =>
+  card.deliveredAt ??
+  (card.date && /^\d{4}-\d{2}-\d{2}/.test(card.date) ? card.date : null) ??
+  (card.updatedAt ? new Date(card.updatedAt).toISOString() : null);
+
+/** Combines published portal posts and manually delivered cards, newest first, grouped by month (`YYYY-MM`). */
+export function portalPostedEntriesByMonth(
+  items: readonly PortalItem[],
+  cards: readonly PortalBoardCard[] = [],
+): { month: string | null; entries: PortalPostedEntry[] }[] {
+  const entries: PortalPostedEntry[] = [
+    ...items.map((item) => ({ kind: "item" as const, id: `item:${item.id}`, at: portalPostedAt(item), item })),
+    ...cards.map((card) => ({ kind: "card" as const, id: `card:${card.id}`, at: portalCardDeliveredAt(card), card })),
+  ];
+  const time = (entry: PortalPostedEntry) => {
+    const ms = entry.at ? Date.parse(entry.at) : Number.NaN;
+    return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms;
+  };
+  const groups: { month: string | null; entries: PortalPostedEntry[] }[] = [];
+  for (const entry of entries.sort((a, b) => time(b) - time(a))) {
+    const month = portalDayOf(entry.at)?.slice(0, 7) ?? null;
+    const last = groups[groups.length - 1];
+    if (last && last.month === month) last.entries.push(entry);
+    else groups.push({ month, entries: [entry] });
+  }
+  return groups;
+}
 
 /** The published posts newest first, by the month they went out (`YYYY-MM`; `null`: no date known, last). */
 export function portalPostedByMonth<T extends Pick<PortalItem, "publishedAt" | "scheduledFor" | "updatedAt">>(
@@ -439,6 +492,7 @@ export function portalSendProblem(
  */
 export function portalErrorText(t: TFunction, error: unknown, locale?: string): string {
   if (error instanceof ApiError) {
+    if (error.code === "portal.portal_required") return t("portal.policy.requiredError");
     if (error.code === "portal.refused" && error.message) return error.message;
     if (error.code === "portal.unavailable") return t("portal.unavailable");
     if (error.code === "portal.off") return t("portal.off.title");

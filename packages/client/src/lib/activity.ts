@@ -116,6 +116,9 @@ export type ActivityKind =
   | "withdrawingRequest"
   | "releasingAgent"
   | "schedulingAction"
+  | "readingWidgets"
+  | "creatingWidget"
+  | "updatingWidget"
   | "updatingDashboard"
   | "testingOnPhone"
   | "waitingForDevice"
@@ -150,6 +153,8 @@ export type ActivityKind =
   | "cancelingMeeting"
   | "searchingMeetings"
   | "retryingThread"
+  | "analyzingReferenceVideo"
+  | "checkingVideoEdit"
   | "showingVideoStyles"
   | "findingSounds"
   | "settingTimeline"
@@ -265,6 +270,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   read_review: "readingIssues",
   archive_review: "updatingWork",
   // The video studio: its styles shown as a card, the house's sound bank, and an edit's timeline beside the review.
+  analyze_reference_video: "analyzingReferenceVideo",
+  check_video_edit: "checkingVideoEdit",
   present_video_templates: "showingVideoStyles",
   search_audio_bank: "findingSounds",
   set_review_timeline: "settingTimeline",
@@ -428,6 +435,11 @@ const BUILTIN: Record<string, ActivityKind> = {
   withdraw_request: "withdrawingRequest",
   release_waiting_agent: "releasingAgent",
   schedule_action: "schedulingAction",
+  home_widgets: "readingWidgets",
+  list_home_widgets: "readingWidgets",
+  create_home_widget: "creatingWidget",
+  change_home_widget: "updatingWidget",
+  update_home_widget: "updatingWidget",
   create_dashboard: "updatingDashboard",
   create_widget: "updatingDashboard",
   update_widget: "updatingDashboard",

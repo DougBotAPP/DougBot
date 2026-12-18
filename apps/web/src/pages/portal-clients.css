@@ -88,6 +88,9 @@
   font-size: 14px;
   color: var(--muted);
 }
+.portal-clients__policy {
+  max-width: 320px;
+}
 
 .portal-clients__fields {
   display: flex;
