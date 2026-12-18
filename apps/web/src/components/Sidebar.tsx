@@ -111,6 +111,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useAskApp } from "@/hooks/useAskApp";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
 import { agentLine, personLine, useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
@@ -2659,6 +2660,7 @@ function YouOptions({ actions, onDone }: { actions: { current: AccountActions | 
 /** The workspace menu's options (mounted only while open: the counts load then). */
 function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
   const { t, i18n } = useTranslation();
+  const askApp = useAskApp();
   const { org, me } = useOrg();
   const look = useWorkspaceLook();
   const notes = workspaceNotes(t, i18n.language, me.organizations);
@@ -2772,7 +2774,7 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
                           className="ac-link"
                           onClick={() => {
                             onDone();
-                            void thisMac.openServer(g.server).catch(() => thisMac.otherServer().catch(() => {}));
+                            askApp(() => thisMac.openServer(g.server).catch(() => thisMac.otherServer()));
                           }}
                         >
                           {t("shell.serverSignIn")}
@@ -2836,7 +2838,7 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
                 description={t("shell.addWorkspaceHint")}
                 onSelect={() => {
                   onDone();
-                  void thisMac.addWorkspace().catch(() => {});
+                  askApp(() => thisMac.addWorkspace());
                 }}
               >
                 {t("shell.addWorkspace")}
