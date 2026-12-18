@@ -80,6 +80,13 @@ const canonicalQuery = (query: Record<string, string>) =>
     .map((k) => `${enc(k)}=${enc(query[k] ?? "")}`)
     .join("&");
 
+/** A header's `filename*` value: percent-encoded UTF-8, `'()*` included (RFC 5987's attr-char). */
+const encodeRfc5987 = (name: string) =>
+  encodeURIComponent(name.replace(/\p{Surrogate}/gu, "\uFFFD")).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+
 /** Where a key lives: host and path, path-style or virtual-hosted. */
 function locate(s: S3Settings, key: string) {
   const base = new URL(s.endpoint);
@@ -319,14 +326,18 @@ export function createS3BlobStore(
       const { origin, host, path } = locate(settings, key);
       const { amzDate, date } = amzDates(now());
       const expires = Math.max(1, Math.min(604_800, Math.round(expiresInSeconds)));
-      const safeName = filename?.replace(/["\\\r\n]/g, "_");
+      // The name as is (RFC 6266 `filename*`), with an ASCII fallback for old clients: "Orçamento.xlsx" isn't
+      // "Or_amento.xlsx" just because the bucket, not the server, sends the file.
+      const disposition = filename
+        ? `attachment; filename="${filename.replace(/[^\x20-\x7e]|["\\;]/g, "_")}"; filename*=UTF-8''${encodeRfc5987(filename)}`
+        : null;
       const query: Record<string, string> = {
         "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
         "X-Amz-Credential": `${settings.accessKeyId}/${date}/${settings.region}/s3/aws4_request`,
         "X-Amz-Date": amzDate,
         "X-Amz-Expires": String(expires),
         "X-Amz-SignedHeaders": "host",
-        ...(safeName ? { "response-content-disposition": `attachment; filename="${safeName}"` } : {}),
+        ...(disposition ? { "response-content-disposition": disposition } : {}),
       };
       const qs = canonicalQuery(query);
       const canonicalRequest = ["GET", path, qs, `host:${host}\n`, "host", "UNSIGNED-PAYLOAD"].join("\n");

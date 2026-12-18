@@ -2,14 +2,14 @@ import type { ArtifactDetail } from "@dougbot/client";
 import { useApproveDelivery, useApprovedDeliveries, useDeliveryApprovals } from "@dougbot/client";
 import { approvedKit, kitArchiveName } from "@dougbot/client/lib/delivery-kit";
 import { errorText } from "@dougbot/client/lib/errors";
-import { ZIP_LIMITS, type ZipFile, zipStore } from "@dougbot/client/lib/zip-store";
+import { type ZipFile, ZipLimitError, zipLimit, zipStore } from "@dougbot/client/lib/zip-store";
 import { Button, Chip, MenuItem, MenuSeparator } from "@dougbot/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
-import { fileSaver } from "./fileSaver";
+import { fileSaver, saveSpaced } from "./fileSaver";
 import "./delivery-kit.css";
 
 /*
@@ -104,19 +104,17 @@ export function useDeliveryKit(channelId: string) {
       folder: kit.data?.conversation ?? t("deliveryKit.folder"),
       fallback: t("deliveryKit.fallbackName"),
     });
-    const bytes = files.reduce((n, f) => n + f.item.size, 0);
-    // Past what one ZIP written here holds: one by one, in order, each under its own name.
-    if (bytes > ZIP_LIMITS.bytes || files.length > ZIP_LIMITS.files) {
+    const oneByOne = () => {
       toast.show(t("deliveryKit.tooLarge"), "info");
-      for (const f of files) {
+      return saveSpaced(files, (f) =>
         fileSaver.save(
           api.artifacts.fileUrl(org.id, f.item.artifactId, { version: f.item.version, name: f.name }),
           f.name,
-        );
-        await new Promise((r) => setTimeout(r, 400));
-      }
-      return;
-    }
+        ),
+      );
+    };
+    // Past what one ZIP written here holds: one by one, in order, each under its own name.
+    if (zipLimit(files.map((f) => ({ path: f.path, size: f.item.size })))) return oneByOne();
     setProgress({ done: 0, total: files.length });
     // Said at once: from a menu, the button that counts is gone with the menu.
     toast.show(t("deliveryKit.preparing", { done: 0, total: files.length }), "info");
@@ -143,7 +141,14 @@ export function useDeliveryKit(channelId: string) {
       toast.show(t("deliveryKit.failed"), "error");
       return;
     }
-    const zip = zipStore(zipped);
+    let zip: Uint8Array;
+    try {
+      zip = zipStore(zipped);
+    } catch (err) {
+      // The bytes that came passed what was listed, or the browser has no room for the whole archive at once.
+      if (err instanceof ZipLimitError || err instanceof RangeError) return oneByOne();
+      throw err;
+    }
     const url = URL.createObjectURL(new Blob([zip as Uint8Array<ArrayBuffer>], { type: "application/zip" }));
     fileSaver.save(url, kitArchiveName(folder));
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
