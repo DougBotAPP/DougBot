@@ -1020,6 +1020,7 @@ ones a self-hosted instance usually touches:
 | `POSTGRES_PASSWORD` | required | Database password. Read by the compose file only. |
 | `DOUGBOT_IMAGE` | `ghcr.io/dougbotapp/dougbot:latest` | The image to run. A version tag or a digest holds a version. |
 | `AUTO_UPDATE`, `AUTO_UPDATE_EVERY` | `on`, `5` | The updater service brings each new version on its own, looking every so many minutes (Upgrades). `off` turns it off. |
+| `AUTO_UPDATE_KEEP_DUMPS`, `AUTO_UPDATE_RESTORE` | `3`, `on` | The dumps the updater takes before each migration that stay, and whether one is restored when a version that migrated isn't healthy (Upgrades). |
 | `BIND_ADDRESS`, `HOST_PORT` | `127.0.0.1`, `3000` | Where the compose file publishes the app. |
 | `DOUGBOT_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. On a machine with less than 10 GiB of memory, the setup writes three quarters of it here instead: a limit above the machine's memory never fires. The speech server's is `SPEECH_MEMORY` (Voice messages). |
 | `COMPOSE_PROFILES` | | Without a managed address: `tailscale`, `https` (Caddy for `DOMAIN`), or neither (this machine only, the setup's default). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages). |
@@ -2083,9 +2084,15 @@ computer's backups: they hold sign-ins. The server's database never has them.
 <summary><b>Upgrades</b></summary>
 
 The compose file's `updater` service does this on its own: a few minutes after a new image is
-published it downloads the compose file again, migrates, lets agents stop at their next step, swaps the
-app and goes back to the version before if the new one isn't healthy
-([doug-0077](docs/adr/doug-0077-self-host-updates.md)). `docker compose logs updater` shows what it did;
+published it dumps the database, downloads the compose file again, migrates, lets agents stop at their
+next step, swaps the app and goes back to the version before if the new one isn't healthy
+([doug-0077](docs/adr/doug-0077-self-host-updates.md)). The dump is in its `updater-state` volume
+(`/state/backups`, the last `AUTO_UPDATE_KEEP_DUMPS` kept, 3); a dump that fails stops the update. A
+version that migrated and isn't healthy has that dump restored before the version before comes back, since
+a version refuses a database a newer one migrated; the migrated database stays beside it as
+`<POSTGRES_DB>_rolled_back_<time>`. `AUTO_UPDATE_RESTORE=off` leaves the new version up instead, and the
+log says how to restore by hand. After a swap that worked, the version before stays as
+`dougbot-previous:latest` and older images are removed. `docker compose logs updater` shows what it did;
 `AUTO_UPDATE=off` in `.env` turns it off, `AUTO_UPDATE_EVERY` sets how many minutes between looks (5),
 and a version tag or digest in `DOUGBOT_IMAGE` holds that version. It works wherever Docker runs
 DougBot: Linux, a Mac (Docker Desktop, OrbStack, Colima) and Windows (Docker Desktop, from WSL 2 or

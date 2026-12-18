@@ -1,5 +1,16 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -33,7 +44,7 @@ case "$*" in
 "inspect --format {{.Config.Image}} meet-"*) echo "ghcr.io/dougbotapp/\${all##*meet-}:latest" ;;
 *'.Config.Image'*) echo docker:cli ;;
 *'.Mounts'*) echo /var/run/docker.sock ;;
-"compose config --services") printf 'postgres\\nupdater\\ndougbot\\ncaddy\\nwhatsapp-db\\nwhatsapp\\n'; val meeting_services ;;
+"compose config --services") [[ -f $state/no_postgres ]] || echo postgres; printf 'updater\\ndougbot\\ncaddy\\nwhatsapp-db\\nwhatsapp\\n'; val meeting_services ;;
 "compose config --quiet") exit "$(val config_fails || echo 0)" ;;
 "compose ps --quiet dougbot") echo app1 ;;
 "inspect --format {{.Image}} app1") val running ;;
@@ -44,7 +55,12 @@ case "$*" in
 "compose up --detach --no-deps meeting"*) exit "$(val meeting_fails || echo 0)" ;;
 "pull --quiet "*) exit "$(val pull_fails || echo 0)" ;;
 "image inspect --format {{.Id}} "*) val latest ;;
-"compose run --rm --no-deps -T dougbot migrate") exit "$(val migrate_fails || echo 0)" ;;
+"compose run --rm --no-deps -T dougbot migrate")
+  [[ -f $state/migrate_adds ]] && cp "$state/migrate_adds" "$state/migrations"
+  exit "$(val migrate_fails || echo 0)" ;;
+"compose exec -T postgres sh -c "*__drizzle_migrations*) val migrations || echo 7 ;;
+"compose exec -T postgres sh -c "*pg_dump*) [[ -f $state/dump_fails ]] && { printf 'PGDMP-half'; exit 1; }; printf 'PGDMP-%s' "$(val migrations || echo 7)" ;;
+"compose exec -T postgres sh -c "*pg_restore*) cat >"$state/restored"; [[ -f $state/restore_fails ]] && exit 1; printf 'dougbot_rolled_back_20261217000000' ;;
 "compose pull --quiet whatsapp") exit "$(val whatsapp_pull_fails || echo 0)" ;;
 "compose up --detach whatsapp") exit "$(val whatsapp_fails || echo 0)" ;;
 "compose up --detach --remove-orphans --wait"*) [[ -n \${DOUGBOT_IMAGE:-} ]] && exit 0; exit "$(val up_fails || echo 0)" ;;
@@ -226,6 +242,122 @@ describe("deploy/updater/update.sh", () => {
     const { calls, out } = run();
     expect(out).toContain("going back to");
     expect(calls).not.toContain("image prune");
+  });
+
+  describe("the database before a migration", () => {
+    const backups = () => join(state, "updater", "backups");
+    const dumps = () => (existsSync(backups()) ? readdirSync(backups()).sort() : []);
+    const DUMP = "docker compose exec -T postgres sh -c ";
+    const MIGRATE = "docker compose run --rm --no-deps -T dougbot migrate";
+
+    test("is dumped into the updater's volume before the migration", () => {
+      const { calls, out } = run();
+      const dump = calls.indexOf(`${DUMP}pg_dump`);
+      expect(dump).toBeGreaterThanOrEqual(0);
+      expect(calls.indexOf(MIGRATE)).toBeGreaterThan(dump);
+      const [name] = dumps();
+      expect(name).toMatch(/^dougbot-\d{8}-\d{6}-before-222222222222\.dump$/);
+      expect(readFileSync(join(backups(), name as string), "utf8")).toBe("PGDMP-7");
+      // Readable by the updater's root alone: it holds every message.
+      expect(statSync(join(backups(), name as string)).mode & 0o077).toBe(0);
+      expect(out).toContain(`/backups/${name}`);
+    });
+
+    test("a dump that fails stops the update before anything changes, and it is tried again", () => {
+      writeFileSync(join(state, "dump_fails"), "1");
+      const { calls, out } = run();
+      expect(out).toContain("couldn't back the database up");
+      expect(calls).not.toContain("migrate");
+      expect(calls).not.toContain("USR2");
+      expect(calls).not.toContain("compose up");
+      expect(compose()).toBe(OLD_COMPOSE);
+      expect(existsSync(skip())).toBe(false);
+      // No half-written dump is left to be taken for a whole one.
+      expect(dumps()).toEqual([]);
+      rmSync(join(state, "dump_fails"));
+      expect(run().calls).toContain(MIGRATE);
+    });
+
+    test("a database outside the compose file (no postgres service): updated as before, without a dump", () => {
+      writeFileSync(join(state, "no_postgres"), "1");
+      writeFileSync(join(state, "up_fails"), "1");
+      const { calls, out } = run();
+      expect(out).toContain("without a dump");
+      expect(calls).not.toContain("pg_dump");
+      expect(calls).toContain(MIGRATE);
+      // Nothing of this server's to restore: the version before comes back as it did.
+      expect(calls).not.toContain("pg_restore");
+      expect(calls).toContain(`DOUGBOT_IMAGE=${OLD} docker compose up`);
+    });
+
+    test("only the last AUTO_UPDATE_KEEP_DUMPS dumps stay (3 by default)", () => {
+      mkdirSync(backups(), { recursive: true });
+      for (let i = 1; i <= 4; i++) {
+        const file = join(backups(), `dougbot-2026010${i}-000000-before-aaaaaaaaaaa${i}.dump`);
+        writeFileSync(file, "old");
+        utimesSync(file, 1_700_000_000 + i * 1000, 1_700_000_000 + i * 1000);
+      }
+      writeFileSync(join(backups(), "notes.txt"), "a person's file");
+      run();
+      expect(dumps()).toEqual([
+        "dougbot-20260103-000000-before-aaaaaaaaaaa3.dump",
+        "dougbot-20260104-000000-before-aaaaaaaaaaa4.dump",
+        expect.stringMatching(/before-222222222222\.dump$/),
+        "notes.txt",
+      ]);
+      rmSync(join(state, "calls"));
+      writeFileSync(join(state, "latest"), "sha256:3333333333333333\n");
+      run({ AUTO_UPDATE_KEEP_DUMPS: "1" });
+      expect(dumps()).toEqual([expect.stringMatching(/before-333333333333\.dump$/), "notes.txt"]);
+    });
+
+    test("a version that migrated and isn't healthy: the dump is restored before the version before comes back", () => {
+      writeFileSync(join(state, "up_fails"), "1");
+      writeFileSync(join(state, "migrate_adds"), "8");
+      const { calls, out } = run();
+      const stop = calls.indexOf("docker compose stop dougbot");
+      const restore = calls.indexOf(`${DUMP}set -e`);
+      const back = calls.indexOf(`DOUGBOT_IMAGE=${OLD} docker compose up`);
+      expect(stop).toBeGreaterThanOrEqual(0);
+      expect(restore).toBeGreaterThan(stop);
+      expect(calls.slice(restore, back)).toContain("pg_restore");
+      expect(back).toBeGreaterThan(restore);
+      // The dump taken before this migration, the one with 7 migrations, went in.
+      expect(readFileSync(join(state, "restored"), "utf8")).toBe("PGDMP-7");
+      expect(out).toContain("restored the database from");
+      expect(out).toContain("_rolled_back_");
+      expect(readFileSync(skip(), "utf8").trim()).toBe(NEW);
+    });
+
+    test("a version that migrated nothing goes back without a restore", () => {
+      writeFileSync(join(state, "up_fails"), "1");
+      const { calls } = run();
+      expect(calls).toContain(`DOUGBOT_IMAGE=${OLD} docker compose up`);
+      expect(calls).not.toContain("pg_restore");
+      expect(calls).not.toContain("compose stop");
+    });
+
+    test("a restore that fails: the version before isn't started on the newer database, and the log says what to do", () => {
+      writeFileSync(join(state, "up_fails"), "1");
+      writeFileSync(join(state, "migrate_adds"), "8");
+      writeFileSync(join(state, "restore_fails"), "1");
+      const { calls, out } = run();
+      expect(calls).not.toContain("DOUGBOT_IMAGE=");
+      expect(out).toContain("couldn't restore");
+      expect(out).toMatch(/docker compose exec -T updater cat \/[^ ]*\/backups\/dougbot-[^ ]+\.dump/);
+      expect(out).toContain("Backups and restore");
+      expect(readFileSync(skip(), "utf8").trim()).toBe(NEW);
+    });
+
+    test("AUTO_UPDATE_RESTORE=off: no restore and no version before on the newer database, only what to do", () => {
+      writeFileSync(join(state, "up_fails"), "1");
+      writeFileSync(join(state, "migrate_adds"), "8");
+      const { calls, out } = run({ AUTO_UPDATE_RESTORE: "off" });
+      expect(calls).not.toContain("pg_restore");
+      expect(calls).not.toContain("DOUGBOT_IMAGE=");
+      expect(out).toContain("can't open");
+      expect(out).toContain("Backups and restore");
+    });
   });
 
   test("the new compose file is written over the old one in place, so the file keeps its owner and mode", () => {
