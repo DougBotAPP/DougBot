@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -25,7 +25,9 @@ const outside = () => {
 
 describe("an agent whose workings I do not see", () => {
   test("its page is the public card: who answers for it, where it works, and the way to talk to it", async () => {
-    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api: createFakeApi(outside()) });
+    const state = outside();
+    seedDm(state, { type: "agent", id: ADA_ID });
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api: createFakeApi(state) });
     await settle(8);
     expect(screen().queryByRole("tablist")).toBeNull();
     expect(screen().getByRole("heading", { level: 1, name: "Ada" })).toBeTruthy();
@@ -33,9 +35,21 @@ describe("an agent whose workings I do not see", () => {
     expect(document.body.textContent).toContain("João");
     expect(screen().queryByRole("link", { name: "Pedir acesso" })).toBeNull();
     const main = document.querySelector("main") as HTMLElement;
+    expect(Array.from(main.querySelectorAll('[aria-labelledby="pub-where"] .ac-chip'), (c) => c.textContent)).toEqual([
+      "eng",
+    ]);
     expect(within(main).getByRole("link", { name: "Conversar" }).getAttribute("href")).toBe(
       `/org/${ORG_ID}/dm/agent/${ADA_ID}`,
     );
+  });
+
+  test("a direct conversation alone does not count as a group on the public card", async () => {
+    const state = outside();
+    state.channelMembers[ENG_ID] = [];
+    seedDm(state, { type: "agent", id: ADA_ID });
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api: createFakeApi(state) });
+    await settle(8);
+    expect(screen().getByText("Nenhum grupo: chame por @ada ou mensagem direta.")).toBeTruthy();
   });
 
   test("Equipe's map card leaves out what it does and opens its public card", async () => {
