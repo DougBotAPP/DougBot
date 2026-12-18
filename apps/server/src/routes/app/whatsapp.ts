@@ -82,6 +82,9 @@ import {
   WHATSAPP_TEXT_MAX,
   WhatsAppAgentBusy,
   type WhatsAppAgentDeps,
+  type WhatsAppMessagesTimings,
+  type WhatsAppSendTimings,
+  type WhatsAppTypingTimings,
   whatsappChatPhoto,
   whatsappGroupInfo,
   whatsappMessageFileOnDisk,
@@ -93,6 +96,7 @@ import type { Context } from "hono";
 import { servedFile } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
 import { BadUpload, readStreamedUpload, type StreamedUpload, UploadTooLarge } from "../../http/multipart-stream";
+import { SLOW_REQUEST_MS } from "../../http/route-timings";
 import {
   type AppDeps,
   body,
@@ -470,6 +474,15 @@ const tooMany = { 429: errorResponse("Too many tries (`rate_limited`)") };
 const off =
   "404 while the server has no WhatsApp gateway (`WHATSAPP_GATEWAY_URL`), and for a number the asker isn't listed on.";
 
+const roundMs = (ms: number) => Math.round(ms * 10) / 10;
+
+function formatServerTiming(stages: [string, number | undefined][]): string {
+  return stages
+    .filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]))
+    .map(([name, ms]) => `${name};dur=${ms.toFixed(1)}`)
+    .join(", ");
+}
+
 /**
  * WhatsApp numbers and their conversations. The gateway is reached only from here, with keys that never leave the
  * server. Connecting and changing a number: `manage_connectors`; its conversations: the people on its list.
@@ -658,11 +671,37 @@ export function whatsappRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
+      const started = performance.now();
       const { orgId, accountId, chatId } = c.req.valid("param");
-      return c.json(
-        await listWhatsAppMessages(wa, c.get("user").id, orgId, accountId, chatId, c.req.valid("query")),
-        200,
+      const timings: WhatsAppMessagesTimings = {};
+      const result = await listWhatsAppMessages(wa, c.get("user").id, orgId, accountId, chatId, c.req.valid("query"), {
+        timings,
+      });
+      const totalMs = performance.now() - started;
+      c.header(
+        "server-timing",
+        formatServerTiming([
+          ["auth", timings.authMs],
+          ["query", timings.queryMs],
+          ["views", timings.viewsMs],
+          ["total", totalMs],
+        ]),
       );
+      if (totalMs >= SLOW_REQUEST_MS) {
+        deps.log?.warn("slow whatsapp route", {
+          method: "GET",
+          route: "/api/app/organizations/:orgId/whatsapp/accounts/:accountId/chats/:chatId/messages",
+          status: 200,
+          ms: roundMs(totalMs),
+          requestId: (c.var as { requestId?: string }).requestId,
+          stages: {
+            auth: roundMs(timings.authMs ?? 0),
+            query: roundMs(timings.queryMs ?? 0),
+            views: roundMs(timings.viewsMs ?? 0),
+          },
+        });
+      }
+      return c.json(result, 200);
     },
   );
 
@@ -706,6 +745,7 @@ export function whatsappRoutes(deps: AppDeps) {
       },
     }),
     async (c) => {
+      const started = performance.now();
       const { orgId, accountId } = c.req.valid("param");
       const user = c.get("user");
       if (await limited(`whatsapp-send:${user.id}`, WHATSAPP_SENDS_PER_PERSON)) {
@@ -714,8 +754,44 @@ export function whatsappRoutes(deps: AppDeps) {
       if (c.req.valid("json").phone && (await limited(`whatsapp-new:${accountId}`, WHATSAPP_NEW_CHATS_PER_NUMBER))) {
         return apiError(c, 429, "whatsapp.new_chats_limit", "This number started too many conversations today");
       }
-      const sent = await reaching(c, () => sendWhatsAppText(wa, user.id, orgId, accountId, c.req.valid("json")));
-      return sent.refused ?? c.json(sent.value, 201);
+      const preCallMs = performance.now() - started;
+      const timings: WhatsAppSendTimings = {};
+      const sent = await reaching(c, () =>
+        sendWhatsAppText(wa, user.id, orgId, accountId, c.req.valid("json"), { timings }),
+      );
+      const totalMs = performance.now() - started;
+      const authMs = preCallMs + (timings.authMs ?? 0);
+      const header = formatServerTiming([
+        ["auth", authMs],
+        ["queue", timings.queueMs],
+        ["gateway", timings.gatewayMs],
+        ["store", timings.storeMs],
+        ["post", timings.postMs],
+        ["total", totalMs],
+      ]);
+      const status = sent.refused ? sent.refused.status : 201;
+      if (totalMs >= SLOW_REQUEST_MS) {
+        deps.log?.warn("slow whatsapp route", {
+          method: "POST",
+          route: "/api/app/organizations/:orgId/whatsapp/accounts/:accountId/messages",
+          status,
+          ms: roundMs(totalMs),
+          requestId: (c.var as { requestId?: string }).requestId,
+          stages: {
+            auth: roundMs(authMs),
+            queue: roundMs(timings.queueMs ?? 0),
+            gateway: roundMs(timings.gatewayMs ?? 0),
+            store: roundMs(timings.storeMs ?? 0),
+            post: roundMs(timings.postMs ?? 0),
+          },
+        });
+      }
+      if (sent.refused) {
+        sent.refused.headers.set("server-timing", header);
+        return sent.refused;
+      }
+      c.header("server-timing", header);
+      return c.json(sent.value, 201);
     },
   );
 
@@ -759,13 +835,40 @@ export function whatsappRoutes(deps: AppDeps) {
       responses: { 200: json(z.object({ told: z.boolean() })), ...tooMany, ...errors },
     }),
     async (c) => {
+      const started = performance.now();
       const { orgId, accountId, chatId } = c.req.valid("param");
       const user = c.get("user");
       if (await limited(`whatsapp-typing:${user.id}`, WHATSAPP_TYPING_PER_PERSON)) {
         return apiError(c, 429, "rate_limited", "Slow down");
       }
+      const preCallMs = performance.now() - started;
       const { typing, recording } = c.req.valid("json");
-      return c.json(await typingInWhatsAppChat(wa, user.id, orgId, accountId, chatId, typing, recording), 200);
+      const timings: WhatsAppTypingTimings = {};
+      const result = await typingInWhatsAppChat(wa, user.id, orgId, accountId, chatId, typing, recording, { timings });
+      const totalMs = performance.now() - started;
+      const authMs = preCallMs + (timings.authMs ?? 0);
+      c.header(
+        "server-timing",
+        formatServerTiming([
+          ["auth", authMs],
+          ["gateway", timings.gatewayMs],
+          ["total", totalMs],
+        ]),
+      );
+      if (totalMs >= SLOW_REQUEST_MS) {
+        deps.log?.warn("slow whatsapp route", {
+          method: "POST",
+          route: "/api/app/organizations/:orgId/whatsapp/accounts/:accountId/chats/:chatId/typing",
+          status: 200,
+          ms: roundMs(totalMs),
+          requestId: (c.var as { requestId?: string }).requestId,
+          stages: {
+            auth: roundMs(authMs),
+            gateway: roundMs(timings.gatewayMs ?? 0),
+          },
+        });
+      }
+      return c.json(result, 200);
     },
   );
 

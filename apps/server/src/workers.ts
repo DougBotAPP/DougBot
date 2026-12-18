@@ -196,7 +196,7 @@ export interface WorkerDeps {
   /** The house AI (docs/adr/doug-0047-house-ai.md): its calls the wallet didn't take are charged again. */
   house?: HouseAi | null;
   /** Doug Wallet's metered calls not yet charged (docs/adr/doug-0135-doug-wallet.md §6); null: not a direct server. */
-  walletCharges?: WalletCharges | null;
+  walletCharges?: Pick<WalletCharges, "settle"> | null;
   /** The voice sessions the wallet relay carries: the ones a restart lost, and charges not yet taken (§8.2, §8.3). */
   walletRelayVoice?: { sweep(): Promise<number> } | null;
   /** This server runs the wallet relay: registrations never used are forgotten after a day (§5). */
@@ -261,6 +261,8 @@ export interface WorkerDeps {
   };
   log: Logger;
   workerId?: string;
+  /** Threshold (ms) above which a background tick logs `"slow background job"`; default `SLOW_BACKGROUND_JOB_MS`. */
+  slowJobMs?: number;
 }
 
 /** What a tick's audit rows say set them off, where it isn't a plain job (docs/adr/doug-0152-auditable-ai-governance.md). */
@@ -274,6 +276,8 @@ const AGENT_MAIL_RECONCILE_MS = 6 * 3600_000;
 
 /** Pub/sub topic that wakes every instance's outbox worker (cross-replica, over LISTEN/NOTIFY). */
 export const WAKE_TOPIC = "system:outbox-wake";
+/** Background ticks at or above this duration emit a structured warning so operators spot hot loops immediately. */
+export const SLOW_BACKGROUND_JOB_MS = 500;
 
 /** How often each background job runs. */
 export const WORKER_INTERVALS_MS = {
@@ -424,7 +428,9 @@ export function startWorkers(deps: WorkerDeps) {
   let stopped = false;
   let staggerIndex = 0;
 
-  /** Runs `job` every `ms`, never overlapping with itself, logging failures. */
+  const slowJobMs = deps.slowJobMs ?? SLOW_BACKGROUND_JOB_MS;
+
+  /** Runs `job` every `ms`, never overlapping with itself, logging failures and slow ticks. */
   const every = (name: string, ms: number, job: () => Promise<void>) => {
     let running = false;
     let again = false;
@@ -435,12 +441,15 @@ export function startWorkers(deps: WorkerDeps) {
         return;
       }
       running = true;
+      const started = performance.now();
       try {
         // A tick is automatic work: its audit rows never name a person as the actor (docs/adr/doug-0152).
         await runAutomatically({ cause: TICK_CAUSES[name] ?? { type: "job", id: `tick:${name}` } }, job);
       } catch (error) {
         log.error("background job failed", { job: name, error });
       } finally {
+        const elapsed = Math.round((performance.now() - started) * 10) / 10;
+        if (elapsed >= slowJobMs) log.warn("slow background job", { job: name, ms: elapsed });
         running = false;
         if (again) {
           again = false;

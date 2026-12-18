@@ -44,16 +44,33 @@ export interface HealthDeps {
   draining?: () => boolean;
   /** A restart announced ahead (ADR doug-0005): null when none was. */
   restart?: () => "waiting" | "ready" | null;
+  /** Override for `probeSecondBrain` caching in tests; absent: this process's cached verdict. */
+  memoryHealth?: () => ReturnType<typeof probeSecondBrain>;
 }
 
-// Readiness remains independent of optional search acceleration. Cache only the synthetic
-// verdict so repeated public health requests do not create an SQLite database per request.
-let recall: { at: number; mode: ReturnType<typeof probeSecondBrain> } | undefined;
-function memoryHealth() {
-  const now = performance.now();
-  if (!recall || now - recall.at >= 60_000) recall = { at: now, mode: probeSecondBrain() };
-  return recall.mode;
+/** How long to wait before re-probing when `probeSecondBrain` returned `"unavailable"`. */
+export const SECOND_BRAIN_UNAVAILABLE_REPROBE_MS = 60_000;
+
+/**
+ * Readiness remains independent of optional search acceleration. `probeSecondBrain()` only tests static
+ * in-process `bun:sqlite` FTS5 support: once it succeeds (`mode !== "unavailable"`), cache the verdict for
+ * the process lifetime so repeated `/api/health` calls never spin up synchronous SQLite databases on the
+ * event loop every minute. Only re-probe every 60 s when `"unavailable"`.
+ */
+export function createMemoryHealth(
+  probe: () => ReturnType<typeof probeSecondBrain> = probeSecondBrain,
+  now: () => number = () => performance.now(),
+) {
+  let recall: { at: number; mode: ReturnType<typeof probeSecondBrain> } | undefined;
+  return () => {
+    if (recall && recall.mode !== "unavailable") return recall.mode;
+    const t = now();
+    if (!recall || t - recall.at >= SECOND_BRAIN_UNAVAILABLE_REPROBE_MS) recall = { at: t, mode: probe() };
+    return recall.mode;
+  };
 }
+
+const defaultMemoryHealth = createMemoryHealth();
 
 async function healthOf(deps: HealthDeps) {
   const database = await deps
@@ -65,7 +82,7 @@ async function healthOf(deps: HealthDeps) {
   return {
     status: draining ? ("draining" as const) : database === "ok" ? ("ok" as const) : ("degraded" as const),
     version: deps.version,
-    secondBrain: memoryHealth(),
+    secondBrain: (deps.memoryHealth ?? defaultMemoryHealth)(),
     edition: deps.edition,
     database,
     modules: deps.modules,

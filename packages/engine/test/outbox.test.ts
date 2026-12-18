@@ -943,3 +943,48 @@ test("drainOutbox follows chains of jobs", async () => {
   const [r] = await db.select().from(schema.outbox).where(eq(schema.outbox.kind, "second"));
   expect(r?.status).toBe("done");
 });
+
+test("dueKindCounts ignores orphaned processing agent_run jobs so claimJobs skips claimWhere", async () => {
+  const [agent] = await db
+    .insert(schema.agents)
+    .values({ orgId, name: "Dev", handle: "dev", model: "claude-sonnet-5-5" })
+    .returning();
+  const [channel] = await db.insert(schema.channels).values({ orgId, name: "general" }).returning();
+  if (!agent || !channel) throw new Error("seed failed");
+  const [msg] = await db
+    .insert(schema.messages)
+    .values({ orgId, channelId: channel.id, authorType: "person", body: "hi" })
+    .returning();
+  if (!msg) throw new Error("message seed failed");
+  const [run] = await db
+    .insert(schema.agentRuns)
+    .values({
+      orgId,
+      agentId: agent.id,
+      channelId: channel.id,
+      threadRootId: msg.id,
+      triggerMessageId: msg.id,
+      trigger: "mention",
+      hop: 1,
+      status: "running",
+    })
+    .returning();
+  if (!run) throw new Error("run seed failed");
+  await enqueue(db, job("agent_run.execute", { payload: { runId: run.id } }));
+  // Simulate a worker dying while the run is still marked `running`: lease expired, waiting for recoverStaleRuns.
+  await db
+    .update(schema.outbox)
+    .set({ status: "processing", lockedUntil: at(-10_000), lockedBy: "dead-worker" })
+    .where(eq(schema.outbox.kind, "agent_run.execute"));
+
+  // Must return 0 jobs in 1 query (`dueKindCounts` only — no `claimWhere` CTE churn).
+  const idle = await countQueries(() => claimJobs(db, { workerId: "w" }));
+  expect(idle.result).toEqual([]);
+  expect(idle.queries).toBe(1);
+
+  // Once the run is no longer `running` (e.g. reset to `queued`), claimJobs picks it up normally.
+  await db.update(schema.agentRuns).set({ status: "queued" }).where(eq(schema.agentRuns.id, run.id));
+  const resumed = await claimJobs(db, { workerId: "w" });
+  expect(resumed).toHaveLength(1);
+  expect(resumed[0]?.kind).toBe("agent_run.execute");
+});

@@ -1253,6 +1253,7 @@ export async function linkWhatsAppChatToContact(
   await Promise.all([
     publishWhatsAppChanged(deps, account, {
       chatId: chat.id,
+      scope: "meta",
       also: actor.type === "person" ? [actor.userId] : [],
     }),
     publishListChanged(deps.pubsub, orgId, "crm"),

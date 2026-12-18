@@ -38,6 +38,30 @@ describe("migrations", () => {
     );
     expect(rows.map((r) => r.table_name)).toEqual([]);
   });
+
+  test("WhatsApp hot-path and background-sweep indexes install cleanly", async () => {
+    const wanted = [
+      "whatsapp_chats_lid",
+      "whatsapp_messages_sender_name",
+      "whatsapp_messages_chat_order",
+      "agent_runs_ended_inbox_idx",
+      "portal_post_notes_draft_idx",
+    ];
+    const rows = rowsOf<{ indexname: string }>(
+      await db.execute(sql`
+        select indexname from pg_indexes
+        where schemaname = 'public'
+          and indexname in (
+            'whatsapp_chats_lid',
+            'whatsapp_messages_sender_name',
+            'whatsapp_messages_chat_order',
+            'agent_runs_ended_inbox_idx',
+            'portal_post_notes_draft_idx'
+          )
+        order by indexname`),
+    );
+    expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
+  });
 });
 
 describe("agents", () => {

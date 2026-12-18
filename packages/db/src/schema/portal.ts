@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -206,7 +207,10 @@ export const portalPostNotes = pgTable(
     /** Links the client gave as references. */
     links: jsonb().$type<string[]>().notNull().default([]),
   },
-  (t) => [index("portal_post_notes_post").on(t.postId, t.at)],
+  (t) => [
+    index("portal_post_notes_post").on(t.postId, t.at),
+    index("portal_post_notes_draft_idx").on(t.at).where(sql`${t.draft} = true`),
+  ],
 );
 
 /** A client's voice note on a post (doug-0105 §4). */

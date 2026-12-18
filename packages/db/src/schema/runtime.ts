@@ -218,6 +218,12 @@ export const agentRuns = pgTable(
     // The task manager's count of today's finished tasks, asked at every poll: only today's rows read, not every run
     // the workspace ever finished. Built CONCURRENTLY (its migration), as agent_runs is large.
     index("agent_runs_done_finished_idx").on(t.orgId, t.finishedAt).where(sql`${t.status} = 'done'`),
+    // Ended runs still holding unread/queued messages (`sweepEndedInboxes`, every 30s; `EXTRA_COLUMNS`).
+    index("agent_runs_ended_inbox_idx")
+      .on(t.updatedAt)
+      .where(
+        sql`${t.status} in ('done', 'failed', 'canceled') and (cardinality(${t.pendingMessageIds}) + cardinality(${t.afterMessageIds})) > 0`,
+      ),
   ],
 );
 

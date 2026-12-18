@@ -16,6 +16,7 @@ import {
 } from "./accounts";
 import { storeWhatsAppMessage } from "./inbound";
 import { completeAudioRaw, probeAudioFacts } from "./media";
+import { humanSendGap } from "./send-queue";
 import { mayUseVoice, voicesFor } from "./voices";
 
 /**
@@ -194,8 +195,8 @@ export async function sendVoiceNote(
     });
   const sent =
     typeof by === "string"
-      ? await inReplyTurn(deps.db, account, chat, send)
-      : await inSendTurn(account, chat.jid, send);
+      ? await inReplyTurn(deps.db, account, chat, send, deps.sendQueue)
+      : await inSendTurn(account, chat.jid, send, humanSendGap, deps.sendQueue);
   if (!sent) throw new Error("Conversation ignored");
   const audioOut = await completeAudioRaw(sent.message, null, null, { seconds, waveform });
   const agentId = typeof by === "string" ? by : null;
@@ -219,7 +220,7 @@ export async function sendVoiceNote(
     },
     raw: audioOut.raw,
   };
-  const stored = await storeWhatsAppMessage(deps.db, account, message, { agentId, userId });
+  const stored = await storeWhatsAppMessage(deps.db, account, message, { agentId, userId }, { chatId: chat.id });
   let messageId = stored.messageId;
   if (!stored.fresh) {
     // The gateway's own event came first: it reads as a person on the phone, with no words and no agent.

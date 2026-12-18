@@ -560,7 +560,7 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
                 storeWhatsAppMessage(ctx.db, account, textMessage(account, chat, out, text), { agentId: ctx.agentId }),
               );
           }
-          await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+          await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "media" });
           return {
             content: `Sent the file (as ${sent.kind === "audio" ? "a voice message" : `a ${sent.kind}`}) to ${chat.name || phoneOf(chat.jid) || "the contact"} on "${account.label}".`,
             data: { whatsappChatId: chat.id, whatsappMessageId: sent.id, outcome: stepOutcomeOf("messages_sent", 1) },

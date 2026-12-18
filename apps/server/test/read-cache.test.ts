@@ -295,3 +295,26 @@ test("READ_CACHE=off: every read comes from the database, none is kept", async (
     await off.close();
   }
 });
+
+test("POST .../whatsapp/.../typing does not invalidate cached org or user reads", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const org = `/api/app/organizations/${orgId}`;
+
+  for (const path of ["/api/app/me", `${org}/channels`, `${org}/agents`, `${org}/boot`]) {
+    await owner(path);
+    expect(cacheOf(await owner(path))).toBe("HIT");
+  }
+
+  // Fired every 5s while someone types in WhatsApp: mutates zero DB state and must never wipe the org's readCache.
+  const accountId = crypto.randomUUID();
+  const chatId = crypto.randomUUID();
+  await owner(`${org}/whatsapp/accounts/${accountId}/chats/${chatId}/typing`, {
+    json: { typing: true },
+  });
+
+  for (const path of ["/api/app/me", `${org}/channels`, `${org}/agents`, `${org}/boot`]) {
+    expect(cacheOf(await owner(path))).toBe("HIT");
+  }
+});

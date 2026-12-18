@@ -3107,6 +3107,12 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "wiki_pages_aliases_gin_idx" ON "wiki_pages" USING gin ("aliases") WHERE "deleted_at" IS NULL`,
   `CREATE INDEX IF NOT EXISTS "artifacts_org_channel_drive_updated_idx" ON "artifacts" ("org_id", "channel_id", "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
   `CREATE INDEX IF NOT EXISTS "artifacts_org_drive_updated_idx" ON "artifacts" ("org_id", "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
+  // WhatsApp hot paths (`lid` lookup, `@mention` sender-name resolution, DESC pagination) and idle background sweeps.
+  `CREATE INDEX IF NOT EXISTS "whatsapp_chats_lid" ON "whatsapp_chats" ("account_id", "lid") WHERE "lid" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_sender_name" ON "whatsapp_messages" ("account_id", "sender_jid", "at" DESC) WHERE "sender_name" <> ''`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_chat_order" ON "whatsapp_messages" ("chat_id", "at" DESC, "id" DESC)`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_ended_inbox_idx" ON "agent_runs" ("updated_at") WHERE "status" IN ('done', 'failed', 'canceled') AND (cardinality("pending_message_ids") + cardinality("after_message_ids")) > 0`,
+  `CREATE INDEX IF NOT EXISTS "portal_post_notes_draft_idx" ON "portal_post_notes" ("at") WHERE "draft" = true`,
   // Scroll tests (docs/adr/doug-0191-scroll-test.md): a piece of the conversation in a feed behind a link its maker
   // shares by hand, and the answers people gave. Only the link's token hash is kept.
   `CREATE TABLE IF NOT EXISTS "scroll_tests" (

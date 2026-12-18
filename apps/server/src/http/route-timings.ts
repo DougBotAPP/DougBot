@@ -1,4 +1,5 @@
 import type { Context, MiddlewareHandler } from "hono";
+import type { Logger } from "../logger";
 import { routeOf } from "./errors";
 
 /**
@@ -13,6 +14,8 @@ export const SAMPLES_PER_ROUTE = 512;
 /** Routes kept between dumps; past it a new route counts under `OTHER_ROUTE` (a scan of random paths can't grow it). */
 export const MAX_ROUTES = 600;
 export const OTHER_ROUTE = "(other)";
+/** Requests at or above this duration emit a structured warning log (route template & timings only, never PII). */
+export const SLOW_REQUEST_MS = 500;
 
 export interface RouteTiming {
   method: string;
@@ -50,8 +53,11 @@ function percentile(sorted: number[], p: number): number {
 
 const round = (ms: number) => Math.round(ms * 10) / 10;
 
-export function createRouteTimings(options: { now?: () => number } = {}): RouteTimings {
+export function createRouteTimings(
+  options: { now?: () => number; log?: Pick<Logger, "warn">; slowMs?: number } = {},
+): RouteTimings {
   const now = options.now ?? (() => performance.now());
+  const slowMs = options.slowMs ?? SLOW_REQUEST_MS;
   let buckets = new Map<string, Bucket>();
 
   function record(method: string, route: string, status: number, ms: number) {
@@ -98,7 +104,19 @@ export function createRouteTimings(options: { now?: () => number } = {}): RouteT
     } finally {
       // A thrown error is answered by `onError` after this; it reads as the 500 it becomes.
       const status = c.error && c.res.status < 500 ? 500 : c.res.status;
-      record(c.req.method, routeOf(c), status, now() - started);
+      const ms = now() - started;
+      const method = c.req.method;
+      const route = routeOf(c);
+      record(method, route, status, ms);
+      if (ms >= slowMs) {
+        options.log?.warn("slow http request", {
+          method,
+          route,
+          status,
+          ms: round(ms),
+          requestId: (c.var as { requestId?: string }).requestId,
+        });
+      }
     }
   };
 
