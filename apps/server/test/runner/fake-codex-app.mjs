@@ -64,7 +64,7 @@ log({
   pid: process.pid,
   args,
   codexHome: process.env.CODEX_HOME ?? null,
-  token: process.env.AGENTES_MCP_TOKEN ?? null,
+  token: process.env.DOUGBOT_MCP_TOKEN ?? null,
   secret: process.env.FAKE_SECRET ?? null,
   openaiKey: process.env.OPENAI_API_KEY ?? null,
 });

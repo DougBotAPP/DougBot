@@ -6,7 +6,7 @@
  * `~/.dougbot/app/<version>` (the previous copy and a copy of the database stay, so a version that doesn't start
  * goes back to them).
  *
- * The app makes the folder's secrets itself before the first start: `AGENTES_SECRET`, the owner key (only the app
+ * The app makes the folder's secrets itself before the first start: `DOUGBOT_SECRET`, the owner key (only the app
  * holds it, `owner-key`; the server keeps its SHA-256), and `HOST_COMPUTER_TOKEN` (this computer is the agents'
  * computer, `host-sync.ts`). It writes `TELEMETRY` from the person's switch and `INSTALL_MODE=desktop`. Long-lived
  * secrets never reach a web view: the owner key only buys one-time sign-ins (`/desktop/handover#token=…`) for the

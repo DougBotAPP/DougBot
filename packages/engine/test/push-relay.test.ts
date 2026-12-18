@@ -277,7 +277,7 @@ describe("relay credentials", () => {
     expect(cleared?.vapidPublicKey).toBe("pub");
   });
 
-  test("another relay or a changed AGENTES_SECRET reads as none, so the server registers again", async () => {
+  test("another relay or a changed DOUGBOT_SECRET reads as none, so the server registers again", async () => {
     await relayCredentials(db, wrappers, URL_A).save({ instanceId: "inst-1", secret: "s" });
     expect(await relayCredentials(db, wrappers, URL_B).get()).toBeNull();
     const rotated = () => [createLocalKeyWrapper("another-secret-".padEnd(48, "y"))];

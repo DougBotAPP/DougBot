@@ -345,7 +345,7 @@ const KeyView = z
     provider: z.enum(SPEECH_KEY_PROVIDERS).nullable(),
     hint: z.string().nullable().openapi({ description: "The key's last 4 characters, or the server's address." }),
     state: z.enum(["off", "ok", "invalid"]).openapi({
-      description: "`invalid`: a saved key that doesn't open on this server (another `AGENTES_SECRET`).",
+      description: "`invalid`: a saved key that doesn't open on this server (another `DOUGBOT_SECRET`).",
     }),
     envProviders: z.array(z.enum(SPEECH_KEY_PROVIDERS)).openapi({ description: "Engines set in the environment." }),
   })

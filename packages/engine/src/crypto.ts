@@ -10,7 +10,7 @@ import {
 import type { KeyWrapper } from "@dougbot/adapters";
 
 /**
- * Purposes for keys derived from AGENTES_SECRET (docs/adr/0004-configuration.md).
+ * Purposes for keys derived from DOUGBOT_SECRET (docs/adr/0004-configuration.md).
  * Each purpose gets an independent key, so a key leaked for one use cannot
  * decrypt another. Never rename an existing purpose: data protected with it
  * would become unreadable.
@@ -58,7 +58,7 @@ export function aesGcmEncrypt(key: Uint8Array, plaintext: Uint8Array, aad: strin
 }
 
 /**
- * A sealed value this key can never open: sealed with another key (another AGENTES_SECRET), for another
+ * A sealed value this key can never open: sealed with another key (another DOUGBOT_SECRET), for another
  * owner (`aad`), or damaged. Unlike a key service that doesn't answer, trying again won't change it.
  */
 export class SealedValueError extends Error {
@@ -84,7 +84,7 @@ export function aesGcmDecrypt(key: Uint8Array, encrypted: string, aad: string): 
 }
 
 /**
- * Self-host key-encryption key: derived from AGENTES_SECRET. Cloud replaces it
+ * Self-host key-encryption key: derived from DOUGBOT_SECRET. Cloud replaces it
  * with a KMS-backed `KeyWrapper` through a module.
  */
 export function createLocalKeyWrapper(masterSecret: string): KeyWrapper {
@@ -133,7 +133,7 @@ export async function openSecret(wrappers: KeyWrapper[], sealed: SealedSecret, a
 
 /**
  * The token of a workspace's invitation link (ADR 0068): an HMAC of the link's id, so the same link can be shown
- * again while only its hash is stored. A new `AGENTES_SECRET` gives every link a token that no longer matches.
+ * again while only its hash is stored. A new `DOUGBOT_SECRET` gives every link a token that no longer matches.
  */
 export function inviteLinkToken(masterSecret: string, linkId: string): string {
   return createHmac("sha256", deriveKey(masterSecret, "invite-links")).update(linkId).digest("base64url");
@@ -169,7 +169,7 @@ export function routineHookToken(masterSecret: string, keyId: string): string {
 /**
  * The token of a portal client's link (`<PUBLIC_URL>/p/<token>`): an HMAC of the link's id, as an invitation's,
  * so the address can be shown again from the row while only its hash is kept. A link that was revoked answers nothing
- * even while its token still matches, and a new `AGENTES_SECRET` gives every link a token that no longer does
+ * even while its token still matches, and a new `DOUGBOT_SECRET` gives every link a token that no longer does
  * (docs/adr/doug-0031-embedded-approval-portal.md).
  */
 export function portalClientToken(masterSecret: string, linkId: string): string {

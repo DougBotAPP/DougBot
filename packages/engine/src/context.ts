@@ -2920,7 +2920,7 @@ export function sharedFolderText(computer: string, shared: { dir: string; system
     // Any agent can change a file there, and a tool runs as whoever calls it: so it is never found by name.
     ...(system
       ? [
-          `- ${dir}/bin is not on your PATH (it is also in $AGENTES_SHARED_BIN): to use a tool from it, read it first, then run it by its full path, like ${dir}/bin/<tool>. Do this on your own, with no need to ask anyone.`,
+          `- ${dir}/bin is not on your PATH (it is also in $DOUGBOT_SHARED_BIN): to use a tool from it, read it first, then run it by its full path, like ${dir}/bin/<tool>. Do this on your own, with no need to ask anyone.`,
         ]
       : []),
     ...(system

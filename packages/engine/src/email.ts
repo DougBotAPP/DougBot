@@ -1802,7 +1802,7 @@ export function invitationMailLink(secret: string, invitationId: string, url: st
 
 /**
  * Invitation email (create, batch and resend). The key changes with each new link.
- * In the invitee's language when they already have an account, else the inviter's. With `secret` (`AGENTES_SECRET`,
+ * In the invitee's language when they already have an account, else the inviter's. With `secret` (`DOUGBOT_SECRET`,
  * always there on a server), its link carries the proof that it came by email (`invitationMailLink`); without it, the
  * link alone, which confirms no address.
  */

@@ -154,9 +154,13 @@ export function writeEnv(folder: Folder, entries: ReadonlyArray<readonly [string
   writePrivate(folder.env(), envSet(readEnv(folder), entries), true);
 }
 
+/** The master secret's name in the folder's .env, and the name a folder made before the DougBot names has it under. */
+export const SECRET_ENV = "DOUGBOT_SECRET";
+export const LEGACY_SECRET_ENV = "AGENTES_SECRET";
+
 const ENV_HEADER =
   "# DougBot on this computer, run by the DougBot app. Help:\n" +
-  "# https://dougbot.app/docs/run-on-your-computer. AGENTES_SECRET encrypts the keys stored in the database: it\n" +
+  "# https://dougbot.app/docs/run-on-your-computer. DOUGBOT_SECRET encrypts the keys stored in the database: it\n" +
   "# travels with the folder in a backup, and changing it makes them unreadable.\n";
 
 /** The port the server takes and the address it answers at. */
@@ -245,7 +249,11 @@ export async function prepare(folder: Folder, usage: boolean, pickPort: () => Pr
     ["OWNER_KEY_SHA256", sha256Hex(key.trim())],
     ["HOST_COMPUTER_TOKEN", token.trim()],
   ];
-  if (envGet(env, "AGENTES_SECRET") === null) entries.push(["AGENTES_SECRET", randomBytes(48).toString("base64")]);
+  // A folder made before the DougBot names has its secret as AGENTES_SECRET, which the server still reads: never a
+  // second one beside it, or the keys stored in its database would no longer open (docs/adr/doug-0210-dougbot-env-names.md).
+  if (envGet(env, SECRET_ENV) === null && envGet(env, LEGACY_SECRET_ENV) === null) {
+    entries.push([SECRET_ENV, randomBytes(48).toString("base64")]);
+  }
   if (envGet(env, "PUBLIC_TUNNEL") === null) entries.push(["PUBLIC_TUNNEL", "off"]);
   if (envGet(env, "PORT") === null) {
     const port = await pickPort();

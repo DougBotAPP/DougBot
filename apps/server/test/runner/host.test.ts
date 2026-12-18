@@ -472,7 +472,7 @@ test("host --once from the command line: one JSON line, as this computer's user,
         A,
       ],
       // HOME too: the organization's workspace goes in ~/agentes.
-      { stdout: "pipe", stderr: "pipe", env: { ...process.env, AGENTES_RUNNER_HOME: state, HOME: state } },
+      { stdout: "pipe", stderr: "pipe", env: { ...process.env, DOUGBOT_RUNNER_HOME: state, HOME: state } },
     );
     const [code, out] = await Promise.all([child.exited, new Response(child.stdout).text()]);
     expect(code).toBe(0);

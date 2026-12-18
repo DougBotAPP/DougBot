@@ -813,7 +813,7 @@ preenche_env() { # <porta> <imagem> <segredo> <senha do banco> <hash do link do 
   texto=${texto//__CODIGO__/$CODIGO}
   texto=${texto//__IMAGEM__/$2}
   texto=${texto//__PUBLIC_URL__/https://$SLUG.$DOMINIO}
-  texto=${texto//__AGENTES_SECRET__/$3}
+  texto=${texto//__DOUGBOT_SECRET__/$3}
   texto=${texto//__POSTGRES_PASSWORD__/$4}
   texto=${texto//__OWNER_CLAIM_SHA256__/$5}
   texto=${texto//__PORTA__/$1}
@@ -969,16 +969,16 @@ cmd_novo() {
       printf 'DOUG_UID=%s\n' "$uid" >>"$pasta/.env"
     fi
   else
-    local token seg_agentes seg_pg
+    local token seg_mestre seg_pg
     token=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n') || erro "o openssl não gerou o link do dono (confira: openssl rand -base64 32)"
     [[ -n $token ]] || erro "o openssl não gerou o link do dono"
-    seg_agentes=$(segredo base64)
+    seg_mestre=$(segredo base64)
     seg_pg=$(segredo hex)
     local claim_hash
     claim_hash=$(printf '%s' "$token" | sha256sum | awk '{ print $1 }')
     rm -f "$pasta/.env.novo"
     umask 077
-    preenche_env "$porta" "$IMAGEM" "$seg_agentes" "$seg_pg" "$claim_hash" "$uid" >"$pasta/.env.novo"
+    preenche_env "$porta" "$IMAGEM" "$seg_mestre" "$seg_pg" "$claim_hash" "$uid" >"$pasta/.env.novo"
     mv "$pasta/.env.novo" "$pasta/.env"
     printf 'https://%s.%s/owner#claim=%s\n' "$SLUG" "$DOMINIO" "$token" >"$link"
     umask 022
@@ -1008,19 +1008,22 @@ cmd_novo() {
 # ─── compose: reinstala o compose.yml e completa o .env ──────────────────────
 
 # O modelo mudou (uma variável nova, um limite): reinstala o compose.yml e acrescenta ao .env o
-# que faltar, sem mexer no que já existe. Não inventa segredo: sem AGENTES_SECRET ou
-# POSTGRES_PASSWORD o .env não é deste cliente, e um novo tornaria ilegível o que ele já guardou.
+# que faltar, sem mexer no que já existe. Não inventa segredo: sem DOUGBOT_SECRET (AGENTES_SECRET num
+# .env de antes do nome DougBot, ainda lido: docs/adr/doug-0210-dougbot-env-names.md) ou POSTGRES_PASSWORD o
+# .env não é deste cliente, e um novo tornaria ilegível o que ele já guardou. Num .env antigo, o
+# DOUGBOT_SECRET que entra é o mesmo valor do AGENTES_SECRET.
 cmd_compose() {
   ((${#POSICIONAIS[@]} == 1)) || erro "uso: doug-cliente compose <codigo>"
   ((DRY)) || trava
   carrega_cliente "${POSICIONAIS[0]}"
   pasta_pronta
-  local env=$PASTA/.env agentes pg imagem chave valor linha uid
-  agentes=$(env_valor "$env" AGENTES_SECRET)
+  local env=$PASTA/.env segredo pg imagem chave valor linha uid
+  segredo=$(env_valor "$env" DOUGBOT_SECRET)
+  [[ -n $segredo ]] || segredo=$(env_valor "$env" AGENTES_SECRET)
   pg=$(env_valor "$env" POSTGRES_PASSWORD)
   imagem=$(env_valor "$env" DOUG_IMAGE)
   [[ -n $imagem ]] || imagem=$IMAGEM_REG
-  [[ -n $agentes && -n $pg ]] || erro "o $env não tem AGENTES_SECRET e POSTGRES_PASSWORD: não invento segredos para um cliente que já tem dados. Confira o que houve com o arquivo"
+  [[ -n $segredo && -n $pg ]] || erro "o $env não tem DOUGBOT_SECRET (ou AGENTES_SECRET) e POSTGRES_PASSWORD: não invento segredos para um cliente que já tem dados. Confira o que houve com o arquivo"
 
   # O uid vem do .env e não é calculado de novo. Um .env de antes do uid por cliente não o tem: o
   # primeiro uid livre entra nele agora (e dados/files passa a ele, abaixo).
@@ -1033,7 +1036,7 @@ cmd_compose() {
   # O modelo é preenchido numa variável: o erro de um campo sem valor para o comando, em vez de
   # sumir dentro de uma substituição de processo e deixar o .env sem as variáveis novas.
   local modelo
-  modelo=$(preenche_env "$PORTA" "$imagem" "$agentes" "$pg" "" "$uid") \
+  modelo=$(preenche_env "$PORTA" "$imagem" "$segredo" "$pg" "" "$uid") \
     || erro "não consegui preencher o modelo cliente.env.example: nada foi alterado"
 
   local novas="" linhas=""
@@ -1235,7 +1238,7 @@ cmd_backup() {
   fi
   faz_backup "$CODIGO" "$PASTA" manual || erro "o backup do banco de $CODIGO falhou"
   diz "Backup: $DESTINO_BACKUP"
-  diz "Os arquivos do cliente (dados/files) não entram: copie $PASTA/dados/files à parte. O AGENTES_SECRET está em $PASTA/.env."
+  diz "Os arquivos do cliente (dados/files) não entram: copie $PASTA/dados/files à parte. O DOUGBOT_SECRET (AGENTES_SECRET num .env antigo) está em $PASTA/.env."
 }
 
 # dados/files num tar ao lado do dump, antes de apagar a pasta. O servidor já está parado, então o
@@ -1348,7 +1351,7 @@ cmd_remover() {
   local base=${DESTINO_BACKUP%.dump}
   if ((APAGAR)); then
     install -m 600 "$PASTA/.env" "$base.env" || erro "não consegui copiar o .env para $base.env: nada foi removido"
-    diz "  $base.env (o AGENTES_SECRET, para ler as chaves do backup)"
+    diz "  $base.env (o DOUGBOT_SECRET, para ler as chaves do backup)"
     passo "arquivando dados/files"
     arquiva_files "$PASTA" "$base-files.tar" || erro "não consegui arquivar $PASTA/dados/files: nada foi removido"
     diz "  $base-files.tar"

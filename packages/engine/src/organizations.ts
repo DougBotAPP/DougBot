@@ -1737,7 +1737,7 @@ export async function sendInvitation(
     invitedBy: string;
     /** The sender may invite owners (`manage_owners`). */
     ownersOk: boolean;
-    /** `AGENTES_SECRET`: the token is derived from the invitation's id (ADR 0090). */
+    /** `DOUGBOT_SECRET`: the token is derived from the invitation's id (ADR 0090). */
     secret?: string;
     now?: Date;
     invitationId?: string;
@@ -1841,7 +1841,7 @@ export async function createInvitation(
     channelIds?: string[];
     agentIds?: string[];
     note?: string | null;
-    /** `AGENTES_SECRET`: a link that can be copied again and stays the same when sent again (ADR 0090). */
+    /** `DOUGBOT_SECRET`: a link that can be copied again and stays the same when sent again (ADR 0090). */
     secret?: string;
   },
   now = new Date(),
@@ -2541,7 +2541,7 @@ export async function inviteMany(
     channelIds?: string[];
     agentIds?: string[];
     note?: string | null;
-    /** `AGENTES_SECRET`: links that can be copied again (ADR 0090). */
+    /** `DOUGBOT_SECRET`: links that can be copied again (ADR 0090). */
     secret?: string;
   },
   now = new Date(),

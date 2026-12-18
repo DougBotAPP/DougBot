@@ -24,6 +24,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
+import { dougbotEnv } from "@dougbot/adapters/env-names";
 import { appArmorRestricts, type BoxReason, type BoxStatusJson, pastaRefused } from "@dougbot/setup/src/box";
 import {
   afterRun,
@@ -834,7 +835,7 @@ export async function prepareBox(ctx: BoxContext, mode: "start" | "look"): Promi
     });
   }
   // The runner's home is the runner's own place; the box's files are in it.
-  const runnerHome = path.resolve(env.AGENTES_RUNNER_HOME?.trim() || ctx.home);
+  const runnerHome = path.resolve(dougbotEnv(env, "DOUGBOT_RUNNER_HOME")?.trim() || ctx.home);
   const boxDir = path.join(ctx.home, BOX_DIR);
   dir(ctx.home);
   dir(boxDir);
@@ -944,7 +945,7 @@ export async function prepareBox(ctx: BoxContext, mode: "start" | "look"): Promi
     hostBin,
     readOnlyFiles: [...(ctx.readOnlyFiles ?? []), ...tools.files],
     command: [runtime, script, ...(ctx.argv ?? process.argv.slice(2))],
-    ...(env.AGENTES_RUNNER_SERVICE ? { service: env.AGENTES_RUNNER_SERVICE } : {}),
+    ...(dougbotEnv(env, "DOUGBOT_RUNNER_SERVICE") ? { service: dougbotEnv(env, "DOUGBOT_RUNNER_SERVICE") } : {}),
     control: true,
     holder: process.pid,
   };

@@ -49,7 +49,7 @@ export const GIT_LIMITS = {
 
 export interface GitProxyDeps {
   db: Database;
-  /** AGENTES_SECRET: the proxy credentials are HMACs derived from it. */
+  /** DOUGBOT_SECRET: the proxy credentials are HMACs derived from it. */
   secret: string;
   connectors: ConnectorDeps;
   /** GitHub (tests: a fake upstream). */

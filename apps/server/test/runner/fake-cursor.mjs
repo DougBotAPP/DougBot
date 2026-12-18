@@ -21,8 +21,8 @@ if (log) {
       cwd: process.cwd(),
       configDir: env.CURSOR_CONFIG_DIR ?? null,
       apiKey: env.CURSOR_API_KEY ?? null,
-      run: env.AGENTES_MCP_RUN ?? null,
-      token: env.AGENTES_MCP_TOKEN ?? null,
+      run: env.DOUGBOT_MCP_RUN ?? null,
+      token: env.DOUGBOT_MCP_TOKEN ?? null,
     })}\n`,
   );
 }

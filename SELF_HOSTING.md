@@ -886,8 +886,8 @@ that folder (the message names its process); 4, the database needs an upgrade (b
 program uses the port (set `PORT` in `.env`). Its log, `~/.dougbot/logs/server.log`, says it too.
 
 **Backing up.** Stop it (Ctrl-C, or `agentes-server service uninstall`), copy the whole folder
-(`~/.dougbot`, with the master secret in its `.env`, `DOUGBOT_SECRET` or, where the desktop app wrote
-it, `AGENTES_SECRET`, which the keys stored in the database need),
+(`~/.dougbot`, with the master secret in its `.env`, `DOUGBOT_SECRET` or, in a folder made before the
+DougBot names, `AGENTES_SECRET`, which the keys stored in the database need),
 then start it again (`service install`). To restore, put the folder back. A dump (`db dump`) is the
 other way, for moving the data elsewhere; it holds the database, without `files/` or `.env`.
 
@@ -916,8 +916,8 @@ version's `service install`:
    `agentes-server db dump --data ~/.dougbot --out agentes.sql`.
 2. Install with Docker, but don't start the app yet (`curl -fsSL https://dougbot.app/install | sh -s -- --no-start`,
    or This machine only, by hand). In the new install's `.env`, set `DOUGBOT_SECRET` to the master
-   secret of `~/.dougbot/.env` (`DOUGBOT_SECRET` there, or `AGENTES_SECRET` where the desktop app wrote
-   it), replacing the one the setup made: with both lines and two values, the server doesn't start. Then
+   secret of `~/.dougbot/.env` (`DOUGBOT_SECRET` there, or `AGENTES_SECRET` in a folder made before the
+   DougBot names), replacing the one the setup made. Then
    start only the database, `docker compose up -d postgres`.
 3. Restore into it, still empty:
    `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.
@@ -1024,7 +1024,7 @@ ones a self-hosted instance usually touches:
 | `PUBLIC_TUNNEL` | `off` | `on` for public HTTPS through DougBot and Cloudflare. No Compose profile needed. The setup writes the verified `PUBLIC_URL`. |
 | `TUNNEL_RELAY_URL` | `https://dougbot.app` | Address service for the tunnel. Use only a trusted operator: it controls DNS and the route to this machine. |
 | `EXTRA_TRUSTED_ORIGINS` | | Other addresses this instance is opened at, comma-separated, each an origin such as `http://192.168.0.10:3000` or `https://dougbot.tail1234.ts.net`. Sign-in and saving work from them too; `PUBLIC_URL` is always trusted. |
-| `DOUGBOT_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. An install from before the DougBot name has it as `AGENTES_SECRET`, which is still read: keep that line as it is. |
+| `DOUGBOT_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. An install from before the DougBot name has it as `AGENTES_SECRET`, which is still read: keep that line as it is (with both set, `DOUGBOT_SECRET` is the one read, so never add it with another value). |
 | `POSTGRES_PASSWORD` | required | Database password. Read by the compose file only. |
 | `DOUGBOT_IMAGE` | `ghcr.io/dougbotapp/dougbot:latest` | The image to run. A version tag or a digest holds a version. |
 | `AUTO_UPDATE`, `AUTO_UPDATE_EVERY` | `on`, `5` | The updater service brings each new version on its own, looking every so many minutes (Upgrades). `off` turns it off. |
@@ -1261,7 +1261,7 @@ prompts. The table of what leaves the server says exactly what, and the server s
 free way.
 
 **Your wallet's identity: back it up.** A workspace's credits belong to the identity your server registered at
-the relay: the `instance_wallet_relay` row in your database, sealed with `AGENTES_SECRET` (or a module's key). A
+the relay: the `instance_wallet_relay` row in your database, sealed with `DOUGBOT_SECRET` (or a module's key). A
 backup that carries the database and `.env` carries both; restore them together. A server never registers over an
 identity it still holds, and when the relay refuses the one it has it says so in its log and reads the wallet as
 unavailable. If the identity is lost, or a backup from before the first registration is restored, the server
@@ -2255,7 +2255,7 @@ bun install
 bun run --filter '@dougbot/setup' build
 docker build -t ghcr.io/dougbotapp/dougbot:latest .
 mkdir -p ~/dougbot && cp docker-compose.yml ~/dougbot/
-AGENTES_INSTALL_SETUP=$PWD/packages/setup/dist/index.js sh install.sh --dir ~/dougbot
+DOUGBOT_INSTALL_SETUP=$PWD/packages/setup/dist/index.js sh install.sh --dir ~/dougbot
 ```
 
 An image built from a checkout carries the Doug team only when the bundle prepared for the public image
@@ -2265,9 +2265,9 @@ goes on without the team and says why.
 
 The image gets the tag the compose file runs, so Compose finds it on this machine and pulls nothing
 for it. The compose file copied from the checkout matches the image you built; the setup keeps a
-compose file it finds and downloads one only when the folder has none. `AGENTES_INSTALL_SETUP` makes
+compose file it finds and downloads one only when the folder has none. `DOUGBOT_INSTALL_SETUP` makes
 install.sh run your build of the setup with its pinned Bun instead of the published package. When
-Docker needs root on Linux, run that line as `sudo env AGENTES_INSTALL_SETUP=… sh install.sh …`:
+Docker needs root on Linux, run that line as `sudo env DOUGBOT_INSTALL_SETUP=… sh install.sh …`:
 sudo drops the variable otherwise. For the backup profile, build its image too:
 `docker build -t ghcr.io/dougbotapp/backup:latest deploy/backup`.
 

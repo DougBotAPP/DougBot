@@ -171,7 +171,7 @@ com ela ocupada, esperam até `DOUG_TRAVA_ESPERA` s (120) e saem com erro.
   limite no `compose.cliente.yml`): reinstala o `compose.yml` do cliente a partir do modelo e acrescenta
   ao `.env` só as variáveis que faltam, sem mexer nas que existem; passa todo o `dados/files` ao uid do
   `.env` (`chown -hR`, para o cliente que veio com os arquivos de outro uid) e, no modo externo, liga o
-  proxy à rede do cliente se ela existir. Não inventa segredo: sem `AGENTES_SECRET` ou
+  proxy à rede do cliente se ela existir. Não inventa segredo: sem `DOUGBOT_SECRET` (ou o `AGENTES_SECRET` de um `.env` antigo) ou
   `POSTGRES_PASSWORD` no `.env`, recusa. Para aplicar: `doug-cliente iniciar <codigo>`.
 - **`iniciar`** sobe a stack e espera o `/api/health`. No modo externo, se o `up` falha com o proxy
   ligado à rede do cliente (uma sub-rede ou um `ipam` que mudou no `compose.yml`: o Compose não recria
@@ -189,7 +189,7 @@ com ela ocupada, esperam até `DOUG_TRAVA_ESPERA` s (120) e saem com erro.
   código e o slug ficam livres. Com `--apagar-dados`, antes de apagar a pasta o script **arquiva
   `dados/files` num tar** (`remocao-<slug>-<data>-files.tar`, 600) ao lado do dump, em
   `/opt/doug-clientes/backups/<codigo>/`, com o servidor parado (a confirmação e a mensagem final dizem
-  isso), e copia o `.env` (que tem o `AGENTES_SECRET`, sem o qual as chaves guardadas no backup não
+  isso), e copia o `.env` (que tem o `DOUGBOT_SECRET`, sem o qual as chaves guardadas no backup não
   abrem) também ao lado. Se o tar falhar, nada é apagado. O backup do banco é o dump; os arquivos de
   `dados/files` só entram no tar do `--apagar-dados`. Os nomes são `manual-<slug>-<data>` (`backup`) e
   `remocao-<slug>-<data>` (`remover`), ficam fora de `dados/`, e a poda de backups do
@@ -379,7 +379,7 @@ jurídico), cumpra-o e apague depois dele.
   (`LIMPAR REMOVIDOS`; `--sim` pula a pergunta, `--dry-run` só lista).
 - O `remover --apagar-dados` apaga a pasta, **mas guarda em `backups/<codigo>/`**: o dump do banco
   (pessoas, mensagens, as chaves guardadas, cifradas), o tar de `dados/files` (os arquivos que o
-  cliente enviou) e o `.env` (o `AGENTES_SECRET`, que abre as chaves do dump). Os três contam como
+  cliente enviou) e o `.env` (o `DOUGBOT_SECRET`, que abre as chaves do dump). Os três contam como
   dados do cliente até serem apagados.
 - Para apagar o que passou do prazo (também de um cliente já removido, e a pedido dele):
 

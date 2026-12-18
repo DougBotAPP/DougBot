@@ -26,7 +26,7 @@ export const SHARED_LINK = "shared";
  * System mode: the env var holding the agent's shared `bin/`, which is never on its PATH. The runner's own launches
  * (`resolveCommand`) never look there either: a `claude` another agent put there would run with this agent's sign-in.
  */
-export const SHARED_BIN_ENV = "AGENTES_SHARED_BIN";
+export const SHARED_BIN_ENV = "DOUGBOT_SHARED_BIN";
 
 export interface SharedSpec {
   path: string;

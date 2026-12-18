@@ -12,9 +12,17 @@ import {
 } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
+import { loadConfig } from "@dougbot/config";
 import { FOLDER_FILE, PG_MAJOR, PGLITE_VERSION, pgliteUrl } from "@dougbot/db";
 import { launchdPlistText, systemdUnitText } from "../runner/service";
-import { DEFAULT_DATA, LEGACY_SERVICE_NAMES, ownsFolder, SERVICE_NAMES, serviceDefinition } from "../src/native";
+import {
+  DEFAULT_DATA,
+  LEGACY_SERVICE_NAMES,
+  nativeEnv,
+  ownsFolder,
+  SERVICE_NAMES,
+  serviceDefinition,
+} from "../src/native";
 import { memoryUpgrade } from "./memory-upgrade";
 
 /**
@@ -220,9 +228,12 @@ test("a taken port exits 5, and a database of another Postgres major exits 4", a
   expect(await upgrade.child.exited).toBe(4);
   expect(await upgrade.stderr()).toContain(`Postgres ${PG_MAJOR - 1}`);
   // As a launchd agent, which starts it again after anything but 0: 0, its reason in the log.
-  const asAgent = start(old, { AGENTES_SERVER_SERVICE: "launchd" });
+  const asAgent = start(old, { DOUGBOT_SERVER_SERVICE: "launchd" });
   expect(await asAgent.child.exited).toBe(0);
   expect(readFileSync(join(old, "logs", "server.log"), "utf8")).toContain(`Postgres ${PG_MAJOR - 1}`);
+  // A service file written before the DougBot names says so under agentes.chat's (doug-0210): read the same.
+  const asOlderAgent = start(old, { AGENTES_SERVER_SERVICE: "launchd" });
+  expect(await asOlderAgent.child.exited).toBe(0);
 }, 60_000);
 
 test("db check, dump, and an upgrade's restore, which keeps the previous database aside", async () => {
@@ -287,7 +298,7 @@ test("as a service it isn't started again after an exit that retrying can't fix"
     "RestartPreventExitStatus=0 4 6",
   );
   expect(launchdPlistText(serviceDefinition("/Users/ana/.dougbot", "launchd"))).toContain(
-    "<key>AGENTES_SERVER_SERVICE</key>\n    <string>launchd</string>",
+    "<key>DOUGBOT_SERVER_SERVICE</key>\n    <string>launchd</string>",
   );
 });
 
@@ -315,4 +326,19 @@ test("version names what it runs", async () => {
   const out = JSON.parse(await new Response(child.stdout).text());
   expect(await child.exited).toBe(0);
   expect(out).toMatchObject({ pgMajor: PG_MAJOR, pglite: PGLITE_VERSION });
+});
+
+test("a folder made before the DougBot names keeps its AGENTES_SECRET: read as the secret, never a new one (doug-0210)", async () => {
+  const older = join(root, "older-secret");
+  mkdirSync(older, { recursive: true });
+  const secret = "o".repeat(48);
+  writeFileSync(join(older, ".env"), `AGENTES_SECRET=${secret}\nPORT=${port}\n`, { mode: 0o600 });
+  const env: NodeJS.ProcessEnv = {};
+  await nativeEnv(older, env);
+  // The file is left as it was: the keys in its database open only with that secret.
+  expect(readFileSync(join(older, ".env"), "utf8")).toBe(`AGENTES_SECRET=${secret}\nPORT=${port}\n`);
+  expect(loadConfig(env).DOUGBOT_SECRET).toBe(secret);
+  // Set under DougBot's name too (an operator's environment), DougBot's wins.
+  const both = { ...env, DOUGBOT_SECRET: "d".repeat(48) };
+  expect(loadConfig(both).DOUGBOT_SECRET).toBe("d".repeat(48));
 });

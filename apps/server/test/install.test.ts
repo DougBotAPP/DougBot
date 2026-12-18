@@ -85,7 +85,7 @@ interface RunOptions {
   env?: Record<string, string>;
   /** On a pseudo-terminal (100 columns): stdout and stderr come back together, in `out`. */
   tty?: boolean;
-  /** A real run, not --plan: its setup is the bun stub, which notes AGENTES_FRAME. */
+  /** A real run, not --plan: its setup is the bun stub, which notes DOUGBOT_FRAME. */
   real?: boolean;
   /** Shell commands run just before the installer, in its terminal. */
   before?: string;
@@ -115,7 +115,7 @@ async function plan(machine: Machine, args: string[] = [], o: RunOptions = {}) {
   }
   if (machine.bun) {
     // As the setup: whether it draws in the installer's frame, and the terminal it reads.
-    const setup = `echo "frame \${AGENTES_FRAME:-none} stdin $(tty -s && tty || echo none)" >> "$STUB_LOG"`;
+    const setup = `echo "frame \${DOUGBOT_FRAME:-none} stdin $(tty -s && tty || echo none)" >> "$STUB_LOG"`;
     stub("bun", `case "$1" in --version) echo ${machine.bun} ;; *) ${setup} ;; esac`);
   }
   if (machine.musl) stub("ldd", `echo "musl libc (x86_64)" >&2; exit 1`);
@@ -313,7 +313,7 @@ describe("the setup reads the agents' computer the way the runner writes it", ()
   });
 
   test("each setting the setup won't add the token beside is one the server refuses to start with", () => {
-    const valid = { DATABASE_URL: "postgres://u:p@localhost:5432/db", AGENTES_SECRET: "x".repeat(48) };
+    const valid = { DATABASE_URL: "postgres://u:p@localhost:5432/db", DOUGBOT_SECRET: "x".repeat(48) };
     const token = { HOST_COMPUTER_TOKEN: "t".repeat(64), OPERATOR_API_TOKEN: "o".repeat(64) };
     const env = (setting: string) => Object.fromEntries([setting.split("=") as [string, string]]);
     for (const content of ["ALLOW_SIGNUP=true\n", "MACHINE_PROVISIONING=external\n"]) {

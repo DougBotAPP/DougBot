@@ -488,7 +488,7 @@ function fillCache(ctx: GitContext, cacheRoot: string, connection: string, repo:
 }
 
 /** git's helper in root's cache: the GitHub token from the fetch's own environment (only github.com is fetched). */
-const ENV_GITHUB_HELPER = `!f() { test "$1" = get || exit 0; echo username=x-access-token; printf 'password=%s\\n' "$AGENTES_GITHUB_TOKEN"; }; f`;
+const ENV_GITHUB_HELPER = `!f() { test "$1" = get || exit 0; echo username=x-access-token; printf 'password=%s\\n' "$DOUGBOT_GITHUB_TOKEN"; }; f`;
 
 export interface SystemGitCacheOptions {
   /** `/var/cache/agentes-git`. */
@@ -536,7 +536,7 @@ export function systemGitCache(o: SystemGitCacheOptions) {
         agent: { id: "agentes-git", handle: "agentes-git", name: "agentes-git" },
         signal: new AbortController().signal,
         runAs: { ...owner, home: o.root },
-        env: { AGENTES_GITHUB_TOKEN: input.github },
+        env: { DOUGBOT_GITHUB_TOKEN: input.github },
         ...(o.gitCommand ? { gitCommand: o.gitCommand } : {}),
       };
       const auth = ["-c", "credential.helper=", "-c", `credential.helper=${ENV_GITHUB_HELPER}`];

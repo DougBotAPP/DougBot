@@ -11,7 +11,7 @@ const { instancePush } = schema;
  * in `instance_push` (row 1), the private key sealed with the installation's key. Env vars, when both
  * are set, pin a pair instead (never stored).
  *
- * A stored key the installation's key can never open (`AGENTES_SECRET` changed) is replaced by a new pair:
+ * A stored key the installation's key can never open (`DOUGBOT_SECRET` changed) is replaced by a new pair:
  * push services refuse the subscriptions made for the old one, and pages subscribe again with the new public
  * key. What keeps it closed only for now (a key service that doesn't answer, a key wrapper this process
  * lacks) is an error to retry, never a reason to replace it; nor is a pair another server made minutes ago,
@@ -148,7 +148,7 @@ async function storedVapidKeys(db: Database, wrappers: KeyWrapper[], now: Date):
       if (opened !== null) return keep(db, row.privateKey, { publicKey: row.publicKey, privateKey: opened }, now);
       if (now.getTime() - row.updatedAt.getTime() < VAPID_KEEP_NEW_MS) {
         throw new Error(
-          "can't open the Web Push key another server just made: is AGENTES_SECRET the same on every server?",
+          "can't open the Web Push key another server just made: is DOUGBOT_SECRET the same on every server?",
         );
       }
     }
@@ -175,7 +175,7 @@ function keep(db: Database, sealed: string, pair: Pair, now: Date): Pair {
 }
 
 /**
- * The stored private key, or `null` when the installation's key can never open it (another `AGENTES_SECRET`,
+ * The stored private key, or `null` when the installation's key can never open it (another `DOUGBOT_SECRET`,
  * a damaged value). Throws when it can't tell now: a key service that doesn't answer, a wrapper this process lacks.
  */
 async function openStored(wrappers: KeyWrapper[], stored: string): Promise<string | null> {

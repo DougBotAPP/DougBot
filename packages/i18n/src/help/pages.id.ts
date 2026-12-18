@@ -131,7 +131,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
           },
           {
             list: [
-              "[Pasang agentes.chat di server](/help/install-on-a-server) tanpa menjalankannya dulu: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. Di `.env`-nya, isi `DOUGBOT_SECRET` dengan nilai `AGENTES_SECRET` dari `~/.dougbot/.env`, menggantikan yang dibuat penyiapan, lalu jalankan databasenya saja: `docker compose up -d postgres`.",
+              "[Pasang agentes.chat di server](/help/install-on-a-server) tanpa menjalankannya dulu: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. Di `.env`-nya, isi `DOUGBOT_SECRET` dengan nilai `DOUGBOT_SECRET` (`AGENTES_SECRET` di folder dari versi lama) dari `~/.dougbot/.env`, menggantikan yang dibuat penyiapan, lalu jalankan databasenya saja: `docker compose up -d postgres`.",
               "Muat dump-nya: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
               "Jalankan dengan `docker compose up -d`, salin `~/.dougbot/files` ke dalamnya seperti di panduan lengkap, lalu masuk seperti sebelumnya.",
             ],

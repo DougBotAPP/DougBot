@@ -9,6 +9,7 @@ import { isIP } from "node:net";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderUnicodeCompact } from "uqr";
+import { dougbotEnv } from "./env";
 import { askedLang, type Lang, parseLang, t } from "./lang";
 import { en } from "./text/en";
 
@@ -147,11 +148,12 @@ const OPTIONS = {
 type OptionName = keyof typeof OPTIONS;
 
 /** `tailscale-key` → `DOUGBOT_SETUP_TAILSCALE_KEY`: the shortcut --mydoug is command-line only. */
-export const envName = (option: string) => `DOUGBOT_SETUP_${option.toUpperCase().replaceAll("-", "_")}`;
+export const envName = (option: string): `DOUGBOT_${string}` =>
+  `DOUGBOT_SETUP_${option.toUpperCase().replaceAll("-", "_")}`;
 
 /** An option's variable, `DOUGBOT_SETUP_*`, or `AGENTES_SETUP_*` as scripts written before the DougBot name set it. */
 export const optionEnv = (env: Record<string, string | undefined>, option: string): string | undefined =>
-  env[envName(option)] ?? env[envName(option).replace(/^DOUGBOT_/, "AGENTES_")];
+  dougbotEnv(env, envName(option));
 
 /** Flags first, then `DOUGBOT_SETUP_*` variables; every value checked the way a typed answer is. */
 export function parseOptions(

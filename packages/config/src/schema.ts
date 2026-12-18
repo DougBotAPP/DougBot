@@ -347,19 +347,9 @@ export const envVars = {
   DOUGBOT_SECRET: {
     schema: z.string().min(32, "must be at least 32 characters. Generate one with `openssl rand -base64 48`"),
     description:
-      "Master secret. Session signing and the key that encrypts stored provider credentials (API keys of model providers) derive from it. Generate with `openssl rand -base64 48`. **Changing it makes stored credentials unreadable.** Back it up. An older install's `AGENTES_SECRET` counts as this one.",
+      "Master secret. Session signing and the key that encrypts stored provider credentials (API keys of model providers) derive from it. Generate with `openssl rand -base64 48`. **Changing it makes stored credentials unreadable.** Back it up. An install from before the DougBot name has it as `AGENTES_SECRET`, still read when this one is unset (docs/adr/doug-0210-dougbot-env-names.md).",
     section: "Security",
     example: "<output of openssl rand -base64 48>",
-    secret: true,
-  },
-  AGENTES_SECRET: {
-    schema: z
-      .string()
-      .min(32, "must be at least 32 characters. Generate one with `openssl rand -base64 48`")
-      .optional(),
-    description:
-      "The master secret under the original project's name, read when `DOUGBOT_SECRET` is unset, so an older install keeps its .env. The server reads both as one value: never set them to different ones.",
-    section: "Security",
     secret: true,
   },
   ALLOW_SIGNUP: {
@@ -2528,8 +2518,13 @@ export const configSchema = z.object(
   },
 );
 
+export type Config = z.infer<typeof configSchema>;
+
 /**
- * `AGENTES_SECRET` is always the master secret once loaded (`loadConfig` reads `DOUGBOT_SECRET` into it): the code keeps
- * the original project's name, so merges from it stay clean.
+ * The variables read under agentes.chat's name too, when DougBot's is unset (docs/adr/doug-0210-dougbot-env-names.md):
+ * a `.env`, a compose file or an operator's environment from before the rename. Never dropped: the master secret
+ * opens every key stored in the database.
  */
-export type Config = Omit<z.infer<typeof configSchema>, "AGENTES_SECRET"> & { AGENTES_SECRET: string };
+export const LEGACY_ENV_NAMES = {
+  DOUGBOT_SECRET: "AGENTES_SECRET",
+} as const satisfies Partial<Record<EnvVarName, string>>;

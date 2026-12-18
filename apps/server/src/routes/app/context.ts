@@ -66,7 +66,7 @@ export type AppEnv = { Variables: { user: SessionUser; personRequest?: boolean }
 /** Where webhook routines' addresses point and the secret their tokens derive from (ADR 0106). */
 export const hookConfig = (config: Config): RoutineHookConfig => ({
   publicUrl: config.PUBLIC_URL,
-  secret: config.AGENTES_SECRET,
+  secret: config.DOUGBOT_SECRET,
 });
 
 /** What a webhook routine's address needs: the keys that seal its signing secret and the rate limiter too. */

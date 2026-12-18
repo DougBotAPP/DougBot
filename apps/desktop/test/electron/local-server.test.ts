@@ -91,7 +91,7 @@ describe("a new folder", () => {
     expect(f.envGet(env, "TELEMETRY")).toBe("on");
     expect(f.envGet(env, "INSTALL_MODE")).toBe("desktop");
     expect(f.envGet(env, "HOST_COMPUTER_TOKEN")).toBe(readFileSync(dir.hostToken(), "utf8"));
-    expect(f.envGet(env, "AGENTES_SECRET")?.length).toBe(64);
+    expect(f.envGet(env, "DOUGBOT_SECRET")?.length).toBe(64);
     expect(key.length).toBeGreaterThanOrEqual(43);
     expect(key).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(env.startsWith("# DougBot on this computer")).toBe(true);
@@ -100,14 +100,24 @@ describe("a new folder", () => {
       for (const file of [dir.ownerKey(), dir.hostToken(), dir.env()]) expect(statSync(file).mode & 0o777).toBe(0o600);
     }
     // Again, with the usage switch off: nothing it made is replaced.
-    const secret = f.envGet(env, "AGENTES_SECRET");
+    const secret = f.envGet(env, "DOUGBOT_SECRET");
     await f.prepare(dir, false, async () => 4999);
     const again = f.readEnv(dir);
-    expect(f.envGet(again, "AGENTES_SECRET")).toBe(secret);
+    expect(f.envGet(again, "DOUGBOT_SECRET")).toBe(secret);
     expect(f.envGet(again, "PORT")).toBe("4317");
     expect(f.envGet(again, "TELEMETRY")).toBe("off");
     expect(readFileSync(dir.ownerKey(), "utf8")).toBe(key);
     expect(f.installed(dir)).toBe("app");
+  });
+
+  test("a folder made before the DougBot names keeps its AGENTES_SECRET and gets no second one (doug-0210)", async () => {
+    const dir = folder();
+    mkdirSync(dir.path, { recursive: true });
+    writeFileSync(dir.env(), "AGENTES_SECRET=kept-secret\nPORT=4317\nPUBLIC_URL=http://127.0.0.1:4317\n");
+    await f.prepare(dir, true, async () => 4999);
+    const env = f.readEnv(dir);
+    expect(f.envGet(env, f.LEGACY_SECRET_ENV)).toBe("kept-secret");
+    expect(f.envGet(env, f.SECRET_ENV)).toBeNull();
   });
 
   test("no port to take stops the setup with the words the page reads", async () => {

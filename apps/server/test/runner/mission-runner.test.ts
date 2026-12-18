@@ -403,8 +403,8 @@ test.skipIf(!posix)(
     // Its prompts say they come from a mission's task, and which branches are its own (the mission's and the agent's).
     const mcp = JSON.parse(readFileSync(path.join(home, "tasks", id(1), "mcp.json"), "utf8"));
     expect(mcp.mcpServers.agentes.env).toMatchObject({
-      AGENTES_MCP_TASK: "mission",
-      AGENTES_MCP_BRANCHES: "agentes/dev/,agentes/0193aaaa/",
+      DOUGBOT_MCP_TASK: "mission",
+      DOUGBOT_MCP_BRANCHES: "agentes/dev/,agentes/0193aaaa/",
     });
   },
 );

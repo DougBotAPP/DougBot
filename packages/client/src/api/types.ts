@@ -3359,7 +3359,7 @@ export interface GitHubAppSetup {
   slug: string | null;
   /** The app's page on GitHub. */
   htmlUrl: string | null;
-  /** `invalid`: a saved app this server can't open (another `AGENTES_SECRET`). */
+  /** `invalid`: a saved app this server can't open (another `DOUGBOT_SECRET`). */
   state: "off" | "ok" | "invalid";
   /** No app yet: the manifest flow makes one. */
   canCreate: boolean;
@@ -11713,11 +11713,11 @@ export interface PortalClientAccount {
   color: PortalClientColor | null;
   /**
    * The client's page's own address; null while revoked, and null too when the token it derives no longer matches the
-   * hash kept with it (`AGENTES_SECRET` changed since): `linkStale` says so.
+   * hash kept with it (`DOUGBOT_SECRET` changed since): `linkStale` says so.
    */
   link: string | null;
   revoked: boolean;
-  /** A live link whose token no longer matches (`AGENTES_SECRET` changed): it must be made again, never shown. */
+  /** A live link whose token no longer matches (`DOUGBOT_SECRET` changed): it must be made again, never shown. */
   linkStale: boolean;
   /**
    * When the client last opened its link (ISO, to five minutes); null: never. Absent from an older server. The portal's

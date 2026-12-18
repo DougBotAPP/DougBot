@@ -73,10 +73,10 @@ test("our server in GROK_HOME's config.toml: the run and the token only as env r
   expect(stdio).toContain('args = ["mcp"]');
   // Grok's `${NAME}` interpolation in config.toml.
   const ref = (name: string) => `${name} = "\${${name}}"`;
-  expect(stdio).toContain(ref("AGENTES_MCP_RUN"));
-  expect(stdio).toContain(ref("AGENTES_MCP_TOKEN"));
+  expect(stdio).toContain(ref("DOUGBOT_MCP_RUN"));
+  expect(stdio).toContain(ref("DOUGBOT_MCP_TOKEN"));
   const http = grokConfig({ url: "https://bridge.example/mcp" });
-  expect(http).toContain('bearer_token_env_var = "AGENTES_MCP_TOKEN"');
+  expect(http).toContain('bearer_token_env_var = "DOUGBOT_MCP_TOKEN"');
   expect(http).not.toContain("command");
 });
 

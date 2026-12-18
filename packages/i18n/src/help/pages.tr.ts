@@ -131,7 +131,7 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
           },
           {
             list: [
-              "[agentes.chat'i bir sunucuya kurun](/help/install-on-a-server), henüz başlatmadan: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. Onun `.env` dosyasında `DOUGBOT_SECRET` değerini, kurulumun oluşturduğunun yerine `~/.dougbot/.env` içindeki `AGENTES_SECRET` değeri yapın, sonra yalnızca veritabanını başlatın: `docker compose up -d postgres`.",
+              "[agentes.chat'i bir sunucuya kurun](/help/install-on-a-server), henüz başlatmadan: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. Onun `.env` dosyasında `DOUGBOT_SECRET` değerini, kurulumun oluşturduğunun yerine `~/.dougbot/.env` içindeki `DOUGBOT_SECRET` (eski bir sürümün oluşturduğu klasörde `AGENTES_SECRET`) değeri yapın, sonra yalnızca veritabanını başlatın: `docker compose up -d postgres`.",
               "Dökümü yükleyin: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
               "`docker compose up -d` ile başlatın, `~/.dougbot/files` klasörünü tam kılavuzda gösterildiği gibi içine kopyalayın ve eskisi gibi giriş yapın.",
             ],

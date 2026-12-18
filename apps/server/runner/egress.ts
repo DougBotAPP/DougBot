@@ -141,7 +141,7 @@ export async function probeEgress(
     run(
       file as string,
       args,
-      { env: { ...launch.env, AGENTES_NETWORK_OBSERVATION: "1" }, cwd: launch.home, timeout: 12_000, maxBuffer: 4096 },
+      { env: { ...launch.env, DOUGBOT_NETWORK_OBSERVATION: "1" }, cwd: launch.home, timeout: 12_000, maxBuffer: 4096 },
       (error, stdout) => {
         if (error) return reject(new Error("Address lookup failed"));
         try {
