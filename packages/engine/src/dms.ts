@@ -26,6 +26,18 @@ const { channels, channelMembers, channelReads, messages, agents, users, organiz
 
 export type DmTarget = { userId: string } | { agentId: string };
 
+/**
+ * Where a person talks to an agent (docs/adr/doug-0078-browser-extension.md, addendum 2026-12-18): the browser
+ * extension's side panel keeps a conversation of its own with each agent, its sessions and history apart from the one
+ * the apps open. Its DM key carries `CHROME_DM_PART`; the apps never list it, the panel lists only it.
+ */
+export type DmSurface = "chrome";
+export const DM_SURFACES = ["chrome"] as const;
+export const CHROME_DM_PART = "x:chrome";
+
+/** True for the key of a person's conversation with an agent in the browser extension. */
+export const isChromeDmKey = (dmKey: string | null | undefined) => (dmKey ?? "").split("|").includes(CHROME_DM_PART);
+
 const keyOf = (participants: string[]) => [...new Set(participants)].sort().join("|");
 
 /** The people a DM's key names (`u:` participants), none in a DM between agents. */
@@ -117,7 +129,7 @@ export async function openDm(
   actorId: string,
   orgId: string,
   target: DmTarget,
-  options: { pubsub?: PubSub } = {},
+  options: { pubsub?: PubSub; surface?: DmSurface } = {},
 ) {
   const membership = await requirePermission(db, actorId, orgId, "post");
   let other: string;
@@ -138,7 +150,12 @@ export async function openDm(
       blockedAgent = agent;
     other = `a:${target.agentId}`;
   }
-  const dmKey = keyOf([`u:${actorId}`, other]);
+  // A person's DMs are the same everywhere; an agent's has its own conversation in the browser extension.
+  const dmKey = keyOf([
+    `u:${actorId}`,
+    other,
+    ...(options.surface === "chrome" && "agentId" in target ? [CHROME_DM_PART] : []),
+  ]);
   const existing = async () =>
     (
       await db
@@ -241,6 +258,10 @@ export async function openPersonAgentDm(db: Executor, orgId: string, userId: str
 
 /** The DM key of a conversation between a person and an agent. */
 export const personAgentDmKey = (userId: string, agentId: string) => keyOf([`u:${userId}`, `a:${agentId}`]);
+
+/** Either of a person's conversations with an agent: the apps' one or the browser extension's (`CHROME_DM_PART`). */
+export const isPersonAgentDmKey = (dmKey: string | null | undefined, userId: string, agentId: string) =>
+  dmKey === personAgentDmKey(userId, agentId) || dmKey === keyOf([`u:${userId}`, `a:${agentId}`, CHROME_DM_PART]);
 
 /** The DM key of a conversation between two agents (`ask_agent`, ADR 0034): no person in it. */
 export const agentDmKey = (a: string, b: string) => keyOf([`a:${a}`, `a:${b}`]);
@@ -358,8 +379,19 @@ export async function mostTalkedAgents(db: Database, actorId: string, orgId: str
  * top), with unread counts. An empty DM the other person opened isn't one yet: it shows with its first message, or
  * once I open it myself. A DM with an agent always shows. `only`: that one DM, as the list has it (`POST /dms`).
  */
-export async function listDms(db: Database, actorId: string, orgId: string, only?: string): Promise<DmSummary[]> {
+export async function listDms(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  only?: string,
+  surface?: DmSurface,
+): Promise<DmSummary[]> {
   await requirePermission(db, actorId, orgId, "read");
+  // The browser extension lists its own conversations with agents and every DM with a person; the apps never list the
+  // extension's (addendum 2026-12-18 of doug-0078).
+  const chrome = sql`coalesce(${channels.dmKey}, '') like ${`%|${CHROME_DM_PART}`}`;
+  const withAgent = sql`coalesce(${channels.dmKey}, '') like '%a:%'`;
+  const here = surface === "chrome" ? sql`(${chrome} or not ${withAgent})` : sql`not ${chrome}`;
   const mine = await db
     .select({ id: channels.id, createdAt: channels.createdAt, createdByUserId: channels.createdByUserId })
     .from(channels)
@@ -369,7 +401,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
         eq(channels.orgId, orgId),
         eq(channels.kind, "dm"),
         isNull(channels.archivedAt),
-        only ? eq(channels.id, only) : undefined,
+        only ? eq(channels.id, only) : here,
       ),
     );
   if (mine.length === 0) return [];
