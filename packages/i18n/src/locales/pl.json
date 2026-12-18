@@ -154,7 +154,7 @@
       "closed": "Nie znalazłem tego adresu e-mail tutaj.",
       "closedLead": "Poproś o zaproszenie kogoś, kto już używa z tobą DougBota.",
       "closedOn": "Nie znalazłem tego adresu e-mail na {{server}}.",
-      "closedOnDevice": "Nie znalazłem tego adresu e-mail w DougBocie na tym {{device}}.",
+      "closedOnDevice": "Nie znalazłem tego adresu e-mail w aplikacji DougBot na tym {{device}}.",
       "closedOnLead": "Jeśli twój DougBot jest pod innym adresem, zaloguj się tam. Jeśli nie, poproś o zaproszenie kogoś, kto już go z tobą używa.",
       "otherServer": "Mój DougBot jest pod innym adresem",
       "fixEmail": "Popraw adres e-mail",
@@ -4983,11 +4983,11 @@
       "askNoEmail": "{{name}} otwiera rozmowę z danymi już w polu. Napisz, co się stało, i wyślij."
     },
     "about": {
-      "basedOn": "Oparte na <site>agentes.chat</site> od Codari Global, LLC · AGPL-3.0",
+      "basedOn": "Wolne oprogramowanie na licencji AGPL-3.0.",
       "version": "Wersja",
       "license": "Wolne oprogramowanie na licencji <license>GNU Affero General Public License v3</license>, bez gwarancji.",
       "source": "Kod źródłowy",
-      "copyright": "Copyright © 2026 Codari Global, LLC i współtwórcy",
+      "copyright": "Copyright © 2026 DougBot i współtwórcy",
       "firecrawlLocal": "Natywna ekstrakcja stron dzięki <repo>Firecrawl Local</repo> · AGPL-3.0",
       "historyTitle": "Historia aktualizacji",
       "historyShowAll": "Pokaż wszystkie aktualizacje ({{count}})",
@@ -5815,7 +5815,7 @@
         "serverOffChip": "Wyłączone na serwerze",
         "unknownChip": "Nie zgłoszono",
         "ready": "Gotowe na {{name}}. Agenci z uprawnieniami Ekran i Uruchamianie kodu mogą tu odczytywać i obsługiwać natywne aplikacje (bez przeglądarek).",
-        "serverOff": "Obsługiwane przez {{name}}, ale wyłączone na tym serwerze. Poproś administratora serwera o włączenie `PERSON_APPS_ENABLED=true` i ponowne uruchomienie serwera.",
+        "serverOff": "Obsługiwane przez {{name}}, ale wyłączone na tym serwerze. Poproś administratora DougBot o włączenie `PERSON_APPS_ENABLED=true` i ponowne uruchomienie serwera.",
         "unavailable": "Sterowanie aplikacjami lokalnymi nie jest dostępne na tym komputerze.",
         "unknown": "Zaktualizuj lub ponownie połącz aplikację DougBot na {{name}}, aby zgłosić obsługę aplikacji lokalnych."
       },
@@ -7601,7 +7601,7 @@
         "notNow": "Nie teraz"
       },
       "screens": {
-        "eyebrow": "Od środka",
+        "eyebrow": "DougBot od środka",
         "title": "Prawdziwa aplikacja, nie makieta.",
         "lead": "Grupy, zadania, przeglądy i akceptacje w jednym miejscu, w przeglądarce, na komputerze i na telefonie.",
         "label": "Ekrany aplikacji",
@@ -8118,7 +8118,7 @@
       "companyLead": "Doug czyta to, zanim zbuduje zespół.",
       "shortcut": "Publiczny skrót (opcjonalnie)",
       "reserve": "Zarezerwuj",
-      "shortcutHint": "Jedna stała nazwa serwera. Obecny adres nadal będzie działać.",
+      "shortcutHint": "Stała nazwa: DougBot. Obecny adres nadal będzie działać.",
       "taken": "Ta nazwa jest zajęta. Wybierz inną.",
       "unavailable": "Nie udało się potwierdzić. Spróbuj ponownie lub kontynuuj bez skrótu.",
       "name": "Nazwa firmy",
@@ -9286,7 +9286,7 @@
     "iphoneText": "Przez TestFlight, aplikację Apple do wersji beta.",
     "stepTestflight": "Zainstaluj <0>TestFlight</0> z App Store.",
     "stepInvite": "Otwórz zaproszenie na iPhonie albo wpisz kod <0>{{code}}</0> w TestFlight i zainstaluj DougBota.",
-    "stepServer": "W DougBocie stuknij Zmień, wybierz Na własnym serwerze i wpisz <0>{{host}}</0>.",
+    "stepServer": "W aplikacji DougBot stuknij Zmień, wybierz Na własnym serwerze i wpisz <0>{{host}}</0>.",
     "openInvite": "Otwórz zaproszenie",
     "android": "Android",
     "androidText": "Instalowana bezpośrednio z pliku APK.",

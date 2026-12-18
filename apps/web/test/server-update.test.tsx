@@ -98,7 +98,7 @@ test("no updater on the machine: the command comes from the server address, neve
   expect(dialog.textContent).toContain("Versão nova: 2222222");
   const code = dialog.querySelector(".machine-command code")?.textContent ?? "";
   expect(code).toBe(
-    "sudo curl -fsSL https://app.agentes.chat/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
+    "sudo curl -fsSL https://app.dougbot.app/install/doug-update.sh -o doug-update.sh && sudo sh doug-update.sh install",
   );
   expect(code).not.toContain("raw.githubusercontent.com");
   expect(code).not.toContain("github.com/DougBotAPP");

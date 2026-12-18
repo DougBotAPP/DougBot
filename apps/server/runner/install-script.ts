@@ -268,8 +268,8 @@ agy_to() {
  * `~/.agentes-runner`, is updated there when it is this server's
  * (`ours`: connected to it, or a DougBot runner), and its service install
  * moves it to DougBot's names (`service-move.ts`,
- * docs/adr/doug-0211-runner-names.md); an agentes.chat runner there is
- * never touched, and this one goes to `~/.dougbot-runner` beside it.
+ * docs/adr/doug-0211-runner-names.md); a runner of an earlier version there
+ * is never touched, and this one goes to `~/.dougbot-runner` beside it.
  *
  * The runtime is a Bun with `Bun.Terminal`, which the agents' screens and
  * terminals need (ADR 0058): the computer's own, else `RUNNER_BUN_VERSION`
@@ -1066,8 +1066,8 @@ install_requirements() {
 forget_testing_chrome() { rm -rf "$BROWSER_DIR"/chrome-* "$BROWSER_DIR"/.chrome-*; }
 
 # Whether the runner in folder $1 (home $2) was installed before DougBot's names by DougBot: connected to this server,
-# or a DougBot runner by its file. Updated there, then its service install moves it to DougBot's names; an agentes.chat
-# runner there is never touched (docs/adr/doug-0211-runner-names.md).
+# or a DougBot runner by its file. Updated there, then its service install moves it to DougBot's names; a runner of an
+# earlier version there is never touched (docs/adr/doug-0211-runner-names.md).
 ours() {
   [ -f "$1/${LEGACY_NAMES.bundle}" ] || return 1
   # Connected to this server: its own config, or one of its organizations' homes (the server's own computer, host).
@@ -1167,7 +1167,7 @@ install_system() {
 
 install_user() {
   # DougBot's names (runner/names.ts, docs/adr/doug-0211-runner-names.md). This server's runner installed before them
-  # is updated where it is, under them, and its service install moves it to DougBot's; an agentes.chat runner in
+  # is updated where it is, under them, and its service install moves it to DougBot's; a runner of an earlier version in
   # ~/.agentes-runner is never touched (ours).
   NAMES=dougbot
   # A home set under the name before DougBot's (AGENTES_RUNNER_HOME) is still read (docs/adr/doug-0210-dougbot-env-names.md).
@@ -1423,7 +1423,7 @@ export const RUNNER_BUN_WINDOWS_SHA256 = {
  * `%USERPROFILE%\.agentes-runner` (connected to this server, or a DougBot runner by its file), is stopped, its folder
  * renamed `.dougbot-runner`, the agents' checkouts that borrow its cache pointed there, and its task and Startup line
  * under the earlier name taken off; one that can't move now (a file in use) is updated where it is, under its names.
- * An agentes.chat runner there is never touched (docs/adr/doug-0211-runner-names.md). A runner already running from that home is stopped first,
+ * A runner of an earlier version there is never touched (docs/adr/doug-0211-runner-names.md). A runner already running from that home is stopped first,
  * so the new one takes over. A home the agentes app manages is left alone. Everything runs from the last line, so a
  * download cut short runs nothing, and nothing calls `exit` (under `iex` it would close the window). The text is
  * ASCII only (`psText`).

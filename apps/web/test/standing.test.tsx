@@ -105,8 +105,8 @@ describe("on hold: a line on top of the work area", () => {
     expect(document.body.textContent).toContain("As conversas e os agentes dele estão fechados por enquanto.");
     expect(document.body.textContent).not.toContain("Precisa de ajuda");
     cleanup();
-    await open({ state: "hold", reason: null }, false, "suporte@agentes.chat", { cloud: true });
-    expect(banner().textContent).toContain("Precisa de ajuda? Escreva para suporte@agentes.chat.");
+    await open({ state: "hold", reason: null }, false, "suporte@dougbot.app", { cloud: true });
+    expect(banner().textContent).toContain("Precisa de ajuda? Escreva para suporte@dougbot.app.");
   });
 
   test("an active workspace shows nothing", async () => {

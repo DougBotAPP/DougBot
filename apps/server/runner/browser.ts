@@ -629,7 +629,7 @@ export function chromeVersion(exe: string, platform: string = process.platform):
  * every start (`MacAppCodeSignClone`, so an update under a running Chrome keeps
  * its signature valid): macOS's App Management refuses that link to a process
  * our app started (kernel log, 2026-11-26: "deny(1) file-link /Applications/
- * Google Chrome.app/Contents/MacOS/Google Chrome") and shows "agentes.chat was
+ * Google Chrome.app/Contents/MacOS/Google Chrome") and shows "DougBot was
  * prevented from modifying apps" at each new agent's or profile's Chrome. It
  * is off: the runner restarts a Chrome on a new version itself (`sweep`). The sites'
  * sessions outlive Chrome stopping (idle, or moving to or from the agent's

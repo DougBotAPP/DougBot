@@ -222,7 +222,7 @@ test("a runner removed from its workspace takes its own login service away; one 
   ]);
 
   // Under the earlier names (docs/adr/doug-0211-runner-names.md): only the service that runs this runner, from its
-  // home; agentes.chat's runner, under the same names with a home of its own, is never touched.
+  // home; a runner of an earlier version, under the same names with a home of its own, is never touched.
   const mine = {
     runtime: "/usr/bin/bun",
     script: `${home}/.agentes-runner/agentes-runner.mjs`,

@@ -46,7 +46,7 @@ test("the public site on dougbot.app, showing its own landing, takes that page's
 
 test("DougBot's own servers with no landing take no list without LANDING_URL", async () => {
   await t.close();
-  t = await createTestServer({ env: { PUBLIC_URL: "https://agentes.chat" } });
+  t = await createTestServer({ env: { PUBLIC_URL: "https://dougbot.app" } });
   expect((await browser(t)("/api/waitlist", { json: { email: "ana@acme.com" } })).status).toBe(404);
 });
 

@@ -28,7 +28,7 @@ const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const APP: GitHubAppConfig = {
   appId: "123",
   privateKey: privateKey.export({ type: "pkcs1", format: "pem" }).toString(),
-  slug: "agentes-chat",
+  slug: "dougbot",
   clientId: "Iv1.client",
   clientSecret: "client-secret",
   webhookSecret: "hook-secret",
@@ -190,7 +190,7 @@ async function world() {
     setupAction?: string,
   ) => {
     const { state, installUrl } = await startGitHubAppInstall(deps, user.id, orgId, { returnTo: "/conectores" });
-    expect(installUrl).toBe(`${WEB}/apps/agentes-chat/installations/new?state=${encodeURIComponent(state)}`);
+    expect(installUrl).toBe(`${WEB}/apps/dougbot/installations/new?state=${encodeURIComponent(state)}`);
     gh.visible[`user-${user.id}`] = visible;
     return completeGitHubAppInstall(deps, user, { state, code: `code-${user.id}`, installationId, setupAction });
   };

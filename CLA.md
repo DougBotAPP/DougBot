@@ -1,15 +1,14 @@
-# agentes.chat Contributor License Agreement
+# DougBot Contributor License Agreement
 
 Version 1.0
 
-Thank you for contributing to agentes.chat. This agreement is between you and Codari Global, LLC
-("Codari"), which maintains agentes.chat. It lets Codari distribute your contribution under the
+Thank you for contributing to DougBot. This agreement is between you and the DougBot project,
+which maintains the DougBot repositories. It lets us distribute your contribution under the
 project's open source license and also under other terms, commercial ones included, while you keep
-the copyright in your work. It is based on the Apache Software Foundation's Individual Contributor
-License Agreement.
+the copyright in your work.
 
 You accept it by commenting on your pull request with the sentence the CLA bot asks for. Once you
-have accepted it, it covers every contribution you submit to Codari's agentes.chat repositories: those you submitted
+have accepted it, it covers every contribution you submit to the DougBot repositories: those you submitted
 before accepting it and those you submit later, until a new version of this agreement asks you to
 accept again.
 
@@ -21,26 +20,26 @@ is controlled by or is under common control with it. "Control" means owning more
 of the voting shares or other interests of an entity, or the power to direct its management.
 
 "Contribution" means any original work of authorship, including any changes or additions to an
-existing work, that You intentionally submit to Codari for inclusion in agentes.chat, in any of
-the agentes.chat repositories Codari owns or manages (the "Work"), whether You Submitted it before or
+existing work, that You intentionally submit for inclusion in DougBot, in any of
+the DougBot repositories the project owns or manages (the "Work"), whether You Submitted it before or
 after accepting this agreement. "Submit" means any form of electronic, verbal or
-written communication sent to Codari or its representatives, including pull requests, commits,
+written communication sent to the project or its representatives, including pull requests, commits,
 patches, issues and comments in its repositories, mailing lists and issue trackers, made in order
 to discuss or improve the Work. A communication that You mark in writing as "Not a Contribution" is
 not a Contribution.
 
 ## 2. Copyright license
 
-You grant Codari, its successors and assigns, and the recipients of software Codari distributes, a
+You grant the project, its successors and assigns, and the recipients of software the project distributes, a
 perpetual, worldwide, non-exclusive, no-charge, royalty-free and irrevocable license to reproduce,
 prepare derivative works of, publicly display, publicly perform, distribute and sublicense Your
-Contributions and such derivative works, under any license terms Codari chooses, including the
+Contributions and such derivative works, under any license terms the project chooses, including the
 GNU Affero General Public License, other open source licenses and proprietary or commercial
 licenses.
 
 ## 3. Patent license
 
-You grant Codari, its successors and assigns, and the recipients of software Codari distributes, a
+You grant the project, its successors and assigns, and the recipients of software the project distributes, a
 perpetual, worldwide, non-exclusive, no-charge, royalty-free and irrevocable (except as stated in
 this section) patent license to make, have made, use, offer to sell, sell, import and otherwise
 transfer the Work. This license applies only to the patent claims You can license that are
@@ -53,7 +52,7 @@ under this agreement for that Contribution or Work ends on the date the litigati
 ## 4. You keep your rights
 
 Except for the licenses granted in this agreement, You keep all right, title and interest in Your
-Contributions, and You may use them in any way You like. Codari is not required to use any
+Contributions, and You may use them in any way You like. The project is not required to use any
 Contribution.
 
 ## 5. Your representations
@@ -86,9 +85,9 @@ conditions of title, non-infringement, merchantability or fitness for a particul
 
 ## 8. Changes in your situation
 
-You agree to tell Codari of any facts or circumstances You become aware of that would make these
+You agree to tell the project of any facts or circumstances You become aware of that would make these
 representations inaccurate in any respect.
 
 ## 9. Contact
 
-Questions about this agreement: legal@agentes.chat.
+Questions about this agreement: legal@dougbot.app.

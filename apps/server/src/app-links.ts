@@ -96,7 +96,7 @@ export const listOf = (value: string | undefined) =>
     .filter(Boolean);
 
 /**
- * DougBot (this fork's phone app, apps/mobile/app.config.ts): the store build and its preview and development builds.
+ * DougBot (the phone app of this project, apps/mobile/app.config.ts): the store build and its preview and development builds.
  * Used when the server's own variables leave the app unnamed (unset, not blank), so a DougBot server trusts the DougBot
  * app with its links once `APPLE_TEAM_ID` (and, on Android, `ANDROID_APP_CERT_SHA256`) is set.
  */

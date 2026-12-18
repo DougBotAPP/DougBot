@@ -260,9 +260,9 @@ test("MCP bridge overrides: stdio by run with the token through env_vars, or HTT
     `${key}.tool_timeout_sec=300`,
     `${key}.required=true`,
   ]);
-  const http = codexBridgeOverrides({ runId: RUN, url: "https://agentes.chat/mcp/run" });
+  const http = codexBridgeOverrides({ runId: RUN, url: "https://dougbot.app/mcp/run" });
   expect(http.slice(0, 2)).toEqual([
-    `${key}.url="https://agentes.chat/mcp/run"`,
+    `${key}.url="https://dougbot.app/mcp/run"`,
     `${key}.bearer_token_env_var="DOUGBOT_MCP_TOKEN"`,
   ]);
   expect(http).toContain(`${key}.default_tools_approval_mode="approve"`);

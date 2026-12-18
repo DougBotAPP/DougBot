@@ -3,7 +3,7 @@
     "value": "agentes"
   },
   "app.tabTitle": {
-    "value": "agentes.chat · Your team and your agents, in the same conversation"
+    "value": "DougBot · Your team and your agents, in the same conversation"
   },
   "common.close": {
     "value": "Close"
@@ -81,7 +81,7 @@
     "value": "Your session ended. Sign in again to continue."
   },
   "common.newVersion": {
-    "value": "A new version of agentes.chat is out."
+    "value": "A new version of DougBot is out."
   },
   "common.reload": {
     "value": "Reload"
@@ -213,7 +213,7 @@
     "value": "You're offline. Check your connection and try again."
   },
   "common.unreachable": {
-    "value": "Can't reach agentes.chat right now. Try again in a moment."
+    "value": "Can't reach DougBot right now. Try again in a moment."
   },
   "auth.email": {
     "value": "Email"
@@ -486,7 +486,7 @@
     "value": "Open this server's owner link (it ends in /owner#claim=…), on this computer or on your phone."
   },
   "auth.flow.noPassword": {
-    "value": "This account signs in from the agentes.chat app."
+    "value": "This account signs in from the DougBot app."
   },
   "auth.flow.noPasswordLead": {
     "value": "On the computer that runs this server, open the app and choose Add a password in Settings › Your account."
@@ -498,7 +498,7 @@
     "value": "Back to {{name}}"
   },
   "auth.flow.toAuthorizeApp": {
-    "value": "To connect an app to agentes.chat."
+    "value": "To connect an app to DougBot."
   },
   "auth.desktop.browser": {
     "value": "Continue in your browser"
@@ -525,7 +525,7 @@
     "value": "Is this your app?"
   },
   "auth.desktop.confirmLead": {
-    "value": "This code should match the one shown by the agentes.chat app on your computer."
+    "value": "This code should match the one shown by the DougBot app on your computer."
   },
   "auth.desktop.confirmYes": {
     "value": "Yes, sign the app in"
@@ -588,19 +588,19 @@
     "value": "Continue on this {{device}}"
   },
   "auth.desktopOwner.text": {
-    "value": "You set up agentes.chat on this {{device}}: no password needed."
+    "value": "You set up DougBot on this {{device}}: no password needed."
   },
   "auth.desktopOwner.gone": {
     "value": "This server's owner deleted their account, so Continue on this {{device}} can't sign anyone in. Sign in with your own email instead."
   },
   "auth.desktopOwner.none": {
-    "value": "No account is left on the agentes.chat on this {{device}}. Make its new owner in the window that opened."
+    "value": "No account is left on the DougBot app on this {{device}}. Make its new owner in the window that opened."
   },
   "auth.server.into": {
     "value": "Signing in to <b>{{server}}</b>"
   },
   "auth.server.intoHere": {
-    "value": "Signing in to the agentes.chat <b>on this {{device}}</b>"
+    "value": "Signing in to DougBot <b>on this {{device}}</b>"
   },
   "auth.server.intoCloud": {
     "value": "Signing in to <b>DougBot</b>"
@@ -612,7 +612,7 @@
     "value": "You don't need a password here."
   },
   "auth.forgotHere.ownerLead": {
-    "value": "You set up agentes.chat on this {{device}}. Sign in here, then create a new password."
+    "value": "You set up DougBot on this {{device}}. Sign in here, then create a new password."
   },
   "auth.forgotHere.notOwner": {
     "value": "Not the account of whoever set it up? Ask an owner of your workspace for a new-password link."
@@ -1011,7 +1011,7 @@
     "value": "Your server"
   },
   "shell.serverHere": {
-    "value": "The agentes.chat on this {{device}}"
+    "value": "The DougBot app on this {{device}}"
   },
   "shell.serverStopped": {
     "value": "stopped"
@@ -2802,7 +2802,7 @@
     "value": "If you ask for help, give the code {{id}}."
   },
   "empty.unreachableTitle": {
-    "value": "Can't reach agentes.chat"
+    "value": "Can't reach DougBot"
   },
   "empty.unreachableText": {
     "value": "It may be restarting. This page opens by itself as soon as it's back."
@@ -4011,7 +4011,7 @@
     "value": "{{program}} is being installed on {{computer}}. This changes by itself when it's done."
   },
   "aiAccounts.connect.needsCloud.runnerOld": {
-    "value": "The agentes.chat program on {{computer}} is out of date and an update is on its way. This changes by itself when it's done."
+    "value": "The DougBot program on {{computer}} is out of date and an update is on its way. This changes by itself when it's done."
   },
   "aiAccounts.connect.needsCloud.execOff": {
     "value": "{{computer}} can't run {{program}} yet. We're on it, and this changes by itself."
@@ -4038,7 +4038,7 @@
     "value": "Your plans"
   },
   "aiAccounts.page.hint": {
-    "value": "Each plan stays on the computer it was connected on, and whoever runs that computer can reach it. agentes.chat keeps only its name, email and usage."
+    "value": "Each plan stays on the computer it was connected on, and whoever runs that computer can reach it. DougBot keeps only its name, email and usage."
   },
   "aiAccounts.page.emptyTitle": {
     "value": "Use the AI plan you already pay for"
@@ -7682,7 +7682,7 @@
     "value": "File"
   },
   "missions.files.missionSub": {
-    "value": "Plan and rules · updated by agentes.chat"
+    "value": "Plan and rules · updated by DougBot"
   },
   "missions.files.decisionsSub": {
     "value": "Approved decisions"
@@ -7859,7 +7859,7 @@
     "value": "Goal"
   },
   "missions.new.goalPlaceholder": {
-    "value": "E.g. build the agentes.chat mobile app in Expo, based on the current web app."
+    "value": "E.g. build the DougBot mobile app in Expo, based on the current web app."
   },
   "missions.new.agent": {
     "value": "Agent"
@@ -9711,7 +9711,7 @@
     "value": "{{name}} can't answer now: the program on the plan's computer needs an update."
   },
   "noAi.rightHand.plan_tools": {
-    "value": "{{name}} stopped before answering: the plan's AI on that computer didn't stay within agentes.chat's tools."
+    "value": "{{name}} stopped before answering: the plan's AI on that computer didn't stay within DougBot's tools."
   },
   "noAi.rightHand.model_limit": {
     "value": "{{name}} can't answer now: {{model}} reached its own limit on the plan. The plan's other models still work."
@@ -9744,16 +9744,16 @@
     "value": "I kept your message"
   },
   "noAi.kept.wait.payment": {
-    "value": "I'll answer here once the workspace has an agentes.chat plan."
+    "value": "I'll answer here once the workspace has a DougBot plan."
   },
   "noAi.kept.wait.unpaid": {
-    "value": "I'll answer here once the agentes.chat plan's payment goes through."
+    "value": "I'll answer here once the DougBot plan's payment goes through."
   },
   "noAi.kept.wait.ended": {
-    "value": "I'll answer here once the workspace subscribes to agentes.chat again."
+    "value": "I'll answer here once the workspace subscribes to DougBot again."
   },
   "noAi.kept.askAdmin": {
-    "value": "I'll answer here once an admin sorts out the agentes.chat plan."
+    "value": "I'll answer here once an admin sorts out the DougBot plan."
   },
   "noAi.kept.plan": {
     "value": "The plan brings the agents' computer, always on. The AI is the one you already pay for: Claude, ChatGPT and more, or an API key."
@@ -9768,7 +9768,7 @@
     "value": "Kept"
   },
   "noAi.kept.channel": {
-    "value": "Kept. The agents answer once the workspace has an agentes.chat plan."
+    "value": "Kept. The agents answer once the workspace has a DougBot plan."
   },
   "noAi.notYours.receipt": {
     "value": "Nobody will answer: the {{plan}} is only {{owner}}'s"
@@ -11190,7 +11190,7 @@
     "value": "Your account"
   },
   "settings.section.download": {
-    "value": "agentes.chat apps"
+    "value": "DougBot apps"
   },
   "settings.section.general": {
     "value": "General"
@@ -11265,7 +11265,7 @@
     "value": "Support"
   },
   "settings.section.about": {
-    "value": "About agentes.chat"
+    "value": "About DougBot"
   },
   "settings.section.generalPersonal": {
     "value": "About you"
@@ -11451,7 +11451,7 @@
     "value": "{{name}} opens the conversation with the details in the box. Write what happened and send it."
   },
   "settings.about.basedOn": {
-    "value": "Based on <site>agentes.chat</site> by Codari Global, LLC · AGPL-3.0"
+    "value": "Free software under the AGPL-3.0 license."
   },
   "settings.about.version": {
     "value": "Version"
@@ -11463,7 +11463,7 @@
     "value": "Source code"
   },
   "settings.about.copyright": {
-    "value": "Copyright © 2026 Codari Global, LLC and contributors"
+    "value": "Copyright © 2026 DougBot and contributors"
   },
   "settings.about.historyTitle": {
     "value": "Update history"
@@ -11739,7 +11739,7 @@
     "value": "Usage statistics"
   },
   "settings.telemetry.label": {
-    "value": "Send anonymous usage statistics to agentes.chat"
+    "value": "Send anonymous usage statistics to DougBot"
   },
   "settings.telemetry.help": {
     "value": "Counts such as people, agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive. Never messages, files, names or sites."
@@ -11748,10 +11748,10 @@
     "value": "Turned off in this server's settings (TELEMETRY=off)."
   },
   "settings.telemetry.envOffDesktop": {
-    "value": "Turned off in the agentes.chat app on this server's computer (Preferences › Servers)."
+    "value": "Turned off in the DougBot app on this server's computer (Preferences › Servers)."
   },
   "settings.telemetry.envOffHere": {
-    "value": "Turned off in the agentes.chat app on this computer."
+    "value": "Turned off in the DougBot app on this computer."
   },
   "settings.telemetry.see": {
     "value": "See what is sent"
@@ -13690,7 +13690,7 @@
     "value": "You can't create a workspace right now."
   },
   "standing.createUnpaid": {
-    "value": "You already have a workspace waiting for an agentes.chat plan. Choose its plan before creating another."
+    "value": "You already have a workspace waiting for a DougBot plan. Choose its plan before creating another."
   },
   "standing.createUnpaidOpen": {
     "value": "Open {{name}}"
@@ -13741,28 +13741,28 @@
     "value": "{{name}} is paused"
   },
   "standing.notification.billing.payment": {
-    "value": "The workspace needs an agentes.chat plan"
+    "value": "The workspace needs a DougBot plan"
   },
   "standing.notification.billing.unpaid": {
-    "value": "The agentes.chat plan payment didn't go through"
+    "value": "The DougBot plan payment didn't go through"
   },
   "standing.notification.billing.ended": {
-    "value": "The workspace's agentes.chat plan ended"
+    "value": "The workspace's DougBot plan ended"
   },
   "standing.billing.payment": {
-    "value": "This workspace doesn't have an agentes.chat plan yet. Its agents start working once it does."
+    "value": "This workspace doesn't have a DougBot plan yet. Its agents start working once it does."
   },
   "standing.billing.unpaid": {
-    "value": "This workspace's agentes.chat plan payment didn't go through, and its agents stopped."
+    "value": "This workspace's DougBot plan payment didn't go through, and its agents stopped."
   },
   "standing.billing.ended": {
-    "value": "This workspace's agentes.chat plan ended, and its agents stopped. Its conversations and files are still here to read and download."
+    "value": "This workspace's DougBot plan ended, and its agents stopped. Its conversations and files are still here to read and download."
   },
   "standing.billing.sub": {
-    "value": "You can still read and write here. The agents come back once the agentes.chat plan is in order."
+    "value": "You can still read and write here. The agents come back once the DougBot plan is in order."
   },
   "standing.billing.cta.payment": {
-    "value": "See agentes.chat plans"
+    "value": "See DougBot plans"
   },
   "standing.billing.cta.unpaid": {
     "value": "Update payment"
@@ -13774,13 +13774,13 @@
     "value": "Whoever runs this workspace can sort this out."
   },
   "standing.billing.paid": {
-    "value": "Payment received. The agentes.chat plan starts in a moment."
+    "value": "Payment received. The DougBot plan starts in a moment."
   },
   "standing.billing.teamReady": {
-    "value": "Your team is ready. It needs an agentes.chat plan to start."
+    "value": "Your team is ready. It needs a DougBot plan to start."
   },
   "standing.billing.invites": {
-    "value": "Invitations open with the agentes.chat plan."
+    "value": "Invitations open with the DougBot plan."
   },
   "standing.cloud.review": {
     "value": "Paused for a safety review, until our team looks at it. Our automated checks flagged activity that may break our Terms (section 5). To contest it, write to {{email}}."
@@ -15186,10 +15186,10 @@
     "value": "I create your agents and connect your apps. Nothing changes unless you ask."
   },
   "rightHand.intro.heldLead": {
-    "value": "Pick what your business does and the team shows up here. The agents start working once the workspace has an agentes.chat plan."
+    "value": "Pick what your business does and the team shows up here. The agents start working once the workspace has a DougBot plan."
   },
   "rightHand.intro.heldLeadPersonal": {
-    "value": "Pick what you want help with and your agents show up here. They start working once you have an agentes.chat plan."
+    "value": "Pick what you want help with and your agents show up here. They start working once you have a DougBot plan."
   },
   "rightHand.intro.connect.title": {
     "value": "Connect an AI for the team"
@@ -18654,7 +18654,7 @@
     "value": "What do you work on?"
   },
   "onboarding.flow.you.areaHint": {
-    "value": "Optional. Just so we know who uses agentes.chat."
+    "value": "Optional. Just so we know who uses DougBot."
   },
   "onboarding.flow.area.options.dev": {
     "value": "Development"
@@ -18984,7 +18984,7 @@
     "value": "<b>{{name}} plan</b>"
   },
   "onboarding.flow.plan.generic": {
-    "value": "An agentes.chat plan"
+    "value": "A DougBot plan"
   },
   "onboarding.flow.plan.cancel": {
     "value": "Cancel anytime"
@@ -19128,7 +19128,7 @@
     "value": "your company"
   },
   "onboarding.purpose.title": {
-    "value": "What will you use agentes.chat for?"
+    "value": "What will you use DougBot for?"
   },
   "onboarding.purpose.lead": {
     "value": "You can change this later, nothing is lost."
@@ -19308,7 +19308,7 @@
     "value": "Paste this request into the app:"
   },
   "onboarding.import.aiApp.prompt": {
-    "value": "Use the agentes.chat MCP server you just connected ({{url}}) to move what you have to agentes.chat. First call import_summary to see what is already there, so nothing is duplicated. Then, for every agent, instruction, skill and routine you have, create the equivalent with create_agent, create_skill and create_routine, and save what each agent should remember with add_memory."
+    "value": "Use the DougBot MCP server you just connected ({{url}}) to move what you have to DougBot. First call import_summary to see what is already there, so nothing is duplicated. Then, for every agent, instruction, skill and routine you have, create the equivalent with create_agent, create_skill and create_routine, and save what each agent should remember with add_memory."
   },
   "onboarding.import.aiApp.promptLabel": {
     "value": "Request for your AI app"
@@ -19968,10 +19968,10 @@
     "value": "Sign in with your AI plan: no API key needed."
   },
   "onboarding.keyStep.paid": {
-    "value": "Your agentes.chat plan is active. Their computer is on its way."
+    "value": "Your DougBot plan is active. Their computer is on its way."
   },
   "onboarding.keyStep.confirming": {
-    "value": "Confirming the payment for this workspace's agentes.chat plan."
+    "value": "Confirming the payment for this workspace's DougBot plan."
   },
   "onboarding.keyStep.leadNoComputer": {
     "value": "Your agents think with an API key, or with your AI plan on a computer you connect."
@@ -19992,7 +19992,7 @@
     "value": "/month"
   },
   "onboarding.budget.noteKey": {
-    "value": "Only for API usage, charged by the key's provider, not by agentes.chat. When an agent reaches it, it stops and tells you. Plans don't count here."
+    "value": "Only for API usage, charged by the key's provider, not by DougBot. When an agent reaches it, it stops and tells you. Plans don't count here."
   },
   "onboarding.budget.notePlatform": {
     "value": "Only for API usage. When an agent reaches it, it stops and tells you."
@@ -20136,7 +20136,7 @@
     "value": "Who else works with you?"
   },
   "onboarding.team.payment": {
-    "value": "You can invite your team once you choose an agentes.chat plan."
+    "value": "You can invite your team once you choose a DougBot plan."
   },
   "onboarding.team.lead": {
     "value": "Invite them by email, or share the link."
@@ -20283,10 +20283,10 @@
     "value": "<b>The app is in beta.</b> So the first time, your Mac asks you to confirm:"
   },
   "install.mac.drag": {
-    "value": "Drag agentes.chat to Applications."
+    "value": "Drag DougBot to Applications."
   },
   "install.mac.dragLong": {
-    "value": "Open the downloaded file and drag agentes.chat to Applications."
+    "value": "Open the downloaded file and drag DougBot to Applications."
   },
   "install.mac.blocked": {
     "value": "Open the app and click Done."
@@ -20373,7 +20373,7 @@
     "value": "Double-click the downloaded file and click Install, or paste this in the terminal:"
   },
   "install.linux.open": {
-    "value": "Open agentes.chat from your apps."
+    "value": "Open DougBot from your apps."
   },
   "install.linux.otherTitle": {
     "value": "On Arch, Fedora or another system that doesn't take a .deb?"
@@ -20385,10 +20385,10 @@
     "value": "Download the AppImage"
   },
   "install.page.docTitle": {
-    "value": "Download the app · agentes.chat"
+    "value": "Download the app · DougBot"
   },
   "install.page.title": {
-    "value": "Download the agentes.chat app"
+    "value": "Download the DougBot app"
   },
   "install.page.beta": {
     "value": "Beta"
@@ -20397,7 +20397,7 @@
     "value": "Your workspace in a window of its own, with your system's notifications. With one click, agents work on this computer, in folders of their own."
   },
   "install.page.open": {
-    "value": "Open agentes.chat"
+    "value": "Open DougBot"
   },
   "install.page.version": {
     "value": "Version {{version}}"
@@ -20457,7 +20457,7 @@
     "value": "Why does my computer ask to confirm?"
   },
   "install.page.whyText": {
-    "value": "agentes.chat is in beta: the Mac version isn't notarized by Apple yet, and the Windows installer doesn't carry a Microsoft certificate yet. Without them, your computer asks once before it opens an app downloaded from the internet. After that, it opens straight away and updates itself. Before the beta ends, this step goes away."
+    "value": "DougBot is in beta: the Mac version isn't notarized by Apple yet, and the Windows installer doesn't carry a Microsoft certificate yet. Without them, your computer asks once before it opens an app downloaded from the internet. After that, it opens straight away and updates itself. Before the beta ends, this step goes away."
   },
   "install.page.openSource": {
     "value": "Open source"
@@ -21903,7 +21903,7 @@
     "value": "{{program}} is on {{computer}}, but it won't start: {{message}}"
   },
   "connectAi.cli.outdated": {
-    "value": "Update the agentes.chat app on {{computer}} to install from here."
+    "value": "Update the DougBot app on {{computer}} to install from here."
   },
   "connectAi.cli.serverCommand": {
     "value": "Run this in {{computer}}'s terminal. On Linux, as root:"
@@ -22056,10 +22056,10 @@
     "value": "Connect the {{n}}"
   },
   "connectAi.billing": {
-    "value": "A plan signs in on the workspace's computer, and the computer comes with an active agentes.chat plan."
+    "value": "A plan signs in on the workspace's computer, and the computer comes with an active DougBot plan."
   },
   "connectAi.billingWeb": {
-    "value": "Choose one on the web, at agentes.chat."
+    "value": "Choose one on the web, at dougbot.app."
   },
   "connectAi.orPayGo": {
     "value": "Or pay as you go"
@@ -22197,7 +22197,7 @@
     "value": "Saved, but {{provider}} didn't answer, so the key couldn't be checked. If it fails, the chat says why."
   },
   "connectAi.key.closed": {
-    "value": "API keys open with the workspace's agentes.chat plan."
+    "value": "API keys open with the workspace's DougBot plan."
   },
   "connectAi.key.notPlan": {
     "value": "A coding plan's key goes in its own option above."
@@ -25049,7 +25049,7 @@
     "value": "Connections to {{name}}"
   },
   "vault.connections.note": {
-    "value": "Your agents read what is there when they need it. Nothing is copied into agentes.chat but names and addresses."
+    "value": "Your agents read what is there when they need it. Nothing is copied into DougBot but names and addresses."
   },
   "vault.connections.error.auth_failed": {
     "value": "Sign-in refused"
@@ -26258,7 +26258,7 @@
     "value": "The exact action"
   },
   "approvals.panel.builtIn": {
-    "value": "agentes.chat tool"
+    "value": "DougBot tool"
   },
   "approvals.panel.orgConnector": {
     "value": "Your workspace's connector"
@@ -27942,7 +27942,7 @@
     "value": "Waiting"
   },
   "agentPage.work.steps.one": {
-    "value": "Click the agentes.chat icon by the clock"
+    "value": "Click the DougBot icon by the clock"
   },
   "agentPage.work.steps.two": {
     "value": "Preferences"
@@ -29733,7 +29733,7 @@
     "value": "Turn the team on."
   },
   "agentSetup.firstRun.plan.todoDesc": {
-    "value": "With an agentes.chat plan, the agents start working."
+    "value": "With a DougBot plan, the agents start working."
   },
   "agentSetup.firstRun.plan.action": {
     "value": "See plans"
@@ -29742,7 +29742,7 @@
     "value": "Turn your agents on."
   },
   "agentSetup.firstRun.plan.todoDescPersonal": {
-    "value": "With an agentes.chat plan, your agents start working."
+    "value": "With a DougBot plan, your agents start working."
   },
   "agentSetup.firstRun.about.action": {
     "value": "Tell"
@@ -39182,7 +39182,7 @@
     "value": "The computer was connected without permission to run programs."
   },
   "brain.reasons.runner_old": {
-    "value": "Update the agentes.chat program on the computer to use it."
+    "value": "Update the DougBot program on the computer to use it."
   },
   "brain.reasons.tool_off": {
     "value": "{{program}} is turned off on {{computer}}. Turn it on there, in the DougBot app: Preferences → Tools."
@@ -40401,7 +40401,7 @@
     "value": "Where to keep files"
   },
   "storage.agentes": {
-    "value": "agentes.chat storage"
+    "value": "DougBot storage"
   },
   "storage.agentesText": {
     "value": "Your files stay in our storage, kept apart per workspace."
@@ -40425,7 +40425,7 @@
     "value": "Show the folder"
   },
   "storage.place.agentes": {
-    "value": "agentes.chat storage"
+    "value": "DougBot storage"
   },
   "storage.place.server": {
     "value": "this server"
@@ -40716,7 +40716,7 @@
     "value": "Create the access key"
   },
   "storage.connect.step.userTitle": {
-    "value": "Create a user just for agentes.chat"
+    "value": "Create a user just for DougBot"
   },
   "storage.connect.step.r2Bucket": {
     "value": "In Cloudflare's dashboard, open <b>R2</b> and click <b>Create bucket</b>. Any name works."
@@ -40920,10 +40920,10 @@
     "value": "GitHub repositories"
   },
   "githubApp.text": {
-    "value": "Where the agentes.chat app is installed, agents open pull requests, issues, comments and commits as the app, with the agent's name and who asked."
+    "value": "Where the DougBot app is installed, agents open pull requests, issues, comments and commits as the app, with the agent's name and who asked."
   },
   "githubApp.install": {
-    "value": "Install the agentes.chat app"
+    "value": "Install the DougBot app"
   },
   "githubApp.installMore": {
     "value": "Install on another account"
@@ -40932,7 +40932,7 @@
     "value": "No GitHub account yet."
   },
   "githubApp.usingAccount": {
-    "value": "Today agents show up on GitHub as {{account}}. Install the app so they show up as the agentes.chat app."
+    "value": "Today agents show up on GitHub as {{account}}. Install the app so they show up as the DougBot app."
   },
   "githubApp.allRepos": {
     "value": "All repositories"
@@ -40959,7 +40959,7 @@
     "value": "Remove the app from {{account}}?"
   },
   "githubApp.removeText": {
-    "value": "The agentes.chat app is uninstalled from {{account}} on GitHub, and agents stop using that account's repositories through it."
+    "value": "The DougBot app is uninstalled from {{account}} on GitHub, and agents stop using that account's repositories through it."
   },
   "githubApp.removeLast": {
     "value": "It's the last one, so agents lose GitHub until someone installs the app or connects an account."
@@ -40974,7 +40974,7 @@
     "value": "Open"
   },
   "githubApp.installed": {
-    "value": "agentes.chat app installed."
+    "value": "DougBot app installed."
   },
   "githubApp.requested": {
     "value": "Only the GitHub account's owner can install the app. Ask them to install it from Connectors › GitHub in this workspace."
@@ -40986,7 +40986,7 @@
     "value": "That GitHub account is already linked to another workspace. Remove the app there before installing it here."
   },
   "githubApp.installedOutside": {
-    "value": "The app was installed on that GitHub account outside agentes.chat. Remove it on GitHub and install it again from Connectors › GitHub."
+    "value": "The app was installed on that GitHub account outside DougBot. Remove it on GitHub and install it again from Connectors › GitHub."
   },
   "githubApp.ownerUnknown": {
     "value": "GitHub didn't say who owns that organization. Whoever runs the server needs to add the organization permission Members (read-only) to the GitHub app, then you install it again."
@@ -41001,22 +41001,22 @@
     "value": "This server's owner can create its GitHub app here in Connectors."
   },
   "githubApp.viaApp": {
-    "value": "Through the agentes.chat app on {{accounts}}"
+    "value": "Through the DougBot app on {{accounts}}"
   },
   "githubApp.disconnectApp": {
-    "value": "The agentes.chat app is also uninstalled from {{accounts}} on GitHub."
+    "value": "The DougBot app is also uninstalled from {{accounts}} on GitHub."
   },
   "githubApp.disconnectKeepsApp": {
-    "value": "Agents stay on GitHub through the agentes.chat app on {{accounts}}."
+    "value": "Agents stay on GitHub through the DougBot app on {{accounts}}."
   },
   "githubApp.keptApp": {
-    "value": "GitHub account disconnected. Agents stay on GitHub through the agentes.chat app."
+    "value": "GitHub account disconnected. Agents stay on GitHub through the DougBot app."
   },
   "githubApp.signature.forPerson": {
-    "value": "{{agent}}, agent for {{person}} on agentes.chat"
+    "value": "{{agent}}, agent for {{person}} on DougBot"
   },
   "githubApp.signature.alone": {
-    "value": "{{agent}}, an agent on agentes.chat"
+    "value": "{{agent}}, an agent on DougBot"
   },
   "githubApp.manifestPage.title": {
     "value": "Creating the GitHub app"
@@ -45783,7 +45783,7 @@
     "value": "How agents reach GitHub"
   },
   "connectFlow.github.app": {
-    "value": "The agentes.chat app"
+    "value": "The DougBot app"
   },
   "connectFlow.github.recommended": {
     "value": "Recommended"
@@ -45840,7 +45840,7 @@
     "value": "This server doesn't support OAuth. Connect with an API key."
   },
   "connectFlow.notApproved": {
-    "value": "{{name}} only lets apps it approved sign in, and agentes.chat isn't approved yet. If it gives you an API key, you can connect with that."
+    "value": "{{name}} only lets apps it approved sign in, and DougBot isn't approved yet. If it gives you an API key, you can connect with that."
   },
   "connectFlow.serverSaid": {
     "value": "The server answered: {{detail}}"
@@ -47248,7 +47248,7 @@
     "value": "Couldn't connect to the MCP server. Check its address and try again."
   },
   "errors.said.notApproved": {
-    "value": "This service hasn't approved agentes.chat yet."
+    "value": "This service hasn't approved DougBot yet."
   },
   "errors.said.alreadyInvited": {
     "value": "This person already has an invitation."
@@ -48004,7 +48004,7 @@
     "value": "Commands are turned off on that computer."
   },
   "errors.mission.runnerOutdated": {
-    "value": "The program on the computer is too old for missions: update the agentes.chat app there, or run its install command again."
+    "value": "The program on the computer is too old for missions: update the DougBot app there, or run its install command again."
   },
   "errors.mission.exists": {
     "value": "This thread already has a mission."
@@ -48430,7 +48430,7 @@
     "value": "You can do this here yourself."
   },
   "errors.machine.accountMethodUnsupported": {
-    "value": "This computer can't connect Claude this way yet. Update the agentes.chat program on it, or use an API key."
+    "value": "This computer can't connect Claude this way yet. Update the DougBot program on it, or use an API key."
   },
   "errors.machine.offline": {
     "value": "{{name}} is offline right now. Try again once it's back."
@@ -48835,7 +48835,7 @@
     "value": "On at {{machine}}."
   },
   "machines.oneClick.outdated": {
-    "value": "Update the agentes.chat app on {{machine}} to turn it on from here."
+    "value": "Update the DougBot app on {{machine}} to turn it on from here."
   },
   "machines.oneClick.offline": {
     "value": "{{machine}} is offline. Once it's back, the button turns on {{tool}}."
@@ -48871,7 +48871,7 @@
     "value": "Paused by {{name}} until {{time}}."
   },
   "machines.remotePause.outdated": {
-    "value": "Update the agentes.chat app on this computer to pause it from here."
+    "value": "Update the DougBot app on this computer to pause it from here."
   },
   "machines.remotePause.paused": {
     "value": "{{name}} is paused"
@@ -49021,13 +49021,13 @@
     "value": "This server's computer"
   },
   "machines.host.desc": {
-    "value": "Where agentes.chat is installed."
+    "value": "Where DougBot is installed."
   },
   "machines.host.descUsers": {
-    "value": "Where agentes.chat is installed, one user per agent."
+    "value": "Where DougBot is installed, one user per agent."
   },
   "machines.host.descShared": {
-    "value": "The computer agentes.chat is installed on. Agents work as the person who installed it."
+    "value": "The computer DougBot is installed on. Agents work as the person who installed it."
   },
   "machines.host.stop": {
     "value": "Stop using it in this workspace"
@@ -49054,7 +49054,7 @@
     "value": "Connect another computer"
   },
   "machines.download.text": {
-    "value": "Install the agentes.chat app on the computer."
+    "value": "Install the DougBot app on the computer."
   },
   "machines.download.mac": {
     "value": "Download the app for {{system}}"
@@ -49087,7 +49087,7 @@
     "value": "The first time"
   },
   "machines.download.step1": {
-    "value": "Open the downloaded file and drag agentes.chat to Applications."
+    "value": "Open the downloaded file and drag DougBot to Applications."
   },
   "machines.download.step1Install": {
     "value": "Open the downloaded file to install it."
@@ -49158,7 +49158,7 @@
     "value": "No extra folders. Each agent only uses its own folder."
   },
   "machines.access.noReport": {
-    "value": "This computer hasn't said what it allows yet. Update agentes.chat on it."
+    "value": "This computer hasn't said what it allows yet. Update DougBot on it."
   },
   "machines.access.hidden": {
     "value": "Only admins and whoever connected it see this computer's folders and tools."
@@ -49287,7 +49287,7 @@
     "value": "To allow more"
   },
   "machines.access.grantText": {
-    "value": "Allowing happens on the computer itself: open the agentes.chat app there (Preferences → Folders)."
+    "value": "Allowing happens on the computer itself: open the DougBot app there (Preferences → Folders)."
   },
   "machines.access.grantTextTerminal": {
     "value": "Allowing happens on the computer itself, in its Terminal:"
@@ -49629,7 +49629,7 @@
     "value": "The app on {{host}} is too old for this"
   },
   "devices.screen.outdatedText": {
-    "value": "Update agentes.chat on {{host}}, then try again."
+    "value": "Update DougBot on {{host}}, then try again."
   },
   "devices.screen.unavailable": {
     "value": "This screen can't be shown"
@@ -50049,7 +50049,7 @@
     "value": "This computer"
   },
   "devices.choose.thisLine": {
-    "value": "Through the agentes.chat app"
+    "value": "Through the DougBot app"
   },
   "devices.choose.openApp": {
     "value": "Open the app"
@@ -50088,7 +50088,7 @@
     "value": "Connect another computer"
   },
   "devices.computer.step1": {
-    "value": "Get the agentes.chat app on it:"
+    "value": "Get the DougBot app on it:"
   },
   "devices.computer.step2": {
     "value": "Open it and sign in as yourself."
@@ -50112,10 +50112,10 @@
     "value": "Can't install the app on it? Use a terminal line"
   },
   "devices.thisApp.text": {
-    "value": "The agentes.chat app connects it in one click, and asks you first."
+    "value": "The DougBot app connects it in one click, and asks you first."
   },
   "devices.thisApp.open": {
-    "value": "Open the agentes.chat app"
+    "value": "Open the DougBot app"
   },
   "devices.thisApp.browserAsks": {
     "value": "Your browser asks to open it: choose Open, and Always allow if it offers."
@@ -50124,7 +50124,7 @@
     "value": "Don't have the app?"
   },
   "devices.thisApp.afterInstall": {
-    "value": "After installing, press Open the agentes.chat app again. The link works once, for 10 minutes."
+    "value": "After installing, press Open the DougBot app again. The link works once, for 10 minutes."
   },
   "devices.thisApp.waiting": {
     "value": "Waiting for the app on this computer…"
@@ -50325,7 +50325,7 @@
     "value": "Do it from your phone"
   },
   "devices.android.qrCaption": {
-    "value": "Scan to open these steps in the agentes.chat app, with buttons for each setting."
+    "value": "Scan to open these steps in the DougBot app, with buttons for each setting."
   },
   "devices.android.buildNumber": {
     "value": "Build number"
@@ -50436,13 +50436,13 @@
     "value": "{{computer}} can't look for phones on the Wi-Fi. Update Android platform-tools there, or use a cable."
   },
   "devices.wifiPair.fail.mdns_offMac": {
-    "value": "{{computer}} can't look for phones on the Wi-Fi. On that Mac, turn on agentes.chat in System Settings › Privacy & Security › Local Network, then try again."
+    "value": "{{computer}} can't look for phones on the Wi-Fi. On that Mac, turn on DougBot in System Settings › Privacy & Security › Local Network, then try again."
   },
   "devices.wifiPair.fail.same_wifi": {
     "value": "Couldn't reach the phone. It's not on the same network as {{computer}}. Put it on the same Wi-Fi and try again."
   },
   "devices.wifiPair.fail.same_wifiMac": {
-    "value": "Couldn't reach the phone. Put it on the same Wi-Fi as {{computer}}. On that Mac, also turn on agentes.chat in System Settings › Privacy & Security › Local Network."
+    "value": "Couldn't reach the phone. Put it on the same Wi-Fi as {{computer}}. On that Mac, also turn on DougBot in System Settings › Privacy & Security › Local Network."
   },
   "devices.wifiPair.fail.refused": {
     "value": "The phone stopped the pairing. Keep its pairing screen open and try again."
@@ -50454,7 +50454,7 @@
     "value": "No phone paired in 2 minutes. If the camera scanned the code or the phone left the Wi-Fi, put it on the same Wi-Fi as {{computer}} and scan from Wireless debugging."
   },
   "devices.wifiPair.fail.timed_outMac": {
-    "value": "No phone paired in 2 minutes. If the camera scanned the code or the phone left the Wi-Fi, put it on the same Wi-Fi as {{computer}} and scan from Wireless debugging. On that Mac, also turn on agentes.chat in System Settings › Privacy & Security › Local Network."
+    "value": "No phone paired in 2 minutes. If the camera scanned the code or the phone left the Wi-Fi, put it on the same Wi-Fi as {{computer}} and scan from Wireless debugging. On that Mac, also turn on DougBot in System Settings › Privacy & Security › Local Network."
   },
   "devices.wifiPair.fail.outdated": {
     "value": "Wi-Fi pairing needs Android 14 or newer with the May 2026 security update. Update the phone, or use a cable."
@@ -50463,7 +50463,7 @@
     "value": "{{computer}} has no Android platform-tools. Install Android Studio there, then try again."
   },
   "devices.wifiPair.fail.update": {
-    "value": "Wi-Fi pairing needs a newer agentes.chat on {{computer}}. Update it, then try again."
+    "value": "Wi-Fi pairing needs a newer DougBot app on {{computer}}. Update it, then try again."
   },
   "devices.wifiPair.fail.canceled": {
     "value": "The pairing stopped. Try again."
@@ -50475,7 +50475,7 @@
     "value": "Connect an iPhone"
   },
   "devices.iphone.lead": {
-    "value": "iPhones connect through a Mac, where the agentes.chat app does the setup."
+    "value": "iPhones connect through a Mac, where the DougBot app does the setup."
   },
   "devices.iphone.mac": {
     "value": "Mac"
@@ -50577,13 +50577,13 @@
     "value": "The fix ran, but Xcode on {{mac}} still waits for its license to be accepted. Try again, or run this in Terminal, it asks for the Mac's password."
   },
   "devices.iphone.xcodeFix.outdated": {
-    "value": "Update the agentes.chat app on {{mac}} to fix it with one click. Or run this in its Terminal, it asks for the Mac's password."
+    "value": "Update the DougBot app on {{mac}} to fix it with one click. Or run this in its Terminal, it asks for the Mac's password."
   },
   "devices.iphone.xcodeFix.follows": {
     "value": "This window moves on by itself once the Mac is done."
   },
   "devices.iphone.xcodeFix.window": {
-    "value": "agentes.chat wants to put Xcode in use to connect iPhones."
+    "value": "DougBot wants to put Xcode in use to connect iPhones."
   },
   "devices.iphone.xcodeFix.ok": {
     "value": "OK"
@@ -50655,7 +50655,7 @@
     "value": "Turned it on and the iPhone restarted? Unlock it. The alert with Turn On shows only after that."
   },
   "devices.iphone.devModeMissing.outdated": {
-    "value": "The agentes.chat app on {{mac}} is out of date. Update the app, or run this in Terminal if you installed it there."
+    "value": "The DougBot app on {{mac}} is out of date. Update the app, or run this in Terminal if you installed it there."
   },
   "devices.iphone.uiAutomationText": {
     "value": "In Settings › Developer, after the restart."
@@ -51477,7 +51477,7 @@
     "value": "Open Customize › Connectors on claude.ai or Claude Desktop."
   },
   "apps.dialog.claude.step2": {
-    "value": "Click + Add, then Add custom connector, name it agentes.chat, paste the address and click Continue."
+    "value": "Click + Add, then Add custom connector, name it DougBot, paste the address and click Continue."
   },
   "apps.dialog.claude.step3": {
     "value": "Choose Sign in now, click Add and authorize on the page that opens."
@@ -51558,13 +51558,13 @@
     "value": "Click {{button}}, then {{next}}."
   },
   "apps.dialog.step.name": {
-    "value": "Name it agentes.chat and paste the address."
+    "value": "Name it DougBot and paste the address."
   },
   "apps.dialog.step.nameDescribe": {
-    "value": "Name it agentes.chat and add a description."
+    "value": "Name it DougBot and add a description."
   },
   "apps.dialog.step.nameConnect": {
-    "value": "Name it agentes.chat and click {{button}}."
+    "value": "Name it DougBot and click {{button}}."
   },
   "apps.dialog.step.paste": {
     "value": "Paste the address."
@@ -51627,10 +51627,10 @@
     "value": "To sign in, type <code>{{command}}</code> in the app."
   },
   "apps.dialog.step.signIn": {
-    "value": "Sign in with your agentes.chat account on the page that opens."
+    "value": "Sign in with your DougBot account on the page that opens."
   },
   "apps.dialog.step.signInManage": {
-    "value": "Sign in with your agentes.chat account on the page that opens, and pick {{access}}."
+    "value": "Sign in with your DougBot account on the page that opens, and pick {{access}}."
   },
   "apps.dialog.step.mention": {
     "value": "In the chat, type <code>@</code> and pick <code>{{name}}</code>."
@@ -51762,7 +51762,7 @@
     "value": "Never"
   },
   "apps.consent.neverApprove": {
-    "value": "Approve agents' actions. Approvals stay with people in agentes.chat."
+    "value": "Approve agents' actions. Approvals stay with people in DougBot."
   },
   "apps.consent.neverSettings": {
     "value": "Change settings, members or permissions."
@@ -51804,7 +51804,7 @@
     "value": "Nothing was shared."
   },
   "apps.consent.goHome": {
-    "value": "Go to agentes.chat"
+    "value": "Go to DougBot"
   },
   "apps.consent.language": {
     "value": "Language"
@@ -54420,7 +54420,7 @@
     "value": "Off"
   },
   "browser.machine.offHelp": {
-    "value": "Whoever connected the computer turns it on here or in the agentes.chat app on it: Preferences → Tools."
+    "value": "Whoever connected the computer turns it on here or in the DougBot app on it: Preferences → Tools."
   },
   "browser.machine.needsCommand": {
     "value": "Needs a command"
@@ -55342,7 +55342,7 @@
     "value": "Couldn't open it now. Try again in a moment."
   },
   "billing.adminsOnly": {
-    "value": "Only the workspace's owners and admins manage its agentes.chat plan."
+    "value": "Only the workspace's owners and admins manage its DougBot plan."
   },
   "billing.seeOptions": {
     "value": "See options"
@@ -56383,7 +56383,7 @@
     "value": "Sign in"
   },
   "linkErrors.action.open": {
-    "value": "Open agentes.chat"
+    "value": "Open DougBot"
   },
   "linkErrors.action.latest": {
     "value": "Open the latest version"
@@ -57142,7 +57142,7 @@
     "value": "What was missing, broke or got in your way?"
   },
   "feedback.goesCloud": {
-    "value": "What you write goes by email to the agentes.chat team."
+    "value": "What you write goes by email to the DougBot team."
   },
   "feedback.goesServer": {
     "value": "What you write goes by email to whoever runs this server."
@@ -57223,7 +57223,7 @@
     "value": "<b>Report ready</b>: {{summary}}"
   },
   "feedback.offer.goesCloud": {
-    "value": "Goes in your name to the agentes.chat team"
+    "value": "Goes in your name to the DougBot team"
   },
   "feedback.offer.goesServer": {
     "value": "Goes in your name to whoever runs this server"
@@ -57244,7 +57244,7 @@
     "value": "The answer comes to your email."
   },
   "feedback.offer.sentCloud": {
-    "value": "<b>Report sent</b> to the agentes.chat team"
+    "value": "<b>Report sent</b> to the DougBot team"
   },
   "feedback.offer.sentServer": {
     "value": "<b>Report sent</b> to whoever runs this server"
@@ -64006,7 +64006,7 @@
     "value": "Clears {{when}}"
   },
   "presence.help.auto": {
-    "value": "Online while agentes.chat is open."
+    "value": "Online while DougBot is open."
   },
   "presence.help.away": {
     "value": "Out for a while: people know answers may take time."
@@ -66133,7 +66133,7 @@
     "value": "{{who}} commented on discussion #{{number}} ({{repo}}) on GitHub"
   },
   "chat.notice.github.opened": {
-    "value": "{{who}} called the agentes.chat app in #{{number}} ({{repo}}) on GitHub"
+    "value": "{{who}} called the DougBot app in #{{number}} ({{repo}}) on GitHub"
   },
   "chat.notice.github.reviewed": {
     "value": "{{who}} reviewed PR #{{number}} ({{repo}}) on GitHub"
@@ -67668,7 +67668,7 @@
     "value": "I can't answer now: the program on my plan's computer needs an update."
   },
   "chat.body.no_ai_plan_tools": {
-    "value": "I stopped before answering: my plan's AI on that computer didn't stay within agentes.chat's tools."
+    "value": "I stopped before answering: my plan's AI on that computer didn't stay within DougBot's tools."
   },
   "chat.body.no_ai_model_limit": {
     "value": "I can't answer now: {{model}} reached its own limit on my plan."
@@ -67698,7 +67698,7 @@
     "value": "I can't answer yet: my AI's program isn't installed on my computer."
   },
   "chat.body.no_ai_plan_hold": {
-    "value": "I kept your message. I'll answer here once the workspace has an agentes.chat plan and an AI connected."
+    "value": "I kept your message. I'll answer here once the workspace has a DougBot plan and an AI connected."
   },
   "chat.body.no_ai_no_computer": {
     "value": "I can't answer yet: my AI needs a computer and I have none."
@@ -67923,7 +67923,7 @@
     "value": "Right click"
   },
   "contextMenu.lookOurs": {
-    "value": "agentes.chat"
+    "value": "DougBot"
   },
   "contextMenu.lookSystem": {
     "value": "System"
@@ -68529,7 +68529,7 @@
     "value": "That isn't an address. Write it as in the browser, for example agentes.example.com."
   },
   "hosting.own.unreachable": {
-    "value": "We didn't find agentes.chat at {{host}}. Check the address and that the server is on."
+    "value": "We didn't find DougBot at {{host}}. Check the address and that the server is on."
   },
   "hosting.own.none": {
     "value": "Don't have one yet?"
@@ -69905,10 +69905,10 @@
     "value": "This workspace has {{members}} of {{limit}} people."
   },
   "limits.members.fullOne": {
-    "value": "This workspace's agentes.chat plan fits 1 person."
+    "value": "This workspace's DougBot plan fits 1 person."
   },
   "limits.members.fullAdmin": {
-    "value": "To bring more people in, see the agentes.chat plan's options."
+    "value": "To bring more people in, see the DougBot plan's options."
   },
   "limits.members.fullMember": {
     "value": "Ask whoever runs the workspace to make room."
@@ -69950,7 +69950,7 @@
     "value": "Uploads paused at {{limit}}. Nothing was deleted."
   },
   "limits.storage.fullAdmin": {
-    "value": "Change the agentes.chat plan, delete files you no longer use, or connect your own bucket."
+    "value": "Change the DougBot plan, delete files you no longer use, or connect your own bucket."
   },
   "limits.storage.dailyFull": {
     "value": "Today's uploads reached {{limit}}. You can upload again in a few hours."
@@ -70055,7 +70055,7 @@
     "value": "You're early. We're glad."
   },
   "arrival.beta.text": {
-    "value": "agentes.chat is in beta: you can already do real work with it, and we're still polishing."
+    "value": "DougBot is in beta: you can already do real work with it, and we're still polishing."
   },
   "arrival.beta.weekly.title": {
     "value": "It gets better every week"

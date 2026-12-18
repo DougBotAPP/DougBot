@@ -31,9 +31,10 @@ export const ANDROID_APK_URL = "https://baixar.dougbot.app/doug-android.apk";
 /** DougBot's image, published by dougbot.app's update once it runs healthy there (ADR doug-0044). */
 export const IMAGE = "ghcr.io/dougbotapp/dougbot:latest";
 /**
- * DougBot: the setup's words name this product, not the project it comes from (SYNC-DOUG.md, "Marca"). The same rule
- * as `brandText` in @dougbot/i18n, copied because this MIT package bundles none of the AGPL workspace: "agentes.chat"
- * as a word, never inside an address (`https://agentes.chat/…`, `ping@agentes.chat`, `app.agentes.chat`).
+ * DougBot: the setup's words name this product, not the project of origin (SYNC-DOUG.md, "Marca"). The same rule
+ * as `brandText` in @dougbot/i18n, copied because this MIT package bundles none of the AGPL workspace: the
+ * earlier name ("agentes.chat") as a word goes, never when part of a real address an older install may still
+ * carry (`https://…`, `ping@…`, `app.…`).
  */
 export const BRAND_NAME = "DougBot";
 const UPSTREAM_WORD = /(^|[^\w@./:-])agentes\.chat(?![\w/-]|\.\w)/g;
@@ -1825,7 +1826,7 @@ export function decideComputer(p: {
  */
 export const HOST_SERVICE: string = RUNNER_NAMES.dougbot.command;
 export const HOST_LAUNCHD_LABEL = "app.dougbot.runner";
-/** The launchd label before DougBot's names, also the agentes.chat runner's. */
+/** The launchd label before DougBot's names (a computer set up then keeps it until its service is installed again). */
 export const LEGACY_HOST_LAUNCHD_LABEL = "chat.agentes.runner";
 /** The root runner's home on Linux: a computer connected in system mode has its token in its config.json. */
 export const SYSTEM_RUNNER_HOME = "/var/lib/dougbot-runner";

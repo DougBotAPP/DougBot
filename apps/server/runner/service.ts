@@ -26,7 +26,7 @@ export const LAUNCHD_LABEL: string = DOUGBOT_NAMES.launchdLabel;
 export const WINDOWS_TASK: string = DOUGBOT_NAMES.windowsTask;
 export const SYSTEM_UNIT_PATH = `/etc/systemd/system/${SERVICE_NAME}.service`;
 /**
- * The service a runner installed before DougBot's names has, which is also the agentes.chat runner's: read to keep
+ * The service a runner installed before DougBot's names has, which is also the one an earlier version ran: read to keep
  * that runner working and to move it to DougBot's names, and taken off only when it runs this runner (`runsThisRunner`).
  */
 export const LEGACY_SERVICE_NAME: string = LEGACY_NAMES.command;
@@ -543,7 +543,7 @@ const readText = (file: string) => {
  * Whether a service file (a launchd plist or a systemd unit) runs this runner: its home is `launch.home`, and it runs
  * `launch`'s file, or the file under the other name in the same folder (an update that changed only its name, or the
  * installer's new file beside the earlier one). Two runners never share a home, so a service whose home differs is
- * another runner's, the agentes.chat app's among them, and stays as it is (the check `ownsFolder` in
+ * another runner's, the app of an earlier version among them, and stays as it is (the check `ownsFolder` in
  * `apps/server/src/native.ts` makes for the server's).
  */
 export function runsThisRunner(text: string, launch: Launch): boolean {
@@ -582,7 +582,7 @@ export interface NamedLaunch {
  * DougBot's (docs/adr/doug-0211-runner-names.md). When the earlier service runs this runner (`runsThisRunner`) it is
  * stopped; the home `~/.agentes-runner` is renamed `~/.dougbot-runner` (`moveHome`) once nothing runs from it, with
  * the agents' checkouts that borrow its cache pointed there; the file and launcher get DougBot's names; and the
- * earlier service file goes. An earlier service that runs another runner, the agentes.chat app's, is never touched.
+ * earlier service file goes. An earlier service that runs another runner, the app of an earlier version, is never touched.
  * With `whenIdle` and the earlier service running, or when the home can't move now, the runner keeps its names this
  * time (and its service starts again): the next install moves it.
  */
@@ -808,7 +808,7 @@ export function installService(io: ServiceIo): number {
     print(`  ${cmd.install}`);
     print(`  ${cmd.run}`);
     print(`To remove it: ${cmd.uninstall}`);
-    // The task under the earlier name, when it runs this runner (never the agentes.chat app's).
+    // The task under the earlier name, when it runs this runner (never the app of an earlier version's).
     const before = run("schtasks", ["/Query", "/TN", LEGACY_WINDOWS_TASK, "/XML"]);
     if (before.code === 0 && current.script && before.output.includes(current.script)) {
       print(
@@ -967,7 +967,7 @@ export function serviceStatus(run: RunCommand = runSync, system = false, launch?
   }
   if (process.platform === "win32") {
     if (run("schtasks", ["/Query", "/TN", WINDOWS_TASK]).code === 0) return `scheduled task ${WINDOWS_TASK}`;
-    // The task under the earlier name only when it runs this runner, never the agentes.chat app's.
+    // The task under the earlier name only when it runs this runner, never the app of an earlier version's.
     const script = (launch ?? currentLaunch()).script;
     const before = run("schtasks", ["/Query", "/TN", LEGACY_WINDOWS_TASK, "/XML"]);
     if (script && before.code === 0 && before.output.includes(script)) return `scheduled task ${LEGACY_WINDOWS_TASK}`;

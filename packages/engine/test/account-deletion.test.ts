@@ -245,7 +245,7 @@ describe("deleting an account", () => {
     await f.db.insert(schema.instanceSecrets).values({ name: "giphy", ...sealed, keyHint: "ey_1" });
     await f.db
       .insert(schema.instanceSecrets)
-      .values({ name: "github_app", ...sealed, keyHint: "agentes-chat-example" });
+      .values({ name: "github_app", ...sealed, keyHint: "dougbot-example" });
     const { dueAt } = await scheduleDeletion({ db: f.db }, f.owner.id, f.org.id, "owner");
 
     await deleteAccount(f.db, f.owner.id);

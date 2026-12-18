@@ -877,7 +877,7 @@ describe("Configurações → Importar e exportar", () => {
     expect(button("Grok Bot").getAttribute("aria-pressed")).toBe("true");
 
     // The file a dot makes, dropped.
-    const file = new File([JSON.stringify(exportReply("chatgpt-dots", "Meu dot"))], "agentes-chat-export.json");
+    const file = new File([JSON.stringify(exportReply("chatgpt-dots", "Meu dot"))], "dougbot-export.json");
     await drop({ files: [file], items: [] });
     expect(text()).toContain("Veio do ChatGPT dots");
     expect(document.querySelector(".imp-head .imp-mark img")?.getAttribute("src")).toBe("/brands/chatgpt-dots.svg");

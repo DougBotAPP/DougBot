@@ -71,7 +71,7 @@ Without them the Doug team is not offered: the gallery leaves it out (`GET …/t
 `doug`, as an older server did) and making it is refused (`doug_team.unavailable`). Tests get stand-ins of their own
 words from the root preload (`packages/engine/test/doug-team-texts.ts`).
 
-What the repository published before this decision stays in its history and in the forks made from it.
+What the repository published before this decision stays in its history and in the copies made from it.
 
 ### 6. What this does not cover
 - **Computers.** An agent on a computer brain runs its CLI there, and the prompt and tool results pass through that

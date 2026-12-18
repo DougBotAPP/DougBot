@@ -404,7 +404,7 @@ jurídico), cumpra-o e apague depois dele.
 ## Endpoint de modelo privado de um cliente
 
 O modelo do `.env` traz `MODEL_ENDPOINTS_PRIVATE=false`. Sem essa linha, o servidor (com
-`ALLOW_SIGNUP=false`, fora da agentes.chat Cloud) **libera** endereços privados e `http`: o cliente
+`ALLOW_SIGNUP=false`, fora do DougBot Cloud) **libera** endereços privados e `http`: o cliente
 poderia apontar um endpoint de modelo, um conector MCP, um bucket ou uma página que os agentes leem
 para serviços desta máquina (o Postgres de outro cliente, o Docker, o painel do proxy) e para o
 endpoint de metadados do provedor (`169.254.169.254`). Com `false`, só endereços públicos em https

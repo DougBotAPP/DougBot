@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 
-/** Removes trailing slashes: "https://app.agentes.chat/" → "https://app.agentes.chat". */
+/** Removes trailing slashes: "https://app.dougbot.app/" → "https://app.dougbot.app". */
 export const trimBase = (url: string) => url.replace(/\/+$/, "");
 
 /** DougBot's own server (dougbot.app), the default when the build names none. */
@@ -19,7 +19,7 @@ export const APP_VARIANT = extra.variant ?? "production";
 
 /**
  * The app's own deep-link scheme, the first of app.config.ts `scheme`: what its sign-in says it comes back on
- * (`expo-origin`), trusted by every server since 2026-11-26. The app still answers agentes.chat's `agenteschat://`
+ * (`expo-origin`), trusted by every server since 2026-11-26. The app still answers an older version's `agenteschat://`
  * for older servers and printed QR codes (docs/adr/doug-0207-dougbot-link-scheme.md).
  */
 export const SCHEME = "dougbot";

@@ -5,7 +5,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
   terms: {
     title: "Conditions d'utilisation",
     summary:
-      "Le contrat d'utilisation d'agentes.chat : votre espace de travail, vos agents et les responsabilités de chaque partie.",
+      "Le contrat d'utilisation d'DougBot : votre espace de travail, vos agents et les responsabilités de chaque partie.",
     courtesy:
       "Ceci est une traduction de courtoisie. En cas de divergence avec la version anglaise, la version anglaise prévaut.",
     updated: "2026-11-13",
@@ -14,7 +14,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
         id: "agreement",
         heading: "1. Contrat",
         blocks: [
-          "Les présentes Conditions d'utilisation (les « Conditions ») constituent un contrat ayant force obligatoire entre CODARI GLOBAL, LLC, société à responsabilité limitée (limited liability company) du Wyoming exerçant sous le nom agentes.chat (« agentes.chat », « nous »), et la personne physique ou morale qui crée un compte ou un espace de travail (« vous »). En créant un compte, en rejoignant un espace de travail ou en utilisant de toute autre manière agentes.chat sur le web, l'application Mac ou l'application mobile (le « Service »), vous acceptez les présentes Conditions et notre Politique de confidentialité. Si vous utilisez le Service pour le compte d'une société ou d'une autre entité, vous déclarez être habilité à l'engager.",
+          "Les présentes Conditions d'utilisation (les « Conditions ») constituent un contrat ayant force obligatoire entre DougBot (« DougBot », « nous »), et la personne physique ou morale qui crée un compte ou un espace de travail (« vous »). En créant un compte, en rejoignant un espace de travail ou en utilisant de toute autre manière DougBot sur le web, l'application Mac ou l'application mobile (le « Service »), vous acceptez les présentes Conditions et notre Politique de confidentialité. Si vous utilisez le Service pour le compte d'une société ou d'une autre entité, vous déclarez être habilité à l'engager.",
           "Vous devez être âgé d'au moins 18 ans et avoir la capacité de contracter pour utiliser le Service.",
         ],
       },
@@ -30,7 +30,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
         id: "accounts",
         heading: "3. Comptes et espaces de travail",
         blocks: [
-          "Vous êtes responsable de l'exactitude des informations de votre compte, de la sécurité de vos identifiants et de toute activité réalisée sous votre compte. Les propriétaires et administrateurs d'un espace de travail décident qui le rejoint, quels rôles ces personnes ont, quels agents existent et ce que ces agents peuvent faire. Lorsque les présentes Conditions indiquent qu'un espace de travail possède quelque chose, en décide ou en répond, elles désignent la personne physique ou morale qui l'a créé, ou pour le compte de laquelle il a été créé, agissant par l'intermédiaire de ses propriétaires et administrateurs. Avertissez-nous sans délai à security@agentes.chat si vous pensez qu'un compte, une clé ou un ordinateur connecté a été compromis.",
+          "Vous êtes responsable de l'exactitude des informations de votre compte, de la sécurité de vos identifiants et de toute activité réalisée sous votre compte. Les propriétaires et administrateurs d'un espace de travail décident qui le rejoint, quels rôles ces personnes ont, quels agents existent et ce que ces agents peuvent faire. Lorsque les présentes Conditions indiquent qu'un espace de travail possède quelque chose, en décide ou en répond, elles désignent la personne physique ou morale qui l'a créé, ou pour le compte de laquelle il a été créé, agissant par l'intermédiaire de ses propriétaires et administrateurs. Avertissez-nous sans délai à security@dougbot.app si vous pensez qu'un compte, une clé ou un ordinateur connecté a été compromis.",
         ],
       },
       {
@@ -89,14 +89,14 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
         id: "data-protection",
         heading: "9. Protection des données",
         blocks: [
-          "Lorsque le RGPD, le RGPD du Royaume-Uni ou la LGPD s'applique aux données à caractère personnel contenues dans votre Contenu de l'Espace de travail, chaque partie respecte les obligations qui lui incombent en vertu de cette loi. Un Avenant relatif au traitement des données (DPA) intégrant les clauses contractuelles types de la Commission européenne et des stipulations équivalentes au titre de la LGPD est disponible et, une fois signé, fait partie intégrante des présentes Conditions. Demandez-le à legal@agentes.chat.",
+          "Lorsque le RGPD, le RGPD du Royaume-Uni ou la LGPD s'applique aux données à caractère personnel contenues dans votre Contenu de l'Espace de travail, chaque partie respecte les obligations qui lui incombent en vertu de cette loi. Un Avenant relatif au traitement des données (DPA) intégrant les clauses contractuelles types de la Commission européenne et des stipulations équivalentes au titre de la LGPD est disponible et, une fois signé, fait partie intégrante des présentes Conditions. Demandez-le à legal@dougbot.app.",
         ],
       },
       {
         id: "fees",
         heading: "10. Abonnements, paiements et usage raisonnable",
         blocks: [
-          "Chaque espace de travail paie son propre abonnement agentes.chat. Les règles suivantes s'appliquent à tous les abonnements :",
+          "Chaque espace de travail paie son propre abonnement DougBot. Les règles suivantes s'appliquent à tous les abonnements :",
           {
             list: [
               "**Prix.** Les abonnements et leurs prix figurent sur notre page de tarifs. Les prix sont exprimés en dollars américains, et les taxes s'y ajoutent lorsqu'elles sont applicables. Votre banque ou votre prestataire de paiement peut prélever ses propres frais sur les achats effectués à l'étranger, comme l'IOF au Brésil.",
@@ -115,7 +115,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
         id: "ip",
         heading: "11. Propriété intellectuelle et retours",
         blocks: [
-          "À l'exception de votre Contenu de l'Espace de travail, nous et nos concédants conservons l'ensemble des droits, titres et intérêts sur le Service, y compris son logiciel, sa conception ainsi que le nom et les marques agentes.chat. Les retours que vous choisissez de nous envoyer peuvent être utilisés sans aucune obligation envers vous.",
+          "À l'exception de votre Contenu de l'Espace de travail, nous et nos concédants conservons l'ensemble des droits, titres et intérêts sur le Service, y compris son logiciel, sa conception ainsi que le nom et les marques DougBot. Les retours que vous choisissez de nous envoyer peuvent être utilisés sans aucune obligation envers vous.",
         ],
       },
       {
@@ -164,7 +164,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "18. Contact",
         blocks: [
-          "CODARI GLOBAL, LLC, exerçant sous le nom agentes.chat. Notifications : 7345 W Sand Lake Rd Ste 210, Office 4592, Orlando, FL 32819, USA · legal@agentes.chat · Pour tout le reste : hello@agentes.chat",
+          "DougBot. Notifications : legal@dougbot.app · Pour tout le reste : hello@dougbot.app",
         ],
       },
     ],
@@ -181,7 +181,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
         id: "overview",
         heading: "1. Présentation",
         blocks: [
-          "CODARI GLOBAL, LLC, société à responsabilité limitée (limited liability company) du Wyoming exerçant sous le nom agentes.chat (« agentes.chat », « nous »), exploite agentes.chat : un espace de travail où des personnes et des agents d'IA travaillent ensemble, disponible sur le web, en application Mac et en application mobile (le « Service »). La présente politique distingue deux rôles :",
+          "DougBot (« DougBot », « nous ») exploite DougBot : un espace de travail où des personnes et des agents d'IA travaillent ensemble, disponible sur le web, en application Mac et en application mobile (le « Service »). La présente politique distingue deux rôles :",
           {
             list: [
               "Pour les **données de compte**, c'est-à-dire les informations que les personnes nous fournissent pour créer et utiliser un compte, nous sommes le responsable du traitement.",
@@ -198,11 +198,11 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
             list: [
               "**Données de compte :** nom, adresse e-mail, empreinte (hash) du mot de passe, photo de profil, langue et fuseau horaire. Si vous vous connectez avec Google, Apple ou GitHub, nous recevons de ce fournisseur votre nom, votre adresse e-mail et l'identifiant du compte, jamais son mot de passe.",
               "**Données de l'espace de travail :** le nom de l'espace de travail, ses membres, rôles et invitations.",
-              "**Données de facturation :** pour un espace de travail disposant d'un abonnement agentes.chat, le nom, l'adresse e-mail, l'adresse de facturation et le numéro d'identification fiscale de la personne qui paie, l'abonnement, ainsi que ses factures et paiements. Les paiements sont traités par Stripe, qui gère les données de carte : elles ne nous parviennent jamais.",
+              "**Données de facturation :** pour un espace de travail disposant d'un abonnement DougBot, le nom, l'adresse e-mail, l'adresse de facturation et le numéro d'identification fiscale de la personne qui paie, l'abonnement, ainsi que ses factures et paiements. Les paiements sont traités par Stripe, qui gère les données de carte : elles ne nous parviennent jamais.",
               "**Données d'utilisation et journaux :** adresses IP, navigateur et appareil, sessions de connexion, événements de sécurité, requêtes d'API, et l'enregistrement de chaque appel de modèle (modèle, jetons et coût, avec l'espace de travail et l'agent auxquels il se rattache), que nous conservons pour appliquer les budgets et afficher l'utilisation. Lorsqu'une panne survient, nous enregistrons l'erreur, sans le contenu des messages, afin de la corriger.",
               "**Appareils :** pour l'application mobile, le jeton de notification push de chaque appareil sur lequel vous vous connectez. Pour les ordinateurs connectés et l'application Mac, le nom de l'ordinateur, son système d'exploitation et la version de l'application.",
-              "**Liste d'attente :** l'adresse e-mail et la langue que vous nous indiquez sur agentes.chat, et le fait que vous l'ayez confirmée ou non.",
-              "**Statistiques du site :** sur agentes.chat (le site public, et non l'espace de travail), les pages consultées, le site de provenance, le type d'appareil et une localisation approximative déduite de l'adresse IP, collectés au moyen de Himetrica.",
+              "**Liste d'attente :** l'adresse e-mail et la langue que vous nous indiquez sur DougBot, et le fait que vous l'ayez confirmée ou non.",
+              "**Statistiques du site :** sur DougBot (le site public, et non l'espace de travail), les pages consultées, le site de provenance, le type d'appareil et une localisation approximative déduite de l'adresse IP, collectés au moyen de Himetrica.",
             ],
           },
         ],
@@ -238,7 +238,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
               "**Connecteurs.** Lorsque l'espace de travail connecte un service (tel que GitHub, Google, Linear, Sentry, une boîte de réception e-mail ou tout serveur MCP), nous stockons ses jetons d'accès sous forme chiffrée et ne lisons ou n'écrivons dans ce service que dans les limites des périmètres que l'espace de travail a accordés à chaque agent. Le service connecté traite ces données selon ses propres conditions. Les connexions aux boîtes de réception Gmail et Outlook, ainsi qu'à Google Drive, Google Calendar, Google Sheets, Google Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit et WhatsApp, passent par Composio, qui traite ce que les agents y lisent et y écrivent.",
               "**Bases de données.** Les connexions aux bases de données sont en lecture seule. Les identifiants sont stockés sous forme chiffrée et chaque requête est vérifiée avant son exécution.",
               "**Ordinateurs connectés.** Lorsqu'une personne connecte un ordinateur, les agents peuvent y exécuter des commandes et y utiliser un navigateur, dans les limites des dossiers et autorisations définis sur cet ordinateur. L'affichage en direct du navigateur d'un agent passe par notre fournisseur de réseau et par la mémoire de nos serveurs, et n'est pas enregistré. Un résumé des étapes suivies par l'agent (telles que les adresses consultées et les actions effectuées) est conservé avec son travail afin que l'équipe puisse voir ce qu'il a fait.",
-              "**L'ordinateur de l'espace de travail.** Sur agentes.chat Cloud, les agents d'un espace de travail travaillent sur un ordinateur que nous exploitons pour cet espace de travail, sur nos serveurs ou sur ceux d'un fournisseur d'hébergement, dans l'Union européenne ou aux États-Unis. Nous mesurons, par jour, la quantité de données que le navigateur, les outils d'IA et les autres programmes de chaque agent y envoient et y reçoivent. L'ordinateur est effacé après la fin de l'abonnement agentes.chat de l'espace de travail, comme le décrivent les Conditions d'utilisation.",
+              "**L'ordinateur de l'espace de travail.** Sur DougBot Cloud, les agents d'un espace de travail travaillent sur un ordinateur que nous exploitons pour cet espace de travail, sur nos serveurs ou sur ceux d'un fournisseur d'hébergement, dans l'Union européenne ou aux États-Unis. Nous mesurons, par jour, la quantité de données que le navigateur, les outils d'IA et les autres programmes de chaque agent y envoient et y reçoivent. L'ordinateur est effacé après la fin de l'abonnement DougBot de l'espace de travail, comme le décrivent les Conditions d'utilisation.",
             ],
           },
           "Les actions difficiles à annuler (telles que fusionner du code, déployer ou envoyer un message au nom d'une personne) font l'objet d'une demande d'approbation adressée à une personne avant d'être exécutées. Le texte provenant de l'extérieur de l'espace de travail (pages web, e-mails, fichiers) est signalé comme non fiable avant qu'un agent ne le lise.",
@@ -246,9 +246,9 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
       },
       {
         id: "staff-access",
-        heading: "6. Quand le personnel d'agentes.chat peut voir le Contenu de l'Espace de travail",
+        heading: "6. Quand le personnel d'DougBot peut voir le Contenu de l'Espace de travail",
         blocks: [
-          "Nous ne parcourons pas les espaces de travail. Une personne chez agentes.chat ne peut voir le Contenu de l'Espace de travail que :",
+          "Nous ne parcourons pas les espaces de travail. Une personne chez DougBot ne peut voir le Contenu de l'Espace de travail que :",
           {
             list: [
               "**À votre demande,** pour traiter une demande d'assistance, et uniquement dans la mesure nécessaire à cette demande.",
@@ -266,7 +266,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
           {
             list: [
               "**Données de compte :** pendant toute la durée de vie du compte. Lorsque vous supprimez votre compte dans l'application, il est déconnecté partout immédiatement et supprimé 7 jours plus tard, sauf si vous le restaurez avant, et disparaît de nos sauvegardes dans un délai de 30 jours après cela, à l'exception des enregistrements que la loi nous impose de conserver. Tout espace de travail dont vous étiez l'unique membre est fermé au même moment, et son contenu est supprimé 7 jours plus tard comme décrit ci-après. Les espaces de travail dont vous faisiez partie conservent votre nom et votre adresse e-mail dans leurs journaux d'audit aussi longtemps que chacun d'eux existe.",
-              "**Contenu de l'Espace de travail :** pendant toute la durée de vie de l'espace de travail, et moins longtemps lorsque l'espace de travail supprime un contenu déterminé. Lorsque l'abonnement agentes.chat d'un espace de travail prend fin, son contenu reste disponible pendant 90 jours, puis est supprimé. Lorsqu'un propriétaire supprime un espace de travail, celui-ci est fermé pour tous immédiatement et son contenu est supprimé 7 jours plus tard, sauf si un propriétaire le restaure avant cette date, puis disparaît de nos sauvegardes dans les 30 jours qui suivent, à l'exception du contenu que nous devons conserver en vertu de la loi ou à titre de preuve d'abus (voir ci-dessous).",
+              "**Contenu de l'Espace de travail :** pendant toute la durée de vie de l'espace de travail, et moins longtemps lorsque l'espace de travail supprime un contenu déterminé. Lorsque l'abonnement DougBot d'un espace de travail prend fin, son contenu reste disponible pendant 90 jours, puis est supprimé. Lorsqu'un propriétaire supprime un espace de travail, celui-ci est fermé pour tous immédiatement et son contenu est supprimé 7 jours plus tard, sauf si un propriétaire le restaure avant cette date, puis disparaît de nos sauvegardes dans les 30 jours qui suivent, à l'exception du contenu que nous devons conserver en vertu de la loi ou à titre de preuve d'abus (voir ci-dessous).",
               "**Journaux :** journaux de requêtes et de sécurité pendant 90 jours au maximum. Les enregistrements d'utilisation des modèles (jetons et coût) pendant toute la durée de vie de l'espace de travail, car les budgets et les rapports d'utilisation en dépendent.",
               "**Données de facturation :** tant que vous payez pour un espace de travail, puis aussi longtemps que l'exige la législation fiscale et comptable.",
               "**Liste d'attente :** jusqu'à ce que vous soyez invité et pendant 12 mois après, ou jusqu'à ce que vous nous demandiez de vous en retirer.",
@@ -307,28 +307,28 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
         id: "lgpd",
         heading: "12. Vos droits au titre de la LGPD",
         blocks: [
-          "Si vous vous trouvez au Brésil, la Lei Geral de Proteção de Dados vous confère les droits correspondants : confirmation de l'existence d'un traitement, accès, correction, anonymisation, blocage ou suppression, portabilité, information sur le partage et retrait du consentement. Les demandes passent par les mêmes canaux qu'à la section 11, et vous pouvez saisir l'ANPD. Notre équipe chargée de la confidentialité, joignable à privacy@agentes.chat, fait office de point de contact (encarregado).",
+          "Si vous vous trouvez au Brésil, la Lei Geral de Proteção de Dados vous confère les droits correspondants : confirmation de l'existence d'un traitement, accès, correction, anonymisation, blocage ou suppression, portabilité, information sur le partage et retrait du consentement. Les demandes passent par les mêmes canaux qu'à la section 11, et vous pouvez saisir l'ANPD. Notre équipe chargée de la confidentialité, joignable à privacy@dougbot.app, fait office de point de contact (encarregado).",
         ],
       },
       {
         id: "dpa",
         heading: "13. Avenant relatif au traitement des données",
         blocks: [
-          "Un DPA couvrant notre traitement du Contenu de l'Espace de travail, comprenant les clauses contractuelles types et les stipulations relatives au traitement au titre de la LGPD, est disponible pour tout espace de travail. Demandez-le à legal@agentes.chat.",
+          "Un DPA couvrant notre traitement du Contenu de l'Espace de travail, comprenant les clauses contractuelles types et les stipulations relatives au traitement au titre de la LGPD, est disponible pour tout espace de travail. Demandez-le à legal@dougbot.app.",
         ],
       },
       {
         id: "cookies",
         heading: "14. Cookies et stockage local",
         blocks: [
-          "L'espace de travail utilise uniquement les cookies et le stockage local nécessaires pour maintenir votre connexion, protéger les formulaires et mémoriser des préférences telles que le thème et la langue. Le site public agentes.chat mémorise la langue que vous avez choisie et utilise les statistiques Himetrica (section 2). Nous n'utilisons pas de cookies publicitaires ni de cookies de suivi intersites.",
+          "L'espace de travail utilise uniquement les cookies et le stockage local nécessaires pour maintenir votre connexion, protéger les formulaires et mémoriser des préférences telles que le thème et la langue. Le site public DougBot mémorise la langue que vous avez choisie et utilise les statistiques Himetrica (section 2). Nous n'utilisons pas de cookies publicitaires ni de cookies de suivi intersites.",
         ],
       },
       {
         id: "children",
         heading: "15. Enfants",
         blocks: [
-          "Le Service est un outil de travail destiné aux adultes. Il ne s'adresse pas aux personnes de moins de 18 ans, et nous ne collectons pas sciemment leurs données à caractère personnel. Si vous pensez qu'un mineur nous a fourni des données à caractère personnel, écrivez à privacy@agentes.chat et nous les supprimerons.",
+          "Le Service est un outil de travail destiné aux adultes. Il ne s'adresse pas aux personnes de moins de 18 ans, et nous ne collectons pas sciemment leurs données à caractère personnel. Si vous pensez qu'un mineur nous a fourni des données à caractère personnel, écrivez à privacy@dougbot.app et nous les supprimerons.",
         ],
       },
       {
@@ -342,7 +342,7 @@ export const legalFr: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. Contact",
         blocks: [
-          "CODARI GLOBAL, LLC, exerçant sous le nom agentes.chat. Notifications : 7345 W Sand Lake Rd Ste 210, Office 4592, Orlando, FL 32819, USA · privacy@agentes.chat. Les demandes relatives à la protection des données provenant de l'UE, du Royaume-Uni et du Brésil parviennent à notre équipe chargée de la confidentialité à la même adresse. Pour toute autre question, écrivez à hello@agentes.chat.",
+          "DougBot. Notifications : privacy@dougbot.app. Les demandes relatives à la protection des données provenant de l'UE, du Royaume-Uni et du Brésil parviennent à notre équipe chargée de la confidentialité à la même adresse. Pour toute autre question, écrivez à hello@dougbot.app.",
         ],
       },
     ],

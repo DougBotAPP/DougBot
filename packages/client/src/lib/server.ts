@@ -8,7 +8,7 @@ import type { Instance } from "../api/types";
  * DougBot server these apps can talk to.
  */
 
-// DougBot: the apps' cloud server is this fork's own site.
+// The apps' cloud server is DougBot's own site.
 export const CLOUD_SERVER = "https://dougbot.app";
 
 /**
@@ -40,7 +40,7 @@ export const webSettingsUrl = (server: string, orgId: string, section: string) =
 
 /**
  * `dougbot://connect?server=<origin>[&token=<one-time sign-in>][&claim=<owner claim>]` opens the phone or
- * the desktop app on that server. agentes.chat's `agenteschat://`, which servers and QR codes from before
+ * the desktop app on that server. `agenteschat://`, which servers and QR codes from before
  * docs/adr/doug-0207-dougbot-link-scheme.md printed, is read too.
  */
 const CONNECT_LINK = /^(?:dougbot|agenteschat):\/\/\/?connect\/?(?:\?(.*))?$/i;
@@ -194,7 +194,7 @@ export type ServerCheck =
   | { ok: false; server: string; problem: ServerProblem };
 
 /**
- * The names `GET /api/instance` answers with on a server these apps use: `dougbot` now, and `agentes.chat` from a
+ * The names `GET /api/instance` answers with on a server these apps use: `dougbot` now, and its earlier name from a
  * server (or an app build) before the rename. Both are accepted, so an app and a server may be updated in either
  * order without one refusing the other.
  */

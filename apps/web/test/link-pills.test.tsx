@@ -13,7 +13,7 @@ import { createI18n } from "@/i18n";
 beforeAll(() => createI18n("pt-BR"));
 afterEach(() => cleanup());
 
-const PR = "https://github.com/agentes-chat/agentes.chat/pull/148";
+const PR = "https://github.com/DougBotAPP/dougbot/pull/148";
 const body = (text: string) => render(<MessageBody body={text} />).container;
 const anchor = (el: Element) => el.querySelector("a") as HTMLAnchorElement;
 
@@ -21,7 +21,7 @@ describe("a bare address of a known service", () => {
   test("is a pill: the logo and a short label, still an ordinary link to the full address", () => {
     const a = anchor(body(`Abri o ${PR} para revisão.`));
     expect(a.className).toContain("channel-ref");
-    expect(a.textContent).toBe("agentes.chat #148");
+    expect(a.textContent).toBe("dougbot #148");
     expect(a.getAttribute("href")).toBe(PR);
     expect(a.getAttribute("title")).toBe(PR);
     expect(a.getAttribute("target")).toBe("_blank");
@@ -34,10 +34,10 @@ describe("a bare address of a known service", () => {
 
   test("a pull request and an issue tell which they are by icon, and to a screen reader by name", () => {
     const pull = anchor(body(PR));
-    const issue = anchor(body("https://github.com/agentes-chat/agentes.chat/issues/148"));
+    const issue = anchor(body("https://github.com/DougBotAPP/dougbot/issues/148"));
     expect(pull.querySelector("svg")?.innerHTML).not.toBe(issue.querySelector("svg")?.innerHTML);
-    expect(pull.getAttribute("aria-label")).toBe("GitHub Pull request agentes.chat #148");
-    expect(issue.getAttribute("aria-label")).toBe("GitHub Issue agentes.chat #148");
+    expect(pull.getAttribute("aria-label")).toBe("GitHub Pull request dougbot #148");
+    expect(issue.getAttribute("aria-label")).toBe("GitHub Issue dougbot #148");
   });
 
   test("with no title in the address, a word in the reader's language", () => {
@@ -59,13 +59,13 @@ describe("a bare address of a known service", () => {
   });
 
   test("a link whose words are another address stays as written, with no pill inside it", () => {
-    const el = body(`[${PR}](https://github.com/agentes-chat/agentes.chat/pull/9)`);
+    const el = body(`[${PR}](https://github.com/DougBotAPP/dougbot/pull/9)`);
     expect(el.querySelector(".link-pill")).toBeNull();
     expect(el.textContent).toContain(PR);
   });
 
   test("written as its own link's words, it is still a bare address", () => {
-    expect(anchor(body(`[${PR}](${PR})`)).textContent).toBe("agentes.chat #148");
+    expect(anchor(body(`[${PR}](${PR})`)).textContent).toBe("dougbot #148");
   });
 
   test("in a table its words keep their column: only a word too long for the line breaks", () => {
@@ -78,7 +78,7 @@ describe("a bare address of a known service", () => {
     const [mark, words] = Array.from(a.children);
     expect(mark?.className).toBe("link-pill__mark");
     expect(words?.className).toBe("link-pill__text");
-    expect(words?.textContent).toBe("agentes.chat #148");
+    expect(words?.textContent).toBe("dougbot #148");
     const css = readFileSync(join(import.meta.dir, "../src/layout.css"), "utf8");
     const rule = (selector: string) => css.match(new RegExp(`(^|\\n)${selector} \\{[^}]*\\}`))?.[0] ?? "";
     const pill = rule("\\.link-pill");
@@ -112,11 +112,11 @@ describe("copying a selection with a pill", () => {
 
   test("each pill's words become its address, in order", () => {
     const pills = [
-      one("agentes.chat #1", "https://github.com/a/agentes.chat/pull/1"),
-      one("agentes.chat #2", "https://github.com/a/agentes.chat/pull/2"),
+      one("dougbot #1", "https://github.com/a/dougbot/pull/1"),
+      one("dougbot #2", "https://github.com/a/dougbot/pull/2"),
     ];
-    expect(withPillAddresses("ver agentes.chat #1 e agentes.chat #2.", pills)).toBe(
-      "ver https://github.com/a/agentes.chat/pull/1 e https://github.com/a/agentes.chat/pull/2.",
+    expect(withPillAddresses("ver dougbot #1 e dougbot #2.", pills)).toBe(
+      "ver https://github.com/a/dougbot/pull/1 e https://github.com/a/dougbot/pull/2.",
     );
   });
 

@@ -1,15 +1,14 @@
 import type { AppLocale } from "./locale";
 
-/** The attribution in About links to the original project, as required by NOTICE. */
-export const DOCS_SITE = "https://agentes.chat";
+/** The product's documentation site. Kept as its own constant because the desktop updater and the About screens link to it by name. */
+export const DOCS_SITE = "https://dougbot.app";
 
-/** MausBot (OpenMausBot, Apache-2.0): some of its code is in DougBot, changed, credited beside agentes.chat (NOTICE). */
+/** MausBot (OpenMausBot, Apache-2.0): some of its code is in DougBot, changed; NOTICE records the credits. */
 export const MAUSBOT_SITE = "https://mausbot.com";
 
 /**
  * DougBot: this instance's own site, where a person is sent to read. Its app serves the same help pages under its own
- * name (`/docs`, `/docs/<page>`) and its own download page (`/download`), so the apps' links stay here instead of
- * leaving for the original project's site. `DOCS_SITE` above stays only for the "based on" line of the About screens.
+ * name (`/docs`, `/docs/<page>`) and its own download page (`/download`), so the apps' links stay here.
  */
 export const BRAND_SITE = "https://dougbot.app";
 

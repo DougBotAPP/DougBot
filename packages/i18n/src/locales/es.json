@@ -4744,11 +4744,11 @@
       "askNoEmail": "{{name}} abre la conversación con los detalles ya en el campo. Escribe lo que pasó y envíalo."
     },
     "about": {
-      "basedOn": "Basado en <site>agentes.chat</site> de Codari Global, LLC · AGPL-3.0",
+      "basedOn": "Software libre bajo la licencia AGPL-3.0.",
       "version": "Versión",
       "license": "Software libre bajo la <license>GNU Affero General Public License v3</license>, sin garantía.",
       "source": "Código fuente",
-      "copyright": "Copyright © 2026 Codari Global, LLC y colaboradores",
+      "copyright": "Copyright © 2026 DougBot y colaboradores",
       "firecrawlLocal": "Extracción web nativa con <repo>Firecrawl Local</repo> · AGPL-3.0",
       "historyTitle": "Historial de actualizaciones",
       "historyShowAll": "Ver todas las actualizaciones ({{count}})",
@@ -5606,7 +5606,7 @@
         "serverOffChip": "Apagado en el servidor",
         "unknownChip": "No informado",
         "ready": "Listo en {{name}}. Los agentes con permisos de Pantalla y Ejecutar código pueden leer y operar apps nativas aquí (no navegadores web).",
-        "serverOff": "Admitido por {{name}}, pero apagado en este servidor. Pide al administrador del servidor que active `PERSON_APPS_ENABLED=true` y reinicie el servidor.",
+        "serverOff": "Admitido por {{name}}, pero apagado en este servidor. Pide a quien administra DougBot que active `PERSON_APPS_ENABLED=true` y reinicie el servidor.",
         "unavailable": "El control de apps locales no está disponible en esta computadora.",
         "unknown": "Actualiza o reconecta la app de DougBot en {{name}} para informar el soporte de apps locales."
       },
@@ -7318,7 +7318,7 @@
         "notNow": "Ahora no"
       },
       "screens": {
-        "eyebrow": "Por dentro",
+        "eyebrow": "Por dentro de DougBot",
         "title": "La app real, no una maqueta.",
         "lead": "Grupos, tareas, revisiones y aprobaciones en un solo lugar, en la web, en la computadora y en el celular.",
         "label": "Pantallas de la app",
@@ -7831,7 +7831,7 @@
       "companyLead": "Doug lee esto antes de armar el equipo.",
       "shortcut": "Acceso público (opcional)",
       "reserve": "Reservar",
-      "shortcutHint": "Un nombre permanente para este servidor. Tu dirección actual seguirá funcionando.",
+      "shortcutHint": "Un nombre permanente para DougBot. Tu dirección actual seguirá funcionando.",
       "taken": "Ese nombre ya está en uso. Elige otro.",
       "unavailable": "No se pudo confirmar. Reintenta o continúa sin el acceso directo.",
       "name": "Nombre de la empresa",

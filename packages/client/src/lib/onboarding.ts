@@ -46,7 +46,7 @@ export const stepIndex = (id: OnboardingStepId | string) =>
 /**
  * The onboarding's steps on the rail (ADR 0162, made four by docs/adr/doug-0042-onboarding-curto.md), web and phone:
  * the company (`name`: its name, what it does, its site or Instagram and, optionally, its files, on one screen), its
- * team (the Doug team, confirmed or trimmed), the plan (agentes.chat Cloud, only where the workspace waits for one),
+ * team (the Doug team, confirmed or trimmed), the plan (DougBot Cloud, only where the workspace waits for one),
  * connecting an AI and, last, inviting people (`people`: the web's team rail only). A personal workspace (ADR 0159)
  * has no company to describe: its name step is the purpose question. The phone lists neither the AI step, the people
  * step nor a personal path (`railState`'s `funnel`).

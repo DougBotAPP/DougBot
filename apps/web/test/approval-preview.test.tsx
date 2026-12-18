@@ -59,7 +59,7 @@ describe("an approval's preview: what will happen, drawn as an attachment's cove
 
   test("an action's values stay on its line: no preview (their names are the tool's own)", async () => {
     const card = await openCard((a) => {
-      a.params = { repo: "agentes-chat/app", pull_number: 42 };
+      a.params = { repo: "DougBotAPP/app", pull_number: 42 };
     });
     expect(card.querySelector(".rq__preview")).toBeNull();
     expect(card.querySelector(".rq__heading")).not.toBeNull();

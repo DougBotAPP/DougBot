@@ -3,7 +3,7 @@
  * (`DOUGBOT_NAMES`): its file is `dougbot-runner.mjs`, its home `~/.dougbot-runner`, its command and service
  * `dougbot-runner`, its launchd label `app.dougbot.runner`; in system mode `/opt/dougbot-runner`,
  * `/usr/local/bin/dougbot-runner` and `/var/lib/dougbot-runner`. A computer installed before keeps the earlier names
- * (`LEGACY_NAMES`, the agentes.chat runner's) after a bundle-only update, since its service, home and launcher have
+ * (`LEGACY_NAMES`, a runner of an earlier version) after a bundle-only update, since its service, home and launcher have
  * them and an update replaces only its file; it takes DougBot's the next time its service is installed
  * (`service-move.ts`). The runner knows which by the name of the file it runs from, which an update keeps.
  */
@@ -41,7 +41,7 @@ export const DOUGBOT_NAMES = {
 } as const satisfies RunnerNames;
 
 /**
- * The names every runner had before DougBot's, which are also the agentes.chat runner's: read only to keep a runner
+ * The names every runner had before DougBot's, which are also the ones an earlier version's runner has: read only to keep a runner
  * installed under them working and to move it to DougBot's, never written for a new install, and never touched where
  * they are the other app's (`service-move.ts` checks the service runs this runner first).
  */

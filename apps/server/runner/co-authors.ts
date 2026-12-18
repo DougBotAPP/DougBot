@@ -61,7 +61,7 @@ export const CO_AUTHORS_ENV = "DOUGBOT_CO_AUTHORS";
 const BEFORE_ENV = "DOUGBOT_GIT_CONFIG_PARAMETERS";
 
 export const HOOK_SCRIPT = `#!/bin/sh
-# agentes.chat (ADR 0156): the repository's own hook of this name (else Git LFS's where it uses LFS), then, in
+# DougBot (ADR 0156): the repository's own hook of this name (else Git LFS's where it uses LFS), then, in
 # commit-msg, the agent's lines.
 d=$(GIT_CONFIG_PARAMETERS=\${${BEFORE_ENV}-} git rev-parse --git-path hooks 2>/dev/null)
 h=$d/\${0##*/}

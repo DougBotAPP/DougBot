@@ -13,7 +13,7 @@ import { Tile } from "./parts";
 export type GroupFace = { type: string; id: string };
 
 /**
- * A group's face (this fork's channel photo, `channels.icon`: `/api/app/channel-icons/…`): a circle, as on the web, on
+ * A group's face (the channel's photo, `channels.icon`: `/api/app/channel-icons/…`): a circle, as on the web, on
  * the stage's color with a thin ring. Without a photo, or when it fails, two of its faces (the redesign's `.pair`,
  * docs/adr/doug-0057-redesign-vidro-celular.md; `groupFaces` picks them: two agents), else the "#" tile.
  */

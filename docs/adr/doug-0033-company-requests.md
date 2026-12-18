@@ -14,7 +14,7 @@ that is now a client).
 
 There is no sign-up for a company: the team reads each request and talks to it. The person running the installation
 must see every request as it arrives, decide each one's next step, and send the invitation through the door that
-already exists (early access), not a second one. The form exists on a self-hosted server alone: agentes.chat's own
+already exists (early access), not a second one. The form exists on a self-hosted server alone: DougBot's own
 servers are not where an installation is sold from, and the page and its route are not served there at all (ADR 0002).
 
 ## Decision
@@ -49,14 +49,14 @@ servers are not where an installation is sold from, and the page and its route a
    `z.email()` on both sides, so `a,victim@x.com` and `a@b.co?cc=x` are refused by the form and by the server. One
    address gets at most three confirmation emails a day, over every request of it, counted by the rate limiter
    (`companyEmailLimitKey`), so a flood meets a wall before any row's own window lets another through. Neither the
-   route nor the page is registered on agentes.chat's own servers (`!isAgentesCloud`): there the form does not exist,
+   route nor the page is registered on DougBot's own servers (`!isAgentesCloud`): there the form does not exist,
    and `/empresas` answers as a page that is not found. The installation's client code (`DOUG_CLIENT_CODE`, three
    digits, "064") is the same code a company's request keeps once it becomes a client (point 7): it names which
    installation a request came from, the one address a page is served at.
 5. **The team's list is the installation's pinned owner, on a self-hosted server.** Settings › Company requests reads it
    (`GET /api/app/companies`, one by id), moves its steps, saves notes, keeps the client's code, deletes a request, and
    invites through early access. Moving a request on, or inviting it, resolves its notice in the owner's inbox
-   (auto-resolve). Every route answers 404 to anyone else, and to agentes.chat's own servers, the way the GIPHY and Jev
+   (auto-resolve). Every route answers 404 to anyone else, and to DougBot's own servers, the way the GIPHY and Jev
    keys do (`pinnedOwner`, ADR 0073). `GET /api/app/auth-config` tells the apps whether the signed-in person is this
    owner (`companyRequests`), so the section is offered to them alone. The owner's notice and the team's list live in
    the owner's oldest workspace: the one `GET /auth-config` and the section open from.
@@ -85,7 +85,7 @@ servers are not where an installation is sold from, and the page and its route a
    that is not a relation yet, and the sweep clears it whatever its status. Second, a confirmed request the team never
    made a client or invited, and left alone for `COMPANY_REQUESTS_RETENTION_DAYS` (365 by default, `min(1)`), is
    deleted: a record is kept only while the relation it stands for is real. The default and the value read as given;
-   a retention of 0 promised nothing to erase, so the setting no longer takes it. On agentes.chat Cloud the form does
+   a retention of 0 promised nothing to erase, so the setting no longer takes it. On DougBot Cloud the form does
    not exist, so `legalFacts` reports no retention there and the Privacy Policy's section 12 is left out, as it says.
 
 ## Consequences

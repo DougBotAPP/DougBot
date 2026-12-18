@@ -13,7 +13,7 @@ export const PUBLIC_SOURCE_URL = "https://github.com/DougBotAPP/dougbot";
 export const FIRECRAWL_SOURCE_URL = "https://github.com/firecrawl/firecrawl";
 
 /**
- * A self-hosted server: never agentes.chat Cloud, nor before the server's config arrives, so the Cloud never shows
+ * A self-hosted server: never DougBot Cloud, nor before the server's config arrives, so the Cloud never shows
  * what is only for self-hosting for a moment.
  */
 export const selfHosted = (server: AuthConfig | undefined) => server !== undefined && server.cloud !== true;

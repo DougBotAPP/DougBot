@@ -118,7 +118,7 @@ describe("connectors gallery", () => {
     expect(suggestionsOf(catalog, items).map((d) => d.id)).toEqual(["linear", "drive", "sentry"]);
   });
 
-  test("'Em breve': a vendor that hasn't approved agentes.chat yet is last, greyed with a lock, and opens nothing", () => {
+  test("'Em breve': a vendor that hasn't approved DougBot yet is last, greyed with a lock, and opens nothing", () => {
     const asana = def("asana", { kind: "remote_mcp", available: false, soon: true });
     const slack = def("slack", { available: false });
     expect(
@@ -262,7 +262,7 @@ describe("the browser round trip", () => {
       state: "abc",
       code: "123",
     });
-    // An older server's answer, on agentes.chat's scheme, reads the same.
+    // An older server's answer, on the older scheme, reads the same.
     expect(authAnswerOf("agenteschat://connectors/oauth?state=abc&code=123")).toEqual({
       kind: "code",
       state: "abc",
@@ -275,7 +275,7 @@ describe("the browser round trip", () => {
     expect(authAnswerOf("agenteschat://connectors/oauth?state=abc")).toBeNull();
   });
 
-  test("DougBot's own link where the server sends it back there, agentes.chat's on an older server", () => {
+  test("DougBot's own link where the server sends it back there, the older one on an older server", () => {
     expect(appReturnFor({ appScheme: "dougbot" })).toEqual({
       returnTo: "app:dougbot",
       url: "dougbot://connectors/oauth",
@@ -320,19 +320,19 @@ describe("the browser round trip", () => {
 });
 
 test("icons only from our own path; brand colors only as #rrggbb; monograms; https addresses", () => {
-  expect(iconUri("https://app.agentes.chat", "/connectors/github.svg")).toBe(
-    "https://app.agentes.chat/connectors/github.svg",
+  expect(iconUri("https://app.dougbot.app", "/connectors/github.svg")).toBe(
+    "https://app.dougbot.app/connectors/github.svg",
   );
-  expect(iconUri("https://app.agentes.chat", "https://evil.example/x.svg")).toBeNull();
-  expect(iconUri("https://app.agentes.chat", null)).toBeNull();
+  expect(iconUri("https://app.dougbot.app", "https://evil.example/x.svg")).toBeNull();
+  expect(iconUri("https://app.dougbot.app", null)).toBeNull();
   // A mark in its maker's colors (PayPal's, Canva's) is drawn as it is, never tinted, and only a file of ours.
-  expect(ownMarkUri("https://app.agentes.chat", "/brands/paypal.svg")).toBe(
-    "https://app.agentes.chat/brands/paypal.svg",
+  expect(ownMarkUri("https://app.dougbot.app", "/brands/paypal.svg")).toBe(
+    "https://app.dougbot.app/brands/paypal.svg",
   );
-  expect(iconUri("https://app.agentes.chat", "/brands/paypal.svg")).toBeNull();
-  expect(ownMarkUri("https://app.agentes.chat", "/connectors/github.svg")).toBeNull();
-  expect(ownMarkUri("https://app.agentes.chat", "/brands/../x.svg")).toBeNull();
-  expect(ownMarkUri("https://app.agentes.chat", "https://evil.example/brands/x.svg")).toBeNull();
+  expect(iconUri("https://app.dougbot.app", "/brands/paypal.svg")).toBeNull();
+  expect(ownMarkUri("https://app.dougbot.app", "/connectors/github.svg")).toBeNull();
+  expect(ownMarkUri("https://app.dougbot.app", "/brands/../x.svg")).toBeNull();
+  expect(ownMarkUri("https://app.dougbot.app", "https://evil.example/brands/x.svg")).toBeNull();
   expect(brandOf("#1a2b3c")).toBe("#1a2b3c");
   expect(brandOf("red")).toBeNull();
   expect(monogram("Google Drive")).toBe("GD");
@@ -354,7 +354,7 @@ describe("Ferramentas: Salvar stays at hand", () => {
   });
 });
 
-describe("GitHub through the agentes.chat app (ADR 0156), as the web shows it", () => {
+describe("GitHub through the app's OAuth return (ADR 0156), as the web shows it", () => {
   const install = (login: string, over: Partial<GitHubAppInstallation> = {}): GitHubAppInstallation => ({
     id: `i-${login}`,
     installationId: login.length,

@@ -338,7 +338,7 @@ export const LEGACY_SYSTEM_RUNNER_HOME = "/var/lib/agentes-runner";
  */
 export const AGENT_STATE_DIR = ".dougbot";
 /**
- * The name both had before, which agentes.chat still uses: the runner moves an agent's into `AGENT_STATE_DIR`
+ * The name both had before: the runner moves an agent's into `AGENT_STATE_DIR`
  * (`adoptStateDir`) and the desktop app the home's, and a runner not yet updated keeps it, so it stays guarded.
  */
 export const LEGACY_STATE_DIR = ".agentes";
@@ -2269,7 +2269,7 @@ const ENCODED_RUN: ReadonlyArray<readonly RegExp[]> = [
 /**
  * The runner's own variables read (`$DOUGBOT_MCP_TOKEN`, `os.environ["DOUGBOT_RUNNER_HOME"]`, PowerShell's
  * `$env:DOUGBOT_MCP_TOKEN`, cmd's `%DOUGBOT_MCP_TOKEN%`), not their names in a search. Any case: Windows ignores it.
- * Under agentes.chat's `AGENTES_` too: a runner that has not updated yet still sets them so (doug-0210).
+ * Under the earlier `AGENTES_` names too: a runner that has not updated yet still sets them so (doug-0210).
  */
 const RUNNER_VARIABLE =
   /(\$\{?|\$env:|%|environ\s*\[\s*["']|environ\.get\(\s*["']|getenv\(\s*["']|getenvironmentvariable\(\s*["']|process\.env\.|process\.env\[\s*["']|ENV\[\s*["'])(DOUGBOT|AGENTES)_(RUNNER_HOME|MCP_TOKEN|MCP_SOCKET)\b/i;

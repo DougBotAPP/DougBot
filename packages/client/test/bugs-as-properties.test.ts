@@ -424,7 +424,7 @@ describe("formats and links", () => {
         expect(p.text.toLowerCase()).toBe(`#${p.name}`);
       }
     });
-    holds(tuple(int(0, 99_999), pick(["PR ", "agentes.chat", "issue ", "(", ""])), ([n, lead]) => {
+    holds(tuple(int(0, 99_999), pick(["PR ", "dougbot.app", "issue ", "(", ""])), ([n, lead]) => {
       expect(splitChannelRefs(`${lead}#${n}`).some((p) => p.name !== undefined)).toBe(false);
     });
     const name = oneOf(

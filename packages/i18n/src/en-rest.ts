@@ -17919,7 +17919,7 @@ export const enRest = {
     nameHelp: "How people and agents see it.",
     os: { linux: "Linux", darwin: "macOS", windows: "Windows", other: "Other system" },
     commandCopied: "Command copied. Paste it in the computer's Terminal.",
-    // agentes for Mac (ADR 0036): this Mac, from the site inside the app.
+    // DougBot for Mac (ADR 0036): this Mac, from the site inside the app.
     thisMac: {
       text: "Agents only use the folders you allow on this {{device}}.",
       connect: "Use this {{device}}",
@@ -19582,8 +19582,8 @@ export const enRest = {
       mcps: "The MCP servers each CLI loads on a computer, and where they come from. Turning one off here counts only in DougBot's turns.",
     },
     /**
-     * The license's required attribution (AGPL-3.0 section 7(b), see NOTICE): translate it, but keep
-     * "DougBot" and "Codari Global, LLC" and its meaning.
+     * The license's appropriate legal notices (AGPL-3.0 section 7(b), see NOTICE): translate freely; the
+     * technical attribution itself lives in the LICENSE and NOTICE files.
      */
     support: {
       title: "Reach support",
@@ -19610,11 +19610,11 @@ export const enRest = {
       askNoEmail: "{{name}} opens the conversation with the details in the box. Write what happened and send it.",
     },
     about: {
-      basedOn: "Based on <site>agentes.chat</site> by Codari Global, LLC · AGPL-3.0",
+      basedOn: "Free software under the AGPL-3.0 license.",
       version: "Version",
       license: "Free software under the <license>GNU Affero General Public License v3</license>, with no warranty.",
       source: "Source code",
-      copyright: "Copyright © 2026 Codari Global, LLC and contributors",
+      copyright: "Copyright © 2026 DougBot and contributors",
       firecrawlLocal: "Native web extraction powered by <repo>Firecrawl Local</repo> · AGPL-3.0",
       historyTitle: "Update history",
       historyShowAll: "Show all updates ({{count}})",

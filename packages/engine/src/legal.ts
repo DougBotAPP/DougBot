@@ -55,7 +55,7 @@ export interface LegalFacts {
   telemetryForced: boolean;
   /**
    * Days a company's request to the waiting list is kept (`COMPANY_REQUESTS_RETENTION_DAYS`); null: no such form
-   * here, and the Policy's section 12 is left out. The form is self-hosting's own (agentes.chat Cloud serves none),
+   * here, and the Policy's section 12 is left out. The form is self-hosting's own (DougBot Cloud serves none),
    * and a retention of 0 keeps every request forever, which is no retention to promise either.
    */
   companyRequestsRetentionDays: number | null;

@@ -1,8 +1,8 @@
 /**
  * `agentes-server`: DougBot with nothing else to install (native mode, ADR 0060 §2). One program
  * whose database is built in (PGlite: `DATABASE_URL=pglite:///<folder>`), keeping everything in one
- * folder, `--data` (`~/.dougbot` by default: DougBot's own, never `~/.agentes`, where agentes.chat keeps its server;
- * docs/adr/doug-0206-own-folders.md):
+ * folder, `--data` (`~/.dougbot` by default: DougBot's own, never `~/.agentes`, the folder an earlier
+ * version kept its server in; docs/adr/doug-0206-own-folders.md):
  *
  *   .env             the settings, mode 600; variables already in the environment win over it
  *   db/              the database
@@ -102,7 +102,7 @@ Usage:
 
 Exit codes: 0 stopped, 1 an error, 3 another agentes-server uses the folder, 4 the database needs
 an upgrade (db dump with the previous version, then db restore with this one), 5 the port is taken,
-6 another build (such as agentes.chat) migrated the database, so this one never opens it.`;
+6 another build (or another branch of this one) migrated the database, so this one never opens it.`;
 
 /** What a data folder holds. */
 export function nativeFiles(dir: string) {
@@ -483,9 +483,9 @@ async function passwordLink(dir: string, email: string): Promise<number> {
 /** The folder `--data` names when it isn't given: DougBot's own (docs/adr/doug-0206-own-folders.md). */
 export const DEFAULT_DATA = "~/.dougbot";
 
-/** The service's names: DougBot's own, so agentes.chat's terminal install (`agentes-server`, `chat.agentes.server`) is never replaced. */
+/** The service's names: DougBot's own, so a terminal install from an earlier version (`agentes-server`, `chat.agentes.server`) is never replaced. */
 export const SERVICE_NAMES = { unit: "dougbot-server", label: "app.dougbot.server" } as const;
-/** The names DougBot's service had before, which agentes.chat's still has: removed only when it runs this folder. */
+/** The names DougBot's service had before, which an install from an earlier version still has: removed only when it runs this folder. */
 export const LEGACY_SERVICE_NAMES = { unit: "agentes-server", label: "chat.agentes.server" } as const;
 
 /** The server as a background service of the person's own account (never root). */
@@ -504,7 +504,7 @@ export function serviceDefinition(dir: string, manager: "systemd" | "launchd"): 
 
 /**
  * This folder's service under the older names, when there is one: its file runs `--data <dir>` (`ownsFolder`).
- * agentes.chat's own service, which has those names too, runs its own folder and is never touched.
+ * An earlier version's own service, which has those names too, runs its own folder and is never touched.
  */
 function legacyServiceOf(dir: string): typeof LEGACY_SERVICE_NAMES | null {
   const file =

@@ -63,7 +63,7 @@ export interface LocalServerStatus {
   /** Where an erase moved its folder, until a new setup makes one again. */
   erased: string | null;
   /**
-   * Another build (agentes.chat, a fork) migrated the folder's database, so DougBot can't open it: the welcome window
+   * Another build (or another branch of this one) migrated the folder's database, so DougBot can't open it: the welcome window
    * asks whether DougBot starts with a new database or the other app keeps this one.
    */
   otherBuild: boolean;
@@ -328,7 +328,7 @@ export const filesFolder = (dir: string) => `${dir}${dir.includes("\\") ? "\\" :
 export const isHereServer = (status: LocalServerStatus, server: string | null) =>
   status.run && !!server && (server === status.url || server === status.publicUrl);
 
-/** Where a workspace's server runs: on this computer, on agentes.chat's Cloud, or elsewhere. */
+/** Where a workspace's server runs: on this computer, on DougBot's Cloud, or elsewhere. */
 export const serverPlace = (status: LocalServerStatus, server: string | null): "here" | "cloud" | "other" =>
   isHereServer(status, server) ? "here" : server === CLOUD_SERVER ? "cloud" : "other";
 

@@ -11,9 +11,9 @@ type Edition = Exclude<(typeof HELP_PAGES)[HelpSlug], "both">;
 const MAX_SECTIONS = 3;
 
 /**
- * Blocks and addresses specific to the upstream project (mirror of `apps/web/src/docs/doug-docs.ts`):
- * - `THEIRS`: npm setup package (`@dougbot/`) or upstream registry image that DougBot does not publish;
- * - `INSTALL`: upstream installer URL replaced by this brand's `/install`.
+ * Blocks and addresses of the product of origin (mirror of `apps/web/src/docs/doug-docs.ts`):
+ * - `THEIRS`: npm setup package (`@dougbot/`) or its registry image, which DougBot does not publish;
+ * - `INSTALL`: the origin installer URL, replaced by this brand's `/install`.
  */
 const THEIRS = /@dougbot\/|ghcr\.io\/agentes-chat\//;
 const INSTALL = /https:\/\/agentes\.chat\/install/g;

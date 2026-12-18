@@ -228,7 +228,7 @@ function Settings({
   const nav = settingsNav(visible, short, parts);
   // A section a link names that this person can't open: their first one, their account, saying why. Opening the
   // settings with no section named has nothing to explain. Billing where no billing service runs, or Sobre and Voz on
-  // agentes.chat Cloud, isn't about their role. With no section named: Geral for who opens it, in simple mode the first
+  // DougBot Cloud, isn't about their role. With no section named: Geral for who opens it, in simple mode the first
   // entry, so the settings don't open inside Advanced.
   const wanted = section ?? (personal ? "general" : "start");
   // Desenvolvedor with Modo Dev off isn't about the role either: it opens Geral, where the switch is.

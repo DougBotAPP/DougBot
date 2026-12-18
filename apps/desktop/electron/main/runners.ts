@@ -38,7 +38,7 @@ const BACKGROUND_SERVICE_FILE = "background-service.json";
  */
 export const DESKTOP_LAUNCHD_PREFIX = "app.dougbot.runner.desktop.";
 /**
- * The prefix before DougBot's names, which the agentes.chat app writes too: an agent under it is the app's own only
+ * The prefix before DougBot's names, which the earlier app writes too: an agent under it is the app's own only
  * when it runs one of the app's homes (`ownLegacyAgent`), and only then is it taken off; any other is the other app's.
  */
 export const LEGACY_DESKTOP_LAUNCHD_PREFIX = "chat.agentes.runner.desktop.";
@@ -304,7 +304,7 @@ export class Runners {
   }
 
   /**
-   * DougBot's homes out of the folder it shared with the agentes.chat app (`runner-move.ts`); those whose runner another
+   * DougBot's homes out of the folder it shared with the earlier app (`runner-move.ts`); those whose runner another
    * process runs now are tried again in a while. Once they moved, background LaunchAgents point at their new folder.
    */
   moveOwnHomes(): { moved: number; waiting: number } {
@@ -721,7 +721,7 @@ function syncBackgroundPlists(): Array<[string, string]> {
     if (!name.startsWith(DESKTOP_LAUNCHD_PREFIX) || !name.endsWith(".plist")) continue;
     if (!written.some(([, path]) => path === join(agentsDir, name))) rmSync(join(agentsDir, name), { force: true });
   }
-  // The app's own under the earlier prefix give way to the ones just written, so no home runs twice; the agentes.chat
+  // The app's own under the earlier prefix give way to the ones just written, so no home runs twice; the earlier
   // app's stay as they are.
   for (const [label, file] of ownLegacyAgents(agentsDir)) {
     spawnSync("launchctl", ["bootout", `gui/${uid()}/${label}`], { stdio: "ignore" });
@@ -758,7 +758,7 @@ function plannedMoves(): string[] {
 
 /**
  * Whether a LaunchAgent under the earlier prefix is the app's own: it runs one of the app's homes, in its own folder
- * (`orgsRoot`), or one of the shared folder's the move planned as the app's or already moved. The agentes.chat app writes the same
+ * (`orgsRoot`), or one of the shared folder's the move planned as the app's or already moved. The earlier app writes the same
  * prefix for its homes, which are never these.
  */
 export function ownLegacyAgent(plist: string): boolean {
@@ -816,7 +816,7 @@ async function unloadBackgroundLaunchAgents(): Promise<string[]> {
       unloaded.push(label.slice(DESKTOP_LAUNCHD_PREFIX.length));
     }
   }
-  // Under the earlier prefix only the app's own: the agentes.chat app's keep running.
+  // Under the earlier prefix only the app's own: the earlier app's keep running.
   for (const [label] of ownLegacyAgents()) {
     tasks.push(execFileAsync("launchctl", ["bootout", `gui/${uid()}/${label}`]).catch(() => {}));
     unloaded.push(label.slice(LEGACY_DESKTOP_LAUNCHD_PREFIX.length));

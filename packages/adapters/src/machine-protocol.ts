@@ -354,7 +354,7 @@ export interface BrowserTraffic {
  * From this protocol on (ADR 0076): `desktop.text`, the text on an agent's
  * screen, read on the computer (tesseract, as the agent's own user) from a
  * capture like `desktop.capture`'s, for screening a person in control on
- * agentes.chat Cloud. The image never leaves the computer. A screen whose
+ * DougBot Cloud. The image never leaves the computer. A screen whose
  * capture didn't change since the last read answers `same`. Served where
  * desktop use is (`desktop_unavailable` without tesseract). The server never
  * sends it to an older runner.
@@ -2598,7 +2598,7 @@ export interface MissionWorktreeEnsured {
 export interface GitSyncRequest {
   /** Our proxy for the org's GitHub connection (`…/api/git/{orgId}/{connectionId}/`) and this agent's credential there. */
   proxy: { base: string; token: string };
-  /** The commit author set in each checkout ("Theo (agentes)", "theo@agents.agentes.chat"). */
+  /** The commit author set in each checkout ("Theo (dougbot)", "theo@agents.dougbot.app"). */
   author: { name: string; email: string };
   /**
    * `clone: false`: update it only when it is already there. `dir` is relative to the agent's folder. `github`

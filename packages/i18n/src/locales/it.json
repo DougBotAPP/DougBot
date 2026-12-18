@@ -4769,11 +4769,11 @@
       "askNoEmail": "{{name}} apre la conversazione con i dettagli già nel campo. Scrivi cosa è successo e invialo."
     },
     "about": {
-      "basedOn": "Basato su <site>agentes.chat</site> di Codari Global, LLC · AGPL-3.0",
+      "basedOn": "Software libero sotto la licenza AGPL-3.0.",
       "version": "Versione",
       "license": "Software libero sotto la <license>GNU Affero General Public License v3</license>, senza garanzia.",
       "source": "Codice sorgente",
-      "copyright": "Copyright © 2026 Codari Global, LLC e collaboratori",
+      "copyright": "Copyright © 2026 DougBot e collaboratori",
       "firecrawlLocal": "Estrazione web nativa con <repo>Firecrawl Local</repo> · AGPL-3.0",
       "historyTitle": "Cronologia aggiornamenti",
       "historyShowAll": "Mostra tutti gli aggiornamenti ({{count}})",
@@ -5631,7 +5631,7 @@
         "serverOffChip": "Disattivato sul server",
         "unknownChip": "Non segnalato",
         "ready": "Pronto su {{name}}. Gli agenti con permessi Schermo ed Esegui codice possono leggere e usare le app native qui (non i browser web).",
-        "serverOff": "Supportato da {{name}}, ma disattivato su questo server. Chiedi all’amministratore del server di attivare `PERSON_APPS_ENABLED=true` e riavviare il server.",
+        "serverOff": "Supportato da {{name}}, ma disattivato su questo server. Chiedi a chi gestisce DougBot di attivare `PERSON_APPS_ENABLED=true` e riavviare il server.",
         "unavailable": "Il controllo delle app locali non è disponibile su questo computer.",
         "unknown": "Aggiorna o riconnetti l’app DougBot su {{name}} per segnalare il supporto alle app locali."
       },
@@ -7852,7 +7852,7 @@
       "companyLead": "Doug legge questo prima di creare il team.",
       "shortcut": "Indirizzo pubblico breve (facoltativo)",
       "reserve": "Prenota",
-      "shortcutHint": "Un nome permanente per questo server. L’indirizzo attuale rimane valido.",
+      "shortcutHint": "Un nome permanente per DougBot. L’indirizzo attuale rimane valido.",
       "taken": "Nome già in uso. Scegline un altro.",
       "unavailable": "Conferma non riuscita. Riprova o continua senza indirizzo breve.",
       "name": "Nome dell'azienda",

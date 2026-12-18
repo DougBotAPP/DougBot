@@ -192,7 +192,7 @@ describe("heads at their worst", () => {
     const merge = state.approvals.find((a) => a.id === "ap-merge");
     if (!merge) throw new Error("no approval");
     Object.assign(merge, {
-      params: { ...merge.params, repo: "agentes-chat/integracao-de-pagamentos-recorrentes-com-checkout", number: 4821 },
+      params: { ...merge.params, repo: "DougBotAPP/integracao-de-pagamentos-recorrentes-com-checkout", number: 4821 },
     });
     await renderApp(`/org/${ORG_ID}/approvals?open=ap-merge`, { api: createFakeApi(state) });
     await settle(8);

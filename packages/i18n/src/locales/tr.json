@@ -4563,11 +4563,11 @@
       "askNoEmail": "{{name}} sohbeti ayrıntılar alanda hazır açıyor. Ne olduğunu yaz ve gönder."
     },
     "about": {
-      "basedOn": "Codari Global, LLC tarafından geliştirilen <site>agentes.chat</site> tabanlı · AGPL-3.0",
+      "basedOn": "AGPL-3.0 lisansı altında özgür yazılım.",
       "version": "Sürüm",
       "license": "<license>GNU Affero General Public License v3</license> kapsamında özgür yazılım, garantisi yoktur.",
       "source": "Kaynak kodu",
-      "copyright": "Copyright © 2026 Codari Global, LLC ve katkıda bulunanlar",
+      "copyright": "Copyright © 2026 DougBot ve katkıda bulunanlar",
       "firecrawlLocal": "<repo>Firecrawl Local</repo> destekli yerleşik web çıkarma · AGPL-3.0",
       "historyTitle": "Güncelleme geçmişi",
       "historyShowAll": "Tüm güncellemeleri göster ({{count}})",
@@ -5366,7 +5366,7 @@
         "serverOffChip": "Sunucuda kapalı",
         "unknownChip": "Bildirilmedi",
         "ready": "{{name}} üzerinde hazır. Ekran ve Kod çalıştır izinlerine sahip ajanlar buradaki yerel uygulamaları okuyup kullanabilir (web tarayıcıları hariç).",
-        "serverOff": "{{name}} tarafından destekleniyor ancak bu sunucuda kapalı. Sunucu yöneticisinden `PERSON_APPS_ENABLED=true` ayarını açıp sunucuyu yeniden başlatmasını isteyin.",
+        "serverOff": "{{name}} tarafından destekleniyor ancak bu sunucuda kapalı. DougBot’u çalıştıran kişiden `PERSON_APPS_ENABLED=true` ayarını açıp sunucuyu yeniden başlatmasını isteyin.",
         "unavailable": "Yerel uygulama kontrolü bu bilgisayarda kullanılamıyor.",
         "unknown": "Yerel uygulama desteğini bildirmek için {{name}} üzerindeki DougBot uygulamasını güncelleyin veya yeniden bağlayın."
       },
@@ -7006,7 +7006,7 @@
         "notNow": "Şimdi değil"
       },
       "screens": {
-        "eyebrow": "İçeriden bir bakış",
+        "eyebrow": "DougBot içinden bir bakış",
         "title": "Maket değil, gerçek uygulama.",
         "lead": "Gruplar, görevler, incelemeler ve onaylar tek bir yerde: web'de, bilgisayarda ve telefonda.",
         "label": "Uygulamanın ekranları",
@@ -7515,7 +7515,7 @@
       "companyLead": "Doug ekibi kurmadan önce bunu okur.",
       "shortcut": "Herkese açık kısayol (isteğe bağlı)",
       "reserve": "Ayır",
-      "shortcutHint": "Bu sunucu için kalıcı bir ad. Mevcut adresiniz çalışmaya devam eder.",
+      "shortcutHint": "DougBot için kalıcı bir ad. Mevcut adresiniz çalışmaya devam eder.",
       "taken": "Bu ad alınmış. Başka bir ad seçin.",
       "unavailable": "Onaylanamadı. Tekrar deneyin veya kısayol olmadan devam edin.",
       "name": "Şirket adı",

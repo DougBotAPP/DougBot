@@ -143,8 +143,8 @@ export function createFakeDevices(
         code,
         expiresAt: new Date(now().getTime() + 10 * 60_000).toISOString(),
         commands: {
-          unix: `curl -fsSL https://app.agentes.chat/i/${code} | sh`,
-          windows: `irm https://app.agentes.chat/i/${code}/ps | iex`,
+          unix: `curl -fsSL https://app.dougbot.app/i/${code} | sh`,
+          windows: `irm https://app.dougbot.app/i/${code}/ps | iex`,
         },
       };
       return made;

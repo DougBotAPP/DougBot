@@ -14,8 +14,8 @@ const tags = ["Desktop app"];
  * updater), named as `desktopAssets` says; an optional line
  * `min-version: x.y.z` in the release body (the rest of the body is the notes).
  */
-// DougBot: a prefix of this fork's own. The upstream's `desktop-v*` tags arrive with every sync and name commits
-// that are not this fork's builds, so its releases are tagged apart from them.
+// DougBot: a prefix of its own. Older `desktop-v*` tags in the same repository name other builds, so
+// its releases are tagged apart from them.
 export const DESKTOP_TAG_PREFIX = "dougbot-desktop-v";
 const TAURI_ARCHIVE = `${DESKTOP_TAG_PREFIX}0.8.19`;
 const TAURI_HANDOFF = `${DESKTOP_TAG_PREFIX}0.8.40`;

@@ -131,7 +131,7 @@ function effectivePort(url: URL): string {
   return url.protocol === "https:" ? "443" : url.protocol === "http:" ? "80" : "";
 }
 
-/** The schemes the system may open for the window: the web, mail, and this app's own links (deep-link.ts checks those again when they come back; one on agentes.chat's older scheme goes as this app's, `withOwnScheme`, doug-0207). Anything else a page or a link someone wrote must never be able to launch (file:, smb:, an app's own links…). */
+/** The schemes the system may open for the window: the web, mail, and this app's own links (deep-link.ts checks those again when they come back; one on the scheme of an earlier version goes as this app's, `withOwnScheme`, doug-0207). Anything else a page or a link someone wrote must never be able to launch (file:, smb:, an app's own links…). */
 export function outsideOrDrop(url: URL): "outside" | "drop" {
   switch (url.protocol) {
     case "http:":

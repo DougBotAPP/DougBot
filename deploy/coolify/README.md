@@ -142,7 +142,7 @@ resets and budget alerts; without them those emails go to the container log inst
 for this instance's source, AGPL-3.0 §13 — set it if you run a modified version), `S3_*` (files
 in a bucket instead of the volume), `LOG_LEVEL`.
 
-Two defaults send data to the project that makes DougBot, the upstream DougBot builds on:
+Two defaults send data to the project that makes DougBot:
 
 - `TELEMETRY=on` posts one anonymous usage report a day to `https://painel.dougbot.app/v1/report`
   (counts, sizes, tokens used; never messages, files, names or sites).
@@ -173,8 +173,8 @@ takes effect without any step here. Two things it cannot do for you:
 - **A Postgres major-version bump** (pg18 to pg19) does not start on the existing data volume.
   Dump the database, deploy, restore into the empty volume — §9.
 
-Point the application at the upstream repository once this file is merged there; until then it is
-the fork's branch.
+Point the application at `DougBotAPP/dougbot` once this file is merged to `main`; until then it
+tracks the working branch.
 
 ## 9. Backup and restore
 

@@ -28,9 +28,9 @@ import { spawn } from "./spawn";
  *
  * - Only `APPS_COMMANDS`, only the flags in `FLAGS`: never `--headed` (real input), coordinates, `--force`, a window
  *   by id, `--activate`, sessions, the clipboard.
- * - DougBot (and agentes.chat) is never read or acted on (an agent must never click its own approval): an app named so
- *   is refused, and so is the person's web browser, where DougBot runs signed in as them (agents browse in their own
- *   browser). A snapshot of either is dropped, and so is one whose window shows DougBot or agentes.chat.
+ * - DougBot (and the app of an earlier version) is never read or acted on (an agent must never click its own approval):
+ *   an app named so is refused, and so is the person's web browser, where DougBot runs signed in as them (agents browse
+ *   in their own browser). A snapshot of either is dropped, and so is one whose window shows DougBot or the earlier app.
  * - A ref acts only when this agent's own snapshot of an allowed app gave it.
  * - Text to type goes on the CLI's stdin, never in its arguments. Nothing it prints is logged.
  * - Each agent has a state root of its own (its snapshots), under the runner's home.
@@ -94,7 +94,7 @@ const TAKES_TEXT: ReadonlySet<AppsCommand> = new Set(["type", "set-value"]);
 /** Commands that only read: they don't mark the agent as using the app. */
 const READS: ReadonlySet<AppsCommand> = new Set(["list-apps", "list-windows", "snapshot", "find", "get", "is"]);
 
-/** DougBot itself (and agentes.chat), by display name, bundle id (`app.dougbot.desktop`) or executable. */
+/** DougBot itself (and the app of an earlier version), by display name, bundle id (`app.dougbot.desktop`) or executable. */
 const OURS = /dougbot|agentes/i;
 /**
  * The person's web browsers, by the names `list-apps` and `launch` take (macOS, Windows, Linux) and bundle ids. Our web

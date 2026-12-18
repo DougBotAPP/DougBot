@@ -42,9 +42,9 @@ Var BridgeExe
   ClearErrors
 !macroend
 
-; agentes.chat's scheme (`agenteschat://`) is that app's own (docs/adr/doug-0207-dougbot-link-scheme.md): DougBot no
-; longer writes it, and takes away a key an earlier DougBot left, one that opens `EXE`. A key that opens anything else,
-; agentes.chat's own app above all, stays as it is.
+; The scheme of an earlier version (`agenteschat://`) belongs to that app (docs/adr/doug-0207-dougbot-link-scheme.md):
+; DougBot no longer writes it, and takes away a key an earlier DougBot left, one that opens `EXE`. A key that opens
+; anything else, that app's own above all, stays as it is.
 !macro dougbotLegacySchemeOff EXE
   Push $R0
   ReadRegStr $R0 HKCU "Software\Classes\agenteschat\shell\open\command" ""
@@ -97,7 +97,7 @@ Function RemoveTauriInstall
   ${IfNot} ${FileExists} "$R1\uninstall.exe"
     Goto done
   ${EndIf}
-  ; The Tauri app wrote agentes.chat's scheme for its own exe: given back, as only DougBot's key goes.
+  ; The Tauri app wrote the scheme of an earlier version for its own exe: given back, as only DougBot's key goes.
   !insertmacro dougbotLegacySchemeOff "$R1\$R2"
   ; Whatever of it still runs (the app, its runner, its browser) stops first.
   nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | ? {$$_.Path -and $$_.Path.StartsWith('$R1', 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force }"`
@@ -150,7 +150,7 @@ FunctionEnd
   ; An update uninstalls the older copy first and writes the keys again right after: left as they are.
   ${IfNot} ${isUpdated}
     !insertmacro dougbotSchemeOff "dougbot"
-    ; An earlier version's key for agentes.chat's scheme, only while it still opens this copy (doug-0207).
+    ; An earlier version's key for that version's scheme, only while it still opens this copy (doug-0207).
     !insertmacro dougbotSchemeOff "agenteschat"
   ${EndIf}
 !macroend
@@ -158,7 +158,7 @@ FunctionEnd
 !macro customInstall
   StrCpy $BridgeExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
   !insertmacro dougbotSchemeOn "dougbot"
-  ; What an earlier version of this app wrote for agentes.chat's scheme goes (doug-0207).
+  ; What an earlier version of this app wrote for that version's scheme goes (doug-0207).
   !insertmacro dougbotLegacySchemeOff "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
   ${If} $BridgeUpdate == "1"
     SetAutoClose true

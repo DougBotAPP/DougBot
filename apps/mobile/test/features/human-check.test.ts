@@ -25,14 +25,14 @@ import {
 import { signUpLinkTarget } from "../../src/features/auth/links";
 import { translator } from "./fixtures";
 
-const SERVER = "https://app.agentes.chat";
+const SERVER = "https://app.dougbot.app";
 const PAGE = `${SERVER}/human-check.html?k=a&a=sign-in`;
 const FRAME =
   "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/if/ov2/av0/rcv/x1y2z/0x4AAAAAAA/light/fbE/new/normal/auto/";
 const LOOK_ALIKES = [
   "https://challenges.cloudflare.com.evil.example/x",
-  "https://app.agentes.chat.evil.example/human-check.html",
-  "https://app.agentes.chat@evil.example/",
+  "https://app.dougbot.app.evil.example/human-check.html",
+  "https://app.dougbot.app@evil.example/",
 ];
 
 /**
@@ -53,7 +53,7 @@ describe("the check's WebView", () => {
     expect(whitelist).toEqual([
       "about:blank",
       "about:srcdoc",
-      "https://app.agentes.chat",
+      "https://app.dougbot.app",
       "https://challenges.cloudflare.com",
     ]);
     for (const url of [FRAME, PAGE, "about:srcdoc", "about:blank"]) {
@@ -77,13 +77,13 @@ describe("the check's WebView", () => {
   });
 
   test("opens the server's own page with the widget's site key, action, theme and language", () => {
-    const url = humanCheckUrl("https://app.agentes.chat", {
+    const url = humanCheckUrl("https://app.dougbot.app", {
       siteKey: "1x00000000000000000000AA",
       action: "ask-code",
       theme: "dark",
       language: "pt-BR",
     });
-    expect(url).toBe("https://app.agentes.chat/human-check.html?k=1x00000000000000000000AA&a=ask-code&t=dark&l=pt-BR");
+    expect(url).toBe("https://app.dougbot.app/human-check.html?k=1x00000000000000000000AA&a=ask-code&t=dark&l=pt-BR");
   });
 
   test("reads the server page's messages, and nothing else", () => {
@@ -192,7 +192,7 @@ describe("refusals in the phone's words", () => {
     expect(refusalText(en, { status: 429 })).toBe(en("auth.tooManyTries"));
     expect(refusalText(en, new ApiError(429, "join.code_limit", "x"))).toBe(en("errors.code.limit"));
     expect(refusalText(en, { status: 403, code: "ACCOUNT_BLOCKED" })).toBe(en("auth.accountBlocked"));
-    // On agentes.chat Cloud: the block's kind and how to contest it, never its reason.
+    // On DougBot Cloud: the block's kind and how to contest it, never its reason.
     expect(refusalText(en, { status: 403, code: "ACCOUNT_BLOCKED", kind: "abuse", cloud: true })).toBe(
       "This account is blocked. Our checks linked it to an account closed for abuse (Terms, section 5). To contest it, write to legal@dougbot.app.",
     );
@@ -215,7 +215,7 @@ describe("refusals in the phone's words", () => {
     expect(lookUpFailureText(en, new TypeError("Network request failed"))).toBe(en("mobile.auth.errors.network"));
   });
 
-  test("a social sign-in refused: a blocked account's line, with its kind on agentes.chat Cloud, else it failed", async () => {
+  test("a social sign-in refused: a blocked account's line, with its kind on DougBot Cloud, else it failed", async () => {
     const en = await translator("en");
     // Apple's native sign-in gets the server's answer itself.
     const blocked = "ACCOUNT_BLOCKED";

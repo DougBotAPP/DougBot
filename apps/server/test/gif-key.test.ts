@@ -78,8 +78,8 @@ test("only the installation's first account reaches it: signed out 401, anyone e
   expect(await res.json()).toEqual({ source: null, hint: null, state: "off" });
 });
 
-test("on agentes.chat itself nobody has it", async () => {
-  const origin = "https://app.agentes.chat";
+test("on DougBot Cloud itself nobody has it", async () => {
+  const origin = "https://app.dougbot.app";
   t = await createTestServer({ env: { ALLOW_SIGNUP: "true", PUBLIC_URL: origin } });
   const first = browser(t);
   const signedUp = await first("/api/auth/sign-up/email", {

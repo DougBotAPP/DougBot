@@ -186,7 +186,7 @@ describe("Adicionar conector: one catalog", () => {
     expect(within(empty() as HTMLElement).getByRole("button", { name: "Conectar pelo endereço" })).toBeTruthy();
   });
 
-  test("a vendor that hasn't approved agentes.chat yet: greyed, a lock and 'Em breve', last, and its tile opens nothing", async () => {
+  test("a vendor that hasn't approved DougBot yet: greyed, a lock and 'Em breve', last, and its tile opens nothing", async () => {
     const state = seedState({ connections: [] });
     const { dialog } = await open(state, withSoonAsana(state));
     const tile = within(dialog).getByRole("button", { name: "Asana, em breve" }) as HTMLButtonElement;

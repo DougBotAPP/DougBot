@@ -47,7 +47,7 @@ workspace. Members who can't act see nothing.
   short while the notice can name a version whose image isn't pushed yet, and a pull then brings nothing new.
 - Servers built before this change can't show the notice: their people learn of it when they next update by hand.
   Servers from here on will.
-- A fork that publishes its own server turns the check off (`SERVER_UPDATE_CHECK=off`), or answers
+- Someone running a modified version that serves its own site turns the check off (`SERVER_UPDATE_CHECK=off`), or answers
   `/api/server/latest` from a site of its own and points `SERVER_UPDATE_URL` at it.
 - The desktop app's Preferences don't show the server's state: they read only the public `GET /api/instance`, and the
   notice is not public. The window's own banner says it.

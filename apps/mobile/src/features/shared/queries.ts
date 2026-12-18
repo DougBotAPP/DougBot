@@ -46,7 +46,7 @@ const THREAD_LIST = { tab: "all", mine: true, limit: 50 } as const;
 
 /**
  * The agents my lists leave out, and whether the directory that names them is still loading: the ones I can't talk to
- * (`hiddenAgentIds`) and the ones I hid from my AGENTES on the web (this fork's sidebar view, `hiddenAgents`). Search
+ * (`hiddenAgentIds`) and the ones I hid from my agents on the web (this app's sidebar view, `hiddenAgents`). Search
  * still finds both (it never reads this), as the web's Ctrl+K does.
  */
 export function useHiddenAgents() {

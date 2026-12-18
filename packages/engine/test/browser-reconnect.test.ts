@@ -31,7 +31,7 @@ afterEach(async () => {
 type Request = Extract<ServerFrame, { type: "request" }>;
 
 /** What the fake runner's browser shows after any command. */
-const PAGE = { snapshot: '- heading "agentes.chat" [ref=e1]', origin: "https://app.agentes.chat/" };
+const PAGE = { snapshot: '- heading "dougbot.app" [ref=e1]', origin: "https://app.dougbot.app/" };
 
 /**
  * A runner over an in-memory socket that answers the live view's ops. `dead`: its socket's close never
@@ -487,7 +487,7 @@ async function toolSetup() {
     const r = await (f.tools as NonNullable<Fixture["tools"]>).invoke(ctx, {
       toolUseId: `tu_${crypto.randomUUID()}`,
       name: "browser_do",
-      input: { steps: [{ do: "open", url: "https://app.agentes.chat/" }] },
+      input: { steps: [{ do: "open", url: "https://app.dougbot.app/" }] },
     });
     if (r.type !== "result") throw new Error("expected a result");
     return r.output;
@@ -510,7 +510,7 @@ test("a computer whose runner is dialing again: the browser waits for it and ope
   expect(offline).toEqual(["browser.batch"]);
   expect(out.content).not.toContain("isn't answering");
   expect(out.isError).toBeFalsy();
-  expect(out.content).toContain("agentes.chat");
+  expect(out.content).toContain("dougbot.app");
   expect(fresh.batches()).toHaveLength(1);
 
   await hub.close(fresh.conn);

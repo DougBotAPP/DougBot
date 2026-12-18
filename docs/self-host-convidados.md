@@ -119,7 +119,7 @@ As suas configurações ficam no `.env` e não se perdem.
 
 ## 5. Mandar uma correção
 
-Achou um problema ou quer melhorar algo? Faça um fork, mude, assine os commits com `git commit -s` e abra um PR para
+Achou um problema ou quer melhorar algo? Peça acesso ao repositório, crie um branch, mude, assine os commits com `git commit -s` e abra um PR para
 `DougBotAPP/dougbot`. O passo a passo está em [.github/CONTRIBUTING.md](../.github/CONTRIBUTING.md). Quando o PR entra,
 a mudança chega no dougbot.app e em todo servidor que atualizar.
 

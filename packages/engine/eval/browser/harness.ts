@@ -18,6 +18,8 @@ const OUT = path.join(import.meta.dir, "..", "out");
 export function agentBrowserBin(): string {
   const candidates = [
     process.env.AGENT_BROWSER_BIN,
+    "/Applications/DougBot.app/Contents/MacOS/agent-browser",
+    // An install from before the rename keeps the app under its earlier name.
     "/Applications/agentes.chat.app/Contents/MacOS/agent-browser",
     path.join(os.homedir(), ".agentes-runner", "bin", "agent-browser"),
   ].filter((p): p is string => Boolean(p));

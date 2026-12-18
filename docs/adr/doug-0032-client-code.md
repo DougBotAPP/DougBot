@@ -102,7 +102,7 @@ configuration. Nothing in `clients/` is ever the only place a behavior lives: a 
 ADR, a bug in the mechanism.
 
 That is also why the mechanism is only the module API and a small, checked `config.json`: a folder cannot smuggle a
-fork of the product past review, because there is nothing in it that other clients' builds don't also run.
+divergent copy of the product past review, because there is nothing in it that other clients' builds don't also run.
 
 ### 5. The example is tested
 

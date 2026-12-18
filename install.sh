@@ -260,8 +260,8 @@ main() {
     if [ ! -f "$DIR/.env" ] && dougbot_folder "$OLD_DIR"; then
       DIR=$OLD_DIR
     elif [ -f "$OLD_DIR/.env" ] && ! dougbot_folder "$OLD_DIR"; then
-      t_step "$(pick "$OLD_DIR is an install of agentes.chat, the original project: it stays as it is, and DougBot goes in $DIR" \
-        "$OLD_DIR é uma instalação do agentes.chat, o projeto original: ela fica como está, e o DougBot vai para $DIR")"
+      t_step "$(pick "$OLD_DIR is an install under the earlier name: it stays as it is, and DougBot goes in $DIR" \
+        "$OLD_DIR é uma instalação com o nome anterior: ela fica como está, e o DougBot vai para $DIR")"
     fi
   fi
   case $DIR in /*) ;; *) DIR=$PWD/$DIR ;; esac
@@ -913,9 +913,10 @@ NAMES
   exit "$status"
 }
 
-# Whether $1 is a DougBot install from before the rename, which keeps its folder: one the original project (agentes.chat)
-# made names that project's image in its compose file, and DougBot never opens its database (the two migration histories
+# Whether $1 is a DougBot install from before the rename, which keeps its folder: one made under the earlier
+# name names that earlier image in its compose file, and DougBot never opens its database (the two migration histories
 # split in 2026-11), so it is left as it is (docs/adr/doug-0044-dougbot-official-repo.md, addendum of 2026-12-08).
+# The grep below is detection of that older image name — keep the pattern as is, it is functional.
 dougbot_folder() {
   [ -f "$1/.env" ] || return 1
   for compose in compose.yaml compose.yml docker-compose.yml docker-compose.yaml; do

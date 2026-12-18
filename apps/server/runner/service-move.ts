@@ -67,7 +67,8 @@ const folders = (dir: string) => {
 
 /**
  * Whether `home/orgs` is this runner's own: the organizations' homes of the server's own computer (`host.ts`,
- * `managedBy: "host"`), which move with it. Anything else there is desktop apps' homes (the agentes.chat app's, and
+ * `managedBy: "host"`), which move with it. Anything else there is desktop apps' homes (the app of an earlier
+ * version's, and
  * DougBot's from before it moved them, `apps/desktop/electron/main/runner-move.ts`), each with a runner of its own,
  * which stay where they are.
  */

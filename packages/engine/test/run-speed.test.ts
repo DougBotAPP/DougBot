@@ -242,7 +242,7 @@ async function measured(fx: Fixture, body: string) {
   await drainOutbox(fx.db, fx.handlers);
   const ms = Math.round(performance.now() - started);
   const [run] = await fx.db.select().from(schema.agentRuns);
-  // This fork keeps a run's profiles in its transcript (`transcript.profiles`), not in a column of their own.
+  // DougBot keeps a run's profiles in its transcript (`transcript.profiles`), not in a column of its own.
   const profiles = (run?.transcript?.profiles ?? []) as { stages: { stage: string; ms: number }[] }[];
   const stages = profiles.flatMap((p) => p.stages).map((s) => `${s.stage} ${Math.round(s.ms)}ms`);
   const report = {

@@ -66,7 +66,7 @@ export const SETTINGS_SECTIONS: {
   { id: "general", icon: "settings", allowed: (o) => can(o, "configure") },
   // GIFs and stickers in chat (ADR 0091): who configures the workspace.
   { id: "media", icon: "sticker", allowed: (o) => can(o, "configure") },
-  // Voice messages (ADR 0100): who configures the workspace, on a self-hosted server only. agentes.chat Cloud runs its
+  // Voice messages (ADR 0100): who configures the workspace, on a self-hosted server only. DougBot Cloud runs its
   // own speech engine, so the section has nothing to offer there (product decision).
   // Live voice with GPT-Live (ADR doug-0006) is the workspace's own key, on any server, so the section shows everywhere.
   { id: "voice", icon: "mic", allowed: (o) => can(o, "configure") },
@@ -114,7 +114,7 @@ export const SETTINGS_SECTIONS: {
     allowed: (_o, server) => !!server && !server.cloud && server.companyRequests === true,
   },
   // AGPL-3.0's legal notices and the license's required attribution: for everyone on a self-hosted server, never
-  // hidden there; none on agentes.chat Cloud (`showsAbout`).
+  // hidden there; none on DougBot Cloud (`showsAbout`).
   { id: "about", icon: "info", allowed: (_o, server) => showsAbout(server) },
 ];
 

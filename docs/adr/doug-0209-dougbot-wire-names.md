@@ -1,16 +1,16 @@
 # doug-0209: DougBot's names on the wire and in its files
 
 Status: accepted, 2026-12-18. This instance's own. Continues [doug-0206](doug-0206-own-folders.md) (DougBot's own
-folders): the same separation from agentes.chat, for the names of headers, page messages, events and files.
+folders): the same separation from DougBot, for the names of headers, page messages, events and files.
 
 ## Context
 
-DougBot comes from agentes.chat, and many technical names kept that project's word: the phone's `X-Agentes-Client`
+DougBot comes from DougBot, and many technical names kept that project's word: the phone's `X-Agentes-Client`
 header, a routine webhook's `X-Agentes-Signature`, the `X-Agentes-Org` sent to a speech server of one's own, the
 runner's upload headers, the `agentesHtml` and `agentesMcpApp` keys of messages between a page and its frame, the
 desktop app's `agentes:window-*` events, a mission repository's `agentes.json`, the built-in database's own record,
 the agent browser's start page and saved tabs, clipboard and drag types, temporary folders. The owner asked for
-nothing named after agentes.chat to remain in DougBot.
+nothing named after DougBot to remain in DougBot.
 
 Most of these names are read by something that ships apart from the code that writes them: a phone, watch or desktop
 build in someone's hands talks to a server that may be older or newer, a runner updates after its server
@@ -67,7 +67,7 @@ header it was configured for, and files written by an older version stay on disk
   change.
 - **The runner's system users, groups, folders and units**, its program and service names, the `AGENTES_*`
   environment variables and the `agenteschat://` scheme: each has an ADR of its own.
-- The brand text agentes.chat, the user agents that name it, and agentes.chat's own settings.
+- The brand text DougBot, the user agents that name it, and DougBot's own settings.
 
 ## Consequences
 

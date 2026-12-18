@@ -141,10 +141,11 @@ jobs:
             prev=$(git describe --tags --abbrev=0 --match "$match" 2>/dev/null || true)
             git log -n 40 --no-merges --format='- %s' ${prev:+"$prev"..HEAD}
           }
-          # DougBot: `current` publishes the version main already carries (the upstream's bumps arrive with every
-          # sync), so this fork never edits the version lines the upstream changes: only a tag goes up, with this
-          # job's own token, and no deploy key is needed. The tag is `dougbot-desktop-v<version>`: the upstream's
-          # `desktop-v*` tags come with the sync and name other commits (apps/server/src/routes/desktop.ts reads ours).
+          # DougBot: `current` publishes the version main already carries (the version bumps arrive with every
+          # sync of the origin project), so this repository never edits the version lines a sync touches: only a tag
+          # goes up, with this job's own token, and no deploy key is needed. The tag is `dougbot-desktop-v<version>`:
+          # the origin's `desktop-v*` tags come with the sync and name other commits
+          # (apps/server/src/routes/desktop.ts reads ours).
           # DougBot: `auto` is what deploy/desktop/auto-release.sh starts once production runs new code, so the app's
           # built-in server never lags behind the site. It needs no version commit on main: when main's version is
           # already released, the next patch goes in a commit of its own on top of main, reachable only from its tag
@@ -285,7 +286,7 @@ jobs:
           echo "tag=${RELEASE_TAG:-}" >> "$GITHUB_OUTPUT"
           echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  # "Run agentes.chat on this computer" (ADR 0066): the server's server/ and web/ folders, from this commit, built
+  # "Run DougBot on this computer" (ADR 0066): the server's server/ and web/ folders, from this commit, built
   # once on Linux (the same files on every system; on Windows the build's own paths would lose the bundled
   # packages' licenses) and shipped among each app's resources (electron-builder.yml), signed with the app.
   server:

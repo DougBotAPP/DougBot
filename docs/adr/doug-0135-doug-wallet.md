@@ -891,7 +891,7 @@ changes on a `direct` server: each router's slot is filled only there (`walletRe
    `WalletServiceId` changes. On the installation, `createRelayedGifs` (`packages/adapters/src/gifs.ts`) is
    `createKeyedGifs`'s `fallback`: `GIPHY_API_KEY` or the key the owner added in Settings wins, and
    `/api/app/gif-key` is as it was. A GIF names the installation's oldest workspace (`firstWorkspace` in `start.ts`):
-   it pays nothing, and the provider's interface has no workspace. agentes.chat Cloud keeps its own.
+   it pays nothing, and the provider's interface has no workspace. DougBot Cloud keeps its own.
 2. **Mercury as the navigator.** A relay with `INCEPTION_API_KEY` serves `mercury-3` through `ai/navigator` on
    Inception's own API: OpenRouter's fields go (`usage`, `provider`, `transforms`, `reasoning`), the usage is asked for
    in the stream, and the call is charged its tokens at the catalog's price (`costNanoUsd("mercury-3")`), else at the

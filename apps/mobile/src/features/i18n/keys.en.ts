@@ -3879,9 +3879,9 @@ export const featureKeysEn = {
     agentHint: "The photo shows instead of the drawn bot, for the whole team.",
     meHint: "Your photo shows to the people in your workspaces.",
   },
-  /** DougBot: the fork's credit in About (AGPL-3.0). */
+  /** DougBot: the About credit (AGPL-3.0). */
   brand: {
-    basedOn: "Based on DougBot by Codari Global, LLC · AGPL-3.0",
+    basedOn: "Free software under the AGPL-3.0 license.",
     source: "DougBot source code",
   },
   /** Live files on the phone (ADR 0196): their bar, who is here, the spreadsheet. */

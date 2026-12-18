@@ -5,7 +5,7 @@ import Svg, { Circle, Defs, Mask, Pattern, RadialGradient, Rect, Stop, SvgXml } 
 import { iconSvg } from "@/brand/doug-icons.js";
 import { Button, IconButton, Text, useTheme } from "@/ui";
 
-/** This fork's own words, in Portuguese and English (any other language reads English). */
+/** DougBot's own words, in Portuguese and English (any other language reads English). */
 const WORDS = {
   pt: {
     coordinating: (n: number) => (n === 1 ? "Coordenando 1 agente" : `Coordenando ${n} agentes`),

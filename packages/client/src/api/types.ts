@@ -508,7 +508,7 @@ export interface SignInOptions {
 
 /** `GET /api/instance`: what the phone and desktop apps check before using a server. Public, nothing secret. */
 export interface Instance {
-  /** "dougbot" (a server from before the rename answers "agentes.chat"). */
+  /** "dougbot" (a server from before the rename answers its earlier name). */
   name: string;
   version: string;
   /** The app API contract the server speaks, and the oldest one it still serves. */
@@ -551,7 +551,7 @@ export interface Instance {
   marketplaceFeed?: boolean;
   /**
    * The link scheme this server sends the phone app back on, with the `app:dougbot` marker (doug-0207). Absent: an
-   * older server, which sends it back on agentes.chat's `agenteschat://` and knows only the `app:connectors` marker.
+   * older server, which sends it back on the earlier scheme `agenteschat://` and knows only the `app:connectors` marker.
    */
   appScheme?: "dougbot";
   /** This server runs inside a person's own computer, so its agents stop while it sleeps (doug-0154). */
@@ -655,7 +655,7 @@ export interface User {
    */
   confirmsOnThisMac?: boolean;
   /**
-   * A new workspace would be made for them (false on agentes.chat Cloud while sign-up is by invitation, unless early
+   * A new workspace would be made for them (false on DougBot Cloud while sign-up is by invitation, unless early
    * access allowed them; `org.create_refused` and `org.create_unpaid` can still refuse it).
    */
   canCreateWorkspace?: boolean;
@@ -676,7 +676,7 @@ export type StandingState = "active" | "hold" | "suspended";
 export interface OrgStanding {
   state: StandingState;
   reason: string | null;
-  /** agentes.chat Cloud: a reason reads with how to contest it, and `review` as the automatic hold's line. */
+  /** DougBot Cloud: a reason reads with how to contest it, and `review` as the automatic hold's line. */
   cloud?: boolean;
 }
 
@@ -8757,7 +8757,7 @@ export type NotificationKind =
   | "secret_request"
   /**
    * ADR 0056 §8: the workspace was held, suspended or restored (owners and admins). `latest.statusTo`, `latest.text`:
-   * why. On agentes.chat Cloud also an agent held (`statusTo: "agent_hold"`, `latest.holdKind`, `source.agentId`).
+   * why. On DougBot Cloud also an agent held (`statusTo: "agent_hold"`, `latest.holdKind`, `source.agentId`).
    */
   | "org_standing"
   /** ADR 0056 §10: the workspace's own computer is ready (owners). `source.machineId`; `source.label` = its name. */
@@ -9151,9 +9151,9 @@ export interface NotificationLatest {
   detail?: string;
   /** `approval`: asked while nobody watched, by a routine or an unattended run (ADR 0053 §8). */
   origin?: ApprovalOrigin;
-  /** `org_standing` to `agent_hold` (agentes.chat Cloud): `network` or `operator`, never the hold's reason. */
+  /** `org_standing` to `agent_hold` (DougBot Cloud): `network` or `operator`, never the hold's reason. */
   holdKind?: string;
-  /** `org_standing` on agentes.chat Cloud: `text` is the reason a restriction reads with (`restrictionOf`). */
+  /** `org_standing` on DougBot Cloud: `text` is the reason a restriction reads with (`restrictionOf`). */
   cloud?: boolean;
   /** `join_request`: the first two people who asked, in the order they asked (`count` says how many in all). */
   names?: string[];

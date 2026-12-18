@@ -1,7 +1,7 @@
 # 0255. OS permissions agents' work waits on: one wait, told everywhere, asked in the app
 
 - Status: Accepted
-- Date: 2026-11-26 (ported to DougBot from `agentes-chat/agentes-chat` ADR 0255)
+- Date: 2026-11-26
 - Code: `packages/adapters/src/machine-protocol.ts` (`OS_PERMISSIONS`, `PermissionNeed`, `OS_PERMISSIONS_PROTOCOL` 77, `permissionWaitText`), `apps/server/runner/os-permissions.ts` (`permissionOfOutput`, `PermissionNeeds`, `accessibilityAllowed`, `screenAllowed`, `fullDiskAccess`, `screenShimDir`), `apps/server/runner/handlers.ts` (`exec`'s `permission`), `apps/server/runner/daemon.ts` (`hello.permissions`, `permissions.changed`, the control's `permission.clear`), `packages/engine/src/machine-access.ts` (`storeMachinePermissions`, `wakePermissionWaiter`), `machine-hub.ts`, `machine-provider.ts`, `devices.ts`, `apps/web/src/components/devices/DevicePage.tsx`, `apps/mobile/src/features/devices/parts.tsx` (`PermissionWaits`), `apps/desktop/src/windows/Pair.tsx` (`PermissionAskSheet`), `Popover.tsx`, `apps/desktop/electron/main/prepare.ts` (`paneUrl`, `screenAsk`, `screenRequest`, `resumeOf`), `apps/desktop/electron/main/mac-native.ts`, `.github/workflows/desktop.yml` (optional `DougBot Signing` self-signed certificate)
 
 ## Context

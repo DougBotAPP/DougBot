@@ -745,9 +745,9 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
       (el) => el.querySelector(".dk-ver__acts"),
       async (el, host) => {
         expect(el.querySelector(".dk-phead .dk-lead")).toBeNull();
-        // The license's attribution and legal notices, always at the end.
-        expect(el.textContent).toContain("Based on agentes.chat by Codari Global, LLC");
-        expect(el.textContent).toContain("Copyright © 2026 Codari Global, LLC and contributors");
+        // The license's notices, always at the end.
+        expect(el.textContent).toContain("Free software under the AGPL-3.0 license.");
+        expect(el.textContent).toContain("Copyright © 2026 DougBot and contributors");
         const acts = el.querySelector(".dk-ver__acts") as HTMLElement;
         expect(acts.textContent).toBe("Update and reopen");
         host.installUpdate = async () => false;
@@ -983,7 +983,7 @@ describe("Preferences › General: Compatibility mode (Linux)", () => {
       { host: (h) => (h.compat = { on: true, fellBack: true, own: false }) },
     ));
 
-  test("the fallback's way back asks first when agentes.chat starts running here after the window opened", () => {
+  test("the fallback's way back asks first when an earlier version starts running here after the window opened", () => {
     let said: ((status: LocalServerStatus) => void) | undefined;
     return pane(
       "linux",

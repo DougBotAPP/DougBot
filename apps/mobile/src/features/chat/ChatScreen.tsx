@@ -4700,7 +4700,7 @@ const styles = StyleSheet.create({
   connText: { flexShrink: 1, fontWeight: "600" },
 });
 
-/** A group's title (this fork's display name, `channels.display_name`), else its `#name`. */
+/** A group's title (the channel's display name, `channels.display_name`), else its `#name`. */
 function groupTitle(channel: { name: string; displayName?: string | null }) {
   return channel.displayName?.trim() || `#${channel.name}`;
 }

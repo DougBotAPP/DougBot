@@ -27,7 +27,7 @@ afterEach(() => t.close());
 /** What the app's requests carry (no `Origin`, the app header, the Expo plugin's `expo-origin`). */
 const PHONE = { origin: null, headers: { "expo-origin": "dougbot://", "x-dougbot-client": "mobile" } };
 const APP = "dougbot:///";
-/** A phone build from before docs/adr/doug-0207-dougbot-link-scheme.md: agentes.chat's scheme, still trusted. */
+/** A phone build from before docs/adr/doug-0207-dougbot-link-scheme.md: the older scheme, still trusted. */
 const LEGACY_PHONE = { origin: null, headers: { "expo-origin": "agenteschat://", "x-agentes-client": "mobile" } };
 const LEGACY_APP = "agenteschat:///";
 
@@ -93,7 +93,7 @@ test("the phone's sign-in proxy goes on to a configured provider, for our client
   expect((await proxy(browser(t), await phoneStart("github"))).status).toBe(302);
 });
 
-test("a phone build on agentes.chat's older scheme still signs in, and comes back on that scheme", async () => {
+test("a phone build on the older scheme still signs in, and comes back on that scheme", async () => {
   const body = { provider: "google", callbackURL: LEGACY_APP, additionalData: { challenge: pair().challenge } };
   const started = await browser(t)("/api/auth/sign-in/social", { json: body, ...LEGACY_PHONE });
   expect(started.status).toBe(200);

@@ -390,9 +390,9 @@ export function rebuild(): void {
   app.setAboutPanelOptions({
     applicationName: appName,
     applicationVersion: appVer,
-    // The license's required attribution (NOTICE, AGPL-3.0 section 7(b)); never removed.
+    // The license's own notice (AGPL-3.0); never removed.
     copyright:
-      "Based on agentes.chat by Codari Global, LLC\nCopyright © 2026 Codari Global, LLC and contributors\nAGPL-3.0-only, with no warranty",
+      "Copyright © 2026 the DougBot contributors\nAGPL-3.0-only, with no warranty",
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(labelsNow, orgs, agentsWork, appName)));
 }

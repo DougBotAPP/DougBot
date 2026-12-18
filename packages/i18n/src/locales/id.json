@@ -4378,11 +4378,11 @@
       "askNoEmail": "{{name}} membuka percakapan dengan detailnya sudah di kolom. Tulis apa yang terjadi lalu kirim."
     },
     "about": {
-      "basedOn": "Berdasarkan <site>agentes.chat</site> oleh Codari Global, LLC · AGPL-3.0",
+      "basedOn": "Perangkat lunak bebas dengan lisensi AGPL-3.0.",
       "version": "Versi",
       "license": "Perangkat lunak bebas di bawah <license>GNU Affero General Public License v3</license>, tanpa jaminan.",
       "source": "Kode sumber",
-      "copyright": "Copyright © 2026 Codari Global, LLC dan para kontributor",
+      "copyright": "Copyright © 2026 DougBot dan para kontributor",
       "firecrawlLocal": "Ekstraksi web bawaan didukung oleh <repo>Firecrawl Local</repo> · AGPL-3.0",
       "historyTitle": "Riwayat pembaruan",
       "historyShowAll": "Tampilkan semua pembaruan ({{count}})",
@@ -5218,7 +5218,7 @@
         "serverOffChip": "Mati di server",
         "unknownChip": "Belum dilaporkan",
         "ready": "Siap di {{name}}. Agen dengan izin Layar dan Jalankan kode bisa membaca dan mengoperasikan aplikasi native di sini (bukan browser web).",
-        "serverOff": "Didukung oleh {{name}}, tetapi dimatikan di server ini. Minta administrator server untuk mengaktifkan `PERSON_APPS_ENABLED=true` lalu mulai ulang server.",
+        "serverOff": "Didukung oleh {{name}}, tetapi dimatikan di server ini. Minta pengelola DougBot untuk mengaktifkan `PERSON_APPS_ENABLED=true` lalu mulai ulang server.",
         "unavailable": "Kontrol aplikasi lokal tidak tersedia di komputer ini.",
         "unknown": "Perbarui atau hubungkan ulang aplikasi DougBot di {{name}} untuk melaporkan dukungan aplikasi lokal."
       },
@@ -7294,7 +7294,7 @@
       "companyLead": "Doug membaca ini sebelum menyusun tim.",
       "shortcut": "Pintasan publik (opsional)",
       "reserve": "Pesan",
-      "shortcutHint": "Satu nama permanen untuk server ini. Alamat saat ini tetap berfungsi.",
+      "shortcutHint": "Satu nama permanen untuk DougBot. Alamat saat ini tetap berfungsi.",
       "taken": "Nama sudah digunakan. Pilih nama lain.",
       "unavailable": "Tidak dapat mengonfirmasi. Coba lagi atau lanjutkan tanpa pintasan.",
       "name": "Nama perusahaan",

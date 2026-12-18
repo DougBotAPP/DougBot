@@ -385,7 +385,7 @@ describe("message action bars", () => {
       const state = withoutAi();
       state.messages = [
         said("w1", "Mando os arquivos para a gráfica na sexta.", 20, noAi),
-        said("w2", "O briefing está em https://agentes.chat/help/who-answers, confere?", 19),
+        said("w2", "O briefing está em https://dougbot.app/help/who-answers, confere?", 19),
         said("w3", "Os rótulos ficam com o verde antigo?", 18),
       ];
       await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });

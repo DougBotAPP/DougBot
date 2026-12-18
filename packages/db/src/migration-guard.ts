@@ -16,7 +16,7 @@ export interface KnownMigration {
 
 /**
  * How the database's migrations differ from this build's: a journal out of order (`journal`), a database another
- * lineage migrated (`other_build`: agentes.chat, a fork, a branch), one a newer version of this build migrated
+ * lineage migrated (`other_build`: another build, a branch), one a newer version of this build migrated
  * (`newer`), or a migration changed after it was applied (`changed`).
  */
 export type MigrationMismatchKind = "journal" | "other_build" | "newer" | "changed";
@@ -61,7 +61,7 @@ export function migrationMismatch(applied: AppliedMigration[], known: KnownMigra
     }
   }
   if (applied.length > known.length) {
-    // Same history up to here, then another one: a build of another lineage (agentes.chat, a fork, a
+    // Same history up to here, then another one: a build of another lineage (another product's build, a
     // feature branch) migrated this database, so no newer release of this one will ever open it.
     const split = known.findIndex((k, i) => {
       const a = applied[i] as AppliedMigration;
@@ -71,7 +71,7 @@ export function migrationMismatch(applied: AppliedMigration[], known: KnownMigra
       const shared = split === 0 ? "no migration" : `migrations up to ${(known[split - 1] as KnownMigration).tag}`;
       return {
         kind: "other_build",
-        message: `The database has ${applied.length} migrations that share ${shared} with this build, then differ from ${(known[split] as KnownMigration).tag} on: it was migrated by another build (such as agentes.chat or a fork) using the same data folder, not by a newer version of this one. Run the build that migrated it, or move its data folder aside to start this one with a fresh database.`,
+        message: `The database has ${applied.length} migrations that share ${shared} with this build, then differ from ${(known[split] as KnownMigration).tag} on: it was migrated by another build (or a branch of this one) using the same data folder, not by a newer version of this one. Run the build that migrated it, or move its data folder aside to start this one with a fresh database.`,
       };
     }
     return {

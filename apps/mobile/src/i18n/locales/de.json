@@ -52,7 +52,7 @@
       "notDougBot": "{{host}} ist kein DougBot-Server. Prüf die Adresse.",
       "needsHttps": "{{host}} hat kein HTTPS, und die Handy-App braucht es. Führe den Installer auf dem Server erneut aus und wähle Tailscale oder eine Domain.",
       "serverTooOld": "{{host}} braucht ein Update, um mit dieser App zu funktionieren.",
-      "appTooOld": "Aktualisiere die agentes-App, um {{host}} zu nutzen.",
+      "appTooOld": "Aktualisiere die DougBot-App, um {{host}} zu nutzen.",
       "down": {
         "line": "{{host}} hat nicht geantwortet.",
         "text": "Er ist vielleicht offline oder außerhalb deines Netzwerks. Die App öffnet sich von selbst, sobald er wieder da ist.",

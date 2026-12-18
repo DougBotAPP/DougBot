@@ -488,7 +488,7 @@ test.if(posix)(
 
 test.if(posix)("service install --system never touches another runner's unit under the earlier name", () => {
   const pc = earlierSystem();
-  // agentes.chat's runner: its own home.
+  // A runner of an earlier version: its own home.
   const other = systemdSystemUnit({ ...pc.launch, home: "/var/lib/agentes-chat-runner" }, undefined, LEGACY_NAMES);
   writeFileSync(pc.legacyUnit, other);
   // A DougBot runner whose bundle has DougBot's name already.

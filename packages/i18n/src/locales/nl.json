@@ -190,7 +190,7 @@
       "confirmYes": "Ja, log de app in",
       "confirmNo": "Dit was ik niet",
       "done": "Helemaal klaar.",
-      "doneLead": "Je bent ingelogd in de agentes-app. Je kunt dit tabblad sluiten.",
+      "doneLead": "Je bent ingelogd in de DougBot-app. Je kunt dit tabblad sluiten.",
       "expired": "Dit verzoek is verlopen.",
       "expiredLead": "Ga terug naar de app en kies opnieuw {{provider}}.",
       "handover": "Inloggen met je account van het andere apparaat…",
@@ -4590,11 +4590,11 @@
       "askNoEmail": "{{name}} opent het gesprek met de gegevens al in het veld. Schrijf op wat er gebeurde en verstuur het."
     },
     "about": {
-      "basedOn": "Gebaseerd op <site>agentes.chat</site> van Codari Global, LLC · AGPL-3.0",
+      "basedOn": "Vrije software onder de AGPL-3.0-licentie.",
       "version": "Versie",
       "license": "Vrije software onder de <license>GNU Affero General Public License v3</license>, zonder garantie.",
       "source": "Broncode",
-      "copyright": "Copyright © 2026 Codari Global, LLC en bijdragers",
+      "copyright": "Copyright © 2026 DougBot en bijdragers",
       "firecrawlLocal": "Native webextractie via <repo>Firecrawl Local</repo> · AGPL-3.0",
       "historyTitle": "Updategeschiedenis",
       "historyShowAll": "Alle updates tonen ({{count}})",
@@ -5441,7 +5441,7 @@
         "serverOffChip": "Uit op server",
         "unknownChip": "Niet gemeld",
         "ready": "Klaar op {{name}}. Agenten met machtigingen voor Scherm en Code uitvoeren kunnen hier native apps lezen en bedienen (geen webbrowsers).",
-        "serverOff": "Ondersteund door {{name}}, maar uitgeschakeld op deze server. Vraag de serverbeheerder om `PERSON_APPS_ENABLED=true` in te schakelen en de server opnieuw te starten.",
+        "serverOff": "Ondersteund door {{name}}, maar uitgeschakeld op deze server. Vraag degene die DougBot beheert om `PERSON_APPS_ENABLED=true` in te schakelen en de server opnieuw te starten.",
         "unavailable": "Bediening van lokale apps is niet beschikbaar op deze computer.",
         "unknown": "Werk de DougBot-app op {{name}} bij of verbind opnieuw om ondersteuning voor lokale apps te melden."
       },
@@ -7081,7 +7081,7 @@
         "notNow": "Nu niet"
       },
       "screens": {
-        "eyebrow": "Een kijkje binnen",
+        "eyebrow": "Een kijkje in DougBot",
         "title": "De echte app, geen mock-up.",
         "lead": "Groepen, taken, reviews en goedkeuringen op één plek, op het web, op de computer en op je telefoon.",
         "label": "Schermen van de app",
@@ -7590,7 +7590,7 @@
       "companyLead": "Doug leest dit voordat hij het team samenstelt.",
       "shortcut": "Openbare snelkoppeling (optioneel)",
       "reserve": "Reserveren",
-      "shortcutHint": "Eén vaste naam voor deze server. Je huidige adres blijft werken.",
+      "shortcutHint": "Eén vaste naam voor DougBot. Je huidige adres blijft werken.",
       "taken": "Deze naam is bezet. Kies een andere.",
       "unavailable": "Bevestigen mislukt. Probeer opnieuw of ga door zonder snelkoppeling.",
       "name": "Naam van het bedrijf",
@@ -8681,9 +8681,9 @@
     "apkLink": "Downloaden voor Android (APK)"
   },
   "openOnPhone": {
-    "qr": "QR-code om in te loggen in de agentes-app",
+    "qr": "QR-code om in te loggen in de DougBot-app",
     "making": "Code maken…",
-    "stepApp": "Installeer de agentes-app op je telefoon.",
+    "stepApp": "Installeer de DougBot-app op je telefoon.",
     "stepAppTestflight": "Installeer DougBot op een iPhone via TestFlight (code {{code}}).",
     "stepAndroidApk": "Open op Android <0>{{page}}</0> in de browser van de telefoon en installeer het APK-bestand.",
     "stepIphoneSoon": "Op een iPhone is de app nog niet beschikbaar.",

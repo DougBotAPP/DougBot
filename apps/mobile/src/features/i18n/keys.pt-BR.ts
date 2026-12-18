@@ -3766,9 +3766,9 @@ export const featureKeysPtBR = {
     agentHint: "A foto aparece no lugar do bot desenhado, para todo o time.",
     meHint: "Sua foto aparece para quem está nos seus times.",
   },
-  /** DougBot: o crédito do fork no Sobre (AGPL-3.0). */
+  /** DougBot: o crédito no Sobre (AGPL-3.0). */
   brand: {
-    basedOn: "Baseado no DougBot da Codari Global, LLC · AGPL-3.0",
+    basedOn: "Software livre sob a licença AGPL-3.0.",
     source: "Código-fonte do DougBot",
   },
   /** Live files on the phone (ADR 0196): their bar, who is here, the spreadsheet. */

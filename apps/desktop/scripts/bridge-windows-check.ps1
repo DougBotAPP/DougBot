@@ -105,8 +105,8 @@ $command = SchemeCommand "dougbot"
 Write-Host "dougbot:// after the update: $command"
 if ($command -ne "`"$newExe`" `"%1`"") { Fail "dougbot:// opens $command, not the new app" }
 if ($null -eq (Get-ItemProperty "HKCU:\Software\Classes\dougbot").'URL Protocol') { Fail "dougbot has no URL Protocol value" }
-# agentes.chat's scheme is that app's own (docs/adr/doug-0207-dougbot-link-scheme.md): the key the Tauri app left for
-# its exe is gone, and nothing of DougBot's opens it.
+# The scheme of an earlier version belongs to that app (docs/adr/doug-0207-dougbot-link-scheme.md): the key the
+# Tauri app left for its exe is gone, and nothing of DougBot's opens it.
 $legacy = SchemeCommand "agenteschat"
 Write-Host "agenteschat:// after the update: $legacy"
 if ($legacy -and ($legacy -like "*$oldExe*" -or $legacy -like "*$newExe*")) { Fail "agenteschat:// still opens DougBot: $legacy" }
@@ -121,7 +121,7 @@ Write-Host "ok: a dougbot:// link opens $newExe"
 Get-Process | Where-Object { $_.Path -like "$newDir*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 if ($ElectronSetup) {
   Start-Sleep 3
-  # agentes.chat's own claim on its scheme: the upgrade, and the app's start after it, leave it as it is.
+  # The earlier app's own claim on its scheme: the upgrade, and the app's start after it, leave it as it is.
   $foreign = "`"C:\Program Files\agentes.chat\agentes.chat.exe`" `"%1`""
   New-Item -Path "HKCU:\Software\Classes\agenteschat\shell\open\command" -Force | Out-Null
   Set-ItemProperty "HKCU:\Software\Classes\agenteschat\shell\open\command" -Name "(default)" -Value $foreign
@@ -135,6 +135,6 @@ if ($ElectronSetup) {
   Start-Process $newExe
   Start-Sleep 20
   if (-not (Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $newExe })) { Fail "upgraded app did not stay open" }
-  if ((SchemeCommand "agenteschat") -ne $foreign) { Fail "agenteschat:// was taken from agentes.chat: $(SchemeCommand 'agenteschat')" }
-  Write-Host "ok: Electron $env:VERSION opened after the signed handoff, data intact, agentes.chat's link left to it"
+  if ((SchemeCommand "agenteschat") -ne $foreign) { Fail "agenteschat:// was taken from an earlier version's claim: $(SchemeCommand 'agenteschat')" }
+  Write-Host "ok: Electron $env:VERSION opened after the signed handoff, data intact, the earlier app's link left to it"
 }

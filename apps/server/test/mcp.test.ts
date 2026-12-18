@@ -419,7 +419,7 @@ describe("tools", () => {
     expect(recent.tasks.map((x) => x.status)).toEqual(["done"]);
   });
 
-  test("waits: still_running at the deadline, an unknown status is failed, waiting_approval links to agentes.chat", async () => {
+  test("waits: still_running at the deadline, an unknown status is failed, waiting_approval links to DougBot Cloud", async () => {
     const { b, orgId } = await setup();
     const app = await connectApp(t, b, orgId);
     const sent = (await callTool(t, app.access, "send_to_agent", { agent: "dev", message: "hi", wait_seconds: 1 }))

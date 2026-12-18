@@ -139,14 +139,14 @@ describe("the person's apps through agent-desktop (ADR 0258)", () => {
     expect(t.calls()).toHaveLength(1);
   });
 
-  test("DougBot (and agentes.chat) is never read or acted on, by name or as a window in a browser", async () => {
+  test("DougBot (and an earlier version's app) is never read or acted on, by name or as a window in a browser", async () => {
     const t = setup();
     for (const app of ["DougBot", "app.dougbot.desktop", "agentes.chat", "chat.agentes.desktop", "agentes-runner"]) {
       expect(await errorCode(() => t.apps.run(dev, { command: "snapshot", args: ["--app", app] }))).toBe("not_allowed");
       expect(await errorCode(() => t.apps.run(dev, { command: "launch", args: [app] }))).toBe("not_allowed");
       expect(await errorCode(() => t.apps.run(dev, { command: "close-app", args: [app] }))).toBe("not_allowed");
     }
-    // Defense in depth: list-apps and list-windows omit DougBot / agentes.chat before leaving the runner.
+    // Defense in depth: list-apps and list-windows omit the app before leaving the runner.
     const listed = ok(await t.apps.run(dev, { command: "list-apps", args: [] }));
     expect(listed.apps).toEqual([{ name: "Mail" }, { name: "Finder" }]);
     const windows = ok(await t.apps.run(dev, { command: "list-windows", args: [] }));

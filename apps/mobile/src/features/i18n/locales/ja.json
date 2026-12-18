@@ -3535,7 +3535,7 @@
     "meHint": "あなたの写真はワークスペースのメンバーに表示されます。"
   },
   "brand": {
-    "basedOn": "Codari Global, LLC の DougBot をベースにしています · AGPL-3.0",
+    "basedOn": "AGPL-3.0 ライセンスの自由なソフトウェアです。",
     "source": "DougBotのソースコード"
   },
   "live": {

@@ -13,7 +13,7 @@ import { WorkDots } from "../chat/ChatTitle";
 import { GlassDisc, useVoiceClock, VoiceOrb, VoiceWave } from "./VoiceOrb";
 import { orbLook, voiceState } from "./voice-look";
 
-/** This fork's own words for a call with an agent, in Portuguese and English (any other language reads English). */
+/** DougBot's own words for a call with an agent, in Portuguese and English (any other language reads English). */
 const WORDS = {
   pt: {
     calling: "chamando…",

@@ -79,13 +79,13 @@ export interface WorkspaceGroup {
   rows: WorkspaceRow[];
 }
 
-/** How a server reads in the menu: agentes.chat for the Cloud, its host otherwise. */
+/** How a server reads in the menu: DougBot for the Cloud, its host otherwise. */
 // DougBot: the cloud server is named after the product.
 export const serverLabel = (server: string) => (server === CLOUD_SERVER ? "DougBot" : serverHost(server));
 
 /**
  * Whether the workspace menus offer New workspace, made on the server open now: when the person may make one there (on
- * agentes.chat Cloud, while sign-up is by invitation, only an invitation does, ADR 0078). In the desktop app (`groups`)
+ * DougBot Cloud, while sign-up is by invitation, only an invitation does, ADR 0078). In the desktop app (`groups`)
  * on DougBot, Add workspace makes one instead; its window can't make one on a server of one's own.
  */
 export const offersNewWorkspace = (canCreateWorkspace: boolean | undefined, groups: WorkspaceGroup[] | null) =>

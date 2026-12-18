@@ -1,5 +1,5 @@
 /**
- * `dougbot://` links (and agentes.chat's `agenteschat://`, which servers and QR codes from before
+ * `dougbot://` links (and the earlier version's `agenteschat://`, which servers and QR codes from before
  * docs/adr/doug-0207-dougbot-link-scheme.md printed, read when one reaches the app): the setup's end, a
  * QR code's link, a teammate's. The welcome window shows them, with the server in large type, and nothing changes
  * before the person confirms there. The main process keeps only the newest link until the window takes it
@@ -25,9 +25,9 @@ import { list as workspacesList } from "./workspaces";
 /** This app's own scheme, the only one it registers with the system; every link made for it uses it. */
 export const SCHEME = "dougbot";
 /**
- * agentes.chat's scheme. This app no longer registers it (agentes.chat's sign-ins went to DougBot on a computer with
- * both), but an older server's link on it that still reaches the app, as an argument or from its own window, is read
- * (doug-0207).
+ * The scheme of an earlier version. This app no longer registers it (that version's sign-ins went to DougBot on a
+ * computer with both), but an older server's link on it that still reaches the app, as an argument or from its own
+ * window, is read (doug-0207).
  */
 export const LEGACY_SCHEME = "agenteschat";
 /** A connect link is short (a server and a token or a claim); anything longer isn't one. */
@@ -130,8 +130,8 @@ export function urlsIn(args: readonly string[]): string[] {
 const isLinkArg = (arg: string) => arg.startsWith(`${SCHEME}:`) || arg.startsWith(`${LEGACY_SCHEME}:`);
 
 /**
- * A link on agentes.chat's scheme as this app's own (`dougbot:`), anything else as it is: what the window hands the
- * system comes back to DougBot, never to agentes.chat's app (doug-0207).
+ * A link on the scheme of an earlier version as this app's own (`dougbot:`), anything else as it is: what the window
+ * hands the system comes back to DougBot, never to that app (doug-0207).
  */
 export function withOwnScheme(url: URL): URL {
   if (url.protocol !== `${LEGACY_SCHEME}:`) return url;

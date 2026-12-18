@@ -86,7 +86,7 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
   for (const end of [...ends, all.length]) {
     await dialect.migrate(all.slice(0, end), alone(end - 1) ? outside : session, { migrationsFolder: folder });
   }
-  // This fork's own columns and tables, outside Drizzle's journal so the project's migrations keep their numbers.
+  // Columns and tables of this project, outside Drizzle's journal so the numbered migrations keep their numbers.
   if (upTo === undefined) await applyExtraSchema(db as Database, all.map((m) => m.hash).join());
 }
 
@@ -1395,8 +1395,8 @@ export const EXTRA_COLUMNS = [
       WHERE i.id = q.id;
     END IF;
   END $$`,
-  // Several assignees on a task (ADR 0188; the original project's migration 0281_issue_assignees, which this fork's
-  // journal can't take): made once, when the table comes, carrying each task's assignee over as the first of its list
+  // Several assignees on a task (ADR 0188; the project of origin numbered this as migration 0281_issue_assignees,
+  // which this journal can't take): made once, when the table comes, carrying each task's assignee over as the first of its list
   // with its place in that assignee's queue (ADR doug-0022, addendum 2026-11-20); an archived agent or a person who
   // left is not carried. Only once: nothing writes the old columns after, so reading them again would bring back
   // someone taken off a task.
@@ -1428,7 +1428,7 @@ export const EXTRA_COLUMNS = [
     END IF;
   END $$`,
   // A separate request sent while a run worked, left for after its task (ADR 0112 addendum 2026-11-18): the
-  // original project numbers it as a migration this fork's journal doesn't have yet.
+  // project of origin numbers it as a migration this journal doesn't have yet.
   `ALTER TABLE "agent_runs" ADD COLUMN IF NOT EXISTS "after_message_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL`,
   // The onboarding in four steps (docs/adr/doug-0042-onboarding-curto.md): a workspace left on a step that is gone
   // resumes on the one that took its place (`LEGACY_ONBOARDING_STEPS` in schema/tenancy.ts says the same).

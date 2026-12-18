@@ -180,12 +180,12 @@ describe("LaunchAgents under the earlier prefix", () => {
     expect(r.launchAgentHome("<plist></plist>")).toBeNull();
   });
 
-  test("one of the app's homes is the app's; the agentes.chat app's are never touched", () => {
+  test("one of the app's homes is the app's; the earlier app's are never touched", () => {
     const agents = mac();
     const ours = join(root, "home", ".dougbot-runner", "orgs", "a1b2c3d4");
     paired(ours);
     const mine = legacy(agents, "a1b2c3d4", ours);
-    // The agentes.chat app's: its home in the folder both apps shared, never planned as DougBot's.
+    // The earlier app's: its home in the folder both apps shared, never planned as DougBot's.
     const theirs = legacy(agents, "0f0f0f0f", join(root, "home", ".agentes-runner", "orgs", "0f0f0f0f"));
     // Elsewhere altogether.
     const elsewhere = legacy(agents, "1a1a1a1a", "/Users/other/.agentes-runner/orgs/1a1a1a1a");

@@ -89,7 +89,7 @@ import { phoneBrowserSignIn, phoneFlowStarted } from "./phone-browser-sign-in";
  * Mounted at `/api/auth/*`. The web app is served from the same origin, so
  * the session is an HttpOnly cookie — no tokens in the browser. The phone
  * app (ADR 0035) signs in through the Expo plugin: its scheme
- * `dougbot://` is trusted (and agentes.chat's `agenteschat://` for its older
+ * `dougbot://` is trusted (and the legacy `agenteschat://` for older
  * builds, docs/adr/doug-0207-dougbot-link-scheme.md), it keeps the cookie in the device's secure
  * store and sends it back in a `Cookie` header with `X-DougBot-Client: mobile`.
  * The Mac app's window loads the site itself and signs in like the web; for
@@ -527,7 +527,7 @@ export function createAuth(deps: {
       session: {
         create: {
           // A blocked account (ADR 0056 §9) gets no session, whatever the sign-in method. The code also
-          // makes a social sign-in's callback send the person back to the sign-in page. On agentes.chat Cloud the
+          // makes a social sign-in's callback send the person back to the sign-in page. On DougBot Cloud the
           // body adds the block's kind, never its reason.
           before: async (session) => {
             const block = await accountBlock(db, session.userId);
@@ -1334,7 +1334,7 @@ export async function signupOpen(db: Database, config: Config, users: number) {
   return users === 0 ? !policy.ownerByLink : signupOpenToAll(db, policy);
 }
 
-/** Whether making a workspace needs an account early access allowed (ADR 0078 §4): only on agentes.chat Cloud. */
+/** Whether making a workspace needs an account early access allowed (ADR 0078 §4): only on DougBot Cloud. */
 export const workspacePolicy = (config: Config): WorkspacePolicy => ({
   paidMachines: config.MACHINE_PROVISIONING === "external" && isAgentesCloud(config.PUBLIC_URL),
   allowSignup: config.ALLOW_SIGNUP,
@@ -1452,8 +1452,8 @@ const phoneSignIn = {
 /** The phone app's URL scheme (deep links back from social sign-in). */
 export const APP_SCHEME = "dougbot://";
 /**
- * agentes.chat's scheme, which DougBot's phone app also answers to: builds whose sign-in says `expo-origin:
- * agenteschat://` (before docs/adr/doug-0207-dougbot-link-scheme.md) still sign in. Trusted, never sent.
+ * The legacy scheme of an earlier version, which DougBot's phone app also answers to: builds whose sign-in says
+ * `expo-origin: agenteschat://` (before docs/adr/doug-0207-dougbot-link-scheme.md) still sign in. Trusted, never sent.
  */
 export const LEGACY_APP_SCHEME = "agenteschat://";
 /** Every scheme the phone app answers to (apps/mobile/app.config.ts `scheme`), `dougbot://` first. */

@@ -4,7 +4,7 @@ This is DougBot's phone app (AGPL-3.0; NOTICE says where it comes from), with th
 (`identidade/dougbot-identidade`: IDENTIDADE.md, tokens.css, dougbot-avatar.js).
 
 - **Brand**: name DougBot, bundle id / package `app.dougbot` (`.preview`, `.development`), scheme `dougbot` (plus
-  agentes.chat's `agenteschat`, which servers from before docs/adr/doug-0207-dougbot-link-scheme.md and their QR codes
+  the earlier version's `agenteschat`, which servers from before docs/adr/doug-0207-dougbot-link-scheme.md and their QR codes
   still send), default server
   `https://dougbot.app` (`EXPO_PUBLIC_API_URL` in eas.json, fallback in app.config.ts and `src/config.ts`).
   The EAS project is not set: `eas init` creates the owner's own and writes its id into `DOUGBOT_EAS_PROJECT_ID`

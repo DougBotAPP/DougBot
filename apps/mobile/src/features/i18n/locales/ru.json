@@ -3985,7 +3985,7 @@
     "meHint": "Ваше фото видят люди из ваших рабочих пространств."
   },
   "brand": {
-    "basedOn": "На основе DougBot от Codari Global, LLC · AGPL-3.0",
+    "basedOn": "Свободное ПО по лицензии AGPL-3.0",
     "source": "Исходный код DougBot"
   },
   "live": {

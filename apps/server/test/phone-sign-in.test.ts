@@ -167,10 +167,10 @@ describe("GET /api/instance", () => {
     });
   });
 
-  test("agentes.chat's own servers say they are the Cloud", async () => {
-    t = await createTestServer({ env: { PUBLIC_URL: "https://app.agentes.chat" } });
+  test("DougBot's own servers say they are the Cloud", async () => {
+    t = await createTestServer({ env: { PUBLIC_URL: "https://app.dougbot.app" } });
     expect(await (await t.app.request("/api/instance")).json()).toMatchObject({
-      url: "https://app.agentes.chat",
+      url: "https://app.dougbot.app",
       cloud: true,
     });
     expect(await (await browser(t)("/api/app/auth-config")).json()).toMatchObject({ cloud: true });

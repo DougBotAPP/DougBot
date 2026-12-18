@@ -302,7 +302,7 @@ export interface FakeState {
   authConfig?: Partial<AuthConfig>;
   /** Overrides `account.signInOptions` (default: no account, sign-up allowed). */
   signInOptions?: SignInOptions;
-  /** The server `account.phoneSignIn` names (default: https://app.agentes.chat). */
+  /** The server `account.phoneSignIn` names (default: https://app.dougbot.app). */
   phoneServer?: string;
   /** Questions someone else answered on the server (this tab still shows them open). */
   answeredElsewhere?: Set<string>;
@@ -491,7 +491,7 @@ export interface FakeState {
   holdPosts?: Promise<void>;
   /** What `orgs.billingLink` throws (default: a link on billing.example.com). */
   billingLinkError?: ApiError;
-  /** A new workspace's standing (`orgs.create`): agentes.chat Cloud starts it waiting for its first plan. */
+  /** A new workspace's standing (`orgs.create`): DougBot Cloud starts it waiting for its first plan. */
   newWorkspaceStanding?: OrgStanding;
   /** `orgs.limits` (ADR 0079); unset = no limits, the members counted from `members`. */
   limits?: WorkspaceLimits;
@@ -505,7 +505,7 @@ export interface FakeState {
   answerNowRuns?: { agentId: string; runId: string }[];
   /** `system.health`'s edition; unset = the Cloud. */
   edition?: Edition;
-  /** Overrides `system.instance` (default: agentes.chat Cloud). */
+  /** Overrides `system.instance` (default: DougBot Cloud). */
   instance?: Partial<Instance>;
   /** `agents.brainMachines`: the computers a new agent could think on ("Criar agente"); unset = none. */
   brainMachines?: BrainMachine[];
@@ -1080,7 +1080,7 @@ export function seedState(overrides: Partial<FakeState> = {}): FakeState {
           "ap-merge",
           ADA_ID,
           "Merge PR #42 into main",
-          "github.merge_pull_request · agentes-chat/app · PR 42",
+          "github.merge_pull_request · DougBotAPP/app · PR 42",
           2,
           "msg-card",
         ),
@@ -1739,11 +1739,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     system: {
       health: async () => ({ status: "ok", version: "test", edition: state.edition ?? "cloud" }),
       instance: async () => ({
-        name: "agentes.chat",
+        name: "DougBot",
         version: "test",
         api: 1,
         minApi: 1,
-        url: "https://app.agentes.chat",
+        url: "https://app.dougbot.app",
         signIn: { email: true, google: false, github: true, apple: false },
         signup: "open",
         cloud: true,
@@ -2173,7 +2173,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         log("account.phoneSignIn");
         return {
           token: `tok-${state.calls.filter((c) => c.method === "account.phoneSignIn").length}`,
-          server: state.phoneServer ?? "https://app.agentes.chat",
+          server: state.phoneServer ?? "https://app.dougbot.app",
           expiresIn: 180,
         };
       },
@@ -5049,7 +5049,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       install: async (orgId, returnTo) => {
         log("githubApp.install", orgId, returnTo);
-        return "https://github.com/apps/agentes-chat/installations/new?state=s";
+        return "https://github.com/apps/dougbot/installations/new?state=s";
       },
       complete: async (orgId, input) => {
         log("githubApp.complete", orgId, input);
