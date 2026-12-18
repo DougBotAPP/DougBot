@@ -18287,12 +18287,17 @@
     "continueInComposio": "在 Composio 上继续",
     "googleBundles": {
       "title": "要包含的服务",
-      "help": "选择智能体可在此账号中使用的 Google Workspace 应用。",
+      "help": "只向 Google 申请你勾选的内容。任务需要更多时，智能体会在聊天中询问你。",
       "privacyGmail": "Gmail 默认保持私密，连接后仍需按智能体单独授予访问权限。",
+      "keeps": "此连接已有的权限会保持勾选：这里只能添加。",
       "pickOne": "请至少选择一个 Google Workspace 应用。",
       "bundles": {
+        "calendar_read": {
+          "label": "Google 日历（仅查看）",
+          "desc": "查看日程和空闲时间，不做任何更改。"
+        },
         "calendar": {
-          "label": "Google 日历",
+          "label": "Google 日历（查看和编辑）",
           "desc": "读取日程、创建和更新事件并检查可用时间。"
         },
         "drive": {
@@ -18303,8 +18308,12 @@
           "label": "Google Drive（创建和打开的文件）",
           "desc": "更窄的 Drive 权限：仅限通过此集成创建或打开的文件。"
         },
+        "gmail_read": {
+          "label": "Gmail（仅阅读）",
+          "desc": "搜索和阅读邮件及附件，不起草也不发送。"
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail（阅读、起草和发送）",
           "desc": "阅读对话、创建草稿、整理标签并按规则发送邮件。"
         }
       }
@@ -18666,6 +18675,7 @@
     "rulesSend": "可发送的对象",
     "toolsLead": "智能体在 {{name}} 中可以做的事。关闭任何智能体都不该做的操作，也可以让起草和整理同样需要审批。发送、回复和转发始终会在聊天中请求审批，并显示收件人和正文。",
     "toolsShort": "选择智能体可以用这个邮箱做什么。",
+    "readOnly": "这个 Google 登录只能读取邮件：起草、发送、整理和删除保持关闭。要开启它们，请用完整的 Gmail 重新连接 Google。",
     "group": {
       "read": "读取",
       "write": "写入",
@@ -18795,6 +18805,7 @@
       "needsReconnect": "重新连接之前，智能体无法使用它。",
       "ownerOnly": "只有 {{name}} 可以授予这个邮箱的访问权限。",
       "ownerOnlyUnknown": "只有连接这个邮箱的人可以授予访问权限。",
+      "ownerOnlyTeam": "这是团队的邮箱：只有管理连接器的人可以授予访问权限。",
       "onlyYou": "{{name}} 只在你的私信里为你使用这个邮箱。",
       "onlyYouAll": "{{name}} 只在你的私信里为你使用你的邮箱。",
       "remove": "移除访问权限",
@@ -19179,7 +19190,10 @@
       "accountNotFound": "这个邮箱已不再连接，请在“连接器”中重新连接。",
       "fromNotMailbox": "“发件身份”必须是这个邮箱的地址之一，请换一个。",
       "ownerOnly": "只有 {{ownerName}} 可以授予智能体访问 {{address}} 的权限，因为是他们连接的。",
-      "ownerOnlyUnknown": "只有连接 {{address}} 的人可以授予智能体访问权限。"
+      "ownerOnlyUnknown": "只有连接 {{address}} 的人可以授予智能体访问权限。",
+      "ownerOnlyTeam": "{{address}} 是团队的邮箱：只有管理连接器的人可以授予智能体访问权限。",
+      "otherOwner": "只有这个邮箱的所有者可以切换它，而且只能切换到本人的 Google 登录。",
+      "moveMailboxTaken": "团队已有一个正在使用此地址的邮箱。请先断开其中一个。"
     },
     "join": {
       "linkClosed": "这个链接已失效，请向发送者索要新链接。",
@@ -25750,6 +25764,7 @@
         "calendars": "日历",
         "connected": "{{name}} · 已连接",
         "connect": "连接 {{name}}",
+        "allowScheduling": "允许安排会议",
         "sync": "同步",
         "syncFailed": "无法同步 {{name}}。",
         "newMeeting": "新会议",

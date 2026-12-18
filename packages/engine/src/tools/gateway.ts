@@ -122,7 +122,7 @@ import {
 } from "./directory";
 import { canonicalJson, validateJson } from "./json-schema";
 import { withListingMemo } from "./listing-memo";
-import { missingPermissions, REQUEST_PERMISSION_TOOL } from "./permission";
+import { missingPermissions, permissionIdOf, REQUEST_PERMISSION_TOOL } from "./permission";
 import { repairInput } from "./repair-input";
 import {
   type ApprovalsLevel,
@@ -604,12 +604,14 @@ async function refusalOf(
   if (access.state === "denied") {
     return `${of === tool ? "this tool" : of.name} is turned off for this agent, not for good: an admin can turn it back on, on the agent's page in Tools and access (in Portuguese, Ferramentas e acesso). Say so in plain words (the person asking may be that admin), never that it can't be done`;
   }
-  if (of === tool && holdsConnection(granted, tool.connectionId)) {
+  // A private scope (Gmail) is offered on its own, also to an agent holding the rest of its connection.
+  const permission = of === tool ? permissionIdOf(tool) : of.scope;
+  const offered = (await missingPermissions(ctx)).some((m) => m.id === permission);
+  if (of === tool && holdsConnection(granted, tool.connectionId) && !offered) {
     const level = /^custom:[^:]+:(read|write)$/.exec(tool.scope)?.[1];
     return `${tool.name} exists, but this agent's access to ${tool.connectorLabel ?? "its connector"} doesn't cover it (it needs ${level ? `${level} access` : `the scope ${tool.scope}`}). Only an admin can change that, on the agent's page in Tools and access (in Portuguese, Ferramentas e acesso): say so (the person asking may be that admin), never that the tool doesn't exist`;
   }
-  const permission = of === tool && tool.connectionId ? `connector:${tool.connectionId}` : of.scope;
-  if ((await missingPermissions(ctx)).some((m) => m.id === permission)) {
+  if (offered) {
     return `this agent lacks the scope ${of.scope}. If the request needs it, call ${REQUEST_PERMISSION_TOOL} now with permission "${permission}": a card asks a person and your work goes on once they decide. Never ask the person to try again`;
   }
   return `this agent lacks the scope ${of.scope}, which ${REQUEST_PERMISSION_TOOL} can't offer. Only an admin can give it, on the agent's page in Tools and access (in Portuguese, Ferramentas e acesso): say so, never ask the person to try again`;
@@ -875,7 +877,7 @@ export function createToolGateway(deps: {
       const own = toolAccess(keys, tool);
       const needs = tool.needs && { scope: tool.needs.scope, state: toolAccess(keys, tool.needs) };
       const lacks = [
-        ...(isAllowed(own) ? [] : [tool.connectionId ? `connector:${tool.connectionId}` : tool.scope]),
+        ...(isAllowed(own) ? [] : [permissionIdOf(tool)]),
         ...(needs && !isAllowed(needs.state) ? [needs.scope] : []),
       ];
       if (lacks.length === 0 || policyFor(authority, tool).action === "refuse") return [];

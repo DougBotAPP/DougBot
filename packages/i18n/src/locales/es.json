@@ -19366,12 +19366,17 @@
     "continueInComposio": "Continuar en Composio",
     "googleBundles": {
       "title": "Qué incluir",
-      "help": "Elige qué aplicaciones de Google Workspace pueden usar los agentes en esta cuenta.",
+      "help": "A Google solo se le pide lo que marques. Si una tarea necesita más, el agente te lo pide en el chat.",
       "privacyGmail": "Gmail sigue siendo privado por defecto y aún requiere acceso por agente después de conectar.",
+      "keeps": "Lo que esta conexión ya tiene sigue marcado: aquí solo añades.",
       "pickOne": "Elige al menos una aplicación de Google Workspace.",
       "bundles": {
+        "calendar_read": {
+          "label": "Google Calendar (solo ver)",
+          "desc": "Ver citas y horas libres, sin cambiar nada."
+        },
         "calendar": {
-          "label": "Google Calendar",
+          "label": "Google Calendar (ver y editar)",
           "desc": "Leer agendas, crear y actualizar eventos y consultar disponibilidad."
         },
         "drive": {
@@ -19382,8 +19387,12 @@
           "label": "Google Drive (archivos creados y abiertos)",
           "desc": "Alcance menor en Drive: solo archivos creados o abiertos mediante esta integración."
         },
+        "gmail_read": {
+          "label": "Gmail (solo leer)",
+          "desc": "Buscar y leer correos y adjuntos, sin borradores ni envíos."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail (leer, redactar y enviar)",
           "desc": "Leer conversaciones, crear borradores, organizar etiquetas y enviar correos con reglas."
         }
       }
@@ -19767,6 +19776,7 @@
     "rulesSend": "A quién le escribe",
     "toolsLead": "Qué pueden hacer los agentes en {{name}}. Desactiva lo que ningún agente debe hacer, o pide aprobación también para borradores y organización. Enviar, responder y reenviar siempre piden aprobación en el chat, mostrando el destinatario y el texto.",
     "toolsShort": "Elige qué hacen los agentes con este correo.",
+    "readOnly": "Este inicio de sesión de Google solo lee el correo: redactar, enviar, organizar y borrar quedan desactivados. Para activarlos, vuelve a conectar Google con todo Gmail.",
     "group": {
       "read": "Leen",
       "write": "Escriben",
@@ -19900,6 +19910,7 @@
       "needsReconnect": "Los agentes no pueden usarlo hasta que se reconecte.",
       "ownerOnly": "Solo {{name}} da acceso a este buzón.",
       "ownerOnlyUnknown": "Solo la persona que conectó este buzón puede dar acceso.",
+      "ownerOnlyTeam": "Es el buzón del equipo: solo quien gestiona los conectores puede dar acceso.",
       "onlyYou": "{{name}} usa este buzón solo para ti, en tu DM.",
       "onlyYouAll": "{{name}} usa tus buzones solo para ti, en tu DM.",
       "remove": "Quitar acceso",
@@ -20288,7 +20299,10 @@
       "accountNotFound": "Este buzón ya no está conectado. Conéctalo de nuevo en Conectores.",
       "fromNotMailbox": "“Enviar como” debe ser una de las direcciones de este buzón. Elige otra.",
       "ownerOnly": "Solo {{ownerName}} puede darle a un agente acceso a {{address}}: es quien lo conectó.",
-      "ownerOnlyUnknown": "Solo la persona que conectó {{address}} puede darle acceso a un agente."
+      "ownerOnlyUnknown": "Solo la persona que conectó {{address}} puede darle acceso a un agente.",
+      "ownerOnlyTeam": "{{address}} es el buzón del equipo: solo quien gestiona los conectores puede darle acceso a un agente.",
+      "otherOwner": "Solo la persona dueña de este buzón puede cambiarlo, y solo a su propio inicio de sesión de Google.",
+      "moveMailboxTaken": "El equipo ya tiene un buzón en uso para esta dirección. Desconecta uno de los dos primero."
     },
     "join": {
       "linkClosed": "Este enlace ya no funciona. Pídele uno nuevo a quien te lo envió.",
@@ -26958,6 +26972,7 @@
         "calendars": "Calendarios",
         "connected": "{{name}} · conectado",
         "connect": "Conectar {{name}}",
+        "allowScheduling": "Permitir agendar",
         "sync": "Sincronizar",
         "syncFailed": "No se pudo sincronizar {{name}}.",
         "newMeeting": "Nueva reunión",

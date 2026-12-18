@@ -18756,12 +18756,17 @@
     "continueInComposio": "Composio ile devam et",
     "googleBundles": {
       "title": "Neler dahil edilsin",
-      "help": "Ajanların bu hesapta kullanabileceği Google Workspace uygulamalarını seç.",
+      "help": "Google'dan yalnızca seçtiğin şey istenir. Bir görev daha fazlasını gerektirirse ajan sohbette sorar.",
       "privacyGmail": "Gmail varsayılan olarak gizli kalır ve bağlandıktan sonra da ajan başına erişim izni gerekir.",
+      "keeps": "Bu bağlantının zaten sahip olduğu şeyler işaretli kalır: burada yalnızca ekleme yaparsın.",
       "pickOne": "En az bir Google Workspace uygulaması seç.",
       "bundles": {
+        "calendar_read": {
+          "label": "Google Takvim (yalnızca görüntüleme)",
+          "desc": "Hiçbir şeyi değiştirmeden etkinlikleri ve boş zamanları gör."
+        },
         "calendar": {
-          "label": "Google Takvim",
+          "label": "Google Takvim (görüntüleme ve düzenleme)",
           "desc": "Programları oku, etkinlik oluştur ve güncelle, müsaitliği kontrol et."
         },
         "drive": {
@@ -18772,8 +18777,12 @@
           "label": "Google Drive (oluşturulan ve açılan dosyalar)",
           "desc": "Daha dar Drive kapsamı: yalnızca bu entegrasyonla oluşturulan veya açılan dosyalar."
         },
+        "gmail_read": {
+          "label": "Gmail (yalnızca okuma)",
+          "desc": "Taslak oluşturmadan veya göndermeden e-postaları ve ekleri ara ve oku."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail (okuma, taslak ve gönderme)",
           "desc": "Konuları oku, taslak oluştur, etiketleri düzenle ve kurallara göre e-posta gönder."
         }
       }
@@ -19147,6 +19156,7 @@
     "rulesSend": "Neyi gönderir",
     "toolsLead": "Ajanların {{name}} içinde neler yapabileceği. Hiçbir ajanın yapmaması gerekenleri kapatın ya da taslaklar ve düzenleme için de onay isteyin. Gönderme, yanıtlama ve iletme her zaman sohbette, alıcıyı ve metni göstererek onay ister.",
     "toolsShort": "Ajanların bu e-postayla neler yapacağını seçin.",
+    "readOnly": "Bu Google girişi yalnızca e-postaları okur: taslak yazma, gönderme, düzenleme ve silme kapalı kalır. Açmak için Google'ı Gmail'in tamamıyla yeniden bağla.",
     "group": {
       "read": "Okuma",
       "write": "Yazma",
@@ -19278,6 +19288,7 @@
       "needsReconnect": "Yeniden bağlanana kadar ajanlar kullanamaz.",
       "ownerOnly": "Bu posta kutusuna erişimi yalnızca {{name}} verir.",
       "ownerOnlyUnknown": "Erişimi yalnızca bu posta kutusunu bağlayan kişi verebilir.",
+      "ownerOnlyTeam": "Bu, ekibin posta kutusu: erişimi yalnızca bağlayıcıları yöneten biri verebilir.",
       "onlyYou": "{{name}} bu posta kutusunu yalnızca senin için, DM'inde kullanır.",
       "onlyYouAll": "{{name}} posta kutularını yalnızca senin için, DM'inde kullanır.",
       "remove": "Erişimi kaldır",
@@ -19664,7 +19675,10 @@
       "accountNotFound": "Bu posta kutusu artık bağlı değil. Bağlayıcılar bölümünden yeniden bağlayın.",
       "fromNotMailbox": "“Gönderen” bu posta kutusunun adreslerinden biri olmalı. Başka birini seçin.",
       "ownerOnly": "{{address}} adresine bir ajana erişim yalnızca {{ownerName}} verebilir: onu o bağladı.",
-      "ownerOnlyUnknown": "{{address}} adresine bir ajana erişimi yalnızca onu bağlayan kişi verebilir."
+      "ownerOnlyUnknown": "{{address}} adresine bir ajana erişimi yalnızca onu bağlayan kişi verebilir.",
+      "ownerOnlyTeam": "{{address}} ekibin posta kutusu: bir ajana erişimi yalnızca bağlayıcıları yöneten biri verebilir.",
+      "otherOwner": "Bu posta kutusunu yalnızca sahibi değiştirebilir, o da yalnızca kendi Google girişine.",
+      "moveMailboxTaken": "Ekibin bu adres için kullanılan bir posta kutusu zaten var. Önce ikisinden birinin bağlantısını kesin."
     },
     "join": {
       "linkClosed": "Bu bağlantı artık çalışmıyor. Gönderen kişiden yenisini isteyin.",
@@ -26251,6 +26265,7 @@
         "calendars": "Takvimler",
         "connected": "{{name}} · bağlı",
         "connect": "{{name}} bağla",
+        "allowScheduling": "Planlamaya izin ver",
         "sync": "Eşitle",
         "syncFailed": "{{name}} eşitlenemedi.",
         "newMeeting": "Yeni toplantı",

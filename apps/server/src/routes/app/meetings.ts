@@ -346,6 +346,9 @@ const ConnectionSchema = z.object({
   canSchedule: z.boolean(),
   accountLabel: z.string().nullable(),
   personal: z.boolean().nullable(),
+  widen: z
+    .object({ connector: z.literal("google-workspace"), connectionId: z.string(), bundles: z.array(z.string()) })
+    .optional(),
 });
 
 const RulesSchema = z.object({

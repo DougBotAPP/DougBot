@@ -140,6 +140,8 @@ const KNOWN = {
   "mail.account_not_found": "errors.mail.accountNotFound",
   "mail.from_not_mailbox": "errors.mail.fromNotMailbox",
   "mail.owner_only": "errors.mail.ownerOnly",
+  "mail.other_owner": "errors.mail.otherOwner",
+  "connector.move_mailbox_taken": "errors.mail.moveMailboxTaken",
   send_without_recipients: "mail.agent.saveError.send_without_recipients",
   "artifact.file_too_large": "errors.artifact.fileTooLarge",
   "artifact.not_versioned": "errors.artifact.notVersioned",
@@ -1061,7 +1063,10 @@ export function knownErrorText(t: TFunction, error: unknown, locale = "en"): str
   if (restriction) return restriction;
   const limit = limitRefusalText(t, locale, error.code, error.params);
   if (limit) return limit;
-  // The person who connected the mailbox is gone or unnamed: no blank name in the sentence.
+  // The team's mailbox is given by who manages connectors (doug-0099 addendum 2026-12-18); a person's unnamed one gets
+  // no blank name in the sentence.
+  if (error.code === "mail.owner_only" && !error.params?.ownerUserId && !error.params?.ownerName)
+    return t("errors.mail.ownerOnlyTeam", error.params);
   if (error.code === "mail.owner_only" && !error.params?.ownerName)
     return t("errors.mail.ownerOnlyUnknown", error.params);
   if (error.code === "browser_profile.unavailable")

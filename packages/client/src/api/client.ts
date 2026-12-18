@@ -856,6 +856,11 @@ export interface MeetingCalendarConnectionItem {
   canSchedule: boolean;
   accountLabel: string | null;
   personal: boolean | null;
+  /**
+   * A Google sign-in that reads the agenda alone, which this person may sign in again so meetings can be made on it:
+   * the connection and the bundles to ask for (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+   */
+  widen?: { connector: "google-workspace"; connectionId: string; bundles: string[] };
 }
 
 export interface MeetingHubRules {
@@ -2007,11 +2012,14 @@ export interface ApiClient {
       orgId: string,
       input: { connector: string; apiKey: string; label?: string; personal?: boolean },
     ): Promise<Connection>;
-    /** Returns the provider URL to open; the server redirects back to `returnTo`. `personal`: the person's own. */
+    /**
+     * Returns the provider URL to open; the server redirects back to `returnTo`. `personal`: the person's own.
+     * `bundles` are added to what the connection has; `exact` (the connection's own screen only) asks for them alone.
+     */
     startOAuth(
       orgId: string,
       connector: string,
-      input: { returnTo: string; personal?: boolean; bundles?: string[] },
+      input: { returnTo: string; personal?: boolean; bundles?: string[]; exact?: boolean },
     ): Promise<string>;
     /** The workspace's Composio calls this month and its cap (any member). */
     composioUsage(orgId: string): Promise<ComposioUsage>;

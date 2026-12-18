@@ -16517,12 +16517,17 @@ export const enRest = {
     continueInComposio: "Continue on Composio",
     googleBundles: {
       title: "What to include",
-      help: "Choose which Google Workspace apps agents can work with in this account.",
+      help: "Google is asked only for what you pick. When a task needs more, the agent asks you in the chat.",
       privacyGmail: "Gmail stays private by default and still requires per-agent access after connecting.",
+      keeps: "What this connection already has stays ticked: here you only add to it.",
       pickOne: "Pick at least one Google Workspace app.",
       bundles: {
+        calendar_read: {
+          label: "Google Calendar (view only)",
+          desc: "See schedules and free time, without changing anything.",
+        },
         calendar: {
-          label: "Google Calendar",
+          label: "Google Calendar (view and edit)",
           desc: "Read schedules, create and update events, and check availability.",
         },
         drive: {
@@ -16533,8 +16538,12 @@ export const enRest = {
           label: "Google Drive (created & opened files)",
           desc: "Narrower Drive scope: only files created or opened with this integration.",
         },
+        gmail_read: {
+          label: "Gmail (read only)",
+          desc: "Search and read emails and attachments, without drafting or sending.",
+        },
         gmail: {
-          label: "Gmail",
+          label: "Gmail (read, draft and send)",
           desc: "Read threads, create drafts, organize labels and send emails with rules.",
         },
       },
@@ -16922,6 +16931,9 @@ export const enRest = {
       "What agents can do in {{name}}. Turn off what no agent should do, or ask for approval for drafts and organizing too. Sending, replying and forwarding always ask for approval in the chat, showing who it goes to and the text.",
     /** The one line a screen shows, with `toolsLead` behind its ⓘ. */
     toolsShort: "Choose what agents do with this email.",
+    /** On a mailbox whose Google sign-in only reads mail: why its writing actions are off and how to turn them on. */
+    readOnly:
+      "This Google sign-in only reads email: drafting, sending, organizing and deleting stay off. To turn them on, reconnect Google with all of Gmail.",
     group: {
       read: "Reads",
       write: "Writes",
@@ -17025,6 +17037,7 @@ export const enRest = {
       needsReconnect: "Agents can't use it until it's reconnected.",
       ownerOnly: "Only {{name}} gives access to this mailbox.",
       ownerOnlyUnknown: "Only the person who connected this mailbox can give access.",
+      ownerOnlyTeam: "It's the team's mailbox: only someone who manages connectors can give access.",
       onlyYou: "{{name}} uses this mailbox only for you, in your DM.",
       /** The same, said once over a list of mailboxes. */
       onlyYouAll: "{{name}} uses your mailboxes only for you, in your DM.",
@@ -17453,6 +17466,10 @@ export const enRest = {
       fromNotMailbox: "“Send as” must be one of this mailbox's addresses. Pick another one.",
       ownerOnly: "Only {{ownerName}} can give an agent access to {{address}}: they connected it.",
       ownerOnlyUnknown: "Only the person who connected {{address}} can give an agent access to it.",
+      ownerOnlyTeam:
+        "{{address}} is the team's mailbox: only someone who manages connectors can give an agent access to it.",
+      otherOwner: "Only this mailbox's owner can switch it, and only to their own Google sign-in.",
+      moveMailboxTaken: "The team already has a mailbox in use for this address. Disconnect one of the two first.",
     },
     join: {
       linkClosed: "This link no longer works. Ask whoever sent it for a new one.",
@@ -25515,6 +25532,7 @@ export const enRest = {
         calendars: "Calendars",
         connected: "{{name}} · connected",
         connect: "Connect {{name}}",
+        allowScheduling: "Allow scheduling",
         sync: "Sync",
         syncFailed: "Couldn't sync {{name}}.",
         newMeeting: "New meeting",

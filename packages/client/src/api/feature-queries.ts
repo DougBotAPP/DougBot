@@ -411,16 +411,19 @@ export function useStartOAuth(orgId: string) {
       returnTo,
       personal,
       bundles,
+      exact,
     }: {
       connector: string;
       returnTo: string;
       personal?: boolean;
       bundles?: string[];
+      /** The connection's own screen: exactly `bundles`, an unticked one going. Anywhere else they only widen. */
+      exact?: boolean;
     }) =>
       api.connectors.startOAuth(orgId, connector, {
         returnTo,
         ...(personal ? { personal } : {}),
-        ...(bundles?.length ? { bundles } : {}),
+        ...(bundles?.length ? { bundles, ...(exact ? { exact } : {}) } : {}),
       }),
   });
 }

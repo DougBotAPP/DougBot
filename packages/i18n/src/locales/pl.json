@@ -19991,12 +19991,17 @@
     "continueInComposio": "Kontynuuj w Composio",
     "googleBundles": {
       "title": "Co dołączyć",
-      "help": "Wybierz aplikacje Google Workspace, z których agenci mogą korzystać na tym koncie.",
+      "help": "Google dostaje prośbę tylko o to, co zaznaczysz. Gdy zadanie potrzebuje więcej, agent zapyta cię na czacie.",
       "privacyGmail": "Gmail domyślnie pozostaje prywatny i nadal wymaga nadania dostępu poszczególnym agentom po połączeniu.",
+      "keeps": "To, co to połączenie już ma, pozostaje zaznaczone: tutaj możesz tylko dodawać.",
       "pickOne": "Wybierz co najmniej jedną aplikację Google Workspace.",
       "bundles": {
+        "calendar_read": {
+          "label": "Kalendarz Google (tylko podgląd)",
+          "desc": "Widzieć spotkania i wolne terminy, niczego nie zmieniając."
+        },
         "calendar": {
-          "label": "Kalendarz Google",
+          "label": "Kalendarz Google (podgląd i edycja)",
           "desc": "Czytaj harmonogramy, twórz i aktualizuj wydarzenia oraz sprawdzaj dostępność."
         },
         "drive": {
@@ -20007,8 +20012,12 @@
           "label": "Google Drive (utworzone i otwarte pliki)",
           "desc": "Węższy zakres Drive: tylko pliki utworzone lub otwarte przez tę integrację."
         },
+        "gmail_read": {
+          "label": "Gmail (tylko odczyt)",
+          "desc": "Wyszukiwać i czytać e-maile oraz załączniki, bez wersji roboczych i wysyłania."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail (czytanie, wersje robocze i wysyłanie)",
           "desc": "Czytaj wątki, twórz wersje robocze, porządkuj etykiety i wysyłaj wiadomości zgodnie z regułami."
         }
       }
@@ -20406,6 +20415,7 @@
     "rulesSend": "Co wysyła",
     "toolsLead": "Co agenci mogą robić w {{name}}. Wyłącz to, czego żaden agent nie powinien robić, albo wymagaj zatwierdzenia także dla wersji roboczych i porządkowania. Wysyłanie, odpowiadanie i przekazywanie zawsze wymaga zatwierdzenia na czacie, z adresatem i treścią.",
     "toolsShort": "Wybierz, co agenci robią z tą skrzynką.",
+    "readOnly": "To logowanie Google tylko czyta e-maile: tworzenie wersji roboczych, wysyłanie, porządkowanie i usuwanie pozostają wyłączone. Aby je włączyć, połącz ponownie Google z całym Gmailem.",
     "group": {
       "read": "Odczyt",
       "write": "Zapis",
@@ -20541,6 +20551,7 @@
       "needsReconnect": "Agenci nie mogą jej używać, dopóki nie zostanie ponownie połączona.",
       "ownerOnly": "Tylko {{name}} może nadać dostęp do tej skrzynki.",
       "ownerOnlyUnknown": "Tylko osoba, która podłączyła tę skrzynkę, może nadać dostęp.",
+      "ownerOnlyTeam": "To skrzynka zespołu: dostęp może nadać tylko osoba, która zarządza konektorami.",
       "onlyYou": "{{name}} używa tej skrzynki tylko dla ciebie, w twoim DM.",
       "onlyYouAll": "{{name}} używa twoich skrzynek tylko dla ciebie, w twoim DM.",
       "remove": "Odbierz dostęp",
@@ -20931,7 +20942,10 @@
       "accountNotFound": "Ta skrzynka pocztowa nie jest już połączona. Połącz ją ponownie w Konektorach.",
       "fromNotMailbox": "„Wyślij jako” musi być jednym z adresów tej skrzynki. Wybierz inny.",
       "ownerOnly": "Tylko {{ownerName}} może dać agentowi dostęp do {{address}}, bo to ta osoba ją połączyła.",
-      "ownerOnlyUnknown": "Tylko osoba, która połączyła {{address}}, może dać agentowi do niej dostęp."
+      "ownerOnlyUnknown": "Tylko osoba, która połączyła {{address}}, może dać agentowi do niej dostęp.",
+      "ownerOnlyTeam": "{{address}} to skrzynka zespołu: tylko osoba, która zarządza konektorami, może dać agentowi do niej dostęp.",
+      "otherOwner": "Tylko właściciel tej skrzynki może ją przełączyć, i tylko na własne logowanie Google.",
+      "moveMailboxTaken": "Zespół ma już używaną skrzynkę dla tego adresu. Najpierw odłącz jedną z nich."
     },
     "join": {
       "linkClosed": "Ten link już nie działa. Poproś osobę, która go wysłała, o nowy.",
@@ -27736,6 +27750,7 @@
         "calendars": "Kalendarze",
         "connected": "{{name}} · połączono",
         "connect": "Połącz {{name}}",
+        "allowScheduling": "Zezwól na planowanie",
         "sync": "Synchronizuj",
         "syncFailed": "Nie udało się zsynchronizować {{name}}.",
         "newMeeting": "Nowe spotkanie",

@@ -1,24 +1,31 @@
 import type { Config } from "./schema";
 
-export const GOOGLE_BUNDLES = ["calendar", "drive", "drive_file", "gmail"] as const;
+export const GOOGLE_BUNDLES = ["calendar_read", "calendar", "drive_file", "drive", "gmail_read", "gmail"] as const;
 export type GoogleBundle = (typeof GOOGLE_BUNDLES)[number];
 
 const GOOGLE_BUNDLE_SET = new Set<string>(GOOGLE_BUNDLES);
 const DEFAULT_GOOGLE_BUNDLES: GoogleBundle[] = ["calendar", "drive", "gmail"];
+/** Reading alone, offered wherever the whole area is (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17). */
+const READ_ALONE: Partial<Record<GoogleBundle, GoogleBundle>> = { calendar: "calendar_read", gmail: "gmail_read" };
 
 /**
- * Parses `CONNECTOR_GOOGLE_BUNDLES` into a validated, deduplicated list of bundles.
+ * Parses `CONNECTOR_GOOGLE_BUNDLES` into a validated, deduplicated list of bundles, in display order.
  * Empty defaults to `calendar,drive,gmail` (GCP Internal / CASA-verified apps). When both `drive` and
- * `drive_file` are listed, keeps `drive` since it subsumes `drive_file`.
+ * `drive_file` are listed, keeps `drive` since it subsumes `drive_file`. `calendar` and `gmail` bring their read-only
+ * bundles with them, so a sign-in can ask for reading alone.
  */
 export function parseGoogleBundles(raw?: string): GoogleBundle[] {
   const parts = (raw ?? "")
     .split(/[\s,]+/)
     .map((p) => p.trim().toLowerCase())
     .filter((p): p is GoogleBundle => GOOGLE_BUNDLE_SET.has(p));
-  if (parts.length === 0) return [...DEFAULT_GOOGLE_BUNDLES];
-  const unique = [...new Set(parts)];
-  return unique.includes("drive") ? unique.filter((b) => b !== "drive_file") : unique;
+  const listed = new Set(parts.length === 0 ? DEFAULT_GOOGLE_BUNDLES : parts);
+  for (const b of [...listed]) {
+    const read = READ_ALONE[b];
+    if (read) listed.add(read);
+  }
+  if (listed.has("drive")) listed.delete("drive_file");
+  return GOOGLE_BUNDLES.filter((b) => listed.has(b));
 }
 
 export interface ConnectorOAuthApp {

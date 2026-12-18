@@ -18294,12 +18294,17 @@
     "continueInComposio": "Lanjutkan di Composio",
     "googleBundles": {
       "title": "Apa yang disertakan",
-      "help": "Pilih aplikasi Google Workspace yang boleh digunakan agen pada akun ini.",
+      "help": "Google hanya dimintai apa yang kamu pilih. Jika tugas butuh lebih, agen memintanya di obrolan.",
       "privacyGmail": "Gmail tetap privat secara default dan masih butuh akses per agen setelah terhubung.",
+      "keeps": "Yang sudah dimiliki koneksi ini tetap dicentang: di sini kamu hanya menambah.",
       "pickOne": "Pilih setidaknya satu aplikasi Google Workspace.",
       "bundles": {
+        "calendar_read": {
+          "label": "Google Kalender (hanya lihat)",
+          "desc": "Melihat jadwal dan waktu luang, tanpa mengubah apa pun."
+        },
         "calendar": {
-          "label": "Google Kalender",
+          "label": "Google Kalender (lihat dan ubah)",
           "desc": "Baca jadwal, buat dan perbarui acara, serta cek ketersediaan."
         },
         "drive": {
@@ -18310,8 +18315,12 @@
           "label": "Google Drive (file yang dibuat & dibuka)",
           "desc": "Cakupan Drive lebih sempit: hanya file yang dibuat atau dibuka dengan integrasi ini."
         },
+        "gmail_read": {
+          "label": "Gmail (hanya baca)",
+          "desc": "Mencari dan membaca email serta lampiran, tanpa draf atau kirim."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail (baca, buat draf, dan kirim)",
           "desc": "Baca percakapan, buat draf, atur label, dan kirim email sesuai aturan."
         }
       }
@@ -18673,6 +18682,7 @@
     "rulesSend": "Yang dikirim",
     "toolsLead": "Apa yang bisa dilakukan agen di {{name}}. Matikan yang tidak boleh dilakukan agen mana pun, atau minta persetujuan juga untuk draf dan pengaturan email. Mengirim, membalas, dan meneruskan selalu meminta persetujuan di chat, dengan menampilkan penerima dan isinya.",
     "toolsShort": "Pilih apa yang dilakukan agen dengan email ini.",
+    "readOnly": "Login Google ini hanya membaca email: menyusun, mengirim, merapikan, dan menghapus tetap mati. Untuk menyalakannya, sambungkan ulang Google dengan Gmail lengkap.",
     "group": {
       "read": "Membaca",
       "write": "Menulis",
@@ -18802,6 +18812,7 @@
       "needsReconnect": "Agen tidak bisa memakainya sampai dihubungkan ulang.",
       "ownerOnly": "Hanya {{name}} yang memberi akses ke kotak surat ini.",
       "ownerOnlyUnknown": "Hanya orang yang menghubungkan kotak surat ini yang bisa memberi akses.",
+      "ownerOnlyTeam": "Ini kotak surat tim: hanya orang yang mengelola konektor yang bisa memberi akses.",
       "onlyYou": "{{name}} memakai kotak surat ini hanya untuk Anda, di DM Anda.",
       "onlyYouAll": "{{name}} memakai kotak surat Anda hanya untuk Anda, di DM Anda.",
       "remove": "Cabut akses",
@@ -19186,7 +19197,10 @@
       "accountNotFound": "Kotak surat ini sudah tidak terhubung. Hubungkan lagi di Konektor.",
       "fromNotMailbox": "“Kirim sebagai” harus salah satu alamat kotak surat ini. Pilih yang lain.",
       "ownerOnly": "Hanya {{ownerName}} yang bisa memberi agen akses ke {{address}}: dia yang menghubungkannya.",
-      "ownerOnlyUnknown": "Hanya orang yang menghubungkan {{address}} yang bisa memberi agen akses ke sana."
+      "ownerOnlyUnknown": "Hanya orang yang menghubungkan {{address}} yang bisa memberi agen akses ke sana.",
+      "ownerOnlyTeam": "{{address}} adalah kotak surat tim: hanya orang yang mengelola konektor yang bisa memberi agen akses ke sana.",
+      "otherOwner": "Hanya pemilik kotak surat ini yang bisa memindahkannya, dan hanya ke login Google miliknya sendiri.",
+      "moveMailboxTaken": "Tim sudah punya kotak surat yang dipakai untuk alamat ini. Putuskan salah satunya dulu."
     },
     "join": {
       "linkClosed": "Tautan ini sudah tidak berlaku. Minta tautan baru ke orang yang mengirimnya.",
@@ -25702,6 +25716,7 @@
         "calendars": "Kalender",
         "connected": "{{name}} · terhubung",
         "connect": "Hubungkan {{name}}",
+        "allowScheduling": "Izinkan penjadwalan",
         "sync": "Sinkronkan",
         "syncFailed": "Tidak dapat menyinkronkan {{name}}.",
         "newMeeting": "Rapat baru",

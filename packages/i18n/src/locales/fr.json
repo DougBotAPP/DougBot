@@ -19419,12 +19419,17 @@
     "continueInComposio": "Continuer sur Composio",
     "googleBundles": {
       "title": "Quels services inclure",
-      "help": "Choisissez les applications Google Workspace accessibles aux agents sur ce compte.",
+      "help": "Google ne reçoit que la demande de ce que vous cochez. Si une tâche a besoin de plus, l’agent vous le demande dans le chat.",
       "privacyGmail": "Gmail reste privé par défaut et demande toujours un accès par agent après la connexion.",
+      "keeps": "Ce que cette connexion a déjà reste coché : ici, tu ne fais qu'ajouter.",
       "pickOne": "Choisissez au moins une application Google Workspace.",
       "bundles": {
+        "calendar_read": {
+          "label": "Google Agenda (lecture seule)",
+          "desc": "Voir les rendez-vous et les créneaux libres, sans rien modifier."
+        },
         "calendar": {
-          "label": "Google Agenda",
+          "label": "Google Agenda (voir et modifier)",
           "desc": "Lire les agendas, créer et modifier des événements et vérifier la disponibilité."
         },
         "drive": {
@@ -19435,8 +19440,12 @@
           "label": "Google Drive (fichiers créés et ouverts)",
           "desc": "Accès Drive limité aux fichiers créés ou ouverts par cette intégration."
         },
+        "gmail_read": {
+          "label": "Gmail (lecture seule)",
+          "desc": "Chercher et lire les e-mails et les pièces jointes, sans brouillon ni envoi."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail (lire, rédiger et envoyer)",
           "desc": "Lire les fils, créer des brouillons, gérer les libellés et envoyer selon vos règles."
         }
       }
@@ -19820,6 +19829,7 @@
     "rulesSend": "Ce qu'il envoie",
     "toolsLead": "Ce que les agents peuvent faire dans {{name}}. Désactivez ce qu'aucun agent ne doit faire, ou demandez aussi une approbation pour les brouillons et le tri. L'envoi, la réponse et le transfert demandent toujours une approbation dans la discussion, avec le destinataire et le texte.",
     "toolsShort": "Choisissez ce que les agents font avec cet e-mail.",
+    "readOnly": "Cette connexion Google ne fait que lire les e-mails : rédiger, envoyer, ranger et supprimer restent désactivés. Pour les activer, reconnecte Google avec tout Gmail.",
     "group": {
       "read": "Lecture",
       "write": "Écriture",
@@ -19953,6 +19963,7 @@
       "needsReconnect": "Les agents ne peuvent pas l'utiliser tant qu'elle n'est pas reconnectée.",
       "ownerOnly": "Seule la personne {{name}} donne accès à cette boîte mail.",
       "ownerOnlyUnknown": "Seule la personne qui a connecté cette boîte mail peut donner l'accès.",
+      "ownerOnlyTeam": "C'est la boîte mail de l'équipe : seule une personne qui gère les connecteurs peut donner l'accès.",
       "onlyYou": "{{name}} n'utilise cette boîte mail que pour vous, dans votre DM.",
       "onlyYouAll": "{{name}} n'utilise vos boîtes mail que pour vous, dans votre DM.",
       "remove": "Retirer l'accès",
@@ -20341,7 +20352,10 @@
       "accountNotFound": "Cette boîte mail n'est plus connectée. Reconnectez-la dans Connecteurs.",
       "fromNotMailbox": "« Envoyer en tant que » doit être l'une des adresses de cette boîte mail. Choisissez-en une autre.",
       "ownerOnly": "Seule la personne qui a connecté {{address}}, {{ownerName}}, peut y donner accès à un agent.",
-      "ownerOnlyUnknown": "Seule la personne qui a connecté {{address}} peut y donner accès à un agent."
+      "ownerOnlyUnknown": "Seule la personne qui a connecté {{address}} peut y donner accès à un agent.",
+      "ownerOnlyTeam": "{{address}} est la boîte mail de l'équipe : seule une personne qui gère les connecteurs peut y donner accès à un agent.",
+      "otherOwner": "Seule la personne à qui appartient cette boîte mail peut la changer, et seulement vers sa propre connexion Google.",
+      "moveMailboxTaken": "L'équipe a déjà une boîte mail utilisée pour cette adresse. Déconnectez d'abord l'une des deux."
     },
     "join": {
       "linkClosed": "Ce lien ne fonctionne plus. Demandez-en un nouveau à la personne qui l'a envoyé.",
@@ -27072,6 +27086,7 @@
         "calendars": "Calendriers",
         "connected": "{{name}} · connecté",
         "connect": "Connecter {{name}}",
+        "allowScheduling": "Autoriser la planification",
         "sync": "Synchroniser",
         "syncFailed": "Impossible de synchroniser {{name}}.",
         "newMeeting": "Nouvelle réunion",

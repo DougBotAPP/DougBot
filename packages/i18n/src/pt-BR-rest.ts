@@ -16465,12 +16465,17 @@ export const ptBRRest = {
     continueInComposio: "Continuar na Composio",
     googleBundles: {
       title: "O que incluir",
-      help: "Escolha quais aplicativos do Google Workspace os agentes podem usar nesta conta.",
+      help: "O Google recebe o pedido só do que você marcar. Quando uma tarefa precisar de mais, o agente pede no chat.",
       privacyGmail: "O Gmail continua privado por padrão e ainda exige liberação por agente depois de conectar.",
+      keeps: "O que esta conexão já tem continua marcado: aqui você só acrescenta.",
       pickOne: "Escolha pelo menos um aplicativo do Google Workspace.",
       bundles: {
+        calendar_read: {
+          label: "Google Agenda (só ver)",
+          desc: "Ver compromissos e horários livres, sem mudar nada.",
+        },
         calendar: {
-          label: "Google Agenda",
+          label: "Google Agenda (ver e editar)",
           desc: "Ler compromissos, criar e atualizar eventos e consultar horários livres.",
         },
         drive: {
@@ -16481,8 +16486,12 @@ export const ptBRRest = {
           label: "Google Drive (arquivos criados e abertos)",
           desc: "Permissão menor no Drive: só arquivos criados ou abertos por esta integração.",
         },
+        gmail_read: {
+          label: "Gmail (só ler)",
+          desc: "Buscar e ler emails e anexos, sem rascunhar nem enviar.",
+        },
         gmail: {
-          label: "Gmail",
+          label: "Gmail (ler, rascunhar e enviar)",
           desc: "Ler conversas, criar rascunhos, organizar marcadores e enviar emails com regras.",
         },
       },
@@ -16866,6 +16875,9 @@ export const ptBRRest = {
       "O que os agentes podem fazer em {{name}}. Desligue o que nenhum agente deve fazer, ou peça autorização também para rascunhos e para organizar. Enviar, responder e encaminhar sempre pedem autorização no chat, mostrando para quem vai e o texto.",
     /** The one line a screen shows, with `toolsLead` behind its ⓘ. */
     toolsShort: "Escolha o que os agentes fazem com este email.",
+    /** On a mailbox whose Google sign-in only reads mail: why its writing actions are off and how to turn them on. */
+    readOnly:
+      "Este login do Google só lê os emails: escrever, enviar, organizar e apagar ficam desligados. Para ligar, reconecte o Google com o Gmail completo.",
     group: {
       read: "Lê",
       write: "Escreve",
@@ -16969,6 +16981,7 @@ export const ptBRRest = {
       needsReconnect: "Os agentes só usam depois de reconectar.",
       ownerOnly: "Só {{name}} dá acesso a esta caixa.",
       ownerOnlyUnknown: "Só quem conectou esta caixa pode dar acesso.",
+      ownerOnlyTeam: "É a caixa do time: só quem gerencia os conectores pode dar acesso.",
       onlyYou: "{{name}} só usa esta caixa para você, na sua DM.",
       /** The same, said once over a list of mailboxes. */
       onlyYouAll: "{{name}} só usa as suas caixas para você, na sua DM.",
@@ -17396,6 +17409,9 @@ export const ptBRRest = {
       fromNotMailbox: "“Enviar como” precisa ser um endereço desta caixa. Escolha outro.",
       ownerOnly: "Só {{ownerName}} pode dar a um agente acesso a {{address}}: foi quem conectou a caixa.",
       ownerOnlyUnknown: "Só quem conectou {{address}} pode dar a um agente acesso a ela.",
+      ownerOnlyTeam: "{{address}} é a caixa do time: só quem gerencia os conectores pode dar a um agente acesso a ela.",
+      otherOwner: "Só quem é dono desta caixa pode mudá-la, e só para o próprio login do Google.",
+      moveMailboxTaken: "O time já tem uma caixa em uso para este endereço. Desconecte uma das duas primeiro.",
     },
     join: {
       linkClosed: "Este link não funciona mais. Peça um novo a quem mandou.",
@@ -25262,6 +25278,7 @@ export const ptBRRest = {
         calendars: "Calendários",
         connected: "{{name}} · conectado",
         connect: "Conectar {{name}}",
+        allowScheduling: "Permitir agendar",
         sync: "Sincronizar",
         syncFailed: "Não deu para sincronizar {{name}}.",
         newMeeting: "Nova reunião",

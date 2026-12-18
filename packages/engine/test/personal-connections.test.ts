@@ -1277,6 +1277,31 @@ describe("what the team's paths never name nor hand out", () => {
     expect(mine.ownerUserId).toBe(walter.id);
     expect(await creatorMayUse(f.db, f.org.id, walter.id, walter.id)).toBe(false);
   });
+
+  test("their own mailbox goes with their account; the team's they signed in stays", async () => {
+    const { walter } = await walterWithLinear();
+    await f.db.insert(schema.mailAccounts).values([
+      {
+        orgId: f.org.id,
+        provider: "imap",
+        via: "imap",
+        address: "walter@example.com",
+        status: "active",
+        createdByUserId: walter.id,
+      },
+      {
+        orgId: f.org.id,
+        provider: "gmail",
+        via: "google",
+        address: "team@example.com",
+        status: "active",
+        createdByUserId: walter.id,
+        ownerKey: "",
+      },
+    ]);
+    const plan = await accountDeletionPlan(f.db, walter.id);
+    expect(plan.staysBehind.filter((s) => s.kind === "mailbox").map((s) => s.name)).toEqual(["team@example.com"]);
+  });
 });
 
 describe("what a call and a card of it leave for others", () => {

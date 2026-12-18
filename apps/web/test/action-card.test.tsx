@@ -6,7 +6,7 @@ setupDom();
 import type { Agent, Message } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { setNavigateAway } from "@/lib/navigate";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, meWithRole, NOW, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, CATALOG, createFakeApi, ENG_ID, meWithRole, NOW, ORG_ID, seedState } from "./fake-api";
 import { hintOf } from "./hint";
 import { renderApp, screen, settle } from "./render";
 
@@ -168,6 +168,63 @@ describe("an agent's card to connect an app or an MCP server, and to invite peop
     await click(within(cardRow("Adicionar um servidor MCP")).getByRole("button", { name: "Conectar" }));
     const flow = dialog("Conectar servidor MCP") as HTMLElement;
     expect((within(flow).getByLabelText("Endereço do servidor MCP") as HTMLInputElement).value).toBe("");
+  });
+
+  test("a Google card posted before the team's sign-in widens it: the agenda stays ticked and nothing narrows it (doug-0099)", async () => {
+    setNavigateAway(() => {});
+    const google = {
+      ...structuredClone(CATALOG.connectors[0]),
+      id: "google-workspace",
+      label: "Google Workspace",
+      description: "Agenda, Drive e Gmail.",
+      auth: ["oauth"],
+      serverUrl: "https://www.googleapis.com/",
+      iconUrl: null,
+      scopes: [],
+      tools: [],
+      availableBundles: ["calendar_read", "calendar", "drive_file", "drive", "gmail_read", "gmail"],
+    } as (typeof CATALOG.connectors)[number];
+    CATALOG.connectors.push(google);
+    try {
+      const state = seedState({ connections: [] });
+      state.connections.push({
+        id: "conn-google",
+        connector: "google-workspace",
+        label: "Google Workspace",
+        serverUrl: "https://www.googleapis.com/",
+        authType: "oauth",
+        accountLabel: "contato@acme.com",
+        tokenExpiresAt: null,
+        createdAt: NOW.toISOString(),
+        revokedAt: null,
+        grantedBundles: ["calendar_read"],
+      });
+      // Posted before the team connected Google: no connection named yet.
+      state.messages.push(
+        offer("c-gmail", "connect_app", {
+          connector: "google-workspace",
+          why: "Ler o email.",
+          bundles: ["gmail_read"],
+        }),
+      );
+      await open(state);
+      await click(within(cardRow("Conectar Google Workspace")).getByRole("button", { name: "Conectar" }));
+      const flow = dialog("Reconectar Google Workspace") as HTMLElement;
+      const agenda = within(flow).getByRole("checkbox", { name: "Google Agenda (só ver)" });
+      const gmail = within(flow).getByRole("checkbox", { name: "Gmail (só ler)" });
+      expect(agenda.getAttribute("aria-checked")).toBe("true");
+      expect(agenda.hasAttribute("disabled")).toBe(true);
+      expect(gmail.getAttribute("aria-checked")).toBe("true");
+      expect(gmail.hasAttribute("disabled")).toBe(false);
+      expect(flow.textContent).toContain("O que esta conexão já tem continua marcado");
+      await click(within(flow).getByRole("button", { name: "Continuar no Google Workspace" }), 4);
+      expect(state.calls.find((c) => c.method === "connectors.startOAuth")?.args[2]).toMatchObject({
+        bundles: ["calendar_read", "gmail_read"],
+      });
+      expect(state.calls.find((c) => c.method === "connectors.startOAuth")?.args[2]).not.toHaveProperty("exact");
+    } finally {
+      CATALOG.connectors.splice(CATALOG.connectors.indexOf(google), 1);
+    }
   });
 
   test("an agent's request (request_connection): Conectar while it waits, then 'Conectado, continuando'; ended, it says so", async () => {

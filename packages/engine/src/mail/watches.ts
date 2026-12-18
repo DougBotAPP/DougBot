@@ -4,6 +4,7 @@ import { ValidationError } from "../errors";
 import { isRightHandId } from "../right-hand";
 import { hasScope } from "../tools/scopes";
 import { accountRef, composioUserId, type MailDeps } from "./accounts";
+import { type MailboxOwnership, mailboxOwner } from "./owner";
 import { normalizeAddressRule } from "./text";
 
 const { mailWatches, mailAccounts, routines } = schema;
@@ -84,10 +85,10 @@ export async function watchesFor(
   db: Executor,
   orgId: string,
   agentId: string,
-  account: { createdByUserId: string | null },
+  account: MailboxOwnership,
   creatorId: string | null,
 ) {
-  return !(await isRightHandId(db, orgId, agentId)) || (!!creatorId && account.createdByUserId === creatorId);
+  return !(await isRightHandId(db, orgId, agentId)) || (!!creatorId && mailboxOwner(account) === creatorId);
 }
 
 export async function watchesOf(db: Database, routineIds: string[]) {

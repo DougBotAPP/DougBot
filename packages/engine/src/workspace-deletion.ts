@@ -32,6 +32,7 @@ import { announceReleasedAccounts, type ReleasedAccounts, releaseOrgAccounts } f
 import type { MachineHub } from "./machine-hub";
 import { MACHINE_CONTROL_TOPIC, machineOnline, personalMachines } from "./machines";
 import { composioGrantShared, forgetAtComposio } from "./mail/accounts";
+import { mailboxOwnerSql } from "./mail/owner";
 import { retireMillionSendMailboxes } from "./mail/retire-millionsend";
 import { recordOperatorEvent } from "./operator-events";
 import {
@@ -992,7 +993,14 @@ export async function accountDeletionPlan(db: Executor, userId: string): Promise
     })
     .from(mailAccounts)
     .where(
-      and(inArray(mailAccounts.orgId, left), eq(mailAccounts.createdByUserId, userId), isNull(mailAccounts.revokedAt)),
+      // Their own Composio, IMAP and Google mailboxes leave with them (`revokeMailOfOwner`, `dropPersonalConnections`):
+      // what stays is the team's mailbox they signed in and an agent's own (docs/adr/doug-0099-native-google-workspace.md).
+      and(
+        inArray(mailAccounts.orgId, left),
+        eq(mailAccounts.createdByUserId, userId),
+        sql`(${mailboxOwnerSql} is null or ${mailAccounts.via} not in ('composio', 'imap', 'google'))`,
+        isNull(mailAccounts.revokedAt),
+      ),
     );
   plan.staysBehind = [
     ...keys.map((k) => ({ ...k, kind: "key" as const })),

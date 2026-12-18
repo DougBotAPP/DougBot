@@ -22,10 +22,13 @@ import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } f
 import { untrustedBlock } from "../untrusted";
 import {
   connectorFor,
+  MAIL_ACTIONS,
+  MAIL_READ_ACTIONS,
   MAIL_SCOPES,
   type MailAccountRow,
   type MailDeps,
   mailboxAddresses,
+  mailboxOwner,
   mailSlugs,
   markNeedsReconnect,
   openAccount,
@@ -302,7 +305,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
 
   function toolsFor(account: MailAccountRow, slug: string, policy: MailPolicy, askToSend: boolean): ToolDefinition[] {
     const label = `[Email ${account.address}]`;
-    const owner = account.createdByUserId;
+    const owner = mailboxOwner(account);
     const own = [...new Set([...mailboxAddresses(account), ...(policy.fromAddress ? [policy.fromAddress] : [])])];
     /** The agent's own address, when a person pinned one: the only From it may use. */
     const pinned = policy.fromAddress;
@@ -930,8 +933,12 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
       },
     );
 
-    // Actions an admin turned off for this mailbox never become tools.
-    const off = new Set(account.offActions);
+    // Actions an admin turned off for this mailbox never become tools, nor, on a sign-in that only reads mail, any
+    // that writes (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+    const off = new Set([
+      ...account.offActions,
+      ...(account.readOnly ? MAIL_ACTIONS.filter((a) => !MAIL_READ_ACTIONS.includes(a)) : []),
+    ]);
     const prefix = `mail_${slug}_`;
     return [
       search,
@@ -961,7 +968,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
       const authority = ctx.runId ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
       // With nobody behind the run a mailbox serves as its grants say; the right hand uses only its owner's.
       const personalUse = await personalUseCheck(ctx, authority, { nobody: true, rightHandTeam: false });
-      const usable = active.filter((a) => personalUse(a.createdByUserId));
+      const usable = active.filter((a) => personalUse(mailboxOwner(a)));
       if (usable.length === 0) return [];
       const policies = await agentMailPolicies(
         ctx.db,

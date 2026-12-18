@@ -36,6 +36,17 @@ export const connectionRequests = pgTable(
     /** Who was asked to connect it because the person can't (`admin_ask`, reason `connector`). */
     askedUserIds: jsonb().$type<string[]>().notNull().default([]),
     state: text().notNull().default("waiting"),
+    /**
+     * The permission bundles the task needs of a connector signed in by bundles (Google Workspace,
+     * docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17): it settles only once the connection's
+     * sign-in gives them. Empty: any working connection settles it.
+     */
+    bundles: jsonb().$type<string[]>().notNull().default([]),
+    /**
+     * What the task needs of such a connector, as its access scopes (`gmail.read`, `calendar.write`): it settles only
+     * once the agent holds the private ones too (Gmail, which no wider grant covers). Empty: nothing more.
+     */
+    access: jsonb().$type<string[]>().notNull().default([]),
     /** The connection that settled it. */
     connectionId: uuid(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

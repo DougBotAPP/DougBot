@@ -1,5 +1,6 @@
 import type { MailSummary } from "@dougbot/adapters";
 import { levelOf, type MailDeps, mailGrants, openAccount, orgMailAccounts } from "./mail/accounts";
+import { mailboxOwner } from "./mail/owner";
 import { agentMailPolicies } from "./mail/policies";
 import { formatAddress, oneLine } from "./mail/text";
 import { messageRefusal } from "./mail/tools";
@@ -41,7 +42,8 @@ export async function rondaMail(
     if (a.status !== "active") return false;
     if (watchedSet && !watchedSet.has(a.id)) return false;
     // A watch list narrows the audience. It never grants another person access.
-    return a.createdByUserId === q.personId || a.createdByUserId === null;
+    const owner = mailboxOwner(a);
+    return owner === q.personId || owner === null;
   });
   if (mine.length === 0) return none;
   const grants = await mailGrants(

@@ -167,12 +167,33 @@ test("only who connected a mailbox gives access to it; whoever manages the agent
 
 test("the owner-only refusal names who connected the mailbox, or says so without a blank name", () => {
   const t = ((key: string, o?: Record<string, unknown>) => `${key} ${JSON.stringify(o)}`) as unknown as TFunction;
-  const refusal = (ownerName: string) =>
-    new ApiError(403, "mail.owner_only", "Only", { address: "x@y.com", ownerUserId: "", ownerName });
+  const refusal = (ownerName: string, ownerUserId = "u-ana") =>
+    new ApiError(403, "mail.owner_only", "Only", { address: "x@y.com", ownerUserId, ownerName });
   expect(knownErrorText(t, refusal("Ana"))).toStartWith("errors.mail.ownerOnly {");
   expect(knownErrorText(t, refusal(""))).toBe(
-    'errors.mail.ownerOnlyUnknown {"address":"x@y.com","ownerUserId":"","ownerName":""}',
+    'errors.mail.ownerOnlyUnknown {"address":"x@y.com","ownerUserId":"u-ana","ownerName":""}',
   );
+  // The team's mailbox (no person's): who manages connectors gives it (doug-0099 addendum 2026-12-18).
+  expect(knownErrorText(t, refusal("", ""))).toStartWith("errors.mail.ownerOnlyTeam {");
+});
+
+test("the team's mailbox is given by who manages connectors, whoever signed it in", () => {
+  const team = { ownerUserId: null };
+  expect(mailAccessOf(team, { userId: "u-admin", talks: true, managesAgent: false, managesConnectors: true })).toEqual({
+    gives: true,
+    removes: true,
+  });
+  expect(mailAccessOf(team, { userId: "u-bia", talks: true, managesAgent: false })).toEqual({
+    gives: false,
+    removes: false,
+  });
+  // A person's own mailbox stays theirs alone, to who manages connectors too.
+  expect(
+    mailAccessOf(
+      { ownerUserId: "u-ana" },
+      { userId: "u-admin", talks: true, managesAgent: false, managesConnectors: true },
+    ).gives,
+  ).toBe(false);
 });
 
 test("only a mailbox's owner reads that the right hand uses it for them alone", () => {

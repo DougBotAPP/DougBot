@@ -1,5 +1,14 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
+import {
+  bundlesForAccess,
+  GOOGLE_ACCESS,
+  GOOGLE_BUNDLE_COVERS,
+  GOOGLE_BUNDLE_ORDER,
+  type GoogleBundleId,
+  googleBundlesCover,
+  offeredGoogleBundles,
+} from "@dougbot/ui/google-bundles";
 import { recordAudit } from "./audit";
 import { connectionWaitId, queueConnectionCheck } from "./connection-check";
 import {
@@ -10,6 +19,8 @@ import {
   findApps,
   unavailableWhy,
 } from "./connectors/apps-catalog";
+import { CONNECTOR_CATALOG } from "./connectors/catalog";
+import { grantedBundlesOf } from "./connectors/connections";
 import type { ServerCatalog } from "./connectors/listing";
 import { presetForServer } from "./connectors/presets";
 import { cardPlace, NO_PERSON_READS } from "./consultations";
@@ -28,7 +39,8 @@ import { deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
 import { bodyCode } from "./run-tools";
 import { CONNECT_APP_CARD, catalogConnector, hopOf } from "./setup-tools";
 import { REQUEST_CONNECTION_TOOL } from "./tools/connector-first";
-import { ALL_TOOLS } from "./tools/scopes";
+import { missingPermissions, privatePermissionId } from "./tools/permission";
+import { ALL_TOOLS, grantKey, holdsConnectorScope, isPrivateConnectorScope } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { releaseHeldLine } from "./unmade-claims";
 
@@ -80,10 +92,16 @@ const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /**
  * How the agent stands with a service (a catalog connector or a one-click preset, by id): the workspace's working
- * connections of it, the one the agent holds (a grant on it, or every tool of the workspace), and whether one waits to
- * be reconnected. Personal connections (ADR 0099 addendum) count only when they are `forUserId`'s, the person the
- * request is for, and only with a grant of the agent's own on them: "all tools" never covers one, as `usableConnections`
- * reads it, so a personal connection that a run couldn't use never settles a request.
+ * connections of it, the one the agent reaches (a grant on it, or every tool of the workspace), the one it holds for
+ * what the task needs, and whether one waits to be reconnected. Personal connections (ADR 0099 addendum) count only
+ * when they are `forUserId`'s, the person the request is for, and only with a grant of the agent's own on them: "all
+ * tools" never covers one, as `usableConnections` reads it, so a personal connection that a run couldn't use never
+ * settles a request.
+ *
+ * `access` (a connector signed in by bundles: `calendar.read`, `gmail.read`…) is what the task needs of it: `held` is
+ * then a connection where the agent holds every one of them (`holdsConnectorScope`), never just any grant on it, so an
+ * agent given only Gmail doesn't hold the agenda (docs/adr/doug-0099-native-google-workspace.md, addendum
+ * 2026-12-17). With none, `held` is `reached`.
  */
 export async function serviceStanding(
   db: Executor,
@@ -91,7 +109,8 @@ export async function serviceStanding(
   agentId: string,
   service: string,
   forUserId: string | null,
-): Promise<{ working: string[]; held: string | null; reconnect: boolean }> {
+  access: readonly string[] = [],
+): Promise<{ working: string[]; held: string | null; reached: string | null; reconnect: boolean }> {
   const rows = await db
     .select({
       id: connectorConnections.id,
@@ -110,18 +129,25 @@ export async function serviceStanding(
   const personal = new Set(mine.filter((c) => c.ownerUserId).map((c) => c.id));
   const working = mine.filter((c) => c.status !== "needs_reconnect").map((c) => c.id);
   const reconnect = mine.some((c) => c.status === "needs_reconnect");
-  if (working.length === 0) return { working, held: null, reconnect };
+  if (working.length === 0) return { working, held: null, reached: null, reconnect };
   // Read fresh, never through the scope cache: a grant made a moment ago in another process counts.
   const grants = await db
     .select({ connectionId: agentScopes.connectionId, scope: agentScopes.scope })
     .from(agentScopes)
     .where(and(eq(agentScopes.orgId, orgId), eq(agentScopes.agentId, agentId)));
   const every = grants.some((g) => g.connectionId === null && g.scope === ALL_TOOLS);
-  const held =
+  const reached =
     working.find(
       (id) => (every && !personal.has(id)) || grants.some((g) => g.connectionId === id && !g.scope.startsWith("deny:")),
     ) ?? null;
-  return { working, held, reconnect };
+  if (access.length === 0) return { working, held: reached, reached, reconnect };
+  const keys = new Set(grants.map((g) => grantKey(g.connectionId, g.scope)));
+  const connectorOf = new Map(mine.map((c) => [c.id, c.connector]));
+  const held =
+    working.find((id) =>
+      access.every((a) => holdsConnectorScope(keys, { id, personal: personal.has(id) }, `${connectorOf.get(id)}:${a}`)),
+    ) ?? null;
+  return { working, held, reached, reconnect };
 }
 
 /** The request card's words for the run: the people asked, by first name. */
@@ -138,7 +164,7 @@ export function createConnectionRequestToolSource(deps: { pubsub?: PubSub; catal
   const tool: ToolDefinition = {
     name: REQUEST_CONNECTION_TOOL,
     description:
-      "When the task needs an app or service this workspace hasn't connected (Google Ads, HubSpot, Notion, Google Drive…), call this instead of saying you have no access or stopping. It posts a one-tap Connect card in this conversation (it opens the app's own connect dialog; whoever can't connect apps sees who can, and they are asked) and your run pauses. Once it's connected you go on by yourself, here, with what you said in `next`: the person never asks again. A day with nobody connecting it ends the wait. Not for a key a command needs (request_secret), nor for an app that is connected but not given to you (request_permission).",
+      "When the task needs an app or service this workspace hasn't connected (Google Ads, HubSpot, Notion, Google Drive…), call this instead of saying you have no access or stopping. It posts a one-tap Connect card in this conversation (it opens the app's own connect dialog; whoever can't connect apps sees who can, and they are asked) and your run pauses. Once it's connected you go on by yourself, here, with what you said in `next`: the person never asks again. A day with nobody connecting it ends the wait. Also when Google (Gmail, Calendar, Drive) is connected but its sign-in doesn't allow what the task needs (reading mail on a sign-in that only reads the agenda, creating an event on a read-only one): pass `access`, and the card asks Google for that alone. Not for a key a command needs (request_secret), nor for an app that is connected but not given to you (request_permission).",
     scope: "",
     inputSchema: {
       type: "object",
@@ -162,6 +188,13 @@ export function createConnectionRequestToolSource(deps: { pubsub?: PubSub; catal
           maxLength: 500,
           description: "What you'll do once it's connected, in your words: you read it again when you go on.",
         },
+        access: {
+          type: "array",
+          items: { type: "string", enum: GOOGLE_ACCESS },
+          maxItems: GOOGLE_ACCESS.length,
+          description:
+            "Google Workspace only: what the task needs of the sign-in, the least that does it (`calendar.read` to see the agenda, `calendar.write` to create or change events, `gmail.read` to read mail, `gmail.write` to draft or send, `drive.read`, `drive.write`). Left out: what the app's name says (Gmail reads mail, Google Calendar reads the agenda).",
+        },
       },
       required: ["service", "why", "next"],
       additionalProperties: false,
@@ -173,6 +206,7 @@ export function createConnectionRequestToolSource(deps: { pubsub?: PubSub; catal
           service: str(input.service),
           why: cutText(str(input.why), 300),
           next: cutText(str(input.next), 500),
+          access: Array.isArray(input.access) ? input.access.filter((a): a is string => typeof a === "string") : [],
         });
       } catch (error) {
         return { content: `Failed: ${error instanceof Error ? error.message : String(error)}`, isError: true };
@@ -223,7 +257,7 @@ function appsCatalogTool(catalog: ServerCatalog | undefined): ToolDefinition {
 async function requestConnection(
   deps: { pubsub?: PubSub; catalog?: ServerCatalog },
   ctx: ToolContext,
-  input: { service: string; why: string; next: string },
+  input: { service: string; why: string; next: string; access?: string[] },
 ): Promise<ToolOutput> {
   const forUserId = await personBehindCall(ctx);
   if (!forUserId) {
@@ -234,7 +268,7 @@ async function requestConnection(
     };
   }
   if (!input.why || !input.next) return { content: "Give `why` and `next`: one short line each.", isError: true };
-  const found = catalogConnector(input.service, deps.catalog);
+  const found = await googleWhenNative(ctx, input, catalogConnector(input.service, deps.catalog), deps.catalog);
   if (!found) {
     return {
       content: `"${input.service}" isn't an app this workspace connects in one click. If it has an MCP server, ask the person for its https address and offer it with offer_connect_app; if it has a web version, use it in your browser with the person signing in.`,
@@ -249,21 +283,60 @@ async function requestConnection(
       isError: true,
     };
   }
-  const standing = await serviceStanding(ctx.db, ctx.orgId, ctx.agentId, found.id, forUserId);
-  if (standing.held) {
+  const bundled = signsInByBundles(found.id);
+  const offered = bundled ? offeredBundles(found.id, deps.catalog) : [];
+  const access = bundled ? (input.access?.length ? input.access : accessByName(input.service)) : [];
+  const bundles = bundled ? bundlesForAccess(access, offered) : [];
+  if (!bundles) {
     return {
-      content: `${found.label} is connected and yours already: use its tools (${searchToolsFor(found.label)}) and carry on.`,
+      content: `This server's ${found.label} doesn't offer ${access.join(", ")}. Tell the person in one line that it isn't available here.`,
+      isError: true,
     };
   }
-  if (standing.working.length > 0) {
+  const standing = await serviceStanding(ctx.db, ctx.orgId, ctx.agentId, found.id, forUserId, bundled ? access : []);
+  // What the task needs of the connection and the agent doesn't hold: Gmail is private to each agent (no grant of the
+  // whole connection covers it), and an agent given only Gmail doesn't hold the agenda. That comes first, and no
+  // Connect card promises tools it won't have (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+  const target = standing.held ?? standing.reached ?? standing.working[0] ?? null;
+  const lacking =
+    !standing.held && target && bundled ? await accessLacking(ctx.db, ctx.orgId, ctx.agentId, target, access) : null;
+  // The sign-in lacks it too (a sign-in that only reads the agenda, asked for mail): nothing of it can be turned on for
+  // the agent before Google allows it, so the one way is the card that widens the sign-in, and the request then keeps
+  // waiting for the agent's access (`settleConnectionRequests`), never a step the screens don't offer yet.
+  const googleToo =
+    lacking !== null && bundles.length > 0 && (await lacksBundles(ctx.db, target as string, bundles)) !== null;
+  if (lacking && !googleToo) {
+    const step = await grantStep(ctx.db, ctx.orgId, ctx.agentId, lacking);
+    // A person's own sign-in: only they turn it on for the agent, on its page. The request is kept waiting (no card,
+    // the run not paused: the agent tells them first), so the check that turning it on queues (`setAgentScopes`,
+    // `grantScopes`) takes the task up again.
+    if (lacking.connection.ownerUserId) {
+      const kept = await keepWaitingForPrivate(deps, ctx, { found, forUserId, input, bundles, access });
+      if (!kept) return { content: NO_PERSON_READS, isError: true };
+      return { content: `${step}; ${PRIVATE_GOES_ON}` };
+    }
+    return { content: `${step}; once it's on, carry on.`, isError: true };
+  }
+  // Its sign-in may not give what the task needs (docs/adr/doug-0099-native-google-workspace.md, addendum
+  // 2026-12-17): the card then asks Google for that alone, on the connection the agent holds or will be given.
+  const widenFrom = standing.held ?? (lacking ? target : null);
+  const widen = widenFrom && bundles.length > 0 ? await lacksBundles(ctx.db, widenFrom, bundles) : null;
+  if (standing.held && !widen) {
+    const allows = bundled ? await signInAllows(ctx.db, ctx.orgId, ctx.agentId, standing.held) : null;
+    return {
+      content: `${found.label} is connected and yours already: use its tools (${searchToolsFor(found.label)}) and carry on.${allows ? ` Its sign-in allows: ${allows}. If the task needs more, call request_connection again with \`access\`.` : ""}`,
+    };
+  }
+  if (!widen && standing.working.length > 0) {
     return {
       content: `${found.label} is connected in this workspace but not given to you: ask for it with request_permission (permission "connector:${standing.working[0]}"). Its card asks whoever gives access, and you go on once they do.`,
       isError: true,
     };
   }
-  // Asked again while it still waits (a person wrote meanwhile): the open request is waited on, no second card.
+  // Asked again while it still waits (a person wrote meanwhile): the open request is waited on, no second card. A
+  // need it didn't have (writing the agenda after reading mail) joins it and its card: it settles once all of it came.
   const [open] = await ctx.db
-    .select({ id: connectionRequests.id })
+    .select()
     .from(connectionRequests)
     .where(
       and(
@@ -275,14 +348,19 @@ async function requestConnection(
     )
     .limit(1);
   if (open) {
+    const added = await joinOpenRequest({ db: ctx.db, pubsub: deps.pubsub }, open, bundles, access);
     return {
-      content: `This is the same request to connect ${found.label} that is still open: waiting for it.`,
+      content: added
+        ? `Added ${access.join(", ")} to the request to connect ${found.label} that is still open: its card asks for all of it now, and you go on once all of it is allowed. Waiting for it.`
+        : `This is the same request to connect ${found.label} that is still open: waiting for it.`,
       data: { pause: { kind: "connection", id: connectionWaitId(open.id) } },
     };
   }
   const at = await cardPlace(ctx);
   if (!at) return { content: NO_PERSON_READS, isError: true };
-  const may = can(await getMembership(ctx.db, forUserId, ctx.orgId), "manage_connectors");
+  const may =
+    (widen?.ownerUserId != null && widen.ownerUserId === forUserId) ||
+    can(await getMembership(ctx.db, forUserId, ctx.orgId), "manage_connectors");
   const asked = may
     ? []
     : (await adminsOf({ db: ctx.db }, ctx.orgId, "manage_connectors")).filter((id) => id !== forUserId);
@@ -316,6 +394,8 @@ async function requestConnection(
     why: input.why,
     nextStep: input.next,
     askedUserIds: asked,
+    bundles,
+    access,
     expiresAt: until,
   });
   const message = await insertMessage(ctx.db, {
@@ -325,7 +405,18 @@ async function requestConnection(
     body: `Connect ${found.label}: ${input.why}`,
     meta: {
       ...bodyCode(CONNECT_APP_CARD, { name: found.label }),
-      actionCard: { kind: "connect_app", forUserId, params: { connector: found.id, why: input.why, request } },
+      actionCard: {
+        kind: "connect_app",
+        forUserId,
+        params: {
+          connector: found.id,
+          why: input.why,
+          request,
+          // What the sign-in is asked for, and the connection it widens (its people reconnect it with more).
+          ...(bundles.length > 0 ? { bundles } : {}),
+          ...(widen ? { connectionId: widen.id } : {}),
+        },
+      },
     },
   });
   await ctx.db
@@ -372,6 +463,24 @@ async function requestConnection(
   // Connected between the check above and now (another tab): the job settles it at once.
   await queueConnectionCheck(ctx.db, ctx.orgId);
   const who = asked.length > 0 ? joinWords(await namesOf(ctx.db, asked.slice(0, 3))) : "";
+  if (widen) {
+    // Google allowing it isn't the agent having it yet (Gmail is private to each agent; a part of the connection it
+    // wasn't given), and the agent is told only what will happen (`settleConnectionRequests`).
+    const also = lacking?.missing.every((a) => isPrivateConnectorScope(`${lacking.connection.connector}:${a}`))
+      ? "Mail is also private to each agent"
+      : "It also has to be turned on for you";
+    const then = !lacking
+      ? "You wait here and go on by yourself once it's allowed."
+      : lacking.connection.ownerUserId
+        ? `${also}: once Google allows it you're told here, the person turns it on for you on your page, and you go on with the task by yourself once it's on.`
+        : `${also}: once Google allows it you're told here how to ask for it.`;
+    return {
+      content: may
+        ? `Posted the card to let ${found.label} do more (${access.join(", ")}): the person allows it from there. ${then}`
+        : `Posted the card to let ${found.label} do more (${access.join(", ")}). The person who asked can't change the connection: ${who} ${asked.length === 1 ? "was" : "were"} asked to. ${then}`,
+      data: { pause: { kind: "connection", id: connectionWaitId(id) }, actionCard: { messageId: message.id } },
+    };
+  }
   return {
     content: may
       ? `Posted the card to connect ${found.label}: the person connects it from there. You wait here and go on by yourself once it's connected.`
@@ -382,23 +491,320 @@ async function requestConnection(
 
 const askGroup = (requestId: string) => `admin-ask:connector:${requestId}`;
 
+/** Google's apps that Composio also connects, which the server's own Google connector stands in for. */
+const GOOGLE_APPS = new Set(["drive", "google-calendar", "gmail"]);
+
+/**
+ * The server's own Google connector in place of a Google app through Composio, when this server offers it and the
+ * agent holds no connection of the Composio one: one sign-in that asks for the least (and the `access` the agent
+ * names is Google's alone).
+ */
+async function googleWhenNative(
+  ctx: ToolContext,
+  input: { service: string; access?: string[] },
+  found: ReturnType<typeof catalogConnector>,
+  catalog: ServerCatalog | undefined,
+) {
+  const native = "google-workspace";
+  if (!catalog?.oauthApps[native] || found?.id === native) return found;
+  if (found ? !GOOGLE_APPS.has(found.id) : !input.access?.length) return found;
+  if (found) {
+    const forUserId = await personBehindCall(ctx).catch(() => null);
+    const own = await serviceStanding(ctx.db, ctx.orgId, ctx.agentId, found.id, forUserId);
+    if (own.held || own.working.length > 0) return found;
+  }
+  return catalogConnector(native, catalog) ?? found;
+}
+
+/** A connector whose sign-in asks for permission bundles (Google Workspace). */
+const signsInByBundles = (id: string) => Boolean(CONNECTOR_CATALOG[id]?.oauth?.bundles);
+
+/** The bundles this server offers of a connector signed in by bundles. */
+function offeredBundles(id: string, catalog: ServerCatalog | undefined): GoogleBundleId[] {
+  const app = catalog?.oauthApps[id] as { bundles?: readonly string[] } | undefined;
+  return offeredGoogleBundles(
+    app?.bundles?.length ? app.bundles : Object.keys(CONNECTOR_CATALOG[id]?.oauth?.bundles ?? {}),
+  );
+}
+
+/** What a Google app's name asks for when the agent said nothing more: Gmail reads mail, Calendar the agenda. */
+function accessByName(service: string): string[] {
+  const s = service.toLowerCase();
+  const out: string[] = [];
+  if (/gmail|google mail|e-?mail/.test(s)) out.push("gmail.read");
+  if (/calendar|agenda|calend/.test(s)) out.push("calendar.read");
+  if (/drive/.test(s)) out.push("drive.read");
+  return out;
+}
+
+/** The connection, when its sign-in lacks one of `bundles`; null when it gives them all. */
+async function lacksBundles(db: Executor, connectionId: string, bundles: readonly string[]) {
+  const [c] = await db.select().from(connectorConnections).where(eq(connectorConnections.id, connectionId));
+  if (!c) return null;
+  return googleBundlesCover(grantedBundlesOf(c) ?? [], bundles) ? null : c;
+}
+
+/**
+ * What a bundle-signed connection lets this agent do, in its words: what the sign-in gives and the agent holds
+ * (`holdsConnectorScope`: Gmail only when it is on for it, the rest with the connection or its scope). Null when it
+ * isn't such a connection.
+ */
+async function signInAllows(db: Executor, orgId: string, agentId: string, connectionId: string) {
+  const [c] = await db.select().from(connectorConnections).where(eq(connectorConnections.id, connectionId));
+  const granted = c ? grantedBundlesOf(c) : undefined;
+  if (!c || !granted) return null;
+  const grants = await freshGrants(db, orgId, agentId);
+  const access = GOOGLE_ACCESS.filter(
+    (a) =>
+      bundlesForAccess([a], granted) !== null &&
+      holdsConnectorScope(grants, { id: c.id, personal: Boolean(c.ownerUserId) }, `${c.connector}:${a}`),
+  );
+  return access.length > 0 ? access.join(", ") : "nothing yet";
+}
+
+/**
+ * How the agent gets the access it lacks on a connection, in its words (without the closing step): on a person's own
+ * sign-in, they turn it on on its page; on the team's, `request_permission` with what it offers now (Gmail by itself,
+ * the rest as the connection), else an admin on the agent's page. Never a permission it can't ask for.
+ */
+async function grantStep(db: Executor, orgId: string, agentId: string, lacking: Lacking) {
+  const { connection: c, missing } = lacking;
+  const mail = missing.every((a) => isPrivateConnectorScope(`${c.connector}:${a}`));
+  const what = mail
+    ? `Mail on ${c.label} is private to each agent and isn't on for you`
+    : `${missing.join(", ")} on ${c.label} ${missing.length === 1 ? "isn't" : "aren't"} on for you`;
+  if (c.ownerUserId)
+    return `${what}. It's the person's own sign-in: only they turn it on for you, on your page in Tools and access (in Portuguese, Ferramentas e acesso), under ${c.label}. Tell them in one line`;
+  const ids = [
+    ...new Set(
+      missing.map((a) =>
+        isPrivateConnectorScope(`${c.connector}:${a}`) ? privatePermissionId(c.id, a) : `connector:${c.id}`,
+      ),
+    ),
+  ];
+  const offered = new Set((await missingPermissions({ db, orgId, agentId })).map((m) => m.id));
+  if (ids.every((id) => offered.has(id)))
+    return `${what}: ask for it with request_permission (${ids.map((id) => `permission "${id}"`).join(", then ")}). Its card asks whoever gives access`;
+  return `${what}, and only an admin can turn it on, on your page in Tools and access (in Portuguese, Ferramentas e acesso), under ${c.label}. Say so in one line (the person asking may be that admin)`;
+}
+
+/** What happens once a person's own sign-in has Gmail turned on for the agent: what `settleConnectionRequests` does. */
+const PRIVATE_GOES_ON =
+  "once it's on (within a day), you're told here and go on with the task by yourself: don't wait for it in this reply.";
+
+/**
+ * The request kept waiting for the agent's private access on a person's own sign-in: this run's open one (its access
+ * joined), else a new one with no card and nothing to pause on. Null when there is no conversation to go on in.
+ */
+async function keepWaitingForPrivate(
+  deps: { pubsub?: PubSub },
+  ctx: ToolContext,
+  req: {
+    found: { id: string; label: string };
+    forUserId: string;
+    input: { why: string; next: string };
+    bundles: string[];
+    access: string[];
+  },
+) {
+  const [open] = await ctx.db
+    .select()
+    .from(connectionRequests)
+    .where(
+      and(
+        eq(connectionRequests.orgId, ctx.orgId),
+        eq(connectionRequests.runId, ctx.runId),
+        eq(connectionRequests.service, req.found.id),
+        eq(connectionRequests.state, "waiting"),
+      ),
+    )
+    .limit(1);
+  if (open) {
+    await joinOpenRequest({ db: ctx.db, pubsub: deps.pubsub }, open, req.bundles, req.access);
+    return open.id;
+  }
+  const at = await cardPlace(ctx);
+  if (!at) return null;
+  const id = Bun.randomUUIDv7();
+  const until = new Date(Date.now() + CONNECTION_WAIT_MS);
+  await ctx.db.insert(connectionRequests).values({
+    id,
+    orgId: ctx.orgId,
+    agentId: ctx.agentId,
+    runId: ctx.runId,
+    channelId: at.channelId,
+    threadId: at.threadId,
+    requestedForUserId: req.forUserId,
+    service: req.found.id,
+    label: req.found.label,
+    why: req.input.why,
+    nextStep: req.input.next,
+    askedUserIds: [],
+    bundles: req.bundles,
+    access: req.access,
+    expiresAt: until,
+  });
+  await enqueue(ctx.db, {
+    orgId: ctx.orgId,
+    kind: CONNECTION_REQUEST_EXPIRED_JOB,
+    payload: { requestId: id },
+    dedupeKey: `${CONNECTION_REQUEST_EXPIRED_JOB}:${id}`,
+    runAt: until,
+  });
+  return id;
+}
+
+/** An agent's grants as keys, read fresh (never through the scope cache): a grant made a moment ago counts. */
+async function freshGrants(db: Executor, orgId: string, agentId: string) {
+  const rows = await db
+    .select({ connectionId: agentScopes.connectionId, scope: agentScopes.scope })
+    .from(agentScopes)
+    .where(and(eq(agentScopes.orgId, orgId), eq(agentScopes.agentId, agentId)));
+  return new Set(rows.map((g) => grantKey(g.connectionId, g.scope)));
+}
+
+type Lacking = { connection: typeof connectorConnections.$inferSelect; missing: string[] };
+
+/**
+ * The access scopes among `access` that the agent doesn't hold on a connection (`holdsConnectorScope`), with the
+ * connection; null when it holds them all. A sign-in that gives them is not enough: Gmail is given to each agent by
+ * itself (`isPrivateConnectorScope`), and the rest comes with the connection or its own scope.
+ */
+async function accessLacking(
+  db: Executor,
+  orgId: string,
+  agentId: string,
+  connectionId: string,
+  access: readonly string[],
+): Promise<Lacking | null> {
+  if (access.length === 0) return null;
+  const [c] = await db.select().from(connectorConnections).where(eq(connectorConnections.id, connectionId));
+  if (!c) return null;
+  const grants = await freshGrants(db, orgId, agentId);
+  const missing = access.filter(
+    (a) => !holdsConnectorScope(grants, { id: c.id, personal: Boolean(c.ownerUserId) }, `${c.connector}:${a}`),
+  );
+  return missing.length > 0 ? { connection: c, missing } : null;
+}
+
+/**
+ * A second need of the same run joins its open request: the bundles and access it adds go on the row and on the
+ * card (`params.bundles`), and the request settles only once all of them came. True when it added any.
+ */
+async function joinOpenRequest(
+  deps: ConnectionRequestDeps,
+  open: ConnectionRequestRow,
+  bundles: readonly string[],
+  access: readonly string[],
+) {
+  const moreBundles = bundles.filter((b) => !googleBundlesCover(open.bundles, [b]));
+  const moreAccess = access.filter((a) => !open.access.includes(a));
+  if (moreBundles.length === 0 && moreAccess.length === 0) return false;
+  const joined = GOOGLE_BUNDLE_ORDER.filter((b) => open.bundles.includes(b) || moreBundles.includes(b));
+  // The wider of two in one area asks for both (the whole calendar reads it too).
+  const nextBundles = joined.filter((b) => !joined.some((w) => GOOGLE_BUNDLE_COVERS[w] === b));
+  const [row] = await deps.db
+    .update(connectionRequests)
+    .set({ bundles: nextBundles, access: [...open.access, ...moreAccess] })
+    .where(and(eq(connectionRequests.id, open.id), eq(connectionRequests.state, "waiting")))
+    .returning();
+  if (!row) return false;
+  if (moreBundles.length > 0) await updateCardParams(deps, row, { bundles: nextBundles });
+  return true;
+}
+
 /** The card's `request` with `patch` applied, and the apps told (`action_card.updated`). */
 async function updateCard(
   deps: ConnectionRequestDeps,
   row: ConnectionRequestRow,
   patch: Partial<ConnectionRequestCard>,
 ) {
+  await patchCard(
+    deps,
+    row,
+    sql`jsonb_set(${messages.meta}, '{actionCard,params,request}', coalesce(${messages.meta}->'actionCard'->'params'->'request', '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)`,
+    true,
+  );
+}
+
+/**
+ * The card's `params` with `patch` applied (what it asks Google for, the connection it widens), and the apps told.
+ * `unnamed`: only while the card names no connection yet.
+ */
+async function updateCardParams(
+  deps: ConnectionRequestDeps,
+  row: ConnectionRequestRow,
+  patch: { bundles: string[] } | { connectionId: string },
+  unnamed = false,
+) {
+  await patchCard(
+    deps,
+    row,
+    sql`jsonb_set(${messages.meta}, '{actionCard,params}', coalesce(${messages.meta}->'actionCard'->'params', '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)`,
+    false,
+    unnamed ? sql`${messages.meta}->'actionCard'->'params'->>'connectionId' is null` : undefined,
+  );
+}
+
+/**
+ * A waiting card that names no connection to widen (posted before the service was connected) names the connection the
+ * request now follows, the team's or the asking person's own (`serviceStanding`), as `followReconnected` does after a
+ * reconnect: the apps then open it as more of that sign-in, with what it has ticked, and the server keeps what it has
+ * anyway (`startOAuth`), so answering the card never takes the agenda away (docs/adr/doug-0099-native-google-workspace.md,
+ * addendum 2026-12-17).
+ */
+async function widenFromCard(deps: ConnectionRequestDeps, row: ConnectionRequestRow, connectionId: string) {
+  if (row.messageId) await updateCardParams(deps, row, { connectionId }, true);
+}
+
+/**
+ * The working connection a request's card is for (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17):
+ * the one it names, else the one of its audience: the team's when the admins were asked (`askedUserIds`) or when the
+ * person it works for manages connectors (an admin pressing a card connects the team's), else that person's own. Never a
+ * sign-in of anyone else, which the people the card asks couldn't change, nor one the agent may never use.
+ */
+async function cardConnection(db: Executor, orgId: string, row: ConnectionRequestRow, working: readonly string[]) {
+  if (working.length === 0) return null;
+  const [card] = row.messageId
+    ? await db
+        .select({ named: sql<string | null>`${messages.meta}->'actionCard'->'params'->>'connectionId'` })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), eq(messages.id, row.messageId)))
+    : [];
+  if (card?.named) return working.includes(card.named) ? card.named : null;
+  const team =
+    row.askedUserIds.length > 0 ||
+    !row.requestedForUserId ||
+    can(await getMembership(db, row.requestedForUserId, orgId), "manage_connectors");
+  const owner = team ? null : row.requestedForUserId;
+  const rows = await db
+    .select({ id: connectorConnections.id, ownerUserId: connectorConnections.ownerUserId })
+    .from(connectorConnections)
+    .where(and(eq(connectorConnections.orgId, orgId), inArray(connectorConnections.id, [...working])));
+  return working.find((id) => (rows.find((c) => c.id === id)?.ownerUserId ?? null) === owner) ?? null;
+}
+
+/**
+ * The card's `meta` rewritten and the apps told; `decided`: the request ended, so a line held on it is let go. `only`:
+ * a further condition on the card, which leaves it as it is when it doesn't hold.
+ */
+async function patchCard(
+  deps: ConnectionRequestDeps,
+  row: ConnectionRequestRow,
+  meta: ReturnType<typeof sql>,
+  decided = false,
+  only?: ReturnType<typeof sql>,
+) {
   if (!row.messageId) return;
   const [updated] = await deps.db
     .update(messages)
-    .set({
-      meta: sql`jsonb_set(${messages.meta}, '{actionCard,params,request}', coalesce(${messages.meta}->'actionCard'->'params'->'request', '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)`,
-    })
+    .set({ meta })
     .where(
       and(
         eq(messages.orgId, row.orgId),
         eq(messages.id, row.messageId),
         sql`${messages.meta}->'actionCard'->>'kind' = 'connect_app'`,
+        only,
       ),
     )
     .returning({ meta: messages.meta, threadId: messages.threadId });
@@ -411,7 +817,7 @@ async function updateCard(
     messageId: row.messageId,
     card,
   });
-  await releaseHeldLine(deps, row.orgId, row.messageId);
+  if (decided) await releaseHeldLine(deps, row.orgId, row.messageId);
 }
 
 /** The request's state moves on once: the row as it is now, or null when it had already moved on. */
@@ -447,16 +853,24 @@ const searchToolsFor = (label: string) =>
  * that stopped waiting (a person wrote meanwhile) or ended gets a notice in its conversation, which joins its next run
  * or starts one, with the task. A canceled run stays stopped. True when the agent goes on.
  */
-async function goOn(deps: ConnectionRequestDeps, row: ConnectionRequestRow): Promise<boolean> {
+async function goOn(deps: ConnectionRequestDeps, row: ConnectionRequestRow, grant?: string): Promise<boolean> {
   const label = row.label;
   const task = await askedFor(deps.db, row);
   const from = `Your request to connect ${label}`;
-  const later = `${label} is connected now and its tools are yours (${searchToolsFor(label)}). You were waiting on it to: ${row.nextStep}${task ? `\nWhat you were asked: «${task}»` : ""}\nCarry on with it now, without asking the person again.`;
+  // Connected, but what the task needs of it is private to each agent (Gmail) and not on for this one, on a team
+  // connection: its tools aren't there yet, so the agent asks for them (request_permission, which takes the task up
+  // again once given) and goes on once they are.
+  const said = grant
+    ? `${label} is connected now. ${grant}; you go on with the task once it's on`
+    : `${label} is connected now and its tools are yours`;
+  const later = `${said}${grant ? "" : ` (${searchToolsFor(label)})`}. You were waiting on it to: ${row.nextStep}${task ? `\nWhat you were asked: «${task}»` : ""}\nCarry on with it now, without asking the person again.`;
   const resumed = await resumeRunWithResult(deps.db, {
     runId: row.runId,
     waitId: connectionWaitId(row.id),
     result: {
-      content: `${label} is connected now and its tools are yours from your next step (${searchToolsFor(label)}). Carry on with the task: ${row.nextStep}`,
+      content: grant
+        ? `${said}: ${row.nextStep}`
+        : `${said} from your next step (${searchToolsFor(label)}). Carry on with the task: ${row.nextStep}`,
     },
     late: { kind: "wait_result", from, text: later },
     pubsub: deps.pubsub,
@@ -484,13 +898,47 @@ export async function settleConnectionRequests(deps: ConnectionRequestDeps, orgI
     .from(connectionRequests)
     .where(and(eq(connectionRequests.orgId, orgId), eq(connectionRequests.state, "waiting")))
     .limit(200);
+  await followReconnected(deps, orgId, open);
   const settled: string[] = [];
   for (const r of open) {
-    const standing = await serviceStanding(deps.db, orgId, r.agentId, r.service, r.requestedForUserId);
-    if (!standing.held) continue;
-    const row = await claim(deps.db, r.id, "connected", standing.held);
+    const standing = await serviceStanding(deps.db, orgId, r.agentId, r.service, r.requestedForUserId, r.access);
+    // The sign-in the card is for: the team's when the admins were asked, the asking person's own when it was theirs.
+    const onCard = r.access.length > 0 ? await cardConnection(deps.db, orgId, r, standing.working) : null;
+    // A request that names what it needs (Google) follows the connection even before the agent reaches it: it is
+    // told then how to get it.
+    const target =
+      standing.held ?? standing.reached ?? (r.access.length > 0 ? (onCard ?? standing.working[0]) : null) ?? null;
+    if (!target) continue;
+    // A request for more of a sign-in waits until the sign-in gives it. What of it the agent doesn't hold (Gmail,
+    // private to each agent; the agenda, for an agent given only Gmail), the agent is told to ask for, never that its
+    // tools are there (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+    if (r.bundles.length > 0 && (await lacksBundles(deps.db, target, r.bundles))) {
+      // A card posted before there was a connection to widen gets the one of its own audience there is now, so the apps
+      // open it as more of that sign-in, never as a sign-in of the card's bundles alone in its place, and never as
+      // someone else's sign-in the people it asks can't change.
+      if (onCard && (await lacksBundles(deps.db, onCard, r.bundles))) await widenFromCard(deps, r, onCard);
+      continue;
+    }
+    const lacking = standing.held ? null : await accessLacking(deps.db, orgId, r.agentId, target, r.access);
+    if (!standing.held && !lacking) continue;
+    if (lacking?.connection.ownerUserId) {
+      // The person's own sign-in: only they turn it on for the agent. The request keeps waiting, so turning it on
+      // (`setAgentScopes`, `grantScopes`, which queue this check) settles it and the task goes on; the run still
+      // waiting on the card reads, once, what to tell them.
+      await resumeRunWithResult(deps.db, {
+        runId: r.runId,
+        waitId: connectionWaitId(r.id),
+        result: {
+          content: `${r.label} is connected now. ${await grantStep(deps.db, orgId, r.agentId, lacking)}; ${PRIVATE_GOES_ON}`,
+        },
+        waitingOnly: true,
+      });
+      continue;
+    }
+    const row = await claim(deps.db, r.id, "connected", target);
     if (!row) continue;
-    const resumed = await goOn(deps, row).catch(() => false);
+    const step = lacking ? await grantStep(deps.db, orgId, r.agentId, lacking) : undefined;
+    const resumed = await goOn(deps, row, step).catch(() => false);
     await updateCard(deps, row, {
       state: "connected",
       resumed,
@@ -500,6 +948,63 @@ export async function settleConnectionRequests(deps: ConnectionRequestDeps, orgI
     settled.push(row.id);
   }
   return settled;
+}
+
+/**
+ * Reconnecting makes a new connection and revokes the old one (`storeConnection`, one per owner and connector), so a
+ * waiting card that widens a sign-in (`params.connectionId`) would name a connection nobody can sign in again: it
+ * follows the one now in its place (the same owner's, of the same connector), and the apps are told. Whether that one
+ * already gives what the card asks is the settle that follows (docs/adr/doug-0099-native-google-workspace.md, addendum
+ * 2026-12-17).
+ */
+async function followReconnected(deps: ConnectionRequestDeps, orgId: string, open: ConnectionRequestRow[]) {
+  const ids = open.filter((r) => r.messageId && r.bundles.length > 0).map((r) => r.messageId as string);
+  if (ids.length === 0) return;
+  const cards = await deps.db
+    .select({ id: messages.id, widens: sql<string | null>`${messages.meta}->'actionCard'->'params'->>'connectionId'` })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        inArray(messages.id, ids),
+        sql`${messages.meta}->'actionCard'->>'kind' = 'connect_app'`,
+      ),
+    );
+  const named = [...new Set(cards.map((c) => c.widens).filter((id): id is string => Boolean(id)))];
+  if (named.length === 0) return;
+  const gone = await deps.db
+    .select({
+      id: connectorConnections.id,
+      connector: connectorConnections.connector,
+      ownerUserId: connectorConnections.ownerUserId,
+    })
+    .from(connectorConnections)
+    .where(
+      and(
+        eq(connectorConnections.orgId, orgId),
+        inArray(connectorConnections.id, named),
+        isNotNull(connectorConnections.revokedAt),
+      ),
+    );
+  if (gone.length === 0) return;
+  const live = await deps.db
+    .select({
+      id: connectorConnections.id,
+      connector: connectorConnections.connector,
+      ownerUserId: connectorConnections.ownerUserId,
+    })
+    .from(connectorConnections)
+    .where(and(eq(connectorConnections.orgId, orgId), isNull(connectorConnections.revokedAt)));
+  const inPlaceOf = new Map<string, string>();
+  for (const old of gone) {
+    const now = live.find((c) => c.connector === old.connector && c.ownerUserId === old.ownerUserId);
+    if (now) inPlaceOf.set(old.id, now.id);
+  }
+  for (const card of cards) {
+    const next = card.widens ? inPlaceOf.get(card.widens) : undefined;
+    const row = next ? open.find((r) => r.messageId === card.id) : undefined;
+    if (next && row) await updateCardParams(deps, row, { connectionId: next });
+  }
 }
 
 /**

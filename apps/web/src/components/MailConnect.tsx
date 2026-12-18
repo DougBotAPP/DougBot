@@ -7,7 +7,7 @@ import {
   useMailProviders,
   useMailSuggestedAddresses,
 } from "@dougbot/client";
-import { LEVELS, type Level } from "@dougbot/client/lib/access-levels";
+import type { Level } from "@dougbot/client/lib/access-levels";
 import { canTalk, managesAgent } from "@dougbot/client/lib/audience";
 import { connectRoutineAgents } from "@dougbot/client/lib/connect-routines";
 import { errorText, knownErrorText } from "@dougbot/client/lib/errors";
@@ -15,6 +15,7 @@ import { relativeTime } from "@dougbot/client/lib/format";
 import {
   CUSTOM_PRESET,
   choiceOf,
+  decidesForMailbox,
   defaultPolicy,
   fromMailLevel,
   isAddress,
@@ -27,6 +28,7 @@ import {
   mailboxName,
   mailChoiceName,
   mailErrorOf,
+  mailLevelsFor,
   mailReviewTools,
   normalizePolicy,
   notIcloudMail,
@@ -34,6 +36,7 @@ import {
   setMailLevel,
   splitEmails,
 } from "@dougbot/client/lib/mail";
+import { can } from "@dougbot/client/lib/permissions";
 import {
   Alert,
   Button,
@@ -666,16 +669,20 @@ function AddressesDialogBody({ account, onClose }: { account: MailAccount; onClo
   );
 }
 
-/** "Só Ana pode dar acesso…" for anyone but who connected the mailbox; nothing for them. */
+/** "Só Ana pode dar acesso…" for anyone but whose the mailbox is; nothing for them (the team's: who manages connectors). */
 function OwnerOnlyNote({ account }: { account: MailAccount }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  if (account.ownerUserId === me.user.id) return null;
+  if (decidesForMailbox(account, { userId: me.user.id, managesConnectors: can(org, "manage_connectors") })) return null;
   const owner = dir.memberById.get(account.ownerUserId ?? "")?.name;
   return (
     <p className="small muted cflow__text">
-      {owner ? t("mail.agent.ownerOnly", { name: owner }) : t("mail.agent.ownerOnlyUnknown")}
+      {!account.ownerUserId
+        ? t("mail.agent.ownerOnlyTeam")
+        : owner
+          ? t("mail.agent.ownerOnly", { name: owner })
+          : t("mail.agent.ownerOnlyUnknown")}
     </p>
   );
 }
@@ -687,13 +694,13 @@ function OwnerOnlyNote({ account }: { account: MailAccount }) {
 function ActionsStep({ account, onNext, onClose }: { account: MailAccount; onNext: () => void; onClose: () => void }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
-  const mine = account.ownerUserId === me.user.id;
+  const mine = decidesForMailbox(account, { userId: me.user.id, managesConnectors: can(org, "manage_connectors") });
   const toast = useToast();
   const { update } = useMailAction(org.id);
   const tools = mailReviewTools(t, account);
   const [state, setState] = useState<ToolReviewState>({ levels: {}, decided: new Set() });
   const next = () => {
-    const chosen = mailActionsFrom(tools, state.levels);
+    const chosen = mailActionsFrom(tools, state.levels, account);
     if (!mailActionsChanged(account, chosen)) return onNext();
     update.mutate({ accountId: account.id, ...chosen }, { onSuccess: onNext });
   };
@@ -709,6 +716,7 @@ function ActionsStep({ account, onNext, onClose }: { account: MailAccount; onNex
               {t("mail.toolsShort")}
             </HintLine>
           </p>
+          {account.readOnly && <p className="small muted cflow__text">{t("mail.readOnly")}</p>}
           {mine ? (
             <ToolReview
               name={account.address}
@@ -765,9 +773,11 @@ function WhoStep({
       userId: me.user.id,
       talks: canTalk(a),
       managesAgent: managesAgent(a) || a.ownerUserId === me.user.id,
+      managesConnectors: can(org, "manage_connectors"),
     });
-    if (may.gives) return LEVELS;
-    return may.removes ? LEVELS.slice(0, LEVELS.indexOf(current(a.id)) + 1) : [current(a.id)];
+    const offered = mailLevelsFor(account, current(a.id));
+    if (may.gives) return offered;
+    return may.removes ? offered.slice(0, offered.indexOf(current(a.id)) + 1) : [current(a.id)];
   };
   const [who, setWho] = useState<Record<string, Level>>({});
   const levelOf = (agentId: string) => who[agentId] ?? current(agentId);
@@ -787,8 +797,12 @@ function WhoStep({
       void qc.invalidateQueries({ queryKey: keys.mail(org.id) });
       toast.show(t("connectFlow.saved", { count: granted.length, name: account.address }));
       if (offerTaken(offer)) startRoutine(offer, account.address);
-      // The rules are only for who connected the mailbox to set (anyone else's are ignored).
-      if (granted.length > 0 && account.ownerUserId === me.user.id) onRules(granted.map((a) => a.id));
+      // The rules are only for whose the mailbox is to set (anyone else's are ignored).
+      if (
+        granted.length > 0 &&
+        decidesForMailbox(account, { userId: me.user.id, managesConnectors: can(org, "manage_connectors") })
+      )
+        onRules(granted.map((a) => a.id));
       else onClose();
     },
   });
@@ -797,6 +811,7 @@ function WhoStep({
     <>
       <Locked when={grant.isPending}>
         <DialogBody className="cflow__body">
+          {account.readOnly && <p className="small muted cflow__text">{t("mail.readOnly")}</p>}
           {agents.isLoading ? (
             <LoadingList count={3} />
           ) : list.length === 0 ? (
@@ -805,7 +820,7 @@ function WhoStep({
             <>
               <div className="cflow__all">
                 <span className="small muted">{t("connectFlow.all")}</span>
-                {LEVELS.map((l) => (
+                {mailLevelsFor(account).map((l) => (
                   <Button
                     key={l}
                     size="sm"
@@ -846,10 +861,12 @@ function WhoStep({
               </ul>
             </>
           )}
-          <p className="small muted cflow__asks ac-iconline">
-            <Icon name="lock" />
-            {t("connectFlow.asksCount", { count: MAIL_ACTIONS.approval.length })}
-          </p>
+          {!account.readOnly && (
+            <p className="small muted cflow__asks ac-iconline">
+              <Icon name="lock" />
+              {t("connectFlow.asksCount", { count: MAIL_ACTIONS.approval.length })}
+            </p>
+          )}
           <p className="small muted cflow__text">{t("mail.whoLead")}</p>
           {offersRoutine && <RoutineOfferRow offer={offer} waitsForAccess />}
           <OwnerOnlyNote account={account} />

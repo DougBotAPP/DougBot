@@ -230,7 +230,7 @@ export function MailReview({
   const [failed, setFailed] = useState(false);
   const tools = useMemo(() => mailReviewTools(t, account), [t, account]);
   const next = () => {
-    const chosen = mailActionsFrom(tools, state.levels);
+    const chosen = mailActionsFrom(tools, state.levels, account);
     if (!mailActionsChanged(account, chosen)) return onNext();
     setFailed(false);
     update.mutate(
@@ -258,6 +258,11 @@ export function MailReview({
           {t("mail.toolsShort")}
         </Text>
       </InfoHint>
+      {account.readOnly ? (
+        <Text variant="small" tone="muted">
+          {t("mail.readOnly")}
+        </Text>
+      ) : null}
       <Locked when={update.isPending}>
         <ToolList tools={tools} levelOf={(x) => chosenLevel(state, x)} review={{ state, onChange: setState }} />
       </Locked>

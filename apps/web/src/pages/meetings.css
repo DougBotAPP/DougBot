@@ -91,10 +91,17 @@
 .mh-cals {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+/* A calendar read only carries its "Allow scheduling" beside its chip, 8 apart (ui-polish rule 8). */
+.mh-cals > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 .mh-cals__connect {
   display: inline-flex;

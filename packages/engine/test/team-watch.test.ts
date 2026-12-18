@@ -504,6 +504,25 @@ describe("what it tells", () => {
     expect(all[0]).toMatchObject({ userId: member.id, latest: { reason: "mailbox", names: ["caio@example.com"] } });
   });
 
+  test("the team's Google mailbox reaches who manages connectors, not only who signed it in", async () => {
+    f = await setup({ rightHand: true });
+    const member = await addMember(f.db, f.org.id, "member", "caio");
+    await f.db.insert(schema.mailAccounts).values({
+      orgId: f.org.id,
+      provider: "gmail",
+      via: "google",
+      status: "needs_reconnect",
+      updatedAt: ago(HOUR),
+      address: "time@example.com",
+      createdByUserId: member.id,
+      ownerKey: "",
+    });
+    await watch();
+    const all = await rows();
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ userId: f.owner.id, latest: { reason: "mailbox", names: ["time@example.com"] } });
+  });
+
   test("a database to reconnect is told to who manages connectors", async () => {
     f = await setup({ rightHand: true });
     await database();

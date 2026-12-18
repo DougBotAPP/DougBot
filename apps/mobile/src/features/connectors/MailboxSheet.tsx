@@ -6,6 +6,7 @@ import {
   choiceOf,
   fromMailLevel,
   MAIL_BRANDS,
+  mailLevelsFor,
   mailReviewTools,
   onlyForOwner,
   setMailLevel,
@@ -84,7 +85,12 @@ export function MailboxSheet({ accountId }: { accountId: string }) {
         <MailReview account={account} onNext={() => setTools(false)} onScreen />
       ) : (
         <>
-          <WhoUses accountId={account.id} />
+          {account.readOnly ? (
+            <Text variant="small" tone="muted">
+              {t("mail.readOnly")}
+            </Text>
+          ) : null}
+          <WhoUses accountId={account.id} readOnly={Boolean(account.readOnly)} />
           {admin ? (
             <GroupedList>
               <GroupedRow
@@ -126,7 +132,8 @@ export function MailboxSheet({ accountId }: { accountId: string }) {
  * Who uses a mailbox and how far, as a connection's (`AgentLevelList`): one row per agent, the level as its value
  * in the web's words, a tap opens the system's choice; each change keeps that agent's rules there.
  */
-function WhoUses({ accountId }: { accountId: string }) {
+/** Who uses the mailbox; on one that only reads mail, nothing it does asks first, so the footer says nothing of it. */
+function WhoUses({ accountId, readOnly }: { accountId: string; readOnly: boolean }) {
   const { t } = useTranslation();
   const dir = useDirectory();
   return (
@@ -142,7 +149,7 @@ function WhoUses({ accountId }: { accountId: string }) {
           />
         ))}
       </GroupedList>
-      <GroupedFooter>{t("mobile.connectors.safe")}</GroupedFooter>
+      {readOnly ? null : <GroupedFooter>{t("mobile.connectors.safe")}</GroupedFooter>}
     </View>
   );
 }
@@ -177,7 +184,7 @@ function AgentMailLevel({ agentId, accountId, leading }: { agentId: string; acco
       .finally(() => setSaving(null));
   };
   const open = () =>
-    void pickLevel(t, agent?.name ?? "", current).then((level) => {
+    void pickLevel(t, agent?.name ?? "", current, mailLevelsFor(account, current)).then((level) => {
       if (level) choose(level);
     });
   return (

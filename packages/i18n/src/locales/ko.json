@@ -18189,12 +18189,17 @@
     "continueInComposio": "Composio에서 계속",
     "googleBundles": {
       "title": "포함할 항목",
-      "help": "이 계정에서 에이전트가 사용할 수 있는 Google Workspace 앱을 선택하세요.",
+      "help": "Google에는 선택한 것만 요청합니다. 작업에 더 필요하면 에이전트가 채팅에서 물어봅니다.",
       "privacyGmail": "Gmail은 기본적으로 비공개로 유지되며 연결 후에도 에이전트별 권한 부여가 필요합니다.",
+      "keeps": "이 연결에 이미 있는 항목은 선택된 채로 유지돼요. 여기서는 추가만 할 수 있어요.",
       "pickOne": "Google Workspace 앱을 하나 이상 선택하세요.",
       "bundles": {
+        "calendar_read": {
+          "label": "Google 캘린더(보기만)",
+          "desc": "일정과 빈 시간을 보기만 하고 아무것도 바꾸지 않습니다."
+        },
         "calendar": {
-          "label": "Google 캘린더",
+          "label": "Google 캘린더(보기 및 편집)",
           "desc": "일정 읽기, 만들기 및 수정, 가능 시간 확인이 가능합니다."
         },
         "drive": {
@@ -18205,8 +18210,12 @@
           "label": "Google Drive(만들거나 연 파일)",
           "desc": "좁은 Drive 권한 범위: 이 연동으로 만들거나 연 파일만 접근합니다."
         },
+        "gmail_read": {
+          "label": "Gmail(읽기만)",
+          "desc": "이메일과 첨부 파일을 검색하고 읽기만 하며, 임시 저장이나 전송은 하지 않습니다."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail(읽기, 임시 저장, 보내기)",
           "desc": "스레드 읽기, 초안 작성, 라벨 정리 및 규칙에 따른 이메일 전송을 수행합니다."
         }
       }
@@ -18568,6 +18577,7 @@
     "rulesSend": "보내는 것",
     "toolsLead": "{{name}}에서 에이전트가 할 수 있는 일이에요. 어떤 에이전트도 하면 안 되는 일은 끄고, 초안 작성과 정리에도 승인을 요청하게 할 수 있어요. 보내기, 답장, 전달은 항상 채팅에서 받는 사람과 내용을 보여 주며 승인을 요청해요.",
     "toolsShort": "이 이메일로 에이전트가 할 일을 선택하세요.",
+    "readOnly": "이 Google 로그인은 이메일을 읽기만 합니다. 초안 작성, 보내기, 정리, 삭제는 꺼진 상태입니다. 켜려면 Gmail 전체로 Google을 다시 연결하세요.",
     "group": {
       "read": "읽기",
       "write": "쓰기",
@@ -18697,6 +18707,7 @@
       "needsReconnect": "다시 연결하기 전까지 에이전트가 사용할 수 없어요.",
       "ownerOnly": "이 메일함의 접근 권한은 {{name}} 님만 줄 수 있어요.",
       "ownerOnlyUnknown": "접근 권한은 이 메일함을 연결한 사람만 줄 수 있어요.",
+      "ownerOnlyTeam": "팀의 메일함이에요. 접근 권한은 커넥터를 관리하는 사람만 줄 수 있어요.",
       "onlyYou": "{{name}}은(는) 이 메일함을 당신의 DM에서 당신을 위해서만 써요.",
       "onlyYouAll": "{{name}}은(는) 당신의 메일함을 당신의 DM에서 당신을 위해서만 써요.",
       "remove": "접근 권한 삭제",
@@ -19081,7 +19092,10 @@
       "accountNotFound": "이 메일함은 더 이상 연결되어 있지 않아요. 커넥터에서 다시 연결하세요.",
       "fromNotMailbox": "“보내는 주소”는 이 메일함의 주소 중 하나여야 해요. 다른 주소를 고르세요.",
       "ownerOnly": "{{address}}을(를) 연결한 {{ownerName}}님만 에이전트에게 접근 권한을 줄 수 있어요.",
-      "ownerOnlyUnknown": "{{address}}을(를) 연결한 사람만 에이전트에게 접근 권한을 줄 수 있어요."
+      "ownerOnlyUnknown": "{{address}}을(를) 연결한 사람만 에이전트에게 접근 권한을 줄 수 있어요.",
+      "ownerOnlyTeam": "{{address}}은(는) 팀의 메일함이에요. 커넥터를 관리하는 사람만 에이전트에게 접근 권한을 줄 수 있어요.",
+      "otherOwner": "이 메일함은 주인만 바꿀 수 있고, 본인의 Google 로그인으로만 바꿀 수 있어요.",
+      "moveMailboxTaken": "팀에 이 주소로 사용 중인 메일함이 이미 있어요. 먼저 둘 중 하나의 연결을 끊어 주세요."
     },
     "join": {
       "linkClosed": "이 링크는 더 이상 작동하지 않아요. 보낸 사람에게 새 링크를 요청하세요.",
@@ -25594,6 +25608,7 @@
         "calendars": "캘린더",
         "connected": "{{name}} · 연결됨",
         "connect": "{{name}} 연결",
+        "allowScheduling": "일정 만들기 허용",
         "sync": "동기화",
         "syncFailed": "{{name}}을(를) 동기화할 수 없습니다.",
         "newMeeting": "새 회의",

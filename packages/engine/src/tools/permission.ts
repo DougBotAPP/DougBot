@@ -1,5 +1,7 @@
 import { and, eq, isNull, schema, sql } from "@dougbot/db";
+import { googleAccessAllowed } from "@dougbot/ui/google-bundles";
 import { grantBrowserProfile, onSingleModeMachine } from "../browser/profiles";
+import { CONNECTOR_CATALOG } from "../connectors/catalog";
 import {
   ALL_TOOLS,
   BUILTIN_SCOPES,
@@ -8,12 +10,27 @@ import {
   grantKey,
   grantScopes,
   impliedByWrite,
+  isPrivateConnectorScope,
   mailConnectionIds,
   NOT_IN_ALL,
 } from "./scopes";
 import type { ToolContext, ToolDefinition, ToolSource } from "./types";
 
 export const REQUEST_PERMISSION_TOOL = "request_permission";
+
+/** `request_permission`'s id of one private scope of a connection (`connector:<id>:gmail.read`). */
+export const privatePermissionId = (connectionId: string, scope: string) => `connector:${connectionId}:${scope}`;
+
+/**
+ * The permission `request_permission` would grant for a tool: its built-in scope, its connection's private scope
+ * (Gmail), or its whole connection.
+ */
+export function permissionIdOf(tool: { connectionId?: string | null; scope: string }) {
+  if (!tool.connectionId) return tool.scope;
+  if (isPrivateConnectorScope(tool.scope))
+    return privatePermissionId(tool.connectionId, tool.scope.slice(tool.scope.indexOf(":") + 1));
+  return `connector:${tool.connectionId}`;
+}
 
 export interface MissingPermission {
   /** A built-in scope (`browser:use`) or `connector:<connectionId>`. */
@@ -27,8 +44,15 @@ export interface MissingPermission {
 
 /**
  * What the agent could still be given: built-in scopes it doesn't hold (nor
- * through "all tools" or a write scope), and the org's connectors it has no
- * grant on at all (mailboxes and databases have their own screens).
+ * through "all tools" or a write scope), the org's connectors it has no
+ * grant on at all (mailboxes and databases have their own screens), and each
+ * private scope of a team connection it lacks (Gmail on a Google sign-in, which
+ * neither "all tools" nor the whole connection ever covers:
+ * docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17), as
+ * `connector:<id>:<scope>`, only where the connection's sign-in allows it: Gmail
+ * on a sign-in without it is never offered, since turning it on would give no
+ * tool (the sign-in is widened first, through `request_connection`). A private
+ * grant alone doesn't hold the connection: the rest of it is still offered.
  */
 export async function missingPermissions(ctx: Pick<ToolContext, "db" | "orgId" | "agentId">) {
   const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
@@ -42,7 +66,12 @@ export async function missingPermissions(ctx: Pick<ToolContext, "db" | "orgId" |
     out.push({ id: scope, label: info.label, connectionId: null, scope });
   }
   const connections = await ctx.db
-    .select({ id: schema.connectorConnections.id, label: schema.connectorConnections.label })
+    .select({
+      id: schema.connectorConnections.id,
+      label: schema.connectorConnections.label,
+      connector: schema.connectorConnections.connector,
+      oauthScopes: schema.connectorConnections.oauthScopes,
+    })
     .from(schema.connectorConnections)
     .where(
       and(
@@ -57,10 +86,20 @@ export async function missingPermissions(ctx: Pick<ToolContext, "db" | "orgId" |
     ctx.orgId,
     connections.map((c) => c.id),
   );
-  const held = new Set([...granted].map((k) => k.split("|")[0]));
+  const held = new Set(
+    [...granted].filter((k) => !isPrivateConnectorScope(k.slice(k.indexOf("|") + 1))).map((k) => k.split("|")[0]),
+  );
   for (const c of connections) {
-    if (own.has(c.id) || held.has(c.id) || all) continue;
-    out.push({ id: `connector:${c.id}`, label: c.label, connectionId: c.id, scope: CONNECTOR_ALL });
+    if (own.has(c.id)) continue;
+    if (!held.has(c.id) && !all)
+      out.push({ id: `connector:${c.id}`, label: c.label, connectionId: c.id, scope: CONNECTOR_ALL });
+    for (const [id, info] of Object.entries(CONNECTOR_CATALOG[c.connector]?.scopes ?? {})) {
+      const scope = `${c.connector}:${id}`;
+      if (!isPrivateConnectorScope(scope) || granted.has(grantKey(c.id, scope))) continue;
+      // A sign-in we don't know the scopes of asked for everything (made before they were recorded).
+      if (c.oauthScopes !== null && !googleAccessAllowed(id, c.oauthScopes)) continue;
+      out.push({ id: privatePermissionId(c.id, id), label: `${c.label}: ${info.label}`, connectionId: c.id, scope });
+    }
   }
   const { browserProfiles: p, browserProfileGrants: g } = schema;
   const profiles = await ctx.db

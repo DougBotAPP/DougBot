@@ -330,6 +330,67 @@ describe("Adicionar conector: one catalog", () => {
     expect(names(dialog)).toEqual(["GitHub", "Zapier", "Não achou?"]);
   });
 
+  test("Google connected: the gallery's Reconectar widens it; only the connection's own Reconectar picks exactly (doug-0099)", async () => {
+    setNavigateAway(() => {});
+    const google = {
+      ...structuredClone(CATALOG.connectors[0]),
+      id: "google-workspace",
+      label: "Google Workspace",
+      description: "Agenda, Drive e Gmail.",
+      auth: ["oauth"],
+      serverUrl: "https://www.googleapis.com/",
+      iconUrl: null,
+      scopes: [],
+      tools: [],
+      availableBundles: ["calendar_read", "calendar", "drive_file", "drive", "gmail_read", "gmail"],
+    } as (typeof CATALOG.connectors)[number];
+    CATALOG.connectors.push(google);
+    try {
+      const state = seedState({ connections: [] });
+      state.connections.push({
+        id: "conn-google",
+        connector: "google-workspace",
+        label: "Google Workspace",
+        serverUrl: "https://www.googleapis.com/",
+        authType: "oauth",
+        accountLabel: "contato@acme.com",
+        tokenExpiresAt: null,
+        createdAt: new Date().toISOString(),
+        revokedAt: null,
+        grantedBundles: ["calendar_read", "gmail_read"],
+      });
+      const { dialog } = await open(state);
+      const flow = () => screen().getAllByRole("dialog").at(-1) as HTMLElement;
+      const oauthCalls = () => state.calls.filter((c) => c.method === "connectors.startOAuth");
+
+      // From the gallery: what the sign-in has stays ticked and locked, and the sign-in only widens.
+      await click(within(dialog).getByRole("button", { name: "Google Workspace, conectado" }));
+      await click(within(service("Google Workspace")).getByRole("button", { name: "Reconectar Google Workspace" }));
+      expect(flow().textContent).toContain("O que esta conexão já tem continua marcado");
+      const gmail = within(flow()).getByRole("checkbox", { name: "Gmail (só ler)" });
+      expect(gmail.getAttribute("aria-checked")).toBe("true");
+      expect(gmail.hasAttribute("disabled")).toBe(true);
+      await click(within(flow()).getByRole("button", { name: "Continuar no Google Workspace" }));
+      await settle(4);
+      expect(oauthCalls().at(-1)?.args[2]).toMatchObject({ bundles: ["calendar_read", "gmail_read"] });
+      expect(oauthCalls().at(-1)?.args[2]).not.toHaveProperty("exact");
+      cleanup();
+
+      // The connection's own Reconectar, in Conectores: every box free, exactly what is ticked.
+      await renderApp(`/org/${ORG_ID}/settings/connectors`, { api: createFakeApi(state) });
+      await settle(8);
+      await click(within(await rowMenu("Google Workspace")).getByRole("menuitem", { name: "Reconectar" }));
+      expect(flow().textContent).not.toContain("O que esta conexão já tem continua marcado");
+      const own = within(flow()).getByRole("checkbox", { name: "Gmail (só ler)" });
+      expect(own.hasAttribute("disabled")).toBe(false);
+      await click(within(flow()).getByRole("button", { name: "Continuar no Google Workspace" }));
+      await settle(4);
+      expect(oauthCalls().at(-1)?.args[2]).toMatchObject({ bundles: ["calendar_read", "gmail_read"], exact: true });
+    } finally {
+      CATALOG.connectors.splice(CATALOG.connectors.indexOf(google), 1);
+    }
+  });
+
   test("what connecting does to who uses it: a new service is everyone's, a new sign-in keeps who uses it, another account is everyone's too", async () => {
     const api = createFakeApi(seedState());
     await api.customConnectors.connect(ORG_ID, {

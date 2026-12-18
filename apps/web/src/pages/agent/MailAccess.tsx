@@ -5,6 +5,7 @@ import { canTalk } from "@dougbot/client/lib/audience";
 import { forbiddenText, knownErrorText } from "@dougbot/client/lib/errors";
 import {
   choiceOf,
+  decidesForMailbox,
   defaultPolicy,
   fromMailLevel,
   MAIL_ACTIONS,
@@ -14,6 +15,7 @@ import {
   onlyForOwner,
   toMailLevel,
 } from "@dougbot/client/lib/mail";
+import { can as orgCan } from "@dougbot/client/lib/permissions";
 import { Alert, Button, Card, Chip, InfoHint, Switch } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
@@ -32,10 +34,13 @@ import { CardHead, useAgentEdit } from "./context";
  * Ler e escrever), "Pode apagar emails" (a level that writes) and the rules, opened from the name's line. Each mailbox saves on
  * its own ("Salvar"), outside the page's save bar. A mailbox still connecting
  * has no address and takes no access yet: its row says so and where to see it.
- * Only who connected a mailbox gives access to it; on anyone else's the row is
+ * Only whose a mailbox is gives access to it (the team's: who manages connectors); on anyone else's the row is
  * read-only, says who gives it, and admins and the agent's owner can remove it.
  * A right hand uses its person's own mailboxes for that person alone: the card's ⓘ says so, once.
  */
+/** `MailboxRow`'s `owner` for the team's mailbox (no person's): who manages connectors gives it (doug-0099). */
+const TEAM_MAILBOX: unique symbol = Symbol("team");
+
 export function MailAccessCard() {
   const { t } = useTranslation();
   const { org, me } = useOrg();
@@ -49,6 +54,7 @@ export function MailAccessCard() {
   );
   // A server without email, or none connected: nothing to show here.
   if (list.length === 0) return null;
+  const managesConnectors = orgCan(org, "manage_connectors");
   const title = t("mail.agent.title");
   return (
     <Card as="section" className="agp-card" aria-labelledby="ac-mail">
@@ -65,7 +71,12 @@ export function MailAccessCard() {
       <ul className="level-list" aria-label={t("mail.agent.title")}>
         {list.map((account) => {
           const name = account.address || mailboxName(t, account);
-          const may = mailAccessOf(account, { userId: me.user.id, talks: canTalk(agent), managesAgent: can("levels") });
+          const may = mailAccessOf(account, {
+            userId: me.user.id,
+            talks: canTalk(agent),
+            managesAgent: can("levels"),
+            managesConnectors,
+          });
           return account.status === "pending" ? (
             <LevelRow
               key={account.id}
@@ -88,7 +99,11 @@ export function MailAccessCard() {
               saved={mail.data?.find((m) => m.accountId === account.id) ?? null}
               loading={mail.isLoading}
               owner={
-                account.ownerUserId === me.user.id ? null : (dir.memberById.get(account.ownerUserId ?? "")?.name ?? "")
+                decidesForMailbox(account, { userId: me.user.id, managesConnectors })
+                  ? null
+                  : account.ownerUserId
+                    ? (dir.memberById.get(account.ownerUserId)?.name ?? "")
+                    : TEAM_MAILBOX
               }
               editable={may.gives}
               removable={may.removes}
@@ -143,8 +158,11 @@ function MailboxRow({
   name: string;
   saved: AgentMailbox | null;
   loading: boolean;
-  /** Who connected it, when it isn't the viewer ("" = a name we don't know); null = the viewer's own. */
-  owner: string | null;
+  /**
+   * Whose it is, when the viewer doesn't decide for it ("" = a name we don't know, `TEAM_MAILBOX` = the team's); null =
+   * the viewer decides.
+   */
+  owner: string | typeof TEAM_MAILBOX | null;
   editable: boolean;
   removable: boolean;
 }) {
@@ -236,7 +254,11 @@ function MailboxRow({
             {/* Why the level can't be changed here. */}
             {owner !== null && (
               <span className="muted">
-                {owner ? t("mail.agent.ownerOnly", { name: owner }) : t("mail.agent.ownerOnlyUnknown")}
+                {owner === TEAM_MAILBOX
+                  ? t("mail.agent.ownerOnlyTeam")
+                  : owner
+                    ? t("mail.agent.ownerOnly", { name: owner })
+                    : t("mail.agent.ownerOnlyUnknown")}
               </span>
             )}
             {on && showDelete && (

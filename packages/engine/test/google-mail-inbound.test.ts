@@ -188,12 +188,15 @@ describe("unified native Gmail sync, coexistence, migration, polling, and watch 
     });
     expect(composio.state.triggers.size).toBe(1);
 
-    // 2. Connect native Google Workspace on the SAME email: active Composio mailbox stays untouched until migrated.
+    // 2. The person signs their own Google in on the SAME email: their active Composio mailbox is theirs already, so
+    // it stays untouched until migrated and no second one is made (one per address and owner). Only this sign-in of
+    // the mailbox's own owner may take its place (docs/adr/doug-0099-native-google-workspace.md).
     state.currentEmail = "shared@acme.com";
     state.currentSub = "sub-shared";
     const s1 = await startOAuth(connDeps, f.owner.id, f.org.id, "google-workspace", {
       returnTo: "/settings/connectors",
       bundles: ["gmail"],
+      personal: true,
     });
     const c1 = (
       await completeOAuth(
@@ -207,14 +210,19 @@ describe("unified native Gmail sync, coexistence, migration, polling, and watch 
       .select()
       .from(schema.mailAccounts)
       .where(and(eq(schema.mailAccounts.orgId, f.org.id), isNull(schema.mailAccounts.revokedAt)));
-    expect(accountsBeforeMigrate).toHaveLength(1);
-    expect(accountsBeforeMigrate[0]?.via).toBe("composio");
+    expect(accountsBeforeMigrate.map((a) => [a.via, a.ownerKey])).toEqual([["composio", f.owner.id]]);
 
     // 3. Explicit lossless migration switches via -> google and preserves policies, watches, and agent grants.
     const migrated = await migrateComposioGmailToGoogle(mailDeps, f.owner.id, f.org.id, startedComp.accountId, c1.id);
     expect(migrated.via).toBe("google");
     expect(migrated.status).toBe("active");
     expect(composio.state.triggers.size).toBe(0);
+    // Still the one mailbox, now on the person's own sign-in.
+    const afterMigrate = await f.db
+      .select()
+      .from(schema.mailAccounts)
+      .where(and(eq(schema.mailAccounts.orgId, f.org.id), isNull(schema.mailAccounts.revokedAt)));
+    expect(afterMigrate.map((a) => a.id)).toEqual([startedComp.accountId]);
 
     const policy = await agentMailPolicy(f.db, f.org.id, f.agent.id, startedComp.accountId);
     expect(policy.senders).toEqual(["vip@client.io"]);

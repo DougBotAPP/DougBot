@@ -90,14 +90,28 @@ export const mailAccounts = pgTable(
      * person's mailbox (`EXTRA_COLUMNS`).
      */
     agentId: uuid(),
+    /**
+     * `via = google` on a sign-in that only reads mail (`gmail.readonly`): it searches and reads, and every action that
+     * writes (drafts, sends, organizing, deleting) is off until the sign-in has the whole Gmail
+     * (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17; `EXTRA_COLUMNS`).
+     */
+    readOnly: boolean().notNull().default(false),
+    /**
+     * Whose mailbox it is, whatever it reads through: the person's user id for a personal Google sign-in and for a
+     * Composio or IMAP mailbox (who connected it, ADR 0038), empty for the team's Google sign-in and an agent's own.
+     * One live mailbox per address and owner, so a person's own sign-in of an address and the team's each keep theirs,
+     * with their own per-agent rules (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17;
+     * `EXTRA_COLUMNS`).
+     */
+    ownerKey: text().notNull().default(""),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     index().on(t.orgId),
-    uniqueIndex("mail_accounts_one_active_address")
-      .on(t.orgId, t.address)
+    uniqueIndex("mail_accounts_one_active_address_per_owner")
+      .on(t.orgId, t.address, t.ownerKey)
       .where(sql`${t.revokedAt} is null and ${t.address} <> ''`),
   ],
 );

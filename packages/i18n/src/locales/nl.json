@@ -18909,12 +18909,17 @@
     "continueInComposio": "Verder op Composio",
     "googleBundles": {
       "title": "Wat je wilt koppelen",
-      "help": "Kies welke Google Workspace-apps agenten in dit account mogen gebruiken.",
+      "help": "Google krijgt alleen de vraag om wat je aanvinkt. Heeft een taak meer nodig, dan vraagt de agent het je in de chat.",
       "privacyGmail": "Gmail blijft standaard privé en vraagt na het koppelen nog steeds toegang per agent.",
+      "keeps": "Wat deze verbinding al heeft, blijft aangevinkt: hier voeg je alleen toe.",
       "pickOne": "Kies minstens één Google Workspace-app.",
       "bundles": {
+        "calendar_read": {
+          "label": "Google Agenda (alleen bekijken)",
+          "desc": "Afspraken en vrije tijd zien, zonder iets te wijzigen."
+        },
         "calendar": {
-          "label": "Google Agenda",
+          "label": "Google Agenda (bekijken en bewerken)",
           "desc": "Agenda's lezen, afspraken maken en bijwerken en beschikbaarheid bekijken."
         },
         "drive": {
@@ -18925,8 +18930,12 @@
           "label": "Google Drive (gemaakte & geopende bestanden)",
           "desc": "Beperkter Drive-bereik: alleen bestanden die met deze koppeling zijn gemaakt of geopend."
         },
+        "gmail_read": {
+          "label": "Gmail (alleen lezen)",
+          "desc": "E-mails en bijlagen zoeken en lezen, zonder concepten of verzenden."
+        },
         "gmail": {
-          "label": "Gmail",
+          "label": "Gmail (lezen, concepten en verzenden)",
           "desc": "Gesprekken lezen, concepten maken, labels ordenen en mail sturen volgens regels."
         }
       }
@@ -19300,6 +19309,7 @@
     "rulesSend": "Wat hij verstuurt",
     "toolsLead": "Wat agents kunnen doen in {{name}}. Zet uit wat geen enkele agent mag doen, of vraag ook om goedkeuring voor concepten en ordenen. Versturen, beantwoorden en doorsturen vragen altijd om goedkeuring in de chat, met de ontvanger en de tekst erbij.",
     "toolsShort": "Kies wat agents met deze e-mail doen.",
+    "readOnly": "Deze Google-aanmelding leest alleen e-mail: opstellen, versturen, ordenen en verwijderen blijven uit. Om ze aan te zetten, verbind Google opnieuw met heel Gmail.",
     "group": {
       "read": "Lezen",
       "write": "Schrijven",
@@ -19431,6 +19441,7 @@
       "needsReconnect": "Agents kunnen hem niet gebruiken tot hij opnieuw is gekoppeld.",
       "ownerOnly": "Alleen {{name}} geeft toegang tot deze mailbox.",
       "ownerOnlyUnknown": "Alleen de persoon die deze mailbox heeft gekoppeld kan toegang geven.",
+      "ownerOnlyTeam": "Dit is de mailbox van het team: alleen wie connectors beheert, kan toegang geven.",
       "onlyYou": "{{name}} gebruikt deze mailbox alleen voor jou, in je DM.",
       "onlyYouAll": "{{name}} gebruikt je mailboxen alleen voor jou, in je DM.",
       "remove": "Toegang intrekken",
@@ -19817,7 +19828,10 @@
       "accountNotFound": "Deze mailbox is niet meer gekoppeld. Koppel hem opnieuw bij Connectors.",
       "fromNotMailbox": "“Versturen als” moet een van de adressen van deze mailbox zijn. Kies een ander.",
       "ownerOnly": "Alleen {{ownerName}} kan een agent toegang geven tot {{address}}: die heeft het gekoppeld.",
-      "ownerOnlyUnknown": "Alleen de persoon die {{address}} heeft gekoppeld, kan een agent er toegang toe geven."
+      "ownerOnlyUnknown": "Alleen de persoon die {{address}} heeft gekoppeld, kan een agent er toegang toe geven.",
+      "ownerOnlyTeam": "{{address}} is de mailbox van het team: alleen wie connectors beheert, kan een agent er toegang toe geven.",
+      "otherOwner": "Alleen de eigenaar van deze mailbox kan hem omzetten, en alleen naar de eigen Google-login.",
+      "moveMailboxTaken": "Het team heeft al een mailbox in gebruik voor dit adres. Ontkoppel eerst een van de twee."
     },
     "join": {
       "linkClosed": "Deze link werkt niet meer. Vraag wie hem stuurde om een nieuwe.",
@@ -26466,6 +26480,7 @@
         "calendars": "Agenda's",
         "connected": "{{name}} · verbonden",
         "connect": "{{name}} verbinden",
+        "allowScheduling": "Plannen toestaan",
         "sync": "Synchroniseren",
         "syncFailed": "Kon {{name}} niet synchroniseren.",
         "newMeeting": "Nieuwe vergadering",

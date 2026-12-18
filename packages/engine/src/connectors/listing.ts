@@ -1,5 +1,6 @@
 import type { MailAdapters } from "@dougbot/adapters";
 import type { Database } from "@dougbot/db";
+import { offeredGoogleBundles } from "@dougbot/ui/google-bundles";
 import { type MailAccountRow, mailProviders, orgMailAccounts, usableAccount } from "../mail/accounts";
 import type { ToolDefinition } from "../tools/types";
 import { CONNECTOR_CATALOG, type ConnectorCategory } from "./catalog";
@@ -193,9 +194,7 @@ export function connectorListing(server: ServerCatalog): ConnectorListingEntry[]
     const oauthConfigured = Boolean(d.oauth && oauthApps[d.id]);
     const appEntry = oauthApps[d.id] as { bundles?: readonly string[] } | undefined;
     const availableBundles = d.oauth?.bundles
-      ? appEntry?.bundles?.length
-        ? [...appEntry.bundles]
-        : Object.keys(d.oauth.bundles)
+      ? offeredGoogleBundles(appEntry?.bundles?.length ? appEntry.bundles : Object.keys(d.oauth.bundles))
       : undefined;
     builtinWins.add(d.id);
     const sensitiveScopes = new Set(Object.values(d.tools).flatMap((t) => (t.sensitive ? [t.scope] : [])));

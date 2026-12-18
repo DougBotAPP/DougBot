@@ -14,6 +14,7 @@ import {
   and,
   asc,
   type Database,
+  type Executor,
   eq,
   inArray,
   isNotNull,
@@ -29,17 +30,21 @@ import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { countComposioConnection } from "../connector-usage";
-import { connectionSecret, type OAuthApps, startOAuth } from "../connectors/connections";
-import { GOOGLE_GMAIL_MODIFY_SCOPE } from "../connectors/native/google/oauth";
+import { CONNECTOR_FORGET_JOB, connectionSecret, type OAuthApps, startOAuth } from "../connectors/connections";
+import { GOOGLE_GMAIL_MODIFY_SCOPE, GOOGLE_GMAIL_READ_SCOPE } from "../connectors/native/google/oauth";
 import { composioToolkitUrl } from "../connectors/presets";
 import { openSecret, sealSecret, sha256 } from "../crypto";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { isBlockedAddress, type ResolveHost, resolveHostDns } from "../net-guard";
-import { can, requirePermission } from "../organizations";
+import { can, type Membership, requirePermission } from "../organizations";
+import { enqueue } from "../outbox";
 import { closedRefusal, orgStanding } from "../standing";
-import { syncGoogleWorkspaceMailbox } from "./google-sync";
+import { mailboxIsEmpty, syncGoogleWorkspaceMailbox } from "./google-sync";
+import { type MailboxOwnership, mailboxOwnedBy, mailboxOwner } from "./owner";
 import { isEmailAddress, normalizeAddress } from "./text";
 import { restartMailWatches } from "./watches";
+
+export { type MailboxOwnership, mailboxOwnedBy, mailboxOwner, mailboxOwnerSql } from "./owner";
 
 export { syncGoogleWorkspaceMailbox };
 
@@ -89,6 +94,11 @@ export interface MailAccountView {
   defaultFrom: string | null;
   /** Who connected it: the only person who gives agents access to it (ADR 0038). */
   ownerUserId: string | null;
+  /**
+   * Its sign-in only reads mail (Gmail over Google Workspace with `gmail.readonly`): every action that writes is off
+   * whatever `offActions` says (`MAIL_READ_ACTIONS` alone), until it is signed in with the whole Gmail.
+   */
+  readOnly: boolean;
   agents: { agentId: string; level: "read" | "read_write"; canDelete: boolean }[];
 }
 
@@ -105,6 +115,8 @@ export const MAIL_ACTIONS = [
   "delete",
 ] as const;
 export type MailAction = (typeof MAIL_ACTIONS)[number];
+/** What a mailbox whose sign-in only reads mail (`readOnly`) still does. */
+export const MAIL_READ_ACTIONS: readonly MailAction[] = ["search", "read", "folders"];
 /** The actions that can be made to ask (the rest read, or always ask). */
 export const ASKABLE_MAIL_ACTIONS: readonly MailAction[] = ["draft", "organize"];
 
@@ -184,7 +196,8 @@ export function mailAccountView(row: MailAccountRow, grants?: Map<string, Set<st
     askActions: row.askActions.filter((a): a is MailAction => (ASKABLE_MAIL_ACTIONS as readonly string[]).includes(a)),
     aliases: row.aliases,
     defaultFrom: row.defaultFrom,
-    ownerUserId: row.createdByUserId,
+    ownerUserId: mailboxOwner(row),
+    readOnly: row.readOnly,
     agents,
   };
 }
@@ -235,7 +248,7 @@ export async function listMailAccounts(
   const others = options.others === true && can(membership, "manage_connectors");
   const rows = (await orgMailAccounts(db, orgId)).filter(
     // An agent's own mailbox is shown on its page, not among people's (docs/adr/doug-0134-agent-mailbox.md).
-    (r) => r.via !== "agentmail" && (others || !r.createdByUserId || r.createdByUserId === actorId),
+    (r) => r.via !== "agentmail" && (others || !mailboxOwner(r) || mailboxOwner(r) === actorId),
   );
   const grants = await mailGrants(
     db,
@@ -252,28 +265,38 @@ function mailAccountViewFor(
   actorId: string,
 ): MailAccountView {
   const v = mailAccountView(r, grants);
-  if (!r.createdByUserId || r.createdByUserId === actorId) return v;
+  const owner = mailboxOwner(r);
+  if (!owner || owner === actorId) return v;
   // A label defaults to the address: one that holds it is left out too.
   const label = r.address && v.label.toLowerCase().includes(r.address.toLowerCase()) ? "" : v.label;
   return { ...v, label, address: "", lastError: null, preset: null, aliases: [], defaultFrom: null };
 }
 
-/** Who may change or remove a mailbox: who connected it, or who manages connectors (ADR 0099 addendum). */
+/**
+ * Whether `actorId` decides for a mailbox as its owner (gives agents access, widens its rules, signs it in again): the
+ * person whose it is, or for the team's one who manages connectors (doug-0099 addendum 2026-12-18).
+ */
+export function decidesForMailbox(row: MailboxOwnership, actorId: string, membership: Membership | null) {
+  const owner = mailboxOwner(row);
+  if (owner) return owner === actorId;
+  return !!membership && can(membership, "manage_connectors");
+}
+
+/** Who may change or remove a mailbox: whose it is, or who manages connectors (ADR 0099 addendum). */
 async function requireMailboxManager(db: Database, actorId: string, orgId: string, row: MailAccountRow) {
   const membership = await requirePermission(db, actorId, orgId, "read");
-  if (row.createdByUserId === actorId || can(membership, "manage_connectors")) return;
+  if (mailboxOwner(row) === actorId || can(membership, "manage_connectors")) return membership;
   throw new NotFoundError("Mailbox not found", "mail.account_not_found");
 }
 
-/** The refusal when someone other than who connected a mailbox would widen what agents do with it (ADR 0038). */
-export async function mailOwnerOnlyError(db: Database, account: { address: string; createdByUserId: string | null }) {
-  const [owner] = account.createdByUserId
-    ? await db.select({ name: users.name }).from(users).where(eq(users.id, account.createdByUserId))
-    : [];
+/** The refusal when someone other than whose a mailbox is would widen what agents do with it (ADR 0038). */
+export async function mailOwnerOnlyError(db: Database, account: MailboxOwnership & { address: string }) {
+  const ownerId = mailboxOwner(account);
+  const [owner] = ownerId ? await db.select({ name: users.name }).from(users).where(eq(users.id, ownerId)) : [];
   return new ForbiddenError(
-    `Only ${owner?.name ?? "the person who connected it"} can give an agent access to ${account.address}`,
+    `Only ${owner?.name ?? (ownerId ? "the person who connected it" : "who manages connectors")} can give an agent access to ${account.address}`,
     "mail.owner_only",
-    { address: account.address, ownerUserId: account.createdByUserId ?? "", ownerName: owner?.name ?? "" },
+    { address: account.address, ownerUserId: ownerId ?? "", ownerName: owner?.name ?? "" },
   );
 }
 
@@ -292,7 +315,12 @@ export async function getMailAccountView(db: Database, orgId: string, id: string
   return mailAccountViewFor(row, grants.get(row.id), actorId);
 }
 
-async function assertAddressFree(db: Database, orgId: string, address: string, exceptId?: string) {
+/**
+ * Whether `ownerKey` has no live mailbox of `address` yet: one per address and owner, as the index says
+ * (`mail_accounts_one_active_address_per_owner`), so another owner's mailbox of the address (the team's Google sign-in
+ * beside a person's Composio one) never blocks nor takes this one's place (docs/adr/doug-0099-native-google-workspace.md).
+ */
+async function assertAddressFree(db: Database, orgId: string, address: string, ownerKey: string, exceptId?: string) {
   const [taken] = await db
     .select({ id: mailAccounts.id })
     .from(mailAccounts)
@@ -300,11 +328,48 @@ async function assertAddressFree(db: Database, orgId: string, address: string, e
       and(
         eq(mailAccounts.orgId, orgId),
         eq(mailAccounts.address, address),
+        eq(mailAccounts.ownerKey, ownerKey),
         isNull(mailAccounts.revokedAt),
         exceptId ? ne(mailAccounts.id, exceptId) : undefined,
       ),
     );
   return !taken;
+}
+
+/** A mailbox's id written anywhere in what an agent sent ("contato@acme.com (Mia's, id …)" included). */
+export const mailboxIdIn = (text: string) =>
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(text)?.[0]?.toLowerCase() ?? null;
+
+/**
+ * Mailboxes as an agent names them to pick one: the address alone, and when two share it (one per owner,
+ * docs/adr/doug-0099-native-google-workspace.md) also whose each is and its id, which the tools take.
+ */
+export async function mailboxChoices(
+  db: Database,
+  boxes: { id: string; address: string; ownerKey: string; agentId?: string | null }[],
+): Promise<Map<string, string>> {
+  const count = new Map<string, number>();
+  for (const b of boxes) count.set(b.address, (count.get(b.address) ?? 0) + 1);
+  const shared = boxes.filter((b) => (count.get(b.address) ?? 0) > 1);
+  const ownerIds = [...new Set(shared.flatMap((b) => (b.ownerKey ? [b.ownerKey] : [])))];
+  const names = new Map(
+    ownerIds.length > 0
+      ? (await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ownerIds))).map(
+          (u) => [u.id, u.name] as const,
+        )
+      : [],
+  );
+  return new Map(
+    boxes.map((b) => {
+      if ((count.get(b.address) ?? 0) < 2) return [b.id, b.address];
+      const whose = b.ownerKey
+        ? `${names.get(b.ownerKey) ?? "a person"}'s`
+        : b.agentId
+          ? "an agent's own"
+          : "the team's";
+      return [b.id, `${b.address} (${whose}, id ${b.id})`];
+    }),
+  );
 }
 
 /**
@@ -426,7 +491,7 @@ export async function createImapAccount(
   if (!password) throw new ValidationError("Paste the app password", "mail.password_required");
   const settings = await imapSettings(deps, input);
   if (!settings.ok) return settings;
-  if (!(await assertAddressFree(deps.db, orgId, address))) {
+  if (!(await assertAddressFree(deps.db, orgId, address, actorId))) {
     throw new ConflictError("This mailbox is already connected", "mail.already_connected");
   }
   const imap = imapOf(deps);
@@ -474,6 +539,8 @@ export async function createImapAccount(
       kekId: sealed.kekId,
       sentFolder: tested.sentFolder,
       createdByUserId: actorId,
+      // The person's own mailbox (ADR 0038): their Google sign-in of the address finds it as theirs (doug-0099).
+      ownerKey: actorId,
     })
     .returning();
   if (!row) throw new Error("mail account insert returned nothing");
@@ -507,11 +574,16 @@ export async function startComposioConnect(
   input: { provider: "gmail" | "outlook"; label?: string; accountId?: string; desktop?: boolean },
 ): Promise<{ accountId: string; redirectUrl: string }> {
   // A mailbox is its person's (ADR 0038): any member connects their own.
-  await requirePermission(deps.db, actorId, orgId, "read");
+  const membership = await requirePermission(deps.db, actorId, orgId, "read");
   const composio = composioOf(deps);
   if (!composio)
     throw new ConflictError("Gmail and Outlook are not configured on this server", "mail.composio_disabled");
   const again = input.accountId ? await loadAccount(deps.db, orgId, input.accountId) : null;
+  // Signing a mailbox in again puts someone's sign-in behind it: only whose it is, or for the team's who manages
+  // connectors (doug-0099 addendum 2026-12-18). Anyone else gets what a mailbox they can't see gives, before its
+  // sign-in at Composio is touched.
+  if (again && !decidesForMailbox(again, actorId, membership))
+    throw new NotFoundError("Mailbox not found", "mail.account_not_found");
   if (again && (again.via !== "composio" || again.provider !== input.provider || again.status !== "needs_reconnect"))
     throw new ConflictError("This mailbox doesn't need reconnecting", "mail.not_reconnectable");
   const id = again?.id ?? crypto.randomUUID();
@@ -524,6 +596,8 @@ export async function startComposioConnect(
       label: input.label?.trim().slice(0, 80) ?? "",
       status: "pending",
       createdByUserId: actorId,
+      // The person's own mailbox (ADR 0038): their Google sign-in of the address finds it as theirs (doug-0099).
+      ownerKey: actorId,
     });
   }
   try {
@@ -547,8 +621,8 @@ export async function startComposioConnect(
 }
 
 /**
- * Starts connecting Gmail directly over Google Workspace OAuth (`via = "google"`, including the `gmail` bundle
- * alongside configured default bundles).
+ * Starts connecting Gmail directly over Google Workspace OAuth (`via = "google"`): the `gmail` bundle added to what the
+ * sign-in already has, never in its place.
  */
 export async function startGoogleMailConnect(
   deps: MailDeps,
@@ -560,8 +634,9 @@ export async function startGoogleMailConnect(
   if (!deps.mail?.google || !app || (app.bundles && !app.bundles.includes("gmail"))) {
     throw new ConflictError("Direct Gmail OAuth is not configured on this server", "mail.google_disabled");
   }
-  const baseBundles = app.bundles && app.bundles.length > 0 ? [...app.bundles] : ["calendar", "drive", "gmail"];
-  const bundles = [...new Set([...baseBundles, "gmail"])];
+  // The mailbox added to what the sign-in has: the agenda and Drive are asked for only when they are wanted, and a
+  // sign-in that had them keeps them (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+  const adding = ["gmail"];
   return startOAuth(
     {
       db: deps.db,
@@ -575,7 +650,7 @@ export async function startGoogleMailConnect(
     actorId,
     orgId,
     "google-workspace",
-    { returnTo: options.returnTo ?? "/mail", personal: options.personal ?? true, bundles },
+    { returnTo: options.returnTo ?? "/mail", personal: options.personal ?? true, adding },
   );
 }
 
@@ -591,7 +666,7 @@ export async function migrateComposioGmailToGoogle(
   connectionId: string,
 ): Promise<MailAccountView> {
   const row = await loadAccount(deps.db, orgId, accountId);
-  await requireMailboxManager(deps.db, actorId, orgId, row);
+  const membership = await requireMailboxManager(deps.db, actorId, orgId, row);
   if (row.provider !== "gmail" || row.via !== "composio") {
     throw new ValidationError("Only a Composio Gmail mailbox can be switched to Google Workspace");
   }
@@ -619,6 +694,42 @@ export async function migrateComposioGmailToGoogle(
       "mail.address_mismatch",
     );
   }
+  // Only the mailbox's own owner's sign-in takes its place (docs/adr/doug-0099-native-google-workspace.md): a person's
+  // Composio mailbox goes to that person's own Google sign-in, switched by them alone; a mailbox of the team's, to the
+  // team's sign-in, by who manages connectors. Someone else's personal sign-in is refused, to an admin too: it would
+  // read and send with their tokens and take their mailbox's place.
+  const boxOwner = mailboxOwner(row) ?? "";
+  const ownerKey = conn.ownerUserId ?? "";
+  if (ownerKey !== boxOwner) {
+    throw new ForbiddenError("Only this mailbox's owner's own Google sign-in can take its place", "mail.other_owner");
+  }
+  if (ownerKey ? actorId !== ownerKey : !can(membership, "manage_connectors")) {
+    throw new ForbiddenError("Only this mailbox's owner can switch it to their Google sign-in", "mail.other_owner");
+  }
+  // A mailbox of this address and owner that this very sign-in made empty when it came in gives way to the one that
+  // carries the rules (a Composio mailbox from before owners, beside its person's Google sign-in); any other stays.
+  const address = row.address || normalizeAddress(conn.accountLabel ?? "");
+  let replaced: string | null = null;
+  if (ownerKey !== row.ownerKey && address) {
+    const [theirs] = await deps.db
+      .select({ id: mailAccounts.id, connectorConnectionId: mailAccounts.connectorConnectionId })
+      .from(mailAccounts)
+      .where(
+        and(
+          eq(mailAccounts.orgId, orgId),
+          eq(mailAccounts.address, address),
+          eq(mailAccounts.ownerKey, ownerKey),
+          isNull(mailAccounts.revokedAt),
+          ne(mailAccounts.id, row.id),
+        ),
+      );
+    if (theirs) {
+      if (theirs.connectorConnectionId !== conn.id || !(await mailboxIsEmpty(deps.db, orgId, theirs.id))) {
+        throw new ConflictError("This mailbox is already connected", "mail.already_connected");
+      }
+      replaced = theirs.id;
+    }
+  }
   const now = deps.now?.() ?? new Date();
   const watches = await deps.db.select().from(mailWatches).where(eq(mailWatches.accountId, row.id));
   const composio = composioOf(deps);
@@ -627,13 +738,18 @@ export async function migrateComposioGmailToGoogle(
     await forgetAtComposio(composio.client, row.externalAccountId, triggers, false).catch(() => {});
   }
   await deps.db.transaction(async (tx) => {
+    if (replaced) {
+      await tx.update(mailAccounts).set({ revokedAt: now, updatedAt: now }).where(eq(mailAccounts.id, replaced));
+      caches.scopes.deletePrefix(`${orgId}:`);
+    }
     await tx
       .update(mailAccounts)
       .set({
         via: "google",
         connectorConnectionId: conn.id,
         externalAccountId: null,
-        address: row.address || normalizeAddress(conn.accountLabel ?? ""),
+        address,
+        ownerKey,
         status: "active",
         lastError: null,
         updatedAt: now,
@@ -697,8 +813,8 @@ export async function applyComposioStateFor(
         .where(eq(mailAccounts.id, row.id));
       return "off";
     }
-    if (!(await assertAddressFree(deps.db, row.orgId, address, row.id))) {
-      // The same mailbox is connected already: this second connection goes away, and the grant they share stays
+    if (!(await assertAddressFree(deps.db, row.orgId, address, row.ownerKey, row.id))) {
+      // The same owner has this mailbox connected already: this second connection goes away, and the grant they share stays
       // (Google revokes the app's whole grant, which would also end the connection that stays).
       await composio.client.deleteConnectedAccount(row.externalAccountId, { revoke: false }).catch(() => {});
       await deps.db
@@ -803,7 +919,11 @@ export async function updateMailAccount(
   },
 ): Promise<{ ok: true; account: MailAccountView } | { ok: false; error: MailTestError }> {
   const row = await loadAccount(deps.db, orgId, accountId);
-  await requireMailboxManager(deps.db, actorId, orgId, row);
+  const membership = await requireMailboxManager(deps.db, actorId, orgId, row);
+  const decides = decidesForMailbox(row, actorId, membership);
+  // A new password signs the mailbox in again with someone's credentials: only whose it is (doug-0099 addendum
+  // 2026-12-18), as reconnecting a Composio one.
+  if (input.password !== undefined && !decides) throw new NotFoundError("Mailbox not found", "mail.account_not_found");
   const set: Partial<typeof mailAccounts.$inferInsert> = {};
   if (input.label !== undefined) set.label = input.label.trim().slice(0, 80) || row.address;
   const aliases = input.aliases !== undefined ? normalizeAliases(row.address, input.aliases) : row.aliases;
@@ -828,7 +948,7 @@ export async function updateMailAccount(
       throw new ValidationError(`These actions can't be made to ask: ${wrong.join(", ")}`, "mail.action");
     set.askActions = [...new Set(input.askActions)];
   }
-  if (row.createdByUserId !== actorId) {
+  if (!decides) {
     // Narrowing (more off, more asking, fewer aliases) is anyone's; widening is giving access.
     const off = set.offActions ?? row.offActions;
     const ask = set.askActions ?? row.askActions;
@@ -991,6 +1111,56 @@ export async function revokeMailAccount(deps: MailDeps, actorId: string, orgId: 
 }
 
 /**
+ * `userId` leaves the workspace or deletes their account: their own Composio and IMAP mailboxes go with them, as their
+ * personal Google sign-ins and the mailboxes on them do (`dropPersonalConnections`), so none stays behind with nobody
+ * whose it is (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-18). The team's mailbox they signed in is
+ * the team's and stays. In the caller's transaction; Composio forgets the sign-ins once it commits
+ * (`CONNECTOR_FORGET_JOB`, never revoking the grant another connection may share). Returns the mailboxes gone.
+ */
+export async function revokeMailOfOwner(tx: Executor, orgId: string, userId: string, actorId: string) {
+  const now = new Date();
+  const gone = await tx
+    .update(mailAccounts)
+    .set({ revokedAt: now, updatedAt: now })
+    .where(
+      and(
+        eq(mailAccounts.orgId, orgId),
+        isNull(mailAccounts.revokedAt),
+        inArray(mailAccounts.via, ["composio", "imap"]),
+        mailboxOwnedBy(userId),
+      ),
+    )
+    .returning();
+  if (gone.length === 0) return gone;
+  const ids = gone.map((r) => r.id);
+  await tx.delete(agentScopes).where(and(eq(agentScopes.orgId, orgId), inArray(agentScopes.connectionId, ids)));
+  await tx
+    .update(mailWatches)
+    .set({ status: "needs_reconnect", lastError: "account_removed", externalTriggerId: null, updatedAt: now })
+    .where(inArray(mailWatches.accountId, ids));
+  const accountIds: string[] = [];
+  for (const row of gone) {
+    await recordAudit(tx, {
+      orgId,
+      ...actingFor(actorId),
+      action: "mail_account.disconnected",
+      target: { type: "mail_account", id: row.id },
+      details: { via: row.via, address: row.address, reason: "owner_left" },
+    });
+    if (row.via !== "composio" || !row.externalAccountId) continue;
+    // A Composio sign-in another live mailbox still reads through stays (another workspace's copy of it).
+    const [other] = await tx
+      .select({ id: mailAccounts.id })
+      .from(mailAccounts)
+      .where(and(eq(mailAccounts.externalAccountId, row.externalAccountId), isNull(mailAccounts.revokedAt)))
+      .limit(1);
+    if (!other) accountIds.push(row.externalAccountId);
+  }
+  if (accountIds.length > 0) await enqueue(tx, { orgId, kind: CONNECTOR_FORGET_JOB, payload: { accountIds } });
+  return gone;
+}
+
+/**
  * The credentials were refused: a person must reconnect (routines watching it show "Reconnect"). A sign-in that
  * never finished stays pending: it has no address to reconnect, and the reconcile removes it.
  */
@@ -1040,7 +1210,8 @@ export async function accountRef(deps: MailDeps, row: MailAccountRow, password?:
       throw new MailAuthError("Google Workspace needs to be reconnected");
     }
     const scopes = new Set((conn.oauthScopes ?? "").split(/[\s,]+/).filter(Boolean));
-    if (conn.oauthScopes !== null && !scopes.has(GOOGLE_GMAIL_MODIFY_SCOPE)) {
+    // Reading takes the read-only sign-in too; its writing actions are never tools (`readOnly`).
+    if (conn.oauthScopes !== null && !scopes.has(GOOGLE_GMAIL_MODIFY_SCOPE) && !scopes.has(GOOGLE_GMAIL_READ_SCOPE)) {
       throw new MailAuthError("Gmail permission bundle was not granted on Google Workspace");
     }
     const secret = await connectionSecret(
@@ -1118,7 +1289,7 @@ export async function openAccount(deps: MailDeps, row: MailAccountRow): Promise<
 export async function listMailFolders(deps: MailDeps, actorId: string, orgId: string, accountId: string) {
   await requirePermission(deps.db, actorId, orgId, "read");
   const row = await loadAccount(deps.db, orgId, accountId);
-  if (row.createdByUserId !== actorId) await requirePermission(deps.db, actorId, orgId, "manage_agents");
+  if (mailboxOwner(row) !== actorId) await requirePermission(deps.db, actorId, orgId, "manage_agents");
   const provider = await openAccount(deps, row);
   try {
     return await provider.listFolders();
@@ -1135,8 +1306,9 @@ export async function listMailFolders(deps: MailDeps, actorId: string, orgId: st
 export async function suggestMailAddresses(deps: MailDeps, actorId: string, orgId: string, accountId: string) {
   const row = await loadAccount(deps.db, orgId, accountId);
   // It reads the mailbox's sent mail: only its person's (who manages connectors, for one left with no person).
-  if (row.createdByUserId !== actorId) {
-    if (row.createdByUserId) throw new NotFoundError("Mailbox not found", "mail.account_not_found");
+  const owner = mailboxOwner(row);
+  if (owner !== actorId) {
+    if (owner) throw new NotFoundError("Mailbox not found", "mail.account_not_found");
     await requirePermission(deps.db, actorId, orgId, "manage_connectors");
   }
   let provider: MailProvider | null = null;

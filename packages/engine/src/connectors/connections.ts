@@ -1,6 +1,15 @@
 import { createHash } from "node:crypto";
 import type { KeyWrapper } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import {
+  defaultGoogleBundles,
+  GOOGLE_BUNDLE_COVERS,
+  GOOGLE_BUNDLE_ORDER,
+  type GoogleBundleId,
+  googleAccessAllowed,
+  grantedGoogleBundles,
+  offeredGoogleBundles,
+} from "@dougbot/ui/google-bundles";
 import { reachableFromInternet } from "../apps/urls";
 import { type AuditEntry, recordAudit } from "../audit";
 import { actingFor, withAuditOperation } from "../audit-chain";
@@ -9,11 +18,11 @@ import { queueConnectionCheck } from "../connection-check";
 import { openSecret, randomToken, sealSecret, sha256 } from "../crypto";
 import { ConflictError, ForbiddenError, MisconfiguredError, NotFoundError, ValidationError } from "../errors";
 import { forgetInstallationTokens } from "../git/github-app";
-import { syncGoogleWorkspaceMailbox } from "../mail/google-sync";
+import { mailboxIsEmpty, syncGoogleWorkspaceMailbox } from "../mail/google-sync";
 import { outboundFetch, privateServerAllowed, type ResolveHost } from "../net-guard";
 import { can, requireChangePermission, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
-import { CONNECTOR_ALL } from "../tools/scopes";
+import { CONNECTOR_ALL, isPrivateConnectorScope } from "../tools/scopes";
 import { CONNECTOR_CATALOG, type ConnectorDefinition } from "./catalog";
 import { type ComposioConnectors, completeComposioOAuth, forgetComposioAccount } from "./composio";
 import { beginMcpOAuth, isCustom, storeCustomConnection } from "./custom";
@@ -38,6 +47,8 @@ import { presetForServer } from "./presets";
 const {
   connectorConnections,
   connectorSignIns,
+  connectionRequests,
+  messages,
   oauthStates,
   agentScopes,
   agents,
@@ -257,48 +268,37 @@ export function connectorDefinition(id: string): ConnectorDefinition {
   return def;
 }
 
-const GOOGLE_DRIVE_FULL_SCOPE = "https://www.googleapis.com/auth/drive";
-
 /**
- * The OAuth scopes (or incremental bundles for `google-workspace`) a catalog connection's sign-in lacks that this
- * server offers now: Reconectar adds them. None for a key, a server's own sign-in or a sign-in we don't know the
- * scopes of.
+ * The OAuth scopes a catalog connection's sign-in lacks that this server offers now: Reconectar adds them. None for a
+ * key, a server's own sign-in or a sign-in we don't know the scopes of, and none for a connector signed in by bundles
+ * (Google Workspace): its sign-in asks for the least on purpose and widens when a task needs more, through the bundle
+ * picker or the agent's Connect card (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17), so nothing
+ * it left out is a gap to nag about.
  */
 export function missingOAuthScopes(
   c: Pick<ConnectorConnection, "connector" | "authType" | "oauthScopes">,
-  oauthApps?: OAuthApps,
+  _oauthApps?: OAuthApps,
 ): string[] {
   const oauth = CONNECTOR_CATALOG[c.connector]?.oauth;
   const wanted = oauth?.scopes;
-  if (!wanted || c.authType !== "oauth" || c.oauthScopes === null) return [];
+  if (!wanted || oauth.bundles || c.authType !== "oauth" || c.oauthScopes === null) return [];
   const have = new Set(c.oauthScopes.split(/[\s,]+/));
-  if (oauth?.bundles) {
-    const allowed = oauthApps?.[c.connector]?.bundles;
-    if (!allowed || allowed.length === 0) return [];
-    const missing: string[] = [];
-    for (const bundle of allowed) {
-      const bundleScopes = oauth.bundles[bundle];
-      if (!bundleScopes) continue;
-      if (bundle === "drive_file" && have.has(GOOGLE_DRIVE_FULL_SCOPE)) continue;
-      for (const s of bundleScopes) {
-        if (!have.has(s)) missing.push(s);
-      }
-    }
-    return missing;
-  }
   return wanted.filter((scope) => !have.has(scope));
 }
 
+/**
+ * The bundles a bundle-signed connection (Google Workspace) has, the narrower ones a wider one covers included.
+ * Undefined for any other connector; every bundle for a sign-in we don't know the scopes of (made before they were
+ * recorded, which asked for everything).
+ */
 export function grantedBundlesOf(
   c: Pick<ConnectorConnection, "connector" | "authType" | "oauthScopes">,
 ): string[] | undefined {
   const bundles = CONNECTOR_CATALOG[c.connector]?.oauth?.bundles;
   if (!bundles) return undefined;
-  if (c.authType !== "oauth" || c.oauthScopes === null) return [];
-  const have = new Set(c.oauthScopes.split(/[\s,]+/).filter(Boolean));
-  return Object.entries(bundles)
-    .filter(([, scopes]) => scopes.every((s) => have.has(s)))
-    .map(([name]) => name);
+  if (c.authType !== "oauth") return [];
+  if (c.oauthScopes === null) return [...GOOGLE_BUNDLE_ORDER];
+  return grantedGoogleBundles(c.oauthScopes);
 }
 
 /** Public view: no secrets. */
@@ -627,6 +627,60 @@ export async function renameConnection(db: Database, actorId: string, orgId: str
 }
 
 /**
+ * A sign-in moving to the team takes its mailboxes along: they become the team's (`owner_key` empty), so the person's
+ * own sign-in of the address later finds none of theirs to take from the team, and the team's agents keep them. The
+ * team's live mailbox of the same address can't stand beside it: the one nothing uses yet (no agent, rule or routine)
+ * gives way; when both are in use the move is refused rather than leave two.
+ */
+async function moveMailboxesToTeam(tx: Executor, orgId: string, connectionId: string) {
+  const boxes = await tx
+    .select()
+    .from(mailAccounts)
+    .where(
+      and(
+        eq(mailAccounts.orgId, orgId),
+        eq(mailAccounts.connectorConnectionId, connectionId),
+        isNull(mailAccounts.revokedAt),
+      ),
+    );
+  const now = new Date();
+  for (const box of boxes) {
+    if (!box.ownerKey) continue;
+    const [team] = box.address
+      ? await tx
+          .select({ id: mailAccounts.id })
+          .from(mailAccounts)
+          .where(
+            and(
+              eq(mailAccounts.orgId, orgId),
+              eq(mailAccounts.address, box.address),
+              eq(mailAccounts.ownerKey, ""),
+              isNull(mailAccounts.revokedAt),
+              ne(mailAccounts.id, box.id),
+            ),
+          )
+      : [];
+    if (team) {
+      const gives = (await mailboxIsEmpty(tx, orgId, team.id))
+        ? team.id
+        : (await mailboxIsEmpty(tx, orgId, box.id))
+          ? box.id
+          : null;
+      if (!gives) {
+        throw new ConflictError(
+          `The team already has a mailbox in use for ${box.address}`,
+          "connector.move_mailbox_taken",
+          { address: box.address },
+        );
+      }
+      await tx.update(mailAccounts).set({ revokedAt: now, updatedAt: now }).where(eq(mailAccounts.id, gives));
+      if (gives === box.id) continue;
+    }
+    await tx.update(mailAccounts).set({ ownerKey: "", updatedAt: now }).where(eq(mailAccounts.id, box.id));
+  }
+}
+
+/**
  * Moves a person's own connection to the team (its person, when they also manage connectors): its grants and rules
  * stay, and it becomes every member's to see. A catalog connector the team already has stays personal (409).
  */
@@ -648,6 +702,8 @@ export async function moveConnectionToTeam(db: Database, actorId: string, orgId:
         .where(and(activeOf(orgId), eq(connectorConnections.connector, c.connector), connectionsOf(null)));
       if (team) throw new ConflictError("The team already has this connector. Remove it first.");
     }
+    // Its mailboxes go with it (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-18).
+    await moveMailboxesToTeam(tx, orgId, c.id);
     // Its name may be one the team already uses: it takes the next free one there.
     const label = await freeLabel(tx, orgId, c.label, null);
     const [row] = await tx
@@ -1015,8 +1071,12 @@ function resolveRequestedOAuthScopes(
 ): { scopes: string[]; stateScopes: string | null } {
   const oauth = def.oauth!;
   if (!oauth.bundles) return { scopes: oauth.scopes, stateScopes: null };
-  const available = app.bundles && app.bundles.length > 0 ? app.bundles : Object.keys(oauth.bundles);
-  const chosen = requestedBundles !== undefined ? [...new Set(requestedBundles)] : available;
+  const available = offeredGoogleBundles(
+    app.bundles && app.bundles.length > 0 ? app.bundles : Object.keys(oauth.bundles),
+  ) as string[];
+  // Nothing picked and no task asking: the least, never everything (docs/adr/doug-0099-native-google-workspace.md,
+  // addendum 2026-12-17).
+  const chosen = requestedBundles !== undefined ? [...new Set(requestedBundles)] : defaultGoogleBundles(available);
   if (chosen.length === 0) throw new ValidationError("Select at least one permission bundle", "connector.bundle_empty");
   for (const b of chosen) {
     if (!oauth.bundles[b]) throw new ValidationError(`Unknown permission bundle: ${b}`, "connector.bundle_unknown");
@@ -1029,12 +1089,108 @@ function resolveRequestedOAuthScopes(
   return { scopes, stateScopes: scopes.join(" ") };
 }
 
+/**
+ * What signing in asks for unless the connection's own screen picked exactly (`startOAuth`'s `exact`): everything the
+ * connection it replaces had (all the server offers for one whose scopes weren't recorded), never less, since a consent
+ * Google no longer remembers returns only what is asked, joined by `adding` (what an agent's card, the meetings hub or
+ * the mail flow wants). A client that named no bundles (an app from the stores that predates them) also gets what the
+ * agents' Connect cards waiting on this sign-in ask for (`cards`, `waitingCardBundles`), so such an app answers a Gmail
+ * card with Gmail. Undefined, the least, when there is nothing (docs/adr/doug-0099-native-google-workspace.md,
+ * addendum 2026-12-17).
+ */
+async function reconnectBundles(
+  db: Database,
+  orgId: string,
+  connector: string,
+  owner: string | null,
+  app: NonNullable<OAuthApps[string]>,
+  { adding = [], cards }: { adding?: readonly string[]; cards: boolean },
+): Promise<string[] | undefined> {
+  const [prev] = await db
+    .select()
+    .from(connectorConnections)
+    .where(
+      and(
+        eq(connectorConnections.orgId, orgId),
+        eq(connectorConnections.connector, connector),
+        isNull(connectorConnections.revokedAt),
+        connectionsOf(owner),
+      ),
+    );
+  const had = [
+    ...((prev && grantedBundlesOf(prev)) ?? []),
+    ...(cards ? await waitingCardBundles(db, orgId, connector, owner) : []),
+    ...adding,
+  ];
+  if (had.length === 0) return undefined;
+  const oauth = CONNECTOR_CATALOG[connector]?.oauth;
+  const offered = offeredGoogleBundles(app.bundles?.length ? app.bundles : Object.keys(oauth?.bundles ?? {}));
+  // The wider of two in one area is asked alone: the whole calendar reads it too.
+  const kept = offered.filter(
+    (b) => had.includes(b) && !had.some((w) => GOOGLE_BUNDLE_COVERS[w as GoogleBundleId] === b),
+  );
+  return kept.length > 0 ? kept : undefined;
+}
+
+/** `bundles` once checked as `resolveRequestedOAuthScopes` checks them: an unknown or switched-off one is refused. */
+function knownBundles(def: ConnectorDefinition, app: NonNullable<OAuthApps[string]>, bundles: string[]) {
+  resolveRequestedOAuthScopes(def, app, bundles);
+  return bundles;
+}
+
+/**
+ * The bundles the agents' Connect cards still waiting for this connector ask for (`connection_requests`, ADR
+ * doug-0039), of the ones this sign-in answers: a card that widens a connection (`params.connectionId`) when it is this
+ * owner's (the team's, or this person's own), else a card for the team's sign-in, or for a person's own when the request
+ * is theirs.
+ */
+async function waitingCardBundles(db: Database, orgId: string, connector: string, owner: string | null) {
+  const waiting = await db
+    .select({
+      bundles: connectionRequests.bundles,
+      forUserId: connectionRequests.requestedForUserId,
+      widens: sql<string | null>`${messages.meta}->'actionCard'->'params'->>'connectionId'`,
+    })
+    .from(connectionRequests)
+    .leftJoin(
+      messages,
+      and(eq(messages.orgId, connectionRequests.orgId), eq(messages.id, connectionRequests.messageId)),
+    )
+    .where(
+      and(
+        eq(connectionRequests.orgId, orgId),
+        eq(connectionRequests.service, connector),
+        eq(connectionRequests.state, "waiting"),
+      ),
+    );
+  const named = [...new Set(waiting.map((w) => w.widens).filter((id): id is string => Boolean(id)))];
+  const owners = new Map(
+    named.length === 0
+      ? []
+      : (
+          await db
+            .select({ id: connectorConnections.id, ownerUserId: connectorConnections.ownerUserId })
+            .from(connectorConnections)
+            .where(and(eq(connectorConnections.orgId, orgId), inArray(connectorConnections.id, named)))
+        ).map((c) => [c.id, c.ownerUserId]),
+  );
+  return waiting
+    .filter((w) => (w.widens ? owners.get(w.widens) === owner : !owner || w.forUserId === owner))
+    .flatMap((w) => w.bundles);
+}
+
 export async function startOAuth(
   deps: ConnectorDeps,
   actorId: string,
   orgId: string,
   connector: string,
-  options: { returnTo?: string; personal?: boolean; bundles?: string[] } = {},
+  /**
+   * `bundles`: what the person picked (the apps' picker). With `exact` (only the connection's own screen, Settings ›
+   * Connectors, which may untick one) exactly that; else what the sign-in has plus these, never fewer: answering an
+   * agent's card, the meetings hub's "allow scheduling" or the Gmail notice only widens. `adding`: the same for a flow
+   * of the server's own. Neither: an app that predates bundles (`reconnectBundles`).
+   */
+  options: { returnTo?: string; personal?: boolean; bundles?: string[]; exact?: boolean; adding?: string[] } = {},
 ): Promise<{ authorizeUrl: string; state: string }> {
   const personal = options.personal === true;
   await requireConnect(deps.db, actorId, orgId, personal, connector);
@@ -1050,7 +1206,14 @@ export async function startOAuth(
     if (native) return { authorizeUrl: native, state: "" };
     throw new ValidationError(`OAuth for ${def.label} is not configured on this server`);
   }
-  const { scopes, stateScopes } = resolveRequestedOAuthScopes(def, app, options.bundles);
+  const bundles =
+    !def.oauth.bundles || (options.bundles && options.exact)
+      ? options.bundles
+      : await reconnectBundles(deps.db, orgId, connector, personal ? actorId : null, app, {
+          adding: options.bundles ? knownBundles(def, app, options.bundles) : options.adding,
+          cards: !options.bundles,
+        });
+  const { scopes, stateScopes } = resolveRequestedOAuthScopes(def, app, bundles);
   const returnTo = oauthReturnTo(options.returnTo);
   const state = randomToken(32);
   const verifier = randomToken(48);
@@ -1322,6 +1485,7 @@ export async function completeOAuth(
     )
       .filter(Boolean)
       .join(" ") || null;
+  const kept = def.oauth.bundles && oauthScopes ? askedScopesOf(row, def, oauthScopes) : oauthScopes;
   const stored = await storeConnection(deps, {
     orgId: row.orgId,
     actorId: user.id,
@@ -1332,13 +1496,54 @@ export async function completeOAuth(
     ...(account ? { accountLabel: account.label, accountId: account.id } : {}),
     tokenExpiresAt: token.expires_in ? new Date(at.getTime() + token.expires_in * 1000) : null,
     // An empty `scope` (a GitHub App's client, which has no scopes) is unknown, never "none granted".
-    oauthScopes,
+    oauthScopes: kept,
     owner: row.personal ? user.id : null,
   });
   if (stored.connection.connector === "google-workspace") {
+    await dropUngrantedPrivateScopes(deps.db, stored.connection);
     await syncGoogleWorkspaceMailbox(deps, stored.connection, user.id);
   }
   return { ...stored, returnTo: row.returnTo };
+}
+
+/**
+ * The agents' private grants (Gmail) on a sign-in that no longer allows them (the person unticked Gmail when signing in
+ * again) go with it: the grants moved over from the connection it replaced would otherwise stand for tools that no
+ * longer exist (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17). A sign-in we don't know the scopes
+ * of keeps them.
+ */
+async function dropUngrantedPrivateScopes(db: Database, c: ConnectorConnection) {
+  if (c.oauthScopes === null) return;
+  const scopes = c.oauthScopes;
+  const grants = await db
+    .select({ id: agentScopes.id, scope: agentScopes.scope })
+    .from(agentScopes)
+    .where(and(eq(agentScopes.orgId, c.orgId), eq(agentScopes.connectionId, c.id)));
+  const gone = grants
+    .filter((g) => isPrivateConnectorScope(g.scope))
+    .filter((g) => !googleAccessAllowed(g.scope.slice(g.scope.indexOf(":") + 1), scopes))
+    .map((g) => g.id);
+  if (gone.length === 0) return;
+  await db.delete(agentScopes).where(inArray(agentScopes.id, gone));
+  caches.scopes.deletePrefix(`${c.orgId}:`);
+}
+
+/**
+ * Of the scopes a bundle-signed sign-in (Google) came back with, the ones this sign-in asked for: Google's incremental
+ * consent (`include_granted_scopes`) also returns whatever the same app was given by that account before, in another
+ * workspace or on the connection it replaces, and a sign-in that asked for the agenda alone must not bring Gmail's
+ * tools, nor keep Gmail the person unticked on the connection's own screen (docs/adr/doug-0099-native-google-workspace.md,
+ * addendum 2026-12-17). What the connection had is asked again by every other flow (`startOAuth`'s `reconnectBundles`),
+ * so it is already in the request; identity scopes always stay. A request whose scopes weren't recorded keeps them all.
+ */
+function askedScopesOf(row: { oauthScopes: string | null }, def: ConnectorDefinition, returned: string): string {
+  if (!row.oauthScopes) return returned;
+  const asked = new Set(row.oauthScopes.split(/\s+/).filter(Boolean));
+  const bundled = new Set(Object.values(def.oauth?.bundles ?? {}).flat());
+  return returned
+    .split(" ")
+    .filter((scope) => !bundled.has(scope) || asked.has(scope))
+    .join(" ");
 }
 
 /** This process's refreshes in flight, by connection id: calls that need the same one share it. */

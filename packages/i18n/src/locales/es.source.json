@@ -45693,16 +45693,25 @@
     "value": "What to include"
   },
   "connectFlow.googleBundles.help": {
-    "value": "Choose which Google Workspace apps agents can work with in this account."
+    "value": "Google is asked only for what you pick. When a task needs more, the agent asks you in the chat."
   },
   "connectFlow.googleBundles.privacyGmail": {
     "value": "Gmail stays private by default and still requires per-agent access after connecting."
   },
+  "connectFlow.googleBundles.keeps": {
+    "value": "What this connection already has stays ticked: here you only add to it."
+  },
   "connectFlow.googleBundles.pickOne": {
     "value": "Pick at least one Google Workspace app."
   },
+  "connectFlow.googleBundles.bundles.calendar_read.label": {
+    "value": "Google Calendar (view only)"
+  },
+  "connectFlow.googleBundles.bundles.calendar_read.desc": {
+    "value": "See schedules and free time, without changing anything."
+  },
   "connectFlow.googleBundles.bundles.calendar.label": {
-    "value": "Google Calendar"
+    "value": "Google Calendar (view and edit)"
   },
   "connectFlow.googleBundles.bundles.calendar.desc": {
     "value": "Read schedules, create and update events, and check availability."
@@ -45719,8 +45728,14 @@
   "connectFlow.googleBundles.bundles.drive_file.desc": {
     "value": "Narrower Drive scope: only files created or opened with this integration."
   },
+  "connectFlow.googleBundles.bundles.gmail_read.label": {
+    "value": "Gmail (read only)"
+  },
+  "connectFlow.googleBundles.bundles.gmail_read.desc": {
+    "value": "Search and read emails and attachments, without drafting or sending."
+  },
   "connectFlow.googleBundles.bundles.gmail.label": {
-    "value": "Gmail"
+    "value": "Gmail (read, draft and send)"
   },
   "connectFlow.googleBundles.bundles.gmail.desc": {
     "value": "Read threads, create drafts, organize labels and send emails with rules."
@@ -46610,6 +46625,9 @@
   "mail.toolsShort": {
     "value": "Choose what agents do with this email."
   },
+  "mail.readOnly": {
+    "value": "This Google sign-in only reads email: drafting, sending, organizing and deleting stay off. To turn them on, reconnect Google with all of Gmail."
+  },
   "mail.group.read": {
     "value": "Reads"
   },
@@ -46903,6 +46921,9 @@
   },
   "mail.agent.ownerOnlyUnknown": {
     "value": "Only the person who connected this mailbox can give access."
+  },
+  "mail.agent.ownerOnlyTeam": {
+    "value": "It's the team's mailbox: only someone who manages connectors can give access."
   },
   "mail.agent.onlyYou": {
     "value": "{{name}} uses this mailbox only for you, in your DM."
@@ -47843,6 +47864,15 @@
   },
   "errors.mail.ownerOnlyUnknown": {
     "value": "Only the person who connected {{address}} can give an agent access to it."
+  },
+  "errors.mail.ownerOnlyTeam": {
+    "value": "{{address}} is the team's mailbox: only someone who manages connectors can give an agent access to it."
+  },
+  "errors.mail.otherOwner": {
+    "value": "Only this mailbox's owner can switch it, and only to their own Google sign-in."
+  },
+  "errors.mail.moveMailboxTaken": {
+    "value": "The team already has a mailbox in use for this address. Disconnect one of the two first."
   },
   "errors.join.linkClosed": {
     "value": "This link no longer works. Ask whoever sent it for a new one."
@@ -63515,6 +63545,9 @@
   },
   "meetings.hub.upcoming.connect": {
     "value": "Connect {{name}}"
+  },
+  "meetings.hub.upcoming.allowScheduling": {
+    "value": "Allow scheduling"
   },
   "meetings.hub.upcoming.sync": {
     "value": "Sync"

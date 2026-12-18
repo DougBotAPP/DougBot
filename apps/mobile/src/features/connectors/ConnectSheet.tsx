@@ -28,6 +28,16 @@ import {
 } from "@dougbot/client/lib/connected";
 import { sameServer } from "@dougbot/client/lib/custom-tools";
 import { knownErrorText, oauthReturnText } from "@dougbot/client/lib/errors";
+import {
+  type GoogleBundleId,
+  googleBundleLabel,
+  googleBundleLocked,
+  googlePicksExactly,
+  initialGoogleBundles,
+  isGoogleBundle,
+  picksGmail,
+  toggleGoogleBundle,
+} from "@dougbot/client/lib/google-bundles";
 import { ownerSplit } from "@dougbot/client/lib/owner-split";
 import { can } from "@dougbot/client/lib/permissions";
 import {
@@ -53,6 +63,8 @@ import { useOrg } from "@/providers/org";
 import {
   Button,
   fieldText,
+  GroupedFooter,
+  GroupedHeader,
   GroupedList,
   GroupedRow,
   Icon,
@@ -108,12 +120,15 @@ export function ConnectSheet({
   start,
   mode,
   account = false,
+  bundles,
 }: {
   def: ConnectorDef;
   item?: ConnectedItem;
   start?: Step;
   mode?: "add" | "reconnect";
   account?: boolean;
+  /** Google's permission bundles an agent's card asks for, picked when the sheet opens. */
+  bundles?: string[];
 }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
@@ -133,7 +148,7 @@ export function ConnectSheet({
   );
   const existing = item ?? connectionOf(def, admin ? owned.team : owned.mine);
   const mayConnect = admin || personalAllowed(def.id);
-  const connecting = Boolean(mode) || account;
+  const connecting = Boolean(mode) || account || Boolean(bundles?.length);
   const [connectionId, setConnectionId] = useState<string | null>(connecting ? null : (existing?.id ?? null));
   const [step, setStep] = useState<Step>(() => (connecting ? "connect" : firstStep(existing, admin, start)));
   const [personal, setPersonal] = useState(Boolean(existing?.ownerUserId));
@@ -196,6 +211,7 @@ export function ConnectSheet({
           item={mode ? item : undefined}
           reconnect={mode === "reconnect"}
           accountOnly={connecting}
+          askedBundles={bundles}
           onConnected={(id, _name, own) => {
             setConnectionId(id);
             setPersonal(own);
@@ -543,6 +559,7 @@ function ConnectStep({
   initialUrl,
   reconnect = false,
   accountOnly = false,
+  askedBundles,
   onConnected,
   onDone,
 }: {
@@ -553,6 +570,7 @@ function ConnectStep({
   initialUrl?: string;
   reconnect?: boolean;
   accountOnly?: boolean;
+  askedBundles?: string[];
   /** `personal`: it was connected for the person alone. */
   onConnected: (connectionId: string, name: string, personal: boolean) => void;
   onDone: () => void;
@@ -605,6 +623,31 @@ function ConnectStep({
   const headers = canHeaders ? headersToSend(headerRows, dropSaved) : undefined;
   const sendsHeaders = canHeaders && (headers ? headers.length > 0 : savedHeaders.length > 0);
   const [url, setUrl] = useState(initialUrl ?? "");
+  // Google asks for the least (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17), as on the web: what
+  // the sign-in has (the connection signed in again, or the same owner's one this replaces) and what an agent's card
+  // asks for, else the agenda read-only. Only the connection's own Reconectar (no card asking) picks exactly; anywhere
+  // else what it has stays ticked, and the server keeps it anyway.
+  const googleOffered = (def?.id === "google-workspace" ? (def.availableBundles ?? []) : []).filter(isGoogleBundle);
+  const me = useMeId() ?? "";
+  const connections = useConnections(orgId);
+  const granted =
+    item?.grantedBundles ??
+    (connections.data ?? []).find(
+      (c) => c.connector === def?.id && !c.revokedAt && (theirs ? c.ownerUserId === me : !c.ownerUserId),
+    )?.grantedBundles;
+  // Its Reconectar opens from the connection's own screen alone; the card's link always names what it asks.
+  const exactBundles = googlePicksExactly({ ownReconnect: Boolean(reconnect), asked: askedBundles });
+  const keptBundles = exactBundles ? [] : (granted ?? []);
+  const grantedKey = (granted ?? []).join(",");
+  const [bundles, setBundles] = useState<GoogleBundleId[]>(() =>
+    initialGoogleBundles({ offered: googleOffered, granted, asked: askedBundles }),
+  );
+  // The connections came in after the sheet opened: what the sign-in has is ticked then.
+  const [seenGranted, setSeenGranted] = useState(grantedKey);
+  if (seenGranted !== grantedKey) {
+    setSeenGranted(grantedKey);
+    setBundles(initialGoogleBundles({ offered: googleOffered, granted, asked: askedBundles }));
+  }
   // By address: the address first (Continuar checks it), then how to get in, once the host is known.
   const [phase, setPhase] = useState<"address" | "enter">(() =>
     askUrl && !isHttpsUrl(initialUrl ?? "") ? "address" : "enter",
@@ -716,7 +759,13 @@ function ConnectStep({
         return await connected(res.server.id, res.server.label, res.outcome);
       }
       if (!def) return;
-      const authorizeUrl = await start.mutateAsync({ connector: def.id, returnTo: APP_OAUTH_RETURN, ...mine });
+      if (googleOffered.length > 0 && bundles.length === 0) return oops(t("connectFlow.googleBundles.pickOne"));
+      const authorizeUrl = await start.mutateAsync({
+        connector: def.id,
+        returnTo: APP_OAUTH_RETURN,
+        ...(googleOffered.length > 0 ? { bundles, ...(exactBundles ? { exact: true } : {}) } : {}),
+        ...mine,
+      });
       await signInWith(authorizeUrl);
     } catch (error) {
       failed(error);
@@ -816,6 +865,36 @@ function ConnectStep({
             </Text>
           )}
         </View>
+      ) : null}
+      {googleOffered.length > 0 ? (
+        <Locked when={busy}>
+          <GroupedHeader>{t("connectFlow.googleBundles.title")}</GroupedHeader>
+          <GroupedList>
+            {googleOffered.map((b) => (
+              <GroupedRow
+                key={b}
+                label={googleBundleLabel(t, b)}
+                labelLines={2}
+                toggle={bundles.includes(b)}
+                disabled={googleBundleLocked(bundles, b, keptBundles, googleOffered)}
+                onPress={() =>
+                  setBundles((now) =>
+                    googleBundleLocked(now, b, keptBundles, googleOffered)
+                      ? now
+                      : toggleGoogleBundle(now, b, !now.includes(b), googleOffered),
+                  )
+                }
+              />
+            ))}
+          </GroupedList>
+          <GroupedFooter>
+            {[
+              t("connectFlow.googleBundles.help"),
+              ...(keptBundles.length > 0 ? [t("connectFlow.googleBundles.keeps")] : []),
+              ...(picksGmail(bundles) ? [t("connectFlow.googleBundles.privacyGmail")] : []),
+            ].reduce((a, b) => t("common.joinSentences", { a, b }))}
+          </GroupedFooter>
+        </Locked>
       ) : null}
       {viaComposio && def ? (
         <Text variant="small" tone="muted">
