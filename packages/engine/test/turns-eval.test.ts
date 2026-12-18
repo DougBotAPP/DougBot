@@ -179,7 +179,7 @@ test("two runs with different tool groups send the same bytes up to the core too
   await say("@dev oi");
   await drainOutbox(world.db, world.handlers);
   issues = 0.9;
-  await say("@dev quais issues estão abertas?");
+  await say("@dev mostra as issues abertas");
   await drainOutbox(world.db, world.handlers);
   const [a, b] = world.provider.calls.map((c) => c.request).filter(isAgentCall);
   if (!a || !b) throw new Error("two calls expected");
