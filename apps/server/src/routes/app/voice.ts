@@ -20,7 +20,17 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { rangedResponse } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import {
+  type AppDeps,
+  body,
+  createAppRouter,
+  errors,
+  fromExtensionPanel,
+  json,
+  OrgParams,
+  requireSession,
+  security,
+} from "./context";
 
 const tags = ["Chat"];
 
@@ -200,9 +210,12 @@ export function voiceRoutes(deps: AppDeps) {
           peaks,
           clientId: form.clientId,
           threadId: form.threadId ?? null,
+          // Said in the extension's panel: from the person's browser, with or without the panel's tab link.
           browser: form.tabLink
             ? { tabLink: form.tabLink, ...(form.panelSession === "true" ? { panelSession: true } : {}) }
-            : null,
+            : fromExtensionPanel(c.req.raw.headers)
+              ? {}
+              : null,
           replyTo: form.replyTo ?? null,
           language: form.language ?? null,
           text: form.text ?? null,
