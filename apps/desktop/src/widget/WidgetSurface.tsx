@@ -170,6 +170,9 @@ export function WidgetSurface() {
       if (action === "pause") {
         setPanel("none");
         setLocalNotice(result.routinePaused ? "Widget desativado · rotina pausada" : "Widget desativado");
+      } else if (action === "refresh") {
+        setPanel("none");
+        setLocalNotice(result?.refreshed ? "Widget atualizado" : "Atualização solicitada");
       } else if (action === "activate") {
         setPanel("none");
         setLocalNotice(result.routineResumed ? "Widget ativado · rotina retomada" : "Widget ativado");
@@ -292,6 +295,10 @@ export function WidgetSurface() {
       <button type="button" className="manage__item" disabled={busy !== null} onClick={() => void manage("edit")}>
         <Icon name="pencil" />
         Editar no DougBot
+      </button>
+      <button type="button" className="manage__item" disabled={busy !== null} onClick={() => void manage("refresh")}>
+        <Icon name="refresh" />
+        Atualizar
       </button>
       {state.active ? (
         <button type="button" className="manage__item" disabled={busy !== null} onClick={() => void manage("pause")}>

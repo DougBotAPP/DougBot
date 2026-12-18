@@ -142,6 +142,42 @@ dialog h2[tabindex="-1"]:focus {
   line-height: 22px;
 }
 
+.sug {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: var(--dw-target);
+  margin-top: 6px;
+  padding: 8px 14px;
+  border-radius: var(--dw-radius-full);
+  border: 1px solid var(--db-vidro-borda);
+  background: var(--db-palco-3);
+  color: var(--db-texto);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: var(--dw-e1);
+}
+.sug:hover {
+  background: var(--db-palco-4);
+}
+.sug .ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.sug--main {
+  background: color-mix(in srgb, var(--db-verde-acento) 12%, var(--db-palco-3));
+  border-color: color-mix(in srgb, var(--db-verde-acento) 38%, var(--db-vidro-borda));
+  color: var(--db-texto);
+  font-weight: 600;
+}
+.sug--main .ic {
+  color: var(--db-verde-acento);
+}
 .suggestions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -601,6 +637,31 @@ dialog h2[tabindex="-1"]:focus {
   position: relative;
   padding: 8px 14px calc(14px + env(safe-area-inset-bottom));
   background: transparent;
+}
+.composer__skill {
+  max-width: 720px;
+  margin: 0 auto 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.composer__skilltag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--dw-radius-full);
+  border: 1px solid color-mix(in srgb, var(--db-verde-acento) 35%, var(--db-vidro-borda));
+  background: color-mix(in srgb, var(--db-verde-acento) 10%, var(--db-palco-3));
+  color: var(--db-texto);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+.composer__skilltag .ic {
+  width: 14px;
+  height: 14px;
+  color: var(--db-verde-acento);
 }
 .composer__box {
   max-width: 720px;
