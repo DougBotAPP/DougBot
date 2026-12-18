@@ -53,7 +53,10 @@ async function world() {
 }
 
 /** A run of the agent answering `author`'s message in `channelId`. */
-async function runOn(body: string, opts: { channelId?: string; author?: "owner" | "agent"; userId?: string } = {}) {
+async function runOn(
+  body: string,
+  opts: { channelId?: string; author?: "owner" | "agent"; userId?: string; meta?: Record<string, unknown> } = {},
+) {
   const channelId = opts.channelId ?? f.general.id;
   const trigger = await insertMessage(f.db, {
     orgId: f.org.id,
@@ -63,6 +66,7 @@ async function runOn(body: string, opts: { channelId?: string; author?: "owner" 
         ? { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null }
         : { type: "person", userId: opts.userId ?? f.owner.id },
     body,
+    ...(opts.meta ? { meta: opts.meta } : {}),
   });
   const [run] = await f.db
     .insert(schema.agentRuns)
@@ -210,4 +214,29 @@ test("agents read that a yes in words is decided with decide_approvals, never as
   const line = approvalsLine("risky", false);
   expect(line).toContain("decide_approvals");
   expect(line).toContain("never ask them to press a card they already answered in words");
+});
+
+test("a decision handed over from Doug Central is not a yes: only a direction of the person's own decides it", async () => {
+  // docs/adr/doug-0212-doug-central.md §4: the app wrote the words of a "Delegar" without a direction.
+  await world();
+  expect(await post(await runOn("posta"), "1.jpg")).toBe("asked");
+  const delegated = await runOn("Cuide por mim desta decisão: «Postar 1.jpg» (aprovação).", {
+    meta: { dougCentral: { via: "delegate", instructed: false, decisions: [] } },
+  });
+  for (const decision of ["approve", "refuse"]) {
+    const out = await decide(delegated, { decision });
+    expect(out.isError).toBe(true);
+    expect(out.data?.code).toBe("approvals.delegated_not_a_yes");
+  }
+  expect(await statuses()).toEqual(["pending"]);
+
+  // With the person's own direction ("pode aprovar"), those words decide as any message does.
+  const directed = await runOn(
+    "Cuide por mim desta decisão: «Postar 1.jpg» (aprovação).\n\nMinha orientação: pode aprovar.",
+    {
+      meta: { dougCentral: { via: "delegate", instructed: true, decisions: [] } },
+    },
+  );
+  expect((await decide(directed, { decision: "approve" })).isError).toBeFalsy();
+  expect(await statuses()).toEqual(["approved"]);
 });

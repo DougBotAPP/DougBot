@@ -3,6 +3,7 @@ import { and, type Database, desc, eq, gt, inArray, lte, schema, sql } from "@do
 import type { AgendaTone } from "@dougbot/ui/blocks/spec";
 import { approvalActionTitle } from "../approval-action-title";
 import { portalColumnOf, portalToSchedule } from "../approval-portal";
+import { portalHere } from "../approval-portal-tasks";
 import { listApprovals } from "../approvals";
 import { listProposals } from "../context/proposals";
 import { cutText } from "../format";
@@ -370,7 +371,8 @@ async function review(q: SectorInput): Promise<SectorCard | null> {
 
 /** Portal: approved posts nobody scheduled yet, and the changes clients asked for. */
 async function portal(q: SectorInput): Promise<SectorCard | null> {
-  if (!q.portal) return null;
+  // The installation's Portal is one workspace's (ADR 9001 §18): another workspace on this server never sees its posts.
+  if (!q.portal || !(await portalHere(q.db, q.orgId))) return null;
   const [toSchedule, items] = await Promise.all([portalToSchedule(q.portal), q.portal.items()]);
   const adjusting = items.filter((i) => portalColumnOf(i) === "adjusting");
   const count = toSchedule.length + adjusting.length;

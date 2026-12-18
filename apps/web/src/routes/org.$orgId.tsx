@@ -62,6 +62,9 @@ const LazyDeletingBanner = lazy(() => import("@/components/Standing").then((m) =
 const LazyShellTopBanners = lazy(() =>
   import("@/components/ShellDeferredBanners").then((m) => ({ default: m.ShellTopBanners })),
 );
+const LazyDougCentralOffer = lazy(() =>
+  import("@/components/doug-central/Offer").then((m) => ({ default: m.DougCentralOfferHost })),
+);
 const LazyShellWorkOverlays = lazy(() =>
   import("@/components/ShellDeferredBanners").then((m) => ({ default: m.ShellWorkOverlays })),
 );
@@ -333,6 +336,12 @@ function OrgLayout() {
                           {deferredReady && !focused && !membership.deletion && (
                             <Suspense fallback={null}>
                               <LazyShellTopBanners />
+                            </Suspense>
+                          )}
+                          {/* Doug Central's offer, once there are two workspaces to gather (doug-0212 §8). */}
+                          {deferredReady && !focused && me.dougCentral?.shouldOffer && (
+                            <Suspense fallback={null}>
+                              <LazyDougCentralOffer workspaces={me.organizations.length} />
                             </Suspense>
                           )}
                           <div className="shell__pages">

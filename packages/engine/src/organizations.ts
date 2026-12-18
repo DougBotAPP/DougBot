@@ -1001,10 +1001,13 @@ export async function myAccount(db: Database, userId: string) {
       workArea: users.workArea,
       deletionDueAt: users.deletionDueAt,
       deletionRequestedAt: users.deletionRequestedAt,
+      dougCentral: users.dougCentral,
     })
     .from(users)
     .where(eq(users.id, userId));
   return {
+    /** Doug Central's choices as stored (`dougCentralPrefsOf` reads them). */
+    dougCentral: row?.dougCentral ?? {},
     deletionDueAt: row?.deletionDueAt ?? null,
     deletionRequestedAt: row?.deletionRequestedAt ?? null,
     name: row?.name ?? null,

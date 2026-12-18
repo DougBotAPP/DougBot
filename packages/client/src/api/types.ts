@@ -13,6 +13,7 @@ import type {
 import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
 import type { PhoneCall, PhoneLineSource } from "../conversation/types";
 import type { ChatPrefs } from "../lib/chat-look";
+import type { DougCentralPrefsView } from "../lib/doug-central";
 import type { RoleId } from "../lib/new-agent";
 import type { OnboardingStepId } from "../lib/onboarding";
 import type { Permission } from "../lib/permissions";
@@ -810,6 +811,11 @@ export interface Me {
    * owns or configures a workspace here. Absent: nothing to update, or not theirs to update.
    */
   updateAvailable?: ServerUpdateNotice;
+  /**
+   * Doug Central's switches and whether to offer it now (docs/adr/doug-0212-doug-central.md). Absent: an older server,
+   * which has none.
+   */
+  dougCentral?: DougCentralPrefsView;
 }
 
 /** A newer DougBot server is out (`GET /me`'s `updateAvailable`). */

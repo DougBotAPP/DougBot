@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { CallProvider } from "@/features/call/CallProvider";
+import { DougCentralOfferHost } from "@/features/doug-central/Offer";
 import { NoticeIsland } from "@/features/island/NoticeIsland";
 import { WorkspaceSwitch } from "@/features/launch/WorkspaceSwitch";
 import { ShareInbox } from "@/features/share/ShareInbox";
@@ -100,6 +101,8 @@ export default function AppLayout() {
       <TalkInbox />
       {/* The Apple Watch: its session, the agents and what it asks the phone. */}
       <WatchInbox />
+      {/* Doug Central offered on its own to someone in two workspaces or more (docs/adr/doug-0212-doug-central.md). */}
+      <DougCentralOfferHost />
     </CallProvider>
   );
 }
@@ -198,6 +201,8 @@ function AppStack() {
       <Stack.Screen name="issues/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="issues/new" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="drive/index" options={{ ...pushed, headerShown: false }} />
+      {/* Doug Central draws its own bar: its logo, "Doug Central ▾" and the round (docs/adr/doug-0212-doug-central.md). */}
+      <Stack.Screen name="central" options={{ ...pushed, headerShown: false }} />
       <Stack.Screen name="memory/index" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="memory/[id]" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="notes" options={{ ...pushed, ...scrollUnder }} />

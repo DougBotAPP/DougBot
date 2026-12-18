@@ -510,6 +510,15 @@ const KNOWN = {
   "agent_picture.no_model": "errors.agentPicture.noModel",
   // A switch for something the wallet doesn't pay for (docs/adr/doug-0135-doug-wallet.md §9).
   "wallet.unknown_service": "errors.wallet.unknownService",
+  // Doug Central (docs/adr/doug-0212-doug-central.md): one workspace's refusal, with what to do next.
+  "doug_central.not_member": "errors.dougCentral.notMember",
+  "doug_central.no_doug": "errors.dougCentral.noDoug",
+  "doug_central.adjust_needs_reason": "errors.dougCentral.adjustNeedsReason",
+  "doug_central.adjust_proposal": "errors.dougCentral.adjustProposal",
+  "doug_central.portal_not_decided": "errors.dougCentral.portalNotDecided",
+  "doug_central.decision_not_found": "errors.dougCentral.decisionNotFound",
+  "doug_central.audio_unavailable": "errors.dougCentral.audioUnavailable",
+  "doug_central.audio_rate_limited": "errors.dougCentral.audioRateLimited",
   // The Meetings hub (docs/adr/doug-0127-meetings-hub.md): scheduling, calendars and the joining rule.
   "meeting_hub.attendee_invalid": "errors.meetingHub.attendeeInvalid",
   "meeting_hub.too_many_attendees": "errors.meetingHub.tooManyAttendees",

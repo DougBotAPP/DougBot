@@ -19687,6 +19687,16 @@
       "serviceUnavailable": "De creditdienst antwoordde nu niet. Probeer het zo opnieuw.",
       "unknownService": "Dat is geen dienst die de portemonnee betaalt."
     },
+    "dougCentral": {
+      "notMember": "Je zit niet meer in deze werkruimte.",
+      "noDoug": "Deze werkruimte heeft nu geen Doug.",
+      "adjustNeedsReason": "Zeg wat er moet veranderen, zodat de agent het kan aanpassen.",
+      "adjustProposal": "Geef een voorstel aan Doug om het te veranderen.",
+      "portalNotDecided": "De klant vroeg deze wijziging aan in het Portal. Antwoord daar of geef het aan Doug.",
+      "decisionNotFound": "Deze beslissing wacht niet meer op jou. Misschien is ze al genomen.",
+      "audioUnavailable": "Voorlezen is hier niet beschikbaar. Lees de tekst.",
+      "audioRateLimited": "Te veel opnames voor nu. Lees de tekst of probeer het later opnieuw."
+    },
     "media": {
       "off": "GIF's en stickers staan uit in deze werkruimte.",
       "notFound": "Die GIF is niet meer beschikbaar. Kies een andere.",
@@ -30187,6 +30197,234 @@
       "hint_reply": "Gaat alleen als ze dan nog niet hebben geantwoord",
       "hint_file": "Gaat alleen als ze dan nog geen bestand hebben gestuurd",
       "cancelled": "Vanzelf geannuleerd: ze hebben al geantwoord"
+    }
+  },
+  "dougCentral": {
+    "title": "Doug Central",
+    "yourDougs_one": "Je Dougs · {{count}} werkruimte",
+    "yourDougs_other": "Je Dougs · {{count}} werkruimtes",
+    "dougFallback": "Doug",
+    "open": "Doug Central openen",
+    "back": "Terug naar Doug Central",
+    "loading": "Je Dougs worden verzameld",
+    "loadFailed": "Je werkruimtes konden nu niet worden gelezen.",
+    "retry": "Opnieuw proberen",
+    "notOnServer": "Doug Central is hier nog niet beschikbaar. Vraag wie dit heeft ingericht om te updaten.",
+    "pending_one": "{{count}} beslissing wacht",
+    "pending_other": "{{count}} beslissingen wachten",
+    "working_one": "{{count}} taak bezig",
+    "working_other": "{{count}} taken bezig",
+    "switcher": {
+      "label": "Wisselen tussen Doug Central en je werkruimtes",
+      "enter": "Naar een werkruimte gaan",
+      "note": "Agents en terugkerende taken blijven werken als je van werkruimte wisselt.",
+      "elsewhere": "Ander account",
+      "signedOut": "Uitgelogd",
+      "offline": "Niet bereikbaar"
+    },
+    "listen": {
+      "button": "Naar de ronde luisteren",
+      "chapters_one": "{{count}} hoofdstuk",
+      "chapters_other": "{{count}} hoofdstukken",
+      "title": "De ronde",
+      "subtitle": "Wat elke Doug je te vertellen heeft",
+      "play": "Afspelen",
+      "pause": "Pauzeren",
+      "progress": "Voortgang van de ronde",
+      "readInstead": "Spraak is hier niet beschikbaar, dus hier staat wat elke Doug zou zeggen.",
+      "loading": "De ronde wordt voorbereid",
+      "failed": "De ronde kon niet worden voorbereid. Probeer het zo opnieuw.",
+      "audioFailed": "De audio van dit hoofdstuk is niet geladen. Lees het hieronder.",
+      "goTo": "Naar deze Doug",
+      "empty": "Nog niets te vertellen.",
+      "unavailable": "Deze werkruimte kon nu niet worden gelezen."
+    },
+    "roster": {
+      "label": "Je Dougs",
+      "enter": "Werkruimte {{workspace}} openen",
+      "talk": "Praten met de Doug van {{workspace}}",
+      "color": "Kleur wijzigen",
+      "colorTitle": "Kleur van de Doug",
+      "colorDefault": "Standaardkleur",
+      "colorFailed": "De kleur kon niet worden gewijzigd. Probeer het opnieuw.",
+      "colors": {
+        "green": "Groen",
+        "pink": "Roze",
+        "orange": "Oranje",
+        "violet": "Paars",
+        "cyan": "Cyaan",
+        "blue": "Blauw",
+        "yellow": "Geel",
+        "white": "Wit"
+      },
+      "pulse": {
+        "decisions_one": "{{count}} beslissing voor jou",
+        "decisions_other": "{{count}} beslissingen voor jou",
+        "working_one": "Bezig met {{count}} taak",
+        "working_other": "Bezig met {{count}} taken",
+        "dougWorking": "Nu aan het werk",
+        "unread_one": "{{count}} ongelezen bericht",
+        "unread_other": "{{count}} ongelezen berichten",
+        "idle": "Alles rustig",
+        "unavailable": "Nu niet leesbaar",
+        "suspended": "Opgeschort",
+        "deleting": "Wordt verwijderd",
+        "hold": "Agents gepauzeerd",
+        "noDoug": "Hier nog geen Doug"
+      }
+    },
+    "triage": {
+      "label": "Wat jou nodig heeft",
+      "tabs": {
+        "decisions": "Beslissingen",
+        "inProgress": "Bezig",
+        "done": "Klaar"
+      },
+      "select": "Selecteren",
+      "cancelSelect": "Annuleren",
+      "selected_one": "{{count}} geselecteerd",
+      "selected_other": "{{count}} geselecteerd",
+      "selectAll": "Alles selecteren",
+      "delegateSelected": "Aan de Dougs overdragen",
+      "queue": "Hierna",
+      "keys": "Gebruik de pijltjestoetsen om tussen beslissingen te wisselen",
+      "previous": "Vorige beslissing",
+      "next": "Volgende beslissing",
+      "kinds": {
+        "approval": "Goedkeuring",
+        "proposal": "Voorgestelde wijziging",
+        "portal": "Verzoek van de klant"
+      },
+      "due": {
+        "overdue": "Te laat",
+        "byTime": "Vóór {{time}}",
+        "byDate": "Vóór {{date}}"
+      },
+      "sensitive": "Gevoelige actie",
+      "outside": "Geschreven door iemand buiten het team",
+      "review": "Lees het concept voordat je beslist",
+      "from": "Van {{agent}}",
+      "openPlace": {
+        "conversation": "Gesprek openen",
+        "proposals": "Voorstellen openen",
+        "portal": "Openen in het Portal"
+      },
+      "approve": "Goedkeuren",
+      "adjust": "Om wijzigingen vragen",
+      "delegate": "Aan Doug overdragen",
+      "refuse": "Weigeren",
+      "more": "Meer acties",
+      "done": {
+        "approve": "Goedgekeurd",
+        "adjust": "Teruggestuurd met je wijzigingen",
+        "delegate": "Aan Doug overgedragen",
+        "refuse": "Geweigerd"
+      },
+      "failed": "Dat lukte niet. Probeer het opnieuw.",
+      "empty": {
+        "title": "Je bent helemaal bij.",
+        "body": "De Dougs laten het weten zodra er een beslissing is. Intussen werken ze door.",
+        "follow_one": "{{count}} taak volgen",
+        "follow_other": "{{count}} taken volgen",
+        "history": "Bekijken wat klaar is"
+      },
+      "unavailable_one": "{{count}} werkruimte kon nu niet worden gelezen. De beslissingen ervan verschijnen zodra ze antwoordt.",
+      "unavailable_other": "{{count}} werkruimtes konden nu niet worden gelezen. Hun beslissingen verschijnen zodra ze antwoorden.",
+      "activity": {
+        "emptyInProgress": "Er loopt nu niets.",
+        "emptyDone": "Vandaag nog niets afgerond.",
+        "hidden_one": "Nog {{count}} taak die je niet ziet",
+        "hidden_other": "Nog {{count}} taken die je niet ziet",
+        "open": "Openen",
+        "routine": "Terugkerende taak",
+        "background": "Op de achtergrond",
+        "betweenAgents": "Tussen agents",
+        "unnamed": "Taak zonder naam"
+      }
+    },
+    "confirm": {
+      "cancel": "Annuleren",
+      "approveTitle": "Deze actie goedkeuren?",
+      "approveBody": "Deze actie is gevoelig. Zodra je goedkeurt, voert de agent haar uit in {{workspace}}.",
+      "approveReview": "De agent verstuurt het concept zoals het is. Lees het voordat je goedkeurt.",
+      "approveConfirm": "Goedkeuren",
+      "adjustTitle": "Om wijzigingen vragen",
+      "adjustLabel": "Wat moet er veranderen?",
+      "adjustPlaceholder": "Zeg in je eigen woorden wat er moet veranderen",
+      "adjustSend": "Naar de agent sturen",
+      "delegateTitle": "Aan Doug overdragen",
+      "delegateLabel": "Instructies voor Doug (optioneel)",
+      "delegatePlaceholder": "Bijvoorbeeld: controleer de cijfers voordat je antwoordt",
+      "delegateNote": "Overdragen keurt niets gevoeligs goed. Doug vraagt het je opnieuw voordat er iets verstuurd wordt.",
+      "delegateSend": "Overdragen",
+      "delegateEach_one": "{{count}} beslissing",
+      "delegateEach_other": "{{count}} beslissingen",
+      "refuseTitle": "Dit weigeren?",
+      "refuseLabel": "Waarom? (optioneel)",
+      "refuseConfirm": "Weigeren"
+    },
+    "composer": {
+      "placeholder": "Schrijf je Dougs",
+      "placeholderOne": "Schrijf de Doug van {{workspace}}",
+      "label": "Bericht aan de Dougs",
+      "routeLabel": "Wie het krijgt",
+      "auto": "Automatisch",
+      "autoHint": "Doug Central stelt voor wie het krijgt. Jij bevestigt voordat het verstuurd wordt.",
+      "several": "Meerdere Dougs",
+      "severalCount_one": "{{count}} Doug",
+      "severalCount_other": "{{count}} Dougs",
+      "all": "Alle Dougs",
+      "send": "Versturen",
+      "confirmTitle": "Naar deze Dougs versturen?",
+      "suggested": "Doug Central stelt voor",
+      "noSuggestion": "Geen enkele Doug sprong eruit voor dit bericht. Kies wie het krijgt.",
+      "isolation": "Elke Doug krijgt alleen het bericht dat naar hem gestuurd is.",
+      "confirmSend_one": "Naar {{count}} Doug versturen",
+      "confirmSend_other": "Naar {{count}} Dougs versturen",
+      "pickOne": "Kies minstens één Doug.",
+      "tooMany": "Verstuur naar hoogstens {{count}} Dougs tegelijk.",
+      "cantTalk": "Kan nu geen berichten krijgen",
+      "reasons": {
+        "name": "Je noemde de werkruimte",
+        "agent": "Je noemde een van de agents",
+        "decision": "Heeft hier een beslissing over",
+        "all": "Je vroeg het iedereen"
+      },
+      "results": {
+        "title": "Antwoorden van de Dougs",
+        "isolation": "Elke Doug kreeg alleen het eigen bericht.",
+        "sent": "Bezorgd",
+        "failed": "Niet verstuurd",
+        "openChat": "Gesprek openen",
+        "close": "Sluiten"
+      },
+      "voice": "Live praten",
+      "voicePick": "Kies één Doug om live mee te praten.",
+      "voiceUnavailable": "Live spraak is niet ingesteld voor deze werkruimte. Schrijf in plaats daarvan, of zet het aan in de instellingen van de werkruimte."
+    },
+    "chat": {
+      "openWorkspace": "Werkruimte openen",
+      "back": "Terug",
+      "switchTo": "Praten met de Doug van {{workspace}}",
+      "empty": "Nog geen berichten met deze Doug. Zeg hallo.",
+      "noDm": "Het gesprek met deze Doug is nog niet klaar. Open de werkruimte om het te beginnen.",
+      "cantTalk": "Je kunt deze Doug nu niet schrijven.",
+      "loadFailed": "Dit gesprek kon niet worden geladen. Probeer het zo opnieuw.",
+      "you": "Jij",
+      "sendFailed": "Niet verstuurd. Probeer het opnieuw."
+    },
+    "offer": {
+      "title": "Al je Dougs op één plek",
+      "body_one": "Je zit in {{count}} werkruimte. Doug Central brengt de Doug van elke werkruimte samen, zodat je beslist en overdraagt zonder te wisselen.",
+      "body_other": "Je zit in {{count}} werkruimtes. Doug Central brengt de Doug van elke werkruimte samen, zodat je beslist en overdraagt zonder te wisselen.",
+      "privacy": "Elke werkruimte blijft gescheiden. Niets van de ene komt bij de andere.",
+      "enable": "Doug Central aanzetten",
+      "notNow": "Niet nu",
+      "close": "Sluiten",
+      "failed": "Dat kon niet worden opgeslagen. Probeer het opnieuw."
+    },
+    "start": {
+      "hint": "Opent met de Doug van elke werkruimte samen"
     }
   }
 }

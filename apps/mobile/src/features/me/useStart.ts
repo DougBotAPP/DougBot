@@ -1,9 +1,10 @@
-import { useChannels, useDms } from "@dougbot/client";
+import { useChannels, useDms, useMe } from "@dougbot/client";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { readValue, STORED, writeValue } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { router } from "@/ui/navigation";
+import { CENTRAL_PATH, startsInCentral } from "../doug-central/logic";
 import { useLaunched } from "../launch/launched";
 import { inConversation, startHref, withPlace } from "./logic";
 
@@ -22,16 +23,24 @@ let started = false;
 
 /**
  * When the app starts on Conversas (`focused` once the launch splash leaves), what the person chose opens over it,
- * back to Conversas. Never over a screen a notification or a link opened.
+ * back to Conversas. Never over a screen a notification or a link opened. Doug Central, when chosen (and on, with two
+ * workspaces or more), comes before the workspace's own choice (docs/adr/doug-0212-doug-central.md).
  */
 export function useOpenStart(focused: boolean) {
   const { org, orgId } = useOrg();
   const launched = useLaunched();
+  const me = useMe().data;
   const channels = useChannels(orgId);
   const dms = useDms(orgId);
   const choice = org?.start;
+  const central = startsInCentral(me);
   useEffect(() => {
     if (started || !launched) return;
+    if (focused && central) {
+      started = true;
+      router.push(CENTRAL_PATH as never);
+      return;
+    }
     if (!focused || !choice || choice.page === "home") {
       started = true;
       return;
@@ -43,5 +52,5 @@ export function useOpenStart(focused: boolean) {
       const href = startHref(choice, raw, orgId, mine);
       if (href) router.push(href as never);
     });
-  }, [launched, focused, choice, channels.data, dms.data, orgId]);
+  }, [launched, focused, central, choice, channels.data, dms.data, orgId]);
 }

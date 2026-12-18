@@ -32,6 +32,8 @@ export const SITE_ACTIONS: ReadonlyArray<readonly [string, string | null]> = [
   ["goTasks", "CmdOrCtrl+3"],
   ["goWiki", "CmdOrCtrl+4"],
   ["goDrive", "CmdOrCtrl+5"],
+  // Doug Central, the person's Dougs over every workspace (docs/adr/doug-0212-doug-central.md, addendum 2026-12-18).
+  ["goDougCentral", null],
   ["orgSettings", "CmdOrCtrl+Shift+,"],
 ];
 
@@ -335,9 +337,11 @@ export function appMenuTemplate(
     ],
   };
   const goItems: Template[] = [site("goHome"), site("goWaiting"), site("goTasks"), site("goWiki"), site("goDrive")];
-  // The person's organizations, ⌘⌥1–9 for the first nine (Slack's ⌘1–9 for workspaces; ⌘1–5 are sections).
+  // The person's organizations, ⌘⌥1–9 for the first nine (Slack's ⌘1–9 for workspaces; ⌘1–5 are sections), led by
+  // Doug Central once there are two to gather (docs/adr/doug-0212-doug-central.md, addendum 2026-12-18).
   if (orgs.length > 0) {
     goItems.push(sep);
+    if (orgs.length >= 2) goItems.push(site("goDougCentral"));
     orgs.forEach(([id, name], n) => {
       goItems.push({
         label: name,

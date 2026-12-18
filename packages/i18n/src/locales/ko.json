@@ -18951,6 +18951,16 @@
       "serviceUnavailable": "크레딧 서비스가 지금 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
       "unknownService": "지갑으로 결제하는 서비스가 아니에요."
     },
+    "dougCentral": {
+      "notMember": "이제 이 워크스페이스에 속해 있지 않아요.",
+      "noDoug": "이 워크스페이스에는 지금 Doug가 없어요.",
+      "adjustNeedsReason": "에이전트가 조정할 수 있게 무엇을 바꿀지 알려 주세요.",
+      "adjustProposal": "제안을 바꾸려면 Doug에게 맡겨 주세요.",
+      "portalNotDecided": "고객이 포털에서 이 변경을 요청했어요. 포털에서 답하거나 Doug에게 맡겨 주세요.",
+      "decisionNotFound": "이 결정은 더 이상 기다리고 있지 않아요. 이미 결정되었을 수 있어요.",
+      "audioUnavailable": "여기서는 소리 내어 읽기를 쓸 수 없어요. 텍스트를 읽어 주세요.",
+      "audioRateLimited": "지금은 녹음이 너무 많아요. 텍스트를 읽거나 나중에 다시 시도해 주세요."
+    },
     "media": {
       "off": "이 워크스페이스에서는 GIF와 스티커가 꺼져 있어요.",
       "notFound": "그 GIF는 더 이상 사용할 수 없어요. 다른 걸 고르세요.",
@@ -29227,6 +29237,219 @@
       "hint_reply": "그때까지 답이 없을 때만 보내요",
       "hint_file": "그때까지 파일을 보내지 않았을 때만 보내요",
       "cancelled": "자동 취소됨: 이미 답했어요"
+    }
+  },
+  "dougCentral": {
+    "title": "Doug Central",
+    "yourDougs_other": "내 Doug · 워크스페이스 {{count}}개",
+    "dougFallback": "Doug",
+    "open": "Doug Central 열기",
+    "back": "Doug Central로 돌아가기",
+    "loading": "Doug를 모으는 중",
+    "loadFailed": "지금은 워크스페이스를 읽지 못했어요.",
+    "retry": "다시 시도",
+    "notOnServer": "여기서는 아직 Doug Central을 쓸 수 없어요. 설치한 사람에게 업데이트를 요청하세요.",
+    "pending_other": "결정 {{count}}개가 기다리고 있어요",
+    "working_other": "작업 {{count}}개 진행 중",
+    "switcher": {
+      "label": "Doug Central과 워크스페이스 사이를 전환",
+      "enter": "워크스페이스로 이동",
+      "note": "워크스페이스를 바꿔도 에이전트와 반복 작업은 계속 일해요.",
+      "elsewhere": "다른 계정",
+      "signedOut": "로그아웃됨",
+      "offline": "연결할 수 없음"
+    },
+    "listen": {
+      "button": "순찰 듣기",
+      "chapters_other": "{{count}}개 챕터",
+      "title": "순찰",
+      "subtitle": "각 Doug가 전하는 이야기",
+      "play": "재생",
+      "pause": "일시 정지",
+      "progress": "순찰 진행 상황",
+      "readInstead": "여기서는 음성을 쓸 수 없어서 각 Doug가 할 말을 보여 드려요.",
+      "loading": "순찰을 준비하는 중",
+      "failed": "순찰을 준비하지 못했어요. 잠시 후 다시 시도하세요.",
+      "audioFailed": "이 챕터의 오디오를 불러오지 못했어요. 아래 글을 읽어 주세요.",
+      "goTo": "이 Doug로 이동",
+      "empty": "아직 전할 소식이 없어요.",
+      "unavailable": "지금은 이 워크스페이스를 읽지 못했어요."
+    },
+    "roster": {
+      "label": "내 Doug",
+      "enter": "{{workspace}} 워크스페이스 열기",
+      "talk": "{{workspace}}의 Doug와 이야기하기",
+      "color": "색 바꾸기",
+      "colorTitle": "Doug의 색",
+      "colorDefault": "기본 색",
+      "colorFailed": "색을 바꾸지 못했어요. 다시 시도하세요.",
+      "colors": {
+        "green": "초록",
+        "pink": "분홍",
+        "orange": "주황",
+        "violet": "보라",
+        "cyan": "청록",
+        "blue": "파랑",
+        "yellow": "노랑",
+        "white": "흰색"
+      },
+      "pulse": {
+        "decisions_other": "내가 내릴 결정 {{count}}개",
+        "working_other": "작업 {{count}}개 처리 중",
+        "dougWorking": "지금 일하는 중",
+        "unread_other": "읽지 않은 메시지 {{count}}개",
+        "idle": "모두 조용해요",
+        "unavailable": "지금은 읽을 수 없어요",
+        "suspended": "정지됨",
+        "deleting": "삭제 중",
+        "hold": "에이전트 일시 중지",
+        "noDoug": "아직 Doug가 없어요"
+      }
+    },
+    "triage": {
+      "label": "내 확인이 필요한 일",
+      "tabs": {
+        "decisions": "결정",
+        "inProgress": "진행 중",
+        "done": "완료"
+      },
+      "select": "선택",
+      "cancelSelect": "취소",
+      "selected_other": "{{count}}개 선택됨",
+      "selectAll": "모두 선택",
+      "delegateSelected": "각 Doug에게 맡기기",
+      "queue": "다음 순서",
+      "keys": "화살표 키로 결정 사이를 이동하세요",
+      "previous": "이전 결정",
+      "next": "다음 결정",
+      "kinds": {
+        "approval": "승인",
+        "proposal": "제안된 변경",
+        "portal": "고객 요청"
+      },
+      "due": {
+        "overdue": "기한 지남",
+        "byTime": "{{time}}까지",
+        "byDate": "{{date}}까지"
+      },
+      "sensitive": "민감한 작업",
+      "outside": "팀 밖의 사람이 쓴 내용",
+      "review": "결정하기 전에 초안을 읽어 보세요",
+      "from": "{{agent}}에게서",
+      "openPlace": {
+        "conversation": "대화 열기",
+        "proposals": "제안 열기",
+        "portal": "포털에서 열기"
+      },
+      "approve": "승인",
+      "adjust": "수정 요청",
+      "delegate": "Doug에게 맡기기",
+      "refuse": "거절",
+      "more": "작업 더 보기",
+      "done": {
+        "approve": "승인했어요",
+        "adjust": "수정 내용과 함께 돌려보냈어요",
+        "delegate": "Doug에게 맡겼어요",
+        "refuse": "거절했어요"
+      },
+      "failed": "처리하지 못했어요. 다시 시도하세요.",
+      "empty": {
+        "title": "모두 처리했어요.",
+        "body": "결정할 일이 생기면 Doug가 알려 줘요. 그동안 Doug는 계속 일해요.",
+        "follow_other": "작업 {{count}}개 지켜보기",
+        "history": "완료한 일 보기"
+      },
+      "unavailable_other": "워크스페이스 {{count}}개를 지금 읽지 못했어요. 응답하는 대로 결정이 나타나요.",
+      "activity": {
+        "emptyInProgress": "지금 진행 중인 일이 없어요.",
+        "emptyDone": "오늘 아직 완료한 일이 없어요.",
+        "hidden_other": "볼 수 없는 작업 {{count}}개 더",
+        "open": "열기",
+        "routine": "반복 작업",
+        "background": "백그라운드",
+        "betweenAgents": "에이전트 사이",
+        "unnamed": "이름 없는 작업"
+      }
+    },
+    "confirm": {
+      "cancel": "취소",
+      "approveTitle": "이 작업을 승인할까요?",
+      "approveBody": "민감한 작업이에요. 승인하면 에이전트가 {{workspace}}에서 실행해요.",
+      "approveReview": "에이전트는 초안을 그대로 보내요. 승인하기 전에 읽어 보세요.",
+      "approveConfirm": "승인",
+      "adjustTitle": "수정 요청",
+      "adjustLabel": "무엇을 바꿔야 하나요?",
+      "adjustPlaceholder": "바꿀 내용을 직접 적어 주세요",
+      "adjustSend": "에이전트에게 보내기",
+      "delegateTitle": "Doug에게 맡기기",
+      "delegateLabel": "Doug에게 줄 지시 (선택)",
+      "delegatePlaceholder": "예: 답하기 전에 숫자를 확인해 줘",
+      "delegateNote": "맡겨도 민감한 작업은 승인되지 않아요. 무엇이든 보내기 전에 Doug가 다시 물어봐요.",
+      "delegateSend": "맡기기",
+      "delegateEach_other": "결정 {{count}}개",
+      "refuseTitle": "거절할까요?",
+      "refuseLabel": "이유 (선택)",
+      "refuseConfirm": "거절"
+    },
+    "composer": {
+      "placeholder": "Doug들에게 쓰기",
+      "placeholderOne": "{{workspace}}의 Doug에게 쓰기",
+      "label": "Doug에게 보내는 메시지",
+      "routeLabel": "받는 Doug",
+      "auto": "자동",
+      "autoHint": "Doug Central이 받을 Doug를 제안해요. 보내기 전에 직접 확인해요.",
+      "several": "여러 Doug",
+      "severalCount_other": "Doug {{count}}명",
+      "all": "모든 Doug",
+      "send": "보내기",
+      "confirmTitle": "이 Doug들에게 보낼까요?",
+      "suggested": "Doug Central의 제안",
+      "noSuggestion": "이 메시지에 맞는 Doug가 없어요. 받을 Doug를 고르세요.",
+      "isolation": "각 Doug는 자기에게 보낸 메시지만 받아요.",
+      "confirmSend_other": "Doug {{count}}명에게 보내기",
+      "pickOne": "Doug를 한 명 이상 고르세요.",
+      "tooMany": "한 번에 최대 {{count}}명의 Doug에게 보낼 수 있어요.",
+      "cantTalk": "지금은 메시지를 받을 수 없어요",
+      "reasons": {
+        "name": "워크스페이스 이름을 말했어요",
+        "agent": "그곳의 에이전트 이름을 말했어요",
+        "decision": "이 일에 관한 결정이 있어요",
+        "all": "모두에게 보내 달라고 했어요"
+      },
+      "results": {
+        "title": "Doug들의 답",
+        "isolation": "각 Doug는 자기 메시지만 받았어요.",
+        "sent": "전달됨",
+        "failed": "보내지 못함",
+        "openChat": "대화 열기",
+        "close": "닫기"
+      },
+      "voice": "실시간 음성",
+      "voicePick": "실시간으로 이야기할 Doug를 한 명 고르세요.",
+      "voiceUnavailable": "이 워크스페이스에는 실시간 음성이 설정되어 있지 않아요. 글로 쓰거나 워크스페이스 설정에서 켜세요."
+    },
+    "chat": {
+      "openWorkspace": "워크스페이스 열기",
+      "back": "뒤로",
+      "switchTo": "{{workspace}}의 Doug와 이야기하기",
+      "empty": "이 Doug와 나눈 메시지가 아직 없어요. 인사해 보세요.",
+      "noDm": "이 Doug와의 대화가 아직 준비되지 않았어요. 워크스페이스를 열어 시작하세요.",
+      "cantTalk": "지금은 이 Doug에게 쓸 수 없어요.",
+      "loadFailed": "이 대화를 불러오지 못했어요. 잠시 후 다시 시도하세요.",
+      "you": "나",
+      "sendFailed": "보내지 못했어요. 다시 시도하세요."
+    },
+    "offer": {
+      "title": "모든 Doug를 한곳에",
+      "body_other": "워크스페이스 {{count}}개에 속해 있어요. Doug Central은 각 워크스페이스의 Doug를 모아 전환하지 않고도 결정하고 맡길 수 있게 해요.",
+      "privacy": "각 워크스페이스는 분리된 채로 유지돼요. 한 곳의 내용이 다른 곳으로 가지 않아요.",
+      "enable": "Doug Central 켜기",
+      "notNow": "나중에",
+      "close": "닫기",
+      "failed": "저장하지 못했어요. 다시 시도하세요."
+    },
+    "start": {
+      "hint": "각 워크스페이스의 Doug를 모아서 열어요"
     }
   }
 }

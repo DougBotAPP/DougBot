@@ -77,8 +77,10 @@ export function sheetDrag(dy: number): number {
 
 /** The sheet's top corners (the mockups' `.sheet`: edge to edge, only its top rounded). */
 const RADIUS = 32;
-/** The sheet's width with the phone sideways: a form as wide as the phone is hard to read. */
+/** The sheet's width with the phone sideways or on a tablet: a form as wide as the screen is hard to read. */
 const WIDE_WIDTH = 560;
+/** From this width the window is a tablet's, standing or not: its sheets are a centered card, never edge to edge. */
+const TABLET_WIDTH = 768;
 
 /**
  * The bottom sheet (no dialogs on the phone), as the redesign draws it (`.sheet`, `.veil`): edge to edge from the
@@ -98,7 +100,10 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
   const { width, height } = useWindowDimensions();
   const veil = scheme === "dark" ? VEIL_DARK : VEIL_LIGHT;
   const room = width - 2 * Math.max(insets.left, insets.right);
-  const wide = width > height ? { width: Math.min(WIDE_WIDTH, room), alignSelf: "center" as const } : null;
+  const wide =
+    width > height || width >= TABLET_WIDTH
+      ? { width: Math.min(WIDE_WIDTH, room), alignSelf: "center" as const }
+      : null;
   const [mounted, setMounted] = useState(open);
   const y = useSharedValue(height);
   const scrim = useSharedValue(0);

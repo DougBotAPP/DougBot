@@ -3358,6 +3358,8 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now(),
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
+  // Doug Central's choices, the person's own across their workspaces (docs/adr/doug-0212-doug-central.md).
+  `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "doug_central" jsonb NOT NULL DEFAULT '{}'::jsonb`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

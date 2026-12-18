@@ -1,0 +1,177 @@
+import { ApiError, useDougCentralActivity, useMe } from "@dougbot/client";
+import { centralWorkspaces, dougCentralCounts } from "@dougbot/client/lib/doug-central-view";
+import { errorCode } from "@dougbot/client/lib/errors";
+import { Button, DougTileLogo, Skeleton } from "@dougbot/ui";
+import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/context";
+import { BriefingDialog } from "@/components/doug-central/Briefing";
+import { DougChat } from "@/components/doug-central/DougChat";
+import { DispatchResults, type DispatchShown, GlobalCommand } from "@/components/doug-central/GlobalCommand";
+import { CentralHeader } from "@/components/doug-central/Header";
+import { type RemoteDoug, useCentralModel } from "@/components/doug-central/model";
+import { DougCentralOffer } from "@/components/doug-central/Offer";
+import { Roster } from "@/components/doug-central/Roster";
+import { Triage, type TriageTab } from "@/components/doug-central/Triage";
+import { openElsewhere } from "@/components/WorkspaceSwitcher";
+import { useToast } from "@/lib/toast";
+import "./doug-central.css";
+
+/**
+ * Doug Central (docs/adr/doug-0212-doug-central.md, addendum 2026-12-18): the person's Dougs over every workspace in
+ * one place. Their live pulse, one triage of what waits on them, a box that writes to one Doug, several or all, and
+ * each Doug's conversation without leaving (`?ws=`). Outside any workspace's shell: nothing here is one workspace's.
+ */
+export function DougCentralPage({ ws, onWs }: { ws: string | null; onWs: (orgId: string | null) => void }) {
+  const { t } = useTranslation();
+  const me = useMe().data;
+  const supported = Boolean(me?.dougCentral);
+  const { overview, merged, remote, prefs } = useCentralModel(supported);
+  const activity = useDougCentralActivity(supported && Boolean(merged));
+  const navigate = useNavigate();
+  const api = useApi();
+  const toast = useToast();
+  const [tab, setTab] = useState<TriageTab>("decisions");
+  const [listening, setListening] = useState(false);
+  const [results, setResults] = useState<DispatchShown | null>(null);
+
+  const enter = (orgId: string) => void navigate({ to: "/org/$orgId", params: { orgId } });
+  const openRemote = (doug: RemoteDoug) => openElsewhere(api, doug.group, doug.orgId, doug.name, t);
+  const workspaces = merged?.workspaces ?? [];
+  const decisions = merged?.decisions ?? [];
+  const chatting = ws ? workspaces.find((w) => w.orgId === ws) : undefined;
+
+  // Live voice is the workspace's own (its key, its voice): the Doug's conversation there starts the call.
+  const voice = (orgId: string | null) => {
+    const w = orgId ? workspaces.find((x) => x.orgId === orgId) : undefined;
+    if (!w) {
+      toast.show(t("dougCentral.composer.voicePick"), "info");
+      return;
+    }
+    if (!w.doug?.dmChannelId || !w.canTalk) {
+      toast.show(t("dougCentral.composer.voiceUnavailable"), "warning");
+      return;
+    }
+    void navigate({
+      to: "/org/$orgId/dm/agent/$agentId",
+      params: { orgId: w.orgId, agentId: w.doug.agentId },
+      search: { call: w.doug.dmChannelId },
+    });
+  };
+
+  if (!me) return null;
+  const notOnServer =
+    !supported ||
+    errorCode(overview.error) === "doug_central.off" ||
+    (overview.error instanceof ApiError && overview.error.status === 404);
+  const counts = dougCentralCounts(merged ?? undefined, activity.data);
+  const offerCard =
+    prefs && !prefs.enabled && !prefs.offerDismissed && centralWorkspaces(me).length >= 2 ? (
+      <DougCentralOffer variant="card" workspaces={centralWorkspaces(me).length} />
+    ) : null;
+
+  return (
+    <div className="dgc" data-chat={chatting ? "" : undefined}>
+      <div className="dgc__page">
+        <CentralHeader
+          workspaces={workspaces}
+          remote={remote}
+          onEnter={enter}
+          onRemote={openRemote}
+          onListen={() => setListening(true)}
+        />
+        {notOnServer ? (
+          <CentralState
+            title={t("dougCentral.notOnServer")}
+            action={<Button onClick={() => void navigate({ to: "/" })}>{t("dougCentral.chat.back")}</Button>}
+          />
+        ) : overview.isPending ? (
+          <div className="dgc__loading" aria-busy="true">
+            <span className="ac-visually-hidden">{t("dougCentral.loading")}</span>
+            <div className="dgc-roster__list">
+              <Skeleton height={84} />
+              <Skeleton height={84} />
+              <Skeleton height={84} />
+              <Skeleton height={84} />
+            </div>
+            <Skeleton height={240} />
+          </div>
+        ) : overview.isError || !merged ? (
+          <CentralState
+            title={t("dougCentral.loadFailed")}
+            action={
+              <Button icon="refresh" onClick={() => void overview.refetch()}>
+                {t("dougCentral.retry")}
+              </Button>
+            }
+          />
+        ) : chatting ? (
+          <DougChat
+            workspace={chatting}
+            workspaces={workspaces}
+            onSwitch={(orgId) => onWs(orgId)}
+            onBack={() => onWs(null)}
+            onEnter={enter}
+          />
+        ) : (
+          <>
+            {offerCard}
+            <Roster
+              workspaces={workspaces}
+              remote={remote}
+              activeOrgId={ws}
+              onTalk={(orgId) => onWs(orgId)}
+              onEnter={enter}
+              onRemote={openRemote}
+            />
+            {results && (
+              <DispatchResults
+                shown={results}
+                workspaces={workspaces}
+                onOpenChat={(orgId) => onWs(orgId)}
+                onClose={() => setResults(null)}
+              />
+            )}
+            <Triage
+              decisions={decisions}
+              workspaces={workspaces}
+              unavailable={counts.unavailable}
+              tab={tab}
+              onTab={setTab}
+              activityCounts={activity.data ? { inProgress: counts.inProgress, done: counts.done } : null}
+              onTalk={(orgId) => onWs(orgId)}
+            />
+          </>
+        )}
+      </div>
+      {!notOnServer && merged && !chatting && (
+        <div className="dgc__dock">
+          <GlobalCommand workspaces={workspaces} onResults={setResults} onVoice={voice} />
+        </div>
+      )}
+      {listening && (
+        <BriefingDialog
+          onClose={() => setListening(false)}
+          onGoTo={(orgId) => {
+            setListening(false);
+            onWs(orgId);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A whole-page state (an older server, a failed read): the mark, the words and the way on. */
+function CentralState({ title, action }: { title: string; action: React.ReactNode }) {
+  return (
+    <div className="dgc-empty dgc-empty--page" role="status">
+      <span className="dgc-empty__mark vd-card" aria-hidden="true">
+        <DougTileLogo color="green" size={40} />
+      </span>
+      <p>{title}</p>
+      <div className="dgc-empty__acts">{action}</div>
+    </div>
+  );
+}
