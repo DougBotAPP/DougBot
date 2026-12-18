@@ -1,13 +1,15 @@
-import type { PortalClientColor } from "@dougbot/client";
+import type { PortalClientColor, PortalPolicy } from "@dougbot/client";
 import {
   usePortalAfterApprove,
   usePortalOverview,
   useSetPortalAfterApprove,
   useSetPortalClientColor,
   useSetPortalClientLogo,
+  useSetPortalClientPolicy,
 } from "@dougbot/client";
 import {
   PORTAL_CLIENT_COLORS,
+  PORTAL_POLICIES,
   portalClientColors,
   portalClientHue,
   portalClientInitials,
@@ -105,6 +107,17 @@ export function ClientColorMenu({
   const w = useReviewWords().design.afterApproveMenu;
   const afterApprove = usePortalAfterApprove(org.id).data?.get(client) ?? "portal";
   const setAfter = useSetPortalAfterApprove(org.id);
+  const overview = usePortalOverview(org.id).data;
+  const portalPolicy: PortalPolicy = overview?.clients.find((c) => c.client === client)?.portalPolicy ?? "optional";
+  const setPolicy = useSetPortalClientPolicy(org.id);
+  const pickPolicy = (next: PortalPolicy) =>
+    setPolicy.mutate(
+      { client, portalPolicy: next },
+      {
+        onSuccess: () => toast.show(t("portal.policy.saved")),
+        onError: (error) => toast.show(portalErrorText(t, error, i18n.language), "error"),
+      },
+    );
   const pickAfter = (next: "portal" | "direct") =>
     setAfter.mutate(
       { client, afterApprove: next },
@@ -183,6 +196,18 @@ export function ClientColorMenu({
         <MenuItem icon="edit" onSelect={() => setRenaming(true)}>
           {t("portal.clientEdit.rename")}
         </MenuItem>
+        <MenuSeparator />
+        <MenuHeading>{t("portal.policy.label")}</MenuHeading>
+        {PORTAL_POLICIES.map((value) => (
+          <MenuItem
+            key={value}
+            icon={value === "optional" ? "move" : "approve"}
+            hint={value === portalPolicy ? "✓" : undefined}
+            onSelect={() => pickPolicy(value)}
+          >
+            {t(`portal.policy.${value}`)}
+          </MenuItem>
+        ))}
         <MenuSeparator />
         <MenuHeading>{w.title}</MenuHeading>
         {(["portal", "direct"] as const).map((value) => (

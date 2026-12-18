@@ -315,6 +315,8 @@ export const portalClientSettings = pgTable(
     boardMode: text().$type<"production">(),
     /** Made in the app's "New" (docs/adr/doug-0111-project-management-name.md): listed even while empty. Null: not. */
     madeAs: text().$type<"client" | "project">(),
+    /** Whether sending to the client portal is optional or required before moving past production. */
+    portalPolicy: text().$type<"optional" | "required">().notNull().default("optional"),
     updatedBy: text().references(() => users.id, { onDelete: "set null" }),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },

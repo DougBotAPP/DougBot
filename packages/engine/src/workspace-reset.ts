@@ -327,6 +327,8 @@ export const RESET_ERASES = [
   "portal_post_files",
   "portal_post_archive",
   "portal_posts",
+  "portal_card_events",
+  "portal_card_workflow",
   "portal_card_archives",
   "portal_card_file_backups",
   "portal_cards",

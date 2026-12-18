@@ -561,6 +561,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "portal_client_settings" ADD COLUMN IF NOT EXISTS "board_mode" text`,
   // Made in Gestão de projetos itself (docs/adr/doug-0111-project-management-name.md): a client or a project.
   `ALTER TABLE "portal_client_settings" ADD COLUMN IF NOT EXISTS "made_as" text`,
+  // Whether client portal sending is optional or required before moving past production (docs/adr/doug-0202-portal-manual-stages.md).
+  `ALTER TABLE "portal_client_settings" ADD COLUMN IF NOT EXISTS "portal_policy" text NOT NULL DEFAULT 'optional'`,
   // A person's video sent from a task, and the post around it (docs/adr/doug-0012-editor-delivery.md): who sent it,
   // the task it delivers, the post's cover and caption, the final kept and backed up, and each version's post copy.
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "sender_user_id" text`,
@@ -969,6 +971,37 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_cards_org_client" ON "portal_cards" ("org_id", "client", "order")`,
+  // Per-card manual workflow state and history (docs/adr/doug-0202-portal-manual-stages.md).
+  `CREATE TABLE IF NOT EXISTS "portal_card_workflow" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "client" text NOT NULL,
+    "card_id" text NOT NULL,
+    "stage" text NOT NULL,
+    "approval_channel" text,
+    "approval_note" text,
+    "approved_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "approved_at" timestamp with time zone,
+    "delivered_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "delivered_at" timestamp with time zone,
+    "updated_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "card_id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_workflow_org_client" ON "portal_card_workflow" ("org_id", "client")`,
+  `CREATE TABLE IF NOT EXISTS "portal_card_events" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "client" text NOT NULL,
+    "card_id" text NOT NULL,
+    "kind" text NOT NULL,
+    "from_stage" text,
+    "to_stage" text,
+    "channel" text,
+    "note" text,
+    "by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_events_org_card" ON "portal_card_events" ("org_id", "card_id", "created_at")`,
   `CREATE TABLE IF NOT EXISTS "portal_card_archives" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

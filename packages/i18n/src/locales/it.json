@@ -2436,6 +2436,60 @@
       "add_one": "Aggiungi {{count}} file",
       "add_many": "Aggiungi {{count}} file",
       "add_other": "Aggiungi {{count}} file"
+    },
+    "policy": {
+      "label": "Portale cliente",
+      "optional": "Facoltativo (spostamento libero)",
+      "required": "Obbligatorio (solo tramite Portale)",
+      "optionalShort": "Facoltativo",
+      "requiredShort": "Obbligatorio",
+      "optionalHint": "Le schede possono avanzare in tutte le fasi, registrare approvazioni esterne ed essere segnate come consegnate manualmente.",
+      "requiredHint": "Le schede senza post sul portale restano in produzione finché non vengono inviate al portale di approvazione del cliente.",
+      "saved": "Impostazione del portale cliente aggiornata.",
+      "requiredError": "Questo cliente richiede l’invio al portale di approvazione prima di avanzare oltre la produzione. Invia tramite Portale o imposta il cliente su facoltativo.",
+      "gatedHint": "Portale obbligatorio per questo cliente. Invia tramite Portale o cambia l’impostazione del cliente per spostare manualmente."
+    },
+    "externalApproval": {
+      "action": "Registra approvazione esterna",
+      "title": "Registra approvazione esterna",
+      "text": "Salva un’approvazione ricevuta fuori dal portale e sposta la scheda in Approvato.",
+      "channel": "Canale di approvazione",
+      "channelOptional": "Canale di approvazione (facoltativo)",
+      "channelNone": "Non specificato",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "E-mail",
+        "in_person": "Di persona",
+        "phone": "Telefono",
+        "other": "Altro"
+      },
+      "note": "Nota (facoltativa)",
+      "notePlaceholder": "Approvato dal cliente su WhatsApp dopo aver visto la bozza finale",
+      "confirm": "Salva approvazione",
+      "done": "Approvazione esterna salvata per «{{title}}».",
+      "badge": "Approvato tramite {{channel}}",
+      "approvedManually": "Approvato manualmente"
+    },
+    "manualStage": {
+      "moveHeading": "Sposta nella fase",
+      "markDelivered": "Segna come consegnato",
+      "deliveredBadge": "Consegnato manualmente",
+      "deliveredDone": "«{{title}}» segnato come consegnato.",
+      "movedDone": "«{{title}}» spostato in {{column}}.",
+      "deliveredBy": "Consegnato da {{name}}",
+      "approvedBy": "Approvato da {{name}}",
+      "postedTitle": "Pubblicati e consegnati"
+    },
+    "cardHistory": {
+      "title": "Cronologia spostamenti",
+      "empty": "Nessun cambio di fase registrato finora.",
+      "stageChanged": "Spostato da {{from}} a {{to}}",
+      "stageSet": "Spostato in {{to}}",
+      "externalApproved": "Approvazione esterna registrata",
+      "externalApprovedVia": "Approvazione esterna registrata tramite {{channel}}",
+      "delivered": "Segnato come consegnato",
+      "sentToPortal": "Inviato al portale cliente",
+      "by": "da {{name}}"
     }
   },
   "liveVoice": {

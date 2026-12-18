@@ -2359,6 +2359,60 @@
       "more": "Meer tonen",
       "add_one": "{{count}} bestand toevoegen",
       "add_other": "{{count}} bestanden toevoegen"
+    },
+    "policy": {
+      "label": "Klantportaal",
+      "optional": "Optioneel (vrij verplaatsen)",
+      "required": "Verplicht (alleen via Portaal)",
+      "optionalShort": "Optioneel",
+      "requiredShort": "Verplicht",
+      "optionalHint": "Kaarten kunnen door alle fasen bewegen, externe goedkeuringen vastleggen en handmatig als geleverd worden gemarkeerd.",
+      "requiredHint": "Kaarten zonder portaalpost blijven in productie tot ze naar het goedkeuringsportaal worden gestuurd.",
+      "saved": "Instelling voor klantportaal bijgewerkt.",
+      "requiredError": "Deze klant vereist verzending via het goedkeuringsportaal voordat kaarten verder kunnen na productie. Stuur via het Portaal of zet de klantinstelling op optioneel.",
+      "gatedHint": "Portaal verplicht voor deze klant. Stuur via het Portaal of wijzig de klantinstelling om handmatig te verplaatsen."
+    },
+    "externalApproval": {
+      "action": "Externe goedkeuring vastleggen",
+      "title": "Externe goedkeuring vastleggen",
+      "text": "Leg een goedkeuring vast die buiten het portaal is gegeven en verplaats de kaart naar Goedgekeurd.",
+      "channel": "Goedkeuringskanaal",
+      "channelOptional": "Goedkeuringskanaal (optioneel)",
+      "channelNone": "Niet opgegeven",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "E-mail",
+        "in_person": "Persoonlijk",
+        "phone": "Telefoon",
+        "other": "Anders"
+      },
+      "note": "Notitie (optioneel)",
+      "notePlaceholder": "Goedgekeurd door de klant via WhatsApp na het bekijken van het ontwerp",
+      "confirm": "Goedkeuring opslaan",
+      "done": "Externe goedkeuring opgeslagen voor “{{title}}”.",
+      "badge": "Goedgekeurd via {{channel}}",
+      "approvedManually": "Handmatig goedgekeurd"
+    },
+    "manualStage": {
+      "moveHeading": "Verplaats naar fase",
+      "markDelivered": "Markeer als geleverd",
+      "deliveredBadge": "Handmatig geleverd",
+      "deliveredDone": "“{{title}}” gemarkeerd als geleverd.",
+      "movedDone": "“{{title}}” verplaatst naar {{column}}.",
+      "deliveredBy": "Geleverd door {{name}}",
+      "approvedBy": "Goedgekeurd door {{name}}",
+      "postedTitle": "Geplaatst en geleverd"
+    },
+    "cardHistory": {
+      "title": "Verplaatsingsgeschiedenis",
+      "empty": "Nog geen fasewijzigingen vastgelegd.",
+      "stageChanged": "Verplaatst van {{from}} naar {{to}}",
+      "stageSet": "Verplaatst naar {{to}}",
+      "externalApproved": "Externe goedkeuring vastgelegd",
+      "externalApprovedVia": "Externe goedkeuring vastgelegd via {{channel}}",
+      "delivered": "Gemarkeerd als geleverd",
+      "sentToPortal": "Verzonden naar het klantportaal",
+      "by": "door {{name}}"
     }
   },
   "liveVoice": {

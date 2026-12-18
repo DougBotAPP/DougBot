@@ -1,6 +1,7 @@
 import type {
   PlanCard,
   PortalBoard,
+  PortalBoardCard,
   PortalCard,
   PortalCardFile,
   PortalClientColor,
@@ -12,6 +13,7 @@ import type {
   PortalLabelColor,
   PortalListKind,
   PortalPlan,
+  PortalPolicy,
   PortalStatus,
   PortalType,
   PortalWeek,
@@ -24,6 +26,7 @@ import {
   type PortalBoardColumn,
   type PortalClientStatus,
   portalAhead,
+  portalBoardCards,
   portalCardApprovalReadiness,
   portalCardInApproval,
   portalDayOf,
@@ -77,47 +80,61 @@ export function statusLine(w: PortalWords, status: PortalClientStatus): string {
   }
 }
 
-/** One column of a client's board: the team's cards in the first two, the portal's posts in the others. */
+/** One column of a client's board: team/manual cards plus the portal's posts for columns past production. */
 export interface BoardColumn {
   column: PortalBoardColumn;
-  cards: PortalCard[];
+  cards: PortalBoardCard[];
   items: PortalItem[];
 }
 
 export const boardColumns = (board: PortalBoard): BoardColumn[] =>
   PORTAL_BOARD_COLUMNS.map((column) =>
     column === "todo" || column === "doing"
-      ? { column, cards: board.cards[column], items: [] }
-      : { column, cards: [], items: board.items[column] },
+      ? { column, cards: portalBoardCards(board, column), items: [] }
+      : { column, cards: portalBoardCards(board, column), items: board.items[column] },
   );
 
-/** The two columns the team's own cards move between; the portal fills the others (the web's `TEAM_COLUMNS`). */
+/** The two columns always open for team cards even when portal usage is required. */
 export const isTeamColumn = (column: PortalBoardColumn): column is "todo" | "doing" =>
   column === "todo" || column === "doing";
 
 /**
- * The Quadro's columns on the phone, as Trello's board: every stage that holds something, in the web's order; for
- * whoever may move cards, To do and In production always, so a card has somewhere to go.
+ * The Quadro's columns on the phone: when the user can move cards and the client allows optional portal usage,
+ * all 6 stage columns are shown so cards can be dragged to any stage; when portal usage is required, `todo`/`doing`
+ * plus any non-empty portal columns are shown; read-only users see non-empty columns.
  */
-export const stageColumns = (board: PortalBoard, moves: boolean): BoardColumn[] =>
-  boardColumns(board).filter((c) => columnCount(c) > 0 || (moves && isTeamColumn(c.column)));
+export const stageColumns = (board: PortalBoard, moves: boolean): BoardColumn[] => {
+  const cols = boardColumns(board);
+  if (!moves) return cols.filter((c) => columnCount(c) > 0);
+  if ((board.portalPolicy ?? "optional") === "optional") return cols;
+  return cols.filter((c) => columnCount(c) > 0 || isTeamColumn(c.column));
+};
 
 /**
- * What a column says while a card from `from` is held over the board: `drop`, it takes the card (the other team
- * column); `home`, the card's own; `closed`, the portal's to fill, it takes none.
+ * What a column says while a card from `from` is held over the board: `drop` when it accepts the card, `home` for
+ * the card's own column, or `closed` when the client requires the approval portal for stages past production.
  */
-export function columnDrop(column: PortalBoardColumn, from: "todo" | "doing"): "drop" | "home" | "closed" {
-  if (!isTeamColumn(column)) return "closed";
+export function columnDrop(
+  column: PortalBoardColumn,
+  from: PortalBoardColumn,
+  policy: PortalPolicy = "optional",
+): "drop" | "home" | "closed" {
+  if (policy === "required" && !isTeamColumn(column)) return "closed";
   return column === from ? "home" : "drop";
 }
 
 /**
- * A team card of the board as the schedule's card face draws it: its stage is the board's column (a move shows at
- * once), its post date and portal link the schedule's when it has the card.
+ * A team card of the board as the schedule's card face draws it: preserves its manual workflow stage (or board
+ * column), post date, portal link, and workflow metadata.
  */
-export function boardCardOf(card: PortalCard, plan: PortalPlan | undefined): PlanCard {
+export function boardCardOf(card: PortalBoardCard, plan: PortalPlan | undefined): PlanCard {
   const known = allPlanCards(plan).find((c) => c.id === card.id);
-  return { ...card, stage: card.state, postOn: known?.postOn ?? card.date, link: known?.link ?? null };
+  return {
+    ...card,
+    stage: card.stage ?? card.state,
+    postOn: known?.postOn ?? card.date,
+    link: known?.link ?? null,
+  };
 }
 
 /** A client's counts on the Portal tab, only those above zero: what is open, with the client, sent back. */

@@ -13,8 +13,12 @@
 import type {
   ApiClient,
   PlanCard,
+  PortalApprovalChannel,
+  PortalBoardCard,
   PortalCard,
+  PortalCardEvent,
   PortalCardReview,
+  PortalCardWorkflow,
   PortalClientAccount,
   PortalClientColor,
   PortalClientSummary,
@@ -25,6 +29,7 @@ import type {
   PortalList,
   PortalMadeAs,
   PortalNoticeNumber,
+  PortalPolicy,
   PortalPostHistory,
   PortalState,
   PortalStatus,
@@ -68,6 +73,12 @@ export interface FakePortal {
   /** The name the team gave each client that has one, and the clients it hid (ADR 9001, addendum 2026-11-18). */
   names: Record<string, string>;
   hidden: Set<string>;
+  /** Per-client portal enforcement policy (`optional` default when absent). */
+  policies: Record<string, PortalPolicy>;
+  /** Per-card manual workflow snapshot, by card id. */
+  workflows: Record<string, PortalCardWorkflow>;
+  /** Chronological movement/approval/delivery events, by card id. */
+  cardEvents: Record<string, PortalCardEvent[]>;
   /** The portal's own today (`YYYY-MM-DD`), which `mine` reads production dates against (default: this machine's). */
   day: string;
   jobs: Map<string, PortalJob>;
@@ -172,9 +183,33 @@ export function createFakePortal(
       scheduled: 0,
       posted: 0,
     };
-    // A card that was sent stands for its post: the post is what counts from then on.
-    for (const c of fake.cards) if (c.client === client && !c.item) counts[c.state] += 1;
-    for (const i of fake.items) if (i.client === client) counts[COLUMN_OF[i.status]] += 1;
+    const overridden = new Set<string>();
+    for (const c of fake.cards) {
+      if (c.client !== client || c.material || c.finance) continue;
+      const wf = fake.workflows[c.id];
+      if (c.item) {
+        const item = fake.items.find((i) => i.client === client && i.id === c.item);
+        if (wf && (!item || wf.stage !== COLUMN_OF[item.status])) {
+          overridden.add(c.item);
+          counts[wf.stage] += 1;
+        }
+        continue;
+      }
+      const review = reviewOf(c);
+      const stage: PortalColumn = wf
+        ? wf.stage
+        : c.done
+          ? "posted"
+          : review?.status === "approved"
+            ? "approved"
+            : review
+              ? "doing"
+              : c.state;
+      counts[stage] += 1;
+    }
+    for (const i of fake.items) {
+      if (i.client === client && !overridden.has(i.id)) counts[COLUMN_OF[i.status]] += 1;
+    }
     return counts;
   };
   const end = (job: PortalJob, result: { error: string } | { missing: PortalJob["missing"] } = { missing: [] }) => {
@@ -200,30 +235,71 @@ export function createFakePortal(
         missing: result.missing,
       }),
     );
-    // The card stays, tied to its post.
+    // The card stays, tied to its post; any manual workflow override clears when explicitly sent.
     const card = fake.cards.find((c) => c.id === sent?.card);
-    if (card) card.item = id;
+    if (card) {
+      const fromStage = fake.workflows[card.id]?.stage ?? card.state;
+      card.item = id;
+      delete fake.workflows[card.id];
+      fake.cardEvents[card.id] = [
+        ...(fake.cardEvents[card.id] ?? []),
+        {
+          id: `ev-${hex()}`,
+          cardId: card.id,
+          client: card.client,
+          kind: "sent_to_portal",
+          fromStage,
+          toStage: "approval",
+          channel: null,
+          note: null,
+          byUserId: me(),
+          byName: "Marina",
+          createdAt: new Date().toISOString(),
+        },
+      ];
+    }
   };
   const sends = new Map<string, { type: PortalItem["type"]; files: number; card?: string }>();
   const reviewOf = (card: PortalCard) => (card.item || card.done ? null : (fake.reviews[card.id] ?? null));
+  const workflowFieldsOf = (wf: PortalCardWorkflow | undefined) =>
+    wf
+      ? {
+          approvalChannel: wf.approvalChannel,
+          approvalNote: wf.approvalNote,
+          approvedBy: wf.approvedBy,
+          approvedByName: wf.approvedByName,
+          approvedAt: wf.approvedAt,
+          deliveredBy: wf.deliveredBy,
+          deliveredByName: wf.deliveredByName,
+          deliveredAt: wf.deliveredAt,
+          manualStage: true,
+        }
+      : {};
   const stageOf = (card: PortalCard): PlanCard => {
     const item = card.item ? fake.items.find((i) => i.client === card.client && i.id === card.item) : undefined;
     const review = reviewOf(card);
-    return {
-      ...card,
-      stage: item
+    const wf = fake.workflows[card.id];
+    const stage: PortalColumn = wf
+      ? wf.stage
+      : item
         ? COLUMN_OF[item.status]
         : card.item
           ? "approval"
-          : review?.status === "approved"
-            ? "approved"
-            : review
-              ? "doing"
-              : card.state,
+          : card.done
+            ? "posted"
+            : review?.status === "approved"
+              ? "approved"
+              : review
+                ? "doing"
+                : card.state;
+    return {
+      ...card,
+      stage,
       postOn: item?.scheduledFor ?? card.date,
       link: item?.link ?? null,
       review,
       portalVerified: Boolean(item && item.files > 0),
+      ...workflowFieldsOf(wf),
     };
   };
   const byOrder = (a: PortalCard, b: PortalCard) => a.order - b.order || a.createdAt - b.createdAt;
@@ -250,6 +326,9 @@ export function createFakePortal(
     logos: {},
     names: {},
     hidden: new Set(),
+    policies: {},
+    workflows: {},
+    cardEvents: {},
     day: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`,
     jobs: new Map(),
     state: { stale: false, readAt: null, queued: 0 },
@@ -283,6 +362,7 @@ export function createFakePortal(
               color: fake.colors[client] ?? null,
               logo: fake.logos[client] ?? null,
               name: fake.names[client] ?? null,
+              portalPolicy: fake.policies[client] ?? "optional",
               ...(fake.made[client]
                 ? { madeAs: fake.made[client], mode: fake.made[client] === "project" ? "production" : "schedule" }
                 : {}),
@@ -294,16 +374,44 @@ export function createFakePortal(
       board: async (_orgId, client) => {
         guard();
         const shelf = new Set(fake.lists.filter((l) => l.kind === "materials").map((l) => l.id));
-        const cards = fake.cards.filter((c) => c.client === client && !c.item && !(c.list && shelf.has(c.list)));
+        const clientCards = fake.cards.filter((c) => c.client === client && !(c.list && shelf.has(c.list)));
         const items = fake.items.filter((i) => i.client === client);
-        const at = (column: PortalColumn) => items.filter((i) => COLUMN_OF[i.status] === column);
+        const byCol: Record<PortalColumn, PortalBoardCard[]> = {
+          todo: [],
+          doing: [],
+          approval: [],
+          adjusting: [],
+          approved: [],
+          scheduled: [],
+          posted: [],
+        };
+        const overridden = new Set<string>();
+        for (const c of clientCards) {
+          const wf = fake.workflows[c.id];
+          if (c.item) {
+            const item = items.find((i) => i.id === c.item);
+            if (wf && (!item || wf.stage !== COLUMN_OF[item.status])) {
+              overridden.add(c.item);
+              byCol[wf.stage].push({ ...c, review: null, stage: wf.stage, ...workflowFieldsOf(wf) });
+            }
+            continue;
+          }
+          const review = reviewOf(c);
+          if (wf) {
+            byCol[wf.stage].push({ ...c, review, stage: wf.stage, ...workflowFieldsOf(wf) });
+          } else if (c.done) {
+            byCol.posted.push({ ...c, review: null, stage: "posted" });
+          } else {
+            byCol[c.state].push({ ...c, review, stage: review?.status === "approved" ? "approved" : c.state });
+          }
+        }
+        const at = (column: PortalColumn) =>
+          items.filter((i) => !overridden.has(i.id) && COLUMN_OF[i.status] === column);
         return clone({
           client,
           state: fake.state,
-          cards: {
-            todo: cards.filter((c) => c.state === "todo").map((c) => ({ ...c, review: reviewOf(c) })),
-            doing: cards.filter((c) => c.state === "doing").map((c) => ({ ...c, review: reviewOf(c) })),
-          },
+          portalPolicy: fake.policies[client] ?? "optional",
+          cards: byCol,
           items: {
             approval: at("approval"),
             adjusting: at("adjusting"),
@@ -331,6 +439,88 @@ export function createFakePortal(
         if (!card) throw new ApiError(400, "portal.refused", "No such card");
         Object.assign(card, input, { updatedAt: card.updatedAt + 1 });
         return clone(card);
+      },
+      moveCardStage: async (orgId, cardId, input) => {
+        log("portal.moveCardStage", orgId, cardId, input);
+        guard();
+        const card = fake.cards.find((c) => c.id === cardId);
+        if (!card) throw new ApiError(404, "not_found", "Card not found");
+        const policy = fake.policies[card.client] ?? "optional";
+        if (
+          policy === "required" &&
+          ((card.item && true) || (input.stage !== "todo" && input.stage !== "doing") || input.approvalChannel)
+        ) {
+          throw new ApiError(
+            400,
+            "portal.portal_required",
+            "This client requires sending to the approval portal before moving past production",
+          );
+        }
+        const before = fake.workflows[card.id];
+        const fromStage = stageOf(card).stage;
+        const nowIso = new Date().toISOString();
+        card.state = input.stage === "todo" ? "todo" : "doing";
+        card.done = input.stage === "posted";
+        card.updatedAt = card.updatedAt + 1;
+        const isPostApproval = input.stage === "approved" || input.stage === "scheduled" || input.stage === "posted";
+        const wf: PortalCardWorkflow = {
+          cardId: card.id,
+          client: card.client,
+          stage: input.stage,
+          approvalChannel: !isPostApproval
+            ? null
+            : input.approvalChannel !== undefined
+              ? input.approvalChannel
+              : (before?.approvalChannel ?? null),
+          approvalNote: !isPostApproval ? null : input.note !== undefined ? input.note : (before?.approvalNote ?? null),
+          approvedBy: !isPostApproval
+            ? null
+            : input.stage === "approved" || input.approvalChannel
+              ? (me() ?? "u1")
+              : (before?.approvedBy ?? null),
+          approvedByName: !isPostApproval
+            ? null
+            : input.stage === "approved" || input.approvalChannel
+              ? "Marina"
+              : (before?.approvedByName ?? null),
+          approvedAt: !isPostApproval
+            ? null
+            : input.stage === "approved" || input.approvalChannel
+              ? nowIso
+              : (before?.approvedAt ?? null),
+          deliveredBy: input.stage === "posted" ? (me() ?? "u1") : null,
+          deliveredByName: input.stage === "posted" ? "Marina" : null,
+          deliveredAt: input.stage === "posted" ? nowIso : null,
+          updatedBy: me() ?? "u1",
+          updatedAt: nowIso,
+        };
+        fake.workflows[card.id] = wf;
+        const movedIntoApproval =
+          input.stage === "approved" &&
+          (Boolean(input.approvalChannel) ||
+            (fromStage !== "approved" && fromStage !== "scheduled" && fromStage !== "posted"));
+        const kind = input.stage === "posted" ? "delivered" : movedIntoApproval ? "external_approved" : "stage_changed";
+        fake.cardEvents[card.id] = [
+          ...(fake.cardEvents[card.id] ?? []),
+          {
+            id: `ev-${hex()}`,
+            cardId: card.id,
+            client: card.client,
+            kind,
+            fromStage,
+            toStage: input.stage,
+            channel: input.approvalChannel ?? null,
+            note: input.note ?? null,
+            byUserId: me() ?? "u1",
+            byName: "Marina",
+            createdAt: nowIso,
+          },
+        ];
+        return clone({ card, stage: input.stage, workflow: wf });
+      },
+      cardHistory: async (_orgId, cardId) => {
+        guard();
+        return clone({ events: fake.cardEvents[cardId] ?? [] });
       },
       deleteCard: async (orgId, cardId) => {
         log("portal.deleteCard", orgId, cardId);
@@ -421,6 +611,7 @@ export function createFakePortal(
         return clone({
           client,
           state: fake.state,
+          portalPolicy: fake.policies[client] ?? "optional",
           lists: lists.map(({ id, name, kind, week }) => ({
             id,
             name,
@@ -613,6 +804,13 @@ export function createFakePortal(
         if (color) fake.colors[client] = color;
         else delete fake.colors[client];
       },
+      setClientPortalPolicy: async (orgId, client, portalPolicy) => {
+        log("portal.setClientPortalPolicy", orgId, client, portalPolicy);
+        guard();
+        fake.policies[client] = portalPolicy;
+        if (fake.accounts[client]) fake.accounts[client].portalPolicy = portalPolicy;
+        return { portalPolicy };
+      },
       makeClient: async (orgId, { name, as }) => {
         log("portal.makeClient", orgId, name, as);
         guard();
@@ -675,14 +873,34 @@ export function createFakePortal(
         item.scheduledFor = `${scheduledFor}:00-03:00`;
         item.released = true;
       },
-      approveForClient: async (orgId, client, itemId, note) => {
-        log("portal.approveForClient", orgId, client, itemId, note);
+      approveForClient: async (orgId, client, itemId, note, channel?: PortalApprovalChannel) => {
+        if (channel) log("portal.approveForClient", orgId, client, itemId, note, channel);
+        else log("portal.approveForClient", orgId, client, itemId, note);
         guard();
         const item = fake.items.find((i) => i.client === client && i.id === itemId);
         if (!item || !["sent", "seen", "adjusted"].includes(item.status)) {
           throw new ApiError(400, "portal.refused", "Only a post waiting on the client's approval can be approved");
         }
         item.status = "approved";
+        const linked = fake.cards.find((c) => c.client === client && c.item === itemId);
+        if (linked) {
+          fake.cardEvents[linked.id] = [
+            ...(fake.cardEvents[linked.id] ?? []),
+            {
+              id: `ev-${hex()}`,
+              cardId: linked.id,
+              client,
+              kind: "external_approved",
+              fromStage: "approval",
+              toStage: "approved",
+              channel: channel ?? null,
+              note: note ?? null,
+              byUserId: me() ?? "u1",
+              byName: "Marina",
+              createdAt: new Date().toISOString(),
+            },
+          ];
+        }
       },
       clients: async (orgId) => {
         log("portal.clients", orgId);
@@ -691,7 +909,10 @@ export function createFakePortal(
         // The links only for who may manage: the fake gives them to everyone, as a server without a test person in mind
         // would; a test of that rule reads the client routes themselves.
         return clone({
-          clients: accounts.map(({ link: _link, ...rest }) => rest),
+          clients: accounts.map(({ link: _link, ...rest }) => ({
+            ...rest,
+            portalPolicy: fake.policies[rest.client] ?? rest.portalPolicy ?? "optional",
+          })),
           links: Object.fromEntries(accounts.filter((a) => a.link).map((a) => [a.client, a.link as string])),
         });
       },

@@ -1,4 +1,16 @@
-import { boolean, index, integer, jsonb, pgTable, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
 
@@ -501,4 +513,65 @@ export const portalPostArchive = pgTable(
     archivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("portal_post_archive_org_client").on(t.orgId, t.client, t.archivedAt)],
+);
+
+/** Whether a client's deliverables may advance off-portal (`optional`) or must go through the client portal (`required`). */
+export type PortalPolicy = "optional" | "required";
+
+/** Channel through which an external approval happened outside the approval portal. */
+export type PortalApprovalChannel = "whatsapp" | "email" | "in_person" | "phone" | "other";
+
+/** Structured event kind recorded in `portal_card_events`. */
+export type PortalCardEventKind = "stage_changed" | "external_approved" | "delivered" | "sent_to_portal";
+
+/**
+ * Per-card manual workflow state kept in this server's DB so it works identically for both embedded and bridge portals
+ * (docs/adr/doug-0202-portal-manual-stages.md). Stores the manual stage, external approval channel/note, and delivery
+ * timestamps when cards advance without requiring a portal post.
+ */
+export const portalCardWorkflow = pgTable(
+  "portal_card_workflow",
+  {
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    client: text().notNull(),
+    cardId: text().notNull(),
+    stage: text().notNull(),
+    approvalChannel: text().$type<PortalApprovalChannel>(),
+    approvalNote: text(),
+    approvedByUserId: text().references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamp({ withTimezone: true }),
+    deliveredByUserId: text().references(() => users.id, { onDelete: "set null" }),
+    deliveredAt: timestamp({ withTimezone: true }),
+    updatedByUserId: text().references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.cardId] }), index("portal_card_workflow_org_client").on(t.orgId, t.client)],
+);
+
+/**
+ * Chronological movement, external approval, delivery, and portal-send history for a card
+ * (docs/adr/doug-0202-portal-manual-stages.md).
+ */
+export const portalCardEvents = pgTable(
+  "portal_card_events",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    client: text().notNull(),
+    cardId: text().notNull(),
+    kind: text().$type<PortalCardEventKind>().notNull(),
+    fromStage: text(),
+    toStage: text(),
+    channel: text().$type<PortalApprovalChannel>(),
+    note: text(),
+    byUserId: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("portal_card_events_org_card").on(t.orgId, t.cardId, t.createdAt)],
 );

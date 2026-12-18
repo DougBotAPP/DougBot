@@ -2276,6 +2276,60 @@
       "empty": "Drive 中没有已上传的文件。",
       "more": "显示更多",
       "add_other": "添加 {{count}} 个文件"
+    },
+    "policy": {
+      "label": "客户门户",
+      "optional": "可选（自由移动）",
+      "required": "必填（仅限通过门户）",
+      "optionalShort": "可选",
+      "requiredShort": "必填",
+      "optionalHint": "卡片可以在所有阶段间自由移动、记录外部审批并手动标记为已交付。",
+      "requiredHint": "未发送到门户的卡片在提交至客户审批门户前将保留在制作阶段。",
+      "saved": "已更新客户门户设置。",
+      "requiredError": "该客户要求在离开制作阶段前先发送到审批门户。请通过门户发送或将客户设置改为可选。",
+      "gatedHint": "该客户必须使用门户。请通过门户发送或更改客户设置以手动移动。"
+    },
+    "externalApproval": {
+      "action": "记录外部审批",
+      "title": "记录外部审批",
+      "text": "保存客户在门户之外给出的审批，并将卡片移至已审批。",
+      "channel": "审批渠道",
+      "channelOptional": "审批渠道（可选）",
+      "channelNone": "未指定",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "电子邮件",
+        "in_person": "当面",
+        "phone": "电话",
+        "other": "其他"
+      },
+      "note": "备注（可选）",
+      "notePlaceholder": "客户查看最终稿后已通过 WhatsApp 确认审批",
+      "confirm": "保存审批",
+      "done": "已为“{{title}}”保存外部审批。",
+      "badge": "通过 {{channel}} 审批",
+      "approvedManually": "手动审批"
+    },
+    "manualStage": {
+      "moveHeading": "移至阶段",
+      "markDelivered": "标记为已交付",
+      "deliveredBadge": "手动交付",
+      "deliveredDone": "已将“{{title}}”标记为已交付。",
+      "movedDone": "已将“{{title}}”移至{{column}}。",
+      "deliveredBy": "由 {{name}} 交付",
+      "approvedBy": "由 {{name}} 审批",
+      "postedTitle": "已发布与已交付"
+    },
+    "cardHistory": {
+      "title": "流转记录",
+      "empty": "暂无阶段变更记录。",
+      "stageChanged": "从{{from}}移至{{to}}",
+      "stageSet": "移至{{to}}",
+      "externalApproved": "已记录外部审批",
+      "externalApprovedVia": "已记录通过 {{channel}} 的外部审批",
+      "delivered": "已标记为交付",
+      "sentToPortal": "已发送至客户门户",
+      "by": "操作人：{{name}}"
     }
   },
   "liveVoice": {

@@ -1,4 +1,11 @@
-import type { PortalClientColor, PortalColumn, PortalMissing, PortalStatus, PortalType } from "@dougbot/client";
+import type {
+  PortalApprovalChannel,
+  PortalClientColor,
+  PortalColumn,
+  PortalMissing,
+  PortalStatus,
+  PortalType,
+} from "@dougbot/client";
 
 /**
  * The approval portal's words on the phone (ADR 9001). This feature is this instance's own, so its words live beside
@@ -327,6 +334,52 @@ const en = {
     noPhotos: "Allow access to your photos in Settings to add them.",
     openSettings: "Settings",
   },
+  policy: {
+    label: "Client portal",
+    optional: "Optional (free movement)",
+    required: "Required (via Portal only)",
+    optionalShort: "Optional",
+    requiredShort: "Required",
+    saved: "Client portal setting saved.",
+    gatedHint: "Portal required for this client. Send via Portal or switch to optional.",
+  },
+  externalApproval: {
+    action: "Record external approval",
+    title: "Record external approval",
+    channel: "Approval channel",
+    channelOptional: "Approval channel (optional)",
+    channelNone: "Not specified",
+    channels: {
+      whatsapp: "WhatsApp",
+      email: "Email",
+      in_person: "In person",
+      phone: "Phone",
+      other: "Other",
+    } satisfies Record<PortalApprovalChannel, string>,
+    notePlaceholder: "Optional note about the approval",
+    confirm: "Save approval",
+    done: (title: string) => `External approval saved for “${title}”.`,
+    badge: (channel: string) => `Approved via ${channel}`,
+    approvedManually: "Approved manually",
+  },
+  manualStage: {
+    markDelivered: "Mark as delivered",
+    deliveredBadge: "Delivered manually",
+    deliveredDone: (title: string) => `“${title}” marked as delivered.`,
+    deliveredBy: (name: string) => `Delivered by ${name}`,
+    approvedBy: (name: string) => `Approved by ${name}`,
+  },
+  cardHistory: {
+    title: "Movement history",
+    empty: "No stage changes recorded yet.",
+    stageChanged: (from: string, to: string) => `Moved from ${from} to ${to}`,
+    stageSet: (to: string) => `Moved to ${to}`,
+    externalApproved: "External approval recorded",
+    externalApprovedVia: (channel: string) => `External approval recorded via ${channel}`,
+    delivered: "Marked as delivered",
+    sentToPortal: "Sent to the client portal",
+    by: (name: string) => `by ${name}`,
+  },
 };
 
 export type PortalWords = typeof en;
@@ -644,6 +697,52 @@ const ptBR: PortalWords = {
     linkCopied: "Link copiado.",
     noPhotos: "Libere o acesso às fotos nos Ajustes para adicioná-las.",
     openSettings: "Ajustes",
+  },
+  policy: {
+    label: "Portal do cliente",
+    optional: "Opcional (movimentação livre)",
+    required: "Obrigatório (somente via Portal)",
+    optionalShort: "Opcional",
+    requiredShort: "Obrigatório",
+    saved: "Configuração do portal salva.",
+    gatedHint: "Portal obrigatório para este cliente. Envie pelo Portal ou altere para opcional.",
+  },
+  externalApproval: {
+    action: "Registrar aprovação externa",
+    title: "Registrar aprovação externa",
+    channel: "Canal da aprovação",
+    channelOptional: "Canal da aprovação (opcional)",
+    channelNone: "Não informado",
+    channels: {
+      whatsapp: "WhatsApp",
+      email: "E-mail",
+      in_person: "Presencial",
+      phone: "Telefone",
+      other: "Outro",
+    } satisfies Record<PortalApprovalChannel, string>,
+    notePlaceholder: "Observação opcional sobre a aprovação",
+    confirm: "Salvar aprovação",
+    done: (title: string) => `Aprovação externa registrada para “${title}”.`,
+    badge: (channel: string) => `Aprovado via ${channel}`,
+    approvedManually: "Aprovado manualmente",
+  },
+  manualStage: {
+    markDelivered: "Marcar como entregue",
+    deliveredBadge: "Entregue manualmente",
+    deliveredDone: (title: string) => `“${title}” marcado como entregue.`,
+    deliveredBy: (name: string) => `Entregue por ${name}`,
+    approvedBy: (name: string) => `Aprovado por ${name}`,
+  },
+  cardHistory: {
+    title: "Histórico de movimentação",
+    empty: "Nenhuma movimentação registrada ainda.",
+    stageChanged: (from: string, to: string) => `Movido de ${from} para ${to}`,
+    stageSet: (to: string) => `Movido para ${to}`,
+    externalApproved: "Aprovação externa registrada",
+    externalApprovedVia: (channel: string) => `Aprovação externa registrada via ${channel}`,
+    delivered: "Marcado como entregue",
+    sentToPortal: "Enviado ao portal do cliente",
+    by: (name: string) => `por ${name}`,
   },
 };
 

@@ -1,4 +1,4 @@
-import type { PortalClientColor } from "@dougbot/client";
+import type { PortalClientColor, PortalPolicy } from "@dougbot/client";
 import {
   ApiError,
   usePortalOverview,
@@ -6,9 +6,11 @@ import {
   useSetPortalClientHidden,
   useSetPortalClientLogo,
   useSetPortalClientName,
+  useSetPortalClientPolicy,
 } from "@dougbot/client";
 import {
   PORTAL_CLIENT_COLORS,
+  PORTAL_POLICIES,
   portalClientColors,
   portalClientLogos,
   portalClientName,
@@ -17,6 +19,7 @@ import {
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { GroupedList, GroupedRow, Icon, Text, useTheme, useToast } from "@/ui";
 import { useOrgId } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
 import { PromptForm, SheetTitle } from "../shared/PromptForm";
 import { errorHaptic, successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
@@ -45,9 +48,11 @@ export function ClientEditSheet({ client }: { client: string }) {
   const clients = usePortalOverview(orgId).data?.clients;
   const logo = portalClientLogos(clients).get(client);
   const color = portalClientColors(clients).get(client);
+  const portalPolicy: PortalPolicy = clients?.find((x) => x.client === client)?.portalPolicy ?? "optional";
   const rename = useSetPortalClientName(orgId);
   const setColor = useSetPortalClientColor(orgId);
   const setLogo = useSetPortalClientLogo(orgId, client);
+  const setPolicy = useSetPortalClientPolicy(orgId);
   const hide = useSetPortalClientHidden(orgId);
   const name = portalClientName(client);
   const slugName = portalClientSlugName(client);
@@ -97,6 +102,29 @@ export function ClientEditSheet({ client }: { client: string }) {
     setColor.mutate({ client, color: next }, { onError: fail });
   };
 
+  const askPolicy = async () => {
+    const key = await pickOne({
+      title: w.policy.label,
+      value: portalPolicy,
+      options: PORTAL_POLICIES.map((value) => ({
+        key: value,
+        label: w.policy[value],
+      })),
+    });
+    if (key !== "optional" && key !== "required") return;
+    if (key === portalPolicy) return;
+    setPolicy.mutate(
+      { client, portalPolicy: key },
+      {
+        onSuccess: () => {
+          successHaptic();
+          toast({ title: w.policy.saved, icon: "check" });
+        },
+        onError: fail,
+      },
+    );
+  };
+
   const askRemove = () =>
     Alert.alert(e.removeTitle(name), e.removeText, [
       { text: w.cancel, style: "cancel" },
@@ -127,6 +155,15 @@ export function ClientEditSheet({ client }: { client: string }) {
       />
       <GroupedList>
         <GroupedRow key="name" label={e.name} value={name} chevron onPress={askName} />
+        <GroupedRow
+          key="policy"
+          icon="send"
+          label={w.policy.label}
+          value={portalPolicy === "required" ? w.policy.requiredShort : w.policy.optionalShort}
+          disabled={setPolicy.isPending}
+          chevron
+          onPress={() => void askPolicy()}
+        />
         <GroupedRow
           key="picture"
           icon="image"
