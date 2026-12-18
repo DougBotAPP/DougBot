@@ -1,5 +1,4 @@
 import {
-  APP_OAUTH_RETURN,
   type GitHubAppInstallation,
   useCompleteGitHubApp,
   useConnections,
@@ -28,7 +27,8 @@ import { shareAppLogo } from "../files/source";
 import { chooseAction, confirmAction } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
 import { errorHaptic, successHaptic } from "../shared/parts";
-import { APP_RETURN_URL, authAnswerOf, doneFinishing, markFinishing, stateOf } from "./logic";
+import { useAppReturn } from "./app-return";
+import { authAnswerOf, doneFinishing, markFinishing, stateOf } from "./logic";
 
 /**
  * Installing the DougBot GitHub app from the phone (ADR 0156): GitHub's page in the browser, back to the app with
@@ -41,13 +41,14 @@ export function useInstallGitHubAppHere() {
   const toast = useToast();
   const install = useInstallGitHubApp(orgId);
   const complete = useCompleteGitHubApp(orgId);
+  const back = useAppReturn();
   const run = async (): Promise<{ installed: boolean; error: string | null }> => {
     let state: string | null = null;
     try {
-      const url = await install.mutateAsync(APP_OAUTH_RETURN);
+      const url = await install.mutateAsync(back.returnTo);
       state = stateOf(url);
       if (state) markFinishing(state);
-      const result = await WebBrowser.openAuthSessionAsync(url, APP_RETURN_URL);
+      const result = await WebBrowser.openAuthSessionAsync(url, back.url);
       if (result.type !== "success") return { installed: false, error: null };
       const answer = authAnswerOf(result.url);
       if (answer?.kind === "error") {
@@ -85,6 +86,7 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
   const connections = useConnections(orgId);
   const remove = useRemoveGitHubApp(orgId);
   const startManifest = useStartGitHubAppManifest();
+  const back = useAppReturn();
   const removeSettings = useRemoveGitHubAppSettings();
   const installer = useInstallGitHubAppHere();
   const github = connections.data?.find((c) => c.connector === "github" && !c.revokedAt);
@@ -141,8 +143,8 @@ export function GitHubAppGroup({ onConnectAccount }: { onConnectAccount: () => v
     if (startManifest.isPending) return;
     markFinishing("manifest");
     try {
-      const startUrl = await startManifest.mutateAsync(APP_OAUTH_RETURN);
-      const result = await WebBrowser.openAuthSessionAsync(startUrl, APP_RETURN_URL);
+      const startUrl = await startManifest.mutateAsync(back.returnTo);
+      const result = await WebBrowser.openAuthSessionAsync(startUrl, back.url);
       if (result.type === "success") {
         const answer = authAnswerOf(result.url);
         if (answer?.kind === "error") {

@@ -393,7 +393,7 @@ export const desktopPtBR = {
     runningText: "Este app roda ele. Abra para entrar.",
     openIt: "Abrir",
   },
-  /** A link to a server (`agenteschat://connect`): the server in large type, nothing changes before Connect. */
+  /** A link to a server (`dougbot://connect`): the server in large type, nothing changes before Connect. */
   link: {
     question: "Abrir este workspace no app?",
     questionSignIn: "Entrar neste servidor com a sua conta do outro aparelho?",

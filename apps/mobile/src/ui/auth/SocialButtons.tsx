@@ -71,7 +71,7 @@ export function useSocialProviders(only?: SignInProvider[]): SignInProvider[] {
  * Apple full width (the system's button on iOS, Apple's rules), then Google and GitHub side by side in one row, each
  * with its mark and only its name: three stacked "Continuar com …" buttons under the e-mail's own were the tallest
  * thing on the screen. On iOS, Apple's native sign-in is sent to the server as an ID token; the others go through the
- * system browser and back on `agenteschat://`. A refusal there shows on the server's sign-in page in that browser
+ * system browser and back on `dougbot://`. A refusal there shows on the server's sign-in page in that browser
  * (apps/server auth.ts `onAPIError`).
  */
 export function SocialButtons({

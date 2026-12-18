@@ -49,7 +49,7 @@ import { MembersFullNote } from "./MembersFullNote";
 const REASON_LIMIT = { max: JOIN_REASON_MAX };
 /**
  * Requests to join through an invitation link (ADR 0068, 0184), as a native form sheet: the web's Convites › Esperando
- * você on the phone, opened by the push, Atividade's card and `agenteschat://join-requests`. Each is approved with
+ * você on the phone, opened by the push, Atividade's card and `dougbot://join-requests`. Each is approved with
  * what its link gives (Cargo, Canais, Agentes, changed here first if need be; a suggestion starts on nothing past
  * Todos), or denied with a reason the person reads in the email. On a server that sends no email, approving hands the
  * approver the invitation's link to share. `focus`: the request tapped on Convites, on top. With no room left nobody

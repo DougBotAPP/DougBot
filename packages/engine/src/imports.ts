@@ -525,6 +525,21 @@ export function planImport(input: ImportInput, state: ImportState): { items: Pla
   return { items };
 }
 
+/** How our own export names its workspace in `source.ref` now, and how it did before doug-0207. */
+const OWN_REF = "dougbot:";
+const LEGACY_OWN_REF = "agenteschat:";
+
+/**
+ * The same workspace's export under the other name (`dougbot:<org>` ⇄ `agenteschat:<org>`), null for any other
+ * package: an export made before docs/adr/doug-0207-dougbot-link-scheme.md and one made after are one package, so
+ * importing the new one updates what the old one brought.
+ */
+export function ownExportTwin(ref: string): string | null {
+  if (ref.startsWith(OWN_REF)) return LEGACY_OWN_REF + ref.slice(OWN_REF.length);
+  if (ref.startsWith(LEGACY_OWN_REF)) return OWN_REF + ref.slice(LEGACY_OWN_REF.length);
+  return null;
+}
+
 /** The workspace as the plan needs it, for one source package as this person imported it. */
 export async function loadImportState(
   db: Database,
@@ -536,6 +551,7 @@ export async function loadImportState(
   // Another app's reply is one package per app ("grok-bot"). Replies imported before that were kept under the
   // model's own name for the export ("grok-bot:my-bots"): they are the same package, so asking again finds them.
   const reply = source.app === "agenteschat" && /^[a-z0-9-]+$/.test(source.ref);
+  const twin = ownExportTwin(source.ref);
   const found = await db
     .select()
     .from(importItems)
@@ -546,7 +562,9 @@ export async function loadImportState(
         eq(importItems.sourceApp, source.app),
         reply
           ? or(eq(importItems.sourceRef, source.ref), like(importItems.sourceRef, `${source.ref}:%`))
-          : eq(importItems.sourceRef, source.ref),
+          : twin
+            ? inArray(importItems.sourceRef, [source.ref, twin])
+            : eq(importItems.sourceRef, source.ref),
       ),
     );
   // Of two rows with one key, the last one is the one the plan sees: this package's own, else the newest.
@@ -687,6 +705,7 @@ export async function applyImport(
   const state = await loadImportState(db, actorId, orgId, source);
   const plan = planImport(input, state);
   if (input.dryRun) return { items: plan.items.map(publicItem) };
+  await renameLegacyExportRows(db, actorId, orgId, source);
   const writes = plan.items.filter((i) => i.action === "create" || i.action === "update").length;
   if (writes > IMPORT_LIMITS.perApply) {
     throw new ValidationError(
@@ -903,6 +922,31 @@ export async function applyImport(
     },
   });
   return { items: plan.items.map(publicItem) };
+}
+
+/**
+ * A new export of a workspace (`dougbot:<org>`) brought where an older one of it (`agenteschat:<org>`) was: what the
+ * older one brought is renamed to the new name, so it stays one package. A rename, never over a row the new name has.
+ */
+async function renameLegacyExportRows(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  source: { app: string; ref: string },
+): Promise<void> {
+  if (!source.ref.startsWith(OWN_REF)) return;
+  const legacy = ownExportTwin(source.ref);
+  if (!legacy) return;
+  await db.execute(sql`
+    update ${importItems} as old set source_ref = ${source.ref}, updated_at = now()
+    where old.org_id = ${orgId} and old.created_by_user_id = ${actorId} and old.source_app = ${source.app}
+      and old.source_ref = ${legacy}
+      and not exists (
+        select 1 from ${importItems} as cur
+        where cur.org_id = old.org_id and cur.created_by_user_id = old.created_by_user_id
+          and cur.source_app = old.source_app and cur.source_ref = ${source.ref}
+          and cur.kind = old.kind and cur.key = old.key
+      )`);
 }
 
 /**

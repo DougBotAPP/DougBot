@@ -178,7 +178,9 @@ export async function exportBundle(db: Database, actorId: string, orgId: string)
   return {
     format: "agenteschat.bundle",
     version: 1,
-    source: { app: "agenteschat", ref: orgId, name: org?.name ?? "", files: [] },
+    // DougBot's own name: an importer reads it as `dougbot:<org>`, and an older export's `agenteschat` as the same
+    // package (docs/adr/doug-0207-dougbot-link-scheme.md, `ownExportTwin` in imports.ts).
+    source: { app: "dougbot", ref: orgId, name: org?.name ?? "", files: [] },
     agents: agentRows.map((a) => ({
       key: a.id,
       name: a.name,

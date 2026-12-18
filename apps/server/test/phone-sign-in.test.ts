@@ -147,6 +147,8 @@ describe("GET /api/instance", () => {
       firecrawlLocal: false,
       // A test server reads no Marketplace feed (`MARKETPLACE_FEED_URL` is off outside production, doug-0151).
       marketplaceFeed: false,
+      // The phone's connector sign-ins come back on DougBot's own scheme (docs/adr/doug-0207-dougbot-link-scheme.md).
+      appScheme: "dougbot",
       // Not inside a person's own computer: no native mode here (docs/adr/doug-0154-start-here.md).
       personalComputer: false,
       // The Doug team's texts, loaded here by the tests' stand-ins (`dougTextsState`, doug-0136 addenda 2026-12-05).

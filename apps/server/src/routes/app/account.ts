@@ -1121,7 +1121,7 @@ export function accountRoutes(deps: AppDeps) {
       security,
       summary: "A one-time sign-in for the phone app",
       description:
-        "For the QR code of “Parear celular”: `agenteschat://connect?server=…&token=…`. The phone trades the token at `POST /api/auth/sign-in/one-time-token` for a session of its own: once, within a few minutes, and only while this session lasts. No code is issued while the installation is local-only or its managed address is not ready.",
+        "For the QR code of “Parear celular”: `dougbot://connect?server=…&token=…`. The phone trades the token at `POST /api/auth/sign-in/one-time-token` for a session of its own: once, within a few minutes, and only while this session lasts. No code is issued while the installation is local-only or its managed address is not ready.",
       responses: {
         201: json(
           z.object({

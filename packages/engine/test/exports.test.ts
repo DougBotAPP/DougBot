@@ -118,7 +118,7 @@ test("export: what everyone may see, never keys; imported into another workspace
   await expect(exportBundle(db, member.id, org.id)).rejects.toThrow(ForbiddenError);
 
   const bundle = await exportBundle(db, owner.id, org.id);
-  expect(bundle.source).toEqual({ app: "agenteschat", ref: org.id, name: "Acme", files: [] });
+  expect(bundle.source).toEqual({ app: "dougbot", ref: org.id, name: "Acme", files: [] });
   expect(bundle.agents).toEqual([
     {
       key: agent.id,

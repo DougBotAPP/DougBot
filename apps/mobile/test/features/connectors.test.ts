@@ -23,6 +23,7 @@ import {
 import type { TFunction } from "i18next";
 import {
   accountActions,
+  appReturnFor,
   authAnswerOf,
   brandOf,
   capabilityLines,
@@ -256,34 +257,51 @@ describe("the browser round trip", () => {
   test("the state in the authorize URL, and the answer the browser brings back", () => {
     expect(stateOf("https://github.com/login/oauth/authorize?state=abc&client_id=x")).toBe("abc");
     expect(stateOf("not a url")).toBeNull();
+    expect(authAnswerOf("dougbot://connectors/oauth?state=abc&code=123")).toEqual({
+      kind: "code",
+      state: "abc",
+      code: "123",
+    });
+    // An older server's answer, on agentes.chat's scheme, reads the same.
     expect(authAnswerOf("agenteschat://connectors/oauth?state=abc&code=123")).toEqual({
       kind: "code",
       state: "abc",
       code: "123",
     });
-    expect(authAnswerOf("agenteschat://connectors/oauth?error=access_denied")).toEqual({
+    expect(authAnswerOf("dougbot://connectors/oauth?error=access_denied")).toEqual({
       kind: "error",
       error: "access_denied",
     });
     expect(authAnswerOf("agenteschat://connectors/oauth?state=abc")).toBeNull();
   });
 
-  test("the agentes.chat GitHub app's install comes back with its installation, finished with the app's session", () => {
-    expect(authAnswerOf("agenteschat://connectors/oauth?state=abc&code=123&installation_id=42")).toEqual({
+  test("DougBot's own link where the server sends it back there, agentes.chat's on an older server", () => {
+    expect(appReturnFor({ appScheme: "dougbot" })).toEqual({
+      returnTo: "app:dougbot",
+      url: "dougbot://connectors/oauth",
+    });
+    // An older server (no `appScheme`) or an answer not in yet: the marker every server knows, and the link it uses.
+    for (const older of [{}, undefined, null]) {
+      expect(appReturnFor(older)).toEqual({ returnTo: "app:connectors", url: "agenteschat://connectors/oauth" });
+    }
+  });
+
+  test("the DougBot GitHub app's install comes back with its installation, finished with the app's session", () => {
+    expect(authAnswerOf("dougbot://connectors/oauth?state=abc&code=123&installation_id=42")).toEqual({
       kind: "code",
       state: "abc",
       code: "123",
       installationId: 42,
     });
     // Asked of the account's owner: no installation yet, said as news.
-    expect(authAnswerOf("agenteschat://connectors/oauth?error=requested")).toEqual({
+    expect(authAnswerOf("dougbot://connectors/oauth?error=requested")).toEqual({
       kind: "error",
       error: "requested",
     });
     // Only a whole positive number is an installation.
     for (const bad of ["", "0", "-3", "4.5", "abc", "9007199254740993"]) {
       expect(installationIdOf(bad)).toBeUndefined();
-      expect(authAnswerOf(`agenteschat://connectors/oauth?state=s&code=c&installation_id=${bad}`)).toEqual({
+      expect(authAnswerOf(`dougbot://connectors/oauth?state=s&code=c&installation_id=${bad}`)).toEqual({
         kind: "code",
         state: "s",
         code: "c",
@@ -488,7 +506,7 @@ describe("GitHub through the agentes.chat app (ADR 0156), as the web shows it", 
     expect(back).toContain("installationIdOf(params.installation_id)");
     // The server's own app is made on GitHub via the manifest auth session and returns straight to the app.
     expect(app).not.toContain("/settings/connectors");
-    expect(app).toContain("startManifest.mutateAsync(APP_OAUTH_RETURN)");
+    expect(app).toContain("startManifest.mutateAsync(back.returnTo)");
     expect(back).toContain('state === "manifest"');
   });
 

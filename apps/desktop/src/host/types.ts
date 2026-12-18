@@ -320,7 +320,7 @@ export interface Host {
   discover(): Promise<Candidate[]>;
   /** Whether `server` is a DougBot server this app can use (`GET /api/instance`). */
   checkServer(server: string): Promise<ServerCheck>;
-  /** The connect link (`agenteschat://connect…`) waiting for an answer, taken once; null when none. */
+  /** The connect link (`dougbot://connect…`) waiting for an answer, taken once; null when none. */
   takeLink(): Promise<string | null>;
   /** A connect link arrived (the welcome window takes it). */
   onLink(cb: () => void): () => void;

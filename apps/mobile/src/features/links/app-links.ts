@@ -206,7 +206,7 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
 
 /**
  * A URL the app was opened with → where it goes. Only the web's addresses (`https://<host>/…`) change: the app's own
- * scheme (`agenteschat://chat/…`) and paths stay as they are (null).
+ * scheme (`dougbot://chat/…`) and paths stay as they are (null).
  */
 export function appLinkFromUrl(url: string): AppLink {
   const match = /^https?:\/\/[^/?#]+(\/[^?#]*)?(?:\?([^#]*))?/i.exec(url.trim());

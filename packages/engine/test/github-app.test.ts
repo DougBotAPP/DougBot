@@ -324,6 +324,8 @@ describe("GitHub App installations are bound to one organization", () => {
       await w.db.delete(schema.oauthStates);
       return row?.returnTo;
     };
+    expect(await landing("app:dougbot")).toBe("app:dougbot");
+    // The marker of phone builds from before doug-0207, kept so their return comes back on the scheme they wait for.
     expect(await landing("app:connectors")).toBe("app:connectors");
     expect(await landing("desktop:/org/x/settings/connectors")).toBe("/org/x/settings/connectors");
     expect(await landing("https://evil.example")).toBe("/");

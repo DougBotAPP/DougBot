@@ -392,7 +392,7 @@ export function githubAppRoutes(deps: AppDeps) {
       security,
       summary: "GitHub's redirect after installing (browser navigation)",
       description:
-        "Checks the state and that the person's GitHub account can see the installation, binds it to the organization (its GitHub when it had none), then redirects to the web app with `github_app=installed`, or `github_app_error=` `requested`, `cancelled`, `expired`, `used`, `other_account`, `not_visible`, `other_workspace`, `installed_outside`, `owner_required`, `owner_unknown`, `not_allowed`, `misconfigured` (GitHub refused this server's app: its client id or secret is wrong, which is logged as an error) or `failed`. A new binding needs an installation GitHub made after the state was issued (`installed_outside` otherwise, also for `setup_action=update` of one not bound here, and for `setup_action=install` without a state: installed from GitHub's own page). `setup_action=update` without a state (repositories changed on GitHub's own page) lands on the web app with nothing to finish. Started by the phone app: no session needed, it redirects to `agenteschat://connectors/oauth` with `state`, `code` and `installation_id` (or `error`).",
+        "Checks the state and that the person's GitHub account can see the installation, binds it to the organization (its GitHub when it had none), then redirects to the web app with `github_app=installed`, or `github_app_error=` `requested`, `cancelled`, `expired`, `used`, `other_account`, `not_visible`, `other_workspace`, `installed_outside`, `owner_required`, `owner_unknown`, `not_allowed`, `misconfigured` (GitHub refused this server's app: its client id or secret is wrong, which is logged as an error) or `failed`. A new binding needs an installation GitHub made after the state was issued (`installed_outside` otherwise, also for `setup_action=update` of one not bound here, and for `setup_action=install` without a state: installed from GitHub's own page). `setup_action=update` without a state (repositories changed on GitHub's own page) lands on the web app with nothing to finish. Started by the phone app: no session needed, it redirects to the phone app's link (`dougbot://connectors/oauth`, or `agenteschat://connectors/oauth` for the older marker `app:connectors`) with `state`, `code` and `installation_id` (or `error`).",
       request: {
         query: z.object({
           state: z.string().optional(),
@@ -412,9 +412,12 @@ export function githubAppRoutes(deps: AppDeps) {
       const refused = q.setup_action === "request" ? "requested" : q.error ? "cancelled" : null;
       if (started && isAppReturn(started.returnTo)) {
         if (refused || !q.code || !q.installation_id) {
-          return c.redirect(appOAuthRedirect({ error: refused ?? "failed" }), 302);
+          return c.redirect(appOAuthRedirect(started.returnTo, { error: refused ?? "failed" }), 302);
         }
-        return c.redirect(appOAuthRedirect({ state: q.state, code: q.code, installationId: q.installation_id }), 302);
+        return c.redirect(
+          appOAuthRedirect(started.returnTo, { state: q.state, code: q.code, installationId: q.installation_id }),
+          302,
+        );
       }
       // Repositories changed on GitHub's own page (the app redirects on update): nothing of ours to finish or to fail.
       if (!q.state && q.setup_action === "update" && !q.error) return c.redirect(`${base}/`, 302);
@@ -533,7 +536,7 @@ export function githubAppRoutes(deps: AppDeps) {
       security,
       summary: "The page that sends this server's GitHub App manifest to GitHub (browser navigation)",
       description:
-        "Posts the manifest to `https://github.com/settings/apps/new` by itself. Its state must be this person's (`POST /github-app/manifest`); otherwise back to the web app with `github_app_error=`, or to `agenteschat://connectors/oauth?error=` when started by the phone app.",
+        "Posts the manifest to `https://github.com/settings/apps/new` by itself. Its state must be this person's (`POST /github-app/manifest`); otherwise back to the web app with `github_app_error=`, or to the phone app's link (`dougbot://connectors/oauth?error=`) when started by the phone app.",
       request: { query: z.object({ state: z.string().max(1000).optional() }) },
       responses: {
         200: { description: "The page", content: { "text/html": { schema: z.string() } } },
@@ -547,7 +550,7 @@ export function githubAppRoutes(deps: AppDeps) {
       const checked = await manifestState(state, user?.id ?? null);
       if (checked.kind === "needsSignIn") return c.redirect(signInPage(deps.config.PUBLIC_URL, c.req.url), 302);
       if (checked.kind === "refused") {
-        if (checked.app) return c.redirect(appOAuthRedirect({ error: checked.refused }), 302);
+        if (checked.app) return c.redirect(appOAuthRedirect(checked.returnTo, { error: checked.refused }), 302);
         return c.redirect(oauthFailedUrl(base, checked.returnTo, "github_app_error", checked.refused), 302);
       }
       const [row] = await deps.db
@@ -577,7 +580,7 @@ export function githubAppRoutes(deps: AppDeps) {
       security,
       summary: "GitHub's redirect after creating this server's GitHub App (browser navigation)",
       description:
-        "Same person and still the server's owner: GitHub's app for the code (`POST /app-manifests/{code}/conversions`) is kept sealed, then back to the web app with `github_app=created` (or `agenteschat://connectors/oauth?state=manifest&code=created` when started by the phone app), or `github_app_error=` / `error=` `expired`, `other_account`, `not_allowed` or `failed`.",
+        "Same person and still the server's owner: GitHub's app for the code (`POST /app-manifests/{code}/conversions`) is kept sealed, then back to the web app with `github_app=created` (or `dougbot://connectors/oauth?state=manifest&code=created` when started by the phone app), or `github_app_error=` / `error=` `expired`, `other_account`, `not_allowed` or `failed`.",
       request: { query: z.object({ code: z.string().max(200).optional(), state: z.string().max(1000).optional() }) },
       responses: { 302: { description: "Back to the web app, or to the phone app" }, ...errors },
     }),
@@ -589,7 +592,10 @@ export function githubAppRoutes(deps: AppDeps) {
       const back = (returnTo: string, appFlow: boolean, param: string, value: string) =>
         appFlow
           ? c.redirect(
-              appOAuthRedirect(param === "github_app" ? { state: "manifest", code: value } : { error: value }),
+              appOAuthRedirect(
+                returnTo,
+                param === "github_app" ? { state: "manifest", code: value } : { error: value },
+              ),
               302,
             )
           : c.redirect(oauthFailedUrl(base, returnTo, param, value), 302);
