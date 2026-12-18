@@ -1,6 +1,6 @@
 import type { Artifact, ArtifactContent, ArtifactKind } from "@dougbot/client";
 import { ApiError, isLiveFileKind, keys } from "@dougbot/client";
-import { deliveryFileName } from "@dougbot/client/lib/delivery-kit";
+import { deliveryFileName, uniqueNames } from "@dougbot/client/lib/delivery-kit";
 import { artifactPlace } from "@dougbot/client/lib/drive";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Dialog, DialogFooter, type IconName, Menu } from "@dougbot/ui";
@@ -14,7 +14,7 @@ import { goToTarget } from "@/components/NotificationOpen";
 import { useOrg } from "@/components/org-context";
 import type { MenuEntry } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
-import { fileSaver } from "./fileSaver";
+import { fileSaver, saveSpaced } from "./fileSaver";
 import { useFileShare } from "./ShareDialog";
 
 type Target = Pick<Artifact, "id" | "title">;
@@ -128,6 +128,7 @@ export function useArtifactDownload() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
+  const toast = useToast();
   const nameOf = (a: Downloadable, version?: number, content?: ArtifactContent, format?: string) =>
     deliveryFileName({
       title: a.title,
@@ -140,8 +141,12 @@ export function useArtifactDownload() {
       madeByAgent: a.createdBy?.type === "agent",
       fallback: t("deliveryKit.fallbackName"),
     });
-  const original = async (a: Downloadable, version?: number, content?: ArtifactContent) => {
-    const name = nameOf(a, version, content);
+  const original = async (
+    a: Downloadable,
+    version?: number,
+    content?: ArtifactContent,
+    name = nameOf(a, version, content),
+  ) => {
     // A live file's version holds its document: what it downloads as is written by the server (ADR 0198).
     if (isLiveFileKind(a.kind) || a.kind === "file") {
       fileSaver.save(api.artifacts.fileUrl(org.id, a.id, { ...(version ? { version } : {}), name }), name);
@@ -154,6 +159,24 @@ export function useArtifactDownload() {
     if (!format) return original(a, version, content);
     const name = nameOf(a, version, content, format);
     fileSaver.save(api.artifacts.fileUrl(org.id, a.id, { version, format, name }), name);
+  };
+  /**
+   * Several originals from one click (the Drive's selection), as the delivery kit saves its files one by one: no two
+   * share a name, and they leave spaced apart. One that fails doesn't hold back the rest; they are said together.
+   */
+  const saveMany = async (files: readonly Downloadable[]) => {
+    // A live file as it is now: its versions are checkpoints behind it (ADR 0196 §7).
+    const versionOf = (a: Downloadable) => (isLiveFileKind(a.kind) ? undefined : a.version);
+    const names = uniqueNames(files.map((a) => nameOf(a, versionOf(a))));
+    let failed: unknown = null;
+    await saveSpaced(files, async (a, i) => {
+      try {
+        await original(a, versionOf(a), undefined, names[i]);
+      } catch (err) {
+        failed = err;
+      }
+    });
+    if (failed) toast.show(errorText(t, failed), "error");
   };
   /** What a kind can be saved as ("Original" for all but tables, whose original is the CSV). */
   const formats = (kind: ArtifactKind): { key: string; format?: DownloadFormat; icon: IconName; label: string }[] => [
@@ -186,7 +209,7 @@ export function useArtifactDownload() {
       ? [{ key: "original", icon: "download" as const, label: t("artifacts.formatOriginal") }]
       : []),
   ];
-  return { save, formats };
+  return { save, saveMany, formats };
 }
 
 /**

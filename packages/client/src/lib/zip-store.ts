@@ -1,7 +1,8 @@
 /*
  * A ZIP written in the browser with no library: every file stored as it is (pictures, clips and Office files are
  * compressed already, so deflating them again only costs time), names in UTF-8 (bit 11), a CRC-32 per file. No zip64:
- * at most 65,535 files and 4 GB in all, past which `zipStore` refuses and the caller saves the files one by one.
+ * every count, size and offset fits the format's 16 and 32 bits, headers included, or `zipStore` refuses with a
+ * `ZipLimitError` and the caller saves the files one by one.
  */
 
 export interface ZipFile {
@@ -11,8 +12,43 @@ export interface ZipFile {
   modified?: Date;
 }
 
-/** The most an archive written here may hold, in files and bytes. */
-export const ZIP_LIMITS = { files: 65_535, bytes: 0xffff_ffff - 1024 * 1024 } as const;
+/**
+ * The most an archive written here may hold: files, the whole archive's bytes (data, headers and directory) and one
+ * name's bytes. All ones (0xffff, 0xffffffff) means "read it in the zip64 record", so a count or an offset stops
+ * one before it.
+ */
+export const ZIP_LIMITS = { files: 0xfffe, bytes: 0xffff_fffe, name: 0xffff } as const;
+
+const LOCAL_HEADER = 30;
+const CENTRAL_HEADER = 46;
+const END_RECORD = 22;
+
+export type ZipLimit = "zip.too_many_files" | "zip.too_large" | "zip.name_too_long";
+
+/** The files don't fit a ZIP written here: its `code` (also its message) says which limit. */
+export class ZipLimitError extends Error {
+  constructor(readonly code: ZipLimit) {
+    super(code);
+    this.name = "ZipLimitError";
+  }
+}
+
+/** The whole archive's bytes: each file's data, its name twice and its two headers, and the end record. */
+export function zipSize(files: readonly { path: string; size: number }[]): number {
+  const encoder = new TextEncoder();
+  return files.reduce(
+    (n, f) => n + LOCAL_HEADER + CENTRAL_HEADER + 2 * encoder.encode(zipPath(f.path)).length + f.size,
+    END_RECORD,
+  );
+}
+
+/** The limit these files pass, or null when they fit one archive. */
+export function zipLimit(files: readonly { path: string; size: number }[]): ZipLimit | null {
+  if (files.length > ZIP_LIMITS.files) return "zip.too_many_files";
+  const encoder = new TextEncoder();
+  if (files.some((f) => encoder.encode(zipPath(f.path)).length > ZIP_LIMITS.name)) return "zip.name_too_long";
+  return zipSize(files) > ZIP_LIMITS.bytes ? "zip.too_large" : null;
+}
 
 let table: Uint32Array | null = null;
 
@@ -49,11 +85,10 @@ export function zipPath(path: string): string {
     .join("/");
 }
 
-/** The archive's bytes. Throws past `ZIP_LIMITS`. */
+/** The archive's bytes. Throws a `ZipLimitError` past `ZIP_LIMITS`, before it writes anything. */
 export function zipStore(files: readonly ZipFile[]): Uint8Array {
-  if (files.length > ZIP_LIMITS.files) throw new Error("zip.too_many_files");
-  const total = files.reduce((n, f) => n + f.data.length, 0);
-  if (total > ZIP_LIMITS.bytes) throw new Error("zip.too_large");
+  const over = zipLimit(files.map((f) => ({ path: f.path, size: f.data.length })));
+  if (over) throw new ZipLimitError(over);
   const encoder = new TextEncoder();
   const now = new Date();
   const locals: Uint8Array[] = [];
@@ -63,7 +98,7 @@ export function zipStore(files: readonly ZipFile[]): Uint8Array {
     const name = encoder.encode(zipPath(file.path));
     const crc = crc32(file.data);
     const { time, date } = dosTime(file.modified ?? now);
-    const local = new Uint8Array(30 + name.length);
+    const local = new Uint8Array(LOCAL_HEADER + name.length);
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);
     lv.setUint16(4, 20, true); // version needed
@@ -76,8 +111,8 @@ export function zipStore(files: readonly ZipFile[]): Uint8Array {
     lv.setUint32(22, file.data.length, true);
     lv.setUint16(26, name.length, true);
     lv.setUint16(28, 0, true);
-    local.set(name, 30);
-    const central = new Uint8Array(46 + name.length);
+    local.set(name, LOCAL_HEADER);
+    const central = new Uint8Array(CENTRAL_HEADER + name.length);
     const cv = new DataView(central.buffer);
     cv.setUint32(0, 0x02014b50, true);
     cv.setUint16(4, 20, true); // made by
@@ -91,13 +126,13 @@ export function zipStore(files: readonly ZipFile[]): Uint8Array {
     cv.setUint32(24, file.data.length, true);
     cv.setUint16(28, name.length, true);
     cv.setUint32(42, offset, true);
-    central.set(name, 46);
+    central.set(name, CENTRAL_HEADER);
     locals.push(local, file.data);
     centrals.push(central);
     offset += local.length + file.data.length;
   }
   const centralSize = centrals.reduce((n, c) => n + c.length, 0);
-  const end = new Uint8Array(22);
+  const end = new Uint8Array(END_RECORD);
   const ev = new DataView(end.buffer);
   ev.setUint32(0, 0x06054b50, true);
   ev.setUint16(8, files.length, true);

@@ -11,10 +11,11 @@ import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { connectorGrantValidator, toolPrefixOfConnection } from "./connectors/connections";
 import { classifiedTools, customScope, isCustom, type ToolAccess } from "./connectors/custom";
 import { exposedToolName } from "./connectors/mcp";
+import { signInCoversTool } from "./connectors/native/oauth-scopes";
 import { othersLabel, othersPersonal, seesOthersOnAgent } from "./connectors/personal";
 import { sha256 } from "./crypto";
 import { APPS_TOOLS } from "./desktop/person-apps";
-import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { requirePermission } from "./organizations";
 import { isRightHand, isRightHandId, RIGHT_HAND_COMPUTER_GRANTS, RIGHT_HAND_GRANTS } from "./right-hand";
 import { isSensitive } from "./tools/gateway";
@@ -31,6 +32,7 @@ import {
   isAllowed,
   isBuiltinScope,
   isPrivateConnectorScope,
+  lockAgentGrants,
   mailConnectionIds,
   NOT_IN_ALL,
   notMailGrant,
@@ -190,6 +192,8 @@ export interface AccessInput {
   connectors: Record<string, boolean>;
   scopes: ScopeGrant[];
   tools: { allow: ToolRef[]; deny: ToolRef[] };
+  /** The tree's `version` this save was made from; another save since then refuses it (409 `version_conflict`). */
+  version?: string | undefined;
 }
 
 export interface AccessTool {
@@ -445,6 +449,8 @@ export interface AccessScope {
 }
 
 export interface AccessTree {
+  /** What the agent holds as this tree was read (`accessVersion`): a save sends it back to be refused if it moved. */
+  version: string;
   all: boolean;
   builtins: AccessScope[];
   connectors: {
@@ -511,6 +517,9 @@ export async function orgToolCatalog(db: Database, orgId: string, options: { vie
         });
         byScope.set(scope, list);
       }
+      // A server with no tools decided yet still has its read scope: "Ler" is saved on it, and a tree without it would
+      // read back as "Sem acesso".
+      if (byScope.size === 0) byScope.set(customScope(c.id, "read"), []);
       out.push({
         connectionId: c.id,
         connector: "custom",
@@ -528,19 +537,6 @@ export async function orgToolCatalog(db: Database, orgId: string, options: { vie
     const def = CONNECTOR_CATALOG[c.connector];
     if (!def) continue;
     const prefix = toolPrefixOfConnection(c).replace(/-/g, "_");
-    const oauthSet = c.oauthScopes ? new Set(c.oauthScopes.split(/[\s,]+/).filter(Boolean)) : null;
-    const scopeEnabled = (scopeId: string) => {
-      if (def.id !== "google-workspace" || !oauthSet || !def.oauth?.bundles) return true;
-      const area = scopeId.split(".")[0];
-      if (area === "drive") {
-        return (
-          (def.oauth.bundles.drive ?? []).some((s) => oauthSet.has(s)) ||
-          (def.oauth.bundles.drive_file ?? []).some((s) => oauthSet.has(s))
-        );
-      }
-      const bundleScopes = area ? def.oauth.bundles[area] : undefined;
-      return bundleScopes ? bundleScopes.some((s) => oauthSet.has(s)) : true;
-    };
     out.push({
       connectionId: c.id,
       connector: def.id,
@@ -548,12 +544,16 @@ export async function orgToolCatalog(db: Database, orgId: string, options: { vie
       custom: false,
       ownerUserId: c.ownerUserId,
       scopes: Object.entries(def.scopes)
-        .filter(([id]) => scopeEnabled(id))
+        // A scope none of whose tools the sign-in covers (a Google account connected without Drive) isn't offered.
+        .filter(([id]) => {
+          const tools = Object.entries(def.tools).filter(([, t]) => t.scope === id);
+          return tools.length === 0 || tools.some(([name]) => signInCoversTool(c, name));
+        })
         .map(([id, s]) => ({
           scope: `${def.id}:${id}`,
           label: s.label,
           tools: Object.entries(def.tools)
-            .filter(([, t]) => t.scope === id)
+            .filter(([name, t]) => t.scope === id && signInCoversTool(c, name))
             .map(([name, t]) => {
               const exposed = t.ours && !def.native ? name : exposedToolName(prefix, name);
               return {
@@ -612,7 +612,7 @@ function treeFor(
   granted: Set<string>,
   catalog: Awaited<ReturnType<typeof orgToolCatalog>>,
   rightHand = false,
-): AccessTree {
+): Omit<AccessTree, "version"> {
   const builtins: AccessScope[] = Object.entries(BUILTIN_TOOLS)
     .filter(([scope]) => !(rightHand && scope === RIGHT_HAND_ALWAYS))
     .map(([scope, names]) => ({
@@ -670,13 +670,19 @@ async function treeAs(
   orgId: string,
   agent: { id: string; builtin?: string | null },
   others: boolean,
-) {
+): Promise<AccessTree> {
+  // Before the grants: one that changes between the two reads makes the version old, never the tree.
+  const version = await accessVersion(db, orgId, agent.id);
   const granted = await freshGrantedKeys(db, orgId, agent.id);
   const catalog = (await orgToolCatalog(db, orgId, { viewer: actorId })).filter(
     (c) => !othersPersonal(c, actorId) || (others && holdsConnection(granted, c.connectionId)),
   );
-  return treeFor(granted, catalog, isRightHand(agent));
+  return { version, ...treeFor(granted, catalog, isRightHand(agent)) };
 }
+
+/** The agent's replaceable grants as one value: any change of them changes it. */
+const accessVersion = async (db: Executor, orgId: string, agentId: string) =>
+  grantsHash(await replaceableGrants(db, orgId, agentId));
 
 /** `GET …/agents/{id}/access`: the effective access as a tree. */
 /** `others`: someone else's personal connection the agent holds shows too (a client that knows the word). */
@@ -775,29 +781,6 @@ export async function setAgentAccess(
         if (toolAccess(wanted, { name, scope }) === "off")
           rows.push({ connectionId: null, scope: toolDenyScope(name) });
   }
-  const current = await freshGrantedKeys(db, orgId, agentId);
-  const unique = new Map(rows.map((r) => [grantKey(r.connectionId, r.scope), r]));
-  // Someone else's personal connection: only its person gives it to an agent. What a save says of one (its page shows
-  // no tools of it) keeps what the agent holds, unless it turns the connection off (`connectors[id]: false`).
-  const theirs = new Set(live.filter((c) => othersPersonal(c, actorId)).map((c) => c.id));
-  for (const [key, grant] of unique) {
-    if (!grant.connectionId || !theirs.has(grant.connectionId)) continue;
-    if (!holdsConnection(current, grant.connectionId))
-      throw new ForbiddenError("Only its person gives a personal connection to an agent");
-    unique.delete(key);
-  }
-  for (const key of current) {
-    const connectionId = key.slice(0, key.indexOf("|"));
-    if (!theirs.has(connectionId) || input.connectors?.[connectionId] === false) continue;
-    const scope = key.slice(key.indexOf("|") + 1);
-    unique.set(key, { connectionId, scope });
-  }
-  // The actor's own personal connection is theirs to give, on an agent they may change.
-  const mine = new Set(live.filter((c) => c.ownerUserId === actorId).map((c) => c.id));
-  const widening = new Map([...unique].filter(([, g]) => !g.connectionId || !mine.has(g.connectionId)));
-  if (!admin && widens(current, widening)) {
-    throw new ForbiddenError("Only an admin can give an agent new access. Its owner can only take access away.");
-  }
   // The audit line: what the save says of the team's connections and built-ins, and of the actor's own connections
   // apart (`own`), which only they read (`listAudit`). What it says of someone else's own changes nothing: left out.
   const ownerOf = new Map(live.map((c) => [c.id, c.ownerUserId]));
@@ -812,6 +795,34 @@ export async function setAgentAccess(
   };
   const own = said(actorId);
   await db.transaction(async (tx) => {
+    // One save at a time per agent: what it holds is read, compared and replaced under the same lock, so two people
+    // saving at once never undo each other unseen.
+    await lockAgentGrants(tx, orgId, agentId);
+    if (input.version !== undefined && input.version !== (await accessVersion(tx, orgId, agentId)))
+      throw new ConflictError("The agent's access changed since it was read", "version_conflict");
+    const current = await freshGrantedKeys(tx, orgId, agentId);
+    const unique = new Map(rows.map((r) => [grantKey(r.connectionId, r.scope), r]));
+    // Someone else's personal connection: only its person gives it to an agent. What a save says of one (its page shows
+    // no tools of it) keeps what the agent holds, unless it turns the connection off (`connectors[id]: false`).
+    const theirs = new Set(live.filter((c) => othersPersonal(c, actorId)).map((c) => c.id));
+    for (const [key, grant] of unique) {
+      if (!grant.connectionId || !theirs.has(grant.connectionId)) continue;
+      if (!holdsConnection(current, grant.connectionId))
+        throw new ForbiddenError("Only its person gives a personal connection to an agent");
+      unique.delete(key);
+    }
+    for (const key of current) {
+      const connectionId = key.slice(0, key.indexOf("|"));
+      if (!theirs.has(connectionId) || input.connectors?.[connectionId] === false) continue;
+      const scope = key.slice(key.indexOf("|") + 1);
+      unique.set(key, { connectionId, scope });
+    }
+    // The actor's own personal connection is theirs to give, on an agent they may change.
+    const mine = new Set(live.filter((c) => c.ownerUserId === actorId).map((c) => c.id));
+    const widening = new Map([...unique].filter(([, g]) => !g.connectionId || !mine.has(g.connectionId)));
+    if (!admin && widens(current, widening)) {
+      throw new ForbiddenError("Only an admin can give an agent new access. Its owner can only take access away.");
+    }
     // The right hand's shared seat on the workspace's computer (ADR 0175) goes with its last computer grant: the
     // computer stops what runs there, and a grant given again starts an empty one. A tool left on by name is a grant.
     if (isRightHand(agent) && !usesComputer(new Set(unique.keys()))) {

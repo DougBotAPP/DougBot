@@ -27,6 +27,7 @@ import {
 } from "../connections";
 import { exposedToolName } from "../mcp";
 import { auditLabel, personalTool, usableConnections } from "../personal";
+import { oauthCovers } from "./oauth-scopes";
 import { NATIVE_SERVICES } from "./services";
 import { ingestTelegramUpdates, pollTelegram, type TgUpdate } from "./telegram";
 import { type NativeCall, type NativeConnection, NativeError } from "./types";
@@ -46,12 +47,6 @@ export async function nativeFailure(
     isError: true,
     data: { code: error.code, ...(error.retryAt ? { retryAt: error.retryAt.toISOString() } : {}) },
   };
-}
-
-function hasRequiredOAuthScope(connection: ConnectorConnection, required?: readonly string[]): boolean {
-  if (!required || required.length === 0 || connection.oauthScopes === null) return true;
-  const granted = new Set(connection.oauthScopes.split(/[\s,]+/).filter(Boolean));
-  return required.some((s) => granted.has(s));
 }
 
 function toNativeConnection(connection: ConnectorConnection): NativeConnection {
@@ -98,7 +93,7 @@ export function createNativeConnectorToolSource(
         const nativeConn = toNativeConnection(connection);
         return Object.entries(service.tools).flatMap(([verb, tool]) => {
           const mapped = def.tools[verb];
-          if (!mapped || !hasRequiredOAuthScope(connection, tool.requiredOAuthScopes)) return [];
+          if (!mapped || !oauthCovers(connection, tool.requiredOAuthScopes)) return [];
           const built: ToolDefinition = {
             name: exposedToolName(prefix, verb),
             description: `[${named}${connection.accountLabel ? ` ${connection.accountLabel}` : ""}] ${tool.description}`,
@@ -145,7 +140,7 @@ export function createNativeConnectorToolSource(
     const tool = NATIVE_SERVICES[connection.connector]?.tools[verb];
     if (!tool) return { content: `Unknown tool ${verb}`, isError: true };
     try {
-      if (!hasRequiredOAuthScope(connection, tool.requiredOAuthScopes)) {
+      if (!oauthCovers(connection, tool.requiredOAuthScopes)) {
         throw new NativeError(
           "connector.refused",
           `${connection.label} doesn't have the Google permission bundle required for ${verb}. Reconnect it to grant access.`,

@@ -1,5 +1,5 @@
 import { useAgentAccess, useCatalog, useConnections, useUpdateAgent } from "@dougbot/client";
-import { asksAt, type Level, levelOf, nextLevel, resourcesOf } from "@dougbot/client/lib/access-levels";
+import { asksAt, type Level, leavesGmailOut, levelOf, nextLevel, resourcesOf } from "@dougbot/client/lib/access-levels";
 import { APPROVALS_LEVELS, approvalsLevelOf } from "@dougbot/client/lib/approvals-level";
 import { managesAgent, seesDetails } from "@dougbot/client/lib/audience";
 import { can } from "@dougbot/client/lib/permissions";
@@ -7,7 +7,7 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { EmptyState, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
+import { EmptyState, GroupedFooter, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
@@ -144,6 +144,7 @@ export function AgentPermissionsScreen({ agentId }: { agentId: string }) {
           />
         ) : null}
       </GroupedList>
+      {connectors.some(leavesGmailOut) ? <GroupedFooter>{t("connectors.googleGmailAccess.hint")}</GroupedFooter> : null}
 
       {builtins.length > 0 ? (
         <>

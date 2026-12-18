@@ -6154,6 +6154,8 @@ export interface AccessScope {
 
 /** `GET …/agents/{id}/access`: built-ins, then connectors with their scopes and tools. */
 export interface AgentAccess {
+  /** What the agent held when this was read; a save made from it sends it back. Absent from an older server. */
+  version?: string;
   /** "Todas as ferramentas (atuais e futuras)". */
   all: boolean;
   builtins: AccessScope[];
@@ -6184,6 +6186,8 @@ export interface AccessInput {
   connectors: Record<string, boolean>;
   scopes: { connectionId: string | null; scope: string }[];
   tools: { allow: ToolRef[]; deny: ToolRef[] };
+  /** The tree this was made from: 409 `version_conflict` when the access changed since (`saveAccessChange` asks again). */
+  version?: string;
 }
 
 // ── Skills (apps/server/src/routes/app/skills.ts) ────────────────────────────

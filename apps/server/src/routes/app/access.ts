@@ -31,6 +31,9 @@ const Tool = z.object({
 const Scope = z.object({ scope: z.string(), label: z.string(), state: State, tools: z.array(Tool) });
 const AccessTree = z
   .object({
+    version: z.string().openapi({
+      description: "What the agent held when this was read: send it back with the save that was made from it.",
+    }),
     all: z.boolean(),
     builtins: z.array(Scope),
     connectors: z.array(
@@ -97,6 +100,10 @@ export function accessRoutes(deps: AppDeps) {
             connectors: z.record(z.uuid(), z.boolean()),
             scopes: z.array(z.object({ connectionId: z.uuid().nullable(), scope: z.string() })).max(500),
             tools: z.object({ allow: z.array(ToolRef).max(500), deny: z.array(ToolRef).max(500) }),
+            version: z.string().max(128).optional().openapi({
+              description:
+                "The tree's `version`: 409 `version_conflict`, saving nothing, when the access changed since.",
+            }),
           }),
         ),
       },

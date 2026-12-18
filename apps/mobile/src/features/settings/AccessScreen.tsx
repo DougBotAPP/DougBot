@@ -4,6 +4,7 @@ import {
   asksAt,
   type Level,
   type LevelState,
+  leavesGmailOut,
   levelOf,
   nextLevel,
   resourcesOf,
@@ -168,6 +169,9 @@ export function AccessScreen({ agentId }: { agentId?: string } = {}) {
           })
         : null}
       {table ? <GroupedFooter>{t("mobile.settings.access.how")}</GroupedFooter> : null}
+      {table && columns.some(leavesGmailOut) ? (
+        <GroupedFooter>{t("connectors.googleGmailAccess.hint")}</GroupedFooter>
+      ) : null}
     </SettingsPage>
   );
 }

@@ -24,6 +24,7 @@ import {
   startOAuth,
   ValidationError,
 } from "../src";
+import { grantedBundlesOf } from "../src/connectors/connections";
 import { gmailTools } from "../src/connectors/native/google/gmail";
 import { type NativeCall, NativeError } from "../src/connectors/native/types";
 import { type Fixture, setup } from "./fixtures";
@@ -368,6 +369,45 @@ describe("native Google Workspace OAuth, privacy, and tools", () => {
     expect(offeredAfterRead).toContain("google_gmail_search");
     expect(offeredAfterRead).toContain("google_gmail_read");
     expect(offeredAfterRead).not.toContain("google_gmail_send");
+  });
+
+  test("a sign-in that consented to part of it: the access tree, the tools offered and the bundles agree", async () => {
+    f = await setup();
+    const { http } = createGoogleHttpMock();
+    const deps = connectorDeps(f, http);
+    const { done } = await connectGoogleWorkspace(f, http, ["calendar", "drive", "gmail"]);
+    const id = done.connection.id;
+    const auth = (s: string) => `https://www.googleapis.com/auth/${s}`;
+    const [conn] = await f.db
+      .update(schema.connectorConnections)
+      .set({ oauthScopes: `openid ${auth("calendar")} ${auth("gmail.send")}` })
+      .where(eq(schema.connectorConnections.id, id))
+      .returning();
+    await setAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id, {
+      all: false,
+      connectors: {},
+      scopes: ["calendar.read", "gmail.read", "gmail.write"].map((s) => ({
+        connectionId: id,
+        scope: `google-workspace:${s}`,
+      })),
+      tools: { allow: [], deny: [] },
+    });
+    const gateway = createToolGateway({
+      sources: [createNativeConnectorToolSource({ ...deps, artifacts: f.artifactDeps })],
+    });
+    const offered = (await gateway.list(await runContext(f))).map((t) => t.name);
+    expect(offered).toContain("google_gmail_send");
+    expect(offered).toContain("google_calendar_list_events");
+    expect(offered).not.toContain("google_gmail_search");
+    expect(offered.some((n) => n.startsWith("google_drive_"))).toBe(false);
+    const tree = (await getAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id)).connectors.find(
+      (c) => c.connectionId === id,
+    );
+    const shown = tree?.scopes.map((s) => s.scope) ?? [];
+    expect(shown).toContain("google-workspace:gmail.write");
+    expect(shown).not.toContain("google-workspace:gmail.read");
+    expect(shown.some((s) => s.startsWith("google-workspace:drive."))).toBe(false);
+    expect(grantedBundlesOf(conn as NonNullable<typeof conn>)?.sort()).toEqual(["calendar", "gmail"]);
   });
 
   test("Gmail tools: untrusted read, policy cap/allowedRecipients, and isOutsideTool checks", async () => {
