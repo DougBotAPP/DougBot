@@ -45,18 +45,17 @@ if [[ "$PROD" != "$SHORT"* ]]; then
 fi
 git grep -q 'expected_sha:' "$PROD" -- .github/workflows/desktop.yml || { say "production predates pinned releases"; exit 0; }
 
-# 2. The newest release, its age and the main commit it was cut from.
-LAST=$(gh release list -R "$OFFICIAL_REPO" --limit 100 --json tagName,publishedAt,isDraft,isPrerelease \
+# 2. The newest release and the main commit it was cut from.
+LAST=$(gh release list -R "$OFFICIAL_REPO" --limit 100 --json tagName,isDraft,isPrerelease \
   | jq -r '[.[] | select(.isDraft or .isPrerelease | not) | select(.tagName | test("^dougbot-desktop-v[0-9]+[.][0-9]+[.][0-9]+$"))]
-    | max_by(.tagName | split("-v")[1] | split(".") | map(tonumber)) | select(.) | "\(.tagName) \(.publishedAt)"')
+    | max_by(.tagName | split("-v")[1] | split(".") | map(tonumber)) | select(.) | .tagName')
 if [ -n "$LAST" ]; then
-  read -r LAST_TAG LAST_AT <<< "$LAST"
-  AGE_H=$(( ($(date +%s) - $(date -d "$LAST_AT" +%s)) / 3600 ))
+  LAST_TAG="$LAST"
   BASE=$(git rev-list -n 1 "refs/official/tags/$LAST_TAG")
   if git log -1 --format=%s "$BASE" | grep -q '^chore(desktop): automatic '; then BASE=$(git rev-parse "$BASE^"); fi
   if git merge-base --is-ancestor "$PROD" "$BASE"; then say "$LAST_TAG already carries $SHORT"; exit 0; fi
   if git diff --quiet "$BASE" "$PROD" -- "${SHIPPED[@]}"; then say "nothing the app carries changed since $LAST_TAG"; exit 0; fi
-  say "$LAST_TAG (${AGE_H}h old) is behind production $SHORT: $(git rev-list --count "$BASE..$PROD") commits"
+  say "$LAST_TAG is behind production $SHORT: $(git rev-list --count "$BASE..$PROD") commits"
 fi
 
 RUNNING=$(gh run list -R "$OFFICIAL_REPO" -w desktop.yml --limit 10 --json status \

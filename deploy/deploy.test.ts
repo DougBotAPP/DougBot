@@ -103,6 +103,9 @@ esac`,
       `gh workflow run desktop.yml -R DougBotAPP/DougBot --ref main -f release=auto -f platforms=all -f expected_sha=${commit}`,
     );
   });
+  test("does not depend on the release publication date", () => {
+    expect(run({ LAST_AT: "not-a-date" })).toContain("workflow run desktop.yml");
+  });
   test("does not start while unhealthy, behind main, unchanged, already running or in dry-run mode", () => {
     for (const env of [
       { STATUS: "waiting" },
