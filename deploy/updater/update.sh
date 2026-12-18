@@ -243,6 +243,7 @@ in_db() { docker compose exec -T postgres sh -c "$1"; }
 # How many migrations the database has applied: a version refuses to start on a database with more than it knows
 # (packages/db/src/migration-guard.ts, `newer`). Empty when it can't be read.
 applied() {
+  # shellcheck disable=SC2016 # in_db expands the database settings inside the postgres container
   in_db 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAqc "select count(*) from drizzle.__drizzle_migrations"' 2>/dev/null </dev/null |
     tr -d '[:space:]'
 }
@@ -258,6 +259,7 @@ dump_before() {
   fi
   mkdir -p "$STATE/backups"
   dump=$STATE/backups/dougbot-$(date -u +%Y%m%d-%H%M%S)-before-$(short "$1").dump
+  # shellcheck disable=SC2016 # in_db expands the database settings inside the postgres container
   if ! (umask 077 && in_db 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' >"$dump.part" </dev/null) ||
     [ ! -s "$dump.part" ]; then
     rm -f "$dump.part"
