@@ -187,7 +187,13 @@ test("the files' archive leaves out .tmp, the app's uploads under way", () => {
   const at = mkdtempSync(join(tmpdir(), "dougbot-backup-tmp-"));
   try {
     const bin = join(at, "bin");
-    for (const folder of [bin, join(at, "tmp"), join(at, "bucket"), join(at, "files/.tmp"), join(at, "files/org/.tmp")]) {
+    for (const folder of [
+      bin,
+      join(at, "tmp"),
+      join(at, "bucket"),
+      join(at, "files/.tmp"),
+      join(at, "files/org/.tmp"),
+    ]) {
       mkdirSync(folder, { recursive: true });
     }
     const stubs = {

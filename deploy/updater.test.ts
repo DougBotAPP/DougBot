@@ -344,7 +344,9 @@ describe("deploy/updater/update.sh", () => {
       const { calls, out } = run();
       expect(calls).not.toContain("DOUGBOT_IMAGE=");
       // Stopped for the restore, the app comes back on the version the database is of.
-      expect(calls.indexOf("docker compose start dougbot")).toBeGreaterThan(calls.indexOf("docker compose stop dougbot"));
+      expect(calls.indexOf("docker compose start dougbot")).toBeGreaterThan(
+        calls.indexOf("docker compose stop dougbot"),
+      );
       expect(out).toContain("couldn't restore");
       expect(out).toMatch(/docker compose exec -T updater cat \/[^ ]*\/backups\/dougbot-[^ ]+\.dump/);
       expect(out).toContain("Backups and restore");
