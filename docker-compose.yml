@@ -14,8 +14,17 @@
 # && docker compose up -d --remove-orphans (migrations run on boot). To hold a version, set DOUGBOT_IMAGE in .env
 # to a version tag or an @sha256 digest. Running the installer again does all of this, and keeps the names an older
 # install chose (POSTGRES_USER, POSTGRES_DB and TS_HOSTNAME in .env).
+# Every service's log stays under 30 MB (3 files of 10 MB): Docker's json-file driver keeps it whole otherwise, and the
+# containers that are rarely recreated (Postgres, WhatsApp) would grow it for as long as they run.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "${DOCKER_LOG_MAX_SIZE:-10m}"
+    max-file: "${DOCKER_LOG_MAX_FILE:-3}"
+
 services:
   postgres:
+    logging: *logging
     # pgvector: the first migration creates the vector extension.
     image: pgvector/pgvector:0.8.7-pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
     # Docker gives a container 64 MB of /dev/shm, where Postgres keeps its statistics and parallel queries' memory;
@@ -37,6 +46,7 @@ services:
       retries: 10
 
   backup:
+    logging: *logging
     # A pg_dump a day (or every BACKUP_INTERVAL_HOURS) to an S3-compatible bucket, and the restore:
     # SELF_HOSTING.md, Backups. On with backup in COMPOSE_PROFILES and S3_BACKUP_BUCKET with the S3_*
     # credentials in .env.
@@ -65,6 +75,7 @@ services:
       - ALL
 
   dougbot:
+    logging: *logging
     image: "${DOUGBOT_IMAGE:-ghcr.io/dougbotapp/dougbot:latest}"
     env_file: .env
     environment:
@@ -108,6 +119,7 @@ services:
       - /tmp
 
   updater:
+    logging: *logging
     # Keeps this server on DougBot's latest version (docs/adr/doug-0077-self-host-updates.md): every
     # AUTO_UPDATE_EVERY minutes it looks for a new image, and with one it downloads this file again, migrates,
     # announces the restart so agents stop at their next step, swaps the app and goes back to the version
@@ -144,6 +156,7 @@ services:
       - DAC_OVERRIDE
 
   speech:
+    logging: *logging
     # Voice messages' words on this machine (ADR 0100, deploy/speech): Parakeet for the 25 European languages it
     # knows, the language heard in the audio. Another language, or every worker taken, goes to the next engine in
     # SPEECH_ENGINES at once. On with speech in COMPOSE_PROFILES and LOCAL_SPEECH_URL=http://speech:8000/v1:
@@ -181,6 +194,7 @@ services:
       - /tmp
 
   embeddings:
+    logging: *logging
     # Search's vectors on this machine (ADR 0167), so a request finds a memory written in another language or other
     # words: Hugging Face's text-embeddings-inference on the CPU, with EMBEDDING_MODEL (Qwen3-Embedding-0.6B, as on
     # DougBot's own servers, by default). On with embeddings in COMPOSE_PROFILES, EMBEDDINGS_PROVIDER=openai and
@@ -225,6 +239,7 @@ services:
       - /tmp
 
   whatsapp-db:
+    logging: *logging
     # The WhatsApp gateway's two databases, beside the app's on the same Postgres: made once, left alone after.
     image: pgvector/pgvector:0.8.7-pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
     environment:
@@ -249,6 +264,7 @@ services:
       - ALL
 
   whatsapp:
+    logging: *logging
     # WhatsApp numbers in the app (SELF_HOSTING.md, WhatsApp): Evolution Go (Apache-2.0) keeps each number's
     # WhatsApp Web session and posts its events to the app, which stores the conversations. On in every install,
     # with nothing to set (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-12-10): the app's service points
@@ -290,6 +306,7 @@ services:
       - ALL
 
   meeting-egress:
+    logging: *logging
     # Isolated egress proxy and control gateway for external meetings (docs/adr/doug-0126-meeting-bot.md).
     # Keeps `meeting-bot` off the app's and database's networks and never exposes fixed-IP credentials to Chromium.
     # On in every install; its key falls back to the database password, which only this machine knows.
@@ -314,6 +331,7 @@ services:
       - /tmp
 
   meeting-bot:
+    logging: *logging
     # Single-session listen-only browser worker for Google Meet & Microsoft Teams (docs/adr/doug-0126-meeting-bot.md).
     # Lives on `meeting-media` (`internal: true`) alone: reaches neither `dougbot`, `postgres`, `speech`, nor raw UDP.
     # Holds zero provider API keys; buffers WebM/Opus in tmpfs (<= 64 MiB) for unidirectional pull by `dougbot`.
@@ -342,6 +360,7 @@ services:
       - /run/pulse:size=32m
 
   meeting-bot-sign-in:
+    logging: *logging
     # A person signs the bot in to a Google account of its own, once (SELF_HOSTING.md, "The meeting bot"):
     #   docker compose run --rm --service-ports meeting-bot-sign-in
     # Runs only while that is done, and its page answers on this machine alone.
@@ -368,6 +387,7 @@ services:
       - /tmp:size=512m
 
   tailscale:
+    logging: *logging
     image: tailscale/tailscale:v1.102.5@sha256:c507f3a2a6ab1cabd8d809b98edeb41edbd5c3fb6ad9632ffd098b4c7d0b4065
     profiles: ["tailscale"]
     # Joins the tailnet as TS_HOSTNAME and serves HTTPS with Tailscale's certificate, proxied to the app
@@ -403,6 +423,7 @@ services:
       - ALL
 
   caddy:
+    logging: *logging
     image: caddy:2.11.7-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
     profiles: ["https"]
     # Certificate for DOMAIN, http → https redirect, WebSockets, and X-Forwarded-For set to the client alone. While
