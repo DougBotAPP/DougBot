@@ -47,6 +47,25 @@ test("resolution: deny > tool allow > connector wildcard > scope > all", () => {
 });
 
 describe("agent access", () => {
+  test("a save made from an old tree is refused, and the newer one stays", async () => {
+    f = await setup();
+    const before = await getAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id);
+    const drive = { ...none, scopes: [{ connectionId: null, scope: "drive:read" }], version: before.version };
+    const saved = await setAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id, drive);
+    expect(saved.version).not.toBe(before.version);
+    const late = { ...none, scopes: [{ connectionId: null, scope: "wiki:read" }], version: before.version };
+    await expect(setAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id, late)).rejects.toMatchObject({
+      code: "version_conflict",
+    });
+    const now = await getAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id);
+    expect(now.version).toBe(saved.version);
+    expect(now.builtins.find((s) => s.scope === "drive:read")?.state).toBe("granted");
+    expect(now.builtins.find((s) => s.scope === "wiki:read")?.state).toBe("off");
+    // With no version (an older app) it replaces, as before; the same grants read as the same version.
+    const back = await setAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id, { ...drive, version: undefined });
+    expect(back.version).toBe(saved.version);
+  });
+
   async function withGithub() {
     const mcp = fakeGithubMcp();
     const deps: ConnectorDeps = { db: f.db, keyWrappers: [f.keyWrapper], publicUrl: "https://chat.example.com" };

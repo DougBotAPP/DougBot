@@ -286,6 +286,79 @@ describe("routines", () => {
     expect(JSON.stringify(prompt?.messages)).toContain("quero um relatorio");
   });
 
+  describe("a slot found after the server was down", () => {
+    const daily = async (nextRunAt: Date, set: Partial<typeof schema.routines.$inferInsert> = {}) => {
+      f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+      const { id } = await createRoutine(routineDeps(), f.owner.id, f.org.id, {
+        agentId: f.agent.id,
+        prompt: "Resumo",
+        target: { type: "dm" },
+        trigger: { type: "schedule", phrase: "0 8 * * *" },
+      });
+      await f.db
+        .update(schema.routines)
+        .set({ rule: null, cron: "0 8 * * *", timezone: "UTC", nextRunAt, ...set })
+        .where(eq(schema.routines.id, id));
+      return id;
+    };
+    const slots = async () =>
+      (await f.db.select().from(schema.routineRuns).orderBy(schema.routineRuns.at)).map((r) => [
+        r.at.toISOString(),
+        r.status,
+        r.code,
+      ]);
+    const SLOT = new Date("2027-03-01T08:00:00Z");
+
+    test("runs up to 12 hours late; past that it is missed and the next slot stands", async () => {
+      const id = await daily(SLOT);
+      expect(await fireDueRoutines(routineDeps(), new Date("2027-03-01T22:00:00Z"))).toBe(0);
+      expect(await slots()).toEqual([[SLOT.toISOString(), "missed", "stale"]]);
+      const [row] = await f.db.select().from(schema.routines).where(eq(schema.routines.id, id));
+      expect(row).toMatchObject({ active: true, failuresInRow: 0, nextRunAt: new Date("2027-03-02T08:00:00Z") });
+
+      await f.db.delete(schema.routineRuns);
+      await f.db.update(schema.routines).set({ nextRunAt: SLOT }).where(eq(schema.routines.id, id));
+      expect(await fireDueRoutines(routineDeps(), new Date("2027-03-01T19:00:00Z"))).toBe(1);
+      expect(await slots()).toEqual([[SLOT.toISOString(), "queued", null]]);
+    });
+
+    test("down for days: the old slot is missed and today's, still in time, runs", async () => {
+      await daily(SLOT);
+      expect(await fireDueRoutines(routineDeps(), new Date("2027-03-03T10:00:00Z"))).toBe(1);
+      expect(await slots()).toEqual([
+        [SLOT.toISOString(), "missed", "stale"],
+        ["2027-03-03T08:00:00.000Z", "queued", null],
+      ]);
+    });
+
+    test("a one-off that missed its time ends without running, and who scheduled it hears so", async () => {
+      const id = await daily(SLOT, { triggerType: "once", cron: null, onceAt: SLOT });
+      expect(await fireDueRoutines(routineDeps(), new Date("2027-03-03T10:00:00Z"))).toBe(0);
+      expect(await slots()).toEqual([[SLOT.toISOString(), "missed", "stale"]]);
+      const [row] = await f.db.select().from(schema.routines).where(eq(schema.routines.id, id));
+      expect(row).toMatchObject({ active: false, nextRunAt: null });
+      const told = (await f.db.select().from(schema.notifications)).filter((n) => n.kind === "routine_failed");
+      expect(told.map((n) => [n.userId, n.latest.reason])).toEqual([[f.owner.id, "stale"]]);
+    });
+
+    test("a run whose job waited out the outage is missed too; one a person asked for still runs", async () => {
+      const id = await daily(new Date(Date.now() + 3_600_000));
+      const [routine] = await f.db.select().from(schema.routines).where(eq(schema.routines.id, id));
+      const old = new Date(Date.now() - 2 * 86_400_000);
+      const queued = await queueRoutineRun({ db: f.db }, routine as NonNullable<typeof routine>, old, "schedule");
+      await executeRoutineRun(routineDeps(), queued?.id ?? "");
+      expect((await slots()).map((s) => s.slice(1))).toEqual([["missed", "stale"]]);
+      const asked = await queueRoutineRun(
+        { db: f.db },
+        routine as NonNullable<typeof routine>,
+        new Date(old.getTime() + 1000),
+        "manual",
+      );
+      await executeRoutineRun(routineDeps(), asked?.id ?? "");
+      expect((await slots())[1]?.[1]).toBe("started");
+    });
+  });
+
   test("missed slots during downtime run once, not as a burst; pause, resume and run now", async () => {
     f = await setup({ reply: () => ({ chunks: ["ok"] }) });
     const routine = await createRoutine(routineDeps(), f.owner.id, f.org.id, {
@@ -301,8 +374,13 @@ describe("routines", () => {
     expect(await fireDueRoutines(routineDeps())).toBe(1);
     expect(await fireDueRoutines(routineDeps())).toBe(0); // the next slot is in the future
     await drainOutbox(f.db, f.handlers);
-    // The run's record: its final text (nothing handed off, nothing posted).
-    expect((await listRoutineRuns(f.db, f.owner.id, f.org.id, routine.id)).map((r) => r.summary)).toEqual(["ok"]);
+    // The run's record: its final text (nothing handed off, nothing posted). The slot of three days ago is missed.
+    expect(
+      (await listRoutineRuns(f.db, f.owner.id, f.org.id, routine.id)).map((r) => [r.status, r.summary || null]),
+    ).toEqual([
+      ["silent", "ok"],
+      ["missed", null],
+    ]);
     // Its page reads the record as written, Markdown and all; the list only needs a line of it.
     const record = `Conferi:\n\n- **PRs** abertos\n- ${"nada novo ".repeat(100)}`;
     await f.db.update(schema.routineRuns).set({ summary: record }).where(eq(schema.routineRuns.routineId, routine.id));
@@ -320,7 +398,7 @@ describe("routines", () => {
 
     await runRoutineNow(routineDeps(), f.owner.id, f.org.id, routine.id);
     await drainOutbox(f.db, f.handlers);
-    expect(await listRoutineRuns(f.db, f.owner.id, f.org.id, routine.id)).toHaveLength(2);
+    expect(await listRoutineRuns(f.db, f.owner.id, f.org.id, routine.id)).toHaveLength(3);
   });
 
   test("budgets apply: an agent over budget waits quietly and the next slot replaces it (waiting_budget)", async () => {

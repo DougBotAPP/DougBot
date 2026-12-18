@@ -1500,10 +1500,14 @@ export async function sweepStalledRuns(
 ): Promise<{ stalled: string[] }> {
   const { db, pubsub } = deps;
   const cutoff = new Date(now.getTime() - INCIDENT_STALL_MS);
+  // A computer brain's turn (Claude Code, Codex) streams to pubsub and writes no step while it works, so only its
+  // heartbeat shows it alive; the runner's own silence watchdog (apps/server/runner/brain-silence.ts) ends one that
+  // hangs. The model brain keeps the old rule: its heartbeat ticks even when the loop is stuck.
   const lastActivity = sql`greatest(
     ${agentRuns.updatedAt},
     coalesce(${agentRuns.startedAt}, ${agentRuns.createdAt}),
-    coalesce((select max(${agentRunSteps.createdAt}) from ${agentRunSteps} where ${agentRunSteps.runId} = ${agentRuns.id}), ${agentRuns.createdAt})
+    coalesce((select max(${agentRunSteps.createdAt}) from ${agentRunSteps} where ${agentRunSteps.runId} = ${agentRuns.id}), ${agentRuns.createdAt}),
+    case when coalesce(${agentRuns.brain}, 'model') <> 'model' then ${agentRuns.heartbeatAt} end
   )`;
 
   const candidates = await db
@@ -1643,7 +1647,8 @@ export async function openIncidentsForRonda(
   const lastActivity = sql`greatest(
     r.updated_at,
     coalesce(r.started_at, r.created_at),
-    coalesce((select max(s.created_at) from ${agentRunSteps} s where s.run_id = r.id), r.created_at)
+    coalesce((select max(s.created_at) from ${agentRunSteps} s where s.run_id = r.id), r.created_at),
+    case when coalesce(r.brain, 'model') <> 'model' then r.heartbeat_at end
   )`;
   const stalledNow = rowsOf<{
     id: string;

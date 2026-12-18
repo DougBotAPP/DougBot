@@ -468,6 +468,14 @@ describe("custom MCP servers", () => {
     await setAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id, { ...none, all: true });
     expect(await gateway.list(ctx)).toEqual([]);
     await setAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id, none);
+    // "Read" given before anyone classified its tools reads back as given.
+    const readGrant = { connectionId: server.id, scope: `custom:${server.id}:read` };
+    const branch = (tree: Awaited<ReturnType<typeof setAgentAccess>>) =>
+      tree.connectors.find((c) => c.connectionId === server.id)?.scopes.map((s) => [s.scope, s.state]);
+    expect(
+      branch(await setAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id, { ...none, scopes: [readGrant] })),
+    ).toEqual([[readGrant.scope, "granted"]]);
+    await setAgentAccess(f.db, f.owner.id, f.org.id, f.agent.id, none);
 
     await saveCustomTools(deps, f.owner.id, f.org.id, server.id, {
       label: "Suporte",

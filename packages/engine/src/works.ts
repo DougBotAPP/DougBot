@@ -1017,8 +1017,8 @@ export async function workQueued(db: Executor, workId: string) {
  * The work's run ended (§3, §7): closes it once (`finished_at is null`), with its report home. A report the run
  * already posted home (`meta.workEnd`) is kept, and its own status counts (a run that ran out of steps, got stuck or
  * was cut off by its brain ends `done` but its work didn't finish); otherwise (a stop, a failure, an end with nothing
- * to say) the server posts the end there, with why and the last update. Its card moves with it and the next work in
- * line starts.
+ * to say) the server posts the end there, with why and the last update; a run that chose to stay quiet (`pass`) closes
+ * it with no line. Its card moves with it and the next work in line starts.
  */
 export async function endWork(
   deps: { db: Database; pubsub?: PubSub },
@@ -1040,6 +1040,9 @@ export async function endWork(
     // Belt-and-suspenders: a run that ended `done` with no reply/result after unrecovered errors must NEVER close its
     // background work as `done` ("Concluído") (ADR 0121 addendum 2026-11-30).
     let emptyAfterFailure = false;
+    // It chose to say nothing (`pass`, or a quiet turn: `endQuietly`): its work closes on its card, with no line or
+    // notification telling people it finished.
+    let quiet = false;
     if (!report && runStatus === "done") {
       const tr = run.transcript as { interruptedTurn?: unknown; lastBrainError?: unknown } | null;
       if (tr?.interruptedTurn || tr?.lastBrainError) {
@@ -1054,6 +1057,7 @@ export async function endWork(
             .limit(25)
         ).reverse();
         emptyAfterFailure = hasUnrecoveredFailure(recentSteps);
+        quiet = !emptyAfterFailure && recentSteps.some((s) => s.kind === "context" && Boolean(s.data.passed));
       }
     }
     const status =
@@ -1067,7 +1071,7 @@ export async function endWork(
     markOrgResource(run.orgId, "agentWorks");
     let resultId = report?.id ?? null;
     let end: Message | null = null;
-    if (!resultId) {
+    if (!resultId && !quiet) {
       const detail =
         status === "failed"
           ? (runErrorDetail(run.error) ?? (emptyAfterFailure ? { errorCode: "run.brain_interrupted" } : null))

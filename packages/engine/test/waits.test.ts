@@ -7,6 +7,7 @@ import type { FakeReply } from "@dougbot/providers/testing";
 import {
   answerQuestion,
   BROWSER_SCOPE,
+  cancelHandoff,
   createAgent,
   createBrowserHandoffToolSource,
   drainOutbox,
@@ -190,6 +191,34 @@ describe("a person's message while a run waits for help in the browser", () => {
       await resumeRunWithResult(f.db, { runId: run?.id ?? "", waitId: h?.id ?? "", result: { content: "again" } }),
     ).toBeNull();
     expect(await notices()).toHaveLength(1);
+  });
+
+  test("help nobody gave, after the run ended without it: written for the agent, no new run", async () => {
+    await startBrowser("other");
+    const [h] = await handoffs();
+    await quoteCard("while you wait: which account is it?");
+    await stopChecksSettled();
+    await drainOutbox(f.db, f.handlers);
+    expect((await runs())[0]?.status).toBe("done");
+
+    await cancelHandoff({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, h?.id ?? "");
+    await drainOutbox(f.db, f.handlers);
+    expect((await notices()).map((m) => (m.meta.notice as { kind?: string }).kind)).toEqual(["wait_result"]);
+    expect(await runs()).toHaveLength(1);
+  });
+
+  test("a run a person stopped is not brought back by a wait it had left open", async () => {
+    await startBrowser("other");
+    const [h] = await handoffs();
+    await quoteCard("while you wait: which account is it?");
+    await stopChecksSettled();
+    const [run] = await runs();
+    await f.db.update(schema.agentRuns).set({ status: "canceled" });
+    const before = (await runs()).length;
+    expect(
+      await resumeRunWithResult(f.db, { runId: run?.id ?? "", waitId: h?.id ?? "", result: { content: "done" } }),
+    ).not.toBeNull();
+    expect(await runs()).toHaveLength(before);
   });
 
   test("a promise to go on once the help is done gets no nudge: the help's result will wake the agent", async () => {
