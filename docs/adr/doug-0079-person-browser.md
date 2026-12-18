@@ -331,3 +331,42 @@ the person's own browser by `person_browser_task`, and was offered the WhatsApp 
   tools, so neither WhatsApp Web's refusal (doug-0001) nor the connector suggested first (doug-0074) stands in the way
   of `person_browser_task` or `person_browser_do`: the person is signed in there and watches every step, and both
   guards are about a browser nobody watches.
+
+## Addendum 2026-12-18: "open it in my browser", one tap from the conversation
+
+The person's browser was reachable only once they had opened the DougBot panel themselves. An agent whose own browser
+hit a bot wall, a block or a sign-in, or a person in the app who said "usa o meu navegador", got as far as "open the
+DougBot panel in Chrome": the person had to find the extension's icon, on the right tab, and ask again there. Now the
+agent asks for it, and one tap does the rest.
+
+- **`person_browser_open {url, why}`** (`packages/engine/src/person-browser/open.ts`) is offered by the person-browser
+  source exactly when its other tools aren't: a person is behind the run and no panel of theirs is open. It is in hand
+  from the first turn (`CORE_TOOLS`), named in `turnMeans`, and refused to routines like every person's own card
+  (`run-policy.ts`). It posts an `open_in_browser` action card ("Abrir {{host}} no seu navegador", `why` under it) and
+  the run waits on it (`person-browser:<id>`, `open-wait.ts`; a new wait kind in `waits.ts` and `run-hold.ts`). The
+  request is a short-lived row in `verifications`, as the panel's links are.
+- **The agent is told when to reach for it.** The browser's network, certificate and time-out errors
+  (`browserErrorText`, `OWN_BROWSER_FAILED`), `web_fetch`'s block or bot check, and `web_task` stuck in a browser of its
+  own all name it; `PERSON_BROWSER_DISCONNECTED_TEXT` (the person asked for their browser, no panel open) says to call
+  it, never to send them looking for the icon.
+- **The tap.** In Chrome with the extension, the card's button opens the site in a new tab beside the app with the
+  panel already open on it, bound to the request (the extension's part below). The panel's beat carries the request's
+  id (`PUT …/tab-link` with `ask`), which settles it (`settleBrowserOpen`): only the person it was asked of, once. The
+  run acts in that panel's tab from then on (`setRunTabLink`, read first by `runTabLink` for a run whose message came
+  from the app), its card turns "opened", and the same run goes on: its tools are read again as it resumes, so the
+  panel's tools are there and the card's tool is gone. Without the extension, the card's button installs it; in the
+  desktop app and on the phone the card says to open the conversation in Chrome on the computer.
+- **The extension's part.** On the server origin the extension is set to, it registers a content script
+  (`apps/extension/src/content/doug-site.ts`) that marks `<html data-dougbot-extension>`, announces
+  `dougbot-extension`, and hands a trusted click on `[data-dougbot-open]` (the card's button: the request, the
+  address, the workspace and the agent) to the service worker, which takes it only from that exact origin
+  (`fromServer`, `cleanOpenAsk` in `open-ask.ts`). Inside the click it opens the window's side panel on a neutral
+  "Abrindo a página" view (`opening.html`), then makes the site's tab beside the app's in the background, binds that
+  tab's own panel to `panel.html?tab&ask&org&agent`, brings the tab forward and turns the window's panel back off:
+  Chrome keeps showing the window's panel on a tab that was already active when its own was set, hence the order
+  (seen in Chromium 159, with a real click on a stand-in app page). The panel opens on that workspace with that agent,
+  takes the click as the person's yes, sends `ask` on its beats and says "<Agente> continua o trabalho nesta aba. A
+  conversa segue no DougBot." No new permission.
+- **Ends.** "Agora não" (`POST …/browser-opens/{id}/decline`) ends the wait and the agent goes on another way; half an
+  hour with no tap (`person_browser.open_expired`) ends it too, and the agent says the card still works. A tap after
+  that still opens the site and tells the agent, as a notice in the conversation.

@@ -23159,6 +23159,39 @@
   "actionCard.sign_document.send": {
     "value": "Sign and send"
   },
+  "actionCard.open_in_browser.title": {
+    "value": "Open {{host}} in your browser"
+  },
+  "actionCard.open_in_browser.open": {
+    "value": "Open in my browser"
+  },
+  "actionCard.open_in_browser.opening": {
+    "value": "Opening in Chrome…"
+  },
+  "actionCard.open_in_browser.decline": {
+    "value": "Not now"
+  },
+  "actionCard.open_in_browser.install": {
+    "value": "Install the extension"
+  },
+  "actionCard.open_in_browser.install_hint": {
+    "value": "With the DougBot extension in Chrome, one tap opens the site with the agent beside it."
+  },
+  "actionCard.open_in_browser.inChrome": {
+    "value": "Open this conversation in Chrome on your computer to open the site."
+  },
+  "actionCard.open_in_browser.opened": {
+    "value": "Opened in your browser"
+  },
+  "actionCard.open_in_browser.declined": {
+    "value": "You chose not to open {{host}} now."
+  },
+  "actionCard.open_in_browser.expired": {
+    "value": "No longer waiting to open {{host}}"
+  },
+  "actionCard.open_in_browser.waitingFor": {
+    "value": "Waiting for {{name}} to open {{host}} in their browser"
+  },
   "actionCard.invite.title": {
     "value": {
       "one": "Invite {{count}} person",
@@ -67660,6 +67693,9 @@
   },
   "chat.body.action_sign_document": {
     "value": "Sign {{name}}"
+  },
+  "chat.body.action_open_in_browser": {
+    "value": "Open {{host}} in your browser"
   },
   "chat.body.action_add_mcp": {
     "value": "Add an MCP server"

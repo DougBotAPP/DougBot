@@ -130,6 +130,7 @@ import { outOfOfficeIds } from "./out-of-office";
 import { enqueue, type JobHandlers, type OutboxJob, PermanentJobError } from "./outbox";
 import { checkParkedRun, EARLY_CHECK_JOB, scheduleParkedChecks } from "./parked-asks";
 import { PARTNER_WAITLIST_CONTACT_JOB, savePartnerWaitlistContact } from "./partner-waitlist";
+import { BROWSER_OPEN_EXPIRED_JOB, expireBrowserOpen } from "./person-browser/open";
 import { notifyPersonLimit, PERSON_LIMIT_JOB } from "./person-usage";
 import { announcePortalPost, PORTAL_NOTICE_GROUP_MS, PORTAL_NOTIFY_JOB, type PortalNoticeDeps } from "./portal-notices";
 import { deliverPush } from "./push";
@@ -1447,6 +1448,10 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     // Nobody signed within a day (`request_signature`, docs/adr/doug-0171-draw-to-sign.md): the wait ends.
     [SIGNATURE_REQUEST_EXPIRED_JOB]: async (job) => {
       await expireSignatureRequest({ db: deps.db, pubsub: deps.pubsub }, String(job.payload.requestId));
+    },
+    // Nobody opened the site in their browser within half an hour (`person_browser_open`, doug-0079): the wait ends.
+    [BROWSER_OPEN_EXPIRED_JOB]: async (job) => {
+      await expireBrowserOpen({ db: deps.db, pubsub: deps.pubsub }, String(job.payload.requestId));
     },
     // A run waited a day for a device (`wait_for_device`): still waiting, it stops and says so.
     [DEVICE_WAIT_EXPIRED_JOB]: async (job) => {

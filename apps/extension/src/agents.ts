@@ -564,6 +564,8 @@ export function createAgents(deps: Deps) {
   }
 
   return {
+    /** The person's yes given elsewhere: their tap on an agent's "open it in my browser" card (addendum 2026-12-18). */
+    allow,
     /** The person asked for something new: in "Automático" the next agent comes in again without an Allow. */
     personAsked() {
       stoppedByPerson = false;

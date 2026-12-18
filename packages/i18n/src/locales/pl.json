@@ -10258,6 +10258,19 @@
       "clear": "Wyczyść",
       "send": "Podpisz i wyślij"
     },
+    "open_in_browser": {
+      "title": "Otwórz {{host}} w swojej przeglądarce",
+      "open": "Otwórz w mojej przeglądarce",
+      "opening": "Otwieranie w Chrome…",
+      "decline": "Nie teraz",
+      "install": "Zainstaluj rozszerzenie",
+      "install_hint": "Z rozszerzeniem DougBot w Chrome jedno dotknięcie otwiera stronę z agentem obok.",
+      "inChrome": "Otwórz tę rozmowę w Chrome na komputerze, aby otworzyć stronę.",
+      "opened": "Otwarte w twojej przeglądarce",
+      "declined": "Wolisz teraz nie otwierać {{host}}.",
+      "expired": "Już nie czeka na otwarcie {{host}}",
+      "waitingFor": "Czeka, aż {{name}} otworzy {{host}} w przeglądarce"
+    },
     "invite": {
       "title_one": "Zaproś {{count}} osobę",
       "title_few": "Zaproś {{count}} osoby",
@@ -29475,6 +29488,7 @@
       "action_connect_ai": "Połącz AI",
       "action_connect_app": "Połącz {{name}}",
       "action_sign_document": "Podpisz {{name}}",
+      "action_open_in_browser": "Otwórz {{host}} w swojej przeglądarce",
       "action_add_mcp": "Dodaj serwer MCP",
       "action_invite_people": "Zaproś osoby",
       "action_install_skill": "Zainstaluj umiejętność",

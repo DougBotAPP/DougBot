@@ -5371,6 +5371,20 @@ export const enRest = {
       clear: "Clear",
       send: "Sign and send",
     },
+    /** "Abrir no meu navegador" (`person_browser_open`, docs/adr/doug-0079-person-browser.md, addendum 2026-12-18). */
+    open_in_browser: {
+      title: "Open {{host}} in your browser",
+      open: "Open in my browser",
+      opening: "Opening in Chrome…",
+      decline: "Not now",
+      install: "Install the extension",
+      install_hint: "With the DougBot extension in Chrome, one tap opens the site with the agent beside it.",
+      inChrome: "Open this conversation in Chrome on your computer to open the site.",
+      opened: "Opened in your browser",
+      declined: "You chose not to open {{host}} now.",
+      expired: "No longer waiting to open {{host}}",
+      waitingFor: "Waiting for {{name}} to open {{host}} in their browser",
+    },
     invite: {
       title_one: "Invite {{count}} person",
       title_other: "Invite {{count}} people",
@@ -27309,6 +27323,7 @@ export const enRest = {
       action_connect_ai: "Connect an AI",
       action_connect_app: "Connect {{name}}",
       action_sign_document: "Sign {{name}}",
+      action_open_in_browser: "Open {{host}} in your browser",
       action_add_mcp: "Add an MCP server",
       action_invite_people: "Invite people",
       action_install_skill: "Install a skill",

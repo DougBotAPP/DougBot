@@ -489,6 +489,9 @@ const CORE_TOOLS: ReadonlySet<string> = new Set([
   "person_browser_devtools",
   "person_browser_do",
   "person_browser_hand_over",
+  // Offered only while their panel is closed: the one tap that opens a site there (addendum 2026-12-18). In hand from
+  // the first turn, so a site that blocks the agent's own browser, or "use my browser", turns into the card at once.
+  "person_browser_open",
   // Interactive web apps: create_app is offered up front when LOCAL_APPS is enabled; editing/data tools load on demand.
   "create_app",
 ]);
@@ -1129,6 +1132,10 @@ export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], 
   if (names.has("person_browser_do"))
     out.push(
       "the person's own Chrome beside their DougBot panel (`person_browser_*`): the page in front of them and the sites they are signed in to, for what they ask you to do there",
+    );
+  if (names.has("person_browser_open"))
+    out.push(
+      "the person's own Chrome (`person_browser_open`): when a site blocks your browser or needs their sign-in, or they ask for their browser, one tap on its card opens it there and you go on by yourself",
     );
   if (names.has("run_code")) out.push("your computer's terminal (`run_code`): commands, scripts, files");
   if (names.has("vault_list"))

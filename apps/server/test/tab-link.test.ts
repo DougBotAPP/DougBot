@@ -212,3 +212,69 @@ test("the panel's sessions: a message from a panel starts one, its replies stay 
   expect(sessions[0]).toMatchObject({ agentId, tabLink: linkId });
   expect((await stranger(`/api/app/organizations/${orgId}/panel-sessions`)).status).toBe(403);
 });
+
+test("an agent's open-in-browser card: the panel the tap opened settles it with `ask`; Agora não ends another", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, agentId } = await seedOrg(owner);
+  const userId = await userIdOf("owner@example.com");
+  const stranger = browser(t);
+  await signUp(stranger, "zed@example.com");
+  // Two requests as `person_browser_open` keeps them (doug-0079, addendum 2026-12-18), for runs long gone.
+  const request = async () => {
+    const id = crypto.randomUUID();
+    const until = new Date(Date.now() + 60_000).toISOString();
+    await t.db.insert(schema.verifications).values({
+      id: crypto.randomUUID(),
+      identifier: `browser-open:${id}`,
+      value: JSON.stringify({
+        orgId,
+        userId,
+        agentId,
+        runId: crypto.randomUUID(),
+        channelId: crypto.randomUUID(),
+        threadId: null,
+        messageId: null,
+        url: "https://loja.example/pedidos",
+        host: "loja.example",
+        why: "Abro no seu?",
+        state: "waiting",
+        until,
+      }),
+      expiresAt: new Date(Date.now() + 3600_000),
+    });
+    return id;
+  };
+  const stateOf = async (id: string) => {
+    const [row] = await t.db
+      .select({ value: schema.verifications.value })
+      .from(schema.verifications)
+      .where(eq(schema.verifications.identifier, `browser-open:${id}`));
+    return JSON.parse(row?.value ?? "{}") as { state: string; linkId?: string };
+  };
+  const opened = await request();
+  const linkId = "panel-opened-1";
+  const beat = await owner(`/api/app/organizations/${orgId}/tab-link`, {
+    method: "PUT",
+    json: { linkId, allowed: true, mode: "auto", ask: opened },
+  });
+  expect(beat.status).toBe(204);
+  expect(await tabLinkOf(t.db, orgId, userId)).toEqual({ linkId, allowed: true, mode: "auto" });
+  expect(await stateOf(opened)).toMatchObject({ state: "opened", linkId });
+
+  const other = await request();
+  expect(
+    (await stranger(`/api/app/organizations/${orgId}/browser-opens/${other}/decline`, { method: "POST", json: {} }))
+      .status,
+  ).not.toBe(200);
+  const declined = await owner(`/api/app/organizations/${orgId}/browser-opens/${other}/decline`, {
+    method: "POST",
+    json: {},
+  });
+  expect(declined.status).toBe(200);
+  expect(await declined.json()).toMatchObject({ id: other, state: "declined", host: "loja.example" });
+  expect(
+    (await owner(`/api/app/organizations/${orgId}/browser-opens/${other}/decline`, { method: "POST", json: {} }))
+      .status,
+  ).toBe(409);
+});

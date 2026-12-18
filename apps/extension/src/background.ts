@@ -39,6 +39,7 @@ import {
   trackAgentTab,
   trackedCount,
 } from "./background/tab-cleanup";
+import { cleanOpenAsk, fromServer, OPEN_ASK_SCRIPT_ID, OPENING_PAGE, type OpenAsk, openAskPanelPath } from "./open-ask";
 import { originPattern, serverOrigin } from "./protocol";
 import {
   AGENTS_PORT,
@@ -514,6 +515,62 @@ chrome.runtime.onConnect.addListener((port) => {
   }
 });
 
+// ── "Open it in my browser" (docs/adr/doug-0079-person-browser.md, addendum 2026-12-18) ───────────────────────────────
+
+/** The script that marks the app and hands its card's click here runs on the server the extension is set to, only. */
+async function syncSiteScript() {
+  const raw = await readStorageKey(SERVER_KEY);
+  const server = typeof raw === "string" ? serverOrigin(raw) : null;
+  await chrome.scripting.unregisterContentScripts({ ids: [OPEN_ASK_SCRIPT_ID] }).catch(() => undefined);
+  if (!server) return;
+  await chrome.scripting
+    .registerContentScripts([
+      {
+        id: OPEN_ASK_SCRIPT_ID,
+        matches: [originPattern(server)],
+        js: ["doug-site.js"],
+        runAt: "document_start",
+        persistAcrossSessions: true,
+      },
+    ])
+    .catch(() => undefined);
+}
+void syncSiteScript();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && SERVER_KEY in changes) void syncSiteScript();
+});
+
+/**
+ * The site in a new tab beside the app's, with its own panel bound to the agent's request; then the window's panel
+ * goes back to none (the app's tab shows no panel, as before). A click from anywhere but the server's own origin
+ * opens nothing.
+ */
+async function openAskedTab(from: chrome.tabs.Tab, senderUrl: string | undefined, ask: OpenAsk) {
+  const raw = await readStorageKey(SERVER_KEY);
+  const server = typeof raw === "string" ? serverOrigin(raw) : null;
+  if (!fromServer(senderUrl, server)) {
+    recordEvent("openAsk.refused", { tabId: from.id });
+    await chrome.sidePanel.setOptions({ enabled: false }).catch(() => undefined);
+    return;
+  }
+  try {
+    const tab = await chrome.tabs.create({
+      url: ask.url,
+      windowId: from.windowId,
+      index: from.index + 1,
+      // Made in the background and shown after its panel is set: Chrome keeps showing the window's panel on a tab
+      // that was already active when its own was set (seen in Chromium 159).
+      active: false,
+    });
+    if (tab.id === undefined) return;
+    await chrome.sidePanel.setOptions({ tabId: tab.id, path: openAskPanelPath(tab.id, ask), enabled: true });
+    await chrome.tabs.update(tab.id, { active: true });
+    recordEvent("openAsk.opened", { tabId: tab.id });
+  } finally {
+    await chrome.sidePanel.setOptions({ enabled: false }).catch(() => undefined);
+  }
+}
+
 // ── Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md) ─────────────────────────────────────────────────
 
 /** The script on x.com runs only while the person allows the extension there (asked once, in the panel). */
@@ -607,6 +664,19 @@ chrome.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     void chrome.sidePanel.setOptions({ tabId, path: `panel.html?tab=${tabId}`, enabled: true });
     void chrome.sidePanel.open({ tabId }).catch(() => undefined);
     void sendXReply(tabId, reply);
+    return;
+  }
+
+  // "Open it in my browser" on an agent's card in the DougBot app (doug-0079, addendum 2026-12-18).
+  if (msg.__dougbotOpenAsk === 1) {
+    const from = sender.tab;
+    const ask = cleanOpenAsk(msg);
+    if (!from || from.id === undefined || !ask) return;
+    // At once, while the person's click still counts as theirs: the new tab doesn't exist yet, so the window's panel
+    // opens now ("Abrindo…") and the tab's own panel takes its place once the tab is made.
+    void chrome.sidePanel.setOptions({ path: OPENING_PAGE, enabled: true });
+    void chrome.sidePanel.open({ windowId: from.windowId }).catch(() => undefined);
+    void openAskedTab(from, sender.url, ask);
     return;
   }
 

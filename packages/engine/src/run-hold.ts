@@ -1,6 +1,7 @@
 import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
 import { isConnectionWaitId } from "./connection-check";
 import { isDeviceWaitId } from "./device-waits";
+import { isBrowserOpenWaitId } from "./person-browser/open-wait";
 import type { StoredTranscript } from "./run-resume";
 import type { AgentRun } from "./runs";
 import { isSignatureWaitId } from "./signatures/wait";
@@ -68,7 +69,8 @@ export async function holdsMessages(
   // A call's `waitId` (not a question's): a device, a connection, a signature, a browser handoff, an `ask_agent` consultation, else
   // a mission's own wait.
   const waits = calls.flatMap((c) => (!c.questionId && c.waitId ? [c.waitId] : []));
-  const outside = (id: string) => isDeviceWaitId(id) || isConnectionWaitId(id) || isSignatureWaitId(id);
+  const outside = (id: string) =>
+    isDeviceWaitId(id) || isConnectionWaitId(id) || isSignatureWaitId(id) || isBrowserOpenWaitId(id);
   if (elsewhere && waits.some(outside)) return true;
   const waitIds = waits.filter((id) => !outside(id));
   if (waitIds.length === 0) return false;

@@ -9140,6 +9140,19 @@
       "clear": "지우기",
       "send": "서명하고 보내기"
     },
+    "open_in_browser": {
+      "title": "브라우저에서 {{host}} 열기",
+      "open": "내 브라우저에서 열기",
+      "opening": "Chrome에서 여는 중…",
+      "decline": "나중에",
+      "install": "확장 프로그램 설치",
+      "install_hint": "Chrome에 DougBot 확장 프로그램이 있으면 한 번 탭으로 에이전트와 함께 사이트가 열립니다.",
+      "inChrome": "사이트를 열려면 컴퓨터의 Chrome에서 이 대화를 여세요.",
+      "opened": "브라우저에서 열림",
+      "declined": "지금은 {{host}}을(를) 열지 않기로 했어요.",
+      "expired": "더 이상 {{host}} 열기를 기다리지 않음",
+      "waitingFor": "{{name}} 님이 브라우저에서 {{host}}을(를) 열기를 기다리는 중"
+    },
     "invite": {
       "title_other": "{{count}}명 초대",
       "open": "초대",
@@ -27194,6 +27207,7 @@
       "action_connect_ai": "AI 연결",
       "action_connect_app": "{{name}} 연결",
       "action_sign_document": "{{name}} 서명",
+      "action_open_in_browser": "브라우저에서 {{host}} 열기",
       "action_add_mcp": "MCP 서버 추가",
       "action_invite_people": "사람 초대",
       "action_install_skill": "스킬 설치",

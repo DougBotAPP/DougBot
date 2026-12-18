@@ -5271,6 +5271,20 @@ export const ptBRRest = {
       clear: "Limpar",
       send: "Assinar e enviar",
     },
+    /** "Abrir no meu navegador" (`person_browser_open`, docs/adr/doug-0079-person-browser.md, addendum 2026-12-18). */
+    open_in_browser: {
+      title: "Abrir {{host}} no seu navegador",
+      open: "Abrir no meu navegador",
+      opening: "Abrindo no Chrome…",
+      decline: "Agora não",
+      install: "Instalar a extensão",
+      install_hint: "Com a extensão do DougBot no Chrome, um toque abre o site com o agente ao lado.",
+      inChrome: "Abra esta conversa no Chrome do computador para abrir o site.",
+      opened: "Aberto no seu navegador",
+      declined: "Você preferiu não abrir {{host}} agora.",
+      expired: "Não espera mais para abrir {{host}}",
+      waitingFor: "Esperando {{name}} abrir {{host}} no navegador",
+    },
     invite: {
       title_one: "Convidar {{count}} pessoa",
       title_other: "Convidar {{count}} pessoas",
@@ -27044,6 +27058,7 @@ export const ptBRRest = {
       action_connect_ai: "Conectar uma IA",
       action_connect_app: "Conectar {{name}}",
       action_sign_document: "Assinar {{name}}",
+      action_open_in_browser: "Abrir {{host}} no seu navegador",
       action_add_mcp: "Adicionar um servidor MCP",
       action_invite_people: "Convidar pessoas",
       action_install_skill: "Instalar uma habilidade",

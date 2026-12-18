@@ -29,6 +29,7 @@ import {
 import { icon } from "./icons";
 import { LANG_KEY, languageOf, loadLanguage, reloadOnLanguageChange } from "./lang";
 import { type Live, type LiveEvent, openLive } from "./live";
+import { panelAskOf } from "./open-ask";
 import { agentReply, chatView, outgoing, setReply } from "./panel-chat";
 import { attachmentTray, fileCards } from "./panel-files";
 import { buildSessionMenuRow, formatSessionRow } from "./panel-sessions";
@@ -66,6 +67,12 @@ const tabParam = Number(new URLSearchParams(location.search).get("tab"));
 let tabId: number | undefined = Number.isInteger(tabParam) && tabParam > 0 ? tabParam : undefined;
 /** This opening of the panel, for the server's link to it. */
 const linkId = crypto.randomUUID();
+/**
+ * The agent's request this panel was opened for (`panel.html?…&ask=&org=&agent=`, doug-0079 addendum 2026-12-18): the
+ * person tapped "open it in my browser" on its card in the app, so that agent is let in here and its run goes on in
+ * this tab once the link carries the request.
+ */
+const askParam = panelAskOf(location.search);
 /**
  * What this tab's session colour is kept under: the tab, so a panel reloaded (a sign-in, Chrome closing it) keeps its
  * colour and its group's; freed when the tab closes (background.ts). A panel with no tab of its own: this opening.
@@ -429,7 +436,11 @@ async function openConversation(next: Api, seq: number) {
   const p = await prefs();
   // A tab opened for a session opens in that session's workspace, whichever one another panel chose since.
   const opening = await takeOpening(orgs);
-  const org = orgs.find((o) => o.id === opening?.orgId) ?? orgs.find((o) => o.id === p.orgId) ?? orgs[0];
+  const org =
+    orgs.find((o) => o.id === askParam?.org) ??
+    orgs.find((o) => o.id === opening?.orgId) ??
+    orgs.find((o) => o.id === p.orgId) ??
+    orgs[0];
   if (!org) return;
   orgId = org.id;
   const list = await agentsOf(next, org.id).catch(() => [] as Agent[]);
@@ -437,13 +448,15 @@ async function openConversation(next: Api, seq: number) {
   // What this tab holds: a session opened for it (an agent's offer, "Nova sessão em outra aba", an earlier session),
   // else the session it had before the panel reloaded.
   const kept = opening ? null : await keptSession(org.id);
-  const wanted = opening?.agentId ?? kept?.agentId;
+  const wanted = (askParam?.org === org.id ? askParam.agent : undefined) ?? opening?.agentId ?? kept?.agentId;
   const chosen = (wanted ? list.find((a) => a.id === wanted) : undefined) ?? firstAgent(list, p.agentId?.[org.id]);
   if (!chosen) return showNote(t("panelNoAgents"));
   agent = chosen;
   agentList = list;
   setRoot((opening?.root ?? kept?.root) || null);
   drawShell(orgs, org, list);
+  // The tap on the agent's card was the person's yes: that agent works here without asking again.
+  if (askParam?.org === org.id && !agents.allowed) agents.allow();
   const linked = startLink();
   await openChat(seq);
   if (seq !== startSeq) return;
@@ -638,7 +651,12 @@ function drawShell(orgs: Org[], org: Org, list: Agent[]) {
   );
   // As a chat app's: the conversation, then what the agent does and asks right over the composer.
   const composer = el("div", { className: "composer" }, ui.xBar, agentBar, ui.marks, mention, ui.box);
-  show(head, ui.conn, ui.chat.view, composer);
+  // Opened from an agent's card in the app: its run goes on here, and its conversation stays in the app.
+  const asked =
+    askParam && askParam.org === org.id && agent?.id === askParam.agent
+      ? el("div", { className: "ask-note", role: "note" }, t("panelAskContinues", agent.name))
+      : null;
+  show(head, ui.conn, ...(asked ? [asked] : []), ui.chat.view, composer);
   root.ondragover = (event) => {
     if (!event.dataTransfer?.types.includes("Files")) return;
     event.preventDefault();
@@ -2483,6 +2501,7 @@ async function sendLink() {
       mode: agents.mode,
       driver,
       front: tab?.active === true,
+      ...(askParam && askParam.org === orgId ? { ask: askParam.ask } : {}),
     })
     .catch(() => undefined);
 }

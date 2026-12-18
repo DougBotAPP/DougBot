@@ -127,7 +127,7 @@ import type {
   WorkspaceLimits,
 } from "@dougbot/client";
 import { ApiError, type MachineMcpsView, withToggle } from "@dougbot/client";
-import type { SignatureRequest } from "@dougbot/client/lib/action-cards";
+import type { BrowserOpenRequest, SignatureRequest } from "@dougbot/client/lib/action-cards";
 import { moveInGroups } from "@dougbot/client/lib/agent-groups";
 import { listsAllAgents } from "@dougbot/client/lib/audience";
 import type { ChatPrefs } from "@dougbot/client/lib/chat-look";
@@ -5267,6 +5267,22 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       decline: async (orgId, requestId) => {
         log("signatures.decline", orgId, requestId);
         return turnSignature(requestId, "declined");
+      },
+    },
+    // The "open in my browser" card (docs/adr/doug-0079-person-browser.md): "Agora não" turns its request.
+    browserOpens: {
+      decline: async (orgId, requestId) => {
+        log("browserOpens.decline", orgId, requestId);
+        const msg = state.messages.find(
+          (m) =>
+            (m.meta?.actionCard as { kind?: string; params?: { request?: { id?: string } } } | undefined)?.params
+              ?.request?.id === requestId,
+        );
+        const card = msg?.meta?.actionCard as { params: { request: BrowserOpenRequest } } | undefined;
+        if (!card) throw new ApiError(404, "not_found", "Request not found");
+        if (card.params.request.state !== "waiting") throw new ApiError(409, "browser_open.closed", "Already answered");
+        card.params.request = { ...card.params.request, state: "declined", endedAt: new Date().toISOString() };
+        return structuredClone(card.params.request);
       },
     },
     secrets: {

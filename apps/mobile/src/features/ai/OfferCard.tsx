@@ -45,6 +45,7 @@ import { PersonLimitNote } from "../usage/people";
 import { OfferApprovals } from "./OfferApprovals";
 import { OfferPeople } from "./OfferPeople";
 import { OfferShell } from "./OfferShell";
+import { OpenInBrowser } from "./OpenInBrowser";
 import { SignDocument } from "./SignDocument";
 
 /**
@@ -60,6 +61,7 @@ export function OfferCard({ message: m }: { message: Message }) {
   if (m.author.type !== "agent" || !card) return null;
   if (card.kind === "connect_app") return <ConnectApp card={card} />;
   if (card.kind === "sign_document") return <SignDocument message={m} card={card} />;
+  if (card.kind === "open_in_browser") return <OpenInBrowser message={m} card={card} />;
   if (card.kind === "invite_people") return <Invite card={card} />;
   if (card.kind === "install_skill") return <InstallSkill card={card} agentId={m.author.id} postedAt={m.createdAt} />;
   if (card.kind === "update_skills") return <UpdateSkills card={card} postedAt={m.createdAt} />;

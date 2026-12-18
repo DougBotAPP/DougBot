@@ -222,6 +222,75 @@ export function signDocumentState(card: SignDocumentCard, meId: string | null, n
   return card.forUserId !== null && card.forUserId === meId ? ("open" as const) : ("waiting" as const);
 }
 
+/**
+ * "Abrir no meu navegador" (`person_browser_open`, docs/adr/doug-0079-person-browser.md, addendum 2026-12-18): an agent
+ * whose own browser can't reach a site asks to open it in the person's own Chrome. With the DougBot extension there,
+ * the button (its `data-dougbot-*` attributes) opens the site in a new tab with the panel beside it, and the agent goes
+ * on by itself; without it, the card says how to get the extension.
+ */
+export interface OpenInBrowserCard {
+  kind: "open_in_browser";
+  forUserId: string | null;
+  why: string;
+  request: BrowserOpenRequest;
+}
+
+/** The card's request: `waiting`, then `opened`, `declined` or `expired`. */
+export interface BrowserOpenRequest {
+  id: string;
+  agentId: string;
+  runId: string;
+  url: string;
+  host: string;
+  state: "waiting" | "opened" | "declined" | "expired";
+  until: string;
+  endedAt?: string;
+}
+
+const BROWSER_OPEN_STATES = new Set(["waiting", "opened", "declined", "expired"]);
+
+/** The card's request as the apps read it, or null when it isn't one: only an http(s) address opens. */
+export function browserOpenRequestOf(raw: unknown): BrowserOpenRequest | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== "string" || typeof r.url !== "string" || !/^https?:\/\//i.test(r.url)) return null;
+  let host = typeof r.host === "string" && r.host ? r.host : "";
+  if (!host) {
+    try {
+      host = new URL(r.url).hostname.replace(/^www\./, "");
+    } catch {
+      return null;
+    }
+  }
+  return {
+    id: r.id,
+    agentId: typeof r.agentId === "string" ? r.agentId : "",
+    runId: typeof r.runId === "string" ? r.runId : "",
+    url: r.url,
+    host,
+    state:
+      typeof r.state === "string" && BROWSER_OPEN_STATES.has(r.state)
+        ? (r.state as BrowserOpenRequest["state"])
+        : "waiting",
+    until: typeof r.until === "string" ? r.until : "",
+    ...(typeof r.endedAt === "string" ? { endedAt: r.endedAt } : {}),
+  };
+}
+
+/**
+ * What an "open in my browser" card shows: `open` (the person asked may tap it: while it waits, and after it expired,
+ * since a late tap still reaches the agent), `waiting` (someone else's to open), `opened`, `declined`, or `expired`
+ * for anyone but the person asked.
+ */
+export function openInBrowserState(card: OpenInBrowserCard, meId: string | null, now = Date.now()) {
+  const r = card.request;
+  if (r.state === "opened" || r.state === "declined") return r.state;
+  const mine = card.forUserId !== null && card.forUserId === meId;
+  if (mine) return "open" as const;
+  if (r.state === "expired" || (r.until && Date.parse(r.until) <= now)) return "expired" as const;
+  return "waiting" as const;
+}
+
 /** "Convidar pessoas" (`offer_invites`): the invite dialog with these addresses filled in, as members. */
 export interface InviteCard {
   kind: "invite_people";
@@ -364,6 +433,7 @@ export type ActionCard =
   | ConnectAiCard
   | ConnectAppCard
   | SignDocumentCard
+  | OpenInBrowserCard
   | InviteCard
   | InstallSkillCard
   | UpdateSkillsCard
@@ -645,6 +715,10 @@ export function actionCardOf(meta: Record<string, unknown> | null | undefined): 
   if (card.kind === "sign_document") {
     const request = signatureRequestOf(p.request);
     return request ? { kind: "sign_document", forUserId, why, request } : null;
+  }
+  if (card.kind === "open_in_browser") {
+    const request = browserOpenRequestOf(p.request);
+    return request ? { kind: "open_in_browser", forUserId, why, request } : null;
   }
   if (card.kind === "install_skill") {
     if (typeof p.artifactId === "string" && typeof p.name === "string") {

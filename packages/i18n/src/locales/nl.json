@@ -9587,6 +9587,19 @@
       "clear": "Wissen",
       "send": "Ondertekenen en versturen"
     },
+    "open_in_browser": {
+      "title": "{{host}} openen in je browser",
+      "open": "Openen in mijn browser",
+      "opening": "Openen in Chrome…",
+      "decline": "Nu niet",
+      "install": "Extensie installeren",
+      "install_hint": "Met de DougBot-extensie in Chrome opent één tik de site met de agent ernaast.",
+      "inChrome": "Open dit gesprek in Chrome op je computer om de site te openen.",
+      "opened": "Geopend in je browser",
+      "declined": "Je koos ervoor {{host}} nu niet te openen.",
+      "expired": "Wacht niet meer op het openen van {{host}}",
+      "waitingFor": "Wacht tot {{name}} {{host}} opent in de browser"
+    },
     "invite": {
       "title_one": "{{count}} persoon uitnodigen",
       "title_other": "{{count}} personen uitnodigen",
@@ -28119,6 +28132,7 @@
       "action_connect_ai": "AI koppelen",
       "action_connect_app": "{{name}} koppelen",
       "action_sign_document": "{{name}} ondertekenen",
+      "action_open_in_browser": "{{host}} openen in je browser",
       "action_add_mcp": "Een MCP-server toevoegen",
       "action_invite_people": "Mensen uitnodigen",
       "action_install_skill": "Een skill installeren",

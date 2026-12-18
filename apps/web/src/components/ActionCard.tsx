@@ -65,6 +65,7 @@ import { CalendarProposalCardView } from "@/components/calendar/ProposalCard";
 import { ConnectorIcon } from "@/components/connector-icon";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { MailIcon } from "@/components/MailConnect";
+import { OpenInBrowserCardView } from "@/components/OpenInBrowserCard";
 import { useOrg } from "@/components/org-context";
 import { PersonLimitCardView } from "@/components/PeopleUsage";
 import { type RequestAnswer, RequestCard, RequestDone, RequestOpen, useExpired } from "@/components/RequestCard";
@@ -132,6 +133,7 @@ export function ActionCard({ message }: { message: Message }) {
   if (card.kind === "person_limit") return <PersonLimitCardView message={message} card={card} />;
   if (card.kind === "connect_app") return <ConnectAppCardView card={card} />;
   if (card.kind === "sign_document") return <SignDocumentCardView message={message} card={card} />;
+  if (card.kind === "open_in_browser") return <OpenInBrowserCardView message={message} card={card} />;
   if (card.kind === "invite_people") return <InviteCardView card={card} />;
   if (card.kind === "install_skill") {
     return <InstallSkillCardView card={card} agentId={message.author.id} postedAt={message.createdAt} />;
