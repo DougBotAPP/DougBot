@@ -316,16 +316,81 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     expect(tile).not.toBeNull();
     expect(tile?.getAttribute("href")).toBe(`/org/${ORG_ID}/widgets`);
     expect(tile?.textContent).toContain("Widgets");
+    expect(tile?.textContent).toContain("widgets da sua tela de início");
 
     await click(tile as HTMLElement);
     await settle(10);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/widgets`);
+    expect(document.querySelector(".widgets-page")).not.toBeNull();
     const bar = document.querySelector(".vd-tabbar.ac-tabbar") as HTMLElement;
     expect(
       within(bar)
         .getByRole("link", { name: /^Ferramentas/ })
         .getAttribute("aria-current"),
     ).toBe("page");
+  });
+
+  test("mobile command palette (+) lists Widgets only when HOME_WIDGETS is enabled and not hidden", async () => {
+    onPhone();
+    const openAndFilter = async () => {
+      const top = document.querySelector(".shell__bar") as HTMLElement;
+      await click(within(top).getByRole("button", { name: "Ir para…" }));
+      await settle(10);
+      const input = within(document.body).getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+      await act(async () => fireEvent.change(input, { target: { value: "Widgets" } }));
+      await settle(4);
+      return input;
+    };
+
+    await renderApp(`/org/${ORG_ID}/home`, {
+      api: createFakeApi(withChatPrefs(seedState({ authConfig: { homeWidgets: false } }), {})),
+    });
+    await settle(10);
+    await openAndFilter();
+    expect(within(document.body).queryByRole("option", { name: /^Widgets/ })).toBeNull();
+    cleanup();
+
+    const hiddenState = withChatPrefs(seedState({ authConfig: { homeWidgets: true } }), {});
+    if (hiddenState.me?.organizations[0]) hiddenState.me.organizations[0].hiddenTools = ["widgets"];
+    await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(hiddenState) });
+    await settle(10);
+    await openAndFilter();
+    expect(within(document.body).queryByRole("option", { name: /^Widgets/ })).toBeNull();
+    cleanup();
+
+    const { router } = await renderApp(`/org/${ORG_ID}/home`, {
+      api: createFakeApi(withChatPrefs(seedState({ authConfig: { homeWidgets: true } }), {})),
+    });
+    await settle(10);
+    await openAndFilter();
+    const option = within(document.body).getByRole("option", { name: /^Widgets/ });
+    await click(option);
+    await settle(10);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/widgets`);
+  });
+
+  test("Settings › General › Ferramentas na barra toggles Widgets only when HOME_WIDGETS is enabled", async () => {
+    await renderApp(`/org/${ORG_ID}/settings/general`, {
+      api: createFakeApi(seedState({ authConfig: { homeWidgets: false } })),
+    });
+    await settle(10);
+    expect(document.querySelector("#set-tool-widgets")).toBeNull();
+    cleanup();
+
+    const state = seedState({ authConfig: { homeWidgets: true } });
+    await renderApp(`/org/${ORG_ID}/settings/general`, { api: createFakeApi(state) });
+    await settle(10);
+    const toggle = document.querySelector<HTMLButtonElement>("#set-tool-widgets");
+    expect(toggle).not.toBeNull();
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+    await click(toggle as HTMLElement);
+    await settle(6);
+    expect(
+      state.calls.some(
+        (c) => c.method === "orgs.updateSettings" && JSON.stringify(c.args).includes('"hiddenTools":["widgets"]'),
+      ),
+    ).toBe(true);
+    expect(toggle?.getAttribute("aria-checked")).toBe("false");
   });
 
   test("top-right avatar opens AccountSheet and personal workspaces share the same tab bar", async () => {
