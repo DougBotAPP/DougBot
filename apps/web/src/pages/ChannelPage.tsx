@@ -453,6 +453,7 @@ import {
   askOf,
   createAskRegistry,
   type PendingAsk,
+  ProposalDialog,
   RequestHeadContext,
   sameAsk,
   showRequest,
@@ -2440,9 +2441,11 @@ function ChannelView({
   );
   // …and all of them, in view or not: the bar says a hand-off waits on me from them.
   const pendingAsks = usePendingAsks(askRegistry);
-  // "See" on the bar: the view stops following the end first (as `jumpTo` does), or the next row that grows while an
-  // agent writes pins it back down before it ever reaches the card.
+  const [reviewId, setReviewId] = useState<string | null>(null);
+  // A proposal leaves the scroll position and follow mode intact. Other requests go to the card as before.
   const seeAsk = (id: string) => {
+    const review = pendingAsks.find((ask) => ask.id === id)?.review;
+    if (review) return setReviewId(id);
     letGo();
     showRequest(scroller.current, id, !reducedMotion);
   };
@@ -3884,6 +3887,7 @@ function ChannelView({
       : undefined;
   return (
     <SecondaryReadyContext.Provider value={secondaryReady}>
+      {reviewId && <ProposalDialog asks={pendingAsks} id={reviewId} select={setReviewId} />}
       {prints.current && <PrintReview key={prints.current.id} request={prints.current} />}
       <PushAskContext.Provider value={pushAsk}>
         {/* A thread inside the panel opens profiles in its channel's panel, not inside itself. */}
@@ -6296,7 +6300,12 @@ function ActivityBar({
               </span>
             )}
             <span className="ac-typing__sep" aria-hidden="true" />
-            <button type="button" className="ac-typing__see" onClick={() => onSeeAsk(ask.id)}>
+            <button
+              type="button"
+              className="ac-typing__see"
+              aria-haspopup={ask.review ? "dialog" : undefined}
+              onClick={() => onSeeAsk(ask.id)}
+            >
               {t("ask.bar.see")}
             </button>
           </>
@@ -6424,6 +6433,7 @@ function ActivityBar({
               <button
                 type="button"
                 className="vd-inl__see"
+                aria-haspopup={ask?.review ? "dialog" : undefined}
                 onClick={() => (ask ? onSeeAsk(ask.id) : away && onSeeWaiting(away))}
               >
                 {t("ask.bar.see")}
