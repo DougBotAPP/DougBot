@@ -651,6 +651,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     accounts,
     ...(o.claudeCommand ? { claudeCommand: o.claudeCommand } : {}),
     ...brainStartLimits(),
+    hotSpare: true,
     ...(cli ? { spawn: cli } : {}),
     hasHandoff,
     onTurnEnd: (id) => mcpRef?.clearPersonWaits(id),

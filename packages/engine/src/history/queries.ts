@@ -23,6 +23,7 @@ import { type AgentsDmReads, agentsDmReads, readerOf } from "../agents-dm-reads"
 import { runAuthorityById, UUID } from "../authority";
 import { blockShows } from "../block-state";
 import { caches } from "../cache";
+import { getChannelCached } from "../channel-cache";
 import { inSessionSql, type SessionWindow, sessionWindowAt } from "../conversation-sessions";
 import { isAgentOnlyDm } from "../dms";
 import { quietNoticeSql } from "../notices";
@@ -43,18 +44,7 @@ import { visualPageText } from "./visual-page-text";
  * and re-verifies returned rows after reading to prevent TOCTOU leaks across concurrent resets, deletes or edits.
  */
 
-const {
-  agentRuns,
-  agents,
-  artifacts,
-  artifactVersions,
-  blobs,
-  blockStates,
-  channelMembers,
-  channels,
-  messages,
-  users,
-} = schema;
+const { agentRuns, agents, artifacts, artifactVersions, blobs, blockStates, channelMembers, messages, users } = schema;
 
 export const HISTORY_UNAVAILABLE_MESSAGE = "History is unavailable in this conversation.";
 
@@ -79,6 +69,8 @@ export interface ConversationScope {
   runCreatedAt: Date;
   channelId: string;
   channelKind: schema.ChannelKind;
+  /** Already checked when resolving access to this conversation. */
+  routineRoom: boolean;
   /** Null for a flat channel/DM conversation; the thread root message id when the run is inside a thread. */
   threadRootId: string | null;
   kind: "thread" | "channel";
@@ -165,25 +157,8 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
     throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
   }
 
-  const [channel] = await db
-    .select({
-      id: channels.id,
-      orgId: channels.orgId,
-      kind: channels.kind,
-      visibility: channels.visibility,
-      dmKey: channels.dmKey,
-      deletedAt: channels.deletedAt,
-      archivedAt: channels.archivedAt,
-    })
-    .from(channels)
-    .where(
-      and(
-        eq(channels.id, ctx.channelId),
-        eq(channels.orgId, ctx.orgId),
-        isNull(channels.deletedAt),
-        isNull(channels.archivedAt),
-      ),
-    );
+  const cachedChannel = await getChannelCached(db, ctx.orgId, ctx.channelId);
+  const channel = cachedChannel && !cachedChannel.deletedAt && !cachedChannel.archivedAt ? cachedChannel : null;
   if (!channel) throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
 
   // Routine room key must belong to this agent (`routineRoomKey`: `routine|a:<agent>|r:<routine>`; the check read
@@ -284,6 +259,7 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
     runCreatedAt: run.createdAt,
     channelId: ctx.channelId,
     channelKind: channel.kind as schema.ChannelKind,
+    routineRoom,
     threadRootId,
     kind,
     resetSessionId: sessionWindow?.sessionId ?? null,

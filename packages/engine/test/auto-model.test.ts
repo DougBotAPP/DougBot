@@ -17,6 +17,7 @@ import {
   autoApplied,
   autoModelFor,
   autoWanted,
+  type Brain,
   type BrainPlan,
   brainModelForTier,
   cheapModelForOrg,
@@ -25,6 +26,7 @@ import {
   createAgent,
   createCredential,
   createFakeJudge,
+  createJobHandlers,
   drainOutbox,
   getAgent,
   isBrainEffortSetting,
@@ -40,6 +42,7 @@ import {
   ValidationError,
   withAuto,
 } from "../src";
+import { cliAgent, statusOf } from "./cli-session-fixtures";
 import { type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
@@ -768,5 +771,78 @@ describe("a floor under the judge (doug-0052, addendum 2026-11-24)", () => {
       kind === "auto_model" ? (id === "tier" ? "large" : "high") : undefined,
     );
     expect(await chooseAutoModel(large, { ...input, floor: "medium" })).toMatchObject({ tier: "large" });
+  });
+
+  test("short direct answers on Automático skip the judge for small/low while external lookups and actions keep it", async () => {
+    f = await setup({
+      toolsOnDemand: true,
+      issueTools: true,
+      contextTools: true,
+      judge: (kind, id) => (kind === "auto_model" ? (id === "tier" ? "large" : "high") : undefined),
+      reply: () => ({ chunks: ["Quinta."] }),
+    });
+    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model: AUTO_MODEL });
+    const judge = f.context.judge as ReturnType<typeof createFakeJudge>;
+
+    // Direct factual answer from chat/memory: 0 auto_model judge calls, small tier + low effort.
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev Qual é o prazo do piloto? Só o dia.",
+    });
+    await drainOutbox(f.db, f.handlers);
+    expect(f.provider.calls.at(-1)?.request).toMatchObject({ model: "claude-haiku-5-5", effort: "low" });
+    expect(judge.calls.filter((c) => c.kind === "auto_model")).toHaveLength(0);
+
+    // Question naming an external store (`issues`): keeps full auto_model judge and medium+ floor.
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev Quais issues estão abertas?",
+    });
+    await drainOutbox(f.db, f.handlers);
+    expect(f.provider.calls.at(-1)?.request).toMatchObject({ model: "claude-opus-5-5", effort: "high" });
+    expect(judge.calls.filter((c) => c.kind === "auto_model")).toHaveLength(1);
+  });
+
+  test("Claude Code on Automático lowers effort to low for readAnswer turns and restores high on work without changing model", async () => {
+    f = await setup({ toolsOnDemand: true, reply: () => ({ chunks: ["Quinta."] }) });
+    await cliAgent(f, {
+      role: "Operations",
+      brain: "claude_code",
+      brainModel: AUTO_MODEL,
+      brainEffort: AUTO_MODEL,
+      brainFallback: false,
+    });
+    const seen: { model?: string; effort?: string; readAnswer?: boolean }[] = [];
+    const brain: Brain = {
+      kind: "claude_code",
+      async *run(turn) {
+        seen.push({ model: turn.model, effort: turn.effort, readAnswer: turn.readAnswer });
+        yield { type: "done", text: "Quinta." };
+      },
+    };
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      brains: { claude_code: () => brain },
+      machines: {
+        status: async (id) =>
+          statusOf(id, {
+            os: "linux",
+            protocol: MACHINE_PROTOCOL_VERSION,
+            executors: { claude: { version: "2.1.351", loggedIn: true }, detectedAt: new Date().toISOString() },
+          }),
+      },
+    });
+
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev Qual é o prazo do piloto? Só o dia.",
+    });
+    await drainOutbox(f.db, handlers);
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev Crie um plano detalhado para a revisão de arquitetura.",
+    });
+    await drainOutbox(f.db, handlers);
+
+    expect(seen).toEqual([
+      { model: "opus", effort: "low", readAnswer: true },
+      { model: "opus", effort: "high", readAnswer: undefined },
+    ]);
   });
 });

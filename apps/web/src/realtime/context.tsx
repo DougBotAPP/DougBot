@@ -91,7 +91,7 @@ import {
   startThreadCache,
   type TypingKind,
   touchRun,
-  typingThrottle,
+  typingFrames,
   unmarkStopping,
   useIssueLive,
   useSendWaiting,
@@ -1346,10 +1346,21 @@ export function useChannelEvents(channelId: string, enabled: boolean, onEvent: (
  */
 export function useTypingSender(channelId: string, threadId?: string) {
   const { connection } = useRealtime();
-  const throttle = useMemo(() => typingThrottle(), []);
-  return (text?: string, kind?: TypingKind, keepAlive?: boolean) => {
-    if (connection && throttle(Date.now(), text, kind, keepAlive)) connection.sendTyping(channelId, threadId, kind);
+  const throttle = useMemo(() => typingFrames(), []);
+  return (text?: string, kind?: TypingKind, keepAlive?: boolean, agentId?: string) => {
+    if (!connection) return;
+    const frame = throttle(Date.now(), text, kind, keepAlive, agentId);
+    if (frame) connection.sendTyping(channelId, threadId, kind, agentId, frame === "hint");
   };
+}
+
+/** Sends a single private prewarm hint when entering a conversation with a Claude Code agent (never broadcasts typing). */
+export function usePrewarmHint(channelId: string, threadId: string | undefined, agentId: string | undefined) {
+  const { connection } = useRealtime();
+  useEffect(() => {
+    if (!connection || !agentId) return;
+    connection.sendTyping(channelId, threadId, "typing", agentId, true);
+  }, [connection, channelId, threadId, agentId]);
 }
 
 export function useDismissRun() {

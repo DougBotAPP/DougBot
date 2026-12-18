@@ -42,10 +42,28 @@ test("on: send_message makes the other agent's turn as a consultation; await_eve
   const listed = (await bridgeToolsFor(deps, id)).map((t) => t.name);
   expect(listed).toEqual(expect.arrayContaining(["send_message", "await_event"]));
 
+  await f.db
+    .update(schema.agentRuns)
+    .set({ transcript: { ...(run.transcript as object), answerCatalog: true } })
+    .where(eq(schema.agentRuns.id, run.id));
+  const answering = (await bridgeToolsFor(deps, id)).map((t) => t.name);
+  const names = ["send_message", "await_event", "edit_instructions"];
+  for (const name of names) {
+    expect(answering).not.toContain(name);
+    const search = await invokeToolForRun(deps, id, {
+      id: `find-${name}`,
+      name: "tool_search",
+      input: { query: name },
+    });
+    expect(JSON.parse(search.result.content).map((t: { name: string }) => t.name)).toContain(name);
+  }
+  const details = await invokeToolForRun(deps, id, { id: "describe", name: "tool_describe", input: { names } });
+  expect(JSON.parse(details.result.content).map((t: { name: string }) => t.name)).toEqual(names);
+
   const sent = await invokeToolForRun(deps, id, {
     id: "m1",
-    name: "send_message",
-    input: { to: "@nino", text: "Quais fotos da semana?" },
+    name: "tool_call",
+    input: { name: "send_message", arguments: { to: "@nino", text: "Quais fotos da semana?" } },
   });
   expect(sent.result.isError).toBeFalsy();
   const [consultation] = await f.db.select().from(schema.agentConsultations);

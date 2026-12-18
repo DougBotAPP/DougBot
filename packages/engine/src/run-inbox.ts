@@ -1,5 +1,20 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, type Executor, eq, gt, gte, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  type Executor,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  ne,
+  or,
+  rowsOf,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { scalarParams } from "./approvals";
 import { runAuthorityById } from "./authority";
 import { mayJoin, type RunTrigger, startOrJoinRun } from "./dispatch";
@@ -223,19 +238,23 @@ export async function takeInbox(
 ): Promise<string[]> {
   const deadline = Date.now() + TRIAGE_GRACE_MS;
   for (;;) {
-    const taken = await db.transaction(async (tx) => {
-      const [row] = await tx
-        .select({ pending: agentRuns.pendingMessageIds, triaging: options.awaitTriage ? underTriage : sql`false` })
-        .from(agentRuns)
-        .where(eq(agentRuns.id, runId))
-        .for("update");
-      const ids = row?.pending ?? [];
-      if (ids.length === 0) return [];
-      if (row?.triaging && Date.now() < deadline) return null;
-      await tx.update(agentRuns).set({ pendingMessageIds: [] }).where(eq(agentRuns.id, runId));
-      return ids;
-    });
-    if (taken) return taken;
+    // Keep the row lock through the clear in one round trip. A second reader sees the cleared row
+    // or a later append. Never rewrite an empty inbox. Only a pending triage returns a null batch.
+    const triaging = options.awaitTriage && Date.now() < deadline ? underTriage : sql`false`;
+    const [batch] = rowsOf<{ ids: string[] | null }>(
+      await db.execute(sql`
+      with inbox as (
+        select id, pending_message_ids as pending, ${triaging} as waiting
+        from ${agentRuns} where id = ${runId}::uuid for update
+      ), taken as (
+        update ${agentRuns} set pending_message_ids = '{}'::uuid[]
+        from inbox where ${agentRuns.id} = inbox.id and not inbox.waiting and cardinality(inbox.pending) > 0
+        returning to_jsonb(inbox.pending) as ids
+      )
+      select ids from taken union all select null::jsonb from inbox where waiting
+    `),
+    );
+    if (batch?.ids !== null) return batch?.ids ?? [];
     await Bun.sleep(TRIAGE_POLL_MS);
   }
 }

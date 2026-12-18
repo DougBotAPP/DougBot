@@ -8,7 +8,11 @@ import {
   type BrainTurn,
   clearPlanLimits,
   createAgent,
+  createApiKeyConnection,
+  createConnectorToolSource,
+  createContextToolSource,
   createJobHandlers,
+  createToolGateway,
   drainOutbox,
   editAgent,
   type MachineStatus,
@@ -18,7 +22,7 @@ import {
   setAgentBrain,
   updateAgent,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
 /**
@@ -217,6 +221,57 @@ describe("no-op profile and brain saves", () => {
 });
 
 describe("standingKey stability, deploy fallback, and session start counters", () => {
+  test("a session with pending personal tools resumes for their owner alone", async () => {
+    f = await setup({ toolsOnDemand: true });
+    await setupClaudeAgent(f, { ownerUserId: f.owner.id });
+    const teammate = await addMember(f.db, f.org.id, "member", "bia");
+    await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, userId: teammate.id });
+    const deps = { db: f.db, keyWrappers: [f.keyWrapper], publicUrl: "https://chat.example.com" };
+    await createApiKeyConnection(deps, f.owner.id, f.org.id, {
+      connector: "linear",
+      apiKey: "lin_api_FAKE_session",
+      personal: true,
+    });
+    const gate = Promise.withResolvers<void>();
+    const source = createConnectorToolSource({
+      ...deps,
+      connect: async () => {
+        await gate.promise;
+        throw new Error("offline");
+      },
+    });
+    const { brain, seen } = scriptedBrain("claude_code", () => [
+      { type: "usage", input: 500, output: 50, source: "plan", lastContextTokens: 10_000, contextWindow: 200_000 },
+      { type: "done", text: "ok" },
+    ]);
+    const deferred: unknown[] = [];
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      tools: createToolGateway({ sources: [createContextToolSource(f.context), source] }),
+      brains: { claude_code: () => brain },
+      machines: { status: async (id) => statusOf(id) },
+      onTiming(name, _ms, attrs) {
+        if (name === "claim_to_first_brain_ms") deferred.push(attrs.deferredTools);
+      },
+    });
+    try {
+      const q = await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
+      await drainOutbox(f.db, handlers);
+      for (const id of [f.owner.id, teammate.id]) {
+        await postPersonMessage(f, id, f.org.id, f.general.id, { body: "@dev e agora?", threadId: q.id });
+        await drainOutbox(f.db, handlers);
+      }
+      expect(deferred).toEqual([true, true, false]);
+      const first = seen[0]?.session?.id;
+      expect(first).toBeTruthy();
+      expect(seen[1]?.session).toMatchObject({ id: first, resume: true });
+      expect(seen[2]?.session?.id).toBeTruthy();
+      expect(seen[2]?.session?.id).not.toBe(first);
+    } finally {
+      gate.resolve();
+    }
+  });
+
   test("volatile changes (teamMemory, new teammate) preserve warm session; instruction edit starts fresh with configuration-change", async () => {
     f = await setup();
     await setupClaudeAgent(f);

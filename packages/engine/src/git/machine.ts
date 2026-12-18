@@ -360,7 +360,9 @@ export async function prepareAgentCode(
       await sync([], false);
       return null;
     }
-    const credit = await creditLine(deps, turn);
+    // Resolving a person's GitHub name can require an HTTP request. The checkout needs
+    // only the agent's identity above. Join the credit before building the turn's prompt.
+    const creditReady = creditLine(deps, turn);
     const list = await agentRepositoryList(deps.db, turn.orgId, turn.agentId);
     const explicit = list.filter((r) => !r.endsWith("/*"));
     // An `owner/*` (or all) grant names no repository: its checkouts are found on the computer, so they fetch
@@ -385,6 +387,7 @@ export async function prepareAgentCode(
       }),
       true,
     );
+    const credit = await creditReady;
     const present = reply.repos.filter((r) => {
       const [owner = "", name = ""] = r.repo.split("/");
       const there = r.status === "cloned" || r.status === "updated" || (r.status === "failed" && Boolean(r.head));

@@ -1,7 +1,21 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { schema } from "@dougbot/db";
 import { type ModelRequest, systemText, textOf } from "@dougbot/providers";
-import { createLlmJudge, drainOutbox, postPersonMessage, setInstinctMode, type ToolSource } from "../src";
+import {
+  BRAIN_KINDS,
+  type Brain,
+  bridgeToolsFor,
+  computerPrompt,
+  createJobHandlers,
+  createLlmJudge,
+  DIRECTORY_MAX_TOOLS,
+  drainOutbox,
+  postPersonMessage,
+  setInstinctMode,
+  type ToolSource,
+} from "../src";
+import { cliAgent, post, statusOf } from "./cli-session-fixtures";
 import { type Fixture, setup } from "./fixtures";
 
 /**
@@ -22,6 +36,164 @@ afterEach(async () => {
   f = undefined as unknown as Fixture;
   await current?.close();
 });
+
+for (const kind of BRAIN_KINDS) {
+  test(`${kind} advertises fewer schemas for a question and restores writing tools for the next task`, async () => {
+    const source: ToolSource = {
+      name: "large",
+      tools: async () =>
+        [
+          "create_artifact",
+          "create_skill",
+          "load_skill",
+          "web_search",
+          ...Array.from({ length: DIRECTORY_MAX_TOOLS }, (_, i) => `extra_${i}`),
+        ].map((name) => ({
+          name,
+          scope: "",
+          description: name,
+          inputSchema: { type: "object", properties: {} },
+          execute: async () => ({ content: "ok" }),
+        })),
+    };
+    f = await setup({ toolsOnDemand: true, toolSources: [source], reply: () => ({ chunks: ["Ok."] }) });
+    const lists: string[][] = [];
+    const prompts: string[] = [];
+    const launches: { answer: boolean; hasSkills: boolean; session?: string; resumed?: boolean }[] = [];
+    const brain: Brain = {
+      kind,
+      async *run(turn) {
+        lists.push(turn.tools.map((t) => t.name));
+        prompts.push(computerPrompt(turn));
+        launches.push({
+          answer: turn.readAnswer === true,
+          hasSkills: !!turn.skills?.length,
+          session: turn.session?.id,
+          resumed: turn.session?.resume,
+        });
+        yield { type: "done", text: "Ok." };
+      },
+    };
+    const machineId =
+      kind === "model" ? "" : await cliAgent(f, { role: "Operations", brain: kind, brainFallback: false });
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      ...(kind === "model" ? {} : { brains: { [kind]: () => brain } }),
+      machines: {
+        status: async (id) =>
+          statusOf(id, {
+            os: "linux",
+            protocol: MACHINE_PROTOCOL_VERSION,
+            executors: {
+              [kind === "claude_code" ? "claude" : kind]: { version: "1.5.23", loggedIn: true },
+              detectedAt: new Date().toISOString(),
+            },
+          }),
+      },
+    });
+    const messages = ["Qual o prazo do suporte? Só o dia.", "Crie uma habilidade de revisão."];
+    if (kind === "claude_code") messages.push("Qual o novo prazo do suporte?");
+    for (const body of messages) {
+      await post(f, `@dev ${body}`);
+      await drainOutbox(f.db, handlers);
+    }
+    if (kind === "model") {
+      for (const { request } of f.provider.calls)
+        if (request.tools?.length) lists.push(request.tools.map((t) => t.name));
+    } else {
+      for (const run of await f.db.select().from(schema.agentRuns)) {
+        const catalog = await bridgeToolsFor(f.jobDeps, {
+          runId: run.id,
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          machineId,
+        });
+        expect(catalog.some((t) => t.name === "tool_search")).toBe(true);
+        expect(catalog.some((t) => t.name === "create_skill")).toBe(
+          !(run.transcript as { answerCatalog?: boolean }).answerCatalog,
+        );
+      }
+    }
+    expect(lists).toHaveLength(messages.length);
+    expect(lists[0]).toContain("load_skill");
+    expect(lists[0]).not.toContain("create_skill");
+    expect(lists[1]).toContain("create_skill");
+    if (kind === "claude_code") {
+      expect(prompts[0]).toContain("Already loaded for this question: oficio-atendimento");
+      expect(prompts[2]).not.toContain("Already loaded for this question");
+      expect(prompts[2]).toContain("load `oficio-atendimento` with `load_skill`");
+      const session = launches[0]?.session;
+      expect(session).toBeString();
+      expect(launches).toEqual([
+        { answer: true, hasSkills: false, resumed: false, session },
+        { answer: false, hasSkills: true, resumed: true, session },
+        { answer: false, hasSkills: true, resumed: true, session },
+      ]);
+    }
+  });
+
+  test(`${kind} starts with the question and discovery while its only connector is loading`, async () => {
+    let full = 0;
+    const cold: ToolSource = {
+      name: "cold",
+      async tools(_, listing) {
+        if (listing) listing.deferred = true;
+        else full++;
+        return [];
+      },
+    };
+    f = await setup({ toolsOnDemand: true, toolSources: [cold], reply: () => ({ chunks: ["Quinta."] }) });
+    const question = "Qual é o prazo do piloto?";
+    const seen: string[] = [];
+    const brain: Brain = {
+      kind,
+      async *run(turn) {
+        seen.push(computerPrompt(turn));
+        yield { type: "done", text: "Quinta." };
+      },
+    };
+    const machineId = kind === "model" ? "" : await cliAgent(f, { brain: kind, brainFallback: false });
+    const preparation: Record<string, unknown>[] = [];
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      onTiming(name, _ms, attrs) {
+        if (name === "claim_to_first_brain_ms") preparation.push(attrs);
+      },
+      ...(kind === "model" ? {} : { brains: { [kind]: () => brain } }),
+      machines: {
+        status: async (id) =>
+          statusOf(id, {
+            os: "linux",
+            protocol: MACHINE_PROTOCOL_VERSION,
+            executors: {
+              [kind === "claude_code" ? "claude" : kind]: { version: "1.5.23", loggedIn: true },
+              detectedAt: new Date().toISOString(),
+            },
+          }),
+      },
+    });
+    await post(f, `@dev ${question}`);
+    await drainOutbox(f.db, handlers);
+    const [run] = await f.db.select().from(schema.agentRuns);
+    expect(run?.status).toBe("done");
+    expect(preparation).toEqual([{ runId: run?.id, brain: kind, deferredTools: true }]);
+    if (kind === "model") {
+      const request = f.provider.calls[0]?.request;
+      expect(request?.tools?.map((t) => t.name)).toContain("find_tools");
+      expect(JSON.stringify(request?.messages)).toContain(question);
+    } else {
+      expect(seen[0]).toContain(question);
+      const tools = await bridgeToolsFor(f.jobDeps, {
+        runId: run?.id ?? "",
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        machineId,
+      });
+      expect(tools.map((t) => t.name)).toContain("tool_search");
+    }
+    expect(full).toBe(0);
+  });
+}
 
 function workTools(): ToolSource {
   const input = { type: "object", properties: { path: { type: "string" }, text: { type: "string" } } };

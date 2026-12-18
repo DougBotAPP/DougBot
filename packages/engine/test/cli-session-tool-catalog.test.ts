@@ -104,6 +104,22 @@ test("the catalog: direct tools and the discovery tools; search ranks names firs
   expect(unwrapToolCall({ name: "web_search", arguments: [1] }).ok).toBe(false);
 });
 
+test("questions leave the authoring schemas in discovery and retain priority, mail and permission tools", () => {
+  const all = [
+    tool("permission_prompt", "Ask about a command"),
+    tool("mail_example_search", "Search mail"),
+    tool("search_context", "Read the conversation"),
+    tool("create_artifact", "Create a document"),
+    { ...tool("refresh_widget", "Refresh"), upFront: true },
+  ];
+  const small = catalogList(all, false, true);
+  const names = small.map((t) => t.name);
+  for (const t of all) if (t.name !== "create_artifact") expect(names).toContain(t.name);
+  expect(names).not.toContain("create_artifact");
+  expect(small.find((t) => t.name === "tool_search")?.description).toContain("Catalog: 1 tools (Other 1)");
+  expect(catalogList(all).map((t) => t.name)).toContain("create_artifact");
+});
+
 test("on: the bridge lists the catalog; tool_call runs the inner tool through the gateway, recorded as that tool", async () => {
   f = await setup({ artifactTools: true, chatTools: true });
   await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
@@ -116,12 +132,33 @@ test("on: the bridge lists the catalog; tool_call runs the inner tool through th
   const every = await bridgeToolsFor(deps, id);
   await f.db.update(schema.agents).set({ cliSession: true }).where(eq(schema.agents.id, f.agent.id));
   const listed = await bridgeToolsFor(deps, id);
+  expect(listed.map((t) => t.name)).toContain("read_artifact");
   expect(listed.length).toBeLessThan(every.length);
   for (const t of listed) expect(DIRECT_TOOLS.has(t.name) || DISCOVERY_TOOLS.has(t.name) || t.upFront).toBeTruthy();
   expect(listed.length).toBeLessThanOrEqual(25);
   // Delivery up front (doug-0068 addendum 2026-12-01): upload_file is listed whenever the run has it.
   if (every.some((t) => t.name === "upload_file")) expect(listed.map((t) => t.name)).toContain("upload_file");
 
+  await f.db
+    .update(schema.agentRuns)
+    .set({ transcript: { ...(run.transcript as object), answerCatalog: true } })
+    .where(eq(schema.agentRuns.id, run.id));
+  const answering = await bridgeToolsFor(deps, id);
+  expect(answering.map((t) => t.name)).not.toContain("create_artifact");
+  expect(answering.map((t) => t.name)).toContain("read_artifact");
+  expect(answering.map((t) => t.name)).not.toContain("edit_instructions");
+  const original = listed.find((t) => t.name === "read_artifact");
+  const short = answering.find((t) => t.name === "read_artifact");
+  expect(short?.description.length).toBeLessThan(original?.description.length ?? 0);
+  expect(short?.inputSchema).toEqual(original?.inputSchema);
+  const expanded = await invokeToolForRun(deps, id, {
+    id: "describe",
+    name: "tool_describe",
+    input: { names: ["read_artifact", "edit_instructions"] },
+  });
+  const [read, edit] = JSON.parse(expanded.result.content);
+  expect(read.description).toBe(original?.description);
+  expect(edit.inputSchema).toEqual(listed.find((t) => t.name === "edit_instructions")?.inputSchema);
   const search = await invokeToolForRun(deps, id, { id: "s1", name: "tool_search", input: { query: "artifact" } });
   expect(search.result.isError).toBeFalsy();
   expect(JSON.parse(search.result.content).map((t: { name: string }) => t.name)).toContain("create_artifact");

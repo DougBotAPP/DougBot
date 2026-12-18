@@ -142,52 +142,53 @@ export async function roomGate(
 ): Promise<{ retryAt: number } | null> {
   const now = Date.now();
   const rank = place.rank === 2 && place.since < now - ROOM_RANK_AGE_MS ? 1 : place.rank;
-  const behind = await db.transaction(async (tx): Promise<{ retryAt: number } | { asked: number }> => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`room:${machineId}`}))`);
-    const [ahead] = await tx
-      .select({ id: agentRuns.id })
-      .from(agentRuns)
-      .where(
-        and(
-          waitingForRoom(machineId),
-          sql`${agentRuns.id} <> ${run.id}`,
-          sql`(${rankSql(now)}, ${sinceSql}, ${agentRuns.id}) < (${rank}::int, ${place.since}::bigint, ${run.id}::uuid)`,
-        ),
-      )
-      .limit(1);
-    if (ahead) return { retryAt: now + ROOM_BEHIND_RETRY_MS };
-    let asked = 0;
-    if (rank > 0) {
-      const askAt = sql`(${agentRuns.transcript}->'roomAsk'->>'at')::bigint`;
-      const recent = await tx
-        .select({ at: sql<string>`${askAt}` })
+  const behind = await db.transaction(
+    async (tx): Promise<{ retryAt: number } | { asked: number; anyWaiting: boolean }> => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`room:${machineId}`}))`);
+      const [waiting] = await tx
+        .select({
+          ahead: sql<boolean>`(${rankSql(now)}, ${sinceSql}, ${agentRuns.id}) < (${rank}::int, ${place.since}::bigint, ${run.id}::uuid)`,
+        })
         .from(agentRuns)
-        .where(
-          and(
-            eq(agentRuns.orgId, run.orgId),
-            eq(agentRuns.status, "running"),
-            sql`${agentRuns.id} <> ${run.id}`,
-            sql`${agentRuns.transcript}->'roomAsk'->>'machineId' = ${machineId}`,
-            sql`${askAt} > ${now - ROOM_ASK_SPACING_MS}::bigint`,
-          ),
-        )
-        .orderBy(sql`${askAt} desc`)
-        .limit(ROOM_ASK_BURST);
-      // The window frees when the oldest of the burst leaves it.
-      if (recent.length >= ROOM_ASK_BURST) {
-        return { retryAt: Number((recent[ROOM_ASK_BURST - 1] as { at: string }).at) + ROOM_ASK_SPACING_MS };
+        .where(and(waitingForRoom(machineId), sql`${agentRuns.id} <> ${run.id}`))
+        .orderBy(rankSql(now), sinceSql, agentRuns.id)
+        .limit(1);
+      if (waiting?.ahead) return { retryAt: now + ROOM_BEHIND_RETRY_MS };
+      let asked = 0;
+      if (rank > 0) {
+        const askAt = sql`(${agentRuns.transcript}->'roomAsk'->>'at')::bigint`;
+        const recent = await tx
+          .select({ at: sql<string>`${askAt}` })
+          .from(agentRuns)
+          .where(
+            and(
+              eq(agentRuns.orgId, run.orgId),
+              eq(agentRuns.status, "running"),
+              sql`${agentRuns.id} <> ${run.id}`,
+              sql`${agentRuns.transcript}->'roomAsk'->>'machineId' = ${machineId}`,
+              sql`${askAt} > ${now - ROOM_ASK_SPACING_MS}::bigint`,
+            ),
+          )
+          .orderBy(sql`${askAt} desc`)
+          .limit(ROOM_ASK_BURST);
+        // The window frees when the oldest of the burst leaves it.
+        if (recent.length >= ROOM_ASK_BURST) {
+          return { retryAt: Number((recent[ROOM_ASK_BURST - 1] as { at: string }).at) + ROOM_ASK_SPACING_MS };
+        }
+        asked = recent.length + 1;
       }
-      asked = recent.length + 1;
-    }
-    await tx
-      .update(agentRuns)
-      .set({
-        transcript: sql`jsonb_set(coalesce(${agentRuns.transcript}, '{}'::jsonb), '{roomAsk}', ${JSON.stringify({ machineId, at: now })}::jsonb)`,
-      })
-      .where(eq(agentRuns.id, run.id));
-    return { asked };
-  });
+      await tx
+        .update(agentRuns)
+        .set({
+          transcript: sql`jsonb_set(coalesce(${agentRuns.transcript}, '{}'::jsonb), '{roomAsk}', ${JSON.stringify({ machineId, at: now })}::jsonb)`,
+        })
+        .where(eq(agentRuns.id, run.id));
+      return { asked, anyWaiting: Boolean(waiting) };
+    },
+  );
   if ("retryAt" in behind) return behind;
+  // Nothing waiting in line on this computer: skip post-gate queue wakeups.
+  if (!behind.anyWaiting) return null;
   // Room left in the burst: the next in line asks right after this one; otherwise once the spacing is over.
   if (behind.asked > 0 && behind.asked < ROOM_ASK_BURST) {
     await kickRoomQueue(db, machineId, new Date(now + ROOM_BURST_KICK_MS), "burst");

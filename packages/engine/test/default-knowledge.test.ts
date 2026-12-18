@@ -132,6 +132,27 @@ describe("web scraping's triggers", () => {
 });
 
 describe("merging with the workspace's skills", () => {
+  test("a fresh question can preload one small public guide matched by the question itself", () => {
+    const guide = defaultKnowledgeBySlug("oficio-atendimento");
+    if (!guide) throw new Error("Missing built-in guide");
+    const question = "Qual o prazo do suporte?";
+    const loaded = defaultKnowledgeTurnHint([guide], question);
+    expect(loaded).toContain(guide.body);
+    expect(loaded).not.toContain("load_skill");
+    for (const hint of [
+      defaultKnowledgeTurnHint([guide]),
+      defaultKnowledgeTurnHint([guide], "Qual o dia?"),
+      defaultKnowledgeTurnHint([{ ...guide, body: "private" }], question),
+      defaultKnowledgeTurnHint([guide, WEB_SCRAPING_KNOWLEDGE], question),
+      defaultKnowledgeTurnHint([WEB_SCRAPING_KNOWLEDGE], "raspar os preços do portal"),
+    ]) {
+      expect(hint).toContain("load_skill");
+      expect(hint).not.toContain(guide.body);
+      expect(hint).not.toContain("private");
+      expect(hint).not.toContain(WEB_SCRAPING_KNOWLEDGE.body);
+    }
+  });
+
   test("a workspace skill of the same slug takes its place", () => {
     const text = "raspar os preços do portal";
     expect(withMatchingDefaultKnowledge([], text).map((s) => s.name)).toEqual(["web-scraping"]);

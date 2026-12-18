@@ -548,6 +548,7 @@ export async function teammatesNowPrompt(
   deps: Omit<AiStatusDeps, "db"> & { db: Database },
   orgId: string,
   listed: { id: string; handle: string }[],
+  rosterMachines?: Promise<Map<string, TeamMachine>>,
 ): Promise<string> {
   const ids = listed.map((a) => a.id);
   if (ids.length === 0) return "";
@@ -555,11 +556,15 @@ export async function teammatesNowPrompt(
     agentAiStates(deps, orgId, ids),
     loadAgentStatuses(deps.db, orgId, new Date(), ids),
     isPersonalWorkspace(deps.db, orgId),
-    agentMachines(deps.db, orgId, ids).catch(() => new Map<string, TeamMachine>()),
+    rosterMachines ??
+      (ids.length > 1
+        ? agentMachines(deps.db, orgId, ids).catch(() => new Map<string, TeamMachine>())
+        : new Map<string, TeamMachine>()),
   ]);
   const presenceOf = new Map(presence.map((s) => [s.agentId, s]));
   // Where each works is said only when they span several computers (docs/adr/doug-0160-cross-machine-agent-channels.md).
-  const spread = new Set([...machines.values()].map((m) => m.id)).size >= 2;
+  // The full roster also includes the agent answering, which isn't one of its own teammates.
+  const spread = new Set(ids.map((id) => machines.get(id)?.id).filter(Boolean)).size >= 2;
   const lines = listed.flatMap((a) => {
     const s = presenceOf.get(a.id);
     if (!s) return [];

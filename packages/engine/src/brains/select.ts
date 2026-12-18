@@ -51,7 +51,9 @@ import {
   windowResetsAtOf,
 } from "../account-policy";
 import type { Agent } from "../agents";
-import { bindSession, boundSession } from "../cli-session/bindings";
+import { cachesEnabled, hasOrgResource, memoizedRunRead, seedRunReadMemo } from "../cache";
+import { bindSession, boundSession, sessionBindingStatus } from "../cli-session/bindings";
+import { takeFirstTurn } from "../cli-session/first-turn";
 import { pieceOf } from "../cli-session/pieces";
 import { loadEndpointModels } from "../endpoints";
 import { freeTierLimit } from "../free-model-rotation";
@@ -67,8 +69,9 @@ import {
 } from "../guardrails";
 import { onHouseAi } from "../house-ai";
 import type { MachineStatus } from "../machine-hub";
-import { pausedMessage } from "../machines";
+import { loadMachineForRun, pausedMessage } from "../machines";
 import { missionTurnFor } from "../missions-engine";
+import { getMembership } from "../organizations";
 import {
   isRightHand,
   type RightHandStandIn,
@@ -462,7 +465,7 @@ export async function storedPlanAccountState(
   accountId?: string,
 ): Promise<{ usage: PlanUsage | null; accountRole: string; policy: MachineAccountPolicy | null }> {
   if (kind === "model") return { usage: null, accountRole: "queue", policy: null };
-  const { machineAccounts, machines } = schema;
+  const { machineAccounts } = schema;
   if (accountId) {
     const [row] = await db
       .select({
@@ -478,10 +481,7 @@ export async function storedPlanAccountState(
       policy: readAccountPolicy(row?.policy),
     };
   }
-  const [row] = await db
-    .select({ executors: machines.executors })
-    .from(machines)
-    .where(and(eq(machines.orgId, orgId), eq(machines.id, machineId)));
+  const row = await loadMachineForRun(db, orgId, machineId);
   return {
     usage: (row?.executors.ownUsage?.[kind] as PlanUsage | undefined) ?? null,
     accountRole: "queue",
@@ -855,38 +855,48 @@ async function ownSignInStandIn(
   machineId: string,
 ): Promise<BrainAccount | undefined> {
   if (kind === "model") return undefined;
-  const { machineAccounts, machines, organizationMembers: members } = schema;
-  const [machine] = await db
-    .select({ executors: machines.executors })
-    .from(machines)
-    .where(and(eq(machines.orgId, agent.orgId), eq(machines.id, machineId)));
-  if (!machine || machine.executors?.mode === "system" || ownSignInProven(machine.executors, kind)) return undefined;
   const owner = agent.ownerUserId ?? null;
-  const rows = await db
-    .select({
-      id: machineAccounts.id,
-      label: machineAccounts.label,
-      provider: machineAccounts.provider,
-      createdBy: machineAccounts.createdBy,
-      rank: machineAccounts.useOrder,
-    })
-    .from(machineAccounts)
-    .innerJoin(members, and(eq(members.orgId, machineAccounts.orgId), eq(members.userId, machineAccounts.createdBy)))
-    .where(
-      and(
-        eq(machineAccounts.orgId, agent.orgId),
-        eq(machineAccounts.machineId, machineId),
-        eq(machineAccounts.kind, kind),
-        eq(machineAccounts.status, "active"),
-        owner
-          ? or(eq(machineAccounts.serves, "everyone"), eq(machineAccounts.createdBy, owner))
-          : eq(machineAccounts.serves, "everyone"),
-      ),
-    )
-    .orderBy(machineAccounts.createdAt, machineAccounts.id);
-  const pick = pickOwnSignInStandIn(rows, owner);
-  if (!pick) return undefined;
-  return { id: pick.id, label: pick.label, status: "active", ...(pick.provider ? { provider: pick.provider } : {}) };
+  return memoizedRunRead(`ownSignInStandIn:${agent.orgId}:${machineId}:${kind}:${owner ?? ""}`, async () => {
+    const { machineAccounts, organizationMembers: members } = schema;
+    const machine = await loadMachineForRun(db, agent.orgId, machineId);
+    if (!machine || machine.executors?.mode === "system" || ownSignInProven(machine.executors, kind)) return undefined;
+    if (cachesEnabled()) {
+      const hasAccounts = await hasOrgResource(agent.orgId, "machineAccounts", async () => {
+        const [row] = await db
+          .select({ id: machineAccounts.id })
+          .from(machineAccounts)
+          .where(eq(machineAccounts.orgId, agent.orgId))
+          .limit(1);
+        return Boolean(row);
+      });
+      if (!hasAccounts) return undefined;
+    }
+    const rows = await db
+      .select({
+        id: machineAccounts.id,
+        label: machineAccounts.label,
+        provider: machineAccounts.provider,
+        createdBy: machineAccounts.createdBy,
+        rank: machineAccounts.useOrder,
+      })
+      .from(machineAccounts)
+      .innerJoin(members, and(eq(members.orgId, machineAccounts.orgId), eq(members.userId, machineAccounts.createdBy)))
+      .where(
+        and(
+          eq(machineAccounts.orgId, agent.orgId),
+          eq(machineAccounts.machineId, machineId),
+          eq(machineAccounts.kind, kind),
+          eq(machineAccounts.status, "active"),
+          owner
+            ? or(eq(machineAccounts.serves, "everyone"), eq(machineAccounts.createdBy, owner))
+            : eq(machineAccounts.serves, "everyone"),
+        ),
+      )
+      .orderBy(machineAccounts.createdAt, machineAccounts.id);
+    const pick = pickOwnSignInStandIn(rows, owner);
+    if (!pick) return undefined;
+    return { id: pick.id, label: pick.label, status: "active", ...(pick.provider ? { provider: pick.provider } : {}) };
+  });
 }
 
 /**
@@ -977,7 +987,7 @@ export async function standInAccount(
   model?: string | null,
 ): Promise<BrainAccount | undefined> {
   if (!accountStandIns || kind === "model" || own.status !== "active") return undefined;
-  const { machineAccounts, machines } = schema;
+  const { machineAccounts } = schema;
   const rows = await db
     .select({
       id: machineAccounts.id,
@@ -1027,12 +1037,9 @@ export async function standInAccount(
       ? others.find((r) => !limitFor(key(r.id), usage(r), now, kind, model))
       : undefined);
   if (!other) return undefined;
-  const [machine] = await db
-    .select({ mode: sql<string | null>`${machines.executors}->>'mode'` })
-    .from(machines)
-    .where(and(eq(machines.orgId, orgId), eq(machines.id, machineId)));
+  const machine = await loadMachineForRun(db, orgId, machineId);
   // Non-shared logins hold a single OS user folder and cannot be lent across system-mode workers (ADR doug-0003).
-  if (machine?.mode === "system" && !other.shared) return undefined;
+  if (machine?.executors?.mode === "system" && !other.shared) return undefined;
   return {
     id: other.id,
     label: other.label,
@@ -1212,7 +1219,7 @@ export async function chainStandIn(
   const own = account.standsInFor ?? account;
   // A signed-out own account doesn't hand over silently at initial resolve, unless caller explicitly excludes it (failover, ADR doug-0094).
   if (account.status !== "active" && !exclude?.has(account.id)) return undefined;
-  const { machineAccounts, machines } = schema;
+  const { machineAccounts } = schema;
   const rows = await db
     .select({
       id: machineAccounts.id,
@@ -1248,11 +1255,8 @@ export async function chainStandIn(
           .then(([r]) => (r ? { ...r } : undefined))
       : undefined);
   if (!mine?.createdBy) return undefined;
-  const [machine] = await db
-    .select({ mode: sql<string | null>`${machines.executors}->>'mode'` })
-    .from(machines)
-    .where(and(eq(machines.orgId, orgId), eq(machines.id, machineId)));
-  const systemMode = machine?.mode === "system";
+  const machine = await loadMachineForRun(db, orgId, machineId);
+  const systemMode = machine?.executors?.mode === "system";
   const rowById = new Map(rows.map((r) => [r.id, r]));
   const rightHandOk = (r: (typeof rows)[number]) =>
     !answers ||
@@ -1349,27 +1353,23 @@ export async function planIsOwners(
 ): Promise<boolean> {
   const owner = agent.ownerUserId;
   if (!owner) return false;
-  const { machineAccounts, machines, organizationMembers: members } = schema;
-  const rows = account
-    ? await db
-        .select({ id: machineAccounts.id })
-        .from(machineAccounts)
-        .innerJoin(
-          members,
-          and(eq(members.orgId, machineAccounts.orgId), eq(members.userId, machineAccounts.createdBy)),
-        )
-        .where(
-          and(
-            eq(machineAccounts.orgId, agent.orgId),
-            eq(machineAccounts.id, account.id),
-            or(eq(machineAccounts.createdBy, owner), eq(machineAccounts.serves, "everyone")),
-          ),
-        )
-    : await db
-        .select({ id: machines.id })
-        .from(machines)
-        .innerJoin(members, and(eq(members.orgId, machines.orgId), eq(members.userId, machines.pairedByUserId)))
-        .where(and(eq(machines.orgId, agent.orgId), eq(machines.id, machineId), eq(machines.pairedByUserId, owner)));
+  const { machineAccounts, organizationMembers: members } = schema;
+  if (!account) {
+    const machine = await loadMachineForRun(db, agent.orgId, machineId);
+    if (!machine || machine.pairedByUserId !== owner) return false;
+    return (await getMembership(db, owner, agent.orgId)) !== null;
+  }
+  const rows = await db
+    .select({ id: machineAccounts.id })
+    .from(machineAccounts)
+    .innerJoin(members, and(eq(members.orgId, machineAccounts.orgId), eq(members.userId, machineAccounts.createdBy)))
+    .where(
+      and(
+        eq(machineAccounts.orgId, agent.orgId),
+        eq(machineAccounts.id, account.id),
+        or(eq(machineAccounts.createdBy, owner), eq(machineAccounts.serves, "everyone")),
+      ),
+    );
   return rows.length > 0;
 }
 
@@ -1410,15 +1410,6 @@ export const SESSION_IDLE_MS = 60 * 60_000;
 export const SESSION_MAX_INPUT_TOKENS = 150_000;
 
 /** Whether a session already ran on the machine (plan usage recorded for one of its runs): resume it. A hint: the runner checks its own disk. */
-/** The run's trigger message's meta (what names the piece it works on). */
-async function triggerMetaOf(db: Executor, run: AgentRun) {
-  const [m] = await db
-    .select({ meta: schema.messages.meta })
-    .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)));
-  return m?.meta ?? null;
-}
-
 async function sessionUsed(db: Executor, run: AgentRun, kind: BrainKind, sessionId: string) {
   const { agentRuns, usageRecords } = schema;
   const [row] = await db
@@ -1535,7 +1526,13 @@ async function sessionFor(
   conversation: string,
   machineId: string,
   accountId: string | null,
-  options: { fresh?: boolean; promptKey?: string; standingKey?: string },
+  options: {
+    fresh?: boolean;
+    promptKey?: string;
+    standingKey?: string;
+    asker?: string | null;
+    triggerMeta?: Record<string, unknown> | null;
+  },
   now: Date,
 ): Promise<{ id: string; resume: boolean; startReason?: SessionStartReason; replacedFrom?: SessionReplacement }> {
   if (run.brainSessionId) {
@@ -1549,17 +1546,16 @@ async function sessionFor(
   // firing's session while it holds less than `ROUTINE_SESSION_CAP`, else binds a new one: resuming without a cap made
   // one routine re-read 200k+ tokens a call (doug-0068 addenda 2026-12-05 and 2026-12-06).
   const piece =
-    agent.cliSession === true && kind !== "model"
-      ? await pieceOf(db, run, conversation, await triggerMetaOf(db, run))
-      : null;
+    agent.cliSession === true && kind !== "model" ? await pieceOf(db, run, conversation, options.triggerMeta) : null;
   const firing = routineFiringSession(piece);
   const bound = piece !== null && (firing || (!options.fresh && !run.background));
   const key = { orgId: run.orgId, agentId: agent.id, conversation: piece?.id ?? conversation, brain: kind };
   if (bound) {
     const where = { machineId, accountId, runId: run.id, channelId: run.channelId, runCreatedAt: run.createdAt };
+    const checked = firing ? null : await sessionBindingStatus(db, key, where);
     const found = firing
       ? await routineBinding(db, key, where)
-      : ((await boundSession(db, key, where)) ??
+      : (checked?.binding ??
         (conversation === run.channelId || piece?.kind !== "conversation" || (await panelSessionRoot(db, run))
           ? null
           : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation })));
@@ -1577,17 +1573,7 @@ async function sessionFor(
       replacedFrom = { sessionId: found.sessionId, reason: startReason };
     } else if (!binding && !firing) {
       // Classify why no existing binding could be resumed (docs/adr/doug-0093-stable-cli-session.md §4).
-      const [existing] = await db
-        .select()
-        .from(schema.agentCliSessions)
-        .where(
-          and(
-            eq(schema.agentCliSessions.orgId, key.orgId),
-            eq(schema.agentCliSessions.agentId, key.agentId),
-            eq(schema.agentCliSessions.conversation, key.conversation),
-          ),
-        )
-        .limit(1);
+      const existing = checked?.prior;
       if (existing) {
         if (existing.brain !== key.brain) {
           startReason = "provider-switch";
@@ -1599,24 +1585,34 @@ async function sessionFor(
           startReason = "account-switch";
           replacedFrom = { sessionId: existing.sessionId, reason: startReason };
         } else {
-          const [why] = await db
-            .select({
-              boundary: sql<boolean>`exists (select 1 from ${schema.conversationSessions} cs
-                where cs.org_id = ${key.orgId}::uuid and cs.channel_id = ${run.channelId}::uuid
-                  and cs.started_at <= ${run.createdAt.toISOString()}::timestamptz
-                  and cs.started_at > ${existing.createdAt.toISOString()}::timestamptz)`,
-            })
-            .from(schema.agentCliSessions)
-            .where(eq(schema.agentCliSessions.id, existing.id))
-            .limit(1);
-          startReason = why?.boundary ? "manual-reset" : "parallel-work";
+          startReason = checked?.boundary ? "manual-reset" : "parallel-work";
           if (startReason === "manual-reset") replacedFrom = { sessionId: existing.sessionId, reason: startReason };
         }
       }
     }
-    const sessionId = binding?.sessionId ?? brainSessionId(agent.id, `${conversation}:${run.id}`, kind);
-    await bindSession(db, key, { sessionId, machineId, accountId }, now);
-    await db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id));
+    const first =
+      !binding &&
+      startReason === "new-session" &&
+      piece?.kind === "conversation" &&
+      kind === "claude_code" &&
+      !run.workId &&
+      !accountId &&
+      options.asker
+        ? takeFirstTurn(db, { ...key, channelId: run.channelId, userId: options.asker, machineId }, now.getTime())
+        : undefined;
+    const sessionId = binding?.sessionId ?? first ?? brainSessionId(agent.id, `${conversation}:${run.id}`, kind);
+    const keepLive =
+      binding !== null &&
+      binding.conversation === key.conversation &&
+      binding.sessionId === sessionId &&
+      binding.machineId === machineId &&
+      (binding.accountId ?? null) === accountId &&
+      binding.state === "live";
+    const [boundRow] = await Promise.all([
+      keepLive ? Promise.resolve(binding) : bindSession(db, key, { sessionId, machineId, accountId }, now),
+      db.update(schema.agentRuns).set({ brainSessionId: sessionId }).where(eq(schema.agentRuns.id, run.id)),
+    ]);
+    seedRunReadMemo(`cliBinding:${run.orgId}:${agent.id}:${sessionId}`, boundRow);
     const resume = binding ? binding.delivered !== null || (await sessionUsed(db, run, kind, sessionId)) : false;
     if (!resume) recordSessionStart(kind, startReason, { agentId: agent.id, sessionId });
     return {
@@ -1797,7 +1793,15 @@ export async function resolveBrain(
    * `fresh`: a new computer session whatever the conversation had (routine runs). `promptKey`: the run's
    * (`Transcript.promptKey`); the conversation's session is picked up only when it started with the same.
    */
-  options: { fresh?: boolean; now?: Date; promptKey?: string; standingKey?: string; thinker?: Agent } = {},
+  options: {
+    fresh?: boolean;
+    now?: Date;
+    promptKey?: string;
+    standingKey?: string;
+    thinker?: Agent;
+    asker?: string | null;
+    triggerMeta?: Record<string, unknown> | null;
+  } = {},
 ): Promise<BrainPlan> {
   const mission: MissionTurn | null = await missionTurnFor(deps.db, run).catch(() => null);
   // The right hand: the AI of the person whose DM this is, else the workspace's; on a plan, its computer and owner.
@@ -2206,7 +2210,7 @@ export async function resolveBrain(
             conversation,
             targetMachineId,
             account?.id ?? null,
-            options,
+            mission || contextOverridden || unavailable ? { ...options, asker: null } : options,
             options.now ?? new Date(),
           )),
           machineId: targetMachineId,
