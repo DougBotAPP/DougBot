@@ -149,3 +149,14 @@ when there was no hint. A failed call or a call awaiting approval ends the wait.
 The pixel Doug follows two passing waves of silver and lime dots. The shared drawing in `gen-wave.ts` projects
 the dots once, so the web compositor and the phone's UI thread only change transforms and opacity. Only the
 visible slide moves. Reduced motion keeps the still pose and the progress bar.
+
+## Addendum (2026-12-18): an approved picture keeps its frame
+
+1. **What an approved call made goes on the reply.** A run that resumed on an approval put only a connected app's view
+   on its next reply: a generated picture was saved, yet the reply showed it as a chip of its proof ("Imagem: All
+   three…"), with no picture, model or price. The executor now takes everything the approved call returned, as it does
+   for a call nobody was asked about.
+2. **A picture ready after its run ended** (a message read halfway closed the turn) is posted in a message of its own,
+   as a video is, instead of staying only in the Drive.
+3. **A step smaller.** The frame is up to 384 wide (the model, the price and "Usar na Mídia" on one line) and 400
+   high on the web, 320 and 400 on the phone.

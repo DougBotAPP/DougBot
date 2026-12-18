@@ -210,7 +210,8 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     three classes' weight, and a lighter rule loses in what ships. `apps/web/test/lab-glass-css.test.ts` holds it.
 74. A generated picture or video shows in its frame, `GenCard` (web and phone): model, facts, credits and "Usar na Mídia"
     under it, one card for a message's generations. It keeps its own width in a message, never stretched over the row,
-    and is never taller than half the window; its Doug and words shrink with it (`genSceneScale`).
+    and is never taller than half the window; its Doug and words shrink with it (`genSceneScale`). A call a person
+    approved keeps it too: what it made goes on the reply (`engine-brains.test.ts`), never only as a chip of its proof.
     `apps/web/test/media-studio.test.tsx`, `apps/web/test/gen-card-size-css.test.ts` and
     `apps/mobile/test/features/gen-card.test.ts` hold it. Its video keeps the speed button however narrow the
     bar (the total time, the sound and the clock leave first): `packages/ui/test/video.test.tsx`.
