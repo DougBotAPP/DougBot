@@ -32,6 +32,7 @@ import {
   updateAgent,
 } from "../src";
 import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
+import { INSTRUCTION, ownedAgent } from "./workings-fixtures";
 
 /** Live voice with GPT-Live (ADR doug-0006): the key, sessions opened from the server, and voice rooms. */
 
@@ -628,6 +629,19 @@ describe("a call with one agent (single-agent voice call)", () => {
     expect(summary?.body).toContain("Faz o relatório de vendas da semana");
     expect(summary?.body).toContain("Pronto, mandei no chat.");
   }, 30_000);
+
+  test("a call with an agent carries its owner's instructions only for whom they are open", async () => {
+    f = await setup();
+    const { bia } = await ownedAgent(f);
+    const fake = openai();
+    const d = deps(fake.fetch);
+    await saveLiveVoiceKey(d, f.owner.id, f.org.id, KEY);
+    for (const userId of [f.owner.id, bia.id])
+      await webrtc(d, { kind: "agent", sdp: "v=0", agentId: f.agent.id, channelId: f.general.id }, userId);
+    expect(fake.sessions[0]?.instructions).toContain(INSTRUCTION);
+    expect(fake.sessions[1]?.instructions).toContain("Dev");
+    expect(fake.sessions[1]?.instructions).not.toContain(INSTRUCTION);
+  });
 
   test("the answer is told as soon as its run ends; the line before the work is no answer", async () => {
     f = await setup();
