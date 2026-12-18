@@ -5,7 +5,7 @@ import { drainOutbox, openDm, runRoutineNow } from "../src";
 import { routineReportParts } from "../src/hand-off";
 import { routineNameOf } from "../src/routines";
 import { type Fixture, setup } from "./fixtures";
-import { channelRoutine, messagesIn, routineDeps } from "./routine-fixtures";
+import { channelRoutine, fire, messagesIn, routineDeps } from "./routine-fixtures";
 
 /** A routine's report in parts, and a routine's name that says what it is about (its report's head). */
 
@@ -109,6 +109,54 @@ describe("hand_off's report", () => {
     const [posted] = await messagesIn(f, dm.id);
     expect(posted?.body).toBe("Relatório completo.");
     expect(posted?.meta.routineReport).toEqual(report);
+  });
+
+  describe("that says nothing changed", () => {
+    const report = (nothing_new: boolean) => ({ checked: ["Gmail"], headline: "Nada mudou", nothing_new });
+    const handing = async (input: Record<string, unknown>, routineInput: Parameters<typeof channelRoutine>[1]) => {
+      f = await setup({
+        handOff: true,
+        reply: (req) => {
+          if (!isRoutine(req)) return { chunks: ["Sem novidades por aqui."] };
+          if (/Posted\.|Handed off|Nothing was posted/.test(seen(req))) return { chunks: ["Checado."] };
+          return { chunks: [], toolUses: [{ name: "hand_off", input }] };
+        },
+      });
+      const routine = await channelRoutine(f, { trigger: { type: "schedule", phrase: "0 9 * * *" }, ...routineInput });
+      await fire(f, routine.id, new Date(), "schedule");
+      await drainOutbox(f.db, f.handlers);
+      const [run] = await f.db.select().from(schema.routineRuns);
+      return run;
+    };
+    const rings = async () => (await f.db.select().from(schema.notifications)).map((n) => n.kind);
+
+    test("is posted and notifies nobody; one with news does", async () => {
+      const input = { message: "Nada mudou hoje.", report: report(true) };
+      await handing(input, { target: { type: "dm" }, report: "always" });
+      const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+      expect((await messagesIn(f, dm.id)).map((m) => m.body)).toEqual(["Nada mudou hoje."]);
+      expect(await rings()).toEqual([]);
+      await f.close();
+
+      await handing({ ...input, report: report(false) }, { target: { type: "dm" }, report: "always" });
+      expect(await rings()).toEqual(["dm"]);
+    });
+
+    test("with wake_me, a routine that reports only news wakes nobody and keeps it as its record", async () => {
+      const run = await handing(
+        { message: "Nada mudou hoje.", wake_me: true, report: report(true) },
+        { report: "when_new" },
+      );
+      expect(run?.status).toBe("reported");
+      expect(await messagesIn(f, f.general.id)).toEqual([]);
+    });
+
+    test("with wake_me, one that reports every time tells the people without ringing", async () => {
+      await handing({ message: "Nada mudou hoje.", wake_me: true, report: report(true) }, { report: "always" });
+      const told = (await messagesIn(f, f.general.id)).find((m) => m.body === "Sem novidades por aqui.");
+      expect(told?.meta.routine).toMatchObject({ nothingNew: true });
+      expect(await rings()).toEqual([]);
+    });
   });
 
   test("goes on the notice too when it wakes the agent", async () => {

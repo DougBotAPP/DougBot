@@ -71,7 +71,7 @@ import {
 } from "./mail/watches";
 import { getOrgSettings } from "./management";
 import { getMessage, insertMessageWithRuns, messageView, replyExcerpt } from "./messages";
-import { resolveRoutinePaused } from "./notification-producers";
+import { notifyRoutineFailed, resolveRoutinePaused } from "./notification-producers";
 import {
   deliverOnceExact,
   type OnceCancelIf,
@@ -119,7 +119,13 @@ import {
 import { afterRoutineRunEnded, endRoutineRun } from "./routine-ledger";
 import { startRoutineRun } from "./routine-room";
 import { scriptKey } from "./routine-script";
-import { pauseRoutine, personCanPost, type RoutinePausedReason, retireSpentOnce } from "./routine-state";
+import {
+  pauseRoutine,
+  personCanPost,
+  ROUTINE_CATCH_UP_MS,
+  type RoutinePausedReason,
+  retireSpentOnce,
+} from "./routine-state";
 import {
   cronToRule,
   describeRule,
@@ -2585,15 +2591,43 @@ const fireSpread = sql`case
  */
 const firesAt = sql`${routines.nextRunAt} + ((hashtext(${routines.id}::text) & 2147483647) % ${fireSpread}) * interval '1 second'`;
 
+/** The latest slot of a scheduled routine still worth running at `now` (`ROUTINE_CATCH_UP_MS`), if it has one. */
+function latestSlotInTime(r: RoutineRow, now: Date): Date | null {
+  if (r.triggerType !== "schedule") return null;
+  let latest: Date | null = null;
+  let at = nextRoutineTime(r, new Date(now.getTime() - ROUTINE_CATCH_UP_MS));
+  while (at && at <= now) {
+    latest = at;
+    at = nextRoutineTime(r, at);
+  }
+  return latest;
+}
+
+const tooLate = (slot: Date, now: Date) => now.getTime() - slot.getTime() > ROUTINE_CATCH_UP_MS;
+
+/** A one-off that missed its time never runs: the person who scheduled it hears so, and what was approved for it ends. */
+async function onceMissed(deps: RoutineDeps, run: Pick<RunRow, "id" | "orgId" | "routineId">) {
+  await cancelRoutineAhead(deps, run.orgId, run.routineId, null).catch(() => {});
+  await notifyRoutineFailed(deps, {
+    orgId: run.orgId,
+    routineId: run.routineId,
+    streakKey: run.id,
+    reason: "stale",
+  }).catch(() => {});
+}
+
 /**
  * Worker tick: fires every scheduled routine whose slot has come (`firesAt`). Each
  * routine is taken with `FOR UPDATE SKIP LOCKED` and a transaction-level
  * advisory lock, and `(routine_id, at)` is unique, so two replicas never
  * fire the same slot. The next slot is computed from now: a routine that
  * missed several slots while the server was down runs once, not in a burst.
+ * A slot more than 12 hours old doesn't run: it is recorded `missed` (`stale`), as one that waited that long for its
+ * computer (`missStaleRoutineRun`, ADR 0053 §6.4), and the routine's latest slot inside those 12 hours runs instead.
  */
 export async function fireDueRoutines(deps: RoutineDeps, now = new Date()) {
-  return deps.db.transaction(async (tx) => {
+  const missed: { run: RunRow; once: boolean }[] = [];
+  const count = await deps.db.transaction(async (tx) => {
     const due = await tx
       .select()
       .from(routines)
@@ -2618,9 +2652,29 @@ export async function fireDueRoutines(deps: RoutineDeps, now = new Date()) {
       const slot = r.nextRunAt as Date;
       const next = r.triggerType === "schedule" ? nextRoutineTime(r, now) : null;
       await tx.update(routines).set({ nextRunAt: next, updatedAt: now }).where(eq(routines.id, r.id));
+      const late = tooLate(slot, now);
+      const at = late ? latestSlotInTime(r, now) : slot;
+      if (late) {
+        const [gone] = await tx
+          .insert(routineRuns)
+          .values({
+            orgId: r.orgId,
+            routineId: r.id,
+            at: slot,
+            trigger: "schedule",
+            status: "missed",
+            code: "stale",
+            finishedAt: now,
+          })
+          .onConflictDoNothing()
+          .returning();
+        // With a newer slot about to run, nothing follows the old one's end.
+        if (gone && !at) missed.push({ run: gone, once: r.triggerType === "once" });
+      }
+      if (!at) continue;
       const [run] = await tx
         .insert(routineRuns)
-        .values({ orgId: r.orgId, routineId: r.id, at: slot, trigger: "schedule" })
+        .values({ orgId: r.orgId, routineId: r.id, at, trigger: "schedule" })
         .onConflictDoNothing()
         .returning();
       if (!run) continue;
@@ -2629,6 +2683,18 @@ export async function fireDueRoutines(deps: RoutineDeps, now = new Date()) {
     }
     return fired;
   });
+  for (const { run, once } of missed) {
+    await afterRoutineRunEnded(deps, {
+      orgId: run.orgId,
+      routineId: run.routineId,
+      routineRunId: run.id,
+      status: "missed",
+      code: "stale",
+      event: null,
+    });
+    if (once) await onceMissed(deps, run);
+  }
+  return count;
 }
 
 /**
@@ -2737,6 +2803,13 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   if (!routine || routine.deletedAt) return skip("deleted");
   // A widget's change request is a person's ask too: it runs while a person keeps that routine paused (ADR 0135 §6).
   if (!routine.active && run.trigger !== "manual" && !isWidgetChangeRun(run)) return skip("paused");
+  // Its job waited out the outage instead of its slot: as late as a slot found late (`fireDueRoutines`).
+  if (run.trigger === "schedule" && tooLate(run.at, new Date())) {
+    const ref = { orgId: run.orgId, routineId: run.routineId, routineRunId: run.id };
+    await endRoutineRun(deps, ref, { status: "missed", code: "stale" });
+    if (routine.triggerType === "once") await onceMissed(deps, run);
+    return;
+  }
   // Its workspace is on hold or suspended, or its agent held: the slot passes, the routine keeps its
   // schedule (`standing.ts`).
   const refusal = await standingRefusal(db, run.orgId, routine.agentId);

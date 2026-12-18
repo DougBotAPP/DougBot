@@ -1257,6 +1257,8 @@ async function resumeWaitingRun(
     },
     pubsub: deps.pubsub,
     waitingOnly,
+    // Help nobody gave: the run already answered without it. A person's note, or their own turn, is still news.
+    nothingCame: row.kind === "ask" && !result.note && ["expired", "cancelled", "withdrawn"].includes(result.result),
   });
 }
 

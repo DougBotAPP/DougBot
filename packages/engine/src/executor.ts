@@ -439,6 +439,7 @@ import {
   notifyPlanModelDropped,
   notifyPlanResetUnknown,
   resolveRunFailed,
+  saysNothingNew,
 } from "./notification-producers";
 import { openRequestNudge, openRequestsOf, WITHDRAW_REQUEST_TOOL } from "./open-requests";
 import { enqueue, PermanentJobError } from "./outbox";
@@ -2112,6 +2113,7 @@ async function executeRunInner(
     channelId: string;
     threadId: string | null;
     text: string;
+    nothingNew?: boolean;
   } | null = null;
   /** A parked outage that is a spent quota says so beside `outage` (the apps don't call the provider down). */
   const quotaWait = () => (transcript?.outage?.quota ? { quota: transcript.outage.quota } : {});
@@ -3339,6 +3341,7 @@ async function executeRunInner(
         channelId: m.channelId,
         threadId: m.threadId ?? null,
         text: said,
+        ...(report.nothingNew ? { nothingNew: true } : {}),
       };
     }
     if (feedbackSend) await queueFeedback(tx, { orgId: run.orgId, ...feedbackSend });
@@ -11571,6 +11574,8 @@ export interface RoutineReportTag {
   runId: string;
   /** The `routine_handoff` notice it answers (the app folds it into the message). */
   noticeId: string;
+  /** The report said nothing changed: what is told from it notifies nobody (`saysNothingNew`). */
+  nothingNew?: true;
 }
 
 /** The routine whose report this trigger is (a `routine_handoff` notice with its refs), or null. */
@@ -11585,6 +11590,7 @@ export function routineReportTagOf(trigger: Pick<Message, "id" | "meta"> | null 
     name: typeof refs.routineName === "string" ? refs.routineName : "",
     runId: refs.routineRunId,
     noticeId: trigger.id,
+    ...(saysNothingNew(trigger.meta) ? { nothingNew: true as const } : {}),
   };
 }
 

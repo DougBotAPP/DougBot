@@ -198,6 +198,14 @@ export const quietForPeople = (meta: Record<string, unknown>) =>
   isQuietNotice(meta) || Boolean(meta.workUpdate) || Boolean(meta.sayNow) || isAutoMovedWork(meta);
 
 /**
+ * A routine's report that says itself nothing changed (`hand_off`'s `report.nothing_new`), or the message its agent
+ * wrote from it: it stays in the conversation for whoever opens it and notifies only a person it names.
+ */
+export const saysNothingNew = (meta: Record<string, unknown>) =>
+  (meta.routineReport as { nothingNew?: unknown } | undefined)?.nothingNew === true ||
+  (meta.routine as { nothingNew?: unknown } | undefined)?.nothingNew === true;
+
+/**
  * Job `notifications.message` (enqueued in the message's own statement):
  * people mentioned (`mention`), the other person of a DM (`dm`), the person
  * an agent answers (`agent_reply`, merged per conversation, ADR 0071), and
@@ -307,6 +315,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   // someone's behalf, `send_dm`, and a reminder or a routine's report, which come while the app may be closed).
   if (channel.kind === "dm") {
     if (message.authorType !== "person" && !meta.agentDm && !meta.routine && !meta.viaRoutine && !unasked) return;
+    if (saysNothingNew(meta)) return;
     const others = await db
       .select({ userId: channelMembers.userId })
       .from(channelMembers)
@@ -347,7 +356,7 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
 
   // A reply in a thread: the people in it (who started it or wrote in it).
   // A routine's answer reaches its creator as `routine_finished` instead.
-  if (!message.threadId || meta.viaRoutine) return;
+  if (!message.threadId || meta.viaRoutine || saysNothingNew(meta)) return;
   const [root] = await db
     .select({ authorUserId: messages.authorUserId, meta: messages.meta })
     .from(messages)
@@ -901,7 +910,7 @@ export async function notifyKanbanCardComment(
  * by who sees the task, never by the conversation's own members. A routine's or a quiet line tells nobody.
  */
 async function notifyTaskMessage(deps: NotificationDeps, message: typeof messages.$inferSelect) {
-  if (!message.threadId || message.meta.viaRoutine) return;
+  if (!message.threadId || message.meta.viaRoutine || saysNothingNew(message.meta)) return;
   const [issue] = await deps.db
     .select({ id: issues.id })
     .from(issues)

@@ -22,6 +22,7 @@ import { isAgentOnlyDm } from "./dms";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import type { Message } from "./messages";
+import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import { stripSentinel } from "./reply-policy";
 import { holdsMessages } from "./run-hold";
 import { inChannelRun, inCurrentSession, inSessionOf } from "./run-scope";
@@ -626,8 +627,12 @@ async function handOn(
   ).filter((m) => !(betweenAgents && (m.meta.notice as { kind?: unknown } | undefined)?.kind === "consult_reply"));
   // The trigger: the last person's message, else the last notice (a routine's report, another agent's
   // answer: events the agent must act on), else another agent's call. The agent's own fast reply
-  // (talker) is context only: it never starts a run by itself.
-  const callers = rows.filter((m) => !m.meta.talker);
+  // (talker) and what reports on its own run (`SELF_REPORT_NOTICES`) are context only: neither starts a run by
+  // itself, and alone they wait in the conversation for its next turn.
+  const aboutItself = (m: Message) =>
+    Boolean(m.meta.talker) ||
+    SELF_REPORT_NOTICES.includes((m.meta.notice as { kind?: unknown } | undefined)?.kind as NoticeKind);
+  const callers = rows.filter((m) => !aboutItself(m));
   const last =
     callers.filter((m) => m.authorType === "person").at(-1) ??
     callers.filter((m) => m.meta.notice).at(-1) ??
@@ -661,6 +666,7 @@ async function handOn(
       // One that may not reach the run that took them (a routine's report next to a person's message,
       // ADR 0053 §4) goes its own way.
       if (!(await mayJoin(tx, m, taker))) {
+        if (aboutItself(m)) continue;
         const own = await startOrJoinRun(tx, m, run.agentId, await triggerFor(tx, run, m), { after: run });
         if (own) await adopt("created" in own ? own.created.id : own.joined, [m.id]);
         else droppedIds.push(m.id);

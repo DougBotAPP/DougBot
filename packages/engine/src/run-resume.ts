@@ -56,7 +56,8 @@ export interface StoredTranscript {
  * A wait the run stopped waiting on (a person wrote meanwhile: `detachWait`)
  * gets its result as a notice instead (`late`, default a `wait_result` with
  * the result's text), once: to the run while it is still active, else to its
- * conversation (`deliverNoticeToRun`). Null: the run doesn't wait on that id
+ * conversation (`deliverNoticeToRun`), starting a run there unless nothing came
+ * of it (`nothingCame`) or the run was stopped. Null: the run doesn't wait on that id
  * (anymore), nor stopped waiting on it.
  */
 export async function resumeRunWithResult(
@@ -73,6 +74,11 @@ export async function resumeRunWithResult(
     pubsub?: PubSub;
     /** Only a run still waiting on it: no late notice (the agent itself ended the wait, nothing to tell it). */
     waitingOnly?: boolean;
+    /**
+     * The wait ended with nothing for the agent to go on with (nobody did it, a person closed it): once its run is
+     * over, the late `wait_result` is only written in the conversation and starts no run.
+     */
+    nothingCame?: boolean;
   },
 ): Promise<{ runId: string; notice?: Message } | null> {
   const resumed = await db.transaction(async (tx) => {
@@ -86,12 +92,23 @@ export async function resumeRunWithResult(
       // Not waiting on it (anymore): a wait it stopped waiting on gets its result as a notice, once.
       const detached = t?.detachedWaits?.find((d) => d.waitId === input.waitId);
       if (!detached || (await lateNoticeSent(tx, row, input.waitId))) return null;
-      const delivered = await deliverNoticeToRun(tx, row, {
-        kind: input.late?.kind ?? "wait_result",
-        text: input.late?.text ?? input.result.content,
-        from: input.late?.from ?? detached.from,
-        refs: { waitId: input.waitId, runId: row.id },
-      });
+      const kind = input.late?.kind ?? "wait_result";
+      // A run someone stopped goes on with none of its waits either.
+      const closed =
+        kind === "wait_result" &&
+        !ACTIVE.includes(row.status) &&
+        (input.nothingCame === true || row.status === "canceled");
+      const delivered = await deliverNoticeToRun(
+        tx,
+        row,
+        {
+          kind,
+          text: input.late?.text ?? input.result.content,
+          from: input.late?.from ?? detached.from,
+          refs: { waitId: input.waitId, runId: row.id },
+        },
+        { wake: !closed },
+      );
       return { runId: row.id, delivered };
     }
     call.result = { content: input.result.content, isError: input.result.isError === true };
