@@ -5,15 +5,15 @@ import { aspectRatio, genCardWidth } from "../../src/features/files/gen-card-log
 
 const read = (path: string) => readFileSync(join(import.meta.dir, "../..", path), "utf8");
 
-test("a generated picture's card takes the picture's shape, never wider than 360 nor taller than 440", () => {
+test("a generated picture's card takes the picture's shape, never wider than 320 nor taller than 400", () => {
   expect(aspectRatio("16:9")).toBe(16 / 9);
   expect(aspectRatio("9:16")).toBe(9 / 16);
   expect(aspectRatio("auto")).toBe(1);
   expect(aspectRatio(null)).toBe(1);
-  // A wide picture on a phone's column: the column, up to 360.
-  expect(genCardWidth(320, 16 / 9)).toBe(320);
-  expect(genCardWidth(500, 16 / 9)).toBe(360);
-  // A tall one: as wide as 440 high allows, but never so narrow its foot can't fit.
+  // A wide picture on a phone's column: the column, up to 320.
+  expect(genCardWidth(300, 16 / 9)).toBe(300);
+  expect(genCardWidth(500, 16 / 9)).toBe(320);
+  // A tall one: as wide as 400 high allows, but never so narrow its foot can't fit.
   const tall = genCardWidth(500, 9 / 16);
   expect(tall).toBe(264);
   expect(tall / (9 / 16)).toBeLessThanOrEqual(470);

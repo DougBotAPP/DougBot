@@ -777,6 +777,60 @@ test("a gated call through the bridge leaves the run waiting; the decision resum
   expect(seen[1]?.trigger).toContain("github_merge_pr ok: acme/app#42");
 });
 
+test("a picture a person approved comes on the reply in its frame, not as a chip of its proof", async () => {
+  const generation = {
+    kind: "image",
+    model: "muse-image-2",
+    quality: "2K",
+    aspect: "1:1",
+    seconds: null,
+    credits: 12,
+    createdAt: new Date().toISOString(),
+  };
+  const artifact = { id: crypto.randomUUID(), version: 1, title: "Imagem: a lighthouse", generation };
+  const source: ToolSource = {
+    name: "fake-pictures",
+    tools: async () => [
+      {
+        name: "draw_picture",
+        description: "Draws a picture (fake)",
+        scope: "pictures:draw",
+        sensitive: true,
+        inputSchema: { type: "object", properties: { prompt: { type: "string" } }, additionalProperties: false },
+        execute: async () => ({ content: "Image generated.", data: { artifact } }),
+      },
+    ],
+  };
+  f = await setup({ toolSources: [source] });
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "pictures:draw" }]);
+  const machineId = await computerAgent(f);
+  const { brain } = scriptedComputerBrain(async function* (n, turn) {
+    if (n > 0) return yield { type: "done", text: "Ficou natural." };
+    const input = { prompt: "a lighthouse", why: "The person asked for a picture of a lighthouse for the profile." };
+    const executed = await executeToolForRun(
+      f.jobDeps,
+      { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId },
+      { id: "pic-1", name: "draw_picture", input },
+    );
+    yield { type: "tool_call", id: "pic-1", name: "draw_picture", input: {}, executed };
+    yield { type: "done", text: "Pedi aprovação." };
+  });
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  await post(f, "@dev gera um farol");
+  await drainOutbox(f.db, handlers);
+  const [approval] = await listApprovals(f.db, f.owner.id, f.org.id, { status: "pending" });
+  await decideApproval({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, approval?.id ?? "", {
+    decision: "approve",
+  });
+  await drainOutbox(f.db, handlers);
+  const reply = (await timeline(f)).find((m) => m.body === "Ficou natural.");
+  expect(reply?.meta.artifacts).toEqual([artifact]);
+});
+
 /**
  * A connector call that asks a person every time, answering like a remote workbench that gave only a preview.
  * `external`: an MCP server's answer, which reaches the model inside `<external_data>`.

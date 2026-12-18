@@ -29,6 +29,7 @@ import type { MachineCaller } from "./machine-hub";
 import { drawOnPlan, PLAN_IMAGE_NAMES, type PlanImageKind } from "./media-plan";
 import { insertMessage, messageView } from "./messages";
 import { enqueue, type JobHandler, PermanentJobError } from "./outbox";
+import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import type { GenerationLook } from "./run-tools";
 import { replyThreadOf } from "./runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
@@ -911,6 +912,12 @@ async function shownInReply(db: Database, row: MediaRow): Promise<boolean> {
   return Boolean(hit);
 }
 
+/** Whether the run that asked has ended: what it made then comes in a message of its own. */
+async function runIsOver(db: Database, runId: string): Promise<boolean> {
+  const [run] = await db.select({ status: agentRuns.status }).from(agentRuns).where(eq(agentRuns.id, runId));
+  return run !== undefined && !(ACTIVE_RUN_STATUSES as readonly string[]).includes(run.status);
+}
+
 /** The agent's message with its file (or why there's none), in the conversation it asked from. */
 async function postFromAgent(
   deps: MediaDeps,
@@ -1332,7 +1339,8 @@ function mediaTool(
             data: { generation: pendingOf(row) },
           };
         }
-        const done = await settleGeneration(deps, row, current, { post: false });
+        // The turn may have ended while the picture was drawn (a message read halfway): no reply is left to carry it.
+        const done = await settleGeneration(deps, row, current, { post: await runIsOver(ctx.db, ctx.runId) });
         if (done.status === "failed")
           return {
             content: `The image failed: ${done.error ?? "no reason given"} The credits went back.`,
