@@ -188,6 +188,7 @@ import { walletRelayVoiceSockets } from "./routes/wallet-relay/voice";
 import { startServerBrowser } from "./server-browser";
 import { startServerUpdateCheck } from "./server-update-check";
 import { startTelemetry } from "./telemetry";
+import { prepareTempDir } from "./temp-dir";
 import { releaseOf, version } from "./version";
 import { startWorkers } from "./workers";
 
@@ -422,6 +423,13 @@ async function boot(
   const client = customized.client;
   if (customized.module) modules = [...modules, customized.module];
   log.info("starting DougBot", { version: release, edition, config: redactConfig(config) });
+  // TMPDIR on the files' disk (docker-compose.yml): its folder, before anything writes a temp file there.
+  const temp = await prepareTempDir(config.FILES_DIR).catch((error: unknown) => {
+    log.warn("temp folder not ready: files written to it will fail", { error: String(error) });
+    return null;
+  });
+  if (temp?.removed.length)
+    log.info("temp files left by a stopped process removed", { dir: temp.dir, removed: temp.removed.length });
   log.info(
     "error reports",
     config.SENTRY_DSN

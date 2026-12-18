@@ -104,6 +104,10 @@ services:
     environment:
       DATABASE_URL: "postgres://${POSTGRES_USER:-dougbot}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-dougbot}"
       FILES_DIR: /data/files
+      # Temp files on the files' disk, not in /tmp below: a tmpfs is memory counted against the limit below, and uploads
+      # of up to 2 GB, videos being cut and WhatsApp's copies of files go here. The server makes the folder and
+      # clears what a stopped process left in it.
+      TMPDIR: /data/files/.tmp
       # This service's name, for the commands the apps show to be run here (a new-password link, ADR 0158).
       DOUG_COMPOSE_SERVICE: dougbot
       # The WhatsApp gateway below, on by default (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-12-10):
@@ -139,7 +143,8 @@ services:
       - ALL
     read_only: true
     tmpfs:
-      - /tmp
+      # What still writes to /tmp itself, whatever TMPDIR says: small, and with a size so it can't grow into the memory.
+      - /tmp:size=${DOUGBOT_TMP_SIZE:-256m}
 
   updater:
     logging: *logging
