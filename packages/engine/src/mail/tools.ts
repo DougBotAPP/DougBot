@@ -952,11 +952,19 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
   return {
     name: "mail",
     async tools(ctx) {
-      if (!deps.mail?.composio && !deps.mail?.imap) return [];
+      // An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md) works with Composio and IMAP both off, so it
+      // counts here too. Every other mailbox still needs one of them on, as before.
+      const mail = deps.mail;
+      if (!mail?.composio && !mail?.imap && !mail?.agentMail) return [];
       const accounts = await orgMailAccounts(ctx.db, ctx.orgId);
       if (accounts.length === 0) return [];
+      // Names come from every mailbox of the workspace, as inbound mail names them, so a mailbox keeps its name
+      // whichever ones get tools here.
       const slugs = mailSlugs(accounts.filter((a) => a.address));
-      const active = accounts.filter((a) => a.status === "active" && connectorFor(deps, a.via));
+      const active = accounts.filter(
+        (a) =>
+          a.status === "active" && connectorFor(deps, a.via) && (mail?.composio || mail?.imap || a.via === "agentmail"),
+      );
       if (active.length === 0) return [];
       const authority = ctx.runId ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
       // With nobody behind the run a mailbox serves as its grants say; the right hand uses only its owner's.
