@@ -218,6 +218,9 @@ describe("the approval portal's board (ADR 9001)", () => {
     );
     expect(portalErrorText(t, new ApiError(502, "portal.unavailable", "Bad Gateway"))).toBe("portal.unavailable");
     expect(portalErrorText(t, new ApiError(404, "portal.off", "no portal"))).toBe("portal.off.title");
+    expect(portalErrorText(t, new ApiError(400, "portal.portal_required", "policy"))).toBe(
+      "portal.policy.requiredError",
+    );
   });
 });
 

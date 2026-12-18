@@ -89,6 +89,7 @@ export const whatsappMeta = (http: typeof fetch | undefined) =>
 export const whatsappDeps = (deps: AppDeps): WhatsAppHearDeps & { artifacts?: ArtifactDeps } => ({
   db: deps.db,
   gateway: deps.adapters.whatsapp ?? null,
+  sendQueue: deps.extras?.whatsappAgent?.sendQueue,
   keyWrappers: [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
   pubsub: deps.adapters.pubsub,
   hookBase: (deps.config.WHATSAPP_HOOK_URL ?? deps.config.PUBLIC_URL).replace(/\/+$/, ""),

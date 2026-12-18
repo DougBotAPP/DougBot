@@ -251,8 +251,13 @@
   padding-top: var(--space-2);
   border-top: 1px solid var(--line);
 }
-.rrc__acts .ac-btn {
-  margin-left: auto;
+/* Keep the routine link and pause action together when they move below the report toggle. */
+.rrc__manage {
+  --tail-gap: var(--space-4);
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  row-gap: var(--space-1);
 }
 .rrc__report {
   min-width: 0;
