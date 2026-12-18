@@ -263,7 +263,7 @@ export type ControlRequest =
        */
       tools?: { claude?: boolean; codex?: boolean };
       /**
-       * A connect link's code (`agenteschat://pair`): the server asks the link's maker to let this computer in, as
+       * A connect link's code (`dougbot://pair`): the server asks the link's maker to let this computer in, as
        * `agentes-runner pair --link` does, and nobody confirms the device code. `pair.code` still comes first.
        */
       link?: string;

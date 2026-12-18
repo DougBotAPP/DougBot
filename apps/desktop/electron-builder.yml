@@ -30,11 +30,12 @@ electronFuses:
   onlyLoadAppFromAsar: true
   loadBrowserProcessSpecificV8Snapshot: false
   grantFileProtocolExtraPrivileges: false
+# Only DougBot's own scheme: agentes.chat's `agenteschat` is that app's, and claiming it here took its sign-ins on a
+# computer with both (docs/adr/doug-0207-dougbot-link-scheme.md). electron/main/deep-link.ts still reads one.
 protocols:
   - name: DougBot
     schemes:
       - dougbot
-      - agenteschat
 extraResources:
   - from: resources/icons
     to: icons
@@ -199,7 +200,6 @@ linux:
   synopsis: DougBot, where people and AI agents work together.
   mimeTypes:
     - x-scheme-handler/dougbot
-    - x-scheme-handler/agenteschat
   target:
     - target: AppImage
       arch:

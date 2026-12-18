@@ -14,7 +14,7 @@ import { cachedSecureStore } from "./storage";
 
 /**
  * Better Auth for the app (ADR 0035 §3): the session cookie lives in SecureStore (Expo plugin), social
- * sign-in goes through the system browser and comes back on `agenteschat://`. Every request says the app's
+ * sign-in goes through the system browser and comes back on `dougbot://`. Every request says the app's
  * language in `Accept-Language`, as the web's does: an account made here keeps it, and its first emails come in it.
  */
 const createClient = (server: string, storagePrefix: string) =>

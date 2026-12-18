@@ -85,7 +85,8 @@ import { phoneBrowserSignIn, phoneFlowStarted } from "./phone-browser-sign-in";
  * Mounted at `/api/auth/*`. The web app is served from the same origin, so
  * the session is an HttpOnly cookie — no tokens in the browser. The phone
  * app (ADR 0035) signs in through the Expo plugin: its scheme
- * `agenteschat://` is trusted, it keeps the cookie in the device's secure
+ * `dougbot://` is trusted (and agentes.chat's `agenteschat://` for its older
+ * builds, docs/adr/doug-0207-dougbot-link-scheme.md), it keeps the cookie in the device's secure
  * store and sends it back in a `Cookie` header with `X-Agentes-Client: mobile`.
  * The Mac app's window loads the site itself and signs in like the web; for
  * Google and Apple it borrows the browser (`desktop-sign-in.ts`, ADR 0036).
@@ -1410,10 +1411,12 @@ const phoneSignIn = {
 /** The phone app's URL scheme (deep links back from social sign-in). */
 export const APP_SCHEME = "dougbot://";
 /**
- * Every scheme the phone app answers to (apps/mobile/app.config.ts `scheme`). `dougbot://` is its first, and
- * `agenteschat://` stays trusted for backwards compatibility with older mobile builds.
+ * agentes.chat's scheme, which DougBot's phone app also answers to: builds whose sign-in says `expo-origin:
+ * agenteschat://` (before docs/adr/doug-0207-dougbot-link-scheme.md) still sign in. Trusted, never sent.
  */
-export const APP_SCHEMES = [APP_SCHEME, "agenteschat://"];
+export const LEGACY_APP_SCHEME = "agenteschat://";
+/** Every scheme the phone app answers to (apps/mobile/app.config.ts `scheme`), `dougbot://` first. */
+export const APP_SCHEMES = [APP_SCHEME, LEGACY_APP_SCHEME];
 export const APPLE_ORIGIN = "https://appleid.apple.com";
 /** Apple accepts a client secret valid for at most 6 months; we sign one per boot for 150 days. */
 const APPLE_SECRET_TTL_S = 150 * 24 * 3600;

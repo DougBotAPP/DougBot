@@ -11,8 +11,10 @@ import {
   ForbiddenError,
   type ImportInput,
   type ImportPlan,
+  importedSources,
   insertMessage,
   type MigrationBundle,
+  ownExportTwin,
   setAgentSkills,
   updateMyProfile,
   ValidationError,
@@ -318,6 +320,32 @@ describe("planning and applying an import", () => {
     // Another app's package is its own, and so is our export of another workspace.
     const other = byKey((await run({ bundle: reply("chatgpt-dots") })).items);
     expect(other.get("agent:scout")?.action).toBe("create");
+  });
+
+  test("our export under DougBot's name updates what the same workspace's older export brought (doug-0207)", async () => {
+    f = await setup();
+    const own = (ref: string) =>
+      bundle({ source: { app: "agenteschat", ref, name: "Acme", files: [] }, routines: [], notes: [] });
+    expect(ownExportTwin("dougbot:org-1")).toBe("agenteschat:org-1");
+    expect(ownExportTwin("agenteschat:org-1")).toBe("dougbot:org-1");
+    expect(ownExportTwin("grok-bot")).toBeNull();
+
+    const old = byKey((await run({ bundle: own("agenteschat:org-1") })).items);
+    const scoutId = old.get("agent:scout")?.targetId ?? "";
+    const fresh = own("dougbot:org-1");
+    (fresh.agents[1] as MigrationBundle["agents"][number]).instructions = "Close the deal.";
+    // Planned as the same package, before anything is written.
+    const planned = byKey((await run({ bundle: fresh, dryRun: true })).items);
+    expect(planned.get("agent:scout")).toMatchObject({ action: "unchanged", targetId: scoutId });
+    const items = byKey((await run({ bundle: fresh })).items);
+    expect(items.get("agent:scout")).toMatchObject({ action: "unchanged", targetId: scoutId });
+    expect(items.get("agent:closer")?.action).toBe("update");
+    const rows = await f.db.select().from(schema.agents).where(eq(schema.agents.orgId, f.org.id));
+    expect(rows.filter((a) => ["Scout", "Closer"].includes(a.name))).toHaveLength(2);
+    // What it brought is renamed to the new name: one package, listed once.
+    const sources = await importedSources(f.db, f.owner.id, f.org.id);
+    expect(sources.map((x) => x.ref)).toEqual(["dougbot:org-1"]);
+    expect(sources[0]?.counts.agent).toBe(2);
   });
 
   test("text that looks like a credential never comes; what depends on a skipped agent is skipped", async () => {

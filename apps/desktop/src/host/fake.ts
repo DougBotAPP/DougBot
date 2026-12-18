@@ -7,7 +7,7 @@
  * `cloud` (DougBot, nothing on this computer), `selfhost` (the default: a server on Tailscale with two
  * organizations whose agents work here), `link` (a claim link waiting) and `here` (DougBot runs on this
  * computer, its organization's agents too); `?link=` makes any scenario start with that link waiting. A pair link
- * (`agenteschat://pair?server=…&link=ABCDEFGH`) joins Estúdio Norte once its maker lets it in, `HGFEDCBA`'s maker
+ * (`dougbot://pair?server=…&link=ABCDEFGH`) joins Estúdio Norte once its maker lets it in, `HGFEDCBA`'s maker
  * says no, and any other code expired.
  * `?mac=ready`: Screen Recording and Full Disk Access allowed already (with Local Network asked, Prepare this Mac
  * is skipped).
@@ -250,7 +250,7 @@ const fakeNotch = (): NotchInfo => {
   return FAKE_NOTCH;
 };
 /** A claim link as the setup prints it, for the `link` scenario. */
-const CLAIM_LINK = `agenteschat://connect?server=${encodeURIComponent(FAKE_SERVER)}&claim=b3duZXItY2xhaW0tYWJjZGVmZ2hpamtsbW5vcHFy`;
+const CLAIM_LINK = `dougbot://connect?server=${encodeURIComponent(FAKE_SERVER)}&claim=b3duZXItY2xhaW0tYWJjZGVmZ2hpamtsbW5vcHFy`;
 
 const instance = (url: string, over: Record<string, unknown> = {}) => ({
   name: "dougbot",
