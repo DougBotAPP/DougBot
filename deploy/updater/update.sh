@@ -24,11 +24,33 @@ TICK=${UPDATER_TICK:-10}
 # The dumps taken before each migration, in this service's volume: how many stay, and whether a version
 # that migrated and isn't healthy has the dump restored before the version before comes back.
 KEEP_DUMPS=${AUTO_UPDATE_KEEP_DUMPS:-3}
+# At least the one just taken, which a rollback needs.
+case $KEEP_DUMPS in *[!0-9]* | 0*) KEEP_DUMPS=3 ;; esac
 RESTORE=${AUTO_UPDATE_RESTORE:-on}
+# The hours it may update in, HH:MM-HH:MM in UTC (this image has no time zones); empty: any hour.
+WINDOW=${AUTO_UPDATE_WINDOW:-}
 
 say() { printf '%s updater: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 short() { id=${1#sha256:}; printf '%.12s' "$id"; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
+# Minutes since midnight of an HH:MM, without the leading zero that arithmetic reads as octal.
+minutes() {
+  hh=${1%%:*} mm=${1##*:}
+  echo $((${hh#0} * 60 + ${mm#0}))
+}
+window_valid() { printf '%s' "$WINDOW" | grep -qxE '([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]'; }
+# Whether an update may start now. A window past midnight (23:00-04:00) wraps; one that doesn't read is no window,
+# and the log says so at start: a typo never leaves a server without updates.
+in_window() {
+  if [ -z "$WINDOW" ] || ! window_valid; then return 0; fi
+  from=$(minutes "${WINDOW%%-*}") to=$(minutes "${WINDOW##*-}") at=$(minutes "${UPDATER_NOW:-$(date -u +%H:%M)}")
+  if [ "$from" -le "$to" ]; then
+    [ "$at" -ge "$from" ] && [ "$at" -lt "$to" ]
+  else
+    [ "$at" -ge "$from" ] || [ "$at" -lt "$to" ]
+  fi
+}
 
 # Compose as the person runs it: their project, files and directory, read from this container's own labels. The
 # directory is mounted at MOUNT and reached by its path on the host, so the paths Compose hands Docker are the host's.
@@ -254,7 +276,7 @@ by_hand() {
 
 # The dump restored into a database of its own, which then takes the app's database's name in one transaction: the
 # database the new version migrated stays beside it, renamed, with what was written since the dump. A restore that
-# fails leaves the app's database as it was.
+# fails leaves the app's database as it was (the caller starts the app stopped here again).
 restore_dump() {
   docker compose stop dougbot >/dev/null 2>&1
   stamp=$(date -u +%Y%m%d%H%M%S)
@@ -315,6 +337,8 @@ update() {
       return
     fi
     if ! restore_dump; then
+      # The container of the new version, still the one that fits the database: unhealthy serves more than stopped.
+      docker compose start dougbot >/dev/null 2>&1 || say "couldn't start dougbot again: docker compose logs dougbot"
       say "couldn't restore $dump: this server stays on $(short "$new"), whose migrations $(short "$running") can't open"
       by_hand
       return
@@ -343,6 +367,7 @@ held() {
 check() {
   if [ "$(lower "${AUTO_UPDATE:-on}")" = off ]; then return; fi
   if held; then return; fi
+  if ! in_window; then return; fi
   container=$(docker compose ps --quiet dougbot 2>/dev/null)
   if [ -z "$container" ]; then return; fi
   running=$(docker inspect --format '{{.Image}}' "$container") || return
@@ -364,7 +389,10 @@ if [ "$(lower "${AUTO_UPDATE:-on}")" = off ]; then
 elif held; then
   say "not updating: DOUGBOT_IMAGE holds this server on $REF. For new versions again, remove the DOUGBOT_IMAGE line from .env and run docker compose pull && docker compose up -d"
 else
-  say "on: looking for a new version of $REF every $EVERY minutes"
+  say "on: looking for a new version of $REF every $EVERY minutes${WINDOW:+, updating only in $WINDOW UTC}"
+  if [ -n "$WINDOW" ] && ! window_valid; then
+    say "AUTO_UPDATE_WINDOW=$WINDOW isn't HH:MM-HH:MM (02:00-05:00, in UTC): ignored, updates come at any hour"
+  fi
 fi
 if [ -n "${UPDATER_ONCE:-}" ]; then
   check

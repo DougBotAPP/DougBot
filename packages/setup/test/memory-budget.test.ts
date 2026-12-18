@@ -54,7 +54,7 @@ const headroom = (machineMiB: number) => Math.max(512, Math.floor(machineMiB * 0
 
 describe("memory limits fit the machine", () => {
   // Proxies of the way in (Caddy, Tailscale) take a few tens of megabytes and are left to the headroom. The backup's
-  // service (a pg_dump a day) is left out here: another patch of the audit series changes it.
+  // service is off by default and only runs a pg_dump a day, so it comes out of the headroom too.
   const unlimitedOk = new Set(["caddy", "tailscale", "backup"]);
 
   test("every long-running service but the proxies has a memory limit, Postgres included", () => {
@@ -78,7 +78,7 @@ describe("memory limits fit the machine", () => {
     });
   }
 
-  test("12 GiB (the ARM server of the audit): the app gets what the others leave, with at least 1 GiB spare", () => {
+  test("12 GiB (a small ARM server): the app gets what the others leave, with at least 1 GiB spare", () => {
     const env = memoryEntries(null, 12 * GiB);
     const sum = limits(env).reduce((total, l) => total + (l.mib ?? 0), 0);
     expect(12 * 1024 - sum).toBeGreaterThanOrEqual(1024);

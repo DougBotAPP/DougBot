@@ -90,10 +90,11 @@ case "${1:-}" in
     done
 
     # The files volume (uploaded files, with the app's FILES_DIR), when it is mounted and holds any. One this
-    # service can't read fails aloud, never as an empty volume.
+    # service can't read fails aloud, never as an empty volume. Without .tmp, the app's uploads under way
+    # (apps/server/src/temp-dir.ts): gigabytes that mean nothing to another server.
     files=${BACKUP_FILES_DIR:-/data/files}
     if [ "${BACKUP_FILES:-on}" != off ] && [ -d "$files" ] && { [ ! -r "$files" ] || [ ! -x "$files" ] || [ -n "$(ls -A "$files")" ]; }; then
-      if [ -r "$files" ] && [ -x "$files" ] && (umask 077 && tar -czf "$tmp/agentes.files.tar.gz" -C "$files" .) &&
+      if [ -r "$files" ] && [ -x "$files" ] && (umask 077 && tar -czf "$tmp/agentes.files.tar.gz" --exclude=./.tmp -C "$files" .) &&
         upload "$tmp/agentes.files.tar.gz" "agentes-${stamp}.files.tar.gz"; then :; else
         rm -f "$tmp/agentes.files.tar.gz" "$tmp/agentes.files.tar.gz.age"
         echo "backup: couldn't back up the files in $files (readable by this service's user? the compose file runs it as the app's)" >&2

@@ -181,6 +181,44 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+// Stand-ins for the database's tools and rclone, which copies into a folder: what goes in the files' archive needs
+// neither a Postgres nor a bucket.
+test("the files' archive leaves out .tmp, the app's uploads under way", () => {
+  const at = mkdtempSync(join(tmpdir(), "dougbot-backup-tmp-"));
+  try {
+    const bin = join(at, "bin");
+    for (const folder of [bin, join(at, "tmp"), join(at, "bucket"), join(at, "files/.tmp"), join(at, "files/org/.tmp")]) {
+      mkdirSync(folder, { recursive: true });
+    }
+    const stubs = {
+      pg_dump: 'for a; do case $a in --file=*) echo dump >"${a#--file=}" ;; esac; done',
+      psql: ":",
+      rclone: `if [ "$1" = copyto ]; then cp "$2" "${join(at, "bucket")}/\${3##*/}"; fi`,
+    };
+    for (const [name, body] of Object.entries(stubs)) {
+      writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    }
+    writeFileSync(join(at, "files/kept.txt"), "kept");
+    writeFileSync(join(at, "files/org/.tmp/kept.txt"), "a folder of a file's own, not the app's");
+    writeFileSync(join(at, "files/.tmp/upload.part"), "half of a video");
+    const { code, out } = run(BACKUP, ["now"], {
+      PATH: `${bin}:${process.env.PATH}`,
+      TMPDIR: join(at, "tmp"),
+      S3_BACKUP_BUCKET: "backups",
+      DATABASE_URL: "postgres://x@127.0.0.1/dougbot",
+      BACKUP_FILES_DIR: join(at, "files"),
+    });
+    expect({ code, out }).toMatchObject({ code: 0 });
+    const archive = readdirSync(join(at, "bucket")).find((name) => name.endsWith(".files.tar.gz")) as string;
+    const listed = Bun.spawnSync(["tar", "-tzf", join(at, "bucket", archive)]).stdout.toString();
+    expect(listed).toContain("./kept.txt");
+    expect(listed).toContain("./org/.tmp/kept.txt");
+    expect(listed).not.toContain("upload.part");
+  } finally {
+    rmSync(at, { recursive: true, force: true });
+  }
+});
+
 describe.skipIf(!ready)("deploy/backup (real Postgres and S3)", () => {
   test("a backup restores whole into a new Postgres: both databases, the files and the secret", () => {
     const backup = run(BACKUP, ["now"], {

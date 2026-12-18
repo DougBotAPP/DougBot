@@ -343,6 +343,8 @@ describe("deploy/updater/update.sh", () => {
       writeFileSync(join(state, "restore_fails"), "1");
       const { calls, out } = run();
       expect(calls).not.toContain("DOUGBOT_IMAGE=");
+      // Stopped for the restore, the app comes back on the version the database is of.
+      expect(calls.indexOf("docker compose start dougbot")).toBeGreaterThan(calls.indexOf("docker compose stop dougbot"));
       expect(out).toContain("couldn't restore");
       expect(out).toMatch(/docker compose exec -T updater cat \/[^ ]*\/backups\/dougbot-[^ ]+\.dump/);
       expect(out).toContain("Backups and restore");
@@ -472,6 +474,47 @@ describe("deploy/updater/update.sh", () => {
     // `:edge` follows too.
     rmSync(join(state, "calls"), { force: true });
     expect(run({ UPDATER_IMAGE: "ghcr.io/dougbotapp/dougbot:edge" }).calls).toContain("pull");
+  });
+
+  describe("AUTO_UPDATE_WINDOW", () => {
+    const pulled = (AUTO_UPDATE_WINDOW: string, UPDATER_NOW: string) => {
+      rmSync(join(state, "calls"), { force: true });
+      writeFileSync(join(state, "latest"), `${OLD}\n`);
+      return run({ AUTO_UPDATE_WINDOW, UPDATER_NOW }).calls.includes("docker pull");
+    };
+
+    test("updates only inside the window, its end left out", () => {
+      for (const [now, updates] of [
+        ["01:59", false],
+        ["02:00", true],
+        ["04:59", true],
+        ["05:00", false],
+        ["14:00", false],
+      ] as const) {
+        expect([now, pulled("02:00-05:00", now)]).toEqual([now, updates]);
+      }
+    });
+
+    test("a window past midnight wraps, and 08 and 09 aren't read as octal", () => {
+      for (const [now, updates] of [
+        ["22:59", false],
+        ["23:00", true],
+        ["00:00", true],
+        ["08:08", true],
+        ["09:09", false],
+      ] as const) {
+        expect([now, pulled("23:00-09:09", now)]).toEqual([now, updates]);
+      }
+    });
+
+    test("none set, or one that doesn't read: any hour, and the log says the typo", () => {
+      expect(pulled("", "14:00")).toBe(true);
+      for (const typo of ["2-5", "25:00-26:00", "02:00", "night"]) {
+        expect([typo, pulled(typo, "14:00")]).toEqual([typo, true]);
+        expect(run({ AUTO_UPDATE_WINDOW: typo }).out).toContain(`AUTO_UPDATE_WINDOW=${typo} isn't HH:MM-HH:MM`);
+      }
+      expect(run({ AUTO_UPDATE_WINDOW: "02:00-05:00" }).out).toContain("updating only in 02:00-05:00 UTC");
+    });
   });
 
   describe("the meeting bot", () => {

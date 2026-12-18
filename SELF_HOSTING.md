@@ -1021,10 +1021,11 @@ ones a self-hosted instance usually touches:
 | `DOUGBOT_IMAGE` | `ghcr.io/dougbotapp/dougbot:latest` | The image to run. A version tag or a digest holds a version. |
 | `AUTO_UPDATE`, `AUTO_UPDATE_EVERY` | `on`, `5` | The updater service brings each new version on its own, looking every so many minutes (Upgrades). `off` turns it off. |
 | `AUTO_UPDATE_KEEP_DUMPS`, `AUTO_UPDATE_RESTORE` | `3`, `on` | The dumps the updater takes before each migration that stay, and whether one is restored when a version that migrated isn't healthy (Upgrades). |
+| `AUTO_UPDATE_WINDOW` | empty | The hours the updater may swap versions in, as `HH:MM-HH:MM` in UTC: `05:00-08:00`, or `23:00-04:00` past midnight. Empty updates at any hour (Upgrades). |
 | `BIND_ADDRESS`, `HOST_PORT` | `127.0.0.1`, `3000` | Where the compose file publishes the app. |
 | `DOUGBOT_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. A limit only fires while the machine still has memory, so on a machine with less than 16 GiB the setup writes the limits so that, with the other services', they add up to the machine less a tenth of it (at least 512 MiB) for the system: Postgres an eighth of the machine, the WhatsApp gateway and the meeting bot smaller where the app would get under 3 GiB, the speech and embeddings servers when their profile is on, and the app what is left (5940m on 12 GiB). A limit set here is never replaced. The speech server's is `SPEECH_MEMORY` (Voice messages). |
 | `POSTGRES_MEMORY` | `2g` | The most memory Postgres may take, its `/dev/shm` included. `POSTGRES_SHARED_BUFFERS` (`128MB`), `POSTGRES_WORK_MEM` (`4MB`) and `POSTGRES_MAINTENANCE_WORK_MEM` (`64MB`) set the server's own settings of those names; keep `shared_buffers` at a quarter of the limit or less. |
-| `DOUGBOT_TMP_SIZE` | `256m` | The size of the app's `/tmp`, which is memory (a tmpfs) and counts against `DOUGBOT_MEMORY`. Its temp files go to `FILES_DIR/.tmp` on the disk instead (`TMPDIR` in the compose file): uploads of up to 2 GB, videos being cut and WhatsApp's copies of files. The server makes that folder and, when it starts, removes what a stopped process left there a day before; keep the folder out of a backup of the files. |
+| `DOUGBOT_TMP_SIZE` | `256m` | The size of the app's `/tmp`, which is memory (a tmpfs) and counts against `DOUGBOT_MEMORY`. Its temp files go to `FILES_DIR/.tmp` on the disk instead (`TMPDIR` in the compose file): uploads of up to 2 GB, videos being cut and WhatsApp's copies of files. The server makes that folder and, when it starts, removes what a stopped process left there a day before. The `backup` service leaves the folder out; do the same in a copy of the files made another way. |
 | `COMPOSE_PROFILES` | | Without a managed address: `tailscale`, `https` (Caddy for `DOMAIN`), or neither (this machine only, the setup's default). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages). |
 | `DOMAIN` | | The public domain Caddy gets a certificate for. |
 | `TS_AUTHKEY` | | The auth key or OAuth client secret the server joins your tailnet with, read only until it has joined. The setup empties it then. |
@@ -2107,6 +2108,8 @@ a version refuses a database a newer one migrated; the migrated database stays b
 log says how to restore by hand. After a swap that worked, the version before stays as
 `dougbot-previous:latest` and older images are removed. `docker compose logs updater` shows what it did;
 `AUTO_UPDATE=off` in `.env` turns it off, `AUTO_UPDATE_EVERY` sets how many minutes between looks (5),
+`AUTO_UPDATE_WINDOW=05:00-08:00` keeps the swap to those hours, in UTC (a window shorter than the minutes
+between looks can be missed),
 and a version tag or digest in `DOUGBOT_IMAGE` holds that version. It works wherever Docker runs
 DougBot: Linux, a Mac (Docker Desktop, OrbStack, Colima) and Windows (Docker Desktop, from WSL 2 or
 PowerShell). A server installed before the updater existed gets it with one upgrade by hand, below.
