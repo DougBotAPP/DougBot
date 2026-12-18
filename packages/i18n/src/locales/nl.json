@@ -513,6 +513,8 @@
     "pinned": "Bovenaan vastgezet",
     "moveLeft": "Naar links verplaatsen",
     "moveRight": "Naar rechts verplaatsen",
+    "moveUp": "Omhoog",
+    "moveDown": "Omlaag",
     "full": {
       "agents": "Je hebt al 5 agents vastgezet. Maak er een los om deze vast te zetten.",
       "channels": "Je hebt al 5 kanalen vastgezet. Maak er een los om dit vast te zetten.",
@@ -958,6 +960,19 @@
     "unread": "Ongelezen",
     "noUnread": "Niets ongelezen.",
     "pinned": "Vastgezet",
+    "arrange": {
+      "title": "Lijst ordenen",
+      "groupBy": "Groeperen op",
+      "group": {
+        "category": "Categorie",
+        "kind": "Soort",
+        "none": "Niet groeperen"
+      },
+      "pins": {
+        "rows": "Met naam",
+        "faces": "Alleen gezicht"
+      }
+    },
     "noMatch": "Geen gesprek met die naam.",
     "pages": "Pagina's",
     "memory": "Geheugen",

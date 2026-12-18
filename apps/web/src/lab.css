@@ -325,7 +325,7 @@ html[data-shape="lab"] .shell__work > .outages {
   --side-gutter: 14px;
   --side-in: 12px;
   --side-face: 44px;
-  --side-doug-face: 52px;
+  --side-doug-face: 48px;
   /* What a face of the strip or the rail stands on, and the list's fade at its foot. */
   --side-plate-r: 16px;
   --side-foot: 32px;
@@ -832,9 +832,10 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
 .lab-side__scroll > .lab-side__sep {
   margin: 8px var(--side-in) 4px;
 }
-/* The Doug, alone on top and larger than every row, in a line as they are: its face, then its name and when over what
-   it last said. No lens behind it, hovered, open or not (the owner, 4 December 2026: a pinned conversation needs no
-   background). 24 from its face to the next one, whatever follows (the strip's 8, a row's own 8). */
+/* The Doug, alone on top and a little larger than every row (48 to their 44, its name 16 to their 15: at 52 and 17 it
+   took too much of the list, the owner, 18 December 2026), in a line as they are: its face, then its name and when
+   over what it last said. No lens behind it, hovered, open or not (the owner, 4 December 2026: a pinned conversation
+   needs no background). 20 from its face to the next one, whatever follows (its 8 and 4, then the next one's 8). */
 .lab-side__doug {
   position: relative;
   display: flex;
@@ -842,7 +843,7 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
   gap: 12px;
   min-width: 0;
   box-sizing: border-box;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
   padding: 8px var(--side-in);
   border-radius: var(--side-plate-r);
   color: var(--ink);
@@ -851,12 +852,12 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
 .lab-side__doug .lab-side__face > .ac-avatar {
   width: var(--side-doug-face);
   height: var(--side-doug-face);
-  font-size: 18px;
+  font-size: 17px;
 }
 .lab-side__row-name.lab-side__doug-name {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 650;
-  line-height: 22px;
+  line-height: 21px;
 }
 html:not([data-pointer]) .lab-side__doug:focus-visible {
   outline: none;

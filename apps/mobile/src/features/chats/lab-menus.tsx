@@ -1,12 +1,22 @@
 import { type SidebarFolder, useSetSidebarView, useSidebarView } from "@dougbot/client";
-import { type ConversationKey, deleteFolder, FOLDER_LIMIT, folderOf, moveToFolder } from "@dougbot/client/lib/lab-list";
+import {
+  type ConversationKey,
+  deleteFolder,
+  FOLDER_LIMIT,
+  folderOf,
+  LIST_GROUPINGS,
+  type ListGrouping,
+  moveToFolder,
+} from "@dougbot/client/lib/lab-list";
 import { can } from "@dougbot/client/lib/permissions";
 import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
+import { Icon } from "@/ui";
 import { router } from "@/ui/navigation";
 import type { RowAction } from "../categories/menus";
-import { useDirectory, useOrgId } from "../shared/hooks";
+import { SectionLabel } from "../home/SectionLabel";
+import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { ActionList } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
@@ -15,6 +25,14 @@ import type { ConversationRow } from "./logic";
 import { usePins } from "./pins";
 
 const NO_FOLDERS: SidebarFolder[] = [];
+
+/** How Todas stands and the way to change it (`STORED.listGrouping`, sectors.ts). */
+export interface Arrangement {
+  value: ListGrouping;
+  set: (grouping: ListGrouping) => void;
+}
+
+const GROUPING_ICON = { category: "drive", kind: "members", none: "chat" } as const;
 
 /**
  * The category screen (`app/(app)/conversation-category.tsx`): `id` edits one, none makes one, with `key` already in it.
@@ -33,7 +51,8 @@ export const categoryHref = ({ id, key }: { id?: string; key?: ConversationKey }
  * (`SidebarView.pins`, `.folders`), the same on every device. The Doug stays pinned: his row offers no pin. A pinned
  * row shown on Todas also moves one place up or down among the pinned (`shownPins`: their keys as Todas shows them,
  * set by the list as it draws). A sector's chip or part (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-09):
- * Recolher todos, Expandir todos, and for who manages agents Editar setores (`partsMenu`).
+ * Recolher todos, Expandir todos, and for who manages agents Editar setores (`partsMenu`); every part's and Todas' chip
+ * also say how Todas stands, "Agrupar por" (addendum 2026-12-18, `arrangeMenu`).
  */
 export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelId: string, muted: boolean) => void) {
   const { t } = useTranslation();
@@ -43,6 +62,7 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
   const sheet = useSheet();
   const dir = useDirectory();
   const pins = usePins();
+  const c = useColors();
   const folders = useSidebarView(orgId).folders ?? NO_FOLDERS;
   const setView = useSetSidebarView(orgId);
   const setFolders = (change: (now: SidebarFolder[]) => SidebarFolder[]) =>
@@ -219,7 +239,32 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
    * A sector's chip or part held (or "Outras conversas"): close or open every part, and for who manages agents the
    * sector's own screen (`sectorId`), or Equipe from "Outras conversas", where the sectors are.
    */
-  const partsMenu = (title: string, all: (open: boolean) => void, sectorId?: string) =>
+  const groupingChoices = (arrange: Arrangement) => (
+    <>
+      <SectionLabel text={t("lab.arrange.groupBy")} />
+      <ActionList
+        items={LIST_GROUPINGS.map((g) => ({
+          key: `group-${g}`,
+          icon: GROUPING_ICON[g],
+          label: t(`lab.arrange.group.${g}`),
+          trailing: arrange.value === g ? <Icon name="check" size={20} color={c.agent} /> : undefined,
+          onPress: () => {
+            sheet.close();
+            arrange.set(g);
+          },
+        }))}
+      />
+    </>
+  );
+  /** Todas' chip held: how the list stands (`arrange`). */
+  const arrangeMenu = (arrange: Arrangement) =>
+    sheet.open(
+      <>
+        <SheetTitle title={t("lab.arrange.title")} />
+        {groupingChoices(arrange)}
+      </>,
+    );
+  const partsMenu = (title: string, all: (open: boolean) => void, sectorId?: string, arrange?: Arrangement) =>
     sheet.open(
       <>
         <SheetTitle title={title} />
@@ -258,6 +303,7 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
               : []),
           ]}
         />
+        {arrange ? groupingChoices(arrange) : null}
       </>,
     );
 
@@ -266,5 +312,5 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
   latest.current = { rowMenu, rowActions };
   const openRowMenu = useCallback((r: ConversationRow) => latest.current.rowMenu(r), []);
   const rowActionsOf = useCallback((r: ConversationRow) => latest.current.rowActions(r), []);
-  return { folders, openRowMenu, rowActionsOf, folderMenu, newFolder, nameOf, partsMenu, shownPins };
+  return { folders, openRowMenu, rowActionsOf, folderMenu, newFolder, nameOf, partsMenu, arrangeMenu, shownPins };
 }

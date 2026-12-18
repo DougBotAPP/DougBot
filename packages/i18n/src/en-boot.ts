@@ -567,6 +567,8 @@ export const enBoot = {
     pinned: "Pinned",
     moveLeft: "Move left",
     moveRight: "Move right",
+    moveUp: "Move up",
+    moveDown: "Move down",
     full: {
       agents: "You already pinned 5 agents. Unpin one to pin this one.",
       channels: "You already pinned 5 groups. Unpin one to pin this one.",
@@ -1012,6 +1014,13 @@ export const enBoot = {
     unread: "Unread",
     noUnread: "Nothing unread.",
     pinned: "Pinned",
+    /** How Todas stands (the "+" menu and a part's menu): grouped by category, kind or not at all, and the pinned with their names or as faces. */
+    arrange: {
+      title: "Arrange the list",
+      groupBy: "Group by",
+      group: { category: "Category", kind: "Type", none: "Don't group" },
+      pins: { rows: "With names", faces: "Faces only" },
+    },
     noMatch: "No conversation with that name.",
     pages: "Pages",
     memory: "Memory",

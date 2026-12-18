@@ -80,6 +80,8 @@ export const STORAGE_KEYS = {
   rightPaneWidth: "dougbot.rightPaneWidth",
   /** Prefix (`.<user id>.<org id>`): the sidebar categories that person closed in that workspace (JSON array of ids). */
   sidebarSections: "agentes.sidebar.sections",
+  /** Prefix (`.<user id>.<org id>`): how the lab's Todas stands, JSON `ListArrangement` (`lab-list.ts`). */
+  sidebarArrangement: "dougbot.sidebar.arrangement",
   /** Prefix (`.<user id>.<org id>`): "1" or "0", the person opened or closed a channel's members column there. */
   membersColumn: "agentes.members.column",
   /** Prefix (`.<user id>.<org id>`): "1" or "0", the person opened or closed the sidebar of a DM with an agent there. */
