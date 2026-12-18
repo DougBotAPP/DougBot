@@ -120,7 +120,7 @@ html:not([data-pointer]) .ra-dest:focus-visible {
 /* Stage well — subtle glass inset, never a colored left border on rounded corners */
 .ra-stage {
   border-radius: 14px;
-  background: color-mix(in srgb, var(--vd-pill, var(--surface-2)) 68%, transparent);
+  background: color-mix(in srgb, var(--vd-pill-tint, var(--surface-2)) 68%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 85%, transparent);
   padding: 12px 14px;
   min-width: 0;
@@ -205,8 +205,8 @@ html:not([data-pointer]) .ra-dest:focus-visible {
   max-width: min(520px, 92%);
   padding: 10px 13px;
   border-radius: 14px 14px 4px 14px;
-  background: color-mix(in srgb, var(--vd-green, var(--accent)) 14%, var(--surface-2, transparent));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vd-green, var(--accent)) 28%, transparent);
+  background: color-mix(in srgb, var(--vd-green-tint, var(--accent)) 14%, var(--surface-2, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vd-green-tint, var(--accent)) 28%, transparent);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -303,7 +303,7 @@ html:not([data-pointer]) .ra-dest:focus-visible {
   padding: 10px 12px;
   border: 0;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--vd-pill, var(--surface-2)) 70%, transparent);
+  background: color-mix(in srgb, var(--vd-pill-tint, var(--surface-2)) 70%, transparent);
   box-shadow: inset 0 0 0 1px var(--border);
   color: inherit;
   font: inherit;
@@ -315,8 +315,8 @@ html:not([data-pointer]) .ra-dest:focus-visible {
 }
 
 .ra-choice[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--vd-green, var(--accent)) 12%, var(--surface-2, transparent));
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--vd-green, var(--accent)) 65%, transparent);
+  background: color-mix(in srgb, var(--vd-green-tint, var(--accent)) 12%, var(--surface-2, transparent));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--vd-green-tint, var(--accent)) 65%, transparent);
 }
 
 html:not([data-pointer]) .ra-choice:focus-visible {
@@ -358,7 +358,7 @@ html:not([data-pointer]) .ra-choice:focus-visible {
   padding: 9px 11px;
   border: 0;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--vd-pill, var(--surface-2)) 70%, transparent);
+  background: color-mix(in srgb, var(--vd-pill-tint, var(--surface-2)) 70%, transparent);
   box-shadow: inset 0 0 0 1px var(--border);
   color: inherit;
   font: inherit;
@@ -367,7 +367,7 @@ html:not([data-pointer]) .ra-choice:focus-visible {
 }
 
 .ra-check-row[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vd-green, var(--accent)) 55%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vd-green-tint, var(--accent)) 55%, transparent);
 }
 
 html:not([data-pointer]) .ra-check-row:focus-visible {
@@ -439,7 +439,7 @@ html:not([data-pointer]) .ra-check-row:focus-visible {
   padding: 11px 12px;
   border: 0;
   border-radius: 13px;
-  background: color-mix(in srgb, var(--vd-pill, var(--surface-2)) 75%, transparent);
+  background: color-mix(in srgb, var(--vd-pill-tint, var(--surface-2)) 75%, transparent);
   box-shadow: inset 0 0 0 1px var(--border);
   color: inherit;
   font: inherit;
@@ -448,7 +448,7 @@ html:not([data-pointer]) .ra-check-row:focus-visible {
 }
 
 .ra-media-card[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--vd-green, var(--accent)) 60%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--vd-green-tint, var(--accent)) 60%, transparent);
 }
 
 html:not([data-pointer]) .ra-media-card:focus-visible {
@@ -549,8 +549,8 @@ html:not([data-pointer]) .ra-media-card:focus-visible {
   flex-wrap: wrap;
   padding: 9px 12px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--vd-green, var(--accent)) 10%, var(--surface-2, transparent));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vd-green, var(--accent)) 28%, transparent);
+  background: color-mix(in srgb, var(--vd-green-tint, var(--accent)) 10%, var(--surface-2, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vd-green-tint, var(--accent)) 28%, transparent);
   font-size: 13px;
 }
 

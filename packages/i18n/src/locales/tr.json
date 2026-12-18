@@ -1052,7 +1052,8 @@
     },
     "sectors": {
       "rest": "Diğer sohbetler",
-      "edit": "Bölümleri düzenle"
+      "edit": "Bölümleri düzenle",
+      "moveTo": "Departmana taşı"
     },
     "review": {
       "video": "Video",

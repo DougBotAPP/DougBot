@@ -1108,6 +1108,7 @@ export const enBoot = {
     sectors: {
       rest: "Other conversations",
       edit: "Edit sectors",
+      moveTo: "Move to sector",
     },
     review: {
       video: "Video",

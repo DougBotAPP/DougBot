@@ -2672,6 +2672,9 @@
   "lab.sectors.edit": {
     "value": "Edit sectors"
   },
+  "lab.sectors.moveTo": {
+    "value": "Move to sector"
+  },
   "lab.review.video": {
     "value": "Video"
   },

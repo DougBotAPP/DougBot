@@ -598,3 +598,26 @@ and "Outras conversas" (or Agentes, Pessoas and Grupos), each closing on its own
 in every part's long press and in Todas' chip held, kept on the phone (`STORED.listGrouping`); "Não agrupar" keeps
 the list as it was, the unread group on top. The phone has no strip of faces, so it has no choice of how the pinned
 look. `apps/mobile/test/features/lab-sectors.test.ts` holds it.
+
+### Moved by hand
+
+The same owner asked, the same day, to drag a conversation up or down into another group. On Todas in parts, with
+the pinned as rows, a row taken with the mouse or a pen (5 px of slop, never a finger, whose long press is the menu)
+follows the pointer over the others, and the part under it that would take it lights up, all of it, title and rows;
+an empty category, Fixadas and, for who moves agents, a sector with nobody here show while a row is held, so there is
+somewhere to put it. What letting go does:
+
+- **Fixadas** pins it where the accent line says (or moves it among the pinned); a full list says so, as the pin does.
+- **A category** files it there, taking it off the pinned; it is the person's own, the same on every device.
+- **A sector** moves the agent to that sector for the whole team, as Equipe › Setores does, with its toast and
+  Desfazer. Only who holds `manage_agents` may (the server's `moveAgentToGroup` checks it again); for anyone else a
+  sector takes back only its own agent, out of a category.
+- **Outras conversas** takes it out of its category and off the pinned, and an agent out of its sector, so for an
+  agent in one only who may move agents.
+- **Agentes, Pessoas or Grupos** ("Tipo") take back only their own pinned, off the pinned.
+
+Every move is in the row's menu too: Mover para categoria was already there, and **Mover para setor** joins it for who
+moves agents, on the web (right click, the menu key, "…") and in the phone's long press, which is how the phone moves
+a conversation between groups. The controller is `apps/web/src/components/lab/part-drag.ts`, framework-free like the
+strip's `side-drag.ts`, which keeps the rows while the strip of faces shows; the rules of what each part takes are
+`partTakes` in `LabSidebar`. `apps/web/test/part-drag.test.ts` and `apps/web/test/lab-sectors.test.tsx` hold it.

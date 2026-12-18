@@ -1052,7 +1052,8 @@
     },
     "sectors": {
       "rest": "Weitere Unterhaltungen",
-      "edit": "Bereiche bearbeiten"
+      "edit": "Bereiche bearbeiten",
+      "moveTo": "In Bereich verschieben"
     },
     "review": {
       "video": "Video",

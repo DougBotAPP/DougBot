@@ -1094,6 +1094,7 @@ export const ptBRBoot = {
     sectors: {
       rest: "Outras conversas",
       edit: "Editar setores",
+      moveTo: "Mover para setor",
     },
     review: {
       video: "Vídeo",
