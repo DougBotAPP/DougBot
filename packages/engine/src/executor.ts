@@ -705,6 +705,7 @@ import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
 import { withWikiLinks } from "./wiki-links";
 import { workStatusReply } from "./work-status";
 import { movedNote, queuedNote, workMayStart, workStartsNote } from "./work-tools";
+import { withheldConversation, workingsOpenInRun } from "./workings";
 import {
   dropWorkNotices,
   endWork,
@@ -2701,6 +2702,8 @@ async function executeRunInner(
   const every = listsEveryTool(ctx);
   let behind: ReturnType<typeof runAuthority> | undefined;
   const authority = () => (behind ??= runAuthority(db, run));
+  /** Whether this run may read the agent's private workings (docs/adr/doug-0201-agents-answer-the-whole-team.md §3). */
+  const workingsOpen = () => (agent ? workingsOpenInRun(db, run, agent) : Promise.resolve(true));
   // Independent reads together: the trigger, and the tools it may use. Memory's query is embedded meanwhile
   // (`warmMemoryQuery`): it reads only the trigger's words, never a tool, and the listing waits on the network too.
   const cliPure = agent?.cliSession === true && brainOf(agent.brain) !== "model";
@@ -3789,6 +3792,8 @@ async function executeRunInner(
     ].sort();
     const personalOwners = new Set(granted.flatMap((t) => (t.ownerUserId ? [`personal:${t.ownerUserId}`] : [])));
     if (listing?.personalOwnerId) personalOwners.add(`personal:${listing.personalOwnerId}`);
+    // Nor is a session that read the agent's private workings resumed for whom they were kept from, or the other way.
+    const withheld = (await workingsOpen()) ? [] : ["workings-withheld"];
     const triggerHidden =
       triggerMessage?.authorType === "person"
         ? hiddenInPageRef(triggerMessage.meta)
@@ -3818,11 +3823,19 @@ async function executeRunInner(
           // A session a person's own connection was offered in holds what it read: only their runs resume it
           // (ADR 0099 addendum). Absent otherwise, so no other session's key changes.
           ...personalOwners,
+          ...withheld,
         ]),
       ),
       // Stable key excluding volatile blocks (teamMemory, teamRows, options.skills) (docs/adr/doug-0093-stable-cli-session.md).
       standingKey: sha256(
-        JSON.stringify([...context.standingPrompt, repositories, browsers, grantedScopeKeysSorted, ...personalOwners]),
+        JSON.stringify([
+          ...context.standingPrompt,
+          repositories,
+          browsers,
+          grantedScopeKeysSorted,
+          ...personalOwners,
+          ...withheld,
+        ]),
       ),
       postedUpTo: context.messages.length,
       postedCount: 0,
@@ -7816,7 +7829,12 @@ async function executeRunInner(
               const piece = await pieceOf(db, run, conversation, triggerMessage?.meta ?? null);
               await bindSession(
                 db,
-                { orgId: run.orgId, agentId: agent.id, conversation: piece.id, brain: turnPlan.kind },
+                {
+                  orgId: run.orgId,
+                  agentId: agent.id,
+                  conversation: (await workingsOpen()) ? piece.id : withheldConversation(piece.id),
+                  brain: turnPlan.kind,
+                },
                 { sessionId: freshId, machineId: turnPlan.session.machineId, accountId: turnPlan.account?.id ?? null },
               );
             }
@@ -7979,6 +7997,7 @@ async function executeRunInner(
               : {}),
           }),
           {
+            ...((await workingsOpen()) ? {} : { withheldFrom: { personId } }),
             keepSkillsList: turnPlan.kind !== "claude_code" || isRightHand(agent),
             readAnswer:
               (transcript.answerCatalog === true || transcript.readAnswer === true) &&
@@ -7999,7 +8018,7 @@ async function executeRunInner(
         const cliWeight = sessionTurn.weight;
         if (cliWeight && computerTurns === 0) later(() => addRunStep(db, run, "context", { cliSystem: cliWeight }));
         if (!sessionTurn.bound && turnPlan.kind === "claude_code" && !isRightHand(agent)) {
-          const dbSkills = await jobSkills(db, run.orgId, agent.id);
+          const dbSkills = await jobSkills(db, run.orgId, agent.id, (await workingsOpen()) ? undefined : { personId });
           const dbSlugs = new Set(dbSkills.map((s) => s.slug.toLowerCase()));
           const explicitMentionSlugs = new Set(extractSkillMentions(prompt));
           // Built-in knowledge as skill folders, where the agent may load skills (doug-0162).

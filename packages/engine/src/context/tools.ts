@@ -62,6 +62,7 @@ import { incidentReader } from "../team-incident-reader";
 import type { ToolContext, ToolDefinition, ToolSource } from "../tools/types";
 import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
 import { wikiHitsForAgent } from "../wiki";
+import { isAgentsOwn, notAgentsOwnSql, workingsOpenFor, workingsOpenToCall } from "../workings";
 import { inWorkspaceWords } from "../workspace-mode";
 import { recordContextUse } from "./feedback";
 import {
@@ -244,10 +245,11 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         additionalProperties: false,
       },
       async execute(input, ctx) {
-        const [{ channels, own: ownScope, asker }, person, reader] = await Promise.all([
+        const [{ channels, own: ownScope, asker }, person, reader, workingsOpen] = await Promise.all([
           recallScope(ctx),
           personRequester(ctx),
           rightHandReader(ctx),
+          workingsOpenToCall(ctx),
         ]);
         const dm = await agentsDmReads(ctx.db, ctx.orgId, ctx.channelId, () => readerOfCall(ctx));
         // Only where no person reads the answer: a channel never gets what someone said in their DM.
@@ -266,7 +268,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
                 limit,
               })
           ).then(async (found) => wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), found)),
-          kinds
+          // What it did for its owner is as private as what it keeps for them.
+          kinds || !workingsOpen
             ? []
             : ownPastSteps(ctx.db, ctx.orgId, ctx.agentId, ctx.runId, ownScope ?? channels, str(input.query), dm),
         ]);
@@ -312,6 +315,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             item.status === "active" &&
             !item.supersededBy &&
             personMayRead(item, person, ctx.agentId) &&
+            (workingsOpen || !isAgentsOwn(item)) &&
             itemVisibleIn(item, reachable)
           );
         });
@@ -536,6 +540,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         if (
           !item?.channelIds.every((c) => allowed.includes(c)) ||
           !personMayRead(item, person, ctx.agentId) ||
+          (isAgentsOwn(item) && !(await workingsOpenToCall(ctx))) ||
           (dm && !(await dm.item(item)))
         ) {
           return { content: "Not found.", isError: true };
@@ -1680,6 +1685,7 @@ async function changeableItem(ctx: ToolContext, id: string, requester: string | 
     return "Not found.";
   }
   if (item.agentId && item.agentId !== ctx.agentId) return "That memory belongs to another agent.";
+  if (isAgentsOwn(item) && !(await workingsOpenToCall(ctx))) return "Not found.";
   // Isolated channel guard (docs/adr/doug-0097-channel-lead-and-context.md §4): never edit or forget memories from outside this channel.
   if (await isChannelIsolated(ctx.db, ctx.orgId, ctx.channelId)) {
     if (item.channelIds.length !== 1 || item.channelIds[0] !== ctx.channelId) {
@@ -1839,6 +1845,13 @@ export async function retrieveForRun(
   const dm = await agentsDmReads(db, input.orgId, input.channelId, () =>
     input.runId ? readerOfRun(db, input.orgId, input.runId) : Promise.resolve(people[0] ?? null),
   );
+  // Its own memory comes in only for whom its workings are open (docs/adr/doug-0201-agents-answer-the-whole-team.md §3).
+  const workingsOpen = await workingsOpenFor(db, {
+    orgId: input.orgId,
+    agentId: input.agentId,
+    runId: input.runId,
+    people,
+  });
   const query = input.rondaText?.trim() || input.text;
   const activity =
     input.activity && !dm
@@ -1861,6 +1874,7 @@ export async function retrieveForRun(
     isNull(contextItems.supersededBy),
     arrayContained(contextItems.channelIds, allowed),
     or(isNull(contextItems.agentId), eq(contextItems.agentId, input.agentId)),
+    workingsOpen ? undefined : notAgentsOwnSql(),
     // Rules people gave come in whole, by whom the run acts for (`rulesForRun`), never cut by this budget.
     sql`${contextItems.kind} <> 'rule'`,
     // What each client follows now is in every run's prompt already (`strategiesForPrompt`).

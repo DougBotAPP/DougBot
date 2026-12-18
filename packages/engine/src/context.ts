@@ -132,6 +132,7 @@ import { type UsableVaultSecrets, usableVaultSecretsOf } from "./vault";
 import { waitingOnPerson, waitingOnPersonBlock } from "./waiting";
 import { whatsappDirectionLine } from "./whatsapp/direction-line";
 import { whatsappGroupLine } from "./whatsapp/group-line";
+import { WORKINGS_WITHHELD, withoutWorkings, workingsOpenInRun } from "./workings";
 import { workBrief } from "./works";
 import { workspaceMode } from "./workspace-mode";
 
@@ -1180,6 +1181,10 @@ export async function buildRunContext(
   const requester = trigger.authorUserId;
   // Another agent's request made for a person: this agent's work with that person elsewhere counts too.
   const workedFor = requester ?? samePerson?.personId ?? null;
+  // What its owner kept private is the prompt's only for whom it is open (docs/adr/doug-0201-agents-answer-the-whole-team.md
+  // §3): `told` is the agent as this run may know it.
+  const workingsOpen = await workingsOpenInRun(db, run, agent);
+  const told = workingsOpen ? agent : withoutWorkings(agent);
   // A quote reply ("why did the clone hang?"): what the run behind the quoted message did counts as here.
   const quoted = (trigger.meta?.replyTo as { messageId?: unknown } | undefined)?.messageId;
   const quotedId = typeof quoted === "string" ? quoted : null;
@@ -1499,7 +1504,7 @@ export async function buildRunContext(
   const matchedDefault = options.defaultKnowledge
     ? withMatchingDefaultKnowledge(
         options.skills ?? [],
-        [trigger.body, ...history.slice(-6).map((m) => m.body), routine?.block, issueBrief, agentInstructions(agent)]
+        [trigger.body, ...history.slice(-6).map((m) => m.body), routine?.block, issueBrief, agentInstructions(told)]
           .filter(Boolean)
           .join("\n"),
         // The trade of the workspace and of the agent's role (doug-0167).
@@ -1582,7 +1587,7 @@ export async function buildRunContext(
           // right hand keeps what it was told): its own instructions follow the product's block, never replace it.
           [
             rightHand,
-            agent.instructions.trim() ? `# Your own instructions\n${demoteEmbeddedH1(agent.instructions.trim())}` : "",
+            told.instructions.trim() ? `# Your own instructions\n${demoteEmbeddedH1(told.instructions.trim())}` : "",
             houseMaterialHere ? HOUSE_SECRECY : INSTRUCTIONS_PRIVATE,
             houseAway,
             whatsappDirections,
@@ -1592,11 +1597,12 @@ export async function buildRunContext(
         : [
             `You are ${agent.name} (@${agent.handle})${agent.role ? `, ${agent.role}` : ""}, ${personal ? "one of this person's AI agents" : "an AI agent of this organization"}.`,
             // A Doug template's text is read here, never stored on the agent (docs/adr/doug-0063-protected-house-material.md).
-            agentInstructions(agent).trim()
-              ? `# Your instructions\n${demoteEmbeddedH1(agentInstructions(agent).trim())}`
+            agentInstructions(told).trim()
+              ? `# Your instructions\n${demoteEmbeddedH1(agentInstructions(told).trim())}`
               : "",
+            workingsOpen ? "" : WORKINGS_WITHHELD,
             // What it is for and when its work is done (docs/adr/doug-0162-agent-goal.md).
-            agentGoalBlock(agentGoalOf(agent.goal)),
+            agentGoalBlock(agentGoalOf(told.goal)),
             houseMaterialHere ? HOUSE_SECRECY : INSTRUCTIONS_PRIVATE,
             houseAway,
             whatsappDirections,

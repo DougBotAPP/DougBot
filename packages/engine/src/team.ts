@@ -17,6 +17,7 @@ import {
   seesAgentDetails,
   speakerFor,
   speakerOf,
+  workingsOpenTo,
 } from "./audience";
 import { inLine, mayCall } from "./autonomy-settings";
 import { agentBrowserStatus } from "./browser/status";
@@ -481,9 +482,13 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
           machine: machineOf.get(a.id) ?? null,
         };
       });
+      const open = new Set<string>();
+      for (const { a } of scored) if (await workingsOpenTo(db, ctx.orgId, a, person)) open.add(a.id);
       const content = scored
         .map(({ a }) => {
-          const about = a.instructions.trim().replace(/\s+/g, " ");
+          // Its instructions only where the agent's page shows them to whom this is for
+          // (docs/adr/doug-0201-agents-answer-the-whole-team.md §3).
+          const about = (open.has(a.id) ? a.instructions : "").trim().replace(/\s+/g, " ");
           const owner = owners.find((o) => o.id === a.ownerUserId)?.name;
           const stats = delegatorStats.get(a.id);
           const statBits = stats
