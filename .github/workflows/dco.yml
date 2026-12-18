@@ -3,7 +3,7 @@ name: DCO
 # DougBot: every commit of a pull request from a fork says its author has the right to send it, with a
 # "Signed-off-by: Name <email>" line (`git commit -s`), the Developer Certificate of Origin at
 # https://developercertificate.org (docs/adr/doug-0044-dougbot-official-repo.md, .github/CONTRIBUTING.md).
-# Codari's CLA bot (cla.yml) runs only in agentes.chat's own repository.
+# Codari's CLA bot is agentes.chat's own; its workflow is not in this repository (doug-0044, addendum 2026-12-18).
 #
 # Nothing of the pull request is checked out or run: the commits' messages come from the API. Branches of this
 # repository are the maintainers' and skip it.
