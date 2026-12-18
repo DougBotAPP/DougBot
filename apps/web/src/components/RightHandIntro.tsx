@@ -21,6 +21,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { useConnectAi } from "@/components/ConnectAi";
 import { useChannelActions } from "@/components/channel-actions";
+import { firstConversation } from "@/components/FirstRequest";
 import { FirstRunCard, useFirstRun } from "@/components/FirstRun";
 import { useOrg } from "@/components/org-context";
 import { AuthorStatus } from "@/components/Presence";
@@ -33,8 +34,8 @@ import { useToast } from "@/lib/toast";
 
 /**
  * The top of the right hand's DM (ADR 0137), drawn by the app and never stored, so it costs nothing and works before
- * any AI is connected: its greeting, then, for the workspace's owners, the first-run checklist (ADR 0155 §6), whose
- * rows hold the whole setup. Anyone else gets one card at a time (`introCards`): Connect AI while there is none, then
+ * any AI is connected. Owners can reopen setup here (ADR 0155 §6). Only a billing hold opens it by default.
+ * Anyone else gets one card at a time (`introCards`): Connect AI while there is none, then
  * how agents talk to them (ADR 0147); the owner gets that question once the checklist is complete and the team answered
  * them once, so it never stands beside the first task. With no card left, a line to build the team with it, at any
  * time; a personal workspace's words speak of one person's agents (ADR 0159). Someone it greeted when they joined
@@ -54,6 +55,8 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
   const held = usePlanHold() !== null;
   const setup = useComputerSetup(org.id);
   const checklist = useFirstRun(agent).state;
+  const [expanded, setExpanded] = useState(false);
+  const showingSetup = checklist !== "none" && (held || expanded);
   // A hold is known with the edition: until then no card, so Connect doesn't flash before the checklist.
   const noAi = aiStateOf(status.data, agent.id) === "no_ai";
   const aiKnown = Boolean(status.data) && !setup.isPending;
@@ -61,10 +64,11 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
   const messages = useMessages(org.id, channelId).data;
   // Its stored greeting of someone who joined asks what they look after: until they answer, nothing else here asks.
   const welcomed = welcomeOpen(messages, org.role === "owner");
+  const starting = firstConversation(agent, messages) && !held && !expanded;
   const cards = introCards({
     noAi: noAi && aiKnown,
     aiKnown,
-    askStyle: org.agentStyle === null,
+    askStyle: org.agentStyle === null && !(starting && checklist !== "none"),
     held,
     noAiCard: messages?.some((m) => noAiCardShown(m.meta)),
     checklist,
@@ -98,7 +102,7 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
           <p>
             <b>{t(modeKey(org, "rightHand.intro.greeting"), agentGrammar(agent.name))}</b>
           </p>
-          <p>{t(modeKey(org, introLeadKey(held, team.length > 0)))}</p>
+          {!starting && <p>{t(modeKey(org, introLeadKey(held, team.length > 0)))}</p>}
         </div>
       </MessageText>
       {wave && (
@@ -117,7 +121,7 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
           title={t(modeKey(org, "rightHand.intro.connect.title"))}
           hint={t(modeKey(org, "rightHand.intro.connect.hint"))}
           actions={
-            <Button size="sm" variant="primary" onClick={() => connect.open({ agentId: agent.id })}>
+            <Button size="sm" variant="primary" onClick={() => connect.open({ agentId: agent.id, overDraft: true })}>
               {t("rightHand.intro.connect.action")}
             </Button>
           }
@@ -125,25 +129,47 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
           {t("rightHand.intro.connect.text")}
         </RequestNote>
       )}
-      <FirstRunCard agent={agent} channelId={channelId} />
-      {(cards.includes("style") || styled) && <StyleCard agent={agent} picked={styled} onPicked={setStyled} />}
-      {offersTeamSetup({
-        noAi,
-        aiKnown,
-        createsAgents,
-        hasTeam: team.length > 0,
-        cards,
-        held,
-        checklist,
-        welcomed,
-      }) && (
-        <p className="rh-intro__again small muted">
-          {t(modeKey(org, "rightHand.intro.again.question"))}{" "}
-          <TextAction onClick={() => actions?.resend(t(modeKey(org, "rightHand.intro.again.message")))}>
-            {t(modeKey(org, "rightHand.intro.again.action"))}
-          </TextAction>
-        </p>
+      {checklist !== "none" && !held && (
+        <div className="ac-acts">
+          {noAi && aiKnown && connect && !expanded && !messages?.some((m) => noAiCardShown(m.meta)) && (
+            <Button
+              size="sm"
+              icon="plug"
+              onClick={() => connect.open({ agentId: agent.id, chat: true, overDraft: true })}
+            >
+              {t("agentSetup.example.connect")}
+            </Button>
+          )}
+          <Button
+            size="sm"
+            icon={expanded ? "chevronUp" : "chevronDown"}
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {t("agentSetup.example.setup")}
+          </Button>
+        </div>
       )}
+      {showingSetup && <FirstRunCard agent={agent} channelId={channelId} />}
+      {(cards.includes("style") || styled) && <StyleCard agent={agent} picked={styled} onPicked={setStyled} />}
+      {!starting &&
+        offersTeamSetup({
+          noAi,
+          aiKnown,
+          createsAgents,
+          hasTeam: team.length > 0,
+          cards,
+          held,
+          checklist,
+          welcomed,
+        }) && (
+          <p className="rh-intro__again small muted">
+            {t(modeKey(org, "rightHand.intro.again.question"))}{" "}
+            <TextAction onClick={() => actions?.resend(t(modeKey(org, "rightHand.intro.again.message")))}>
+              {t(modeKey(org, "rightHand.intro.again.action"))}
+            </TextAction>
+          </p>
+        )}
     </Message>
   );
 }

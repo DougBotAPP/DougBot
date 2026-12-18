@@ -211,9 +211,12 @@
     "local": "Een lokaal account gebruiken",
     "publish": "Voordat je inlogt met Google, wordt je DougBot online bereikbaar via Cloudflare, dat HTTPS verzorgt.",
     "googleFailed": "Registreren via Google op mydoug.app lukt niet. Probeer het opnieuw of gebruik een lokaal account.",
-    "title": "Stel je AI-team samen.",
-    "lead": "Je agents werken op deze {{device}}, gratis, zolang hij aan staat.",
-    "haveServerAsk": "Heb je al een server?"
+    "title": "Stel je AI-team samen",
+    "lead": "Je werkruimte en je agents draaien op deze {{device}}.",
+    "sleep": "DougBot draait op deze computer. Routines pauzeren in de slaapstand.",
+    "usage": "Anonieme gebruiksstatistieken versturen",
+    "go": "Starten op deze {{device}}",
+    "haveServer": "Ik heb al een server"
   },
   "place": {
     "title": "Waar staat je DougBot?",
@@ -234,12 +237,12 @@
     "title": "Installeren op een computer die altijd aan staat",
     "lead": "Dat doe je één keer. Daarna draait hij vanzelf door, ook met deze app dicht.",
     "step1": "Open op de computer die aan blijft de Terminal en plak dit",
-    "step2": "Aan het eind verschijnt een link. Open hem hier en klaar.",
+    "step2": "Open de applink. Open voor lokale toegang op een server de SSH-tunnel die het installatieprogramma aangeeft.",
     "noLink": "Geen link?",
     "someoneElse": "Installeert iemand anders hem?",
     "copy": "Instructies kopiëren",
     "copied": "Instructies gekopieerd",
-    "text": "Zo installeer je DougBot op een computer die altijd aan blijft (een Mac mini, een computer op kantoor of een server):\n\n1. Open op die computer de Terminal en plak dit:\n{{command}}\n\n2. Aan het eind verschijnt een link. Stuur hem naar mij: hij opent de workspace in de app."
+    "text": "Zo installeer je DougBot op een computer die altijd aan blijft (een Mac mini, een computer op kantoor of een server):\n\n1. Open op die computer de Terminal en plak dit:\n{{command}}\n\n2. Stuur me alleen het serveradres of de instructies voor de SSH-tunnel."
   },
   "connect": {
     "title": "Inloggen bij een workspace die al bestaat",

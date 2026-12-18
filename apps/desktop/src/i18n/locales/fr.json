@@ -214,9 +214,12 @@
     "local": "Utiliser un compte local",
     "publish": "Avant la connexion Google, votre DougBot sera accessible sur Internet via Cloudflare, qui gère le HTTPS.",
     "googleFailed": "Impossible de lancer l’inscription Google sur mydoug.app. Réessayez ou utilisez un compte local.",
-    "title": "Montez votre équipe d'IA.",
-    "lead": "Vos agents travaillent sur ce {{device}}, gratuitement, tant qu'il est allumé.",
-    "haveServerAsk": "Vous avez déjà un serveur ?"
+    "title": "Montez votre équipe d'IA",
+    "lead": "Votre espace et vos agents fonctionneront sur ce {{device}}.",
+    "sleep": "Cet ordinateur héberge DougBot. Les routines se mettent en pause quand il passe en veille.",
+    "usage": "Envoyer des statistiques d’utilisation anonymes",
+    "go": "Démarrer sur ce {{device}}",
+    "haveServer": "J’ai déjà un serveur"
   },
   "place": {
     "title": "Où est votre DougBot ?",
@@ -237,12 +240,12 @@
     "title": "Installer sur un ordinateur toujours allumé",
     "lead": "Ça se fait une fois. Ensuite il tourne tout seul, même avec cette app fermée.",
     "step1": "Sur l'ordinateur qui reste allumé, ouvrez le Terminal et collez ceci",
-    "step2": "À la fin, un lien s'affiche. Ouvrez-le ici, c'est tout.",
+    "step2": "Ouvrez le lien de l’application. Pour un accès local sur un serveur, ouvrez le tunnel SSH indiqué par le programme d’installation.",
     "noLink": "Pas de lien ?",
     "someoneElse": "Quelqu'un d'autre l'installe ?",
     "copy": "Copier les instructions",
     "copied": "Instructions copiées",
-    "text": "Pour installer DougBot sur un ordinateur qui reste allumé (un Mac mini, un ordinateur du bureau ou un serveur) :\n\n1. Sur cet ordinateur, ouvrez le Terminal et collez ceci :\n{{command}}\n\n2. À la fin, un lien s'affiche. Envoyez-le-moi : il ouvre le workspace dans l'app."
+    "text": "Pour installer DougBot sur un ordinateur qui reste allumé (un Mac mini, un ordinateur du bureau ou un serveur) :\n\n1. Sur cet ordinateur, ouvrez le Terminal et collez ceci :\n{{command}}\n\n2. Envoyez-moi uniquement l’adresse du serveur ou les instructions pour le tunnel SSH."
   },
   "connect": {
     "title": "Se connecter à un workspace qui existe déjà",

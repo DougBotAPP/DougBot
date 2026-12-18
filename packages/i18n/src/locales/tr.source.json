@@ -657,13 +657,13 @@
     "value": "Ask for another link"
   },
   "auth.owner.title": {
-    "value": "Set up this server"
+    "value": "Create the first account"
   },
   "auth.owner.lead": {
-    "value": "Create its owner account. You'll invite your team after."
+    "value": "This account will manage DougBot on this server."
   },
   "auth.owner.create": {
-    "value": "Create the owner account"
+    "value": "Create account"
   },
   "auth.owner.noLink": {
     "value": "Open this server's owner link"
@@ -18302,6 +18302,162 @@
   "invite.ask.deniedTextPersonal": {
     "value": "If you think it's a mistake, ask whoever sent you the link to invite you."
   },
+  "onboarding.setup.personalText": {
+    "value": "Organize your day with Doug."
+  },
+  "onboarding.setup.proText": {
+    "value": "For your company, agents and team."
+  },
+  "onboarding.setup.companyLead": {
+    "value": "Doug uses these details to suggest agents."
+  },
+  "onboarding.setup.chooseBusiness": {
+    "value": "Choose a business type"
+  },
+  "onboarding.setup.site": {
+    "value": "Website or Instagram (optional)"
+  },
+  "onboarding.setup.suggest": {
+    "value": "See suggested team"
+  },
+  "onboarding.setup.pickLead": {
+    "value": "Choose who works with Doug. You can add other agents later."
+  },
+  "onboarding.setup.doug": {
+    "value": "Organizes requests and follows up with the team."
+  },
+  "onboarding.setup.included": {
+    "value": "Included"
+  },
+  "onboarding.setup.alone": {
+    "value": "Just Doug"
+  },
+  "onboarding.setup.cannotCreate": {
+    "value": "Only people who can create agents can choose the team."
+  },
+  "onboarding.setup.individual": {
+    "value": "Choose individual agents"
+  },
+  "onboarding.setup.personalTeams": {
+    "value": "See ready-made personal teams"
+  },
+  "onboarding.setup.continue": {
+    "value": {
+      "one": "Continue with {{count}} agent",
+      "other": "Continue with {{count}} agents"
+    }
+  },
+  "onboarding.setup.crew": {
+    "value": {
+      "one": "Includes 1 more specialist",
+      "other": "Includes {{count}} more specialists"
+    }
+  },
+  "onboarding.setup.roles.rosa": {
+    "value": "Graphic design"
+  },
+  "onboarding.setup.roles.sony": {
+    "value": "Video"
+  },
+  "onboarding.setup.roles.mark": {
+    "value": "Ads"
+  },
+  "onboarding.setup.roles.chess": {
+    "value": "Marketing strategy"
+  },
+  "onboarding.setup.roles.kiara": {
+    "value": "Finance"
+  },
+  "onboarding.setup.roles.junin": {
+    "value": "Development"
+  },
+  "onboarding.setup.roles.social-media": {
+    "value": "Social media"
+  },
+  "onboarding.setup.examples.rosa": {
+    "value": "Designs a carousel for a product launch."
+  },
+  "onboarding.setup.examples.sony": {
+    "value": "Turns a recording into short clips."
+  },
+  "onboarding.setup.examples.mark": {
+    "value": "Compares sales from two ad campaigns."
+  },
+  "onboarding.setup.examples.chess": {
+    "value": "Plans a week of promotions."
+  },
+  "onboarding.setup.examples.kiara": {
+    "value": "Lists upcoming bills and drafts payment reminders."
+  },
+  "onboarding.setup.examples.junin": {
+    "value": "Builds a page for taking orders."
+  },
+  "onboarding.setup.examples.social-media": {
+    "value": "Writes captions and schedules approved posts."
+  },
+  "onboarding.setup.aiTitle": {
+    "value": "Connect an AI"
+  },
+  "onboarding.setup.aiLead": {
+    "value": "Choose a plan or API key for your team."
+  },
+  "onboarding.setup.planLead": {
+    "value": "Choose a plan for your team."
+  },
+  "onboarding.setup.withoutComputer": {
+    "value": "With an API key, you can chat without connecting a computer to your agents."
+  },
+  "onboarding.setup.needsComputer": {
+    "value": "Connect a computer to use an AI plan."
+  },
+  "onboarding.setup.askPair": {
+    "value": "Ask a workspace admin to connect a computer."
+  },
+  "onboarding.setup.myPlan": {
+    "value": "Use my plan"
+  },
+  "onboarding.setup.pair": {
+    "value": "Connect a computer to sign in to Claude or ChatGPT."
+  },
+  "onboarding.setup.usePlan": {
+    "value": "Use my {{name}} plan"
+  },
+  "onboarding.setup.apiCost": {
+    "value": "Your provider bills you for usage."
+  },
+  "onboarding.setup.more": {
+    "value": "Other plans and free options"
+  },
+  "onboarding.setup.online": {
+    "value": "Connected"
+  },
+  "onboarding.setup.offline": {
+    "value": "Offline"
+  },
+  "onboarding.setup.connected": {
+    "value": "Your AI is connected"
+  },
+  "onboarding.setup.aiReady": {
+    "value": "AI ready"
+  },
+  "onboarding.setup.waiting": {
+    "value": "Waiting for computer"
+  },
+  "onboarding.setup.open": {
+    "value": "Open chat"
+  },
+  "onboarding.setup.inviteTitle": {
+    "value": "Invite your team"
+  },
+  "onboarding.setup.inviteLead": {
+    "value": "This is optional. Anyone who joins will see the team you just put together."
+  },
+  "onboarding.setup.linkInfo": {
+    "value": "Anyone who opens the link can ask to join. You approve each request."
+  },
+  "onboarding.setup.skip": {
+    "value": "Skip for now"
+  },
   "onboarding.first.title": {
     "value": "Build your AI team."
   },
@@ -20746,6 +20902,174 @@
   },
   "appIcon.names.peekSky": {
     "value": "Wink"
+  },
+  "settingsFinder.groups.mine": {
+    "value": "My account"
+  },
+  "settingsFinder.groups.workspace": {
+    "value": "Company"
+  },
+  "settingsFinder.groups.ai": {
+    "value": "AI and computers"
+  },
+  "settingsFinder.groups.apps": {
+    "value": "Apps and skills"
+  },
+  "settingsFinder.groups.people": {
+    "value": "People and permissions"
+  },
+  "settingsFinder.hints.mine": {
+    "value": "Profile, notifications and who approves for me"
+  },
+  "settingsFinder.hints.workspace": {
+    "value": "Context, brand and team rules"
+  },
+  "settingsFinder.hints.ai": {
+    "value": "Plans, keys, usage and devices"
+  },
+  "settingsFinder.hints.apps": {
+    "value": "Connections, integrations and skills"
+  },
+  "settingsFinder.hints.people": {
+    "value": "Invitations, agents and access"
+  },
+  "settingsFinder.personal": {
+    "value": "My workspace"
+  },
+  "settingsFinder.personalSub": {
+    "value": "Context and agent rules"
+  },
+  "settingsFinder.all": {
+    "value": "All settings"
+  },
+  "settingsFinder.search": {
+    "value": "Search settings"
+  },
+  "settingsFinder.placeholder": {
+    "value": "Search for approvals, AI, VPS…"
+  },
+  "settingsFinder.empty": {
+    "value": "No settings found. Try another word."
+  },
+  "settingsFinder.approve": {
+    "value": "Approve"
+  },
+  "settingsFinder.company": {
+    "value": "Company details"
+  },
+  "settingsFinder.invite": {
+    "value": "Invite people"
+  },
+  "settingsFinder.agents": {
+    "value": "Agents"
+  },
+  "settingsFinder.computers": {
+    "value": "Computers and devices"
+  },
+  "settingsFinder.usage": {
+    "value": "AI usage and keys"
+  },
+  "settingsFinder.connect": {
+    "value": "Connect an AI"
+  },
+  "settingsFinder.connectSub": {
+    "value": "Use a plan or an API key"
+  },
+  "settingsFinder.models": {
+    "value": "Change an agent’s AI"
+  },
+  "settingsFinder.modelsSub": {
+    "value": "Model and account for each agent"
+  },
+  "settingsFinder.teamRule": {
+    "value": "When agents ask for approval"
+  },
+  "settingsFinder.teamScope": {
+    "value": "Team default"
+  },
+  "settingsFinder.onlyAgent": {
+    "value": "Only for {{name}}"
+  },
+  "settingsFinder.agentRule": {
+    "value": "When {{name}} asks for approval"
+  },
+  "settingsFinder.number": {
+    "value": "AI for this WhatsApp number"
+  },
+  "settingsFinder.numberScope": {
+    "value": "Only for WhatsApp {{number}}"
+  },
+  "settingsFinder.numberHelp": {
+    "value": "The agent keeps its AI in other conversations."
+  },
+  "settingsFinder.whatsappSub": {
+    "value": "Connect or manage numbers"
+  },
+  "settingsFinder.own": {
+    "value": "Own AI"
+  },
+  "settingsFinder.inherit": {
+    "value": "Uses the agent’s AI"
+  },
+  "settingsFinder.agentScope": {
+    "value": "Changes the AI for {{name}} in every conversation using the agent’s default."
+  },
+  "settingsFinder.retryScope": {
+    "value": "Only for this retry"
+  },
+  "settingsFinder.routineScope": {
+    "value": "Only for this routine"
+  },
+  "settingsFinder.profileTerms": {
+    "value": "profile name photo password language email appearance theme text size"
+  },
+  "settingsFinder.companyTerms": {
+    "value": "context company name time zone logo"
+  },
+  "settingsFinder.coverTerms": {
+    "value": "approve approvals delegate delegation away vacation authorization"
+  },
+  "settingsFinder.membersTerms": {
+    "value": "members invite people team"
+  },
+  "settingsFinder.inviteTerms": {
+    "value": "invitations add people join"
+  },
+  "settingsFinder.usageTerms": {
+    "value": "spending spend cost balance limit price plan budget API models tokens"
+  },
+  "settingsFinder.computerTerms": {
+    "value": "mac windows pc server vps device connect pair"
+  },
+  "settingsFinder.skillTerms": {
+    "value": "skills library install"
+  },
+  "settingsFinder.appsTerms": {
+    "value": "gmail email google connect integration calendar"
+  },
+  "settingsFinder.alertTerms": {
+    "value": "notifications messages alerts sound"
+  },
+  "settingsFinder.roleTerms": {
+    "value": "permissions access"
+  },
+  "settingsFinder.vaultTerms": {
+    "value": "password login keys vault"
+  },
+  "settingsFinder.approveTerms": {
+    "value": "approve approvals authorization ask permission"
+  },
+  "settingsFinder.themeTerms": {
+    "value": "light dark colors appearance"
+  },
+  "settingsFinder.aiTerms": {
+    "value": "ai model change switch chatgpt claude codex gemini api plan"
+  },
+  "settingsFinder.agentTerms": {
+    "value": "bot robot add agents team"
+  },
+  "settingsFinder.instinctTerms": {
+    "value": "disable turn off instinct"
   },
   "approvalCover.title": {
     "value": "Who approves for me"
@@ -29515,6 +29839,96 @@
   },
   "proposals.evidence.app": {
     "value": "Sent through an AI app"
+  },
+  "agentSetup.example.title": {
+    "value": "Example request"
+  },
+  "agentSetup.example.use": {
+    "value": "Add to draft"
+  },
+  "agentSetup.example.setup": {
+    "value": "Set up workspace"
+  },
+  "agentSetup.example.connect": {
+    "value": "Connect AI"
+  },
+  "agentSetup.example.weekly": {
+    "value": "Weekly summary"
+  },
+  "agentSetup.example.summary": {
+    "value": "Open tasks summary"
+  },
+  "agentSetup.example.explain": {
+    "value": "Every Monday, get a summary of your open tasks here, with the closest deadlines first."
+  },
+  "agentSetup.example.time": {
+    "value": "Monday time ({{zone}})"
+  },
+  "agentSetup.example.confirm": {
+    "value": "Schedule summary"
+  },
+  "agentSetup.example.prompt": {
+    "value": "Summarize my open tasks, starting with the closest deadlines. If nothing is pending, say so. Only read the tasks, without changing anything."
+  },
+  "agentSetup.example.doug": {
+    "value": "List the tasks in these notes by person and deadline. Ana reviews the proposal by Thursday. Bruno confirms the budget on Friday."
+  },
+  "agentSetup.example.rosa": {
+    "value": "Plan a three-slide carousel for the coffee of the week, with one line per slide."
+  },
+  "agentSetup.example.sony": {
+    "value": "Plan a 15-second behind-the-scenes café video and give each shot a duration."
+  },
+  "agentSetup.example.mark": {
+    "value": "Two ads cost $90 each. A brought in 18 sales and B brought in 12. Compare the cost per sale."
+  },
+  "agentSetup.example.chess": {
+    "value": "Plan three posts to launch a new coffee this week, with an idea for each day."
+  },
+  "agentSetup.example.kiara": {
+    "value": "List this week’s bills by due date and total the costs. Supplies of $430 are due Thursday and packaging of $120 on Friday."
+  },
+  "agentSetup.example.junin": {
+    "value": "Plan a page for café pickup orders. List the fields and validation rules."
+  },
+  "agentSetup.example.joao": {
+    "value": "Suggest a search title and description for a specialty coffee shop in Portland."
+  },
+  "agentSetup.example.nina": {
+    "value": "Suggest three consumer trends for a café to research and how to validate each one."
+  },
+  "agentSetup.example.analista-resultado": {
+    "value": "Visits grew from 200 to 300 and sales from 20 to 24. Compare conversion rates."
+  },
+  "agentSetup.example.copywriter": {
+    "value": "Write three short headlines for an ad for Saturday’s coffee tasting."
+  },
+  "agentSetup.example.diretor-criativo": {
+    "value": "Suggest two visual concepts for a summer iced coffee campaign."
+  },
+  "agentSetup.example.estrategista-midia": {
+    "value": "Plan a test of two campaigns with a total weekly budget of $300."
+  },
+  "agentSetup.example.financeiro-trafego": {
+    "value": "We’ve spent $300 of a $900 budget. Calculate the daily limit for the remaining 10 days."
+  },
+  "agentSetup.example.humanizador": {
+    "value": "Make this sound more natural. “We hereby inform you that your order is available for collection.”"
+  },
+  "agentSetup.example.operador": {
+    "value": "List the checks to make before launching a neighborhood coffee delivery ad."
+  },
+  "agentSetup.example.pesquisador-growth": {
+    "value": "Suggest three hypotheses to test why customers leave their carts before payment."
+  },
+  "agentSetup.example.revisor-politica": {
+    "value": "Review the claim “the world’s best coffee” and suggest a verifiable alternative."
+  },
+  "agentSetup.example.social-media": {
+    "value": "Plan three stories to promote Saturday’s coffee tasting."
+  },
+  "agentSetup.example.other": {
+    "value": "Based on your role, suggest three things to do before a client meeting tomorrow."
   },
   "agentSetup.greeting": {
     "value": "Hi, {{person}}. I'm {{name}}."

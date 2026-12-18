@@ -29,7 +29,7 @@ const chosen = () => document.querySelector(`${STRIP} [role="tab"][aria-selected
 
 describe("the list", () => {
   test("a team's: Geral, Pessoas e agentes, Governança, Apps conectados, IA e plano, Sua conta, then Desenvolvedor", async () => {
-    await go("settings", seedState({ authConfig: { cloud: false } }));
+    await go("settings/start", seedState({ authConfig: { cloud: false } }));
     expect(rows()).toEqual([
       "Geral",
       "Pessoas e agentes",

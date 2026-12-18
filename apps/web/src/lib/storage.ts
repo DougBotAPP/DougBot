@@ -72,6 +72,7 @@ export const STORAGE_KEYS = {
   /** The Drive's view: "grid" (default) or "list". */
   driveView: "agentes.drive.view",
   routinesView: "agentes.routines.view",
+  weeklySummary: "dougbot.routines.weeklySummary",
   /** "1" when the person shrank the sidebar to its icon rail (desktop). */
   sidebarCollapsed: "agentes.sidebar.collapsed",
   /** Prefix (`.lab` or `.classic`): the sidebar's width in px the person dragged it to (desktop widths). */

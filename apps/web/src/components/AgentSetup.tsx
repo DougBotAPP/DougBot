@@ -270,7 +270,7 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
     });
 
   const act = (step: AgentSetupStep) => {
-    if (step === "ai") connect?.open({ agentId: agent.id, chat: true });
+    if (step === "ai") connect?.open({ agentId: agent.id, chat: true, overDraft: place === "dm" });
     else setOpen(step);
   };
   const confirmed = () => setOpen(null);

@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { type ChipAddress, ChipNote, ChipRole, chipsFrom, EmailChips } from "@/components/invite/EmailChips";
 import { InviteLinkPanel } from "@/components/invite/InviteLinkPanel";
 import { useToast } from "@/lib/toast";
+import { BackButton } from "./FirstRun";
 import "@/components/invite/invite.css";
 
 /*
@@ -29,6 +30,7 @@ export function PeopleStep({
   leaving,
   onSent,
   onLater,
+  onBack,
 }: {
   orgId: string;
   /** The workspace's name, in the chips' "already in" note. */
@@ -43,6 +45,7 @@ export function PeopleStep({
   onSent: () => void;
   /** No invitations now: the page finishes the onboarding. */
   onLater: () => void;
+  onBack: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
@@ -113,25 +116,25 @@ export function PeopleStep({
     );
   };
 
+  const workspace = (
+    <strong className="frun__workspace">
+      <Icon name="members" />
+      {org}
+    </strong>
+  );
   if (byLink)
     return (
       <>
-        <div className="onb__answer">
+        <div className="frun__box">
+          {workspace}
           <InviteLinkPanel />
-          <ol className="invite-how">
-            {(["how1", "how2", "how3"] as const).map((k, i) => (
-              <li key={k}>
-                <span className="invite-how__n" aria-hidden="true">
-                  {i + 1}
-                </span>
-                {t(`members.dialog.linkStep.${k}`)}
-              </li>
-            ))}
-          </ol>
+          <p className="frun__note">{t("onboarding.setup.linkInfo")}</p>
         </div>
-        <div className="onb__actions">
-          <Button variant="primary" block kbd={["↵"]} data-enter="" loading={leaving} onClick={onLater}>
-            {t("onboarding.flow.ai.enter")}
+        <div className="frun__footer">
+          <BackButton disabled={leaving} onBack={onBack} />
+          <Button variant="primary" data-enter="" loading={leaving} onClick={onLater}>
+            {t("onboarding.setup.open")}
+            <Icon name="arrowRight" size={16} />
           </Button>
         </div>
       </>
@@ -141,7 +144,8 @@ export function PeopleStep({
   return (
     <>
       <Locked when={busy}>
-        <div className="onb__answer">
+        <div className="frun__box">
+          {workspace}
           <label className="ac-visually-hidden" htmlFor="onb-people-emails">
             {t("members.dialog.emails")}
           </label>
@@ -200,23 +204,22 @@ export function PeopleStep({
           )}
         </div>
       </Locked>
-      <div className="onb__actions">
-        <Button
-          variant="primary"
-          block
-          kbd={["↵"]}
-          data-enter=""
-          disabled={ready.length === 0 || leaving}
-          loading={invite.isPending}
-          onClick={() => void send()}
-        >
-          {ready.length > 0 ? t("members.dialog.send", { count: ready.length }) : t("onboarding.flow.people.send")}
+      <div className="frun__footer">
+        <BackButton disabled={busy} onBack={onBack} />
+        <Button variant={ready.length ? "link" : "primary"} disabled={busy} onClick={onLater}>
+          {t("onboarding.setup.skip")}
         </Button>
-        <p className="onb__skip">
-          <button type="button" className="ac-link" disabled={busy} onClick={onLater}>
-            {t("onboarding.flow.people.later")}
-          </button>
-        </p>
+        {ready.length > 0 && (
+          <Button
+            variant="primary"
+            data-enter=""
+            disabled={ready.length === 0 || leaving}
+            loading={invite.isPending}
+            onClick={() => void send()}
+          >
+            {t("members.dialog.send", { count: ready.length })}
+          </Button>
+        )}
       </div>
     </>
   );

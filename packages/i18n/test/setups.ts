@@ -99,6 +99,11 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "noAi.kept.plan",
   ],
   selfhost: [
+    // The onboarding only offers pairing when a self-hosted agent lacks a computer.
+    "onboarding.setup.withoutComputer",
+    "onboarding.setup.needsComputer",
+    "onboarding.setup.askPair",
+    "onboarding.setup.pair",
     // Only a server that runs the team from its own image and can't open it shows this (doug-0136).
     "dougTeam.unavailable.",
     // The same server's agents and their owner, while the house's texts are away (`houseTexts`, doug-0136).

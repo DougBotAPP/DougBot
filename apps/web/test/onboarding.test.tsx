@@ -7,12 +7,13 @@ import type { DougTeamTemplate, DougTemplateMember, TeamTemplate } from "@dougbo
 import { ApiError } from "@dougbot/client";
 import type { OnboardingStepId } from "@dougbot/client/lib/onboarding";
 import { browserTimezone } from "@dougbot/client/lib/routines";
-import { act, cleanup, fireEvent } from "@testing-library/react";
+import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { connectRequest } from "@/pages/onboarding/AiStep";
 import {
   createFakeApi,
   type FakeState,
+  fakeAgentBrain,
   fakeMachinesOf,
   GENERAL_ID,
   LODI_ID,
@@ -25,7 +26,7 @@ import { renderApp, screen, settle } from "./render";
 
 /*
  * The first run (docs/adr/doug-0042-onboarding-curto.md, addendum 2026-11-26): DougBot's desktop first run on the web.
- * Pessoal or Profissional, the company (Profissional), a ready-made team or Pular, the plan where the workspace waits
+ * Pessoal or Profissional, the company (Profissional), the agent selection, the plan where the workspace waits
  * for one, the AI, the people (Profissional), then the conversation with the Doug. Each screen read from the
  * workspace's data and its furthest stored step.
  */
@@ -39,8 +40,8 @@ const TYPE = "Monte sua equipe de IA.";
 const COMPANY = "Sua empresa.";
 const TEMPLATES = "Escolha um time pronto.";
 const PICK = "Monte seu time.";
-const AI = "Conecte seu plano.";
-const PEOPLE = "Quem trabalha com você?";
+const AI = "Conecte uma IA";
+const PEOPLE = "Convide sua equipe";
 
 const button = (name: string | RegExp) => screen().getByRole("button", { name });
 const heading = () => document.querySelector(".frun__title")?.textContent;
@@ -193,7 +194,7 @@ describe("Pessoal or Profissional", () => {
     snapshot();
   });
 
-  test("Pessoal: one call makes it, no company; Pular and Conectar depois open the conversation with the Doug", async () => {
+  test("Pessoal: one call makes it, no company; Doug alone and Conectar depois open the conversation with the Doug", async () => {
     const state = newcomer();
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(10);
@@ -201,10 +202,15 @@ describe("Pessoal or Profissional", () => {
     expect(calls(state, "orgs.create").map((c) => c.args[0])).toEqual([
       { name: "Pessoal", mode: "personal", ...zones() },
     ]);
+    expect(heading()).toBe(PICK);
+    expect(document.querySelectorAll(".frun__pick[aria-pressed=true]")).toHaveLength(0);
+    expect(screen().getByText("Incluído")).toBeTruthy();
+    await click(button("Ver times pessoais prontos"));
     expect(heading()).toBe(TEMPLATES);
+    await click(button("Escolher agente por agente"));
     expect(document.querySelector(".frun__dots")?.getAttribute("aria-label")).toBe("Passo 2 de 3");
     snapshot();
-    await click(button("Pular"), 20);
+    await click(button("Continuar com 1 agente"), 20);
     expect(calls(state, "orgs.saveOnboarding").map((c) => c.args[1])).toEqual([{ step: "agents" }]);
     expect(heading()).toBe(AI);
     snapshot();
@@ -236,39 +242,47 @@ describe("Pessoal or Profissional", () => {
     expect(document.querySelector("a[href='https://aurora-design.mydoug.app']")).not.toBeNull();
     await click(button(/Profissional/), 8);
     expect(calls(state, "orgs.create")).toHaveLength(0);
-    await click(button("Loja online"));
-    await click(button("Avançar"), 20);
+    const business = screen().getByRole("combobox", { name: "O que a empresa faz" });
+    await click(business);
+    await click(screen().getByRole("option", { name: "Loja online" }), 4);
+    await click(button("Ver time sugerido"), 20);
     expect(heading()).toBe(PICK);
   });
 
-  test("Profissional: the company makes it with its context; a ready-made team in one tap; then the AI and the people", async () => {
+  test("Profissional: the company makes it with its context; individual agent picks; then the AI and the people", async () => {
     const state = newcomer();
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(10);
     await click(button(/Profissional/), 8);
     expect(heading()).toBe(COMPANY);
-    // A name and what it does, before Avançar.
-    expect(button("Avançar").hasAttribute("disabled")).toBe(true);
+    // The suggestion requires a name and a business type.
+    expect(button("Ver time sugerido").hasAttribute("disabled")).toBe(true);
     await type("Nome da empresa", "Ateliê Couto");
-    await click(button("Loja online"), 4);
-    await type("Site ou Instagram", "@ateliecouto");
+    const business = screen().getByRole("combobox", { name: "O que a empresa faz" });
+    business.focus();
+    await act(async () => fireEvent.keyDown(business, { key: "Enter" }));
+    await click(screen().getByRole("option", { name: "Loja online" }), 4);
+    await type("Site ou Instagram (opcional)", "@ateliecouto");
     snapshot();
-    await click(button("Avançar"), 20);
+    await click(button("Ver time sugerido"), 20);
     expect(calls(state, "orgs.create").map((c) => c.args[0])).toEqual([{ name: "Ateliê Couto", ...zones() }]);
     expect(state.context).toContain("Site ou Instagram: @ateliecouto");
     // The Doug team agent by agent (doug-0051 addendum 2026-12-06): the business's checked and first, the rest after.
     expect(heading()).toBe(PICK);
     const cards = [...document.querySelectorAll(".frun__pick")];
-    expect(cards.map((c) => c.querySelector("b")?.textContent)).toEqual(["ROSA", "MARK", "SONY"]);
+    expect(cards.map((c) => c.querySelector("b")?.textContent)).toEqual(["Rosa", "Mark", "Sony"]);
     expect(cards.map((c) => c.getAttribute("aria-pressed"))).toEqual(["true", "true", "false"]);
+    expect(cards[0]?.textContent).toContain("Monta um carrossel para lançar um produto.");
+    expect(cards[1]?.textContent).toContain("Compara as vendas de duas campanhas.");
+    expect(cards[2]?.textContent).toContain("Transforma uma gravação em cortes curtos.");
     // MARK's people are no cards: they come with his, and the button counts them.
-    expect(cards[1]?.textContent).toContain("Vem com 1 especialista do time dele");
-    expect(button("Criar com 3 agentes")).toBeTruthy();
+    expect(cards[1]?.textContent).toContain("Inclui mais 1 especialista");
+    expect(button("Continuar com 4 agentes")).toBeTruthy();
     snapshot();
     // Sony checked too, Mark left for the Marketplace.
     await click(cards[2] as Element, 2);
     await click(cards[1] as Element, 2);
-    await click(button("Criar com 2 agentes"), 30);
+    await click(button("Continuar com 3 agentes"), 30);
     expect(calls(state, "agents.applyTeamTemplate").map((c) => c.args.slice(1))).toEqual([
       ["doug", "pt-BR", ["doug", "rosa", "sony"], "add"],
     ]);
@@ -278,7 +292,7 @@ describe("Pessoal or Profissional", () => {
     expect(heading()).toBe(PEOPLE);
     snapshot();
     // Invitations are optional: Pular finishes it.
-    await click(button("Pular"), 30);
+    await click(button("Pular por agora"), 30);
     expect(calls(state, "orgs.saveOnboarding").at(-1)?.args[1]).toEqual({ finished: true });
     expect(landed(router)).toMatch(new RegExp(`/dm/agent/${LODI_ID}$`));
   });
@@ -345,7 +359,7 @@ describe("Pessoal or Profissional", () => {
     expect(screen().getByRole("dialog").querySelector("ul")).toBeNull();
     await click(button("Fechar"));
     await click(button("Marcar todos"));
-    await click(button("Criar com 3 agentes"), 30);
+    await click(button("Continuar com 4 agentes"), 30);
     expect(calls(state, "agents.applyTeamTemplate")[0]?.args[3]).toEqual(["doug", "rosa", "mark", "copywriter"]);
   });
 
@@ -360,7 +374,7 @@ describe("Pessoal or Profissional", () => {
     expect(away).toBe(document.querySelector(".frun__grid")?.firstElementChild ?? null);
     expect(away?.textContent).toContain("O Time Doug ainda não chegou");
     expect(away?.textContent).toContain("Este servidor não alcançou o dougbot.app. Ele continua tentando.");
-    expect(button("Pular")).toBeTruthy();
+    expect(button("Só o Doug")).toBeTruthy();
     snapshot();
     // The relay is back: the team takes the notice's place.
     state.dougTemplate = DOUG;
@@ -414,7 +428,7 @@ describe("Pessoal or Profissional", () => {
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(10);
     await click(button(/Pessoal/), 20);
-    await click(button("Pular"), 40);
+    await click(button("Continuar com 1 agente"), 40);
     expect(landed(router)).toMatch(/\/dm\/agent\//);
   });
 });
@@ -446,7 +460,7 @@ describe("a workspace being set up resumes from its data", () => {
         : [];
     await renderApp("/onboarding", { api });
     await settle(14);
-    expect(heading()).toBe(TEMPLATES);
+    expect(heading()).toBe(PICK);
     expect(button(/Mac da Ana.*Estúdio/)).toBeTruthy();
     expect(screen().queryByRole("button", { name: /Notebook da Ana/ })).toBeNull();
     snapshot();
@@ -462,7 +476,7 @@ describe("a workspace being set up resumes from its data", () => {
     expect(dialog.textContent).not.toContain("terminal");
     snapshot();
     await click(button("Cancelar"));
-    await click(button(/Pular/), 24);
+    await click(button("Continuar com 1 agente"), 24);
     expect(heading()).toBe(AI);
     expect(button(/Mac da Ana/)).toBeTruthy();
     expect(calls(state, "machines.link")).toHaveLength(0);
@@ -508,6 +522,124 @@ describe("a workspace being set up resumes from its data", () => {
       expect({ opts, at: heading() }).toEqual({ opts, at });
       cleanup();
     }
+  });
+
+  test("personal picks use the available agents, with the right hand and no company or invitations", async () => {
+    const state = settingUp({ personal: true });
+    await renderApp("/onboarding", { api: createFakeApi(state) });
+    await settle(14);
+    await click(button(/^Rosa/));
+    await click(button("Continuar com 2 agentes"), 30);
+    expect(calls(state, "agents.applyTeamTemplate")[0]?.args.slice(1)).toEqual([
+      "doug",
+      "pt-BR",
+      ["doug", "rosa"],
+      "add",
+    ]);
+    expect(heading()).toBe(AI);
+    expect(screen().getByText("MacBook")).toBeTruthy();
+    await click(button(/Outros planos/));
+    expect(screen().getAllByRole("button", { name: /OpenCode/ }).length).toBeGreaterThan(0);
+  });
+
+  test("without a paired computer a key works directly and the plan opens the pairing dialog in place", async () => {
+    const state = settingUp({ context: "Loja online.", step: "agents" });
+    const api = createFakeApi(state);
+    api.agents.brain = async (_, id) => fakeAgentBrain(id, { computer: null, machines: [] });
+    const { router } = await renderApp("/onboarding", { api });
+    await settle(16);
+    expect(screen().queryByRole("button", { name: /^Claude/ })).toBeNull();
+    expect(button(/^Chave de API/)).toBeTruthy();
+    snapshot();
+    await click(button(/^Usar meu plano/), 24);
+    expect(screen().getByRole("dialog", { name: "Conectar um dispositivo" })).toBeTruthy();
+    expect(landed(router)).toBe("/onboarding");
+    expect(calls(state, "orgs.saveOnboarding")).toHaveLength(0);
+  });
+
+  test("missing permissions hide pairing, API keys and invitations, while leaving a way into the workspace", async () => {
+    const state = settingUp({ context: "Loja online.", step: "agents" });
+    const api = createFakeApi(state);
+    const me = api.account.me;
+    api.account.me = async () => {
+      const current = await me();
+      if (!current) return null;
+      return { ...current, organizations: current.organizations.map((o) => ({ ...o, permissions: ["read"] })) };
+    };
+    api.agents.brain = async (_, id) => fakeAgentBrain(id, { computer: null, machines: [] });
+    await renderApp("/onboarding", { api });
+    await settle(14);
+    expect(screen().queryByRole("button", { name: /^Chave de API/ })).toBeNull();
+    expect(screen().queryByRole("button", { name: /^Usar meu plano/ })).toBeNull();
+    expect(screen().getByText(/Peça a quem administra o espaço/)).toBeTruthy();
+    await click(button("Conectar depois"), 16);
+    expect(button("Abrir conversa")).toBeTruthy();
+    expect(document.querySelector("#onb-people-emails, .invite-link")).toBeNull();
+  });
+
+  test("the server can send an extra agent with its own example and a long name", async () => {
+    const state = settingUp({ context: "Loja online" });
+    const extra = member("support", "ConsultoriaInternacionalParaDistribuidores".repeat(2), "Operações e atendimento");
+    state.dougTemplate = { ...DOUG, members: [...DOUG.members, extra] };
+    await renderApp("/onboarding", { api: createFakeApi(state) });
+    await settle(14);
+    expect(screen().getByText(extra.line)).toBeTruthy();
+    expect(button(/^Consultoria/).getAttribute("aria-pressed")).toBe("false");
+    snapshot();
+  });
+
+  test("a key connected here confirms the server status before opening the personal conversation", async () => {
+    const state = settingUp({ personal: true, step: "agents" });
+    const api = createFakeApi(state);
+    api.agents.brain = async (_, id) => fakeAgentBrain(id, { computer: null, machines: [] });
+    const add = api.agents.addCredential;
+    api.agents.addCredential = async (orgId, input) => {
+      const result = await add(orgId, input);
+      Object.defineProperty(state, "aiStatus", {
+        value: { any: true, agents: [{ agentId: LODI_ID, state: "ready" }] },
+      });
+      return result;
+    };
+    const { router } = await renderApp("/onboarding", { api });
+    await settle(14);
+    await click(button(/^Chave de API/), 20);
+    const dialog = within(screen().getByRole("dialog"));
+    await act(async () =>
+      fireEvent.change(dialog.getByLabelText("Cole aqui"), { target: { value: "sk-ant-api03-abcdefghijklmnop" } }),
+    );
+    await click(dialog.getByRole("button", { name: "Salvar chave" }), 30);
+    expect(heading()).toBe("Sua IA está conectada");
+    await act(async () => fireEvent.keyDown(document, { key: "Escape" }));
+    await settle(8);
+    expect(screen().getByText("IA pronta")).toBeTruthy();
+    expect(calls(state, "orgs.saveOnboarding")).toHaveLength(0);
+    snapshot();
+    await click(button("Abrir conversa"), 24);
+    expect(landed(router)).toMatch(/\/dm\/agent\//);
+  });
+
+  test("going back from invitations or AI never makes a second workspace or rewinds a saved step", async () => {
+    const state = settingUp({ context: "Loja online.", step: "ai" });
+    state.authConfig = { passwordReset: false };
+    await renderApp("/onboarding", { api: createFakeApi(state) });
+    await settle(14);
+    expect(heading()).toBe(PEOPLE);
+    expect(screen().getByText("Ateliê Couto")).toBeTruthy();
+    snapshot();
+    await click(button("Voltar"));
+    expect(heading()).toBe(AI);
+    await click(button("Voltar"));
+    expect(heading()).toBe(PICK);
+    await click(button("Voltar"));
+    expect(heading()).toBe(COMPANY);
+    await type("Nome da empresa", "Ateliê Novo");
+    await click(button("Ver time sugerido"), 20);
+    expect(heading()).toBe(PICK);
+    await click(button("Só o Doug"));
+    expect(heading()).toBe(PEOPLE);
+    expect(calls(state, "orgs.create")).toHaveLength(0);
+    expect(calls(state, "orgs.saveOnboarding")).toHaveLength(0);
+    expect(calls(state, "agents.applyTeamTemplate")).toHaveLength(0);
   });
 
   test("waiting for its first plan (DougBot Cloud): the plan before the AI, kept as shown", async () => {

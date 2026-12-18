@@ -870,7 +870,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const dougbot = { value: "dougbot", label: reach.reachDougbot } as const;
   const tailnet = { value: "tailscale", label: reach.reachTailscale } as const;
   const ownDomain = { value: "domain", label: reach.reachDomain } as const;
-  const local = { value: "local", label: reach.reachLocal } as const;
+  const local = { value: "local", label: reach.reachLocalMenu } as const;
   const proxy =
     current === "proxy"
       ? [{ value: "proxy" as const, label: reach.reachProxy(String(envValue(content, "PUBLIC_URL"))) }]

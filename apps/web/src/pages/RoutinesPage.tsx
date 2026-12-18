@@ -2678,6 +2678,7 @@ function RoutineStripAi({ routine: r, onSaved }: { routine: Routine; onSaved: ()
   const owner = itsAgent.ownerUserId ? actors.dir.memberById.get(itsAgent.ownerUserId) : undefined;
   const target: BrainTarget | undefined = brain.data
     ? {
+        scope: t("settingsFinder.routineScope"),
         view: brain.data,
         apiModel: brain.data.apiModel,
         thinks: agentThinks(
@@ -3904,6 +3905,7 @@ function DialogRoutineAiPicker({
       ? { kind: "model" as const, model: null }
       : { kind: effectiveKind, model: effectivePlanModel };
   const target: BrainTarget = {
+    scope: t("settingsFinder.routineScope"),
     view,
     apiModel: effectiveApiModel,
     thinks: agentThinks(

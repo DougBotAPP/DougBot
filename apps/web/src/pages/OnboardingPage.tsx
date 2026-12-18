@@ -15,7 +15,7 @@ import { accountOutOfReach } from "@dougbot/client/lib/deletion";
 import { errorCode, errorText } from "@dougbot/client/lib/errors";
 import { settingUp } from "@dougbot/client/lib/guards";
 import { sendsEmail } from "@dougbot/client/lib/join-requests";
-import { teamThinks } from "@dougbot/client/lib/no-ai";
+import { type AiChoice, teamThinks } from "@dougbot/client/lib/no-ai";
 import {
   type CompanyAnswers,
   companyContext,
@@ -24,6 +24,7 @@ import {
   railState,
   stepIndex,
 } from "@dougbot/client/lib/onboarding";
+import { can } from "@dougbot/client/lib/permissions";
 import { finishOnboarding, isRightHand } from "@dougbot/client/lib/right-hand";
 import { browserTimezone } from "@dougbot/client/lib/routines";
 import { aboutContext, teamFailureText } from "@dougbot/client/lib/team-plan";
@@ -57,11 +58,13 @@ import { STORAGE_KEYS, sessionStore, storage } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { AiHost, AiStep, FirstComputer } from "./onboarding/AiStep";
 import {
-  BusinessChips,
+  BackButton,
+  BusinessSelect,
   DougTeamPick,
   FirstRunHead,
   FirstRunLaunch,
   FirstRunStep,
+  IncludedDoug,
   TemplateGrid,
   TypeCards,
   templateChoices,
@@ -86,8 +89,8 @@ type Screen = "type" | "company" | "template" | "plan" | "ai" | "people";
  *    the Doug, no company to describe, no invitations.
  * 2. **The company** (Profissional only): its name, what it does in one tap, its site or Instagram if it has one,
  *    saved as the workspace's context (`companyContext`).
- * 3. **A ready-made team**, optional: the Doug team whole or a business's (docs/adr/doug-0051-team-by-business.md),
- *    or a personal workspace's own templates; one tap makes it, "Pular" leaves the Doug alone.
+ * 3. **Agents**, optional: the Doug team one by one (docs/adr/doug-0051-team-by-business.md), or a ready-made
+ *    team. Personal spaces start with just Doug selected.
  * 4. **The plan**, only where the workspace waits for its first one (DougBot Cloud).
  * 5. **The AI**: the arrival's choices (ADR 0160) and "Conectar depois". A workspace that thinks already skips it.
  * 6. **The people** (Profissional only), optional.
@@ -105,7 +108,10 @@ export function OnboardingPage() {
   const navigate = useNavigate();
   const toast = useToast();
 
-  // Profissional tapped before the workspace exists: the company's screen, which makes it.
+  // Back only revisits saved answers. The server keeps the furthest step for a reload.
+  const [review, setReview] = useState<"company" | "template" | "ai" | null>(null);
+  const [picked, setPicked] = useState<AiChoice | null>(null);
+  const [showGallery, setShowGallery] = useState(false);
   const [pro, setPro] = useState(false);
   const [nameTyped, setName] = useState<string | null>(null);
   const [companyTyped, setCompany] = useState<CompanyAnswers | null>(null);
@@ -176,7 +182,8 @@ export function OnboardingPage() {
     readFor.current = idsKey;
     if (before !== "" && orgId) void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
   }, [idsKey, orgId, qc]);
-  const thinks = status.isStale && status.isFetching ? undefined : teamThinks(ids, status.data);
+  const lastStatus = teamThinks(ids, status.data);
+  const thinks = status.isStale && status.isFetching ? undefined : lastStatus;
 
   const rail = railState({
     orgId,
@@ -200,7 +207,11 @@ export function OnboardingPage() {
   const screenOf = (at: typeof rail.at): Screen | "open" =>
     at === "name" ? (orgId === null && !pro ? "type" : "company") : at === "team" ? "template" : at;
   const lastScreen = useRef<Screen | "open" | null>(null);
-  const screen = deciding || leaving.current ? (lastScreen.current ?? screenOf(rail.at)) : screenOf(rail.at);
+  const reached = screenOf(rail.at);
+  const connected = (picked !== null || review === "ai") && lastStatus === true && !rail.waitsForPlan;
+  const revisiting = review && orgId && reached !== "plan" ? review : null;
+  const screen =
+    deciding || leaving.current ? (lastScreen.current ?? reached) : connected ? "ai" : (revisiting ?? reached);
   useEffect(() => {
     if (loaded && !deciding && !leaving.current) lastScreen.current = screen;
   });
@@ -208,16 +219,17 @@ export function OnboardingPage() {
   const plans = usePlanOffer(i18n.language);
   const known = loaded && !(deciding && lastScreen.current === null) && !(screen === "plan" && plans.loading);
 
-  // The ready-made teams: the gallery for this workspace's mode, and a company's whole Doug team.
-  const onTemplates = orgId !== null && (screen === "template" || screen === "company");
+  // Individual picks in either mode, plus the gallery for this workspace.
+  const canChoose = can(mine, "create_agents");
+  const onTemplates = canChoose && orgId !== null && (screen === "template" || screen === "company");
   const gallery = useTeamTemplates(orgId ?? "", i18n.language, onTemplates);
-  const doug = useDougTemplate(orgId ?? "", i18n.language, onTemplates && !personal);
+  const doug = useDougTemplate(orgId ?? "", i18n.language, onTemplates);
   // A server that should offer the whole team and can't for now says why, over the teams it has.
-  const dougAway = useDougUnavailable(orgId ?? "", i18n.language, onTemplates && !personal);
-  const choices = templateChoices(personal ? null : (doug.data ?? null), gallery.data ?? [], company.business);
+  const dougAway = useDougUnavailable(orgId ?? "", i18n.language, onTemplates);
+  const choices = templateChoices(gallery.data ?? [], personal ? null : company.business);
   const apply = useApplyTeamTemplate(orgId ?? "");
-  // A company's Doug team comes agent by agent (docs/adr/doug-0051-team-by-business.md, addendum 2026-12-06).
-  const picking = !personal && (doug.data?.members.length ?? 0) > 0;
+  const hasPicks = doug.data?.members.some((m) => !m.rightHand) === true;
+  const picking = hasPicks && !(personal && showGallery);
   const [applying, setApplying] = useState<string | null>(null);
 
   // On DougBot Cloud, while sign-up is by invitation, only accounts early access allowed make workspaces (ADR 0078).
@@ -253,7 +265,10 @@ export function OnboardingPage() {
       id,
       saved: await api.orgs.saveOnboarding(id, { step }),
     }),
-    onSuccess: ({ id, saved }) => remember(id, saved),
+    onSuccess: ({ id, saved }) => {
+      remember(id, saved);
+      setReview(null);
+    },
     onError: (e) => toast.show(errorText(t, e), "error"),
   });
   useEffect(() => {
@@ -262,12 +277,13 @@ export function OnboardingPage() {
     keep.mutate({ id: orgId, step: "plan" });
   });
 
-  // The workspace is made by the first answer that needs one: Pessoal, or the company's Avançar.
+  // The workspace is created once, on choosing personal use or submitting the company.
   const create = useMutation({
     meta: { silent: true },
     onError: (e) => {
       if (errorCode(e) !== "org.create_unpaid") toast.show(errorText(t, e), "error");
     },
+    onSuccess: () => setReview(review === "company" ? "template" : null),
     mutationFn: async (mode: "personal" | "team") => {
       let made: { orgId: string; generalChannelId: string } | null = null;
       let now: Me | undefined;
@@ -291,7 +307,7 @@ export function OnboardingPage() {
       try {
         if (mode === "team") await api.orgs.updateSettings(id, { context: companyContext(t, company) });
         await Promise.all([
-          qc.prefetchQuery({ queryKey: keys.settings(id), queryFn: () => api.orgs.settings(id) }),
+          qc.prefetchQuery({ staleTime: 0, queryKey: keys.settings(id), queryFn: () => api.orgs.settings(id) }),
           qc.prefetchQuery({ queryKey: keys.agents(id), queryFn: () => api.agents.list(id) }),
         ]);
         if (now) qc.setQueryData(keys.me, now);
@@ -347,14 +363,19 @@ export function OnboardingPage() {
   // A new screen takes the focus to its title, which is read out.
   const shownScreen = useRef<string | null>(null);
   useEffect(() => {
-    if (!known || shownScreen.current === screen) return;
-    if (shownScreen.current !== null) titleRef.current?.focus();
-    shownScreen.current = screen;
+    const key = connected ? "connected" : screen;
+    if (!known || shownScreen.current === key) return;
+    if (shownScreen.current !== null) {
+      titleRef.current?.focus({ preventScroll: true });
+      const page = titleRef.current?.closest(".frun");
+      if (page) page.scrollTop = 0;
+    }
+    shownScreen.current = key;
   });
 
   /** A ready-made team, or the Doug team's agents checked one by one (`handles`, added to what is here). */
   const pickTemplate = (id: string, handles?: string[]) => {
-    if (!orgId || applying) return;
+    if (!orgId || applying || !canChoose) return;
     setApplying(id);
     apply.mutate(
       handles
@@ -368,6 +389,7 @@ export function OnboardingPage() {
               out.error ? teamFailureText(t, out.error, i18n.language) : t("teamPlan.templates.failed"),
               "error",
             );
+          setReview(null);
           void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
           void qc.invalidateQueries({ queryKey: keys.me });
         },
@@ -375,6 +397,7 @@ export function OnboardingPage() {
           setApplying(null);
           // Made meanwhile (a reload, another tab): the team is there, so the step goes on.
           if (errorCode(e) === "doug_team.made") {
+            setReview(null);
             void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
             return;
           }
@@ -437,6 +460,19 @@ export function OnboardingPage() {
         : null;
   const companyReady = name.trim() !== "" && aboutContext(t, company.business, company.line) !== "";
   const user = me.data.user;
+  const backToCompany = personal || !can(mine, "configure") ? undefined : () => setReview("company");
+  const backToTeam =
+    canChoose && (team.length === 0 || hasPicks)
+      ? () => {
+          setPicked(null);
+          setShowGallery(false);
+          setReview("template");
+        }
+      : undefined;
+  const leaveTeam = () => {
+    if (reached !== "template") setReview(null);
+    else if (orgId) keep.mutate({ id: orgId, step: "agents" });
+  };
   const workspaceFields = (
     <>
       <Field label={screen === "type" ? t("settings.namePersonal") : t("onboarding.first.name")} id="frun-name">
@@ -553,7 +589,6 @@ export function OnboardingPage() {
             <TypeCards
               disabled={busy || inviteOnly}
               pending={create.isPending ? "personal" : null}
-              you={{ name: user.name || email, image: user.image ?? null }}
               onPick={(mode) => (mode === "personal" ? create.mutate("personal") : setPro(true))}
             />
             <Notes>
@@ -611,7 +646,7 @@ export function OnboardingPage() {
         {screen === "company" && (
           <FirstRunStep
             title={t("onboarding.first.companyTitle")}
-            lead={t("onboarding.first.companyLead")}
+            lead={t("onboarding.setup.companyLead")}
             titleRef={titleRef}
           >
             <form
@@ -625,7 +660,7 @@ export function OnboardingPage() {
                 <div className="frun__fields">
                   {workspaceFields}
                   <Field label={t("onboarding.company.does")}>
-                    <BusinessChips
+                    <BusinessSelect
                       value={company.business}
                       onChange={(business) => setCompany({ ...company, business })}
                     />
@@ -643,22 +678,18 @@ export function OnboardingPage() {
                       />
                     </Field>
                   )}
-                  {(company.business !== null || company.site !== "") && (
-                    <div className="frun__reveal">
-                      <Field label={t("onboarding.company.site")} id="frun-site">
-                        <Input
-                          id="frun-site"
-                          value={company.site}
-                          onChange={(e) => setCompany({ ...company, site: e.target.value })}
-                          placeholder={t("onboarding.company.sitePlaceholder")}
-                          inputMode="url"
-                          autoComplete="url"
-                          spellCheck={false}
-                          maxLength={200}
-                        />
-                      </Field>
-                    </div>
-                  )}
+                  <Field label={t("onboarding.setup.site")} id="frun-site">
+                    <Input
+                      id="frun-site"
+                      value={company.site}
+                      onChange={(e) => setCompany({ ...company, site: e.target.value })}
+                      placeholder={t("onboarding.company.sitePlaceholder")}
+                      inputMode="url"
+                      autoComplete="url"
+                      spellCheck={false}
+                      maxLength={200}
+                    />
+                  </Field>
                 </div>
               </Locked>
               {unpaidElsewhere && (
@@ -668,22 +699,12 @@ export function OnboardingPage() {
                   billing={Boolean(authConfig?.billingUrl)}
                 />
               )}
-              <div className="frun__actions">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="lg"
-                  block
-                  disabled={!companyReady || busy}
-                  loading={create.isPending}
-                >
-                  {t("onboarding.first.next")}
+              <div className="frun__footer">
+                {back && <BackButton onBack={back} disabled={busy} />}
+                <Button type="submit" variant="primary" disabled={!companyReady || busy} loading={create.isPending}>
+                  {t("onboarding.setup.suggest")}
+                  <Icon name="arrowRight" size={16} />
                 </Button>
-                {back && (
-                  <Button variant="ghost" block onClick={back} disabled={busy}>
-                    {t("onboarding.back")}
-                  </Button>
-                )}
               </div>
             </form>
           </FirstRunStep>
@@ -694,7 +715,7 @@ export function OnboardingPage() {
             title={t(picking ? "onboarding.first.pickTitle" : "onboarding.first.templateTitle")}
             lead={t(
               picking
-                ? "onboarding.first.pickLead"
+                ? "onboarding.setup.pickLead"
                 : personal
                   ? "onboarding.first.templateLeadPersonal"
                   : "onboarding.first.templateLead",
@@ -702,16 +723,19 @@ export function OnboardingPage() {
             wide
             titleRef={titleRef}
           >
-            {mine && !picking && (
+            {mine && (
               <AiHost org={mine} me={me.data}>
                 <FirstComputer />
               </AiHost>
             )}
-            {gallery.isPending || (!personal && doug.isPending) ? (
+            <IncludedDoug />
+            {!canChoose ? (
+              <p className="frun__note">{t("onboarding.setup.cannotCreate")}</p>
+            ) : doug.isPending || (!picking && gallery.isPending) ? (
               <p className="frun__note muted" role="status">
                 {t("common.loading")}
               </p>
-            ) : choices.length === 0 && (gallery.isError || (!personal && doug.isError)) ? (
+            ) : !picking && choices.length === 0 && (gallery.isError || doug.isError) ? (
               <>
                 <p className="frun__note" role="alert">
                   {t("common.loadFailed")}
@@ -722,7 +746,7 @@ export function OnboardingPage() {
                     disabled={busy}
                     onClick={() => {
                       void gallery.refetch();
-                      if (!personal) void doug.refetch();
+                      void doug.refetch();
                     }}
                   >
                     {t("common.retry")}
@@ -734,7 +758,12 @@ export function OnboardingPage() {
               <DougTeamPick
                 doug={doug.data}
                 business={company.business}
-                pending={applying === "doug"}
+                key={orgId}
+                personal={personal}
+                current={team.length}
+                pending={applying === "doug" || keep.isPending}
+                onAlone={leaveTeam}
+                onBack={backToCompany}
                 disabled={busy}
                 onCreate={(handles) => pickTemplate("doug", handles)}
               />
@@ -755,17 +784,19 @@ export function OnboardingPage() {
                 }
               />
             )}
-            <div className="frun__actions">
-              <Button
-                variant="ghost"
-                block
-                disabled={busy}
-                loading={keep.isPending}
-                onClick={() => keep.mutate({ id: orgId, step: "agents" })}
-              >
-                {t("onboarding.first.skip")}
+            {canChoose && personal && hasPicks && choices.length > 0 && team.length === 0 && (
+              <Button variant="link" disabled={busy} onClick={() => setShowGallery(!showGallery)}>
+                {t(showGallery ? "onboarding.setup.individual" : "onboarding.setup.personalTeams")}
               </Button>
-            </div>
+            )}
+            {(!picking || !canChoose) && (
+              <div className="frun__footer">
+                {backToCompany && <BackButton onBack={backToCompany} disabled={busy} />}
+                <Button variant="primary" disabled={busy} loading={keep.isPending} onClick={leaveTeam}>
+                  {t("onboarding.setup.alone")}
+                </Button>
+              </div>
+            )}
           </FirstRunStep>
         )}
 
@@ -791,39 +822,55 @@ export function OnboardingPage() {
 
         {screen === "ai" && orgId && mine && (
           <AiHost org={mine} me={me.data}>
-            <FirstRunStep title={t("onboarding.first.aiTitle")} lead={t("onboarding.first.aiLead")} titleRef={titleRef}>
-              <div className="frun__wide">
-                <AiStep
-                  orgId={orgId}
-                  agents={lodi ? [lodi, ...team] : team}
-                  done={false}
-                  leaving={busy}
-                  picked={null}
-                  onLater={() => (invitePeople ? keep.mutate({ id: orgId, step: "ai" }) : open.mutate("later"))}
-                  onEnter={() => undefined}
-                />
-              </div>
-            </FirstRunStep>
+            <AiStep
+              orgId={orgId}
+              agents={lodi ? [lodi, ...team] : team}
+              status={status.data}
+              titleRef={titleRef}
+              done={connected}
+              leaving={busy}
+              picked={picked}
+              next={invitePeople}
+              onConnected={setPicked}
+              onBack={backToTeam}
+              onLater={() => {
+                setPicked(null);
+                if (!invitePeople) open.mutate("later");
+                else if (reached === "people") setReview(null);
+                else keep.mutate({ id: orgId, step: "ai" });
+              }}
+              onEnter={() => {
+                setPicked(null);
+                setReview(null);
+              }}
+            />
           </AiHost>
         )}
 
         {screen === "people" && orgId && mine && (
           <OrgProvider org={mine} me={me.data}>
             <FirstRunStep
-              title={t("onboarding.flow.people.title")}
-              lead={t(emails ? "onboarding.flow.people.lead" : "members.dialog.linkStep.lead")}
+              title={t("onboarding.setup.inviteTitle")}
+              lead={t("onboarding.setup.inviteLead")}
               titleRef={titleRef}
             >
               <div className="frun__wide">
-                <PeopleStep
-                  orgId={orgId}
-                  org={mine.name}
-                  email={email}
-                  byLink={!emails}
-                  leaving={open.isPending}
-                  onSent={() => open.mutate("invited")}
-                  onLater={() => open.mutate("later")}
-                />
+                {can(mine, "invite_people") ? (
+                  <PeopleStep
+                    orgId={orgId}
+                    org={mine.name}
+                    email={email}
+                    byLink={!emails}
+                    onBack={() => setReview("ai")}
+                    leaving={open.isPending}
+                    onSent={() => open.mutate("invited")}
+                    onLater={() => open.mutate("later")}
+                  />
+                ) : (
+                  <Button block variant="primary" onClick={() => open.mutate("later")}>
+                    {t("onboarding.setup.open")}
+                  </Button>
+                )}
               </div>
             </FirstRunStep>
           </OrgProvider>

@@ -211,13 +211,10 @@ export function WorkspaceApprovalsRow() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const settings = useSettings(org.id);
-  const agents = useAgents(org.id).data ?? [];
-  const set = useSetWorkspaceApprovalsLevel(org.id);
   const [open, setOpen] = useState(false);
   if (!can(org, "administrator")) return null;
   const title = t("approvalsLevel.title");
-  const level = (set.isPending ? set.variables?.level : undefined) ?? settings.data?.approvalsLevel ?? "risky";
-  const own = ownApprovalsCount(agents);
+  const level = settings.data?.approvalsLevel ?? "risky";
   return (
     <div className="settings-row ac-actrow">
       <div className="settings-row__text ac-actrow__text">
@@ -232,22 +229,34 @@ export function WorkspaceApprovalsRow() {
           {t("approvalsLevel.edit")}
         </Button>
       </div>
-      <ApprovalsLevelDialog
-        open={open}
-        onOpenChange={setOpen}
-        description={t("approvalsLevel.workspaceLead")}
-        value={level}
-        saving={set.isPending}
-        onChoose={(next, neverAskReason) =>
-          set.mutate(
-            { level: next, ...(neverAskReason ? { neverAskReason } : {}) },
-            { onSuccess: () => setOpen(false) },
-          )
-        }
-        askReason
-      >
-        {own > 0 && <p className="small muted">{t("approvalsLevel.ownAgents", { count: own })}</p>}
-      </ApprovalsLevelDialog>
+      {open && <WorkspaceApprovalEditor onClose={() => setOpen(false)} />}
     </div>
+  );
+}
+
+/** The team default, whether opened from a search result or from the workspace. */
+export function WorkspaceApprovalEditor({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const settings = useSettings(org.id);
+  const agents = useAgents(org.id).data ?? [];
+  const set = useSetWorkspaceApprovalsLevel(org.id);
+  if (!can(org, "administrator") || !settings.data) return null;
+  const level = (set.isPending ? set.variables?.level : undefined) ?? settings.data.approvalsLevel ?? "risky";
+  const own = ownApprovalsCount(agents);
+  return (
+    <ApprovalsLevelDialog
+      open
+      onOpenChange={(next) => !next && onClose()}
+      description={t("approvalsLevel.workspaceLead")}
+      value={level}
+      saving={set.isPending}
+      onChoose={(next, neverAskReason) =>
+        set.mutate({ level: next, ...(neverAskReason ? { neverAskReason } : {}) }, { onSuccess: onClose })
+      }
+      askReason
+    >
+      {own > 0 && <p className="small muted">{t("approvalsLevel.ownAgents", { count: own })}</p>}
+    </ApprovalsLevelDialog>
   );
 }

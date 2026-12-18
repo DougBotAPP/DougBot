@@ -65,6 +65,7 @@ function RetryOtherModel({ agent, retry }: { agent: Agent; retry: (choice: Choic
   const thinks = useAgentThinks(agent);
   if (!brain.data) return null;
   const target: BrainTarget = {
+    scope: t("settingsFinder.retryScope"),
     view: brain.data,
     apiModel: agent.model,
     // The same kind of AI: a retry changes the model or the account, never the brain.

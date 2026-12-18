@@ -208,9 +208,12 @@
     "local": "Gunakan akun lokal",
     "publish": "Sebelum masuk dengan Google, DougBot Anda dapat diakses melalui internet lewat Cloudflare yang menangani HTTPS.",
     "googleFailed": "Pendaftaran Google di mydoug.app tidak dapat dibuka. Coba lagi atau gunakan akun lokal.",
-    "title": "Bangun tim AI-mu.",
-    "lead": "Agenmu bekerja di {{device}} ini, gratis, selama ia menyala.",
-    "haveServerAsk": "Sudah punya server?"
+    "title": "Bangun tim AI-mu",
+    "lead": "Ruang kerja dan agenmu akan berjalan di {{device}} ini.",
+    "sleep": "DougBot berjalan di komputer ini. Rutinitas berhenti sementara saat komputer masuk mode tidur.",
+    "usage": "Kirim statistik penggunaan anonim",
+    "go": "Mulai di {{device}} ini",
+    "haveServer": "Saya sudah punya server"
   },
   "place": {
     "title": "Di mana DougBot-mu?",
@@ -231,12 +234,12 @@
     "title": "Pasang di komputer yang selalu menyala",
     "lead": "Cukup sekali. Setelah itu ia berjalan sendiri, bahkan saat aplikasi ini tertutup.",
     "step1": "Di komputer yang tetap menyala, buka Terminal dan tempel ini",
-    "step2": "Di akhir muncul tautan. Buka di sini, selesai.",
+    "step2": "Buka tautan aplikasi. Untuk akses lokal di server, buka terowongan SSH sesuai petunjuk penginstal.",
     "noLink": "Tidak ada tautan?",
     "someoneElse": "Orang lain yang akan memasang?",
     "copy": "Salin petunjuk",
     "copied": "Petunjuk disalin",
-    "text": "Untuk memasang DougBot di komputer yang selalu menyala (Mac mini, komputer kantor, atau server):\n\n1. Di komputer itu, buka Terminal dan tempel ini:\n{{command}}\n\n2. Di akhir muncul tautan. Kirimkan ke saya: tautan itu membuka workspace di aplikasi."
+    "text": "Untuk memasang DougBot di komputer yang selalu menyala (Mac mini, komputer kantor, atau server):\n\n1. Di komputer itu, buka Terminal dan tempel ini:\n{{command}}\n\n2. Kirimkan hanya alamat server atau petunjuk terowongan SSH kepada saya."
   },
   "connect": {
     "title": "Masuk ke workspace yang sudah ada",

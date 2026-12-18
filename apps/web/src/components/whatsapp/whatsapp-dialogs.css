@@ -183,3 +183,19 @@
   color: var(--ink2);
   overflow-wrap: anywhere;
 }
+
+/* What thinks on the number: the agent's AI or one of its own, then the picker's button, on one row while it fits. */
+.wa-ai {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: var(--control-h-md);
+  gap: var(--space-2);
+}
+.wa-ai .mp-trigger[data-size="row"] {
+  margin-left: 0;
+}
+.wa-ai__which {
+  flex: 1 1 220px;
+  min-width: 0;
+}

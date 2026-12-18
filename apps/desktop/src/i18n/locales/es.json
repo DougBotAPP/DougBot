@@ -214,9 +214,12 @@
     "local": "Usar una cuenta local",
     "publish": "Antes de iniciar sesión con Google, tu DougBot estará disponible en Internet a través de Cloudflare, que gestiona HTTPS.",
     "googleFailed": "No se pudo abrir el registro con Google en mydoug.app. Inténtalo de nuevo o usa una cuenta local.",
-    "title": "Arma tu equipo de IA.",
-    "lead": "Tus agentes trabajan en esta {{device}}, gratis, mientras esté encendida.",
-    "haveServerAsk": "¿Ya tienes un servidor?"
+    "title": "Arma tu equipo de IA",
+    "lead": "Tu espacio y tus agentes funcionarán en este {{device}}.",
+    "sleep": "Este equipo aloja DougBot. Las rutinas se pausan cuando entra en reposo.",
+    "usage": "Enviar estadísticas de uso anónimas",
+    "go": "Empezar en este {{device}}",
+    "haveServer": "Ya tengo un servidor"
   },
   "place": {
     "title": "¿Dónde está tu DougBot?",
@@ -237,12 +240,12 @@
     "title": "Instalar en una computadora siempre encendida",
     "lead": "Se hace una vez. Después sigue funcionando solo, incluso con esta app cerrada.",
     "step1": "En la computadora que queda encendida, abre la Terminal y pega esto",
-    "step2": "Al final aparece un enlace. Ábrelo aquí y listo.",
+    "step2": "Abre el enlace de la app. Para el acceso local en un servidor, abre el túnel SSH que indica el instalador.",
     "noLink": "¿Sin el enlace?",
     "someoneElse": "¿Lo va a instalar otra persona?",
     "copy": "Copiar las instrucciones",
     "copied": "Instrucciones copiadas",
-    "text": "Para instalar DougBot en una computadora que queda siempre encendida (una Mac mini, una computadora de la oficina o un servidor):\n\n1. En esa computadora, abre la Terminal y pega esto:\n{{command}}\n\n2. Al final aparece un enlace. Envíamelo: abre el workspace en la app."
+    "text": "Para instalar DougBot en una computadora que queda siempre encendida (una Mac mini, una computadora de la oficina o un servidor):\n\n1. En esa computadora, abre la Terminal y pega esto:\n{{command}}\n\n2. Envíame solo la dirección del servidor o las instrucciones del túnel SSH."
   },
   "connect": {
     "title": "Entrar en un workspace que ya existe",

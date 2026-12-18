@@ -234,7 +234,7 @@ test("Sign in by address: what it finds on the Tailscale network by Tailscale's 
     for (let i = 0; i < 300 && !el.querySelector("form.dk-fr__here"); i++) {
       await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
     }
-    await act(async () => button("Sign in by its address")?.click());
+    await act(async () => button("I already have a server")?.click());
     // Each found server shows as soon as its own check answers: both, then.
     for (let i = 0; i < 100 && el.querySelectorAll(".dk-fr__foundrow").length < 2; i++) {
       await act(() => new Promise((resolve) => setTimeout(resolve, 20)));

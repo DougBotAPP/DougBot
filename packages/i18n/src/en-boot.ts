@@ -273,9 +273,9 @@ export const enBoot = {
       askAgain: "Ask for another link",
     },
     owner: {
-      title: "Set up this server",
-      lead: "Create its owner account. You'll invite your team after.",
-      create: "Create the owner account",
+      title: "Create the first account",
+      lead: "This account will manage DougBot on this server.",
+      create: "Create account",
       noLink: "Open this server's owner link",
       noLinkLead: "This page needs this server's owner link (it ends in #claim=…).",
       retry:

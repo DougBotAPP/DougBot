@@ -10,7 +10,10 @@
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  --frun-plate: linear-gradient(145deg, var(--raised), var(--surface));
+  background:
+    radial-gradient(ellipse at 63% -28%, color-mix(in srgb, var(--db-verde) 12%, transparent), transparent 58%),
+    radial-gradient(ellipse at 30% -16%, color-mix(in srgb, var(--db-azul) 7%, transparent), transparent 60%), var(--bg);
   color: var(--ink);
 }
 
@@ -44,27 +47,26 @@ html:not([data-pointer]) .frun__me:focus-visible {
   outline: none;
 }
 
-/*
- * The team and the dots stay while the steps change under them, at the same place on every step: the title never
- * jumps to a new height, and the dots slide to the step on screen.
- */
+/* Centre the step vertically when it fits. Longer lists scroll from the top. */
 .frun__head {
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-6);
-  padding: var(--space-8) var(--page-x, var(--space-6)) 0;
+  margin-top: auto;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--page-x, var(--space-6)) 0;
 }
 
 /* One column as wide as the page allows: a long line inside a step (a plan's list of models) never widens it. */
 .frun__main {
-  flex: 1;
+  flex: none;
+  margin-bottom: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-content: start;
-  padding: var(--space-6) var(--page-x, var(--space-6)) var(--space-8);
+  padding: var(--space-4) var(--page-x, var(--space-6)) var(--space-8);
   --frun-from: var(--space-8);
 }
 
@@ -153,25 +155,26 @@ html:not([data-pointer]) .frun__me:focus-visible {
   max-width: 620px;
   margin: 0;
   font-size: var(--text-display);
-  font-weight: 600;
-  letter-spacing: -0.03em;
+  font-weight: var(--font-display-weight);
+  font-family: var(--font-display);
+  letter-spacing: -0.036em;
   line-height: 1.12;
   text-wrap: balance;
   outline: none;
 }
 
 .frun__title[data-big] {
-  font-size: calc(var(--text-display) * 1.4);
+  font-size: var(--text-display);
   line-height: 1;
 }
 
 .frun__lead {
   max-width: 520px;
-  margin: var(--space-3) 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--muted);
-  font-size: var(--text-lg);
+  font-size: var(--text-base);
   line-height: 1.45;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 /* The steps after the first, as dots: the one on screen long, the ones done darker. */
@@ -195,6 +198,7 @@ html:not([data-pointer]) .frun__me:focus-visible {
 }
 
 .frun__dots > span[data-state="done"] {
+  background: var(--agent);
   opacity: 0.7;
 }
 
@@ -210,7 +214,7 @@ html:not([data-pointer]) .frun__me:focus-visible {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
-  margin-top: var(--space-8);
+  margin-top: var(--space-6);
 }
 
 .frun__card,
@@ -221,8 +225,8 @@ html:not([data-pointer]) .frun__me:focus-visible {
   gap: var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-section);
-  padding: var(--space-6);
-  background: var(--raised);
+  padding: var(--space-4);
+  background: var(--frun-plate);
   box-shadow: var(--top);
   color: inherit;
   font: inherit;
@@ -315,10 +319,16 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 }
 
 .frun__card-art {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--space-8);
+  display: grid;
+  place-items: center;
+  width: var(--control-h-md);
+  aspect-ratio: 1;
+  background: var(--db-verde-suave);
+  border-radius: var(--control-r-md);
+}
+
+.frun__card-art[data-mode="personal"] {
+  background: color-mix(in srgb, var(--db-azul) 19%, transparent);
 }
 
 .frun__card-text,
@@ -342,14 +352,14 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 .frun__card > :last-child {
   position: absolute;
   top: var(--space-6);
-  inset-inline-end: var(--space-6);
+  inset-inline-end: var(--space-4);
   color: var(--faint);
 }
 
 /* The company: its fields one under the other, as wide as the column. */
 .frun__form {
-  width: min(100%, 440px);
-  margin-top: var(--space-8);
+  width: min(100%, 496px);
+  margin-top: var(--space-6);
   text-align: start;
 }
 
@@ -386,27 +396,13 @@ html:not([data-pointer]) .frun__pick:focus-visible {
   white-space: nowrap;
 }
 
-.frun__chips {
-  flex-wrap: wrap;
-}
-
-/* The chip tapped pops. */
-.frun__chips .tp-chip[aria-pressed="true"] {
-  animation: frun-pop 320ms var(--spring);
-}
-
-/* A field that shows once the one before it is answered eases in under it. */
-.frun__reveal {
-  animation: frun-fade 320ms var(--out) both;
-}
-
 /* The ready-made teams: cards in a grid, as many a row as fit. */
 .frun__grid {
   width: 100%;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: var(--space-3);
-  margin-top: var(--space-8);
+  margin-top: var(--space-6);
 }
 
 .frun__tpl {
@@ -445,12 +441,89 @@ html:not([data-pointer]) .frun__pick:focus-visible {
   font-size: var(--text-sm);
 }
 
+/* Doug is included even if the person adds nobody else. */
+.frun__included,
+.frun__box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--frun-plate);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.frun__box {
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--space-4);
+  border-radius: calc(var(--control-r-md) + var(--space-4));
+}
+
+.frun__workspace,
+.frun__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.frun__workspace > .ac-icon {
+  flex: none;
+}
+
+.frun__included {
+  margin-top: var(--space-4);
+}
+
+.frun__badge {
+  flex: none;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  background: var(--db-verde-suave);
+  color: var(--agent);
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
 .frun__picks {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   min-width: 0;
   margin: var(--space-6) 0 0;
   border: 0;
   padding: 0;
+}
+
+.frun__pick.ac-mediarow,
+.frun__included.ac-mediarow {
+  --mediarow-face: var(--control-h-md);
+  display: grid;
+  align-items: start;
+  min-width: 0;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  overflow-wrap: anywhere;
+}
+
+.frun__pick-copy {
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.32;
+}
+
+.frun__pick .ac-mediarow__head b,
+.frun__included .ac-mediarow__head b {
+  font-size: var(--text-base);
+}
+
+.frun__pick-extra {
+  color: var(--ink);
+  font-size: var(--text-sm);
 }
 
 .frun__picks > .ac-btn {
@@ -467,13 +540,7 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 }
 
 .frun__pick {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-2);
-  padding-inline-start: var(--space-4);
   border: 0;
-  border-radius: inherit;
   background: none;
   color: inherit;
   font: inherit;
@@ -491,7 +558,6 @@ html:not([data-pointer]) .frun__pick:focus-visible {
   margin-inline-end: var(--space-2);
 }
 
-.frun__pick .frun__tpl-text,
 .frun__brief .frun__tpl-text {
   gap: 0;
   min-width: 0;
@@ -507,8 +573,7 @@ html:not([data-pointer]) .frun__pick:focus-visible {
   width: 20px;
   height: 20px;
   border: 1px solid var(--line-strong);
-  border-radius: 50%;
-  color: var(--on-agent);
+  border-radius: var(--radius-sm);
 }
 
 .frun__pick-row:has(.frun__pick[aria-pressed="true"]) {
@@ -522,7 +587,22 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 
 .frun__pick[aria-pressed="true"] .frun__pick-mark {
   border-color: var(--agent);
-  background: var(--agent);
+  background: var(--db-verde-claro);
+  color: var(--db-verde-tinta);
+}
+
+.frun__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  width: 100%;
+  margin-block: var(--space-4) var(--space-2);
+}
+
+.frun__footer > .ac-btn--ghost:first-child {
+  margin-inline-end: auto;
 }
 
 .frun__brief {
@@ -558,7 +638,7 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 /* What a step borrows from the app (the plan, the AI's choices, the invitations): its own left-aligned column. */
 .frun__wide {
   width: min(100%, 520px);
-  margin-top: var(--space-8);
+  margin-top: var(--space-6);
   text-align: start;
 }
 
@@ -567,10 +647,6 @@ html:not([data-pointer]) .frun__pick:focus-visible {
   display: grid;
   gap: var(--space-2);
   margin: var(--space-6) auto 0;
-}
-
-.frun__pick-create + .frun__actions {
-  margin-top: var(--space-2);
 }
 
 .frun__notes {
@@ -589,19 +665,6 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 
 .frun__note-acts {
   flex-wrap: wrap;
-}
-
-/* The pieces borrowed from the app keep their own column: their action bar sits under them, never stuck over them. */
-.frun__wide .onb__actions,
-.frun__wide .onb__actions:has(> .onb__skip) {
-  position: static;
-  margin: var(--space-6) 0 0;
-  padding: 0;
-  background: none;
-}
-
-.frun__wide .onb__actions::before {
-  content: none;
 }
 
 .frun__wide .onb__skip {
@@ -709,12 +772,6 @@ html:not([data-pointer]) .frun__pick:focus-visible {
   }
 }
 
-@keyframes frun-pop {
-  40% {
-    scale: 1.08;
-  }
-}
-
 @keyframes frun-rise {
   from {
     opacity: 0;
@@ -728,21 +785,37 @@ html:not([data-pointer]) .frun__pick:focus-visible {
   }
 }
 
-@media (max-width: 760px) {
-  .frun__member:nth-child(1),
-  .frun__member:nth-child(7) {
-    display: none;
-  }
-
-  .frun__team {
+@media (max-width: 640px) {
+  .frun__picks {
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
+  }
+  .frun__team {
+    gap: var(--space-1);
+  }
+  .frun__crew:not([data-small]) {
+    height: calc(var(--frun-team-h) * 0.76);
+  }
+  .frun__crew:not([data-small]) > .frun__team {
+    scale: 0.76;
+  }
+  .frun__footer > .ac-btn--primary {
+    flex: 1 0 100%;
   }
 }
 
-@media (max-width: 480px) {
-  .frun__member:nth-child(2),
-  .frun__member:nth-child(6) {
+@media (max-width: 380px) {
+  .frun__top .ac-logo__word {
     display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .frun__crew:not([data-small]) {
+    height: calc(var(--frun-team-h) * 0.63);
+  }
+  .frun__crew:not([data-small]) > .frun__team {
+    scale: 0.63;
   }
 }
 
@@ -772,11 +845,9 @@ html:not([data-pointer]) .frun__pick:focus-visible {
   .frun__step,
   .frun__member,
   .frun__dots,
-  .frun__reveal,
   .frun__grid > .frun__tpl,
   .frun__bob[data-beat],
   .frun-launch .frun__bob,
-  .frun__chips .tp-chip[aria-pressed="true"],
   .frun__card:hover:not(:disabled) .frun__card-art > *,
   .frun__tpl:hover:not(:disabled) .frun__tpl-faces > :not(.frun__tpl-more),
   .frun-launch__fill {

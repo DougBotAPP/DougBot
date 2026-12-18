@@ -1,0 +1,54 @@
+.page.settings-finder-page {
+  width: 100%;
+  max-width: calc(560px + 2 * var(--page-x));
+}
+.settings-finder {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-finder__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.settings-finder__head > button {
+  flex: none;
+}
+.settings-finder__list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.settings-finder .vd-menu__text,
+.settings-finder .vd-menu__icon {
+  align-self: start;
+}
+.settings-finder .vd-menu__icon {
+  flex: none;
+  translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  width: 22px;
+  height: 22px;
+  background: transparent;
+  box-shadow: none;
+}
+.settings-finder .vd-menu__value {
+  white-space: normal;
+  max-width: 35%;
+}
+@media (max-width: 480px) {
+  .settings-finder .vd-menu__row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-3);
+  }
+  .settings-finder .vd-menu__text {
+    grid-column: 2;
+  }
+  .settings-finder .vd-menu__value {
+    grid-column: 2 / -1;
+    max-width: none;
+    justify-content: space-between;
+  }
+}

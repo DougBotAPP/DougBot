@@ -134,7 +134,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
     team: () =>
       done.has("team") ? void navigate({ to: "/org/$orgId/team", params: { orgId: org.id } }) : setTemplates({}),
     // For the whole team: no one agent named, so the dialog offers them all.
-    ai: () => connect?.open({ agentIds: [agent.id, ...team.map((a) => a.id)] }),
+    ai: () => connect?.open({ agentIds: [agent.id, ...team.map((a) => a.id)], overDraft: true }),
     apps: () => setOpen("apps"),
     people: () => invite?.open(),
   };

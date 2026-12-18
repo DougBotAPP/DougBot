@@ -1,4 +1,5 @@
 import type { DougTeamTemplate, TeamTemplate } from "@dougbot/client";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   BUSINESS_TYPES,
   type BusinessType,
@@ -6,18 +7,7 @@ import {
   dougPickHandles,
   dougPickList,
 } from "@dougbot/client/lib/team-plan";
-import {
-  AgentSticker,
-  Avatar,
-  Button,
-  Chip,
-  Dialog,
-  DialogBody,
-  Icon,
-  type IconName,
-  Spinner,
-  type StickerMood,
-} from "@dougbot/ui";
+import { AgentSticker, Button, Chip, Dialog, DialogBody, Icon, Select, Spinner, type StickerMood } from "@dougbot/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -100,7 +90,7 @@ export function FirstRunHead({
   }, [screen]);
   return (
     <div className="frun__head">
-      <FirstRunTeam small={!big} beat={beat} mood={cheer ? "celebrate" : "wave"} />
+      {(big || screen === "company") && <FirstRunTeam small={!big} beat={beat} mood={cheer ? "celebrate" : "wave"} />}
       {dots && (
         <div className="frun__dots" role="img" aria-label={dots.label}>
           {Array.from({ length: dots.total }, (_, i) => (
@@ -149,17 +139,15 @@ export function FirstRunStep({
 export function TypeCards({
   disabled,
   pending,
-  you,
   onPick,
 }: {
   disabled: boolean;
   /** The card being made into a workspace: its spinner. */
   pending: "personal" | "team" | null;
-  you: { name: string; image: string | null };
   onPick: (mode: "personal" | "team") => void;
 }) {
   const { t } = useTranslation();
-  const card = (mode: "personal" | "team", art: ReactNode) => (
+  const card = (mode: "personal" | "team") => (
     <button
       type="button"
       className="frun__card"
@@ -167,73 +155,70 @@ export function TypeCards({
       aria-busy={pending === mode ? true : undefined}
       onClick={() => onPick(mode)}
     >
-      <span className="frun__card-art" aria-hidden="true">
-        {art}
+      <span className="frun__card-art" data-mode={mode} aria-hidden="true">
+        <Icon name={mode === "personal" ? "person" : "members"} size={20} />
       </span>
       <span className="frun__card-text">
         <b>{t(mode === "personal" ? "onboarding.first.personal" : "onboarding.first.pro")}</b>
-        <span>{t(mode === "personal" ? "onboarding.first.personalText" : "onboarding.first.proText")}</span>
+        <span>{t(mode === "personal" ? "onboarding.setup.personalText" : "onboarding.setup.proText")}</span>
       </span>
-      {pending === mode ? <Spinner size={16} /> : <Icon name="chevronRight" className="frun__card-end" />}
+      {pending === mode ? <Spinner size={16} /> : <Icon name="arrowRight" className="frun__card-end" />}
     </button>
   );
   return (
     <div className="frun__cards">
-      {card(
-        "personal",
-        <>
-          <Avatar kind="person" name={you.name} imageUrl={you.image} size="md" />
-          <AgentSticker who={bot("doug")} mood="wave" size={36} seed="doug-personal" />
-        </>,
-      )}
-      {card(
-        "team",
-        ["doug", "rosa", "mark", "sony"].map((h) => (
-          <AgentSticker key={h} who={bot(h)} mood="wave" size={36} seed={`${h}-team`} />
-        )),
-      )}
+      {card("personal")}
+      {card("team")}
     </div>
   );
 }
 
-/** Each business type's chip leads with its icon (the company step's, `steps.tsx`). */
-const BUSINESS_ICONS: Record<BusinessType, IconName> = {
-  agency: "bulb",
-  store: "archiveBox",
-  clinic: "calendar",
-  software: "code",
-  support: "message",
-  services: "document",
-  realestate: "home",
-  infoproduct: "book",
-  creator: "video",
-  other: "more",
-};
-
-/** What the company does: one chip to tap. */
-export function BusinessChips({
+export function BusinessSelect({
   value,
   onChange,
 }: {
   value: BusinessType | null;
-  onChange: (next: BusinessType | null) => void;
+  onChange: (next: BusinessType) => void;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="tp-chips__row frun__chips">
-      {BUSINESS_TYPES.map((b) => (
-        <button
-          key={b}
-          type="button"
-          className="tp-chip"
-          aria-pressed={b === value}
-          onClick={() => onChange(b === value ? null : b)}
-        >
-          <Icon name={BUSINESS_ICONS[b]} size={14} />
-          <span>{t(`teamPlan.business.${b}`)}</span>
-        </button>
-      ))}
+    <Select
+      value={value ?? undefined}
+      placeholder={t("onboarding.setup.chooseBusiness")}
+      onValueChange={onChange}
+      options={BUSINESS_TYPES.map((b) => ({ value: b, label: t(`teamPlan.business.${b}`) }))}
+    />
+  );
+}
+
+/** The right hand already belongs to the workspace, even when no team template is available. */
+export function IncludedDoug() {
+  const { t } = useTranslation();
+  return (
+    <div className="frun__included ac-mediarow">
+      <span className="ac-mediarow__face">
+        <AgentAvatar name="Doug" agent={bot("doug")} size="md" />
+      </span>
+      <span className="ac-mediarow__head">
+        <b>Doug</b>
+      </span>
+      <span className="ac-mediarow__end">
+        <span className="frun__badge">
+          <Icon name="check" size={14} />
+          {t("onboarding.setup.included")}
+        </span>
+      </span>
+      <span className="ac-mediarow__body frun__pick-copy">{t("onboarding.setup.doug")}</span>
     </div>
+  );
+}
+
+export function BackButton({ onBack, disabled }: { onBack: () => void; disabled: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <Button variant="ghost" icon="chevronLeft" disabled={disabled} onClick={onBack}>
+      {t("onboarding.back")}
+    </Button>
   );
 }
 
@@ -248,12 +233,8 @@ export interface TemplateChoice {
   basic?: boolean;
 }
 
-/** The Doug team whole first (a company's), then the gallery's (a business's, or a personal workspace's own). */
-export function templateChoices(
-  doug: DougTeamTemplate | null,
-  gallery: readonly TeamTemplate[],
-  business: BusinessType | null,
-): TemplateChoice[] {
+/** Ready-made teams, separate from the Doug team offered agent by agent. */
+export function templateChoices(gallery: readonly TeamTemplate[], business: BusinessType | null): TemplateChoice[] {
   const fromGallery = gallery
     .filter((x) => x.id !== "doug")
     .map((x) => ({
@@ -265,22 +246,8 @@ export function templateChoices(
       recommended: !x.basic && business !== null && x.id === business,
       ...(x.basic ? { basic: true } : {}),
     }));
-  const whole = doug?.members.length
-    ? [
-        {
-          id: "doug",
-          name: doug.name,
-          sub: doug.sub,
-          agents: doug.members
-            .filter((m) => !m.rightHand)
-            .map((m) => ({ name: m.name, handle: m.handle, role: m.role })),
-          recommended: !fromGallery.some((c) => c.recommended),
-        },
-      ]
-    : [];
-  const all = [...whole, ...fromGallery];
   // The one for this business first, so it is the first card the eye meets.
-  return [...all.filter((c) => c.recommended), ...all.filter((c) => !c.recommended)];
+  return [...fromGallery.filter((c) => c.recommended), ...fromGallery.filter((c) => !c.recommended)];
 }
 
 /** How many faces a card shows before "+N". */
@@ -356,24 +323,31 @@ export function TemplateGrid({
 export function DougTeamPick({
   doug,
   business,
+  personal,
   pending,
   disabled,
   onCreate,
+  onAlone,
+  onBack,
+  current,
 }: {
   doug: DougTeamTemplate;
   business: BusinessType | null;
+  personal: boolean;
   pending: boolean;
   disabled: boolean;
   onCreate: (handles: string[]) => void;
+  onAlone: () => void;
+  onBack?: (() => void) | undefined;
+  current: number;
 }) {
   const { t } = useTranslation();
-  const list = dougPickList(doug, business);
-  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(list.checked));
+  const list = dougPickList(doug, personal ? null : business);
+  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(personal || current ? [] : list.checked));
+  const free = list.members.filter((m) => !dougLeadHere(list, m.handle)).map((m) => m.handle);
   const [inspecting, setInspecting] = useState<string | null>(null);
-  const shown = list.members;
-  const detail = shown.find((member) => member.handle === inspecting);
+  const detail = list.members.find((member) => member.handle === inspecting);
   const specialists = detail ? (list.crew[detail.handle] ?? []) : [];
-  const free = shown.filter((m) => !dougLeadHere(list, m.handle)).map((m) => m.handle);
   const allOn = free.length > 0 && free.every((h) => checked.has(h));
   const toggle = (h: string) =>
     setChecked((now) => {
@@ -382,35 +356,41 @@ export function DougTeamPick({
       else next.add(h);
       return next;
     });
-  const count = dougPickHandles(list, checked).length - list.rightHand.length;
+  const handles = dougPickHandles(list, checked);
+  const added = handles.length - list.rightHand.length;
+  const count = 1 + current + added;
   return (
     <>
       <fieldset className="frun__grid frun__picks" aria-label={t("onboarding.first.pickGroup")}>
-        {shown.map((m) => {
+        {list.members.map((m) => {
           const here = dougLeadHere(list, m.handle);
-          const crew = list.crew[m.handle]?.length ?? 0;
+          const crew = list.crew[m.handle]?.filter((a) => !list.present.has(a.handle)).length ?? 0;
           const on = here || checked.has(m.handle);
+          const handle = examples.find((h) => h === m.handle);
           return (
             <div className="frun__tpl frun__pick-row" key={m.handle}>
               <button
                 type="button"
-                className="frun__pick"
+                className="frun__pick ac-mediarow"
                 aria-pressed={on}
                 data-here={here ? "" : undefined}
                 disabled={disabled || here}
                 onClick={() => toggle(m.handle)}
               >
-                <span className="frun__pick-mark" aria-hidden="true">
-                  {on && <Icon name="check" size={14} />}
+                <span className="ac-mediarow__face">
+                  <AgentAvatar name={m.name} agent={m} size="md" />
                 </span>
-                <AgentAvatar name={m.name} agent={m} size="lg" />
-                <span className="frun__tpl-text">
-                  <b>{m.name}</b>
-                  <span>{m.role}</span>
-                  {crew > 0 && (
-                    <span className="ac-visually-hidden">{t("onboarding.first.pickCrew", { count: crew })}</span>
-                  )}
-                  {here && <span className="frun__tpl-basic">{t("onboarding.first.pickHere")}</span>}
+                <span className="ac-mediarow__head">
+                  <b>{shownName(m.name)}</b>
+                  <span className="ac-mediarow__meta">{handle ? t(`onboarding.setup.roles.${handle}`) : m.role}</span>
+                </span>
+                <span className="ac-mediarow__end" aria-hidden="true">
+                  <span className="frun__pick-mark">{on && <Icon name="check" size={14} />}</span>
+                </span>
+                <span className="ac-mediarow__body frun__pick-copy">
+                  <span>{handle ? t(`onboarding.setup.examples.${handle}`) : m.line}</span>
+                  {crew > 0 && <span className="frun__pick-extra">{t("onboarding.setup.crew", { count: crew })}</span>}
+                  {here && <span className="frun__pick-extra">{t("onboarding.first.pickHere")}</span>}
                 </span>
               </button>
               <Button
@@ -433,16 +413,21 @@ export function DougTeamPick({
           </Button>
         )}
       </fieldset>
-      <div className="frun__actions frun__pick-create">
+      <div className="frun__footer">
+        {onBack && <BackButton onBack={onBack} disabled={disabled} />}
+        {current === 0 && added > 0 && (
+          <Button variant="link" disabled={disabled} onClick={onAlone}>
+            {t("onboarding.setup.alone")}
+          </Button>
+        )}
         <Button
           variant="primary"
-          size="lg"
-          block
-          disabled={disabled || count === 0}
+          disabled={disabled}
           loading={pending}
-          onClick={() => onCreate(dougPickHandles(list, checked))}
+          onClick={() => (added ? onCreate(handles) : onAlone())}
         >
-          {t("onboarding.first.pickCreate", { count })}
+          {t("onboarding.setup.continue", { count })}
+          <Icon name="arrowRight" size={16} />
         </Button>
       </div>
       {detail && (
@@ -480,6 +465,8 @@ export function DougTeamPick({
     </>
   );
 }
+
+const examples = ["rosa", "sony", "mark", "chess", "kiara", "junin", "social-media"] as const;
 
 /** The scribble the desktop's launch screen fills while it opens. */
 const SCRIBBLE =

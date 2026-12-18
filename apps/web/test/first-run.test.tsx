@@ -45,6 +45,8 @@ const fresh = () => {
 const openDm = async (state: FakeState) => {
   const r = await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api: createFakeApi(state) });
   await settle(12);
+  if (state.me?.organizations[0]?.role === "owner")
+    await click(screen().getByRole("button", { name: "Configurar espaço" }));
   return r;
 };
 const card = () => document.querySelector(".setup-cl") as HTMLElement;
@@ -86,6 +88,7 @@ describe("the first-run checklist", () => {
         : brain(orgId, id, scope);
     await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api });
     await settle(12);
+    await click(screen().getByRole("button", { name: "Configurar espaço" }));
     const ai = rows()[0]?.querySelector(".ac-mediarow__head")?.textContent ?? "";
     expect(ai).toContain("Penso com Claude");
     expect(ai).not.toContain("Automático");

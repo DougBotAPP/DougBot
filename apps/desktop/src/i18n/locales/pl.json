@@ -217,9 +217,12 @@
     "local": "Użyj konta lokalnego",
     "publish": "Przed logowaniem przez Google Twój DougBot będzie dostępny w internecie przez Cloudflare, które obsługuje HTTPS.",
     "googleFailed": "Nie udało się otworzyć rejestracji Google w mydoug.app. Spróbuj ponownie lub użyj konta lokalnego.",
-    "title": "Zbuduj swój zespół AI.",
-    "lead": "Twoi agenci pracują na tym urządzeniu ({{device}}) za darmo, dopóki jest włączone.",
-    "haveServerAsk": "Masz już serwer?"
+    "title": "Zbuduj swój zespół AI",
+    "lead": "Twój obszar roboczy i agenci będą działać na tym urządzeniu ({{device}}).",
+    "sleep": "DougBot działa na tym komputerze. Po uśpieniu komputera procedury zostają wstrzymane.",
+    "usage": "Wysyłaj anonimowe statystyki użytkowania",
+    "go": "Zacznij na tym urządzeniu ({{device}})",
+    "haveServer": "Mam już serwer"
   },
   "place": {
     "title": "Gdzie jest twój DougBot?",
@@ -240,12 +243,12 @@
     "title": "Instalacja na komputerze zawsze włączonym",
     "lead": "Robi się to raz. Potem działa sam, nawet gdy ta aplikacja jest zamknięta.",
     "step1": "Na komputerze, który zostaje włączony, otwórz Terminal i wklej to",
-    "step2": "Na końcu pojawi się link. Otwórz go tutaj i gotowe.",
+    "step2": "Otwórz link do aplikacji. Aby uzyskać dostęp lokalny na serwerze, otwórz tunel SSH zgodnie z instrukcjami instalatora.",
     "noLink": "Nie masz linku?",
     "someoneElse": "Zainstaluje ktoś inny?",
     "copy": "Kopiuj instrukcje",
     "copied": "Instrukcje skopiowane",
-    "text": "Aby zainstalować DougBot na komputerze, który jest zawsze włączony (Mac mini, komputer w biurze lub serwer):\n\n1. Na tym komputerze otwórz Terminal i wklej to:\n{{command}}\n\n2. Na końcu pojawi się link. Wyślij mi go: otwiera workspace w aplikacji."
+    "text": "Aby zainstalować DougBot na komputerze, który jest zawsze włączony (Mac mini, komputer w biurze lub serwer):\n\n1. Na tym komputerze otwórz Terminal i wklej to:\n{{command}}\n\n2. Wyślij mi tylko adres serwera lub instrukcję konfiguracji tunelu SSH."
   },
   "connect": {
     "title": "Zaloguj się do istniejącego workspace'u",

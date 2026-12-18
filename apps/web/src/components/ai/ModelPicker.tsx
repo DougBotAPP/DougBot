@@ -73,11 +73,14 @@ export function ModelPickerButton({
   agent,
   size = "sm",
   className,
+  readOnly,
   target,
 }: {
   agent: Agent;
   size?: "sm" | "row";
   className?: string;
+  /** Inherited by another setting. A change here would edit the agent everywhere. */
+  readOnly?: boolean;
   /** Somewhere else the agent thinks with its own AI (a WhatsApp number): the picker reads and saves that. */
   target?: BrainTarget;
 }) {
@@ -91,12 +94,12 @@ export function ModelPickerButton({
   // target is another place's AI (a WhatsApp number's, doug-0004), which the right hand may have too: whoever the
   // server lets change it (`canEdit`) picks it.
   const mayPick = target ? target.view.canEdit : mayPickModel(agent, me.user.id, managesAgent(agent));
-  if (!mayPick)
+  if (readOnly || !mayPick)
     return (
       <span
         className={cx("mp-label", className)}
         data-size={size}
-        title={isRightHand(agent) ? undefined : t("brain.picker.readOnly")}
+        title={readOnly || isRightHand(agent) ? undefined : t("brain.picker.readOnly")}
       >
         {mark}
         <span className="mp-label__text">{thinks.short}</span>
@@ -111,7 +114,7 @@ export function ModelPickerButton({
           type="button"
           className={cx("mp-trigger", className)}
           data-size={size}
-          aria-label={t("brain.picker.open", { agent: agent.name })}
+          aria-label={target?.scope ?? t("brain.picker.open", { agent: agent.name })}
           aria-expanded={open}
           title={thinks.text === thinks.short ? undefined : thinks.text}
         >
@@ -142,7 +145,7 @@ export function ModelPickerPopover({
       onOpenChange={setOpen}
       side="bottom"
       align="end"
-      label={t("brain.picker.open", { agent: agent.name })}
+      label={target?.scope ?? t("brain.picker.open", { agent: agent.name })}
       className="mp"
       trigger={trigger(open)}
     >
@@ -217,6 +220,8 @@ export function ModelPickerDialog({
  * WhatsApp number's, docs/adr/doug-0004-whatsapp-bridge.md). The agent's own stays as it is.
  */
 export interface BrainTarget {
+  /** Where this choice applies, visible before the first pick. */
+  scope: string;
   /** The agent's brain view with this place's choice in it. */
   view: AgentBrain;
   /** The API model this place thinks with. */
@@ -411,6 +416,7 @@ function PickerBody({
           </>
         )}
       </TeamScene>
+      <p className="mp__scope">{target?.scope ?? t("settingsFinder.agentScope", { name: agent.name })}</p>
       <div className="mp__tiles">
         {tiles.map((x) => {
           const use = tileUse(x);
@@ -567,7 +573,7 @@ function PickerBody({
         })()}
       </div>
       <div className="mp__foot">
-        <small>{t("brain.picker.applies")}</small>
+        {!target?.once && <small>{t("brain.picker.applies")}</small>}
         <span className="mp__foot-acts">
           <RefreshModelsButton />
           {(onMore || openPanel) && !target && (

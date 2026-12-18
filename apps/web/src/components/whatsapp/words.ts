@@ -367,6 +367,7 @@ const en = {
     ai: "AI that answers",
     aiHint:
       "The agent answers with what it knows: its instructions, memory and skills. Here you choose what thinks for it on this number: its own AI, or one just for this number that leaves the agent as it is. Works with a Claude or ChatGPT plan and with any API key.",
+    aiSaveFirst: "Save this agent first to choose an AI just for this number.",
     aiSame: "The agent's own AI",
     aiOwn: "An AI just for this number",
     aiSaved: (model: string) => `This number now answers with ${model}`,
@@ -810,6 +811,7 @@ const ptBR: typeof en = {
     ai: "IA que responde",
     aiHint:
       "O agente responde com o que sabe: instruções, memória e skills. Aqui você escolhe o que pensa por ele neste número: a IA do próprio agente, ou uma só deste número, que deixa o agente como está. Funciona com plano Claude ou ChatGPT e com qualquer chave de API.",
+    aiSaveFirst: "Salve o agente para escolher uma IA só deste número.",
     aiSame: "A IA do próprio agente",
     aiOwn: "Uma IA só deste número",
     aiSaved: (model: string) => `Este número agora responde com ${model}`,

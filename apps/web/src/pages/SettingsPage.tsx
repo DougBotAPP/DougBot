@@ -124,6 +124,7 @@ import { SeparateOperationCard } from "@/components/SeparateOperationCard";
 import { SkillsSection } from "@/components/Skills";
 import { StorageSection } from "@/components/StorageSettings";
 import { SupportSection } from "@/components/SupportSettings";
+import { SettingsFinder } from "@/components/settings/SettingsFinder";
 import { DeveloperSection, StartSection } from "@/components/settings/SettingsLists";
 import { SimpleModeCard } from "@/components/settings/SimpleModeCard";
 import { TeamMemoryCard } from "@/components/TeamMemory";
@@ -161,7 +162,11 @@ import {
  */
 export function SettingsPage(props: ComponentProps<typeof Settings>) {
   // What this server offers decides the sections (`allowed`): the page waits for it, so none moves in afterwards.
-  return useAuthConfig().isFetched ? <Settings {...props} /> : null;
+  const server = useAuthConfig();
+  const { org } = useOrg();
+  if (!server.isFetched) return null;
+  if (!props.section && selfHosted(server.data) && !org.deletion) return <SettingsFinder key={org.id} />;
+  return <Settings {...props} />;
 }
 
 function Settings({
@@ -410,7 +415,19 @@ function Settings({
           >
             {t("common.back")}
           </Button>
-          <h1 className="settings__title">{t(personal ? "settings.title" : "places.settingsTitle")}</h1>
+          <h1 className="settings__title">
+            {t(personal || selfHosted(server) ? "settings.title" : "places.settingsTitle")}
+          </h1>
+          {selfHosted(server) && !org.deletion && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="search"
+              onClick={() => void navigate({ to: "/org/$orgId/settings", params: { orgId: org.id } })}
+            >
+              {t("settingsFinder.all")}
+            </Button>
+          )}
           {/* Whose settings: the workspace's, by its mark and name; a personal workspace's are the person's own and
               name no workspace (ADR 0159). */}
           {!personal && (
