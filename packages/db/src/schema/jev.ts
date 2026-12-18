@@ -14,6 +14,8 @@ export interface JudgmentAnswerRow {
   s?: number;
   /** What the question was about, when the caller said (`JudgeRequest.keys`): an id, or a word of a list in the code. */
   k?: string;
+  /** `noul`: the model gave no number for it (`JudgeAnswer.unread`); no `p` then, so tuning never reads it as 0. */
+  u?: 1;
 }
 
 /**
