@@ -8,7 +8,14 @@ import { sql } from "drizzle-orm";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { applyExtraSchema, type Database, EXTRA_COLUMNS, migrateInSteps, migrationsFolder } from "../src/client";
+import {
+  applyExtraSchema,
+  type Database,
+  EXTRA_COLUMNS,
+  migrateInSteps,
+  migrationsFolder,
+  serializeDates,
+} from "../src/client";
 import { StatementCachePGlite } from "../src/pglite-statements";
 import * as schema from "../src/schema";
 import { tracingLogger } from "../src/trace";
@@ -18,7 +25,7 @@ import { tracingLogger } from "../src/trace";
  *
  * - Default: in-memory PGlite (with pgvector) inside the test process; nothing to install.
  * - With `TEST_DATABASE_URL` set: a throw-away database on a real PostgreSQL
- *   server, created per call and dropped on close (docs/adr/0003-testing-with-pglite.md).
+ *   server, copied per call from a migrated template and dropped on close (docs/adr/0003-testing-with-pglite.md).
  *
  * `pglite` is exposed for tests that exercise LISTEN/NOTIFY directly.
  */
@@ -130,23 +137,70 @@ export async function runMigration(db: Database, name: string) {
   for (const statement of statements) await db.execute(sql.raw(statement));
 }
 
+/** The advisory lock a process takes while it looks for, or builds, the server's template database. */
+const TEMPLATE_LOCK = 4_242_018;
+
 async function createOnServer(serverUrl: string) {
+  const template = await serverTemplate(serverUrl);
   const name = `dougbot_test_${crypto.randomUUID().replaceAll("-", "")}`;
   const admin = postgres(serverUrl, { max: 1, onnotice: () => {} });
-  await admin.unsafe(`create database ${name}`);
+  await admin.unsafe(`create database ${name} template ${template}`);
 
+  const { client, db } = connect(serverUrl, name);
+  let closing: Promise<void> | undefined;
+  const drop = async () => {
+    await client.end({ timeout: 5 });
+    await admin.unsafe(`drop database if exists ${name} with (force)`);
+    await admin.end({ timeout: 5 });
+  };
+  // Once, however many times it is asked, as the built-in database's.
+  return { db: db as unknown as Database, close: () => (closing ??= drop()) };
+}
+
+/** A pool on one of the server's databases, set up as the app's own (`createDatabase`). */
+function connect(serverUrl: string, name: string) {
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
-  const client = postgres(url.toString(), { max: 5, onnotice: () => {} });
+  const client = postgres(url.toString(), { max: 5, onnotice: () => {}, connection: { jit: "off" } });
   const db = drizzlePostgres(client, { schema, casing: "snake_case", logger: tracingLogger });
-  await migrateInSteps(db, migrationsFolder);
+  serializeDates(client);
+  return { client, db };
+}
 
-  return {
-    db: db as unknown as Database,
-    close: async () => {
+/**
+ * The migrated database every test database on the server is copied from, named after the migrations as the built-in
+ * one's file is. One process builds it while the others wait on the lock; it takes its final name only once migrated,
+ * so one that stopped halfway is never copied.
+ */
+let onServer: Promise<string> | undefined;
+function serverTemplate(serverUrl: string): Promise<string> {
+  onServer ??= buildOnServer(serverUrl).catch((error) => {
+    onServer = undefined;
+    throw error;
+  });
+  return onServer;
+}
+
+async function buildOnServer(serverUrl: string): Promise<string> {
+  const name = `dougbot_template_${templateKey()}`;
+  const building = `${name}_new`;
+  const admin = postgres(serverUrl, { max: 1, onnotice: () => {} });
+  try {
+    await admin`select pg_advisory_lock(${TEMPLATE_LOCK}::bigint)`;
+    const [made] = await admin`select 1 from pg_database where datname = ${name}`;
+    if (made) return name;
+    await admin.unsafe(`drop database if exists ${building} with (force)`);
+    await admin.unsafe(`create database ${building}`);
+    const { client, db } = connect(serverUrl, building);
+    try {
+      await migrateInSteps(db, migrationsFolder);
+    } finally {
       await client.end({ timeout: 5 });
-      await admin.unsafe(`drop database if exists ${name} with (force)`);
-      await admin.end({ timeout: 5 });
-    },
-  };
+    }
+    await admin.unsafe(`alter database ${building} rename to ${name}`);
+    return name;
+  } finally {
+    // Ending the session releases the lock.
+    await admin.end({ timeout: 5 });
+  }
 }
