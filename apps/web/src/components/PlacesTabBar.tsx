@@ -30,9 +30,13 @@ function useKeyboardOpen(enabled: boolean): boolean {
     const vv = window.visualViewport;
     if (!vv) return;
     let baseline = window.innerHeight;
+    let width = window.innerWidth;
     const onResize = () => {
-      // Orientation change or browser bar growth raises the baseline; soft keyboard shrinks only `vv.height`.
-      if (window.innerHeight > baseline) baseline = window.innerHeight;
+      // Rotation and window resizing can reduce both dimensions without showing a keyboard.
+      if (window.innerWidth !== width || window.innerHeight > baseline) {
+        width = window.innerWidth;
+        baseline = window.innerHeight;
+      }
       setOpen(baseline - vv.height > KEYBOARD_SHRINK_PX);
     };
     onResize();

@@ -1588,7 +1588,7 @@ async function startPublicTunnel(
   let ready: { app: App; url: string };
   try {
     await removePrevious(ui, stop);
-    ui.wait(words.waiting);
+    ui.wait(t().app.starting);
     await composeUp(ui);
     let app = await tunnelAnswer(opts, ui);
     if (networkOf(previous) === "dougbot" && failedTunnel(app)) {

@@ -289,4 +289,6 @@ export const CHANNELS = {
   event: "app:event",
   resize: "app:resize",
   coverInvoke: "cover:invoke",
+  /** The main pages hear that a widget on the desktop changed (the page reloads it at once). */
+  homeWidgetsChanged: "main:home-widgets-changed",
 } as const;
