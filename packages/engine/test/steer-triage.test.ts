@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import {
   createAgent,
   createJobHandlers,
@@ -289,6 +289,28 @@ describe("a message sent while the agent works", () => {
     await stopChecksSettled();
     expect((await runById(dmRun.id))?.pendingMessageIds).toContain(sentInDm.id);
     expect(inDm.seen).toHaveLength(0);
+  });
+
+  test("one statement takes the pending batch in order, once, and leaves after-run messages alone", async () => {
+    const { run } = await working();
+    const pending = [crypto.randomUUID(), crypto.randomUUID()];
+    const later = [crypto.randomUUID()];
+    const put = (pendingMessageIds: string[]) =>
+      f.db
+        .update(schema.agentRuns)
+        .set({ pendingMessageIds, afterMessageIds: later })
+        .where(eq(schema.agentRuns.id, run.id));
+    await put(pending);
+    const first = await countQueries(() => takeInbox(f.db, run.id, { awaitTriage: true }));
+    expect(first.result).toEqual(pending);
+    expect(first.queries).toBe(1);
+    expect(await takeInbox(f.db, run.id)).toEqual([]);
+    await put(pending);
+    const batches = await Promise.all([takeInbox(f.db, run.id), takeInbox(f.db, run.id)]);
+    expect(batches).toContainEqual([]);
+    expect(batches).toContainEqual(pending);
+    expect(await runById(run.id)).toMatchObject({ pendingMessageIds: [], afterMessageIds: later });
+    expect(await takeInbox(f.db, crypto.randomUUID())).toEqual([]);
   });
 
   test("the run waits a moment for a message under triage, never past the grace, and not at all without one", async () => {

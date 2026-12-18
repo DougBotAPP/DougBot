@@ -46,7 +46,7 @@ test("typing frames fan out to subscribers of the channel (throttled), never to 
   });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
-  const { orgId, channelId } = await seedOrg(owner);
+  const { orgId, channelId, agentId } = await seedOrg(owner);
   const url = `ws://127.0.0.1:${server.port}/api/ws?orgId=${orgId}`;
   const a = connect(url, { origin: ORIGIN, cookie: owner.cookie() });
   const b = connect(url, { origin: ORIGIN, cookie: owner.cookie() });
@@ -74,16 +74,37 @@ test("typing frames fan out to subscribers of the channel (throttled), never to 
   expect(heard[0]).toMatchObject({ type: "user.typing", channelId, threadId: null });
   // The agents' Claude Code processes there start ahead (`cliPrewarm`): only frames that went through, with the org.
   expect(t.typed).toEqual([
-    { orgId, channelId, threadId: null },
-    { orgId, channelId, threadId: null },
+    { orgId, channelId, threadId: null, personId: (typing.event as { userId: string }).userId },
+    { orgId, channelId, threadId: null, personId: (typing.event as { userId: string }).userId },
   ]);
   // Typed in a thread: the frame says which, so only that thread's view shows it.
   const threadId = "0193a2b4-0000-7000-8000-0000000000aa";
-  b.send({ type: "typing", channelId, threadId });
+  b.send({ type: "typing", channelId, threadId, agentId, userId: "forged", text: "private draft" });
   const inThread = await a.until(
     (f) => f.type === "event" && (f.event as { threadId?: unknown }).threadId === threadId,
   );
   expect(inThread.event).toMatchObject({ type: "user.typing", channelId, threadId, ttlMs: 5000 });
+  expect(inThread.event).not.toHaveProperty("agentId");
+  expect(heard.at(-1)).not.toHaveProperty("agentId");
+  expect(t.typed.at(-1)).toEqual({
+    orgId,
+    channelId,
+    threadId,
+    mention: { agentId, userId: (inThread.event as { userId: string }).userId },
+  });
+  expect(t.typed.at(-1)).not.toMatchObject({ mention: { userId: "forged" } });
+  const hint = { type: "typing", channelId, agentId, hintOnly: true };
+  expect(parseClientFrame(JSON.stringify({ ...hint, kind: "voice" }))).toBeNull();
+  expect(parseClientFrame(JSON.stringify({ ...hint, agentId: "bogus" }))).toBeNull();
+  expect(parseClientFrame(JSON.stringify({ ...hint, threadId: "bogus" }))).toBeNull();
+  // The completed address arrived after the '@'. It is private and cannot exhaust the public frame budget.
+  b.send(hint);
+  b.send(hint);
+  b.send({ type: "typing", channelId, kind: "voice" });
+  await a.until((f) => f.type === "event" && (f.event as { kind?: string }).kind === "voice");
+  await Bun.sleep(50);
+  expect(t.typed.filter((w) => w.mention && !w.threadId)).toHaveLength(1);
+  expect(heard).toHaveLength(4);
   a.ws.close();
   b.ws.close();
 });

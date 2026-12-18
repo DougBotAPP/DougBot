@@ -5,7 +5,7 @@ import type { AppLocale } from "@dougbot/i18n/locale";
 import { fileRefOf } from "../artifacts";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
-import { caches } from "../cache";
+import { caches, markOrgResource } from "../cache";
 import { ValidationError } from "../errors";
 import { publishAgentsChanged } from "../events";
 import { requirePermission } from "../organizations";
@@ -358,6 +358,7 @@ export async function saveBrand(
           .values({ orgId, slug, name: slug, ...values, createdByUserId: userId })
           .returning({ id: skills.id });
     if (!row) throw new Error("brand skill write returned nothing");
+    markOrgResource(orgId, "skills");
     const [settings] = await tx
       .select({ dougTeam: organizationSettings.dougTeam })
       .from(organizationSettings)

@@ -14,6 +14,33 @@ export const BURST_MAX_WINDOWS = 4;
  * short enough that one message alone starts its answer at once. What comes later still reaches the run (its inbox).
  */
 export const TYPING_GRACE_MS = 500;
+// People often omit the final question mark in chat. Keep the pause for trailing joiners,
+// e.g. "qual o prazo para a entrega do" or "what do you think about".
+const questionStart =
+  /^(?:qual|quais|quem|como|onde|quando|quant[oa]s?|por que|o que|what|which|who|why|when|where|how)\s/iu;
+const openEnding =
+  /\s(?:[ao]s?|um|uma|[dn][ao]s?|para|pra|com|de|e|ou|mas|que|se|por|sobre|and|or|but|the|of|to|for|in|with|on|about|if|is|are)$/iu;
+
+/** A complete request can start as soon as context is ready. A follow-up already in the
+ * inbox or a typing/recording frame heard during preparation still gets the full window. */
+export function typingGraceMs({ body, meta }: Pick<Message, "body" | "meta">): number {
+  if (meta?.artifacts || meta?.voice || meta?.media || meta?.via || meta?.liveRef || meta?.page || meta?.screen)
+    return TYPING_GRACE_MS;
+  const text = body.trim().replace(/^@\S+\s+/, "");
+  const question = text.search(/[?？](?:\s|$)/);
+  if (text.endsWith("...")) return TYPING_GRACE_MS;
+  if (question >= 0) {
+    const head = text.slice(0, question).trim();
+    // “Qual o prazo?” is complete. A greeting, a trailing preposition or the start of another thought still waits.
+    const short = question === text.length - 1 && questionStart.test(head) && !openEnding.test(head);
+    return /[?？.!]$/u.test(text) && (short || head.split(/\s+/, 4).length >= 4) ? 0 : TYPING_GRACE_MS;
+  }
+  const words = text.split(/\s+/, 6).length;
+  if (words >= 6 && /[.!]$/u.test(text)) return 0;
+  return words >= 5 && questionStart.test(text) && /[\p{L}\p{N}]$/u.test(text) && !openEnding.test(text)
+    ? 0
+    : TYPING_GRACE_MS;
+}
 
 type TypingWhere = { channelId: string; threadId: string | null; userId: string };
 
@@ -62,10 +89,10 @@ export const typesInApp = (m: Pick<Message, "meta">) => !m.meta?.via;
  */
 export async function waitForBurst(
   db: Database,
-  trigger: Pick<Message, "orgId" | "channelId" | "threadId" | "authorUserId" | "createdAt" | "meta">,
+  trigger: Pick<Message, "orgId" | "channelId" | "threadId" | "authorUserId" | "createdAt" | "meta" | "body">,
   quietMs: number,
   signal?: AbortSignal,
-  /** With it, the wait ends after `TYPING_GRACE_MS` when the person hasn't typed since their message (`typingLogFor`). */
+  /** With it, the wait ends after `typingGraceMs` when the person hasn't typed since their message (`typingLogFor`). */
   typing?: TypingLog,
 ): Promise<void> {
   const author = trigger.authorUserId;
@@ -76,7 +103,7 @@ export async function waitForBurst(
       ? (offset: number) =>
           (typing.lastTyped(where) ?? Number.NEGATIVE_INFINITY) + offset >= trigger.createdAt.getTime()
       : null;
-  await waitQuiet(db, { ...trigger, authorUserId: author }, quietMs, signal, typed);
+  await waitQuiet(db, { ...trigger, authorUserId: author }, quietMs, signal, typed, typingGraceMs(trigger));
 }
 
 async function waitQuiet(
@@ -86,6 +113,7 @@ async function waitQuiet(
   signal: AbortSignal | undefined,
   /** Whether the person typed after their message, given the database clock minus this process's. */
   typed: ((offset: number) => boolean) | null,
+  graceMs: number,
 ): Promise<void> {
   const author = trigger.authorUserId;
   // Parar or a shutdown drain ends the wait at once: the run frees its slot instead of sitting out the window.
@@ -117,7 +145,7 @@ async function waitQuiet(
     const last = Math.max(from, row.latest || 0);
     // Nothing more on its way (no typing, no second message): only the grace, not the whole window.
     const quiet = typed && !typed(row.now - Date.now()) && last - from < 1;
-    const wait = Math.min(quiet ? from + Math.min(TYPING_GRACE_MS, quietMs) : last + quietMs, cap) - row.now;
+    const wait = Math.min(quiet ? from + Math.min(graceMs, quietMs) : last + quietMs, cap) - row.now;
     if (wait <= 0) return;
     const nap = Bun.sleep(Math.min(wait, quietMs));
     await (aborted ? Promise.race([nap, aborted]) : nap);

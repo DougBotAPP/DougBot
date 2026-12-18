@@ -154,12 +154,24 @@ export function recordedBrain(brain: Brain, db: Executor, run: RunRef): Brain {
     ...brain,
     kind: brain.kind,
     async *run(turn: BrainTurn, io: BrainIO) {
-      await append("turn_started", { session: turn.session?.id ?? null, resume: turn.session?.resume === true });
-      for await (const e of brain.run(turn, io)) {
-        // Kept before it is handed on: the engine stops reading at a turn's last event.
-        const kept = workEventOf(e);
-        if (kept) await append(kept.type, kept.payload);
-        yield e;
+      // Write `turn_started` concurrently so the CLI process launches without waiting on Postgres; preserve exact
+      // sequence order by chaining subsequent writes and flushing before terminal events and generator exit.
+      let chain: Promise<void> = append("turn_started", {
+        session: turn.session?.id ?? null,
+        resume: turn.session?.resume === true,
+      });
+      try {
+        for await (const e of brain.run(turn, io)) {
+          const kept = workEventOf(e);
+          if (kept) {
+            await chain;
+            chain = append(kept.type, kept.payload);
+          }
+          if (e.type === "done" || e.type === "error") await chain;
+          yield e;
+        }
+      } finally {
+        await chain;
       }
     },
   };

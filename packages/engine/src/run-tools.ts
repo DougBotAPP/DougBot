@@ -12,6 +12,8 @@ import { AWAIT_EVENT, awaitedEvents, SEND_MESSAGE, sendMessageCall } from "./cli
 import { EDIT_INSTRUCTIONS, editInstructionsForRun } from "./cli-session/instructions";
 import { cliSessionOn } from "./cli-session/on";
 import {
+  answerListing,
+  bridgeExtras,
   CATALOG_CALL,
   CATALOG_SEARCH,
   catalogList,
@@ -68,7 +70,7 @@ import {
 } from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
 import { WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
-import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import type { ToolContext, ToolDefinition, ToolListing, ToolOutput } from "./tools/types";
 import { withWikiLinks } from "./wiki-links";
 import { pauseWorkTimer, workHomeById } from "./works";
 
@@ -802,7 +804,8 @@ const loadedGroupsOf = (transcript: unknown): string[] | null => {
 export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity): Promise<BrainTool[]> {
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §4): few direct tools and `tool_call`.
   if (!id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId))) {
-    return catalogList((await allBridgeTools(deps, id, {})).tools);
+    const catalog = await allBridgeTools(deps, id, {});
+    return catalogList(catalog.tools, catalog.deferred, catalog.answering);
   }
   return (await allBridgeTools(deps, id)).tools;
 }
@@ -816,32 +819,41 @@ async function allBridgeTools(
   deps: RunToolsDeps,
   id: BridgeIdentity,
   catalog?: { queries?: string[]; names?: string[]; limit?: number },
-): Promise<{ tools: BrainTool[]; notes: string[]; why: Map<string, string> }> {
+): Promise<{ tools: BrainTool[]; notes: string[]; why: Map<string, string>; deferred?: boolean; answering?: boolean }> {
   const nothing = { notes: [], why: new Map<string, string>() };
   if (!deps.tools) return { tools: [], ...nothing };
   const { ctx, run } = await locate(deps.db, id);
+  const answering = !!catalog && (run?.transcript as { answerCatalog?: boolean } | null)?.answerCatalog === true;
   const asked = catalog?.queries || catalog?.names ? await deps.tools.reach(ctx, catalog) : null;
-  const tools = asked?.tools ?? (await (catalog ? deps.tools.granted(ctx) : deps.tools.list(ctx)));
-  const lacks = asked ? { notes: asked.notes, why: asked.why } : nothing;
+  const listing: ToolListing = {};
+  const tools =
+    asked?.tools ??
+    (await (catalog
+      ? deps.tools.granted(ctx, undefined, listing)
+      : deps.tools.list(ctx, ctx.loadedGroups ? listing : undefined)));
+  const lacks = asked
+    ? { notes: asked.notes, why: asked.why }
+    : {
+        ...nothing,
+        deferred: listing.deferred,
+        answering,
+      };
   // Our own tools before the connectors': a cap on the list (`MCP_TOOLS_MAX`) only ever drops connector tools.
   const ordered = [...tools.filter((t) => !t.connectionId), ...tools.filter((t) => t.connectionId)];
   const authority = run ? await runAuthorityById(deps.db, run.orgId, run.id) : null;
-  // The line before slow work (ADR 0207) and the goal of the work (doug-0042) are in hand from the first round, never
-  // behind a computer brain's tool search.
+  // Keep the first progress line in hand. A factual question discovers the long-work controls on demand.
   // Each with its group, for a CLI session's catalog (`withToolGroup`).
   const grouped = (t: ToolDefinition, tool: BrainTool) => withToolGroup(tool, toolGroupLabel(t));
-  if (!(authority?.kind === "routine" && authority.brief?.widget))
-    return {
-      tools: ordered.map((t) =>
-        grouped(
-          t,
-          isSayNow(t.name) || isSetGoal(t.name) || isFinishStage(t.name)
-            ? { ...brainToolOf(t), upFront: true }
-            : brainToolOf(t),
-        ),
-      ),
-      ...lacks,
-    };
+  if (!(authority?.kind === "routine" && authority.brief?.widget)) {
+    const listed = ordered.map((t) => {
+      const tool = brainToolOf(t);
+      if (isSayNow(t.name) || (!answering && (isSetGoal(t.name) || isFinishStage(t.name)))) tool.upFront = true;
+      const brief = answering && !asked && !t.connectionId && !isSensitive(t);
+      return grouped(t, brief ? answerListing(tool) : tool);
+    });
+    if (answering && asked) listed.push(...bridgeExtras(listed));
+    return { tools: listed, ...lacks };
+  }
   // A widget's refresh (ADR 0135 §5): what it reads with and answers through, in hand from the first round.
   let room = WIDGET_UP_FRONT_MAX;
   return {

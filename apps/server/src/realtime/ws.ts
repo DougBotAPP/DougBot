@@ -45,6 +45,7 @@ import {
   requireBrowserAccess,
   requireChannelAccess,
   requireProfileWatcher,
+  type TypingIn,
   taskReaderSql,
   touchLastSeen,
 } from "@dougbot/engine";
@@ -119,7 +120,7 @@ export interface RealtimeDeps {
   /** How often an open socket checks its session and channels again (`SESSION_RECHECK_MS`; tests go faster). */
   sessionRecheckMs?: number;
   /** A person typing in a conversation they may read (`cliPrewarm`: the agents' processes start ahead). */
-  typing?: (where: { orgId: string; channelId: string; threadId: string | null }) => void;
+  typing?: (where: TypingIn) => void;
 }
 
 /** A browser tab of the web app. */
@@ -219,7 +220,7 @@ const isWalletVoice = (ws: Bun.ServerWebSocket<SocketData>): ws is Bun.ServerWeb
 
 export type ClientFrame =
   | { type: "subscribe" | "unsubscribe"; channelId: string }
-  | { type: "typing"; channelId: string; threadId: string | null; kind?: "voice" }
+  | { type: "typing"; channelId: string; threadId: string | null; kind?: "voice"; agentId?: string; hintOnly?: true }
   | { type: "ping" };
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -296,17 +297,28 @@ export function parseClientFrame(raw: string | Buffer): ClientFrame | null {
       type?: unknown;
       channelId?: unknown;
       threadId?: unknown;
+      agentId?: unknown;
+      hintOnly?: unknown;
       kind?: unknown;
     };
     if (frame.type === "ping") return { type: "ping" };
     if (frame.type === "typing" && typeof frame.channelId === "string" && UUID.test(frame.channelId)) {
       const threadId = typeof frame.threadId === "string" && UUID.test(frame.threadId) ? frame.threadId : null;
+      const agentId =
+        frame.kind === undefined &&
+        (frame.threadId == null || threadId) &&
+        typeof frame.agentId === "string" &&
+        UUID.test(frame.agentId)
+          ? frame.agentId
+          : null;
+      if (frame.hintOnly === true && !agentId) return null;
       // Any other kind (a newer app's) reads as typing.
       return {
         type: "typing",
         channelId: frame.channelId,
         threadId,
         ...(frame.kind === "voice" ? { kind: frame.kind } : {}),
+        ...(agentId ? { agentId, ...(frame.hintOnly === true ? { hintOnly: true as const } : {}) } : {}),
       };
     }
     if (
@@ -1126,18 +1138,32 @@ export function createRealtime(deps: RealtimeDeps) {
           // Only into channels this connection is subscribed to (already authorized); at most two every 2 s (the apps
           // send one every 3 s, and one more when a new message starts).
           if (!ws.data.subscriptions.has(channelId)) return;
-          const t = await deps.rateLimiter.consume(`typing:${ws.data.connectionId}:${channelId}`, {
-            limit: 2,
-            windowMs: 2000,
-          });
+          const t = frame.hintOnly
+            ? await deps.rateLimiter.consume(`typing-hint:${ws.data.connectionId}:${channelId}`, {
+                limit: 1,
+                windowMs: 3000,
+              })
+            : await deps.rateLimiter.consume(`typing:${ws.data.connectionId}:${channelId}`, {
+                limit: 2,
+                windowMs: 2000,
+              });
           if (!t.allowed) return;
-          await publishTyping(deps.pubsub, {
+          if (!frame.hintOnly)
+            await publishTyping(deps.pubsub, {
+              channelId,
+              threadId: frame.threadId,
+              userId: ws.data.user.id,
+              kind: frame.kind,
+            });
+          // A prewarm hint is local to this server. It never goes to the channel or the typing topic.
+          deps.typing?.({
+            orgId: ws.data.orgId,
             channelId,
             threadId: frame.threadId,
-            userId: ws.data.user.id,
-            kind: frame.kind,
+            ...(frame.agentId
+              ? { mention: { agentId: frame.agentId, userId: ws.data.user.id } }
+              : { personId: ws.data.user.id }),
           });
-          deps.typing?.({ orgId: ws.data.orgId, channelId, threadId: frame.threadId });
           return;
         }
         if (frame.type === "unsubscribe") {

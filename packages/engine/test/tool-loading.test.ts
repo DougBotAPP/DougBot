@@ -2,21 +2,42 @@ import { afterEach, expect, test } from "bun:test";
 import { asc, eq, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import {
+  ANSWER_TOOLS,
+  asksForAnswer,
+  asksFromChatOnly,
   chooseToolGroups,
   createFakeJudge,
+  createJobHandlers,
   createToolGateway,
   describeCapabilities,
   drainOutbox,
   grantScopes,
   type Judge,
+  namedAppGroup,
+  needsLocalTools,
   postPersonMessage,
   presentTools,
+  simpleAppLookup,
   type ToolContext,
   type ToolDefinition,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
+test("local questions keep the computer's native tools even if they look like fact lookups", () => {
+  for (const question of [
+    "Qual versão está neste repositório?",
+    "Qual é o problema no código?",
+    "O que diz o arquivo ~/notas?",
+    "What's in settings.json?",
+    "Qual o status do deploy?",
+    "O que a $revisao recomenda?",
+    "Is this branch ahead?",
+  ])
+    expect(needsLocalTools(question)).toBe(true);
+  for (const question of ["What did Ana report?", "Qual é o prazo?", "Quem aprovou a localização?"])
+    expect(needsLocalTools(question)).toBe(false);
+});
 afterEach(async () => {
   const current = f;
   f = undefined as unknown as Fixture;
@@ -44,6 +65,168 @@ const tools = (): ToolDefinition[] => [
   tool("browser_read", "browser:use"),
   tool("sentry_search_issues", "sentry:read", { connectionId: SENTRY, connectorLabel: "Sentry" }),
 ];
+
+test("short questions can defer writing tools, even with a response format, actions keep them", () => {
+  for (const body of [
+    "@dev Qual é o prazo? Só a data.",
+    "Qual fornecedor envia no mesmo dia? Só o nome.",
+    "Diga se temos evidência suficiente.",
+    "On the current plan, how many seats are left? Just the number.",
+    "Who reviewed the order",
+  ])
+    expect(asksForAnswer(body)).toBe(true);
+  for (const body of [
+    "Pode criar uma campanha?",
+    "Consegue fazer um relatório?",
+    "Could you prepare a presentation?",
+    "Qual o prazo? Manda no canal.",
+    "Quais são as opções? Envie uma enquete.",
+    "Qual dos dois? Agende para amanhã.",
+    "Quem decidiu? Avise @bia.",
+    "How many? Send the result to finance.",
+    "What is wrong with `run()`?",
+    "Qual a cor de https://example.org?",
+    "Qual foi a decisão?\nComece a trabalhar.",
+    "ok",
+    "sim",
+    `Who ${"x".repeat(320)}?`,
+  ])
+    expect(asksForAnswer(body)).toBe(false);
+});
+
+test("only explicit source limits skip tool prediction", () => {
+  for (const body of [
+    "@dev Com base só nesta conversa, quem decidiu?",
+    "Use apenas o texto acima. Qual era a dúvida?",
+    "@dev Based only on this thread, what changed?",
+    "Use only the text above. Who signed?",
+  ])
+    expect(asksFromChatOnly(body)).toBe(true);
+  for (const body of [
+    "Com base nesta conversa e no estoque, o que falta?",
+    "Não se baseie só na conversa. Pode consultar o Atlas?",
+    "Só na conversa do WhatsApp, o que ficou marcado?",
+    "Translate 'only from this chat, what changed?'",
+    "Only from this chat and my email, which quote is newer?",
+    "Use apenas o texto acima. Envie o resumo.",
+  ])
+    expect(asksFromChatOnly(body)).toBe(false);
+});
+
+test("an explicit chat-only question keeps search and the usual response checks", async () => {
+  f = await setup({
+    toolsOnDemand: true,
+    contextTools: true,
+    issueTools: true,
+    conductJudges: true,
+    judge: (kind) => (kind === "follow_through" ? "done" : undefined),
+    reply: () => ({ chunks: ["A equipe ainda não decidiu."] }),
+  });
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "issues:read" }]);
+  await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev Só pelo que foi dito aqui, quem cuida das entregas?",
+  });
+  await drainOutbox(f.db, f.handlers);
+  const calls = (f.context.judge as ReturnType<typeof createFakeJudge>).calls.map((c) => c.kind);
+  expect(calls).not.toContain("tool_groups");
+  expect(calls).toContain("follow_through");
+  expect(systemText(f.provider.calls[0]?.request.system ?? "")).toContain("limited the evidence to this conversation");
+  const names = f.provider.calls[0]?.request.tools?.map((t) => t.name);
+  expect(names).toContain("find_tools");
+  expect(names).toContain("search_context");
+  expect(names).not.toContain("list_issues");
+});
+
+test("a conversation-only restriction skips the wiki for that question alone", async () => {
+  f = await setup({ wikiTools: true, contextTools: true, reply: () => ({ chunks: ["Ainda não sei."] }) });
+  const stages: string[][] = [];
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    onRunProfile({ parts }) {
+      stages.push((parts ?? []).map((p) => p.stage));
+    },
+  });
+  for (const body of ["@dev Use apenas o texto acima. Qual era a dúvida?", "@dev E o que consta na wiki?"]) {
+    await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, { body });
+    await drainOutbox(f.db, handlers);
+  }
+  expect(stages).toHaveLength(2);
+  expect(stages[0]).not.toContain("wiki");
+  expect(stages[1]).toContain("wiki");
+  expect(systemText(f.provider.calls[1]?.request.system ?? "")).not.toContain(
+    "limited the evidence to this conversation",
+  );
+});
+
+test("one clearly named app can load directly, never the mention, another account or a bulky schema", () => {
+  const question = "@dev quais os erros no Sentry?";
+  const catalog = tools();
+  const extra = (changes: Partial<ToolDefinition>) =>
+    tool("sentry_list", "sentry:read", {
+      connectionId: SENTRY,
+      connectorLabel: "Sentry",
+      ...changes,
+    });
+  expect(namedAppGroup(question, catalog)).toBe("sentry");
+  expect(namedAppGroup("@sentry quais os erros?", catalog)).toBeNull();
+  expect(
+    namedAppGroup("qual a diferença entre Sentry e Atlas?", [
+      ...catalog,
+      extra({ connectorLabel: "Atlas", connectionId: "other", scope: "custom:other:read" }),
+    ]),
+  ).toBeNull();
+  expect(namedAppGroup(question, [...catalog, extra({ connectionId: "another" })])).toBeNull();
+  expect(namedAppGroup(question, [...catalog, extra({ description: "x".repeat(9000) })])).toBeNull();
+  expect(
+    namedAppGroup(question, [...catalog, ...Array.from({ length: 10 }, (_, i) => extra({ name: `sentry_${i}` }))]),
+  ).toBeNull();
+});
+
+test("short lookups skip extra predictions only when the agent has the named app", async () => {
+  for (const body of [
+    "@dev Quais os erros no Sentry?",
+    "Consulte o Atlas. Qual o saldo atual?",
+    "How many cases are open in Sentry?",
+  ])
+    expect(simpleAppLookup(body)).toBe(true);
+  for (const body of [
+    "Quais os erros no Sentry e quais tarefas temos?",
+    "Which Sentry issues also appear in chat?",
+    "Quais os erros no Sentry? Abra uma tarefa.",
+    "Atualize o Sentry.",
+    "Qual é a prioridade? Qual o status no Sentry?",
+  ])
+    expect(simpleAppLookup(body)).toBe(false);
+  f = await setup({
+    toolsOnDemand: true,
+    contextTools: true,
+    issueTools: true,
+    conductJudges: true,
+    toolSources: [{ name: "test", tools: async () => tools().filter((t) => t.connectionId === SENTRY) }],
+    judge: (kind) => (kind === "follow_through" ? "done" : kind === "tool_groups" ? 0.9 : 0),
+    reply: () => ({ chunks: ["Não encontrei erros."] }),
+  });
+  const judgments = () => (f.context.judge as ReturnType<typeof createFakeJudge>).calls.map((c) => c.kind);
+  await grantScopes(f.db, f.org.id, f.agent.id, [
+    { connectionId: SENTRY, scope: "sentry:read" },
+    { connectionId: null, scope: "issues:read" },
+  ]);
+  await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, { body: "@dev quais os erros no Sentry?" });
+  await drainOutbox(f.db, f.handlers);
+  const names = (index: number) => f.provider.calls[index]?.request.tools?.map((t) => t.name);
+  expect(names(0)).toContain("sentry_search_issues");
+  expect(names(0)).not.toContain("list_issues");
+  expect(names(0)).toContain("find_tools");
+  expect(judgments()).not.toContain("tool_groups");
+  expect(judgments()).toContain("follow_through");
+  for (const body of ["@dev Quais os erros no Sentry e quais tarefas temos?", "@dev Quais são as tarefas pendentes?"]) {
+    await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, { body });
+    await drainOutbox(f.db, f.handlers);
+  }
+  expect(judgments().filter((k) => k === "tool_groups")).toHaveLength(2);
+  expect(names(1)).toContain("sentry_search_issues");
+  expect(names(1)).toContain("list_issues");
+});
 
 test("tools on demand: core and loaded groups as they are, the rest behind find_tools / use_tool", () => {
   expect(presentTools(tools()).map((t) => t.name)).toHaveLength(9);
@@ -132,6 +315,35 @@ async function ctxOf(fx: Fixture, loadedGroups: string[]): Promise<ToolContext> 
     loadedGroups,
   };
 }
+
+test("answering defers known built-ins only, preserves selected groups and runs searches under the same grants", async () => {
+  f = await setup();
+  const all = [...tools(), tool("send_for_review", ""), tool("check_stock", "")];
+  const gateway = createToolGateway({ sources: [{ name: "test", tools: async () => all }] });
+  await grantScopes(f.db, f.org.id, f.agent.id, [
+    { connectionId: null, scope: "context:read" },
+    { connectionId: null, scope: "issues:read" },
+  ]);
+  const ctx = await ctxOf(f, [ANSWER_TOOLS, "issues"]);
+  const names = (await gateway.list(ctx)).map((t) => t.name);
+  expect(names).toContain("list_issues");
+  expect(names).toContain("search_context");
+  expect(names).toContain("check_stock");
+  expect(names).not.toContain("send_for_review");
+  expect(names).not.toContain("create_issue");
+  const call = (name: string, input: Record<string, unknown>) =>
+    gateway.invoke(ctx, { toolUseId: crypto.randomUUID(), name, input });
+  expect(await call("find_tools", { query: "send_for_review" })).toMatchObject({
+    output: { content: expect.stringContaining("- send_for_review") },
+  });
+  expect(await call("use_tool", { tool: "send_for_review", arguments: {} })).toMatchObject({
+    output: { content: "send_for_review ok" },
+  });
+  expect(await call("use_tool", { tool: "create_issue", arguments: {} })).toMatchObject({
+    output: { isError: true },
+  });
+  expect(presentTools(all, undefined, [ANSWER_TOOLS, "memory"]).map((t) => t.name)).toContain("remember");
+});
 
 test("find_tools finds a tool not loaded; use_tool and its real name run it, as itself", async () => {
   f = await setup();

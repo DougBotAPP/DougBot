@@ -85,3 +85,29 @@ the same in other words were folded in, so a DM "oi" is the same size as before 
 and out of `toTurns`. The note "# You already answered" is a per-turn block, so the CLI reads it in "# This turn"
 (`thisTurnParts`) and doesn't say it again. It is the only judge a CLI session's turn asks; none sizes its work
 (doug-0068 §12). Held by `quick-ack.test.ts` ("a CLI session hears the first words too", "a CLI session: small talk").
+
+## 2026-12-17 · Time to the answer
+
+The router and executor start complete in-app questions of at least four words as soon as context is ready.
+They also recognize short Portuguese or English questions with an interrogative opening and a final question
+mark, such as “Qual o prazo?”. A trailing preposition or an unfinished second thought retains the pause.
+The same applies to a sentence of six words ending in a period or exclamation mark and a Portuguese or English
+question without punctuation from five words, except when the last word suggests that more is coming.
+Short openings, fragments and attachments retain 500 ms. A typing or recording signal already heard after the
+message keeps the full quiet window. A later addition reaches the run's inbox. Clients without typing support
+retain the full window. Independent reads for the tools, agent, channel and context run together. Session handoff
+looks up an author separately only if the page of recent history didn't reach their latest message.
+
+Every agent leads with the answer and its basis. It can use facts already given, including explicit uncertainty,
+and still verifies current state and conflicts. The CLI bridge lists `read_artifact` directly when granted, saving
+a discovery round for a common read. Shorter descriptions keep the existing prompt budgets.
+
+`packages/engine/eval/reply-latency.ts` measures from posting a synthetic question to the final reply event.
+An acknowledgement never stops the clock. The scripted provider measures overhead only. Real model comparisons
+use the same provider and cases on both revisions. Use `--chat --reuse` to keep the database and agent while
+starting a new conversation for each question. Use `--requests` for direct requests and unpunctuated questions
+against the same facts. Inspect the answers alongside the automatic checks.
+
+The server logs `claim_to_first_brain_ms` on the first dispatch of a fresh run, with the brain kind and whether
+tool discovery was deferred. Compare with `claim_to_first_delta_ms` for the same run to isolate the wait after
+dispatch. A delta can still be working text. Only the posted message counts as delivery.

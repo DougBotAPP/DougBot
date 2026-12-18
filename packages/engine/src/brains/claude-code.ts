@@ -12,6 +12,7 @@ import {
   type CliMcpTurnPolicy,
   CONTEXT_LIMIT_PROTOCOL,
   CONVERSATION_PROTOCOL,
+  FIRST_TURN_PREWARM_PROTOCOL,
   HANDOFF_PROTOCOL,
   INTERRUPT_PROTOCOL,
   LOCKED_BRAIN_PROTOCOL,
@@ -500,6 +501,18 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           system: apart ? turn.system : systemWithConversation(turn, code?.prompt),
           ...(apart ? { conversation: [turn.conversation, code?.prompt].filter(Boolean).join("\n\n") } : {}),
           prompt: computerPrompt(turn, code?.start),
+          ...(turn.readAnswer &&
+          turn.cliSession &&
+          (status?.protocol ?? 0) >= FIRST_TURN_PREWARM_PROTOCOL &&
+          permissions?.mode === "work" &&
+          !agent.coder &&
+          !personalMcp &&
+          !cliMcp?.enabled &&
+          !turn.skills?.length &&
+          !code?.cwd &&
+          !session.cwd
+            ? { readAnswer: true }
+            : {}),
           mcp: { token: deps.mcpToken?.(turn) ?? randomBytes(24).toString("base64url") },
           keepAlive: deps.keepAlive !== false,
           // docs/adr/doug-0068-agent-as-cli-session.md §5: a cancel is the CLI's interrupt, its process kept.

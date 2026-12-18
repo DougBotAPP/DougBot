@@ -263,6 +263,7 @@ test('the desktop, which "all tools" never covers, is named with what giving it 
   // Its own permission given, Run code is what's left to ask for: named, and a call says so.
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "desktop:use" }]);
   expect(await findTools(ctx, "click a button in an app")).toContain(`\n- ${RUN_CODE}, for:\n  ${DESKTOP_DO}\n`);
+  expect(await findTools(ctx, "clicar no botão do aplicativo")).toContain(`\n- ${RUN_CODE}, for:\n  ${DESKTOP_DO}\n`);
   const call = await f.tools?.invoke(ctx, { toolUseId: "tu_desktop", name: "desktop_do", input: { steps: [] } });
   expect(call?.type === "result" ? call.output.content : "").toBe(
     'Not allowed: this agent lacks the scope sandbox:run. If the request needs it, call request_permission now with permission "sandbox:run": a card asks a person and your work goes on once they decide. Never ask the person to try again',

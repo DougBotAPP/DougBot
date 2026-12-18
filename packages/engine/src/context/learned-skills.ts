@@ -1,6 +1,7 @@
 import type { BlobStoreResolver, PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, inArray, isNull, lt, or, rowsOf, schema, sql } from "@dougbot/db";
 import { recordAgentActions } from "../agent-actions";
+import { markOrgResource } from "../cache";
 import { runCalls } from "../continuation";
 import { dmPeople } from "../dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -556,6 +557,7 @@ export async function createSkillAsAgent(
       })
       .returning();
     if (!skill) throw new Error("skill insert returned nothing");
+    markOrgResource(ctx.orgId, "skills");
     await db.insert(skillRevisions).values({
       orgId: ctx.orgId,
       skillId: skill.id,
@@ -824,6 +826,7 @@ async function promoteCluster(deps: ContextDeps, orgId: string, agentId: string,
       })
       .returning();
     if (!skill) throw new Error("skill insert returned nothing");
+    markOrgResource(orgId, "skills");
     await tx.insert(agentSkills).values({ orgId, agentId, skillId: skill.id, enabled: true });
     await tx
       .update(contextItems)
@@ -1097,6 +1100,7 @@ export async function saveReviewedSkill(
         })
         .returning();
       if (!skill) throw new Error("skill insert returned nothing");
+      markOrgResource(input.orgId, "skills");
       await tdb.insert(skillRevisions).values({
         orgId: input.orgId,
         skillId: skill.id,

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, type Executor, eq, isNull, schema, sql } from "@dougbot/db";
 import type { BrainSession } from "../brains/types";
+import { memoizedRunRead } from "../cache";
 import {
   DEFAULT_KNOWLEDGE,
   defaultKnowledgeBySlug,
@@ -107,6 +108,7 @@ export function planTurnContext(
 export const resendContext = (delivered: CliSessionDelivered): CliSessionDelivered => ({
   system: delivered.system,
   sections: sectionHashes(delivered.system),
+  ...(delivered.readAnswer ? { readAnswer: true } : {}),
 });
 
 /** A computer brain's turn as the CLI session sends it, with how to close it. */
@@ -176,12 +178,14 @@ export async function cliSessionTurn<T extends TurnText>(
   db: Executor,
   on: boolean,
   turn: T,
-  options?: { keepSkillsList?: boolean },
+  options?: { keepSkillsList?: boolean; readAnswer?: boolean },
 ): Promise<CliSessionTurn<T>> {
   const none: CliSessionTurn<T> = { turn, bound: false, ended: async () => {}, failed: async () => {} };
   const session = turn.session;
   if (!on || !session?.id) return none;
-  const binding = await bindingOfSession(db, turn.orgId, turn.agentId, session.id);
+  const binding = await memoizedRunRead(`cliBinding:${turn.orgId}:${turn.agentId}:${session.id}`, () =>
+    bindingOfSession(db, turn.orgId, turn.agentId, session.id),
+  );
   if (!binding) return none;
   // Lean (§12): the agent's instructions and essential memory first, the product's mechanics as room allows.
   const [memory, dbSkills] = await Promise.all([
@@ -192,6 +196,13 @@ export async function cliSessionTurn<T extends TurnText>(
   const dbSlugs = new Set(dbSkills.map((s) => s.slug.toLowerCase()));
   const standing = standingWordsOf(turn.system);
   const explicitSlugs = new Set(extractSkillMentions(turn.trigger ?? ""));
+  // Default knowledge is already available through load_skill. Don't ship native plugin folders just to answer
+  // a fact. Keep installed skills, explicit mentions and conversations which have started work on the full path.
+  const readAnswer =
+    options?.readAnswer === true &&
+    dbSkills.length === 0 &&
+    explicitSlugs.size === 0 &&
+    (!session.resume || binding.delivered?.readAnswer === true);
   const explicitCliKnowledge = canLoadSkill
     ? DEFAULT_KNOWLEDGE.filter((k) => explicitSlugs.has(k.slug) && !dbSlugs.has(k.slug)).map((k) => ({
         slug: k.slug,
@@ -199,9 +210,10 @@ export async function cliSessionTurn<T extends TurnText>(
         body: k.body,
       }))
     : [];
-  const autoCliKnowledge = canLoadSkill
-    ? defaultKnowledgeCliSkills(dbSlugs, [standing, turn.trigger].filter(Boolean).join("\n"))
-    : [];
+  const autoCliKnowledge =
+    canLoadSkill && !readAnswer
+      ? defaultKnowledgeCliSkills(dbSlugs, [standing, turn.trigger].filter(Boolean).join("\n"))
+      : [];
   const autoSlugs = new Set(autoCliKnowledge.map((k) => k.slug));
   const builtInSkills = [...autoCliKnowledge, ...explicitCliKnowledge.filter((k) => !autoSlugs.has(k.slug))];
   const dbCap = Math.max(0, SKILLS_MAX_PER_AGENT - builtInSkills.length);
@@ -233,16 +245,22 @@ export async function cliSessionTurn<T extends TurnText>(
     (dbSkills.length > dbCap ||
       (dbSkills.length >= SKILLS_MAX_PER_AGENT && (await enabledSkillCount(db, turn.orgId, turn.agentId)) > dbCap));
   const keepSkillsList = requestedKeepSkills || skillsOverflow;
-  const lean = leanSystem([turn.system, memory, DELIVERY_RULE].filter(Boolean).join("\n\n"), undefined, {
-    keepSkillsList,
-  });
+  const lean = leanSystem(
+    [turn.system, memory, readAnswer ? "" : DELIVERY_RULE].filter(Boolean).join("\n\n"),
+    undefined,
+    {
+      keepSkillsList,
+    },
+  );
   const plan = planTurnContext(binding.delivered, lean.text, session.resume);
+  if (readAnswer) plan.delivered.readAnswer = true;
   const keep = (delivered: CliSessionDelivered | null) =>
     db
       .update(schema.agentCliSessions)
       .set({ delivered })
       .where(and(eq(schema.agentCliSessions.id, binding.id), eq(schema.agentCliSessions.orgId, binding.orgId)));
-  await keep(plan.delivered);
+  // Persist `delivered` concurrently with the CLI launch; `ended()` and `failed()` wait for it so rollback/count never race.
+  const kept = keep(plan.delivered).catch(() => {});
   // "# This turn" keeps the time, the place and why it was called: what a search on the trigger found is left to the
   // agent's own search_context (its essentials are in its system text).
   const found = turn.thisTurnFound?.trim() ?? "";
@@ -259,9 +277,11 @@ export async function cliSessionTurn<T extends TurnText>(
     ? requestedSkillsBlock(resolveRequestedSkills(turn.trigger ?? "", dbSkills, DEFAULT_KNOWLEDGE))
     : "";
   const recall = found && now.endsWith(found) ? turn.thisTurnRecall : undefined;
-  const thisTurn = [plan.update, head, requestedBlock, defaultKnowledgeTurnHint(matchedKnowledge), recall]
-    .filter(Boolean)
-    .join("\n\n");
+  const knowledge = defaultKnowledgeTurnHint(
+    matchedKnowledge,
+    readAnswer && !session.resume ? turn.trigger : undefined,
+  );
+  const thisTurn = [plan.update, head, requestedBlock, knowledge, recall].filter(Boolean).join("\n\n");
   const { thisTurnFound: _found, thisTurnRecall: _recall, keepSkillsList: _keepSkills, ...rest } = turn;
   const weight: CliTurnWeight = {
     systemChars: plan.system.length,
@@ -272,14 +292,23 @@ export async function cliSessionTurn<T extends TurnText>(
     thisTurnChars: thisTurn.length,
   };
   return {
-    turn: { ...(rest as T), system: plan.system, cliSession: true, skills, thisTurn },
+    turn: {
+      ...(rest as T),
+      system: plan.system,
+      cliSession: true,
+      skills,
+      thisTurn,
+      ...(readAnswer ? { readAnswer: true } : {}),
+    },
     bound: true,
     weight,
     ended: async () => {
+      await kept;
       const counted = await countTurn(db, binding.id, binding.orgId);
       if (counted) await queueReviewIfDue(db, counted, false);
     },
     failed: async () => {
+      await kept;
       // If the session's first turn (!session.resume or 0 turns completed) failed before completing, reset delivered
       // to null so the next retry re-sends the full system context and replacement handoff
       // (docs/adr/doug-0092-history-recall-and-session-handoff.md).

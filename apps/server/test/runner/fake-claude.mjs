@@ -805,7 +805,8 @@ function answerControl(req) {
     if (liveMode === "init_hang") return;
     if (liveMode === "init_error") return reply("error", { error: "initialize unsupported" });
     hooks = req.request.hooks ?? null;
-    return reply("success", { response: { commands: [] } });
+    const version = liveMode === "old_cli" ? "2.1.300" : liveMode === "no_version" ? undefined : "2.1.351";
+    return reply("success", { response: { commands: [], claude_code_version: version } });
   }
   if (req.request?.subtype === "set_model") {
     if (liveMode === "hang") return;

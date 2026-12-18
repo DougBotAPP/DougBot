@@ -367,7 +367,9 @@ describe("messages in a row (ADR 0112)", () => {
     const [run] = await runs();
     expect((run?.transcript as { request?: string } | undefined)?.request).toContain("inclui a semana passada");
     // Told how to take it: the system prompt says an update changes the work in progress.
-    expect(JSON.stringify(f.provider.calls[0]?.request.system)).toContain("into the work in progress");
+    expect(JSON.stringify(f.provider.calls[0]?.request.system)).toContain(
+      "Apply the latest corrections and additions to ongoing work",
+    );
   });
 
   test("a message sent while it writes its answer is never lost: the same run reads it next", async () => {
