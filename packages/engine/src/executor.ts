@@ -373,6 +373,7 @@ import { checkGuardrailPause, getGuardrailsConfig, isFreeApiModel } from "./guar
 import { askVerdict, handOffHolds, repeatedAsk, saysNeedsNothing } from "./hand-off";
 import { hiddenInReport, mergeHiddenHosts } from "./hidden-instructions";
 import {
+  brainSwitchOf,
   buildReplacementHandoff,
   classifyHandoffReason,
   type HandoffReason,
@@ -1151,6 +1152,12 @@ export interface Transcript {
   house?: true;
   /** Fast was refused on a turn of this run, which went on at standard speed (`meta.speedFallback`). */
   speedFallback?: boolean;
+  /**
+   * This run's AI is another than the conversation's last run's: the reply names both (`meta.handoff`), the new one
+   * having read the conversation's hand-off (doug-0092 addendum 2026-12-18). `handoffChecked`: looked once a run.
+   */
+  handoff?: { from: string; to: string };
+  handoffChecked?: true;
   /**
    * The plan refused the model "Automático" mapped to, and the turn went again on one the key serves
    * (`meta.modelStandIn`): labels for the line under the reply, the id that answered, and the computer and account
@@ -7884,7 +7891,7 @@ async function executeRunInner(
           turnPlan.session?.startReason === "new-session" &&
           transcript.messages.length <= 1 &&
           !isRoutineRoomKey(channelRow?.dmKey) &&
-          (await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt).catch(() => null)) === null;
+          (await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt, run.id).catch(() => null)) === null;
         const [builtHandoff, idleTier] = await Promise.all([
           finishedStages.length > 0
             ? recentConversation(db, run, {
@@ -7929,6 +7936,16 @@ async function executeRunInner(
               sessionCap,
             }).catch((): HandoffReason => "first")
           : null;
+        // The AI changed since this conversation's last run (a person's /model, the agent's AI changed): the reply says
+        // who handed over to whom (`meta.handoff`, doug-0092 addendum 2026-12-18). Once a run, at its first look.
+        if (!transcript.handoffChecked && (turnPlan.kind === "model" || builtHandoff)) {
+          transcript.handoffChecked = true;
+          const moved = await brainSwitchOf(db, run, {
+            kind: turnPlan.kind,
+            model: turnPlan.kind === "model" ? thinker.model : null,
+          }).catch(() => null);
+          if (moved) transcript.handoff = moved;
+        }
         if (prepComputerWrites) await prepComputerWrites;
         // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §3): its session's own system text,
         // what changed since at the top of the turn.
@@ -11423,14 +11440,16 @@ const withCode = (meta: Record<string, unknown> | undefined, code: ReturnType<ty
 
 /**
  * The quiet notes on a reply: Fast was refused and it came at standard speed (`meta.speedFallback`, the apps say so
- * under the reply), or the plan refused the model "Automático" picked (`meta.modelStandIn`).
+ * under the reply), the plan refused the model "Automático" picked (`meta.modelStandIn`), or another AI took the
+ * conversation over (`meta.handoff`).
  */
 const withFallback = (t: Transcript, meta: Record<string, unknown> | undefined) =>
-  t.speedFallback || t.modelStandIn
+  t.speedFallback || t.modelStandIn || t.handoff
     ? {
         ...(meta ?? {}),
         ...(t.speedFallback ? { speedFallback: true } : {}),
         ...(t.modelStandIn ? { modelStandIn: t.modelStandIn } : {}),
+        ...(t.handoff ? { handoff: t.handoff } : {}),
       }
     : meta;
 

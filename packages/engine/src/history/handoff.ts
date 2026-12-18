@@ -1,4 +1,7 @@
-import { and, desc, type Executor, eq, isNotNull, isNull, ne, schema, sql } from "@dougbot/db";
+import { and, asc, desc, type Executor, eq, inArray, isNotNull, isNull, ne, schema, sql } from "@dougbot/db";
+import { modelInfo } from "@dougbot/providers";
+import { BRAIN_NAMES, type ComputerBrainKind } from "../brains/types";
+import { runInSessionSql, type SessionWindow } from "../conversation-sessions";
 import { goalOf } from "../run-goal";
 import { replyThreadOf } from "../runs";
 import { redactCredentials, scrubSignIns } from "../tool-detail";
@@ -54,6 +57,12 @@ export const SUMMARY_HEADER = "--- conversation summary ---";
 export const IN_PROGRESS_HEADER = "--- your work here (newest first) ---";
 /** The conversation's saved summary in a capped session's handoff, at most this (taken from the recent messages). */
 export const SUMMARY_CHARACTERS = 2_000;
+/**
+ * The tab's earlier stretches as they were compacted when each closed (`session_summaries`, docs/adr/doug-0056 addendum
+ * 2026-12-18): what the excerpts can't hold, read with no model call. At most this, taken from the recent messages.
+ */
+export const COMPACTED_HEADER = "--- this conversation's earlier parts, compacted (oldest first) ---";
+export const COMPACTED_CHARACTERS = 3_000;
 /** The goals of the last runs here in a capped session's handoff, at most this. */
 export const IN_PROGRESS_CHARACTERS = 1_000;
 
@@ -207,13 +216,21 @@ export async function readHandoffHistory(
 export function renderReplacementHandoff(
   history: HandoffHistory,
   stepsByMessageId: ReadonlyMap<string, string>,
-  options: { earlierChat?: boolean; capped?: { summary?: string | null; inProgress?: string | null } } = {},
+  options: {
+    earlierChat?: boolean;
+    capped?: { summary?: string | null; inProgress?: string | null };
+    /** The tab's earlier stretches, compacted (`tabCompacted`); only when the excerpts leave messages out. */
+    compacted?: string | null;
+  } = {},
 ): BuiltHandoff | null {
+  const compacted =
+    options.compacted && history.hasOlder ? historyExcerpt(options.compacted, COMPACTED_CHARACTERS) : "";
   const summary = options.capped?.summary ? historyExcerpt(options.capped.summary, SUMMARY_CHARACTERS) : "";
   const inProgress = options.capped?.inProgress
     ? historyExcerpt(options.capped.inProgress, IN_PROGRESS_CHARACTERS)
     : "";
   const extras = [
+    ...(compacted ? [COMPACTED_HEADER, compacted] : []),
     ...(summary ? [SUMMARY_HEADER, summary] : []),
     ...(inProgress ? [IN_PROGRESS_HEADER, inProgress] : []),
   ];
@@ -504,15 +521,21 @@ export async function buildReplacementHandoff(
     if (messageId) stepsByMessageId.set(messageId, stepText);
   }
 
-  const capped = options.capped
-    ? await Promise.all([
-        conversationSummary(db, run).catch(() => null),
-        workInProgress(db, run).catch(() => null),
-      ]).then(([summary, inProgress]) => ({ summary, inProgress }))
-    : undefined;
+  const [capped, compacted] = await Promise.all([
+    options.capped
+      ? Promise.all([
+          conversationSummary(db, run).catch(() => null),
+          workInProgress(db, run, scope.sessionWindow).catch(() => null),
+        ]).then(([summary, inProgress]) => ({ summary, inProgress }))
+      : undefined,
+    history.hasOlder && scope.sessionWindow?.spans.length
+      ? tabCompacted(db, scope.orgId, scope.channelId, scope.sessionWindow.spans).catch(() => null)
+      : null,
+  ]);
   return renderReplacementHandoff(history, stepsByMessageId, {
     earlierChat: scope.hasEarlierChat,
     ...(capped ? { capped } : {}),
+    ...(compacted ? { compacted } : {}),
   });
 }
 
@@ -553,6 +576,42 @@ export async function recentConversation(
 }
 
 /**
+ * The summaries of the stretches a tab carries (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-18): each
+ * was compacted when it closed (`session.compact`), so a new session of the tab (another AI, another account, the tab
+ * opened again) starts from them besides the newest messages, as T3 Code hands a thread over compacted. Oldest first;
+ * null when none was written. No model call.
+ */
+async function tabCompacted(
+  db: Executor,
+  orgId: string,
+  channelId: string,
+  spans: readonly { from: string; until: string }[],
+): Promise<string | null> {
+  const { sessionSummaries } = schema;
+  const until = spans.map((s) => new Date(s.until));
+  if (until.length === 0) return null;
+  const rows = await db
+    .select({ title: sessionSummaries.title, summary: sessionSummaries.summary, digest: sessionSummaries.digest })
+    .from(sessionSummaries)
+    .where(
+      and(
+        eq(sessionSummaries.orgId, orgId),
+        eq(sessionSummaries.channelId, channelId),
+        eq(sessionSummaries.status, "done"),
+        inArray(sessionSummaries.untilAt, until),
+      ),
+    )
+    .orderBy(asc(sessionSummaries.untilAt));
+  const parts = rows.flatMap((r) => {
+    if (!r.summary) return [];
+    const open = r.digest?.openItems.length ? `\nStill open: ${r.digest.openItems.join("; ")}` : "";
+    const decided = r.digest?.decisions.length ? `\nDecided: ${r.digest.decisions.join("; ")}` : "";
+    return [cleanText(`${r.title ? `"${r.title}": ` : ""}${r.summary}${decided}${open}`, true)];
+  });
+  return parts.length > 0 ? parts.join("\n\n") : null;
+}
+
+/**
  * The conversation's saved summary (`thread_summary`, written beside long threads' runs), read as it is: no model call.
  * Null when none was written. Outside text in it stays marked as such.
  */
@@ -590,6 +649,8 @@ async function workInProgress(
     threadRootId: string;
     triggerMessageId: string;
   },
+  /** The tab's window (`sessionWindowOfRun`): another tab's work is another conversation's (doug-0056). */
+  window: SessionWindow | null = null,
 ) {
   const { agentRuns } = schema;
   const conversation = replyThreadOf(run) ?? run.channelId;
@@ -603,6 +664,7 @@ async function workInProgress(
         eq(agentRuns.channelId, run.channelId),
         ...(conversation === run.channelId ? [] : [eq(agentRuns.threadRootId, conversation)]),
         ne(agentRuns.id, run.id),
+        conversation === run.channelId && window ? runInSessionSql(window) : undefined,
       ),
     )
     .orderBy(desc(agentRuns.createdAt))
@@ -727,4 +789,60 @@ export async function classifyHandoffReason(
   if (busyOther) return "busy_parallel";
 
   return "rotation";
+}
+
+/** A run's AI as the line under its reply names it: the computer brain's name, or the API model's label. */
+function brainLabel(brain: string, model: string | null | undefined): string {
+  if (brain !== "model") return BRAIN_NAMES[brain as ComputerBrainKind] ?? brain;
+  return model ? (modelInfo(model)?.label ?? model) : "API";
+}
+
+/**
+ * The AI this conversation's last run of the agent thought with, when it is another than this turn's: the hand-off a
+ * person sees under the reply (`meta.handoff`, docs/adr/doug-0092-history-recall-and-session-handoff.md, addendum
+ * 2026-12-18). Null on the conversation's first run, or when the AI is the same.
+ */
+export async function brainSwitchOf(
+  db: Executor,
+  run: {
+    id: string;
+    orgId: string;
+    agentId: string;
+    channelId: string;
+    threadRootId: string;
+    triggerMessageId: string;
+  },
+  now: { kind: string; model?: string | null },
+): Promise<{ from: string; to: string } | null> {
+  const conversation = replyThreadOf(run) ?? run.channelId;
+  const { agentRuns, usageRecords } = schema;
+  const [prev] = await db
+    .select({ id: agentRuns.id, brain: agentRuns.brain })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.orgId, run.orgId),
+        eq(agentRuns.agentId, run.agentId),
+        eq(agentRuns.channelId, run.channelId),
+        ...(conversation === run.channelId ? [] : [eq(agentRuns.threadRootId, conversation)]),
+        isNotNull(agentRuns.brain),
+        ne(agentRuns.id, run.id),
+      ),
+    )
+    .orderBy(desc(agentRuns.createdAt))
+    .limit(1);
+  if (!prev?.brain) return null;
+  const modelOf = async () => {
+    const [used] = await db
+      .select({ model: usageRecords.model })
+      .from(usageRecords)
+      .where(and(eq(usageRecords.orgId, run.orgId), eq(usageRecords.runId, prev.id)))
+      .orderBy(desc(usageRecords.createdAt))
+      .limit(1);
+    return used?.model ?? null;
+  };
+  const prevModel = prev.brain === "model" ? await modelOf() : null;
+  const from = brainLabel(prev.brain, prevModel);
+  const to = brainLabel(now.kind, now.model);
+  return from === to ? null : { from, to };
 }

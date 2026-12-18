@@ -26480,6 +26480,10 @@ export const enRest = {
       on: "YouTube · {{channel}}",
       site: "YouTube",
     },
+    /** Under a reply another AI gave after the conversation's last one (`meta.handoff`, doug-0092 addendum 2026-12-18). */
+    handoff: {
+      text: "{{from}} handed the conversation to {{to}}.",
+    },
     speedFallback: {
       text: "ChatGPT refused Fast speed on this account or model, so this reply came at standard speed.",
       action: "Open agent",
