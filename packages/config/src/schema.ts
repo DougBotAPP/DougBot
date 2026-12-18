@@ -45,6 +45,12 @@ export interface EnvVarDefinition {
 /** An absolute path on POSIX (`/…`) or Windows (`C:\…`, `C:/…`, `\\server\share\…`). */
 const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/]|\\\\)/;
 
+/** Days something is kept: forever (0), or a month at least, since the screens and reports read the last one. */
+const keptDays = z.coerce
+  .number()
+  .int()
+  .refine((days) => days === 0 || days >= 30, "must be 0 (kept forever) or at least 30");
+
 /** A Sentry DSN: `https://<public key>@<host>/<project id>`. */
 const DSN = /^https?:\/\/[^@/\s]+@[^/\s]+\/(?:[^\s]*\/)?\d+$/;
 const DSN_MESSAGE = "must be a DSN such as https://<key>@errors.example.com/1";
@@ -310,7 +316,7 @@ export const envVars = {
   OUTBOX_MAX_IN_FLIGHT_CEILING: {
     schema: z.coerce.number().int().min(1).optional(),
     description:
-      "At most this many jobs at once in one process, however far the slots could grow. While jobs wait for a slot (a burst of routines, a busy hour), the slots double every 30 seconds from `OUTBOX_MAX_IN_FLIGHT`: agents' runs as far as half the process's memory holds them (about 4 MB each while they wait), quick jobs to 4 per database connection (`DATABASE_POOL_MAX`); they shrink back once nothing waits. Unset (default): only those limits. Set it to `OUTBOX_MAX_IN_FLIGHT` to keep the slots fixed. With the built-in database they never grow.",
+      "At most this many jobs at once in one process, however far the slots could grow. While jobs wait for a slot (a burst of routines, a busy hour), the slots double every 30 seconds from `OUTBOX_MAX_IN_FLIGHT`: agents' runs as far as half the process's memory holds them (about 4 MB each while they wait), quick jobs to 4 per database connection (`DATABASE_POOL_MAX`); they shrink back once nothing waits. Unset (default): 24 for each CPU the server may use (its container's limit counted), or `OUTBOX_MAX_IN_FLIGHT` when that is more. Set it to `OUTBOX_MAX_IN_FLIGHT` to keep the slots fixed. With the built-in database they never grow.",
     section: "Server",
   },
   SERVER_ROLE: {
@@ -2240,6 +2246,18 @@ export const envVars = {
     schema: z.coerce.number().int().min(1).default(365),
     description:
       "Days a company's request from the page (`/empresas`) is kept after the team last moved it, while it is new, discarded or talking and never became a client (LGPD). After that it is deleted with everything it holds, the consent included; a request marked a client (`deployed`) and one already invited are kept, and so is one the person never confirmed past its link's expiry plus a week. At least 1: a value of 0 promised no retention at all, so the Policy's section 12 is left out. The form is self-hosting's own: DougBot's Cloud serves none, and the Policy says nothing of it there.",
+    section: "Operator",
+  },
+  OUTBOX_RETENTION_DAYS: {
+    schema: keptDays.default(90),
+    description:
+      "Days a finished background job's row is kept. Only jobs that can't be asked for twice go (a message's routing, its notifications and search entry, an agent's run): the others stay, since their row is what keeps a job from running again. Their contents are emptied after 30 days either way. At least 30; 0 keeps every row.",
+    section: "Operator",
+  },
+  AGENT_RUN_STEPS_RETENTION_DAYS: {
+    schema: keptDays.default(0),
+    description:
+      "Days the steps of an agent's finished run are kept: what it called, what came back and how long it took, the largest table of a busy server. Past them, \"Ver passos\" on an old reply shows nothing and the operator API's reads of those runs are empty; the messages, files, usage, costs and audit log stay. At least 30. 0 (default): kept forever.",
     section: "Operator",
   },
   OPS_REPORT_EMAIL: {

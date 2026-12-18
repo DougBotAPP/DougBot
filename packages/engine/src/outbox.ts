@@ -546,7 +546,7 @@ export interface OutboxPump {
    * One step of the self-tuning, run every `WORKER_INTERVALS_MS.outboxTune`: what each lane waited since the last
    * step resizes its slots (`resizeLanes`), and a lane that keeps waiting is told (`laneAlarm`, once across the
    * processes on the database). `lateBeats`: the process's timer beats that fired late meanwhile (`LOOP_LATE_MS`);
-   * `rssBytes`: the memory it holds now (default: read here).
+   * `rssBytes`: the memory held now (default: read here, `memoryHeld` first).
    */
   tune(input?: { now?: Date; lateBeats?: number; rssBytes?: number }): Promise<PumpTune>;
 }
@@ -611,6 +611,11 @@ export const QUICK_JOBS_PER_DB_CONNECTION = 4;
 export const RUN_MEMORY_BYTES = 4 * 1024 * 1024;
 /** The share of the process's memory its long jobs may take, beside what it held at boot. */
 export const RUNS_MEMORY_SHARE = 0.5;
+/**
+ * Jobs at once per CPU the lanes grow to, however much memory there is. A run mostly waits, but its turns, and the
+ * browsers and videos of the runs beside it, take processor: on two CPUs memory alone let hundreds start.
+ */
+export const JOBS_PER_CPU = 24;
 
 /** The share of a worker's long slots background jobs may hold at most (ADR 0053 §10), never less than one. */
 export const backgroundSlotsOf = (longSlots: number) => Math.max(1, Math.floor(longSlots / 2));
@@ -626,11 +631,12 @@ export const memoryBudget = (host: { limitBytes: number; rssBytes: number; freeB
 /**
  * How far a pump's lanes may grow from `base`: the quick lane to `QUICK_JOBS_PER_DB_CONNECTION` per connection, the
  * long one to the runs the memory left holds (`RUN_MEMORY_BYTES` each, in `RUNS_MEMORY_SHARE` of `memoryBytes` less
- * what the process holds now), and both together to `cap` when one is set. Never below the base.
+ * what the process holds now), and both together to `cap` when one is set, else to `JOBS_PER_CPU` for each of `cpus`
+ * (absent: no limit by processor). Never below the base.
  */
 export function laneLimits(
   base: LaneSlots,
-  host: { memoryBytes: number; rssBytes: number; dbConnections: number },
+  host: { memoryBytes: number; rssBytes: number; dbConnections: number; cpus?: number },
   cap?: number,
 ): LaneLimits {
   const runs = Math.floor((host.memoryBytes * RUNS_MEMORY_SHARE - host.rssBytes) / RUN_MEMORY_BYTES);
@@ -638,7 +644,8 @@ export function laneLimits(
     quick: Math.max(base.quick, QUICK_JOBS_PER_DB_CONNECTION * host.dbConnections),
     long: Math.max(base.long, runs),
   };
-  return { lanes, total: Math.max(base.quick + base.long, cap ?? lanes.quick + lanes.long) };
+  const most = Math.min(lanes.quick + lanes.long, host.cpus ? JOBS_PER_CPU * host.cpus : Number.POSITIVE_INFINITY);
+  return { lanes, total: Math.max(base.quick + base.long, cap ?? most) };
 }
 
 /**
@@ -748,6 +755,8 @@ export function createOutboxPump(
     limits?: LaneLimits;
     /** The process's memory (`laneLimits`' `memoryBytes`): `tune` brakes and sheds by it. Absent: no memory brake. */
     memoryBytes?: number;
+    /** What counts against `memoryBytes` now (a container's whole use); null or absent: this process's own memory. */
+    memoryHeld?: () => number | null;
     onSlotFree?: () => void;
     /**
      * While true, no long job is claimed (`LONG_JOB_KINDS`): a server about to restart leaves agents' work to the
@@ -808,7 +817,11 @@ export function createOutboxPump(
     async idle() {
       while (running.size > 0) await Promise.all(running);
     },
-    async tune({ now = new Date(), lateBeats = 0, rssBytes = process.memoryUsage().rss } = {}) {
+    async tune({
+      now = new Date(),
+      lateBeats = 0,
+      rssBytes = options.memoryHeld?.() ?? process.memoryUsage().rss,
+    } = {}) {
       const [due, dbMs] = [await oldestDueMs(db, now, laneJobs(options.skipKinds)), await poolMs(db)];
       const waited = (lane: Lane) => Math.max(percentile(waits[lane], 0.9), due[lane]);
       const w = { quick: waited("quick"), long: waited("long"), background: waited("background") };

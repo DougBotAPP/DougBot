@@ -572,6 +572,7 @@ export * from "./recovery";
 export * from "./reply-policy";
 export * from "./reporting";
 export * from "./research-budget";
+export * from "./retention";
 export * from "./retry-run";
 export * from "./review-files";
 export * from "./review-gate";

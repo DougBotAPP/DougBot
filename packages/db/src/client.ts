@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { sql } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -86,7 +87,71 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
     await dialect.migrate(all.slice(0, end), alone(end - 1) ? outside : session, { migrationsFolder: folder });
   }
   // This fork's own columns and tables, outside Drizzle's journal so the project's migrations keep their numbers.
-  if (upTo === undefined) for (const statement of EXTRA_COLUMNS) await session.execute(sql.raw(statement));
+  if (upTo === undefined) await applyExtraSchema(db as Database, all.map((m) => m.hash).join());
+}
+
+/** An extra statement that puts stored rows right, not the schema: see `applyExtraSchema`. */
+const REPAIRS_ROWS = /^\s*(?:update|with)\b/i;
+/** How long a statement of the extra schema waits for its table's lock before letting the queue behind it through. */
+const EXTRA_LOCK_TIMEOUT_MS = 5_000;
+
+/**
+ * Applies `statements` (docs/adr/doug-0203-boot-schema-guard.md). Each one can run twice, and a boot used to run them
+ * all: hundreds of ALTERs, each asking for a lock that waits for every reader of its table while every new reader waits
+ * for it. Now the schema's statements run only when they, or the journal's migrations under them, changed since this
+ * database last took them (their hash in `drizzle.__extra_schema`). The ones that repair rows run at every boot: the
+ * version before keeps writing while this one migrates.
+ *
+ * A statement that can't have its lock in `lockTimeoutMs` gives way and asks again a moment later, for as long as it
+ * takes: giving up would fail the boot over a dump that is still running.
+ */
+export async function applyExtraSchema(
+  db: Database,
+  journal = "",
+  {
+    statements = EXTRA_COLUMNS,
+    lockTimeoutMs = EXTRA_LOCK_TIMEOUT_MS,
+  }: { statements?: readonly string[]; lockTimeoutMs?: number } = {},
+) {
+  const hash = createHash("sha256")
+    .update(JSON.stringify([journal, statements]))
+    .digest("hex");
+  await db.execute(sql`create schema if not exists drizzle`);
+  await db.execute(sql`create table if not exists drizzle.__extra_schema
+    (id int primary key default 1 check (id = 1), hash text not null, applied_at timestamptz not null default now())`);
+  const [applied] = rowsOf<{ hash: string }>(await db.execute(sql`select hash from drizzle.__extra_schema`));
+  if (applied?.hash === hash) {
+    for (const statement of statements) if (REPAIRS_ROWS.test(statement)) await db.execute(sql.raw(statement));
+    return;
+  }
+  // Nothing recorded while they run: after a failure halfway, this version and the one before both start over.
+  await db.execute(sql`delete from drizzle.__extra_schema`);
+  for (const statement of statements) {
+    for (let tries = 1; ; tries++) {
+      try {
+        // A transaction each, so the timeout ends with it and no lock is held while the next table's is waited for.
+        await db.transaction(async (tx) => {
+          await tx.execute(sql.raw(`set local lock_timeout = ${Math.round(lockTimeoutMs)}`));
+          await tx.execute(sql.raw(statement));
+        });
+        break;
+      } catch (error) {
+        if (!lockNotAvailable(error)) throw error;
+        if (tries % 10 === 1)
+          console.warn(
+            `migrations: waiting for another session's lock (a dump, a long query) to run: ${statement.trim().slice(0, 120)}`,
+          );
+        await Bun.sleep(Math.min(250 * tries, lockTimeoutMs));
+      }
+    }
+  }
+  await db.execute(sql`insert into drizzle.__extra_schema (hash) values (${hash})`);
+}
+
+/** Postgres's `lock_not_available`, also inside Drizzle's own error. */
+function lockNotAvailable(error: unknown): boolean {
+  for (let e = error; e instanceof Error; e = e.cause) if ((e as { code?: unknown }).code === "55P03") return true;
+  return false;
 }
 
 /**
