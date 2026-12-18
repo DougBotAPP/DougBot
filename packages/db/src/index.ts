@@ -41,6 +41,9 @@ export {
   MACHINE_ACCOUNT_ROLES,
   type MachineAccountPolicy,
   type MachineAccountRole,
+  type PortalApprovalChannel,
+  type PortalCardEventKind,
+  type PortalPolicy,
   type StoredContextBrain,
 } from "./schema";
 export * from "./trace";

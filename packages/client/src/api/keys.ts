@@ -416,6 +416,7 @@ export const keys = {
   portalToSchedule: (orgId: string) => ["org", orgId, "portal", "to-schedule"] as const,
   portalHistory: (orgId: string, client: string, itemId: string) =>
     ["org", orgId, "portal", "history", client, itemId] as const,
+  portalCardHistory: (orgId: string, cardId: string) => ["org", orgId, "portal", "card-history", cardId] as const,
   portalTasks: (orgId: string) => ["org", orgId, "portal", "tasks"] as const,
   /** Outside `portal`: a change to the board never reads a send again. */
   portalJob: (orgId: string, jobId: string) => ["org", orgId, "portal-job", jobId] as const,

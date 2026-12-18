@@ -1,9 +1,16 @@
-import type { PortalBoard as Board, PortalCard, PortalCardReview, PortalCardState, PortalItem } from "@dougbot/client";
+import type {
+  PortalBoard as Board,
+  PortalBoardCard,
+  PortalCard,
+  PortalCardState,
+  PortalColumn,
+  PortalItem,
+} from "@dougbot/client";
 import {
   useArchivePortalItem,
   useDeletePortalCard,
   useMovePortalCardAcross,
-  useMovePortalCardState,
+  useMovePortalCardStage,
   usePortalArchived,
   useRestorePortalItem,
 } from "@dougbot/client";
@@ -11,6 +18,8 @@ import { can } from "@dougbot/client/lib/permissions";
 import {
   PORTAL_BOARD_COLUMNS,
   PORTAL_STATUS_LOOK,
+  type PortalBoardColumn,
+  portalBoardCards,
   portalCardApprovalReadiness,
   portalErrorText,
   portalItemInApproval,
@@ -47,6 +56,7 @@ import {
   type DropResult,
 } from "./board-parts";
 import { useCopyCardLink } from "./card-link";
+import { ExternalApprovalDialog } from "./ExternalApprovalDialog";
 import { ItemDialog } from "./ItemDialog";
 import { COLUMN_ICON } from "./PortalOverview";
 import { PostHistoryDialog } from "./PostHistoryDialog";
@@ -54,13 +64,14 @@ import { resolvePortalLink, usePortalClientLinks } from "./portal-link";
 import { ScheduleDialog } from "./ScheduleDialog";
 import { InPortalApproval, StageChip } from "./stage";
 
-/** The two columns the team's own cards move between; the others are the portal's to fill. */
+/** The two columns always open for team cards, even when a client requires sending via Portal. */
 const TEAM_COLUMNS: readonly PortalCardState[] = ["todo", "doing"];
 const isTeam = (column: string): column is PortalCardState => (TEAM_COLUMNS as readonly string[]).includes(column);
+const isBoardColumn = (column: string): column is PortalBoardColumn =>
+  (PORTAL_BOARD_COLUMNS as readonly string[]).includes(column);
 
-type BoardCard = PortalCard & { review?: PortalCardReview | null };
 /** A card the team approved in Review (ADR 9001, addendum 2026-11-18): it sits under Approved, ready to go up. */
-const teamApproved = (card: BoardCard) => card.review?.status === "approved";
+const teamApproved = (card: PortalBoardCard) => !card.manualStage && card.review?.status === "approved";
 
 /**
  * One client's board (ADR 9001), in the task board's columns: To do and In production hold the team's cards, the
@@ -95,9 +106,10 @@ export function PortalBoard({
   const links = clientLinks ?? fallbackLinks;
   const toast = useToast();
   const helpId = useId();
-  const move = useMovePortalCardState(org.id, board.client);
+  const moveStage = useMovePortalCardStage(org.id, board.client);
   const across = useMovePortalCardAcross(org.id, board.client);
   const [deleting, setDeleting] = useState<PortalCard | null>(null);
+  const [externalApproving, setExternalApproving] = useState<PortalCard | null>(null);
   const [editingItem, setEditingItem] = useState<PortalItem | null>(null);
   const [deletingItem, setDeletingItem] = useState<PortalItem | null>(null);
   const [scheduling, setScheduling] = useState<PortalItem | null>(null);
@@ -105,19 +117,30 @@ export function PortalBoard({
   const [historyOf, setHistoryOf] = useState<PortalItem | null>(null);
   // Approving in the client's place is an administrator's last resort (ADR 9001 §19).
   const approves = can(org, "administrator");
-  const moveTo = (card: PortalCard, state: PortalCardState) =>
-    move.mutate(
-      { cardId: card.id, state },
-      { onError: (error) => toast.show(portalErrorText(t, error, i18n.language), "error") },
+  const allowManual = (board.portalPolicy ?? "optional") === "optional";
+  const moveStageTo = (card: PortalCard, stage: PortalColumn) =>
+    moveStage.mutate(
+      { cardId: card.id, stage },
+      {
+        onSuccess: () => {
+          if (stage === "posted") toast.show(t("portal.manualStage.deliveredDone", { title: card.title }));
+        },
+        onError: (error) => toast.show(portalErrorText(t, error, i18n.language), "error"),
+      },
     );
-  // The team's columns hold what the team is still making: an approved card is drawn under Approved.
-  const making = {
+  const columnCards: Record<PortalBoardColumn, PortalBoardCard[]> = {
     todo: board.cards.todo.filter((c) => !teamApproved(c)),
     doing: board.cards.doing.filter((c) => !teamApproved(c)),
+    approval: portalBoardCards(board, "approval"),
+    adjusting: portalBoardCards(board, "adjusting"),
+    approved: portalBoardCards(board, "approved"),
+    scheduled: portalBoardCards(board, "scheduled"),
   };
   const ready = [...board.cards.todo, ...board.cards.doing].filter(teamApproved);
+  const dragColumns: readonly PortalBoardColumn[] = allowManual ? PORTAL_BOARD_COLUMNS : TEAM_COLUMNS;
+  const draggableCards = dragColumns.flatMap((col) => columnCards[col]);
   const onDrop = ({ id, from, to }: CardMove): DropResult => {
-    const card = [...making.todo, ...making.doing].find((c) => c.id === id);
+    const card = draggableCards.find((c) => c.id === id);
     // Dropped on the "Materiais do cliente" tab: it leaves the board for the client's materials (ADR 9001 §20).
     if (changes && card && awayOf(to) === "materials") {
       across.mutate(
@@ -130,13 +153,14 @@ export function PortalBoard({
       return { changed: true };
     }
     // Inside a column the order is the board's own: only a change of column is a move.
-    if (!changes || !card || from === to || !isTeam(to)) return { changed: false };
-    moveTo(card, to);
+    if (!changes || !card || from === to || !isBoardColumn(to)) return { changed: false };
+    if (!allowManual && !isTeam(to)) return { changed: false };
+    moveStageTo(card, to);
     return { changed: true };
   };
-  const name = (column: string) => t(`portal.columns.${column as PortalCardState}`);
-  const dnd = useIssueDrag<PortalCard>({
-    groups: TEAM_COLUMNS.map((id) => ({ id, items: making[id] })),
+  const name = (column: string) => t(`portal.columns.${column as PortalColumn}`);
+  const dnd = useIssueDrag<PortalBoardCard>({
+    groups: dragColumns.map((id) => ({ id, items: columnCards[id] })),
     layout: "board",
     onDrop,
     away: changes,
@@ -148,6 +172,22 @@ export function PortalBoard({
       canceled: (c) => t("portal.plan.drag.canceled", { title: c.title }),
     },
   });
+  const renderPostCard = (item: PortalItem, column: Exclude<PortalBoardColumn, PortalCardState>) => (
+    <PostCard
+      key={item.id}
+      item={item}
+      link={resolvePortalLink(item.link, { orgId: org.id, client: item.client, links })}
+      onEdit={changes ? () => setEditingItem(item) : undefined}
+      // A post can leave the portal until it is released for publication: after that it is the
+      // publishing service's, and the portal refuses.
+      onDelete={changes && deletable(item) ? () => setDeletingItem(item) : undefined}
+      // Only what the client approved can be scheduled, only by who may change the board, and only
+      // once: the portal refuses to release a post again.
+      onSchedule={changes && column === "approved" && !item.released ? () => setScheduling(item) : undefined}
+      onApprove={approves && column === "approval" ? () => setApproving(item) : undefined}
+      onHistory={() => setHistoryOf(item)}
+    />
+  );
   return (
     <div ref={dnd.root} className="portal-quadro">
       <p id={helpId} className="ac-visually-hidden">
@@ -157,85 +197,121 @@ export function PortalBoard({
         {dnd.live}
       </p>
       <BoardFrame>
-        {PORTAL_BOARD_COLUMNS.map((column) =>
-          isTeam(column) ? (
-            <BoardColumn
-              key={column}
-              name={name(column)}
-              icon={COLUMN_ICON[column]}
-              count={dnd.count(column)}
-              countKey={column}
-              over={dnd.over === column}
-            >
-              <CardSlots
-                group={column}
-                dnd={dnd}
-                empty={t("portal.empty.column")}
-                render={(card, picked) => (
-                  <TeamCard
-                    card={card}
-                    changes={changes}
-                    picked={picked}
-                    drag={changes ? { ...dnd.card(card, column), help: helpId } : undefined}
-                    onOpen={() => onOpen(card.id)}
-                    onMove={() => moveTo(card, card.state === "todo" ? "doing" : "todo")}
-                    onDelete={() => setDeleting(card)}
-                    onSend={() => onSend(card)}
-                  />
-                )}
-              />
-            </BoardColumn>
-          ) : (
-            <BoardColumn
-              key={column}
-              name={name(column)}
-              icon={COLUMN_ICON[column]}
-              count={board.items[column].length + (column === "approved" ? ready.length : 0)}
-              // A card is moving: the portal's columns take none.
-              closed={dnd.active}
-              data-attention={(column === "adjusting" && board.items[column].length > 0) || undefined}
-            >
-              <div className="issues-col__cards">
-                {column === "approved" &&
-                  ready.map((card) => (
+        {PORTAL_BOARD_COLUMNS.map((column) => {
+          const items = isTeam(column) ? [] : board.items[column];
+          const readyCards = column === "approved" ? ready : [];
+          const acceptsDrag = allowManual || isTeam(column);
+          if (acceptsDrag) {
+            return (
+              <BoardColumn
+                key={column}
+                name={name(column)}
+                icon={COLUMN_ICON[column]}
+                count={dnd.count(column) + items.length + readyCards.length}
+                countKey={column}
+                over={dnd.over === column}
+                data-attention={(column === "adjusting" && (items.length > 0 || dnd.count(column) > 0)) || undefined}
+              >
+                <CardSlots
+                  group={column}
+                  dnd={dnd}
+                  empty={t("portal.empty.column")}
+                  hasMore={items.length > 0 || readyCards.length > 0}
+                  before={
+                    readyCards.length > 0
+                      ? readyCards.map((card) => (
+                          <TeamCard
+                            key={card.id}
+                            card={card}
+                            column={column}
+                            changes={changes}
+                            allowManual={allowManual}
+                            picked={false}
+                            onOpen={() => onOpen(card.id)}
+                            onMoveStage={(stage) => moveStageTo(card, stage)}
+                            onExternalApprove={() => setExternalApproving(card)}
+                            onDelete={() => setDeleting(card)}
+                            onSend={() => onSend(card)}
+                          />
+                        ))
+                      : undefined
+                  }
+                  after={
+                    !isTeam(column) && items.length > 0 ? items.map((item) => renderPostCard(item, column)) : undefined
+                  }
+                  render={(card, picked) => (
                     <TeamCard
-                      key={card.id}
                       card={card}
+                      column={column}
                       changes={changes}
-                      picked={false}
+                      allowManual={allowManual}
+                      picked={picked}
+                      drag={changes ? { ...dnd.card(card, column), help: helpId } : undefined}
                       onOpen={() => onOpen(card.id)}
-                      onMove={() => moveTo(card, card.state === "todo" ? "doing" : "todo")}
+                      onMoveStage={(stage) => moveStageTo(card, stage)}
+                      onExternalApprove={() => setExternalApproving(card)}
                       onDelete={() => setDeleting(card)}
                       onSend={() => onSend(card)}
                     />
-                  ))}
-                {board.items[column].length > 0 || (column === "approved" && ready.length > 0) ? (
-                  board.items[column].map((item) => (
-                    <PostCard
-                      key={item.id}
-                      item={item}
-                      link={resolvePortalLink(item.link, { orgId: org.id, client: item.client, links })}
-                      onEdit={changes ? () => setEditingItem(item) : undefined}
-                      // A post can leave the portal until it is released for publication: after that it is the
-                      // publishing service's, and the portal refuses.
-                      onDelete={changes && deletable(item) ? () => setDeletingItem(item) : undefined}
-                      // Only what the client approved can be scheduled, only by who may change the board, and only
-                      // once: the portal refuses to release a post again.
-                      onSchedule={
-                        changes && column === "approved" && !item.released ? () => setScheduling(item) : undefined
-                      }
-                      onApprove={approves && column === "approval" ? () => setApproving(item) : undefined}
-                      onHistory={() => setHistoryOf(item)}
-                    />
-                  ))
+                  )}
+                />
+              </BoardColumn>
+            );
+          }
+          const manualInCol = columnCards[column];
+          const hasAny = items.length > 0 || readyCards.length > 0 || manualInCol.length > 0;
+          return (
+            <BoardColumn
+              key={column}
+              name={name(column)}
+              icon={COLUMN_ICON[column]}
+              count={items.length + readyCards.length + manualInCol.length}
+              closed={dnd.active}
+              data-attention={(column === "adjusting" && (items.length > 0 || manualInCol.length > 0)) || undefined}
+            >
+              <div className="issues-col__cards">
+                {dnd.active && <p className="portal-col__gated">{t("portal.policy.gatedHint")}</p>}
+                {readyCards.map((card) => (
+                  <TeamCard
+                    key={card.id}
+                    card={card}
+                    column={column}
+                    changes={changes}
+                    allowManual={allowManual}
+                    picked={false}
+                    onOpen={() => onOpen(card.id)}
+                    onMoveStage={(stage) => moveStageTo(card, stage)}
+                    onExternalApprove={() => setExternalApproving(card)}
+                    onDelete={() => setDeleting(card)}
+                    onSend={() => onSend(card)}
+                  />
+                ))}
+                {manualInCol.map((card) => (
+                  <TeamCard
+                    key={card.id}
+                    card={card}
+                    column={column}
+                    changes={changes}
+                    allowManual={allowManual}
+                    picked={false}
+                    onOpen={() => onOpen(card.id)}
+                    onMoveStage={(stage) => moveStageTo(card, stage)}
+                    onExternalApprove={() => setExternalApproving(card)}
+                    onDelete={() => setDeleting(card)}
+                    onSend={() => onSend(card)}
+                  />
+                ))}
+                {hasAny ? (
+                  items.map((item) => renderPostCard(item, column))
                 ) : (
                   <p className="issues-col__empty">{t("portal.empty.column")}</p>
                 )}
               </div>
             </BoardColumn>
-          ),
-        )}
+          );
+        })}
       </BoardFrame>
+      <ExternalApprovalDialog card={externalApproving} onClose={() => setExternalApproving(null)} />
       <ItemDialog item={editingItem} onClose={() => setEditingItem(null)} />
       <ScheduleDialog item={scheduling} onClose={() => setScheduling(null)} />
       <ApproveForClientDialog item={approving} onClose={() => setApproving(null)} />
@@ -249,33 +325,42 @@ export function PortalBoard({
 }
 
 /**
- * A post the team still has to make: its title, type, date, owner, how many files go up with it and a mark when it has
- * a note (read once it is open), then, for who may change it, "Delete" at hand, its menu (copy its link, move, edit,
- * delete) and "Send for approval" (plated, not green: green is the page's one main action). Anyone copies its link. A
- * press on the card opens it; it is dragged to the other column, or moved from its menu.
+ * A team card on the board: draggable across columns allowed by the client's portal policy, with equivalent stage
+ * move, external approval, and manual delivery actions in its menu (keyboard and touch accessible).
  */
 function TeamCard({
   card,
+  column,
   changes,
+  allowManual,
   picked,
   drag,
   onOpen,
-  onMove,
+  onMoveStage,
+  onExternalApprove,
   onDelete,
   onSend,
 }: {
-  card: BoardCard;
+  card: PortalBoardCard;
+  column: PortalBoardColumn;
   changes: boolean;
+  allowManual: boolean;
   picked: boolean;
   drag?: CardDrag;
   onOpen: () => void;
-  onMove: () => void;
+  onMoveStage: (stage: PortalColumn) => void;
+  onExternalApprove: () => void;
   onDelete: () => void;
   onSend: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const copyLink = useCopyCardLink();
-  const other = card.state === "todo" ? "doing" : "todo";
+  const currentStage: PortalColumn = card.stage ?? column;
+  const moveTargets: PortalColumn[] = allowManual
+    ? PORTAL_BOARD_COLUMNS.filter((c) => c !== currentStage)
+    : !teamApproved(card)
+      ? [card.state === "todo" ? "doing" : "todo"]
+      : [];
   // Highlighted once everything the post needs is on the card (docs/adr/doug-0162-manual-client-approval-upload.md).
   const ready = portalCardApprovalReadiness(card).ready;
   const when = portalWhen(i18n.language, card.date);
@@ -290,6 +375,8 @@ function TeamCard({
       ? [{ key: "desc", icon: "document" as const, text: "", title: t("portal.plan.hasDescription") }]
       : []),
   ];
+  const isPostApprovalManual =
+    allowManual && card.manualStage && (currentStage === "approved" || currentStage === "scheduled");
   return (
     <CardFace
       id={card.id}
@@ -325,13 +412,29 @@ function TeamCard({
             <MenuItem icon="link" onSelect={() => copyLink(card)}>
               {t("portal.card.copyLink")}
             </MenuItem>
-            {changes && !teamApproved(card) && (
-              <MenuItem icon="move" onSelect={onMove}>
-                {t("portal.moveTo", { column: t(`portal.columns.${other}`) })}
-              </MenuItem>
+            {changes &&
+              moveTargets.length > 0 &&
+              moveTargets.map((target) => (
+                <MenuItem key={target} icon="move" onSelect={() => onMoveStage(target)}>
+                  {t("portal.moveTo", { column: t(`portal.columns.${target}`) })}
+                </MenuItem>
+              ))}
+            {changes && allowManual && (
+              <>
+                <MenuSeparator />
+                {!card.item && (
+                  <MenuItem icon="check" onSelect={onExternalApprove}>
+                    {t("portal.externalApproval.action")}
+                  </MenuItem>
+                )}
+                <MenuItem icon="stageDone" onSelect={() => onMoveStage("posted")}>
+                  {t("portal.manualStage.markDelivered")}
+                </MenuItem>
+              </>
             )}
             {changes && (
               <>
+                <MenuSeparator />
                 <MenuItem icon="edit" onSelect={onOpen}>
                   {t("portal.edit")}
                 </MenuItem>
@@ -348,12 +451,29 @@ function TeamCard({
         <>
           <Chip>{t(`portal.types.${card.type}`)}</Chip>
           {card.review && <StageChip stage={teamApproved(card) ? "approved" : "doing"} review={card.review} />}
+          {card.approvalChannel && (
+            <Chip icon="check" tone="done">
+              {t("portal.externalApproval.badge", {
+                channel: t(`portal.externalApproval.channels.${card.approvalChannel}`),
+              })}
+            </Chip>
+          )}
+          {!card.approvalChannel && card.manualStage && currentStage === "approved" && (
+            <Chip icon="check" tone="done">
+              {t("portal.externalApproval.approvedManually")}
+            </Chip>
+          )}
         </>
       }
       facts={facts}
     >
+      {card.approvalNote && <p className="portal-card__note">{card.approvalNote}</p>}
       {changes &&
-        (ready ? (
+        (isPostApprovalManual ? (
+          <Button size="sm" icon="stageDone" block onClick={() => onMoveStage("posted")}>
+            {t("portal.manualStage.markDelivered")}
+          </Button>
+        ) : ready ? (
           <Button size="sm" variant="primary" icon="send" block onClick={onSend} data-ready="true">
             {t("portal.sendToClient")}
           </Button>

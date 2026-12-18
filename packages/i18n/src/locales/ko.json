@@ -2270,6 +2270,60 @@
       "empty": "Drive에 업로드된 파일이 없어요.",
       "more": "더 보기",
       "add_other": "파일 {{count}}개 추가"
+    },
+    "policy": {
+      "label": "클라이언트 포털",
+      "optional": "선택 사항(자유 이동)",
+      "required": "필수(포털 전송 전용)",
+      "optionalShort": "선택",
+      "requiredShort": "필수",
+      "optionalHint": "카드를 모든 단계로 이동하고, 외부 승인을 기록하며, 수동으로 전달 완료 처리할 수 있어요.",
+      "requiredHint": "포털에 올리지 않은 카드는 클라이언트 승인 포털로 전송할 때까지 제작 단계에 머물러요.",
+      "saved": "클라이언트 포털 설정을 업데이트했어요.",
+      "requiredError": "이 클라이언트는 제작 이후 단계로 이동하기 전에 승인 포털로 전송해야 해요. 포털로 전송하거나 설정을 선택 사항으로 변경해 주세요.",
+      "gatedHint": "이 클라이언트는 포털 전송이 필수예요. 포털로 전송하거나 클라이언트 설정을 바꿔 수동 이동해 주세요."
+    },
+    "externalApproval": {
+      "action": "외부 승인 기록",
+      "title": "외부 승인 기록",
+      "text": "포털 밖에서 받은 클라이언트 승인을 저장하고 카드를 승인됨으로 옮겨요.",
+      "channel": "승인 채널",
+      "channelOptional": "승인 채널(선택)",
+      "channelNone": "지정 안 함",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "이메일",
+        "in_person": "대면",
+        "phone": "전화",
+        "other": "기타"
+      },
+      "note": "메모(선택)",
+      "notePlaceholder": "최종 시안 확인 후 WhatsApp으로 클라이언트 승인 완료",
+      "confirm": "승인 저장",
+      "done": "“{{title}}”의 외부 승인을 저장했어요.",
+      "badge": "{{channel}} 승인",
+      "approvedManually": "수동 승인됨"
+    },
+    "manualStage": {
+      "moveHeading": "단계로 이동",
+      "markDelivered": "전달 완료로 표시",
+      "deliveredBadge": "수동 전달됨",
+      "deliveredDone": "“{{title}}”을(를) 전달 완료로 표시했어요.",
+      "movedDone": "“{{title}}”을(를) {{column}}(으)로 이동했어요.",
+      "deliveredBy": "전달 담당: {{name}}",
+      "approvedBy": "승인 기록: {{name}}",
+      "postedTitle": "게시 및 전달 완료"
+    },
+    "cardHistory": {
+      "title": "이동 기록",
+      "empty": "아직 기록된 단계 변경이 없어요.",
+      "stageChanged": "{{from}}에서 {{to}}(으)로 이동",
+      "stageSet": "{{to}}(으)로 이동",
+      "externalApproved": "외부 승인 기록됨",
+      "externalApprovedVia": "{{channel}}을(를) 통한 외부 승인 기록됨",
+      "delivered": "전달 완료로 표시됨",
+      "sentToPortal": "클라이언트 포털로 전송됨",
+      "by": "{{name}} 기록"
     }
   },
   "liveVoice": {

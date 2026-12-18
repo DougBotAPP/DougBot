@@ -2432,6 +2432,60 @@
       "add_one": "Agregar {{count}} archivo",
       "add_many": "Agregar {{count}} archivos",
       "add_other": "Agregar {{count}} archivos"
+    },
+    "policy": {
+      "label": "Portal del cliente",
+      "optional": "Opcional (movimiento libre)",
+      "required": "Obligatorio (solo vía Portal)",
+      "optionalShort": "Opcional",
+      "requiredShort": "Obligatorio",
+      "optionalHint": "Las tarjetas pueden avanzar en todas las etapas, registrar aprobaciones externas y marcarse como entregadas manualmente.",
+      "requiredHint": "Las tarjetas sin envío al portal permanecen en producción hasta enviarse al portal de aprobación del cliente.",
+      "saved": "Configuración del portal del cliente actualizada.",
+      "requiredError": "Este cliente requiere enviar al portal de aprobación antes de avanzar tras producción. Envía la pieza vía Portal o cambia la configuración del cliente a opcional.",
+      "gatedHint": "Portal obligatorio para este cliente. Envía vía Portal o cambia la configuración del cliente para mover manualmente."
+    },
+    "externalApproval": {
+      "action": "Registrar aprobación externa",
+      "title": "Registrar aprobación externa",
+      "text": "Guarda una aprobación recibida fuera del portal y mueve la tarjeta a Aprobado.",
+      "channel": "Canal de aprobación",
+      "channelOptional": "Canal de aprobación (opcional)",
+      "channelNone": "Sin especificar",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "Correo electrónico",
+        "in_person": "Presencial",
+        "phone": "Teléfono",
+        "other": "Otro"
+      },
+      "note": "Nota (opcional)",
+      "notePlaceholder": "Aprobado por el cliente en WhatsApp tras revisar el diseño final",
+      "confirm": "Guardar aprobación",
+      "done": "Aprobación externa guardada para «{{title}}».",
+      "badge": "Aprobado vía {{channel}}",
+      "approvedManually": "Aprobado manualmente"
+    },
+    "manualStage": {
+      "moveHeading": "Mover a etapa",
+      "markDelivered": "Marcar como entregado",
+      "deliveredBadge": "Entregado manualmente",
+      "deliveredDone": "«{{title}}» marcado como entregado.",
+      "movedDone": "«{{title}}» movido a {{column}}.",
+      "deliveredBy": "Entregado por {{name}}",
+      "approvedBy": "Aprobado por {{name}}",
+      "postedTitle": "Publicados y entregados"
+    },
+    "cardHistory": {
+      "title": "Historial de movimientos",
+      "empty": "Aún no hay cambios de etapa registrados.",
+      "stageChanged": "Movido de {{from}} a {{to}}",
+      "stageSet": "Movido a {{to}}",
+      "externalApproved": "Aprobación externa registrada",
+      "externalApprovedVia": "Aprobación externa registrada vía {{channel}}",
+      "delivered": "Marcado como entregado",
+      "sentToPortal": "Enviado al portal del cliente",
+      "by": "por {{name}}"
     }
   },
   "liveVoice": {

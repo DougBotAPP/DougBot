@@ -1,12 +1,13 @@
-import type { PortalColumn, PortalItem } from "@dougbot/client";
+import type { PortalApprovalChannel, PortalColumn, PortalItem } from "@dougbot/client";
 import { useApproveForClient, useSchedulePortalItem } from "@dougbot/client";
-import { portalLink, portalScheduling, portalWhen } from "@dougbot/client/lib/portal";
+import { PORTAL_APPROVAL_CHANNELS, portalLink, portalScheduling, portalWhen } from "@dougbot/client/lib/portal";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, StyleSheet, TextInput, View } from "react-native";
 import { openLink } from "@/lib/open-link";
 import { Button, Chip, GroupedHeader, GroupedList, GroupedRow, Text, useFieldText, useToast } from "@/ui";
 import { useColors, useOrgId } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
 import { successHaptic } from "../shared/parts";
 import { usePortalFailed, usePortalRights, usePortalWords } from "./hooks";
 import { inPortalItemApproval, releaseDateOf } from "./model";
@@ -42,6 +43,7 @@ export function PostPanel({
   const schedule = useSchedulePortalItem(orgId);
   const approve = useApproveForClient(orgId);
   const [approving, setApproving] = useState(false);
+  const [channel, setChannel] = useState<PortalApprovalChannel | null>(null);
   const [note, setNote] = useState("");
   const link = portalLink(item.postUrl) ?? portalLink(item.link);
   const release = changes ? releaseDateOf(item) : null;
@@ -70,13 +72,34 @@ export function PostPanel({
       },
     ]);
   };
+  const pickChannel = async () => {
+    const key = await pickOne({
+      title: w.externalApproval.channelOptional,
+      value: channel ?? "none",
+      options: [
+        { key: "none", label: w.externalApproval.channelNone },
+        ...PORTAL_APPROVAL_CHANNELS.map((ch) => ({ key: ch, label: w.externalApproval.channels[ch] })),
+      ],
+    });
+    if (key === "none") setChannel(null);
+    else {
+      const found = PORTAL_APPROVAL_CHANNELS.find((ch) => ch === key);
+      if (found) setChannel(found);
+    }
+  };
   const doApprove = () =>
     approve.mutate(
-      { client, itemId: item.id, ...(note.trim() ? { note: note.trim() } : {}) },
+      {
+        client,
+        itemId: item.id,
+        ...(note.trim() ? { note: note.trim() } : {}),
+        ...(channel ? { channel } : {}),
+      },
       {
         onSuccess: () => {
           successHaptic();
           setApproving(false);
+          setChannel(null);
           setNote("");
           toast({ title: w.approved(item.title), icon: "check" });
         },
@@ -118,6 +141,14 @@ export function PostPanel({
           <Text variant="footnote" tone="muted">
             {w.approveText}
           </Text>
+          <GroupedList>
+            <GroupedRow
+              label={w.externalApproval.channelOptional}
+              value={channel ? w.externalApproval.channels[channel] : w.externalApproval.channelNone}
+              chevron
+              onPress={() => void pickChannel()}
+            />
+          </GroupedList>
           <TextInput
             value={note}
             onChangeText={setNote}

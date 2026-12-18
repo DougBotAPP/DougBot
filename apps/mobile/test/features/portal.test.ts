@@ -529,23 +529,35 @@ describe("a card ready to go up from the board", () => {
 });
 
 describe("the Quadro as Trello's board on the phone", () => {
-  test("a column per stage that holds something; To do and In production always for who moves cards", () => {
+  test("when portal is optional, all six stage columns are shown for editors; when required, only To do, In production and non-empty columns", () => {
     const b = board({ adjusting: [item()] }, { todo: [], doing: [card({ state: "doing" })] });
     expect(stageColumns(b, false).map((c) => c.column)).toEqual(["doing", "adjusting"]);
-    expect(stageColumns(b, true).map((c) => c.column)).toEqual(["todo", "doing", "adjusting"]);
+    expect(stageColumns(b, true).map((c) => c.column)).toEqual([
+      "todo",
+      "doing",
+      "approval",
+      "adjusting",
+      "approved",
+      "scheduled",
+    ]);
+    const req = { ...b, portalPolicy: "required" as const };
+    expect(stageColumns(req, true).map((c) => c.column)).toEqual(["todo", "doing", "adjusting"]);
     expect(stageColumns(board(), false)).toEqual([]);
     // Posted is its own tab, as on the web: never a column of the Quadro.
-    expect(stageColumns(board({ posted: [item()] }), true).map((c) => c.column)).toEqual(["todo", "doing"]);
+    expect(
+      stageColumns({ ...board({ posted: [item()] }), portalPolicy: "required" }, true).map((c) => c.column),
+    ).toEqual(["todo", "doing"]);
   });
 
-  test("only the other team column takes a held card; the portal's take none", () => {
+  test("optional policy accepts drops across all columns; required policy gates columns past In production", () => {
     expect(isTeamColumn("todo")).toBe(true);
     expect(isTeamColumn("approval")).toBe(false);
     expect(columnDrop("doing", "todo")).toBe("drop");
     expect(columnDrop("todo", "todo")).toBe("home");
     for (const col of ["approval", "adjusting", "approved", "scheduled"] as const) {
-      expect(columnDrop(col, "todo")).toBe("closed");
-      expect(columnDrop(col, "doing")).toBe("closed");
+      expect(columnDrop(col, "todo", "optional")).toBe("drop");
+      expect(columnDrop(col, "todo", "required")).toBe("closed");
+      expect(columnDrop(col, "doing", "required")).toBe("closed");
     }
   });
 

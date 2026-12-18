@@ -546,6 +546,7 @@ export * from "./portal-agent-work";
 export * from "./portal-attachments";
 export * from "./portal-card-backup";
 export * from "./portal-card-links";
+export * from "./portal-card-workflow";
 export * from "./portal-client-page";
 export * from "./portal-list-weeks";
 export * from "./portal-loop";

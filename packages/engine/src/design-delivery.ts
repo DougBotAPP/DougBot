@@ -44,7 +44,11 @@ export function isReelCoverTitle(reviewTitle: string, cardTitle?: string | null)
 /** What an approval means for each client the team set; one not listed goes to the client (`portal`). */
 export async function portalClientSettingsOf(db: Database, orgId: string) {
   return db
-    .select({ client: portalClientSettings.client, afterApprove: portalClientSettings.afterApprove })
+    .select({
+      client: portalClientSettings.client,
+      afterApprove: portalClientSettings.afterApprove,
+      portalPolicy: portalClientSettings.portalPolicy,
+    })
     .from(portalClientSettings)
     .where(eq(portalClientSettings.orgId, orgId));
 }

@@ -2272,6 +2272,60 @@
       "empty": "Belum ada file yang diunggah di Drive.",
       "more": "Tampilkan lebih banyak",
       "add_other": "Tambah {{count}} file"
+    },
+    "policy": {
+      "label": "Portal klien",
+      "optional": "Opsional (pindah bebas)",
+      "required": "Wajib (hanya lewat Portal)",
+      "optionalShort": "Opsional",
+      "requiredShort": "Wajib",
+      "optionalHint": "Kartu bisa dipindah ke semua tahap, mencatat persetujuan eksternal, dan ditandai terkirim secara manual.",
+      "requiredHint": "Kartu tanpa kiriman portal tetap di tahap produksi sampai dikirim ke portal persetujuan klien.",
+      "saved": "Pengaturan portal klien diperbarui.",
+      "requiredError": "Klien ini mewajibkan pengiriman ke portal persetujuan sebelum lanjut melewati produksi. Kirim lewat Portal atau ubah pengaturan klien ke opsional.",
+      "gatedHint": "Portal wajib untuk klien ini. Kirim lewat Portal atau ubah pengaturan klien untuk memindah secara manual."
+    },
+    "externalApproval": {
+      "action": "Catat persetujuan eksternal",
+      "title": "Catat persetujuan eksternal",
+      "text": "Simpan persetujuan yang diberikan klien di luar portal dan pindahkan kartu ke Disetujui.",
+      "channel": "Saluran persetujuan",
+      "channelOptional": "Saluran persetujuan (opsional)",
+      "channelNone": "Tidak disebutkan",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "Surel",
+        "in_person": "Tatap muka",
+        "phone": "Telepon",
+        "other": "Lainnya"
+      },
+      "note": "Catatan (opsional)",
+      "notePlaceholder": "Disetujui klien lewat WhatsApp setelah meninjau desain akhir",
+      "confirm": "Simpan persetujuan",
+      "done": "Persetujuan eksternal disimpan untuk “{{title}}”.",
+      "badge": "Disetujui lewat {{channel}}",
+      "approvedManually": "Disetujui manual"
+    },
+    "manualStage": {
+      "moveHeading": "Pindah ke tahap",
+      "markDelivered": "Tandai selesai terkirim",
+      "deliveredBadge": "Dikirim manual",
+      "deliveredDone": "“{{title}}” ditandai terkirim.",
+      "movedDone": "“{{title}}” dipindah ke {{column}}.",
+      "deliveredBy": "Dikirim oleh {{name}}",
+      "approvedBy": "Disetujui oleh {{name}}",
+      "postedTitle": "Dipublikasikan dan terkirim"
+    },
+    "cardHistory": {
+      "title": "Riwayat perpindahan",
+      "empty": "Belum ada perubahan tahap yang tercatat.",
+      "stageChanged": "Dipindah dari {{from}} ke {{to}}",
+      "stageSet": "Dipindah ke {{to}}",
+      "externalApproved": "Persetujuan eksternal dicatat",
+      "externalApprovedVia": "Persetujuan eksternal dicatat lewat {{channel}}",
+      "delivered": "Ditandai terkirim",
+      "sentToPortal": "Dikirim ke portal klien",
+      "by": "oleh {{name}}"
     }
   },
   "liveVoice": {
