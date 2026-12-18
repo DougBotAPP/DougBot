@@ -416,7 +416,7 @@ test("Browser: the runner's own command with the desktop's socket, nothing else;
 });
 
 test("the apps menu: Browser, Files and Terminal first, then whatever else is installed, then Settings; nothing twice", () => {
-  const home = "/srv/work/dev-01a142cb/.agentes/home";
+  const home = "/srv/work/dev-01a142cb/.dougbot/home";
   const menu = textOf(home, look(), ".config/menus/xfce-applications.menu");
   expect(menu).toContain('<MergeFile type="parent"/>');
   expect(
@@ -474,7 +474,7 @@ test("the apps menu: Browser, Files and Terminal first, then whatever else is in
 });
 
 test("the rest: one workspace, the wallpaper 1:1, no desktop icons, the theme the computer has, the terminal's colors", () => {
-  const home = "/srv/work/dev-01a142cb/.agentes/home";
+  const home = "/srv/work/dev-01a142cb/.dougbot/home";
   const desktop = textOf(home, look(), `${XFCONF}/xfce4-desktop.xml`);
   expect(desktop).toContain(
     `<property name="last-image" type="string" value="${home}/.local/share/agentes/wallpaper.png"/>`,
@@ -499,9 +499,9 @@ test("the rest: one workspace, the wallpaper 1:1, no desktop icons, the theme th
   )?.[1];
   expect(palette?.split(";")).toHaveLength(16);
   // A home path is an attribute's text, whatever it holds.
-  const odd = '/srv/a&b "c"/.agentes/home';
+  const odd = '/srv/a&b "c"/.dougbot/home';
   expect(textOf(odd, look(), `${XFCONF}/xfce4-desktop.xml`)).toContain(
-    'value="/srv/a&amp;b &quot;c&quot;/.agentes/home/.local/share/agentes/wallpaper.png"',
+    'value="/srv/a&amp;b &quot;c&quot;/.dougbot/home/.local/share/agentes/wallpaper.png"',
   );
 });
 
@@ -873,7 +873,7 @@ test("pipes left in the home (at a file's temporary name, at the marker) never h
 });
 
 test("its settings for a running session: every property its channels give a value, as xfconf-query sets it", () => {
-  const home = '/srv/a&b "c"/.agentes/home';
+  const home = '/srv/a&b "c"/.dougbot/home';
   const o = look({ theme: "orchis", dock: "docklike" });
   const settings = lookSettings(home, o);
   const set = (channel: string, property: string, type: string, value: string) => [

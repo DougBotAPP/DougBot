@@ -19,7 +19,7 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "how",
         heading: "Cómo funciona",
         blocks: [
-          "Se ejecuta dentro de la app, con su propia base de datos integrada, y guarda todo en una carpeta de esta computadora, `.agentes` en tu carpeta personal. No hay nada más que instalar: ni Docker, ni una base de datos que configurar.",
+          "Se ejecuta dentro de la app, con su propia base de datos integrada, y guarda todo en una carpeta de esta computadora, `.dougbot` en tu carpeta personal. No hay nada más que instalar: ni Docker, ni una base de datos que configurar.",
           "Arranca con la app y se detiene cuando la cierras. Al cerrarla te pregunta antes, porque nadie puede usar agentes.chat hasta que la app se vuelva a abrir. Para detenerlo un rato sin cerrar la app, haz clic en el ícono de agentes.chat junto al reloj y elige **Detener** en el menú **⋯** de su tarjeta.",
         ],
       },
@@ -89,7 +89,7 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "backups",
         heading: "Copias de seguridad",
         blocks: [
-          "Con **Hacer una copia cada noche** activado (app 0.8.1 y posteriores), en **Preferencias\u00a0›\u00a0Servidores**, la app guarda la base de datos, los archivos y el `.env` en `.agentes/backups`, en tu carpeta personal, cada noche a las 3:00. Una computadora que estaba dormida hace la copia cuando despierta. **Hacer una copia ahora** hace lo mismo al momento. Cada copia detiene el servidor un momento, y se conservan las dos más recientes.",
+          "Con **Hacer una copia cada noche** activado (app 0.8.1 y posteriores), en **Preferencias\u00a0›\u00a0Servidores**, la app guarda la base de datos, los archivos y el `.env` en `.dougbot/backups`, en tu carpeta personal, cada noche a las 3:00. Una computadora que estaba dormida hace la copia cuando despierta. **Hacer una copia ahora** hace lo mismo al momento. Cada copia detiene el servidor un momento, y se conservan las dos más recientes.",
           "**Copiar en** también pone cada copia nueva en una carpeta que elijas, como una memoria USB o iCloud Drive, donde se conservan las dos más recientes. Contienen tus claves: guárdalas en privado. **Restaurar…** devuelve agentes.chat a una copia: mensajes, archivos y ajustes. Se detiene un minuto, y lo que había antes se guarda en la carpeta de copias.",
         ],
       },
@@ -99,14 +99,14 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "Todo lo que agentes.chat guarda en esta computadora está en carpetas de tu carpeta personal, no dentro de la app. Por eso, mover la app a la Papelera no borra nada de eso, y no detiene agentes.chat si está en marcha.",
           "Para empezar de nuevo, pulsa **Borrar y empezar de nuevo…** en **Preferencias\u00a0›\u00a0Servidores**. agentes.chat se detiene aquí y todo lo que guarda pasa a una carpeta nueva en tu carpeta personal, llamada `DougBot erased` con la fecha del día, donde queda hasta que la borres. Lo que sus agentes guardaban en esta computadora, como sus navegadores e inicios de sesión, se borra de `.dougbot-runner`. Sus espacios de trabajo desaparecen para todos los que los usan. Luego se abre la ventana de bienvenida y lo configuras de nuevo con una nueva cuenta de propietario. Los archivos de los agentes, en `dougbot` o `agentes` en tu carpeta personal, se quedan donde están.",
-          "Para recuperarlo más tarde, sal de la app, aparta una carpeta `.agentes` más nueva si la hay, cambia el nombre de la carpeta `DougBot erased` a `.agentes`, abre la app y configúralo otra vez en esta computadora. Vuelve con sus espacios de trabajo y su propietario como estaban. Lo que sus agentes guardaban en esta computadora no vuelve, así que tienen que iniciar sesión de nuevo.",
+          "Para recuperarlo más tarde, sal de la app, aparta una carpeta `.dougbot` más nueva si la hay, cambia el nombre de la carpeta `DougBot erased` a `.dougbot`, abre la app y configúralo otra vez en esta computadora. Vuelve con sus espacios de trabajo y su propietario como estaban. Lo que sus agentes guardaban en esta computadora no vuelve, así que tienen que iniciar sesión de nuevo.",
           "Para quitar agentes.chat de esta computadora por completo:",
           {
             list: [
               "Desactiva **Abrir al iniciar sesión** en **Preferencias\u00a0›\u00a0General**.",
               "Sal de la app. Cerrar su ventana no basta. En una Mac, haz clic en su ícono del Dock y elige **Salir de agentes.chat** en el menú agentes.chat, arriba en la pantalla, o pulsa ⌘Q. En Windows y Linux, haz clic en el ícono de agentes.chat junto al reloj y elige **Salir de agentes.chat**. Si pregunta **¿Salir de agentes.chat?**, pulsa **Salir**.",
               "Borra la app. En una Mac, muévela a la Papelera. En Windows y Linux, desinstálala como cualquier otra app.",
-              "Borra estas carpetas de tu carpeta personal. Contienen tus datos, y una vez borrados no vuelven, así que guarda antes una copia en otro lugar si quizá los quieras: `.agentes` (mensajes, archivos, cuentas, ajustes y copias), cada carpeta `DougBot erased`, `.dougbot-runner` (lo que los agentes guardan en esta computadora, como sus navegadores e inicios de sesión) y `dougbot` o `agentes` (los archivos de los agentes). Las carpetas cuyo nombre empieza por un punto están ocultas. En una Mac, abre tu carpeta personal en el Finder y pulsa ⇧⌘. (Mayúsculas, Comando y la tecla del punto) para verlas.",
+              "Borra estas carpetas de tu carpeta personal. Contienen tus datos, y una vez borrados no vuelven, así que guarda antes una copia en otro lugar si quizá los quieras: `.dougbot` (mensajes, archivos, cuentas, ajustes y copias), cada carpeta `DougBot erased`, `.dougbot-runner` (lo que los agentes guardan en esta computadora, como sus navegadores e inicios de sesión) y `dougbot` o `agentes` (los archivos de los agentes). Las carpetas cuyo nombre empieza por un punto están ocultas. En una Mac, abre tu carpeta personal en el Finder y pulsa ⇧⌘. (Mayúsculas, Comando y la tecla del punto) para verlas.",
               "Borra las carpetas de la propia app. Solo contienen sus ajustes, las sesiones de su ventana y sus registros. En una Mac: todo lo que empiece por `app.dougbot.desktop` en las carpetas Application Support, Caches, HTTPStorages, Logs, Preferences y WebKit de `~/Library`, y `DougBot.plist` en `~/Library/LaunchAgents`. En Windows: `%APPDATA%\\app.dougbot.desktop` y `%LOCALAPPDATA%\\app.dougbot.desktop`. En Linux: `~/.config/app.dougbot.desktop` y `~/.local/share/app.dougbot.desktop`. En una Mac, para abrir una de estas carpetas, pulsa ⇧⌘G en el Finder y escribe su ruta, como `~/Library/Caches`.",
             ],
           },
@@ -129,13 +129,13 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
           },
           {
             list: [
-              "[Instala agentes.chat en un servidor](/help/install-on-a-server) sin iniciarlo todavía: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. En su `.env`, pon en `DOUGBOT_SECRET` el valor de `AGENTES_SECRET` de `~/.agentes/.env`, en lugar del que creó la configuración, y luego inicia solo la base de datos: `docker compose up -d postgres`.",
+              "[Instala agentes.chat en un servidor](/help/install-on-a-server) sin iniciarlo todavía: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. En su `.env`, pon en `DOUGBOT_SECRET` el valor de `AGENTES_SECRET` de `~/.dougbot/.env`, en lugar del que creó la configuración, y luego inicia solo la base de datos: `docker compose up -d postgres`.",
               "Carga la exportación: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
-              "Inícialo con `docker compose up -d`, copia `~/.agentes/files` en él como muestra la guía completa, e inicia sesión como antes.",
+              "Inícialo con `docker compose up -d`, copia `~/.dougbot/files` en él como muestra la guía completa, e inicia sesión como antes.",
             ],
           },
         ],
@@ -272,7 +272,7 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
               "tus archivos y tus sesiones iniciadas",
               "las carpetas de otros agentes, incluidas las de otros espacios de trabajo, y las sesiones que guardan sus navegadores",
               "el token que conecta esta computadora",
-              "en una computadora que también ejecuta agentes.chat, su base de datos y sus claves en `.agentes`",
+              "en una computadora que también ejecuta agentes.chat, su base de datos y sus claves en `.dougbot`",
             ],
           },
           "agentes.chat rechaza los comandos que nombran sus claves, tokens e inicios de sesión, pero es una regla, no un muro. Los **Comandos** vienen activados. Desactívalos en la pregunta de la app antes de pulsar **Permitir**, o más tarde en **Preferencias\u00a0›\u00a0Herramientas**, donde cada espacio de trabajo tiene su propio interruptor (app 0.8.1 y posteriores) y la app pregunta antes de volver a activar uno. Claude Code y Codex ejecutan sus propios comandos en la carpeta del agente, con sus propias reglas, incluso con los comandos desactivados.",

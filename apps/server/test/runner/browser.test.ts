@@ -534,7 +534,7 @@ test.if(posix)("the runner starts the agent's Chrome itself and every command co
   // One Google Chrome, on the agent's profile, with our flags and none of the automation markers.
   expect(t.chromes).toHaveLength(1);
   const chrome = t.chromes[0] as FakeChrome;
-  const profile = path.join(await t.folder(), ".agentes", "browser");
+  const profile = path.join(await t.folder(), ".dougbot", "browser");
   expect(chrome.exe).toBe(CHROME_EXE);
   expect(chrome.profile).toBe(profile);
   for (const f of CHROME_ARGS) expect(chrome.args).toContain(f);
@@ -2131,7 +2131,7 @@ test.if(posix)("capture: the page as a JPEG with its numbered elements, and the 
     marks: [{ ref: "e1", number: 1, role: "button", name: "Go", box: { x: 10, y: 20, width: 100, height: 40 } }],
   });
   expect([...Buffer.from(shot.data, "base64").subarray(0, 2)]).toEqual([0xff, 0xd8]);
-  expect(readdirSync(path.join(await t.folder(), ".agentes", "captures"))).toEqual([]);
+  expect(readdirSync(path.join(await t.folder(), ".dougbot", "captures"))).toEqual([]);
   const call = t.logged().find((c) => c.args.includes("--annotate"));
   expect(call?.args).toContain("jpeg");
 });
@@ -2656,8 +2656,8 @@ test.if(posix)(
     writeFileSync(
       path.join(home, "browser", "chromes.json"),
       JSON.stringify([
-        { pid: 999_999_901, profile: "/x/.agentes/browser" },
-        { pid: 999_999_902, profile: "/y/.agentes/browser" },
+        { pid: 999_999_901, profile: "/x/.dougbot/browser" },
+        { pid: 999_999_902, profile: "/y/.dougbot/browser" },
       ]),
     );
     const asked: number[] = [];
@@ -2820,7 +2820,7 @@ test.if(posix)(
   async () => {
     const t = setup({ chromeVersion: () => "155.0.7000.1" });
     const folder = await t.folder();
-    const prefs = path.join(folder, ".agentes", "browser", "Default", "Preferences");
+    const prefs = path.join(folder, ".dougbot", "browser", "Default", "Preferences");
     mkdirSync(path.dirname(prefs), { recursive: true });
     const lastRan = (version: string) =>
       writeFileSync(prefs, JSON.stringify({ extensions: { last_chrome_version: version } }));
@@ -2873,7 +2873,7 @@ test.if(posix)(
       .filter((l) => l.args.includes("https://b/"))
       .at(-1);
     expect(last?.cwd).toBe(moved);
-    expect(t.chromes.at(-1)?.args).toContain(`--user-data-dir=${path.join(moved, ".agentes", "browser")}`);
+    expect(t.chromes.at(-1)?.args).toContain(`--user-data-dir=${path.join(moved, ".dougbot", "browser")}`);
   },
 );
 
@@ -2885,7 +2885,7 @@ test.if(posix)("Ubuntu's snap Chromium on a desktop: a copy of its Xauthority it
   writeFileSync(source, "cookie 1", { mode: 0o600 });
   const folder = path.join(home, "agentes", "plano");
   const on = readableDisplay({ display: 7, xauthority: source }, folder);
-  expect(on).toEqual({ display: 7, xauthority: path.join(folder, ".agentes", "Xauthority") });
+  expect(on).toEqual({ display: 7, xauthority: path.join(folder, ".dougbot", "Xauthority") });
   expect(readFileSync(on.xauthority, "utf8")).toBe("cookie 1");
   expect(statSync(on.xauthority).mode & 0o777).toBe(0o600);
   // The desktop started again with a new cookie: the next start copies it again.
@@ -2901,15 +2901,15 @@ test.if(posix)(
     await snap.manager.warm(dev, folder, false);
     const page = new URL(snap.chromes[0]?.args.at(-1) ?? "");
     expect(page.protocol).toBe("file:");
-    expect(decodeURIComponent(page.pathname)).toBe(path.join(folder, ".agentes", "start", "agentes-start.html"));
-    expect(existsSync(path.join(folder, ".agentes", "start", "agentes-start.html"))).toBe(true);
+    expect(decodeURIComponent(page.pathname)).toBe(path.join(folder, ".dougbot", "start", "agentes-start.html"));
+    expect(existsSync(path.join(folder, ".dougbot", "start", "agentes-start.html"))).toBe(true);
     // Any other browser keeps it under the runner's home, out of the agent's folder.
     const other = setup();
     const otherFolder = await other.folder();
     await other.manager.warm(dev, otherFolder, false);
     const kept = decodeURIComponent(new URL(other.chromes[0]?.args.at(-1) ?? "").pathname);
     expect(kept.startsWith(path.join(other.home, "start"))).toBe(true);
-    expect(existsSync(path.join(otherFolder, ".agentes", "start"))).toBe(false);
+    expect(existsSync(path.join(otherFolder, ".dougbot", "start"))).toBe(false);
   },
 );
 
@@ -3884,7 +3884,7 @@ test.if(posix)("browser ops need the machine's browser switch, except stopping",
   expect(await call(open)).toMatchObject({ success: true });
   expect(t.chromes).toHaveLength(1);
   // The agent's own folder was used.
-  expect(existsSync(path.join(t.ws, "dev-01a142cb", ".agentes", "browser"))).toBe(true);
+  expect(existsSync(path.join(t.ws, "dev-01a142cb", ".dougbot", "browser"))).toBe(true);
   access = { ...access, tools: { ...access.tools, browser: false } };
   expect(await call({ agent: dev, op: "browser.stop" })).toEqual({ stopped: true });
   expect(await errorCode(() => call({ op: "browser.stop" }))).toBe("bad_request");
@@ -4035,7 +4035,7 @@ test.if(posix)(
     expect(t.chromes).toHaveLength(1);
     const chrome = t.chromes[0] as FakeChrome;
     // Its folder is under the runner's home, in no agent's folder; asked for a desktop, it still runs headless.
-    expect(chrome.profile).toBe(path.join(t.home, "browser-profiles", PROFILE, ".agentes", "browser"));
+    expect(chrome.profile).toBe(path.join(t.home, "browser-profiles", PROFILE, ".dougbot", "browser"));
     expect(chrome.args.some((a) => a.startsWith("--headless"))).toBe(true);
     const sessions = new Set(
       t
@@ -4063,7 +4063,7 @@ test.if(posix)(
   "a stale Chrome lock (a restore onto another computer) is cleared before the profile's Chrome starts",
   async () => {
     const t = setup();
-    const folder = path.join(t.home, "browser-profiles", PROFILE, ".agentes", "browser");
+    const folder = path.join(t.home, "browser-profiles", PROFILE, ".dougbot", "browser");
     mkdirSync(folder, { recursive: true });
     for (const f of ["SingletonLock", "SingletonCookie", "SingletonSocket"])
       writeFileSync(path.join(folder, f), "old-host-4242");
@@ -4091,7 +4091,7 @@ test.if(posix)(
           return chromes.start(exe, args, profile);
         },
       });
-      const profile = path.join(await t.folder(), ".agentes", "browser");
+      const profile = path.join(await t.folder(), ".dougbot", "browser");
       mkdirSync(profile, { recursive: true });
       writeFileSync(path.join(profile, "SingletonLock"), `computer-${leftover.pid}`);
       mkdirSync(path.join(t.home, "browser"), { recursive: true });
@@ -4126,9 +4126,9 @@ test.if(posix)(
       writeFileSync(
         path.join(t.home, "browser", "chromes.json"),
         JSON.stringify([
-          { pid: ours.pid, profile: "/x/.agentes/browser", started: 1_700_000_000_000 },
+          { pid: ours.pid, profile: "/x/.dougbot/browser", started: 1_700_000_000_000 },
           // A person's own Chrome took this pid after ours closed.
-          { pid: reused.pid, profile: "/y/.agentes/browser", started: 1_700_000_000_000 },
+          { pid: reused.pid, profile: "/y/.dougbot/browser", started: 1_700_000_000_000 },
         ]),
       );
       await t.manager.closeAll();
@@ -4140,7 +4140,7 @@ test.if(posix)(
       // A Chrome it starts is recorded with its start time.
       await t.act("open", ["https://shop.example.com"]);
       expect(JSON.parse(readFileSync(path.join(t.home, "browser", "chromes.json"), "utf8"))).toEqual([
-        { pid: 40_001, profile: path.join(await t.folder(), ".agentes", "browser"), started: 1_700_000_500_000 },
+        { pid: 40_001, profile: path.join(await t.folder(), ".dougbot", "browser"), started: 1_700_000_500_000 },
       ]);
     } finally {
       ours.kill("SIGKILL");
@@ -4164,7 +4164,7 @@ test.if(posix)(
           return chromes.start(exe, args, profile);
         },
       });
-      const profile = path.join(await t.folder(), ".agentes", "browser");
+      const profile = path.join(await t.folder(), ".dougbot", "browser");
       mkdirSync(profile, { recursive: true });
       // As Chrome links it: `<host>-<pid>`. Nothing in chromes.json.
       symlinkSync(`computer-${leftover.pid}`, path.join(profile, "SingletonLock"));
@@ -4290,7 +4290,7 @@ test.if(posix)(
       json.targets.push(
         { id: "BLANK", url: "about:blank" },
         { id: "NEW", url: "chrome://newtab/" },
-        { id: "START", url: "file:///home/dev/.agentes/start/agentes-start.html" },
+        { id: "START", url: "file:///home/dev/.dougbot/start/agentes-start.html" },
         { id: "COPY", url: "https://shop.example.com/cart" },
         { id: "POPUP", url: "https://accounts.example.com/signin" },
         ...sites,
@@ -4456,7 +4456,7 @@ test.if(posix)(
       isOurChrome: undefined,
       startedAt: async (pid) => (pid === reusedPid ? 1_700_000_999_000 : 1_700_000_500_000),
     });
-    const profile = path.join(await t.folder(), ".agentes", "browser");
+    const profile = path.join(await t.folder(), ".dougbot", "browser");
     // Its command line names the profile, so only the recorded start time tells it is not ours.
     const reused = Bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 60_000)", `--user-data-dir=${profile}`]);
     reusedPid = reused.pid;

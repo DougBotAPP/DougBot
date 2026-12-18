@@ -1607,7 +1607,7 @@ export const DENY_RULES = MISSION_DENY_RULES;
 /**
  * File rules for the mission folder (absolute; `//` is Claude Code's prefix
  * for an absolute path): an item in its own worktree or subfolder reads and
- * writes the mission's `.agentes/` and its shared inputs there, and nothing
+ * writes the mission's `.dougbot/` and its shared inputs there, and nothing
  * outside it (other paths still ask through the prompt tool).
  */
 export function missionFolderRules(missionFolder: string | undefined, tools: readonly string[]) {

@@ -2792,7 +2792,7 @@
       "start": "Starten",
       "change": "Etwas ändern",
       "started": "Gestartet",
-      "startedToast": "Der Plan hat begonnen: Er bleibt oben im Thread angeheftet und in .agentes/mission.md.",
+      "startedToast": "Der Plan hat begonnen: Er bleibt oben im Thread angeheftet und in .dougbot/mission.md.",
       "ownerStarts": "Nur {{name}} kann ihn starten",
       "see": "Plan ansehen",
       "after": {

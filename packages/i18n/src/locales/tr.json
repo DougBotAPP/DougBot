@@ -2788,7 +2788,7 @@
       "start": "Başlat",
       "change": "Bir şeyi değiştir",
       "started": "Başladı",
-      "startedToast": "Plan başladı: ileti dizisinin üstünde ve .agentes/mission.md dosyasında sabit kalır.",
+      "startedToast": "Plan başladı: ileti dizisinin üstünde ve .dougbot/mission.md dosyasında sabit kalır.",
       "ownerStarts": "Yalnızca {{name}} başlatabilir",
       "see": "Planı gör",
       "after": {

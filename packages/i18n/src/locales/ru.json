@@ -2988,7 +2988,7 @@
       "start": "Начать",
       "change": "Изменить что-то",
       "started": "Начато",
-      "startedToast": "План запущен: он закреплён вверху ветки и в .agentes/mission.md.",
+      "startedToast": "План запущен: он закреплён вверху ветки и в .dougbot/mission.md.",
       "ownerStarts": "Начать может только {{name}}",
       "see": "Посмотреть план",
       "after": {

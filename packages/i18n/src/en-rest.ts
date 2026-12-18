@@ -11498,7 +11498,7 @@ export const enRest = {
       start: "Start",
       change: "Change something",
       started: "Started",
-      startedToast: "The plan started: it stays pinned on top of the thread and in .agentes/mission.md.",
+      startedToast: "The plan started: it stays pinned on top of the thread and in .dougbot/mission.md.",
       ownerStarts: "Only {{name}} can start it",
       see: "See plan",
       after: {

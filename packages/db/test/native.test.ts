@@ -47,10 +47,10 @@ beforeAll(async () => {
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test("a folder's URL and back, on a Mac or Linux and on Windows", () => {
-  expect(pgliteUrl("/home/ana/.agentes/db")).toBe("pglite:///home/ana/.agentes/db");
-  expect(pgliteFolder("pglite:///home/ana/.agentes/db")).toBe("/home/ana/.agentes/db");
-  expect(pgliteUrl("C:\\Users\\ana\\.agentes\\db")).toBe("pglite:///C:\\Users\\ana\\.agentes\\db");
-  expect(pgliteFolder("pglite:///C:\\Users\\ana\\.agentes\\db")).toBe("C:\\Users\\ana\\.agentes\\db");
+  expect(pgliteUrl("/home/ana/.dougbot/db")).toBe("pglite:///home/ana/.dougbot/db");
+  expect(pgliteFolder("pglite:///home/ana/.dougbot/db")).toBe("/home/ana/.dougbot/db");
+  expect(pgliteUrl("C:\\Users\\ana\\.dougbot\\db")).toBe("pglite:///C:\\Users\\ana\\.dougbot\\db");
+  expect(pgliteFolder("pglite:///C:\\Users\\ana\\.dougbot\\db")).toBe("C:\\Users\\ana\\.dougbot\\db");
   expect(pgliteFolder("pglite:///D:/data/db")).toBe("D:/data/db");
   expect(pgliteFolder("pglite://relative/db")).toBeNull();
   expect(pgliteFolder("postgres://db.example.com/agentes")).toBeNull();

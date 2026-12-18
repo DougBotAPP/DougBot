@@ -751,21 +751,28 @@ from a release package, further below.
 - **The database is PGlite:** real Postgres compiled to WebAssembly, running inside that program,
   with pgvector. It's the same engine the tests run on, so the migrations and the queries are the
   same as with Docker.
-- **Everything lives in one folder,** `~/.agentes`: the database in `db/`, uploaded files in `files/`
+- **Everything lives in one folder,** `~/.dougbot`: the database in `db/`, uploaded files in `files/`
   (`FILES_DIR`), the settings in `.env`, the log in `logs/server.log`. Jobs already live in the
   database, and live updates run in memory.
+- **Its own folder, apart from agentes.chat's.** Versions before December 2026 kept it in `~/.agentes`,
+  which the agentes.chat app and its terminal install use too: with both on one computer, each ran and
+  migrated the other's database. The desktop app now moves its own server from `~/.agentes` to
+  `~/.dougbot` once, at its first start, whole and by a rename (only the folder it set up, and only while
+  no server holds it), and leaves `~/.agentes` to agentes.chat. A server installed from the terminal in
+  `~/.agentes` stays there: keep running it with `--data ~/.agentes`
+  (docs/adr/doug-0206-own-folders.md).
 - **Its limits:** one process, which answers queries one at a time, for a person or a small team,
   while that computer is on. It takes about 0.5 to 1 GB of memory. Each change reaches the disk before
   it's confirmed, as with Postgres, but nothing makes backups for you: copy the folder now and then,
   with it stopped (Backing up, below). Moving the database or upgrading it takes memory of about ten
-  times its size (`du -sh ~/.agentes/db`): with 8 GB, up to about 500 MB. For a bigger team or a
+  times its size (`du -sh ~/.dougbot/db`): with 8 GB, up to about 500 MB. For a bigger team or a
   server that's always on, use the one-command install with Docker and full Postgres. Moving there
   later is a dump and a restore (below).
 
 It listens on this computer only (`127.0.0.1`), and answers only at its own address (opened as
 `localhost`, it sends the browser there). To reach it from another device, create the owner locally,
-set `PUBLIC_TUNNEL=on` in `~/.agentes/.env` and restart. Or put it on your tailnet with `tailscale serve` (on this computer:
-`tailscale serve --bg --https=443 http://127.0.0.1:4310`) and set `PUBLIC_URL` in `~/.agentes/.env` to
+set `PUBLIC_TUNNEL=on` in `~/.dougbot/.env` and restart. Or put it on your tailnet with `tailscale serve` (on this computer:
+`tailscale serve --bg --https=443 http://127.0.0.1:4310`) and set `PUBLIC_URL` in `~/.dougbot/.env` to
 the `https://…ts.net` address it prints, then start it again. The desktop app does both with one
 switch.
 
@@ -773,22 +780,22 @@ switch.
 your email (your team sees it). Leave **From anywhere · DougBot domain** off to stay local, or turn it on
 for a public HTTPS address through Cloudflare. **Start** sets up the database, creates your owner account
 on this computer and opens DougBot, signed in. Choose the agents you want in your workspace. On Windows
-the data folder is `%USERPROFILE%\.agentes`. **Send anonymous usage statistics to DougBot** is on by default
+the data folder is `%USERPROFILE%\.dougbot`. **Send anonymous usage statistics to DougBot** is on by default
 and writes `TELEMETRY` to the folder's `.env`. To use a private network instead, leave the domain off and
 choose **Only on my Tailscale network** in **Preferences › Servers** after setup.
 
 - **It runs inside the app.** It starts with the app (Open at login turns on), starts again by itself
   if it stops, and stops when you quit the app (which asks first: nobody can use it until you open the
   app again). Its files come with the app and update with it; the previous version and a copy of the
-  database stay in `~/.agentes`, and an update that doesn't answer within 3 minutes goes back to them by
+  database stay in `~/.dougbot`, and an update that doesn't answer within 3 minutes goes back to them by
   itself, and stays there until the next version.
 - **Only its own answer counts.** Other programs and accounts on this computer can listen on its port,
   so the app trusts the server only once its own process answers there (it names itself in
-  `~/.agentes/server.json`, which only you can write). Until then nothing of yours goes to that port: not
+  `~/.dougbot/server.json`, which only you can write). Until then nothing of yours goes to that port: not
   your sign-in, not this computer's token, not your agents' connections (they pause while it is down).
   If something else holds the port when it starts, it moves to a free one. With reach on, the
   address only works while the server is running.
-- **Agents with Commands on can reach everything on this Mac**, the server's data in `~/.agentes`
+- **Agents with Commands on can reach everything on this Mac**, the server's data in `~/.dougbot`
   included. Commands are on by default. Turn them off in the app's **Preferences › Tools**.
 - **No password:** the app signs you in, and on its sign-in screen **Continue on this Mac** does it again
   whenever your session ends, for as long as your account exists. Typing an email here doesn't link a Google
@@ -803,24 +810,25 @@ choose **Only on my Tailscale network** in **Preferences › Servers** after set
 - **Preferences › Servers › DougBot on this Mac:** reach (Tailscale needs HTTPS turned on for your
   tailnet, which **Turn it on** opens; on Linux, connect Tailscale with `sudo tailscale up`, and run
   `sudo tailscale set --operator=$USER` once), the phone's QR code, usage statistics, **Back up now**
-  (`~/.agentes/backups/agentes-<date>.tar.gz`, with the database, the files and `.env`), Restart, Stop,
+  (`~/.dougbot/backups/dougbot-<date>.tar.gz`, with the database, the files and `.env`), Restart, Stop,
   and **Stop running it here…**, which keeps its data and stops its agents here; **Start it here** there
   brings both back.
-- **Erase and start over…**, beside it: stops it, moves `~/.agentes` whole to
+- **Erase and start over…**, beside it: stops it, moves `~/.dougbot` whole to
   `~/DougBot erased <YYYY-MM-DD>` (a number after it when that name is taken), deletes its agents'
   homes for this computer in `~/.dougbot-runner/orgs`, forgets its addresses and their sign-ins in the
   app, and opens the welcome window for a new setup with a new owner. Its workspaces go for everyone; the
   agents' files in `~/dougbot` stay. Only for the folder the app made, never a terminal install's.
-  To bring it back: quit the app, move a newer `~/.agentes` out of the way, rename the erased folder to
-  `~/.agentes`, and set it up on this computer again. It starts with its workspaces and its owner (the
+  To bring it back: quit the app, move a newer `~/.dougbot` out of the way, rename the erased folder to
+  `~/.dougbot`, and set it up on this computer again. It starts with its workspaces and its owner (the
   owner key is in the folder); its agents' homes are gone, so they sign in again.
 - **The Trash removes nothing.** All of the above lives outside the app, so trashing it leaves every folder
   and doesn't stop a running app. To remove it entirely, in this order: turn off **Open at login**
   (**Preferences › General**), quit the app (**Quit DougBot**: on a Mac in the DougBot menu or
   ⌘Q, on Windows and Linux from its icon by the clock; **Quit** if it asks; closing the window only hides
-  it), delete the app, stop a server you installed in `~/.agentes` from the terminal with its own
-  `~/.agentes/app/<version>/bin/agentes-server service uninstall` (quitting the app doesn't stop it), then
-  delete your data, `~/.agentes`, every `~/DougBot erased …`, `~/.dougbot-runner`
+  it), delete the app, stop a server you installed in `~/.dougbot` from the terminal with its own
+  `~/.dougbot/app/<version>/bin/agentes-server service uninstall` (quitting the app doesn't stop it), then
+  delete your data, `~/.dougbot` (and `~/.agentes` if the agentes.chat app was never on this computer: app
+  versions before December 2026 kept it there), every `~/DougBot erased …`, `~/.dougbot-runner`
   (the agents' homes: their browsers and sign-ins; app versions before December 2026 kept them in
   `~/.agentes-runner`, which the agentes.chat app also uses) and `~/dougbot` (the agents' files), and the app's own
   settings, window sign-ins and logs: on a Mac every `app.dougbot.desktop*` in
@@ -829,19 +837,19 @@ choose **Only on my Tailscale network** in **Preferences › Servers** after set
   `%LOCALAPPDATA%\app.dougbot.desktop`; on Linux `~/.config/app.dougbot.desktop` and
   `~/.local/share/app.dougbot.desktop`.
 - **Something went wrong?** **Copy details** copies what the app knows, the setup's steps and the end of
-  `~/.agentes/logs/server.log`.
-- A server you installed in `~/.agentes` from the terminal stays the terminal's: while it runs, the app
+  `~/.dougbot/logs/server.log`.
+- A server you installed in `~/.dougbot` from the terminal stays the terminal's: while it runs, the app
   offers **Use it** instead, and opens its owner link while it waits for its owner; when it isn't
   running, start it the way you installed it.
 - **Moving it to a server:** quit the app, dump the database with the app's own copy of the server,
   then follow Moving to Docker (below) from step 2. On a Mac:
-  `BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql`
+  `BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql`
   (on Linux, the deb's `/opt/DougBot/resources/bin/agentes-runner` in its place, `/usr/bin/agentes-runner`
   in app 0.8.19 and earlier).
 
 **Usage statistics.** Like any self-hosted install, it sends DougBot an anonymous usage report
 once a day (Optional services and what they receive lists every field in it). To turn it off, put
-`TELEMETRY=off` in `~/.agentes/.env` and start it again (the desktop app's **Send anonymous usage
+`TELEMETRY=off` in `~/.dougbot/.env` and start it again (the desktop app's **Send anonymous usage
 statistics** switch does that), or use the switch in **Settings → General → Usage statistics**.
 Installed by hand, `agentes-server telemetry` prints the next report and sends nothing (with the server
 stopped); while it runs, and from the desktop app, **See what is sent** there shows the same.
@@ -851,9 +859,9 @@ stopped); while it runs, and from the desktop app, **See what is sent** there sh
 names each package's SHA-256. Check it, then:
 
 ```sh
-mkdir -p ~/.agentes/app
-tar -xzf agentes-native-1.4.0-linux-x64.tar.gz -C ~/.agentes/app --strip-components 1
-~/.agentes/app/1.4.0/bin/agentes-server --data ~/.agentes
+mkdir -p ~/.dougbot/app
+tar -xzf agentes-native-1.4.0-linux-x64.tar.gz -C ~/.dougbot/app --strip-components 1
+~/.dougbot/app/1.4.0/bin/agentes-server --data ~/.dougbot
 ```
 
 The first start makes the folder (readable by you only) and its `.env`, with a new `DOUGBOT_SECRET`
@@ -863,10 +871,10 @@ installation, unless `OWNER_CLAIM_SHA256` keeps it for an owner link (Configurat
 encrypts the keys organizations store: it travels with the folder in a backup, and changing it makes
 them unreadable.
 
-| Command (each takes `--data <folder>`, default `~/.agentes`) | Does |
+| Command (each takes `--data <folder>`, default `~/.dougbot`) | Does |
 | --- | --- |
 | `agentes-server` | Runs it until Ctrl-C. In-progress agent runs get 20 seconds to finish. |
-| `agentes-server service install` | Starts it with this computer: at login on macOS (launchd), from boot on Linux (a systemd user unit, kept after you log out). `uninstall` and `status` too. |
+| `agentes-server service install` | Starts it with this computer: at login on macOS (launchd, `app.dougbot.server`), from boot on Linux (a systemd user unit, `dougbot-server`, kept after you log out). `uninstall` and `status` too. Older versions named it `chat.agentes.server` and `agentes-server`, as agentes.chat still does: the one of this folder under those names is replaced, agentes.chat's is never touched. |
 | `agentes-server migrate` | Updates the database to this version, then exits (every start does it too). |
 | `agentes-server db dump --out agentes.sql` | The whole database as SQL. |
 | `agentes-server db restore --in agentes.sql` | A dump into a folder with no database yet (or the upgrade, below). If it fails, the folder stays as it was. |
@@ -880,10 +888,10 @@ up automatically after a power failure** (System Settings › Energy).
 
 When it stops at once, its exit code says why: 3, another `agentes-server` (or another program) uses
 that folder (the message names its process); 4, the database needs an upgrade (below); 5, another
-program uses the port (set `PORT` in `.env`). Its log, `~/.agentes/logs/server.log`, says it too.
+program uses the port (set `PORT` in `.env`). Its log, `~/.dougbot/logs/server.log`, says it too.
 
 **Backing up.** Stop it (Ctrl-C, or `agentes-server service uninstall`), copy the whole folder
-(`~/.agentes`, with the master secret in its `.env`, `DOUGBOT_SECRET` or, where the desktop app wrote
+(`~/.dougbot`, with the master secret in its `.env`, `DOUGBOT_SECRET` or, where the desktop app wrote
 it, `AGENTES_SECRET`, which the keys stored in the database need),
 then start it again (`service install`). To restore, put the folder back. A dump (`db dump`) is the
 other way, for moving the data elsewhere; it holds the database, without `files/` or `.env`.
@@ -892,7 +900,7 @@ other way, for moving the data elsewhere; it holds the database, without `files/
 once, so the service starts the new version (by hand, start the new one on the same folder):
 
 ```sh
-~/.agentes/app/1.5.0/bin/agentes-server service install --data ~/.agentes
+~/.dougbot/app/1.5.0/bin/agentes-server service install --data ~/.dougbot
 ```
 
 When a version moves PGlite to a new Postgres major (its release notes say so), the new one refuses
@@ -901,26 +909,26 @@ version, then `db restore` with the new one, which keeps the old database in `ba
 version's `service install`:
 
 ```sh
-~/.agentes/app/1.4.0/bin/agentes-server service uninstall
-~/.agentes/app/1.4.0/bin/agentes-server db dump --data ~/.agentes --out ~/agentes-upgrade.sql
-~/.agentes/app/1.5.0/bin/agentes-server db restore --data ~/.agentes --in ~/agentes-upgrade.sql
-~/.agentes/app/1.5.0/bin/agentes-server service install --data ~/.agentes
+~/.dougbot/app/1.4.0/bin/agentes-server service uninstall
+~/.dougbot/app/1.4.0/bin/agentes-server db dump --data ~/.dougbot --out ~/agentes-upgrade.sql
+~/.dougbot/app/1.5.0/bin/agentes-server db restore --data ~/.dougbot --in ~/agentes-upgrade.sql
+~/.dougbot/app/1.5.0/bin/agentes-server service install --data ~/.dougbot
 ```
 
 **Moving to Docker.** The dump restores into the Docker install's Postgres 18:
 
 1. Stop it (`agentes-server service uninstall`, or Ctrl-C), then dump:
-   `agentes-server db dump --data ~/.agentes --out agentes.sql`.
+   `agentes-server db dump --data ~/.dougbot --out agentes.sql`.
 2. Install with Docker, but don't start the app yet (`curl -fsSL https://dougbot.app/install | sh -s -- --no-start`,
    or This machine only, by hand). In the new install's `.env`, set `DOUGBOT_SECRET` to the master
-   secret of `~/.agentes/.env` (`DOUGBOT_SECRET` there, or `AGENTES_SECRET` where the desktop app wrote
+   secret of `~/.dougbot/.env` (`DOUGBOT_SECRET` there, or `AGENTES_SECRET` where the desktop app wrote
    it), replacing the one the setup made: with both lines and two values, the server doesn't start. Then
    start only the database, `docker compose up -d postgres`.
 3. Restore into it, still empty:
    `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.
 4. Start the app, `docker compose up -d`, copy the uploaded files into its volume, and give them to
    the app's user:
-   `docker compose cp ~/.agentes/files/. dougbot:/data/files/`, then
+   `docker compose cp ~/.dougbot/files/. dougbot:/data/files/`, then
    `docker compose run --rm --no-deps -u root --cap-add CHOWN --cap-add DAC_OVERRIDE --entrypoint chown dougbot -R bun:bun /data/files`.
    Sign in as before.
 
@@ -1464,7 +1472,7 @@ In the app, **Settings → General → Usage statistics → See what is sent** s
 either way:
 
 - `TELEMETRY=off` in `.env`, then `docker compose up -d` (the server reads it when it starts); without
-  Docker, in `~/.agentes/.env`, then start it again. This wins over the switch below.
+  Docker, in `~/.dougbot/.env`, then start it again. This wins over the switch below.
 - The switch in **Settings → General → Usage statistics**. Only the installation's first account (the
   person who set it up) sees it.
 
@@ -1771,7 +1779,7 @@ which opens the apps menu, then Browser, Files and Terminal), one workspace and 
 terminal's prompt shows the agent's name. Browser opens the agent's own browser on its desktop, the one
 it browses with, so a person who signs in to a site there signs the agent in (the first time, unless
 the runner installed it as it started, it is installed first, which takes about a minute). The runner
-writes the look into that desktop's own settings (`<agent folder>/.agentes/home`, or the agent's own
+writes the look into that desktop's own settings (`<agent folder>/.dougbot/home`, or the agent's own
 home with `--system`), never your user's or the computer's, so your own desktop stays as it is. For
 its rounded windows, also install Orchis and the SVG loader it draws its buttons with (Debian 12 and
 13, Ubuntu 24.04; `--system --desktop` installs them where apt has them); without them the desktops

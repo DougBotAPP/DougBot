@@ -134,9 +134,11 @@ describe("a typed address", () => {
   });
 
   test("starting one installed from the terminal: its folder only when it isn't the default one", () => {
-    expect(terminalStartCommand("/Users/ana/.agentes")).toBe("agentes-server");
-    expect(terminalStartCommand("/home/ana/.agentes")).toBe("agentes-server");
-    expect(terminalStartCommand("C:\\Users\\ana\\.agentes")).toBe("agentes-server");
+    expect(terminalStartCommand("/Users/ana/.dougbot")).toBe("agentes-server");
+    expect(terminalStartCommand("/home/ana/.dougbot")).toBe("agentes-server");
+    expect(terminalStartCommand("C:\\Users\\ana\\.dougbot")).toBe("agentes-server");
+    // The folder it kept before, which agentes.chat keeps too, is no longer the default.
+    expect(terminalStartCommand("/Users/ana/.agentes")).toBe('agentes-server --data "/Users/ana/.agentes"');
     expect(terminalStartCommand("/srv/agentes")).toBe('agentes-server --data "/srv/agentes"');
   });
 

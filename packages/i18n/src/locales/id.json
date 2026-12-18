@@ -2695,7 +2695,7 @@
       "start": "Mulai",
       "change": "Ubah sesuatu",
       "started": "Dimulai",
-      "startedToast": "Rencana dimulai: rencana tetap tersemat di atas utas dan di .agentes/mission.md.",
+      "startedToast": "Rencana dimulai: rencana tetap tersemat di atas utas dan di .dougbot/mission.md.",
       "ownerStarts": "Hanya {{name}} yang bisa memulainya",
       "see": "Lihat rencana",
       "after": {

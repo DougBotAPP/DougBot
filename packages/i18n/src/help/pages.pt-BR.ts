@@ -18,7 +18,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "how",
         heading: "Como ele roda",
         blocks: [
-          "Ele roda dentro do app, com um banco de dados embutido, e guarda tudo numa pasta deste computador, a `.agentes` da sua pasta pessoal. Nada mais para instalar: sem Docker, sem banco para configurar.",
+          "Ele roda dentro do app, com um banco de dados embutido, e guarda tudo numa pasta deste computador, a `.dougbot` da sua pasta pessoal. Nada mais para instalar: sem Docker, sem banco para configurar.",
           "Ele liga junto com o app e para quando você fecha o app. Fechar pergunta antes, porque ninguém consegue usar o agentes.chat até o app abrir de novo. Para parar por um tempo sem fechar o app, clique no ícone do agentes.chat perto do relógio e escolha **Parar** no menu **⋯** do cartão dele.",
         ],
       },
@@ -88,7 +88,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "backups",
         heading: "Backup",
         blocks: [
-          "Com **Fazer backup toda noite** ligado (app 0.8.1 ou mais novo), em **Preferências\u00a0›\u00a0Servidores**, o app guarda o banco de dados, os arquivos e o `.env` em `.agentes/backups`, na sua pasta pessoal, toda noite às 3:00. Um computador que estava dormindo faz o backup quando acorda. **Fazer backup agora** faz o mesmo na hora. Cada backup para o servidor por um instante, e os dois mais novos ficam.",
+          "Com **Fazer backup toda noite** ligado (app 0.8.1 ou mais novo), em **Preferências\u00a0›\u00a0Servidores**, o app guarda o banco de dados, os arquivos e o `.env` em `.dougbot/backups`, na sua pasta pessoal, toda noite às 3:00. Um computador que estava dormindo faz o backup quando acorda. **Fazer backup agora** faz o mesmo na hora. Cada backup para o servidor por um instante, e os dois mais novos ficam.",
           "**Copiar para** também põe cada backup novo numa pasta que você escolhe, como um pendrive ou o iCloud Drive, onde os dois mais novos ficam. Eles guardam as suas chaves: mantenha em sigilo. **Restaurar…** volta o agentes.chat para um backup: mensagens, arquivos e ajustes. Ele para por um minuto, e o que havia antes fica guardado na pasta de backups.",
         ],
       },
@@ -98,14 +98,14 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         blocks: [
           "Tudo o que o agentes.chat guarda neste computador fica em pastas da sua pasta pessoal, não dentro do app. Por isso, mandar o app para a Lixeira não apaga nada disso, e não para o agentes.chat se ele estiver rodando.",
           "Para começar de novo, aperte **Apagar e começar de novo…** em **Preferências\u00a0›\u00a0Servidores**. Ele para o agentes.chat aqui e leva tudo o que ele guarda para uma pasta nova na sua pasta pessoal, chamada `DougBot erased` com a data do dia, onde fica até você apagar. O que os agentes dele guardavam neste computador, como os navegadores e logins deles, é apagado de `.dougbot-runner`. Os workspaces dele somem para todos que os usam. Depois a janela de boas-vindas abre, e você configura de novo, com uma nova conta de dono. Os arquivos dos agentes, em `dougbot` ou `agentes` na sua pasta pessoal, ficam onde estão.",
-          "Para trazer de volta depois, saia do app, tire do caminho uma pasta `.agentes` mais nova, se houver, renomeie a pasta `DougBot erased` para `.agentes`, abra o app e configure de novo neste computador. Ele volta com os workspaces e o dono como estavam. O que os agentes guardavam neste computador não volta, então eles precisam entrar de novo nas contas.",
+          "Para trazer de volta depois, saia do app, tire do caminho uma pasta `.dougbot` mais nova, se houver, renomeie a pasta `DougBot erased` para `.dougbot`, abra o app e configure de novo neste computador. Ele volta com os workspaces e o dono como estavam. O que os agentes guardavam neste computador não volta, então eles precisam entrar de novo nas contas.",
           "Para tirar o agentes.chat deste computador por completo:",
           {
             list: [
               "Desligue **Abrir ao iniciar a sessão** em **Preferências\u00a0›\u00a0Geral**.",
               "Saia do app. Fechar a janela não basta. Num Mac, clique no ícone dele no Dock e escolha **Sair do agentes.chat** no menu agentes.chat, no alto da tela, ou aperte ⌘Q. No Windows e no Linux, clique no ícone do agentes.chat perto do relógio e escolha **Sair do agentes.chat**. Se ele perguntar **Sair do agentes.chat?**, aperte **Sair**.",
               "Apague o app. Num Mac, mande para a Lixeira. No Windows e no Linux, desinstale como qualquer outro app.",
-              "Apague estas pastas da sua pasta pessoal. Elas guardam os seus dados, e depois de apagados eles não voltam, então guarde um backup em outro lugar antes se puder querer de volta: `.agentes` (mensagens, arquivos, contas, ajustes e backups), toda pasta `DougBot erased`, `.dougbot-runner` (o que os agentes guardam neste computador, como os navegadores e logins deles) e `dougbot` ou `agentes` (os arquivos dos agentes). Pastas cujo nome começa com ponto ficam ocultas. Num Mac, abra a sua pasta pessoal no Finder e aperte ⇧⌘. (Shift, Command e a tecla de ponto) para mostrá-las.",
+              "Apague estas pastas da sua pasta pessoal. Elas guardam os seus dados, e depois de apagados eles não voltam, então guarde um backup em outro lugar antes se puder querer de volta: `.dougbot` (mensagens, arquivos, contas, ajustes e backups), toda pasta `DougBot erased`, `.dougbot-runner` (o que os agentes guardam neste computador, como os navegadores e logins deles) e `dougbot` ou `agentes` (os arquivos dos agentes). Pastas cujo nome começa com ponto ficam ocultas. Num Mac, abra a sua pasta pessoal no Finder e aperte ⇧⌘. (Shift, Command e a tecla de ponto) para mostrá-las.",
               "Apague as pastas do próprio app. Elas guardam só os ajustes dele, os logins da janela e os registros. Num Mac: tudo cujo nome começa com `app.dougbot.desktop` nas pastas Application Support, Caches, HTTPStorages, Logs, Preferences e WebKit de `~/Library`, e `DougBot.plist` em `~/Library/LaunchAgents`. No Windows: `%APPDATA%\\app.dougbot.desktop` e `%LOCALAPPDATA%\\app.dougbot.desktop`. No Linux: `~/.config/app.dougbot.desktop` e `~/.local/share/app.dougbot.desktop`. Num Mac, para abrir uma dessas pastas, aperte ⇧⌘G no Finder e digite o caminho dela, como `~/Library/Caches`.",
             ],
           },
@@ -126,13 +126,13 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
             list: ["Feche o app e exporte o banco de dados com a cópia do servidor que vem no próprio app. Num Mac:"],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
           },
           {
             list: [
-              "[Instale o agentes.chat num servidor](/help/install-on-a-server) sem iniciar ainda: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. No `.env` dele, coloque em `DOUGBOT_SECRET` o valor de `AGENTES_SECRET` de `~/.agentes/.env`, no lugar do que a configuração criou, e depois suba só o banco de dados: `docker compose up -d postgres`.",
+              "[Instale o agentes.chat num servidor](/help/install-on-a-server) sem iniciar ainda: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. No `.env` dele, coloque em `DOUGBOT_SECRET` o valor de `AGENTES_SECRET` de `~/.dougbot/.env`, no lugar do que a configuração criou, e depois suba só o banco de dados: `docker compose up -d postgres`.",
               "Carregue a exportação: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
-              "Inicie com `docker compose up -d`, copie `~/.agentes/files` para ele como o guia completo mostra e entre como antes.",
+              "Inicie com `docker compose up -d`, copie `~/.dougbot/files` para ele como o guia completo mostra e entre como antes.",
             ],
           },
         ],
@@ -269,7 +269,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
               "os seus arquivos e logins",
               "as pastas de outros agentes, inclusive as de outros workspaces, e os logins que os navegadores deles guardam",
               "o token que conecta o computador",
-              "num computador que também roda o agentes.chat, o banco de dados e as chaves dele em `.agentes`",
+              "num computador que também roda o agentes.chat, o banco de dados e as chaves dele em `.dougbot`",
             ],
           },
           "O agentes.chat recusa comandos que citam as chaves, os tokens e os logins, mas isso é uma regra, não uma parede. Os **Comandos** já vêm ligados. Desligue na pergunta do app antes de apertar **Permitir**, ou depois em **Preferências\u00a0›\u00a0Ferramentas**, onde cada workspace tem a própria chave (app 0.8.1 ou mais novo) e o app pergunta antes de ligar de novo. O Claude Code e o Codex rodam os próprios comandos na pasta do agente, com as próprias regras, mesmo com Comandos desligado.",

@@ -133,11 +133,11 @@ env:
     ...c,
     save: async (name) => {
       saved.push(name);
-      return `.agentes/phone/${name}.png`;
+      return `.dougbot/phone/${name}.png`;
     },
   });
   expect(r.passed).toBe(true);
-  expect(r.screenshots).toEqual([".agentes/phone/after-sign-in.png"]);
+  expect(r.screenshots).toEqual([".dougbot/phone/after-sign-in.png"]);
   expect(f.calls).toEqual([
     ["terminate", "com.acme.app"],
     ["launch", "com.acme.app"],

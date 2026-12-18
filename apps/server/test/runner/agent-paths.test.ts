@@ -295,9 +295,9 @@ test("a secret's file and the browser's profile stay closed written in full", as
     expect(await errorCode(() => call(push(held)))).toBe("bad_request");
   }
   expect(await errorCode(() => call(read(path.join(folder, ".npmrc"))))).toBe("bad_request");
-  mkdirSync(path.join(folder, ".agentes", "browser"), { recursive: true });
-  writeFileSync(path.join(folder, ".agentes", "browser", "Cookies"), "cookies");
-  expect(await errorCode(() => call(read(path.join(folder, ".agentes", "browser", "Cookies"))))).toBe("bad_request");
+  mkdirSync(path.join(folder, ".dougbot", "browser"), { recursive: true });
+  writeFileSync(path.join(folder, ".dougbot", "browser", "Cookies"), "cookies");
+  expect(await errorCode(() => call(read(path.join(folder, ".dougbot", "browser", "Cookies"))))).toBe("bad_request");
 });
 
 test("a turn with no grants, as a locked-down one, gets none of this", async () => {

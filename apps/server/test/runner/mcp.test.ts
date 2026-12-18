@@ -383,7 +383,7 @@ test("executor arguments: Claude Code gets our MCP config, our tools allowed and
       command: ["/usr/bin/node", "/opt/runner.mjs"],
       taskId: TASK,
       socketPath: "/s",
-      rules: "Read .agentes/ first.",
+      rules: "Read .dougbot/ first.",
     },
     "darwin",
   );
@@ -393,7 +393,7 @@ test("executor arguments: Claude Code gets our MCP config, our tools allowed and
     "--allowedTools",
     "mcp__agentes",
     "--append-system-prompt",
-    "'Read .agentes/ first.'",
+    "'Read .dougbot/ first.'",
   ]);
   const win = missionExecutorArgs(
     "claude",
@@ -457,13 +457,13 @@ test.skipIf(!posix)(
       executor: "claude",
       prompt: "Plan it",
       session: "0193aaaa-0000-7000-8000-0000000000aa",
-      mission: { id: "0193aaaa-0000-7000-8000-0000000000bb", rules: "Read .agentes/ first." },
+      mission: { id: "0193aaaa-0000-7000-8000-0000000000bb", rules: "Read .dougbot/ first." },
     });
     expect(started.command).toContain("--mcp-config");
     expect(started.command).toContain("--allowedTools mcp__agentes");
     // The workspace isn't a git repository: the rules for a folder without git replace the given ones.
     expect(started.command).toContain(`--append-system-prompt '${cleanRules(MISSION_RULES_NO_GIT)}'`);
-    expect(started.command).not.toContain("Read .agentes/ first.");
+    expect(started.command).not.toContain("Read .dougbot/ first.");
     const info = tasks.mcpTask(TASK);
     expect(info).toMatchObject({ missionId: "0193aaaa-0000-7000-8000-0000000000bb", running: true });
     const config = JSON.parse(readFileSync(path.join(home, "tasks", TASK, "mcp.json"), "utf8"));

@@ -718,7 +718,7 @@ function DecisionBody({ decision: d, mission: m }: { decision: MissionDecision; 
   );
 }
 
-const DECISIONS_FILE = ".agentes/decisions.md";
+const DECISIONS_FILE = ".dougbot/decisions.md";
 const opinionsFor = (d: MissionDecision, option: string) =>
   d.opinions.filter((o) => o.option === option).map((o) => o.userId);
 

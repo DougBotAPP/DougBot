@@ -54,7 +54,7 @@ test("the desktop app's server on Windows: its runner's own folder, `.exe` names
   nativeSidecars(env, {
     platform: "win32",
     execPath: `${bin}\\agentes-runner.exe`,
-    argv1: "C:\\Users\\ana\\.agentes\\app\\1\\server\\native.js",
+    argv1: "C:\\Users\\ana\\.dougbot\\app\\1\\server\\native.js",
     exists: (f) => f === `${bin}\\agent-browser.exe`,
     tmp: "C:\\Temp",
   });

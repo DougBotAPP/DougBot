@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { AGENT_STATE_DIR } from "@dougbot/adapters/command-policy";
 import type {
   MachineReplies,
   MissionWorktreeEnsured,
@@ -376,7 +377,7 @@ export async function ensureMissionWorktree(
   const relPath = path.relative(folder, target).split(path.sep).join("/");
   const repoBranch = await currentBranch(root);
   excludeLocally(root, ".worktrees/");
-  excludeLocally(root, ".agentes/");
+  excludeLocally(root, `${AGENT_STATE_DIR}/`);
 
   let created = false;
   let newBase: string | undefined;

@@ -43,9 +43,13 @@ $data = Join-Path $env:APPDATA "app.dougbot.desktop"
 New-Item -ItemType Directory -Force $data | Out-Null
 Set-Content (Join-Path $data "bridge-sentinel.txt") "keep"
 Set-Content (Join-Path $data "servers.json") '{"current":"https://dougbot.app","servers":["https://dougbot.app"]}'
-$agentes = Join-Path $HOME ".agentes"
-New-Item -ItemType Directory -Force $agentes | Out-Null
-Set-Content (Join-Path $agentes "bridge-sentinel.txt") "keep"
+# The server's folder: DougBot's own, and the one it shared before (docs/adr/doug-0206-own-folders.md).
+$serverData = Join-Path $HOME ".dougbot"
+$legacyData = Join-Path $HOME ".agentes"
+foreach ($folder in @($serverData, $legacyData)) {
+  New-Item -ItemType Directory -Force $folder | Out-Null
+  Set-Content (Join-Path $folder "bridge-sentinel.txt") "keep"
+}
 $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 # A fresh account has no Run key yet.
 if (-not (Test-Path $run)) { New-Item -Path $run -Force | Out-Null }
@@ -77,7 +81,7 @@ $entries = @(Entries)
 if ($entries.Count -ne 1) { Fail "expected one DougBot entry in Apps, found $($entries.Count)" }
 if ((Get-ItemProperty $entries[0].PSPath).UninstallString -notlike "*$newDir*") { Fail "the one entry is not the new app's" }
 if ((Get-ItemProperty $run).DougBot -ne "`"$newExe`" --autostart") { Fail "the login entry is $((Get-ItemProperty $run).DougBot)" }
-foreach ($file in @((Join-Path $data "bridge-sentinel.txt"), (Join-Path $agentes "bridge-sentinel.txt"), (Join-Path $data "servers.json"))) {
+foreach ($file in @((Join-Path $data "bridge-sentinel.txt"), (Join-Path $serverData "bridge-sentinel.txt"), (Join-Path $legacyData "bridge-sentinel.txt"), (Join-Path $data "servers.json"))) {
   if (-not (Test-Path $file)) { Fail "the person's data is gone: $file" }
 }
 $lnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\DougBot.lnk"
@@ -117,7 +121,7 @@ if ($ElectronSetup) {
   if (-not $upgrade.WaitForExit(240000) -or $upgrade.ExitCode -ne 0) { Fail "Electron upgrade failed" }
   $installed = (Get-Item $newExe).VersionInfo.ProductVersion
   if ($installed -notin @($env:VERSION, "${env:VERSION}.0")) { Fail "installed Electron $installed, expected $env:VERSION" }
-  foreach ($folder in @($data, $agentes)) {
+  foreach ($folder in @($data, $serverData, $legacyData)) {
     if ((Get-Content (Join-Path $folder "bridge-sentinel.txt")) -ne "keep") { Fail "the Electron upgrade lost data" }
   }
   Start-Process $newExe

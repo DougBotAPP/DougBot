@@ -2553,7 +2553,7 @@ export const GIT_SYNC_LIMITS = {
  * branch (when `baseSha` is given and the branch is gone, the answer is
  * `branch_missing`: the work is lost and the server must say so). A new
  * folder gets the files git ignores copied from `repo` (`agentes.json`
- * `copy`, default: untracked `.env*` at the root) and its `.agentes/` stays
+ * `copy`, default: untracked `.env*` at the root) and its `.dougbot/` stays
  * out of git. Loose changes in an existing folder are left as they are.
  *
  * `remove`: `git worktree remove --force` on `path`, then `git branch -D`
@@ -3760,7 +3760,7 @@ export type MachineRequest = (
   | ({ op: "phone.launch" } & PhoneTarget & { app: string })
   /**
    * Run a Maestro flow (YAML text) on the phone, recording the screen around it with `record`. The video and the
-   * log land in the agent's folder (`.agentes/phone/`).
+   * log land in the agent's folder (`.dougbot/phone/`).
    */
   | ({ op: "phone.flow" } & PhoneTarget & {
         flow: string;
@@ -5280,14 +5280,14 @@ export interface MissionMcpTool {
 }
 
 const RULES_START =
-  "You work on a DougBot mission. Read the files in .agentes/ first (mission.md, decisions.md, notes.md). Use the agentes tools: keep the plan with update_plan, report milestones with report, ask decisions only with ask_decision, and ask for a review with request_review when you have something to show. Write plan items, reports, decisions and reviews in the language the people use in the thread (the language of the mission goal), short and plain.";
+  "You work on a DougBot mission. Read the files in .dougbot/ first (mission.md, decisions.md, notes.md). Use the agentes tools: keep the plan with update_plan, report milestones with report, ask decisions only with ask_decision, and ask for a review with request_review when you have something to show. Write plan items, reports, decisions and reviews in the language the people use in the thread (the language of the mission goal), short and plain.";
 const RULES_END =
-  "Plan items are short outcomes in the people's language; never put tool names (request_review, upload_artifact and the like) in them. When every plan item is done, call complete_mission with what you delivered and what the person should check; don't keep working. Write what you learn and the next steps in .agentes/notes.md. When a tool tells you to stop and wait, end your turn.";
+  "Plan items are short outcomes in the people's language; never put tool names (request_review, upload_artifact and the like) in them. When every plan item is done, call complete_mission with what you delivered and what the person should check; don't keep working. Write what you learn and the next steps in .dougbot/notes.md. When a tool tells you to stop and wait, end your turn.";
 
 /**
  * What a mission's executor is told on every task (ADR 0029) when its folder
  * is a git repository: appended to Claude Code's system prompt
- * (`--append-system-prompt`) and written in `.agentes/mission.md`. Plain
+ * (`--append-system-prompt`) and written in `.dougbot/mission.md`. Plain
  * characters only: the runner passes it as one shell argument (`cleanRules`).
  */
 export const MISSION_RULES = `${RULES_START} Never merge, deploy or roll back directly: ask with request_approval and wait. Work on the mission's own branch in the mission's folder (don't create or switch branches), commit work in progress after each step and push the branch now and then. ${RULES_END}`;

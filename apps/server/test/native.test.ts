@@ -14,7 +14,7 @@ import os from "node:os";
 import { join } from "node:path";
 import { FOLDER_FILE, PG_MAJOR, PGLITE_VERSION, pgliteUrl } from "@dougbot/db";
 import { launchdPlistText, systemdUnitText } from "../runner/service";
-import { serviceDefinition } from "../src/native";
+import { DEFAULT_DATA, LEGACY_SERVICE_NAMES, ownsFolder, SERVICE_NAMES, serviceDefinition } from "../src/native";
 import { memoryUpgrade } from "./memory-upgrade";
 
 /**
@@ -283,12 +283,31 @@ test("telemetry prints the next usage report, sends nothing, and waits while the
 
 test("as a service it isn't started again after an exit that retrying can't fix", () => {
   // systemd skips the codes; launchd starts again after anything but 0, so the server exits 0 under it.
-  expect(systemdUnitText(serviceDefinition("/home/ana/.agentes", "systemd"), "default.target")).toContain(
+  expect(systemdUnitText(serviceDefinition("/home/ana/.dougbot", "systemd"), "default.target")).toContain(
     "RestartPreventExitStatus=0 4 6",
   );
-  expect(launchdPlistText(serviceDefinition("/Users/ana/.agentes", "launchd"))).toContain(
+  expect(launchdPlistText(serviceDefinition("/Users/ana/.dougbot", "launchd"))).toContain(
     "<key>AGENTES_SERVER_SERVICE</key>\n    <string>launchd</string>",
   );
+});
+
+test("its folder and its service are DougBot's own, never agentes.chat's (doug-0206)", () => {
+  expect(DEFAULT_DATA).toBe("~/.dougbot");
+  const d = serviceDefinition("/Users/ana/.dougbot", "launchd");
+  expect([d.unit, d.label]).toEqual(["dougbot-server", "app.dougbot.server"]);
+  expect(SERVICE_NAMES).not.toEqual(LEGACY_SERVICE_NAMES);
+  // Under the older names, only this folder's own service is replaced: agentes.chat's runs its own folder.
+  const older = (dir: string, manager: "systemd" | "launchd") => {
+    const def = { ...serviceDefinition(dir, manager), ...LEGACY_SERVICE_NAMES };
+    return manager === "launchd" ? launchdPlistText(def) : systemdUnitText(def, "default.target");
+  };
+  for (const manager of ["launchd", "systemd"] as const) {
+    expect(ownsFolder(older("/Users/ana/.agentes", manager), "/Users/ana/.agentes")).toBe(true);
+    expect(ownsFolder(older("/Users/ana/.agentes", manager), "/Users/ana/.dougbot")).toBe(false);
+    expect(ownsFolder(older("/Users/ana/.agentes/x", manager), "/Users/ana/.agentes")).toBe(false);
+    expect(ownsFolder(older("/Users/ana/My Data", manager), "/Users/ana/My Data")).toBe(true);
+    expect(ownsFolder("", "/Users/ana/.agentes")).toBe(false);
+  }
 });
 
 test("version names what it runs", async () => {

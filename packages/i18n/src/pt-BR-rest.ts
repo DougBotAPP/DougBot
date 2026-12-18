@@ -11477,7 +11477,7 @@ export const ptBRRest = {
       start: "Começar",
       change: "Mudar algo",
       started: "Começou",
-      startedToast: "Plano começou: fica fixado no topo da thread e em .agentes/mission.md.",
+      startedToast: "Plano começou: fica fixado no topo da thread e em .dougbot/mission.md.",
       ownerStarts: "Só {{name}} pode começar",
       see: "Ver plano",
       after: {

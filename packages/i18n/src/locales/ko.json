@@ -2688,7 +2688,7 @@
       "start": "시작",
       "change": "변경 요청",
       "started": "시작됨",
-      "startedToast": "계획이 시작됐어요. 스레드 맨 위와 .agentes/mission.md에 고정돼요.",
+      "startedToast": "계획이 시작됐어요. 스레드 맨 위와 .dougbot/mission.md에 고정돼요.",
       "ownerStarts": "{{name}} 님만 시작할 수 있어요",
       "see": "계획 보기",
       "after": {

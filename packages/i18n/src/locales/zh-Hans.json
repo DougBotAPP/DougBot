@@ -2695,7 +2695,7 @@
       "start": "开始",
       "change": "修改一下",
       "started": "已开始",
-      "startedToast": "计划已开始：它会固定在话题顶部，并保存在 .agentes/mission.md 中。",
+      "startedToast": "计划已开始：它会固定在话题顶部，并保存在 .dougbot/mission.md 中。",
       "ownerStarts": "只有 {{name}} 可以开始",
       "see": "查看计划",
       "after": {
