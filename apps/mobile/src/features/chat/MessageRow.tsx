@@ -42,6 +42,7 @@ import {
 import { mentionsReader } from "@dougbot/client/lib/everyone";
 import { feedbackOfferOf } from "@dougbot/client/lib/feedback-offer";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { handoffOf } from "@dougbot/client/lib/handoff";
 import { issueWorkOf } from "@dougbot/client/lib/issues";
 import { workAnchorBody, workContinuable, workIsOver } from "@dougbot/client/lib/long-work";
 import { brainUnavailableOf, messageToolOff } from "@dougbot/client/lib/machine-outages";
@@ -201,7 +202,7 @@ import { Receipts } from "./Receipts";
 import { WorkFold } from "./ReplyCard";
 import { RoutineReportCard } from "./RoutineReportCard";
 import { SecretCard } from "./SecretCard";
-import { ModelStandInLine, SpeedFallbackLine, StopPill } from "./StoppedLine";
+import { HandoffLine, ModelStandInLine, SpeedFallbackLine, StopPill } from "./StoppedLine";
 import { StrategyCards } from "./StrategyCards";
 import { useStopMovedOn, useStoppedRun } from "./stopped-runs";
 import { TeamChecks } from "./TeamChecks";
@@ -349,6 +350,7 @@ function RowBody({
   const app = m.author.type === "app" ? appAuthor(meta) : null;
   const name = app?.name ?? (dir.nameOf(m.author) || t("mobile.chat.someone"));
   const standIn = modelStandInText(t, meta);
+  const aiHandoff = handoffOf(meta);
   // What a routine found, told by its agent (as on the web): a small tag, and the report it answers on demand
   // (that report's own line folds into this message). Unfolded, it comes back unfolded with its row (`keptOpen`).
   const routine = routineReplyOf(m);
@@ -1252,6 +1254,7 @@ function RowBody({
             {voiceOf(meta) ? <VoiceMessage message={m} /> : null}
             {/* The agents it talked to for this reply: their pill right under what it said. */}
             {pair}
+            {!calm && isAgent && aiHandoff ? <HandoffLine handoff={aiHandoff} /> : null}
             {!calm && isAgent && meta?.speedFallback === true ? <SpeedFallbackLine message={m} /> : null}
             {!calm && isAgent && standIn ? <ModelStandInLine message={m} text={standIn} /> : null}
             {(stopped || atLimit || providerCut) && m.agentRunId ? (

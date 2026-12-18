@@ -65772,6 +65772,9 @@
   "chat.youtube.site": {
     "value": "YouTube"
   },
+  "chat.handoff.text": {
+    "value": "{{from}} handed the conversation to {{to}}."
+  },
   "chat.speedFallback.text": {
     "value": "ChatGPT refused Fast speed on this account or model, so this reply came at standard speed."
   },

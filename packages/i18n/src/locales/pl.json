@@ -28740,6 +28740,9 @@
       "on": "YouTube · {{channel}}",
       "site": "YouTube"
     },
+    "handoff": {
+      "text": "{{from}} przekazał rozmowę do {{to}}."
+    },
     "speedFallback": {
       "text": "ChatGPT odrzucił szybkość Szybka dla tego konta lub modelu, więc ta odpowiedź przyszła ze standardową szybkością.",
       "action": "Otwórz agenta"

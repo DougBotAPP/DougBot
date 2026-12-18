@@ -30,7 +30,7 @@ import { ownWords } from "./context/learn";
 import { continueRun } from "./continue-run";
 import { deleteCredential, listCredentials } from "./credentials";
 import { publishDelivery } from "./delivery";
-import { personAgentDmKey } from "./dms";
+import { isPersonAgentDmKey } from "./dms";
 import { queueInvitationEmail } from "./email";
 import {
   type LostInvitation,
@@ -1695,7 +1695,7 @@ const removeAiKeyAction: WorkspaceAction = {
       .select({ dmKey: channels.dmKey })
       .from(channels)
       .where(and(eq(channels.orgId, ctx.orgId), eq(channels.id, ctx.channelId)));
-    if (here?.dmKey !== personAgentDmKey(person, ctx.agentId))
+    if (!isPersonAgentDmKey(here?.dmKey, person, ctx.agentId))
       return "Nothing was posted: a key's name stays out of conversations others read. Ask them to write to you directly, and offer it there.";
     const keys = await listCredentials(ctx.db, person, ctx.orgId);
     const say = (k: (typeof keys)[number]) => `${k.label} (${providerName(k.provider)})`;

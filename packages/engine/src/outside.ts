@@ -75,7 +75,7 @@ async function conversationReadOutside(
   // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): a run reads only the session current when its trigger
   // came (`buildRunContext`), so only what it reads counts here; an outside read before the boundary is out of its
   // context and can't steer it (ADR 0117 as amended 2026-11-30).
-  const session = await sessionWindowAt(db, run.orgId, trigger.channelId, trigger.createdAt).catch(() => null);
+  const session = await sessionWindowAt(db, run.orgId, trigger.channelId, trigger.createdAt, run.id).catch(() => null);
   const topLevel = inArray(
     messages.id,
     db
