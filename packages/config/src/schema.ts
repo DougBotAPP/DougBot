@@ -718,7 +718,7 @@ export const envVars = {
       .transform((on) => (on ? "on" : "off") as "on" | "off")
       .default("on"),
     description:
-      "End-of-turn and question conduct judgments (`follow_through` conduct verdicts, `held_reply`, `holdUntried`, and `ask_check` findable/none, docs/adr/doug-0098-agent-communication-policy.md). `on` (default) keeps them active while evaluated; `off` disables conduct nudges while keeping every safety gate active (secret-in-chat guards, gated actions, purchase checks, run policy).",
+      "End-of-turn and question conduct judgments (`follow_through` conduct verdicts, `held_reply`, `holdUntried`, and `ask_check` findable/none, docs/adr/doug-0098-agent-communication-policy.md). `on` (default) keeps them active while evaluated; `off` disables conduct nudges while keeping every safety gate active (secret-in-chat guards, gated actions, purchase checks, run policy). Each one is a judge call per turn, paid by the token where no Jev key answers it.",
     section: "Agents",
   },
   AGENT_MAX_OUTPUT_TOKENS: {
@@ -741,6 +741,12 @@ export const envVars = {
   AGENT_CONTEXT_MESSAGES: {
     schema: z.coerce.number().int().min(1).max(500).default(30),
     description: "How many recent channel (or thread) messages are included in an agent's context.",
+    section: "Agents",
+  },
+  PROMPT_CACHE_TTL: {
+    schema: z.enum(["auto", "1h", "5m"]).default("auto"),
+    description:
+      "How long Claude's API keeps an agent's prompt cached between calls. auto: an hour in conversations (a person may answer after a pause) and 5 minutes in background runs, whose calls follow one another. 1h or 5m: the same for both. Writing an hour's cache costs 2x the input price, 5 minutes' 1.25x; reading either costs a tenth.",
     section: "Agents",
   },
   AGENT_MAX_HOPS: {
@@ -782,7 +788,8 @@ export const envVars = {
   },
   REFLECT_EVERY_MESSAGES: {
     schema: z.coerce.number().int().min(2).max(500).default(20),
-    description: "Reflect on a thread (extract decisions, facts, lessons) each time it grows by this many replies.",
+    description:
+      "Reflect on a thread (extract decisions, facts, lessons) each time it grows by this many replies. Each reflection is one call to `SUMMARY_MODEL`: a higher number costs less and learns later.",
     section: "Agents",
   },
   REFLECT_IDLE_MINUTES: {

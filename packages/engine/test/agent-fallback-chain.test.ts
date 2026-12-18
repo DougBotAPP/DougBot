@@ -158,6 +158,33 @@ describe("per-agent multi-LLM fallback chain", () => {
     expect(msgs.map((m) => m.body)).toContain("answered by gemini-4-neon");
   });
 
+  test("a slot with no level of its own thinks as hard as the agent was asked to", async () => {
+    f = await setup({
+      platform: noPlatformCredentials,
+      reply: (req) => {
+        if (req.model.startsWith("claude-")) throw new ProviderError("anthropic overloaded", true, 503);
+        return { chunks: ["ok"] };
+      },
+    });
+    const backup = await createCredential(f.db, f.keyWrapper, f.owner.id, f.org.id, {
+      provider: "openai",
+      label: "OpenAI Backup",
+      apiKey: "sk-openai-backup-key-1234567890",
+    });
+    await f.db
+      .update(schema.agents)
+      .set({ model: "claude-sonnet-5-5", brainEffort: "high" })
+      .where(eq(schema.agents.id, f.agent.id));
+    await setAgentBrain({ db: f.db }, f.owner.id, f.org.id, f.agent.id, {
+      fallbackMode: "custom",
+      fallbacks: [{ kind: "api", provider: "openai", credentialId: backup.id, model: "gpt-6-sol" }],
+    });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev ping" });
+    await drainOutbox(f.db, createJobHandlers(f.jobDeps));
+    expect(f.provider.calls.map((c) => c.request.effort)).toEqual(["high"]);
+    expect(f.openaiProvider.calls.map((c) => [c.request.model, c.request.effort])).toEqual([["gpt-6-sol", "high"]]);
+  });
+
   test("Plan -> Plan -> API mixed chain skips workspace use_order and strictly stops after custom slots", async () => {
     f = await setup({
       platform: noPlatformCredentials,

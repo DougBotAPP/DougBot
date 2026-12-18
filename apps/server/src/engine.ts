@@ -1786,6 +1786,7 @@ export function buildEngine(o: EngineOptions) {
     releaseRunPhones: (run) => releaseRunPhones({ db, hub: machineHub }, run),
     maxOutputTokens: config.AGENT_MAX_OUTPUT_TOKENS,
     contextMessages: config.AGENT_CONTEXT_MESSAGES,
+    promptCacheTtl: config.PROMPT_CACHE_TTL,
     blockSpec: (orgId, artifactId, version) => blockSpecAt(artifacts, orgId, artifactId, version),
     maxHops: config.AGENT_MAX_HOPS,
     onTiming: o.onTiming,

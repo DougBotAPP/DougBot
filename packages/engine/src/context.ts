@@ -29,7 +29,7 @@ import {
 import { conductPolicy, FOLLOW_THROUGH } from "./conduct-policy";
 import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
 import type { SkillLearningMode } from "./context/memory-review";
-import { type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules";
+import { OTHER_SKILLS_RULE, type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules";
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
@@ -465,6 +465,12 @@ export interface ContextBlock extends SystemBlock {
    * conversation of the agent and the cached prefix is shared. The model brain reads it where it is.
    */
   conversation?: boolean;
+  /**
+   * The model brain's own layout of this block (docs/adr/0050-stable-prompt-prefix.md): `system` stays in its system ("" leaves the block out), and
+   * `notes`, what the trigger's words matched in it, is read with the turn's notes after the trigger (`turnNotes`), so
+   * the cached prefix doesn't move with every request. Computer brains read `text`, as before.
+   */
+  apiSplit?: { system: string; notes: string };
 }
 
 export const isConversationBlock = (block: SystemBlock) => (block as ContextBlock).conversation === true;
@@ -594,10 +600,16 @@ export function turnNotes(
 ): { system: SystemBlock[]; notes?: { at: number; text: string }; messages?: ModelMessage[] } {
   const system = blocks as readonly ContextBlock[];
   const notes = system.filter(isComputerTurnBlock);
-  if (at === undefined || notes.length === 0) return { system: [...system] };
+  const split = system.filter((b) => b.apiSplit && !isComputerTurnBlock(b));
+  if (at === undefined || notes.length + split.length === 0) return { system: [...system] };
   const level = (text: string) => text.replace(/^# /, "## ");
   const fixed = notes.filter((b) => !b.found);
-  const ordered = [...fixed.filter((b) => b.now), ...fixed.filter((b) => !b.now), ...notes.filter((b) => b.found)];
+  const ordered = [
+    ...fixed.filter((b) => b.now),
+    ...fixed.filter((b) => !b.now),
+    ...notes.filter((b) => b.found),
+    ...split.flatMap((b) => (b.apiSplit?.notes ? [{ text: b.apiSplit.notes }] : [])),
+  ];
   const current = unmarkCurrent(messages[at]);
   const last = current && fixed.some((b) => b.requestLast);
   const baseSections = [
@@ -614,7 +626,13 @@ export function turnNotes(
       ? repeatedRequestBlock(requestText, contextChars, messages.length)
       : null;
   return {
-    system: system.map((b) => (isComputerTurnBlock(b) ? { ...b, after: true } : b)),
+    system: system.map((b) =>
+      isComputerTurnBlock(b)
+        ? { ...b, after: true }
+        : b.apiSplit
+          ? { ...b, text: b.apiSplit.system, ...(b.apiSplit.system ? {} : { after: true }) }
+          : b,
+    ),
     notes: {
       at,
       text: [...baseSections, ...(repeated ? [repeated] : [])].join("\n\n"),
@@ -793,6 +811,19 @@ export interface RunContext {
  * it, and `load_skill` returns the whole skill (ADR 0137 addendum 2026-11-16).
  */
 export const SKILL_BLURB_MAX = 200;
+
+/**
+ * The model brain's note on the skills this request's words matched, read after the trigger: the same lines and
+ * rule as `# Available skills`, under a heading of its own.
+ */
+export function matchedSkillsNote(skills: readonly PromptSkillEntry[], blurb: (description: string) => string): string {
+  if (skills.length === 0) return "";
+  return [
+    "# Skills for this request",
+    ...skills.map((s) => `- ${s.name}: ${blurb(s.description)}`),
+    OTHER_SKILLS_RULE,
+  ].join("\n");
+}
 
 /** A skill's description cut at a word near `SKILL_BLURB_MAX`, on one line. */
 export function skillBlurb(description: string): string {
@@ -1522,6 +1553,13 @@ export async function buildRunContext(
       }))
     : [];
   const promptSkills: PromptSkillEntry[] = [...matchedDefault, ...explicitKnowledgeExtras];
+  // The agent's own skills and the built-in knowledge its workspace's trade calls for (the same on every request), and
+  // what this request's words added to them.
+  const ownSkills: PromptSkillEntry[] = options.defaultKnowledge
+    ? withMatchingDefaultKnowledge(options.skills ?? [], "", [org.context, agent.role].filter(Boolean).join("\n"))
+    : promptSkills;
+  const ownNames = new Set(ownSkills.map((s) => s.name));
+  const matchedSkills = promptSkills.filter((s) => !ownNames.has(s.name));
   const requestedSkillsText =
     options.toolsAvailable && promptSkills.length > 0
       ? requestedSkillsBlock(
@@ -1624,6 +1662,16 @@ export async function buildRunContext(
       ? [
           {
             text: skillsPromptBlock(promptSkills, skillBlurb),
+            // What the request's words matched (built-in knowledge) changes per trigger: the model brain reads it after
+            // the trigger, its own skills staying in the cached system.
+            ...(matchedSkills.length > 0
+              ? {
+                  apiSplit: {
+                    system: skillsPromptBlock(ownSkills, skillBlurb),
+                    notes: matchedSkillsNote(matchedSkills, skillBlurb),
+                  },
+                }
+              : {}),
           },
         ]
       : []),
@@ -1821,8 +1869,10 @@ export async function buildRunContext(
       : []),
   ];
   // Breakpoints: after the organization's block (shared by its agents), and after the last block that changes only
-  // with settings (the agent's, what it can do, its team, its skills); what follows changes from run to run.
-  const settled = system[2 + [capabilities, team, promptSkills.length].filter(Boolean).length];
+  // with settings (the agent's, what it can do, its team, its own skills); what follows changes from run to run. The
+  // skills the request matched are read after the trigger by the model brain (`apiSplit`): without skills of its own
+  // its skills block isn't in its system, and the breakpoint stays on the block before.
+  const settled = system[2 + [capabilities, team, ownSkills.length].filter(Boolean).length];
   if (settled) settled.cache = true;
   const systemChars = system.reduce((n, b) => n + b.text.length, 0);
 
