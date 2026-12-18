@@ -119,15 +119,15 @@ export interface WorkspaceBoot {
 /** The installation's Jev key, for its pinned owner on a self-hosted server (`GET /api/app/jev`, ADR 0073). */
 export interface JevKey {
   /**
-   * `env`: `TYPESAFE_API_KEY`, read-only here. `settings`: added in Settings. `trial`: DougBot's courtesy week
+   * `env`: `TYPESAFE_API_KEY` or `JEV_OPENCODE_GO_API_KEY`, read-only here. `settings`: added in Settings. `trial`: DougBot's courtesy week
    * (docs/adr/doug-0105-jev-courtesy-relay.md), while no key is set. Null: none.
    */
   source: "env" | "settings" | "trial" | null;
-  /** Who the key is from: Jev called and paid through TypeSafe, OpenRouter, or DougBot's relay (the week). */
-  via: "typesafe" | "openrouter" | "relay" | null;
+  /** Who the key is from: Jev called and paid through OpenCode Go, TypeSafe, OpenRouter, or DougBot's relay (the week). */
+  via: "typesafe" | "openrouter" | "opencode-go" | "relay" | null;
   /** The key's last 4 characters (the key itself is never returned). */
   hint: string | null;
-  /** What its owner can fix: TypeSafe or OpenRouter refused the key, or its account is out of credit. Else `ok`. */
+  /** What its owner can fix: The provider refused the key, or its account is out of credit. Else `ok`. */
   state: "off" | "ok" | "invalid" | "no_credit";
   /** Jev's calls this month (UTC), every workspace together. */
   month: { decisions: number; costUsd: number };

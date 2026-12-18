@@ -332,6 +332,7 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
   const env = view.source === "env";
   const walletPays = view.source === null && wallet?.paidBy === "wallet";
   const chip = walletPays ? CHIP.ok : CHIP[view.state];
+  const go = view.via === "opencode-go";
   const openRouter = view.via === "openrouter";
   // The workspace's key is offered unless it is the one being replaced (one refused, say).
   const offered = steps === "replace" && workspaceKey?.keyHint === view.hint ? undefined : workspaceKey;
@@ -455,16 +456,15 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
       ]}
     />
   );
-  const site =
-    view.state === "invalid" ? (
-      <OpenPage href={openRouter ? OPENROUTER_KEYS : TYPESAFE_KEYS}>
-        {t(openRouter ? "jev.openRouter.open" : "jev.steps.openKeys")}
-      </OpenPage>
-    ) : view.state === "no_credit" ? (
-      <OpenPage href={openRouter ? OPENROUTER_CREDITS : TYPESAFE_CONSOLE}>
-        {t(openRouter ? "jev.openRouter.open" : "jev.steps.openSite")}
-      </OpenPage>
-    ) : null;
+  const site = go ? null : view.state === "invalid" ? (
+    <OpenPage href={openRouter ? OPENROUTER_KEYS : TYPESAFE_KEYS}>
+      {t(openRouter ? "jev.openRouter.open" : "jev.steps.openKeys")}
+    </OpenPage>
+  ) : view.state === "no_credit" ? (
+    <OpenPage href={openRouter ? OPENROUTER_CREDITS : TYPESAFE_CONSOLE}>
+      {t(openRouter ? "jev.openRouter.open" : "jev.steps.openSite")}
+    </OpenPage>
+  ) : null;
   const ghost = (
     label: string,
     onClick: () => void,
@@ -501,13 +501,15 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
       {ghost(t("settings.remove"), () => setRemoving(true), { danger: true })}
     </>
   );
-  const note = env
-    ? view.state === "invalid"
-      ? t(openRouter ? "jev.openRouter.line.envInvalid" : "jev.line.envInvalid")
-      : t("jev.line.env")
-    : view.state === "invalid" || view.state === "no_credit"
-      ? t(openRouter ? `jev.openRouter.line.${view.state}` : `jev.line.${view.state}`)
-      : null;
+  const note = go
+    ? "`JEV_OPENCODE_GO_API_KEY`"
+    : env
+      ? view.state === "invalid"
+        ? t(openRouter ? "jev.openRouter.line.envInvalid" : "jev.line.envInvalid")
+        : t("jev.line.env")
+      : view.state === "invalid" || view.state === "no_credit"
+        ? t(openRouter ? `jev.openRouter.line.${view.state}` : `jev.line.${view.state}`)
+        : null;
   const facts = [
     view.hint && t("settings.keyEndsIn", { hint: view.hint }),
     view.month.decisions > 0 &&
@@ -604,7 +606,9 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
           <>
             <div className="ac-list__row jev__key">
               <span className="list-col">
-                <span className="ai-accounts__name">{t(openRouter ? "jev.openRouter.keyName" : "jev.keyName")}</span>
+                <span className="ai-accounts__name">
+                  {go ? "OpenCode Go" : t(openRouter ? "jev.openRouter.keyName" : "jev.keyName")}
+                </span>
                 <span className="small muted">
                   {facts.map((fact, i) => (
                     <Fragment key={String(fact)}>

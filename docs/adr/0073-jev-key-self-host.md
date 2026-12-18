@@ -36,3 +36,16 @@ Jev picks who answers a message nobody @mentioned, makes the judge's calls (memo
 - **A key per workspace.** Jev's questions are the server's own, and on the Cloud one key serves every workspace. One key per installation keeps both editions alike.
 - **The oldest account as the gate (`installOwner`).** The first account may delete itself once someone else owns its workspaces, and the next oldest is any member of any workspace, who could then send every workspace's messages, memory and screenshots to a TypeSafe account of their own.
 - **A TypeSafe call at boot to know the state.** The first real call tells, and a restart shouldn't wait on TypeSafe.
+
+## OpenCode Go decisions
+
+Set `JEV_OPENCODE_GO_API_KEY` on the server and restart it to use the
+[OpenCode Go decision endpoint](https://opencode.ai/docs/console/go/#decision-models).
+This choice covers every workspace. Jev can receive message excerpts, memory questions and screenshots.
+The selected subscription pays for these requests even when a different model writes the reply.
+Remove the variable and restart to restore the usual key precedence.
+
+Go takes priority over `TYPESAFE_API_KEY`, Settings and the trial. The server never chooses a chat account
+as a source for this key. The fixed endpoint rejects redirects and uses `jev-1.14` for both aliases.
+The existing timeout, budget, cooldown and fallback policies still apply. A bad image can fail one question
+without disabling text decisions. Image acceptance depends on the service and input dimensions.

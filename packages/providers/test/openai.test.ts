@@ -147,10 +147,26 @@ describe("OpenAI adapter (Responses API, scripted transport)", () => {
         ],
         effort: "low",
       },
-      { apiKey: "sk-openai", organization: "org-1", project: "proj-1", onDelta: (d) => deltas.push(d) },
+      {
+        apiKey: "sk-openai",
+        organization: "org-1",
+        project: "proj-1",
+        session: "agent-session",
+        onDelta: (d) => deltas.push(d),
+      },
     );
     const req = requests[0];
     expect(req?.url).toContain("/responses");
+    expect(req?.body.prompt_cache_key).toMatch(/^[a-f0-9]{64}$/);
+    // A different suffix within the same conversation must not perturb the key.
+    for (const session of ["agent-session", "different-session"]) {
+      await provider.stream(
+        { model: "gpt-6-sol", system: [], messages: [{ role: "user", content: "next" }], maxTokens: 900 },
+        { apiKey: "sk-openai", organization: "org-1", project: "proj-1", session, onDelta: () => {} },
+      );
+    }
+    expect(requests[1]?.body.prompt_cache_key).toBe(req?.body.prompt_cache_key);
+    expect(requests[2]?.body.prompt_cache_key).not.toBe(req?.body.prompt_cache_key);
     expect(req?.headers.get("authorization")).toBe("Bearer sk-openai");
     expect(req?.headers.get("openai-organization")).toBe("org-1");
     expect(req?.headers.get("openai-project")).toBe("proj-1");
@@ -237,6 +253,7 @@ describe("OpenAI adapter (Responses API, scripted transport)", () => {
       },
       { apiKey: "k", onDelta: () => {} },
     );
+    expect(requests[0]?.body.prompt_cache_key).toBeUndefined();
     expect(requests[0]?.body.text).toEqual({ format: { type: "json_schema", name: "output", schema, strict: true } });
     expect(result.text).toBe('{"ok":true}');
     expect(result.stopReason).toBe("end_turn");

@@ -945,18 +945,25 @@ export async function shareAcrossAgents(deps: ContextDeps, orgId: string) {
 export async function decayAgentSkills(deps: ContextDeps, orgId: string, now = new Date()) {
   const { db } = deps;
   const before = new Date(now.getTime() - SKILL_ARCHIVE_AFTER_DAYS * 86_400_000);
+  // Apply the same eligibility at write time in case a person edited the skill
+  // or another agent enabled it while active routines were being checked.
+  const eligible = and(
+    eq(skills.orgId, orgId),
+    eq(skills.origin, "agent"),
+    eq(skills.locked, false),
+    isNull(skills.deletedAt),
+    isNull(skills.createdByUserId),
+    isNull(skills.houseSkill),
+    eq(skills.defaultForNewAgents, false),
+    lt(skills.updatedAt, before),
+    lt(sql`coalesce(${skills.lastUsedAt}, ${skills.createdAt})`, before),
+    sql`not exists (select 1 from ${skillRevisions} where ${skillRevisions.skillId} = ${skills.id} and ${skillRevisions.createdByKind} = 'person')`,
+    sql`not exists (select 1 from ${agentSkills} where ${agentSkills.skillId} = ${skills.id} and ${agentSkills.agentId} is distinct from ${skills.ownerAgentId} and ${agentSkills.enabled})`,
+  );
   const stale = await db
     .select({ id: skills.id, slug: skills.slug, metadata: skills.metadata })
     .from(skills)
-    .where(
-      and(
-        eq(skills.orgId, orgId),
-        eq(skills.origin, "agent"),
-        eq(skills.locked, false),
-        isNull(skills.deletedAt),
-        lt(sql`coalesce(${skills.lastUsedAt}, ${skills.createdAt})`, before),
-      ),
-    );
+    .where(eligible);
   if (stale.length === 0) return 0;
   const prompts = (
     await db
@@ -968,8 +975,12 @@ export async function decayAgentSkills(deps: ContextDeps, orgId: string, now = n
     .filter((s) => !holdsPersonRules(s.metadata) && !prompts.some((p) => p.includes(s.slug)))
     .map((s) => s.id);
   if (gone.length === 0) return 0;
-  await db.update(skills).set({ deletedAt: now }).where(inArray(skills.id, gone));
-  return gone.length;
+  const archived = await db
+    .update(skills)
+    .set({ deletedAt: now })
+    .where(and(eligible, inArray(skills.id, gone)))
+    .returning({ id: skills.id });
+  return archived.length;
 }
 
 /** Converts a class-level skill title (including accented pt-BR/es words) into a valid kebab-case slug ≤ 64 chars. */

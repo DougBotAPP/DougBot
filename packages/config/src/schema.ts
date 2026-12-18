@@ -552,6 +552,13 @@ export const envVars = {
       "How the router starts: `jev` (TypeSafe Jev, with the server's Jev key from `TYPESAFE_API_KEY` or Settings › AI accounts) or `llm` (skips Jev). When a step can't decide, the next one does: a small model on the organization's keys, then, on a self-hosted server, the author's own plan, then simple rules. Default: `jev` when a Jev key is set.",
     section: "Agents",
   },
+  JEV_OPENCODE_GO_API_KEY: {
+    schema: z.string().optional(),
+    description:
+      "Optional server-wide OpenCode Go key for Jev decisions, including screen questions. Uses the Go subscription and takes precedence over TYPESAFE_API_KEY and saved keys. Does not select a chat account or model.",
+    section: "Agents",
+    secret: true,
+  },
   TYPESAFE_API_KEY: {
     schema: z.string().optional(),
     description:
