@@ -7,6 +7,7 @@ import { editsAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { mapInBatches } from "./batches";
+import { markOrgResource } from "./cache";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
 import { holdsPersonRules } from "./context/skill-rules";
 import { SKILL_FILES } from "./doug-team/files.gen";
@@ -685,6 +686,7 @@ export async function saveSkill(
       })
       .returning();
     if (!created) throw new Error("skill insert returned nothing");
+    markOrgResource(orgId, "skills");
     row = created;
     if (owner && input.autoEnablePersonal !== false) {
       const own = await deps.db

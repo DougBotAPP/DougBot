@@ -131,3 +131,31 @@ B9 cuts long channel messages older than the last eight. A run's own tool steps 
 - **What it does not reach.** A channel's history carries no tool calls (`toTurns` builds it from messages), so a new Claude Code session's "The conversation so far" has calls only from its own run's earlier model steps or a continued run; the rest of that message is B9's.
 
 Measured on the token-trim fixtures: a run of 14 steps of 3.6k-character results, messages 57,631 → 43,443 characters (computer view 55,468 → 41,265), with the 6 most recent steps, an error, an answer and a loaded skill whole; a fixture run of 9 log reads of 4.8k characters then an `expand`, 50,190 → 33,822. Tested in `token-trim.test.ts` (B12: what is cut and what stays whole, identical bytes across two builds, never the last 4 steps, at most one move per four steps over a 30-step run, nothing cut without `expand`; an agent that needs a cut result calls `expand` and reads it whole, the transcript keeping every result; a later run of the same computer session reopens a cut call, another session's does not) and `turns-eval.test.ts` (every autonomy rule word for word, tools reachable, the same answers on the fake provider). `expand`'s description says it opens a tool call or result of the run too (`prompt-text` snapshot updated; the DM "oi" grew 42,637 → 42,676 characters).
+
+## 2026-12-17 · Tool selection from explicit instructions
+
+A text question that explicitly limits its sources to the conversation skips the optional tool-group
+prediction and automatic searches of memory, activity and the wiki. Standing rules, preferences and
+the conversation history remain. A named, unambiguous app can load its granted schemas immediately if they fit one search page
+and 8,000 characters. A short question looking up a fact in that app starts with its schemas and skips the
+extra prediction. Compound tasks and live files keep normal selection. Core tools, previously used groups,
+discovery and the authorization checks on every call remain available. Covered by `tool-loading.test.ts`.
+
+For short factual questions in large catalogs the run saves its choice of which schemas to advertise.
+API models keep the common prefix across questions and actions, with selected groups next and other built-ins
+discoverable through `find_tools` and `use_tool`. CLI sessions keep source access, `say_now`, permission
+requests and the three discovery tools on the bridge. Common built-ins have short descriptions in that
+first list. Search and description return the full definitions, including the bridge's own delegation and
+instruction tools. The next task advertises its regular list. The names sent to Codex let it refresh a list
+it would otherwise keep for the whole session.
+The gateway checks each inner call against current permissions and approval policy.
+
+Misclassifying a task can add a search. Attachments, routines, multi-part requests and action verbs keep
+the usual selection. The server integration test checks the serialized request size separately from live
+provider usage, including cached tokens. `run-speed.test.ts` checks the transition back to a task on each engine.
+
+In an eligible Claude session with `load_skill`, no workspace skills and no explicit skill request,
+the default guides remain available through that tool. A first question that matches exactly one
+self-contained product guide of at most 5,000 characters gets it in the turn itself. This avoids
+processing the whole conversation twice. Standing context alone leaves the guide behind a lookup.
+Workspace skills, their overrides and explicit requests keep their existing delivery rules.

@@ -4,6 +4,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
   acceptCustomSuggestion,
+  bridgeToolsFor,
   type CustomDeps,
   connectCustomServer,
   createConnectorToolSource,
@@ -13,7 +14,9 @@ import {
   mcpSessionOver,
   postPersonMessage,
   refreshCustomServer,
+  revokeConnection,
   type ToolDefinition,
+  type ToolListing,
 } from "../src";
 import { type McpFailureKind, mcpFailure, recalls } from "../src/connectors/mcp-recovery";
 import { type Fixture, setup } from "./fixtures";
@@ -48,6 +51,7 @@ function httpMcp(tools: Record<string, unknown>[] = TOOLS) {
     /** Every request of a method meets this while set. */
     broken: {} as Record<string, Fault | undefined>,
     delayMs: {} as Record<string, number | undefined>,
+    holdList: undefined as Promise<void> | undefined,
     asked: {} as Record<string, number>,
     ran: [] as string[],
     sessions: 0,
@@ -61,6 +65,7 @@ function httpMcp(tools: Record<string, unknown>[] = TOOLS) {
     const msg = JSON.parse(String(init?.body)) as { id?: number; method: string; params?: { name?: string } };
     if (msg.id === undefined) return new Response(null, { status: 202 });
     state.asked[msg.method] = (state.asked[msg.method] ?? 0) + 1;
+    if (msg.method === "tools/list") await state.holdList;
     const fault = state.faults[msg.method]?.shift() ?? state.broken[msg.method];
     if (fault === "reset") throw reset();
     if (fault === "refused") throw Object.assign(new TypeError("Unable to connect."), { code: "ECONNREFUSED" });
@@ -176,6 +181,149 @@ describe("reading a failure that carries only words", () => {
 test("an answer that arrived and couldn't be read says nothing of the connection, whatever it quotes", () => {
   const failure = mcpFailure(new SyntaxError('JSON Parse error: Unexpected identifier "ECONNREFUSED"'), "call");
   expect([failure.kind, recalls(failure, false)]).toEqual(["other", false]);
+});
+
+describe("cold connector discovery", () => {
+  test("a named app search and exact descriptions skip another pending server, a general search still waits", async () => {
+    const tickets = httpMcp();
+    const { deps, ctx } = await connected(tickets);
+    const stock = httpMcp([
+      { name: "check_stock", description: "Stock", inputSchema: OBJECT, annotations: { readOnlyHint: true } },
+    ]);
+    const serverUrl = "https://inventory.example.com/mcp";
+    const connect: McpConnect = (c, h) => (c.serverUrl === serverUrl ? stock : tickets).connect(c, h);
+    const other = await connectCustomServer({ ...deps, connect }, f.owner.id, f.org.id, {
+      serverUrl,
+      apiKey: "key_FAKE_other",
+      label: "Atlas",
+    });
+    if (other.status !== "connected") throw new Error("not connected");
+    await acceptCustomSuggestion(deps, f.owner.id, f.org.id, other.server.id);
+    const gateway = createToolGateway({ sources: [createConnectorToolSource({ ...deps, connect })] });
+    const context = { ...ctx, loadedGroups: [] };
+    const gate = Promise.withResolvers<void>();
+    stock.state.holdList = gate.promise;
+    stock.state.asked = {};
+    try {
+      await gateway.list(context, {});
+      const byName = await gateway.reach(context, { names: BOTH });
+      expect(names(byName.tools)).toEqual(BOTH);
+      const cli = await gateway.reach(context, { queries: ["Tickets", "Tickets list"] });
+      expect(names(cli.tools)).toEqual(BOTH);
+      const find = (query: string) =>
+        gateway.invoke(context, { name: "find_tools", toolUseId: query, input: { query } });
+      const found = await find("Tickets");
+      expect(found.type === "result" && found.output.content).toContain("tickets_list_tickets");
+      const broad = find("stock");
+      const mixed = gateway.reach(context, { queries: ["Tickets", "stock"] });
+      const targeted = gateway.reach(context, { queries: ["Atlas"] });
+      const both = gateway.reach(context, { queries: ["Tickets", "Atlas"] });
+      expect(await Promise.race([broad, mixed, targeted, both, Bun.sleep(50).then(() => "waiting")])).toBe("waiting");
+      gate.resolve();
+      const result = await broad;
+      expect(result.type === "result" && result.output.content).toContain("atlas_check_stock");
+      for (const search of [mixed, targeted, both]) expect(names((await search).tools)).toContain("atlas_check_stock");
+      expect(stock.state.asked["tools/list"]).toBe(1);
+    } finally {
+      gate.resolve();
+    }
+  });
+
+  test("a prompt and an unrelated call finish while search and a targeted call share the outstanding listing", async () => {
+    const server = httpMcp();
+    const { source, ctx } = await connected(server);
+    const local: ToolDefinition = {
+      name: "local_lookup",
+      description: "Local lookup",
+      scope: "",
+      inputSchema: OBJECT,
+      execute: async () => ({ content: "local" }),
+    };
+    const gateway = createToolGateway({ sources: [source, { name: "local", tools: async () => [local] }] });
+    const gate = Promise.withResolvers<void>();
+    server.state.holdList = gate.promise;
+    const prompt: ToolListing = {};
+    const context = { ...ctx, loadedGroups: [] };
+    try {
+      expect(names(await gateway.list(context, prompt))).toEqual(["find_tools", "local_lookup", "use_tool"]);
+      expect(prompt.deferred).toBe(true);
+      expect(names((await gateway.reach(context, { names: ["local_lookup"] })).tools)).toEqual(["local_lookup"]);
+      const localCall = await gateway.invoke(context, { toolUseId: "l", name: "local_lookup", input: {} });
+      expect(localCall).toMatchObject({ type: "result", output: { content: "local" } });
+      const use = (args: Record<string, unknown>) =>
+        gateway.invoke(context, { toolUseId: "u", name: "use_tool", input: { tool: "local_lookup", arguments: args } });
+      expect(await use({})).toMatchObject({ type: "result", output: { content: "local" } });
+      expect(await use({ id: "invalid" })).toMatchObject({ type: "result", output: { isError: true } });
+      const call = gateway.invoke(context, { toolUseId: "r", name: "mcp__agentes__tickets_list_tickets", input: {} });
+      const search = gateway.reach(context, { queries: ["tickets"] });
+      const find = gateway.invoke(context, { toolUseId: "s", name: "find_tools", input: { query: "tickets" } });
+      expect(await Promise.race([call, search, find, Bun.sleep(50).then(() => "waiting")])).toBe("waiting");
+      expect(server.state.ran).toEqual([]);
+      gate.resolve();
+      expect((await search).tools.map((t) => t.name)).toContain("tickets_list_tickets");
+      const found = await find;
+      expect(found.type === "result" && found.output.content).toContain("tickets_list_tickets");
+      expect(await call).toMatchObject({ type: "result" });
+      expect(server.state.ran).toEqual(["list_tickets"]);
+      expect(names(await gateway.granted(ctx, undefined, {}))).toEqual(["local_lookup", ...BOTH]);
+      expect(server.state.asked["tools/list"]).toBe(1);
+    } finally {
+      gate.resolve();
+    }
+  });
+
+  test("a failed cold listing keeps discovery available for a retry and respects backoff between prompts", async () => {
+    const server = httpMcp();
+    const { gateway, ctx } = await connected(server);
+    const context = { ...ctx, loadedGroups: [] };
+    server.state.broken["tools/list"] = "refused";
+    const prompt = () => gateway.list(context, {});
+    expect(names(await prompt())).toEqual(["find_tools", "use_tool"]);
+    await gateway.granted(ctx);
+    const attempts = server.state.asked["tools/list"];
+    expect(names(await prompt())).toEqual(["find_tools", "use_tool"]);
+    expect(server.state.asked["tools/list"]).toBe(attempts);
+    server.state.broken["tools/list"] = undefined;
+    const found = await gateway.invoke(context, { toolUseId: "s", name: "find_tools", input: { query: "tickets" } });
+    expect(found.type === "result" && found.output.content).toContain("tickets_list_tickets");
+  });
+
+  test("a CLI with only a pending connector keeps discovery and never uses a revoked connection", async () => {
+    const server = httpMcp();
+    const { gateway, ctx, id } = await connected(server);
+    await f.db.update(schema.agents).set({ cliSession: true }).where(eq(schema.agents.id, f.agent.id));
+    const gate = Promise.withResolvers<void>();
+    server.state.holdList = gate.promise;
+    try {
+      const tools = await bridgeToolsFor({ db: f.db, pubsub: f.pubsub, tools: gateway }, { ...ctx, machineId: "" });
+      expect(tools.map((t) => t.name)).toContain("tool_search");
+      await revokeConnection(f.db, f.owner.id, f.org.id, id);
+    } finally {
+      gate.resolve();
+    }
+    expect(await gateway.granted(ctx)).toEqual([]);
+    await gateway.invoke(ctx, { toolUseId: "r", name: "tickets_list_tickets", input: {} });
+    expect(server.state.ran).toEqual([]);
+  });
+
+  test("a cold direct call targets just its account and noncanonical spellings still resolve", async () => {
+    const server = httpMcp();
+    const { deps, gateway, ctx } = await connected(server);
+    const second = await connectCustomServer(deps, f.owner.id, f.org.id, {
+      serverUrl: SERVER,
+      apiKey: "key_FAKE_second_654321",
+      label: "Tickets",
+    });
+    if (second.status !== "connected") throw new Error("expected second connected");
+    await acceptCustomSuggestion(deps, f.owner.id, f.org.id, second.server.id);
+    server.state.asked = {};
+    await gateway.invoke(ctx, { toolUseId: "second", name: "tickets_2_list_tickets", input: {} });
+    expect(server.state.asked["tools/list"]).toBe(1);
+    expect(server.state.ran).toEqual(["list_tickets"]);
+    await gateway.invoke(ctx, { toolUseId: "first", name: "tickets-listTickets", input: {} });
+    expect(server.state.asked["tools/list"]).toBe(2);
+    expect(server.state.ran).toEqual(["list_tickets", "list_tickets"]);
+  });
 });
 
 describe("listing a server's tools mid-turn", () => {

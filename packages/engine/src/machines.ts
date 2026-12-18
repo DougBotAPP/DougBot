@@ -37,7 +37,7 @@ import { listsAgentSql, managesAgent, managesAgentSql, REACH_COLUMNS } from "./a
 import { type AuditEntry, recordAudit } from "./audit";
 import { actingFor, withAuditOperation } from "./audit-chain";
 import { isSandboxedBrain } from "./brains/types";
-import { caches } from "./cache";
+import { caches, memoizedRunRead } from "./cache";
 import { isCoderRole } from "./coder-role";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
@@ -1364,4 +1364,26 @@ export async function setAgentsComputerTarget(
     }
   }
   return { target, updated: movedIds, unchanged };
+}
+
+/** Per-run memoized read of a machine's hot-path columns so `agentAiState`, `buildRunContext`, and `selectBrain` share one query. */
+export async function loadMachineForRun(db: Executor, orgId: string, machineId: string) {
+  return memoizedRunRead(`machine:${orgId}:${machineId}`, async () => {
+    const [row] = await db
+      .select({
+        id: machines.id,
+        name: machines.name,
+        kind: machines.kind,
+        os: machines.os,
+        access: machines.access,
+        executors: machines.executors,
+        size: machines.size,
+        protocol: machines.protocol,
+        pairedByUserId: machines.pairedByUserId,
+        deletedAt: machines.deletedAt,
+      })
+      .from(machines)
+      .where(and(eq(machines.orgId, orgId), eq(machines.id, machineId)));
+    return row ?? null;
+  });
 }

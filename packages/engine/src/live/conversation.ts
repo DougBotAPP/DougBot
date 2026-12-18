@@ -1,6 +1,6 @@
 import { and, type Database, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
 import { type ArtifactDeps, fileRefOf, isLiveArtifactKind, type LiveArtifactKind, liveFileAccess } from "../artifacts";
-import { caches } from "../cache";
+import { caches, markOrgResource } from "../cache";
 import { NotFoundError, ValidationError } from "../errors";
 import { quietNoticeSql } from "../notices";
 import { fileConversationReaderSql } from "../task-access";
@@ -263,7 +263,10 @@ export async function ensureFileConversation(db: Database, artifactId: string): 
       return { orgId: file.orgId, channelId: channel.id, rootId: root.id };
     })
     .then(({ orgId, channelId, rootId }) => {
-      caches.artifacts.delete(`${orgId}:${artifactId}`);
+      if (orgId) {
+        caches.artifacts.delete(`${orgId}:${artifactId}`);
+        markOrgResource(orgId, "fileChannels");
+      }
       return { channelId, rootId };
     });
 }

@@ -49,7 +49,6 @@ import {
 import { isRightHandId, rightHandReader } from "../right-hand";
 import { parseSchedule } from "../schedule";
 import {
-  agentOwnChannels,
   agentSearchChannels,
   agentVisibleChannels,
   indexSource,
@@ -226,7 +225,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "search_context",
       description:
-        "Search this organization's messages, summaries, decisions, facts and lessons that you can see, what the team did outside (emails sent, pull requests opened, posts: kind `action`) and, without `kinds`, your own earlier tool calls (commands, requests, scripts). Use it before answering questions about past work and before a task you or a teammate may have done before. Outside your direct messages with the person who asked, it also reads them (marked private).",
+        "Search this organization's messages, summaries, facts, decisions, lessons and what the team did outside (emails sent, posts, PRs under `action`). Omit `kinds` to include your earlier tool calls. Includes requester DMs marked private when elsewhere. Use for missing history and before a task you or a teammate may have done before.",
       scope: "context:read",
       inputSchema: {
         type: "object",

@@ -46,6 +46,7 @@ import {
   runsInChannel,
   type StreamsState,
   sendHelpers,
+  typingAgent,
   typingIn,
   useAddChannelMember,
   useAgentSkills,
@@ -532,6 +533,7 @@ import {
   useLiveRun,
   useLiveSlice,
   useLiveStore,
+  usePrewarmHint,
   useStreamsStructural,
   useTypingSender,
 } from "@/realtime/context";
@@ -2506,6 +2508,11 @@ function ChannelView({
   // `[[` in the composer links wiki pages.
   const wikiPages = useWikiTree(org.id, secondaryReady);
   const dmAgent = chrome?.dmAgentId ? dir.agentById.get(chrome.dmAgentId) : undefined;
+  usePrewarmHint(
+    channel.id,
+    thread?.id,
+    dmAgent?.brain?.kind === "claude_code" && !chrome?.locked ? dmAgent.id : undefined,
+  );
   // A phone's composer says "Fale com o grupo" in a group: its name, cut, read "Fale com Café Aur…".
   const narrow = useMediaQuery(COMPACT_QUERY);
   const look = useConversationLook(
@@ -4269,7 +4276,14 @@ function ChannelView({
                                     locked={Boolean(chrome?.locked)}
                                     filesCount={files.length}
                                     onDraftAsFile={draftAsFile}
-                                    sendTyping={(v) => sendTyping(v)}
+                                    sendTyping={(v) =>
+                                      sendTyping(
+                                        v,
+                                        "typing",
+                                        false,
+                                        chrome?.dmAgentId ? undefined : typingAgent(v, talkable),
+                                      )
+                                    }
                                     quoteBar={
                                       quote ? (
                                         <QuoteBar

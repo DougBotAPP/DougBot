@@ -9,6 +9,7 @@ import {
   CONTEXT_LIMIT_PROTOCOL,
   CONVERSATION_PROTOCOL,
   createMemoryPubSub,
+  FIRST_TURN_PREWARM_PROTOCOL,
   INTERRUPT_PROTOCOL,
   MACHINE_PROTOCOL_VERSION,
   type MachineRequest,
@@ -715,6 +716,31 @@ test("plan usage is stored like API usage: uncached input apart from cache reads
     costNanoUsd: 0,
   });
   expect(rows.find((r) => r.id === old)).toMatchObject({ inputTokens: 5_000, cacheReadTokens: 0 });
+});
+
+test("only a compatible, plain work session can request fewer native tools", async () => {
+  const pubsub = createMemoryPubSub();
+  const sent = async (over: Partial<BrainTurn>, protocol = Number(FIRST_TURN_PREWARM_PROTOCOL), personal = false) => {
+    const { hub, calls } = fakeHub(pubsub, { status: status({ protocol }) });
+    const brain = createClaudeCodeBrain({
+      hub,
+      pubsub,
+      agentScope: async (t) => ({ id: t.agentId, handle: "dev" }),
+      permissions: async () => ({ mode: "work", branchPrefix: "agentes/dev/" }),
+      personalMcp: () => personal,
+      finalGraceMs: 20,
+    });
+    await collect(brain.run(turn({ readAnswer: true, cliSession: true, ...over }), io()));
+    const request = calls[0]?.request;
+    if (request?.op !== "brain.turn") throw new Error("expected a turn");
+    return request.readAnswer;
+  };
+  expect(await sent({})).toBe(true);
+  expect(await sent({}, FIRST_TURN_PREWARM_PROTOCOL - 1)).toBeUndefined();
+  expect(await sent({}, FIRST_TURN_PREWARM_PROTOCOL, true)).toBeUndefined();
+  expect(await sent({ cliSession: false })).toBeUndefined();
+  expect(await sent({ skills: [{ slug: "notes", description: "Notes", body: "Read these." }] })).toBeUndefined();
+  expect(await sent({ session: { id: SESSION, resume: false, machineId: MACHINE, cwd: "checkout" } })).toBeUndefined();
 });
 
 test("a CLI session's turn asks the runner to interrupt on cancel (protocol 68), never an older runner or a background turn", async () => {

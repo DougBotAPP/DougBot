@@ -63,6 +63,8 @@ import { RUNNER_COMMAND } from "./names";
 
 /** Daemon side: what a task needs to call through the bridge. */
 export interface McpTaskInfo {
+  /** A prewarmed process's first list waits for a real turn, or for the process to close. */
+  firstTurn?: Promise<void>;
   token: string;
   missionId: string;
   running: boolean;
@@ -506,8 +508,17 @@ export class McpBridge {
   /** One call from an MCP process: token checked, relayed, answered. */
   async handle(req: IpcRequest): Promise<IpcReply> {
     const taskId = typeof req.taskId === "string" ? req.taskId : "";
-    const info = taskId ? this.opts.task(taskId) : null;
-    if (!info || typeof req.token !== "string" || !sameToken(info.token, req.token)) {
+    const authorized = () => {
+      const task = taskId ? this.opts.task(taskId) : null;
+      return task && typeof req.token === "string" && sameToken(task.token, req.token) ? task : null;
+    };
+    let info = authorized();
+    if (req.kind === "list" && info?.firstTurn) {
+      await info.firstTurn;
+      // Re-read and authenticate the task after the wait. The process may have been discarded.
+      info = authorized();
+    }
+    if (!info) {
       return { ok: false, error: "Not allowed: this task has no agentes tools." };
     }
     if (!info.running) {

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { and, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema } from "@dougbot/db";
 import { systemText } from "@dougbot/providers";
 import {
   type AgentRun,
@@ -26,8 +26,10 @@ import {
   setWorkspaceComputers,
   speakerFor,
   type ToolContext,
+  teammatesNowPrompt,
   teamPrompt,
   unlinkAccountMachine,
+  withListingMemo,
   workspaceMachineRoster,
 } from "../src";
 import { loadTeam } from "../src/team";
@@ -106,6 +108,41 @@ const ctxOf = (run: AgentRun): ToolContext => ({
   channelId: run.channelId,
   threadRootId: run.threadRootId,
   triggerMessageId: run.triggerMessageId,
+});
+
+test("tools share one status read per computer only during their own listing", async () => {
+  f = await setup({ machines: true });
+  const hub = f.machineHub;
+  if (!hub) throw new Error("no machine hub");
+  const pc = await pair(f.owner.id, f.org.id, "PC");
+  const notebook = await pair(f.owner.id, f.org.id, "Notebook");
+  const first = await countQueries(() =>
+    withListingMemo(async () => {
+      const both = await Promise.all([hub.status(pc), hub.status(notebook), hub.status(pc)]);
+      return [...both, await hub.status(pc)].map((s) => s?.name);
+    }),
+  );
+  expect(first).toEqual({ queries: 2, result: ["PC", "Notebook", "PC", "PC"] });
+  await f.db.update(schema.machines).set({ deletedAt: new Date() }).where(eq(schema.machines.id, pc));
+  expect(await hub.status(pc)).toBeNull();
+  expect(await withListingMemo(() => hub.status(pc))).toBeNull();
+});
+
+test("the live roster shares the computer lookup and counts only listed teammates", async () => {
+  f = await setup();
+  const { builder, tester } = await pcAndNotebook();
+  const ai = { db: f.db, gateway: f.gateway };
+  const listed = [builder, tester];
+  const machines = agentMachines(f.db, f.org.id, [builder.id, tester.id]);
+  await machines;
+  const own = await countQueries(() => teammatesNowPrompt(ai, f.org.id, listed));
+  const shared = await countQueries(() => teammatesNowPrompt(ai, f.org.id, listed, machines));
+  expect(shared.result).toBe(own.result);
+  expect(shared.result).toContain('computer "Notebook"');
+  expect(shared.queries).toBeLessThan(own.queries);
+  const one = await teammatesNowPrompt(ai, f.org.id, [tester], machines);
+  expect(one).toContain("@tester");
+  expect(one).not.toContain('computer "Notebook"');
 });
 
 for (const workspaceComputers of [false, true]) {

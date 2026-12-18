@@ -532,7 +532,9 @@ describe("the slot held for a person's turn", () => {
       () => {},
       (_ctx, req) =>
         new Promise((resolve) => {
-          release.set((req as { runId?: string }).runId ?? "", () => resolve({}));
+          release.set(req.op === "brain.prewarm" ? req.session : ((req as { runId?: string }).runId ?? ""), () =>
+            resolve({}),
+          );
         }),
       { memAvailable: () => s.free ?? null, now: () => s.now },
     );
@@ -544,8 +546,27 @@ describe("the slot held for a person's turn", () => {
       release.get(id)?.();
       await waitFor(() => sent.some((f) => f.id === id));
     };
-    return { s, runner, turn, person, refused, end };
+    return { s, runner, turn, person, refused, end, sent };
   };
+
+  test("a first typing hint leaves scarce memory and the last admission for an actual turn", async () => {
+    const r = room();
+    const hint = (id: string) =>
+      r.runner.start(id, { op: "brain.prewarm", session: id, first: { mode: "work" } } as MachineRequest);
+    await hint("low");
+    expect(r.sent).toContainEqual(expect.objectContaining({ id: "low", ok: true, data: { status: "busy" } }));
+    r.s.free = MIN_FREE_BYTES;
+    const warming = hint("ready");
+    expect(r.runner.size).toBe(1);
+    const actual = r.turn("actual");
+    expect(r.runner.size).toBe(2);
+    await hint("settling");
+    expect(r.sent).toContainEqual(expect.objectContaining({ id: "settling", data: { status: "busy" } }));
+    await r.end("actual");
+    await r.end("ready");
+    await Promise.all([warming, actual]);
+    r.runner.close();
+  });
 
   test("below the floor a person's turn goes ahead and an agent's waits; an old server's turn has no flag and waits", async () => {
     const { runner, turn, person, refused } = room();

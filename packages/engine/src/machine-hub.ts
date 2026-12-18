@@ -108,6 +108,7 @@ import { enqueue } from "./outbox";
 import { isRightHand } from "./right-hand";
 import { SHARED_SEAT } from "./right-hand-seats";
 import { assertCanWork, standingRefusal } from "./standing";
+import { onceInListing } from "./tools/listing-memo";
 
 const { machines, machineRpc, machineMcpCalls, rightHandSeats } = schema;
 
@@ -1834,7 +1835,9 @@ export function createMachineHub(deps: MachineHubDeps) {
 
     /** The machine as tools see it: online here, or online (and recently seen) on another replica. */
     async status(machineId: string): Promise<MachineStatus | null> {
-      const row = await getMachineById(db, machineId);
+      // Browser, desktop and command tools ask about the same computer. A call outside this
+      // listing (including the actual dispatch above) always sees the latest row.
+      const row = await onceInListing(`machine-status:${replicaId}:${machineId}`, () => getMachineById(db, machineId));
       if (!row || row.deletedAt) return null;
       const online = local.has(machineId) || (machineOnline(row) && row.connectedReplica !== replicaId);
       const pause = machinePause(row);

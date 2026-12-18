@@ -20,7 +20,7 @@ export function delegationTools(all: readonly BrainTool[]): BrainTool[] {
     {
       name: SEND_MESSAGE,
       description:
-        "Send a message to another agent of the workspace: it gets a turn of its own with its tools and knowledge. `expect_reply` true (default): a question, its answer comes back to you here; false: work you hand over, its result comes back once done. It never makes you wait in this call. The other agent doesn't see this conversation: write so the message stands alone.",
+        "Send another agent a self-contained question (`expect_reply` defaults to true) or a job (false). They have their own tools and no chat history. Continue working. Results come back here automatically.",
       inputSchema: {
         type: "object",
         properties: {
@@ -34,8 +34,7 @@ export function delegationTools(all: readonly BrainTool[]): BrainTool[] {
     },
     {
       name: AWAIT_EVENT,
-      description:
-        "What you are waiting on from other agents: the messages you sent still open and those already answered. To wait, end your turn: you are woken here with each answer as it comes.",
+      description: "List open and answered requests to agents. End your turn to wait. Each answer wakes you.",
       inputSchema: { type: "object", properties: {} },
       upFront: true,
     },

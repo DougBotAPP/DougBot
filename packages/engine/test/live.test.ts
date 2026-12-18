@@ -73,13 +73,13 @@ describe("send path", () => {
     expect(events[2]).toMatchObject({ agentId: f.agent.id, runId: run?.id });
   });
 
-  test("timings are reported (trigger → claim, claim → first delta, run)", async () => {
+  test("timings separate preparation from waiting for the first delta", async () => {
     const timings: string[] = [];
     f = await setup();
     const handlers = createJobHandlers({ ...f.jobDeps, onTiming: (name) => timings.push(name) });
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev hi" });
     await drainOutbox(f.db, handlers);
-    expect(timings).toEqual(["trigger_to_claim_ms", "claim_to_first_delta_ms", "run_ms"]);
+    expect(timings).toEqual(["trigger_to_claim_ms", "claim_to_first_brain_ms", "claim_to_first_delta_ms", "run_ms"]);
   });
 });
 

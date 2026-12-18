@@ -48,9 +48,10 @@ export interface AutoChoice {
   reason: string;
   /**
    * "judge", or why it is medium/medium ("timeout", "error", "none": no judge, "kept": resumed without one), or
-   * "small_talk": a greeting or thanks, small and low without asking (`isSmallTalk`).
+   * "small_talk": a greeting or thanks, small and low without asking (`isSmallTalk`), or "answer": a short direct
+   * question answered from chat/memory without waiting on the auto-model judge.
    */
-  source: "judge" | "timeout" | "error" | "none" | "kept" | "small_talk";
+  source: "judge" | "timeout" | "error" | "none" | "kept" | "small_talk" | "answer";
 }
 
 /** Kept on the transcript: the choice and the API model it mapped to (stable if the keys change mid-run). */
@@ -64,6 +65,14 @@ export const SMALL_TALK_CHOICE: AutoChoice = {
   effort: "low",
   reason: "Small talk: small tier, low effort.",
   source: "small_talk",
+};
+
+/** Short direct question without external app/local-tool lookups: small tier, low effort, zero judge latency. */
+export const ANSWER_FAST_CHOICE: AutoChoice = {
+  tier: "small",
+  effort: "low",
+  reason: "Short direct answer: small tier, low effort.",
+  source: "answer",
 };
 
 /**
@@ -100,7 +109,7 @@ export const PINNED_PLAN_CHOICE: AutoChoice = {
 };
 
 /** What a run that couldn't ask thinks with: the everyday model, ordinary effort. */
-export function fallbackChoice(source: Exclude<AutoChoice["source"], "judge" | "small_talk">): AutoChoice {
+export function fallbackChoice(source: Exclude<AutoChoice["source"], "judge" | "small_talk" | "answer">): AutoChoice {
   const why: Record<typeof source, string> = {
     timeout: "The judge didn't answer in time",
     error: "The judge failed",

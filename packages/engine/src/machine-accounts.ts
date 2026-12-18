@@ -84,7 +84,7 @@ import {
   storedPlanLimit,
 } from "./brains/select";
 import { BRAIN_NAMES, BRAIN_PLAN_NAMES, brainRunsOn } from "./brains/types";
-import { caches } from "./cache";
+import { caches, markOrgResource } from "./cache";
 import { claudeAuthMethodFor, claudeAuthPolicy } from "./claude-auth-policy";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { forgetFreeLimits } from "./free-model-rotation";
@@ -1058,6 +1058,7 @@ export async function syncMachineAccounts(
           .onConflictDoNothing()
           .returning({ id: machineAccounts.id });
         changed ||= inserted.length > 0;
+        if (inserted.length > 0) markOrgResource(orgId, "machineAccounts");
         continue;
       }
       // Taken: by a machine that was disconnected (this computer before it was paired again), it comes here.
@@ -1701,6 +1702,7 @@ export async function beginAccountLogin(
       provider: plan || cliKey || enterprise ? provider : null,
       authMethod,
     });
+    markOrgResource(orgId, "machineAccounts");
   }
   const fail = async () => {
     await deps.hub.call(machine.id, { op: "account", action: "cancel", loginId }).catch(() => undefined);

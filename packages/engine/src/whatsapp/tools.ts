@@ -89,13 +89,17 @@ async function mayStartFrom(ctx: ToolContext, allowed: string[] | undefined, pho
 }
 const phoneOf = (jid: string) => (jid.endsWith("@s.whatsapp.net") ? `+${jid.split("@")[0]}` : null);
 
-/** The numbers this run may see: the agent's own, and those of the person behind it. */
+/** The agent's own numbers and those of the person behind this run. */
+function seesNumber(row: Pick<WhatsAppAccountRow, "agentId" | "people">, agentId: string, person: string | null) {
+  return row.agentId === agentId || (person !== null && row.people.includes(person));
+}
+
 export async function whatsappNumbersFor(ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId">) {
   const rows = await ctx.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.orgId, ctx.orgId));
   if (rows.length === 0) return [];
   const person =
     (await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null)) ?? (await oneOffWhatsAppCreator(ctx));
-  return rows.filter((row) => row.agentId === ctx.agentId || (person !== null && row.people.includes(person)));
+  return rows.filter((row) => seesNumber(row, ctx.agentId, person));
 }
 
 /**
@@ -104,8 +108,8 @@ export async function whatsappNumbersFor(ctx: Pick<ToolContext, "db" | "orgId" |
  * it, an owner who isn't on a number's list had no way to change it by talking, and the Doug said it couldn't.
  */
 async function numbersToManage(ctx: ToolContext, person: string | null) {
-  const seen = await whatsappNumbersFor(ctx);
-  if (!person || !can(await getMembership(ctx.db, person, ctx.orgId), "manage_connectors")) return seen;
+  if (!person || !can(await getMembership(ctx.db, person, ctx.orgId), "manage_connectors"))
+    return whatsappNumbersFor(ctx);
   return ctx.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.orgId, ctx.orgId));
 }
 
@@ -1289,19 +1293,28 @@ export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSou
     name: "whatsapp",
     async tools(ctx) {
       if (!deps || !ctx.runId) return [];
-      const numbers = await whatsappNumbersFor(ctx).catch(() => []);
-      if (numbers.length === 0) {
+      // Only the audience is needed to list tools. Executing a tool still reads current access and its own data.
+      const { whatsappAccounts } = schema;
+      const numbers = await ctx.db
+        .select({ agentId: whatsappAccounts.agentId, people: whatsappAccounts.people })
+        .from(whatsappAccounts)
+        .where(eq(whatsappAccounts.orgId, ctx.orgId))
+        .catch(() => []);
+      if (numbers.length === 0) return [];
+      const person = await personOf(ctx);
+      const creator = !person || ctx.background ? await oneOffWhatsAppCreator(ctx).catch(() => null) : null;
+      const viewer = person ?? creator;
+      if (!numbers.some((row) => seesNumber(row, ctx.agentId, viewer))) {
         // A person who manages connectors but isn't on any number's list still sets the numbers up by talking (the
         // app's number settings are theirs), never reading their conversations.
-        if (ctx.background) return [];
-        const person = await personOf(ctx);
-        const managed = person ? await numbersToManage(ctx, person).catch(() => []) : [];
-        return managed.length > 0 ? [linkMeTool(), numberRulesTool(deps)] : [];
+        if (ctx.background || !person) return [];
+        const membership = await getMembership(ctx.db, person, ctx.orgId).catch(() => null);
+        return can(membership, "manage_connectors") ? [linkMeTool(), numberRulesTool(deps)] : [];
       }
       const base = [listTool(), readTool(), searchTool(), openFileTool(deps), suggestTool(deps), groupInfoTool(deps)];
       // A one-off task's run sends the message approved ahead for it, and only that (the Tool Gateway's
       // `oneOffAheadApproved`, docs/adr/doug-0153-one-off-scheduled-tasks.md); any other routine only reads or suggests.
-      if (ctx.background && !(await oneOffWhatsAppCreator(ctx))) return base;
+      if (ctx.background && !creator) return base;
       return ctx.background
         ? [...base, sendTool(deps), pollTool(deps)]
         : [
