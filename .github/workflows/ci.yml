@@ -721,8 +721,10 @@ jobs:
           docker compose run -d --name s3 --entrypoint sh backup -c \
             'mkdir -p /tmp/s3/backups && exec rclone serve s3 --auth-key ci-key,ci-secret --addr :8080 /tmp/s3'
           docker compose run --rm backup now
-          name=$(docker compose run --rm -T backup list | awk '{print $NF}')
+          # One backup also lists the gateway databases and the files archive. Restore the app's dump.
+          name=$(docker compose run --rm -T backup list | awk '{print $NF}' | grep -Ex 'agentes-[0-9]{8}-[0-9]{6}\.dump')
           docker compose run --rm -T backup fetch "$name" > ci.dump
+          test -s ci.dump
           docker compose exec -T postgres createdb -U dougbot restored
           docker compose exec -T postgres pg_restore -U dougbot -d restored --exit-on-error < ci.dump
           docker compose exec -T postgres psql -U dougbot -d restored -tAc 'select email from users' | grep -x owner@ci.invalid
