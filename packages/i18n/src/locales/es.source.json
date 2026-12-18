@@ -34729,7 +34729,7 @@
     "value": "On: only calls signed with the secret get through."
   },
   "routines.webhook.signedHelp": {
-    "value": "Send the HMAC-SHA256 of the body (of a GET call: its query string, without the ?) in X-Agentes-Signature (sha256=…). GitHub's X-Hub-Signature-256 works too."
+    "value": "Send the HMAC-SHA256 of the body (of a GET call: its query string, without the ?) in X-DougBot-Signature (sha256=…). GitHub's X-Hub-Signature-256 works too."
   },
   "routines.webhook.addSecret": {
     "value": "Require a signature"

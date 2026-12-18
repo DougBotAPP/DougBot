@@ -34,7 +34,7 @@ import { useToast } from "@/lib/toast";
  */
 
 /** What a file being dragged carries: its id and the others selected with it. */
-export const DRAG_TYPE = "application/x-agentes-drive-files";
+export const DRAG_TYPE = "application/x-dougbot-drive-files";
 
 /** The ids a drop carries, or none (something else was dropped: an upload is the page's). */
 export function droppedIds(e: DragEvent): string[] {

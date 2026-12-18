@@ -25,7 +25,7 @@ beforeEach(async () => {
 afterEach(() => t.close());
 
 /** What the app's requests carry (no `Origin`, the app header, the Expo plugin's `expo-origin`). */
-const PHONE = { origin: null, headers: { "expo-origin": "agenteschat://", "x-agentes-client": "mobile" } };
+const PHONE = { origin: null, headers: { "expo-origin": "agenteschat://", "x-dougbot-client": "mobile" } };
 const APP = "agenteschat:///";
 
 const pair = () => {

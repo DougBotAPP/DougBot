@@ -154,19 +154,30 @@ export function allowedOrigins(config: Config): Set<string> {
  * endpoints, `/mcp`, `/api/oauth/*` and their discovery, allow the MCP and
  * OAuth headers with no credentials), so it can't be forged by a web page.
  */
-export const APP_CLIENT_HEADER = "x-agentes-client";
+export const APP_CLIENT_HEADER = "x-dougbot-client";
+/**
+ * The same header under the name DougBot had before its own (docs/adr/doug-0209-dougbot-wire-names.md): phone
+ * builds, desktop apps and watches already in people's hands send it, so it is read as well, forever as cheap as
+ * the new one. Neither name is allowed by any CORS rule.
+ */
+export const LEGACY_APP_CLIENT_HEADER = "x-agentes-client";
 export const MOBILE_CLIENT = "mobile";
+
+/** Which app says it asks (`X-DougBot-Client`, or the older `X-Agentes-Client`), or null from a browser. */
+export function appClientOf(headers: Pick<Headers, "get">): string | null {
+  return headers.get(APP_CLIENT_HEADER) ?? headers.get(LEGACY_APP_CLIENT_HEADER);
+}
 
 /**
  * CSRF rule for state-changing requests and WebSocket upgrades: with an
  * `Origin`, it must be one of ours; without one, only the phone app
- * (`X-Agentes-Client: mobile`) gets through. Either way the session still
+ * (`X-DougBot-Client: mobile`) gets through. Either way the session still
  * comes from the cookie.
  */
 export function requestOriginAllowed(origins: Set<string>, headers: Headers): boolean {
   const origin = headers.get("origin");
   if (origin) return origins.has(origin);
-  return headers.get(APP_CLIENT_HEADER) === MOBILE_CLIENT;
+  return appClientOf(headers) === MOBILE_CLIENT;
 }
 
 /**

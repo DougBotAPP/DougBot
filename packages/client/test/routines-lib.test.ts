@@ -107,7 +107,7 @@ describe("a webhook routine's address", () => {
       `BODY='{"text":"hello"}'`,
       `SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | sed 's/^.* //')`,
     ]);
-    expect(signed).toContain(`  -H "X-Agentes-Signature: sha256=$SIG" \\`);
+    expect(signed).toContain(`  -H "X-DougBot-Signature: sha256=$SIG" \\`);
     expect(signed.at(-1)).toBe('  -d "$BODY"');
   });
 
@@ -118,7 +118,7 @@ describe("a webhook routine's address", () => {
       "SECRET='s3cret'",
       `SIG=$(printf '%s' 'text=hello' | openssl dgst -sha256 -hmac "$SECRET" | sed 's/^.* //')`,
       `curl '${url}?text=hello' \\`,
-      `  -H "X-Agentes-Signature: sha256=$SIG"`,
+      `  -H "X-DougBot-Signature: sha256=$SIG"`,
     ]);
   });
 

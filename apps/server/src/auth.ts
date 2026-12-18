@@ -86,7 +86,7 @@ import { phoneBrowserSignIn, phoneFlowStarted } from "./phone-browser-sign-in";
  * the session is an HttpOnly cookie — no tokens in the browser. The phone
  * app (ADR 0035) signs in through the Expo plugin: its scheme
  * `agenteschat://` is trusted, it keeps the cookie in the device's secure
- * store and sends it back in a `Cookie` header with `X-Agentes-Client: mobile`.
+ * store and sends it back in a `Cookie` header with `X-DougBot-Client: mobile`.
  * The Mac app's window loads the site itself and signs in like the web; for
  * Google and Apple it borrows the browser (`desktop-sign-in.ts`, ADR 0036).
  */

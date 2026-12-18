@@ -35,7 +35,7 @@ export interface Flight {
   from: DOMRect;
 }
 
-export const RESUME_KEY = "agentes:new-agent";
+export const RESUME_KEY = "dougbot:new-agent";
 export const RESUME_PARAM = "newAgent";
 export const RESUME_TTL = 60 * 60 * 1000;
 

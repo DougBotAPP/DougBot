@@ -1530,7 +1530,7 @@ function SidebarChannels({
     drag.current = what;
     e.dataTransfer.effectAllowed = "move";
     // Firefox starts a drag only with some data set. Not text, or a text field it's dropped on types the id.
-    e.dataTransfer.setData(`application/x-agentes-${what.kind}`, what.id);
+    e.dataTransfer.setData(`application/x-dougbot-${what.kind}`, what.id);
   };
   const half = (e: DragEvent) => {
     const r = e.currentTarget.getBoundingClientRect();

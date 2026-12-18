@@ -320,7 +320,7 @@ export function AgentGroupMenu({
 }
 
 /** Firefox starts a drag only with some data set. */
-const AGENT_DRAG = "application/x-agentes-agent";
+const AGENT_DRAG = "application/x-dougbot-agent";
 
 /**
  * Moves an agent into a group (`null`: out of any), at `index` among its agents, and says so in a toast with Desfazer,

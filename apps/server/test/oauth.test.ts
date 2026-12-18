@@ -92,18 +92,20 @@ describe("discovery", () => {
     expect(JSON.stringify(as)).not.toContain("offline_access");
   });
 
-  test("CORS: any origin without credentials, and never x-agentes-client", async () => {
+  test("CORS: any origin without credentials, and never the app header under either name", async () => {
     const res = await t.app.request("/api/oauth/token", {
       method: "OPTIONS",
       headers: {
         origin: "https://vscode.dev",
         "access-control-request-method": "POST",
-        "access-control-request-headers": "x-agentes-client",
+        "access-control-request-headers": "x-dougbot-client, x-agentes-client",
       },
     });
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(res.headers.get("access-control-allow-credentials")).toBeNull();
-    expect((res.headers.get("access-control-allow-headers") ?? "").toLowerCase()).not.toContain("x-agentes-client");
+    const allowed = (res.headers.get("access-control-allow-headers") ?? "").toLowerCase();
+    expect(allowed).not.toContain("x-dougbot-client");
+    expect(allowed).not.toContain("x-agentes-client");
   });
 });
 

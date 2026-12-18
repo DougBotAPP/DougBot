@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { isStartPage, START_FILE } from "@dougbot/adapters/browser-start";
+import { isStartPage, LEGACY_START_FILE, START_FILE } from "@dougbot/adapters/browser-start";
 import { chromeLaunchArgs, domainAllowed, isWebPage } from "../../runner/browser";
 import { START_WORDS } from "../../runner/page-words";
 import { prepareStartPage, startPageHtml, unsafeStartFolder } from "../../runner/start-page";
@@ -94,7 +94,9 @@ test("the start page's folder: this user's and closed to others; on Windows the 
 test("Chrome in the background opens on the start page file; it and Chrome's new tab page are the only pages the allowlist lets by", () => {
   const file = `/opt/agentes-runner/browser/start/2001/${START_FILE}`;
   const url = pathToFileURL(file).href;
-  for (const page of [url, "chrome://newtab/", "chrome://new-tab-page/"]) {
+  // A runner not yet updated (doug-0209) writes the start page under its older name.
+  const older = pathToFileURL(`/opt/agentes-runner/browser/start/2001/${LEGACY_START_FILE}`).href;
+  for (const page of [url, older, "chrome://newtab/", "chrome://new-tab-page/"]) {
     expect(isStartPage(page)).toBe(true);
     expect(domainAllowed(page, ["example.com"])).toBe(true);
   }

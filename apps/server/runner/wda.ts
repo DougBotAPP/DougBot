@@ -254,7 +254,7 @@ export async function appleLook(o: AppleLookOptions = {}): Promise<AppleLook> {
     const r = await runTool(b, args, { timeoutMs: 15_000, env });
     return r.code === 0 && !r.timedOut ? r.stdout.toString("utf8") : null;
   };
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agentes-xcode-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "dougbot-xcode-"));
   let accounts = 0;
   let last: string | null = null;
   const done = (teams: AppleTeam[]) => {

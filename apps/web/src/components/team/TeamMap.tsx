@@ -53,7 +53,7 @@ const SUMMARY_MAX = 120;
 const CARD_ROUTINES = 2;
 const NO_CHANNEL = "none";
 const ALL_SECTORS = "__all__";
-const AGENT_DRAG = "application/x-agentes-map-agent";
+const AGENT_DRAG = "application/x-dougbot-map-agent";
 const LAYER_KINDS: readonly MapEdgeKind[] = ["owner", "line", "ask"];
 
 const sameFocus = (a: MapFocusTarget | null, b: MapFocusTarget | null) =>

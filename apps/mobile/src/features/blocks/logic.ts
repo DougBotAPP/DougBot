@@ -82,7 +82,7 @@ export function pdfMayLoad(request: { url: string; navigationType?: string }, op
 
 /** What the app says to the page already running: a theme change, or everyone's state when it moved. */
 export const hostScript = (message: object) =>
-  `window.__agentesHost&&window.__agentesHost(${JSON.stringify(message)});true;`;
+  `window.__dougbotHost&&window.__dougbotHost(${JSON.stringify(message)});true;`;
 
 export const themeScript = (theme: "light" | "dark") => hostScript({ theme });
 

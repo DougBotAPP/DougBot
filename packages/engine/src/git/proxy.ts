@@ -330,7 +330,7 @@ async function proxyGit(
   const upstreamAuth = `Basic ${Buffer.from(`x-access-token:${bearer}`).toString("base64")}`;
   const target = `${upstream.gitUrl}/${parsed.owner}/${parsed.repo}.git/${parsed.action}${url.search}`;
   const forward = (body?: Uint8Array) => {
-    const headers: Record<string, string> = { authorization: upstreamAuth, "user-agent": "git/agentes-proxy" };
+    const headers: Record<string, string> = { authorization: upstreamAuth, "user-agent": "git/dougbot-proxy" };
     for (const h of ["content-type", "accept", "git-protocol"]) {
       const v = req.headers.get(h);
       if (v) headers[h] = v;

@@ -7,6 +7,7 @@ import * as WebBrowser from "expo-web-browser";
 import i18n from "i18next";
 import { Platform } from "react-native";
 import { SCHEME } from "@/config";
+import { APP_CLIENT_HEADERS } from "./app-client";
 import { placeKey, prefixOf } from "./server";
 import { cookieTo, serverOf } from "./server-choice";
 import { challengeOf, newVerifier } from "./sign-in-proof";
@@ -22,7 +23,7 @@ const createClient = (server: string, storagePrefix: string) =>
     baseURL: server,
     basePath: "/api/auth",
     fetchOptions: {
-      headers: { "X-Agentes-Client": "mobile" },
+      headers: { ...APP_CLIENT_HEADERS },
       onRequest: (request) => {
         if (i18n.language) request.headers.set("accept-language", i18n.language);
       },
@@ -179,7 +180,7 @@ export const lastCookie = (place: string = placeKey()) => cookies.get(place) ?? 
 
 /** Headers every app request carries (ADR 0035 §3: no `Origin`, the app header and the cookie). */
 export function appHeaders(currentCookie: string): Record<string, string> {
-  const headers: Record<string, string> = { "X-Agentes-Client": "mobile" };
+  const headers: Record<string, string> = { ...APP_CLIENT_HEADERS };
   if (currentCookie) headers.Cookie = currentCookie;
   return headers;
 }

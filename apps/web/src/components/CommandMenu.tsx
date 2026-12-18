@@ -67,10 +67,10 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     };
     const onOpen = () => setOpen(true);
     window.addEventListener("keydown", onKey);
-    window.addEventListener("agentes:palette", onOpen);
+    window.addEventListener("dougbot:palette", onOpen);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("agentes:palette", onOpen);
+      window.removeEventListener("dougbot:palette", onOpen);
     };
   }, []);
 

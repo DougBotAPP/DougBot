@@ -90,7 +90,7 @@ export class XcodeFixer {
     let stepFile: string | null = null;
     try {
       if (kind === "select" && app) {
-        this.dir = mkdtempSync(path.join(os.tmpdir(), "agentes-xcode-"));
+        this.dir = mkdtempSync(path.join(os.tmpdir(), "dougbot-xcode-"));
         stepFile = path.join(this.dir, "step");
         const mark = (n: number) => `echo ${n} > ${shQuote(stepFile as string)}`;
         const script = [

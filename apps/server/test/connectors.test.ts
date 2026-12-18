@@ -114,7 +114,7 @@ test("connectors API: the phone app's OAuth hands the code back to the app, whic
   const app = browser(t);
   await signUp(app, "owner@example.com");
   const { orgId } = await seedOrg(app);
-  const mobile = { origin: null, headers: { "x-agentes-client": "mobile" } };
+  const mobile = { origin: null, headers: { "x-dougbot-client": "mobile" } };
   const start = async (returnTo: string) => {
     const res = await app(`/api/app/organizations/${orgId}/connectors/github/oauth/start`, {
       ...mobile,

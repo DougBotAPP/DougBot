@@ -15,7 +15,7 @@ export interface HeaderSearch extends WorkspaceSearch {
 
 export const HeaderSearchContext = createContext<HeaderSearch | null>(null);
 
-const DEMAND_EVENT = "agentes:header-search-needed";
+const DEMAND_EVENT = "dougbot:header-search-needed";
 let requested = false;
 
 /** Requests immediate mount of the workspace header search runtime (idempotent). */

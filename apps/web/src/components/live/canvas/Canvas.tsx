@@ -83,6 +83,7 @@ import {
   clipBounds,
   clipPayload,
   copyShapes,
+  LEGACY_CLIP_TYPE,
   pasteClip,
   readClip,
   withAssets,
@@ -1853,7 +1854,10 @@ function CanvasEditor({
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
     if (isEditable(e.target) || readOnly) return;
     const data = e.clipboardData;
-    const clip = readClip({ json: data.getData(CLIP_TYPE), html: data.getData("text/html") });
+    const clip = readClip({
+      json: data.getData(CLIP_TYPE) || data.getData(LEGACY_CLIP_TYPE),
+      html: data.getData("text/html"),
+    });
     if (clip) {
       e.preventDefault();
       void pasteShapes(clip);
