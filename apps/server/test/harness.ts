@@ -383,6 +383,7 @@ export async function createTestServer(
     browserLive: engine.browserLive,
     streams: createStreamSockets({ db, auth, config, broker: engine.streams }),
     live,
+    liveVoice: engine.liveVoice,
     typing: (where) => {
       typed.push(where);
       void engine.cliPrewarm.typing(where).catch(() => undefined);
