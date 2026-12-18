@@ -1,18 +1,40 @@
-import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { boxLine } from "./box";
 import { DEFAULT_AGENT_UID_RANGE, pairedConfig, runnerHome, updateConfig } from "./config";
 import { thisRunner } from "./launch";
-import { RUNNER_COMMAND } from "./names";
+import { DOUGBOT_NAMES, desktopLaunchdPrefix, LEGACY_NAMES, type RunnerNames } from "./names";
 import type { ScopeKind } from "./scope-gate";
+import {
+  homeBusy,
+  homeConfigs,
+  inside,
+  launcherText,
+  legacyHomes,
+  moveHome,
+  renameRunnerFiles,
+  repointAlternates,
+  swapRoot,
+} from "./service-move";
 import { spawnSync } from "./spawn";
 import { xmlEscape } from "./xml";
 
-export const SERVICE_NAME = RUNNER_COMMAND;
-export const LAUNCHD_LABEL = "chat.agentes.runner";
-export const WINDOWS_TASK = "agentes-runner";
+/** What `service install` installs, on every computer (docs/adr/doug-0211-runner-names.md). */
+export const SERVICE_NAME: string = DOUGBOT_NAMES.command;
+export const LAUNCHD_LABEL: string = DOUGBOT_NAMES.launchdLabel;
+export const WINDOWS_TASK: string = DOUGBOT_NAMES.windowsTask;
 export const SYSTEM_UNIT_PATH = `/etc/systemd/system/${SERVICE_NAME}.service`;
+/**
+ * The service a runner installed before DougBot's names has, which is also the agentes.chat runner's: read to keep
+ * that runner working and to move it to DougBot's names, and taken off only when it runs this runner (`runsThisRunner`).
+ */
+export const LEGACY_SERVICE_NAME: string = LEGACY_NAMES.command;
+export const LEGACY_LAUNCHD_LABEL: string = LEGACY_NAMES.launchdLabel;
+export const LEGACY_WINDOWS_TASK: string = LEGACY_NAMES.windowsTask;
+export const LEGACY_SYSTEM_UNIT_PATH = `/etc/systemd/system/${LEGACY_SERVICE_NAME}.service`;
+/** The service's names: its systemd unit and its launchd label. */
+const serviceNames = (names: RunnerNames) => ({ unit: names.command, label: names.launchdLabel });
 /** The root service's PATH: only folders root owns, never the installing shell's. */
 const SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
@@ -91,9 +113,9 @@ export const agentTmp = (uid: number) => path.join(AGENT_RAM_ROOT, String(uid), 
  * runtime dir (`run`, ADR 0169) never ages, as logind's don't: a container up for weeks keeps its state there.
  */
 export const AGENT_TMP_CLEANUP = `# DougBot runner: each agent's own temporary folders\ne ${AGENT_RAM_ROOT}/*/* - - - 10d\nx ${AGENT_RAM_ROOT}/*/run\ne ${AGENT_TMP_ROOT}/*/* - - - 30d\nr! ${AGENT_DISK_TMP_ROOT}/image\n`;
-/** In `/etc/tmpfiles.d`, two folders up from the unit's (`/etc/systemd/system`). */
+/** In `/etc/tmpfiles.d`, two folders up from the unit's (`/etc/systemd/system`), named as the unit is. */
 export const agentTmpCleanupPath = (unitPath = SYSTEM_UNIT_PATH) =>
-  path.join(path.dirname(unitPath), "..", "..", "tmpfiles.d", `${SERVICE_NAME}.conf`);
+  path.join(path.dirname(unitPath), "..", "..", "tmpfiles.d", `${path.basename(unitPath, ".service")}.conf`);
 
 /**
  * How the service starts the runner: this runtime (node or bun) and this
@@ -116,12 +138,12 @@ export function currentLaunch(): Launch {
 const plainCommand = (launch: Launch) => [launch.runtime, ...(launch.script ? [launch.script] : [])].join(" ");
 
 /** systemd's quoting: double quotes, backslash and `$`/`%` escaped. */
-function systemdQuote(s: string) {
+export function systemdQuote(s: string) {
   return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\$/g, "$$$$").replace(/%/g, "%%")}"`;
 }
 
 /** `Environment=` takes no `$` expansion, only `%` specifiers. */
-function systemdEnv(name: string, value: string) {
+export function systemdEnv(name: string, value: string) {
   return `"${name}=${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%")}"`;
 }
 
@@ -215,11 +237,17 @@ ${[...(d.keepChildren ? ["  <key>AbandonProcessGroup</key>\n  <true/>"] : []), "
  */
 function runnerService(
   launch: Launch,
-  o: { description: string; path: string; args?: readonly string[]; manager: "systemd" | "launchd" },
+  o: {
+    description: string;
+    path: string;
+    args?: readonly string[];
+    manager: "systemd" | "launchd";
+    /** The service's names (default DougBot's; an earlier runner's only while it keeps them, `toDougbotNames`). */
+    names?: RunnerNames;
+  },
 ): ServiceDefinition {
   return {
-    unit: SERVICE_NAME,
-    label: LAUNCHD_LABEL,
+    ...serviceNames(o.names ?? DOUGBOT_NAMES),
     description: o.description,
     program: [launch.runtime, ...(launch.script ? [launch.script] : [])],
     args: o.args ?? ["start"],
@@ -235,9 +263,10 @@ function runnerService(
 }
 
 /** The user unit. `args`: the runner's command (default `start`; `host …` for the server's own computer). */
-export function systemdUnit(launch: Launch, args?: readonly string[]): string {
+export function systemdUnit(launch: Launch, args?: readonly string[], names?: RunnerNames): string {
   return systemdUnitText(
     runnerService(launch, {
+      ...(names ? { names } : {}),
       // `host …`: the server's own computer in simple mode (ADR 0153 §5).
       description: `DougBot runner (${args?.[0] === "host" ? "this server's computer" : "connected computer"})`,
       path: launch.path ?? process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
@@ -249,9 +278,10 @@ export function systemdUnit(launch: Launch, args?: readonly string[]): string {
 }
 
 /** System mode's unit (`SYSTEM_UNIT_PATH`): root, for the whole computer, from boot. */
-export function systemdSystemUnit(launch: Launch, args?: readonly string[]): string {
+export function systemdSystemUnit(launch: Launch, args?: readonly string[], names?: RunnerNames): string {
   return systemdUnitText(
     runnerService(launch, {
+      ...(names ? { names } : {}),
       description: "DougBot runner (each agent as its own user)",
       path: SYSTEM_PATH,
       manager: "systemd",
@@ -262,9 +292,10 @@ export function systemdSystemUnit(launch: Launch, args?: readonly string[]): str
 }
 
 /** The launchd agent. */
-export function launchdPlist(launch: Launch, args: readonly string[] = ["start"]): string {
+export function launchdPlist(launch: Launch, args: readonly string[] = ["start"], names?: RunnerNames): string {
   return launchdPlistText(
     runnerService(launch, {
+      ...(names ? { names } : {}),
       description: "DougBot runner (connected computer)",
       path: process.env.PATH || "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
       manager: "launchd",
@@ -274,7 +305,7 @@ export function launchdPlist(launch: Launch, args: readonly string[] = ["start"]
 }
 
 /** Label prefix for desktop-managed background LaunchAgents (one per paired home, ADR doug-0100). */
-export const DESKTOP_LAUNCHD_PREFIX = `${LAUNCHD_LABEL}.desktop.`;
+export const DESKTOP_LAUNCHD_PREFIX = desktopLaunchdPrefix();
 
 /** Sanitized LaunchAgent label for a desktop home id. */
 export function desktopLaunchAgentLabel(homeId: string): string {
@@ -297,12 +328,15 @@ export function desktopLaunchAgentPlist(launch: Launch, homeId: string): string 
 }
 
 /** cmd.exe quoting for one argument inside `/TR "…"`. */
-export function windowsTaskCommand(launch: Launch): { install: string; run: string; uninstall: string } {
+export function windowsTaskCommand(
+  launch: Launch,
+  task: string = WINDOWS_TASK,
+): { install: string; run: string; uninstall: string } {
   const tr = `${[launch.runtime, ...(launch.script ? [launch.script] : [])].map((a) => `\\"${a}\\"`).join(" ")} start`;
   return {
-    install: `schtasks /Create /TN ${WINDOWS_TASK} /SC ONLOGON /RL LIMITED /F /TR "${tr}"`,
-    run: `schtasks /Run /TN ${WINDOWS_TASK}`,
-    uninstall: `schtasks /Delete /TN ${WINDOWS_TASK} /F`,
+    install: `schtasks /Create /TN ${task} /SC ONLOGON /RL LIMITED /F /TR "${tr}"`,
+    run: `schtasks /Run /TN ${task}`,
+    uninstall: `schtasks /Delete /TN ${task} /F`,
   };
 }
 
@@ -457,25 +491,212 @@ export function removeUserService(d: Pick<ServiceDefinition, "unit" | "label">, 
  * removed, or null when this runner wasn't started by one.
  */
 export function removeOwnService(
-  o: { manager: string | undefined; home?: string; uid?: number; platform?: NodeJS.Platform },
+  o: { manager: string | undefined; home?: string; uid?: number; platform?: NodeJS.Platform; launch?: Launch },
   run: RunCommand = runSync,
 ): string | null {
   const platform = o.platform ?? process.platform;
   const home = o.home ?? os.homedir();
+  // Its service has DougBot's names, or the earlier ones while it keeps them: never the other app's under those.
+  const own = (file: string, legacy: boolean) => {
+    if (!existsSync(file)) return false;
+    if (!legacy) return true;
+    const text = readText(file);
+    return text !== null && runsThisRunner(text, o.launch ?? currentLaunch());
+  };
   if (o.manager === "launchd" && platform === "darwin") {
-    const file = launchdPlistPath(home);
-    if (!existsSync(file)) return null;
-    rmSync(file, { force: true });
-    return file;
+    for (const [label, legacy] of [
+      [LAUNCHD_LABEL, false],
+      [LEGACY_LAUNCHD_LABEL, true],
+    ] as const) {
+      const file = launchdPlistPath(home, label);
+      if (!own(file, legacy)) continue;
+      rmSync(file, { force: true });
+      return file;
+    }
+    return null;
   }
   if (o.manager !== "systemd" || platform !== "linux") return null;
   const system = (o.uid ?? process.getuid?.() ?? -1) === 0;
-  const file = system ? SYSTEM_UNIT_PATH : systemdUnitPath(home);
-  if (!existsSync(file)) return null;
-  run("systemctl", [...(system ? [] : ["--user"]), "disable", SERVICE_NAME]);
-  rmSync(file, { force: true });
-  run("systemctl", [...(system ? [] : ["--user"]), "daemon-reload"]);
-  return file;
+  for (const [unit, legacy] of [
+    [SERVICE_NAME, false],
+    [LEGACY_SERVICE_NAME, true],
+  ] as const) {
+    const file = system ? `/etc/systemd/system/${unit}.service` : systemdUnitPath(home, unit);
+    if (!own(file, legacy)) continue;
+    run("systemctl", [...(system ? [] : ["--user"]), "disable", unit]);
+    rmSync(file, { force: true });
+    run("systemctl", [...(system ? [] : ["--user"]), "daemon-reload"]);
+    return file;
+  }
+  return null;
+}
+
+const readText = (file: string) => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Whether a service file (a launchd plist or a systemd unit) runs this runner: its home is `launch.home`, and it runs
+ * `launch`'s file, or the file under the other name in the same folder (an update that changed only its name, or the
+ * installer's new file beside the earlier one). Two runners never share a home, so a service whose home differs is
+ * another runner's, the agentes.chat app's among them, and stays as it is (the check `ownsFolder` in
+ * `apps/server/src/native.ts` makes for the server's).
+ */
+export function runsThisRunner(text: string, launch: Launch): boolean {
+  const files = launch.script
+    ? [
+        launch.script,
+        ...[LEGACY_NAMES.bundle, DOUGBOT_NAMES.bundle].map((f) => path.join(path.dirname(launch.script ?? ""), f)),
+      ]
+    : [launch.runtime];
+  if (text.includes("<plist")) {
+    const home = `<key>AGENTES_RUNNER_HOME</key>\n    <string>${xmlEscape(launch.home)}</string>`;
+    return text.includes(home) && files.some((f) => text.includes(`\n    <string>${xmlEscape(f)}</string>\n`));
+  }
+  const lines = text.split("\n");
+  const exec = ` ${(lines.find((line) => line.startsWith("ExecStart=")) ?? "").slice("ExecStart=".length)} `;
+  return (
+    lines.includes(`Environment=${systemdEnv("AGENTES_RUNNER_HOME", launch.home)}`) &&
+    files.some((f) => exec.includes(` ${systemdQuote(f)} `))
+  );
+}
+
+/** What a service install uses once `toDougbotNames` looked: the names, and the runner they run. */
+export interface NamedLaunch {
+  names: RunnerNames;
+  launch: Launch;
+  args?: readonly string[];
+}
+
+/**
+ * Before a user service is installed (Linux and macOS): a runner installed under the earlier names moves to
+ * DougBot's (docs/adr/doug-0211-runner-names.md). When the earlier service runs this runner (`runsThisRunner`) it is
+ * stopped; the home `~/.agentes-runner` is renamed `~/.dougbot-runner` (`moveHome`) once nothing runs from it, with
+ * the agents' checkouts that borrow its cache pointed there; the file and launcher get DougBot's names; and the
+ * earlier service file goes. An earlier service that runs another runner, the agentes.chat app's, is never touched.
+ * With `whenIdle` and the earlier service running, or when the home can't move now, the runner keeps its names this
+ * time (and its service starts again): the next install moves it.
+ */
+export function toDougbotNames(o: {
+  launch: Launch;
+  args?: readonly string[];
+  print: (line: string) => void;
+  run?: RunCommand;
+  sleep?: (ms: number) => void;
+  whenIdle?: boolean;
+  platform?: NodeJS.Platform;
+  osHome?: string;
+  uid?: number;
+  /** The agents' folders, where checkouts borrowing the home's cache are (default: the home's config). */
+  agentFolders?: string[];
+  busy?: (home: string) => string | null;
+}): NamedLaunch {
+  const run = o.run ?? runSync;
+  const sleep = o.sleep ?? sleepSync;
+  const platform = o.platform ?? process.platform;
+  const osHome = o.osHome ?? os.homedir();
+  const mac = platform === "darwin";
+  const uid = o.uid ?? process.getuid?.() ?? os.userInfo().uid;
+  const keep: NamedLaunch = { names: LEGACY_NAMES, launch: o.launch, ...(o.args ? { args: o.args } : {}) };
+  const legacyFile = mac
+    ? launchdPlistPath(osHome, LEGACY_LAUNCHD_LABEL)
+    : systemdUnitPath(osHome, LEGACY_SERVICE_NAME);
+  const text = readText(legacyFile);
+  const own = text !== null && runsThisRunner(text, o.launch);
+  const service = `gui/${uid}/${LEGACY_LAUNCHD_LABEL}`;
+  const running = () =>
+    mac
+      ? run("launchctl", ["print", service]).code === 0
+      : run("systemctl", ["--user", "is-active", "--quiet", LEGACY_SERVICE_NAME]).code === 0;
+  const wasRunning = own && running();
+  const homes = legacyHomes(osHome);
+  const moves = o.launch.home === homes.from && (!o.launch.script || inside(homes.from, o.launch.script));
+  const busy = o.busy ?? homeBusy;
+  const later = (why: string) => {
+    o.print(
+      `This runner keeps its earlier names for now (${why}): installing its service again moves it to DougBot's.`,
+    );
+    return keep;
+  };
+  if (o.whenIdle && wasRunning) return later("it is running, and --when-idle doesn't stop it");
+  if (moves) {
+    // What outlives the service (a background task) is checked before stopping it.
+    const before = busy(homes.from);
+    if (before && !before.startsWith("a runner still runs")) return later(before);
+  }
+  if (wasRunning) {
+    if (mac) run("launchctl", ["bootout", service]);
+    else run("systemctl", ["--user", "stop", LEGACY_SERVICE_NAME]);
+  }
+  const startAgain = () => {
+    if (!wasRunning) return;
+    if (mac) run("launchctl", ["bootstrap", `gui/${uid}`, legacyFile]);
+    else run("systemctl", ["--user", "start", LEGACY_SERVICE_NAME]);
+  };
+  let home = o.launch.home;
+  if (moves) {
+    // The runner lets its lock go as it exits (the server's own computer stops its organizations' runners first,
+    // within `host.ts`'s grace of 10 seconds).
+    let why = busy(homes.from);
+    for (let i = 0; i < 150 && why?.startsWith("a runner still runs"); i++) {
+      sleep(100);
+      why = busy(homes.from);
+    }
+    // Read before the move: which organizations' homes go with it depends on what is in it.
+    const folders = o.agentFolders ?? agentFoldersOf(homes.from);
+    why ??= moveHome(homes.from, homes.to);
+    if (why) {
+      startAgain();
+      return later(why);
+    }
+    home = homes.to;
+    const repointed = repointAlternates(folders, homes.from, homes.to);
+    o.print(
+      `Moved ${homes.from} to ${homes.to}${repointed.length ? ` (${repointed.length} checkouts follow it)` : ""}.`,
+    );
+  }
+  const script = o.launch.script ? swapRoot(o.launch.script, homes.from, home) : undefined;
+  const bundle = renameRunnerFiles(home, o.launch.runtime, script);
+  if (own) {
+    if (mac) {
+      if (!wasRunning) run("launchctl", ["bootout", service]);
+      rmSync(legacyFile, { force: true });
+    } else {
+      run("systemctl", ["--user", "disable", LEGACY_SERVICE_NAME]);
+      rmSync(legacyFile, { force: true });
+      run("systemctl", ["--user", "daemon-reload"]);
+    }
+    o.print(`Removed the service under the earlier names (${legacyFile}).`);
+  }
+  return {
+    names: DOUGBOT_NAMES,
+    launch: { ...o.launch, home, ...(bundle ? { script: bundle } : {}) },
+    ...(o.args ? { args: o.args.map((a) => swapRoot(a, homes.from, home)) } : {}),
+  };
+}
+
+/**
+ * The folders a home's agents work in: each config's workspace and the folders allowed on the computer, the home's
+ * own and its organizations' (`homeConfigs`).
+ */
+function agentFoldersOf(home: string): string[] {
+  return homeConfigs(home).flatMap((file) => {
+    try {
+      const stored = JSON.parse(readFileSync(file, "utf8")) as {
+        workspace?: unknown;
+        access?: { folders?: { path?: unknown }[] };
+      };
+      return [stored.workspace, ...(stored.access?.folders ?? []).map((f) => f?.path)].filter(
+        (f): f is string => typeof f === "string" && path.isAbsolute(f),
+      );
+    } catch {
+      return [];
+    }
+  });
 }
 
 /** Where the user unit or the launchd agent is installed (with systemd's state), or null. */
@@ -512,7 +733,9 @@ export function userUnitLinger(
   o: { platform?: NodeJS.Platform; home?: string; user?: string } = {},
   run: RunCommand = runSync,
 ): boolean | null {
-  if ((o.platform ?? process.platform) !== "linux" || !existsSync(systemdUnitPath(o.home))) return null;
+  if ((o.platform ?? process.platform) !== "linux") return null;
+  // DougBot's unit, or the one under the earlier names a runner keeps until its service is installed again.
+  if (![SERVICE_NAME, LEGACY_SERVICE_NAME].some((unit) => existsSync(systemdUnitPath(o.home, unit)))) return null;
   return lingerOn(o.user ?? os.userInfo().username, run);
 }
 
@@ -525,22 +748,32 @@ export const SYSTEM_NO_BOX = "Box: not used in system mode (each agent runs as a
 /** Installs and starts the service. Returns the process exit code. */
 export function installService(io: ServiceIo): number {
   const run = io.run ?? runSync;
-  const launch = io.launch ?? currentLaunch();
+  const current = io.launch ?? currentLaunch();
   const { print } = io;
+  const named = () =>
+    toDougbotNames({
+      launch: current,
+      print,
+      run,
+      ...(io.args ? { args: io.args } : {}),
+      ...(io.sleep ? { sleep: io.sleep } : {}),
+      ...(io.whenIdle ? { whenIdle: true } : {}),
+    });
   if (process.platform === "linux") {
     if (!systemdUserAvailable(run)) {
       print("systemd (user session) isn't available here. Start the runner yourself, for example in tmux:");
-      print(`  ${plainCommand(launch)} start`);
+      print(`  ${plainCommand(current)} start`);
       return 1;
     }
-    const how = startUserUnit(SERVICE_NAME, systemdUnit(launch, io.args), {
+    const { names, launch, args } = named();
+    const how = startUserUnit(names.command, systemdUnit(launch, args, names), {
       print,
       run,
       ...(io.whenIdle ? { whenIdle: true } : {}),
     });
     if (!how) return 1;
-    print(startedLine(systemdUnitPath(), how));
-    print(`Logs: journalctl --user -u ${SERVICE_NAME} -f`);
+    print(startedLine(systemdUnitPath(os.homedir(), names.command), how));
+    print(`Logs: journalctl --user -u ${names.command} -f`);
     // Whether the runner will run in its box (docs/adr/doug-0108-contained-runner-everywhere.md): the start decides.
     const box = boxLine(launch.home);
     if (box) print(box);
@@ -550,27 +783,36 @@ export function installService(io: ServiceIo): number {
     return 0;
   }
   if (process.platform === "darwin") {
+    const { names, launch, args } = named();
     mkdirSync(launch.home, { recursive: true, mode: 0o700 });
     const agent = runnerService(launch, {
       description: "DougBot runner (connected computer)",
       path: process.env.PATH || "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
       manager: "launchd",
-      ...(io.args ? { args: io.args } : {}),
+      names,
+      ...(args ? { args } : {}),
     });
     if (!startLaunchAgent(agent, { print, run, ...(io.sleep ? { sleep: io.sleep } : {}) })) return 1;
-    print(`Installed ${launchdPlistPath()} and started it.`);
+    print(`Installed ${launchdPlistPath(os.homedir(), names.launchdLabel)} and started it.`);
     print(`Logs: ${path.join(launch.home, "runner.log")}`);
     return 0;
   }
   if (process.platform === "win32") {
-    const cmd = windowsTaskCommand(launch);
+    const cmd = windowsTaskCommand(current);
     print("On Windows, register the runner with Task Scheduler (run in a Command Prompt):");
     print(`  ${cmd.install}`);
     print(`  ${cmd.run}`);
     print(`To remove it: ${cmd.uninstall}`);
+    // The task under the earlier name, when it runs this runner (never the agentes.chat app's).
+    const before = run("schtasks", ["/Query", "/TN", LEGACY_WINDOWS_TASK, "/XML"]);
+    if (before.code === 0 && current.script && before.output.includes(current.script)) {
+      print(
+        `Then remove the task under the earlier name: ${windowsTaskCommand(current, LEGACY_WINDOWS_TASK).uninstall}`,
+      );
+    }
     return 0;
   }
-  print(`No service support on ${process.platform}. Run: ${plainCommand(launch)} start`);
+  print(`No service support on ${process.platform}. Run: ${plainCommand(current)} start`);
   return 1;
 }
 
@@ -586,6 +828,8 @@ export interface SystemServiceIo extends ServiceIo {
   booted?: boolean;
   /** The computer's RAM, which the agents' swap caps come from (default: `os.totalmem()`). */
   memoryBytes?: number;
+  /** The command on the PATH under DougBot's names and under the earlier ones (default `/usr/local/bin/…`). */
+  launchers?: { dougbot: string; legacy: string };
 }
 
 /**
@@ -596,7 +840,7 @@ export interface SystemServiceIo extends ServiceIo {
  */
 export function installSystemService(io: SystemServiceIo): number {
   const run = io.run ?? runSync;
-  const launch = io.launch ?? currentLaunch();
+  const current = io.launch ?? currentLaunch();
   const { print } = io;
   if ((io.platform ?? process.platform) !== "linux") {
     print("System mode is for Linux.");
@@ -606,6 +850,10 @@ export function installSystemService(io: SystemServiceIo): number {
     print("System mode installs the runner for the whole computer: run it as root.");
     return 1;
   }
+  const file = io.unitPath ?? SYSTEM_UNIT_PATH;
+  const booted = io.booted ?? systemdBooted();
+  const { names, launch } = systemToDougbotNames(io, current, file, booted, run);
+  const unit = names.command;
   const stored = io.args
     ? null
     : updateConfig(
@@ -616,14 +864,14 @@ export function installSystemService(io: SystemServiceIo): number {
         }),
         launch.home,
       );
-  const file = io.unitPath ?? SYSTEM_UNIT_PATH;
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, systemdSystemUnit(launch, io.args));
+  const unitFile = names === LEGACY_NAMES ? path.join(path.dirname(file), `${unit}.service`) : file;
+  mkdirSync(path.dirname(unitFile), { recursive: true });
+  writeFileSync(unitFile, systemdSystemUnit(launch, io.args, names));
   const { each, all } = agentLimits(io.memoryBytes ?? os.totalmem(), io.args !== undefined);
   const limits: [file: string, text: string][] = [
     [agentSliceLimitsPath(file), each],
     [allAgentsLimitsPath(file), all],
-    [agentTmpCleanupPath(file), AGENT_TMP_CLEANUP],
+    [agentTmpCleanupPath(unitFile), AGENT_TMP_CLEANUP],
   ];
   for (const [dropIn, text] of limits) {
     mkdirSync(path.dirname(dropIn), { recursive: true });
@@ -633,10 +881,10 @@ export function installSystemService(io: SystemServiceIo): number {
     chmodSync(path.dirname(dropIn), 0o755);
   }
   // Regular files only, as PID 1 checks: a masked one is a link to /dev/null, which chmod would follow.
-  for (const f of [file, ...limits.map(([dropIn]) => dropIn)]) if (statSync(f).isFile()) chmodSync(f, 0o644);
+  for (const f of [unitFile, ...limits.map(([dropIn]) => dropIn)]) if (statSync(f).isFile()) chmodSync(f, 0o644);
   const start = io.start !== false;
-  if (!(io.booted ?? systemdBooted())) {
-    print(`Installed ${file}, but systemd isn't running here.`);
+  if (!booted) {
+    print(`Installed ${unitFile}, but systemd isn't running here.`);
     if (start) print(`Start the runner yourself: ${plainCommand(launch)} start`);
     return start ? 1 : 0;
   }
@@ -651,10 +899,8 @@ export function installSystemService(io: SystemServiceIo): number {
   // starts and sets its bind policy (`prepareAgents`). Nothing of the agents' restarts (`KillMode=process` keeps it
   // through the runner's restart too).
   const steps = [["daemon-reload"]];
-  const asks =
-    start && paired && io.whenIdle === true && run("systemctl", ["is-active", "--quiet", SERVICE_NAME]).code === 0;
-  if (start && paired)
-    steps.push(["enable", SERVICE_NAME], asks ? askRestart(SERVICE_NAME, false) : ["restart", SERVICE_NAME]);
+  const asks = start && paired && io.whenIdle === true && run("systemctl", ["is-active", "--quiet", unit]).code === 0;
+  if (start && paired) steps.push(["enable", unit], asks ? askRestart(unit, false) : ["restart", unit]);
   for (const args of steps) {
     const r = run("systemctl", args);
     if (r.code !== 0) {
@@ -662,13 +908,13 @@ export function installSystemService(io: SystemServiceIo): number {
       return 1;
     }
   }
-  if (!start) print(`Installed ${file} (not started).`);
+  if (!start) print(`Installed ${unitFile} (not started).`);
   else if (!paired) {
-    print(`Installed ${file}. Connect this computer first (${RUNNER_COMMAND} pair --server <url>), then start it:`);
-    print(`  systemctl enable --now ${SERVICE_NAME}`);
+    print(`Installed ${unitFile}. Connect this computer first (${names.command} pair --server <url>), then start it:`);
+    print(`  systemctl enable --now ${unit}`);
   } else {
-    print(startedLine(file, asks ? "asked" : "started"));
-    print(`Logs: journalctl -u ${SERVICE_NAME} -f`);
+    print(startedLine(unitFile, asks ? "asked" : "started"));
+    print(`Logs: journalctl -u ${unit} -f`);
     print(SYSTEM_NO_BOX);
   }
   return 0;
@@ -677,18 +923,22 @@ export function installSystemService(io: SystemServiceIo): number {
 export function uninstallService(io: ServiceIo & { system?: boolean }): number {
   const run = io.run ?? runSync;
   const { print } = io;
+  const launch = io.launch ?? currentLaunch();
   if (io.system) {
-    run("systemctl", ["disable", "--now", SERVICE_NAME]);
-    if (existsSync(SYSTEM_UNIT_PATH)) rmSync(SYSTEM_UNIT_PATH);
+    // This runner's unit: DougBot's, or the earlier one while it keeps that name (never another runner's).
+    const unitPath = ownSystemUnit(launch) ?? SYSTEM_UNIT_PATH;
+    const unit = path.basename(unitPath, ".service");
+    run("systemctl", ["disable", "--now", unit]);
+    if (existsSync(unitPath)) rmSync(unitPath);
     rmSync(agentSliceLimitsPath(), { force: true });
     rmSync(allAgentsLimitsPath(), { force: true });
-    rmSync(agentTmpCleanupPath(), { force: true });
+    rmSync(agentTmpCleanupPath(unitPath), { force: true });
     run("systemctl", ["daemon-reload"]);
-    print(`Removed ${SYSTEM_UNIT_PATH}.`);
+    print(`Removed ${unitPath}.`);
     return 0;
   }
   if (process.platform === "linux" || process.platform === "darwin") {
-    print(`Removed ${removeUserService({ unit: SERVICE_NAME, label: LAUNCHD_LABEL }, run)}.`);
+    print(`Removed ${removeUserService(ownUserService(launch), run)}.`);
     return 0;
   }
   if (process.platform === "win32") {
@@ -700,17 +950,93 @@ export function uninstallService(io: ServiceIo & { system?: boolean }): number {
 }
 
 /** Where the service is installed, or null. */
-export function serviceStatus(run: RunCommand = runSync, system = false): string | null {
+export function serviceStatus(run: RunCommand = runSync, system = false, launch?: Launch): string | null {
   if (system) {
-    if (!existsSync(SYSTEM_UNIT_PATH)) return null;
-    const active = run("systemctl", ["is-active", SERVICE_NAME]).output || "unknown";
-    return `systemd unit ${SYSTEM_UNIT_PATH} (${active})`;
+    const unitPath = ownSystemUnit(launch ?? currentLaunch());
+    if (!unitPath) return null;
+    const active = run("systemctl", ["is-active", path.basename(unitPath, ".service")]).output || "unknown";
+    return `systemd unit ${unitPath} (${active})`;
   }
   if (process.platform === "linux" || process.platform === "darwin") {
-    return userServiceStatus({ unit: SERVICE_NAME, label: LAUNCHD_LABEL }, run);
+    return userServiceStatus(ownUserService(launch ?? currentLaunch()), run);
   }
   if (process.platform === "win32") {
-    return run("schtasks", ["/Query", "/TN", WINDOWS_TASK]).code === 0 ? `scheduled task ${WINDOWS_TASK}` : null;
+    if (run("schtasks", ["/Query", "/TN", WINDOWS_TASK]).code === 0) return `scheduled task ${WINDOWS_TASK}`;
+    // The task under the earlier name only when it runs this runner, never the agentes.chat app's.
+    const script = (launch ?? currentLaunch()).script;
+    const before = run("schtasks", ["/Query", "/TN", LEGACY_WINDOWS_TASK, "/XML"]);
+    if (script && before.code === 0 && before.output.includes(script)) return `scheduled task ${LEGACY_WINDOWS_TASK}`;
+    return null;
   }
   return null;
+}
+
+/** This runner's root unit: DougBot's, or the earlier one when it runs this runner; null with neither. */
+export function ownSystemUnit(launch: Launch, unitPath = SYSTEM_UNIT_PATH): string | null {
+  if (existsSync(unitPath)) return unitPath;
+  const legacy = path.join(path.dirname(unitPath), `${LEGACY_SERVICE_NAME}.service`);
+  const text = readText(legacy);
+  return text !== null && runsThisRunner(text, launch) ? legacy : null;
+}
+
+/** This runner's user service: the earlier one only while DougBot's isn't there and the earlier one runs it. */
+export function ownUserService(launch: Launch, osHome: string = os.homedir()): { unit: string; label: string } {
+  const legacy =
+    process.platform === "darwin"
+      ? launchdPlistPath(osHome, LEGACY_LAUNCHD_LABEL)
+      : systemdUnitPath(osHome, LEGACY_SERVICE_NAME);
+  const mine = process.platform === "darwin" ? launchdPlistPath(osHome) : systemdUnitPath(osHome);
+  const text = existsSync(mine) ? null : readText(legacy);
+  return serviceNames(text !== null && runsThisRunner(text, launch) ? LEGACY_NAMES : DOUGBOT_NAMES);
+}
+
+/**
+ * System mode's move to DougBot's names (docs/adr/doug-0211-runner-names.md): when the earlier unit runs this runner,
+ * it is stopped and removed with its tmpfiles line, the runner's file becomes `dougbot-runner.mjs` beside it, and the
+ * command on the PATH `dougbot-runner`. The runner's folders (`/opt/agentes-runner`, `/var/lib/agentes-runner`) stay
+ * where they are on a computer installed before: the agents' users, their launchers and their slices reach them by
+ * those paths. With the earlier unit running and nothing to restart it now (`--no-start`, `--when-idle`), it keeps
+ * its names this time.
+ */
+function systemToDougbotNames(
+  io: SystemServiceIo,
+  launch: Launch,
+  unitPath: string,
+  booted: boolean,
+  run: RunCommand,
+): { names: RunnerNames; launch: Launch } {
+  const legacyUnit = path.join(path.dirname(unitPath), `${LEGACY_SERVICE_NAME}.service`);
+  const text = readText(legacyUnit);
+  if (text === null || !runsThisRunner(text, launch)) return { names: DOUGBOT_NAMES, launch };
+  const active = booted && run("systemctl", ["is-active", "--quiet", LEGACY_SERVICE_NAME]).code === 0;
+  if (active && (io.start === false || io.whenIdle === true)) {
+    io.print(
+      "This runner keeps its earlier names for now: installing its service again, started, moves it to DougBot's.",
+    );
+    return { names: LEGACY_NAMES, launch };
+  }
+  if (booted) run("systemctl", ["disable", ...(active ? ["--now"] : []), LEGACY_SERVICE_NAME]);
+  rmSync(legacyUnit, { force: true });
+  rmSync(agentTmpCleanupPath(legacyUnit), { force: true });
+  let script = launch.script;
+  if (script && path.basename(script) === LEGACY_NAMES.bundle && existsSync(script)) {
+    const next = path.join(path.dirname(script), DOUGBOT_NAMES.bundle);
+    if (existsSync(next)) rmSync(script, { force: true });
+    else renameSync(script, next);
+    script = next;
+  } else if (script && path.basename(script) === DOUGBOT_NAMES.bundle) {
+    rmSync(path.join(path.dirname(script), LEGACY_NAMES.bundle), { force: true });
+  }
+  // The installer's launcher under the earlier name, when it runs this runner: DougBot's takes its place (the
+  // installer made that a link to it), a file of its own.
+  const launchers = io.launchers ?? { dougbot: DOUGBOT_NAMES.systemLauncher, legacy: LEGACY_NAMES.systemLauncher };
+  const before = readText(launchers.legacy);
+  if (script && before?.startsWith("#!") && before.includes(path.dirname(script))) {
+    rmSync(launchers.dougbot, { force: true });
+    writeFileSync(`${launchers.dougbot}.new`, launcherText(launch.home, launch.runtime, script), { mode: 0o755 });
+    renameSync(`${launchers.dougbot}.new`, launchers.dougbot);
+    rmSync(launchers.legacy, { force: true });
+  }
+  io.print(`Removed the service under the earlier names (${legacyUnit}).`);
+  return { names: DOUGBOT_NAMES, launch: { ...launch, ...(script ? { script } : {}) } };
 }

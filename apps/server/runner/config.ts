@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SYSTEM_RUNNER_HOME } from "@dougbot/adapters/command-policy";
+import { LEGACY_SYSTEM_RUNNER_HOME, SYSTEM_RUNNER_HOME } from "@dougbot/adapters/command-policy";
 import { dougbotEnv } from "@dougbot/adapters/env-names";
 import { parseAccess, type RunnerAccess, type RunnerPause } from "@dougbot/adapters/machine-protocol";
 import { RUNNER_DIR } from "./names";
@@ -101,7 +101,7 @@ export interface RunnerConfig {
   previousToken?: string;
 }
 
-export { SYSTEM_RUNNER_HOME } from "@dougbot/adapters/command-policy";
+export { LEGACY_SYSTEM_RUNNER_HOME, SYSTEM_RUNNER_HOME } from "@dougbot/adapters/command-policy";
 export const DEFAULT_AGENT_UID_RANGE: [number, number] = [20000, 29999];
 
 /** A uid an agent user may have (1000–59999): never a system account's, and below the ranges systemd hands out itself. */
@@ -300,8 +300,12 @@ export function normalizeStored(raw: Record<string, unknown>): StoredConfig {
  * computer has a home of its own, while its operator writes the computer's. A config that can't be read keeps /tmp in
  * memory rather than fail the launch.
  */
-export function agentTmpOnDisk(home = runnerHome(), system = SYSTEM_RUNNER_HOME): boolean {
-  return [home, system].some((h) => {
+export function agentTmpOnDisk(
+  home = runnerHome(),
+  // A computer in system mode since before DougBot's names keeps its home there (docs/adr/doug-0211-runner-names.md).
+  system: string | string[] = [SYSTEM_RUNNER_HOME, LEGACY_SYSTEM_RUNNER_HOME],
+): boolean {
+  return [home, ...[system].flat()].some((h) => {
     try {
       return readStoredConfig(h)?.agentTmpOnDisk === true;
     } catch {

@@ -6,9 +6,9 @@
  * The real installer text runs as `irm | iex` runs it, against a server of this script's own that serves a stand-in
  * runner (it only records how it was started), with this computer's Bun in the runtime folder so nothing is
  * downloaded. Then, for a home like `C:\Users\Public\José Müller\runner-home`:
- * - the launcher `bin\agentes-runner.cmd` is plain ASCII and finds its own folder (`%~dp0`), and both it and
- *   `dougbot-runner.cmd` start the runner from there;
- * - the start script `bin\agentes-runner-start.ps1` is UTF-8 with a byte order mark, and the runner it starts (by the
+ * - the launcher `bin\dougbot-runner.cmd` (the runner's own name, docs/adr/doug-0211-runner-names.md) is plain ASCII,
+ *   finds its own folder (`%~dp0`) and starts the runner from there;
+ * - the start script `bin\dougbot-runner-start.ps1` is UTF-8 with a byte order mark, and the runner it starts (by the
  *   scheduled task, or by the Startup folder's `.cmd` where tasks are refused) reads the home back letter for letter.
  */
 import * as cp from "node:child_process";
@@ -31,7 +31,7 @@ mkdirSync(path.join(home, "runtime"), { recursive: true });
 
 // The stand-in runner: `pair` succeeds; `start` and `status` write down the home they were started with.
 writeFileSync(
-  path.join(work, "runner", "agentes-runner.mjs"),
+  path.join(work, "runner", "dougbot-runner.mjs"),
   `import { writeFileSync } from "node:fs";
 import path from "node:path";
 const home = process.env.DOUGBOT_RUNNER_HOME ?? "";
@@ -73,20 +73,20 @@ console.log(run.stdout, run.stderr);
 check(/Done in/.test(run.stdout), "the installer reaches its last line");
 
 const bin = path.join(home, "bin");
-const launcher = readFileSync(path.join(bin, "agentes-runner.cmd"));
+const launcher = readFileSync(path.join(bin, "dougbot-runner.cmd"));
 check(
   launcher.every((b) => b < 128),
   "the launcher is plain ASCII",
 );
 check(launcher.toString("ascii").includes("%~dp0"), "the launcher finds its own folder");
-check(existsSync(path.join(bin, "dougbot-runner.cmd")), "the dougbot-runner launcher is beside it");
+check(!existsSync(path.join(bin, "agentes-runner.cmd")), "a new install writes no launcher under the old name");
 
-const start = readFileSync(path.join(bin, "agentes-runner-start.ps1"));
+const start = readFileSync(path.join(bin, "dougbot-runner-start.ps1"));
 check([...start.subarray(0, 3)].join() === "239,187,191", "the start script has a UTF-8 byte order mark");
 check(start.subarray(3).toString("utf8").includes(NAME), "the start script keeps the user's letters");
 
-// Each launcher starts the runner from its own folder, whatever the path.
-for (const name of ["agentes-runner.cmd", "dougbot-runner.cmd"]) {
+// The launcher starts the runner from its own folder, whatever the path.
+for (const name of ["dougbot-runner.cmd"]) {
   rmSync(path.join(home, "status.txt"), { force: true });
   cp.spawnSync("cmd.exe", ["/d", "/c", path.join(bin, name), "status"], { encoding: "utf8", timeout: 60_000 });
   const said = existsSync(path.join(home, "status.txt")) ? readFileSync(path.join(home, "status.txt"), "utf8") : "";
@@ -104,7 +104,7 @@ const startup = cp
     encoding: "utf8",
   })
   .stdout.trim();
-const startupCmd = path.join(startup, "agentes-runner.cmd");
+const startupCmd = path.join(startup, "dougbot-runner.cmd");
 if (existsSync(startupCmd)) {
   const bytes = readFileSync(startupCmd);
   check(
@@ -117,7 +117,7 @@ if (existsSync(startupCmd)) {
 cp.spawnSync(shell, [
   "-NoProfile",
   "-Command",
-  "Unregister-ScheduledTask -TaskName 'agentes-runner' -Confirm:$false -ErrorAction SilentlyContinue",
+  "Unregister-ScheduledTask -TaskName 'dougbot-runner' -Confirm:$false -ErrorAction SilentlyContinue",
 ]);
 server.stop(true);
 if (failures.length) {

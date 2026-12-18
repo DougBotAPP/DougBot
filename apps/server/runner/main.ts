@@ -30,7 +30,7 @@ import {
   TOOL_NAMES,
 } from "./access";
 import { type AgentUser, AgentUsers, agentGid, denySchedulers, systemLauncher } from "./agent-users";
-import { autoUpdateRefusal, updateScript } from "./auto-update";
+import { autoUpdateRefusal, looksLikeRunner, updateScript } from "./auto-update";
 import {
   allowFolder,
   boxApplies,
@@ -1009,7 +1009,7 @@ async function update(): Promise<number> {
   const res = await fetch(url);
   if (!res.ok) return refuse(`Download failed: ${res.status} ${url}`);
   const text = await res.text();
-  if (!text.startsWith("#!") || !text.includes("agentes-runner")) {
+  if (!looksLikeRunner(text)) {
     return refuse(`${url} doesn't look like the runner. Nothing changed.`);
   }
   writeFileSync(`${script}.new`, text, { mode: 0o755 });

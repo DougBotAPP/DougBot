@@ -12,19 +12,35 @@ import {
   HOST_LAUNCHD_LABEL,
   HOST_SERVICE,
   hostLogFile,
+  hostRunnerNames,
   hostState,
   hostTokenConflict,
   installedCommands,
+  LEGACY_HOST_LAUNCHD_LABEL,
+  LEGACY_SYSTEM_RUNNER_HOME,
   parseOptions,
+  RUNNER_NAMES,
   SYSTEM_RUNNER_HOME,
   TELEMETRY_TEXT,
 } from "../../../packages/setup/src/lib";
 import { TERM_SH } from "../../../packages/setup/src/term-sh";
-import { SYSTEM_RUNNER_HOME as RUNNER_SYSTEM_HOME } from "../runner/config";
+import {
+  LEGACY_SYSTEM_RUNNER_HOME as RUNNER_LEGACY_SYSTEM_HOME,
+  SYSTEM_RUNNER_HOME as RUNNER_SYSTEM_HOME,
+} from "../runner/config";
 import { HostComputer } from "../runner/host";
-import { installScript, SYSTEM_LAUNCHER, SYSTEM_RUNNER_DIR } from "../runner/install-script";
+import {
+  installScript,
+  LEGACY_SYSTEM_LAUNCHER,
+  LEGACY_SYSTEM_RUNNER_DIR,
+  SYSTEM_LAUNCHER,
+  SYSTEM_RUNNER_DIR,
+} from "../runner/install-script";
 import {
   LAUNCHD_LABEL,
+  LEGACY_LAUNCHD_LABEL,
+  LEGACY_SERVICE_NAME,
+  LEGACY_SYSTEM_UNIT_PATH,
   launchdPlist,
   launchdPlistPath,
   SERVICE_NAME,
@@ -274,24 +290,64 @@ describe("the setup reads the agents' computer the way the runner writes it", ()
 
   test("where its service and its runner are, and the home a connected computer's token is in", () => {
     expect(HOST_LAUNCHD_LABEL).toBe(LAUNCHD_LABEL);
+    expect(LEGACY_HOST_LAUNCHD_LABEL).toBe(LEGACY_LAUNCHD_LABEL);
     expect(SYSTEM_RUNNER_HOME).toBe(RUNNER_SYSTEM_HOME);
-    expect(computerFiles(true, "/Users/ana", "/Users/ana/.agentes-runner")).toEqual({
+    expect(LEGACY_SYSTEM_RUNNER_HOME).toBe(RUNNER_LEGACY_SYSTEM_HOME);
+    const none = () => false;
+    expect(computerFiles(true, "/Users/ana", false, RUNNER_NAMES.dougbot, none)).toEqual({
       unit: SERVICE_NAME,
       service: launchdPlistPath("/Users/ana"),
-      bundle: "/Users/ana/.agentes-runner/agentes-runner.mjs",
-      command: "/Users/ana/.agentes-runner/bin/agentes-runner",
-      log: hostLogFile("/Users/ana/.agentes-runner"),
+      bundle: "/Users/ana/.dougbot-runner/dougbot-runner.mjs",
+      command: "/Users/ana/.dougbot-runner/bin/dougbot-runner",
+      log: hostLogFile("/Users/ana/.dougbot-runner"),
     });
-    expect(computerFiles(false, "/root", "/root/.agentes-runner")).toEqual({
+    expect(computerFiles(false, "/root", false, RUNNER_NAMES.dougbot, none)).toEqual({
       unit: SERVICE_NAME,
       service: SYSTEM_UNIT_PATH,
-      bundle: `${SYSTEM_RUNNER_DIR}/agentes-runner.mjs`,
+      bundle: `${SYSTEM_RUNNER_DIR}/dougbot-runner.mjs`,
       command: SYSTEM_LAUNCHER,
       log: null,
     });
+    // Set up before DougBot's names (docs/adr/doug-0211-runner-names.md): the earlier ones until its service is
+    // installed again, and its folder after.
+    expect(computerFiles(true, "/Users/ana", false, RUNNER_NAMES.legacy, none)).toMatchObject({
+      unit: LEGACY_SERVICE_NAME,
+      service: launchdPlistPath("/Users/ana", LEGACY_LAUNCHD_LABEL),
+      bundle: "/Users/ana/.agentes-runner/agentes-runner.mjs",
+    });
+    const legacyDir = (p: string) => p === LEGACY_SYSTEM_RUNNER_DIR;
+    expect(computerFiles(false, "/root", false, RUNNER_NAMES.legacy, legacyDir)).toEqual({
+      unit: LEGACY_SERVICE_NAME,
+      service: LEGACY_SYSTEM_UNIT_PATH,
+      bundle: `${LEGACY_SYSTEM_RUNNER_DIR}/agentes-runner.mjs`,
+      command: LEGACY_SYSTEM_LAUNCHER,
+      log: null,
+    });
+    expect(computerFiles(false, "/root", false, RUNNER_NAMES.dougbot, legacyDir).bundle).toBe(
+      `${LEGACY_SYSTEM_RUNNER_DIR}/dougbot-runner.mjs`,
+    );
+    // Which names: the earlier ones only for a service of this server's computer (its token file) under them.
+    const token = "/opt/dougbot/host-computer-token";
+    const files = (map: Record<string, string>) => (p: string) => map[p] ?? null;
+    const plist = (label: string) => launchdPlistPath("/Users/ana", label);
+    expect(hostRunnerNames(true, "/Users/ana", token, files({}))).toBe(RUNNER_NAMES.dougbot);
+    expect(
+      hostRunnerNames(true, "/Users/ana", token, files({ [plist(LEGACY_LAUNCHD_LABEL)]: `--token-file ${token}` })),
+    ).toBe(RUNNER_NAMES.legacy);
+    expect(hostRunnerNames(true, "/Users/ana", token, files({ [plist(LEGACY_LAUNCHD_LABEL)]: "start" }))).toBe(
+      RUNNER_NAMES.dougbot,
+    );
+    expect(
+      hostRunnerNames(
+        false,
+        "/root",
+        token,
+        files({ [LEGACY_SYSTEM_UNIT_PATH]: `--token-file ${token}`, [SYSTEM_UNIT_PATH]: "" }),
+      ),
+    ).toBe(RUNNER_NAMES.dougbot);
     // The installer's own runner paths, and its check for a connected computer.
     const script = installScript("https://agentes.test");
-    expect(script).toContain('BUNDLE="$SYSTEM_DIR/agentes-runner.mjs"');
+    expect(script).toContain('BUNDLE="$SYSTEM_DIR/dougbot-runner.mjs"');
     expect(script).toContain('BUNDLE="$RUNNER_HOME/$NAMES-runner.mjs"');
     expect(script).toContain('LAUNCHER="$RUNNER_HOME/bin/$NAMES-runner"');
     expect(script).toContain(`grep -q '"token"' "$RUNNER_HOME/config.json"`);

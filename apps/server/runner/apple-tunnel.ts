@@ -19,7 +19,7 @@ import { loopbackForward } from "./usbmux";
 
 export const KEEP_SECONDS = 300;
 /** Observed on the phone by the keeper; nothing posts it. */
-export const KEEP_NOTIFICATION = "chat.agentes.runner.tunnel";
+export const KEEP_NOTIFICATION = "app.dougbot.runner.tunnel";
 /** A keeper ending sooner than this after it started lost the tunnel (the phone left the network or slept). */
 const KEPT_MS = 30_000;
 const RETRY_MS = 5_000;

@@ -218,7 +218,7 @@ do container principal) tem de ter a forma de uma imagem: `tag`, `repositório:t
 O `SIGUSR2` só pára o **servidor**: os agentes que rodam no servidor terminam o turno e retomam depois da troca; as
 mensagens das pessoas continuam entrando. Este script **não atualiza o runner** dos computadores conectados (as máquinas
 onde os agentes rodam Claude Code ou Codex): ele roda lá, fora das stacks. Quando a imagem nova traz um runner diferente,
-cada computador atualiza no seu tempo com `install.sh --when-idle` (ou `agentes-runner service install --when-idle`), que
+cada computador atualiza no seu tempo com `install.sh --when-idle` (ou `dougbot-runner service install --when-idle`; `agentes-runner` num computador instalado antes do nome DougBot, que só passa aos nomes do DougBot quando o serviço é instalado de novo sem `--when-idle`), que
 manda `SIGUSR2` ao runner: ele recusa turnos novos (`restarting`), deixa os que rodam terminarem e reinicia sozinho
 (saída 75). O servidor novo espera o runner voltar sem barulho no chat. Um runner mais antigo que o ADR trata o `SIGUSR2`
 como fim do processo; por isso a atualização do runner de cada cliente é uma etapa à parte, depois desta.

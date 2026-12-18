@@ -21,6 +21,7 @@ import {
   INLINE_CODE_DENY_RULES,
   inlineCode,
   isProxyUrl,
+  LEGACY_SYSTEM_RUNNER_HOME,
   localVerdict,
   loneMerge,
   MISSION_DENY_RULES,
@@ -144,6 +145,7 @@ describe("read-only calls (allowed at once, no card)", () => {
     expect(bash("agentes-runner computer")).toBe(true);
     expect(bash("agentes-runner computer | head -3")).toBe(true);
     expect(bash("/usr/local/bin/agentes-runner computer")).toBe(true);
+    expect(bash("/usr/local/bin/dougbot-runner computer")).toBe(true);
     expect(bash("dougbot-runner computer")).toBe(true);
     expect(bash("dougbot-runner update")).toBe(false);
     for (const command of ["agentes-runner update", "agentes-runner computer --x", "agentes-runner service install"]) {
@@ -595,6 +597,16 @@ describe("secrets are refused to every read tool", () => {
     expect(secretRead("Read", { file_path: "/var/lib/agentes-runner-old/README" }, system)).toBe(false);
     expect(secretRead("Read", { file_path: "/var/lib/agentes-runner-agents/README" }, system)).toBe(true);
     expect(secretRead("Read", { file_path: "/var/lib/agentes-runner-grok/0193eeee/auth.json" }, system)).toBe(true);
+    // System mode's home under DougBot's names, and under the earlier ones a computer installed before keeps
+    // (docs/adr/doug-0211-runner-names.md), whether or not the scope names it.
+    expect(SYSTEM_RUNNER_HOME).toBe("/var/lib/dougbot-runner");
+    expect(LEGACY_SYSTEM_RUNNER_HOME).toBe("/var/lib/agentes-runner");
+    for (const home of [SYSTEM_RUNNER_HOME, LEGACY_SYSTEM_RUNNER_HOME]) {
+      expect(secretRead("Read", { file_path: `${home}/config.json` }, scope)).toBe(true);
+      expect(secretRead("Bash", { command: `cat ${home}/accounts/codex/x/auth.json` }, scope)).toBe(true);
+      expect(SECRET_BASH_DENY_RULES.some((r) => ruleMatches(r, "Bash", { command: `ls ${home}/accounts` }))).toBe(true);
+    }
+    expect(secretRead("Read", { file_path: "/var/lib/dougbot-runner-old/README" }, scope)).toBe(false);
     expect(secretRead("Read", { file_path: "src/auth.json" }, system)).toBe(false);
     expect(secretRead("Read", { file_path: "config/provider.json" }, system)).toBe(false);
     expect(secretRead("Read", { file_path: "config/token.json" }, system)).toBe(false);

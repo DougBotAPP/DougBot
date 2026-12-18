@@ -567,7 +567,7 @@ A failure names the check, what happened and the fix:
 | `app.config` | The app refused a value in `.env` | The values `error` names. |
 | `app.health`, `tailscale.timeout` | Something didn't answer in time (`--timeout`, 300 s by default) | `docker compose logs dougbot`, or `tailscale`. |
 | `computer` | `--computer yes` on a machine that can't be the agents' computer, said before Docker or any question: sign-up is open, a provisioner gives workspaces their computers, no root or no systemd on Linux, or it's already connected as a computer. Or one of the first two was turned on after a yes, and DougBot won't start with the token | What `fix` says, or `--computer no`. |
-| `computer.install`, `computer.off`, `computer.token` | The agents' computer didn't install or wasn't accepted (DougBot itself is up, and the result still has `url` and `appLink`) | What `fix` says, then the same command again. Its log shows its state: `journalctl -u agentes-runner` in system mode (`journalctl --user -u dougbot-runner` as the agents' user in simple mode), `~/.agentes-runner/runner.log` on a Mac. On any computer you connected, `dougbot-runner doctor` lists what it gives agents (connections, agent apps, toolchains, phones) and what needs you, and waits there until each is fixed. |
+| `computer.install`, `computer.off`, `computer.token` | The agents' computer didn't install or wasn't accepted (DougBot itself is up, and the result still has `url` and `appLink`) | What `fix` says, then the same command again. Its log shows its state: `journalctl -u dougbot-runner` in system mode (`journalctl --user -u dougbot-runner` as the agents' user in simple mode), `~/.dougbot-runner/runner.log` on a Mac (`agentes-runner` and `~/.agentes-runner` on a computer set up before the DougBot name, until its service is installed again). On any computer you connected, `dougbot-runner doctor` lists what it gives agents (connections, agent apps, toolchains, phones) and what needs you, and waits there until each is fixed. |
 
 </details>
 
@@ -1651,7 +1651,7 @@ that repository straight from github.com (a one-hour, read-only token for that r
 and still push through your server, so the computer must reach github.com too; without the App,
 clones go through your server. A computer runs at most two clones at once, and a clone goes on when
 your server restarts. Clones fetched from github.com share a cache (checkouts borrow its
-objects): `~/.agentes-runner/git-cache` on a single-user computer, `/var/cache/agentes-git`
+objects): `~/.dougbot-runner/git-cache` on a single-user computer, `/var/cache/agentes-git`
 on a computer that runs each agent as its own user (owned by a system user `agentes-git` the runner
 makes; each agent reads only the repositories GitHub let it fetch, through an ACL, so install the
 `acl` package there, or clones go without the cache). On the latter, a repository nobody fetched for 90 days
@@ -1659,14 +1659,13 @@ and no checkout borrows from is removed by itself. On a single-user computer not
 repository's folder there only once no agent's checkout of it is left.
 On Tailscale, install Tailscale on it and sign in to the same tailnet first. The runner runs on
 Bun 1.3.5 or newer: the computer's own, or one the installer downloads into
-`~/.dougbot-runner/runtime` on Linux (`~/.agentes-runner` on a Mac, and on a computer whose runner was installed
-there before) and checks against the SHA-256 in the script before running it (Linux
+`~/.dougbot-runner/runtime` and checks against the SHA-256 in the script before running it (Linux
 and macOS, x64 and arm64). Where it can't (another system, or no `unzip` or `python3` to unpack it),
 it falls back to Node.js 22 or newer and says what that runner lacks: the agents' desktops and the
 terminal. The installer prints a code and a link; open it signed in, confirm, and the computer joins
 your organization. Then it installs a background service
 (a systemd user unit or a launchd agent) where it can; otherwise run
-`~/.dougbot-runner/bin/dougbot-runner start` (on a Mac, `~/.agentes-runner/bin/dougbot-runner start`) and keep it
+`~/.dougbot-runner/bin/dougbot-runner start` and keep it
 running. Options go after `sh -s --`:
 `--dir <folder>` (where agents work, default `~/dougbot`), `--name <name>`, `--no-exec` (files only,
 no commands) and `--no-service`.
@@ -1727,7 +1726,16 @@ allowance, as with Ubuntu's own profiles of this kind; `sudo apparmor_parser -R 
 /etc/apparmor.d/dougbot-pasta` takes it back, and the box with it. On the server's own computer the setup ends by saying
 what the box's check really found: on, or why it stayed off and the command to type.
 Commands run as the user that runs the runner, so give it a dedicated user or a VM.
-On a computer connected before the DougBot name, the `dougbot-runner` command is `agentes-runner`.
+On a computer connected before the DougBot name, the `dougbot-runner` command is `agentes-runner`, its home
+`~/.agentes-runner` and its service `agentes-runner` (`chat.agentes.runner` on a Mac), the names the agentes.chat
+runner also has. Installing its service again (`dougbot-runner service install`, or the install command once more)
+gives it DougBot's: it stops the runner, renames its home `~/.dougbot-runner` (the agents' checkouts that borrow its
+git cache follow it), its file, its command and its service, and starts it again. It waits for a moment when nothing
+runs from the home (a background task or a browser still open keeps the earlier names until the next install), and
+it never touches a service under those names that runs another runner, such as the agentes.chat app's. In system
+mode its folders `/opt/agentes-runner` and `/var/lib/agentes-runner` stay where they are; only its service, file and
+command take DougBot's names. With `--when-idle` a running runner keeps the earlier names, since that option never
+stops it.
 `dougbot-runner tools disable commands` (or `claude`, `codex`, `cursor`, `opencode`, `grok`, `antigravity` or `devin`) turns a capability off on that
 computer, and `dougbot-runner folders allow <path>` shares a folder besides the agents' own.
 
@@ -1816,7 +1824,7 @@ can. Give the runner a user of its own, or a VM. On a Linux server, the installe
 (as root) makes each agent its own user instead. Ubuntu's systemd can't do it (`--system` refuses
 there): the setup's simple mode runs every agent as one shared user, `agentes`, which sees the other
 agents' folders but not yours or the server's. On x64 it also installs `agent-browser` once for all
-of them, in `/opt/agentes-runner/browser` (root's, checked against the SHA-256 in the installer;
+of them, in `/opt/dougbot-runner/browser` (root's, checked against the SHA-256 in the installer;
 running the installer again updates it), and Google Chrome from Google's apt repository when the
 computer has none, kept current by the computer's package updates. If the installer can't download
 them, it goes on: each agent downloads `agent-browser` at its browser's first use, and says so when
@@ -1883,7 +1891,7 @@ the server. At that limit the kernel stops one process, usually the biggest (Chr
 only that process: the command it belonged to fails, and the agent is told it was most likely memory
 (with systemd 253 or newer; a desktop or a task already running when you update gets this when it next
 starts). What agents leave in `/tmp` holds RAM until they delete it or the computer restarts. To keep
-it on disk instead, add `"agentTmpOnDisk": true` to `/var/lib/agentes-runner/config.json` as root (on
+it on disk instead, add `"agentTmpOnDisk": true` to `/var/lib/dougbot-runner/config.json` (`/var/lib/agentes-runner/config.json` on a computer set up before the DougBot name) as root (on
 this server's own computer too, for all its organizations): each agent takes it at its first launch
 after the next boot (until then it keeps the `/tmp` it has). The agents' `/tmp` is then a filesystem of
 their own, made anew at every boot in `/var/cache/agentes-runner-tmp` with half of what the system disk
@@ -1899,7 +1907,7 @@ Expo's default Android debug build fits an 8 GB computer this way, using nearly 
 own user once Podman is there: `apt install --no-install-recommends podman crun uidmap passt catatonit netavark
 aardvark-dns docker-compose`, and `podman-docker` for the `docker` command on a computer without Docker (where Docker
 is, its `docker` talks to the agent's Podman, never to Docker's daemon), then restart the runner
-(`systemctl restart agentes-runner`). Nobody joins a `docker` group, which
+(`systemctl restart dougbot-runner`). Nobody joins a `docker` group, which
 would make any agent root on the computer: each agent's containers are rootless Podman under its own user, run by a
 containers service of its own (`agentes-containers-<uid>.service`, a systemd user manager in the agent's slice), its
 images and volumes in its home, its limits the agent's share (one container's `--memory` and `--cpus` work inside
@@ -2069,7 +2077,7 @@ calls. `JEV_RELAY_URL=off` hides the offer (docs/adr/doug-0105-jev-courtesy-rela
 
 **Plans.** An agent can think with a Claude or ChatGPT subscription instead of a key, on a connected
 computer: Claude Code or Codex signs in there with the provider's own flow. Each account is a folder
-on that computer, `<runner home>/accounts/<kind>/<id>` (`~/.agentes-runner/accounts/…` for a runner
+on that computer, `<runner home>/accounts/<kind>/<id>` (`~/.dougbot-runner/accounts/…` for a runner
 installed with the command), and its sign-in never leaves it. The server keeps only the account's
 name, email, plan, status and usage (how much of each limit is used, and when it resets, as the CLI
 there says it). The code pasted when signing in from a browser is encrypted there to a

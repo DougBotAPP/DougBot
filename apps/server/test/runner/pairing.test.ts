@@ -442,8 +442,8 @@ test("update: the new runner is a step done, and a service that won't start is t
     });
     const unit =
       process.platform === "darwin"
-        ? path.join(dir, "Library/LaunchAgents/chat.agentes.runner.plist")
-        : path.join(dir, ".config/systemd/user/agentes-runner.service");
+        ? path.join(dir, "Library/LaunchAgents/app.dougbot.runner.plist")
+        : path.join(dir, ".config/systemd/user/dougbot-runner.service");
     mkdirSync(path.dirname(unit), { recursive: true });
     writeFileSync(unit, "");
     // The runner as a script of its own, the file update replaces.
