@@ -47,6 +47,9 @@ export const useMediaOn = () => useAuthConfig().data?.zimMedia === true;
 /** Whether installable Mini-Apps are turned on for this server (`LOCAL_APPS`, ADR doug-0133). */
 export const useLocalAppsOn = () => useAuthConfig().data?.localApps === true;
 
+/** Whether Douggy Widgets are turned on for this server (`HOME_WIDGETS`, docs/adr/doug-0191-douggy-widgets.md). */
+export const useHomeWidgetsOn = () => useAuthConfig().data?.homeWidgets === true;
+
 /** The workspace's tools an admin took out of the sidebar for everyone (Settings › General). */
 export const useHiddenTools = (): readonly string[] => useOrgIfAny()?.org.hiddenTools ?? [];
 

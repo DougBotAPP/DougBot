@@ -13,6 +13,7 @@ import { registerCommands } from "./commands";
 import { logLine } from "./cover";
 import * as deepLink from "./deep-link";
 import { COMPAT_ARG, warmDetails } from "./graphics";
+import * as homeWidgets from "./home-widgets";
 import { type BootResult, hooks } from "./hooks";
 import * as hostSync from "./host-sync";
 import { installIpc } from "./ipc";
@@ -71,6 +72,8 @@ export function bootEarly(): BootResult {
  * server's workspaces, for the site's menu and Preferences.
  */
 export async function bootLate(): Promise<void> {
+  // Desktop widget surfaces saved as active come back with their cached state; their sync follows in the background.
+  homeWidgets.restoreHomeWidgets();
   const login = migrateLoginItem()
     .then(() => refreshLoginItem())
     .catch(() => {});
@@ -112,6 +115,7 @@ function wireApp(): void {
     logLine(msg);
   });
   installIpc(ipcMain, bootInfo, (label, width, height) => hooks.resizePage(label, width, height));
+  homeWidgets.installHomeWidgetIpc();
   registerCommands();
   installShell();
   // A link opened while the app runs (a Mac), or carried by a second launch (Windows, Linux).

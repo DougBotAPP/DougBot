@@ -295,6 +295,25 @@ export async function dumpPglite(folder: string): Promise<string> {
   const { pg, ready } = openPglite(folder);
   try {
     await ready;
+    // pg_dump's libpq splits a long LOCK TABLE at 8 KiB. PGlite needs the complete
+    // simple-query message in one call. Copy fragments out of pg_dump's reused WASM buffer.
+    const send = pg.execProtocolRawStream.bind(pg);
+    let pending: Buffer | undefined;
+    pg.execProtocolRawStream = (chunk, options) => {
+      const message = pending ? Buffer.concat([pending, chunk]) : chunk;
+      pending = undefined;
+      if (message[0] === 0x51) {
+        // 'Q' followed by a big-endian length that includes itself but excludes the tag.
+        if (
+          message.length < 5 ||
+          message.length < 1 + new DataView(message.buffer, message.byteOffset, 5).getUint32(1)
+        ) {
+          pending = Buffer.from(message);
+          return Promise.resolve();
+        }
+      }
+      return send(message, options);
+    };
     const file = await pgDump({ pg, args: ["--rows-per-insert=100", "--no-owner", "--no-privileges"] });
     return await file.text();
   } finally {
