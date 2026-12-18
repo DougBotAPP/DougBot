@@ -1,5 +1,13 @@
 import { keys, useAgentAccess, useAgentSkills, useCatalog, useTakeConnectionOffAgent } from "@dougbot/client";
-import { type AccessResource, asksAt, inputFromAccess, LEVELS, type Level } from "@dougbot/client/lib/access-levels";
+import {
+  type AccessResource,
+  asksAt,
+  GMAIL_READ,
+  GMAIL_WRITE,
+  LEVELS,
+  type Level,
+  saveGmailLevel,
+} from "@dougbot/client/lib/access-levels";
 import { errorText } from "@dougbot/client/lib/errors";
 import { can as orgCan } from "@dougbot/client/lib/permissions";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
@@ -422,36 +430,15 @@ function GoogleGmailAccessBlock({ connectionId, editable }: { connectionId: stri
   const qc = useQueryClient();
   const access = useAgentAccess(org.id, agent.id);
   const branch = access.data?.connectors.find((c) => c.connectionId === connectionId);
-  const hasRead = branch?.scopes.some((s) => s.scope === "google-workspace:gmail.read") ?? false;
-  const hasWrite = branch?.scopes.some((s) => s.scope === "google-workspace:gmail.write") ?? false;
+  const hasRead = branch?.scopes.some((s) => s.scope === GMAIL_READ) ?? false;
+  const hasWrite = branch?.scopes.some((s) => s.scope === GMAIL_WRITE) ?? false;
   const isOwner = !branch?.ownerUserId || branch.ownerUserId === me.user.id;
-  const readGranted = branch?.scopes.find((s) => s.scope === "google-workspace:gmail.read")?.state === "granted";
-  const writeGranted = branch?.scopes.find((s) => s.scope === "google-workspace:gmail.write")?.state === "granted";
+  const readGranted = branch?.scopes.find((s) => s.scope === GMAIL_READ)?.state === "granted";
+  const writeGranted = branch?.scopes.find((s) => s.scope === GMAIL_WRITE)?.state === "granted";
   const current: "none" | "read" | "write" = writeGranted ? "write" : readGranted ? "read" : "none";
 
   const save = useMutation({
-    mutationFn: async (nextLevel: "none" | "read" | "write") => {
-      if (!access.data) throw new Error("unavailable");
-      const raw = await api.scopes.get(org.id, agent.id);
-      const next = inputFromAccess(access.data, raw);
-      const isGmailTool = (name: string) => /^google_(?:\d+_)?gmail_/.test(name);
-      next.scopes = next.scopes.filter(
-        (s) =>
-          !(
-            s.connectionId === connectionId &&
-            (s.scope === "google-workspace:gmail.read" || s.scope === "google-workspace:gmail.write")
-          ),
-      );
-      next.tools.allow = next.tools.allow.filter((x) => !(x.connectionId === connectionId && isGmailTool(x.name)));
-      next.tools.deny = next.tools.deny.filter((x) => !(x.connectionId === connectionId && isGmailTool(x.name)));
-      if ((nextLevel === "read" || nextLevel === "write") && hasRead) {
-        next.scopes.push({ connectionId, scope: "google-workspace:gmail.read" });
-      }
-      if (nextLevel === "write" && hasWrite) {
-        next.scopes.push({ connectionId, scope: "google-workspace:gmail.write" });
-      }
-      return api.access.set(org.id, agent.id, next);
-    },
+    mutationFn: (next: Level) => saveGmailLevel(api, org.id, agent.id, connectionId, next),
     onSuccess: (updated) => {
       qc.setQueryData(keys.agentAccess(org.id, agent.id), updated);
       void qc.invalidateQueries({ queryKey: keys.agentAccess(org.id, agent.id) });
