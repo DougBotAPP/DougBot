@@ -30,6 +30,7 @@ import {
   callTab,
   type OpenSession,
   PERSON_BROWSER_DISCONNECTED_TEXT,
+  runTabLinkId,
   TAB_ACT_MS,
   TAB_ASK_MS,
   TAB_LOOK_MS,
@@ -40,6 +41,7 @@ import {
   type TabReply,
   tabLinkOf,
 } from "./link";
+import { personBrowserOpenTool } from "./open";
 import { dropOpenedSessions, OPEN_SESSIONS_MAX, offerOpenedSessions } from "./sessions";
 import { observationOfTab, type PersonTabLink, personTabSurface } from "./surface";
 
@@ -651,6 +653,8 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
     },
   ];
 
+  const openTool = personBrowserOpenTool({ pubsub, scope: BROWSER_SCOPE });
+
   return {
     name: "person_browser",
     async tools(ctx) {
@@ -658,7 +662,8 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
       const person = await personBehindCall(ctx).catch(() => null);
       if (!person) return [];
       const link = await runTabLink(ctx, person);
-      if (!link) return [];
+      // No panel open: only the way to open one, a card the person taps (addendum 2026-12-18).
+      if (!link) return [openTool];
       // The person's mode, said where the agent plans: a final click waits for their yes, or doesn't.
       const note = link.mode === "auto" ? MODE_AUTO : MODE_APPROVE;
       // The navigator with Jev is the default way in, offered while it answers for the workspace (its key or wallet).
@@ -715,7 +720,11 @@ async function runTabLink(ctx: ToolContext, person: string): Promise<TabLink | n
     .limit(1)
     .catch(() => []);
   const tabLink = (trigger?.meta as Record<string, unknown> | null | undefined)?.tabLink;
-  return tabLinkOf(ctx.db, ctx.orgId, person, Date.now(), typeof tabLink === "string" ? tabLink : undefined);
+  if (typeof tabLink === "string") return tabLinkOf(ctx.db, ctx.orgId, person, Date.now(), tabLink);
+  // The panel this run had opened with person_browser_open (addendum 2026-12-18) is its own, while it is open.
+  const opened = await runTabLinkId(ctx.db, ctx.orgId, ctx.runId).catch(() => null);
+  const own = opened ? await tabLinkOf(ctx.db, ctx.orgId, person, Date.now(), opened) : null;
+  return own ?? tabLinkOf(ctx.db, ctx.orgId, person, Date.now());
 }
 
 /**

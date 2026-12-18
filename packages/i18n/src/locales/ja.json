@@ -9145,6 +9145,19 @@
       "clear": "消去",
       "send": "署名して送信"
     },
+    "open_in_browser": {
+      "title": "{{host}} をブラウザで開く",
+      "open": "自分のブラウザで開く",
+      "opening": "Chrome で開いています…",
+      "decline": "今はしない",
+      "install": "拡張機能をインストール",
+      "install_hint": "Chrome に DougBot の拡張機能があれば、ワンタップでエージェントを横に置いたままサイトが開きます。",
+      "inChrome": "サイトを開くには、パソコンの Chrome でこの会話を開いてください。",
+      "opened": "ブラウザで開きました",
+      "declined": "{{host}} を今は開かないことにしました。",
+      "expired": "{{host}} を開くのを待っていません",
+      "waitingFor": "{{name}} がブラウザで {{host}} を開くのを待っています"
+    },
     "invite": {
       "title_other": "{{count}}人を招待",
       "open": "招待",
@@ -27201,6 +27214,7 @@
       "action_connect_ai": "AIを接続",
       "action_connect_app": "{{name}}を接続",
       "action_sign_document": "{{name}} に署名",
+      "action_open_in_browser": "{{host}} をブラウザで開く",
       "action_add_mcp": "MCPサーバーを追加",
       "action_invite_people": "メンバーを招待",
       "action_install_skill": "スキルをインストール",

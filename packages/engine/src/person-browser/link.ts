@@ -168,6 +168,47 @@ export async function setTabLink(
   });
 }
 
+const RUN_LINK = "tab-run:";
+const runLinkKey = (orgId: string, runId: string) => `${RUN_LINK}${orgId}:${runId}`;
+/** A run's panel is kept as long as a long task may last. */
+const RUN_LINK_MS = 12 * 3600_000;
+
+/**
+ * The panel a run asked to have opened (`person_browser_open`, addendum 2026-12-18) is that run's: it acts in that
+ * tab, as a run whose message was typed in a panel acts in that one.
+ */
+export async function setRunTabLink(
+  db: Database,
+  input: { orgId: string; runId: string; linkId: string },
+  now = Date.now(),
+): Promise<void> {
+  const identifier = runLinkKey(input.orgId, input.runId);
+  await db.transaction(async (tx) => {
+    await tx.delete(schema.verifications).where(eq(schema.verifications.identifier, identifier));
+    await tx.insert(schema.verifications).values({
+      id: randomUUID(),
+      identifier,
+      value: input.linkId,
+      expiresAt: new Date(now + RUN_LINK_MS),
+    });
+  });
+}
+
+/** The panel a run asked to have opened, by its link id, or null. */
+export async function runTabLinkId(db: Database, orgId: string, runId: string, now = Date.now()) {
+  const [row] = await db
+    .select({ value: schema.verifications.value })
+    .from(schema.verifications)
+    .where(
+      and(
+        eq(schema.verifications.identifier, runLinkKey(orgId, runId)),
+        gt(schema.verifications.expiresAt, new Date(now)),
+      ),
+    )
+    .limit(1);
+  return row?.value ?? null;
+}
+
 /** The panel closed: its link goes (the person's other panels keep theirs). */
 export async function dropTabLink(db: Database, input: { orgId: string; userId: string; linkId: string }) {
   await db
@@ -215,7 +256,7 @@ export function explicitPersonalBrowserRequest(text: string | null | undefined):
 
 /** Guidance when the person's Chrome extension side panel is disconnected. */
 export const PERSON_BROWSER_DISCONNECTED_TEXT =
-  "The person's DougBot Chrome extension side panel isn't connected right now. Because they asked about their personal browser tab, do NOT open your own separate browser profile (browser_*) or call desktop_read as a fallback. Tell them clearly that the Chrome extension side panel is disconnected and guide them to open/connect the DougBot side panel in Chrome (click the DougBot icon in Chrome's toolbar beside the tab they want you to use) and confirm.";
+  "The person asked for their own browser, and their DougBot panel isn't open in Chrome right now. Don't use your own separate browser (browser_*) or desktop_read for it. Call person_browser_open with the site to work on: one tap on its card opens it in their Chrome with the panel beside it (or tells them how to get the extension), and you go on there by yourself. Never send them to look for the extension's icon.";
 
 /** Guidance when the person's Chrome extension side panel IS connected and they asked about their personal browser. */
 export const PERSON_BROWSER_PREFER_TEXT =

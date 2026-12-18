@@ -1,10 +1,12 @@
 import {
   answerTabCall,
+  declineBrowserOpen,
   dropTabLink,
   getMembership,
   panelSessions,
   readRefusal,
   setTabLink,
+  settleBrowserOpen,
   TAB_LINK_BEAT_MS,
   TAB_LINK_MS,
   tabCallFor,
@@ -26,6 +28,21 @@ import {
 
 const tags = ["Realtime"];
 const LinkId = z.string().regex(/^[\w-]{8,64}$/);
+const RequestParams = OrgParams.extend({
+  requestId: z.uuid().openapi({ param: { name: "requestId", in: "path" } }),
+});
+const BrowserOpenRequest = z
+  .object({
+    id: z.uuid(),
+    agentId: z.uuid(),
+    runId: z.uuid(),
+    url: z.string(),
+    host: z.string(),
+    state: z.enum(["waiting", "opened", "declined", "expired"]),
+    until: z.string(),
+    endedAt: z.string().optional(),
+  })
+  .openapi("BrowserOpenRequest");
 const CallParams = OrgParams.extend({ callId: z.uuid().openapi({ param: { name: "callId", in: "path" } }) });
 
 /**
@@ -97,6 +114,10 @@ export function tabLinkRoutes(deps: AppDeps) {
             mode: z.enum(["approve", "auto"]).default("approve"),
             driver: z.enum(["doug", "agent"]).optional(),
             front: z.boolean().optional(),
+            ask: z.uuid().optional().openapi({
+              description:
+                "The request this panel was opened for, from an agent's card (`person_browser_open`): its waiting run goes on in this panel's tab.",
+            }),
           }),
         ),
       },
@@ -107,7 +128,12 @@ export function tabLinkRoutes(deps: AppDeps) {
       const user = c.get("user");
       if (!(await member(user.id, orgId)))
         return apiError(c, 403, "org.not_member", "Not a member of this organization");
-      await setTabLink(db, { orgId, userId: user.id, link: c.req.valid("json") });
+      const { ask, ...link } = c.req.valid("json");
+      await setTabLink(db, { orgId, userId: user.id, link });
+      if (ask)
+        await settleBrowserOpen({ db, pubsub }, { orgId, userId: user.id, requestId: ask, linkId: link.linkId }).catch(
+          () => false,
+        );
       return c.body(null, 204);
     },
   );
@@ -126,6 +152,23 @@ export function tabLinkRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       await dropTabLink(db, { orgId, userId: c.get("user").id, linkId: c.req.valid("json").linkId });
       return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/browser-opens/{requestId}/decline",
+      tags,
+      security,
+      summary: "Not now: don't open the site an agent asked to open in your browser; the agent goes on another way",
+      request: { params: RequestParams },
+      responses: { 200: json(BrowserOpenRequest), ...errors },
+    }),
+    async (c) => {
+      const { orgId, requestId } = c.req.valid("param");
+      const card = await declineBrowserOpen({ db, pubsub }, { orgId, userId: c.get("user").id, requestId });
+      return c.json(card, 200);
     },
   );
 

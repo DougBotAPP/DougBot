@@ -462,6 +462,7 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     questions: lazyNamespace(loadFeatures, "questions"),
     secrets: lazyNamespace(loadFeatures, "secrets"),
     signatures: lazyNamespace(loadFeatures, "signatures"),
+    browserOpens: lazyNamespace(loadFeatures, "browserOpens"),
     proposals: lazyNamespace(loadFeatures, "proposals"),
     repositories: lazyNamespace(loadFeatures, "repositories"),
     scopes: lazyNamespace(loadFeatures, "scopes"),

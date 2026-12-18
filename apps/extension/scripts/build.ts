@@ -104,7 +104,9 @@ const pkg = (await Bun.file(join(here, "package.json")).json()) as { version: st
 await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 const built = await Bun.build({
-  entrypoints: ["background.ts", "panel.ts", "options.ts", "onboarding.ts", "mic.ts"].map((f) => join(here, "src", f)),
+  entrypoints: ["background.ts", "panel.ts", "options.ts", "onboarding.ts", "mic.ts", "opening.ts"].map((f) =>
+    join(here, "src", f),
+  ),
   outdir: dist,
   target: "browser",
   format: "esm",
@@ -118,7 +120,7 @@ if (!built.success) {
 // on x.com once the person allows it (docs/adr/doug-0148-x-replies.md);
 // bundled as a self-contained classic IIFE so it never depends on ESM imports inside a host page.
 const pageStatus = await Bun.build({
-  entrypoints: ["page-status.ts", "x-replies.ts"].map((f) => join(here, "src", "content", f)),
+  entrypoints: ["page-status.ts", "x-replies.ts", "doug-site.ts"].map((f) => join(here, "src", "content", f)),
   outdir: dist,
   target: "browser",
   format: "iife",

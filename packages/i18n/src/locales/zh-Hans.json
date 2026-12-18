@@ -9199,6 +9199,19 @@
       "clear": "清除",
       "send": "签署并发送"
     },
+    "open_in_browser": {
+      "title": "在你的浏览器中打开 {{host}}",
+      "open": "在我的浏览器中打开",
+      "opening": "正在 Chrome 中打开…",
+      "decline": "暂不",
+      "install": "安装扩展程序",
+      "install_hint": "在 Chrome 中装上 DougBot 扩展程序后，轻点一下即可打开网站，智能体就在旁边。",
+      "inChrome": "请在电脑上的 Chrome 中打开此对话以打开网站。",
+      "opened": "已在你的浏览器中打开",
+      "declined": "你选择暂不打开 {{host}}。",
+      "expired": "不再等待打开 {{host}}",
+      "waitingFor": "正在等待 {{name}} 在浏览器中打开 {{host}}"
+    },
     "invite": {
       "title_other": "邀请 {{count}} 人",
       "open": "邀请",
@@ -27360,6 +27373,7 @@
       "action_connect_ai": "连接 AI",
       "action_connect_app": "连接 {{name}}",
       "action_sign_document": "签署 {{name}}",
+      "action_open_in_browser": "在你的浏览器中打开 {{host}}",
       "action_add_mcp": "添加 MCP 服务器",
       "action_invite_people": "邀请成员",
       "action_install_skill": "安装技能",

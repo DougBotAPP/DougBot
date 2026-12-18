@@ -955,5 +955,16 @@
         "example": "dougbot.app"
       }
     }
+  },
+  "panelOpening": {
+    "message": "Abrindo a página"
+  },
+  "panelAskContinues": {
+    "message": "$AGENT$ continua o trabalho nesta aba. A conversa segue no DougBot.",
+    "placeholders": {
+      "agent": {
+        "content": "$1"
+      }
+    }
   }
 }

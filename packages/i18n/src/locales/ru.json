@@ -10300,6 +10300,19 @@
       "clear": "Очистить",
       "send": "Подписать и отправить"
     },
+    "open_in_browser": {
+      "title": "Открыть {{host}} в вашем браузере",
+      "open": "Открыть в моём браузере",
+      "opening": "Открываю в Chrome…",
+      "decline": "Не сейчас",
+      "install": "Установить расширение",
+      "install_hint": "С расширением DougBot в Chrome одно касание открывает сайт с агентом рядом.",
+      "inChrome": "Чтобы открыть сайт, откройте этот разговор в Chrome на компьютере.",
+      "opened": "Открыто в вашем браузере",
+      "declined": "Вы решили пока не открывать {{host}}.",
+      "expired": "Больше не ждёт открытия {{host}}",
+      "waitingFor": "Ждём, пока {{name}} откроет {{host}} в браузере"
+    },
     "invite": {
       "title_one": "Пригласить {{count}} человека",
       "title_few": "Пригласить {{count}} человек",
@@ -29407,6 +29420,7 @@
       "action_connect_ai": "Подключить ИИ",
       "action_connect_app": "Подключить {{name}}",
       "action_sign_document": "Подписать {{name}}",
+      "action_open_in_browser": "Открыть {{host}} в вашем браузере",
       "action_add_mcp": "Добавить MCP-сервер",
       "action_invite_people": "Пригласить людей",
       "action_install_skill": "Установить навык",

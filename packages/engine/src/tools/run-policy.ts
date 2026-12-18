@@ -211,6 +211,8 @@ const ELSEWHERE = new Set([
   "request_connection",
   // A Sign card the run waits on (docs/adr/doug-0171-draw-to-sign.md): only the person behind the run signs.
   "request_signature",
+  // A card that opens a site in the person's own Chrome (doug-0079, addendum 2026-12-18): only the person behind the run.
+  "person_browser_open",
   // An agent's own settings, as its permissions: never what a routine or what it read asks for.
   "request_settings_change",
   "request_folder_access",
@@ -404,6 +406,7 @@ const ASKS_ITSELF = new Set([
   "request_permission",
   "request_connection",
   "request_signature",
+  "person_browser_open",
   "request_settings_change",
   "request_folder_access",
   "send_feedback",

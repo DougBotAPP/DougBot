@@ -9,6 +9,7 @@ import { cutText } from "./format";
 import type { Judge } from "./judge";
 import type { Message } from "./messages";
 import { enqueue } from "./outbox";
+import { isBrowserOpenWaitId } from "./person-browser/open-wait";
 import type { DetachedWait, StoredTranscript } from "./run-resume";
 import type { AgentRun } from "./runs";
 import { isSignatureWaitId } from "./signatures/wait";
@@ -35,7 +36,9 @@ export type WaitKind =
   /** `request_connection`: a service to be connected (docs/adr/doug-0039-connect-and-continue.md). */
   | "connection"
   /** `request_signature`: a person to draw their signature on a file (docs/adr/doug-0171-draw-to-sign.md). */
-  | "signature";
+  | "signature"
+  /** `person_browser_open`: the person to open a site in their own Chrome (docs/adr/doug-0079-person-browser.md). */
+  | "person_browser";
 
 /** One thing a waiting run waits on: a pending tool call of its transcript, or its computer. */
 export interface RunWait {
@@ -99,6 +102,7 @@ export async function currentWaits(
     else if (c.waitId && isDeviceWaitId(c.waitId)) out.push({ kind: "device", id: c.waitId, ...base });
     else if (c.waitId && isConnectionWaitId(c.waitId)) out.push({ kind: "connection", id: c.waitId, ...base });
     else if (c.waitId && isSignatureWaitId(c.waitId)) out.push({ kind: "signature", id: c.waitId, ...base });
+    else if (c.waitId && isBrowserOpenWaitId(c.waitId)) out.push({ kind: "person_browser", id: c.waitId, ...base });
     else if (c.waitId) {
       const waitId = c.waitId;
       const handoff = handoffs.find((h) => h.id === waitId);
@@ -231,6 +235,14 @@ export function detachOf(wait: RunWait): Detach | null {
       text: `Still open: your request that the person sign (its card stays in the conversation). ${MEANWHILE} Once they sign you'll get the signed file and go on: don't ask again. If they want something changed in the file first, change it and call request_signature again.`,
     };
   }
+  if (wait.kind === "person_browser") {
+    return {
+      waitId: wait.id,
+      kind: wait.kind,
+      from: "Your request to open a site in the person's browser",
+      text: `Still open: your card to open the site in the person's own Chrome (it stays in the conversation). ${MEANWHILE} Once they tap it you'll get a notice and go on there: don't ask again.`,
+    };
+  }
   if (wait.kind === "consultation" && wait.consultation) {
     const handle = `@${wait.consultation.handle}`;
     return {
@@ -270,6 +282,7 @@ export async function waitsInWords(
     device: "a device",
     connection: "an app to be connected on its Connect card",
     signature: "a person's signature on its Sign card",
+    person_browser: "the person to open a site in their own browser from its card",
   };
   const kinds = [...new Set((await currentWaits(db, run)).map((w) => words[w.kind]))];
   return kinds.length > 0 ? kinds.join(" and ") : null;
@@ -358,7 +371,8 @@ export async function onMessageWhileWaiting(
         w.kind !== "consultation" &&
         w.kind !== "device" &&
         w.kind !== "connection" &&
-        w.kind !== "signature",
+        w.kind !== "signature" &&
+        w.kind !== "person_browser",
     )
   )
     return null;

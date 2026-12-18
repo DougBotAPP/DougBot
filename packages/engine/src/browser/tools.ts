@@ -440,8 +440,20 @@ export function browserErrorText(error: string) {
   if (STALE.test(error)) {
     return `stale_ref: ${error}\nThe page changed since you read it, so that number no longer points at anything. Read the page again (browser_read) and use a number from the new reading, or name the element in words.`;
   }
+  if (UNREACHABLE.test(error)) return `The browser said: ${error}\n${OWN_BROWSER_FAILED}`;
   return `The browser said: ${error}`;
 }
+
+/** A page the agent's own browser couldn't open at all: a network, address, certificate or proxy error, a time out. */
+const UNREACHABLE =
+  /net::ERR_|ERR_(NAME_NOT_RESOLVED|CONNECTION|TIMED_OUT|CERT|SSL|TUNNEL|PROXY|BLOCKED|ADDRESS_UNREACHABLE|INTERNET_DISCONNECTED)|navigation timeout|timed? ?out.*(navigat|load)/i;
+
+/**
+ * What the agent reads when its own browser can't open a site or the site walls it off: the person's own Chrome is
+ * the way, one tap on a card (docs/adr/doug-0079-person-browser.md, addendum 2026-12-18).
+ */
+export const OWN_BROWSER_FAILED =
+  "If the site only fails here (your computer's network, a block or a bot check) and the person you work for is in this conversation, don't give up and don't send them to do it by hand: call person_browser_open with that address (when you have it), and you go on in their own Chrome after one tap.";
 
 /**
  * A runner's failed command as the agent reads it (protocol 45 adds a `code` to Vault and code refusals, ADR 0144):

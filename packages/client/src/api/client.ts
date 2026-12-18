@@ -20,7 +20,7 @@ import type {
 import type { CrmApi } from "../crm/api";
 import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
-import type { SignatureRequest } from "../lib/action-cards";
+import type { BrowserOpenRequest, SignatureRequest } from "../lib/action-cards";
 import type { AiGovernanceApi } from "../lib/ai-governance-types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { WorkKind } from "../lib/copy-craft";
@@ -2479,6 +2479,13 @@ export interface ApiClient {
   signatures: {
     sign(orgId: string, requestId: string, input: { png: string; timeZone?: string }): Promise<SignatureRequest>;
     decline(orgId: string, requestId: string): Promise<SignatureRequest>;
+  };
+  /**
+   * An agent's "open it in my browser" cards (`person_browser_open`, docs/adr/doug-0079-person-browser.md): "Agora
+   * não" ends the agent's wait. 409 `browser_open.closed` once answered or ended. Optional so older fakes type-check.
+   */
+  browserOpens?: {
+    decline(orgId: string, requestId: string): Promise<BrowserOpenRequest>;
   };
   issues: {
     /**

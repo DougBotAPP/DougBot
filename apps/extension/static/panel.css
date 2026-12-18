@@ -563,7 +563,8 @@ select:focus-visible {
 .head__open:hover {
   color: var(--vd-ink);
 }
-.conn {
+.conn,
+.ask-note {
   margin: 0 12px 8px;
   padding: 8px 14px;
   border-radius: 12px;

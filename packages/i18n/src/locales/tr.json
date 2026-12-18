@@ -9508,6 +9508,19 @@
       "clear": "Temizle",
       "send": "İmzala ve gönder"
     },
+    "open_in_browser": {
+      "title": "{{host}} sitesini tarayıcında aç",
+      "open": "Tarayıcımda aç",
+      "opening": "Chrome’da açılıyor…",
+      "decline": "Şimdi değil",
+      "install": "Uzantıyı yükle",
+      "install_hint": "Chrome’da DougBot uzantısıyla tek dokunuş siteyi yanında ajanla açar.",
+      "inChrome": "Siteyi açmak için bu sohbeti bilgisayarındaki Chrome’da aç.",
+      "opened": "Tarayıcında açıldı",
+      "declined": "{{host}} sitesini şimdi açmamayı seçtin.",
+      "expired": "Artık {{host}} açılmasını beklemiyor",
+      "waitingFor": "{{name}} kişisinin {{host}} sitesini tarayıcıda açması bekleniyor"
+    },
     "invite": {
       "title_one": "{{count}} kişiyi davet et",
       "title_other": "{{count}} kişiyi davet et",
@@ -27892,6 +27905,7 @@
       "action_connect_ai": "Yapay zeka bağla",
       "action_connect_app": "{{name}} bağla",
       "action_sign_document": "{{name}} imzala",
+      "action_open_in_browser": "{{host}} sitesini tarayıcında aç",
       "action_add_mcp": "Bir MCP sunucusu ekle",
       "action_invite_people": "Kişileri davet et",
       "action_install_skill": "Beceri yükle",

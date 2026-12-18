@@ -1,7 +1,7 @@
 import { getAgentCached } from "./agents";
 import type { BrowserLink } from "./browser/surface";
 import { browserSurface } from "./browser/surface";
-import type { SeatBrowserLink } from "./browser/tools";
+import { OWN_BROWSER_FAILED, type SeatBrowserLink } from "./browser/tools";
 import { BROWSER_SCOPE } from "./browser/types";
 import { channelBrowserVerdict } from "./channel-policies";
 import type { PageWork } from "./design-check";
@@ -364,7 +364,9 @@ export function createWebTaskToolSource(deps: WebTaskDeps): ToolSource & { navig
         if ("done" in turn) return end(`Done. ${untrustedBlock("web_task", turn.done)}`);
         if ("stuck" in turn) {
           const hint = contact ? "" : await contactHint(ctx);
-          return end(`Couldn't finish it. ${untrustedBlock("web_task", turn.stuck)}${hint}`, true);
+          // Stuck in a browser of its own (a block, a bot check, a sign-in): the person's Chrome may open it (doug-0079).
+          const theirs = !place && personId ? `\n${OWN_BROWSER_FAILED}` : "";
+          return end(`Couldn't finish it. ${untrustedBlock("web_task", turn.stuck)}${hint}${theirs}`, true);
         }
         pending = turn.steps;
       }

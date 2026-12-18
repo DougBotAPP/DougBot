@@ -9220,6 +9220,19 @@
       "clear": "Hapus",
       "send": "Tanda tangani dan kirim"
     },
+    "open_in_browser": {
+      "title": "Buka {{host}} di browser kamu",
+      "open": "Buka di browser saya",
+      "opening": "Membuka di Chrome…",
+      "decline": "Nanti saja",
+      "install": "Pasang ekstensinya",
+      "install_hint": "Dengan ekstensi DougBot di Chrome, satu ketukan membuka situsnya dengan agen di sampingnya.",
+      "inChrome": "Buka percakapan ini di Chrome di komputer kamu untuk membuka situsnya.",
+      "opened": "Terbuka di browser kamu",
+      "declined": "Kamu memilih tidak membuka {{host}} sekarang.",
+      "expired": "Tidak lagi menunggu untuk membuka {{host}}",
+      "waitingFor": "Menunggu {{name}} membuka {{host}} di browser"
+    },
     "invite": {
       "title_other": "Undang {{count}} orang",
       "open": "Undang",
@@ -27302,6 +27315,7 @@
       "action_connect_ai": "Hubungkan AI",
       "action_connect_app": "Hubungkan {{name}}",
       "action_sign_document": "Tanda tangani {{name}}",
+      "action_open_in_browser": "Buka {{host}} di browser kamu",
       "action_add_mcp": "Tambah server MCP",
       "action_invite_people": "Undang orang",
       "action_install_skill": "Pasang skill",
