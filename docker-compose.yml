@@ -47,14 +47,20 @@ services:
 
   backup:
     logging: *logging
-    # A pg_dump a day (or every BACKUP_INTERVAL_HOURS) to an S3-compatible bucket, and the restore:
-    # SELF_HOSTING.md, Backups. On with backup in COMPOSE_PROFILES and S3_BACKUP_BUCKET with the S3_*
-    # credentials in .env.
+    # A backup a day (or every BACKUP_INTERVAL_HOURS) to an S3-compatible bucket: the app's database, the WhatsApp
+    # gateway's, the files volume and, with BACKUP_SECRET=on and an age key, the master secret. The restore
+    # (restore.sh in the same image): SELF_HOSTING.md, Backups. On with backup in COMPOSE_PROFILES and
+    # S3_BACKUP_BUCKET with the S3_* credentials in .env.
     image: "${DOUGBOT_BACKUP_IMAGE:-ghcr.io/dougbotapp/backup:latest}"
     profiles: ["backup"]
-    # Its own variables only, not the whole .env: it has no use for the app's secrets.
+    # The app's user, the only one that reads the files it keeps (0600).
+    user: "1000:1000"
+    # Its own variables only, not the whole .env: the master secret only with BACKUP_SECRET set.
     environment:
       DATABASE_URL: "postgres://${POSTGRES_USER:-dougbot}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-dougbot}"
+      BACKUP_FILES: "${BACKUP_FILES:-on}"
+      BACKUP_SECRET: "${BACKUP_SECRET:-off}"
+      DOUGBOT_SECRET: "${BACKUP_SECRET:+${DOUGBOT_SECRET:-${AGENTES_SECRET:-}}}"
       S3_ENDPOINT: "${S3_ENDPOINT:-}"
       S3_REGION: "${S3_REGION:-}"
       S3_PROVIDER: "${S3_PROVIDER:-}"
@@ -64,6 +70,8 @@ services:
       BACKUP_RETENTION_DAYS: "${BACKUP_RETENTION_DAYS:-}"
       BACKUP_INTERVAL_HOURS: "${BACKUP_INTERVAL_HOURS:-}"
       BACKUP_AGE_RECIPIENT: "${BACKUP_AGE_RECIPIENT:-}"
+    volumes:
+      - files:/data/files:ro
     depends_on:
       postgres:
         condition: service_healthy

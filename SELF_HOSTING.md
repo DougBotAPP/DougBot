@@ -1117,7 +1117,7 @@ sign-in page then emails a link to the web app's reset page (`/reset-password`).
   doesn't say it, the app shows both: run the one whose name your compose file has. If you renamed the service, set
   `DOUG_COMPOSE_SERVICE` to your name under its `environment`.
 
-**WhatsApp numbers.** People who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations in the app. It runs on Evolution Go (Apache-2.0), a separate service that speaks WhatsApp Web: WhatsApp offers no API for an ordinary number, so a number can be banned for it. The compose file pulls DougBot's image of it, `ghcr.io/dougbotapp/whatsapp`, built from `deploy/whatsapp` and kept up to date with WhatsApp's changes (`WHATSAPP_GATEWAY_IMAGE` names another; a server that built `evolution-go:local` by hand from the older instructions should drop that line from `.env`, or the setup does it). It is on in every install with nothing to set: the compose file runs it and points the app at it (`WHATSAPP_GATEWAY_URL=http://whatsapp:8080`, `WHATSAPP_HOOK_URL=http://dougbot:3000`), and its key is `WHATSAPP_GATEWAY_KEY`, or else `POSTGRES_PASSWORD`, which the gateway already holds for its own databases; anything set in `.env` wins. The updater brings it up after the app, and a gateway that doesn't start never rolls the app back. Its two databases (`evogo_auth`, `evogo_users`) are made beside the app's on the same Postgres, which the backup's dump of the app's database doesn't include: they hold the sessions, so after a restore each number reads a new QR code. No port is published, so only the app reaches it. The gateway keeps the sessions; the conversations are stored in the app's database, from the moment a number connects with what the phone sends of its earlier conversations when it is linked (how far back is WhatsApp's choice, and a conversation's older messages can be asked of the phone from the app). A number may have one of the workspace's agents answer it, turned on in the number's settings: it answers only someone who wrote, with that agent's own AI account and no tools, stays quiet for an hour in a conversation a person answered, and hands over to a person what it can't answer. `WHATSAPP_DEVICE_NAME` is what a phone lists under "Linked devices", and `WHATSAPP_MEMORY` (1g) the most memory it may take.
+**WhatsApp numbers.** People who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations in the app. It runs on Evolution Go (Apache-2.0), a separate service that speaks WhatsApp Web: WhatsApp offers no API for an ordinary number, so a number can be banned for it. The compose file pulls DougBot's image of it, `ghcr.io/dougbotapp/whatsapp`, built from `deploy/whatsapp` and kept up to date with WhatsApp's changes (`WHATSAPP_GATEWAY_IMAGE` names another; a server that built `evolution-go:local` by hand from the older instructions should drop that line from `.env`, or the setup does it). It is on in every install with nothing to set: the compose file runs it and points the app at it (`WHATSAPP_GATEWAY_URL=http://whatsapp:8080`, `WHATSAPP_HOOK_URL=http://dougbot:3000`), and its key is `WHATSAPP_GATEWAY_KEY`, or else `POSTGRES_PASSWORD`, which the gateway already holds for its own databases; anything set in `.env` wins. The updater brings it up after the app, and a gateway that doesn't start never rolls the app back. Its two databases (`evogo_auth`, `evogo_users`) are made beside the app's on the same Postgres and hold the sessions: the `backup` service takes them with the app's (a dump of the app's database alone, by hand, leaves them out). The gateway's own volume, `whatsapp-data`, isn't backed up, so a number may still need a new QR code after a restore. No port is published, so only the app reaches it. The gateway keeps the sessions; the conversations are stored in the app's database, from the moment a number connects with what the phone sends of its earlier conversations when it is linked (how far back is WhatsApp's choice, and a conversation's older messages can be asked of the phone from the app). A number may have one of the workspace's agents answer it, turned on in the number's settings: it answers only someone who wrote, with that agent's own AI account and no tools, stays quiet for an hour in a conversation a person answered, and hands over to a person what it can't answer. `WHATSAPP_DEVICE_NAME` is what a phone lists under "Linked devices", and `WHATSAPP_MEMORY` (1g) the most memory it may take.
 
 **The meeting bot.** An agent joins a Google Meet or Microsoft Teams call to listen and take notes, as on DougBot's own servers (docs/adr/doug-0126-meeting-bot.md). It is on in every install with nothing to set: the compose file runs `meeting-egress` and `meeting-bot` (DougBot's images `ghcr.io/dougbotapp/meeting-egress` and `ghcr.io/dougbotapp/meeting-bot`, about 1.6 GB together on disk) and points the app at them (`MEETING_BRIDGE_URL=http://meeting-egress:8090`), with `MEETING_BRIDGE_KEY`, or else `POSTGRES_PASSWORD`, as their shared key; anything set in `.env` wins, and a key under 16 characters leaves the bot off with a line in the app's log. The bot's browser reaches only `meeting-egress`, which reaches the internet on the ports in `MEETING_EGRESS_PORTS` (80,443), and neither reaches the app or the database. Between calls they take a few megabytes; in a call the browser takes up to `MEETING_BOT_CPUS` (2) and `MEETING_BOT_MEMORY` (2g). The updater brings them up after the app, and never while a call is going on.
 
@@ -2288,9 +2288,12 @@ file's `FILES_DIR`), and `DOUGBOT_SECRET`. Keep the secret apart from the dumps:
 without it has every stored key (model providers, connectors, mailboxes, databases) unreadable, and
 anyone who holds both can read those keys.
 
-**Every day, to a bucket.** The `backup` service dumps the database at 03:00 UTC to a bucket on
-Cloudflare R2 or another S3-compatible store, and deletes dumps older than `BACKUP_RETENTION_DAYS`
-(14 by default). To lose less than a day if the server is lost, dump more often:
+**Every day, to a bucket.** The `backup` service backs the instance up at 03:00 UTC to a bucket on
+Cloudflare R2 or another S3-compatible store, and deletes backups older than `BACKUP_RETENTION_DAYS`
+(14 by default). Each backup is the parts of one stamp: the app's database (`agentes-<stamp>.dump`),
+the WhatsApp gateway's databases (`agentes-<stamp>.evogo_auth.dump`, …), and the `files` volume (`agentes-<stamp>.files.tar.gz`; `BACKUP_FILES=off` leaves
+it out, and with files in an S3 bucket it is empty). With an age key (below) and `BACKUP_SECRET=on`, the
+master secret goes too, encrypted (`agentes-<stamp>.secret.age`); never without the key. To lose less than a day if the server is lost, dump more often:
 `BACKUP_INTERVAL_HOURS=6` dumps at 03:00, 09:00, 15:00 and 21:00 UTC, and `1` every hour. Each dump is
 the whole database, so with hourly dumps a shorter `BACKUP_RETENTION_DAYS` keeps the bucket small. While
 a dump runs, an upgrade's migration that changes a table waits for it to end, and the app's requests to
@@ -2335,8 +2338,8 @@ docker compose run --rm backup now     # a dump right away, before a big upgrade
 docker compose run --rm backup list    # the dumps in the bucket
 ```
 
-The dumps cover the database, files kept in Postgres included. Files in an S3 bucket stay there;
-files in the `files` volume need the commands below.
+The backups cover the databases, files kept in Postgres included, and the `files` volume. Files in an
+S3 bucket stay there.
 
 **By hand**, on the server:
 
@@ -2352,7 +2355,23 @@ The `umask` makes both files readable by you alone: they hold every message and 
 consistent while the app runs. Schedule both and copy the results off the server (in a crontab,
 start the line with `cd /path/to/compose/dir && umask 077;` and write `\%F`).
 
-**Restore** with the app stopped, so nothing writes in between, into an emptied database: tables that
+**Restore from the bucket** with `restore.sh`, in the same image, with the app and the gateway stopped.
+It brings one backup down (a stamp from `list`, or `latest`), decrypts it with the private key, checks
+every part, and only then restores each database into one of its name (a database with tables only
+with `RESTORE_REPLACE=yes`) and the files into the volume:
+
+```sh
+docker compose stop dougbot whatsapp
+docker compose run --rm -T -v "$PWD/key.txt:/run/key.txt:ro" -v files:/restore \
+  -e BACKUP_AGE_IDENTITY=/run/key.txt -e RESTORE_FILES_DIR=/restore -e RESTORE_REPLACE=yes \
+  --entrypoint restore.sh backup latest
+docker compose up -d
+```
+
+Without encryption, leave out the key's two settings. A backup with the secret writes it where
+`RESTORE_SECRET_FILE` says: it goes in `.env` as `DOUGBOT_SECRET`.
+
+**Restore by hand** with the app stopped, so nothing writes in between, into an emptied database: tables that
 a newer version added aren't in an older dump and would keep it from replacing the rest. A dump in
 the bucket comes down to the server first, under a name from `list`. An encrypted one (`.dump.age`)
 is decrypted with the private key, which the server doesn't have:
