@@ -1468,7 +1468,7 @@ test("pull: the worker's end reads root's frames as a fetch, and a cut stream as
     () => {},
   );
   const frame = (f: Record<string, unknown>) => fromRoot.write(`${JSON.stringify(f)}\n`);
-  const headers = (pullId: string) => ({ "x-agentes-pull-id": pullId });
+  const headers = (pullId: string) => ({ "x-dougbot-pull-id": pullId });
 
   const whole = link.fetch("ignored", { method: "GET", headers: headers("p1") });
   await waitFor(() => said.length === 1);
@@ -1568,6 +1568,9 @@ test("push: the worker's bytes go out from here with the machine token, only to 
   expect(puts[0]?.init.headers).toEqual({
     authorization: "Bearer agm_machine",
     "content-type": "application/pdf",
+    "x-dougbot-file-name": "report.pdf",
+    "x-dougbot-sha256": sha256,
+    "x-dougbot-upload-id": uploadId,
     "x-agentes-file-name": "report.pdf",
     "x-agentes-sha256": sha256,
     "x-agentes-upload-id": uploadId,

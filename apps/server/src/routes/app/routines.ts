@@ -1065,7 +1065,7 @@ export function routineRoutes(deps: AppDeps) {
       security,
       summary: "A new signing secret (shown this once): from now on calls must be signed with it",
       description:
-        "A call carries the HMAC-SHA256 of its raw body as `X-Agentes-Signature: sha256=<hex>` (GitHub's `X-Hub-Signature-256` works too).",
+        "A call carries the HMAC-SHA256 of its raw body as `X-DougBot-Signature: sha256=<hex>` (GitHub's `X-Hub-Signature-256` works too, and `X-Agentes-Signature`, its name before DougBot had its own).",
       request: { params: RoutineParams },
       responses: { 200: json(z.object({ secret: z.string(), hook: Hook })), ...errors },
     }),

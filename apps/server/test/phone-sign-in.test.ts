@@ -4,7 +4,7 @@ import { browser, createTestServer, ORIGIN, signUp, type TestServer } from "./ha
 
 /**
  * "Abrir no celular": the web app mints a one-time sign-in for the QR code; the phone app (ADR 0035: no
- * Origin, `X-Agentes-Client: mobile`, the Expo plugin's `expo-origin`) trades it for a session of its own.
+ * Origin, `X-DougBot-Client: mobile`, the Expo plugin's `expo-origin`) trades it for a session of its own.
  * And `GET /api/instance`, what the apps check before using a server.
  */
 
@@ -15,7 +15,7 @@ afterEach(async () => {
   await current?.close();
 });
 
-const MOBILE = { "x-agentes-client": "mobile" };
+const MOBILE = { "x-dougbot-client": "mobile" };
 
 /** The phone trading a token, before it has any cookie. */
 const trade = (token: string) =>

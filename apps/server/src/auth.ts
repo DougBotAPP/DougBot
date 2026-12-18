@@ -91,7 +91,7 @@ import { phoneBrowserSignIn, phoneFlowStarted } from "./phone-browser-sign-in";
  * app (ADR 0035) signs in through the Expo plugin: its scheme
  * `dougbot://` is trusted (and agentes.chat's `agenteschat://` for its older
  * builds, docs/adr/doug-0207-dougbot-link-scheme.md), it keeps the cookie in the device's secure
- * store and sends it back in a `Cookie` header with `X-Agentes-Client: mobile`.
+ * store and sends it back in a `Cookie` header with `X-DougBot-Client: mobile`.
  * The Mac app's window loads the site itself and signs in like the web; for
  * Google and Apple it borrows the browser (`desktop-sign-in.ts`, ADR 0036).
  */

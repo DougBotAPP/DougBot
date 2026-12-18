@@ -18,6 +18,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
+import { desktopEventScript } from "@dougbot/ui/desktop-events";
 import type {
   BrowserWindow,
   Event as ElectronEvent,
@@ -780,7 +781,7 @@ export function front(win: BrowserWindow | null = mainWindow()): void {
 
 /** Script injected into a server window to keep its zoom, full-screen and real maximized state in sync with Electron. */
 export const fitPageScript = (zoom: number, full: boolean, maximized: boolean): string =>
-  `document.documentElement.style.setProperty('--app-zoom','${zoom}');document.documentElement.toggleAttribute('data-fullscreen',${full});document.documentElement.setAttribute('data-maximized','${maximized ? "true" : "false"}');window.dispatchEvent(new Event('agentes:window-maximized'));`;
+  `document.documentElement.style.setProperty('--app-zoom','${zoom}');document.documentElement.toggleAttribute('data-fullscreen',${full});document.documentElement.setAttribute('data-maximized','${maximized ? "true" : "false"}');${desktopEventScript("window-maximized")}`;
 
 /**
  * Tells a window's page its zoom (`--app-zoom`: its title bar stays 48pt and level with the window's buttons),
@@ -807,7 +808,7 @@ export function syncWindowHidden(win: BrowserWindow | null, hidden: boolean): vo
   (win.webContents as { setBackgroundThrottling?: (allowed: boolean) => void }).setBackgroundThrottling?.(hidden);
   void win.webContents
     .executeJavaScript(
-      `document.documentElement.toggleAttribute('data-window-hidden',${hidden});window.dispatchEvent(new Event('agentes:window-visibility'));`,
+      `document.documentElement.toggleAttribute('data-window-hidden',${hidden});${desktopEventScript("window-visibility")}`,
     )
     .catch(() => {});
 }

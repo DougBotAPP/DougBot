@@ -978,7 +978,7 @@ export class PhoneManager {
 
   /** `xcrun devicectl <args> --quiet --json-output`, read; null when it failed (no devicectl before Xcode 15). */
   private async devicectlJson(xcrun: string, args: string[]): Promise<unknown> {
-    const file = path.join(os.tmpdir(), `agentes-devicectl-${process.pid}-${this.tick}-${args[0]}.json`);
+    const file = path.join(os.tmpdir(), `dougbot-devicectl-${process.pid}-${this.tick}-${args[0]}.json`);
     try {
       const r = await runTool(xcrun, ["devicectl", ...args, "--quiet", "--json-output", file], {
         timeoutMs: 20_000,
@@ -1550,7 +1550,7 @@ export class PhoneManager {
         }
         if (ext !== ".app" && ext !== ".ipa")
           throw new RunnerError("bad_request", "An iPhone installs an .ipa or an .app.");
-        const json = path.join(os.tmpdir(), `agentes-install-${stamp(this.now())}.json`);
+        const json = path.join(os.tmpdir(), `dougbot-install-${stamp(this.now())}.json`);
         try {
           await ok(
             ["devicectl", "device", "install", "app", "--device", udid, file, "--quiet", "--json-output", json],

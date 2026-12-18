@@ -173,7 +173,8 @@ on expo.dev (EAS environment variables) for EAS:
 
 Why the API URL must equal the public URL: React Native's WebSocket adds an `Origin` derived from the URL
 (`wss://host` → `https://host`). The server accepts a request without `Origin` that carries
-`X-Agentes-Client: mobile`, and refuses a foreign `Origin` even with the header. So the app's host must be the
+`X-DougBot-Client: mobile` (the app also sends it as `X-Agentes-Client`, the only name servers older than
+docs/adr/doug-0209-dougbot-wire-names.md read), and refuses a foreign `Origin` even with the header. So the app's host must be the
 one the server considers its own.
 
 People can point the app at their own server ("Servidor: DougBot · Trocar" on sign-in, a QR code from the web

@@ -140,7 +140,11 @@ describe("providers", () => {
       ...input,
       orgId: "org-1",
     });
-    expect(local.calls[0]?.init?.headers).toEqual({ authorization: "Bearer own-key", "x-agentes-org": "org-1" });
+    expect(local.calls[0]?.init?.headers).toEqual({
+      authorization: "Bearer own-key",
+      "x-dougbot-org": "org-1",
+      "x-agentes-org": "org-1",
+    });
     for (const provider of ["groq", "openai"] as const) {
       const f = fake(Response.json({ text: "oi" }));
       await createSpeechEngine(provider, { apiKey: "key" }, options(f))?.file({ ...input, orgId: "org-1" });
@@ -166,7 +170,7 @@ describe("providers", () => {
     engine?.warm?.("org-1");
     await Bun.sleep(1);
     expect(warm.calls.map((call) => [call.url, call.init?.method, call.init?.headers])).toEqual([
-      ["http://speech/v1/warm", "POST", { "x-agentes-org": "org-1" }],
+      ["http://speech/v1/warm", "POST", { "x-dougbot-org": "org-1", "x-agentes-org": "org-1" }],
     ]);
     expect(createSpeechEngine("local", { baseUrl: "http://speech/v1" })?.warm).toBeUndefined();
     expect(createSpeechEngine("groq", { apiKey: "key" })?.warm).toBeUndefined();

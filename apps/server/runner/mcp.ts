@@ -520,7 +520,7 @@ export class McpBridge {
       info = authorized();
     }
     if (!info) {
-      return { ok: false, error: "Not allowed: this task has no agentes tools." };
+      return { ok: false, error: "Not allowed: this task has no DougBot tools." };
     }
     if (!info.running) {
       // A brain process between turns: its background refresh waits for the next turn, quietly.
@@ -725,7 +725,7 @@ export class McpBridge {
   private session(socket: Socket, req: IpcRequest, rest: string) {
     const info = typeof req.taskId === "string" ? this.opts.task(req.taskId) : null;
     if (!info?.delegated || typeof req.token !== "string" || !sameToken(info.token, req.token)) {
-      socket.end(`${JSON.stringify({ ok: false, error: "Not allowed: this task has no agentes tools." })}\n`);
+      socket.end(`${JSON.stringify({ ok: false, error: "Not allowed: this task has no DougBot tools." })}\n`);
       return;
     }
     const { delegated } = info;

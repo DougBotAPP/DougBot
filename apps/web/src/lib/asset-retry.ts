@@ -5,6 +5,7 @@
  * before reloading so the window never reloads blindly into an unreachable server (`chrome-error://`).
  */
 import { HEALTH_PATH } from "@dougbot/client/boot";
+import { onDesktopEvent } from "@dougbot/ui/desktop-events";
 
 /** Backoff schedule (ms) for retrying a failed stylesheet link. */
 export const CSS_RETRY_DELAYS_MS = [500, 1500, 3000, 6000] as const;
@@ -38,7 +39,7 @@ export interface StylesheetRetryOptions {
 
 /**
  * Watches for failed `<link rel="stylesheet">` loads across the document (Vite lazy route CSS and deferred CSS) and
- * retries them automatically with backoff, as well as immediately on `online` and `agentes:server-recovered`.
+ * retries them automatically with backoff, as well as immediately on `online` and the desktop app's `server-recovered` (`onDesktopEvent`).
  */
 export function installStylesheetRetry(options: StylesheetRetryOptions = {}): () => void {
   const doc = options.doc ?? document;
@@ -127,12 +128,12 @@ export function installStylesheetRetry(options: StylesheetRetryOptions = {}): ()
 
   doc.addEventListener("error", onError, true);
   win.addEventListener("online", retryAllPending);
-  win.addEventListener("agentes:server-recovered", retryAllPending);
+  const offRecovered = onDesktopEvent(win, "server-recovered", retryAllPending);
 
   return () => {
     doc.removeEventListener("error", onError, true);
     win.removeEventListener("online", retryAllPending);
-    win.removeEventListener("agentes:server-recovered", retryAllPending);
+    offRecovered();
     for (const entry of pending.values()) {
       if (entry.timer !== null) clearTimeout(entry.timer);
     }

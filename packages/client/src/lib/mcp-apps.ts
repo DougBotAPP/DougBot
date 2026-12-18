@@ -53,10 +53,10 @@ export function mcpAppPage(html: string, theme: McpAppHost["theme"]): string {
 }
 
 const ofShim = (raw: unknown) =>
-  typeof raw === "object" && raw !== null ? (raw as { agentesMcpApp?: unknown; key?: unknown; up?: unknown }) : null;
+  typeof raw === "object" && raw !== null ? (raw as { dougbotMcpApp?: unknown; key?: unknown; up?: unknown }) : null;
 
 /** Our shim said the page started. */
-export const mcpAppStarted = (raw: unknown) => ofShim(raw)?.agentesMcpApp === "ready";
+export const mcpAppStarted = (raw: unknown) => ofShim(raw)?.dougbotMcpApp === "ready";
 
 /**
  * The word our shim made up as the page started, known to it and to us alone: the page's own scripts run after it and
@@ -64,13 +64,13 @@ export const mcpAppStarted = (raw: unknown) => ofShim(raw)?.agentesMcpApp === "r
  */
 export function mcpAppKey(raw: unknown): string | null {
   const m = ofShim(raw);
-  return m?.agentesMcpApp === "ready" && typeof m.key === "string" && m.key !== "" ? m.key : null;
+  return m?.dougbotMcpApp === "ready" && typeof m.key === "string" && m.key !== "" ? m.key : null;
 }
 
 /** The person pressed inside the page (a real pointer, as our shim heard it): down, or let go. Null otherwise. */
 export function mcpAppPress(raw: unknown, key: string | null): "down" | "up" | null {
   const m = ofShim(raw);
-  if (!key || m?.agentesMcpApp !== "press" || m.key !== key) return null;
+  if (!key || m?.dougbotMcpApp !== "press" || m.key !== key) return null;
   return m.up === true ? "up" : "down";
 }
 

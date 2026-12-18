@@ -87,7 +87,7 @@ export function parseWidth(value: string | null): number | null {
 }
 
 const keyOf = (shape: SidebarShape) => `${STORAGE_KEYS.sidebarWidth}.${shape}`;
-const EVENT = "agentes:sidebar-width";
+const EVENT = "dougbot:sidebar-width";
 const chosen: Record<SidebarShape, number | null> = {
   lab: parseWidth(storage.get(keyOf("lab"))),
   classic: parseWidth(storage.get(keyOf("classic"))),

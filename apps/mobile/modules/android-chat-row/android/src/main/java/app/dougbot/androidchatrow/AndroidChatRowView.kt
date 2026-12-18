@@ -750,6 +750,8 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
             val conn = (URL(uri).openConnection() as? HttpURLConnection) ?: return null
             conn.connectTimeout = 5000
             conn.readTimeout = 8000
+            // Both names (docs/adr/doug-0209-dougbot-wire-names.md): a server not yet updated reads only the second.
+            conn.setRequestProperty("X-DougBot-Client", "mobile")
             conn.setRequestProperty("X-Agentes-Client", "mobile")
             if (!cookie.isNullOrEmpty()) conn.setRequestProperty("Cookie", cookie)
             try {

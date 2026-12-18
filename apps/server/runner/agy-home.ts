@@ -460,13 +460,13 @@ export const agyChatAgent = (): string =>
   [
     "---",
     `name: ${AGY_CHAT_AGENT}`,
-    "description: Answers the team in DougBot through the agentes tools only.",
+    "description: Answers the team in DougBot through the DougBot tools only.",
     "tools: []",
     "mainAgent: true",
     "subagent: false",
     "commandExecutionPolicy: off",
     "---",
-    "Use only the agentes tools. Never read or write files, run commands, browse or start other agents.",
+    "Use only the DougBot tools. Never read or write files, run commands, browse or start other agents.",
     "",
   ].join("\n");
 

@@ -548,7 +548,7 @@ test.if(posix)("the runner starts the agent's Chrome itself and every command co
   expect(ua).toContain("Chrome/156.0.0.0");
   expect(ua).not.toContain("Headless");
   // The agent's start page file, no extension.
-  expect(chrome.args.at(-1)).toMatch(/^file:\/\/.+\/agentes-start\.html$/);
+  expect(chrome.args.at(-1)).toMatch(/^file:\/\/.+\/dougbot-start\.html$/);
   expect(chrome.args.some((a) => a.startsWith("--load-extension"))).toBe(false);
 
   // Before it, the quick open asked the daemon for its relay (`openQuick`), which the fake says isn't up yet.
@@ -2612,7 +2612,7 @@ test.if(posix)(
     expect(t.chromes[1]?.profile).toBe(profile);
     expect(t.chromes[1]?.cookies).toEqual(["shop_session", "shop_prefs"]);
     // One page, as before: the agent's command goes on it.
-    expect(t.chromes[1]?.tabs).toEqual([expect.stringMatching(/^file:\/\/.+\/agentes-start\.html$/)]);
+    expect(t.chromes[1]?.tabs).toEqual([expect.stringMatching(/^file:\/\/.+\/dougbot-start\.html$/)]);
   },
 );
 
@@ -2901,8 +2901,8 @@ test.if(posix)(
     await snap.manager.warm(dev, folder, false);
     const page = new URL(snap.chromes[0]?.args.at(-1) ?? "");
     expect(page.protocol).toBe("file:");
-    expect(decodeURIComponent(page.pathname)).toBe(path.join(folder, ".dougbot", "start", "agentes-start.html"));
-    expect(existsSync(path.join(folder, ".dougbot", "start", "agentes-start.html"))).toBe(true);
+    expect(decodeURIComponent(page.pathname)).toBe(path.join(folder, ".dougbot", "start", "dougbot-start.html"));
+    expect(existsSync(path.join(folder, ".dougbot", "start", "dougbot-start.html"))).toBe(true);
     // Any other browser keeps it under the runner's home, out of the agent's folder.
     const other = setup();
     const otherFolder = await other.folder();
@@ -2922,7 +2922,7 @@ test.if(posix)(
     expect(twice.map((w) => w.started).sort()).toEqual([false, true]);
     expect(t.chromes).toHaveLength(1);
     expect(headless(t.chromes[0])).toBe(true);
-    expect(t.chromes[0]?.args.at(-1)).toMatch(/^file:\/\/.+\/agentes-start\.html$/);
+    expect(t.chromes[0]?.args.at(-1)).toMatch(/^file:\/\/.+\/dougbot-start\.html$/);
     expect(t.logged()).toEqual([]);
     expect(t.sockets).toHaveLength(0);
     expect(t.frames).toEqual([]);
@@ -4099,7 +4099,7 @@ test.if(posix)(
 
       expect(await t.act("open", ["https://shop.example.com"])).toMatchObject({ success: true });
       expect(leftoverAtStart).toEqual([false]);
-      expect(chromes.started.map((c) => c.tabs)).toEqual([[expect.stringMatching(/\/agentes-start\.html$/)]]);
+      expect(chromes.started.map((c) => c.tabs)).toEqual([[expect.stringMatching(/\/dougbot-start\.html$/)]]);
       const recorded = JSON.parse(readFileSync(path.join(t.home, "browser", "chromes.json"), "utf8")) as {
         pid: number;
       }[];
@@ -4171,7 +4171,7 @@ test.if(posix)(
 
       expect(await t.act("open", ["https://shop.example.com"])).toMatchObject({ success: true });
       expect(leftoverAtStart).toEqual([false]);
-      expect(chromes.started.map((c) => c.tabs)).toEqual([[expect.stringMatching(/\/agentes-start\.html$/)]]);
+      expect(chromes.started.map((c) => c.tabs)).toEqual([[expect.stringMatching(/\/dougbot-start\.html$/)]]);
     } finally {
       leftover.kill("SIGKILL");
     }
@@ -4319,7 +4319,7 @@ test.if(posix)(
       await Bun.sleep(20);
       json.targets.splice(0);
       await t.act("open", ["https://shop.example.com/"]);
-      expect(chromes.started[2]?.args.at(-1)).toMatch(/^file:\/\/.+\/agentes-start\.html$/);
+      expect(chromes.started[2]?.args.at(-1)).toMatch(/^file:\/\/.+\/dougbot-start\.html$/);
       expect(chromes.started[2]?.args).not.toContain("https://site0.example/a?step=0");
     } finally {
       devtools.stop();
@@ -4352,7 +4352,7 @@ test.if(posix)(
       expect(chromes.started[0]?.killed || chromes.started[0]?.closed).toBe(true);
 
       await t.act("open", ["https://heavy.example/"]);
-      expect(chromes.started[1]?.args.at(-1)).toMatch(/^file:\/\/.+\/agentes-start\.html$/);
+      expect(chromes.started[1]?.args.at(-1)).toMatch(/^file:\/\/.+\/dougbot-start\.html$/);
       expect(chromes.started[1]?.args).not.toContain("https://other.example/");
 
       await waitFor(() => devtools.asked.includes("Network.enable page-1"));
@@ -4383,7 +4383,7 @@ test.if(posix)("a browser the runner closed as idle starts on its one page after
     });
     await t.act("open", ["https://heavy.example/"]);
     await t.act("tab", []);
-    const record = path.join(chromes.started[0]?.profile ?? "", "agentes-tabs.json");
+    const record = path.join(chromes.started[0]?.profile ?? "", "dougbot-tabs.json");
     expect(existsSync(record)).toBe(true);
     now += 61_000;
     await t.manager.sweep();
@@ -4391,7 +4391,7 @@ test.if(posix)("a browser the runner closed as idle starts on its one page after
 
     boot = "boot-b";
     await t.act("open", ["https://heavy.example/"]);
-    expect(chromes.started[1]?.args.at(-1)).toMatch(/^file:\/\/.+\/agentes-start\.html$/);
+    expect(chromes.started[1]?.args.at(-1)).toMatch(/^file:\/\/.+\/dougbot-start\.html$/);
   } finally {
     devtools.stop();
   }
@@ -4417,12 +4417,13 @@ test.if(posix)(
       await t.act("open", ["https://shop.example.com/"]);
       await t.manager.stop(dev);
       const profile = chromes.started[0]?.profile ?? "";
+      // The record under its name before doug-0209, as a runner not yet updated left it: still read, and dropped.
       const record = path.join(profile, "agentes-tabs.json");
       expect(existsSync(record)).toBe(false);
 
       boot = "boot-b";
       await t.act("open", ["https://shop.example.com/"]);
-      expect(chromes.started[1]?.args.at(-1)).toMatch(/^file:\/\/.+\/agentes-start\.html$/);
+      expect(chromes.started[1]?.args.at(-1)).toMatch(/^file:\/\/.+\/dougbot-start\.html$/);
       await t.manager.stop(dev);
 
       const long = `https://long.example/#${"x".repeat(5000)}`;
@@ -4593,7 +4594,7 @@ test.if(posix)("a Vault login is typed once on its site, checked in the page bet
   const commands = JSON.parse(batchesOf(t)[0]?.stdin ?? "[]") as string[][];
   expect(commands.map((c) => c[0])).toEqual(["focus", "eval", "fill", "eval"]);
   expect(commands[0]).toEqual(["focus", "@e4"]);
-  const mark = /^\[data-agentes-fill="([0-9a-f]{32})"\]$/.exec(commands[2]?.[1] ?? "")?.[1];
+  const mark = /^\[data-dougbot-fill="([0-9a-f]{32})"\]$/.exec(commands[2]?.[1] ?? "")?.[1];
   expect(mark).toBeDefined();
   expect(commands[2]).toEqual(["fill", `[${FILL_MARK_ATTR}="${mark}"]`, password]);
   expect(commands[1]?.[1]).toContain(mark as string);

@@ -344,6 +344,14 @@ function soniox(apiKey: string, options: SpeechOptions): SpeechEngine {
   };
 }
 
+/**
+ * The workspace, told to a speech server of one's own. Under DougBot's own name and, for a while, under the one it
+ * had before (docs/adr/doug-0209-dougbot-wire-names.md): a server set up to read `X-Agentes-Org` keeps working until
+ * its owner moves it to `X-DougBot-Org`. A provider is never told either.
+ */
+const ORG_HEADER = "x-dougbot-org";
+const LEGACY_ORG_HEADER = "x-agentes-org";
+const orgHeaders = (orgId: string): Record<string, string> => ({ [ORG_HEADER]: orgId, [LEGACY_ORG_HEADER]: orgId });
 /** The OpenAI format: OpenAI itself, Groq, DeepInfra, and a server of one's own (Speaches, a local Whisper or Parakeet). */
 function openAiFormat(
   config: {
@@ -354,7 +362,7 @@ function openAiFormat(
     model: string;
     nanoUsdPerHour: number;
     minBilledSeconds: number;
-    /** A server of one's own: told the workspace (`X-Agentes-Org`), never a provider. */
+    /** A server of one's own: told the workspace (`X-DougBot-Org`), never a provider. */
     ownServer?: boolean;
     warm?: boolean;
   },
@@ -364,7 +372,7 @@ function openAiFormat(
   const base = config.baseUrl.replace(/\/+$/, "");
   const headers = (orgId: string | undefined): Record<string, string> => ({
     ...(config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}),
-    ...(config.ownServer && orgId ? { "x-agentes-org": orgId } : {}),
+    ...(config.ownServer && orgId ? orgHeaders(orgId) : {}),
   });
   return {
     id: config.id,

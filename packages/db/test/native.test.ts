@@ -20,6 +20,7 @@ import {
   dumpPglite,
   FOLDER_FILE,
   folderVersion,
+  LEGACY_FOLDER_FILE,
   openPglite,
   PG_MAJOR,
   PGLITE_VERSION,
@@ -77,6 +78,17 @@ test("a folder written by another Postgres major is refused before anything open
   writeFileSync(join(bare, "PG_VERSION"), `${PG_MAJOR - 1}\n`);
   expect(folderVersion(bare)).toEqual({ pglite: "", pgMajor: PG_MAJOR - 1 });
   expect(() => openPglite(bare)).toThrow(PgMajorMismatchError);
+});
+
+test("a folder made before doug-0209 says what wrote it in agentes.json; dougbot.json wins where both are", () => {
+  const older = join(root, "older");
+  mkdirSync(older);
+  writeFileSync(join(older, LEGACY_FOLDER_FILE), JSON.stringify({ pglite: "0.3.0", pgMajor: PG_MAJOR - 1 }));
+  expect(folderVersion(older)).toEqual({ pglite: "0.3.0", pgMajor: PG_MAJOR - 1 });
+  expect(() => openPglite(older)).toThrow(PgMajorMismatchError);
+  writeFileSync(join(older, FOLDER_FILE), JSON.stringify({ pglite: PGLITE_VERSION, pgMajor: PG_MAJOR }));
+  expect(folderVersion(older)).toEqual({ pglite: PGLITE_VERSION, pgMajor: PG_MAJOR });
+  expect(FOLDER_FILE).toBe("dougbot.json");
 });
 
 test("the pinned versions are the ones that run", async () => {

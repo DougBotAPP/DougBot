@@ -136,7 +136,7 @@ export class AppleTunnels {
    * `TunnelMissing` when it can't be had for certain: never another address.
    */
   async address(xcrun: string, udid: string): Promise<Tunnel> {
-    const file = path.join(os.tmpdir(), `agentes-tunnel-${process.pid}-${udid.replace(/[^\w-]/g, "_")}.json`);
+    const file = path.join(os.tmpdir(), `dougbot-tunnel-${process.pid}-${udid.replace(/[^\w-]/g, "_")}.json`);
     try {
       const r = await runTool(
         xcrun,

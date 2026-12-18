@@ -171,7 +171,7 @@ test("headed: maximized on the agent's display, no automation bars, the debuggin
   expect(args).toContain("--class=agentes-browser");
   // On nothing, Chrome's own new tab: the desktop's wallpaper names the agent (docs/adr/doug-0163-agent-wallpaper.md).
   expect(args.at(-1)).toBe("chrome://newtab/");
-  expect(chromeLaunchArgs(VERSION, "/p", "linux", null, true, "about:blank", 0, "/s/agentes-start.html").at(-1)).toBe(
+  expect(chromeLaunchArgs(VERSION, "/p", "linux", null, true, "about:blank", 0, "/s/dougbot-start.html").at(-1)).toBe(
     "chrome://newtab/",
   );
   expect(chromeLaunchArgs(VERSION, "/p", "linux", null, true, "https://shop.example/cart").at(-1)).toBe(

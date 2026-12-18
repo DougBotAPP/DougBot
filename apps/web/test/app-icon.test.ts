@@ -29,7 +29,7 @@ describe("the app icon in a browser (ADR 0179)", () => {
     document.head.innerHTML = '<link rel="icon" href="/favicon.svg" />';
     const changes: string[] = [];
     const listen = () => changes.push(String(appIcon()));
-    window.addEventListener("agentes:app-icon", listen);
+    window.addEventListener("dougbot:app-icon", listen);
     await setAppIcon("moon");
     expect(document.querySelector('link[rel="icon"]')?.getAttribute("href")).toBe("/app-icons/moon.ico");
     expect(localStorage.getItem(STORAGE_KEYS.appIcon)).toBe("moon");
@@ -37,7 +37,7 @@ describe("the app icon in a browser (ADR 0179)", () => {
     await setAppIcon("night");
     expect(document.querySelector('link[rel="icon"]')?.getAttribute("href")).toBe("/favicon.svg");
     expect(changes).toEqual(["moon", "night"]);
-    window.removeEventListener("agentes:app-icon", listen);
+    window.removeEventListener("dougbot:app-icon", listen);
   });
 
   test("an agent picked is kept with who it is and its look, and read back only when well formed", async () => {

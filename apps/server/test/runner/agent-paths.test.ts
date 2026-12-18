@@ -37,7 +37,7 @@ function worker(tools: Partial<RunnerAccess["tools"]> = {}, folders: RunnerAcces
   const uploads: { name: string; body: Uint8Array }[] = [];
   ctx.fetch = async (_url, init) => {
     uploads.push({
-      name: decodeURIComponent(new Headers(init.headers as Record<string, string>).get("x-agentes-file-name") ?? ""),
+      name: decodeURIComponent(new Headers(init.headers as Record<string, string>).get("x-dougbot-file-name") ?? ""),
       body: init.body as unknown as Uint8Array,
     });
     return new Response("{}", { status: 200 });

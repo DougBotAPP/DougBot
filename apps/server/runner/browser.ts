@@ -1139,7 +1139,7 @@ export async function launchChromeBehind(
   const fixed = args.some((a) => a.startsWith("--remote-debugging-port=") && a !== "--remote-debugging-port=0");
   if (!app || env || fixed || !args.includes("--headless=new")) return launchChrome(exe, args, profile, env);
   const portFile = path.join(profile, "DevToolsActivePort");
-  const log = path.join(profile, "agentes-start.log");
+  const log = path.join(profile, "dougbot-start.log");
   await Promise.all([rm(portFile, { force: true }), rm(log, { force: true })]);
   const opened = await new Promise<boolean>((resolve) => {
     const child = spawn(open, ["-g", "-j", "-n", "-a", app, "--stderr", log, "--args", ...args], {
@@ -2219,7 +2219,9 @@ export function tabsToReopen(urls: readonly unknown[]): string[] {
  * Where `recordTabs` keeps the agent's tabs: in its Chrome's profile, which the agent's tools never read
  * (`AGENT_BROWSER_PROFILE` in the command policy), like its cookies.
  */
-const TABS_FILE = "agentes-tabs.json";
+const TABS_FILE = "dougbot-tabs.json";
+/** The same record in a profile last closed before doug-0209: read once when there is no new one, then removed. */
+const LEGACY_TABS_FILE = "agentes-tabs.json";
 const TABS_FILE_BYTES = 64 * 1024;
 const TAB_URL_CHARS = 2048;
 
@@ -4362,7 +4364,8 @@ export class BrowserManager {
    * where the boot can't be told (`bootId` is empty), or with nothing kept: Chrome starts on its one page.
    */
   private reopenedTabs(profile: string, allowed: readonly string[]): string[] | null {
-    const kept = readSmallJson(path.join(profile, TABS_FILE), TABS_FILE_BYTES);
+    const own = path.join(profile, TABS_FILE);
+    const kept = readSmallJson(existsSync(own) ? own : path.join(profile, LEGACY_TABS_FILE), TABS_FILE_BYTES);
     if (!isRecord(kept) || typeof kept.boot !== "string" || !Array.isArray(kept.urls)) return null;
     const boot = this.bootId();
     if (!kept.boot || !boot || kept.boot === boot) return null;
@@ -4374,7 +4377,9 @@ export class BrowserManager {
   private dropTabs(session: Session) {
     session.tabsRecorded = undefined;
     try {
-      rmSync(path.join(session.folder, AGENT_BROWSER_PROFILE, TABS_FILE), { force: true });
+      for (const name of [TABS_FILE, LEGACY_TABS_FILE]) {
+        rmSync(path.join(session.folder, AGENT_BROWSER_PROFILE, name), { force: true });
+      }
     } catch {
       // the next tidy writes it again, on this boot
     }

@@ -50,7 +50,7 @@ describe("lazy stylesheet and preload chunk retry", () => {
     }
   });
 
-  test("retries failed stylesheets immediately when agentes:server-recovered fires", () => {
+  test("retries failed stylesheets immediately when the desktop app says the server recovered", () => {
     const stop = installStylesheetRetry({ delays: [60_000] });
     try {
       const link = document.createElement("link");
@@ -61,7 +61,7 @@ describe("lazy stylesheet and preload chunk retry", () => {
       link.dispatchEvent(new Event("error", { bubbles: false }));
       expect(document.head.querySelectorAll('link[rel="stylesheet"]').length).toBe(1);
 
-      window.dispatchEvent(new Event("agentes:server-recovered"));
+      window.dispatchEvent(new Event("dougbot:server-recovered", { cancelable: true }));
       const links = [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')];
       expect(links.length).toBe(2);
       expect(links[1]?.getAttribute("href")).toBe("/assets/org._orgId-xyz.css?_r=1");

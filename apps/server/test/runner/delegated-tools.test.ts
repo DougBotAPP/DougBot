@@ -1360,7 +1360,7 @@ test("a relay needs the right token and a delegated task", async () => {
       relay.send(rpc("tools/list", {}, 1));
       expect(await relay.done).toBe(1);
       expect(relay.seen).toEqual([]);
-      expect(String(stderr.mock.calls[0]?.[0])).toContain("Not allowed: this task has no agentes tools.");
+      expect(String(stderr.mock.calls[0]?.[0])).toContain("Not allowed: this task has no DougBot tools.");
     } finally {
       stderr.mockRestore();
     }
