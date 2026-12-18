@@ -724,7 +724,9 @@ export async function noticePushSent(
     .set({ status: sent ? "delivered" : "unreached", settledAt: now })
     .where(
       and(
-        eq(unaskedNotices.status, "sending"),
+        // A push that did go out rang even when it came past `SENDING_KEPT_MS` and the sweep had given its place back
+        // (a stopped worker, a full outbox): it is counted then too. One that didn't only closes what still waits.
+        sent ? inArray(unaskedNotices.status, ["sending", "unreached"]) : eq(unaskedNotices.status, "sending"),
         sql`${unaskedNotices.refs} ->> 'notificationId' = ${notificationId}`,
         key ? eq(unaskedNotices.itemKey, key) : undefined,
       ),

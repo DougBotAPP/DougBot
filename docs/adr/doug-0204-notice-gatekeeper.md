@@ -55,7 +55,8 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
      (`device`). Having a device is not a push delivered: while its push is on its way the notice is `sending`, which
      holds the interruption (so two at once can't both take the last one) and is settled by the push job
      (`noticePushSent`: `delivered` when a device took it, `unreached` when nothing was sent, `uncertain` when the
-     provider refused it) or, past `SENDING_KEPT_MS`, by the workers' tick (`unreached`). A merge into an open row
+     provider refused it) or, past `SENDING_KEPT_MS`, by the workers' tick (`unreached`; a push job that still sends
+     after that, behind a stopped worker, makes it `delivered` again, since the phone rang). A merge into an open row
      pushes nothing (the banner's caller says so, `alertOf`'s `pushes`): with the app closed it is `unreached`, spends
      nothing and is not one of three ignored.
    - "The app open" is the server's presence, the one that tells the workspace who is online (`announcePresence`, ADR
