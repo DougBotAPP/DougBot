@@ -590,4 +590,11 @@ person's choice with new defaults.
 
 The rules are pure in `packages/client/src/lib/lab-list.ts` (`ListArrangement`, `byFolder`, `byKind`) and the web draws
 them in `LabSidebar`. `packages/client/test/lab-sectors.test.ts` and `apps/web/test/lab-shape.test.tsx` hold it; the
-strip's own tests (`apps/web/test/lab-side.test.tsx`) choose it first. The phone's Conversas is unchanged.
+strip's own tests (`apps/web/test/lab-side.test.tsx`) choose it first.
+
+On the phone, Conversas follows the same rules (`todasParts` in `apps/mobile/src/features/chats/sectors.ts`): its
+pinned were rows with names already, and on Todas they are now the part "Fixadas", then the categories, the sectors
+and "Outras conversas" (or Agentes, Pessoas and Grupos), each closing on its own as the sectors did. "Agrupar por" is
+in every part's long press and in Todas' chip held, kept on the phone (`STORED.listGrouping`); "Não agrupar" keeps
+the list as it was, the unread group on top. The phone has no strip of faces, so it has no choice of how the pinned
+look. `apps/mobile/test/features/lab-sectors.test.ts` holds it.
