@@ -19441,6 +19441,7 @@
       "needsReconnect": "Agents kunnen hem niet gebruiken tot hij opnieuw is gekoppeld.",
       "ownerOnly": "Alleen {{name}} geeft toegang tot deze mailbox.",
       "ownerOnlyUnknown": "Alleen de persoon die deze mailbox heeft gekoppeld kan toegang geven.",
+      "ownerOnlyTeam": "Dit is de mailbox van het team: alleen wie connectors beheert, kan toegang geven.",
       "onlyYou": "{{name}} gebruikt deze mailbox alleen voor jou, in je DM.",
       "onlyYouAll": "{{name}} gebruikt je mailboxen alleen voor jou, in je DM.",
       "remove": "Toegang intrekken",
@@ -19827,7 +19828,10 @@
       "accountNotFound": "Deze mailbox is niet meer gekoppeld. Koppel hem opnieuw bij Connectors.",
       "fromNotMailbox": "“Versturen als” moet een van de adressen van deze mailbox zijn. Kies een ander.",
       "ownerOnly": "Alleen {{ownerName}} kan een agent toegang geven tot {{address}}: die heeft het gekoppeld.",
-      "ownerOnlyUnknown": "Alleen de persoon die {{address}} heeft gekoppeld, kan een agent er toegang toe geven."
+      "ownerOnlyUnknown": "Alleen de persoon die {{address}} heeft gekoppeld, kan een agent er toegang toe geven.",
+      "ownerOnlyTeam": "{{address}} is de mailbox van het team: alleen wie connectors beheert, kan een agent er toegang toe geven.",
+      "otherOwner": "Alleen de eigenaar van deze mailbox kan hem omzetten, en alleen naar de eigen Google-login.",
+      "moveMailboxTaken": "Het team heeft al een mailbox in gebruik voor dit adres. Ontkoppel eerst een van de twee."
     },
     "join": {
       "linkClosed": "Deze link werkt niet meer. Vraag wie hem stuurde om een nieuwe.",

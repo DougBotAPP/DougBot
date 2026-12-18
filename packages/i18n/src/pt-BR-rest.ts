@@ -16981,6 +16981,7 @@ export const ptBRRest = {
       needsReconnect: "Os agentes só usam depois de reconectar.",
       ownerOnly: "Só {{name}} dá acesso a esta caixa.",
       ownerOnlyUnknown: "Só quem conectou esta caixa pode dar acesso.",
+      ownerOnlyTeam: "É a caixa do time: só quem gerencia os conectores pode dar acesso.",
       onlyYou: "{{name}} só usa esta caixa para você, na sua DM.",
       /** The same, said once over a list of mailboxes. */
       onlyYouAll: "{{name}} só usa as suas caixas para você, na sua DM.",
@@ -17408,6 +17409,9 @@ export const ptBRRest = {
       fromNotMailbox: "“Enviar como” precisa ser um endereço desta caixa. Escolha outro.",
       ownerOnly: "Só {{ownerName}} pode dar a um agente acesso a {{address}}: foi quem conectou a caixa.",
       ownerOnlyUnknown: "Só quem conectou {{address}} pode dar a um agente acesso a ela.",
+      ownerOnlyTeam: "{{address}} é a caixa do time: só quem gerencia os conectores pode dar a um agente acesso a ela.",
+      otherOwner: "Só quem é dono desta caixa pode mudá-la, e só para o próprio login do Google.",
+      moveMailboxTaken: "O time já tem uma caixa em uso para este endereço. Desconecte uma das duas primeiro.",
     },
     join: {
       linkClosed: "Este link não funciona mais. Peça um novo a quem mandou.",

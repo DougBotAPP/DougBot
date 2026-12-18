@@ -485,7 +485,11 @@ test("only who connected a mailbox gives an agent access to it; admins and the a
   const ana = await addMember(db, org.id, "member", "Ana Mock");
   const mail = async () => (await getAgentMail(db, ana.id, org.id, agent.id))[0];
   const level = async () => (await mail())?.level;
-  await db.update(schema.mailAccounts).set({ createdByUserId: ana.id }).where(eq(schema.mailAccounts.id, account.id));
+  // Whose it is (`owner_key`) decides, not who signed it in (doug-0099 addendum 2026-12-18).
+  await db
+    .update(schema.mailAccounts)
+    .set({ createdByUserId: ana.id, ownerKey: ana.id })
+    .where(eq(schema.mailAccounts.id, account.id));
   await giveMail(as(ana), account.id, "read_write", { dailySendCap: 7 });
   expect(await level()).toBe("read_write");
   // An admin can't give or widen it, and the refusal names who can.
@@ -521,7 +525,10 @@ test("only who connected a mailbox loosens its actions or adds addresses; admins
   const { f, deps } = m;
   const account = await imapAccount(m);
   const ana = await addMember(f.db, f.org.id, "admin", "Ana Mock");
-  await f.db.update(schema.mailAccounts).set({ createdByUserId: ana.id }).where(eq(schema.mailAccounts.id, account.id));
+  await f.db
+    .update(schema.mailAccounts)
+    .set({ createdByUserId: ana.id, ownerKey: ana.id })
+    .where(eq(schema.mailAccounts.id, account.id));
   await updateMailAccount(deps, ana.id, f.org.id, account.id, {
     offActions: ["delete"],
     askActions: ["organize"],

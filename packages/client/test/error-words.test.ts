@@ -700,8 +700,6 @@ const PLAIN_LINE = new Set([
   "mail.daily_send_cap",
   "mail.no_password",
   "mail.not_reconnectable",
-  // "Mudar para Google" offers only the mailbox's own owner's sign-in (doug-0099): another one comes only from the API.
-  "mail.other_owner",
   "mail.preset",
   "mail.window_days",
   // Worded in `apps/web/src/components/marketplace/words.ts`.

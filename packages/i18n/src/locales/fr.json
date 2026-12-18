@@ -19963,6 +19963,7 @@
       "needsReconnect": "Les agents ne peuvent pas l'utiliser tant qu'elle n'est pas reconnectée.",
       "ownerOnly": "Seule la personne {{name}} donne accès à cette boîte mail.",
       "ownerOnlyUnknown": "Seule la personne qui a connecté cette boîte mail peut donner l'accès.",
+      "ownerOnlyTeam": "C'est la boîte mail de l'équipe : seule une personne qui gère les connecteurs peut donner l'accès.",
       "onlyYou": "{{name}} n'utilise cette boîte mail que pour vous, dans votre DM.",
       "onlyYouAll": "{{name}} n'utilise vos boîtes mail que pour vous, dans votre DM.",
       "remove": "Retirer l'accès",
@@ -20351,7 +20352,10 @@
       "accountNotFound": "Cette boîte mail n'est plus connectée. Reconnectez-la dans Connecteurs.",
       "fromNotMailbox": "« Envoyer en tant que » doit être l'une des adresses de cette boîte mail. Choisissez-en une autre.",
       "ownerOnly": "Seule la personne qui a connecté {{address}}, {{ownerName}}, peut y donner accès à un agent.",
-      "ownerOnlyUnknown": "Seule la personne qui a connecté {{address}} peut y donner accès à un agent."
+      "ownerOnlyUnknown": "Seule la personne qui a connecté {{address}} peut y donner accès à un agent.",
+      "ownerOnlyTeam": "{{address}} est la boîte mail de l'équipe : seule une personne qui gère les connecteurs peut y donner accès à un agent.",
+      "otherOwner": "Seule la personne à qui appartient cette boîte mail peut la changer, et seulement vers sa propre connexion Google.",
+      "moveMailboxTaken": "L'équipe a déjà une boîte mail utilisée pour cette adresse. Déconnectez d'abord l'une des deux."
     },
     "join": {
       "linkClosed": "Ce lien ne fonctionne plus. Demandez-en un nouveau à la personne qui l'a envoyé.",

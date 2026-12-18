@@ -15,6 +15,7 @@ import { relativeTime } from "@dougbot/client/lib/format";
 import {
   CUSTOM_PRESET,
   choiceOf,
+  decidesForMailbox,
   defaultPolicy,
   fromMailLevel,
   isAddress,
@@ -35,6 +36,7 @@ import {
   setMailLevel,
   splitEmails,
 } from "@dougbot/client/lib/mail";
+import { can } from "@dougbot/client/lib/permissions";
 import {
   Alert,
   Button,
@@ -667,16 +669,20 @@ function AddressesDialogBody({ account, onClose }: { account: MailAccount; onClo
   );
 }
 
-/** "Só Ana pode dar acesso…" for anyone but who connected the mailbox; nothing for them. */
+/** "Só Ana pode dar acesso…" for anyone but whose the mailbox is; nothing for them (the team's: who manages connectors). */
 function OwnerOnlyNote({ account }: { account: MailAccount }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  if (account.ownerUserId === me.user.id) return null;
+  if (decidesForMailbox(account, { userId: me.user.id, managesConnectors: can(org, "manage_connectors") })) return null;
   const owner = dir.memberById.get(account.ownerUserId ?? "")?.name;
   return (
     <p className="small muted cflow__text">
-      {owner ? t("mail.agent.ownerOnly", { name: owner }) : t("mail.agent.ownerOnlyUnknown")}
+      {!account.ownerUserId
+        ? t("mail.agent.ownerOnlyTeam")
+        : owner
+          ? t("mail.agent.ownerOnly", { name: owner })
+          : t("mail.agent.ownerOnlyUnknown")}
     </p>
   );
 }
@@ -688,7 +694,7 @@ function OwnerOnlyNote({ account }: { account: MailAccount }) {
 function ActionsStep({ account, onNext, onClose }: { account: MailAccount; onNext: () => void; onClose: () => void }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
-  const mine = account.ownerUserId === me.user.id;
+  const mine = decidesForMailbox(account, { userId: me.user.id, managesConnectors: can(org, "manage_connectors") });
   const toast = useToast();
   const { update } = useMailAction(org.id);
   const tools = mailReviewTools(t, account);
@@ -767,6 +773,7 @@ function WhoStep({
       userId: me.user.id,
       talks: canTalk(a),
       managesAgent: managesAgent(a) || a.ownerUserId === me.user.id,
+      managesConnectors: can(org, "manage_connectors"),
     });
     const offered = mailLevelsFor(account, current(a.id));
     if (may.gives) return offered;
@@ -790,8 +797,12 @@ function WhoStep({
       void qc.invalidateQueries({ queryKey: keys.mail(org.id) });
       toast.show(t("connectFlow.saved", { count: granted.length, name: account.address }));
       if (offerTaken(offer)) startRoutine(offer, account.address);
-      // The rules are only for who connected the mailbox to set (anyone else's are ignored).
-      if (granted.length > 0 && account.ownerUserId === me.user.id) onRules(granted.map((a) => a.id));
+      // The rules are only for whose the mailbox is to set (anyone else's are ignored).
+      if (
+        granted.length > 0 &&
+        decidesForMailbox(account, { userId: me.user.id, managesConnectors: can(org, "manage_connectors") })
+      )
+        onRules(granted.map((a) => a.id));
       else onClose();
     },
   });

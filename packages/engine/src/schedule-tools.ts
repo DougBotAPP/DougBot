@@ -515,6 +515,7 @@ async function mailboxOf(ctx: ToolContext, raw: string) {
       label: mailAccounts.label,
       createdByUserId: mailAccounts.createdByUserId,
       ownerKey: mailAccounts.ownerKey,
+      via: mailAccounts.via,
       agentId: mailAccounts.agentId,
     })
     .from(mailAccounts)
@@ -522,7 +523,7 @@ async function mailboxOf(ctx: ToolContext, raw: string) {
       and(eq(mailAccounts.orgId, ctx.orgId), isNull(mailAccounts.revokedAt), sql`${mailAccounts.status} <> 'pending'`),
     );
   const readable: typeof accounts = [];
-  // The right hand watches a mailbox only for who connected it (`watchesFor`), and names no one else's to who asks.
+  // The right hand watches a mailbox only for whose it is (`watchesFor`), and names no one else's to who asks.
   const creator = await requesterOf(ctx);
   for (const a of accounts) {
     if (

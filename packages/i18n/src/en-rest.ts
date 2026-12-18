@@ -17037,6 +17037,7 @@ export const enRest = {
       needsReconnect: "Agents can't use it until it's reconnected.",
       ownerOnly: "Only {{name}} gives access to this mailbox.",
       ownerOnlyUnknown: "Only the person who connected this mailbox can give access.",
+      ownerOnlyTeam: "It's the team's mailbox: only someone who manages connectors can give access.",
       onlyYou: "{{name}} uses this mailbox only for you, in your DM.",
       /** The same, said once over a list of mailboxes. */
       onlyYouAll: "{{name}} uses your mailboxes only for you, in your DM.",
@@ -17465,6 +17466,10 @@ export const enRest = {
       fromNotMailbox: "“Send as” must be one of this mailbox's addresses. Pick another one.",
       ownerOnly: "Only {{ownerName}} can give an agent access to {{address}}: they connected it.",
       ownerOnlyUnknown: "Only the person who connected {{address}} can give an agent access to it.",
+      ownerOnlyTeam:
+        "{{address}} is the team's mailbox: only someone who manages connectors can give an agent access to it.",
+      otherOwner: "Only this mailbox's owner can switch it, and only to their own Google sign-in.",
+      moveMailboxTaken: "The team already has a mailbox in use for this address. Disconnect one of the two first.",
     },
     join: {
       linkClosed: "This link no longer works. Ask whoever sent it for a new one.",

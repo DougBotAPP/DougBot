@@ -26,6 +26,7 @@ import { createCredential, decryptCredential } from "./credentials";
 import { openSecret, sealSecret } from "./crypto";
 import type { EndpointNet } from "./endpoints";
 import { ConflictError, ForbiddenError, ValidationError } from "./errors";
+import { syncGoogleWorkspaceMailbox } from "./mail/google-sync";
 import { can, listMemberships, type Membership, requireChangePermission, requirePermission } from "./organizations";
 import { isRightHand } from "./right-hand";
 import { type SkillDeps, type SkillRow, saveSkill, skillFolderFiles } from "./skills";
@@ -558,6 +559,9 @@ async function carryConnection(
     return made;
   });
   for (const orgId of [target.orgId, source.orgId]) caches.connections.delete(`${orgId}:active`);
+  // A Google sign-in that reads mail has its mailbox here too, as signing in here makes one: its agents' per-mailbox
+  // rules and routines hold from the start (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-18).
+  if (row.connector === "google-workspace") await syncGoogleWorkspaceMailbox(deps, row, actorId);
   caches.scopes.deletePrefix(`${target.orgId}:`);
   return row;
 }

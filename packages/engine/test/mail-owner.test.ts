@@ -141,7 +141,10 @@ test("an email in someone's own mailbox: they approve their own; asked by anyone
   const account = await imapAccount(m);
   await giveMail(m, account.id, "read_write");
   // Bia's own mailbox; the agent belongs to the workspace's owner, who may approve every action.
-  await f.db.update(schema.mailAccounts).set({ createdByUserId: bia.id }).where(eq(schema.mailAccounts.id, account.id));
+  await f.db
+    .update(schema.mailAccounts)
+    .set({ createdByUserId: bia.id, ownerKey: bia.id })
+    .where(eq(schema.mailAccounts.id, account.id));
   const send = async (userId: string) => {
     const r = await m.tools.invoke(await runFor(userId), {
       toolUseId: `tu_${userId}`,
@@ -194,7 +197,10 @@ test("a mailbox's card offers no Aprovar sempre, and a card that names who decid
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   const account = await imapAccount(m);
   await giveMail(m, account.id, "read_write");
-  await f.db.update(schema.mailAccounts).set({ createdByUserId: bia.id }).where(eq(schema.mailAccounts.id, account.id));
+  await f.db
+    .update(schema.mailAccounts)
+    .set({ createdByUserId: bia.id, ownerKey: bia.id })
+    .where(eq(schema.mailAccounts.id, account.id));
   const asked = await m.tools.invoke(await runFor(bia.id), {
     toolUseId: "tu_1",
     name: "mail_support_send",
@@ -227,7 +233,10 @@ test("an agent that never asks sends from someone's own mailbox without a card; 
   const caio = await addMember(f.db, f.org.id, "member", "caio");
   const account = await imapAccount(m);
   await giveMail(m, account.id, "read_write", { allowedRecipients: ["@example.com"] });
-  await f.db.update(schema.mailAccounts).set({ createdByUserId: bia.id }).where(eq(schema.mailAccounts.id, account.id));
+  await f.db
+    .update(schema.mailAccounts)
+    .set({ createdByUserId: bia.id, ownerKey: bia.id })
+    .where(eq(schema.mailAccounts.id, account.id));
   await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, {
     approvalsLevel: "never",
     neverAskReason: "Test workspace",
@@ -389,7 +398,10 @@ test("a new owner takes over a card-less mailbox approval without taking it from
   const caio = await addMember(f.db, f.org.id, "member", "caio");
   const account = await imapAccount(m);
   await giveMail(m, account.id, "read_write");
-  await f.db.update(schema.mailAccounts).set({ createdByUserId: bia.id }).where(eq(schema.mailAccounts.id, account.id));
+  await f.db
+    .update(schema.mailAccounts)
+    .set({ createdByUserId: bia.id, ownerKey: bia.id })
+    .where(eq(schema.mailAccounts.id, account.id));
   const r = await m.tools.invoke(await runFor(caio.id), {
     toolUseId: "tu_caio",
     name: "mail_support_send",
@@ -415,7 +427,10 @@ async function biaAndOwnerMailboxes() {
   const caio = await addMember(f.db, f.org.id, "member", "caio");
   const hers = await imapAccount(m, "bia@example.com");
   await giveMail(m, hers.id, "read_write");
-  await f.db.update(schema.mailAccounts).set({ createdByUserId: bia.id }).where(eq(schema.mailAccounts.id, hers.id));
+  await f.db
+    .update(schema.mailAccounts)
+    .set({ createdByUserId: bia.id, ownerKey: bia.id })
+    .where(eq(schema.mailAccounts.id, hers.id));
   const ours = await imapAccount(m, "support@example.com");
   await giveMail(m, ours.id, "read_write");
   const r = await m.tools.invoke(await runFor(caio.id), {

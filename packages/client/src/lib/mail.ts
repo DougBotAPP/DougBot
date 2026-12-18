@@ -142,14 +142,24 @@ export async function setMailLevel(
 }
 
 /**
- * What a viewer may do with an agent's access to a mailbox (same rule as the backend): only who connected it gives
- * or widens it, to an agent that talks to them; whoever manages the agent (admins, its owner) may also take it away.
+ * Whether the viewer decides for a mailbox as its owner (the backend's `decidesForMailbox`): their own, or the team's
+ * (no person's) when they manage connectors, whoever signed it in (docs/adr/doug-0099-native-google-workspace.md,
+ * addendum 2026-12-18).
+ */
+export const decidesForMailbox = (
+  account: Pick<MailAccount, "ownerUserId">,
+  viewer: { userId: string | null; managesConnectors?: boolean },
+) => (account.ownerUserId ? !!viewer.userId && account.ownerUserId === viewer.userId : !!viewer.managesConnectors);
+
+/**
+ * What a viewer may do with an agent's access to a mailbox (same rule as the backend): only whose it is gives or
+ * widens it, to an agent that talks to them; whoever manages the agent (admins, its owner) may also take it away.
  */
 export function mailAccessOf(
   account: Pick<MailAccount, "ownerUserId">,
-  viewer: { userId: string | null; talks: boolean; managesAgent: boolean },
+  viewer: { userId: string | null; talks: boolean; managesAgent: boolean; managesConnectors?: boolean },
 ): { gives: boolean; removes: boolean } {
-  const owns = !!viewer.userId && account.ownerUserId === viewer.userId;
+  const owns = decidesForMailbox(account, viewer);
   return { gives: owns && viewer.talks, removes: owns || viewer.managesAgent };
 }
 

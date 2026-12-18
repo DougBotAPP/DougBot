@@ -19348,6 +19348,7 @@
       "needsReconnect": "Agenten können es erst nutzen, wenn es neu verbunden ist.",
       "ownerOnly": "Nur {{name}} gibt Zugriff auf dieses Postfach.",
       "ownerOnlyUnknown": "Nur die Person, die dieses Postfach verbunden hat, kann Zugriff geben.",
+      "ownerOnlyTeam": "Das ist das Postfach des Teams: Nur wer Konnektoren verwaltet, kann Zugriff geben.",
       "onlyYou": "{{name}} nutzt dieses Postfach nur für dich, in deiner DM.",
       "onlyYouAll": "{{name}} nutzt deine Postfächer nur für dich, in deiner DM.",
       "remove": "Zugriff entfernen",
@@ -19734,7 +19735,10 @@
       "accountNotFound": "Dieses Postfach ist nicht mehr verbunden. Verbinde es unter Konnektoren erneut.",
       "fromNotMailbox": "„Senden als“ muss eine der Adressen dieses Postfachs sein. Wähl eine andere.",
       "ownerOnly": "Nur {{ownerName}} kann einem Agent Zugriff auf {{address}} geben: Diese Person hat es verbunden.",
-      "ownerOnlyUnknown": "Nur die Person, die {{address}} verbunden hat, kann einem Agent Zugriff darauf geben."
+      "ownerOnlyUnknown": "Nur die Person, die {{address}} verbunden hat, kann einem Agent Zugriff darauf geben.",
+      "ownerOnlyTeam": "{{address}} ist das Postfach des Teams: Nur wer Konnektoren verwaltet, kann einem Agent Zugriff darauf geben.",
+      "otherOwner": "Nur die Person, der dieses Postfach gehört, kann es umstellen, und nur auf ihre eigene Google-Anmeldung.",
+      "moveMailboxTaken": "Das Team hat für diese Adresse schon ein Postfach in Gebrauch. Trenne zuerst eines der beiden."
     },
     "join": {
       "linkClosed": "Dieser Link funktioniert nicht mehr. Bitte die Person, die ihn geschickt hat, um einen neuen.",

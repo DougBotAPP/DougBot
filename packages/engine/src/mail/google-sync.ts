@@ -1,11 +1,11 @@
-import { and, type Database, eq, isNull, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { GOOGLE_GMAIL_MODIFY_SCOPE, GOOGLE_GMAIL_READ_SCOPE } from "../connectors/native/google/oauth";
 import { normalizeAddress } from "./text";
 
-const { agentScopes, mailAccounts, mailWatches } = schema;
+const { agentScopes, mailAccounts, mailAgentPolicies, mailWatches } = schema;
 
 /**
  * Keeps the unified Gmail `mail_accounts` row in step when a native `google-workspace` connection finishes OAuth.
@@ -180,4 +180,26 @@ async function dropUngrantedMailbox(
     }
   });
   caches.scopes.deletePrefix(`${connection.orgId}:`);
+}
+
+/** A mailbox with nothing of its own yet: no agent holds it, no rules for one, no routine watches it. */
+export async function mailboxIsEmpty(db: Pick<Executor, "select">, orgId: string, accountId: string) {
+  const [granted] = await db
+    .select({ id: agentScopes.id })
+    .from(agentScopes)
+    .where(and(eq(agentScopes.orgId, orgId), eq(agentScopes.connectionId, accountId)))
+    .limit(1);
+  if (granted) return false;
+  const [ruled] = await db
+    .select({ id: mailAgentPolicies.accountId })
+    .from(mailAgentPolicies)
+    .where(eq(mailAgentPolicies.accountId, accountId))
+    .limit(1);
+  if (ruled) return false;
+  const [watched] = await db
+    .select({ id: mailWatches.id })
+    .from(mailWatches)
+    .where(eq(mailWatches.accountId, accountId))
+    .limit(1);
+  return !watched;
 }

@@ -18,7 +18,7 @@ import { queueConnectionCheck } from "../connection-check";
 import { openSecret, randomToken, sealSecret, sha256 } from "../crypto";
 import { ConflictError, ForbiddenError, MisconfiguredError, NotFoundError, ValidationError } from "../errors";
 import { forgetInstallationTokens } from "../git/github-app";
-import { syncGoogleWorkspaceMailbox } from "../mail/google-sync";
+import { mailboxIsEmpty, syncGoogleWorkspaceMailbox } from "../mail/google-sync";
 import { outboundFetch, privateServerAllowed, type ResolveHost } from "../net-guard";
 import { can, requireChangePermission, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
@@ -627,6 +627,60 @@ export async function renameConnection(db: Database, actorId: string, orgId: str
 }
 
 /**
+ * A sign-in moving to the team takes its mailboxes along: they become the team's (`owner_key` empty), so the person's
+ * own sign-in of the address later finds none of theirs to take from the team, and the team's agents keep them. The
+ * team's live mailbox of the same address can't stand beside it: the one nothing uses yet (no agent, rule or routine)
+ * gives way; when both are in use the move is refused rather than leave two.
+ */
+async function moveMailboxesToTeam(tx: Executor, orgId: string, connectionId: string) {
+  const boxes = await tx
+    .select()
+    .from(mailAccounts)
+    .where(
+      and(
+        eq(mailAccounts.orgId, orgId),
+        eq(mailAccounts.connectorConnectionId, connectionId),
+        isNull(mailAccounts.revokedAt),
+      ),
+    );
+  const now = new Date();
+  for (const box of boxes) {
+    if (!box.ownerKey) continue;
+    const [team] = box.address
+      ? await tx
+          .select({ id: mailAccounts.id })
+          .from(mailAccounts)
+          .where(
+            and(
+              eq(mailAccounts.orgId, orgId),
+              eq(mailAccounts.address, box.address),
+              eq(mailAccounts.ownerKey, ""),
+              isNull(mailAccounts.revokedAt),
+              ne(mailAccounts.id, box.id),
+            ),
+          )
+      : [];
+    if (team) {
+      const gives = (await mailboxIsEmpty(tx, orgId, team.id))
+        ? team.id
+        : (await mailboxIsEmpty(tx, orgId, box.id))
+          ? box.id
+          : null;
+      if (!gives) {
+        throw new ConflictError(
+          `The team already has a mailbox in use for ${box.address}`,
+          "connector.move_mailbox_taken",
+          { address: box.address },
+        );
+      }
+      await tx.update(mailAccounts).set({ revokedAt: now, updatedAt: now }).where(eq(mailAccounts.id, gives));
+      if (gives === box.id) continue;
+    }
+    await tx.update(mailAccounts).set({ ownerKey: "", updatedAt: now }).where(eq(mailAccounts.id, box.id));
+  }
+}
+
+/**
  * Moves a person's own connection to the team (its person, when they also manage connectors): its grants and rules
  * stay, and it becomes every member's to see. A catalog connector the team already has stays personal (409).
  */
@@ -648,6 +702,8 @@ export async function moveConnectionToTeam(db: Database, actorId: string, orgId:
         .where(and(activeOf(orgId), eq(connectorConnections.connector, c.connector), connectionsOf(null)));
       if (team) throw new ConflictError("The team already has this connector. Remove it first.");
     }
+    // Its mailboxes go with it (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-18).
+    await moveMailboxesToTeam(tx, orgId, c.id);
     // Its name may be one the team already uses: it takes the next free one there.
     const label = await freeLabel(tx, orgId, c.label, null);
     const [row] = await tx

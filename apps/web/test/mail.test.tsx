@@ -648,6 +648,40 @@ describe("the agent's email rules", () => {
     expect(screen().getByText("Ada não tem mais acesso a joao@example.com.")).toBeTruthy();
   });
 
+  test("the team's mailbox: who manages connectors gives it, whoever signed it in; anyone else reads who does", async () => {
+    for (const role of ["owner", "member"] as const) {
+      const { api, state, mail } = mailApi([
+        {
+          address: "contato@example.com",
+          label: "contato@example.com",
+          // The team's (no person's), signed in by an admin (doug-0099 addendum 2026-12-18).
+          ownerUserId: null,
+          agents: [{ agentId: ADA_ID, level: "read", canDelete: false }],
+        },
+      ]);
+      const org = state.me?.organizations[0];
+      if (org) org.role = role;
+      mail.agentMail.set(
+        ADA_ID,
+        new Map([["mail-1", { accountId: "mail-1", level: "read", canDelete: false, policy: defaultPolicy() }]]),
+      );
+      await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=access`, { api });
+      await settle(10);
+      const radios = within(screen().getByRole("radiogroup", { name: "Nível em contato@example.com" })).getAllByRole(
+        "radio",
+      );
+      const [row] = within(screen().getByRole("list", { name: "Email" })).getAllByRole("listitem") as [HTMLElement];
+      if (role === "owner") {
+        expect(radios.every((r) => !(r as HTMLButtonElement).disabled)).toBe(true);
+        expect(row.textContent).not.toContain("caixa do time");
+      } else {
+        expect(radios.every((r) => (r as HTMLButtonElement).disabled)).toBe(true);
+        expect(row.textContent).toContain("É a caixa do time: só quem gerencia os conectores pode dar acesso.");
+      }
+      cleanup();
+    }
+  });
+
   describe("'Pode apagar emails' under a level that only reads", () => {
     const at = async (canDelete: boolean) => {
       const { api, mail } = mailApi([{ address: "ana@example.com" }]);

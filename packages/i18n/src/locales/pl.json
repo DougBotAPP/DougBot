@@ -20551,6 +20551,7 @@
       "needsReconnect": "Agenci nie mogą jej używać, dopóki nie zostanie ponownie połączona.",
       "ownerOnly": "Tylko {{name}} może nadać dostęp do tej skrzynki.",
       "ownerOnlyUnknown": "Tylko osoba, która podłączyła tę skrzynkę, może nadać dostęp.",
+      "ownerOnlyTeam": "To skrzynka zespołu: dostęp może nadać tylko osoba, która zarządza konektorami.",
       "onlyYou": "{{name}} używa tej skrzynki tylko dla ciebie, w twoim DM.",
       "onlyYouAll": "{{name}} używa twoich skrzynek tylko dla ciebie, w twoim DM.",
       "remove": "Odbierz dostęp",
@@ -20941,7 +20942,10 @@
       "accountNotFound": "Ta skrzynka pocztowa nie jest już połączona. Połącz ją ponownie w Konektorach.",
       "fromNotMailbox": "„Wyślij jako” musi być jednym z adresów tej skrzynki. Wybierz inny.",
       "ownerOnly": "Tylko {{ownerName}} może dać agentowi dostęp do {{address}}, bo to ta osoba ją połączyła.",
-      "ownerOnlyUnknown": "Tylko osoba, która połączyła {{address}}, może dać agentowi do niej dostęp."
+      "ownerOnlyUnknown": "Tylko osoba, która połączyła {{address}}, może dać agentowi do niej dostęp.",
+      "ownerOnlyTeam": "{{address}} to skrzynka zespołu: tylko osoba, która zarządza konektorami, może dać agentowi do niej dostęp.",
+      "otherOwner": "Tylko właściciel tej skrzynki może ją przełączyć, i tylko na własne logowanie Google.",
+      "moveMailboxTaken": "Zespół ma już używaną skrzynkę dla tego adresu. Najpierw odłącz jedną z nich."
     },
     "join": {
       "linkClosed": "Ten link już nie działa. Poproś osobę, która go wysłała, o nowy.",

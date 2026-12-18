@@ -18812,6 +18812,7 @@
       "needsReconnect": "Agen tidak bisa memakainya sampai dihubungkan ulang.",
       "ownerOnly": "Hanya {{name}} yang memberi akses ke kotak surat ini.",
       "ownerOnlyUnknown": "Hanya orang yang menghubungkan kotak surat ini yang bisa memberi akses.",
+      "ownerOnlyTeam": "Ini kotak surat tim: hanya orang yang mengelola konektor yang bisa memberi akses.",
       "onlyYou": "{{name}} memakai kotak surat ini hanya untuk Anda, di DM Anda.",
       "onlyYouAll": "{{name}} memakai kotak surat Anda hanya untuk Anda, di DM Anda.",
       "remove": "Cabut akses",
@@ -19196,7 +19197,10 @@
       "accountNotFound": "Kotak surat ini sudah tidak terhubung. Hubungkan lagi di Konektor.",
       "fromNotMailbox": "“Kirim sebagai” harus salah satu alamat kotak surat ini. Pilih yang lain.",
       "ownerOnly": "Hanya {{ownerName}} yang bisa memberi agen akses ke {{address}}: dia yang menghubungkannya.",
-      "ownerOnlyUnknown": "Hanya orang yang menghubungkan {{address}} yang bisa memberi agen akses ke sana."
+      "ownerOnlyUnknown": "Hanya orang yang menghubungkan {{address}} yang bisa memberi agen akses ke sana.",
+      "ownerOnlyTeam": "{{address}} adalah kotak surat tim: hanya orang yang mengelola konektor yang bisa memberi agen akses ke sana.",
+      "otherOwner": "Hanya pemilik kotak surat ini yang bisa memindahkannya, dan hanya ke login Google miliknya sendiri.",
+      "moveMailboxTaken": "Tim sudah punya kotak surat yang dipakai untuk alamat ini. Putuskan salah satunya dulu."
     },
     "join": {
       "linkClosed": "Tautan ini sudah tidak berlaku. Minta tautan baru ke orang yang mengirimnya.",

@@ -19288,6 +19288,7 @@
       "needsReconnect": "Yeniden bağlanana kadar ajanlar kullanamaz.",
       "ownerOnly": "Bu posta kutusuna erişimi yalnızca {{name}} verir.",
       "ownerOnlyUnknown": "Erişimi yalnızca bu posta kutusunu bağlayan kişi verebilir.",
+      "ownerOnlyTeam": "Bu, ekibin posta kutusu: erişimi yalnızca bağlayıcıları yöneten biri verebilir.",
       "onlyYou": "{{name}} bu posta kutusunu yalnızca senin için, DM'inde kullanır.",
       "onlyYouAll": "{{name}} posta kutularını yalnızca senin için, DM'inde kullanır.",
       "remove": "Erişimi kaldır",
@@ -19674,7 +19675,10 @@
       "accountNotFound": "Bu posta kutusu artık bağlı değil. Bağlayıcılar bölümünden yeniden bağlayın.",
       "fromNotMailbox": "“Gönderen” bu posta kutusunun adreslerinden biri olmalı. Başka birini seçin.",
       "ownerOnly": "{{address}} adresine bir ajana erişim yalnızca {{ownerName}} verebilir: onu o bağladı.",
-      "ownerOnlyUnknown": "{{address}} adresine bir ajana erişimi yalnızca onu bağlayan kişi verebilir."
+      "ownerOnlyUnknown": "{{address}} adresine bir ajana erişimi yalnızca onu bağlayan kişi verebilir.",
+      "ownerOnlyTeam": "{{address}} ekibin posta kutusu: bir ajana erişimi yalnızca bağlayıcıları yöneten biri verebilir.",
+      "otherOwner": "Bu posta kutusunu yalnızca sahibi değiştirebilir, o da yalnızca kendi Google girişine.",
+      "moveMailboxTaken": "Ekibin bu adres için kullanılan bir posta kutusu zaten var. Önce ikisinden birinin bağlantısını kesin."
     },
     "join": {
       "linkClosed": "Bu bağlantı artık çalışmıyor. Gönderen kişiden yenisini isteyin.",

@@ -20,6 +20,7 @@ import { actingFor } from "../audit-chain";
 import { caches, cachesEnabled } from "../cache";
 import { queueConnectionCheck } from "../connection-check";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { mailboxOwnedBy, mailboxOwnerSql } from "../mail/owner";
 import { requirePermission } from "../organizations";
 import { isRightHand, RIGHT_HAND_GRANTS } from "../right-hand";
 import type { ToolDefinition } from "./types";
@@ -92,7 +93,12 @@ export async function dropForeignMailGrants(
   return (await dropMailGrants(db, orgId, where, actorId, "audience_widened")).map((d) => d.accountId);
 }
 
-const notKeepers = (keeperId: string | null) => sql`${mailAccounts.createdByUserId} is distinct from ${keeperId}`;
+/**
+ * A person's mailbox other than `keeperId`'s. The team's is no one's (docs/adr/doug-0099-native-google-workspace.md,
+ * addendum 2026-12-18): who may talk to the agent changes nothing of whose it is, so it stays.
+ */
+const notKeepers = (keeperId: string | null) =>
+  sql`${mailboxOwnerSql} is not null and ${mailboxOwnerSql} is distinct from ${keeperId}`;
 
 /** A mailbox someone else gave the agent: what `dropForeignMailGrants` would take, with whose it is. */
 export interface ForeignMailbox {
@@ -113,12 +119,12 @@ export async function foreignMailboxes(
     .selectDistinct({
       accountId: mailAccounts.id,
       address: mailAccounts.address,
-      ownerUserId: mailAccounts.createdByUserId,
+      ownerUserId: mailboxOwnerSql,
       ownerName: users.name,
     })
     .from(agentScopes)
     .innerJoin(mailAccounts, eq(mailAccounts.id, agentScopes.connectionId))
-    .leftJoin(users, eq(users.id, mailAccounts.createdByUserId))
+    .leftJoin(users, sql`${users.id} = ${mailboxOwnerSql}`)
     .where(
       and(
         eq(agentScopes.orgId, orgId),
@@ -133,13 +139,14 @@ export async function foreignMailboxes(
 
 /**
  * `ownerUserId` leaves the workspace: every agent loses their mailboxes, so none goes on reading or sending in the name
- * of someone who left. Rejoining doesn't give them back; the owner grants them again.
+ * of someone who left. Theirs is whose it is (`owner_key`), never what they happened to connect: the team's mailbox
+ * they signed in stays with its agents (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-18).
  */
 export async function dropMailOfOwner(db: Executor, orgId: string, ownerUserId: string, actorId: string) {
   const theirs = db
     .select({ id: mailAccounts.id })
     .from(mailAccounts)
-    .where(and(eq(mailAccounts.orgId, orgId), eq(mailAccounts.createdByUserId, ownerUserId)));
+    .where(and(eq(mailAccounts.orgId, orgId), mailboxOwnedBy(ownerUserId)));
   return dropMailGrants(db, orgId, inArray(agentScopes.connectionId, theirs), actorId, "owner_left");
 }
 

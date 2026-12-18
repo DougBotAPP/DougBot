@@ -18805,6 +18805,7 @@
       "needsReconnect": "重新连接之前，智能体无法使用它。",
       "ownerOnly": "只有 {{name}} 可以授予这个邮箱的访问权限。",
       "ownerOnlyUnknown": "只有连接这个邮箱的人可以授予访问权限。",
+      "ownerOnlyTeam": "这是团队的邮箱：只有管理连接器的人可以授予访问权限。",
       "onlyYou": "{{name}} 只在你的私信里为你使用这个邮箱。",
       "onlyYouAll": "{{name}} 只在你的私信里为你使用你的邮箱。",
       "remove": "移除访问权限",
@@ -19189,7 +19190,10 @@
       "accountNotFound": "这个邮箱已不再连接，请在“连接器”中重新连接。",
       "fromNotMailbox": "“发件身份”必须是这个邮箱的地址之一，请换一个。",
       "ownerOnly": "只有 {{ownerName}} 可以授予智能体访问 {{address}} 的权限，因为是他们连接的。",
-      "ownerOnlyUnknown": "只有连接 {{address}} 的人可以授予智能体访问权限。"
+      "ownerOnlyUnknown": "只有连接 {{address}} 的人可以授予智能体访问权限。",
+      "ownerOnlyTeam": "{{address}} 是团队的邮箱：只有管理连接器的人可以授予智能体访问权限。",
+      "otherOwner": "只有这个邮箱的所有者可以切换它，而且只能切换到本人的 Google 登录。",
+      "moveMailboxTaken": "团队已有一个正在使用此地址的邮箱。请先断开其中一个。"
     },
     "join": {
       "linkClosed": "这个链接已失效，请向发送者索要新链接。",

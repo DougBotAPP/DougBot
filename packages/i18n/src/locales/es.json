@@ -19910,6 +19910,7 @@
       "needsReconnect": "Los agentes no pueden usarlo hasta que se reconecte.",
       "ownerOnly": "Solo {{name}} da acceso a este buzón.",
       "ownerOnlyUnknown": "Solo la persona que conectó este buzón puede dar acceso.",
+      "ownerOnlyTeam": "Es el buzón del equipo: solo quien gestiona los conectores puede dar acceso.",
       "onlyYou": "{{name}} usa este buzón solo para ti, en tu DM.",
       "onlyYouAll": "{{name}} usa tus buzones solo para ti, en tu DM.",
       "remove": "Quitar acceso",
@@ -20298,7 +20299,10 @@
       "accountNotFound": "Este buzón ya no está conectado. Conéctalo de nuevo en Conectores.",
       "fromNotMailbox": "“Enviar como” debe ser una de las direcciones de este buzón. Elige otra.",
       "ownerOnly": "Solo {{ownerName}} puede darle a un agente acceso a {{address}}: es quien lo conectó.",
-      "ownerOnlyUnknown": "Solo la persona que conectó {{address}} puede darle acceso a un agente."
+      "ownerOnlyUnknown": "Solo la persona que conectó {{address}} puede darle acceso a un agente.",
+      "ownerOnlyTeam": "{{address}} es el buzón del equipo: solo quien gestiona los conectores puede darle acceso a un agente.",
+      "otherOwner": "Solo la persona dueña de este buzón puede cambiarlo, y solo a su propio inicio de sesión de Google.",
+      "moveMailboxTaken": "El equipo ya tiene un buzón en uso para esta dirección. Desconecta uno de los dos primero."
     },
     "join": {
       "linkClosed": "Este enlace ya no funciona. Pídele uno nuevo a quien te lo envió.",

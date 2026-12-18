@@ -19977,6 +19977,7 @@
       "needsReconnect": "Gli agenti non possono usarla finché non viene ricollegata.",
       "ownerOnly": "Solo {{name}} dà accesso a questa casella.",
       "ownerOnlyUnknown": "Solo la persona che ha collegato questa casella può dare l'accesso.",
+      "ownerOnlyTeam": "È la casella del team: solo chi gestisce i connettori può dare l'accesso.",
       "onlyYou": "{{name}} usa questa casella solo per te, nella tua DM.",
       "onlyYouAll": "{{name}} usa le tue caselle solo per te, nella tua DM.",
       "remove": "Rimuovi accesso",
@@ -20365,7 +20366,10 @@
       "accountNotFound": "Questa casella di posta non è più collegata. Ricollegala in Connettori.",
       "fromNotMailbox": "“Invia come” deve essere uno degli indirizzi di questa casella. Scegline un altro.",
       "ownerOnly": "Solo {{ownerName}} può dare a un agente l'accesso a {{address}}, perché l'ha collegato.",
-      "ownerOnlyUnknown": "Solo la persona che ha collegato {{address}} può darne l'accesso a un agente."
+      "ownerOnlyUnknown": "Solo la persona che ha collegato {{address}} può darne l'accesso a un agente.",
+      "ownerOnlyTeam": "{{address}} è la casella del team: solo chi gestisce i connettori può darne l'accesso a un agente.",
+      "otherOwner": "Solo chi possiede questa casella può cambiarla, e solo verso il proprio accesso Google.",
+      "moveMailboxTaken": "Il team ha già una casella in uso per questo indirizzo. Scollegane prima una delle due."
     },
     "join": {
       "linkClosed": "Questo link non funziona più. Chiedine uno nuovo a chi te l'ha inviato.",

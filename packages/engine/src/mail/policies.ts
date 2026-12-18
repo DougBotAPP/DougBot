@@ -7,7 +7,17 @@ import { caches } from "../cache";
 import { seesOthersOnAgent } from "../connectors/personal";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { requirePermission } from "../organizations";
-import { levelOf, MAIL_SCOPES, mailboxAddresses, mailGrants, mailOwnerOnlyError, orgMailAccounts } from "./accounts";
+import {
+  decidesForMailbox,
+  levelOf,
+  MAIL_SCOPES,
+  type MailboxOwnership,
+  mailboxAddresses,
+  mailboxOwner,
+  mailGrants,
+  mailOwnerOnlyError,
+  orgMailAccounts,
+} from "./accounts";
 import { isEmailAddress, normalizeAddress, normalizeAddressRule } from "./text";
 
 const { mailAccounts, mailAgentPolicies, agentScopes } = schema;
@@ -101,7 +111,8 @@ export async function getAgentMail(db: Database, actorId: string, orgId: string,
   const seesOthers = seesOthersOnAgent(membership, agent, actorId);
   return accounts.flatMap((a): AgentMailbox[] => {
     const held = grants.get(a.id)?.get(agentId) ?? new Set<string>();
-    const theirs = a.createdByUserId !== null && a.createdByUserId !== actorId;
+    const owner = mailboxOwner(a);
+    const theirs = owner !== null && owner !== actorId;
     if (theirs && !(seesOthers && held.size > 0)) return [];
     const policy = theirs ? null : policies.get(a.id);
     return [{ accountId: a.id, ...levelOf(held), policy: policy ?? { ...DEFAULT_MAIL_POLICY } }];
@@ -172,8 +183,9 @@ export function scopesFor(level: MailLevel, canDelete: boolean): string[] {
 }
 
 /**
- * Only the person who connected a mailbox gives an agent access to it, to an agent they can talk to (ADR 0038,
- * addendum). Anyone else who manages the agent (admins, its owner) may only take access away.
+ * Only whose a mailbox is gives an agent access to it, to an agent they can talk to (ADR 0038, addendum): the person,
+ * or for the team's mailbox who manages connectors (docs/adr/doug-0099-native-google-workspace.md, addendum
+ * 2026-12-18), whoever signed it in. Anyone else who manages the agent (admins, its owner) may only take access away.
  */
 /** Throws unless `actorId` may set these scopes; true when their policy input applies too. */
 async function mayChangeMail(
@@ -181,12 +193,14 @@ async function mayChangeMail(
   actorId: string,
   orgId: string,
   agent: Agent,
-  account: { address: string; createdByUserId: string | null },
+  account: MailboxOwnership & { address: string },
   scopes: string[],
   held: Set<string>,
 ): Promise<boolean> {
   const lowering = scopes.every((s) => held.has(s));
-  if (account.createdByUserId === actorId) {
+  const owner = mailboxOwner(account);
+  const membership = owner ? null : await requirePermission(db, actorId, orgId, "read");
+  if (decidesForMailbox(account, actorId, membership)) {
     // Its rules can loosen at any level, for an agent that answers them; otherwise they may only lower it.
     if (canTalkTo(agent, actorId, await speakerFor(db, orgId, actorId))) return true;
     if (lowering) return false;
@@ -258,7 +272,8 @@ export async function setAgentMail(
     });
   });
   caches.scopes.delete(`${orgId}:${agentId}`);
-  const theirs = account.createdByUserId !== null && account.createdByUserId !== actorId;
+  const owner = mailboxOwner(account);
+  const theirs = owner !== null && owner !== actorId;
   return { accountId, ...levelOf(new Set(scopes)), policy: theirs ? { ...DEFAULT_MAIL_POLICY } : policy };
 }
 

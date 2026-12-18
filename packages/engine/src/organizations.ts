@@ -1282,7 +1282,7 @@ async function offPlansNotOwners(tx: Executor, orgId: string, ids: string[]) {
 
 /**
  * Removes a member (or lets a member leave). The last owner can't leave. Their agents pass on (`heirOf`); the plans they signed in leave the agents, which go back to the API, and the computers they connected
- * here go with them (`personalMachines`) unless marked the workspace's (`releaseLeaverDevices`). Every agent loses their mailboxes (`dropMailOfOwner`). Their messages stay.
+ * here go with them (`personalMachines`) unless marked the workspace's (`releaseLeaverDevices`). Every agent loses their mailboxes (`dropMailOfOwner`), and their own mailboxes go (`revokeMailOfOwner`). Their messages stay.
  */
 export async function removeMember(
   db: Database,
@@ -1305,6 +1305,7 @@ export async function removeMember(
   const { wakeAgentsBrainWaits } = await import("./usage-pause");
   const { cancelMailboxApprovals, publishApproval } = await import("./approvals");
   const { dropMailOfOwner } = await import("./tools/scopes");
+  const { revokeMailOfOwner } = await import("./mail/accounts");
   const { dropPersonalConnections, forgetConnectionCaches } = await import("./connectors/connections");
   const { removeSeat } = await import("./right-hand-seats");
   const { dropMemberDashboards } = await import("./dashboards/service");
@@ -1426,6 +1427,8 @@ export async function removeMember(
       });
       // No agent goes on reading or sending in their name: their mailboxes leave every agent, and what waits to run there doesn't.
       await dropMailOfOwner(tx, orgId, targetUserId, actorId);
+      // Their own mailboxes go with them, as their personal connections do (doug-0099 addendum 2026-12-18).
+      await revokeMailOfOwner(tx, orgId, targetUserId, actorId);
       // Their personal connections go with them (ADR 0099 addendum).
       await dropPersonalConnections(tx, orgId, targetUserId, actorId);
       // Their place on the workspace's computer for the right hand goes too (ADR 0175): coming back starts a new one.
@@ -1541,6 +1544,7 @@ export async function deleteAccount(
     await import("./workspace-deletion");
   const { cancelMailboxApprovals, publishApproval } = await import("./approvals");
   const { dropMailOfOwner } = await import("./tools/scopes");
+  const { revokeMailOfOwner } = await import("./mail/accounts");
   const { dropPersonalConnections, forgetConnectionCaches } = await import("./connectors/connections");
   const { removeSeat } = await import("./right-hand-seats");
   const { wakeAgentsBrainWaits } = await import("./usage-pause");
@@ -1582,6 +1586,8 @@ export async function deleteAccount(
       // They leave every task they were on, as someone removed from a workspace does (ADR 0188).
       await dropAssignee(tx, m.orgId, { type: "person", id: userId });
       await dropMailOfOwner(tx, m.orgId, userId, userId);
+      // Their own mailboxes go too: none stays behind whose person is gone (doug-0099 addendum 2026-12-18).
+      await revokeMailOfOwner(tx, m.orgId, userId, userId);
       // Before the user row: the foreign key would delete their connections with no audit and no adapter forget.
       await dropPersonalConnections(tx, m.orgId, userId, userId);
       await removeSeat(tx, m.orgId, userId);

@@ -46922,6 +46922,9 @@
   "mail.agent.ownerOnlyUnknown": {
     "value": "Only the person who connected this mailbox can give access."
   },
+  "mail.agent.ownerOnlyTeam": {
+    "value": "It's the team's mailbox: only someone who manages connectors can give access."
+  },
   "mail.agent.onlyYou": {
     "value": "{{name}} uses this mailbox only for you, in your DM."
   },
@@ -47861,6 +47864,15 @@
   },
   "errors.mail.ownerOnlyUnknown": {
     "value": "Only the person who connected {{address}} can give an agent access to it."
+  },
+  "errors.mail.ownerOnlyTeam": {
+    "value": "{{address}} is the team's mailbox: only someone who manages connectors can give an agent access to it."
+  },
+  "errors.mail.otherOwner": {
+    "value": "Only this mailbox's owner can switch it, and only to their own Google sign-in."
+  },
+  "errors.mail.moveMailboxTaken": {
+    "value": "The team already has a mailbox in use for this address. Disconnect one of the two first."
   },
   "errors.join.linkClosed": {
     "value": "This link no longer works. Ask whoever sent it for a new one."

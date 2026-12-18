@@ -181,12 +181,12 @@ describe("zero-LLM ronda sensors, shared mailboxes and resilient window", () => 
       .set({ updatedAt: new Date(now.getTime() - 20 * 60_000) })
       .where(eq(schema.issues.id, blockedTask.id));
 
-    // 6. Shared team mailbox (`createdByUserId: null`)
+    // 6. Shared team mailbox (no person's: `owner_key` empty, doug-0099 addendum 2026-12-18)
     const sharedBox = await imapAccount(m);
     await giveMail(m, sharedBox.id, "read");
     await f.db
       .update(schema.mailAccounts)
-      .set({ createdByUserId: null })
+      .set({ createdByUserId: null, ownerKey: "" })
       .where(eq(schema.mailAccounts.id, sharedBox.id));
     m.box.add({
       id: "m-shared-1",
