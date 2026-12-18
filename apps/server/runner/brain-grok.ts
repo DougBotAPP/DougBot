@@ -75,7 +75,7 @@ export interface GrokBrainTurnRequest {
 export const grokChatsFile = (runnerHome: string) => path.join(runnerHome, "brain", "grok-chats.json");
 
 /** The env name our bridge's run id comes through (`agentes-runner mcp` with no `--run` reads it). */
-export const GROK_RUN_ENV = "AGENTES_MCP_RUN";
+export const GROK_RUN_ENV = "DOUGBOT_MCP_RUN";
 
 /** The tools Grok Build keeps for MCP whatever `--tools` says: they reach our bridge by its qualified names. */
 export const GROK_META_TOOLS: readonly string[] = ["search_tool", "use_tool"];

@@ -118,7 +118,7 @@ describe("the portal belongs to one workspace (ADR 9001 §18)", () => {
 });
 
 describe("a client's link", () => {
-  test("a token that no longer matches the hash (`AGENTES_SECRET` changed) is shown as needing a new link, never as a link", async () => {
+  test("a token that no longer matches the hash (`DOUGBOT_SECRET` changed) is shown as needing a new link, never as a link", async () => {
     const made = await makeClient();
     expect(made.link).toMatch(/^https:\/\/acme\.example\/p\//);
     expect(made.linkStale).toBe(false);
@@ -564,7 +564,7 @@ describe("a send at the same moment", () => {
   });
 });
 
-describe("`AGENTES_SECRET` rotation (ADR doug-0031 §4)", () => {
+describe("`DOUGBOT_SECRET` rotation (ADR doug-0031 §4)", () => {
   test("a link made under the old secret opens nothing after it changes", async () => {
     const made = await makeClient("padaria-aurora", "Padaria Aurora");
     const token = (made.link as string).split("/").at(-1) as string;

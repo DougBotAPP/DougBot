@@ -2788,7 +2788,7 @@
       "start": "Başlat",
       "change": "Bir şeyi değiştir",
       "started": "Başladı",
-      "startedToast": "Plan başladı: ileti dizisinin üstünde ve .agentes/mission.md dosyasında sabit kalır.",
+      "startedToast": "Plan başladı: ileti dizisinin üstünde ve .dougbot/mission.md dosyasında sabit kalır.",
       "ownerStarts": "Yalnızca {{name}} başlatabilir",
       "see": "Planı gör",
       "after": {
@@ -14333,7 +14333,7 @@
       "signature": "İmza",
       "signedOff": "Kapalı: ajan, adrese yapılan her çağrıyı alır.",
       "signedOn": "Açık: yalnızca gizli anahtarla imzalanan çağrılar geçer.",
-      "signedHelp": "Gövdenin (GET çağrısında: ? olmadan sorgu dizesinin) HMAC-SHA256 değerini X-Agentes-Signature başlığında (sha256=…) gönderin. GitHub'ın X-Hub-Signature-256 başlığı da çalışır.",
+      "signedHelp": "Gövdenin (GET çağrısında: ? olmadan sorgu dizesinin) HMAC-SHA256 değerini X-DougBot-Signature başlığında (sha256=…) gönderin. GitHub'ın X-Hub-Signature-256 başlığı da çalışır.",
       "addSecret": "İmza iste",
       "newSecret": "Yeni gizli anahtar",
       "newSecretTitle": "Yeni bir gizli anahtar oluşturulsun mu?",

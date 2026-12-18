@@ -549,6 +549,11 @@ export interface Instance {
   firecrawlLocal?: boolean;
   /** Listings here can go to DougBot's shared Marketplace, on every server (doug-0151). Absent: an older server. */
   marketplaceFeed?: boolean;
+  /**
+   * The link scheme this server sends the phone app back on, with the `app:dougbot` marker (doug-0207). Absent: an
+   * older server, which sends it back on agentes.chat's `agenteschat://` and knows only the `app:connectors` marker.
+   */
+  appScheme?: "dougbot";
   /** This server runs inside a person's own computer, so its agents stop while it sleeps (doug-0154). */
   personalComputer?: boolean;
   /** Where the house's texts stand here. Absent: a server never given them, or an older one. */
@@ -3359,7 +3364,7 @@ export interface GitHubAppSetup {
   slug: string | null;
   /** The app's page on GitHub. */
   htmlUrl: string | null;
-  /** `invalid`: a saved app this server can't open (another `AGENTES_SECRET`). */
+  /** `invalid`: a saved app this server can't open (another `DOUGBOT_SECRET`). */
   state: "off" | "ok" | "invalid";
   /** No app yet: the manifest flow makes one. */
   canCreate: boolean;
@@ -7132,7 +7137,7 @@ export interface MigrationBundle {
   format: "agenteschat.bundle";
   version: 1;
   source: {
-    /** The app it came from: an import source id ("openmausbot", "openclaw"…) or "agenteschat". */
+    /** The app it came from: an import source id ("openmausbot", "openclaw"…), or "dougbot" from our export ("agenteschat" before doug-0207). */
     app: string;
     /** Stable id of the package or workspace in that app; with `app`, which earlier import an item belongs to. */
     ref: string;
@@ -8506,7 +8511,7 @@ export interface MissionFile {
   updatedAt: string | null;
 }
 
-/** A `.agentes/` file edited on the machine: we kept the approved version. */
+/** A `.dougbot/` file edited on the machine: we kept the approved version. */
 export interface MissionFileEdit {
   id?: string;
   name?: string;
@@ -11717,11 +11722,11 @@ export interface PortalClientAccount {
   color: PortalClientColor | null;
   /**
    * The client's page's own address; null while revoked, and null too when the token it derives no longer matches the
-   * hash kept with it (`AGENTES_SECRET` changed since): `linkStale` says so.
+   * hash kept with it (`DOUGBOT_SECRET` changed since): `linkStale` says so.
    */
   link: string | null;
   revoked: boolean;
-  /** A live link whose token no longer matches (`AGENTES_SECRET` changed): it must be made again, never shown. */
+  /** A live link whose token no longer matches (`DOUGBOT_SECRET` changed): it must be made again, never shown. */
   linkStale: boolean;
   /**
    * When the client last opened its link (ISO, to five minutes); null: never. Absent from an older server. The portal's

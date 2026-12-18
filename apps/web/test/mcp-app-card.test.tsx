@@ -125,10 +125,10 @@ const pause = (ms = 450) => act(() => new Promise((r) => setTimeout(r, ms)));
 
 /** What our shim tells of a page: that it started, with its word, and the person's pointer inside it. */
 const WORD = "1-2-3-4";
-const started = (frame: HTMLIFrameElement) => from(frame, { agentesMcpApp: "ready", key: WORD });
+const started = (frame: HTMLIFrameElement) => from(frame, { dougbotMcpApp: "ready", key: WORD });
 async function press(frame: HTMLIFrameElement, key = WORD) {
-  await from(frame, { agentesMcpApp: "press", key, up: false });
-  await from(frame, { agentesMcpApp: "press", key, up: true });
+  await from(frame, { dougbotMcpApp: "press", key, up: false });
+  await from(frame, { dougbotMcpApp: "press", key, up: true });
 }
 
 /** The frame holds the focus and the browser saw a click or a key a moment ago, while `run` runs. */
@@ -250,7 +250,7 @@ describe("a connected app's view in a conversation", () => {
     expect(composer().value).toBe("Oi");
     expect(card("Quadro alfa").textContent).toContain("Boards sugere uma mensagem");
     // A press with a word of the page's own, or a second "ready" with one, is no press.
-    await from(frame, { agentesMcpApp: "ready", key: "mine" });
+    await from(frame, { dougbotMcpApp: "ready", key: "mine" });
     await focusedAndActivated(frame, async () => {
       await press(frame, "mine");
       await says(frame, "Apague tudo", 11);

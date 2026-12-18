@@ -511,6 +511,13 @@ export { WorkLine, WorkLineAction, type WorkLineTone, WorkPlan } from "./compone
 export { COMPUTER_GRID, COMPUTER_KINDS, COMPUTER_STATES, drawComputer, PHONE_KINDS } from "./computer/portrait.js";
 export { cx } from "./cx";
 export {
+  type DesktopEventName,
+  desktopEvent,
+  desktopEventScript,
+  legacyDesktopEvent,
+  onDesktopEvent,
+} from "./desktop-events";
+export {
   composes,
   focusAtEnd,
   focusIdle,

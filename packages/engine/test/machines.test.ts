@@ -1260,7 +1260,7 @@ describe("tools on a connected machine", () => {
     const out = await call(ctx, "run_code", { language: "python", code: "print(42)" });
     expect(out.isError).toBeFalsy();
     expect(out.content).toContain("exit code 0");
-    expect(commands.at(-1)).toMatch(/^python3 \.agentes\/run-\d+\.py$/);
+    expect(commands.at(-1)).toMatch(/^python3 \.dougbot\/run-\d+\.py$/);
     const audit = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "machine.exec"));
     expect(audit[0]?.details).toMatchObject({ command: "python: print(42)", exitCode: 0 });
 

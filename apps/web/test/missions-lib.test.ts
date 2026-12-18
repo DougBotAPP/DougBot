@@ -371,7 +371,7 @@ describe("message meta", () => {
   });
 });
 
-describe("the .agentes/ files", () => {
+describe("the .dougbot/ files", () => {
   test("headings, the server's checklist marks, bullets, quotes and paragraphs", () => {
     const lines = mdLines(
       [

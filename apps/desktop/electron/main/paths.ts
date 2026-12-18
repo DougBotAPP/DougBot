@@ -1,11 +1,12 @@
 /**
  * Where the app keeps and finds things. Most folders are the ones the app has always used, so people who update keep
- * their server list, their server here's record, their window's place and their settings: `~/.dougbot` (the server
- * here) and the app's own folder named after its identifier in the system's per-user data place, which the config and
- * data folders both are on a Mac and Windows (Linux splits them as the XDG folders do). The runners' homes are DougBot's
- * own, `~/.dougbot-runner/orgs`: the agentes.chat app reads `~/.agentes-runner/orgs`, and with both apps on one
- * computer the one that opened first ran every home there (`runner-move.ts` brings DougBot's out). Everything is
- * computed from the environment, not from Electron, so the tests set it.
+ * their server list, their server here's record, their window's place and their settings: the app's own folder named
+ * after its identifier in the system's per-user data place, which the config and data folders both are on a Mac and
+ * Windows (Linux splits them as the XDG folders do). The server here and the runners' homes are DougBot's own,
+ * `~/.dougbot` and `~/.dougbot-runner/orgs`: the agentes.chat app keeps its server in `~/.agentes` and its homes in
+ * `~/.agentes-runner/orgs`, and with both apps on one computer each ran, and migrated, the other's
+ * (docs/adr/doug-0206-own-folders.md; `server-folder-move.ts` and `runner-move.ts` bring DougBot's out).
+ * Everything is computed from the environment, not from Electron, so the tests set it.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -17,7 +18,12 @@ import { nativeDataFolder } from "../../../../scripts/native-package-data";
 export const APP_ID = "app.dougbot.desktop";
 
 /** The server here's data folder, under the person's home. */
-export { SERVER_FOLDER } from "../../../../scripts/native-package-data";
+export const SERVER_FOLDER = ".dougbot";
+/**
+ * The server here's folder before it was DougBot's own, which the agentes.chat app keeps its server in too: the app's
+ * own server moves out of it once (`server-folder-move.ts`).
+ */
+export const LEGACY_SERVER_FOLDER = ".agentes";
 /** The runners' state folder, under the person's home. */
 export const RUNNER_FOLDER = ".dougbot-runner";
 /**
@@ -114,8 +120,12 @@ export function appLogDir(): string {
 /** The agentes.chat app's config folder (its `servers.json`), where that app keeps it. */
 export const agentesAppConfigDir = (): string => join(configRoot(current()), AGENTES_APP_ID);
 
-/** `~/.dougbot` or a recognized earlier install, the server here's folder. */
+/** The server here or an identified legacy terminal installation. */
+export const ownServerFolder = () => join(current().home, SERVER_FOLDER);
 export const serverFolder = (home = current().home): string => nativeDataFolder(home);
+
+/** `~/.agentes`, the folder the server here shared with the agentes.chat app: read only to move DougBot's out. */
+export const legacyServerFolder = (): string => join(current().home, LEGACY_SERVER_FOLDER);
 
 /** `~/.dougbot-runner`, the runners' state. */
 export const runnerRoot = (): string => join(current().home, RUNNER_FOLDER);

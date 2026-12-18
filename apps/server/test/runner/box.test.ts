@@ -792,7 +792,7 @@ describe.skipIf(!linux || asRoot)("a computer where AppArmor refuses the box its
     const home = tmp();
     const run = Bun.spawnSync(
       [process.execPath, path.join(import.meta.dir, "../../runner/main.ts"), "box", "status", "--json"],
-      { env: { PATH: process.env.PATH ?? "", HOME: tmp(), AGENTES_RUNNER_HOME: home, [BOX_ENV]: "off" } },
+      { env: { PATH: process.env.PATH ?? "", HOME: tmp(), DOUGBOT_RUNNER_HOME: home, [BOX_ENV]: "off" } },
     );
     expect(parseBoxStatus(run.stdout.toString())).toMatchObject({ on: false, running: false, reason: "off" });
   }, 30_000);

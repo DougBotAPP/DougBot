@@ -161,7 +161,7 @@ export function actionRoutes(deps: AppDeps) {
     pubsub: deps.adapters.pubsub,
     server: {
       publicUrl: deps.config.PUBLIC_URL,
-      secret: deps.config.AGENTES_SECRET,
+      secret: deps.config.DOUGBOT_SECRET,
       email: {
         delivers: deps.adapters.email.delivers === true,
         ...(deps.wakeWorkers ? { wake: deps.wakeWorkers } : { waitMs: 0 }),

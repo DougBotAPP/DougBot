@@ -120,7 +120,7 @@ test("the photo routes are /organizations/…, behind the session: signed out is
   ] as const) {
     const res = await t.app.request(path, {
       method,
-      headers: { "X-Agentes-Client": "mobile" },
+      headers: { "X-DougBot-Client": "mobile" },
       ...(method === "PUT" ? { body: form(JPEG) } : {}),
     });
     expect(res.status).toBe(401);

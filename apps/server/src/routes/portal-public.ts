@@ -175,7 +175,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
   app.get("/p/api/:token", async (c) => {
     if (!TOKEN.safeParse(c.req.param("token")).success) return notFound();
     if (await limited(c, PORTAL_PAGE_PER_IP, "page")) return apiError(c, 429, "rate_limited", "Slow down");
-    const client = await portalClientOfToken(db, c.req.param("token"), config.AGENTES_SECRET);
+    const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client) return notFound();
     if (await closed(client.orgId)) return notFound();
     // Whoever uses the page over the network is offered the server's source (docs/adr/doug-0125-source-offer.md).
@@ -188,7 +188,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
   app.post("/p/api/:token/decide", async (c) => {
     if (!TOKEN.safeParse(c.req.param("token")).success) return notFound();
     if (await limited(c, PORTAL_DECISION_PER_IP, "decide")) return apiError(c, 429, "rate_limited", "Slow down");
-    const client = await portalClientOfToken(db, c.req.param("token"), config.AGENTES_SECRET);
+    const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client) return notFound();
     if (await closed(client.orgId)) return notFound();
     const body = await decisionBody(c);
@@ -227,7 +227,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     // none is, before a query or a store sees it.
     if (!z.string().uuid().safeParse(c.req.param("fileId")).success) return notFound();
     if (await limited(c, PORTAL_FILE_PER_IP, "file")) return apiError(c, 429, "rate_limited", "Slow down");
-    const client = await portalClientOfToken(db, c.req.param("token"), config.AGENTES_SECRET);
+    const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client) return notFound();
     if (await closed(client.orgId)) return notFound();
     // The `Range` is worked out from the file's own size, and the store then reads only the part a player asks for
@@ -271,7 +271,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
   const clientOf = async (c: Context, rule: { limit: number; windowMs: number }, key: string) => {
     if (!TOKEN.safeParse(c.req.param("token")).success) return { refused: notFound() };
     if (await limited(c, rule, key)) return { refused: apiError(c, 429, "rate_limited", "Slow down") };
-    const client = await portalClientOfToken(db, c.req.param("token") ?? "", config.AGENTES_SECRET);
+    const client = await portalClientOfToken(db, c.req.param("token") ?? "", config.DOUGBOT_SECRET);
     if (!client || (await closed(client.orgId))) return { refused: notFound() };
     return { client };
   };
@@ -526,7 +526,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
   app.get("/p/api/:token/logo", async (c) => {
     if (!TOKEN.safeParse(c.req.param("token")).success) return notFound();
     if (await limited(c, PORTAL_FILE_PER_IP, "logo")) return apiError(c, 429, "rate_limited", "Slow down");
-    const client = await portalClientOfToken(db, c.req.param("token"), config.AGENTES_SECRET);
+    const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client?.logo) return notFound();
     if (await closed(client.orgId)) return notFound();
     // The logo is kept in the workspace's own bucket, under the same key the members' route reads (`portalLogoPath`).

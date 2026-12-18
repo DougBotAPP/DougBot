@@ -2750,7 +2750,7 @@ async function machineAccessOf(db: Database, orgId: string, agentId: string, mac
     folders: m.access.folders.filter((f) => f.path !== shared && grantedTo(f, agentId)).map((f) => f.path),
     tools: m.access.tools,
     shared: shared ? { dir: shared, system, os: m.os } : null,
-    // Its agents share it (`sharingText`), with `agentes-runner computer` to see who uses it.
+    // Its agents share it (`sharingText`), with `dougbot-runner computer` to see who uses it.
     shares: system && m.protocol >= SHARED_COMPUTER_PROTOCOL,
     size: m.size ? (m.size.limit ?? m.size) : null,
     // Each agent its own containers service there (ADR 0169).
@@ -2937,11 +2937,13 @@ export function devicesText(devices: {
 export function sharingText(computer: string, size: { cpus: number; memoryGb: number } | null) {
   // The agents together may use most of the memory, not all: the rest keeps the computer itself running.
   const what = size ? `its ${size.cpus} CPUs and most of its ${size.memoryGb} GB of memory` : "its CPUs and memory";
+  // The runner's command under DougBot's names, or the earlier one a computer set up before keeps
+  // (docs/adr/doug-0211-runner-names.md).
   return [
     `# Sharing "${computer}"`,
     `All the agents on "${computer}" share ${what}, with no part set aside for any of you: one agent's heavy work leaves the others little.`,
-    "- Before something heavy (a build, a big install or download, a dataset or a model, many browser tabs), run agentes-runner computer: it shows what is free now and which agents use the most. If what you are about to start needs more than is free, tell the person which agent is using the computer and what you'll do: wait until it frees up, or do a lighter version now.",
-    '- When a command is killed (exit code 137, "Killed") or your commands are much slower than usual, run agentes-runner computer before trying again, and tell the person what happened and why.',
+    "- Before something heavy (a build, a big install or download, a dataset or a model, many browser tabs), run dougbot-runner computer (agentes-runner computer on a computer set up before that name): it shows what is free now and which agents use the most. If what you are about to start needs more than is free, tell the person which agent is using the computer and what you'll do: wait until it frees up, or do a lighter version now.",
+    '- When a command is killed (exit code 137, "Killed") or your commands are much slower than usual, run dougbot-runner computer before trying again, and tell the person what happened and why.',
     "- When something heavy is done, stop what it left running in the background (a build's daemons: ./gradlew --stop), so the others get the memory back.",
   ].join("\n");
 }
@@ -2976,7 +2978,7 @@ export function sharedFolderText(computer: string, shared: { dir: string; system
     // Any agent can change a file there, and a tool runs as whoever calls it: so it is never found by name.
     ...(system
       ? [
-          `- ${dir}/bin is not on your PATH (it is also in $AGENTES_SHARED_BIN): to use a tool from it, read it first, then run it by its full path, like ${dir}/bin/<tool>. Do this on your own, with no need to ask anyone.`,
+          `- ${dir}/bin is not on your PATH (it is also in $DOUGBOT_SHARED_BIN): to use a tool from it, read it first, then run it by its full path, like ${dir}/bin/<tool>. Do this on your own, with no need to ask anyone.`,
         ]
       : []),
     ...(system

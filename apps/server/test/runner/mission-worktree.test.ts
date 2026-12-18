@@ -85,14 +85,14 @@ test.skipIf(!posix || !hasGit)(
     expect(readFileSync(path.join(wt, ".env.local"), "utf8")).toBe("LOCAL=1\n");
     expect(existsSync(path.join(wt, ".env"))).toBe(false);
     expect(readFileSync(path.join(wt, ".env.example"), "utf8")).toBe("KEY=\n");
-    // `.agentes/` stays out of git; what was copied is listed in the worktree's own git dir, never in the
+    // `.dougbot/` stays out of git; what was copied is listed in the worktree's own git dir, never in the
     // shared info/exclude: the person's checkout is left as it was.
-    mkdirSync(path.join(wt, ".agentes"));
-    writeFileSync(path.join(wt, ".agentes", "mission.md"), "# Mission\n");
+    mkdirSync(path.join(wt, ".dougbot"));
+    writeFileSync(path.join(wt, ".dougbot", "mission.md"), "# Mission\n");
     expect(out(wt, "status", "--porcelain")).toBe("");
     expect(out(repo, "status", "--porcelain")).toBe("?? .env");
     const exclude = readFileSync(path.join(repo, ".git", "info", "exclude"), "utf8");
-    for (const p of [".worktrees/", ".agentes/"]) expect(exclude.split("\n")).toContain(p);
+    for (const p of [".worktrees/", ".dougbot/"]) expect(exclude.split("\n")).toContain(p);
     expect(exclude).not.toContain(".env");
     expect(await copiedFiles(wt)).toEqual([".env.local"]);
     expect(await copiedFiles(repo)).toEqual([]);
@@ -143,19 +143,19 @@ test.skipIf(!posix || !hasGit)(
 );
 
 test.skipIf(!posix || !hasGit)(
-  "agentes.json replaces the copy list and the setup; bad shapes and paths out of the repository are ignored",
+  "dougbot.json replaces the copy list and the setup; bad shapes and paths out of the repository are ignored",
   async () => {
     const { folder, repo } = await project();
     writeFileSync(
-      path.join(repo, "agentes.json"),
+      path.join(repo, "dougbot.json"),
       JSON.stringify({
         copy: ["config/local.json", "../outside.txt", "/etc/hosts", "link.txt", "README.md", 3, "missing.txt"],
         setup: "bun install && bun run db:generate",
       }),
     );
     writeFileSync(path.join(repo, "bun.lock"), "{}\n");
-    run(repo, "add", "agentes.json", "bun.lock");
-    run(repo, "commit", "-qm", "agentes.json");
+    run(repo, "add", "dougbot.json", "bun.lock");
+    run(repo, "commit", "-qm", "dougbot.json");
     mkdirSync(path.join(repo, "config"));
     writeFileSync(path.join(repo, "config", "local.json"), "{}\n");
     writeFileSync(path.join(folder, "repos", "outside.txt"), "no\n");
@@ -171,18 +171,39 @@ test.skipIf(!posix || !hasGit)(
     // Bad shapes: the defaults stand, nothing crashes.
     const dir = tempDir("cfg-");
     dirs.push(dir);
-    writeFileSync(path.join(dir, "agentes.json"), JSON.stringify({ copy: ".env", setup: 3 }));
+    writeFileSync(path.join(dir, "dougbot.json"), JSON.stringify({ copy: ".env", setup: 3 }));
     expect(readProjectConfig(dir)).toEqual({});
-    writeFileSync(path.join(dir, "agentes.json"), "{ not json");
+    writeFileSync(path.join(dir, "dougbot.json"), "{ not json");
     expect(readProjectConfig(dir)).toEqual({});
-    writeFileSync(path.join(dir, "agentes.json"), "[1]");
+    writeFileSync(path.join(dir, "dougbot.json"), "[1]");
     expect(readProjectConfig(dir)).toEqual({});
-    writeFileSync(path.join(dir, "agentes.json"), JSON.stringify({ setup: "" }));
+    writeFileSync(path.join(dir, "dougbot.json"), JSON.stringify({ setup: "" }));
     writeFileSync(path.join(dir, "package-lock.json"), "{}");
     // An empty setup means nothing to run, even with a lockfile.
     expect(setupCommandFor(dir)).toBeNull();
   },
 );
+
+test("a repository written before doug-0209 keeps its agentes.json; dougbot.json wins where both are", () => {
+  const dir = tempDir("cfg-");
+  dirs.push(dir);
+  writeFileSync(path.join(dir, "agentes.json"), JSON.stringify({ copy: [".env.old"], setup: "make old" }));
+  expect(readProjectConfig(dir)).toEqual({ copy: [".env.old"], setup: "make old" });
+  expect(setupCommandFor(dir)).toBe("make old");
+  writeFileSync(path.join(dir, "dougbot.json"), JSON.stringify({ setup: "make new" }));
+  expect(readProjectConfig(dir)).toEqual({ setup: "make new" });
+  expect(setupCommandFor(dir)).toBe("make new");
+});
+
+test.skipIf(!posix || !hasGit)("a worktree made before doug-0209 still lists its copied files", async () => {
+  const { folder } = await project();
+  const wt = path.join(folder, WT);
+  await ensure(folder);
+  const gitDir = path.resolve(wt, out(wt, "rev-parse", "--git-dir"));
+  rmSync(path.join(gitDir, "dougbot-copied"), { force: true });
+  writeFileSync(path.join(gitDir, "agentes-copied"), ".env.local\n");
+  expect(await copiedFiles(wt)).toEqual([".env.local"]);
+});
 
 test("the setup command comes from the root lockfile", () => {
   const cases: [string, string | null][] = [
@@ -202,7 +223,7 @@ test("the setup command comes from the root lockfile", () => {
   const dir = tempDir("lock-");
   dirs.push(dir);
   writeFileSync(path.join(dir, "package-lock.json"), "{}");
-  writeFileSync(path.join(dir, "agentes.json"), JSON.stringify({ copy: [".env"] }));
+  writeFileSync(path.join(dir, "dougbot.json"), JSON.stringify({ copy: [".env"] }));
   // Only `copy` given: the install still comes from the lockfile.
   expect(setupCommandFor(dir)).toBe("npm ci");
 });
@@ -441,8 +462,8 @@ test.skipIf(!posix || !hasGit)(
     const { ws, folder, repo } = await project();
     writeFileSync(path.join(repo, ".gitignore"), "node_modules/\n");
     run(repo, "commit", "-qam", "track less");
-    // Named in agentes.json, files git doesn't ignore are copied too.
-    writeFileSync(path.join(repo, "agentes.json"), JSON.stringify({ copy: [".env", ".env.local"] }));
+    // Named in dougbot.json, files git doesn't ignore are copied too.
+    writeFileSync(path.join(repo, "dougbot.json"), JSON.stringify({ copy: [".env", ".env.local"] }));
     const made = await ensure(folder);
     expect(made.copied).toEqual([".env", ".env.local"]);
     const wt = path.join(folder, WT);
@@ -463,8 +484,8 @@ test.skipIf(!posix || !hasGit)(
     const exclude = readFileSync(path.join(repo, ".git", "info", "exclude"), "utf8");
     expect(exclude).not.toContain(".env");
     expect(out(repo, "status", "--porcelain")).toContain("?? .env.local");
-    // By default (no agentes.json) a .env git doesn't ignore isn't copied at all.
-    rmSync(path.join(repo, "agentes.json"));
+    // By default (no dougbot.json) a .env git doesn't ignore isn't copied at all.
+    rmSync(path.join(repo, "dougbot.json"));
     const other = await ensure(folder, { path: ".worktrees/m-000000cc", branch: "agentes/000000cc/x" });
     expect(other.copied).toEqual([]);
   },

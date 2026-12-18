@@ -360,9 +360,9 @@ test("uploads PUT: machine token, its own upload only, size refused before readi
   const headers = (token: string) => ({
     authorization: `Bearer ${token}`,
     "content-type": "application/pdf",
-    "x-agentes-file-name": encodeURIComponent("relatório.pdf"),
-    "x-agentes-sha256": createHash("sha256").update(body).digest("hex"),
-    "x-agentes-upload-id": upload.id,
+    "x-dougbot-file-name": encodeURIComponent("relatório.pdf"),
+    "x-dougbot-sha256": createHash("sha256").update(body).digest("hex"),
+    "x-dougbot-upload-id": upload.id,
   });
   const put = (token: string, data: Uint8Array = body) =>
     runnerCall(`/api/machines/uploads/${upload.id}`, { method: "PUT", headers: headers(token), body: data });
@@ -384,6 +384,36 @@ test("uploads PUT: machine token, its own upload only, size refused before readi
   expect(done.artifactId).toMatch(/^[0-9a-f-]{36}$/);
   // Once only.
   expect((await put(a.token)).status).toBe(409);
+
+  // A runner not yet updated names the file under the headers' older names (docs/adr/doug-0209-dougbot-wire-names.md).
+  const older = await createUpload(t.db, {
+    orgId,
+    agentId,
+    channelId,
+    computer: `machine:${a.machineId}`,
+    machineId: a.machineId,
+    path: "out/notes.txt",
+    title: "Notes",
+  });
+  const text = new TextEncoder().encode("from an older runner");
+  const legacy = await runnerCall(`/api/machines/uploads/${older.id}`, {
+    method: "PUT",
+    headers: {
+      authorization: `Bearer ${a.token}`,
+      "content-type": "text/plain",
+      "x-agentes-file-name": encodeURIComponent("notas.txt"),
+      "x-agentes-sha256": createHash("sha256").update(text).digest("hex"),
+      "x-agentes-upload-id": older.id,
+    },
+    body: text,
+  });
+  expect(legacy.status).toBe(200);
+  const mismatched = await runnerCall(`/api/machines/uploads/${older.id}`, {
+    method: "PUT",
+    headers: { authorization: `Bearer ${a.token}`, "x-agentes-upload-id": upload.id },
+    body: text,
+  });
+  expect(mismatched.status).toBe(400);
 });
 
 test("rename, delete, target and the computer view; deleting revokes the token", async () => {

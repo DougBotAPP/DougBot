@@ -517,12 +517,12 @@ test("a server handing out another runner restarts one installed from the termin
     s.frame({ type: "welcome", machineId: "m1", name: "box", heartbeatMs: 25_000, runner: { sha256: served } });
     return { daemon, started, lines };
   };
-  const terminal = await run({ managedBy: undefined }, { AGENTES_RUNNER_SERVICE: "systemd" });
+  const terminal = await run({ managedBy: undefined }, { DOUGBOT_RUNNER_SERVICE: "systemd" });
   expect((await terminal.started).reason).toBe("stopped");
   expect(terminal.daemon.restartDue).toBe(true);
   expect(terminal.lines.some((l) => l.startsWith("the server hands out a new runner"))).toBe(true);
 
-  const app = await run({}, { AGENTES_RUNNER_SERVICE: "systemd" });
+  const app = await run({}, { DOUGBOT_RUNNER_SERVICE: "systemd" });
   await Bun.sleep(300);
   expect(app.daemon.restartDue).toBe(false);
   await app.daemon.stop();

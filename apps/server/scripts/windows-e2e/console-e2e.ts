@@ -153,7 +153,7 @@ if (runner) {
     ].join("\n"),
   );
   writeFileSync(path.join(bin, "claude.cmd"), `@"${process.execPath}" "%~dp0claude-stand-in.cjs" %*\r\n`);
-  const env = { ...withPath(process.env, `${bin};${pathOf(process.env)}`), AGENTES_RUNNER_HOME: home };
+  const env = { ...withPath(process.env, `${bin};${pathOf(process.env)}`), DOUGBOT_RUNNER_HOME: home };
   const version = await run(runner, ["--version"], env);
   const doctor = await run(runner, ["doctor", "--json"], env);
   // A background task through the compiled runner's own wrapper (`task-wrapper`, detached as the runner starts it).

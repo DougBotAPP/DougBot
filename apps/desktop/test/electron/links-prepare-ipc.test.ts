@@ -40,7 +40,17 @@ afterEach(() => {
 describe("links the app opens from", () => {
   const u = (s: string) => new URL(s);
 
-  test("only our links", () => {
+  test("agentes.chat's older scheme handed to the system as ours, so it comes back here (doug-0207)", () => {
+    expect(d.withOwnScheme(u("agenteschat://connect?server=https%3A%2F%2Fx.example&token=t")).href).toBe(
+      "dougbot://connect?server=https%3A%2F%2Fx.example&token=t",
+    );
+    expect(d.withOwnScheme(u("agenteschat:///connect?server=x")).href).toBe("dougbot:///connect?server=x");
+    for (const same of ["dougbot://open", "https://dougbot.app/a?b=agenteschat://", "mailto:a@b.c"])
+      expect(d.withOwnScheme(u(same)).href).toBe(u(same).href);
+    expect(d.SCHEME).toBe("dougbot");
+  });
+
+  test("only our links (agentes.chat's older scheme still read, never registered)", () => {
     expect(d.accept(u("agenteschat://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net"))).toBe(true);
     expect(d.accept(u("dougbot://connect?server=x"))).toBe(true);
     expect(d.accept(u("https://app.agentes.chat/connect"))).toBe(false);

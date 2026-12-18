@@ -97,7 +97,6 @@ import {
   sshTunnel,
   startsPrivately,
   stopCommand,
-  systemRunnerNames,
   type ThisMachine,
   tailnetHostname,
   tailscaleKeyEntries,
@@ -251,7 +250,7 @@ describe("a managed install: --owner-claim and --operator-port (doug-0055)", () 
     expect(parseOptions(["--owner-claim", claim.toUpperCase(), "--operator-port", "13001"], {})).toMatchObject({
       options: { ownerClaim: claim, operatorPort: "13001" },
     });
-    expect(parseOptions([], { AGENTES_SETUP_OWNER_CLAIM: claim, AGENTES_SETUP_OPERATOR_PORT: "9" })).toMatchObject({
+    expect(parseOptions([], { DOUGBOT_SETUP_OWNER_CLAIM: claim, DOUGBOT_SETUP_OPERATOR_PORT: "9" })).toMatchObject({
       options: { ownerClaim: claim, operatorPort: "9" },
     });
     expect(parseOptions(["--owner-claim", "abc"], {})).toEqual({
@@ -294,11 +293,11 @@ describe("a managed install: --owner-claim and --operator-port (doug-0055)", () 
 });
 
 describe("Jev's key (--typesafe-key)", () => {
-  test("a flag, or AGENTES_SETUP_TYPESAFE_KEY", () => {
+  test("a flag, or DOUGBOT_SETUP_TYPESAFE_KEY", () => {
     expect(parseOptions(["--typesafe-key", "ts_live_9f2c"], {})).toMatchObject({
       options: { typesafeKey: "ts_live_9f2c" },
     });
-    expect(parseOptions([], { AGENTES_SETUP_TYPESAFE_KEY: " ts_live_9f2c " })).toMatchObject({
+    expect(parseOptions([], { DOUGBOT_SETUP_TYPESAFE_KEY: " ts_live_9f2c " })).toMatchObject({
       options: { typesafeKey: "ts_live_9f2c" },
     });
     // In --help, after --telemetry, in the options' column, in both languages.
@@ -554,10 +553,10 @@ describe(".env", () => {
   });
 
   test("a key set twice reads as its last line, as Compose reads it: .env.example, then values appended", () => {
-    // `cp .env.example .env`, then `echo AGENTES_SECRET=… >> .env`, and a domain added by hand later.
+    // `cp .env.example .env`, then `echo DOUGBOT_SECRET=… >> .env`, and a domain added by hand later.
     const env =
-      "# Required.\nAGENTES_SECRET=\nPUBLIC_URL=http://localhost:3000\nX=1\nAGENTES_SECRET=real-secret\nPUBLIC_URL=https://chat.example.com\n";
-    expect(envValue(env, "AGENTES_SECRET")).toBe("real-secret");
+      "# Required.\nDOUGBOT_SECRET=\nPUBLIC_URL=http://localhost:3000\nX=1\nDOUGBOT_SECRET=real-secret\nPUBLIC_URL=https://chat.example.com\n";
+    expect(envValue(env, "DOUGBOT_SECRET")).toBe("real-secret");
     expect(envValue(env, "PUBLIC_URL")).toBe("https://chat.example.com");
     expect(secretEntries(env)).toEqual({ POSTGRES_PASSWORD: expect.any(String) });
     expect(wayIn(env, networkOf(env) ?? "tailscale", null).entries).toEqual({});
@@ -597,7 +596,7 @@ describe(".env", () => {
 
   test("the network a .env already says", () => {
     expect(networkOf(null)).toBeNull();
-    expect(networkOf("AGENTES_SECRET=x\n")).toBeNull();
+    expect(networkOf("DOUGBOT_SECRET=x\n")).toBeNull();
     expect(networkOf("PUBLIC_URL=http://localhost:3000\n")).toBe("local");
     expect(networkOf("COMPOSE_PROFILES=backup,tailscale\n")).toBe("tailscale");
     expect(networkOf("COMPOSE_PROFILES=https\n")).toBe("domain");
@@ -978,10 +977,10 @@ describe("Docker", () => {
 
   test("the app's own refusal names the values to fix", () => {
     const logs =
-      "Invalid configuration:\n  - AGENTES_SECRET is required\n  - PUBLIC_URL: Invalid URL\n\nCopy .env.example";
+      "Invalid configuration:\n  - DOUGBOT_SECRET is required\n  - PUBLIC_URL: Invalid URL\n\nCopy .env.example";
     expect(diagnoseAppLogs(logs)).toMatchObject({
       check: "app.config",
-      error: "The app refused its configuration: AGENTES_SECRET is required. PUBLIC_URL: Invalid URL.",
+      error: "The app refused its configuration: DOUGBOT_SECRET is required. PUBLIC_URL: Invalid URL.",
     });
     expect(diagnoseAppLogs('{"level":"info","msg":"starting agentes.chat"}')).toBeNull();
   });
@@ -1113,7 +1112,7 @@ describe("the agents' computer", () => {
 
   test(".env remembers the answer: a token for yes, the key left empty for no", () => {
     expect(computerOf(null)).toBeNull();
-    expect(computerOf("AGENTES_SECRET=x\n")).toBeNull();
+    expect(computerOf("DOUGBOT_SECRET=x\n")).toBeNull();
     expect(computerOf(`HOST_COMPUTER_TOKEN=${"t".repeat(64)}\n`)).toBe("on");
     expect(computerOf("HOST_COMPUTER_TOKEN=\n")).toBe("off");
   });
@@ -1728,15 +1727,12 @@ describe("the plan", () => {
     const exists = (name: string) => files.has(name);
     const read = (name: string) => files.get(name) ?? null;
     expect(runnerNamesIn(home, exists, read)).toBe(RUNNER_NAMES.dougbot);
-    expect(systemRunnerNames(exists, read)).toBe(RUNNER_NAMES.dougbot);
     for (const file of files.keys()) files.set(file, "DougBot runner");
     expect(runnerNamesIn(home, exists, read)).toBe(RUNNER_NAMES.legacy);
-    expect(systemRunnerNames(exists, read)).toBe(RUNNER_NAMES.legacy);
     files.set("/home/agentes/.dougbot-runner/config.json", "{}");
     files.set("/var/lib/dougbot-runner/config.json", "{}");
     expect(runnerNamesIn(home, exists, read)).toBe(RUNNER_NAMES.dougbot);
-    expect(systemRunnerNames(exists, read)).toBe(RUNNER_NAMES.dougbot);
-    expect(computerFiles(false, "/root", "/root/x", true, RUNNER_NAMES.dougbot)).toEqual({
+    expect(computerFiles(false, "/root", true, RUNNER_NAMES.dougbot)).toEqual({
       unit: "dougbot-runner",
       service: `${SIMPLE_HOME}/.config/systemd/user/dougbot-runner.service`,
       bundle: `${SIMPLE_HOME}/.dougbot-runner/dougbot-runner.mjs`,
@@ -1757,6 +1753,9 @@ describe("the plan", () => {
     files.set("/home/agentes/host-computer-token", "other");
     expect(user()).toBe("dougbot");
     files.set("/home/agentes/host-computer-token", "existing\n");
+    expect(user()).toBe("agentes");
+    files.delete("/home/agentes/.agentes-runner/agentes-runner.mjs");
+    files.set("/home/agentes/.dougbot-runner/dougbot-runner.mjs", "DougBot runner");
     expect(user()).toBe("agentes");
     files.set("/home/dougbot/.dougbot-runner/dougbot-runner.mjs", "DougBot runner");
     expect(user()).toBe("dougbot");
@@ -2002,7 +2001,7 @@ describe("what the agents need", () => {
     expect(parseRequirements("codex, browser")).toEqual(["browser", "codex"]);
     expect(parseRequirements("browser,chrome")).toBeNull();
     expect(parseOptions(["--requirements", "claude"], {})).toMatchObject({ options: { requirements: ["claude"] } });
-    expect(parseOptions([], { AGENTES_SETUP_REQUIREMENTS: "none" })).toMatchObject({ options: { requirements: [] } });
+    expect(parseOptions([], { DOUGBOT_SETUP_REQUIREMENTS: "none" })).toMatchObject({ options: { requirements: [] } });
     expect(parseOptions(["--requirements", "x"], {})).toEqual({
       error:
         "--requirements is all, none, or some of browser, desktop, claude, codex, opencode, antigravity, box (comma-separated).",

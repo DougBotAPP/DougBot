@@ -633,7 +633,7 @@ export function splitCss(): Plugin {
 
       const noscripts: string[] = [];
       const maskedHtml = html.replace(NOSCRIPT_RE, (block) => {
-        const token = `__AGENTES_NOSCRIPT_${noscripts.length}__`;
+        const token = `__DOUGBOT_NOSCRIPT_${noscripts.length}__`;
         noscripts.push(block);
         return token;
       });
@@ -693,7 +693,7 @@ export function splitCss(): Plugin {
         updatedMasked = updatedMasked.replace(rep.origTag, replacementHtml);
       }
 
-      html = updatedMasked.replace(/__AGENTES_NOSCRIPT_(\d+)__/g, (_x, idx) => noscripts[Number(idx)] ?? "");
+      html = updatedMasked.replace(/__DOUGBOT_NOSCRIPT_(\d+)__/g, (_x, idx) => noscripts[Number(idx)] ?? "");
       for (const rep of replacements) {
         replacedPairs.push({ oldFile: rep.fileName, critFile: rep.critFile });
         html = html.replaceAll(rep.fileName, rep.critFile);

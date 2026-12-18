@@ -23,7 +23,11 @@ const WINDOWS_DRIVE = /^\/[A-Za-z]:[\\/]/;
 
 /** Next to the database's own files: the PGlite and the Postgres major that wrote them. */
 export const FOLDER_FILE = "dougbot.json";
-const LEGACY_FOLDER_FILE = "agentes.json";
+/**
+ * The same record under its name before DougBot had its own (docs/adr/doug-0209-dougbot-wire-names.md): a database
+ * folder made before keeps it, and it is read where `dougbot.json` is not there.
+ */
+export const LEGACY_FOLDER_FILE = "agentes.json";
 
 export interface FolderVersion {
   pglite: string;
@@ -53,14 +57,15 @@ export class PgMajorMismatchError extends Error {
   }
 }
 
-/** Read the previous marker on upgrade, then fall back to Postgres's own PG_VERSION. */
+/** What wrote the files in `folder`: its `dougbot.json` (or `agentes.json`), else Postgres's own `PG_VERSION`; null for a new folder. */
 export function folderVersion(folder: string): FolderVersion | null {
-  try {
-    const file = existsSync(join(folder, FOLDER_FILE)) ? FOLDER_FILE : LEGACY_FOLDER_FILE;
-    const v = JSON.parse(readFileSync(join(folder, file), "utf8")) as Partial<FolderVersion>;
-    if (typeof v.pgMajor === "number") return { pglite: String(v.pglite ?? ""), pgMajor: v.pgMajor };
-  } catch {
-    // not there, or not ours: Postgres's own file says the major
+  for (const name of [FOLDER_FILE, LEGACY_FOLDER_FILE]) {
+    try {
+      const v = JSON.parse(readFileSync(join(folder, name), "utf8")) as Partial<FolderVersion>;
+      if (typeof v.pgMajor === "number") return { pglite: String(v.pglite ?? ""), pgMajor: v.pgMajor };
+    } catch {
+      // not there, or not ours: the older name, then Postgres's own file says the major
+    }
   }
   try {
     const major = Number.parseInt(readFileSync(join(folder, "PG_VERSION"), "utf8"), 10);
@@ -82,8 +87,8 @@ export function isEmptyFolder(folder: string): boolean {
 
 function recordFolder(folder: string) {
   const current = folderVersion(folder);
+  if (current?.pglite === PGLITE_VERSION && current.pgMajor === PG_MAJOR) return;
   const file = join(folder, FOLDER_FILE);
-  if (current?.pglite === PGLITE_VERSION && current.pgMajor === PG_MAJOR && existsSync(file)) return;
   writeFileSync(`${file}.tmp`, `${JSON.stringify({ pglite: PGLITE_VERSION, pgMajor: PG_MAJOR })}\n`, { mode: 0o600 });
   renameSync(`${file}.tmp`, file);
 }

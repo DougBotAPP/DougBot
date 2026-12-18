@@ -24,7 +24,7 @@ afterEach(async () => {
   await current?.close();
 });
 
-const MOBILE = { "x-agentes-client": "mobile" };
+const MOBILE = { "x-dougbot-client": "mobile" };
 /** The account's password, which the app sends to prove it's them (`DELETE /account`). */
 const fromApp = (b: Browser, path: string, init: { method?: string; json?: unknown } = {}) =>
   b(path, { ...init, origin: null, headers: MOBILE });

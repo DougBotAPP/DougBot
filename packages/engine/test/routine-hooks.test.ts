@@ -219,7 +219,7 @@ describe("routine webhooks", () => {
     expect(text.match(/<\/external_data>/g)?.length).toBe(1);
   });
 
-  test("with a secret, only calls signed with it pass: X-Agentes-Signature or GitHub's X-Hub-Signature-256", async () => {
+  test("with a secret, only calls signed with it pass: X-DougBot-Signature, GitHub's X-Hub-Signature-256, or the older X-Agentes-Signature", async () => {
     f = await setup();
     const routine = await webhookRoutine();
     const ref = await managedWebhookRoutine(f.db, f.owner.id, f.org.id, routine.id);
@@ -231,16 +231,19 @@ describe("routine webhooks", () => {
     const body = '{"ok":true}';
     const d = hookDeps();
     expect(await post(d, token, body)).toEqual({ status: 401, code: "invalid_signature" });
-    expect(await post(d, token, body, { "x-agentes-signature": sign("wrong", body) })).toMatchObject({ status: 401 });
-    expect(await post(d, token, `${body} `, { "x-agentes-signature": sign(secret, body) })).toMatchObject({
+    expect(await post(d, token, body, { "x-dougbot-signature": sign("wrong", body) })).toMatchObject({ status: 401 });
+    expect(await post(d, token, `${body} `, { "x-dougbot-signature": sign(secret, body) })).toMatchObject({
       status: 401,
     });
-    expect(await post(d, token, body, { "x-agentes-signature": sign(secret, body) })).toMatchObject({ status: 202 });
+    expect(await post(d, token, body, { "x-dougbot-signature": sign(secret, body) })).toMatchObject({ status: 202 });
     expect(await post(d, token, body, { "x-hub-signature-256": sign(secret, body) })).toMatchObject({ status: 202 });
+    // Services set up before doug-0209 send the header under its older name.
+    expect(await post(d, token, body, { "x-agentes-signature": sign(secret, body) })).toMatchObject({ status: 202 });
     expect((await callsOf(routine.id)).map((c) => c.outcome)).toEqual([
       "bad_signature",
       "bad_signature",
       "bad_signature",
+      "accepted",
       "accepted",
       "accepted",
     ]);
@@ -257,7 +260,7 @@ describe("routine webhooks", () => {
     const token = await tokenOf(routine.id);
     const d = hookDeps();
     const get = (query: Record<string, string>, signature: string) =>
-      post(d, token, "", { "x-agentes-signature": signature }, { method: "GET", query });
+      post(d, token, "", { "x-dougbot-signature": signature }, { method: "GET", query });
     expect(await get({ order: "42" }, sign(secret, ""))).toMatchObject({ status: 401 });
     expect(await get({ order: "42" }, sign(secret, "order=42"))).toMatchObject({ status: 202 });
     expect(await get({ order: "999" }, sign(secret, "order=42"))).toMatchObject({ status: 401 });
@@ -445,7 +448,7 @@ describe("routine webhooks", () => {
     expect(text.match(/https:\/\/agentes\.test\/api\/hooks\/\[token hidden\]/g)).toHaveLength(2);
   });
 
-  test("under a new AGENTES_SECRET the address shown is the one that answers, and the old one stops", async () => {
+  test("under a new DOUGBOT_SECRET the address shown is the one that answers, and the old one stops", async () => {
     f = await setup();
     const routine = await webhookRoutine();
     const ref = await managedWebhookRoutine(f.db, f.owner.id, f.org.id, routine.id);

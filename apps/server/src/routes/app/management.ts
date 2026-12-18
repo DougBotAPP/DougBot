@@ -1332,7 +1332,7 @@ export function managementRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const rows = await listInvitationsWithStatus(db, c.get("user").id, orgId, new Date(), config.AGENTES_SECRET);
+      const rows = await listInvitationsWithStatus(db, c.get("user").id, orgId, new Date(), config.DOUGBOT_SECRET);
       const delivery = await emailStates(deps, orgId, rows);
       return c.json(
         {
@@ -1442,7 +1442,7 @@ export function managementRoutes(deps: AppDeps) {
       const { orgId } = c.req.valid("param");
       const results = await inviteMany(db, c.get("user").id, orgId, {
         ...c.req.valid("json"),
-        secret: config.AGENTES_SECRET,
+        secret: config.DOUGBOT_SECRET,
       });
       for (const r of results) {
         if (r.status !== "invited") continue;
@@ -1453,7 +1453,7 @@ export function managementRoutes(deps: AppDeps) {
           role: "member",
           url: inviteUrl(r.token),
           inviterId: c.get("user").id,
-          secret: config.AGENTES_SECRET,
+          secret: config.DOUGBOT_SECRET,
         });
       }
       const invited = new Set(results.flatMap((r) => (r.status === "invited" ? [r.invitationId] : [])));
@@ -1500,7 +1500,7 @@ export function managementRoutes(deps: AppDeps) {
         orgId,
         invitationId,
         new Date(),
-        config.AGENTES_SECRET,
+        config.DOUGBOT_SECRET,
       );
       await queueInvitationEmail(db, {
         orgId,
@@ -1509,7 +1509,7 @@ export function managementRoutes(deps: AppDeps) {
         role: invitation.role,
         url: inviteUrl(token),
         inviterId: c.get("user").id,
-        secret: config.AGENTES_SECRET,
+        secret: config.DOUGBOT_SECRET,
       });
       const delivery = (await emailStatesAfterSending(deps, orgId, [invitation])).get(invitationId);
       return c.json(

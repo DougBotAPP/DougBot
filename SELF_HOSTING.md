@@ -570,7 +570,7 @@ A failure names the check, what happened and the fix:
 | `app.config` | The app refused a value in `.env` | The values `error` names. |
 | `app.health`, `tailscale.timeout` | Something didn't answer in time (`--timeout`, 300 s by default) | `docker compose logs dougbot`, or `tailscale`. |
 | `computer` | `--computer yes` on a machine that can't be the agents' computer, said before Docker or any question: sign-up is open, a provisioner gives workspaces their computers, no root or no systemd on Linux, or it's already connected as a computer. Or one of the first two was turned on after a yes, and DougBot won't start with the token | What `fix` says, or `--computer no`. |
-| `computer.install`, `computer.off`, `computer.token` | The agents' computer didn't install or wasn't accepted (DougBot itself is up, and the result still has `url` and `appLink`) | What `fix` says, then the same command again. Its log shows its state: `journalctl -u dougbot-runner` in system mode (`journalctl --user -u dougbot-runner` as the agents' user in simple mode), `~/.dougbot-runner/runner.log` on a Mac. On any computer you connected, `dougbot-runner doctor` lists what it gives agents (connections, agent apps, toolchains, phones) and what needs you, and waits there until each is fixed. |
+| `computer.install`, `computer.off`, `computer.token` | The agents' computer didn't install or wasn't accepted (DougBot itself is up, and the result still has `url` and `appLink`) | What `fix` says, then the same command again. Its log shows its state: `journalctl -u dougbot-runner` in system mode (`journalctl --user -u dougbot-runner` as the agents' user in simple mode), `~/.dougbot-runner/runner.log` on a Mac (`agentes-runner` and `~/.agentes-runner` on a computer set up before the DougBot name, until its service is installed again). On any computer you connected, `dougbot-runner doctor` lists what it gives agents (connections, agent apps, toolchains, phones) and what needs you, and waits there until each is fixed. |
 
 </details>
 
@@ -756,8 +756,14 @@ from a release package, further below.
   same as with Docker.
 - **Everything lives in one folder,** `~/.dougbot`: the database in `db/`, uploaded files in `files/`
   (`FILES_DIR`), the settings in `.env`, the log in `logs/server.log`. Jobs already live in the
-  database, and live updates run in memory. An older folder identified as DougBot stays in place.
-  Use the path shown by your app for backups and restores.
+  database, and live updates run in memory.
+- **Its own folder, apart from agentes.chat's.** Versions before December 2026 kept it in `~/.agentes`,
+  which the agentes.chat app and its terminal install use too: with both on one computer, each ran and
+  migrated the other's database. The desktop app now moves its own server from `~/.agentes` to
+  `~/.dougbot` once, at its first start, whole and by a rename (only the folder it set up, and only while
+  no server holds it), and leaves `~/.agentes` to agentes.chat. A server installed from the terminal in
+  `~/.agentes` stays there: keep running it with `--data ~/.agentes`
+  (docs/adr/doug-0206-own-folders.md).
 - **Its limits:** one process, which answers queries one at a time, for a person or a small team,
   while that computer is on. It takes about 0.5 to 1 GB of memory. Each change reaches the disk before
   it's confirmed, as with Postgres, but nothing makes backups for you: copy the folder now and then,
@@ -1024,7 +1030,7 @@ ones a self-hosted instance usually touches:
 | `PUBLIC_TUNNEL` | `off` | `on` for public HTTPS through DougBot and Cloudflare. No Compose profile needed. The setup writes the verified `PUBLIC_URL`. |
 | `TUNNEL_RELAY_URL` | `https://dougbot.app` | Address service for the tunnel. Use only a trusted operator: it controls DNS and the route to this machine. |
 | `EXTRA_TRUSTED_ORIGINS` | | Other addresses this instance is opened at, comma-separated, each an origin such as `http://192.168.0.10:3000` or `https://dougbot.tail1234.ts.net`. Sign-in and saving work from them too; `PUBLIC_URL` is always trusted. |
-| `DOUGBOT_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. An install from before the DougBot name has it as `AGENTES_SECRET`, which is still read: keep that line as it is. |
+| `DOUGBOT_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. An install from before the DougBot name has it as `AGENTES_SECRET`, which is still read: keep that line as it is (with both set, `DOUGBOT_SECRET` is the one read, so never add it with another value). |
 | `POSTGRES_PASSWORD` | required | Database password. Read by the compose file only. |
 | `DOUGBOT_IMAGE` | `ghcr.io/dougbotapp/dougbot:latest` | The image to run. A version tag or a digest holds a version. |
 | `AUTO_UPDATE`, `AUTO_UPDATE_EVERY` | `on`, `5` | The updater service brings each new version on its own, looking every so many minutes (Upgrades). `off` turns it off. |
@@ -1169,7 +1175,7 @@ apps, removes the ways to sign in added since the change and clears the password
 one). Nobody can sign up with that address meanwhile. Without email the address changes at once, with no code or link,
 except one a sign-in provider confirmed, which needs email to change.
 
-**Voice messages.** People hold the microphone and send audio; agents read its words, and the audio's words stay hidden until someone opens them on that message. The microphone shows only with a speech engine, or, with none of the server's own, while the workspace has Doug Wallet credits (below). As the server's owner, pick a provider and paste its key in **Settings**, or set it in the environment: `ASSEMBLYAI_API_KEY`, `ELEVENLABS_API_KEY`, `SONIOX_API_KEY`, `GROQ_API_KEY`, `OPENAI_SPEECH_API_KEY` or `DEEPINFRA_API_KEY`, with `SPEECH_ENGINES` for the order they are tried. With any of these, the audio goes to that provider to become text. DeepInfra is the cheapest of them, with the same Whisper as Groq. `LOCAL_SPEECH_URL` points at a server of your own that speaks the OpenAI format (Speaches, a local Whisper or Parakeet), and the audio stays with you: `LOCAL_SPEECH_API_KEY` if it asks for a key, and `LOCAL_SPEECH_WARM=on` if it loads its model on demand and can start when someone presses the microphone (`POST <LOCAL_SPEECH_URL>/warm`). Every request to it names the workspace in `X-Agentes-Org`, and one that takes more than half a minute plus twice the recording goes to the next engine. A self-hosted server has no limit on minutes. Engines hear the language in the audio: the app's language goes only to Soniox, as a hint.
+**Voice messages.** People hold the microphone and send audio; agents read its words, and the audio's words stay hidden until someone opens them on that message. The microphone shows only with a speech engine, or, with none of the server's own, while the workspace has Doug Wallet credits (below). As the server's owner, pick a provider and paste its key in **Settings**, or set it in the environment: `ASSEMBLYAI_API_KEY`, `ELEVENLABS_API_KEY`, `SONIOX_API_KEY`, `GROQ_API_KEY`, `OPENAI_SPEECH_API_KEY` or `DEEPINFRA_API_KEY`, with `SPEECH_ENGINES` for the order they are tried. With any of these, the audio goes to that provider to become text. DeepInfra is the cheapest of them, with the same Whisper as Groq. `LOCAL_SPEECH_URL` points at a server of your own that speaks the OpenAI format (Speaches, a local Whisper or Parakeet), and the audio stays with you: `LOCAL_SPEECH_API_KEY` if it asks for a key, and `LOCAL_SPEECH_WARM=on` if it loads its model on demand and can start when someone presses the microphone (`POST <LOCAL_SPEECH_URL>/warm`). Every request to it names the workspace in `X-DougBot-Org` (and, for servers set up before DougBot had its own name, in `X-Agentes-Org` too), and one that takes more than half a minute plus twice the recording goes to the next engine. A self-hosted server has no limit on minutes. Engines hear the language in the audio: the app's language goes only to Soniox, as a hint.
 
 **Voice messages on this machine.** The `speech` profile runs NVIDIA's Parakeet on this server, as DougBot's Cloud does: add `speech` to `COMPOSE_PROFILES` and set `LOCAL_SPEECH_URL=http://speech:8000/v1`, then `docker compose up -d`. The first pull is about 1 GB, its models included; once it has started, it needs no internet, and its network reaches only the app. Parakeet knows 25 European languages and picks the one spoken, once a language guess gives them together at least `SPEECH_LANGUAGE_MIN` (0.7); another language, an unsure guess, a recording it hears no words in, or one that arrives when every worker is taken, goes to the next engine at once, so give it one: `SPEECH_ENGINES=local,deepinfra` with `DEEPINFRA_API_KEY`, for example. Without one, a recording in another language goes out as audio with no words, and a busy server's wait for the job's retries; `SPEECH_LANGUAGE_MIN=0` then gives Parakeet every recording, unsure ones included. By default it takes up to 4 CPUs and 4 GB of memory (`SPEECH_CPUS`, `SPEECH_MEMORY`; Docker refuses more CPUs than the machine has, so set `SPEECH_CPUS=2` on a 2-CPU server), runs 2 recordings at once on 2 threads each (`SPEECH_WORKERS`, `SPEECH_THREADS`) and lets 4 more wait up to 3 seconds each (`SPEECH_QUEUE`, `SPEECH_WAIT_SECONDS`); a short note takes a few seconds. `LOCAL_SPEECH_API_KEY`, when set, is the key both sides use. The service runs `ghcr.io/dougbotapp/speech`, published with each version dougbot.app runs under `doug-<commit>` and `latest`, and `DOUGBOT_SPEECH_IMAGE` holds a version; from a checkout, `docker build -t dougbot-speech:local deploy/speech` builds it (downloading the models from Hugging Face), with `DOUGBOT_SPEECH_IMAGE=dougbot-speech:local`.
 
@@ -1283,7 +1289,7 @@ prompts. The table of what leaves the server says exactly what, and the server s
 free way.
 
 **Your wallet's identity: back it up.** A workspace's credits belong to the identity your server registered at
-the relay: the `instance_wallet_relay` row in your database, sealed with `AGENTES_SECRET` (or a module's key). A
+the relay: the `instance_wallet_relay` row in your database, sealed with `DOUGBOT_SECRET` (or a module's key). A
 backup that carries the database and `.env` carries both; restore them together. A server never registers over an
 identity it still holds, and when the relay refuses the one it has it says so in its log and reads the wallet as
 unavailable. If the identity is lost, or a backup from before the first registration is restored, the server
@@ -1721,7 +1727,16 @@ allowance, as with Ubuntu's own profiles of this kind; `sudo apparmor_parser -R 
 /etc/apparmor.d/dougbot-pasta` takes it back, and the box with it. On the server's own computer the setup ends by saying
 what the box's check really found: on, or why it stayed off and the command to type.
 Commands run as the user that runs the runner, so give it a dedicated user or a VM.
-On a computer connected before the DougBot name, the `dougbot-runner` command is `agentes-runner`.
+On a computer connected before the DougBot name, the `dougbot-runner` command is `agentes-runner`, its home
+`~/.agentes-runner` and its service `agentes-runner` (`chat.agentes.runner` on a Mac), the names the agentes.chat
+runner also has. Installing its service again (`dougbot-runner service install`, or the install command once more)
+gives it DougBot's: it stops the runner, renames its home `~/.dougbot-runner` (the agents' checkouts that borrow its
+git cache follow it), its file, its command and its service, and starts it again. It waits for a moment when nothing
+runs from the home (a background task or a browser still open keeps the earlier names until the next install), and
+it never touches a service under those names that runs another runner, such as the agentes.chat app's. In system
+mode its folders `/opt/agentes-runner` and `/var/lib/agentes-runner` stay where they are; only its service, file and
+command take DougBot's names. With `--when-idle` a running runner keeps the earlier names, since that option never
+stops it.
 `dougbot-runner tools disable commands` (or `claude`, `codex`, `cursor`, `opencode`, `grok`, `antigravity` or `devin`) turns a capability off on that
 computer, and `dougbot-runner folders allow <path>` shares a folder besides the agents' own.
 
@@ -1877,7 +1892,7 @@ the server. At that limit the kernel stops one process, usually the biggest (Chr
 only that process: the command it belonged to fails, and the agent is told it was most likely memory
 (with systemd 253 or newer; a desktop or a task already running when you update gets this when it next
 starts). What agents leave in `/tmp` holds RAM until they delete it or the computer restarts. To keep
-it on disk instead, add `"agentTmpOnDisk": true` to `/var/lib/dougbot-runner/config.json` as root (on
+it on disk instead, add `"agentTmpOnDisk": true` to `/var/lib/dougbot-runner/config.json` (`/var/lib/agentes-runner/config.json` on a computer set up before the DougBot name) as root (on
 this server's own computer too, for all its organizations): each agent takes it at its first launch
 after the next boot (until then it keeps the `/tmp` it has). The agents' `/tmp` is then a filesystem of
 their own, made anew at every boot in `/var/cache/dougbot-runner-tmp` with half of what the system disk
@@ -2285,7 +2300,7 @@ bun install
 bun run --filter '@dougbot/setup' build
 docker build -t ghcr.io/dougbotapp/dougbot:latest .
 mkdir -p ~/dougbot && cp docker-compose.yml ~/dougbot/
-AGENTES_INSTALL_SETUP=$PWD/packages/setup/dist/index.js sh install.sh --dir ~/dougbot
+DOUGBOT_INSTALL_SETUP=$PWD/packages/setup/dist/index.js sh install.sh --dir ~/dougbot
 ```
 
 An image built from a checkout carries the Doug team only when the bundle prepared for the public image
@@ -2295,9 +2310,9 @@ goes on without the team and says why.
 
 The image gets the tag the compose file runs, so Compose finds it on this machine and pulls nothing
 for it. The compose file copied from the checkout matches the image you built; the setup keeps a
-compose file it finds and downloads one only when the folder has none. `AGENTES_INSTALL_SETUP` makes
+compose file it finds and downloads one only when the folder has none. `DOUGBOT_INSTALL_SETUP` makes
 install.sh run your build of the setup with its pinned Bun instead of the published package. When
-Docker needs root on Linux, run that line as `sudo env AGENTES_INSTALL_SETUP=… sh install.sh …`:
+Docker needs root on Linux, run that line as `sudo env DOUGBOT_INSTALL_SETUP=… sh install.sh …`:
 sudo drops the variable otherwise. For the backup profile, build its image too:
 `docker build -t ghcr.io/dougbotapp/backup:latest deploy/backup`.
 

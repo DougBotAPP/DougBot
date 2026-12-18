@@ -324,6 +324,7 @@ arquivo_contem "$P/.env" "DOUG_CLIENT_CODE=064" && ok ".env tem o código" || fa
 arquivo_contem "$P/.env" "DOUG_IMAGE=agentes-zim:doug-abc1234" && ok ".env tem a imagem" || falha ".env tem a imagem"
 arquivo_contem "$P/.env" "PUBLIC_URL=https://padaria-aurora.dougbot.app" && ok ".env tem o PUBLIC_URL do subdomínio" || falha ".env tem o PUBLIC_URL do subdomínio"
 arquivo_tem_linha "$P/.env" '^DOUGBOT_SECRET=segredoB64/mais\+[0-9]+$' && ok "DOUGBOT_SECRET vem de openssl rand (com / e + intactos)" || falha "DOUGBOT_SECRET vem de openssl rand"
+! arquivo_tem_linha "$P/.env" '^AGENTES_SECRET=' && ok "o .env novo não tem AGENTES_SECRET" || falha "o .env novo não tem AGENTES_SECRET"
 arquivo_tem_linha "$P/.env" '^POSTGRES_PASSWORD=segredohex[0-9]+$' && ok "POSTGRES_PASSWORD vem de openssl rand" || falha "POSTGRES_PASSWORD vem de openssl rand"
 arquivo_tem_linha "$P/.env" '^DOUG_HOST_PORT=47100$' && ok "a porta é a primeira livre" || falha "a porta é a primeira livre"
 ! grep -q '__[A-Z_]*__' "$P/.env" && ok ".env não ficou com campo por preencher" || falha ".env não ficou com campo por preencher"
@@ -786,6 +787,11 @@ confere "compose reinstala o compose.yml a partir do modelo" cmp -s "$SWAS/compo
 [[ $(stat -c %a "$P/compose.yml") == 644 && $(stat -c %a "$P/.env") == 600 ]] && ok "compose deixa os modos do compose.yml e do .env certos" || falha "compose deixa os modos do compose.yml e do .env certos"
 rodar compose 064
 contem "$SAIDA" "já tem todas as variáveis" && ok "rodar compose de novo não acrescenta de novo" || falha "rodar compose de novo não acrescenta de novo" "$SAIDA"
+# Um .env de antes do nome DougBot tem o segredo como AGENTES_SECRET: lido, e o DOUGBOT_SECRET que entra é o mesmo valor.
+segredo_antes=$(grep '^DOUGBOT_SECRET=' "$P/.env" | cut -d= -f2-)
+sed -i 's/^DOUGBOT_SECRET=/AGENTES_SECRET=/' "$P/.env"
+rodar compose 064
+[[ $CODIGO_SAIDA == 0 ]] && arquivo_contem "$P/.env" "AGENTES_SECRET=$segredo_antes" && [[ $(grep '^DOUGBOT_SECRET=' "$P/.env" | cut -d= -f2-) == "$segredo_antes" ]] && ok "compose num .env antigo lê o AGENTES_SECRET e acrescenta o DOUGBOT_SECRET com o mesmo valor" || falha "compose num .env antigo lê o AGENTES_SECRET" "$SAIDA"
 # Sem o segredo do banco o .env não é deste cliente: não inventa.
 grep -v '^POSTGRES_PASSWORD=' "$P/.env" >"$P/.env.t" && cat "$P/.env.t" >"$P/.env" && rm -f "$P/.env.t"
 rodar compose 064

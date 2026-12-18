@@ -27,7 +27,7 @@ export interface HumanPasses {
 }
 
 /**
- * `secret`: a key of its own (`deriveSecret(AGENTES_SECRET, "human-pass")`). The calls a pass spent are counted in
+ * `secret`: a key of its own (`deriveSecret(DOUGBOT_SECRET, "human-pass")`). The calls a pass spent are counted in
  * memory, like the server's other counts per IP: a restart gives a pass its calls back, never more time.
  */
 export function createHumanPasses(secret: string, now: () => number = Date.now): HumanPasses {

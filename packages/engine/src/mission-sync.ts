@@ -35,7 +35,7 @@ import { lineLocale } from "./requester";
 const { missions, missionFiles, missionDecisions, missionReviews, missionParticipants, messages, users } = schema;
 
 /**
- * What a mission does around its machine (ADR 0029): the `.agentes/` files,
+ * What a mission does around its machine (ADR 0029): the `.dougbot/` files,
  * the follow-up when one of its tasks ends and the computer coming back.
  */
 
@@ -44,12 +44,12 @@ const MAX_FILE_CHARS = 200_000;
 /** What an "edited on the machine" event keeps of each side. */
 const EDIT_KEEP_CHARS = 4000;
 
-/** `<repo>/.agentes/<name>`, relative to the agent's folder. */
-export const missionFilePath = (repoDir: string, name: string) => `${repoDir ? `${repoDir}/` : ""}.agentes/${name}`;
+/** `<repo>/.dougbot/<name>`, relative to the agent's folder. */
+export const missionFilePath = (repoDir: string, name: string) => `${repoDir ? `${repoDir}/` : ""}.dougbot/${name}`;
 
 const ORIGIN_CHARS = 600;
 
-/** `.agentes/mission.md`: goal, the plan (from the latest version), rules, origin and what waits for people. */
+/** `.dougbot/mission.md`: goal, the plan (from the latest version), rules, origin and what waits for people. */
 export function missionMarkdown(input: {
   mission: Pick<MissionRow, "title" | "goal" | "status">;
   items: schema.MissionPlanItem[];
@@ -72,13 +72,13 @@ export function missionMarkdown(input: {
     "The plan is kept with agentes.update_plan; don't edit it here.",
     "",
     "## Rules",
-    "- Read this folder (.agentes/) first in every new session.",
+    "- Read this folder (.dougbot/) first in every new session.",
     "- Don't merge, deploy or roll back directly: ask for approval with agentes.request_approval.",
     "- Ask decisions only with agentes.ask_decision.",
     "- Ask for a review with agentes.request_review when there is something to show.",
     "- Keep the plan with agentes.update_plan; report milestones with agentes.report.",
     "- Work on the mission's branch (don't create or switch branches); commit work in progress after each step and push the branch now and then.",
-    "- Write what you learn and the next steps in .agentes/notes.md.",
+    "- Write what you learn and the next steps in .dougbot/notes.md.",
     "",
     "## People",
     ...input.people.map((p) => `- ${p}`),
@@ -94,7 +94,7 @@ export function missionMarkdown(input: {
   ].join("\n");
 }
 
-/** `.agentes/decisions.md`: the decisions taken (with why), then the provisional ones. */
+/** `.dougbot/decisions.md`: the decisions taken (with why), then the provisional ones. */
 export function decisionsMarkdown(
   title: string,
   decisions: (typeof missionDecisions.$inferSelect)[],
@@ -203,7 +203,7 @@ async function serverFiles(deps: MissionDeps, mission: MissionRow) {
 }
 
 /**
- * Writes `.agentes/mission.md` and `decisions.md` to the machine (job
+ * Writes `.dougbot/mission.md` and `decisions.md` to the machine (job
  * `mission.sync_files`, and on reconnect). Before each write the file there
  * is read: when it differs from what we last wrote, someone edited it on the
  * machine; that is recorded (`file_edited_on_machine`, both versions and a
@@ -284,7 +284,7 @@ export async function syncMissionFiles(deps: MissionDeps, missionId: string) {
   return { written };
 }
 
-/** After a mission task: the executor's `.agentes/notes.md` is kept on our side (the disk may die). */
+/** After a mission task: the executor's `.dougbot/notes.md` is kept on our side (the disk may die). */
 export async function readNotesBack(deps: MissionDeps, mission: MissionRow, task: Pick<MachineTaskRow, "cwd">) {
   if (!deps.hub || !mission.machineId) return null;
   // The task's own folder, the mission's folder, then the repository (where the planning ran).

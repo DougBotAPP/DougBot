@@ -52,8 +52,8 @@ if (env.FAKE_AGY_LOG) {
       ...(piped !== null ? { prompt: JSON.parse(piped.split("\n")[0] || "{}").message?.content ?? null } : {}),
       cwd: process.cwd(),
       home: env.HOME ?? null,
-      run: env.AGENTES_MCP_RUN ?? null,
-      token: env.AGENTES_MCP_TOKEN ?? null,
+      run: env.DOUGBOT_MCP_RUN ?? null,
+      token: env.DOUGBOT_MCP_TOKEN ?? null,
       geminiKey: env.GEMINI_API_KEY ?? null,
       dbus: env.DBUS_SESSION_BUS_ADDRESS ?? null,
       updates: env.AGY_CLI_DISABLE_AUTO_UPDATE ?? null,
@@ -392,7 +392,7 @@ if (args[0] === "acp" && !args.includes("--login")) {
         resolve(m.result?.outcome);
         continue;
       }
-      log({ acp: m.method, params: m.params ?? null, home: env.HOME ?? null, run: env.AGENTES_MCP_RUN ?? null });
+      log({ acp: m.method, params: m.params ?? null, home: env.HOME ?? null, run: env.DOUGBOT_MCP_RUN ?? null });
       const p = m.params ?? {};
       if (m.method === "initialize") {
         answer(m.id, {

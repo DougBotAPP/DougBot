@@ -1,4 +1,5 @@
 import type { SocketFactory, SocketLike } from "@dougbot/client";
+import { APP_CLIENT_HEADERS } from "./app-client";
 
 /** React Native's WebSocket takes a third argument with headers (not in the browser's type). */
 type NativeWebSocket = new (
@@ -14,7 +15,7 @@ type NativeWebSocket = new (
 export function createSocketFactory(cookie: () => string, Ctor?: NativeWebSocket): SocketFactory {
   return (url) => {
     const WS = Ctor ?? (globalThis as unknown as { WebSocket: NativeWebSocket }).WebSocket;
-    const headers: Record<string, string> = { "X-Agentes-Client": "mobile" };
+    const headers: Record<string, string> = { ...APP_CLIENT_HEADERS };
     const value = cookie();
     if (value) headers.Cookie = value;
     return new WS(url, undefined, { headers });

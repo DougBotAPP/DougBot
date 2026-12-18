@@ -7,9 +7,10 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { legacyDougBotFolder, nativeDataFolder } from "../../../../scripts/native-package-data";
 import type { Candidate } from "../shared/types";
 import { httpWithin } from "./loopback-http";
-import { homeDir, hostOrgsRoots, serverFolder } from "./paths";
+import { homeDir, hostOrgsRoots } from "./paths";
 import { isLoopback, originOf } from "./servers";
 import { statusJson } from "./tailscale";
 
@@ -25,22 +26,28 @@ export const SERVED_HERE_TTL_MS = 120_000;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** This computer: `server.json`'s own addresses first, then the usual ports. */
+/**
+ * This computer: `server.json`'s own addresses first (DougBot's folder, then `~/.agentes`, where a terminal install
+ * from before keeps its own), then the usual ports.
+ */
 export function here(home: string): string[] {
   const out: string[] = [];
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(join(serverFolder(home), "server.json"), "utf8"));
-    if (isRecord(parsed)) {
-      for (const key of ["publicUrl", "url"]) {
-        const value = parsed[key];
-        const origin = typeof value === "string" ? originOf(value) : null;
-        if (origin) out.push(origin);
+  for (const folder of new Set([nativeDataFolder(home), legacyDougBotFolder(home)])) {
+    if (!folder) continue;
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(join(folder, "server.json"), "utf8"));
+      if (isRecord(parsed)) {
+        for (const key of ["publicUrl", "url"]) {
+          const value = parsed[key];
+          const origin = typeof value === "string" ? originOf(value) : null;
+          if (origin && !out.includes(origin)) out.push(origin);
+        }
       }
+    } catch {
+      // No server.json there.
     }
-  } catch {
-    // No server.json: only the usual ports.
   }
-  out.push(...LOCAL);
+  for (const origin of LOCAL) if (!out.includes(origin)) out.push(origin);
   return out;
 }
 

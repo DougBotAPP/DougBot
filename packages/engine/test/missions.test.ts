@@ -799,24 +799,24 @@ describe("missions (ADR 0029)", () => {
     expect(report?.meta.missionReport).toMatchObject({ taskId: plan.taskId, computer: "MacBook", main: false });
   });
 
-  test(".agentes files: written to the machine; an edit there is recorded and overwritten; notes come back after a task", async () => {
+  test(".dougbot files: written to the machine; an edit there is recorded and overwritten; notes come back after a task", async () => {
     const { view, runner, task: plan } = await proposed();
     ok(await runner.mcp(plan.taskId, "update_plan", { items: [{ id: "nav", title: "Navigation", status: "doing" }] }));
     await syncMissionFiles(md(), view.id);
-    const mission = runner.files.get("app/.agentes/mission.md") ?? "";
+    const mission = runner.files.get("app/.dougbot/mission.md") ?? "";
     expect(mission).toContain("# Mission: Mobile app");
     expect(mission).toContain("- [~] Navigation");
     expect(mission).toContain("agentes.request_approval");
-    expect(runner.files.get("app/.agentes/decisions.md")).toContain("# Decisions: Mobile app");
+    expect(runner.files.get("app/.dougbot/decisions.md")).toContain("# Decisions: Mobile app");
 
-    runner.files.set("app/.agentes/mission.md", `${mission}\nlocal note by hand\n`);
+    runner.files.set("app/.dougbot/mission.md", `${mission}\nlocal note by hand\n`);
     await requestFilesSync(f.db, await missionRow());
     await syncMissionFiles(md(), view.id);
-    expect(runner.files.get("app/.agentes/mission.md")).toBe(mission);
+    expect(runner.files.get("app/.dougbot/mission.md")).toBe(mission);
     const files = await getMissionFiles(md(), f.owner.id, f.org.id, view.id);
     expect(files.editedOnMachine[0]).toMatchObject({ name: "mission.md", diff: "+ local note by hand" });
 
-    runner.files.set("app/.agentes/notes.md", "Expo works; next: auth.");
+    runner.files.set("app/.dougbot/notes.md", "Expo works; next: auth.");
     await runner.done(plan.taskId);
     await drainOutbox(f.db, f.handlers);
     const notes = (await getMissionFiles(md(), f.owner.id, f.org.id, view.id)).files.find((x) => x.name === "notes.md");

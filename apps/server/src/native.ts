@@ -14,12 +14,14 @@
  *
  * It listens on 127.0.0.1 only and answers only its own addresses (`ownHostsOnly`).
  */
+
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join, resolve, win32 } from "node:path";
 import { format, parseArgs } from "node:util";
 import { exeName, sidecarDirs } from "@dougbot/adapters";
+import { dougbotEnv } from "@dougbot/adapters/env-names";
 import { loadConfig } from "@dougbot/config";
 import {
   createDatabase,
@@ -43,10 +45,13 @@ import { expandHome } from "../runner/config";
 import { acquireLock, type LockResult } from "../runner/lock";
 import { RotatingFile } from "../runner/logfile";
 import {
+  launchdPlistPath,
+  launchdPlistText,
   removeUserService,
   type ServiceDefinition,
   startLaunchAgent,
   startUserUnit,
+  systemdUnitPath,
   systemdUnitText,
   systemdUserAvailable,
   userServiceStatus,
@@ -475,11 +480,18 @@ async function passwordLink(dir: string, email: string): Promise<number> {
   return EXIT.ok;
 }
 
+/** The folder `--data` names when it isn't given: DougBot's own (docs/adr/doug-0206-own-folders.md). */
+export const DEFAULT_DATA = "~/.dougbot";
+
+/** The service's names: DougBot's own, so agentes.chat's terminal install (`agentes-server`, `chat.agentes.server`) is never replaced. */
+export const SERVICE_NAMES = { unit: "dougbot-server", label: "app.dougbot.server" } as const;
+/** The names DougBot's service had before, which agentes.chat's still has: removed only when it runs this folder. */
+export const LEGACY_SERVICE_NAMES = { unit: "agentes-server", label: "chat.agentes.server" } as const;
+
 /** The server as a background service of the person's own account (never root). */
 export function serviceDefinition(dir: string, manager: "systemd" | "launchd"): ServiceDefinition {
   return {
-    unit: "dougbot-server",
-    label: "app.dougbot.server",
+    ...SERVICE_NAMES,
     description: "DougBot",
     program: [join(PACKAGE, "bin", "dougbot-server")],
     args: ["--data", dir],
@@ -490,16 +502,47 @@ export function serviceDefinition(dir: string, manager: "systemd" | "launchd"): 
   };
 }
 
+/**
+ * This folder's service under the older names, when there is one: its file runs `--data <dir>` (`ownsFolder`).
+ * agentes.chat's own service, which has those names too, runs its own folder and is never touched.
+ */
+function legacyServiceOf(dir: string): typeof LEGACY_SERVICE_NAMES | null {
+  const file =
+    process.platform === "darwin"
+      ? launchdPlistPath(os.homedir(), LEGACY_SERVICE_NAMES.label)
+      : systemdUnitPath(os.homedir(), LEGACY_SERVICE_NAMES.unit);
+  try {
+    return ownsFolder(readFileSync(file, "utf8"), dir) ? LEGACY_SERVICE_NAMES : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a service file (a launchd plist or a systemd unit) runs the server of `dir`: its `--data` is written as this
+ * program writes it for `dir` (quoted or escaped alike), and nothing follows it.
+ */
+export function ownsFolder(text: string, dir: string): boolean {
+  if (text.includes("<plist")) {
+    const mine = launchdPlistText(serviceDefinition(dir, "launchd"));
+    const at = mine.indexOf("<string>--data</string>");
+    const data = mine.slice(at, mine.indexOf("</string>", mine.indexOf("<string>", at + 1)) + "</string>".length);
+    return at >= 0 && text.includes(`${data}\n  </array>`);
+  }
+  const execOf = (unit: string) => unit.split("\n").find((line) => line.startsWith("ExecStart=")) ?? "";
+  const mine = execOf(systemdUnitText(serviceDefinition(dir, "systemd"), "default.target"));
+  const data = mine.slice(mine.lastIndexOf(" --data "));
+  return mine.includes(" --data ") && execOf(text).endsWith(data);
+}
+
 /** Exit codes after which a service isn't started again. */
 const FINAL_EXITS: number[] = [EXIT.upgrade, EXIT.otherBuild];
 /** Set in the service's environment: which system starts it. */
-const SERVICE_ENV = "DOUGBOT_SERVER_SERVICE";
+const SERVICE_ENV = "DOUGBOT_SERVER_SERVICE" as const;
 
 /** launchd starts a service again after any exit but 0, so under it a final exit is 0 (its message is in the log). */
 const serviceExit = (code: number) =>
-  (process.env[SERVICE_ENV] ?? process.env.AGENTES_SERVER_SERVICE) === "launchd" && FINAL_EXITS.includes(code)
-    ? EXIT.ok
-    : code;
+  dougbotEnv(process.env, SERVICE_ENV) === "launchd" && FINAL_EXITS.includes(code) ? EXIT.ok : code;
 
 function service(action: string | undefined, dir: string): number {
   const d = serviceDefinition(dir, process.platform === "darwin" ? "launchd" : "systemd");
@@ -507,11 +550,13 @@ function service(action: string | undefined, dir: string): number {
   if (process.platform !== "linux" && process.platform !== "darwin") {
     return fail(EXIT.error, "dougbot-server runs as a service on macOS and Linux.");
   }
+  const legacy = legacyServiceOf(dir);
   if (action === "status") {
-    print(userServiceStatus(d) ?? "Not installed.");
+    print(userServiceStatus(d) ?? (legacy ? userServiceStatus(legacy) : null) ?? "Not installed.");
     return EXIT.ok;
   }
   if (action === "uninstall") {
+    if (legacy) print(`Removed ${removeUserService(legacy)}.`);
     print(`Removed ${removeUserService(d)}.`);
     return EXIT.ok;
   }
@@ -519,6 +564,8 @@ function service(action: string | undefined, dir: string): number {
   const [launcher = ""] = d.program;
   if (!existsSync(launcher)) return fail(EXIT.error, `Install DougBot first: ${launcher} isn't there.`);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // The same folder under the older names: replaced, never run twice.
+  if (legacy) print(`Removed ${removeUserService(legacy)}, this folder's service under its older name.`);
   if (process.platform === "darwin") {
     if (!startLaunchAgent(d, { print })) return EXIT.error;
     print(`DougBot starts at login now. Its log: ${nativeFiles(dir).log}`);

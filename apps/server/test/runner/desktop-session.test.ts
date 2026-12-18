@@ -304,7 +304,7 @@ test("start: Xvnc on a Unix socket only, VncAuth, never resized; the cookie and 
 
   // The cookie goes to xauth on stdin; the folder and HOME are made by the agent's user.
   expect(prepare.opts.input).toMatch(/^add :20 \. [0-9a-f]{32}\n$/);
-  expect(prepare.argv.slice(-5, -3)).toEqual([dir, path.join(t.folders, "dev", ".agentes", "home")]);
+  expect(prepare.argv.slice(-5, -3)).toEqual([dir, path.join(t.folders, "dev", ".dougbot", "home")]);
   // The session starts neither agent: ssh-agent outlives the desktop, and gpg-agent's restart holds up its start.
   for (const agent of ["ssh-agent", "gpg-agent"]) {
     expect(prepare.argv.at(-3)).toContain(
@@ -384,7 +384,7 @@ test("start: Xvnc on a Unix socket only, VncAuth, never resized; the cookie and 
   expect(session.opts.env).toMatchObject({
     DISPLAY: ":20",
     XAUTHORITY: path.join(dir, "Xauthority"),
-    HOME: path.join(t.folders, "dev", ".agentes", "home"),
+    HOME: path.join(t.folders, "dev", ".dougbot", "home"),
     ACCESSIBILITY_ENABLED: "1",
     QT_LINUX_ACCESSIBILITY_ALWAYS_ON: "1",
     LANG: "C.UTF-8",
@@ -421,7 +421,7 @@ test("prepare: xfwm4 never waits for a vblank, in a fresh home and in the settin
     },
   };
   const desktops = new DesktopSessions({ ...t.opts, system });
-  const xfconf = path.join(t.folders, "dev", ".agentes", "home", ".config", "xfce4", "xfconf", "xfce-perchannel-xml");
+  const xfconf = path.join(t.folders, "dev", ".dougbot", "home", ".config", "xfce4", "xfconf", "xfce-perchannel-xml");
   const settings = path.join(xfconf, "xfwm4.xml");
 
   await desktops.ensure(dev);
@@ -437,7 +437,7 @@ test("prepare: xfwm4 never waits for a vblank, in a fresh home and in the settin
   expect(statSync(path.join(dir, "bus.conf")).mode & 0o777).toBe(0o600);
   // The look's own xfwm4 settings came after, the vblank still off.
   expect(readFileSync(settings, "utf8")).toContain('name="margin_bottom"');
-  const home = path.join(t.folders, "dev", ".agentes", "home");
+  const home = path.join(t.folders, "dev", ".dougbot", "home");
   expect(readFileSync(path.join(home, LOOK_MARKER), "utf8")).toBe(`${lookId(home, await lookOf(t, dev))}\n`);
 
   // xfwm4 writes every setting it has on its first start; the next start changes that one only.
@@ -469,7 +469,7 @@ test("the look: written as the agent into its desktop's HOME, after the prepare,
   if (!prepare || !look || !xvnc) throw new Error("not started");
   expect(t.fake.procs.indexOf(prepare)).toBeLessThan(t.fake.procs.indexOf(look));
   expect(t.fake.procs.indexOf(look)).toBeLessThan(t.fake.procs.indexOf(xvnc));
-  const home = path.join(t.folders, "dev", ".agentes", "home");
+  const home = path.join(t.folders, "dev", ".dougbot", "home");
   const stock = await lookOf(t, dev);
   // Browser runs this runner's own command, with the desktop's socket next to its cookie and password file.
   expect(stock.browser).toEqual([
@@ -734,7 +734,7 @@ test("system mode: every process as the agent, and the password file root's (rea
       LANG: "C.UTF-8",
     },
     home,
-    dir: path.join(home, ".agentes", "desktop"),
+    dir: path.join(home, ".dougbot", "desktop"),
     ids: { uid: 21001, gid },
   };
   const asked: string[] = [];
@@ -748,7 +748,7 @@ test("system mode: every process as the agent, and the password file root's (rea
   const socket = path.join(runDir, "21001", "browser.sock");
   const sock = statSync(socket);
   expect([sock.isSocket(), sock.mode & 0o777, sock.gid]).toEqual([true, 0o660, gid]);
-  expect(existsSync(path.join(home, ".agentes", "desktop", "browser.sock"))).toBe(false);
+  expect(existsSync(path.join(home, ".dougbot", "desktop", "browser.sock"))).toBe(false);
   if (posix) {
     expect(await click(socket)).toBe("ok\n");
     expect(asked).toEqual(["dev"]);
@@ -756,7 +756,7 @@ test("system mode: every process as the agent, and the password file root's (rea
   const [xvnc] = t.fake.of("Xtigervnc");
   const passwd = path.join(runDir, "21001", "passwd");
   expect(flagValue(xvnc?.argv ?? [], "-PasswordFile")).toBe(passwd);
-  expect(flagValue(xvnc?.argv ?? [], "-rfbunixpath")).toBe(path.join(home, ".agentes", "desktop", "vnc.sock"));
+  expect(flagValue(xvnc?.argv ?? [], "-rfbunixpath")).toBe(path.join(home, ".dougbot", "desktop", "vnc.sock"));
   const live = t.desktops.session(dev.id);
   const written = vncPasswordFile(live?.passwords.full ?? "", live?.passwords.view ?? "");
   expect(readFileSync(passwd).toString("hex")).toBe(written.toString("hex"));
@@ -766,20 +766,20 @@ test("system mode: every process as the agent, and the password file root's (rea
   expect([folder.mode & 0o777, folder.gid]).toEqual([0o750, gid]);
   expect(statSync(runDir).mode & 0o777).toBe(0o711);
   // Nothing of the runner's is written into the agent's own folders.
-  expect(existsSync(path.join(home, ".agentes", "desktop", "passwd"))).toBe(false);
+  expect(existsSync(path.join(home, ".dougbot", "desktop", "passwd"))).toBe(false);
 
   expect(await t.desktops.stop(dev)).toEqual({ stopped: true });
   expect(existsSync(passwd)).toBe(false);
   expect(existsSync(socket)).toBe(false);
 });
 
-test("system mode's desktop user: the agent's launcher and home; the cookie and the socket in ~/.agentes/desktop", () => {
+test("system mode's desktop user: the agent's launcher and home; the cookie and the socket in ~/.dougbot/desktop", () => {
   const launcher = systemLauncher({ id: dev.id, user: "ag-01a142cb", uid: 21001 }, true);
   expect(systemDesktopUser(launcher, { uid: 21001, gid: 21004 })).toEqual({
     prefix: launcher.prefix,
     env: launcher.env,
     home: "/home/ag-01a142cb",
-    dir: "/home/ag-01a142cb/.agentes/desktop",
+    dir: "/home/ag-01a142cb/.dougbot/desktop",
     ids: { uid: 21001, gid: 21004 },
     // Its X server's lock is in its own /tmp, where root looks for it.
     tmp: "/run/agentes-runner-tmp/21001/tmp",
@@ -1209,7 +1209,7 @@ const live = (p: FakeProc) => p.argv.at(-1) === "/proc";
 test("a desktop an earlier runner left running gets this runner's flags at once and its look once unused for a minute, as its agent, once", async () => {
   const t = setup();
   const state = await leftByEarlierRunner(t, dev);
-  const home = path.join(t.folders, "dev", ".agentes", "home");
+  const home = path.join(t.folders, "dev", ".dougbot", "home");
   const dir = path.join(t.home, "desktop", "01a142cb");
   // Until the runner reaches the server its agents' users aren't known: the next sweep tries again.
   let connected = false;
@@ -1465,7 +1465,7 @@ test("running desktops take a new look one after another; one renamed takes it a
   await next.serve([renamed, ops]);
   t.clock.now += 60_000;
   await next.sweep();
-  const home = path.join(t.folders, "dev", ".agentes", "home");
+  const home = path.join(t.folders, "dev", ".dougbot", "home");
   expect(looks()[2]?.argv).toEqual(lookCommand(home, await lookOf(t, renamed), true).argv);
 
   // Single-user mode moved ops's folder with its new handle (a request had it): its session still has the old HOME.
@@ -1892,10 +1892,10 @@ test("requests: starting needs the desktop switch and an unpaused computer; stop
  * single-user mode) would never start. Its socket moves to the temp folder, named after the path, and its other files stay.
  */
 test.skipIf(!posix)("a desktop's socket goes to the temp folder when its own path is too long", () => {
-  const short = "/home/dev/.agentes/desktop";
+  const short = "/home/dev/.dougbot/desktop";
   expect(desktopSocketPath(short, "/tmp")).toBe(path.join(short, "vnc.sock"));
 
-  const long = `/home/${"u".repeat(90)}/.agentes/desktop`;
+  const long = `/home/${"u".repeat(90)}/.dougbot/desktop`;
   const socket = desktopSocketPath(long, "/tmp");
   expect(Buffer.byteLength(socket)).toBeLessThanOrEqual(LONG_SOCKET_PATH);
   expect(socket).toMatch(new RegExp(`^/tmp/agentes-desktop-${process.getuid?.() ?? 0}/[0-9a-f]{16}\\.vnc\\.sock$`));

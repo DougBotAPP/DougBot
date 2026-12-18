@@ -32,12 +32,12 @@ describe("live blocks on the phone", () => {
   });
 
   test("a theme reaches the page without a reload", () => {
-    expect(themeScript("dark")).toBe('window.__agentesHost&&window.__agentesHost({"theme":"dark"});true;');
+    expect(themeScript("dark")).toBe('window.__dougbotHost&&window.__dougbotHost({"theme":"dark"});true;');
   });
 
   test("everyone's state reaches the running page the same way", () => {
     expect(hostScript({ state: { nome: "Bento" }, who: {} })).toBe(
-      'window.__agentesHost&&window.__agentesHost({"state":{"nome":"Bento"},"who":{}});true;',
+      'window.__dougbotHost&&window.__dougbotHost({"state":{"nome":"Bento"},"who":{}});true;',
     );
   });
 });

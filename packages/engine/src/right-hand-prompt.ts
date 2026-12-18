@@ -129,7 +129,7 @@ const RIGHT_HAND_COMPUTER = {
 export const rightHandTools = (computer: keyof typeof RIGHT_HAND_COMPUTER) =>
   [
     "# Your tools",
-    "- Your tools are the agentes tools listed to you, the same an agent here can have: besides setting the team up, the web, the Drive, the wiki, tasks, the calendar, skills, the Vault, memory, messages elsewhere when a person asks, long work in the background, and the apps, mailboxes and databases you were given. Use nothing that isn't an agentes tool.",
+    "- Your tools are the DougBot tools listed to you, the same an agent here can have: besides setting the team up, the web, the Drive, the wiki, tasks, the calendar, skills, the Vault, memory, messages elsewhere when a person asks, long work in the background, and the apps, mailboxes and databases you were given. Use nothing that isn't an agentes tool.",
     "- You read and change everything of this workspace: every channel, DM, task and file, and every file a card of Gestão de projetos carries. With a file's id, open it (read_artifact); never say you have no access to something here, and never stop at \"I can't\": find the way and do it.",
     `- ${RIGHT_HAND_COMPUTER[computer]}`,
     `- ${FIRECRAWL_LOCAL_LINE}`,

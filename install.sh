@@ -334,7 +334,7 @@ main() {
 # reads it (LC_ALL, LC_MESSAGES, LANG): English for a locale of another language, Portuguese for a Portuguese one and
 # for one that names none (unset, C, POSIX). The setup chooses the same way (packages/setup/src/lang.ts).
 choose_language() {
-  LANG_ASKED=${LANG_FLAG:-${DOUGBOT_SETUP_LANG:-${DOUGBOT_LANG:-}}}
+  LANG_ASKED=${LANG_FLAG:-${DOUGBOT_SETUP_LANG:-${AGENTES_SETUP_LANG:-${DOUGBOT_LANG:-}}}}
   case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in
     '' | C | C.* | POSIX | POSIX.* | [Pp][Tt]*) SAY=pt ;;
     *) SAY=en ;;
@@ -914,7 +914,10 @@ as_root() {
   while IFS= read -r line; do
     name=${line#export }
     name=${name#declare -x }
-    case $name in DOUGBOT_SETUP_*=* | DOUGBOT_INSTALL_SETUP=*) kept=${kept:+$kept,}${name%%=*} ;; esac
+    # AGENTES_*: the names before DougBot's, which the setup still reads (docs/adr/doug-0210-dougbot-env-names.md).
+    case $name in DOUGBOT_SETUP_*=* | DOUGBOT_INSTALL_SETUP=* | AGENTES_SETUP_*=* | AGENTES_INSTALL_SETUP=*)
+      kept=${kept:+$kept,}${name%%=*} ;;
+    esac
   done <<NAMES
 $(export -p)
 NAMES

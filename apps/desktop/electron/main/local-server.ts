@@ -1,6 +1,6 @@
 /**
  * The server here ("Run DougBot on this computer"): DougBot's native server (one program with its database built in)
- * as a child of the app, in `~/.dougbot`. The app carries the server's files (`server/` and `web/` among its
+ * as a child of the app, in `~/.dougbot` (out of `~/.agentes`, the agentes.chat app's, once: `server-folder-move.ts`). The app carries the server's files (`server/` and `web/` among its
  * resources) and runs them with its own runner binary acting as Bun (`BUN_BE_BUN=1`), so the
  * server moves with the app's updates: on the first start of each version its files are copied into
  * `~/.dougbot/app/<version>` (the previous copy and a copy of the database stay, so a version that doesn't start
@@ -63,8 +63,10 @@ import {
   firecrawlLocalBinary,
   isMac,
   isWindows,
+  legacyServerFolder,
   nativeBundleDir,
   osName,
+  ownServerFolder,
   runnerBinary,
   serverFolder,
 } from "./paths";
@@ -73,7 +75,9 @@ import { enableTunnel, readTunnel, setAddress, type TunnelCheck, tunnelEnabled, 
 import { backoff, runners, hostHomes as runnersHostHomes } from "./runners";
 import {
   autoRestartIn,
+  BACKUP_PREFIX,
   backupFiles,
+  backupStamp,
   type Copied,
   currentVersion,
   DATA_PARTS,
@@ -107,6 +111,7 @@ import {
   writeEnv,
   writePrivate,
 } from "./server-folder";
+import { settleServerFolder } from "./server-folder-move";
 import * as servers from "./servers";
 import { originOf, pagePathAllowed } from "./servers";
 import * as tailscale from "./tailscale";
@@ -742,9 +747,13 @@ class Mutex {
 
 const busy = new Mutex();
 
+/** The folder this start uses, settled by `load` (`settleServerFolder`); `~/.dougbot` before. */
+let folderPath: string | null = null;
+
 /** For tests: back to a server that was never set up. */
 export function resetLocalServer(): void {
   inner = fresh();
+  folderPath = null;
   cancelFlag = false;
   reachStopFlag = false;
   erasingFlag = false;
@@ -754,7 +763,7 @@ export function resetLocalServer(): void {
 
 export const cancelled = (): boolean => cancelFlag;
 export const settingUp = (): boolean => inner.settingUp !== null;
-export const folder = (): Folder => new Folder(serverFolder());
+export const folder = (): Folder => new Folder(folderPath ?? serverFolder());
 
 /** The app's copy of the server's files (its resources); null in a build without them. */
 function bundle(): string | null {
@@ -1330,7 +1339,8 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
 }
 
 /**
- * The folder's database was migrated by another build (older versions shared the folder with agentes.chat): it says so
+ * The folder's database was migrated by another build (agentes.chat ran it while both apps kept their servers in
+ * `~/.agentes`, or a fork): it says so
  * like any start that fails, and the welcome window asks whether DougBot starts with a new database or the other app
  * keeps this one (`settleOtherBuild`). A setup under way asks on its own screen.
  */
@@ -1612,6 +1622,8 @@ export function load(): void {
   }
   const hold = here.hold;
   inner.here = here;
+  // Before anything reads it: the app's own server out of the folder it shared with the agentes.chat app.
+  folderPath = settleServerFolder(ownServerFolder(), legacyServerFolder(), here.run || here.owner, note);
   // A brand-new setup finished today: don't interrupt its first day with a catch-up nightly backup 60 s after launch.
   if (here.installed_on === today()) inner.nightlyTried = here.installed_on;
   nightly();
@@ -2158,7 +2170,7 @@ export async function backup(): Promise<string> {
   const f = folder();
   const wasRunning = inner.pid !== null;
   makePrivateDir(f.backups());
-  const name = `dougbot-${localStamp()}.tar.gz`;
+  const name = `${BACKUP_PREFIX}${localStamp()}.tar.gz`;
   const out = join(f.backups(), name);
   if (wasRunning) {
     inner.hadInterruption = true;
@@ -2233,9 +2245,7 @@ export function nightly(): void {
       const now = localStamp();
       const f = folder();
       const newest = backupFiles(f.backups())[0];
-      const last = newest
-        ? (newest.path.split(/[\\/]/).pop() ?? "").replace(/^(?:agentes|dougbot)-/, "").replace(/\.tar\.gz$/, "")
-        : null;
+      const last = newest ? backupStamp(newest.path.split(/[\\/]/).pop() ?? "") : null;
       if (!nightlyDue(now, last, inner.nightlyTried)) return;
       // Not under another long operation (a restart, reach, a backup by hand): the next minute then.
       await busy.tryRun(async () => {

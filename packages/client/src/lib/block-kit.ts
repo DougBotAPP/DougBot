@@ -144,13 +144,18 @@ ac-result + ac-actions,ac-actions[align=center]{justify-content:center}
 ac-actions[align=start]{justify-content:flex-start}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}`;
 
+/**
+ * The kit's script. A page calls it as `agentes` (`agentes.set`, `agentes.on`…): pages agents wrote and keep in the
+ * Drive call it by that name, and `dougbot` is already the published apps' SDK (`local-app-page.ts`), a different
+ * object (docs/adr/doug-0209-dougbot-wire-names.md).
+ */
 export const BLOCK_KIT_JS = String.raw`(function(){
 var R=window.__block||{};
 function mem(){var d={};return{getItem:function(k){return k in d?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}}}}
 ["localStorage","sessionStorage"].forEach(function(n){try{void window[n].length}catch(e){try{Object.defineProperty(window,n,{value:mem(),configurable:true})}catch(_){}}});
 try{void document.cookie}catch(e){try{Object.defineProperty(document,"cookie",{get:function(){return""},set:function(){},configurable:true})}catch(_){}}
 var L=R.labels||{send:"Send",more:"More",thousand:"k"},LOC=R.locale||"en";
-var post=function(m){m.agentes=1;try{var n=window.ReactNativeWebView;if(n)n.postMessage(JSON.stringify(m));else parent.postMessage(m,"*")}catch(_){}};
+var post=function(m){m.dougbot=1;try{var n=window.ReactNativeWebView;if(n)n.postMessage(JSON.stringify(m));else parent.postMessage(m,"*")}catch(_){}};
 var state=Object.assign({},R.state||{}),who=R.who||{},used=false,calc=[],subs=[],derived={},queued=false;
 var json=function(v){try{return JSON.stringify(v)}catch(_){return null}},seen={},posted=null,flushing=false,cascade=0,stuck=false,MAX_CASCADE=50;
 Object.keys(state).forEach(function(k){seen[k]=json(state[k])});
@@ -215,7 +220,7 @@ E("ac-result",class extends Base{build(){this.innerHTML='<div class="ac-result">
 E("ac-table",class extends Base{sync(v){var c=opts(this.a("columns")).map(function(x){var p=x.split(":");return{t:p[0],k:p[1],f:p[2]}}),d=v[this.a("bind")]||[];this.innerHTML='<table class="ac-t"><thead><tr>'+c.map(function(x){return'<th>'+esc(x.t)+'</th>'}).join("")+'</tr></thead><tbody>'+d.map(function(r){return'<tr>'+c.map(function(x){return'<td>'+esc(fmt(r[x.k],x.f))+'</td>'}).join("")+'</tr>'}).join("")+'</tbody></table>'}});
 function height(){post({type:"height",height:Math.ceil(document.body.getBoundingClientRect().height)})}
 function host(m){if(!m)return;if(m.theme){theme(m.theme,1);repaint.forEach(function(f){f()})}if(m.state&&typeof m.state==="object"){Object.assign(state,m.state);Object.keys(m.state).forEach(function(k){seen[k]=json(m.state[k])});if(m.who)who=m.who;touch()}}
-window.__agentesHost=host;
+window.__dougbotHost=host;
 addEventListener("message",function(e){if(e.source===parent&&e.source!==window)host(e.data)});
 addEventListener("error",function(e){post({type:"error",message:String(e.message||"").slice(0,200)})});
 addEventListener("DOMContentLoaded",function(){touch();if(window.ResizeObserver)new ResizeObserver(height).observe(document.body);height();post({type:"ready"})});

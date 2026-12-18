@@ -2165,7 +2165,7 @@ export function portalRoutes(deps: AppDeps) {
   // Who may see the clients and their links: only where this server keeps its own portal (a bridge's clients live at
   // that service). Every route below answers `404 portal.off` on a server with a bridge or with no portal.
   const ownPortal = () => Boolean(adapters.approvalPortalEmbedded && adapters.approvalPortal);
-  const clientDeps = () => ({ db, publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET });
+  const clientDeps = () => ({ db, publicUrl: config.PUBLIC_URL, secret: config.DOUGBOT_SECRET });
   /**
    * The portal is one workspace's (ADR 9001 §18, `portalBelongsTo`): every other workspace on the same server answers
    * `404 portal.off` on each of these, so a second business never sees or makes a client of the first. Read on every

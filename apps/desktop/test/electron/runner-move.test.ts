@@ -14,6 +14,8 @@ import {
   PLAN_FILE,
 } from "../../electron/main/runner-move";
 
+import { settleServerFolder } from "../../electron/main/server-folder-move";
+
 // Issue #527: with the agentes.chat app on the same computer, the app that opened first ran both apps' homes.
 
 let home = "";
@@ -101,6 +103,17 @@ describe("moving the homes", () => {
     homeIn(sharedOrgsRoot(), id, { server, managedBy: "host" });
     expect(moveDougBotHomes(server)).toEqual({ moved: 0, waiting: 0 });
     expect(existsSync(join(sharedOrgsRoot(), id))).toBe(true);
+  });
+
+  test("moving the app server first still lets its own host homes follow", () => {
+    legacyServer();
+    const old = join(home, ".agentes");
+    writeFileSync(join(old, "owner-key"), "key");
+    const server = "http://127.0.0.1:4310";
+    homeIn(sharedOrgsRoot(), "a1b2c3d4", { server, managedBy: "host" });
+    settleServerFolder(join(home, ".dougbot"), old, true, () => {});
+    expect(existsSync(old)).toBe(false);
+    expect(moveDougBotHomes(server)).toEqual({ moved: 1, waiting: 0 });
   });
 
   test("a free home moves whole; one already in the new folder and one gone are done", () => {

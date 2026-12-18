@@ -74,6 +74,7 @@ import {
   GUIDE_URL,
   gigabytes,
   HOST_TOKEN_FILE,
+  hostRunnerNames,
   hostState,
   httpUrlProblem,
   INSTALL_URL,
@@ -86,11 +87,13 @@ import {
   type JevChoice,
   jevStep,
   LEGACY_APP_SERVICE,
+  LEGACY_SYSTEM_RUNNER_HOME,
   lastLine,
   legacyEntries,
   linkEntries,
   localPublicAddress,
   MIN_COMPOSE,
+  macRunnerHome,
   managedEntries,
   memoryEntries,
   type Network,
@@ -133,7 +136,6 @@ import {
   runnerNamesIn,
   SENDER_DOMAIN_KEY,
   SIMPLE_HOME,
-  SIMPLE_RUNNER_HOME,
   SIMPLE_TOKEN_FILE,
   SIMPLE_USER,
   SYSTEM_RUNNER_HOME,
@@ -183,13 +185,19 @@ const help = () =>
     REQUIREMENTS.join(", "),
   );
 
-/** The runner's home for the person running the setup, as the computers' installer picks it. */
-function userRunnerHome() {
-  const override = process.env.AGENTES_RUNNER_HOME;
-  return override && override !== join(homedir(), ".agentes-runner")
-    ? override
-    : join(homedir(), runnerNamesIn(homedir()).dir);
-}
+/**
+ * This server's computer's files here, under the names it has now (docs/adr/doug-0211-runner-names.md): simple mode's
+ * by its user's home, a Mac's and system mode's by the service installed with the token file in `dir`.
+ */
+const filesHere = (mac: boolean, simple: boolean, dir: string) =>
+  computerFiles(
+    mac,
+    homedir(),
+    simple,
+    simple
+      ? runnerNamesIn(SIMPLE_HOME, existsSync)
+      : hostRunnerNames(mac, homedir(), join(dir, HOST_TOKEN_FILE), readOrNull),
+  );
 
 class SetupError extends Error {
   constructor(readonly problem: Problem) {
@@ -860,9 +868,10 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     systemd: existsSync("/run/systemd/system"),
     bpf: /\+BPF_FRAMEWORK\b/.test(spawnSync("systemctl", ["--version"], { encoding: "utf8" }).stdout ?? ""),
     apt: spawnSync("sh", ["-c", "command -v apt-get"], { stdio: "ignore" }).status === 0,
-    connected:
-      connectedConfig(readOrNull(join(mac ? userRunnerHome() : SYSTEM_RUNNER_HOME, "config.json"))) ||
-      (!mac && connectedConfig(readOrNull(join(SIMPLE_RUNNER_HOME, "config.json")))),
+    connected: (mac
+      ? [macRunnerHome(homedir(), hostRunnerNames(true, homedir(), join(dir, HOST_TOKEN_FILE), readOrNull))]
+      : [SYSTEM_RUNNER_HOME, LEGACY_SYSTEM_RUNNER_HOME, `${SIMPLE_HOME}/${runnerNamesIn(SIMPLE_HOME, existsSync).dir}`]
+    ).some((home) => connectedConfig(readOrNull(join(home, "config.json")))),
   };
   const offer = computerOffer(machine, content, image, dir);
   // --computer yes where it can't be (as a user other than root on Linux, say) stops before Docker or any question.
@@ -1017,7 +1026,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   // Put back with the way in where this run's domain doesn't go live: nobody verified a sender at it.
   const senderWas = senderBefore(content);
 
-  const files = computerFiles(mac, homedir(), userRunnerHome(), !("problem" in offer) && offer.simple);
+  const files = filesHere(mac, !("problem" in offer) && offer.simple, dir);
   const asked = listQuestions ? questions : null;
   const computer = await chooseComputer(opts, ui, {
     offer,
@@ -1114,7 +1123,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     ui.note(t().computer.removing);
     // The offer's `simple` is false where it ends in a problem (not root, say): the machine itself says which it is.
     const simple = !mac && !machine.bpf;
-    const { command } = computerFiles(mac, homedir(), userRunnerHome(), simple);
+    const { command } = filesHere(mac, simple, dir);
     ui.command(removeComputerCommand({ mac, simple, root: Boolean(machine.root), command }));
   }
 
@@ -2394,17 +2403,19 @@ async function setUpComputer(
   const { requirements } = choices;
   const words = t().computer;
   const what = computer.mac ? words.thisMac : words.thisMachine;
-  const files = computerFiles(computer.mac, homedir(), userRunnerHome(), computer.simple);
+  // Read again after the install: a computer set up before DougBot's names takes them there
+  // (docs/adr/doug-0211-runner-names.md), its home's log file moving with it.
+  let files = filesHere(computer.mac, computer.simple, process.cwd());
   // Its unit's journal on Linux (the user unit's in simple mode), its log file on a Mac: since a time or an offset,
   // or the latest lines.
-  const unit = computer.simple ? [`_SYSTEMD_USER_UNIT=${files.unit}.service`] : ["-u", files.unit];
+  const unit = () => (computer.simple ? [`_SYSTEMD_USER_UNIT=${files.unit}.service`] : ["-u", files.unit]);
   const log = async (since: { at: number; offset: number } | null) =>
     files.log
       ? readFrom(files.log, since ? since.offset : null)
       : (
           await exec(
             "journalctl",
-            [...unit, "-o", "cat", "--no-pager", ...(since ? ["--since", `@${since.at}`] : ["-n", "1000"])],
+            [...unit(), "-o", "cat", "--no-pager", ...(since ? ["--since", `@${since.at}`] : ["-n", "1000"])],
             10_000,
           )
         ).stdout;
@@ -2496,7 +2507,6 @@ async function setUpComputer(
         "--",
         "env",
         `HOME=${SIMPLE_HOME}`,
-        `AGENTES_RUNNER_HOME=${SIMPLE_RUNNER_HOME}`,
         `XDG_RUNTIME_DIR=/run/user/${uid}`,
         `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${uid}/bus`,
         "sh",
@@ -2517,6 +2527,7 @@ async function setUpComputer(
       fix: words.setupFix,
     });
   }
+  files = filesHere(computer.mac, computer.simple, process.cwd());
   ui.wait(words.waiting(what));
   const deadline = Date.now() + COMPUTER_WAIT_S * 1000;
   for (;;) {
@@ -2527,7 +2538,7 @@ async function setUpComputer(
     }
     if (state === "off" || state === "refused" || state === "no_token") throw new SetupError(COMPUTER_PROBLEMS[state]);
     if (Date.now() > deadline) {
-      const where = files.log ?? `journalctl ${unit.join(" ")}`;
+      const where = files.log ?? `journalctl ${unit().join(" ")}`;
       ui.warn(words.silent(where));
       break;
     }

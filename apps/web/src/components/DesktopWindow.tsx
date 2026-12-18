@@ -1,3 +1,4 @@
+import { onDesktopEvent } from "@dougbot/ui/desktop-events";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { desktopPlatform } from "@/lib/desktop-env";
@@ -57,10 +58,10 @@ function useMaximized(): boolean {
   const [maximized, setMaximized] = useState(readMaximized);
   useEffect(() => {
     const sync = () => setMaximized(readMaximized());
-    window.addEventListener("agentes:window-maximized", sync);
+    const offMaximized = onDesktopEvent(window, "window-maximized", sync);
     window.addEventListener("resize", sync);
     return () => {
-      window.removeEventListener("agentes:window-maximized", sync);
+      offMaximized();
       window.removeEventListener("resize", sync);
     };
   }, []);

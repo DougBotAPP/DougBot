@@ -894,11 +894,11 @@ test.if(posix)(
     const bridgeInfo = () => {
       const args = spawns()[0]?.args ?? [];
       const config = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1] as string, "utf8")) as {
-        mcpServers: { agentes: { args: string[]; env: { AGENTES_MCP_TOKEN: string } } };
+        mcpServers: { agentes: { args: string[]; env: { DOUGBOT_MCP_TOKEN: string } } };
       };
       return {
         id: config.mcpServers.agentes.args.at(-1) as string,
-        token: config.mcpServers.agentes.env.AGENTES_MCP_TOKEN,
+        token: config.mcpServers.agentes.env.DOUGBOT_MCP_TOKEN,
       };
     };
     const callDuring = async (n: number) => {
@@ -1027,7 +1027,7 @@ test.if(posix)(
       const args = spawns()[n - 1]?.args ?? [];
       const config = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1] as string, "utf8"));
       const taskId = config.mcpServers.agentes.args.at(-1) as string;
-      const token = config.mcpServers.agentes.env.AGENTES_MCP_TOKEN as string;
+      const token = config.mcpServers.agentes.env.DOUGBOT_MCP_TOKEN as string;
       const list = { taskId, token, tool: "", args: {}, kind: "list" as const };
       expect(await bridge.handle({ ...list, token: "wrong" })).toMatchObject({ ok: false });
       expect(await bridge.handle({ taskId, token, tool: "search_context", args: {} })).toMatchObject({
@@ -1797,7 +1797,7 @@ test.if(posix)(
     const config = JSON.parse(readFileSync(at("--mcp-config") as string, "utf8")) as {
       mcpServers: { agentes: { env: Record<string, string>; alwaysLoad?: boolean } };
     };
-    expect(config.mcpServers.agentes.env.AGENTES_MCP_PROFILE).toBe("plan");
+    expect(config.mcpServers.agentes.env.DOUGBOT_MCP_PROFILE).toBe("plan");
     // Our tools behind Claude Code's ToolSearch, but those listed always (`ALWAYS_LOADED`, each tool's `_meta`).
     expect(config.mcpServers.agentes.alwaysLoad).toBeUndefined();
     // A work turn: edits accepted, the same denials, no profile for its prompts.
@@ -1819,9 +1819,9 @@ test.if(posix)(
     const wconfig = JSON.parse(readFileSync(wargs[wargs.indexOf("--mcp-config") + 1] as string, "utf8")) as {
       mcpServers: { agentes: { env: Record<string, string> } };
     };
-    expect(wconfig.mcpServers.agentes.env.AGENTES_MCP_PROFILE).toBeUndefined();
+    expect(wconfig.mcpServers.agentes.env.DOUGBOT_MCP_PROFILE).toBeUndefined();
     // Its own branches: a push there needs nobody.
-    expect(wconfig.mcpServers.agentes.env.AGENTES_MCP_BRANCHES).toBe("agentes/dev/,agentes/ffff0000/");
+    expect(wconfig.mcpServers.agentes.env.DOUGBOT_MCP_BRANCHES).toBe("agentes/dev/,agentes/ffff0000/");
   },
 );
 
@@ -2894,10 +2894,10 @@ test.if(posix)(
       await waitFor(() => (m.process(AGENT.id, SESSION(1))?.parser.inFlight().length ?? 0) > 0, 3000);
       const args = spawns()[0]?.args ?? [];
       const config = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1] as string, "utf8")) as {
-        mcpServers: { agentes: { args: string[]; env: { AGENTES_MCP_TOKEN: string } } };
+        mcpServers: { agentes: { args: string[]; env: { DOUGBOT_MCP_TOKEN: string } } };
       };
       const bridgeId = config.mcpServers.agentes.args.at(-1) as string;
-      const token = config.mcpServers.agentes.env.AGENTES_MCP_TOKEN;
+      const token = config.mcpServers.agentes.env.DOUGBOT_MCP_TOKEN;
 
       // Initial permission_prompt returns `pending` and exits the RPC (simulating the sleep between polls).
       const first = await bridge.handle({
@@ -3239,8 +3239,8 @@ test.if(posix)("delegated: argv, files and environment are root's, with no agent
   expect(server.command).toBe("/usr/local/bin/agentes-runner");
   expect(server.args).toEqual(["mcp", "--relay", "--task", (frames[0] as DelegatedFrame).process]);
   expect(server.env).toEqual({
-    AGENTES_MCP_TOKEN: (frames[0] as DelegatedFrame).token,
-    AGENTES_MCP_SOCKET: "/run/agentes-bridge/21000/mcp.sock",
+    DOUGBOT_MCP_TOKEN: (frames[0] as DelegatedFrame).token,
+    DOUGBOT_MCP_SOCKET: "/run/agentes-bridge/21000/mcp.sock",
   });
 });
 

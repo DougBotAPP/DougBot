@@ -62,7 +62,7 @@ export interface CommandScope {
   folders: string[];
   /** The person's home, for `~`. */
   home?: string;
-  /** The runner's own home wherever it is (`AGENTES_RUNNER_HOME`): its accounts, tokens and settings are secrets. */
+  /** The runner's own home wherever it is (`DOUGBOT_RUNNER_HOME`): its accounts, tokens and settings are secrets. */
   runnerHome?: string;
 }
 
@@ -322,31 +322,41 @@ export const GROK_ACCOUNT_HOMES = "/var/lib/dougbot-runner-grok";
 
 /**
  * System mode's runner home (`install.sh --system`), and the state of the server's own computer
- * (`agentes-runner host`): every organization's machine token is in it.
+ * (`dougbot-runner host`): every organization's machine token is in it.
  */
 export const SYSTEM_RUNNER_HOME = "/var/lib/dougbot-runner";
-const SYSTEM_SECRET_DIRS = [
-  SYSTEM_RUNNER_HOME.slice(1),
-  "var/lib/agentes-runner",
-  "agentes-runner-agents",
-  "agentes-runner-grok",
-];
+/**
+ * The same home on a computer installed in system mode before DougBot's names (docs/adr/doug-0211-runner-names.md):
+ * its runner keeps it, so it is guarded as the new one is.
+ */
+export const LEGACY_SYSTEM_RUNNER_HOME = "/var/lib/agentes-runner";
 
 /**
- * In the person's home only: the native install (the app, its `.env`, its database). An agent's own folder has a
- * `.agentes` of its own: its mission's files, which it reads, and its browser's profile, which it never does.
+ * DougBot's own folder, in the person's home and in each agent's folder (docs/adr/doug-0206-own-folders.md). In the
+ * home: the native install (the app, its `.env`, its database). In an agent's folder: the agent's own state, its
+ * mission's files, which it reads, and its browser's profile, which it never does.
  */
-const HOME_SECRET_DIRS = [".dougbot", ".agentes"] as const;
+export const AGENT_STATE_DIR = ".dougbot";
+/**
+ * The name both had before, which agentes.chat still uses: the runner moves an agent's into `AGENT_STATE_DIR`
+ * (`adoptStateDir`) and the desktop app the home's, and a runner not yet updated keeps it, so it stays guarded.
+ */
+export const LEGACY_STATE_DIR = ".agentes";
+
+/** In the person's home only: the native install's folder, and the older name's. */
+const HOME_SECRET_DIRS = [AGENT_STATE_DIR, LEGACY_STATE_DIR] as const;
 
 /**
  * The agent browser's profile, in the agent's folder: its Chrome keeps the agent's logins there (cookies that
  * Chrome on Linux encrypts with a key anyone can read, so a copy is a working login elsewhere). Only the runner
  * and that Chrome use it.
  */
-export const AGENT_BROWSER_PROFILE = ".agentes/browser";
+export const AGENT_BROWSER_PROFILE = `${AGENT_STATE_DIR}/browser`;
+/** Where a runner not yet updated keeps it. */
+const LEGACY_BROWSER_PROFILE = `${LEGACY_STATE_DIR}/browser`;
 
 /** Whether a path (either separator) is an agent browser's profile or inside one, whoever's folder it is in. */
-export const inBrowserProfile = (p: string) => /(^|[\\/])\.agentes[\\/]browser([\\/]|$)/i.test(p);
+export const inBrowserProfile = (p: string) => /(^|[\\/])\.(dougbot|agentes)[\\/]browser([\\/]|$)/i.test(p);
 
 /**
  * Folders that hold keys and tokens, anywhere (the runner's own home and its agents' workers' too): nothing
@@ -355,6 +365,7 @@ export const inBrowserProfile = (p: string) => /(^|[\\/])\.agentes[\\/]browser([
  */
 const SECRET_DIRS = [
   AGENT_BROWSER_PROFILE,
+  LEGACY_BROWSER_PROFILE,
   ".ssh",
   ".aws",
   ".gnupg",
@@ -364,12 +375,15 @@ const SECRET_DIRS = [
   ".gcloud",
   ".password-store",
   "Keychains",
-  ".agentes-runner",
-  // Its home under DougBot's names (apps/server/runner/names.ts).
+  // The runner's home under DougBot's names and under the earlier ones (apps/server/runner/names.ts).
   ".dougbot-runner",
+  ".agentes-runner",
   path.basename(AGENT_WORKER_HOMES),
   path.basename(GROK_ACCOUNT_HOMES),
-  ...SYSTEM_SECRET_DIRS,
+  "agentes-runner-agents",
+  "agentes-runner-grok",
+  SYSTEM_RUNNER_HOME.slice(1),
+  LEGACY_SYSTEM_RUNNER_HOME.slice(1),
   ".config/gh",
   ".config/gcloud",
 ] as const;
@@ -1008,11 +1022,12 @@ function readOnlySimple(s: Simple, scope: CommandScope, plan = false): boolean {
     case "wget":
       return !plan && readOnlyWget(s.argv, scope);
     // What the computer has and which agents use it: reads /proc, the cgroup tree and /etc only. The full path is
-    // system mode's, root's (`SYSTEM_LAUNCHER`).
-    case "agentes-runner":
-    case "/usr/local/bin/agentes-runner":
+    // system mode's, root's (`SYSTEM_LAUNCHER`), under DougBot's names or the earlier ones a runner installed
+    // before keeps (docs/adr/doug-0211-runner-names.md).
     case "dougbot-runner":
     case "/usr/local/bin/dougbot-runner":
+    case "agentes-runner":
+    case "/usr/local/bin/agentes-runner":
       return args.length === 1 && args[0] === "computer";
     default:
       return false;
@@ -1161,12 +1176,15 @@ export const SECRET_BASH_DENY_RULES: readonly string[] = [
   ".password-store",
   ".config/gh",
   ".config/gcloud",
-  ".agentes-runner",
-  // Its home under DougBot's names (apps/server/runner/names.ts).
+  // The runner's home under DougBot's names and under the earlier ones (apps/server/runner/names.ts).
   ".dougbot-runner",
+  ".agentes-runner",
   path.basename(AGENT_WORKER_HOMES),
   path.basename(GROK_ACCOUNT_HOMES),
-  ...SYSTEM_SECRET_DIRS,
+  "agentes-runner-agents",
+  "agentes-runner-grok",
+  SYSTEM_RUNNER_HOME.slice(1),
+  LEGACY_SYSTEM_RUNNER_HOME.slice(1),
   ".git-credentials",
   ".netrc",
   ".pgpass",
@@ -1175,7 +1193,7 @@ export const SECRET_BASH_DENY_RULES: readonly string[] = [
   .flatMap((p) => [`Bash(*~/${p}*)`, `Bash(*/${p}/*)`])
   .concat(HOME_SECRET_DIRS.map((p) => `Bash(*~/${p}*)`))
   // Named from the agent's own folder too, where its commands run.
-  .concat(`Bash(*${AGENT_BROWSER_PROFILE}*)`);
+  .concat(`Bash(*${AGENT_BROWSER_PROFILE}*)`, `Bash(*${LEGACY_BROWSER_PROFILE}*)`);
 
 /**
  * The same secrets for Claude Code's own read tools (Read, and best effort Glob and Grep), from the
@@ -2253,11 +2271,12 @@ const ENCODED_RUN: ReadonlyArray<readonly RegExp[]> = [
   [/\bfrombase64string\b/i, /\b(iex|invoke-expression)\b|\[scriptblock\]::create/i],
 ];
 /**
- * The runner's own variables read (`$AGENTES_MCP_TOKEN`, `os.environ["AGENTES_RUNNER_HOME"]`, PowerShell's
- * `$env:AGENTES_MCP_TOKEN`, cmd's `%AGENTES_MCP_TOKEN%`), not their names in a search. Any case: Windows ignores it.
+ * The runner's own variables read (`$DOUGBOT_MCP_TOKEN`, `os.environ["DOUGBOT_RUNNER_HOME"]`, PowerShell's
+ * `$env:DOUGBOT_MCP_TOKEN`, cmd's `%DOUGBOT_MCP_TOKEN%`), not their names in a search. Any case: Windows ignores it.
+ * Under agentes.chat's `AGENTES_` too: a runner that has not updated yet still sets them so (doug-0210).
  */
 const RUNNER_VARIABLE =
-  /(\$\{?|\$env:|%|environ\s*\[\s*["']|environ\.get\(\s*["']|getenv\(\s*["']|getenvironmentvariable\(\s*["']|process\.env\.|process\.env\[\s*["']|ENV\[\s*["'])AGENTES_(RUNNER_HOME|MCP_TOKEN|MCP_SOCKET)\b/i;
+  /(\$\{?|\$env:|%|environ\s*\[\s*["']|environ\.get\(\s*["']|getenv\(\s*["']|getenvironmentvariable\(\s*["']|process\.env\.|process\.env\[\s*["']|ENV\[\s*["'])(DOUGBOT|AGENTES)_(RUNNER_HOME|MCP_TOKEN|MCP_SOCKET)\b/i;
 const FORK_BOMB = /([\w:]+)\s*\(\s*\)\s*\{\s*\1\s*\|\s*\1\s*&/;
 /** The proxy variables set, emptied or dropped, in a shell or in code (`HTTPS_PROXY= curl`, `del os.environ["NO_PROXY"]`). */
 const PROXY_TEXT: readonly RegExp[] = [

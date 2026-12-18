@@ -147,7 +147,9 @@ export const rootlessContainers = (exists: (file: string) => boolean = existsSyn
   CONTAINER_TOOLS.every((file) => exists(file));
 /** The agent's `XDG_RUNTIME_DIR` as it sees it: `run/` in its tmpfs, cleared at every boot and never aged. */
 export const agentRuntimeDir = (uid: number) => `/run/user/${uid}`;
-export const containersUnit = (uid: number) => `${RUNNER_PRODUCT}-containers-${uid}.service`;
+/** The identifier of its steps' lines in the journal, where the runner reads why it stopped (`containersFailure`). */
+const CONTAINERS_LOG = `${RUNNER_PRODUCT}-containers`;
+export const containersUnit = (uid: number) => `${CONTAINERS_LOG}-${uid}.service`;
 const podmanSocket = (uid: number) => `unix://${agentRuntimeDir(uid)}/podman/podman.sock`;
 
 /** Root, in the agent's namespace before it becomes the agent (`$m` its tmpfs): its runtime dir where XDG puts it. */
@@ -162,7 +164,7 @@ const RUNTIME_DIR = [
 /** Root, in the containers service: its unit's cgroup becomes the agent's to divide (Delegate=yes, as user@ does). */
 const DELEGATE = [
   'c=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)',
-  'case $c in */agents-"$u".slice/agentes-containers-"$u".service) ;; *) echo "not its containers service: $c" >&2; exit 1 ;; esac',
+  `case $c in */agents-"$u".slice/${CONTAINERS_LOG}-"$u".service) ;; *) echo "not its containers service: $c" >&2; exit 1 ;; esac`,
   'chown "$u" "$c" "$c/cgroup.procs" "$c/cgroup.subtree_control" "$c/cgroup.threads"',
 ];
 
@@ -215,9 +217,6 @@ const CONTAINERS_START = [
   '[ -w "$g" ] || { echo "its user manager has no cgroup to run in ($g is not writable)" >&2; exit 1; }',
   "exec /usr/lib/systemd/systemd --user --log-target=journal",
 ].join("\n");
-
-/** The identifier of its steps' lines in the journal, where the runner reads why it stopped (`containersFailure`). */
-const CONTAINERS_LOG = `${RUNNER_PRODUCT}-containers`;
 
 /** Podman's banner before every `docker compose` (an external provider's) off. */
 const CONTAINERS_CONF =
@@ -671,7 +670,7 @@ export function containersCommand(
  */
 export function ensureContainers(u: AgentUser, run: RunCommand = runSync): string | null {
   const [file = "", ...args] = containersCommand(u);
-  const description = `agentes.chat containers ${createHash("sha256")
+  const description = `${RUNNER_PRODUCT === "dougbot" ? "DougBot" : "agentes.chat"} containers ${createHash("sha256")
     .update([file, ...args].join("\0"))
     .digest("hex")
     .slice(0, 16)}`;

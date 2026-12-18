@@ -6,7 +6,7 @@ export interface PhotoSource {
 
 /**
  * Where a person's photo loads from. Photos uploaded here are backend paths (`/api/app/avatars/…`) behind
- * the session: they get the API's origin and the app's headers (cookie + `X-Agentes-Client`). Photos from
+ * the session: they get the API's origin and the app's headers (cookie + `X-DougBot-Client`). Photos from
  * a sign-in provider (Google, GitHub…) are absolute and load as they are, without our cookie. Anything
  * else (empty, `data:`, other schemes) gives null, and the avatar keeps the initial.
  */

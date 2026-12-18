@@ -22,6 +22,7 @@ import {
   serverFolder,
   sharedOrgsRoot,
 } from "./paths";
+import { movedServerTo } from "./server-folder-move";
 import { CLOUD_SERVER, isLoopback, originOf } from "./servers";
 
 /** The homes still to move, in the app's data folder; written once with all of them, then as they move. */
@@ -193,7 +194,10 @@ function ownHostHomes(shared: string, ownServer: string | null): string[] {
 export function moveDougBotHomes(ownServer: string | null): { moved: number; waiting: number } {
   const file = join(appDataDir(), PLAN_FILE);
   let pending = readPlan(file);
-  if (ownServer && serverFolder() !== join(homeDir(), ".agentes")) ownServer = null;
+  if (ownServer) {
+    const folder = serverFolder();
+    if (folder !== join(homeDir(), ".agentes") && !movedServerTo(folder)) ownServer = null;
+  }
   if (pending?.length === 0 && !ownServer) return { moved: 0, waiting: 0 };
   const owners: Owners = {
     dougbot: listedServers(appConfigDir()).filter((origin) => !isLoopback(origin)),

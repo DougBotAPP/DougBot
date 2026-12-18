@@ -39,8 +39,14 @@ describe("WindowButtons maximized state", () => {
     // When the main process maximizes the window, the button updates to Restore immediately.
     act(() => {
       document.documentElement.setAttribute("data-maximized", "true");
-      window.dispatchEvent(new Event("agentes:window-maximized"));
+      window.dispatchEvent(new Event("dougbot:window-maximized", { cancelable: true }));
     });
     expect(middle?.getAttribute("aria-label")).toBe("Restore");
+    // A desktop app from before doug-0209 says it under the older name.
+    act(() => {
+      document.documentElement.setAttribute("data-maximized", "false");
+      window.dispatchEvent(new Event("agentes:window-maximized"));
+    });
+    expect(middle?.getAttribute("aria-label")).toBe("Maximize");
   });
 });

@@ -5,6 +5,12 @@ import type { MachineReplies } from "@dougbot/adapters/machine-protocol";
 import { errnoCode, RunnerError } from "./errors";
 import { type FetchLike, serverMessage, uploadUrl } from "./push";
 
+/**
+ * Names a pull to the worker's own `fetch` in system mode (`worker.ts`), which hands it to the supervisor; the server
+ * reads nothing from it. Both ends are one runner, so it has no older name to accept (doug-0209).
+ */
+export const PULL_ID_HEADER = "x-dougbot-pull-id";
+
 /** 50 MB in this time is about 0.7 Mbit/s: a slow link still gets there, and a dead one still ends. */
 export const PULL_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -50,7 +56,7 @@ export async function pullFile(opts: PullOptions): Promise<MachineReplies["pull"
   const signals = [AbortSignal.timeout(PULL_TIMEOUT_MS)];
   if (opts.signal) signals.push(opts.signal);
   const doFetch: FetchLike = opts.fetch ?? ((u, init) => fetch(u, init));
-  const temp = path.join(path.dirname(opts.abs), `.agentes-pull-${randomUUID()}`);
+  const temp = path.join(path.dirname(opts.abs), `.dougbot-pull-${randomUUID()}`);
   // `wx`: never through a link or over a file someone put at that name.
   const file = await open(temp, "wx").catch((err: unknown) => {
     throw isDiskFull(err) ? diskFull() : err;
@@ -58,7 +64,7 @@ export async function pullFile(opts: PullOptions): Promise<MachineReplies["pull"
   try {
     const res = await doFetch(url, {
       method: "GET",
-      headers: { authorization: `Bearer ${opts.token}`, "x-agentes-pull-id": opts.pullId },
+      headers: { authorization: `Bearer ${opts.token}`, [PULL_ID_HEADER]: opts.pullId },
       signal: AbortSignal.any(signals),
     });
     if (!res.ok || !res.body) {

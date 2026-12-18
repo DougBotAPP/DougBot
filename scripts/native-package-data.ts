@@ -14,12 +14,17 @@ export function nativeDataFolder(home: string): string {
   if (entry?.isSymbolicLink()) throw new Error(`Refusing a linked data folder: ${current}. Use --data explicitly.`);
   if (entry) return current;
 
+  return legacyDougBotFolder(home) ?? current;
+}
+
+/** Only an identified DougBot server can contribute an address to desktop discovery. */
+export function legacyDougBotFolder(home: string): string | null {
   const legacy = join(home, ".agentes");
   const env = join(legacy, ".env");
   try {
-    if (!lstatSync(legacy).isDirectory() || !lstatSync(env).isFile()) return current;
+    if (!lstatSync(legacy).isDirectory() || !lstatSync(env).isFile()) return null;
     const text = readFileSync(env, "utf8");
-    if (/^# agentes\.chat on this computer\b/im.test(text)) return current;
+    if (/^# agentes\.chat on this computer\b/im.test(text)) return null;
     const desktop = /^# DougBot on this computer, run by the DougBot app\. Help:$/m;
     const native =
       /^# DougBot on this computer, with its database built in \((?:agentes|dougbot)-server\)\. The guide:$/m;
@@ -28,5 +33,5 @@ export function nativeDataFolder(home: string): string {
   } catch {
     // No readable DougBot settings.
   }
-  return current;
+  return null;
 }

@@ -127,7 +127,7 @@ describe("opening a live file's socket", () => {
 
   test("the phone app opens it without an Origin, with its own header", async () => {
     const { owner, url } = await seeded();
-    const phone = livePeer(url("&text=1"), { cookie: owner.cookie(), "x-agentes-client": "mobile" }, { text: true });
+    const phone = livePeer(url("&text=1"), { cookie: owner.cookie(), "x-dougbot-client": "mobile" }, { text: true });
     await phone.opened;
     expect((await phone.ready()).mode).toBe("edit");
     phone.close();
@@ -164,7 +164,7 @@ describe("editing together", () => {
       state: string;
     };
     const web = livePeer(url(), headersOf(owner), { state: opened.state });
-    const phone = livePeer(url("&text=1"), { cookie: ana.cookie(), "x-agentes-client": "mobile" }, { text: true });
+    const phone = livePeer(url("&text=1"), { cookie: ana.cookie(), "x-dougbot-client": "mobile" }, { text: true });
     try {
       expect((await web.ready()).mode).toBe("edit");
       expect((await phone.ready()).mode).toBe("edit");
@@ -291,7 +291,7 @@ describe("what a socket may send", () => {
   test("a frame over the limit, text on a binary socket and bytes that aren't a message are refused; it goes on", async () => {
     const { owner, url } = await seeded();
     const web = livePeer(url(), headersOf(owner));
-    const phone = livePeer(url("&text=1"), { cookie: owner.cookie(), "x-agentes-client": "mobile" }, { text: true });
+    const phone = livePeer(url("&text=1"), { cookie: owner.cookie(), "x-dougbot-client": "mobile" }, { text: true });
     try {
       await Promise.all([web.ready(), phone.ready()]);
       web.raw(new Uint8Array(1024 * 1024 + 1));

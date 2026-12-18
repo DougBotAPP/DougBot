@@ -19,6 +19,7 @@ import {
   SECRET_READ_DENY_RULES,
   unaskedMessage,
 } from "@dougbot/adapters/command-policy";
+import { dougbotEnv } from "@dougbot/adapters/env-names";
 import {
   isSafeRule,
   MCP_ARGS_MAX_CHARS,
@@ -519,7 +520,7 @@ export class McpBridge {
       info = authorized();
     }
     if (!info) {
-      return { ok: false, error: "Not allowed: this task has no agentes tools." };
+      return { ok: false, error: "Not allowed: this task has no DougBot tools." };
     }
     if (!info.running) {
       // A brain process between turns: its background refresh waits for the next turn, quietly.
@@ -724,7 +725,7 @@ export class McpBridge {
   private session(socket: Socket, req: IpcRequest, rest: string) {
     const info = typeof req.taskId === "string" ? this.opts.task(req.taskId) : null;
     if (!info?.delegated || typeof req.token !== "string" || !sameToken(info.token, req.token)) {
-      socket.end(`${JSON.stringify({ ok: false, error: "Not allowed: this task has no agentes tools." })}\n`);
+      socket.end(`${JSON.stringify({ ok: false, error: "Not allowed: this task has no DougBot tools." })}\n`);
       return;
     }
     const { delegated } = info;
@@ -1150,7 +1151,7 @@ export type PermissionAnswer =
   | { behavior: "allow"; updatedInput: Record<string, unknown> }
   | { behavior: "deny"; message: string };
 
-/** Whose prompts the tool answers, besides where they run (`AGENTES_MCP_BRANCHES`, `AGENTES_MCP_TASK`). */
+/** Whose prompts the tool answers, besides where they run (`DOUGBOT_MCP_BRANCHES`, `DOUGBOT_MCP_TASK`). */
 export interface PromptContext {
   /** The agent's own branch prefixes (`agentes/<handle>/`, a mission's): a push there needs nobody. */
   branches?: readonly string[];
@@ -1275,7 +1276,7 @@ export async function runMcpServer(options: {
   input?: NodeJS.ReadableStream;
   output?: NodeJS.WritableStream;
   scope?: CommandScope;
-  /** The turn's permission profile (default: `AGENTES_MCP_PROFILE`, else `work`). */
+  /** The turn's permission profile (default: `DOUGBOT_MCP_PROFILE`, else `work`). */
   profile?: CommandProfile;
   refreshMs?: number;
   /** Tests: `TOOLS_POLL_MS`. */
@@ -1284,7 +1285,7 @@ export async function runMcpServer(options: {
   firstListWaitMs?: number;
   /** How calls reach the daemon. Default: over `socketPath`. Inside the daemon (a `session`): straight to its bridge. */
   ipc?: (req: IpcRequest) => Promise<IpcReply>;
-  /** Default: `AGENTES_MCP_BRANCHES` and `AGENTES_MCP_TASK`. */
+  /** Default: `DOUGBOT_MCP_BRANCHES` and `DOUGBOT_MCP_TASK`. */
   context?: McpContext;
 }): Promise<number> {
   const token =
@@ -1434,14 +1435,16 @@ export function cleanRules(rules: string) {
 }
 
 /**
- * Where the task runs and its folders, for our MCP process (`AGENTES_MCP_CWD`, `AGENTES_MCP_FOLDERS`), and
- * the runner's own home (`AGENTES_RUNNER_HOME`), which is never read.
+ * Where the task runs and its folders, for our MCP process (`DOUGBOT_MCP_CWD`, `DOUGBOT_MCP_FOLDERS`), and
+ * the runner's own home (`DOUGBOT_RUNNER_HOME`), which is never read.
  */
 export function mcpScopeFromEnv(env: NodeJS.ProcessEnv): CommandScope | undefined {
-  const cwd = env.AGENTES_MCP_CWD?.trim();
+  const cwd = dougbotEnv(env, "DOUGBOT_MCP_CWD")?.trim();
   if (!cwd || !path.isAbsolute(cwd)) return undefined;
-  const folders = (env.AGENTES_MCP_FOLDERS ?? "").split(path.delimiter).filter((f) => f && path.isAbsolute(f));
-  const runnerHome = env.AGENTES_RUNNER_HOME?.trim();
+  const folders = (dougbotEnv(env, "DOUGBOT_MCP_FOLDERS") ?? "")
+    .split(path.delimiter)
+    .filter((f) => f && path.isAbsolute(f));
+  const runnerHome = dougbotEnv(env, "DOUGBOT_RUNNER_HOME")?.trim();
   // Windows has no HOME, as a rule: the home is USERPROFILE (without one, `~` would read as the agent's folder).
   const home = env.HOME || (process.platform === "win32" ? env.USERPROFILE : undefined);
   return {
@@ -1452,23 +1455,25 @@ export function mcpScopeFromEnv(env: NodeJS.ProcessEnv): CommandScope | undefine
   };
 }
 
-/** `permissions.asks` of a turn, as the server sent it or as our MCP process's env carries it (`AGENTES_MCP_ASKS`). */
+/** `permissions.asks` of a turn, as the server sent it or as our MCP process's env carries it (`DOUGBOT_MCP_ASKS`). */
 export const turnAsks = (value: unknown): "always" | "never" | undefined =>
   value === "always" || value === "never" ? value : undefined;
 
-/** The turn's permission profile for our MCP process (`AGENTES_MCP_PROFILE`): anything but `plan` is `work`. */
+/** The turn's permission profile for our MCP process (`DOUGBOT_MCP_PROFILE`): anything but `plan` is `work`. */
 export const mcpProfileFromEnv = (env: NodeJS.ProcessEnv): CommandProfile =>
-  env.AGENTES_MCP_PROFILE === "plan" ? "plan" : "work";
+  dougbotEnv(env, "DOUGBOT_MCP_PROFILE") === "plan" ? "plan" : "work";
 
 /**
- * Whose prompts our MCP process answers: the agent's own branch prefixes (`AGENTES_MCP_BRANCHES`, comma
- * separated) and whether a background task's executor asks (`AGENTES_MCP_TASK`: `mission`, or `local` for
+ * Whose prompts our MCP process answers: the agent's own branch prefixes (`DOUGBOT_MCP_BRANCHES`, comma
+ * separated) and whether a background task's executor asks (`DOUGBOT_MCP_TASK`: `mission`, or `local` for
  * one outside a mission, where nobody answers beyond this computer).
  */
 export function mcpContextFromEnv(env: NodeJS.ProcessEnv): PromptContext {
-  const branches = (env.AGENTES_MCP_BRANCHES ?? "").split(",").filter((b) => /^[A-Za-z0-9/_.-]+\/$/.test(b));
-  const task = env.AGENTES_MCP_TASK;
-  const asks = turnAsks(env.AGENTES_MCP_ASKS);
+  const branches = (dougbotEnv(env, "DOUGBOT_MCP_BRANCHES") ?? "")
+    .split(",")
+    .filter((b) => /^[A-Za-z0-9/_.-]+\/$/.test(b));
+  const task = dougbotEnv(env, "DOUGBOT_MCP_TASK");
+  const asks = turnAsks(dougbotEnv(env, "DOUGBOT_MCP_ASKS"));
   return {
     ...(branches.length ? { branches } : {}),
     ...(asks ? { asks } : {}),
@@ -1516,15 +1521,15 @@ export function claudeMcpConfig(input: {
         args: [...args, "mcp", ...(input.relay ? ["--relay"] : []), "--task", input.taskId],
         ...(input.alwaysLoad ? { alwaysLoad: true } : {}),
         env: {
-          AGENTES_MCP_TOKEN: input.token,
-          AGENTES_MCP_SOCKET: input.socketPath,
-          ...(input.cwd ? { AGENTES_MCP_CWD: input.cwd } : {}),
-          ...(input.folders?.length ? { AGENTES_MCP_FOLDERS: input.folders.join(path.delimiter) } : {}),
-          ...(input.profile === "plan" ? { AGENTES_MCP_PROFILE: "plan" } : {}),
-          ...(input.runnerHome ? { AGENTES_RUNNER_HOME: input.runnerHome } : {}),
-          ...(input.branches?.length ? { AGENTES_MCP_BRANCHES: input.branches.join(",") } : {}),
-          ...(input.task ? { AGENTES_MCP_TASK: input.task } : {}),
-          ...(input.asks ? { AGENTES_MCP_ASKS: input.asks } : {}),
+          DOUGBOT_MCP_TOKEN: input.token,
+          DOUGBOT_MCP_SOCKET: input.socketPath,
+          ...(input.cwd ? { DOUGBOT_MCP_CWD: input.cwd } : {}),
+          ...(input.folders?.length ? { DOUGBOT_MCP_FOLDERS: input.folders.join(path.delimiter) } : {}),
+          ...(input.profile === "plan" ? { DOUGBOT_MCP_PROFILE: "plan" } : {}),
+          ...(input.runnerHome ? { DOUGBOT_RUNNER_HOME: input.runnerHome } : {}),
+          ...(input.branches?.length ? { DOUGBOT_MCP_BRANCHES: input.branches.join(",") } : {}),
+          ...(input.task ? { DOUGBOT_MCP_TASK: input.task } : {}),
+          ...(input.asks ? { DOUGBOT_MCP_ASKS: input.asks } : {}),
         },
       },
     },
@@ -1607,7 +1612,7 @@ export const DENY_RULES = MISSION_DENY_RULES;
 /**
  * File rules for the mission folder (absolute; `//` is Claude Code's prefix
  * for an absolute path): an item in its own worktree or subfolder reads and
- * writes the mission's `.agentes/` and its shared inputs there, and nothing
+ * writes the mission's `.dougbot/` and its shared inputs there, and nothing
  * outside it (other paths still ask through the prompt tool).
  */
 export function missionFolderRules(missionFolder: string | undefined, tools: readonly string[]) {
@@ -1831,7 +1836,7 @@ export function codexWritableRoots(dirs: string[]) {
 export const CODEX_MCP_SERVER = "agenteschat_agentes";
 
 /** The env names Codex passes to our MCP process (values come from the task's env, never argv). */
-export const CODEX_MCP_ENV = ["AGENTES_MCP_TOKEN", "AGENTES_MCP_SOCKET", "AGENTES_RUNNER_HOME"] as const;
+export const CODEX_MCP_ENV = ["DOUGBOT_MCP_TOKEN", "DOUGBOT_MCP_SOCKET", "DOUGBOT_RUNNER_HOME"] as const;
 
 /**
  * Codex's `-c key=value` overrides for our MCP server (values are TOML;

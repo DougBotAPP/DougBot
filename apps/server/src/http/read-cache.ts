@@ -2,6 +2,7 @@ import { chatActivityTopic, listenResumedTopic, type PubSub, type RealtimeEvent 
 import { CACHE_TOPIC, cachesEnabled } from "@dougbot/engine";
 import type { Context, MiddlewareHandler } from "hono";
 import { type Auth, invalidateAuthSessionCache, mayHaveSession, type SessionUser, sessionUser } from "../auth";
+import { appClientOf } from "../routes/app/context";
 import { COMPRESS_MIN_BYTES } from "./compress";
 
 /**
@@ -428,7 +429,7 @@ export function createReadCache(options: ReadCacheOptions) {
     const pathStart = schemeEnd >= 0 ? rawUrl.indexOf("/", schemeEnd + 3) : 0;
     const pathAndSearch = pathStart >= 0 ? rawUrl.slice(pathStart) : c.req.path;
     // What else an answer may say differently: the person's language and which app asks.
-    const tail = `${pathAndSearch}|${c.req.header("accept-language") ?? ""}|${c.req.header("x-agentes-client") ?? ""}`;
+    const tail = `${pathAndSearch}|${c.req.header("accept-language") ?? ""}|${appClientOf(c.req.raw.headers) ?? ""}`;
     if (rule.scope === "public" && !(rule.userWhenSignedIn && user)) return `p|${globalEpoch}|${publicEpoch}|${tail}`;
     if (!user) return null;
     const ue = epochOf(userEpochs, user.id);

@@ -531,7 +531,7 @@ export function vaultFieldVerdict(facts: VaultFieldFacts, want: VaultFieldWant):
 export const FIELD_REFUSAL_MARK = "agentes-vault:";
 
 /** The attribute the check puts on the field it let through, with a one-time value the fill then finds it by. */
-export const FILL_MARK_ATTR = "data-agentes-fill";
+export const FILL_MARK_ATTR = "data-dougbot-fill";
 
 /** A one-time mark for one field's fill: random, so no page can have an element that carries it beforehand. */
 export const newFillMark = () => randomBytes(16).toString("hex");

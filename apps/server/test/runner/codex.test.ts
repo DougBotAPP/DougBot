@@ -99,7 +99,7 @@ test("Codex MCP overrides: a unique server name, env by name, tools approved, ru
   expect(overrides).toEqual([
     `${key}.command="/usr/bin/node"`,
     `${key}.args=["/opt/runner.mjs","mcp","--task","${TASK}"]`,
-    `${key}.env_vars=["AGENTES_MCP_TOKEN","AGENTES_MCP_SOCKET","AGENTES_RUNNER_HOME"]`,
+    `${key}.env_vars=["DOUGBOT_MCP_TOKEN","DOUGBOT_MCP_SOCKET","DOUGBOT_RUNNER_HOME"]`,
     `${key}.default_tools_approval_mode="approve"`,
     `${key}.startup_timeout_sec=60`,
     `${key}.tool_timeout_sec=300`,
@@ -110,10 +110,10 @@ test("Codex MCP overrides: a unique server name, env by name, tools approved, ru
     command: ["/usr/bin/node", "/opt/runner.mjs"],
     taskId: TASK,
     socketPath: "/s",
-    rules: "Read .agentes/ first.",
+    rules: "Read .dougbot/ first.",
   };
   const args = missionExecutorArgs("codex", input, "linux");
-  expect(args.join(" ")).toContain(`-c 'developer_instructions="Read .agentes/ first."'`);
+  expect(args.join(" ")).toContain(`-c 'developer_instructions="Read .dougbot/ first."'`);
   // No token or socket path on the command line.
   expect(args.join(" ")).not.toContain("/s");
   expect(missionExecutorArgs("codex", { ...input, resumed: true }, "linux").join(" ")).not.toContain(
@@ -145,7 +145,7 @@ test.skipIf(!posix)(
       [
         "#!/bin/sh",
         'printf "%s\\n" "$*" > "$PWD/codex-args.txt"',
-        'printf "%s\\n" "$AGENTES_MCP_TOKEN" > "$PWD/codex-token.txt"',
+        'printf "%s\\n" "$DOUGBOT_MCP_TOKEN" > "$PWD/codex-token.txt"',
         "cat > /dev/null",
         ...TURN1.map((l) => `printf '%s\\n' '${l}'`),
       ].join("\n"),

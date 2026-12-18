@@ -1,5 +1,6 @@
 /**
- * `dougbot://` links (and `agenteschat://`, which servers and the phone app's QR codes still emit): the setup's end, a
+ * `dougbot://` links (and agentes.chat's `agenteschat://`, which servers and QR codes from before
+ * docs/adr/doug-0207-dougbot-link-scheme.md printed, read when one reaches the app): the setup's end, a
  * QR code's link, a teammate's. The welcome window shows them, with the server in large type, and nothing changes
  * before the person confirms there. The main process keeps only the newest link until the window takes it
  * (`takeLink`), and passes nothing it didn't check is one of ours. A connector's sign-in that the browser hands back
@@ -21,9 +22,13 @@ import { agentsHere, originOf } from "./servers";
 import { emitTo } from "./windows";
 import { list as workspacesList } from "./workspaces";
 
-/** This app's own scheme; links only this app reads are made with it. */
+/** This app's own scheme, the only one it registers with the system; every link made for it uses it. */
 export const SCHEME = "dougbot";
-/** Servers and the phone app's QR code still emit this scheme, so the app answers to both. */
+/**
+ * agentes.chat's scheme. This app no longer registers it (agentes.chat's sign-ins went to DougBot on a computer with
+ * both), but an older server's link on it that still reaches the app, as an argument or from its own window, is read
+ * (doug-0207).
+ */
 export const LEGACY_SCHEME = "agenteschat";
 /** A connect link is short (a server and a token or a claim); anything longer isn't one. */
 const MAX_LINK = 2048;
@@ -115,12 +120,22 @@ export function pairUrl(pair: PairLink): string {
 }
 
 /** A second launch carrying a link (Windows, Linux): the link is handled, the main window stays as it is. */
-export const inArgs = (args: readonly string[]): boolean =>
-  args.some((a) => a.startsWith("dougbot:") || a.startsWith("agenteschat:"));
+export const inArgs = (args: readonly string[]): boolean => args.some(isLinkArg);
 
 /** The links an argument list carries. */
 export function urlsIn(args: readonly string[]): string[] {
-  return args.filter((a) => a.startsWith("dougbot:") || a.startsWith("agenteschat:"));
+  return args.filter(isLinkArg);
+}
+
+const isLinkArg = (arg: string) => arg.startsWith(`${SCHEME}:`) || arg.startsWith(`${LEGACY_SCHEME}:`);
+
+/**
+ * A link on agentes.chat's scheme as this app's own (`dougbot:`), anything else as it is: what the window hands the
+ * system comes back to DougBot, never to agentes.chat's app (doug-0207).
+ */
+export function withOwnScheme(url: URL): URL {
+  if (url.protocol !== `${LEGACY_SCHEME}:`) return url;
+  return new URL(`${SCHEME}:${url.href.slice(url.protocol.length)}`);
 }
 
 let pending: string | null = null;

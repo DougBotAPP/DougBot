@@ -1,7 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { MACHINE_OPS, type MachineRequest, type RunnerAccess } from "@dougbot/adapters/machine-protocol";
 import type { BrowserViews } from "../../runner/browser-views";
@@ -27,6 +36,7 @@ import {
   RUNNER_BUN_SHA256,
   RUNNER_BUN_VERSION,
 } from "../../runner/install-script";
+import { LEGACY_NAMES } from "../../runner/names";
 import {
   AGENTS_CGROUP,
   agentCgroup,
@@ -55,8 +65,8 @@ function home() {
   return h;
 }
 
-const BUN = "/opt/agentes-runner/bin/bun";
-const BUNDLE = "/opt/agentes-runner/agentes-runner.mjs";
+const BUN = "/opt/dougbot-runner/bin/bun";
+const BUNDLE = "/opt/dougbot-runner/dougbot-runner.mjs";
 
 test("systemd's version, which says whether a scope takes OOMPolicy (253 and later)", () => {
   expect(systemdVersion("systemd 257 (257.13-1~deb13u1)\n+PAM +AUDIT +BPF_FRAMEWORK")).toBe(257);
@@ -65,10 +75,10 @@ test("systemd's version, which says whether a scope takes OOMPolicy (253 and lat
 });
 
 test("the system unit: root, from boot, a PATH root owns, and tasks outlive a restart", () => {
-  expect(SYSTEM_UNIT_PATH).toBe("/etc/systemd/system/agentes-runner.service");
+  expect(SYSTEM_UNIT_PATH).toBe("/etc/systemd/system/dougbot-runner.service");
   const unit = systemdSystemUnit({ runtime: BUN, script: BUNDLE, home: SYSTEM_RUNNER_HOME });
   expect(unit).toContain(`ExecStart="${BUN}" "${BUNDLE}" start`);
-  expect(unit).toContain('Environment="AGENTES_RUNNER_HOME=/var/lib/agentes-runner"');
+  expect(unit).toContain('Environment="DOUGBOT_RUNNER_HOME=/var/lib/dougbot-runner"');
   expect(unit).toContain('Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"');
   expect(unit).toContain("Restart=always");
   expect(unit).toContain("RestartPreventExitStatus=0 2 3");
@@ -230,7 +240,7 @@ test.if(posix)("service install --system refuses without root and off Linux, and
 
 test.if(posix)("service install --system: a system home, and it starts only when asked and connected", () => {
   const h = home();
-  const unitPath = path.join(h, "etc/systemd/system/agentes-runner.service");
+  const unitPath = path.join(h, "etc/systemd/system/dougbot-runner.service");
   const calls: string[] = [];
   let lines: string[] = [];
   let fail = "";
@@ -295,7 +305,7 @@ test.if(posix)("service install --system: a system home, and it starts only when
   // Each agent's own temporary folders: /tmp, /dev/shm and /run/lock in memory, /var/tmp on disk; what it leaves goes
   // after 10 days, 30 in /var/tmp, as in a stock system. The boot removes the image of the agents' /tmp on disk
   // (`r!`), in a root-only folder of the system disk that no workspace path holds.
-  expect(agentTmpCleanupPath()).toBe("/etc/tmpfiles.d/agentes-runner.conf");
+  expect(agentTmpCleanupPath()).toBe("/etc/tmpfiles.d/dougbot-runner.conf");
   expect(agentTmp(21003)).toBe("/run/agentes-runner-tmp/21003/tmp");
   expect(readFileSync(agentTmpCleanupPath(unitPath), "utf8").split("\n")).toEqual([
     "# DougBot runner: each agent's own temporary folders",
@@ -309,7 +319,7 @@ test.if(posix)("service install --system: a system home, and it starts only when
   // Not connected yet: an unpaired runner would only restart in a loop.
   expect(install()).toBe(0);
   expect(calls).toEqual(["systemctl daemon-reload"]);
-  expect(lines.join("\n")).toContain("systemctl enable --now agentes-runner");
+  expect(lines.join("\n")).toContain("systemctl enable --now dougbot-runner");
 
   // Connected (the range given at install stays when the installer runs again without it).
   writeConfig(
@@ -326,12 +336,12 @@ test.if(posix)("service install --system: a system home, and it starts only when
   expect(install()).toBe(0);
   expect(calls).toEqual([
     "systemctl daemon-reload",
-    "systemctl enable agentes-runner",
-    "systemctl restart agentes-runner",
+    "systemctl enable dougbot-runner",
+    "systemctl restart dougbot-runner",
   ]);
   expect(readStoredConfig(h)).toMatchObject({ mode: "system", agentUidRange: [21000, 21099], token: "agm_t" });
 
-  fail = "enable agentes-runner";
+  fail = "enable dougbot-runner";
   expect(install()).toBe(1);
   expect(lines.join("\n")).toContain("boom");
   fail = "";
@@ -346,7 +356,7 @@ test.if(posix)(
   "service install --host: the server's own computer keeps room for Docker, Postgres and the server",
   () => {
     const h = home();
-    const unitPath = path.join(h, "etc/systemd/system/agentes-runner.service");
+    const unitPath = path.join(h, "etc/systemd/system/dougbot-runner.service");
     const install = (o: { args?: string[] } = {}) =>
       installSystemService({
         print: () => {},
@@ -377,6 +387,136 @@ test.if(posix)(
   },
 );
 
+/**
+ * A computer in system mode since before DougBot's names (docs/adr/doug-0211-runner-names.md): its unit, bundle and
+ * launcher under the earlier names, its folders where they are; another runner's unit (a different home) beside it.
+ */
+function earlierSystem() {
+  const h = home();
+  const dir = path.join(h, "opt/agentes-runner");
+  const runnerHome = path.join(h, "var/lib/agentes-runner");
+  const units = path.join(h, "etc/systemd/system");
+  const bin = path.join(h, "usr/local/bin");
+  for (const d of [dir, runnerHome, units, bin, path.join(h, "etc/tmpfiles.d")]) mkdirSync(d, { recursive: true });
+  const launch = { runtime: `${dir}/bin/bun`, script: `${dir}/agentes-runner.mjs`, home: runnerHome };
+  writeFileSync(launch.script, "// the runner\n");
+  const legacyUnit = path.join(units, "agentes-runner.service");
+  writeFileSync(legacyUnit, systemdSystemUnit(launch, undefined, LEGACY_NAMES));
+  writeFileSync(path.join(h, "etc/tmpfiles.d/agentes-runner.conf"), "# earlier\n");
+  const launchers = { dougbot: path.join(bin, "dougbot-runner"), legacy: path.join(bin, "agentes-runner") };
+  writeFileSync(launchers.legacy, `#!/bin/sh\nexec '${launch.runtime}' '${launch.script}' "$@"\n`, { mode: 0o755 });
+  // The installer made DougBot's name a link to it.
+  symlinkSync(launchers.legacy, launchers.dougbot);
+  writeConfig(
+    { server: "https://agentes.test", machineId: "m1", token: "agm_t", workspace: h, exec: true },
+    runnerHome,
+  );
+  const calls: string[] = [];
+  let active = true;
+  const install = (o: { start?: boolean; whenIdle?: boolean } = {}) =>
+    installSystemService({
+      print: () => {},
+      run: (file, args) => {
+        calls.push(`${file} ${args.join(" ")}`);
+        return args[0] === "is-active" && !active ? { code: 3, output: "" } : { code: 0, output: "" };
+      },
+      launch,
+      uid: 0,
+      platform: "linux",
+      unitPath: path.join(units, "dougbot-runner.service"),
+      booted: true,
+      memoryBytes: 8 * 2 ** 30,
+      launchers,
+      ...o,
+    });
+  return { h, dir, units, legacyUnit, launch, launchers, calls, install, setActive: (a: boolean) => (active = a) };
+}
+
+test.if(posix)(
+  "service install --system on a computer from before DougBot's names: the unit, bundle and launcher take them, the folders stay",
+  () => {
+    const pc = earlierSystem();
+    expect(pc.install()).toBe(0);
+    expect(pc.calls).toEqual([
+      "systemctl is-active --quiet agentes-runner",
+      "systemctl disable --now agentes-runner",
+      "systemctl daemon-reload",
+      "systemctl enable dougbot-runner",
+      "systemctl restart dougbot-runner",
+    ]);
+    expect(existsSync(pc.legacyUnit)).toBe(false);
+    expect(existsSync(path.join(pc.h, "etc/tmpfiles.d/agentes-runner.conf"))).toBe(false);
+    expect(existsSync(path.join(pc.h, "etc/tmpfiles.d/dougbot-runner.conf"))).toBe(true);
+    // Renamed, never copied: the same file under DougBot's name, in the same folder.
+    expect(readdirSync(pc.dir)).toEqual(["dougbot-runner.mjs"]);
+    expect(readFileSync(path.join(pc.dir, "dougbot-runner.mjs"), "utf8")).toBe("// the runner\n");
+    const unit = readFileSync(path.join(pc.units, "dougbot-runner.service"), "utf8");
+    expect(unit).toContain(`"${pc.dir}/dougbot-runner.mjs" start`);
+    expect(unit).toContain(`DOUGBOT_RUNNER_HOME=${pc.launch.home}`);
+    // The launcher is DougBot's own file now, and the earlier name is gone.
+    expect(lstatSync(pc.launchers.dougbot).isFile()).toBe(true);
+    expect(readFileSync(pc.launchers.dougbot, "utf8")).toContain(`${pc.dir}/dougbot-runner.mjs`);
+    expect(existsSync(pc.launchers.legacy)).toBe(false);
+  },
+);
+
+test.if(posix)(
+  "service install --system from before DougBot's names: a running runner asked not to restart keeps its earlier names",
+  () => {
+    for (const o of [{ start: false }, { whenIdle: true }]) {
+      const pc = earlierSystem();
+      expect(pc.install(o)).toBe(0);
+      expect(pc.calls).not.toContain("systemctl disable --now agentes-runner");
+      // Its own unit written again under its name, nothing renamed.
+      expect(readFileSync(pc.legacyUnit, "utf8")).toContain(`"${pc.dir}/agentes-runner.mjs" start`);
+      expect(existsSync(path.join(pc.units, "dougbot-runner.service"))).toBe(false);
+      expect(readdirSync(pc.dir)).toEqual(["agentes-runner.mjs"]);
+      expect(lstatSync(pc.launchers.legacy).isFile()).toBe(true);
+    }
+    // Stopped, --no-start converts at once: nothing runs to interrupt.
+    const stopped = earlierSystem();
+    stopped.setActive(false);
+    expect(stopped.install({ start: false })).toBe(0);
+    expect(stopped.calls).toEqual([
+      "systemctl is-active --quiet agentes-runner",
+      "systemctl disable agentes-runner",
+      "systemctl daemon-reload",
+    ]);
+    expect(readdirSync(stopped.dir)).toEqual(["dougbot-runner.mjs"]);
+  },
+);
+
+test.if(posix)("service install --system never touches another runner's unit under the earlier name", () => {
+  const pc = earlierSystem();
+  // agentes.chat's runner: its own home.
+  const other = systemdSystemUnit({ ...pc.launch, home: "/var/lib/agentes-chat-runner" }, undefined, LEGACY_NAMES);
+  writeFileSync(pc.legacyUnit, other);
+  // A DougBot runner whose bundle has DougBot's name already.
+  const fresh = { ...pc.launch, script: `${pc.dir}/dougbot-runner.mjs` };
+  writeFileSync(fresh.script, "// new\n");
+  expect(
+    installSystemService({
+      print: () => {},
+      run: (file, args) => {
+        pc.calls.push(`${file} ${args.join(" ")}`);
+        return { code: 0, output: "" };
+      },
+      launch: fresh,
+      uid: 0,
+      platform: "linux",
+      unitPath: path.join(pc.units, "dougbot-runner.service"),
+      booted: true,
+      memoryBytes: 8 * 2 ** 30,
+      launchers: pc.launchers,
+    }),
+  ).toBe(0);
+  expect(readFileSync(pc.legacyUnit, "utf8")).toBe(other);
+  expect(pc.calls.join("\n")).not.toContain("agentes-runner");
+  expect(existsSync(path.join(pc.h, "etc/tmpfiles.d/agentes-runner.conf"))).toBe(true);
+  expect(existsSync(path.join(pc.dir, "agentes-runner.mjs"))).toBe(true);
+  expect(lstatSync(pc.launchers.legacy).isFile()).toBe(true);
+});
+
 /** `service install --system --no-start` as root, with the unit at `unitPath`. */
 const installNoStart = (unitPath: string, runnerHome: string) =>
   installSystemService({
@@ -395,7 +535,7 @@ test.if(posix)(
   () => {
     for (const umask of [0o077, 0o022]) {
       const h = home();
-      const unitPath = path.join(h, "etc/systemd/system/agentes-runner.service");
+      const unitPath = path.join(h, "etc/systemd/system/dougbot-runner.service");
       const limits = agentSliceLimitsPath(unitPath);
       const all = allAgentsLimitsPath(unitPath);
       // As a run under umask 077 left them: PID 1 warned at every read.
@@ -429,7 +569,7 @@ test.if(posix && process.getuid?.() !== 0)(
   () => {
     for (const which of [(unit: string) => unit, agentSliceLimitsPath, allAgentsLimitsPath]) {
       const h = home();
-      const unitPath = path.join(h, "etc/systemd/system/agentes-runner.service");
+      const unitPath = path.join(h, "etc/systemd/system/dougbot-runner.service");
       const masked = which(unitPath);
       mkdirSync(path.dirname(masked), { recursive: true });
       symlinkSync("/dev/null", masked);
@@ -652,7 +792,7 @@ test.if(posix)("install.sh: --system needs root, and its flags go with it", () =
   const elsewhere = spawnSync("sh", ["-s", "--", "--server", "http://127.0.0.1:9/", "--no-service"], {
     input: installScript("https://agentes.test"),
     encoding: "utf8",
-    env: { ...process.env, HOME: h, AGENTES_RUNNER_HOME: path.join(h, "runner-home") },
+    env: { ...process.env, HOME: h, DOUGBOT_RUNNER_HOME: path.join(h, "runner-home") },
   });
   expect(elsewhere.stdout).toContain("◒  Downloading the runner from http://127.0.0.1:9\n");
 });
@@ -676,7 +816,7 @@ test.if(posix)("install.sh --runner-sha256: a bundle with another SHA-256 is nev
         ...process.env,
         PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
         HOME: h,
-        AGENTES_RUNNER_HOME: runnerHome,
+        DOUGBOT_RUNNER_HOME: runnerHome,
       },
     });
   const installed = path.join(runnerHome, "dougbot-runner.mjs");

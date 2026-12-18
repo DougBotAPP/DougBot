@@ -63,6 +63,8 @@ describe("where the app keeps things, as it always has", () => {
     }
     mkdirSync(current);
     expect(serverFolder()).toBe(current);
+    expect(here(home)[0]).toBe("http://127.0.0.1:4512");
+    writeFileSync(env, "# agentes.chat on this computer\n");
     expect(here(home)).toEqual(LOCAL);
     expect(readFileSync(join(legacy, "owner-key"), "utf8")).toBe("key");
   });

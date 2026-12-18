@@ -10556,7 +10556,7 @@ export const ptBRRest = {
       signedOff: "Desligada: o agente recebe qualquer chamada ao endereço.",
       signedOn: "Ligada: só passam as chamadas assinadas com o segredo.",
       signedHelp:
-        "Mande o HMAC-SHA256 do corpo (numa chamada GET, da query string, sem o ?) em X-Agentes-Signature (sha256=…). O X-Hub-Signature-256 do GitHub também vale.",
+        "Mande o HMAC-SHA256 do corpo (numa chamada GET, da query string, sem o ?) em X-DougBot-Signature (sha256=…). O X-Hub-Signature-256 do GitHub também vale.",
       addSecret: "Exigir assinatura",
       newSecret: "Gerar novo segredo",
       newSecretTitle: "Gerar um novo segredo?",
@@ -11488,7 +11488,7 @@ export const ptBRRest = {
       start: "Começar",
       change: "Mudar algo",
       started: "Começou",
-      startedToast: "Plano começou: fica fixado no topo da thread e em .agentes/mission.md.",
+      startedToast: "Plano começou: fica fixado no topo da thread e em .dougbot/mission.md.",
       ownerStarts: "Só {{name}} pode começar",
       see: "Ver plano",
       after: {

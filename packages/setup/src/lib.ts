@@ -9,6 +9,7 @@ import { isIP } from "node:net";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderUnicodeCompact } from "uqr";
+import { dougbotEnv } from "./env";
 import { askedLang, type Lang, parseLang, t } from "./lang";
 import { en } from "./text/en";
 
@@ -149,12 +150,13 @@ const OPTIONS = {
 
 type OptionName = keyof typeof OPTIONS;
 
-/** `tailscale-key` → `DOUGBOT_SETUP_TAILSCALE_KEY`: --mydoug and --vps are command-line only. */
-export const envName = (option: string) => `DOUGBOT_SETUP_${option.toUpperCase().replaceAll("-", "_")}`;
+/** `tailscale-key` → `DOUGBOT_SETUP_TAILSCALE_KEY`: the shortcut --mydoug is command-line only. */
+export const envName = (option: string): `DOUGBOT_${string}` =>
+  `DOUGBOT_SETUP_${option.toUpperCase().replaceAll("-", "_")}`;
 
 /** An option's variable, `DOUGBOT_SETUP_*`, or `AGENTES_SETUP_*` as scripts written before the DougBot name set it. */
 export const optionEnv = (env: Record<string, string | undefined>, option: string): string | undefined =>
-  env[envName(option)] ?? env[envName(option).replace(/^DOUGBOT_/, "AGENTES_")];
+  dougbotEnv(env, envName(option));
 
 /** Flags first, then `DOUGBOT_SETUP_*` variables; every value checked the way a typed answer is. */
 export function parseOptions(
@@ -1527,12 +1529,11 @@ export function runnerNamesIn(
   home: string,
   exists: (file: string) => boolean = existsSync,
   read = runnerFile,
-  override?: string,
 ): RunnerNames {
-  const current = override || join(home, RUNNER_NAMES.dougbot.dir);
-  const old = override || join(home, RUNNER_NAMES.legacy.dir);
+  const current = join(home, RUNNER_NAMES.dougbot.dir);
+  const old = join(home, RUNNER_NAMES.legacy.dir);
   return !exists(join(current, RUNNER_NAMES.dougbot.bundle)) &&
-    (current === old || !exists(join(current, "config.json"))) &&
+    !exists(join(current, "config.json")) &&
     read(join(old, RUNNER_NAMES.legacy.bundle))?.includes("DougBot runner")
     ? RUNNER_NAMES.legacy
     : RUNNER_NAMES.dougbot;
@@ -1543,7 +1544,8 @@ export function simpleUserOn(exists: (file: string) => boolean = existsSync, rea
   const old = `/home/${LEGACY_SIMPLE_USER}`;
   if (
     exists(`/home/${SIMPLE_USER_NAME}/${RUNNER_NAMES.dougbot.dir}/${RUNNER_NAMES.dougbot.bundle}`) ||
-    runnerNamesIn(old, exists, read) !== RUNNER_NAMES.legacy
+    (!exists(join(old, RUNNER_NAMES.dougbot.dir, RUNNER_NAMES.dougbot.bundle)) &&
+      runnerNamesIn(old, exists, read) !== RUNNER_NAMES.legacy)
   )
     return SIMPLE_USER_NAME;
   const token = envValue(read(".env"), "HOST_COMPUTER_TOKEN");
@@ -1842,29 +1844,54 @@ export function decideComputer(p: {
   };
 }
 
-/** The paths used by install_system in the computer installer. */
-export function systemRunnerNames(exists: (file: string) => boolean = existsSync, read = runnerFile): RunnerNames {
-  return !exists("/opt/dougbot-runner/dougbot-runner.mjs") &&
-    !exists("/var/lib/dougbot-runner/config.json") &&
-    read("/opt/agentes-runner/agentes-runner.mjs")?.includes("DougBot runner")
-    ? RUNNER_NAMES.legacy
-    : RUNNER_NAMES.dougbot;
+/**
+ * The service that runs agents here: its unit or launchd plist, and its runner, as the computers' installer puts them,
+ * under DougBot's names (docs/adr/doug-0211-runner-names.md) or the earlier ones a computer set up before keeps until
+ * its service is installed again (`hostRunnerNames`).
+ */
+export const HOST_SERVICE: string = RUNNER_NAMES.dougbot.command;
+export const HOST_LAUNCHD_LABEL = "app.dougbot.runner";
+/** The launchd label before DougBot's names, also the agentes.chat runner's. */
+export const LEGACY_HOST_LAUNCHD_LABEL = "chat.agentes.runner";
+/** The root runner's home on Linux: a computer connected in system mode has its token in its config.json. */
+export const SYSTEM_RUNNER_HOME = "/var/lib/dougbot-runner";
+/** The same before DougBot's names: a computer set up in system mode then keeps its folders. */
+export const LEGACY_SYSTEM_RUNNER_HOME = "/var/lib/agentes-runner";
+const SYSTEM_DIRS = { dougbot: "/opt/dougbot-runner", legacy: "/opt/agentes-runner" };
+
+/**
+ * Which names this server's computer has on a Mac or in system mode: the earlier ones only while its service is
+ * still the one installed before DougBot's, with this server's token file (never another runner's under those names).
+ */
+export function hostRunnerNames(
+  mac: boolean,
+  home: string,
+  tokenFile: string,
+  read: (path: string) => string | null,
+): RunnerNames {
+  const service = (names: RunnerNames) =>
+    mac
+      ? join(
+          home,
+          "Library",
+          "LaunchAgents",
+          `${names === RUNNER_NAMES.dougbot ? HOST_LAUNCHD_LABEL : LEGACY_HOST_LAUNCHD_LABEL}.plist`,
+        )
+      : `/etc/systemd/system/${names.command}.service`;
+  if (read(service(RUNNER_NAMES.dougbot)) !== null) return RUNNER_NAMES.dougbot;
+  return read(service(RUNNER_NAMES.legacy))?.includes(tokenFile) ? RUNNER_NAMES.legacy : RUNNER_NAMES.dougbot;
 }
-const SYSTEM_NAMES = systemRunnerNames();
-export const SYSTEM_RUNNER_HOME = `/var/lib/${SYSTEM_NAMES.command}`;
-export const hostLaunchdLabel = (names: RunnerNames) =>
-  names.command === "dougbot-runner" ? "app.dougbot.runner" : "chat.agentes.runner";
+
+/** The runner's home on a Mac for the person running the setup, as the computers' installer picks it. */
+export const macRunnerHome = (home: string, names: RunnerNames, env = dougbotEnv(process.env, "DOUGBOT_RUNNER_HOME")) =>
+  env || join(home, names.dir);
 
 export function computerFiles(
   mac: boolean,
   home: string,
-  runnerHome: string,
   simple = false,
-  names: RunnerNames = simple
-    ? SIMPLE_RUNNER_NAMES
-    : mac
-      ? runnerNamesIn(home, existsSync, runnerFile, runnerHome)
-      : SYSTEM_NAMES,
+  names: RunnerNames = simple ? SIMPLE_RUNNER_NAMES : RUNNER_NAMES.dougbot,
+  exists: (path: string) => boolean = existsSync,
 ) {
   const unit: string = names.command;
   if (simple) {
@@ -1877,21 +1904,30 @@ export function computerFiles(
       log: null,
     };
   }
-  return mac
-    ? {
-        unit,
-        service: join(home, "Library", "LaunchAgents", `${hostLaunchdLabel(names)}.plist`),
-        bundle: join(runnerHome, names.bundle),
-        command: join(runnerHome, "bin", unit),
-        log: hostLogFile(runnerHome),
-      }
-    : {
-        unit,
-        service: `/etc/systemd/system/${unit}.service`,
-        bundle: `/opt/${unit}/${names.bundle}`,
-        command: `/usr/local/bin/${unit}`,
-        log: null,
-      };
+  if (mac) {
+    const runnerHome = macRunnerHome(home, names);
+    return {
+      unit: names.command as string,
+      service: join(
+        home,
+        "Library",
+        "LaunchAgents",
+        `${names === RUNNER_NAMES.legacy ? LEGACY_HOST_LAUNCHD_LABEL : HOST_LAUNCHD_LABEL}.plist`,
+      ),
+      bundle: join(runnerHome, names.bundle),
+      command: join(runnerHome, "bin", names.command),
+      log: hostLogFile(runnerHome),
+    };
+  }
+  // A computer set up before DougBot's names keeps its folder, its file taking DougBot's name with its service.
+  const dir = exists(SYSTEM_DIRS.dougbot) || !exists(SYSTEM_DIRS.legacy) ? SYSTEM_DIRS.dougbot : SYSTEM_DIRS.legacy;
+  return {
+    unit: names.command as string,
+    service: `/etc/systemd/system/${names.command}.service`,
+    bundle: `${dir}/${names.bundle}`,
+    command: `/usr/local/bin/${names.command}`,
+    log: null,
+  };
 }
 
 export const hostLogFile = (runnerHome: string) => join(runnerHome, "runner.log");

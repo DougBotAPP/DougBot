@@ -16,7 +16,9 @@ import { elementSeed } from "./actions";
  * presentation makes the same elements and a paste into a message or a document gets the text.
  */
 
-export const CLIP_TYPE = "application/x-agentes-slides+json";
+export const CLIP_TYPE = "application/x-dougbot-slides+json";
+/** The same type under its name before doug-0209: elements copied in a page from before still paste. */
+export const LEGACY_CLIP_TYPE = "application/x-agentes-slides+json";
 
 export interface SlidesClip {
   v: 1;

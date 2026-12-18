@@ -275,7 +275,7 @@ describe("protocol", () => {
     expect(((await res.json()) as { id: number; error: { code: number } }).error.code).toBe(-32013);
   });
 
-  test("CORS on /mcp: any origin, Authorization allowed, x-agentes-client not", async () => {
+  test("CORS on /mcp: any origin, Authorization allowed, the app header under neither name", async () => {
     const res = await t.app.request("/mcp", {
       method: "OPTIONS",
       headers: {
@@ -287,6 +287,7 @@ describe("protocol", () => {
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     const allowed = (res.headers.get("access-control-allow-headers") ?? "").toLowerCase();
     expect(allowed).toContain("authorization");
+    expect(allowed).not.toContain("x-dougbot-client");
     expect(allowed).not.toContain("x-agentes-client");
     expect((res.headers.get("access-control-expose-headers") ?? "").toLowerCase()).toContain("www-authenticate");
   });

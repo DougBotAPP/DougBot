@@ -75,7 +75,7 @@ import {
   restack,
 } from "./actions";
 import { ChartDialog } from "./ChartDialog";
-import { CLIP_TYPE, clipOf, readClip, type SlidesClip, shifted } from "./clipboard";
+import { CLIP_TYPE, clipOf, LEGACY_CLIP_TYPE, readClip, type SlidesClip, shifted } from "./clipboard";
 import { DrivePicker } from "./DrivePicker";
 import { useDeck } from "./deck";
 import { Notes } from "./Notes";
@@ -752,7 +752,7 @@ export function Slides(props: LiveEditorProps) {
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
     if (readOnly || !slide || inWords(e.target)) return;
     const data = e.clipboardData;
-    const clip = readClip(data.getData(CLIP_TYPE));
+    const clip = readClip(data.getData(CLIP_TYPE) || data.getData(LEGACY_CLIP_TYPE));
     if (clip) {
       e.preventDefault();
       void pasteClip(clip);

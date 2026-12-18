@@ -4,7 +4,8 @@ This is DougBot's phone app (AGPL-3.0; NOTICE says where it comes from), with th
 (`identidade/dougbot-identidade`: IDENTIDADE.md, tokens.css, dougbot-avatar.js).
 
 - **Brand**: name DougBot, bundle id / package `app.dougbot` (`.preview`, `.development`), scheme `dougbot` (plus
-  `agenteschat`, which the server trusts for sign-in, OAuth returns and its QR codes), default server
+  agentes.chat's `agenteschat`, which servers from before docs/adr/doug-0207-dougbot-link-scheme.md and their QR codes
+  still send), default server
   `https://dougbot.app` (`EXPO_PUBLIC_API_URL` in eas.json, fallback in app.config.ts and `src/config.ts`).
   The EAS project is not set: `eas init` creates the owner's own and writes its id into `DOUGBOT_EAS_PROJECT_ID`
   (app.config.ts), or the build's `EAS_PROJECT_ID` gives it. Step by step for TestFlight: `TESTFLIGHT.md` beside the
@@ -172,11 +173,12 @@ on expo.dev (EAS environment variables) for EAS:
 
 Why the API URL must equal the public URL: React Native's WebSocket adds an `Origin` derived from the URL
 (`wss://host` → `https://host`). The server accepts a request without `Origin` that carries
-`X-Agentes-Client: mobile`, and refuses a foreign `Origin` even with the header. So the app's host must be the
+`X-DougBot-Client: mobile` (the app also sends it as `X-Agentes-Client`, the only name servers older than
+docs/adr/doug-0209-dougbot-wire-names.md read), and refuses a foreign `Origin` even with the header. So the app's host must be the
 one the server considers its own.
 
 People can point the app at their own server ("Servidor: DougBot · Trocar" on sign-in, a QR code from the web
-app's "Abrir no celular", or an `agenteschat://connect?server=…` link). The app checks `GET /api/instance` first and,
+app's "Abrir no celular", or a `dougbot://connect?server=…` link). The app checks `GET /api/instance` first and,
 for the same reason, uses the address the server gives there (its `PUBLIC_URL`); when that address doesn't answer from
 the phone, the server is refused with that host in the message. Switching signs out of the previous server. Pushes from
 a self-hosted server reach the app from the stores, on Android and on the iPhone, through DougBot's push relay
@@ -188,7 +190,8 @@ that signs it (`src/lib/push.ts`). The server sends with an APNs auth key of the
 `APNS_KEY_ID`, `APNS_TEAM_ID`, and the bundle ids in `APNS_APP_IDS`); the bundle id needs the Push Notifications
 capability, and a build made by your own team is pushed by your own server's key.
 
-Server side (not in this folder): Better Auth's Expo plugin trusts `agenteschat://`; Sign in with Apple needs
+Server side (not in this folder): Better Auth's Expo plugin trusts `dougbot://` (and `agenteschat://` for older
+builds); Sign in with Apple needs
 `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, and the native iOS button sends an ID
 token whose audience is the bundle id `app.dougbot` (the server's Apple provider must accept it).
 
@@ -196,7 +199,7 @@ token whose audience is the bundle id `app.dougbot` (the server's Apple provider
 
 - `app/_layout.tsx`: providers + the session gate (signed out → `app/(auth)`, signed in with an organization →
   `app/(app)`). `app/(auth)`: sign in and sign up (forgot password in place), your server and the QR scanner.
-  `app/connect.tsx`: the `agenteschat://connect` confirmation, in either state. The current server: `src/lib/server.ts`.
+  `app/connect.tsx`: the `dougbot://connect` confirmation, in either state. The current server: `src/lib/server.ts`.
 - `src/providers`: theme, i18n (`@dougbot/i18n` + `src/i18n/keys.*.ts` under `mobile.*`), React Query, API
   (`useApi()` from `@dougbot/client`), session (`useSession`), organization (`useOrg`), realtime
   (`useRealtime` → `{ connection, status }`), push (`usePush().ask()`), fonts.

@@ -288,10 +288,10 @@ describe("only as the agent's own user", () => {
 
 describe("desktop use", () => {
   test("a look: the screen as lines, from a helper with the desktop's display, cookie and a UTF-8 locale only", async () => {
-    process.env.AGENTES_TEST_SECRET = "runner-only";
+    process.env.DOUGBOT_TEST_SECRET = "runner-only";
     const t = setup();
     const look = await t.manager.look(AGENT);
-    delete process.env.AGENTES_TEST_SECRET;
+    delete process.env.DOUGBOT_TEST_SECRET;
     expect(look.snapshot).toContain('- menu "Applications"\n  - menuitem "Terminal Emulator" [ref=');
     expect(look.snapshot).toContain(
       '- window "agentes.chat · Your team and your agents, in the same conversation - Chromium" [agent browser: use browser_do]',
@@ -311,7 +311,7 @@ describe("desktop use", () => {
       LANG: "C.UTF-8",
       LC_ALL: "C.UTF-8",
     });
-    expect(start?.env).not.toHaveProperty("AGENTES_TEST_SECRET");
+    expect(start?.env).not.toHaveProperty("DOUGBOT_TEST_SECRET");
     expect(start?.cwd).toBe(t.home);
     expect(t.requests().map((r) => r.op)).toEqual(["hello", "snapshot"]);
     expect(t.requests("snapshot")[0]).toMatchObject({ scope: "front", textMax: 4000, skip: [BROWSER_PID] });

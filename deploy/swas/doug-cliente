@@ -1102,8 +1102,8 @@ cmd_compose() {
     [[ $linha =~ ^([A-Z][A-Z0-9_]*)= ]] || continue
     chave=${BASH_REMATCH[1]}
     grep -q "^$chave=" "$env" && continue
-    # O hash só existe junto com o link. Um segredo antigo mantém a chave original do .env.
-    [[ $chave == OWNER_CLAIM_SHA256 || $chave == DOUGBOT_SECRET ]] && continue
+    # Um serviço antigo preserva o .env. O serviço novo recebe o mesmo segredo sob o nome atual.
+    [[ $chave == OWNER_CLAIM_SHA256 || ( $chave == DOUGBOT_SECRET && $SERVIDOR == agentes ) ]] && continue
     valor=$linha
     novas+=" $chave"
     linhas+=$valor$'\n'

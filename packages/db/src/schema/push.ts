@@ -50,7 +50,7 @@ export const pushDevices = pgTable(
 /**
  * This installation's own push identity (ADR 0071, ADR 0152): one row, made on first use. Not a tenant's, so
  * no `org_id`. The Web Push (VAPID, RFC 8292) key pair the server made for itself, the private part
- * sealed with the installation's key (`AGENTES_SECRET`); and, when its Android pushes go through the push
+ * sealed with the installation's key (`DOUGBOT_SECRET`); and, when its Android pushes go through the push
  * relay, the credentials the relay gave it (the secret sealed the same way).
  */
 export const instancePush = pgTable(

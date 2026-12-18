@@ -25,8 +25,11 @@ beforeEach(async () => {
 afterEach(() => t.close());
 
 /** What the app's requests carry (no `Origin`, the app header, the Expo plugin's `expo-origin`). */
-const PHONE = { origin: null, headers: { "expo-origin": "agenteschat://", "x-agentes-client": "mobile" } };
-const APP = "agenteschat:///";
+const PHONE = { origin: null, headers: { "expo-origin": "dougbot://", "x-dougbot-client": "mobile" } };
+const APP = "dougbot:///";
+/** A phone build from before docs/adr/doug-0207-dougbot-link-scheme.md: agentes.chat's scheme, still trusted. */
+const LEGACY_PHONE = { origin: null, headers: { "expo-origin": "agenteschat://", "x-agentes-client": "mobile" } };
+const LEGACY_APP = "agenteschat:///";
 
 const pair = () => {
   const verifier = randomBytes(32).toString("base64url");
@@ -88,6 +91,21 @@ test("the phone's sign-in proxy goes on to a configured provider, for our client
   expect(res.status).toBe(302);
   expect(res.headers.get("location")).toBe(google);
   expect((await proxy(browser(t), await phoneStart("github"))).status).toBe(302);
+});
+
+test("a phone build on agentes.chat's older scheme still signs in, and comes back on that scheme", async () => {
+  const body = { provider: "google", callbackURL: LEGACY_APP, additionalData: { challenge: pair().challenge } };
+  const started = await browser(t)("/api/auth/sign-in/social", { json: body, ...LEGACY_PHONE });
+  expect(started.status).toBe(200);
+  const url = ((await started.json()) as { url: string }).url;
+  const system = browser(t);
+  expect((await proxy(system, url)).status).toBe(302);
+  const back = await callback(system, url, "ana@example.com");
+  expect(back.status).toBe(302);
+  expect(back.headers.get("location")?.startsWith(LEGACY_APP)).toBe(true);
+  // Any other scheme is no way back into the app: the proxy won't carry it on.
+  const other = await phoneStart("google", pair().challenge, { callbackURL: "otherapp:///" });
+  expect((await proxy(browser(t), other)).status).toBe(400);
 });
 
 test("anywhere else is refused, and no state cookie is set", async () => {
@@ -235,7 +253,7 @@ test("refused at the callback (no account, sign-up by invitation): the code brin
   const back = await callback(system, url, "stranger@example.com");
   expect(back.status).toBe(302);
   const link = new URL(back.headers.get("location") ?? "");
-  expect(`${link.protocol}//`).toBe("agenteschat://");
+  expect(`${link.protocol}//`).toBe("dougbot://");
   expect(link.searchParams.get("error")).toBe("SIGNUP_CLOSED");
   expect(back.headers.getSetCookie()).toEqual([]);
   const code = brought(back).split(";")[0] ?? "";

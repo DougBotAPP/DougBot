@@ -92,7 +92,7 @@ export interface PortalClientView {
   /** When the last link was revoked: the address answers nothing until a new one is made. */
   revoked: boolean;
   /**
-   * A live link whose token no longer matches the hash kept with it: `AGENTES_SECRET` changed since it was made. The
+   * A live link whose token no longer matches the hash kept with it: `DOUGBOT_SECRET` changed since it was made. The
    * address opens nothing, so the team has to make a new one (`makeClientLink`); never shown as if it worked.
    */
   linkStale: boolean;
@@ -156,7 +156,7 @@ const lastLink = async (db: Database, clientId: string) =>
 
 /**
  * The address a client's current, unrevoked link opens; null while it has none, or while the token made from the row
- * no longer matches the hash kept with it (`AGENTES_SECRET` changed since). An address that would open nothing is
+ * no longer matches the hash kept with it (`DOUGBOT_SECRET` changed since). An address that would open nothing is
  * never shown: the team is told to make a new one instead (`PortalClientView.linkStale`).
  */
 export async function clientLinkUrl(
@@ -292,7 +292,7 @@ export async function upsertPortalClient(
 /**
  * Makes a new link for a client, revoking the one before: the address it derived from answers nothing from then on.
  * Only the token's hash is kept (`tokenHash`), so the address can be shown again from the row's id and no copy of the
- * token sits in the database. A new `AGENTES_SECRET` gives every link a token that no longer matches.
+ * token sits in the database. A new `DOUGBOT_SECRET` gives every link a token that no longer matches.
  */
 export async function makeClientLink(
   deps: { db: Database; publicUrl: string; secret: string },
@@ -380,7 +380,7 @@ export const PORTAL_LINK_TOUCH_MS = 5 * 60_000;
  *
  * The token is checked twice: its hash names the row, and the token the row's own id derives from this server's secret
  * (`portalClientToken(secret, linkId)`) has to be the one presented. The hash alone would keep a link good whatever the
- * secret became, and changing `AGENTES_SECRET` has to invalidate every link made under the old one — the same answer
+ * secret became, and changing `DOUGBOT_SECRET` has to invalidate every link made under the old one — the same answer
  * `clientLinkUrl` gives the team's list, never a page a secret meant to close still opens.
  */
 export async function portalClientOfToken(db: Database, token: string, secret: string) {

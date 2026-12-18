@@ -380,7 +380,7 @@ describe("imports and the export", () => {
     expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="dougbot-\d{4}-\d{2}-\d{2}\.json"/);
     const exported = (await res.json()) as typeof BUNDLE & { agents: { key: string; handle: string }[] };
     expect(exported.format).toBe("dougbot.bundle");
-    expect(exported.source).toMatchObject({ app: "agenteschat", ref: orgId, name: "Acme" });
+    expect(exported.source).toMatchObject({ app: "dougbot", ref: orgId, name: "Acme" });
     expect(exported.agents.map((a) => a.handle)).toEqual(["dev", "scout"]);
     expect(JSON.stringify(exported).includes("sk-ant-api-secret-9876")).toBe(false);
 
@@ -396,7 +396,7 @@ describe("imports and the export", () => {
     ]);
     // The channel it found here was joined, not brought: it isn't counted as what came.
     expect(await (await other(into)).json()).toEqual({
-      sources: [{ app: "agenteschat", ref: orgId, counts: { agent: 2, skill: 1, channel: 1, routine: 1, note: 1 } }],
+      sources: [{ app: "dougbot", ref: orgId, counts: { agent: 2, skill: 1, channel: 1, routine: 1, note: 1 } }],
     });
     const copy = (await (
       await other(`/api/app/organizations/${created.organization.id}/export`)

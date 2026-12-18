@@ -203,11 +203,11 @@ describe("clear on read", () => {
 
   test("only notification ids are asked about, once each, at most 100 per call", () => {
     expect(isNotificationTag(ID)).toBe(true);
-    expect(isNotificationTag("agentes-quiet-1730000000000-abc")).toBe(false);
+    expect(isNotificationTag("dougbot-quiet-1730000000000-abc")).toBe(false);
     expect(isNotificationTag("")).toBe(false);
     expect(isNotificationTag(42)).toBe(false);
     expect(staleBatches([])).toEqual([]);
-    expect(staleBatches([ID, "agentes-quiet-1", ID, OTHER])).toEqual([[ID, OTHER]]);
+    expect(staleBatches([ID, "dougbot-quiet-1", ID, OTHER])).toEqual([[ID, OTHER]]);
 
     const ids = Array.from({ length: 250 }, (_, i) => `0192f1a0-7c3e-7a11-9b2c-${String(i).padStart(12, "0")}`);
     const batches = staleBatches(ids);

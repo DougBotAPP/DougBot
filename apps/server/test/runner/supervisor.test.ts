@@ -1468,7 +1468,7 @@ test("pull: the worker's end reads root's frames as a fetch, and a cut stream as
     () => {},
   );
   const frame = (f: Record<string, unknown>) => fromRoot.write(`${JSON.stringify(f)}\n`);
-  const headers = (pullId: string) => ({ "x-agentes-pull-id": pullId });
+  const headers = (pullId: string) => ({ "x-dougbot-pull-id": pullId });
 
   const whole = link.fetch("ignored", { method: "GET", headers: headers("p1") });
   await waitFor(() => said.length === 1);
@@ -1568,6 +1568,9 @@ test("push: the worker's bytes go out from here with the machine token, only to 
   expect(puts[0]?.init.headers).toEqual({
     authorization: "Bearer agm_machine",
     "content-type": "application/pdf",
+    "x-dougbot-file-name": "report.pdf",
+    "x-dougbot-sha256": sha256,
+    "x-dougbot-upload-id": uploadId,
     "x-agentes-file-name": "report.pdf",
     "x-agentes-sha256": sha256,
     "x-agentes-upload-id": uploadId,
@@ -1618,7 +1621,7 @@ test("a worker gets its agent's desktop from root only while it serves a request
     height: 800,
     startedAt: new Date(1000).toISOString(),
     started: true,
-    xauthority: "/home/ag-a1b2c3d4/.agentes/desktop/Xauthority",
+    xauthority: "/home/ag-a1b2c3d4/.dougbot/desktop/Xauthority",
     home: "/home/ag-a1b2c3d4",
   };
   const t = setup({
@@ -1764,7 +1767,7 @@ test("a worker starting its agent's Chrome ahead on the desktop gets that deskto
     height: 800,
     startedAt: new Date(1000).toISOString(),
     started: true,
-    xauthority: "/home/ag-a1b2c3d4/.agentes/desktop/Xauthority",
+    xauthority: "/home/ag-a1b2c3d4/.dougbot/desktop/Xauthority",
     home: "/home/ag-a1b2c3d4",
   };
   const asked: string[] = [];
@@ -2348,7 +2351,7 @@ test("Browser clicked on an agent's desktop: its worker, started for it, answers
     height: 900,
     startedAt: new Date(1000).toISOString(),
     started: false,
-    xauthority: "/home/ag-a1b2c3d4/.agentes/desktop/Xauthority",
+    xauthority: "/home/ag-a1b2c3d4/.dougbot/desktop/Xauthority",
     home: "/home/ag-a1b2c3d4",
   };
   const t = setup({
@@ -2428,7 +2431,7 @@ test("a click its worker never answers (the agent's own code stopped it) fails i
     height: 900,
     startedAt: new Date(1000).toISOString(),
     started: false,
-    xauthority: "/home/ag-a1b2c3d4/.agentes/desktop/Xauthority",
+    xauthority: "/home/ag-a1b2c3d4/.dougbot/desktop/Xauthority",
     home: "/home/ag-a1b2c3d4",
   };
   const t = setup({ desktop: async () => desktop, showMs: 50 });
@@ -3311,8 +3314,8 @@ test("the launch line: the agent's launcher, then this runner's worker with the 
   expect(cmd.cwd).toBe("/home/ag-a1b2c3d4");
   // Only the launcher's environment: never the root runner's own (its token, its home).
   expect(Object.keys(cmd.env).sort()).toEqual([
-    "AGENTES_SHARED_BIN",
     "ANDROID_ADB_SERVER_PORT",
+    "DOUGBOT_SHARED_BIN",
     "GRADLE_OPTS",
     "HOME",
     "LANG",
@@ -4829,9 +4832,9 @@ test.if(posix)(
     );
     const { args, env } = JSON.parse(config).mcpServers.agentes as {
       args: string[];
-      env: { AGENTES_MCP_TOKEN: string; AGENTES_MCP_SOCKET: string };
+      env: { DOUGBOT_MCP_TOKEN: string; DOUGBOT_MCP_SOCKET: string };
     };
-    expect(env.AGENTES_MCP_SOCKET).toBe(socketPath);
+    expect(env.DOUGBOT_MCP_SOCKET).toBe(socketPath);
     const input = new PassThrough();
     const output = new PassThrough();
     const seen: { id?: number; result?: { content: { text: string }[] } }[] = [];
@@ -4844,7 +4847,7 @@ test.if(posix)(
     const relay = runMcpRelay({
       socketPath,
       taskId: args.at(-1) as string,
-      token: env.AGENTES_MCP_TOKEN,
+      token: env.DOUGBOT_MCP_TOKEN,
       input,
       output,
     });

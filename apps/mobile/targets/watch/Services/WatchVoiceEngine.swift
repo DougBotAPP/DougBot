@@ -199,6 +199,8 @@ final class WatchVoiceEngine: @unchecked Sendable {
     request.timeoutInterval = 20
     request.httpShouldHandleCookies = false
     if let cookie, !cookie.isEmpty { request.setValue(cookie, forHTTPHeaderField: "Cookie") }
+    // Both names (docs/adr/doug-0209-dougbot-wire-names.md): a server not yet updated reads only the second.
+    request.setValue("mobile", forHTTPHeaderField: "X-DougBot-Client")
     request.setValue("mobile", forHTTPHeaderField: "X-Agentes-Client")
     let socket = URLSession.shared.webSocketTask(with: request)
 

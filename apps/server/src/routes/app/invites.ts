@@ -186,7 +186,7 @@ export function inviteRoutes(deps: AppDeps) {
   const linkUrl = (token: string) => `${config.PUBLIC_URL.replace(/\/$/, "")}/invite/${token}`;
   /** A link's token when it can be shown again (ADR 0068 §9), else null. */
   const linkToken = (link: { id: string; tokenHash: string }) => {
-    const token = inviteLinkToken(config.AGENTES_SECRET, link.id);
+    const token = inviteLinkToken(config.DOUGBOT_SECRET, link.id);
     return sha256(token) === link.tokenHash ? token : null;
   };
   const linkOut = (link: {
@@ -218,7 +218,7 @@ export function inviteRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const links = await listInviteLinks(db, config.AGENTES_SECRET, c.get("user").id, orgId);
+      const links = await listInviteLinks(db, config.DOUGBOT_SECRET, c.get("user").id, orgId);
       return c.json(
         {
           links: links.map(({ token, neverExpires, ...l }) => ({
@@ -260,8 +260,8 @@ export function inviteRoutes(deps: AppDeps) {
       const userId = c.get("user").id;
       const { link, token, made } =
         Object.keys(choices).length > 0
-          ? await createInviteLink(db, config.AGENTES_SECRET, userId, orgId, choices)
-          : await inviteLink(db, config.AGENTES_SECRET, userId, orgId);
+          ? await createInviteLink(db, config.DOUGBOT_SECRET, userId, orgId, choices)
+          : await inviteLink(db, config.DOUGBOT_SECRET, userId, orgId);
       return c.json({ ...linkOut(link), url: linkUrl(token) }, made ? 201 : 200);
     },
   );
@@ -495,7 +495,7 @@ export function inviteRoutes(deps: AppDeps) {
       const result = await approveJoinRequest(
         {
           ...events,
-          secret: config.AGENTES_SECRET,
+          secret: config.DOUGBOT_SECRET,
           queued: (email) => {
             queued = email;
           },

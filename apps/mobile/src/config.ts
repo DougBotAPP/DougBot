@@ -18,10 +18,11 @@ export const API_URL = trimBase(extra.apiUrl ?? process.env.EXPO_PUBLIC_API_URL 
 export const APP_VARIANT = extra.variant ?? "production";
 
 /**
- * The deep-link scheme the server trusts for the app (app.config.ts `scheme`: DougBot answers `dougbot://` and this
- * one, kept so sign-in, OAuth returns and the server's QR codes keep working against an unchanged server).
+ * The app's own deep-link scheme, the first of app.config.ts `scheme`: what its sign-in says it comes back on
+ * (`expo-origin`), trusted by every server since 2026-11-26. The app still answers agentes.chat's `agenteschat://`
+ * for older servers and printed QR codes (docs/adr/doug-0207-dougbot-link-scheme.md).
  */
-export const SCHEME = "agenteschat";
+export const SCHEME = "dougbot";
 
 /** Prefix for everything the app keeps in SecureStore (keys allow only letters, digits, ".", "-" and "_"). */
 export const STORAGE_PREFIX = "agenteschat";

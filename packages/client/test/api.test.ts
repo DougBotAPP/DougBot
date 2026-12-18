@@ -111,7 +111,7 @@ describe("transport options (the phone app)", () => {
     const api = createHttpApi({
       baseUrl: "https://app.agentes.chat/",
       fetch,
-      headers: async () => ({ cookie: `session=${++n}`, "x-agentes-client": "mobile" }),
+      headers: async () => ({ cookie: `session=${++n}`, "x-dougbot-client": "mobile" }),
     });
     await api.account.me();
     await api.artifacts.upload("o1", new File(["x"], "a.txt", { type: "text/plain" }), { title: "a" });
@@ -125,7 +125,7 @@ describe("transport options (the phone app)", () => {
       expect(c.init.credentials).toBe("omit");
       const headers = c.init.headers as Record<string, string>;
       expect(headers.cookie).toBe(`session=${i + 1}`);
-      expect(headers["x-agentes-client"]).toBe("mobile");
+      expect(headers["x-dougbot-client"]).toBe("mobile");
     }
     expect(((calls[0] as Call).init.headers as Record<string, string>).accept).toBe("application/json");
     expect(api.artifacts.fileUrl("o1", "a1")).toBe(

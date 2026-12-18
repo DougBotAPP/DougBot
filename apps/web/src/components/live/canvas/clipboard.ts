@@ -24,9 +24,12 @@ import { arrowLine } from "./edit-math";
  */
 
 /** The clipboard type our shapes travel under (besides HTML and plain text, for other apps and browsers). */
-export const CLIP_TYPE = "application/x-agentes-canvas";
-/** Where the same data hides in the HTML copy (browsers that drop custom types keep the HTML). */
-const HTML_ATTR = "data-agentes-canvas";
+export const CLIP_TYPE = "application/x-dougbot-canvas";
+/** The same type under its name before doug-0209: shapes copied in a page from before still paste. */
+export const LEGACY_CLIP_TYPE = "application/x-agentes-canvas";
+/** Where the same data hides in the HTML copy (browsers that drop custom types keep the HTML); also its older name. */
+const HTML_ATTR = "data-dougbot-canvas";
+const HTML_ATTRS = "data-(?:dougbot|agentes)-canvas";
 
 export interface ClipShape extends ShapeView {
   /** An arrow's ends where they were, for an end whose shape wasn't copied. */
@@ -117,7 +120,7 @@ export function readClip(data: { json?: string | null; html?: string | null }): 
     const clip = parse(data.json);
     if (clip) return clip;
   }
-  const match = data.html ? new RegExp(`${HTML_ATTR}="([A-Za-z0-9+/=]+)"`).exec(data.html) : null;
+  const match = data.html ? new RegExp(`${HTML_ATTRS}="([A-Za-z0-9+/=]+)"`).exec(data.html) : null;
   if (match?.[1]) {
     try {
       return parse(fromBase64Text(match[1]));

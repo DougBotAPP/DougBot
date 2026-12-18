@@ -1,8 +1,10 @@
 /**
  * HTTP calls made for the desktop widget surfaces. App routes use the main window's session cookies and the phone's
- * header (`X-Agentes-Client: mobile`, no Origin), the same rule Preferences and the welcome window use. Runtime routes
+ * header (`X-DougBot-Client: mobile`, no Origin), the same rule Preferences and the welcome window use. Runtime routes
  * use only the per-widget installation token, never cookies. No token or response content is logged.
  */
+
+import { APP_CLIENT_HEADERS } from "../app-client";
 import { cookiesHeaderFor } from "../cookies";
 
 export interface RemoteAnswer {
@@ -74,7 +76,7 @@ export async function appRequest(
 ): Promise<RemoteAnswer> {
   const url = new URL(path, origin);
   const cookie = await cookiesHeaderFor(url);
-  const headers: Record<string, string> = { Accept: "application/json", "X-Agentes-Client": "mobile" };
+  const headers: Record<string, string> = { Accept: "application/json", ...APP_CLIENT_HEADERS };
   if (cookie) headers.Cookie = cookie;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   return request(
