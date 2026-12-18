@@ -1,6 +1,6 @@
 # 0050. A stable prompt prefix per conversation: frozen sections, updates as messages, an anchored history
 
-- Status: Proposed
+- Status: Accepted in part (see "What is in place"); frozen sections and `prompt_snapshots` were not built
 - Date: 2026-10-21
 - Revises: prompt assembly in `buildRunContext` (`packages/engine/src/context.ts`) and the extras added in `executor.ts`
 - Related: ADR 0043 (tools and context on demand), ADR 0051 (compaction)
@@ -48,3 +48,10 @@ Order: frozen sections (cache breakpoint after `where`) → history from the anc
 - Cheaper and faster replies in long conversations, with every provider that caches prefixes.
 - An agent may see memory "as of" its last compaction plus updates, never silently stale: every change is either in the frozen section or in an update.
 - New migration for `prompt_snapshots`. The snapshot is cache, not truth: deleting it only costs one cold run.
+
+## What is in place (2026-12-18)
+
+- **Measure**: every API model call hashes its prefix in the order the provider reads it (`packages/engine/src/prompt-prefix.ts`: model, tools, cached system, rest of the system, first message). The `model_call` step keeps the hashes and, against the agent's call before it in the same conversation, what changed and where the prefix broke (`prefix.broke`).
+- **Anchored history** without the summary: a cut history starts at a message picked by its id, so the start moves every few messages, not on each one (`historyStart` in `context.ts`).
+- **What changes per turn is read after the request** (`turnNotes`), not in the system.
+- **Not built**: `prompt_snapshots`, epochs and the `# Update` message. The measurement above says whether they are worth their table.

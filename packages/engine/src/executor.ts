@@ -447,6 +447,7 @@ import { hiddenInPageRef } from "./page-ref";
 import { assertPersonUnderLimit } from "./person-usage";
 import { createProfiler, type StageTiming } from "./profile";
 import { createProgressLine, progressWords } from "./progress-line";
+import { isPrefixHashes, type PrefixHashes, prefixCheck } from "./prompt-prefix";
 import { ASK_USER_TOOL, QUESTION_MAX_CHARS, questionResult } from "./questions";
 import {
   acceptedProposal,
@@ -606,6 +607,7 @@ import { isT3CoderAgent } from "./t3-code/eligible";
 import { isT3Tool } from "./t3-code/tools";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
+import { previousThreadRun } from "./thread-previous-run";
 import {
   carriesCredential,
   cliErrorWords,
@@ -941,6 +943,11 @@ export interface Transcript {
   standingKey?: string;
   /** "Automático": the model tier and effort chosen for this run; a resume thinks with the same. */
   autoModel?: AutoModelRecord;
+  /**
+   * The prompt-cache prefix its last model call sent (`prompt-prefix.ts`): the next call, or the agent's next run where
+   * it answers, says on its `model_call` step what changed since.
+   */
+  prefix?: PrefixHashes;
   /** Assistant text before this index was already posted to the chat (or was history, or a reply held unposted). */
   postedUpTo: number;
   /** Chat messages this run posted so far. */
@@ -7299,6 +7306,16 @@ async function executeRunInner(
       const note: ContextBlock = { turn: true, text: quickAckNote(ackLine) };
       transcript.system.push(note);
     }
+    // What the agent's run before this one here last sent its model (ADR 0050, "Measure"): the first model call says
+    // what changed since. Asked once, while the first turn thinks.
+    let threadPrefix: Promise<PrefixHashes | null> | null = null;
+    const previousPrefix = () => {
+      threadPrefix ??= previousThreadRun(db, run)
+        .then((p) => (isPrefixHashes(p?.prefix) ? p.prefix : null))
+        .catch(() => null);
+      return threadPrefix;
+    };
+    if (plan.kind === "model" && !transcript.prefix) void previousPrefix();
     for (;;) {
       // A restart announced ahead (ADR doug-0005): between two turns is where the run stops, checkpointed, for the
       // next instance; `isCanceled` throws the handback.
@@ -9014,6 +9031,11 @@ async function executeRunInner(
           ...(transcript.harnessTried ?? []),
           ...own.map((c) => callLine(c.name, c.input, c.result)),
         ].slice(-20);
+      // Where its prompt-cache prefix broke since the call before (ADR 0050, "Measure"): kept on the step.
+      const prefix = result.prefix
+        ? prefixCheck(result.prefix, transcript.prefix ?? (await previousPrefix()))
+        : undefined;
+      if (result.prefix) transcript.prefix = result.prefix;
       // Independent writes in parallel (different rows).
       const [counted] = await Promise.all([
         db
@@ -9032,6 +9054,7 @@ async function executeRunInner(
           thinking: result.thinking,
           turn,
           ...(narration ? { narration: cutText(narration, 4000) } : {}),
+          ...(prefix ? { prefix } : {}),
         }),
       ]);
       if (counted[0]) run = counted[0];
@@ -10523,6 +10546,8 @@ interface BrainStep {
   imagesLeftOut?: true;
   /** How the computer started the turn (`done.timings`). */
   timings?: BrainTurnTimings;
+  /** The model brain's prompt-cache prefix, segment by segment (`prompt-prefix.ts`). */
+  prefix?: PrefixHashes;
 }
 
 /**
@@ -10698,6 +10723,7 @@ async function thinkOnce(
       usage: r.usage,
       thinking: r.thinking,
       ...(r.imagesLeftOut ? { imagesLeftOut: r.imagesLeftOut } : {}),
+      ...(brain.prefix ? { prefix: brain.prefix } : {}),
       executedCount,
     };
   }
