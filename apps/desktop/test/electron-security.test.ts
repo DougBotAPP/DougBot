@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { PREFS_TABS } from "@dougbot/ui/desktop-events";
 import { about, picture } from "../electron/main/app-icon";
 import { registerCommands } from "../electron/main/commands";
 import { cookieFor, isLoopbackHost } from "../electron/main/cookies";
@@ -510,6 +511,8 @@ describe("what the site may ask of this computer: every request rebuilt from the
     expect(() => checked({ kind: "reconnect" })).toThrow("bad organization id");
     expect(checked({ kind: "prefs", tab: "folders" })).toEqual({ kind: "prefs", tab: "folders" });
     expect(checked({ kind: "prefs", tab: "servers", reach: true })).toEqual({ kind: "prefs", tab: "servers" });
+    // Every tab the site has a button for: one the app refuses is a button that does nothing.
+    for (const tab of PREFS_TABS) expect(checked({ kind: "prefs", tab })).toEqual({ kind: "prefs", tab });
     expect(() => checked({ kind: "prefs", tab: "advanced" })).toThrow("unknown tab");
     expect(checked({ kind: "openServer", server: "https://agentes.example.com.br", path: "/x" })).toEqual({
       kind: "openServer",

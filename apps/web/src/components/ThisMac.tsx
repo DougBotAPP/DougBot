@@ -3,6 +3,7 @@ import { Button, SettingNote } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAskApp } from "@/hooks/useAskApp";
 import { desktopRevealsFiles, inDesktopApp, type PrefsTab, thisMac } from "@/lib/desktop";
 import { useToast } from "@/lib/toast";
 
@@ -93,6 +94,7 @@ export function ThisMacButton({
 }) {
   const { t } = useTranslation();
   const toast = useToast();
+  const askApp = useAskApp();
   const qc = useQueryClient();
   const confirm = useConfirmDevice();
   const [connecting, setConnecting] = useState(false);
@@ -113,7 +115,7 @@ export function ThisMacButton({
   if (connected) {
     if (!folders) return null;
     return (
-      <Button size="sm" icon="drive" onClick={() => void thisMac.openPrefs("folders").catch(() => {})}>
+      <Button size="sm" icon="drive" onClick={() => askApp(() => thisMac.openPrefs("folders"))}>
         {t("machines.thisMac.folders")}
       </Button>
     );
@@ -146,11 +148,12 @@ export function ThisMacButton({
 
 /** "Abrir no app": Preferences on `tab`, for what is decided on this Mac itself (folders, tools, updates, servers). */
 export function OpenPrefsButton({ tab, children }: { tab: PrefsTab; children: string }) {
+  const askApp = useAskApp();
   return (
     <Button
       size="sm"
       icon={tab === "updates" ? "download" : "settings"}
-      onClick={() => void thisMac.openPrefs(tab).catch(() => {})}
+      onClick={() => askApp(() => thisMac.openPrefs(tab))}
     >
       {children}
     </Button>
@@ -216,8 +219,9 @@ export function ReconnectThisMacButton({ orgId, primary = false }: { orgId: stri
 /** "Ver no app": the menu bar's popover, where this Mac answers access requests. */
 export function ShowRequestsButton() {
   const { t } = useTranslation();
+  const askApp = useAskApp();
   return (
-    <Button size="sm" icon="computer" onClick={() => void thisMac.showRequests().catch(() => {})}>
+    <Button size="sm" icon="computer" onClick={() => askApp(() => thisMac.showRequests())}>
       {t("machines.thisMac.seeRequest")}
     </Button>
   );
