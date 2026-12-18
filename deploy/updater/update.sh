@@ -193,9 +193,19 @@ swap_self() {
 }
 
 # Each new version leaves the one before as an untagged image of ~1.3 GB that nothing removes: only after a
-# swap that worked, and only DougBot's own images, by the label the Dockerfile sets. An image a container still runs,
-# the one a rollback would go back to included, is never removed by `prune`.
+# swap that worked, and only DougBot's own images, by the label the Dockerfile sets. The version before keeps a tag of
+# this machine first, `dougbot-previous:latest` (as deploy/update/doug-update.sh names it), so going back to it by hand
+# needs no download: only the ones before that go. `prune` without `-a` takes untagged images alone, and never one a
+# container uses, stopped or not. A tag that fails prunes nothing.
+PREVIOUS=dougbot-previous:latest
 prune_old() {
+  running=$1
+  if ! docker tag "$running" "$PREVIOUS" >/dev/null 2>&1; then
+    say "couldn't keep $(short "$running") as $PREVIOUS, so no old image is removed"
+    return
+  fi
+  printf '%s\n' "$running" >"$STATE/previous"
+  say "the version before stays here as $PREVIOUS: DOUGBOT_IMAGE=$PREVIOUS in .env and docker compose up -d go back to it"
   docker image prune --force --filter "label=org.opencontainers.image.source=https://github.com/DougBotAPP/dougbot" >/dev/null 2>&1 ||
     say "couldn't remove the old DougBot images: docker image prune frees the space"
 }
@@ -219,7 +229,7 @@ update() {
   if docker compose up --detach --remove-orphans --wait --wait-timeout 150 $(services); then
     rm -f "$STATE/skip"
     say "updated to $(short "$new")"
-    prune_old
+    prune_old "$running"
     update_whatsapp
     update_meetings
     if ! cmp -s "$STATE/compose.previous" "$main_file"; then swap_self; fi

@@ -48,6 +48,7 @@ case "$*" in
 "compose pull --quiet whatsapp") exit "$(val whatsapp_pull_fails || echo 0)" ;;
 "compose up --detach whatsapp") exit "$(val whatsapp_fails || echo 0)" ;;
 "compose up --detach --remove-orphans --wait"*) [[ -n \${DOUGBOT_IMAGE:-} ]] && exit 0; exit "$(val up_fails || echo 0)" ;;
+"tag "*) exit "$(val tag_fails || echo 0)" ;;
 esac
 exit 0
 `,
@@ -191,6 +192,28 @@ describe("deploy/updater/update.sh", () => {
     );
     expect(up).toBeGreaterThanOrEqual(0);
     expect(prune).toBeGreaterThan(up);
+  });
+
+  test("the image before keeps a tag of this machine, so pruning leaves what a rollback needs", () => {
+    const { calls, out } = run();
+    const tag = calls.indexOf(`docker tag ${OLD} dougbot-previous:latest`);
+    const prune = calls.indexOf("docker image prune --force --filter label=");
+    expect(tag).toBeGreaterThanOrEqual(0);
+    expect(prune).toBeGreaterThan(tag);
+    // Only the dangling images of DougBot's own label: never `-a`, never another project's images.
+    const line = calls.split("\n").find((l) => l.includes("image prune")) ?? "";
+    expect(line).toBe(
+      "docker image prune --force --filter label=org.opencontainers.image.source=https://github.com/DougBotAPP/dougbot",
+    );
+    expect(readFileSync(join(state, "updater", "previous"), "utf8").trim()).toBe(OLD);
+    expect(out).toContain("DOUGBOT_IMAGE=dougbot-previous:latest");
+  });
+
+  test("an image before it couldn't tag: nothing pruned", () => {
+    writeFileSync(join(state, "tag_fails"), "1");
+    const { calls, out } = run();
+    expect(out).toContain("updated to 222222222222");
+    expect(calls).not.toContain("image prune");
   });
 
   test("no prune when the migration fails or the new version goes back", () => {
