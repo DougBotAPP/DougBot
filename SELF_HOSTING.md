@@ -1061,6 +1061,17 @@ ones a self-hosted instance usually touches:
 | `CONNECTOR_GOOGLE_BUNDLES` | `calendar,drive,gmail` | Comma-separated bundles users may request (`calendar`, `drive`, `drive_file`, `gmail`). Use `drive_file` instead of `drive` to limit access to created/opened files. |
 | `CONNECTOR_GOOGLE_PUBSUB_TOPIC`, `CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE` | | Optional Google Cloud Pub/Sub topic (`projects/…/topics/…`) for real-time Gmail push notifications to `{PUBLIC_URL}/api/webhooks/google/gmail`, plus the expected OIDC JWT audience URL. |
 
+**A small ARM server (2 CPUs, 12 GB).** `deploy/profiles/arm64-2c-12g.env` and `arm64-2c-12g.override.yml` size
+an install for an arm64 server with 2 CPUs and 12 GB of memory (an Oracle Cloud Ampere A1 with 2 OCPUs, for example).
+Add the `.env` file's lines to `.env`, copy the override beside `docker-compose.yml` as `docker-compose.override.yml`
+(Compose reads it by itself and the updater keeps it), add `backup` to `COMPOSE_PROFILES` with the bucket's `S3_*`
+keys, then `docker compose up -d`. The services' memory limits then add up to about 9.7 GB, leaving the rest to the
+system, with Postgres at 1.5 GB (`shared_buffers` 384MB) and the app at 5 GB with fewer jobs at once (24, up to 48)
+and 12 database connections. Each service has a share of the 2 CPUs, together 2 at most: a cap, so the app never takes
+more than 0.8 of a CPU even when the rest is idle (remove its `cpus` line in the override to let it). Every image the
+compose file runs here is published for arm64 except the `embeddings` profile's, which is for amd64 only: leave
+`embeddings` and `speech` (4 GB and 4 CPUs) out. `deploy/profile-arm64.test.ts` checks the sums.
+
 **Model keys.** Each organization adds its own keys (Claude, OpenAI, Gemini, DeepSeek, Kimi, Z.ai,
 MiniMax, Command Code or OpenRouter) in **Settings → AI and usage**, and each agent uses one of them. Usage and cost are recorded per agent.
 
