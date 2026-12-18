@@ -1264,6 +1264,7 @@ export const ptBRBoot = {
       approvalsHint: "o que já foi decidido",
       notificationsHint: "tudo o que aconteceu",
       memoryHint: "o que os agentes aprenderam",
+      widgetsHint: "widgets da sua tela de início",
       doing_one: "{{count}} fazendo agora",
       doing_other: "{{count}} fazendo agora",
       auto_one: "{{count}} automática",

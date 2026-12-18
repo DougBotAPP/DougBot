@@ -3041,6 +3041,9 @@
   "places.tiles.memoryHint": {
     "value": "what the agents learned"
   },
+  "places.tiles.widgetsHint": {
+    "value": "your home screen widgets"
+  },
   "places.tiles.doing": {
     "value": {
       "one": "{{count}} working now",

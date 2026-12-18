@@ -2099,6 +2099,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         signupOpen: true,
         firstRun: false,
         localApps: false,
+        homeWidgets: false,
         ...state.authConfig,
       }),
       reserveTunnelAlias: async (label) => {

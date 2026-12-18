@@ -124,6 +124,7 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     });
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/review`, true)).toBe("review");
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/tools`, true)).toBe("tools");
+    expect(mobilePlaceOfPath(`/org/${ORG_ID}/widgets`, true)).toBe("tools");
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/settings/vault`, true)).toBe("tools");
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/settings/devices`, true)).toBe("tools");
   });
@@ -282,6 +283,49 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     ]);
     const all = toolsPageTiles([], { media: true, whatsapp: true, member: true });
     expect(all.first).toEqual([...PRIMARY_TOOLS]);
+    expect(all.more).not.toContain("widgets");
+
+    const withWidgets = toolsPageTiles([], { media: true, whatsapp: true, member: true, homeWidgets: true });
+    expect(withWidgets.first).toEqual([...PRIMARY_TOOLS]);
+    expect(withWidgets.more).toContain("widgets");
+
+    const hiddenWidgets = toolsPageTiles(["widgets"], { media: true, whatsapp: true, member: true, homeWidgets: true });
+    expect(hiddenWidgets.more).not.toContain("widgets");
+  });
+
+  test("Ferramentas shows Widgets only when HOME_WIDGETS is enabled and not hidden, and keeps the Ferramentas tab active on /widgets", async () => {
+    onPhone();
+    const offState = withChatPrefs(seedState({ authConfig: { homeWidgets: false } }), {});
+    await renderApp(`/org/${ORG_ID}/tools`, { api: createFakeApi(offState) });
+    await settle(10);
+    expect(document.querySelector('[data-tool="widgets"]')).toBeNull();
+    cleanup();
+
+    const hiddenState = withChatPrefs(seedState({ authConfig: { homeWidgets: true } }), {});
+    if (hiddenState.me?.organizations[0]) hiddenState.me.organizations[0].hiddenTools = ["widgets"];
+    await renderApp(`/org/${ORG_ID}/tools`, { api: createFakeApi(hiddenState) });
+    await settle(10);
+    expect(document.querySelector('[data-tool="widgets"]')).toBeNull();
+    cleanup();
+
+    const onState = withChatPrefs(seedState({ authConfig: { homeWidgets: true } }), {});
+    const { router } = await renderApp(`/org/${ORG_ID}/tools`, { api: createFakeApi(onState) });
+    await settle(10);
+
+    const tile = document.querySelector<HTMLAnchorElement>('[data-tool="widgets"]');
+    expect(tile).not.toBeNull();
+    expect(tile?.getAttribute("href")).toBe(`/org/${ORG_ID}/widgets`);
+    expect(tile?.textContent).toContain("Widgets");
+
+    await click(tile as HTMLElement);
+    await settle(10);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/widgets`);
+    const bar = document.querySelector(".vd-tabbar.ac-tabbar") as HTMLElement;
+    expect(
+      within(bar)
+        .getByRole("link", { name: /^Ferramentas/ })
+        .getAttribute("aria-current"),
+    ).toBe("page");
   });
 
   test("top-right avatar opens AccountSheet and personal workspaces share the same tab bar", async () => {

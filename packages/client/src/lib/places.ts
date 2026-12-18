@@ -46,6 +46,7 @@ const HELD: Readonly<Record<string, Place>> = {
   memory: "tools",
   marketplace: "tools",
   apps: "tools",
+  widgets: "tools",
 };
 
 /** The place a page of the workspace belongs to (`/org/{orgId}/…`), or null (the settings, a page of its own). */
@@ -80,6 +81,7 @@ export const TOOL_TILES = [
   "memory",
   "marketplace",
   "localApps",
+  "widgets",
 ] as const;
 export type ToolTile = (typeof TOOL_TILES)[number];
 
@@ -89,13 +91,14 @@ export type ToolTile = (typeof TOOL_TILES)[number];
  */
 export function toolTilesHere(
   hidden: readonly string[],
-  have: { media: boolean; whatsapp: boolean; localApps?: boolean },
+  have: { media: boolean; whatsapp: boolean; localApps?: boolean; homeWidgets?: boolean },
 ): ToolTile[] {
   return TOOL_TILES.filter(
     (id) =>
       !hidden.includes(id) &&
       (id !== "media" || have.media) &&
       (id !== "whatsapp" || have.whatsapp) &&
-      (id !== "localApps" || have.localApps === true),
+      (id !== "localApps" || have.localApps === true) &&
+      (id !== "widgets" || have.homeWidgets === true),
   );
 }
