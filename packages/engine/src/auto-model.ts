@@ -17,6 +17,7 @@ import { defaultCredentials, usableCredentialRow } from "./credentials";
 import { cutText } from "./format";
 import type { Judge } from "./judge";
 import { missionOfThread } from "./missions";
+import { cacheLifeMs } from "./prompt-cache-ttl";
 import { isRightHand, thinkingAgent } from "./right-hand";
 import { newestOrgKey, orgModelProvider } from "./router";
 
@@ -52,11 +53,38 @@ export interface AutoChoice {
    * question answered from chat/memory without waiting on the auto-model judge.
    */
   source: "judge" | "timeout" | "error" | "none" | "kept" | "small_talk" | "answer";
+  /** The judge's probability for `tier` (0–1), when it gave one. */
+  p?: number;
+  /** The tier the run asked for, when the thread's tier was kept instead (`stickyChoice`). */
+  held?: ModelTier;
 }
 
 /** Kept on the transcript: the choice and the API model it mapped to (stable if the keys change mid-run). */
 export interface AutoModelRecord extends AutoChoice {
   apiModel?: string;
+}
+
+/**
+ * A previous run's `Transcript.autoModel`, read back as the thread's pick (`stickyChoice`); null: none, unreadable, or
+ * a pick that was never the thread's own. The fast lane (`ANSWER_FAST_CHOICE`) read a compact prompt, and small talk
+ * ran on the small tier because it was small talk: holding the work that follows to either would keep a model whose
+ * cache holds nothing of the thread. Small talk held to the thread's tier did renew that cache, but its low effort
+ * says nothing about the work.
+ */
+export function threadAutoPick(record: unknown, at: Date | number): ThreadAutoPick | null {
+  if (!record || typeof record !== "object") return null;
+  const r = record as Record<string, unknown>;
+  const tier = r.tier as ModelTier;
+  if (!MODEL_TIERS.includes(tier)) return null;
+  const smallTalk = r.source === "small_talk";
+  if (r.source === "answer" || (smallTalk && !r.held)) return null;
+  const effort = !smallTalk && AUTO_EFFORTS.includes(r.effort as AutoEffort) ? (r.effort as AutoEffort) : undefined;
+  return {
+    tier,
+    ...(effort ? { effort } : {}),
+    ...(typeof r.apiModel === "string" ? { apiModel: r.apiModel } : {}),
+    at: typeof at === "number" ? at : at.getTime(),
+  };
 }
 
 /** Small talk ("oi", "valeu", `isSmallTalk`): the smallest tier, low effort, with no judge to wait for. */
@@ -107,6 +135,54 @@ export const PINNED_PLAN_CHOICE: AutoChoice = {
   reason: "Plan brain keeps a fixed flagship model and high effort per agent to preserve prompt cache.",
   source: "kept",
 };
+
+/**
+ * What the agent's previous run where it answers (the same thread, or the channel's main timeline) thought with under
+ * "Automático" (`Transcript.autoModel`), and when it last worked: its model's prompt cache may still hold the
+ * conversation.
+ */
+export interface ThreadAutoPick {
+  tier: ModelTier;
+  effort?: AutoEffort;
+  /** The API model it mapped to: its provider says how long the cache lives (`cacheLifeMs`). */
+  apiModel?: string;
+  /** When it last worked (ms since the epoch). */
+  at: number;
+}
+
+/** One tier up is clear enough to leave a warm cache only when the judge is at least this sure of it. */
+export const CLEAR_TIER_P = 0.75;
+
+/**
+ * The run's choice, held to the thread's previous tier while that model's prompt cache still holds the conversation
+ * (docs/adr/0050-stable-prompt-prefix.md): another model reads nothing from it, so every run that picks again for a slightly different message pays
+ * the whole prompt anew. Changes only when the difference is clear: two tiers apart, or one tier up the judge is sure of
+ * (`CLEAR_TIER_P`). A run that couldn't ask (timeout, error, no judge) keeps the thread's tier and effort. After the
+ * cache's life (`cacheLifeMs`) the run's own choice stands. Never asked about the fast lane's pick (`ANSWER_FAST_CHOICE`): its prompt is its own, so
+ * there is no cache to keep, and it waits for nothing.
+ */
+export function stickyChoice(
+  choice: AutoChoice,
+  previous: ThreadAutoPick | null | undefined,
+  options: { cacheTtl?: "1h"; now?: number } = {},
+): AutoChoice {
+  if (choice.source === "answer") return choice;
+  if (!previous || !MODEL_TIERS.includes(previous.tier) || choice.tier === previous.tier) return choice;
+  const since = (options.now ?? Date.now()) - previous.at;
+  if (since < 0 || since >= cacheLifeMs(previous.apiModel, options.cacheTtl)) return choice;
+  const asked = choice.source === "judge" || choice.source === "small_talk";
+  const gap = MODEL_TIERS.indexOf(choice.tier) - MODEL_TIERS.indexOf(previous.tier);
+  if (asked && Math.abs(gap) >= 2) return choice;
+  if (asked && gap === 1 && (choice.p ?? 0) >= CLEAR_TIER_P) return choice;
+  const effort = asked ? choice.effort : (previous.effort ?? choice.effort);
+  return {
+    ...choice,
+    tier: previous.tier,
+    effort,
+    held: choice.tier,
+    reason: `${choice.reason} Kept the thread's ${previous.tier} tier: its prompt cache is still warm.`,
+  };
+}
 
 /** What a run that couldn't ask thinks with: the everyday model, ordinary effort. */
 export function fallbackChoice(source: Exclude<AutoChoice["source"], "judge" | "small_talk" | "answer">): AutoChoice {
@@ -173,10 +249,19 @@ export async function chooseAutoModel(
      * tools, and the right hand coordinating the team, never thinks on the smallest model. A judge's lower pick is raised.
      */
     floor?: ModelTier;
+    /** The thread's previous pick: kept while its cache is warm, unless the difference is clear (`stickyChoice`). */
+    previous?: ThreadAutoPick | null;
+    /** How long Claude's API keeps the prompt of this run's conversation (`promptCacheTtl`). */
+    cacheTtl?: "1h";
+    /** Now, in ms (tests). */
+    now?: number;
     timeoutMs?: number;
   },
 ): Promise<AutoChoice> {
-  const choice = await judgeAutoModel(judge, input);
+  const choice = stickyChoice(await judgeAutoModel(judge, input), input.previous, {
+    cacheTtl: input.cacheTtl,
+    now: input.now,
+  });
   return input.floor ? atLeast(choice, input.floor) : choice;
 }
 
@@ -239,7 +324,14 @@ async function judgeAutoModel(judge: Judge, input: Parameters<typeof chooseAutoM
     const tierP = percent(answers.tier?.probabilities?.[tier]);
     const effortP = percent(answers.effort?.probabilities?.[effort]);
     const reason = `${TIER_REASON[tier]}${tierP}; ${effort} effort${effortP}.`;
-    return { tier, effort, reason: reason.charAt(0).toUpperCase() + reason.slice(1), source: "judge" };
+    const p = answers.tier?.probabilities?.[tier];
+    return {
+      tier,
+      effort,
+      reason: reason.charAt(0).toUpperCase() + reason.slice(1),
+      source: "judge",
+      ...(typeof p === "number" ? { p } : {}),
+    };
   } catch {
     return fallbackChoice("error");
   } finally {

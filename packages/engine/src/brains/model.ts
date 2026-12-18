@@ -31,6 +31,8 @@ export interface ModelBrainOptions {
   conversation(): ModelConversation;
   /** The agent's conversation, the same on each of its calls (`StreamOptions.session`). */
   session?: string;
+  /** How long Claude's API keeps the prompt up to the conversation (`promptCacheTtl`); absent: 5 minutes. */
+  cacheTtl?: "1h";
 }
 
 /**
@@ -90,8 +92,8 @@ export class ModelBrain implements Brain {
       tools: specs.length > 0 ? specs : undefined,
       // The agent's effort, or "Automático"'s; the API takes low, medium and high.
       ...(turn.effort ? { effort: apiEffort(turn.effort) } : {}),
-      // The prompt up to the conversation stays cached for an hour: a message after a pause reads it.
-      cacheTtl: "1h" as const,
+      // An hour in a conversation, so a message after a pause reads it (`promptCacheTtl`).
+      ...(this.options.cacheTtl ? { cacheTtl: this.options.cacheTtl } : {}),
       ...(this.options.session ? { session: this.options.session } : {}),
     };
   }

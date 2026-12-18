@@ -97,6 +97,7 @@ import {
   orgAutoModels,
   PINNED_PLAN_CHOICE,
   SMALL_TALK_CHOICE,
+  stickyChoice,
   withAuto,
 } from "./auto-model";
 import { AUTOMATIC_PICK } from "./automatic-pick";
@@ -447,6 +448,7 @@ import { hiddenInPageRef } from "./page-ref";
 import { assertPersonUnderLimit } from "./person-usage";
 import { createProfiler, type StageTiming } from "./profile";
 import { createProgressLine, progressWords } from "./progress-line";
+import { type PromptCacheTtlSetting, promptCacheTtl } from "./prompt-cache-ttl";
 import { isPrefixHashes, type PrefixHashes, prefixCheck } from "./prompt-prefix";
 import { ASK_USER_TOOL, QUESTION_MAX_CHARS, questionResult } from "./questions";
 import {
@@ -607,7 +609,7 @@ import { isT3CoderAgent } from "./t3-code/eligible";
 import { isT3Tool } from "./t3-code/tools";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
-import { previousThreadRun } from "./thread-previous-run";
+import { type PreviousThreadRun, previousThreadRun } from "./thread-previous-run";
 import {
   carriesCredential,
   cliErrorWords,
@@ -772,6 +774,8 @@ export interface EngineDeps {
   /** Overrides the model's context window from the catalog (tests). */
   contextWindowTokens?: number;
   contextMessages: number;
+  /** How long Claude's API keeps an agent's prompt (`PROMPT_CACHE_TTL`, `promptCacheTtl`); absent: `auto`. */
+  promptCacheTtl?: PromptCacheTtlSetting;
   /** Tool Gateway. Without it agents can only chat. */
   tools?: ToolGateway;
   /** Model calls one run may make (tool loops). */
@@ -2817,13 +2821,22 @@ async function executeRunInner(
         .then((recent) => !answersAgentQuestion(recent))
         .catch(() => true)
     : Promise.resolve(smallTalkWords);
+  /** The agent's run before this one where it answers, read once (its model's pick, its prompt's prefix). */
+  let previousRead: Promise<PreviousThreadRun | null> | null = null;
+  const previousRun = () => {
+    previousRead ??= previousThreadRun(db, run).catch(() => null);
+    return previousRead;
+  };
+  const cacheTtl = promptCacheTtl(deps.promptCacheTtl, run.background);
+  /** The thread's previous pick under "Automático" (`stickyChoice`): kept while its prompt cache is warm. */
+  const threadPick = () => previousRun().then((p) => p?.pick ?? null);
   // "Automático": the judge picks the run's model tier and effort while the context is built; the
   // choice is applied once the brain is known, before the first model call. Never blocks: no answer in time
   // is medium/medium.
   const askAuto = (): Promise<AutoChoice> => {
-    if (!judge) return Promise.resolve(fallbackChoice("none"));
-    return Promise.all([recentMessages(), inMission(db, run).catch(() => false)])
-      .then(([recent, mission]) =>
+    if (!judge) return threadPick().then((previous) => stickyChoice(fallbackChoice("none"), previous, { cacheTtl }));
+    return Promise.all([recentMessages(), inMission(db, run).catch(() => false), threadPick()])
+      .then(([recent, mission, previous]) =>
         chooseAutoModel(judge, {
           orgId: run.orgId,
           agentId: agent.id,
@@ -2844,6 +2857,9 @@ async function executeRunInner(
           tools: hasTools,
           // Work with tools never thinks on the smallest model (doug-0052, addendum 2026-11-24).
           ...(hasTools || isRightHand(agent) ? { floor: "medium" as const } : {}),
+          // The thread's model stays while its cache is warm, unless the difference is clear (`stickyChoice`).
+          previous,
+          cacheTtl,
         }),
       )
       .catch(() => fallbackChoice("error"));
@@ -2862,7 +2878,13 @@ async function executeRunInner(
       ? cliPure
         ? Promise.resolve(CLI_SESSION_CHOICE)
         : smallTalkKnown.then((smallTalk) =>
-            smallTalk ? SMALL_TALK_CHOICE : answerFast ? ANSWER_FAST_CHOICE : askAuto(),
+            smallTalk
+              ? threadPick().then((previous) => stickyChoice(SMALL_TALK_CHOICE, previous, { cacheTtl }))
+              : // The fast lane reads its own compact prompt, never the thread's: holding it to the thread's model
+                // would cost more and cache nothing (`ANSWER_FAST_CHOICE`).
+                answerFast
+                ? ANSWER_FAST_CHOICE
+                : askAuto(),
           )
       : null;
   // The judge's answer is awaited where the tools are needed: the context is read meanwhile (`CONTEXT_TOOLS`).
@@ -4604,6 +4626,7 @@ async function executeRunInner(
       t.autoModel = { ...choice, ...(applied.apiModel ? { apiModel: applied.apiModel } : {}) };
       const chosen = {
         tier: choice.tier,
+        ...(choice.held ? { held: choice.held } : {}),
         effort: applied.effort ?? null,
         brain: brainPlan.kind,
         model: (brainPlan.kind === "model" ? thinker.model : brainPlan.model) ?? null,
@@ -7308,13 +7331,7 @@ async function executeRunInner(
     }
     // What the agent's run before this one here last sent its model (ADR 0050, "Measure"): the first model call says
     // what changed since. Asked once, while the first turn thinks.
-    let threadPrefix: Promise<PrefixHashes | null> | null = null;
-    const previousPrefix = () => {
-      threadPrefix ??= previousThreadRun(db, run)
-        .then((p) => (isPrefixHashes(p?.prefix) ? p.prefix : null))
-        .catch(() => null);
-      return threadPrefix;
-    };
+    const previousPrefix = () => previousRun().then((p) => (isPrefixHashes(p?.prefix) ? p.prefix : null));
     if (plan.kind === "model" && !transcript.prefix) void previousPrefix();
     for (;;) {
       // A restart announced ahead (ADR doug-0005): between two turns is where the run stops, checkpointed, for the
@@ -10363,6 +10380,7 @@ function createBrain(
     },
     // Where it answers, as a computer brain's session counts it: its thread, or the channel it answers in.
     session: brainSessionId(agent.id, replyThreadOf(run) ?? run.channelId, "model"),
+    cacheTtl: promptCacheTtl(deps.promptCacheTtl, run.background),
   });
 }
 

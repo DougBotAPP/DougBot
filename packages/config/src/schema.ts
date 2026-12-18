@@ -731,6 +731,12 @@ export const envVars = {
     description: "How many recent channel (or thread) messages are included in an agent's context.",
     section: "Agents",
   },
+  PROMPT_CACHE_TTL: {
+    schema: z.enum(["auto", "1h", "5m"]).default("auto"),
+    description:
+      "How long Claude's API keeps an agent's prompt cached between calls. auto: an hour in conversations (a person may answer after a pause) and 5 minutes in background runs, whose calls follow one another. 1h or 5m: the same for both. Writing an hour's cache costs 2x the input price, 5 minutes' 1.25x; reading either costs a tenth.",
+    section: "Agents",
+  },
   AGENT_MAX_HOPS: {
     schema: z.coerce.number().int().min(1).max(500).default(100),
     description:
