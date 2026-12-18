@@ -19,7 +19,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "how",
         heading: "Hoe het draait",
         blocks: [
-          "Het draait in de app, met een eigen ingebouwde database, en bewaart alles in één map op deze computer: `.agentes` in je thuismap. Verder hoef je niets te installeren: geen Docker, geen database om in te richten.",
+          "Het draait in de app, met een eigen ingebouwde database, en bewaart alles in één map op deze computer: `.dougbot` in je thuismap. Verder hoef je niets te installeren: geen Docker, geen database om in te richten.",
           "Het start met de app en stopt als je de app afsluit. Afsluiten vraagt eerst om bevestiging, want niemand kan agentes.chat gebruiken tot de app weer opent. Wil je het even stoppen zonder de app af te sluiten, klik dan op het agentes.chat-icoon bij de klok en kies **Stoppen** in het **⋯**-menu van de kaart.",
         ],
       },
@@ -89,7 +89,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "backups",
         heading: "Back-ups",
         blocks: [
-          "Met **Elke nacht een back-up maken** aan (app 0.8.1 en nieuwer), in **Voorkeuren\u00a0›\u00a0Servers**, bewaart de app elke nacht om 3:00 de database, de bestanden en `.env` in `.agentes/backups`, in je thuismap. Een computer die toen sliep, maakt de back-up zodra hij wakker is. **Nu een back-up maken** doet hetzelfde meteen. Elke back-up stopt de server even, en de twee nieuwste blijven bewaard.",
+          "Met **Elke nacht een back-up maken** aan (app 0.8.1 en nieuwer), in **Voorkeuren\u00a0›\u00a0Servers**, bewaart de app elke nacht om 3:00 de database, de bestanden en `.env` in `.dougbot/backups`, in je thuismap. Een computer die toen sliep, maakt de back-up zodra hij wakker is. **Nu een back-up maken** doet hetzelfde meteen. Elke back-up stopt de server even, en de twee nieuwste blijven bewaard.",
           "**Kopiëren naar** zet elke nieuwe back-up ook in een map die je kiest, zoals een USB-stick of iCloud Drive, waar de twee nieuwste blijven. Ze bevatten je sleutels: houd ze privé. **Terugzetten…** zet agentes.chat terug naar een back-up: berichten, bestanden en instellingen. Het stopt een minuut, en wat er eerst stond, blijft bewaard in de back-upmap.",
         ],
       },
@@ -99,14 +99,14 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "Alles wat agentes.chat op deze computer bewaart, staat in mappen in je thuismap, niet in de app. Als je de app naar de prullenmand sleept, verdwijnt daar dus niets van, en stopt agentes.chat niet als het draait.",
           "Wil je opnieuw beginnen, druk dan op **Wissen en opnieuw beginnen…** in **Voorkeuren\u00a0›\u00a0Servers**. agentes.chat stopt hier en alles wat erin staat gaat naar een nieuwe map in je thuismap, `DougBot erased` met de datum van die dag, waar het blijft tot je de map verwijdert. Wat de agenten op deze computer bewaarden, zoals hun browsers en logins, wordt uit `.dougbot-runner` verwijderd. Zijn werkruimtes verdwijnen voor iedereen die ze gebruikt. Daarna opent het welkomstvenster en stel je het opnieuw in met een nieuw eigenaarsaccount. De bestanden van de agenten, in `dougbot` of `agentes` in je thuismap, blijven waar ze zijn.",
-          "Wil je het later terughalen, sluit dan de app af, zet een nieuwere map `.agentes` opzij als die er is, hernoem de map `DougBot erased` naar `.agentes`, open de app en stel het opnieuw in op deze computer. Het start met zijn werkruimtes en zijn eigenaar zoals ze waren. Wat de agenten op deze computer bewaarden komt niet terug, dus ze moeten opnieuw inloggen.",
+          "Wil je het later terughalen, sluit dan de app af, zet een nieuwere map `.dougbot` opzij als die er is, hernoem de map `DougBot erased` naar `.dougbot`, open de app en stel het opnieuw in op deze computer. Het start met zijn werkruimtes en zijn eigenaar zoals ze waren. Wat de agenten op deze computer bewaarden komt niet terug, dus ze moeten opnieuw inloggen.",
           "Zo haal je agentes.chat helemaal van deze computer:",
           {
             list: [
               "Zet **Openen bij inloggen** uit in **Voorkeuren\u00a0›\u00a0Algemeen**.",
               "Sluit de app af. Het venster sluiten is niet genoeg. Klik op een Mac op het icoon in het Dock en kies **agentes.chat afsluiten** in het menu agentes.chat bovenaan het scherm, of druk op ⌘Q. Klik op Windows en Linux op het agentes.chat-icoon bij de klok en kies **agentes.chat afsluiten**. Vraagt hij **agentes.chat afsluiten?**, druk dan op **Afsluiten**.",
               "Verwijder de app. Sleep hem op een Mac naar de prullenmand. Verwijder hem op Windows en Linux zoals elke andere app.",
-              "Verwijder deze mappen in je thuismap. Ze bevatten je gegevens, en eenmaal verwijderd komen die niet terug, dus bewaar eerst ergens anders een back-up als je ze misschien nog wilt: `.agentes` (berichten, bestanden, accounts, instellingen en back-ups), elke map `DougBot erased`, `.dougbot-runner` (wat de agenten op deze computer bewaren, zoals hun browsers en logins) en `dougbot` of `agentes` (de bestanden van de agenten). Mappen waarvan de naam met een punt begint, zijn verborgen. Open op een Mac je thuismap in de Finder en druk op ⇧⌘. (Shift, Command en de punttoets) om ze te tonen.",
+              "Verwijder deze mappen in je thuismap. Ze bevatten je gegevens, en eenmaal verwijderd komen die niet terug, dus bewaar eerst ergens anders een back-up als je ze misschien nog wilt: `.dougbot` (berichten, bestanden, accounts, instellingen en back-ups), elke map `DougBot erased`, `.dougbot-runner` (wat de agenten op deze computer bewaren, zoals hun browsers en logins) en `dougbot` of `agentes` (de bestanden van de agenten). Mappen waarvan de naam met een punt begint, zijn verborgen. Open op een Mac je thuismap in de Finder en druk op ⇧⌘. (Shift, Command en de punttoets) om ze te tonen.",
               "Verwijder de mappen van de app zelf. Daarin staan alleen de instellingen, de logins van het venster en de logboeken. Op een Mac: alles waarvan de naam begint met `app.dougbot.desktop` in de mappen Application Support, Caches, HTTPStorages, Logs, Preferences en WebKit van `~/Library`, en `DougBot.plist` in `~/Library/LaunchAgents`. Op Windows: `%APPDATA%\\app.dougbot.desktop` en `%LOCALAPPDATA%\\app.dougbot.desktop`. Op Linux: `~/.config/app.dougbot.desktop` en `~/.local/share/app.dougbot.desktop`. Open op een Mac een van deze mappen door in de Finder op ⇧⌘G te drukken en het pad te typen, zoals `~/Library/Caches`.",
             ],
           },
@@ -135,7 +135,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "[Installeer agentes.chat op een server](/help/install-on-a-server) zonder het al te starten: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. Zet in de `.env` ervan `DOUGBOT_SECRET` op de waarde van `AGENTES_SECRET` uit `~/.agentes/.env`, in plaats van de waarde die de installatie maakte, en start dan alleen de database: `docker compose up -d postgres`.",
               "Laad de dump: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
-              "Start het met `docker compose up -d`, kopieer `~/.agentes/files` erin zoals de volledige gids laat zien, en log in zoals eerst.",
+              "Start het met `docker compose up -d`, kopieer `~/.dougbot/files` erin zoals de volledige gids laat zien, en log in zoals eerst.",
             ],
           },
         ],
@@ -272,7 +272,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "je bestanden en logins",
               "de mappen van andere agents, ook die van andere werkruimtes, en de logins die hun browsers bewaren",
               "het token dat deze computer koppelt",
-              "op een computer die ook agentes.chat draait, de database en sleutels ervan in `.agentes`",
+              "op een computer die ook agentes.chat draait, de database en sleutels ervan in `.dougbot`",
             ],
           },
           "agentes.chat weigert opdrachten die zijn sleutels, tokens en aanmeldingen noemen, maar dat is een regel, geen muur. **Opdrachten** staan standaard aan. Zet ze uit in de vraag van de app voordat je op **Toestaan** drukt, of later in **Voorkeuren\u00a0›\u00a0Tools**, waar elke werkruimte een eigen schakelaar heeft (app 0.8.1 en nieuwer) en de app het eerst vraagt voordat er een weer aangaat. Claude Code en Codex voeren hun eigen opdrachten uit in de map van de agent, volgens hun eigen regels, ook als Opdrachten uit staan.",

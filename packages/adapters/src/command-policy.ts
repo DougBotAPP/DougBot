@@ -327,10 +327,12 @@ export const GROK_ACCOUNT_HOMES = "/var/lib/agentes-runner-grok";
 export const SYSTEM_RUNNER_HOME = "/var/lib/agentes-runner";
 
 /**
- * In the person's home only: the native install (the app, its `.env`, its database). An agent's own folder has a
- * `.agentes` of its own: its mission's files, which it reads, and its browser's profile, which it never does.
+ * In the person's home only: the native install (the app, its `.env`, its database), DougBot's in `.dougbot` and the
+ * one it kept in `.agentes` before (docs/adr/doug-0206-own-server-folder.md), where agentes.chat keeps its own. An
+ * agent's own folder has a `.agentes` of its own: its mission's files, which it reads, and its browser's profile,
+ * which it never does.
  */
-const HOME_SECRET_DIRS = [".agentes"] as const;
+const HOME_SECRET_DIRS = [".dougbot", ".agentes"] as const;
 
 /**
  * The agent browser's profile, in the agent's folder: its Chrome keeps the agent's logins there (cookies that

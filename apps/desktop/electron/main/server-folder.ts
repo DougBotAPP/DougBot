@@ -1,5 +1,5 @@
 /**
- * The server here's folder (`~/.agentes`), as `agentes-server` keeps it, and everything the app does to it that
+ * The server here's folder (`~/.dougbot`), as `agentes-server` keeps it, and everything the app does to it that
  * needs no running process: its settings (`.env`), its secrets, the copies of the server the app carries (one per
  * app version, the previous one kept so an update that doesn't start goes back), backups, and the erase's order.
  */
@@ -74,7 +74,7 @@ const isDir = (path: string): boolean => {
   }
 };
 
-/** What `~/.agentes` holds: nothing, the app's own server (its owner key is there), or one installed from the terminal. */
+/** What a server folder holds: nothing, the app's own server (its owner key is there), or one installed from the terminal. */
 export function installed(folder: Folder): Installed {
   if (isFile(folder.ownerKey())) return "app";
   if (isFile(folder.env()) || isFile(folder.ready())) return "terminal";
@@ -332,6 +332,9 @@ export function setNotHeldCheck(check: NotHeld): void {
 }
 
 export const notHeld = (folder: Folder): void => notHeldCheck(folder);
+
+/** The check in place now, for a test that sets its own and puts it back. */
+export const notHeldCheckNow = (): NotHeld => notHeldCheck;
 
 /**
  * Copies the app's server (`<bundle>/server`, `<bundle>/web`) into `app/<version>` unless it is there, points

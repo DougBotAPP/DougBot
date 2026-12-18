@@ -18,7 +18,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "how",
         heading: "运行方式",
         blocks: [
-          "它在应用内运行，自带数据库，所有内容都保存在这台电脑的一个文件夹里，也就是你主文件夹中的 `.agentes`。无需安装其他东西：不用 Docker，也不用配置数据库。",
+          "它在应用内运行，自带数据库，所有内容都保存在这台电脑的一个文件夹里，也就是你主文件夹中的 `.dougbot`。无需安装其他东西：不用 Docker，也不用配置数据库。",
           "它随应用启动，退出应用时停止。退出前会先询问你，因为在应用重新打开之前，谁都无法使用 agentes.chat。要在不退出应用的情况下暂时停止它，请点按时钟旁的 agentes.chat 图标，在它卡片的 **⋯** 菜单中选择 **停止**。",
         ],
       },
@@ -88,7 +88,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "backups",
         heading: "备份",
         blocks: [
-          "在 **偏好设置\u00a0›\u00a0服务器** 中开启 **每晚备份** 后（应用 0.8.1 及以上版本），应用每晚 3:00 会把数据库、文件和 `.env` 保存到你主文件夹的 `.agentes/backups` 中。那时处于睡眠的电脑会在醒来后备份。**立即备份** 会马上做同样的事。每次备份都会让服务器暂停片刻，并保留最新的两份。",
+          "在 **偏好设置\u00a0›\u00a0服务器** 中开启 **每晚备份** 后（应用 0.8.1 及以上版本），应用每晚 3:00 会把数据库、文件和 `.env` 保存到你主文件夹的 `.dougbot/backups` 中。那时处于睡眠的电脑会在醒来后备份。**立即备份** 会马上做同样的事。每次备份都会让服务器暂停片刻，并保留最新的两份。",
           "**复制到** 会把每份新备份也放进你选的文件夹，比如 U 盘或 iCloud 云盘，那里同样保留最新的两份。里面有你的密钥：请妥善保管，不要给别人。**恢复…** 会把 agentes.chat 恢复到某份备份：消息、文件和设置。它会停止一分钟左右，之前的内容会留在备份文件夹中。",
         ],
       },
@@ -98,14 +98,14 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "agentes.chat 在这台电脑上保存的所有内容都在你主文件夹的文件夹里，而不在应用里面。所以把应用移到废纸篓不会删除其中任何内容，也不会停止正在运行的 agentes.chat。",
           "要重新开始，请在 **偏好设置\u00a0›\u00a0服务器** 中点按 **清除并重新开始…**。这台电脑上的 agentes.chat 会停止，里面的所有内容会移到你主文件夹中的一个新文件夹（名为 `DougBot erased` 加上当天日期），并留在那里，直到你删除它。它的智能体在这台电脑上保存的内容，比如它们的浏览器和登录信息，会从 `.dougbot-runner` 中删除。它的工作区会对所有使用者消失。之后欢迎窗口会打开，你用新的所有者账号重新设置。智能体的文件在你主文件夹的 `dougbot` 或 `agentes` 中，会留在原处。",
-          "以后要恢复它，请退出应用，如果有更新的 `.agentes` 文件夹就先把它移开，把 `DougBot erased` 文件夹重新命名为 `.agentes`，然后打开应用，在这台电脑上重新设置。它会带着原来的工作区和所有者启动。它的智能体在这台电脑上保存的内容不会恢复，所以它们需要重新登录。",
+          "以后要恢复它，请退出应用，如果有更新的 `.dougbot` 文件夹就先把它移开，把 `DougBot erased` 文件夹重新命名为 `.dougbot`，然后打开应用，在这台电脑上重新设置。它会带着原来的工作区和所有者启动。它的智能体在这台电脑上保存的内容不会恢复，所以它们需要重新登录。",
           "要把 agentes.chat 从这台电脑上彻底移除：",
           {
             list: [
               "在 **偏好设置\u00a0›\u00a0通用** 中关闭 **登录时打开**。",
               "退出应用。只关闭窗口是不够的。在 Mac 上，点按它在程序坞中的图标，然后在屏幕顶部的 agentes.chat 菜单中选择 **退出 agentes.chat**，或按 ⌘Q。在 Windows 和 Linux 上，点按时钟旁的 agentes.chat 图标，选择 **退出 agentes.chat**。如果它询问 **退出 agentes.chat？**，点按 **退出**。",
               "删除应用。在 Mac 上，把它移到废纸篓。在 Windows 和 Linux 上，像卸载其他应用一样卸载它。",
-              "删除你主文件夹中的这些文件夹。它们保存着你的数据，删除后无法恢复，所以如果以后可能还需要，请先在别处留一份备份：`.agentes`（消息、文件、账号、设置和备份）、每个 `DougBot erased` 文件夹、`.dougbot-runner`（智能体在这台电脑上保存的内容，比如它们的浏览器和登录信息）以及 `dougbot` 或 `agentes`（智能体的文件）。名称以点开头的文件夹是隐藏的。在 Mac 上，在访达中打开你的主文件夹，按 ⇧⌘.（Shift、Command 和句点键）即可显示。",
+              "删除你主文件夹中的这些文件夹。它们保存着你的数据，删除后无法恢复，所以如果以后可能还需要，请先在别处留一份备份：`.dougbot`（消息、文件、账号、设置和备份）、每个 `DougBot erased` 文件夹、`.dougbot-runner`（智能体在这台电脑上保存的内容，比如它们的浏览器和登录信息）以及 `dougbot` 或 `agentes`（智能体的文件）。名称以点开头的文件夹是隐藏的。在 Mac 上，在访达中打开你的主文件夹，按 ⇧⌘.（Shift、Command 和句点键）即可显示。",
               "删除应用自己的文件夹。里面只有它的设置、窗口的登录信息和日志。在 Mac 上：`~/Library` 中 Application Support、Caches、HTTPStorages、Logs、Preferences 和 WebKit 文件夹里名称以 `app.dougbot.desktop` 开头的所有内容，以及 `~/Library/LaunchAgents` 中的 `DougBot.plist`。在 Windows 上：`%APPDATA%\\app.dougbot.desktop` 和 `%LOCALAPPDATA%\\app.dougbot.desktop`。在 Linux 上：`~/.config/app.dougbot.desktop` 和 `~/.local/share/app.dougbot.desktop`。在 Mac 上，要打开其中一个文件夹，请在访达中按 ⇧⌘G，然后输入它的路径，比如 `~/Library/Caches`。",
             ],
           },
@@ -132,7 +132,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "[把 agentes.chat 安装到服务器上](/help/install-on-a-server)，但先不要启动：`curl -fsSL https://dougbot.app/install | sh -s -- --no-start`。在它的 `.env` 中，把 `DOUGBOT_SECRET` 设为 `~/.agentes/.env` 里 `AGENTES_SECRET` 的值（替换安装时生成的值），然后只启动数据库：`docker compose up -d postgres`。",
               "导入导出的文件：`docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`。",
-              "用 `docker compose up -d` 启动它，按完整指南中的方法把 `~/.agentes/files` 复制进去，然后像以前一样登录。",
+              "用 `docker compose up -d` 启动它，按完整指南中的方法把 `~/.dougbot/files` 复制进去，然后像以前一样登录。",
             ],
           },
         ],
@@ -231,7 +231,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
               "你的文件和登录信息",
               "其他智能体的文件夹，包括其他工作区的，以及它们浏览器中保存的登录",
               "连接这台电脑的令牌",
-              "如果这台电脑也运行 agentes.chat，还有 `.agentes` 中它的数据库和密钥",
+              "如果这台电脑也运行 agentes.chat，还有 `.dougbot` 中它的数据库和密钥",
             ],
           },
           "agentes.chat 会拒绝提到密钥、令牌和登录信息的命令，但这只是一条规则，不是一堵墙。**命令** 默认开启。你可以在应用询问时、按 **允许** 之前关闭，或之后在 **偏好设置\u00a0›\u00a0工具** 中关闭，那里每个工作区都有自己的开关（应用 0.8.1 及以上版本），重新开启前应用会先询问你。即使命令关闭，Claude Code 和 Codex 也会在智能体的文件夹中按自己的规则运行自己的命令。",

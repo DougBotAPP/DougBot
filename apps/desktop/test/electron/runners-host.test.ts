@@ -189,11 +189,14 @@ describe("where a server may be", () => {
 
   test("this computer first, then the tailnet, once each", () => {
     configurePaths({ home: root, platform: "linux", env: {}, resources: null });
-    mkdirSync(join(root, ".agentes"), { recursive: true });
+    mkdirSync(join(root, ".dougbot"), { recursive: true });
     writeFileSync(
-      join(root, ".agentes/server.json"),
+      join(root, ".dougbot/server.json"),
       '{"url":"http://127.0.0.1:4311","publicUrl":"https://agentes.tail1234.ts.net"}',
     );
+    // A terminal install from before, still in `~/.agentes`: after DougBot's own folder, the usual ports once each.
+    mkdirSync(join(root, ".agentes"), { recursive: true });
+    writeFileSync(join(root, ".agentes/server.json"), '{"url":"http://127.0.0.1:4310"}');
     const found = find(root, { MagicDNSSuffix: "tail1234.ts.net" });
     expect(found.map((c) => [c.server, c.where])).toEqual([
       ["https://agentes.tail1234.ts.net", "here"],
@@ -202,6 +205,7 @@ describe("where a server may be", () => {
       ["http://127.0.0.1:3000", "here"],
       ["https://dougbot.tail1234.ts.net", "tailnet"],
     ]);
+    rmSync(join(root, ".dougbot"), { recursive: true });
     rmSync(join(root, ".agentes"), { recursive: true });
     expect(find(root, null)).toHaveLength(LOCAL.length);
     expect(here(root)).toEqual(LOCAL);

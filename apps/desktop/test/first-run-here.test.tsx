@@ -281,7 +281,7 @@ describe("Run DougBot on this Mac", () => {
       async ({ el, until }) => {
         await until(() => el.querySelector("form.dk-fr__here"));
         expect(el.querySelector(".dk-lead")?.textContent).toBe(
-          "It ran here before, and its data is still in ~/.agentes.",
+          "It ran here before, and its data is still in ~/.dougbot.",
         );
         expect(el.querySelector(".dk-fr__who")).toBeNull();
       },
@@ -1089,7 +1089,7 @@ describe("Setting it up here", () => {
         await until(() => el.querySelector("h1")?.textContent === "Another app's database is in this folder");
         expect(el.querySelector(".dk-fr__setup")).toBeNull();
         expect(el.querySelector(".dk-lead")?.textContent).toBe(
-          "~/.agentes has a database another app made in the same folder, and DougBot can't open it. Nothing is deleted, whichever you choose.",
+          "~/.dougbot has a database another app made in the same folder, and DougBot can't open it. Nothing is deleted, whichever you choose.",
         );
         expect([...el.querySelectorAll(".dk-fr__end button")].map((b) => b.textContent)).toEqual([
           "Keep using the other app",
@@ -1099,7 +1099,7 @@ describe("Setting it up here", () => {
         await press("Start DougBot with a new database");
         await until(() => el.querySelector("form.dk-fr__here"));
         expect(el.querySelector(".dk-lead")?.textContent).toBe(
-          "The other app's database is kept in ~/.agentes/db-other-app-2026-12-06. Now set DougBot up.",
+          "The other app's database is kept in ~/.dougbot/db-other-app-2026-12-06. Now set DougBot up.",
         );
         // What was typed is still there: Start makes the owner on the new database.
         expect((el.querySelector('input[type="email"]') as HTMLInputElement).value).toBe("ana@example.com");

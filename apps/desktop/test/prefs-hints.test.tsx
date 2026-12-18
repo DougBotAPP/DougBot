@@ -413,7 +413,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         await until(() => dialog.querySelector('[role="alert"]'));
         expectFailureInDialog(
           dialog,
-          "Its data couldn't be moved, so nothing was erased and it stays in ~/.agentes. It's stopped until you start it again.",
+          "Its data couldn't be moved, so nothing was erased and it stays in ~/.dougbot. It's stopped until you start it again.",
         );
         // Opened again later, it starts clean.
         await act(async () => buttonIn(dialog, "Cancel")?.click());

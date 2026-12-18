@@ -29,7 +29,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const folder = () => new f.Folder(join(root, ".agentes"));
+const folder = () => new f.Folder(join(root, ".dougbot"));
 /** A bundle of the app's server files, marked so a copy can be told from another. */
 function fakeBundle(mark: string): string {
   const bundle = join(root, `bundle-${mark}`);
@@ -507,7 +507,7 @@ describe("what the windows ask", () => {
     expect(status.phase).toBe("off");
     expect(status.installed).toBe("none");
     expect(status.run).toBe(false);
-    expect(status.dir).toBe(join(root, ".agentes"));
+    expect(status.dir).toBe(join(root, ".dougbot"));
     expect(status.backups).toEqual({ nightly: true, files: [], copyTo: null, problem: null });
     expect(status.usage).toBe(true);
     expect(status.eraseTo).toBeNull();

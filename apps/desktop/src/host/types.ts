@@ -419,7 +419,7 @@ export interface Host {
   setSiteNotify(on: boolean): Promise<void>;
   /** The Dock's counts whenever the site changes them. */
   onBadge(cb: (counts: BadgeCounts) => void): () => void;
-  /** The server here (`local-server.ts`): whether this build carries it, what `~/.agentes` holds, its state. */
+  /** The server here (`local-server.ts`): whether this build carries it, what `~/.dougbot` holds, its state. */
   localServer(): Promise<LocalServerStatus>;
   onLocalServer(cb: (status: LocalServerStatus) => void): () => void;
   /**

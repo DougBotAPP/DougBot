@@ -36,7 +36,7 @@ describe("where the app keeps things, as it always has", () => {
     expect(appConfigDir()).toBe("/Users/ana/Library/Application Support/app.dougbot.desktop");
     expect(appDataDir()).toBe(appConfigDir());
     expect(appLogDir()).toBe("/Users/ana/Library/Logs/app.dougbot.desktop");
-    expect(serverFolder()).toBe("/Users/ana/.agentes");
+    expect(serverFolder()).toBe("/Users/ana/.dougbot");
     // The runners' homes are DougBot's own: the agentes.chat app reads `~/.agentes-runner/orgs` (issue #527).
     expect(orgsRoot()).toBe("/Users/ana/.dougbot-runner/orgs");
     expect(sharedOrgsRoot()).toBe("/Users/ana/.agentes-runner/orgs");

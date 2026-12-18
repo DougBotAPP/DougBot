@@ -19,7 +19,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "how",
         heading: "실행 방식",
         blocks: [
-          "앱 안에서 실행되고 데이터베이스도 내장되어 있어요. 모든 데이터는 이 컴퓨터의 홈 폴더에 있는 `.agentes` 폴더 하나에 저장돼요. 따로 설치할 건 없어요. Docker도, 데이터베이스 설정도 필요 없어요.",
+          "앱 안에서 실행되고 데이터베이스도 내장되어 있어요. 모든 데이터는 이 컴퓨터의 홈 폴더에 있는 `.dougbot` 폴더 하나에 저장돼요. 따로 설치할 건 없어요. Docker도, 데이터베이스 설정도 필요 없어요.",
           "앱을 열면 시작되고 종료하면 멈춰요. 앱을 다시 열 때까지 아무도 agentes.chat을 쓸 수 없어서, 종료하기 전에 먼저 물어봐요. 앱을 종료하지 않고 잠시 멈추려면 시계 옆의 agentes.chat 아이콘을 클릭하고 그 카드의 **⋯** 메뉴에서 **중지**를 고르세요.",
         ],
       },
@@ -89,7 +89,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "backups",
         heading: "백업",
         blocks: [
-          "**환경설정\u00a0›\u00a0서버**의 **매일 밤 백업**이 켜져 있으면(앱 0.8.1 이상) 앱이 매일 밤 3:00에 데이터베이스, 파일, `.env`를 홈 폴더의 `.agentes/backups`에 저장해요. 그 시간에 잠자기 상태였던 컴퓨터는 깨어나면 백업해요. **지금 백업**은 같은 일을 바로 해요. 백업할 때마다 서버가 잠깐 멈추고, 가장 최근 것 2개를 남겨요.",
+          "**환경설정\u00a0›\u00a0서버**의 **매일 밤 백업**이 켜져 있으면(앱 0.8.1 이상) 앱이 매일 밤 3:00에 데이터베이스, 파일, `.env`를 홈 폴더의 `.dougbot/backups`에 저장해요. 그 시간에 잠자기 상태였던 컴퓨터는 깨어나면 백업해요. **지금 백업**은 같은 일을 바로 해요. 백업할 때마다 서버가 잠깐 멈추고, 가장 최근 것 2개를 남겨요.",
           "**복사할 위치**를 고르면 새 백업을 USB 드라이브나 iCloud Drive 같은 폴더에도 복사하고, 거기에도 가장 최근 것 2개를 남겨요. 키가 들어 있으니 다른 사람에게 보여 주지 마세요. **복원…**은 agentes.chat을 백업 시점으로 되돌려요. 메시지, 파일, 설정까지요. 1분 정도 멈추고, 그 전의 내용은 백업 폴더에 남아요.",
         ],
       },
@@ -99,14 +99,14 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           "agentes.chat이 이 컴퓨터에 저장하는 모든 것은 앱 안이 아니라 홈 폴더의 폴더들에 있어요. 그래서 앱을 휴지통으로 옮겨도 아무것도 지워지지 않고, 실행 중인 agentes.chat도 멈추지 않아요.",
           "처음부터 다시 시작하려면 **환경설정\u00a0›\u00a0서버**에서 **지우고 처음부터 시작…**을 누르세요. 이 컴퓨터의 agentes.chat이 멈추고, 담긴 모든 것은 홈 폴더의 새 폴더(이름은 `DougBot erased`와 그날 날짜)로 옮겨져 직접 지울 때까지 남아요. 에이전트가 이 컴퓨터에 저장해 둔 것(예: 브라우저와 로그인 정보)은 `.dougbot-runner`에서 삭제돼요. 그 워크스페이스는 쓰던 모든 사람이 쓸 수 없게 돼요. 그다음 환영 창이 열리고, 새 소유자 계정으로 다시 설정해요. 홈 폴더의 `dougbot` 또는 `agentes`에 있는 에이전트 파일은 그 자리에 그대로 남아요.",
-          "나중에 되돌리려면 앱을 종료하고, 더 새로운 `.agentes` 폴더가 있으면 다른 곳으로 옮긴 다음, `DougBot erased` 폴더의 이름을 `.agentes`로 바꾸고, 앱을 열어 이 컴퓨터에서 다시 설정하세요. 워크스페이스와 소유자가 그대로인 채로 시작돼요. 에이전트가 이 컴퓨터에 저장해 둔 것은 돌아오지 않으니, 에이전트는 다시 로그인해야 해요.",
+          "나중에 되돌리려면 앱을 종료하고, 더 새로운 `.dougbot` 폴더가 있으면 다른 곳으로 옮긴 다음, `DougBot erased` 폴더의 이름을 `.dougbot`로 바꾸고, 앱을 열어 이 컴퓨터에서 다시 설정하세요. 워크스페이스와 소유자가 그대로인 채로 시작돼요. 에이전트가 이 컴퓨터에 저장해 둔 것은 돌아오지 않으니, 에이전트는 다시 로그인해야 해요.",
           "이 컴퓨터에서 agentes.chat을 완전히 제거하려면:",
           {
             list: [
               "**환경설정\u00a0›\u00a0일반**에서 **로그인할 때 열기**를 끄세요.",
               "앱을 종료하세요. 창을 닫는 것만으로는 종료되지 않아요. Mac에서는 Dock의 아이콘을 클릭한 다음 화면 위쪽의 agentes.chat 메뉴에서 **agentes.chat 종료**를 고르거나 ⌘Q를 누르세요. Windows와 Linux에서는 시계 옆의 agentes.chat 아이콘을 클릭하고 **agentes.chat 종료**를 고르세요. **agentes.chat을 종료할까요?**라고 물으면 **종료**를 누르세요.",
               "앱을 삭제하세요. Mac에서는 휴지통으로 옮기세요. Windows와 Linux에서는 다른 앱처럼 제거하세요.",
-              "홈 폴더에서 다음 폴더를 삭제하세요. 내 데이터가 들어 있고 삭제하면 되돌릴 수 없으니, 나중에 필요할 수 있다면 먼저 다른 곳에 백업해 두세요. `.agentes`(메시지, 파일, 계정, 설정, 백업), 모든 `DougBot erased` 폴더, `.dougbot-runner`(에이전트가 이 컴퓨터에 저장한 것, 예를 들어 브라우저와 로그인 정보), `dougbot` 또는 `agentes`(에이전트 파일). 이름이 점으로 시작하는 폴더는 숨겨져 있어요. Mac에서는 Finder에서 홈 폴더를 열고 ⇧⌘.(Shift, Command, 마침표 키)를 누르면 보여요.",
+              "홈 폴더에서 다음 폴더를 삭제하세요. 내 데이터가 들어 있고 삭제하면 되돌릴 수 없으니, 나중에 필요할 수 있다면 먼저 다른 곳에 백업해 두세요. `.dougbot`(메시지, 파일, 계정, 설정, 백업), 모든 `DougBot erased` 폴더, `.dougbot-runner`(에이전트가 이 컴퓨터에 저장한 것, 예를 들어 브라우저와 로그인 정보), `dougbot` 또는 `agentes`(에이전트 파일). 이름이 점으로 시작하는 폴더는 숨겨져 있어요. Mac에서는 Finder에서 홈 폴더를 열고 ⇧⌘.(Shift, Command, 마침표 키)를 누르면 보여요.",
               "앱 자체의 폴더를 삭제하세요. 앱 설정, 창의 로그인 정보, 로그만 들어 있어요. Mac: `~/Library`의 Application Support, Caches, HTTPStorages, Logs, Preferences, WebKit 폴더에서 이름이 `app.dougbot.desktop`으로 시작하는 모든 것과 `~/Library/LaunchAgents`의 `DougBot.plist`. Windows: `%APPDATA%\\app.dougbot.desktop`과 `%LOCALAPPDATA%\\app.dougbot.desktop`. Linux: `~/.config/app.dougbot.desktop`과 `~/.local/share/app.dougbot.desktop`. Mac에서 이 폴더들을 열려면 Finder에서 ⇧⌘G를 누르고 경로(예: `~/Library/Caches`)를 입력하세요.",
             ],
           },
@@ -133,7 +133,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "[서버에 agentes.chat을 설치](/help/install-on-a-server)하되 아직 시작하지 마세요: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. 그 서버의 `.env`에서 `DOUGBOT_SECRET`를 설정이 만든 값 대신 `~/.agentes/.env`의 `AGENTES_SECRET` 값으로 바꾼 뒤, 데이터베이스만 시작하세요: `docker compose up -d postgres`.",
               "덤프를 불러오세요: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
-              "`docker compose up -d`로 시작하고, 전체 가이드에 나온 대로 `~/.agentes/files`를 복사한 다음, 전처럼 로그인하세요.",
+              "`docker compose up -d`로 시작하고, 전체 가이드에 나온 대로 `~/.dougbot/files`를 복사한 다음, 전처럼 로그인하세요.",
             ],
           },
         ],
@@ -232,7 +232,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
               "내 파일과 로그인 정보",
               "다른 워크스페이스의 것을 포함한 다른 에이전트의 폴더와, 그 브라우저에 남아 있는 로그인",
               "이 컴퓨터를 연결하는 토큰",
-              "agentes.chat도 실행하는 컴퓨터라면 `.agentes`에 있는 그 데이터베이스와 키",
+              "agentes.chat도 실행하는 컴퓨터라면 `.dougbot`에 있는 그 데이터베이스와 키",
             ],
           },
           "agentes.chat은 키, 토큰, 로그인 정보를 가리키는 명령을 거부하지만, 그건 규칙일 뿐 벽은 아니에요. **명령**은 처음부터 켜져 있어요. 앱이 물어볼 때 **허용**을 누르기 전에, 또는 나중에 **환경설정\u00a0›\u00a0도구**에서 끌 수 있어요. 거기에는 워크스페이스마다 스위치가 있고(앱 0.8.1 이상), 다시 켜기 전에 앱이 먼저 물어봐요. Claude Code와 Codex는 명령이 꺼져 있어도 에이전트 폴더에서 자기 규칙에 따라 자기 명령을 실행해요.",
