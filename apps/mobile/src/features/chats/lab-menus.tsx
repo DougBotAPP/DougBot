@@ -1,4 +1,11 @@
-import { type SidebarFolder, useSetSidebarView, useSidebarView } from "@dougbot/client";
+import {
+  type SidebarFolder,
+  useAgentGroupAction,
+  useAgentGroups,
+  useSetSidebarView,
+  useSidebarView,
+} from "@dougbot/client";
+import { errorText } from "@dougbot/client/lib/errors";
 import {
   type ConversationKey,
   deleteFolder,
@@ -12,7 +19,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
-import { Icon } from "@/ui";
+import { Icon, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import type { RowAction } from "../categories/menus";
 import { SectionLabel } from "../home/SectionLabel";
@@ -67,6 +74,12 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
   const setView = useSetSidebarView(orgId);
   const setFolders = (change: (now: SidebarFolder[]) => SidebarFolder[]) =>
     setView((now) => ({ ...now, folders: change(now.folders ?? []) }));
+  // The team's sectors (ADR 0083): an agent's row moves to another one for who manages agents, the same move the web's
+  // list makes when its row is let go on a sector (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-18).
+  const groups = useAgentGroups(orgId).data ?? [];
+  const groupAction = useAgentGroupAction(orgId);
+  const toast = useToast();
+  const movesAgents = can(org, "manage_agents");
 
   const pickFolder = (key: ConversationKey, title: string) => {
     const now = folderOf(folders, key);
@@ -98,6 +111,42 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
                     },
                   },
                 ]
+              : []),
+          ]}
+        />
+      </>,
+    );
+  };
+
+  const pickSector = (agentId: string, name: string) => {
+    const now = groups.find((g) => g.agentIds.includes(agentId)) ?? null;
+    const moveTo = (groupId: string | null) => {
+      sheet.close();
+      const to = groups.find((g) => g.id === groupId);
+      groupAction.mutate(
+        { type: "move", agentId, groupId },
+        {
+          onSuccess: () =>
+            toast({
+              title: to
+                ? t("agentGroups.moved", { name, group: to.name })
+                : t("agentGroups.movedOut", { name, group: now?.name ?? "" }),
+              icon: "check",
+            }),
+          onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
+        },
+      );
+    };
+    sheet.open(
+      <>
+        <SheetTitle title={name} subtitle={t("lab.sectors.moveTo")} />
+        <ActionList
+          items={[
+            ...groups
+              .filter((g) => g.id !== now?.id)
+              .map((g) => ({ key: g.id, icon: "members" as const, label: g.name, onPress: () => moveTo(g.id) })),
+            ...(now
+              ? [{ key: "none", icon: "x" as const, label: t("agentGroups.none"), onPress: () => moveTo(null) }]
               : []),
           ]}
         />
@@ -159,6 +208,17 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
         label: t("lab.folders.moveTo"),
         run: () => pickFolder(key, nameOf(r)),
       },
+      ...(r.kind === "dm" && r.with.type === "agent" && movesAgents && groups.length > 0
+        ? [
+            {
+              key: "sector",
+              icon: "members" as const,
+              symbol: "square.stack.3d.up" as const,
+              label: t("lab.sectors.moveTo"),
+              run: () => pickSector(id, nameOf(r)),
+            },
+          ]
+        : []),
       ...(inFolder
         ? [
             {
@@ -196,8 +256,8 @@ export function useLabMenus(dougId: string | undefined, onToggleMute?: (channelI
             icon: a.icon,
             label: a.label,
             onPress: () => {
-              // Moving to a category opens its own sheet in place of this one.
-              if (a.key !== "folder") sheet.close();
+              // Moving to a category or a sector opens its own sheet in place of this one.
+              if (a.key !== "folder" && a.key !== "sector") sheet.close();
               a.run();
             },
           }))}

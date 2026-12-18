@@ -1057,7 +1057,8 @@
     },
     "sectors": {
       "rest": "Andere gesprekken",
-      "edit": "Afdelingen bewerken"
+      "edit": "Afdelingen bewerken",
+      "moveTo": "Naar sector verplaatsen"
     },
     "review": {
       "video": "Video",

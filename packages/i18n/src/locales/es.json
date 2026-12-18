@@ -1082,7 +1082,8 @@
     },
     "sectors": {
       "rest": "Otras conversaciones",
-      "edit": "Editar sectores"
+      "edit": "Editar sectores",
+      "moveTo": "Mover a sector"
     },
     "review": {
       "video": "Vídeo",

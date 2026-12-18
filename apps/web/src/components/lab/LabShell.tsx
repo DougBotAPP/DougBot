@@ -42,6 +42,7 @@ import {
   deleteFolder,
   FOLDER_NAME_MAX,
   folderOf,
+  kindOfKey,
   LIST_GROUPINGS,
   type ListArrangement,
   type Listed,
@@ -114,6 +115,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useMoveAgent } from "@/hooks/useMoveAgent";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
 import { type SectionId, useSidebarSections } from "@/hooks/useSidebarSections";
@@ -144,6 +146,7 @@ import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { ConversationsGhost, ConversationsLoading, GHOST_NAMES } from "./ConversationsGhost";
 import { useSlidingIndicator, useSpecularPointer } from "./lab-motion";
+import { attachPartDrag, type PartDragOptions } from "./part-drag";
 import { RailSetupDialog } from "./RailSetup";
 import { RailUsage } from "./RailUsage";
 import { RailWallet } from "./RailWallet";
@@ -193,6 +196,16 @@ function when(language: string, iso: string) {
 }
 
 /** What a category dialog is for: a new one (with a conversation to put in it), or renaming one. */
+/** A part's id, as `section[data-part]` says it (`ListPartOf.id`). */
+const PINNED_PART = "lab:pinned" satisfies SectionId;
+const FOLDER_PART = "lab:folder:";
+const SECTOR_PART = "group:";
+const REST_PART = "lab:rest" satisfies SectionId;
+const KIND_PART = "lab:kind:";
+
+/** A part drag's answers until the sidebar's own are in place: nothing is taken. */
+const NO_PART_DRAG: PartDragOptions = { accepts: () => false, ordered: () => false, onDrop: () => {} };
+
 type FolderDialog = { mode: "new"; key?: ConversationKey } | { mode: "rename"; folder: SidebarFolder };
 
 export { ConversationsGhost, ConversationsLoading };
@@ -251,6 +264,9 @@ export function LabSidebar() {
   const groups = useAgentGroups(orgId).data ?? [];
   const parts = useSidebarSections(me.user.id, orgId);
   const [arrangement, arrange] = useArrangement(me.user.id, orgId);
+  // A row held to go to another part (`part-drag.ts`): meanwhile every part that could take it shows, empty or not.
+  const [holding, setHolding] = useState(false);
+  const moveAgent = useMoveAgent(groups);
   const setFolders = (change: (now: SidebarFolder[]) => SidebarFolder[]) =>
     setView((now) => ({ ...now, folders: change(now.folders ?? []) }));
   // A search looks through every conversation, whatever tab was open: the tabs are out of sight while it is, and the
@@ -445,12 +461,22 @@ export function LabSidebar() {
   // A long team's sectors start closed, as the full sidebar's did; closed, a part still says who works and how much
   // is unread in it (issue #486).
   const partsOpen = agentRows.length <= 12;
+  const managesAgents = can(org, "manage_agents");
   const kindMark: Record<ConversationKind, IconName> = { agents: "agent", people: "person", groups: "channel" };
   const listParts: ListPartOf[] = [];
   if (grouping === "category") {
+    // While a row is held, an empty category is somewhere to let it go, and so is a sector of no agent here for who
+    // moves agents between sectors.
     const filed = byFolder(inList, folders);
-    const grouped = bySector(filed.rest, sectors);
-    for (const { folder: f, rows: inFolder } of filed.folders)
+    const grouped = bySector(filed.rest, holding && managesAgents ? groups : sectors);
+    const inFolders = holding
+      ? folders.map((f) => ({ folder: f, rows: filed.folders.find((x) => x.folder.id === f.id)?.rows ?? [] }))
+      : filed.folders;
+    const inSectors =
+      holding && managesAgents
+        ? groups.map((g) => ({ sector: g, rows: grouped.sectors.find((x) => x.sector.id === g.id)?.rows ?? [] }))
+        : grouped.sectors;
+    for (const { folder: f, rows: inFolder } of inFolders)
       listParts.push({
         id: `lab:folder:${f.id}`,
         label: f.name,
@@ -459,7 +485,7 @@ export function LabSidebar() {
         byDefault: true,
         entries: () => [...folderEntries(f), { kind: "separator" }, ...partEntries(null)],
       });
-    for (const { sector: g, rows: inSector } of grouped.sectors)
+    for (const { sector: g, rows: inSector } of inSectors)
       listParts.push({
         id: `group:${g.id}`,
         label: g.name,
@@ -470,7 +496,7 @@ export function LabSidebar() {
       });
     if (listParts.length > 0 || pinnedPart.length > 0)
       listParts.push({
-        id: "lab:rest",
+        id: REST_PART,
         label: t("lab.sectors.rest"),
         rows: grouped.rest,
         byDefault: true,
@@ -487,19 +513,18 @@ export function LabSidebar() {
         entries: () => partEntries(t(`lab.kinds.${k}`)),
       });
   }
-  if (pinnedPart.length > 0 && listParts.length > 0)
+  if ((pinnedPart.length > 0 || holding) && listParts.length > 0)
     listParts.unshift({
-      id: "lab:pinned",
+      id: PINNED_PART,
       label: t("lab.pinned"),
       mark: <Icon name="pin" className="lab-side__part-rest" />,
       rows: pinnedPart,
       byDefault: true,
       entries: () => partEntries(t("lab.pinned")),
     });
-  const shownParts = listParts.filter((p) => p.rows.length > 0);
+  const shownParts = listParts.filter((p) => p.rows.length > 0 || holding);
   const inParts = shownParts.length > 0;
   const partIds: SectionId[] = shownParts.map((p) => p.id);
-  const managesAgents = can(org, "manage_agents");
   const arrangeEntries = (): MenuEntry[] => [
     { kind: "separator" },
     { kind: "header", label: t("lab.arrange.groupBy") },
@@ -596,8 +621,36 @@ export function LabSidebar() {
             {t("lab.folders.takeOut", { name: inFolder.name })}
           </MenuItem>
         )}
+        {sectorChoices(r).length > 0 && (
+          <MenuSub icon="layers" label={t("lab.sectors.moveTo")}>
+            {sectorChoices(r).map((c) => (
+              <MenuItem key={c.id} icon={c.icon} disabled={c.disabled} onSelect={c.run}>
+                {c.label}
+              </MenuItem>
+            ))}
+          </MenuSub>
+        )}
       </>
     );
+  };
+  /**
+   * An agent's sector, for who moves agents between sectors (the same move as letting its row go on a sector's part):
+   * each sector, then none. Empty for any other row.
+   */
+  const sectorChoices = (r: Row) => {
+    if (r.kind !== "agent" || !managesAgents || groups.length === 0) return [];
+    const id = idOfKey(r.key);
+    const current = groups.find((g) => g.agentIds.includes(id))?.id ?? null;
+    return [
+      ...groups.map((g) => ({ id: `sector-${g.id}`, label: g.name, groupId: g.id as string | null })),
+      { id: "sector-none", label: t("agentGroups.none"), groupId: null },
+    ].map((c) => ({
+      id: c.id,
+      label: c.label,
+      icon: (current === c.groupId ? "check" : "layers") as IconName,
+      disabled: current === c.groupId,
+      run: () => moveAgent(id, c.groupId),
+    }));
   };
   // The same menu for a right click, the menu key and a finger held on a face (`openContextMenu` draws no submenu:
   // the categories under their own heading). A pinned face in the strip has no "…", so this is its only menu, and
@@ -665,6 +718,13 @@ export function LabSidebar() {
             },
           ] satisfies MenuEntry[])
         : []),
+      ...(sectorChoices(r).length > 0
+        ? ([
+            { kind: "separator" },
+            { kind: "header", label: t("lab.sectors.moveTo") },
+            ...sectorChoices(r).map((c): MenuEntry => ({ kind: "item", ...c })),
+          ] satisfies MenuEntry[])
+        : []),
     ];
   };
   // A category's own menu: on its tab (a right click, the menu key) and behind the "…" at the tabs' end while it is
@@ -691,6 +751,44 @@ export function LabSidebar() {
       run: () => removeFolder(f),
     },
   ];
+  /** The sector an agent's row stands in (the first, as `bySector` has it), or none. */
+  const sectorOfRow = (key: ConversationKey) =>
+    kindOfKey(key) === "agents" ? (groups.find((g) => g.agentIds.includes(idOfKey(key))) ?? null) : null;
+  /**
+   * Whether a part takes a row let go on it: Fixadas any (its order, or a pin, or its limit said); a category any it
+   * isn't in; a sector its own agents (out of a category) and, for who moves agents, any agent; Outras conversas
+   * whatever lands there once out of its category, which takes an agent out of its sector, so only for who may; a
+   * kind's part its own pinned, taken off.
+   */
+  const partTakes = (key: ConversationKey, part: string) => {
+    const from = partOfRow.get(key);
+    if (part === PINNED_PART) return true;
+    if (part === from) return false;
+    if (part.startsWith(FOLDER_PART)) return true;
+    const sector = sectorOfRow(key);
+    if (part.startsWith(SECTOR_PART))
+      return kindOfKey(key) === "agents" && (sector?.id === part.slice(SECTOR_PART.length) || managesAgents);
+    if (part === REST_PART) return !sector || managesAgents;
+    if (part.startsWith(KIND_PART)) return from === PINNED_PART && kindOfKey(key) === part.slice(KIND_PART.length);
+    return false;
+  };
+  const dropOnPart = (key: ConversationKey, part: string, index: number) => {
+    if (!partTakes(key, part)) return;
+    if (part === PINNED_PART) {
+      if (pinnedKeys.has(key)) movePinned(key, index);
+      else pinAt(key, placeAmong(order, shownPins, key, index));
+      return;
+    }
+    if (pinnedKeys.has(key)) unpin(key);
+    const folderId = part.startsWith(FOLDER_PART) ? part.slice(FOLDER_PART.length) : null;
+    if (!part.startsWith(KIND_PART) && (folderOf(folders, key)?.id ?? null) !== folderId)
+      setFolders((now) => moveToFolder(now, key, folderId));
+    const sector = sectorOfRow(key);
+    if (part.startsWith(SECTOR_PART)) {
+      const groupId = part.slice(SECTOR_PART.length);
+      if (sector?.id !== groupId) moveAgent(idOfKey(key), groupId);
+    } else if (part === REST_PART && sector) moveAgent(idOfKey(key), null);
+  };
   // One stable way to each menu, drawn only when it opens (with what is true then): the rows stay memoized.
   const menuOf = useRef(rowMenu);
   const entriesOf = useRef(rowEntries);
@@ -726,6 +824,27 @@ export function LabSidebar() {
       drag.detach();
     };
   }, [stripOn, railed]);
+  // A row moved to another part by hand (`part-drag.ts`): on Todas in parts, with the pinned as rows (the strip's own
+  // drag has the rows while it shows). What a part takes and what letting go does, asked here.
+  const partOfRow = new Map<string, string>();
+  for (const p of shownParts) for (const r of p.rows) partOfRow.set(r.key, p.id);
+  const partDragWith = useRef<PartDragOptions>(NO_PART_DRAG);
+  useLayoutEffect(() => {
+    partDragWith.current = {
+      // A key is a row's `data-row-key`, its `Row.key`.
+      accepts: (key, part) => partTakes(key as ConversationKey, part),
+      ordered: (part) => part === PINNED_PART,
+      onDrop: (key, part, index) => dropOnPart(key as ConversationKey, part, index),
+      onHold: setHolding,
+    };
+  });
+  const partsDraggable = inParts && !stripOn && !railed;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !partsDraggable) return;
+    const drag = attachPartDrag(el, () => partDragWith.current);
+    return () => drag.detach();
+  }, [partsDraggable]);
   const stripKeys = shownPins.join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: whenever the strip's faces change, in the same frame.
   useLayoutEffect(() => {
@@ -1278,7 +1397,8 @@ function ListPart({
   const calls = rows.some((r) => r.unread > 0 && r.calls);
   const working = rows.filter((r) => r.agent && atWork.has(r.agent.id));
   return (
-    <section className="lab-side__part" data-open={open || undefined} aria-label={label}>
+    // `data-part`: where a row is let go (`part-drag.ts`).
+    <section className="lab-side__part" data-part={id} data-open={open || undefined} aria-label={label}>
       <button
         type="button"
         className="lab-side__part-toggle"

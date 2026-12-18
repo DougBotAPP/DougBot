@@ -1113,7 +1113,8 @@
     },
     "sectors": {
       "rest": "Inne rozmowy",
-      "edit": "Edytuj działy"
+      "edit": "Edytuj działy",
+      "moveTo": "Przenieś do działu"
     },
     "review": {
       "video": "Wideo",
