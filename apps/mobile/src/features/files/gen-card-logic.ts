@@ -8,7 +8,7 @@ export function aspectRatio(aspect: string | null | undefined): number {
   return w > 0 && h > 0 ? w / h : 1;
 }
 
-/** The card's width in a message: the column's, up to 360, never so wide a tall picture passes 440 high. */
+/** The card's width in a message: the column's, up to 320, never so wide a tall picture passes 400 high. */
 export function genCardWidth(column: number, ratio: number): number {
-  return Math.round(Math.min(column || 300, Math.max(264, Math.min(360, 440 * ratio))));
+  return Math.round(Math.min(column || 300, Math.max(264, Math.min(320, 400 * ratio))));
 }

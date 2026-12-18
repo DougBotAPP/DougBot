@@ -1,10 +1,11 @@
 /* A generated picture or video in its frame (`GenCard`, docs/adr/doug-0011-media-generation.md, addendum 2026-12-08):
    the picture on a dark ground in both themes (the wait and the arrival are drawn on it), its foot in the theme's
-   card. As wide as a lone picture's tile, never taller than 440 for a tall one nor than half a short window. */
+   card. Up to 384 wide, never taller than 400 for a tall one (but where its foot needs 264 across) nor than half a
+   short window. */
 .gen-card {
   container-type: inline-size;
   --gen-ground: rgb(22 25 28);
-  width: max(264px, min(416px, calc(min(440px, 50dvh) * var(--gen-ratio))));
+  width: max(264px, min(384px, calc(min(400px, 50dvh) * var(--gen-ratio))));
   max-width: 100%;
   margin: 0;
   overflow: hidden;

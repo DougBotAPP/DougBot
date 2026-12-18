@@ -4103,8 +4103,10 @@ async function executeRunInner(
         } else if (approval?.status === "approved" && deps.tools) {
           const output = await deps.tools.executeApproved(ctx, approval);
           result = { content: output.content, isError: output.isError === true };
-          // A connected app's view of the approved call goes on the run's next reply, as any call's does.
-          if (output.data?.mcpApp) absorbToolData(transcript, { mcpApp: output.data.mcpApp });
+          // What the approved call made (a generated picture in its frame, a file, a connected app's view) goes on the
+          // run's next reply, as any call's does.
+          const update = absorbToolData(transcript, output.data);
+          if (update) await publishChannelEvent(deps.pubsub, { type: "memory.updated", ...where, update });
           // The approvals screen shows it ran (and what came back).
           const [ran] = await db.select().from(approvals).where(eq(approvals.id, approval.id));
           if (ran) await publishApproval({ db, pubsub: deps.pubsub }, ran, "approval.decided").catch(() => {});
