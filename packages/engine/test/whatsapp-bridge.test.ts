@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeVoiceOut, createFakeWhatsAppGateway, DEFAULT_VOICE_OUT_FEMALE } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema } from "@dougbot/db";
 import {
   answerWhatsAppChat,
   askWhoThisIs,
@@ -254,6 +254,21 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
   async function toolsFor(deps: WhatsAppAgentDeps, ctx: ToolContext) {
     return createWhatsAppToolSource(deps).tools(ctx);
   }
+
+  test("a workspace without a number takes one lookup and sees a new number at the next listing", async () => {
+    f = await setup();
+    const ctx = ctxFor({ runId: Bun.randomUUIDv7() });
+    const source = createWhatsAppToolSource({
+      db: f.db,
+      gateway: null,
+      keyWrappers: [f.keyWrapper],
+      hookBase: "http://localhost",
+    });
+    const empty = await countQueries(() => source.tools(ctx));
+    expect(empty).toEqual({ result: [], queries: 1 });
+    await number();
+    expect((await source.tools(ctx)).map((t) => t.name)).toContain("whatsapp_read");
+  });
 
   test("the number's agent sees its conversations, reads them as outside text, and finds words in them", async () => {
     f = await setup({ reply });

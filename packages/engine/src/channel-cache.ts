@@ -1,4 +1,4 @@
-import { and, asc, type Database, eq, isNull, or, schema } from "@dougbot/db";
+import { and, asc, type Database, type Executor, eq, isNull, or, schema } from "@dougbot/db";
 import { caches } from "./cache";
 import type { ChannelOverride } from "./permissions";
 
@@ -24,7 +24,7 @@ export interface CachedChannelOverrideRow {
 }
 
 /** Channel row through the per-process cache (`orgId:channelId`). */
-export function getChannelCached(db: Database, orgId: string, channelId: string) {
+export function getChannelCached(db: Executor, orgId: string, channelId: string) {
   return caches.channels.getOrLoad(`${orgId}:${channelId}`, async () => {
     const [row] = await db
       .select()

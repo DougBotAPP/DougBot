@@ -1439,6 +1439,7 @@ export class RunnerDaemon implements RequestObserver {
       runnerHome: home,
       ...(initialIdleMs !== undefined ? { idleMs: initialIdleMs } : {}),
       maxProcesses: config.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,
+      hotSpare: true,
       accounts: this.accounts,
       hasHandoff: singleUserHandoff,
       onTurnEnd: (id) => mcpRef?.clearPersonWaits(id),

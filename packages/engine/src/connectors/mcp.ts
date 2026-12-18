@@ -22,8 +22,9 @@ import type { Judge } from "../judge";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "../net-guard";
 import { replyThreadOf } from "../runs";
 import { maskValues } from "../tool-detail";
+import { queryNames } from "../tools/directory";
 import { MAX_RESULT_CHARS } from "../tools/gateway";
-import type { ToolContext, ToolDefinition, ToolReload, ToolSource } from "../tools/types";
+import type { ToolContext, ToolDefinition, ToolListing, ToolReload, ToolSource } from "../tools/types";
 import { CONNECTOR_CATALOG, type ConnectorTool, connectorScope, fillTitle } from "./catalog";
 import { sqlArgOf } from "./classify";
 import { composioFailure, composioServiceOf } from "./composio";
@@ -585,6 +586,8 @@ const believedFor = (misses: number) => Math.min(EMPTY_RETRY_MS * 3 ** (misses -
 export const LIST_TIMEOUT_MS = 8000;
 /** Longer first-listing budget so cold OAuth refresh, initialize and paginated tools/list don't fail at 8 s. */
 export const FIRST_LIST_TIMEOUT_MS = 15_000;
+/** Share one cold discovery with any subsequent search or call, without holding the model for its whole deadline. */
+export const PROMPT_LIST_GRACE_MS = 40;
 /** How long a Cloudflare account probe that failed or ran out of time waits before a listing asks again. */
 export const CLOUDFLARE_PROBE_RETRY_MS = 10 * 60_000;
 /** How old the last good list may be and still stand in for a listing that failed or came back empty. */
@@ -777,11 +780,15 @@ export function createConnectorToolSource(
 
   /**
    * The server's tools, stale-while-revalidate: a list past its TTL is returned at once while one refresh per
-   * connection runs behind it. A connection with no list yet, or one older than `SERVE_STALE_MS`, waits on the network
-   * (at most `listTimeoutMs`). A refresh that fails or comes back empty keeps the last list that long; with no tools
+   * connection runs behind it. For a cold connection only an explicit lookup or a caller without discovery
+   * waits for the full listing. A refresh that fails or comes back empty keeps the last list that long; with no tools
    * to serve, that answer is believed for a short while only (`believedFor`).
    */
-  async function serverTools(connection: ConnectorConnection): Promise<McpTool[]> {
+  async function serverTools(connection: ConnectorConnection, partial?: ToolListing): Promise<McpTool[]> {
+    // usableConnections already restricted personal accounts to the run's one requester. Discovery can
+    // return this account's tools mid-turn, so the session key must know the owner even on a cold miss.
+    const prompt = partial && !partial.names && !partial.queries;
+    if (prompt && connection.ownerUserId) partial.personalOwnerId = connection.ownerUserId;
     const key = listingKey(connection);
     const hit = cache.get(key);
     const now = Date.now();
@@ -790,10 +797,23 @@ export function createConnectorToolSource(
       return hit.tools;
     }
     if (hit && now - hit.at < hit.wait) {
+      if (prompt) partial.deferred = true;
       if ("failed" in hit) throw hit.failed;
       return hit.tools;
     }
-    return refreshTools(connection, key);
+    if (!partial) return refreshTools(connection, key);
+    // Keep the full network deadline and pin checks. Only the prompt's wait ends early.
+    // Don't charge the grace again for a listing already under way or a retry after failure.
+    if (prompt) {
+      const wait = !listing.has(key) && !hit?.misses;
+      const pending = refreshTools(connection, key).catch(() => []);
+      if (wait) {
+        const ready = await Promise.race([pending, Bun.sleep(PROMPT_LIST_GRACE_MS)]);
+        if (ready?.length) return ready;
+      }
+    }
+    partial.deferred = true;
+    return [];
   }
 
   /** One listing per connection at a time, however many ask. `forced`: a call asked for it (`reload`). */
@@ -1144,6 +1164,7 @@ export function createConnectorToolSource(
     connection: ConnectorConnection,
     run: Awaited<ReturnType<typeof usableConnections>>,
     rows: ConnectionToolRows,
+    defer?: ToolListing,
   ): Promise<ToolDefinition[]> {
     // A sign-in that stopped working (a Composio account too) has no tools until it is reconnected.
     if (connection.status === "needs_reconnect") return [];
@@ -1169,10 +1190,11 @@ export function createConnectorToolSource(
     const before = reclassified;
     let listed: McpTool[];
     try {
-      listed = await serverTools(connection);
+      listed = await serverTools(connection, defer);
     } catch {
       return [];
     }
+    if (listed.length === 0) return [];
     // The listing found changed tools: their levels are the ones worked out from the new version.
     if (reclassified !== before) classified = await classifiedTools(deps.db, connection.id);
     // An action this server's catalog gained since the connection was made: its level is worked out, and it is in.
@@ -1364,7 +1386,7 @@ export function createConnectorToolSource(
 
   return {
     name: "connectors",
-    async tools(ctx) {
+    async tools(ctx, purpose) {
       // Only the connections this run may use: the team's, and its person's own (ADR 0099 addendum).
       const run = await usableConnections(ctx, await activeConnections(ctx.db, ctx.orgId));
       // The tool rows of every custom connection in one read, not one or three per connection.
@@ -1373,11 +1395,47 @@ export function createConnectorToolSource(
         run.connections.filter(isCustom).map((c) => c.id),
       );
       // Every connection lists at once; the result keeps the connections' order.
-      const lists = await Promise.all(run.connections.map((connection) => toolsOf(connection, run, rows)));
+      const targets = purpose && listingTargets(run.connections, purpose);
+      const lists = await Promise.all(
+        run.connections.map((connection) => {
+          const defer = targets && !targets.has(toolPrefixOfConnection(connection)) ? purpose : undefined;
+          return toolsOf(connection, run, rows, defer);
+        }),
+      );
       return lists.flat();
     },
     reload,
   };
+
+  /** No targets for a prompt. Undefined means the search needs every server, including pending ones. */
+  function listingTargets(connections: ConnectorConnection[], purpose: ToolListing) {
+    const targets = new Set(purpose.names?.map((name) => matchPrefix(connections, name)));
+    for (const query of purpose.queries ?? []) {
+      const names = queryNames(query);
+      let matched = false;
+      for (const connection of connections) {
+        const prefix = toolPrefixOfConnection(connection);
+        if (names(connection.label) || names(prefix)) {
+          targets.add(prefix);
+          matched = true;
+        }
+      }
+      // Include every matching account, and fall back to the full catalog for even one broad query.
+      if (!matched) return undefined;
+    }
+    return targets;
+  }
+
+  /** Keep two accounts apart even when the first one's prefix starts the second one's name. */
+  function matchPrefix(connections: ConnectorConnection[], name: string) {
+    let best = "";
+    for (const c of connections) {
+      const raw = toolPrefixOfConnection(c);
+      const p = !isCustom(c) && CONNECTOR_CATALOG[c.connector]?.native ? raw.replace(/-/g, "_") : raw;
+      if (name.startsWith(`${p}_`) && p.length > best.length) best = p;
+    }
+    return best;
+  }
 
   /**
    * A call named a tool of a connection whose listing came back empty or failed: listed again, once while that answer
@@ -1387,16 +1445,9 @@ export function createConnectorToolSource(
     const run = await usableConnections(ctx, await activeConnections(ctx.db, ctx.orgId));
     const out: ToolReload = { reloaded: false, problems: [] };
     // Assign each asked tool name to the longest matching connection prefix so `stripe_2_*` never hits `stripe`.
-    const prefixes = run.connections.map((c) => {
-      const raw = toolPrefixOfConnection(c);
-      return !isCustom(c) && CONNECTOR_CATALOG[c.connector]?.native ? raw.replace(/-/g, "_") : raw;
-    });
     const askedByPrefix = new Map<string, string[]>();
     for (const name of names) {
-      let best = "";
-      for (const p of prefixes) {
-        if (name.startsWith(`${p}_`) && p.length > best.length) best = p;
-      }
+      const best = matchPrefix(run.connections, name);
       if (!best) continue;
       const list = askedByPrefix.get(best) ?? [];
       list.push(name);
@@ -1460,8 +1511,9 @@ export function createConnectorToolSource(
     connection: ConnectorConnection,
     run: Awaited<ReturnType<typeof usableConnections>>,
     rows: ConnectionToolRows,
+    defer?: ToolListing,
   ): Promise<ToolDefinition[]> {
-    if (isCustom(connection)) return customToolsOf(connection, run, rows);
+    if (isCustom(connection)) return customToolsOf(connection, run, rows, defer);
     const out: ToolDefinition[] = [];
     const def = CONNECTOR_CATALOG[connection.connector];
     // A sign-in that stopped working has no tools until Reconectar. A connector of our own has no MCP server.
@@ -1470,7 +1522,7 @@ export function createConnectorToolSource(
     const named = auditLabel(connection);
     let listed: McpTool[];
     try {
-      listed = await serverTools(connection);
+      listed = await serverTools(connection, defer);
     } catch {
       return out; // an unreachable server hides its tools for this turn
     }

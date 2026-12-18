@@ -789,6 +789,7 @@ export async function useDougTeam(
         .onConflictDoUpdate({ target: organizationSettings.orgId, set: { dougTeam } });
       caches.orgSettings.delete(`${orgId}:dougTeam`);
       caches.orgResources.delete(`${orgId}:houseSkills`);
+      caches.orgResources.delete(`${orgId}:skills`);
       return out;
     });
   } catch (error) {

@@ -1,18 +1,39 @@
-import { BRAIN_PREWARM_PROTOCOL } from "@dougbot/adapters/machine-protocol";
+import {
+  BRAIN_PREWARM_PROTOCOL,
+  FIRST_TURN_PREWARM_PROTOCOL,
+  type FirstTurnPrewarm,
+  supportsDeferredSystem,
+} from "@dougbot/adapters/machine-protocol";
 import type { Database } from "@dougbot/db";
 import { and, desc, eq, gt, inArray, isNull, ne, schema, sql } from "@dougbot/db";
+import { canTalkTo, speakerOf } from "./audience";
+import { contextFields } from "./brains/claude-code";
+import {
+  brainEffortFor,
+  brainModelFor,
+  computerBrainUnavailable,
+  ownSignInProven,
+  planIsOwners,
+} from "./brains/select";
+import { requireChannelAccess } from "./channels";
+import { reserveFirstTurn } from "./cli-session/first-turn";
 import type { MachineHub } from "./machine-hub";
+import { cliMcpPolicyForTurn } from "./machine-mcps";
+import { can } from "./organizations";
+import { isRightHand } from "./right-hand";
+import { workRefusal } from "./standing";
+import { isT3CoderAgent } from "./t3-code/eligible";
+import { asksOf, cliApprovalsLevel } from "./tools/run-policy";
 
 /**
  * A person typing in a conversation where an agent thinks as a Claude Code session: its computer starts that
  * session's process now (`brain.prewarm`), so the turn their message starts finds it warm instead of waiting for the
- * CLI to start (a cold start took 0.44 s, p95 1.08 s, in half the interactive turns). Only in a person's DM with one
- * agent (docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md, addendum 2026-12-05): in a shared channel the
- * person may be writing to someone else. Only sessions that already answered there, on a computer that is on and
- * knows the op; the computer starts nothing it has no launch of.
+ * CLI to start (a cold start took 0.44 s, p95 1.08 s, in half the interactive turns). Only a person's DM with one
+ * agent or an explicit address to a member of the channel (docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md).
+ * A first turn can start an empty process on a compatible computer. Only a real turn can supply its instructions.
  */
 
-/** A conversation asks again at most this often: typing frames come every few seconds while a person writes. */
+/** A conversation asks about the same agent at most this often. */
 export const PREWARM_EVERY_MS = 60_000;
 /**
  * Sessions whose last turn is older than this aren't warmed: the conversation moved on. A day, as long as the runner
@@ -28,6 +49,10 @@ export interface TypingIn {
   orgId: string;
   channelId: string;
   threadId: string | null;
+  /** A completed leading @address in a channel. The socket supplies the authenticated person. */
+  mention?: { agentId: string; userId: string };
+  /** From the socket, never from the typing frame. A first turn in a DM needs the actual sender too. */
+  personId?: string;
 }
 
 export interface CliPrewarm {
@@ -35,41 +60,97 @@ export interface CliPrewarm {
   typing(where: TypingIn): Promise<number>;
 }
 
+async function canWarmAgent(db: Database, where: TypingIn, mention: NonNullable<TypingIn["mention"]>) {
+  const { agentId, userId } = mention;
+  const { orgId, channelId, threadId } = where;
+  const { channel, membership } = await requireChannelAccess(db, userId, orgId, channelId);
+  if (
+    (channel.kind !== "channel" && channel.kind !== "dm") ||
+    (!where.mention && channel.kind !== "dm") ||
+    (!threadId && channel.replyInThreads) ||
+    workRefusal(membership.standing) ||
+    !can(membership, "post")
+  )
+    return false;
+  // A hint cannot name an agent from outside this channel, or another channel's session as a thread.
+  const { agents, channelMembers, messages } = schema;
+  const [present] = await db
+    .select({ ownerUserId: agents.ownerUserId })
+    .from(channelMembers)
+    .innerJoin(agents, eq(agents.id, channelMembers.agentId))
+    .where(
+      and(
+        eq(agents.orgId, orgId),
+        eq(agents.brain, "claude_code"),
+        eq(agents.cliSession, true),
+        isNull(agents.operatorHoldAt),
+        isNull(agents.archivedAt),
+        isNull(agents.deletedAt),
+        eq(channelMembers.orgId, orgId),
+        eq(channelMembers.channelId, channelId),
+        eq(channelMembers.agentId, agentId),
+        threadId
+          ? sql`exists(select 1 from ${messages} where ${messages.orgId} = ${orgId}::uuid
+              and ${messages.channelId} = ${channelId}::uuid and ${messages.id} = ${threadId}::uuid
+              and ${messages.threadId} is null and ${messages.deletedAt} is null)`
+          : undefined,
+      ),
+    )
+    .limit(1);
+  return !!present && canTalkTo(present, userId, speakerOf(membership));
+}
+
 export function createCliPrewarm(deps: {
   db: Database;
   hub: Pick<MachineHub, "call" | "status">;
+  toolsOnDemand?: boolean;
   now?: () => number;
 }): CliPrewarm {
   const now = deps.now ?? Date.now;
-  const asked = new Map<string, number>();
+  const asked = new Map<string, { at: number; agentId?: string }[]>();
 
   return {
     async typing(where) {
       const conversation = where.threadId ?? where.channelId;
-      const key = `${where.orgId}:${conversation}`;
+      const { mention } = where;
+      let recipient = mention;
+      // The first keystroke often precedes the mention. It must not consume the channel's chance to warm.
+      const key = `${where.orgId}:${where.channelId}:${conversation}:${mention ? "mention" : "dm"}`;
       const at = now();
-      const last = asked.get(key);
-      if (last !== undefined && at - last < PREWARM_EVERY_MS) return 0;
+      // Two people in the channel can be writing to different agents. Reserve a slot before any await,
+      // so concurrent frames cannot start the same session twice or exceed the conversation limit.
+      const recent = (asked.get(key) ?? []).filter((entry) => at - entry.at < PREWARM_EVERY_MS);
+      if (recent.length >= PREWARM_AGENTS || recent.some((entry) => entry.agentId === mention?.agentId)) return 0;
       asked.delete(key);
-      asked.set(key, at);
+      asked.set(key, [...recent, { at, ...(mention ? { agentId: mention.agentId } : {}) }]);
       for (const old of asked.keys()) {
         if (asked.size <= ASKED_KEPT) break;
         asked.delete(old);
       }
-      // A person and one agent: whoever types there writes to it.
-      const cm = schema.channelMembers;
-      const [dm] = await deps.db
-        .select({ people: sql<number>`count(${cm.userId})`, agents: sql<number>`count(${cm.agentId})` })
-        .from(schema.channels)
-        .innerJoin(cm, eq(cm.channelId, schema.channels.id))
-        .where(
-          and(
-            eq(schema.channels.orgId, where.orgId),
-            eq(schema.channels.id, where.channelId),
-            eq(schema.channels.kind, "dm"),
-          ),
-        );
-      if (!dm || Number(dm.people) > 1 || Number(dm.agents) !== 1) return 0;
+      if (mention) {
+        if (!(await canWarmAgent(deps.db, where, mention).catch(() => false))) return 0;
+      } else {
+        // A person and one agent: whoever types there writes to it.
+        const cm = schema.channelMembers;
+        const [dm] = await deps.db
+          .select({
+            people: sql<number>`count(${cm.userId})`,
+            agents: sql<number>`count(${cm.agentId})`,
+            person: sql<string | null>`max(${cm.userId}::text)`,
+            agent: sql<string | null>`max(${cm.agentId}::text)`,
+          })
+          .from(schema.channels)
+          .innerJoin(cm, eq(cm.channelId, schema.channels.id))
+          .where(
+            and(
+              eq(schema.channels.orgId, where.orgId),
+              eq(schema.channels.id, where.channelId),
+              eq(schema.channels.kind, "dm"),
+            ),
+          );
+        if (!dm || Number(dm.people) > 1 || Number(dm.agents) !== 1) return 0;
+        if (dm.agent && dm.person && where.personId === dm.person) recipient = { userId: dm.person, agentId: dm.agent };
+      }
       const s = schema.agentCliSessions;
       const rows = await deps.db
         .select({
@@ -84,7 +165,18 @@ export function createCliPrewarm(deps: {
         .where(
           and(
             eq(s.orgId, where.orgId),
-            inArray(s.conversation, [...new Set([conversation, where.channelId])]),
+            mention
+              ? and(
+                  eq(s.conversation, conversation),
+                  eq(s.agentId, mention.agentId),
+                  eq(s.machineId, schema.agents.machineId),
+                  sql`not exists (select 1 from ${schema.conversationSessions} cs
+                    where cs.org_id = ${where.orgId}::uuid and cs.channel_id = ${where.channelId}::uuid
+                      and cs.started_at > ${s.createdAt})`,
+                )
+              : inArray(s.conversation, [...new Set([conversation, where.channelId])]),
+            eq(schema.agents.orgId, where.orgId),
+            isNull(schema.agents.operatorHoldAt),
             eq(s.brain, "claude_code"),
             ne(s.state, "closed"),
             gt(s.lastTurnAt, new Date(at - PREWARM_RECENT_MS)),
@@ -94,6 +186,88 @@ export function createCliPrewarm(deps: {
         )
         .orderBy(desc(s.lastTurnAt))
         .limit(PREWARM_AGENTS * 2);
+      if (!rows.length && recipient) {
+        if (!mention && !(await canWarmAgent(deps.db, where, recipient).catch(() => false))) return 0;
+        const { orgId, channelId } = where;
+        const { agentId, userId } = recipient;
+        const a = schema.agents;
+        // A missing eligible resume can also mean an old, moved or retired session. Never predict a replacement.
+        const [agent] = await deps.db
+          .select({
+            orgId: a.orgId,
+            handle: a.handle,
+            role: a.role,
+            houseTemplate: a.houseTemplate,
+            name: a.name,
+            ownerUserId: a.ownerUserId,
+            machineId: a.machineId,
+            builtin: a.builtin,
+            brain: a.brain,
+            brainModel: a.brainModel,
+            brainEffort: a.brainEffort,
+            contextTokens: a.contextTokens,
+            autoCompact: a.autoCompact,
+            cliAccess: a.cliAccess,
+            approvalsLevel: a.approvalsLevel,
+          })
+          .from(a)
+          .where(
+            and(
+              eq(a.orgId, orgId),
+              eq(a.id, agentId),
+              eq(a.brain, "claude_code"),
+              eq(a.cliSession, true),
+              isNull(a.operatorHoldAt),
+              isNull(a.archivedAt),
+              isNull(a.deletedAt),
+              isNull(a.brainAccountId),
+              sql`not exists (select 1 from ${s} where ${s.orgId} = ${orgId}::uuid and ${s.agentId} = ${agentId}::uuid
+            and (${s.conversation} = ${conversation} or ${s.conversation} = ${channelId}))`,
+            ),
+          );
+        if (!agent?.machineId || !agent.ownerUserId) return 0;
+        const machineId = agent.machineId;
+        const status = await deps.hub.status(machineId).catch(() => null);
+        if (
+          !status ||
+          status.orgId !== orgId ||
+          status.protocol < FIRST_TURN_PREWARM_PROTOCOL ||
+          status.mode === "system" ||
+          status.standby ||
+          status.pairedByUserId !== agent.ownerUserId ||
+          !supportsDeferredSystem(status.executors?.claude?.version) ||
+          !ownSignInProven(status.executors, "claude_code") ||
+          computerBrainUnavailable("claude_code", machineId, status, at) ||
+          !(await planIsOwners(deps.db, agent, machineId, undefined))
+        )
+          return 0;
+        const chat = isRightHand(agent);
+        if (!chat && (await cliMcpPolicyForTurn(deps.db, orgId, machineId, "claude"))?.enabled) return 0;
+        const first: FirstTurnPrewarm = {
+          mode: chat ? "chat" : "work",
+          // A workspace default, independent of anything typed. The real request must match at dispatch.
+          ...(!chat && deps.toolsOnDemand && !isT3CoderAgent(agent) ? { readAnswer: true } : {}),
+          ...(chat ? {} : asksOf(cliApprovalsLevel(agent.approvalsLevel, true, agent.cliAccess))),
+          model: brainModelFor("claude_code", agent),
+          effort: brainEffortFor(agent, "claude_code"),
+          ...contextFields(status.protocol, { contextTokens: agent.contextTokens ?? undefined }, "claude_code"),
+          ...(agent.autoCompact === false ? { autoCompact: false } : {}),
+        };
+        const session = reserveFirstTurn(
+          deps.db,
+          { orgId, channelId, conversation, agentId, userId, machineId },
+          at + PREWARM_EVERY_MS,
+        );
+        void deps.hub
+          .call<"brain.prewarm">(machineId, {
+            op: "brain.prewarm",
+            agent: { id: agentId, handle: agent.handle, name: agent.name },
+            session,
+            first,
+          })
+          .catch(() => undefined);
+        return 1;
+      }
       // The thread's own session first, then the channel's, one per agent.
       const picked = new Map<string, (typeof rows)[number]>();
       for (const row of [...rows].sort(
@@ -103,7 +277,7 @@ export function createCliPrewarm(deps: {
       let sent = 0;
       for (const row of picked.values()) {
         const status = await deps.hub.status(row.machineId).catch(() => null);
-        if (!status?.online || status.protocol < BRAIN_PREWARM_PROTOCOL) continue;
+        if (!status?.online || status.paused || status.protocol < BRAIN_PREWARM_PROTOCOL) continue;
         sent += 1;
         // A head start: whatever the computer answers, the turn starts the process itself as before.
         void deps.hub

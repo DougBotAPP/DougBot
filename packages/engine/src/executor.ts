@@ -81,6 +81,7 @@ import {
 } from "./authority";
 import { AUTO_CONTINUE_MAX, lastToolsSucceeded, mayContinueAlone, triggerRequester } from "./auto-continue";
 import {
+  ANSWER_FAST_CHOICE,
   type AutoChoice,
   type AutoLine,
   type AutoModelRecord,
@@ -198,7 +199,14 @@ import { agentBrowserProfiles } from "./browser/profiles";
 import { browsersPrompt } from "./browser/tools";
 import { BROWSER_SCOPE } from "./browser/types";
 import { typingLogFor, waitForBurst } from "./burst";
-import { caches, cachesEnabled, invalidateChannelLatest, markOrgResource } from "./cache";
+import {
+  caches,
+  cachesEnabled,
+  clearRunReadMemo,
+  invalidateChannelLatest,
+  markOrgResource,
+  withRunReadMemo,
+} from "./cache";
 import {
   isShutdown,
   RUN_HEARTBEAT_MS,
@@ -237,7 +245,7 @@ import { withLabPath } from "./cli-session/lab-path";
 import { holdForLane } from "./cli-session/lanes";
 import { jobSkills } from "./cli-session/lean";
 import { pieceOf } from "./cli-session/pieces";
-import { catalogBrain } from "./cli-session/tool-catalog";
+import { answerDirect, catalogBrain } from "./cli-session/tool-catalog";
 import { type CliSessionTurn, cliSessionTurn } from "./cli-session/turn-context";
 import { kickRoomQueue, publishQueueChanged, roomGate, roomHead } from "./computer-queue";
 import {
@@ -252,8 +260,10 @@ import {
   owesTaskHandOff,
 } from "./consultations";
 import {
+  answerPrecision,
   buildRunContext,
   type ContextBlock,
+  cliAnswerFormat,
   conversationText,
   getChannelCached,
   isComputerTurnBlock,
@@ -310,6 +320,7 @@ import {
   triedCalls,
   verdictRecord,
 } from "./continuation";
+import { sessionWindowAt } from "./conversation-sessions";
 import { modelInfoFor } from "./credentials";
 import { sha256 } from "./crypto";
 import { widgetRunWaitChanged } from "./dashboards/refresh-fire";
@@ -485,7 +496,7 @@ import {
 } from "./right-hand";
 import { seatState } from "./right-hand-seats";
 import { runOriginOf, withRoutineBrain } from "./routine-brain";
-import { routineBriefOf } from "./routine-brief";
+import { isRoutineRoomKey, routineBriefOf } from "./routine-brief";
 import { missStaleRoutineRun, routineRunWaitingForComputer, routineRunWaitingForPlan } from "./routine-firing";
 import { closeRoutineRun, type RoutineRunEnd, recordRoutineReportMessage, routineFailureEnd } from "./routine-ledger";
 import { learnScript, type RoutineScript, runScript, SCRIPT_STALE_MS, SCRIPT_TITLE, scriptFor } from "./routine-script";
@@ -591,6 +602,7 @@ import { billingHold, standingErrorDetail, standingRefusal } from "./standing";
 import { unansweredNote, withoutSteerNote } from "./steer-framing";
 import { personAskedLately, rerootRun, runStretchOf } from "./stretch";
 import { isStuck, noteStep, STUCK_END_NOTE, STUCK_END_REPLY_NOTE, STUCK_NOTE, type StuckState } from "./stuck";
+import { isT3CoderAgent } from "./t3-code/eligible";
 import { isT3Tool } from "./t3-code/tools";
 import { archivedAgentsPrompt, FIND_AGENT_TOOL, renamedAgentsPrompt, teammateMeans } from "./team";
 import { linkRunChecks, runChecksForReply } from "./team-actions";
@@ -603,8 +615,22 @@ import {
   scrubSignIns,
 } from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
-import { aboutStrategy, chooseToolGroups, keptToolGroups, recentForJudge, type ToolGroupChoice } from "./tool-loading";
 import {
+  aboutStrategy,
+  asksForAnswer,
+  asksFromChatOnly,
+  chooseToolGroups,
+  keptToolGroups,
+  namedAppGroup,
+  needsExternalLookup,
+  needsLocalTools,
+  recentForJudge,
+  simpleAppLookup,
+  type ToolGroupChoice,
+} from "./tool-loading";
+import {
+  ANSWER_TOOLS,
+  DIRECTORY_MAX_TOOLS,
   EVERY_TOOL,
   isCore,
   isStableTool,
@@ -621,7 +647,7 @@ import {
 } from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, resultSize, type ToolGateway } from "./tools/gateway";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
-import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
+import type { ToolContext, ToolDefinition, ToolListing, ToolOutput } from "./tools/types";
 import {
   actingCause,
   CONTINUE_AFTER_WORK_CAUSES,
@@ -805,7 +831,7 @@ export interface EngineDeps {
   conductJudges?: boolean;
   /** Memory and summaries (ADR 0017). Without it the context is the recent conversation only. */
   context?: ContextDeps;
-  /** Latency measurements (`trigger_to_claim_ms`, `claim_to_first_delta_ms`, `run_ms`), for logs. */
+  /** Latency measurements (`trigger_to_claim_ms`, `claim_to_first_brain_ms`, `claim_to_first_delta_ms`, `run_ms`). */
   onTiming?(name: string, ms: number, attrs: Record<string, unknown>): void;
   /** Per-run breakdown: time and SQL statements per stage (logged at debug level). */
   onRunProfile?(profile: {
@@ -903,6 +929,10 @@ export interface Transcript {
   messages: ModelMessage[];
   /** Tools on demand (ADR 0043): the tool groups this run listed up front; absent = every tool. */
   toolGroups?: string[];
+  /** On a CLI session the bridge lists a smaller catalog for this run. The granted set is unchanged. */
+  answerCatalog?: true;
+  /** Short non-local question: uses lightweight answer launch (`--system-prompt` + `ToolSearch`). */
+  readAnswer?: true;
   /** The trigger's message: the model brain reads the per-turn notes after it (`turnNotes`, token-trim B8). */
   notesAt?: number;
   /** Hash of what its computer session's system prompt depends on (`RunContext.sessionPrompt`, granted scopes). */
@@ -1734,7 +1764,7 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
   try {
     // Its rows name the agent or routine that acted, not the system (docs/adr/doug-0152-auditable-ai-governance.md §3).
     return await asRunWork(deps.db, runId, () =>
-      executeRunInner(deps, runId, options, prof, abort.signal, steerGate, whatsappTyping),
+      withRunReadMemo(() => executeRunInner(deps, runId, options, prof, abort.signal, steerGate, whatsappTyping)),
     );
   } finally {
     steerGate.close();
@@ -2362,6 +2392,14 @@ async function executeRunInner(
   let endWithHeld: (() => Promise<void>) | null = null;
   /** Initial transcript queued for persistence once `brainPlan` is chosen so `transcript` + `brain` merge into one update. */
   let initialTranscriptPending: Transcript | null = null;
+  /** Effective `brain` column change held so a computer brain's first turn folds it into its pre-turn `saveTranscript`. */
+  let pendingBrainUpdate: BrainKind | null = null;
+  const flushPendingBrain = async () => {
+    if (!pendingBrainUpdate) return;
+    const b = pendingBrainUpdate;
+    pendingBrainUpdate = null;
+    await recordRunBrain(db, run.id, b);
+  };
   /** `ledger`: the routine run's coded reason when the run error's own code isn't the right one. */
   const fail = async (reason: string, ledger?: { code: string; detail?: string }) => {
     // The turn after a held reply failed (its provider, its plan): that reply is still the answer, and it goes out.
@@ -2372,10 +2410,22 @@ async function executeRunInner(
       !standingErrorDetail(reason)
     )
       return endWithHeld();
-    if (initialTranscriptPending) {
+    if (initialTranscriptPending || pendingBrainUpdate) {
       const t0 = initialTranscriptPending;
+      const brain = pendingBrainUpdate;
       initialTranscriptPending = null;
-      later(() => saveTranscript(db, t0));
+      pendingBrainUpdate = null;
+      later(() =>
+        db
+          .update(agentRuns)
+          .set({
+            ...(t0 ? { transcript: storedTranscript(t0) } : {}),
+            ...(brain ? { brain } : {}),
+            updatedAt: new Date(),
+            ...worked(),
+          })
+          .where(eq(agentRuns.id, run.id)),
+      );
     }
     await deferred;
     const plan = brainPlan && isComputerBrain(brainPlan.kind) ? BRAIN_PLAN_NAMES[brainPlan.kind] : undefined;
@@ -2646,7 +2696,11 @@ async function executeRunInner(
   const authority = () => (behind ??= runAuthority(db, run));
   // Independent reads together: the trigger, and the tools it may use. Memory's query is embedded meanwhile
   // (`warmMemoryQuery`): it reads only the trigger's words, never a tool, and the listing waits on the network too.
-  const [triggerRows, granted] = await Promise.all([
+  const cliPure = agent?.cliSession === true && brainOf(agent.brain) !== "model";
+  const canDiscover =
+    cliPure || ctx.loadedGroups != null || (needsContext && deps.toolsOnDemand && deps.context?.judge);
+  const listing: ToolListing | undefined = canDiscover ? {} : undefined;
+  const [{ trigger, question, chatOnly }, granted, reviewSettings, initialAi] = await Promise.all([
     (!needsContext
       ? Promise.resolve([])
       : topTrigger
@@ -2657,23 +2711,41 @@ async function executeRunInner(
             .where(and(eq(schema.messages.orgId, run.orgId), eq(schema.messages.id, run.triggerMessageId)))
     ).then((rows) => {
       const said = rows[0];
+      const meta = said?.meta;
+      const question =
+        said?.authorType === "person" &&
+        !run.background &&
+        !meta?.routine &&
+        !meta?.viaRoutine &&
+        !meta?.artifacts &&
+        !meta?.media &&
+        !meta?.voice &&
+        !meta?.liveRef &&
+        !meta?.page &&
+        !meta?.screen
+          ? said.body
+          : "";
+      const chatOnly = asksFromChatOnly(question);
       // Only a new run reads memory, and never one an app's message started (`appRun` below).
-      if (said && !transcript && deps.context) {
+      if (said && !transcript && deps.context && !chatOnly) {
         const memory = deps.context;
         void (said.authorType === "person" ? Promise.resolve(false) : authority().then(fromApp, () => true)).then(
           (app) => app || warmMemoryQuery(memory, run.orgId, said.body),
         );
       }
-      return rows;
+      return { trigger: said, question, chatOnly };
     }),
     deps.tools
-      ? prof.time("tools", () => deps.tools?.granted(ctx, heldBack) ?? Promise.resolve([]))
+      ? prof.time("tools", () => deps.tools?.granted(ctx, heldBack, listing) ?? Promise.resolve([]))
       : Promise.resolve([]),
+    memoryReviewSettingsOf(db, run.orgId).catch(() => ({
+      interval: 0 as const,
+      skillLearning: "automatic" as const,
+    })),
+    needsContext && agent && !agent.archivedAt
+      ? prof.time("ai_state", () => agentAiState({ db, gateway: deps.gateway, machines: deps.machines }, agent, run))
+      : null,
   ]);
-  const reviewSettings = await memoryReviewSettingsOf(db, run.orgId).catch(() => ({
-    interval: 0 as const,
-    skillLearning: "automatic" as const,
-  }));
   const reviewActive = reviewSettings.interval > 0;
   // When the background memory reviewer is active (docs/adr/doug-0096-memory-reviewer.md), omit `save_how_to` so
   // procedures become skills through the reviewer instead of legacy how-to notes.
@@ -2682,29 +2754,42 @@ async function executeRunInner(
       if (granted[i]?.name === "save_how_to") granted.splice(i, 1);
     }
   }
-  let tools = presentTools(granted, isSensitive, ctx.loadedGroups);
+  // Keep the advertised core consistent while the optional group prediction runs. The same choice is stored
+  // below for subsequent calls. A small catalog already fits and gains nothing from an extra search.
+  const shortAnswer =
+    needsContext && deps.toolsOnDemand && !trigger?.meta.via && !run.workId && !run.issueId && asksForAnswer(question);
+  const shortQuestion = shortAnswer && granted.length > DIRECTORY_MAX_TOOLS;
+  const answering = shortQuestion && deps.context?.judge && !every && agent?.brain === "model";
+  const answerCatalog = shortQuestion && cliPure && (chatOnly || !needsLocalTools(question));
+  const readAnswerTurn = shortAnswer && cliPure && (chatOnly || !needsLocalTools(question));
+  const answerCompact =
+    shortAnswer &&
+    !run.background &&
+    Boolean(agent) &&
+    !isRightHand(agent) &&
+    (agent?.brain === "model" || readAnswerTurn);
+  if (answering) ctx.loadedGroups = [ANSWER_TOOLS];
+  const toolsForTurn = () => presentTools(granted, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
+  // A cold server alone must not lower an automatic model's effort floor.
+  const hasTools = granted.length > 0 || listing?.deferred === true;
+  let tools = toolsForTurn();
   /**
    * Only Claude Code defers our tools itself: a run that lists every tool and thinks with another brain (the model
    * brain, a mission's Codex) lists the core tools instead, the rest behind `find_tools`.
    */
   const onDemandForOtherBrain = (t: Transcript) => {
-    if (!listsEveryTool(ctx)) return;
+    if (!listsEveryTool(ctx) && !(listing?.deferred && ctx.loadedGroups == null)) return;
     ctx.loadedGroups = [];
     t.toolGroups = [];
-    tools = presentTools(granted, isSensitive, ctx.loadedGroups);
+    tools = toolsForTurn();
   };
-  const trigger = triggerRows[0];
   if (fresh && trigger)
     deps.onTiming?.("trigger_to_claim_ms", claimedAt - trigger.createdAt.getTime(), { runId: run.id });
   if (!agent || agent.archivedAt) return fail("agent_archived");
   // A new run that can't think (no key, a computer brain signed out or missing) fails here,
   // before the judges below, any context or a model call.
-  if (needsContext) {
-    const ai = await prof.time("ai_state", () =>
-      agentAiState({ db, gateway: deps.gateway, machines: deps.machines }, agent, run),
-    );
-    if (ai.state === "no_ai") return failNoAi(ai.reason ?? "no_key", ai.own, undefined, undefined, ai);
-  }
+  if (initialAi?.state === "no_ai")
+    return failNoAi(initialAi.reason ?? "no_key", initialAi.own, undefined, undefined, initialAi);
   if (!askingForRoom) await publishChannelEvent(deps.pubsub, event("running"));
   // Tools on demand (ADR 0043): a new run lists the core tools and the groups the judge expects it to need.
   let toolChoice = null as ToolGroupChoice | null;
@@ -2749,29 +2834,39 @@ async function executeRunInner(
           routine: run.background || Boolean(trigger?.meta?.routine),
           mission,
           computer: brainOf(agent.brain) !== "model",
-          tools: granted.length > 0,
+          tools: hasTools,
           // Work with tools never thinks on the smallest model (doug-0052, addendum 2026-11-24).
-          ...(granted.length > 0 || isRightHand(agent) ? { floor: "medium" as const } : {}),
+          ...(hasTools || isRightHand(agent) ? { floor: "medium" as const } : {}),
         }),
       )
       .catch(() => fallbackChoice("error"));
   };
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §12): one model, the same every turn; no
-  // judge picks it, and its stand-ins stay only for limits and errors.
-  const cliPure = agent.cliSession === true && brainOf(agent.brain) !== "model";
+  // judge picks it, and its stand-ins stay only for limits and errors. For API agents on Automático, short direct
+  // questions without external app/local-tool lookups take the fast small-tier lane with zero judge wait.
+  const answerFast =
+    shortAnswer &&
+    !run.background &&
+    !isRightHand(agent) &&
+    agent.brain === "model" &&
+    (chatOnly || (!needsLocalTools(question) && !needsExternalLookup(question) && !namedAppGroup(question, granted)));
   const autoAsked =
     needsContext && autoWanted(agent)
       ? cliPure
         ? Promise.resolve(CLI_SESSION_CHOICE)
-        : smallTalkKnown.then((smallTalk) => (smallTalk ? SMALL_TALK_CHOICE : askAuto()))
+        : smallTalkKnown.then((smallTalk) =>
+            smallTalk ? SMALL_TALK_CHOICE : answerFast ? ANSWER_FAST_CHOICE : askAuto(),
+          )
       : null;
   // The judge's answer is awaited where the tools are needed: the context is read meanwhile (`CONTEXT_TOOLS`).
   const judging: Promise<void> | null =
-    needsContext && deps.toolsOnDemand && judge && !cliPure && granted.length > 0 && !every
+    needsContext && deps.toolsOnDemand && judge && !cliPure && hasTools && !every
       ? (async () => {
           const smallTalk = await smallTalkKnown;
+          const app = question && !chatOnly && !smallTalk ? namedAppGroup(question, granted) : null;
+          const lookup = app && !trigger?.meta.via && simpleAppLookup(question);
           const [recent, kept, live] = await Promise.all([
-            smallTalk ? [] : recentMessages(),
+            smallTalk || chatOnly || lookup ? null : recentMessages(),
             keptToolGroups(db, run, granted).catch(() => [] as string[]),
             // Asked from inside a live file, one attached, or in a file's own conversation: its own tools come with
             // it (ADR 0196 §6, ADR 0199).
@@ -2779,26 +2874,29 @@ async function executeRunInner(
           ]);
           const keep = [
             ...kept,
+            ...(app && !kept.includes(app) ? [app] : []),
             ...(live ? [LIVE_FILES_GROUP] : []),
             ...(aboutStrategy(trigger?.body ?? "") ? [STRATEGY_GROUP] : []),
           ];
-          // Small talk asks nothing: the core tools and the groups kept from the run before.
-          const choice: ToolGroupChoice = smallTalk
-            ? { groups: keep, scores: {}, source: "small_talk", kept: keep }
+          // A short lookup whose app is present already has every schema it asked for.
+          const source = smallTalk ? "small_talk" : chatOnly ? "chat_only" : lookup && !live ? "named_app" : null;
+          const choice: ToolGroupChoice = source
+            ? { groups: keep, scores: {}, source, kept: keep }
             : await chooseToolGroups(judge, {
                 orgId: run.orgId,
                 agentId: agent.id,
                 runId: run.id,
                 agent: { name: agent.name, role: agent.role, instructions: agentInstructions(agent) },
                 message: trigger?.body ?? "",
-                recent,
+                recent: recent ?? (await recentMessages()),
                 tools: granted,
                 // The message's words may not mention its file (it may have none), and the agent has to open it.
                 keep: Array.isArray(trigger?.meta.artifacts) ? [...keep, toolGroupKey({ scope: "drive:read" })] : keep,
               });
+          if (answering) choice.groups = [...choice.groups, ANSWER_TOOLS];
           toolChoice = choice;
           ctx.loadedGroups = choice.groups;
-          tools = presentTools(granted, isSensitive, ctx.loadedGroups);
+          tools = toolsForTurn();
           if (choice.groups.includes(toolGroupKey({ scope: BROWSER_SCOPE }))) {
             deps.warmBrowser?.({ orgId: run.orgId, agentId: agent.id, threadRootId: run.threadRootId });
           }
@@ -3305,16 +3403,8 @@ async function executeRunInner(
     // A connector's tool of the same name could come with a group: then it waits.
     if (judging && !granted.every((t) => isCore(t) || !CONTEXT_TOOLS.includes(t.name)))
       await prof.time("judging_tools", () => judging);
-    const pending: { label: string; reason: string }[] = deps.tools
-      ? await prof.time("pending_connectors", () =>
-          pendingConnectors(db, run.orgId, new Set(granted.map((t) => t.name)), run.agentId).catch(() => []),
-        )
-      : [];
     // Skills: only names and descriptions here; the body loads with `load_skill` (progressive disclosure).
     const hasLoadSkill = tools.some((t) => t.name === "load_skill");
-    const skillList = hasLoadSkill
-      ? await prof.time("skills", () => enabledSkills(db, run.orgId, agent.id, run.id))
-      : [];
     // Someone outside reads what a run an app's message started replies (ADR 0252): nothing of memory or the wiki
     // comes in by itself, found by their words; each read of them asks a person. A person's message roots in them.
     const appRun = trigger?.authorType !== "person" && fromApp(await authority().catch(() => null));
@@ -3326,65 +3416,74 @@ async function executeRunInner(
             return "";
           })
         : Promise.resolve("");
-    const readsWiki = tools.some((t) => t.name === "read_wiki_page") && !viaRoutine && !appRun;
+    const readsWiki = !chatOnly && tools.some((t) => t.name === "read_wiki_page") && !viaRoutine && !appRun;
     const personBehind = () => authority().then((a) => a.personId);
-    // Limited to some GitHub repositories: which ones, and where to start.
-    const repositories = granted.some((t) => t.scope.startsWith("github:"))
-      ? repositoriesPrompt(await agentRepositoryList(db, run.orgId, agent.id).catch(() => []))
-      : "";
-    // Its shared browser profiles (ADR 0110), by name.
-    // Granted, not listed: on demand (ADR 0043) the tool is one `use_tool` away, and `promptKey` must not follow tool groups.
-    const browsers = granted.some((t) => t.name === "browser_profile")
-      ? browsersPrompt(await agentBrowserProfiles(db, run.orgId, agent.id), agent.browserProfileId)
-      : "";
-    // Listed in every run of the agent (`EVERY_TOOL`): the prompt speaks of them only where they apply.
-    const [workApplies, choicesApply, sayNowHere, pendingSuggestionNote] = await Promise.all([
-      every ? workMayStart(ctx) : true,
-      every ? someoneAnswers(ctx) : true,
-      // Listed in every run with an id: the line before slow work is spoken of only where people read it as it goes.
-      tools.some((t) => t.name === SAY_NOW_TOOL) ? sayNowApplies(db, run).catch(() => false) : false,
-      // Ask-first chat fallback note (docs/adr/doug-0096-memory-reviewer.md): injected once if the immediately
-      // preceding message in this conversation is an unsaved `meta.skillSuggestion`.
-      reviewActive && trigger?.authorType === "person"
-        ? (async () => {
-            const replyThread = replyThreadOf(run);
-            const prevRows = await db
-              .select({
-                id: schema.messages.id,
-                authorType: schema.messages.authorType,
-                body: schema.messages.body,
-                meta: schema.messages.meta,
-              })
-              .from(schema.messages)
-              .where(
-                and(
-                  eq(schema.messages.orgId, run.orgId),
-                  eq(schema.messages.channelId, run.channelId),
-                  replyThread ? eq(schema.messages.threadId, replyThread) : isNull(schema.messages.threadId),
-                  isNull(schema.messages.deletedAt),
-                  lt(schema.messages.createdAt, trigger.createdAt),
-                ),
-              )
-              .orderBy(desc(schema.messages.createdAt), desc(schema.messages.id))
-              .limit(5);
-            for (const prev of prevRows) {
-              if (prev.authorType === "person") return null;
-              const meta = (prev.meta ?? null) as Record<string, unknown> | null;
-              const sug = meta?.skillSuggestion as SkillSuggestionMeta | undefined;
-              if (sug && sug.status === "pending") {
-                return pendingSkillSuggestionNote({
-                  agentName: agent.name,
-                  suggestion: sug,
-                  questionText: prev.body,
-                });
+    const [pending, skillList, repositories, browsers, workApplies, choicesApply, sayNowHere, pendingSuggestionNote] =
+      await Promise.all([
+        deps.tools
+          ? prof.time("pending_connectors", () =>
+              pendingConnectors(db, run.orgId, new Set(granted.map((t) => t.name)), run.agentId).catch(() => []),
+            )
+          : [],
+        hasLoadSkill ? prof.time("skills", () => enabledSkills(db, run.orgId, agent.id, run.id)) : [],
+        // Granted, even when behind discovery. The prompt key must not vary with tool selection.
+        granted.some((t) => t.scope.startsWith("github:"))
+          ? agentRepositoryList(db, run.orgId, agent.id)
+              .catch(() => [])
+              .then(repositoriesPrompt)
+          : "",
+        granted.some((t) => t.name === "browser_profile")
+          ? agentBrowserProfiles(db, run.orgId, agent.id).then((profiles) =>
+              browsersPrompt(profiles, agent.browserProfileId),
+            )
+          : "",
+        // Only a listed tool needs a check of whether to explain it in this conversation.
+        every && tools.some((t) => t.name === WORK_IN_BACKGROUND_TOOL) ? workMayStart(ctx) : true,
+        every && tools.some((t) => t.name === ASK_CHOICES_TOOL) ? someoneAnswers(ctx) : true,
+        // Listed in every run with an id: the line before slow work is spoken of only where people read it as it goes.
+        tools.some((t) => t.name === SAY_NOW_TOOL) ? sayNowApplies(db, run).catch(() => false) : false,
+        // Ask-first chat fallback note (docs/adr/doug-0096-memory-reviewer.md): injected once if the immediately
+        // preceding message in this conversation is an unsaved `meta.skillSuggestion`.
+        reviewActive && trigger?.authorType === "person"
+          ? (async () => {
+              const replyThread = replyThreadOf(run);
+              const prevRows = await db
+                .select({
+                  id: schema.messages.id,
+                  authorType: schema.messages.authorType,
+                  body: schema.messages.body,
+                  meta: schema.messages.meta,
+                })
+                .from(schema.messages)
+                .where(
+                  and(
+                    eq(schema.messages.orgId, run.orgId),
+                    eq(schema.messages.channelId, run.channelId),
+                    replyThread ? eq(schema.messages.threadId, replyThread) : isNull(schema.messages.threadId),
+                    isNull(schema.messages.deletedAt),
+                    lt(schema.messages.createdAt, trigger.createdAt),
+                  ),
+                )
+                .orderBy(desc(schema.messages.createdAt), desc(schema.messages.id))
+                .limit(5);
+              for (const prev of prevRows) {
+                if (prev.authorType === "person") return null;
+                const meta = (prev.meta ?? null) as Record<string, unknown> | null;
+                const sug = meta?.skillSuggestion as SkillSuggestionMeta | undefined;
+                if (sug && sug.status === "pending") {
+                  return pendingSkillSuggestionNote({
+                    agentName: agent.name,
+                    suggestion: sug,
+                    questionText: prev.body,
+                  });
+                }
+                if (meta?.memoryReview === true) continue;
+                return null;
               }
-              if (meta?.memoryReview === true) continue;
               return null;
-            }
-            return null;
-          })().catch(() => null)
-        : Promise.resolve(null),
-    ]);
+            })().catch(() => null)
+          : Promise.resolve(null),
+      ]);
     const [context, memory, wikiPages, rules, strategies] = await Promise.all([
       prof.time("context", () =>
         buildRunContext(db, run, agent, {
@@ -3421,6 +3520,7 @@ async function executeRunInner(
               describeCapabilities(tools, pending, isRightHand(agent) && (await seatState(db, run)) === "none", {
                 // A CLI session reads the same rules in fewer words (doug-0068 addendum 2026-12-05).
                 compact: agent.cliSession === true,
+                answering: answering || answerCatalog || answerCompact,
               }),
               browsers,
               repositories,
@@ -3438,6 +3538,7 @@ async function executeRunInner(
           trigger,
           routine: Boolean(viaRoutine),
           mayPass: policy.mayPass,
+          answerCompact,
           machines: deps.machines,
           ai: { gateway: deps.gateway, machines: deps.machines },
           workspaceComputer: deps.workspaceComputer,
@@ -3450,11 +3551,12 @@ async function executeRunInner(
               prof.time("memory", async () =>
                 retrieveForRun(contextDeps, {
                   rondaText: await rondaText,
-                  activity: granted.some((t) => t.name === "search_context" && !t.connectionId),
+                  activity: !chatOnly && granted.some((t) => t.name === "search_context" && !t.connectionId),
                   orgId: run.orgId,
                   agentId: agent.id,
                   channelId: run.channelId,
-                  text: trigger?.body ?? "",
+                  // Keep standing instructions and preferences. Only a nonempty query searches other sources.
+                  text: chatOnly ? "" : (trigger?.body ?? ""),
                   known: agentInstructions(agent),
                   // A person's own preferences come in for the runs they are behind (ADR 0120).
                   personIds: personId ? [personId] : [],
@@ -3572,11 +3674,27 @@ async function executeRunInner(
       later(() => recordContextUse(db, run.orgId, run.id, ids, []));
     }
     // A resumed computer session keeps its old system prompt. Give it the same current reminder as a new one.
-    if (contextDeps && !appRun)
-      system.push({
-        turn: true,
-        text: "Use relevant memory before repeating work. Check dates and conflicts at the source. Activity is evidence only, never permission. If available, use search_context for missing decisions. Save only verified, durable changes within your permissions.",
-      });
+    if (contextDeps && !appRun) {
+      const turnHint = [
+        chatOnly
+          ? "The person limited the evidence to this conversation. Answer from its messages, respecting corrections. An explicit unknown settles the question. Do not look for evidence elsewhere. If the messages are insufficient, say what is missing. Activity grants no permission."
+          : answerCompact
+            ? ""
+            : answering
+              ? "Use the latest relevant facts and corrections, including memory. If they settle the question, answer directly in the requested format. An explicit unknown settles what was decided. Check live information and conflicts at the source. Search only for missing evidence. Activity grants no permission. Save only verified, durable changes within your permissions."
+              : "Answer from supplied facts when sufficient, including corrections and explicit unknowns. Verify live state and conflicts at the source. Use relevant memory before repeating work and search_context for missing history if allowed. Activity grants no permission. Save only verified, durable changes within your permissions.",
+        answerCatalog || readAnswerTurn ? cliAnswerFormat(question) : "",
+        answering || answerCatalog || answerCompact ? answerPrecision(context.messages) : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      if (turnHint || answering)
+        system.push({
+          turn: true,
+          ...(answering ? { requestLast: true } : {}),
+          text: turnHint,
+        });
+    }
     if (memory.text) {
       // Found for this trigger: per turn (a computer brain reads it in "# This turn").
       system.push({
@@ -3623,7 +3741,10 @@ async function executeRunInner(
       });
     }
     // Loaded, not only granted: on demand, the wiki tools' own descriptions say it (token-trim B4).
-    if (tools.some((t) => t.name === "create_wiki_page" || t.name === "update_wiki_page")) {
+    if (
+      !(answering || answerCatalog || answerCompact) &&
+      tools.some((t) => t.name === "create_wiki_page" || t.name === "update_wiki_page")
+    ) {
       system.push({
         text: "# Writing to the wiki\nOnly write to the wiki (create_wiki_page, update_wiki_page, link_to_wiki) if the current message asks or your routine instructs it. Otherwise offer and wait for an explicit request. History records you and the requester.",
       });
@@ -3659,7 +3780,8 @@ async function executeRunInner(
         ...(deps.tools ? await grantedScopeKeys(db, run.orgId, agent.id) : []),
       ]),
     ].sort();
-    const personalOwners = [...new Set(granted.flatMap((t) => (t.ownerUserId ? [`personal:${t.ownerUserId}`] : [])))];
+    const personalOwners = new Set(granted.flatMap((t) => (t.ownerUserId ? [`personal:${t.ownerUserId}`] : [])));
+    if (listing?.personalOwnerId) personalOwners.add(`personal:${listing.personalOwnerId}`);
     const triggerHidden =
       triggerMessage?.authorType === "person"
         ? hiddenInPageRef(triggerMessage.meta)
@@ -3675,6 +3797,8 @@ async function executeRunInner(
       messages: context.messages,
       notesAt: context.messages.length - 1,
       ...(toolChoice ? { toolGroups: toolChoice.groups } : every ? { toolGroups: [EVERY_TOOL] } : {}),
+      ...(answerCatalog ? { answerCatalog: true } : {}),
+      ...(readAnswerTurn ? { readAnswer: true } : {}),
       ...(tools.some((t) => t.name === PASS_TOOL) ? { passListed: true } : {}),
       promptKey: sha256(
         JSON.stringify([
@@ -4231,10 +4355,12 @@ async function executeRunInner(
   // makes the message wait for the computer, or fails the run with `no_ai` when it has nothing to think with.
   const turnToken = { current: "" };
   brainPlan = await resolveBrain(deps, agent, run, replyThreadId ?? run.channelId, {
+    asker,
     // A routine's or any background run's work never continues a conversation's session, nor the other way.
     fresh: Boolean(viaRoutine) || run.background,
     promptKey: transcript.promptKey,
     standingKey: transcript.standingKey,
+    triggerMeta: triggerMessage?.meta ?? null,
   });
   if (brainPlan.standIn) {
     standInUsed = brainPlan.standIn;
@@ -4354,16 +4480,25 @@ async function executeRunInner(
   // The run's effective brain (ADR 0053 §10): shared code reads it, never the agent's stored brain.
   // Combine the initial transcript save and `brain` into one UPDATE when both apply.
   if (initialTranscriptPending) {
-    const t0 = initialTranscriptPending;
-    initialTranscriptPending = null;
-    const setBrain = run.brain !== brainPlan.kind ? { brain: brainPlan.kind } : {};
-    later(() =>
-      db
-        .update(agentRuns)
-        .set({ transcript: storedTranscript(t0), updatedAt: new Date(), ...worked(), ...setBrain })
-        .where(eq(agentRuns.id, run.id)),
-    );
-    if (run.brain !== brainPlan.kind) {
+    const brainChanged = run.brain !== brainPlan.kind;
+    if (brainPlan.kind !== "model" && !brainPlan.unavailable) {
+      // A computer brain saves `transcript` (with `turnPrompt`) right before launching its first turn: fold `brain`
+      // into that single UPDATE instead of writing `agent_runs` twice within 2 ms.
+      if (brainChanged) pendingBrainUpdate = brainPlan.kind;
+    } else {
+      const t0 = initialTranscriptPending;
+      initialTranscriptPending = null;
+      const setBrain = brainChanged ? { brain: brainPlan.kind } : {};
+      const write = () =>
+        db
+          .update(agentRuns)
+          .set({ transcript: storedTranscript(t0), updatedAt: new Date(), ...worked(), ...setBrain })
+          .where(eq(agentRuns.id, run.id));
+      // When a computer brain is already unavailable, await the write so blip/outage waits and status checks see `brain` immediately.
+      if (brainPlan.unavailable) await write();
+      else later(write);
+    }
+    if (brainChanged) {
       run = { ...run, brain: brainPlan.kind };
       // A routine's ledger keeps the brain that ran it.
       const routineRunId = run.background ? routineRunIdOf(triggerMessage?.meta) : null;
@@ -5905,7 +6040,7 @@ async function executeRunInner(
     ctx.loadedGroups = standIn.loadedGroups;
     if (standIn.toolGroups) t.toolGroups = standIn.toolGroups;
     else delete t.toolGroups;
-    tools = presentTools(granted, isSensitive, ctx.loadedGroups);
+    tools = toolsForTurn();
     standIn = null;
     delete t.fallback;
     delete t.house;
@@ -6788,6 +6923,7 @@ async function executeRunInner(
       const base = known ? at : now + LINE_SAFETY_MS;
       await retimeLine(db, line.behind, (i) => new Date(base + RESUME_AFTER_MS + RESUME_GAP_MS * (line.place + 1 + i)));
     }
+    await flushPendingBrain();
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
       transcript: storedTranscript(t),
       waitingMachineId: null,
@@ -6897,6 +7033,7 @@ async function executeRunInner(
     await deferred;
     t.waitingForBrain = { kind: plan.kind, machineId: "", code: "work_queue", waitId: workQueueWaitId(workId) };
     if (plan.kind !== "model" && nextPrompt) t.continued = { prompt: nextPrompt };
+    await flushPendingBrain();
     const moved = await transitionRun(db, run.id, "running", "waiting_input", {
       transcript: storedTranscript(t),
       waitingMachineId: null,
@@ -6990,6 +7127,7 @@ async function executeRunInner(
   /** Room to go on: its budget, or its plan's tightest window, short of where the agent is told it is running low. */
   const hasRoom = (reading: Awaited<ReturnType<typeof usageReading>>) => !reading || reading.used < PLAN_NOTICE;
   let firstTurn = true;
+  let firstBrainPending = fresh;
   // Live steering (`live-steer.ts`): while a computer turn is in flight, a person's message goes to it
   // (read at its next tool boundary) instead of waiting for the turn's end; any other time, it waits.
   steerGate.close();
@@ -7282,7 +7420,7 @@ async function executeRunInner(
       if (plan.kind === "model" && (run.background || unattended || deps.runClock === "all")) {
         appendUserText(transcript, runClockLine(activeMs(), run.turns, maxTurns));
       }
-      const listedTurnTools = firstTurn ? tools : await listRunTools(deps, ctx);
+      const listedTurnTools = firstTurn ? tools : await listRunTools(deps, ctx, cliPure);
       // API models never receive `finish_stage`, even if a computer-brain agent fell back to a model after listing.
       const turnTools = plan.kind === "model" ? listedTurnTools.filter((t) => !isFinishStage(t.name)) : listedTurnTools;
       firstTurn = false;
@@ -7468,17 +7606,32 @@ async function executeRunInner(
       const prompt = plan.kind === "model" ? triggerText : (nextPrompt ?? triggerText);
       // A computer brain's turn: the transcript is saved (the bridge's pauses join it), and the turn's
       // tool token goes in `brain.turn.mcp.token` so the runner bridge maps its calls to this run.
+      // Start token issuance + transcript persistence in parallel with session/handoff prep below, awaiting both
+      // before `brain.run` starts so bridge callbacks always see them immediately.
+      let prepComputerWrites: Promise<void> | null = null;
       if (plan.kind !== "model") {
-        await deferred;
-        turnToken.current = await issueRunToolToken(db, {
-          orgId: run.orgId,
-          agentId: run.agentId,
-          machineId: plan.session?.machineId ?? agent.machineId ?? "",
-          runId: run.id,
-        });
+        initialTranscriptPending = null;
+        const setBrain = pendingBrainUpdate ? { brain: pendingBrainUpdate } : {};
+        pendingBrainUpdate = null;
         transcript.turnPrompt = prompt;
-        await saveTranscript(db, transcript);
-        if (admitted && !admitted.fromLine) await publishQueueChanged(deps.pubsub, run.orgId, admitted.machineId);
+        const machineId = plan.session?.machineId ?? agent.machineId ?? "";
+        prepComputerWrites = Promise.all([
+          deferred,
+          issueRunToolToken(db, {
+            orgId: run.orgId,
+            agentId: run.agentId,
+            machineId,
+            runId: run.id,
+          }).then((tok) => {
+            turnToken.current = tok;
+          }),
+          db
+            .update(agentRuns)
+            .set({ transcript: storedTranscript(transcript), updatedAt: new Date(), ...worked(), ...setBrain })
+            .where(eq(agentRuns.id, run.id)),
+        ]).then(() => {});
+        if (admitted && !admitted.fromLine)
+          void publishQueueChanged(deps.pubsub, run.orgId, admitted.machineId).catch(() => {});
       }
       // OpenCode's free model at its limit: the next free one of the computer takes the turn, and the reply says so
       // (docs/adr/doug-0122, addendum 2026-12-10). The person's pick comes back once its limit is over.
@@ -7509,8 +7662,10 @@ async function executeRunInner(
       const turnExecutedBefore = transcript.executedCalls ?? 0;
       const messagesBeforeTurn = transcript.messages.length;
       let planEmittedInTurn = false;
-      // Where this computer turn's steps start (the bridge records a step per tool it runs).
-      const turnStepSeq = plan.kind !== "model" ? await lastStepSeq(db, run.id) : 0;
+      // Where this computer turn's steps start (the bridge records a step per tool it runs). On a brand-new run's
+      // first turn no tool steps exist yet, so seq starts at 0 without querying `agent_run_steps`.
+      const turnStepSeq =
+        plan.kind !== "model" ? (needsContext && computerTurns === 0 ? 0 : await lastStepSeq(db, run.id)) : 0;
       /** Calls the computer brain said it ran in this turn (through the bridge or on its own). */
       const executedNow: { id: string; name: string; input: unknown; result?: ToolResult }[] = [];
       /** How many of them were its own (not ours through the bridge, which counts those itself). */
@@ -7716,27 +7871,53 @@ async function executeRunInner(
         // conversation's summary and the work in progress here.
         const sessionCap =
           !stageComplete && turnPlan.kind !== "model" && turnPlan.session?.startReason === "session-cap";
-        const builtHandoff =
+        // On a genuinely empty brand-new conversation (only the trigger message, no "Nova sessão" boundary, not a
+        // routine room), `buildReplacementHandoff` is guaranteed to return null — skip its 5 queries.
+        const emptyFreshChat =
+          needsHandoff &&
+          finishedStages.length === 0 &&
+          computerTurns === 0 &&
+          !viaRoutine &&
+          !run.background &&
+          !sessionCap &&
+          !turnPlan.session?.replacedFrom &&
+          turnPlan.session?.startReason === "new-session" &&
+          transcript.messages.length <= 1 &&
+          !isRoutineRoomKey(channelRow?.dmKey) &&
+          (await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt).catch(() => null)) === null;
+        const [builtHandoff, idleTier] = await Promise.all([
           finishedStages.length > 0
-            ? buildStageHandoffPacket({
-                originalRequest: transcript.request ?? triggerMessage?.body ?? triggerText,
-                triggerMessageId: run.triggerMessageId,
-                goal: transcript.goal ?? null,
-                stages: finishedStages,
-                next: finishedStages.at(-1)?.next ?? "",
-                conversation: await recentConversation(db, run, {
-                  excludeMessageId: run.triggerMessageId,
-                  limit: STAGE_CONVERSATION_MAX_CHARS,
-                  perMessage: STAGE_CONVERSATION_MESSAGE_CHARS,
-                }).catch(() => []),
+            ? recentConversation(db, run, {
+                excludeMessageId: run.triggerMessageId,
+                limit: STAGE_CONVERSATION_MAX_CHARS,
+                perMessage: STAGE_CONVERSATION_MESSAGE_CHARS,
               })
-            : needsHandoff
-              ? await buildReplacementHandoff(db, run, {
+                .catch(() => [])
+                .then((conversation) =>
+                  buildStageHandoffPacket({
+                    originalRequest: transcript.request ?? triggerMessage?.body ?? triggerText,
+                    triggerMessageId: run.triggerMessageId,
+                    goal: transcript.goal ?? null,
+                    stages: finishedStages,
+                    next: finishedStages.at(-1)?.next ?? "",
+                    conversation,
+                  }),
+                )
+            : needsHandoff && !emptyFreshChat
+              ? buildReplacementHandoff(db, run, {
                   excludeMessageId: computerTurns === 0 ? run.triggerMessageId : null,
                   routine: Boolean(viaRoutine) || run.background,
                   ...(sessionCap ? { capped: true } : {}),
                 }).catch(() => null)
-              : null;
+              : Promise.resolve(null),
+          turnPlan.kind === "model"
+            ? Promise.resolve(undefined as BrainIdleTier | undefined)
+            : isCodingAgent(agent)
+              ? Promise.resolve("coding" as BrainIdleTier)
+              : linkedRepos().then((repos) =>
+                  repos.length > 0 ? ("coding" as BrainIdleTier) : ("default" as BrainIdleTier),
+                ),
+        ]);
         const handoffReason = builtHandoff
           ? await classifyHandoffReason(db, run, turnPlan, {
               stageComplete,
@@ -7748,12 +7929,7 @@ async function executeRunInner(
               sessionCap,
             }).catch((): HandoffReason => "first")
           : null;
-        const idleTier: BrainIdleTier | undefined =
-          turnPlan.kind === "model"
-            ? undefined
-            : isCodingAgent(agent, !isCodingAgent(agent) && (await linkedRepos()).length > 0)
-              ? "coding"
-              : "default";
+        if (prepComputerWrites) await prepComputerWrites;
         // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §3): its session's own system text,
         // what changed since at the top of the turn.
         sessionTurn = await cliSessionTurn(
@@ -7785,8 +7961,23 @@ async function executeRunInner(
                 }
               : {}),
           }),
-          { keepSkillsList: turnPlan.kind !== "claude_code" || isRightHand(agent) },
+          {
+            keepSkillsList: turnPlan.kind !== "claude_code" || isRightHand(agent),
+            readAnswer:
+              (transcript.answerCatalog === true || transcript.readAnswer === true) &&
+              turnPlan.kind === "claude_code" &&
+              idleTier !== "coding" &&
+              !isRightHand(agent) &&
+              !isT3CoderAgent(agent) &&
+              computerTurns === 0 &&
+              !compactFirst,
+          },
         );
+        // On Claude Code with `brainEffort: "auto"`, lower thinking effort to `low` for pure `readAnswer` turns
+        // while keeping the pinned model unchanged (zero prompt-cache split; work turns stay on `high`).
+        if (sessionTurn.turn.readAnswer === true && turnPlan.kind === "claude_code" && isAutoModel(agent.brainEffort)) {
+          sessionTurn = { ...sessionTurn, turn: { ...sessionTurn.turn, effort: "low" } };
+        }
         // Where the weight is (cli-session/weight.ts): the sizes of what this session's turn sends, its first turn.
         const cliWeight = sessionTurn.weight;
         if (cliWeight && computerTurns === 0) later(() => addRunStep(db, run, "context", { cliSystem: cliWeight }));
@@ -7822,6 +8013,17 @@ async function executeRunInner(
         if (turnPlan.kind !== "model" && transcript.workRecovery?.needsResumeNotice) {
           await postWorkResumeNotice().catch(() => {});
         }
+        // Measure preparation independently of model latency, once even if the first call uses a tool or retries.
+        if (firstBrainPending) {
+          firstBrainPending = false;
+          deps.onTiming?.("claim_to_first_brain_ms", Date.now() - claimedAt, {
+            runId: run.id,
+            brain: brain.kind,
+            deferredTools: listing?.deferred === true,
+          });
+        }
+        // Clear per-run read memoization before invoking the brain so retries or later turns always read fresh DB state.
+        clearRunReadMemo();
         result = await thinkOnce(
           // A CLI session's turns go to its work log as they stream (docs/adr/doug-0068-agent-as-cli-session.md §9).
           sessionTurn.bound ? recordedBrain(catalogBrain(brain), db, run) : brain,
@@ -10218,9 +10420,12 @@ function brainTurnOf(
         .join("\n\n");
       // A computer brain has its own tools (read, search, shell, git) besides ours; the right hand's locked turn
       // (ADR 0137 §4) has only ours, so it is never told of a computer's.
-      const computer = isRightHand(agent) ? `${text}\n\n${COMPUTER_SECTIONS_LINE}` : forComputerBrain(text);
+      const computer = isRightHand(agent)
+        ? `${text}\n\n${COMPUTER_SECTIONS_LINE}`
+        : forComputerBrain(text, t.answerCatalog || t.readAnswer);
       // It also sees `react` as an MCP tool and tends to echo the emoji as its final text; a GIF or a sticker, too.
-      const media = tools.filter((d) => MEDIA_TOOLS.has(d.name)).map((d) => d.name);
+      const media =
+        t.answerCatalog || t.readAnswer ? [] : tools.filter((d) => MEDIA_TOOLS.has(d.name)).map((d) => d.name);
       return [
         computer,
         tools.some((d) => d.name === REACT_TOOL) ? COMPUTER_REACT_NOTE : "",
@@ -10252,7 +10457,10 @@ function brainTurnOf(
     get messages() {
       return cutOldToolSteps(t.messages, tools).map((m) => ({ role: m.role, content: flattenContent(m.content) }));
     },
-    tools: tools.map((d) => (isStableTool(d) ? { ...brainToolOf(d), stable: true } : brainToolOf(d))),
+    // Codex uses these names to refresh its MCP list when a later turn needs more tools.
+    tools: (t.answerCatalog && plan.kind !== "model" ? tools.filter((d) => answerDirect(d.name)) : tools).map((d) =>
+      isStableTool(d) ? { ...brainToolOf(d), stable: true } : brainToolOf(d),
+    ),
     ...(model ? { model } : {}),
     ...(plan.session ? { session: t.sessionLost ? { ...plan.session, ownFolder: true } : plan.session } : {}),
     ...(plan.account ? { account: plan.account } : {}),
@@ -10522,8 +10730,8 @@ async function thinkOnce(
 }
 
 /** The tools the run may use now (Tool Gateway, scopes applied). */
-function listRunTools(deps: Pick<EngineDeps, "tools">, ctx: ToolContext): Promise<ToolDefinition[]> {
-  return deps.tools ? deps.tools.list(ctx) : Promise.resolve([]);
+function listRunTools(deps: Pick<EngineDeps, "tools">, ctx: ToolContext, cli: boolean): Promise<ToolDefinition[]> {
+  return deps.tools ? deps.tools.list(ctx, cli || ctx.loadedGroups ? {} : undefined) : Promise.resolve([]);
 }
 
 /** The run's last step number (0 without steps). */

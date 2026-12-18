@@ -280,10 +280,22 @@ export interface ToolReload {
   problems: { connectionId: string; message: string }[];
 }
 
+/** One listing that can tolerate cold servers. Omit for a complete catalog. */
+export interface ToolListing {
+  /** Exact calls and descriptions wait for the servers of these tool names. */
+  names?: readonly string[];
+  /** Searches can skip a cold server only when every query names a specific app. */
+  queries?: readonly string[];
+  /** Set by a source when discovery must stay available even if it returned no tools. */
+  deferred?: boolean;
+  /** A pending personal account binds this session to its requester before its tools arrive (ADR 0099). */
+  personalOwnerId?: string;
+}
+
 /** Supplies tools for a run. The gateway filters them by the agent's scopes. */
 export interface ToolSource {
   readonly name: string;
-  tools(ctx: ToolContext): Promise<ToolDefinition[]>;
+  tools(ctx: ToolContext, listing?: ToolListing): Promise<ToolDefinition[]>;
   /**
    * A call named none of the run's tools, by one of `names`: a source that may be missing it for now (a connection
    * whose listing came back empty or failed) reads it again, once, so the call goes on in the same turn.

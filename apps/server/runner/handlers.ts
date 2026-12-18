@@ -826,6 +826,11 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     if (!req.agent) throw new RunnerError("bad_request", "A process belongs to an agent");
     const session = requireString(req.session, "session");
     if (!ctx.brains) return { status: "unknown" } as const;
+    requireTool(ctx, "claude");
+    if (req.first) {
+      if (ctx.grant || (req.first.mode !== "chat" && ctx.grants?.length)) return { status: "unknown" } as const;
+      return ctx.brains.prewarm(req.agent.id, session, { agent: req.agent, folder: ctx.workspaceReal }, req.first);
+    }
     // A launch kept from before a restart starts as the agent's next turn would (`doBrainTurn`).
     const secrets = await agentSecrets(ctx.secretsDir, req.agent);
     return ctx.brains.prewarm(req.agent.id, session, {
@@ -2079,7 +2084,7 @@ export class RequestRunner {
    * and browser), so the one admitted last still fits whole. Where the memory isn't known, a count instead. `locked`:
    * a locked-down turn, on its own floor and a little past the count. `person`: a person waits on it.
    */
-  private admit(locked: boolean, person: boolean): boolean {
+  private admit(locked: boolean, person: boolean, probe = false): boolean {
     const now = (this.admission.now ?? Date.now)();
     this.admitted = this.admitted.filter((at) => now - at < TURN_SETTLE_MS);
     const free = this.memAvailable();
@@ -2088,7 +2093,7 @@ export class RequestRunner {
       free === null
         ? this.turns < TURNS_WITHOUT_MEMORY + (locked ? LOCKED_TURNS_PAST_COUNT : 0)
         : free - this.admitted.length * TURN_BYTES >= floor;
-    if (room) {
+    if (room && !probe) {
       this.admitted.push(now);
       if (person) this.lastPersonTurn = now;
     }
@@ -2158,6 +2163,11 @@ export class RequestRunner {
     const controller = new AbortController();
     const locked = req.op === "brain.turn" && req.permissions?.mode === "chat";
     const person = req.op === "brain.turn" && req.personWaiting === true;
+    // Typing can start one empty CLI. Never reclaim, reserve a person's slot or charge an unsent turn.
+    if (req.op === "brain.prewarm" && req.first && !this.admit(req.first.mode === "chat", false, true)) {
+      this.reply(id, { ok: true, data: { status: "busy" } });
+      return Promise.resolve();
+    }
     // A paused or restarting computer says so (the handler refuses new work), never that it is full.
     if (req.op === "brain.turn" && !this.ctx.paused?.() && !this.ctx.restarting?.() && !this.admit(locked, person)) {
       const close = this.ctx.reclaimBrains;

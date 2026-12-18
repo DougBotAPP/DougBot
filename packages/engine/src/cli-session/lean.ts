@@ -1,4 +1,5 @@
 import { and, desc, type Executor, eq, isNull, or, schema, sql } from "@dougbot/db";
+import { caches, cachesEnabled, hasOrgResource } from "../cache";
 import { STUDIO_HEADINGS } from "../chess-studio";
 import { memoryReviewSettingsOf } from "../context/memory-review";
 import { houseSkillFiles, skillBodyOf } from "../doug-team/protected";
@@ -203,6 +204,17 @@ export async function essentialMemory(
   budget = ESSENTIAL_MEMORY_BUDGET,
 ): Promise<string | null> {
   const { contextItems } = schema;
+  if (cachesEnabled()) {
+    const hasMemory = (await caches.contextPresence.getOrLoad(`${where.orgId}:`, async () => {
+      const [row] = await db
+        .select({ id: contextItems.id })
+        .from(contextItems)
+        .where(and(eq(contextItems.orgId, where.orgId), eq(contextItems.status, "active")))
+        .limit(1);
+      return Boolean(row);
+    })) as boolean;
+    if (!hasMemory) return null;
+  }
   const reviewActive = (await memoryReviewSettingsOf(db, where.orgId)).interval > 0;
   const rows = await db
     .select({ kind: contextItems.kind, title: contextItems.title, content: contextItems.content })
@@ -244,7 +256,7 @@ export async function essentialMemory(
     room -= line.length + 1;
   }
   return lines.length > 0
-    ? `${ESSENTIAL_HEADING}\nWhat you keep in mind in every conversation. For anything else, search your memory with search_context before you decide.\n${lines.join("\n")}`
+    ? `${ESSENTIAL_HEADING}\nWhat you keep in mind in every conversation. For missing background, search your memory with search_context before you decide.\n${lines.join("\n")}`
     : null;
 }
 
@@ -302,6 +314,17 @@ function cliSkillBody(houseSkill: string | null, rawBody: string): string {
  */
 export async function jobSkills(db: Executor, orgId: string, agentId: string) {
   const { agentSkills, skillRevisions, skills } = schema;
+  if (cachesEnabled()) {
+    const hasSkills = await hasOrgResource(orgId, "skills", async () => {
+      const [row] = await db
+        .select({ id: skills.id })
+        .from(skills)
+        .where(and(eq(skills.orgId, orgId), isNull(skills.deletedAt)))
+        .limit(1);
+      return Boolean(row);
+    });
+    if (!hasSkills) return [];
+  }
   const rows = await db
     .select({
       slug: skills.slug,

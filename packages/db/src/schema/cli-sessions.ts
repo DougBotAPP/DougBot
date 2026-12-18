@@ -10,6 +10,8 @@ import { organizations } from "./tenancy";
 export interface CliSessionDelivered {
   system: string;
   sections: Record<string, string>;
+  /** Once a task has opened the full native toolbox, never restart it for a follow-up question. */
+  readAnswer?: true;
 }
 
 /**

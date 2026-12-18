@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
-import { and, desc, eq, schema } from "@dougbot/db";
+import { and, countQueries, desc, eq, schema } from "@dougbot/db";
 import {
   type Brain,
   type BrainEvent,
@@ -22,8 +22,11 @@ import {
   postPersonMessage,
   RECENT_CHARACTERS,
   ROUTINE_HANDOFF_CHARACTERS,
+  readConversationHistory,
+  readHandoffHistory,
   renderReplacementHandoff,
   renderRoutineHandoff,
+  resolveConversationScope,
   STEPS_CHARACTERS,
   systemWithConversation,
 } from "../src";
@@ -75,6 +78,50 @@ async function pairComputer(fx: Fixture, name = "MacBook") {
 }
 
 describe("handoff budget, head+tail preservation, and pagination", () => {
+  test("one scoped read for a short conversation, and the other author's last word even past the budget", async () => {
+    f = await setup();
+    const orgId = f.org.id;
+    const channelId = f.general.id;
+    const agentId = f.agent.id;
+    const runId = Bun.randomUUIDv7();
+    let at = Date.now() - 10_000;
+    const write = (body: string, agent = false) =>
+      insertMessage(f.db, {
+        orgId,
+        channelId,
+        author: agent
+          ? { type: "agent", agentId, runId: null, hop: 1, stretchId: null }
+          : { type: "person", userId: f.owner.id },
+        body,
+        createdAt: new Date(at++),
+      });
+    const agentReply = await write("Última resposta do agente", true);
+    const question = await write("Quando será o piloto?");
+    const trigger = await write("Pode confirmar?");
+    await f.db.insert(schema.agentRuns).values({
+      id: runId,
+      orgId,
+      agentId,
+      channelId,
+      trigger: "mention",
+      hop: 1,
+      status: "running",
+      triggerMessageId: trigger.id,
+      threadRootId: trigger.id,
+    });
+    const scope = await resolveConversationScope(f.db, { orgId, agentId, channelId, runId });
+    const read = () => readHandoffHistory(f.db, scope, { excludeMessageId: trigger.id });
+    const page = await countQueries(() => readConversationHistory(f.db, scope, { limit: 20 }));
+    const short = await countQueries(read);
+    expect(short.queries).toBe(page.queries);
+    expect(short.result.latest.map((m) => m.id)).toEqual([question.id, agentReply.id]);
+    for (let i = 0; i < 3; i++) await write("mais informações ".repeat(1000));
+    const long = await read();
+    expect(long.hasOlder).toBe(true);
+    expect(long.recent.some((m) => m.id === agentReply.id)).toBe(false);
+    expect(long.latest[1]?.id).toBe(agentReply.id);
+  });
+
   test("historyExcerpt preserves head and tail without splitting UTF-16 surrogate pairs", () => {
     const emojiText = `START_${"🚀".repeat(500)}_MIDDLE_${"🔥".repeat(500)}_END`;
     const cut = historyExcerpt(emojiText, 600);

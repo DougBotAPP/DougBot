@@ -1,4 +1,4 @@
-import { and, desc, type Executor, eq, lt, ne, rowsOf, schema, sql } from "@dougbot/db";
+import { and, desc, type Executor, eq, lt, ne, schema, sql } from "@dougbot/db";
 import { queueReviewIfDue } from "./review";
 
 export type AgentCliSession = typeof schema.agentCliSessions.$inferSelect;
@@ -45,43 +45,53 @@ export async function boundSession(
   key: BindingKey,
   where: BindingWhere,
 ): Promise<AgentCliSession | null> {
-  const [row] = await db
-    .select()
+  return (await sessionBindingStatus(db, key, where)).binding;
+}
+
+/** Read the binding, reset boundary and concurrent use in one snapshot. Keep the prior row to explain a
+ * replacement without a second lookup. A different brain's row is for classification only. */
+export async function sessionBindingStatus(db: Executor, key: BindingKey, where: BindingWhere) {
+  const [found] = await db
+    .select({
+      prior: agentCliSessions,
+      boundary: sql<boolean>`exists (select 1 from ${conversationSessions} cs
+        where cs.org_id = ${key.orgId}::uuid and cs.channel_id = ${where.channelId}::uuid
+          and cs.started_at <= ${where.runCreatedAt.toISOString()}::timestamptz
+          and cs.started_at > "agent_cli_sessions"."created_at")`,
+      busy: sql<boolean>`exists (select 1 from ${agentRuns} r
+        where r.org_id = ${key.orgId}::uuid and r.agent_id = ${key.agentId}::uuid
+          and r.brain_session_id = "agent_cli_sessions"."session_id" and r.id <> ${where.runId}::uuid
+          and (r.work_id is not null or r.status in ('queued', 'running', 'waiting_input', 'waiting_approval')))`,
+      inThread: where.threadRootId
+        ? sql<boolean>`exists (select 1 from ${agentRuns} r
+          where r.org_id = ${key.orgId}::uuid and r.agent_id = ${key.agentId}::uuid
+            and r.brain_session_id = "agent_cli_sessions"."session_id" and r.thread_root_id = ${where.threadRootId}::uuid)`
+        : sql<boolean>`true`,
+    })
     .from(agentCliSessions)
     .where(
       and(
         eq(agentCliSessions.orgId, key.orgId),
         eq(agentCliSessions.agentId, key.agentId),
         eq(agentCliSessions.conversation, key.conversation),
-        eq(agentCliSessions.brain, key.brain),
       ),
-    );
-  if (!row || row.state === "closed") return null;
-  if (row.machineId !== where.machineId || (row.accountId ?? null) !== where.accountId) return null;
-  const [blocked] = rowsOf<{ boundary: boolean; busy: boolean }>(
-    await db.execute(sql`select
-      exists (select 1 from ${conversationSessions} cs
-        where cs.org_id = ${key.orgId}::uuid and cs.channel_id = ${where.channelId}::uuid
-          and cs.started_at <= ${where.runCreatedAt.toISOString()}::timestamptz
-          and cs.started_at > ${row.createdAt.toISOString()}::timestamptz) as boundary,
-      exists (select 1 from ${agentRuns} r
-        where r.org_id = ${key.orgId}::uuid and r.agent_id = ${key.agentId}::uuid
-          and r.brain_session_id = ${row.sessionId} and r.id <> ${where.runId}::uuid
-          and (r.work_id is not null or r.status in ('queued', 'running', 'waiting_input', 'waiting_approval'))) as busy`),
-  );
-  // In use by another run, a waiting one included (a run parked on a card resumes its own session later): this run
-  // starts a session of its own at once, never waiting behind it, and two turns never write one session
-  // (docs/adr/doug-0152-task-scoped-cards.md).
-  if (blocked?.boundary || blocked?.busy) return null;
-  if (where.threadRootId) {
-    const [used] = rowsOf<{ used: boolean }>(
-      await db.execute(sql`select exists (select 1 from ${agentRuns} r
-        where r.org_id = ${key.orgId}::uuid and r.agent_id = ${key.agentId}::uuid
-          and r.brain_session_id = ${row.sessionId} and r.thread_root_id = ${where.threadRootId}::uuid) as used`),
-    );
-    if (!used?.used) return null;
-  }
-  return row;
+    )
+    .orderBy(desc(sql`(${agentCliSessions.brain} = ${key.brain})`), desc(agentCliSessions.lastTurnAt))
+    .limit(1);
+  const prior = found?.prior ?? null;
+  // A run parked on a card resumes its own session later. A parallel turn must never write to it.
+  const binding =
+    prior &&
+    prior.brain === key.brain &&
+    prior.state !== "closed" &&
+    prior.machineId === where.machineId &&
+    (prior.accountId ?? null) === where.accountId &&
+    found?.inThread &&
+    !found.boundary &&
+    !found.busy
+      ? prior
+      : null;
+  return { binding, prior, boundary: found?.boundary ?? false };
 }
 
 /**
@@ -96,7 +106,7 @@ export async function bindSession(
 ): Promise<AgentCliSession> {
   // Track the previous sessionId replaced on this (orgId, agentId, conversation), including across brain switches
   // (docs/adr/doug-0092-history-recall-and-session-handoff.md).
-  const [prev] = await db
+  const previous = db
     .select({ sessionId: agentCliSessions.sessionId })
     .from(agentCliSessions)
     .where(
@@ -109,7 +119,6 @@ export async function bindSession(
     )
     .orderBy(desc(agentCliSessions.lastTurnAt))
     .limit(1);
-  const previousSessionId = prev?.sessionId ?? null;
 
   const [row] = await db
     .insert(agentCliSessions)
@@ -117,7 +126,7 @@ export async function bindSession(
       id: Bun.randomUUIDv7(),
       ...key,
       sessionId: at.sessionId,
-      replacedFrom: previousSessionId,
+      replacedFrom: sql`(${previous})`,
       machineId: at.machineId,
       accountId: at.accountId,
       state: "live",

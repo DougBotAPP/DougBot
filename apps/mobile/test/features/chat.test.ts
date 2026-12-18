@@ -441,7 +441,7 @@ describe("working line", () => {
     expect(screen).toContain("!m.meta?.voiceAccepted &&");
     expect(screen).toContain('const timer = setInterval(() => sendTyping(threadId, undefined, "voice", true), 1000);');
     const live = (await source("features/chat/live.ts")).replace(/\s+/g, " ");
-    expect(live).toContain("throttle(Date.now(), text, kind, keepAlive)");
+    expect(live).toContain("throttle(Date.now(), text, kind, keepAlive, agentId)");
     // Its message ends the line, also one too big for its event (`applyTypingEvent`, apps/web/test/live.test.ts).
     expect(live).toContain("const typing = applyTypingEvent(state.typing, event, action.at);");
   });

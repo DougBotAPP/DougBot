@@ -16,6 +16,8 @@ import {
   seedReceipts,
   stopTyping,
   TYPING_TTL_MS,
+  typingAgent,
+  typingFrames,
   typingIn,
   typingThrottle,
 } from "@dougbot/client";
@@ -117,6 +119,27 @@ describe("typing", () => {
     const swept = expireTyping(s, 6000);
     expect(Object.keys(swept.c1 ?? {})).toEqual(["joao"]);
     expect(Object.keys(expireTyping(swept, 8000).c1 ?? {})).toEqual([]);
+  });
+
+  test("only a complete leading address can supply a Claude session id hint", () => {
+    const agents = [
+      { id: "agent-a", handle: "dev", brain: { kind: "claude_code" as const, model: "sonnet" } },
+      { id: "agent-b", handle: "other", brain: { kind: "codex" as const, model: null } },
+    ];
+    expect(typingAgent("@DEV pode conferir?", agents)).toBe("agent-a");
+    for (const draft of ["@dev", "@developer ", "falei com @dev ontem", "@other teste", "@unknown ", "dev "])
+      expect(typingAgent(draft, agents)).toBeUndefined();
+  });
+
+  test("an address completed between frames can warm privately without delaying a new message or recording", () => {
+    const send = typingFrames();
+    expect(send(0, "@")).toBe("typing");
+    expect(send(300, "@dev")).toBeNull();
+    expect(send(400, "@dev ", "typing", false, "agent-a")).toBe("hint");
+    expect(send(450, "@dev o", "typing", false, "agent-a")).toBeNull();
+    expect(send(700, undefined, "voice")).toBe("typing");
+    expect(send(800, "@dev hi", "typing", false, "agent-a")).toBe("typing");
+    expect(send(1200, "@dev hi!", "typing", false, "agent-a")).toBeNull();
   });
 
   test("our own typing frames are throttled to one every 3 s", () => {

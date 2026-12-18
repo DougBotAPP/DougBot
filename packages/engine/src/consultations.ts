@@ -241,8 +241,7 @@ export function createAskAgentToolSource(
 ): ToolSource {
   const tool: ToolDefinition = {
     name: ASK_AGENT_TOOL,
-    description:
-      "Ask another agent of the organization something, e.g. a dev agent asking @infra how staging is deployed. It answers privately, with its own tools and knowledge, for the same person you are helping. The call returns at once; its answer reaches you later as a message here (you are woken with it even after your turn ended): don't ask again meanwhile; do what you can yourself and tell the person what you asked and found so far. For what another agent knows or can do for this task (its role says so); not for what you can do yourself, never to ask a person (ask_user). Never relay to an agent what the person already asked it directly (it got the message too); if it is already on it here, you are told so: wait for its answer. Write the question so it stands alone: the other agent doesn't see this conversation. To hand an agent work, use tell_agent.",
+    description: `${ASK_TEAM_EXAMPLE} Ask only for expertise you lack. Give full context since they cannot see this chat. They answer privately with their tools for the same person. Never repeat a request they already received directly or here. The call returns at once. Continue your part and report what you asked and found. Their answer wakes you even after your turn. Use ask_user for people and tell_agent to hand off work.`,
     scope: "",
     inputSchema: {
       type: "object",
@@ -524,8 +523,7 @@ async function chainOf(db: Executor, ctx: Pick<ToolContext, "orgId" | "runId">) 
 function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judge | null }): ToolDefinition {
   return {
     name: TELL_AGENT_TOOL,
-    description:
-      "Hand another agent of the organization work to do, or news it should act on, e.g. @sales to hand its client notes to @support, or @infra that a deploy finished so it watches the metrics. It works on it privately, with its own tools and permissions, for the same person you are helping; the people here see it's on it. It returns at once; carry on. What comes of it reaches you here by itself, even after your turn ends: don't check on it, send it again or set a follow_up for it. Give the whole job to the agent that owns it, with everything it needs, and let it bring in the others; no heads-ups to agents that only have to wait. Write the note so it stands alone: the agent doesn't see this conversation. For an answer you need for the task, use ask_agent.",
+    description: `${TELL_TEAM_EXAMPLE} Give the owner the entire job and context. They cannot see this chat. They involve others as needed and work privately for the same person with their own permissions. People here see the handoff. Carry on. Results return automatically even after your turn. Never poll, resend, schedule a follow_up or notify idle agents. Use ask_agent for questions.`,
     scope: "",
     inputSchema: {
       type: "object",

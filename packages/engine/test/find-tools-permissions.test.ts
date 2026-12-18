@@ -260,13 +260,16 @@ test('the desktop, which "all tools" never covers, is named with what giving it 
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "*" }]);
   const ctx = await nothingLoaded();
   expect(await findTools(ctx, "click a button in an app")).toContain(
-    `${NOT_YET}ask a person with request_permission (the permission as written here, and why), if the request needs it.\n- permission "desktop:use" (Use its desktop: Use any app on its own desktop on the agent's computer; people can watch and take control. It can run anything there, so it also needs Run code, and the desktop turned on on that computer.) and ${RUN_CODE}, for:\n  ${DESKTOP_READ}\n  ${DESKTOP_DO}\n  ${DESKTOP_SCREENSHOT}\n`,
+    `${NOT_YET}ask a person with request_permission (the permission as written here, and why), if the request needs it.\n- permission "desktop:use" (Use its desktop: Use any app on its own desktop on the agent's computer; people can watch and take control. It can run anything there, so it also needs Run code, and the desktop turned on on that computer.) and ${RUN_CODE}, for:\n  ${DESKTOP_DO}\n  ${DESKTOP_READ}\n  ${DESKTOP_SCREENSHOT}\n`,
   );
 
   // Its own permission given, Run code is what's left to ask for: named, and a call says so.
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "desktop:use" }]);
   expect(await findTools(ctx, "click a button in an app")).toContain(
-    `\n- ${RUN_CODE}, for:\n  ${DESKTOP_READ}\n  ${DESKTOP_DO}\n  ${DESKTOP_SCREENSHOT}\n`,
+    `\n- ${RUN_CODE}, for:\n  ${DESKTOP_DO}\n  ${DESKTOP_READ}\n  ${DESKTOP_SCREENSHOT}\n`,
+  );
+  expect(await findTools(ctx, "clicar no botão do aplicativo")).toContain(
+    `\n- ${RUN_CODE}, for:\n  ${DESKTOP_DO}\n  ${DESKTOP_READ}\n  ${DESKTOP_SCREENSHOT}\n`,
   );
   const call = await f.tools?.invoke(ctx, { toolUseId: "tu_desktop", name: "desktop_do", input: { steps: [] } });
   expect(call?.type === "result" ? call.output.content : "").toBe(
