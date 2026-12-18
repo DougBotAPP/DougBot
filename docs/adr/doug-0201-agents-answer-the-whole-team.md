@@ -29,7 +29,8 @@ What an agent was never told is what mattered: who the person speaking is. The r
 3. **What was private stays private.** `agents.audience_*` stays as it was stored and nothing writes it any more, but
    a personal workspace's new agents, still created `owner`. It is read by `keptFor` only: the inner workings of an
    agent (instructions, memory, routines: `seesAgentDetails`, `keysReach`, `routineSeer`) and the personal mailboxes
-   its owner gave it (`personalUseCheck`). Talking to an agent opens neither.
+   its owner gave it (`personalUseCheck`). Talking to an agent opens neither, and since the addendum of 2026-12-18
+   what is private never enters a run made for someone it was kept from.
 4. **Every agent knows who is who.** `packages/engine/src/people-here.ts` writes "# Who is who" into every agent's
    prompt: each person with what they are (an owner is the boss; an administrator; the workspace's own role names; on
    the team, an employee), and each turn says who the agent is working for now. The people and their roles are the
@@ -50,3 +51,48 @@ What an agent was never told is what mattered: who the person speaking is. The r
 - An action card made before this that asks to change who an agent answers is refused when approved, saying why.
 - Held by `packages/engine/test/audience.test.ts` and `people-here.test.ts`, and on the screens by
   `apps/web/test/audience.test.tsx` and `packages/i18n/test/plain-computer-copy.test.ts`.
+
+## Addendum 2026-12-18: the private workings never enter the work of who they were kept from
+
+Point 3 kept the workings off the agent's page, but a teammate's run still loaded them: the owner's instructions and
+the agent's memory were in its prompt, and only a line asking the model not to repeat them stood in between. Someone
+patient enough could talk them out of it. Now the run doesn't have them.
+
+**The rule.** `workingsOpenTo` (`audience.ts`; `workingsOpenSql` in SQL): the workings are open to the agent's owner, to
+whom they weren't kept from (`keptFor`) and to who edits the agent (`editsAgent`: an administrator who manages it, "Quem
+pode editar"). Also for an agent nobody owns, and for work with no person behind it, which is the agent's own (an
+outside contact on a WhatsApp number keeps reaching the agent its owner set up to answer them). It is what the agent's
+page would show that person. `packages/engine/src/workings.ts` says it for a run and for a tool call.
+
+**What stays out** where they aren't open:
+
+- The prompt, whole and compact (`answerCompact`): the instructions and the goal; `WORKINGS_WITHHELD` says so in their
+  place, and has the agent ask for approval before anything that sends, publishes, pays or deletes, since its owner's
+  limits aren't there to read. Its name, role and a Doug template's own text stay.
+- Memory: what the agent keeps (`retrieveForRun`, `search_context`, `expand`, the tools that change a memory, its own
+  past steps). The team's memory, and what it keeps about the very person asking, come in.
+- Rules its owner gave (`rulesForRun`; the person's own hold), and skills the agent wrote from its owner's work. Team
+  skills stay: every member sees them.
+- A ronda someone else keeps on the agent (`openCommitments`), a computer mission's `get_context`, what `find_agent`
+  says about an agent, and a voice call's instructions.
+
+**Who is asked about: the one person behind the run, not everyone in the channel.** The person who asked, through other
+agents too (`runAuthority`), else the creator of the routine. Asking about everyone who can read the channel would take
+the owner's own agent away from them in any shared channel, and an owner who asks there chose to have the answer read
+there, as with anything they write in it. What made this safe is that nobody else gets into that run:
+
+- A message from someone the workings were kept from never joins a run another person asked for; it gets a run of its
+  own (`messages.ts`, `mayJoin`, a quote of a sibling run), which has no workings.
+- A CLI session keeps the system text it started with and all it read, so the lean context can't take anything back
+  from one. In a shared conversation those runs keep a session of their own (`withheldConversation`), and the default
+  session rules don't resume across the two either (`standingKey`).
+
+**Consequences**
+
+- An agent still stored as `owner`, often because moving it onto a plan once narrowed it (see Context), answers the
+  teammates who can't edit it without its owner's instructions and memory: more generally than the day before. Nothing
+  writes `audience_*` any more, so the way to open its workings to someone is "Quem pode editar".
+- Known limits. What the owner's run wrote in a shared conversation is read by whoever reads it. Judges that only pick
+  among choices (the router, the model and tools of a run) still read the instructions; none of their words reach a
+  person.
+- Held by `packages/engine/test/private-workings.test.ts` and `cli-session-workings.test.ts`.

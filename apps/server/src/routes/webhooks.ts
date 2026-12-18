@@ -128,7 +128,20 @@ async function fetchGoogleJwks(http: typeof fetch, force = false): Promise<Googl
   return keys;
 }
 
-/** Verifies Google Cloud Pub/Sub push OIDC RS256 bearer JWT (`Authorization: Bearer ...`). */
+/**
+ * The `aud` a Gmail push must carry: the configured one, else the push endpoint's own address, which is also what
+ * Pub/Sub sends when its subscription names no audience (the default `CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE` documents).
+ */
+export function gmailWebhookAudience(config: {
+  CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE?: string | undefined;
+  PUBLIC_URL: string;
+}) {
+  return (
+    config.CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE ?? `${config.PUBLIC_URL.replace(/\/+$/, "")}/api/webhooks/google/gmail`
+  );
+}
+
+/** Verifies Google Cloud Pub/Sub push OIDC RS256 bearer JWT (`Authorization: Bearer ...`); an audience is required. */
 export async function verifyGooglePubSubJwt(
   authHeader: string | undefined,
   options: { audience?: string; http?: typeof fetch; now?: () => Date } = {},
@@ -151,7 +164,8 @@ export async function verifyGooglePubSubJwt(
   const nowSec = Math.floor((options.now?.() ?? new Date()).getTime() / 1000);
   if (typeof payload.exp !== "number" || payload.exp < nowSec - 30) return null;
   if (typeof payload.nbf === "number" && payload.nbf > nowSec + 30) return null;
-  if (options.audience && payload.aud !== options.audience) return null;
+  // Without an audience any ID token Google signs (another project's service account, a person's sign-in) would pass.
+  if (!options.audience || payload.aud !== options.audience) return null;
 
   const http = options.http ?? fetch;
   let keys = await fetchGoogleJwks(http).catch(() => [] as GoogleJwk[]);
@@ -185,7 +199,7 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
   api.post("/webhooks/google/gmail", async (c) => {
     if (!deps.config.CONNECTOR_GOOGLE_PUBSUB_TOPIC) return c.json({ error: "not found" }, 404);
     const verified = await verifyGooglePubSubJwt(c.req.header("authorization"), {
-      audience: deps.config.CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE,
+      audience: gmailWebhookAudience(deps.config),
       http: deps.extras?.http,
     });
     if (!verified) return c.json({ error: "unauthorized" }, 401);

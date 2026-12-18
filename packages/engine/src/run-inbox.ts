@@ -22,6 +22,7 @@ import { isAgentOnlyDm } from "./dms";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import type { Message } from "./messages";
+import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import { stripSentinel } from "./reply-policy";
 import { holdsMessages } from "./run-hold";
 import { inChannelRun, inCurrentSession, inSessionOf } from "./run-scope";
@@ -457,7 +458,7 @@ export async function othersHere(
           replyThreadOf(run) ? undefined : inChannelRun(sql`${agentRuns}`),
         ),
         // Only its own session's: a run from before a "Nova sessão" (or after it) is another conversation's work.
-        run.createdAt ? inSessionOf(sql`${agentRuns}`, run.createdAt) : undefined,
+        run.createdAt ? inSessionOf(sql`${agentRuns}`, run.createdAt, run.id) : undefined,
       ),
     )
     .orderBy(sql`${approvals.createdAt} asc nulls last`, asc(agentRuns.createdAt))
@@ -549,12 +550,12 @@ export async function whileHeld(
             ne(messages.agentRunId, run.id),
             gt(messages.createdAt, since),
             sql`exists (select 1 from agent_runs mr where mr.id = ${messages.agentRunId}
-              and ${inSessionOf(sql`mr`, run.createdAt)})`,
+              and ${inSessionOf(sql`mr`, run.createdAt, run.id)})`,
           ),
           // A run started since: its trigger may be older (queued here while it ran, then handed on).
           sql`${messages.id} in (select r.trigger_message_id from agent_runs r where r.org_id = ${run.orgId}::uuid
             and r.agent_id = ${run.agentId}::uuid and r.channel_id = ${run.channelId}::uuid and r.id <> ${run.id}::uuid
-            and r.created_at > ${since.toISOString()}::timestamptz and ${inSessionOf(sql`r`, run.createdAt)})`,
+            and r.created_at > ${since.toISOString()}::timestamptz and ${inSessionOf(sql`r`, run.createdAt, run.id)})`,
         ),
       ),
     )
@@ -626,8 +627,12 @@ async function handOn(
   ).filter((m) => !(betweenAgents && (m.meta.notice as { kind?: unknown } | undefined)?.kind === "consult_reply"));
   // The trigger: the last person's message, else the last notice (a routine's report, another agent's
   // answer: events the agent must act on), else another agent's call. The agent's own fast reply
-  // (talker) is context only: it never starts a run by itself.
-  const callers = rows.filter((m) => !m.meta.talker);
+  // (talker) and what reports on its own run (`SELF_REPORT_NOTICES`) are context only: neither starts a run by
+  // itself, and alone they wait in the conversation for its next turn.
+  const aboutItself = (m: Message) =>
+    Boolean(m.meta.talker) ||
+    SELF_REPORT_NOTICES.includes((m.meta.notice as { kind?: unknown } | undefined)?.kind as NoticeKind);
+  const callers = rows.filter((m) => !aboutItself(m));
   const last =
     callers.filter((m) => m.authorType === "person").at(-1) ??
     callers.filter((m) => m.meta.notice).at(-1) ??
@@ -661,6 +666,7 @@ async function handOn(
       // One that may not reach the run that took them (a routine's report next to a person's message,
       // ADR 0053 §4) goes its own way.
       if (!(await mayJoin(tx, m, taker))) {
+        if (aboutItself(m)) continue;
         const own = await startOrJoinRun(tx, m, run.agentId, await triggerFor(tx, run, m), { after: run });
         if (own) await adopt("created" in own ? own.created.id : own.joined, [m.id]);
         else droppedIds.push(m.id);

@@ -241,7 +241,10 @@ export function listAttachments(structure: MessageStructureObject | undefined): 
     }
     const filename = partFilename(node);
     const disposition = node.disposition?.toLowerCase();
-    const attached = disposition === "attachment" || (Boolean(filename) && disposition !== "inline") || isMessage;
+    // An inline part is left out only when the body points at it (a Content-ID, like an HTML signature's logo):
+    // Apple Mail and others send a named PDF or photo as `inline` too, and that one is a file the person sent.
+    const bodyImage = disposition === "inline" && Boolean(node.id);
+    const attached = disposition === "attachment" || (Boolean(filename) && !bodyImage) || isMessage;
     if (!attached) return;
     const encoded = node.size ?? 0;
     const size = node.encoding?.toLowerCase() === "base64" ? Math.floor((encoded * 3) / 4) : encoded;

@@ -1,4 +1,5 @@
 import type { ApiClient } from "../api/client";
+import { ApiError } from "../api/http";
 import type { AccessInput, AccessScope, AccessState, AccessTool, AgentAccess, ScopeGrant, ToolRef } from "../api/types";
 
 /**
@@ -43,6 +44,8 @@ export interface AccessResource {
   tools: AccessTool[];
   /** The connection itself is granted (`connector:*`) or inherited ("all tools"). */
   whole: boolean;
+  /** A server with no tools decided yet, whose read scope is granted: "Ler" was chosen, for the tools it will have. */
+  readGranted?: boolean;
   /** Not covered by "all tools" (running code). */
   notInAll: boolean;
 }
@@ -76,6 +79,18 @@ export function builtinArea(scope: string): string | null {
 }
 
 const isReadScope = (scope: string) => /[.:]read$/.test(scope);
+/** Gmail's scopes on a Google Workspace connection. */
+export const GMAIL_READ = "google-workspace:gmail.read";
+export const GMAIL_WRITE = "google-workspace:gmail.write";
+/** Google's own permission a mailbox can't do without. */
+export const GMAIL_MODIFY_SCOPE = "https://www.googleapis.com/auth/gmail.modify";
+
+/**
+ * Whether this resource's level leaves a mailbox out: "Ler e escrever" on Google Workspace gives Calendar and Drive,
+ * never Gmail. Every screen that offers its level says so (`connectors.googleGmailAccess.hint`).
+ */
+export const leavesGmailOut = (r: Pick<AccessResource, "connector">) => r.connector === "google-workspace";
+
 const isPrivateConnectorScope = (scope: string) => scope.startsWith("google-workspace:gmail.");
 
 function connectorResource(c: AgentAccess["connectors"][number]): AccessResource {
@@ -102,6 +117,7 @@ function connectorResource(c: AgentAccess["connectors"][number]): AccessResource
     scopes: sharedScopes.map((s) => s.scope),
     tools,
     whole: on(c.state),
+    readGranted: sharedScopes.some((s) => readScopes.includes(s.scope) && s.state === "granted"),
     notInAll: false,
   };
 }
@@ -163,8 +179,8 @@ export const asksAt = (r: Pick<AccessResource, "tools" | "readScopes">, level: L
 export function levelOf(r: AccessResource): LevelState {
   const tools = r.tools;
   const top: Level = r.levels.includes("write") ? "write" : "read";
-  // Nothing to compare (a server not reviewed yet): only the whole connection says something.
-  if (tools.length === 0) return r.whole ? top : "none";
+  // Nothing to compare (a server not reviewed yet): the whole connection or its read scope says what was chosen.
+  if (tools.length === 0) return r.whole ? top : r.readGranted ? "read" : "none";
   const granted = tools.filter((t) => on(t.state));
   if (granted.length === 0) return "none";
   const reads = toolsAt(r, "read");
@@ -245,10 +261,20 @@ export function inputFromAccess(access: AgentAccess, raw: ScopeGrant[] = []): Ac
   }
   const known = new Set(access.builtins.map((s) => key(null, s.scope)));
   for (const c of access.connectors) for (const s of c.scopes) known.add(key(c.connectionId, s.scope));
+  const shown = new Set(
+    access.connectors.flatMap((c) => c.scopes.flatMap((s) => s.tools.map((t) => key(c.connectionId, t.name)))),
+  );
   const active = new Set(access.connectors.map((c) => c.connectionId));
   for (const g of raw) {
     // Only active connections: the server refuses grants on anything else.
-    if (!g.connectionId || !active.has(g.connectionId) || special(g.scope)) continue;
+    if (!g.connectionId || !active.has(g.connectionId)) continue;
+    // A denial of a tool the tree leaves out now (its sign-in lacks the permission) stays for when it comes back.
+    if (g.scope.startsWith("deny:")) {
+      const name = g.scope.slice("deny:".length);
+      if (!shown.has(key(g.connectionId, name))) input.tools.deny.push({ connectionId: g.connectionId, name });
+      continue;
+    }
+    if (special(g.scope)) continue;
     if (!known.has(key(g.connectionId, g.scope))) input.scopes.push(g);
   }
   return input;
@@ -308,15 +334,66 @@ export function inputWithLevels(access: AgentAccess, raw: ScopeGrant[], changes:
   return input;
 }
 
-/** Reads the agent's grants fresh, sets the levels and saves (one PUT). */
+/** How many times a save is made again on top of someone else's before the person is told. */
+const SAVE_TRIES = 4;
+
+/**
+ * Reads the agent's grants fresh, applies one change to them and saves (one PUT that replaces them whole). Someone
+ * who saved in between is never undone: the server refuses (`version_conflict`) and the same change is made again on
+ * what the agent holds now.
+ */
+export async function saveAccessChange(
+  api: Pick<ApiClient, "access" | "scopes">,
+  orgId: string,
+  agentId: string,
+  change: (access: AgentAccess, raw: ScopeGrant[]) => AccessInput,
+): Promise<AgentAccess> {
+  for (let tries = 1; ; tries++) {
+    // One after the other: the rows are never older than the version that stands for them.
+    const access = await api.access.get(orgId, agentId);
+    const raw = await api.scopes.get(orgId, agentId);
+    const input = change(access, raw);
+    try {
+      return await api.access.set(orgId, agentId, access.version ? { ...input, version: access.version } : input);
+    } catch (err) {
+      const moved = err instanceof ApiError && err.code === "version_conflict";
+      if (!moved || tries >= SAVE_TRIES) throw err;
+    }
+  }
+}
+
+/** Sets levels on some of the agent's resources, keeping everything else (`saveAccessChange`). */
 export async function saveLevels(
   api: Pick<ApiClient, "access" | "scopes">,
   orgId: string,
   agentId: string,
   changes: Record<string, Level>,
 ): Promise<AgentAccess> {
-  const [access, raw] = await Promise.all([api.access.get(orgId, agentId), api.scopes.get(orgId, agentId)]);
-  return api.access.set(orgId, agentId, inputWithLevels(access, raw, changes));
+  return saveAccessChange(api, orgId, agentId, (access, raw) => inputWithLevels(access, raw, changes));
+}
+
+/**
+ * Sets a Google Workspace connection's Gmail level, which its own level never touches: the mailbox stays private
+ * until who connected it gives it.
+ */
+export async function saveGmailLevel(
+  api: Pick<ApiClient, "access" | "scopes">,
+  orgId: string,
+  agentId: string,
+  connectionId: string,
+  level: Level,
+): Promise<AgentAccess> {
+  return saveAccessChange(api, orgId, agentId, (access, raw) => {
+    const input = inputFromAccess(access, raw);
+    const isGmail = (t: ToolRef) => t.connectionId === connectionId && /^google_(?:\d+_)?gmail_/.test(t.name);
+    const offered = access.connectors.find((c) => c.connectionId === connectionId)?.scopes.map((s) => s.scope) ?? [];
+    input.scopes = input.scopes.filter((s) => s.connectionId !== connectionId || !isPrivateConnectorScope(s.scope));
+    input.tools.allow = input.tools.allow.filter((t) => !isGmail(t));
+    input.tools.deny = input.tools.deny.filter((t) => !isGmail(t));
+    const wanted = level === "write" ? [GMAIL_READ, GMAIL_WRITE] : level === "read" ? [GMAIL_READ] : [];
+    for (const scope of wanted) if (offered.includes(scope)) input.scopes.push({ connectionId, scope });
+    return input;
+  });
 }
 
 /** How a catalog connector's tool is used: sensitive ones always ask; `*.read` scopes only read. */

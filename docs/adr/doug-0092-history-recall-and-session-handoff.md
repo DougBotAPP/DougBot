@@ -110,3 +110,18 @@ reading the calling conversation and applies head+tail truncation with `messageI
 - Native mid-session compaction remains owned by each CLI provider (Claude Code, Codex, ACP) and by `fitContextWindow`
   on `ModelBrain`; replacement handoffs and `history_*` calls add zero model calls.
 - Older runners (`< 75`) ignore `requireResume` and remain compatible while upgrading.
+
+## Addendum 2026-12-18: a compacted hand-off, said in the conversation
+
+Like T3 Code handing a thread to another model, a replacement session now starts from the conversation compacted, and
+the person sees the hand-off:
+
+- When the excerpts leave older messages out, the handoff leads with the summaries written when the tab's earlier
+  stretches closed (`tabCompacted`, `COMPACTED_HEADER`, at most `COMPACTED_CHARACTERS`), oldest first, inside the same
+  32,000 characters. No model call; the summaries are read as outside text. "Work in progress" reads only the tab's
+  runs (`runInSessionSql`).
+- The reply of a run whose AI is another than the conversation's last run's (a person's `/model`, the agent's AI
+  changed, a computer brain for another) carries `meta.handoff` `{ from, to }`, named by the server (`brainSwitchOf`:
+  a computer brain's name, an API model's label), looked at once a run. The apps draw one line under that reply,
+  "Claude Code passou a conversa para Codex" (`handoffOf`, web `HandoffLine` in `ChatNotices.tsx`, phone in
+  `StoppedLine.tsx`), hidden in simple mode like the other notes on which model answered (doug-0046).

@@ -70,7 +70,7 @@ export async function workStatusReply(db: Executor, run: AgentRun, trigger: Mess
   if (!question) return null;
   const { language, kind } = question;
   const pt = language === "pt-BR";
-  const session = await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt);
+  const session = await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt, run.id);
   const live = inArray(agentWorks.status, ["queued", "live"]);
   const recent =
     kind !== "progress"

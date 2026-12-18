@@ -37,6 +37,7 @@ const {
   notifications,
   outcomes,
   searchDocuments,
+  usageCapHolds,
 } = schema;
 
 export type AgentDeletionDeps = MissionDeps & Pick<RoutineDeps, "pubsub" | "mail">;
@@ -156,6 +157,7 @@ export async function eraseAgent(deps: AgentDeletionDeps, actorId: string, orgId
       dbAgentPolicies,
       agentBudgetPeriods,
       budgetReservations,
+      usageCapHolds,
       channelMembers,
     ]) {
       await tx.delete(table).where(and(eq(table.orgId, orgId), eq(table.agentId, agentId)));

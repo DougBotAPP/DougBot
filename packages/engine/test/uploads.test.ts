@@ -110,6 +110,24 @@ describe("file names and types", () => {
     expect(fileContentType("page.weird", "text/html")).toBe("application/octet-stream");
     expect(fileContentType("img.weird", "image/svg+xml")).toBe("application/octet-stream");
     expect(fileContentType("noext")).toBe("application/octet-stream");
+    // What phones and people send often, from a client that names no type.
+    const types = Object.fromEntries(
+      ["heic", "heif", "avif", "m4a", "m4v", "7z", "rar", "rtf", "epub"].map((ext) => [
+        ext,
+        fileContentType(`IMG_0001.${ext.toUpperCase()}`),
+      ]),
+    );
+    expect(types).toEqual({
+      heic: "image/heic",
+      heif: "image/heif",
+      avif: "image/avif",
+      m4a: "audio/mp4",
+      m4v: "video/mp4",
+      "7z": "application/x-7z-compressed",
+      rar: "application/vnd.rar",
+      rtf: "application/rtf",
+      epub: "application/epub+zip",
+    });
   });
 });
 

@@ -114,6 +114,8 @@ async function seedFailedRun(
       createdAt: overrides.createdAt ?? new Date(Date.now() - 60_000),
       background: overrides.background ?? false,
       waitingMachineId: overrides.waitingMachineId ?? null,
+      brain: overrides.brain ?? null,
+      heartbeatAt: overrides.heartbeatAt ?? null,
     })
     .returning();
   if (!run) throw new Error("failed to insert agent run");
@@ -320,6 +322,43 @@ describe("team-incidents (DougBot Right Hand + Ronda)", () => {
       .where(and(eq(schema.teamIncidents.orgId, f.org.id), eq(schema.teamIncidents.runId, stalledRun.id)));
     expect(incidents).toHaveLength(1);
     expect(incidents[0]?.kind).toBe("stalled");
+  });
+
+  test("sweepStalledRuns leaves a computer-brain turn whose heartbeat is fresh, and fails one whose heartbeat stopped", async () => {
+    f = await setup({ rightHand: true });
+    const now = new Date();
+    const oldTime = new Date(now.getTime() - 25 * 60_000);
+    const base = {
+      channelId: f.general.id,
+      agentId: f.agent.id,
+      status: "running" as const,
+      error: undefined,
+      startedAt: oldTime,
+      updatedAt: oldTime,
+      createdAt: oldTime,
+      finishedAt: null,
+    };
+    // A long Claude Code turn: no step for 25 min, but the executor's 20 s heartbeat still ticks.
+    const { run: alive } = await seedFailedRun({
+      ...base,
+      brain: "claude_code",
+      heartbeatAt: new Date(now.getTime() - 20_000),
+    });
+    // The same turn whose heartbeat stopped 25 min ago: the server lost it.
+    const { run: lost } = await seedFailedRun({ ...base, brain: "claude_code", heartbeatAt: oldTime });
+    // The model brain keeps the old rule: a heartbeat alone doesn't save a loop that made no progress.
+    const { run: modelStuck } = await seedFailedRun({
+      ...base,
+      brain: "model",
+      heartbeatAt: new Date(now.getTime() - 20_000),
+    });
+
+    const result = await sweepStalledRuns({ db: f.db, pubsub: f.pubsub }, now);
+    expect(result.stalled).not.toContain(alive.id);
+    expect(result.stalled).toContain(lost.id);
+    expect(result.stalled).toContain(modelStuck.id);
+    const [still] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, alive.id));
+    expect(still?.status).toBe("running");
   });
 
   test("routine failures & >20m stalled routines report to Doug and resolve on clean run", async () => {

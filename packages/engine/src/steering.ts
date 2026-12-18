@@ -17,6 +17,7 @@ import { holdsMessages } from "./run-hold";
 import { handOnMessages, markTriage, queueAfterRun, releaseFromRun } from "./run-inbox";
 import { type AgentRun, computerWaitOf, outageParkedOf, replyThreadOf } from "./runs";
 import { onMessageWhileWaiting } from "./waits";
+import { sharesWorkings } from "./workings";
 
 const { agentRuns, channels, messages } = schema;
 
@@ -246,6 +247,7 @@ async function toQuotedSibling(
 ): Promise<boolean> {
   if (!run.pendingMessageIds.includes(message.id) && !run.afterMessageIds.includes(message.id)) return false;
   if (!quoted || quoted === run.id) return false;
+  if (message.authorUserId && !(await sharesWorkings(deps.db, run.orgId, quoted, message.authorUserId))) return false;
   const sibling = (await siblingRuns(deps.db, run).catch(() => [])).find((s) => s.run.id === quoted)?.run;
   if (!sibling || !(await moveToSibling(deps.db, deps.pubsub, run, sibling, message).catch(() => false))) return false;
   await handToSibling(deps, sibling, message);

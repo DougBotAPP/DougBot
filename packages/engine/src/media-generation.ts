@@ -12,7 +12,7 @@ import {
   type ZimMedia,
   ZimMediaError,
 } from "@dougbot/adapters";
-import { and, type Database, eq, gte, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gte, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import {
   type ArtifactActor,
@@ -313,8 +313,17 @@ export function inputsRefusal(
 
 // ---------- what an agent may spend ----------
 
-/** Credits an agent's generations took this UTC month (failed ones gave theirs back). */
-export async function agentMonthSpent(db: Database, orgId: string, agentId: string, now = new Date()): Promise<number> {
+/**
+ * How long a reservation (`reserveAllowance`) counts when its run never came back for it: a process that died while
+ * the service was asked. Far longer than a call to the service takes.
+ */
+const RESERVATION_TTL_MS = 10 * 60_000;
+
+/**
+ * Credits an agent's generations took this UTC month (failed ones gave theirs back), and what runs asking right now
+ * hold of it (`reserveAllowance`).
+ */
+export async function agentMonthSpent(db: Executor, orgId: string, agentId: string, now = new Date()): Promise<number> {
   const [row] = await db
     .select({ total: sql<number>`coalesce(sum(${mediaGenerations.credits}), 0)::int` })
     .from(mediaGenerations)
@@ -323,11 +332,73 @@ export async function agentMonthSpent(db: Database, orgId: string, agentId: stri
         eq(mediaGenerations.orgId, orgId),
         eq(mediaGenerations.agentId, agentId),
         ne(mediaGenerations.status, "failed"),
+        or(
+          ne(mediaGenerations.status, "reserved"),
+          gte(mediaGenerations.createdAt, new Date(now.getTime() - RESERVATION_TTL_MS)),
+        ),
         gte(mediaGenerations.createdAt, monthStartUtc(now)),
       ),
     );
   return row?.total ?? 0;
 }
+
+/**
+ * Holds `credits` of an agent's monthly allowance before the service charges them. Its runs ask at the same time
+ * (one per conversation, routine or consultation), and the row that counts a generation is written only once the
+ * service took the credits: so, under a lock of the agent's, what the month took and what other runs hold is read
+ * and, when this fits, a `reserved` row holds it until `startGeneration` puts the generation's own row in its place
+ * or drops it. `credits` unknown (`null`): nothing held, as nothing could be checked.
+ */
+export async function reserveAllowance(
+  db: Database,
+  input: {
+    orgId: string;
+    agentId: string;
+    limit: number;
+    credits: number | null;
+    kind: "image" | "video";
+    model: string;
+    prompt: string;
+    runId?: string;
+    channelId?: string;
+    threadId?: string | null;
+  },
+): Promise<{ spent: number; refused: boolean; reservationId: string | null }> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`media-allowance:${input.agentId}`}))`);
+    // What a run that died left: it no longer counts (`agentMonthSpent`), nor stays.
+    await tx
+      .delete(mediaGenerations)
+      .where(
+        and(
+          eq(mediaGenerations.agentId, input.agentId),
+          eq(mediaGenerations.status, "reserved"),
+          lt(mediaGenerations.createdAt, new Date(Date.now() - RESERVATION_TTL_MS)),
+        ),
+      );
+    const spent = await agentMonthSpent(tx, input.orgId, input.agentId);
+    if (input.credits === null) return { spent, refused: false, reservationId: null };
+    if (spent + input.credits > input.limit) return { spent, refused: true, reservationId: null };
+    const id = crypto.randomUUID();
+    await tx.insert(mediaGenerations).values({
+      id,
+      orgId: input.orgId,
+      kind: input.kind,
+      model: input.model,
+      prompt: input.prompt,
+      credits: input.credits,
+      status: "reserved",
+      agentId: input.agentId,
+      runId: input.runId ?? null,
+      channelId: input.channelId ?? null,
+      threadId: input.threadId ?? null,
+    });
+    return { spent, refused: false, reservationId: id };
+  });
+}
+
+const dropReservation = (db: Executor, id: string) =>
+  db.delete(mediaGenerations).where(and(eq(mediaGenerations.id, id), eq(mediaGenerations.status, "reserved")));
 
 // ---------- starting, following and saving ----------
 
@@ -518,44 +589,64 @@ export async function startGeneration(
     drive?: MediaFiles;
     tokens?: MediaFiles;
     idempotencyKey: string;
+    /** The allowance this generation holds (`reserveAllowance`): its own row takes the place, or it's given back. */
+    reservationId?: string;
   },
 ): Promise<{ row: MediaRow; generation: MediaGeneration; balance: number }> {
   const zim = deps.zimMedia;
   if (!zim) throw new NotFoundError("Media generation isn't set up on this server");
-  const request = await mediaRequestWithFiles(deps, orgId, who, input.request, input.drive, input.tokens);
-  const { generation, balance } = await zim
-    .generate(orgId, {
-      idempotencyKey: input.idempotencyKey,
-      actor: serviceActorOf(who),
-      request,
-    })
-    .catch((error: unknown) => {
+  const { reservationId } = input;
+  const { generation, balance } = await mediaRequestWithFiles(
+    deps,
+    orgId,
+    who,
+    input.request,
+    input.drive,
+    input.tokens,
+  )
+    .then((request) =>
+      zim.generate(orgId, {
+        idempotencyKey: input.idempotencyKey,
+        actor: serviceActorOf(who),
+        request,
+      }),
+    )
+    .catch(async (error: unknown) => {
       if (error instanceof ZimMediaError && error.status === 402 && typeof error.balance === "number")
         deps.observeWallet?.(orgId, error.balance);
+      if (reservationId) await dropReservation(deps.db, reservationId).catch(() => {});
       throw error;
     });
   deps.observeWallet?.(orgId, balance);
-  const [inserted] = await deps.db
-    .insert(mediaGenerations)
-    .values({
-      id: generation.id,
-      orgId,
-      kind: generation.kind,
-      model: generation.model,
-      prompt: generation.prompt,
-      options: generation.options,
-      credits: generation.credits,
-      status: generation.status === "failed" ? "failed" : "running",
-      error: generation.error?.message ?? null,
-      userId: who.type === "person" ? who.userId : null,
-      agentId: who.type === "agent" ? who.agentId : null,
-      runId: who.type === "agent" ? who.runId : null,
-      channelId: who.type === "agent" ? who.channelId : null,
-      threadId: who.type === "agent" ? who.threadId : null,
-      finishedAt: generation.status === "failed" ? new Date() : null,
-    })
-    .onConflictDoNothing()
-    .returning();
+  const record = (db: Executor) =>
+    db
+      .insert(mediaGenerations)
+      .values({
+        id: generation.id,
+        orgId,
+        kind: generation.kind,
+        model: generation.model,
+        prompt: generation.prompt,
+        options: generation.options,
+        credits: generation.credits,
+        status: generation.status === "failed" ? "failed" : "running",
+        error: generation.error?.message ?? null,
+        userId: who.type === "person" ? who.userId : null,
+        agentId: who.type === "agent" ? who.agentId : null,
+        runId: who.type === "agent" ? who.runId : null,
+        channelId: who.type === "agent" ? who.channelId : null,
+        threadId: who.type === "agent" ? who.threadId : null,
+        finishedAt: generation.status === "failed" ? new Date() : null,
+      })
+      .onConflictDoNothing()
+      .returning();
+  // One step, so the month never counts the generation twice nor misses it.
+  const [inserted] = reservationId
+    ? await deps.db.transaction(async (tx) => {
+        await dropReservation(tx, reservationId);
+        return record(tx);
+      })
+    : await record(deps.db);
   markOrgResource(orgId, "media_generations");
   const row = inserted ?? (await rowOf(deps.db, orgId, generation.id));
   if (!row) throw new ConflictError("The generation was started but couldn't be recorded");
@@ -576,7 +667,9 @@ async function rowOf(db: Database, orgId: string, id: string): Promise<MediaRow 
   const [row] = await db
     .select()
     .from(mediaGenerations)
-    .where(and(eq(mediaGenerations.orgId, orgId), eq(mediaGenerations.id, id)));
+    .where(
+      and(eq(mediaGenerations.orgId, orgId), eq(mediaGenerations.id, id), ne(mediaGenerations.status, "reserved")),
+    );
   return row ?? null;
 }
 
@@ -884,7 +977,8 @@ export function mediaRowView(row: MediaRow) {
     prompt: row.prompt,
     options: row.options,
     credits: row.credits,
-    status: row.status,
+    // Never listed (`listMediaGenerations`); held for a request the service is answering, as it reads.
+    status: row.status === "reserved" ? ("running" as const) : row.status,
     error: row.error,
     userId: row.userId,
     agentId: row.agentId,
@@ -903,7 +997,11 @@ export async function listMediaGenerations(
     .select()
     .from(mediaGenerations)
     .where(
-      and(eq(mediaGenerations.orgId, orgId), options.userId ? eq(mediaGenerations.userId, options.userId) : undefined),
+      and(
+        eq(mediaGenerations.orgId, orgId),
+        ne(mediaGenerations.status, "reserved"),
+        options.userId ? eq(mediaGenerations.userId, options.userId) : undefined,
+      ),
     )
     .orderBy(sql`${mediaGenerations.createdAt} desc`)
     .limit(Math.min(100, options.limit ?? 60));
@@ -1178,14 +1276,36 @@ function mediaTool(
         const tokens = { refs, firstFrame, lastFrame, videoRefs, audioRefs };
         // What the catalog couldn't price before the files went (a reference video, pictures an older catalog says
         // nothing of) is the service's quote now.
+        let credits = estimate(input);
         if (videoRefs?.length || refs?.length) {
-          const quoted = overAllowance(await quoteCredits(zim, models, { ...request, ...tokens }));
+          credits = await quoteCredits(zim, models, { ...request, ...tokens });
+          const quoted = overAllowance(credits);
           if (quoted) return quoted;
+        }
+        // The check above read the month without holding anything: this one holds the credits until the row is in.
+        const held = await reserveAllowance(ctx.db, {
+          orgId: ctx.orgId,
+          agentId: ctx.agentId,
+          limit: limits.monthly,
+          credits,
+          kind,
+          model: model.id,
+          prompt: request.prompt,
+          runId: ctx.runId,
+          channelId: ctx.channelId,
+          threadId,
+        });
+        if (held.refused) {
+          return {
+            content: `This would pass your monthly media allowance: ${held.spent} of ${limits.monthly} credits used or held by your other requests, and this costs ${credits}. Tell the person; an admin can raise it in your settings.`,
+            isError: true,
+          };
         }
         const { row, generation } = await startGeneration(deps, ctx.orgId, who, {
           idempotencyKey: `run:${ctx.runId}:${ctx.toolUseId ?? crypto.randomUUID()}`,
           request,
           tokens,
+          ...(held.reservationId ? { reservationId: held.reservationId } : {}),
         });
         if (generation.status === "failed") {
           return {

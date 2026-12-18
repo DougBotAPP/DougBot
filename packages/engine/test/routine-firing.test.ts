@@ -263,8 +263,13 @@ describe("one run at a time", () => {
         .update(schema.agentRuns)
         .set({ status: "waiting_input", waitingMachineId: machineId })
         .where(eq(schema.agentRuns.id, agentRunId ?? ""));
-    const stale = await fire(f, routine.id, minutesFromNow(-13 * 60), "schedule");
+    // It started on time; its computer has been away for the 13 hours since.
+    const stale = await fire(f, routine.id, minutesFromNow(-61), "schedule");
     await park(stale.agentRunId);
+    await f.db
+      .update(schema.routineRuns)
+      .set({ at: minutesFromNow(-13 * 60) })
+      .where(eq(schema.routineRuns.id, stale.id));
     expect(await resumeRunsWaitingForMachine(f.db, machineId, { pubsub: f.pubsub })).toEqual([]);
     expect(await routineRunRow(f, stale.id)).toMatchObject({ status: "missed", code: "stale" });
     expect((await agentRunRow(f, stale.agentRunId)).status).toBe("canceled");
@@ -290,8 +295,13 @@ describe("one run at a time", () => {
           },
         })
         .where(eq(schema.agentRuns.id, agentRunId ?? ""));
-    const stale = await fire(f, routine.id, minutesFromNow(-13 * 60), "schedule");
+    // It started on time; its computer has been away for the 13 hours since.
+    const stale = await fire(f, routine.id, minutesFromNow(-61), "schedule");
     await park(stale.agentRunId);
+    await f.db
+      .update(schema.routineRuns)
+      .set({ at: minutesFromNow(-13 * 60) })
+      .where(eq(schema.routineRuns.id, stale.id));
     expect(await wakeAgentUsageWaits(f.db, f.org.id, f.agent.id, { pubsub: f.pubsub })).toEqual([]);
     expect(await routineRunRow(f, stale.id)).toMatchObject({ status: "missed", code: "stale" });
     expect((await agentRunRow(f, stale.agentRunId)).status).toBe("canceled");

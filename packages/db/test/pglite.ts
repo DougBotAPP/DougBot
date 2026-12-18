@@ -8,7 +8,14 @@ import { sql } from "drizzle-orm";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { type Database, EXTRA_COLUMNS, migrateInSteps, migrationsFolder, serializeDates } from "../src/client";
+import {
+  applyExtraSchema,
+  type Database,
+  EXTRA_COLUMNS,
+  migrateInSteps,
+  migrationsFolder,
+  serializeDates,
+} from "../src/client";
 import { StatementCachePGlite } from "../src/pglite-statements";
 import * as schema from "../src/schema";
 import { tracingLogger } from "../src/trace";
@@ -112,7 +119,7 @@ function templateKey(): string {
   };
   hash.update(JSON.stringify([pins.dependencies, pins.devDependencies]));
   hash.update(readFileSync(join(migrationsFolder, "meta", "_journal.json")));
-  hash.update(EXTRA_COLUMNS.join(";"));
+  hash.update(EXTRA_COLUMNS.join(";")).update(String(applyExtraSchema));
   for (const name of readdirSync(migrationsFolder).sort()) {
     if (name.endsWith(".sql")) hash.update(name).update(readFileSync(join(migrationsFolder, name)));
   }

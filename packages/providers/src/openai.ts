@@ -16,6 +16,7 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelResult,
+  oneShot,
   type PartialUsage,
   PDF_MEDIA_TYPE,
   ProviderError,
@@ -29,9 +30,14 @@ import {
  * OpenAI over the Responses API, streaming. A client per call with the
  * org's key (and optional organization/project headers).
  *
- * - System prompt → `instructions`; messages and tool round trips → input
+ * - System prompt → a first `developer` message with cache breakpoints after its blocks marked `cache`
+ *   (`cachesAtBreakpoints`), `instructions` on the models before them; messages and tool round trips → input
  *   items (`function_call` / `function_call_output`), mapped from the neutral
  *   `tool_use` / `tool_result` blocks.
+ * - Prompt cache: on GPT-5.6 and later, written at the breakpoints and at the latest message, kept 30 minutes; a call
+ *   on its own (`oneShot`) writes its system alone. Before them the cache is automatic, and the conversation's
+ *   `prompt_cache_key` sends its calls where it is. How long those keep it is the organization's own data policy
+ *   (`prompt_cache_retention`): never overridden here.
  * - Stateless (`store: false`) with `reasoning.encrypted_content` included:
  *   reasoning items come back as `opaque` blocks and are replayed unchanged
  *   in tool loops. Blocks from other providers are dropped.
@@ -57,7 +63,10 @@ export function createOpenAIProvider(
 
   return {
     id: "openai",
-    async stream(input, { apiKey, organization, project, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
+    async stream(
+      input,
+      { apiKey, organization, project, session, onDelta, onReasoning, onOutput },
+    ): Promise<ModelResult> {
       const request = laidOut(input);
       const partial: PartialUsage = {
         inputTokens: null,
@@ -74,8 +83,7 @@ export function createOpenAIProvider(
         const stream = client(apiKey, organization, project).responses.stream(
           {
             model: request.model,
-            instructions: systemText(request.system),
-            input: toInput(request.messages),
+            ...prompt(request, session),
             max_output_tokens: request.maxTokens,
             store: false,
             include: ["reasoning.encrypted_content"],
@@ -138,6 +146,49 @@ export function createOpenAIProvider(
   };
 }
 
+/**
+ * GPT-5.6 and later cache at breakpoints, and since GPT-6.2 `instructions` are read after the conversation and billed
+ * whole on every call: their system goes in a first `developer` message. Ids with or without `openai/` (OpenRouter's).
+ */
+export function cachesAtBreakpoints(model: string): boolean {
+  const version = /^~?(?:openai\/)?gpt-(\d+)(?:\.(\d+))?/.exec(model);
+  if (!version) return false;
+  const major = Number(version[1]);
+  return major > 5 || (major === 5 && Number(version[2] ?? 0) >= 6);
+}
+
+/** OpenAI writes the cache at four places per call at most, one of them its own at the latest message. */
+const OWN_BREAKPOINTS = 3;
+
+const inputText = (text: string, cache: boolean | undefined) => ({
+  type: "input_text" as const,
+  text,
+  ...(cache ? { prompt_cache_breakpoint: { mode: "explicit" as const } } : {}),
+});
+
+/** The system and the conversation, laid out for the model's cache. */
+function prompt(request: ModelRequest, session: string | undefined) {
+  if (!cachesAtBreakpoints(request.model))
+    return {
+      instructions: systemText(request.system),
+      input: toInput(request.messages, false),
+      ...(session ? { prompt_cache_key: session } : {}),
+    };
+  const blocks = (typeof request.system === "string" ? [{ text: request.system, cache: true }] : request.system).filter(
+    (b) => b.text.length > 0,
+  );
+  // The history's end takes one of them; the system's latest ones the rest.
+  const marked = blocks.flatMap((b, i) => (b.cache ? [i] : [])).slice(-(OWN_BREAKPOINTS - 1));
+  const system: ResponseInputItem[] =
+    blocks.length > 0
+      ? [{ role: "developer", content: blocks.map((b, i) => inputText(b.text, marked.includes(i))) }]
+      : [];
+  return {
+    input: [...system, ...toInput(request.messages, true)],
+    ...(oneShot(request, session) ? { prompt_cache_options: { mode: "explicit" as const } } : {}),
+  };
+}
+
 function toTools(request: ModelRequest): FunctionTool[] {
   return stableToolsFirst(request.tools ?? []).map((t) => ({
     type: "function",
@@ -148,7 +199,8 @@ function toTools(request: ModelRequest): FunctionTool[] {
   }));
 }
 
-function toInput(messages: ModelMessage[]): ResponseInputItem[] {
+/** `breakpoints`: the history's end (a user text marked `cache`, `laidOut`) carries one. */
+function toInput(messages: ModelMessage[], breakpoints: boolean): ResponseInputItem[] {
   const items: ResponseInputItem[] = [];
   for (const m of messages) {
     if (typeof m.content === "string") {
@@ -156,7 +208,11 @@ function toInput(messages: ModelMessage[]): ResponseInputItem[] {
       continue;
     }
     for (const b of m.content) {
-      if (b.type === "text") items.push({ role: m.role, content: b.text });
+      if (b.type === "text")
+        items.push({
+          role: m.role,
+          content: breakpoints && b.cache && m.role === "user" ? [inputText(b.text, true)] : b.text,
+        });
       else if (b.type === "tool_use")
         items.push({ type: "function_call", call_id: b.id, name: b.name, arguments: JSON.stringify(b.input) });
       else if (b.type === "tool_result")

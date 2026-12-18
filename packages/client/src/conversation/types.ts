@@ -15,8 +15,24 @@ export interface SessionSpan {
 }
 
 /** Whether a message is in a carried stretch: inside it and not a held run's, or a late reply of one of its runs. */
-export function inSpan(message: { createdAt: string; agentRunId?: string | null }, span: SessionSpan): boolean {
-  const run = message.agentRunId ?? null;
+/** What a session reads of a message: when it was posted and the run it counts as (`sessionRunOf`). */
+type SessionMessage = { createdAt: string; agentRunId?: string | null; meta?: Record<string, unknown> | null };
+
+/**
+ * The run a message counts as for sessions (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-18): the run
+ * that posted it, the run a `say_now` line spoke for, or the run a notice came back for (`meta.sessionRun`). The
+ * server's `sessionRunSql` reads the same.
+ */
+export function sessionRunOf(message: SessionMessage): string | null {
+  if (message.agentRunId) return message.agentRunId;
+  const sayNow = (message.meta?.sayNow as { runId?: unknown } | undefined)?.runId;
+  if (typeof sayNow === "string" && sayNow) return sayNow;
+  const back = message.meta?.sessionRun;
+  return typeof back === "string" && back ? back : null;
+}
+
+export function inSpan(message: SessionMessage, span: SessionSpan): boolean {
+  const run = sessionRunOf(message);
   if (message.createdAt >= span.until) return Boolean(run && span.late?.includes(run));
   return message.createdAt >= span.from && !(run && span.skip?.includes(run));
 }
@@ -164,15 +180,13 @@ export const phoneCallOf = (meta: Record<string, unknown> | null | undefined): P
  * back whole, its agents' replies and cards included), or inside its own stretch and not a reply of a run that stayed
  * in the session before. With no session (never a boundary) everything does.
  */
-export function inCurrentSession(
-  message: Pick<Message, "createdAt"> & { agentRunId?: string | null },
-  current: ConversationSession | null | undefined,
-): boolean {
+export function inCurrentSession(message: SessionMessage, current: ConversationSession | null | undefined): boolean {
   if (!current) return true;
   const at = message.createdAt;
   if (current.spans.some((s) => inSpan(message, s))) return true;
   if (at < current.startedAt) return false;
-  return !(message.agentRunId && current.heldRunIds.includes(message.agentRunId));
+  const run = sessionRunOf(message);
+  return !(run && current.heldRunIds.includes(run));
 }
 
 /**

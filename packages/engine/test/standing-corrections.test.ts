@@ -39,7 +39,7 @@ async function rulesIn(channelId: string, userId = f.owner.id) {
     })
     .returning();
   if (!run) throw new Error("no run");
-  return (await rulesForRun(f.db, run, { id: f.agent.id, ownerUserId: f.owner.id })).text;
+  return (await rulesForRun(f.db, run, { ...f.agent, ownerUserId: f.owner.id })).text;
 }
 
 test("a correction kept for this conversation holds only here, once however many times it is kept", async () => {

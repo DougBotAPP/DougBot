@@ -41,3 +41,14 @@ A saved key existed or it didn't: an agent on a key its provider had stopped kno
 - `hasModelCredential` counts a refused key as none, so `agentAiState` says `no_ai` (`no_key`) and the card keeps its button. The key itself still resolves for a call: the mark is what the screens read, never a lock.
 - No credit and no access are not marked: they are fixed at the provider with the same key, and nothing here would know when.
 - The card, once done, keeps a quiet "Conectar outra" for whoever may connect: what the server knows of a key can still be behind the provider, and the card is never a dead end.
+
+## Addendum (2026-12-18): the tokens of sign-in providers
+
+`accounts` kept in plain text what Google, Apple and GitHub give at sign-in (`accessToken`, `refreshToken`, `idToken`), so a copy of the database was enough to use them. They are now sealed with AES-256-GCM under a key of their own derived from `AGENTES_SECRET` (`account-tokens`), each bound to its column, as `sealed:v1.…` (`sealAccountToken`, `openAccountToken` in `crypto.ts`; applied by Better Auth's adapter through `sealedAccountTokens` in `apps/server/src/auth.ts`).
+
+- No migration: the columns are the same. A row in plain text reads as it is and is sealed when the person next signs in with that provider; nobody is signed out. Until then it stays in plain text.
+- The prefix, not `v1.`, tells the two apart: some providers' own tokens start with `v1.`.
+- With another `AGENTES_SECRET` a token reads as null, never an error: signing in stores a new one. What is lost is revoking Apple's sign-in when the account is deleted.
+- A server put back on an older version reads a sealed token as the token itself. Signing in doesn't use it, so it works; only that same revocation fails.
+
+Not chosen: envelope encryption, as for model keys (a wrapped data key needs two more columns per token, and these open in-process on the sign-in path), and Better Auth's `encryptOAuthTokens`, which leaves `idToken` in plain text.

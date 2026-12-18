@@ -16,6 +16,7 @@ import {
 import { SELF_REPORT_NOTICES } from "../src/notices";
 import { notifyAgentUnreached } from "../src/notification-producers";
 import { reachOf } from "../src/reach";
+import { releaseInbox } from "../src/run-inbox";
 import { deliverNoticeToRun } from "../src/run-resume";
 import { addMember, type Fixture, mutedOwner, setup } from "./fixtures";
 import { channelRoutine, messagesIn, notificationsOf, routineDeps } from "./routine-fixtures";
@@ -188,6 +189,43 @@ describe("an agent whose every message names an agent it can't reach", () => {
       expect({ kind, runs: delivered.runs }).toEqual({ kind, runs: [] });
     }
     expect(await runsOf()).toHaveLength(1);
+  });
+
+  test("left unread in a run's inbox, it starts no run when that run ends; a person's message beside it does", async () => {
+    f = await setup();
+    const asked = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev prepara o resumo",
+    });
+    const [run] = await runsOf();
+    if (!run) throw new Error("no run");
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+    const queueAll = async () => {
+      for (const kind of SELF_REPORT_NOTICES)
+        await f.db.transaction((tx) => deliverNoticeToRun(tx, run, { kind, text: "x" }));
+    };
+    await queueAll();
+    expect((await runsOf())[0]?.pendingMessageIds).toHaveLength(SELF_REPORT_NOTICES.length);
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, run.id));
+    expect(await releaseInbox(f.db, f.pubsub, run, { reason: "done" })).toBeNull();
+    expect(await runsOf()).toHaveLength(1);
+    expect((await runsOf())[0]?.pendingMessageIds).toEqual([]);
+
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+    const said = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      threadId: asked.threadId ?? undefined,
+      author: { type: "person", userId: f.owner.id },
+      body: "e manda em PDF",
+    });
+    await f.db
+      .update(schema.agentRuns)
+      .set({ pendingMessageIds: [said.id] })
+      .where(eq(schema.agentRuns.id, run.id));
+    await queueAll();
+    await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, run.id));
+    await releaseInbox(f.db, f.pubsub, run, { reason: "done" });
+    expect((await runsOf()).filter((r) => r.id !== run.id).map((r) => r.triggerMessageId)).toEqual([said.id]);
   });
 
   test("named again in the same stretch, no second notice", async () => {

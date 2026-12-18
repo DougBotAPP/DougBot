@@ -122,7 +122,12 @@ function lazyNamespace<K extends keyof FeatureApis & keyof HttpApi>(
  * The real backend: `/api/health` and `/api/app/*` (apps/server/src/routes/app).
  * Core/boot namespaces and methods stay eager while non-boot namespaces/methods load on demand.
  */
-export function createHttpApi(options: TransportOptions = {}): HttpApi {
+/**
+ * `dmSurface`: `chrome` in the browser extension's side panel, whose conversations with agents are its own
+ * (docs/adr/doug-0078-browser-extension.md, addendum 2026-12-18): its DM list and the DMs it opens are those.
+ */
+export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome" } = {}): HttpApi {
+  const dmSurface = options.dmSurface;
   const request = createRequester(options);
   const files = createFileRequester(options);
   const base = withoutTrailingSlashes(options.baseUrl ?? "");
@@ -319,10 +324,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       },
     }),
     dms: {
-      list: async (orgId) => (await request<{ dms: DirectMessage[] }>(`${org(orgId)}/dms`)).dms,
+      list: async (orgId) =>
+        (await request<{ dms: DirectMessage[] }>(`${org(orgId)}/dms`, { query: { surface: dmSurface } })).dms,
       mostTalked: (orgId) => request<{ talked: string[]; recent: string[] }>(`${org(orgId)}/me/most-talked-agents`),
       open: (orgId, target) =>
-        request<{ channelId: string; dm?: DirectMessage }>(`${org(orgId)}/dms`, { json: target }),
+        request<{ channelId: string; dm?: DirectMessage }>(`${org(orgId)}/dms`, {
+          json: dmSurface && "agentId" in target ? { ...target, surface: dmSurface } : target,
+        }),
       markRead: (orgId, channelId) => request<void>(`${org(orgId)}/channels/${enc(channelId)}/read`, { json: {} }),
       reads: async (orgId, channelId) =>
         (await request<{ reads: DmRead[] }>(`${org(orgId)}/channels/${enc(channelId)}/reads`)).reads,

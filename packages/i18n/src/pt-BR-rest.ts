@@ -26218,6 +26218,10 @@ export const ptBRRest = {
       on: "YouTube · {{channel}}",
       site: "YouTube",
     },
+    /** Under a reply another AI gave after the conversation's last one (`meta.handoff`, doug-0092 addendum 2026-12-18). */
+    handoff: {
+      text: "{{from}} passou a conversa para {{to}}.",
+    },
     /** Under a reply that came at standard speed because Fast was refused (`meta.speedFallback`, ADR 0149). */
     speedFallback: {
       text: "O ChatGPT recusou a velocidade Rápida nesta conta ou neste modelo, então esta resposta veio no padrão.",

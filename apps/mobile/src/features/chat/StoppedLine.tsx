@@ -89,6 +89,15 @@ export function StoppedLine({ message, notice, gap }: { message: Message; notice
   );
 }
 
+/**
+ * Under a reply another AI gave after the conversation's last one (`meta.handoff`, doug-0092 addendum 2026-12-18): it
+ * took the conversation over from the hand-off. Names both as the server wrote them.
+ */
+export function HandoffLine({ handoff }: { handoff: { from: string; to: string } }) {
+  const { t } = useTranslation();
+  return <EventPill mark="swap">{t("chat.handoff.text", handoff)}</EventPill>;
+}
+
 /** Under a reply that came at standard speed because Fast was refused (`meta.speedFallback`), with the way to the agent. */
 export function SpeedFallbackLine({ message }: { message: Message }) {
   const { t } = useTranslation();
