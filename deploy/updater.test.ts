@@ -183,6 +183,28 @@ describe("deploy/updater/update.sh", () => {
     expect(out).toContain("updated to 222222222222");
   });
 
+  test("after a swap that worked, old DougBot images are pruned, by the image's label", () => {
+    const { calls } = run();
+    const up = calls.indexOf("docker compose up --detach --remove-orphans --wait");
+    const prune = calls.indexOf(
+      "docker image prune --force --filter label=org.opencontainers.image.source=https://github.com/DougBotAPP/dougbot",
+    );
+    expect(up).toBeGreaterThanOrEqual(0);
+    expect(prune).toBeGreaterThan(up);
+  });
+
+  test("no prune when the migration fails or the new version goes back", () => {
+    writeFileSync(join(state, "migrate_fails"), "1");
+    expect(run().calls).not.toContain("image prune");
+  });
+
+  test("no prune after a rollback", () => {
+    writeFileSync(join(state, "up_fails"), "1");
+    const { calls, out } = run();
+    expect(out).toContain("going back to");
+    expect(calls).not.toContain("image prune");
+  });
+
   test("the new compose file is written over the old one in place, so the file keeps its owner and mode", () => {
     const before = statSync(join(work, "docker-compose.yml"));
     run();

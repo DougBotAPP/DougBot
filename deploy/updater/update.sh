@@ -192,6 +192,14 @@ swap_self() {
     say "couldn't restart the updater on the new compose file: docker compose up -d does it"
 }
 
+# Each new version leaves the one before as an untagged image of ~1.3 GB that nothing removes: only after a
+# swap that worked, and only DougBot's own images, by the label the Dockerfile sets. An image a container still runs,
+# the one a rollback would go back to included, is never removed by `prune`.
+prune_old() {
+  docker image prune --force --filter "label=org.opencontainers.image.source=https://github.com/DougBotAPP/dougbot" >/dev/null 2>&1 ||
+    say "couldn't remove the old DougBot images: docker image prune frees the space"
+}
+
 update() {
   container=$1 running=$2 new=$3
   say "new version $(short "$new") (this server runs $(short "$running")): updating"
@@ -211,6 +219,7 @@ update() {
   if docker compose up --detach --remove-orphans --wait --wait-timeout 150 $(services); then
     rm -f "$STATE/skip"
     say "updated to $(short "$new")"
+    prune_old
     update_whatsapp
     update_meetings
     if ! cmp -s "$STATE/compose.previous" "$main_file"; then swap_self; fi
