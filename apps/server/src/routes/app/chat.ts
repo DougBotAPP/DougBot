@@ -43,6 +43,7 @@ import {
   body,
   createAppRouter,
   errors,
+  fromExtensionPanel,
   iso,
   json,
   noContent,
@@ -1045,7 +1046,11 @@ export function chatRoutes(deps: AppDeps) {
           user.id,
           orgId,
           channelId,
-          { ...c.req.valid("json"), origin: "app" },
+          {
+            ...c.req.valid("json"),
+            ...(fromExtensionPanel(c.req.raw.headers) ? { fromBrowser: true } : {}),
+            origin: "app",
+          },
         );
       } catch (error) {
         // A GIF or sticker that can't go (ADR 0091): the request was fine, what it names can't be sent.
