@@ -647,6 +647,7 @@ test("command line: stream-json both ways, opus falls back to sonnet, strict MCP
   // Only the project's settings and the built-in tools agents use, when asked.
   expect(args).not.toContain("--setting-sources");
   const lean = claudeBrainArgs({ ...base, settingSources: "project", builtinTools: BRAIN_BUILTIN_TOOLS });
+  expect(lean).not.toContain("--system-prompt");
   expect(lean.join(" ")).toContain("--setting-sources project");
   // Our web tools instead of Claude Code's (they mark what they read as outside content, ADR 0117).
   expect(lean.join(" ")).toContain("--tools Bash,Read,Edit,Write,Glob,Grep,ToolSearch,TodoWrite,Skill,Task,Agent");
@@ -718,6 +719,9 @@ test("protocol 41: a chat turn (the team's right hand on a plan) gets our MCP to
   });
   // ToolSearch alone: without it Claude Code lists every one of our tools in each request (ADR 0137 addendum 2026-11-16).
   expect(at(chat, "--tools")).toBe("ToolSearch");
+  expect(at(chat, "--system-prompt")).toContain("Only DougBot tools");
+  expect(at(chat, "--append-system-prompt-file")).toBe("/b/system.txt");
+  expect(at(chat, "--system-prompt")).not.toContain("/b/");
   expect(chat).toContain("--strict-mcp-config");
   expect(at(chat, "--setting-sources")).toBe("");
   expect(at(chat, "--permission-mode")).toBe("dontAsk");
@@ -986,6 +990,11 @@ test.if(posix)(
     expect(await m.prewarm(AGENT.id, SESSION(1))).toEqual({ status: "started" });
     expect(m.size).toBe(1);
     expect(await m.prewarm(AGENT.id, SESSION(1))).toEqual({ status: "warm" });
+    // Let the CLI announce itself before sending anything. Its initial init needs no matching result.
+    const warmed = m.process(AGENT.id, SESSION(1));
+    await waitFor(() => warmed?.initSeen === true);
+    expect(warmed?.onItsOwn).toBe(false);
+    expect(warmed?.holdsWork).toBe(false);
     await waitFor(() => spawns().length === 2);
     const [a, b] = spawns();
     expect(b?.system).toBe(a?.system ?? "");
@@ -996,6 +1005,258 @@ test.if(posix)(
     expect(second.final).toMatchObject({ type: "done", text: "echo 1: again" });
     expect(timings(second.final)).toMatchObject({ warm: true });
     expect(spawns()).toHaveLength(2);
+  },
+);
+
+test.if(posix)(
+  "a prewarmed CLI lists tools for the actual turn, never for a draft or a discarded process",
+  async () => {
+    const { m, ws, spawns, turn } = setup({ maxProcesses: 2 });
+    const folder = await agentWorkspace(ws, AGENT);
+    const bridge = new McpBridge({ socketPath: "unused", task: (id) => m.mcpTask(id), callTimeoutMs: 2000 });
+    const frames: RunnerFrame[] = [];
+    bridge.attach((frame) => {
+      frames.push(frame);
+      if (frame.type === "mcp.list") bridge.tools({ type: "mcp.tools", callId: frame.callId, ok: true, tools: [] });
+    });
+    const launch = async (n: number) => {
+      expect(await m.prewarm(AGENT.id, SESSION(n), { agent: AGENT, folder }, { mode: "work" })).toEqual({
+        status: "started",
+      });
+      await waitFor(() => spawns().length === n);
+      const args = spawns()[n - 1]?.args ?? [];
+      const config = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1] as string, "utf8"));
+      const taskId = config.mcpServers.agentes.args.at(-1) as string;
+      const token = config.mcpServers.agentes.env.AGENTES_MCP_TOKEN as string;
+      const list = { taskId, token, tool: "", args: {}, kind: "list" as const };
+      expect(await bridge.handle({ ...list, token: "wrong" })).toMatchObject({ ok: false });
+      expect(await bridge.handle({ taskId, token, tool: "search_context", args: {} })).toMatchObject({
+        ok: false,
+        idle: true,
+      });
+      return list;
+    };
+    try {
+      const first = await launch(1);
+      const listing = bridge.handle(first);
+      await Bun.sleep(10);
+      expect(frames).toEqual([]);
+      const started = turn(1, "question", { permissions: { mode: "work", branchPrefix: "agentes/dev/" } });
+      expect(await listing).toMatchObject({ ok: true, tools: [] });
+      expect(frames).toEqual([
+        expect.objectContaining({ type: "mcp.list", taskId: RUN(1), token: `agr_${"t".repeat(24)}1` }),
+      ]);
+      await started;
+      const discarded = bridge.handle(await launch(2));
+      m.close();
+      expect(await discarded).toMatchObject({ ok: false });
+      expect(frames).toHaveLength(1);
+    } finally {
+      await bridge.close();
+    }
+  },
+);
+
+test.if(posix)("a short answer reuses the work launch and an action resumes with all native tools", async () => {
+  const { m, ws, spawns, turn } = setup();
+  const folder = await agentWorkspace(ws, AGENT);
+  const permissions = { mode: "work", branchPrefix: "agentes/dev/" } as const;
+  expect(await m.prewarm(AGENT.id, SESSION(1), { agent: AGENT, folder }, { mode: "work", readAnswer: true })).toEqual({
+    status: "started",
+  });
+  const first = await turn(1, "What time?", { permissions, readAnswer: true });
+  expect(first.final).toMatchObject({ type: "done", timings: { warm: true } });
+  const resume = { id: SESSION(1), resume: true };
+  const followup = await turn(2, "And the date?", { session: resume, permissions, readAnswer: true });
+  expect(followup.final).toMatchObject({ type: "done", timings: { warm: true } });
+  expect(spawns()).toHaveLength(1);
+  const task = await turn(3, "Please edit the file", { session: resume, permissions });
+  expect(task.final.type).toBe("done");
+  expect(spawns()).toHaveLength(2);
+  const [a, b] = spawns().map((spawn) => spawn.args);
+  expect(a?.join(" ")).toContain("--tools ToolSearch ");
+  expect(a).toContain("--permission-prompt-tool");
+  expect(a).toContain("--system-prompt");
+  expect(a).toContain("--disable-slash-commands");
+  expect(b?.slice(-2)).toEqual(["--resume", SESSION(1)]);
+  expect(b?.join(" ")).toContain(`--tools ${BRAIN_BUILTIN_TOOLS.join(",")} `);
+  expect(b).toContain("--permission-prompt-tool");
+  expect(b).not.toContain("--system-prompt");
+});
+
+test.if(posix)(
+  "hot spare eliminates cold start on immediate fresh turns and preserves session continuity on work upgrade",
+  async () => {
+    const { m, ws, spawns, turn } = setup({ hotSpare: true });
+    const folder = await agentWorkspace(ws, AGENT);
+    const permissions = { mode: "work", branchPrefix: "agentes/dev/" } as const;
+    expect(await m.warmSpare({ agent: AGENT, folder }, { mode: "work", readAnswer: true })).toBe("started");
+    expect(await m.warmSpare({ agent: AGENT, folder }, { mode: "work", readAnswer: true })).toBe("warm");
+    // Fresh conversation with zero prior typing hint adopts the hot spare immediately.
+    const first = await turn(1, "What time?", {
+      session: { id: SESSION(1), resume: false },
+      permissions,
+      readAnswer: true,
+    });
+    expect(first.final).toMatchObject({ type: "done", timings: { warm: true } });
+    const spareSid = spawns()[0]?.args.at(-1);
+    expect(spareSid).toBeDefined();
+    expect(spareSid).not.toBe(SESSION(1));
+    // Follow-up in the same conversation reuses the adopted warm process without spawning a new CLI.
+    const second = await turn(2, "Still?", {
+      session: { id: SESSION(1), resume: true },
+      permissions,
+      readAnswer: true,
+    });
+    expect(second.final).toMatchObject({ type: "done", timings: { warm: true } });
+    // Follow-up work task upgrades from answer mode to full coding tools, resuming the adopted spare's underlying CLI session id.
+    const task = await turn(3, "Edit the file", { session: { id: SESSION(1), resume: true }, permissions });
+    expect(task.final.type).toBe("done");
+    const workSpawn = spawns().find(
+      (s) => s.args.includes(`--tools`) && s.args.includes(BRAIN_BUILTIN_TOOLS.join(",")),
+    );
+    expect(workSpawn?.args.slice(-2)).toEqual(["--resume", spareSid ?? ""]);
+    // Auto-replenish already prepared the next hot spare after turn 1; reclaim evicts it before any live session.
+    expect(await m.warmSpare({ agent: AGENT, folder }, { mode: "work", readAnswer: true })).toBe("warm");
+    expect(await m.reclaimIdle()).toBe(true);
+    expect(m.warm(brainKey(AGENT.id, SESSION(1)))).toBe(true);
+    expect(await m.warmSpare({ agent: AGENT, folder }, { mode: "work", readAnswer: true })).toBe("started");
+  },
+);
+
+test.if(posix)("the work hint cannot change chat, plan or a native skill's tool set", async () => {
+  const { spawns, turn } = setup();
+  const requests: Partial<BrainTurnRequest>[] = [
+    { permissions: { mode: "chat" } },
+    { permissions: { mode: "plan", branchPrefix: "agentes/dev/" } },
+    {
+      permissions: { mode: "work", branchPrefix: "agentes/dev/" },
+      skills: [{ slug: "project-notes", description: "Notes", body: "Read the notes." }],
+    },
+  ];
+  for (const [i, request] of requests.entries()) {
+    const r = await turn(i + 1, "hello", {
+      session: { id: SESSION(i + 1), resume: false },
+      readAnswer: true,
+      ...request,
+    });
+    expect(r.final.type).toBe("done");
+  }
+  const tools = spawns().map(({ args }) => args[args.indexOf("--tools") + 1]);
+  expect(tools).toEqual(["ToolSearch", "Bash,Read,Glob,Grep,ToolSearch", BRAIN_BUILTIN_TOOLS.join(",")]);
+});
+
+test.if(posix)(
+  "a first launch waits for the real system text, reads current folder rules and keeps the same prefix on resume",
+  async () => {
+    const { m, home, ws, spawns, turn } = setup({ idleMs: 120 });
+    const folder = await agentWorkspace(ws, AGENT);
+    const controls = path.join(home, "controls.jsonl");
+    process.env.FAKE_CLAUDE_CONTROL_LOG = controls;
+    const permissions = { mode: "work", branchPrefix: "agentes/dev/" } as const;
+    try {
+      const warm = () => m.prewarm(AGENT.id, SESSION(1), { agent: AGENT, folder }, { mode: "work" });
+      writeFileSync(path.join(folder, "AGENTS.md"), "Before typing");
+      const starting = warm();
+      expect(await warm()).toEqual({ status: "warm" });
+      expect(await starting).toEqual({ status: "started" });
+      await waitFor(() => spawns().length === 1);
+      expect(spawns()[0]?.system).toBeNull();
+      expect(existsSync(controls)).toBe(false);
+      expect(existsSync(path.join(home, "brains", "sessions"))).toBe(false);
+      expect(existsSync(path.join(home, "brains", "launches"))).toBe(false);
+      writeFileSync(path.join(folder, "AGENTS.md"), "At send time");
+      const a = await turn(1, "question", {
+        permissions,
+        system: "Only this agent.",
+        conversation: "This conversation",
+      });
+      expect(a.final).toMatchObject({
+        type: "done",
+        text: "echo 1: This conversation\n\nquestion",
+        timings: { warm: true },
+      });
+      const { request } = JSON.parse(readFileSync(controls, "utf8").trim());
+      expect(request).toEqual({
+        subtype: "initialize",
+        hooks: controlHooks(),
+        appendSystemPrompt: expect.stringContaining("Only this agent."),
+      });
+      expect(request.appendSystemPrompt).toContain("At send time");
+      expect(request.appendSystemPrompt).not.toContain("Before typing");
+      expect(request.appendSystemPrompt).not.toContain("question");
+      expect(spawns()).toHaveLength(1);
+      await waitFor(() => m.size === 0);
+      const b = await turn(2, "next", {
+        permissions,
+        system: "Changed",
+        conversation: "This conversation",
+        session: { id: SESSION(1), resume: true },
+      });
+      expect(b.final).toMatchObject({ type: "done", text: "echo 1: next" });
+      expect(spawns()[1]?.system).toBe(request.appendSystemPrompt);
+    } finally {
+      delete process.env.FAKE_CLAUDE_CONTROL_LOG;
+    }
+  },
+);
+
+test.if(posix)("an incompatible, silent or declining CLI gets no question before the normal file launch", async () => {
+  for (const mode of ["old_cli", "no_version", "init_hang", "init_error"]) {
+    const { m, ws, spawns, turn } = setup({ controlTimeoutMs: 100 });
+    const folder = await agentWorkspace(ws, AGENT);
+    process.env.FAKE_CLAUDE_LIVE_SETTERS = mode;
+    try {
+      expect(await m.prewarm(AGENT.id, SESSION(1), { agent: AGENT, folder }, { mode: "chat" })).toEqual({
+        status: "started",
+      });
+      await waitFor(() => spawns().length === 1);
+      const { final } = await turn(1, "one", { permissions: { mode: "chat" }, system: "Required instructions." });
+      expect(final).toMatchObject({ type: "done", text: "echo 1: one", timings: { warm: false } });
+      expect(spawns().map((s) => s.system)).toEqual([null, "Required instructions."]);
+      for (const { args } of spawns()) {
+        expect(args[args.indexOf("--system-prompt") + 1]).toContain("Only DougBot tools");
+        expect(args.join(" ")).not.toContain("Required instructions.");
+      }
+    } finally {
+      delete process.env.FAKE_CLAUDE_LIVE_SETTERS;
+      m.close();
+    }
+  }
+});
+
+test.if(posix)(
+  "an empty process never replaces a live one or receives a turn with changed permissions, credentials or model",
+  async () => {
+    for (const change of ["permissions", "credentials", "model"]) {
+      const { m, home, ws, spawns, turn } = setup();
+      const folder = await agentWorkspace(ws, AGENT);
+      const controls = path.join(home, "controls.jsonl");
+      process.env.FAKE_CLAUDE_CONTROL_LOG = controls;
+      try {
+        const warm = (id: number) => m.prewarm(AGENT.id, SESSION(id), { agent: AGENT, folder }, { mode: "work" });
+        expect(await warm(1)).toEqual({ status: "started" });
+        await waitFor(() => spawns().length === 1);
+        const result = await turn(
+          1,
+          "one",
+          {
+            permissions: change === "permissions" ? { mode: "chat" } : { mode: "work", branchPrefix: "agentes/dev/" },
+            ...(change === "model" ? { model: "sonnet" } : {}),
+          },
+          undefined,
+          change === "credentials" ? { secrets: { env: { EXAMPLE: "new" }, redact: (s) => s } } : {},
+        );
+        expect(result.final).toMatchObject({ type: "done", timings: { warm: false } });
+        expect(spawns()).toHaveLength(2);
+        expect(JSON.parse(readFileSync(controls, "utf8").trim()).pid).toBe(spawns()[1]?.pid);
+        expect(await warm(2)).toEqual({ status: "busy" });
+        expect(m.warm(brainKey(AGENT.id, SESSION(1)))).toBe(true);
+      } finally {
+        delete process.env.FAKE_CLAUDE_CONTROL_LOG;
+        m.close();
+      }
+    }
   },
 );
 

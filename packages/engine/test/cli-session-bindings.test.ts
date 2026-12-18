@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import {
+  bindSession,
+  boundSession,
   createJobHandlers,
   drainOutbox,
   SESSION_IDLE_MS,
@@ -17,6 +19,28 @@ let f: Fixture;
 afterEach(() => f?.close());
 
 const bindings = () => f.db.select().from(schema.agentCliSessions);
+
+test("binding, replacement and the check before resuming each take one statement", async () => {
+  f = await setup();
+  const key = { orgId: f.org.id, agentId: f.agent.id, conversation: f.general.id, brain: "claude_code" };
+  const at = { machineId: crypto.randomUUID(), accountId: null, sessionId: crypto.randomUUID() };
+  const where = { ...at, channelId: f.general.id, runId: crypto.randomUUID(), runCreatedAt: new Date() };
+  const first = await countQueries(() => bindSession(f.db, key, at));
+  expect(first.queries).toBe(1);
+  expect(first.result.replacedFrom).toBeNull();
+  const second = await countQueries(() =>
+    bindSession(f.db, { ...key, brain: "codex" }, { ...at, sessionId: crypto.randomUUID() }),
+  );
+  expect(second.queries).toBe(1);
+  expect(second.result.replacedFrom).toBe(at.sessionId);
+  const current = await countQueries(() => boundSession(f.db, key, where));
+  expect(current.queries).toBe(1);
+  expect(current.result?.sessionId).toBe(at.sessionId);
+  const unrelated = await countQueries(() => boundSession(f.db, key, { ...where, threadRootId: crypto.randomUUID() }));
+  expect(unrelated.queries).toBe(1);
+  expect(unrelated.result).toBeNull();
+  expect(await boundSession(f.db, { ...key, brain: "cursor" }, where)).toBeNull();
+});
 
 test("on: the conversation's bound session is resumed whatever its size or age; Nova sessão binds a new one", async () => {
   f = await setup();

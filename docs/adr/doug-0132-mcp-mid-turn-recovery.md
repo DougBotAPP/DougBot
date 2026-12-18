@@ -109,3 +109,18 @@ this side of the connection.
   same in a connection's prefix; a call of the second account's tool never lists the first one again.
 
 **Consequence.** A server that hangs holds the first run after a restart 15 s instead of 8.
+
+## 2026-12-17 · Cold discovery
+
+A slow connector held up even a question answerable from chat. When a turn can discover tools later, a cold
+listing gets 40 ms on the prompt path. The original request keeps its full deadline and populates the same
+validated cache. Other turns share it. Retries after failures run in the background with the existing backoff.
+Discovery stays available even when the pending server is the sole source.
+A usable personal account binds the session to its requester even before the list returns (ADR 0099).
+
+Exact calls, including through the global `use_tool`, and descriptions by exact name wait for their own servers.
+The longest prefix identifies the account. When each search query names a connected app, the gateway waits
+for all matching accounts and includes ready results from elsewhere. Broad searches, ambiguous names, approval
+replay, connector-first checks and clients without discovery retain complete listings. Each invocation still
+checks grants, policy, schema and approvals. `mcp-recovery.test.ts` holds a listing open while an unrelated
+call finishes and checks recovery and revocation.

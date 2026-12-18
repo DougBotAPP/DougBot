@@ -23,6 +23,7 @@ import {
   replyingUnder,
   type SearchHit,
   sendHelpers,
+  typingAgent,
   typingIn,
   useAgentsBrowserHandoffs,
   useAiStatus,
@@ -615,7 +616,11 @@ function Chat({
   const admin = can(useOrg().org, "administrator");
   const readable = member || admin;
   const roster = useRoster(orgId, channelId, Boolean(channel && readable));
-  const channelAgentCount = useMemo(() => (roster.data ?? []).filter((r) => r.type === "agent").length, [roster.data]);
+  const channelAgents = useMemo(
+    () => (roster.data ?? []).filter((r) => r.type === "agent").map((r) => r.id),
+    [roster.data],
+  );
+  const channelAgentCount = channelAgents.length;
   const controls = conversationControls({
     isThread,
     dmType: dm ? dm.with.type : null,
@@ -1448,10 +1453,12 @@ function Chat({
   const createMission = useCreateMission(orgId);
   const compactConversation = useCompactConversation(orgId, channelId);
   const startSession = useStartSession(orgId, channelId);
-  const channelAgents = (roster.data ?? []).filter((r) => r.type === "agent").map((r) => r.id);
   const soleAgent = dmAgentId ?? (channelAgents.length === 1 ? (channelAgents[0] ?? null) : null);
   // An empty channel says hi through one of its agents that answers me, by a handle people can read (as the web).
-  const talkable = channelAgents.map((id) => dir.agentById.get(id)).filter((a): a is Agent => Boolean(a) && canTalk(a));
+  const talkable = useMemo(
+    () => channelAgents.map((id) => dir.agentById.get(id)).filter((a): a is Agent => Boolean(a) && canTalk(a)),
+    [channelAgents, dir.agentById],
+  );
   const helloAgent = talkable.find((a) => !isIdHandle(a.handle)) ?? talkable[0];
   // What the conversation's start shows: empty in a new session, else its greeting, checklist or first day.
   const start = conversationStart({
@@ -3326,7 +3333,13 @@ function Chat({
       ),
     [channelId, mentionMembers, everyoneOffered],
   );
-  const onType = useCallback((text: string) => sendTyping(threadId, text), [sendTyping, threadId]);
+  const onType = useCallback(
+    (text: string) => {
+      const target = !dm && channel ? typingAgent(text, talkable) : undefined;
+      sendTyping(threadId, text, "typing", false, target);
+    },
+    [sendTyping, threadId, dm, channel, talkable],
+  );
   // The composer floats over the list's bottom and rides the keyboard (KeyboardStickyView); the list's end
   // inset is the composer's height plus the keyboard, moved on the UI thread frame by frame (also while the
   // keyboard is dragged down interactively).

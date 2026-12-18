@@ -4,7 +4,8 @@ import { tunedBar } from "./jev-tuning";
 import type { Judge } from "./judge";
 import { inChannelRun } from "./run-scope";
 import { replyThreadOf } from "./runs";
-import { deferrableGroups, type ToolGroup, toolGroupKey } from "./tools/directory";
+import { deferrableGroups, FIND_DEFAULT, queryNames, type ToolGroup, toolGroupKey } from "./tools/directory";
+import { labelWords } from "./tools/tool-words";
 import type { ToolDefinition } from "./tools/types";
 
 /**
@@ -32,11 +33,159 @@ export interface ToolGroupChoice {
   scores: Record<string, number>;
   /**
    * "judge", or why it fell back to the core tools and `keep` ("timeout", "error", "none"), or "small_talk": a
-   * greeting or thanks, not asked (`isSmallTalk`).
+   * greeting or thanks, "chat_only" when the question limits its sources to the conversation, or "named_app"
+   * when a short lookup names an app whose entire group is already loaded.
    */
-  source: "judge" | "timeout" | "error" | "none" | "small_talk";
+  source: "judge" | "timeout" | "error" | "none" | "small_talk" | "chat_only" | "named_app";
   /** Groups loaded without asking (`keptToolGroups`). */
   kept: string[];
+}
+
+/** A source limit for this turn. Skip optional retrieval and tool prediction, keeping tools available. */
+export function asksFromChatOnly(message: string) {
+  if (!message.includes("?")) return false;
+  const text = message
+    .trim()
+    .replace(/^@\S+\s+/, "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ");
+  // Match a leading instruction, not a quotation, a negation or a mention of some other conversation.
+  const pt = /^(?:(?:com base|baseado|baseada|use|considere) )?(?:so|apenas|somente|exclusivamente) /;
+  const en = /^(?:(?:based|use|using|answer) )?only (?:from |on |in |using )?/;
+  if (pt.test(text))
+    return /^(?:pelo que foi dito aqui|(?:[nd][ao]|nest[ae]|dest[ae]|pel[ao]) (?:conversa|chat|texto|mensagem|trecho|historico)|[ao] (?:texto|trecho|mensagem) (?:acima|abaixo))[,.:?!]/.test(
+      text.replace(pt, ""),
+    );
+  return (
+    en.test(text) &&
+    /^(?:(?:this|the above) (?:chat|thread|conversation|text|message)|the (?:text|message) above)[,.:?!]/.test(
+      text.replace(en, ""),
+    )
+  );
+}
+
+/** A short request for an answer can leave unrelated authoring schemas in find_tools. This never narrows
+ * the available sources. The groups selected for the turn (including the previous turn's tools) still load. */
+export function asksForAnswer(message: string): boolean {
+  const text = message.trim().replace(/^@\S+\s+/, "");
+  if (!text || text.length > 320 || /[\n@`]|https?:\/\//i.test(text)) return false;
+  const words = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  const action =
+    /\b(?:envie|mande|publique|agende|crie|gere|edite|altere|atualize|apague|exclua|salve|instale|execute|acesse|abra|compre|aprove|pague|lembre|anote|delegue|encaminhe)\b/;
+  const infinitive =
+    /\b(?:enviar|mandar|publicar|agendar|criar|gerar|editar|alterar|atualizar|apagar|excluir|salvar|instalar|executar|acessar|abrir|comprar|aprovar|pagar|lembrar|anotar|delegar|encaminhar)\b/;
+  const informal =
+    /(?:^|[,.?!] |\b(?:e|depois|favor) )(?:me )?(?:envia|manda|publica|agenda|cria|gera|edita|altera|atualiza|apaga|exclui|salva|instala|executa|acessa|abre|compra|aprova|paga|lembra|anota|delega|encaminha)\b/;
+  const english =
+    /\b(?:send|post|publish|schedule|create|generate|edit|delete|update|save|install|run|buy|approve|pay|remember|delegate|forward)\b/;
+  const task =
+    /\b(?:pode|poderia|consegue|vamos|faca|fazer|prepare|monte|produza|pesquise|procure|busque|anexe|baixe|revise|implemente|corrija|programe|configure|conecte|can you|could you|would you|make|prepare|build|download|attach|fix|implement|configure|connect)\b/;
+  if (task.test(words) || action.test(words) || infinitive.test(words) || informal.test(words) || english.test(words))
+    return false;
+  // A second sentence can specify a format. A second request, decision or follow-up needs the full list.
+  const suffix = words.split(/[?？]/);
+  if (suffix.length > 2) return false;
+  const after = suffix[1]?.trim();
+  if (
+    after &&
+    !/^(?:responda|diga|retorne|informe|so|somente|apenas|em uma? |se .+?, (?:diga|responda|retorne)|answer|respond|return|just|only|in one )\b/.test(
+      after,
+    )
+  )
+    return false;
+  if (
+    /\b(?:escolher|escolha|decidir|decisao|enquete|simular|simule|avise|avisa|acompanhe|monitore|poll|choose|decide|simulate|notify|monitor)\b/.test(
+      words,
+    )
+  )
+    return false;
+  return (
+    /[?？](?:$|\s)/.test(words) ||
+    /^(?:(?:me )?(?:diga|responda|informe|indique|identifique|retorne|explique)|qual|quais|quem|como|onde|quando|quant[oa]s?|por que|o que|what|which|who|why|when|where|how|tell me|explain|answer)\s/.test(
+      words,
+    )
+  );
+}
+
+/** Questions about the computer itself can require a command or a native skill even if phrased as a fact. */
+export function needsLocalTools(message: string): boolean {
+  const text = message
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  return (
+    /[/\\`~]|(?:^|\s)\$\w|\w\.\w{2,}/.test(text) ||
+    /\b(?:repos?|repositori\w*|repository|git\w*|codigos?|code|scripts?|branches|branch|commits?|deploy\w*|erros?|errors?|tests?|testes?|build\w*|bugs?|ci|pr|debug\w*)\b/.test(
+      text,
+    ) ||
+    /\b(?:terminal|bash|shell|prompt|logs?|ports?|portas?|servidor\w*|servers?|arquivos?|files?|pastas?|folders?|diretorio\w*|director(?:y|ies)|maquina\w*|computador\w*|computers?|mac|linux|windows|local|locais)\b/.test(
+      text,
+    ) ||
+    /\b(?:status|processos?|skills?|habilidades?|ferramentas?|tools?|apps?|version|versao instalada|config\w*|banco de dados|database|sql|cpu|ram|disco|disk)\b/.test(
+      text,
+    )
+  );
+}
+
+/** Short questions naming built-in external stores (issues, boards, CRM, email, calendar, wiki, drive, web) stay on the full auto-model judge so tool-calling reliability never drops. */
+export function needsExternalLookup(message: string): boolean {
+  const text = message
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  return /\b(?:issues?|tarefas?|tasks?|boards?|quadros?|cards?|carto(?:es|es)|crm|contatos?|contacts?|agenda|calendario|calendar|reunioes?|meetings?|e-?mails?|gmail|inbox|caixa de entrada|drive|wiki|docs?|documentos?|planilhas?|spreadsheets?|slides?|apresentac(?:ao|oes)|github|sentry|linear|whatsapp|slack|stripe|notion|jira|hubspot|salesforce|browser|navegador|sites?|paginas?|web|internet|google|pesquis\w*|noticias?|news|cotacao|preco atual|estoque|saldo|fatura\w*|boletos?|pagamentos?)\b/.test(
+    text,
+  );
+}
+
+/**
+ * A single small connected app explicitly named by the person can supply its schemas now. Keep the extra
+ * prompt bounded to one page of search results. Multiple accounts and large catalogs use regular selection.
+ */
+export function namedAppGroup(message: string, tools: ToolDefinition[]): string | null {
+  if (!tools.some((t) => t.connectionId && t.connectorLabel)) return null;
+  const named = queryNames(message.replace(/^\s*@\S+\s+/, ""));
+  const seen = new Set<string>();
+  let match: ToolDefinition | undefined;
+  for (const t of tools) {
+    if (!t.connectionId || !t.connectorLabel || seen.has(t.connectionId)) continue;
+    seen.add(t.connectionId);
+    if (!named(t.connectorLabel) || !labelWords(t.connectorLabel).some((w) => w.length >= 4)) continue;
+    if (match) return null;
+    match = t;
+  }
+  if (!match) return null;
+  const group = toolGroupKey(match);
+  let count = 0;
+  let chars = 0;
+  for (const t of tools) {
+    if (toolGroupKey(t) !== group) continue;
+    if (t.connectionId !== match.connectionId || ++count > FIND_DEFAULT) return null;
+    chars += t.name.length + t.description.length + JSON.stringify(t.inputSchema).length;
+    if (chars > 8_000) return null;
+  }
+  return group;
+}
+
+/** Only for a single resolved app. Keep the predictor for joined requests, commands and comparisons.
+ * A miss here costs a find_tools call. Discovery, action checks and approvals are unchanged. */
+export function simpleAppLookup(message: string): boolean {
+  const text = message.trim().replace(/^@\S+\s+/, "");
+  if (
+    text.length > 180 ||
+    !text.endsWith("?") ||
+    /[,;:\n@]|[?？].|\b(?:e|ou|depois|também|and|or|then|also|vs)\b/iu.test(text)
+  )
+    return false;
+  const query = text.replace(/^(?:confira|consulte|verifique|check|look up) [^.!?]+\.\s+/iu, "");
+  return /^(?:qual|quais|quem|quant[oa]s?|quando|onde|what|which|who|when|where|how (?:many|much)) [^.!?]+\?$/iu.test(
+    query,
+  );
 }
 
 const describeGroup = (g: ToolGroup) =>

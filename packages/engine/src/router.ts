@@ -26,7 +26,7 @@ import {
 } from "@dougbot/providers";
 import type { AiStatusDeps } from "./ai-status";
 import { audienceSql } from "./audience";
-import { TYPING_GRACE_MS, typesInApp, typingLogFor } from "./burst";
+import { typesInApp, typingGraceMs, typingLogFor } from "./burst";
 import { caches } from "./cache";
 import { summarizeGrants } from "./capabilities";
 import { resolveChannelLead } from "./channel-lead";
@@ -1015,7 +1015,7 @@ export async function routeMessage(
         threadId: message.threadId ?? null,
         userId: message.authorUserId as string,
       }) ?? Number.NEGATIVE_INFINITY) >= from;
-    const grace = from + Math.min(TYPING_GRACE_MS, quietMs);
+    const grace = from + Math.min(typingGraceMs(message), quietMs);
     // ponytail: the wait holds a worker slot; a delayed job of its own if routing ever runs short of slots.
     if (log && grace > Date.now()) await Bun.sleep(grace - Date.now());
     if (!log || typed()) {

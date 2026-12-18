@@ -109,9 +109,12 @@ import { checkToolCall } from "./checks";
 import { BROWSER_CONNECTOR_FIRST, browserFirst, browserOpens, connectorFirst } from "./connector-first";
 import {
   type BlockedTool,
+  bareName,
   closestTool,
   compactSchema,
   HARNESS_PREFIX,
+  ON_DEMAND_FIND,
+  ON_DEMAND_USE,
   presentTools,
   queryNames,
   resolveCall,
@@ -152,6 +155,7 @@ import type {
   AheadRequest,
   ToolContext,
   ToolDefinition,
+  ToolListing,
   ToolOutput,
   ToolReload,
   ToolSource,
@@ -760,16 +764,23 @@ export function createToolGateway(deps: {
 }) {
   const now = deps.now ?? (() => new Date());
 
-  async function allTools(ctx: ToolContext) {
-    return withListingMemo(() => listAllTools(ctx));
+  async function allTools(ctx: ToolContext, listing?: ToolListing) {
+    return withListingMemo(() => listAllTools(ctx, listing));
   }
 
-  async function listAllTools(ctx: ToolContext) {
+  /** Exact names only need their own server. Aliases must be unambiguous across every connection. */
+  async function toolsForNames(ctx: ToolContext, names: string[]) {
+    const listing: ToolListing = { names };
+    const found = await allTools(ctx, listing);
+    return listing.deferred && names.some((n) => !found.has(n)) ? allTools(ctx) : found;
+  }
+
+  async function listAllTools(ctx: ToolContext, listing?: ToolListing) {
     const byName = new Map<string, ToolDefinition>();
     // Sources are independent reads: all run at once, and the merge below keeps their order.
     const [agent, lists] = await Promise.all([
       getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
-      Promise.all(deps.sources.map((source) => source.tools(ctx))),
+      Promise.all(deps.sources.map((source) => source.tools(ctx, listing))),
     ]);
     const rightHand = isRightHand(agent);
     for (const list of lists) {
@@ -806,8 +817,8 @@ export function createToolGateway(deps: {
    * policy (a refused tool isn't listed), by name. Tools that ask a person carry the required `why`.
    * `heldBack` collects the names its scopes grant that the run's policy refused.
    */
-  async function granted(ctx: ToolContext, heldBack?: string[]): Promise<ToolDefinition[]> {
-    return withListingMemo(async () => grantedFor(ctx, await authorityOf(ctx), undefined, heldBack));
+  async function granted(ctx: ToolContext, heldBack?: string[], listing?: ToolListing): Promise<ToolDefinition[]> {
+    return withListingMemo(async () => grantedFor(ctx, await authorityOf(ctx), undefined, heldBack, listing));
   }
 
   /** `known`: this call's `allTools`, when already read. */
@@ -816,10 +827,11 @@ export function createToolGateway(deps: {
     authority: RunAuthority | null,
     known?: Map<string, ToolDefinition>,
     heldBack?: string[],
+    listing?: ToolListing,
   ): Promise<ToolDefinition[]> {
     const [keys, all, level, decides, catalog] = await Promise.all([
       grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
-      known ?? allTools(ctx),
+      known ?? allTools(ctx, listing),
       effectiveApprovalsLevel(ctx.db, ctx, authority),
       creatorDecides(ctx, authority),
       getDataCatalog(ctx.db, ctx.orgId),
@@ -970,11 +982,15 @@ export function createToolGateway(deps: {
     ];
     const read = again.length > 0 ? await reread(ctx, again) : { reloaded: false, problems: [] };
     const [all, problems, waiting] = await Promise.all([
-      read.reloaded ? allTools(ctx) : found,
+      read.reloaded ? allTools(ctx, searchListing(asked)) : found,
       heldProblems(ctx, read.problems),
       waitingReview(ctx),
     ]);
     return { all, problems, waiting };
+  }
+
+  function searchListing(asked: { queries: readonly string[]; names: readonly string[] }): ToolListing | undefined {
+    return asked.queries.length && !asked.names.length ? { queries: asked.queries } : undefined;
   }
 
   /**
@@ -990,7 +1006,10 @@ export function createToolGateway(deps: {
     const authority = await authorityOf(ctx);
     const queries = (asked.queries ?? []).filter((q) => q.trim() !== "");
     const names = (asked.names ?? []).filter(Boolean);
-    const found = await allTools(ctx);
+    const found =
+      names.length && !queries.length
+        ? await toolsForNames(ctx, names.map(bareName))
+        : await allTools(ctx, searchListing({ queries, names }));
     const { all, problems, waiting } = await askedApps(ctx, found, { queries, names });
     const tools = await grantedFor(ctx, authority, all);
     const unknown = names.filter((n) => !closestTool(tools, n));
@@ -1035,8 +1054,9 @@ export function createToolGateway(deps: {
    * (`ctx.loadedGroups`, ADR 0043) the groups not loaded behind `find_tools` /
    * `use_tool` (tools/directory.ts).
    */
-  async function list(ctx: ToolContext): Promise<ToolDefinition[]> {
-    return presentTools(await granted(ctx), isSensitive, ctx.loadedGroups);
+  async function list(ctx: ToolContext, listing?: ToolListing): Promise<ToolDefinition[]> {
+    const tools = await granted(ctx, undefined, listing);
+    return presentTools(tools, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
   }
 
   /** A connector's call counts toward its usage (ADR 0103), whatever it returned. `approvalsGiven` 1: an approved one. */
@@ -1703,7 +1723,25 @@ export function createToolGateway(deps: {
       // The model's arguments land in jsonb and text columns (steps, approvals, the audit): a NUL would fail them.
       const requested = { ...raw, input: pgSafeJson(raw.input) };
       // Who is behind the run decides what it may do: listing already hid refused tools, this is the call.
-      const [listed, authority] = await Promise.all([allTools(ctx), authorityOf(ctx)]);
+      // The global use_tool names the same target as a direct call. A connector's own directory can
+      // resolve a shorthand in several ways, so it still needs all tools, as do broad searches and approval replay.
+      const name = bareName(requested.name);
+      const viaUse = name === ON_DEMAND_USE && ctx.loadedGroups != null && typeof requested.input.tool === "string";
+      const target = viaUse ? bareName(String(requested.input.tool)) : name;
+      const args = viaUse ? requested.input.arguments : requested.input;
+      const full =
+        !target ||
+        FIND_TOOLS.test(target) ||
+        /(^|_)use_tool$/.test(target) ||
+        target === RUN_APPROVED_ACTION ||
+        (deps.catalog &&
+          (target === REQUEST_SECRET_TOOL || browserOpens(target, (args ?? {}) as Record<string, unknown>).length > 0));
+      const query = name === ON_DEMAND_FIND && ctx.loadedGroups != null ? requested.input.query : null;
+      const search = typeof query === "string" && query.trim() ? { queries: [query] } : undefined;
+      const [listed, authority] = await Promise.all([
+        full ? allTools(ctx, search) : toolsForNames(ctx, [target]),
+        authorityOf(ctx),
+      ]);
       let all = listed;
       const level = await effectiveApprovalsLevel(ctx.db, ctx, authority);
       // A directory (tools/directory.ts): `use_tool` runs the tool it names by that tool's own name, so everything
@@ -1742,7 +1780,12 @@ export function createToolGateway(deps: {
         if (all.has(call.name)) return;
         const usable = await grantedFor(ctx, authority, all);
         const blocked = async () => ({ ...(await lacking(ctx, authority, all, usable)), notes: appsNotes });
-        const resolved = resolveCall(presentTools(usable, isSensitive, ctx.loadedGroups, blocked), all, call);
+        const discovery = FIND_TOOLS.test(name) || name === ON_DEMAND_USE;
+        const resolved = resolveCall(
+          presentTools(usable, isSensitive, ctx.loadedGroups, blocked, discovery),
+          all,
+          call,
+        );
         if ("error" in resolved) unknownInDirectory = resolved.error;
         else {
           call = resolved.call;
