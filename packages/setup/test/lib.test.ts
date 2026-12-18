@@ -1711,8 +1711,15 @@ describe("the plan", () => {
       dir: ".dougbot-runner",
       bundle: "dougbot-runner.mjs",
     });
-    expect(runnerNamesIn("/home/agentes", (p) => p === "/home/agentes/.agentes-runner").command).toBe("agentes-runner");
-    expect(computerFiles(false, "/root", "/root/x", true, RUNNER_NAMES.dougbot)).toEqual({
+    expect(
+      runnerNamesIn("/home/agentes", (p) => p === "/home/agentes/.agentes-runner/agentes-runner.mjs").command,
+    ).toBe("agentes-runner");
+    // Once its service moved it to DougBot's names (docs/adr/doug-0211-runner-names.md), or with only a folder of the
+    // other app's there.
+    const both = new Set(["/home/agentes/.agentes-runner/agentes-runner.mjs", "/home/agentes/.dougbot-runner"]);
+    expect(runnerNamesIn("/home/agentes", (p) => both.has(p)).command).toBe("dougbot-runner");
+    expect(runnerNamesIn("/home/agentes", (p) => p === "/home/agentes/.agentes-runner").command).toBe("dougbot-runner");
+    expect(computerFiles(false, "/root", true, RUNNER_NAMES.dougbot)).toEqual({
       unit: "dougbot-runner",
       service: `${SIMPLE_HOME}/.config/systemd/user/dougbot-runner.service`,
       bundle: `${SIMPLE_HOME}/.dougbot-runner/dougbot-runner.mjs`,
@@ -1724,6 +1731,7 @@ describe("the plan", () => {
   test("simple mode's user: DougBot's, or the old one where its runner already is", () => {
     expect(simpleUserOn(() => false)).toBe("dougbot");
     expect(simpleUserOn((path) => path === "/home/agentes/.agentes-runner")).toBe("agentes");
+    expect(simpleUserOn((path) => path === "/home/agentes/.dougbot-runner")).toBe("agentes");
   });
 
   test("simple mode and what the agents need: said before, installed as root, then the computer as its user", () => {

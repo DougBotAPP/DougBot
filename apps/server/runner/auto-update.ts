@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { StoredConfig } from "./config";
-import { DOUGBOT_BUNDLE, RUNNER_BUNDLE } from "./names";
+import { DOUGBOT_BUNDLE, DOUGBOT_NAMES, LEGACY_BUNDLE, LEGACY_NAMES, RUNNER_BUNDLE } from "./names";
 
 /** `off` (or `0`, `false`, `no`) in the service's environment keeps this runner as it is. */
 export const AUTO_UPDATE_ENV = "DOUGBOT_RUNNER_AUTO_UPDATE";
@@ -45,7 +45,7 @@ export function autoUpdateRefusal(s: UpdateSituation): string | null {
   if (s.stored?.mode === "system") return "a root runner is updated with the installer";
   if (s.compiled) return "a single executable is replaced whole";
   // A runner run from its sources (or anything but the installed bundle) is never written over with the bundle.
-  if (!s.script || ![DOUGBOT_BUNDLE, "agentes-runner.mjs"].includes(path.basename(s.script))) {
+  if (!s.script || !([DOUGBOT_BUNDLE, LEGACY_BUNDLE] as string[]).includes(path.basename(s.script))) {
     return "it doesn't run from the installed bundle";
   }
   if (!s.env.AGENTES_RUNNER_SERVICE) return "no service starts it again";
@@ -64,7 +64,8 @@ export function fileDigest(file: string): string | null {
 }
 
 /** What a download must look like before it replaces the runner (the same check `update` makes). */
-export const looksLikeRunner = (text: string) => text.startsWith("#!") && text.includes("agentes-runner");
+export const looksLikeRunner = (text: string) =>
+  text.startsWith("#!") && (text.includes(DOUGBOT_NAMES.command) || text.includes(LEGACY_NAMES.command));
 
 export type UpdateOutcome = { kind: "updated"; digest: string } | { kind: "same" } | { kind: "failed"; why: string };
 

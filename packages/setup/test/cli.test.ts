@@ -1055,7 +1055,7 @@ const ON_TAILNET = (cert: string) => `  "compose exec -T tailscale tailscale sta
   "compose exec -T tailscale tailscale serve status"*) echo '{"Web":{"dougbot.tail1234.ts.net:443":{}}}' ;;
   "compose exec -T tailscale tailscale cert"*) ${cert} ;;`;
 /** The computers' installer, as it leaves a Mac's computer: its log saying it serves. */
-const INSTALLER = `async () => new Response('mkdir -p "$HOME/.agentes-runner" && echo "now serving 1 organization" >>"$HOME/.agentes-runner/runner.log"')`;
+const INSTALLER = `async () => new Response('mkdir -p "$HOME/.dougbot-runner" && echo "now serving 1 organization" >>"$HOME/.dougbot-runner/runner.log"')`;
 const flat = (out: string) => out.replace(/[│\s]+/g, " ");
 
 test("a refused Tailscale key leaves DougBot up on this machine, with the agents' computer, saying how to try again", async () => {

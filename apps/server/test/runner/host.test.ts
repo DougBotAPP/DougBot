@@ -315,17 +315,17 @@ test("its service: the root unit runs `host` (the token from a file), starts wit
   const state = tempDir("host-svc-");
   dirs.push(state);
   const launch = {
-    runtime: "/opt/agentes-runner/bin/bun",
-    script: "/opt/agentes-runner/agentes-runner.mjs",
+    runtime: "/opt/dougbot-runner/bin/bun",
+    script: "/opt/dougbot-runner/dougbot-runner.mjs",
     home: state,
   };
   const args = ["host", "--server", "http://127.0.0.1:3000", "--token-file", `${state}/host-token`, "--state", state];
   expect(systemdSystemUnit(launch, args)).toContain(
-    `ExecStart="/opt/agentes-runner/bin/bun" "/opt/agentes-runner/agentes-runner.mjs" host --server http://127.0.0.1:3000 --token-file ${state}/host-token --state ${state}\n`,
+    `ExecStart="/opt/dougbot-runner/bin/bun" "/opt/dougbot-runner/dougbot-runner.mjs" host --server http://127.0.0.1:3000 --token-file ${state}/host-token --state ${state}\n`,
   );
   expect(launchdPlist(launch, args)).toContain("<string>host</string>\n    <string>--server</string>");
   const calls: string[] = [];
-  const unitPath = path.join(state, "etc/systemd/system/agentes-runner.service");
+  const unitPath = path.join(state, "etc/systemd/system/dougbot-runner.service");
   const code = installSystemService({
     print: () => {},
     run: (file, a) => {
@@ -343,8 +343,8 @@ test("its service: the root unit runs `host` (the token from a file), starts wit
   expect(readFileSync(unitPath, "utf8")).toContain(" host --server ");
   expect(calls).toEqual([
     "systemctl daemon-reload",
-    "systemctl enable agentes-runner",
-    "systemctl restart agentes-runner",
+    "systemctl enable dougbot-runner",
+    "systemctl restart dougbot-runner",
   ]);
   expect(readStoredConfig(state)).toBeNull();
 });
@@ -352,7 +352,7 @@ test("its service: the root unit runs `host` (the token from a file), starts wit
 test("its service updated with --when-idle (ADR doug-0005): a running unit is asked to restart when idle, one stopped starts", () => {
   const state = tempDir("host-svc-");
   dirs.push(state);
-  const launch = { runtime: "/opt/bun", script: "/opt/agentes-runner.mjs", home: "/var/lib/agentes-runner" };
+  const launch = { runtime: "/opt/bun", script: "/opt/dougbot-runner.mjs", home: "/var/lib/dougbot-runner" };
   const args = ["host", "--server", "http://127.0.0.1:3000", "--token-file", "/etc/agentes/host-token"];
   const install = (active: boolean) => {
     const calls: string[] = [];
@@ -367,7 +367,7 @@ test("its service updated with --when-idle (ADR doug-0005): a running unit is as
       uid: 0,
       platform: "linux",
       // Under an /etc of its own: the drop-ins and tmpfiles.d go beside it, two levels up (`agentTmpCleanupPath`).
-      unitPath: path.join(state, "etc/systemd/system/agentes-runner.service"),
+      unitPath: path.join(state, "etc/systemd/system/dougbot-runner.service"),
       booted: true,
       whenIdle: true,
     });
@@ -376,16 +376,16 @@ test("its service updated with --when-idle (ADR doug-0005): a running unit is as
   expect(install(true)).toEqual({
     code: 0,
     calls: [
-      "systemctl is-active --quiet agentes-runner",
+      "systemctl is-active --quiet dougbot-runner",
       "systemctl daemon-reload",
-      "systemctl enable agentes-runner",
-      "systemctl kill --signal=SIGUSR2 --kill-who=main agentes-runner",
+      "systemctl enable dougbot-runner",
+      "systemctl kill --signal=SIGUSR2 --kill-who=main dougbot-runner",
     ],
   });
   expect(install(false).calls.slice(1)).toEqual([
     "systemctl daemon-reload",
-    "systemctl enable agentes-runner",
-    "systemctl restart agentes-runner",
+    "systemctl enable dougbot-runner",
+    "systemctl restart dougbot-runner",
   ]);
 });
 

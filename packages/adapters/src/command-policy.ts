@@ -322,9 +322,14 @@ export const GROK_ACCOUNT_HOMES = "/var/lib/agentes-runner-grok";
 
 /**
  * System mode's runner home (`install.sh --system`), and the state of the server's own computer
- * (`agentes-runner host`): every organization's machine token is in it.
+ * (`dougbot-runner host`): every organization's machine token is in it.
  */
-export const SYSTEM_RUNNER_HOME = "/var/lib/agentes-runner";
+export const SYSTEM_RUNNER_HOME = "/var/lib/dougbot-runner";
+/**
+ * The same home on a computer installed in system mode before DougBot's names (docs/adr/doug-0211-runner-names.md):
+ * its runner keeps it, so it is guarded as the new one is.
+ */
+export const LEGACY_SYSTEM_RUNNER_HOME = "/var/lib/agentes-runner";
 
 /**
  * In the person's home only: the native install (the app, its `.env`, its database). An agent's own folder has a
@@ -358,12 +363,13 @@ const SECRET_DIRS = [
   ".gcloud",
   ".password-store",
   "Keychains",
-  ".agentes-runner",
-  // Its home under DougBot's names (apps/server/runner/names.ts).
+  // The runner's home under DougBot's names and under the earlier ones (apps/server/runner/names.ts).
   ".dougbot-runner",
+  ".agentes-runner",
   path.basename(AGENT_WORKER_HOMES),
   path.basename(GROK_ACCOUNT_HOMES),
   SYSTEM_RUNNER_HOME.slice(1),
+  LEGACY_SYSTEM_RUNNER_HOME.slice(1),
   ".config/gh",
   ".config/gcloud",
 ] as const;
@@ -1002,11 +1008,12 @@ function readOnlySimple(s: Simple, scope: CommandScope, plan = false): boolean {
     case "wget":
       return !plan && readOnlyWget(s.argv, scope);
     // What the computer has and which agents use it: reads /proc, the cgroup tree and /etc only. The full path is
-    // system mode's, root's (`SYSTEM_LAUNCHER`).
-    case "agentes-runner":
-    case "/usr/local/bin/agentes-runner":
+    // system mode's, root's (`SYSTEM_LAUNCHER`), under DougBot's names or the earlier ones a runner installed
+    // before keeps (docs/adr/doug-0211-runner-names.md).
     case "dougbot-runner":
     case "/usr/local/bin/dougbot-runner":
+    case "agentes-runner":
+    case "/usr/local/bin/agentes-runner":
       return args.length === 1 && args[0] === "computer";
     default:
       return false;
@@ -1155,12 +1162,13 @@ export const SECRET_BASH_DENY_RULES: readonly string[] = [
   ".password-store",
   ".config/gh",
   ".config/gcloud",
-  ".agentes-runner",
-  // Its home under DougBot's names (apps/server/runner/names.ts).
+  // The runner's home under DougBot's names and under the earlier ones (apps/server/runner/names.ts).
   ".dougbot-runner",
+  ".agentes-runner",
   path.basename(AGENT_WORKER_HOMES),
   path.basename(GROK_ACCOUNT_HOMES),
   SYSTEM_RUNNER_HOME.slice(1),
+  LEGACY_SYSTEM_RUNNER_HOME.slice(1),
   ".git-credentials",
   ".netrc",
   ".pgpass",
