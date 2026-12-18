@@ -24,8 +24,11 @@ export const mediaGenerations = pgTable(
       .notNull()
       .default({} as never),
     credits: integer().notNull(),
-    /** `running`, `succeeded` (the file is in the Drive), `failed` (the credits went back). */
-    status: text().$type<"running" | "succeeded" | "failed">().notNull().default("running"),
+    /**
+     * `running`, `succeeded` (the file is in the Drive), `failed` (the credits went back). `reserved`: an agent's
+     * allowance held while the service is asked, never a generation (`reserveAllowance` in the engine).
+     */
+    status: text().$type<"running" | "succeeded" | "failed" | "reserved">().notNull().default("running"),
     error: text(),
     /** Who asked: a person, or an agent (then also its run and where it was talking). */
     userId: text().references(() => users.id, { onDelete: "set null" }),
