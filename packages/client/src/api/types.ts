@@ -438,6 +438,8 @@ export interface AuthConfig {
   appsDomain?: string | null;
   /** Optional subdomain label prefix for published DougBot Apps (`APPS_HOST_PREFIX`, e.g. `app-`). */
   appsHostPrefix?: string | null;
+  /** Douggy Widgets are turned on for this server (`HOME_WIDGETS`, docs/adr/doug-0191-douggy-widgets.md). */
+  homeWidgets?: boolean;
   /**
    * The signed-in person is this server's installation owner, on a self-hosted server: Settings › Company requests
    * (the companies that asked for DougBot on `/empresas`) is theirs. Absent on agents's own servers and from an older.

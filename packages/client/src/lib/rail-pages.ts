@@ -13,6 +13,7 @@ export const RAIL_PAGES = [
   "whatsapp",
   "marketplace",
   "apps",
+  "widgets",
   "drive",
   "team",
   "routines",
@@ -35,6 +36,7 @@ export const RAIL_DEFAULT: readonly RailPage[] = [
   "whatsapp",
   "marketplace",
   "apps",
+  "widgets",
 ];
 
 /** The page that is always on the bar, first. */

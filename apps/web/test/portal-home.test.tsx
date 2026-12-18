@@ -4,6 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { pinClockInDescribe } from "./clock";
 import { createFakeApi, fakePortalOf, ORG_ID, seedState } from "./fake-api";
 import type { FakePortal } from "./fakes/portal";
 import { agencyMembers, fillAgency } from "./fakes/portal-agency";
@@ -45,6 +46,9 @@ const cards = () => [...main().querySelectorAll<HTMLAnchorElement>(".ph-client")
 const card = (name: string) => cards().find((c) => c.querySelector(".ph-client__name")?.textContent === name);
 
 describe("the portal's clients, as glass cards", () => {
+  // Keep the reply from an hour ago on the same calendar day, even when CI runs just after midnight.
+  pinClockInDescribe();
+
   test("a card per client: its mark, its name, what waits on the team, its line and its ring; the card opens it", async () => {
     await go();
     expect(cards().map((c) => c.querySelector(".ph-client__name")?.textContent)).toEqual([

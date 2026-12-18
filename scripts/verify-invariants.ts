@@ -2629,12 +2629,14 @@ async function checkPreload(): Promise<Result[]> {
   const exposed = new Map<string, unknown>();
   const invoked: { channel: string; payload: unknown }[] = [];
   const sync: string[] = [];
+  const subscriptions: string[] = [];
   const fake = {
     contextBridge: {
       exposeInMainWorld: (name: string, value: unknown) => exposed.set(name, value),
       executeInMainWorld: () => undefined,
     },
     ipcRenderer: {
+      on: (channel: string) => subscriptions.push(channel),
       sendSync: (channel: string) => {
         sync.push(channel);
         return { version: "0.0.0", platform: "linux", renderer: "gpu", system: null };
@@ -2673,6 +2675,7 @@ async function checkPreload(): Promise<Result[]> {
   if (missing.length) problems.push(`comandos sem handler: ${missing}`);
   if ([...exposed.keys()].sort().join() !== "__TAURI_INTERNALS__,__agentesDesktop")
     problems.push(`expõe ${[...exposed.keys()]}`);
+  if (subscriptions.join() !== CHANNELS.homeWidgetsChanged) problems.push(`inscrições IPC: ${subscriptions}`);
   if (sync.join() !== CHANNELS.bootInfo) problems.push(`sendSync em ${sync}`);
   results.push(
     problems.length

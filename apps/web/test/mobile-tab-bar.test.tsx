@@ -300,6 +300,41 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     expect(document.querySelector(".vd-acct")).not.toBeNull();
   });
 
+  test("rotation resets the keyboard height threshold while a keyboard still hides the tab bar", async () => {
+    onPhone();
+    const vv = Object.assign(new EventTarget(), { height: 844 });
+    const keys = ["innerWidth", "innerHeight", "visualViewport"] as const;
+    const previous = keys.map((key) => Object.getOwnPropertyDescriptor(window, key));
+    function resize(width: number, height: number, visible = height) {
+      Object.defineProperties(window, {
+        innerWidth: { configurable: true, value: width },
+        innerHeight: { configurable: true, value: height },
+        visualViewport: { configurable: true, value: vv },
+      });
+      vv.height = visible;
+      vv.dispatchEvent(new Event("resize"));
+    }
+    try {
+      resize(390, 844);
+      await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(withChatPrefs(seedState(), {})) });
+      await settle(8);
+      const bar = document.querySelector(".vd-tabbar.ac-tabbar");
+      expect(bar).toBeTruthy();
+      await act(async () => resize(667, 375));
+      expect(bar?.hasAttribute("data-hidden")).toBe(false);
+      await act(async () => resize(667, 375, 190));
+      expect(bar?.getAttribute("data-hidden")).toBe("true");
+      await act(async () => resize(390, 844));
+      expect(bar?.hasAttribute("data-hidden")).toBe(false);
+    } finally {
+      keys.forEach((key, index) => {
+        const descriptor = previous[index];
+        if (descriptor) Object.defineProperty(window, key, descriptor);
+        else Reflect.deleteProperty(window, key);
+      });
+    }
+  });
+
   test("desktop viewport keeps the sidebar and renders no mobile tab bar", async () => {
     const state = withChatPrefs(seedState(), {});
     await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });

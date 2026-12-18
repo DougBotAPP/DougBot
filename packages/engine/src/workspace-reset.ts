@@ -379,6 +379,15 @@ export const RESET_ERASES = [
   "local_app_versions",
   "local_app_removed_starters",
   "local_apps",
+  // Home widgets (docs/adr/doug-0191-douggy-widgets.md): children before the widget, state and answers go too.
+  "home_widget_requests",
+  "home_widget_updates",
+  "home_widget_versions",
+  "home_widget_installs",
+  "home_widget_routines",
+  "home_widget_state_ops",
+  "home_widget_state",
+  "home_widgets",
 ] as const;
 
 /**
