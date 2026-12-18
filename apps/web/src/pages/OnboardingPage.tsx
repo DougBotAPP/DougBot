@@ -20,6 +20,7 @@ import {
   type CompanyAnswers,
   companyContext,
   companyOf,
+  firstRunFlow,
   type OnboardingStepId,
   railState,
   stepIndex,
@@ -46,7 +47,6 @@ import { ErrorState } from "@/components/Loading";
 import { OrgProvider } from "@/components/org-context";
 import { useSignOut } from "@/hooks/useSignOut";
 import { localePatch, rememberLocale } from "@/i18n";
-import { ARRIVAL_BETA_ONLY, ARRIVAL_PARAM } from "@/lib/arrival";
 import { showWorkspaceReady } from "@/lib/doug-moments";
 import { sendNewLink } from "@/lib/email-confirmation";
 import { useOpenParam } from "@/lib/open-param";
@@ -209,7 +209,7 @@ export function OnboardingPage() {
   const known = loaded && !(deciding && lastScreen.current === null) && !(screen === "plan" && plans.loading);
 
   // The ready-made teams: the gallery for this workspace's mode, and a company's whole Doug team.
-  const onTemplates = orgId !== null && (screen === "template" || screen === "company");
+  const onTemplates = orgId !== null && screen === "template";
   const gallery = useTeamTemplates(orgId ?? "", i18n.language, onTemplates);
   const doug = useDougTemplate(orgId ?? "", i18n.language, onTemplates && !personal);
   // A server that should offer the whole team and can't for now says why, over the teams it has.
@@ -268,7 +268,8 @@ export function OnboardingPage() {
     onError: (e) => {
       if (errorCode(e) !== "org.create_unpaid") toast.show(errorText(t, e), "error");
     },
-    mutationFn: async (mode: "personal" | "team") => {
+    mutationFn: async (choice: "personal" | "solo" | "team") => {
+      const mode = choice === "personal" ? "personal" : "team";
       let made: { orgId: string; generalChannelId: string } | null = null;
       let now: Me | undefined;
       const zone = browserTimezone();
@@ -290,14 +291,17 @@ export function OnboardingPage() {
       const id = made?.orgId ?? existingId ?? "";
       try {
         if (mode === "team") await api.orgs.updateSettings(id, { context: companyContext(t, company) });
+        const saved = choice === "team" ? null : await api.orgs.saveOnboarding(id, { step: "agents" });
         await Promise.all([
           qc.prefetchQuery({ queryKey: keys.settings(id), queryFn: () => api.orgs.settings(id) }),
           qc.prefetchQuery({ queryKey: keys.agents(id), queryFn: () => api.agents.list(id) }),
         ]);
         if (now) qc.setQueryData(keys.me, now);
         else await qc.invalidateQueries({ queryKey: keys.me });
+        remember(id, saved);
         if (made) setCreated(made);
       } catch (err) {
+        if (now) qc.setQueryData(keys.me, now);
         if (made) setCreated(made);
         throw err;
       }
@@ -318,16 +322,13 @@ export function OnboardingPage() {
       const made = done.me?.organizations.find((o) => o.id === target.orgId);
       showWorkspaceReady(made?.name ?? name.trim(), made?.logo ?? null);
       const params = { orgId: target.orgId };
-      // The AI was offered here (or the plan left, which the Doug's card leads with): the beta notice alone.
-      const search = { [ARRIVAL_PARAM]: ARRIVAL_BETA_ONLY } as never;
       // The conversation with the Doug, where its first task waits.
       if (done.agentId)
-        await navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { ...params, agentId: done.agentId }, search });
+        await navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { ...params, agentId: done.agentId } });
       else
         await navigate({
           to: "/org/$orgId/c/$channelId",
           params: { ...params, channelId: target.generalChannelId },
-          search,
         });
     },
     onError: (e, how) => {
@@ -413,14 +414,8 @@ export function OnboardingPage() {
   if (!me.data || !known) return <BootSplash />;
   if (screen === "open" || open.isPending || open.isSuccess) return <FirstRunLaunch />;
 
-  // The screens after the first, as the desktop's dots: a company's five (six with the plan), a personal one's fewer.
   const invitePeople = rail.steps.includes("people");
-  const flow: Screen[] = ["type"];
-  if (!personal) flow.push("company");
-  flow.push("template");
-  if (rail.steps.includes("plan")) flow.push("plan");
-  flow.push("ai");
-  if (invitePeople) flow.push("people");
+  const flow = firstRunFlow(rail.steps, personal);
   const at = flow.indexOf(screen);
   const dots =
     screen === "type"
@@ -545,18 +540,22 @@ export function OnboardingPage() {
       <main className="frun__main" key={screen} data-dir={moved.current.dir}>
         {screen === "type" && (
           <FirstRunStep title={t("onboarding.first.title")} lead={t("onboarding.first.lead")} big titleRef={titleRef}>
-            {authConfig?.tunnelDomain && !inviteOnly && (
-              <Locked when={busy}>
-                <div className="frun__fields frun__form">{workspaceFields}</div>
-              </Locked>
-            )}
             <TypeCards
               disabled={busy || inviteOnly}
               pending={create.isPending ? "personal" : null}
               you={{ name: user.name || email, image: user.image ?? null }}
               onPick={(mode) => (mode === "personal" ? create.mutate("personal") : setPro(true))}
             />
+            {authConfig?.tunnelDomain && !inviteOnly && (
+              <details className="frun__custom">
+                <summary>{t("onboarding.first.shortcut")}</summary>
+                <Locked when={busy}>
+                  <div className="frun__fields">{workspaceFields}</div>
+                </Locked>
+              </details>
+            )}
             <Notes>
+              {!inviteOnly && !unpaidElsewhere && <p className="frun__note">{t("arrival.beta.text")}</p>}
               {unpaidElsewhere && (
                 <UnpaidNote
                   orgId={unpaidElsewhere}
@@ -618,7 +617,7 @@ export function OnboardingPage() {
               className="frun__form"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (companyReady && !busy) create.mutate("team");
+                if (companyReady && !busy) create.mutate("solo");
               }}
             >
               <Locked when={busy}>
@@ -675,9 +674,18 @@ export function OnboardingPage() {
                   size="lg"
                   block
                   disabled={!companyReady || busy}
-                  loading={create.isPending}
+                  loading={create.isPending && create.variables === "solo"}
                 >
-                  {t("onboarding.first.next")}
+                  {t("onboarding.first.solo")}
+                </Button>
+                <Button
+                  type="button"
+                  block
+                  disabled={!companyReady || busy}
+                  loading={create.isPending && create.variables === "team"}
+                  onClick={() => create.mutate("team")}
+                >
+                  {t("onboarding.first.chooseTeam")}
                 </Button>
                 {back && (
                   <Button variant="ghost" block onClick={back} disabled={busy}>

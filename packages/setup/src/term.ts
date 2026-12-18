@@ -71,7 +71,7 @@ export interface TermOptions {
   depth?: Depth;
   unicode?: boolean;
   columns?: number;
-  /** The program that started this one opened the frame (default: AGENTES_FRAME=1 in `env`): no logo, no ┌. */
+  /** The program that started this one opened the frame (default: DOUGBOT_FRAME=1 in `env`): no logo, no ┌. */
   inherited?: boolean;
   now?: () => number;
   every?: (ms: number, tick: () => void) => () => void;
@@ -372,7 +372,7 @@ export function createTerm(o: TermOptions = {}) {
       return () => clearInterval(id);
     });
   const raw = tty && input.isTTY === true && typeof input.setRawMode === "function";
-  const inherited = o.inherited ?? env.AGENTES_FRAME === "1";
+  const inherited = o.inherited ?? (env.DOUGBOT_FRAME ?? env.AGENTES_FRAME) === "1";
 
   // Each style closes only itself (22 bold and dim, 39 the color), so they nest: a link inside a bold line.
   const paint = (open: string, close: string) => (text: string) =>

@@ -8,7 +8,7 @@
 
 <p align="center"><b>The open-source workspace where your team and AI agents work together, and the work gets done.</b></p>
 
-<p align="center">Install it free on your own server, or have our team implement it in your company.</p>
+<p align="center"><a href="https://dougbot.app/download"><b>Try it on your computer</b></a>, install it free on your server or have our team set it up for your company.</p>
 
 <p align="center">
   <a href="https://github.com/DougBotAPP/dougbot/blob/main/LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-9CFA05?style=flat-square"></a>
@@ -45,16 +45,19 @@ teammates: each one has a role, an owner and a spending limit, works where every
 sensitive. **Doug**, each person's right hand, runs the team with you: he builds it, splits the work, chases deadlines
 and tells you only what matters.
 
-## Two ways to get DougBot
+## Get started
+
+**To try DougBot on your computer**, [download the Mac, Windows or Linux app](https://dougbot.app/download).
+Enter your name and email, then open DougBot on this computer only. Public access is off by default.
+DougBot runs while the app is open. You don't need Docker or a separate server.
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <b>Install it on your server, free</b><br><br>
-      Open source under the AGPL-3.0: no license key, no limit on people. One command sets it up on your Linux
-      server, and from then on it updates itself.<br><br>
-      <code>curl -fsSL https://dougbot.app/install | sh</code><br><br>
-      <a href="#install-on-your-server"><b>How to install →</b></a>
+      To keep DougBot running around the clock, use a Linux VPS. Get a public HTTPS address with one command
+      or use guided setup to keep access private.<br><br>
+      <a href="#install-on-your-server"><b>See the commands →</b></a>
     </td>
     <td width="50%" valign="top">
       <b>Have our team implement it</b><br><br>
@@ -188,44 +191,47 @@ and Android. Your clients approve from theirs, with no account.
 
 ## Install on your server
 
-On the server, run:
+### Linux VPS with a public address
+
+Run this on a fresh VPS for a **public HTTPS address** through Cloudflare. You don't need your own domain or
+open inbound ports. The installer sets up Docker if needed, skips the questions and leaves the agents' computer off.
+
+```sh
+curl -fsSL https://dougbot.app/install/vps/en | sh
+```
+
+Lost the terminal? Run the same command again to recover access to a healthy server without restarting it.
+
+Open the **private owner link** in your terminal. Create your account with Google or an email and password.
+Never share this link. After signing up, delete `.env.owner-link` in the installation folder and send your
+team invitations.
+
+### Guided setup or private access
 
 ```sh
 curl -fsSL https://dougbot.app/install | sh
 ```
 
-The installer speaks English or Brazilian Portuguese, picked from the server's locale, and Portuguese when the locale
-names no language (many fresh servers). For English, add `--lang en`:
+At the network prompt, press Enter to keep DougBot on the server only. Use the SSH tunnel the installer prints
+to open DougBot from your computer. For private access from multiple devices, choose
+[Tailscale](https://tailscale.com). To force English, add `-s -- --lang en` after `sh` in the guided command.
 
-```sh
-curl -fsSL https://dougbot.app/install | sh -s -- --lang en
-```
+**What you need for either option**
 
-**What you need**
+- A 64-bit Linux server (x64 or arm64). For a small team, start with 2 vCPUs, 4 GB of RAM and 20 GB of disk.
+  Alpine and other musl systems take the manual steps.
+- Access to Docker or permission to install it. If `sudo` needs a password, use the guided installer.
+  The installer fetches Bun and uses the public image `ghcr.io/dougbotapp/dougbot` without a GitHub account or token.
 
-- **A 64-bit Linux server**, x64 or arm64. To start a small team: 2 vCPUs, 4 GB of RAM and 20 GB of disk. Alpine and
-  other musl systems take the manual steps. A Mac with Docker Desktop, OrbStack or Colima works for trying it, and on
-  Windows it runs in WSL 2.
-- **Nothing else installed.** The installer sets up Docker and its Compose plugin when they are missing (it asks
-  first) and fetches the Bun it runs the setup with. No GitHub account or token: the image,
-  `ghcr.io/dougbotapp/dougbot` (amd64 and arm64), is public.
-- **A way in, for your phone and your team.** A free [Tailscale](https://tailscale.com) account (private HTTPS, no
-  domain, no open port), or a domain that points at the server, with ports 80 and 443 open. With neither, DougBot
-  stays on the server only, which is enough to try it.
+**What guided setup asks** (Enter takes the default)
 
-**What it asks** (Enter takes the default)
-
-1. How people reach DougBot: through Tailscale (press 1, then Enter at the key question, and sign in with the link or
-   QR code it shows), a public domain with HTTPS, or this machine only. Enter alone takes this machine only: the setup
-   prints the SSH tunnel that opens it from your computer, and running it again later lets you choose Tailscale or a
-   domain.
+1. How people reach DougBot. Alongside the private options, you can choose a DougBot domain or your own domain.
 2. Email for invitations and password resets: skip it for now, or use SMTP or a Resend-compatible API.
 3. Whether this server is also your agents' computer, and whether to install what their screens and browsers need.
 4. Whether to send anonymous usage statistics: counts only, never messages, files, names or sites.
 
-At the end it prints your DougBot's address and a QR code for the phone app, with the links to the iPhone, Android
-and desktop apps. Open the address and create the first account: it becomes the owner, and after it people join by
-invitation. Then add your AI: an API key, or the plan you already pay for.
+Follow the instructions in the terminal to create the owner account. Then invite your team and connect your AI
+with an API key or the plan you already pay for.
 
 **It updates itself.** Every 5 minutes an `updater` service looks for a new version. It installs it, lets the agents
 stop at their next step, and goes back to the previous version if the new one does not come up healthy.
@@ -258,8 +264,6 @@ has the Android app as an APK. Point either at your server with the QR code from
   do, and does nothing.
 - **Back up `.env`**, apart from the database: its `DOUGBOT_SECRET` encrypts the keys stored in the database, and
   without it they can't be read.
-- **Just trying it on your computer?** The desktop app for Mac and Windows can run DougBot on that computer itself,
-  without Docker.
 
 </details>
 

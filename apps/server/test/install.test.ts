@@ -9,14 +9,13 @@ import { ptBR } from "../../../packages/i18n/src/pt-BR";
 import { detectLang, TEXTS } from "../../../packages/setup/src/lang";
 import {
   computerFiles,
-  HOST_LAUNCHD_LABEL,
-  HOST_SERVICE,
+  hostLaunchdLabel,
   hostLogFile,
   hostState,
   hostTokenConflict,
   installedCommands,
   parseOptions,
-  SYSTEM_RUNNER_HOME,
+  RUNNER_NAMES,
   TELEMETRY_TEXT,
 } from "../../../packages/setup/src/lib";
 import { TERM_SH } from "../../../packages/setup/src/term-sh";
@@ -85,7 +84,7 @@ interface RunOptions {
   env?: Record<string, string>;
   /** On a pseudo-terminal (100 columns): stdout and stderr come back together, in `out`. */
   tty?: boolean;
-  /** A real run, not --plan: its setup is the bun stub, which notes AGENTES_FRAME. */
+  /** A real run, not --plan: its setup is the bun stub, which notes DOUGBOT_FRAME. */
   real?: boolean;
   /** Shell commands run just before the installer, in its terminal. */
   before?: string;
@@ -115,7 +114,7 @@ async function plan(machine: Machine, args: string[] = [], o: RunOptions = {}) {
   }
   if (machine.bun) {
     // As the setup: whether it draws in the installer's frame, and the terminal it reads.
-    const setup = `echo "frame \${AGENTES_FRAME:-none} stdin $(tty -s && tty || echo none)" >> "$STUB_LOG"`;
+    const setup = `echo "frame \${DOUGBOT_FRAME:-none} stdin $(tty -s && tty || echo none)" >> "$STUB_LOG"`;
     stub("bun", `case "$1" in --version) echo ${machine.bun} ;; *) ${setup} ;; esac`);
   }
   if (machine.musl) stub("ldd", `echo "musl libc (x86_64)" >&2; exit 1`);
@@ -133,7 +132,7 @@ async function plan(machine: Machine, args: string[] = [], o: RunOptions = {}) {
     stub(name);
   }
   // A real run keeps its work in a folder of its own.
-  for (const tool of ["sleep", ...(o.real ? ["mktemp", "rm", "tty"] : [])]) {
+  for (const tool of ["sleep", "grep", ...(o.real ? ["mktemp", "rm", "tty"] : [])]) {
     symlinkSync(Bun.which(tool) as string, join(bin, tool));
   }
   const argv = [...(o.real ? [] : ["--plan"]), ...args];
@@ -212,6 +211,30 @@ describe("GET /install", () => {
     }
   });
 
+  test("the one-line VPS command picks the page language and public HTTPS without changing the guided installer", async () => {
+    const server = app();
+    for (const [path, lang] of [
+      ["/install/vps", "pt"],
+      ["/install/vps/en", "en"],
+    ] as const) {
+      const res = await server.request(`${path}?lang=ignored`);
+      expect(res.headers.get("content-type")).toStartWith("text/x-shellscript");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      const piped = await res.text();
+      const run = await plan(linuxRoot, [], { piped });
+      expect(run.code).toBe(0);
+      expect(run.changes).toEqual([]);
+      expect(run.out).toContain(`setup.js --vps --lang ${lang}`);
+      expect(run.out).toContain(lang === "pt" ? "HTTPS público" : "Public HTTPS");
+      const wrongHost = await plan(mac, [], { piped });
+      expect(wrongHost.code).toBe(1);
+      expect(wrongHost.changes).toEqual([]);
+      expect(wrongHost.err).toContain("https://dougbot.app/download");
+      const cut = await plan(linuxRoot, [], { piped: piped.slice(0, piped.lastIndexOf('main "$@"')) });
+      expect(cut.calls).toEqual([]);
+    }
+  });
+
   test("serves the repository's docker-compose.yml, the one the setup downloads into a folder that has none", async () => {
     const res = await app().request("/install/docker-compose.yml");
     expect(res.status).toBe(200);
@@ -266,32 +289,33 @@ describe("GET /install/setup.js", () => {
 
 describe("the setup reads the agents' computer the way the runner writes it", () => {
   test("its service's name, and its log on a Mac", () => {
-    expect(HOST_SERVICE).toBe(SERVICE_NAME);
+    expect(SERVICE_NAME).toBe(RUNNER_NAMES.legacy.command);
     const home = "/Users/ana/.agentes-runner";
     const plist = launchdPlist({ runtime: "/usr/local/bin/bun", script: `${home}/agentes-runner.mjs`, home });
     expect(plist).toContain(`<key>StandardOutPath</key>\n  <string>${hostLogFile(home)}</string>`);
   });
 
   test("where its service and its runner are, and the home a connected computer's token is in", () => {
-    expect(HOST_LAUNCHD_LABEL).toBe(LAUNCHD_LABEL);
-    expect(SYSTEM_RUNNER_HOME).toBe(RUNNER_SYSTEM_HOME);
-    expect(computerFiles(true, "/Users/ana", "/Users/ana/.agentes-runner")).toEqual({
+    expect(hostLaunchdLabel(RUNNER_NAMES.legacy)).toBe(LAUNCHD_LABEL);
+    expect(`/var/lib/${RUNNER_NAMES.legacy.command}`).toBe(RUNNER_SYSTEM_HOME);
+    expect(computerFiles(true, "/Users/ana", "/Users/ana/.agentes-runner", false, RUNNER_NAMES.legacy)).toEqual({
       unit: SERVICE_NAME,
       service: launchdPlistPath("/Users/ana"),
       bundle: "/Users/ana/.agentes-runner/agentes-runner.mjs",
       command: "/Users/ana/.agentes-runner/bin/agentes-runner",
       log: hostLogFile("/Users/ana/.agentes-runner"),
     });
-    expect(computerFiles(false, "/root", "/root/.agentes-runner")).toEqual({
-      unit: SERVICE_NAME,
-      service: SYSTEM_UNIT_PATH,
-      bundle: `${SYSTEM_RUNNER_DIR}/agentes-runner.mjs`,
+    expect(computerFiles(false, "/root", "/root/x", false, RUNNER_NAMES.legacy).service).toBe(SYSTEM_UNIT_PATH);
+    expect(computerFiles(false, "/root", "/root/x", false, RUNNER_NAMES.dougbot)).toEqual({
+      unit: "dougbot-runner",
+      service: "/etc/systemd/system/dougbot-runner.service",
+      bundle: `${SYSTEM_RUNNER_DIR}/dougbot-runner.mjs`,
       command: SYSTEM_LAUNCHER,
       log: null,
     });
     // The installer's own runner paths, and its check for a connected computer.
     const script = installScript("https://agentes.test");
-    expect(script).toContain('BUNDLE="$SYSTEM_DIR/agentes-runner.mjs"');
+    expect(script).toContain('BUNDLE="$SYSTEM_DIR/$NAMES-runner.mjs"');
     expect(script).toContain('BUNDLE="$RUNNER_HOME/$NAMES-runner.mjs"');
     expect(script).toContain('LAUNCHER="$RUNNER_HOME/bin/$NAMES-runner"');
     expect(script).toContain(`grep -q '"token"' "$RUNNER_HOME/config.json"`);
@@ -681,9 +705,15 @@ describe("install.sh", () => {
     expect(real.changes).toEqual([`sudo sh ${SCRIPT} --lang en --computer=yes`]);
     // An install of this user's keeps its folder: as root, the default is /opt/dougbot.
     const installed = await plan(user, ["--computer", "yes"], {
-      before: '/bin/mkdir -p "$HOME/agentes" && : > "$HOME/agentes/.env" && : > "$HOME/agentes/docker-compose.yml"',
+      before:
+        '/bin/mkdir -p "$HOME/agentes" && : > "$HOME/agentes/.env" && echo "image: ghcr.io/dougbotapp/dougbot:1" > "$HOME/agentes/docker-compose.yml"',
     });
     expect(installed.out).toContain(`$ sudo sh ${SCRIPT} --dir ${installed.home}/agentes --lang en --computer yes\n`);
+    const unknown = await plan(user, ["--computer", "yes"], {
+      before:
+        '/bin/mkdir -p "$HOME/agentes" && : > "$HOME/agentes/.env" && echo "image: private.local/app" > "$HOME/agentes/docker-compose.yml"',
+    });
+    expect(unknown.out).not.toContain(`--dir ${unknown.home}/agentes`);
     const noSudo = await plan({ ...user, sudo: false }, ["--computer", "yes"], { real: true });
     expect(noSudo.code).toBe(1);
     expect(noSudo.err).toContain(`${why}, and this computer has no sudo.`);
@@ -701,6 +731,29 @@ describe("install.sh", () => {
       expect(run.code).toBe(0);
       expect(run.out).not.toContain("sudo");
       expect(run.out).toContain("/.runtime/setup.js --computer ");
+    }
+  });
+
+  test("an explicit directory never receives setup files over another app", async () => {
+    const machine: Machine = { os: "Linux", arch: "x86_64", uid: 1000, docker: "27.3.1", compose: "2.26.1" };
+    const run = await plan(machine, ["--vps", "--lang", "en", "--dir", "existing"], {
+      real: true,
+      before: '/bin/mkdir -p existing && echo "image: ghcr.io/agentes-chat/agentes:latest" > existing/compose.yml',
+    });
+    expect(run.code).toBe(1);
+    expect(run.err).toContain("--dir");
+    expect(run.changes).toEqual([]);
+  });
+
+  test("the VPS command always chooses its own folder, even beside a server with a similar name", async () => {
+    const machine: Machine = { os: "Linux", arch: "x86_64", uid: 1000, docker: "27.3.1", compose: "2.26.1" };
+    for (const image of ["ghcr.io/agentes-chat/agentes:latest", "registry.local/app", "ghcr.io/dougbotapp/dougbot:1"]) {
+      const run = await plan(machine, ["--vps"], {
+        before: `/bin/mkdir -p "$HOME/agentes" && echo "DOUGBOT_SECRET=old" > "$HOME/agentes/.env" && echo "image: ${image}" > "$HOME/agentes/docker-compose.yml"`,
+      });
+      expect(run.code).toBe(0);
+      expect(run.out).toContain(`$ cd ${run.home}/dougbot`);
+      expect(run.out).not.toContain(`$ cd ${run.home}/agentes`);
     }
   });
 

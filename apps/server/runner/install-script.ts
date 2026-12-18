@@ -15,8 +15,8 @@ import {
 } from "@dougbot/setup/src/box";
 import { TERM_SH } from "@dougbot/setup/src/term-sh";
 import { BOX_APT_PACKAGES } from "./box-plan";
-import { DEFAULT_AGENT_UID_RANGE, SYSTEM_RUNNER_HOME } from "./config";
-import { WINDOWS_TASK } from "./service";
+import { DEFAULT_AGENT_UID_RANGE } from "./config";
+import { RUNNER_COMMAND } from "./names";
 
 /** Quotes a value for POSIX sh (single quotes; a `'` becomes `'\''`). */
 export function shQuote(value: string): string {
@@ -101,10 +101,10 @@ export const DESKTOP_DOCK_APT_PACKAGES = ["xfce4-docklike-plugin"] as const;
 export const ISOLATION_APT_PACKAGES = ["nftables", "iproute2", "acl"] as const;
 
 /** System mode: the runner and its Bun (root's, readable by the agents' users), and the command on the PATH. */
-export const SYSTEM_RUNNER_DIR = "/opt/agentes-runner";
-export const SYSTEM_LAUNCHER = "/usr/local/bin/agentes-runner";
+export const SYSTEM_RUNNER_DIR = "/opt/dougbot-runner";
+export const SYSTEM_LAUNCHER = "/usr/local/bin/dougbot-runner";
 /** System mode on x86_64 and arm64: `agent-browser-<version>`, root's, for every agent's user to run. */
-export const SYSTEM_BROWSER_DIR = `${SYSTEM_RUNNER_DIR}/browser`;
+export const SYSTEM_BROWSER_DIR = `/opt/${RUNNER_COMMAND}/browser`;
 
 /** Where Google Chrome stable's Linux package (`google-chrome-stable`) installs it. */
 export const GOOGLE_CHROME_LINUX = "/opt/google/chrome/chrome";
@@ -249,16 +249,16 @@ agy_to() {
  *   curl -fsSL <publicUrl>/api/machines/install.sh | sh -s -- [--dir DIR] [--no-exec] [--name NAME] [--no-service]
  *
  * Picks the runtime, downloads the runner bundle from
- * `<publicUrl>/runner/agentes-runner.mjs`, writes a launcher in
- * `~/.agentes-runner/bin`, connects this computer with a device code
- * (`agentes-runner pair` prints a code and a link and waits for someone to
+ * `<publicUrl>/runner/dougbot-runner.mjs`, writes a launcher in
+ * `~/.dougbot-runner/bin`, connects this computer with a device code
+ * (`dougbot-runner pair` prints a code and a link and waits for someone to
  * confirm it on the site, ADR 0036 §5) and installs the service. A home
  * that is already connected keeps its connection (running it again updates
  * the runner).
  *
  * The runtime is a Bun with `Bun.Terminal`, which the agents' screens and
  * terminals need (ADR 0058): the computer's own, else `RUNNER_BUN_VERSION`
- * fetched into `~/.agentes-runner/runtime` and checked against
+ * fetched into `~/.dougbot-runner/runtime` and checked against
  * `RUNNER_BUN_SHA256`. Only when that can't be had (another platform, no
  * unzip, no download) Node.js 22+ or an older Bun, and it says what that
  * runner lacks.
@@ -290,13 +290,13 @@ agy_to() {
  * the address the script names (the server's own machine, say, reaching it at
  * `http://127.0.0.1:3000` while people use a tailnet name). With `--system`,
  * or alone on a Mac (agents working as the person there), `--host-token-file
- * PATH` makes this the server's own computer: the service runs `agentes-runner
+ * PATH` makes this the server's own computer: the service runs `dougbot-runner
  * host` with the server's `HOST_COMPUTER_TOKEN` from that file instead of
  * pairing, with `--no-exec` passed on. A computer already connected (its
  * home has a token) is refused: its service would be replaced.
  *
  * `--enroll-file FILE` (any mode) connects with a code issued for this
- * computer instead (`agentes-runner pair --enroll-file`, ADR 0056 §10),
+ * computer instead (`dougbot-runner pair --enroll-file`, ADR 0056 §10),
  * connected before or not.
  *
  * `--host-token-file` alone on Linux as a user other than root is the
@@ -308,7 +308,7 @@ agy_to() {
  * the Antigravity CLI (Gemini plans) in /usr/local/bin.
  *
  * `--link CODE` (any mode, baked in by `/i/<code>`, so `curl -fsSL <publicUrl>/i/<code> | sh` takes no arguments)
- * connects with a connect link's code instead (`agentes-runner pair --link`): the link's maker lets this computer
+ * connects with a connect link's code instead (`dougbot-runner pair --link`): the link's maker lets this computer
  * join. Run as root on Linux where systemd keeps agents apart (`+BPF_FRAMEWORK`), it installs the runner for the
  * whole computer as `--system` does; anywhere else, for the user who runs it.
  */
@@ -364,7 +364,6 @@ CHROME_KEYRING=${shQuote(GOOGLE_APT.keyring)}
 CHROME_SOURCES=${shQuote(GOOGLE_APT.sources)}
 CHROME_URI=${shQuote(GOOGLE_APT.uri)}
 CHROME_UPDATES=${shQuote(GOOGLE_APT.updates)}
-if [ -f ${shQuote(`${GOOGLE_APT.updatesBefore}.timer`)} ]; then CHROME_UPDATES=${shQuote(GOOGLE_APT.updatesBefore)}; fi
 CHROME_DESKTOP=${shQuote(GOOGLE_APT.desktopEntry)}
 CHROME_NEEDED=${shQuote(CHROME_NEEDED)}
 
@@ -1067,6 +1066,12 @@ finish() {
   done_in
 }
 
+# Only a DougBot bundle identifies an older installation. The other project uses the same legacy paths.
+old_dougbot() {
+  [ -f "$1/agentes-runner.mjs" ] && [ ! -L "$1/agentes-runner.mjs" ] &&
+    grep -Fq 'DougBot runner' "$1/agentes-runner.mjs" 2>/dev/null
+}
+
 install_system() {
   [ "$(id -u)" -eq 0 ] ||
     die "--system installs the runner for the whole computer: run it as root (curl -fsSL $SERVER/api/machines/install.sh | sudo sh -s -- --system)"
@@ -1076,13 +1081,22 @@ install_system() {
   systemctl --version 2>/dev/null | grep -q '+BPF_FRAMEWORK' ||
     die "--system needs systemd built with BPF_FRAMEWORK (systemctl --version shows +BPF_FRAMEWORK), as on Debian 13; Ubuntu's isn't, so agents can't work on this computer as users of their own"
   SYSTEM_DIR=${shQuote(SYSTEM_RUNNER_DIR)}
-  BROWSER_DIR=${shQuote(SYSTEM_BROWSER_DIR)}
-  RUNNER_HOME=${shQuote(SYSTEM_RUNNER_HOME)}
+  RUNNER_HOME='/var/lib/dougbot-runner'
+  LAUNCHER=${shQuote(SYSTEM_LAUNCHER)}
+  NAMES=dougbot
+  OLD_DIR='/opt/agentes-runner'
+  if [ ! -f "$SYSTEM_DIR/dougbot-runner.mjs" ] && [ ! -f "$RUNNER_HOME/config.json" ] && old_dougbot "$OLD_DIR"; then
+    SYSTEM_DIR="$OLD_DIR"
+    RUNNER_HOME='/var/lib/agentes-runner'
+    LAUNCHER='/usr/local/bin/agentes-runner'
+    NAMES=agentes
+    if [ -f ${shQuote(`${GOOGLE_APT.updatesBefore}.timer`)} ]; then CHROME_UPDATES=${shQuote(GOOGLE_APT.updatesBefore)}; fi
+  fi
+  BROWSER_DIR="$SYSTEM_DIR/browser"
   not_connected_for_host
   start_frame
   system_packages
-  BUNDLE="$SYSTEM_DIR/agentes-runner.mjs"
-  LAUNCHER=${shQuote(SYSTEM_LAUNCHER)}
+  BUNDLE="$SYSTEM_DIR/$NAMES-runner.mjs"
   mkdir -p "$SYSTEM_DIR/bin" "$RUNNER_HOME" "$(dirname "$LAUNCHER")"
   # Folders someone else made earlier would let them swap what root runs.
   chown 0:0 "$SYSTEM_DIR" "$SYSTEM_DIR/bin" "$RUNNER_HOME"
@@ -1112,12 +1126,18 @@ install_system() {
 }
 
 install_user() {
-  # DougBot's names on Linux (runner/names.ts); the earlier ones where a runner already has them, and on a Mac, whose
-  # desktop app finds a runner there.
   NAMES=dougbot
-  if [ "$(uname -s)" != Linux ] || [ -d "$HOME/.agentes-runner" ]; then NAMES=agentes; fi
-  if [ -n "\${AGENTES_RUNNER_HOME:-}" ] && [ -f "$AGENTES_RUNNER_HOME/agentes-runner.mjs" ]; then NAMES=agentes; fi
-  RUNNER_HOME="\${AGENTES_RUNNER_HOME:-$HOME/.$NAMES-runner}"
+  RUNNER_HOME="$HOME/.dougbot-runner"
+  OLD_HOME="$HOME/.agentes-runner"
+  if [ -n "\${AGENTES_RUNNER_HOME:-}" ] && [ "$AGENTES_RUNNER_HOME" != "$OLD_HOME" ]; then
+    RUNNER_HOME="$AGENTES_RUNNER_HOME"
+    OLD_HOME="$RUNNER_HOME"
+  fi
+  if [ ! -f "$RUNNER_HOME/dougbot-runner.mjs" ] &&
+      { [ "$RUNNER_HOME" = "$OLD_HOME" ] || [ ! -f "$RUNNER_HOME/config.json" ]; } && old_dougbot "$OLD_HOME"; then
+    NAMES=agentes
+    RUNNER_HOME="$OLD_HOME"
+  fi
   BUNDLE="$RUNNER_HOME/$NAMES-runner.mjs"
   LAUNCHER="$RUNNER_HOME/bin/$NAMES-runner"
   if [ -f "$RUNNER_HOME/config.json" ] && grep -q '"managedBy": *"desktop"' "$RUNNER_HOME/config.json" 2>/dev/null; then
@@ -1352,12 +1372,12 @@ export const RUNNER_BUN_WINDOWS_SHA256 = {
  *   irm <publicUrl>/i/<code>/ps | iex
  *
  * The shell installer's steps for one user, in PowerShell 5.1 or 7: the pinned Bun (`RUNNER_BUN_VERSION`, checked
- * against `RUNNER_BUN_WINDOWS_SHA256`) in `%USERPROFILE%\.agentes-runner\runtime`, kept when it is there at that
- * version; the runner bundle from `<publicUrl>/runner/agentes-runner.mjs`; a launcher `bin\agentes-runner.cmd`;
- * `agentes-runner pair --link <code>`, which waits for the link's maker to let this computer join; then a Scheduled
- * Task at sign-in that keeps `agentes-runner start` running hidden (restarted every minute if it stops), or, where
+ * against `RUNNER_BUN_WINDOWS_SHA256`) in `%USERPROFILE%\.dougbot-runner\runtime`, kept when it is there at that
+ * version; the runner bundle from `<publicUrl>/runner/dougbot-runner.mjs`; a launcher `bin\dougbot-runner.cmd`;
+ * `dougbot-runner pair --link <code>`, which waits for the link's maker to let this computer join; then a Scheduled
+ * Task at sign-in that keeps `dougbot-runner start` running hidden (restarted every minute if it stops), or, where
  * a user may not add tasks, a line in the Startup folder. A runner already running from that home is stopped first,
- * so the new one takes over. A home the agentes app manages is left alone. Everything runs from the last line, so a
+ * so the new one takes over. A home the DougBot app manages is left alone. Everything runs from the last line, so a
  * download cut short runs nothing, and nothing calls `exit` (under `iex` it would close the window). The text is
  * ASCII only (`psText`).
  */
@@ -1367,7 +1387,7 @@ export function installScriptPowerShell(publicUrl: string, options: { link?: str
   return `# DougBot runner installer for Windows: connects this computer to your organization.
 # Usage, with a link made under Settings > Devices: irm <server>/i/<code>/ps | iex
 
-function Install-AgentesRunner {
+function Install-DougBotRunner {
   $T0 = Get-Date
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
@@ -1375,7 +1395,7 @@ function Install-AgentesRunner {
   $Server = ${server}
   $Link = ${psQuote(options.link ?? "")}
   $BunVersion = ${psQuote(RUNNER_BUN_VERSION)}
-  $Task = ${psQuote(WINDOWS_TASK)}
+  $Task = 'dougbot-runner'
   $Devices = ${psText("Settings › Devices")}
   $Bar = [char]0x2502
   function Say([string]$Mark, [string]$Text, [string]$Color) { Write-Host "$Mark  $Text" -ForegroundColor $Color }
@@ -1398,7 +1418,20 @@ function Install-AgentesRunner {
     'ARM64' { $Target = 'windows-aarch64'; $Sha = ${psQuote(sha["windows-aarch64"])} }
     default { throw "There's no runner for Windows on $Arch." }
   }
-  $RunnerHome = if ($env:AGENTES_RUNNER_HOME) { $env:AGENTES_RUNNER_HOME } else { Join-Path $env:USERPROFILE '.agentes-runner' }
+  $RunnerHome = Join-Path $env:USERPROFILE '.dougbot-runner'
+  $OldHome = Join-Path $env:USERPROFILE '.agentes-runner'
+  if ($env:AGENTES_RUNNER_HOME -and $env:AGENTES_RUNNER_HOME -ne $OldHome) {
+    $RunnerHome = $env:AGENTES_RUNNER_HOME
+    $OldHome = $RunnerHome
+  }
+  $OldBundle = Join-Path $OldHome 'agentes-runner.mjs'
+  if (-not (Test-Path -LiteralPath (Join-Path $RunnerHome 'dougbot-runner.mjs')) -and
+      ($RunnerHome -eq $OldHome -or -not (Test-Path -LiteralPath (Join-Path $RunnerHome 'config.json'))) -and
+      (Test-Path -LiteralPath $OldBundle -PathType Leaf) -and
+      (Get-Content -Raw -LiteralPath $OldBundle) -cmatch 'DougBot runner') {
+    $RunnerHome = $OldHome
+    $Task = 'agentes-runner'
+  }
   $Config = Join-Path $RunnerHome 'config.json'
   if ((Test-Path $Config) -and ((Get-Content -Raw $Config) -match '"managedBy":\\s*"desktop"')) {
     throw 'This computer is connected by the DougBot app, so manage it there.'
@@ -1414,7 +1447,7 @@ function Install-AgentesRunner {
   $Bun = Join-Path $Runtime 'bun.exe'
   $Have = try { (& $Bun --version) } catch { '' }
   if ($Have -ne $BunVersion) {
-    $Work = Join-Path ([IO.Path]::GetTempPath()) ('agentes-' + [guid]::NewGuid())
+    $Work = Join-Path ([IO.Path]::GetTempPath()) ('dougbot-' + [guid]::NewGuid())
     New-Item -ItemType Directory -Path $Work | Out-Null
     try {
       Info "Downloading Bun $BunVersion"
@@ -1431,16 +1464,16 @@ function Install-AgentesRunner {
   }
   Step "Bun $BunVersion (SHA-256 checked)"
 
-  $Bundle = Join-Path $RunnerHome 'agentes-runner.mjs'
+  $Bundle = Join-Path $RunnerHome "$Task.mjs"
   Info "Downloading the runner from $Server"
-  Invoke-WebRequest -UseBasicParsing -Uri "$Server/runner/agentes-runner.mjs" -OutFile "$Bundle.download"
+  Invoke-WebRequest -UseBasicParsing -Uri "$Server/runner/$Task.mjs" -OutFile "$Bundle.download"
   Move-Item -Force "$Bundle.download" $Bundle
-  $Launcher = Join-Path $Bin 'agentes-runner.cmd'
+  $Launcher = Join-Path $Bin "$Task.cmd"
   # The launcher names nothing by its path: the runner's folder is the one above its own (%~dp0), so it is plain ASCII
   # for any user name and any code page.
-  Save $Launcher @('@echo off', 'for %%I in ("%~dp0..") do set "AGENTES_RUNNER_HOME=%%~fI"', '"%~dp0..\\runtime\\bun.exe" "%~dp0..\\agentes-runner.mjs" %*') $false
+  Save $Launcher @('@echo off', 'for %%I in ("%~dp0..") do set "AGENTES_RUNNER_HOME=%%~fI"', ('"%~dp0..\\runtime\\bun.exe" "%~dp0..\\' + $Task + '.mjs" %*')) $false
   # The command under DougBot's name, beside the one every installed computer already has.
-  Copy-Item -Force $Launcher (Join-Path $Bin 'dougbot-runner.cmd')
+  if ($Task -ne 'dougbot-runner') { Copy-Item -Force $Launcher (Join-Path $Bin 'dougbot-runner.cmd') }
   Step "The runner, from $Server"
   Gap
 
@@ -1458,7 +1491,7 @@ function Install-AgentesRunner {
   if (Test-Path $Lock) {
     try { Stop-Process -Id ((Get-Content -Raw $Lock | ConvertFrom-Json).pid) -Force -ErrorAction SilentlyContinue } catch { }
   }
-  $Start = Join-Path $Bin 'agentes-runner-start.ps1'
+  $Start = Join-Path $Bin "$Task-start.ps1"
   Save $Start @("\`$env:AGENTES_RUNNER_HOME = $(Q $RunnerHome)", "& $(Q $Bun) $(Q $Bundle) start") $true
   $Run = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Start + '"'
   try {
@@ -1476,7 +1509,7 @@ function Install-AgentesRunner {
     Step "Runs in the background from sign-in (Task Scheduler: $Task)"
   } catch {
     # Some computers don't let a user add tasks: the Startup folder starts it at sign-in instead.
-    $Startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'agentes-runner.cmd'
+    $Startup = Join-Path ([Environment]::GetFolderPath('Startup')) "$Task.cmd"
     # The path to the script may have the user's name in it: this .cmd reads its next lines as UTF-8.
     Save $Startup @('@echo off', 'chcp 65001 >nul', "start """" /min powershell.exe $Run") $false
     Start-Process powershell.exe -WindowStyle Hidden -ArgumentList $Run
@@ -1491,6 +1524,6 @@ function Install-AgentesRunner {
   Write-Host "$([char]0x2514)  Done in $Took" -ForegroundColor Green
 }
 
-try { Install-AgentesRunner } catch { Write-Host "$([char]0x25A0)  $($_.Exception.Message)" -ForegroundColor Red }
+try { Install-DougBotRunner } catch { Write-Host "$([char]0x25A0)  $($_.Exception.Message)" -ForegroundColor Red }
 `;
 }

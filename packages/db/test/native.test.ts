@@ -36,7 +36,7 @@ setDefaultTimeout(30_000);
 let root = "";
 let db = "";
 beforeAll(async () => {
-  root = mkdtempSync(join(tmpdir(), "agentes-native-db-"));
+  root = mkdtempSync(join(tmpdir(), "dougbot-native-db-"));
   db = join(root, "db");
   // One migrated folder for the whole file: migrating it is the slow part.
   const first = createDatabase({ url: `pglite://${db}`, poolMax: 1 });
@@ -57,6 +57,8 @@ test("a folder's URL and back, on a Mac or Linux and on Windows", () => {
 });
 
 test("a folder keeps its data across a reopen and records what wrote it", async () => {
+  expect(readdirSync(db)).toContain("dougbot.json");
+  expect(readdirSync(db)).not.toContain("agentes.json");
   expect(folderVersion(db)).toEqual({ pglite: PGLITE_VERSION, pgMajor: PG_MAJOR });
   const again = createDatabase({ url: `pglite://${db}`, poolMax: 1 });
   // Already migrated: the guard passes and nothing new runs.
@@ -71,6 +73,10 @@ test("a folder written by another Postgres major is refused before anything open
   mkdirSync(old);
   writeFileSync(join(old, FOLDER_FILE), JSON.stringify({ pglite: "0.3.0", pgMajor: PG_MAJOR - 1 }));
   expect(() => createDatabase({ url: `pglite://${old}`, poolMax: 1 })).toThrow(PgMajorMismatchError);
+  const previous = join(root, "previous");
+  mkdirSync(previous);
+  writeFileSync(join(previous, "agentes.json"), JSON.stringify({ pgMajor: PG_MAJOR - 1 }));
+  expect(() => openPglite(previous)).toThrow(PgMajorMismatchError);
   // Without our file, Postgres's own says the major.
   const bare = join(root, "bare");
   mkdirSync(bare);

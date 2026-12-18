@@ -11,6 +11,28 @@
     "or": "veya"
   },
   "auth": {
+    "demo": {
+      "welcome": "Nasıl başlamak istersin?",
+      "try": "Oturum açmadan Doug’u tanı",
+      "example": "Kurgusal verilerle demo",
+      "intro": "Merhaba, ben Doug!",
+      "prompt": "Bu notla ne yapmamı istersin?",
+      "meeting": "Lia ile toplantı",
+      "note": "Bia bugün vitrin için fiyat teklifi gönderecek. Lia en geç cuma günü onaylarsa Caio pazartesi kurulumu yapacak.",
+      "askTasks": "Görevleri düzenle",
+      "askDraft": "Lia’ya mesaj yaz",
+      "tasks": "Kim ne yapacak?",
+      "quote": "Bia bugün teklifi gönderir.",
+      "approve": "Lia en geç cuma günü teklifi onaylar.",
+      "install": "Onaydan sonra Caio pazartesi vitrini kurar.",
+      "draft": "Lia için taslak",
+      "message": "Merhaba Lia! Bia bugün vitrin için fiyat teklifini gönderecek. En geç cuma günü yanıt verebilir misin? Onaylarsan Caio pazartesi kurulumu yapabilir.",
+      "start": "Doug’u kullanmaya başlama",
+      "computer": "Bilgisayarında başla",
+      "download": "DougBot’u ücretsiz kurmak için bu adresi bilgisayarında aç.",
+      "copy": "Kurulum bağlantısını kopyala",
+      "copyFailed": "Bağlantı kopyalanamadı. Kopyalamak için adrese basılı tut."
+    },
     "skyLabel": "Ajanlarla dolu gökyüzü",
     "social": {
       "failed": "Şu anda giriş yapılamadı. Tekrar deneyin.",

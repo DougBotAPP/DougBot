@@ -1,5 +1,5 @@
 /**
- * The server here's folder (`~/.agentes`), as `agentes-server` keeps it, and everything the app does to it that
+ * The server here's folder (`~/.dougbot`), as `dougbot-server` keeps it, and everything the app does to it that
  * needs no running process: its settings (`.env`), its secrets, the copies of the server the app carries (one per
  * app version, the previous one kept so an update that doesn't start goes back), backups, and the erase's order.
  */
@@ -37,7 +37,7 @@ export const NIGHTLY_HOUR = "030000";
 /** The folder's data, as a backup holds it: database, files, settings. */
 export const DATA_PARTS = ["db", "files", ".env"] as const;
 
-/** A data folder, laid out as `agentes-server` keeps it, plus the files only the app writes there. */
+/** A data folder, laid out as `dougbot-server` keeps it, plus the files only the app writes there. */
 export class Folder {
   constructor(readonly path: string) {}
   env = () => join(this.path, ".env");
@@ -74,7 +74,7 @@ const isDir = (path: string): boolean => {
   }
 };
 
-/** What `~/.agentes` holds: nothing, the app's own server (its owner key is there), or one installed from the terminal. */
+/** What `~/.dougbot` holds: nothing, the app's own server (its owner key is there), or one installed from the terminal. */
 export function installed(folder: Folder): Installed {
   if (isFile(folder.ownerKey())) return "app";
   if (isFile(folder.env()) || isFile(folder.ready())) return "terminal";
@@ -156,7 +156,7 @@ export function writeEnv(folder: Folder, entries: ReadonlyArray<readonly [string
 
 const ENV_HEADER =
   "# DougBot on this computer, run by the DougBot app. Help:\n" +
-  "# https://dougbot.app/docs/run-on-your-computer. AGENTES_SECRET encrypts the keys stored in the database: it\n" +
+  "# https://dougbot.app/docs/run-on-your-computer. DOUGBOT_SECRET encrypts the keys stored in the database: it\n" +
   "# travels with the folder in a backup, and changing it makes them unreadable.\n";
 
 /** The port the server takes and the address it answers at. */
@@ -245,7 +245,9 @@ export async function prepare(folder: Folder, usage: boolean, pickPort: () => Pr
     ["OWNER_KEY_SHA256", sha256Hex(key.trim())],
     ["HOST_COMPUTER_TOKEN", token.trim()],
   ];
-  if (envGet(env, "AGENTES_SECRET") === null) entries.push(["AGENTES_SECRET", randomBytes(48).toString("base64")]);
+  if (envGet(env, "DOUGBOT_SECRET") === null && envGet(env, "AGENTES_SECRET") === null) {
+    entries.push(["DOUGBOT_SECRET", randomBytes(48).toString("base64")]);
+  }
   if (envGet(env, "PUBLIC_TUNNEL") === null) entries.push(["PUBLIC_TUNNEL", "off"]);
   if (envGet(env, "PORT") === null) {
     const port = await pickPort();
@@ -421,7 +423,7 @@ export function updateFromAfter(
 
 // ───────────────────────────── backups ─────────────────────────────
 
-/** The backups `backup` wrote in `dir` (`agentes-*.tar.gz`), newest first. Only those: the "Copy to" folder is the person's own. */
+/** Both generations can be restored. Only prune dated DougBot backups, including in a shared "Copy to" folder. */
 export function backupFiles(dir: string): Array<{ at: number; path: string }> {
   let names: string[];
   try {
@@ -430,9 +432,14 @@ export function backupFiles(dir: string): Array<{ at: number; path: string }> {
     return [];
   }
   return names
-    .filter((name) => name.startsWith("agentes-") && name.endsWith(".tar.gz") && isFile(join(dir, name)))
+    .filter((name) => /^(?:agentes|dougbot)-\d{4}-\d{2}-\d{2}-\d{6}\.tar\.gz$/.test(name) && isFile(join(dir, name)))
     .map((name) => ({ at: modified(join(dir, name)), path: join(dir, name) }))
     .sort((a, b) => b.at - a.at);
+}
+
+export function pruneBackups(dir: string): void {
+  const own = backupFiles(dir).filter((file) => basename(file.path).startsWith("dougbot-"));
+  for (const old of own.slice(KEEP_BACKUPS)) rmSync(old.path, { force: true });
 }
 
 const pad = (n: number, width = 2): string => String(n).padStart(width, "0");

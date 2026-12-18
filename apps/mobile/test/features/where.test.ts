@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLOUD_SERVER } from "@dougbot/client/lib/server";
-import { firstSignInStep, leavingServer, movedServer } from "../../src/features/auth/where";
+import { firstSignInStep, leavingServer, movedServer, offersDougDemo } from "../../src/features/auth/where";
 import { mobileEn } from "../../src/i18n/keys.en";
 import { mobilePtBR } from "../../src/i18n/keys.pt-BR";
 import { offersDougWorkspace } from "../../src/lib/new-workspace";
@@ -18,7 +18,7 @@ describe("Where is your DougBot? on the phone", () => {
     expect(flow).toContain("setChoosingServer(true)");
     expect(flow).toContain("if (choosingServer) return setChoosingServer(false)");
     expect(flow).toContain('t("mobile.auth.qr.email")');
-    expect(choice).toContain('label={t("mobile.auth.where.own")} onPress={onAddress}');
+    expect(choice).toMatch(/label=\{t\("mobile.auth.where.own"\)\}\s+onPress=\{onAddress\}/);
     expect(choice).toContain('signedIn ? "mobile.auth.where.cloud" : "mobile.auth.where.cloudSignIn"');
     expect(choice).toContain('label={t("mobile.auth.qr.scan")}');
     expect(choice).toContain("onPress={onScan}");
@@ -31,13 +31,12 @@ describe("Where is your DougBot? on the phone", () => {
     expect(mobileEn.auth.where.cloudFor).toContain("invited");
   });
 
-  test("where the code is waits behind one line, the download page under everything", () => {
+  test("where the code is waits behind one line, setup under everything", () => {
     expect(choice).toContain('{t("mobile.auth.where.findQr")}');
     expect(choice).toContain("accessibilityState={{ expanded: found }}");
     expect(choice).toContain(
       't("mobile.auth.qr.where", { settings: t("shell.settings"), pair: t("shell.openOnPhone") })',
     );
-    // Someone with neither (a curious download from a store) goes to the download page, to run their own.
     expect(choice).toContain(
       '<AuthLink lead={t("mobile.auth.where.neither")} label={t("auth.flow.getServer")} onPress={onGet} />',
     );
@@ -73,7 +72,7 @@ describe("Where is your DougBot? on the phone", () => {
     expect(flow).toContain('t(config.data.signupOpen ? "auth.flow.closedNoSignUp" : "auth.flow.closedInvite", {');
     expect(flow).toContain('label={t(config.data?.cloud ? "auth.flow.ownServer" : "auth.flow.otherServer")}');
     expect(flow).toContain('<Button variant="secondary" wide label={t("auth.flow.getServer")} onPress={getOwn} />');
-    expect(flow).toContain("const getOwn = () => openLink(DOWNLOAD_URL);");
+    expect(flow).toContain('const getOwn = () => setPreview("setup");');
   });
 
   test("no sheet recommends the Cloud", () => {
@@ -87,6 +86,46 @@ describe("Where is your DougBot? on the phone", () => {
     expect(offersDougWorkspace(["https://team.example.com", CLOUD_SERVER])).toBe(true);
     expect(offersDougWorkspace([`${CLOUD_SERVER}#u-2`])).toBe(true);
     expect(source("src/features/me/WorkspacesPages.tsx")).toContain("{offersDougWorkspace(signedInServers()) ? (");
+  });
+});
+
+describe("meeting Doug before sign-in", () => {
+  const demo = source("src/features/auth/DougDemo.tsx");
+  const flow = source("src/features/auth/AuthFlow.tsx");
+
+  test("a fresh phone can try Doug from either first screen, even without any social providers", () => {
+    for (const step of ["google", "where"] as const) {
+      expect(offersDougDemo(step, null, false, null)).toBe(true);
+      expect(offersDougDemo(step, "team.example.com", false, null)).toBe(false);
+      expect(offersDougDemo(step, null, true, null)).toBe(false);
+      expect(offersDougDemo(step, null, false, CLOUD_SERVER)).toBe(false);
+    }
+    expect(offersDougDemo("email", null, false, null)).toBe(false);
+    expect(flow).toContain("onPress={tryDoug}");
+    expect(flow).toContain("onDemo={tryDoug}");
+    expect(source("src/features/auth/WhereChoice.tsx")).toContain("onPress={onDemo}");
+  });
+
+  test("the example is labelled on both results and never calls a server or reads an account", () => {
+    expect(demo).toContain('progress={t("mobile.auth.demo.example")}');
+    expect(demo).toContain('setResult("tasks")');
+    expect(demo).toContain('setResult("draft")');
+    expect(demo).toContain('accessibilityRole="checkbox"');
+    expect(demo).not.toMatch(/@dougbot\/client|@\/lib\/|@\/providers\/|fetch\(|useQuery|TextInput/);
+    for (const { auth } of [mobileEn, mobilePtBR]) {
+      expect(auth.demo.example).toMatch(/fictional|fictícios/);
+      expect(auth.demo.note).toContain("Lia");
+      expect(auth.demo.message).toContain("Lia");
+      expect(auth.demo.install).toContain("Caio");
+    }
+  });
+
+  test("setup hands off the desktop address instead of reopening the phone download", () => {
+    expect(demo).toContain("copyText(DOWNLOAD_URL)");
+    expect(demo).toContain("onPress={onScan}");
+    expect(demo).toContain("useAndroidBackDismiss(back)");
+    expect(flow).toContain("onExit={() => setPreview(null)}");
+    expect(flow).not.toContain("openLink(DOWNLOAD_URL)");
   });
 });
 

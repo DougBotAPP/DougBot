@@ -627,9 +627,17 @@ describe("secrets are refused to every read tool", () => {
     expect(secretRead("Bash", { command: `cat ${tokens}` }, scope)).toBe(true);
     expect(SECRET_BASH_DENY_RULES.some((r) => ruleMatches(r, "Bash", { command: `cat ${tokens}` }))).toBe(true);
     // The native install's folder in the person's home (its database and `.env`), however it is spelled.
-    for (const file of ["~/.agentes/data/base/1", "/Users/w/.agentes/data/base/1"]) {
+    for (const file of [
+      "~/.agentes/data/base/1",
+      "/Users/w/.agentes/data/base/1",
+      "~/.dougbot/db/base/1",
+      "/Users/w/.dougbot/db/base/1",
+      "/var/lib/dougbot-runner/orgs/one/config.json",
+      "/var/lib/agentes-runner/orgs/one/config.json",
+    ]) {
       expect([file, secretRead("Read", { file_path: file }, scope)]).toEqual([file, true]);
     }
+    expect(SECRET_READ_DENY_RULES).toContain("Read(~/.dougbot/**)");
     expect(SECRET_READ_DENY_RULES).toContain("Read(~/.agentes/**)");
     expect(SECRET_BASH_DENY_RULES.some((r) => ruleMatches(r, "Bash", { command: "ls ~/.agentes/data" }))).toBe(true);
     // An agent's own `.agentes` (its mission files) is not that one.

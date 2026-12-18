@@ -42,7 +42,6 @@ import {
   RUNNER_BUN_SHA256,
   RUNNER_BUN_VERSION,
   RUNNER_BUN_WINDOWS_SHA256,
-  SYSTEM_BROWSER_DIR,
   shQuote,
   withoutTrailingSlashes,
 } from "../../runner/install-script";
@@ -111,8 +110,7 @@ mkdir -p "$dir/bun-linux-aarch64" && cp "$FAKE_BUN" "$dir/bun-linux-aarch64/bun"
     if (real) symlinkSync(real, path.join(sys, tool));
   }
   const log = path.join(root, "log");
-  // DougBot's names on Linux, the earlier ones on a Mac (names.ts).
-  const names = system === "Linux" ? "dougbot" : "agentes";
+  const names = "dougbot";
   return {
     home,
     fake,
@@ -258,7 +256,7 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32")(
-  "the runner's names: DougBot's on a new Linux computer, the earlier ones where a runner already is and on a Mac",
+  "the runner's names on Linux and Mac: only a previous DougBot bundle keeps the earlier names",
   () => {
     const fresh = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) });
     const r = fresh.install(installScript("https://x.test"), ["--no-service"]);
@@ -271,6 +269,7 @@ test.skipIf(process.platform === "win32")(
 
     const earlier = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) });
     mkdirSync(path.join(earlier.home, ".agentes-runner"));
+    writeFileSync(path.join(earlier.home, ".agentes-runner/agentes-runner.mjs"), "DougBot runner");
     const again = earlier.install(installScript("https://x.test"), ["--no-service"]);
     expect(again.status).toBe(0);
     expect(again.log).toContain("curl https://x.test/runner/agentes-runner.mjs");
@@ -280,9 +279,21 @@ test.skipIf(process.platform === "win32")(
     ]);
     expect(existsSync(path.join(earlier.home, ".dougbot-runner"))).toBe(false);
 
-    const mac = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) }, "Darwin");
-    expect(mac.install(installScript("https://x.test"), ["--no-service"]).status).toBe(0);
-    expect(existsSync(path.join(mac.home, ".agentes-runner/agentes-runner.mjs"))).toBe(true);
+    for (const os of ["Linux", "Darwin"]) {
+      const pc = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) }, os);
+      const old = path.join(pc.home, ".agentes-runner");
+      mkdirSync(old);
+      writeFileSync(path.join(old, "agentes-runner.mjs"), "agentes.chat runner");
+      writeFileSync(path.join(old, "config.json"), '{"token":"other"}');
+      const install = () =>
+        pc.install(`AGENTES_RUNNER_HOME="$HOME/.agentes-runner"\n${installScript("https://x.test")}`, ["--no-service"]);
+      expect(install().status).toBe(0);
+      expect(readFileSync(path.join(old, "agentes-runner.mjs"), "utf8")).toBe("agentes.chat runner");
+      expect(existsSync(path.join(old, "bin"))).toBe(false);
+      expect(existsSync(path.join(pc.home, ".dougbot-runner/dougbot-runner.mjs"))).toBe(true);
+      writeFileSync(path.join(old, "agentes-runner.mjs"), "DougBot runner");
+      expect(install().log).not.toContain("/runner/agentes-runner.mjs");
+    }
   },
   30_000,
 );
@@ -497,7 +508,7 @@ test.skipIf(process.platform === "win32")(
     const args = ["--server", "http://127.0.0.1:3000", "--host-token-file", token, "--no-exec"];
     const run = mac.install(installScript("https://agentes.test"), args);
     expect(run.status).toBe(0);
-    expect(run.log).toContain("curl http://127.0.0.1:3000/runner/agentes-runner.mjs");
+    expect(run.log).toContain("curl http://127.0.0.1:3000/runner/dougbot-runner.mjs");
     expect(run.log).toContain(`service install --host --server http://127.0.0.1:3000 --token-file ${token} --no-exec`);
     expect(run.log).not.toContain(" pair ");
     expect(statSync(token).mode & 0o777).toBe(0o600);
@@ -508,8 +519,8 @@ test.skipIf(process.platform === "win32")(
 
     // Connected as one of the person's computers: its launchd agent stays theirs.
     const paired = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) }, "Darwin");
-    mkdirSync(path.join(paired.home, ".agentes-runner"), { recursive: true });
-    writeFileSync(path.join(paired.home, ".agentes-runner/config.json"), '{ "token": "agm_x" }\n');
+    mkdirSync(path.join(paired.home, ".dougbot-runner"), { recursive: true });
+    writeFileSync(path.join(paired.home, ".dougbot-runner/config.json"), '{ "token": "agm_x" }\n');
     const refused = paired.install(installScript("https://agentes.test"), ["--host-token-file", token]);
     expect(refused.status).toBe(1);
     expect(refused.out).toContain("already connected to DougBot as a computer");
@@ -557,14 +568,17 @@ function rootLinux() {
     .replace(RUNNER_BUN_SHA256["linux-aarch64"], createHash("sha256").update(FAKE_ZIP).digest("hex"))
     // The fake computer is an arm64 one: its agent-browser is what fakeComputer's curl serves for any other download.
     .replace(AGENT_BROWSER_SHA256["linux-arm64"], createHash("sha256").update("#!/usr/bin/env node\n").digest("hex"))
-    .replaceAll(shQuote(SYSTEM_BROWSER_DIR), shQuote(at("opt/browser")))
-    .replaceAll("'/opt/agentes-runner'", shQuote(at("opt")))
-    .replaceAll("'/var/lib/agentes-runner'", shQuote(at("var")))
+    .replaceAll("'/opt/dougbot-runner'", shQuote(at("opt")))
+    .replaceAll("'/var/lib/dougbot-runner'", shQuote(at("var")))
+    .replaceAll("'/usr/local/bin/dougbot-runner'", shQuote(at("bin/dougbot-runner")))
+    .replaceAll("'/opt/agentes-runner'", shQuote(at("old")))
+    .replaceAll("'/var/lib/agentes-runner'", shQuote(at("old-var")))
     .replaceAll("'/usr/local/bin/agentes-runner'", shQuote(at("bin/agentes-runner")))
+    .replaceAll(GOOGLE_APT.updatesBefore, at("systemd/agentes-chrome-update"))
     .replace(/^CHROME_EXE=.*$/m, `CHROME_EXE=${shQuote(at("google/chrome/chrome"))}`)
     .replace(/^CHROME_KEYRING=.*$/m, `CHROME_KEYRING=${shQuote(at("keyrings/google-chrome.gpg"))}`)
     .replace(/^CHROME_SOURCES=.*$/m, `CHROME_SOURCES=${shQuote(at("apt/sources.list.d/google-chrome.sources"))}`)
-    .replace(/^CHROME_UPDATES=.*$/m, `CHROME_UPDATES=${shQuote(at("systemd/agentes-chrome-update"))}`)
+    .replace(/^CHROME_UPDATES=.*$/m, `CHROME_UPDATES=${shQuote(at("systemd/dougbot-chrome-update"))}`)
     .replace(/^CHROME_DESKTOP=.*$/m, `CHROME_DESKTOP=${shQuote(at("applications/google-chrome.desktop"))}`)
     .replace(/^CHROMIUM_EXE=.*$/m, `CHROMIUM_EXE=${shQuote(at("chromium/chromium"))}`)
     .replace(/^CHROMIUM_SNAP=.*$/m, `CHROMIUM_SNAP=${shQuote(at("snap/chromium"))}`)
@@ -604,10 +618,8 @@ test.skipIf(process.platform === "win32")(
       // Its agent-browser (arm64 here), for every agent's user to run.
       "opt/browser": "755",
       [`opt/browser/agent-browser-${AGENT_BROWSER_VERSION}`]: "755",
-      "opt/agentes-runner.mjs": "644",
-      "bin/agentes-runner": "755",
-      // The same command under DougBot's name: a link, its own mode never used.
-      "bin/dougbot-runner": "777",
+      "opt/dougbot-runner.mjs": "644",
+      "bin/dougbot-runner": "755",
       var: "700",
     });
     expect(modes("022")).toEqual(strict);
@@ -690,6 +702,31 @@ exit 0
 
 const read = (file: string) => readFileSync(file, "utf8");
 
+test.skipIf(process.platform === "win32")("system installs leave another project's runner and timer alone", () => {
+  for (const ours of [false, true]) {
+    const pc = rootX64();
+    mkdirSync(pc.at("old/bin"), { recursive: true });
+    writeFileSync(pc.at("old/bin/bun"), fakeBun(RUNNER_BUN_VERSION, true), { mode: 0o755 });
+    mkdirSync(pc.at("systemd"), { recursive: true });
+    writeFileSync(pc.at("old/agentes-runner.mjs"), ours ? "DougBot runner" : "agentes.chat runner");
+    writeFileSync(pc.at("systemd/agentes-chrome-update.timer"), "earlier timer");
+    const result = pc.run();
+    expect(result.status, result.out).toBe(0);
+    expect(existsSync(pc.at("opt/dougbot-runner.mjs"))).toBe(!ours);
+    expect(existsSync(pc.at("old-var"))).toBe(ours);
+    expect(existsSync(pc.at("bin/agentes-runner"))).toBe(ours);
+    expect(existsSync(pc.at("bin/dougbot-runner"))).toBe(true);
+    if (ours) {
+      expect(result.log).toContain("systemctl enable --now agentes-chrome-update.timer");
+      expect(readlinkSync(pc.at("bin/dougbot-runner"))).toBe("agentes-runner");
+    } else {
+      expect(result.log).toContain("systemctl enable --now dougbot-chrome-update.timer");
+      expect(read(pc.at("systemd/agentes-chrome-update.timer"))).toBe("earlier timer");
+      expect(read(pc.at("old/agentes-runner.mjs"))).toBe("agentes.chat runner");
+    }
+  }
+});
+
 test.skipIf(process.platform === "win32")(
   "install.sh --system: Google Chrome stable from Google's apt repository, its key checked, updated like the rest",
   () => {
@@ -722,11 +759,11 @@ test.skipIf(process.platform === "win32")(
     // Its sandbox helper never set-user-id root, for this install and every upgrade, before the package lands.
     expect(r.log).toContain(`dpkg-statoverride --add root root 0755 ${pc.at("google/chrome/chrome-sandbox")}\napt-get`);
     // Upgraded every 6 hours by a timer of its own, whether or not the computer updates itself; never pinned.
-    expect(read(pc.at("systemd/agentes-chrome-update.timer"))).toContain("OnCalendar=00/6:00\nRandomizedDelaySec=1h\n");
-    expect(read(pc.at("systemd/agentes-chrome-update.service"))).toContain(
+    expect(read(pc.at("systemd/dougbot-chrome-update.timer"))).toContain("OnCalendar=00/6:00\nRandomizedDelaySec=1h\n");
+    expect(read(pc.at("systemd/dougbot-chrome-update.service"))).toContain(
       "install -y --only-upgrade --no-install-recommends google-chrome-stable'\n",
     );
-    expect(r.log).toContain("systemctl enable --now agentes-chrome-update.timer\n");
+    expect(r.log).toContain("systemctl enable --now dougbot-chrome-update.timer\n");
     // The computer's default browser stays its own.
     expect(r.log).toContain("update-alternatives --set x-www-browser /usr/bin/firefox\n");
     // The agents' menus offer no second Chrome on the default profile.
@@ -735,15 +772,15 @@ test.skipIf(process.platform === "win32")(
     // No Chrome for Testing anywhere.
     expect(r.log).not.toContain("chrome-for-testing");
     expect(readdirSync(pc.browser())).toEqual([`agent-browser-${AGENT_BROWSER_VERSION}`]);
-    expect(existsSync(pc.at("opt/agentes-runner.mjs"))).toBe(true);
+    expect(existsSync(pc.at("opt/dougbot-runner.mjs"))).toBe(true);
 
     // Again, with Chrome there: nothing of it is installed or set again, whoever installed it.
-    rmSync(pc.at("systemd/agentes-chrome-update.timer"));
+    rmSync(pc.at("systemd/dougbot-chrome-update.timer"));
     const again = pc.run();
     expect(again.status).toBe(0);
     expect(again.log.split("google-chrome-stable").length).toBe(2);
     expect(again.out).toContain("Google Chrome 156.0.8078.79, updated by this computer's own updates");
-    expect(existsSync(pc.at("systemd/agentes-chrome-update.timer"))).toBe(false);
+    expect(existsSync(pc.at("systemd/dougbot-chrome-update.timer"))).toBe(false);
   },
   30_000,
 );
@@ -760,14 +797,14 @@ test.skipIf(process.platform === "win32")(
     expect(existsSync(forged.at("keyrings/google-chrome.gpg"))).toBe(false);
     expect(existsSync(forged.at("apt/sources.list.d/google-chrome.sources"))).toBe(false);
     expect(r.log).not.toContain("google-chrome-stable");
-    expect(existsSync(forged.at("opt/agentes-runner.mjs"))).toBe(false);
+    expect(existsSync(forged.at("opt/dougbot-runner.mjs"))).toBe(false);
 
     const failing = rootX64({ aptFails: "google-chrome-stable" });
     const r2 = failing.run();
     expect(r2.status).toBe(0);
     expect(r2.out).toContain("Installing Google Chrome failed: run this installer again.");
     expect(existsSync(failing.chrome)).toBe(false);
-    expect(existsSync(failing.at("opt/agentes-runner.mjs"))).toBe(true);
+    expect(existsSync(failing.at("opt/dougbot-runner.mjs"))).toBe(true);
     expect(r2.log).toContain("service install --system --no-start");
 
     // No apt: the person installs Chrome, told so.
@@ -828,7 +865,7 @@ test.skipIf(process.platform === "win32")(
       "■  the agent-browser download didn't match its checksum, so it was not installed",
     );
     expect(readdirSync(ab.browser())).toEqual([]);
-    expect(existsSync(ab.at("opt/agentes-runner.mjs"))).toBe(false);
+    expect(existsSync(ab.at("opt/dougbot-runner.mjs"))).toBe(false);
 
     const pc = rootX64();
     const curl = path.join(pc.fake, "curl");
@@ -844,7 +881,7 @@ test.skipIf(process.platform === "win32")(
     expect(r.status).toBe(0);
     expect(r.out).toContain("failed: each agent installs what's missing at its browser's first use");
     expect(readdirSync(pc.browser())).toEqual([]);
-    expect(existsSync(pc.at("opt/agentes-runner.mjs"))).toBe(true);
+    expect(existsSync(pc.at("opt/dougbot-runner.mjs"))).toBe(true);
   },
   30_000,
 );
@@ -903,13 +940,13 @@ test.skipIf(process.platform === "win32")(
     expect(r.log).not.toContain("google-chrome-stable");
     expect(existsSync(pc.at("apt/sources.list.d/google-chrome.sources"))).toBe(false);
     // Upgraded every 6 hours by the same timer, Chromium alone.
-    expect(read(pc.at("systemd/agentes-chrome-update.service"))).toContain(
+    expect(read(pc.at("systemd/dougbot-chrome-update.service"))).toContain(
       "install -y --only-upgrade --no-install-recommends chromium'\n",
     );
-    expect(read(pc.at("systemd/agentes-chrome-update.service"))).toContain(
+    expect(read(pc.at("systemd/dougbot-chrome-update.service"))).toContain(
       "Description=Chromium's updates for the agents' browsers\n",
     );
-    expect(r.log).toContain("systemctl enable --now agentes-chrome-update.timer\n");
+    expect(r.log).toContain("systemctl enable --now dougbot-chrome-update.timer\n");
     expect(r.log).toContain("update-alternatives --set x-www-browser /usr/bin/firefox\n");
     expect(read(pc.at("applications/chromium.desktop"))).toContain("NoDisplay=true\n");
     expect(existsSync(pc.at("applications/google-chrome.desktop"))).toBe(false);
@@ -926,7 +963,7 @@ test.skipIf(process.platform === "win32")(
     const r2 = failing.run();
     expect(r2.status).toBe(0);
     expect(r2.out).toContain("Installing Chromium failed: run this installer again.");
-    expect(existsSync(failing.at("opt/agentes-runner.mjs"))).toBe(true);
+    expect(existsSync(failing.at("opt/dougbot-runner.mjs"))).toBe(true);
 
     // No apt: the person installs Chromium, told how.
     const noApt = rootArm();
@@ -999,7 +1036,7 @@ printf '#!/bin/sh\\necho "Chromium 157.0.8103.38 snap"\\n' > '${pc.at("snap/chro
     expect(r.log).toContain("install -y --no-install-recommends chromium\n");
     expect(r.log).toContain("snap install chromium\n");
     expect(r.out).toContain("Chromium 157.0.8103.38 (snap), updated by snap");
-    expect(existsSync(pc.at("systemd/agentes-chrome-update.timer"))).toBe(false);
+    expect(existsSync(pc.at("systemd/dougbot-chrome-update.timer"))).toBe(false);
     // The screens' packages alone: --system's isolation isn't installed.
     expect(r.log).toContain("install -y --no-install-recommends tigervnc-standalone-server");
     expect(r.log).not.toContain("nftables");
@@ -1022,7 +1059,7 @@ printf '#!/bin/sh\\necho "Chromium 157.0.8103.38 snap"\\n' > '${pc.at("snap/chro
     expect(readdirSync(pc.at("lib"))).toEqual(["codex"]);
     expect(r.out).toContain(`Codex 0.167.0, in ${pc.at("bin/codex")}`);
     // Nothing of the runner: it stops there.
-    expect(r.log).not.toContain("agentes-runner.mjs");
+    expect(r.log).not.toContain("runner.mjs");
 
     // Again: all there, nothing installed.
     const again = pc.install(script, ["--requirements", "browser,claude,codex"]);
@@ -1138,7 +1175,7 @@ test.skipIf(process.platform === "win32")(
     expect(ok.log).toContain("install -y --no-install-recommends bubblewrap passt nftables\n");
     expect(ok.out).toContain("The packages for the agents' box");
     // Nothing else: the runner, the browser and the screens are no part of it.
-    expect(ok.log).not.toContain("agentes-runner.mjs");
+    expect(ok.log).not.toContain("runner.mjs");
     expect(ok.log).not.toContain("chromium");
     // Ubuntu 22.04's apt has no passt: a warning, not a failure, and the runner keeps the CLIs' own sandboxes.
     writeFileSync(
@@ -1440,14 +1477,19 @@ test("the PowerShell installer: the link and server baked in, Bun pinned by SHA-
   }
   expect(ps).toContain("https://github.com/oven-sh/bun/releases/download/bun-v$BunVersion/bun-$Target.zip");
   expect(ps).toContain("Get-FileHash -Algorithm SHA256");
-  expect(ps).toContain('"$Server/runner/agentes-runner.mjs"');
+  expect(ps).toContain('"$Server/runner/$Task.mjs"');
   expect(ps).toContain("& $Bun $Bundle pair --server $Server --link $Link");
   expect(ps).toContain("Register-ScheduledTask -TaskName $Task");
+  expect(ps).toContain("$Task = 'dougbot-runner'");
+  expect(ps).toContain("Join-Path $env:USERPROFILE '.dougbot-runner'");
+  expect(ps).toContain("-cmatch 'DougBot runner'");
   expect(ps).toContain("$Task = 'agentes-runner'");
+  expect(ps).toContain('Join-Path $Bin "$Task.cmd"');
+  expect(ps).toContain('Join-Path $Bin "$Task-start.ps1"');
   expect(ps).toContain("[Environment]::GetFolderPath('Startup')");
   // Everything runs from the last line, and nothing exits the window `iex` runs in.
   expect(ps.trimEnd().split("\n").at(-1)).toBe(
-    'try { Install-AgentesRunner } catch { Write-Host "$([char]0x25A0)  $($_.Exception.Message)" -ForegroundColor Red }',
+    'try { Install-DougBotRunner } catch { Write-Host "$([char]0x25A0)  $($_.Exception.Message)" -ForegroundColor Red }',
   );
   expect(ps).not.toMatch(/^\s*exit\b/m);
   expect(ps.split("{").length).toBe(ps.split("}").length);

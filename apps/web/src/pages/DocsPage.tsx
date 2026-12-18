@@ -8,6 +8,7 @@ import { BRAND, DOC_GROUPS, type DocSlug, docInline, docLang, docPage, docSlug, 
 import { useDocumentLang } from "@/hooks/useDocumentLang";
 import { type LocaleCode, locales, usePageT } from "@/i18n";
 import { useDocumentTitle } from "@/lib/desktop";
+import { vpsCommand } from "./landing/vps";
 import "./legal.css";
 import "./docs.css";
 
@@ -58,6 +59,17 @@ export function DocsPage({ slug }: { slug?: DocSlug }) {
                 <h1 className="page-title">{page.title}</h1>
                 <p className="page-sub">{page.summary}</p>
               </header>
+              {slug === "install-on-a-server" && (
+                <section className="md legal__doc">
+                  <h2>{t("companies.landing.start.serverTitle")}</h2>
+                  <p>{t("companies.landing.start.vps")}</p>
+                  <CodeBlock lang="sh" text={vpsCommand(lang)} />
+                  <p>{t("companies.landing.self.lead")}</p>
+                  <a className="ac-link" href="#install">
+                    {t("companies.landing.start.serverNote")}
+                  </a>
+                </section>
+              )}
               {page.sections.length > 2 && (
                 <nav className="legal__toc" aria-label={t("legal.contents")}>
                   <ol>

@@ -40,7 +40,6 @@ describe("whose a home is", () => {
   const owners: Owners = {
     dougbot: ["https://doug.acme.com", "http://127.0.0.1:4310"],
     agentes: ["https://agentes.acme.com", "https://shared.acme.com"],
-    agentesHere: true,
   };
 
   test("a server DougBot opens, DougBot Cloud and the server here are DougBot's", () => {
@@ -49,8 +48,8 @@ describe("whose a home is", () => {
     expect(dougbotServer("https://dougbot.app", owners)).toBe(true);
     expect(dougbotServer("https://eu.dougbot.app", owners)).toBe(true);
     expect(dougbotServer("http://127.0.0.1:4310", owners)).toBe(true);
-    // Both apps open it: DougBot's, as it is in DougBot's list.
-    expect(dougbotServer("https://shared.acme.com", { ...owners, dougbot: ["https://shared.acme.com"] })).toBe(true);
+    // Both apps open it, so ownership is ambiguous.
+    expect(dougbotServer("https://shared.acme.com", { ...owners, dougbot: ["https://shared.acme.com"] })).toBe(false);
   });
 
   test("agentes.chat's cloud, its servers and an unknown one stay where the agentes.chat app is", () => {
@@ -61,11 +60,15 @@ describe("whose a home is", () => {
     expect(dougbotServer("https://notdougbot.app", owners)).toBe(false);
   });
 
-  test("without the agentes.chat app, every home but agentes.chat's own was DougBot's", () => {
-    const alone = { ...owners, agentesHere: false };
-    expect(dougbotServer("https://unknown.example", alone)).toBe(true);
-    expect(dougbotServer(undefined, alone)).toBe(true);
-    expect(dougbotServer("https://app.agentes.chat", alone)).toBe(false);
+  test("missing config for the other app does not give DougBot an unknown or previously planned home", () => {
+    const shared = sharedOrgsRoot();
+    homeIn(shared, "a1b2c3d4", { server: "https://unknown.example" });
+    homeIn(shared, "b1b2c3d4", { server: "https://app.agentes.chat" });
+    expect(moveDougBotHomes(null)).toEqual({ moved: 0, waiting: 0 });
+    writeFileSync(join(appDataDir(), PLAN_FILE), JSON.stringify({ pending: ["a1b2c3d4", "b1b2c3d4"] }));
+    expect(moveDougBotHomes(null)).toEqual({ moved: 0, waiting: 0 });
+    expect(existsSync(join(shared, "a1b2c3d4"))).toBe(true);
+    expect(existsSync(join(shared, "b1b2c3d4"))).toBe(true);
   });
 
   test("the servers an app opens, from its servers.json", () => {
@@ -85,7 +88,21 @@ describe("whose a home is", () => {
   });
 });
 
+function legacyServer() {
+  mkdirSync(join(home, ".agentes"));
+  writeFileSync(join(home, ".agentes", ".env"), "# DougBot on this computer, run by the DougBot app. Help:\n");
+}
+
 describe("moving the homes", () => {
+  test("a new server on the same port never takes another app's old host homes", () => {
+    const id = "a1b2c3d4";
+    const server = "http://127.0.0.1:4310";
+    serversOf(appConfigDir(), [server]);
+    homeIn(sharedOrgsRoot(), id, { server, managedBy: "host" });
+    expect(moveDougBotHomes(server)).toEqual({ moved: 0, waiting: 0 });
+    expect(existsSync(join(sharedOrgsRoot(), id))).toBe(true);
+  });
+
   test("a free home moves whole; one already in the new folder and one gone are done", () => {
     const shared = sharedOrgsRoot();
     homeIn(shared, "a1b2c3d4", { server: "https://doug.acme.com", token: "agm_x" });
@@ -140,6 +157,7 @@ describe("moving the homes", () => {
   });
 
   test("the server here's own host homes move by its loopback address", () => {
+    legacyServer();
     mkdirSync(agentesConfig(), { recursive: true });
     homeIn(sharedOrgsRoot(), "0e7c1d2a-0000-4000-8000-000000000001", {
       server: "http://127.0.0.1:4310",
@@ -167,6 +185,7 @@ describe("moving the homes", () => {
   });
 
   test("a local host home still moves once ownServer comes up even if the initial plan ran with null", () => {
+    legacyServer();
     mkdirSync(agentesConfig(), { recursive: true });
     homeIn(sharedOrgsRoot(), "0e7c1d2a-0000-4000-8000-000000000011", {
       server: "http://127.0.0.1:4310",

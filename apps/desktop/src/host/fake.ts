@@ -331,7 +331,7 @@ export function createFakeHost(
   let local: LocalServerStatus = {
     ...NO_SERVER,
     bundled: true,
-    dir: "/Users/voce/.agentes",
+    dir: "/Users/voce/.dougbot",
     usage: here.usage !== false,
     ...(scenario === "here"
       ? {
@@ -354,7 +354,7 @@ export function createFakeHost(
             nightly: true,
             copyTo: null,
             files: [
-              { path: "/Users/voce/.agentes/backups/agentes-2026-10-25-030000.tar.gz", at: Date.UTC(2026, 9, 25, 6) },
+              { path: "/Users/voce/.dougbot/backups/dougbot-2026-10-25-030000.tar.gz", at: Date.UTC(2026, 9, 25, 6) },
             ],
             problem: null,
           },
@@ -877,7 +877,7 @@ export function createFakeHost(
     },
     backupLocalServer: async () => {
       await wait(1100);
-      const path = "/Users/voce/.agentes/backups/agentes-2026-10-25-101500.tar.gz";
+      const path = "/Users/voce/.dougbot/backups/dougbot-2026-10-25-101500.tar.gz";
       setLocal({
         backups: { ...local.backups, files: [{ path, at: Date.now() }, ...local.backups.files].slice(0, 2) },
       });

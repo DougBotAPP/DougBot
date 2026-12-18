@@ -19,7 +19,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "how",
         heading: "Cara kerjanya",
         blocks: [
-          "agentes.chat berjalan di dalam aplikasi, dengan database bawaannya sendiri, dan menyimpan semuanya di satu folder di komputer ini, `.agentes` di folder pribadimu. Tidak ada lagi yang perlu dipasang: tanpa Docker, tanpa database yang perlu disiapkan.",
+          "agentes.chat berjalan di dalam aplikasi, dengan database bawaannya sendiri, dan menyimpan semuanya di satu folder di komputer ini, `.dougbot` di folder pribadimu. Tidak ada lagi yang perlu dipasang: tanpa Docker, tanpa database yang perlu disiapkan.",
           "agentes.chat menyala bersama aplikasi dan berhenti saat kamu menutupnya. Aplikasi bertanya dulu sebelum ditutup, karena tidak ada yang bisa memakai agentes.chat sampai aplikasinya dibuka lagi. Untuk menghentikannya sebentar tanpa menutup aplikasi, klik ikon agentes.chat di dekat jam dan pilih **Hentikan** di menu **⋯** pada kartunya.",
         ],
       },
@@ -89,7 +89,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "backups",
         heading: "Cadangan",
         blocks: [
-          "Kalau **Cadangkan setiap malam** menyala (aplikasi 0.8.1 ke atas), di **Preferensi\u00a0›\u00a0Server**, aplikasi menyimpan database, file, dan `.env` di `.agentes/backups`, di folder pribadimu, setiap malam pukul 3:00. Komputer yang sedang tidur saat itu mencadangkan begitu bangun. **Cadangkan sekarang** melakukan hal yang sama saat itu juga. Setiap pencadangan menghentikan server sebentar, dan dua cadangan terbaru yang disimpan.",
+          "Kalau **Cadangkan setiap malam** menyala (aplikasi 0.8.1 ke atas), di **Preferensi\u00a0›\u00a0Server**, aplikasi menyimpan database, file, dan `.env` di `.dougbot/backups`, di folder pribadimu, setiap malam pukul 3:00. Komputer yang sedang tidur saat itu mencadangkan begitu bangun. **Cadangkan sekarang** melakukan hal yang sama saat itu juga. Setiap pencadangan menghentikan server sebentar, dan dua cadangan terbaru yang disimpan.",
           "**Salin ke** juga menaruh setiap cadangan baru di folder pilihanmu, seperti flashdisk atau iCloud Drive, tempat dua cadangan terbaru disimpan. Isinya kunci-kuncimu: jaga kerahasiaannya. **Pulihkan…** mengembalikan agentes.chat ke sebuah cadangan: pesan, file, dan pengaturan. agentes.chat berhenti selama semenit, dan isi sebelumnya tetap disimpan di folder cadangan.",
         ],
       },
@@ -98,15 +98,15 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Mulai dari awal atau copot pemasangan",
         blocks: [
           "Semua yang disimpan agentes.chat di komputer ini ada di folder-folder dalam folder pribadimu, bukan di dalam aplikasi. Jadi memindahkan aplikasi ke Tempat Sampah tidak menghapus apa pun dari situ, dan tidak menghentikan agentes.chat kalau sedang berjalan.",
-          "Untuk mulai dari awal, tekan **Hapus dan mulai dari awal…** di **Preferensi\u00a0›\u00a0Server**. agentes.chat di sini berhenti dan semua isinya dipindahkan ke folder baru di folder pribadimu, bernama `DougBot erased` dengan tanggal hari itu, dan tetap di sana sampai kamu menghapusnya. Yang disimpan para agennya di komputer ini, seperti browser dan login mereka, dihapus dari `.dougbot-runner`. Ruang kerjanya hilang bagi semua orang yang memakainya. Lalu jendela sambutan terbuka, dan kamu menyiapkannya lagi dengan akun pemilik baru. File para agen, di `dougbot` atau `agentes` dalam folder pribadimu, tetap di tempatnya.",
-          "Untuk mengembalikannya nanti, keluar dari aplikasi, singkirkan folder `.agentes` yang lebih baru kalau ada, ubah nama folder `DougBot erased` menjadi `.agentes`, lalu buka aplikasi dan siapkan lagi di komputer ini. Ia berjalan lagi dengan ruang kerja dan pemiliknya seperti semula. Yang disimpan para agennya di komputer ini tidak kembali, jadi mereka perlu login lagi.",
+          "Untuk mulai dari awal, tekan **Hapus dan mulai dari awal…** di **Preferensi\u00a0›\u00a0Server**. agentes.chat di sini berhenti dan semua isinya dipindahkan ke folder baru di folder pribadimu, bernama `DougBot erased` dengan tanggal hari itu, dan tetap di sana sampai kamu menghapusnya. Yang disimpan para agennya di komputer ini, seperti browser dan login mereka, dihapus dari `.dougbot-runner`. Ruang kerjanya hilang bagi semua orang yang memakainya. Lalu jendela sambutan terbuka, dan kamu menyiapkannya lagi dengan akun pemilik baru. File para agen, di `dougbot` dalam folder pribadimu, tetap di tempatnya.",
+          "Untuk mengembalikannya nanti, keluar dari aplikasi, singkirkan folder `.dougbot` yang lebih baru kalau ada, ubah nama folder `DougBot erased` menjadi `.dougbot`, lalu buka aplikasi dan siapkan lagi di komputer ini. Ia berjalan lagi dengan ruang kerja dan pemiliknya seperti semula. Yang disimpan para agennya di komputer ini tidak kembali, jadi mereka perlu login lagi.",
           "Untuk menghapus agentes.chat dari komputer ini sepenuhnya:",
           {
             list: [
               "Matikan **Buka saat login** di **Preferensi\u00a0›\u00a0Umum**.",
               "Keluar dari aplikasi. Menutup jendelanya saja tidak cukup. Di Mac, klik ikonnya di Dock, lalu pilih **Keluar dari agentes.chat** di menu agentes.chat di bagian atas layar, atau tekan ⌘Q. Di Windows dan Linux, klik ikon agentes.chat di dekat jam dan pilih **Keluar dari agentes.chat**. Kalau muncul pertanyaan **Keluar dari agentes.chat?**, tekan **Keluar**.",
               "Hapus aplikasinya. Di Mac, pindahkan ke Tempat Sampah. Di Windows dan Linux, copot pemasangannya seperti aplikasi lain.",
-              "Hapus folder-folder ini di folder pribadimu. Isinya datamu, dan setelah dihapus tidak bisa kembali, jadi simpan dulu cadangan di tempat lain kalau mungkin masih kamu perlukan: `.agentes` (pesan, file, akun, pengaturan, dan cadangan), setiap folder `DougBot erased`, `.dougbot-runner` (yang disimpan para agen di komputer ini, seperti browser dan login mereka), dan `dougbot` atau `agentes` (file para agen). Folder yang namanya diawali titik tersembunyi. Di Mac, buka folder pribadimu di Finder lalu tekan ⇧⌘. (Shift, Command, dan tombol titik) untuk menampilkannya.",
+              "Hapus folder-folder ini di folder pribadimu. Isinya datamu, dan setelah dihapus tidak bisa kembali, jadi simpan dulu cadangan di tempat lain kalau mungkin masih kamu perlukan: `.dougbot` (pesan, file, akun, pengaturan, dan cadangan), setiap folder `DougBot erased`, `.dougbot-runner` (yang disimpan para agen di komputer ini, seperti browser dan login mereka), dan `dougbot` (file para agen). Folder yang namanya diawali titik tersembunyi. Di Mac, buka folder pribadimu di Finder lalu tekan ⇧⌘. (Shift, Command, dan tombol titik) untuk menampilkannya.",
               "Hapus folder milik aplikasi itu sendiri. Isinya hanya pengaturannya, login jendelanya, dan log-nya. Di Mac: semua yang namanya diawali `app.dougbot.desktop` di folder Application Support, Caches, HTTPStorages, Logs, Preferences, dan WebKit di `~/Library`, serta `DougBot.plist` di `~/Library/LaunchAgents`. Di Windows: `%APPDATA%\\app.dougbot.desktop` dan `%LOCALAPPDATA%\\app.dougbot.desktop`. Di Linux: `~/.config/app.dougbot.desktop` dan `~/.local/share/app.dougbot.desktop`. Di Mac, untuk membuka salah satu folder ini, tekan ⇧⌘G di Finder lalu ketik jalurnya, misalnya `~/Library/Caches`.",
             ],
           },
@@ -127,13 +127,13 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
             list: ["Tutup aplikasi, lalu buat dump database dengan salinan server milik aplikasi itu sendiri. Di Mac:"],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out dougbot.sql',
           },
           {
             list: [
-              "[Pasang agentes.chat di server](/help/install-on-a-server) tanpa menjalankannya dulu: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. Di `.env`-nya, isi `DOUGBOT_SECRET` dengan nilai `AGENTES_SECRET` dari `~/.agentes/.env`, menggantikan yang dibuat penyiapan, lalu jalankan databasenya saja: `docker compose up -d postgres`.",
-              "Muat dump-nya: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
-              "Jalankan dengan `docker compose up -d`, salin `~/.agentes/files` ke dalamnya seperti di panduan lengkap, lalu masuk seperti sebelumnya.",
+              "[Pasang agentes.chat di server](/help/install-on-a-server) tanpa menjalankannya dulu: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. Di `.env`-nya, isi `DOUGBOT_SECRET` dengan nilai `DOUGBOT_SECRET` dari `~/.dougbot/.env`, menggantikan yang dibuat penyiapan, lalu jalankan databasenya saja: `docker compose up -d postgres`.",
+              "Muat dump-nya: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < dougbot.sql`.",
+              "Jalankan dengan `docker compose up -d`, salin `~/.dougbot/files` ke dalamnya seperti di panduan lengkap, lalu masuk seperti sebelumnya.",
             ],
           },
         ],
@@ -232,7 +232,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
               "file dan akun-akun yang kamu masuki",
               "folder agen lain, termasuk milik ruang kerja lain, dan login yang disimpan browser mereka",
               "token yang menghubungkan komputer ini",
-              "di komputer yang juga menjalankan agentes.chat, database dan kuncinya di `.agentes`",
+              "di komputer yang juga menjalankan agentes.chat, database dan kuncinya di `.dougbot`",
             ],
           },
           "agentes.chat menolak perintah yang menyebut kunci, token, dan data login, tapi itu aturan, bukan tembok. **Perintah** menyala sejak awal. Matikan di pertanyaan aplikasi sebelum menekan **Izinkan**, atau nanti di **Preferensi\u00a0›\u00a0Alat**, tempat tiap ruang kerja punya sakelarnya sendiri (aplikasi 0.8.1 ke atas) dan aplikasi bertanya dulu sebelum menyalakannya lagi. Claude Code dan Codex menjalankan perintahnya sendiri di folder agen, dengan aturannya sendiri, bahkan saat Perintah mati.",

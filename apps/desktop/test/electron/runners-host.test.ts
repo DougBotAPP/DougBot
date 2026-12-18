@@ -127,25 +127,35 @@ describe("the homes on disk", () => {
     expect(r.isHostHome({ server: "http://127.0.0.1:4310" }, "http://127.0.0.1:4310")).toBe(false);
   });
 
+  test("a legacy label only belongs to DougBot when the plist names its own home", () => {
+    configurePaths({ home: root, platform: "darwin", env: {} });
+    const label = "chat.agentes.runner.desktop.a1b2c3d4";
+    const plist = (folder: string) =>
+      r.buildLaunchAgentPlist(label, "/bin/agentes-runner", join(root, folder, "orgs", "a1b2c3d4"), "/bin");
+    expect(r.previousDougBotAgent(label, plist(".agentes-runner"))).toBe(false);
+    expect(r.previousDougBotAgent(label, plist(".dougbot-runner"))).toBe(true);
+    expect(r.previousDougBotAgent(`${label}b`, plist(".dougbot-runner"))).toBe(false);
+  });
+
   test("the background service's LaunchAgent names the home and escapes what it carries", () => {
     const label = r.launchAgentLabel("a1b2c3d4");
-    expect(label).toBe("chat.agentes.runner.desktop.a1b2c3d4");
-    expect(r.launchAgentLabel("../x y")).toBe("chat.agentes.runner.desktop.xy");
-    expect(r.launchAgentLabel("")).toBe("chat.agentes.runner.desktop.default");
+    expect(label).toBe("app.dougbot.runner.desktop.a1b2c3d4");
+    expect(r.launchAgentLabel("../x y")).toBe("app.dougbot.runner.desktop.xy");
+    expect(r.launchAgentLabel("")).toBe("app.dougbot.runner.desktop.default");
     const plist = r.buildLaunchAgentPlist(
       label,
       "/Applications/DougBot.app/Contents/Resources/bin/agentes-runner",
-      "/Users/ana/.agentes-runner/orgs/a1b2c3d4",
+      "/Users/ana/.dougbot-runner/orgs/a1b2c3d4",
       "/usr/local/bin:/usr/bin:/bin&x",
     );
-    expect(plist).toContain("<string>chat.agentes.runner.desktop.a1b2c3d4</string>");
+    expect(plist).toContain("<string>app.dougbot.runner.desktop.a1b2c3d4</string>");
     expect(plist).toContain("<string>/Applications/DougBot.app/Contents/Resources/bin/agentes-runner</string>");
     expect(plist).toContain("<string>start</string>");
     expect(plist).toContain("<key>AGENTES_RUNNER_HOME</key>");
-    expect(plist).toContain("<string>/Users/ana/.agentes-runner/orgs/a1b2c3d4</string>");
+    expect(plist).toContain("<string>/Users/ana/.dougbot-runner/orgs/a1b2c3d4</string>");
     expect(plist).toContain("<key>AbandonProcessGroup</key>");
     expect(plist).toContain("/usr/bin:/bin&amp;x");
-    expect(plist).toContain("/Users/ana/.agentes-runner/orgs/a1b2c3d4/runner.log");
+    expect(plist).toContain("/Users/ana/.dougbot-runner/orgs/a1b2c3d4/runner.log");
   });
 });
 
@@ -189,9 +199,9 @@ describe("where a server may be", () => {
 
   test("this computer first, then the tailnet, once each", () => {
     configurePaths({ home: root, platform: "linux", env: {}, resources: null });
-    mkdirSync(join(root, ".agentes"), { recursive: true });
+    mkdirSync(join(root, ".dougbot"), { recursive: true });
     writeFileSync(
-      join(root, ".agentes/server.json"),
+      join(root, ".dougbot/server.json"),
       '{"url":"http://127.0.0.1:4311","publicUrl":"https://agentes.tail1234.ts.net"}',
     );
     const found = find(root, { MagicDNSSuffix: "tail1234.ts.net" });
@@ -202,7 +212,7 @@ describe("where a server may be", () => {
       ["http://127.0.0.1:3000", "here"],
       ["https://dougbot.tail1234.ts.net", "tailnet"],
     ]);
-    rmSync(join(root, ".agentes"), { recursive: true });
+    rmSync(join(root, ".dougbot"), { recursive: true });
     expect(find(root, null)).toHaveLength(LOCAL.length);
     expect(here(root)).toEqual(LOCAL);
   });

@@ -9,6 +9,7 @@ import { defineLodiLane, type LodiPromptContext } from "./right-hand-lane";
 import { lodiFor, lodiSwitches, postFromLodi } from "./right-hand-proactive";
 import { orgStanding, workRefusal } from "./standing";
 import type { ReplyChips } from "./team-proposals";
+import { isPersonalWorkspace } from "./workspace-mode";
 
 /**
  * "Dar boas-vindas a quem entra": one message from the right hand to each person who joins a workspace, once, and
@@ -98,18 +99,21 @@ export async function postWelcome(deps: JobDeps, orgId: string, payload: Record<
     ...(areaOf(person.workArea) ? {} : { meta: { replyChips: chips } }),
     push: true,
     // Anything already in their conversation with it: they wrote first, or it was restored on a rejoin.
-    posted: async (tx, lodiId) =>
-      (
-        await tx
-          .select({ id: messages.id })
-          .from(messages)
-          .innerJoin(channels, and(eq(channels.orgId, messages.orgId), eq(channels.id, messages.channelId)))
-          .where(and(eq(messages.orgId, orgId), eq(channels.dmKey, personAgentDmKey(userId, lodiId))))
-          .limit(1)
-      ).length > 0,
+    posted: (tx, lodiId) => conversationStarted(tx, orgId, userId, lodiId),
     lodi,
   });
 }
+
+/** A delayed greeting never interrupts a conversation that already started. */
+const conversationStarted = async (tx: Executor, orgId: string, userId: string, lodiId: string) =>
+  (
+    await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .innerJoin(channels, and(eq(channels.orgId, messages.orgId), eq(channels.id, messages.channelId)))
+      .where(and(eq(messages.orgId, orgId), eq(channels.dmKey, personAgentDmKey(userId, lodiId))))
+      .limit(1)
+  ).length > 0;
 
 /** Queues the ask for a first task to the owner who just finished the workspace's onboarding: once per person. */
 export const queueFirstTask = (db: Executor, orgId: string, userId: string) =>
@@ -152,11 +156,20 @@ export async function postFirstTask(deps: JobDeps, orgId: string, payload: Recor
   if (person?.role !== "owner") return;
   const lodi = await lodiFor(db, orgId, userId);
   if (!lodi) return;
+  const [locale, personal] = await Promise.all([personLocale(db, userId), isPersonalWorkspace(db, orgId)]);
+  const tasks = personal ? ["week", "notes", "compare"] : ["campaign", "customer", "competition"];
+  const replyChips: ReplyChips = {
+    choices: tasks.map((task) => serverText(locale, `onboarding.first.${task}`)),
+    multiple: false,
+    step: 1,
+    of: 1,
+  };
   await postFromLodi(deps, orgId, userId, {
     bodyCode: FIRST_TASK_BODY,
+    meta: { replyChips },
     // They are on their way into this very conversation: it opens when the onboarding ends.
     push: false,
-    posted: (tx, lodiId) => askedFirstTask(tx, orgId, userId, lodiId),
+    posted: (tx, lodiId) => conversationStarted(tx, orgId, userId, lodiId),
     lodi,
   });
 }
@@ -171,10 +184,10 @@ export async function firstTaskBlock(db: Database, ctx: LodiPromptContext): Prom
   if (!(await askedFirstTask(db, ctx.orgId, ctx.personId, ctx.agentId, since))) return "";
   return [
     "# Their first task",
-    "You asked this person, above in this conversation, for a boring task they do every week. It is how they see what you are for, so it comes before anything else you would raise:",
+    "You offered a first task in this conversation. Treat a short choice as their request. Use the workspace context they already gave you. Drafts are for review here, never permission to publish or send.",
     "- When they name one, do it now, in this turn, yourself with your tools (# How you resolve): no agent, no team and no setup first. At most one question before you start, and only for what only they can give (a file, an access, a detail the work can't go without).",
     "- Deliver the real result here (the numbers, the draft, the file with its link), with how you checked it. A part that needs an app or an access you don't have yet: do the rest now and, after the result, ask for the one connection that completes it with request_connection, and finish that part once it is connected.",
-    "- Then offer once to do it again on its own: one offer_answers whose first answer is the schedule that fits what they told you (like 'Sim, toda segunda às 9h', in their language) and the last a no. On a yes, create the routine (create_routine) with the steps that worked, reporting in this conversation, and say in one line when it runs first.",
+    "- Only if they described recurring work, offer once to do it again on its own: one offer_answers whose first answer is the schedule that fits what they told you (like 'Sim, toda segunda às 9h', in their language) and the last a no. On a yes, create the routine (create_routine) with the steps that worked, reporting in this conversation, and say in one line when it runs first.",
     "- If their answer isn't a task (a question, a greeting, something else), answer that, and don't ask for the task again.",
   ].join("\n");
 }

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { redactCommon } from "@dougbot/adapters/redact";
 import { setTool } from "../../runner/access";
@@ -7,6 +7,7 @@ import { ActivityLog } from "../../runner/activity";
 import {
   accessToStore,
   configPath,
+  defaultWorkBase,
   effectiveAccess,
   normalizeStored,
   parseService,
@@ -42,6 +43,15 @@ const base = {
   workspace: "/tmp/ws",
   exec: true,
 };
+
+test("new workspaces ignore an existing agentes folder, recorded workspaces stay in place", () => {
+  const h = home();
+  const workspace = path.join(h, "agentes");
+  mkdirSync(workspace);
+  expect(defaultWorkBase(h)).toBe(path.join(h, "dougbot"));
+  writeConfig({ ...base, workspace }, h);
+  expect(readConfig(h)?.workspace).toBe(workspace);
+});
 
 test("config: new fields are read and checked; a home without a token isn't paired", () => {
   const h = home();

@@ -88,7 +88,7 @@ export interface HostOptions {
   fetch?: FetchLike;
   /** The computer's agent uids, cut into organizations' blocks (default `DEFAULT_AGENT_UID_RANGE`). */
   uidRange?: [number, number];
-  /** Where agents work outside system mode: a folder per organization in it (default `~/agentes`). */
+  /** Where agents work outside system mode: a folder per organization in it (default `~/dougbot`). */
   workspaceBase?: string;
   intervalMs?: number;
   /** The wait before a child that stopped soon after starting starts again (default `backoffDelay`). */

@@ -1,6 +1,6 @@
 /**
  * DougBot's welcome window (docs/adr/doug-0154-start-here.md): where this build carries the server, it starts on this
- * computer with Google or a local account, one's own server and DougBot's own one as quiet lines
+ * computer with a local account, Google as an option, one's own server and DougBot's own one as quiet lines
  * under it; adding a workspace, or a build without the server, asks where (one's own server, or installing one).
  * Existing servers and connect/pair links stay available; choosing one opens the main window there and closes this
  * window.
@@ -15,7 +15,20 @@ import {
 } from "@dougbot/client/lib/server";
 import { isEmail } from "@dougbot/client/lib/text";
 import { isAppLocale } from "@dougbot/i18n/locale";
-import { Avatar, Button, Chip, Field, Icon, Input, OptionList, Select, Switch, useNow } from "@dougbot/ui";
+import {
+  Avatar,
+  Button,
+  Chip,
+  Dialog,
+  DialogFooter,
+  Field,
+  Icon,
+  Input,
+  OptionList,
+  Select,
+  Switch,
+  useNow,
+} from "@dougbot/ui";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
@@ -792,7 +805,7 @@ function Connect({
 
 /**
  * DougBot on this computer, inside the app: the owner's name and email (until the owner exists), reach
- * (off), usage statistics (on; as they were, for one that ran here before), then Start, and the
+ * and usage statistics (both opt-in for a new installation), then Start, and the
  * steps as the app runs them, each problem on its own step. One installed from the terminal already runs here:
  * Use it (its owner page while it waits for one); installed but not running: it starts there. The app runs it
  * already: open it.
@@ -821,10 +834,12 @@ function RunHere({
   const [answering, setAnswering] = useState<string | null | undefined>(undefined);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
+  const emailInput = useRef<HTMLInputElement>(null);
   const [reach, setReach] = useState<ReachChoice>(false);
-  const [usage, setUsage] = useState(true);
+  const [usage, setUsage] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   // Start was pressed with a field missing: each one says what it needs.
-  const [localForm, setLocalForm] = useState(false);
   const [tried, setTried] = useState(false);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [problem, setProblem] = useState<{ problem: ConnectProblem; host: string } | null>(null);
@@ -850,9 +865,10 @@ function RunHere({
         if (!mounted.current) return;
         setStatus(s);
         if (s.systemName) setName((n) => n || (s.systemName ?? ""));
-        // One that ran here before starts again as it was.
-        setReach(reachChoice(s));
-        setUsage(s.usage);
+        // An empty folder reports the server's fallback usage setting, not a choice by this person.
+        const existing = s.installed === "app" && !s.keptDb && !s.otherBuild;
+        setReach(existing && reachChoice(s));
+        setUsage(existing && s.usage);
       })
       .catch(() => {});
     void host
@@ -1006,16 +1022,17 @@ function RunHere({
     );
   }
 
-  // The computer is as it was before Start: the form comes back, with what was typed and chosen (the undone setup
-  // reads as reach off, and usage on when it stopped before writing it).
-  const backToForm = () => {
+  // Keep the draft, but never carry public access from Google into a local fallback.
+  const backToForm = (google: boolean) => {
+    if (google) setReach(false);
     setSetup(null);
     void host
       .localServer()
       .then(setStatus)
       .catch(() => {});
   };
-  const googleOffer = first && status.installed === "none" && !status.erased && !status.keptDb && !localForm;
+  const fresh = status.installed === "none" && !status.erased && !status.keptDb;
+  const googleOffer = first && fresh && !status.owner && !status.reach;
   const start = async (google = false) => {
     const language = readPref<unknown>(LOCALE_PREF, null);
     const choice = google
@@ -1030,10 +1047,7 @@ function RunHere({
       setSetup((s) => s && { ...s, end: "done" });
       if (!warned.current) await host.hideWindow("welcome").catch(() => {});
     } catch (e) {
-      if (e === "cancelled") {
-        if (google) setLocalForm(true);
-        return backToForm();
-      }
+      if (e === "cancelled") return backToForm(google);
       // Another build's database stopped it: its question takes the setup's place.
       const now = await host.localServer().catch(() => null);
       if (now?.otherBuild) {
@@ -1044,10 +1058,7 @@ function RunHere({
   };
   const cancel = () => {
     // After a failure the app has put everything back already.
-    if (setup?.end === "failed") {
-      if (setup.google) setLocalForm(true);
-      return backToForm();
-    }
+    if (setup?.end === "failed") return backToForm(setup.google);
     setSetup((s) => s && { ...s, end: "stopping" });
     void host.cancelLocalSetup().catch(() => {});
   };
@@ -1068,7 +1079,10 @@ function RunHere({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!view.ask || (nameOk && emailOk)) void start();
-    else setTried(true);
+    else {
+      setTried(true);
+      (nameOk ? emailInput : nameInput).current?.focus();
+    }
   };
   // What the form says first: why it asks again, or (a new owner, nothing special) the screen's own sentence.
   const lead = !view.ask
@@ -1083,11 +1097,22 @@ function RunHere({
   const who = view.ask && (
     <div className="dk-fr__who">
       <Field label={t("desktop.here.name")} error={tried && !nameOk ? t("desktop.here.nameNeeded") : undefined}>
-        <Input autoFocus value={name} maxLength={100} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+        <Input
+          ref={nameInput}
+          autoFocus={!nameOk}
+          required
+          value={name}
+          maxLength={100}
+          autoComplete="name"
+          onChange={(e) => setName(e.target.value)}
+        />
       </Field>
       <Field label={t("desktop.here.email")} error={tried && !emailOk ? t("desktop.here.emailNeeded") : undefined}>
         <Input
           type="email"
+          required
+          ref={emailInput}
+          autoFocus={nameOk}
           inputMode="email"
           value={email}
           maxLength={254}
@@ -1125,35 +1150,31 @@ function RunHere({
           <h1>{t("desktop.start.title")}</h1>
           <p className="dk-lead">{lead}</p>
           <form className="dk-fr__here" onSubmit={submit} noValidate>
-            {googleOffer ? (
-              <>
-                <p className="dk-help">{t("desktop.start.publish")}</p>
-                <div className="dk-card">{usageRow}</div>
-                <Button
-                  type="button"
-                  variant="primary"
-                  className="dk-btn-lg dk-choose__go"
-                  onClick={() => void start(true)}
-                >
-                  {t("desktop.start.google")}
-                </Button>
-                <Button type="button" onClick={() => setLocalForm(true)}>
-                  {t("desktop.start.local")}
-                </Button>
-              </>
-            ) : (
-              <>
-                {who}
-                <div className="dk-card">
-                  <ReachRow firstRun on={reach} onChange={setReach} />
-                  {usageRow}
-                </div>
-                <Button type="submit" variant="primary" className="dk-btn-lg dk-choose__go" autoFocus={!view.ask}>
-                  {t("desktop.here.start")}
-                  <Icon name="arrowRight" size={16} />
-                </Button>
-              </>
+            {who}
+            {fresh && (
+              <Button
+                variant="link"
+                className="dk-start__options"
+                aria-expanded={optionsOpen}
+                onClick={() => setOptionsOpen(!optionsOpen)}
+              >
+                {t("desktop.start.options")}
+                <Icon name={optionsOpen ? "chevronUp" : "chevronDown"} size={16} />
+              </Button>
             )}
+            {(!fresh || optionsOpen) && (
+              <div className="dk-card">
+                <ReachRow firstRun on={reach} onChange={setReach} />
+                {usageRow}
+              </div>
+            )}
+            <div className="dk-start__actions">
+              <Button type="submit" variant="primary" className="dk-btn-lg dk-choose__go" autoFocus={!view.ask}>
+                {fresh && !reach && <Icon name="lock" size={16} />}
+                {t(!fresh ? "desktop.here.start" : reach ? "desktop.start.openPublic" : "desktop.start.openHere")}
+              </Button>
+              {googleOffer && <GoogleSetup onPublish={() => void start(true)} />}
+            </div>
           </form>
           <span className="dk-help dk-choose__more">
             {t("desktop.start.haveServerAsk")}{" "}
@@ -1190,6 +1211,50 @@ function RunHere({
           </Button>
         </div>
       </form>
+    </>
+  );
+}
+
+/** The address goes live before the browser opens. Only the explicit publish action may start that setup. */
+function GoogleSetup({ onPublish }: { onPublish: () => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="#4285F4"
+            d="M22.6 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8Z"
+          />
+          <path
+            fill="#34A853"
+            d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1-3.7 1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23Z"
+          />
+          <path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7.1H2.1a11 11 0 0 0 0 9.8l3.7-2.8Z" />
+          <path
+            fill="#EA4335"
+            d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4Z"
+          />
+        </svg>
+        {t("auth.continueWithGoogle")}
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title={t("auth.continueWithGoogle")}
+        description={t("desktop.start.publish")}
+        closeLabel={t("desktop.common.close")}
+      >
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => setOpen(false)}>
+            {t("desktop.common.cancel")}
+          </Button>
+          <Button variant="primary" className="dk-start__publish" onClick={onPublish}>
+            {t("desktop.start.google")}
+          </Button>
+        </DialogFooter>
+      </Dialog>
     </>
   );
 }

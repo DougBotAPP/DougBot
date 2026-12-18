@@ -1,9 +1,6 @@
 /**
- * The runner's names. A Linux computer the installer sets up now gets DougBot's (`install-script.ts`, `NAMES`): its
- * file is `dougbot-runner.mjs`, its home `~/.dougbot-runner`, its command and service `dougbot-runner`. Every other
- * runner keeps the names it was installed under (system mode, a Mac, Windows, the desktop app and every computer
- * already connected), since its service, home and launcher have them and an update replaces only its file. The
- * runner knows which by the name of the file it runs from, which an update keeps.
+ * New installs use DougBot's names. An update replaces the bundle in place, so the file name keeps an older
+ * installation's service, home and launcher together. The desktop app supplies its own home.
  */
 import path from "node:path";
 
@@ -14,6 +11,7 @@ export const dougbotNames = (argv1: string | undefined = process.argv[1]) =>
   path.basename(argv1 ?? "") === DOUGBOT_BUNDLE;
 
 const DOUGBOT = dougbotNames();
+export const RUNNER_PRODUCT = DOUGBOT ? "dougbot" : "agentes";
 
 /** The command, the service's unit and the logs' name. */
 export const RUNNER_COMMAND = DOUGBOT ? "dougbot-runner" : "agentes-runner";
@@ -21,3 +19,7 @@ export const RUNNER_COMMAND = DOUGBOT ? "dougbot-runner" : "agentes-runner";
 export const RUNNER_DIR = DOUGBOT ? ".dougbot-runner" : ".agentes-runner";
 /** The file the server serves it as, and that an update writes over. */
 export const RUNNER_BUNDLE = DOUGBOT ? DOUGBOT_BUNDLE : "agentes-runner.mjs";
+
+/** A new system runner and an earlier one on the same host never share credentials. */
+export const AGENT_WORKER_HOMES = `/var/lib/${RUNNER_COMMAND}-agents`;
+export const GROK_ACCOUNT_HOMES = `/var/lib/${RUNNER_COMMAND}-grok`;

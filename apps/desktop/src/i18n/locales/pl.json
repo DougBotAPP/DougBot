@@ -213,6 +213,9 @@
   },
   "start": {
     "browser": "Dokończ rejestrację Google w przeglądarce",
+    "openHere": "Otwórz DougBot tylko tutaj ({{device}})",
+    "openPublic": "Otwórz DougBot i opublikuj go w mydoug.app",
+    "options": "Dostęp i prywatność",
     "google": "Rejestracja Google i publikacja w mydoug.app",
     "local": "Użyj konta lokalnego",
     "publish": "Przed logowaniem przez Google Twój DougBot będzie dostępny w internecie przez Cloudflare, które obsługuje HTTPS.",
@@ -513,7 +516,7 @@
     "restoreUnreadable": "Tej kopii nie da się otworzyć. Spróbuj drugiej.",
     "erase": "Wymaż i zacznij od nowa…",
     "eraseTitle": "Wymazać DougBot na tym urządzeniu ({{device}})?",
-    "eraseBody": "Jego przestrzenie robocze znikną dla wszystkich, którzy z nich korzystają, na każdym urządzeniu. Jego dane trafią do {{path}} i tam zostaną. To, co jego agenci trzymali na tym urządzeniu ({{device}}), na przykład ich przeglądarki i logowania, zostanie usunięte. Pliki agentów w ~/agentes są twoje i zostają tam, gdzie są. Potem skonfigurujesz go od nowa z nowym właścicielem.",
+    "eraseBody": "Jego przestrzenie robocze znikną dla wszystkich, którzy z nich korzystają, na każdym urządzeniu. Jego dane trafią do {{path}} i tam zostaną. To, co jego agenci trzymali na tym urządzeniu ({{device}}), na przykład ich przeglądarki i logowania, zostanie usunięte. Pliki agentów w ~/dougbot są twoje i zostają tam, gdzie są. Potem skonfigurujesz go od nowa z nowym właścicielem.",
     "eraseConfirm": "Wymaż",
     "erased": "Wymazano. Stare dane są w {{path}}.",
     "eraseMoveFailed": "Nie udało się przenieść danych, więc nic nie zostało wymazane i nadal są w {{path}}. Pozostaje zatrzymany, dopóki nie uruchomisz go ponownie.",

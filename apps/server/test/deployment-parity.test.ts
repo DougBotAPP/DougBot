@@ -474,6 +474,25 @@ describe("the Docker install on a VPS (docker-compose.yml, packages/setup, insta
 
 // ─── SWAS: the managed clients ─────────────────────────────────────────────
 
+function assertClientDatabase(file: string, dotenv: Record<string, string>, user = "dougbot", db = "dougbot") {
+  const postgres = containerEnv(file, "postgres", dotenv);
+  const app = containerEnv(file, "dougbot", dotenv);
+  const gateway = containerEnv(file, "whatsapp", dotenv);
+  const init = containerEnv(file, "whatsapp-db", dotenv);
+  expect(text(file)).not.toMatch(/agentes/i);
+  expect(postgres).toMatchObject({ POSTGRES_USER: user, POSTGRES_DB: db });
+  expect(app.DOUG_COMPOSE_SERVICE).toBe("dougbot");
+  expect(app.DATABASE_URL).toBe(`postgres://${user}:${postgres.POSTGRES_PASSWORD}@postgres:5432/${db}`);
+  expect(init).toMatchObject({ PGUSER: user, PGDATABASE: db, PGPASSWORD: postgres.POSTGRES_PASSWORD });
+  for (const [url, name] of [
+    [gateway.POSTGRES_AUTH_DB, "evogo_auth"],
+    [gateway.POSTGRES_USERS_DB, "evogo_users"],
+  ]) {
+    expect(url).toBe(`postgresql://${user}:${postgres.POSTGRES_PASSWORD}@postgres:5432/${name}?sslmode=disable`);
+  }
+  expect(text(file)).toContain(`psql -X -w -h 127.0.0.1 -U "$\${POSTGRES_USER}" -d "$\${POSTGRES_DB}" -c 'SELECT 1'`);
+}
+
 describe("SWAS, the clients the team runs (deploy/swas)", () => {
   const SWAS = "deploy/swas/compose.cliente.yml";
 
@@ -485,7 +504,7 @@ describe("SWAS, the clients the team runs (deploy/swas)", () => {
       __UID__: "1000000064",
       __REDE__: "10.64.64",
       __PUBLIC_URL__: "https://cliente.example.com",
-      __AGENTES_SECRET__: randomBytes(48).toString("base64"),
+      __DOUGBOT_SECRET__: randomBytes(48).toString("base64"),
       __OWNER_CLAIM_SHA256__: "a".repeat(64),
       __CHAVE_DA_CASA__: "",
       __TETO_DA_CASA__: "",
@@ -499,6 +518,7 @@ describe("SWAS, the clients the team runs (deploy/swas)", () => {
 
   test("the client's .env keeps production and leaves every relay and Firecrawl Local on", () => {
     const example = text("deploy/swas/cliente.env.example");
+    expect(example).not.toMatch(/agentes/i);
     expect(example).toMatch(/^NODE_ENV=production$/m);
     expect(example).not.toMatch(/^[A-Z_]*_RELAY_URL=off/m);
     expect(example).not.toMatch(/^MARKETPLACE_FEED_URL=off/m);
@@ -507,9 +527,10 @@ describe("SWAS, the clients the team runs (deploy/swas)", () => {
 
   test("the same services as docker-compose.yml, each one capped and with its log rotated", () => {
     const dotenv = clientEnv();
-    const { compose: c } = assertDockerParity(SWAS, "agentes", dotenv);
+    assertClientDatabase(SWAS, dotenv);
+    const { compose: c } = assertDockerParity(SWAS, "dougbot", dotenv);
     expect(Object.keys(c.services).sort()).toEqual(
-      ["agentes", "meeting-bot", "meeting-egress", "postgres", "whatsapp", "whatsapp-db"].sort(),
+      ["dougbot", "meeting-bot", "meeting-egress", "postgres", "whatsapp", "whatsapp-db"].sort(),
     );
     for (const [name, service] of Object.entries(c.services)) {
       expect([name, service.logging?.options?.["max-size"]]).toEqual([name, "10m"]);
@@ -527,15 +548,59 @@ describe("SWAS, the clients the team runs (deploy/swas)", () => {
 // ─── Coolify ─────────────────────────────────────────────────────────────
 
 describe("Coolify (deploy/coolify/docker-compose.yaml)", () => {
+  test("the old resource keeps its service, generated secret, URL, database and volumes", () => {
+    const rendered = Bun.spawnSync(["sh", join(ROOT, "deploy/coolify/legacy-compose.sh")]);
+    expect(rendered.exitCode).toBe(0);
+    const yaml = rendered.stdout.toString();
+    const c = Bun.YAML.parse(yaml) as Compose;
+    const app = environmentOf(c.services.agentes);
+    expect(c.services.dougbot).toBeUndefined();
+    expect(c.services.agentes?.image).toBe(`\${AGENTES_IMAGE:-${IMAGE}}`);
+    expect(app).toMatchObject({
+      SERVICE_URL_AGENTES_3000: "",
+      PUBLIC_URL: `\${SERVICE_URL_AGENTES}`,
+      AGENTES_SECRET: `\${SERVICE_HEX_64_AGENTESSECRET}`,
+      DOUG_COMPOSE_SERVICE: "agentes",
+      WHATSAPP_HOOK_URL: "http://agentes:3000",
+    });
+    const vars = { SERVICE_PASSWORD_POSTGRES: "pw" };
+    expect(interpolate(app.DATABASE_URL ?? "", vars)).toBe("postgres://agentes:pw@postgres:5432/agentes");
+    for (const [service, keys] of [
+      ["postgres", ["POSTGRES_USER", "POSTGRES_DB"]],
+      ["whatsapp-db", ["PGUSER", "PGDATABASE"]],
+    ] as const) {
+      for (const key of keys) expect(interpolate(environmentOf(c.services[service])[key] ?? "", vars)).toBe("agentes");
+    }
+    const original = text("deploy/coolify/docker-compose.yaml");
+    expect(yaml.match(/^ +- [a-z-]+:\/.+$/gm)).toEqual(original.match(/^ +- [a-z-]+:\/.+$/gm));
+  });
+
   test("the same services as docker-compose.yml, wired with Coolify's own secrets", () => {
     // What Coolify fills from its magic variables.
     const coolify = {
-      SERVICE_URL_AGENTES: "https://dougbot.coolify.example",
+      SERVICE_URL_DOUGBOT: "https://dougbot.coolify.example",
       SERVICE_PASSWORD_POSTGRES: randomBytes(24).toString("hex"),
-      SERVICE_HEX_64_AGENTESSECRET: randomBytes(32).toString("hex"),
+      SERVICE_HEX_64_DOUGBOTSECRET: randomBytes(32).toString("hex"),
     };
-    const { config, compose: c } = assertDockerParity("deploy/coolify/docker-compose.yaml", "agentes", coolify);
-    expect(config.PUBLIC_URL).toBe(coolify.SERVICE_URL_AGENTES);
+    const { config, compose: c } = assertDockerParity("deploy/coolify/docker-compose.yaml", "dougbot", coolify);
+    expect(config.PUBLIC_URL).toBe(coolify.SERVICE_URL_DOUGBOT);
+    expect(config.DOUGBOT_SECRET).toBe(coolify.SERVICE_HEX_64_DOUGBOTSECRET);
+    const file = "deploy/coolify/docker-compose.yaml";
+    assertClientDatabase(file, coolify);
+    for (const [user, db] of [
+      ["agentes", "agentes"],
+      ["owner", "archive"],
+    ] as const) {
+      assertClientDatabase(file, { ...coolify, POSTGRES_USER: user, POSTGRES_DB: db }, user, db);
+    }
+    for (const mount of [
+      "pgdata:/var/lib/postgresql",
+      "files:/data/files",
+      "whatsapp-data:/app/dbdata",
+      "meeting-account:/account",
+    ]) {
+      expect(text(file)).toContain(`- ${mount}`);
+    }
     for (const name of ["whatsapp", "whatsapp-db", "meeting-egress", "meeting-bot"])
       expect([name, Boolean(c.services[name])]).toEqual([name, true]);
   });

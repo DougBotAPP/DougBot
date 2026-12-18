@@ -204,6 +204,9 @@
   },
   "start": {
     "browser": "在浏览器中完成 Google 注册",
+    "openHere": "仅在这台{{device}}上打开 DougBot",
+    "openPublic": "打开 DougBot 并发布到 mydoug.app",
+    "options": "访问和隐私",
     "google": "通过 Google 注册并发布到 mydoug.app",
     "local": "使用本地账号",
     "publish": "登录 Google 前，你的 DougBot 将通过 Cloudflare 开放互联网访问，由 Cloudflare 处理 HTTPS。",
@@ -501,7 +504,7 @@
     "restoreUnreadable": "那个备份打不开。试试另一个。",
     "erase": "清除并重新开始…",
     "eraseTitle": "清除这台 {{device}} 上的 DougBot？",
-    "eraseBody": "它的工作区会对所有使用者消失，在任何设备上都是。它的数据会移到 {{path}} 并留在那里。它的智能体在这台 {{device}} 上保存的内容，例如浏览器和登录信息，会被删除。~/agentes 中智能体的文件属于你，会留在原处。之后你会用新的所有者重新设置。",
+    "eraseBody": "它的工作区会对所有使用者消失，在任何设备上都是。它的数据会移到 {{path}} 并留在那里。它的智能体在这台 {{device}} 上保存的内容，例如浏览器和登录信息，会被删除。~/dougbot 中智能体的文件属于你，会留在原处。之后你会用新的所有者重新设置。",
     "eraseConfirm": "清除",
     "erased": "已清除。旧数据在 {{path}} 中。",
     "eraseMoveFailed": "无法移动数据，所以没有清除任何内容，数据仍在 {{path}} 中。在你再次启动它之前，它会保持停止。",

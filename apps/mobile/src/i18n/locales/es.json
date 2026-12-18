@@ -11,6 +11,28 @@
     "or": "o"
   },
   "auth": {
+    "demo": {
+      "welcome": "¿Cómo quieres empezar?",
+      "try": "Conocer a Doug sin iniciar sesión",
+      "example": "Demostración con datos ficticios",
+      "intro": "¡Hola, soy Doug!",
+      "prompt": "¿Qué quieres que haga con esta nota?",
+      "meeting": "Reunión con Lia",
+      "note": "Bia enviará hoy el presupuesto del escaparate. Si Lia lo aprueba antes de que termine el viernes, Caio lo instalará el lunes.",
+      "askTasks": "Organizar las tareas",
+      "askDraft": "Escribir a Lia",
+      "tasks": "Quién hace qué",
+      "quote": "Bia envía el presupuesto hoy.",
+      "approve": "Lia aprueba el presupuesto como máximo el viernes.",
+      "install": "Con su aprobación, Caio instala el escaparate el lunes.",
+      "draft": "Borrador para Lia",
+      "message": "¡Hola, Lia! Bia te enviará hoy el presupuesto del escaparate. ¿Podrías respondernos a más tardar el viernes? Con tu aprobación, Caio lo instalará el lunes.",
+      "start": "Cómo empezar a usar Doug",
+      "computer": "Empieza en tu ordenador",
+      "download": "Abre esta dirección en tu ordenador para instalar DougBot gratis.",
+      "copy": "Copiar enlace de instalación",
+      "copyFailed": "No se pudo copiar. Mantén pulsada la dirección para copiarla."
+    },
     "skyLabel": "Cielo con agentes",
     "social": {
       "failed": "No pudimos iniciar tu sesión ahora. Inténtalo de nuevo.",

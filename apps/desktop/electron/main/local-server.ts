@@ -1,12 +1,12 @@
 /**
  * The server here ("Run DougBot on this computer"): DougBot's native server (one program with its database built in)
- * as a child of the app, in `~/.agentes`. The app carries the server's files (`server/` and `web/` among its
+ * as a child of the app, in `~/.dougbot`. The app carries the server's files (`server/` and `web/` among its
  * resources) and runs them with its own runner binary acting as Bun (`BUN_BE_BUN=1`), so the
  * server moves with the app's updates: on the first start of each version its files are copied into
- * `~/.agentes/app/<version>` (the previous copy and a copy of the database stay, so a version that doesn't start
+ * `~/.dougbot/app/<version>` (the previous copy and a copy of the database stay, so a version that doesn't start
  * goes back to them).
  *
- * The app makes the folder's secrets itself before the first start: `AGENTES_SECRET`, the owner key (only the app
+ * The app makes the folder's secrets itself before the first start: `DOUGBOT_SECRET`, the owner key (only the app
  * holds it, `owner-key`; the server keeps its SHA-256), and `HOST_COMPUTER_TOKEN` (this computer is the agents'
  * computer, `host-sync.ts`). It writes `TELEMETRY` from the person's switch and `INSTALL_MODE=desktop`. Long-lived
  * secrets never reach a web view: the owner key only buys one-time sign-ins (`/desktop/handover#token=…`) for the
@@ -85,7 +85,6 @@ import {
   goBack,
   installed,
   installVersionAsync,
-  KEEP_BACKUPS,
   localStamp,
   loopbackUrl,
   makePrivateDir,
@@ -96,7 +95,7 @@ import {
   portFree,
   portOf,
   prepare,
-  prune,
+  pruneBackups,
   putBack,
   readEnv,
   setNotHeldCheck,
@@ -135,7 +134,7 @@ const STOPS_WINDOW_MS = 600_000;
 /** The page's own lines and the server's (and the setup's timeline), kept for "Copy details". */
 const STDERR_LINES = 60;
 
-/** Exit codes of `agentes-server` (`EXIT` in its native entry). `OTHER_BUILD`: another build (agentes.chat, a fork) migrated the database. */
+/** Exit codes of `dougbot-server` (`EXIT` in its native entry). `OTHER_BUILD`: another build (agentes.chat, a fork) migrated the database. */
 const EXIT = { LOCKED: 3, UPGRADE: 4, PORT: 5, OTHER_BUILD: 6 } as const;
 
 /** What Windows itself needs in a program's environment; a Mac and Linux have none of them. */
@@ -297,7 +296,7 @@ const launchArgs = (launch: Launch, args: readonly string[]): string[] => [
   launch.folder.path,
 ];
 
-/** `agentes-server <args> --data <folder>` to its end (migrate, db dump/restore), at most `waitMs` and until `stop` says so. */
+/** `dougbot-server <args> --data <folder>` to its end (migrate, db dump/restore), at most `waitMs` and until `stop` says so. */
 export function launchRun(launch: Launch, args: readonly string[], waitMs: number, stop: () => boolean): Promise<Ran> {
   return runProgram(launch.bun, launchArgs(launch, args), waitMs, stop, { env: launchEnv() });
 }
@@ -454,7 +453,7 @@ function folderServer(folder: Folder, file: string, slowOk = true): number | nul
  */
 function notHeld(folder: Folder): void {
   const live = liveServer(folder.lock());
-  if (live) throw new Error(`another agentes-server (pid ${live.pid}) uses ${folder.path}`);
+  if (live) throw new Error(`another dougbot-server (pid ${live.pid}) uses ${folder.path}`);
 }
 
 setNotHeldCheck(notHeld);
@@ -1249,8 +1248,8 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
     // Its host homes pause until it answers again (the next sync starts them).
     void runners.rescan();
   }
-  if (signal !== null) note(`agentes-server exited with signal ${signal}`);
-  else if (code !== null) note(`agentes-server exited with ${code}`);
+  if (signal !== null) note(`dougbot-server exited with signal ${signal}`);
+  else if (code !== null) note(`dougbot-server exited with ${code}`);
   switch (next.kind) {
     case "nothing":
       setPhase("stopped");
@@ -1331,7 +1330,7 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
 }
 
 /**
- * The folder's database was migrated by another build (agentes.chat keeps its server in `~/.agentes` too): it says so
+ * The folder's database was migrated by another build (older versions shared the folder with agentes.chat): it says so
  * like any start that fails, and the welcome window asks whether DougBot starts with a new database or the other app
  * keeps this one (`settleOtherBuild`). A setup under way asks on its own screen.
  */
@@ -2153,13 +2152,13 @@ function tar(args: string[]): Promise<boolean> {
 
 /**
  * "Back up now": the server stops for a moment while its database, files and settings are copied into
- * `backups/agentes-<date>.tar.gz` (the two newest stay), then starts again.
+ * `backups/dougbot-<date>.tar.gz` (the two newest stay), then starts again.
  */
 export async function backup(): Promise<string> {
   const f = folder();
   const wasRunning = inner.pid !== null;
   makePrivateDir(f.backups());
-  const name = `agentes-${localStamp()}.tar.gz`;
+  const name = `dougbot-${localStamp()}.tar.gz`;
   const out = join(f.backups(), name);
   if (wasRunning) {
     inner.hadInterruption = true;
@@ -2188,7 +2187,7 @@ export async function backup(): Promise<string> {
     throw "the copy didn't finish";
   }
   if (process.platform !== "win32") chmodSync(out, 0o600);
-  prune(f.backups(), "agentes-", KEEP_BACKUPS, []);
+  pruneBackups(f.backups());
   inner.backupProblem = copyOut(out) ? null : "copy";
   emitStatus();
   return out;
@@ -2218,7 +2217,7 @@ function copyOut(file: string): boolean {
     note(`backup: it didn't reach ${dir}`);
     return false;
   }
-  for (const old of backupFiles(dir).slice(KEEP_BACKUPS)) rmSync(old.path, { force: true });
+  pruneBackups(dir);
   return true;
 }
 
@@ -2235,7 +2234,7 @@ export function nightly(): void {
       const f = folder();
       const newest = backupFiles(f.backups())[0];
       const last = newest
-        ? (newest.path.split(/[\\/]/).pop() ?? "").replace(/^agentes-/, "").replace(/\.tar\.gz$/, "")
+        ? (newest.path.split(/[\\/]/).pop() ?? "").replace(/^(?:agentes|dougbot)-/, "").replace(/\.tar\.gz$/, "")
         : null;
       if (!nightlyDue(now, last, inner.nightlyTried)) return;
       // Not under another long operation (a restart, reach, a backup by hand): the next minute then.

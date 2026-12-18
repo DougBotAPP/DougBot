@@ -321,7 +321,7 @@ export class FakeRunner {
     this.config = {
       ...DEFAULT_CONFIG,
       name: this.machineName,
-      workspace: `/Users/voce/agentes/${seed?.slug ?? "nova"}`,
+      workspace: `/Users/voce/dougbot/${seed?.slug ?? "nova"}`,
       managedBy: "desktop",
     };
   }
@@ -611,7 +611,7 @@ export class FakeRunner {
     this.pendingCode = null;
     this.seed = seed;
     this.connection = "online";
-    this.config.workspace = `/Users/voce/agentes/${seed.slug}`;
+    this.config.workspace = `/Users/voce/dougbot/${seed.slug}`;
     this.emit({ kind: "pair.done", org: seed.org, machine: { id: `m_${this.homeId}`, name: this.machineName } });
     this.emit({ kind: "status", status: this.status() });
   }

@@ -109,6 +109,7 @@ async function runAgain(
       `#!/bin/sh
 line() { sed -n "s/^$1=//p" .env | tail -1; }
 echo "$*" >>"${callLog}"
+if [ "$COMPOSE_PROJECT_NAME" = agentes ] || [ "$POSTGRES_USER" = agentes ] || [ "$POSTGRES_DB" = agentes ] || [ "$COMPOSE_FILE" = /srv/agentes/compose.yml ]; then echo foreign-settings >>"${callLog}"; fi
 case "$*" in
   "compose up"*) echo "$* | profiles=$(line COMPOSE_PROFILES) key=$(line TS_AUTHKEY)" >>"${fileLog}" ;;
 esac
@@ -456,6 +457,28 @@ test("a folder the original project left is never changed: DougBot goes in a fol
   expect(run.calls.filter((call) => call.startsWith("compose"))).toEqual([]);
 }, 60_000);
 
+test("an unidentified legacy compose service cannot take over a database under a local image tag", async () => {
+  const compose = "services:\n  agentes:\n    image: local/private:latest\n";
+  const run = await runAgain("", ["--network", "local", "--json"], {
+    first: `const fs=require("node:fs");fs.writeFileSync("docker-compose.yml",${JSON.stringify(compose)});fs.writeFileSync(".env","AGENTES_SECRET=x");`,
+  });
+  expect(JSON.parse(run.stdout).check).toBe("folder.upstream");
+  expect(run.env).toBe("AGENTES_SECRET=x");
+  expect(run.calls).toEqual([""]);
+});
+
+test("a fresh setup ignores another project's exported Docker and database settings", async () => {
+  const run = await runAgain("", ["--network", "local", "--json"], {
+    first: `require("node:fs").unlinkSync(".env");
+      Object.assign(process.env, {COMPOSE_PROJECT_NAME:"agentes",COMPOSE_FILE:"/srv/agentes/compose.yml",
+        POSTGRES_DB:"agentes", POSTGRES_USER:"agentes", AGENTES_SETUP_OPERATOR_PORT:"7701"});`,
+  });
+  expect(run.code).toBe(0);
+  expect(run.env).not.toContain("agentes");
+  expect(run.env).not.toContain("OPERATOR_API_TOKEN");
+  expect(run.calls).not.toContain("foreign-settings");
+});
+
 test("another program on port 3000 (agentes.chat beside it): DougBot takes the next free port", async () => {
   // Port 3000 held in the setup's own process, as the original project's app holds it on the machine.
   const hold = `const held = require("node:net").createServer();
@@ -712,6 +735,102 @@ const PUBLIC = ["--network", "dougbot", "--timeout", "3"];
 const ORIGIN = "https://team.example.net";
 const tunnelReply = (status: string, ownerClaim = false, url = ORIGIN) =>
   `echo '${JSON.stringify({ health: { status: "ok" }, firstRun: false, ownerClaim, publicTunnel: { status }, url })}'`;
+
+const newVps = 'require("node:fs").unlinkSync(".env");';
+test("a fresh VPS gives one private action, and a second run recovers it without pulling or restarting", async () => {
+  const options = { defaults: true, terminal: true, tunnel: tunnelReply("ready", true) };
+  const made = await runAgain("", ["--vps"], { ...options, first: newVps });
+  expect(made.code).toBe(0);
+  expect(made.ownerLink).toStartWith(`${ORIGIN}/owner#claim=`);
+  expect(made.out.split(made.ownerLink as string)).toHaveLength(2);
+  expect(made.out).not.toContain(appLink(ORIGIN));
+  expect(made.out.split(ORIGIN)).toHaveLength(2);
+  expect(envValue(made.env, "TELEMETRY")).toBe("off");
+  expect(made.ownerMode).toBe(0o600);
+  const first = `require("node:fs").writeFileSync("${OWNER_LINK_FILE}", ${JSON.stringify(made.ownerLink)});`;
+  const again = await runAgain(made.env, ["--vps"], { ...options, first });
+  expect(again.code).toBe(0);
+  expect(again.out).toContain(made.ownerLink as string);
+  expect(again.calls.some((c) => /compose (up|pull|restart|down)/.test(c))).toBe(false);
+  expect(again.env).toBe(`DOUGBOT_SECRET=secret\nPOSTGRES_PASSWORD=password\n${made.env}`);
+  const lost = await runAgain(made.env, ["--vps", "--json"], { ...options, terminal: false });
+  expect(lost.code).toBe(1);
+  expect(JSON.parse(lost.stdout).check).toBe("vps.ownerLink");
+  expect(lost.out).not.toContain("#claim=");
+  expect(lost.ownerLink).toBeNull();
+  const used = await runAgain(made.env, ["--vps"], { ...options, first, tunnel: tunnelReply("ready") });
+  expect(used.out).not.toContain("#claim=");
+  expect(used.out).toContain(ORIGIN);
+  const ci = await runAgain(made.env, ["--vps"], { ...options, first: `${first}process.env.CI="1";` });
+  expect(ci.out).not.toContain("#claim=");
+  expect(ci.out).toContain(OWNER_LINK_FILE);
+}, 60_000);
+
+test("a healthy VPS still applies explicit setup changes", async () => {
+  const saved = `PUBLIC_URL=${ORIGIN}\nPUBLIC_TUNNEL=on\nTELEMETRY=off\n`;
+  const run = await runAgain(saved, ["--vps", "--telemetry", "on", "--json"], {
+    defaults: true,
+    tunnel: tunnelReply("ready"),
+  });
+  expect(run.code).toBe(0);
+  expect(envValue(run.env, "TELEMETRY")).toBe("on");
+}, 60_000);
+
+test("the VPS shortcut never converts an existing private, domain or proxy install", async () => {
+  for (const previous of [
+    "PUBLIC_URL=http://localhost:3000",
+    "COMPOSE_PROFILES=tailscale",
+    "DOMAIN=example.org",
+    "PUBLIC_URL=https://proxy.example.org",
+  ]) {
+    const run = await runAgain(previous, ["--vps", "--json"], { defaults: true });
+    expect(JSON.parse(run.stdout).check).toBe("vps.existing");
+    expect(run.env).toEndWith(previous);
+    expect(run.calls).toEqual([""]);
+  }
+}, 60_000);
+
+test("the same VPS command recovers after fallback, unless a private setup was chosen since", async () => {
+  const local = JSON.stringify({
+    health: { status: "ok" },
+    url: "http://localhost:3000",
+    firstRun: false,
+    ownerClaim: true,
+  });
+  const flags = ["--vps", "--json"];
+  const failed = await runAgain("", flags, {
+    first: newVps,
+    defaults: true,
+    app: local,
+    tunnel: tunnelReply("capacity"),
+  });
+  expect(JSON.parse(failed.stdout)).toMatchObject({ ok: false, network: "local", check: "publicTunnel.capacity" });
+  expect(failed.calls.some((call) => call.startsWith("compose restart"))).toBe(false);
+  const first = `require("node:fs").writeFileSync("${OWNER_LINK_FILE}", ${JSON.stringify(failed.ownerLink)});`;
+  const retry = await runAgain(failed.env, flags, { defaults: true, first, tunnel: tunnelReply("ready", true) });
+  expect(retry.code).toBe(0);
+  expect(retry.ownerLink).toBe(failed.ownerLink?.replace("http://localhost:3000", ORIGIN) ?? "");
+  expect(retry.out).not.toContain("#claim=");
+  const privateRun = await runAgain(failed.env, ["--network", "local", "--json"], { first, app: local });
+  expect(privateRun.code).toBe(0);
+  const stopped = await runAgain(privateRun.env, flags, { defaults: true, first });
+  expect(JSON.parse(stopped.stdout).check).toBe("vps.existing");
+  expect(stopped.calls).toEqual([""]);
+}, 60_000);
+
+test("a temporary VPS tunnel failure restarts only the app once to request a new connection", async () => {
+  const run = await runAgain("", ["--vps", "--json"], {
+    defaults: true,
+    first: newVps,
+    docker: '  "compose restart --no-deps dougbot") touch .restarted ;;',
+    tunnel: `if [ -e .restarted ]; then ${tunnelReply("ready", true)}; else ${tunnelReply("unavailable", true, "http://localhost:3000")}; fi`,
+  });
+  expect(run.code).toBe(0);
+  expect(run.calls.filter((call) => call.startsWith("compose restart"))).toEqual(["compose restart --no-deps dougbot"]);
+  expect(run.docker).toHaveLength(1);
+  expect(run.out).not.toContain("#claim=");
+  expect(JSON.parse(run.stdout).ownerLinkFile).toContain(OWNER_LINK_FILE);
+}, 60_000);
 
 test("--mydoug alone asks nothing and shows the verified owner link only on a terminal", async () => {
   const options = { defaults: true, tunnel: tunnelReply("ready", true) };
@@ -1055,7 +1174,7 @@ const ON_TAILNET = (cert: string) => `  "compose exec -T tailscale tailscale sta
   "compose exec -T tailscale tailscale serve status"*) echo '{"Web":{"dougbot.tail1234.ts.net:443":{}}}' ;;
   "compose exec -T tailscale tailscale cert"*) ${cert} ;;`;
 /** The computers' installer, as it leaves a Mac's computer: its log saying it serves. */
-const INSTALLER = `async () => new Response('mkdir -p "$HOME/.agentes-runner" && echo "now serving 1 organization" >>"$HOME/.agentes-runner/runner.log"')`;
+const INSTALLER = `async () => new Response('mkdir -p "$HOME/.dougbot-runner" && echo "now serving 1 organization" >>"$HOME/.dougbot-runner/runner.log"')`;
 const flat = (out: string) => out.replace(/[│\s]+/g, " ");
 
 test("a refused Tailscale key leaves DougBot up on this machine, with the agents' computer, saying how to try again", async () => {

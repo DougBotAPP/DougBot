@@ -97,6 +97,7 @@ import {
   sshTunnel,
   startsPrivately,
   stopCommand,
+  systemRunnerNames,
   type ThisMachine,
   tailnetHostname,
   tailscaleKeyEntries,
@@ -130,6 +131,9 @@ const notRoot = (dir: string) => ({
 describe("options", () => {
   const parse = (argv: string[], env: Record<string, string> = {}) => parseOptions(argv, env);
   test("only the explicit --mydoug shortcut publishes without questions and conflicting networks fail", () => {
+    expect(parse(["--vps"])).toMatchObject({ options: { vps: true, mydoug: true, network: "dougbot" } });
+    expect(parse([], { DOUGBOT_SETUP_VPS: "1" })).toEqual(parse([]));
+    expect(parse(["--vps", "--network", "local"])).toMatchObject({ error: expect.stringContaining("--vps") });
     expect(parse(["--mydoug"])).toMatchObject({ options: { mydoug: true, network: "dougbot" } });
     expect(parse([], { DOUGBOT_SETUP_MYDOUG: "1" })).toEqual(parse([]));
     expect(parse(["--mydoug", "--network", "local"])).toMatchObject({ error: expect.stringContaining("--mydoug") });
@@ -829,8 +833,8 @@ describe("Tailscale", () => {
   test("each compose file tells the app its own service's name, for the commands the app shows (ADR 0158)", () => {
     for (const [file, service] of [
       ["docker-compose.yml", "dougbot"],
-      ["deploy/coolify/docker-compose.yaml", "agentes"],
-      ["deploy/swas/compose.cliente.yml", "agentes"],
+      ["deploy/coolify/docker-compose.yaml", "dougbot"],
+      ["deploy/swas/compose.cliente.yml", "dougbot"],
     ] as const) {
       const { services } = Bun.YAML.parse(readFileSync(join(root, file), "utf8")) as {
         services: Record<string, { environment?: Record<string, string> | string[] }>;
@@ -1715,13 +1719,23 @@ describe("the plan", () => {
     expect(planSteps({ ...base, start: false }).some((s) => s.includes("install.sh"))).toBe(false);
   });
 
-  test("simple mode's runner: DougBot's names, or the earlier ones where its folder already is", () => {
-    expect(runnerNamesIn("/home/dougbot", () => false)).toEqual({
-      command: "dougbot-runner",
-      dir: ".dougbot-runner",
-      bundle: "dougbot-runner.mjs",
-    });
-    expect(runnerNamesIn("/home/agentes", (p) => p === "/home/agentes/.agentes-runner").command).toBe("agentes-runner");
+  test("only a DougBot bundle keeps the earlier runner names, and a current install takes priority", () => {
+    const home = "/home/agentes";
+    const files = new Map<string, string>([
+      ["/home/agentes/.agentes-runner/agentes-runner.mjs", "agentes.chat runner"],
+      ["/opt/agentes-runner/agentes-runner.mjs", "agentes.chat runner"],
+    ]);
+    const exists = (name: string) => files.has(name);
+    const read = (name: string) => files.get(name) ?? null;
+    expect(runnerNamesIn(home, exists, read)).toBe(RUNNER_NAMES.dougbot);
+    expect(systemRunnerNames(exists, read)).toBe(RUNNER_NAMES.dougbot);
+    for (const file of files.keys()) files.set(file, "DougBot runner");
+    expect(runnerNamesIn(home, exists, read)).toBe(RUNNER_NAMES.legacy);
+    expect(systemRunnerNames(exists, read)).toBe(RUNNER_NAMES.legacy);
+    files.set("/home/agentes/.dougbot-runner/config.json", "{}");
+    files.set("/var/lib/dougbot-runner/config.json", "{}");
+    expect(runnerNamesIn(home, exists, read)).toBe(RUNNER_NAMES.dougbot);
+    expect(systemRunnerNames(exists, read)).toBe(RUNNER_NAMES.dougbot);
     expect(computerFiles(false, "/root", "/root/x", true, RUNNER_NAMES.dougbot)).toEqual({
       unit: "dougbot-runner",
       service: `${SIMPLE_HOME}/.config/systemd/user/dougbot-runner.service`,
@@ -1731,9 +1745,21 @@ describe("the plan", () => {
     });
   });
 
-  test("simple mode's user: DougBot's, or the old one where its runner already is", () => {
-    expect(simpleUserOn(() => false)).toBe("dougbot");
-    expect(simpleUserOn((path) => path === "/home/agentes/.agentes-runner")).toBe("agentes");
+  test("simple mode only reuses the earlier user for its own server", () => {
+    const files = new Map<string, string>([["/home/agentes/.agentes-runner/agentes-runner.mjs", "DougBot runner"]]);
+    const user = () =>
+      simpleUserOn(
+        (name) => files.has(name),
+        (name) => files.get(name) ?? null,
+      );
+    expect(user()).toBe("dougbot");
+    files.set(".env", "HOST_COMPUTER_TOKEN=existing");
+    files.set("/home/agentes/host-computer-token", "other");
+    expect(user()).toBe("dougbot");
+    files.set("/home/agentes/host-computer-token", "existing\n");
+    expect(user()).toBe("agentes");
+    files.set("/home/dougbot/.dougbot-runner/dougbot-runner.mjs", "DougBot runner");
+    expect(user()).toBe("dougbot");
   });
 
   test("simple mode and what the agents need: said before, installed as root, then the computer as its user", () => {

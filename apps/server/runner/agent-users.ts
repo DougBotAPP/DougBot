@@ -10,11 +10,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { AGENT_WORKER_HOMES, GROK_ACCOUNT_HOMES } from "@dougbot/adapters/command-policy";
 import { type AgentScope, isAccountId } from "@dougbot/adapters/machine-protocol";
 import { agentTmpOnDisk, isAgentUid } from "./config";
 import { RunnerError } from "./errors";
 import { readJson, writeJson } from "./json-file";
+import { AGENT_WORKER_HOMES, GROK_ACCOUNT_HOMES, RUNNER_PRODUCT } from "./names";
 import { validateNetworkMark } from "./network-mark";
 import { agentId8 } from "./paths";
 import {
@@ -147,7 +147,7 @@ export const rootlessContainers = (exists: (file: string) => boolean = existsSyn
   CONTAINER_TOOLS.every((file) => exists(file));
 /** The agent's `XDG_RUNTIME_DIR` as it sees it: `run/` in its tmpfs, cleared at every boot and never aged. */
 export const agentRuntimeDir = (uid: number) => `/run/user/${uid}`;
-export const containersUnit = (uid: number) => `agentes-containers-${uid}.service`;
+export const containersUnit = (uid: number) => `${RUNNER_PRODUCT}-containers-${uid}.service`;
 const podmanSocket = (uid: number) => `unix://${agentRuntimeDir(uid)}/podman/podman.sock`;
 
 /** Root, in the agent's namespace before it becomes the agent (`$m` its tmpfs): its runtime dir where XDG puts it. */
@@ -217,7 +217,7 @@ const CONTAINERS_START = [
 ].join("\n");
 
 /** The identifier of its steps' lines in the journal, where the runner reads why it stopped (`containersFailure`). */
-const CONTAINERS_LOG = "agentes-containers";
+const CONTAINERS_LOG = `${RUNNER_PRODUCT}-containers`;
 
 /** Podman's banner before every `docker compose` (an external provider's) off. */
 const CONTAINERS_CONF =
@@ -589,7 +589,7 @@ function agentView(u: AgentUser, more: string[]) {
 }
 
 /**
- * The agent's containers service, `agentes-containers-<uid>.service` (ADR 0169): a systemd user manager of the
+ * The agent's containers service, `${RUNNER_PRODUCT}-containers-<uid>.service` (ADR 0169): a systemd user manager of the
  * agent's own, which runs Podman's API (its socket, every launch's `CONTAINER_HOST` and `DOCKER_HOST`), the
  * healthcheck timers, compose's DNS helper and the containers themselves. It goes through the steps every launch of
  * the agent does (its tmpfs, its mount namespace and /tmp, its network hook, its user) in a unit of its slice whose
@@ -777,8 +777,8 @@ export function networkRestrictions(user: AgentUser): string[] {
 }
 
 /** Root's shared git cache on a system-mode computer (ADR 0116 §4) and the system user that owns it. */
-export const GIT_CACHE_DIR = "/var/cache/agentes-git";
-export const GIT_CACHE_USER = "agentes-git";
+export const GIT_CACHE_DIR = `/var/cache/${RUNNER_PRODUCT}-git`;
+export const GIT_CACHE_USER = `${RUNNER_PRODUCT}-git`;
 
 /** The cache's owner, made the first time (a system user nobody signs in as). */
 export function ensureGitCacheUser(run: RunCommand = runSync): { uid: number; gid: number } {
@@ -805,7 +805,7 @@ export function ensureGitCacheUser(run: RunCommand = runSync): { uid: number; gi
  * The group root's Claude sign-in, status, sign-out and usage children run as on a system-mode computer, so the
  * computer's egress rules can route them (and nothing else of root) like the agents' traffic. Nobody is a member.
  */
-export const AUTH_EGRESS_GROUP = "agentes-auth";
+export const AUTH_EGRESS_GROUP = `${RUNNER_PRODUCT}-auth`;
 const SETPRIV = "/usr/bin/setpriv";
 
 /**
@@ -853,9 +853,9 @@ export const grantGitCache = (dir: string, uid: number, run: RunCommand = runSyn
  * user, so a uid is never given out twice.
  */
 export const ACCOUNT_USERS_FILE = "account-users.json";
-export const ACCOUNT_STORES = "/var/lib/agentes-claude";
+export const ACCOUNT_STORES = `/var/lib/${RUNNER_PRODUCT}-claude`;
 /** Each agent's relay socket for the CLIs on its sign-ins: outside every mask of `ACCOUNT_VIEW`. */
-const ACCOUNT_BRIDGES = "/run/agentes-bridge";
+const ACCOUNT_BRIDGES = `/run/${RUNNER_PRODUCT}-bridge`;
 /** Outside the default agent range. Its last uid is left out for the self-check's stand-in agent (`PROBE_AGENT_UID`). */
 export const ACCOUNT_UID_RANGE: [number, number] = [30000, 30998];
 export const PROBE_AGENT_UID = 30999;
@@ -950,7 +950,7 @@ export function accountCwd(cwd: string, agent: AgentUser, grants: readonly strin
   return cwd;
 }
 
-const accountScope = (room: string | number) => `agentes-account-${room}`;
+const accountScope = (room: string | number) => `${RUNNER_PRODUCT}-account-${room}`;
 
 /**
  * Runs a command as the sign-in's user in its mount view (`ACCOUNT_VIEW`). With an agent: in that agent's cli slice and

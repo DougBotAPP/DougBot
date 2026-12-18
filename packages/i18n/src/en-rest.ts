@@ -2580,15 +2580,15 @@ export const enRest = {
       },
       self: {
         title: "Prefer your own server?",
-        lead: "It's free. On a Linux server, paste this in the terminal:",
+        lead: "Open the private link in your terminal to create your account. Keep the link to yourself.",
         guide: "Installation guide",
-        apps: "Download the apps",
+        apps: "Try it on your computer",
         jump: "Run it on your own server",
       },
       hero: {
         eyebrow: "Open source · Self-host free",
         title: "Your right hand, with a whole AI team.",
-        lead: "Doug is your CEO. He runs the operation and leads a team of specialists, from management to the agency. Install it free on your own server, or have our team implement it in your company.",
+        lead: "Doug leads your AI team, from management to creative work. Try it on your computer or have our team set it up for your company.",
         hello: "Hi, I’m Doug.",
         talk: "Talk to Doug",
         ask: "What should we do first?",
@@ -2651,12 +2651,12 @@ export const enRest = {
       start: {
         eyebrow: "Open source",
         title: "Install it yourself, free.",
-        lead: "DougBot is open source (AGPL-3.0). Run it on your own server, with your data, and put the app on every computer.",
+        lead: "On Mac, Windows or Linux, enter your name and email and open DougBot on this computer only. No Docker required.",
         label: "Where to install",
         server: "Server",
-        serverTitle: "On your server or VPS",
-        serverNote:
-          "The installer asks a few questions (Enter takes the default), and the server updates itself when a new version comes out.",
+        serverTitle: "On your Linux VPS",
+        vps: "This command creates a public HTTPS address on mydoug.app through Cloudflare, with no prompts and no computer set up for agents.",
+        serverNote: "Guided or private setup (Tailscale or this machine only)",
         desktopTitle: "The app for {{system}}",
         docs: "Documentation",
       },
@@ -3087,14 +3087,14 @@ export const enRest = {
   onboarding: {
     /** The first run (docs/adr/doug-0042-onboarding-curto.md, addendum 2026-11-26): DougBot's desktop first run on the web. */
     first: {
-      title: "Build your AI team.",
+      title: "Get started with Doug",
       lead: "Who is this space for?",
       personal: "Personal",
       personalText: "Just you and Doug.",
       pro: "Professional",
       proText: "Your company, your people and the agents.",
       companyTitle: "Your company.",
-      companyLead: "Doug reads this before building the team.",
+      companyLead: "Doug uses these details to tailor your first result.",
       shortcut: "Public shortcut (optional)",
       reserve: "Reserve",
       shortcutHint: "One permanent name for DougBot. Your current address still works.",
@@ -3118,10 +3118,21 @@ export const enRest = {
       pickCrew_one: "Comes with 1 specialist of their team",
       pickCrew_other: "Comes with {{count}} specialists of their team",
       skip: "Skip",
-      aiTitle: "Connect your plan.",
-      aiLead: "Use a subscription, start for free or connect an API key.",
+      aiTitle: "Which AI should Doug use?",
+      aiLead: "Use your plan, a free option or an API key.",
       next: "Next",
       opening: "Opening DougBot…",
+      changeBusiness: "Tap to change",
+      hello: "Hi, I’m {{name}}.",
+      hello_female: "Hi, I’m {{name}}.",
+      solo: "Start with Doug alone",
+      chooseTeam: "Choose my team",
+      week: "Plan my week",
+      notes: "Organize my notes",
+      compare: "Compare two options",
+      campaign: "Plan a campaign",
+      customer: "Draft a reply to a customer",
+      competition: "Research my competitors",
     } as unknown as LooseWords,
     stepsLabel: "Steps to get started",
     deleteLink: "Delete this workspace",
@@ -16706,32 +16717,32 @@ export const enRest = {
       supabase: {
         "1": "Open the SQL Editor in your Supabase project and run the command below (change the password).",
         "2": "In Project Settings → Database, copy the URI connection string.",
-        "3": "Swap the user and password in it for agentes_leitura and the password you chose, and paste it here.",
+        "3": "Swap the user and password in it for dougbot_leitura and the password you chose, and paste it here.",
       },
       neon: {
         "1": "Open the SQL Editor in your Neon project and run the command below (change the password).",
         "2": "In Connect, copy the address of your database.",
-        "3": "Swap the user and password in it for agentes_leitura and the password you chose, and paste it here.",
+        "3": "Swap the user and password in it for dougbot_leitura and the password you chose, and paste it here.",
       },
       railway: {
         "1": "In the Postgres service, open Data → Query and run the command below (change the password).",
         "2": "In Variables, copy `DATABASE_PUBLIC_URL` (`DATABASE_URL` is internal and doesn't work from here).",
-        "3": "Swap the user and password in it for agentes_leitura and the password you chose, and paste it here.",
+        "3": "Swap the user and password in it for dougbot_leitura and the password you chose, and paste it here.",
       },
       rds: {
         "1": "Connect to the database with your usual tool and run the command below (change the password).",
         "2": "In Connectivity & security, copy the endpoint. The database needs public access on port 5432.",
-        "3": "Build the address postgres://agentes_leitura:password@endpoint:5432/database and paste it here.",
+        "3": "Build the address postgres://dougbot_leitura:password@endpoint:5432/database and paste it here.",
       },
       render: {
         "1": "Connect with the PSQL command from the database page and run the command below (change the password).",
         "2": "In Connections, copy the External Database URL.",
-        "3": "Swap the user and password in it for agentes_leitura and the password you chose, and paste it here.",
+        "3": "Swap the user and password in it for dougbot_leitura and the password you chose, and paste it here.",
       },
       other: {
         "1": "Ask whoever looks after the database to run the command below (with a password of their own).",
         "2": "Ask them for the public address of the server, its port and the database name.",
-        "3": "Build the address postgres://agentes_leitura:password@server:5432/database and paste it here.",
+        "3": "Build the address postgres://dougbot_leitura:password@server:5432/database and paste it here.",
       },
     },
     howAll: "To read every database (Postgres 14 or newer).",
@@ -27317,9 +27328,8 @@ export const enRest = {
       /** The right hand's greeting to someone who just joined the workspace, the first message of their DM with it. */
       welcome_member:
         "You just joined {{org}}. **What do you look after here?** Tell me and I set up your first agent with you.",
-      /** The right hand's ask to an owner whose onboarding just ended: one weekly chore it does on the spot. */
-      first_task_ask:
-        "Let's start with something real: **give me a boring task you do every week.** I'll do it right here, now, and if it comes out the way you like I can take it off your hands every week.",
+      /** The right hand's ask to an owner whose onboarding just ended: a first task to try together. */
+      first_task_ask: "**What should we do first?** Choose a task or write your own request here.",
       action_open_page: "Open a screen",
       /** A call a person asked the Doug for (docs/adr/doug-0055-redesign-vidro.md): its card's line. */
       phone_call_self: "Calling you at {{to}}",

@@ -45,6 +45,7 @@ import { resolveCommand } from "./executors";
 import { readJson, readSmallJson, writeJson } from "./json-file";
 import { hasBunTerminal, runtimeName, thisRunner } from "./launch";
 import { seconds, tailLines } from "./logfile";
+import { RUNNER_PRODUCT } from "./names";
 import { agentFolderName } from "./paths";
 import { KeyedQueue } from "./queue";
 import { spawn } from "./spawn";
@@ -186,7 +187,7 @@ const FIRST_DISPLAY = 20;
 const SLOT_COUNT = 50;
 const SLOTS_FILE = "slots.json";
 /** System mode: where root keeps each agent's password file (`<uid>/passwd`). */
-const SYSTEM_RUN_DIR = "/run/agentes-desktop";
+const SYSTEM_RUN_DIR = `/run/${RUNNER_PRODUCT}-desktop`;
 /** Where X servers keep their display locks and sockets. */
 const X_LOCK_DIR = "/tmp";
 
@@ -405,7 +406,7 @@ export function desktopSocketPath(dir: string, tmp = os.tmpdir(), uid = process.
   const inDir = path.join(dir, "vnc.sock");
   if (Buffer.byteLength(inDir) <= LONG_SOCKET_PATH) return inDir;
   const id = createHash("sha256").update(inDir).digest("hex").slice(0, 16);
-  return path.join(tmp, `agentes-desktop-${uid}`, `${id}.vnc.sock`);
+  return path.join(tmp, `${RUNNER_PRODUCT}-desktop-${uid}`, `${id}.vnc.sock`);
 }
 
 /** Makes `folder` 0700, and refuses one that is a link, someone else's, or open to others. */

@@ -11,6 +11,28 @@
     "or": "of"
   },
   "auth": {
+    "demo": {
+      "welcome": "Hoe wil je beginnen?",
+      "try": "Ontdek Doug zonder in te loggen",
+      "example": "Demo met fictieve gegevens",
+      "intro": "Hoi, ik ben Doug!",
+      "prompt": "Wat wil je dat ik met deze notitie doe?",
+      "meeting": "Overleg met Lia",
+      "note": "Bia stuurt vandaag de offerte voor de etalage. Als Lia uiterlijk vrijdag akkoord gaat, kan Caio de etalage maandag plaatsen.",
+      "askTasks": "Taken ordenen",
+      "askDraft": "Lia een bericht schrijven",
+      "tasks": "Wie doet wat",
+      "quote": "Bia stuurt vandaag de offerte.",
+      "approve": "Lia keurt de offerte uiterlijk vrijdag goed.",
+      "install": "Na goedkeuring plaatst Caio de etalage op maandag.",
+      "draft": "Concept voor Lia",
+      "message": "Hoi Lia! Bia stuurt je vandaag de offerte voor de etalage. Kun je uiterlijk vrijdag reageren? Met jouw akkoord kan Caio de etalage maandag plaatsen.",
+      "start": "Aan de slag met Doug",
+      "computer": "Begin op je computer",
+      "download": "Open dit adres op je computer om DougBot gratis te installeren.",
+      "copy": "Installatielink kopiëren",
+      "copyFailed": "Kopiëren mislukt. Houd het adres ingedrukt om het te kopiëren."
+    },
     "skyLabel": "Lucht met agents",
     "social": {
       "failed": "Inloggen lukt nu niet. Probeer het opnieuw.",

@@ -1,7 +1,6 @@
 import { mkdirSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { GROK_ACCOUNT_HOMES } from "@dougbot/adapters/command-policy";
 import {
   cgroupCounters,
   diskFigures,
@@ -143,7 +142,7 @@ import { MacAutomationRunner } from "./mac-automation";
 import { MacDesktopManager } from "./mac-desktop";
 import { McpBridge, type McpTaskInfo, mcpSocketPath } from "./mcp";
 import { MemoryPressureMonitor, type MemoryPressureOptions } from "./memory-pressure";
-import { RUNNER_COMMAND } from "./names";
+import { GROK_ACCOUNT_HOMES, RUNNER_COMMAND } from "./names";
 import {
   AgentNetworks,
   desktopUsesHostNetwork,
@@ -421,7 +420,7 @@ export interface DaemonOptions {
   print?: (line: string) => void;
   /** App mode: the runner's log file (diagnostics read its end). */
   logFile?: string;
-  /** Where new app-mode workspaces go (default `~/agentes`). */
+  /** Where new app-mode workspaces go (default `~/dougbot`). */
   workspaceBase?: string;
   /** How this runner starts itself (default: this process; compiled or runtime + script). */
   self?: { command: string[]; compiled: boolean };

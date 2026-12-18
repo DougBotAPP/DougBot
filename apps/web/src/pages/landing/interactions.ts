@@ -154,22 +154,24 @@ function bindTabs(page: HTMLElement, install: Install) {
       };
     });
   }
-  const copy = element<HTMLButtonElement>(page, "[data-copied]");
-  const label = element(copy, "span");
-  const original = label.textContent;
-  copy.onclick = async () => {
-    const command = element(page, "pre");
-    try {
-      await navigator.clipboard.writeText(command.textContent || "");
-      label.textContent = copy.dataset.copied || original;
-    } catch {
-      const selection = window.getSelection();
-      if (selection) selection.selectAllChildren(command);
-    }
-  };
-  copy.onblur = () => {
-    label.textContent = original;
-  };
+  for (const block of page.querySelectorAll<HTMLElement>(".lp-command")) {
+    const copy = element<HTMLButtonElement>(block, "[data-copied]");
+    const label = element(copy, "span");
+    const original = label.textContent;
+    copy.onclick = async () => {
+      const command = element(block, "pre");
+      try {
+        await navigator.clipboard.writeText(command.textContent || "");
+        label.textContent = copy.dataset.copied || original;
+      } catch {
+        const selection = window.getSelection();
+        if (selection) selection.selectAllChildren(command);
+      }
+    };
+    copy.onblur = () => {
+      label.textContent = original;
+    };
+  }
 }
 
 export function bindLanding(page: HTMLElement, install: Install, watch: typeof watchDoug, enter?: () => void) {

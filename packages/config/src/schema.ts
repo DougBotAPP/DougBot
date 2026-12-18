@@ -153,9 +153,9 @@ export const envVars = {
           .optional(),
       ),
     description:
-      "Other origins this instance is opened at, comma-separated (`http://192.168.0.10:3000`, `https://agentes.tail1234.ts.net`). `PUBLIC_URL` is always trusted; these are too, for sign-in and for saving from those addresses (the sign-in origin check, the app's writes and its WebSockets). Each is http or https, host and port, with no path; a trailing slash is dropped. Unset (default): `PUBLIC_URL` only.",
+      "Other origins this instance is opened at, comma-separated (`http://192.168.0.10:3000`, `https://dougbot.tail1234.ts.net`). `PUBLIC_URL` is always trusted; these are too, for sign-in and for saving from those addresses (the sign-in origin check, the app's writes and its WebSockets). Each is http or https, host and port, with no path; a trailing slash is dropped. Unset (default): `PUBLIC_URL` only.",
     section: "Server",
-    example: "http://192.168.0.10:3000,https://agentes.tail1234.ts.net",
+    example: "http://192.168.0.10:3000,https://dougbot.tail1234.ts.net",
   },
   BROWSER_EXTENSION_IDS: {
     schema: z
@@ -333,7 +333,7 @@ export const envVars = {
         "must be a postgres:// or postgresql:// URL, or pglite:/// and an absolute folder",
       ),
     description:
-      "PostgreSQL connection string (PostgreSQL 15 or newer with the `vector` extension available). Add `?sslmode=require` for managed databases that require TLS. Native mode (`agentes-server`, no Docker) sets it to `pglite:///<folder>`: the database built into the server, in that folder, for one process.",
+      "PostgreSQL connection string (PostgreSQL 15 or newer with the `vector` extension available). Add `?sslmode=require` for managed databases that require TLS. Native mode (`dougbot-server`, no Docker) sets it to `pglite:///<folder>`: the database built into the server, in that folder, for one process.",
     section: "Database",
     example: "postgres://dougbot:password@db.example.com:5432/dougbot?sslmode=require",
     secret: true,
@@ -2013,7 +2013,7 @@ export const envVars = {
       .min(32, "must be at least 32 characters. Generate one with `openssl rand -base64 48`")
       .optional(),
     description:
-      "Makes the machine this server runs on a computer for its agents: `agentes-runner host` on it, with the same token, joins the organizations the installation's first account made and is an owner or admin of (one computer per organization). Can't be set with `ALLOW_SIGNUP=true` or `MACHINE_PROVISIONING=external`. Unset: off.",
+      "Makes the machine this server runs on a computer for its agents: `dougbot-runner host` on it, with the same token, joins the organizations the installation's first account made and is an owner or admin of (one computer per organization). Can't be set with `ALLOW_SIGNUP=true` or `MACHINE_PROVISIONING=external`. Unset: off.",
     section: "Sandbox",
     example: "<output of openssl rand -base64 48>",
     secret: true,
@@ -2169,7 +2169,7 @@ export const envVars = {
   OPERATOR_API_PORT: {
     schema: z.coerce.number().int().min(1).max(65535).default(3001),
     description:
-      "Port of the operator API's listener, on the same `HOST`; only with `OPERATOR_API_TOKEN`. The compose file doesn't publish it: containers on the same Docker network reach it as `agentes:3001`.",
+      "Port of the operator API's listener, on the same `HOST`; only with `OPERATOR_API_TOKEN`. The compose file doesn't publish it: containers on the same Docker network reach it as `dougbot:3001`.",
     section: "Operator",
   },
   SUPPORT_EMAIL: {
@@ -2400,7 +2400,7 @@ export const envVars = {
     section: "Operator",
   },
   SERVER_SANDBOX_RUNNER: {
-    schema: z.string().min(1).default("agentes-runner"),
+    schema: z.string().min(1).default("dougbot-runner"),
     description:
       "With `MACHINE_PROVISIONING=server`: the runner command this server starts for each workspace (the same runner people install, the same protocol).",
     section: "Operator",
@@ -2426,7 +2426,7 @@ export const envVars = {
       .transform((on) => (on ? "on" : "off") as "on" | "off")
       .default("on"),
     description:
-      "Send anonymous usage statistics to DougBot once a day: counts such as people, agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive. Never messages, files, names or sites. `off` stops it, whatever the switch in Settings → General says (the installation's owner can turn it off there too). `docker compose run --rm agentes telemetry` prints exactly what would be sent (https://dougbot.app/docs/install-on-a-server#data).",
+      "Send anonymous usage statistics to DougBot once a day: counts such as people, agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive. Never messages, files, names or sites. `off` stops it, whatever the switch in Settings → General says (the installation's owner can turn it off there too). `docker compose run --rm dougbot telemetry` prints exactly what would be sent (https://dougbot.app/docs/install-on-a-server#data).",
     section: "Usage report",
   },
   TELEMETRY_INVITE: {
@@ -2447,7 +2447,7 @@ export const envVars = {
   INSTALL_MODE: {
     schema: z.enum(["docker", "native", "desktop"]).optional(),
     description:
-      "How this server was installed, as the usage report says it: `docker`, `native` or `desktop`. The desktop app sets it, and `agentes-server` (no Docker) when it isn't set. Unset: `docker` inside a container, else `native`.",
+      "How this server was installed, as the usage report says it: `docker`, `native` or `desktop`. The desktop app sets it, and `dougbot-server` (no Docker) when it isn't set. Unset: `docker` inside a container, else `native`.",
     section: "Usage report",
   },
   LOG_LEVEL: {

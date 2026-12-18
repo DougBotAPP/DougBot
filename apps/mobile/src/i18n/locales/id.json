@@ -11,6 +11,28 @@
     "or": "atau"
   },
   "auth": {
+    "demo": {
+      "welcome": "Bagaimana Anda ingin memulai?",
+      "try": "Kenali Doug tanpa masuk",
+      "example": "Demo dengan data fiktif",
+      "intro": "Halo, saya Doug!",
+      "prompt": "Apa yang perlu saya lakukan dengan catatan ini?",
+      "meeting": "Rapat dengan Lia",
+      "note": "Bia akan mengirim penawaran harga etalase hari ini. Jika Lia menyetujuinya paling lambat Jumat, Caio dapat memasangnya hari Senin.",
+      "askTasks": "Susun daftar tugas",
+      "askDraft": "Tulis pesan untuk Lia",
+      "tasks": "Pembagian tugas",
+      "quote": "Bia mengirim penawaran hari ini.",
+      "approve": "Lia menyetujui penawaran paling lambat Jumat.",
+      "install": "Setelah disetujui, Caio memasang etalase hari Senin.",
+      "draft": "Draf untuk Lia",
+      "message": "Halo, Lia! Bia akan mengirim penawaran harga etalase hari ini. Bisakah kamu memberi kabar paling lambat Jumat? Jika kamu setuju, Caio dapat memasangnya hari Senin.",
+      "start": "Cara mulai menggunakan Doug",
+      "computer": "Mulai di komputer",
+      "download": "Buka alamat ini di komputer untuk memasang DougBot secara gratis.",
+      "copy": "Salin tautan instalasi",
+      "copyFailed": "Gagal menyalin. Tekan lama alamat untuk menyalinnya."
+    },
     "skyLabel": "Langit berisi agen",
     "social": {
       "failed": "Belum bisa memasukkanmu sekarang. Coba lagi.",

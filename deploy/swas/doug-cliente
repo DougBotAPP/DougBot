@@ -37,7 +37,7 @@
 #   DOUG_PROXY_CADDYFILE     (externo) o caminho do Caddyfile DENTRO do contêiner do proxy (padrão
 #                            /etc/caddy/Caddyfile): depois do reload o `caddy adapt` dele tem de
 #                            listar o endereço do cliente, senão o proxy não enxerga o arquivo do site
-#   DOUG_IMAGE_REPO          repositório da imagem (padrão agentes-zim)
+#   DOUG_IMAGE_REPO          repositório da imagem (padrão dougbot)
 #   DOUG_CLIENT_QUOTA_GB     cota de disco por cliente, em GB (padrão 40)
 #   DOUG_PORTA_INICIAL       primeira porta de loopback a tentar (padrão 3100)
 #   DOUG_PORTA_FINAL         última porta (padrão 3999)
@@ -46,7 +46,7 @@
 #   DOUG_UID_BASE            o uid de um cliente é DOUG_UID_BASE + o código (padrão 1000000000, longe
 #                            das faixas de /etc/subuid e /etc/subgid dos logins da máquina)
 #   DOUG_ETC_DIR             onde ficam passwd, group, subuid e subgid (padrão /etc)
-# E, só no ambiente: DOUG_IMAGE, a imagem de `novo` (senão: a mais nova agentes-zim:doug-* desta máquina).
+# E, só no ambiente: DOUG_IMAGE, a imagem de `novo` (senão: a mais nova dougbot:doug-* desta máquina).
 #
 # Cada cliente tem o uid DOUG_UID_BASE + o código, dono de dados/files, e a rede 10.64.<código>.0/24
 # (DOUG_REDE): por isso o código vai de 000 a 255. O `novo` confere o uid e grava DOUG_UID no .env; os
@@ -55,7 +55,7 @@
 # Contrato com doug-atualizar-clientes: pasta <raiz>/<codigo>-<slug>/ (root, 711) com compose.yml e
 # .env (root, sem escrita para grupo nem outros) e dados/; registro em <raiz>/clientes.tsv (codigo
 # slug nome porta imagem criado_em, sem cabeçalho, 600); projeto do Compose doug-<codigo>; serviços
-# `agentes` e `postgres`; DOUG_IMAGE no .env; trava única <raiz>/.lock (600, flock obrigatório);
+# `dougbot` e `postgres`; DOUG_IMAGE no .env; trava única <raiz>/.lock (600, flock obrigatório);
 # backups em <raiz>/backups/<codigo>/ (root, 700), fora de dados/: os deste script se chamam
 # manual-<slug>-<data> e remocao-<slug>-<data>; os do atualizador são pre-<slug>-<imagem>-<data> e
 # falhou-<slug>-<imagem>-<data>, e `limpar-backups` e `remover` também os cobrem.
@@ -65,6 +65,8 @@ shopt -u patsub_replacement 2>/dev/null || true
 
 SCRIPT=$(readlink -f "${BASH_SOURCE[0]}")
 SWAS_DIR=$(dirname "$SCRIPT")
+# Estas variáveis identificam recursos de um cliente. Só o .env dele pode fornecê-las.
+unset DOUG_CLIENT_CODE DOUG_MEETING_VOLUME DOUG_HOST_PORT DOUG_REDE POSTGRES_PASSWORD
 RAIZ=${DOUG_CLIENTES_DIR:-/opt/doug-clientes}
 REGISTRO=$RAIZ/clientes.tsv
 
@@ -133,7 +135,7 @@ SITES_GRUPO=$(valor DOUG_PROXY_SITES_GRUPO "")
 UID_BASE=$(valor DOUG_UID_BASE 1000000000)
 ETC_DIR=$(valor DOUG_ETC_DIR /etc)
 CADDY_ADMIN=unix//run/caddy-admin/admin.sock
-REPO_IMAGEM=$(valor DOUG_IMAGE_REPO agentes-zim)
+REPO_IMAGEM=$(valor DOUG_IMAGE_REPO dougbot)
 
 # Estes valores entram em contas e em comandos: só número.
 for v in COTA_GB PORTA_INICIAL PORTA_FINAL SAUDE_S TRAVA_S UID_BASE; do
@@ -379,14 +381,14 @@ registro_tira() { # <codigo>
   mv "$tmp" "$REGISTRO"
 }
 
-# Lê um cliente do registro em CODIGO, SLUG, NOME, PORTA, IMAGEM_REG, CRIADO e PASTA. O que vem do
+# Lê um cliente do registro em CODIGO, SLUG, NOME, PORTA, IMAGEM_REG e PASTA. O que vem do
 # arquivo é conferido de novo: ele vira nome de pasta e linha de configuração do proxy.
 carrega_cliente() { # <codigo>
   local linha
   valida_codigo "$1"
   linha=$(registro_linha "$1")
   [[ -n $linha ]] || erro "o cliente $1 não está em $REGISTRO (veja: doug-cliente lista)"
-  IFS=$'\t' read -r CODIGO SLUG NOME PORTA IMAGEM_REG CRIADO <<<"$linha"
+  IFS=$'\t' read -r CODIGO SLUG NOME PORTA IMAGEM_REG _ <<<"$linha"
   valida_slug "$SLUG"
   [[ $PORTA =~ ^[0-9]+$ ]] || erro "a linha do cliente $1 em $REGISTRO tem uma porta inválida: \"$PORTA\""
   PASTA=$RAIZ/$CODIGO-$SLUG
@@ -453,14 +455,14 @@ compose_caddy() {
 caddy_arquivo() { printf '%s/%s.caddy' "$SITES_DIR" "$1"; }
 
 # O endereço do servidor do cliente para o proxy. No modo externo o proxy é um contêiner na rede do
-# cliente (a rede doug-<codigo>) e fala com o servidor pelo alias doug-<codigo>-agentes, que o
+# cliente (a rede doug-<codigo>) e fala com o servidor pelo alias doug-<codigo>-dougbot, que o
 # compose.yml dá ao serviço nessa rede (não pelo nome do contêiner, que depende da versão do
 # Compose; o alias leva o código porque o proxy está em todas as redes e um alias repetido
 # escolheria um cliente qualquer); no modo próprio o Caddy está na rede do host e usa a porta de
 # loopback.
 upstream_de() { # codigo porta
   if [[ $PROXY_MODE == externo ]]; then
-    printf 'doug-%s-agentes:3000' "$1"
+    printf 'doug-%s-%s:3000' "$1" "$SERVIDOR"
   else
     printf '127.0.0.1:%s' "$2"
   fi
@@ -653,9 +655,9 @@ porta_ocupada() { # <porta>: algo já escuta nela neste host
   (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
 }
 
-porta_livre() { # [<pasta a ignorar>]
+porta_livre() {
   local porta tomadas
-  tomadas=$(portas_tomadas "${1:-}")
+  tomadas=$(portas_tomadas)
   for ((porta = PORTA_INICIAL; porta <= PORTA_FINAL; porta++)); do
     [[ $tomadas == *" $porta "* ]] && continue
     porta_ocupada "$porta" && continue
@@ -680,7 +682,7 @@ esperar_saude() { # <porta>
 esperar_banco() { # <codigo> <pasta>
   local limite=$((SECONDS + 90))
   while ((SECONDS < limite)); do
-    if compose "$1" "$2" exec -T postgres pg_isready -h 127.0.0.1 -U agentes -d agentes >/dev/null 2>&1; then
+    if compose "$1" "$2" exec -T postgres pg_isready -h 127.0.0.1 -U "$BANCO_USUARIO" -d "$BANCO_NOME" >/dev/null 2>&1; then
       return 0
     fi
     sleep "${DOUG_HEALTH_INTERVALO:-3}"
@@ -714,10 +716,10 @@ cota_kb() { awk -v c="$COTA_GB" 'BEGIN { printf "%.0f", c * 1048576 }'; }
 # não registrados (caíram antes do fim; o `novo` os continua), menos a pasta ignorada. Uma pasta
 # por linha.
 pastas_de_clientes() { # [<pasta a ignorar>]
-  local codigo slug resto d
+  local codigo slug d
   declare -A vistas=()
   if [[ -s $REGISTRO ]]; then
-    while IFS=$'\t' read -r codigo slug resto || [[ -n ${codigo:-} ]]; do
+    while IFS=$'\t' read -r codigo slug _ || [[ -n ${codigo:-} ]]; do
       [[ -z ${codigo:-} || $codigo == \#* ]] && continue
       d=$RAIZ/$codigo-$slug
       [[ $d == "${1:-}" || -n ${vistas[$d]:-} ]] && continue
@@ -806,6 +808,48 @@ ajusta_permissoes() { # <pasta> [-hR]
 
 # ─── novo ────────────────────────────────────────────────────────────────────
 
+# O compose instalado é a referência, inclusive numa retomada. POSTGRES_* só inicializa
+# um volume vazio. Renomear um serviço deixaria o anterior de pé na mesma porta.
+SERVIDOR=dougbot
+BANCO_USUARIO=dougbot
+BANCO_NOME=dougbot
+identidade_instalada() {
+  local arquivo=$PASTA/compose.yml
+  [[ $(env_valor "$PASTA/.env" DOUG_CLIENT_CODE) == "$CODIGO" ]] || erro "DOUG_CLIENT_CODE em $PASTA/.env não corresponde a $CODIGO"
+  [[ -f $arquivo ]] || erro "falta $arquivo: recupere o compose original antes de usar os dados existentes"
+  SERVIDOR=$(sed -nE 's/^  (dougbot|agentes):[[:space:]]*$/\1/p' "$arquivo")
+  BANCO_USUARIO=$(awk '$1 == "POSTGRES_USER:" {print $2}' "$arquivo")
+  BANCO_NOME=$(awk '$1 == "POSTGRES_DB:" {print $2}' "$arquivo")
+  [[ $SERVIDOR == dougbot || $SERVIDOR == agentes ]] &&
+    [[ $BANCO_USUARIO =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ && $BANCO_NOME =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] &&
+    grep -qxF '      - ./dados/postgres:/var/lib/postgresql' "$arquivo" &&
+    grep -qxF '      - ./dados/files:/data/files' "$arquivo" ||
+    erro "confira serviço, POSTGRES_USER, POSTGRES_DB e volumes em $arquivo: não reconheci a instalação"
+  if [[ ${1:-} != retomada && ! -s $PASTA/dados/postgres/18/docker/PG_VERSION ]]; then
+    erro "não encontrei PG_VERSION em $PASTA/dados/postgres/18/docker: confira a montagem antes de iniciar um banco vazio"
+  fi
+  diz "  serviço: $SERVIDOR, Postgres: usuário $BANCO_USUARIO, banco $BANCO_NOME"
+}
+
+# Só estes campos identificam o serviço e o banco. Imagens e volumes são os do modelo.
+instala_compose() {
+  local tmp
+  tmp=$(mktemp "$PASTA/.compose.XXXXXX")
+  sed -e "s/^  dougbot:$/  $SERVIDOR:/" \
+      -e "s/DOUG_COMPOSE_SERVICE: dougbot/DOUG_COMPOSE_SERVICE: $SERVIDOR/" \
+      -e "s|http://dougbot:3000|http://$SERVIDOR:3000|" \
+      -e "s/}-dougbot\"/}-$SERVIDOR\"/" \
+      -e "s/POSTGRES_USER: dougbot/POSTGRES_USER: $BANCO_USUARIO/" \
+      -e "s/POSTGRES_DB: dougbot/POSTGRES_DB: $BANCO_NOME/" \
+      -e "s/PGUSER: dougbot/PGUSER: $BANCO_USUARIO/" \
+      -e "s/PGDATABASE: dougbot/PGDATABASE: $BANCO_NOME/" \
+      -e "s|://dougbot:|://$BANCO_USUARIO:|" \
+      -e "s|:5432/dougbot|:5432/$BANCO_NOME|" \
+      "$SWAS_DIR/compose.cliente.yml" >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$PASTA/compose.yml"
+}
+
 # Preenche o modelo do .env: __NOME__ vira o valor.
 preenche_env() { # <porta> <imagem> <segredo> <senha do banco> <hash do link do dono> <uid>
   local texto
@@ -813,7 +857,7 @@ preenche_env() { # <porta> <imagem> <segredo> <senha do banco> <hash do link do 
   texto=${texto//__CODIGO__/$CODIGO}
   texto=${texto//__IMAGEM__/$2}
   texto=${texto//__PUBLIC_URL__/https://$SLUG.$DOMINIO}
-  texto=${texto//__AGENTES_SECRET__/$3}
+  texto=${texto//__DOUGBOT_SECRET__/$3}
   texto=${texto//__POSTGRES_PASSWORD__/$4}
   texto=${texto//__OWNER_CLAIM_SHA256__/$5}
   texto=${texto//__PORTA__/$1}
@@ -837,7 +881,9 @@ segredo() { # base64|hex
 
 imagem_padrao() {
   tem_docker || return 0
-  dk images --format '{{.Repository}}:{{.Tag}}' "$REPO_IMAGEM" 2>/dev/null | grep -m1 ":doug-" || true
+  local imagens
+  imagens=$(dk images --format '{{.Repository}}:{{.Tag}}' "$REPO_IMAGEM" 2>/dev/null) || return 0
+  grep -m1 ":doug-" <<<"$imagens" || grep -m1 -xF "$REPO_IMAGEM:current" <<<"$imagens" || true
 }
 
 limpa_env_novo() { [[ -z ${PASTA:-} ]] || rm -f "$PASTA/.env.novo"; }
@@ -892,9 +938,16 @@ cmd_novo() {
     erro "$pasta/dados/postgres já tem dados e o .env se foi: sem a senha o banco não abre. Confira o que houve antes de seguir"
   fi
 
+  if ((!existente)) && tem_docker; then
+    local containers
+    containers=$(dk ps -aq --filter "label=com.docker.compose.project=doug-$CODIGO") || erro "não consegui conferir o projeto doug-$CODIGO"
+    [[ -z $containers ]] || erro "o projeto doug-$CODIGO já tem contêineres e falta o .env: confira a instalação antes de criar outra"
+  fi
+
   # A imagem: numa pasta já começada vale a do .env; pedir outra aqui é recusado, para o .env e o
   # registro não divergirem (trocar a imagem de um cliente é com o doug-atualizar-clientes).
   if ((existente)); then
+    identidade_instalada retomada
     local img_env
     img_env=$(env_valor "$pasta/.env" DOUG_IMAGE)
     [[ -n $img_env ]] || erro "$pasta/.env não tem DOUG_IMAGE"
@@ -905,7 +958,7 @@ cmd_novo() {
   else
     [[ -n $IMAGEM ]] || IMAGEM=$(imagem_padrao)
   fi
-  [[ -n $IMAGEM ]] || erro "qual imagem? Passe --imagem agentes-zim:doug-<sha> ou DOUG_IMAGE (nenhuma agentes-zim:doug-* nesta máquina)"
+  [[ -n $IMAGEM ]] || erro "qual imagem? Passe --imagem dougbot:doug-<sha> ou DOUG_IMAGE (nenhuma $REPO_IMAGEM:doug-* ou $REPO_IMAGEM:current nesta máquina)"
   valida_imagem "$IMAGEM"
   if tem_docker && ! dk image inspect "$IMAGEM" >/dev/null 2>&1; then
     erro "a imagem $IMAGEM não existe nesta máquina (docker images $REPO_IMAGEM)"
@@ -958,7 +1011,7 @@ cmd_novo() {
 
   passo "preparando a pasta"
   mkdir -p "$pasta/dados/postgres" "$pasta/dados/files" "$pasta/dados/whatsapp"
-  install -m 644 "$SWAS_DIR/compose.cliente.yml" "$pasta/compose.yml"
+  instala_compose
 
   local link=$pasta/link-do-dono.txt
   if ((existente)); then
@@ -969,16 +1022,20 @@ cmd_novo() {
       printf 'DOUG_UID=%s\n' "$uid" >>"$pasta/.env"
     fi
   else
-    local token seg_agentes seg_pg
+    local token seg_mestre seg_pg volume
     token=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n') || erro "o openssl não gerou o link do dono (confira: openssl rand -base64 32)"
     [[ -n $token ]] || erro "o openssl não gerou o link do dono"
-    seg_agentes=$(segredo base64)
+    seg_mestre=$(segredo base64)
     seg_pg=$(segredo hex)
+    # O volume do bot sobrevive ao down. Um código reutilizado nunca herda o login anterior.
+    volume=$(openssl rand -hex 12) || erro "o openssl não gerou o nome do volume do bot"
+    [[ -n $volume ]] || erro "nome vazio para o volume do bot"
     local claim_hash
     claim_hash=$(printf '%s' "$token" | sha256sum | awk '{ print $1 }')
     rm -f "$pasta/.env.novo"
     umask 077
-    preenche_env "$porta" "$IMAGEM" "$seg_agentes" "$seg_pg" "$claim_hash" "$uid" >"$pasta/.env.novo"
+    preenche_env "$porta" "$IMAGEM" "$seg_mestre" "$seg_pg" "$claim_hash" "$uid" >"$pasta/.env.novo"
+    printf '\nDOUG_MEETING_VOLUME=doug-%s-meeting-account-%s\n' "$CODIGO" "$volume" >>"$pasta/.env.novo"
     mv "$pasta/.env.novo" "$pasta/.env"
     printf 'https://%s.%s/owner#claim=%s\n' "$SLUG" "$DOMINIO" "$token" >"$link"
     umask 022
@@ -1008,19 +1065,23 @@ cmd_novo() {
 # ─── compose: reinstala o compose.yml e completa o .env ──────────────────────
 
 # O modelo mudou (uma variável nova, um limite): reinstala o compose.yml e acrescenta ao .env o
-# que faltar, sem mexer no que já existe. Não inventa segredo: sem AGENTES_SECRET ou
+# que faltar, sem mexer no que já existe. Não inventa segredo: sem o segredo mestre ou
 # POSTGRES_PASSWORD o .env não é deste cliente, e um novo tornaria ilegível o que ele já guardou.
 cmd_compose() {
   ((${#POSICIONAIS[@]} == 1)) || erro "uso: doug-cliente compose <codigo>"
   ((DRY)) || trava
   carrega_cliente "${POSICIONAIS[0]}"
   pasta_pronta
-  local env=$PASTA/.env agentes pg imagem chave valor linha uid
-  agentes=$(env_valor "$env" AGENTES_SECRET)
+  identidade_instalada
+  local env=$PASTA/.env mestre antigo pg imagem chave valor linha uid
+  mestre=$(env_valor "$env" DOUGBOT_SECRET)
+  antigo=$(env_valor "$env" AGENTES_SECRET)
+  [[ -z $mestre || -z $antigo || $mestre == "$antigo" ]] || erro "segredos mestres diferentes em $env: preserve o original"
+  mestre=${mestre:-$antigo}
   pg=$(env_valor "$env" POSTGRES_PASSWORD)
   imagem=$(env_valor "$env" DOUG_IMAGE)
   [[ -n $imagem ]] || imagem=$IMAGEM_REG
-  [[ -n $agentes && -n $pg ]] || erro "o $env não tem AGENTES_SECRET e POSTGRES_PASSWORD: não invento segredos para um cliente que já tem dados. Confira o que houve com o arquivo"
+  [[ -n $mestre && -n $pg ]] || erro "o $env precisa do segredo mestre e de POSTGRES_PASSWORD: não invento segredos para um cliente que já tem dados. Confira o que houve com o arquivo"
 
   # O uid vem do .env e não é calculado de novo. Um .env de antes do uid por cliente não o tem: o
   # primeiro uid livre entra nele agora (e dados/files passa a ele, abaixo).
@@ -1033,7 +1094,7 @@ cmd_compose() {
   # O modelo é preenchido numa variável: o erro de um campo sem valor para o comando, em vez de
   # sumir dentro de uma substituição de processo e deixar o .env sem as variáveis novas.
   local modelo
-  modelo=$(preenche_env "$PORTA" "$imagem" "$agentes" "$pg" "" "$uid") \
+  modelo=$(preenche_env "$PORTA" "$imagem" "$mestre" "$pg" "" "$uid") \
     || erro "não consegui preencher o modelo cliente.env.example: nada foi alterado"
 
   local novas="" linhas=""
@@ -1041,8 +1102,8 @@ cmd_compose() {
     [[ $linha =~ ^([A-Z][A-Z0-9_]*)= ]] || continue
     chave=${BASH_REMATCH[1]}
     grep -q "^$chave=" "$env" && continue
-    # O hash do link do dono só existe junto com o link: se faltar, a primeira conta já foi criada.
-    [[ $chave == OWNER_CLAIM_SHA256 ]] && continue
+    # O hash só existe junto com o link. Um segredo antigo mantém a chave original do .env.
+    [[ $chave == OWNER_CLAIM_SHA256 || $chave == DOUGBOT_SECRET ]] && continue
     valor=$linha
     novas+=" $chave"
     linhas+=$valor$'\n'
@@ -1067,7 +1128,7 @@ cmd_compose() {
       printf '%s' "$linhas"
     } >>"$env"
   fi
-  install -m 644 "$SWAS_DIR/compose.cliente.yml" "$PASTA/compose.yml"
+  instala_compose
   ajusta_permissoes "$PASTA" -hR
   # O proxy que perdeu a ligação com a rede (o contêiner dele foi recriado) volta a ela. A rede do
   # cliente parado, sem rede, fica para o `iniciar`.
@@ -1089,7 +1150,7 @@ estado_de() { # <codigo> <pasta>
     printf '?'
     return
   }
-  n=$(compose "$1" "$2" ps --status running -q 2>/dev/null | wc -l | tr -d ' ') || n=?
+  n=$(compose "$1" "$2" ps --status running -q 2>/dev/null | wc -l | tr -d ' ') || n="?"
   case $n in
     0) printf 'parado' ;;
     '?') printf '?' ;;
@@ -1105,8 +1166,8 @@ cmd_lista() {
     return 0
   fi
   printf '%-6s %-24s %-30s %-6s %-9s %s\n' CÓDIGO SLUG NOME PORTA ESTADO IMAGEM
-  local codigo slug nome porta imagem criado
-  while IFS=$'\t' read -r codigo slug nome porta imagem criado || [[ -n ${codigo:-} ]]; do
+  local codigo slug nome porta imagem
+  while IFS=$'\t' read -r codigo slug nome porta imagem _ || [[ -n ${codigo:-} ]]; do
     [[ -z ${codigo:-} || $codigo == \#* ]] && continue
     printf '%-6s %-24s %-30s %-6s %-9s %s\n' "$codigo" "$slug" "${nome:0:30}" "$porta" "$(estado_de "$codigo" "$RAIZ/$codigo-$slug")" "$imagem"
   done <"$REGISTRO"
@@ -1140,6 +1201,7 @@ cmd_iniciar() {
   ((DRY)) || trava
   carrega_cliente "${POSICIONAIS[0]}"
   pasta_pronta
+  identidade_instalada
   if ((DRY)); then
     simula "docker compose -p doug-$CODIGO up -d ($SLUG) e esperar http://127.0.0.1:$PORTA/api/health"
     return 0
@@ -1212,7 +1274,7 @@ faz_backup() { # <codigo> <pasta> <prefixo: manual|remocao>
     return 1
   }
   umask 077
-  if ! compose "$1" "$2" exec -T postgres pg_dump -Fc -U agentes agentes >"$parcial" || [[ ! -s $parcial ]]; then
+  if ! compose "$1" "$2" exec -T postgres pg_dump -Fc -U "$BANCO_USUARIO" -d "$BANCO_NOME" >"$parcial" || [[ ! -s $parcial ]]; then
     rm -f "$parcial"
     umask 022
     printf 'doug-cliente: o pg_dump do banco de %s falhou\n' "$1" >&2
@@ -1229,13 +1291,14 @@ cmd_backup() {
   ((DRY)) || trava
   carrega_cliente "${POSICIONAIS[0]}"
   pasta_pronta
+  identidade_instalada
   if ((DRY)); then
     simula "pg_dump -Fc do banco de $CODIGO para $RAIZ/backups/$CODIGO/manual-$SLUG-<data>.dump"
     return 0
   fi
   faz_backup "$CODIGO" "$PASTA" manual || erro "o backup do banco de $CODIGO falhou"
   diz "Backup: $DESTINO_BACKUP"
-  diz "Os arquivos do cliente (dados/files) não entram: copie $PASTA/dados/files à parte. O AGENTES_SECRET está em $PASTA/.env."
+  diz "Os arquivos do cliente (dados/files) não entram: copie $PASTA/dados/files à parte. O segredo mestre está em $PASTA/.env."
 }
 
 # dados/files num tar ao lado do dump, antes de apagar a pasta. O servidor já está parado, então o
@@ -1252,7 +1315,7 @@ arquiva_files() { # <pasta> <caminho do tar>
   mv "$parcial" "$2"
 }
 
-# Do `stop agentes` até a stack ser derrubada, uma falha deixa o cliente fora do ar sem ninguém ter
+# Do `stop dougbot` até a stack ser derrubada, uma falha deixa o cliente fora do ar sem ninguém ter
 # pedido isso. Este gancho de saída religa o servidor (e o proxy à rede dele) e diz o que aconteceu.
 # Fica desarmado quando a stack é derrubada: dali em diante a remoção não volta atrás.
 REMOVER_PARADO=""
@@ -1264,7 +1327,7 @@ religa_ao_sair() {
   local codigo=${REMOVER_PARADO%%|*} pasta=${REMOVER_PARADO#*|} religou=1 proxy=1
   REMOVER_PARADO=""
   printf 'doug-cliente: a remoção de %s parou depois de parar o servidor dele; religando-o\n' "$codigo" >&2
-  compose "$codigo" "$pasta" up -d agentes >/dev/null 2>&1 || religou=0
+  compose "$codigo" "$pasta" up -d "$SERVIDOR" >/dev/null 2>&1 || religou=0
   liga_proxy_rede "$codigo" 2>/dev/null || proxy=0
   if ((religou && proxy)); then
     printf 'doug-cliente: religuei o servidor de %s e o proxy à rede dele; nada foi removido\n' "$codigo" >&2
@@ -1284,7 +1347,8 @@ cmd_remover() {
   [[ $PASTA == "$RAIZ"/[0-9][0-9][0-9]-* ]] || erro "pasta fora do padrão: $PASTA"
   valida_modo_proxy
 
-  local destino_pasta=$RAIZ/removidos/$CODIGO-$SLUG-$(date +%Y%m%d-%H%M%S)
+  local destino_pasta
+  destino_pasta=$RAIZ/removidos/$CODIGO-$SLUG-$(date +%Y%m%d-%H%M%S)
   diz "Remover o cliente $CODIGO ($SLUG) — $NOME"
   if ((APAGAR)); then
     diz "  1. parar o servidor dele (para nada ser gravado entre o backup e o fim), fazer o backup do banco e arquivar dados/files num tar ao lado do dump, em $RAIZ/backups/$CODIGO/"
@@ -1320,6 +1384,8 @@ cmd_remover() {
   carrega_cliente "${POSICIONAIS[0]}"
   pasta_pronta
 
+  identidade_instalada
+
   # Antes de mexer em qualquer coisa: cabe o tar de dados/files ao lado do dump?
   if ((APAGAR)); then
     local files_kb
@@ -1333,7 +1399,7 @@ cmd_remover() {
   # Só religa o que estava no ar: um cliente parado de propósito (`parar`, uma suspensão) continua
   # parado se a remoção falhar.
   local rodando=""
-  rodando=$(compose "$CODIGO" "$PASTA" ps --status running -q agentes 2>/dev/null) || rodando=""
+  rodando=$(compose "$CODIGO" "$PASTA" ps --status running -q "$SERVIDOR" 2>/dev/null) || rodando=""
   if [[ -n $rodando ]]; then
     REMOVER_PARADO="$CODIGO|$PASTA"
     trap religa_ao_sair EXIT
@@ -1341,14 +1407,14 @@ cmd_remover() {
     diz "  o servidor de $CODIGO já estava parado: se a remoção falhar, ele continua parado"
   fi
   passo "parando o servidor (nada é gravado durante o backup)"
-  compose "$CODIGO" "$PASTA" stop agentes || erro "não consegui parar o servidor de $CODIGO: nada foi removido"
+  compose "$CODIGO" "$PASTA" stop "$SERVIDOR" || erro "não consegui parar o servidor de $CODIGO: nada foi removido"
   passo "backup do banco"
   faz_backup "$CODIGO" "$PASTA" "remocao" || erro "o backup falhou: nada foi removido"
   diz "  $DESTINO_BACKUP"
   local base=${DESTINO_BACKUP%.dump}
   if ((APAGAR)); then
     install -m 600 "$PASTA/.env" "$base.env" || erro "não consegui copiar o .env para $base.env: nada foi removido"
-    diz "  $base.env (o AGENTES_SECRET, para ler as chaves do backup)"
+    diz "  $base.env (o segredo mestre, para ler as chaves do backup)"
     passo "arquivando dados/files"
     arquiva_files "$PASTA" "$base-files.tar" || erro "não consegui arquivar $PASTA/dados/files: nada foi removido"
     diz "  $base-files.tar"
@@ -1402,8 +1468,8 @@ cmd_religar_proxy() {
   fi
   trava
   proxy_rodando || erro "o contêiner do proxy $PROXY_CONTAINER não está rodando (ou não existe): inicie-o (docker start $PROXY_CONTAINER) e rode de novo; não liguei nem recarreguei nada"
-  local codigo slug resto ligados=0 falhas=() recarregou=1
-  while IFS=$'\t' read -r codigo slug resto || [[ -n ${codigo:-} ]]; do
+  local codigo slug ligados=0 falhas=() recarregou=1
+  while IFS=$'\t' read -r codigo slug _ || [[ -n ${codigo:-} ]]; do
     [[ -z ${codigo:-} || $codigo == \#* ]] && continue
     valida_codigo "$codigo"
     if ! rede_existe "$codigo"; then
@@ -1535,9 +1601,9 @@ cmd_cota() {
     diz "Nenhum cliente em $REGISTRO."
     return 0
   fi
-  local acima=0 achou=0 codigo slug nome porta imagem criado kb situacao
+  local acima=0 achou=0 codigo slug kb situacao
   printf '%-6s %-24s %10s %10s %6s  %s\n' CÓDIGO SLUG USADO COTA '%' SITUAÇÃO
-  while IFS=$'\t' read -r codigo slug nome porta imagem criado || [[ -n ${codigo:-} ]]; do
+  while IFS=$'\t' read -r codigo slug _ || [[ -n ${codigo:-} ]]; do
     [[ -z ${codigo:-} || $codigo == \#* ]] && continue
     [[ -z $so || $codigo == "$so" ]] || continue
     achou=1

@@ -51,7 +51,7 @@ FunctionEnd
 
 ; What the Tauri app (identifier app.dougbot.desktop, per user) left: its files in its own folder, its uninstall entry
 ; (`Uninstall\DougBot`, with `MainBinaryName`, which only Tauri's installer writes), its install-folder key under the
-; publisher, its login entry. The person's own data lives elsewhere (`%APPDATA%\app.dougbot.desktop`, `~\.agentes`) and
+; publisher, its login entry. The person's own data lives elsewhere (`%APPDATA%\app.dougbot.desktop`, `~\.dougbot`) and
 ; is never touched. The shortcuts have the same names as this installer's, which has just written them over.
 Function RemoveTauriInstall
   Push $R0

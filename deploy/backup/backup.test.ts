@@ -72,7 +72,7 @@ const objects = (bucket: string) =>
   run(BACKUP, ["list"], { S3_BACKUP_BUCKET: bucket })
     .out.split("\n")
     .map((line) => line.trim().split(/\s+/).pop() ?? "")
-    .filter((name) => name.startsWith("agentes-") || name.endsWith(".txt"))
+    .filter((name) => name.startsWith("dougbot-") || name.endsWith(".txt"))
     .sort();
 function rclone(...args: string[]) {
   const result = Bun.spawnSync(["rclone", ...args], {
@@ -111,7 +111,7 @@ const COUNTS: Record<string, string> = {
 beforeAll(async () => {
   if (!ready) return;
   mkdirSync(join(dir, "tmp"), { recursive: true });
-  for (const name of containers) Bun.spawnSync(["docker", "rm", "-f", name]);
+  for (const name of containers) Bun.spawnSync(["docker", "rm", "-f", "-v", name]);
   for (const server of ["old", "new"]) {
     docker(
       "run",
@@ -177,7 +177,7 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(() => {
-  for (const name of containers) Bun.spawnSync(["docker", "rm", "-f", name]);
+  for (const name of containers) Bun.spawnSync(["docker", "rm", "-f", "-v", name]);
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -237,19 +237,21 @@ describe.skipIf(!ready)("deploy/backup (real Postgres and S3)", () => {
     });
     expect(backup.out).toContain("complete");
     expect(backup.code).toBe(0);
-    const stamp = /agentes-(\d{8}-\d{6})/.exec(backup.out)?.[1];
+    const stamp = /dougbot-(\d{8}-\d{6})/.exec(backup.out)?.[1];
     expect(objects("backups")).toEqual([
-      `agentes-${stamp}.dump.age`,
-      `agentes-${stamp}.evogo_teste.dump.age`,
-      `agentes-${stamp}.files.tar.gz.age`,
-      `agentes-${stamp}.secret.age`,
+      `dougbot-${stamp}.dump.age`,
+      `dougbot-${stamp}.evogo_teste.dump.age`,
+      `dougbot-${stamp}.files.tar.gz.age`,
+      `dougbot-${stamp}.secret.age`,
     ]);
     // Encrypted, the bucket alone reads nothing: not the secret, not a message.
-    const raw = rclone("cat", `:s3:backups/agentes-${stamp}.secret.age`);
+    const raw = rclone("cat", `:s3:backups/dougbot-${stamp}.secret.age`);
     expect(raw).not.toContain(SECRET);
 
     const restored = join(dir, "restored-files");
     mkdirSync(restored);
+    // A newer dump from another product in the same bucket must never win "latest".
+    rclone("copyto", join(dir, "files/org-2/b/c/foto.jpg"), ":s3:backups/agentes-20990101-030000.dump");
     const restore = run(RESTORE, ["latest"], {
       S3_BACKUP_BUCKET: "backups",
       DATABASE_URL: url("new"),
@@ -257,7 +259,7 @@ describe.skipIf(!ready)("deploy/backup (real Postgres and S3)", () => {
       RESTORE_FILES_DIR: restored,
       RESTORE_SECRET_FILE: join(dir, "secret.txt"),
     });
-    expect(restore.out).toContain(`agentes-${stamp} restored`);
+    expect(restore.out).toContain(`dougbot-${stamp} restored`);
     expect(restore.code).toBe(0);
     for (const [db, count] of Object.entries(COUNTS)) {
       expect({ db, rows: psql("new", db, count) }).toEqual({ db, rows: psql("old", db, count) });
@@ -287,6 +289,24 @@ describe.skipIf(!ready)("deploy/backup (real Postgres and S3)", () => {
     const replaced = run(RESTORE, ["latest"], { ...env, RESTORE_REPLACE: "yes" });
     expect(replaced.code).toBe(0);
     expect(psql("new", "dougbot", "select count(*) from agents")).toBe("12");
+  }, 120_000);
+
+  test("an old DougBot dump needs its explicit prefix and stamp", () => {
+    const dump = objects("backups").find((name) => /^dougbot-\d{8}-\d{6}\.dump\.age$/.test(name));
+    expect(dump).toBeDefined();
+    const prefix = "agentes-20200101-030000";
+    rclone("mkdir", ":s3:legacy");
+    rclone("copyto", `:s3:backups/${dump}`, `:s3:legacy/${prefix}.dump.age`);
+    const env = {
+      S3_BACKUP_BUCKET: "legacy",
+      DATABASE_URL: url("new", "recovered"),
+      BACKUP_AGE_IDENTITY: join(dir, "key.txt"),
+    };
+    for (const selector of ["latest", "agentes-latest", "*", "20200101-030000"]) {
+      expect(run(RESTORE, [selector], env).code).not.toBe(0);
+    }
+    expect(run(RESTORE, [prefix], env).code).toBe(0);
+    expect(psql("new", "recovered", "select count(*) from agents")).toBe("12");
   }, 120_000);
 
   test("without an age key the secret never leaves, and unreadable files fail the backup aloud", () => {
@@ -320,10 +340,11 @@ describe.skipIf(!ready)("deploy/backup (real Postgres and S3)", () => {
     const old = join(dir, "old");
     mkdirSync(old);
     const names = [
+      "dougbot-20200101-030000.dump",
+      "dougbot-20200101-030000.evogo_auth.dump.age",
+      "dougbot-20200101-030000.files.tar.gz",
+      "dougbot-20200101-030000.secret.age",
       "agentes-20200101-030000.dump",
-      "agentes-20200101-030000.evogo_auth.dump.age",
-      "agentes-20200101-030000.files.tar.gz",
-      "agentes-20200101-030000.secret.age",
       "notas.txt",
     ];
     for (const name of names) {
@@ -338,7 +359,8 @@ describe.skipIf(!ready)("deploy/backup (real Postgres and S3)", () => {
     });
     expect(code).toBe(0);
     const left = rclone("lsf", ":s3:retention").split("\n").filter(Boolean).sort();
-    expect(left.filter((name) => name.startsWith("agentes-2020"))).toEqual([]);
+    expect(left.filter((name) => name.startsWith("dougbot-2020"))).toEqual([]);
+    expect(left).toContain("agentes-20200101-030000.dump");
     expect(left).toContain("notas.txt");
     expect(left.some((name) => name.endsWith(".evogo_teste.dump"))).toBe(true);
   }, 120_000);

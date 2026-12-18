@@ -13,12 +13,13 @@
 # into coollabsio/coolify as templates/compose/dougbot.yaml (SELF_HOSTING.md and the
 # README next to this file cover the rest).
 #
+# Existing resources: keep the original service, domain, secret and database names (README §8).
 # Coolify fills in what this file leaves open, and nothing here names a host:
-#   SERVICE_URL_AGENTES_3000  a domain for the app, routed to port 3000 (generated on the
+#   SERVICE_URL_DOUGBOT_3000  a domain for the app, routed to port 3000 (generated on the
 #                             first deploy, then the one set under Domains)
 #   PUBLIC_URL                that same address, without the port: the exact address people
 #                             open. Sign-in and every link the app sends come from it.
-#   SERVICE_HEX_64_...        AGENTES_SECRET, which signs sessions and encrypts the model keys
+#   SERVICE_HEX_64_...        DOUGBOT_SECRET, which signs sessions and encrypts the model keys
 #                             organizations store. Keep it: a database restored without it has
 #                             every stored key unreadable.
 #   SERVICE_PASSWORD_POSTGRES the database password, used only by the URL below.
@@ -37,36 +38,38 @@ services:
     # past that, any statement can fail with "could not resize shared memory segment". A ceiling, not an allocation.
     shm_size: 1gb
     environment:
-      POSTGRES_USER: agentes
+      POSTGRES_USER: "${POSTGRES_USER:-dougbot}"
       POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
-      POSTGRES_DB: agentes
+      POSTGRES_DB: "${POSTGRES_DB:-dougbot}"
     volumes:
       # Postgres 18 images keep their data in /var/lib/postgresql/18/docker, under this mount.
       - pgdata:/var/lib/postgresql
     restart: unless-stopped
     healthcheck:
       # Over TCP: on first start the init server listens only on the Unix socket, then restarts.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U agentes -d agentes"]
+      test:
+        - CMD-SHELL
+        - PGPASSWORD="$${POSTGRES_PASSWORD}" psql -X -w -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -c 'SELECT 1'
       interval: 5s
       timeout: 5s
       retries: 10
 
-  agentes:
-    image: ${AGENTES_IMAGE:-ghcr.io/dougbotapp/dougbot:latest}
+  dougbot:
+    image: ${DOUGBOT_IMAGE:-ghcr.io/dougbotapp/dougbot:latest}
     environment:
-      - SERVICE_URL_AGENTES_3000
-      - PUBLIC_URL=${SERVICE_URL_AGENTES}
-      - DATABASE_URL=postgres://agentes:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/agentes
-      - AGENTES_SECRET=${SERVICE_HEX_64_AGENTESSECRET}
+      - SERVICE_URL_DOUGBOT_3000
+      - PUBLIC_URL=${SERVICE_URL_DOUGBOT}
+      - DATABASE_URL=postgres://${POSTGRES_USER:-dougbot}:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/${POSTGRES_DB:-dougbot}
+      - DOUGBOT_SECRET=${SERVICE_HEX_64_DOUGBOTSECRET}
       - FILES_DIR=/data/files
-      - DOUG_COMPOSE_SERVICE=agentes
+      - DOUG_COMPOSE_SERVICE=dougbot
       # The WhatsApp gateway and the meeting bot below and the image's own page reader, on as in every
       # Docker install (docs/adr/doug-0001-whatsapp-numbers.md, docs/adr/doug-0126-meeting-bot.md and
       # docs/adr/doug-0113-firecrawl-local.md, addenda 2026-12-10). A variable set in Coolify wins.
       - FIRECRAWL_LOCAL=${FIRECRAWL_LOCAL:-on}
       - WHATSAPP_GATEWAY_URL=${WHATSAPP_GATEWAY_URL:-http://whatsapp:8080}
       - WHATSAPP_GATEWAY_KEY=${WHATSAPP_GATEWAY_KEY:-${SERVICE_PASSWORD_POSTGRES}}
-      - WHATSAPP_HOOK_URL=http://agentes:3000
+      - WHATSAPP_HOOK_URL=http://dougbot:3000
       - MEETING_BRIDGE_URL=http://meeting-egress:8090
       - MEETING_BRIDGE_KEY=${MEETING_BRIDGE_KEY:-${SERVICE_PASSWORD_POSTGRES}}
     volumes:
@@ -92,17 +95,17 @@ services:
       - /tmp
     # Over it, the kernel stops this container alone and Docker restarts it, instead of the
     # machine swapping until Postgres or the Coolify proxy is killed. On a 4 GB host, set 3g.
-    mem_limit: ${AGENTES_MEMORY:-8g}
-    memswap_limit: ${AGENTES_MEMORY:-8g}
+    mem_limit: ${DOUGBOT_MEMORY:-8g}
+    memswap_limit: ${DOUGBOT_MEMORY:-8g}
 
   whatsapp-db:
     # The WhatsApp gateway's two databases, beside the app's on the same Postgres: made once, left alone after.
     image: pgvector/pgvector:0.8.7-pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
     environment:
       - PGHOST=postgres
-      - PGUSER=agentes
+      - PGUSER=${POSTGRES_USER:-dougbot}
       - PGPASSWORD=${SERVICE_PASSWORD_POSTGRES}
-      - PGDATABASE=agentes
+      - PGDATABASE=${POSTGRES_DB:-dougbot}
     entrypoint:
       - sh
       - -c
@@ -128,8 +131,8 @@ services:
     environment:
       - SERVER_PORT=8080
       - GLOBAL_API_KEY=${WHATSAPP_GATEWAY_KEY:-${SERVICE_PASSWORD_POSTGRES}}
-      - POSTGRES_AUTH_DB=postgresql://agentes:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/evogo_auth?sslmode=disable
-      - POSTGRES_USERS_DB=postgresql://agentes:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/evogo_users?sslmode=disable
+      - POSTGRES_AUTH_DB=postgresql://${POSTGRES_USER:-dougbot}:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/evogo_auth?sslmode=disable
+      - POSTGRES_USERS_DB=postgresql://${POSTGRES_USER:-dougbot}:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/evogo_users?sslmode=disable
       - DATABASE_SAVE_MESSAGES=false
       - WEBHOOK_FILES=false
       - EVENT_IGNORE_STATUS=true

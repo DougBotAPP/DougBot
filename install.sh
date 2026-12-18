@@ -60,7 +60,7 @@ main() {
         "--lang (ou DOUGBOT_LANG) é pt ou en, e veio $LANG_ASKED.")"
       ;;
   esac
-  PLAN=0 YES=0 MYDOUG=0 DIR='' DIR_FLAG='' OUT=1 COMPUTER='' prev=''
+  PLAN=0 YES=0 MYDOUG=0 VPS=0 DIR='' DIR_FLAG='' OUT=1 COMPUTER='' prev=''
   GITHUB_LOGIN=${DOUGBOT_GITHUB:-}
   n=$#
   while [ "$n" -gt 0 ]; do
@@ -74,7 +74,8 @@ main() {
     case $arg in
       --plan | --dry-run) PLAN=1 ;;
       --yes | -y) YES=1 ;;
-      --mydoug)
+      --mydoug | --vps)
+        if [ "$arg" = --vps ]; then VPS=1; fi
         MYDOUG=1 YES=1
         set -- "$@" "$arg"
         ;;
@@ -130,6 +131,11 @@ main() {
   t_init "$OUT"
 
   OS=$(uname -s)
+  if [ "$VPS" = 1 ] && [ "$OS" != Linux ]; then
+    die "$(pick "Run this command on a Linux VPS." "Rode este comando numa VPS Linux.")" \
+      "$(pick "On your computer, use the app: https://dougbot.app/download" \
+        "No seu computador, use o app em https://dougbot.app/download")"
+  fi
   ARCH=$(uname -m)
   COMPOSE_ASSET='' COMPOSE_SHA256=''
   case "$OS-$ARCH" in
@@ -257,7 +263,7 @@ main() {
   if [ -z "$DIR" ]; then
     # DougBot's folder; one installed before the rename keeps its own (docs/adr/doug-0044-dougbot-official-repo.md).
     if [ "$IS_ROOT" = 1 ]; then DIR=/opt/dougbot OLD_DIR=/opt/agentes; else DIR=$HOME/dougbot OLD_DIR=$HOME/agentes; fi
-    if [ ! -f "$DIR/.env" ] && dougbot_folder "$OLD_DIR"; then
+    if [ "$VPS" = 0 ] && [ ! -f "$DIR/.env" ] && dougbot_folder "$OLD_DIR"; then
       DIR=$OLD_DIR
     elif [ -f "$OLD_DIR/.env" ] && ! dougbot_folder "$OLD_DIR"; then
       t_step "$(pick "$OLD_DIR is an install of agentes.chat, the original project: it stays as it is, and DougBot goes in $DIR" \
@@ -266,11 +272,20 @@ main() {
   fi
   case $DIR in /*) ;; *) DIR=$PWD/$DIR ;; esac
 
+  # Check before placing even the installer bundle in .runtime, including an explicit --dir.
+  for compose in compose.yaml compose.yml docker-compose.yml docker-compose.yaml; do
+    [ -f "$DIR/$compose" ] || continue
+    if grep -Eq 'agentes-chat/agentes([^-/[:alnum:]_]|$)' "$DIR/$compose" ||
+      { grep -Eq '^  agentes:' "$DIR/$compose" && ! dougbot_folder "$DIR"; }; then
+      die "$(pick "I can't identify $DIR as a DougBot installation." "Não consegui confirmar que $DIR é do DougBot.")" \
+        "$(pick "Use --dir with a new folder for DougBot." "Use --dir com uma pasta nova para o DougBot.")"
+    fi
+    break
+  done
   registry_login
 
   SETUP=''
-  # AGENTES_INSTALL_SETUP: its name before DougBot's, still read.
-  LOCAL_SETUP=${DOUGBOT_INSTALL_SETUP:-${AGENTES_INSTALL_SETUP:-}}
+  LOCAL_SETUP=${DOUGBOT_INSTALL_SETUP:-}
   if [ -n "$LOCAL_SETUP" ]; then
     case $LOCAL_SETUP in /*) ;; *) LOCAL_SETUP=$PWD/$LOCAL_SETUP ;; esac
     [ -f "$LOCAL_SETUP" ] ||
@@ -310,8 +325,8 @@ main() {
   trap - EXIT
   cd "$DIR"
   # The setup draws in this frame: no logo or ┌ of its own, and it closes the frame (packages/setup/src/term.ts).
-  AGENTES_FRAME=1
-  export AGENTES_FRAME
+  DOUGBOT_FRAME=1
+  export DOUGBOT_FRAME
   exec "$@" <"$SETUP_IN"
 }
 
@@ -403,6 +418,7 @@ Usage: curl -fsSL https://dougbot.app/install | sh -s -- [options] [setup option
   --dir <folder>      Where DougBot lives: /opt/dougbot as root, ~/dougbot otherwise.
   --lang <pt|en>      The language of this installer and the setup. Without it: DOUGBOT_LANG, else this
                       computer's locale, Portuguese when the locale names none.
+  --vps               New Linux VPS or reconnect to its public HTTPS address.
   --mydoug            VPS setup without questions. Includes --yes and --network dougbot.
                       The private first-account link appears only on a terminal.
   --network dougbot   From anywhere on a DougBot domain. Public traffic goes through Cloudflare,
@@ -433,6 +449,7 @@ Uso: curl -fsSL https://dougbot.app/install | sh -s -- [opções] [opções do a
   --dir <pasta>       Onde o DougBot fica: /opt/dougbot como root, ~/dougbot nos outros casos.
   --lang <pt|en>      O idioma deste instalador e do assistente. Sem a opção: DOUGBOT_LANG, senão o
                       idioma deste computador, e português quando ele não diz nenhum.
+  --vps               Instala na VPS Linux nova ou reencontra o endereço HTTPS público.
   --mydoug            Instala na VPS sem perguntas. Inclui --yes e --network dougbot.
                       O link privado da primeira conta só aparece no terminal.
   --network dougbot   De qualquer lugar, em um domínio do DougBot. A conexão pública passa pela
@@ -874,7 +891,7 @@ as_root() {
   if [ -z "$LANG_FLAG" ]; then set -- --lang "$SAY" "$@"; fi
   # An install this user has keeps its folder: as root, the default folder is another one.
   if [ -z "$DIR_FLAG" ] && [ -f "${HOME:-}/dougbot/.env" ]; then DIR_FLAG=$HOME/dougbot; fi
-  if [ -z "$DIR_FLAG" ] && dougbot_folder "${HOME:-}/agentes"; then DIR_FLAG=$HOME/agentes; fi
+  if [ "$VPS" = 0 ] && [ -z "$DIR_FLAG" ] && dougbot_folder "${HOME:-}/agentes"; then DIR_FLAG=$HOME/agentes; fi
   if [ -n "$DIR_FLAG" ]; then set -- --dir "$DIR_FLAG" "$@"; fi
   if [ "$YES" = 1 ]; then set -- --yes "$@"; fi
   sudo_flag=''
@@ -920,7 +937,10 @@ dougbot_folder() {
     if grep -Eq 'agentes-chat/agentes([^-/[:alnum:]_]|$)' "$1/$compose"; then
       return 1
     fi
-    return 0
+    # A missing image or a local tag alone cannot identify the app that owns the database.
+    grep -Eq 'ghcr[.]io/dougbotapp/dougbot([:@]|$)|DOUGBOT_IMAGE' "$1/$compose" ||
+      grep -Eq '^(DOUGBOT_SECRET=.+|(AGENTES|DOUGBOT)_IMAGE=ghcr[.]io/dougbotapp/dougbot[:@])' "$1/.env"
+    return $?
   done
   return 1
 }

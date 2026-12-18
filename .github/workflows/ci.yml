@@ -911,7 +911,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           cd "$RUNNER_TEMP/native"
-          gh release upload "$TAG" agentes-native-*.tar.gz native.json native.json.sig --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" dougbot-native-*.tar.gz native.json native.json.sig --clobber --repo "$GITHUB_REPOSITORY"
 
   # The one check to require once branch protection is on: red when any job failed or was
   # cancelled; a skipped job is fine (nothing it covers changed).

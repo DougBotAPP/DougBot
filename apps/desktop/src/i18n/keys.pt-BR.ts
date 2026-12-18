@@ -219,6 +219,9 @@ export const desktopPtBR = {
   },
   start: {
     browser: "Conclua o cadastro com Google no navegador",
+    openHere: "Abrir DougBot só neste {{device}}",
+    openPublic: "Abrir DougBot e publicar em mydoug.app",
+    options: "Acesso e privacidade",
     google: "Registrar com Google e publicar em mydoug.app",
     local: "Usar conta local",
     publish:
@@ -546,7 +549,7 @@ export const desktopPtBR = {
     erase: "Apagar e começar de novo…",
     eraseTitle: "Apagar o DougBot neste {{device}}?",
     eraseBody:
-      "Os workspaces dele somem para todos que os usam, em qualquer aparelho. Os dados dele vão para {{path}} e ficam lá. O que os agentes dele guardavam neste {{device}}, como navegadores e logins, é apagado. Os arquivos dos agentes em ~/agentes são seus e ficam onde estão. Depois você configura de novo, com um novo dono.",
+      "Os workspaces dele somem para todos que os usam, em qualquer aparelho. Os dados dele vão para {{path}} e ficam lá. O que os agentes dele guardavam neste {{device}}, como navegadores e logins, é apagado. Os arquivos dos agentes em ~/dougbot são seus e ficam onde estão. Depois você configura de novo, com um novo dono.",
     eraseConfirm: "Apagar",
     erased: "Apagado. Os dados antigos estão em {{path}}.",
     eraseMoveFailed:

@@ -29,7 +29,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const folder = () => new f.Folder(join(root, ".agentes"));
+const folder = () => new f.Folder(join(root, ".dougbot"));
 /** A bundle of the app's server files, marked so a copy can be told from another. */
 function fakeBundle(mark: string): string {
   const bundle = join(root, `bundle-${mark}`);
@@ -91,7 +91,7 @@ describe("a new folder", () => {
     expect(f.envGet(env, "TELEMETRY")).toBe("on");
     expect(f.envGet(env, "INSTALL_MODE")).toBe("desktop");
     expect(f.envGet(env, "HOST_COMPUTER_TOKEN")).toBe(readFileSync(dir.hostToken(), "utf8"));
-    expect(f.envGet(env, "AGENTES_SECRET")?.length).toBe(64);
+    expect(f.envGet(env, "DOUGBOT_SECRET")?.length).toBe(64);
     expect(key.length).toBeGreaterThanOrEqual(43);
     expect(key).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(env.startsWith("# DougBot on this computer")).toBe(true);
@@ -100,14 +100,26 @@ describe("a new folder", () => {
       for (const file of [dir.ownerKey(), dir.hostToken(), dir.env()]) expect(statSync(file).mode & 0o777).toBe(0o600);
     }
     // Again, with the usage switch off: nothing it made is replaced.
-    const secret = f.envGet(env, "AGENTES_SECRET");
+    const secret = f.envGet(env, "DOUGBOT_SECRET");
     await f.prepare(dir, false, async () => 4999);
     const again = f.readEnv(dir);
-    expect(f.envGet(again, "AGENTES_SECRET")).toBe(secret);
+    expect(f.envGet(again, "DOUGBOT_SECRET")).toBe(secret);
     expect(f.envGet(again, "PORT")).toBe("4317");
     expect(f.envGet(again, "TELEMETRY")).toBe("off");
     expect(readFileSync(dir.ownerKey(), "utf8")).toBe(key);
     expect(f.installed(dir)).toBe("app");
+  });
+
+  test("an existing server keeps its original encryption secret without adding another", async () => {
+    const dir = new f.Folder(join(root, ".agentes"));
+    mkdirSync(dir.path);
+    writeFileSync(dir.env(), "# DougBot on this computer, run by the DougBot app. Help:\nAGENTES_SECRET=original\n");
+    configurePaths({ home: root, platform: "linux", env: {} });
+    expect(ls.folder().path).toBe(dir.path);
+    await f.prepare(ls.folder(), false, async () => 4317);
+    expect(f.envGet(f.readEnv(dir), "AGENTES_SECRET")).toBe("original");
+    expect(f.envGet(f.readEnv(dir), "DOUGBOT_SECRET")).toBeNull();
+    expect(existsSync(folder().path)).toBe(false);
   });
 
   test("no port to take stops the setup with the words the page reads", async () => {
@@ -323,6 +335,22 @@ describe("backups and the night", () => {
     expect(f.localStamp(new Date(2026, 10, 9, 7, 5, 3))).toBe("2026-11-09-070503");
   });
 
+  test("pruning a shared backup directory leaves old and unrelated archives available", () => {
+    const legacy = "agentes-2026-11-09-030000.tar.gz";
+    for (const name of [
+      legacy,
+      "dougbot-notes.tar.gz",
+      ...[10, 11, 12].map((day) => `dougbot-2026-11-${day}-030000.tar.gz`),
+    ]) {
+      writeFileSync(join(root, name), "x");
+    }
+    expect(f.backupFiles(root)).toHaveLength(4);
+    f.pruneBackups(root);
+    expect(f.backupFiles(root)).toHaveLength(3);
+    expect(existsSync(join(root, legacy))).toBe(true);
+    expect(existsSync(join(root, "dougbot-notes.tar.gz"))).toBe(true);
+  });
+
   test("a restore that failed puts back what was there", () => {
     const dir = join(root, "folder");
     const aside = join(root, "aside");
@@ -430,10 +458,10 @@ describe("a database another build migrated", () => {
   });
 
   test("its database is kept beside the new one, named with the day and a number when that name is taken", () => {
-    const first = "/home/ana/.agentes/db-other-app-2026-12-06";
-    expect(f.otherAppFolder("/home/ana/.agentes", "2026-12-06", () => false)).toBe(first);
-    expect(f.otherAppFolder("/home/ana/.agentes", "2026-12-06", (p) => p === first)).toBe(`${first}-2`);
-    expect(f.otherAppFolder("/home/ana/.agentes", "2026-12-06", () => true)).toBeNull();
+    const first = "/home/ana/.dougbot/db-other-app-2026-12-06";
+    expect(f.otherAppFolder("/home/ana/.dougbot", "2026-12-06", () => false)).toBe(first);
+    expect(f.otherAppFolder("/home/ana/.dougbot", "2026-12-06", (p) => p === first)).toBe(`${first}-2`);
+    expect(f.otherAppFolder("/home/ana/.dougbot", "2026-12-06", () => true)).toBeNull();
   });
 
   /** The app's own server here on a database another build migrated: its server program exits 6 at every start. */
@@ -460,7 +488,7 @@ describe("a database another build migrated", () => {
     const status = ls.status(false);
     expect([status.otherBuild, status.phase, status.keptDb]).toEqual([true, "failing", null]);
     // One start, not three.
-    expect(ls.notes().filter((l) => l === "agentes-server exited with 6")).toHaveLength(1);
+    expect(ls.notes().filter((l) => l === "dougbot-server exited with 6")).toHaveLength(1);
     expect(ls.otherBuild()).toBe(true);
     const to = await ls.otherBuildFromWindow("fresh");
     expect(to).toMatch(/db-other-app-\d{4}-\d{2}-\d{2}$/);
@@ -507,7 +535,7 @@ describe("what the windows ask", () => {
     expect(status.phase).toBe("off");
     expect(status.installed).toBe("none");
     expect(status.run).toBe(false);
-    expect(status.dir).toBe(join(root, ".agentes"));
+    expect(status.dir).toBe(join(root, ".dougbot"));
     expect(status.backups).toEqual({ nightly: true, files: [], copyTo: null, problem: null });
     expect(status.usage).toBe(true);
     expect(status.eraseTo).toBeNull();
@@ -603,14 +631,14 @@ describe("running a program, and the server on the loopback", () => {
 describe("a server left by an app that ended", () => {
   test("Windows finds the folder in its command line whatever the case and the slashes", () => {
     const line =
-      '"C:\\Users\\Ana\\AppData\\Local\\bun.exe" C:\\Users\\ana\\.agentes\\versions\\0.8.29\\server\\native.js --until-stdin-ends --data C:/Users/Ana/.agentes';
-    expect(ls.namesFolder(line, "C:\\Users\\Ana\\.agentes", true)).toBe(true);
-    expect(ls.namesFolder(line, "C:\\Users\\Other\\.agentes", true)).toBe(false);
+      '"C:\\Users\\Ana\\AppData\\Local\\bun.exe" C:\\Users\\ana\\.dougbot\\versions\\0.8.29\\server\\native.js --until-stdin-ends --data C:/Users/Ana/.dougbot';
+    expect(ls.namesFolder(line, "C:\\Users\\Ana\\.dougbot", true)).toBe(true);
+    expect(ls.namesFolder(line, "C:\\Users\\Other\\.dougbot", true)).toBe(false);
   });
 
   test("a Mac and Linux compare the path as it is", () => {
-    const line = "/x/bun /home/a/.agentes/versions/1/server/native.js --data /home/a/.agentes";
-    expect(ls.namesFolder(line, "/home/a/.agentes", false)).toBe(true);
-    expect(ls.namesFolder(line, "/home/A/.agentes", false)).toBe(false);
+    const line = "/x/bun /home/a/.dougbot/versions/1/server/native.js --data /home/a/.dougbot";
+    expect(ls.namesFolder(line, "/home/a/.dougbot", false)).toBe(true);
+    expect(ls.namesFolder(line, "/home/A/.dougbot", false)).toBe(false);
   });
 });

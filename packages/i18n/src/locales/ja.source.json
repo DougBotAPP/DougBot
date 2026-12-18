@@ -17064,13 +17064,13 @@
     "value": "Prefer your own server?"
   },
   "companies.landing.self.lead": {
-    "value": "It's free. On a Linux server, paste this in the terminal:"
+    "value": "Open the private link in your terminal to create your account. Keep the link to yourself."
   },
   "companies.landing.self.guide": {
     "value": "Installation guide"
   },
   "companies.landing.self.apps": {
-    "value": "Download the apps"
+    "value": "Try it on your computer"
   },
   "companies.landing.self.jump": {
     "value": "Run it on your own server"
@@ -17082,7 +17082,7 @@
     "value": "Your right hand, with a whole AI team."
   },
   "companies.landing.hero.lead": {
-    "value": "Doug is your CEO. He runs the operation and leads a team of specialists, from management to the agency. Install it free on your own server, or have our team implement it in your company."
+    "value": "Doug leads your AI team, from management to creative work. Try it on your computer or have our team set it up for your company."
   },
   "companies.landing.hero.hello": {
     "value": "Hi, I’m Doug."
@@ -17220,7 +17220,7 @@
     "value": "Install it yourself, free."
   },
   "companies.landing.start.lead": {
-    "value": "DougBot is open source (AGPL-3.0). Run it on your own server, with your data, and put the app on every computer."
+    "value": "On Mac, Windows or Linux, enter your name and email and open DougBot on this computer only. No Docker required."
   },
   "companies.landing.start.label": {
     "value": "Where to install"
@@ -17229,10 +17229,13 @@
     "value": "Server"
   },
   "companies.landing.start.serverTitle": {
-    "value": "On your server or VPS"
+    "value": "On your Linux VPS"
+  },
+  "companies.landing.start.vps": {
+    "value": "This command creates a public HTTPS address on mydoug.app through Cloudflare, with no prompts and no computer set up for agents."
   },
   "companies.landing.start.serverNote": {
-    "value": "The installer asks a few questions (Enter takes the default), and the server updates itself when a new version comes out."
+    "value": "Guided or private setup (Tailscale or this machine only)"
   },
   "companies.landing.start.desktopTitle": {
     "value": "The app for {{system}}"
@@ -18264,7 +18267,7 @@
     "value": "If you think it's a mistake, ask whoever sent you the link to invite you."
   },
   "onboarding.first.title": {
-    "value": "Build your AI team."
+    "value": "Get started with Doug"
   },
   "onboarding.first.lead": {
     "value": "Who is this space for?"
@@ -18285,7 +18288,7 @@
     "value": "Your company."
   },
   "onboarding.first.companyLead": {
-    "value": "Doug reads this before building the team."
+    "value": "Doug uses these details to tailor your first result."
   },
   "onboarding.first.shortcut": {
     "value": "Public shortcut (optional)"
@@ -18357,16 +18360,47 @@
     "value": "Skip"
   },
   "onboarding.first.aiTitle": {
-    "value": "Connect your plan."
+    "value": "Which AI should Doug use?"
   },
   "onboarding.first.aiLead": {
-    "value": "Sign in once. Your agents use your plan."
+    "value": "Use your plan, a free option or an API key."
   },
   "onboarding.first.next": {
     "value": "Next"
   },
   "onboarding.first.opening": {
     "value": "Opening DougBot…"
+  },
+  "onboarding.first.changeBusiness": {
+    "value": "Tap to change"
+  },
+  "onboarding.first.hello": {
+    "value": "Hi, I’m {{name}}.",
+    "female": "Hi, I’m {{name}}."
+  },
+  "onboarding.first.solo": {
+    "value": "Start with Doug alone"
+  },
+  "onboarding.first.chooseTeam": {
+    "value": "Choose my team"
+  },
+  "onboarding.first.week": {
+    "value": "Plan my week"
+  },
+  "onboarding.first.notes": {
+    "value": "Organize my notes"
+  },
+  "onboarding.first.compare": {
+    "value": "Compare two options"
+  },
+  "onboarding.first.campaign": {
+    "value": "Plan a campaign"
+  },
+  "onboarding.first.customer": {
+    "value": "Draft a reply to a customer"
+  },
+  "onboarding.first.competition": {
+    "value": "Research my competitors"
   },
   "onboarding.stepsLabel": {
     "value": "Steps to get started"
@@ -46116,7 +46150,7 @@
     "value": "In Project Settings → Database, copy the URI connection string."
   },
   "database.how.supabase.3": {
-    "value": "Swap the user and password in it for agentes_leitura and the password you chose, and paste it here."
+    "value": "Swap the user and password in it for dougbot_leitura and the password you chose, and paste it here."
   },
   "database.how.neon.1": {
     "value": "Open the SQL Editor in your Neon project and run the command below (change the password)."
@@ -46125,7 +46159,7 @@
     "value": "In Connect, copy the address of your database."
   },
   "database.how.neon.3": {
-    "value": "Swap the user and password in it for agentes_leitura and the password you chose, and paste it here."
+    "value": "Swap the user and password in it for dougbot_leitura and the password you chose, and paste it here."
   },
   "database.how.railway.1": {
     "value": "In the Postgres service, open Data → Query and run the command below (change the password)."
@@ -46134,7 +46168,7 @@
     "value": "In Variables, copy `DATABASE_PUBLIC_URL` (`DATABASE_URL` is internal and doesn't work from here)."
   },
   "database.how.railway.3": {
-    "value": "Swap the user and password in it for agentes_leitura and the password you chose, and paste it here."
+    "value": "Swap the user and password in it for dougbot_leitura and the password you chose, and paste it here."
   },
   "database.how.rds.1": {
     "value": "Connect to the database with your usual tool and run the command below (change the password)."
@@ -46143,7 +46177,7 @@
     "value": "In Connectivity & security, copy the endpoint. The database needs public access on port 5432."
   },
   "database.how.rds.3": {
-    "value": "Build the address postgres://agentes_leitura:password@endpoint:5432/database and paste it here."
+    "value": "Build the address postgres://dougbot_leitura:password@endpoint:5432/database and paste it here."
   },
   "database.how.render.1": {
     "value": "Connect with the PSQL command from the database page and run the command below (change the password)."
@@ -46152,7 +46186,7 @@
     "value": "In Connections, copy the External Database URL."
   },
   "database.how.render.3": {
-    "value": "Swap the user and password in it for agentes_leitura and the password you chose, and paste it here."
+    "value": "Swap the user and password in it for dougbot_leitura and the password you chose, and paste it here."
   },
   "database.how.other.1": {
     "value": "Ask whoever looks after the database to run the command below (with a password of their own)."
@@ -46161,7 +46195,7 @@
     "value": "Ask them for the public address of the server, its port and the database name."
   },
   "database.how.other.3": {
-    "value": "Build the address postgres://agentes_leitura:password@server:5432/database and paste it here."
+    "value": "Build the address postgres://dougbot_leitura:password@server:5432/database and paste it here."
   },
   "database.howAll": {
     "value": "To read every database (Postgres 14 or newer)."
@@ -67704,7 +67738,7 @@
     "value": "You just joined {{org}}. **What do you look after here?** Tell me and I set up your first agent with you."
   },
   "chat.body.first_task_ask": {
-    "value": "Let's start with something real: **give me a boring task you do every week.** I'll do it right here, now, and if it comes out the way you like I can take it off your hands every week."
+    "value": "**What should we do first?** Choose a task or write your own request here."
   },
   "chat.body.action_open_page": {
     "value": "Open a screen"

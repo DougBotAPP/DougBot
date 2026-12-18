@@ -703,8 +703,8 @@ test("install.sh --system: the pinned Bun with its SHA-256, packages without rec
   expect(script).toContain('chown 0:0 "$SYSTEM_DIR" "$SYSTEM_DIR/bin" "$RUNNER_HOME"');
   expect(script).toContain("--no-install-recommends");
   expect(script).toContain("elementary-xfce-icon-theme");
-  expect(script).toContain("RUNNER_HOME='/var/lib/agentes-runner'");
-  expect(script).toContain("LAUNCHER='/usr/local/bin/agentes-runner'");
+  expect(script).toContain("RUNNER_HOME='/var/lib/dougbot-runner'");
+  expect(script).toContain("LAUNCHER='/usr/local/bin/dougbot-runner'");
   expect(script).toContain("service install --system --no-start");
   expect(script.trimEnd().endsWith('main "$@"')).toBe(true);
 });

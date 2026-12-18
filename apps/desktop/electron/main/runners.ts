@@ -17,7 +17,7 @@ import type { PageLabel } from "../shared/commands";
 import type { RunnerInfo } from "../shared/types";
 import { type ComputerUseRow, RunnerAsks, rowsOf, speaksComputerUse } from "./computer-use";
 import { validHomeId } from "./ids";
-import { appDataDir, homeDir, isMac, orgsRoot, runnerBinary, sharedOrgsRoot } from "./paths";
+import { appDataDir, homeDir, isMac, orgsRoot, runnerBinary } from "./paths";
 import { sleep } from "./process";
 import { heldNow, moveDougBotHomes } from "./runner-move";
 import { emit, emitTo, hasPage } from "./windows";
@@ -32,8 +32,8 @@ const STOP_GRACE_MS = 4000;
 const MOVE_AGAIN_MS = 30_000;
 /** Desktop-managed LaunchAgent preference file in the app's data folder. */
 const BACKGROUND_SERVICE_FILE = "background-service.json";
-/** Label prefix matching the runner's own service (`DESKTOP_LAUNCHD_PREFIX`). */
-export const DESKTOP_LAUNCHD_PREFIX = "chat.agentes.runner.desktop.";
+/** Only manage LaunchAgents in DougBot's namespace. */
+export const DESKTOP_LAUNCHD_PREFIX = "app.dougbot.runner.desktop.";
 
 export const LINE_EVENT = "runner://line";
 export const STATE_EVENT = "runner://state";
@@ -686,6 +686,18 @@ export function buildLaunchAgentPlist(label: string, binary: string, homeDir: st
 `;
 }
 
+const LEGACY_PREFIX = "chat.agentes.runner.desktop.";
+
+/** An old label alone is ambiguous. Only retire a plist that explicitly launches a home in DougBot's own tree. */
+export function previousDougBotAgent(label: string, plist: string): boolean {
+  if (!label.startsWith(LEGACY_PREFIX)) return false;
+  const id = label.slice(LEGACY_PREFIX.length);
+  return (
+    validHomeId(id) &&
+    plist.includes(`<key>AGENTES_RUNNER_HOME</key>\n    <string>${xmlEscape(join(orgsRoot(), id))}</string>`)
+  );
+}
+
 const launchAgentsDir = (): string => join(homeDir(), "Library", "LaunchAgents");
 
 function syncBackgroundPlists(): Array<[string, string]> {
@@ -727,6 +739,16 @@ async function unloadBackgroundLaunchAgents(): Promise<string[]> {
     if (label?.startsWith(DESKTOP_LAUNCHD_PREFIX)) {
       tasks.push(execFileAsync("launchctl", ["bootout", `gui/${uid()}/${label}`]).catch(() => {}));
       unloaded.push(label.slice(DESKTOP_LAUNCHD_PREFIX.length));
+    } else if (label?.startsWith(LEGACY_PREFIX)) {
+      const file = join(launchAgentsDir(), name);
+      try {
+        if (!previousDougBotAgent(label, readFileSync(file, "utf8"))) continue;
+        rmSync(file);
+      } catch {
+        continue;
+      }
+      tasks.push(execFileAsync("launchctl", ["bootout", `gui/${uid()}/${label}`]).catch(() => {}));
+      unloaded.push(label.slice(LEGACY_PREFIX.length));
     }
   }
   if (tasks.length > 0) await Promise.all(tasks);
@@ -740,7 +762,7 @@ async function unloadBackgroundLaunchAgents(): Promise<string[]> {
 async function waitForReleasedLocks(homeIds: readonly string[], graceMs = STOP_GRACE_MS): Promise<void> {
   const dirs = homeIds
     .filter(validHomeId)
-    .flatMap((id) => [join(orgsRoot(), id), join(sharedOrgsRoot(), id)])
+    .map((id) => join(orgsRoot(), id))
     .filter((dir) => existsSync(dir));
   if (dirs.length === 0) return;
   const deadline = Date.now() + graceMs;

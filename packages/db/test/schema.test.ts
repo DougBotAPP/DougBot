@@ -98,6 +98,18 @@ describe("messages partitioning", () => {
     expect(names.length).toBe(4); // default + current + 2 ahead
   });
 
+  test("fresh database objects and the partition lock belong to DougBot", async () => {
+    const names = rowsOf(
+      await db.execute(sql`
+      select relname from pg_class where relnamespace = 'public'::regnamespace and relname ilike '%agentes%'
+      union all select proname from pg_proc where pronamespace = 'public'::regnamespace
+        and (proname ilike '%agentes%' or prosrc ilike '%agentes%')
+      union all select typname from pg_type where typnamespace = 'public'::regnamespace and typname ilike '%agentes%'
+    `),
+    );
+    expect(names).toEqual([]);
+  });
+
   test("ensureMessagePartitions is idempotent", async () => {
     expect(await ensureMessagePartitions(db)).toBe(0);
     expect(await ensureMessagePartitions(db, 3)).toBe(1);

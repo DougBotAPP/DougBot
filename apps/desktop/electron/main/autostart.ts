@@ -47,25 +47,13 @@ export async function setAutostart(on: boolean): Promise<void> {
 export const startedAtLogin = (args: readonly string[], reopened: boolean): boolean =>
   !reopened && args.includes(AUTOSTART_ARG);
 
-/**
- * The app has had other names and other shells, and the login item is named after the app: the old Mac LaunchAgents
- * (the one the previous shell wrote, and the one of the name before it) go and, if one was on, the login item takes its
- * place.
- */
+/** Migrate only DougBot's previous login item. agentes.plist may belong to another application. */
 export async function migrateLoginItem(): Promise<void> {
   if (!isMac()) return;
-  let was = false;
-  for (const name of ["agentes.plist", "DougBot.plist"]) {
-    const old = join(homeDir(), "Library", "LaunchAgents", name);
-    if (!existsSync(old)) continue;
-    try {
-      rmSync(old);
-      was = true;
-    } catch {
-      // Left where it was: it still starts the app, and so does nothing worse.
-    }
-  }
-  if (was) await setAutostart(true);
+  const old = join(homeDir(), "Library", "LaunchAgents", "DougBot.plist");
+  if (!existsSync(old)) return;
+  await setAutostart(true);
+  rmSync(old, { force: true });
 }
 
 /** Start at login written before the flag existed: written again only if settings changed. */

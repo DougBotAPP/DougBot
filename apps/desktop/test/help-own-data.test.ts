@@ -14,12 +14,12 @@ const read = (path: string) => readFileSync(join(REPO, path), "utf8");
 const lines = (b: HelpBlock): string[] => (typeof b === "string" ? [b] : "list" in b ? b.list : [b.code]);
 
 /** The folders the app keeps, as the code names them: a guide to deleting them names each one exactly. */
-const FOLDERS = [".agentes", ".dougbot-runner", "DougBot erased", "app.dougbot.desktop", "DougBot.plist"];
+const FOLDERS = [".dougbot", ".dougbot-runner", "DougBot erased", "app.dougbot.desktop", "DougBot.plist"];
 
 describe("the help page on starting over and uninstalling", () => {
   test("the folders it names are the ones the code keeps", () => {
     // The server here's folder, the runners' homes, the app's own folder and the login item, as the code names them.
-    expect(SERVER_FOLDER).toBe(".agentes");
+    expect(SERVER_FOLDER).toBe(".dougbot");
     expect(RUNNER_FOLDER).toBe(".dougbot-runner");
     expect(APP_ID).toBe("app.dougbot.desktop");
     expect(erasedFolder("/home/ana", "2026-12-01", () => false)).toBe("/home/ana/DougBot erased 2026-12-01");
@@ -34,9 +34,11 @@ describe("the help page on starting over and uninstalling", () => {
     expect(builder.appId).toBe("app.dougbot.desktop");
     expect(builder.productName).toBe("DougBot");
     // The login item is named after the app (`migrateLoginItem` in autostart.ts), the Mac's LaunchAgent files included.
-    expect(read("apps/desktop/electron/main/autostart.ts")).toContain('["agentes.plist", "DougBot.plist"]');
+    expect(read("apps/desktop/electron/main/autostart.ts")).toContain('"LaunchAgents", "DougBot.plist"');
     const selfHosting = read("SELF_HOSTING.md");
     expect(FOLDERS.filter((f) => !selfHosting.includes(f))).toEqual([]);
+    expect(selfHosting).toContain(`native.js db dump --data ~/${SERVER_FOLDER} `);
+    expect(selfHosting).not.toMatch(/~\/\.dougbot\/app\/.*--data ~\/\.agentes\b/);
     // A terminal install keeps running as its own service after the app quits.
     const trash = selfHosting.slice(selfHosting.indexOf("**The Trash removes nothing.**"));
     expect(trash.slice(0, trash.indexOf("\n- "))).toContain("service uninstall");
@@ -46,6 +48,7 @@ describe("the help page on starting over and uninstalling", () => {
     test(`${code}: names the app's own buttons and menus, and every folder`, () => {
       const linesOf = (id: string) =>
         pages["run-on-your-computer"]?.sections.find((s) => s.id === id)?.blocks.flatMap(lines) ?? [];
+      expect(linesOf("moving").join("\n")).toContain(`native.js db dump --data ~/${SERVER_FOLDER} `);
       const section = pages["run-on-your-computer"]?.sections.find((s) => s.id === "uninstall");
       // The pages are read under DougBot's name, as the docs show them (`brandText`); so are the app's strings.
       const text = brandText(linesOf("uninstall").join("\n"));
@@ -70,14 +73,14 @@ describe("the help page on starting over and uninstalling", () => {
       expect({ code, missing: names.filter((n) => !text.includes(n)) }).toEqual({ code, missing: [] });
       // How an erased one comes back: its dated folder renamed to the data folder's own name.
       const paragraphs = section?.blocks.filter((b): b is string => typeof b === "string") ?? [];
-      expect(paragraphs.filter((l) => l.includes("`DougBot erased`") && l.includes("`.agentes`"))).toHaveLength(1);
+      expect(paragraphs.filter((l) => l.includes("`DougBot erased`") && l.includes("`.dougbot`"))).toHaveLength(1);
       // Quitting comes before any deleting.
       const steps = section?.blocks.find((b): b is { list: string[] } => typeof b === "object" && "list" in b);
       expect(steps?.list.findIndex((l) => brandText(l).includes(`**${d.tray.quit}**`))).toBe(1);
       // The menu bar icon can be hidden on a Mac; the app menu's Quit (menus.ts) is always there.
       expect(steps?.list[1]).toContain("⌘Q");
       // Folders whose name starts with a dot are hidden in Finder until shown.
-      expect(steps?.list.find((l) => l.includes("`.agentes`"))).toContain("⇧⌘.");
+      expect(steps?.list.find((l) => l.includes("`.dougbot`"))).toContain("⇧⌘.");
     });
   }
 });

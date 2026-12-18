@@ -78,7 +78,7 @@ function setup(statuses: Record<string, ControlStatus>, others = false) {
     store,
     openPrefs: async (tab: PrefsTab) => void prefs.push(tab),
     showRequests: async () => void prefs.push("requests"),
-    localDir: async () => "/Users/ana/.agentes",
+    localDir: async () => "/Users/ana/.dougbot",
     revealFolder: async (path: string) => {
       if (!folders.has(path)) throw new Error("not a folder");
       revealed.push(path);
@@ -322,14 +322,14 @@ test("reconnect: the organization's own runner on that server; anywhere else rej
 
 test("files: the server here's files in Finder, only for its own page; its folder until the first upload", async () => {
   const { deps, folders, revealed } = setup({});
-  folders.add("/Users/ana/.agentes");
+  folders.add("/Users/ana/.dougbot");
   // Another server's page: Rust adds `local` only for the server here's own.
   await expect(answerThisMac(deps, { kind: "files" })).rejects.toThrow("not_here");
   expect(revealed).toEqual([]);
   // Nothing uploaded yet, so no `files` in it: the server's own folder.
   expect(await answerThisMac(deps, { kind: "files", local: true })).toEqual({});
-  folders.add("/Users/ana/.agentes/files");
+  folders.add("/Users/ana/.dougbot/files");
   expect(await answerThisMac(deps, { kind: "files", local: true })).toEqual({});
-  expect(revealed).toEqual(["/Users/ana/.agentes", "/Users/ana/.agentes/files"]);
-  expect(filesFolder("C:\\Users\\ana\\.agentes")).toBe("C:\\Users\\ana\\.agentes\\files");
+  expect(revealed).toEqual(["/Users/ana/.dougbot", "/Users/ana/.dougbot/files"]);
+  expect(filesFolder("C:\\Users\\ana\\.dougbot")).toBe("C:\\Users\\ana\\.dougbot\\files");
 });

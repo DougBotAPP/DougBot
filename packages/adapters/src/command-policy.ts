@@ -310,7 +310,7 @@ const insideOrTmp = (scope: CommandScope, p: string) => {
  * (`<this>/<the agent's user>`). The agent's commands run as that user too, so only these rules keep its
  * model from reading them.
  */
-export const AGENT_WORKER_HOMES = "/var/lib/agentes-runner-agents";
+export const AGENT_WORKER_HOMES = "/var/lib/dougbot-runner-agents";
 
 /**
  * System mode: Grok Build's account folders (`<this>/<account id>`, 0700, the agent's user's only while lent to it).
@@ -318,19 +318,25 @@ export const AGENT_WORKER_HOMES = "/var/lib/agentes-runner-agents";
  * folder above `GROK_HOME`, so each of them must be open to the agent's user (0755). Its folder names (account ids)
  * are listable.
  */
-export const GROK_ACCOUNT_HOMES = "/var/lib/agentes-runner-grok";
+export const GROK_ACCOUNT_HOMES = "/var/lib/dougbot-runner-grok";
 
 /**
  * System mode's runner home (`install.sh --system`), and the state of the server's own computer
  * (`agentes-runner host`): every organization's machine token is in it.
  */
-export const SYSTEM_RUNNER_HOME = "/var/lib/agentes-runner";
+export const SYSTEM_RUNNER_HOME = "/var/lib/dougbot-runner";
+const SYSTEM_SECRET_DIRS = [
+  SYSTEM_RUNNER_HOME.slice(1),
+  "var/lib/agentes-runner",
+  "agentes-runner-agents",
+  "agentes-runner-grok",
+];
 
 /**
  * In the person's home only: the native install (the app, its `.env`, its database). An agent's own folder has a
  * `.agentes` of its own: its mission's files, which it reads, and its browser's profile, which it never does.
  */
-const HOME_SECRET_DIRS = [".agentes"] as const;
+const HOME_SECRET_DIRS = [".dougbot", ".agentes"] as const;
 
 /**
  * The agent browser's profile, in the agent's folder: its Chrome keeps the agent's logins there (cookies that
@@ -363,7 +369,7 @@ const SECRET_DIRS = [
   ".dougbot-runner",
   path.basename(AGENT_WORKER_HOMES),
   path.basename(GROK_ACCOUNT_HOMES),
-  SYSTEM_RUNNER_HOME.slice(1),
+  ...SYSTEM_SECRET_DIRS,
   ".config/gh",
   ".config/gcloud",
 ] as const;
@@ -1160,7 +1166,7 @@ export const SECRET_BASH_DENY_RULES: readonly string[] = [
   ".dougbot-runner",
   path.basename(AGENT_WORKER_HOMES),
   path.basename(GROK_ACCOUNT_HOMES),
-  SYSTEM_RUNNER_HOME.slice(1),
+  ...SYSTEM_SECRET_DIRS,
   ".git-credentials",
   ".netrc",
   ".pgpass",

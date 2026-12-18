@@ -413,7 +413,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         await until(() => dialog.querySelector('[role="alert"]'));
         expectFailureInDialog(
           dialog,
-          "Its data couldn't be moved, so nothing was erased and it stays in ~/.agentes. It's stopped until you start it again.",
+          "Its data couldn't be moved, so nothing was erased and it stays in ~/.dougbot. It's stopped until you start it again.",
         );
         // Opened again later, it starts clean.
         await act(async () => buttonIn(dialog, "Cancel")?.click());
@@ -441,7 +441,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
         // Everything that goes and everything that stays, in that order.
         expect(dialog.textContent).toContain(
-          "Its workspaces go for everyone who uses them, on every device. Its data moves to ~/DougBot erased 2026\u201111\u201114 and stays there. What its agents kept on this Mac, such as their browsers and sign-ins, is deleted. The agents' files in ~/agentes are yours and stay where they are. Then you set it up again with a new owner.",
+          "Its workspaces go for everyone who uses them, on every device. Its data moves to ~/DougBot erased 2026\u201111\u201114 and stays there. What its agents kept on this Mac, such as their browsers and sign-ins, is deleted. The agents' files in ~/dougbot are yours and stay where they are. Then you set it up again with a new owner.",
         );
         await act(async () => buttonIn(dialog, "Erase it")?.click());
         await until(() => dialog.querySelector('[role="alert"]'));

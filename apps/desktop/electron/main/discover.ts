@@ -1,6 +1,6 @@
 /**
  * "Found" on Connect: where a DougBot server may be. This computer first (a server installed from the terminal
- * writes `~/.agentes/server.json`; the usual ports otherwise), then the person's Tailscale network when its
+ * writes `~/.dougbot/server.json`; the usual ports otherwise), then the person's Tailscale network when its
  * command-line tool answers: the setup's default name, `dougbot.<the tailnet>` (and the older `agentes.<the tailnet>`), and online devices whose name starts
  * with "dougbot" or "agentes". Only addresses: the welcome window asks each one whether it is a server. No scan of the local
  * network: servers listen on their own machine, and plain http across it is refused.
@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Candidate } from "../shared/types";
 import { httpWithin } from "./loopback-http";
-import { homeDir, hostOrgsRoots, SERVER_FOLDER } from "./paths";
+import { homeDir, hostOrgsRoots, serverFolder } from "./paths";
 import { isLoopback, originOf } from "./servers";
 import { statusJson } from "./tailscale";
 
@@ -29,7 +29,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function here(home: string): string[] {
   const out: string[] = [];
   try {
-    const parsed: unknown = JSON.parse(readFileSync(join(home, SERVER_FOLDER, "server.json"), "utf8"));
+    const parsed: unknown = JSON.parse(readFileSync(join(serverFolder(home), "server.json"), "utf8"));
     if (isRecord(parsed)) {
       for (const key of ["publicUrl", "url"]) {
         const value = parsed[key];

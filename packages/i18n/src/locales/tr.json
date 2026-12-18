@@ -6954,15 +6954,15 @@
       },
       "self": {
         "title": "Kendi sunucunuzu mu tercih edersiniz?",
-        "lead": "Ücretsiz. Bir Linux sunucusunda bunu terminale yapıştırın:",
+        "lead": "Hesabını oluşturmak için terminaldeki özel bağlantıyı aç. Bağlantıyı kimseyle paylaşma.",
         "guide": "Kurulum kılavuzu",
-        "apps": "Uygulamaları indir",
+        "apps": "Bilgisayarında dene",
         "jump": "Kendi sunucunuzda çalıştırın"
       },
       "hero": {
         "eyebrow": "Açık kaynak · Kendi sunucunda ücretsiz",
         "title": "Sağ kolun, koca bir yapay zeka ekibiyle.",
-        "lead": "Doug senin CEO'n. Operasyonu yürütür ve yönetimden ajansa bir uzman ekibini yönetir. Kendi sunucuna ücretsiz kur ya da ekibimiz şirketinde devreye alsın.",
+        "lead": "Doug, yönetimden yaratıcı çalışmalara kadar yapay zekâ ekibine liderlik eder. Bilgisayarında dene veya şirketin için kurulumu ekibimize bırak.",
         "hello": "Merhaba, ben Doug.",
         "talk": "Doug ile konuş",
         "ask": "Nereden başlayalım?",
@@ -7030,11 +7030,12 @@
       "start": {
         "eyebrow": "Açık kaynak",
         "title": "Kendin kur, ücretsiz.",
-        "lead": "DougBot açık kaynaklıdır (AGPL-3.0). Kendi sunucunda, kendi verilerinle çalıştır ve uygulamayı her bilgisayara kur.",
+        "lead": "Mac, Windows veya Linux’ta adını ve e-posta adresini girip DougBot’u yalnızca bu bilgisayarda aç. Docker gerekmez.",
         "label": "Nereye kurulacak",
         "server": "Sunucu",
-        "serverTitle": "Kendi sunucunda ya da VPS'inde",
-        "serverNote": "Kurulum programı birkaç soru sorar (Enter varsayılanı seçer) ve yeni bir sürüm çıktığında sunucu kendini günceller.",
+        "serverTitle": "Linux VPS’inde",
+        "vps": "Bu komut, soru sormadan Cloudflare üzerinden mydoug.app alanında herkese açık bir HTTPS adresi oluşturur. Ajanlar için bilgisayar kurmaz.",
+        "serverNote": "Adım adım veya özel kurulum (Tailscale ya da yalnızca bu cihaz)",
         "desktopTitle": "{{system}} için uygulama",
         "docs": "Belgeler"
       },
@@ -7487,14 +7488,14 @@
   },
   "onboarding": {
     "first": {
-      "title": "Yapay zekâ ekibini kur.",
+      "title": "Doug ile başla",
       "lead": "Bu alan kimin için?",
       "personal": "Kişisel",
       "personalText": "Sadece sen ve Doug.",
       "pro": "Profesyonel",
       "proText": "Şirketin, ekibin ve ajanlar.",
       "companyTitle": "Şirketin.",
-      "companyLead": "Doug ekibi kurmadan önce bunu okur.",
+      "companyLead": "Doug, ilk sonucu şirketine göre uyarlamak için bu bilgileri kullanır.",
       "shortcut": "Herkese açık kısayol (isteğe bağlı)",
       "reserve": "Ayır",
       "shortcutHint": "Bu sunucu için kalıcı bir ad. Mevcut adresiniz çalışmaya devam eder.",
@@ -7518,10 +7519,21 @@
       "pickCrew_one": "Ekibinden 1 uzmanla gelir",
       "pickCrew_other": "Ekibinden {{count}} uzmanla gelir",
       "skip": "Atla",
-      "aiTitle": "Planını bağla.",
-      "aiLead": "Aboneliğinizi kullanın, ücretsiz başlayın veya bir API anahtarı bağlayın.",
+      "aiTitle": "Doug hangi yapay zekâyı kullansın?",
+      "aiLead": "Planını, ücretsiz bir seçeneği veya API anahtarını kullan.",
       "next": "İleri",
-      "opening": "DougBot açılıyor…"
+      "opening": "DougBot açılıyor…",
+      "changeBusiness": "Değiştirmek için dokun",
+      "hello": "Merhaba, ben {{name}}.",
+      "hello_female": "Merhaba, ben {{name}}.",
+      "solo": "Yalnızca Doug ile başla",
+      "chooseTeam": "Ekibimi seç",
+      "week": "Haftamı planla",
+      "notes": "Notlarımı düzenle",
+      "compare": "İki seçeneği karşılaştır",
+      "campaign": "Bir kampanya oluştur",
+      "customer": "Bir müşteriye yanıt hazırla",
+      "competition": "Rakiplerimi araştır"
     },
     "stepsLabel": "Başlangıç adımları",
     "deleteLink": "Bu çalışma alanını sil",
@@ -18974,32 +18986,32 @@
       "supabase": {
         "1": "Supabase projenizde SQL Editor'ı açın ve aşağıdaki komutu çalıştırın (şifreyi değiştirin).",
         "2": "Project Settings → Database bölümünde URI bağlantı dizesini kopyalayın.",
-        "3": "İçindeki kullanıcı ve şifreyi agentes_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
+        "3": "İçindeki kullanıcı ve şifreyi dougbot_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
       },
       "neon": {
         "1": "Neon projenizde SQL Editor'ı açın ve aşağıdaki komutu çalıştırın (şifreyi değiştirin).",
         "2": "Connect bölümünde veritabanınızın adresini kopyalayın.",
-        "3": "İçindeki kullanıcı ve şifreyi agentes_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
+        "3": "İçindeki kullanıcı ve şifreyi dougbot_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
       },
       "railway": {
         "1": "Postgres hizmetinde Data → Query bölümünü açın ve aşağıdaki komutu çalıştırın (şifreyi değiştirin).",
         "2": "Variables bölümünde `DATABASE_PUBLIC_URL` değerini kopyalayın (`DATABASE_URL` dahilidir ve buradan çalışmaz).",
-        "3": "İçindeki kullanıcı ve şifreyi agentes_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
+        "3": "İçindeki kullanıcı ve şifreyi dougbot_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
       },
       "rds": {
         "1": "Her zamanki aracınızla veritabanına bağlanın ve aşağıdaki komutu çalıştırın (şifreyi değiştirin).",
         "2": "Connectivity & security bölümünde uç noktayı kopyalayın. Veritabanının 5432 numaralı bağlantı noktasında herkese açık erişimi olmalı.",
-        "3": "postgres://agentes_leitura:şifre@uç-nokta:5432/veritabanı adresini oluşturup buraya yapıştırın."
+        "3": "postgres://dougbot_leitura:şifre@uç-nokta:5432/veritabanı adresini oluşturup buraya yapıştırın."
       },
       "render": {
         "1": "Veritabanı sayfasındaki PSQL komutuyla bağlanın ve aşağıdaki komutu çalıştırın (şifreyi değiştirin).",
         "2": "Connections bölümünde External Database URL değerini kopyalayın.",
-        "3": "İçindeki kullanıcı ve şifreyi agentes_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
+        "3": "İçindeki kullanıcı ve şifreyi dougbot_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
       },
       "other": {
         "1": "Veritabanıyla ilgilenen kişiden aşağıdaki komutu (kendi seçtiği bir şifreyle) çalıştırmasını isteyin.",
         "2": "Ondan sunucunun herkese açık adresini, bağlantı noktasını ve veritabanı adını isteyin.",
-        "3": "postgres://agentes_leitura:şifre@sunucu:5432/veritabanı adresini oluşturup buraya yapıştırın."
+        "3": "postgres://dougbot_leitura:şifre@sunucu:5432/veritabanı adresini oluşturup buraya yapıştırın."
       }
     },
     "howAll": "Tüm veritabanlarını okumak için (Postgres 14 veya daha yeni).",
@@ -27898,7 +27910,7 @@
       "action_update_skills": "Becerileri güncelle",
       "action_approvals": "Sizi bekleyen onaylar",
       "welcome_member": "{{org}} çalışma alanına az önce katıldın. **Burada nelerle ilgileniyorsun?** Bana anlat, ilk ajanını birlikte kuralım.",
-      "first_task_ask": "Gerçek bir işle başlayalım: **her hafta yaptığın sıkıcı bir işi bana ver.** Şimdi burada hallederim, istediğin gibi olursa her hafta senin yerine yapabilirim.",
+      "first_task_ask": "**Önce ne yapalım?** Bir görev seç veya isteğini buraya yaz.",
       "action_open_page": "Bir ekran aç",
       "phone_call_self": "Sizi arıyor: {{to}}",
       "phone_call_someone": "{{name}} aranıyor",

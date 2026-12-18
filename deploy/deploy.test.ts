@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
-const dir = mkdtempSync(join(tmpdir(), "agentes-deploy-"));
+const dir = mkdtempSync(join(tmpdir(), "dougbot-deploy-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 /** An executable stand-in on a PATH of its own. */
@@ -240,11 +240,11 @@ describe("deploy/deploy.sh", () => {
     commits.first = commit(work, "first");
     commits.second = commit(work, "second");
     // A later version whose compose file has a service the versions before it don't have.
-    writeFileSync(join(work, "services"), "postgres\nagentes\nnewcomer\nspeech\n");
+    writeFileSync(join(work, "services"), "postgres\ndougbot\nnewcomer\nspeech\n");
     commits.third = commit(work, "third");
     git(work, "push", "--quiet", "origin", "HEAD:main");
 
-    // `compose config` answers as for an .env with DOUGBOT_IMAGE=agentes:current and no backup profile, or with the
+    // `compose config` answers as for an .env with DOUGBOT_IMAGE=dougbot:current and no backup profile, or with the
     // services in the checkout's `services`, else the state's. Files in the state make the speech image's build, the
     // speech service's start or the app's health check fail.
     stub(
@@ -257,18 +257,18 @@ printf '%s\\n' "\${DOUGBOT_IMAGE:+DOUGBOT_IMAGE=$DOUGBOT_IMAGE }docker $*" >>"$s
 id_of() { awk -v tag="$1" '$1 == tag { id = $2 } END { if (id == "") exit 1; print id }' "$state/tags"; }
 tag() { { grep -v "^$1 " "$state/tags" || true; echo "$1 $2"; } >"$state/tags.new" && mv "$state/tags.new" "$state/tags"; }
 case "$*" in
-"compose config --images") printf 'pgvector/pgvector:0.8.7-pg18\\nagentes:current\\n' ;;
-"compose config --services") cat services 2>/dev/null || cat "$state/services" 2>/dev/null || printf 'postgres\\nagentes\\n' ;;
+"compose config --images") echo pgvector/pgvector:0.8.7-pg18; sed -n 's/^DOUGBOT_IMAGE=//p' .env ;;
+"compose config --services") cat services 2>/dev/null || cat "$state/services" 2>/dev/null || printf 'postgres\\ndougbot\\n' ;;
 "image inspect --format {{index"*) cat "$state/speech-label" 2>/dev/null ;;
 "image inspect --format "*) id_of "$5" ;;
-"run --rm --network none --entrypoint cat agentes:current "*) cat "$state/team" 2>/dev/null ;;
-"build "*" -") cat >"$state/dockerfile" && tag agentes:next sha256:versioned ;;
+"run --rm --network none --entrypoint cat dougbot:current "*) cat "$state/team" 2>/dev/null ;;
+"build "*" -") cat >"$state/dockerfile" && tag dougbot:next sha256:versioned ;;
 "build "*" deploy/speech") [[ ! -f $state/speech-fails ]] && echo "\${4#*=}" >"$state/speech-label" ;;
 "compose up --detach speech") [[ ! -f $state/speech-down ]] ;;
 "compose up --detach --wait "*) [[ ! -f $state/unhealthy ]] ;;
-"build "*) { [[ ! -f .source-offer/commit.tar ]] || git get-tar-commit-id <.source-offer/commit.tar >"$state/exported"; } && tag agentes:next sha256:new ;;
+"build "*) { [[ ! -f .source-offer/commit.tar ]] || git get-tar-commit-id <.source-offer/commit.tar >"$state/exported"; } && tag dougbot:next sha256:new ;;
 "tag "*) tag "$3" "$(id_of "$2" || echo "$2")" ;;
-"compose exec -T postgres psql "*)
+"compose exec -T postgres sh -c "*)
   left=$(cat "$state/dumping")
   if ((left > 0)); then echo $((left - 1)) >"$state/dumping" && echo 1; fi ;;
 esac
@@ -278,7 +278,7 @@ esac
   });
 
   /**
-   * A server's checkout at `at` with this .env, where `agentes:current` is the image `sha256:old`, and the next
+   * A server's checkout at `at` with this .env, where `dougbot:current` is the image `sha256:old`, and the next
    * `dumping` looks at the database find a dump running.
    */
   function server(at: string, env: string, dumping = 0) {
@@ -289,7 +289,7 @@ esac
     git(path, "checkout", "--quiet", "--detach", at);
     writeFileSync(join(path, ".env"), env);
     mkdirSync(state);
-    writeFileSync(join(state, "tags"), "agentes:current sha256:old\n");
+    writeFileSync(join(state, "tags"), "dougbot:current sha256:old\n");
     writeFileSync(join(state, "calls"), "");
     writeFileSync(join(state, "dumping"), String(dumping));
     return {
@@ -307,29 +307,39 @@ esac
   }
 
   const cloud = [
-    "DOUGBOT_IMAGE=agentes:current",
+    "DOUGBOT_IMAGE=dougbot:current",
     "RUN_MIGRATIONS_ON_BOOT=false",
     "MACHINE_PROVISIONING=external",
     "S3_ENDPOINT=https://account.r2.cloudflarestorage.com",
-    'S3_BUCKET="agentes-files"',
+    'S3_BUCKET="dougbot-files"',
     "S3_ACCESS_KEY_ID=key",
     "S3_SECRET_ACCESS_KEY=secret",
   ];
+
+  test("a server pinned to the previous local tag can update and keep its rollback image", () => {
+    const at = server(commits.first, "DOUGBOT_IMAGE=agentes:current\nRUN_MIGRATIONS_ON_BOOT=false\n");
+    writeFileSync(join(at.state, "tags"), "agentes:current sha256:old\n");
+    const run = at.deploy([commits.second]);
+    expect(run.code).toBe(0);
+    expect(run.calls).toContain("docker tag dougbot:next agentes:current");
+    expect(run.calls).toContain("docker tag sha256:old agentes:previous");
+  });
 
   test("a Cloud server with its files' bucket: built, migrated before the switch, up with a wait past the image's start period", () => {
     const at = server(commits.first, `${cloud.join("\n")}\n`);
     const { code, out, calls } = at.deploy([commits.second]);
     expect({ code, out }).toMatchObject({ code: 0 });
     expect(at.head()).toBe(commits.second);
+    expect(calls.join("\n")).not.toContain("agentes");
     // The image is told its commit and gets that commit's own export for the source offer (ADR doug-0125).
-    expect(calls.find((call) => call.startsWith("docker build --tag agentes:next "))).toContain(
+    expect(calls.find((call) => call.startsWith("docker build --tag dougbot:next "))).toContain(
       `DOUG_COMMIT=${commits.second} `,
     );
     expect(readFileSync(join(at.state, "exported"), "utf8").trim()).toBe(commits.second);
     const steps = [
-      "docker build --tag agentes:next --build-arg DOUG_COMMIT=",
-      "DOUGBOT_IMAGE=agentes:next docker compose run --rm dougbot migrate",
-      "docker tag agentes:next agentes:current",
+      "docker build --tag dougbot:next --build-arg DOUG_COMMIT=",
+      "DOUGBOT_IMAGE=dougbot:next docker compose run --rm dougbot migrate",
+      "docker tag dougbot:next dougbot:current",
       "docker compose up --detach --wait --wait-timeout ",
     ].map((step) => calls.findIndex((call) => call.startsWith(step)));
     expect(steps.filter((index) => index < 0)).toEqual([]);
@@ -366,25 +376,25 @@ esac
     const test = cloud.filter((line) => !line.startsWith("S3_")).concat("FILES_ON_DISK=accepted");
     expect(server(commits.first, `${test.join("\n")}\n`).deploy([commits.second]).code).toBe(0);
     // A self-hosted server keeps its files where it likes (FILES_DIR or Postgres).
-    const selfHosted = server(commits.first, "DOUGBOT_IMAGE=agentes:current\nRUN_MIGRATIONS_ON_BOOT=false\n");
+    const selfHosted = server(commits.first, "DOUGBOT_IMAGE=dougbot:current\nRUN_MIGRATIONS_ON_BOOT=false\n");
     expect(selfHosted.deploy([commits.second]).code).toBe(0);
   });
 
   test("a version as the second argument goes into the image as APP_VERSION, through the commit's own script", () => {
-    const env = "DOUGBOT_IMAGE=agentes:current\nRUN_MIGRATIONS_ON_BOOT=false\n";
+    const env = "DOUGBOT_IMAGE=dougbot:current\nRUN_MIGRATIONS_ON_BOOT=false\n";
     const at = server(commits.first, env);
     const { code, out, calls } = at.deploy([commits.second, "2026.10.31.4"]);
     expect({ code, out }).toMatchObject({ code: 0 });
     expect(out).toContain("(2026.10.31.4) is live");
     const steps = [
-      "docker build --tag agentes:next --build-arg DOUG_COMMIT=",
-      "docker build --quiet --tag agentes:next -",
-      "DOUGBOT_IMAGE=agentes:next docker compose run --rm dougbot migrate",
+      "docker build --tag dougbot:next --build-arg DOUG_COMMIT=",
+      "docker build --quiet --tag dougbot:next -",
+      "DOUGBOT_IMAGE=dougbot:next docker compose run --rm dougbot migrate",
     ].map((step) => calls.findIndex((call) => call.startsWith(step)));
     expect(steps.filter((index) => index < 0)).toEqual([]);
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
     expect(readFileSync(join(at.state, "dockerfile"), "utf8")).toBe(
-      "FROM agentes:next\nENV APP_VERSION=2026.10.31.4\n",
+      "FROM dougbot:next\nENV APP_VERSION=2026.10.31.4\n",
     );
 
     // Without one, the image is the commit's build alone, as before.
@@ -401,10 +411,10 @@ esac
 
   test("the speech service never holds the app: built only when deploy/speech changed, started once the app is live, its failures only said", () => {
     const env =
-      "DOUGBOT_IMAGE=agentes:current\nRUN_MIGRATIONS_ON_BOOT=false\nDOUGBOT_SPEECH_IMAGE=agentes-speech:current\n";
+      "DOUGBOT_IMAGE=dougbot:current\nRUN_MIGRATIONS_ON_BOOT=false\nDOUGBOT_SPEECH_IMAGE=dougbot-speech:current\n";
     const withSpeech = (...trouble: string[]) => {
       const at = server(commits.first, env);
-      writeFileSync(join(at.state, "services"), "postgres\nagentes\nspeech\n");
+      writeFileSync(join(at.state, "services"), "postgres\ndougbot\nspeech\n");
       for (const file of trouble) writeFileSync(join(at.state, file), "");
       return at;
     };
@@ -414,9 +424,9 @@ esac
     const first = at.deploy([commits.second]);
     expect({ code: first.code, out: first.out }).toMatchObject({ code: 0 });
     const tree = git(join(dir, `server-${runs}`), "rev-parse", "HEAD:deploy/speech");
-    const build = `docker build --quiet --label agentes.speech=${tree} --tag agentes-speech:current deploy/speech`;
+    const build = `docker build --quiet --label dougbot.speech=${tree} --tag dougbot-speech:current deploy/speech`;
     // The app's wait names its services, never speech, and the speech image builds only after the app is live.
-    expect(first.calls).toContain("docker compose up --detach --wait --wait-timeout 150 postgres agentes");
+    expect(first.calls).toContain("docker compose up --detach --wait --wait-timeout 150 postgres dougbot");
     expect(index(first.calls, build)).toBeGreaterThan(index(first.calls, "docker compose up --detach --wait"));
     expect(index(first.calls, "docker compose up --detach speech")).toBeGreaterThan(index(first.calls, build));
     expect(first.out).toContain("building the speech image");
@@ -438,35 +448,38 @@ esac
     const failed = withSpeech("unhealthy").deploy([commits.second]);
     expect(failed.code).toBe(1);
     expect(failed.calls.filter((call) => call.startsWith("docker compose up --detach --wait"))).toEqual([
-      "docker compose up --detach --wait --wait-timeout 150 postgres agentes",
-      "docker compose up --detach --wait --wait-timeout 150 postgres agentes",
+      "docker compose up --detach --wait --wait-timeout 150 postgres dougbot",
+      "docker compose up --detach --wait --wait-timeout 150 postgres dougbot",
     ]);
     expect(failed.calls.filter((call) => call.includes("speech"))).toEqual([]);
   });
 
   test("a rollback brings up the previous version's own services, never ones only the new compose file has", () => {
-    const at = server(commits.second, "DOUGBOT_IMAGE=agentes:current\nRUN_MIGRATIONS_ON_BOOT=false\n");
+    const at = server(commits.second, "DOUGBOT_IMAGE=dougbot:current\nRUN_MIGRATIONS_ON_BOOT=false\n");
     writeFileSync(join(at.state, "unhealthy"), "");
     const run = at.deploy([commits.third]);
     expect(run.code).toBe(1);
     expect(at.head()).toBe(commits.second);
     expect(run.calls.filter((call) => call.startsWith("docker compose up --detach --wait"))).toEqual([
-      "docker compose up --detach --wait --wait-timeout 150 postgres agentes newcomer",
-      "docker compose up --detach --wait --wait-timeout 150 postgres agentes",
+      "docker compose up --detach --wait --wait-timeout 150 postgres dougbot newcomer",
+      "docker compose up --detach --wait --wait-timeout 150 postgres dougbot",
     ]);
   });
 
   test("a dump in progress holds every table: the migration waits for it to end, and one that outlasts the wait stops the deploy", () => {
-    const env = "DOUGBOT_IMAGE=agentes:current\nRUN_MIGRATIONS_ON_BOOT=false\n";
+    const env = "DOUGBOT_IMAGE=dougbot:current\nRUN_MIGRATIONS_ON_BOOT=false\n";
     const looks = (calls: string[]) =>
       calls.flatMap((call) =>
-        call.startsWith("docker compose exec -T postgres psql") ? ["look"] : call.startsWith("sleep ") ? [call] : [],
+        call.startsWith("docker compose exec -T postgres sh -c") ? ["look"] : call.startsWith("sleep ") ? [call] : [],
       );
 
     const at = server(commits.first, env, 2);
     const { code, out, calls } = at.deploy([commits.second]);
     expect({ code, out }).toMatchObject({ code: 0 });
     const migrate = calls.findIndex((call) => call.includes(" migrate"));
+    expect(calls.find((call) => call.startsWith("docker compose exec -T postgres"))).toContain(
+      'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"',
+    );
     expect(looks(calls.slice(0, migrate))).toEqual(["look", "sleep 10", "look", "sleep 10", "look"]);
     expect(looks(calls.slice(migrate))).toEqual([]);
 
@@ -493,7 +506,7 @@ describe("deploy/backup/backup.sh", () => {
     stub(
       bin,
       "rclone",
-      `#!/bin/sh\necho "$*" >>"$STUB_STATE/rclone"\ncase "$*" in *lsf*) echo agentes-20261029-100000.dump ;; esac\n`,
+      `#!/bin/sh\necho "$*" >>"$STUB_STATE/rclone"\ncase "$*" in *lsf*) echo dougbot-20261029-100000.dump ;; esac\n`,
     );
     stub(bin, "date", `#!/bin/sh\ncase "$*" in *+%s*) echo "${now}" ;; *) exec /bin/date "$@" ;; esac\n`);
     stub(bin, "sleep", `#!/bin/sh\necho "$1" >"$STUB_STATE/sleep"\nkill -TERM "$PPID"\n`);
@@ -581,9 +594,9 @@ describe("deploy/backup/backup.sh", () => {
       age: "--encrypt --recipient age1test",
       uploaded: "encrypted\nplain\n",
     });
-    expect(run.copyto).toMatch(/^copyto \/tmp\/agentes\.dump\.age :s3:backups\/agentes-\d{8}-\d{6}\.dump\.age$/);
-    expect(run.out).toMatch(/agentes-\d{8}-\d{6}\.dump\.age uploaded/);
-    expect(run.retention).toContain("--include agentes-*.dump.age");
+    expect(run.copyto).toMatch(/^copyto \/tmp\/dougbot\.dump\.age :s3:backups\/dougbot-\d{8}-\d{6}\.dump\.age$/);
+    expect(run.out).toMatch(/dougbot-\d{8}-\d{6}\.dump\.age uploaded/);
+    expect(run.retention).toContain("--include dougbot-*.dump.age");
   });
 
   test("without BACKUP_AGE_RECIPIENT the dump goes up as pg_dump wrote it", () => {
@@ -593,8 +606,9 @@ describe("deploy/backup/backup.sh", () => {
       age: "",
       uploaded: "plain\n",
     });
-    expect(run.copyto).toMatch(/^copyto \/tmp\/agentes\.dump :s3:backups\/agentes-\d{8}-\d{6}\.dump$/);
-    expect(run.out).toMatch(/agentes-\d{8}-\d{6}\.dump uploaded/);
-    expect(run.retention).toContain("--include agentes-*.dump ");
+    expect(run.copyto).toMatch(/^copyto \/tmp\/dougbot\.dump :s3:backups\/dougbot-\d{8}-\d{6}\.dump$/);
+    expect(run.out).toMatch(/dougbot-\d{8}-\d{6}\.dump uploaded/);
+    expect(run.retention).toContain("--include dougbot-*.dump ");
+    expect(run.retention).not.toContain("agentes-");
   });
 });

@@ -50,7 +50,7 @@ export function createProcessSandboxLauncher(opts: ProcessSandboxOptions): Sandb
   const run = opts.spawn ?? bunSpawn;
   const live = new Map<string, SandboxProcess>();
   const log = opts.log ?? (() => {});
-  const [bin = "agentes-runner", ...fixed] = opts.command;
+  const [bin = "dougbot-runner", ...fixed] = opts.command;
   const step = (args: string[], home: string) =>
     run([bin, ...fixed, ...args, "--home", home], { ...process.env, AGENTES_RUNNER_HOME: home });
   return {

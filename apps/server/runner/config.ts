@@ -11,9 +11,8 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SYSTEM_RUNNER_HOME } from "@dougbot/adapters/command-policy";
 import { parseAccess, type RunnerAccess, type RunnerPause } from "@dougbot/adapters/machine-protocol";
-import { RUNNER_DIR } from "./names";
+import { RUNNER_COMMAND, RUNNER_DIR } from "./names";
 import { validateNetworkMark } from "./network-mark";
 
 /**
@@ -100,7 +99,7 @@ export interface RunnerConfig {
   previousToken?: string;
 }
 
-export { SYSTEM_RUNNER_HOME } from "@dougbot/adapters/command-policy";
+export const SYSTEM_RUNNER_HOME = `/var/lib/${RUNNER_COMMAND}`;
 export const DEFAULT_AGENT_UID_RANGE: [number, number] = [20000, 29999];
 
 /** A uid an agent user may have (1000–59999): never a system account's, and below the ranges systemd hands out itself. */
@@ -165,13 +164,9 @@ export function hostOrgHomes(home = runnerHome()): string[] {
   });
 }
 
-/**
- * The folder the agents' own folders go under when none is given: `~/dougbot`, or `~/agentes` on a computer that
- * already has it, so agents connected before the rename keep their folders (docs/adr/doug-0044-dougbot-official-repo.md).
- */
+/** New workspaces only. Pairing and host mode keep the workspace recorded in each existing config. */
 export function defaultWorkBase(home: string = os.homedir()): string {
-  const before = path.join(home, "agentes");
-  return existsSync(before) ? before : path.join(home, "dougbot");
+  return path.join(home, "dougbot");
 }
 
 /** Expands a leading `~` and makes the path absolute. */
