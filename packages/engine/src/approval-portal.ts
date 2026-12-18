@@ -1683,7 +1683,7 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal, opts: { sensitiv
   return {
     name: SEND_FOR_APPROVAL_TOOL,
     description:
-      'Send a post to the client\'s approval at the approval portal. Uploading to the client is always manual: use it only when a person of the team asks you in the chat to upload it for the client\'s approval ("sobe para aprovação do cliente", "send it for client approval"), never on your own judgment, never because a piece was approved in Review or a task started (an approved piece is saved on its Gestão card, and a person uploads it). Only what the team already approved in Review goes up: every file must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"), and anything else is refused. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. If the piece is already at the portal waiting on the client (same card, or the same approved review), this send puts the files there as a new version of that post instead of a second post; a post the client already approved, or one scheduled or published, is never changed, and the send says so. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none, and the card\'s task moves to `in_review` automatically (do not change its status by hand). The send goes on by itself after this answers; the answer carries the post\'s link.',
+      'Send a post to the client\'s approval at the approval portal. Uploading to the client is always manual: use it only when a person of the team asks you in the chat to upload it for the client\'s approval ("sobe para aprovação do cliente", "send it for client approval"), never on your own judgment, never because a piece was approved in Review or a task started (an approved piece is saved on its Gestão card, and a person uploads it). Only what the team already approved in Review goes up: every file an agent made must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"), and anything else is refused. A file a person of the team uploaded (an edit made by a human editor) is the work of the team itself: when a person asks for it in the chat it goes up as it is, with its own id, never a copy, a re-encode or a review first. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. If the piece is already at the portal waiting on the client (same card, or the same approved review), this send puts the files there as a new version of that post instead of a second post; a post the client already approved, or one scheduled or published, is never changed, and the send says so. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none, and the card\'s task moves to `in_review` automatically (do not change its status by hand). The send goes on by itself after this answers; the answer carries the post\'s link.',
     scope: "",
     external: true,
     // A person's own ask in the chat lets it run; anything else opens a card, whatever the agent's approvals
@@ -1729,11 +1729,14 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal, opts: { sensitiv
           const auth = await sendAuthorizationForRun(ctx.db as Database, ctx.orgId, ctx).catch(() => null);
           if (auth?.blockedTrigger) return { content: MANUAL_UPLOAD_REFUSAL, isError: true };
         }
-        // Only what the team approved in Review goes up (doug-0019): held here, before a byte is read or sent.
+        // Only what the team approved in Review goes up (doug-0019): held here, before a byte is read or sent. A person's
+        // own file asked for by a person of the team is the team's decision (doug-0019 addendum 2026-12-18).
+        const asker = await personBehindCall(ctx);
         const gate = await reviewGate(ctx.db as Database, ctx.orgId, {
           artifactIds: (input.artifact_ids as string[]) ?? [],
           coverArtifactId: str(input.cover_artifact_id) || undefined,
           reviewId: str(input.review_id) || undefined,
+          personAsked: Boolean(asker),
         });
         if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
         // What is already with the client is replaced in place, never sent again as another post (doug-0110).
@@ -1755,7 +1758,7 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal, opts: { sensitiv
             isError: true,
           };
         }
-        const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
+        const by = asker ?? `agent:${ctx.agentId}`;
         const job = await sendForApproval(
           portal,
           agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId, deps.videoCopies),
@@ -1833,7 +1836,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
   return {
     name: SEND_NEW_VERSION_TOOL,
     description:
-      "Put the new version of a post at the approval portal, once you made the change its client asked for. It goes to the client at once: nobody of the team approves it first, so don't ask anyone and don't wait for an OK. `item` is the post's id, as `portal_board` lists it under the adjustment the client asked. `artifact_ids` are the whole post again, in order (every slide of a carousel, changed or not; a reel's one video): uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). `note` says what changed, in one or two lines, in the client's language. A post the client asked a change on takes one by itself. A post already sent that the client has not decided on takes one only when a person of the team asked to replace it: pass `replace: true`, and its files must be the version the team approved in Review. It keeps the same post, link and caption: a new version of something already sent never goes up as another post, and needs no password, key or browser. The linked task moves back to `in_review` automatically. The answer carries the post's link: say it is up, with that link.",
+      "Put the new version of a post at the approval portal, once you made the change its client asked for. It goes to the client at once: nobody of the team approves it first, so don't ask anyone and don't wait for an OK. `item` is the post's id, as `portal_board` lists it under the adjustment the client asked. `artifact_ids` are the whole post again, in order (every slide of a carousel, changed or not; a reel's one video): uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). `note` says what changed, in one or two lines, in the client's language. A post the client asked a change on takes one by itself. A post already sent that the client has not decided on takes one only when a person of the team asked to replace it: pass `replace: true`, and its files must be the version the team approved in Review, or a file a person of the team uploaded (a human editor's cut, sent as it is by its own id when a person asks). It keeps the same post, link and caption: a new version of something already sent never goes up as another post, and needs no password, key or browser. The linked task moves back to `in_review` automatically. The answer carries the post's link: say it is up, with that link.",
     scope: "",
     external: true,
     inputSchema: {
@@ -1870,6 +1873,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
         if (replace) {
           const gate = await reviewGate(ctx.db as Database, ctx.orgId, {
             artifactIds: (input.artifact_ids as string[]) ?? [],
+            personAsked: Boolean(await personBehindCall(ctx)),
           });
           if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
         }
@@ -1966,7 +1970,11 @@ function editPostTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinit
         const done: string[] = [];
         if (coverId) {
           if (post.type !== "reel") throw new ValidationError("Only a reel has a cover");
-          const gate = await reviewGate(ctx.db as Database, ctx.orgId, { artifactIds: [], coverArtifactId: coverId });
+          const gate = await reviewGate(ctx.db as Database, ctx.orgId, {
+            artifactIds: [],
+            coverArtifactId: coverId,
+            personAsked: !by.startsWith("agent:"),
+          });
           if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
           const read = agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId, deps.videoCopies);
           const file = await read(coverId);
