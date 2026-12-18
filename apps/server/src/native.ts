@@ -2,7 +2,7 @@
  * `agentes-server`: DougBot with nothing else to install (native mode, ADR 0060 §2). One program
  * whose database is built in (PGlite: `DATABASE_URL=pglite:///<folder>`), keeping everything in one
  * folder, `--data` (`~/.dougbot` by default: DougBot's own, never `~/.agentes`, where agentes.chat keeps its server;
- * docs/adr/doug-0206-own-server-folder.md):
+ * docs/adr/doug-0206-own-folders.md):
  *
  *   .env             the settings, mode 600; variables already in the environment win over it
  *   db/              the database
@@ -478,7 +478,7 @@ async function passwordLink(dir: string, email: string): Promise<number> {
   return EXIT.ok;
 }
 
-/** The folder `--data` names when it isn't given: DougBot's own (docs/adr/doug-0206-own-server-folder.md). */
+/** The folder `--data` names when it isn't given: DougBot's own (docs/adr/doug-0206-own-folders.md). */
 export const DEFAULT_DATA = "~/.dougbot";
 
 /** The service's names: DougBot's own, so agentes.chat's terminal install (`agentes-server`, `chat.agentes.server`) is never replaced. */

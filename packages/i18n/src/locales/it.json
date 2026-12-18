@@ -2891,7 +2891,7 @@
       "start": "Avvia",
       "change": "Cambia qualcosa",
       "started": "Avviato",
-      "startedToast": "Il piano è partito: resta fissato in cima al thread e in .agentes/mission.md.",
+      "startedToast": "Il piano è partito: resta fissato in cima al thread e in .dougbot/mission.md.",
       "ownerStarts": "Solo {{name}} può avviarlo",
       "see": "Vedi piano",
       "after": {

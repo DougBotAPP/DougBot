@@ -2887,7 +2887,7 @@
       "start": "Démarrer",
       "change": "Changer quelque chose",
       "started": "Démarré",
-      "startedToast": "Le plan a démarré : il reste épinglé en haut du fil et dans .agentes/mission.md.",
+      "startedToast": "Le plan a démarré : il reste épinglé en haut du fil et dans .dougbot/mission.md.",
       "ownerStarts": "Seul {{name}} peut le démarrer",
       "see": "Voir le plan",
       "after": {

@@ -129,11 +129,11 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
           },
           {
             list: [
-              "[Installeer agentes.chat op een server](/help/install-on-a-server) zonder het al te starten: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. Zet in de `.env` ervan `DOUGBOT_SECRET` op de waarde van `AGENTES_SECRET` uit `~/.agentes/.env`, in plaats van de waarde die de installatie maakte, en start dan alleen de database: `docker compose up -d postgres`.",
+              "[Installeer agentes.chat op een server](/help/install-on-a-server) zonder het al te starten: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. Zet in de `.env` ervan `DOUGBOT_SECRET` op de waarde van `AGENTES_SECRET` uit `~/.dougbot/.env`, in plaats van de waarde die de installatie maakte, en start dan alleen de database: `docker compose up -d postgres`.",
               "Laad de dump: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
               "Start het met `docker compose up -d`, kopieer `~/.dougbot/files` erin zoals de volledige gids laat zien, en log in zoals eerst.",
             ],

@@ -23,7 +23,7 @@ import { xmlEscape, xmlUnescape } from "./xml";
  * (docs/adr/doug-0163-agent-wallpaper.md).
  *
  * - It is XFCE's own settings, written into the desktop session's HOME only (the agent's own home in system
- *   mode, `<agent folder>/.agentes/home` otherwise), by the agent's own process (`LOOK_SCRIPT`): never the
+ *   mode, `<agent folder>/.dougbot/home` otherwise), by the agent's own process (`LOOK_SCRIPT`): never the
  *   computer's settings, so a self-hosted computer's own desktop stays as it is.
  * - Versioned: the HOME's marker names the look written there. A desktop gets it at its first start, and again
  *   once when anything it writes changes (its version, the theme or dock the computer has, the HOME's own path,

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { lchown, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { AGENT_STATE_DIR } from "@dougbot/adapters/command-policy";
 import {
   type DesktopMode,
   type MachineReplies,
@@ -441,13 +442,13 @@ interface Recorder {
 /**
  * Under root (a system-mode runner), the phone files an op wrote go to the agent's OS user, who owns its folder, so
  * the agent can read and clear them.
- * ponytail: re-owns the whole `.agentes/phone` folder after each op; track the op's own files if it grows large.
+ * ponytail: re-owns the whole `.dougbot/phone` folder after each op; track the op's own files if it grows large.
  */
 async function giveBack(folder: string | null) {
   if (!folder || process.getuid?.() !== 0) return;
   const owner = await stat(folder).catch(() => null);
   if (!owner || owner.uid === 0) return;
-  const dir = path.join(folder, ".agentes", "phone");
+  const dir = path.join(folder, AGENT_STATE_DIR, "phone");
   const names = await readdir(dir).catch(() => [] as string[]);
   const paths = [dir, ...names.map((n) => path.join(dir, n))];
   await Promise.all(paths.map((p) => lchown(p, owner.uid, owner.gid).catch(() => undefined)));
@@ -1392,16 +1393,16 @@ export class PhoneManager {
     return adbRun(adb, serial, args, what, { timeoutMs, signal, env: this.env });
   }
 
-  /** The agent's folder for phone files (`.agentes/phone/`), and a new file's absolute and relative path. */
+  /** The agent's folder for phone files (`.dougbot/phone/`), and a new file's absolute and relative path. */
   private async outFile(io: PhoneIo, what: string, ext: string) {
     if (!io.folder) throw new RunnerError("bad_request", "A phone's files go to an agent's folder");
-    const dir = path.join(io.folder, ".agentes", "phone");
+    const dir = path.join(io.folder, AGENT_STATE_DIR, "phone");
     await mkdir(dir, { recursive: true });
     if (!isInside(io.folder, await realpath(dir))) {
-      throw new RunnerError("outside_workspace", ".agentes/phone points outside the agent's folder");
+      throw new RunnerError("outside_workspace", `${AGENT_STATE_DIR}/phone points outside the agent's folder`);
     }
     const name = `${stamp(this.now())}-${what}.${ext}`;
-    return { abs: path.join(dir, name), rel: `.agentes/phone/${name}` };
+    return { abs: path.join(dir, name), rel: `${AGENT_STATE_DIR}/phone/${name}` };
   }
 
   /** Wakes an Android screen and lifts a lock screen without a PIN; one with a PIN waits for the person. */
@@ -1688,7 +1689,7 @@ export class PhoneManager {
 
   /**
    * A flow through the test helper (a real iPhone, or a simulator without Maestro), recorded around when asked: its
-   * YAML, log, screenshots and video land in `.agentes/phone/`.
+   * YAML, log, screenshots and video land in `.dougbot/phone/`.
    */
   private async iosFlow(req: Extract<PhoneRequest, { op: "phone.flow" }>, phone: Phone, tools: Tools, io: PhoneIo) {
     const { flow, vars, timeoutSeconds } = this.flowInput(req);
@@ -1747,7 +1748,7 @@ export class PhoneManager {
     } satisfies MachineReplies["phone.flow"];
   }
 
-  /** A Maestro flow, recorded around when asked. Its YAML, log and video land in `.agentes/phone/`. */
+  /** A Maestro flow, recorded around when asked. Its YAML, log and video land in `.dougbot/phone/`. */
   private async flow(req: Extract<PhoneRequest, { op: "phone.flow" }>, phone: Phone, tools: Tools, io: PhoneIo) {
     if (!tools.maestro) throw new RunnerError("tool_missing", TOOL_HELP.maestro);
     const { flow, vars, timeoutSeconds } = this.flowInput(req);

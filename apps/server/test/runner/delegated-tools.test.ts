@@ -694,11 +694,11 @@ test("Read refuses secrets by name, through a link, in the browser's folder and 
   const { call, folder, asked } = setup({}, { secrets: async () => ({ ...SECRETS, files }) });
   writeFileSync(path.join(folder, ".env"), "ADA=1\n");
   symlinkSync(path.join(folder, ".env"), path.join(folder, "plain.txt"));
-  mkdirSync(path.join(folder, ".agentes", "browser"), { recursive: true });
-  writeFileSync(path.join(folder, ".agentes", "browser", "Cookies"), "c\n");
+  mkdirSync(path.join(folder, ".dougbot", "browser"), { recursive: true });
+  writeFileSync(path.join(folder, ".dougbot", "browser", "Cookies"), "c\n");
   mkdirSync(path.join(folder, "keys"));
   writeFileSync(path.join(folder, "keys", "ada.pem"), "k\n");
-  for (const file of [".env", "plain.txt", ".agentes/browser/Cookies", "keys/ada.pem"]) {
+  for (const file of [".env", "plain.txt", ".dougbot/browser/Cookies", "keys/ada.pem"]) {
     const out = await call("Read", { file_path: path.join(folder, file) });
     expect(out.isError).toBe(true);
     expect(textOf(out)).not.toContain("1\t");
@@ -988,7 +988,7 @@ test("Grep lists files, the newest first, the secrets' files out of the search, 
   const at = (word: string) => args.indexOf(word);
   expect(args[at("*.{ts,tsx}") - 1]).toBe("--glob");
   expect(at("!**/.env")).toBeGreaterThan(at("*.md"));
-  expect(args).toContain("!**/.agentes/browser/**");
+  expect(args).toContain("!**/.dougbot/browser/**");
   expect(args).toContain("!keys/ada.pem");
   expect(args).toContain("!.git/");
 });
@@ -1074,9 +1074,9 @@ test("Grep refuses what Read refuses: a file named outright or through a link", 
   writeFileSync(path.join(folder, "server.pem"), "x");
   symlinkSync("server.pem", path.join(folder, "notes.txt"));
   symlinkSync("repos/x/conf/sa.json", path.join(folder, "sa-link"));
-  mkdirSync(path.join(folder, ".agentes", "browser"), { recursive: true });
-  writeFileSync(path.join(folder, ".agentes", "browser", "Cookies"), "x");
-  for (const given of ["repos/x/conf/sa.json", "notes.txt", "sa-link", ".agentes/browser/Cookies"]) {
+  mkdirSync(path.join(folder, ".dougbot", "browser"), { recursive: true });
+  writeFileSync(path.join(folder, ".dougbot", "browser", "Cookies"), "x");
+  for (const given of ["repos/x/conf/sa.json", "notes.txt", "sa-link", ".dougbot/browser/Cookies"]) {
     expect(await call("Grep", { pattern: "x", path: given })).toMatchObject({ isError: true });
   }
   expect(() => fake.args()).toThrow();

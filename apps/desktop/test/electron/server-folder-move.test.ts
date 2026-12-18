@@ -13,7 +13,7 @@ import { type NotHeld, notHeldCheckNow, setNotHeldCheck } from "../../electron/m
 import { folderPlan, settleServerFolder } from "../../electron/main/server-folder-move";
 
 // With the agentes.chat app on the same Mac, both apps kept their server in `~/.agentes`: each ran and migrated the
-// other's database, and then neither opened (docs/adr/doug-0206-own-server-folder.md).
+// other's database, and then neither opened (docs/adr/doug-0206-own-folders.md).
 
 let home = "";
 let notes: string[] = [];

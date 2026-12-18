@@ -74,7 +74,9 @@ import { enableTunnel, readTunnel, setAddress, type TunnelCheck, tunnelEnabled, 
 import { backoff, runners, hostHomes as runnersHostHomes } from "./runners";
 import {
   autoRestartIn,
+  BACKUP_PREFIX,
   backupFiles,
+  backupStamp,
   type Copied,
   currentVersion,
   DATA_PARTS,
@@ -97,7 +99,6 @@ import {
   portFree,
   portOf,
   prepare,
-  prune,
   putBack,
   readEnv,
   setNotHeldCheck,
@@ -2162,13 +2163,13 @@ function tar(args: string[]): Promise<boolean> {
 
 /**
  * "Back up now": the server stops for a moment while its database, files and settings are copied into
- * `backups/agentes-<date>.tar.gz` (the two newest stay), then starts again.
+ * `backups/dougbot-<date>.tar.gz` (the two newest stay), then starts again.
  */
 export async function backup(): Promise<string> {
   const f = folder();
   const wasRunning = inner.pid !== null;
   makePrivateDir(f.backups());
-  const name = `agentes-${localStamp()}.tar.gz`;
+  const name = `${BACKUP_PREFIX}${localStamp()}.tar.gz`;
   const out = join(f.backups(), name);
   if (wasRunning) {
     inner.hadInterruption = true;
@@ -2197,7 +2198,7 @@ export async function backup(): Promise<string> {
     throw "the copy didn't finish";
   }
   if (process.platform !== "win32") chmodSync(out, 0o600);
-  prune(f.backups(), "agentes-", KEEP_BACKUPS, []);
+  for (const old of backupFiles(f.backups()).slice(KEEP_BACKUPS)) rmSync(old.path, { force: true });
   inner.backupProblem = copyOut(out) ? null : "copy";
   emitStatus();
   return out;
@@ -2243,9 +2244,7 @@ export function nightly(): void {
       const now = localStamp();
       const f = folder();
       const newest = backupFiles(f.backups())[0];
-      const last = newest
-        ? (newest.path.split(/[\\/]/).pop() ?? "").replace(/^agentes-/, "").replace(/\.tar\.gz$/, "")
-        : null;
+      const last = newest ? backupStamp(newest.path.split(/[\\/]/).pop() ?? "") : null;
       if (!nightlyDue(now, last, inner.nightlyTried)) return;
       // Not under another long operation (a restart, reach, a backup by hand): the next minute then.
       await busy.tryRun(async () => {

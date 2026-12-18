@@ -62,6 +62,7 @@ import { openDesktopStream } from "./rfb";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets, handleSecret, holdsSecretFile } from "./secrets";
 import { findSkillFolders, readSkillFolder } from "./skill-folders";
+import { adoptStateDirsOn } from "./state-dir";
 import type { DataSockets } from "./streams";
 import type { T3CodeManager } from "./t3-code";
 import type { TaskManager } from "./tasks";
@@ -613,6 +614,7 @@ async function doRead(
   req: Extract<MachineRequest, { op: "read" }>,
   secrets: Secrets,
 ): Promise<MachineReplies["read"]> {
+  adoptStateDirsOn(ctx.workspaceReal, requireString(req.path, "path"));
   const target = await resolveToRead(ctx, requireString(req.path, "path"));
   if (!target.exists) return { base64: null, size: 0 };
   const st = await stat(target.abs);
@@ -666,6 +668,7 @@ async function doWrite(
   if (data.byteLength > MAX_INLINE_FILE_BYTES) {
     throw new RunnerError("too_large", `Files sent inline are limited to ${MAX_INLINE_FILE_BYTES} bytes`);
   }
+  adoptStateDirsOn(ctx.workspaceReal, requireString(req.path, "path"));
   const target = await writeTarget(ctx, requireString(req.path, "path"));
   await writeFile(target.abs, data);
   return { size: data.byteLength };
@@ -675,6 +678,7 @@ async function doList(
   ctx: HandlerContext,
   req: Extract<MachineRequest, { op: "list" }>,
 ): Promise<MachineReplies["list"]> {
+  adoptStateDirsOn(ctx.workspaceReal, typeof req.path === "string" ? req.path : "");
   const target = await resolveToRead(ctx, typeof req.path === "string" ? req.path : "");
   if (!target.exists) return { entries: [] };
   const root = target.root ?? ctx.workspaceReal;

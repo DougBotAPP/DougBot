@@ -1618,7 +1618,7 @@ test("a worker gets its agent's desktop from root only while it serves a request
     height: 800,
     startedAt: new Date(1000).toISOString(),
     started: true,
-    xauthority: "/home/ag-a1b2c3d4/.agentes/desktop/Xauthority",
+    xauthority: "/home/ag-a1b2c3d4/.dougbot/desktop/Xauthority",
     home: "/home/ag-a1b2c3d4",
   };
   const t = setup({
@@ -1764,7 +1764,7 @@ test("a worker starting its agent's Chrome ahead on the desktop gets that deskto
     height: 800,
     startedAt: new Date(1000).toISOString(),
     started: true,
-    xauthority: "/home/ag-a1b2c3d4/.agentes/desktop/Xauthority",
+    xauthority: "/home/ag-a1b2c3d4/.dougbot/desktop/Xauthority",
     home: "/home/ag-a1b2c3d4",
   };
   const asked: string[] = [];
@@ -2348,7 +2348,7 @@ test("Browser clicked on an agent's desktop: its worker, started for it, answers
     height: 900,
     startedAt: new Date(1000).toISOString(),
     started: false,
-    xauthority: "/home/ag-a1b2c3d4/.agentes/desktop/Xauthority",
+    xauthority: "/home/ag-a1b2c3d4/.dougbot/desktop/Xauthority",
     home: "/home/ag-a1b2c3d4",
   };
   const t = setup({
@@ -2428,7 +2428,7 @@ test("a click its worker never answers (the agent's own code stopped it) fails i
     height: 900,
     startedAt: new Date(1000).toISOString(),
     started: false,
-    xauthority: "/home/ag-a1b2c3d4/.agentes/desktop/Xauthority",
+    xauthority: "/home/ag-a1b2c3d4/.dougbot/desktop/Xauthority",
     home: "/home/ag-a1b2c3d4",
   };
   const t = setup({ desktop: async () => desktop, showMs: 50 });

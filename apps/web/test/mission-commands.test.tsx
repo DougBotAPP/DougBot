@@ -114,7 +114,7 @@ describe("command approvals", () => {
     { tool: "Bash", command: "zsh /Users/w/work/t-conteudo/search2.sh" },
     { tool: "Bash", command: "python3 -P -E geo.py > geo.out" },
     { tool: "Bash", command: `python3 - <<'EOF'\nimport PIL\nprint(PIL.__version__)\nEOF` },
-    { tool: "Read", command: "/Users/w/app/.agentes/notes.md" },
+    { tool: "Read", command: "/Users/w/app/.dougbot/notes.md" },
   ];
 
   test("a task's blocked commands: one line, the list in the details dialog grouped by first word", async () => {
@@ -134,7 +134,7 @@ describe("command approvals", () => {
     expect(python.querySelector(".ac-countchip")?.textContent).toBe("2");
     expect(within(dialog).getByRole("region", { name: "zsh" })).toBeTruthy();
     expect(within(dialog).getByRole("region", { name: "Read" }).textContent).toContain(
-      "Read /Users/w/app/.agentes/notes.md",
+      "Read /Users/w/app/.dougbot/notes.md",
     );
     // Long and multi-line commands are cut to two lines with "Ver mais", which opens the command in place for good.
     const more = within(python).getAllByRole("button", { name: "Ver mais" });

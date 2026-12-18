@@ -144,17 +144,17 @@ test("the agent browser's profile (its logins) never leaves through the file too
       scope(),
     );
   const folder = path.join(ws, "dev-01a142cb");
-  mkdirSync(path.join(folder, ".agentes", "browser", "Default"), { recursive: true });
-  writeFileSync(path.join(folder, ".agentes", "browser", "Default", "Cookies"), "sid=a-working-login");
-  writeFileSync(path.join(folder, ".agentes", "notes.md"), "next: auth");
-  symlinkSync(path.join(folder, ".agentes", "browser"), path.join(folder, "profile-link"));
+  mkdirSync(path.join(folder, ".dougbot", "browser", "Default"), { recursive: true });
+  writeFileSync(path.join(folder, ".dougbot", "browser", "Default", "Cookies"), "sid=a-working-login");
+  writeFileSync(path.join(folder, ".dougbot", "notes.md"), "next: auth");
+  symlinkSync(path.join(folder, ".dougbot", "browser"), path.join(folder, "profile-link"));
   const read = (p: string) => call({ agent: dev, op: "read", path: p, maxBytes: 1000 });
   const push = (p: string) =>
     call({ agent: dev, op: "push", path: p, url: "https://x/u", uploadId: "u1", maxBytes: 1e6 });
   for (const p of [
-    ".agentes/browser/Default/Cookies",
-    "./.agentes/browser/Default/Cookies",
-    ".agentes/browser",
+    ".dougbot/browser/Default/Cookies",
+    "./.dougbot/browser/Default/Cookies",
+    ".dougbot/browser",
     "profile-link/Default/Cookies",
   ]) {
     expect([p, await errorCode(() => read(p))]).toEqual([p, "bad_request"]);
@@ -162,13 +162,13 @@ test("the agent browser's profile (its logins) never leaves through the file too
   }
   expect(uploads).toHaveLength(0);
   // A folder that holds it goes as a zip without it.
-  for (const p of [".agentes", "."]) {
+  for (const p of [".dougbot", "."]) {
     await push(p);
     const names = readZip(uploads.at(-1) as Uint8Array, { maxFiles: 100, maxBytes: 1e6 }).map((e) => e.path);
-    expect([p, names.some((n) => n.endsWith(".agentes/notes.md"))]).toEqual([p, true]);
+    expect([p, names.some((n) => n.endsWith(".dougbot/notes.md"))]).toEqual([p, true]);
     expect([p, names.filter((n) => n.includes("browser"))]).toEqual([p, []]);
   }
-  expect(await read(".agentes/notes.md")).toMatchObject({ base64: Buffer.from("next: auth").toString("base64") });
+  expect(await read(".dougbot/notes.md")).toMatchObject({ base64: Buffer.from("next: auth").toString("base64") });
 });
 
 test("replacing a file secret removes its old path before it becomes untracked", async () => {

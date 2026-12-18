@@ -644,14 +644,14 @@ describe("the desktop app's server on a Mac (native.ts + launchEnv)", () => {
 describe("the desktop app's server on Windows (native.ts + launchEnv)", () => {
   const base = {
     NODE_ENV: "production",
-    DATABASE_URL: "pglite:///C:/Users/ana/.agentes/db",
+    DATABASE_URL: "pglite:///C:/Users/ana/.dougbot/db",
     DOUGBOT_SECRET: SECRET,
     PUBLIC_URL: "http://127.0.0.1:4310",
   };
 
   test("its paths are Windows paths: drive letters and network shares are taken", () => {
     const paths = {
-      FILES_DIR: "C:\\Users\\ana\\.agentes\\files",
+      FILES_DIR: "C:\\Users\\ana\\.dougbot\\files",
       SERVER_BROWSER_BIN: "C:\\Program Files\\DougBot\\resources\\bin\\agent-browser.exe",
       SERVER_BROWSER_DIR: "C:\\Users\\ana\\AppData\\Local\\Temp\\dougbot-browser",
       FIRECRAWL_LOCAL_BIN: "C:\\Program Files\\DougBot\\resources\\bin\\firecrawl-local.exe",
@@ -685,7 +685,7 @@ describe("the desktop app's server on Windows (native.ts + launchEnv)", () => {
     nativeSidecars(env, {
       platform: "win32",
       execPath: `${bin}\\agentes-runner.exe`,
-      argv1: "C:\\Users\\ana\\.agentes\\app\\1\\server\\native.js",
+      argv1: "C:\\Users\\ana\\.dougbot\\app\\1\\server\\native.js",
       exists: (file) => files.includes(file),
       tmp: "C:\\Users\\ana\\AppData\\Local\\Temp",
     });

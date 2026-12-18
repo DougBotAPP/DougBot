@@ -126,11 +126,11 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
             list: ["退出应用，然后用应用自带的服务器导出数据库。在 Mac 上："],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
           },
           {
             list: [
-              "[把 agentes.chat 安装到服务器上](/help/install-on-a-server)，但先不要启动：`curl -fsSL https://dougbot.app/install | sh -s -- --no-start`。在它的 `.env` 中，把 `DOUGBOT_SECRET` 设为 `~/.agentes/.env` 里 `AGENTES_SECRET` 的值（替换安装时生成的值），然后只启动数据库：`docker compose up -d postgres`。",
+              "[把 agentes.chat 安装到服务器上](/help/install-on-a-server)，但先不要启动：`curl -fsSL https://dougbot.app/install | sh -s -- --no-start`。在它的 `.env` 中，把 `DOUGBOT_SECRET` 设为 `~/.dougbot/.env` 里 `AGENTES_SECRET` 的值（替换安装时生成的值），然后只启动数据库：`docker compose up -d postgres`。",
               "导入导出的文件：`docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`。",
               "用 `docker compose up -d` 启动它，按完整指南中的方法把 `~/.dougbot/files` 复制进去，然后像以前一样登录。",
             ],

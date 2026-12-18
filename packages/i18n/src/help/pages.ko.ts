@@ -127,11 +127,11 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
             list: ["앱을 종료한 다음, 앱에 들어 있는 서버로 데이터베이스를 덤프하세요. Mac에서는:"],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
           },
           {
             list: [
-              "[서버에 agentes.chat을 설치](/help/install-on-a-server)하되 아직 시작하지 마세요: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. 그 서버의 `.env`에서 `DOUGBOT_SECRET`를 설정이 만든 값 대신 `~/.agentes/.env`의 `AGENTES_SECRET` 값으로 바꾼 뒤, 데이터베이스만 시작하세요: `docker compose up -d postgres`.",
+              "[서버에 agentes.chat을 설치](/help/install-on-a-server)하되 아직 시작하지 마세요: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. 그 서버의 `.env`에서 `DOUGBOT_SECRET`를 설정이 만든 값 대신 `~/.dougbot/.env`의 `AGENTES_SECRET` 값으로 바꾼 뒤, 데이터베이스만 시작하세요: `docker compose up -d postgres`.",
               "덤프를 불러오세요: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
               "`docker compose up -d`로 시작하고, 전체 가이드에 나온 대로 `~/.dougbot/files`를 복사한 다음, 전처럼 로그인하세요.",
             ],

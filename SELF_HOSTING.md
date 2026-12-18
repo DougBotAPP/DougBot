@@ -755,7 +755,7 @@ from a release package, further below.
   `~/.dougbot` once, at its first start, whole and by a rename (only the folder it set up, and only while
   no server holds it), and leaves `~/.agentes` to agentes.chat. A server installed from the terminal in
   `~/.agentes` stays there: keep running it with `--data ~/.agentes`
-  (docs/adr/doug-0206-own-server-folder.md).
+  (docs/adr/doug-0206-own-folders.md).
 - **Its limits:** one process, which answers queries one at a time, for a person or a small team,
   while that computer is on. It takes about 0.5 to 1 GB of memory. Each change reaches the disk before
   it's confirmed, as with Postgres, but nothing makes backups for you: copy the folder now and then,
@@ -805,7 +805,7 @@ choose **Only on my Tailscale network** in **Preferences › Servers** after set
 - **Preferences › Servers › DougBot on this Mac:** reach (Tailscale needs HTTPS turned on for your
   tailnet, which **Turn it on** opens; on Linux, connect Tailscale with `sudo tailscale up`, and run
   `sudo tailscale set --operator=$USER` once), the phone's QR code, usage statistics, **Back up now**
-  (`~/.dougbot/backups/agentes-<date>.tar.gz`, with the database, the files and `.env`), Restart, Stop,
+  (`~/.dougbot/backups/dougbot-<date>.tar.gz`, with the database, the files and `.env`), Restart, Stop,
   and **Stop running it here…**, which keeps its data and stops its agents here; **Start it here** there
   brings both back.
 - **Erase and start over…**, beside it: stops it, moves `~/.dougbot` whole to
@@ -1751,7 +1751,7 @@ which opens the apps menu, then Browser, Files and Terminal), one workspace and 
 terminal's prompt shows the agent's name. Browser opens the agent's own browser on its desktop, the one
 it browses with, so a person who signs in to a site there signs the agent in (the first time, unless
 the runner installed it as it started, it is installed first, which takes about a minute). The runner
-writes the look into that desktop's own settings (`<agent folder>/.agentes/home`, or the agent's own
+writes the look into that desktop's own settings (`<agent folder>/.dougbot/home`, or the agent's own
 home with `--system`), never your user's or the computer's, so your own desktop stays as it is. For
 its rounded windows, also install Orchis and the SVG loader it draws its buttons with (Debian 12 and
 13, Ubuntu 24.04; `--system --desktop` installs them where apt has them); without them the desktops

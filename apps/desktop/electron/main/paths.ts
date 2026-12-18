@@ -5,7 +5,7 @@
  * Windows (Linux splits them as the XDG folders do). The server here and the runners' homes are DougBot's own,
  * `~/.dougbot` and `~/.dougbot-runner/orgs`: the agentes.chat app keeps its server in `~/.agentes` and its homes in
  * `~/.agentes-runner/orgs`, and with both apps on one computer each ran, and migrated, the other's
- * (docs/adr/doug-0206-own-server-folder.md; `server-folder-move.ts` and `runner-move.ts` bring DougBot's out).
+ * (docs/adr/doug-0206-own-folders.md; `server-folder-move.ts` and `runner-move.ts` bring DougBot's out).
  * Everything is computed from the environment, not from Electron, so the tests set it.
  */
 import { existsSync, readFileSync } from "node:fs";

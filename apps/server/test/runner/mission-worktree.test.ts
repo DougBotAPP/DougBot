@@ -85,14 +85,14 @@ test.skipIf(!posix || !hasGit)(
     expect(readFileSync(path.join(wt, ".env.local"), "utf8")).toBe("LOCAL=1\n");
     expect(existsSync(path.join(wt, ".env"))).toBe(false);
     expect(readFileSync(path.join(wt, ".env.example"), "utf8")).toBe("KEY=\n");
-    // `.agentes/` stays out of git; what was copied is listed in the worktree's own git dir, never in the
+    // `.dougbot/` stays out of git; what was copied is listed in the worktree's own git dir, never in the
     // shared info/exclude: the person's checkout is left as it was.
-    mkdirSync(path.join(wt, ".agentes"));
-    writeFileSync(path.join(wt, ".agentes", "mission.md"), "# Mission\n");
+    mkdirSync(path.join(wt, ".dougbot"));
+    writeFileSync(path.join(wt, ".dougbot", "mission.md"), "# Mission\n");
     expect(out(wt, "status", "--porcelain")).toBe("");
     expect(out(repo, "status", "--porcelain")).toBe("?? .env");
     const exclude = readFileSync(path.join(repo, ".git", "info", "exclude"), "utf8");
-    for (const p of [".worktrees/", ".agentes/"]) expect(exclude.split("\n")).toContain(p);
+    for (const p of [".worktrees/", ".dougbot/"]) expect(exclude.split("\n")).toContain(p);
     expect(exclude).not.toContain(".env");
     expect(await copiedFiles(wt)).toEqual([".env.local"]);
     expect(await copiedFiles(repo)).toEqual([]);

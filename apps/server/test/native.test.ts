@@ -283,10 +283,10 @@ test("telemetry prints the next usage report, sends nothing, and waits while the
 
 test("as a service it isn't started again after an exit that retrying can't fix", () => {
   // systemd skips the codes; launchd starts again after anything but 0, so the server exits 0 under it.
-  expect(systemdUnitText(serviceDefinition("/home/ana/.agentes", "systemd"), "default.target")).toContain(
+  expect(systemdUnitText(serviceDefinition("/home/ana/.dougbot", "systemd"), "default.target")).toContain(
     "RestartPreventExitStatus=0 4 6",
   );
-  expect(launchdPlistText(serviceDefinition("/Users/ana/.agentes", "launchd"))).toContain(
+  expect(launchdPlistText(serviceDefinition("/Users/ana/.dougbot", "launchd"))).toContain(
     "<key>AGENTES_SERVER_SERVICE</key>\n    <string>launchd</string>",
   );
 });

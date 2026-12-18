@@ -110,10 +110,10 @@ test("Codex MCP overrides: a unique server name, env by name, tools approved, ru
     command: ["/usr/bin/node", "/opt/runner.mjs"],
     taskId: TASK,
     socketPath: "/s",
-    rules: "Read .agentes/ first.",
+    rules: "Read .dougbot/ first.",
   };
   const args = missionExecutorArgs("codex", input, "linux");
-  expect(args.join(" ")).toContain(`-c 'developer_instructions="Read .agentes/ first."'`);
+  expect(args.join(" ")).toContain(`-c 'developer_instructions="Read .dougbot/ first."'`);
   // No token or socket path on the command line.
   expect(args.join(" ")).not.toContain("/s");
   expect(missionExecutorArgs("codex", { ...input, resumed: true }, "linux").join(" ")).not.toContain(

@@ -8502,7 +8502,7 @@ export interface MissionFile {
   updatedAt: string | null;
 }
 
-/** A `.agentes/` file edited on the machine: we kept the approved version. */
+/** A `.dougbot/` file edited on the machine: we kept the approved version. */
 export interface MissionFileEdit {
   id?: string;
   name?: string;

@@ -106,7 +106,7 @@ export const worktreeBlocksWork = (mission: Pick<MissionRow, "status" | "worktre
   (mission.status === "active" || mission.status === "awaiting_close") &&
   (mission.worktreeState === "preparing" || mission.worktreeState === "failed");
 
-/** The folder the `.agentes/` files go to now; null while there is none to write (preparing, failed, removed). */
+/** The folder the `.dougbot/` files go to now; null while there is none to write (preparing, failed, removed). */
 export const missionFilesDir = (mission: Pick<MissionRow, "repoDir" | "worktreePath" | "worktreeState">) =>
   mission.worktreeState === "ready"
     ? (mission.worktreePath ?? mission.repoDir)

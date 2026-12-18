@@ -2883,7 +2883,7 @@
       "start": "Empezar",
       "change": "Cambiar algo",
       "started": "Empezado",
-      "startedToast": "El plan empezó: queda fijado arriba del hilo y en .agentes/mission.md.",
+      "startedToast": "El plan empezó: queda fijado arriba del hilo y en .dougbot/mission.md.",
       "ownerStarts": "Solo {{name}} puede empezarlo",
       "see": "Ver plan",
       "after": {

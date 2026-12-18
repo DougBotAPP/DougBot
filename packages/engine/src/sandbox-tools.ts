@@ -751,7 +751,7 @@ export function createSandboxToolSource(
           ctx,
           async (computer) => {
             const ticket = adminTicket({ master, machineId: computer.machineId, script, timeoutSeconds: timeout });
-            const file = `.agentes/admin-${ticket.nonce}.json`;
+            const file = `.dougbot/admin-${ticket.nonce}.json`;
             await computer.provider.writeFile(computer.id, file, new TextEncoder().encode(JSON.stringify(ticket)));
             const r = await execLive(ctx, computer, {
               command: `sudo -n ${ADMIN_DOOR} ${file}; s=$?; rm -f ${file}; exit $s`,
@@ -1004,7 +1004,7 @@ export function createSandboxToolSource(
             const refusal = badActorRefusal(bad);
             return { content: `Not run: ${refusal.message}`, isError: true, data: { refusal: refusal.code } };
           }
-          const file = `.agentes/run-${Date.now()}.${runner.ext}`;
+          const file = `.dougbot/run-${Date.now()}.${runner.ext}`;
           const started = Date.now();
           const result = await run(
             ctx,
@@ -1191,7 +1191,7 @@ export function createSandboxToolSource(
         try {
           const path = toolPath(str(input.path), computerInfo, Boolean(str(input.computer).trim()));
           const files = await run(ctx, (c) => c.provider.listFiles(c.id, path, 3), input);
-          const shown = files.filter((f) => !f.path.startsWith(".agentes/") && f.path !== ".agentes").slice(0, 300);
+          const shown = files.filter((f) => !/^\.(dougbot|agentes)(\/|$)/.test(f.path)).slice(0, 300);
           if (shown.length === 0) return { content: `${path || "workspace"}: empty.` };
           return {
             content: `${path || "workspace"}: ${shown.length} entries\n${shown

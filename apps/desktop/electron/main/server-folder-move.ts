@@ -1,5 +1,5 @@
 /**
- * The server here out of the folder it shared with the agentes.chat app (docs/adr/doug-0206-own-server-folder.md).
+ * The server here out of the folder it shared with the agentes.chat app (docs/adr/doug-0206-own-folders.md).
  * Both apps kept their server in `~/.agentes`, so with both on one computer each took the other's folder for its own:
  * one ran the other's database, migrated it with its own migrations, and then neither could open it. DougBot's server
  * now lives in `~/.dougbot` (`paths.ts`), and the one the app made in `~/.agentes` moves there, whole and once, by a

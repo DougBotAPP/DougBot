@@ -424,7 +424,18 @@ export function updateFromAfter(
 
 // ───────────────────────────── backups ─────────────────────────────
 
-/** The backups `backup` wrote in `dir` (`agentes-*.tar.gz`), newest first. Only those: the "Copy to" folder is the person's own. */
+/** A backup's name: `dougbot-<YYYY-MM-DD-HHMMSS>.tar.gz`. */
+export const BACKUP_PREFIX = "dougbot-";
+/** What app versions before December 2026 named them (docs/adr/doug-0206-own-folders.md): still listed, restored and pruned. */
+const LEGACY_BACKUP_PREFIX = "agentes-";
+const isBackupName = (name: string): boolean =>
+  (name.startsWith(BACKUP_PREFIX) || name.startsWith(LEGACY_BACKUP_PREFIX)) && name.endsWith(".tar.gz");
+
+/** When a backup was made, from its name (`YYYY-MM-DD-HHMMSS`); null for a name that isn't a backup's. */
+export const backupStamp = (name: string): string | null =>
+  isBackupName(name) ? name.slice(name.indexOf("-") + 1, -".tar.gz".length) : null;
+
+/** The backups `backup` wrote in `dir` (`dougbot-*.tar.gz`, and older ones' names), newest first. Only those: the "Copy to" folder is the person's own. */
 export function backupFiles(dir: string): Array<{ at: number; path: string }> {
   let names: string[];
   try {
@@ -433,7 +444,7 @@ export function backupFiles(dir: string): Array<{ at: number; path: string }> {
     return [];
   }
   return names
-    .filter((name) => name.startsWith("agentes-") && name.endsWith(".tar.gz") && isFile(join(dir, name)))
+    .filter((name) => isBackupName(name) && isFile(join(dir, name)))
     .map((name) => ({ at: modified(join(dir, name)), path: join(dir, name) }))
     .sort((a, b) => b.at - a.at);
 }

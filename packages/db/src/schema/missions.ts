@@ -146,7 +146,7 @@ export const missions = pgTable(
     planWaiting: integer().notNull().default(0),
     /** Messages for sessions that couldn't hear them yet (a task running, paused, offline). */
     inbox: jsonb().$type<MissionInboxEntry[]>().notNull().default([]),
-    /** `.agentes/` files need writing to the machine (set on every change; cleared once written). */
+    /** `.dougbot/` files need writing to the machine (set on every change; cleared once written). */
     filesDirtyAt: timestamp({ withTimezone: true }),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -271,7 +271,7 @@ export const missionReviews = pgTable(
   (t) => [index().on(t.missionId, t.status)],
 );
 
-/** The `.agentes/` files: what we last wrote (mission.md, decisions.md) and the executor's notes.md as read back. */
+/** The `.dougbot/` files: what we last wrote (mission.md, decisions.md) and the executor's notes.md as read back. */
 export const missionFiles = pgTable(
   "mission_files",
   {

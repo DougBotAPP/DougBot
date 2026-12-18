@@ -16,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { isStartPage, NEW_TAB_URL, START_FILE } from "@dougbot/adapters/browser-start";
-import { AGENT_BROWSER_PROFILE } from "@dougbot/adapters/command-policy";
+import { AGENT_BROWSER_PROFILE, AGENT_STATE_DIR } from "@dougbot/adapters/command-policy";
 import { cgroupCounters } from "@dougbot/adapters/host-stats";
 import {
   AGENT_BROWSER_SHA256,
@@ -82,6 +82,7 @@ import { agentFolderName, isInside, ownedSafely } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { spawn, spawnSync } from "./spawn";
 import { prepareStartPage, type StartPageData } from "./start-page";
+import { adoptStateDir } from "./state-dir";
 import {
   FIELD_REFUSAL_MARK,
   fieldRefusalOf,
@@ -765,7 +766,7 @@ export function chromeEnv(on: ChromeDisplay, base: NodeJS.ProcessEnv = process.e
 
 /**
  * `on` for a snap's Chromium (`confinedChrome`): it can't read the desktop's Xauthority under the runner's hidden
- * home, so it gets a copy beside the agent's profile (`.agentes/Xauthority`, owner only), made at each start since the
+ * home, so it gets a copy beside the agent's profile (`.dougbot/Xauthority`, owner only), made at each start since the
  * desktop writes a new one when it starts again (ADR 0153 §2).
  */
 export function readableDisplay(on: ChromeDisplay, folder: string): ChromeDisplay {
@@ -2907,7 +2908,7 @@ export class BrowserManager {
         const left = await this.leftAllowedSites(session, allowed, signal);
         if (left) throw new RunnerError("not_allowed", left);
       }
-      const dir = path.join(session.folder, ".agentes", "captures");
+      const dir = path.join(session.folder, AGENT_STATE_DIR, "captures");
       await mkdir(dir, { recursive: true });
       // A screenshot whose command timed out may still be written after its capture ended: cleared here.
       for (const name of readdirSync(dir)) {
@@ -3503,6 +3504,8 @@ export class BrowserManager {
       void this.stopChrome(s);
     }
     await this.ensureReady();
+    // Its logins: in `.dougbot`, moved from where older runners kept them before Chrome opens them.
+    adoptStateDir(folder);
     await mkdir(path.join(folder, AGENT_BROWSER_PROFILE), { recursive: true });
     // Where screenshots and downloads land: there before the first one (the browser doesn't make them).
     await mkdir(path.join(folder, "screenshots"), { recursive: true });
@@ -5139,7 +5142,7 @@ export class BrowserManager {
 
   /**
    * The folder of the agent's start page: under the runner's home, or, for a snap's Chromium (`confinedChrome`), which
-   * can't read that hidden folder, beside its profile in the agent's own folder (`.agentes/start`).
+   * can't read that hidden folder, beside its profile in the agent's own folder (`.dougbot/start`).
    */
   private startDir(agent: AgentScope, folder: string, exe: string | null = this.chrome()): string {
     return confinedChrome(exe)

@@ -327,22 +327,31 @@ export const GROK_ACCOUNT_HOMES = "/var/lib/agentes-runner-grok";
 export const SYSTEM_RUNNER_HOME = "/var/lib/agentes-runner";
 
 /**
- * In the person's home only: the native install (the app, its `.env`, its database), DougBot's in `.dougbot` and the
- * one it kept in `.agentes` before (docs/adr/doug-0206-own-server-folder.md), where agentes.chat keeps its own. An
- * agent's own folder has a `.agentes` of its own: its mission's files, which it reads, and its browser's profile,
- * which it never does.
+ * DougBot's own folder, in the person's home and in each agent's folder (docs/adr/doug-0206-own-folders.md). In the
+ * home: the native install (the app, its `.env`, its database). In an agent's folder: the agent's own state, its
+ * mission's files, which it reads, and its browser's profile, which it never does.
  */
-const HOME_SECRET_DIRS = [".dougbot", ".agentes"] as const;
+export const AGENT_STATE_DIR = ".dougbot";
+/**
+ * The name both had before, which agentes.chat still uses: the runner moves an agent's into `AGENT_STATE_DIR`
+ * (`adoptStateDir`) and the desktop app the home's, and a runner not yet updated keeps it, so it stays guarded.
+ */
+export const LEGACY_STATE_DIR = ".agentes";
+
+/** In the person's home only: the native install's folder, and the older name's. */
+const HOME_SECRET_DIRS = [AGENT_STATE_DIR, LEGACY_STATE_DIR] as const;
 
 /**
  * The agent browser's profile, in the agent's folder: its Chrome keeps the agent's logins there (cookies that
  * Chrome on Linux encrypts with a key anyone can read, so a copy is a working login elsewhere). Only the runner
  * and that Chrome use it.
  */
-export const AGENT_BROWSER_PROFILE = ".agentes/browser";
+export const AGENT_BROWSER_PROFILE = `${AGENT_STATE_DIR}/browser`;
+/** Where a runner not yet updated keeps it. */
+const LEGACY_BROWSER_PROFILE = `${LEGACY_STATE_DIR}/browser`;
 
 /** Whether a path (either separator) is an agent browser's profile or inside one, whoever's folder it is in. */
-export const inBrowserProfile = (p: string) => /(^|[\\/])\.agentes[\\/]browser([\\/]|$)/i.test(p);
+export const inBrowserProfile = (p: string) => /(^|[\\/])\.(dougbot|agentes)[\\/]browser([\\/]|$)/i.test(p);
 
 /**
  * Folders that hold keys and tokens, anywhere (the runner's own home and its agents' workers' too): nothing
@@ -351,6 +360,7 @@ export const inBrowserProfile = (p: string) => /(^|[\\/])\.agentes[\\/]browser([
  */
 const SECRET_DIRS = [
   AGENT_BROWSER_PROFILE,
+  LEGACY_BROWSER_PROFILE,
   ".ssh",
   ".aws",
   ".gnupg",
@@ -1171,7 +1181,7 @@ export const SECRET_BASH_DENY_RULES: readonly string[] = [
   .flatMap((p) => [`Bash(*~/${p}*)`, `Bash(*/${p}/*)`])
   .concat(HOME_SECRET_DIRS.map((p) => `Bash(*~/${p}*)`))
   // Named from the agent's own folder too, where its commands run.
-  .concat(`Bash(*${AGENT_BROWSER_PROFILE}*)`);
+  .concat(`Bash(*${AGENT_BROWSER_PROFILE}*)`, `Bash(*${LEGACY_BROWSER_PROFILE}*)`);
 
 /**
  * The same secrets for Claude Code's own read tools (Read, and best effort Glob and Grep), from the

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  AGENT_BROWSER_PROFILE,
   AGENT_WORKER_HOMES,
   ASK_AGAIN,
   ASK_IN_CHAT,
@@ -635,38 +636,42 @@ describe("secrets are refused to every read tool", () => {
       expect(SECRET_READ_DENY_RULES).toContain(`Read(~/${folder}/**)`);
       expect(SECRET_BASH_DENY_RULES.some((r) => ruleMatches(r, "Bash", { command: `ls ~/${folder}/db` }))).toBe(true);
     }
-    // An agent's own `.agentes` (its mission files) is not that one.
-    const mission = "/Users/w/agentes/ada/mission-1/.agentes/mission.md";
+    // An agent's own `.dougbot` (its mission files) is not that one.
+    const mission = "/Users/w/dougbot/ada/mission-1/.dougbot/mission.md";
     expect(secretRead("Read", { file_path: mission }, scope)).toBe(false);
     expect(bash(`cat ${mission}`)).toBe(true);
-    expect(SECRET_READ_DENY_RULES).not.toContain("Read(**/.agentes/**)");
+    expect(SECRET_READ_DENY_RULES).not.toContain("Read(**/.dougbot/**)");
   });
 
   test("the agent's browser profile (its logins) stays out of its commands; its mission files don't", () => {
-    const agentScope = { cwd: "/Users/w/agentes/ada", folders: ["/Users/w/agentes/ada"], home: "/Users/w" };
-    const cookies = ".agentes/browser/Default/Cookies";
-    for (const spelled of [cookies, `./${cookies}`, `/Users/w/agentes/ada/${cookies}`, ".agentes/browser"]) {
-      expect([spelled, secretRead("Read", { file_path: spelled }, agentScope)]).toEqual([spelled, true]);
-      expect([spelled, secretRead("Bash", { command: `cat ${spelled}` }, agentScope)]).toEqual([spelled, true]);
-      expect([spelled, readOnlyCall("Bash", { command: `ls ${spelled}` }, agentScope)]).toEqual([spelled, false]);
+    const agentScope = { cwd: "/Users/w/dougbot/ada", folders: ["/Users/w/dougbot/ada"], home: "/Users/w" };
+    expect(AGENT_BROWSER_PROFILE).toBe(".dougbot/browser");
+    // DougBot's own, and where a runner not yet updated keeps it (doug-0206).
+    for (const dir of [".dougbot", ".agentes"]) {
+      const cookies = `${dir}/browser/Default/Cookies`;
+      for (const spelled of [cookies, `./${cookies}`, `/Users/w/dougbot/ada/${cookies}`, `${dir}/browser`]) {
+        expect([spelled, secretRead("Read", { file_path: spelled }, agentScope)]).toEqual([spelled, true]);
+        expect([spelled, secretRead("Bash", { command: `cat ${spelled}` }, agentScope)]).toEqual([spelled, true]);
+        expect([spelled, readOnlyCall("Bash", { command: `ls ${spelled}` }, agentScope)]).toEqual([spelled, false]);
+      }
+      expect(secretRead("Bash", { command: `cp -r ${dir}/browser /tmp/b` }, agentScope)).toBe(true);
+      expect(localVerdict("Bash", { command: `sqlite3 ${cookies} .dump` }, agentScope, "work")).toEqual({
+        behavior: "deny",
+        message: SECRET_MESSAGE,
+      });
+      // Claude Code refuses it itself, however it is spelled, also where a mission's settings allow `cat`.
+      expect(SECRET_READ_DENY_RULES).toContain(`Read(**/${dir}/browser/**)`);
+      const denied = (command: string) => SECRET_BASH_DENY_RULES.some((r) => ruleMatches(r, "Bash", { command }));
+      expect(denied(`cat ${cookies}`)).toBe(true);
+      expect(denied(`tar czf b.tgz /Users/w/dougbot/ada/${cookies}`)).toBe(true);
+      // The rest of it is its own to read: the mission's files, the folder's listing.
+      for (const ok of [`${dir}/mission.md`, `${dir}/notes.md`]) {
+        expect(secretRead("Read", { file_path: ok }, agentScope)).toBe(false);
+        expect(readOnlyCall("Bash", { command: `cat ${ok}` }, agentScope)).toBe(true);
+        expect(denied(`cat ${ok}`)).toBe(false);
+      }
+      expect(readOnlyCall("Bash", { command: `ls ${dir}` }, agentScope)).toBe(true);
     }
-    expect(secretRead("Bash", { command: `cp -r .agentes/browser /tmp/b` }, agentScope)).toBe(true);
-    expect(localVerdict("Bash", { command: `sqlite3 ${cookies} .dump` }, agentScope, "work")).toEqual({
-      behavior: "deny",
-      message: SECRET_MESSAGE,
-    });
-    // Claude Code refuses it itself, however it is spelled, also where a mission's settings allow `cat`.
-    expect(SECRET_READ_DENY_RULES).toContain("Read(**/.agentes/browser/**)");
-    const denied = (command: string) => SECRET_BASH_DENY_RULES.some((r) => ruleMatches(r, "Bash", { command }));
-    expect(denied(`cat ${cookies}`)).toBe(true);
-    expect(denied(`tar czf b.tgz /Users/w/agentes/ada/${cookies}`)).toBe(true);
-    // The rest of its `.agentes` is its own to read: the mission's files, the folder's listing.
-    for (const ok of [".agentes/mission.md", ".agentes/notes.md"]) {
-      expect(secretRead("Read", { file_path: ok }, agentScope)).toBe(false);
-      expect(readOnlyCall("Bash", { command: `cat ${ok}` }, agentScope)).toBe(true);
-      expect(denied(`cat ${ok}`)).toBe(false);
-    }
-    expect(readOnlyCall("Bash", { command: "ls .agentes" }, agentScope)).toBe(true);
   });
 });
 

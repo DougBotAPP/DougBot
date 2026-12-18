@@ -304,22 +304,28 @@ describe("backups and the night", () => {
     expect(f.autoRestartIn(" womp                 1\n")).toBeNull();
   });
 
-  test("backups are listed newest first, and only the app's own", () => {
+  test("backups are listed newest first, and only the app's own, older names too", () => {
     const dir = join(root, "b");
     mkdirSync(dir);
     for (const [name, at] of [
       ["agentes-2026-11-10-030000.tar.gz", 1],
-      ["agentes-2026-11-11-030000.tar.gz", 2],
+      ["dougbot-2026-11-11-030000.tar.gz", 2],
       ["other.tar.gz", 3],
-      ["agentes-x.zip", 4],
+      ["dougbot-x.zip", 4],
+      ["dougbot-2026-11-12-030000.tar.gz.tmp", 5],
     ] as const) {
       writeFileSync(join(dir, name), "x");
       require("node:fs").utimesSync(join(dir, name), at, at);
     }
     expect(f.backupFiles(dir).map((b) => b.path.slice(dir.length + 1))).toEqual([
-      "agentes-2026-11-11-030000.tar.gz",
+      "dougbot-2026-11-11-030000.tar.gz",
       "agentes-2026-11-10-030000.tar.gz",
     ]);
+    // A new one is DougBot's name; when either was made reads the same.
+    expect(f.BACKUP_PREFIX).toBe("dougbot-");
+    expect(f.backupStamp("dougbot-2026-11-11-030000.tar.gz")).toBe("2026-11-11-030000");
+    expect(f.backupStamp("agentes-2026-11-10-030000.tar.gz")).toBe("2026-11-10-030000");
+    expect(f.backupStamp("other.tar.gz")).toBeNull();
     expect(f.localStamp(new Date(2026, 10, 9, 7, 5, 3))).toBe("2026-11-09-070503");
   });
 

@@ -4,6 +4,7 @@ import {
   closeSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -13,13 +14,20 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   utimesSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ASK_AGAIN, MISSION_DENY_RULES, PUSH_ASK_RULES } from "@dougbot/adapters/command-policy";
+import {
+  AGENT_STATE_DIR,
+  ASK_AGAIN,
+  LEGACY_STATE_DIR,
+  MISSION_DENY_RULES,
+  PUSH_ASK_RULES,
+} from "@dougbot/adapters/command-policy";
 import {
   type AccountKind,
   type AgentScope,
@@ -76,6 +84,7 @@ import { commitPathspecs, excludeLocally, git, gitWhy } from "./mission-worktree
 import { isInside, resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { type ChildProcess, spawn, spawnOutliving, spawnSync } from "./spawn";
+import { adoptStateDir } from "./state-dir";
 
 export { excludeLocally };
 
@@ -1182,12 +1191,12 @@ export class TaskManager {
         // No git (images, documents, files for the Drive): no branch, its own subfolder so parallel items never collide.
         cwd = itemFolder(repo, req.branch, taskId);
         const sub = path.relative(repo, cwd).split(path.sep).join("/");
-        where = `Your folder: ${sub}/ inside the mission folder (not a git repository: no branches, commits or pushes). The mission folder is ../../ and its files are in .agentes/. Put what you make in your folder and deliver it with upload_artifact or request_review.`;
+        where = `Your folder: ${sub}/ inside the mission folder (not a git repository: no branches, commits or pushes). The mission folder is ../../ and its files are in .dougbot/. Put what you make in your folder and deliver it with upload_artifact or request_review.`;
       }
       // A mission item in its own worktree or subfolder still reads the mission's files (ADR 0029).
       if (missionTask) linkMissionFiles(repo, cwd);
     } else if (missionTask) {
-      excludeLocally(cwd, ".agentes/");
+      excludeLocally(cwd, `${AGENT_STATE_DIR}/`);
     }
     // Protocol 14 (ADR 0044): where the task starts from, kept in the journal (the commit at its end survives a restart).
     const commitMessage =
@@ -1249,7 +1258,7 @@ export class TaskManager {
         writeFileSync(configFile, JSON.stringify(config), { mode: 0o600 });
         // What it may run without asking: item tasks work (the main session plans as an engine run, ADR 0032).
         const allow = Array.isArray(req.mission?.allow) ? req.mission.allow.filter((r) => typeof r === "string") : [];
-        // An item in its own worktree or subfolder: the mission folder too (its .agentes/, shared inputs).
+        // An item in its own worktree or subfolder: the mission folder too (its .dougbot/, shared inputs).
         const away = missionTask && path.resolve(cwd) !== path.resolve(missionRoot);
         writeFileSync(
           settingsFile,
@@ -2062,16 +2071,23 @@ export function createWorktree(cwd: string, folder: string, taskId: string, bran
 }
 
 /**
- * A mission item's worktree sees the mission's files: `<worktree>/.agentes`
- * is a link to the repository's `.agentes/` (a copy where links can't be
- * made, e.g. Windows without the right), and `.agentes/` stays out of git
- * (`info/exclude`). A worktree whose branch already tracks `.agentes/` keeps
- * its own.
+ * A mission item's worktree sees the mission's files: `<worktree>/.dougbot`
+ * is a link to the repository's `.dougbot/` (a copy where links can't be
+ * made, e.g. Windows without the right), and `.dougbot/` stays out of git
+ * (`info/exclude`). A worktree whose branch already tracks `.dougbot/` keeps
+ * its own. The link an older runner made under the older name goes.
  */
 export function linkMissionFiles(repo: string, worktree: string) {
-  excludeLocally(repo, ".agentes/");
-  const source = path.join(repo, ".agentes");
-  const target = path.join(worktree, ".agentes");
+  adoptStateDir(repo);
+  excludeLocally(repo, `${AGENT_STATE_DIR}/`);
+  const source = path.join(repo, AGENT_STATE_DIR);
+  const target = path.join(worktree, AGENT_STATE_DIR);
+  try {
+    if (lstatSync(path.join(worktree, LEGACY_STATE_DIR)).isSymbolicLink())
+      unlinkSync(path.join(worktree, LEGACY_STATE_DIR));
+  } catch {
+    // None there.
+  }
   try {
     mkdirSync(source, { recursive: true });
     if (existsSync(target)) return;

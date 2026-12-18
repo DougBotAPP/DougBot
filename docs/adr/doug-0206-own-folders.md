@@ -1,4 +1,4 @@
-# doug-0206: The server here keeps its own folder, `~/.dougbot`
+# doug-0206: DougBot's own folders, `.dougbot`
 
 Status: accepted, 2026-12-18. This instance's own. Amends [0060](0060-one-command-install.md) §2 (the native folder,
 `~/.agentes`) and [0066](0066-one-desktop-app.md) §7 (the desktop app's server in `~/.agentes`); the runners' homes
@@ -38,6 +38,19 @@ from the terminal replaced the other's.
    runs this very folder (`ownsFolder`): agentes.chat's runs its own and is never touched.
 6. **Agents read neither.** `~/.dougbot` joins `~/.agentes` among the person's home folders an agent's command may
    not name (`HOME_SECRET_DIRS`).
+7. **Each agent's own state is `.dougbot` too.** What the runner keeps in an agent's folder (its browser profile with
+   its sign-ins, captures, phone recordings, desktop home and `Xauthority`, start scripts, `run_as_admin` tickets and
+   scripts) and what a mission keeps in its repository (`mission.md`, `notes.md`, `decisions.md`, linked into each
+   worktree and left out of git) live in `<folder>/.dougbot` (`AGENT_STATE_DIR` in
+   `packages/adapters/src/command-policy.ts`). An updated runner moves an older `.agentes` there by a rename the first
+   time it touches that folder (`adoptStateDir` in `apps/server/runner/state-dir.ts`: the agent's folder, its
+   browser profile and desktop, a mission's repository, and any read, write or listing under it), never over a
+   `.dougbot` that exists, never through a link; a worktree's old `.agentes` link gives way to the new one.
+8. **Old runners keep working meanwhile.** A runner not yet updated (they update themselves, doug-0164) still writes
+   `.agentes`, so the guards hold both names: the browser profile's deny rules and secret globs, the Drive's listing
+   of a computer's files and the secret-request tool's paths (`LEGACY_STATE_DIR`).
+9. **The desktop app's backups are `backups/dougbot-<date>.tar.gz`.** Older `agentes-<date>.tar.gz` are still listed,
+   restored and pruned with them (`BACKUP_PREFIX`, `LEGACY_BACKUP_PREFIX` in `server-folder.ts`).
 
 ## Consequences
 
@@ -46,5 +59,5 @@ from the terminal replaced the other's.
   question stays, and a nightly backup from before (`backups/agentes-<date>.tar.gz`) brings DougBot's back through
   **Preferences › Servers › Restore**.
 - The docs, the help pages in every language and `SELF_HOSTING.md` name `~/.dougbot`.
-- Not changed: the runners' launchd labels (each home's id is its own), the agents' own `.agentes` folders inside
-  their working folders (mission files, browser profiles), and the `agentes-server` program's name.
+- `.agentes` stays only where DougBot reads what it, or the agentes.chat app, wrote before: the moves above and the
+  guards of §8. The help pages and docs name only `.dougbot`.

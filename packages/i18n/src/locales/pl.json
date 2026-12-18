@@ -2990,7 +2990,7 @@
       "start": "Rozpocznij",
       "change": "Zmień coś",
       "started": "Rozpoczęto",
-      "startedToast": "Plan ruszył: zostaje przypięty na górze wątku i w .agentes/mission.md.",
+      "startedToast": "Plan ruszył: zostaje przypięty na górze wątku i w .dougbot/mission.md.",
       "ownerStarts": "Tylko {{name}} może go rozpocząć",
       "see": "Zobacz plan",
       "after": {
