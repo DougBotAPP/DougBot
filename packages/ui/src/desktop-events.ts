@@ -8,6 +8,13 @@
  *   took the first (a site that knows only the older name): `desktopEventScript`;
  * - the site listens to both and takes the first (`onDesktopEvent`), so one change is heard once.
  */
+/**
+ * The tabs of the desktop app's Preferences a page may open: the one list the site's buttons are typed by and the app
+ * checks a request against. Two lists let the site offer "Open Servers" while the app refused it (0.8.20 to 0.8.46).
+ */
+export const PREFS_TABS = ["folders", "tools", "updates", "servers"] as const;
+export type PrefsTab = (typeof PREFS_TABS)[number];
+
 export type DesktopEventName = "window-visibility" | "window-maximized" | "server-recovered";
 
 export const desktopEvent = (name: DesktopEventName) => `dougbot:${name}`;

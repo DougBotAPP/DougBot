@@ -19707,7 +19707,8 @@
       "outageTitle": "这台{{device}}在{{ago}}断开了连接",
       "toolsOff": "这台{{device}}上已关闭。请在应用的偏好设置的“工具”中开启。",
       "noReport": "这台{{device}}还没有报告它允许的内容。请更新应用。",
-      "update": "更新应用"
+      "update": "更新应用",
+      "outdated": "请更新这台{{device}}上的 DougBot 应用，才能从这里打开。"
     },
     "host": {
       "label": "此服务器所在的电脑",

@@ -20193,7 +20193,8 @@
       "outageTitle": "Bu {{device}} bağlantısını kaybetti ({{ago}})",
       "toolsOff": "Bu {{device}} üzerinde kapalı. Uygulamanın Tercihler bölümünde, Araçlar altında açın.",
       "noReport": "Bu {{device}} neye izin verdiğini henüz bildirmedi. Uygulamayı güncelleyin.",
-      "update": "Uygulamayı güncelle"
+      "update": "Uygulamayı güncelle",
+      "outdated": "Buradan açmak için bu {{device}} üzerindeki DougBot uygulamasını güncelleyin."
     },
     "host": {
       "label": "Bu sunucunun bilgisayarı",

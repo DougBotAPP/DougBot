@@ -20346,7 +20346,8 @@
       "outageTitle": "Deze {{device}} heeft {{ago}} de verbinding verloren",
       "toolsOff": "Uit op deze {{device}}. Zet het aan in de Voorkeuren van de app, onder Tools.",
       "noReport": "Deze {{device}} heeft nog niet doorgegeven wat hij toestaat. Werk de app bij.",
-      "update": "App bijwerken"
+      "update": "App bijwerken",
+      "outdated": "Werk de DougBot-app op deze {{device}} bij om dit hiervandaan te openen."
     },
     "host": {
       "label": "De computer van deze server",

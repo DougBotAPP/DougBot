@@ -20871,7 +20871,8 @@
       "outageTitle": "Ce {{device}} a perdu sa connexion {{ago}}",
       "toolsOff": "Désactivé sur ce {{device}}. Activez-le dans les Préférences de l'app, sous Outils.",
       "noReport": "Ce {{device}} n'a pas encore indiqué ce qu'il autorise. Mettez l'app à jour.",
-      "update": "Mettre l'app à jour"
+      "update": "Mettre l'app à jour",
+      "outdated": "Mettez à jour l'app DougBot sur ce {{device}} pour l'ouvrir d'ici."
     },
     "host": {
       "label": "L'ordinateur de ce serveur",
