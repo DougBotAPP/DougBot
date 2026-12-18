@@ -137,6 +137,40 @@ describe("Abrir no celular", () => {
     }
   });
 
+  test("an app that refuses to open Servers says so: an old one offers its update, any other asks to try again", async () => {
+    const state = seedState();
+    state.phoneServer = "http://127.0.0.1:4310";
+    const win = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
+    const asked: Record<string, unknown>[] = [];
+    let refusal = "unknown tab";
+    win.__agentesDesktop = { version: "0.8.40", engine: "electron" };
+    win.__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string, args: { request?: Record<string, unknown> }) => {
+        if (cmd !== "this_mac" || !args.request) return {};
+        asked.push(args.request);
+        if (args.request.kind === "status") return { orgs: [], agentsHere: true, local: true };
+        // The app answers with a plain string (apps/desktop/electron/preload/main-window.ts).
+        if (args.request.kind === "prefs" && args.request.tab === "servers") throw refusal;
+        return {};
+      },
+    };
+    try {
+      const dialog = await openPhoneDialog(state);
+      await click(within(dialog).getByRole("button", { name: "Abrir Servidores" }));
+      await settle(2);
+      expect(document.body.textContent).toContain("Atualize o app do DougBot neste");
+      await click(within(document.body).getByRole("button", { name: "Atualizar o app" }));
+      expect(asked).toContainEqual({ kind: "prefs", tab: "updates" });
+      refusal = "not_ready";
+      await click(within(dialog).getByRole("button", { name: "Abrir Servidores" }));
+      await settle(2);
+      expect(document.body.textContent).toContain("Não deu para abrir agora. Tente de novo.");
+    } finally {
+      delete win.__agentesDesktop;
+      delete win.__TAURI_INTERNALS__;
+    }
+  });
+
   test("back on the tab after the code ran low, a new one takes its place", async () => {
     const state = seedState();
     await openPhoneDialog(state);

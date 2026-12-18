@@ -48996,6 +48996,9 @@
   "machines.thisMac.update": {
     "value": "Update the app"
   },
+  "machines.thisMac.outdated": {
+    "value": "Update the DougBot app on this {{device}} to open this from here."
+  },
   "machines.host.label": {
     "value": "This server's computer"
   },

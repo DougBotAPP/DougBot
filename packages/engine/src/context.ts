@@ -117,7 +117,13 @@ import { type AgentRun, replyThreadOf } from "./runs";
 import { screenRefLine } from "./screen-ref";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
 import { earlierSessionsBlock } from "./session-compaction";
-import { extractSkillMentions, requestedSkillsBlock, resolveRequestedSkills } from "./skill-mentions";
+import {
+  extractSkillMentions,
+  matchedWorkspaceSkillsBlock,
+  matchingWorkspaceSkills,
+  requestedSkillsBlock,
+  resolveRequestedSkills,
+} from "./skill-mentions";
 import { stretchCardOf } from "./stretch";
 import { isT3CoderAgent, T3_CODER_PLAYBOOK } from "./t3-code";
 import { channelReadersOfKindSql, memberConversationReaderSql } from "./task-access";
@@ -1566,6 +1572,19 @@ export async function buildRunContext(
           resolveRequestedSkills(trigger.body, promptSkills, options.defaultKnowledge ? DEFAULT_KNOWLEDGE : []),
         )
       : "";
+  // A workspace skill whose own name/slug matches this request without an explicit `/skill:` mention: remind the
+  // model after the trigger to load it first. The available-skills block and its cached system stay unchanged.
+  const explicitMentions = new Set(extractSkillMentions(trigger.body));
+  const matchedWorkspaceText = options.toolsAvailable
+    ? matchedWorkspaceSkillsBlock(
+        matchingWorkspaceSkills(options.skills ?? [], trigger.body)
+          .map((s) => ({
+            slug: s.name,
+            description: s.description,
+          }))
+          .filter((s) => !explicitMentions.has(s.slug.toLowerCase())),
+      )
+    : "";
   // `houseAway` and `whatsappDirections` were loaded in parallel above.
   // Most stable first, so prompt-cache prefixes are shared: the rules are the same for every agent with the same
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
@@ -1775,6 +1794,7 @@ export async function buildRunContext(
       ? [{ turn: true, text: options.memoryReview.pendingSuggestionNote }]
       : []),
     ...(requestedSkillsText ? [{ turn: true, found: true, text: requestedSkillsText }] : []),
+    ...(matchedWorkspaceText ? [{ turn: true, found: true, text: matchedWorkspaceText }] : []),
     ...(lostMail.length > 0 ? [{ turn: true, text: lostInvitationsBlock(lostMail) }] : []),
     ...(personalBrowserNote ? [{ turn: true, text: `# Personal browser panel\n${personalBrowserNote}` }] : []),
     // The right hand's own block says it, with what they may do ("# Who you talk to").

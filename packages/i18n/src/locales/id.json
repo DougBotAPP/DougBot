@@ -19713,7 +19713,8 @@
       "outageTitle": "{{device}} ini kehilangan koneksi {{ago}}",
       "toolsOff": "Mati di {{device}} ini. Nyalakan di Preferensi aplikasi, di bagian Alat.",
       "noReport": "{{device}} ini belum melaporkan apa yang diizinkannya. Perbarui aplikasinya.",
-      "update": "Perbarui aplikasi"
+      "update": "Perbarui aplikasi",
+      "outdated": "Perbarui aplikasi DougBot di {{device}} ini untuk membukanya dari sini."
     },
     "host": {
       "label": "Komputer server ini",

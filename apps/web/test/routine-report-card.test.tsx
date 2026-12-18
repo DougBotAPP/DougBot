@@ -86,11 +86,12 @@ describe("a routine's report in parts", () => {
     expect(details?.querySelector(".rrc__why")).toBeTruthy();
     expect(details?.querySelector(".rrc__metric dt")?.textContent).toBe("Notas");
     expect(details?.textContent).toContain(REST);
-    expect(card().querySelector(".rrc__acts .ac-btn")?.textContent).toContain("Pausar");
+    const actions = card().querySelector(".rrc__acts .ac-tailrow");
+    expect(actions?.querySelector(".rrc__link")?.textContent).toContain("Ver rotina");
+    expect(actions?.querySelector(".ac-btn.ac-tail")?.textContent).toContain("Pausar");
     for (const line of [...REPORT.checked, ...REPORT.missing, ...REPORT.next]) {
       expect(screen().getAllByText(line)).toHaveLength(1);
     }
-    expect(card().querySelector(".rrc__link")).toBeTruthy();
     await act(async () => fireEvent.click(toggle));
     expect(card().querySelector(".rrc__metric, .rrc__report")).toBeNull();
   });

@@ -1620,6 +1620,10 @@ const WINDOWS_CMDLETS: Record<string, string[] | "builtin"> = {
   "Join-Path": "builtin",
   "Test-Path": "builtin",
   "Get-Content": "builtin",
+  "Get-ChildItem": "builtin",
+  "Select-String": "builtin",
+  "Where-Object": "builtin",
+  "ForEach-Object": "builtin",
   "Set-Content": "builtin",
   "New-Item": "builtin",
   "Copy-Item": "builtin",
@@ -1631,8 +1635,10 @@ const WINDOWS_CMDLETS: Record<string, string[] | "builtin"> = {
   "Get-FileHash": "builtin",
   "Expand-Archive": "builtin",
   "ConvertFrom-Json": "builtin",
+  "Get-Process": "builtin",
   "Stop-Process": "builtin",
   "Start-Process": "builtin",
+  "Start-Sleep": "builtin",
   "New-TimeSpan": "builtin",
   "New-ScheduledTaskAction": ["Execute", "Argument", "WorkingDirectory", "Id"],
   "New-ScheduledTaskTrigger": ["AtLogOn", "AtStartup", "User", "Once", "At", "Daily", "Weekly", "RandomDelay"],
@@ -1660,6 +1666,9 @@ const WINDOWS_CMDLETS: Record<string, string[] | "builtin"> = {
     "ErrorAction",
   ],
   "Start-ScheduledTask": ["TaskName", "TaskPath"],
+  "Get-ScheduledTask": ["TaskName", "TaskPath", "ErrorAction"],
+  "Stop-ScheduledTask": ["TaskName", "TaskPath", "ErrorAction"],
+  "Unregister-ScheduledTask": ["TaskName", "TaskPath", "Confirm", "ErrorAction"],
 };
 /** Variables Windows sets for every signed-in user, and the installer's own. */
 const WINDOWS_ENV = ["PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432", "USERPROFILE", "USERDOMAIN", "USERNAME"];

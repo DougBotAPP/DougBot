@@ -20252,7 +20252,8 @@
       "outageTitle": "Dieser {{device}} hat {{ago}} die Verbindung verloren",
       "toolsOff": "Auf diesem {{device}} aus. Schalte es in den Einstellungen der App unter Tools ein.",
       "noReport": "Dieser {{device}} hat noch nicht gemeldet, was er erlaubt. Aktualisiere die App.",
-      "update": "App aktualisieren"
+      "update": "App aktualisieren",
+      "outdated": "Aktualisiere die DougBot-App auf diesem {{device}}, um das von hier zu öffnen."
     },
     "host": {
       "label": "Computer dieses Servers",

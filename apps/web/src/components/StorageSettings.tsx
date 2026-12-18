@@ -51,6 +51,7 @@ import { LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useRevealsFiles } from "@/components/ThisMac";
 import { useComputerEdition } from "@/components/WorkspaceComputer";
+import { useAskApp } from "@/hooks/useAskApp";
 import { copyText } from "@/lib/context-menu";
 import { thisMac } from "@/lib/desktop";
 import { softBreaks } from "@/lib/soft-breaks";
@@ -144,6 +145,7 @@ function InUseLine({ config }: { config: StorageConfig }) {
  */
 export function StorageSection() {
   const { t, i18n } = useTranslation();
+  const askApp = useAskApp();
   const { org } = useOrg();
   const admin = can(org, "configure");
   const storage = useStorage(org.id, admin);
@@ -221,7 +223,7 @@ export function StorageSection() {
           {/* Under the options, not in one: each option is a label, which can't hold a button. */}
           {!cloud && reveals && config.platform.folder && (
             <div className="row">
-              <Button size="sm" variant="ghost" onClick={() => void thisMac.revealFiles().catch(() => {})}>
+              <Button size="sm" variant="ghost" onClick={() => askApp(() => thisMac.revealFiles())}>
                 {t("storage.showFolder")}
               </Button>
             </div>

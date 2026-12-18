@@ -36,6 +36,7 @@ const LazyOwnerPasswordCommand = lazy(() =>
 const LazyHostingSheet = lazy(() => import("@/components/HostingChoice").then((m) => ({ default: m.HostingSheet })));
 
 import { LastUsed, lastSignIn, rememberSignIn, SocialButtons, useSocialProviders } from "@/components/SocialButtons";
+import { useAskApp } from "@/hooks/useAskApp";
 import { announceAccountChange } from "@/lib/accounts";
 import {
   browserSignInUrl,
@@ -506,7 +507,8 @@ export function AuthPage({
   // An e-mail with no account here, in the desktop app: the account is most likely on another server, which the app's
   // window of servers opens. The web has no such door: the page is its server.
   const otherServer = desktop && desktopPicksServer();
-  const pickOtherServer = () => void thisMac.otherServer().catch(() => {});
+  const askApp = useAskApp();
+  const pickOtherServer = () => askApp(() => thisMac.otherServer());
   const placeName = serverHost(here);
 
   // The agent: eyes shut while you type a hidden password, a wink when you show it, a frown when it's wrong.
