@@ -274,6 +274,7 @@ describe("the check-in", () => {
     expect(inCheckInWindow("America/Sao_Paulo", new Date("2026-11-27T22:29:00Z"))).toBe(true); // 19:29
     expect(inCheckInWindow("America/Sao_Paulo", new Date("2026-11-27T22:30:00Z"))).toBe(false); // 19:30
     expect(inCheckInWindow("Not/AZone", new Date("2026-11-27T10:00:00Z"))).toBe(true);
-    expect(CHECK_IN.perPersonPerDay).toBe(2);
+    // How many a day is the notice gatekeeper's (docs/adr/doug-0204-notice-gatekeeper.md), not the check-in's.
+    expect("perPersonPerDay" in CHECK_IN).toBe(false);
   });
 });

@@ -114,6 +114,7 @@ import {
   sweepExpiredVoice,
   sweepFeedbackFiles,
   sweepInstinctCheckIns,
+  sweepNoticeGate,
   sweepProactiveRoutineEvents,
   sweepStalledRuns,
   sweepWidgetDrafts,
@@ -366,6 +367,8 @@ export const WORKER_INTERVALS_MS = {
   rightHandRondas: 3600_000,
   /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0080-instinct-mode.md). */
   instinctCheckIns: 3600_000,
+  /** Notices held by people's quiet hours looked at again when they end (docs/adr/doug-0204-notice-gatekeeper.md). */
+  noticeGate: 15 * 60_000,
   /** Access reviews due on their cadence, impact assessments asked for and overdue (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
   aiGovernance: 3600_000,
   /** Routing decisions' outcomes once their window passed, and judgments past 30 days (docs/adr/doug-0135-jev-outcomes.md). */
@@ -611,6 +614,11 @@ export function startWorkers(deps: WorkerDeps) {
   every("instinctCheckIns", WORKER_INTERVALS_MS.instinctCheckIns, async () => {
     const sent = await sweepInstinctCheckIns({ db, pubsub: deps.pubsub });
     if (sent > 0) log.info("instinct check-ins sent", { sent });
+  });
+
+  every("noticeGate", WORKER_INTERVALS_MS.noticeGate, async () => {
+    const done = await sweepNoticeGate(db);
+    if (done.queued > 0 || done.dropped > 0) log.info("notice gate", done);
   });
 
   every("aiGovernance", WORKER_INTERVALS_MS.aiGovernance, async () => {

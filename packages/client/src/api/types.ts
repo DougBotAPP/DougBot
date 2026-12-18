@@ -9709,6 +9709,32 @@ export interface NoticePrefs {
   categories: { id: NoticeCategory; on: boolean }[];
   /** My phones that get pushes (the phone app). */
   phones: number;
+  /** "Não incomodar" and "Avisos por dia" (docs/adr/doug-0204-notice-gatekeeper.md); absent on an older server. */
+  gate?: NoticeGate;
+  /** What I sent to the day's summary ("Menos disso"): "Voltar a avisar" brings it back. Absent on an older server. */
+  less?: NoticeGateCategory[];
+}
+
+/** What speaks to me on its own, which "Menos disso" sends to the day's summary (doug-0204). */
+export type NoticeGateCategory =
+  | "check_in"
+  | "sector_card"
+  | "ronda"
+  | "learned_offer"
+  | "media"
+  | "proposal"
+  | "team_watch"
+  | "team_card"
+  | "routine_alert";
+
+/**
+ * What reaches me that I didn't ask for (docs/adr/doug-0204-notice-gatekeeper.md): my quiet hours, `HH:MM` in my time
+ * zone (the same start and end: none), and how many interruptions a day.
+ */
+export interface NoticeGate {
+  quietStart: string;
+  quietEnd: string;
+  perDay: 1 | 2 | 3;
 }
 
 /** A tool at the top of the sidebar (`SIDEBAR_ITEMS` in packages/engine/src/sidebar-items.ts). */

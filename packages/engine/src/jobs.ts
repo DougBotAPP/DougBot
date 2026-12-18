@@ -154,6 +154,7 @@ import { type AgentRun, NO_AI } from "./runs";
 import type { SandboxDeps } from "./sandbox";
 import { indexSource, reindexOrg } from "./search";
 import { activateDeliveredSecret, discardClosedSecret } from "./secrets";
+import { DEFERRED_BRIEF_JOB, deliverDeferredBrief } from "./sector-cards/cards";
 import { compactSession } from "./session-compaction";
 import { expireSignatureRequest, SIGNATURE_REQUEST_EXPIRED_JOB } from "./signatures/requests";
 import { runSkillUpdates, SKILL_UPDATES_JOB } from "./skill-updates";
@@ -1149,6 +1150,21 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         String(job.payload.routineRunId),
       );
     },
+    // The day's brief an opening ronda left for the end of the person's quiet hours (doug-0204 §3).
+    [DEFERRED_BRIEF_JOB]: async (job) => {
+      if (!deps.artifacts) return;
+      await deliverDeferredBrief(
+        {
+          ...deps.artifacts,
+          pubsub: deps.pubsub,
+          connectors: deps.connectors ?? null,
+          portal: deps.videoReviews?.portal ?? null,
+          judge: deps.context?.judge,
+        },
+        orgOf(job),
+        job.payload,
+      );
+    },
     [WHATSAPP_AGENT_JOB]: async (job, ctx) => {
       if (!deps.whatsapp) throw new PermanentJobError("no WhatsApp gateway configured");
       await answerWhatsAppChat(
@@ -1533,7 +1549,12 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
           artifacts: deps.artifacts ?? null,
         },
         String(job.payload.notificationId),
-        { held: job.payload.held === true },
+        {
+          held: job.payload.held === true,
+          wake: typeof job.payload.wake === "number" ? job.payload.wake : null,
+          remind: typeof job.payload.remind === "number" ? job.payload.remind : null,
+          count: typeof job.payload.count === "number" ? job.payload.count : null,
+        },
       );
     },
     // A workspace's skills that update by themselves from their links, once a day.

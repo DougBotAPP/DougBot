@@ -41,6 +41,7 @@ export * from "./mcp-events";
 export * from "./media";
 export * from "./meetings";
 export * from "./missions";
+export * from "./notice-gate";
 export * from "./notifications";
 export * from "./operator";
 export * from "./phone";

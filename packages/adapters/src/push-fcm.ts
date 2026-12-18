@@ -1,4 +1,4 @@
-import type { PushMessage, PushResult, PushSender } from "./push";
+import { type PushMessage, type PushResult, type PushSender, pushTtlOf } from "./push";
 import { base64url, mapLimit } from "./push-util";
 
 /**
@@ -51,7 +51,7 @@ export function fcmMessage(m: PushMessage) {
   return {
     message: {
       token: m.to,
-      android: { priority: m.priority === "high" ? "HIGH" : "NORMAL", ttl: `${FCM_TTL_SECONDS}s` },
+      android: { priority: m.priority === "high" ? "HIGH" : "NORMAL", ttl: `${pushTtlOf(m, FCM_TTL_SECONDS)}s` },
       data: {
         title: m.title,
         message: m.body,

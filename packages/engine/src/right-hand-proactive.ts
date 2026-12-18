@@ -8,6 +8,7 @@ import { openPersonAgentDm } from "./dms";
 import { NotFoundError } from "./errors";
 import { publishMessageCreated } from "./events";
 import { getMessage, insertMessage, messageView } from "./messages";
+import { type GateCategory, gateNotice, HELD_FOR_SUMMARY, noticeDropped, noticeSaid } from "./notice-gate";
 import { enqueue } from "./outbox";
 import { personLocale } from "./requester";
 import { isRightHand } from "./right-hand";
@@ -49,6 +50,11 @@ export interface LodiPost {
   meta?: Record<string, unknown>;
   /** Whether it rings: the inbox row and the push of a new message. False posts quietly. */
   push: boolean;
+  /**
+   * A card that rings though nobody asked for it asks the notice gatekeeper first (docs/adr/doug-0204-notice-gatekeeper.md
+   * §1): kept for the summary, it is still posted, quietly (`meta.heldForSummary`).
+   */
+  gate?: { category: GateCategory; key: string; summary?: string; now?: Date };
   /** True when it was already said: asked once more inside the transaction, so two workers post one message. */
   posted?: (tx: Executor, lodiId: string) => Promise<boolean>;
   /** What `lodiFor` just answered the caller for this person, so it is not asked twice. */
@@ -71,6 +77,21 @@ export async function postFromLodi(
   const locale = await personLocale(db, userId);
   const vars = Object.fromEntries(Object.entries(post.bodyParams ?? {}).map(([k, v]) => [k, String(v)]));
   const body = post.body?.(locale) ?? serverText(locale, `chat.body.${post.bodyCode}`, vars);
+  const gate =
+    post.push && post.gate
+      ? await gateNotice(db, {
+          orgId,
+          userId,
+          source: `right_hand:${post.bodyCode}`.slice(0, 80),
+          category: post.gate.category,
+          key: post.gate.key,
+          wanted: "now",
+          summary: post.gate.summary ?? body,
+          agentId: lodi.id,
+          ...(post.gate.now ? { now: post.gate.now } : {}),
+        })
+      : null;
+  const push = post.push && (!gate || gate.outcome === "now");
   const message = await db.transaction(async (tx) => {
     const dm = await openPersonAgentDm(tx, orgId, userId, lodi.id);
     if (await post.posted?.(tx, lodi.id)) return null;
@@ -84,10 +105,11 @@ export async function postFromLodi(
         bodyCode: post.bodyCode,
         ...(post.bodyParams ? { bodyParams: post.bodyParams } : {}),
         // Nobody asked for it, so no run says whose it is: the inbox reads it here (`notifyMessage`).
-        ...(post.push ? { forUserId: userId } : {}),
+        ...(push ? { forUserId: userId } : {}),
+        ...(gate && !push ? { [HELD_FOR_SUMMARY]: true } : {}),
       },
     });
-    if (post.push)
+    if (push)
       await enqueue(tx, {
         orgId,
         kind: "notifications.message",
@@ -97,6 +119,10 @@ export async function postFromLodi(
       });
     return m;
   });
+  if (gate) {
+    if (message) await noticeSaid(db, gate.id, { messageId: message.id, channelId: message.channelId });
+    else await noticeDropped(db, gate.id);
+  }
   if (message && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
   return message?.id ?? null;
 }

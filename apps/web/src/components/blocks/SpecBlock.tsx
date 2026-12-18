@@ -1,4 +1,12 @@
-import { type BlockChange, newClientId, useBlockAct, useBlockReply, useBlockValues, useMe } from "@dougbot/client";
+import {
+  type BlockChange,
+  newClientId,
+  useBlockAct,
+  useBlockOpened,
+  useBlockReply,
+  useBlockValues,
+  useMe,
+} from "@dougbot/client";
 import { blockOpenWeb } from "@dougbot/client/lib/block-open";
 import type { ChartSpec } from "@dougbot/client/lib/chart";
 import { formatTime } from "@dougbot/client/lib/format";
@@ -145,6 +153,7 @@ export function SpecBlock({
   const values = useBlockValues(org.id, id, version);
   const reply = useBlockReply(org.id, id);
   const acting = useBlockAct(org.id, id);
+  const opened = useBlockOpened(org.id, id);
   const navigate = useNavigate();
   const thousand = t("blocks.thousand");
   const words = useMemo<BlockWords>(() => ({ locale: i18n.language, thousand }), [i18n.language, thousand]);
@@ -247,6 +256,8 @@ export function SpecBlock({
     acting.mutate(name, { onError: () => toast.show(t("blocks.actFailed"), "error") });
   };
   const openPlace = (to: BlockOpen) => {
+    // The press is the person's reaction to a card nobody asked for (docs/adr/doug-0204-notice-gatekeeper.md §5).
+    opened();
     const target = blockOpenWeb(org.id, to);
     if (target?.kind === "outside") window.open(target.href, "_blank", "noopener,noreferrer");
     else if (target?.kind === "app")

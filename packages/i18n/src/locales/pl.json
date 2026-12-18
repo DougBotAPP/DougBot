@@ -29827,6 +29827,7 @@
     "on": "Włączone",
     "failed": "Nie udało się tego zapisać. Spróbuj ponownie.",
     "loadFailed": "Nie udało się teraz wczytać twoich wyborów.",
+    "uncertain": "Powiadomienie o tym mogło nie dotrzeć na telefon.",
     "category": {
       "waiting": {
         "title": "Czeka na ciebie",
@@ -29859,6 +29860,33 @@
       "reactions": {
         "title": "Reakcje",
         "help": "Gdy ktoś zareaguje na twoją wiadomość"
+      }
+    },
+    "gate": {
+      "title": "Kiedy ci przeszkadzać",
+      "quiet": "Nie przeszkadzać",
+      "quietHelp": "W tych godzinach dzwonią tylko twoje przypomnienia i krytyczne alerty. Reszta czeka na podsumowanie dnia.",
+      "start": "Początek trybu nie przeszkadzać",
+      "end": "Koniec trybu nie przeszkadzać",
+      "startShort": "Zaczyna się",
+      "endShort": "Kończy się",
+      "to": "do",
+      "perDay": "Powiadomienia dziennie",
+      "perDayHelp": "Ile razy dziennie agent może cię wezwać, choć o to nie prosiłeś. Reszta trafia do podsumowania dnia. Przypomnienia, o które prosiłeś, się nie liczą.",
+      "lessTitle": "Tylko w podsumowaniu dnia",
+      "lessHelp": "Rodzaje powiadomień, które wysłałeś do podsumowania dnia przyciskiem „Mniej tego” albo zostawiając pytanie bez odpowiedzi. Przywróć jeden, a znowu będzie mógł cię wezwać.",
+      "lessStatus": "Tylko w podsumowaniu dnia",
+      "restore": "Powiadamiaj znowu",
+      "kind": {
+        "check_in": "Pytania, które zostały otwarte",
+        "sector_card": "Nowości z twoich działów",
+        "ronda": "Co agenci widzą podczas obchodów",
+        "learned_offer": "Propozycje, by robić coś regularnie",
+        "media": "GIF-y po odpowiedziach",
+        "proposal": "Sugestie, co zrobić",
+        "team_watch": "Coś, co blokuje zespół",
+        "team_card": "Karty zespołu",
+        "routine_alert": "Alerty z rutyn innych osób"
       }
     }
   },

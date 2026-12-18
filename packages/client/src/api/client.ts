@@ -407,6 +407,8 @@ import type {
   MySuggestion,
   NewAgentSetup,
   NoticeCategory,
+  NoticeGate,
+  NoticeGateCategory,
   NoticePrefs,
   NotificationCount,
   NotificationFilter,
@@ -3022,6 +3024,10 @@ export interface ApiClient {
     /** What reaches my devices as a notification in this workspace (ADR 0071 §8). */
     prefs(orgId: string): Promise<NoticePrefs>;
     setPref(orgId: string, category: NoticeCategory, on: boolean): Promise<NoticePrefs>;
+    /** "Não incomodar" and "Avisos por dia": what isn't given stays (doug-0204). */
+    setGate(orgId: string, gate: Partial<NoticeGate>): Promise<NoticePrefs>;
+    /** "Voltar a avisar": a category I sent to the day's summary speaks again (doug-0204). */
+    restoreNotices(orgId: string, category: NoticeGateCategory): Promise<NoticePrefs>;
     /** "Pedir a um admin": an inbox row for whoever may do it (`admin_ask`); how many it reached. */
     askAdmins(orgId: string, ask: AdminAsk): Promise<{ sent: number }>;
   };
@@ -3066,6 +3072,8 @@ export interface ApiClient {
     reply(orgId: string, id: string, text: string, clientId: string, opening?: OpeningPick): Promise<{ id: string }>;
     /** A card's button that runs on the server (`act`), once (doug-0020). */
     blockAct(orgId: string, id: string, act: string): Promise<{ act: string; done: true; messageId: string | null }>;
+    /** I pressed a card's "Abrir": my reaction to a card nobody asked for (doug-0204 §5); the apps open the place. */
+    blockOpened(orgId: string, id: string): Promise<void>;
     /** A block's state, the same for everyone (ADR 0113). */
     blockState(orgId: string, id: string, version: number): Promise<BlockState>;
     /** A content block's next step (its stage, the suggested action and the choices), decided by the server. */

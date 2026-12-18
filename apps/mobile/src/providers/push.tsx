@@ -1,4 +1,4 @@
-import { type AiStatus, keys, type Me, useApi } from "@dougbot/client";
+import { type AiStatus, cacheNotification, keys, type Me, useApi } from "@dougbot/client";
 import { type PushOfferMoment, pushOfferDue, pushOffersFrom } from "@dougbot/client/lib/push-offer";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
@@ -10,6 +10,7 @@ import { hrefForPush, notificationWebPath, pushAsNotification } from "@/features
 import { openWebPath } from "@/features/links/open-web";
 import { useLiveActivities } from "@/features/live-activity";
 import { isBlockPress } from "@/features/push/actions";
+import { readTappedPush } from "@/features/push/open-read";
 import { sweepStalePushes } from "@/features/push/stale";
 import { openWorkspace } from "@/features/server";
 import { pushOpens } from "@/lib/org-choice";
@@ -178,6 +179,12 @@ export function PushProvider({ children }: { children: ReactNode }) {
       const orgId = data.orgId;
       if (orgId && !pushOpens(qc.getQueryData<Me | null>(keys.me)?.organizations ?? [], orgId)) return;
       if (orgId) setOrgRef.current?.(orgId);
+      // Opening it reads it, as on the web: the person's reaction to it (docs/adr/doug-0204-notice-gatekeeper.md §5).
+      void readTappedPush(
+        (o, id, read) => api.notifications.read(o, id, read),
+        data,
+        (o, n) => cacheNotification(qc, o, n),
+      );
       // A button pressed on the notification (Stop, Let it join…): done first, then its screen opens as a tap would.
       if (orgId && response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER)
         runDeviceAction(api, orgId, data, response.actionIdentifier);

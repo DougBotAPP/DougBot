@@ -4820,6 +4820,12 @@ html:not([data-pointer]) .ac-date__day:focus-visible {
   min-width: var(--radix-popover-trigger-width, 120px);
   max-height: 240px;
 }
+/* Its rows sit in a listbox inside the menu: 2 apart, as every menu's rows are (rule 12). */
+.ac-time__list > [role="listbox"] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .ac-time__option[data-active],
 .ac-time__option:hover {
   background: var(--surface-sunken);

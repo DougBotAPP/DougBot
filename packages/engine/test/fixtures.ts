@@ -300,6 +300,11 @@ export async function setup(
   } = {},
 ) {
   const { db, close } = await createTestDatabase();
+  // No quiet hours for the people of a test workspace (docs/adr/doug-0204-notice-gatekeeper.md): what a test checks
+  // never depends on the hour it runs at. The gatekeeper's own tests set them.
+  await db.execute(
+    sql`alter table ${schema.organizationMembers} alter column notice_gate set default '{"quietStart":0,"quietEnd":0}'::jsonb`,
+  );
   const keyWrapper: KeyWrapper = createLocalKeyWrapper(SECRET);
   const owner = await addUser(db, "ana");
   const { organization: org, general } = await createOrganization(db, owner.id, {

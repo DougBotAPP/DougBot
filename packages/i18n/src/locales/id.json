@@ -27642,6 +27642,7 @@
     "on": "Aktif",
     "failed": "Tidak bisa menyimpan. Coba lagi.",
     "loadFailed": "Tidak bisa memuat pilihanmu saat ini.",
+    "uncertain": "Pemberitahuan ini mungkin tidak sampai ke ponsel.",
     "category": {
       "waiting": {
         "title": "Menunggumu",
@@ -27674,6 +27675,33 @@
       "reactions": {
         "title": "Reaksi",
         "help": "Saat seseorang bereaksi pada pesanmu"
+      }
+    },
+    "gate": {
+      "title": "Kapan mengganggumu",
+      "quiet": "Jangan ganggu",
+      "quietHelp": "Pada jam ini hanya pengingatmu sendiri dan peringatan penting yang berbunyi. Sisanya menunggu ringkasan hari ini.",
+      "start": "Mulai jangan ganggu",
+      "end": "Akhir jangan ganggu",
+      "startShort": "Mulai",
+      "endShort": "Berakhir",
+      "to": "sampai",
+      "perDay": "Pemberitahuan per hari",
+      "perDayHelp": "Berapa kali sehari agen boleh memanggilmu tanpa kamu minta. Sisanya masuk ke ringkasan hari ini. Pengingat yang kamu minta tidak dihitung.",
+      "lessTitle": "Hanya di ringkasan hari ini",
+      "lessHelp": "Jenis pemberitahuan yang kamu kirim ke ringkasan hari ini dengan “Kurangi ini”, atau dengan tidak menjawab pertanyaannya. Kembalikan salah satunya dan ia bisa memanggilmu lagi.",
+      "lessStatus": "Hanya di ringkasan hari ini",
+      "restore": "Beri tahu lagi",
+      "kind": {
+        "check_in": "Pertanyaan yang masih terbuka",
+        "sector_card": "Kabar dari sektor-sektormu",
+        "ronda": "Yang dilihat agen saat berkeliling",
+        "learned_offer": "Tawaran untuk membuat sesuatu rutin",
+        "media": "GIF setelah jawaban",
+        "proposal": "Saran tentang apa yang dikerjakan",
+        "team_watch": "Sesuatu yang menghambat tim",
+        "team_card": "Kartu-kartu tim",
+        "routine_alert": "Peringatan dari rutinitas orang lain"
       }
     }
   },

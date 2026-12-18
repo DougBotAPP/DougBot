@@ -2,6 +2,7 @@ import {
   type Agent,
   type BlockChange,
   useBlockAct,
+  useBlockOpened,
   useBlockPipelineApprove,
   useBlockReply,
   useBlockValues,
@@ -239,6 +240,7 @@ export function SpecBlock({
   const values = useBlockValues(orgId, id, version);
   const reply = useBlockReply(orgId, id);
   const acting = useBlockAct(orgId, id);
+  const opened = useBlockOpened(orgId, id);
   const thousand = t("mobile.blocks.thousand");
   const words = useMemo<BlockWords>(() => ({ locale: i18n.language, thousand }), [i18n.language, thousand]);
   const view = useMemo(
@@ -380,6 +382,8 @@ export function SpecBlock({
   };
   const openPlace = (to: BlockOpen) => {
     tapHaptic();
+    // The press is the person's reaction to a card nobody asked for (docs/adr/doug-0204-notice-gatekeeper.md §5).
+    opened();
     const target = blockOpenPhone(to);
     if (target?.kind === "outside") openLink(target.href);
     else if (target?.kind === "app") {

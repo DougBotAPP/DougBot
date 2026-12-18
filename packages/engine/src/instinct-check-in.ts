@@ -6,44 +6,33 @@ import { publishDelivery } from "./delivery";
 import { stillHere } from "./follow-through";
 import { cutText } from "./format";
 import { INSTINCT_DEFAULT } from "./instinct";
+import { gateNotice, noticeSaid, personZone, zoneMinutes } from "./notice-gate";
 import { deliverNoticeToRun } from "./run-resume";
 import { type AgentRun, replyThreadOf } from "./runs";
 
 /**
  * Instinct mode's check-in (docs/adr/doug-0080-instinct-mode.md): a question an agent left unanswered gets one notice
- * that wakes it in that conversation, inside the person's day, never more than twice a day per person.
+ * that wakes it in that conversation, inside the person's day, when the notice gatekeeper lets it through
+ * (docs/adr/doug-0204-notice-gatekeeper.md): it counts against the person's interruptions of the day, with everything
+ * else that speaks on its own, and when it can't interrupt its question waits for the day's summary.
  */
 
-const { agentRuns, messages, organizationMembers, organizationSettings } = schema;
+const { agentRuns, messages, organizationSettings } = schema;
 
 /**
  * When a question nobody answered gets its one check-in: from 10 to 29 hours after the run ended (a sweep each hour
  * meets every one inside a day's window, the night being shorter than that span), only between 09:00 and 19:30 where
- * the person is, and at most two a day per person in a workspace.
+ * the person is. How many a day is the gatekeeper's (`gateNotice`), with every other notice nobody asked for.
  */
 export const CHECK_IN = {
   afterHours: 10,
   beforeHours: 29,
   windowStart: 9 * 60,
   windowEnd: 19 * 60 + 30,
-  perPersonPerDay: 2,
 } as const;
 
 /** Minutes past midnight at `timezone` (UTC when it isn't one). */
-export function localMinutes(timezone: string | null | undefined, now: Date): number {
-  try {
-    const parts = new Intl.DateTimeFormat("en-US", {
-      timeZone: timezone || "UTC",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).formatToParts(now);
-    const n = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-    return n("hour") * 60 + n("minute");
-  } catch {
-    return now.getUTCHours() * 60 + now.getUTCMinutes();
-  }
-}
+export const localMinutes = zoneMinutes;
 
 export const inCheckInWindow = (timezone: string | null | undefined, now: Date) => {
   const m = localMinutes(timezone, now);
@@ -61,7 +50,7 @@ const OPEN_PROPOSAL_WORDS =
  * The agent's last word in the run's conversation when it is a question, an open proposal card (unacted `block_actions`
  * or `meta.proactiveProposals`), or an explicit commitment waiting on the person, and nobody wrote since; else null.
  */
-async function openQuestion(db: Executor, run: AgentRun): Promise<string | null> {
+async function openQuestion(db: Executor, run: AgentRun): Promise<{ id: string; body: string } | null> {
   const thread = replyThreadOf(run);
   const [last] = await db
     .select({ id: messages.id, authorAgentId: messages.authorAgentId, body: messages.body, meta: messages.meta })
@@ -78,12 +67,13 @@ async function openQuestion(db: Executor, run: AgentRun): Promise<string | null>
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(1);
   if (!last || last.authorAgentId !== run.agentId) return null;
-  if (endsAsking(last.body) || OPEN_PROPOSAL_WORDS.test(last.body.slice(-600))) return last.body;
+  const asked = { id: last.id, body: last.body };
+  if (endsAsking(last.body) || OPEN_PROPOSAL_WORDS.test(last.body.slice(-600))) return asked;
   const meta = (last.meta ?? {}) as {
     artifacts?: { id?: string }[];
     proactiveProposals?: unknown[];
   };
-  if (Array.isArray(meta.proactiveProposals) && meta.proactiveProposals.length > 0) return last.body;
+  if (Array.isArray(meta.proactiveProposals) && meta.proactiveProposals.length > 0) return asked;
   const artifactIds = Array.isArray(meta.artifacts)
     ? meta.artifacts.map((a) => (typeof a?.id === "string" ? a.id : "")).filter(Boolean)
     : [];
@@ -99,46 +89,20 @@ async function openQuestion(db: Executor, run: AgentRun): Promise<string | null>
           and done_at is null
         limit 1`),
     );
-    if (pendingAct) return last.body;
+    if (pendingAct) return asked;
   }
   return null;
 }
 
-/** The person's time zone in the workspace: their own, else the workspace's. */
-async function personTimezone(db: Executor, orgId: string, userId: string): Promise<string> {
-  const [row] = await db
-    .select({ own: organizationMembers.timezone, org: organizationSettings.timezone })
-    .from(organizationMembers)
-    .leftJoin(organizationSettings, eq(organizationSettings.orgId, organizationMembers.orgId))
-    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
-  return row?.own || row?.org || "UTC";
-}
-
-/** Check-ins this person got in the workspace in the last day. */
-async function checkInsToday(db: Executor, orgId: string, userId: string, now: Date): Promise<number> {
-  const [row] = rowsOf<{ n: number }>(
-    await db.execute(sql`
-      select count(*)::int as n from ${messages}
-      where org_id = ${orgId}::uuid
-        and created_at > ${new Date(now.getTime() - 24 * 3600_000)}
-        and meta->'notice'->>'kind' = 'instinct_check_in'
-        and meta->'notice'->'refs'->>'userId' = ${userId}`),
-  );
-  return row?.n ?? 0;
-}
-
 /**
  * One pass of the check-ins (the workers' `instinctCheckIns` tick): conversation runs of workspaces in instinct mode
- * that ended 10 to 29 hours ago with the agent's question as the conversation's last word, never checked in on, each
- * for a person who is in their day and hasn't had two today. Each gets the `instinct_check_in` notice, which wakes the
- * agent there (`INSTINCT_CHECK_IN_GUIDANCE`). Returns how many went out.
+ * that ended 10 to 29 hours ago with the agent's question as the conversation's last word, never checked in on nor
+ * put to the gatekeeper before, each for a person who is in their day. The gatekeeper decides each one: `now` gets
+ * the `instinct_check_in` notice, which wakes the agent there (`INSTINCT_CHECK_IN_GUIDANCE`); otherwise the question
+ * waits for the day's summary, or is dropped. Returns how many went out.
  */
-export async function sweepInstinctCheckIns(
-  deps: { db: Database; pubsub?: PubSub; maxPerDay?: number },
-  now = new Date(),
-) {
+export async function sweepInstinctCheckIns(deps: { db: Database; pubsub?: PubSub }, now = new Date()) {
   const { db } = deps;
-  const maxPerDay = Math.max(1, deps.maxPerDay ?? CHECK_IN.perPersonPerDay);
   const from = new Date(now.getTime() - CHECK_IN.beforeHours * 3600_000);
   const to = new Date(now.getTime() - CHECK_IN.afterHours * 3600_000);
   const candidates = rowsOf<{ id: string }>(
@@ -158,6 +122,9 @@ export async function sweepInstinctCheckIns(
           where m.org_id = r.org_id and m.channel_id = r.channel_id and m.created_at > r.finished_at
             and m.meta->'notice'->>'kind' = 'instinct_check_in'
             and m.meta->'notice'->'refs'->>'runId' = r.id::text)
+        and not exists (
+          select 1 from ${schema.unaskedNotices} g
+          where g.org_id = r.org_id and g.category = 'check_in' and g.item_key = r.id::text)
       order by r.finished_at
       limit 200`),
   );
@@ -165,14 +132,35 @@ export async function sweepInstinctCheckIns(
   for (const { id } of candidates) {
     const [run] = await db.select().from(agentRuns).where(eq(agentRuns.id, id));
     if (!run?.finishedAt) continue;
-    const question = await openQuestion(db, run);
-    if (!question) continue;
+    const asked = await openQuestion(db, run);
+    if (!asked) continue;
+    const question = asked.body;
     const authority = await runAuthority(db, run);
     if (authority.kind !== "person") continue;
     const personId = authority.personId;
-    if (!inCheckInWindow(await personTimezone(db, run.orgId, personId), now)) continue;
-    if ((await checkInsToday(db, run.orgId, personId, now)) >= maxPerDay) continue;
+    if (!inCheckInWindow(await personZone(db, run.orgId, personId), now)) continue;
     if (!(await stillHere(db, run))) continue;
+    const gate = await gateNotice(db, {
+      orgId: run.orgId,
+      userId: personId,
+      source: "instinct_check_in",
+      category: "check_in",
+      key: run.id,
+      wanted: "now",
+      summary: cutText(question, 200),
+      validUntil: new Date(run.finishedAt.getTime() + CHECK_IN.beforeHours * 3600_000),
+      // Its window to interrupt is not its question's life: kept for the summary, it waits for the next one
+      // (doug-0204 §3), unless the person answers it there first (`pendingDigest`).
+      digestValidUntil: null,
+      agentId: run.agentId,
+      channelId: run.channelId,
+      // Where an answer to it goes: the run's thread, or the question's own replies when it was said at the top.
+      threadId: replyThreadOf(run) ?? asked.id,
+      // The question itself: asked at the top of a shared conversation, the person's next word there answers it.
+      questionId: asked.id,
+      now,
+    });
+    if (gate.outcome !== "now") continue;
     const hours = Math.round((now.getTime() - run.finishedAt.getTime()) / 3600_000);
     const delivered = await db.transaction((tx) =>
       deliverNoticeToRun(tx, run, {
@@ -181,6 +169,7 @@ export async function sweepInstinctCheckIns(
         refs: { runId: run.id, userId: personId, hours: String(hours) },
       }),
     );
+    await noticeSaid(db, gate.id, { channelId: run.channelId }, now);
     await publishDelivery(deps.pubsub, delivered).catch(() => {});
     sent++;
   }

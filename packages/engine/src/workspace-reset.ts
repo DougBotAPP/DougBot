@@ -38,7 +38,6 @@ const KEPT_COLUMNS = { ...STANDING_COLUMNS, deletionHoldAt: organizations.deleti
  */
 export const RESET_KEEPS = [
   "org_sandbox_settings",
-  "organization_members",
   "organization_member_roles",
   "org_roles",
   "organization_invitations",
@@ -126,9 +125,11 @@ export const RESET_KEEPS = [
 /**
  * Tenant tables a reset keeps, with what pointed at the work it erases taken out in its transaction (ADR 0201,
  * addendum 2026-11-20): the workspace's settings without its Doug team, so the onboarding makes one again; each
- * WhatsApp number, connected still, with no agent answering it.
+ * WhatsApp number, connected still, with no agent answering it; its people, with their quiet hours and notices a day
+ * but not what the notice gatekeeper learned of the notices it erases (docs/adr/doug-0204-notice-gatekeeper.md: the
+ * question waiting about them, the categories sent to the summary).
  */
-export const RESET_PARTIAL = ["organization_settings", "whatsapp_accounts"] as const;
+export const RESET_PARTIAL = ["organization_settings", "whatsapp_accounts", "organization_members"] as const;
 
 /**
  * Jobs a reset leaves waiting: their rows are the kept tables' (people's email, the plan, usage, join requests,
@@ -159,6 +160,8 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats", "instance_app_slu
  * `MESSAGE_BATCH` at a time and then whatever came meanwhile.
  */
 export const RESET_ERASES = [
+  // What the notice gatekeeper decided (docs/adr/doug-0204-notice-gatekeeper.md): it spoke of what the reset erases.
+  "unasked_notices",
   // Another workspace's computers brought in (docs/adr/doug-0160-cross-machine-agent-channels.md): the owner brings them again.
   "account_machine_links",
   "integration_app_channels",
@@ -558,6 +561,10 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
       .update(schema.whatsappAccounts)
       .set({ agentId: null, agentOn: false, kanbanBoardId: null })
       .where(eq(schema.whatsappAccounts.orgId, orgId));
+    await tx
+      .update(organizationMembers)
+      .set({ noticeGate: sql`${organizationMembers.noticeGate} - 'ask' - 'less'` })
+      .where(eq(organizationMembers.orgId, orgId));
     await ensureRightHand(tx, orgId);
     // Its maker stays: the server's own computer finds the workspaces it serves by who made their #general.
     const [made] = await tx

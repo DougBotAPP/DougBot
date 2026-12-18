@@ -192,6 +192,11 @@ export async function createTestServer(
   } = {},
 ) {
   const { db, close } = await createTestDatabase();
+  // No quiet hours for the people of a test server (docs/adr/doug-0204-notice-gatekeeper.md), as in the engine's
+  // fixtures: what a test checks never depends on the hour it runs at.
+  await db.execute(
+    sql`alter table ${schema.organizationMembers} alter column notice_gate set default '{"quietStart":0,"quietEnd":0}'::jsonb`,
+  );
   const config = testConfig({
     PUBLIC_URL: ORIGIN,
     AGENT_MAX_OUTPUT_TOKENS: "1000",

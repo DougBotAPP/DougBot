@@ -135,6 +135,15 @@ function relayMessage(input: unknown, index: number): PushMessage {
   if (m.priority !== undefined && m.priority !== "default" && m.priority !== "high") {
     throw bad("priority must be default or high");
   }
+  if (
+    m.ttlSeconds !== undefined &&
+    (typeof m.ttlSeconds !== "number" ||
+      !Number.isInteger(m.ttlSeconds) ||
+      m.ttlSeconds < 0 ||
+      m.ttlSeconds > 2_419_200)
+  ) {
+    throw bad("ttlSeconds must be whole seconds up to 28 days");
+  }
   const message: PushMessage = {
     to: m.to,
     platform: ios ? "ios" : "android",
@@ -142,6 +151,8 @@ function relayMessage(input: unknown, index: number): PushMessage {
     body,
     data: data as Record<string, unknown>,
     ...(m.priority ? { priority: m.priority as "default" | "high" } : {}),
+    // The notice's own expiry (docs/adr/doug-0204-notice-gatekeeper.md).
+    ...(m.ttlSeconds !== undefined ? { ttlSeconds: m.ttlSeconds as number } : {}),
   };
   if (!ios) return message;
   const apns = relayApns(m.apns, bad);

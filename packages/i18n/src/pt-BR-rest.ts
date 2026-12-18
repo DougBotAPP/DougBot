@@ -27378,6 +27378,36 @@ export const ptBRRest = {
     on: "Ligado",
     failed: "Não deu para salvar. Tente de novo.",
     loadFailed: "Não deu para carregar suas escolhas agora.",
+    uncertain: "O aviso desta mensagem no celular pode não ter chegado.",
+    gate: {
+      title: "Quando te interromper",
+      quiet: "Não incomodar",
+      quietHelp: "Nesse horário só tocam seus lembretes e alertas críticos. O resto espera o resumo do dia.",
+      start: "Início do não incomodar",
+      end: "Fim do não incomodar",
+      startShort: "Começa",
+      endShort: "Termina",
+      to: "até",
+      perDay: "Avisos por dia",
+      perDayHelp:
+        "Quantas vezes por dia um agente pode te chamar sem você ter pedido. O resto vai para o resumo do dia. Lembretes que você pediu não contam.",
+      lessTitle: "Só no resumo do dia",
+      lessHelp:
+        "Tipos de aviso que você mandou para o resumo do dia com “Menos disso”, ou deixando a pergunta sem resposta. Volte um deles e ele pode te chamar de novo.",
+      lessStatus: "Só no resumo do dia",
+      restore: "Voltar a avisar",
+      kind: {
+        check_in: "Perguntas que ficaram em aberto",
+        sector_card: "Novidades dos setores",
+        ronda: "O que os agentes veem nas rondas",
+        learned_offer: "Ofertas de fazer algo sempre",
+        media: "GIFs depois das respostas",
+        proposal: "Sugestões do que fazer",
+        team_watch: "Algo travando a equipe",
+        team_card: "Os cartões da equipe",
+        routine_alert: "Alertas de rotinas de outras pessoas",
+      },
+    },
     category: {
       waiting: {
         title: "Esperando você",

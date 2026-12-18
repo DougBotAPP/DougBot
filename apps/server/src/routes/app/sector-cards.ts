@@ -1,4 +1,5 @@
 import {
+  blockOpened,
   runBlockAct,
   SECTORS,
   type SectorCardDeps,
@@ -28,6 +29,11 @@ const ActParams = z.object({
     .string()
     .regex(/^[A-Za-z_]\w{0,63}$/)
     .openapi({ param: { name: "act", in: "path" } }),
+});
+
+const OpenedParams = z.object({
+  orgId: z.uuid().openapi({ param: { name: "orgId", in: "path" } }),
+  artifactId: z.uuid().openapi({ param: { name: "artifactId", in: "path" } }),
 });
 
 const SectorPill = z
@@ -132,6 +138,25 @@ export function sectorCardRoutes(deps: AppDeps) {
       const done = await runBlockAct(cards(), user.id, orgId, artifactId, act);
       deps.wakeWorkers?.();
       return c.json(done, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/blocks/{artifactId}/opened",
+      tags: ["Artifacts"],
+      security,
+      summary: 'Say I pressed a card\'s "Abrir"',
+      description:
+        "The apps open the place themselves; this only records the press as my reaction to a card nobody asked for (docs/adr/doug-0204-notice-gatekeeper.md §5). Nothing else changes.",
+      request: { params: OpenedParams },
+      responses: { 204: { description: "Recorded (or nothing to record)" }, ...errors },
+    }),
+    async (c) => {
+      const { orgId, artifactId } = c.req.valid("param");
+      await blockOpened(cards(), c.get("user").id, orgId, artifactId);
+      return c.body(null, 204);
     },
   );
 

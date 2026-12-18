@@ -25,9 +25,10 @@ import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
-import { noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
+import { gatePush, noticePushReacted, type PushMoment, personZone, quietNow, readGatePrefs } from "./notice-gate";
+import { type NoticePrefs, noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
-import { enqueuePush } from "./push";
+import { enqueuePush, pushWorthy } from "./push";
 import type { RoutineAlertCard, RoutineAlertReply } from "./routine-alerts";
 import type { ApprovalOrigin } from "./tools/run-policy";
 
@@ -681,6 +682,42 @@ export interface NotifyInput {
   actor?: NotificationActor | null;
   source: NotificationSource;
   latest?: NotificationLatest;
+  /**
+   * What a row of its own (a kind that doesn't merge) stands for from the start, when it gathers several things at once
+   * (`team_watch` naming several agents): one event, so its banner and its push are one verdict about it as it is
+   * (docs/adr/doug-0204-notice-gatekeeper.md), never a row made and then counted again.
+   */
+  count?: number;
+}
+
+/**
+ * Whether an event about `row` rings the person's banner and sound (`notification.upserted`'s `alert`): their choices
+ * (ADR 0071 §8), then the gatekeeper's verdict for this version, the same one its push gets
+ * (docs/adr/doug-0204-notice-gatekeeper.md §4): held by the quiet hours or kept for the summary, it is in the inbox
+ * without a banner or a sound. When in doubt (the verdict failed), it doesn't ring.
+ */
+async function alertOf(
+  deps: NotificationDeps,
+  row: Row,
+  prefs: NoticePrefs,
+  moment: PushMoment = {},
+  /** Whether a push goes out for this version too: a merge that pushes nothing rings only an open app (§3). */
+  pushes = true,
+): Promise<{ alert: boolean; noticeId?: string }> {
+  if (!noticeOn(prefs, row.kind, row.waiting)) return { alert: false };
+  try {
+    const gate = await gatePush(deps.db, row, {
+      now: nowOf(deps),
+      wake: moment.wake ?? null,
+      remind: moment.remind ?? null,
+      pushes: pushes && pushWorthy(row, nowOf(deps), prefs),
+    });
+    // The notice it says rides along: the socket that shows the banner tells the gatekeeper it rang
+    // (`noticeBannerShown`), on whichever replica holds it.
+    return gate.held ? { alert: false } : { alert: true, ...(gate.noticeId ? { noticeId: gate.noticeId } : {}) };
+  } catch {
+    return { alert: false };
+  }
 }
 
 /**
@@ -717,24 +754,27 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
   const out: NotificationView[] = [];
   for (const member of members) {
     const { userId } = member;
-    const row = await upsertOne(deps, input, userId);
-    if (!row) continue;
+    const made = await upsertOne(deps, input, userId);
+    if (!made) continue;
+    const { row, opened } = made;
     const view = notificationView(row);
     out.push(view);
     // Whether it reaches their devices as a notification (ADR 0071 §8): the desktop app's banner reads `alert`.
     const prefs = noticePrefsOf(member.prefs);
     const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > nowOf(deps).getTime();
+    // A group pushes once while unread (the event that opened its row), a routine's alert again with new words.
+    const pushes = opened || row.kind === "routine_alert";
     if (!snoozed)
       await publishUserEvent(deps.pubsub, input.orgId, userId, {
         type: "notification.upserted",
         notification: view,
-        alert: noticeOn(prefs, row.kind, row.waiting),
+        ...(await alertOf(deps, row, prefs, {}, pushes)),
       });
     await publishCounts(deps, input.orgId, userId);
     // Their phone and browsers too (ADR 0035, 0071), through the outbox; never undoes the notification. A group pushes
     // once while unread: only the event that opened its row. A routine's alert comes back only with new words
     // (`notifyRoutineAlerts`) and its banner rings again then, so its phone does too (doug-0165, addendum 2026-12-11).
-    if (row.count === 1) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
+    if (opened) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
     else if (row.kind === "routine_alert")
       await enqueuePush(deps.db, row, nowOf(deps), prefs, `push.send:${row.id}:${row.updatedAt.getTime()}`).catch(
         () => false,
@@ -743,7 +783,12 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
   return out;
 }
 
-async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: string): Promise<Row | null> {
+/** The row an event left, and whether the event opened it (the first of its group while unread). */
+async function upsertOne(
+  deps: NotificationDeps,
+  input: NotifyInput,
+  userId: string,
+): Promise<{ row: Row; opened: boolean } | null> {
   const { db } = deps;
   const now = nowOf(deps);
   const source = compact(input.source) as Record<string, unknown>;
@@ -758,7 +803,7 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
         waiting: input.waiting ?? false,
         groupKey: input.groupKey,
         actors: mergeActors(input.actor, []),
-        count: 1,
+        count: MERGING.has(input.kind) ? 1 : Math.max(1, Math.floor(input.count ?? 1)),
         source,
         latest,
         createdAt: now,
@@ -777,7 +822,7 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
     const [seen] = await db.select({ id: notifications.id }).from(notifications).where(sameGroup).limit(1);
     if (seen) return null;
     const [row] = await fresh();
-    return row ?? null;
+    return row ? { row, opened: true } : null;
   }
 
   const reaction = input.kind === "reaction";
@@ -817,14 +862,14 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
           })
           .where(and(eq(notifications.id, open.id), eq(notifications.updatedAt, open.updatedAt)))
           .returning();
-        if (row) return row;
+        if (row) return { row, opened: false };
       } catch {
         // A concurrent unread row of the same group appeared: read again.
       }
       continue;
     }
     const [row] = await fresh();
-    if (row) return row;
+    if (row) return { row, opened: true };
   }
   return null;
 }
@@ -875,6 +920,39 @@ export async function resolveNotifications(
   }
   for (const userId of users) await publishCounts(deps, orgId, userId);
   return rows.length;
+}
+
+/**
+ * The person decided what their open notifications of a group asked (a proposal, a board's request): their reaction to
+ * the unasked pushes that said it (docs/adr/doug-0204-notice-gatekeeper.md §5). Call it before the group is resolved.
+ */
+export async function decidedByPerson(
+  deps: NotificationDeps,
+  orgId: string,
+  userId: string,
+  match: { groupKey?: string; groupKeyPrefix?: string },
+): Promise<void> {
+  if (!match.groupKey && !match.groupKeyPrefix) return;
+  const rows = await deps.db
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        eq(notifications.userId, userId),
+        isNull(notifications.doneAt),
+        match.groupKey ? eq(notifications.groupKey, match.groupKey) : undefined,
+        match.groupKeyPrefix ? like(notifications.groupKey, `${escapeLike(match.groupKeyPrefix)}%`) : undefined,
+      ),
+    );
+  await noticePushReacted(
+    deps.db,
+    orgId,
+    userId,
+    rows.map((r) => r.id),
+    "acted",
+    nowOf(deps),
+  );
 }
 
 /** What people (or an agent on its own) said to me in a conversation, read there like in the inbox. */
@@ -1356,16 +1434,19 @@ export async function remindNotifications(
       ),
     )
     .returning();
+  // Each reminder is a moment of its own for the gatekeeper (docs/adr/doug-0204-notice-gatekeeper.md §4): what the
+  // quiet hours held of its row before never silences it; its banner, sound and push share this one verdict.
+  const remind = now.getTime();
   for (const row of rows) {
     const prefs = await readNoticePrefs(deps.db, orgId, row.userId);
     if (!(row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime()))
       await publishUserEvent(deps.pubsub, orgId, row.userId, {
         type: "notification.upserted",
         notification: notificationView(row),
-        alert: noticeOn(prefs, row.kind, row.waiting),
+        ...(await alertOf(deps, row, prefs, { remind })),
       });
     await publishCounts(deps, orgId, row.userId);
-    await enqueuePush(deps.db, row, now, prefs, `push.send:${row.id}:${key}`).catch(() => false);
+    await enqueuePush(deps.db, row, now, prefs, `push.send:${row.id}:${key}`, { remind }).catch(() => false);
   }
   return rows.length;
 }
@@ -1397,7 +1478,8 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 /**
  * Snoozed notifications whose time came (worker, every 30 s): back in the inbox on top and unread, as "Volto a avisar"
  * promised, so they reach the person as a new one does (the island and its sound, the desktop banner, one more push
- * keyed by this wake). An approval the person may no longer decide stays out.
+ * keyed by this wake). An approval the person may no longer decide stays out. One due inside the person's quiet hours
+ * waits for their end (doug-0204 §4). Returns how many woke.
  */
 export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<number> {
   const now = nowOf(deps);
@@ -1408,7 +1490,20 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
     .where(and(lte(notifications.snoozedUntil, now), isNull(notifications.doneAt)))
     .returning();
   const users = new Map<string, string>();
+  let woken = 0;
   for (const woke of rows) {
+    // The person's own "Volto a avisar" keeps their quiet hours: due inside them, it wakes as they end, as a notice
+    // that rings (docs/adr/doug-0204-notice-gatekeeper.md §4), never silenced nor left to the summary.
+    const quiet = quietNow(
+      await readGatePrefs(deps.db, woke.orgId, woke.userId),
+      await personZone(deps.db, woke.orgId, woke.userId),
+      now,
+    );
+    if (quiet.quiet && quiet.endsAt) {
+      await deps.db.update(notifications).set({ snoozedUntil: quiet.endsAt }).where(eq(notifications.id, woke.id));
+      continue;
+    }
+    woken++;
     users.set(`${woke.orgId}:${woke.userId}`, woke.orgId);
     if (woke.kind === "approval") {
       const [still] = await deps.db
@@ -1419,15 +1514,18 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
     }
     const r = woke.readAt ? await unreadAgain(deps.db, woke) : woke;
     const prefs = await readNoticePrefs(deps.db, r.orgId, r.userId);
+    // The person asked for this wake: a notice of its own, never the verdict of the push it snoozed, nor the day's
+    // limit, nor the summary (doug-0204 §4); its banner and its push share that (`wake`).
+    const wake = now.getTime();
     await publishUserEvent(deps.pubsub, r.orgId, r.userId, {
       type: "notification.upserted",
       notification: notificationView(r),
-      alert: noticeOn(prefs, r.kind, r.waiting),
+      ...(await alertOf(deps, r, prefs, { wake })),
     });
-    await enqueuePush(deps.db, r, now, prefs, `push.send:${r.id}:woke:${now.getTime()}`).catch(() => false);
+    await enqueuePush(deps.db, r, now, prefs, `push.send:${r.id}:woke:${wake}`, { wake }).catch(() => false);
   }
   for (const [key, orgId] of users) await publishCounts(deps, orgId, key.slice(orgId.length + 1));
-  return rows.length;
+  return woken;
 }
 
 /** A read row unread again, unless a newer unread row of its group holds the group's one open slot. */
@@ -1724,6 +1822,8 @@ export async function markNotificationRead(
 ): Promise<NotificationView> {
   const row = await mine(deps, userId, orgId, id);
   const updated = await change(deps, row, { readAt: read ? (row.readAt ?? nowOf(deps)) : null });
+  // Reading or opening what an unasked push said is the person's reaction to it (doug-0204 §5).
+  if (read) await noticePushReacted(deps.db, orgId, userId, [row.id], "opened", nowOf(deps)).catch(() => {});
   const view = notificationView(updated);
   // The person's own change (an undo too) is not news: no island, sound or banner.
   if (!updated.doneAt) {
@@ -1755,6 +1855,8 @@ export async function markNotificationDone(
   // the restored one comes back read, which the index allows.
   if (!done && updated.doneAt)
     updated = await change(deps, row, { doneAt: null, doneByUser: false, readAt: row.readAt ?? nowOf(deps) });
+  // Finishing what an unasked push said is the person's reaction to it (doug-0204 §5).
+  if (done) await noticePushReacted(deps.db, orgId, userId, [row.id], "acted", nowOf(deps)).catch(() => {});
   const view = notificationView(updated);
   // What a routine found is one thing for everyone it reached: whoever says it's resolved resolves it for all.
   if (done && row.kind === "routine_alert")
@@ -1806,6 +1908,8 @@ export async function snoozeNotification(
     throw new ValidationError("At most a year ahead", "notifications.snooze_too_far");
   const row = await mine(deps, userId, orgId, id);
   const updated = await change(deps, row, { snoozedUntil: until });
+  // "Volto a avisar" on what an unasked push said is the person's reaction to it (doug-0204 §5).
+  await noticePushReacted(deps.db, orgId, userId, [row.id], "acted", now).catch(() => {});
   await publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: row.id });
   await publishCounts(deps, orgId, userId);
   return notificationView(updated);
@@ -1829,6 +1933,7 @@ export async function markAllNotificationsRead(
     .where(and(visible(orgId, userId, now), filterSql(filter), isNull(notifications.readAt)))
     .returning({ id: notifications.id });
   if (rows.length > 0) await publishCounts(deps, orgId, userId);
+  // Clearing the inbox at once reacts to no notice in particular (docs/adr/doug-0204-notice-gatekeeper.md §5).
   return { ids: rows.map((r) => r.id) };
 }
 
@@ -1851,6 +1956,7 @@ export async function markAllNotificationsDone(
     .set({ doneAt: now, doneByUser: true })
     .where(and(visible(orgId, userId, now), filterSql(filter), eq(notifications.waiting, false)))
     .returning({ id: notifications.id });
+  // As "Marcar tudo como lido": no reaction to any one notice (doug-0204 §5).
   for (const r of rows) await publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: r.id });
   if (rows.length > 0) await publishCounts(deps, orgId, userId);
   return { ids: rows.map((r) => r.id) };
