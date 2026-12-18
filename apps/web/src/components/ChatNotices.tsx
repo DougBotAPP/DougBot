@@ -203,6 +203,19 @@ export function NoticeLine({ message }: { message: Message }) {
   );
 }
 
+/**
+ * Under a reply another AI gave after the conversation's last one (`meta.handoff`, doug-0092 addendum 2026-12-18): it
+ * took the conversation over from the hand-off, like a person passing a case on. Names both as the server wrote them.
+ */
+export function HandoffLine({ handoff }: { handoff: { from: string; to: string } }) {
+  const { t } = useTranslation();
+  return (
+    <EventPill className="cn-pill cn-pill--part" mark={<Icon name="swap" size={14} />}>
+      {t("chat.handoff.text", handoff)}
+    </EventPill>
+  );
+}
+
 /** Under a reply that came at standard speed because Fast was refused (`meta.speedFallback`), with the way to the agent. */
 export function SpeedFallbackLine({ agent }: { agent: Agent | undefined }) {
   const { t } = useTranslation();

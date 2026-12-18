@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import type { Executor } from "@dougbot/db";
+import { holdForMessage } from "./conversation-sessions";
 import { createAgentRuns, type RunTrigger } from "./dispatch";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { insertMessage, type Message, messageView } from "./messages";
@@ -28,6 +29,11 @@ export interface DeliverNoticeInput {
   meta?: Record<string, unknown>;
   /** The run the agent goes on from, the notice coming back where it answered: its run answers there (`placeAfter`). */
   after?: Pick<AgentRun, "threadRootId" | "replyInThread">;
+  /**
+   * The run it comes back for (`deliverNoticeToRun`): in a conversation with tabs, it stays in the tab that run was
+   * asked in, and so does the run it wakes (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-18).
+   */
+  forRun?: string;
 }
 
 /**
@@ -49,8 +55,15 @@ export async function deliverNotice(
     threadId: input.threadId ?? undefined,
     author: { type: "agent", agentId: input.agentId, runId: null, hop: input.hop, stretchId: input.stretchId },
     body: input.body ?? input.notice.text,
-    meta: { ...input.meta, notice: input.notice, ...(input.readOutside ? { readOutside: true } : {}) },
+    meta: {
+      ...input.meta,
+      notice: input.notice,
+      ...(input.readOutside ? { readOutside: true } : {}),
+      ...(input.forRun && !input.threadId ? { sessionRun: input.forRun } : {}),
+    },
   });
+  // Its tab is not the one in front: the notice stays there (`holdForMessage`); the run it wakes is held there too.
+  await holdForMessage(tx, message, (anchorId) => [anchorId]);
   const wake = input.wake !== false && !SELF_REPORT_NOTICES.includes(input.notice.kind);
   const runs = wake
     ? await createAgentRuns(

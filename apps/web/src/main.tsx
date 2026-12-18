@@ -49,10 +49,11 @@ import {
 } from "./lib/desktop-env";
 import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
+import { inExtension } from "./lib/extension-env";
 import { pageScrollReset } from "./lib/page-scroll";
 import { installScrollingMark } from "./lib/scrolling-mark";
 import { bindPollingToSight } from "./lib/sight-polling";
-import { snapshotStore } from "./lib/snapshot-store";
+import { SNAPSHOT_MARK, snapshotStore } from "./lib/snapshot-store";
 import { STORAGE_KEYS, sessionStore } from "./lib/storage";
 import { createToastStore } from "./lib/toast";
 import { noteSnapshotRestore, startVitals } from "./lib/vitals";
@@ -82,6 +83,8 @@ const api = createApiClient({
         return fetch(input, init);
       }
     : undefined,
+  // The extension's side panel keeps its own conversations with agents (doug-0078 addendum 2026-12-18).
+  ...(inExtension() ? { dmSurface: "chrome" as const } : {}),
 });
 const authConfig = api.account.authConfig();
 void authConfig.then(
@@ -116,7 +119,7 @@ const earlyOrgId = /^\/org\/([^/?#]+)/.exec(window.location.pathname)?.[1] ?? nu
 const accountMoved = takeAccountMove();
 const hasSavedSnapshot = (() => {
   try {
-    return typeof localStorage === "undefined" || localStorage.getItem("agentes.snapshot.v1") === "1";
+    return typeof localStorage === "undefined" || localStorage.getItem(SNAPSHOT_MARK) === "1";
   } catch {
     return true;
   }

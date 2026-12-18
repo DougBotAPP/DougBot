@@ -20,6 +20,7 @@ import { effectiveBusyMessageModeInTx } from "./busy-mode";
 import { caches, cachesEnabled } from "./cache";
 import { getChannelCached } from "./channel-cache";
 import { agentLineRank, frontOfLine } from "./computer-queue";
+import { holdForMessage, sessionRunOfMeta } from "./conversation-sessions";
 import { dmAgents, isAgentOnlyDm } from "./dms";
 import { getMessage, type Message } from "./messages";
 import { enqueue } from "./outbox";
@@ -177,8 +178,14 @@ export async function startOrJoinRun(
               panelSession: !message.threadId && isPanelSession(message.meta),
             },
           };
+  // Work that came back for a run of a tab the person left (docs/adr/doug-0056-conversation-sessions.md, addendum
+  // 2026-12-18): it never joins a run of the tab in front; the run it starts is held in that tab.
+  const otherTab =
+    !options.background && !message.threadId && sessionRunOfMeta(message.meta)
+      ? await holdForMessage(tx, { ...message, threadId: null }, (anchorId) => [anchorId])
+      : false;
   // One active run per agent and conversation (background runs hold no slot): the message goes to it, read at its next step, instead of a second run.
-  if (!options.background && !options.alongside) {
+  if (!options.background && !options.alongside && !otherTab) {
     // Several runs may be active (in the agents' DM one per person behind them; elsewhere a person's run
     // next to an unattended one, or one held by a decision): the message joins the newest it may
     // (`mayJoin`). A run waiting on an approval, a secret or a mission's decision takes nothing new
@@ -355,6 +362,7 @@ export async function startOrJoinRun(
     .onConflictDoNothing()
     .returning();
   if (!run) return null;
+  if (otherTab) await holdForMessage(tx, { ...message, threadId: null }, () => [run.id]);
   await enqueue(tx, {
     orgId: message.orgId,
     kind: "agent_run.execute",
