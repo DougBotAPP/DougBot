@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -58,6 +58,15 @@ afterEach(() => {
   restore = null;
   for (const run of undo.reverse()) run();
   undo = [];
+});
+
+// These are the pinned strip's tests (its faces, their drag, the collapsed rail beside it) over one list: both are a
+// person's choice since rows with names in parts became the default (`ListArrangement`, lab-list.ts).
+beforeEach(() => {
+  localStorage.setItem(
+    `${STORAGE_KEYS.sidebarArrangement}.${seedState().me?.user.id}.${ORG_ID}`,
+    JSON.stringify({ group: "none", pins: "faces" }),
+  );
 });
 
 type State = ReturnType<typeof seedState>;
@@ -293,6 +302,7 @@ describe("the workspace's line", () => {
       "Novo grupo",
       "Criar agente",
       "Nova categoria",
+      "Organizar a lista",
     ]);
   });
 });

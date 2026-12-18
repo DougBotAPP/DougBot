@@ -513,6 +513,8 @@
     "pinned": "En üste sabitlendi",
     "moveLeft": "Sola taşı",
     "moveRight": "Sağa taşı",
+    "moveUp": "Yukarı taşı",
+    "moveDown": "Aşağı taşı",
     "full": {
       "agents": "Zaten 5 ajan sabitlediniz. Bunu sabitlemek için birini kaldırın.",
       "channels": "Zaten 5 kanal sabitlediniz. Bunu sabitlemek için birini kaldırın.",
@@ -953,6 +955,19 @@
     "unread": "Okunmamış",
     "noUnread": "Okunmamış bir şey yok.",
     "pinned": "Sabitlenenler",
+    "arrange": {
+      "title": "Listeyi düzenle",
+      "groupBy": "Gruplama ölçütü",
+      "group": {
+        "category": "Kategori",
+        "kind": "Tür",
+        "none": "Gruplama"
+      },
+      "pins": {
+        "rows": "Adıyla",
+        "faces": "Yalnızca yüz"
+      }
+    },
     "noMatch": "Bu adla bir sohbet yok.",
     "pages": "Sayfalar",
     "memory": "Hafıza",

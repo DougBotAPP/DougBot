@@ -499,6 +499,8 @@
     "pinned": "已置顶",
     "moveLeft": "向左移动",
     "moveRight": "向右移动",
+    "moveUp": "上移",
+    "moveDown": "下移",
     "full": {
       "agents": "你已置顶 5 个智能体。取消一个才能置顶这个。",
       "channels": "你已置顶 5 个频道。取消一个才能置顶这个。",
@@ -929,6 +931,19 @@
     "unread": "未读",
     "noUnread": "没有未读。",
     "pinned": "已置顶",
+    "arrange": {
+      "title": "整理列表",
+      "groupBy": "分组方式",
+      "group": {
+        "category": "分类",
+        "kind": "类型",
+        "none": "不分组"
+      },
+      "pins": {
+        "rows": "显示名称",
+        "faces": "仅头像"
+      }
+    },
     "noMatch": "没有这个名字的对话。",
     "pages": "页面",
     "memory": "记忆",

@@ -541,6 +541,8 @@
     "pinned": "Przypięte na górze",
     "moveLeft": "Przesuń w lewo",
     "moveRight": "Przesuń w prawo",
+    "moveUp": "Przesuń w górę",
+    "moveDown": "Przesuń w dół",
     "full": {
       "agents": "Masz już 5 przypiętych agentów. Odepnij jednego, aby przypiąć tego.",
       "channels": "Masz już 5 przypiętych kanałów. Odepnij jeden, aby przypiąć ten.",
@@ -1014,6 +1016,19 @@
     "unread": "Nieprzeczytane",
     "noUnread": "Nic nieprzeczytanego.",
     "pinned": "Przypięte",
+    "arrange": {
+      "title": "Uporządkuj listę",
+      "groupBy": "Grupuj według",
+      "group": {
+        "category": "Kategoria",
+        "kind": "Rodzaj",
+        "none": "Nie grupuj"
+      },
+      "pins": {
+        "rows": "Z nazwą",
+        "faces": "Tylko twarz"
+      }
+    },
     "noMatch": "Brak rozmowy o tej nazwie.",
     "pages": "Strony",
     "memory": "Pamięć",

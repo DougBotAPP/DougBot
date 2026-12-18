@@ -1388,6 +1388,12 @@
   "sidebarPins.moveRight": {
     "value": "Move right"
   },
+  "sidebarPins.moveUp": {
+    "value": "Move up"
+  },
+  "sidebarPins.moveDown": {
+    "value": "Move down"
+  },
   "sidebarPins.full.agents": {
     "value": "You already pinned 5 agents. Unpin one to pin this one."
   },
@@ -2419,6 +2425,27 @@
   },
   "lab.pinned": {
     "value": "Pinned"
+  },
+  "lab.arrange.title": {
+    "value": "Arrange the list"
+  },
+  "lab.arrange.groupBy": {
+    "value": "Group by"
+  },
+  "lab.arrange.group.category": {
+    "value": "Category"
+  },
+  "lab.arrange.group.kind": {
+    "value": "Type"
+  },
+  "lab.arrange.group.none": {
+    "value": "Don't group"
+  },
+  "lab.arrange.pins.rows": {
+    "value": "With names"
+  },
+  "lab.arrange.pins.faces": {
+    "value": "Faces only"
   },
   "lab.noMatch": {
     "value": "No conversation with that name."

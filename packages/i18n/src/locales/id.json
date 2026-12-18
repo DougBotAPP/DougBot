@@ -499,6 +499,8 @@
     "pinned": "Disematkan di atas",
     "moveLeft": "Pindahkan ke kiri",
     "moveRight": "Pindahkan ke kanan",
+    "moveUp": "Pindahkan ke atas",
+    "moveDown": "Pindahkan ke bawah",
     "full": {
       "agents": "Kamu sudah menyematkan 5 agen. Lepaskan satu untuk menyematkan yang ini.",
       "channels": "Kamu sudah menyematkan 5 kanal. Lepaskan satu untuk menyematkan yang ini.",
@@ -926,6 +928,19 @@
     "unread": "Belum dibaca",
     "noUnread": "Tidak ada yang belum dibaca.",
     "pinned": "Disematkan",
+    "arrange": {
+      "title": "Atur daftar",
+      "groupBy": "Kelompokkan menurut",
+      "group": {
+        "category": "Kategori",
+        "kind": "Jenis",
+        "none": "Jangan kelompokkan"
+      },
+      "pins": {
+        "rows": "Dengan nama",
+        "faces": "Hanya wajah"
+      }
+    },
     "noMatch": "Tidak ada percakapan dengan nama itu.",
     "pages": "Halaman",
     "memory": "Memori",

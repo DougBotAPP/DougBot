@@ -123,12 +123,14 @@ const part = (name: string) => {
 const click = (el: Element) => act(async () => fireEvent.click(el));
 
 describe("the team's sectors in the conversations", () => {
-  test("Todas stands in the sectors, newest first in each, then the other conversations", async () => {
+  test("Todas stands in my categories, then the sectors, newest first in each, then the other conversations", async () => {
     await go(scene());
     expect(tabs()).toEqual(["Todas", "Não lidas2", "Atendimento", "Criação", "Minha pasta"]);
-    expect(parts()).toEqual(["Atendimento", "Criação", "Outras conversas"]);
+    // What I filed in my own category shows there, out of its sector (addendum 2026-12-18).
+    expect(parts()).toEqual(["Minha pasta", "Atendimento", "Criação", "Outras conversas"]);
+    expect(namesIn("Minha pasta")).toEqual(["Rosa"]);
     expect(namesIn("Atendimento")).toEqual(["Sony", "Kiara"]);
-    expect(namesIn("Criação")).toEqual(["Mark", "Rosa"]);
+    expect(namesIn("Criação")).toEqual(["Mark"]);
     expect(namesIn("Outras conversas")).toContain("Solto");
     // The Doug stays alone on top, in no part.
     expect(all(".lab-side__part .lab-side__row-name").map((n) => n.textContent)).not.toContain("Doug");
@@ -187,6 +189,7 @@ describe("the team's sectors in the conversations", () => {
       { id: "ops", name: longName, color: "indigo", icon: "chart", agentIds: [SONY, MARK, KIARA, id(29)] },
     ];
     for (const status of state.agentStatuses ?? []) status.working = [SONY, MARK, KIARA].includes(status.agentId);
+    if (state.sidebarView) state.sidebarView.folders = [];
     await go(state);
     const marks = (selector: string) => all(`${selector} .ac-sectormark`).map((mark) => mark.getAttribute("src"));
     const tabMarks = marks('[role="tab"]');
@@ -205,10 +208,16 @@ describe("the team's sectors in the conversations", () => {
     expect(sector.querySelector(".lab-side__part-unread")?.getAttribute("aria-label")).toBe("3 mensagens não lidas");
   });
 
-  test("with no sector the list stays one list", async () => {
+  test("with no sector my category and the rest are the parts; with no category either, one list", async () => {
     await go(scene({ sectors: false }));
-    expect(parts()).toEqual([]);
+    expect(parts()).toEqual(["Minha pasta", "Outras conversas"]);
     expect(tabs()).toEqual(["Todas", "Não lidas2", "Minha pasta"]);
+    cleanup();
+    const state = scene({ sectors: false });
+    if (state.sidebarView) state.sidebarView.folders = [];
+    await go(state);
+    expect(parts()).toEqual([]);
+    expect(tabs()).toEqual(["Todas", "Não lidas2"]);
     expect(all(".lab-side__list--all .lab-side__row-name").length).toBeGreaterThan(4);
   });
 });

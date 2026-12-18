@@ -566,3 +566,26 @@ An agent's profile and its settings in simple mode (`!showsAdvanced(org)`) becom
 1. **One list, complete and without duplicates.** `LabProfile` includes `Orçamento` in `Cérebro`, separates active memories from pending proposals (`Chip tone="waiting"`) in `Memória`, shows active failure count in `Ver execuções`, includes `Grupos` in `Regras`, exposes inline identity editing (`Editar nome e função`) from the header, and folds technical settings (`Quem pode editar`, `Computador`, `Acompanhar sozinho`, `Trabalho que ninguém pediu`, `Nos seus outros workspaces`, `Imagens e vídeos`, `Template do Marketplace`, `Arquivar ou apagar`) under one collapsible `Avançado` drawer instead of `"Todos os ajustes"`. The `⋯` menu drops items already shown in the list (`Ver memória`, `Ver execuções`, `Ajustes`, `Publicar no Marketplace`).
 2. **Level 2 renders only the opened section.** Opening any row (or legacy `?tab=…` / `?sec=…`) in `!showsAdvanced(org)` renders a single back-button header (`< Nome`) and the focused view (`SettingsTab onlySection` without `.agp-subnav`, or the matching tab view) with the same `SaveBar` and unsaved-changes guard. Legacy `?tab=settings` without `sec` and `?tab=advanced` resolve to the unified root list.
 3. **Modo Dev stays intact.** With `showsAdvanced(org)` on, `AgentFront` and the tabbed `AgentPage` remain unchanged.
+
+## Addendum 2026-12-18: Todas grouped, the pinned with their names
+
+A person who gave up on the app said what made them leave: the conversations on the side were a mess, with no way to
+group them, and once pinned a chat became a face with no name, so nobody could tell which chat it was. Both hold
+against the 2026-12-08 choices (one list by the last message, the pinned as a strip of faces), so they are now a
+person's choice with new defaults.
+
+1. **The pinned are rows with their names.** On Todas at rest what the person pinned is a part of its own, "Fixadas",
+   with each conversation's face, name, time and last line, in the order they gave it (Mover para cima / para baixo in
+   a row's menu). The strip of faces stays, chosen as "Só o rosto"; its drag works only there.
+2. **Todas stands in parts.** By default ("Categoria") the person's categories, each a part that closes, then the
+   team's sectors (addendum 2026-12-09), then "Outras conversas"; a category with nothing in it shows only as its tab.
+   "Tipo" stands it in Agentes, Pessoas and Grupos; "Não agrupar" keeps the one list, the pinned on top of it closed by
+   its hairline. With no category, sector or pin, Todas is one list as before.
+3. **Where it is chosen.** "Organizar a lista" in the workspace line's "+" menu, and at the end of every part's menu.
+   It is a convenience of this browser, kept per person and workspace (`STORAGE_KEYS.sidebarArrangement`), read back by
+   `arrangementOf`; anything unknown reads as the default. The tabs, the search, Não lidas and the collapsed rail are
+   as they were.
+
+The rules are pure in `packages/client/src/lib/lab-list.ts` (`ListArrangement`, `byFolder`, `byKind`) and the web draws
+them in `LabSidebar`. `packages/client/test/lab-sectors.test.ts` and `apps/web/test/lab-shape.test.tsx` hold it; the
+strip's own tests (`apps/web/test/lab-side.test.tsx`) choose it first. The phone's Conversas is unchanged.
