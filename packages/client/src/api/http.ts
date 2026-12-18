@@ -124,7 +124,7 @@ function firstAnswer<T>(
 
 /** Where requests go and how. Defaults: same origin, the global `fetch`, the browser's cookie. */
 export interface TransportOptions {
-  /** e.g. "https://app.agentes.chat" (no trailing slash needed); "" or absent = same origin. */
+  /** e.g. "https://app.dougbot.app" (no trailing slash needed); "" or absent = same origin. */
   baseUrl?: string;
   fetch?: FetchLike;
   headers?: HeadersSource;

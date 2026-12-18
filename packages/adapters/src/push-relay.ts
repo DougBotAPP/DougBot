@@ -38,7 +38,7 @@ export function createRelayPushSender(options: {
 }): PushSender {
   const http = options.fetch ?? fetch;
   const base = options.url.replace(/\/+$/, "");
-  const userAgent = `agentes.chat/${options.version ?? "dev"}`;
+  const userAgent = `dougbot.app/${options.version ?? "dev"}`;
   const timeoutMs = options.timeoutMs ?? 15_000;
   let registering: Promise<{ instanceId: string; secret: string }> | null = null;
 

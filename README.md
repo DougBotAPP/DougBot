@@ -41,4 +41,4 @@ How the code is organized, for people and coding agents: [CLAUDE.md](CLAUDE.md).
 
 ## Credits
 
-<sub>DougBot is licensed under the <a href="LICENSE">AGPL-3.0</a>. Based on agentes.chat by Codari Global, LLC (<a href="NOTICE">NOTICE</a>).</sub>
+<sub>DougBot is free software under the <a href="LICENSE">AGPL-3.0</a>.</sub>

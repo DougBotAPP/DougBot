@@ -5,7 +5,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
   terms: {
     title: "Termini di utilizzo",
     summary:
-      "L'accordo per l'utilizzo di agentes.chat: il tuo workspace, i tuoi agenti e ciò di cui ciascuna parte è responsabile.",
+      "L'accordo per l'utilizzo di DougBot: il tuo workspace, i tuoi agenti e ciò di cui ciascuna parte è responsabile.",
     courtesy:
       "La presente è una traduzione di cortesia. In caso di divergenza rispetto alla versione inglese, prevale la versione inglese.",
     updated: "2026-11-13",
@@ -14,7 +14,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
         id: "agreement",
         heading: "1. Accordo",
         blocks: [
-          'I presenti Termini di utilizzo (i "Termini") costituiscono un accordo vincolante tra CODARI GLOBAL, LLC, società a responsabilità limitata (limited liability company) costituita nello Stato del Wyoming che opera con il nome agentes.chat ("agentes.chat", "noi"), e la persona fisica o l\'ente che crea un account o un workspace ("tu"). Creando un account, entrando in un workspace o utilizzando in altro modo agentes.chat sul web, tramite l\'app per Mac o l\'app per telefono (il "Servizio"), accetti i presenti Termini e la nostra Informativa sulla privacy. Se utilizzi il Servizio per conto di una società o di un altro ente, dichiari di avere il potere di vincolarlo.',
+          'I presenti Termini di utilizzo (i "Termini") costituiscono un accordo vincolante tra DougBot ("DougBot", "noi"), e la persona fisica o l\'ente che crea un account o un workspace ("tu"). Creando un account, entrando in un workspace o utilizzando in altro modo DougBot sul web, tramite l\'app per Mac o l\'app per telefono (il "Servizio"), accetti i presenti Termini e la nostra Informativa sulla privacy. Se utilizzi il Servizio per conto di una società o di un altro ente, dichiari di avere il potere di vincolarlo.',
           "Per utilizzare il Servizio devi avere almeno 18 anni ed essere in grado di concludere un contratto.",
         ],
       },
@@ -30,7 +30,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
         id: "accounts",
         heading: "3. Account e workspace",
         blocks: [
-          "Sei responsabile dell'esattezza delle informazioni del tuo account, della sicurezza delle tue credenziali e di tutte le attività svolte tramite il tuo account. I proprietari (owner) e gli amministratori (admin) di un workspace decidono chi vi entra, quali ruoli ha, quali agenti esistono e che cosa tali agenti possono fare. Laddove i presenti Termini affermano che un workspace possiede, decide o risponde di qualcosa, si intende la persona fisica o l'ente che lo ha creato, o per conto del quale è stato creato, che agisce tramite i suoi proprietari e amministratori. Avvisaci tempestivamente all'indirizzo security@agentes.chat se ritieni che un account, una chiave o un computer collegato sia stato compromesso.",
+          "Sei responsabile dell'esattezza delle informazioni del tuo account, della sicurezza delle tue credenziali e di tutte le attività svolte tramite il tuo account. I proprietari (owner) e gli amministratori (admin) di un workspace decidono chi vi entra, quali ruoli ha, quali agenti esistono e che cosa tali agenti possono fare. Laddove i presenti Termini affermano che un workspace possiede, decide o risponde di qualcosa, si intende la persona fisica o l'ente che lo ha creato, o per conto del quale è stato creato, che agisce tramite i suoi proprietari e amministratori. Avvisaci tempestivamente all'indirizzo security@dougbot.app se ritieni che un account, una chiave o un computer collegato sia stato compromesso.",
         ],
       },
       {
@@ -89,14 +89,14 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
         id: "data-protection",
         heading: "9. Protezione dei dati",
         blocks: [
-          "Laddove il GDPR, lo UK GDPR o la LGPD si applichino ai dati personali contenuti nel tuo Contenuto del Workspace, ciascuna parte adempirà agli obblighi a essa imposti da tale normativa. È disponibile un Accordo sul trattamento dei dati (Data Processing Addendum, DPA) che incorpora le Clausole contrattuali tipo della Commissione europea e clausole equivalenti ai sensi della LGPD e che, una volta sottoscritto, è incorporato nei presenti Termini. Puoi richiederlo all'indirizzo legal@agentes.chat.",
+          "Laddove il GDPR, lo UK GDPR o la LGPD si applichino ai dati personali contenuti nel tuo Contenuto del Workspace, ciascuna parte adempirà agli obblighi a essa imposti da tale normativa. È disponibile un Accordo sul trattamento dei dati (Data Processing Addendum, DPA) che incorpora le Clausole contrattuali tipo della Commissione europea e clausole equivalenti ai sensi della LGPD e che, una volta sottoscritto, è incorporato nei presenti Termini. Puoi richiederlo all'indirizzo legal@dougbot.app.",
         ],
       },
       {
         id: "fees",
         heading: "10. Piani, pagamenti e uso corretto",
         blocks: [
-          "Ogni workspace paga il proprio piano agentes.chat. Le seguenti regole si applicano a ogni piano:",
+          "Ogni workspace paga il proprio piano DougBot. Le seguenti regole si applicano a ogni piano:",
           {
             list: [
               "**Prezzi.** I piani e i relativi prezzi sono indicati nella nostra pagina dei prezzi. I prezzi sono espressi in dollari statunitensi e le imposte vengono aggiunte ove applicabili. La tua banca o il tuo fornitore di servizi di pagamento può applicare commissioni proprie sugli acquisti dall'estero, come l'IOF in Brasile.",
@@ -115,7 +115,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
         id: "ip",
         heading: "11. Proprietà intellettuale e feedback",
         blocks: [
-          "Fatta eccezione per il tuo Contenuto del Workspace, noi e i nostri licenzianti manteniamo tutti i diritti, i titoli e gli interessi sul Servizio, compresi il suo software, il suo design e il nome e i marchi agentes.chat. Il feedback che scegli di inviarci può essere utilizzato senza alcun obbligo nei tuoi confronti.",
+          "Fatta eccezione per il tuo Contenuto del Workspace, noi e i nostri licenzianti manteniamo tutti i diritti, i titoli e gli interessi sul Servizio, compresi il suo software, il suo design e il nome e i marchi DougBot. Il feedback che scegli di inviarci può essere utilizzato senza alcun obbligo nei tuoi confronti.",
         ],
       },
       {
@@ -163,9 +163,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
       {
         id: "contact",
         heading: "18. Contatti",
-        blocks: [
-          "CODARI GLOBAL, LLC, che opera con il nome agentes.chat. Comunicazioni: 7345 W Sand Lake Rd Ste 210, Office 4592, Orlando, FL 32819, USA · legal@agentes.chat · Per tutto il resto: hello@agentes.chat",
-        ],
+        blocks: ["DougBot. Comunicazioni: legal@dougbot.app · Per tutto il resto: hello@dougbot.app"],
       },
     ],
   },
@@ -181,7 +179,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
         id: "overview",
         heading: "1. Panoramica",
         blocks: [
-          'CODARI GLOBAL, LLC, società a responsabilità limitata (limited liability company) costituita nello Stato del Wyoming che opera con il nome agentes.chat ("agentes.chat", "noi"), gestisce agentes.chat: un workspace in cui persone e agenti di IA lavorano insieme, disponibile sul web, come app per Mac e come app per telefono (il "Servizio"). La presente informativa distingue due ruoli:',
+          'DougBot ("DougBot", "noi") gestisce DougBot: un workspace in cui persone e agenti di IA lavorano insieme, disponibile sul web, come app per Mac e come app per telefono (il "Servizio"). La presente informativa distingue due ruoli:',
           {
             list: [
               "Per i **dati dell'account**, ossia le informazioni che le persone ci forniscono per creare e utilizzare un account, siamo il titolare del trattamento.",
@@ -198,11 +196,11 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
             list: [
               "**Dati dell'account:** nome, indirizzo e-mail, hash della password, foto del profilo, lingua e fuso orario. Se accedi con Google, Apple o GitHub, riceviamo da tale fornitore il tuo nome, il tuo indirizzo e-mail e l'identificativo dell'account, mai la relativa password.",
               "**Dati del workspace:** il nome del workspace, i membri, i ruoli e gli inviti.",
-              "**Dati di fatturazione:** per un workspace con un piano agentes.chat, il nome, l'indirizzo e-mail, l'indirizzo di fatturazione e il codice fiscale o la partita IVA della persona che paga, il piano, le relative fatture e i relativi pagamenti. I pagamenti sono elaborati da Stripe, che gestisce i dati della carta: questi non ci pervengono mai.",
+              "**Dati di fatturazione:** per un workspace con un piano DougBot, il nome, l'indirizzo e-mail, l'indirizzo di fatturazione e il codice fiscale o la partita IVA della persona che paga, il piano, le relative fatture e i relativi pagamenti. I pagamenti sono elaborati da Stripe, che gestisce i dati della carta: questi non ci pervengono mai.",
               "**Dati di utilizzo e di log:** indirizzi IP, browser e dispositivo, sessioni di accesso, eventi di sicurezza, richieste API e la registrazione di ogni chiamata a un modello (modello, token e costo, con il workspace e l'agente a cui si riferisce), che conserviamo per applicare i budget e mostrare l'utilizzo. Quando qualcosa non funziona, registriamo l'errore, senza il contenuto dei messaggi, per correggerlo.",
               "**Dispositivi:** per l'app per telefono, il token per le notifiche push di ogni dispositivo su cui accedi. Per i computer collegati e l'app per Mac, il nome del computer, il sistema operativo e la versione dell'app.",
-              "**Lista d'attesa:** l'indirizzo e-mail e la lingua che ci fornisci su agentes.chat, e se lo hai confermato.",
-              "**Analisi del sito:** su agentes.chat (il sito pubblico, non il workspace), le pagine visualizzate, il sito di provenienza, il tipo di dispositivo e una posizione approssimativa ricavata dall'indirizzo IP, raccolti con Himetrica.",
+              "**Lista d'attesa:** l'indirizzo e-mail e la lingua che ci fornisci su DougBot, e se lo hai confermato.",
+              "**Analisi del sito:** su DougBot (il sito pubblico, non il workspace), le pagine visualizzate, il sito di provenienza, il tipo di dispositivo e una posizione approssimativa ricavata dall'indirizzo IP, raccolti con Himetrica.",
             ],
           },
         ],
@@ -238,7 +236,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
               "**Connettori.** Quando il workspace collega un servizio (come GitHub, Google, Linear, Sentry, una casella di posta elettronica o qualsiasi server MCP), conserviamo i relativi token di accesso in forma cifrata e leggiamo o scriviamo in tale servizio solo entro gli ambiti di autorizzazione (scope) che il workspace ha concesso a ciascun agente. Il servizio collegato tratta tali dati in base ai propri termini. I collegamenti alle caselle di posta Gmail e Outlook, nonché a Google Drive, Google Calendar, Google Sheets, Google Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit e WhatsApp, passano attraverso Composio, che tratta ciò che gli agenti vi leggono e scrivono.",
               "**Database.** I collegamenti ai database sono in sola lettura. Le credenziali sono conservate in forma cifrata e ogni query viene verificata prima di essere eseguita.",
               "**Computer collegati.** Quando qualcuno collega un computer, gli agenti possono eseguirvi comandi e utilizzarvi un browser, nell'ambito delle cartelle e delle autorizzazioni impostate su quel computer. La visualizzazione in tempo reale del browser di un agente passa attraverso il nostro fornitore di rete e la memoria dei nostri server, e non viene registrata. Un riepilogo dei passaggi compiuti dall'agente (come gli indirizzi visitati e le azioni) viene conservato insieme al suo lavoro, affinché il team possa vedere che cosa ha fatto.",
-              "**Il computer del workspace.** Su agentes.chat Cloud, gli agenti di un workspace lavorano su un computer che gestiamo per quel workspace, sui nostri server o su quelli di un fornitore di hosting, nell'Unione europea o negli Stati Uniti. Misuriamo quanti dati il browser, gli strumenti di IA e gli altri programmi di ciascun agente inviano e ricevono su di esso, giorno per giorno. Il computer viene cancellato dopo la cessazione del piano agentes.chat del workspace, come descritto nei Termini di utilizzo.",
+              "**Il computer del workspace.** Su DougBot Cloud, gli agenti di un workspace lavorano su un computer che gestiamo per quel workspace, sui nostri server o su quelli di un fornitore di hosting, nell'Unione europea o negli Stati Uniti. Misuriamo quanti dati il browser, gli strumenti di IA e gli altri programmi di ciascun agente inviano e ricevono su di esso, giorno per giorno. Il computer viene cancellato dopo la cessazione del piano DougBot del workspace, come descritto nei Termini di utilizzo.",
             ],
           },
           "Le azioni difficili da annullare (come il merge di codice, il deploy o l'invio per conto di qualcuno) diventano una richiesta di approvazione rivolta a una persona prima di essere eseguite. Il testo proveniente dall'esterno del workspace (pagine web, e-mail, file) viene contrassegnato come non attendibile prima che un agente lo legga.",
@@ -246,9 +244,9 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
       },
       {
         id: "staff-access",
-        heading: "6. Quando il personale di agentes.chat può vedere il Contenuto del Workspace",
+        heading: "6. Quando il personale di DougBot può vedere il Contenuto del Workspace",
         blocks: [
-          "Non esploriamo i workspace. Una persona di agentes.chat può vedere il Contenuto del Workspace solo:",
+          "Non esploriamo i workspace. Una persona di DougBot può vedere il Contenuto del Workspace solo:",
           {
             list: [
               "**Su tua richiesta,** per dare seguito a una richiesta di assistenza, e solo nella misura necessaria a tale richiesta.",
@@ -266,7 +264,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
           {
             list: [
               "**Dati dell'account:** per tutta la durata dell'account. Quando elimini il tuo account nell'app, esso viene disconnesso ovunque immediatamente e rimosso 7 giorni dopo, salvo che tu lo ripristini prima, ed esce dai nostri backup entro i 30 giorni successivi, fatta eccezione per i registri che siamo tenuti a conservare per legge. Qualsiasi workspace di cui eri l'unico membro viene chiuso contestualmente, e il suo contenuto viene eliminato 7 giorni dopo, come descritto di seguito. I workspace di cui facevi parte conservano il tuo nome e il tuo indirizzo e-mail nei propri registri di audit per tutto il tempo in cui ciascuno di essi esiste.",
-              "**Contenuto del Workspace:** per tutta la durata del workspace, e prima nel caso in cui il workspace elimini contenuti specifici. Alla cessazione del piano agentes.chat di un workspace, il suo contenuto resta disponibile per 90 giorni e viene poi eliminato. Quando un proprietario elimina un workspace, questo viene chiuso immediatamente per tutti e il suo contenuto viene eliminato 7 giorni dopo, salvo che un proprietario lo ripristini prima di tale termine, ed esce dai nostri backup entro i 30 giorni successivi, fatta eccezione per i contenuti che siamo tenuti a conservare per legge o come prova di un abuso (vedi sotto).",
+              "**Contenuto del Workspace:** per tutta la durata del workspace, e prima nel caso in cui il workspace elimini contenuti specifici. Alla cessazione del piano DougBot di un workspace, il suo contenuto resta disponibile per 90 giorni e viene poi eliminato. Quando un proprietario elimina un workspace, questo viene chiuso immediatamente per tutti e il suo contenuto viene eliminato 7 giorni dopo, salvo che un proprietario lo ripristini prima di tale termine, ed esce dai nostri backup entro i 30 giorni successivi, fatta eccezione per i contenuti che siamo tenuti a conservare per legge o come prova di un abuso (vedi sotto).",
               "**Log:** i log delle richieste e di sicurezza fino a 90 giorni. I registri di utilizzo dei modelli (token e costo) per tutta la durata del workspace, poiché i budget e i report di utilizzo dipendono da essi.",
               "**Dati di fatturazione:** finché paghi per un workspace e, successivamente, per il tempo richiesto dalla normativa fiscale e contabile.",
               "**Lista d'attesa:** fino a quando non ricevi l'invito e per i 12 mesi successivi, oppure fino a quando non ci chiedi di essere rimosso.",
@@ -307,28 +305,28 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
         id: "lgpd",
         heading: "12. I tuoi diritti ai sensi della LGPD",
         blocks: [
-          "Se ti trovi in Brasile, la Lei Geral de Proteção de Dados ti riconosce i diritti corrispondenti: conferma dell'esistenza del trattamento, accesso, rettifica, anonimizzazione, blocco o cancellazione, portabilità, informazioni sulla condivisione e revoca del consenso. Le richieste seguono gli stessi canali indicati nella Sezione 11, e puoi presentare un'istanza all'ANPD. Il nostro team privacy, raggiungibile all'indirizzo privacy@agentes.chat, funge da nostro punto di contatto (encarregado).",
+          "Se ti trovi in Brasile, la Lei Geral de Proteção de Dados ti riconosce i diritti corrispondenti: conferma dell'esistenza del trattamento, accesso, rettifica, anonimizzazione, blocco o cancellazione, portabilità, informazioni sulla condivisione e revoca del consenso. Le richieste seguono gli stessi canali indicati nella Sezione 11, e puoi presentare un'istanza all'ANPD. Il nostro team privacy, raggiungibile all'indirizzo privacy@dougbot.app, funge da nostro punto di contatto (encarregado).",
         ],
       },
       {
         id: "dpa",
         heading: "13. Accordo sul trattamento dei dati",
         blocks: [
-          "Un DPA relativo al nostro trattamento del Contenuto del Workspace, comprensivo delle Clausole contrattuali tipo e delle clausole sul trattamento previste dalla LGPD, è disponibile per ogni workspace. Puoi richiederlo all'indirizzo legal@agentes.chat.",
+          "Un DPA relativo al nostro trattamento del Contenuto del Workspace, comprensivo delle Clausole contrattuali tipo e delle clausole sul trattamento previste dalla LGPD, è disponibile per ogni workspace. Puoi richiederlo all'indirizzo legal@dougbot.app.",
         ],
       },
       {
         id: "cookies",
         heading: "14. Cookie e archiviazione locale",
         blocks: [
-          "Il workspace utilizza solo i cookie e l'archiviazione locale necessari per mantenere l'accesso, proteggere i moduli e ricordare preferenze quali il tema e la lingua. Il sito pubblico agentes.chat ricorda la lingua che hai scelto e utilizza le analisi di Himetrica (Sezione 2). Non utilizziamo cookie pubblicitari né cookie di tracciamento tra siti.",
+          "Il workspace utilizza solo i cookie e l'archiviazione locale necessari per mantenere l'accesso, proteggere i moduli e ricordare preferenze quali il tema e la lingua. Il sito pubblico DougBot ricorda la lingua che hai scelto e utilizza le analisi di Himetrica (Sezione 2). Non utilizziamo cookie pubblicitari né cookie di tracciamento tra siti.",
         ],
       },
       {
         id: "children",
         heading: "15. Minori",
         blocks: [
-          "Il Servizio è uno strumento di lavoro per adulti. Non è rivolto a persone di età inferiore a 18 anni e non raccogliamo consapevolmente i loro dati personali. Se ritieni che un minore ci abbia fornito dati personali, scrivi a privacy@agentes.chat e li elimineremo.",
+          "Il Servizio è uno strumento di lavoro per adulti. Non è rivolto a persone di età inferiore a 18 anni e non raccogliamo consapevolmente i loro dati personali. Se ritieni che un minore ci abbia fornito dati personali, scrivi a privacy@dougbot.app e li elimineremo.",
         ],
       },
       {
@@ -342,7 +340,7 @@ export const legalIt: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. Contatti",
         blocks: [
-          "CODARI GLOBAL, LLC, che opera con il nome agentes.chat. Comunicazioni: 7345 W Sand Lake Rd Ste 210, Office 4592, Orlando, FL 32819, USA · privacy@agentes.chat. Le richieste relative alla protezione dei dati provenienti da UE, Regno Unito e Brasile raggiungono il nostro team privacy allo stesso indirizzo. Per qualsiasi altra questione, scrivi a hello@agentes.chat.",
+          "DougBot. Comunicazioni: privacy@dougbot.app. Le richieste relative alla protezione dei dati provenienti da UE, Regno Unito e Brasile raggiungono il nostro team privacy allo stesso indirizzo. Per qualsiasi altra questione, scrivi a hello@dougbot.app.",
         ],
       },
     ],

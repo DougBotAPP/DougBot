@@ -1,7 +1,7 @@
-/** Where the server is: the page's location (web) or the server's origin, e.g. "https://app.agentes.chat" (phone app). */
+/** Where the server is: the page's location (web) or the server's origin, e.g. "https://app.dougbot.app" (phone app). */
 export type SocketBase = string | { protocol: string; host: string };
 
-/** "https://app.agentes.chat/x" → { protocol: "https:", host: "app.agentes.chat" } (no `URL`: React Native's is partial). */
+/** "https://app.dougbot.app/x" → { protocol: "https:", host: "app.dougbot.app" } (no `URL`: React Native's is partial). */
 function originOf(base: string): { protocol: string; host: string } {
   const m = /^([a-z][a-z0-9+.-]*:)\/\/([^/?#]+)/i.exec(base.trim());
   if (!m) throw new Error(`socketUrl: not an absolute URL: ${base}`);

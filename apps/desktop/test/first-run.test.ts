@@ -137,7 +137,7 @@ describe("a typed address", () => {
     expect(terminalStartCommand("/Users/ana/.dougbot")).toBe("agentes-server");
     expect(terminalStartCommand("/home/ana/.dougbot")).toBe("agentes-server");
     expect(terminalStartCommand("C:\\Users\\ana\\.dougbot")).toBe("agentes-server");
-    // The folder it kept before, which agentes.chat keeps too, is no longer the default.
+    // The folder an earlier version kept is no longer the default.
     expect(terminalStartCommand("/Users/ana/.agentes")).toBe('agentes-server --data "/Users/ana/.agentes"');
     expect(terminalStartCommand("/srv/agentes")).toBe('agentes-server --data "/srv/agentes"');
   });

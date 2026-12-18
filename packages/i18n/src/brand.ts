@@ -1,15 +1,15 @@
 /**
- * This instance's name, in one place. The fork follows the project it comes from every day, and each merge brings
- * new text that names that project: instead of editing every string (and resolving the same conflict every day),
- * the text is renamed where it leaves for a person: the apps' strings, the help pages, the emails, the pushes.
+ * This instance's name, in one place. Text that reaches a person may come from many sources and doesn't always carry
+ * this product's name: instead of editing every string, the text is renamed where it leaves for a person — the apps'
+ * strings, the help pages, the emails, the pushes.
  *
- * What is never renamed: an address (`https://agentes.chat/install`, `ping@agentes.chat`, `app.agentes.chat`,
- * `/Applications/agentes.chat.app`), and the legal attribution (NOTICE, TRADEMARKS, the terms), which must keep
- * naming the project and its company. Those never go through `brandText`, or go through and stay as written.
+ * What is never renamed: an address (a URL, an e-mail, a host, an app path), and the legal attribution (LICENSE,
+ * NOTICE, TRADEMARKS), which keeps its own words. Those never go through `brandText`, or go through and stay as
+ * written.
  */
 export const BRAND_NAME = "DougBot";
 
-/** The name of the project this instance is based on, as its own text writes it. */
+/** An older product name still found in older texts; renamed on the way out to the person. */
 export const UPSTREAM_NAME = "agentes.chat";
 
 /**

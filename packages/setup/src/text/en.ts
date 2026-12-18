@@ -298,13 +298,13 @@ Guide: ${guide}`,
     passwordFix: (user: string, service: string) =>
       `Your data is still there. Best: put the earlier install's .env back in this folder (it also holds the DOUGBOT_SECRET that reads your saved keys), then run the setup again. If that file is lost, give the database the new password instead: docker compose exec postgres psql -U ${user} -d postgres -c '\\password ${user}' (type the POSTGRES_PASSWORD from .env), then docker compose up -d --force-recreate ${service}. AI keys saved before then have to be entered again.`,
     upstreamFolderError: (dir: string) =>
-      `${dir} is an install of the original project (github.com/agentes-chat/agentes-chat), and DougBot can't open its database: the two projects' databases split in November 2026.`,
+      `${dir} is an install of another build of this product (from before November 2026), and DougBot can't open its database: their databases split in November 2026.`,
     upstreamFolderFix:
       "Nothing here was changed, and that install keeps running as it is. Install DougBot in a folder of its own: run the installer again without --dir (it installs in ~/dougbot, or /opt/dougbot as root), or with --dir and an empty folder.",
     otherBuildError:
-      "The database in this folder was made by another build (the original project, github.com/agentes-chat/agentes-chat, or a fork of it), and DougBot can't open it: their databases split.",
+      "The database in this folder was made by another build (or a branch of this one), and DougBot can't open it: their databases split.",
     otherBuildFix: (service: string) =>
-      `Your data there is untouched. Free its ports with docker compose stop ${service} in this folder, then install DougBot in a folder of its own: run the installer again with --dir ~/dougbot (or another empty folder). To run the original project here again, put its compose file back: curl -fsSLO https://agentes.chat/install/docker-compose.yml, then docker compose up -d.`,
+      `Your data there is untouched. Free its ports with docker compose stop ${service} in this folder, then install DougBot in a folder of its own: run the installer again with --dir ~/dougbot (or another empty folder). To run that earlier build here again, put its compose file back in the folder, then docker compose up -d.`,
     healthError: (seconds: string) => `The app didn't answer /api/health within ${seconds} seconds.`,
     healthFix: (service: string) =>
       `docker compose logs ${service} shows why. Run the setup again once it's fixed (--timeout waits longer).`,

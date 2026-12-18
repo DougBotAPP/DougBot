@@ -24,7 +24,7 @@ export {
 
 /**
  * DougBot's own servers: their legal pages are their own, and their mail goes out from them. `dougbot.app` is this
- * instance's; the `agentes.chat` hosts stay for a server still on the project this one comes from, whose mail keeps
+ * instance's; the hosts of the earlier name stay for a server still on the project of origin, whose mail keeps
  * that domain.
  */
 const OFFICIAL_HOSTS = new Set([
@@ -84,7 +84,7 @@ export function appsDomainProblem(domain: string, publicUrl: string): string | n
 
 /**
  * One variable's value, empty counting as unset (`FOO=` in a .env falls back to the default): under DougBot's name,
- * else under the one agentes.chat gave it (`LEGACY_ENV_NAMES`). DougBot's wins when both are set.
+ * else under the earlier names (`LEGACY_ENV_NAMES`). DougBot's wins when both are set.
  */
 export function envValue(env: Record<string, string | undefined>, key: EnvVarName): string | undefined {
   const own = env[key];

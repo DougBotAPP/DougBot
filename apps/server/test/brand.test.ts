@@ -11,7 +11,7 @@ describe("this instance's name", () => {
     expect(CONFIG_NAME).toBe(BRAND_NAME);
   });
 
-  test("the default sender reads as ours even on the original project's own hosts, at their address", () => {
-    expect(testConfig({ PUBLIC_URL: "https://app.agentes.chat" }).EMAIL_FROM).toBe(`${BRAND_NAME} <ping@agentes.chat>`);
+  test("the default sender reads as ours on our own hosts, at their address", () => {
+    expect(testConfig({ PUBLIC_URL: "https://app.dougbot.app" }).EMAIL_FROM).toBe(`${BRAND_NAME} <ping@dougbot.app>`);
   });
 });

@@ -754,11 +754,11 @@ from a release package, further below.
 - **Everything lives in one folder,** `~/.dougbot`: the database in `db/`, uploaded files in `files/`
   (`FILES_DIR`), the settings in `.env`, the log in `logs/server.log`. Jobs already live in the
   database, and live updates run in memory.
-- **Its own folder, apart from agentes.chat's.** Versions before December 2026 kept it in `~/.agentes`,
-  which the agentes.chat app and its terminal install use too: with both on one computer, each ran and
+- **Its own folder, apart from the previous platform's.** Versions before December 2026 kept it in `~/.agentes`,
+  which the app of the previous platform and its terminal install use too: with both on one computer, each ran and
   migrated the other's database. The desktop app now moves its own server from `~/.agentes` to
   `~/.dougbot` once, at its first start, whole and by a rename (only the folder it set up, and only while
-  no server holds it), and leaves `~/.agentes` to agentes.chat. A server installed from the terminal in
+  no server holds it), and leaves `~/.agentes` to the previous platform's app. A server installed from the terminal in
   `~/.agentes` stays there: keep running it with `--data ~/.agentes`
   (docs/adr/doug-0206-own-folders.md).
 - **Its limits:** one process, which answers queries one at a time, for a person or a small team,
@@ -827,10 +827,10 @@ choose **Only on my Tailscale network** in **Preferences › Servers** after set
   ⌘Q, on Windows and Linux from its icon by the clock; **Quit** if it asks; closing the window only hides
   it), delete the app, stop a server you installed in `~/.dougbot` from the terminal with its own
   `~/.dougbot/app/<version>/bin/agentes-server service uninstall` (quitting the app doesn't stop it), then
-  delete your data, `~/.dougbot` (and `~/.agentes` if the agentes.chat app was never on this computer: app
+  delete your data, `~/.dougbot` (and `~/.agentes` if the previous platform's app was never on this computer: app
   versions before December 2026 kept it there), every `~/DougBot erased …`, `~/.dougbot-runner`
   (the agents' homes: their browsers and sign-ins; app versions before December 2026 kept them in
-  `~/.agentes-runner`, which the agentes.chat app also uses) and `~/dougbot` (the agents' files), and the app's own
+  `~/.agentes-runner`, which the previous platform's app also uses) and `~/dougbot` (the agents' files), and the app's own
   settings, window sign-ins and logs: on a Mac every `app.dougbot.desktop*` in
   `~/Library/Application Support`, `Caches`, `HTTPStorages`, `Logs`, `Preferences` and `WebKit`, and
   `~/Library/LaunchAgents/DougBot.plist`; on Windows `%APPDATA%\app.dougbot.desktop` and
@@ -874,7 +874,7 @@ them unreadable.
 | Command (each takes `--data <folder>`, default `~/.dougbot`) | Does |
 | --- | --- |
 | `agentes-server` | Runs it until Ctrl-C. In-progress agent runs get 20 seconds to finish. |
-| `agentes-server service install` | Starts it with this computer: at login on macOS (launchd, `app.dougbot.server`), from boot on Linux (a systemd user unit, `dougbot-server`, kept after you log out). `uninstall` and `status` too. Older versions named it `chat.agentes.server` and `agentes-server`, as agentes.chat still does: the one of this folder under those names is replaced, agentes.chat's is never touched. |
+| `agentes-server service install` | Starts it with this computer: at login on macOS (launchd, `app.dougbot.server`), from boot on Linux (a systemd user unit, `dougbot-server`, kept after you log out). `uninstall` and `status` too. Older versions named it `chat.agentes.server` and `agentes-server`, as the previous platform's app still does: the one of this folder under those names is replaced, the previous platform's is never touched. |
 | `agentes-server migrate` | Updates the database to this version, then exits (every start does it too). |
 | `agentes-server db dump --out agentes.sql` | The whole database as SQL. |
 | `agentes-server db restore --in agentes.sql` | A dump into a folder with no database yet (or the upgrade, below). If it fails, the folder stays as it was. |
@@ -1727,12 +1727,12 @@ allowance, as with Ubuntu's own profiles of this kind; `sudo apparmor_parser -R 
 what the box's check really found: on, or why it stayed off and the command to type.
 Commands run as the user that runs the runner, so give it a dedicated user or a VM.
 On a computer connected before the DougBot name, the `dougbot-runner` command is `agentes-runner`, its home
-`~/.agentes-runner` and its service `agentes-runner` (`chat.agentes.runner` on a Mac), the names the agentes.chat
-runner also has. Installing its service again (`dougbot-runner service install`, or the install command once more)
+`~/.agentes-runner` and its service `agentes-runner` (`chat.agentes.runner` on a Mac), the names the previous
+platform's runner also has. Installing its service again (`dougbot-runner service install`, or the install command once more)
 gives it DougBot's: it stops the runner, renames its home `~/.dougbot-runner` (the agents' checkouts that borrow its
 git cache follow it), its file, its command and its service, and starts it again. It waits for a moment when nothing
 runs from the home (a background task or a browser still open keeps the earlier names until the next install), and
-it never touches a service under those names that runs another runner, such as the agentes.chat app's. In system
+it never touches a service under those names that runs another runner, such as the previous platform's app's. In system
 mode its folders `/opt/agentes-runner` and `/var/lib/agentes-runner` stay where they are; only its service, file and
 command take DougBot's names. With `--when-idle` a running runner keeps the earlier names, since that option never
 stops it.

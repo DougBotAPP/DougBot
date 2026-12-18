@@ -3685,7 +3685,7 @@
     "meHint": "Je foto is zichtbaar voor de mensen in je workspaces."
   },
   "brand": {
-    "basedOn": "Gebaseerd op DougBot van Codari Global, LLC · AGPL-3.0",
+    "basedOn": "Vrije software onder de AGPL-3.0-licentie",
     "source": "Broncode van DougBot"
   },
   "live": {

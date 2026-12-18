@@ -14,9 +14,9 @@
  *    by the Tauri app named an exe the move to Electron removed.
  * A copy a `.deb` installed is left to the `.deb`'s own launcher: this one never takes the scheme from it.
  *
- * agentes.chat's `agenteschat://` is that app's own (docs/adr/doug-0207-dougbot-link-scheme.md): this app no longer
- * claims it, and gives back what an earlier version of it took (`releaseLegacyScheme`), only where it still names
- * this app, so agentes.chat's own claim is never touched. A link on that scheme that reaches the app is still read.
+ * The scheme of an earlier version (`agenteschat://`) is that app's own (docs/adr/doug-0207-dougbot-link-scheme.md):
+ * this app no longer claims it, and gives back what an earlier version of it took (`releaseLegacyScheme`), only where
+ * it still names this app, so that app's own claim is never touched. A link on that scheme that reaches the app is still read.
  */
 
 import { spawn } from "node:child_process";
@@ -138,7 +138,7 @@ function announce(dataHome: string): void {
 
 /**
  * `mimeapps.list` without this app's launchers for `agenteschat://` (an earlier version made itself its default
- * there); null when nothing in it is ours. Every other entry, agentes.chat's own included, stays as it was.
+ * there); null when nothing in it is ours. Every other entry, that app's own included, stays as it was.
  */
 export function withoutLegacyDefault(text: string, own: readonly string[] = OWN_ENTRIES): string | null {
   const key = `x-scheme-handler/${LEGACY_SCHEME}`;

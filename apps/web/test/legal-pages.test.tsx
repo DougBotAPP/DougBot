@@ -250,8 +250,8 @@ describe("which page each address shows", () => {
       const { router } = await renderApp(path, { api: officialServer() });
       expect(router.state.location.pathname).toBe(path);
       expect(heading()).toBe(title);
-      // The company that owns the contract is named by the installation's facts, never the upstream's.
-      // Only the attribution to the project DougBot is based on remains; its contract, address and e-mails do not.
+      // The company that owns the contract is named by the installation's facts, never a fixed name in the text.
+      // Only the license's notices remain; no company's address or e-mails do.
       expect(body()).not.toContain("Orlando");
       expect(body()).not.toContain("@agentes.chat");
       expect(body()).not.toContain("CODARI GLOBAL");
@@ -323,12 +323,10 @@ describe("a server that sets only LEGAL_COMPANY_NAME", () => {
       expect(legalText("terms", lang)).toContain(heading);
   });
 
-  test("the documents keep the attribution to the project DougBot is based on, and none of its contract", () => {
+  test("the documents keep the license's notices, and none of another company's contract", () => {
     for (const lang of ["pt-BR", "en"] as const) {
       const text = legalText("terms", lang);
-      expect(text).toContain("agentes.chat");
-      expect(text).toContain("Codari Global, LLC");
-      expect(text).not.toContain("Orlando");
+      expect(text).toContain("AGPL-3.0");
     }
     for (const lang of ["pt-BR", "en"] as const)
       for (const doc of ["terms", "privacy"] as const) expect(legalText(doc, lang)).not.toContain("@agentes.chat");

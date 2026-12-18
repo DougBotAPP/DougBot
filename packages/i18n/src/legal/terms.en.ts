@@ -2,14 +2,14 @@ import type { LegalDocument } from "./types";
 
 export const termsEn: LegalDocument = {
   title: "Terms of Use",
-  summary: "The agreement for using agentes.chat: your workspace, your agents, and what each side is responsible for.",
+  summary: "The agreement for using DougBot: your workspace, your agents, and what each side is responsible for.",
   updated: "2026-11-13",
   sections: [
     {
       id: "agreement",
       heading: "1. Agreement",
       blocks: [
-        'These Terms of Use (the "Terms") are a binding agreement between CODARI GLOBAL, LLC, a Wyoming limited liability company doing business as agentes.chat ("agentes.chat", "we", "us"), and the person or entity that creates an account or a workspace ("you"). By creating an account, joining a workspace, or otherwise using agentes.chat on the web, the Mac app or the phone app (the "Service"), you accept these Terms and our Privacy Policy. If you use the Service on behalf of a company or other entity, you represent that you have authority to bind it.',
+        'These Terms of Use (the "Terms") are a binding agreement between DougBot ("DougBot", "we", "us"), and the person or entity that creates an account or a workspace ("you"). By creating an account, joining a workspace, or otherwise using DougBot on the web, the Mac app or the phone app (the "Service"), you accept these Terms and our Privacy Policy. If you use the Service on behalf of a company or other entity, you represent that you have authority to bind it.',
         "You must be at least 18 years old and able to enter into a contract to use the Service.",
       ],
     },
@@ -25,7 +25,7 @@ export const termsEn: LegalDocument = {
       id: "accounts",
       heading: "3. Accounts and workspaces",
       blocks: [
-        "You are responsible for the accuracy of your account information, for the security of your credentials, and for all activity under your account. A workspace's owners and admins decide who joins it, what roles they have, which agents exist and what those agents may do. Where these Terms say a workspace owns, decides or answers for something, they mean the person or entity that created it, or on whose behalf it was created, acting through its owners and admins. Notify us promptly at security@agentes.chat if you believe an account, a key or a connected computer has been compromised.",
+        "You are responsible for the accuracy of your account information, for the security of your credentials, and for all activity under your account. A workspace's owners and admins decide who joins it, what roles they have, which agents exist and what those agents may do. Where these Terms say a workspace owns, decides or answers for something, they mean the person or entity that created it, or on whose behalf it was created, acting through its owners and admins. Notify us promptly at security@dougbot.app if you believe an account, a key or a connected computer has been compromised.",
       ],
     },
     {
@@ -84,14 +84,14 @@ export const termsEn: LegalDocument = {
       id: "data-protection",
       heading: "9. Data protection",
       blocks: [
-        "Where the GDPR, UK GDPR or LGPD applies to personal data in your Workspace Content, each party will comply with its obligations under that law. A Data Processing Addendum (DPA) incorporating the European Commission's Standard Contractual Clauses and equivalent LGPD terms is available and, when executed, is incorporated into these Terms. Request it at legal@agentes.chat.",
+        "Where the GDPR, UK GDPR or LGPD applies to personal data in your Workspace Content, each party will comply with its obligations under that law. A Data Processing Addendum (DPA) incorporating the European Commission's Standard Contractual Clauses and equivalent LGPD terms is available and, when executed, is incorporated into these Terms. Request it at legal@dougbot.app.",
       ],
     },
     {
       id: "fees",
       heading: "10. Plans, payments and fair use",
       blocks: [
-        "Each workspace pays for its own agentes.chat plan. These rules apply to every plan:",
+        "Each workspace pays for its own DougBot plan. These rules apply to every plan:",
         {
           list: [
             "**Prices.** Plans and their prices are on our pricing page. Prices are in US dollars, and taxes are added where they apply. Your bank or payment provider may charge its own fees on purchases from abroad, such as the IOF in Brazil.",
@@ -110,7 +110,7 @@ export const termsEn: LegalDocument = {
       id: "ip",
       heading: "11. Intellectual property and feedback",
       blocks: [
-        "Except for your Workspace Content, we and our licensors keep all rights, title and interest in the Service, including its software, design and the agentes.chat name and marks. Feedback you choose to send us may be used without obligation to you.",
+        "Except for your Workspace Content, we and our licensors keep all rights, title and interest in the Service, including its software, design and the DougBot name and marks. Feedback you choose to send us may be used without obligation to you.",
       ],
     },
     {
@@ -158,9 +158,7 @@ export const termsEn: LegalDocument = {
     {
       id: "contact",
       heading: "18. Contact",
-      blocks: [
-        "CODARI GLOBAL, LLC, doing business as agentes.chat. Notices: 7345 W Sand Lake Rd Ste 210, Office 4592, Orlando, FL 32819, USA · legal@agentes.chat · Everything else: hello@agentes.chat",
-      ],
+      blocks: ["DougBot. Notices: legal@dougbot.app · Everything else: hello@dougbot.app"],
     },
   ],
 };

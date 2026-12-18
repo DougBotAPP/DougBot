@@ -4749,11 +4749,11 @@
       "askNoEmail": "{{name}} ouvre la conversation avec les détails déjà dans le champ. Écris ce qui s’est passé et envoie."
     },
     "about": {
-      "basedOn": "Basé sur <site>agentes.chat</site> de Codari Global, LLC · AGPL-3.0",
+      "basedOn": "Logiciel libre sous la licence AGPL-3.0.",
       "version": "Version",
       "license": "Logiciel libre sous la <license>GNU Affero General Public License v3</license>, sans garantie.",
       "source": "Code source",
-      "copyright": "Copyright © 2026 Codari Global, LLC et contributeurs",
+      "copyright": "Copyright © 2026 DougBot et contributeurs",
       "firecrawlLocal": "Extraction web native propulsée par <repo>Firecrawl Local</repo> · AGPL-3.0",
       "historyTitle": "Historique des mises à jour",
       "historyShowAll": "Voir toutes les mises à jour ({{count}})",
@@ -5611,7 +5611,7 @@
         "serverOffChip": "Désactivé sur le serveur",
         "unknownChip": "Non signalé",
         "ready": "Prêt sur {{name}}. Les agents disposant des autorisations Écran et Exécuter du code peuvent lire et piloter des applications natives ici (hors navigateurs web).",
-        "serverOff": "Pris en charge par {{name}}, mais désactivé sur ce serveur. Demandez à l’administrateur du serveur d’activer `PERSON_APPS_ENABLED=true` et de redémarrer le serveur.",
+        "serverOff": "Pris en charge par {{name}}, mais désactivé sur ce serveur. Demandez à l’administrateur de DougBot d’activer `PERSON_APPS_ENABLED=true` et de redémarrer le serveur.",
         "unavailable": "Le contrôle des applications locales n’est pas disponible sur cet ordinateur.",
         "unknown": "Mettez à jour ou reconnectez l’application DougBot sur {{name}} pour signaler la prise en charge des applications locales."
       },
@@ -7836,7 +7836,7 @@
       "companyLead": "Doug lit ceci avant de monter l'équipe.",
       "shortcut": "Raccourci public (facultatif)",
       "reserve": "Réserver",
-      "shortcutHint": "Un nom permanent pour ce serveur. Votre adresse actuelle reste valide.",
+      "shortcutHint": "Un nom permanent pour DougBot. Votre adresse actuelle reste valide.",
       "taken": "Ce nom est pris. Choisissez-en un autre.",
       "unavailable": "Confirmation impossible. Réessayez ou continuez sans raccourci.",
       "name": "Nom de l'entreprise",

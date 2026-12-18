@@ -707,7 +707,7 @@ export const organizationSettings = pgTable("organization_settings", {
    */
   mode: text().$type<"team" | "personal">().notNull().default("team"),
   /**
-   * Agents' commits end with their own `Co-authored-by: <name> <noreply@agentes.chat>` (ADR 0156). On unless a person
+   * Agents' commits end with their own `Co-authored-by: <name> <noreply@dougbot.app>` (ADR 0156). On unless a person
    * asks an agent to turn it off (`commit_co_author`); no screen has it.
    */
   agentCoAuthor: boolean().notNull().default(true),

@@ -171,7 +171,7 @@ export function stateOf(authorizeUrl: string): string | null {
 /** Where the browser brings the answer back (APP_OAUTH_REDIRECT on the server). */
 export const APP_RETURN_URL = "dougbot://connectors/oauth";
 
-/** Where a server from before docs/adr/doug-0207-dougbot-link-scheme.md brings it back: agentes.chat's scheme. */
+/** Where a server from before docs/adr/doug-0207-dougbot-link-scheme.md brings it back: the scheme of an earlier version. */
 export const LEGACY_APP_RETURN_URL = "agenteschat://connectors/oauth";
 
 /** The marker a sign-in starts with (`returnTo`) and the link the app waits on for its answer. */
@@ -181,7 +181,7 @@ export interface AppReturn {
 }
 
 /**
- * DougBot's own link where the server says it sends it (`appScheme`, doug-0207), else agentes.chat's, which every
+ * DougBot's own link where the server says it sends it (`appScheme`, doug-0207), else the earlier one, which every
  * server knows: on iOS the sign-in sheet catches only the scheme it waits on, so the two must agree. An answer not in
  * yet reads as an older server, which still works everywhere.
  */

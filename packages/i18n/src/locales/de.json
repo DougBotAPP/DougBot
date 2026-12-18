@@ -190,7 +190,7 @@
       "confirmYes": "Ja, App anmelden",
       "confirmNo": "Das war ich nicht",
       "done": "Alles bereit.",
-      "doneLead": "Du bist in der agentes-App angemeldet. Du kannst diesen Tab schließen.",
+      "doneLead": "Du bist in der DougBot-App angemeldet. Du kannst diesen Tab schließen.",
       "expired": "Diese Anfrage ist abgelaufen.",
       "expiredLead": "Geh zurück zur App und wähle noch einmal {{provider}}.",
       "handover": "Anmeldung mit deinem Konto vom anderen Gerät…",
@@ -4585,11 +4585,11 @@
       "askNoEmail": "{{name}} öffnet das Gespräch mit den Angaben schon im Feld. Schreib auf, was passiert ist, und sende es."
     },
     "about": {
-      "basedOn": "Basiert auf <site>agentes.chat</site> von Codari Global, LLC · AGPL-3.0",
+      "basedOn": "Freie Software unter der AGPL-3.0-Lizenz.",
       "version": "Version",
       "license": "Freie Software unter der <license>GNU Affero General Public License v3</license>, ohne Gewährleistung.",
       "source": "Quellcode",
-      "copyright": "Copyright © 2026 Codari Global, LLC und Mitwirkende",
+      "copyright": "Copyright © 2026 DougBot und Mitwirkende",
       "firecrawlLocal": "Native Web-Extraktion mit <repo>Firecrawl Local</repo> · AGPL-3.0",
       "historyTitle": "Update-Verlauf",
       "historyShowAll": "Alle Updates anzeigen ({{count}})",
@@ -5388,7 +5388,7 @@
         "serverOffChip": "Auf Server aus",
         "unknownChip": "Nicht gemeldet",
         "ready": "Bereit auf {{name}}. Agenten mit den Berechtigungen Bildschirm und Code ausführen können hier native Apps lesen und bedienen (keine Webbrowser).",
-        "serverOff": "Von {{name}} unterstützt, aber auf diesem Server deaktiviert. Bitte den Server-Administrator, `PERSON_APPS_ENABLED=true` zu aktivieren und den Server neu zu starten.",
+        "serverOff": "Von {{name}} unterstützt, aber auf diesem Server deaktiviert. Bitte die Person, die DougBot betreibt, `PERSON_APPS_ENABLED=true` zu aktivieren und den Server neu zu starten.",
         "unavailable": "Die Steuerung lokaler Apps ist auf diesem Computer nicht verfügbar.",
         "unknown": "Aktualisiere oder verbinde die DougBot-App auf {{name}} neu, damit die Unterstützung für lokale Apps gemeldet wird."
       },
@@ -7032,7 +7032,7 @@
         "notNow": "Nicht jetzt"
       },
       "screens": {
-        "eyebrow": "Ein Blick hinein",
+        "eyebrow": "Ein Blick in DougBot",
         "title": "Die echte App, kein Mock-up.",
         "lead": "Gruppen, Aufgaben, Reviews und Freigaben an einem Ort, im Web, auf dem Computer und auf dem Handy.",
         "label": "Ansichten der App",
@@ -7541,7 +7541,7 @@
       "companyLead": "Doug liest das, bevor er das Team aufbaut.",
       "shortcut": "Öffentliche Kurzadresse (optional)",
       "reserve": "Reservieren",
-      "shortcutHint": "Ein fester Name für diesen Server. Die bisherige Adresse bleibt gültig.",
+      "shortcutHint": "Ein fester Name für DougBot. Die bisherige Adresse bleibt gültig.",
       "taken": "Dieser Name ist vergeben. Wähle einen anderen.",
       "unavailable": "Bestätigung fehlgeschlagen. Erneut versuchen oder ohne Kurzadresse fortfahren.",
       "name": "Name der Firma",
@@ -8632,9 +8632,9 @@
     "apkLink": "Für Android herunterladen (APK)"
   },
   "openOnPhone": {
-    "qr": "QR-Code zum Anmelden in der agentes-App",
+    "qr": "QR-Code zum Anmelden in der DougBot-App",
     "making": "Code wird erstellt…",
-    "stepApp": "Installiere die agentes-App auf deinem Handy.",
+    "stepApp": "Installiere die DougBot-App auf deinem Handy.",
     "stepAppTestflight": "Installiere DougBot auf einem iPhone über TestFlight (Code {{code}}).",
     "stepAndroidApk": "Öffne auf Android <0>{{page}}</0> im Browser des Telefons und installiere die APK-Datei.",
     "stepIphoneSoon": "Auf einem iPhone ist die App noch nicht verfügbar.",

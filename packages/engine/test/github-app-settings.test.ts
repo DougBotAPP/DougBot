@@ -27,8 +27,8 @@ afterEach(async () => {
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const PEM = privateKey.export({ type: "pkcs1", format: "pem" }).toString();
-const SLUG = "agentes-chat-example";
-const PAGE = "https://github.com/apps/agentes-chat-example";
+const SLUG = "dougbot-example";
+const PAGE = "https://github.com/apps/dougbot-example";
 const MADE: GitHubAppConfig = {
   appId: "777",
   privateKey: PEM,
@@ -171,7 +171,7 @@ describe("the server's GitHub App (ADR 0156)", () => {
 });
 
 describe("GitHub's manifest flow", () => {
-  test("the manifest asks what agentes.chat's own app has, at this server's addresses", () => {
+  test("the manifest asks what DougBot's own app has, at this server's addresses", () => {
     const manifest = githubAppManifest("https://chat.example.com/");
     expect(manifest).toMatchObject({
       name: "DougBot (chat.example.com)",

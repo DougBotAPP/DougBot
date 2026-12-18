@@ -187,7 +187,7 @@ describe("the landing and its waiting list", () => {
     expect(isStrictEmail("a@b.co?cc=x")).toBe(false);
   });
 
-  test("on agentes.chat Cloud the page is not found: neither the form nor its links exist there", async () => {
+  test("on DougBot Cloud the page is not found: neither the form nor its links exist there", async () => {
     stubFetch();
     try {
       window.history.replaceState(null, "", "/empresas");

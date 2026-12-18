@@ -213,13 +213,13 @@ describe("GET /api/app/legal", () => {
     ).toEqual([false, false]);
   });
 
-  test("the usage report is on by default, cannot be switched off on agentes.chat's own hosts, and off with TELEMETRY=off", async () => {
+  test("the usage report is on by default, cannot be switched off on DougBot's own hosts, and off with TELEMETRY=off", async () => {
     const t1 = await createTestServer();
     expect(
       ((await (await browser(t1)("/api/app/legal")).json()) as { services: { telemetry: boolean } }).services.telemetry,
     ).toBe(true);
     await t1.close();
-    const t2 = await createTestServer({ env: { TELEMETRY: "off", PUBLIC_URL: "https://app.agentes.chat" } });
+    const t2 = await createTestServer({ env: { TELEMETRY: "off", PUBLIC_URL: "https://app.dougbot.app" } });
     const forced = (await (await browser(t2)("/api/app/legal")).json()) as {
       telemetryForced: boolean;
       services: { telemetry: boolean };
@@ -240,7 +240,7 @@ describe("GET /api/app/legal", () => {
     expect(await daysOf()).toBe(365);
     expect(await daysOf({ COMPANY_REQUESTS_RETENTION_DAYS: "180" })).toBe(180);
     // The form is self-hosting's own: on DougBot's own servers the Policy says nothing of it, whatever the value.
-    expect(await daysOf({ PUBLIC_URL: "https://app.agentes.chat", COMPANY_REQUESTS_RETENTION_DAYS: "180" })).toBeNull();
+    expect(await daysOf({ PUBLIC_URL: "https://app.dougbot.app", COMPANY_REQUESTS_RETENTION_DAYS: "180" })).toBeNull();
     // A retention of 0 promised nothing to erase, so the setting no longer takes it: below 1, the server refuses it at
     // boot instead of quietly promising what the sweep wouldn't do.
     await expect(createTestServer({ env: { COMPANY_REQUESTS_RETENTION_DAYS: "0" } })).rejects.toThrow();

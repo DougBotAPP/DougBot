@@ -10,7 +10,7 @@ import { usePortalOn } from "../portal/hooks";
 import { useColors, useMeId, useOrgId } from "../shared/hooks";
 import { adjustmentsHref, type EditorNow, editorNow, portalAdjusting } from "./glance";
 
-/** This fork's own words, beside it in Portuguese and English (any other language reads English). */
+/** DougBot's own words, beside it in Portuguese and English (any other language reads English). */
 const WORDS = {
   pt: {
     editor: (name: string) => name,

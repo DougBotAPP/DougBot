@@ -64,7 +64,7 @@ const DAY_MS = 24 * 3600_000;
 const ARCHES = new Set(["x64", "arm64", "arm", "ia32", "ppc64", "s390x", "riscv64", "loong64"]);
 /** Ids, not text: anything else is reported as `other`. */
 const PROVIDER_ID = /^[a-z0-9][a-z0-9._-]{0,39}$/;
-/** Both lists capped, so a report stays well under the 32 KB telemetry.agentes.chat takes. */
+/** Both lists capped, so a report stays well under the 32 KB the telemetry endpoint takes. */
 const MAX_MODELS = 50;
 const MAX_COMPUTERS = 50;
 
@@ -121,7 +121,7 @@ export async function setTelemetryEnabled(db: Database, enabled: boolean) {
 
 /**
  * The host's last day as its newest sample leaves it, with the samples behind it; kept in the row so
- * `agentes telemetry` prints it too and a restart keeps the day.
+ * `dougbot telemetry` prints it too and a restart keeps the day.
  */
 export async function saveHostLoad(
   db: Database,

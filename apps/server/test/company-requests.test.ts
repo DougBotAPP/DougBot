@@ -163,22 +163,22 @@ test("only our own origin may join", async () => {
   expect(await t.db.select().from(schema.companyRequests)).toEqual([]);
 });
 
-test("agentes.chat's own servers serve neither the form, its confirmation nor its delete", async () => {
+test("DougBot's own servers serve neither the form, its confirmation nor its delete", async () => {
   await t.close();
-  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", PUBLIC_URL: "https://app.agentes.chat" } });
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true", PUBLIC_URL: "https://app.dougbot.app" } });
   const res = await browser(t)("/api/companies", {
     json: ana,
-    origin: "https://app.agentes.chat",
+    origin: "https://app.dougbot.app",
   });
   expect(res.status).toBe(404);
   const confirm = await browser(t)("/api/companies/confirm", {
     json: { token: "x".repeat(32) },
-    origin: "https://app.agentes.chat",
+    origin: "https://app.dougbot.app",
   });
   expect(confirm.status).toBe(404);
   const erase = await browser(t)("/api/companies/delete", {
     json: { token: "x".repeat(32) },
-    origin: "https://app.agentes.chat",
+    origin: "https://app.dougbot.app",
   });
   expect(erase.status).toBe(404);
   expect(await t.db.select().from(schema.companyRequests)).toEqual([]);

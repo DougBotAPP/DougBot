@@ -159,7 +159,7 @@ describe("workspaces across servers", () => {
   });
 
   test("only new unread elsewhere is told", () => {
-    const open = "https://app.agentes.chat";
+    const open = "https://app.dougbot.app";
     const own = "https://agentes.exemplo.com.br";
     const before = [server(open, true, [org("a", 1)]), server(own, true, [org("b", 2), org("c", 5)])];
     const after = [server(open, true, [org("a", 9)]), server(own, true, [org("b", 4), org("c", 3), org("d", 7)])];

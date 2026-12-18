@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 /**
  * install.sh's `dougbot_folder`, run as the installer runs it: a folder made before the DougBot name keeps being used,
- * one the original project (agentes.chat) made never is, since DougBot can't open its database.
+ * one another build (an older host) made never is, since DougBot can't open its database.
  */
 const INSTALLER = readFileSync(join(import.meta.dir, "../../../install.sh"), "utf8");
 const FUNCTION = /^dougbot_folder\(\) \{\n[\s\S]*?^\}\n/m.exec(INSTALLER)?.[0] ?? "";

@@ -223,7 +223,7 @@ export interface StartOptions {
  * test that boots like a given setup (the Cloud) sets them the same way.
  */
 export function applyBootSwitches(config: Config) {
-  // On agentes.chat Cloud a restriction names its kind and how to contest it, elsewhere it reads as before.
+  // On DougBot Cloud a restriction names its kind and how to contest it, elsewhere it reads as before.
   setRestrictionNotices(config.PUBLIC_URL);
   // The links to messages that agents write and their tools return.
   setMessageLinkBase(config.PUBLIC_URL);
@@ -710,7 +710,7 @@ async function boot(
     modules,
     base,
     defaults,
-    // A workspace's own model endpoint (ADR 0146): on agentes.chat Cloud every call connects only to public addresses.
+    // A workspace's own model endpoint (ADR 0146): on DougBot Cloud every call connects only to public addresses.
     createModelProviders({
       endpointFetch: allowsPrivateEndpoints(config) ? undefined : publicHttpsFetch(),
       version: release,
@@ -1386,7 +1386,7 @@ async function boot(
 }
 
 /**
- * The exit code of a database another build (agentes.chat, a fork) migrated: no version of this one will ever open it,
+ * The exit code of a database another build (or another branch of this one) migrated: no version of this one will ever open it,
  * so the desktop app stops trying and asks what to do with it (`OTHER_BUILD` in its `local-server.ts`).
  */
 export const EXIT_OTHER_BUILD = 6;

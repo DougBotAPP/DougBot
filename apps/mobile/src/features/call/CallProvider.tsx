@@ -255,7 +255,7 @@ export function useTick(ms = 1000) {
   return now;
 }
 
-/** This fork's own words for the call's pill, in Portuguese and English (any other language reads English). */
+/** DougBot's own words for the call's pill, in Portuguese and English (any other language reads English). */
 const BAR_WORDS = {
   pt: { call: "Ligação", back: "Voltar à ligação" },
   en: { call: "Call", back: "Back to the call" },

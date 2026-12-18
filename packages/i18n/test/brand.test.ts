@@ -13,7 +13,7 @@ function leaves(node: unknown, path = ""): [string, string][] {
 }
 
 /**
- * Where the original project's name stays (`KEPT_KEYS`): the license's attribution, and agentes.chat's own import card,
+ * Where the upstream name stays (`KEPT_KEYS`): the license's attribution, and the old import card's own words,
  * which names that product as the one the file comes from.
  */
 const kept = (path: string) => [...KEPT_KEYS].some((key) => path.endsWith(key));

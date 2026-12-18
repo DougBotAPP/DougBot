@@ -48,7 +48,8 @@
 #   DOUG_CLIENTES_DIR        raiz dos clientes (padrão /opt/doug-clientes)
 #   DOUG_CLIENT_QUOTA_GB     cota de disco por cliente, em GB (padrão 40)
 #   DOUG_IMAGE_REPO          repositório da imagem (padrão agentes-zim)
-#   DOUG_PRINCIPAL_CONTAINER container da instância principal (padrão agentes-chat-agentes-1)
+#   DOUG_PRINCIPAL_CONTAINER container da instância principal (padrão agentes-chat-agentes-1;
+#     nome derivado da pasta de compose de instalações já existentes — é nome de infraestrutura, não de marca)
 #   DOUG_PRINCIPAL_UNIT      unidade que atualiza a instância principal (padrão doug-atualizar.service)
 #   DOUG_SERVER_SERVICE      serviço do servidor no compose do cliente (padrão agentes)
 #   DOUG_DB_SERVICE          serviço do Postgres no compose do cliente (padrão postgres)
@@ -77,7 +78,7 @@ umask 077
 RAIZ=${DOUG_CLIENTES_DIR:-/opt/doug-clientes}
 COTA_GB=${DOUG_CLIENT_QUOTA_GB:-40}
 REPO=${DOUG_IMAGE_REPO:-agentes-zim}
-PRINCIPAL=${DOUG_PRINCIPAL_CONTAINER:-agentes-chat-agentes-1}
+PRINCIPAL=${DOUG_PRINCIPAL_CONTAINER:-agentes-chat-agentes-1}  # padrão: nome de pasta de compose de instalação existente
 UNIDADE_PRINCIPAL=${DOUG_PRINCIPAL_UNIT:-doug-atualizar.service}
 SERVICO_SERVIDOR=${DOUG_SERVER_SERVICE:-agentes}
 SERVICO_BANCO=${DOUG_DB_SERVICE:-postgres}

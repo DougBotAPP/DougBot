@@ -1,7 +1,7 @@
 import { goodId } from "../ids";
 
 const SCHEME = "dougbot";
-/** agentes.chat's scheme: never made, still read from an older link (docs/adr/doug-0207-dougbot-link-scheme.md). */
+/** the earlier app's scheme: never made, still read from an older link (docs/adr/doug-0207-dougbot-link-scheme.md). */
 const LEGACY_SCHEME = "agenteschat";
 
 /**

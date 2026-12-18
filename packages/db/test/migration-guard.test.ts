@@ -31,7 +31,7 @@ test("matching, pending, changed and newer-database cases", () => {
       known,
     ),
   ).toContain("migrated by a newer version");
-  // More migrations than this build, and the shared ones differ: another lineage (agentes.chat, a fork).
+  // More migrations than this build, and the shared ones differ: another lineage (another build, a branch).
   const other = checkMigrations(
     [
       { hash: "a", createdAt: 1 },

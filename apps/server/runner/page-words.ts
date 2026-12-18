@@ -202,7 +202,7 @@ export const XCODE_PROMPT: Record<AppLocale, string> = {
   it: "DougBot vuole usare Xcode per collegare gli iPhone.",
   nl: "DougBot wil Xcode gebruiken om iPhones te verbinden.",
   ja: "DougBot が iPhone を接続するために Xcode を使おうとしています。",
-  ko: "agentes.chat에서 iPhone을 연결하기 위해 Xcode를 사용하려고 해요.",
+  ko: "DougBot에서 iPhone을 연결하기 위해 Xcode를 사용하려고 해요.",
   "zh-Hans": "DougBot 想要使用 Xcode 来连接 iPhone。",
   id: "DougBot ingin memakai Xcode untuk menghubungkan iPhone.",
   tr: "DougBot, iPhone'ları bağlamak için Xcode'u kullanmak istiyor.",

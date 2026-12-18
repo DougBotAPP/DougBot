@@ -213,7 +213,7 @@ test("the data survives a restart, and a lock whose process is gone is taken ove
 }, 120_000);
 
 test("a taken port exits 5, and a database of another Postgres major exits 4", async () => {
-  const other = Bun.serve({ hostname: "127.0.0.1", port, fetch: () => new Response("not agentes.chat") });
+  const other = Bun.serve({ hostname: "127.0.0.1", port, fetch: () => new Response("not the cloud") });
   try {
     const taken = start();
     expect(await taken.child.exited).toBe(5);
@@ -231,7 +231,7 @@ test("a taken port exits 5, and a database of another Postgres major exits 4", a
   const asAgent = start(old, { DOUGBOT_SERVER_SERVICE: "launchd" });
   expect(await asAgent.child.exited).toBe(0);
   expect(readFileSync(join(old, "logs", "server.log"), "utf8")).toContain(`Postgres ${PG_MAJOR - 1}`);
-  // A service file written before the DougBot names says so under agentes.chat's (doug-0210): read the same.
+  // A service file written before the DougBot names says so under the older service's names (doug-0210): read the same.
   const asOlderAgent = start(old, { AGENTES_SERVER_SERVICE: "launchd" });
   expect(await asOlderAgent.child.exited).toBe(0);
 }, 60_000);
@@ -302,12 +302,12 @@ test("as a service it isn't started again after an exit that retrying can't fix"
   );
 });
 
-test("its folder and its service are DougBot's own, never agentes.chat's (doug-0206)", () => {
+test("its folder and its service are DougBot's own, never an earlier version's (doug-0206)", () => {
   expect(DEFAULT_DATA).toBe("~/.dougbot");
   const d = serviceDefinition("/Users/ana/.dougbot", "launchd");
   expect([d.unit, d.label]).toEqual(["dougbot-server", "app.dougbot.server"]);
   expect(SERVICE_NAMES).not.toEqual(LEGACY_SERVICE_NAMES);
-  // Under the older names, only this folder's own service is replaced: agentes.chat's runs its own folder.
+  // Under the older names, only this folder's own service is replaced: An earlier version's runs its own folder.
   const older = (dir: string, manager: "systemd" | "launchd") => {
     const def = { ...serviceDefinition(dir, manager), ...LEGACY_SERVICE_NAMES };
     return manager === "launchd" ? launchdPlistText(def) : systemdUnitText(def, "default.target");

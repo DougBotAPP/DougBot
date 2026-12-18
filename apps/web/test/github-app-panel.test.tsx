@@ -120,7 +120,7 @@ describe("Conectores › GitHub with the DougBot app", () => {
     await click(within(panel()).getByRole("button", { name: "Instalar o app DougBot" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "githubApp.install")?.args).toEqual([ORG_ID, CONNECTORS]);
-    expect(left[0]).toStartWith("https://github.com/apps/agentes-chat/installations/new");
+    expect(left[0]).toStartWith("https://github.com/apps/dougbot/installations/new");
   });
 
   test("GitHub through the app alone: its accounts on the row, no Reconectar, an account connects from the panel", async () => {
@@ -220,7 +220,7 @@ describe("Conectar GitHub: the DougBot app first", () => {
     await settle(4);
     expect(state.calls.find((c) => c.method === "githubApp.install")?.args).toEqual([ORG_ID, CONNECTORS]);
     expect(state.calls.find((c) => c.method === "connectors.startOAuth")).toBeUndefined();
-    expect(left[0]).toStartWith("https://github.com/apps/agentes-chat/installations/new");
+    expect(left[0]).toStartWith("https://github.com/apps/dougbot/installations/new");
 
     await click(account as HTMLElement);
     expect(within(flow).getByText("Conectar com uma chave de API")).toBeTruthy();
@@ -237,7 +237,7 @@ describe("Conectar GitHub: the DougBot app first", () => {
   });
 });
 
-describe("Conectores › App do GitHub deste servidor (its owner, off agentes.chat)", () => {
+describe("Conectores › App do GitHub deste servidor (its owner, off DougBot Cloud)", () => {
   const card = () => screen().getByRole("region", { name: "App do GitHub deste servidor" });
 
   test("none yet: Criar o app no GitHub opens this server's page that sends GitHub the manifest", async () => {
@@ -259,14 +259,14 @@ describe("Conectores › App do GitHub deste servidor (its owner, off agentes.ch
   test("made here: its name and page, and Remover o app after asking", async () => {
     const setup: GitHubAppSetup = {
       source: "settings",
-      slug: "agentes-chat-example",
-      htmlUrl: "https://github.com/apps/agentes-chat-example",
+      slug: "dougbot-example",
+      htmlUrl: "https://github.com/apps/dougbot-example",
       state: "ok",
       canCreate: false,
     };
     const { state } = await go(seedState({ githubApp: { installable: true, installations: [], setup } }));
     expect(card().textContent).toContain("Ligado");
-    expect(card().textContent).toContain("agentes-chat-example");
+    expect(card().textContent).toContain("dougbot-example");
     expect(within(card()).getByRole("link", { name: "Abrir no GitHub" }).getAttribute("href")).toBe(setup.htmlUrl);
     await click(within(card()).getByRole("button", { name: "Remover o app" }));
     const ask = screen().getByRole("dialog", { name: "Remover o app do GitHub deste servidor?" });
@@ -281,11 +281,11 @@ describe("Conectores › App do GitHub deste servidor (its owner, off agentes.ch
   test("no logo on GitHub: ours to download and the page where it goes, gone once it has one", async () => {
     const setup: GitHubAppSetup = {
       source: "settings",
-      slug: "agentes-chat-example",
-      htmlUrl: "https://github.com/apps/agentes-chat-example",
+      slug: "dougbot-example",
+      htmlUrl: "https://github.com/apps/dougbot-example",
       state: "ok",
       canCreate: false,
-      logo: { url: "https://github.com/settings/apps/agentes-chat-example" },
+      logo: { url: "https://github.com/settings/apps/dougbot-example" },
     };
     await go(seedState({ githubApp: { installable: true, installations: [], setup } }));
     expect(card().textContent).toContain("mostram a sua foto até o app ter um logo");
@@ -300,12 +300,12 @@ describe("Conectores › App do GitHub deste servidor (its owner, off agentes.ch
   });
 
   test("from the server's settings: said where, nothing to change here; one it can't open says the way out", async () => {
-    const env: GitHubAppSetup = { source: "env", slug: "agentes-chat", htmlUrl: null, state: "ok", canCreate: false };
+    const env: GitHubAppSetup = { source: "env", slug: "dougbot", htmlUrl: null, state: "ok", canCreate: false };
     await go(seedState({ githubApp: { installable: true, installations: [], setup: env } }));
     expect(card().textContent).toContain("Definido nas configurações deste servidor (GITHUB_APP_ID).");
     expect(within(card()).queryByRole("button")).toBeNull();
     cleanup();
-    const broken: GitHubAppSetup = { ...env, source: "settings", slug: "agentes-chat-example", state: "invalid" };
+    const broken: GitHubAppSetup = { ...env, source: "settings", slug: "dougbot-example", state: "invalid" };
     await go(seedState({ githubApp: { installable: false, installations: [], setup: broken } }));
     expect(card().textContent).toContain("Inválido");
     expect(card().textContent).toContain("Este servidor não consegue abrir o app salvo. Remova e crie de novo.");
@@ -331,11 +331,11 @@ describe("worst case (break-ui)", () => {
           installations,
           setup: {
             source: "settings",
-            slug: "agentes-chat-a-very-long-host-name",
-            htmlUrl: "https://github.com/apps/agentes-chat-a-very-long-host-name",
+            slug: "dougbot-a-very-long-host-name",
+            htmlUrl: "https://github.com/apps/dougbot-a-very-long-host-name",
             state: "invalid",
             canCreate: false,
-            logo: { url: "https://github.com/settings/apps/agentes-chat-a-very-long-host-name" },
+            logo: { url: "https://github.com/settings/apps/dougbot-a-very-long-host-name" },
           },
         },
       }),
@@ -343,7 +343,7 @@ describe("worst case (break-ui)", () => {
     expect(within(panel()).getAllByRole("link", { name: /^Gerenciar / })).toHaveLength(12);
     expect(panel().textContent).toContain("Suspenso no GitHub");
     expect(screen().getByRole("region", { name: "App do GitHub deste servidor" }).textContent).toContain(
-      "agentes-chat-a-very-long-host-name",
+      "dougbot-a-very-long-host-name",
     );
     cleanup();
     // The account line with a long login.

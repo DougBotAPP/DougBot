@@ -308,10 +308,10 @@ describe("links and notices open a file at its conversation's message", () => {
     expect(hrefFromUrl("agenteschat://drive/f1")).toBe("/file/f1");
     expect(hrefFromUrl("agenteschat://drive")).toBeNull();
     // A web address goes through `/link`, which opens the workspace first, then the file.
-    expect(appLinkFromUrl("https://app.agentes.chat/org/o1/drive/f1?m=m1")).toEqual({
+    expect(appLinkFromUrl("https://app.dougbot.app/org/o1/drive/f1?m=m1")).toEqual({
       href: "/link?org=o1&web=%2Forg%2Fo1%2Fdrive%2Ff1%3Fm%3Dm1&to=%2Ffile%2Ff1%3Fm%3Dm1",
     });
-    expect(appLinkFromUrl("https://app.agentes.chat/org/o1/drive/f1")).toEqual({
+    expect(appLinkFromUrl("https://app.dougbot.app/org/o1/drive/f1")).toEqual({
       href: "/link?org=o1&web=%2Forg%2Fo1%2Fdrive%2Ff1&to=%2Ffile%2Ff1",
     });
   });

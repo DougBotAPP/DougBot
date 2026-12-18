@@ -99,8 +99,8 @@ function worst(base: Issue): Issue[] {
       priority: "high",
       dueDate: day(1),
       criteria: criteria(3, 12),
-      pullRequests: [{ number: 10942, url: "https://github.com/agentes-chat/app/pull/10942", openedBy: null }],
-      githubUrl: "https://github.com/agentes-chat/agentes-chat/issues/4521",
+      pullRequests: [{ number: 10942, url: "https://github.com/DougBotAPP/app/pull/10942", openedBy: null }],
+      githubUrl: "https://github.com/DougBotAPP/dougbot/issues/4521",
       assignees: [{ type: "agent", id: ATLAS_ID }],
       work: work(ATLAS_ID, "waiting_approval"),
       conversation: talk(1284),
@@ -230,7 +230,7 @@ describe("Tarefas at their worst", () => {
       "amanhã",
       "3/12",
       "PR #10942",
-      "agentes-chat#4521",
+      "dougbot#4521",
       "128412",
     ]);
     expect(all.querySelector(".issue-card__state")?.textContent).toBe("Pede autorização");
@@ -361,7 +361,7 @@ describe("Tarefas at their worst", () => {
             audience: { mode: "people", userIds: PEOPLE.map((p) => p.userId), channelId: null },
             pullRequests: [101, 10942, 2].map((n) => ({
               number: n,
-              url: `https://github.com/agentes-chat/app/pull/${n}`,
+              url: `https://github.com/DougBotAPP/app/pull/${n}`,
               openedBy: { type: "agent" as const, id: ADA_ID },
             })),
           }

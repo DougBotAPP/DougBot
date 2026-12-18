@@ -1,14 +1,14 @@
 /**
- * DougBot's runner homes out of the folder it shared with the agentes.chat app. Both apps ran every home in
+ * DougBot's runner homes out of the folder it shared with the earlier app. Both apps ran every home in
  * `~/.agentes-runner/orgs`, so with both on one computer the one that opened first ran the other's workspaces too, with
  * its own runner and under its own name in the system (issue #527). DougBot's homes now live in `~/.dougbot-runner/orgs`
  * (`paths.ts`), and the ones it had in the shared folder move there.
  *
  * Which ones is decided once, on the first start that finds no plan (`runner-homes-moved.json` in the app's data folder),
- * so a home the agentes.chat app pairs later for a server both apps open is never taken. A home is DougBot's by the
+ * so a home the earlier app pairs later for a server both apps open is never taken. A home is DougBot's by the
  * server its `config.json` names: one DougBot opens (its `servers.json`, the server here's loopback address), DougBot
- * Cloud, never agentes.chat's own cloud nor a server only the agentes.chat app opens; any other is DougBot's only when
- * the agentes.chat app was never on this computer (its config folder isn't there), as it was the only app reading the
+ * Cloud, never the earlier app's cloud nor a server only the earlier app opens; any other is DougBot's only when
+ * the earlier app was never on this computer (its config folder isn't there), as it was the only app reading the
  * folder then. A home whose runner another process runs now waits: it moves on a later try, once that runner stopped.
  */
 import { execFileSync } from "node:child_process";
@@ -42,9 +42,9 @@ export function listedServers(configDir: string): string[] {
 export interface Owners {
   /** The servers DougBot opens, and the server here's loopback address while it runs. */
   dougbot: readonly string[];
-  /** The servers the agentes.chat app opens. */
+  /** The servers the earlier app opens. */
   agentes: readonly string[];
-  /** The agentes.chat app is, or was, on this computer. */
+  /** The earlier app is, or was, on this computer. */
   agentesHere: boolean;
 }
 

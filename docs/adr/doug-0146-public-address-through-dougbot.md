@@ -18,7 +18,7 @@ that never loads. And when the tailnet's own pieces fail (its DNS off, its HTTPS
 out of its usual folder), the desktop app's cover could only say "Connect Tailscale" (fixed to say what it knows in
 #391, but the person is still stuck).
 
-agentes.chat never had this problem because its server is in the cloud and a person's computer only dials out to it
+DougBot never had this problem because its server is in the cloud and a person's computer only dials out to it
 (ADR 0025). A self-hosted server is the other way round: the people dial in to it. DougBot stays self-hosted (the
 server and its data stay on the person's machine; DougBot is not a SaaS), so the server can't move to the cloud. What
 can move is the direction of the connection: the server dials out, as a runner does, and DougBot's side carries the

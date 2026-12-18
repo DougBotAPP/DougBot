@@ -40,7 +40,7 @@ afterEach(() => {
 describe("links the app opens from", () => {
   const u = (s: string) => new URL(s);
 
-  test("agentes.chat's older scheme handed to the system as ours, so it comes back here (doug-0207)", () => {
+  test("the older scheme handed to the system as ours, so it comes back here (doug-0207)", () => {
     expect(d.withOwnScheme(u("agenteschat://connect?server=https%3A%2F%2Fx.example&token=t")).href).toBe(
       "dougbot://connect?server=https%3A%2F%2Fx.example&token=t",
     );
@@ -50,10 +50,10 @@ describe("links the app opens from", () => {
     expect(d.SCHEME).toBe("dougbot");
   });
 
-  test("only our links (agentes.chat's older scheme still read, never registered)", () => {
+  test("only our links (the older scheme still read, never registered)", () => {
     expect(d.accept(u("agenteschat://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net"))).toBe(true);
     expect(d.accept(u("dougbot://connect?server=x"))).toBe(true);
-    expect(d.accept(u("https://app.agentes.chat/connect"))).toBe(false);
+    expect(d.accept(u("https://app.dougbot.app/connect"))).toBe(false);
     expect(d.accept(u(`agenteschat://connect?server=x&pad=${"a".repeat(2048)}`))).toBe(false);
     expect(d.inArgs(["/usr/bin/agentes", "agenteschat://connect?server=x"])).toBe(true);
     expect(d.inArgs(["/usr/bin/agentes", "dougbot://pair?server=x"])).toBe(true);
@@ -66,10 +66,10 @@ describe("links the app opens from", () => {
 
   test("pair links", () => {
     const pair = (s: string) => d.pairLink(u(s));
-    const ok = { server: "https://app.agentes.chat", code: "ABCDEFGH" };
-    expect(pair("agenteschat://pair?server=https%3A%2F%2Fapp.agentes.chat&link=ABCD-EFGH")).toEqual(ok);
-    expect(pair("dougbot://pair?server=https%3A%2F%2Fapp.agentes.chat&link=ABCD-EFGH")).toEqual(ok);
-    expect(pair("agenteschat://pair/?link=abcdefgh&server=https://app.agentes.chat/&utm=x")).toEqual(ok);
+    const ok = { server: "https://app.dougbot.app", code: "ABCDEFGH" };
+    expect(pair("agenteschat://pair?server=https%3A%2F%2Fapp.dougbot.app&link=ABCD-EFGH")).toEqual(ok);
+    expect(pair("dougbot://pair?server=https%3A%2F%2Fapp.dougbot.app&link=ABCD-EFGH")).toEqual(ok);
+    expect(pair("agenteschat://pair/?link=abcdefgh&server=https://app.dougbot.app/&utm=x")).toEqual(ok);
     expect(pair("agenteschat://pair?server=http%3A%2F%2F127.0.0.1%3A4310&link=ABCD-EFGH")?.server).toBe(
       "http://127.0.0.1:4310",
     );
@@ -77,20 +77,20 @@ describe("links the app opens from", () => {
       "agenteschat://pair?server=http%3A%2F%2Fagentes.example.com&link=ABCD-EFGH",
       "agenteschat://pair?server=https%3A%2F%2Fu%3Ap%40agentes.example.com&link=ABCD-EFGH",
       "agenteschat://pair?server=agentes.example.com&link=ABCD-EFGH",
-      "agenteschat://pair?server=https%3A%2F%2Fapp.agentes.chat&link=ABCD-EFG",
-      "agenteschat://pair?server=https%3A%2F%2Fapp.agentes.chat&link=ABCD-EFGHJ",
-      "agenteschat://pair?server=https%3A%2F%2Fapp.agentes.chat&link=ABC-DEFGH",
-      "agenteschat://pair?server=https%3A%2F%2Fapp.agentes.chat&link=ABCD-EFG1",
-      "agenteschat://pair?server=https%3A%2F%2Fapp.agentes.chat&link=ABCD-ÉFGH",
-      "agenteschat://pair?server=https%3A%2F%2Fapp.agentes.chat",
+      "agenteschat://pair?server=https%3A%2F%2Fapp.dougbot.app&link=ABCD-EFG",
+      "agenteschat://pair?server=https%3A%2F%2Fapp.dougbot.app&link=ABCD-EFGHJ",
+      "agenteschat://pair?server=https%3A%2F%2Fapp.dougbot.app&link=ABC-DEFGH",
+      "agenteschat://pair?server=https%3A%2F%2Fapp.dougbot.app&link=ABCD-EFG1",
+      "agenteschat://pair?server=https%3A%2F%2Fapp.dougbot.app&link=ABCD-ÉFGH",
+      "agenteschat://pair?server=https%3A%2F%2Fapp.dougbot.app",
       "agenteschat://pair?link=ABCD-EFGH",
-      "agenteschat://pair/x?server=https%3A%2F%2Fapp.agentes.chat&link=ABCD-EFGH",
-      "agenteschat://connect?server=https%3A%2F%2Fapp.agentes.chat&link=ABCD-EFGH",
+      "agenteschat://pair/x?server=https%3A%2F%2Fapp.dougbot.app&link=ABCD-EFGH",
+      "agenteschat://connect?server=https%3A%2F%2Fapp.dougbot.app&link=ABCD-EFGH",
     ]) {
       expect({ bad, pair: pair(bad) }).toEqual({ bad, pair: null });
     }
     // The window gets only the two fields, as the server stores the code.
-    expect(d.pairUrl(ok)).toBe("dougbot://pair?server=https%3A%2F%2Fapp.agentes.chat&link=ABCDEFGH");
+    expect(d.pairUrl(ok)).toBe("dougbot://pair?server=https%3A%2F%2Fapp.dougbot.app&link=ABCDEFGH");
   });
 
   test("the live link's answer", () => {
@@ -122,14 +122,14 @@ describe("links the app opens from", () => {
   });
 
   test("a connector's sign-in goes to the site open now", () => {
-    const site = u("https://app.agentes.chat");
+    const site = u("https://app.dougbot.app");
     const back = u("agenteschat://desktop/connectors/oauth?org=o1&state=s1&code=c%202&other=x");
     expect(d.connectorPage(back, site)?.toString()).toBe(
-      "https://app.agentes.chat/desktop/connector?org=o1&state=s1&code=c+2",
+      "https://app.dougbot.app/desktop/connector?org=o1&state=s1&code=c+2",
     );
     expect(
       d.connectorPage(u("agenteschat://desktop/connectors/oauth?org=o1&error=access_denied"), site)?.toString(),
-    ).toBe("https://app.agentes.chat/desktop/connector?org=o1&error=access_denied");
+    ).toBe("https://app.dougbot.app/desktop/connector?org=o1&error=access_denied");
     expect(d.connectorPage(back, u("http://127.0.0.1:4310/"))?.toString()).toStartWith(
       "http://127.0.0.1:4310/desktop/connector?",
     );
@@ -157,8 +157,8 @@ describe("links the app opens from", () => {
     // A pair link for a server on this computer is left out.
     await d.receive(["dougbot://pair?server=http%3A%2F%2F127.0.0.1%3A4310&link=ABCD-EFGH"]);
     expect(d.takeLink()).toBeNull();
-    await d.receive(["dougbot://pair?server=https%3A%2F%2Fapp.agentes.chat&link=ABCD-EFGH"]);
-    expect(d.takeLink()).toBe("dougbot://pair?server=https%3A%2F%2Fapp.agentes.chat&link=ABCDEFGH");
+    await d.receive(["dougbot://pair?server=https%3A%2F%2Fapp.dougbot.app&link=ABCD-EFGH"]);
+    expect(d.takeLink()).toBe("dougbot://pair?server=https%3A%2F%2Fapp.dougbot.app&link=ABCDEFGH");
   });
 });
 
@@ -168,9 +168,7 @@ describe("what opens in the browser", () => {
     expect(isSignInUrl("https://claude.ai.evil.com/oauth/authorize?")).toBe(false);
     expect(isAppDownload("https://dougbot.app/api/desktop/download/0.6.0/DougBot_0.6.0_universal.dmg")).toBe(true);
     expect(isAppDownload("https://dougbot.app.evil.com/api/desktop/download/x")).toBe(false);
-    expect(isAppDownload("https://app.agentes.chat/api/desktop/download/0.6.0/agentes_0.6.0_universal.dmg")).toBe(
-      false,
-    );
+    expect(isAppDownload("https://app.dougbot.app/api/desktop/download/0.6.0/agentes_0.6.0_universal.dmg")).toBe(false);
     expect(isHelpPage("https://dougbot.app/docs/run-on-your-computer#who")).toBe(true);
     expect(isHelpPage("https://dougbot.app.evil.com/docs/x")).toBe(false);
     expect(isHelpPage("https://agentes.chat/docs/run-on-your-computer#who")).toBe(true);
@@ -198,6 +196,7 @@ describe("what opens in the browser", () => {
       expect(isSourceArchive(bad, ["https://srv.example.com"])).toBe(false);
     }
     expect(isAboutUrl("https://www.gnu.org/licenses/agpl-3.0.html")).toBe(true);
+    expect(isAboutUrl("https://dougbot.app")).toBe(true);
     expect(isAboutUrl("https://agentes.chat")).toBe(true);
     expect(isAboutUrl("https://github.com/DougBotAPP/dougbot")).toBe(true);
     expect(isAboutUrl("https://github.com/DougBotAPP/dougbot/issues")).toBe(false);
@@ -217,8 +216,8 @@ describe("what opens in the browser", () => {
 describe("Prepare this Mac", () => {
   test("a setup left minutes ago comes back in its window, and an old or odd one doesn't", () => {
     const at = 1_000_000;
-    const prepare = { step: "prepare", org: "Acme", at, page: "https://app.agentes.chat/org/o1" };
-    expect(p.resumeOf(prepare, at + 60)).toEqual({ window: "welcome", page: "https://app.agentes.chat/org/o1" });
+    const prepare = { step: "prepare", org: "Acme", at, page: "https://app.dougbot.app/org/o1" };
+    expect(p.resumeOf(prepare, at + 60)).toEqual({ window: "welcome", page: "https://app.dougbot.app/org/o1" });
     expect(p.resumeOf({ step: "prefs", at }, at)).toEqual({ window: "prefs", page: null });
     expect(p.resumeOf({ step: "permission", permission: "screen", at }, at + 5)).toEqual({
       window: "welcome",

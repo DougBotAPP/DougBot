@@ -153,65 +153,31 @@ export function docsWords(locale: string) {
       };
 }
 
-/** Where DougBot comes from: the attribution of the NOTICE (AGPL-3.0 section 7(b)), with our name beside it. */
+/** Free software: the license DougBot is published under, and where to read its source. */
 function aboutPage(locale: string): HelpDocument {
   return portuguese(locale)
     ? {
         title: "Código aberto",
-        summary: `O ${BRAND} é feito sobre um projeto de código aberto.`,
+        summary: `O ${BRAND} é software livre sob a licença AGPL-3.0.`,
         sections: [
-          {
-            id: "based-on",
-            heading: "De onde vem",
-            blocks: [
-              `O ${BRAND} é baseado no agentes.chat, da Codari Global, LLC (https://agentes.chat), um projeto de código aberto sob a licença AGPL-3.0.`,
-              "Também inclui código modificado do MausBot (OpenMausBot, https://mausbot.com), de Milind Soni e contribuidores, sob a licença Apache-2.0.",
-              "Esta documentação parte da documentação desse projeto, adaptada ao nosso produto.",
-            ],
-          },
-          {
-            id: "ours",
-            heading: "O que é nosso",
-            blocks: [
-              `O nome ${BRAND}, a identidade visual e as mudanças feitas sobre o projeto são nossos.`,
-              "“agentes”, “agentes.chat” e os logotipos deles são marcas da Codari Global, LLC, citadas aqui só para dizer de onde o trabalho vem.",
-            ],
-          },
           {
             id: "license",
             heading: "Licença e código-fonte",
             blocks: [
-              `O ${BRAND} é distribuído sob a mesma licença, a AGPL-3.0. O código-fonte desta versão está em **Configurações › Sobre**, em **Código-fonte**.`,
+              `O ${BRAND} é software livre sob a licença AGPL-3.0. O código-fonte desta versão está em **Configurações › Sobre**, em **Código-fonte**.`,
             ],
           },
         ],
       }
     : {
         title: "Open source",
-        summary: `${BRAND} is built on an open source project.`,
+        summary: `${BRAND} is free software under the AGPL-3.0 license.`,
         sections: [
-          {
-            id: "based-on",
-            heading: "Where it comes from",
-            blocks: [
-              `${BRAND} is based on agentes.chat by Codari Global, LLC (https://agentes.chat), an open source project under the AGPL-3.0 license.`,
-              "It also includes modified code from MausBot (OpenMausBot, https://mausbot.com) by Milind Soni and contributors, under the Apache-2.0 license.",
-              "These docs start from that project's docs, adapted to our product.",
-            ],
-          },
-          {
-            id: "ours",
-            heading: "What is ours",
-            blocks: [
-              `The ${BRAND} name, the visual identity and the changes made on top of the project are ours.`,
-              "“agentes”, “agentes.chat” and their logos are trademarks of Codari Global, LLC, named here only to say where the work comes from.",
-            ],
-          },
           {
             id: "license",
             heading: "License and source code",
             blocks: [
-              `${BRAND} is distributed under the same license, AGPL-3.0. This version's source code is in **Settings › About**, under **Source code**.`,
+              `${BRAND} is free software under the AGPL-3.0 license. This version's source code is in **Settings › About**, under **Source code**.`,
             ],
           },
         ],

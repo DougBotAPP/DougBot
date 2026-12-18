@@ -66,7 +66,7 @@ export function isSignInUrl(url: string): boolean {
   ].some((prefix) => url.startsWith(prefix));
 }
 
-/** The app's own builds ("Download version …" in Updates), whichever server it opens: served by this fork's own site. */
+/** The app's own builds ("Download version …" in Updates), whichever server it opens: served by DougBot's own site. */
 export const isAppDownload = (url: string): boolean => url.startsWith("https://dougbot.app/api/desktop/download/");
 
 /**
@@ -106,6 +106,9 @@ export function isSourceArchive(url: string, knownServers: readonly string[] = s
 export function isAboutUrl(url: string): boolean {
   return (
     url === "https://www.gnu.org/licenses/agpl-3.0.html" ||
+    url === "https://dougbot.app" ||
+    url === "https://dougbot.app/" ||
+    // The site of an earlier version: still linked from older builds' update notes.
     url === "https://agentes.chat" ||
     url === "https://agentes.chat/" ||
     url === "https://github.com/DougBotAPP/dougbot"

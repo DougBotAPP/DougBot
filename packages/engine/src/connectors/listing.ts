@@ -161,7 +161,7 @@ export interface ServerCatalog {
   oauthApps: Record<string, unknown>;
   mail?: MailAdapters | null;
   composio?: ComposioConnectors | null;
-  /** The agentes.chat Cloud: a one-click server marked `cloudOAuthOnly` takes no key there. */
+  /** The DougBot Cloud: a one-click server marked `cloudOAuthOnly` takes no key there. */
   cloud?: boolean;
 }
 

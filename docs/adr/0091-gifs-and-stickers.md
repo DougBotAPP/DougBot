@@ -1,6 +1,6 @@
 # 0091. GIFs and stickers in chat, and agents that send them
 
-- Status: Proposed (built on the server, the web and the phone app). Addendum 2026-10-31: the GIPHY key from Settings, off agentes.chat's own servers. Addendum 2026-11-09: a routine's message with a GIF
+- Status: Proposed (built on the server, the web and the phone app). Addendum 2026-10-31: the GIPHY key from Settings, off DougBot's own servers. Addendum 2026-11-09: a routine's message with a GIF
 - Date: 2026-10-31
 - Code: `packages/engine/src/media.ts`, `packages/engine/src/agent-media.ts`, `packages/engine/src/media-tools.ts`, `packages/adapters/src/gifs.ts`, `apps/server/src/routes/app/gifs.ts`, `packages/ui` (`AgentSticker`, the composer's picker, `media-grid.ts`), `packages/client/src/lib/media.ts`, `apps/mobile/src/features/chat/MediaPickerSheet.tsx`, `apps/mobile/src/agent/StickerCanvas.tsx`, `apps/mobile/src/features/settings/MediaSettingsScreen.tsx`
 
@@ -58,12 +58,12 @@ People wanted to answer with a GIF, and agents had no light way to show they wer
 
 ## Addendum (2026-10-31): the GIPHY key from Settings
 
-People who run the server on their own computer (the desktop app runs one) or host it themselves don't edit environment files, so on a server that isn't agentes.chat's own the key of §2 can also come from Settings, as Jev's does (ADR 0073). Code: `packages/engine/src/gif-key.ts`, `createKeyedGifs` and `checkGiphyKey` in `packages/adapters/src/gifs.ts`, `apps/server/src/routes/app/gif-key.ts`, `apps/web/src/components/GifKeyCard.tsx`.
+People who run the server on their own computer (the desktop app runs one) or host it themselves don't edit environment files, so on a server that isn't DougBot's own the key of §2 can also come from Settings, as Jev's does (ADR 0073). Code: `packages/engine/src/gif-key.ts`, `createKeyedGifs` and `checkGiphyKey` in `packages/adapters/src/gifs.ts`, `apps/server/src/routes/app/gif-key.ts`, `apps/web/src/components/GifKeyCard.tsx`.
 
-- **Who and where:** the installation's pinned owner adds, replaces or removes it in Settings › GIFs and stickers (`/api/app/gif-key`: `GET`, `PUT`, `DELETE`); anyone else, and everyone on agentes.chat, whose key stays in its environment, gets 404. `GIPHY_API_KEY` wins: the key then shows read-only, and saving or removing one answers 409 `gif_key_env`.
+- **Who and where:** the installation's pinned owner adds, replaces or removes it in Settings › GIFs and stickers (`/api/app/gif-key`: `GET`, `PUT`, `DELETE`); anyone else, and everyone on DougBot, whose key stays in its environment, gets 404. `GIPHY_API_KEY` wins: the key then shows read-only, and saving or removing one answers 409 `gif_key_env`.
 - **Kept like the Jev key:** sealed in `instance_secrets` (`name` `giphy`, bound to `instance-secret|giphy`), never returned, its last 4 shown. Every save and removal writes one audit row in each organization (`gif.key_saved`, `gif.key_removed`), since every workspace's GIFs go through it, and saves take 10 a minute per person. Deleting the pinned owner's account deletes the key, as ADR 0073 §7 does with Jev's: their GIPHY key would otherwise go on serving every workspace, with nobody left who could remove it.
 - **Checked before it is kept:** one trending GIF is asked of GIPHY with it (5 s at most). A key GIPHY refuses (401, 403), or one that isn't printable ASCII with no spaces, is not stored (422 `gif_key_invalid`). No answer, a limit or an outage stores it.
-- **Read on every call:** off agentes.chat the server's GIF provider is always there and follows the key, one GIPHY client per key, so a saved key works without a restart and another replica sees a change within a minute. Whether GIFs exist now is `GifProvider.available()`: the settings' `gifsAvailable`, the GIF routes, a person's GIF message and the agents' GIFs all read it.
+- **Read on every call:** off DougBot the server's GIF provider is always there and follows the key, one GIPHY client per key, so a saved key works without a restart and another replica sees a change within a minute. Whether GIFs exist now is `GifProvider.available()`: the settings' `gifsAvailable`, the GIF routes, a person's GIF message and the agents' GIFs all read it.
 - **Its state** is `off`, `ok`, or `invalid` for a saved key this server can't open (another `AGENTES_SECRET`) or one in `GIPHY_API_KEY` that can't be a key. GIPHY's answers to searches don't change it: a key GIPHY stops taking still shows on, and searches answer 502 `gifs.unavailable`.
 - Agents still send nothing on their own without a Jev key (§4): while the server has none, the card points to Jev's.
 

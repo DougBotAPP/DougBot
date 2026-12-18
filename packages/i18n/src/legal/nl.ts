@@ -5,7 +5,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
   terms: {
     title: "Gebruiksvoorwaarden",
     summary:
-      "De overeenkomst voor het gebruik van agentes.chat: uw werkruimte, uw agents en waarvoor elke partij verantwoordelijk is.",
+      "De overeenkomst voor het gebruik van DougBot: uw werkruimte, uw agents en waarvoor elke partij verantwoordelijk is.",
     courtesy:
       "Dit is een vertaling die uitsluitend ter informatie wordt verstrekt. Indien deze afwijkt van de Engelse versie, prevaleert de Engelse versie.",
     updated: "2026-11-13",
@@ -14,7 +14,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
         id: "agreement",
         heading: "1. Overeenkomst",
         blocks: [
-          'Deze Gebruiksvoorwaarden (de "Voorwaarden") vormen een bindende overeenkomst tussen CODARI GLOBAL, LLC, een limited liability company naar het recht van Wyoming die handelt onder de naam agentes.chat ("agentes.chat", "wij", "ons"), en de persoon of entiteit die een account of een werkruimte aanmaakt ("u"). Door een account aan te maken, lid te worden van een werkruimte of agentes.chat anderszins te gebruiken via het web, de Mac-app of de telefoonapp (de "Dienst"), aanvaardt u deze Voorwaarden en ons Privacybeleid. Indien u de Dienst gebruikt namens een bedrijf of andere entiteit, verklaart u bevoegd te zijn deze te binden.',
+          'Deze Gebruiksvoorwaarden (de "Voorwaarden") vormen een bindende overeenkomst tussen DougBot ("DougBot", "wij", "ons"), en de persoon of entiteit die een account of een werkruimte aanmaakt ("u"). Door een account aan te maken, lid te worden van een werkruimte of DougBot anderszins te gebruiken via het web, de Mac-app of de telefoonapp (de "Dienst"), aanvaardt u deze Voorwaarden en ons Privacybeleid. Indien u de Dienst gebruikt namens een bedrijf of andere entiteit, verklaart u bevoegd te zijn deze te binden.',
           "Om de Dienst te gebruiken, moet u ten minste 18 jaar oud zijn en bevoegd zijn een overeenkomst aan te gaan.",
         ],
       },
@@ -30,7 +30,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
         id: "accounts",
         heading: "3. Accounts en werkruimten",
         blocks: [
-          "U bent verantwoordelijk voor de juistheid van uw accountgegevens, voor de beveiliging van uw inloggegevens en voor alle activiteiten onder uw account. De eigenaren en beheerders van een werkruimte bepalen wie er lid van wordt, welke rollen zij hebben, welke agents er bestaan en wat die agents mogen doen. Waar deze Voorwaarden bepalen dat een werkruimte iets bezit, beslist of ergens voor instaat, wordt daarmee bedoeld de persoon of entiteit die de werkruimte heeft aangemaakt, of namens wie deze is aangemaakt, handelend via de eigenaren en beheerders ervan. Meld het ons onverwijld via security@agentes.chat indien u vermoedt dat een account, een sleutel of een gekoppelde computer is gecompromitteerd.",
+          "U bent verantwoordelijk voor de juistheid van uw accountgegevens, voor de beveiliging van uw inloggegevens en voor alle activiteiten onder uw account. De eigenaren en beheerders van een werkruimte bepalen wie er lid van wordt, welke rollen zij hebben, welke agents er bestaan en wat die agents mogen doen. Waar deze Voorwaarden bepalen dat een werkruimte iets bezit, beslist of ergens voor instaat, wordt daarmee bedoeld de persoon of entiteit die de werkruimte heeft aangemaakt, of namens wie deze is aangemaakt, handelend via de eigenaren en beheerders ervan. Meld het ons onverwijld via security@dougbot.app indien u vermoedt dat een account, een sleutel of een gekoppelde computer is gecompromitteerd.",
         ],
       },
       {
@@ -89,14 +89,14 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
         id: "data-protection",
         heading: "9. Gegevensbescherming",
         blocks: [
-          "Waar de AVG (GDPR), de UK GDPR of de LGPD van toepassing is op persoonsgegevens in uw Werkruimte-inhoud, zal elke partij haar verplichtingen op grond van die wet nakomen. Een Verwerkersovereenkomst (Data Processing Addendum, DPA) waarin de modelcontractbepalingen (Standard Contractual Clauses) van de Europese Commissie en gelijkwaardige LGPD-bepalingen zijn opgenomen, is beschikbaar en maakt, zodra deze is ondertekend, deel uit van deze Voorwaarden. Vraag deze aan via legal@agentes.chat.",
+          "Waar de AVG (GDPR), de UK GDPR of de LGPD van toepassing is op persoonsgegevens in uw Werkruimte-inhoud, zal elke partij haar verplichtingen op grond van die wet nakomen. Een Verwerkersovereenkomst (Data Processing Addendum, DPA) waarin de modelcontractbepalingen (Standard Contractual Clauses) van de Europese Commissie en gelijkwaardige LGPD-bepalingen zijn opgenomen, is beschikbaar en maakt, zodra deze is ondertekend, deel uit van deze Voorwaarden. Vraag deze aan via legal@dougbot.app.",
         ],
       },
       {
         id: "fees",
         heading: "10. Abonnementen, betalingen en redelijk gebruik",
         blocks: [
-          "Elke werkruimte betaalt voor haar eigen agentes.chat-abonnement. De volgende regels gelden voor elk abonnement:",
+          "Elke werkruimte betaalt voor haar eigen DougBot-abonnement. De volgende regels gelden voor elk abonnement:",
           {
             list: [
               "**Prijzen.** De abonnementen en hun prijzen staan op onze prijzenpagina. Prijzen zijn in Amerikaanse dollars, en belastingen worden toegevoegd waar deze van toepassing zijn. Uw bank of betaaldienstaanbieder kan eigen kosten in rekening brengen voor aankopen in het buitenland, zoals de IOF in Brazilië.",
@@ -115,7 +115,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
         id: "ip",
         heading: "11. Intellectuele eigendom en feedback",
         blocks: [
-          "Met uitzondering van uw Werkruimte-inhoud behouden wij en onze licentiegevers alle rechten, aanspraken en belangen in de Dienst, met inbegrip van de software, het ontwerp en de naam en merken agentes.chat. Feedback die u ons vrijwillig toestuurt, mag worden gebruikt zonder enige verplichting jegens u.",
+          "Met uitzondering van uw Werkruimte-inhoud behouden wij en onze licentiegevers alle rechten, aanspraken en belangen in de Dienst, met inbegrip van de software, het ontwerp en de naam en merken DougBot. Feedback die u ons vrijwillig toestuurt, mag worden gebruikt zonder enige verplichting jegens u.",
         ],
       },
       {
@@ -163,9 +163,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
       {
         id: "contact",
         heading: "18. Contact",
-        blocks: [
-          "CODARI GLOBAL, LLC, handelend onder de naam agentes.chat. Kennisgevingen: 7345 W Sand Lake Rd Ste 210, Office 4592, Orlando, FL 32819, USA · legal@agentes.chat · Al het overige: hello@agentes.chat",
-        ],
+        blocks: ["DougBot. Kennisgevingen: legal@dougbot.app · Al het overige: hello@dougbot.app"],
       },
     ],
   },
@@ -180,7 +178,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
         id: "overview",
         heading: "1. Overzicht",
         blocks: [
-          'CODARI GLOBAL, LLC, een limited liability company naar het recht van Wyoming die handelt onder de naam agentes.chat ("agentes.chat", "wij"), exploiteert agentes.chat: een werkruimte waarin mensen en AI-agents samenwerken, beschikbaar via het web, als Mac-app en als telefoonapp (de "Dienst"). Dit beleid onderscheidt twee rollen:',
+          'DougBot ("DougBot", "wij") exploiteert DougBot: een werkruimte waarin mensen en AI-agents samenwerken, beschikbaar via het web, als Mac-app en als telefoonapp (de "Dienst"). Dit beleid onderscheidt twee rollen:',
           {
             list: [
               "Voor **accountgegevens**, de informatie die personen ons verstrekken om een account aan te maken en te gebruiken, zijn wij de verwerkingsverantwoordelijke.",
@@ -197,11 +195,11 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
             list: [
               "**Accountgegevens:** naam, e-mailadres, wachtwoordhash, profielfoto, taal en tijdzone. Indien u zich aanmeldt met Google, Apple of GitHub, ontvangen wij van die aanbieder uw naam, e-mailadres en de accountidentificatie, nooit het wachtwoord.",
               "**Werkruimtegegevens:** de naam, leden, rollen en uitnodigingen van de werkruimte.",
-              "**Factuurgegevens:** voor een werkruimte met een agentes.chat-abonnement de naam, het e-mailadres, het factuuradres en het fiscaal identificatienummer van de persoon die betaalt, het abonnement en de bijbehorende facturen en betalingen. Betalingen worden verwerkt door Stripe, dat de kaartgegevens verwerkt: deze bereiken ons nooit.",
+              "**Factuurgegevens:** voor een werkruimte met een DougBot-abonnement de naam, het e-mailadres, het factuuradres en het fiscaal identificatienummer van de persoon die betaalt, het abonnement en de bijbehorende facturen en betalingen. Betalingen worden verwerkt door Stripe, dat de kaartgegevens verwerkt: deze bereiken ons nooit.",
               "**Gebruiks- en loggegevens:** IP-adressen, browser en apparaat, aanmeldsessies, beveiligingsgebeurtenissen, API-verzoeken en de registratie van elke modelaanroep (model, tokens en kosten, met de werkruimte en de agent waartoe deze behoort), die wij bewaren om budgetten te handhaven en het gebruik te tonen. Wanneer er iets misgaat, registreren wij de fout, zonder berichtinhoud, om deze te verhelpen.",
               "**Apparaten:** voor de telefoonapp het pushmeldingstoken van elk apparaat waarop u zich aanmeldt. Voor gekoppelde computers en de Mac-app de naam, het besturingssysteem en de appversie van de computer.",
-              "**Wachtlijst:** het e-mailadres en de taal die u ons op agentes.chat opgeeft, en of u het adres hebt bevestigd.",
-              "**Websiteanalyse:** op agentes.chat (de openbare website, niet de werkruimte) de bekeken pagina's, de verwijzende website, het type apparaat en een bij benadering bepaalde locatie afgeleid van het IP-adres, verzameld met Himetrica.",
+              "**Wachtlijst:** het e-mailadres en de taal die u ons op DougBot opgeeft, en of u het adres hebt bevestigd.",
+              "**Websiteanalyse:** op DougBot (de openbare website, niet de werkruimte) de bekeken pagina's, de verwijzende website, het type apparaat en een bij benadering bepaalde locatie afgeleid van het IP-adres, verzameld met Himetrica.",
             ],
           },
         ],
@@ -237,7 +235,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
               "**Connectoren.** Wanneer de werkruimte een dienst koppelt (zoals GitHub, Google, Linear, Sentry, een e-mailinbox of een MCP-server), slaan wij de toegangstokens daarvan versleuteld op en lezen of schrijven wij in die dienst uitsluitend binnen de bereiken (scopes) die de werkruimte aan elke agent heeft gegeven. De gekoppelde dienst verwerkt die gegevens onder zijn eigen voorwaarden. Koppelingen met Gmail- en Outlook-inboxen, en met Google Drive, Google Calendar, Google Sheets, Google Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit en WhatsApp, lopen via Composio, dat verwerkt wat agents daar lezen en schrijven.",
               "**Databases.** Databaseverbindingen zijn alleen-lezen. Inloggegevens worden versleuteld opgeslagen en elke query wordt gecontroleerd voordat deze wordt uitgevoerd.",
               "**Gekoppelde computers.** Wanneer iemand een computer koppelt, kunnen agents daar opdrachten uitvoeren en een browser gebruiken, binnen de mappen en machtigingen die op die computer zijn ingesteld. De live weergave van de browser van een agent gaat via onze netwerkaanbieder en via het geheugen van onze servers, en wordt niet opgenomen. Een samenvatting van de stappen die de agent heeft gezet (zoals bezochte adressen en handelingen) wordt bij zijn werk bewaard, zodat het team kan zien wat hij heeft gedaan.",
-              "**De computer van de werkruimte.** Op agentes.chat Cloud werken de agents van een werkruimte op een computer die wij voor die werkruimte beheren, op onze servers of die van een hostingaanbieder, in de Europese Unie of de Verenigde Staten. Wij meten per dag hoeveel gegevens de browser, de AI-tools en andere programma's van elke agent daar verzenden en ontvangen. De computer wordt gewist nadat het agentes.chat-abonnement van de werkruimte is beëindigd, zoals beschreven in de Gebruiksvoorwaarden.",
+              "**De computer van de werkruimte.** Op DougBot Cloud werken de agents van een werkruimte op een computer die wij voor die werkruimte beheren, op onze servers of die van een hostingaanbieder, in de Europese Unie of de Verenigde Staten. Wij meten per dag hoeveel gegevens de browser, de AI-tools en andere programma's van elke agent daar verzenden en ontvangen. De computer wordt gewist nadat het DougBot-abonnement van de werkruimte is beëindigd, zoals beschreven in de Gebruiksvoorwaarden.",
             ],
           },
           "Handelingen die moeilijk ongedaan te maken zijn (zoals het samenvoegen van code, het uitrollen of het verzenden namens iemand), worden een goedkeuringsverzoek aan een persoon voordat zij plaatsvinden. Tekst die van buiten de werkruimte afkomstig is (webpagina's, e-mails, bestanden), wordt als onbetrouwbaar gemarkeerd voordat een agent deze leest.",
@@ -245,9 +243,9 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
       },
       {
         id: "staff-access",
-        heading: "6. Wanneer medewerkers van agentes.chat Werkruimte-inhoud kunnen zien",
+        heading: "6. Wanneer medewerkers van DougBot Werkruimte-inhoud kunnen zien",
         blocks: [
-          "Wij kijken niet zomaar rond in werkruimten. Een persoon bij agentes.chat kan Werkruimte-inhoud uitsluitend zien:",
+          "Wij kijken niet zomaar rond in werkruimten. Een persoon bij DougBot kan Werkruimte-inhoud uitsluitend zien:",
           {
             list: [
               "**Op uw verzoek,** om te helpen bij een ondersteuningsverzoek, en alleen voor zover het verzoek dat vereist.",
@@ -265,7 +263,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
           {
             list: [
               "**Accountgegevens:** gedurende het bestaan van het account. Wanneer u uw account in de app verwijdert, wordt het onmiddellijk overal uitgelogd en 7 dagen later verwijderd, tenzij u het daarvoor herstelt, en verdwijnt het daarna binnen 30 dagen uit onze back-ups, met uitzondering van gegevens die wij wettelijk moeten bewaren. Elke werkruimte waarvan u het enige lid was, wordt tegelijkertijd gesloten, en de inhoud daarvan wordt 7 dagen later verwijderd zoals hierna beschreven. De werkruimten waarvan u lid was, behouden uw naam en e-mailadres in hun auditlogs zolang elk daarvan bestaat.",
-              "**Werkruimte-inhoud:** gedurende het bestaan van de werkruimte, en eerder wanneer de werkruimte specifieke inhoud verwijdert. Wanneer het agentes.chat-abonnement van een werkruimte eindigt, blijft de inhoud ervan 90 dagen beschikbaar en wordt deze daarna verwijderd. Wanneer een eigenaar een werkruimte verwijdert, wordt deze onmiddellijk voor iedereen gesloten en wordt de inhoud 7 dagen later verwijderd, tenzij een eigenaar de werkruimte vóór die tijd herstelt, en verdwijnt deze binnen 30 dagen daarna uit onze back-ups, met uitzondering van inhoud die wij wettelijk of als registratie van misbruik (hieronder) moeten bewaren.",
+              "**Werkruimte-inhoud:** gedurende het bestaan van de werkruimte, en eerder wanneer de werkruimte specifieke inhoud verwijdert. Wanneer het DougBot-abonnement van een werkruimte eindigt, blijft de inhoud ervan 90 dagen beschikbaar en wordt deze daarna verwijderd. Wanneer een eigenaar een werkruimte verwijdert, wordt deze onmiddellijk voor iedereen gesloten en wordt de inhoud 7 dagen later verwijderd, tenzij een eigenaar de werkruimte vóór die tijd herstelt, en verdwijnt deze binnen 30 dagen daarna uit onze back-ups, met uitzondering van inhoud die wij wettelijk of als registratie van misbruik (hieronder) moeten bewaren.",
               "**Logs:** verzoek- en beveiligingslogs gedurende maximaal 90 dagen. Registraties van modelgebruik (tokens en kosten) gedurende het bestaan van de werkruimte, omdat budgetten en gebruiksrapporten daarvan afhankelijk zijn.",
               "**Factuurgegevens:** zolang u voor een werkruimte betaalt, en daarna zolang de fiscale en boekhoudkundige wetgeving dat vereist.",
               "**Wachtlijst:** totdat u wordt uitgenodigd en gedurende 12 maanden daarna, of totdat u ons vraagt u te verwijderen.",
@@ -306,28 +304,28 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
         id: "lgpd",
         heading: "12. Uw rechten op grond van de LGPD",
         blocks: [
-          "Indien u zich in Brazilië bevindt, kent de Lei Geral de Proteção de Dados u de overeenkomstige rechten toe: bevestiging van de verwerking, inzage, correctie, anonimisering, blokkering of verwijdering, overdraagbaarheid, informatie over het delen van gegevens en intrekking van toestemming. Verzoeken verlopen via dezelfde kanalen als in artikel 11, en u kunt een verzoekschrift indienen bij de ANPD. Ons privacyteam, bereikbaar via privacy@agentes.chat, treedt op als ons contactpunt (encarregado).",
+          "Indien u zich in Brazilië bevindt, kent de Lei Geral de Proteção de Dados u de overeenkomstige rechten toe: bevestiging van de verwerking, inzage, correctie, anonimisering, blokkering of verwijdering, overdraagbaarheid, informatie over het delen van gegevens en intrekking van toestemming. Verzoeken verlopen via dezelfde kanalen als in artikel 11, en u kunt een verzoekschrift indienen bij de ANPD. Ons privacyteam, bereikbaar via privacy@dougbot.app, treedt op als ons contactpunt (encarregado).",
         ],
       },
       {
         id: "dpa",
         heading: "13. Verwerkersovereenkomst (Data Processing Addendum)",
         blocks: [
-          "Een DPA voor onze verwerking van Werkruimte-inhoud, met inbegrip van de modelcontractbepalingen (Standard Contractual Clauses) en de LGPD-verwerkingsbepalingen, is beschikbaar voor elke werkruimte. Vraag deze aan via legal@agentes.chat.",
+          "Een DPA voor onze verwerking van Werkruimte-inhoud, met inbegrip van de modelcontractbepalingen (Standard Contractual Clauses) en de LGPD-verwerkingsbepalingen, is beschikbaar voor elke werkruimte. Vraag deze aan via legal@dougbot.app.",
         ],
       },
       {
         id: "cookies",
         heading: "14. Cookies en lokale opslag",
         blocks: [
-          "De werkruimte gebruikt uitsluitend de cookies en lokale opslag die nodig zijn om u aangemeld te houden, formulieren te beschermen en voorkeuren zoals thema en taal te onthouden. De openbare website agentes.chat onthoudt de taal die u hebt gekozen en gebruikt Himetrica-analyse (artikel 2). Wij gebruiken geen advertentiecookies of cookies voor tracking over websites heen.",
+          "De werkruimte gebruikt uitsluitend de cookies en lokale opslag die nodig zijn om u aangemeld te houden, formulieren te beschermen en voorkeuren zoals thema en taal te onthouden. De openbare website DougBot onthoudt de taal die u hebt gekozen en gebruikt Himetrica-analyse (artikel 2). Wij gebruiken geen advertentiecookies of cookies voor tracking over websites heen.",
         ],
       },
       {
         id: "children",
         heading: "15. Kinderen",
         blocks: [
-          "De Dienst is een werkinstrument voor volwassenen. Deze is niet gericht op personen jonger dan 18 jaar, en wij verzamelen niet bewust hun persoonsgegevens. Indien u meent dat een minderjarige ons persoonsgegevens heeft verstrekt, schrijf dan naar privacy@agentes.chat en wij zullen deze verwijderen.",
+          "De Dienst is een werkinstrument voor volwassenen. Deze is niet gericht op personen jonger dan 18 jaar, en wij verzamelen niet bewust hun persoonsgegevens. Indien u meent dat een minderjarige ons persoonsgegevens heeft verstrekt, schrijf dan naar privacy@dougbot.app en wij zullen deze verwijderen.",
         ],
       },
       {
@@ -341,7 +339,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. Contact",
         blocks: [
-          "CODARI GLOBAL, LLC, handelend onder de naam agentes.chat. Kennisgevingen: 7345 W Sand Lake Rd Ste 210, Office 4592, Orlando, FL 32819, USA · privacy@agentes.chat. Vragen over gegevensbescherming uit de EU, het Verenigd Koninkrijk en Brazilië bereiken ons privacyteam via hetzelfde adres. Voor al het overige kunt u schrijven naar hello@agentes.chat.",
+          "DougBot. Kennisgevingen: privacy@dougbot.app. Vragen over gegevensbescherming uit de EU, het Verenigd Koninkrijk en Brazilië bereiken ons privacyteam via hetzelfde adres. Voor al het overige kunt u schrijven naar hello@dougbot.app.",
         ],
       },
     ],

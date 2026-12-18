@@ -18,7 +18,7 @@ Agents use real `git clone/commit/push` against private repositories from their 
 **In the computer.** Set up as its user (no environment variables):
 - `~/.config/agentes/git-token` (mode 600) and a three-line credential helper that prints it, configured only for our origin;
 - `url.<proxy>.insteadOf https://github.com/` (and `git@github.com:`), so `git clone https://github.com/owner/repo` just works;
-- commit author "Theo (agentes) <theo@agents.agentes.chat>", `push.autoSetupRemote`.
+- commit author "Theo (DougBot) <theo@agents.dougbot.app>", `push.autoSetupRemote`.
 
 **Network.** Our host is always reachable from the computer. With the org's network `blocked` or `allowlist`, the provider gets an allowlist that includes our host. The computer row still shows the org's own mode.
 

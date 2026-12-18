@@ -12,7 +12,7 @@ import {
 import { type NotHeld, notHeldCheckNow, setNotHeldCheck } from "../../electron/main/server-folder";
 import { folderPlan, settleServerFolder } from "../../electron/main/server-folder-move";
 
-// With the agentes.chat app on the same Mac, both apps kept their server in `~/.agentes`: each ran and migrated the
+// With the earlier app on the same Mac, both apps kept their server in `~/.agentes`: each ran and migrated the
 // other's database, and then neither opened (docs/adr/doug-0206-own-folders.md).
 
 let home = "";
@@ -41,7 +41,7 @@ const serverIn = (dir: string, kind: "app" | "terminal") => {
 };
 
 describe("the server here's own folder", () => {
-  test("DougBot's is ~/.dougbot, never the agentes.chat app's ~/.agentes", () => {
+  test("DougBot's is ~/.dougbot, never the earlier app's ~/.agentes", () => {
     expect(SERVER_FOLDER).toBe(".dougbot");
     expect(LEGACY_SERVER_FOLDER).toBe(".agentes");
     expect(serverFolder()).toBe(join(home, ".dougbot"));
@@ -50,7 +50,7 @@ describe("the server here's own folder", () => {
 
   test("only the app's own server in ~/.agentes moves, and only into an empty place", () => {
     expect(folderPlan({ ownTaken: false, legacy: "app", madeByApp: true })).toBe("move");
-    // The agentes.chat app's own (the app's record says it set none up here), a terminal install, nothing at all.
+    // The earlier app's own (the app's record says it set none up here), a terminal install, nothing at all.
     expect(folderPlan({ ownTaken: false, legacy: "app", madeByApp: false })).toBe("own");
     expect(folderPlan({ ownTaken: false, legacy: "terminal", madeByApp: true })).toBe("own");
     expect(folderPlan({ ownTaken: false, legacy: "none", madeByApp: true })).toBe("own");
@@ -58,7 +58,7 @@ describe("the server here's own folder", () => {
     expect(folderPlan({ ownTaken: true, legacy: "app", madeByApp: true })).toBe("own");
   });
 
-  test("the app's server moves whole, by a rename, and ~/.agentes is left for the agentes.chat app", () => {
+  test("the app's server moves whole, by a rename, and ~/.agentes is left for the earlier app", () => {
     serverIn(legacyServerFolder(), "app");
     expect(settleServerFolder(serverFolder(), legacyServerFolder(), true, note)).toBe(serverFolder());
     expect(existsSync(legacyServerFolder())).toBe(false);

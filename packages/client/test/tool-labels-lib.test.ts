@@ -147,10 +147,10 @@ describe("the catalog of tool names", () => {
 
 describe("tool names where people see them", () => {
   test("an approval card: a risky kind keeps its own words, and the line under it drops the code name and raw params", () => {
-    const merge = approval({ detail: "github.merge_pull_request · agentes-chat/app · PR 42" });
+    const merge = approval({ detail: "github.merge_pull_request · empresa/app · PR 42" });
     expect(approvalTitle(pt, merge)).toBe("Fazer um merge");
-    expect(approvalDetail(merge, { service: "GitHub" })).toBe("agentes-chat/app · PR 42");
-    expect(approvalTitle(pt, approval({ params: { owner: "agentes-chat", repo: "app", pullNumber: 42 } }))).toBe(
+    expect(approvalDetail(merge, { service: "GitHub" })).toBe("empresa/app · PR 42");
+    expect(approvalTitle(pt, approval({ params: { owner: "empresa", repo: "app", pullNumber: 42 } }))).toBe(
       "Fazer merge do PR #42",
     );
     // A call kept after its connection went: never shows `key=value` or formatted raw params (`Owner: acme`).

@@ -243,9 +243,7 @@ describe("deleting an account", () => {
     const sealed = await sealSecret(createLocalKeyWrapper(SECRET), "ts_saved_key_1", "jev");
     await f.db.insert(schema.instanceSecrets).values({ name: "typesafe", ...sealed, keyHint: "ey_1" });
     await f.db.insert(schema.instanceSecrets).values({ name: "giphy", ...sealed, keyHint: "ey_1" });
-    await f.db
-      .insert(schema.instanceSecrets)
-      .values({ name: "github_app", ...sealed, keyHint: "agentes-chat-example" });
+    await f.db.insert(schema.instanceSecrets).values({ name: "github_app", ...sealed, keyHint: "dougbot-example" });
     const { dueAt } = await scheduleDeletion({ db: f.db }, f.owner.id, f.org.id, "owner");
 
     await deleteAccount(f.db, f.owner.id);

@@ -15,7 +15,7 @@ test("the runner's names come from its own file, which an update keeps", () => {
   expect(RUNNER_COMMAND).toBe("agentes-runner");
 });
 
-test("DougBot's names share nothing with the earlier ones, which are agentes.chat's", () => {
+test("DougBot's names share nothing with the earlier ones, which belong to an earlier version", () => {
   expect(namesOf("/home/me/.dougbot-runner/dougbot-runner.mjs")).toBe(DOUGBOT_NAMES);
   expect(namesOf("/home/me/.agentes-runner/agentes-runner.mjs")).toBe(LEGACY_NAMES);
   for (const key of Object.keys(DOUGBOT_NAMES) as (keyof typeof DOUGBOT_NAMES)[]) {

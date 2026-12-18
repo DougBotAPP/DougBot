@@ -1,9 +1,9 @@
 /**
- * The server here out of the folder it shared with the agentes.chat app (docs/adr/doug-0206-own-folders.md).
+ * The server here out of the folder it shared with the earlier app (docs/adr/doug-0206-own-folders.md).
  * Both apps kept their server in `~/.agentes`, so with both on one computer each took the other's folder for its own:
  * one ran the other's database, migrated it with its own migrations, and then neither could open it. DougBot's server
  * now lives in `~/.dougbot` (`paths.ts`), and the one the app made in `~/.agentes` moves there, whole and once, by a
- * rename: nothing is copied or deleted, and the agentes.chat app finds `~/.agentes` empty and makes its own.
+ * rename: nothing is copied or deleted, and the earlier app finds `~/.agentes` empty and makes its own.
  *
  * A folder moves only when it is the app's own: it holds the owner key the app writes (`installed` is `app`) and the
  * app's record (`local-server.json`) says it set one up. A terminal install is the person's own, run by its service
@@ -71,6 +71,6 @@ export function settleServerFolder(
     );
     return legacy;
   }
-  note(`the server here moved from ${legacy} to ${own}, its own folder: the agentes.chat app keeps ${legacy}`);
+  note(`the server here moved from ${legacy} to ${own}, its own folder: the earlier app keeps ${legacy}`);
   return own;
 }

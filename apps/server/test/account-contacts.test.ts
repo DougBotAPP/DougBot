@@ -18,9 +18,9 @@ test("self-hosted: a sign-up and a language change leave no contact", async () =
   expect(t.email.contacts).toEqual([]);
 });
 
-test("on agentes.chat Cloud: a sign-up becomes a contact with its creation date; a language change syncs it again", async () => {
+test("on DougBot Cloud: a sign-up becomes a contact with its creation date; a language change syncs it again", async () => {
   t = await createTestServer();
-  enableAccountContacts("https://app.agentes.chat", t.email);
+  enableAccountContacts("https://app.dougbot.app", t.email);
   const ana = browser(t);
   await signUp(ana, "ana@example.com");
   await t.drain();

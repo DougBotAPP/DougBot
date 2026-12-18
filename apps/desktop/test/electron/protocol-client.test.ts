@@ -35,7 +35,7 @@ describe("the link handler of a copy no package registered", () => {
     expect(entryText(["/home/ana/DougBot.AppImage"])).toContain("Exec=/home/ana/DougBot.AppImage %U\n");
     const text = entryText(["/home/ana/My Apps/DougBot.AppImage"]);
     expect(text).toContain('Exec="/home/ana/My Apps/DougBot.AppImage" %U\n');
-    // agentes.chat's scheme is that app's (docs/adr/doug-0207-dougbot-link-scheme.md).
+    // The scheme of an earlier version is that app's (docs/adr/doug-0207-dougbot-link-scheme.md).
     expect(text).toContain("MimeType=x-scheme-handler/dougbot;\n");
     expect(text).not.toContain("agenteschat");
   });
@@ -124,7 +124,7 @@ describe("the link handler of a copy no package registered", () => {
     const exe = "C:\\Users\\Ana\\AppData\\Local\\Programs\\DougBot\\DougBot.exe";
     releaseLegacyScheme(app(true), [exe]);
     expect(removed).toEqual([["agenteschat", exe, []]]);
-    // agentes.chat's own claim: left alone.
+    // The earlier app's own claim: left alone.
     removed.length = 0;
     releaseLegacyScheme(app(false), [exe]);
     expect(removed).toEqual([]);
@@ -182,7 +182,7 @@ describe("the link handler of a copy no package registered", () => {
         "",
       ].join("\n"),
     );
-    // agentes.chat's own default, and a file with nothing of ours: untouched.
+    // The earlier app's own default, and a file with nothing of ours: untouched.
     expect(
       withoutLegacyDefault("[Default Applications]\nx-scheme-handler/agenteschat=agentes-chat.desktop\n"),
     ).toBeNull();

@@ -352,7 +352,7 @@ const Inbox = z.object({
 
 /**
  * `POST /api/feedback/inbox` (ADR 0160 §13): where servers other people run send the feedback their operator gave no
- * address for. Only on agentes.chat's own servers (`isAgentesCloud`), which read feedback at `FEEDBACK_EMAIL`: no
+ * address for. Only on DougBot's own servers (`isAgentesCloud`), which read feedback at `FEEDBACK_EMAIL`: no
  * other server has the route, and it needs no setting (`FEEDBACK_INBOX=false` turns it off). No session: the sender is a server, known by nothing, so it is counted by where it comes from and in all, read
  * up to the size the global limit gives this path, mailed at once and never stored.
  */

@@ -27,7 +27,7 @@ afterEach(async () => {
   await current?.close();
 });
 
-const SLUG = "agentes-chat";
+const SLUG = "dougbot";
 const MEMBER_GH = { id: 1001, login: "ana-gh", type: "User" };
 const STRANGER_GH = { id: 2002, login: "drive-by", type: "User" };
 
@@ -213,7 +213,7 @@ describe("what happens on GitHub wakes the agent it concerns (ADR 0156)", () => 
     expect(
       await deliver("issue_comment", commentOn(12, "Bump deps", { id: 8, login: "renovate[bot]", type: "Bot" })),
     ).toBe(false);
-    const signed = signedBody("Fixed in the last commit.", "Dev, agente de ana no agentes.chat");
+    const signed = signedBody("Fixed in the last commit.", "Dev, agente de ana no DougBot");
     expect(await deliver("issue_comment", commentOn(12, signed))).toBe(false);
     expect(await githubNotices()).toEqual([]);
 
@@ -238,7 +238,7 @@ describe("what happens on GitHub wakes the agent it concerns (ADR 0156)", () => 
     await deliver("issue_comment", commentOn(5, "Who owns this one?", MEMBER_GH, false));
     expect(await githubNotices()).toEqual([]);
 
-    await deliver("issue_comment", commentOn(5, "@agentes-chat can someone take this bug?", MEMBER_GH, false));
+    await deliver("issue_comment", commentOn(5, "@dougbot can someone take this bug?", MEMBER_GH, false));
     const [notice] = await githubNotices();
     expect(notice?.authorAgentId).toBe(hand?.id);
     expect(refsOf(notice)).toMatchObject({ item: "issue", unowned: "1", personId: f.owner.id });
@@ -255,7 +255,7 @@ describe("what happens on GitHub wakes the agent it concerns (ADR 0156)", () => 
   test("a stranger naming the app on an item no agent worked on: a notice for whoever connected the account", async () => {
     await world({ rightHand: true });
     const hand = await rightHandOf();
-    await deliver("issue_comment", commentOn(6, "@agentes-chat please fix the build", STRANGER_GH, false));
+    await deliver("issue_comment", commentOn(6, "@dougbot please fix the build", STRANGER_GH, false));
     const [notice] = await githubNotices();
     // The owner installed the app: their DM with the right hand, waking nobody.
     expect(notice?.authorAgentId).toBe(hand?.id);
@@ -276,7 +276,7 @@ describe("what happens on GitHub wakes the agent it concerns (ADR 0156)", () => 
 
     // Nobody who connected it is here anymore: nobody to tell.
     await f.db.update(schema.githubAppInstallations).set({ createdByUserId: null });
-    await deliver("issue_comment", commentOn(7, "@agentes-chat anyone?", STRANGER_GH, false));
+    await deliver("issue_comment", commentOn(7, "@dougbot anyone?", STRANGER_GH, false));
     expect(await githubNotices()).toHaveLength(2);
   });
 
@@ -395,9 +395,9 @@ describe("reading what GitHub sent", () => {
       number: 3,
       mentioned: false,
     });
-    expect(of("issue_comment", commentOn(3, "Thanks @agentes-chat[bot]!"))?.mentioned).toBe(true);
+    expect(of("issue_comment", commentOn(3, "Thanks @dougbot[bot]!"))?.mentioned).toBe(true);
     // An email address or a longer handle isn't the app.
-    expect(of("issue_comment", commentOn(3, "mail me@agentes-chat or @agentes-chat-two"))?.mentioned).toBe(false);
+    expect(of("issue_comment", commentOn(3, "mail me@dougbot or @dougbot-two"))?.mentioned).toBe(false);
     const review = (state: string, body: string) => ({
       ...base(MEMBER_GH),
       action: "submitted",
@@ -420,7 +420,7 @@ describe("reading what GitHub sent", () => {
       action: "created",
       discussion: { number: 9, body, html_url: "https://github.com/acme/app/discussions/9" },
     });
-    expect(of("discussion", opened("@agentes-chat what do you think?"))).toMatchObject({
+    expect(of("discussion", opened("@dougbot what do you think?"))).toMatchObject({
       action: "opened",
       item: "discussion",
     });

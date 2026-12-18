@@ -3535,7 +3535,7 @@
     "meHint": "你的照片会向你所在工作区的成员显示。"
   },
   "brand": {
-    "basedOn": "基于 Codari Global, LLC 的 DougBot · AGPL-3.0",
+    "basedOn": "遵循 AGPL-3.0 许可证的自由软件",
     "source": "DougBot 源代码"
   },
   "live": {

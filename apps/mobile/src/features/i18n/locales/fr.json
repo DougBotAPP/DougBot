@@ -3820,7 +3820,7 @@
     "meHint": "Votre photo est visible par les personnes de vos espaces de travail."
   },
   "brand": {
-    "basedOn": "Basé sur DougBot de Codari Global, LLC · AGPL-3.0",
+    "basedOn": "Logiciel libre sous la licence AGPL-3.0",
     "source": "Code source de DougBot"
   },
   "live": {

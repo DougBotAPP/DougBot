@@ -279,7 +279,7 @@ Questions first? Write to [dev@dougbot.app](mailto:dev@dougbot.app).
 
 ## Contribute
 
-DougBot is built in the open, and anyone can help. Fork the repository, make your change with tests, sign off every
+DougBot is built in the open, and everyone on the team can help. Make your change in a branch with tests, sign off every
 commit (`git commit -s`) and open a pull request against `main`: what lands here reaches every server that updates.
 The steps are in [CONTRIBUTING.md](https://github.com/DougBotAPP/dougbot/blob/main/.github/CONTRIBUTING.md), and the
 engineering rules, for people and coding agents, in [CLAUDE.md](https://github.com/DougBotAPP/dougbot/blob/main/CLAUDE.md).
@@ -294,8 +294,6 @@ engineering rules, for people and coding agents, in [CLAUDE.md](https://github.c
 
 ## License and credits
 
-DougBot is free software under the [AGPL-3.0](https://github.com/DougBotAPP/dougbot/blob/main/LICENSE). Based on
-[agentes.chat](https://agentes.chat) by Codari Global, LLC
-([NOTICE](https://github.com/DougBotAPP/dougbot/blob/main/NOTICE)).
+DougBot is free software under the [AGPL-3.0](https://github.com/DougBotAPP/dougbot/blob/main/LICENSE).
 
 <sub>[dougbot.app](https://dougbot.app) · [Terms](https://dougbot.app/terms) · [Privacy](https://dougbot.app/privacy)</sub>

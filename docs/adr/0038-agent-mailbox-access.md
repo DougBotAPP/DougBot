@@ -3,7 +3,7 @@
 - Status: Accepted (built; not yet tried against real Composio or IMAP servers)
 - Date: 2026-10-18
 - Extends: ADR 0015 (Tool Gateway and approvals), ADR 0016 (connectors), ADR 0007 (credentials)
-- Out of scope: an address of the agent's own (`ana@org.agentes.chat`), which gets its own ADR
+- Out of scope: an address of the agent's own (`ana@org.DougBot`), which gets its own ADR
 
 ## Context
 
@@ -101,7 +101,7 @@ KMS is not a prerequisite for email. Gmail and Outlook through Composio store no
 ## Consequences
 
 - People get Gmail and Outlook without us going through Google's verification and CASA. In exchange:
-  - The consent screen says "Composio". Showing agentes.chat needs our own Google OAuth app, and then verification and CASA are ours.
+  - The consent screen says "Composio". Showing DougBot needs our own Google OAuth app, and then verification and CASA are ours.
   - Composio is a data processor under the LGPD, and sees email content (`SELF_HOSTING.md` lists what it receives).
   - We depend on their pricing:
     - Pro is $29 a month, then about $0.0003–0.0005 per call.

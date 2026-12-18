@@ -277,7 +277,7 @@ Dúvidas antes? Escreva para [dev@dougbot.app](mailto:dev@dougbot.app).
 
 ## Contribuir
 
-O DougBot é feito às claras, e qualquer pessoa pode ajudar. Faça um fork, faça a mudança com testes, assine cada commit
+O DougBot é feito às claras, e todo mundo do time pode ajudar. Faça a mudança num branch, com testes, assine cada commit
 (`git commit -s`) e abra um PR para o `main`: o que entra aqui chega a todo servidor que se atualiza. O passo a passo
 está no [CONTRIBUTING.md](https://github.com/DougBotAPP/dougbot/blob/main/.github/CONTRIBUTING.md#português), e as
 regras de engenharia, para pessoas e agentes de código, no [CLAUDE.md](https://github.com/DougBotAPP/dougbot/blob/main/CLAUDE.md).
@@ -292,8 +292,6 @@ regras de engenharia, para pessoas e agentes de código, no [CLAUDE.md](https://
 
 ## Licença e créditos
 
-O DougBot é software livre sob a licença [AGPL-3.0](https://github.com/DougBotAPP/dougbot/blob/main/LICENSE). Baseado
-no [agentes.chat](https://agentes.chat), da Codari Global, LLC
-([NOTICE](https://github.com/DougBotAPP/dougbot/blob/main/NOTICE)).
+O DougBot é software livre sob a licença [AGPL-3.0](https://github.com/DougBotAPP/dougbot/blob/main/LICENSE).
 
 <sub>[dougbot.app](https://dougbot.app) · [Termos](https://dougbot.app/termos) · [Privacidade](https://dougbot.app/privacidade)</sub>

@@ -187,7 +187,7 @@
       "confirmYes": "はい、アプリにログインします",
       "confirmNo": "心当たりがありません",
       "done": "準備完了です。",
-      "doneLead": "agentesアプリにログインしました。このタブは閉じてかまいません。",
+      "doneLead": "DougBot アプリにログインしました。このタブは閉じてかまいません。",
       "expired": "このリクエストは期限切れです。",
       "expiredLead": "アプリに戻って、もう一度{{provider}}を選んでください。",
       "handover": "別のデバイスのアカウントでログインしています…",
@@ -1525,7 +1525,7 @@
       "devin": "Devin",
       "opencode": "OpenCode",
       "needs": {
-        "keys": "プランのキーを使うには、コンピューターのagentesをアップデートしてください"
+        "keys": "プランのキーを使うには、コンピューターの DougBot をアップデートしてください"
       },
       "noComputer": "アカウントは接続済みのコンピューターに保存されます。まずあなたのコンピューターを接続してください。",
       "addComputer": "コンピューターを接続",
@@ -4356,11 +4356,11 @@
       "askNoEmail": "{{name}}さんが詳細を入力欄に入れた状態で会話を開きます。起きたことを書いて送ってください。"
     },
     "about": {
-      "basedOn": "Codari Global, LLC の <site>agentes.chat</site> をもとにしています · AGPL-3.0",
+      "basedOn": "AGPL-3.0 ライセンスのフリーソフトウェア。",
       "version": "バージョン",
       "license": "<license>GNU Affero General Public License v3</license> のもとで提供される自由ソフトウェアです。保証はありません。",
       "source": "ソースコード",
-      "copyright": "Copyright © 2026 Codari Global, LLC およびコントリビューター",
+      "copyright": "Copyright © 2026 DougBot およびコントリビューター",
       "firecrawlLocal": "<repo>Firecrawl Local</repo>によるネイティブWeb抽出 · AGPL-3.0",
       "historyTitle": "アップデート履歴",
       "historyShowAll": "すべてのアップデートを表示 ({{count}})",
@@ -5148,7 +5148,7 @@
         "serverOffChip": "サーバーでオフ",
         "unknownChip": "未報告",
         "ready": "{{name}}で準備完了です。画面とコード実行の権限を持つエージェントが、ここでネイティブアプリを読み取り・操作できます（Webブラウザーは除く）。",
-        "serverOff": "{{name}}では対応していますが、このサーバーでは無効です。サーバー管理者に`PERSON_APPS_ENABLED=true`を有効にしてサーバーを再起動するよう依頼してください。",
+        "serverOff": "{{name}}では対応していますが、このサーバーでは無効です。DougBot のサーバー管理者に`PERSON_APPS_ENABLED=true`を有効にしてサーバーを再起動するよう依頼してください。",
         "unavailable": "このコンピューターではローカルアプリ操作を利用できません。",
         "unknown": "ローカルアプリ対応を報告するため、{{name}}のDougBotアプリを更新または再接続してください。"
       },
@@ -7224,7 +7224,7 @@
       "companyLead": "Dougはチームをつくる前にこれを読みます。",
       "shortcut": "公開用の短縮アドレス（任意）",
       "reserve": "予約",
-      "shortcutHint": "このサーバーの名前は変更できません。現在のアドレスも引き続き使えます。",
+      "shortcutHint": "DougBot の名前は固定で、変わることがありません。現在のアドレスも引き続き使えます。",
       "taken": "この名前は使用中です。別の名前を選んでください。",
       "unavailable": "確認できませんでした。再試行するか、短縮アドレスなしで続けてください。",
       "name": "会社名",
@@ -8274,9 +8274,9 @@
     "apkLink": "Android 版をダウンロード (APK)"
   },
   "openOnPhone": {
-    "qr": "agentesアプリにログインするためのQRコード",
+    "qr": "DougBot アプリにログインするためのQRコード",
     "making": "コードを作成中…",
-    "stepApp": "スマートフォンにagentesアプリをインストールしてください。",
+    "stepApp": "スマートフォンに DougBot アプリをインストールしてください。",
     "stepAppTestflight": "iPhone では TestFlight から DougBot をインストールします（コード {{code}}）。",
     "stepAndroidApk": "Androidでは、スマートフォンのブラウザで<0>{{page}}</0>を開き、APKファイルをインストールします。",
     "stepIphoneSoon": "iPhoneでは、アプリはまだ利用できません。",
@@ -11031,7 +11031,7 @@
         "two": "環境設定",
         "three": "「ブラウザ」をオンにする",
         "done": "これで完了です。このページは自動で検知するので、再読み込みは不要です。",
-        "menuOpen": "agentesを開く",
+        "menuOpen": "DougBot を開く",
         "menuPrefs": "環境設定…",
         "menuPause": "一時停止",
         "menuQuit": "終了",
@@ -11205,7 +11205,7 @@
       "setAll": "すべて変更",
       "connectors": "{{org}}のコネクタ",
       "connectorsPersonal": "あなたのコネクタ",
-      "builtin": "agentesに組み込み",
+      "builtin": "DougBot に組み込み",
       "noMatch": "「{{q}}」に一致するものはありません",
       "noneHere": "この絞り込みに該当するものはありません",
       "library": "スキルライブラリ",
@@ -14344,7 +14344,7 @@
         "pr_opened": "GitHubでPRが作成されたとき"
       },
       "issue": {
-        "created": "agentesでタスクが作成されたとき",
+        "created": "DougBot でタスクが作成されたとき",
         "status_changed": "タスクのステータスが変わったとき",
         "assigned": "タスクが割り当てられたとき",
         "overdue": "タスクの期限が過ぎたとき"
@@ -20411,7 +20411,7 @@
     "reconnectDoneText": "{{name}}が{{org}}に戻りました。",
     "deniedTitle": "接続されていません",
     "denied": "コンピューターは接続されませんでした。開いたのがあなたでなければ、誰もアクセスしていません。",
-    "home": "agentesへ移動"
+    "home": "DougBot へ移動"
   },
   "integrations": {
     "badge": "アプリ",
@@ -22415,7 +22415,7 @@
       "screensOff": "{{computer}}で画面表示がオフになっています。そちらでオンにしてください:",
       "screensOffOne": "{{computer}} では画面がオフです。",
       "screensMissing": "{{computer}}はまだ画面を表示できません。そのコンピューターで:",
-      "outdated": "{{name}}の画面を見るには、{{computer}}のagentesをアップデートしてください。",
+      "outdated": "{{name}}の画面を見るには、{{computer}}の DougBot をアップデートしてください。",
       "noScreen": "{{name}}にはここに表示できる画面がありません",
       "noScreenHelp": "「ツールとアクセス」で画面またはブラウザを許可してください。",
       "noComputer": "{{name}}のコンピューターを選択してください。",

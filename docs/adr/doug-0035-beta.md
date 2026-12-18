@@ -5,7 +5,7 @@ doug-0030 to doug-0033.
 
 ## Context
 
-agentes.chat opened its closed beta on its own Cloud: one server, sign-up by early-access links (ADR 0078), every
+DougBot opened its closed beta on its own Cloud: one server, sign-up by early-access links (ADR 0078), every
 workspace with a computer the platform provisions (ADR 0056 §10) and the platform's own key behind its small judge
 (ADR 0073), capped per workspace (`limitPlatformNanoUsd`). The agents themselves thought with the workspace's key or
 the AI accounts on its computer.

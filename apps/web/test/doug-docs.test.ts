@@ -118,13 +118,12 @@ test("the docs' menu puts a server of one's own before the Cloud, which says it 
   expect(docsWords("en").groups.cloud).toBe("DougBot Cloud (invitation only)");
 });
 
-test("the open source page names where the work comes from", () => {
+test("the open source page says it is free software under the AGPL-3.0", () => {
   for (const locale of ["pt-BR", "en"]) {
     const text = blocksOf(ABOUT_SLUG, locale)
       .flatMap(({ line }) => helpInline(line).map((p) => p.text))
       .join(" ");
-    expect(text).toContain("agentes.chat");
-    expect(text).toContain("Codari Global, LLC");
     expect(text).toContain("AGPL-3.0");
+    expect(text).not.toMatch(/agentes\.chat|Codari/);
   }
 });

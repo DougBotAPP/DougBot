@@ -145,7 +145,7 @@ test("a Mac runner under the earlier names: booted out, moved, its plist gone", 
 
 test("the other app's service under the earlier names is never touched", () => {
   const pc = earlier();
-  // agentes.chat's runner: the same unit name, a home of its own.
+  // A runner of an earlier version: the same unit name, a home of its own.
   const theirs = {
     runtime: RUNTIME,
     script: "/opt/agentes-chat/agentes-runner.mjs",
@@ -213,7 +213,7 @@ test("moveHome: a rename, entries into a folder that is there, never over anythi
   expect(moveHome(from, to)).toBe(`${to} already has tasks`);
   expect(readdirSync(from).sort()).toEqual(["runner.log", "tasks"]);
 
-  // A home that holds desktop apps' homes (`orgs`, the agentes.chat app's): those stay, with their folder.
+  // A home that holds desktop apps' homes (`orgs`, the earlier app's): those stay, with their folder.
   const shared = path.join(root, "c");
   const next = path.join(root, "d");
   mkdirSync(path.join(shared, "orgs/theirs"), { recursive: true });

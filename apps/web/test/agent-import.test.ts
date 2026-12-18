@@ -1014,7 +1014,7 @@ describe("dougbot bundle", () => {
 
     const legacy = parseImport([
       {
-        name: "agentes-chat-export.json",
+        name: "dougbot-export.json",
         text: JSON.stringify({
           ...ourBundle,
           format: "agenteschat.bundle",

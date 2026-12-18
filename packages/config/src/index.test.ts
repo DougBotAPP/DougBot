@@ -73,11 +73,15 @@ describe("loadConfig", () => {
     );
   });
 
-  test("agentes.chat's own servers have their legal links without extra settings", () => {
-    const app = loadConfig({ ...valid, PUBLIC_URL: "https://app.agentes.chat" });
-    expect(app.TERMS_URL).toBe("https://app.agentes.chat/terms");
-    expect(app.PRIVACY_URL).toBe("https://app.agentes.chat/privacy");
-    expect(loadConfig({ ...valid, PUBLIC_URL: "https://agentes.chat" }).TERMS_URL).toBe("https://agentes.chat/terms");
+  test("DougBot's own servers have their legal links without extra settings", () => {
+    const app = loadConfig({ ...valid, PUBLIC_URL: "https://app.dougbot.app" });
+    expect(app.TERMS_URL).toBe("https://app.dougbot.app/terms");
+    expect(app.PRIVACY_URL).toBe("https://app.dougbot.app/privacy");
+    expect(loadConfig({ ...valid, PUBLIC_URL: "https://dougbot.app" }).TERMS_URL).toBe("https://dougbot.app/terms");
+    // A server still on the earlier hosts keeps the same behavior.
+    expect(loadConfig({ ...valid, PUBLIC_URL: "https://app.agentes.chat" }).TERMS_URL).toBe(
+      "https://app.agentes.chat/terms",
+    );
   });
 
   test("a server that doesn't name its company keeps the sign-in screen as it was: no legal links", () => {
@@ -104,13 +108,16 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...valid, PRIVACY_URL: "not a url" })).toThrow();
   });
 
-  test("agentes.chat's own servers send from ping@agentes.chat, whichever of its addresses they are at", () => {
-    for (const site of ["https://app.agentes.chat", "https://agentes.chat"]) {
-      // DougBot: the name a person reads is this instance's; the address stays the servers' own.
-      expect(loadConfig({ ...valid, PUBLIC_URL: site }).EMAIL_FROM).toBe("DougBot <ping@agentes.chat>");
+  test("DougBot's own servers send from ping@dougbot.app, whichever of its addresses they are at", () => {
+    for (const site of ["https://app.dougbot.app", "https://dougbot.app"]) {
+      // The name a person reads is this instance's; the address stays the servers' own.
+      expect(loadConfig({ ...valid, PUBLIC_URL: site }).EMAIL_FROM).toBe("DougBot <ping@dougbot.app>");
     }
-    const set = loadConfig({ ...valid, PUBLIC_URL: "https://app.agentes.chat", EMAIL_FROM: "ops@agentes.chat" });
-    expect(set.EMAIL_FROM).toBe("ops@agentes.chat");
+    const set = loadConfig({ ...valid, PUBLIC_URL: "https://app.dougbot.app", EMAIL_FROM: "ops@dougbot.app" });
+    expect(set.EMAIL_FROM).toBe("ops@dougbot.app");
+    // A server still on the earlier hosts keeps that domain for its mail.
+    const older = loadConfig({ ...valid, PUBLIC_URL: "https://app.agentes.chat" });
+    expect(older.EMAIL_FROM).toBe("DougBot <ping@agentes.chat>");
     // Elsewhere it stays unset: the sender is ping@ on the host of PUBLIC_URL.
     expect(loadConfig({ ...valid, PUBLIC_URL: "https://chat.example.com" }).EMAIL_FROM).toBeUndefined();
   });
@@ -455,7 +462,7 @@ describe("GITHUB_APP_PRIVATE_KEY", () => {
 });
 
 describe("phone push settings", () => {
-  test("auto by default, through agentes.chat's relay unless told otherwise; the relay only over https", () => {
+  test("auto by default, through the push relay unless told otherwise; the relay only over https", () => {
     const config = loadConfig(valid);
     expect(config.PUSH_SENDER).toBe("auto");
     expect(config.PUSH_RELAY_URL).toBe("https://dougbot.app/api/push-relay/v1");

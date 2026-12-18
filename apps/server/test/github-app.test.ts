@@ -13,7 +13,7 @@ const env = {
   GITHUB_APP_ID: "123",
   // base64 of the PEM file, as people paste it into a hosting panel.
   GITHUB_APP_PRIVATE_KEY: Buffer.from(PEM).toString("base64"),
-  GITHUB_APP_SLUG: "agentes-chat",
+  GITHUB_APP_SLUG: "dougbot",
   GITHUB_APP_CLIENT_ID: "Iv1.client",
   GITHUB_APP_CLIENT_SECRET: "client-secret",
   GITHUB_APP_WEBHOOK_SECRET: "hook-secret",
@@ -49,12 +49,12 @@ const http = (async (input: string | URL | Request, init?: RequestInit) => {
     return Response.json(
       {
         id: 4242,
-        slug: "agentes-chat-localhost",
+        slug: "dougbot-localhost",
         client_id: "Iv1.made",
         client_secret: "made-client-secret",
         webhook_secret: "made-hook-secret",
         pem: PEM,
-        html_url: "https://github.com/apps/agentes-chat-localhost",
+        html_url: "https://github.com/apps/dougbot-localhost",
       },
       { status: 201 },
     );
@@ -89,7 +89,7 @@ test("install from the app: state, callback binding, list, and the webhook unbin
   expect(info).toEqual({
     installable: true,
     installations: [],
-    setup: { source: "env", slug: "agentes-chat", htmlUrl: null, state: "ok", canCreate: false },
+    setup: { source: "env", slug: "dougbot", htmlUrl: null, state: "ok", canCreate: false },
     ownerCreates: false,
   } as unknown as Info);
 
@@ -97,7 +97,7 @@ test("install from the app: state, callback binding, list, and the webhook unbin
     await owner(`/api/app/organizations/${orgId}/github-app/install`, { json: { returnTo: "/conectores" } })
   ).json()) as { installUrl: string };
   const url = new URL(installUrl);
-  expect(url.origin + url.pathname).toBe("https://github.com/apps/agentes-chat/installations/new");
+  expect(url.origin + url.pathname).toBe("https://github.com/apps/dougbot/installations/new");
   const state = url.searchParams.get("state") ?? "";
 
   // An installation the person's GitHub account can't see is refused, back where it started.
@@ -191,8 +191,8 @@ test("what happens on the items is queued once per delivery; the owner is told w
   // GitHub has the app subscribed to issues alone.
   const withApp = (async (input: string | URL | Request, init?: RequestInit) =>
     String(input) === "https://api.github.com/app"
-      ? Response.json({ slug: "agentes-chat", events: ["issues"], owner: { login: "acme", type: "Organization" } })
-      : String(input) === "https://api.github.com/users/agentes-chat%5Bbot%5D"
+      ? Response.json({ slug: "dougbot", events: ["issues"], owner: { login: "acme", type: "Organization" } })
+      : String(input) === "https://api.github.com/users/dougbot%5Bbot%5D"
         ? Response.json({ id: 1, avatar_url: "https://avatars.githubusercontent.com/u/70?v=4" })
         : http(input, init)) as typeof fetch;
   t = await createTestServer({ http: withApp, env });
@@ -203,7 +203,7 @@ test("what happens on the items is queued once per delivery; the owner is told w
     setup: { events?: { missing: string[]; url: string }; logo?: { url: string } };
   };
   // Nor has it a logo: its bot wears the owner's photo.
-  expect(info.setup.logo).toEqual({ url: "https://github.com/organizations/acme/settings/apps/agentes-chat" });
+  expect(info.setup.logo).toEqual({ url: "https://github.com/organizations/acme/settings/apps/dougbot" });
   expect(info.setup.events).toEqual({
     missing: [
       "issue_comment",
@@ -214,7 +214,7 @@ test("what happens on the items is queued once per delivery; the owner is told w
       "discussion",
       "discussion_comment",
     ],
-    url: "https://github.com/organizations/acme/settings/apps/agentes-chat/permissions",
+    url: "https://github.com/organizations/acme/settings/apps/dougbot/permissions",
   });
 
   await t.db
@@ -226,7 +226,7 @@ test("what happens on the items is queued once per delivery; the owner is told w
     repository: { full_name: "acme/app" },
     sender: { id: 5, login: "someone", type: "User" },
     issue: { number: 3, html_url: "https://github.com/acme/app/issues/3" },
-    comment: { body: "@agentes-chat hi", html_url: "https://github.com/acme/app/issues/3#issuecomment-1" },
+    comment: { body: "@dougbot hi", html_url: "https://github.com/acme/app/issues/3#issuecomment-1" },
   });
   const hook = (event: string, delivery: string) =>
     t.app.request("/api/github-app/webhook", {
@@ -417,7 +417,7 @@ test("from the phone: the return goes back to the app with installation_id, whic
   expect(handed.headers.get("location")).toBe(`dougbot://connectors/oauth?state=${state}&code=c&installation_id=7`);
   const refused = await browser(t)(`/api/app/github-app/callback?state=${state}&setup_action=request`);
   expect(refused.headers.get("location")).toBe("dougbot://connectors/oauth?error=requested");
-  // A phone build from before doug-0207 sends the older marker and waits on agentes.chat's scheme.
+  // A phone build from before doug-0207 sends the older marker and waits on the older scheme.
   const older = await start("app:connectors");
   const olderBack = await browser(t)(`/api/app/github-app/callback?state=${older}&setup_action=request`);
   expect(olderBack.headers.get("location")).toBe("agenteschat://connectors/oauth?error=requested");
@@ -511,15 +511,15 @@ test("the server's own app: its owner creates it on GitHub with the manifest, th
     installable: true,
     setup: {
       source: "settings",
-      slug: "agentes-chat-localhost",
-      htmlUrl: "https://github.com/apps/agentes-chat-localhost",
+      slug: "dougbot-localhost",
+      htmlUrl: "https://github.com/apps/dougbot-localhost",
       canCreate: false,
     },
   });
   const { installUrl } = (await (
     await owner(`/api/app/organizations/${orgId}/github-app/install`, { json: {} })
   ).json()) as { installUrl: string };
-  expect(installUrl).toStartWith("https://github.com/apps/agentes-chat-localhost/installations/new?state=");
+  expect(installUrl).toStartWith("https://github.com/apps/dougbot-localhost/installations/new?state=");
   // Its webhook secret is the one GitHub made.
   const body = JSON.stringify({ action: "deleted", installation: { id: 1 } });
   const hook = await t.app.request("/api/github-app/webhook", {
@@ -554,7 +554,7 @@ test("the server's own app: its owner creates it on GitHub with the manifest, th
   expect(replay.headers.get("location")).toBe("dougbot://connectors/oauth?error=not_allowed");
 });
 
-test("the server's app is the environment's when set (409), and nobody's on agentes.chat (404)", async () => {
+test("the server's app is the environment's when set (409), and nobody's on DougBot Cloud (404)", async () => {
   t = await createTestServer({ http, env });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -563,7 +563,7 @@ test("the server's app is the environment's when set (409), and nobody's on agen
   expect(((await started.json()) as { error: { code: string } }).error.code).toBe("github_app_env");
   await t.close();
 
-  const origin = "https://app.agentes.chat";
+  const origin = "https://app.dougbot.app";
   t = await createTestServer({ http, env: { ...env, ALLOW_SIGNUP: "true", PUBLIC_URL: origin } });
   const first = browser(t);
   const signedUp = await first("/api/auth/sign-up/email", {

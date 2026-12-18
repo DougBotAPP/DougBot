@@ -9,7 +9,7 @@ import { CompaniesPage } from "@/pages/CompaniesPage";
 /**
  * Entry point: signed in, the last organization (opened anew: where the person chose, ADR 0108) or onboarding;
  * signed out, the company landing page on a server that shows it (the same `/empresas` page, ADR doug-0033), and
- * sign-in everywhere else: in the desktop app, with an `?open=`, on a server's first run, or on agentes.chat's own servers (their landing page
+ * sign-in everywhere else: in the desktop app, with an `?open=`, on a server's first run, or on DougBot's own servers (their landing page
  * is its own site, `LANDING_URL`). Sign-in itself always lives at `/login`. `?open=jev` (the desktop app's Jev row) goes
  * on to Settings › AI accounts, where the server's owner finds Jev's key, after signing in if need be. `?open=password`
  * (the desktop app's "Add a password") opens the add-a-password dialog in the workspace (`?account=password`).

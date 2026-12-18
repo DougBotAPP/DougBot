@@ -41,7 +41,7 @@ export type ConversationRow =
       key: string;
       channelId: string;
       name: string;
-      /** This fork's group name and photo (`channels.display_name`, `channels.icon`); null: the `#name` and the "#". */
+      /** The channel's display name and photo (`channels.display_name`, `channels.icon`); null: the `#name` and the "#". */
       displayName: string | null;
       icon: string | null;
       topic: string;

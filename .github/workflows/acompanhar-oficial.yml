@@ -1,8 +1,9 @@
 # Doug: acompanha o nível de cima todo dia, sozinho (fluxo em SYNC-DOUG.md; os três níveis em
 # docs/adr/doug-0044-dougbot-official-repo.md):
-#   - no repositório oficial do DougBot (OFICIAL abaixo), o de cima é o agentes.chat;
-#   - num fork dele (o DougBot de uma empresa, ou o de qualquer um), o de cima é o DougBot oficial. Ele é privado: o fork
-#     guarda um token que o lê no segredo DOUGBOT_OFICIAL_TOKEN (fine-grained, só Contents: read do oficial).
+#   - no repositório oficial do DougBot (OFICIAL abaixo), o de cima é o projeto de origem (a URL física dele fica na
+#     mecânica de sincronia, UPSTREAM_URL abaixo);
+#   - num repositório filiado (o DougBot de uma empresa), o de cima é o DougBot oficial. Ele é privado: o repositório
+#     filiado guarda um token que o lê no segredo DOUGBOT_OFICIAL_TOKEN (fine-grained, só Contents: read do oficial).
 #
 #   1. Se o upstream/main já está contido no main, termina.
 #   2. Mistura o upstream/main num branch `atualizacao/oficial-AAAA-MM-DD` a partir do main.
@@ -18,7 +19,7 @@
 #
 # Ensaio: rodado à mão fora do main (ex.: `gh workflow run acompanhar-oficial.yml --ref <branch> -f base=<branch>`)
 # ou com `ensaio=true`, faz tudo, inclusive o portão, mas não grava nada: nem main, nem tag, nem issue.
-name: Acompanhar o oficial
+name: Acompanhar o repositório de origem
 on:
   schedule:
     - cron: "0 6 * * *"
@@ -76,7 +77,7 @@ jobs:
           git config user.email "info@dougbot.app"
           git remote add upstream "$UPSTREAM_URL"
           if [ -n "$UPSTREAM_TOKEN" ]; then
-            # O oficial privado, lido pelo fork com o token dele (só neste remoto, nunca impresso).
+            # O oficial privado, lido pelo repositório filiado com o token dele (só neste remoto, nunca impresso).
             git config "http.$UPSTREAM_URL.extraheader" "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$UPSTREAM_TOKEN" | base64 -w0)"
           fi
           git fetch --quiet --no-tags upstream main

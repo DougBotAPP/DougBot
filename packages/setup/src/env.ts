@@ -1,10 +1,10 @@
 /**
- * The setup's variables are `DOUGBOT_*`. agentes.chat, which DougBot comes from, named them `AGENTES_*`, and a script
- * or an installer written before the rename still sets those, so both are read, DougBot's winning when both are set
+ * The setup's variables are `DOUGBOT_*`; before the rename they were `AGENTES_*`, and a script
+ * or an installer written then still sets those, so both are read, DougBot's winning when both are set
  * (docs/adr/doug-0210-dougbot-env-names.md). What the setup itself sets for another program is DougBot's alone.
  */
 
-/** agentes.chat's prefix, read wherever a value may come from before the rename. */
+/** The prefix before the rename, read wherever a value may come from then. */
 export const LEGACY_ENV_PREFIX = "AGENTES_";
 
 /** A variable under DougBot's name, else under the older one. Empty counts as unset. */

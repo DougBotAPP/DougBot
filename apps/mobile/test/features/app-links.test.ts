@@ -12,7 +12,7 @@ import {
 } from "../../src/features/links/app-links";
 import { rememberLink, takeLink } from "../../src/features/links/pending";
 
-const W = "https://app.agentes.chat";
+const W = "https://app.dougbot.app";
 const O = "org-1";
 /** The `/link` an address opens, as its parameters. */
 const linkOf = (url: string) => {

@@ -169,7 +169,7 @@ describe("AcCaffeinate & LaunchAgent persistence", () => {
 
   test("desktopLaunchAgentLabel and desktopLaunchAgentPlist format valid LaunchAgent XML", () => {
     const label = desktopLaunchAgentLabel("home-123");
-    // DougBot's prefix, never the agentes.chat app's (docs/adr/doug-0211-runner-names.md).
+    // DougBot's prefix, never the earlier app's (docs/adr/doug-0211-runner-names.md).
     expect(DESKTOP_LAUNCHD_PREFIX).toBe("app.dougbot.runner.desktop.");
     expect(label).toBe(`${DESKTOP_LAUNCHD_PREFIX}home-123`);
     const plist = desktopLaunchAgentPlist(

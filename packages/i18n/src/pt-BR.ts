@@ -7,6 +7,6 @@ import { mergeLocaleTrees } from "./tree";
  * Português do Brasil. English (`en.ts`) is the source: `test/locales.test.ts` checks this file holds every key,
  * plural form and placeholder of it. The comments here are notes for translators.
  * Rules (docs/design/design-system/README.md): short sentences, active voice,
- * no exclamation marks, buttons start with a verb, "agentes" in lower case.
+ * no exclamation marks, buttons start with a verb, "DougBot" never gets translated.
  */
 export const ptBR = mergeLocaleTrees(ptBRBoot, ptBRRest) satisfies LocaleStrings;

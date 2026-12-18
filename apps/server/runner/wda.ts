@@ -360,8 +360,8 @@ export const teamLabel = (t: AppleTeam) => (t.free ? `${t.name} (Personal Team)`
  */
 export const HELPER_BUNDLE_PREFIX = "app.dougbot.wda.";
 /**
- * The prefix before DougBot's names (docs/adr/doug-0211-runner-names.md, continuing doug-0206), also the agentes.chat
- * runner's. A team that already has a helper built under it keeps it: another id is another App ID (a free team may
+ * The prefix before DougBot's names (docs/adr/doug-0211-runner-names.md, continuing doug-0206), also the runner's of an
+ * earlier version. A team that already has a helper built under it keeps it: another id is another App ID (a free team may
  * register only a few a week) and another app on the phone, signed and trusted again. Never used for a new team.
  */
 export const LEGACY_HELPER_BUNDLE_PREFIX = "chat.agentes.wda.";

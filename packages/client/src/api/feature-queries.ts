@@ -665,7 +665,7 @@ export function useMoveConnectionToTeam(orgId: string) {
  */
 export const APP_OAUTH_RETURN = "app:dougbot";
 
-/** The marker every server knows, answered on agentes.chat's `agenteschat://`: for a server from before doug-0207. */
+/** The marker every server knows, answered on the earlier scheme `agenteschat://`: for a server from before doug-0207. */
 export const LEGACY_APP_OAUTH_RETURN = "app:connectors";
 
 /** The phone app (see `APP_OAUTH_RETURN`) or the desktop app's window finishes an authorization it started. */

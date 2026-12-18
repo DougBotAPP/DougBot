@@ -49,7 +49,7 @@ card. The dialog says the version change, one sentence about the backup and the 
   them, and from then on the comparison is exact.
 - Production builds from source with its own script and publishes the image, so it never sees the button. That script
   passes `DOUG_COMMIT` to its build.
-- A fork running its own image sets `UPDATE_IMAGE` and `SOURCE_URL`. `UPDATES=off` turns the check and the button off.
+- A modified version running its own image sets `UPDATE_IMAGE` and `SOURCE_URL`. `UPDATES=off` turns the check and the button off.
 - The script leaves a runner on the same machine as it is. A later change can run the server's `install.sh
   --when-idle` after a swap, as production's script does.
 

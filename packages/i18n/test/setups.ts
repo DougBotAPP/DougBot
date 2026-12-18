@@ -15,14 +15,14 @@ export const PHRASES: Record<Condition, Record<Locale, readonly RegExp[]>> = {
       /\bwe're on it\b/i,
       /\balways on\b/i,
       /\bday and night\b/i,
-      /\bagentes(\.chat)? storage\b/i,
+      /\b(DougBot|agentes(\.chat)?) storage\b/i,
     ],
     "pt-BR": [
       /\bnosso armazenamento\b/i,
       /\bestamos cuidando\b/i,
       /\bsempre ligad/i,
       /\bdia e noite\b/i,
-      /\barmazenamento do agentes\b/i,
+      /\barmazenamento do (DougBot|agentes)\b/i,
     ],
   },
   /** Self-host: a server someone runs, computers people connect. */
@@ -127,7 +127,7 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "computers.hostMissing",
     "connectAi.wait.connecting",
     "errors.mission.unavailable",
-    // The feedback form's line on who reads it, where the server isn't one of agentes.chat's own (`auth-config.cloud`).
+    // The feedback form's line on who reads it, where the server isn't one of DougBot's own (`auth-config.cloud`).
     "feedback.goesServer",
     "feedback.offer.goesServer",
     "feedback.offer.sentServer",
@@ -208,7 +208,7 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // and the link's refusals.
     "auth.forgotHere.",
     "errors.passwordLink.",
-    // The companies' requests (`/empresas`): agentes.chat's own servers serve neither the form nor the team's list
+    // The companies' requests (`/empresas`): DougBot's own servers serve neither the form nor the team's list
     // (`!isAgentesCloud`), so its words, "this server sends no email" among them, are self-hosting's alone.
     "companies.",
     // Continue on this Mac's refusals: only on the server the desktop app runs on the person's computer.
@@ -217,8 +217,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // The catalog's line for a server without Composio (`composioOffText`): the Cloud always has its key.
     "connectors.composio.off_one",
     "connectors.composio.off_other",
-    // The server's own GitHub App card goes only to its pinned owner off agentes.chat (`setup` is null elsewhere), and
-    // the admins' line about it only where `ownerCreates` (false on agentes.chat, ADR 0156).
+    // The server's own GitHub App card goes only to its pinned owner off DougBot's own hosts (`setup` is null
+    // elsewhere), and the admins' line about it only where `ownerCreates` (false on our own hosts, ADR 0156).
     "githubApp.server.",
     "githubApp.ownerHint",
     // The outdated-server notice (docs/adr/doug-0071-outdated-server-notice.md): absent on DougBot's own servers.
@@ -340,7 +340,7 @@ export const ANYWHERE: readonly string[] = [
   "desktop.connect.",
   "desktop.link.",
   "desktop.servers.",
-  // The desktop app's workspaces by server: the line under a server that isn't agentes.chat, whichever server this is.
+  // The desktop app's workspaces by server: the line under a server that isn't DougBot's own, whichever this is.
   "shell.yourServer",
   // "Onde fica o seu workspace?": one's own server and the sign-in on DougBot's own, each named, whichever this is.
   "hosting.",

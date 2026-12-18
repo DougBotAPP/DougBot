@@ -27,7 +27,7 @@ background) should see four.
 3. **A IA.** Unchanged (ADR 0160): an AI account, a key or the platform's, the choice exact.
 4. **Convide pessoas.** Optional, with "Pular", which finishes the onboarding.
 
-Where the workspace waits for its first plan (agentes.chat Cloud), the plan step still comes between the team and the
+Where the workspace waits for its first plan (DougBot Cloud), the plan step still comes between the team and the
 AI: the workspace can't work before it. A self-hosted server never shows it. The phone keeps its shorter rail (the
 company, its team, the plan); the AI and the invitations are the workspace's own once it opens, as they were.
 
@@ -45,7 +45,7 @@ company, its team, the plan); the AI and the invitations are the workspace's own
   server keeps `holdBrand` and `brandPending` for older phone builds that still draw the step.
 - **The computer.** No step, and no "Conectar computador" on the team step. A row whose agent works on a computer still
   says so. The computer comes up where it already did after the onboarding: the Doug's prompt names Settings ›
-  Computers when no computer is ready, a workspace's own computer comes with its plan on agentes.chat Cloud, and an
+  Computers when no computer is ready, a workspace's own computer comes with its plan on DougBot Cloud, and an
   agent's page and Settings › Computers connect one.
 
 **The stored step.** The values are now `workspace`, `agents`, `plan`, `ai`, `team`, `done`. A workspace left on a step

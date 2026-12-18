@@ -67,7 +67,7 @@ describe("Apps de IA on the phone (ADR 0119)", () => {
   });
 
   test("Conectar um app opens the web's section; the via tag reads only an app's meta", () => {
-    expect(appsSettingsUrl("https://agentes.chat", "o-1")).toBe("https://agentes.chat/org/o-1/settings/apps");
+    expect(appsSettingsUrl("https://dougbot.app", "o-1")).toBe("https://dougbot.app/org/o-1/settings/apps");
     expect(appVia({ via: { kind: "app", name: " Cursor ", brand: "cursor" } })).toEqual({
       name: "Cursor",
       brand: "cursor",

@@ -36,9 +36,9 @@ permissions:
   contents: read
 
 env:
-  APP_IMAGE: ghcr.io/agentes-chat/agentes
-  BACKUP_IMAGE: ghcr.io/agentes-chat/backup
-  SPEECH_IMAGE: ghcr.io/agentes-chat/speech
+  APP_IMAGE: ghcr.io/dougbotapp/dougbot
+  BACKUP_IMAGE: ghcr.io/dougbotapp/backup
+  SPEECH_IMAGE: ghcr.io/dougbotapp/speech
 
 # A newer push supersedes a running check of the same branch or pull request (on main only the newest
 # commit's image matters); a release tag's run is never cancelled. A pull request's runs and a manual run
@@ -235,7 +235,7 @@ jobs:
       # Doug: the tables of our own (WhatsApp, portal, voice, twins...) are made at boot in packages/db/src/client.ts,
       # outside drizzle's journal, so here this check always fails by design (SYNC-DOUG.md). Ours is check:migrations.
       - name: Migrations are up to date with the schema
-        if: github.repository == 'agentes-chat/agentes-chat' && (success() || failure())
+        if: github.repository == 'DougBotAPP/dougbot' && (success() || failure())
         timeout-minutes: 2
         run: |
           bun run db:generate ci-drift-check
@@ -929,7 +929,7 @@ jobs:
             gh release create "$TAG" --verify-tag --title "DougBot ${TAG#v}" --generate-notes
           gh release upload "$TAG" install.sh --clobber
 
-  # A version tag's release also carries agentes.chat without Docker (ADR 0060 §2): one package per
+  # A version tag's release also carries the desktop apps without Docker (ADR 0060 §2): one package per
   # computer (macOS and Linux, x64 and arm64), each with the Bun install.sh pins, and native.json, signed
   # with the desktop updater's key, which the installer checks before it downloads anything. After
   # release-install, which makes the release.

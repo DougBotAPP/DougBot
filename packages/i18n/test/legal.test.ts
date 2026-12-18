@@ -20,7 +20,7 @@ describe("legal pages", () => {
 });
 
 describe("the privacy policy says where Workspace Content passes through our network provider", () => {
-  // agentes.chat Cloud is behind a network provider that decrypts its traffic at the data center nearest to each device:
+  // DougBot Cloud is behind a network provider that decrypts its traffic at the data center nearest to each device:
   // the list of where Workspace Content leaves our servers ("and only in them") and the countries of §9 must say so.
   // Product decision: the legal pages name no infrastructure provider (network, hosting), in any language.
   test("en", () => {
@@ -59,7 +59,7 @@ describe("the privacy policy covers every model provider a workspace may choose,
   });
 });
 
-describe("agentes.chat Cloud's restriction lines cite the Terms this server serves", () => {
+describe("DougBot Cloud's restriction lines cite the Terms this server serves", () => {
   // The section each line rests on, by its id: when the Terms are renumbered, this fails until the lines follow.
   const RESTS_ON = {
     review: "acceptable-use",
@@ -89,16 +89,14 @@ describe("agentes.chat Cloud's restriction lines cite the Terms this server serv
 
 describe("legalInline", () => {
   test("bold, emails and links", () => {
-    expect(legalInline("**Railway:** hosting. Write to privacy@agentes.chat, or see https://agentes.chat/en.")).toEqual(
-      [
-        { kind: "bold", text: "Railway:" },
-        { kind: "text", text: " hosting. Write to " },
-        { kind: "link", text: "privacy@agentes.chat", href: "mailto:privacy@agentes.chat" },
-        { kind: "text", text: ", or see " },
-        { kind: "link", text: "https://agentes.chat/en", href: "https://agentes.chat/en" },
-        { kind: "text", text: "." },
-      ],
-    );
+    expect(legalInline("**Railway:** hosting. Write to privacy@dougbot.app, or see https://dougbot.app/en.")).toEqual([
+      { kind: "bold", text: "Railway:" },
+      { kind: "text", text: " hosting. Write to " },
+      { kind: "link", text: "privacy@dougbot.app", href: "mailto:privacy@dougbot.app" },
+      { kind: "text", text: ", or see " },
+      { kind: "link", text: "https://dougbot.app/en", href: "https://dougbot.app/en" },
+      { kind: "text", text: "." },
+    ]);
   });
 });
 

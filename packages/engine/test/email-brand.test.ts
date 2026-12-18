@@ -78,9 +78,9 @@ describe("emails under this instance's name", () => {
     expect(brandText("Welcome to agentes.chat\nhttps://agentes.chat/invite/T7xQ")).toBe(
       `Welcome to ${BRAND_NAME}\nhttps://agentes.chat/invite/T7xQ`,
     );
-    // The samples as they are, at the original project's own address: its links are kept, to the letter.
+    // The samples as they are, at this instance's own address: its links are kept, to the letter.
     const e = renderEmail(EMAIL_SAMPLES["password_reset.en"] as EmailTemplate);
-    expect(`${e.html}\n${e.text}`).toContain("https://agentes.chat/reset-password?token=Qm9h3x9TZkLw");
+    expect(`${e.html}\n${e.text}`).toContain("https://dougbot.app/reset-password?token=Qm9h3x9TZkLw");
   });
 });
 

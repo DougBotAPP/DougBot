@@ -1,7 +1,7 @@
 /**
  * An agent's own state lives in `.dougbot` in its folder: its browser's profile (its logins), a mission's files, its
  * phone's and desktop's files (docs/adr/doug-0206-own-folders.md). Runners before kept it in `.agentes`, the name
- * agentes.chat still uses, so a folder that still has one gets it renamed, once and whole: nothing is copied, a
+ * an earlier version still uses, so a folder that still has one gets it renamed, once and whole: nothing is copied, a
  * login in the browser's profile stays, and a process that holds a file there keeps it.
  *
  * It happens where the runner meets a folder that may hold one: an agent's folder (`agentWorkspace`), a mission's

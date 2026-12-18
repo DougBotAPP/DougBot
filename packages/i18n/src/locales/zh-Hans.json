@@ -4362,11 +4362,11 @@
       "askNoEmail": "{{name}} 会打开对话，细节已填入输入框。写下发生了什么并发送。"
     },
     "about": {
-      "basedOn": "基于 Codari Global, LLC 的 <site>agentes.chat</site> · AGPL-3.0",
+      "basedOn": "AGPL-3.0 许可证下的自由软件。",
       "version": "版本",
       "license": "依据 <license>GNU Affero General Public License v3</license> 发布的自由软件，不提供任何担保。",
       "source": "源代码",
-      "copyright": "Copyright © 2026 Codari Global, LLC 及贡献者",
+      "copyright": "Copyright © 2026 DougBot 及贡献者",
       "firecrawlLocal": "原生网页提取由 <repo>Firecrawl Local</repo> 驱动 · AGPL-3.0",
       "historyTitle": "更新历史",
       "historyShowAll": "查看全部更新 ({{count}})",
@@ -5202,7 +5202,7 @@
         "serverOffChip": "服务器未开启",
         "unknownChip": "未上报",
         "ready": "已在 {{name}} 上就绪。拥有屏幕和运行代码权限的智能体可以在此读取和操作原生应用（不包括网页浏览器）。",
-        "serverOff": "{{name}} 支持此功能，但当前服务器已关闭。请让服务器管理员启用 `PERSON_APPS_ENABLED=true` 并重启服务器。",
+        "serverOff": "{{name}} 支持此功能，但当前服务器已关闭。请让 DougBot 服务器的管理员启用 `PERSON_APPS_ENABLED=true` 并重启服务器。",
         "unavailable": "这台电脑不支持本地应用控制。",
         "unknown": "请更新或重新连接 {{name}} 上的 DougBot 应用以上报本地应用支持情况。"
       },
@@ -7274,7 +7274,7 @@
       "companyLead": "Doug 会先读这些，再组建团队。",
       "shortcut": "公开快捷地址（可选）",
       "reserve": "预留",
-      "shortcutHint": "此服务器的永久名称。现有地址仍可使用。",
+      "shortcutHint": "DougBot 的永久名称。现有地址仍可使用。",
       "taken": "名称已被占用，请选择其他名称。",
       "unavailable": "无法确认。请重试或跳过快捷地址继续。",
       "name": "公司名称",

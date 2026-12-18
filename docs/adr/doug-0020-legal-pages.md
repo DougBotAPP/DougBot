@@ -32,7 +32,7 @@ installation, not committed to a public repository.
 4. **The pages are the app's own**, public and without sign-in: `/termos` and `/privacidade` in Portuguese, `/terms`
    and `/privacy` in English, each with a language switch. Both servers default `TERMS_URL` and `PRIVACY_URL` to their
    own pages (an absolute address on `PUBLIC_URL`), so the sign-in and sign-up screens link them with no setting; a
-   setting that names a page elsewhere still wins. The agentes.chat Cloud's own hosts keep their Cloud addresses.
+   setting that names a page elsewhere still wins. The DougBot Cloud's own hosts keep their Cloud addresses.
 5. **The Privacy Policy carries the controller/processor split and the DPA as annexes**: the customer company is the
    controller of workspace content, the provider is the processor of it and the controller of account and operation
    data, and Annex I is a short Data Processing Addendum. Annex II lists the optional sub-processors, each turned on
@@ -64,7 +64,7 @@ The first draft promised more than the code did and changed servers already runn
    WhatsApp, error reports, billing, the Drive copy and the usage report). Never a key or an address. Annex II is the
    table of those switches, and §5 lists only the services that are on. A key the owner types into the Service's own
    settings is not seen by it; the Annex says so.
-2. **The usage report is an opt-out, on by default** (`TELEMETRY=on`; always on at agentes.chat's own hosts), so its
+2. **The usage report is an opt-out, on by default** (`TELEMETRY=on`; always on at DougBot's own hosts), so its
    basis is legitimate interest (LGPD art. 7, IX), not consent, and the Policy says how to turn it off.
 3. **Backups and retention.** The backup paragraph exists only with a backup bucket; it says the dump is the database
    only (a file bucket and the WhatsApp gateway's databases are outside it). A retention of 0 (`LEGAL_BACKUP_RETENTION_DAYS`,
@@ -76,7 +76,7 @@ The first draft promised more than the code did and changed servers already runn
 5. **Nothing changes for a server already running.** `TERMS_URL` and `PRIVACY_URL` are `https` addresses again and
    default to `/termos` and `/privacidade` only on a server that sets `LEGAL_COMPANY_NAME`; with neither the sign-in
    screen links nothing, as before. `/terms` and `/privacy` keep their guard (`legalPage`): Cloud documents on
-   agentes.chat, a redirect to an address of the server's own elsewhere, DougBot's documents only at the default
+   DougBot, a redirect to an address of the server's own elsewhere, DougBot's documents only at the default
    `/termos` and `/privacidade`, otherwise "no page", as before.
 6. **Draft banner** only with `LEGAL_DRAFT` (default true) or while a company field the documents need is unset.
 7. **A company's own words are neutered** (no backtick, line break or table edge) and shown in a code span, and the
@@ -88,7 +88,7 @@ The first draft promised more than the code did and changed servers already runn
 
 ## Addendum 2026-12-03: dougbot.app serves DougBot's own documents, as a shared hosted service
 
-The first decision (§4 and addendum item 5) left agentes.chat Cloud's documents on `/terms` and `/privacy` wherever the
+The first decision (§4 and addendum item 5) left DougBot Cloud's documents on `/terms` and `/privacy` wherever the
 server says it is `cloud`, and dougbot.app is one of those hosts (`isAgentesCloud`). So the public service launched
 with another company's contract, its controller and its governing law. What changes:
 
@@ -97,8 +97,8 @@ with another company's contract, its controller and its governing law. What chan
    `/privacidade` (Portuguese) are DougBot's documents (`LegalPage`), each with a language switch that moves between
    the pair; a `TERMS_URL` or `PRIVACY_URL` on another host still redirects there. `CloudLegalPage` is gone (the
    remaining "no page" view is `NoLegalPage`); `packages/i18n/src/legal` stays in the tree for its own tests but nothing
-   serves it. The attribution "Based on agentes.chat by Codari Global, LLC" is untouched: the About screens, the
-   NOTICE file and the Terms' section 3 keep it.
+   serves it. The About screens,
+   the NOTICE file and the Terms' section 3 keep the license notices.
 2. **The official hosts' defaults stay `/terms` and `/privacy`** (`packages/config/src/index.ts`), and the apps pick the
    language: `legalLinkFor` (`packages/client/src/lib/legal-links.ts`) turns an address of this same server, at one of
    the four paths, into the Portuguese pair when the app's language is Portuguese and the English pair otherwise. The

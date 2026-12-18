@@ -6,7 +6,7 @@ Status: accepted, 2026-12-07. This instance's own. Extends docs/adr/doug-0114-ma
 
 The Marketplace (doug-0114) has two sources: the curated items built into the image (`builtin-…`) and what a
 workspace published on its own server (`listing-…`). A new curated bot reaches a server only when that server updates
-its image, and a bot someone publishes on a self-hosted server never leaves it. People on agentes.chat Cloud and on
+its image, and a bot someone publishes on a self-hosted server never leaves it. People on DougBot Cloud and on
 their own servers should see new items as soon as they exist, without anyone touching the repository.
 
 ## Decision

@@ -166,14 +166,14 @@ describe("the code that proves it's you before deleting (ADR 0088 §2)", () => {
       code: "482913",
       email: "ana@souzabakery.com",
       orgName: "Souza Bakery",
-      support: "help@agentes.chat",
+      support: "help@dougbot.app",
       url: "https://chat.example.com",
     });
     expect(workspace.subject).toBe("482913 is your code to delete a workspace");
     expect(workspace.text).toContain(
       "Type this code to delete the workspace Souza Bakery. It turns read-only for everyone at once and is deleted for good 7 days later.",
     );
-    expect(workspace.text).toContain("If it wasn't you, don't share it and write to help@agentes.chat.");
+    expect(workspace.text).toContain("If it wasn't you, don't share it and write to help@dougbot.app.");
     const account = renderEmail({
       kind: "deletion_code",
       locale: "pt-BR",

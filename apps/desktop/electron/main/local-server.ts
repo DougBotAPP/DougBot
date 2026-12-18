@@ -1,6 +1,6 @@
 /**
  * The server here ("Run DougBot on this computer"): DougBot's native server (one program with its database built in)
- * as a child of the app, in `~/.dougbot` (out of `~/.agentes`, the agentes.chat app's, once: `server-folder-move.ts`). The app carries the server's files (`server/` and `web/` among its
+ * as a child of the app, in `~/.dougbot` (out of `~/.agentes`, the earlier app's, once: `server-folder-move.ts`). The app carries the server's files (`server/` and `web/` among its
  * resources) and runs them with its own runner binary acting as Bun (`BUN_BE_BUN=1`), so the
  * server moves with the app's updates: on the first start of each version its files are copied into
  * `~/.dougbot/app/<version>` (the previous copy and a copy of the database stay, so a version that doesn't start
@@ -138,7 +138,7 @@ const STOPS_WINDOW_MS = 600_000;
 /** The page's own lines and the server's (and the setup's timeline), kept for "Copy details". */
 const STDERR_LINES = 60;
 
-/** Exit codes of `agentes-server` (`EXIT` in its native entry). `OTHER_BUILD`: another build (agentes.chat, a fork) migrated the database. */
+/** Exit codes of `agentes-server` (`EXIT` in its native entry). `OTHER_BUILD`: another build (or another branch of this one) migrated the database. */
 const EXIT = { LOCKED: 3, UPGRADE: 4, PORT: 5, OTHER_BUILD: 6 } as const;
 
 /** What Windows itself needs in a program's environment; a Mac and Linux have none of them. */
@@ -663,7 +663,7 @@ interface Inner {
   nightlyTried: string | null;
   /** Where "Erase and start over" moved its folder. */
   erased: string | null;
-  /** Another build (agentes.chat, a fork) migrated the folder's database: the welcome window asks what to do with it. */
+  /** Another build (or another branch of this one) migrated the folder's database: the welcome window asks what to do with it. */
   otherBuild: boolean;
   /** Where "Start with a new database" put the other build's database. */
   keptDb: string | null;
@@ -1338,8 +1338,8 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
 }
 
 /**
- * The folder's database was migrated by another build (agentes.chat ran it while both apps kept their servers in
- * `~/.agentes`, or a fork): it says so
+ * The folder's database was migrated by another build (an earlier version ran it while both apps kept their servers in
+ * `~/.agentes`, or another branch of this one): it says so
  * like any start that fails, and the welcome window asks whether DougBot starts with a new database or the other app
  * keeps this one (`settleOtherBuild`). A setup under way asks on its own screen.
  */
@@ -1348,7 +1348,9 @@ async function otherBuildFound(): Promise<void> {
   inner.failed = 0;
   // Its previous copy can't open it either: never back to it, now or at the next start.
   setUpdateFrom(null);
-  note("another build (such as agentes.chat) migrated this folder's database: DougBot asks what to do with it");
+  note(
+    "another build (or another branch of this one) migrated this folder's database: DougBot asks what to do with it",
+  );
   failedToStart();
   if (settingUp()) return;
   setWelcomeMode("owner");
@@ -1621,7 +1623,7 @@ export function load(): void {
   }
   const hold = here.hold;
   inner.here = here;
-  // Before anything reads it: the app's own server out of the folder it shared with the agentes.chat app.
+  // Before anything reads it: the app's own server out of the folder it shared with the earlier app.
   folderPath = settleServerFolder(serverFolder(), legacyServerFolder(), here.run || here.owner, note);
   // A brand-new setup finished today: don't interrupt its first day with a catch-up nightly backup 60 s after launch.
   if (here.installed_on === today()) inner.nightlyTried = here.installed_on;
@@ -1844,7 +1846,7 @@ async function install(choice: LocalChoice): Promise<void> {
       if (ran.code === EXIT.OTHER_BUILD) {
         // The setup's screen asks what to do with it (the folder stays as it is).
         inner.otherBuild = true;
-        fail("database", "another build (such as agentes.chat) migrated this folder's database");
+        fail("database", "another build (or another branch of this one) migrated this folder's database");
       }
       if (ran.code !== 0) fail("database", `migrate ended with ${ran.code} (${ran.cut}): ${ran.err.trim()}`);
     }

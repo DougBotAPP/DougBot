@@ -15,7 +15,7 @@ const NATIVE_FONTS = [
 ].map((spec) => path.relative(__dirname, require.resolve(spec)));
 
 /**
- * DougBot's Expo config (the fork of agentes.chat by Codari Global, LLC, AGPL-3.0; identity in
+ * DougBot's Expo config (AGPL-3.0; identity in
  * identidade/dougbot-identidade). The app's Expo config. Builds: the "Android build" and "iOS build" workflows on GitHub Actions, or EAS (see
  * README.md). The native projects are made from this file by `expo prebuild` and never committed.
  * - `EXPO_PUBLIC_API_URL`: the server the app talks to by default (production: https://dougbot.app); people
@@ -236,10 +236,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: variant === "production" ? APP_NAME : `${APP_NAME} ${variant}`,
     slug: "dougbot",
-    // `dougbot://` is the app's own, first: every link a DougBot server makes for the phone uses it. agentes.chat's
-    // `agenteschat://` stays as a second scheme while servers from before docs/adr/doug-0207-dougbot-link-scheme.md
+    // `dougbot://` is the app's own, first: every link a DougBot server makes for the phone uses it. The
+    // `agenteschat://` of an earlier version stays as a second scheme while servers from before docs/adr/doug-0207-dougbot-link-scheme.md
     // and their printed QR codes still send it (`LEGACY_APP_OAUTH_REDIRECT` in
-    // packages/engine/src/connectors/oauth-return.ts); the ADR weighs the clash with agentes.chat's own phone app.
+    // packages/engine/src/connectors/oauth-return.ts); the ADR weighs the clash with the earlier app's own scheme.
     scheme: ["dougbot", "agenteschat"],
     // The store version: one past the version Apple last approved (App Store Connect refuses a build whose version is not higher, error 90062). `runtimeVersion` follows it, so an update over the air only reaches
     // builds of the same version.

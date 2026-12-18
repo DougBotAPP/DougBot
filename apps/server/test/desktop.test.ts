@@ -25,7 +25,7 @@ const server = () => {
 
 const SUM = "a".repeat(64);
 const MANIFEST = '{"version":"1.4.0","pgMajor":18,"pglite":"0.5.8","files":{}}\n';
-const ASSETS = "https://api.github.com/repos/agentes-chat/agentes-chat/releases/assets";
+const ASSETS = "https://api.github.com/repos/DougBotAPP/dougbot/releases/assets";
 const asset = (name: string) => ({ name, url: `${ASSETS}/${name}` });
 const release = (version: string, extra: Record<string, unknown> = {}) => ({
   tag_name: `${DESKTOP_TAG_PREFIX}${version}`,
@@ -848,7 +848,7 @@ test("download links are on PUBLIC_URL, whatever address the request came in on"
     ],
   });
   t = await createTestServer({
-    env: { DESKTOP_RELEASES_TOKEN: "ghp_test", PUBLIC_URL: "https://app.agentes.chat" },
+    env: { DESKTOP_RELEASES_TOKEN: "ghp_test", PUBLIC_URL: "https://app.dougbot.app" },
     desktopFetch: fakeGithub([signed]).fetch,
   });
   const links = async (site: string) => {
@@ -857,11 +857,11 @@ test("download links are on PUBLIC_URL, whatever address the request came in on"
     return [((await latest.json()) as { url: string }).url, ((await update.json()) as { url: string }).url];
   };
   const onPublicUrl = [
-    "https://app.agentes.chat/api/desktop/download/0.6.0/agentes_0.6.0_universal.dmg",
-    "https://app.agentes.chat/api/desktop/download/0.6.0/agentes_0.6.0_universal.app.tar.gz",
+    "https://app.dougbot.app/api/desktop/download/0.6.0/agentes_0.6.0_universal.dmg",
+    "https://app.dougbot.app/api/desktop/download/0.6.0/agentes_0.6.0_universal.app.tar.gz",
   ];
-  expect(await links("https://agentes.chat")).toEqual(onPublicUrl);
-  expect(await links("https://app.agentes.chat")).toEqual(onPublicUrl);
+  expect(await links("https://dougbot.app")).toEqual(onPublicUrl);
+  expect(await links("https://app.dougbot.app")).toEqual(onPublicUrl);
 });
 
 test("download streams an asset of a desktop-v* release, as an attachment; nothing else", async () => {

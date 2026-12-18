@@ -71,8 +71,8 @@ describe("connected computers helpers (ADR 0036)", () => {
   });
 
   test("commands: the installer has no code; granting quotes paths that need it", () => {
-    expect(installCommand("https://app.agentes.chat/")).toBe(
-      "curl -fsSL https://app.agentes.chat/api/machines/install.sh | sh",
+    expect(installCommand("https://app.dougbot.app/")).toBe(
+      "curl -fsSL https://app.dougbot.app/api/machines/install.sh | sh",
     );
     expect(allowFolderCommand("/Users/you/Projects/loja-v5", "bento")).toBe(
       "dougbot-runner folders allow /Users/you/Projects/loja-v5 --agent bento",
@@ -160,10 +160,10 @@ describe("connected computers helpers (ADR 0036)", () => {
   });
 
   test("download link and location", () => {
-    expect(downloadHref("/api/desktop/download/0.2.0/a.dmg", "https://app.agentes.chat")).toBe(
-      "https://app.agentes.chat/api/desktop/download/0.2.0/a.dmg",
+    expect(downloadHref("/api/desktop/download/0.2.0/a.dmg", "https://app.dougbot.app")).toBe(
+      "https://app.dougbot.app/api/desktop/download/0.2.0/a.dmg",
     );
-    expect(downloadHref("https://cdn.example/a.dmg", "https://app.agentes.chat")).toBe("https://cdn.example/a.dmg");
+    expect(downloadHref("https://cdn.example/a.dmg", "https://app.dougbot.app")).toBe("https://cdn.example/a.dmg");
     expect(locationText({ city: "Curitiba", region: null, country: "Brasil" })).toBe("Curitiba, Brasil");
   });
 
@@ -383,8 +383,8 @@ describe("connected computers helpers (ADR 0036)", () => {
       new TypeError("Failed to fetch"),
       new ApiError(502, "http_502", "Bad Gateway"),
       new ApiError(521, "http_521", "Web server is down"),
-      new ApiError(409, "machine.offline", "The computer agentes.chat isn't answering right now."),
-      new ApiError(502, "machine.timeout", "the computer agentes.chat did not answer in time"),
+      new ApiError(409, "machine.offline", "The computer dougbot.app isn't answering right now."),
+      new ApiError(502, "machine.timeout", "the computer dougbot.app did not answer in time"),
     ])
       expect(loginReadPasses(error)).toBe(true);
     // The sign-in gone from the server or the computer, the session over, or the server's own error.

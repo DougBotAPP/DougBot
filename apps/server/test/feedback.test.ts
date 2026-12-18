@@ -265,7 +265,7 @@ test("feedback relay: the inbox takes only a feedback, pictures by their bytes, 
 
 test("feedback relay: the inbox can be turned off", async () => {
   t = await createTestServer({
-    env: { FEEDBACK_EMAIL: "team@example.com", PUBLIC_URL: "https://app.agentes.chat", FEEDBACK_INBOX: "false" },
+    env: { FEEDBACK_EMAIL: "team@example.com", PUBLIC_URL: "https://app.dougbot.app", FEEDBACK_INBOX: "false" },
   });
   const feedback = { name: "Ana", email: "ana@example.com", text: "Hello", version: "1.0.0" };
   const res = await t.app.request("/api/feedback/inbox", {

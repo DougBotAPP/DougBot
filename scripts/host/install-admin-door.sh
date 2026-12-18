@@ -6,6 +6,8 @@
 # /etc/dougbot/admin.key, and lets the runner's user run the door alone with sudo. Running it again is safe.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
+# <compose folder>: the server's compose folder on disk. Existing client installs keep the folder
+# name they were created with, so the example below may show an older name — it is not branding.
 APP=${1:?the compose folder, such as /opt/agentes-chat}
 ORG=${2:?the workspace id}
 RUNNER_USER=${3:-agentes}

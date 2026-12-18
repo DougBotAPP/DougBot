@@ -14,7 +14,7 @@ import {
   PLAN_FILE,
 } from "../../electron/main/runner-move";
 
-// Issue #527: with the agentes.chat app on the same computer, the app that opened first ran both apps' homes.
+// Issue #527: with the earlier app on the same computer, the app that opened first ran both apps' homes.
 
 let home = "";
 beforeEach(() => {
@@ -53,7 +53,7 @@ describe("whose a home is", () => {
     expect(dougbotServer("https://shared.acme.com", { ...owners, dougbot: ["https://shared.acme.com"] })).toBe(true);
   });
 
-  test("agentes.chat's cloud, its servers and an unknown one stay where the agentes.chat app is", () => {
+  test("the earlier app's cloud, its servers and an unknown one stay where the earlier app is", () => {
     expect(dougbotServer("https://app.agentes.chat", owners)).toBe(false);
     expect(dougbotServer("https://agentes.acme.com", owners)).toBe(false);
     expect(dougbotServer("https://unknown.example", owners)).toBe(false);
@@ -61,7 +61,7 @@ describe("whose a home is", () => {
     expect(dougbotServer("https://notdougbot.app", owners)).toBe(false);
   });
 
-  test("without the agentes.chat app, every home but agentes.chat's own was DougBot's", () => {
+  test("without the earlier app, every home but its own was DougBot's", () => {
     const alone = { ...owners, agentesHere: false };
     expect(dougbotServer("https://unknown.example", alone)).toBe(true);
     expect(dougbotServer(undefined, alone)).toBe(true);
@@ -121,7 +121,7 @@ describe("moving the homes", () => {
     expect(heldNow(dir, "boot-1")).toBe(false);
   });
 
-  test("decided once: a home the agentes.chat app pairs later for a server both open stays", () => {
+  test("decided once: a home the earlier app pairs later for a server both open stays", () => {
     const shared = sharedOrgsRoot();
     serversOf(appConfigDir(), ["https://doug.acme.com"]);
     serversOf(agentesConfig(), ["https://agentes.acme.com"]);
@@ -133,7 +133,7 @@ describe("moving the homes", () => {
     expect(existsSync(join(orgsRoot(), "c1b2c3d4"))).toBe(true);
     expect(existsSync(join(shared, "b1b2c3d4"))).toBe(true);
     expect(JSON.parse(readFileSync(join(appDataDir(), PLAN_FILE), "utf8"))).toEqual({ pending: [] });
-    // Later, the agentes.chat app pairs a home for a server DougBot opens too: it is that app's.
+    // Later, the earlier app pairs a home for a server DougBot opens too: it is that app's.
     homeIn(shared, "d1b2c3d4", { server: "https://doug.acme.com", token: "agm_w" });
     expect(moveDougBotHomes(null)).toEqual({ moved: 0, waiting: 0 });
     expect(existsSync(join(shared, "d1b2c3d4"))).toBe(true);

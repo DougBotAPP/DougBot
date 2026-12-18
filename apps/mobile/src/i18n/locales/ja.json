@@ -52,7 +52,7 @@
       "notDougBot": "{{host}}はDougBotのサーバーではありません。アドレスを確認してください。",
       "needsHttps": "{{host}} は HTTPS に対応していません。スマホアプリには HTTPS が必要です。サーバーでインストーラーをもう一度実行し、Tailscale かドメインを選んでください。",
       "serverTooOld": "このアプリで使うには、{{host}}の更新が必要です。",
-      "appTooOld": "{{host}}を使うには、agentesアプリを更新してください。",
+      "appTooOld": "{{host}}を使うには、DougBotアプリを更新してください。",
       "down": {
         "line": "{{host}}から応答がありませんでした。",
         "text": "停止しているか、ネットワークの外にある可能性があります。復旧すると自動でアプリが開きます。",

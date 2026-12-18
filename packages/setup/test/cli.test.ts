@@ -449,7 +449,7 @@ test("a folder the original project left is never changed: DougBot goes in a fol
     first: `require("node:fs").writeFileSync("docker-compose.yml", ${JSON.stringify(upstream)});\n`,
   });
   expect(run.code).toBe(1);
-  expect(run.out).toContain("is an install of the original project (github.com/agentes-chat/agentes-chat)");
+  expect(run.out).toContain("is an install of another build of this product");
   expect(run.out).toContain("run the installer again without --dir");
   // Neither its .env nor Docker touched: agentes.chat keeps running as it is.
   expect(run.env).toBe(`DOUGBOT_SECRET=secret\nPOSTGRES_PASSWORD=password\n${env}`);

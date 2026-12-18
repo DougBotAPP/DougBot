@@ -155,10 +155,10 @@ test("the server's address loses the slashes it ends with, read once however lon
 });
 
 test("the install script quotes the server URL and is valid sh", () => {
-  const script = installScript("https://agentes.chat/");
+  const script = installScript("https://dougbot.app/");
   expect(script.startsWith("#!/bin/sh\n")).toBe(true);
   expect(script).toContain("set -eu");
-  expect(script).toContain("SERVER='https://agentes.chat'\n");
+  expect(script).toContain("SERVER='https://dougbot.app'\n");
   expect(script).toContain(`"$SERVER/runner/\${BUNDLE##*/}"`);
   expect(script).toContain("service install");
   // Device-code connection (ADR 0036 §5): no code from the site; `pair` shows one and waits for the confirmation.
@@ -269,7 +269,7 @@ test.skipIf(process.platform === "win32")(
     expect(readdirSync(path.join(fresh.home, ".dougbot-runner/bin"))).toEqual(["dougbot-runner"]);
     expect(r.out).not.toContain("agentes");
 
-    // An earlier folder that isn't this server's runner (empty, or agentes.chat's) is never touched.
+    // An earlier folder that isn't this server's runner (empty, or an earlier version's) is never touched.
     const other = fakeComputer({ bun: fakeBun(RUNNER_BUN_VERSION, true) });
     mkdirSync(path.join(other.home, ".agentes-runner"));
     writeFileSync(path.join(other.home, ".agentes-runner/config.json"), '{ "server": "https://agentes.chat" }\n');
@@ -467,7 +467,7 @@ test("every Bun build the installer picks has its SHA-256", () => {
 });
 
 test.skipIf(process.platform === "win32")(
-  "a home named under agentes.chat's AGENTES_RUNNER_HOME is still the one installed to; DougBot's wins (doug-0210)",
+  "a home named under the older AGENTES_RUNNER_HOME is still the one installed to; DougBot's wins (doug-0210)",
   () => {
     const dir = tempDir("install-");
     dirs.push(dir);
@@ -671,7 +671,7 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32")(
-  "install.sh --system on a computer from before DougBot's names: this server's runner updated in its folders, agentes.chat's left alone",
+  "install.sh --system on a computer from before DougBot's names: this server's runner updated in its folders, an earlier version's left alone",
   () => {
     const earlier = (bundle: string, server: string) => {
       const pc = rootLinux();
@@ -693,7 +693,7 @@ test.skipIf(process.platform === "win32")(
     const marked = earlier("// DougBot runner (2026-11-20)\n", "https://elsewhere.test");
     expect(existsSync(marked.at("legacy-opt/bin/bun"))).toBe(true);
     expect(existsSync(marked.at("opt"))).toBe(false);
-    // agentes.chat's runner: a new install beside it, nothing of its own touched.
+    // A runner of an earlier version: a new install beside it, nothing of its own touched.
     const other = earlier("// agentes.chat runner (2026-11-01)\n", "https://agentes.chat");
     expect(readFileSync(other.at("legacy-opt/agentes-runner.mjs"), "utf8")).toBe(
       "// agentes.chat runner (2026-11-01)\n",
@@ -1537,7 +1537,7 @@ test("the PowerShell installer: the link and server baked in, Bun pinned by SHA-
   expect(ps).toContain("Get-FileHash -Algorithm SHA256");
   expect(ps).toContain('"$Server/runner/$Name.mjs"');
   expect(ps).toContain("$Name = 'dougbot-runner'");
-  // This server's runner under the earlier names moves to DougBot's; agentes.chat's is never touched.
+  // This server's runner under the earlier names moves to DougBot's; an earlier version's is never touched.
   expect(ps).toContain("$Legacy = Join-Path $env:USERPROFILE '.agentes-runner'");
   expect(ps).toContain("Move-Item -LiteralPath $Legacy -Destination $RunnerHome");
   expect(ps).toContain('-like "*$Legacy*"');

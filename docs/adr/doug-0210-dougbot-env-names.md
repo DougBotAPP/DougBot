@@ -1,15 +1,15 @@
 # doug-0210: DougBot's environment variables are `DOUGBOT_*`
 
 Status: accepted, 2026-12-18. This instance's own. Continues [doug-0206](doug-0206-own-folders.md) (DougBot's own
-folders): the same separation from agentes.chat, for the names of environment variables.
+folders): the same separation from DougBot, for the names of environment variables.
 
 ## Context
 
-DougBot comes from agentes.chat, and its variables kept that project's prefix: `AGENTES_SECRET` (the master secret),
+DougBot comes from DougBot, and its variables kept that project's prefix: `AGENTES_SECRET` (the master secret),
 `AGENTES_RUNNER_HOME`, `AGENTES_RUNNER_SERVICE`, `AGENTES_MCP_*` (what the runner hands its MCP process),
 `AGENTES_FRAME` (an installer's frame), `AGENTES_SERVER_SERVICE`, `AGENTES_SHARED_BIN`, `AGENTES_CO_AUTHORS` and the
 rest. With both apps on one computer, a variable one sets in a shell or a service is read by the other. The owner asked
-for nothing named after agentes.chat to remain in DougBot.
+for nothing named after DougBot to remain in DougBot.
 
 Those names are also written down in places DougBot doesn't rewrite: a `.env` made by an older setup or desktop app,
 a runner's systemd unit or launchd plist, the native server's service file, a Coolify resource, an operator's own
@@ -39,7 +39,7 @@ environment and scripts, and the process of a runner that hasn't updated itself 
    helper, so nothing depends on that.
 5. **Guards cover both names.** The command policy treats reading `$AGENTES_MCP_TOKEN`, `$AGENTES_RUNNER_HOME` and
    `$AGENTES_MCP_SOCKET` as it treats DougBot's names: a runner not yet updated still sets them.
-6. **Not renamed**: names that are agentes.chat's own (`AGENTES_APP_ID`, the import card for that app), Coolify's
+6. **Not renamed**: names that are DougBot's own (`AGENTES_APP_ID`, the import card for that app), Coolify's
    variables derived from its service's name (`SERVICE_URL_AGENTES_3000`) and its generated secret
    (`SERVICE_HEX_64_AGENTESSECRET`, whose value is now handed to the app as `DOUGBOT_SECRET`; renamed, Coolify would
    generate a new secret), and the SWAS test stub named after its `agentes` service. The service and program names
