@@ -373,7 +373,7 @@ export type AgentMailReceipt =
   /** Kept, and handed to `fired` routines. */
   | { outcome: "stored"; messageId: string; fired: number }
   /** The same delivery again: kept already. */
-  | { outcome: "duplicate"; messageId: string; fired: 0 }
+  | { outcome: "duplicate"; messageId: string; fired: number }
   /** No mailbox has this address (the Worker bounces it). */
   | { outcome: "unknown"; fired: 0 };
 
@@ -421,10 +421,12 @@ export async function storeAgentMailMessage(
     );
   if (!account) return { outcome: "unknown", fired: 0 };
   const [already] = await db
-    .select({ id: agentMailMessages.id })
+    .select()
     .from(agentMailMessages)
     .where(and(eq(agentMailMessages.accountId, account.id), eq(agentMailMessages.deliveryId, delivery)));
-  if (already) return { outcome: "duplicate", messageId: already.id, fired: 0 };
+  // Delivered again because the first time failed after the message was kept, or its answer was lost: the routines
+  // that didn't get the news yet get it now, and the ones that did have it marked seen.
+  if (already) return { outcome: "duplicate", messageId: already.id, fired: await tellRoutines(db, already, now) };
   const parsed = await parseInboundMail(body, now);
   const id = Bun.randomUUIDv7();
   const rawKey = agentMailRawKey(account.orgId, account.id, id);
@@ -464,13 +466,18 @@ export async function storeAgentMailMessage(
       .where(and(eq(agentMailMessages.accountId, account.id), eq(agentMailMessages.deliveryId, delivery)));
     return { outcome: "duplicate", messageId: other?.id ?? "", fired: 0 };
   }
+  return { outcome: "stored", messageId: row.id, fired: await tellRoutines(db, row, now) };
+}
+
+/** Hands a kept message to every routine watching its mailbox's inbox, once each; how many it set off. */
+async function tellRoutines(db: Database, row: MessageRow, now: Date): Promise<number> {
   const watches = await db
     .select({ id: mailWatches.id })
     .from(mailWatches)
     .innerJoin(routines, eq(routines.id, mailWatches.routineId))
     .where(
       and(
-        eq(mailWatches.accountId, account.id),
+        eq(mailWatches.accountId, row.accountId),
         // A routine made in the chat names the inbox `INBOX`, as on IMAP.
         sql`lower(${mailWatches.folder}) = 'inbox'`,
         eq(routines.active, true),
@@ -481,7 +488,7 @@ export async function storeAgentMailMessage(
   // The message itself goes with the news that it arrived: its text and its attachments' names.
   const forwarded = { ...summaryOf(row), snippet: forwardedText(row) };
   for (const w of watches) if ((await ingestMail({ db, now: () => now }, w.id, [forwarded])).fired) fired++;
-  return { outcome: "stored", messageId: row.id, fired };
+  return fired;
 }
 
 /** Whether any agent on this server has a mailbox: without one, nothing is asked of DougBot's mail relay. */

@@ -1,7 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
-import type { MailSummary } from "@dougbot/adapters";
+import { createFakeEmailSender, createMemoryBlobStore, type MailSummary } from "@dougbot/adapters";
 import { eq, schema, sql } from "@dougbot/db";
-import { createRoutine, pollMailWatches } from "../src";
+import {
+  createAgentMailAdapter,
+  createAgentMailbox,
+  createRoutine,
+  pollMailWatches,
+  storeAgentMailMessage,
+} from "../src";
 import { giveMail, imapAccount, type MailFixture, mailSetup } from "./mail-fixtures";
 
 let m: MailFixture;
@@ -69,4 +75,37 @@ test("a mail whose run failed to queue is delivered on the next check, not lost"
   const rows = await runs();
   expect(rows).toHaveLength(1);
   expect((rows[0]?.event as { messages: { id: string }[] } | undefined)?.messages.map((x) => x.id)).toEqual(["n1"]);
+});
+
+test("a message to an agent's own address whose news failed to go out is told when it is delivered again", async () => {
+  m = await mailSetup();
+  const blobs = createMemoryBlobStore();
+  m.mail.agentMail = createAgentMailAdapter({
+    db: m.f.db,
+    blobs,
+    email: createFakeEmailSender({ delivers: true }),
+    domain: "agents.example.com",
+    secret: "k".repeat(40),
+  });
+  const deps = { ...m.deps, routines: { db: m.f.db, pubsub: m.f.pubsub, mail: m.mail } };
+  const view = await createAgentMailbox(deps, m.f.owner.id, m.f.org.id, m.f.agent.id, {
+    local: "vendas",
+    routine: { name: "New mail" },
+  });
+  const message = {
+    to: view.mailbox?.address ?? "",
+    delivery: "d1",
+    body: new TextEncoder().encode(
+      "From: Ana <ana@client.example>\r\nSubject: Quote\r\nMessage-ID: <q1@client.example>\r\n\r\nHow much?\r\n",
+    ),
+  };
+  const deliver = () => storeAgentMailMessage({ db: m.f.db, blobs }, message);
+
+  await failNextRunInsert(m);
+  await expect(deliver()).rejects.toThrow();
+  // The Worker (or the relay's queue) hands the same delivery again: one message kept, and the agent told once.
+  expect(await deliver()).toMatchObject({ outcome: "duplicate", fired: 1 });
+  expect(await deliver()).toMatchObject({ outcome: "duplicate", fired: 0 });
+  expect(await m.f.db.select().from(schema.agentMailMessages)).toHaveLength(1);
+  expect(await m.f.db.select().from(schema.routineRuns)).toHaveLength(1);
 });
