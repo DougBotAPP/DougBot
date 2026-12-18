@@ -14,7 +14,7 @@ import { earlierSessionOf } from "./conversation-sessions";
 import { errorNumber } from "./errors";
 import { mediaOf } from "./media";
 import { type PreviewMediaKind, previewMediaKind, voiceOf } from "./message-preview";
-import { gatePush, noticeUncertain, OWN_REMINDER } from "./notice-gate";
+import { gatePush, noticeUncertain } from "./notice-gate";
 import { NOTICE_KINDS, type NoticePrefs, noticeOn, readNoticePrefs } from "./notice-prefs";
 import type { NotificationActor, NotificationLatest, NotificationSource } from "./notifications";
 import { enqueue } from "./outbox";
@@ -150,6 +150,8 @@ export async function enqueuePush(
   now = new Date(),
   prefs?: NoticePrefs,
   dedupeKey = `push.send:${row.id}`,
+  /** A wake of the person's own "Volto a avisar" (its time): the push is theirs (`gatePush`'s `wake`). */
+  wake?: number,
 ): Promise<boolean> {
   if (!pushWorthy(row, now, prefs ?? (await readNoticePrefs(db, row.orgId, row.userId)))) return false;
   const hasDevice = cachesEnabled()
@@ -170,7 +172,7 @@ export async function enqueuePush(
   await enqueue(db, {
     orgId: row.orgId,
     kind: "push.send",
-    payload: { notificationId: row.id },
+    payload: { notificationId: row.id, ...(wake ? { wake } : {}) },
     dedupeKey,
     maxAttempts: 4,
   });
@@ -480,24 +482,6 @@ async function unattendedNews(db: Database, row: NotificationRow): Promise<boole
 }
 
 /**
- * A reminder the person set for themselves, which rings even in their quiet hours (doug-0204 §4): the message of a
- * reminder routine they created for themselves, marked `meta.ownReminder` with their id by that path alone
- * (`OWN_REMINDER`). Nothing the server writes on its own counts: an agent's nag (`latest.reminder` on a browser
- * hand-off, a day's reminder of what waits) is a notice like any other. The person's own "Volto a avisar" waits for
- * the quiet's end instead (`wakeSnoozedNotifications`).
- */
-async function ownReminder(db: Database, row: NotificationRow): Promise<boolean> {
-  const messageId = (row.source as NotificationSource).messageId;
-  if (!messageId) return false;
-  const [message] = await db
-    .select({ meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, row.orgId), eq(messages.id, String(messageId))))
-    .limit(1);
-  return (message?.meta as Record<string, unknown> | undefined)?.[OWN_REMINDER] === row.userId;
-}
-
-/**
  * What a push quotes of the latest message: never a body the server wrote (English: only the apps word it, by its code,
  * so the push says to open it), and of a reply a restart or its computer cut, only what the agent itself wrote.
  */
@@ -526,7 +510,7 @@ export function pushQuote(latest: Pick<NotificationLatest, "text" | "meta">): st
 export async function deliverPush(
   deps: PushDeps,
   notificationId: string,
-  options: { held?: boolean } = {},
+  options: { held?: boolean; wake?: number | null } = {},
 ): Promise<PushDelivery> {
   const none: PushDelivery = { sent: 0, removed: 0, failed: 0 };
   if (!deps.push && !deps.webPush) return none;
@@ -547,8 +531,8 @@ export async function deliverPush(
 
   // The person's quiet hours and the notice's own validity (docs/adr/doug-0204-notice-gatekeeper.md §4): held now is
   // never sent later (the inbox keeps it, the summary counts it), and what goes carries an expiry that ends before the
-  // next quiet starts.
-  const gate = await gatePush(db, row, { reminder: await ownReminder(db, row), now });
+  // next quiet starts. The same verdict the banner got for this version (`notify`).
+  const gate = await gatePush(db, row, { wake: options.wake ?? null, now });
   if (gate.held) return gate.gated ? { ...none, gated: true } : { ...none, quiet: true };
 
   if (
@@ -560,7 +544,7 @@ export async function deliverPush(
     await enqueue(db, {
       orgId: row.orgId,
       kind: "push.send",
-      payload: { notificationId: row.id, held: true },
+      payload: { notificationId: row.id, held: true, ...(options.wake ? { wake: options.wake } : {}) },
       dedupeKey: `push.send:${row.id}:held`,
       runAt: new Date(now.getTime() + PUSH_ACTIVE_DELAY_MS),
       maxAttempts: 4,

@@ -20,6 +20,7 @@ import { HELD_FOR_SUMMARY } from "./notice-gate";
 import { isAutoMovedWork, isQuietNotice } from "./notices";
 import {
   type AlertPlace,
+  decidedByPerson,
   dropRunFailure,
   joinRunFailure,
   type NotificationActor,
@@ -1673,8 +1674,20 @@ export async function notifyDashboardProposal(
   });
 }
 
-/** The board's request was decided, replaced or dropped (shared by a person, deleted): its notification is done. */
-export async function resolveDashboardProposal(deps: NotificationDeps, orgId: string, dashboardId: string) {
+/**
+ * The board's request was decided, replaced or dropped (shared by a person, deleted): its notification is done.
+ * `decidedBy`: the person who decided it, whose reaction that is (docs/adr/doug-0204-notice-gatekeeper.md §5).
+ */
+export async function resolveDashboardProposal(
+  deps: NotificationDeps,
+  orgId: string,
+  dashboardId: string,
+  decidedBy?: string,
+) {
+  if (decidedBy)
+    await decidedByPerson(deps, orgId, decidedBy, { groupKeyPrefix: dashboardProposalGroup(dashboardId) }).catch(
+      () => {},
+    );
   await resolveNotifications(deps, orgId, { groupKeyPrefix: dashboardProposalGroup(dashboardId) });
 }
 

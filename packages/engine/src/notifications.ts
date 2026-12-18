@@ -25,8 +25,8 @@ import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
-import { personZone, quietNow, readGatePrefs } from "./notice-gate";
-import { noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
+import { gatePush, noticePushReacted, personZone, quietNow, readGatePrefs } from "./notice-gate";
+import { type NoticePrefs, noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
 import { enqueuePush } from "./push";
 import type { RoutineAlertCard, RoutineAlertReply } from "./routine-alerts";
@@ -685,6 +685,21 @@ export interface NotifyInput {
 }
 
 /**
+ * Whether an event about `row` rings the person's banner and sound (`notification.upserted`'s `alert`): their choices
+ * (ADR 0071 §8), then the gatekeeper's verdict for this version, the same one its push gets
+ * (docs/adr/doug-0204-notice-gatekeeper.md §4): held by the quiet hours or kept for the summary, it is in the inbox
+ * without a banner or a sound. When in doubt (the verdict failed), it doesn't ring.
+ */
+async function alertOf(deps: NotificationDeps, row: Row, prefs: NoticePrefs, wake?: number): Promise<boolean> {
+  if (!noticeOn(prefs, row.kind, row.waiting)) return false;
+  try {
+    return !(await gatePush(deps.db, row, { now: nowOf(deps), wake: wake ?? null })).held;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Creates or merges a notification for each recipient and tells them. Best
  * effort for callers: wrap in `.catch` where a failure must not undo the
  * action that caused it.
@@ -729,7 +744,7 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
       await publishUserEvent(deps.pubsub, input.orgId, userId, {
         type: "notification.upserted",
         notification: view,
-        alert: noticeOn(prefs, row.kind, row.waiting),
+        alert: await alertOf(deps, row, prefs),
       });
     await publishCounts(deps, input.orgId, userId);
     // Their phone and browsers too (ADR 0035, 0071), through the outbox; never undoes the notification. A group pushes
@@ -876,6 +891,39 @@ export async function resolveNotifications(
   }
   for (const userId of users) await publishCounts(deps, orgId, userId);
   return rows.length;
+}
+
+/**
+ * The person decided what their open notifications of a group asked (a proposal, a board's request): their reaction to
+ * the unasked pushes that said it (docs/adr/doug-0204-notice-gatekeeper.md §5). Call it before the group is resolved.
+ */
+export async function decidedByPerson(
+  deps: NotificationDeps,
+  orgId: string,
+  userId: string,
+  match: { groupKey?: string; groupKeyPrefix?: string },
+): Promise<void> {
+  if (!match.groupKey && !match.groupKeyPrefix) return;
+  const rows = await deps.db
+    .select({ id: notifications.id })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.orgId, orgId),
+        eq(notifications.userId, userId),
+        isNull(notifications.doneAt),
+        match.groupKey ? eq(notifications.groupKey, match.groupKey) : undefined,
+        match.groupKeyPrefix ? like(notifications.groupKey, `${escapeLike(match.groupKeyPrefix)}%`) : undefined,
+      ),
+    );
+  await noticePushReacted(
+    deps.db,
+    orgId,
+    userId,
+    rows.map((r) => r.id),
+    "acted",
+    nowOf(deps),
+  );
 }
 
 /** What people (or an agent on its own) said to me in a conversation, read there like in the inbox. */
@@ -1363,7 +1411,7 @@ export async function remindNotifications(
       await publishUserEvent(deps.pubsub, orgId, row.userId, {
         type: "notification.upserted",
         notification: notificationView(row),
-        alert: noticeOn(prefs, row.kind, row.waiting),
+        alert: await alertOf(deps, row, prefs),
       });
     await publishCounts(deps, orgId, row.userId);
     await enqueuePush(deps.db, row, now, prefs, `push.send:${row.id}:${key}`).catch(() => false);
@@ -1434,12 +1482,15 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
     }
     const r = woke.readAt ? await unreadAgain(deps.db, woke) : woke;
     const prefs = await readNoticePrefs(deps.db, r.orgId, r.userId);
+    // The person asked for this wake: a notice of its own, never the verdict of the push it snoozed, nor the day's
+    // limit, nor the summary (doug-0204 §4); its banner and its push share that (`wake`).
+    const wake = now.getTime();
     await publishUserEvent(deps.pubsub, r.orgId, r.userId, {
       type: "notification.upserted",
       notification: notificationView(r),
-      alert: noticeOn(prefs, r.kind, r.waiting),
+      alert: await alertOf(deps, r, prefs, wake),
     });
-    await enqueuePush(deps.db, r, now, prefs, `push.send:${r.id}:woke:${now.getTime()}`).catch(() => false);
+    await enqueuePush(deps.db, r, now, prefs, `push.send:${r.id}:woke:${wake}`, wake).catch(() => false);
   }
   for (const [key, orgId] of users) await publishCounts(deps, orgId, key.slice(orgId.length + 1));
   return woken;
@@ -1739,6 +1790,8 @@ export async function markNotificationRead(
 ): Promise<NotificationView> {
   const row = await mine(deps, userId, orgId, id);
   const updated = await change(deps, row, { readAt: read ? (row.readAt ?? nowOf(deps)) : null });
+  // Reading or opening what an unasked push said is the person's reaction to it (doug-0204 §5).
+  if (read) await noticePushReacted(deps.db, orgId, userId, [row.id], "opened", nowOf(deps)).catch(() => {});
   const view = notificationView(updated);
   // The person's own change (an undo too) is not news: no island, sound or banner.
   if (!updated.doneAt) {
@@ -1770,6 +1823,8 @@ export async function markNotificationDone(
   // the restored one comes back read, which the index allows.
   if (!done && updated.doneAt)
     updated = await change(deps, row, { doneAt: null, doneByUser: false, readAt: row.readAt ?? nowOf(deps) });
+  // Finishing what an unasked push said is the person's reaction to it (doug-0204 §5).
+  if (done) await noticePushReacted(deps.db, orgId, userId, [row.id], "acted", nowOf(deps)).catch(() => {});
   const view = notificationView(updated);
   // What a routine found is one thing for everyone it reached: whoever says it's resolved resolves it for all.
   if (done && row.kind === "routine_alert")
@@ -1821,6 +1876,8 @@ export async function snoozeNotification(
     throw new ValidationError("At most a year ahead", "notifications.snooze_too_far");
   const row = await mine(deps, userId, orgId, id);
   const updated = await change(deps, row, { snoozedUntil: until });
+  // "Volto a avisar" on what an unasked push said is the person's reaction to it (doug-0204 §5).
+  await noticePushReacted(deps.db, orgId, userId, [row.id], "acted", now).catch(() => {});
   await publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: row.id });
   await publishCounts(deps, orgId, userId);
   return notificationView(updated);
@@ -1844,6 +1901,14 @@ export async function markAllNotificationsRead(
     .where(and(visible(orgId, userId, now), filterSql(filter), isNull(notifications.readAt)))
     .returning({ id: notifications.id });
   if (rows.length > 0) await publishCounts(deps, orgId, userId);
+  await noticePushReacted(
+    deps.db,
+    orgId,
+    userId,
+    rows.map((r) => r.id),
+    "opened",
+    now,
+  ).catch(() => {});
   return { ids: rows.map((r) => r.id) };
 }
 
@@ -1866,6 +1931,14 @@ export async function markAllNotificationsDone(
     .set({ doneAt: now, doneByUser: true })
     .where(and(visible(orgId, userId, now), filterSql(filter), eq(notifications.waiting, false)))
     .returning({ id: notifications.id });
+  await noticePushReacted(
+    deps.db,
+    orgId,
+    userId,
+    rows.map((r) => r.id),
+    "acted",
+    now,
+  ).catch(() => {});
   for (const r of rows) await publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: r.id });
   if (rows.length > 0) await publishCounts(deps, orgId, userId);
   return { ids: rows.map((r) => r.id) };

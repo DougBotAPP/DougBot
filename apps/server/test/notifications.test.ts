@@ -274,6 +274,8 @@ test("done-all moves my inbox to Done but what waits on me; undo is each one's d
 test("notification prefs: every category with its default, one switched per call, mine only", async () => {
   t = await createTestServer({ reply: () => ({ chunks: ["ok"] }) });
   const { owner, api, orgId } = await signedIn();
+  // The real defaults of "Não incomodar" (the harness turns them off for every other test).
+  await t.db.update(schema.organizationMembers).set({ noticeGate: {} });
   type Prefs = { categories: { id: string; on: boolean }[]; phones: number };
   const first = (await (await api("/notification-prefs")).json()) as Prefs;
   expect(first.phones).toBe(0);

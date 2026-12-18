@@ -1549,7 +1549,10 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
           artifacts: deps.artifacts ?? null,
         },
         String(job.payload.notificationId),
-        { held: job.payload.held === true },
+        {
+          held: job.payload.held === true,
+          wake: typeof job.payload.wake === "number" ? job.payload.wake : null,
+        },
       );
     },
     // A workspace's skills that update by themselves from their links, once a day.

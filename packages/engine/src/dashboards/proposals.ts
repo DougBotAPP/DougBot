@@ -132,7 +132,7 @@ export async function decideDashboardProposal(
     .where(eq(dashboards.id, board.id))
     .returning();
   next = cleared ?? next;
-  await resolveDashboardProposal(deps, orgId, board.id).catch(() => {});
+  await resolveDashboardProposal(deps, orgId, board.id, actorId).catch(() => {});
   await publishDashboardChanged(deps.pubsub, next).catch(() => {});
   return dashboardView(db, next, viewer);
 }

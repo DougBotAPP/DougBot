@@ -41,8 +41,12 @@ export const unaskedNotices = pgTable(
     channelId: uuid(),
     /** The message that said it, once said: how a push's delivery finds its row. */
     messageId: uuid(),
-    /** The cards it carried (`artifactIds`), for "Agora não" and "Menos disso" to find it. */
-    refs: jsonb().$type<{ artifactIds?: string[] }>().notNull().default({}),
+    /**
+     * The cards it carried (`artifactIds`), for "Agora não" and "Menos disso" to find it; a push's notification
+     * (`notificationId`), for the person's reading, finishing or deciding it to count as their reaction; the version of
+     * the push a quiet hold kept (`pushKey`), so the banner and the push share one verdict.
+     */
+    refs: jsonb().$type<{ artifactIds?: string[]; notificationId?: string; pushKey?: string }>().notNull().default({}),
     validUntil: timestamp({ withTimezone: true }),
     /** `not_now` (that item only), `less` (its category to the summary), `kept` (keep telling me). */
     reaction: text(),

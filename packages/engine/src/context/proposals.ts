@@ -46,7 +46,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishAgentsChanged, publishUserEvent } from "../events";
 import { cutMarked, cutText } from "../format";
 import type { Judge } from "../judge";
-import { notify, resolveNotifications } from "../notifications";
+import { decidedByPerson, notify, resolveNotifications } from "../notifications";
 import { can, type Membership, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
 import { maySql } from "../permissions";
@@ -892,6 +892,11 @@ async function carryOpenRows(tx: Executor, p: Proposal, text: string) {
  * "Recusado por …" on their card live (`proposal.decided`).
  */
 async function settled(deps: { db: Database; pubsub?: PubSub }, p: Proposal) {
+  // Deciding it is the decider's reaction to the pushes that asked (docs/adr/doug-0204-notice-gatekeeper.md §5).
+  if (p.decidedByUserId) {
+    for (const groupKey of [askGroup(p.id), WAITING_GROUP])
+      await decidedByPerson(deps, p.orgId, p.decidedByUserId, { groupKey }).catch(() => {});
+  }
   await resolveNotifications(deps, p.orgId, { groupKey: askGroup(p.id) });
   const open = await deps.db
     .select({ userId: notifications.userId })

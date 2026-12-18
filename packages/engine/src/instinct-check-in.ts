@@ -147,6 +147,9 @@ export async function sweepInstinctCheckIns(deps: { db: Database; pubsub?: PubSu
       wanted: "now",
       summary: cutText(question, 200),
       validUntil: new Date(run.finishedAt.getTime() + CHECK_IN.beforeHours * 3600_000),
+      // Its window to interrupt is not its question's life: kept for the summary, it waits for the next one
+      // (doug-0204 §3), unless the person answers it there first (`pendingDigest`).
+      digestValidUntil: null,
       agentId: run.agentId,
       channelId: run.channelId,
       now,

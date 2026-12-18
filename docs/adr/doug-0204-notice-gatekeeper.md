@@ -21,8 +21,13 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
    someone who wrote, a reminder the person set, a routine the person created, an approval the person is waiting on
    for a task of theirs. Their pushes still keep the quiet hours (§4), but for what is critical. Pushes of kinds nobody
    asked for that are made outside a source of the table below (`unaskedPushCategory`: an agent's proposal waiting on
-   an admin, a team watch, an alert of someone else's routine) go through it in `gatePush`, once per notification and
-   count (`push:<id>:<count>`, so a retry of the job is the same notice).
+   an admin, a team watch, an alert of someone else's routine) go through it in `gatePush`, once per version of the
+   notification (`pushVersionKey`: `push:<id>:<count>`, so a retry of the job is the same notice), and the notice is
+   tied to its notification (`refs.notificationId`). The apps' banner and sound (`notification.upserted`'s `alert`,
+   which the desktop app's banner, the web tab and the sound read) ask that same verdict for the same version
+   (`alertOf` in `notifications.ts`): one decision for the push and the event, never two counts. Held by the quiet or
+   kept for the summary, the notification is in the inbox with no banner and no sound; a version the quiet held stays
+   held however late its push job runs (`refs.pushKey` on the `held_push` row).
 2. **Four ways out:** `silent` (never said), `digest` (said in the day's summary), `now` (said now, may ring) and
    `approval` (a card that waits in the conversation for the person's decision, ringing nothing). A source that can't
    tell (its judge failed, or it has no verdict) passes `wanted: null`, which is never `now`: it goes to the summary.
@@ -43,14 +48,18 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
    true (`validUntil`) is dropped, the rest waits for the summary, so what is still true at the summary is said there.
    Nothing is sent at 08:00 in a burst. A push held by the quiet is not sent later either: it stays in the inbox, and
    the summary says how many came. The person's own "Volto a avisar" (a snoozed notification) that comes due inside
-   the quiet waits for its end and then rings as a notice. Every push carries an expiry (`PushMessage.ttlSeconds`, APNs
+   the quiet waits for its end and then rings as a notice. Each wake is a notice of its own that the person asked for
+   (`push:<id>:woke:<time>`, the job's `wake`): it never inherits the verdict of the push it snoozed, is outside the
+   day's limit and never goes to the summary; what the quiet held of it is then `delivered`. Every push carries an expiry (`PushMessage.ttlSeconds`, APNs
    `apns-expiration`, FCM `android.ttl`, Web Push `TTL`) that ends before the notice stops being true and, for what may
    not ring in the quiet, before the next quiet starts, so a phone offline overnight is never woken by it; what rings
    through the quiet (the person's own reminder, the critical) is not cut at its start.
 5. **Learning from the reaction.** "Agora não" drops that item only: the same key is silent from then on. "Menos
    disso", beside every "Agora não", sends the whole category to the summary. Any press on a notice's card is a
    reaction (its own buttons, recorded `acted`; opening what it points to, `opened`, through
-   `POST …/blocks/{artifactId}/opened`), and so is an answer from the person in that conversation; "Menos disso" and
+   `POST …/blocks/{artifactId}/opened`), and so is an answer from the person in that conversation. For a push, so is
+   dealing with its notification (`noticePushReacted`): reading or opening it (`opened`), finishing or snoozing it, or
+   deciding what it asked (a proposal, a board's request: `decidedByPerson`), recorded `acted`; "Menos disso" and
    the question's answers are recorded as `less` and `kept`. Three notices of a category in a row with no reaction make
    the gatekeeper ask once, in the next conversation the person opens with the agent that sent them: keep telling me,
    or only in the summary. Two devices opening it at once ask once (a lock per person). When that conversation is not
@@ -69,7 +78,7 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
 
 | Source | Category | What it asks for |
 | --- | --- | --- |
-| Instinct mode's check-in (`sweepInstinctCheckIns`) | `check_in` | `now`; its own 2-a-day limit is gone, the 09:00–19:30 window stays |
+| Instinct mode's check-in (`sweepInstinctCheckIns`) | `check_in` | `now`; its own 2-a-day limit is gone, the 09:00–19:30 window stays. Kept for the summary, its question waits for the next one (`digestValidUntil: null`, at most `QUEUED_KEPT_MS`) instead of expiring with its window to interrupt, and is dropped only when the person answers it in that conversation first |
 | Sector cards that arrived (`deliverSectorCards`) | `sector_card` | `now` (they are urgent by construction); the six a day stay as a ceiling |
 | The day's brief | `digest` | the summary itself, once a day |
 | A ronda's report (`deliverRoutineReport`, scheduled slots that aren't the day's opening) | `ronda` | `now` when its changes were urgent, else the summary: the report is still posted in the conversation, marked `meta.heldForSummary`, and notifies nobody (`quietForPeople`); the run itself is never skipped, so the ronda's own work (tasks, answers in other places) goes on |
@@ -80,7 +89,7 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
 | The team's watch (`team_watch`) | `team_watch` | `now`, in `gatePush` |
 | The team's day and week cards (`team-week.ts` through `postFromLodi`) | `team_card` | `now`; held for the summary, the card is posted quietly |
 | An alert of a routine someone else made (`routine_alert`) | `routine_alert` | `now`, in `gatePush` |
-| Pushes during the quiet hours (`deliverPush`) | `held_push` | held, counted in the next summary |
+| Pushes and banners during the quiet hours (`gatePush`, from `deliverPush` and `notify`) | `held_push` | held, counted in the next summary |
 
 What stays outside, and why: a person's "Pedir a um admin" (`change_request`, someone asked); the approvals waiting
 on the person (`approvals` digest, which rings nothing, and every request someone waits on: `join_request`,

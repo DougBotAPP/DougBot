@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { apnsRequest, createFakePushSender, fcmMessage } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { apnsRequest, createFakePushSender, fcmMessage, userTopic } from "@dougbot/adapters";
+import { and, eq, schema, sql } from "@dougbot/db";
 import { parseBlockSpec } from "@dougbot/ui/blocks/spec";
-import { deliverPush, notify, registerPushDevice } from "../src";
+import { deliverPush, drainOutbox, notify, postPersonMessage, registerPushDevice } from "../src";
 import { createConversationArtifact } from "../src/artifacts";
 import { openPersonAgentDm } from "../src/dms";
+import { sweepInstinctCheckIns } from "../src/instinct-check-in";
 import {
   type DecideInput,
   decideNotice,
@@ -28,7 +29,13 @@ import {
 import { askOnceOnOpen, GATE_ASK_META } from "../src/notice-gate-ask";
 import { noticePrefsView, setNoticeGate } from "../src/notice-prefs";
 import { quietForPeople, remindBrowserHandoffNotifications } from "../src/notification-producers";
-import { wakeSnoozedNotifications } from "../src/notifications";
+import {
+  decidedByPerson,
+  markNotificationDone,
+  markNotificationRead,
+  snoozeNotification,
+  wakeSnoozedNotifications,
+} from "../src/notifications";
 import { blockOpened, runBlockAct } from "../src/sector-cards/cards";
 import { addMember, type Fixture, setup } from "./fixtures";
 
@@ -68,6 +75,20 @@ const gate = (over: Partial<GateInput> & { key: string; now: Date }) =>
     summary: `about ${over.key}`,
     ...over,
   });
+
+/** The `push.send` jobs a snooze's wake left, run as the worker runs them (`jobs.ts`). */
+async function wakePushes(push: ReturnType<typeof createFakePushSender>, now?: Date) {
+  const jobs = await f.db
+    .select()
+    .from(schema.outbox)
+    .where(and(eq(schema.outbox.kind, "push.send"), eq(schema.outbox.status, "pending")));
+  for (const job of jobs.filter((j) => typeof j.payload.wake === "number")) {
+    await deliverPush({ db: f.db, push, ...(now ? { now: () => now } : {}) }, String(job.payload.notificationId), {
+      wake: job.payload.wake as number,
+    });
+    await f.db.delete(schema.outbox).where(eq(schema.outbox.id, job.id));
+  }
+}
 
 const rowsOf = async () =>
   f.db.select().from(unaskedNotices).where(eq(unaskedNotices.userId, f.owner.id)).orderBy(unaskedNotices.createdAt);
@@ -371,7 +392,8 @@ describe("pushes", () => {
     const end = waiting?.snoozedUntil?.getTime() ?? 0;
     expect(end).toBeGreaterThan(Date.now() + 55 * 60_000);
     expect(end).toBeLessThanOrEqual(Date.now() + 61 * 60_000);
-    expect(await rowsOf()).toEqual([]);
+    // Only what the quiet held when it came in (its banner and its push); the snooze adds nothing for the summary.
+    expect((await rowsOf()).map((r) => [r.category, r.itemKey, r.status])).toEqual([["held_push", id, "held"]]);
     // The quiet is over (here: turned off) and its time came: it wakes and rings.
     await f.db
       .update(organizationMembers)
@@ -383,8 +405,10 @@ describe("pushes", () => {
       .where(eq(schema.notifications.id, id));
     expect(await wakeSnoozedNotifications({ db: f.db, pubsub: f.pubsub })).toBe(1);
     const push = createFakePushSender();
-    await deliverPush({ db: f.db, push }, id);
+    await wakePushes(push);
     expect(push.sent).toHaveLength(1);
+    // Said by its wake, it is no longer waiting for a summary.
+    expect((await rowsOf()).map((r) => r.status)).toEqual(["delivered"]);
   });
 
   test("what rings through the quiet hours doesn't expire when they start", async () => {
@@ -752,4 +776,195 @@ describe("unasked pushes go through the gatekeeper", () => {
 test("a message the gatekeeper kept for the summary notifies nobody", () => {
   expect(quietForPeople({ [HELD_FOR_SUMMARY]: true })).toBe(true);
   expect(quietForPeople({ routine: { id: "r" } })).toBe(false);
+});
+
+describe("an unasked push and the person", () => {
+  /** An admin in UTC with a phone; quiet hours off unless a test sets them. */
+  async function admin() {
+    f = await setup();
+    const person = await addMember(f.db, f.org.id, "admin");
+    await f.db
+      .update(organizationMembers)
+      .set({ timezone: "UTC", noticeGate: { quietStart: 0, quietEnd: 0 } })
+      .where(eq(organizationMembers.userId, person.id));
+    await registerPushDevice(f.db, person.id, { token: "e0f1".repeat(16), platform: "ios", locale: "pt-BR" });
+    return person;
+  }
+  const day = (n: number, hh = 12) => new Date(Date.UTC(2026, 11, 10 + n, hh, 0, 0));
+  const deps = (now: Date) => ({ db: f.db, pubsub: f.pubsub, now: () => now });
+  const proposal = (userId: string, now: Date) =>
+    notify(deps(now), {
+      orgId: f.org.id,
+      userIds: [userId],
+      kind: "proposal_waiting",
+      groupKey: `proposals:${crypto.randomUUID()}`,
+      waiting: true,
+      actor: { type: "agent", id: f.agent.id },
+      source: { proposalId: crypto.randomUUID() },
+    });
+  const alerts = (userId: string) => {
+    const seen: { type: string; alert?: boolean }[] = [];
+    f.pubsub.subscribe(userTopic(f.org.id, userId), (e) => seen.push(e as { type: string; alert?: boolean }));
+    return () => seen.filter((e) => e.type === "notification.upserted").map((e) => e.alert);
+  };
+
+  test("'Volto a avisar' on one kept for the summary rings when it wakes, outside the day's limit, every time", async () => {
+    const person = await admin();
+    const push = createFakePushSender();
+    const [first] = await proposal(person.id, day(0, 9));
+    await deliverPush({ db: f.db, push, now: () => day(0, 9) }, first?.id ?? "");
+    const [second] = await proposal(person.id, day(0, 10));
+    expect((await deliverPush({ db: f.db, push, now: () => day(0, 10) }, second?.id ?? "")).gated).toBe(true);
+    expect(push.sent).toHaveLength(1);
+    // The person asks for it again tomorrow at 09:00: a notice they asked for, never yesterday's verdict.
+    await snoozeNotification(deps(day(0, 11)), person.id, f.org.id, second?.id ?? "", day(1, 9));
+    expect(await wakeSnoozedNotifications(deps(day(1, 9)))).toBe(1);
+    await wakePushes(push, day(1, 9));
+    expect(push.sent).toHaveLength(2);
+    // It took none of the day's interruptions and went to no summary: a new proposal still rings today.
+    const [third] = await proposal(person.id, day(1, 10));
+    await deliverPush({ db: f.db, push, now: () => day(1, 10) }, third?.id ?? "");
+    expect(push.sent).toHaveLength(3);
+    const woke = await f.db.select().from(unaskedNotices).where(eq(unaskedNotices.userId, person.id));
+    expect(woke.filter((r) => r.itemKey.includes(":woke:"))).toEqual([]);
+    // A week later, snoozed and woken again: it rings again.
+    await snoozeNotification(deps(day(7, 8)), person.id, f.org.id, second?.id ?? "", day(7, 9));
+    await wakeSnoozedNotifications(deps(day(7, 9)));
+    await wakePushes(push, day(7, 9));
+    expect(push.sent).toHaveLength(4);
+  });
+
+  test("one the quiet hours held, snoozed to the afternoon, rings then even past the day's limit", async () => {
+    const person = await admin();
+    const push = createFakePushSender();
+    await f.db
+      .update(organizationMembers)
+      .set({ noticeGate: { quietStart: 22 * 60, quietEnd: 8 * 60 } })
+      .where(eq(organizationMembers.userId, person.id));
+    const [n] = await proposal(person.id, day(0, 23));
+    expect((await deliverPush({ db: f.db, push, now: () => day(0, 23) }, n?.id ?? "")).quiet).toBe(true);
+    await snoozeNotification(deps(day(0, 23)), person.id, f.org.id, n?.id ?? "", day(1, 15));
+    const [other] = await proposal(person.id, day(1, 9));
+    await deliverPush({ db: f.db, push, now: () => day(1, 9) }, other?.id ?? "");
+    expect(push.sent).toHaveLength(1);
+    const seen = alerts(person.id);
+    expect(await wakeSnoozedNotifications(deps(day(1, 15)))).toBe(1);
+    await wakePushes(push, day(1, 15));
+    expect(push.sent).toHaveLength(2);
+    // Its banner and sound too.
+    expect(seen()).toEqual([true]);
+  });
+
+  test("reading, finishing, snoozing or deciding what it said is a reaction: nothing is asked, nothing lowered", async () => {
+    const person = await admin();
+    const push = createFakePushSender();
+    for (const d of [0, 1, 2]) {
+      const [n] = await proposal(person.id, day(d, 9));
+      await deliverPush({ db: f.db, push, now: () => day(d, 9) }, n?.id ?? "");
+      await markNotificationDone(deps(day(d, 10)), person.id, f.org.id, n?.id ?? "", true);
+    }
+    const [fourth] = await proposal(person.id, day(3, 9));
+    await deliverPush({ db: f.db, push, now: () => day(3, 9) }, fourth?.id ?? "");
+    const prefs = await readGatePrefs(f.db, f.org.id, person.id);
+    expect(prefs.ask.proposal).toBeUndefined();
+    const [late] = await proposal(person.id, day(9, 9));
+    expect((await deliverPush({ db: f.db, push, now: () => day(9, 9) }, late?.id ?? "")).gated).toBeUndefined();
+    expect((await readGatePrefs(f.db, f.org.id, person.id)).less).toEqual([]);
+    const rows = await f.db
+      .select()
+      .from(unaskedNotices)
+      .where(eq(unaskedNotices.userId, person.id))
+      .orderBy(unaskedNotices.createdAt);
+    expect(rows.slice(0, 3).map((r) => r.reaction)).toEqual(["acted", "acted", "acted"]);
+    // The other ways of dealing with it.
+    await markNotificationRead(deps(day(9, 10)), person.id, f.org.id, late?.id ?? "", true);
+    const [opened] = await f.db
+      .select()
+      .from(unaskedNotices)
+      .where(sql`${unaskedNotices.refs} ->> 'notificationId' = ${late?.id ?? ""}`);
+    expect(opened?.reaction).toBe("opened");
+    const [snoozed] = await proposal(person.id, day(10, 9));
+    await deliverPush({ db: f.db, push, now: () => day(10, 9) }, snoozed?.id ?? "");
+    await snoozeNotification(deps(day(10, 10)), person.id, f.org.id, snoozed?.id ?? "", day(10, 15));
+    const [decided] = await proposal(person.id, day(11, 9));
+    await deliverPush({ db: f.db, push, now: () => day(11, 9) }, decided?.id ?? "");
+    const [row] = await f.db
+      .select()
+      .from(schema.notifications)
+      .where(eq(schema.notifications.id, decided?.id ?? ""));
+    await decidedByPerson(deps(day(11, 10)), f.org.id, person.id, { groupKey: row?.groupKey ?? "" });
+    const reactions = await f.db
+      .select({ id: sql<string>`${unaskedNotices.refs} ->> 'notificationId'`, reaction: unaskedNotices.reaction })
+      .from(unaskedNotices)
+      .where(eq(unaskedNotices.userId, person.id));
+    const of = (id: string | undefined) => reactions.find((r) => r.id === id)?.reaction;
+    expect([of(snoozed?.id), of(decided?.id)]).toEqual(["acted", "acted"]);
+  });
+
+  test("the banner and the sound follow the push's verdict: held at night, kept past the day's limit", async () => {
+    const person = await admin();
+    const seen = alerts(person.id);
+    // The first of the day rings everywhere; the second is past the day's one interruption: in the inbox, silent.
+    await proposal(person.id, day(0, 9));
+    await proposal(person.id, day(0, 10));
+    expect(seen()).toEqual([true, false]);
+    // One decision per version: the push finds it, never asks again.
+    const rows = await f.db.select().from(unaskedNotices).where(eq(unaskedNotices.userId, person.id));
+    expect(rows.map((r) => r.outcome).sort()).toEqual(["digest", "now"]);
+    const push = createFakePushSender();
+    const notes = await f.db.select().from(schema.notifications).where(eq(schema.notifications.userId, person.id));
+    for (const n of notes) await deliverPush({ db: f.db, push, now: () => day(0, 10) }, n.id);
+    expect(push.sent).toHaveLength(1);
+    expect(await f.db.select().from(unaskedNotices).where(eq(unaskedNotices.userId, person.id))).toHaveLength(2);
+    // At night the quiet hours hold both the banner and the push, of any kind.
+    await f.db
+      .update(organizationMembers)
+      .set({ noticeGate: { quietStart: 22 * 60, quietEnd: 8 * 60 } })
+      .where(eq(organizationMembers.userId, person.id));
+    const [night] = await proposal(person.id, day(1, 23));
+    expect(seen().at(-1)).toBe(false);
+    expect((await deliverPush({ db: f.db, push, now: () => day(1, 23) }, night?.id ?? "")).quiet).toBe(true);
+    // Even if its push only runs once the quiet is over, that version stays held.
+    expect((await deliverPush({ db: f.db, push, now: () => day(2, 9) }, night?.id ?? "")).quiet).toBe(true);
+    expect(push.sent).toHaveLength(1);
+  });
+
+  test("a check-in kept for the summary waits for the next one, unless the person answers it first", async () => {
+    f = await setup({ reply: () => ({ chunks: ["Achei o orçamento. Posso mandar para o cliente?"] }) });
+    await f.db
+      .update(organizationMembers)
+      .set({ timezone: "UTC", noticeGate: {} })
+      .where(eq(organizationMembers.userId, f.owner.id));
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev prepara o orçamento",
+    });
+    await drainOutbox(f.db, f.handlers);
+    await f.db
+      .update(schema.agentRuns)
+      .set({ finishedAt: day(0, 20) })
+      .where(eq(schema.agentRuns.orgId, f.org.id));
+    await f.db
+      .update(schema.messages)
+      .set({ createdAt: day(0, 19) })
+      .where(eq(schema.messages.orgId, f.org.id));
+    // 09:00: a sector card took the day's one interruption; the check-in goes to the summary.
+    const card = await gate({ key: "lead", category: "sector_card", now: day(1, 9) });
+    expect(card.outcome).toBe("now");
+    expect(await sweepInstinctCheckIns({ db: f.db, pubsub: f.pubsub }, day(1, 9))).toBe(0);
+    const [kept] = await f.db.select().from(unaskedNotices).where(eq(unaskedNotices.category, "check_in"));
+    expect([kept?.outcome, kept?.validUntil]).toEqual(["digest", null]);
+    // The next morning's summary, after the quiet hours, says it.
+    await sweepNoticeGate(f.db, day(2, 8));
+    const digest = await pendingDigest(f.db, f.org.id, f.owner.id, day(2, 8));
+    expect(digest.lines).toContain("Achei o orçamento. Posso mandar para o cliente?");
+    // Answered in the conversation before the summary: no longer true, dropped.
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "pode" });
+    const after = await pendingDigest(f.db, f.org.id, f.owner.id, new Date());
+    expect(after.lines).not.toContain("Achei o orçamento. Posso mandar para o cliente?");
+    const [dropped] = await f.db
+      .select()
+      .from(unaskedNotices)
+      .where(eq(unaskedNotices.id, kept?.id ?? ""));
+    expect(dropped?.status).toBe("dropped");
+  });
 });
