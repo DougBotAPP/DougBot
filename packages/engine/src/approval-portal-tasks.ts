@@ -31,6 +31,7 @@ import { insertMessage, messageView, postPersonMessage } from "./messages";
 import { notifyMessage } from "./notification-producers";
 import { portalAgentWork, portalTaskWork, receivedLine } from "./portal-agent-work";
 import { type KeptPlace, keptPlaceOf, restoreVanishedCards } from "./portal-card-keep";
+import { type CardWorkflow, cardWorkflowsOf, type PortalApprovalChannel } from "./portal-card-workflow";
 import { lastManualStatusChangesAt } from "./portal-task-apply";
 import {
   derivePortalTaskTransition,
@@ -110,6 +111,10 @@ export interface PortalStageChange {
   link: string | null;
   /** Who the portal says holds the post (a name of its own, as `heldBy` cleans it); null when it names nobody. */
   holder: string | null;
+  /** True when the stage transition happened via manual board/card movement rather than a client action on the portal. */
+  manual?: boolean;
+  /** External approval channel when recorded alongside a manual approval. */
+  approvalChannel?: PortalApprovalChannel | null;
 }
 
 export interface PortalSyncResult {
@@ -270,7 +275,7 @@ export const scheduleRank = (produceOn: string | null, place: number) => {
   return (Number.isFinite(day) ? day : 99_999) * 100_000_000 + place;
 };
 
-const stageOf = (card: PortalCard, items: Map<string, PortalItem>) =>
+const stageOf = (card: PortalCard, items: Map<string, PortalItem>, workflow: CardWorkflow | null = null) =>
   planCard(
     card,
     new Map(
@@ -278,6 +283,8 @@ const stageOf = (card: PortalCard, items: Map<string, PortalItem>) =>
         ? [[card.item, items.get(`${card.client}/${card.item}`) as PortalItem]]
         : [],
     ),
+    null,
+    workflow,
   ).stage;
 
 /** The stages a post with no card is given one in: the ones somebody still has something to do about. */
@@ -452,7 +459,7 @@ async function onePass(
       error: error instanceof Error ? error.message : String(error),
     });
   }
-  const reviews = await cardReviews(db, orgId, cards);
+  const [reviews, workflows] = await Promise.all([cardReviews(db, orgId, cards), cardWorkflowsOf(db, orgId, cards)]);
   // Read over every card, whichever this pass looks at: a card's place never depends on which pass reads it.
   const place = await schedulePlace(
     portal,
@@ -493,9 +500,13 @@ async function onePass(
 
   for (const card of cards) {
     try {
-      const stage = stageOf(card, items);
+      const workflow = workflows.get(card.id) ?? null;
+      const stage = stageOf(card, items, workflow);
       const post = postOf(card);
-      const eventAtMs = portalEventTimestampMs(card, post);
+      const isManualStage = Boolean(workflow && (!post || stage !== portalColumnOf(post)));
+      const eventAtMs = workflow?.updatedAt
+        ? Math.max(portalEventTimestampMs(card, post) ?? 0, Date.parse(workflow.updatedAt) || 0) || null
+        : portalEventTimestampMs(card, post);
       const row = byCard.get(card.id);
       if (card.finance) {
         // A client's finance (ADR 9001 §21) is private and nobody's work: it gets no task, nothing of it is said
@@ -703,8 +714,8 @@ async function onePass(
             },
           };
         }
-      } else if (was && was.issue.status !== row.status && !card.item) {
-        // Before the post goes up the task's board moves the card too; after, the stage is the portal's alone.
+      } else if (was && was.issue.status !== row.status && !card.item && !workflow) {
+        // Before the post goes up (and without a manual workflow stage) the task's board moves the card too.
         const state = row.status === "todo" ? "todo" : row.status === "in_progress" ? "doing" : null;
         if (state && state !== card.state) toCard.state = state;
       }
@@ -760,7 +771,7 @@ async function onePass(
         result.toCards++;
       }
       if (!card.task) await portal.updateCard(card.id, { task: row.id }, "sync");
-      const stageNow = cardNow.item ? stage : cardNow.state;
+      const stageNow = stageOf(cardNow, items, workflow);
       await saveSynced(
         db,
         row,
@@ -788,6 +799,7 @@ async function onePass(
           assignee,
           link: post?.link || null,
           holder: heldBy(post?.editor),
+          ...(isManualStage ? { manual: true, approvalChannel: workflow?.approvalChannel ?? null } : {}),
         });
       }
     } catch (error) {
@@ -921,6 +933,49 @@ const NOTICES: Record<NoticeLocale, Partial<Record<PortalColumn, (title: string)
  * What a change the client asked for adds to those lines (ADR 9001 §17): its new version going up, what a person who
  * has the post is asked to do, and the post's own address at the portal.
  */
+const MANUAL_CHANNEL_WORDS: Record<NoticeLocale, Record<PortalApprovalChannel, string>> = {
+  "pt-BR": {
+    whatsapp: "WhatsApp",
+    email: "e-mail",
+    in_person: "presencial",
+    phone: "telefone",
+    other: "outro canal",
+  },
+  en: {
+    whatsapp: "WhatsApp",
+    email: "email",
+    in_person: "in person",
+    phone: "phone",
+    other: "another channel",
+  },
+};
+
+const MANUAL_NOTICES: Record<
+  NoticeLocale,
+  Partial<Record<PortalColumn, (title: string, channel?: PortalApprovalChannel | null) => string>>
+> = {
+  "pt-BR": {
+    approval: (t) => `"${t}" foi movido manualmente para aprovação.`,
+    adjusting: (t) => `"${t}" foi movido manualmente para ajuste.`,
+    approved: (t, ch) =>
+      ch
+        ? `Aprovação externa registrada para "${t}" via ${MANUAL_CHANNEL_WORDS["pt-BR"][ch]}.`
+        : `"${t}" foi aprovado manualmente.`,
+    scheduled: (t) => `"${t}" foi movido manualmente para agendado.`,
+    posted: (t) => `"${t}" foi marcado como entregue.`,
+  },
+  en: {
+    approval: (t) => `"${t}" was moved manually to approval.`,
+    adjusting: (t) => `"${t}" was moved manually to adjustments.`,
+    approved: (t, ch) =>
+      ch
+        ? `External approval recorded for "${t}" via ${MANUAL_CHANNEL_WORDS.en[ch]}.`
+        : `"${t}" was approved manually.`,
+    scheduled: (t) => `"${t}" was moved manually to scheduled.`,
+    posted: (t) => `"${t}" was marked as delivered.`,
+  },
+};
+
 const VERSION_NOTICES: Record<
   NoticeLocale,
   {
@@ -1119,13 +1174,15 @@ export async function announcePortalStages(deps: PortalTaskDeps, orgId: string, 
     try {
       const words = VERSION_NOTICES[locale];
       // Back with the client after a change they asked for: the new version is up, whoever put it there.
-      const redone = change.from === "adjusting" && change.to === "approval";
-      const more = change.from === "adjusting" && change.to === "adjusting";
-      const line = redone
-        ? words.up(change.title)
-        : more
-          ? words.more(change.title)
-          : NOTICES[locale][change.to]?.(change.title);
+      const redone = !change.manual && change.from === "adjusting" && change.to === "approval";
+      const more = !change.manual && change.from === "adjusting" && change.to === "adjusting";
+      const line = change.manual
+        ? MANUAL_NOTICES[locale][change.to]?.(change.title, change.approvalChannel)
+        : redone
+          ? words.up(change.title)
+          : more
+            ? words.more(change.title)
+            : NOTICES[locale][change.to]?.(change.title);
       const at = change.link ? ` ${words.at(change.link)}` : "";
       if (line && who.rightHand) {
         // A person who has it is named, so the line reaches them wherever they are, and told where the new version
@@ -1133,12 +1190,13 @@ export async function announcePortalStages(deps: PortalTaskDeps, orgId: string, 
         const to = change.to === "adjusting" && change.assignee?.type === "person" ? change.assignee.id : null;
         const name = to ? await mentionOf(db, orgId, to) : "";
         const here = to ? Boolean(await taskReviewOf(db, orgId, change.issueId)) : false;
+        const portalHint = to && !change.manual ? ` ${here ? words.yoursHere : words.yours}` : "";
         const said = await commentIssue(
           { db, pubsub },
           who.script,
           orgId,
           change.issueId,
-          `${name}${line}${to ? ` ${here ? words.yoursHere : words.yours}` : ""}${at}`,
+          `${name}${line}${portalHint}${at}`,
         );
         await notifyMessage({ db, pubsub }, orgId, said.id).catch(() => {});
         const group = redone || GROUP_STAGES.includes(change.to) ? await clientChannel(db, orgId, change.client) : null;
@@ -1516,8 +1574,9 @@ export async function backfillPortalTaskStatuses(
 
   const items = new Map(allItems.map((item) => [`${item.client}/${item.id}`, item]));
   const cardsById = new Map(allCards.map((card) => [card.id, card]));
-  const [reviews, manualChanges] = await Promise.all([
+  const [reviews, workflows, manualChanges] = await Promise.all([
     cardReviews(db, orgId, allCards),
+    cardWorkflowsOf(db, orgId, allCards),
     lastManualStatusChangesAt(
       db,
       orgId,
@@ -1539,13 +1598,14 @@ export async function backfillPortalTaskStatuses(
     const card = source.cardId ? cardsById.get(source.cardId) : undefined;
     if (!card) continue;
     report.scanned++;
-    const stage = stageOf(card, items);
+    const workflow = workflows.get(card.id) ?? null;
+    const stage = stageOf(card, items, workflow);
     const post = card.item ? items.get(`${card.client}/${card.item}`) : undefined;
     const reviewNow = card.item || card.done ? null : (reviews.get(card.id)?.status ?? null);
     let trigger: PortalTaskTrigger;
     if (card.finance) trigger = { kind: "portal_stage", stage, finance: true };
     else if (card.material) trigger = { kind: "portal_stage", stage, material: true };
-    else if (card.item || card.done) {
+    else if (card.item || card.done || workflow) {
       trigger = {
         kind: "portal_stage",
         stage,

@@ -2270,6 +2270,60 @@
       "empty": "Drive에 업로드된 파일이 없어요.",
       "more": "더 보기",
       "add_other": "파일 {{count}}개 추가"
+    },
+    "policy": {
+      "label": "클라이언트 포털",
+      "optional": "선택 사항(자유 이동)",
+      "required": "필수(포털 전송 전용)",
+      "optionalShort": "선택",
+      "requiredShort": "필수",
+      "optionalHint": "카드를 모든 단계로 이동하고, 외부 승인을 기록하며, 수동으로 전달 완료 처리할 수 있어요.",
+      "requiredHint": "포털에 올리지 않은 카드는 클라이언트 승인 포털로 전송할 때까지 제작 단계에 머물러요.",
+      "saved": "클라이언트 포털 설정을 업데이트했어요.",
+      "requiredError": "이 클라이언트는 제작 이후 단계로 이동하기 전에 승인 포털로 전송해야 해요. 포털로 전송하거나 설정을 선택 사항으로 변경해 주세요.",
+      "gatedHint": "이 클라이언트는 포털 전송이 필수예요. 포털로 전송하거나 클라이언트 설정을 바꿔 수동 이동해 주세요."
+    },
+    "externalApproval": {
+      "action": "외부 승인 기록",
+      "title": "외부 승인 기록",
+      "text": "포털 밖에서 받은 클라이언트 승인을 저장하고 카드를 승인됨으로 옮겨요.",
+      "channel": "승인 채널",
+      "channelOptional": "승인 채널(선택)",
+      "channelNone": "지정 안 함",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "이메일",
+        "in_person": "대면",
+        "phone": "전화",
+        "other": "기타"
+      },
+      "note": "메모(선택)",
+      "notePlaceholder": "최종 시안 확인 후 WhatsApp으로 클라이언트 승인 완료",
+      "confirm": "승인 저장",
+      "done": "“{{title}}”의 외부 승인을 저장했어요.",
+      "badge": "{{channel}} 승인",
+      "approvedManually": "수동 승인됨"
+    },
+    "manualStage": {
+      "moveHeading": "단계로 이동",
+      "markDelivered": "전달 완료로 표시",
+      "deliveredBadge": "수동 전달됨",
+      "deliveredDone": "“{{title}}”을(를) 전달 완료로 표시했어요.",
+      "movedDone": "“{{title}}”을(를) {{column}}(으)로 이동했어요.",
+      "deliveredBy": "전달 담당: {{name}}",
+      "approvedBy": "승인 기록: {{name}}",
+      "postedTitle": "게시 및 전달 완료"
+    },
+    "cardHistory": {
+      "title": "이동 기록",
+      "empty": "아직 기록된 단계 변경이 없어요.",
+      "stageChanged": "{{from}}에서 {{to}}(으)로 이동",
+      "stageSet": "{{to}}(으)로 이동",
+      "externalApproved": "외부 승인 기록됨",
+      "externalApprovedVia": "{{channel}}을(를) 통한 외부 승인 기록됨",
+      "delivered": "전달 완료로 표시됨",
+      "sentToPortal": "클라이언트 포털로 전송됨",
+      "by": "{{name}} 기록"
     }
   },
   "liveVoice": {
@@ -26758,6 +26812,9 @@
         "withdrawingRequest": "요청을 철회했어요",
         "releasingAgent": "기다리던 에이전트를 풀어 줬어요",
         "schedulingAction": "나중에 할 작업을 준비했어요",
+        "readingWidgets": "위젯을 확인함",
+        "creatingWidget": "위젯을 만듦",
+        "updatingWidget": "위젯을 업데이트함",
         "updatingDashboard": "대시보드에서 작업했어요",
         "testingOnPhone": "휴대폰에서 테스트했어요",
         "waitingForDevice": "기기를 기다렸어요",
@@ -26774,6 +26831,8 @@
         "cancelingMeeting": "회의를 취소했어요",
         "searchingMeetings": "지난 회의를 검색했어요",
         "retryingThread": "대화를 다시 시도했어요",
+        "analyzingReferenceVideo": "참고 영상 분석 완료",
+        "checkingVideoEdit": "영상 편집 확인 완료",
         "showingVideoStyles": "영상 스타일을 보여줬어요",
         "findingSounds": "사운드를 찾았어요",
         "settingTimeline": "편집 타임라인을 추가했어요",
@@ -26910,6 +26969,9 @@
       "withdrawingRequest": "요청을 철회하는 중",
       "releasingAgent": "기다리던 에이전트를 풀어 주는 중",
       "schedulingAction": "나중에 할 작업을 준비하는 중",
+      "readingWidgets": "위젯 확인 중",
+      "creatingWidget": "위젯 만드는 중",
+      "updatingWidget": "위젯 업데이트 중",
       "updatingDashboard": "대시보드에서 작업하는 중",
       "testingOnPhone": "휴대폰에서 테스트하는 중",
       "waitingForDevice": "기기를 기다리는 중",
@@ -26926,6 +26988,8 @@
       "cancelingMeeting": "회의를 취소하는 중",
       "searchingMeetings": "지난 회의를 검색하는 중",
       "retryingThread": "대화를 다시 시도하는 중",
+      "analyzingReferenceVideo": "참고 영상 분석 중",
+      "checkingVideoEdit": "영상 편집 확인 중",
       "showingVideoStyles": "영상 스타일 보여주는 중",
       "findingSounds": "사운드 찾는 중",
       "settingTimeline": "편집 타임라인 추가 중",
@@ -27215,6 +27279,7 @@
     "restoreOrder": "기본 순서로 되돌리기"
   },
   "widgets": {
+    "tab": "위젯",
     "kinds": {
       "auto": "자동",
       "kpi": "숫자",

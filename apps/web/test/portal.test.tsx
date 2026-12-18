@@ -481,7 +481,9 @@ describe("a client's board", () => {
       within(column("A produzir")).getByRole("button", { name: "Ações: Lançamento do cardápio" }),
     );
     await click(within(menu).getByRole("menuitem", { name: "Mover para Em produção" }));
-    expect(calls(state, "portal.updateCard")).toEqual([[ORG_ID, "c-000001", { state: "doing" }]]);
+    expect(calls(state, "portal.moveCardStage")).toEqual([
+      [ORG_ID, "c-000001", { client: "acme-foods", stage: "doing", approvalChannel: undefined, note: undefined }],
+    ]);
     expect(cardsIn("A produzir")).toEqual([]);
     expect(cardsIn("Em produção")).toEqual(["Lançamento do cardápio", "Bastidores da cozinha"]);
   });

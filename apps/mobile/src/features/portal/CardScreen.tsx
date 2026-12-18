@@ -1,8 +1,17 @@
-import type { PlanCard, PortalComment, PortalPlan, PortalType } from "@dougbot/client";
+import type {
+  PlanCard,
+  PortalApprovalChannel,
+  PortalCardEvent,
+  PortalColumn,
+  PortalComment,
+  PortalPlan,
+  PortalType,
+} from "@dougbot/client";
 import {
   useDeletePortalCard,
-  useMovePortalCardState,
+  useMovePortalCardStage,
   usePortalBoard,
+  usePortalCardHistory,
   usePortalCardThread,
   usePortalComments,
   usePortalJob,
@@ -13,6 +22,8 @@ import {
 import { mayAsk } from "@dougbot/client/lib/audience";
 import { linkPill } from "@dougbot/client/lib/link-pills";
 import {
+  PORTAL_APPROVAL_CHANNELS,
+  PORTAL_COLUMNS,
   PORTAL_SEND_FILES,
   PORTAL_TYPES,
   portalArticle,
@@ -189,8 +200,10 @@ function CardPage({ client, cardId }: { client: string; cardId: string }) {
           {post ? (
             <PostPanel client={client} item={post.item} column={post.column} caption={!card.caption} />
           ) : (
-            <Actions w={w} card={card} />
+            <Actions w={w} card={card} plan={plan.data} />
           )}
+          <WorkflowSummary w={w} card={card} />
+          <CardHistory w={w} cardId={card.id} />
           <AskAboutCard card={card} />
           <Words w={w} card={card} />
           <Files w={w} card={card} />
@@ -218,8 +231,9 @@ function useCardEdits(w: PortalWords, card: PlanCard, plan: PortalPlan) {
   const failed = usePortalFailed();
   const sheet = useSheet();
   const { patch } = useCardPatch(card.id);
-  const move = useMovePortalCardState(orgId, card.client);
+  const moveStage = useMovePortalCardStage(orgId, card.client);
   const { changes } = usePortalRights();
+  const allowManual = (plan.portalPolicy ?? "optional") === "optional";
   const [picking, setPicking] = useState(false);
   const task = portalTaskNumbers(usePortalTasks(orgId, card.task !== null).data).get(card.id);
   const lists = listsFor(plan, card);
@@ -236,19 +250,30 @@ function useCardEdits(w: PortalWords, card: PlanCard, plan: PortalPlan) {
   };
   const produce = portalWhen(i18n.language, card.produceOn);
   const postOn = portalWhen(i18n.language, card.postOn);
-  // The team's own stage is the person's to change while the card is the team's; the portal moves it after.
-  const teamStage = changes && !card.item && !card.material && (card.stage === "todo" || card.stage === "doing");
+  const teamStage =
+    changes &&
+    !card.material &&
+    !card.finance &&
+    (allowManual || (!card.item && (card.stage === "todo" || card.stage === "doing")));
   const pickStage = async () => {
+    const allowed: readonly PortalColumn[] = allowManual ? PORTAL_COLUMNS : ["todo", "doing"];
     const key = await pickOne({
       title: w.edit.stagePick,
-      options: (["todo", "doing"] as const).map((s) => ({ key: s, label: w.columns[s] })),
-      value: card.state,
+      options: allowed.map((s) => ({ key: s, label: w.columns[s] })),
+      value: card.stage,
     });
-    if (key !== "todo" && key !== "doing") return;
-    if (key === card.state && card.stage === key) return;
-    move.mutate(
-      { cardId: card.id, state: key },
-      { onSuccess: () => toast({ title: w.edit.stageSet(w.columns[key]), icon: "check" }), onError: failed },
+    const next = allowed.find((s) => s === key);
+    if (!next || next === card.stage) return;
+    moveStage.mutate(
+      { cardId: card.id, stage: next },
+      {
+        onSuccess: () =>
+          toast({
+            title: next === "posted" ? w.manualStage.deliveredDone(card.title) : w.edit.stageSet(w.columns[next]),
+            icon: "check",
+          }),
+        onError: failed,
+      },
     );
   };
   const pickType = async () => {
@@ -543,16 +568,55 @@ function CardMenu({ w, card }: { w: PortalWords; card: PlanCard }) {
  * can't, when its files don't make a post), and move between To do and In production. The send is followed to its
  * end on this screen: what the post still lacks, or the portal's own words when it refuses.
  */
-function Actions({ w, card }: { w: PortalWords; card: PlanCard }) {
+function Actions({ w, card, plan }: { w: PortalWords; card: PlanCard; plan: PortalPlan }) {
   const orgId = useOrgId();
+  const toast = useToast();
+  const sheet = useSheet();
   const failed = usePortalFailed();
   const { changes } = usePortalRights();
-  const move = useMovePortalCardState(orgId, card.client);
+  const allowManual = (plan.portalPolicy ?? "optional") === "optional";
+  const moveStage = useMovePortalCardStage(orgId, card.client);
   const [jobId, setJobId] = useState<string | null>(null);
   const send = useSendCard(card, (started) => setJobId(started.id));
   const job = usePortalJob(orgId, jobId).data;
   const link = portalLink(card.link);
   const inApproval = inPortalApproval(card);
+  const recordExternalApproval = async () => {
+    const picked = await pickOne({
+      title: w.externalApproval.channel,
+      value: "whatsapp",
+      options: PORTAL_APPROVAL_CHANNELS.map((ch) => ({
+        key: ch,
+        label: w.externalApproval.channels[ch],
+      })),
+    });
+    const channel: PortalApprovalChannel | undefined = PORTAL_APPROVAL_CHANNELS.find((ch) => ch === picked);
+    if (!channel) return;
+    sheet.open(
+      <PromptForm
+        title={w.externalApproval.title}
+        placeholder={w.externalApproval.notePlaceholder}
+        submitLabel={w.externalApproval.confirm}
+        icon="check"
+        initial=""
+        allowEmpty
+        limit={{ max: 500 }}
+        onSubmit={(note) =>
+          moveStage.mutate(
+            { cardId: card.id, stage: "approved", approvalChannel: channel, note: note.trim() || null },
+            {
+              onSuccess: () => {
+                sheet.close();
+                successHaptic();
+                toast({ title: w.externalApproval.done(card.title), icon: "check" });
+              },
+              onError: failed,
+            },
+          )
+        }
+      />,
+    );
+  };
   if (inApproval && job?.state !== "done" && job?.state !== "sending") {
     return (
       <View style={styles.actions}>
@@ -614,15 +678,132 @@ function Actions({ w, card }: { w: PortalWords; card: PlanCard }) {
           />
         </>
       )}
+      {allowManual && !card.item && card.stage !== "approved" && card.stage !== "posted" ? (
+        <Button
+          variant="secondary"
+          wide
+          label={w.externalApproval.action}
+          onPress={() => void recordExternalApproval()}
+          loading={moveStage.isPending}
+        />
+      ) : null}
+      {allowManual && card.stage !== "posted" ? (
+        <Button
+          variant="secondary"
+          wide
+          label={w.manualStage.markDelivered}
+          onPress={() =>
+            moveStage.mutate(
+              { cardId: card.id, stage: "posted" },
+              {
+                onSuccess: () => {
+                  successHaptic();
+                  toast({ title: w.manualStage.deliveredDone(card.title), icon: "check" });
+                },
+                onError: failed,
+              },
+            )
+          }
+          loading={moveStage.isPending}
+        />
+      ) : null}
       {team && !card.done && !card.item ? (
         <Button
           variant="secondary"
           wide
           label={w.moveTo(w.columns[otherTeamColumn(card.state)])}
-          onPress={() => move.mutate({ cardId: card.id, state: otherTeamColumn(card.state) }, { onError: failed })}
-          loading={move.isPending}
+          onPress={() => moveStage.mutate({ cardId: card.id, stage: otherTeamColumn(card.state) }, { onError: failed })}
+          loading={moveStage.isPending}
         />
       ) : null}
+    </View>
+  );
+}
+
+/** Shows external approval channel/note and manual delivery summary when recorded on the card. */
+function WorkflowSummary({ w, card }: { w: PortalWords; card: PlanCard }) {
+  const { i18n } = useTranslation();
+  if (!card.approvalChannel && !card.approvedAt && !card.deliveredAt) return null;
+  return (
+    <View style={styles.say}>
+      <GroupedList>
+        {card.approvalChannel || card.approvedAt ? (
+          <GroupedRow
+            label={
+              card.approvalChannel
+                ? w.externalApproval.badge(w.externalApproval.channels[card.approvalChannel])
+                : w.externalApproval.approvedManually
+            }
+            sub={[
+              card.approvedByName ? w.manualStage.approvedBy(card.approvedByName) : null,
+              card.approvedAt ? portalWhen(i18n.language, card.approvedAt) : null,
+              card.approvalNote ?? null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            subLines={4}
+          />
+        ) : null}
+        {card.deliveredAt ? (
+          <GroupedRow
+            label={w.manualStage.deliveredBadge}
+            sub={[
+              card.deliveredByName ? w.manualStage.deliveredBy(card.deliveredByName) : null,
+              portalWhen(i18n.language, card.deliveredAt),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            subLines={2}
+          />
+        ) : null}
+      </GroupedList>
+    </View>
+  );
+}
+
+/** Chronological movement, external approval, delivery, and portal-send history for the card. */
+function CardHistory({ w, cardId }: { w: PortalWords; cardId: string }) {
+  const { i18n } = useTranslation();
+  const orgId = useOrgId();
+  const history = usePortalCardHistory(orgId, cardId);
+  const events = history.data ?? [];
+  const describe = (event: PortalCardEvent) => {
+    if (event.kind === "external_approved") {
+      return event.channel
+        ? w.cardHistory.externalApprovedVia(w.externalApproval.channels[event.channel])
+        : w.cardHistory.externalApproved;
+    }
+    if (event.kind === "delivered") return w.cardHistory.delivered;
+    if (event.kind === "sent_to_portal") return w.cardHistory.sentToPortal;
+    if (event.fromStage && event.toStage && event.fromStage !== event.toStage) {
+      return w.cardHistory.stageChanged(w.columns[event.fromStage], w.columns[event.toStage]);
+    }
+    return event.toStage ? w.cardHistory.stageSet(w.columns[event.toStage]) : w.cardHistory.title;
+  };
+  return (
+    <View style={styles.say}>
+      <GroupedHeader>{w.cardHistory.title}</GroupedHeader>
+      {events.length === 0 ? (
+        <Text variant="footnote" tone="muted">
+          {w.cardHistory.empty}
+        </Text>
+      ) : (
+        <GroupedList>
+          {[...events].reverse().map((event) => (
+            <GroupedRow
+              key={event.id}
+              label={describe(event)}
+              value={portalWhen(i18n.language, event.createdAt) ?? undefined}
+              sub={
+                [event.byName ? w.cardHistory.by(event.byName) : null, event.note ?? null]
+                  .filter(Boolean)
+                  .join(" · ") || undefined
+              }
+              subLines={3}
+            />
+          ))}
+        </GroupedList>
+      )}
     </View>
   );
 }

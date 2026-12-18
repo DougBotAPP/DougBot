@@ -2523,6 +2523,60 @@
       "add_few": "Dodaj {{count}} pliki",
       "add_many": "Dodaj {{count}} plików",
       "add_other": "Dodaj {{count}} pliku"
+    },
+    "policy": {
+      "label": "Portal klienta",
+      "optional": "Opcjonalny (swobodne przenoszenie)",
+      "required": "Wymagany (tylko przez Portal)",
+      "optionalShort": "Opcjonalny",
+      "requiredShort": "Wymagany",
+      "optionalHint": "Karty mogą przechodzić przez wszystkie etapy, rejestrować zewnętrzną akceptację i być ręcznie oznaczane jako dostarczone.",
+      "requiredHint": "Karty bez wpisu w portalu zostają w produkcji, dopóki nie trafią do portalu akceptacji klienta.",
+      "saved": "Zaktualizowano ustawienie portalu klienta.",
+      "requiredError": "Ten klient wymaga wysyłki do portalu akceptacji przed przejściem dalej po produkcji. Wyślij przez Portal lub zmień ustawienie klienta na opcjonalne.",
+      "gatedHint": "Portal jest wymagany dla tego klienta. Wyślij przez Portal lub zmień ustawienie klienta, aby przenosić ręcznie."
+    },
+    "externalApproval": {
+      "action": "Zarejestruj zewnętrzną akceptację",
+      "title": "Zarejestruj zewnętrzną akceptację",
+      "text": "Zapisz akceptację przekazaną poza portalem i przenieś kartę do etapu Zaakceptowane.",
+      "channel": "Kanał akceptacji",
+      "channelOptional": "Kanał akceptacji (opcjonalny)",
+      "channelNone": "Nie podano",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "E-mail",
+        "in_person": "Osobiście",
+        "phone": "Telefon",
+        "other": "Inny"
+      },
+      "note": "Notatka (opcjonalna)",
+      "notePlaceholder": "Zaakceptowane przez klienta na WhatsApp po sprawdzeniu projektu",
+      "confirm": "Zapisz akceptację",
+      "done": "Zapisano zewnętrzną akceptację dla „{{title}}”.",
+      "badge": "Zaakceptowano przez {{channel}}",
+      "approvedManually": "Zaakceptowano ręcznie"
+    },
+    "manualStage": {
+      "moveHeading": "Przenieś do etapu",
+      "markDelivered": "Oznacz jako dostarczone",
+      "deliveredBadge": "Dostarczono ręcznie",
+      "deliveredDone": "Oznaczono „{{title}}” jako dostarczone.",
+      "movedDone": "Przeniesiono „{{title}}” do {{column}}.",
+      "deliveredBy": "Dostarczone przez {{name}}",
+      "approvedBy": "Zaakceptowane przez {{name}}",
+      "postedTitle": "Opublikowane i dostarczone"
+    },
+    "cardHistory": {
+      "title": "Historia zmian",
+      "empty": "Nie zapisano jeszcze żadnych zmian etapu.",
+      "stageChanged": "Przeniesiono z {{from}} do {{to}}",
+      "stageSet": "Przeniesiono do {{to}}",
+      "externalApproved": "Zarejestrowano zewnętrzną akceptację",
+      "externalApprovedVia": "Zarejestrowano zewnętrzną akceptację przez {{channel}}",
+      "delivered": "Oznaczono jako dostarczone",
+      "sentToPortal": "Wysłano do portalu klienta",
+      "by": "przez {{name}}"
     }
   },
   "liveVoice": {
@@ -29035,6 +29089,9 @@
         "withdrawingRequest": "Wycofano prośbę",
         "releasingAgent": "Zwolniono czekającego agenta",
         "schedulingAction": "Przygotowano działanie na później",
+        "readingWidgets": "Sprawdzono widżety",
+        "creatingWidget": "Utworzono widżet",
+        "updatingWidget": "Zaktualizowano widżet",
         "updatingDashboard": "Praca nad dashboardem",
         "testingOnPhone": "Przetestowano na telefonie",
         "waitingForDevice": "Czekano na urządzenie",
@@ -29051,6 +29108,8 @@
         "cancelingMeeting": "Odwołano spotkanie",
         "searchingMeetings": "Przeszukano minione spotkania",
         "retryingThread": "Ponowiono rozmowę",
+        "analyzingReferenceVideo": "Przeanalizowano film referencyjny",
+        "checkingVideoEdit": "Sprawdzono montaż filmu",
         "showingVideoStyles": "Pokazano style wideo",
         "findingSounds": "Wyszukano dźwięki",
         "settingTimeline": "Dodano oś czasu montażu",
@@ -29187,6 +29246,9 @@
       "withdrawingRequest": "wycofywanie prośby",
       "releasingAgent": "zwalnianie czekającego agenta",
       "schedulingAction": "przygotowywanie działania na później",
+      "readingWidgets": "sprawdza widżety",
+      "creatingWidget": "tworzy widżet",
+      "updatingWidget": "aktualizuje widżet",
       "updatingDashboard": "praca nad dashboardem",
       "testingOnPhone": "testowanie na telefonie",
       "waitingForDevice": "czekanie na urządzenie",
@@ -29203,6 +29265,8 @@
       "cancelingMeeting": "odwoływanie spotkania",
       "searchingMeetings": "przeszukiwanie minionych spotkań",
       "retryingThread": "ponawianie rozmowy",
+      "analyzingReferenceVideo": "analizuje film referencyjny",
+      "checkingVideoEdit": "sprawdza montaż filmu",
       "showingVideoStyles": "pokazywanie stylów wideo",
       "findingSounds": "wyszukiwanie dźwięków",
       "settingTimeline": "dodawanie osi czasu montażu",
@@ -29505,6 +29569,7 @@
     "restoreOrder": "Przywróć domyślną kolejność"
   },
   "widgets": {
+    "tab": "Widżety",
     "kinds": {
       "auto": "Automatycznie",
       "kpi": "Liczba",

@@ -438,6 +438,8 @@ export interface AuthConfig {
   appsDomain?: string | null;
   /** Optional subdomain label prefix for published DougBot Apps (`APPS_HOST_PREFIX`, e.g. `app-`). */
   appsHostPrefix?: string | null;
+  /** Douggy Widgets are turned on for this server (`HOME_WIDGETS`, docs/adr/doug-0191-douggy-widgets.md). */
+  homeWidgets?: boolean;
   /**
    * The signed-in person is this server's installation owner, on a self-hosted server: Settings › Company requests
    * (the companies that asked for DougBot on `/empresas`) is theirs. Absent on agents's own servers and from an older.
@@ -11545,10 +11547,70 @@ export interface PortalCardReviewFile {
   reviewId: string;
 }
 
+/** Whether a client's deliverables may advance off-portal (`optional`) or must go through the portal (`required`). */
+export type PortalPolicy = "optional" | "required";
+
+/** External approval channel when a client approves outside the portal. */
+export type PortalApprovalChannel = "whatsapp" | "email" | "in_person" | "phone" | "other";
+
+/** Structured event kind recorded in a card's movement and approval history. */
+export type PortalCardEventKind = "stage_changed" | "external_approved" | "delivered" | "sent_to_portal";
+
+/** Optional manual workflow metadata hydrated on cards. */
+export interface PortalCardWorkflowFields {
+  approvalChannel?: PortalApprovalChannel | null;
+  approvalNote?: string | null;
+  approvedBy?: string | null;
+  approvedByName?: string | null;
+  approvedAt?: string | null;
+  deliveredBy?: string | null;
+  deliveredByName?: string | null;
+  deliveredAt?: string | null;
+  manualStage?: boolean;
+}
+
+/** Snapshot returned after moving a card's stage manually. */
+export interface PortalCardWorkflow {
+  cardId: string;
+  client: string;
+  stage: PortalColumn;
+  approvalChannel: PortalApprovalChannel | null;
+  approvalNote: string | null;
+  approvedBy: string | null;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  deliveredBy: string | null;
+  deliveredByName: string | null;
+  deliveredAt: string | null;
+  updatedBy: string | null;
+  updatedAt: string;
+}
+
+/** One chronological entry in a card's movement and approval history. */
+export interface PortalCardEvent {
+  id: string;
+  cardId: string;
+  client: string;
+  kind: PortalCardEventKind;
+  fromStage: PortalColumn | null;
+  toStage: PortalColumn | null;
+  channel: PortalApprovalChannel | null;
+  note: string | null;
+  byUserId: string | null;
+  byName: string | null;
+  createdAt: string;
+}
+
+/** A card as the client board renders it. */
+export type PortalBoardCard = PortalCard & {
+  review?: PortalCardReview | null;
+  stage?: PortalColumn;
+} & PortalCardWorkflowFields;
+
 /** A card as the schedule shows it. */
-export interface PlanCard extends PortalCard {
+export interface PlanCard extends PortalCard, PortalCardWorkflowFields {
   /**
-   * Where the post is: the card's own stage, or the portal's once it was sent. Never typed. Before it is sent, the
+   * Where the post is: the card's own stage, manual workflow stage, or the portal's once sent. Before it is sent, the
    * team's review moves it: in Review, in production; approved by the team, `approved` (ready to go up).
    */
   stage: PortalColumn;
@@ -11566,6 +11628,7 @@ export interface PlanCard extends PortalCard {
 export interface PortalPlan {
   client: string;
   state?: PortalState;
+  portalPolicy?: PortalPolicy;
   lists: (PortalList & { cards: PlanCard[] })[];
   /** Cards in no list. */
   unlisted: PlanCard[];
@@ -11624,6 +11687,8 @@ export interface PortalClientSummary {
   mode?: PortalBoardMode;
   /** What it was made as in Gestão de projetos; null or absent: it came from the portal. */
   madeAs?: PortalMadeAs | null;
+  /** Whether sending to the client approval portal is optional or required for this client. */
+  portalPolicy?: PortalPolicy;
 }
 
 /** A contact of a client, told when a post waits on them (the installation's own portal, docs/adr/doug-0031). */
@@ -11661,6 +11726,8 @@ export interface PortalClientAccount {
   visitedAt?: string | null;
   /** The language its notices are written in (one of `LOCALE_CODES`); null: the workspace owner's own. */
   locale: string | null;
+  /** Whether sending to the client approval portal is optional or required for this client. */
+  portalPolicy?: PortalPolicy;
   createdAt: string;
 }
 
@@ -11708,10 +11775,17 @@ export interface PortalBoard {
   client: string;
   /** Absent from a server that doesn't say. */
   state?: PortalState;
-  /** By the card's own stage; `review` says the team approved one (drawn under Approved, ready to go up). */
+  /** Whether sending to the client approval portal is optional or required for this client. */
+  portalPolicy?: PortalPolicy;
+  /** Team cards by stage; `approval`..`posted` hold manually moved or delivered cards. */
   cards: {
-    todo: (PortalCard & { review?: PortalCardReview | null })[];
-    doing: (PortalCard & { review?: PortalCardReview | null })[];
+    todo: PortalBoardCard[];
+    doing: PortalBoardCard[];
+    approval?: PortalBoardCard[];
+    adjusting?: PortalBoardCard[];
+    approved?: PortalBoardCard[];
+    scheduled?: PortalBoardCard[];
+    posted?: PortalBoardCard[];
   };
   items: {
     approval: PortalItem[];

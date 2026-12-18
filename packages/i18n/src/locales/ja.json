@@ -2270,6 +2270,60 @@
       "empty": "Driveにアップロードされたファイルはありません。",
       "more": "さらに表示",
       "add_other": "{{count}} 件のファイルを追加"
+    },
+    "policy": {
+      "label": "クライアントポータル",
+      "optional": "任意（自由に移動）",
+      "required": "必須（ポータル経由のみ）",
+      "optionalShort": "任意",
+      "requiredShort": "必須",
+      "optionalHint": "カードはすべてのステージへ移動でき、外部承認の記録や手動での納品完了ができます。",
+      "requiredHint": "ポータルへ送信していないカードは、クライアント承認ポータルへ送るまで制作段階に留まります。",
+      "saved": "クライアントポータル設定を更新しました。",
+      "requiredError": "このクライアントでは制作以降へ進む前に承認ポータルへの送信が必要です。ポータルから送信するか設定を任意に変更してください。",
+      "gatedHint": "このクライアントはポータル必須です。ポータルから送信するか、クライアント設定を変更して手動移動してください。"
+    },
+    "externalApproval": {
+      "action": "外部承認を記録",
+      "title": "外部承認を記録",
+      "text": "ポータル外で受けたクライアントの承認を保存し、カードを承認済みへ移動します。",
+      "channel": "承認チャネル",
+      "channelOptional": "承認チャネル（任意）",
+      "channelNone": "指定なし",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "メール",
+        "in_person": "対面",
+        "phone": "電話",
+        "other": "その他"
+      },
+      "note": "メモ（任意）",
+      "notePlaceholder": "最終レイアウト確認後にWhatsAppで承認されました",
+      "confirm": "承認を保存",
+      "done": "「{{title}}」の外部承認を保存しました。",
+      "badge": "{{channel}}で承認",
+      "approvedManually": "手動で承認"
+    },
+    "manualStage": {
+      "moveHeading": "ステージへ移動",
+      "markDelivered": "納品済みにする",
+      "deliveredBadge": "手動納品",
+      "deliveredDone": "「{{title}}」を納品済みにしました。",
+      "movedDone": "「{{title}}」を{{column}}へ移動しました。",
+      "deliveredBy": "納品担当: {{name}}",
+      "approvedBy": "承認記録: {{name}}",
+      "postedTitle": "公開・納品済み"
+    },
+    "cardHistory": {
+      "title": "移動履歴",
+      "empty": "ステージの変更履歴はまだありません。",
+      "stageChanged": "{{from}}から{{to}}へ移動",
+      "stageSet": "{{to}}へ移動",
+      "externalApproved": "外部承認を記録",
+      "externalApprovedVia": "{{channel}}経由の外部承認を記録",
+      "delivered": "納品済みに設定",
+      "sentToPortal": "クライアントポータルへ送信",
+      "by": "{{name}}による操作"
     }
   },
   "liveVoice": {
@@ -26765,6 +26819,9 @@
         "withdrawingRequest": "リクエストを取り下げました",
         "releasingAgent": "待機中のエージェントを解放しました",
         "schedulingAction": "後で行う操作を準備しました",
+        "readingWidgets": "ウィジェットを確認しました",
+        "creatingWidget": "ウィジェットを作成しました",
+        "updatingWidget": "ウィジェットを更新しました",
         "updatingDashboard": "ダッシュボードで作業しました",
         "testingOnPhone": "スマートフォンでテストしました",
         "waitingForDevice": "デバイスを待ちました",
@@ -26781,6 +26838,8 @@
         "cancelingMeeting": "会議をキャンセルしました",
         "searchingMeetings": "過去の会議を検索しました",
         "retryingThread": "会話を再試行しました",
+        "analyzingReferenceVideo": "参考動画を分析しました",
+        "checkingVideoEdit": "動画の編集内容を確認しました",
         "showingVideoStyles": "動画のスタイルを表示しました",
         "findingSounds": "効果音や曲を探しました",
         "settingTimeline": "編集のタイムラインを追加しました",
@@ -26917,6 +26976,9 @@
       "withdrawingRequest": "リクエストを取り下げ中",
       "releasingAgent": "待機中のエージェントを解放中",
       "schedulingAction": "後で行う操作を準備中",
+      "readingWidgets": "ウィジェットを確認中",
+      "creatingWidget": "ウィジェットを作成中",
+      "updatingWidget": "ウィジェットを更新中",
       "updatingDashboard": "ダッシュボードで作業中",
       "testingOnPhone": "スマートフォンでテスト中",
       "waitingForDevice": "デバイスを待機中",
@@ -26933,6 +26995,8 @@
       "cancelingMeeting": "会議をキャンセル中",
       "searchingMeetings": "過去の会議を検索中",
       "retryingThread": "会話を再試行中",
+      "analyzingReferenceVideo": "参考動画を分析中",
+      "checkingVideoEdit": "動画の編集内容を確認中",
       "showingVideoStyles": "動画のスタイルを表示中",
       "findingSounds": "効果音や曲を探し中",
       "settingTimeline": "編集のタイムラインを追加中",
@@ -27222,6 +27286,7 @@
     "restoreOrder": "デフォルトの順番に戻す"
   },
   "widgets": {
+    "tab": "ウィジェット",
     "kinds": {
       "auto": "自動",
       "kpi": "数値",

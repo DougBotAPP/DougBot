@@ -2276,6 +2276,60 @@
       "empty": "Drive 中没有已上传的文件。",
       "more": "显示更多",
       "add_other": "添加 {{count}} 个文件"
+    },
+    "policy": {
+      "label": "客户门户",
+      "optional": "可选（自由移动）",
+      "required": "必填（仅限通过门户）",
+      "optionalShort": "可选",
+      "requiredShort": "必填",
+      "optionalHint": "卡片可以在所有阶段间自由移动、记录外部审批并手动标记为已交付。",
+      "requiredHint": "未发送到门户的卡片在提交至客户审批门户前将保留在制作阶段。",
+      "saved": "已更新客户门户设置。",
+      "requiredError": "该客户要求在离开制作阶段前先发送到审批门户。请通过门户发送或将客户设置改为可选。",
+      "gatedHint": "该客户必须使用门户。请通过门户发送或更改客户设置以手动移动。"
+    },
+    "externalApproval": {
+      "action": "记录外部审批",
+      "title": "记录外部审批",
+      "text": "保存客户在门户之外给出的审批，并将卡片移至已审批。",
+      "channel": "审批渠道",
+      "channelOptional": "审批渠道（可选）",
+      "channelNone": "未指定",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "电子邮件",
+        "in_person": "当面",
+        "phone": "电话",
+        "other": "其他"
+      },
+      "note": "备注（可选）",
+      "notePlaceholder": "客户查看最终稿后已通过 WhatsApp 确认审批",
+      "confirm": "保存审批",
+      "done": "已为“{{title}}”保存外部审批。",
+      "badge": "通过 {{channel}} 审批",
+      "approvedManually": "手动审批"
+    },
+    "manualStage": {
+      "moveHeading": "移至阶段",
+      "markDelivered": "标记为已交付",
+      "deliveredBadge": "手动交付",
+      "deliveredDone": "已将“{{title}}”标记为已交付。",
+      "movedDone": "已将“{{title}}”移至{{column}}。",
+      "deliveredBy": "由 {{name}} 交付",
+      "approvedBy": "由 {{name}} 审批",
+      "postedTitle": "已发布与已交付"
+    },
+    "cardHistory": {
+      "title": "流转记录",
+      "empty": "暂无阶段变更记录。",
+      "stageChanged": "从{{from}}移至{{to}}",
+      "stageSet": "移至{{to}}",
+      "externalApproved": "已记录外部审批",
+      "externalApprovedVia": "已记录通过 {{channel}} 的外部审批",
+      "delivered": "已标记为交付",
+      "sentToPortal": "已发送至客户门户",
+      "by": "操作人：{{name}}"
     }
   },
   "liveVoice": {
@@ -26923,6 +26977,9 @@
         "withdrawingRequest": "撤回了一项请求",
         "releasingAgent": "放行了一个等待中的智能体",
         "schedulingAction": "准备了一个稍后执行的操作",
+        "readingWidgets": "已查看小组件",
+        "creatingWidget": "已创建小组件",
+        "updatingWidget": "已更新小组件",
         "updatingDashboard": "处理了一个仪表盘",
         "testingOnPhone": "在手机上测试了",
         "waitingForDevice": "等待了设备",
@@ -26939,6 +26996,8 @@
         "cancelingMeeting": "取消了会议",
         "searchingMeetings": "搜索了过往会议",
         "retryingThread": "重试了对话",
+        "analyzingReferenceVideo": "已分析参考视频",
+        "checkingVideoEdit": "已检查视频剪辑",
         "showingVideoStyles": "展示了视频风格",
         "findingSounds": "查找了音效",
         "settingTimeline": "添加了剪辑时间线",
@@ -27075,6 +27134,9 @@
       "withdrawingRequest": "撤回请求",
       "releasingAgent": "放行等待中的智能体",
       "schedulingAction": "准备稍后执行的操作",
+      "readingWidgets": "正在查看小组件",
+      "creatingWidget": "正在创建小组件",
+      "updatingWidget": "正在更新小组件",
       "updatingDashboard": "处理仪表盘",
       "testingOnPhone": "在手机上测试",
       "waitingForDevice": "等待设备",
@@ -27091,6 +27153,8 @@
       "cancelingMeeting": "正在取消会议",
       "searchingMeetings": "正在搜索过往会议",
       "retryingThread": "重试对话",
+      "analyzingReferenceVideo": "正在分析参考视频",
+      "checkingVideoEdit": "正在检查视频剪辑",
       "showingVideoStyles": "展示视频风格",
       "findingSounds": "查找音效",
       "settingTimeline": "添加剪辑时间线",
@@ -27381,6 +27445,7 @@
     "restoreOrder": "恢复默认顺序"
   },
   "widgets": {
+    "tab": "小组件",
     "kinds": {
       "auto": "自动",
       "kpi": "数字",

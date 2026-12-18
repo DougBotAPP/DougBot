@@ -12,6 +12,7 @@ import { useOrg } from "@/components/org-context";
 import { AgentCover } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
+import { useVisibleChannels } from "./pieces";
 
 /**
  * The agent's page for someone who doesn't see how it works (`seesDetails`): its face, name and role, who answers
@@ -30,7 +31,9 @@ export function AgentPublicCard({
   const dir = useDirectory(org.id);
   const detail = useAgentDetail(org.id, agent.id);
   const owner = agent.ownerUserId ? dir.memberById.get(agent.ownerUserId) : undefined;
-  const channels = detail.data?.channels ?? [];
+  const visible = useVisibleChannels();
+  const channelIds = new Set(visible.list.map((c) => c.id));
+  const channels = visible.ready ? detail.data?.channels.filter((c) => channelIds.has(c.id)) : undefined;
   const g = agentGrammar(agent.name);
   const look = lookOf(agent);
   return (
@@ -79,7 +82,7 @@ export function AgentPublicCard({
             </Card>
             <Card as="section" className="agp-card" aria-labelledby="pub-where">
               <CardHeader id="pub-where" icon="channel" title={t("agentPage.overview.where", g)} />
-              {channels.length ? (
+              {channels?.length ? (
                 <span className="agp-chips">
                   {channels.map((c) => (
                     <Chip key={c.id} icon="channel">
@@ -87,9 +90,9 @@ export function AgentPublicCard({
                     </Chip>
                   ))}
                 </span>
-              ) : (
+              ) : channels ? (
                 <span className="small muted">{t("agentPage.overview.noChannels", { handle: agent.handle })}</span>
-              )}
+              ) : null}
             </Card>
             <Card as="section" className="agp-card" aria-labelledby="pub-hidden">
               <CardHeader id="pub-hidden" icon="lock" title={t("profile.detailsHiddenTitle")} />

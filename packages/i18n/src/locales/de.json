@@ -2353,6 +2353,60 @@
       "more": "Mehr anzeigen",
       "add_one": "{{count}} Datei hinzufügen",
       "add_other": "{{count}} Dateien hinzufügen"
+    },
+    "policy": {
+      "label": "Kundenportal",
+      "optional": "Optional (freie Bewegung)",
+      "required": "Verpflichtend (nur über das Portal)",
+      "optionalShort": "Freiwillig",
+      "requiredShort": "Pflicht",
+      "optionalHint": "Karten können durch alle Phasen bewegt werden, externe Freigaben erfassen und manuell als geliefert markiert werden.",
+      "requiredHint": "Karten ohne Portal-Beitrag bleiben in Produktion, bis sie an das Kundenportal gesendet werden.",
+      "saved": "Einstellung für das Kundenportal aktualisiert.",
+      "requiredError": "Dieser Kunde verlangt den Versand über das Freigabeportal vor weiteren Phasen. Sende über das Portal oder stelle den Kunden auf optional um.",
+      "gatedHint": "Portal für diesen Kunden verpflichtend. Sende über das Portal oder ändere die Kundeneinstellung für manuelles Verschieben."
+    },
+    "externalApproval": {
+      "action": "Externe Freigabe erfassen",
+      "title": "Externe Freigabe erfassen",
+      "text": "Speichere eine außerhalb des Portals erteilte Freigabe und verschiebe die Karte zu Freigegeben.",
+      "channel": "Freigabekanal",
+      "channelOptional": "Freigabekanal (optional)",
+      "channelNone": "Nicht angegeben",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "E-Mail",
+        "in_person": "Persönlich",
+        "phone": "Telefon",
+        "other": "Sonstiges"
+      },
+      "note": "Notiz (optional)",
+      "notePlaceholder": "Vom Kunden per WhatsApp nach Prüfung des finalen Layouts freigegeben",
+      "confirm": "Freigabe speichern",
+      "done": "Externe Freigabe für „{{title}}“ gespeichert.",
+      "badge": "Freigegeben per {{channel}}",
+      "approvedManually": "Manuell freigegeben"
+    },
+    "manualStage": {
+      "moveHeading": "In Phase verschieben",
+      "markDelivered": "Als geliefert markieren",
+      "deliveredBadge": "Manuell geliefert",
+      "deliveredDone": "„{{title}}“ als geliefert markiert.",
+      "movedDone": "„{{title}}“ nach {{column}} verschoben.",
+      "deliveredBy": "Geliefert von {{name}}",
+      "approvedBy": "Freigegeben von {{name}}",
+      "postedTitle": "Veröffentlicht und geliefert"
+    },
+    "cardHistory": {
+      "title": "Bewegungsverlauf",
+      "empty": "Noch keine Phasenwechsel erfasst.",
+      "stageChanged": "Von {{from}} nach {{to}} verschoben",
+      "stageSet": "Nach {{to}} verschoben",
+      "externalApproved": "Externe Freigabe erfasst",
+      "externalApprovedVia": "Externe Freigabe per {{channel}} erfasst",
+      "delivered": "Als geliefert markiert",
+      "sentToPortal": "An das Kundenportal gesendet",
+      "by": "von {{name}}"
     }
   },
   "liveVoice": {
@@ -27524,6 +27578,9 @@
         "withdrawingRequest": "Eine Anfrage zurückgezogen",
         "releasingAgent": "Einen wartenden Agenten freigegeben",
         "schedulingAction": "Eine Aktion für später vorbereitet",
+        "readingWidgets": "Widgets geprüft",
+        "creatingWidget": "Widget erstellt",
+        "updatingWidget": "Widget aktualisiert",
         "updatingDashboard": "An einem Dashboard gearbeitet",
         "testingOnPhone": "Auf einem Handy getestet",
         "waitingForDevice": "Auf ein Gerät gewartet",
@@ -27540,6 +27597,8 @@
         "cancelingMeeting": "Meeting abgesagt",
         "searchingMeetings": "Frühere Meetings durchsucht",
         "retryingThread": "Unterhaltung erneut versucht",
+        "analyzingReferenceVideo": "Referenzvideo analysiert",
+        "checkingVideoEdit": "Videoschnitt geprüft",
         "showingVideoStyles": "Videostile gezeigt",
         "findingSounds": "Nach Sounds gesucht",
         "settingTimeline": "Die Zeitleiste des Schnitts hinzugefügt",
@@ -27676,6 +27735,9 @@
       "withdrawingRequest": "Zurückziehen einer Anfrage",
       "releasingAgent": "Freigeben eines wartenden Agenten",
       "schedulingAction": "Vorbereiten einer Aktion für später",
+      "readingWidgets": "prüft die Widgets",
+      "creatingWidget": "erstellt ein Widget",
+      "updatingWidget": "aktualisiert ein Widget",
       "updatingDashboard": "Arbeiten an einem Dashboard",
       "testingOnPhone": "Testen auf einem Handy",
       "waitingForDevice": "Warten auf ein Gerät",
@@ -27692,6 +27754,8 @@
       "cancelingMeeting": "Absagen eines Meetings",
       "searchingMeetings": "Durchsuchen früherer Meetings",
       "retryingThread": "Erneuter Versuch der Unterhaltung",
+      "analyzingReferenceVideo": "analysiert das Referenzvideo",
+      "checkingVideoEdit": "prüft den Videoschnitt",
       "showingVideoStyles": "zeigt Videostile",
       "findingSounds": "sucht nach Sounds",
       "settingTimeline": "fügt die Zeitleiste des Schnitts hinzu",
@@ -27985,6 +28049,7 @@
     "restoreOrder": "Standardreihenfolge wiederherstellen"
   },
   "widgets": {
+    "tab": "Widgets",
     "kinds": {
       "auto": "Automatisch",
       "kpi": "Zahl",

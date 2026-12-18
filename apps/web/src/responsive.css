@@ -525,8 +525,8 @@
     gap: 0;
     white-space: normal;
   }
-  /* Without a ×, the words take its column too. */
-  .outage:not(:has(.outage__close)) .outage__text {
+  /* The server update keeps its action on the same row even while the × is hidden. */
+  .outage:not(.server-outdated):not(:has(.outage__close)) .outage__text {
     grid-column: 2 / -1;
   }
   .outage__text b {
@@ -634,7 +634,7 @@
     margin: 0 -8px 0 0;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 420px) {
   .server-outdated {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }

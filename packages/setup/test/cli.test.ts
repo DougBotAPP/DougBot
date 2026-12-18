@@ -992,6 +992,9 @@ test("closing the terminal during verification restores local access without ope
   const token = run.ownerLink?.split("#claim=")[1] ?? "";
   expect(envValue(run.env, "OWNER_CLAIM_SHA256")).toBe(createHash("sha256").update(token).digest("hex"));
   expect(run.out).not.toContain(token);
+  // Verification starts after the initial Compose run. The second run restores local access.
+  expect(run.docker).toHaveLength(2);
+  expect(run.docker[0]).toStartWith("compose up -d --quiet-pull --remove-orphans");
   expect(run.docker.at(-1)).toStartWith("compose up -d --remove-orphans");
   expect(run.out).not.toContain(ORIGIN);
 }, 60_000);

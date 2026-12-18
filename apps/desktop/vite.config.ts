@@ -14,6 +14,6 @@ export default defineConfig({
     target: "chrome140",
     sourcemap: false,
     // The windows' app (index.html) and the main window's cover (cover.html), on its own.
-    rollupOptions: { input: { main: "index.html", cover: "cover.html" } },
+    rollupOptions: { input: { main: "index.html", cover: "cover.html", widget: "widget.html" } },
   },
 });

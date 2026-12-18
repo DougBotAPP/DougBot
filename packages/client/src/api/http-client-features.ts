@@ -310,8 +310,11 @@ import type {
   PortalBoard,
   PortalBoardMode,
   PortalCard,
+  PortalCardEvent,
+  PortalCardWorkflow,
   PortalClientAccount,
   PortalClientsList,
+  PortalColumn,
   PortalItem,
   PortalJob,
   PortalLabel,
@@ -321,6 +324,7 @@ import type {
   PortalOverview,
   PortalPipeline,
   PortalPlan,
+  PortalPolicy,
   PortalPostHistory,
   PortalTaskRef,
   Proposal,
@@ -2692,6 +2696,13 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             json: input,
           })
         ).card,
+      moveCardStage: (orgId, cardId, input) =>
+        request<{ card: PortalCard; stage: PortalColumn; workflow: PortalCardWorkflow }>(
+          `${org(orgId)}/portal/cards/${enc(cardId)}/stage`,
+          { json: input },
+        ),
+      cardHistory: (orgId, cardId) =>
+        request<{ events: PortalCardEvent[] }>(`${org(orgId)}/portal/cards/${enc(cardId)}/history`),
       deleteCard: (orgId, cardId) => request<void>(`${org(orgId)}/portal/cards/${enc(cardId)}`, { method: "DELETE" }),
       send: async (orgId, input) =>
         (await request<{ job: PortalJob }>(`${org(orgId)}/portal/send`, { json: input })).job,
@@ -2715,9 +2726,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}/schedule`, {
           json: { scheduledFor },
         }),
-      approveForClient: (orgId, client, itemId, note) =>
+      approveForClient: (orgId, client, itemId, note, channel) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/items/${enc(itemId)}/approve`, {
-          json: note ? { note } : {},
+          json: { ...(note ? { note } : {}), ...(channel ? { channel } : {}) },
         }),
       plan: (orgId, client) => request<PortalPlan>(`${org(orgId)}/portal/clients/${enc(client)}/plan`),
       mine: (orgId) => request<PortalMine>(`${org(orgId)}/portal/mine`),
@@ -2778,13 +2789,18 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       setClientColor: (orgId, client, color) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/color`, { method: "PUT", json: { color } }),
       clientSettings: (orgId) =>
-        request<{ settings: { client: string; afterApprove: "portal" | "direct" }[] }>(
+        request<{ settings: { client: string; afterApprove: "portal" | "direct"; portalPolicy?: PortalPolicy }[] }>(
           `${org(orgId)}/portal/client-settings`,
         ),
       setAfterApprove: (orgId, client, afterApprove) =>
         request<void>(`${org(orgId)}/portal/clients/${enc(client)}/after-approve`, {
           method: "PUT",
           json: { afterApprove },
+        }),
+      setClientPortalPolicy: (orgId, client, portalPolicy) =>
+        request<{ portalPolicy: PortalPolicy }>(`${org(orgId)}/portal/clients/${enc(client)}/portal-policy`, {
+          method: "PUT",
+          json: { portalPolicy },
         }),
       setClientName: (orgId, client, name) =>
         request<{ name: string | null }>(`${org(orgId)}/portal/clients/${enc(client)}/name`, {

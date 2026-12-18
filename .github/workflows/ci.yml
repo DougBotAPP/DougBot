@@ -285,6 +285,14 @@ jobs:
         packages/engine/test/*.test.ts packages/adapters packages/config packages/db packages/modules
         packages/providers packages/client packages/i18n packages/tokens packages/setup apps/server
     steps:
+      # Bun can assign the MP4 rendering tests to any shard. They encode real clips with captions.
+      - name: Install video test dependencies
+        if: runner.environment == 'github-hosted'
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y --no-install-recommends ffmpeg fonts-dejavu-core
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
       - *cache-bun
