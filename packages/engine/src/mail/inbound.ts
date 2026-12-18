@@ -104,36 +104,39 @@ export async function ingestMail(
       (policy.windowDays === null || Date.parse(m.date) >= now.getTime() - policy.windowDays * 86_400_000),
   );
   if (wanted.length === 0) return { added: 0, fired: false };
-  const fresh = await db
-    .insert(mailSeen)
-    .values(wanted.map((m) => ({ orgId: watch.orgId, watchId: watch.id, messageKey: m.id })))
-    .onConflictDoNothing()
-    .returning({ key: mailSeen.messageKey });
-  const freshKeys = new Set(fresh.map((r) => r.key));
-  const added = wanted
-    .filter((m) => freshKeys.has(m.id))
-    .map(
-      (m): QueuedMail => ({
-        id: oneLine(m.id, 200),
-        from: oneLine(formatAddress(m.from), 120),
-        subject: oneLine(m.subject, 150),
-        date: m.date,
-        snippet: oneLine(m.snippet, SNIPPET_KEPT),
-      }),
-    );
-  if (added.length === 0) return { added: 0, fired: false };
-  const merge = await mailMerge(db, routine.orgId, account, watch.folder);
-  // Bursts become one run (§6.3, §6.8): the new messages join the run still queued with its job alive,
-  // or the run waiting to start (gathered while another works, or emails held from a run that didn't finish).
-  const { outcome } = await queueEventRun({ db }, routine, {
-    event: merge(
-      { type: "email.received", accountId: account.id, watchId: watch.id, messages: [], extra: 0, summary: "" },
-      { messages: added },
-    ) as RoutineEventPayload,
-    merge,
-    at: now,
+  // Marking mail seen and queueing its run commit together: a failed queue leaves the mail unseen, for the next check.
+  return db.transaction(async (tx) => {
+    const fresh = await tx
+      .insert(mailSeen)
+      .values(wanted.map((m) => ({ orgId: watch.orgId, watchId: watch.id, messageKey: m.id })))
+      .onConflictDoNothing()
+      .returning({ key: mailSeen.messageKey });
+    const freshKeys = new Set(fresh.map((r) => r.key));
+    const added = wanted
+      .filter((m) => freshKeys.has(m.id))
+      .map(
+        (m): QueuedMail => ({
+          id: oneLine(m.id, 200),
+          from: oneLine(formatAddress(m.from), 120),
+          subject: oneLine(m.subject, 150),
+          date: m.date,
+          snippet: oneLine(m.snippet, SNIPPET_KEPT),
+        }),
+      );
+    if (added.length === 0) return { added: 0, fired: false };
+    const merge = await mailMerge(tx, routine.orgId, account, watch.folder);
+    // Bursts become one run (§6.3, §6.8): the new messages join the run still queued with its job alive,
+    // or the run waiting to start (gathered while another works, or emails held from a run that didn't finish).
+    const { outcome } = await queueEventRun({ db: tx }, routine, {
+      event: merge(
+        { type: "email.received", accountId: account.id, watchId: watch.id, messages: [], extra: 0, summary: "" },
+        { messages: added },
+      ) as RoutineEventPayload,
+      merge,
+      at: now,
+    });
+    return { added: added.length, fired: outcome === "queued" };
   });
-  return { added: added.length, fired: outcome === "queued" };
 }
 
 /** How new messages join a mail run's event: one list (the first `MAX_MESSAGES_PER_RUN`, the rest counted). */
@@ -317,6 +320,8 @@ export async function pollMailWatches(
               ? { lastUid: w.lastUid, uidValidity: w.uidValidity }
               : null;
         const r = await poller.newMessages(ref, w.folder, state, { limit: 50 });
+        // The cursor moves only once the mail is in: a failed ingest fetches the same messages again.
+        const ingested = r.messages.length > 0 ? await ingestMail(deps, w.id, r.messages) : null;
         await deps.db
           .update(mailWatches)
           .set({
@@ -328,7 +333,7 @@ export async function pollMailWatches(
             updatedAt: now,
           })
           .where(eq(mailWatches.id, w.id));
-        if (r.messages.length > 0 && (await ingestMail(deps, w.id, r.messages)).fired) fired++;
+        if (ingested?.fired) fired++;
       } catch (error) {
         failed++;
         if (error instanceof MailAuthError) {
@@ -382,6 +387,8 @@ export async function pollGoogleMailboxByAddress(
       const ref = await accountRef(deps, account);
       const state = watch.cursor ? { lastUid: 0, uidValidity: 0, cursor: watch.cursor } : null;
       const r = await poller.newMessages(ref, watch.folder, state, { limit: 50 });
+      // The cursor moves only once the mail is in: a failed ingest fetches the same messages again.
+      const ingested = r.messages.length > 0 ? await ingestMail(deps, watch.id, r.messages) : null;
       await deps.db
         .update(mailWatches)
         .set({
@@ -392,7 +399,7 @@ export async function pollGoogleMailboxByAddress(
           updatedAt: now,
         })
         .where(eq(mailWatches.id, watch.id));
-      if (r.messages.length > 0 && (await ingestMail(deps, watch.id, r.messages)).fired) fired++;
+      if (ingested?.fired) fired++;
     } catch (error) {
       failed++;
       if (error instanceof MailAuthError) {

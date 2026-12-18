@@ -738,6 +738,12 @@ async function boot(
         credentials: agentMailRelayCredentials(database.db, keyWrappers, config.AGENT_MAIL_RELAY_URL),
         publicUrl: config.PUBLIC_URL,
         version: release,
+        // The addresses claimed so far stay under the old identity at the relay until its operator moves them.
+        onRegistered: (identity, previous) =>
+          log.warn("mail relay: registered again, the relay refused this server's identity twice", {
+            instanceId: identity.instanceId,
+            previousInstanceId: previous?.instanceId ?? null,
+          }),
       }),
     });
     log.info("agents' mailboxes", { mode: "relay", relay: config.AGENT_MAIL_RELAY_URL });

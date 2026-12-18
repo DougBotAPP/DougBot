@@ -5,9 +5,12 @@ import {
   AgentMailRelayError,
   type AgentMailRelayInfo,
   AgentMailRelayUnreachableError,
+  agentMailRelayBlockedError,
   type BlobStore,
   createAgentMailRelaySender,
+  isAgentMailRelayBlocked,
   type KeyWrapper,
+  MailError,
 } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { openSecret, type SealedSecret, SealedValueError, sealSecret } from "../crypto";
@@ -140,6 +143,8 @@ export function createRelayedAgentMailAdapter(deps: RelayedAgentMailDeps): Agent
   let loaded = false;
   let checkedAt = 0;
   let failedAt = 0;
+  /** The relay's last answer was that this installation is cut off. */
+  let blocked = false;
   let asking: Promise<boolean> | null = null;
   const attempts = new Map<string, number>();
 
@@ -157,9 +162,11 @@ export function createRelayedAgentMailAdapter(deps: RelayedAgentMailDeps): Agent
         info = answer;
         checkedAt = clock();
         failedAt = 0;
+        blocked = false;
         return true;
       })
-      .catch(() => {
+      .catch((error) => {
+        blocked = isAgentMailRelayBlocked(error);
         failedAt = clock();
         return info !== null;
       })
@@ -181,7 +188,20 @@ export function createRelayedAgentMailAdapter(deps: RelayedAgentMailDeps): Agent
       return info?.sends === true;
     },
     blobs,
-    connector: createAgentMailConnector({ db, blobs, email: sender, domain: "" }),
+    connector: createAgentMailConnector({
+      db,
+      blobs,
+      email: sender,
+      domain: "",
+      ready,
+      // Never MILLIONSEND_API_KEY or SMTP_URL here: on the relay, it is the relay that sends.
+      notSending: () =>
+        blocked
+          ? agentMailRelayBlockedError()
+          : info
+            ? new MailError("DougBot's mail relay isn't sending email right now: try again later", true)
+            : new MailError("This server hasn't heard from DougBot's mail relay yet: try again in a minute", true),
+    }),
     ready,
     async claimWorkspace(orgId, input) {
       try {
@@ -222,10 +242,8 @@ export function createRelayedAgentMailAdapter(deps: RelayedAgentMailDeps): Agent
                   { db, blobs, now: () => new Date(clock()) },
                   { to: item.address, delivery: item.deliveryId, body: raw },
                 );
-                if (receipt.outcome === "stored") {
-                  totals.stored++;
-                  totals.fired += receipt.fired;
-                }
+                if (receipt.outcome === "stored") totals.stored++;
+                totals.fired += receipt.fired;
                 // `unknown`: the mailbox went while the message waited; the next reconcile lets the address go.
               }
               done.push(item.id);
