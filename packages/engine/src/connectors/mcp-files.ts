@@ -1,4 +1,5 @@
 import type { ArtifactDeps } from "../artifacts";
+import { zonedTimeForward } from "../cron";
 import { driveFileFor } from "../drive-file";
 import type { ToolContext } from "../tools/types";
 
@@ -109,10 +110,19 @@ export function withOffsets(schema: unknown, input: Record<string, unknown>): Re
   return out;
 }
 
+/**
+ * The zone's offset at the instant that local time names there. Measured at `${local}Z` instead, it was an hour off in
+ * the hours around a daylight-saving change: the zone's rules are read at the real instant, a time a change
+ * skips moved to the first one after it, as schedules do (cron.ts).
+ */
 function offsetOf(zone: string, local: string): string | null {
   try {
+    const [y, mo, d, h, mi] = (local.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/) ?? []).slice(1).map(Number);
+    if (y === undefined || mo === undefined || d === undefined || h === undefined || mi === undefined) return null;
+    const instant = zonedTimeForward(y, mo, d, h, mi, zone);
+    if (!instant) return null;
     const part = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longOffset" })
-      .formatToParts(new Date(`${local}Z`))
+      .formatToParts(instant)
       .find((p) => p.type === "timeZoneName")?.value;
     return part === "GMT" ? "+00:00" : (part?.match(/[+-]\d{2}:\d{2}/)?.[0] ?? null);
   } catch {

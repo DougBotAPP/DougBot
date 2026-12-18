@@ -708,14 +708,24 @@ describe(".env", () => {
     expect(secretEntries("AGENTES_SECRET=kept\nPOSTGRES_PASSWORD=kept\n")).toEqual({});
   });
 
-  test("the app's memory limit fits a machine with less than Compose's 8g, and is never replaced", () => {
+  test("the memory limits fit a machine with less than Compose's defaults, and are never replaced", () => {
     const GiB = 1024 ** 3;
-    // 8 GB of RAM, 7 GiB usable: under the machine's memory, so Docker restarts the app before the kernel kills at random.
-    expect(memoryEntries(null, 7 * GiB)).toEqual({ DOUGBOT_MEMORY: "5376m" });
-    expect(memoryEntries(null, 1 * GiB)).toEqual({ DOUGBOT_MEMORY: "1024m" });
-    expect(memoryEntries("DOUGBOT_MEMORY=3g\n", 4 * GiB)).toEqual({});
+    // 8 GB of RAM, 7 GiB usable: every limit under the machine's memory together (memory-budget.test.ts),
+    // so Docker restarts the one container that went over before the kernel kills at random.
+    expect(memoryEntries(null, 7 * GiB)).toEqual({
+      DOUGBOT_MEMORY: "3508m",
+      POSTGRES_MEMORY: "896m",
+      WHATSAPP_MEMORY: "512m",
+      MEETING_BOT_MEMORY: "1024m",
+    });
+    expect(memoryEntries(null, 12 * GiB)).toEqual({ DOUGBOT_MEMORY: "5940m", POSTGRES_MEMORY: "1536m" });
+    expect(memoryEntries(null, 1 * GiB)).toMatchObject({ DOUGBOT_MEMORY: "1024m" });
+    expect(memoryEntries("DOUGBOT_MEMORY=3g\n", 12 * GiB)).toEqual({ POSTGRES_MEMORY: "1536m" });
     expect(memoryEntries(null, 16 * GiB)).toEqual({});
-    expect(memoryEntries("AGENTES_MEMORY=3g\n", 4 * GiB)).toEqual({});
+    expect(memoryEntries("AGENTES_MEMORY=3g\n", 4 * GiB)).not.toHaveProperty("DOUGBOT_MEMORY");
+    expect(
+      memoryEntries("POSTGRES_MEMORY=1g\nWHATSAPP_MEMORY=1g\nMEETING_BOT_MEMORY=2g\nDOUGBOT_MEMORY=2g\n", 4 * GiB),
+    ).toEqual({});
   });
 
   test("covers what the app requires: .env.example's required values come from the setup or the compose file", () => {

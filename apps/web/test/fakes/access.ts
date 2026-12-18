@@ -109,10 +109,13 @@ function customScopes(s: CustomServer): { scope: string; label: string; tools: F
     exposed
       .filter((t) => (t.access === "read") === read)
       .map((t) => tool(t.name, t.label || t.name, t.description, t.access === "read", t.access === "approval"));
-  return [
+  const scopes = [
     { scope: `custom:${s.id}:read`, label: "Leitura", tools: of(true) },
     { scope: `custom:${s.id}:write`, label: "Escrita", tools: of(false) },
-  ].filter((x) => x.tools.length > 0);
+  ];
+  const withTools = scopes.filter((x) => x.tools.length > 0);
+  // With no tool decided yet the read scope still comes, so "Ler" reads back as it was saved.
+  return withTools.length > 0 ? withTools : scopes.slice(0, 1);
 }
 
 export function fakeAccessTree(

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Every check of .github/workflows/ci.yml that runs without Docker, in the same order, on this checkout.
 # Prints a PASS/FAIL table and exits non-zero if any step fails; each step's output is in the log it names.
-# The image boot (CI's compose job) needs Docker and is not run here.
+# The image boot (CI's compose job) and the PostgreSQL tests (its test-postgres job) need Docker and are not run here.
 # Usage: bun run ci:local
 set -u
 cd "$(dirname "$0")/.." || exit 2
@@ -35,6 +35,7 @@ step "lint and format" "bun run lint"
 step "shell scripts" "shellcheck install.sh deploy/*.sh deploy/backup/*.sh scripts/*.sh"
 step "boundaries check's own test" "bun test scripts/check-boundaries.test.ts"
 step "geometry check's own test" "bun test scripts/geometry/check.test.ts"
+step "every test file has a CI job, and the other scripts' own tests" "bun test scripts/check-ci-tests.test.ts scripts/doug-texts-from-image.test.ts scripts/i18n.test.ts scripts/source-offer.test.ts"
 step "invariants verifier and dead-code auditor" "bun test scripts/verify-invariants.test.ts scripts/dead-code-report.test.ts && bun run check:invariants"
 step "dependency licenses" "bun test scripts/check-licenses.test.ts && bun run check:licenses"
 step "typecheck" "bun run typecheck"
@@ -43,10 +44,10 @@ step "build web and server" "bun run build"
 step "migrations up to date with the schema" \
   "bun run db:generate ci-drift-check < /dev/null; s=\$(git status --porcelain -- packages/db/migrations); echo \"\$s\"; if [ -n \"\$s\" ]; then git checkout -- packages/db/migrations; git clean -fdq -- packages/db/migrations; exit 1; fi"
 step "migrations keep the running version working" "bun test scripts/check-migrations.test.ts && bun run check:migrations"
-step "deploy and backup scripts" "bun test ./deploy/deploy.test.ts"
+step "deploy and backup scripts" "bun test ./deploy"
 step "test backend 1/3" "bun test packages/engine/test/[a-m]*.test.ts"
-step "test backend 2/3" "bun test packages/engine/test/[!a-m]*.test.ts packages/adapters packages/config packages/db packages/modules packages/providers packages/client packages/i18n packages/tokens packages/setup packages/live"
-step "test backend 3/3" "bun test apps/server"
+step "test backend 2/3" "bun test packages/engine/test/[!a-m]*.test.ts packages/engine/test/autonomy packages/engine/test/conformance packages/adapters packages/config packages/db packages/modules packages/providers packages/client packages/i18n packages/tokens packages/setup packages/live"
+step "test backend 3/3" "bun test apps/server apps/extension"
 geometry=$(mktemp -d "${TMPDIR:-/tmp}/agentes-geometry.XXXXXX")
 step "test web and design system" "GEOMETRY_OUT=$geometry bun test --preload ./scripts/geometry/capture.ts apps/web packages/ui"
 step "geometry" "bun run check:geometry $geometry --text-size xs,xl"

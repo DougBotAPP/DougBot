@@ -289,6 +289,10 @@ export function missingOAuthScopes(
   return wanted.filter((scope) => !have.has(scope));
 }
 
+/**
+ * The permission bundles a sign-in gives something of: one whose consent was partial counts, as the access tree shows
+ * the tools it does cover (`oauthCovers`). What it lacks is `missingOAuthScopes`, which Reconectar adds.
+ */
 export function grantedBundlesOf(
   c: Pick<ConnectorConnection, "connector" | "authType" | "oauthScopes">,
 ): string[] | undefined {
@@ -297,7 +301,7 @@ export function grantedBundlesOf(
   if (c.authType !== "oauth" || c.oauthScopes === null) return [];
   const have = new Set(c.oauthScopes.split(/[\s,]+/).filter(Boolean));
   return Object.entries(bundles)
-    .filter(([, scopes]) => scopes.every((s) => have.has(s)))
+    .filter(([, scopes]) => scopes.some((s) => have.has(s)))
     .map(([name]) => name);
 }
 

@@ -30,7 +30,8 @@ export type KeyPurpose =
   | "google-relay"
   | "jev-trial"
   | "connector-media"
-  | "scroll-tests";
+  | "scroll-tests"
+  | "account-tokens";
 
 function deriveKey(masterSecret: string, purpose: KeyPurpose): Buffer {
   return Buffer.from(hkdfSync("sha256", masterSecret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32));
@@ -80,6 +81,36 @@ export function aesGcmDecrypt(key: Uint8Array, encrypted: string, aad: string): 
   } catch (error) {
     // Only local computation here: a wrong key, `aad` or tag, never a passing failure.
     throw new SealedValueError(error instanceof Error ? error.message : String(error));
+  }
+}
+
+/** The columns of `accounts` that hold what a sign-in provider (Google, Apple, GitHub) gave: sealed at rest (ADR 0007). */
+export const ACCOUNT_TOKEN_FIELDS = ["accessToken", "refreshToken", "idToken"] as const;
+export type AccountTokenField = (typeof ACCOUNT_TOKEN_FIELDS)[number];
+
+/** Tells a sealed token from one stored before tokens were sealed: no provider's token starts like this (`v1.` can). */
+const SEALED_TOKEN = "sealed:";
+
+/** A sign-in provider's token as `accounts` keeps it. One already sealed stays as it is, so sealing twice is harmless. */
+export function sealAccountToken(masterSecret: string, field: AccountTokenField, token: string): string {
+  if (!token || token.startsWith(SEALED_TOKEN)) return token;
+  const key = deriveKey(masterSecret, "account-tokens");
+  return SEALED_TOKEN + aesGcmEncrypt(key, Buffer.from(token, "utf8"), `account-token|${field}`);
+}
+
+/**
+ * A sign-in provider's token as the provider gave it. One stored before tokens were sealed is returned as it is. Null
+ * for a sealed one this secret can't open (another AGENTES_SECRET, a damaged row), never an error: the token is gone,
+ * but the person still signs in, which stores a new one.
+ */
+export function openAccountToken(masterSecret: string, field: AccountTokenField, stored: string): string | null {
+  if (!stored.startsWith(SEALED_TOKEN)) return stored;
+  try {
+    const key = deriveKey(masterSecret, "account-tokens");
+    return aesGcmDecrypt(key, stored.slice(SEALED_TOKEN.length), `account-token|${field}`).toString("utf8");
+  } catch (error) {
+    if (error instanceof SealedValueError) return null;
+    throw error;
   }
 }
 

@@ -188,7 +188,7 @@ describe("rules people gave", () => {
         .then((rows) => rows[0]);
     await save(bob.id, "Post Bob's offers to group B without asking.");
     await save(f.owner.id, "Reports go to #general.");
-    const agent = { id: f.agent.id, ownerUserId: f.owner.id };
+    const agent = { ...f.agent, ownerUserId: f.owner.id };
     const runOf = async (userId: string, background = false, meta: Record<string, unknown> = {}) => {
       const trigger = await insertMessage(f.db, {
         orgId: f.org.id,
@@ -339,7 +339,7 @@ describe("rules people gave", () => {
       const ctx = await runFor(f.agent.id, f.owner.id, "go");
       const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, ctx.runId));
       if (!run) throw new Error("no run");
-      const agent = { id: f.agent.id, ownerUserId: f.owner.id };
+      const agent = { ...f.agent, ownerUserId: f.owner.id };
       expect((await rulesForRun(f.db, run, agent)).text).toBe("");
       await consolidateItem(f.db, {
         orgId: f.org.id,

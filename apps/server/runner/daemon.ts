@@ -69,6 +69,7 @@ import { AccountManager, grokSandboxFails, lchownTree, SYSTEM_ACCOUNTS_ROOT } fr
 import { ActivityLog } from "./activity";
 import {
   AccountUsers,
+  AGENT_DATA_ROOTS,
   type AgentUser,
   AgentUsers,
   agentGid,
@@ -129,11 +130,12 @@ import {
 import { EgressShare } from "./egress-share";
 import { NetworkChangingError, RUNNER_VERSION, RunnerError } from "./errors";
 import { cachedExecutors, EXECUTORS_TTL_MS, type ExecutorRun, withAccountModels } from "./executors";
-import { systemGitCache } from "./git";
+import { lockedCache, systemGitCache } from "./git";
 import type { HandlerContext, RequestObserver, RequestOutcome } from "./handlers";
 import { Holds } from "./holds";
 import { IphoneSetup, type IphoneSetupOptions } from "./iphone-setup";
 import { currentProcess, isCompiled, selfCommand } from "./launch";
+import { goneServers, pruneGitCache } from "./leftovers";
 import { tailLines } from "./logfile";
 import { adoptLoginPath } from "./login-path";
 import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-guard";
@@ -255,6 +257,9 @@ const LIMIT_BOUNDS: Record<keyof typeof DEFAULT_LIMITS, [number, number]> = {
 const REFUSED = new Set(["paused", "not_allowed", "exec_disabled", "outside_workspace"]);
 
 /** How often the agents' browsers are looked at again for the app (one left idle stops counting as open). */
+/** How often dev servers whose folder is gone, and the shared git cache, are looked at (`leftovers.ts`). */
+const GONE_SERVERS_MS = 3600_000;
+const GIT_CACHE_CHECK_MS = 24 * 3600_000;
 const BROWSER_STATE_POLL_MS = 5000;
 /** How long a runner asked to restart waits for the work running here to end before it restarts anyway (ADR doug-0005). */
 export const RESTART_IDLE_MAX_MS = 30 * 60_000;
@@ -967,6 +972,26 @@ export class RunnerDaemon implements RequestObserver {
     const sharing = setInterval(() => this.shareFiles(), SHARED_FIX_MS);
     sharing.unref?.();
     this.timers.push(sharing);
+    if (process.platform === "linux") {
+      const stopGone = goneServers({
+        roots: () => this.agentRoots(),
+        uids: () =>
+          new Set(
+            this.session?.supervisor
+              ? readAgentUsers(this.opts.home).map((u) => u.uid)
+              : process.getuid
+                ? [process.getuid()]
+                : [],
+          ),
+        log: this.opts.log,
+      });
+      const gone = setInterval(stopGone, GONE_SERVERS_MS);
+      gone.unref?.();
+      this.timers.push(gone);
+      const cache = setInterval(() => void this.pruneCache(), GIT_CACHE_CHECK_MS);
+      cache.unref?.();
+      this.timers.push(cache);
+    }
     // System mode: for an operator's network guard, at most once a minute.
     this.checkStandby();
     if (this.opts.watch !== false) this.stopStandbyWatch = watchStandby(this.opts.home, () => this.checkStandby());
@@ -987,6 +1012,30 @@ export class RunnerDaemon implements RequestObserver {
     relayed.unref?.();
     this.timers.push(relayed);
     this.expireRequests();
+  }
+
+  /** Where agents keep their work: their folders, and in system mode every place their users own. */
+  private agentRoots(): string[] {
+    const session = this.session;
+    if (!session) return [];
+    return [
+      ...new Set([
+        session.workspaceReal,
+        ...(session.supervisor ? AGENT_DATA_ROOTS.filter((dir) => dir !== GIT_CACHE_DIR) : []),
+      ]),
+    ];
+  }
+
+  /**
+   * Root's shared git cache lets go of what no checkout uses. Only in system mode: there root reads every folder an
+   * agent can write to. A runner on a person's own user can't tell where else a checkout was copied, so its cache stays.
+   */
+  private async pruneCache() {
+    if (!this.session?.supervisor) return;
+    const { log } = this.opts;
+    await pruneGitCache({ root: GIT_CACHE_DIR, checkouts: this.agentRoots(), locked: lockedCache, log }).catch(
+      (err: unknown) => log(`the git cache couldn't be cleaned: ${err instanceof Error ? err.message : String(err)}`),
+    );
   }
 
   /**

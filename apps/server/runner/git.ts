@@ -44,7 +44,8 @@ import { spawn } from "./spawn";
  *   root's `systemGitCache` through `cacheFill` in system mode), the
  *   repository is first fetched into `<cache>/<connection>/<owner>/<name>.git`
  *   with the agent's own token, and the clone borrows its objects
- *   (`--reference`); the cache never prunes. Otherwise a new clone is partial
+ *   (`--reference`); the cache never prunes a repository's objects (a whole
+ *   repository nobody borrows goes: `pruneGitCache`). Otherwise a new clone is partial
  *   (`--filter=blob:none`). A clone GitHub refuses tries once more through
  *   the proxy.
  * - An existing checkout is fetched and its default branch fast-forwarded
@@ -428,7 +429,7 @@ export const localCloneSlot: CloneSlots = async (onWait) => {
 const cacheLocks = new Map<string, Promise<unknown>>();
 
 /** Runs `fn` alone for `key` (one fetch into a cached repository at a time). */
-function locked<T>(key: string, fn: () => Promise<T>): Promise<T> {
+export function lockedCache<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const next = (cacheLocks.get(key) ?? Promise.resolve()).catch(() => {}).then(fn);
   cacheLocks.set(key, next);
   return next.finally(() => {
@@ -442,7 +443,7 @@ const CONNECTION = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
  * Fetches every branch and tag of `url` into the bare repository `dir` (made when it has no HEAD; `shared`:
- * readable by whoever may enter `dir`) with the `auth` options. Never pruned: checkouts borrow its objects.
+ * readable by whoever may enter `dir`) with the `auth` options. Its objects are never pruned: checkouts borrow them.
  */
 async function fetchMirror(ctx: GitContext, dir: string, url: string, auth: string[], shared: boolean) {
   const opts = { cwd: path.dirname(dir), deadline: Date.now() + CLONE_MAX_MS, stallMs: CLONE_STALL_MS };
@@ -481,7 +482,7 @@ async function fetchMirror(ctx: GitContext, dir: string, url: string, auth: stri
  */
 function fillCache(ctx: GitContext, cacheRoot: string, connection: string, repo: string, remote: Remote) {
   const dir = path.join(cacheRoot, connection, `${repo}.git`);
-  return locked(dir, async () => {
+  return lockedCache(dir, async () => {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     return (await fetchMirror(ctx, dir, remote.url, authArgs(remote), false)) ? dir : null;
   });
@@ -518,7 +519,7 @@ export function systemGitCache(o: SystemGitCacheOptions) {
       return Promise.resolve(null);
     }
     const dir = path.join(o.root, input.connection, `${input.repo}.git`);
-    return locked(dir, async () => {
+    return lockedCache(dir, async () => {
       const owner = o.owner();
       // Root's folders above it: anyone may pass through, nobody but root may list or change them.
       for (const d of [o.root, path.join(o.root, input.connection), path.dirname(dir)]) {

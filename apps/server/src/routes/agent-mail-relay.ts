@@ -179,7 +179,16 @@ export function agentMailRelayRoutes(deps: AgentMailRelayRouteDeps) {
     if (!total.allowed) return limited(c, total.resetAt);
     const body = (await readJson(c)) ?? {};
     const created = await registerAgentMailRelay(db, { publicUrl: body.publicUrl, version: body.version });
-    log?.info("mail relay: installation registered", { instanceId: created.instanceId });
+    // An installation that registers again says the id its addresses are held under: kept in the log, unproven (the
+    // relay refused that identity), so the operator can link the two and move the addresses.
+    const previous =
+      typeof body.previousInstanceId === "string" && /^[0-9a-f-]{36}$/i.test(body.previousInstanceId)
+        ? body.previousInstanceId
+        : null;
+    log?.info("mail relay: installation registered", {
+      instanceId: created.instanceId,
+      ...(previous ? { previousInstanceId: previous } : {}),
+    });
     return c.json(created, 201);
   });
 

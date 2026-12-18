@@ -5,6 +5,7 @@ import {
   asksAt,
   type Level,
   type LevelState,
+  leavesGmailOut,
   levelOf,
   nextLevel,
   resourcesOf,
@@ -479,6 +480,7 @@ export function AccessMatrixSection() {
       {table && (
         <div className="level-legend small muted">
           <span>{t("access.matrixHow")}</span>
+          {columns.some(leavesGmailOut) && <span>{t("connectors.googleGmailAccess.hint")}</span>}
           {(["none", "read", "write"] as const).map((l) => (
             <span key={l} className="level-pill level-pill--static" data-level={l}>
               {levelLabel(l)}

@@ -1,0 +1,37 @@
+# Profile for a small ARM server (arm64, 2 CPUs, 12 GB): with arm64-2c-12g.env, SELF_HOSTING.md "A small ARM server".
+# Copy it beside docker-compose.yml as docker-compose.override.yml: Compose reads it by itself, and the updater keeps
+# it, replacing docker-compose.yml alone.
+#
+# CPUs: what each service may take of the 2, adding up to 2 with one way in (Caddy or Tailscale), so no service, a
+# meeting's browser or a page being read, can hold the CPUs the database and the app need. A cap, not a reservation:
+# a service never takes more than its share even while the others are idle. To let the app use both CPUs when the
+# rest is quiet, remove its cpus line (deploy/profile-arm64.test.ts then fails on purpose: decide it knowingly).
+# Memory: the services the .env has no setting for.
+services:
+  dougbot:
+    cpus: "0.8"
+  postgres:
+    cpus: "0.45"
+  meeting-bot:
+    # MEETING_BOT_CPUS in the .env (0.3).
+    cpus: "${MEETING_BOT_CPUS:-0.3}"
+  whatsapp:
+    cpus: "0.1"
+  backup:
+    cpus: "0.1"
+    mem_limit: 256m
+    memswap_limit: 256m
+  meeting-egress:
+    cpus: "0.05"
+  updater:
+    cpus: "0.05"
+    # Its 256m in docker-compose.yml has no swap limit of its own: Docker would let it swap as much again.
+    memswap_limit: 256m
+  caddy:
+    cpus: "0.15"
+    mem_limit: 128m
+    memswap_limit: 128m
+  tailscale:
+    cpus: "0.15"
+    mem_limit: 192m
+    memswap_limit: 192m

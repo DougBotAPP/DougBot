@@ -33,3 +33,4 @@ Since 2026-10-02 GitHub mints only stateless installation tokens (`ghs_<app id>_
 
 - Both kinds match `GITHUB_APP_TOKEN` (GitHub's own pattern, `ghs_[A-Za-z0-9._-]{36,}`, at most 4096 characters), shared by the runner and the server. The server hands over only a token it matches, and only to runners on protocol 53 (`GIT_STATELESS_TOKEN_PROTOCOL`); older ones get none and fetch through the proxy. A person's token (`gho_`, `ghp_`, `ghu_`, `github_pat_`) never matches.
 - The runner writes the request's proxy credential before anything else in the request can refuse it.
+- Addendum, 2026-12-18: in system mode a cached repository nobody fetched for 90 days and no checkout borrows from is removed (doug-0095, addendum of the same day).

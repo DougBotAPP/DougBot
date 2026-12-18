@@ -4,8 +4,10 @@ import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   cgroupCounters,
+  cgroupMemoryHeld,
   combineLoads,
   combineTraffic,
+  cpuBudget,
   diskFigures,
   diskSpace,
   LoadWindow,
@@ -301,5 +303,29 @@ describe("the agents' browsers' traffic (protocol 23)", () => {
     expect(
       parseRunnerFrame(JSON.stringify({ type: "pong", at: 1, browserTraffic: { ...traffic, hours: 25 } })),
     ).toEqual({ type: "pong", at: 1 });
+  });
+});
+
+describe("what a container may use", () => {
+  const cgroup = (files: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), "cgroup-"));
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+    return dir;
+  };
+
+  test("cpuBudget: the container's quota, never more than the machine's CPUs, at least one", () => {
+    expect(cpuBudget(cgroup({ "cpu.max": "150000 100000\n" }), 8)).toBe(2);
+    expect(cpuBudget(cgroup({ "cpu.max": "20000 100000\n" }), 8)).toBe(1);
+    expect(cpuBudget(cgroup({ "cpu.max": "1600000 100000\n" }), 8)).toBe(8);
+    expect(cpuBudget(cgroup({ "cpu.max": "max 100000\n" }), 8)).toBe(8);
+    expect(cpuBudget(cgroup({}), 4)).toBe(4);
+  });
+
+  test("cgroupMemoryHeld: everything the container holds but the file cache the kernel gives back first", () => {
+    expect(
+      cgroupMemoryHeld(cgroup({ "memory.current": "1000\n", "memory.stat": "anon 600\ninactive_file 300\n" })),
+    ).toBe(700);
+    expect(cgroupMemoryHeld(cgroup({ "memory.current": "1000\n" }))).toBe(1000);
+    expect(cgroupMemoryHeld(cgroup({}))).toBeNull();
   });
 });

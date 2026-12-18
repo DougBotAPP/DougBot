@@ -212,6 +212,34 @@ describe("one level per agent and connection", () => {
     expect(resourcesOf(tree())[1]?.levels).toEqual(["none", "read", "write"]);
   });
 
+  test("a server with no tools decided yet reads back the level it was saved with", () => {
+    const bare = (state: "granted" | "off", whole = false) =>
+      tree((a) => {
+        const s1 = a.connectors[1];
+        if (!s1) return;
+        if (whole) s1.state = "granted";
+        s1.scopes = [{ scope: "custom:s1:read", label: "Read", state, tools: [] }];
+      });
+    const read = inputWithLevels(bare("off"), [], { "connector:s1": "read" });
+    expect(read.scopes).toContainEqual({ connectionId: "s1", scope: "custom:s1:read" });
+    expect(levelIn(bare("granted"), "connector:s1")).toBe("read");
+    expect(levelIn(bare("off"), "connector:s1")).toBe("none");
+    expect(levelIn(bare("off", true), "connector:s1")).toBe("write");
+    // Saving another connection's level keeps it.
+    expect(inputWithLevels(bare("granted"), [], { "connector:conn-gh": "read" }).scopes).toContainEqual({
+      connectionId: "s1",
+      scope: "custom:s1:read",
+    });
+  });
+
+  test("a denial of a tool the tree leaves out now survives a save", () => {
+    const raw = [
+      { connectionId: "conn-gh", scope: "deny:github_hidden" },
+      { connectionId: "conn-gh", scope: "deny:github_merge" },
+    ];
+    expect(inputFromAccess(tree(), raw).tools.deny).toEqual([{ connectionId: "conn-gh", name: "github_hidden" }]);
+  });
+
   test("setting a level keeps every other grant (built-ins, other connections)", () => {
     const access = tree((a) => {
       const s1 = a.connectors[1];

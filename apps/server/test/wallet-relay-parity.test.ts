@@ -483,7 +483,7 @@ describe("the house phone line through the relay", () => {
 
     // Idle: one query, no request to the relay.
     const before = w.requests();
-    expect(await pollRelayPhoneCalls(d)).toBe(0);
+    expect(await pollRelayPhoneCalls(d)).toBeNull();
     expect(w.requests()).toBe(before);
 
     // Never the house's address or token in anything the installation got.
