@@ -46,6 +46,10 @@ describe("the phone's account sheet (phone.html's conta)", () => {
     await click(face);
     expect(document.getElementById("app-nav")?.getAttribute("data-open")).not.toBe("true");
     const sheet = screen().getByRole("dialog", { name: "Sua conta e o workspace" });
+    const simple = within(sheet).getByRole("switch", { name: "Modo simples" });
+    await click(simple);
+    expect(document.documentElement.hasAttribute("data-simple-mode")).toBe(true);
+    expect(simple.getAttribute("aria-checked")).toBe("true");
     expect(sheet.textContent).toContain("Walter");
     expect(sheet.textContent).toContain("Dono · Acme");
     expect(within(sheet).getByRole("button", { name: "Trocar" })).toBeTruthy();

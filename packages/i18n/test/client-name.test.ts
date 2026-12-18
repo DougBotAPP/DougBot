@@ -71,19 +71,14 @@ describe("a client's name over this build's", () => {
     expect(
       brandTree({
         hosting: { cloud: { name: "DougBot" } },
-        onboarding: { import: { agenteschatName: "DougBot" } },
+        settings: { about: { basedOn: "Based on agentes.chat by Codari Global, LLC" } },
         app: { name: "DougBot" },
       }),
     ).toEqual({
       hosting: { cloud: { name: "DougBot" } },
-      onboarding: { import: { agenteschatName: "DougBot" } },
+      settings: { about: { basedOn: "Based on agentes.chat by Codari Global, LLC" } },
       app: { name: "Café Sol" },
     });
-    // agentes.chat's own steps, on its card, name that product with or without a client.
-    const steps = { onboarding: { import: { where: { "agentes-chat": "In agentes.chat: Settings" } } } };
-    expect(brandTree(steps)).toEqual(steps);
-    setClientProductName(null);
-    expect(brandTree(steps)).toEqual(steps);
     // Without a client the tree is the product's own everywhere, as written.
     setClientProductName(null);
     expect(brandTree({ hosting: { cloud: { name: "DougBot" } } })).toEqual({ hosting: { cloud: { name: "DougBot" } } });

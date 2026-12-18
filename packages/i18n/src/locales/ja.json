@@ -653,6 +653,7 @@
       "whyOther": "{{date}}に{{name}}さんが作成",
       "full": "レポート全体を見る",
       "hideFull": "レポート全体を隠す",
+      "hideDetails": "詳細を閉じる",
       "details": "詳細を見る",
       "open": "ルーティンを開く",
       "pause": "一時停止"
@@ -1297,9 +1298,11 @@
       "notificationsSub": "判断とクライアントの依頼",
       "notificationsOn": "オン",
       "notificationsOff": "オフ",
+      "simpleMode": "シンプルモード",
+      "simpleModeHelp": "視覚効果を抑え、ルーティンのレポートの詳細を折りたたみます。",
       "devMode": "開発モード",
       "devModeOff": "技術的な設定を表示します: MCP コネクタ、キー、Webhook、コンピューター、ログ",
-      "devModeOn": "あなただけオンです。ほかのメンバーはシンプルモードのままです。"
+      "devModeOn": "技術的な設定が表示されています。"
     },
     "dev": {
       "mcp": "MCP コネクタ",
@@ -7598,15 +7601,13 @@
         "paused": "このワークスペースは一時停止中のため、「MCPで接続」は使えません。今はこの方法でエージェントを取り込んでください。"
       },
       "otherName": "別のアプリ",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "openbot-import.json（OpenBotのMigratorから）またはopenbot-transfer.json（インスタンスの移行から）、もしくはそれが入っていた.zipをドロップしてください。",
         "openmausbot": "OpenMausBotで、チームを右クリック → チームを共有… → ファイルを保存。",
         "hermes": "ターミナルでプロファイル名を指定して`hermes profile export`を実行し、.tar.gzをここにドロップしてください。すべてのプロファイルを移すには、`~/.hermes`フォルダをドラッグしてください。",
         "openclaw": "`~/.openclaw`フォルダ全体（すべてのエージェントを移行）か、ワークスペース1つだけをドラッグしてください。Macでは、ファイル選択画面で⌘⇧.を押すと隠しフォルダが表示されます。",
         "paperclip": "パッケージのフォルダ（COMPANY.mdがあるもの）をドラッグするか、その.zipをドロップするか、GitHubのリンクを貼り付けてください。",
-        "agenteschat": "もう一方のワークスペースで、設定 → インポートとエクスポート → ファイルをダウンロード。その.jsonをここにドロップしてください。",
-        "agentes-chat": "agentes.chat で、設定 → インポートとエクスポート → ファイルをダウンロード。その.jsonをここにドロップしてください。"
+        "dougbot": "もう一方のワークスペースで、設定 → インポートとエクスポート → ファイルをダウンロード。その.jsonをここにドロップしてください。"
       },
       "whereOther": "もう一方のワークスペースからファイルをダウンロードして、ここに.jsonをドロップしてください。",
       "whereOtherLink": "{{org}}からダウンロード",

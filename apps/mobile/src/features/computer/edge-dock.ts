@@ -40,8 +40,10 @@ export interface DockDoneLook {
  * Translucent Vidro Lima glassmorphic treatment for `DockDone` ("Pronto" / "Devolver"), keeping the capsule's glass
  * depth and directional specular bevel instead of a heavy opaque block.
  */
-export function dockDoneLook(scheme: Scheme): DockDoneLook {
-  const green = glassLook(scheme, "green");
+export function dockDoneLook(scheme: Scheme, simple = false): DockDoneLook {
+  const green = glassLook(scheme, "green", simple);
+  if (simple)
+    return { tint: green.solid, opaque: green.solid, rim: green.rim, rimWidth: green.rimWidth, ink: green.ink };
   if (scheme === "dark") {
     return {
       tint: "rgba(156, 250, 5, 0.24)",

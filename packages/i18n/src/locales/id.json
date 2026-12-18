@@ -653,6 +653,7 @@
       "whyOther": "{{name}} buat pada {{date}}",
       "full": "Lihat laporan lengkap",
       "hideFull": "Sembunyikan laporan lengkap",
+      "hideDetails": "Sembunyikan detail",
       "details": "Lihat detail",
       "open": "Buka rutinitas",
       "pause": "Jeda"
@@ -1299,9 +1300,11 @@
       "notificationsSub": "Keputusan dan permintaan klien",
       "notificationsOn": "Aktif",
       "notificationsOff": "Nonaktif",
+      "simpleMode": "Mode sederhana",
+      "simpleModeHelp": "Mengurangi efek visual dan menyembunyikan detail laporan rutinitas.",
       "devMode": "Mode dev",
       "devModeOff": "Menampilkan pengaturan teknis: konektor MCP, kunci, webhook, komputer, log",
-      "devModeOn": "Aktif untuk kamu. Anggota lain tetap di mode sederhana."
+      "devModeOn": "Anda dapat melihat pengaturan teknis."
     },
     "dev": {
       "mcp": "Konektor MCP",
@@ -7669,15 +7672,13 @@
         "paused": "Hubungkan dengan MCP nonaktif selama ruang kerja ini dijeda. Untuk sekarang, bawa agen lewat cara ini."
       },
       "otherName": "Aplikasi lain",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "Letakkan openbot-import.json (dari Migrator milik OpenBot) atau openbot-transfer.json (dari transfer instans), atau .zip tempat file itu berada.",
         "openmausbot": "Di OpenMausBot: klik kanan tim → Share team… → Save file.",
         "hermes": "Di terminal, jalankan `hermes profile export` dengan nama profilnya lalu letakkan .tar.gz di sini. Atau seret folder `~/.hermes` untuk membawa semua profil.",
         "openclaw": "Seret seluruh folder `~/.openclaw` (membawa semua agen) atau satu ruang kerja saja. Di Mac, ⌘⇧. menampilkan folder tersembunyi di pemilih file.",
         "paperclip": "Seret folder paket (yang berisi COMPANY.md), letakkan .zip-nya, atau tempel tautan GitHub-nya.",
-        "agenteschat": "Di ruang kerja lain: Pengaturan → Impor dan ekspor → Unduh file. Lalu letakkan .json di sini.",
-        "agentes-chat": "Di agentes.chat: Pengaturan → Impor dan ekspor → Unduh file. Lalu letakkan .json di sini."
+        "dougbot": "Di ruang kerja lain: Pengaturan → Impor dan ekspor → Unduh file. Lalu letakkan .json di sini."
       },
       "whereOther": "Unduh file dari workspace lain dan letakkan .json di sini.",
       "whereOtherLink": "Unduh dari {{org}}",

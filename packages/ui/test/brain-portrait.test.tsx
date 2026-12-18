@@ -4,7 +4,17 @@ import { setupDom } from "../testing/dom";
 setupDom();
 
 import { render } from "@testing-library/react";
-import { BRAIN_KINDS, BRAIN_STATES, BrainIcon, BrainPortrait, bodyTones, drawBrain, OptionList } from "../src";
+import {
+  BRAIN_ICONS,
+  BRAIN_KINDS,
+  BRAIN_STATES,
+  BrainIcon,
+  BrainPortrait,
+  bodyTones,
+  DOUG_LOGO_URL,
+  drawBrain,
+  OptionList,
+} from "../src";
 import { liveBrainCount } from "../src/brain/live";
 
 /** Records the cells drawn, by color. */
@@ -69,7 +79,6 @@ describe("engine portraits", () => {
       <div>
         <BrainPortrait kind="claude_code" />
         <BrainPortrait kind="codex" state="off" size={96} label="Codex" agent={{ color: "teal" }} />
-        <BrainIcon kind="agent" state="working" />
       </div>,
     );
     const [small, big] = [...container.querySelectorAll("canvas.ac-brain")] as HTMLCanvasElement[];
@@ -81,12 +90,24 @@ describe("engine portraits", () => {
     expect(big?.style.width).toBe("96px");
     expect(big?.classList.contains("ac-brain--off")).toBe(true);
     expect(big?.getAttribute("aria-label")).toBe("Codex");
-    const icon = container.querySelector("svg.ac-icon.ac-brain-icon");
-    expect(icon?.classList.contains("ac-brain-icon--working")).toBe(true);
-    expect(icon?.querySelectorAll(".ac-brain-eye")).toHaveLength(2);
     expect(liveBrainCount()).toBe(2);
     unmount();
     expect(liveBrainCount()).toBe(0);
+  });
+
+  test("an unnamed engine wears Doug's official mark at the requested size and keeps its accessible name", () => {
+    const { container, rerender } = render(<BrainIcon kind="agent" size={14} />);
+    const mark = () => container.querySelector<HTMLElement>(".ac-brain-icon");
+    expect(BRAIN_ICONS.agent).toBe("doug");
+    expect(mark()?.querySelector("img")?.getAttribute("src")).toBe(DOUG_LOGO_URL);
+    expect(mark()?.style.width).toBe("14px");
+    expect(mark()?.getAttribute("aria-hidden")).toBe("true");
+    rerender(<BrainIcon kind="agent" size={16} label="DougBot" state="off" />);
+    expect(mark()?.getAttribute("aria-label")).toBe("DougBot");
+    expect(mark()?.classList.contains("ac-brain-icon--off")).toBe(true);
+    rerender(<BrainIcon kind="claude_code" state="working" />);
+    expect(mark()?.querySelector(".ac-brain-cc")).toBeTruthy();
+    expect(mark()?.querySelector("img")).toBeNull();
   });
 
   test("option cards: illustration on top, a foot, and the chosen one's settings under all the cards", () => {

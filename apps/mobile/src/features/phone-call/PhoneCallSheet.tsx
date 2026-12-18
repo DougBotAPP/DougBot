@@ -22,6 +22,7 @@ import { GlassCard } from "@/ui/GlassCard";
 import { glassInk, glassLook } from "@/ui/glass-look";
 import { goBack, router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { chatHref } from "../links/logic";
 import { useDirectory } from "../shared/hooks";
 import { useOpenCredits } from "../wallet/hooks";
@@ -245,9 +246,10 @@ function Notice({ text }: { text: string }) {
 /** "Me ligue" | "Ligar para alguém": the mockup's segmented glass (`.seg`), the chosen side in clear glass. */
 function Segment({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => void }) {
   const { t } = useTranslation();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const clear = glassLook(scheme, "clear");
+  const clear = glassLook(scheme, "clear", simple);
   return (
     <GlassCard radius={14} style={styles.seg}>
       {(["me", "someone"] as const).map((m) => (

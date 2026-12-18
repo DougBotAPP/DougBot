@@ -118,8 +118,8 @@ export function parse(files: ImportFile[], d: Draft) {
   if (b.version !== 1) throw new ImportError("newerVersion");
   d.used.add(file.name);
   const source = obj(b.source);
-  d.name = str(source.name) || str(source.app);
   const app = slug(str(source.app));
+  d.name = str(source.name) || (OWN_APPS.has(app) ? "DougBot" : str(source.app));
   // Our export names the workspace. A reply's `ref` is a model's guess that changes from one export to the next, so
   // every reply from one app is one package: asking again updates what came before, it never makes it twice.
   const reply = !OWN_APPS.has(app);

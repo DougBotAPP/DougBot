@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, type IconName, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { CARD_RADIUS, panelSurface, surfaceStyle } from "@/ui/surfaces";
 import { usePortalOn } from "../portal/hooks";
 import { useColors, useMeId, useOrgId } from "../shared/hooks";
@@ -102,13 +103,18 @@ export interface GlanceCardData {
 
 export function GlanceCard({ card }: { card: GlanceCardData }) {
   const c = useColors();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   return (
     <Pressable
       onPress={card.onPress}
       accessibilityRole="button"
       accessibilityLabel={[card.title, card.big, card.line].filter(Boolean).join(", ")}
-      style={({ pressed }) => [styles.card, surfaceStyle(panelSurface(scheme), CARD_RADIUS), pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.card,
+        surfaceStyle(panelSurface(scheme, simple), CARD_RADIUS),
+        pressed && styles.pressed,
+      ]}
     >
       <View style={styles.head}>
         <Icon name={card.icon} size={14} color={c.muted} />

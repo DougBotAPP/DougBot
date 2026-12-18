@@ -30,7 +30,9 @@ test("empty agent composer renders mic beside tactile lime liveVoice waveform", 
   expect(composer).toContain(
     "const showLiveVoice = Boolean(liveVoice) && !button && !mediaButton && !dictating && !holding;",
   );
-  const micAt = composer.indexOf("{showMic ? <View style={styles.micBox}>{mic}</View> : null}");
+  const micAt = composer.indexOf(
+    "{showMic ? <View style={[styles.micBox, simple && styles.simpleButton]}>{mic}</View> : null}",
+  );
   const liveAt = composer.indexOf('<GreenCircleButton label={liveVoice.label} icon="waveform"');
   const sendAt = composer.indexOf("<SendButton");
   expect(micAt).toBeGreaterThan(-1);
@@ -54,7 +56,9 @@ test("at rest the microphone is green only where it is asked to be", () => {
 test("the green microphone is the field's solid circle, with no per-side rim or clip, held and grown too", () => {
   const dictation = read("features/voice/useDictation.tsx");
   const key = dictation.slice(dictation.indexOf("function MicKey("), dictation.indexOf("export function LockPill("));
-  expect(key).toContain("style={[styles.button, fill ? { backgroundColor: fill.solid } : null, style]}");
+  expect(key).toContain(
+    "style={[styles.button, fill ? { backgroundColor: fill.solid } : null, simple && styles.simpleButton, style]}",
+  );
   expect(key).not.toContain("glassBox(");
   expect(key).not.toContain("<GlassFill");
   expect(dictation).toContain(
@@ -90,7 +94,9 @@ test("while an agent works, the microphone stays beside the stop button: one voi
   // Stop mode used to hide the microphone, so a second recording couldn't start while the first one's run went on.
   expect(composer).not.toMatch(/const showMic = [^;]*stopMode/);
   expect(composer).toContain("const mediaButton = media && !has && !dictating && !stopMode ? media : null;");
-  const micAt = composer.indexOf("{showMic ? <View style={styles.micBox}>{mic}</View> : null}");
+  const micAt = composer.indexOf(
+    "{showMic ? <View style={[styles.micBox, simple && styles.simpleButton]}>{mic}</View> : null}",
+  );
   const sendAt = composer.indexOf("<SendButton");
   expect(micAt).toBeGreaterThan(-1);
   expect(sendAt).toBeGreaterThan(micAt);

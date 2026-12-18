@@ -94,6 +94,28 @@ describe("the rail of pages, its icons straight on the window's ground", () => {
     expect(last(TOP, ".lab-rail__group", "gap")).toBe("var(--rail-gap)");
   });
 
+  test("simple mode grows the targets and glyphs inside the same slim column, including the wallet and focus ring", () => {
+    const simple = read("apps/web/src/simple-mode.css");
+    const desktop = atRule(simple, "@media (min-width: 761px)");
+    const root = 'html[data-shape="lab"][data-simple-mode]';
+    const rail = "html[data-simple-mode] .lab-rail:not(.lab-rail--inline)";
+    const scope = new Map([...RAIL, ...own(topLevel(simple), root), ...own(desktop, rail)]);
+    const button = pixels("var(--rail-btn)", scope);
+    expect(button).toBe(40);
+    expect(pixels("var(--rail-icon)", scope)).toBe(20);
+    expect(button + pixels("var(--rail-gap)", scope)).toBeGreaterThanOrEqual(pixels("var(--touch-target)"));
+    expect(pixels(last(desktop, rail, "margin-left"), scope)).toBe(
+      -pixels(last(desktop, `${root} .shell`, "gap"), scope),
+    );
+    const width = pixels(last(TOP, ".lab-rail", "width"), scope);
+    expect(width).toBe(48);
+    expect(width).toBeGreaterThanOrEqual(button + 2 * RING);
+    const wallet = last(desktop, `${rail} .lab-rail-wallet`, "max-width") ?? "";
+    const balance = pixels(wallet.replace("100%", "var(--rail-btn)"), scope);
+    expect(balance).toBeGreaterThanOrEqual(40);
+    expect(balance + 2 * RING).toBeLessThanOrEqual(width);
+  });
+
   test("nothing is drawn around the icons: neither group is a pill again, in any stylesheet", async () => {
     const drawn = /^(background|border|box-shadow|outline|-webkit-backdrop-filter|backdrop-filter)(-|$)/;
     /** A selector whose subject is the rail's column or one of its groups, whatever state it is in. */

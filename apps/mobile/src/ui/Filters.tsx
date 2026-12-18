@@ -10,6 +10,7 @@ import { Icon } from "./Icon";
 import type { IconName } from "./icons.data";
 import { PressScale } from "./PressScale";
 import { PAGE_X, TOOL_H, TOUCH } from "./rhythm";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE, weights } from "./type-scale";
@@ -56,9 +57,10 @@ export interface FiltersProps {
  * chosen one when it changes from outside.
  */
 export function Filters({ items, value, onChange, onHold, add }: FiltersProps) {
+  const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
-  const chosenLook = glassLook(scheme, "green");
-  const plain = glassLook(scheme, "plate");
+  const chosenLook = glassLook(scheme, "green", simple);
+  const plain = glassLook(scheme, "plate", simple);
   const row = useRef<ScrollViewInstance>(null);
   const lefts = useRef(new Map<string, number>());
   const chosen = typeof value === "string" ? [value] : value;
@@ -134,7 +136,7 @@ export function Filters({ items, value, onChange, onHold, add }: FiltersProps) {
                     // A mark at the start stands as far from the pill's end as from its top (the kit's `nest`).
                     ...(item.mark ? { paddingLeft: (CHIP_H - MARK) / 2 } : {}),
                     // Round, as the mockups' chips: a pill you press to filter.
-                    borderRadius: CHIP_H / 2,
+                    borderRadius: simple ? SIMPLE_LAYOUT.buttonRadius : CHIP_H / 2,
                     overflow: "hidden",
                     ...look.rim,
                     borderWidth: look.rimWidth,

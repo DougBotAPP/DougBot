@@ -12,7 +12,7 @@ import { afterScreensClose } from "./close-screens";
 export const PROBLEM_TEXT: Record<ServerProblem, string> = {
   unreachable: "mobile.auth.server.unreachable",
   certificate: "mobile.auth.server.certificate",
-  "not-agentes": "mobile.auth.server.notAgentes",
+  "not-agentes": "mobile.auth.server.notDougBot",
   "server-too-old": "mobile.auth.server.serverTooOld",
   "app-too-old": "mobile.auth.server.appTooOld",
 };

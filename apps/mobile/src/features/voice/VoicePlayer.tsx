@@ -9,6 +9,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Icon, Text, useTheme } from "@/ui";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { bubbleGlass } from "../chat/bubble-glass";
 import { playedLime } from "./LiveWave";
 import { nextSpeed } from "./logic";
@@ -78,6 +79,7 @@ export const VoicePlayer = memo(function VoicePlayer({
 }: VoicePlayerProps) {
   const { t, i18n } = useTranslation();
   const { scheme, colors } = useTheme();
+  const simple = useSimpleMode();
   const playing = useSyncExternalStore(subscribePlayback, playingId) === id;
   const rate = useSyncExternalStore(subscribeVoiceSpeed, voiceSpeed);
   const progress = useSharedValue(positions.get(id) ?? 0);
@@ -188,9 +190,9 @@ export const VoicePlayer = memo(function VoicePlayer({
   const dot = useAnimatedStyle(() => ({ transform: [{ translateX: progress.value * Math.max(0, width - DOT) }] }));
   const started = playing || at > 0;
   const seconds = clockSeconds(durationMs, at, started);
-  const button = glassLook(scheme, "clear");
+  const button = glassLook(scheme, "clear", simple);
   const label = `${playing ? t("voice.stop") : t("voice.play")}, ${voiceClock(durationMs)}`;
-  const glass = framed ? bubbleGlass(scheme, mine) : null;
+  const glass = framed ? bubbleGlass(scheme, mine, simple) : null;
 
   const row = (
     <View style={styles.row}>
@@ -268,6 +270,7 @@ export const VoicePlayer = memo(function VoicePlayer({
           glass
             ? [
                 styles.frame,
+                simple && styles.simpleFrame,
                 mine ? styles.frameCutMine : styles.frameCutTheirs,
                 { backgroundColor: glass.base, ...glass.look.rim, borderWidth: glass.look.rimWidth },
               ]
@@ -321,6 +324,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   frameCutMine: { borderBottomRightRadius: 8 },
+  simpleFrame: { borderRadius: SIMPLE_LAYOUT.cardRadius },
   frameCutTheirs: { borderBottomLeftRadius: 8 },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   play: { width: PLAY, height: PLAY, borderRadius: PLAY / 2 },

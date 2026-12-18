@@ -6,6 +6,7 @@ import { glassLook } from "./glass-look";
 import type { IconName } from "./Icon";
 import { PressScale } from "./PressScale";
 import { TOOL_H, TOUCH } from "./rhythm";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { systemText } from "./Text";
 import { type Theme, useTheme } from "./theme";
 import { weights } from "./type-scale";
@@ -75,7 +76,18 @@ export function slopOf(height: number) {
  * The green button: the screen's one main action (IDENTIDADE.md §4 "Verde: só o Doug e a ação principal"), the three
  * greens top to bottom (`--db-verde-botao`) with ink on it, the same in both themes.
  */
-export function primaryLook(theme: Pick<Theme, "colors">) {
+export function primaryLook(theme: Pick<Theme, "colors">, simple = false) {
+  if (simple) {
+    const { green, greenInk } = theme.colors;
+    return {
+      gradient: [green, green, green] as const,
+      locations: VERDE_BOTAO.locations,
+      shadow: "none",
+      highlight: "transparent",
+      lowlight: "transparent",
+      text: greenInk,
+    };
+  }
   return {
     gradient: VERDE_BOTAO.colors,
     locations: VERDE_BOTAO.locations,
@@ -105,12 +117,17 @@ export function Button({
   hint,
   glow = false,
 }: ButtonProps) {
+  const simple = useSimpleMode();
   const theme = useTheme();
   const { colors, scheme } = theme;
   const s = BUTTON_SIZES[size];
   const primary = variant === "primary";
   const glass =
-    variant === "primary" ? glassLook(scheme, "green") : variant === "secondary" ? glassLook(scheme, "plate") : null;
+    variant === "primary"
+      ? glassLook(scheme, "green", simple)
+      : variant === "secondary"
+        ? glassLook(scheme, "plate", simple)
+        : null;
   const textColor = glass ? glass.ink : colors.muted;
   return (
     <PressScale
@@ -126,17 +143,21 @@ export function Button({
       hitSlop={slopOf(s.height)}
       style={[
         {
-          borderRadius: s.radius,
+          borderRadius: simple ? SIMPLE_LAYOUT.buttonRadius : s.radius,
           alignSelf: wide ? "stretch" : "flex-start",
           opacity: disabled ? 0.5 : 1,
         },
-        glow && primary && !disabled ? { boxShadow: GLOW[scheme] } : null,
+        !simple && glow && primary && !disabled ? { boxShadow: GLOW[scheme] } : null,
       ]}
     >
       <View
         style={[
           styles.face,
-          { minHeight: s.height, borderRadius: s.radius, paddingHorizontal: variant === "text" ? 0 : s.padding },
+          {
+            minHeight: s.height,
+            borderRadius: simple ? SIMPLE_LAYOUT.buttonRadius : s.radius,
+            paddingHorizontal: variant === "text" ? 0 : s.padding,
+          },
           glass ? { ...glass.rim, borderWidth: glass.rimWidth } : null,
         ]}
       >

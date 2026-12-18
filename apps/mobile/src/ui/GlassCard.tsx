@@ -2,6 +2,7 @@ import { memo, type ReactNode } from "react";
 import { type StyleProp, View, type ViewStyle } from "react-native";
 import { type GlassKind, glassBox, glassLook } from "./glass-look";
 import { PressRim } from "./motion/press";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { useTheme } from "./theme";
 
 export interface GlassCardProps {
@@ -21,11 +22,19 @@ export interface GlassCardProps {
  */
 export const GlassCard = memo(function GlassCard({ kind = "card", radius = 22, style, children }: GlassCardProps) {
   const { scheme } = useTheme();
-  const look = glassLook(scheme, kind);
+  const simple = useSimpleMode();
+  const look = glassLook(scheme, kind, simple);
   return (
-    <View style={[glassBox(look, radius), { backgroundColor: look.solid }, style]}>
+    <View
+      style={[
+        glassBox(look, radius),
+        { backgroundColor: look.solid },
+        style,
+        simple && { backgroundColor: look.solid, borderRadius: Math.min(radius, SIMPLE_LAYOUT.cardRadius) },
+      ]}
+    >
       {children}
-      <PressRim radius={radius} scheme={scheme} />
+      {simple ? null : <PressRim radius={radius} scheme={scheme} />}
     </View>
   );
 });

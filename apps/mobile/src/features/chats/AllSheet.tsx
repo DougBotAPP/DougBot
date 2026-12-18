@@ -8,6 +8,7 @@ import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { Button, Icon, type IconName, PressScale, Text, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { pillSurface, surfaceStyle } from "@/ui/surfaces";
 import { useCreateAgent } from "../agents/elsewhere";
 import type { PlusPick } from "../chat/sheets";
@@ -369,6 +370,7 @@ function ToolCell({
 }) {
   const { t } = useTranslation();
   const c = useColors();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const narrow = useWindowDimensions().width < NARROW_PHONE;
   const said = [tool.label, tool.count > 0 ? String(tool.count) : null, pinned ? t("mobile.homeTools.pinned") : null]
@@ -386,7 +388,7 @@ function ToolCell({
       <View
         style={[
           styles.tile,
-          surfaceStyle(pillSurface(scheme), Math.round(TILE * 0.3)),
+          surfaceStyle(pillSurface(scheme, simple), Math.round(TILE * 0.3)),
           editing && !pinned ? styles.unpinned : null,
         ]}
       >
@@ -426,6 +428,7 @@ function ToolCell({
 function Pills({ items }: { items: readonly Pill[] }) {
   const c = useColors();
   const { width } = useWindowDimensions();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   // The row's width as laid out; before that, the window's less the sheet's sides.
   const [row, setRow] = useState<number | null>(null);
@@ -451,7 +454,7 @@ function Pills({ items }: { items: readonly Pill[] }) {
           accessibilityLabel={p.label}
           fill={false}
           style={[styles.pill, halves ? styles.half : null]}
-          contentStyle={[styles.pillIn, surfaceStyle(pillSurface(scheme), PILL / 2)]}
+          contentStyle={[styles.pillIn, surfaceStyle(pillSurface(scheme, simple), PILL / 2)]}
         >
           <Icon name={p.icon} size={18} color={c.ink} />
           <Text variant="subhead" numberOfLines={1} style={styles.pillText}>

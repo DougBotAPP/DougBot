@@ -63,6 +63,30 @@ describe("a personal workspace's settings list", () => {
     expect(screen().getByRole("heading", { level: 2, name: "Sobre você" })).toBeTruthy();
   });
 
+  test("the personal settings landing page starts with the appearance switch", async () => {
+    const state = alone();
+    const org = state.me?.organizations[0];
+    if (org) org.chatPrefs = {};
+    await go(state);
+    const toggle = screen().getByRole("switch", { name: "Modo simples" });
+    expect(document.querySelector(".settings__body [role=switch]")).toBe(toggle);
+    await click(toggle);
+    expect(org?.chatPrefs).toEqual({ simpleMode: true });
+  });
+
+  test("a member without workspace configuration rights also sees the switch immediately", async () => {
+    const state = personal();
+    const org = state.me?.organizations[0];
+    if (org) {
+      org.chatPrefs = { simpleMode: true };
+      org.role = "member";
+    }
+    await go(state);
+    const toggle = screen().getByRole("switch", { name: "Modo simples" });
+    expect(document.querySelector(".settings__body [role=switch]")).toBe(toggle);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+  });
+
   test("with someone else here, People joins the list after About you", async () => {
     await go(personal());
     expect(rows()).toEqual([

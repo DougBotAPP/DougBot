@@ -276,7 +276,7 @@ export function useImportFlow(orgId: string | null) {
       setReport(null);
       setCopyFiles(parsed.files.filter((f) => !f.skip).length <= MANY_FILES);
       setCopy(null);
-      setCard(bundleOrigin(bundle, card).card);
+      setCard(bundleOrigin(bundle).card);
     } catch (cause) {
       if (current()) setFailure({ from, step, cause });
     } finally {
@@ -292,7 +292,7 @@ export function useImportFlow(orgId: string | null) {
   const copyToDrive = async (files: AgentFile[], bundle: MigrationBundle, before: FilesCopy | null = null) => {
     if (!orgId) return;
     const mine = run.current;
-    const app = bundleOrigin(bundle, card).app ?? bundle.source.name;
+    const app = bundleOrigin(bundle).app ?? bundle.source.name;
     const total = files.filter((f) => !f.skip && agentIds.current.has(f.agent)).length;
     setCopy({ done: 0, total, running: true, result: before });
     const now = await copyAgentFiles(
@@ -736,7 +736,7 @@ function SourceSteps({
   const orgs = useMe().data?.organizations ?? [];
   const client = mcpClient(card);
   // Another workspace of this person's on this server: its export one click away, in a tab of its own.
-  const others = card === "agenteschat" ? orgs.filter((o) => o.id !== orgId && can(o, "create_agents")) : [];
+  const others = card === "dougbot" ? orgs.filter((o) => o.id !== orgId && can(o, "create_agents")) : [];
   const other = others.length === 1 ? others[0] : undefined;
   const prompt = isRequestCard(card) ? (
     <OtherApp card={card} />
@@ -1026,7 +1026,7 @@ export function Preview({
   );
   if (!planned) return null;
   const { bundle, items, skipped, junk } = planned;
-  const origin = bundleOrigin(bundle, flow.card);
+  const origin = bundleOrigin(bundle);
   const applying = flow.progress !== null;
   const picks = picksOf(items, flow.pick, blocked);
   const summary = kindsLine(t, (kind) => items.filter((i) => i.kind === kind && i.action !== "skip").length);

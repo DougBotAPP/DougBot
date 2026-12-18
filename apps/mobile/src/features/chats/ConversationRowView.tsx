@@ -29,11 +29,12 @@ import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
 import { COMPACT_AVATAR, CONVO_MAX_SCALE, LineIcon, ListRow, PixelOrbit, Text, useConvoPreview } from "@/ui";
 import { hasNativeChatRow, NativeChatRowView } from "@/ui/android/NativeChatRow";
-import { glassBox, glassInk, glassLook } from "@/ui/glass-look";
+import { glassBox, glassInk, glassLook, SIMPLE_LAYOUT, SIMPLE_SURFACES } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import type { AppColors, Scheme } from "@/ui/palette";
 import { type BadgePresence, badgeFills } from "@/ui/presence-badge";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { useTextScale } from "@/ui/text-scale";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
@@ -195,6 +196,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
   aiLimits: aiLimitsProp,
   env,
 }: ConversationRowProps & { env: ChatsRowEnv }) {
+  const simple = useSimpleMode();
   const {
     t,
     language,
@@ -213,7 +215,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
     reduced,
   } = env;
   // The redesign (rule 12): work under way reads in the brand's green, as words.
-  const liveInk = glassInk(scheme).green;
+  const liveInk = simple ? c.greenText : glassInk(scheme).green;
   const avatar = COMPACT_AVATAR;
   const aiLimits = aiLimitsProp ?? env.aiLimits;
   const lastText = (last: LastLine | null) => {
@@ -706,7 +708,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
             )
           } \u2197`
         : null;
-    const actionLook = status?.kind === "action" ? glassLook(scheme, "clear") : null;
+    const actionLook = status?.kind === "action" ? glassLook(scheme, "clear", simple) : null;
     const trailingKind =
       status?.kind === "action" ? 1 : status?.kind === "progress" ? 2 : status?.kind === "ok" ? 3 : 0;
     const trailingColorHex =
@@ -1109,7 +1111,8 @@ function PausedTag({ text, scheme }: { text: string; scheme: Scheme }) {
  * glass (its bevel, no shadow), a small control's 30 with the kit's corner (30% of it).
  */
 function ActionPill({ label, scheme, onPress }: { label: string; scheme: Scheme; onPress: () => void }) {
-  const glass = glassLook(scheme, "clear");
+  const simple = useSimpleMode();
+  const glass = glassLook(scheme, "clear", simple);
   return (
     <PressScale
       to={0.94}
@@ -1202,16 +1205,21 @@ function UnreadPillView({
   language: string;
 }) {
   const label = value > 99 ? `${formatInt(language, 99)}+` : formatInt(language, value);
-  const light = scheme === "light" && !mention;
+  const simple = useSimpleMode();
+  const surface = SIMPLE_SURFACES[scheme].own;
+  const light = scheme === "light" && !mention && !simple;
   return (
     <View
       style={[
         pillStyles.pill,
+        simple && { borderRadius: SIMPLE_LAYOUT.buttonRadius },
         mention
           ? { backgroundColor: TAB_BADGE.background }
-          : light
-            ? pillStyles.lightRim
-            : { backgroundColor: "#9CFA05" },
+          : simple
+            ? { backgroundColor: surface.solid }
+            : light
+              ? pillStyles.lightRim
+              : { backgroundColor: "#9CFA05" },
       ]}
     >
       {light ? (
@@ -1226,7 +1234,10 @@ function UnreadPillView({
       ) : null}
       <RNText
         maxFontSizeMultiplier={CHROME_MAX_SCALE}
-        style={[pillStyles.figure, { color: mention ? TAB_BADGE.text : light ? "#1F4A00" : "#0A0A0A" }]}
+        style={[
+          pillStyles.figure,
+          { color: mention ? TAB_BADGE.text : simple ? surface.ink : light ? "#1F4A00" : "#0A0A0A" },
+        ]}
       >
         {label}
       </RNText>

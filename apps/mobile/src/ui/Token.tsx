@@ -5,6 +5,7 @@ import { glassLook } from "./glass-look";
 import { Icon } from "./Icon";
 import { withAlpha } from "./palette";
 import { TOUCH } from "./rhythm";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { systemText } from "./Text";
 import { motion, useTheme } from "./theme";
 import { CHROME_MAX_SCALE } from "./type-scale";
@@ -39,6 +40,7 @@ export interface TokenProps {
  * address is cut in its middle, its note and × stay) and, when it can go, an × whose target is 44.
  */
 export function Token({ label, leading, note, tone = "neutral", onPress, onRemove, removeLabel, fresh }: TokenProps) {
+  const simple = useSimpleMode();
   const { colors: c, reducedMotion, scheme } = useTheme();
   const ink = tone === "bad" ? c.danger : tone === "soft" ? c.faint : c.ink;
   const rim =
@@ -49,12 +51,13 @@ export function Token({ label, leading, note, tone = "neutral", onPress, onRemov
           borderRightColor: withAlpha(c.danger, 0.18),
           borderBottomColor: withAlpha(c.danger, 0.28),
         }
-      : glassLook(scheme, "plate").rim;
+      : glassLook(scheme, "plate", simple).rim;
   const said = note ? `${label}, ${note}` : label;
   const pill = (
     <View
       style={[
         styles.pill,
+        simple && { borderRadius: SIMPLE_LAYOUT.buttonRadius },
         { backgroundColor: tone === "bad" ? withAlpha(c.danger, 0.12) : c.chip, ...rim, borderWidth: 1 },
         leading ? styles.led : null,
         onRemove ? styles.closable : null,

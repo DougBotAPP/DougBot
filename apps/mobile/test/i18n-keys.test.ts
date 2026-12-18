@@ -47,6 +47,15 @@ test("every language against English: keys, plural forms, placeholders, tags (AD
   }
 });
 
+test("the server, sign-in and QR screens name DougBot in every language", () => {
+  for (const [locale, strings] of Object.entries(MOBILE)) {
+    expect({ locale, retired: /agentes[.-]chat/i.test(JSON.stringify(strings.auth)) }).toEqual({
+      locale,
+      retired: false,
+    });
+  }
+});
+
 test("the stores and the system list only ready languages, each with its iOS permission texts", () => {
   const ready = LOCALES.filter((l) => l.ready).map((l) => l.code);
   const config = appConfig({ config: {} } as never);

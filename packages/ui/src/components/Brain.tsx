@@ -4,6 +4,7 @@ import { BRAIN_GRID, type BrainPortraitKind, type BrainPortraitState } from "../
 import { cx } from "../cx";
 import { Icon, type IconName } from "../icons/Icon";
 import type { AgentAppearance } from "./AgentLook";
+import { DougMark } from "./Logo";
 import { ProviderLogo } from "./ProviderLogo";
 
 export type { BrainPortraitKind, BrainPortraitState };
@@ -85,10 +86,10 @@ export function BrainLogo({
 export const BRAIN_ICONS: Record<BrainPortraitKind, IconName> = {
   claude_code: "brainClaudeCode",
   codex: "brainCodex",
-  agent: "brainAgent",
+  agent: "doug",
 };
 
-/** An engine's line icon for 14–20 px, next to text (chips, pickers, notes): pixels don't read that small. */
+/** A model without a named provider uses the same Doug mark as the conversation. */
 export function BrainIcon({
   kind,
   state = "idle",
@@ -102,12 +103,7 @@ export function BrainIcon({
   label?: string;
   className?: string;
 }) {
-  return (
-    <Icon
-      name={BRAIN_ICONS[kind]}
-      size={size}
-      label={label}
-      className={cx("ac-brain-icon", state !== "idle" && `ac-brain-icon--${state}`, className)}
-    />
-  );
+  const classes = cx("ac-brain-icon", state !== "idle" && `ac-brain-icon--${state}`, className);
+  if (kind === "agent") return <DougMark size={size} label={label} className={classes} />;
+  return <Icon name={BRAIN_ICONS[kind]} size={size} label={label} className={classes} />;
 }

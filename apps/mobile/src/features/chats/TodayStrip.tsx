@@ -12,6 +12,7 @@ import { OPEN_SPRING, useLightMotion, useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { PAGE_X, TOUCH } from "@/ui/rhythm";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { QuickDecisions } from "../activity/QuickDecisions";
 import { useClientChanges, useDecisions } from "../activity/useDecisions";
@@ -41,7 +42,8 @@ const ADD = 40;
  */
 export function TodayStrip() {
   const { t } = useTranslation();
-  const { scheme } = useTheme();
+  const simple = useSimpleMode();
+  const { scheme, colors } = useTheme();
   const light = useLightMotion();
   const moves = useOpenMotion();
   const ink = glassInk(scheme);
@@ -92,11 +94,15 @@ export function TodayStrip() {
     turn.value = light ? withSpring(open ? 180 : 0, OPEN_SPRING) : open ? 180 : 0;
   }, [open, light, turn]);
   const chevron = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
-  const add = glassLook(scheme, "clear");
+  const add = glassLook(scheme, "clear", simple);
   return (
     <View style={styles.wrap}>
       <Animated.View layout={moves.slide}>
-        <GlassCard kind="card" radius={LINE_H / 2} style={[styles.card, { backgroundColor: carbon.dailyCardFill }]}>
+        <GlassCard
+          kind="card"
+          radius={LINE_H / 2}
+          style={[styles.card, !simple && { backgroundColor: carbon.dailyCardFill }]}
+        >
           <PressScale
             to={0.98}
             fill={false}
@@ -107,7 +113,20 @@ export function TodayStrip() {
           >
             <View style={styles.line}>
               {/* Amber while something stopped or waits on the person (the only waiting color), else the green. */}
-              <View style={[styles.dot, { backgroundColor: summary.calls ? DB_DARK.atencao : "#7FD800" }]} />
+              <View
+                style={[
+                  styles.dot,
+                  {
+                    backgroundColor: simple
+                      ? summary.calls
+                        ? colors.attention
+                        : colors.ok
+                      : summary.calls
+                        ? DB_DARK.atencao
+                        : "#7FD800",
+                  },
+                ]}
+              />
               <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.words, { color: ink.ink }]}>
                 {words}
               </RNText>

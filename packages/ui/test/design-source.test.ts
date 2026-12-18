@@ -5,6 +5,11 @@ import { sourceIcons } from "../src/icons/source";
 const root = new URL("../../../docs/design/", import.meta.url).pathname;
 
 describe("design source", () => {
+  test("DougBot is the design system's brand and its icons contain no alternate logo", async () => {
+    expect((await Bun.file(`${root}design-system/tokens.json`).json()).name).toBe("DougBot");
+    expect(Array.from(new Bun.Glob("logo-mark*.svg").scanSync(`${root}icons`))).toEqual([]);
+  });
+
   test("tokens.css is a copy of docs/design/design-system/tokens.css", async () => {
     const source = await Bun.file(`${root}design-system/tokens.css`).text();
     const copy = await Bun.file(new URL("../src/styles/tokens.css", import.meta.url).pathname).text();

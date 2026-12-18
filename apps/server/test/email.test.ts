@@ -213,7 +213,7 @@ test("/email/* serves the pictures to anyone, cached for good, and never the web
   try {
     writeFileSync(join(web, "index.html"), '<!doctype html><div id="root"></div>');
     mkdirSync(join(web, "email"));
-    copyFileSync(join(WEB_PUBLIC, "email", "logo-ink.png"), join(web, "email", "logo-ink.png"));
+    copyFileSync(join(WEB_PUBLIC, "email", "doug-logo-ink-2.png"), join(web, "email", "doug-logo-ink-2.png"));
     const app = createApp({
       edition: "selfhost",
       version: "test",
@@ -221,7 +221,7 @@ test("/email/* serves the pictures to anyone, cached for good, and never the web
       pingDatabase: async () => {},
       webDir: web,
     });
-    const logo = await app.request("/email/logo-ink.png");
+    const logo = await app.request("/email/doug-logo-ink-2.png");
     expect(logo.status).toBe(200);
     expect(logo.headers.get("content-type")).toBe("image/png");
     expect(logo.headers.get("access-control-allow-origin")).toBe("*");

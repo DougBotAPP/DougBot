@@ -9,6 +9,7 @@ import { TAB_BADGE } from "@/lib/nav";
 import { haptics, Icon, useTheme } from "@/ui";
 import { Glass } from "@/ui/Glass";
 import { useLightMotion } from "@/ui/motion/light";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { TabGlyphSvg } from "@/ui/TabGlyphSvg";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import {
@@ -51,10 +52,11 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
   const { scheme, colors } = useTheme();
   const moves = useLightMotion();
   const { fontScale } = useWindowDimensions();
-  const lime = TAB_LIME[scheme];
-  const indicator = TAB_INDICATOR[scheme];
+  const simple = useSimpleMode();
+  const lime = simple ? colors.ink : TAB_LIME[scheme];
+  const indicator = simple ? colors.chosen : TAB_INDICATOR[scheme];
   const dark = scheme === "dark";
-  const bevel = dark ? BEVEL.dark : BEVEL.light;
+  const bevel = simple ? styles.simpleEdge : dark ? BEVEL.dark : BEVEL.light;
   const badgeRing = dark ? "rgba(24, 26, 25, 0.92)" : "rgba(250, 251, 249, 0.95)";
 
   const [pillWidth, setPillWidth] = useState(0);
@@ -113,6 +115,7 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
                     borderColor: dark ? "rgba(156, 250, 5, 0.16)" : "rgba(63, 133, 0, 0.14)",
                     borderTopColor: dark ? "rgba(206, 255, 99, 0.38)" : "rgba(93, 190, 0, 0.30)",
                   },
+                  simple && styles.simpleLens,
                   lensStyle,
                 ]}
               />
@@ -128,6 +131,7 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
                   accessibilityLabel={tab.a11y ? `${tab.label}, ${tab.a11y}` : tab.label}
                   style={({ pressed }) => [
                     styles.item,
+                    simple && styles.simpleLens,
                     focused && slotWidth <= 0 ? { backgroundColor: indicator } : null,
                     pressed ? styles.pressed : null,
                   ]}
@@ -210,6 +214,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: ANDROID_SEARCH_ORB_GAP,
   },
+  simpleEdge: { borderRadius: SIMPLE_LAYOUT.fieldRadius, borderWidth: 1 },
+  simpleLens: { borderRadius: SIMPLE_LAYOUT.buttonRadius, borderColor: "transparent", borderTopColor: "transparent" },
   pill: {
     flex: 1,
     minWidth: 0,

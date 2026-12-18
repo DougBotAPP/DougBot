@@ -80,6 +80,7 @@ import { GlassCard } from "@/ui/GlassCard";
 import { glassInk, glassLook } from "@/ui/glass-look";
 import { LimeInput } from "@/ui/LimeInput";
 import { router, useClearBarTop } from "@/ui/navigation";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { CardSheet } from "../blocks/CardSheet";
 import { requestComposerText } from "../chat/composer-request";
 import { LinkPillText } from "../chat/LinkPillText";
@@ -909,7 +910,8 @@ function SendState({
  */
 function Words({ w, card }: { w: PortalWords; card: PlanCard }) {
   const c = useColors();
-  const descGlass = glassLook(useTheme().scheme, "clear");
+  const simple = useSimpleMode();
+  const descGlass = glassLook(useTheme().scheme, "clear", simple);
   const toast = useToast();
   const field = useFieldText("body");
   const { patch, pending } = useCardPatch(card.id);
@@ -980,6 +982,7 @@ function Words({ w, card }: { w: PortalWords; card: PlanCard }) {
  */
 function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
   const c = useColors();
+  const simple = useSimpleMode();
   const dark = useTheme().scheme === "dark";
   const orgId = useOrgId();
   const failed = usePortalFailed();
@@ -987,7 +990,7 @@ function Description({ w, card }: { w: PortalWords; card: PlanCard }) {
   const save = useSavePortalCard(orgId);
   const { changes } = usePortalRights();
   const [draft, setDraft] = useState<string | null>(null);
-  const descGlass = glassLook(dark ? "dark" : "light", "clear");
+  const descGlass = glassLook(dark ? "dark" : "light", "clear", simple);
   const { t, i18n } = useTranslation();
   const text = portalArticle(card.description);
   const sheet = useMemo(

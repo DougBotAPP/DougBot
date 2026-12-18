@@ -145,6 +145,25 @@ export function reportWords(body: string): { opening: string; rest: string } {
 /** A routine report's three lists, in the order they show, each with its own label and mark. */
 export const ROUTINE_REPORT_SECTIONS = ["checked", "missing", "next"] as const;
 
+/** Leave the headline, any blocker and one next step in sight. A report without a next step still has a useful
+ * first line. Keep each fact in just one place when the person opens the details. */
+export function routineReportLayout(parts: RoutineReportParts, simple: boolean) {
+  if (!simple || parts.nothingNew) return { visible: parts, details: null };
+  const visible: RoutineReportParts = { ...parts, metrics: [], checked: [], missing: [], next: [] };
+  const details: RoutineReportParts = { ...parts, headline: null, blocked: null };
+  const lead = parts.next.length ? "next" : parts.missing.length ? "missing" : "checked";
+  if (lead !== "checked" || (!parts.headline && !parts.blocked)) {
+    visible[lead] = parts[lead].slice(0, 1);
+    details[lead] = parts[lead].slice(1);
+    if (!visible[lead].length) {
+      visible.metrics = parts.metrics.slice(0, 1);
+      details.metrics = parts.metrics.slice(1);
+    }
+  }
+  const more = details.metrics.length || ROUTINE_REPORT_SECTIONS.some((key) => details[key].length);
+  return { visible, details: more ? details : null };
+}
+
 /**
  * A person's message carrying `meta.routine`: a routine's call or firing written as its creator (before
  * routines fired in their own room, ADR 0053 §4). Never shown: it isn't something the person said.

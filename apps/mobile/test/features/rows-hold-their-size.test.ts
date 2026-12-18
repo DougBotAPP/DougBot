@@ -107,10 +107,11 @@ describe("rows that measure themselves come back at their size", () => {
     const media = src("features/chat/ChatMedia.tsx");
     expect(media).toMatch(/useKeptWidth\(`gif:\$\{align\}`\)/);
     expect(media).not.toContain("setRoom(");
-    // The key holds what the size depends on besides the content.
+    // Simple mode changes the line breaks too. Never reuse the other mode's measurements.
     const look = src("features/chat/look.ts");
+    expect(look).toContain("const simple = useSimpleMode()");
     expect(look).toMatch(
-      /return `\$\{Math\.round\(width\)\}:\$\{fontScale\}:\$\{style\}:\$\{faces \? 1 : 0\}:\$\{text\?\.fontSize \?\? 0\}`;/,
+      /return `\$\{Math\.round\(width\)\}:\$\{fontScale\}:\$\{style\}:\$\{faces \? 1 : 0\}:\$\{text\?\.fontSize \?\? 0\}:\$\{simple \? 1 : 0\}`;/,
     );
   });
 
