@@ -12,6 +12,7 @@ import { getChannelCached } from "./context";
 import { schedulesOf } from "./context/summaries";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { cutText, stringsOf } from "./format";
+import { mailboxChoices, mailboxIdIn } from "./mail/accounts";
 import { watchesFor } from "./mail/watches";
 import {
   ONCE_DELIVERIES,
@@ -500,8 +501,9 @@ export const NO_MAILBOX_TEXT = `You can't read any mailbox yet, and you can't co
 export const MAILBOX_NOT_GIVEN_TEXT = `You can't read any of this workspace's mailboxes: ${GIVE_HOW}`;
 
 /**
- * The mailbox an email trigger watches: one this agent may read, by its address or label; left out, the only one
- * it may read. A named one that isn't connected is told where a
+ * The mailbox an email trigger watches: one this agent may read, by its address, label or id; left out, the only one
+ * it may read. Two of one address (one per owner, doug-0099): the one this agent may read, else it is told each with
+ * whose it is and its id. A named one that isn't connected is told where a
  * person connects it, one that is but isn't this agent's where a person lets it read it.
  */
 async function mailboxOf(ctx: ToolContext, raw: string) {
@@ -512,6 +514,8 @@ async function mailboxOf(ctx: ToolContext, raw: string) {
       address: mailAccounts.address,
       label: mailAccounts.label,
       createdByUserId: mailAccounts.createdByUserId,
+      ownerKey: mailAccounts.ownerKey,
+      agentId: mailAccounts.agentId,
     })
     .from(mailAccounts)
     .where(
@@ -529,7 +533,9 @@ async function mailboxOf(ctx: ToolContext, raw: string) {
   }
   const name = raw.trim();
   const want = name.toLowerCase();
-  const named = (a: (typeof accounts)[number]) => a.address.toLowerCase() === want || a.label.toLowerCase() === want;
+  const id = mailboxIdIn(name);
+  const named = (a: (typeof accounts)[number]) =>
+    id ? a.id === id : a.address.toLowerCase() === want || a.label.toLowerCase() === want;
   if (want && !accounts.some(named)) {
     throw new Error(`"${name}" isn't a mailbox connected here, and you can't connect it yourself: ${CONNECT_HOW}`);
   }
@@ -537,7 +543,8 @@ async function mailboxOf(ctx: ToolContext, raw: string) {
   if (found.length === 1 && found[0]) return found[0].id;
   if (want && found.length === 0) throw new Error(`You can't read "${name}" yet: ${GIVE_HOW}`);
   if (found.length === 0) throw new Error(accounts.length === 0 ? NO_MAILBOX_TEXT : MAILBOX_NOT_GIVEN_TEXT);
-  throw new Error(`Say which mailbox to watch (mailbox): ${found.map((a) => a.address).join(", ")}.`);
+  const choices = await mailboxChoices(ctx.db, found);
+  throw new Error(`Say which mailbox to watch (mailbox): ${found.map((a) => choices.get(a.id)).join(", ")}.`);
 }
 
 /** A tool's `trigger` (an email filter, a webhook or an event) as the routine's trigger. */
@@ -735,7 +742,7 @@ const ONCE_RECIPIENT_SCHEMA = {
 const TRIGGER_SCHEMA = {
   type: "object",
   description:
-    'Instead of a schedule: run when something happens. `type: "email"` with `mailbox` (its address; left out, the only one you can read), `folder` (default the inbox) and optional filters `from` (addresses or @domains), `subject` and `text` (words). `type: "webhook"`: the routine gets an address of its own that another service calls to start it, with what it sends as the run\'s data; `methods` the HTTP methods it answers (default POST; with GET the query string is the data). `type: "event"` with `event`.',
+    'Instead of a schedule: run when something happens. `type: "email"` with `mailbox` (its address, or its id when two share one; left out, the only one you can read), `folder` (default the inbox) and optional filters `from` (addresses or @domains), `subject` and `text` (words). `type: "webhook"`: the routine gets an address of its own that another service calls to start it, with what it sends as the run\'s data; `methods` the HTTP methods it answers (default POST; with GET the query string is the data). `type: "event"` with `event`.',
   properties: {
     type: { type: "string", enum: ["email", "webhook", "event"] },
     event: {

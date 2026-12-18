@@ -1918,6 +1918,12 @@ export const EXTRA_COLUMNS = [
      WHERE m."connector_connection_id" = c."id" AND m."via" = 'google' AND c."owner_user_id" IS NOT NULL
        AND m."owner_key" = '' AND NOT EXISTS (SELECT 1 FROM "mail_accounts" o WHERE o."org_id" = m."org_id"
          AND o."address" = m."address" AND o."owner_key" = c."owner_user_id" AND o."revoked_at" IS NULL)`,
+  // A Composio or IMAP mailbox is who connected it (ADR 0038, `created_by_user_id`): its owner is that person, so their
+  // own Google sign-in of the address finds it as theirs and a switch to Google carries its rules (same addendum).
+  `UPDATE "mail_accounts" m SET "owner_key" = m."created_by_user_id"
+     WHERE m."via" IN ('composio', 'imap') AND m."created_by_user_id" IS NOT NULL AND m."owner_key" = ''
+       AND NOT EXISTS (SELECT 1 FROM "mail_accounts" o WHERE o."org_id" = m."org_id" AND o."address" = m."address"
+         AND o."address" <> '' AND o."owner_key" = m."created_by_user_id" AND o."revoked_at" IS NULL)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "mail_accounts_one_active_address_per_owner" ON "mail_accounts"
      ("org_id", "address", "owner_key") WHERE "revoked_at" IS NULL AND "address" <> ''`,
   `DROP INDEX IF EXISTS "mail_accounts_one_active_address"`,

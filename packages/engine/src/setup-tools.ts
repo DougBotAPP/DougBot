@@ -619,7 +619,7 @@ export function createSetupToolSource(deps: {
                   minLength: 1,
                   maxLength: 320,
                   description:
-                    "A connected app (github, linear…) or a mailbox of the person who asked, by its address.",
+                    "A connected app (github, linear…) or a mailbox of the person who asked, by its address (by its id when two share one).",
                 },
                 level: { type: "string", enum: ["read", "write"] },
               },

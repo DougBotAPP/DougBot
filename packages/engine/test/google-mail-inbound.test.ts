@@ -188,7 +188,8 @@ describe("unified native Gmail sync, coexistence, migration, polling, and watch 
     });
     expect(composio.state.triggers.size).toBe(1);
 
-    // 2. Connect native Google Workspace on the SAME email: active Composio mailbox stays untouched until migrated.
+    // 2. Connect native Google Workspace for the team on the SAME email: the person's active Composio mailbox stays
+    // untouched until migrated, and the team's sign-in has its own (empty) one beside it (one per address and owner).
     state.currentEmail = "shared@acme.com";
     state.currentSub = "sub-shared";
     const s1 = await startOAuth(connDeps, f.owner.id, f.org.id, "google-workspace", {
@@ -207,14 +208,22 @@ describe("unified native Gmail sync, coexistence, migration, polling, and watch 
       .select()
       .from(schema.mailAccounts)
       .where(and(eq(schema.mailAccounts.orgId, f.org.id), isNull(schema.mailAccounts.revokedAt)));
-    expect(accountsBeforeMigrate).toHaveLength(1);
-    expect(accountsBeforeMigrate[0]?.via).toBe("composio");
+    expect(accountsBeforeMigrate.map((a) => [a.via, a.ownerKey]).sort()).toEqual([
+      ["composio", f.owner.id],
+      ["google", ""],
+    ]);
 
     // 3. Explicit lossless migration switches via -> google and preserves policies, watches, and agent grants.
     const migrated = await migrateComposioGmailToGoogle(mailDeps, f.owner.id, f.org.id, startedComp.accountId, c1.id);
     expect(migrated.via).toBe("google");
     expect(migrated.status).toBe("active");
     expect(composio.state.triggers.size).toBe(0);
+    // The empty mailbox the team's sign-in made gave way to the one that carries the rules.
+    const afterMigrate = await f.db
+      .select()
+      .from(schema.mailAccounts)
+      .where(and(eq(schema.mailAccounts.orgId, f.org.id), isNull(schema.mailAccounts.revokedAt)));
+    expect(afterMigrate.map((a) => a.id)).toEqual([startedComp.accountId]);
 
     const policy = await agentMailPolicy(f.db, f.org.id, f.agent.id, startedComp.accountId);
     expect(policy.senders).toEqual(["vip@client.io"]);

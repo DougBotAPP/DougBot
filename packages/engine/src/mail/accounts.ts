@@ -315,6 +315,42 @@ async function assertAddressFree(db: Database, orgId: string, address: string, e
   return !taken;
 }
 
+/** A mailbox's id written anywhere in what an agent sent ("contato@acme.com (Mia's, id …)" included). */
+export const mailboxIdIn = (text: string) =>
+  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.exec(text)?.[0]?.toLowerCase() ?? null;
+
+/**
+ * Mailboxes as an agent names them to pick one: the address alone, and when two share it (one per owner,
+ * docs/adr/doug-0099-native-google-workspace.md) also whose each is and its id, which the tools take.
+ */
+export async function mailboxChoices(
+  db: Database,
+  boxes: { id: string; address: string; ownerKey: string; agentId?: string | null }[],
+): Promise<Map<string, string>> {
+  const count = new Map<string, number>();
+  for (const b of boxes) count.set(b.address, (count.get(b.address) ?? 0) + 1);
+  const shared = boxes.filter((b) => (count.get(b.address) ?? 0) > 1);
+  const ownerIds = [...new Set(shared.flatMap((b) => (b.ownerKey ? [b.ownerKey] : [])))];
+  const names = new Map(
+    ownerIds.length > 0
+      ? (await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ownerIds))).map(
+          (u) => [u.id, u.name] as const,
+        )
+      : [],
+  );
+  return new Map(
+    boxes.map((b) => {
+      if ((count.get(b.address) ?? 0) < 2) return [b.id, b.address];
+      const whose = b.ownerKey
+        ? `${names.get(b.ownerKey) ?? "a person"}'s`
+        : b.agentId
+          ? "an agent's own"
+          : "the team's";
+      return [b.id, `${b.address} (${whose}, id ${b.id})`];
+    }),
+  );
+}
+
 /**
  * Tool name slugs per account (`mail_<slug>_search`): the address's local
  * part as `[a-z0-9]`, at most 20 characters; when two mailboxes clash, the
@@ -482,6 +518,8 @@ export async function createImapAccount(
       kekId: sealed.kekId,
       sentFolder: tested.sentFolder,
       createdByUserId: actorId,
+      // The person's own mailbox (ADR 0038): their Google sign-in of the address finds it as theirs (doug-0099).
+      ownerKey: actorId,
     })
     .returning();
   if (!row) throw new Error("mail account insert returned nothing");
@@ -532,6 +570,8 @@ export async function startComposioConnect(
       label: input.label?.trim().slice(0, 80) ?? "",
       status: "pending",
       createdByUserId: actorId,
+      // The person's own mailbox (ADR 0038): their Google sign-in of the address finds it as theirs (doug-0099).
+      ownerKey: actorId,
     });
   }
   try {
@@ -628,12 +668,15 @@ export async function migrateComposioGmailToGoogle(
       "mail.address_mismatch",
     );
   }
-  // The mailbox becomes the sign-in owner's (`owner_key`); one they already have of this address stays theirs.
+  // The mailbox becomes the sign-in owner's (`owner_key`); one they already have of this address stays theirs, unless
+  // it is the empty one this very sign-in made when it came in (the team's sign-in beside a person's Composio mailbox):
+  // that one gives way to the mailbox that carries the rules (docs/adr/doug-0099-native-google-workspace.md).
   const ownerKey = conn.ownerUserId ?? "";
   const address = row.address || normalizeAddress(conn.accountLabel ?? "");
+  let replaced: string | null = null;
   if (ownerKey !== row.ownerKey && address) {
     const [theirs] = await deps.db
-      .select({ id: mailAccounts.id })
+      .select({ id: mailAccounts.id, connectorConnectionId: mailAccounts.connectorConnectionId })
       .from(mailAccounts)
       .where(
         and(
@@ -645,7 +688,10 @@ export async function migrateComposioGmailToGoogle(
         ),
       );
     if (theirs) {
-      throw new ConflictError("This mailbox is already connected", "mail.already_connected");
+      if (theirs.connectorConnectionId !== conn.id || !(await mailboxIsEmpty(deps.db, orgId, theirs.id))) {
+        throw new ConflictError("This mailbox is already connected", "mail.already_connected");
+      }
+      replaced = theirs.id;
     }
   }
   const now = deps.now?.() ?? new Date();
@@ -656,6 +702,10 @@ export async function migrateComposioGmailToGoogle(
     await forgetAtComposio(composio.client, row.externalAccountId, triggers, false).catch(() => {});
   }
   await deps.db.transaction(async (tx) => {
+    if (replaced) {
+      await tx.update(mailAccounts).set({ revokedAt: now, updatedAt: now }).where(eq(mailAccounts.id, replaced));
+      caches.scopes.deletePrefix(`${orgId}:`);
+    }
     await tx
       .update(mailAccounts)
       .set({
@@ -689,6 +739,28 @@ export async function migrateComposioGmailToGoogle(
     });
   });
   return getMailAccountView(deps.db, orgId, row.id, actorId);
+}
+
+/** A mailbox with nothing of its own yet: no agent holds it, no rules for one, no routine watches it. */
+async function mailboxIsEmpty(db: Database, orgId: string, accountId: string) {
+  const [granted] = await db
+    .select({ id: agentScopes.id })
+    .from(agentScopes)
+    .where(and(eq(agentScopes.orgId, orgId), eq(agentScopes.connectionId, accountId)))
+    .limit(1);
+  if (granted) return false;
+  const [ruled] = await db
+    .select({ id: mailAgentPolicies.accountId })
+    .from(mailAgentPolicies)
+    .where(eq(mailAgentPolicies.accountId, accountId))
+    .limit(1);
+  if (ruled) return false;
+  const [watched] = await db
+    .select({ id: mailWatches.id })
+    .from(mailWatches)
+    .where(eq(mailWatches.accountId, accountId))
+    .limit(1);
+  return !watched;
 }
 
 /**

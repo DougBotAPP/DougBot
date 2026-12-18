@@ -17,6 +17,7 @@ import { openPersonAgentDm } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged, publishChannelEvent } from "./events";
 import { setAgentComputerTarget } from "./machines";
+import { mailboxChoices, mailboxIdIn } from "./mail/accounts";
 import { DEFAULT_MAIL_POLICY, setAgentMail } from "./mail/policies";
 import { setAgentChannels } from "./management";
 import { getMessage, type Message } from "./messages";
@@ -262,7 +263,15 @@ export interface DraftPlace {
 interface Offer {
   channels: { id: string; name: string }[];
   apps: { id: string; connector: string; label: string; toolPrefix: string }[];
-  mailboxes: { id: string; address: string; label: string; provider: string; ownerUserId: string }[];
+  /** `choice`: how the agent names it, with whose it is and its id when two share an address (`mailboxChoices`). */
+  mailboxes: {
+    id: string;
+    address: string;
+    label: string;
+    provider: string;
+    ownerUserId: string;
+    choice: string;
+  }[];
   /** The conversation the card goes in, when it is a channel the agent can join (a routine reports there). */
   here: { id: string; name: string } | null;
 }
@@ -341,6 +350,8 @@ async function offerOf(db: Database, at: DraftPlace): Promise<Offer> {
             label: mailAccounts.label,
             provider: mailAccounts.provider,
             ownerUserId: mailAccounts.createdByUserId,
+            ownerKey: mailAccounts.ownerKey,
+            agentId: mailAccounts.agentId,
           })
           .from(mailAccounts)
           .where(
@@ -354,10 +365,13 @@ async function offerOf(db: Database, at: DraftPlace): Promise<Offer> {
           .orderBy(asc(mailAccounts.createdAt))
       : [],
   ]);
+  const choices = await mailboxChoices(db, boxes);
   return {
     channels: named.map(({ id, name }) => ({ id, name })),
     apps,
-    mailboxes: boxes.flatMap((b) => (b.ownerUserId ? [{ ...b, ownerUserId: b.ownerUserId }] : [])),
+    mailboxes: boxes.flatMap(({ ownerKey: _, agentId: __, ...b }) =>
+      b.ownerUserId ? [{ ...b, ownerUserId: b.ownerUserId, choice: choices.get(b.id) ?? b.address }] : [],
+    ),
     here: named.find((c) => c.id === at.channelId) ?? null,
   };
 }
@@ -371,19 +385,23 @@ const offerText = (o: Offer) =>
     `Channels you can name here: ${o.channels.map((c) => `#${c.name}`).join(", ") || "none"}.`,
     `Connected apps: ${o.apps.map(appName).join(", ") || "none"}.`,
     o.mailboxes.length > 0
-      ? `Mailboxes of the person who asked (in access, by address): ${o.mailboxes.map((m) => m.address).join(", ")}.`
+      ? `Mailboxes of the person who asked (in access, by address${o.mailboxes.some((m) => m.choice !== m.address) ? ", or by id when two share one" : ""}): ${o.mailboxes.map((m) => m.choice).join(", ")}.`
       : "The person who asked has no mailbox connected: propose it without one and tell them to connect theirs.",
   ].join(" ");
 
 /** Words that mean "my mailbox" when the asker has only one. */
 const MAIL_WORDS = new Set(["mail", "email", "e-mail", "mailbox", "inbox", "emails", "e-mails"]);
 
-/** One of the asker's mailboxes by its address or label, or by its kind ("gmail", "mail") when only one is. */
-function mailboxNamed(boxes: Offer["mailboxes"], asked: string) {
+/**
+ * The asker's mailboxes `asked` names: by its id (also inside a choice the agent copied), its address or label, else by
+ * its kind ("gmail", "mail"). More than one (two of one address, one per owner, doug-0099) is for the agent to pick.
+ */
+function mailboxesNamed(boxes: Offer["mailboxes"], asked: string) {
+  const id = mailboxIdIn(asked);
+  if (id) return boxes.filter((b) => b.id === id);
   const exact = boxes.filter((b) => b.address.toLowerCase() === asked || b.label.toLowerCase() === asked);
-  if (exact.length === 1) return exact[0];
-  const kind = boxes.filter((b) => b.provider === asked || MAIL_WORDS.has(asked));
-  return kind.length === 1 ? kind[0] : undefined;
+  if (exact.length > 0) return exact;
+  return boxes.filter((b) => b.provider === asked || MAIL_WORDS.has(asked));
 }
 
 /** A routine to create with the agent, read now in the asker's time zone. */
@@ -562,7 +580,13 @@ export async function checkAgentDraft(
       );
     }
     const [app] = apps;
-    const box = app ? undefined : mailboxNamed(offer.mailboxes, asked);
+    const boxes = app ? [] : mailboxesNamed(offer.mailboxes, asked);
+    if (boxes.length > 1) {
+      throw new ValidationError(
+        `"${asked}" names more than one mailbox: name one of ${boxes.map((b) => b.choice).join(", ")}.`,
+      );
+    }
+    const [box] = boxes;
     if (app) access.set(app.id, level);
     else if (box) mail.set(box.id, { accountId: box.id, address: box.address, level, ownerUserId: box.ownerUserId });
     else throw new ValidationError(`No connected app or mailbox "${asked}". ${offerText(offer)}`);

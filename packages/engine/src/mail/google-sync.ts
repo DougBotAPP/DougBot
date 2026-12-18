@@ -16,8 +16,9 @@ const { agentScopes, connectorConnections, mailAccounts, mailWatches } = schema;
  * (`readOnly`); one with no Gmail any more (the person unticked it) takes its mailbox away with its agents' access,
  * leaving no tool behind (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
  *
- * Each owner keeps their own mailbox of an address (`owner_key`: the person's for a personal sign-in, empty for the
- * team's): a person signing the team's address in as their own gets a mailbox of their own beside the team's, with its
+ * Each owner keeps their own mailbox of an address (`owner_key`: the person's for a personal sign-in and for the
+ * Composio or IMAP mailbox they connected, empty for the team's): a person's own Google sign-in finds their Composio
+ * mailbox of the address as theirs and makes no second one; a person signing the team's address in as their own gets a mailbox of their own beside the team's, with its
  * own per-agent rules, and never moves, makes read-only nor, by dropping Gmail later, revokes the team's; the team's
  * sign-in never takes a person's. A mailbox of the same address is taken over only from the same owner or from a sign-in
  * that is gone (revoked, or none).
