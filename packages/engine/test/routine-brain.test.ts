@@ -219,7 +219,7 @@ describe("routine brain (doug-0085)", () => {
     );
     expect(rondaView.routineId).toBeTruthy();
     // Opening slot (first of the day on Right Hand): omits `model`/`brain` and records `claude_code`!
-    const openingRun = await fire(fx, rondaView.routineId as string, new Date("2026-11-29T12:00:00Z"), "schedule");
+    const openingRun = await fire(fx, rondaView.routineId as string, new Date(), "schedule");
     expect(openingRun.brain).toBe("claude_code");
     const allBriefs = await briefs(fx);
     const openingBrief = allBriefs.find(
