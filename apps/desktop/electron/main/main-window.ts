@@ -18,7 +18,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
-import { desktopEventScript } from "@dougbot/ui/desktop-events";
+import { desktopEventScript, PREFS_TABS } from "@dougbot/ui/desktop-events";
 import type {
   BrowserWindow,
   Event as ElectronEvent,
@@ -309,7 +309,6 @@ export function wireDownloads(target: import("electron").Session): void {
 
 // ───────────────────────────── what the page may ask ─────────────────────────────
 
-const PREF_TABS = ["folders", "tools", "updates", "servers"] as const;
 /** Organizations in the Go menu (⌘⌥1–9 for the first nine). */
 export const MAX_ORGS = 20;
 /** A notification's size, as a phone push's (apps/server push-messages.ts). */
@@ -439,7 +438,7 @@ export function checked(raw: unknown): Request {
       return { kind: "reconnect", orgId: org() };
     case "prefs": {
       const tab = text("tab");
-      if (tab && (PREF_TABS as readonly string[]).includes(tab)) return { kind: "prefs", tab };
+      if (tab && (PREFS_TABS as readonly string[]).includes(tab)) return { kind: "prefs", tab };
       throw "unknown tab";
     }
     // The Dock's badge: two counts, nothing else.

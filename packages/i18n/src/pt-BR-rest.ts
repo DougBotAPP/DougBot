@@ -17883,6 +17883,7 @@ export const ptBRRest = {
       toolsOff: "Desligado neste {{device}}. Ligue nas Preferências do app, em Ferramentas.",
       noReport: "Este {{device}} ainda não informou o que libera. Atualize o app.",
       update: "Atualizar o app",
+      outdated: "Atualize o app do DougBot neste {{device}} para abrir isto daqui.",
     },
     // The server's own computer (`HOST_COMPUTER_TOKEN`): the machine DougBot is installed on.
     host: {

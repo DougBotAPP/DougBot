@@ -17951,6 +17951,7 @@ export const enRest = {
       toolsOff: "Off on this {{device}}. Turn it on in the app's Preferences, under Tools.",
       noReport: "This {{device}} hasn't reported what it allows yet. Update the app.",
       update: "Update the app",
+      outdated: "Update the DougBot app on this {{device}} to open this from here.",
     },
     // The server's own computer (`HOST_COMPUTER_TOKEN`): the machine DougBot is installed on.
     host: {

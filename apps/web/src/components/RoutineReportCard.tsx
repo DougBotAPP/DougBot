@@ -106,8 +106,14 @@ export function RoutineReportCard({
       {(full || details) && (
         <div className="rrc__acts">
           {full}
-          {details}
-          {routine?.canManage && routine.active && (!simple || !full || open) && <PauseButton routine={routine} />}
+          {routine?.canManage && routine.active && (!simple || !full || open) ? (
+            <div className="rrc__manage ac-tailrow">
+              {details}
+              <PauseButton routine={routine} />
+            </div>
+          ) : (
+            details
+          )}
         </div>
       )}
       {report}
@@ -213,6 +219,7 @@ function PauseButton({ routine }: { routine: Routine }) {
   const controls = useRoutineControls(routine);
   return (
     <Button
+      className="ac-tail"
       size="sm"
       variant="ghost"
       icon="pause"

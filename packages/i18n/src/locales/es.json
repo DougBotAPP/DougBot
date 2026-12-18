@@ -527,6 +527,8 @@
     "pinned": "Fijado arriba",
     "moveLeft": "Mover a la izquierda",
     "moveRight": "Mover a la derecha",
+    "moveUp": "Mover arriba",
+    "moveDown": "Mover abajo",
     "full": {
       "agents": "Ya fijaste 5 agentes. Quita uno para fijar este.",
       "channels": "Ya fijaste 5 grupos. Quita uno para fijar este.",
@@ -983,6 +985,19 @@
     "unread": "No leídas",
     "noUnread": "Nada sin leer.",
     "pinned": "Fijadas",
+    "arrange": {
+      "title": "Organizar la lista",
+      "groupBy": "Agrupar por",
+      "group": {
+        "category": "Categoría",
+        "kind": "Tipo",
+        "none": "No agrupar"
+      },
+      "pins": {
+        "rows": "Con el nombre",
+        "faces": "Solo la cara"
+      }
+    },
     "noMatch": "Ninguna conversación con ese nombre.",
     "pages": "Páginas",
     "memory": "Memoria",
@@ -1067,7 +1082,8 @@
     },
     "sectors": {
       "rest": "Otras conversaciones",
-      "edit": "Editar sectores"
+      "edit": "Editar sectores",
+      "moveTo": "Mover a sector"
     },
     "review": {
       "video": "Vídeo",
@@ -20813,7 +20829,8 @@
       "outageTitle": "Esta {{device}} perdió la conexión {{ago}}",
       "toolsOff": "Desactivado en esta {{device}}. Actívalo en las Preferencias de la app, en Herramientas.",
       "noReport": "Esta {{device}} aún no informó qué permite. Actualiza la app.",
-      "update": "Actualizar la app"
+      "update": "Actualizar la app",
+      "outdated": "Actualiza la app de DougBot en esta {{device}} para abrir esto desde aquí."
     },
     "host": {
       "label": "La computadora de este servidor",

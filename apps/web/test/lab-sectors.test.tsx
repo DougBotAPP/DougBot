@@ -1,13 +1,14 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
 import type { Agent, AgentStatus } from "@dougbot/client";
-import { act, cleanup, fireEvent } from "@testing-library/react";
+import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { loadSidebarState } from "@/components/shell-events";
 import { createFakeApi, LODI_ID, ORG_ID, seedState, withChatPrefs, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+import { pointerEvent } from "./side-layout";
 
 /*
  * The team's sectors in the conversations (issue #486): each sector a tab after Não lidas and, on Todas, a part of the
@@ -123,12 +124,14 @@ const part = (name: string) => {
 const click = (el: Element) => act(async () => fireEvent.click(el));
 
 describe("the team's sectors in the conversations", () => {
-  test("Todas stands in the sectors, newest first in each, then the other conversations", async () => {
+  test("Todas stands in my categories, then the sectors, newest first in each, then the other conversations", async () => {
     await go(scene());
     expect(tabs()).toEqual(["Todas", "Não lidas2", "Atendimento", "Criação", "Minha pasta"]);
-    expect(parts()).toEqual(["Atendimento", "Criação", "Outras conversas"]);
+    // What I filed in my own category shows there, out of its sector (addendum 2026-12-18).
+    expect(parts()).toEqual(["Minha pasta", "Atendimento", "Criação", "Outras conversas"]);
+    expect(namesIn("Minha pasta")).toEqual(["Rosa"]);
     expect(namesIn("Atendimento")).toEqual(["Sony", "Kiara"]);
-    expect(namesIn("Criação")).toEqual(["Mark", "Rosa"]);
+    expect(namesIn("Criação")).toEqual(["Mark"]);
     expect(namesIn("Outras conversas")).toContain("Solto");
     // The Doug stays alone on top, in no part.
     expect(all(".lab-side__part .lab-side__row-name").map((n) => n.textContent)).not.toContain("Doug");
@@ -187,6 +190,7 @@ describe("the team's sectors in the conversations", () => {
       { id: "ops", name: longName, color: "indigo", icon: "chart", agentIds: [SONY, MARK, KIARA, id(29)] },
     ];
     for (const status of state.agentStatuses ?? []) status.working = [SONY, MARK, KIARA].includes(status.agentId);
+    if (state.sidebarView) state.sidebarView.folders = [];
     await go(state);
     const marks = (selector: string) => all(`${selector} .ac-sectormark`).map((mark) => mark.getAttribute("src"));
     const tabMarks = marks('[role="tab"]');
@@ -205,10 +209,184 @@ describe("the team's sectors in the conversations", () => {
     expect(sector.querySelector(".lab-side__part-unread")?.getAttribute("aria-label")).toBe("3 mensagens não lidas");
   });
 
-  test("with no sector the list stays one list", async () => {
+  test("with no sector my category and the rest are the parts; with no category either, one list", async () => {
     await go(scene({ sectors: false }));
-    expect(parts()).toEqual([]);
+    expect(parts()).toEqual(["Minha pasta", "Outras conversas"]);
     expect(tabs()).toEqual(["Todas", "Não lidas2", "Minha pasta"]);
+    cleanup();
+    const state = scene({ sectors: false });
+    if (state.sidebarView) state.sidebarView.folders = [];
+    await go(state);
+    expect(parts()).toEqual([]);
+    expect(tabs()).toEqual(["Todas", "Não lidas2"]);
     expect(all(".lab-side__list--all .lab-side__row-name").length).toBeGreaterThan(4);
+  });
+});
+
+/*
+ * Moved by hand (addendum 2026-12-18): a row dragged up or down and let go on another part goes there. The parts laid
+ * out by hand, one under the other (happy-dom lays nothing out): a part's title 40 high, each open row 60.
+ */
+function layParts() {
+  const lay = () => {
+    const boxes = new Map<Element, { top: number; bottom: number }>();
+    const scroller = side().querySelector(".lab-side__scroll");
+    if (!scroller) return boxes;
+    boxes.set(scroller, { top: 0, bottom: 4000 });
+    let y = 100;
+    for (const section of scroller.querySelectorAll<HTMLElement>("section[data-part]")) {
+      const top = y;
+      y += 40;
+      if (section.dataset.open !== undefined)
+        for (const li of section.querySelectorAll<HTMLElement>("li[data-row-key]")) {
+          const at = Number(/translate3d\(0, (-?[\d.]+)px/.exec(li.style.transform)?.[1] ?? 0);
+          boxes.set(li, { top: y + at, bottom: y + 60 + at });
+          y += 60;
+        }
+      boxes.set(section, { top, bottom: y });
+      y += 4;
+    }
+    return boxes;
+  };
+  const win = document.defaultView as unknown as typeof globalThis;
+  return spyOn(win.Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const box = lay().get(this) ?? { top: 0, bottom: 0 };
+    return { left: 0, right: 268, width: 268, height: box.bottom - box.top, x: 0, y: box.top, ...box } as DOMRect;
+  });
+}
+
+const rowOf = (name: string) => {
+  const li = all("section[data-part] li[data-row-key]").find(
+    (el) => el.querySelector(".lab-side__row-name")?.textContent === name,
+  );
+  if (!li) throw new Error(`no row ${name}`);
+  return li;
+};
+const middle = (el: Element) => {
+  const box = el.getBoundingClientRect();
+  return (box.top + box.bottom) / 2;
+};
+/** Takes a row by its name and holds it over a part's title. */
+const hold = async (name: string, over: string) => {
+  const row = rowOf(name);
+  const from = middle(row);
+  await act(async () => {
+    row.querySelector(".lab-side__row")?.dispatchEvent(pointerEvent("pointerdown", 40, from));
+    document.dispatchEvent(pointerEvent("pointermove", 40, from - 20));
+  });
+  const y = part(over).getBoundingClientRect().top + 20;
+  await act(async () => {
+    document.dispatchEvent(pointerEvent("pointermove", 40, y));
+  });
+  return y;
+};
+const drag = async (name: string, over: string) => {
+  const y = await hold(name, over);
+  await act(async () => {
+    document.dispatchEvent(pointerEvent("pointerup", 40, y));
+  });
+  await settle(4);
+};
+
+describe("a conversation moved to another part by hand", () => {
+  test("let go on a category it goes there; on a sector, the agent goes to that sector for the team", async () => {
+    const state = scene();
+    await go(state);
+    const laid = layParts();
+    try {
+      await drag("Kiara", "Minha pasta");
+      expect(namesIn("Minha pasta")).toEqual(["Kiara", "Rosa"]);
+      expect(namesIn("Atendimento")).toEqual(["Sony"]);
+      expect(state.sidebarView?.folders?.[0]?.items).toEqual([`a:${ROSA}`, `a:${KIARA}`]);
+      expect(state.calls.some((c) => c.method === "agentGroups.move")).toBe(false);
+
+      await drag("Solto", "Criação");
+      expect(state.calls.filter((c) => c.method === "agentGroups.move").map((c) => c.args.slice(1))).toEqual([
+        [SOLTO, { groupId: "cri", index: undefined }],
+      ]);
+      expect(namesIn("Criação")).toEqual(["Mark", "Solto"]);
+      expect(screen().getByText("Solto foi para o setor Criação")).toBeTruthy();
+    } finally {
+      laid.mockRestore();
+    }
+  });
+
+  test("while a row is held an empty category and Fixadas show to take it; let go on Fixadas it is pinned", async () => {
+    const state = scene();
+    if (state.sidebarView?.folders) state.sidebarView.folders.push({ id: "f2", name: "Vazia", items: [] });
+    await go(state);
+    expect(parts()).toEqual(["Minha pasta", "Atendimento", "Criação", "Outras conversas"]);
+    const laid = layParts();
+    try {
+      await hold("Solto", "Minha pasta");
+      expect(parts()).toEqual([
+        "Fixadas",
+        "Minha pasta",
+        "Vazia",
+        "Atendimento",
+        "Criação",
+        "Financeiro",
+        "Outras conversas",
+      ]);
+      expect(part("Minha pasta").dataset.drop).toBe("");
+      const y = part("Fixadas").getBoundingClientRect().top + 20;
+      await act(async () => {
+        document.dispatchEvent(pointerEvent("pointermove", 40, y));
+      });
+      expect(part("Fixadas").dataset.drop).toBe("line");
+      await act(async () => {
+        document.dispatchEvent(pointerEvent("pointerup", 40, y));
+      });
+      await settle(4);
+      expect(parts()).toEqual(["Fixadas", "Minha pasta", "Atendimento", "Criação", "Outras conversas"]);
+      expect(namesIn("Fixadas")).toEqual(["Solto"]);
+    } finally {
+      laid.mockRestore();
+    }
+  });
+
+  test("who doesn't move agents puts none in another sector, but its own takes it back out of a category", async () => {
+    const state = scene();
+    const mine = state.me?.organizations[0];
+    if (mine) Object.assign(mine, { role: "member", permissions: ["read", "talk_to_agents"] });
+    await go(state);
+    const laid = layParts();
+    try {
+      await hold("Kiara", "Criação");
+      expect(part("Criação").dataset.drop).toBeUndefined();
+      // Nor out of its sector into Outras conversas: let go there, it stays where it was.
+      const y = part("Outras conversas").getBoundingClientRect().top + 20;
+      await act(async () => {
+        document.dispatchEvent(pointerEvent("pointermove", 40, y));
+      });
+      expect(part("Outras conversas").dataset.drop).toBeUndefined();
+      await act(async () => {
+        document.dispatchEvent(pointerEvent("pointerup", 40, y));
+      });
+      await settle(4);
+      expect(namesIn("Atendimento")).toEqual(["Sony", "Kiara"]);
+
+      await drag("Rosa", "Criação");
+      expect(namesIn("Criação")).toEqual(["Mark", "Rosa"]);
+      expect(parts()).not.toContain("Minha pasta");
+      expect(state.calls.some((c) => c.method === "agentGroups.move")).toBe(false);
+    } finally {
+      laid.mockRestore();
+    }
+  });
+
+  test("a row's menu moves an agent to another sector, for who moves agents", async () => {
+    const state = scene();
+    await go(state);
+    const row = rowOf("Solto").querySelector(".lab-side__row") as HTMLElement;
+    await act(async () => fireEvent.contextMenu(row, { clientX: 120, clientY: 300 }));
+    await settle(3);
+    const menu = screen().getByRole("menu");
+    await click(within(menu).getByRole("menuitem", { name: "Atendimento" }));
+    await settle(4);
+    expect(state.calls.filter((c) => c.method === "agentGroups.move").map((c) => c.args.slice(1))).toEqual([
+      [SOLTO, { groupId: "atd", index: undefined }],
+    ]);
+    expect(namesIn("Atendimento")).toContain("Solto");
   });
 });

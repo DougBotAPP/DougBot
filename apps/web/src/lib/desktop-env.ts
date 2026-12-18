@@ -1,4 +1,5 @@
 import type { AppNotification, SignInProvider } from "@dougbot/client";
+import type { PrefsTab } from "@dougbot/ui/desktop-events";
 import type { i18n as I18n } from "i18next";
 import { useEffect } from "react";
 import { STORAGE_KEYS, storage } from "./storage";
@@ -261,8 +262,7 @@ export function routeNewWindowLinks(): () => void {
   return () => document.removeEventListener("click", onClick, true);
 }
 
-/** The app's Preferences tabs a page may open (`answerThisMac` in apps/desktop control/this-mac.ts). */
-export type PrefsTab = "folders" | "tools" | "updates" | "servers";
+export type { PrefsTab };
 
 /**
  * How long a read of the app may take (`status`, `workspaces`). The app's own waits end sooner (10 s for its server

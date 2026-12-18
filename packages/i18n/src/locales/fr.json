@@ -527,6 +527,8 @@
     "pinned": "Épinglé en haut",
     "moveLeft": "Déplacer vers la gauche",
     "moveRight": "Déplacer vers la droite",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
     "full": {
       "agents": "Vous avez déjà épinglé 5 agents. Désépinglez-en un pour épingler celui-ci.",
       "channels": "Vous avez déjà épinglé 5 canaux. Désépinglez-en un pour épingler celui-ci.",
@@ -986,6 +988,19 @@
     "unread": "Non lues",
     "noUnread": "Rien de non lu.",
     "pinned": "Épinglées",
+    "arrange": {
+      "title": "Organiser la liste",
+      "groupBy": "Regrouper par",
+      "group": {
+        "category": "Catégorie",
+        "kind": "Genre",
+        "none": "Ne pas regrouper"
+      },
+      "pins": {
+        "rows": "Avec le nom",
+        "faces": "Visage seul"
+      }
+    },
     "noMatch": "Aucune conversation à ce nom.",
     "pages": "Pages",
     "memory": "Mémoire",
@@ -1070,7 +1085,8 @@
     },
     "sectors": {
       "rest": "Autres conversations",
-      "edit": "Modifier les secteurs"
+      "edit": "Modifier les secteurs",
+      "moveTo": "Déplacer vers un secteur"
     },
     "review": {
       "video": "Vidéo",
@@ -20866,7 +20882,8 @@
       "outageTitle": "Ce {{device}} a perdu sa connexion {{ago}}",
       "toolsOff": "Désactivé sur ce {{device}}. Activez-le dans les Préférences de l'app, sous Outils.",
       "noReport": "Ce {{device}} n'a pas encore indiqué ce qu'il autorise. Mettez l'app à jour.",
-      "update": "Mettre l'app à jour"
+      "update": "Mettre l'app à jour",
+      "outdated": "Mettez à jour l'app DougBot sur ce {{device}} pour l'ouvrir d'ici."
     },
     "host": {
       "label": "L'ordinateur de ce serveur",

@@ -17,7 +17,7 @@ import {
 } from "@dougbot/client";
 import { WORK_TICK_MS } from "@dougbot/client/lib/agent-work";
 import { canTalk } from "@dougbot/client/lib/audience";
-import { FOLDER_LIMIT, sectorFolders, sectorOfTab, sectorTab } from "@dougbot/client/lib/lab-list";
+import { FOLDER_LIMIT, type ListGrouping, sectorFolders, sectorOfTab, sectorTab } from "@dougbot/client/lib/lab-list";
 import { waitingComputerByAgent } from "@dougbot/client/lib/machine-outages";
 import { groupsAreClients } from "@dougbot/client/lib/portal";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
@@ -54,7 +54,7 @@ import Animated, { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LivePause } from "@/agent/live";
 import { DB_FONTES } from "@/brand/tokens";
-import { STORED } from "@/lib/storage";
+import { readValueSync, STORED, writeValue } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import {
   FILTER_MARK,
@@ -135,15 +135,15 @@ import { shouldShowPinnedDoug } from "./pinned-doug";
 import { usePins } from "./pins";
 import { type ChatsRowEnv, ChatsRowEnvContext } from "./row-env";
 import {
-  labParts,
+  groupingOf,
   openSectorOf,
   partOpen,
   partSummary,
   partsOpenByDefault,
-  REST_PART,
-  sectorPart,
   sectorsShown,
   setAllParts,
+  type TodasPart,
+  todasParts,
   togglePart,
 } from "./sectors";
 import { TodayStrip } from "./TodayStrip";
@@ -152,6 +152,16 @@ import { dismissUpdateHero, resolveUpdateHero } from "./update-hero";
 import { useAgentRowStates } from "./useHomeNow";
 import { useHidesQuietGeneral, useLabSource } from "./useLabSource";
 import { useWaitingItems } from "./useWaitingItems";
+
+/** A part's mark on Todas, where it is no sector's (sectors.ts `TodasPart`). */
+const PART_ICON = {
+  pinned: "pin",
+  folder: "drive",
+  rest: "layers",
+  agents: "agent",
+  people: "person",
+  groups: "hash",
+} as const;
 
 /** A section's "Ver todos", pushed: a kind, or one channel category (ADR 0080). */
 export const openKindList = (kind: ListKind | `category-${string}`) => router.push(`/conversations/${kind}`);
@@ -436,20 +446,49 @@ function Home() {
       rowOf(r.row, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId), after || i > 0),
     );
   const unreadWords = unreadSectionWords(i18n.language);
-  // Todas in the team's sectors, under the Doug and the pinned rows, each a part that closes, then "Outras
-  // conversas" (the web's). Here the unread conversations stay in their own part instead of a group on top: each
-  // conversation in one place, a closed part saying on its head how many messages wait in it and who of it works.
-  const parts = labList && onTodas ? labParts(labList.rest, sectors) : null;
+  // Todas in parts as the person chose (the web's, docs/adr/doug-0045-simple-mode.md addendum 2026-12-18): "Fixadas",
+  // then by category the person's categories, the team's sectors and "Outras conversas", or by kind Agentes, Pessoas
+  // and Grupos, each a part that closes; or one list. In parts the unread conversations stay in their own part instead
+  // of a group on top: each conversation in one place, a closed part saying on its head how many messages wait in it
+  // and who of it works.
+  const [grouping, setGroupingNow] = useState<ListGrouping>(() => groupingOf(readValueSync(STORED.listGrouping)));
+  const arrange = {
+    value: grouping,
+    set: (g: ListGrouping) => {
+      setGroupingNow(g);
+      void writeValue(STORED.listGrouping, g);
+    },
+  };
+  const parts =
+    labList && onTodas ? todasParts(labList.pinned, labList.rest, grouping, labMenus.folders, sectors) : null;
   const unreadSplit = labList && onTodas && !parts ? splitUnreadLab(labList.pinned, labList.rest) : null;
   const partState = useCollapsedSections<string>(STORED.sectorParts, null);
   const agentsShown = new Set(labSource.flatMap((r) => (r.kind === "dm" && r.with.type === "agent" ? [r.with.id] : [])))
     .size;
   // A long team's sectors start closed, as the web's; "Outras conversas" starts open.
   const sectorsOpen = partsOpenByDefault(agentsShown);
-  const partIds = [...sectors.map((g) => sectorPart(g.id)), REST_PART];
+  const partIds = (parts ?? []).map((p) => p.id);
   const setAllOpen = (open: boolean) => partState.change((list) => setAllParts(list, partIds, open));
   const atWork = useMemo(() => new Set(work.map((w) => w.agentId)), [work]);
-  const partOf = (id: string, title: string, rows: readonly LabRow[], sector?: AgentGroup) => {
+  const partOf = (part: TodasPart<AgentGroup>) => {
+    const { id, rows } = part;
+    const sector = part.kind === "sector" ? part.sector : undefined;
+    const title =
+      part.kind === "pinned"
+        ? t("lab.pinned")
+        : part.kind === "folder"
+          ? part.folder.name
+          : part.kind === "sector"
+            ? part.sector.name
+            : part.kind === "kind"
+              ? t(`lab.kinds.${part.of}`)
+              : t("lab.sectors.rest");
+    const mark =
+      part.kind === "sector" ? (
+        <SectorMark group={part.sector} />
+      ) : (
+        <Icon name={PART_ICON[part.kind === "kind" ? part.of : part.kind]} />
+      );
     const byDefault = sector ? sectorsOpen : true;
     const open = partOpen(partState.collapsed, id, byDefault);
     const sum = partSummary(rows, atWork);
@@ -464,11 +503,11 @@ function Home() {
         count={rows.length}
         collapsed={!open}
         onToggle={() => partState.change((list) => togglePart(list, id, byDefault))}
-        mark={sector ? <SectorMark group={sector} /> : <Icon name="layers" />}
+        mark={mark}
         menuDots={false}
         menu={{
           label: t("lab.folders.options", { name: title }),
-          onPress: () => labMenus.partsMenu(title, setAllOpen, sector?.id),
+          onPress: () => labMenus.partsMenu(title, setAllOpen, sector?.id, arrange),
         }}
         summary={
           said.length > 0
@@ -486,7 +525,7 @@ function Home() {
             : null
         }
       >
-        {labRowsOf(rows, false, false)}
+        {labRowsOf(rows, part.kind === "pinned" && pins.chosen, false)}
       </CollapsibleSection>
     );
   };
@@ -510,13 +549,18 @@ function Home() {
         value={chosenTab}
         onChange={(k) => setLabTab(k === ALL_TAB ? null : k)}
         onHold={{
-          keys: [...sectors.map((g) => sectorTab(g.id)), ...labMenus.folders.map((f) => f.id)],
+          keys: [ALL_TAB, ...sectors.map((g) => sectorTab(g.id)), ...labMenus.folders.map((f) => f.id)],
           label: (k) => {
+            if (k === ALL_TAB) return t("lab.arrange.title");
             const id = sectorOfTab(k);
             const name = id ? sectors.find((g) => g.id === id)?.name : labMenus.folders.find((f) => f.id === k)?.name;
             return t("lab.folders.options", { name: name ?? "" });
           },
           run: (k) => {
+            if (k === ALL_TAB) {
+              labMenus.arrangeMenu(arrange);
+              return;
+            }
             const sector = openSectorOf(k, sectors);
             if (sector) {
               labMenus.partsMenu(sector.name, setAllOpen, sector.id);
@@ -562,11 +606,7 @@ function Home() {
           ) : null}
         </View>
       ) : parts ? (
-        <>
-          {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen, false)}</View> : null}
-          {parts.sectors.map(({ sector, rows }) => partOf(sectorPart(sector.id), sector.name, rows, sector))}
-          {parts.rest.length > 0 ? partOf(REST_PART, t("lab.sectors.rest"), parts.rest) : null}
-        </>
+        <>{parts.map(partOf)}</>
       ) : (
         <>
           {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen, false)}</View> : null}

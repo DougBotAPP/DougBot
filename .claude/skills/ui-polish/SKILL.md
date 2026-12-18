@@ -210,7 +210,8 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     three classes' weight, and a lighter rule loses in what ships. `apps/web/test/lab-glass-css.test.ts` holds it.
 74. A generated picture or video shows in its frame, `GenCard` (web and phone): model, facts, credits and "Usar na Mídia"
     under it, one card for a message's generations. It keeps its own width in a message, never stretched over the row,
-    and is never taller than half the window; its Doug and words shrink with it (`genSceneScale`).
+    and is never taller than half the window; its Doug and words shrink with it (`genSceneScale`). A call a person
+    approved keeps it too: what it made goes on the reply (`engine-brains.test.ts`), never only as a chip of its proof.
     `apps/web/test/media-studio.test.tsx`, `apps/web/test/gen-card-size-css.test.ts` and
     `apps/mobile/test/features/gen-card.test.ts` hold it. Its video keeps the speed button however narrow the
     bar (the total time, the sound and the clock leave first): `packages/ui/test/video.test.tsx`.
@@ -225,7 +226,8 @@ The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-00
     release after it is no click, reduced motion lands at once. Every move is in the thing's menu too, for a finger and
     for the keys, and a menu the keys opened gives them back to what it was opened on when it closes (`MenuAt`'s
     `opener`), so the next move is the same keys again. `apps/web/test/side-drag.test.ts`, `lab-side.test.tsx` and
-    `packages/ui/test/menu-at.test.tsx` hold it.
+    `packages/ui/test/menu-at.test.tsx` hold it; a row moved to another part of the list, `part-drag.test.ts` and
+    `lab-sectors.test.tsx`.
 77. A hairline or a gap that only ends a group (the pinned over the list) is drawn, never said: a plain box, or a
     hidden item where it stands in a list, never an `<hr>`, which a screen reader calls a separator (and the lint
     refuses to hide). The one separator heard in a sidebar is the edge that resizes it. A menu's separator and a line
@@ -266,6 +268,14 @@ The same work, the same drawing (17 December 2026)
     is edited by its button alone. A scene's words and its words on screen start on one line, and its heading's
     controls wrap. `packages/ui/test/card-sheet.test.ts`, `apps/web/test/card-sheet.test.tsx`,
     `apps/web/test/card-sheet-css.test.ts` and `apps/mobile/test/features/card-sheet.test.ts` hold it.
+
+A gradient is no colour (18 December 2026)
+85. A token that holds a gradient in any theme (`--lab-lens-hover-bg`, `--vd-pill` in the light glass, `--vd-green`)
+    goes only where an image goes: a layer of `background` or `background-image`. Inside another gradient, in
+    `background-color` or in `color-mix()` the declaration is invalid there and draws nothing, without a word (the
+    held row of the list drew see-through, a stage well and a sent bubble lost their ground). Where a colour is
+    needed, a colour token stands beside it (`--vd-pill-tint`, `--vd-green-tint`). `apps/web/test/gradient-token-css.test.ts`
+    sweeps every stylesheet.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

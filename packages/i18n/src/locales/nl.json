@@ -513,6 +513,8 @@
     "pinned": "Bovenaan vastgezet",
     "moveLeft": "Naar links verplaatsen",
     "moveRight": "Naar rechts verplaatsen",
+    "moveUp": "Omhoog",
+    "moveDown": "Omlaag",
     "full": {
       "agents": "Je hebt al 5 agents vastgezet. Maak er een los om deze vast te zetten.",
       "channels": "Je hebt al 5 kanalen vastgezet. Maak er een los om dit vast te zetten.",
@@ -958,6 +960,19 @@
     "unread": "Ongelezen",
     "noUnread": "Niets ongelezen.",
     "pinned": "Vastgezet",
+    "arrange": {
+      "title": "Lijst ordenen",
+      "groupBy": "Groeperen op",
+      "group": {
+        "category": "Categorie",
+        "kind": "Soort",
+        "none": "Niet groeperen"
+      },
+      "pins": {
+        "rows": "Met naam",
+        "faces": "Alleen gezicht"
+      }
+    },
     "noMatch": "Geen gesprek met die naam.",
     "pages": "Pagina's",
     "memory": "Geheugen",
@@ -1042,7 +1057,8 @@
     },
     "sectors": {
       "rest": "Andere gesprekken",
-      "edit": "Afdelingen bewerken"
+      "edit": "Afdelingen bewerken",
+      "moveTo": "Naar sector verplaatsen"
     },
     "review": {
       "video": "Video",
@@ -20341,7 +20357,8 @@
       "outageTitle": "Deze {{device}} heeft {{ago}} de verbinding verloren",
       "toolsOff": "Uit op deze {{device}}. Zet het aan in de Voorkeuren van de app, onder Tools.",
       "noReport": "Deze {{device}} heeft nog niet doorgegeven wat hij toestaat. Werk de app bij.",
-      "update": "App bijwerken"
+      "update": "App bijwerken",
+      "outdated": "Werk de DougBot-app op deze {{device}} bij om dit hiervandaan te openen."
     },
     "host": {
       "label": "De computer van deze server",

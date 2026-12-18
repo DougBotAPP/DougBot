@@ -451,14 +451,32 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
       }
       const ids = scored.map((x) => x.a.id);
       const ownerIds = [...new Set(scored.map((x) => x.a.ownerUserId).filter((id): id is string => !!id))];
-      const [scopes, owners, statuses, delegatorStats] = await Promise.all([
+      const [scopes, owners, statuses, delegatorStats, channelRows, channelAgentRows] = await Promise.all([
         rosterScopeNames(db, deps.machines, ctx.orgId, ids),
         ownerIds.length
           ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ownerIds))
           : Promise.resolve([]),
         loadAgentStatuses(db, ctx.orgId, new Date(), ids),
         loadDelegatorAgentStats(db, ctx.orgId, ids),
+        ctx.channelId
+          ? db
+              .select({ kind: channels.kind, name: channels.name })
+              .from(channels)
+              .where(and(eq(channels.orgId, ctx.orgId), eq(channels.id, ctx.channelId)))
+          : Promise.resolve([]),
+        ctx.channelId
+          ? db
+              .select({ agentId: channelMembers.agentId })
+              .from(channelMembers)
+              .where(and(eq(channelMembers.orgId, ctx.orgId), eq(channelMembers.channelId, ctx.channelId)))
+          : Promise.resolve([]),
       ]);
+      // In a channel, delegation reaches its members only (docs/adr/doug-0098-agent-communication-policy.md): say
+      // exactly who is here so the model doesn't have to remember the roster from "# Where you are".
+      const inChannel =
+        channelRows[0]?.kind === "channel"
+          ? new Set(channelAgentRows.flatMap((r) => (r.agentId ? [r.agentId] : [])))
+          : null;
       const statusOf = new Map(statuses.map((s) => [s.agentId, s]));
       const agentsData = scored.map(({ a }) => {
         const stats: DelegatorAgentStats = delegatorStats.get(a.id) ?? {
@@ -480,10 +498,19 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
           waitingFor: stats.waitingFor,
           lastActivityAt: stats.lastActivityAt,
           machine: machineOf.get(a.id) ?? null,
+          ...(inChannel ? { inChannel: inChannel.has(a.id) } : {}),
         };
       });
       const open = new Set<string>();
       for (const { a } of scored) if (await workingsOpenTo(db, ctx.orgId, a, person)) open.add(a.id);
+      const channelMemberHandles = inChannel
+        ? everyone.filter((a) => inChannel.has(a.id)).map((a) => `@${a.handle}`)
+        : [];
+      const channelHint = inChannel
+        ? `In this channel${channelRows[0]?.name ? ` (#${channelRows[0].name})` : ""}: ${
+            channelMemberHandles.length > 0 ? channelMemberHandles.join(", ") : "no other agents"
+          }. Delegate in this channel only to its members.\n`
+        : "";
       const content = scored
         .map(({ a }) => {
           // Its instructions only where the agent's page shows them to whom this is for
@@ -507,6 +534,7 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
             statBits ? `  State: ${statBits}` : "",
             `  Can: ${summarizeScopes(scopes.filter((s) => s.agentId === a.id).map((s) => s.scope))}`,
             spread && machineOf.get(a.id) ? `  Works on: ${machineWords(machineOf.get(a.id) as TeamMachine)}` : "",
+            inChannel ? `  In this channel: ${inChannel.has(a.id) ? "yes" : "no"}` : "",
             a.groupName ? `  Department: ${a.groupName}` : "",
             owner ? `  Responsible person: ${owner}` : "",
             about ? `  About: ${about.length > 240 ? `${cutText(about, 237)}…` : about}` : "",
@@ -515,7 +543,7 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
             .join("\n");
         })
         .join("\n");
-      return { content, data: { agents: agentsData } };
+      return { content: `${channelHint}${content}`, data: { agents: agentsData } };
     },
   };
   return {

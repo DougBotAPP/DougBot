@@ -499,6 +499,8 @@
     "pinned": "맨 위에 고정됨",
     "moveLeft": "왼쪽으로 이동",
     "moveRight": "오른쪽으로 이동",
+    "moveUp": "위로 이동",
+    "moveDown": "아래로 이동",
     "full": {
       "agents": "이미 에이전트 5개를 고정했어요. 이걸 고정하려면 하나를 해제하세요.",
       "channels": "이미 채널 5개를 고정했어요. 이걸 고정하려면 하나를 해제하세요.",
@@ -924,6 +926,19 @@
     "unread": "읽지 않음",
     "noUnread": "읽지 않은 항목이 없습니다.",
     "pinned": "고정됨",
+    "arrange": {
+      "title": "목록 정리",
+      "groupBy": "그룹 기준",
+      "group": {
+        "category": "카테고리",
+        "kind": "유형",
+        "none": "그룹 없음"
+      },
+      "pins": {
+        "rows": "이름과 함께",
+        "faces": "얼굴만"
+      }
+    },
     "noMatch": "그 이름의 대화가 없습니다.",
     "pages": "페이지",
     "memory": "메모리",
@@ -1008,7 +1023,8 @@
     },
     "sectors": {
       "rest": "다른 대화",
-      "edit": "부서 편집"
+      "edit": "부서 편집",
+      "moveTo": "부서로 이동"
     },
     "review": {
       "video": "영상",
@@ -19604,7 +19620,8 @@
       "outageTitle": "이 {{device}}의 연결이 {{ago}} 끊겼어요",
       "toolsOff": "이 {{device}}에서 꺼져 있어요. 앱의 환경설정에 있는 도구에서 켜세요.",
       "noReport": "이 {{device}}가 아직 허용 항목을 알려 주지 않았어요. 앱을 업데이트하세요.",
-      "update": "앱 업데이트"
+      "update": "앱 업데이트",
+      "outdated": "여기서 열려면 이 {{device}}의 DougBot 앱을 업데이트하세요."
     },
     "host": {
       "label": "이 서버의 컴퓨터",

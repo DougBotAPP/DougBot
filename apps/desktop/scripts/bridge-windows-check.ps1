@@ -12,7 +12,8 @@ param(
   [string]$OldSha256 = "8e94f001e5e47cef00612be320b3d64ea79f1698a2e209fe8cec0f342cf559c3",
   # Where the old app is installed (a folder with letters outside ASCII, in the second variant of the job).
   [string]$OldDir = "",
-  [string]$UpdaterArgs = "/P /UPDATE /R /ARGS"
+  [string]$UpdaterArgs = "/P /UPDATE /R /ARGS",
+  [ValidateSet("dougbot", "foreign")][string]$LegacyOwner = "dougbot"
 )
 $ErrorActionPreference = "Stop"
 $work = Join-Path ([IO.Path]::GetTempPath()) "bridge-check"
@@ -101,15 +102,17 @@ Write-Host "ok: the new app runs from $newExe, the old install ($oldDirNow) is g
 
 # The app's links open the new app: a connector's sign-in comes back from the browser through `dougbot://` (the
 # installer and the app both write the key; electron-builder's NSIS never did, so the browser had nothing to open).
-$command = SchemeCommand "dougbot"
-Write-Host "dougbot:// after the update: $command"
-if ($command -ne "`"$newExe`" `"%1`"") { Fail "dougbot:// opens $command, not the new app" }
-if ($null -eq (Get-ItemProperty "HKCU:\Software\Classes\dougbot").'URL Protocol') { Fail "dougbot has no URL Protocol value" }
-# agentes.chat's scheme is that app's own (docs/adr/doug-0207-dougbot-link-scheme.md): the key the Tauri app left for
-# its exe is gone, and nothing of DougBot's opens it.
-$legacy = SchemeCommand "agenteschat"
-Write-Host "agenteschat:// after the update: $legacy"
-if ($legacy -and ($legacy -like "*$oldExe*" -or $legacy -like "*$newExe*")) { Fail "agenteschat:// still opens DougBot: $legacy" }
+$dougbotCommand = "`"$newExe`" `"%1`""
+function Assert-LinkHandlers($expectedLegacy) {
+  $command = SchemeCommand "dougbot"
+  $legacy = SchemeCommand "agenteschat"
+  Write-Host "dougbot:// opens '$command', agenteschat:// opens '$legacy'"
+  if ($command -ne $dougbotCommand) { Fail "dougbot:// opens $command, not the new app" }
+  if ($null -eq (Get-ItemProperty "HKCU:\Software\Classes\dougbot").'URL Protocol') { Fail "dougbot has no URL Protocol value" }
+  if ($legacy -ne $expectedLegacy) { Fail "agenteschat:// opens '$legacy', expected '$expectedLegacy'" }
+}
+# The signed 0.8.40 handoff registers both links. Only the build installed over it gives the old scheme back.
+if ($ElectronSetup) { Assert-LinkHandlers $dougbotCommand } else { Assert-LinkHandlers $null }
 # And the system really opens it with one: the app closed, a link starts it.
 Get-Process | Where-Object { $_.Path -like "$newDir*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep 3
@@ -121,20 +124,24 @@ Write-Host "ok: a dougbot:// link opens $newExe"
 Get-Process | Where-Object { $_.Path -like "$newDir*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 if ($ElectronSetup) {
   Start-Sleep 3
-  # agentes.chat's own claim on its scheme: the upgrade, and the app's start after it, leave it as it is.
-  $foreign = "`"C:\Program Files\agentes.chat\agentes.chat.exe`" `"%1`""
-  New-Item -Path "HKCU:\Software\Classes\agenteschat\shell\open\command" -Force | Out-Null
-  Set-ItemProperty "HKCU:\Software\Classes\agenteschat\shell\open\command" -Name "(default)" -Value $foreign
+  # Leave 0.8.40's own registration in place for removal, or give it to the other app (ADR doug-0207).
+  $expectedLegacy = $null
+  if ($LegacyOwner -eq "foreign") {
+    $expectedLegacy = "`"C:\Program Files\agentes.chat\agentes.chat.exe`" `"%1`""
+    Set-ItemProperty "HKCU:\Software\Classes\agenteschat\shell\open\command" -Name "(default)" -Value $expectedLegacy
+    Assert-LinkHandlers $expectedLegacy
+  }
   $upgrade = Start-Process $ElectronSetup -ArgumentList "/S --updated" -PassThru
   if (-not $upgrade.WaitForExit(240000) -or $upgrade.ExitCode -ne 0) { Fail "Electron upgrade failed" }
   $installed = (Get-Item $newExe).VersionInfo.ProductVersion
   if ($installed -notin @($env:VERSION, "${env:VERSION}.0")) { Fail "installed Electron $installed, expected $env:VERSION" }
+  Assert-LinkHandlers $expectedLegacy
   foreach ($folder in @($data, $serverData, $legacyData)) {
     if ((Get-Content (Join-Path $folder "bridge-sentinel.txt")) -ne "keep") { Fail "the Electron upgrade lost data" }
   }
   Start-Process $newExe
   Start-Sleep 20
   if (-not (Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $newExe })) { Fail "upgraded app did not stay open" }
-  if ((SchemeCommand "agenteschat") -ne $foreign) { Fail "agenteschat:// was taken from agentes.chat: $(SchemeCommand 'agenteschat')" }
-  Write-Host "ok: Electron $env:VERSION opened after the signed handoff, data intact, agentes.chat's link left to it"
+  Assert-LinkHandlers $expectedLegacy
+  Write-Host "ok: Electron $env:VERSION opened after the signed handoff, data intact, legacy owner checked ($LegacyOwner)"
 }

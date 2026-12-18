@@ -561,6 +561,8 @@ export const ptBRBoot = {
     pinned: "Fixado no topo",
     moveLeft: "Mover para a esquerda",
     moveRight: "Mover para a direita",
+    moveUp: "Mover para cima",
+    moveDown: "Mover para baixo",
     full: {
       agents: "Você já fixou 5 agentes. Tire um do topo para fixar este.",
       channels: "Você já fixou 5 grupos. Tire um do topo para fixar este.",
@@ -998,6 +1000,13 @@ export const ptBRBoot = {
     unread: "Não lidas",
     noUnread: "Nada por ler.",
     pinned: "Fixadas",
+    /** How Todas stands (the "+" menu and a part's menu): grouped by category, kind or not at all, and the pinned with their names or as faces. */
+    arrange: {
+      title: "Organizar a lista",
+      groupBy: "Agrupar por",
+      group: { category: "Categoria", kind: "Tipo", none: "Não agrupar" },
+      pins: { rows: "Com o nome", faces: "Só o rosto" },
+    },
     noMatch: "Nenhuma conversa com esse nome.",
     pages: "Páginas",
     memory: "Memória",
@@ -1085,6 +1094,7 @@ export const ptBRBoot = {
     sectors: {
       rest: "Outras conversas",
       edit: "Editar setores",
+      moveTo: "Mover para setor",
     },
     review: {
       video: "Vídeo",

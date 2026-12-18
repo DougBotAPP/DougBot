@@ -527,6 +527,8 @@
     "pinned": "Fissato in alto",
     "moveLeft": "Sposta a sinistra",
     "moveRight": "Sposta a destra",
+    "moveUp": "Sposta su",
+    "moveDown": "Sposta giù",
     "full": {
       "agents": "Hai già fissato 5 agenti. Toglierne uno per fissare questo.",
       "channels": "Hai già fissato 5 canali. Toglierne uno per fissare questo.",
@@ -986,6 +988,19 @@
     "unread": "Non lette",
     "noUnread": "Niente da leggere.",
     "pinned": "Fissate",
+    "arrange": {
+      "title": "Organizza l'elenco",
+      "groupBy": "Raggruppa per",
+      "group": {
+        "category": "Categoria",
+        "kind": "Tipo",
+        "none": "Non raggruppare"
+      },
+      "pins": {
+        "rows": "Con il nome",
+        "faces": "Solo il volto"
+      }
+    },
     "noMatch": "Nessuna conversazione con quel nome.",
     "pages": "Pagine",
     "memory": "Memoria",
@@ -1070,7 +1085,8 @@
     },
     "sectors": {
       "rest": "Altre conversazioni",
-      "edit": "Modifica settori"
+      "edit": "Modifica settori",
+      "moveTo": "Sposta nel settore"
     },
     "review": {
       "video": "Video",
@@ -20880,7 +20896,8 @@
       "outageTitle": "Questo {{device}} ha perso la connessione {{ago}}",
       "toolsOff": "Disattivato su questo {{device}}. Attivalo nelle Preferenze dell'app, in Strumenti.",
       "noReport": "Questo {{device}} non ha ancora comunicato cosa consente. Aggiorna l'app.",
-      "update": "Aggiorna l'app"
+      "update": "Aggiorna l'app",
+      "outdated": "Aggiorna l'app DougBot su questo {{device}} per aprirlo da qui."
     },
     "host": {
       "label": "Il computer di questo server",

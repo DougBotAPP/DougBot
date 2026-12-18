@@ -513,6 +513,8 @@
     "pinned": "Oben angeheftet",
     "moveLeft": "Nach links verschieben",
     "moveRight": "Nach rechts verschieben",
+    "moveUp": "Nach oben",
+    "moveDown": "Nach unten",
     "full": {
       "agents": "Du hast schon 5 Agenten angeheftet. Löse einen, um diesen anzuheften.",
       "channels": "Du hast schon 5 Kanäle angeheftet. Löse einen, um diesen anzuheften.",
@@ -953,6 +955,19 @@
     "unread": "Ungelesen",
     "noUnread": "Nichts ungelesen.",
     "pinned": "Angeheftet",
+    "arrange": {
+      "title": "Liste ordnen",
+      "groupBy": "Gruppieren nach",
+      "group": {
+        "category": "Kategorie",
+        "kind": "Art",
+        "none": "Nicht gruppieren"
+      },
+      "pins": {
+        "rows": "Mit Namen",
+        "faces": "Nur Gesicht"
+      }
+    },
     "noMatch": "Keine Unterhaltung mit diesem Namen.",
     "pages": "Seiten",
     "memory": "Gedächtnis",
@@ -1037,7 +1052,8 @@
     },
     "sectors": {
       "rest": "Weitere Unterhaltungen",
-      "edit": "Bereiche bearbeiten"
+      "edit": "Bereiche bearbeiten",
+      "moveTo": "In Bereich verschieben"
     },
     "review": {
       "video": "Video",
@@ -20248,7 +20264,8 @@
       "outageTitle": "Dieser {{device}} hat {{ago}} die Verbindung verloren",
       "toolsOff": "Auf diesem {{device}} aus. Schalte es in den Einstellungen der App unter Tools ein.",
       "noReport": "Dieser {{device}} hat noch nicht gemeldet, was er erlaubt. Aktualisiere die App.",
-      "update": "App aktualisieren"
+      "update": "App aktualisieren",
+      "outdated": "Aktualisiere die DougBot-App auf diesem {{device}}, um das von hier zu öffnen."
     },
     "host": {
       "label": "Computer dieses Servers",

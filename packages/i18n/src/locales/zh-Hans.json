@@ -499,6 +499,8 @@
     "pinned": "已置顶",
     "moveLeft": "向左移动",
     "moveRight": "向右移动",
+    "moveUp": "上移",
+    "moveDown": "下移",
     "full": {
       "agents": "你已置顶 5 个智能体。取消一个才能置顶这个。",
       "channels": "你已置顶 5 个频道。取消一个才能置顶这个。",
@@ -929,6 +931,19 @@
     "unread": "未读",
     "noUnread": "没有未读。",
     "pinned": "已置顶",
+    "arrange": {
+      "title": "整理列表",
+      "groupBy": "分组方式",
+      "group": {
+        "category": "分类",
+        "kind": "类型",
+        "none": "不分组"
+      },
+      "pins": {
+        "rows": "显示名称",
+        "faces": "仅头像"
+      }
+    },
     "noMatch": "没有这个名字的对话。",
     "pages": "页面",
     "memory": "记忆",
@@ -1013,7 +1028,8 @@
     },
     "sectors": {
       "rest": "其他会话",
-      "edit": "编辑部门"
+      "edit": "编辑部门",
+      "moveTo": "移至部门"
     },
     "review": {
       "video": "视频",
@@ -19702,7 +19718,8 @@
       "outageTitle": "这台{{device}}在{{ago}}断开了连接",
       "toolsOff": "这台{{device}}上已关闭。请在应用的偏好设置的“工具”中开启。",
       "noReport": "这台{{device}}还没有报告它允许的内容。请更新应用。",
-      "update": "更新应用"
+      "update": "更新应用",
+      "outdated": "请更新这台{{device}}上的 DougBot 应用，才能从这里打开。"
     },
     "host": {
       "label": "此服务器所在的电脑",
