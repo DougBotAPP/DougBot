@@ -3841,7 +3841,7 @@
       "developer": "開発者",
       "devMode": "開発者モード",
       "devModeOff": "技術的な設定を表示します:MCP コネクター、キー、Webhook、コンピューター、ログ",
-      "devModeOn": "あなただけオンです。ほかのメンバーはシンプルモードのままです。"
+      "devModeOn": "技術的な設定が表示されています。"
     },
     "toolName": {
       "team": "チーム",

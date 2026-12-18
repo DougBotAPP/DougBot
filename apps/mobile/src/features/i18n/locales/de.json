@@ -4003,7 +4003,7 @@
       "developer": "Entwickler",
       "devMode": "Dev-Modus",
       "devModeOff": "Zeigt die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Logs",
-      "devModeOn": "Für dich an. Die anderen Mitglieder bleiben im einfachen Modus."
+      "devModeOn": "Die technischen Einstellungen sind für dich sichtbar."
     },
     "toolName": {
       "team": "Team",

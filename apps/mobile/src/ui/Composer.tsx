@@ -51,6 +51,7 @@ import { SendPop, useSendPop } from "./motion/send-pop";
 import { NATIVE_FIELD, NativeField, type NativeFieldHandle } from "./NativeField";
 import { PressScale } from "./PressScale";
 import { SystemMenu } from "./SystemMenu";
+import { useSimpleMode } from "./simple-mode";
 import { spliceWords } from "./splice-words";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
@@ -357,8 +358,9 @@ export function Composer({
   const { colors, scheme } = theme;
   // The format bar, the stickers' button and the hold hint come and go as the person types: the open fades.
   const shows = useOpenMotion();
-  const rim = glassLook(scheme, "clear");
-  const card = glassLook(scheme, "card");
+  const simple = useSimpleMode();
+  const rim = glassLook(scheme, "clear", simple);
+  const card = glassLook(scheme, "card", simple);
   // The words grow with the system's text size only while one line still fits the buttons' height, and the padding
   // around that line is what is left of it: words and placeholder stay on the buttons' middle at any size.
   const lineScale = Math.min(useWindowDimensions().fontScale, INPUT_MAX_SCALE);
@@ -632,11 +634,11 @@ export function Composer({
               borderWidth: EDGE_BORDER,
             },
             // The system's glass draws its own edge: ours only around the app's surface.
-            NATIVE_FIELD
+            NATIVE_FIELD && !simple
               ? styles.noRim
               : focused
                 ? { borderColor: colors.greenGlow }
-                : scheme === "dark"
+                : !simple && scheme === "dark"
                   ? DARK_COMPOSER_RIM
                   : rim.rim,
           ]}
@@ -646,7 +648,9 @@ export function Composer({
            * dictation's overlay holds the field, the words and "+" go invisible under it and the overlay draws no
            * surface: it sits on this same glass on every platform (iOS 26's Liquid Glass, the blur, Android's color).
            */}
-          {NATIVE_FIELD ? (
+          {simple ? (
+            <View style={[styles.fieldGlass, { backgroundColor: rim.solid }]} />
+          ) : NATIVE_FIELD ? (
             // iOS 26's own Liquid Glass, one view, as the system's Messages field (doug-0070's addendum 2026-12-07):
             // the only glass the app keeps while everything else stays solid (doug-0147).
             <GlassView
@@ -838,7 +842,7 @@ export function Composer({
 /** Tactile lime round button at the composer's end: live voice waveform when idle or voice-off mic hint. */
 function GreenCircleButton({ label, icon, onPress }: { label: string; icon: "mic" | "waveform"; onPress: () => void }) {
   const { scheme } = useTheme();
-  const look = glassLook(scheme, "green");
+  const look = glassLook(scheme, "green", useSimpleMode());
   return (
     <PressScale
       to={0.9}
@@ -875,7 +879,7 @@ function SendButton({
   // The press, the send turning into stop and the button coming and going are light motion: one-shot, on the UI thread.
   const light = useLightMotion();
   const press = { ...motion.press, reduceMotion: ReduceMotion.Never };
-  const look = glassLook(scheme, "green");
+  const look = glassLook(scheme, "green", useSimpleMode());
   const mode = useSharedValue(stop ? 1 : 0);
   const ring = useSharedValue(0);
   const pressed = useSharedValue(0);

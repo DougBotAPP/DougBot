@@ -166,7 +166,26 @@ const LIGHT: Record<GlassKind, GlassLook> = {
   ),
 };
 
-export const glassLook = (scheme: Scheme, kind: GlassKind): GlassLook => (scheme === "dark" ? DARK : LIGHT)[kind];
+const flat = (solid: string, edge: string, ink: string) => specular(solid, edge, edge, edge, edge, ink);
+const SIMPLE = {
+  dark: {
+    card: flat("#222526", "#FFFFFF12", DARK.card.ink),
+    own: flat("#202B1B", "#BAFA541F", DARK.own.ink),
+    clear: flat("#242728", "#FFFFFF12", DARK.clear.ink),
+    green: flat("#B6FA49", "#B6FA49", DARK.green.ink),
+  },
+  light: {
+    card: flat("#F5F6F3", "#161A1814", LIGHT.card.ink),
+    own: flat("#E9F4DC", "#7A9C453D", LIGHT.own.ink),
+    clear: flat("#F4F6F2", "#161A1814", LIGHT.clear.ink),
+    green: flat("#B6FA49", "#B6FA49", LIGHT.green.ink),
+  },
+};
+
+export function glassLook(scheme: Scheme, kind: GlassKind, simple = false): GlassLook {
+  if (simple) return SIMPLE[scheme][kind === "well" || kind === "plate" ? "clear" : kind];
+  return (scheme === "dark" ? DARK : LIGHT)[kind];
+}
 
 /** Directional lime focus rim for recessed input wells (`SearchField`, `TabScreen` inline search). */
 export const focusRim = (scheme: Scheme): GlassRim =>

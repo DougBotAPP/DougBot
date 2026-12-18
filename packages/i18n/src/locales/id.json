@@ -653,6 +653,7 @@
       "whyOther": "{{name}} buat pada {{date}}",
       "full": "Lihat laporan lengkap",
       "hideFull": "Sembunyikan laporan lengkap",
+      "hideDetails": "Sembunyikan detail",
       "details": "Lihat detail",
       "open": "Buka rutinitas",
       "pause": "Jeda"
@@ -1299,9 +1300,11 @@
       "notificationsSub": "Keputusan dan permintaan klien",
       "notificationsOn": "Aktif",
       "notificationsOff": "Nonaktif",
+      "simpleMode": "Mode sederhana",
+      "simpleModeHelp": "Mengurangi efek visual dan menyembunyikan detail laporan rutinitas.",
       "devMode": "Mode dev",
       "devModeOff": "Menampilkan pengaturan teknis: konektor MCP, kunci, webhook, komputer, log",
-      "devModeOn": "Aktif untuk kamu. Anggota lain tetap di mode sederhana."
+      "devModeOn": "Anda dapat melihat pengaturan teknis."
     },
     "dev": {
       "mcp": "Konektor MCP",

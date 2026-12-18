@@ -4003,7 +4003,7 @@
       "developer": "Ontwikkelaar",
       "devMode": "Dev-modus",
       "devModeOff": "Toont de technische instellingen: MCP-connectoren, sleutels, webhooks, computers, logs",
-      "devModeOn": "Aan voor jou. De andere leden blijven in de eenvoudige modus."
+      "devModeOn": "Je kunt de technische instellingen zien."
     },
     "toolName": {
       "team": "Team",

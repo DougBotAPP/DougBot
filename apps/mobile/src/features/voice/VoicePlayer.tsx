@@ -9,6 +9,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Icon, Text, useTheme } from "@/ui";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { bubbleGlass } from "../chat/bubble-glass";
 import { playedLime } from "./LiveWave";
 import { nextSpeed } from "./logic";
@@ -78,6 +79,7 @@ export const VoicePlayer = memo(function VoicePlayer({
 }: VoicePlayerProps) {
   const { t, i18n } = useTranslation();
   const { scheme, colors } = useTheme();
+  const simple = useSimpleMode();
   const playing = useSyncExternalStore(subscribePlayback, playingId) === id;
   const rate = useSyncExternalStore(subscribeVoiceSpeed, voiceSpeed);
   const progress = useSharedValue(positions.get(id) ?? 0);
@@ -190,7 +192,7 @@ export const VoicePlayer = memo(function VoicePlayer({
   const seconds = clockSeconds(durationMs, at, started);
   const button = glassLook(scheme, "clear");
   const label = `${playing ? t("voice.stop") : t("voice.play")}, ${voiceClock(durationMs)}`;
-  const glass = framed ? bubbleGlass(scheme, mine) : null;
+  const glass = framed ? bubbleGlass(scheme, mine, simple) : null;
 
   const row = (
     <View style={styles.row}>

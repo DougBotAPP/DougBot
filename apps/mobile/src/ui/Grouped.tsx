@@ -11,6 +11,7 @@ import { InfoHint, useInfoHint } from "./InfoHint";
 import { MEDIA_ROW } from "./media-row";
 import { useOpenMotion } from "./motion/light";
 import { GROUPED_ROW } from "./rhythm";
+import { useSimpleMode } from "./simple-mode";
 import { Text, textLineOf } from "./Text";
 import { ToggleSwitch } from "./Toggle";
 import { useFontScale } from "./text-scale";
@@ -68,7 +69,7 @@ export function GroupedList({ children }: { children?: ReactNode }) {
   const { colors: c, scheme } = useTheme();
   // A row that comes or goes while the list is on screen fades; what is around it slides into place on the one spring.
   const open = useOpenMotion();
-  const look = glassLook(scheme, "card");
+  const look = glassLook(scheme, "card", useSimpleMode());
   const items = Children.toArray(children).filter(isValidElement);
   if (items.length === 0) return null;
   return (

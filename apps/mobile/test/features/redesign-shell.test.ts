@@ -105,9 +105,16 @@ describe("the settings sheet (rule 4)", () => {
     expect(devSectionShown({ chatPrefs: { advanced: true } })).toBe(true);
     // A server that can't keep the choice shows every option, as before.
     expect(devSectionShown({} as never)).toBe(true);
-    // Switched in Geral (Sua conta for who can't open Geral), as the mockup's sheet has no switch of its own.
+    // Dev mode stays in Geral (Sua conta for who can't open Geral).
     expect(src("features/settings/DevModeSwitch.tsx")).toContain("{ advanced: !on }");
-    expect(src("features/shell/SettingsSheet.tsx")).not.toContain("toggle=");
+    expect(src("features/shell/SettingsSheet.tsx")).not.toContain("<DevModeSwitch");
+  });
+
+  test("the appearance switch comes before the menus and is also in both workspaces' settings", () => {
+    const sheet = src("features/shell/SettingsSheet.tsx");
+    expect(sheet).toMatch(/<SimpleModeSwitch sheet \/>\s*<GlassMenu>/);
+    expect(src("features/settings/WorkspaceScreen.tsx").match(/<SimpleModeSwitch \/>/g)).toHaveLength(2);
+    expect(src("features/settings/SimpleModeSwitch.tsx")).toContain("{ simpleMode: !on }");
   });
 });
 

@@ -674,6 +674,7 @@
       "whyOther": "Door {{name}} ingesteld op {{date}}",
       "full": "Volledig rapport bekijken",
       "hideFull": "Volledig rapport verbergen",
+      "hideDetails": "Details verbergen",
       "details": "Details bekijken",
       "open": "Routine openen",
       "pause": "Pauzeren"
@@ -1344,9 +1345,11 @@
       "notificationsSub": "Beslissingen en verzoeken van klanten",
       "notificationsOn": "Aan",
       "notificationsOff": "Uit",
+      "simpleMode": "Eenvoudige modus",
+      "simpleModeHelp": "Vermindert visuele effecten en klapt de details van routinerapporten in.",
       "devMode": "Dev-modus",
       "devModeOff": "Toont de technische instellingen: MCP-connectors, sleutels, webhooks, computers, logs",
-      "devModeOn": "Aan voor jou. De andere leden houden de eenvoudige modus."
+      "devModeOn": "Je kunt de technische instellingen zien."
     },
     "dev": {
       "mcp": "MCP-connectors",

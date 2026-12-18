@@ -1,9 +1,11 @@
 import { type OrgSummary, useApi, useMe } from "@dougbot/client";
+import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { useLocaleSync } from "@dougbot/client/lib/locale-sync";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { accountFailed, chooseOrg, openOrgs } from "@/lib/org-choice";
 import { orgValueName, usePlace } from "@/lib/server";
 import { readValueSync, writeValue } from "@/lib/storage";
+import { SimpleModeContext } from "@/ui/simple-mode";
 import { deviceLocale, i18n, readLocaleState, rememberLocale, setLocale } from "./i18n";
 import { useSession } from "./session";
 
@@ -131,7 +133,17 @@ export function OrgProvider({ children }: { children: ReactNode }) {
     };
   }, [me.isPending, stale, unreachable, retry, remembered, orgId, orgs, setOrgId]);
 
-  return <OrgContext.Provider value={value}>{children}</OrgContext.Provider>;
+  return <WorkspaceContext value={value}>{children}</WorkspaceContext>;
+}
+
+function WorkspaceContext({ value, children }: { value: OrgGate; children: ReactNode }) {
+  return (
+    <OrgContext.Provider value={value}>
+      <SimpleModeContext.Provider value={simpleModeOf(value.state?.org?.chatPrefs)}>
+        {children}
+      </SimpleModeContext.Provider>
+    </OrgContext.Provider>
+  );
 }
 
 /**
@@ -158,7 +170,7 @@ export function FixedOrg({
     }),
     [orgId, org],
   );
-  return <OrgContext.Provider value={value}>{children}</OrgContext.Provider>;
+  return <WorkspaceContext value={value}>{children}</WorkspaceContext>;
 }
 
 /** For the root gate: whether the organization is known yet. */

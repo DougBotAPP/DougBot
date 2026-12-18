@@ -4,6 +4,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 import { NativeStageView } from "./android/NativeStageView";
 import { stageLook } from "./glass-look";
 import { stageRadialStops } from "./motion/vidro-lima";
+import { useSimpleMode } from "./simple-mode";
 import { useTheme } from "./theme";
 
 /**
@@ -18,6 +19,7 @@ import { useTheme } from "./theme";
  */
 export const Stage = memo(function Stage() {
   const { scheme } = useTheme();
+  const simple = useSimpleMode();
   const look = stageLook(scheme);
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9]/g, "");
@@ -38,8 +40,8 @@ export const Stage = memo(function Stage() {
     };
   }, [look]);
 
-  if (Platform.OS === "android") {
-    if (NativeStageView) {
+  if (simple || Platform.OS === "android") {
+    if (!simple && NativeStageView) {
       const tl = look.topLeftGreen;
       const br = look.bottomRightSilver;
       return (

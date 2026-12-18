@@ -10,6 +10,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useSignOut } from "@/hooks/useSignOut";
 import { useOrg } from "./org-context";
 import { MyFace } from "./ProfilePhoto";
+import { SimpleModeCard } from "./settings/SimpleModeCard";
 import "./account-sheet.css";
 
 type Row = { section: string; icon: IconName; label: string; count?: string | null };
@@ -123,6 +124,7 @@ export function AccountSheet({
           {t("places.accountSheet.switch")}
         </Button>
       </div>
+      <SimpleModeCard />
       {group(mine)}
       {group(workspace)}
       <button type="button" className="vd-acct__out vd-card" onClick={() => void signOut()}>

@@ -9817,7 +9817,7 @@
     "value": "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs"
   },
   "vidro.sheet.devModeOn": {
-    "value": "On for you. The other members stay in simple mode."
+    "value": "Technical settings are visible to you."
   },
   "vidro.toolName.team": {
     "value": "Team"

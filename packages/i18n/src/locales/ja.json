@@ -653,6 +653,7 @@
       "whyOther": "{{date}}に{{name}}さんが作成",
       "full": "レポート全体を見る",
       "hideFull": "レポート全体を隠す",
+      "hideDetails": "詳細を閉じる",
       "details": "詳細を見る",
       "open": "ルーティンを開く",
       "pause": "一時停止"
@@ -1297,9 +1298,11 @@
       "notificationsSub": "判断とクライアントの依頼",
       "notificationsOn": "オン",
       "notificationsOff": "オフ",
+      "simpleMode": "シンプルモード",
+      "simpleModeHelp": "視覚効果を抑え、ルーティンのレポートの詳細を折りたたみます。",
       "devMode": "開発モード",
       "devModeOff": "技術的な設定を表示します: MCP コネクタ、キー、Webhook、コンピューター、ログ",
-      "devModeOn": "あなただけオンです。ほかのメンバーはシンプルモードのままです。"
+      "devModeOn": "技術的な設定が表示されています。"
     },
     "dev": {
       "mcp": "MCP コネクタ",

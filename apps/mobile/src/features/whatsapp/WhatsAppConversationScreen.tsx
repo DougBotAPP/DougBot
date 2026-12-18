@@ -65,6 +65,7 @@ import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
 import { haptics } from "@/ui/haptics";
 import { goBack } from "@/ui/navigation";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { bubbleGlass } from "../chat/bubble-glass";
 import { ChatBackdrop } from "../chat/ChatBackdrop";
 import { streamedPart } from "../review/media";
@@ -1114,7 +1115,8 @@ const Bubble = memo(function Bubble({
   const shape = album ? "album" : gone ? "row" : mediaKindOf(m) === "video" && m.file ? "video" : fileShape(m);
   const { colors, scheme } = useTheme();
   // The redesign's glass: mine #232524 with its rim in dark, pale green glass in light; theirs the neutral glass.
-  const glass = bubbleGlass(scheme, mine);
+  const simple = useSimpleMode();
+  const glass = bubbleGlass(scheme, mine, simple);
   const meta = (mine ? glass.stamp : null) ?? colors.muted;
   // Who wrote it in the app, when it wasn't the person reading: the agent by its name, or a colleague.
   const writer = writerOf(m, me);

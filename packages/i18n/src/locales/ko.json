@@ -653,6 +653,7 @@
       "whyOther": "{{date}}에 {{name}} 님이 만듦",
       "full": "전체 보고서 보기",
       "hideFull": "전체 보고서 숨기기",
+      "hideDetails": "세부 정보 숨기기",
       "details": "자세히 보기",
       "open": "루틴 열기",
       "pause": "일시정지"
@@ -1297,9 +1298,11 @@
       "notificationsSub": "결정과 고객 요청",
       "notificationsOn": "켜짐",
       "notificationsOff": "꺼짐",
+      "simpleMode": "간편 모드",
+      "simpleModeHelp": "시각 효과를 줄이고 루틴 보고서의 세부 정보를 접습니다.",
       "devMode": "개발자 모드",
       "devModeOff": "기술 설정을 보여줘요: MCP 커넥터, 키, 웹훅, 컴퓨터, 로그",
-      "devModeOn": "나에게만 켜져 있어요. 다른 멤버는 간단 모드를 유지해요."
+      "devModeOn": "기술 설정이 표시됩니다."
     },
     "dev": {
       "mcp": "MCP 커넥터",

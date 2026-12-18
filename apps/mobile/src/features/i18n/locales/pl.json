@@ -4327,7 +4327,7 @@
       "developer": "Deweloper",
       "devMode": "Tryb Dev",
       "devModeOff": "Pokazuje ustawienia techniczne: konektory MCP, klucze, webhooki, komputery, logi",
-      "devModeOn": "Włączony dla ciebie. Pozostali członkowie zostają w trybie prostym."
+      "devModeOn": "Ustawienia techniczne są dla Ciebie widoczne."
     },
     "toolName": {
       "team": "Zespół",

@@ -12,6 +12,17 @@ const last = (sheet: string, selector: string, property: string) =>
 const parseBox = (value: string | undefined) => (value ?? "").trim().split(/\s+/).map(Number.parseFloat);
 
 describe("lab glassmorphic surface, clearance and motion", () => {
+  test("simple mode keeps my bubbles distinct and leaves incoming mentions highlighted", async () => {
+    const sheet = topLevel(await builtCss("src/styles.css"));
+    const root = 'html[data-simple-mode][data-shape="lab"]';
+    const theirs = `${root} .channel__messages .ac-msg[data-look="bubbles"]:not(.ac-msg--own, .ac-msg--mentions-me) .ac-msg__text`;
+    const mine = `${root} .channel__messages .ac-msg--own[data-look="bubbles"] .ac-msg__text`;
+    expect(last(sheet, theirs, "background")).toBe("var(--lab-theirs)");
+    expect(last(sheet, mine, "background")).toBe("var(--lab-mine)");
+    for (const selector of [mine, theirs]) expect(last(sheet, selector, "box-shadow")).toBe("none");
+    expect(last(sheet, `${root} .ac-composer::before`, "backdrop-filter")).toBe("none");
+  });
+
   test("light mode defines white specular tokens instead of dark --dg-luz reflections", async () => {
     const lab = topLevel(await read("../../../packages/ui/src/styles/lab-tokens.css"));
     const lightSel = 'html[data-shape="lab"][data-theme="light"]';

@@ -3841,7 +3841,7 @@
       "developer": "开发者",
       "devMode": "开发者模式",
       "devModeOff": "显示技术设置:MCP 连接器、密钥、Webhook、电脑、日志",
-      "devModeOn": "仅对你开启。其他成员仍使用简单模式。"
+      "devModeOn": "你可以查看技术设置。"
     },
     "toolName": {
       "team": "团队",

@@ -4150,7 +4150,7 @@
       "developer": "Développeur",
       "devMode": "Mode Dev",
       "devModeOff": "Affiche les réglages techniques : connecteurs MCP, clés, webhooks, ordinateurs, journaux",
-      "devModeOn": "Activé pour toi. Les autres membres restent en mode simple."
+      "devModeOn": "Les paramètres techniques sont visibles pour vous."
     },
     "toolName": {
       "team": "Équipe",

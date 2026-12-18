@@ -716,6 +716,7 @@
       "whyOther": "Utworzone przez {{name}} {{date}}",
       "full": "Zobacz pełny raport",
       "hideFull": "Ukryj pełny raport",
+      "hideDetails": "Ukryj szczegóły",
       "details": "Zobacz szczegóły",
       "open": "Otwórz rutynę",
       "pause": "Wstrzymaj"
@@ -1426,9 +1427,11 @@
       "notificationsSub": "Decyzje i prośby klientów",
       "notificationsOn": "Włączone",
       "notificationsOff": "Wyłączone",
+      "simpleMode": "Tryb prosty",
+      "simpleModeHelp": "Ogranicza efekty wizualne i zwija szczegóły raportów z procedur.",
       "devMode": "Tryb dev",
       "devModeOff": "Pokazuje ustawienia techniczne: konektory MCP, klucze, webhooki, komputery, logi",
-      "devModeOn": "Włączony dla ciebie. Pozostali członkowie zostają w trybie prostym."
+      "devModeOn": "Ustawienia techniczne są dla Ciebie widoczne."
     },
     "dev": {
       "mcp": "Konektory MCP",

@@ -3841,7 +3841,7 @@
       "developer": "Pengembang",
       "devMode": "Mode Dev",
       "devModeOff": "Menampilkan pengaturan teknis: konektor MCP, kunci, webhook, komputer, log",
-      "devModeOn": "Aktif untukmu. Anggota lain tetap di mode sederhana."
+      "devModeOn": "Anda dapat melihat pengaturan teknis."
     },
     "toolName": {
       "team": "Tim",

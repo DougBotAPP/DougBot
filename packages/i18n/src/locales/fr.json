@@ -694,6 +694,7 @@
       "whyOther": "Créée par {{name}} le {{date}}",
       "full": "Voir le rapport complet",
       "hideFull": "Masquer le rapport complet",
+      "hideDetails": "Masquer les détails",
       "details": "Voir les détails",
       "open": "Voir la routine",
       "pause": "Mettre en pause"
@@ -1380,9 +1381,11 @@
       "notificationsSub": "Décisions et demandes des clients",
       "notificationsOn": "Activées",
       "notificationsOff": "Désactivées",
+      "simpleMode": "Mode simple",
+      "simpleModeHelp": "Réduit les effets visuels et replie les détails des rapports de routine.",
       "devMode": "Mode dév",
       "devModeOff": "Affiche les réglages techniques : connecteurs MCP, clés, webhooks, ordinateurs, journaux",
-      "devModeOn": "Activé pour vous. Les autres membres gardent le mode simple."
+      "devModeOn": "Les paramètres techniques sont visibles pour vous."
     },
     "dev": {
       "mcp": "Connecteurs MCP",

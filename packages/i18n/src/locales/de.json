@@ -674,6 +674,7 @@
       "whyOther": "Von {{name}} eingerichtet am {{date}}",
       "full": "Ganzen Bericht ansehen",
       "hideFull": "Ganzen Bericht ausblenden",
+      "hideDetails": "Details ausblenden",
       "details": "Details ansehen",
       "open": "Routine öffnen",
       "pause": "Pausieren"
@@ -1339,9 +1340,11 @@
       "notificationsSub": "Entscheidungen und Kundenanfragen",
       "notificationsOn": "An",
       "notificationsOff": "Aus",
+      "simpleMode": "Einfacher Modus",
+      "simpleModeHelp": "Reduziert visuelle Effekte und klappt die Details der Routineberichte ein.",
       "devMode": "Dev-Modus",
       "devModeOff": "Zeigt die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Logs",
-      "devModeOn": "Für dich an. Die anderen Mitglieder behalten den einfachen Modus."
+      "devModeOn": "Die technischen Einstellungen sind für dich sichtbar."
     },
     "dev": {
       "mcp": "MCP-Konnektoren",

@@ -3841,7 +3841,7 @@
       "developer": "개발자",
       "devMode": "개발자 모드",
       "devModeOff": "기술 설정을 보여줘요: MCP 커넥터, 키, 웹훅, 컴퓨터, 로그",
-      "devModeOn": "나에게만 켜져 있어요. 다른 멤버는 간단 모드 그대로예요."
+      "devModeOn": "기술 설정이 표시됩니다."
     },
     "toolName": {
       "team": "팀",

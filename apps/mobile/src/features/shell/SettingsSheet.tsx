@@ -14,6 +14,7 @@ import { glassInk } from "@/ui/glass-look";
 import { goBack, router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { simpleSections, visibleSections } from "../settings/logic";
+import { SimpleModeSwitch } from "../settings/SimpleModeSwitch";
 import { useAreaValues } from "../settings/WorkspaceScreen";
 import { firstName, genderOf } from "../shared/logic";
 import { useMyFace } from "../shared/tabHeader";
@@ -107,6 +108,7 @@ export function SettingsSheet() {
           </GlassCard>
         </PressScale>
       </View>
+      <SimpleModeSwitch sheet />
       <GlassMenu>
         {/* The mockup's bubble for Sua conta (the person's own place), as its `conta`. */}
         <GlassMenuRow key="account" icon="chat" label={t("mobile.vidro.sheet.account")} onPress={() => open("/me")} />

@@ -56,6 +56,8 @@ export interface ChatPrefs {
   textSize?: ChatTextSize;
   /** Show every message in full, without folding it behind See more. */
   fullMessages?: boolean;
+  /** Quieter surfaces and routine reports with the details folded. Independent of Dev mode. */
+  simpleMode?: boolean;
   /** "Always send": a report an agent offers about the app goes with its reply, without asking me. */
   feedbackAuto?: boolean;
   /** Início's sections I hid ("Personalizar"). */
@@ -83,6 +85,7 @@ export const DEFAULT_FULL_MESSAGES = true;
 export const textSizeOf = (prefs: ChatPrefs | undefined): ChatTextSize => prefs?.textSize ?? DEFAULT_TEXT_SIZE;
 export const openAtOf = (prefs: ChatPrefs | undefined): ChatOpenAt => prefs?.openAt ?? DEFAULT_OPEN_AT;
 export const fullMessagesOf = (prefs: ChatPrefs | undefined): boolean => prefs?.fullMessages ?? DEFAULT_FULL_MESSAGES;
+export const simpleModeOf = (prefs: ChatPrefs | undefined): boolean => prefs?.simpleMode === true;
 
 /**
  * A conversation's vertical rhythm, the web's (`--msg-part-gap`, `--msg-turn-gap`, `--msg-card-gap`, `--msg-block`) and
