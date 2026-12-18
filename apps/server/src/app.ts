@@ -284,7 +284,7 @@ export function createApp(options: AppOptions) {
 
   if (options.services) {
     const { auth, config, db } = options.services;
-    const handleAuth = authHandler(auth, db);
+    const handleAuth = authHandler(auth, db, config.TRUSTED_PROXIES);
     const serverError = signInPageUrl(config.PUBLIC_URL, { error: "server_error" });
     api.on(["GET", "POST"], "/auth/*", async (c) => {
       const res = await handleAuth(c.req.raw);

@@ -411,9 +411,15 @@ export const envVars = {
           .filter(Boolean),
       ),
     description:
-      "Comma-separated IPs/CIDRs of your reverse proxies (load balancer, Cloudflare…). Used to find the real client IP for every rate limit. Leave empty if DougBot is reached directly.",
+      "Comma-separated IPs/CIDRs of your reverse proxies (load balancer, Cloudflare…). Used to find the real client IP for every rate limit. Only a connection from one of these, or from loopback or a private, shared (100.64.0.0/10) or link-local address (a proxy on this machine or its network, such as the compose's Caddy), may name the client in `X-Forwarded-For` or `X-Real-IP`; anyone else's are replaced by the address that connected. Leave empty if DougBot is reached directly.",
     section: "Sign-in",
     example: "10.0.0.0/8,172.16.0.0/12",
+  },
+  TRUSTED_PROXIES_STRICT: {
+    schema: z.enum(["on", "off"]).default("off"),
+    description:
+      "`on`: only a connection from an address listed in `TRUSTED_PROXIES` may name the client in `X-Forwarded-For` or `X-Real-IP`; loopback and private addresses no longer count by themselves. For a machine or network where others than your proxy can reach DougBot's port. List your proxy's own address first: with it missing, everyone behind the proxy counts as one client in every rate limit.",
+    section: "Sign-in",
   },
   TURNSTILE_SITE_KEY: {
     schema: z.string().optional(),

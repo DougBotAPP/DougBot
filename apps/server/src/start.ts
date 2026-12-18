@@ -168,6 +168,7 @@ import { buildEngine } from "./engine";
 import { startFirecrawlLocal } from "./firecrawl-local";
 import { startFreezeWatch } from "./freeze-watch";
 import { FILE_UPLOAD_PATH, MACHINE_UPLOAD_PATH, PORTAL_SEND_PATH, SERVER_BODY_BYTES } from "./http/body-limit";
+import { settleForwardedHeaders } from "./http/client-ip";
 import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
 import { createRouteTimings } from "./http/route-timings";
 import { createLogger, type Logger } from "./logger";
@@ -1174,6 +1175,13 @@ async function boot(
         // A conversation's file streams in up to 2 GB; each route still caps its own body (`apiBodyLimit`).
         maxRequestBodySize: SERVER_BODY_BYTES,
         fetch: (req, srv) => {
+          // Before anything reads it: who the client is, as the connection says unless a proxy opened it.
+          settleForwardedHeaders(
+            req.headers,
+            srv.requestIP(req)?.address,
+            config.TRUSTED_PROXIES,
+            config.TRUSTED_PROXIES_STRICT === "on",
+          );
           // A published app's address (docs/adr/doug-0191-published-apps.md): all of it answered there, so no route, page
           // or socket of the workspace is ever at it.
           if (appsSite.ownsHost(req)) return appsSite.fetch(req);

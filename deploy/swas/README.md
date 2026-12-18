@@ -304,15 +304,24 @@ por ela e conferem que são iguais, também no modo externo, em que o proxy fala
 rede do cliente e não a usa. **Não tire essa porta.**
 
 Ela não é privada. `127.0.0.1` é de todos os logins da máquina, e o Docker entrega ao servidor o que
-chega nela pelo gateway da rede do cliente (`.1`), que está dentro de `TRUSTED_PROXIES`
-(`10.64.<código>.0/24`, a rede inteira: o servidor só aceita o `X-Forwarded-For` de quem vem dessa
-faixa, e o proxy é o `.2`). Na prática, **qualquer login local conversa com o servidor de qualquer
+chega nela pelo gateway da rede do cliente (`.1`). O servidor aceita o `X-Forwarded-For` de quem está em
+`TRUSTED_PROXIES` (`10.64.<código>.0/24`, a rede inteira; o proxy é o `.2`) e também de qualquer
+endereço de loopback ou de rede privada, como o `.1`; só o de quem chega de um endereço público fora da
+lista é trocado pelo endereço da conexão. Na prática, **qualquer login local conversa com o servidor de qualquer
 cliente por essa porta e escolhe o `X-Forwarded-For`**, ou seja, o IP que o servidor registra e usa nos
 limites de uso e na auditoria. Isso não dá acesso a dados (a autenticação é a mesma), mas falsifica o
-IP. Se a máquina tem logins que não são da equipe, estreite o `TRUSTED_PROXIES` do `.env` do cliente
-para o endereço do proxy (`10.64.64.2/32` no modo externo; `10.64.64.1/32` no próprio, em que o Caddy
-chega pelo gateway) e aplique com `doug-cliente iniciar 064`; o `doug-cliente compose` não desfaz uma
-linha que já existe no `.env`.
+IP.
+
+Se a máquina tem logins que não são da equipe, no modo externo, ponha no `.env` do cliente o endereço do
+proxy e o modo estrito, em que só a lista conta, e aplique com `doug-cliente iniciar 064`:
+
+    TRUSTED_PROXIES=10.64.64.2/32
+    TRUSTED_PROXIES_STRICT=on
+
+Estreitar a faixa sem o modo estrito não muda nada, porque o `.1` é um endereço privado. No modo próprio
+não há como separar: o Caddy chega pelo mesmo `.1` que os logins da máquina, então use-o só numa máquina
+em que todos os logins são da equipe. O `doug-cliente compose` não desfaz uma linha que já existe no
+`.env`.
 
 **(a) `proprio`: Caddy próprio, para uma máquina dedicada.** `caddy/compose.yml` roda um Caddy só,
 na rede do host (abre 80 e 443: use só onde elas estão livres), com o `caddy/Caddyfile` importando

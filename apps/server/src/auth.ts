@@ -69,6 +69,7 @@ import { z } from "zod";
 import { listOf } from "./app-links";
 import { desktopSignIn, FRESH_SIGN_IN_MS } from "./desktop-sign-in";
 import { googleRelayOrigin, googleRelaySignIn, managedOrigin } from "./google-relay-sign-in";
+import { requestIp } from "./http/client-ip";
 import { humanCheckRefusal } from "./http/human-check";
 import { humanPassesFor } from "./http/human-pass";
 import type { Logger } from "./logger";
@@ -373,7 +374,7 @@ export function createAuth(deps: {
       },
     },
     advanced: {
-      ipAddress: { trustedProxies: config.TRUSTED_PROXIES },
+      ipAddress: authIpAddress(),
       ...(managedOrigin(config)
         ? {
             cookiePrefix: "__Host-better-auth",
@@ -552,6 +553,17 @@ export function createAuth(deps: {
 export type Auth = ReturnType<typeof createAuth>;
 
 /**
+ * The header Better Auth reads the client's address from: the app's own (`requestIp`, the one every other limit
+ * counts by), which `authHandler` writes over whatever came in. Better Auth's own reading of `x-forwarded-for` keeps
+ * only a one-value header without `trustedProxies`, and never walks past a proxy on the network, so a chain of two
+ * put everyone in one bucket for sign-in and password resets.
+ */
+export const AUTH_CLIENT_IP_HEADER = "x-dougbot-client-ip";
+
+/** `advanced.ipAddress` of Better Auth: the address `authHandler` settled, and nothing a client wrote. */
+export const authIpAddress = () => ({ ipAddressHeaders: [AUTH_CLIENT_IP_HEADER] });
+
+/**
  * This request to Better Auth (`authHandler`): when it began, and the address a provider gave its sign-in
  * (`noteProviderEmail`).
  */
@@ -595,8 +607,11 @@ async function signInStartedAt(): Promise<number | null> {
  * the sign-in page with the provider's address, so the page can offer that account a new password by email; the
  * second as `PROVIDER_EMAIL_UNVERIFIED`, since a new password changes nothing there.
  */
-export function authHandler(auth: Auth, db: Database) {
+export function authHandler(auth: Auth, db: Database, trustedProxies?: readonly string[]) {
   return (request: Request) => {
+    const ip = requestIp(request.headers, trustedProxies);
+    if (ip === "unknown") request.headers.delete(AUTH_CLIENT_IP_HEADER);
+    else request.headers.set(AUTH_CLIENT_IP_HEADER, ip);
     const seen: { startedAt: number; email?: string } = { startedAt: Date.now() };
     return authRequest.run(seen, async () => {
       let res: Response;
