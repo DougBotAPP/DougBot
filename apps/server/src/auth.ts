@@ -6,6 +6,7 @@ import { jwtClaims, nameIsPassword } from "@dougbot/client/lib/text";
 import type { Config } from "@dougbot/config";
 import { and, type Database, eq, ne, schema } from "@dougbot/db";
 import {
+  ACCOUNT_TOKEN_FIELDS,
   accountBlock,
   addressHeld,
   announceProfile,
@@ -31,6 +32,7 @@ import {
   isAgentesCloud,
   isFeedbackRelay,
   onUserCreated,
+  openAccountToken,
   pinnedOwner,
   queueEmail,
   recordSession,
@@ -38,6 +40,7 @@ import {
   requestLocale,
   revokeUserApps,
   type SignupPolicy,
+  sealAccountToken,
   sendProofCode,
   sha256,
   signupAdmission,
@@ -218,6 +221,7 @@ export function createAuth(deps: {
         verification: schema.verifications,
       },
     }),
+    account: { additionalFields: sealedAccountTokens(config.AGENTES_SECRET) },
     user: {
       additionalFields: { locale: { type: "string", required: false, input: false } },
       // The same account under a new address (Sua conta › Perfil), only through `changeAccountEmail`: a link to the new
@@ -551,6 +555,28 @@ export function createAuth(deps: {
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+
+/**
+ * The tokens a sign-in provider gives, sealed as Better Auth's adapter writes `accounts` and opened as it reads them
+ * (ADR 0007); a row written before that, in plain text, reads as it is and is sealed at the person's next sign-in. Not
+ * Better Auth's `encryptOAuthTokens`: that one leaves `idToken` in plain text. These take the place of the same three
+ * fields of its own account table, which its types don't foresee: hence the cast.
+ */
+export const sealedAccountTokens = (secret: string) =>
+  Object.fromEntries(
+    ACCOUNT_TOKEN_FIELDS.map((field) => [
+      field,
+      {
+        type: "string",
+        required: false,
+        returned: false,
+        transform: {
+          input: (value: unknown) => (typeof value === "string" ? sealAccountToken(secret, field, value) : value),
+          output: (value: unknown) => (typeof value === "string" ? openAccountToken(secret, field, value) : value),
+        },
+      },
+    ]),
+  ) as unknown as Record<string, never>;
 
 /**
  * The header Better Auth reads the client's address from: the app's own (`requestIp`, the one every other limit
