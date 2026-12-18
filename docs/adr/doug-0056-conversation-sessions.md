@@ -214,3 +214,27 @@ looked for a `brain_sessions` row with no thread root, and every row has the roo
 find it by its runs (`loadLatestConversationBrainSession`): answered in the main conversation, not in a thread nor in
 the background, and made since the boundary. A reopened session shows its use with no context window until the next
 turn, since that turn starts a new CLI session.
+
+## Addendum 2026-12-18: each tab keeps its own work
+
+A question asked in one tab was answered in another. A run asked a colleague (`ask_agent`) and finished; the person
+switched tabs and asked something else; the colleague's answer came back as a notice with no run of its own, so it
+counted as the tab in front, joined the run working there, and that run answered the other tab's question. A
+`say_now` line of a run still at work in a tab left behind showed in the new one for the same reason.
+
+Work now follows its tab, as T3 Code keeps each thread to itself:
+
+- A message counts as its run's (`sessionRunSql`, the client's `sessionRunOf`): its `agent_run_id`, else the run of a
+  `say_now` line (`meta.sayNow.runId`), else the run a notice was delivered for (`meta.sessionRun`, written by
+  `deliverNotice`'s `forRun`). Held runs keep these in their own session like their replies.
+- A notice for a run whose tab is not in front is held in that tab (`holdInTabOf`, `holdForMessage`): the run id is
+  added to `held_run_ids` of every session made after the tab's latest one, so the tab, opened again, shows it. In
+  `startOrJoinRun` such a notice never joins the run at work in front: it starts or wakes a run of its own, held there
+  too, which reads the other tab's conversation (`sessionWindowOfRun`: the window walked back past the sessions that
+  hold it).
+- A run held back joins only messages of its own tab (`inSessionOf`'s third argument), and the tab in front never
+  counts it as at work (`inCurrentSession`).
+- "# Earlier sessions here" says each is another tab and is not to be answered unless the person asks, and leaves out
+  the stretches the tab already carries.
+- A new CLI session of a tab (another AI, the tab opened again) reads its compacted stretches first
+  (`tabCompacted`), when the newest messages don't hold the whole tab (doug-0092 addendum 2026-12-18).

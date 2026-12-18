@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
-import { and, countQueries, desc, eq, schema } from "@dougbot/db";
+import { and, countQueries, desc, eq, isNotNull, schema } from "@dougbot/db";
 import {
   type Brain,
   type BrainEvent,
   type BrainTurn,
   buildReplacementHandoff,
+  COMPACTED_HEADER,
   caches,
   clearPlanLimits,
   computerPrompt,
@@ -331,6 +332,33 @@ describe("handoff budget, head+tail preservation, and pagination", () => {
     expect(routineRendered).not.toBeNull();
     expect(routineRendered?.text.length).toBeLessThanOrEqual(ROUTINE_HANDOFF_CHARACTERS);
   });
+  test("a tab's compacted stretches lead the handoff only when the excerpts leave messages out (doug-0056 addendum 2026-12-18)", () => {
+    const row = {
+      id: "0193aaaa-0000-7000-8000-000000000003",
+      createdAt: new Date("2026-12-18T12:00:00.000Z"),
+      editedAt: null,
+      authorType: "person" as const,
+      authorUserId: "user_1",
+      authorAgentId: null,
+      author: "user" as const,
+      authorName: "Ana",
+      body: "E o relatório?",
+      agentRunId: null,
+      meta: {},
+      attachments: [],
+    };
+    const compacted = '"Relatório de vendas": combinado o formato em PDF\nStill open: enviar ao financeiro';
+    const history = { recent: [row], latest: [row], hasOlder: true, resetSessionId: null };
+    const withOlder = renderReplacementHandoff(history, new Map(), { compacted });
+    expect(withOlder?.text).toContain(COMPACTED_HEADER);
+    expect(withOlder?.text).toContain("enviar ao financeiro");
+    expect(withOlder?.text.indexOf(COMPACTED_HEADER)).toBeLessThan(withOlder?.text.indexOf("E o relatório?") ?? 0);
+    expect(withOlder?.text.length).toBeLessThanOrEqual(HANDOFF_CHARACTERS);
+    const whole = renderReplacementHandoff({ ...history, hasOlder: false }, new Map(), { compacted });
+    expect(whole?.text).not.toContain(COMPACTED_HEADER);
+    const huge = renderReplacementHandoff(history, new Map(), { compacted: "z".repeat(50_000) });
+    expect(huge?.text.length).toBeLessThanOrEqual(HANDOFF_CHARACTERS);
+  });
 });
 
 describe("replacement session handoff across provider, machine, session_not_found, and turn-1 retry", () => {
@@ -441,6 +469,49 @@ describe("replacement session handoff across provider, machine, session_not_foun
     expect(codexThirdCombined).toContain(HANDOFF_START);
     expect(codexThirdCombined).toContain("PED-7741");
     expect(codexThirdCombined).toContain("codex reply 2");
+
+    // The reply the new AI gave says who handed over to whom (doug-0092 addendum 2026-12-18), once: the next replies
+    // on the same AI, a computer moved, and the conversation's first reply say nothing.
+    const metaOf = async (body: string) =>
+      (
+        await f.db
+          .select({ meta: schema.messages.meta })
+          .from(schema.messages)
+          .where(and(eq(schema.messages.channelId, dm.id), eq(schema.messages.body, body)))
+      )[0]?.meta as { handoff?: unknown } | undefined;
+    expect((await metaOf("codex reply 1"))?.handoff).toEqual({ from: "Claude Code", to: "Codex" });
+    expect((await metaOf("claude reply 1"))?.handoff).toBeUndefined();
+    expect((await metaOf("codex reply 2"))?.handoff).toBeUndefined();
+    expect((await metaOf("codex reply 3"))?.handoff).toBeUndefined();
+  });
+
+  test("an API model changed for another says so under the next reply, once", async () => {
+    f = await setup();
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const say = async (body: string) => {
+      await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, { body });
+      await drainOutbox(f.db, f.handlers);
+    };
+    const lastReply = async () =>
+      (
+        await f.db
+          .select({ meta: schema.messages.meta })
+          .from(schema.messages)
+          .where(and(eq(schema.messages.channelId, dm.id), isNotNull(schema.messages.agentRunId)))
+          .orderBy(desc(schema.messages.createdAt))
+          .limit(1)
+      )[0]?.meta as { handoff?: { from: string; to: string } } | undefined;
+
+    await say("Oi");
+    expect((await lastReply())?.handoff).toBeUndefined();
+    await f.db.update(schema.agents).set({ model: "claude-opus-5-5" }).where(eq(schema.agents.id, f.agent.id));
+    caches.agents.clear();
+    await say("E agora?");
+    const moved = (await lastReply())?.handoff;
+    expect(moved?.from).toContain("Sonnet");
+    expect(moved?.to).toContain("Opus");
+    await say("De novo");
+    expect((await lastReply())?.handoff).toBeUndefined();
   });
 
   test("recovers from runner session_not_found by starting a fresh replacement session with the full handoff and updating agent_cli_sessions", async () => {

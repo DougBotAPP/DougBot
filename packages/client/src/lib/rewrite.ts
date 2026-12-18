@@ -22,7 +22,7 @@ function plain(m: Message) {
     m.body.length <= 16000 &&
     !/::\w+\[|```/.test(m.body) &&
     Object.keys(m.meta ?? {}).every(
-      (k) => k === "origins" || k === "work" || k === "speedFallback" || k === "modelStandIn",
+      (k) => k === "origins" || k === "work" || k === "speedFallback" || k === "modelStandIn" || k === "handoff",
     )
   );
 }
