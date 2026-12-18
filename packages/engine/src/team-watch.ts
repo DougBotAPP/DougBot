@@ -740,7 +740,7 @@ async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, 
     // Over the day's rows: it waits, untold, for a later look.
     if ((today?.n ?? 0) >= TEAM_WATCH_DAILY_ROWS) continue;
     const first = fresh[0] as Problem;
-    const [made] = await notify(deps, {
+    await notify(deps, {
       orgId,
       userIds: [g.userId],
       kind: "team_watch",
@@ -750,8 +750,10 @@ async function tellProblems(deps: NotificationDeps, orgId: string, lodi: Agent, 
       actor: { type: "agent", id: lodi.id },
       source,
       latest,
+      // Made as it is, naming everyone at once: one event, one verdict for its banner and its push
+      // (docs/adr/doug-0204-notice-gatekeeper.md), never a row counted again right after.
+      count: names.length,
     });
-    if (made && names.length > 1) await rewriteNotification(deps, made.id, { count: names.length, source, latest });
     await markTold(g.userId, fresh);
   }
 }

@@ -129,6 +129,7 @@ import {
   setDougTeamTrouble,
   setLabPathServerDefault,
   setMessageLinkBase,
+  setNoticePresence,
   setPlatformCapDefault,
   setPortalCardFiles,
   setRestrictionNotices,
@@ -775,6 +776,9 @@ async function boot(
   // ADR 0237: people's computers lend their internet to this server's own computer and its reads of web pages, except
   // where a provisioner makes the workspaces' computers (the Cloud), which borrow alone.
   setServerLending(config.MACHINE_PROVISIONING !== "external");
+  // The notice gatekeeper spends the day's interruption only on what could reach someone: the app open is one way
+  // (docs/adr/doug-0204-notice-gatekeeper.md §3).
+  setNoticePresence(adapters.presence);
   // Per-process caches for agent/org/channel config, scopes, connections, credential rows (30 s TTL).
   enableCaches();
   enableAccountStandIns(config.AI_ACCOUNT_STAND_IN);

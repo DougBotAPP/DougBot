@@ -14,7 +14,7 @@ import { earlierSessionOf } from "./conversation-sessions";
 import { errorNumber } from "./errors";
 import { mediaOf } from "./media";
 import { type PreviewMediaKind, previewMediaKind, voiceOf } from "./message-preview";
-import { gatePush, noticeUncertain } from "./notice-gate";
+import { gatePush, noticeUncertain, type PushMoment } from "./notice-gate";
 import { NOTICE_KINDS, type NoticePrefs, noticeOn, readNoticePrefs } from "./notice-prefs";
 import type { NotificationActor, NotificationLatest, NotificationSource } from "./notifications";
 import { enqueue } from "./outbox";
@@ -142,7 +142,9 @@ export function pushWorthy(
 /**
  * A row the person wants on their devices now (their choices, read by the caller when it has them) enqueues
  * `push.send` once per `dedupeKey`, when they have a phone or a browser registered: `notify` for a group's first
- * event, and a reminder or a snooze's wake under keys of their own.
+ * event, and a reminder or a snooze's wake under keys of their own. The job carries the version its banner was decided
+ * for (`count`, `PushMoment`), so the push asks the gatekeeper about that same version whatever its row says by then
+ * (docs/adr/doug-0204-notice-gatekeeper.md).
  */
 export async function enqueuePush(
   db: Database,
@@ -150,8 +152,8 @@ export async function enqueuePush(
   now = new Date(),
   prefs?: NoticePrefs,
   dedupeKey = `push.send:${row.id}`,
-  /** A wake of the person's own "Volto a avisar" (its time): the push is theirs (`gatePush`'s `wake`). */
-  wake?: number,
+  /** A wake of the person's own "Volto a avisar", or a reminder the server sends (their time; `gatePush`). */
+  moment: PushMoment = {},
 ): Promise<boolean> {
   if (!pushWorthy(row, now, prefs ?? (await readNoticePrefs(db, row.orgId, row.userId)))) return false;
   const hasDevice = cachesEnabled()
@@ -172,7 +174,12 @@ export async function enqueuePush(
   await enqueue(db, {
     orgId: row.orgId,
     kind: "push.send",
-    payload: { notificationId: row.id, ...(wake ? { wake } : {}) },
+    payload: {
+      notificationId: row.id,
+      count: row.count,
+      ...(moment.wake ? { wake: moment.wake } : {}),
+      ...(moment.remind ? { remind: moment.remind } : {}),
+    },
     dedupeKey,
     maxAttempts: 4,
   });
@@ -510,7 +517,7 @@ export function pushQuote(latest: Pick<NotificationLatest, "text" | "meta">): st
 export async function deliverPush(
   deps: PushDeps,
   notificationId: string,
-  options: { held?: boolean; wake?: number | null } = {},
+  options: { held?: boolean; wake?: number | null; remind?: number | null; count?: number | null } = {},
 ): Promise<PushDelivery> {
   const none: PushDelivery = { sent: 0, removed: 0, failed: 0 };
   if (!deps.push && !deps.webPush) return none;
@@ -531,8 +538,10 @@ export async function deliverPush(
 
   // The person's quiet hours and the notice's own validity (docs/adr/doug-0204-notice-gatekeeper.md §4): held now is
   // never sent later (the inbox keeps it, the summary counts it), and what goes carries an expiry that ends before the
-  // next quiet starts. The same verdict the banner got for this version (`notify`).
-  const gate = await gatePush(db, row, { wake: options.wake ?? null, now });
+  // next quiet starts. The same verdict the banner got for this version (`notify`): the one the job was enqueued for,
+  // even if its row was counted again since.
+  const version = options.count ? { ...row, count: options.count } : row;
+  const gate = await gatePush(db, version, { wake: options.wake ?? null, remind: options.remind ?? null, now });
   if (gate.held) return gate.gated ? { ...none, gated: true } : { ...none, quiet: true };
 
   if (
@@ -544,8 +553,15 @@ export async function deliverPush(
     await enqueue(db, {
       orgId: row.orgId,
       kind: "push.send",
-      payload: { notificationId: row.id, held: true, ...(options.wake ? { wake: options.wake } : {}) },
-      dedupeKey: `push.send:${row.id}:held`,
+      payload: {
+        notificationId: row.id,
+        held: true,
+        count: version.count,
+        ...(options.wake ? { wake: options.wake } : {}),
+        ...(options.remind ? { remind: options.remind } : {}),
+      },
+      // A wake or a reminder holds under a key of its own: an earlier version's hold never swallows it.
+      dedupeKey: `push.send:${row.id}:held${options.wake ? `:woke:${options.wake}` : options.remind ? `:remind:${options.remind}` : ""}`,
       runAt: new Date(now.getTime() + PUSH_ACTIVE_DELAY_MS),
       maxAttempts: 4,
     });

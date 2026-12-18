@@ -1,3 +1,4 @@
+import type { Presence } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { personLocale } from "./requester";
 
@@ -8,8 +9,18 @@ import { personLocale } from "./requester";
  * the quiet hours, a push's expiry), then what reads and writes the person's choices and the `unasked_notices` rows.
  */
 
-const { unaskedNotices, organizationMembers, organizationSettings, messages, notifications, blockActions, routines } =
-  schema;
+const {
+  unaskedNotices,
+  organizationMembers,
+  organizationSettings,
+  messages,
+  notifications,
+  blockActions,
+  routines,
+  pushDevices,
+  channels,
+  channelMembers,
+} = schema;
 
 export const GATE_OUTCOMES = ["silent", "digest", "now", "approval"] as const;
 export type GateOutcome = (typeof GATE_OUTCOMES)[number];
@@ -339,6 +350,35 @@ export async function setGateSettings(
 
 // ── Gating ───────────────────────────────────────────────────────────────────
 
+/** Who has the app open (a realtime connection), set at boot (`setNoticePresence`); null reads as nobody. */
+let noticePresence: Pick<Presence, "online"> | null = null;
+
+/** The server's presence, which tells the gatekeeper who has the app open. */
+export function setNoticePresence(presence: Pick<Presence, "online"> | null): void {
+  noticePresence = presence;
+}
+
+/**
+ * How a notice that rings could reach the person now (§3): the app open in this workspace (`app`: its banner reaches
+ * them as it is decided), a phone or a browser registered (`device`: its push will), or nothing (`none`). Only what can
+ * interrupt spends the day's interruption and counts as said for the three in a row.
+ */
+export async function reachOf(db: Executor, orgId: string, userId: string): Promise<"app" | "device" | "none"> {
+  if (noticePresence) {
+    try {
+      if ((await noticePresence.online(orgId)).includes(userId)) return "app";
+    } catch {
+      // Presence unreadable: what the devices say.
+    }
+  }
+  const [device] = await db
+    .select({ id: pushDevices.id })
+    .from(pushDevices)
+    .where(eq(pushDevices.userId, userId))
+    .limit(1);
+  return device ? "device" : "none";
+}
+
 export interface GateInput {
   orgId: string;
   userId: string;
@@ -366,6 +406,11 @@ export interface GateInput {
   notificationId?: string | null;
   agentId?: string | null;
   channelId?: string | null;
+  /**
+   * The thread a check-in's question lives in (its run's thread, or the question's own replies): an answer there takes
+   * it out of the summary (`pendingDigest`), a word anywhere else in a shared channel doesn't.
+   */
+  threadId?: string | null;
   now?: Date;
 }
 
@@ -382,12 +427,15 @@ export interface GateDecision {
  */
 export const HELD_FOR_SUMMARY = "heldForSummary";
 
-/** Interruptions today: what rang, critical aside. */
+/**
+ * Interruptions today: what rang and could reach the person, critical aside (§3). A notice nobody could be reached by
+ * (`unreached`: no device, the app closed) or whose push no device confirmed (`uncertain`) interrupted no one.
+ */
 async function ringsOn(db: Executor, orgId: string, userId: string, day: string): Promise<number> {
   const [row] = rowsOf<{ n: number }>(
     await db.execute(sql`select count(*)::int as n from ${unaskedNotices}
       where org_id = ${orgId}::uuid and user_id = ${userId} and day = ${day}
-        and outcome = 'now' and rings and not critical and status <> 'dropped'`),
+        and outcome = 'now' and rings and not critical and status = 'delivered'`),
   );
   return row?.n ?? 0;
 }
@@ -412,11 +460,12 @@ export function settleAsks(prefs: GatePrefs, now: Date): boolean {
 }
 
 /**
- * The last `UNANSWERED_STREAK` notices of a category that went out, and whether each got a reaction (§5): any press
- * on it ("Agora não", "Menos disso", a card's own button or its "Abrir", `reaction`; for a push, reading, finishing,
- * snoozing or deciding its notification, `noticePushReacted`), a button of its cards that ran (`block_actions` done by
- * the person), its notification read or finished by the person after it, or the person writing in that conversation
- * after it. Only none of these is "no reaction".
+ * The last `UNANSWERED_STREAK` notices of a category that reached the person (`delivered`: an unreached or uncertain
+ * one interrupted no one, §3), and whether each got a reaction (§5): any press on it ("Agora não", "Menos disso", a
+ * card's own button or its "Abrir", `reaction`; for a push, reading, finishing, snoozing or deciding that very
+ * notification, `noticePushReacted`), a button of its cards that ran (`block_actions` done by the person), or the
+ * person writing in that conversation after it. Only none of these is "no reaction": clearing the whole inbox at once
+ * ("Marcar tudo como lido", "Concluir todas") reacts to nothing in particular.
  */
 async function unansweredStreak(db: Executor, orgId: string, userId: string, category: GateCategory) {
   const rows = rowsOf<{ agent_id: string | null; reacted: boolean }>(
@@ -429,14 +478,10 @@ async function unansweredStreak(db: Executor, orgId: string, userId: string, cat
           or exists (
             select 1 from ${blockActions} b
             where b.org_id = n.org_id and b.done_by_user_id = n.user_id and b.done_at is not null
-              and (n.refs -> 'artifactIds') @> jsonb_build_array(b.artifact_id::text))
-          or exists (
-            select 1 from ${notifications} x
-            where x.id::text = n.refs ->> 'notificationId' and x.user_id = n.user_id
-              and ((x.read_at is not null and x.read_at >= n.created_at) or x.done_by_user))) as reacted
+              and (n.refs -> 'artifactIds') @> jsonb_build_array(b.artifact_id::text))) as reacted
       from ${unaskedNotices} n
       where n.org_id = ${orgId}::uuid and n.user_id = ${userId} and n.category = ${category}
-        and n.outcome in ('now', 'approval') and n.status in ('delivered', 'uncertain')
+        and n.outcome in ('now', 'approval') and n.status = 'delivered'
       order by n.created_at desc
       limit ${UNANSWERED_STREAK}`),
   );
@@ -501,6 +546,10 @@ export async function gateNotice(db: Executor, input: GateInput): Promise<GateDe
       }
     }
     if (changed) await writeGatePrefs(tx, input.orgId, input.userId, prefs);
+    // What rings is said only where it can reach the person (§3): with no device and the app closed it is
+    // `unreached`, so it spends nothing of the day and is not one of three ignored.
+    const reach =
+      decision.outcome === "now" && rings && !critical ? await reachOf(tx, input.orgId, input.userId) : null;
     const status =
       decision.outcome === "silent"
         ? "dropped"
@@ -508,7 +557,14 @@ export async function gateNotice(db: Executor, input: GateInput): Promise<GateDe
           ? decision.held
             ? "held"
             : "queued"
-          : "delivered";
+          : reach === "none"
+            ? "unreached"
+            : "delivered";
+    const refs = {
+      ...(input.notificationId ? { notificationId: input.notificationId } : {}),
+      ...(input.threadId ? { threadId: input.threadId } : {}),
+      ...(reach && reach !== "none" ? { reach } : {}),
+    };
     // Kept for the summary, it lives as long as its line is worth it, never shorter than the next summary when the
     // source says so (§3): nothing waits for a summary only to expire before one comes.
     const validUntil =
@@ -533,7 +589,7 @@ export async function gateNotice(db: Executor, input: GateInput): Promise<GateDe
         summary: (input.summary ?? "").replace(/\s+/g, " ").trim().slice(0, 280),
         agentId: input.agentId ?? null,
         channelId: input.channelId ?? null,
-        ...(input.notificationId ? { refs: { notificationId: input.notificationId } } : {}),
+        refs,
         validUntil,
         createdAt: now,
         settledAt: status === "dropped" ? now : null,
@@ -556,7 +612,9 @@ export async function noticeSaid(
     .set({
       ...(refs.messageId ? { messageId: refs.messageId } : {}),
       ...(refs.channelId ? { channelId: refs.channelId } : {}),
-      ...(refs.artifactIds?.length ? { refs: { artifactIds: refs.artifactIds } } : {}),
+      ...(refs.artifactIds?.length
+        ? { refs: sql`${unaskedNotices.refs} || ${JSON.stringify({ artifactIds: refs.artifactIds })}::jsonb` }
+        : {}),
       settledAt: now,
     })
     .where(eq(unaskedNotices.id, id));
@@ -586,13 +644,20 @@ export const NOTICE_UNCERTAIN = "noticeUncertain";
 
 /**
  * Its push wasn't confirmed by the provider (§6): `uncertain`, and the message that said it carries
- * `meta.noticeUncertain`, which the apps show as a discreet mark. Nothing is sent again, nor elsewhere.
+ * `meta.noticeUncertain`, which the apps show as a discreet mark. Nothing is sent again, nor elsewhere. One the open
+ * app already showed as it was decided (`refs.reach` `app`) reached the person: it stays said.
  */
 export async function noticeUncertain(db: Executor, id: string, now = new Date()): Promise<void> {
   const [row] = await db
     .update(unaskedNotices)
     .set({ status: "uncertain", settledAt: now })
-    .where(and(eq(unaskedNotices.id, id), eq(unaskedNotices.status, "delivered")))
+    .where(
+      and(
+        eq(unaskedNotices.id, id),
+        eq(unaskedNotices.status, "delivered"),
+        sql`${unaskedNotices.refs} ->> 'reach' is distinct from 'app'`,
+      ),
+    )
     .returning({ orgId: unaskedNotices.orgId, messageId: unaskedNotices.messageId });
   if (!row?.messageId) return;
   await db
@@ -805,14 +870,20 @@ export interface Digest {
  */
 export async function pendingDigest(db: Executor, orgId: string, userId: string, now = new Date()): Promise<Digest> {
   await releaseHeld(db, orgId, userId, now);
-  // A check-in's question kept for the summary lives until a summary takes it (§3), unless the person answered it in
-  // that conversation meanwhile: then it is no longer true.
+  // A check-in's question kept for the summary lives until a summary takes it (§3), unless the person answered it
+  // meanwhile: in the question's thread, in their conversation with the agent, or mentioning the agent where it asked.
+  // Anything else they say in a shared channel is not an answer, and never takes the question away unsaid.
   await db.execute(sql`update ${unaskedNotices} n set status = 'dropped', settled_at = ${now}
     where n.org_id = ${orgId}::uuid and n.user_id = ${userId} and n.status = 'queued' and n.category = 'check_in'
-      and n.channel_id is not null and exists (
+      and exists (
         select 1 from ${messages} m
-        where m.org_id = n.org_id and m.channel_id = n.channel_id and m.author_user_id = n.user_id
-          and m.created_at > n.created_at and m.deleted_at is null)`);
+        where m.org_id = n.org_id and m.author_user_id = n.user_id
+          and m.created_at > n.created_at and m.deleted_at is null
+          and ((m.channel_id = n.channel_id and m.thread_id::text = n.refs ->> 'threadId')
+            or (n.agent_id is not null and m.channel_id = n.channel_id and n.agent_id = any(m.mentioned_agent_ids))
+            or (n.agent_id is not null and exists (
+              select 1 from ${channels} c join ${channelMembers} cm on cm.channel_id = c.id
+              where c.org_id = n.org_id and c.id = m.channel_id and c.kind = 'dm' and cm.agent_id = n.agent_id))))`);
   const rows = await db
     .select({
       id: unaskedNotices.id,
@@ -931,12 +1002,27 @@ export async function ownReminder(db: Executor, row: { orgId: string; userId: st
 }
 
 /**
- * The version of a notification a verdict is about: each event that opens or merges its row (`count`), or one wake of
- * the person's "Volto a avisar" (`wake`, the wake's time), which is a notice of its own the person asked for and never
- * inherits the verdict of the push it snoozed.
+ * When a notification rings again (§4): a wake of the person's own "Volto a avisar" (`wake`, the wake's time), a notice
+ * of its own they asked for, outside the day's limit and the summary; or a reminder the server sends of it (`remind`,
+ * the reminder's time: an agent still needing them in the browser, a day's "Esperando você"), a new moment the
+ * gatekeeper judges as any notice. Neither inherits the verdict of an earlier push of the same row.
  */
-export const pushVersionKey = (row: { id: string; count?: number }, wake?: number | null) =>
-  wake ? `push:${row.id}:woke:${wake}` : `push:${row.id}:${row.count ?? 1}`;
+export interface PushMoment {
+  wake?: number | null;
+  remind?: number | null;
+}
+
+/**
+ * The version of a notification a verdict is about: each event that opens or merges its row (`count`, as the event
+ * left it: a producer that adjusts its row right after is the same operation, decided once), a wake of the person's
+ * "Volto a avisar", or one reminder of it (`PushMoment`).
+ */
+export const pushVersionKey = (row: { id: string; count?: number }, moment: PushMoment = {}) =>
+  moment.wake
+    ? `push:${row.id}:woke:${moment.wake}`
+    : moment.remind
+      ? `push:${row.id}:remind:${moment.remind}`
+      : `push:${row.id}:${row.count ?? 1}`;
 
 /**
  * Whether a notification may ring now (§4): its push, and the banner and sound of the apps (`notification.upserted`'s
@@ -960,7 +1046,7 @@ export async function gatePush(
     latest: unknown;
     count?: number;
   },
-  options: { reminder?: boolean; wake?: number | null; now?: Date } = {},
+  options: { reminder?: boolean; wake?: number | null; remind?: number | null; now?: Date } = {},
 ): Promise<PushGate> {
   const now = options.now ?? new Date();
   const prefs = await readGatePrefs(db, row.orgId, row.userId);
@@ -971,9 +1057,10 @@ export async function gatePush(
     typeof messageId === "string" && messageId ? await noticeOfMessage(db, row.orgId, row.userId, messageId) : null;
   const reminder = options.reminder ?? (await ownReminder(db, row));
   const exempt = reminder || CRITICAL_PUSH_KINDS.has(row.kind) || notice?.critical === true;
-  const key = pushVersionKey(row, options.wake);
+  const key = pushVersionKey(row, { wake: options.wake, remind: options.remind });
   if (!exempt) {
-    // A version the quiet hours held stays held, whichever of the banner and the push asks, and whenever.
+    // A version the quiet hours held stays held, whichever of the banner and the push asks, and whenever. A later
+    // reminder or wake is a version of its own (`pushVersionKey`): what the night held never silences it.
     const [kept] = await db
       .select({ id: unaskedNotices.id })
       .from(unaskedNotices)
@@ -982,16 +1069,15 @@ export async function gatePush(
           eq(unaskedNotices.orgId, row.orgId),
           eq(unaskedNotices.userId, row.userId),
           eq(unaskedNotices.category, "held_push"),
-          sql`${unaskedNotices.refs} ->> 'pushKey' = ${key}`,
+          sql`(${unaskedNotices.refs} -> 'pushKeys') @> jsonb_build_array(${key}::text)`,
         ),
       )
       .limit(1);
     if (kept) return { held: true, ttlSeconds: 0, noticeId: notice?.id ?? null };
   }
   if (quiet.quiet && !exempt) {
-    const refs = { notificationId: row.id, pushKey: key };
     const [already] = await db
-      .select({ id: unaskedNotices.id })
+      .select({ id: unaskedNotices.id, refs: unaskedNotices.refs })
       .from(unaskedNotices)
       .where(
         and(
@@ -1002,7 +1088,13 @@ export async function gatePush(
         ),
       )
       .limit(1);
-    if (already) await db.update(unaskedNotices).set({ refs }).where(eq(unaskedNotices.id, already.id));
+    // One row per notification, which remembers every version the quiet held.
+    const refs = { notificationId: row.id, pushKeys: [...new Set([...(already?.refs.pushKeys ?? []), key])] };
+    if (already)
+      await db
+        .update(unaskedNotices)
+        .set({ refs, ...(options.remind ? { status: "held", settledAt: null } : {}) })
+        .where(eq(unaskedNotices.id, already.id));
     else {
       await db.insert(unaskedNotices).values({
         orgId: row.orgId,

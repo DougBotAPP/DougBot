@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { apnsRequest, createFakePushSender, fcmMessage, userTopic } from "@dougbot/adapters";
+import { apnsRequest, createFakePushSender, createMemoryPresence, fcmMessage, userTopic } from "@dougbot/adapters";
 import { and, eq, schema, sql } from "@dougbot/db";
 import { parseBlockSpec } from "@dougbot/ui/blocks/spec";
 import { deliverPush, drainOutbox, notify, postPersonMessage, registerPushDevice } from "../src";
@@ -24,6 +24,7 @@ import {
   quietNow,
   readGatePrefs,
   setGateSettings,
+  setNoticePresence,
   sweepNoticeGate,
 } from "../src/notice-gate";
 import { askOnceOnOpen, GATE_ASK_META } from "../src/notice-gate-ask";
@@ -31,8 +32,11 @@ import { noticePrefsView, setNoticeGate } from "../src/notice-prefs";
 import { quietForPeople, remindBrowserHandoffNotifications } from "../src/notification-producers";
 import {
   decidedByPerson,
+  markAllNotificationsRead,
   markNotificationDone,
   markNotificationRead,
+  remindNotifications,
+  rewriteNotification,
   snoozeNotification,
   wakeSnoozedNotifications,
 } from "../src/notifications";
@@ -54,13 +58,17 @@ const { unaskedNotices, organizationMembers } = schema;
 const ZONE = "America/Sao_Paulo";
 const at = (iso: string) => new Date(`${iso}-03:00`);
 
-/** The fixture's owner, in São Paulo, with the defaults (the fixture turns quiet hours off for every other test). */
+/**
+ * The fixture's owner, in São Paulo, with the defaults (the fixture turns quiet hours off for every other test), and a
+ * phone, so what rings can reach them (§3).
+ */
 async function inSaoPaulo() {
   f = await setup();
   await f.db
     .update(organizationMembers)
     .set({ timezone: ZONE, noticeGate: {} })
     .where(and(eq(organizationMembers.orgId, f.org.id), eq(organizationMembers.userId, f.owner.id)));
+  await registerPushDevice(f.db, f.owner.id, { token: "5a0d".repeat(16), platform: "ios", locale: "pt-BR" });
 }
 
 const gate = (over: Partial<GateInput> & { key: string; now: Date }) =>
@@ -935,6 +943,7 @@ describe("an unasked push and the person", () => {
       .update(organizationMembers)
       .set({ timezone: "UTC", noticeGate: {} })
       .where(eq(organizationMembers.userId, f.owner.id));
+    await registerPushDevice(f.db, f.owner.id, { token: "c4ec".repeat(16), platform: "ios", locale: "pt-BR" });
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev prepara o orçamento",
     });
@@ -957,8 +966,19 @@ describe("an unasked push and the person", () => {
     await sweepNoticeGate(f.db, day(2, 8));
     const digest = await pendingDigest(f.db, f.org.id, f.owner.id, day(2, 8));
     expect(digest.lines).toContain("Achei o orçamento. Posso mandar para o cliente?");
-    // Answered in the conversation before the summary: no longer true, dropped.
-    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "pode" });
+    // A word about something else in #general, shared with everyone, is no answer: it is still there.
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "bom dia, pessoal! alguém viu o carregador?",
+    });
+    expect((await pendingDigest(f.db, f.org.id, f.owner.id, new Date())).lines).toContain(
+      "Achei o orçamento. Posso mandar para o cliente?",
+    );
+    // Answered in the question's thread before the summary: no longer true, dropped.
+    expect(kept?.refs.threadId).toBeTruthy();
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "pode",
+      threadId: kept?.refs.threadId ?? null,
+    });
     const after = await pendingDigest(f.db, f.org.id, f.owner.id, new Date());
     expect(after.lines).not.toContain("Achei o orçamento. Posso mandar para o cliente?");
     const [dropped] = await f.db
@@ -966,5 +986,335 @@ describe("an unasked push and the person", () => {
       .from(unaskedNotices)
       .where(eq(unaskedNotices.id, kept?.id ?? ""));
     expect(dropped?.status).toBe("dropped");
+  });
+});
+
+describe("each verdict is about what could reach the person, once", () => {
+  /** A member in UTC, quiet from 22:00 to 08:00 where a test asks for it, with a phone unless told otherwise. */
+  async function member(opts: { quiet?: boolean; phone?: boolean } = {}) {
+    f = await setup();
+    const person = await addMember(f.db, f.org.id, "admin");
+    await f.db
+      .update(organizationMembers)
+      .set({
+        timezone: "UTC",
+        noticeGate: opts.quiet ? { quietStart: 22 * 60, quietEnd: 8 * 60 } : { quietStart: 0, quietEnd: 0 },
+      })
+      .where(eq(organizationMembers.userId, person.id));
+    if (opts.phone !== false)
+      await registerPushDevice(f.db, person.id, { token: "d00d".repeat(16), platform: "ios", locale: "pt-BR" });
+    return person;
+  }
+  const day = (n: number, hh = 12, mm = 0) => new Date(Date.UTC(2026, 11, 10 + n, hh, mm, 0));
+  const deps = (now: Date) => ({ db: f.db, pubsub: f.pubsub, now: () => now });
+  const alerts = (userId: string) => {
+    const seen: { type: string; alert?: boolean }[] = [];
+    f.pubsub.subscribe(userTopic(f.org.id, userId), (e) => seen.push(e as { type: string; alert?: boolean }));
+    return () => seen.filter((e) => e.type === "notification.upserted").map((e) => e.alert);
+  };
+  /** Every `push.send` job waiting, run as the worker runs it (`jobs.ts`), then gone. */
+  async function runPushes(push: ReturnType<typeof createFakePushSender>, now: Date) {
+    const jobs = await f.db
+      .select()
+      .from(schema.outbox)
+      .where(and(eq(schema.outbox.kind, "push.send"), eq(schema.outbox.status, "pending")));
+    for (const job of jobs) {
+      const n = (k: string) => (typeof job.payload[k] === "number" ? (job.payload[k] as number) : null);
+      await deliverPush({ db: f.db, push, now: () => now }, String(job.payload.notificationId), {
+        held: job.payload.held === true,
+        wake: n("wake"),
+        remind: n("remind"),
+        count: n("count"),
+      });
+      await f.db.delete(schema.outbox).where(eq(schema.outbox.id, job.id));
+    }
+  }
+  const proposal = (userId: string, now: Date) =>
+    notify(deps(now), {
+      orgId: f.org.id,
+      userIds: [userId],
+      kind: "proposal_waiting",
+      groupKey: `proposals:${crypto.randomUUID()}`,
+      waiting: true,
+      actor: { type: "agent", id: f.agent.id },
+      source: { proposalId: crypto.randomUUID() },
+    });
+  const noticesOf = (userId: string) =>
+    f.db.select().from(unaskedNotices).where(eq(unaskedNotices.userId, userId)).orderBy(unaskedNotices.createdAt);
+
+  afterEach(() => setNoticePresence(null));
+
+  test("a reminder is a moment of its own: the browser's 'still needs you' rings after a night that held it", async () => {
+    const person = await member({ quiet: true });
+    const push = createFakePushSender();
+    const handoffId = crypto.randomUUID();
+    await notify(deps(day(0, 7, 30)), {
+      orgId: f.org.id,
+      userIds: [person.id],
+      kind: "browser_handoff",
+      groupKey: `browser_handoff:${handoffId}`,
+      waiting: true,
+      actor: { type: "agent", id: f.agent.id },
+      source: { channelId: f.general.id },
+      latest: { text: "Preciso de você no navegador" },
+    });
+    // 07:30, inside the quiet: held, never sent later.
+    await runPushes(push, day(0, 7, 30));
+    expect(push.sent).toEqual([]);
+    // 09:00, the quiet over: the reminder rings, banner, sound and push alike.
+    const seen = alerts(person.id);
+    await remindBrowserHandoffNotifications(deps(day(0, 9)), f.org.id, handoffId);
+    await runPushes(push, day(0, 9));
+    expect(seen()).toEqual([true]);
+    expect(push.sent).toHaveLength(1);
+    // Days later, in the afternoon, it is still not the night's: its banner rings. One inside a later night is that
+    // night's to hold.
+    await remindBrowserHandoffNotifications(deps(day(3, 15)), f.org.id, handoffId);
+    await remindBrowserHandoffNotifications(deps(day(3, 23)), f.org.id, handoffId);
+    expect(seen()).toEqual([true, true, false]);
+  });
+
+  test("the day's 'Esperando você' reminder rings for an approval, a question or a secret born at night", async () => {
+    for (const kind of ["approval", "agent_question", "secret_request"] as const) {
+      const person = await member({ quiet: true });
+      const push = createFakePushSender();
+      const groupKey = `${kind}:${crypto.randomUUID()}`;
+      await notify(deps(day(0, 23)), {
+        orgId: f.org.id,
+        userIds: [person.id],
+        kind,
+        groupKey,
+        waiting: true,
+        actor: { type: "agent", id: f.agent.id },
+        source: { channelId: f.general.id },
+        latest: { text: "Qual CNPJ uso na nota?" },
+      });
+      await runPushes(push, day(0, 23));
+      expect(push.sent).toEqual([]);
+      const seen = alerts(person.id);
+      // The next afternoon, as team-watch reminds what still waits (`remindUnread`).
+      await remindNotifications(deps(day(1, 15)), f.org.id, groupKey, { reminder: true }, "team_watch:d1", [person.id]);
+      await runPushes(push, day(1, 15));
+      expect([kind, seen()]).toEqual([kind, [true]]);
+      expect([kind, push.sent.length]).toEqual([kind, 1]);
+      await f.close();
+    }
+    f = await setup();
+  });
+
+  test("a notice made naming several at once is one verdict: its banner and its push agree, nothing in the summary", async () => {
+    const person = await member();
+    const seen = alerts(person.id);
+    const push = createFakePushSender();
+    const source = { channelId: f.general.id };
+    const latest = { text: "2 agentes parados" };
+    // As team-watch makes it now: the row with everyone it names, in one event.
+    const [made] = await notify(deps(day(0, 10)), {
+      orgId: f.org.id,
+      userIds: [person.id],
+      kind: "team_watch",
+      groupKey: `team_watch:stuck:${crypto.randomUUID()}:1`,
+      waiting: true,
+      actor: { type: "agent", id: f.agent.id },
+      source,
+      latest,
+      count: 2,
+    });
+    expect(made?.count).toBe(2);
+    await runPushes(push, day(0, 10));
+    expect(seen()).toEqual([true]);
+    expect(push.sent).toHaveLength(1);
+    expect((await noticesOf(person.id)).map((r) => [r.outcome, r.status])).toEqual([["now", "delivered"]]);
+    expect((await pendingDigest(f.db, f.org.id, person.id, day(1, 8))).lines).toEqual([]);
+  });
+
+  test("a row counted again right after its event: the push keeps the version its banner was decided for", async () => {
+    const person = await member();
+    const seen = alerts(person.id);
+    const push = createFakePushSender();
+    const source = { channelId: f.general.id };
+    const latest = { text: "2 agentes parados" };
+    const [made] = await notify(deps(day(0, 10)), {
+      orgId: f.org.id,
+      userIds: [person.id],
+      kind: "team_watch",
+      groupKey: `team_watch:stuck:${crypto.randomUUID()}:1`,
+      waiting: true,
+      actor: { type: "agent", id: f.agent.id },
+      source,
+      latest,
+    });
+    await rewriteNotification(deps(day(0, 10)), made?.id ?? "", { count: 2, source, latest });
+    await runPushes(push, day(0, 10));
+    expect(seen()[0]).toBe(true);
+    expect(push.sent).toHaveLength(1);
+    expect((await noticesOf(person.id)).map((r) => r.outcome)).toEqual(["now"]);
+  });
+
+  test("nothing that could reach the person, nothing spent: no device and the app closed", async () => {
+    const person = await member({ phone: false });
+    await proposal(person.id, day(0, 9));
+    expect((await noticesOf(person.id)).map((r) => [r.category, r.outcome, r.status])).toEqual([
+      ["proposal", "now", "unreached"],
+    ]);
+    // The day's interruption is still there for the agent's check-in.
+    const checkIn = await gateNotice(f.db, {
+      orgId: f.org.id,
+      userId: person.id,
+      source: "instinct_check_in",
+      category: "check_in",
+      key: "run-1",
+      wanted: "now",
+      summary: "Posso mandar o orçamento?",
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      now: day(0, 11),
+    });
+    expect([checkIn.outcome, checkIn.reason]).toEqual(["now", "ok"]);
+    // Nor is what reached nobody one of three ignored: no question about proposals.
+    for (const d of [1, 2, 3]) await proposal(person.id, day(d, 9));
+    expect((await readGatePrefs(f.db, f.org.id, person.id)).ask.proposal).toBeUndefined();
+  });
+
+  test("the app open is a way in: its banner spends the day's interruption, with no device", async () => {
+    const person = await member({ phone: false });
+    const presence = createMemoryPresence();
+    await presence.connect(f.org.id, person.id, "tab-1");
+    setNoticePresence(presence);
+    await proposal(person.id, day(0, 9));
+    expect((await noticesOf(person.id)).map((r) => [r.status, r.refs.reach])).toEqual([["delivered", "app"]]);
+    const checkIn = await gateNotice(f.db, {
+      orgId: f.org.id,
+      userId: person.id,
+      source: "instinct_check_in",
+      category: "check_in",
+      key: "run-1",
+      wanted: "now",
+      summary: "Posso mandar o orçamento?",
+      now: day(0, 11),
+    });
+    expect([checkIn.outcome, checkIn.reason]).toEqual(["digest", "limit"]);
+  });
+
+  test("clearing the inbox at once ('Marcar tudo como lido') is no reaction: the question comes", async () => {
+    const person = await member();
+    const push = createFakePushSender();
+    for (const d of [0, 1, 2]) {
+      await proposal(person.id, day(d, 9));
+      await runPushes(push, day(d, 9));
+    }
+    expect(push.sent).toHaveLength(3);
+    await markAllNotificationsRead(deps(day(2, 20)), person.id, f.org.id);
+    expect((await noticesOf(person.id)).map((r) => r.reaction)).toEqual([null, null, null]);
+    await proposal(person.id, day(3, 9));
+    expect((await readGatePrefs(f.db, f.org.id, person.id)).ask.proposal?.state).toBe("pending");
+  });
+
+  test("resetting the workspace forgets what the gatekeeper learned there, and keeps the person's hours", async () => {
+    const { requestReset, resetWorkspace } = await import("../src/workspace-reset");
+    const person = await member({ quiet: true });
+    for (const d of [0, 1, 2, 3])
+      await gateNotice(f.db, {
+        orgId: f.org.id,
+        userId: person.id,
+        source: "instinct_check_in",
+        category: "check_in",
+        key: `run-${d}`,
+        wanted: "now",
+        summary: `pergunta ${d}`,
+        agentId: f.agent.id,
+        now: day(d, 10),
+      });
+    await lowerCategory(f.db, person.id, f.org.id, "sector_card");
+    const before = await readGatePrefs(f.db, f.org.id, person.id);
+    expect([before.ask.check_in?.state, before.less]).toEqual(["pending", ["sector_card"]]);
+    await requestReset(f.db, f.owner.id, f.org.id);
+    expect(
+      await resetWorkspace(
+        { db: f.db, pubsub: f.pubsub, artifacts: f.artifactDeps, blobs: f.artifactDeps.blobs },
+        f.org.id,
+      ),
+    ).toBe(true);
+    const after = await readGatePrefs(f.db, f.org.id, person.id);
+    expect([after.ask, after.less, after.quietStart, after.quietEnd]).toEqual([{}, [], 22 * 60, 8 * 60]);
+    // Days later, nothing of the old workspace lowers its check-ins.
+    await gateNotice(f.db, {
+      orgId: f.org.id,
+      userId: person.id,
+      source: "instinct_check_in",
+      category: "check_in",
+      key: "fresh-run",
+      wanted: "now",
+      summary: "primeira pergunta depois de zerar",
+      now: day(9, 10),
+    });
+    expect((await readGatePrefs(f.db, f.org.id, person.id)).less).toEqual([]);
+  });
+
+  test("a check-in kept for the summary leaves it only when answered: its thread, the agent's DM, or a mention", async () => {
+    const person = await member();
+    // The day's interruption is gone: every check-in after it waits for the summary.
+    await gateNotice(f.db, {
+      orgId: f.org.id,
+      userId: person.id,
+      source: "sector_cards",
+      category: "sector_card",
+      key: "lead",
+      wanted: "now",
+      now: day(0, 9),
+    });
+    const keep = async (key: string, hh: number) => {
+      const kept = await gateNotice(f.db, {
+        orgId: f.org.id,
+        userId: person.id,
+        source: "instinct_check_in",
+        category: "check_in",
+        key,
+        wanted: "now",
+        summary: `pergunta ${key}`,
+        digestValidUntil: null,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadId: crypto.randomUUID(),
+        now: day(0, hh),
+      });
+      expect(kept.outcome).toBe("digest");
+      const [row] = await f.db.select().from(unaskedNotices).where(eq(unaskedNotices.id, kept.id));
+      return row;
+    };
+    const say = (
+      hh: number,
+      channelId: string,
+      body: string,
+      extra: { threadId?: string; mentionedAgentIds?: string[] } = {},
+    ) =>
+      f.db.insert(schema.messages).values({
+        orgId: f.org.id,
+        channelId,
+        authorType: "person",
+        authorUserId: person.id,
+        body,
+        createdAt: day(0, hh),
+        ...extra,
+      });
+    const waiting = async () => (await pendingDigest(f.db, f.org.id, person.id, day(0, 23))).lines.sort();
+    const thread = await keep("thread", 10);
+    // In #general, about something else entirely: no answer.
+    await say(11, f.general.id, "bom dia, pessoal! alguém viu o carregador?");
+    expect(await waiting()).toEqual(["pergunta thread"]);
+    // In the question's thread: answered.
+    await say(12, f.general.id, "pode mandar", { threadId: thread?.refs.threadId });
+    expect(await waiting()).toEqual([]);
+    // Mentioning the agent where it asked: answered.
+    await keep("mention", 13);
+    await say(14, f.general.id, "@dev pode mandar", { mentionedAgentIds: [f.agent.id] });
+    expect(await waiting()).toEqual([]);
+    // In the conversation with the agent: answered.
+    await keep("dm", 15);
+    await say(16, f.general.id, "almoço às 13h?");
+    expect(await waiting()).toEqual(["pergunta dm"]);
+    const room = await openPersonAgentDm(f.db, f.org.id, person.id, f.agent.id);
+    await say(17, room.id, "sobre aquilo: pode sim");
+    expect(await waiting()).toEqual([]);
   });
 });

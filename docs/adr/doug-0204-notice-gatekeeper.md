@@ -25,9 +25,17 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
    notification (`pushVersionKey`: `push:<id>:<count>`, so a retry of the job is the same notice), and the notice is
    tied to its notification (`refs.notificationId`). The apps' banner and sound (`notification.upserted`'s `alert`,
    which the desktop app's banner, the web tab and the sound read) ask that same verdict for the same version
-   (`alertOf` in `notifications.ts`): one decision for the push and the event, never two counts. Held by the quiet or
-   kept for the summary, the notification is in the inbox with no banner and no sound; a version the quiet held stays
-   held however late its push job runs (`refs.pushKey` on the `held_push` row).
+   (`alertOf` in `notifications.ts`): one decision for the push and the event, never two counts. The push job carries
+   the version its banner was decided for (the payload's `count`), so a row counted again right after its event never
+   gets a second verdict; and a producer that knows how many things one event stands for makes the row with that count
+   at once (`NotifyInput.count`: the team's watch naming several agents), one operation and one verdict. Held by the
+   quiet or kept for the summary, the notification is in the inbox with no banner and no sound; a version the quiet
+   held stays held however late its push job runs (`refs.pushKeys` on the `held_push` row, one row per notification
+   remembering every version it held). A reminder the server sends of a notification (an agent still needing the
+   person in the browser an hour later, the day's "Esperando você" for an approval, an agent's question or a secret)
+   is a moment of its own (`push:<id>:remind:<time>`, the job's `remind`): what the night held of the row before never
+   silences it, and its banner, sound and push share its one verdict. A reminder inside the quiet is held like
+   anything else.
 2. **Four ways out:** `silent` (never said), `digest` (said in the day's summary), `now` (said now, may ring) and
    `approval` (a card that waits in the conversation for the person's decision, ringing nothing). A source that can't
    tell (its judge failed, or it has no verdict) passes `wanted: null`, which is never `now`: it goes to the summary.
@@ -36,7 +44,11 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
    comes after the person's quiet hours: an opening ronda inside them leaves the brief to the job `notice_gate.brief`
    (`DEFERRED_BRIEF_JOB`), a minute after they end, whatever the hour. One
    interruption a day by default (`now` that rings); the person may choose two or three ("Avisos por dia"). Their own
-   reminders are outside the count, and so is what is critical.
+   reminders are outside the count, and so is what is critical. Only what could interrupt spends it (`reachOf`): the
+   app open in the workspace (its banner, `refs.reach` `app`; the server's presence, `setNoticePresence`) or a phone
+   or browser registered (`device`). With neither, the notice is said where it is said but is `unreached`: it spends
+   nothing of the day and is not one of three ignored. A push no device confirmed (`uncertain`) did not interrupt
+   either; one the open app already showed stays `delivered`.
 4. **Quiet hours.** 22:00 to 08:00 in the person's time zone by default ("Não incomodar", editable, the same start and
    end turning it off). While quiet, only the person's own reminders and the critical alerts listed in code
    (`CRITICAL_PUSH_KINDS`: someone using their device now, their workspace's standing) ring. A reminder is the person's
@@ -58,8 +70,10 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
    disso", beside every "Agora não", sends the whole category to the summary. Any press on a notice's card is a
    reaction (its own buttons, recorded `acted`; opening what it points to, `opened`, through
    `POST …/blocks/{artifactId}/opened`), and so is an answer from the person in that conversation. For a push, so is
-   dealing with its notification (`noticePushReacted`): reading or opening it (`opened`), finishing or snoozing it, or
-   deciding what it asked (a proposal, a board's request: `decidedByPerson`), recorded `acted`; "Menos disso" and
+   dealing with that very notification (`noticePushReacted`): reading or opening it (`opened`), finishing or snoozing
+   it, or deciding what it asked (a proposal, a board's request: `decidedByPerson`), recorded `acted`. Clearing the
+   inbox at once ("Marcar tudo como lido", "Concluir todas") reacts to nothing in particular and is no reaction, so the
+   person who only clears the dot is the one who gets the question; "Menos disso" and
    the question's answers are recorded as `less` and `kept`. Three notices of a category in a row with no reaction make
    the gatekeeper ask once, in the next conversation the person opens with the agent that sent them: keep telling me,
    or only in the summary. Two devices opening it at once ask once (a lock per person). When that conversation is not
@@ -67,9 +81,12 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
    notices they are. Left unanswered for a day, or never asked in five days (`ASK_PENDING_MS`), the category goes to
    the summary. Configurações › Notificações (web) and Você › Notificações (phone) list what went to the summary, each
    with "Voltar a avisar" (`PUT …/notification-prefs` with `restore`), which brings it back and is never asked again.
+   Resetting a workspace (ADR 0201) erases its notices and, with them, what the gatekeeper learned of them: the
+   question waiting and the categories sent to the summary (`organization_members` is `RESET_PARTIAL`); the person's
+   quiet hours and notices a day stay.
 6. **A record of every notice** (`unasked_notices`, one row each, made by `EXTRA_COLUMNS`): source, category, key, way
    out, reason, whether it rang, its status (`held`, `queued` for the summary, `delivered`, `digested`, `dropped`,
-   `uncertain`) and the person's reaction, to measure it. When the push provider does not confirm the delivery of a
+   `uncertain`, `unreached`) and the person's reaction, to measure it. When the push provider does not confirm the delivery of a
    notice that rang, it is marked `uncertain`, and so is its message (`meta.noticeUncertain`): the chat shows one quiet
    line under it, on the web and the phone, that the phone's notice may not have come. It is neither sent again blindly
    nor moved to another channel (the outbox does not retry it).
@@ -78,7 +95,7 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
 
 | Source | Category | What it asks for |
 | --- | --- | --- |
-| Instinct mode's check-in (`sweepInstinctCheckIns`) | `check_in` | `now`; its own 2-a-day limit is gone, the 09:00–19:30 window stays. Kept for the summary, its question waits for the next one (`digestValidUntil: null`, at most `QUEUED_KEPT_MS`) instead of expiring with its window to interrupt, and is dropped only when the person answers it in that conversation first |
+| Instinct mode's check-in (`sweepInstinctCheckIns`) | `check_in` | `now`; its own 2-a-day limit is gone, the 09:00–19:30 window stays. Kept for the summary, its question waits for the next one (`digestValidUntil: null`, at most `QUEUED_KEPT_MS`) instead of expiring with its window to interrupt, and is dropped only when the person answers it first: in the question's thread (`refs.threadId`), in their conversation with the agent, or mentioning the agent where it asked. Anything else they say in a shared channel is no answer |
 | Sector cards that arrived (`deliverSectorCards`) | `sector_card` | `now` (they are urgent by construction); the six a day stay as a ceiling |
 | The day's brief | `digest` | the summary itself, once a day |
 | A ronda's report (`deliverRoutineReport`, scheduled slots that aren't the day's opening) | `ronda` | `now` when its changes were urgent, else the summary: the report is still posted in the conversation, marked `meta.heldForSummary`, and notifies nobody (`quietForPeople`); the run itself is never skipped, so the ronda's own work (tasks, answers in other places) goes on |

@@ -1552,6 +1552,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         {
           held: job.payload.held === true,
           wake: typeof job.payload.wake === "number" ? job.payload.wake : null,
+          remind: typeof job.payload.remind === "number" ? job.payload.remind : null,
+          count: typeof job.payload.count === "number" ? job.payload.count : null,
         },
       );
     },

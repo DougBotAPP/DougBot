@@ -25,7 +25,7 @@ import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { NotFoundError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
-import { gatePush, noticePushReacted, personZone, quietNow, readGatePrefs } from "./notice-gate";
+import { gatePush, noticePushReacted, type PushMoment, personZone, quietNow, readGatePrefs } from "./notice-gate";
 import { type NoticePrefs, noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
 import { enqueuePush } from "./push";
@@ -682,6 +682,12 @@ export interface NotifyInput {
   actor?: NotificationActor | null;
   source: NotificationSource;
   latest?: NotificationLatest;
+  /**
+   * What a row of its own (a kind that doesn't merge) stands for from the start, when it gathers several things at once
+   * (`team_watch` naming several agents): one event, so its banner and its push are one verdict about it as it is
+   * (docs/adr/doug-0204-notice-gatekeeper.md), never a row made and then counted again.
+   */
+  count?: number;
 }
 
 /**
@@ -690,10 +696,17 @@ export interface NotifyInput {
  * (docs/adr/doug-0204-notice-gatekeeper.md §4): held by the quiet hours or kept for the summary, it is in the inbox
  * without a banner or a sound. When in doubt (the verdict failed), it doesn't ring.
  */
-async function alertOf(deps: NotificationDeps, row: Row, prefs: NoticePrefs, wake?: number): Promise<boolean> {
+async function alertOf(
+  deps: NotificationDeps,
+  row: Row,
+  prefs: NoticePrefs,
+  moment: PushMoment = {},
+): Promise<boolean> {
   if (!noticeOn(prefs, row.kind, row.waiting)) return false;
   try {
-    return !(await gatePush(deps.db, row, { now: nowOf(deps), wake: wake ?? null })).held;
+    return !(
+      await gatePush(deps.db, row, { now: nowOf(deps), wake: moment.wake ?? null, remind: moment.remind ?? null })
+    ).held;
   } catch {
     return false;
   }
@@ -733,8 +746,9 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
   const out: NotificationView[] = [];
   for (const member of members) {
     const { userId } = member;
-    const row = await upsertOne(deps, input, userId);
-    if (!row) continue;
+    const made = await upsertOne(deps, input, userId);
+    if (!made) continue;
+    const { row, opened } = made;
     const view = notificationView(row);
     out.push(view);
     // Whether it reaches their devices as a notification (ADR 0071 §8): the desktop app's banner reads `alert`.
@@ -750,7 +764,7 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
     // Their phone and browsers too (ADR 0035, 0071), through the outbox; never undoes the notification. A group pushes
     // once while unread: only the event that opened its row. A routine's alert comes back only with new words
     // (`notifyRoutineAlerts`) and its banner rings again then, so its phone does too (doug-0165, addendum 2026-12-11).
-    if (row.count === 1) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
+    if (opened) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
     else if (row.kind === "routine_alert")
       await enqueuePush(deps.db, row, nowOf(deps), prefs, `push.send:${row.id}:${row.updatedAt.getTime()}`).catch(
         () => false,
@@ -759,7 +773,12 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
   return out;
 }
 
-async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: string): Promise<Row | null> {
+/** The row an event left, and whether the event opened it (the first of its group while unread). */
+async function upsertOne(
+  deps: NotificationDeps,
+  input: NotifyInput,
+  userId: string,
+): Promise<{ row: Row; opened: boolean } | null> {
   const { db } = deps;
   const now = nowOf(deps);
   const source = compact(input.source) as Record<string, unknown>;
@@ -774,7 +793,7 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
         waiting: input.waiting ?? false,
         groupKey: input.groupKey,
         actors: mergeActors(input.actor, []),
-        count: 1,
+        count: MERGING.has(input.kind) ? 1 : Math.max(1, Math.floor(input.count ?? 1)),
         source,
         latest,
         createdAt: now,
@@ -793,7 +812,7 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
     const [seen] = await db.select({ id: notifications.id }).from(notifications).where(sameGroup).limit(1);
     if (seen) return null;
     const [row] = await fresh();
-    return row ?? null;
+    return row ? { row, opened: true } : null;
   }
 
   const reaction = input.kind === "reaction";
@@ -833,14 +852,14 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
           })
           .where(and(eq(notifications.id, open.id), eq(notifications.updatedAt, open.updatedAt)))
           .returning();
-        if (row) return row;
+        if (row) return { row, opened: false };
       } catch {
         // A concurrent unread row of the same group appeared: read again.
       }
       continue;
     }
     const [row] = await fresh();
-    if (row) return row;
+    if (row) return { row, opened: true };
   }
   return null;
 }
@@ -1405,16 +1424,19 @@ export async function remindNotifications(
       ),
     )
     .returning();
+  // Each reminder is a moment of its own for the gatekeeper (docs/adr/doug-0204-notice-gatekeeper.md §4): what the
+  // quiet hours held of its row before never silences it; its banner, sound and push share this one verdict.
+  const remind = now.getTime();
   for (const row of rows) {
     const prefs = await readNoticePrefs(deps.db, orgId, row.userId);
     if (!(row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime()))
       await publishUserEvent(deps.pubsub, orgId, row.userId, {
         type: "notification.upserted",
         notification: notificationView(row),
-        alert: await alertOf(deps, row, prefs),
+        alert: await alertOf(deps, row, prefs, { remind }),
       });
     await publishCounts(deps, orgId, row.userId);
-    await enqueuePush(deps.db, row, now, prefs, `push.send:${row.id}:${key}`).catch(() => false);
+    await enqueuePush(deps.db, row, now, prefs, `push.send:${row.id}:${key}`, { remind }).catch(() => false);
   }
   return rows.length;
 }
@@ -1488,9 +1510,9 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
     await publishUserEvent(deps.pubsub, r.orgId, r.userId, {
       type: "notification.upserted",
       notification: notificationView(r),
-      alert: await alertOf(deps, r, prefs, wake),
+      alert: await alertOf(deps, r, prefs, { wake }),
     });
-    await enqueuePush(deps.db, r, now, prefs, `push.send:${r.id}:woke:${wake}`, wake).catch(() => false);
+    await enqueuePush(deps.db, r, now, prefs, `push.send:${r.id}:woke:${wake}`, { wake }).catch(() => false);
   }
   for (const [key, orgId] of users) await publishCounts(deps, orgId, key.slice(orgId.length + 1));
   return woken;
@@ -1901,14 +1923,7 @@ export async function markAllNotificationsRead(
     .where(and(visible(orgId, userId, now), filterSql(filter), isNull(notifications.readAt)))
     .returning({ id: notifications.id });
   if (rows.length > 0) await publishCounts(deps, orgId, userId);
-  await noticePushReacted(
-    deps.db,
-    orgId,
-    userId,
-    rows.map((r) => r.id),
-    "opened",
-    now,
-  ).catch(() => {});
+  // Clearing the inbox at once reacts to no notice in particular (docs/adr/doug-0204-notice-gatekeeper.md §5).
   return { ids: rows.map((r) => r.id) };
 }
 
@@ -1931,14 +1946,7 @@ export async function markAllNotificationsDone(
     .set({ doneAt: now, doneByUser: true })
     .where(and(visible(orgId, userId, now), filterSql(filter), eq(notifications.waiting, false)))
     .returning({ id: notifications.id });
-  await noticePushReacted(
-    deps.db,
-    orgId,
-    userId,
-    rows.map((r) => r.id),
-    "acted",
-    now,
-  ).catch(() => {});
+  // As "Marcar tudo como lido": no reaction to any one notice (doug-0204 §5).
   for (const r of rows) await publishUserEvent(deps.pubsub, orgId, userId, { type: "notification.removed", id: r.id });
   if (rows.length > 0) await publishCounts(deps, orgId, userId);
   return { ids: rows.map((r) => r.id) };

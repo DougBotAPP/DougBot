@@ -50,7 +50,7 @@ const OPEN_PROPOSAL_WORDS =
  * The agent's last word in the run's conversation when it is a question, an open proposal card (unacted `block_actions`
  * or `meta.proactiveProposals`), or an explicit commitment waiting on the person, and nobody wrote since; else null.
  */
-async function openQuestion(db: Executor, run: AgentRun): Promise<string | null> {
+async function openQuestion(db: Executor, run: AgentRun): Promise<{ id: string; body: string } | null> {
   const thread = replyThreadOf(run);
   const [last] = await db
     .select({ id: messages.id, authorAgentId: messages.authorAgentId, body: messages.body, meta: messages.meta })
@@ -67,12 +67,13 @@ async function openQuestion(db: Executor, run: AgentRun): Promise<string | null>
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(1);
   if (!last || last.authorAgentId !== run.agentId) return null;
-  if (endsAsking(last.body) || OPEN_PROPOSAL_WORDS.test(last.body.slice(-600))) return last.body;
+  const asked = { id: last.id, body: last.body };
+  if (endsAsking(last.body) || OPEN_PROPOSAL_WORDS.test(last.body.slice(-600))) return asked;
   const meta = (last.meta ?? {}) as {
     artifacts?: { id?: string }[];
     proactiveProposals?: unknown[];
   };
-  if (Array.isArray(meta.proactiveProposals) && meta.proactiveProposals.length > 0) return last.body;
+  if (Array.isArray(meta.proactiveProposals) && meta.proactiveProposals.length > 0) return asked;
   const artifactIds = Array.isArray(meta.artifacts)
     ? meta.artifacts.map((a) => (typeof a?.id === "string" ? a.id : "")).filter(Boolean)
     : [];
@@ -88,7 +89,7 @@ async function openQuestion(db: Executor, run: AgentRun): Promise<string | null>
           and done_at is null
         limit 1`),
     );
-    if (pendingAct) return last.body;
+    if (pendingAct) return asked;
   }
   return null;
 }
@@ -131,8 +132,9 @@ export async function sweepInstinctCheckIns(deps: { db: Database; pubsub?: PubSu
   for (const { id } of candidates) {
     const [run] = await db.select().from(agentRuns).where(eq(agentRuns.id, id));
     if (!run?.finishedAt) continue;
-    const question = await openQuestion(db, run);
-    if (!question) continue;
+    const asked = await openQuestion(db, run);
+    if (!asked) continue;
+    const question = asked.body;
     const authority = await runAuthority(db, run);
     if (authority.kind !== "person") continue;
     const personId = authority.personId;
@@ -152,6 +154,8 @@ export async function sweepInstinctCheckIns(deps: { db: Database; pubsub?: PubSu
       digestValidUntil: null,
       agentId: run.agentId,
       channelId: run.channelId,
+      // Where an answer to it goes: the run's thread, or the question's own replies when it was said at the top.
+      threadId: replyThreadOf(run) ?? asked.id,
       now,
     });
     if (gate.outcome !== "now") continue;
