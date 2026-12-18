@@ -155,11 +155,11 @@ export const CLEAR_TIER_P = 0.75;
 
 /**
  * The run's choice, held to the thread's previous tier while that model's prompt cache still holds the conversation
- * (docs/adr/0050-stable-prompt-prefix.md): another model reads nothing from it, so every run that picks again for a slightly different message pays
- * the whole prompt anew. Changes only when the difference is clear: two tiers apart, or one tier up the judge is sure of
- * (`CLEAR_TIER_P`). A run that couldn't ask (timeout, error, no judge) keeps the thread's tier and effort. After the
- * cache's life (`cacheLifeMs`) the run's own choice stands. Never asked about the fast lane's pick (`ANSWER_FAST_CHOICE`): its prompt is its own, so
- * there is no cache to keep, and it waits for nothing.
+ * (docs/adr/0050-stable-prompt-prefix.md): another model reads nothing from it, so every run that picks again for a
+ * slightly different message pays the whole prompt anew. Changes only when the difference is clear: two tiers apart, or
+ * one tier up the judge is sure of (`CLEAR_TIER_P`). A run that couldn't ask (timeout, error, no judge) keeps the
+ * thread's tier and effort. After the cache's life (`cacheLifeMs`) the run's own choice stands. The fast lane's pick
+ * (`ANSWER_FAST_CHOICE`) is never held: its prompt is its own, so there is no cache to keep, and it waits for nothing.
  */
 export function stickyChoice(
   choice: AutoChoice,

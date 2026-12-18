@@ -6,7 +6,7 @@
 
 /** A piece of a message. Provider-specific blocks (thinking, fallback markers) travel as `opaque`. */
 export type ContentBlock =
-  /** `cache`: a prompt-cache breakpoint after this text, where the provider takes one (the history's end before per-turn notes). */
+  /** `cache`: a prompt-cache breakpoint after this text, where the provider takes one (the history's end). */
   (
     | { type: "text"; text: string; cache?: boolean }
     | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> }
