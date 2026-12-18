@@ -248,6 +248,15 @@ jobs:
         run: |
           bun test scripts/check-migrations.test.ts
           bun run check:migrations
+      # The meeting bot builds its virtual camera frame with FFmpeg during the deploy tests.
+      - &video-test-deps
+        name: Install video test dependencies
+        if: (success() || failure()) && runner.environment == 'github-hosted'
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y --no-install-recommends ffmpeg fonts-dejavu-core
+          fi
       - name: Deploy and backup scripts
         if: success() || failure()
         run: bun test --parallel ./deploy
@@ -294,13 +303,7 @@ jobs:
         packages/client packages/i18n packages/tokens packages/setup packages/live apps/server apps/extension
     steps:
       # Bun can assign the MP4 rendering tests to any shard. They encode real clips with captions.
-      - name: Install video test dependencies
-        if: runner.environment == 'github-hosted'
-        run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then
-            sudo apt-get -qq update
-            sudo apt-get -qq install -y --no-install-recommends ffmpeg fonts-dejavu-core
-          fi
+      - *video-test-deps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
       - *cache-bun
