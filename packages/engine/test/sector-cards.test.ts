@@ -15,7 +15,6 @@ import {
   openDm,
   pressBlockButton,
   pushBlockOf,
-  registerPushDevice,
   runBlockAct,
   type SectorCardDeps,
   sectorPills,
@@ -277,9 +276,9 @@ describe("the right hand's sector cards (docs/adr/doug-0020-doug-sector-cards.md
   });
 
   test("during the day: a lead that arrived brings its card, one card per thing, within the person's interruptions", async () => {
+    // No phone: a card is a message in the conversation, which the person reads, so it counts all the same
+    // (doug-0204 §3).
     const w = await workspace({ calendar: false });
-    // A phone to ring: only what can reach the person spends their day's interruption (doug-0204 §3).
-    await registerPushDevice(f.db, f.owner.id, { token: "5ec7".repeat(16), platform: "ios", locale: "pt-BR" });
     const input = { orgId: f.org.id, agentId: w.hand, personId: f.owner.id, channelId: w.dm.id, opening: false };
     // Before the window: nothing arrived.
     expect(await deliverSectorCards(w.deps, { ...input, since: NOW })).toEqual([]);

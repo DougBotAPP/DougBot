@@ -28,7 +28,7 @@ import type { PreviewMediaKind, PreviewMeta } from "./message-preview";
 import { gatePush, noticePushReacted, type PushMoment, personZone, quietNow, readGatePrefs } from "./notice-gate";
 import { type NoticePrefs, noticeOn, noticePrefsOf, readNoticePrefs } from "./notice-prefs";
 import { listMemberships, requirePermission } from "./organizations";
-import { enqueuePush } from "./push";
+import { enqueuePush, pushWorthy } from "./push";
 import type { RoutineAlertCard, RoutineAlertReply } from "./routine-alerts";
 import type { ApprovalOrigin } from "./tools/run-policy";
 
@@ -701,14 +701,22 @@ async function alertOf(
   row: Row,
   prefs: NoticePrefs,
   moment: PushMoment = {},
-): Promise<boolean> {
-  if (!noticeOn(prefs, row.kind, row.waiting)) return false;
+  /** Whether a push goes out for this version too: a merge that pushes nothing rings only an open app (§3). */
+  pushes = true,
+): Promise<{ alert: boolean; noticeId?: string }> {
+  if (!noticeOn(prefs, row.kind, row.waiting)) return { alert: false };
   try {
-    return !(
-      await gatePush(deps.db, row, { now: nowOf(deps), wake: moment.wake ?? null, remind: moment.remind ?? null })
-    ).held;
+    const gate = await gatePush(deps.db, row, {
+      now: nowOf(deps),
+      wake: moment.wake ?? null,
+      remind: moment.remind ?? null,
+      pushes: pushes && pushWorthy(row, nowOf(deps), prefs),
+    });
+    // The notice it says rides along: the socket that shows the banner tells the gatekeeper it rang
+    // (`noticeBannerShown`), on whichever replica holds it.
+    return gate.held ? { alert: false } : { alert: true, ...(gate.noticeId ? { noticeId: gate.noticeId } : {}) };
   } catch {
-    return false;
+    return { alert: false };
   }
 }
 
@@ -754,11 +762,13 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
     // Whether it reaches their devices as a notification (ADR 0071 §8): the desktop app's banner reads `alert`.
     const prefs = noticePrefsOf(member.prefs);
     const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > nowOf(deps).getTime();
+    // A group pushes once while unread (the event that opened its row), a routine's alert again with new words.
+    const pushes = opened || row.kind === "routine_alert";
     if (!snoozed)
       await publishUserEvent(deps.pubsub, input.orgId, userId, {
         type: "notification.upserted",
         notification: view,
-        alert: await alertOf(deps, row, prefs),
+        ...(await alertOf(deps, row, prefs, {}, pushes)),
       });
     await publishCounts(deps, input.orgId, userId);
     // Their phone and browsers too (ADR 0035, 0071), through the outbox; never undoes the notification. A group pushes
@@ -1433,7 +1443,7 @@ export async function remindNotifications(
       await publishUserEvent(deps.pubsub, orgId, row.userId, {
         type: "notification.upserted",
         notification: notificationView(row),
-        alert: await alertOf(deps, row, prefs, { remind }),
+        ...(await alertOf(deps, row, prefs, { remind })),
       });
     await publishCounts(deps, orgId, row.userId);
     await enqueuePush(deps.db, row, now, prefs, `push.send:${row.id}:${key}`, { remind }).catch(() => false);
@@ -1510,7 +1520,7 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
     await publishUserEvent(deps.pubsub, r.orgId, r.userId, {
       type: "notification.upserted",
       notification: notificationView(r),
-      alert: await alertOf(deps, r, prefs, { wake }),
+      ...(await alertOf(deps, r, prefs, { wake })),
     });
     await enqueuePush(deps.db, r, now, prefs, `push.send:${r.id}:woke:${wake}`, { wake }).catch(() => false);
   }

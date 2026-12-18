@@ -3134,6 +3134,7 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "unasked_notices_org_id_user_id_created_at_index" ON "unasked_notices" ("org_id", "user_id", "created_at")`,
   `CREATE INDEX IF NOT EXISTS "unasked_notices_org_id_user_id_category_item_key_index" ON "unasked_notices" ("org_id", "user_id", "category", "item_key")`,
   `CREATE INDEX IF NOT EXISTS "unasked_notices_waiting" ON "unasked_notices" ("status") WHERE "status" in ('held', 'queued')`,
+  `CREATE INDEX IF NOT EXISTS "unasked_notices_sending" ON "unasked_notices" ("created_at") WHERE "status" = 'sending'`,
   `CREATE INDEX IF NOT EXISTS "unasked_notices_message_id_index" ON "unasked_notices" ("message_id")`,
 ];
 

@@ -9,9 +9,11 @@ import { organizations } from "./tenancy";
  * `category` what the person can lower ("Menos disso"), `item_key` the thing itself ("Agora não" silences it),
  * `wanted` what the source asked for (null: it couldn't tell), `outcome` the way out (`silent`, `digest`, `now`,
  * `approval`) and `reason` why. `status`: `held` (wanted now during the quiet hours, looked at again when they end),
- * `queued` (for the day's summary), `delivered` (said), `digested` (said in a summary), `dropped` (never said, or no
- * longer true), `uncertain` (it rang and the push provider didn't confirm it), `unreached` (said where nothing could
- * reach the person: no device, the app closed). `day` is the person's own calendar day
+ * `queued` (for the day's summary), `sending` (a notification whose push is on its way: it holds the day's
+ * interruption until the push is sent or not), `delivered` (said: a message in the conversation, a banner the open app
+ * showed, a push a device took), `digested` (said in a summary), `dropped` (never said, or no longer true), `uncertain`
+ * (its push wasn't confirmed by the provider), `unreached` (a notification that reached nobody: no push went out and
+ * no app was open). `day` is the person's own calendar day
  * when it was decided, which the daily limit counts. Created by `EXTRA_COLUMNS` (`packages/db/src/client.ts`).
  */
 export const unaskedNotices = pgTable(
@@ -34,7 +36,7 @@ export const unaskedNotices = pgTable(
     rings: boolean().notNull().default(false),
     critical: boolean().notNull().default(false),
     status: text()
-      .$type<"held" | "queued" | "delivered" | "digested" | "dropped" | "uncertain" | "unreached">()
+      .$type<"held" | "queued" | "sending" | "delivered" | "digested" | "dropped" | "uncertain" | "unreached">()
       .notNull(),
     day: text().notNull(),
     /** One line for the day's summary, in the person's language as the source wrote it. */
@@ -48,16 +50,19 @@ export const unaskedNotices = pgTable(
      * The cards it carried (`artifactIds`), for "Agora não" and "Menos disso" to find it; a push's notification
      * (`notificationId`), for the person's reading, finishing or deciding it to count as their reaction; the versions of
      * the push a quiet hold kept (`pushKeys`), so the banner and the push share one verdict; how it could reach the
-     * person when it rang (`reach`: `app` or `device`); a check-in's question thread (`threadId`), where an answer
-     * takes it out of the summary.
+     * person when it rang (`reach`: `chat`, a message in the conversation; `app`, the open app's banner; `device`, a
+     * push); whether the push that came with a message wasn't confirmed (`pushUncertain`); a check-in's question
+     * thread (`threadId`) and question (`questionId`), where an answer takes it out of the summary.
      */
     refs: jsonb()
       .$type<{
         artifactIds?: string[];
         notificationId?: string;
         pushKeys?: string[];
-        reach?: "app" | "device";
+        reach?: "chat" | "app" | "device";
+        pushUncertain?: boolean;
         threadId?: string;
+        questionId?: string;
       }>()
       .notNull()
       .default({}),
@@ -72,6 +77,7 @@ export const unaskedNotices = pgTable(
     index().on(t.orgId, t.userId, t.createdAt),
     index().on(t.orgId, t.userId, t.category, t.itemKey),
     index("unasked_notices_waiting").on(t.status).where(sql`${t.status} in ('held', 'queued')`),
+    index("unasked_notices_sending").on(t.createdAt).where(sql`${t.status} = 'sending'`),
     index().on(t.messageId),
   ],
 );

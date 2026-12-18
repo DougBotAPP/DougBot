@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { schema } from "@dougbot/db";
-import { grantScopes, notify, type ToolSource } from "@dougbot/engine";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { and, eq, schema } from "@dougbot/db";
+import { grantScopes, notify, setNoticePresence, type ToolSource } from "@dougbot/engine";
+import { browser, createTestServer, listen, ORIGIN, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
 afterEach(() => t?.close());
@@ -391,4 +391,64 @@ test("routine_alert reply posts to the agent DM with alertRef, stores latest.rep
   ).toBe(403);
 
   await t.drain();
+});
+
+test("a banner the app's socket shows tells the notice gatekeeper it rang, whichever replica decided it", async () => {
+  t = await createTestServer();
+  const { owner, userId, orgId, agentId, channelId } = await signedIn();
+  await t.db
+    .update(schema.organizationMembers)
+    .set({ timezone: "UTC", noticeGate: { quietStart: 0, quietEnd: 0, perDay: 1 } })
+    .where(and(eq(schema.organizationMembers.orgId, orgId), eq(schema.organizationMembers.userId, userId)));
+  // The gatekeeper here is told of no one online, as on a replica that doesn't hold the person's socket.
+  setNoticePresence(null);
+  const server = listen(t);
+  const frames: { type?: string; event?: { type?: string; alert?: boolean } }[] = [];
+  const socket = new WebSocket(`ws://127.0.0.1:${server.port}/api/ws?orgId=${orgId}`, {
+    headers: { origin: ORIGIN, cookie: owner.cookie() },
+  } as unknown as string[]);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      socket.addEventListener("message", (event) => {
+        const frame = JSON.parse(String(event.data)) as (typeof frames)[number];
+        frames.push(frame);
+        if (frame.type === "ready") resolve();
+      });
+      socket.addEventListener("error", () => reject(new Error("socket did not open")), { once: true });
+    });
+    const watch = (text: string) =>
+      notify(
+        { db: t.db, pubsub: t.adapters.pubsub },
+        {
+          orgId,
+          userIds: [userId],
+          kind: "team_watch",
+          groupKey: `team_watch:stuck:${crypto.randomUUID()}`,
+          waiting: true,
+          actor: { type: "agent", id: agentId },
+          source: { channelId },
+          latest: { text },
+        },
+      );
+    const banners = () => frames.filter((f) => f.event?.type === "notification.upserted").map((f) => f.event?.alert);
+    const until = async <T>(read: () => Promise<T> | T, done: (value: T) => boolean) => {
+      for (let i = 0; i < 40; i++) {
+        const value = await read();
+        if (done(value)) return value;
+        await Bun.sleep(50);
+      }
+      return read();
+    };
+    const notices = () => t.db.select().from(schema.unaskedNotices).where(eq(schema.unaskedNotices.userId, userId));
+    await watch("Um agente parado");
+    // No device and, as far as this replica knew, no app open: the socket that showed the banner says it rang.
+    const [shown] = await until(notices, (rows) => rows[0]?.status === "delivered");
+    expect([shown?.status, shown?.refs.reach]).toEqual(["delivered", "app"]);
+    // That was the day's one interruption: the next banner waits for the summary.
+    await watch("Outro agente parado");
+    expect(await until(banners, (seen) => seen.length === 2)).toEqual([true, false]);
+  } finally {
+    socket.close();
+    await Promise.race([server.stop(true), Bun.sleep(500)]);
+  }
 });

@@ -44,11 +44,26 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
    comes after the person's quiet hours: an opening ronda inside them leaves the brief to the job `notice_gate.brief`
    (`DEFERRED_BRIEF_JOB`), a minute after they end, whatever the hour. One
    interruption a day by default (`now` that rings); the person may choose two or three ("Avisos por dia"). Their own
-   reminders are outside the count, and so is what is critical. Only what could interrupt spends it (`reachOf`): the
-   app open in the workspace (its banner, `refs.reach` `app`; the server's presence, `setNoticePresence`) or a phone
-   or browser registered (`device`). With neither, the notice is said where it is said but is `unreached`: it spends
-   nothing of the day and is not one of three ignored. A push no device confirmed (`uncertain`) did not interrupt
-   either; one the open app already showed stays `delivered`.
+   reminders are outside the count, and so is what is critical. What spends it, and what counts as said for three
+   ignored (§5), is what the person sees arrive (`reachOf`), recorded honestly in `refs.reach`:
+   - A notice said as a **message in the conversation** (a check-in, a sector card, an offer, a ronda's report, a team
+     card) is something the person will read: `chat`, always `delivered`, always counted, whether they have a device or
+     the app open or not. Past the day's interruptions it goes to the summary like anything else, so a person on the
+     web with no Web Push and the tab closed still gets one, not a pile.
+   - A notice that is **only a notification** (`gatePush`: a proposal waiting, the team's watch, someone else's
+     routine's alert) counts only if it rang: its banner shown by an open app (`app`), or its push taken by a device
+     (`device`). Having a device is not a push delivered: while its push is on its way the notice is `sending`, which
+     holds the interruption (so two at once can't both take the last one) and is settled by the push job
+     (`noticePushSent`: `delivered` when a device took it, `unreached` when nothing was sent, `uncertain` when the
+     provider refused it) or, past `SENDING_KEPT_MS`, by the workers' tick (`unreached`). A merge into an open row
+     pushes nothing (the banner's caller says so, `alertOf`'s `pushes`): with the app closed it is `unreached`, spends
+     nothing and is not one of three ignored.
+   - "The app open" is the server's presence, the one that tells the workspace who is online (`announcePresence`, ADR
+     0084; `setNoticePresence`). Where that presence is one process's memory and the apps' events cross replicas, a
+     person's socket may be on another replica: whichever replica's socket shows a banner says so
+     (`notification.upserted` carries the gated notice's id, `noticeBannerShown` in `realtime/ws.ts`), and the notice
+     becomes `delivered` by the app, counted. A push no device confirmed did not interrupt (`uncertain`); a message
+     whose push no device confirmed was still said in the conversation (`delivered`, `refs.pushUncertain`).
 4. **Quiet hours.** 22:00 to 08:00 in the person's time zone by default ("Não incomodar", editable, the same start and
    end turning it off). While quiet, only the person's own reminders and the critical alerts listed in code
    (`CRITICAL_PUSH_KINDS`: someone using their device now, their workspace's standing) ring. A reminder is the person's
@@ -71,7 +86,9 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
    reaction (its own buttons, recorded `acted`; opening what it points to, `opened`, through
    `POST …/blocks/{artifactId}/opened`), and so is an answer from the person in that conversation. For a push, so is
    dealing with that very notification (`noticePushReacted`): reading or opening it (`opened`), finishing or snoozing
-   it, or deciding what it asked (a proposal, a board's request: `decidedByPerson`), recorded `acted`. Clearing the
+   it, or deciding what it asked (a proposal, a board's request: `decidedByPerson`), recorded `acted`. Tapping its push
+   opens it, on the phone as on the web: the tap reads that notification by its id (`readTappedPush` in the phone's
+   `features/push/open-read.ts`, `useOpenPushed` on the web), recorded `opened`. Clearing the
    inbox at once ("Marcar tudo como lido", "Concluir todas") reacts to nothing in particular and is no reaction, so the
    person who only clears the dot is the one who gets the question; "Menos disso" and
    the question's answers are recorded as `less` and `kept`. Three notices of a category in a row with no reaction make
@@ -85,8 +102,9 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
    question waiting and the categories sent to the summary (`organization_members` is `RESET_PARTIAL`); the person's
    quiet hours and notices a day stay.
 6. **A record of every notice** (`unasked_notices`, one row each, made by `EXTRA_COLUMNS`): source, category, key, way
-   out, reason, whether it rang, its status (`held`, `queued` for the summary, `delivered`, `digested`, `dropped`,
-   `uncertain`, `unreached`) and the person's reaction, to measure it. When the push provider does not confirm the delivery of a
+   out, reason, whether it rang, how it reached the person (`refs.reach`), its status (`held`, `queued` for the
+   summary, `sending`, `delivered`, `digested`, `dropped`, `uncertain`, `unreached`) and the person's reaction, to
+   measure it. When the push provider does not confirm the delivery of a
    notice that rang, it is marked `uncertain`, and so is its message (`meta.noticeUncertain`): the chat shows one quiet
    line under it, on the web and the phone, that the phone's notice may not have come. It is neither sent again blindly
    nor moved to another channel (the outbox does not retry it).
@@ -95,7 +113,7 @@ night, and a push waited 24 hours at Apple, Google or the browser's push service
 
 | Source | Category | What it asks for |
 | --- | --- | --- |
-| Instinct mode's check-in (`sweepInstinctCheckIns`) | `check_in` | `now`; its own 2-a-day limit is gone, the 09:00–19:30 window stays. Kept for the summary, its question waits for the next one (`digestValidUntil: null`, at most `QUEUED_KEPT_MS`) instead of expiring with its window to interrupt, and is dropped only when the person answers it first: in the question's thread (`refs.threadId`), in their conversation with the agent, or mentioning the agent where it asked. Anything else they say in a shared channel is no answer |
+| Instinct mode's check-in (`sweepInstinctCheckIns`) | `check_in` | `now`; its own 2-a-day limit is gone, the 09:00–19:30 window stays. Kept for the summary, its question waits for the next one (`digestValidUntil: null`, at most `QUEUED_KEPT_MS`) instead of expiring with its window to interrupt, and is dropped only when the person answers it first: in their one-to-one conversation with the agent, any word after it; where it was asked (a channel or a group conversation), a reply in the question's thread (`refs.threadId`), a mention of the agent, or their first word at the top right after the question (`refs.questionId`) with nobody speaking in between. Anything else they say there is no answer |
 | Sector cards that arrived (`deliverSectorCards`) | `sector_card` | `now` (they are urgent by construction); the six a day stay as a ceiling |
 | The day's brief | `digest` | the summary itself, once a day |
 | A ronda's report (`deliverRoutineReport`, scheduled slots that aren't the day's opening) | `ronda` | `now` when its changes were urgent, else the summary: the report is still posted in the conversation, marked `meta.heldForSummary`, and notifies nobody (`quietForPeople`); the run itself is never skipped, so the ronda's own work (tasks, answers in other places) goes on |

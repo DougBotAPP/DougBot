@@ -156,6 +156,8 @@ export async function sweepInstinctCheckIns(deps: { db: Database; pubsub?: PubSu
       channelId: run.channelId,
       // Where an answer to it goes: the run's thread, or the question's own replies when it was said at the top.
       threadId: replyThreadOf(run) ?? asked.id,
+      // The question itself: asked at the top of a shared conversation, the person's next word there answers it.
+      questionId: asked.id,
       now,
     });
     if (gate.outcome !== "now") continue;

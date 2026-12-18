@@ -14,7 +14,7 @@ import { earlierSessionOf } from "./conversation-sessions";
 import { errorNumber } from "./errors";
 import { mediaOf } from "./media";
 import { type PreviewMediaKind, previewMediaKind, voiceOf } from "./message-preview";
-import { gatePush, noticeUncertain, type PushMoment } from "./notice-gate";
+import { gatePush, noticePushSent, noticeUncertain, type PushMoment, pushVersionKey } from "./notice-gate";
 import { NOTICE_KINDS, type NoticePrefs, noticeOn, readNoticePrefs } from "./notice-prefs";
 import type { NotificationActor, NotificationLatest, NotificationSource } from "./notifications";
 import { enqueue } from "./outbox";
@@ -520,11 +520,24 @@ export async function deliverPush(
   options: { held?: boolean; wake?: number | null; remind?: number | null; count?: number | null } = {},
 ): Promise<PushDelivery> {
   const none: PushDelivery = { sent: 0, removed: 0, failed: 0 };
-  if (!deps.push && !deps.webPush) return none;
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
+  // A notice the gatekeeper let through whose push goes nowhere after all reached nobody: the day's interruption it
+  // held while on its way is given back (docs/adr/doug-0204-notice-gatekeeper.md §3).
+  const versionKey = (count: number | undefined) =>
+    pushVersionKey({ id: notificationId, count }, { wake: options.wake, remind: options.remind });
+  const unsent = async (count?: number) =>
+    noticePushSent(db, notificationId, count === undefined ? null : versionKey(count), false, now).catch(() => {});
+  if (!deps.push && !deps.webPush) {
+    await unsent(options.count ?? undefined);
+    return none;
+  }
   const [row] = await db.select().from(notifications).where(eq(notifications.id, notificationId));
-  if (!row || !pushWorthy(row, now, await readNoticePrefs(db, row.orgId, row.userId))) return none;
+  if (!row) return none;
+  if (!pushWorthy(row, now, await readNoticePrefs(db, row.orgId, row.userId))) {
+    await unsent(options.count ?? row.count);
+    return none;
+  }
   const targets = await pushTargets(db, row.userId, now);
   // A browser whose session is over hears nothing more (ADR 0071); signing in there again subscribes it anew.
   if (targets.ended.length > 0) {
@@ -534,7 +547,10 @@ export async function deliverPush(
   }
   const phones = deps.push ? targets.phones : [];
   const browsers = deps.webPush ? targets.browsers : [];
-  if (phones.length === 0 && browsers.length === 0) return none;
+  if (phones.length === 0 && browsers.length === 0) {
+    await unsent(options.count ?? row.count);
+    return none;
+  }
 
   // The person's quiet hours and the notice's own validity (docs/adr/doug-0204-notice-gatekeeper.md §4): held now is
   // never sent later (the inbox keeps it, the summary counts it), and what goes carries an expiry that ends before the
@@ -708,6 +724,9 @@ export async function deliverPush(
   if (gone.length > 0) {
     await db.delete(pushDevices).where(and(eq(pushDevices.userId, row.userId), inArray(pushDevices.token, gone)));
   }
+  // A notification alone the gatekeeper let through rang only now that a device took it (§3).
+  if (sent > 0) await noticePushSent(db, row.id, versionKey(version.count), true, now);
+  else if (failures.length === 0) await unsent(version.count);
   if (sent === 0 && failures.length > 0 && gate.noticeId) {
     // A notice nobody asked for that no device took (§6): uncertain, and that is all. It stays in the chat as it is;
     // nothing is sent again blindly, nor through another channel.

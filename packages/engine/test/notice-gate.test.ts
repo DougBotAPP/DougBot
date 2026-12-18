@@ -1,11 +1,31 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { apnsRequest, createFakePushSender, createMemoryPresence, fcmMessage, userTopic } from "@dougbot/adapters";
+import {
+  apnsRequest,
+  createFakePushSender,
+  createFakeWhatsAppGateway,
+  createMemoryPresence,
+  fcmMessage,
+  userTopic,
+} from "@dougbot/adapters";
 import { and, eq, schema, sql } from "@dougbot/db";
 import { parseBlockSpec } from "@dougbot/ui/blocks/spec";
-import { deliverPush, drainOutbox, notify, postPersonMessage, registerPushDevice } from "../src";
+import {
+  createJobHandlers,
+  createWhatsAppAccount,
+  deliverPush,
+  deliverSectorCards,
+  drainOutbox,
+  ensureRightHand,
+  notify,
+  openDm,
+  postPersonMessage,
+  registerPushDevice,
+} from "../src";
 import { createConversationArtifact } from "../src/artifacts";
+import { WAITING_GROUP } from "../src/context/proposals";
 import { openPersonAgentDm } from "../src/dms";
 import { sweepInstinctCheckIns } from "../src/instinct-check-in";
+import { insertMessage } from "../src/messages";
 import {
   type DecideInput,
   decideNotice,
@@ -16,6 +36,7 @@ import {
   lowerCategory,
   markDigested,
   NOTICE_UNCERTAIN,
+  noticeBannerShown,
   noticeNotNow,
   noticeSaid,
   OWN_REMINDER,
@@ -23,6 +44,7 @@ import {
   pushTtlSeconds,
   quietNow,
   readGatePrefs,
+  SENDING_KEPT_MS,
   setGateSettings,
   setNoticePresence,
   sweepNoticeGate,
@@ -455,7 +477,7 @@ describe("pushes", () => {
     expect(ttl).toBeLessThanOrEqual(2 * 3600);
   });
 
-  test("a push the provider doesn't confirm marks its notice uncertain and is not sent again elsewhere", async () => {
+  test("a push the provider doesn't confirm is uncertain and is not sent again elsewhere; its message stays said", async () => {
     f = await setup();
     const token = "c0d1".repeat(16);
     await registerPushDevice(f.db, f.owner.id, { token, platform: "ios", locale: "pt-BR" });
@@ -467,8 +489,39 @@ describe("pushes", () => {
     const delivery = await deliverPush({ db: f.db, push }, n?.id ?? "");
     expect(delivery.uncertain).toBe(true);
     expect(push.sent).toEqual([]);
+    // Said in the conversation, it was said all the same: it stays delivered (counted), its push marked uncertain.
     const [row] = await rowsOf();
-    expect(row?.status).toBe("uncertain");
+    expect([row?.status, row?.refs.reach, row?.refs.pushUncertain]).toEqual(["delivered", "chat", true]);
+  });
+
+  test("a notification alone whose push no device confirms is uncertain, and gives the day's interruption back", async () => {
+    f = await setup();
+    await f.db
+      .update(organizationMembers)
+      .set({ timezone: "UTC", noticeGate: { quietStart: 0, quietEnd: 0 } })
+      .where(eq(organizationMembers.userId, f.owner.id));
+    const token = "c0d3".repeat(16);
+    await registerPushDevice(f.db, f.owner.id, { token, platform: "ios", locale: "pt-BR" });
+    const push = createFakePushSender({ failing: [token] });
+    const [n] = await notify(
+      { db: f.db, pubsub: f.pubsub },
+      {
+        orgId: f.org.id,
+        userIds: [f.owner.id],
+        kind: "proposal_waiting",
+        groupKey: `proposals:${crypto.randomUUID()}`,
+        waiting: true,
+        actor: { type: "agent", id: f.agent.id },
+        source: { proposalId: crypto.randomUUID() },
+      },
+    );
+    // On its way, it holds the day's interruption.
+    expect((await rowsOf()).map((r) => r.status)).toEqual(["sending"]);
+    expect((await gate({ key: "while-sending", now: new Date() })).outcome).toBe("digest");
+    const delivery = await deliverPush({ db: f.db, push }, n?.id ?? "");
+    expect(delivery.uncertain).toBe(true);
+    expect((await rowsOf()).map((r) => r.status)).toEqual(["uncertain", "queued"]);
+    expect((await gate({ key: "after", now: new Date() })).outcome).toBe("now");
   });
 
   test("an uncertain notice is marked on the message it said, which stays as it was", async () => {
@@ -966,7 +1019,15 @@ describe("an unasked push and the person", () => {
     await sweepNoticeGate(f.db, day(2, 8));
     const digest = await pendingDigest(f.db, f.org.id, f.owner.id, day(2, 8));
     expect(digest.lines).toContain("Achei o orçamento. Posso mandar para o cliente?");
-    // A word about something else in #general, shared with everyone, is no answer: it is still there.
+    // Once someone else spoke in #general, a word of theirs there about something else is no answer: it is still there.
+    const colleague = await addMember(f.db, f.org.id, "member");
+    await f.db
+      .insert(schema.channelMembers)
+      .values({ orgId: f.org.id, channelId: f.general.id, userId: colleague.id })
+      .onConflictDoNothing();
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, colleague.id, f.org.id, f.general.id, {
+      body: "alguém quer café?",
+    });
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "bom dia, pessoal! alguém viu o carregador?",
     });
@@ -1316,5 +1377,338 @@ describe("each verdict is about what could reach the person, once", () => {
     const room = await openPersonAgentDm(f.db, f.org.id, person.id, f.agent.id);
     await say(17, room.id, "sobre aquilo: pode sim");
     expect(await waiting()).toEqual([]);
+  });
+});
+
+describe("what counts as said: a message in the conversation, a banner shown, a push a device took", () => {
+  afterEach(() => setNoticePresence(null));
+
+  /** A member in UTC with no quiet hours (the worker's push job reads the real clock), `perDay` interruptions a day. */
+  async function person(opts: { phone?: boolean; perDay?: 1 | 2 | 3 } = {}) {
+    f = await setup();
+    const p = await addMember(f.db, f.org.id, "admin");
+    await f.db
+      .update(organizationMembers)
+      .set({ timezone: "UTC", noticeGate: { quietStart: 0, quietEnd: 0, perDay: opts.perDay ?? 1 } })
+      .where(and(eq(organizationMembers.orgId, f.org.id), eq(organizationMembers.userId, p.id)));
+    if (opts.phone !== false)
+      await registerPushDevice(f.db, p.id, { token: "a11e".repeat(16), platform: "ios", locale: "pt-BR" });
+    return p;
+  }
+  const alerts = (userId: string) => {
+    const seen: { type: string; alert?: boolean }[] = [];
+    f.pubsub.subscribe(userTopic(f.org.id, userId), (e) => seen.push(e as { type: string; alert?: boolean }));
+    return () => seen.filter((e) => e.type === "notification.upserted").map((e) => e.alert);
+  };
+  const checkIn = (userId: string, key: string, now = new Date()) =>
+    gateNotice(f.db, {
+      orgId: f.org.id,
+      userId,
+      source: "instinct_check_in",
+      category: "check_in",
+      key,
+      wanted: "now",
+      summary: "Posso seguir com a campanha?",
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      now,
+    });
+  const proposal = (userId: string, at = new Date()) =>
+    notify(
+      { db: f.db, pubsub: f.pubsub, now: () => at },
+      {
+        orgId: f.org.id,
+        userIds: [userId],
+        kind: "proposal_waiting",
+        groupKey: WAITING_GROUP,
+        waiting: true,
+        actor: { type: "agent", id: f.agent.id },
+        source: { proposalId: crypto.randomUUID() },
+      },
+    );
+  const noticesOf = (userId: string) =>
+    f.db.select().from(unaskedNotices).where(eq(unaskedNotices.userId, userId)).orderBy(unaskedNotices.createdAt);
+
+  test("a proposal merged into the open row pushes nothing: with the app closed it reaches nobody, spends nothing", async () => {
+    const p = await person({ perDay: 2 });
+    const push = createFakePushSender();
+    const handlers = createJobHandlers({ ...f.jobDeps, push });
+    await proposal(p.id);
+    await drainOutbox(f.db, handlers);
+    expect(push.sent).toHaveLength(1);
+    // The second merges into the same open row: no push goes out for it, and no app is open to show its banner.
+    await proposal(p.id);
+    await drainOutbox(f.db, handlers);
+    expect(push.sent).toHaveLength(1);
+    expect((await noticesOf(p.id)).map((r) => [r.outcome, r.status, r.refs.reach ?? null])).toEqual([
+      ["now", "delivered", "device"],
+      ["now", "unreached", null],
+    ]);
+    // One thing rang: the agent's check-in after it still has the day's second interruption.
+    const gate = await checkIn(p.id, crypto.randomUUID());
+    expect([gate.outcome, gate.reason]).toEqual(["now", "ok"]);
+  });
+
+  test("merged proposals that never rang are not three ignored: no question about proposals", async () => {
+    const p = await person({ perDay: 3 });
+    const push = createFakePushSender();
+    const handlers = createJobHandlers({ ...f.jobDeps, push });
+    const today = new Date();
+    const tomorrow = new Date(today.getTime() + 24 * 3600_000);
+    for (const at of [today, today, today, tomorrow]) {
+      await proposal(p.id, at);
+      await drainOutbox(f.db, handlers);
+    }
+    expect(push.sent).toHaveLength(1);
+    expect((await readGatePrefs(f.db, f.org.id, p.id)).ask.proposal).toBeUndefined();
+  });
+
+  test("with no device and the app closed, what is said in the conversation still counts: one now, the rest summed up", async () => {
+    const p = await person({ phone: false });
+    const outcomes: string[] = [];
+    for (const category of ["check_in", "check_in", "sector_card", "learned_offer"] as const) {
+      const gate = await gateNotice(f.db, {
+        orgId: f.org.id,
+        userId: p.id,
+        source: "test",
+        category,
+        key: crypto.randomUUID(),
+        wanted: "now",
+        summary: `algo ${outcomes.length}`,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+      });
+      outcomes.push(gate.outcome);
+    }
+    expect(outcomes).toEqual(["now", "digest", "digest", "digest"]);
+    // Recorded as what it was: a message in the conversation, not a device.
+    const said = (await noticesOf(p.id)).filter((r) => r.outcome === "now");
+    expect(said.map((r) => [r.status, r.refs.reach])).toEqual([["delivered", "chat"]]);
+    expect((await pendingDigest(f.db, f.org.id, p.id)).lines.sort()).toEqual(["algo 1", "algo 2", "algo 3"]);
+  });
+
+  test("the app open on another replica: the socket that shows the banner counts it, and the limit holds", async () => {
+    const p = await person({ phone: false });
+    const replicaA = createMemoryPresence();
+    const replicaB = createMemoryPresence();
+    await replicaA.connect(f.org.id, p.id, "ws-1"); // the person's socket is on A
+    setNoticePresence(replicaB); // the job that notifies runs on B, whose presence doesn't see it
+    // Replica A's socket, as `realtime/ws.ts` serves it: a banner it shows tells the gatekeeper.
+    const told: Promise<void>[] = [];
+    f.pubsub.subscribe(userTopic(f.org.id, p.id), (e) => {
+      const event = e as { type: string; alert?: boolean; noticeId?: string };
+      if (event.type === "notification.upserted" && event.alert === true && event.noticeId)
+        told.push(noticeBannerShown(f.db, f.org.id, p.id, event.noticeId));
+    });
+    const seen = alerts(p.id);
+    for (let i = 0; i < 3; i++) {
+      await notify(
+        { db: f.db, pubsub: f.pubsub },
+        {
+          orgId: f.org.id,
+          userIds: [p.id],
+          kind: "team_watch",
+          groupKey: `team_watch:stuck:${crypto.randomUUID()}`,
+          waiting: true,
+          actor: { type: "agent", id: f.agent.id },
+          source: { channelId: f.general.id },
+          latest: { text: `Um agente parado ${i}` },
+        },
+      );
+      await Promise.all(told);
+    }
+    expect(seen()).toEqual([true, false, false]);
+    expect((await noticesOf(p.id)).map((r) => [r.status, r.refs.reach ?? null])).toEqual([
+      ["delivered", "app"],
+      ["queued", null],
+      ["queued", null],
+    ]);
+  });
+
+  test("a check-in asked at the top of a channel: the person's next word at the top, nobody in between, answers it", async () => {
+    const p = await person();
+    await f.db
+      .insert(schema.channelMembers)
+      .values({ orgId: f.org.id, channelId: f.general.id, userId: p.id })
+      .onConflictDoNothing();
+    const night = new Date(Date.UTC(2026, 11, 16, 23, 0));
+    const morning = new Date(Date.UTC(2026, 11, 18, 9, 0));
+    await f.db
+      .update(organizationMembers)
+      .set({ noticeGate: { quietStart: 22 * 60, quietEnd: 8 * 60 } })
+      .where(and(eq(organizationMembers.orgId, f.org.id), eq(organizationMembers.userId, p.id)));
+    const ask = async (body: string, withQuestionId: boolean) => {
+      const question = await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        threadId: null,
+        author: { type: "agent", agentId: f.agent.id, runId: null, hop: 0, stretchId: null },
+        body,
+      });
+      const kept = await gateNotice(f.db, {
+        orgId: f.org.id,
+        userId: p.id,
+        source: "instinct_check_in",
+        category: "check_in",
+        key: crypto.randomUUID(),
+        wanted: "now",
+        summary: body,
+        digestValidUntil: null,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        // As the check-in sweep says it: the question's own replies, and the question (older rows: the thread alone).
+        threadId: question.id,
+        ...(withQuestionId ? { questionId: question.id } : {}),
+        now: night,
+      });
+      expect(kept.outcome).toBe("digest");
+    };
+    const say = (userId: string, body: string) =>
+      postPersonMessage({ db: f.db, pubsub: f.pubsub }, userId, f.org.id, f.general.id, { body });
+    const waiting = async () => (await pendingDigest(f.db, f.org.id, p.id, morning)).lines;
+    await ask("Posso subir a campanha amanhã?", true);
+    // Answered where the conversation is, at the top of the channel, as people do in a channel.
+    await say(p.id, "Pode sim, sobe amanhã cedo.");
+    expect(await waiting()).toEqual([]);
+    await ask("Mando o relatório para o cliente?", false);
+    await say(p.id, "Manda.");
+    expect(await waiting()).toEqual([]);
+    // Someone else spoke first: the person's word after that is not taken as the answer.
+    await ask("Reagendo a reunião de sexta?", true);
+    await say(f.owner.id, "Bom dia, gente!");
+    await say(p.id, "Bom dia!");
+    expect(await waiting()).toEqual(["Reagendo a reunião de sexta?"]);
+  });
+
+  test("a group conversation with the agent is no one-to-one: a word there about something else is no answer", async () => {
+    const p = await person();
+    const [group] = await f.db
+      .insert(schema.channels)
+      .values({
+        orgId: f.org.id,
+        name: `dm-group-${crypto.randomUUID().slice(0, 8)}`,
+        visibility: "private",
+        kind: "dm",
+      })
+      .returning();
+    await f.db.insert(schema.channelMembers).values([
+      { orgId: f.org.id, channelId: group?.id ?? "", userId: p.id },
+      { orgId: f.org.id, channelId: group?.id ?? "", userId: f.owner.id },
+      { orgId: f.org.id, channelId: group?.id ?? "", agentId: f.agent.id },
+    ]);
+    const now = new Date();
+    // The day's interruption went to something else: the check-in waits for the summary.
+    await checkIn(p.id, "first", now);
+    await gateNotice(f.db, {
+      orgId: f.org.id,
+      userId: p.id,
+      source: "instinct_check_in",
+      category: "check_in",
+      key: "kept",
+      wanted: "now",
+      summary: "Fecho o pedido?",
+      digestValidUntil: null,
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      threadId: crypto.randomUUID(),
+      now,
+    });
+    const later = new Date(now.getTime() + 60_000);
+    const say = (channelId: string, body: string) =>
+      f.db
+        .insert(schema.messages)
+        .values({ orgId: f.org.id, channelId, authorType: "person", authorUserId: p.id, body, createdAt: later });
+    await say(group?.id ?? "", "alguém viu a planilha?");
+    expect((await pendingDigest(f.db, f.org.id, p.id, later)).lines).toEqual(["Fecho o pedido?"]);
+    const room = await openPersonAgentDm(f.db, f.org.id, p.id, f.agent.id);
+    await say(room.id, "pode fechar");
+    expect((await pendingDigest(f.db, f.org.id, p.id, later)).lines).toEqual([]);
+  });
+
+  test("a sector card in the conversation counts as said, phone or not: it spends the day's interruption", async () => {
+    f = await setup();
+    const NOW = new Date("2026-11-19T11:00:00Z");
+    await f.db
+      .update(organizationMembers)
+      .set({ timezone: "UTC", noticeGate: { quietStart: 0, quietEnd: 0 } })
+      .where(and(eq(organizationMembers.orgId, f.org.id), eq(organizationMembers.userId, f.owner.id)));
+    const hand = (await ensureRightHand(f.db, f.org.id)) as string;
+    const account = await createWhatsAppAccount(
+      {
+        db: f.db,
+        gateway: createFakeWhatsAppGateway(),
+        keyWrappers: [f.keyWrapper],
+        pubsub: f.pubsub,
+        hookBase: "http://agentes:3000",
+      },
+      f.owner.id,
+      f.org.id,
+      { label: "Comercial" },
+    );
+    await f.db.insert(schema.whatsappChats).values({
+      orgId: f.org.id,
+      accountId: account.id,
+      jid: "5511988887777@s.whatsapp.net",
+      name: "Cliente",
+      lastAt: new Date(NOW.getTime() - 10 * 60_000),
+      lastText: "Quanto custa?",
+      unread: 4,
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: hand });
+    const deps = { ...f.artifactDeps, pubsub: f.pubsub, now: () => NOW, calendar: null };
+    const said = await deliverSectorCards(deps, {
+      orgId: f.org.id,
+      agentId: hand,
+      personId: f.owner.id,
+      channelId: dm.id,
+      opening: false,
+      since: new Date(NOW.getTime() - 3_600_000),
+    });
+    expect(said).toEqual(["whatsapp"]);
+    const push = createFakePushSender();
+    await drainOutbox(f.db, createJobHandlers({ ...f.jobDeps, push }));
+    const [card] = await f.db
+      .select()
+      .from(unaskedNotices)
+      .where(and(eq(unaskedNotices.userId, f.owner.id), eq(unaskedNotices.category, "sector_card")));
+    expect([card?.outcome, card?.status, card?.refs.reach]).toEqual(["now", "delivered", "chat"]);
+    const gate = await checkIn(f.owner.id, crypto.randomUUID(), NOW);
+    expect([gate.outcome, gate.reason]).toEqual(["digest", "limit"]);
+  });
+
+  test("a push that goes nowhere after all gives the interruption back; one left on its way is settled by the sweep", async () => {
+    const p = await person();
+    await proposal(p.id);
+    // On its way to the phone, it holds the day's interruption.
+    expect((await noticesOf(p.id)).map((r) => r.status)).toEqual(["sending"]);
+    expect((await checkIn(p.id, "while-sending")).outcome).toBe("digest");
+    // No sender on this server: the push job sends nothing, the notice reached nobody and holds nothing.
+    await drainOutbox(f.db, f.handlers);
+    expect((await noticesOf(p.id)).map((r) => [r.category, r.status])).toEqual([
+      ["proposal", "unreached"],
+      ["check_in", "queued"],
+    ]);
+    // A push whose job never ran: once it has been on its way too long, the sweep settles it.
+    const at = new Date();
+    await notify(
+      { db: f.db, pubsub: f.pubsub, now: () => at },
+      {
+        orgId: f.org.id,
+        userIds: [p.id],
+        kind: "team_watch",
+        groupKey: `team_watch:stuck:${crypto.randomUUID()}`,
+        waiting: true,
+        actor: { type: "agent", id: f.agent.id },
+        source: { channelId: f.general.id },
+        latest: { text: "Um agente parado" },
+      },
+    );
+    await f.db.delete(schema.outbox).where(eq(schema.outbox.kind, "push.send"));
+    const watch = async () => (await noticesOf(p.id)).find((r) => r.category === "team_watch")?.status;
+    expect(await watch()).toBe("sending");
+    await sweepNoticeGate(f.db, new Date(at.getTime() + SENDING_KEPT_MS - 60_000));
+    expect(await watch()).toBe("sending");
+    await sweepNoticeGate(f.db, new Date(at.getTime() + SENDING_KEPT_MS + 60_000));
+    expect(await watch()).toBe("unreached");
   });
 });

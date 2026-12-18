@@ -33,6 +33,7 @@ import {
   type LiveVoiceDeps,
   type LiveWatch,
   NotFoundError,
+  noticeBannerShown,
   type OrgEvent,
   openHouseRelay,
   openPhoneRelay,
@@ -407,6 +408,17 @@ export function createRealtime(deps: RealtimeDeps) {
    * the same event, so a broadcast to the workspace or a message in a busy channel is written out once, not per socket.
    */
   const eventTexts = new WeakMap<object, Map<string, string>>();
+  // A notification's banner this socket showed tells the notice gatekeeper it rang, once per notice on this replica
+  // (docs/adr/doug-0204-notice-gatekeeper.md §3): the presence the gatekeeper read may not see sockets held elsewhere.
+  const bannersTold = new Set<string>();
+  const bannerShown = (orgId: string, userId: string, event: unknown) => {
+    const e = event as { type?: unknown; alert?: unknown; noticeId?: unknown };
+    if (e.type !== "notification.upserted" || e.alert !== true || typeof e.noticeId !== "string") return;
+    if (bannersTold.has(e.noticeId)) return;
+    if (bannersTold.size >= 5_000) bannersTold.clear();
+    bannersTold.add(e.noticeId);
+    void noticeBannerShown(deps.db, orgId, userId, e.noticeId).catch(() => {});
+  };
   const sendEvent = (ws: BrowserSocket, event: object, at: { scope: "org" | "user" } | { channelId: string }) => {
     const key = "scope" in at ? at.scope : at.channelId;
     let texts = eventTexts.get(event);
@@ -1086,7 +1098,9 @@ export function createRealtime(deps: RealtimeDeps) {
             }
           }),
           deps.pubsub.subscribe(userTopic(orgId, user.id), (event) => {
-            if (ws.readyState === 1) sendEvent(ws, event, { scope: "user" });
+            if (ws.readyState !== 1) return;
+            sendEvent(ws, event, { scope: "user" });
+            bannerShown(orgId, user.id, event);
           }),
         );
         const wasConnected = await isConnected(deps.presence, orgId, user.id);
