@@ -178,7 +178,12 @@ export async function cliSessionTurn<T extends TurnText>(
   db: Executor,
   on: boolean,
   turn: T,
-  options?: { keepSkillsList?: boolean; readAnswer?: boolean },
+  options?: {
+    keepSkillsList?: boolean;
+    readAnswer?: boolean;
+    /** The turn is for someone the agent's workings were kept from (docs/adr/doug-0201-agents-answer-the-whole-team.md §3). */
+    withheldFrom?: { personId: string | null };
+  },
 ): Promise<CliSessionTurn<T>> {
   const none: CliSessionTurn<T> = { turn, bound: false, ended: async () => {}, failed: async () => {} };
   const session = turn.session;
@@ -189,8 +194,10 @@ export async function cliSessionTurn<T extends TurnText>(
   if (!binding) return none;
   // Lean (§12): the agent's instructions and essential memory first, the product's mechanics as room allows.
   const [memory, dbSkills] = await Promise.all([
-    essentialMemory(db, { orgId: turn.orgId, agentId: turn.agentId, channelId: turn.channelId }),
-    jobSkills(db, turn.orgId, turn.agentId),
+    options?.withheldFrom
+      ? null
+      : essentialMemory(db, { orgId: turn.orgId, agentId: turn.agentId, channelId: turn.channelId }),
+    jobSkills(db, turn.orgId, turn.agentId, options?.withheldFrom),
   ]);
   const canLoadSkill = turn.tools?.some((t) => t.name === "load_skill") === true;
   const dbSlugs = new Set(dbSkills.map((s) => s.slug.toLowerCase()));

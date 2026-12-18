@@ -6,7 +6,7 @@ import {
 } from "@dougbot/adapters/machine-protocol";
 import type { Database } from "@dougbot/db";
 import { and, desc, eq, gt, inArray, isNull, ne, schema, sql } from "@dougbot/db";
-import { canTalkTo, speakerOf } from "./audience";
+import { ACCESS_COLUMNS, canTalkTo, speakerOf, workingsOpenTo } from "./audience";
 import { contextFields } from "./brains/claude-code";
 import {
   brainEffortFor,
@@ -75,7 +75,7 @@ async function canWarmAgent(db: Database, where: TypingIn, mention: NonNullable<
   // A hint cannot name an agent from outside this channel, or another channel's session as a thread.
   const { agents, channelMembers, messages } = schema;
   const [present] = await db
-    .select({ ownerUserId: agents.ownerUserId })
+    .select(ACCESS_COLUMNS)
     .from(channelMembers)
     .innerJoin(agents, eq(agents.id, channelMembers.agentId))
     .where(
@@ -97,7 +97,9 @@ async function canWarmAgent(db: Database, where: TypingIn, mention: NonNullable<
       ),
     )
     .limit(1);
-  return !!present && canTalkTo(present, userId, speakerOf(membership));
+  if (!present || !canTalkTo(present, userId, speakerOf(membership))) return false;
+  // The warm session is the one that read the agent's private workings: not the one this person's message resumes.
+  return workingsOpenTo(db, orgId, present, userId);
 }
 
 export function createCliPrewarm(deps: {
