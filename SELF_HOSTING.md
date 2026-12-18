@@ -1073,6 +1073,12 @@ more than 0.8 of a CPU even when the rest is idle (remove its `cpus` line in the
 compose file runs here is published for arm64 except the `embeddings` profile's, which is for amd64 only: leave
 `embeddings` and `speech` (4 GB and 4 CPUs) out. `deploy/profile-arm64.test.ts` checks the sums.
 
+On Oracle Cloud's Always Free tier, Oracle may reclaim a compute instance it considers idle: over 7 days, little
+CPU, network and (on Ampere A1) memory in use. A quiet DougBot can look like that. Upgrading the account to Pay As You
+Go is the usual way out (resources within the free limits stay free); the thresholds and the free allowance change, so
+read Oracle's "Always Free Resources" page first. Either way keep the off-site backups on: they are what brings the
+workspace back on another server.
+
 **Model keys.** Each organization adds its own keys (Claude, OpenAI, Gemini, DeepSeek, Kimi, Z.ai,
 MiniMax, Command Code or OpenRouter) in **Settings → AI and usage**, and each agent uses one of them. Usage and cost are recorded per agent.
 
@@ -1630,12 +1636,13 @@ With the GitHub App set up (GitHub as an app, above) and installed for a reposit
 that repository straight from github.com (a one-hour, read-only token for that repository alone)
 and still push through your server, so the computer must reach github.com too; without the App,
 clones go through your server. A computer runs at most two clones at once, and a clone goes on when
-your server restarts. Clones fetched from github.com share a cache that is never pruned (checkouts
-borrow its objects): `~/.agentes-runner/git-cache` on a single-user computer, `/var/cache/agentes-git`
+your server restarts. Clones fetched from github.com share a cache (checkouts borrow its
+objects): `~/.agentes-runner/git-cache` on a single-user computer, `/var/cache/agentes-git`
 on a computer that runs each agent as its own user (owned by a system user `agentes-git` the runner
 makes; each agent reads only the repositories GitHub let it fetch, through an ACL, so install the
-`acl` package there, or clones go without the cache). Remove a repository's folder there only once no
-agent's checkout of it is left.
+`acl` package there, or clones go without the cache). On the latter, a repository nobody fetched for 90 days
+and no checkout borrows from is removed by itself. On a single-user computer nothing is: remove a
+repository's folder there only once no agent's checkout of it is left.
 On Tailscale, install Tailscale on it and sign in to the same tailnet first. The runner runs on
 Bun 1.3.5 or newer: the computer's own, or one the installer downloads into
 `~/.dougbot-runner/runtime` on Linux (`~/.agentes-runner` on a Mac, and on a computer whose runner was installed

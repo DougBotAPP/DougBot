@@ -77,10 +77,12 @@ import {
   provisionServerSandboxes,
   pruneDeletionCodes,
   pruneEmailChanges,
+  pruneFinishedJobs,
   pruneJoinRequests,
   pruneMessageClientIds,
   pruneOperatorEvents,
   pruneRoutineHookCalls,
+  pruneRunSteps,
   purgeApps,
   purgeDeletedArtifacts,
   purgeDeletedWikiPages,
@@ -232,7 +234,14 @@ export interface WorkerDeps {
    * Job slots (`OUTBOX_MAX_IN_FLIGHT`, `OUTBOX_QUICK_SLOTS`), how far they grow (`laneLimits`) and the kinds left to
    * the app (a worker process: `APP_JOB_KINDS`); absent: the pump's own.
    */
-  outbox?: { maxInFlight: number; quickSlots: number; limits?: LaneLimits; memoryBytes?: number; skipKinds?: string[] };
+  outbox?: {
+    maxInFlight: number;
+    quickSlots: number;
+    limits?: LaneLimits;
+    memoryBytes?: number;
+    memoryHeld?: () => number | null;
+    skipKinds?: string[];
+  };
   /** While true, no long job is claimed here: a restart was announced (ADR doug-0005). */
   holdLong?: () => boolean;
   /** Error reports (ADR 0104): phones whose setup stays stuck on one step go there, one each. */
@@ -244,6 +253,8 @@ export interface WorkerDeps {
    * or a client (`COMPANY_REQUESTS_RETENTION_DAYS`); absent or 0: kept forever.
    */
   companyRequestsRetentionDays?: number;
+  /** Days finished jobs' rows and finished runs' steps are kept (docs/adr/doug-0205); absent or 0: forever. */
+  retention?: { outboxDays: number; runStepsDays: number };
   /**
    * What brings a connection or a skill into a workspace for a copy of an agent there (ADR doug-0013); absent, the
    * copies still sync, and what would need bringing is listed as missing.
@@ -274,6 +285,29 @@ const TICK_CAUSES: Record<string, AuditCause> = {
 /** How often a server on DougBot's mail relay tells it every address it holds (and at its first look). */
 const AGENT_MAIL_RECONCILE_MS = 6 * 3600_000;
 
+/**
+ * The relays' looks while nothing is under way: a call takes longer than this to be answered, and an email's minute
+ * isn't a chat's. With none, a server asked the internet every 5 seconds for mail that comes a few times a day.
+ */
+export const RELAY_IDLE_MS = { phone: 4_000, mail: 30_000 };
+
+/**
+ * When a look that keeps finding nothing is due: after twice the pause each time, up to `idleMs`, and after `ms` again
+ * once one finds something.
+ */
+export function idlePace(ms: number, idleMs: number) {
+  let pause = ms;
+  let quietUntil = 0;
+  return {
+    due: (now: number) => now >= quietUntil,
+    looked(idle: boolean, now: number) {
+      pause = idle ? Math.min(Math.max(ms, idleMs), pause * 2) : ms;
+      // Half an interval early, so the timer's own drift never costs a whole one.
+      quietUntil = pause > ms ? now + pause - ms / 2 : 0;
+    },
+  };
+}
+
 /** Pub/sub topic that wakes every instance's outbox worker (cross-replica, over LISTEN/NOTIFY). */
 export const WAKE_TOPIC = "system:outbox-wake";
 /** Background ticks at or above this duration emit a structured warning so operators spot hot loops immediately. */
@@ -293,6 +327,8 @@ export const WORKER_INTERVALS_MS = {
    * docs/adr/doug-0145-built-in-database-vacuums-its-tables.md).
    */
   autovacuum: 60_000,
+  /** Finished jobs' rows and finished runs' steps past their time (`WorkerDeps.retention`). */
+  retention: 24 * 3600_000,
   approvals: 60_000,
   approvalDigest: 15 * 60_000,
   reflections: 10 * 60_000,
@@ -430,10 +466,15 @@ export function startWorkers(deps: WorkerDeps) {
 
   const slowJobMs = deps.slowJobMs ?? SLOW_BACKGROUND_JOB_MS;
 
-  /** Runs `job` every `ms`, never overlapping with itself, logging failures and slow ticks. */
-  const every = (name: string, ms: number, job: () => Promise<void>) => {
+  /**
+   * Runs `job` every `ms`, never overlapping with itself, logging failures and slow ticks. A job that answers `"idle"`
+   * (nothing under way) is looked at half as often each time, down to every `idleMs`, and every `ms` again from the
+   * first look that finds something. `ticks` runs one at once, whatever the pause.
+   */
+  const every = (name: string, ms: number, job: () => Promise<unknown>, idleMs = ms) => {
     let running = false;
     let again = false;
+    const pace = idlePace(ms, idleMs);
     const tick = async () => {
       if (stopped) return;
       if (running) {
@@ -444,7 +485,8 @@ export function startWorkers(deps: WorkerDeps) {
       const started = performance.now();
       try {
         // A tick is automatic work: its audit rows never name a person as the actor (docs/adr/doug-0152).
-        await runAutomatically({ cause: TICK_CAUSES[name] ?? { type: "job", id: `tick:${name}` } }, job);
+        const found = await runAutomatically({ cause: TICK_CAUSES[name] ?? { type: "job", id: `tick:${name}` } }, job);
+        pace.looked(found === "idle", performance.now());
       } catch (error) {
         log.error("background job failed", { job: name, error });
       } finally {
@@ -458,7 +500,11 @@ export function startWorkers(deps: WorkerDeps) {
       }
     };
     ticks.set(name, tick);
-    timers.push(setInterval(tick, ms));
+    timers.push(
+      setInterval(() => {
+        if (pace.due(performance.now())) void tick();
+      }, ms),
+    );
     // Stagger initial firing of low-urgency background sweeps (>= 60s) so boot doesn't fire 30+ DB scans at once.
     const immediate = ms < 60_000 || name === "recovery" || name === "partitions";
     if (immediate) {
@@ -570,6 +616,15 @@ export function startWorkers(deps: WorkerDeps) {
     const requests = await pruneJoinRequests({ db, pubsub: deps.pubsub });
     if (requests > 0) log.info("pruned join requests", { pruned: requests });
   });
+
+  const retention = deps.retention;
+  if (retention && retention.outboxDays + retention.runStepsDays > 0)
+    every("retention", WORKER_INTERVALS_MS.retention, async () => {
+      const stop = () => stopped;
+      const jobs = await pruneFinishedJobs(db, { days: retention.outboxDays, stop });
+      const steps = await pruneRunSteps(db, { days: retention.runStepsDays, stop });
+      if (jobs + steps > 0) log.info("old finished work deleted", { jobs, runSteps: steps });
+    });
 
   // No autovacuum runs in the built-in database (PGlite): its vacuum and analyze run here, as Postgres's autovacuum
   // decides them (docs/adr/doug-0144-built-in-database-analyzes-its-tables.md,
@@ -737,9 +792,12 @@ export function startWorkers(deps: WorkerDeps) {
 
   const phoneRelay = deps.phoneRelay;
   if (phoneRelay?.relay) {
-    every("phoneRelayPoll", WORKER_INTERVALS_MS.phoneRelayPoll, async () => {
-      await pollRelayPhoneCalls(phoneRelay);
-    });
+    every(
+      "phoneRelayPoll",
+      WORKER_INTERVALS_MS.phoneRelayPoll,
+      async () => ((await pollRelayPhoneCalls(phoneRelay)) === null ? "idle" : undefined),
+      RELAY_IDLE_MS.phone,
+    );
   }
 
   if (deps.walletRelayServe) {
@@ -756,36 +814,43 @@ export function startWorkers(deps: WorkerDeps) {
     let pausedUntil = 0;
     let misses = 0;
     let reconciledAt = 0;
-    every("agentMailRelaySync", WORKER_INTERVALS_MS.agentMailRelaySync, async () => {
-      if (Date.now() < pausedUntil || !(await hasAgentMailboxes(db))) return;
-      try {
-        // At the first look and every 6 hours: the addresses held there are the ones the mailboxes here have.
-        if (relayMail.reconcile && Date.now() - reconciledAt >= AGENT_MAIL_RECONCILE_MS) {
-          const r = await relayMail.reconcile();
-          reconciledAt = Date.now();
-          if (r.released.length || r.claimed.length || r.conflicts.length)
-            log.info("mail relay: addresses put right", {
-              released: r.released.length,
-              claimed: r.claimed.length,
-              conflicts: r.conflicts.length,
-            });
-          if (r.conflicts.length)
-            log.warn("mail relay: addresses another installation holds", { count: r.conflicts.length });
+    every(
+      "agentMailRelaySync",
+      WORKER_INTERVALS_MS.agentMailRelaySync,
+      async () => {
+        if (Date.now() < pausedUntil) return;
+        if (!(await hasAgentMailboxes(db))) return "idle";
+        try {
+          // At the first look and every 6 hours: the addresses held there are the ones the mailboxes here have.
+          if (relayMail.reconcile && Date.now() - reconciledAt >= AGENT_MAIL_RECONCILE_MS) {
+            const r = await relayMail.reconcile();
+            reconciledAt = Date.now();
+            if (r.released.length || r.claimed.length || r.conflicts.length)
+              log.info("mail relay: addresses put right", {
+                released: r.released.length,
+                claimed: r.claimed.length,
+                conflicts: r.conflicts.length,
+              });
+            if (r.conflicts.length)
+              log.warn("mail relay: addresses another installation holds", { count: r.conflicts.length });
+          }
+          const r = await sync();
+          if (misses > 0) log.info("mail relay: reachable again", { misses });
+          misses = 0;
+          if (r.stored > 0 || r.fired > 0) {
+            log.info("mail relay: mail taken", r);
+            void ticks.get("outbox")?.();
+          } else if (r.failed > 0) log.warn("mail relay: messages not kept yet", r);
+          else return "idle";
+        } catch (error) {
+          misses++;
+          pausedUntil =
+            Date.now() + Math.min(5 * 60_000, WORKER_INTERVALS_MS.agentMailRelaySync * 2 ** Math.min(misses, 6));
+          if (misses === 1) log.warn("mail relay: out of reach, trying again later", { error: String(error) });
         }
-        const r = await sync();
-        if (misses > 0) log.info("mail relay: reachable again", { misses });
-        misses = 0;
-        if (r.stored > 0 || r.fired > 0) {
-          log.info("mail relay: mail taken", r);
-          void ticks.get("outbox")?.();
-        } else if (r.failed > 0) log.warn("mail relay: messages not kept yet", r);
-      } catch (error) {
-        misses++;
-        pausedUntil =
-          Date.now() + Math.min(5 * 60_000, WORKER_INTERVALS_MS.agentMailRelaySync * 2 ** Math.min(misses, 6));
-        if (misses === 1) log.warn("mail relay: out of reach, trying again later", { error: String(error) });
-      }
-    });
+      },
+      RELAY_IDLE_MS.mail,
+    );
   }
   const relayServe = deps.agentMailRelayServe;
   if (relayServe) {

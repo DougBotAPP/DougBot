@@ -6,7 +6,7 @@ import type { ModuleContext } from "@dougbot/modules";
 import { createApp } from "../src/app";
 import { createLogger } from "../src/logger";
 import { createMemoryHealth, SECOND_BRAIN_UNAVAILABLE_REPROBE_MS, workerHealth } from "../src/routes/health";
-import { SLOW_BACKGROUND_JOB_MS, startWorkers } from "../src/workers";
+import { idlePace, SLOW_BACKGROUND_JOB_MS, startWorkers } from "../src/workers";
 import { createTestServer } from "./harness";
 
 test("health reports database state", async () => {
@@ -208,6 +208,25 @@ test("memoryHealth caches a working second-brain verdict for the process lifetim
   clock += SECOND_BRAIN_UNAVAILABLE_REPROBE_MS * 100;
   expect(check()).toBe("qmd");
   expect(calls).toBe(2);
+});
+
+test("idlePace: a look that finds nothing waits twice as long each time, up to its limit, and is quick again after", () => {
+  const pace = idlePace(2_000, 8_000);
+  let now = 0;
+  const waits: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    pace.looked(true, now);
+    const from = now;
+    while (!pace.due(now)) now += 2_000;
+    waits.push(now - from);
+  }
+  expect(waits).toEqual([4_000, 8_000, 8_000, 8_000]);
+  pace.looked(false, now);
+  expect(pace.due(now)).toBe(true);
+  // A job with no slower pace of its own never skips a turn.
+  const steady = idlePace(1_000, 1_000);
+  steady.looked(true, 0);
+  expect(steady.due(0)).toBe(true);
 });
 
 test("startWorkers logs a structured warning when a background tick exceeds slowJobMs", async () => {

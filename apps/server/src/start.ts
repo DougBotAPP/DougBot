@@ -50,6 +50,7 @@ import {
   type WebPushSender,
   withRelayedMeetings,
 } from "@dougbot/adapters";
+import { cgroupMemoryHeld, cpuBudget } from "@dougbot/adapters/host-stats";
 import {
   agentMailModeOf,
   agentMailRelayServing,
@@ -914,8 +915,10 @@ async function boot(
   // runs reach computers through the process that holds their socket (`machine_rpc`).
   const worker = config.SERVER_ROLE === "worker";
   const slots = { quick: config.OUTBOX_QUICK_SLOTS, long: config.OUTBOX_MAX_IN_FLIGHT - config.OUTBOX_QUICK_SLOTS };
+  const limitBytes = process.constrainedMemory() || totalmem();
+  const containerLimit = limitBytes < totalmem();
   const memoryBytes = memoryBudget({
-    limitBytes: process.constrainedMemory() || totalmem(),
+    limitBytes,
     rssBytes: process.memoryUsage().rss,
     freeBytes: freemem(),
   });
@@ -927,10 +930,17 @@ async function boot(
     ...(database.client && {
       limits: laneLimits(
         slots,
-        { memoryBytes, rssBytes: process.memoryUsage().rss, dbConnections: config.DATABASE_POOL_MAX },
+        {
+          memoryBytes,
+          rssBytes: process.memoryUsage().rss,
+          dbConnections: config.DATABASE_POOL_MAX,
+          cpus: cpuBudget(),
+        },
         config.OUTBOX_MAX_IN_FLIGHT_CEILING,
       ),
       memoryBytes,
+      // With a limit of the container's own, the browsers and ffmpeg beside this process count against it too.
+      ...(containerLimit && { memoryHeld: cgroupMemoryHeld }),
     }),
   };
   log.info("job slots", { start: slots, upTo: outbox.limits ?? "fixed", memoryBytes, role: config.SERVER_ROLE });
@@ -986,6 +996,7 @@ async function boot(
     holdLong: () => restartHold?.held() ?? false,
     builtInDatabase: !database.client,
     companyRequestsRetentionDays: config.COMPANY_REQUESTS_RETENTION_DAYS,
+    retention: { outboxDays: config.OUTBOX_RETENTION_DAYS, runStepsDays: config.AGENT_RUN_STEPS_RETENTION_DAYS },
     carry: carryDepsOf({
       db: database.db,
       config,
