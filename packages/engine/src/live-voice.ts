@@ -30,7 +30,7 @@ import {
 } from "@dougbot/providers/live-voice";
 import { type Agent, getAgent } from "./agents";
 import type { ArtifactDeps } from "./artifacts";
-import { audienceSql } from "./audience";
+import { audienceSql, workingsOpenTo } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { addChannelMember, channelHasAgent, channelIncludesAgent, requireChannelAccess } from "./channels";
@@ -65,6 +65,7 @@ import { isTerminal } from "./runs";
 import { monthStartUtc } from "./usage";
 import type { WalletCharges } from "./wallet/charges";
 import type { DougWallet } from "./wallet/doug-wallet";
+import { withoutWorkings } from "./workings";
 
 type LiveRoomLine = schema.LiveRoomLine;
 type LiveRoomPerson = schema.LiveRoomPerson;
@@ -1187,6 +1188,10 @@ const voiceAgent = (a: Agent): VoiceAgent => ({
   house: Boolean(a.houseTemplate),
 });
 
+/** The agent as this person's call or Ouvir may know it (docs/adr/doug-0201-agents-answer-the-whole-team.md §3). */
+const voiceAgentFor = async (db: Database, a: Agent, userId: string) =>
+  voiceAgent((await workingsOpenTo(db, a.orgId, a, userId)) ? a : withoutWorkings(a));
+
 async function voiceSharedContext(
   db: Database,
   orgId: string,
@@ -1378,7 +1383,7 @@ async function openLiveSession(
     if (!isLiveVoice(agent.voice)) agent = (await getAgent(deps.db, orgId, agent.id)) ?? agent;
     channelId = cid;
     instructions = agentCallInstructions({
-      agent: voiceAgent(agent),
+      agent: await voiceAgentFor(deps.db, agent, userId),
       person,
       orgName: org.name,
       orgContext: org.context,
@@ -1414,7 +1419,7 @@ async function openLiveSession(
     ]);
     const leader = all.find((a) => a.id === room.agentIds[0]);
     instructions = callInstructions({
-      agent: voiceAgent(agent),
+      agent: await voiceAgentFor(deps.db, agent, userId),
       others: all.filter((a) => a.id !== agent?.id).map((a) => ({ name: a.name, role: a.role })),
       lead: room.agentIds.length > 1 && leader ? leader.name : null,
       isLead: room.agentIds.length > 1 && room.agentIds[0] === agent.id,
@@ -1448,7 +1453,7 @@ async function openLiveSession(
     agent = message.authorAgentId ? await getAgent(deps.db, orgId, message.authorAgentId) : null;
     const author = agent?.name ?? (message.authorUserId ? await personName(deps, message.authorUserId) : "someone");
     instructions = listenInstructions({
-      agent: agent ? voiceAgent(agent) : null,
+      agent: agent ? await voiceAgentFor(deps.db, agent, userId) : null,
       ownMessage: Boolean(agent),
       author,
       person,
@@ -1470,7 +1475,7 @@ async function openLiveSession(
     agent = input.agentId ? await getAgent(deps.db, orgId, input.agentId) : null;
     if (input.agentId && (!agent || agent.archivedAt)) throw new NotFoundError("Agent not found");
     instructions = sampleInstructions({
-      agent: agent ? voiceAgent(agent) : null,
+      agent: agent ? await voiceAgentFor(deps.db, agent, userId) : null,
       language: input.language ?? null,
       orgName: org.name,
     });

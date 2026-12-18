@@ -544,6 +544,8 @@ describe("deploy/backup/backup.sh", () => {
       `#!/bin/sh\nfor a in "$@"; do case "$a" in --file=*) echo plain >"\${a#--file=}" ;; esac; done\n`,
     );
     stub(own, "age", `#!/bin/sh\nprintf '%s' "$*" >"$STUB_STATE/age"\n{ echo encrypted; cat; }\n`);
+    // The WhatsApp gateway's databases, listed with psql since the backup takes them too: none here.
+    stub(own, "psql", "#!/bin/sh\nexit 0\n");
     stub(
       own,
       "rclone",

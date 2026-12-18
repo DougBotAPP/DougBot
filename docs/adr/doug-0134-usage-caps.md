@@ -51,3 +51,15 @@ A run that started under its cap could run past it: a reviewer agent with a 500,
 - A turn already under way still finishes whole. For a CLI brain (Claude Code, Codex), one turn holds every internal call, and its usage lands when the turn ends. A run can therefore pass its cap by at most one turn.
 - Under `unattended` (the default), a run a person waits on is still never stopped. Under `everything`, it stops at its next turn, which is what "bloqueia novos turnos no chat" promised.
 - `get_my_usage` says its monthly total includes the prompt cache, and gives the fresh input + output that the caps and the agent's page count. Before, an agent quoted a total about 10× the page's.
+
+## Addendum 2026-12-18: calls at the same time
+
+A cap is read from recorded usage, and usage is recorded when a call ends. Calls that started together all read the same total and all passed, so N of them could pass a cap by N calls. Now a model call holds its worst case (prompt at 3 characters a token plus its output limit, priced by the catalog) in `usage_cap_holds` before its provider is asked, under an advisory lock per workspace, and lets go once its usage is recorded (`usage-cap-holds.ts`, wired in the Model Gateway).
+
+- A call is admitted while what is used plus what others hold is under the limit. So the first one always goes, as before, and together they pass a cap by at most the last call.
+- A call that only others' holds keep out waits up to 20 s for them, then is refused with `UsageCapExceededError.byHolds`. A run takes that as a budget's reservations: parked and tried again soon, quietly, never "cap reached".
+- The worst case counts a cached prompt whole, so near a cap calls go one after another sooner than they strictly need to. They wait, they aren't lost.
+- Under `unattended`, a call a person waits on holds nothing and never waits. Its usage counts when recorded. Workspaces with no cap pay nothing: no lock, no row.
+- A hold whose worker died expires in 15 minutes.
+
+Not covered: a CLI turn (Claude Code, Codex) and a live voice session, whose size nobody knows before they end. Several at once can still pass a cap by one turn each, as the addendum of 2026-12-11 says of one.

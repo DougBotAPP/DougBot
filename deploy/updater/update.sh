@@ -1,9 +1,10 @@
 #!/bin/sh
 # DougBot's updater (docs/adr/doug-0077-self-host-updates.md): the compose file's `updater` service, keeping a
 # self-hosted server on the version dougbot.app runs. Every AUTO_UPDATE_EVERY minutes it pulls the app's image; when
-# that brings a new one it downloads the compose file again, migrates while the running version still serves,
-# announces the restart (SIGUSR2, docs/adr/doug-0005: agents stop at their next step), swaps the app once nothing long
-# runs and goes back to the version before when the new one isn't healthy, never trying that one again.
+# that brings a new one it dumps the database, downloads the compose file again, migrates while the running version
+# still serves, announces the restart (SIGUSR2, docs/adr/doug-0005: agents stop at their next step), swaps the app
+# once nothing long runs and goes back to the version before when the new one isn't healthy (with the dump restored
+# when it migrated), never trying that one again.
 #
 # This file travels inside docker-compose.yml (the `updater-script` config, which people download alone):
 # `bun run sync:updater` copies it there after every change. POSIX sh and busybox: it runs in the docker:cli image.
@@ -20,10 +21,36 @@ APP=${UPDATER_APP_URL:-http://dougbot:3000}
 # The server lets go of a hold nobody followed with a restart after 30 minutes (RESTART_HOLD_MAX_MS).
 HOLD_MAX=${UPDATER_HOLD_MAX:-1800}
 TICK=${UPDATER_TICK:-10}
+# The dumps taken before each migration, in this service's volume: how many stay, and whether a version
+# that migrated and isn't healthy has the dump restored before the version before comes back.
+KEEP_DUMPS=${AUTO_UPDATE_KEEP_DUMPS:-3}
+# At least the one just taken, which a rollback needs.
+case $KEEP_DUMPS in *[!0-9]* | 0*) KEEP_DUMPS=3 ;; esac
+RESTORE=${AUTO_UPDATE_RESTORE:-on}
+# The hours it may update in, HH:MM-HH:MM in UTC (this image has no time zones); empty: any hour.
+WINDOW=${AUTO_UPDATE_WINDOW:-}
 
 say() { printf '%s updater: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 short() { id=${1#sha256:}; printf '%.12s' "$id"; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
+# Minutes since midnight of an HH:MM, without the leading zero that arithmetic reads as octal.
+minutes() {
+  hh=${1%%:*} mm=${1##*:}
+  echo $((${hh#0} * 60 + ${mm#0}))
+}
+window_valid() { printf '%s' "$WINDOW" | grep -qxE '([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]'; }
+# Whether an update may start now. A window past midnight (23:00-04:00) wraps; one that doesn't read is no window,
+# and the log says so at start: a typo never leaves a server without updates.
+in_window() {
+  if [ -z "$WINDOW" ] || ! window_valid; then return 0; fi
+  from=$(minutes "${WINDOW%%-*}") to=$(minutes "${WINDOW##*-}") at=$(minutes "${UPDATER_NOW:-$(date -u +%H:%M)}")
+  if [ "$from" -le "$to" ]; then
+    [ "$at" -ge "$from" ] && [ "$at" -lt "$to" ]
+  else
+    [ "$at" -ge "$from" ] || [ "$at" -lt "$to" ]
+  fi
+}
 
 # Compose as the person runs it: their project, files and directory, read from this container's own labels. The
 # directory is mounted at MOUNT and reached by its path on the host, so the paths Compose hands Docker are the host's.
@@ -73,6 +100,9 @@ services() { docker compose config --services | grep -vxE 'updater|meeting-bot|m
 # after the app in a pass of its own: a gateway that doesn't start never sends the app back to the version before.
 update_whatsapp() {
   if ! docker compose config --services | grep -qx whatsapp; then return 0; fi
+  # `up` alone starts the image already here: a gateway on :latest would stay on the day it was installed.
+  docker compose pull --quiet whatsapp >/dev/null 2>&1 ||
+    say "couldn't pull a new WhatsApp gateway image, starting the one already here"
   docker compose up --detach whatsapp >/dev/null 2>&1 ||
     say "the WhatsApp gateway didn't start, the app stays on the new version: docker compose logs whatsapp"
 }
@@ -189,9 +219,88 @@ swap_self() {
     say "couldn't restart the updater on the new compose file: docker compose up -d does it"
 }
 
+# Each new version leaves the one before as an untagged image of ~1.3 GB that nothing removes: only after a
+# swap that worked, and only DougBot's own images, by the label the Dockerfile sets. The version before keeps a tag of
+# this machine first, `dougbot-previous:latest` (as deploy/update/doug-update.sh names it), so going back to it by hand
+# needs no download: only the ones before that go. `prune` without `-a` takes untagged images alone, and never one a
+# container uses, stopped or not. A tag that fails prunes nothing.
+PREVIOUS=dougbot-previous:latest
+prune_old() {
+  running=$1
+  if ! docker tag "$running" "$PREVIOUS" >/dev/null 2>&1; then
+    say "couldn't keep $(short "$running") as $PREVIOUS, so no old image is removed"
+    return
+  fi
+  printf '%s\n' "$running" >"$STATE/previous"
+  say "the version before stays here as $PREVIOUS: DOUGBOT_IMAGE=$PREVIOUS in .env and docker compose up -d go back to it, after restoring $dump when this version's migrations are new to it"
+  docker image prune --force --filter "label=org.opencontainers.image.source=https://github.com/DougBotAPP/dougbot" >/dev/null 2>&1 ||
+    say "couldn't remove the old DougBot images: docker image prune frees the space"
+}
+
+# The app's database as the postgres service names it (POSTGRES_USER, POSTGRES_DB: an older install chose others).
+in_db() { docker compose exec -T postgres sh -c "$1"; }
+
+# How many migrations the database has applied: a version refuses to start on a database with more than it knows
+# (packages/db/src/migration-guard.ts, `newer`). Empty when it can't be read.
+applied() {
+  in_db 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAqc "select count(*) from drizzle.__drizzle_migrations"' 2>/dev/null </dev/null |
+    tr -d '[:space:]'
+}
+
+# The whole database before the migration, as the running version left it: only a whole dump is kept, and
+# only the last KEEP_DUMPS of them. Readable by root alone: it holds every message.
+dump_before() {
+  dump=
+  # A database outside this compose file (DATABASE_URL in .env and no postgres service) is backed up where it is.
+  if ! docker compose config --services | grep -qx postgres; then
+    say "no postgres service here: the migration goes ahead without a dump, back the database up where it runs"
+    return 0
+  fi
+  mkdir -p "$STATE/backups"
+  dump=$STATE/backups/dougbot-$(date -u +%Y%m%d-%H%M%S)-before-$(short "$1").dump
+  if ! (umask 077 && in_db 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' >"$dump.part" </dev/null) ||
+    [ ! -s "$dump.part" ]; then
+    rm -f "$dump.part"
+    return 1
+  fi
+  mv "$dump.part" "$dump"
+  # shellcheck disable=SC2012 # names of our own making, without spaces
+  ls -1t "$STATE"/backups/dougbot-*.dump 2>/dev/null | tail -n +$((KEEP_DUMPS + 1)) | while read -r old; do rm -f "$old"; done
+  say "the database is saved in $dump (the last $KEEP_DUMPS kept)"
+}
+
+# What a person does when the version before can't come back by itself.
+by_hand() {
+  say "to go back to $(short "$running") by hand: docker compose stop dougbot, docker compose exec -T updater cat $dump > dougbot.dump, restore it as SELF_HOSTING.md says (Backups and restore), then DOUGBOT_IMAGE=$running docker compose up -d"
+}
+
+# The dump restored into a database of its own, which then takes the app's database's name in one transaction: the
+# database the new version migrated stays beside it, renamed, with what was written since the dump. A restore that
+# fails leaves the app's database as it was (the caller starts the app stopped here again).
+restore_dump() {
+  docker compose stop dougbot >/dev/null 2>&1
+  stamp=$(date -u +%Y%m%d%H%M%S)
+  # shellcheck disable=SC2016 # expanded in the postgres container, where the dump comes in on stdin
+  aside=$(in_db 'set -e; u=$POSTGRES_USER; db=$POSTGRES_DB; aside=${db}_rolled_back_'"$stamp"'
+    dropdb -U "$u" --if-exists "${db}_restoring"; createdb -U "$u" "${db}_restoring"
+    pg_restore -U "$u" -d "${db}_restoring" --exit-on-error
+    psql -U "$u" -d postgres -v ON_ERROR_STOP=1 -q -o /dev/null \
+      -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = '\''$db'\'' and pid <> pg_backend_pid()" \
+      -c "alter database \"$db\" rename to \"$aside\"; alter database \"${db}_restoring\" rename to \"$db\""
+    printf %s "$aside"' <"$dump" 2>/dev/null) || return 1
+  say "restored the database from $dump; the one $(short "$new") migrated stays as ${aside:-a database of its own} (dropdb it once nothing in it is missed)"
+}
+
 update() {
   container=$1 running=$2 new=$3
   say "new version $(short "$new") (this server runs $(short "$running")): updating"
+  # Before anything changes: without a dump, a version that migrates and then isn't healthy has nothing to go back
+  # to, as a version refuses a database a newer one migrated. Tried again at the next look.
+  if ! dump_before "$new"; then
+    say "couldn't back the database up before migrating (docker compose logs postgres, free space): not updating, trying again in $EVERY minutes"
+    return
+  fi
+  before=$(applied)
   cp "$main_file" "$STATE/compose.previous"
   fresh_compose
   # Before the swap, so a migration that fails leaves the running version serving.
@@ -208,6 +317,7 @@ update() {
   if docker compose up --detach --remove-orphans --wait --wait-timeout 150 $(services); then
     rm -f "$STATE/skip"
     say "updated to $(short "$new")"
+    prune_old "$running"
     update_whatsapp
     update_meetings
     if ! cmp -s "$STATE/compose.previous" "$main_file"; then swap_self; fi
@@ -217,6 +327,23 @@ update() {
   say "$(short "$new") is not healthy, going back to $(short "$running")"
   cp "$STATE/compose.previous" "$main_file"
   printf '%s\n' "$new" >"$STATE/skip"
+  # The version before refuses a database with migrations it doesn't know: started on it, it would only restart
+  # over and over. Unless the migration added none, the dump goes back in first.
+  after=$(applied)
+  if [ -n "$dump" ] && { [ -z "$before" ] || [ "$before" != "$after" ]; }; then
+    if [ "$(lower "$RESTORE")" = off ]; then
+      say "$(short "$new") migrated the database, which $(short "$running") can't open, and AUTO_UPDATE_RESTORE=off: this server stays on $(short "$new")"
+      by_hand
+      return
+    fi
+    if ! restore_dump; then
+      # The container of the new version, still the one that fits the database: unhealthy serves more than stopped.
+      docker compose start dougbot >/dev/null 2>&1 || say "couldn't start dougbot again: docker compose logs dougbot"
+      say "couldn't restore $dump: this server stays on $(short "$new"), whose migrations $(short "$running") can't open"
+      by_hand
+      return
+    fi
+  fi
   # shellcheck disable=SC2046 # one word per service
   DOUGBOT_IMAGE=$running docker compose up --detach --remove-orphans --wait --wait-timeout 150 $(services) ||
     say "the version before is not healthy either"
@@ -240,6 +367,7 @@ held() {
 check() {
   if [ "$(lower "${AUTO_UPDATE:-on}")" = off ]; then return; fi
   if held; then return; fi
+  if ! in_window; then return; fi
   container=$(docker compose ps --quiet dougbot 2>/dev/null)
   if [ -z "$container" ]; then return; fi
   running=$(docker inspect --format '{{.Image}}' "$container") || return
@@ -261,7 +389,10 @@ if [ "$(lower "${AUTO_UPDATE:-on}")" = off ]; then
 elif held; then
   say "not updating: DOUGBOT_IMAGE holds this server on $REF. For new versions again, remove the DOUGBOT_IMAGE line from .env and run docker compose pull && docker compose up -d"
 else
-  say "on: looking for a new version of $REF every $EVERY minutes"
+  say "on: looking for a new version of $REF every $EVERY minutes${WINDOW:+, updating only in $WINDOW UTC}"
+  if [ -n "$WINDOW" ] && ! window_valid; then
+    say "AUTO_UPDATE_WINDOW=$WINDOW isn't HH:MM-HH:MM (02:00-05:00, in UTC): ignored, updates come at any hour"
+  fi
 fi
 if [ -n "${UPDATER_ONCE:-}" ]; then
   check

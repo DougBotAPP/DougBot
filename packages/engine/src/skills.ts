@@ -23,6 +23,7 @@ import type { MarketplaceOriginView } from "./marketplace/types";
 import { assertPublicHttpsUrl, type ResolveHost } from "./net-guard";
 import { can, type Membership, requirePermission } from "./organizations";
 import { vaultPersonOfRun } from "./vault/access";
+import { workingsOpenFor } from "./workings";
 import { inflateZipEntry, listZip, type ZipListing } from "./zip";
 
 const { skills, skillFiles, skillRevisions, agentSkills } = schema;
@@ -2167,13 +2168,17 @@ export async function setAgentSkills(
 /**
  * Of skills on for an agent, those a run may use: the team's, and the personal skills of the person behind it (the
  * Vault's person of a run, ADR 0144), whose own wins over a team skill of the same name. The person is looked up only
- * when a personal skill is among them. No run (`runId` absent): the team's alone.
+ * when a personal skill is among them. No run (`runId` absent): the team's alone. A run for someone the agent's
+ * workings were kept from gets none the agent wrote itself (docs/adr/doug-0201-agents-answer-the-whole-team.md §3).
  */
-async function usableInRun<T extends { name: string; ownerUserId: string | null }>(
+async function usableInRun<T extends { name: string; ownerUserId: string | null; ownerAgentId: string | null }>(
   db: Database,
   run: { orgId: string; agentId: string; runId?: string | null },
-  rows: T[],
+  all: T[],
 ): Promise<T[]> {
+  // What the agent wrote from its owner's work, their rules for a task included, is one of its private workings.
+  const wrote = (r: T) => r.ownerAgentId === run.agentId;
+  const rows = run.runId && all.some(wrote) && !(await workingsOpenFor(db, run)) ? all.filter((r) => !wrote(r)) : all;
   if (!rows.some((r) => r.ownerUserId)) return rows;
   const person = run.runId
     ? (await vaultPersonOfRun(db, { orgId: run.orgId, agentId: run.agentId, runId: run.runId })).personId

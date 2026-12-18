@@ -156,7 +156,6 @@ describe("OpenAI adapter (Responses API, scripted transport)", () => {
     expect(req?.headers.get("openai-project")).toBe("proj-1");
     expect(req?.body).toMatchObject({
       model: "gpt-6-sol",
-      instructions: "org\n\nagent",
       max_output_tokens: 900,
       store: false,
       include: ["reasoning.encrypted_content"],
@@ -165,6 +164,13 @@ describe("OpenAI adapter (Responses API, scripted transport)", () => {
     });
     expect(((req?.body.tools ?? []) as { name: string }[]).map((t) => t.name)).toEqual(["a", "b"]);
     expect(req?.body.input).toEqual([
+      {
+        role: "developer",
+        content: [
+          { type: "input_text", text: "org", prompt_cache_breakpoint: { mode: "explicit" } },
+          { type: "input_text", text: "agent" },
+        ],
+      },
       { role: "user", content: "hi" },
       reasoning,
       { type: "function_call", call_id: "call_0", name: "search_context", arguments: '{"query":"x"}' },

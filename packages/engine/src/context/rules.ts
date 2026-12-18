@@ -1,5 +1,6 @@
 import { and, type Executor, eq, isNull, ne, or, schema } from "@dougbot/db";
 import { decidesAgentApprovals } from "../approval-rules";
+import { type AgentAccessFields, workingsOpenTo } from "../audience";
 import { type AuthorityRun, type RunAuthority, runAuthority } from "../authority";
 import { caches, rulesPresenceKey } from "../cache";
 import { cutText } from "../format";
@@ -91,17 +92,20 @@ export async function rulesForPerson(
 export async function rulesForRun(
   db: Executor,
   run: AuthorityRun & { channelId?: string | null },
-  agent: { id: string; ownerUserId: string | null },
+  agent: AgentAccessFields & { id: string },
 ): Promise<{ text: string; itemIds: string[] }> {
   if (!(await holdsRules(db, run.orgId, agent.id))) return { text: "", itemIds: [] };
   const authority = await runAuthority(db, run);
-  const rules = await rulesForPerson(db, {
+  const personId = ruleReaderOf(authority);
+  const held = await rulesForPerson(db, {
     orgId: run.orgId,
     agentId: agent.id,
     ownerUserId: agent.ownerUserId,
-    personId: ruleReaderOf(authority),
+    personId,
     channelId: run.channelId ?? undefined,
   });
+  // What its owner told it stays with whom its workings are open to; this person's own rules hold for them.
+  const rules = (await workingsOpenTo(db, run.orgId, agent, personId)) ? held : held.filter((r) => r.by === personId);
   if (rules.length === 0) return { text: "", itemIds: [] };
   const lines = rules.map(
     (r) =>

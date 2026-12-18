@@ -884,7 +884,7 @@ export function readAccountUsers(home: string): Omit<AccountUser, "gid">[] {
 }
 
 /** What holds agents' data. Claude's mount view hides them all; a turn's cwd must lie under one but the sign-ins'. */
-const AGENT_DATA_ROOTS = ["/home", SHARED_ROOT, AGENT_WORKER_HOMES, GIT_CACHE_DIR];
+export const AGENT_DATA_ROOTS = ["/home", SHARED_ROOT, AGENT_WORKER_HOMES, GIT_CACHE_DIR];
 export const ACCOUNT_MASKED_ROOTS = [...AGENT_DATA_ROOTS, GROK_ACCOUNT_HOMES, ACCOUNT_STORES];
 
 const inside = (root: string, p: string) => p.startsWith(`${root}/`);

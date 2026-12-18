@@ -692,6 +692,11 @@ another proxy or a CDN in front of nginx, send the chain instead (`$proxy_add_x_
 list those proxies' addresses or ranges in `TRUSTED_PROXIES`, comma-separated: the chain is read from
 the right past every trusted hop, and the first other address is the client.
 
+The header counts only from a proxy: a connection from `TRUSTED_PROXIES`, loopback or a private address.
+Anyone who reaches the port from a public address is counted by that address. On a machine or network
+where others can reach DougBot's port too, list your proxy in `TRUSTED_PROXIES` and set
+`TRUSTED_PROXIES_STRICT=on`: then only the list counts.
+
 </details>
 
 <details>
@@ -1020,8 +1025,12 @@ ones a self-hosted instance usually touches:
 | `POSTGRES_PASSWORD` | required | Database password. Read by the compose file only. |
 | `DOUGBOT_IMAGE` | `ghcr.io/dougbotapp/dougbot:latest` | The image to run. A version tag or a digest holds a version. |
 | `AUTO_UPDATE`, `AUTO_UPDATE_EVERY` | `on`, `5` | The updater service brings each new version on its own, looking every so many minutes (Upgrades). `off` turns it off. |
+| `AUTO_UPDATE_KEEP_DUMPS`, `AUTO_UPDATE_RESTORE` | `3`, `on` | The dumps the updater takes before each migration that stay, and whether one is restored when a version that migrated isn't healthy (Upgrades). |
+| `AUTO_UPDATE_WINDOW` | empty | The hours the updater may swap versions in, as `HH:MM-HH:MM` in UTC: `05:00-08:00`, or `23:00-04:00` past midnight. Empty updates at any hour (Upgrades). |
 | `BIND_ADDRESS`, `HOST_PORT` | `127.0.0.1`, `3000` | Where the compose file publishes the app. |
-| `DOUGBOT_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. On a machine with less than 10 GiB of memory, the setup writes three quarters of it here instead: a limit above the machine's memory never fires. The speech server's is `SPEECH_MEMORY` (Voice messages). |
+| `DOUGBOT_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. A limit only fires while the machine still has memory, so on a machine with less than 16 GiB the setup writes the limits so that, with the other services', they add up to the machine less a tenth of it (at least 512 MiB) for the system: Postgres an eighth of the machine, the WhatsApp gateway and the meeting bot smaller where the app would get under 3 GiB, the speech and embeddings servers when their profile is on, and the app what is left (5940m on 12 GiB). A limit set here is never replaced. The speech server's is `SPEECH_MEMORY` (Voice messages). |
+| `POSTGRES_MEMORY` | `2g` | The most memory Postgres may take, its `/dev/shm` included. `POSTGRES_SHARED_BUFFERS` (`128MB`), `POSTGRES_WORK_MEM` (`4MB`) and `POSTGRES_MAINTENANCE_WORK_MEM` (`64MB`) set the server's own settings of those names; keep `shared_buffers` at a quarter of the limit or less. |
+| `DOUGBOT_TMP_SIZE` | `256m` | The size of the app's `/tmp`, which is memory (a tmpfs) and counts against `DOUGBOT_MEMORY`. Its temp files go to `FILES_DIR/.tmp` on the disk instead (`TMPDIR` in the compose file): uploads of up to 2 GB, videos being cut and WhatsApp's copies of files. The server makes that folder and, when it starts, removes what a stopped process left there a day before. The `backup` service leaves the folder out; do the same in a copy of the files made another way. |
 | `COMPOSE_PROFILES` | | Without a managed address: `tailscale`, `https` (Caddy for `DOMAIN`), or neither (this machine only, the setup's default). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages). |
 | `DOMAIN` | | The public domain Caddy gets a certificate for. |
 | `TS_AUTHKEY` | | The auth key or OAuth client secret the server joins your tailnet with, read only until it has joined. The setup empties it then. |
@@ -1031,6 +1040,7 @@ ones a self-hosted instance usually touches:
 | `ALLOW_SIGNUP` | `false` | `true` lets anyone create an account. |
 | `OWNER_CLAIM_SHA256` | | While no account exists, only the owner link made with it creates the first one (Sign-up, below). `OWNER_KEY_SHA256` is the desktop app's. |
 | `TRUSTED_PROXIES` | | Proxies in front of your proxy (see nginx above). |
+| `TRUSTED_PROXIES_STRICT` | `off` | `on`: only `TRUSTED_PROXIES` may name the client, loopback and private addresses no longer by themselves. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | "Sign in with Google", redirect URI `{PUBLIC_URL}/api/auth/callback/google`. `GITHUB_*` and `APPLE_*` work the same way. |
 | `GOOGLE_RELAY_URL` | `https://dougbot.app` | Without a Google client of your own and with an https `PUBLIC_URL`, the web's "Continue with Google" goes through DougBot's site, which then learns which Google account signs in to this server's address and keeps it a few minutes at most (docs/adr/doug-0061-google-relay.md). `off` turns it off. |
 | `APPLE_TEAM_ID` + `APPLE_APP_BUNDLE_ID`, `ANDROID_APP_PACKAGE` + `ANDROID_APP_CERT_SHA256` | | For a phone app you build yourself with `EXPO_PUBLIC_API_URL` set to this server: links to its pages (a conversation, a message, a thread, an agent, a task, a routine, an approval, the inbox, settings, invitations, password resets) open in the app instead of the browser. The server then publishes `/.well-known/apple-app-site-association` (also at `/apple-app-site-association`) and `/.well-known/assetlinks.json`; your proxy must pass them through as they are, with no redirect. Several bundle ids or packages are comma-separated. The fingerprints are the SHA-256 of Google Play's app signing key and of your upload key. Without them, links open the website, as before. |
@@ -1056,7 +1066,24 @@ ones a self-hosted instance usually touches:
 | `COMPOSIO_AUTH_CONFIGS`, `COMPOSIO_CALLS_PER_MONTH` | `0` for the cap (none) | Auth configs of your own per toolkit (`googledrive=ac_…`), and the Composio calls a workspace may make per month. |
 | `CONNECTOR_GOOGLE_CLIENT_ID`, `CONNECTOR_GOOGLE_CLIENT_SECRET` | | Direct Google Workspace OAuth app (Gmail, Google Calendar and Google Drive), redirect URI `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Works without Composio or `GOOGLE_RELAY`. |
 | `CONNECTOR_GOOGLE_BUNDLES` | `calendar,drive,gmail` | Comma-separated bundles users may request (`calendar`, `drive`, `drive_file`, `gmail`). Use `drive_file` instead of `drive` to limit access to created/opened files. |
-| `CONNECTOR_GOOGLE_PUBSUB_TOPIC`, `CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE` | | Optional Google Cloud Pub/Sub topic (`projects/…/topics/…`) for real-time Gmail push notifications to `{PUBLIC_URL}/api/webhooks/google/gmail`, plus the expected OIDC JWT audience URL. |
+| `CONNECTOR_GOOGLE_PUBSUB_TOPIC`, `CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE` | | Optional Google Cloud Pub/Sub topic (`projects/…/topics/…`) for real-time Gmail push notifications to `{PUBLIC_URL}/api/webhooks/google/gmail`, plus the expected OIDC JWT audience (default: that address). |
+
+**A small ARM server (2 CPUs, 12 GB).** `deploy/profiles/arm64-2c-12g.env` and `arm64-2c-12g.override.yml` size
+an install for an arm64 server with 2 CPUs and 12 GB of memory (an Oracle Cloud Ampere A1 with 2 OCPUs, for example).
+Add the `.env` file's lines to `.env`, copy the override beside `docker-compose.yml` as `docker-compose.override.yml`
+(Compose reads it by itself and the updater keeps it), add `backup` to `COMPOSE_PROFILES` with the bucket's `S3_*`
+keys, then `docker compose up -d`. The services' memory limits then add up to about 9.7 GB, leaving the rest to the
+system, with Postgres at 1.5 GB (`shared_buffers` 384MB) and the app at 5 GB with fewer jobs at once (24, up to 48)
+and 12 database connections. Each service has a share of the 2 CPUs, together 2 at most: a cap, so the app never takes
+more than 0.8 of a CPU even when the rest is idle (remove its `cpus` line in the override to let it). Every image the
+compose file runs here is published for arm64 except the `embeddings` profile's, which is for amd64 only: leave
+`embeddings` and `speech` (4 GB and 4 CPUs) out. `deploy/profile-arm64.test.ts` checks the sums.
+
+On Oracle Cloud's Always Free tier, Oracle may reclaim a compute instance it considers idle: over 7 days, little
+CPU, network and (on Ampere A1) memory in use. A quiet DougBot can look like that. Upgrading the account to Pay As You
+Go is the usual way out (resources within the free limits stay free); the thresholds and the free allowance change, so
+read Oracle's "Always Free Resources" page first. Either way keep the off-site backups on: they are what brings the
+workspace back on another server.
 
 **Model keys.** Each organization adds its own keys (Claude, OpenAI, Gemini, DeepSeek, Kimi, Z.ai,
 MiniMax, Command Code or OpenRouter) in **Settings → AI and usage**, and each agent uses one of them. Usage and cost are recorded per agent.
@@ -1116,7 +1143,7 @@ sign-in page then emails a link to the web app's reset page (`/reset-password`).
   doesn't say it, the app shows both: run the one whose name your compose file has. If you renamed the service, set
   `DOUG_COMPOSE_SERVICE` to your name under its `environment`.
 
-**WhatsApp numbers.** People who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations in the app. It runs on Evolution Go (Apache-2.0), a separate service that speaks WhatsApp Web: WhatsApp offers no API for an ordinary number, so a number can be banned for it. The compose file pulls DougBot's image of it, `ghcr.io/dougbotapp/whatsapp`, built from `deploy/whatsapp` and kept up to date with WhatsApp's changes (`WHATSAPP_GATEWAY_IMAGE` names another; a server that built `evolution-go:local` by hand from the older instructions should drop that line from `.env`, or the setup does it). It is on in every install with nothing to set: the compose file runs it and points the app at it (`WHATSAPP_GATEWAY_URL=http://whatsapp:8080`, `WHATSAPP_HOOK_URL=http://dougbot:3000`), and its key is `WHATSAPP_GATEWAY_KEY`, or else `POSTGRES_PASSWORD`, which the gateway already holds for its own databases; anything set in `.env` wins. The updater brings it up after the app, and a gateway that doesn't start never rolls the app back. Its two databases (`evogo_auth`, `evogo_users`) are made beside the app's on the same Postgres, which the backup's dump of the app's database doesn't include: they hold the sessions, so after a restore each number reads a new QR code. No port is published, so only the app reaches it. The gateway keeps the sessions; the conversations are stored in the app's database, from the moment a number connects with what the phone sends of its earlier conversations when it is linked (how far back is WhatsApp's choice, and a conversation's older messages can be asked of the phone from the app). A number may have one of the workspace's agents answer it, turned on in the number's settings: it answers only someone who wrote, with that agent's own AI account and no tools, stays quiet for an hour in a conversation a person answered, and hands over to a person what it can't answer. `WHATSAPP_DEVICE_NAME` is what a phone lists under "Linked devices", and `WHATSAPP_MEMORY` (1g) the most memory it may take.
+**WhatsApp numbers.** People who manage connectors connect WhatsApp numbers by QR code, and the people each number lists read and answer its conversations in the app. It runs on Evolution Go (Apache-2.0), a separate service that speaks WhatsApp Web: WhatsApp offers no API for an ordinary number, so a number can be banned for it. The compose file pulls DougBot's image of it, `ghcr.io/dougbotapp/whatsapp`, built from `deploy/whatsapp` and kept up to date with WhatsApp's changes (`WHATSAPP_GATEWAY_IMAGE` names another; a server that built `evolution-go:local` by hand from the older instructions should drop that line from `.env`, or the setup does it). It is on in every install with nothing to set: the compose file runs it and points the app at it (`WHATSAPP_GATEWAY_URL=http://whatsapp:8080`, `WHATSAPP_HOOK_URL=http://dougbot:3000`), and its key is `WHATSAPP_GATEWAY_KEY`, or else `POSTGRES_PASSWORD`, which the gateway already holds for its own databases; anything set in `.env` wins. The updater brings it up after the app, and a gateway that doesn't start never rolls the app back. Its two databases (`evogo_auth`, `evogo_users`) are made beside the app's on the same Postgres and hold the sessions: the `backup` service takes them with the app's (a dump of the app's database alone, by hand, leaves them out). The gateway's own volume, `whatsapp-data`, isn't backed up, so a number may still need a new QR code after a restore. No port is published, so only the app reaches it. The gateway keeps the sessions; the conversations are stored in the app's database, from the moment a number connects with what the phone sends of its earlier conversations when it is linked (how far back is WhatsApp's choice, and a conversation's older messages can be asked of the phone from the app). A number may have one of the workspace's agents answer it, turned on in the number's settings: it answers only someone who wrote, with that agent's own AI account and no tools, stays quiet for an hour in a conversation a person answered, and hands over to a person what it can't answer. `WHATSAPP_DEVICE_NAME` is what a phone lists under "Linked devices", and `WHATSAPP_MEMORY` (1g) the most memory it may take.
 
 **The meeting bot.** An agent joins a Google Meet or Microsoft Teams call to listen and take notes, as on DougBot's own servers (docs/adr/doug-0126-meeting-bot.md). It is on in every install with nothing to set: the compose file runs `meeting-egress` and `meeting-bot` (DougBot's images `ghcr.io/dougbotapp/meeting-egress` and `ghcr.io/dougbotapp/meeting-bot`, about 1.6 GB together on disk) and points the app at them (`MEETING_BRIDGE_URL=http://meeting-egress:8090`), with `MEETING_BRIDGE_KEY`, or else `POSTGRES_PASSWORD`, as their shared key; anything set in `.env` wins, and a key under 16 characters leaves the bot off with a line in the app's log. The bot's browser reaches only `meeting-egress`, which reaches the internet on the ports in `MEETING_EGRESS_PORTS` (80,443), and neither reaches the app or the database. Between calls they take a few megabytes; in a call the browser takes up to `MEETING_BOT_CPUS` (2) and `MEETING_BOT_MEMORY` (2g). The updater brings them up after the app, and never while a call is going on.
 
@@ -1291,7 +1318,7 @@ as an authorized redirect URI, and set `CONNECTOR_GOOGLE_CLIENT_ID` and `CONNECT
 - **Gmail push notifications (optional):** without Pub/Sub, Gmail routines poll incrementally via `history.list`. For
   instant push delivery, grant `gmail-api-push@system.gserviceaccount.com` **Pub/Sub Publisher** on a topic, set
   `CONNECTOR_GOOGLE_PUBSUB_TOPIC=projects/<project>/topics/<topic>`, point a push subscription with OIDC authentication at
-  `{PUBLIC_URL}/api/webhooks/google/gmail`, and set `CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE` to that webhook URL.
+  `{PUBLIC_URL}/api/webhooks/google/gmail`, and leave its audience empty or the same URL (another one goes in `CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE`).
 
 **Your own MCP servers know who is calling (optional).** An MCP server you run for your own workspace
 (an internal tool your agents use) gets nothing with a call but its key, and a key that leaks works from
@@ -1615,12 +1642,13 @@ With the GitHub App set up (GitHub as an app, above) and installed for a reposit
 that repository straight from github.com (a one-hour, read-only token for that repository alone)
 and still push through your server, so the computer must reach github.com too; without the App,
 clones go through your server. A computer runs at most two clones at once, and a clone goes on when
-your server restarts. Clones fetched from github.com share a cache that is never pruned (checkouts
-borrow its objects): `~/.agentes-runner/git-cache` on a single-user computer, `/var/cache/agentes-git`
+your server restarts. Clones fetched from github.com share a cache (checkouts borrow its
+objects): `~/.agentes-runner/git-cache` on a single-user computer, `/var/cache/agentes-git`
 on a computer that runs each agent as its own user (owned by a system user `agentes-git` the runner
 makes; each agent reads only the repositories GitHub let it fetch, through an ACL, so install the
-`acl` package there, or clones go without the cache). Remove a repository's folder there only once no
-agent's checkout of it is left.
+`acl` package there, or clones go without the cache). On the latter, a repository nobody fetched for 90 days
+and no checkout borrows from is removed by itself. On a single-user computer nothing is: remove a
+repository's folder there only once no agent's checkout of it is left.
 On Tailscale, install Tailscale on it and sign in to the same tailnet first. The runner runs on
 Bun 1.3.5 or newer: the computer's own, or one the installer downloads into
 `~/.dougbot-runner/runtime` on Linux (`~/.agentes-runner` on a Mac, and on a computer whose runner was installed
@@ -2083,10 +2111,18 @@ computer's backups: they hold sign-ins. The server's database never has them.
 <summary><b>Upgrades</b></summary>
 
 The compose file's `updater` service does this on its own: a few minutes after a new image is
-published it downloads the compose file again, migrates, lets agents stop at their next step, swaps the
-app and goes back to the version before if the new one isn't healthy
-([doug-0077](docs/adr/doug-0077-self-host-updates.md)). `docker compose logs updater` shows what it did;
+published it dumps the database, downloads the compose file again, migrates, lets agents stop at their
+next step, swaps the app and goes back to the version before if the new one isn't healthy
+([doug-0077](docs/adr/doug-0077-self-host-updates.md)). The dump is in its `updater-state` volume
+(`/state/backups`, the last `AUTO_UPDATE_KEEP_DUMPS` kept, 3); a dump that fails stops the update. A
+version that migrated and isn't healthy has that dump restored before the version before comes back, since
+a version refuses a database a newer one migrated; the migrated database stays beside it as
+`<POSTGRES_DB>_rolled_back_<time>`. `AUTO_UPDATE_RESTORE=off` leaves the new version up instead, and the
+log says how to restore by hand. After a swap that worked, the version before stays as
+`dougbot-previous:latest` and older images are removed. `docker compose logs updater` shows what it did;
 `AUTO_UPDATE=off` in `.env` turns it off, `AUTO_UPDATE_EVERY` sets how many minutes between looks (5),
+`AUTO_UPDATE_WINDOW=05:00-08:00` keeps the swap to those hours, in UTC (a window shorter than the minutes
+between looks can be missed),
 and a version tag or digest in `DOUGBOT_IMAGE` holds that version. It works wherever Docker runs
 DougBot: Linux, a Mac (Docker Desktop, OrbStack, Colima) and Windows (Docker Desktop, from WSL 2 or
 PowerShell). A server installed before the updater existed gets it with one upgrade by hand, below.
@@ -2281,9 +2317,12 @@ file's `FILES_DIR`), and `DOUGBOT_SECRET`. Keep the secret apart from the dumps:
 without it has every stored key (model providers, connectors, mailboxes, databases) unreadable, and
 anyone who holds both can read those keys.
 
-**Every day, to a bucket.** The `backup` service dumps the database at 03:00 UTC to a bucket on
-Cloudflare R2 or another S3-compatible store, and deletes dumps older than `BACKUP_RETENTION_DAYS`
-(14 by default). To lose less than a day if the server is lost, dump more often:
+**Every day, to a bucket.** The `backup` service backs the instance up at 03:00 UTC to a bucket on
+Cloudflare R2 or another S3-compatible store, and deletes backups older than `BACKUP_RETENTION_DAYS`
+(14 by default). Each backup is the parts of one stamp: the app's database (`agentes-<stamp>.dump`),
+the WhatsApp gateway's databases (`agentes-<stamp>.evogo_auth.dump`, …), and the `files` volume (`agentes-<stamp>.files.tar.gz`; `BACKUP_FILES=off` leaves
+it out, and with files in an S3 bucket it is empty). With an age key (below) and `BACKUP_SECRET=on`, the
+master secret goes too, encrypted (`agentes-<stamp>.secret.age`); never without the key. To lose less than a day if the server is lost, dump more often:
 `BACKUP_INTERVAL_HOURS=6` dumps at 03:00, 09:00, 15:00 and 21:00 UTC, and `1` every hour. Each dump is
 the whole database, so with hourly dumps a shorter `BACKUP_RETENTION_DAYS` keeps the bucket small. While
 a dump runs, an upgrade's migration that changes a table waits for it to end, and the app's requests to
@@ -2328,8 +2367,8 @@ docker compose run --rm backup now     # a dump right away, before a big upgrade
 docker compose run --rm backup list    # the dumps in the bucket
 ```
 
-The dumps cover the database, files kept in Postgres included. Files in an S3 bucket stay there;
-files in the `files` volume need the commands below.
+The backups cover the databases, files kept in Postgres included, and the `files` volume. Files in an
+S3 bucket stay there.
 
 **By hand**, on the server:
 
@@ -2345,7 +2384,23 @@ The `umask` makes both files readable by you alone: they hold every message and 
 consistent while the app runs. Schedule both and copy the results off the server (in a crontab,
 start the line with `cd /path/to/compose/dir && umask 077;` and write `\%F`).
 
-**Restore** with the app stopped, so nothing writes in between, into an emptied database: tables that
+**Restore from the bucket** with `restore.sh`, in the same image, with the app and the gateway stopped.
+It brings one backup down (a stamp from `list`, or `latest`), decrypts it with the private key, checks
+every part, and only then restores each database into one of its name (a database with tables only
+with `RESTORE_REPLACE=yes`) and the files into the volume:
+
+```sh
+docker compose stop dougbot whatsapp
+docker compose run --rm -T -v "$PWD/key.txt:/run/key.txt:ro" -v files:/restore \
+  -e BACKUP_AGE_IDENTITY=/run/key.txt -e RESTORE_FILES_DIR=/restore -e RESTORE_REPLACE=yes \
+  --entrypoint restore.sh backup latest
+docker compose up -d
+```
+
+Without encryption, leave out the key's two settings. A backup with the secret writes it where
+`RESTORE_SECRET_FILE` says: it goes in `.env` as `DOUGBOT_SECRET`.
+
+**Restore by hand** with the app stopped, so nothing writes in between, into an emptied database: tables that
 a newer version added aren't in an older dump and would keep it from replacing the rest. A dump in
 the bucket comes down to the server first, under a name from `list`. An encrypted one (`.dump.age`)
 is decrypted with the private key, which the server doesn't have:

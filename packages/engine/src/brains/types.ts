@@ -200,7 +200,10 @@ export interface BrainTurn {
   speed?: BrainSpeed;
   /** Computer brains: the agent's context limit in tokens (`agents.context_tokens`); absent: the model's window. */
   contextTokens?: number;
-  /** Computer brains: a person waits on this turn (the line's first rank); the runner holds a slot for one. */
+  /**
+   * A person waits on this turn. Computer brains: the line's first rank, the runner holds a slot for one. The model
+   * brain: a usage cap on unattended work alone doesn't apply to it.
+   */
   personWaiting?: boolean;
   /** Protocol 73 (docs/adr/doug-0093-stable-cli-session.md): compact the session before sending the prompt. */
   compactFirst?: boolean;

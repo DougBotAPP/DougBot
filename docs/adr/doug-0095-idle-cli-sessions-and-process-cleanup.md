@@ -206,3 +206,22 @@ personal servers or delegated permissions keep their own tool sets.
 The runner includes this choice in its launch signature. A subsequent task resumes the same conversation
 with the full tool set. Once that happens a short follow-up keeps the full process. The session records
 the initial choice in its existing delivered context. Older runners keep their regular native tools.
+
+## Addendum 2026-12-18: what agents leave behind
+
+**Context.** Dev servers stay alive on purpose (§1), and the shared git cache is never pruned because checkouts borrow its
+objects (ADR 0116 §4). On a computer that runs for months both only grow: a server goes on after its worktree is removed,
+and a repository stays in the cache after the last checkout of it is gone.
+
+**Decision** (`apps/server/runner/leftovers.ts`, Linux):
+
+- **A server whose folder is gone.** Once an hour the runner looks for processes of the agents' users whose working
+  folder was under the agents' folders and has been deleted. One found so for 6 hours gets `SIGTERM`, then `SIGKILL`
+  10 s later. Anything below the runner itself (a turn, a command, a task) is left to its own limits. A server whose
+  folder is there is never touched, however old: nobody but its agent knows whether it is in use.
+- **A cached repository nobody borrows.** Once a day in system mode, a repository with no fetch for 90 days is removed
+  when no `objects/info/alternates` under any folder an agent can write to names it. If one folder can't be read, nothing
+  is removed. The removal holds the lock a fetch into that repository takes, and a clone always fetches first.
+  Objects inside a repository are still never pruned.
+- On a person's own user the cache stays whole: the runner can't see everywhere a checkout may have been copied, and
+  one whose cache went is broken for good.

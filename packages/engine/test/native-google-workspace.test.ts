@@ -25,6 +25,8 @@ import {
   ValidationError,
 } from "../src";
 import { grantedBundlesOf } from "../src/connectors/connections";
+import { gmailTools } from "../src/connectors/native/google/gmail";
+import { type NativeCall, NativeError } from "../src/connectors/native/types";
 import { type Fixture, setup } from "./fixtures";
 import { runContext } from "./mail-fixtures";
 
@@ -478,6 +480,45 @@ describe("native Google Workspace OAuth, privacy, and tools", () => {
     // Outside action classification for Gmail send vs read.
     expect(isOutsideTool(byName.get("google_gmail_send")!)).toBe(true);
     expect(isOutsideTool(byName.get("google_gmail_read")!)).toBe(false);
+  });
+
+  test("a sign-in without gmail.send is refused before anything is asked of Google", async () => {
+    f = await setup();
+    const { http } = createGoogleHttpMock();
+    const { done } = await connectGoogleWorkspace(f, http, ["gmail"]);
+    const ctx = await runContext(f);
+    const asked: string[] = [];
+    const callWith = (oauthScopes: string | null): NativeCall => ({
+      secret: { accessToken: "ya29.test" },
+      connection: { ...done.connection, oauthScopes },
+      http: (async (input: string | URL | Request, init?: RequestInit) => {
+        asked.push(String(input));
+        return http(input, init);
+      }) as typeof fetch,
+      db: f.db,
+      ctx,
+      file: async () => {
+        throw new Error("no file here");
+      },
+    });
+    const inputs = {
+      gmail_send: { to: ["bob@acme.com"], subject: "Hello", body: "World" },
+      gmail_reply: { message_id: "msg-1", body: "World" },
+      gmail_forward: { message_id: "msg-1", to: ["bob@acme.com"] },
+    };
+    const readOnly = "openid https://www.googleapis.com/auth/gmail.modify";
+    for (const [verb, input] of Object.entries(inputs)) {
+      const refused = await gmailTools[verb]!.run(input, callWith(readOnly)).catch((e: unknown) => e as NativeError);
+      expect(refused).toBeInstanceOf(NativeError);
+      expect(refused).toMatchObject({ code: "connector.refused" });
+      expect((refused as NativeError).message).toContain("gmail.send");
+    }
+    expect(asked).toEqual([]);
+
+    // Granted, or not known: the send goes out.
+    for (const scopes of [`${readOnly} https://www.googleapis.com/auth/gmail.send`, null])
+      expect((await gmailTools.gmail_send!.run(inputs.gmail_send, callWith(scopes))).isError).toBeFalsy();
+    expect(asked).toHaveLength(2);
   });
 
   test("Calendar asksNobody + isOutsideTool for internal vs external attendees and native Agenda card reader", async () => {

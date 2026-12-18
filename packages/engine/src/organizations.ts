@@ -28,7 +28,15 @@ import { caches } from "./cache";
 import { memberCardVia } from "./card-via";
 import { type ChatPrefs, chatPrefsOf, saveChatPrefs } from "./chat-prefs";
 import { deleteCompanyRequestsByEmail } from "./company-requests";
-import { invitationMailProof, invitationToken, inviteLinkToken, randomToken, safeEqual, sha256 } from "./crypto";
+import {
+  invitationMailProof,
+  invitationToken,
+  inviteLinkToken,
+  openAccountToken,
+  randomToken,
+  safeEqual,
+  sha256,
+} from "./crypto";
 import { restoreDms } from "./dms";
 import {
   BUG_DESK_ACCESS,
@@ -1682,23 +1690,24 @@ export async function deleteAccount(
 /**
  * The Apple tokens of a person's "Sign in with Apple" accounts, to revoke
  * when the account is deleted (read before `deleteAccount`, which deletes
- * them). The refresh token when Better Auth kept one, else the access token.
+ * them). The refresh token when Better Auth kept one, else the access token. `secret` (AGENTES_SECRET) opens the ones
+ * sealed at rest; one it can't open is left out.
  */
 export async function appleSignInTokens(
   db: Database,
   userId: string,
+  secret: string,
 ): Promise<{ value: string; hint: "refresh_token" | "access_token" }[]> {
   const rows = await db
     .select({ refreshToken: schema.accounts.refreshToken, accessToken: schema.accounts.accessToken })
     .from(schema.accounts)
     .where(and(eq(schema.accounts.userId, userId), eq(schema.accounts.providerId, "apple")));
-  return rows.flatMap((r): { value: string; hint: "refresh_token" | "access_token" }[] =>
-    r.refreshToken
-      ? [{ value: r.refreshToken, hint: "refresh_token" as const }]
-      : r.accessToken
-        ? [{ value: r.accessToken, hint: "access_token" as const }]
-        : [],
-  );
+  return rows.flatMap((r): { value: string; hint: "refresh_token" | "access_token" }[] => {
+    const refresh = r.refreshToken && openAccountToken(secret, "refreshToken", r.refreshToken);
+    if (refresh) return [{ value: refresh, hint: "refresh_token" }];
+    const access = r.accessToken && openAccountToken(secret, "accessToken", r.accessToken);
+    return access ? [{ value: access, hint: "access_token" }] : [];
+  });
 }
 
 // ── Invitations ──────────────────────────────────────────────────────────────

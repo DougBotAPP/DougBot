@@ -27,6 +27,7 @@ import {
 import { reviewChecks } from "./ronda-checks";
 import { maskCredentials } from "./tool-detail";
 import { neutralizeUntrusted } from "./untrusted";
+import { notAgentsOwnSql, workingsOpenFor } from "./workings";
 
 const { agents, routines, routineRuns } = schema;
 
@@ -558,6 +559,9 @@ async function openCommitments(
 ) {
   const { contextItems } = schema;
   const incoming = memoryTerms(evidence).refs;
+  // Someone may keep a ronda on an agent whose workings aren't theirs to read: it looks at the team's memory and their
+  // own there (docs/adr/doug-0201-agents-answer-the-whole-team.md §3). What it finds goes into the run's event.
+  const workingsOpen = await workingsOpenFor(db, { orgId, agentId, people: [personId] });
   const rows = await db
     .select({
       id: contextItems.id,
@@ -582,6 +586,7 @@ async function openCommitments(
         inArray(contextItems.kind, ["open_question", "decision", "note", "fact"]),
         sql`cardinality(${contextItems.channelIds}) = 0`,
         or(eq(contextItems.agentId, agentId), isNull(contextItems.agentId)),
+        workingsOpen ? undefined : notAgentsOwnSql(),
         or(
           eq(contextItems.scopeType, "org"),
           and(eq(contextItems.scopeType, "agent"), eq(contextItems.agentId, agentId)),
