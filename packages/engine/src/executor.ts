@@ -5373,7 +5373,12 @@ async function executeRunInner(
         model: nextSlot.model,
         credentialId: nextSlot.credentialId,
       };
-      const nextEffort = nextSlot.effort ?? (isAutoModel(agent.model) ? t.autoModel?.effort : undefined);
+      // The slot's own level, else the one "Automático" chose, else the agent's for an API key, as a run that starts on
+      // this slot gets (`resolveBrain`).
+      const nextEffort =
+        nextSlot.effort ??
+        (isAutoModel(agent.model) ? t.autoModel?.effort : undefined) ??
+        brainEffortFor(agent, "model");
       plan = {
         kind: "model",
         ...(plan.missionId ? { missionId: plan.missionId } : {}),
