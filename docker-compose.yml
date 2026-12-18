@@ -30,6 +30,21 @@ services:
     # Docker gives a container 64 MB of /dev/shm, where Postgres keeps its statistics and parallel queries' memory;
     # past that, any statement can fail with "could not resize shared memory segment". A ceiling, not an allocation.
     shm_size: 1gb
+    # Postgres's own defaults unless .env sets them: shared_buffers and the per-sort work_mem stay well inside the limit
+    # below, the rest of it is the files' page cache, which the kernel gives back first.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-128MB}
+      - -c
+      - work_mem=${POSTGRES_WORK_MEM:-4MB}
+      - -c
+      - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-64MB}
+    # What Postgres may take from the machine (its /dev/shm included). Without a limit, the app's and the sidecars'
+    # limits could add up to the whole machine and the kernel's OOM killer would pick the database; the
+    # setup writes a smaller one on a machine under 16 GiB.
+    mem_limit: "${POSTGRES_MEMORY:-2g}"
+    memswap_limit: "${POSTGRES_MEMORY:-2g}"
     environment:
       POSTGRES_USER: "${POSTGRES_USER:-dougbot}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
