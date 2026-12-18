@@ -19,13 +19,14 @@ import { clockHour, formatMonthYear, formatPercent, relativeTime, shortModel } f
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { can } from "@dougbot/client/lib/permissions";
 import { agentFaceWord, agentWhyKey, isOutOfOffice, statusEndNote } from "@dougbot/client/lib/presence";
-import { apiModelName, autoMakerOf } from "@dougbot/client/lib/providers";
+import { apiModelName, autoMakerOf, isAuto } from "@dougbot/client/lib/providers";
 import { isRightHand, tellsNameStory } from "@dougbot/client/lib/right-hand";
 import { rolesOf } from "@dougbot/client/lib/roles";
 import { timezoneName } from "@dougbot/client/lib/routines";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
   Avatar,
+  BrainIcon,
   Button,
   EmojiPickerPopover,
   Icon,
@@ -437,7 +438,11 @@ function RightHandCardBody({ agent, onDone }: { agent: Agent; onDone: () => void
         <dt>{t("rightHand.profile.model")}</dt>
         <dd>
           <span className="profile-card__brain ac-iconline">
-            {mark && <ProviderLogo id={mark} size="xs" />}
+            {mark ? (
+              <ProviderLogo id={mark} size="xs" />
+            ) : isAuto(agent.model) ? (
+              <BrainIcon kind={thinks.kind} size={14} />
+            ) : null}
             {thinks.text || shortModel(model)}
           </span>
         </dd>

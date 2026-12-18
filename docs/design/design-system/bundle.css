@@ -74,20 +74,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 15px; line-height: 2
 .ac-approval--done { gap: var(--space-2); }
 .ac-approval--done .ac-approval__title { font-weight: 400; color: var(--ink-muted); }
 
-/* Logo: the agent mark + the wordmark set in Onest */
-.ac-logo { display: inline-flex; align-items: center; gap: 0.16em; font-family: var(--font-sans); font-weight: 700; letter-spacing: -0.025em; color: var(--ink); line-height: 1; font-size: 24px; }
-.ac-logo__mark { width: 1.25em; height: 1.25em; flex: none; }
-.ac-logo__body { fill: var(--agent); }
-.ac-logo__eyes { fill: var(--on-agent); }
-.ac-logo__tld { color: var(--ink-muted); font-weight: 600; }
-.ac-logo--mono .ac-logo__body { fill: currentColor; }
-.ac-logo--mono .ac-logo__eyes { fill: var(--surface); }
-
-/* Logo expanded: mark + "agentes" + a small "chat" bubble (cut corner = the bubble's tail) */
-.ac-logo__word { display: inline-flex; align-items: flex-start; gap: 0.12em; }
-.ac-logo__chat { font-size: 0.36em; font-weight: 700; letter-spacing: 0; line-height: 1; padding: 0.28em 0.5em 0.34em; margin-top: 0.12em; border-radius: 0.6em; border-bottom-left-radius: 0.12em; background: var(--agent); color: var(--on-agent); }
-.ac-logo--mono .ac-logo__chat { background: var(--ink); color: var(--surface); }
-
 /* Select: our own trigger + listbox, never the native <select> */
 .ac-select { position: relative; display: flex; min-width: 0; }
 .ac-select__trigger { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 36px; box-sizing: border-box; padding: 0 var(--space-2) 0 var(--space-3); font: inherit; font-size: 15px; color: var(--ink); background: var(--surface-raised); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); cursor: pointer; text-align: left; }

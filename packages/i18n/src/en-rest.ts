@@ -3621,7 +3621,6 @@ export const enRest = {
         paused: "Connecting from your AI app is off while this workspace is paused. Bring the agents this way for now.",
       },
       otherName: "Another app",
-      agenteschatName: "DougBot",
       where: {
         openbotrun:
           "Drop openbot-import.json (from Migrator by OpenBot) or openbot-transfer.json (from the instance transfer), or the .zip it came in.",
@@ -3631,9 +3630,7 @@ export const enRest = {
         openclaw:
           "Drag the whole `~/.openclaw` folder (it brings every agent) or just one workspace. On a Mac, ⌘⇧. shows hidden folders in the file picker.",
         paperclip: "Drag the package folder (the one with COMPANY.md), drop a .zip of it or paste its GitHub link.",
-        agenteschat:
-          "In the other workspace: Settings → Import and export → Download the file. Then drop the .json here.",
-        "agentes-chat": "In agentes.chat: Settings → Import and export → Download the file. Then drop the .json here.",
+        dougbot: "In the other workspace: Settings → Import and export → Download the file. Then drop the .json here.",
       },
       whereOther: "Download the file from the other workspace and drop the .json here.",
       whereOtherLink: "Download from {{org}}",

@@ -55,10 +55,10 @@ describe("detection", () => {
     expect(detectSource(folder("openclaw-claw"))).toBe("openclaw");
     expect(detectSource(folder("hermes-profile"))).toBe("hermes");
     expect(detectSource(folder("paperclip-company"))).toBe("paperclip");
-    expect(detectSource([{ name: "export.json", text: JSON.stringify(ourBundle) }])).toBe("agenteschat");
+    expect(detectSource([{ name: "export.json", text: JSON.stringify(ourBundle) }])).toBe("dougbot");
     expect(
       detectSource([{ name: "export.json", text: JSON.stringify({ ...ourBundle, format: "agenteschat.bundle" }) }]),
-    ).toBe("agenteschat");
+    ).toBe("dougbot");
   });
 
   test("a coding repo's AGENTS.md, a README or broken YAML is none of them", () => {

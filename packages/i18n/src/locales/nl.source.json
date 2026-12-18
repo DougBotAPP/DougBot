@@ -19316,9 +19316,6 @@
   "onboarding.import.otherName": {
     "value": "Another app"
   },
-  "onboarding.import.agenteschatName": {
-    "value": "agentes.chat"
-  },
   "onboarding.import.where.openbotrun": {
     "value": "Drop openbot-import.json (from Migrator by OpenBot) or openbot-transfer.json (from the instance transfer), or the .zip it came in."
   },
@@ -19334,11 +19331,8 @@
   "onboarding.import.where.paperclip": {
     "value": "Drag the package folder (the one with COMPANY.md), drop a .zip of it or paste its GitHub link."
   },
-  "onboarding.import.where.agenteschat": {
+  "onboarding.import.where.dougbot": {
     "value": "In the other workspace: Settings → Import and export → Download the file. Then drop the .json here."
-  },
-  "onboarding.import.where.agentes-chat": {
-    "value": "In agentes.chat: Settings → Import and export → Download the file. Then drop the .json here."
   },
   "onboarding.import.whereOther": {
     "value": "Download the file from the other workspace and drop the .json here."

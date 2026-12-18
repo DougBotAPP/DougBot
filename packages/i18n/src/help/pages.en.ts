@@ -3,15 +3,15 @@ import type { HelpDocument } from "./types";
 
 export const helpEn: Record<HelpSlug, HelpDocument> = {
   "run-on-your-computer": {
-    title: "Run agentes.chat on your computer",
+    title: "Run DougBot on your computer",
     summary:
-      "The agentes.chat app can also run agentes.chat itself, on a Mac, a PC or a Linux computer, for you or a small team.",
+      "The DougBot app can also run DougBot itself, on a Mac, a PC or a Linux computer, for you or a small team.",
     sections: [
       {
         id: "download",
         heading: "Download the app",
         blocks: [
-          "[Download the agentes.chat app](/download) for your Mac, PC or Linux computer and open it. On **Build your AI team.**, type your name and email and press **Start**: agentes.chat starts on this computer. It stops when the computer sleeps or shuts down, and your routines stop with it. To keep your agents working at any hour, [install it on a server](/help/install-on-a-server).",
+          "[Download the DougBot app](/download) for your Mac, PC or Linux computer and open it. On **Build your AI team.**, type your name and email and press **Start**: DougBot starts on this computer. It stops when the computer sleeps or shuts down, and your routines stop with it. To keep your agents working at any hour, [install it on a server](/help/install-on-a-server).",
         ],
       },
       {
@@ -19,14 +19,14 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         heading: "How it runs",
         blocks: [
           "It runs inside the app, with its own database built in, and keeps everything in one folder on this computer, `.dougbot` in your home folder. Nothing else to install: no Docker, no database to set up.",
-          "It starts with the app and stops when you quit it. Quitting asks first, because nobody can use agentes.chat until the app opens again. To stop it for a while without quitting, click the agentes.chat icon by the clock and choose **Stop** in the **⋯** menu of its card.",
+          "It starts with the app and stops when you quit it. Quitting asks first, because nobody can use DougBot until the app opens again. To stop it for a while without quitting, click the DougBot icon by the clock and choose **Stop** in the **⋯** menu of its card.",
         ],
       },
       {
         id: "who",
         heading: "Who it's for",
         blocks: [
-          "You or a small team. A Mac mini, a spare PC or a laptop that stays on makes a good home: set it up as in [Keep it on](#keep-on). On a Mac or a PC, the app is the way to run agentes.chat without Docker.",
+          "You or a small team. A Mac mini, a spare PC or a laptop that stays on makes a good home: set it up as in [Keep it on](#keep-on). On a Mac or a PC, the app is the way to run DougBot without Docker.",
           "For a bigger team, see [Which setup to pick](/help/install-on-a-server#choose). Your data can move to a server later.",
         ],
       },
@@ -57,7 +57,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "another-workspace",
         heading: "Lend it to another workspace too",
         blocks: [
-          "The workspaces of the server you run here use this computer by themselves. To let a workspace somewhere else use it too, such as one on agentes.chat Cloud, press **Add a workspace…** at the bottom of the first card in **Preferences\u00a0›\u00a0General**, or **Add a server…** in **Preferences\u00a0›\u00a0Servers**. Sign in to that workspace and press **Allow** when the app asks.",
+          "The workspaces of the server you run here use this computer by themselves. To let a workspace somewhere else use it too, such as one on DougBot Cloud, press **Add a workspace…** at the bottom of the first card in **Preferences\u00a0›\u00a0General**, or **Add a server…** in **Preferences\u00a0›\u00a0Servers**. Sign in to that workspace and press **Allow** when the app asks.",
           "Each workspace gets its own agents and folders here. **Commands** are on by default for it too. Turn them off in the app's ask before you press **Allow**, or later in **Preferences\u00a0›\u00a0Tools**, where each workspace has its own switch and the app asks before turning one back on.",
         ],
       },
@@ -89,21 +89,21 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         heading: "Backups",
         blocks: [
           "With **Back up every night** on (app 0.8.1 and later), in **Preferences\u00a0›\u00a0Servers**, the app saves the database, the files and `.env` in `.dougbot/backups`, in your home folder, every night at 3:00. A computer that was asleep then backs up once it's awake. **Back up now** does the same at once. Each backup stops the server for a moment, and the two newest stay.",
-          "**Copy to** also puts each new backup in a folder you pick, like a USB drive or iCloud Drive, where the two newest stay. They hold your keys: keep them private. **Restore…** takes agentes.chat back to a backup: messages, files and settings. It stops for a minute, and what was there before is kept in the backups folder.",
+          "**Copy to** also puts each new backup in a folder you pick, like a USB drive or iCloud Drive, where the two newest stay. They hold your keys: keep them private. **Restore…** takes DougBot back to a backup: messages, files and settings. It stops for a minute, and what was there before is kept in the backups folder.",
         ],
       },
       {
         id: "uninstall",
         heading: "Start over or uninstall",
         blocks: [
-          "Everything agentes.chat keeps on this computer is in folders in your home folder, not inside the app. So moving the app to the Trash removes none of it, and doesn't stop agentes.chat if it's running.",
-          "To start over, press **Erase and start over…** in **Preferences\u00a0›\u00a0Servers**. It stops agentes.chat here and moves everything it holds to a new folder in your home folder, named `DougBot erased` and the day's date, where it stays until you delete it. What its agents kept on this computer, such as their browsers and sign-ins, is deleted from `.dougbot-runner`. Its workspaces go for everyone who uses them. Then the welcome window opens, and you set it up again with a new owner account. The agents' files, in `dougbot` or `agentes` in your home folder, stay where they are.",
+          "Everything DougBot keeps on this computer is in folders in your home folder, not inside the app. So moving the app to the Trash removes none of it, and doesn't stop DougBot if it's running.",
+          "To start over, press **Erase and start over…** in **Preferences\u00a0›\u00a0Servers**. It stops DougBot here and moves everything it holds to a new folder in your home folder, named `DougBot erased` and the day's date, where it stays until you delete it. What its agents kept on this computer, such as their browsers and sign-ins, is deleted from `.dougbot-runner`. Its workspaces go for everyone who uses them. Then the welcome window opens, and you set it up again with a new owner account. The agents' files, in `dougbot` or `agentes` in your home folder, stay where they are.",
           "To bring it back later, quit the app, move a newer `.dougbot` folder out of the way if there is one, rename the `DougBot erased` folder to `.dougbot`, then open the app and set it up on this computer again. It starts with its workspaces and its owner as they were. What its agents kept on this computer doesn't come back, so they need their sign-ins again.",
-          "To remove agentes.chat from this computer entirely:",
+          "To remove DougBot from this computer entirely:",
           {
             list: [
               "Turn off **Open at login** in **Preferences\u00a0›\u00a0General**.",
-              "Quit the app. Closing its window isn't enough. On a Mac, click its icon in the Dock, then choose **Quit agentes.chat** in the agentes.chat menu at the top of the screen, or press ⌘Q. On Windows and Linux, click the agentes.chat icon by the clock and choose **Quit agentes.chat**. If it asks **Quit agentes.chat?**, press **Quit**.",
+              "Quit the app. Closing its window isn't enough. On a Mac, click its icon in the Dock, then choose **Quit DougBot** in the DougBot menu at the top of the screen, or press ⌘Q. On Windows and Linux, click the DougBot icon by the clock and choose **Quit DougBot**. If it asks **Quit DougBot?**, press **Quit**.",
               "Delete the app. On a Mac, move it to the Trash. On Windows and Linux, uninstall it like any other app.",
               "Delete these folders in your home folder. They hold your data, and once they're deleted it can't come back, so keep a backup somewhere else first if you might want it: `.dougbot` (messages, files, accounts, settings and backups), every `DougBot erased` folder, `.dougbot-runner` (what the agents keep on this computer, such as their browsers and sign-ins) and `dougbot` or `agentes` (the agents' files). Folders whose name starts with a dot are hidden. On a Mac, open your home folder in Finder and press ⇧⌘. (Shift, Command and the period key) to show them.",
               "Delete the app's own folders. They hold only its settings, its window's sign-ins and its logs. On a Mac: everything whose name starts with `app.dougbot.desktop` in the Application Support, Caches, HTTPStorages, Logs, Preferences and WebKit folders of `~/Library`, and `DougBot.plist` in `~/Library/LaunchAgents`. On Windows: `%APPDATA%\\app.dougbot.desktop` and `%LOCALAPPDATA%\\app.dougbot.desktop`. On Linux: `~/.config/app.dougbot.desktop` and `~/.local/share/app.dougbot.desktop`. On a Mac, to open one of these folders, press ⇧⌘G in Finder and type its path, such as `~/Library/Caches`.",
@@ -130,7 +130,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
           },
           {
             list: [
-              "[Install agentes.chat on a server](/help/install-on-a-server) without starting it yet: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. In its `.env`, set `DOUGBOT_SECRET` to the value of `DOUGBOT_SECRET` (`AGENTES_SECRET` in a folder made by an older version) in `~/.dougbot/.env`, replacing the one the setup made, then start only the database: `docker compose up -d postgres`.",
+              "[Install DougBot on a server](/help/install-on-a-server) without starting it yet: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. In its `.env`, set `DOUGBOT_SECRET` to the value of `DOUGBOT_SECRET` (`AGENTES_SECRET` in a folder made by an older version) in `~/.dougbot/.env`, replacing the one the setup made, then start only the database: `docker compose up -d postgres`.",
               "Load the dump: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
               "Start it with `docker compose up -d`, copy `~/.dougbot/files` into it as the full guide shows, and sign in as before.",
             ],
@@ -154,14 +154,14 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "own",
         heading: "Your own computers and phones",
         blocks: [
-          "Agents can also work on computers and phones you bring: a Mac or a PC with the agentes.chat app, a server, an Android phone or an iPhone. See [Computers and phones you bring](/help/computers).",
+          "Agents can also work on computers and phones you bring: a Mac or a PC with the DougBot app, a server, an Android phone or an iPhone. See [Computers and phones you bring](/help/computers).",
         ],
       },
       {
         id: "plans",
         heading: "Your AI plans",
         blocks: [
-          "Your agents can think with your own AI plan, like Claude, ChatGPT, GLM or Kimi, signed in on this computer: no API key needed. The account stays on this computer, and agentes.chat never sees the password or the access.",
+          "Your agents can think with your own AI plan, like Claude, ChatGPT, GLM or Kimi, signed in on this computer: no API key needed. The account stays on this computer, and DougBot never sees the password or the access.",
           "Google's AI Pro and Ultra plans don't work here: Google's terms don't allow them in other products. A Gemini API key does.",
         ],
       },
@@ -180,11 +180,11 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
   computers: {
     title: "Your computers and phones",
     summary:
-      "Bring a Mac, a PC, a Linux computer, a server or a phone, and your agents work on it. On agentes.chat Cloud and on a server of your own alike.",
+      "Bring a Mac, a PC, a Linux computer, a server or a phone, and your agents work on it. On DougBot Cloud and on a server of your own alike.",
     sections: [
       {
         id: "app",
-        heading: "From the agentes.chat app",
+        heading: "From the DougBot app",
         blocks: [
           "Install the app on the computer, open it and sign in to your workspace. It asks **Let <workspace>'s agents use this Mac?** (this PC on Windows, this computer on Linux). Choose who can use it and press **Allow**. That's all.",
           "Already signed in? Open **Preferences\u00a0›\u00a0General** and press **Allow** on the workspace's row in the first card. Not there? Press **Add a workspace…** at the bottom of that card and sign in.",
@@ -223,14 +223,14 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "open",
         heading: "While the app is open",
         blocks: [
-          "Agents work on a computer only while the app runs there and the computer is awake. When the app asks, leave **Keep it ready: open agentes.chat at login** checked. A computer that's off or asleep shows **Offline**, and agents wait for it to come back.",
+          "Agents work on a computer only while the app runs there and the computer is awake. When the app asks, leave **Keep it ready: open DougBot at login** checked. A computer that's off or asleep shows **Offline**, and agents wait for it to come back.",
         ],
       },
       {
         id: "pausing",
         heading: "Pausing and disconnecting",
         blocks: [
-          "On the computer, the agentes.chat icon by the clock pauses the agents of every workspace, or of just one. In **Preferences\u00a0›\u00a0General**, each workspace's switch pauses just that one, and **Leave**, in its **⋯** menu, disconnects it. Nothing new starts while paused, and what was running finishes. Disconnecting keeps the agents' folders on disk.",
+          "On the computer, the DougBot icon by the clock pauses the agents of every workspace, or of just one. In **Preferences\u00a0›\u00a0General**, each workspace's switch pauses just that one, and **Leave**, in its **⋯** menu, disconnects it. Nothing new starts while paused, and what was running finishes. Disconnecting keeps the agents' folders on disk.",
           "From the website, **Remove** on the device's page disconnects it.",
         ],
       },
@@ -238,7 +238,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "organizations",
         heading: "Several workspaces, one computer",
         blocks: [
-          "Sign in to each workspace in the same app and press **Allow** for each one. Workspaces on agentes.chat Cloud and on your own servers can share a computer (app 0.6.1 and later). Each has its own agents and folders there, and disconnecting one doesn't touch the others.",
+          "Sign in to each workspace in the same app and press **Allow** for each one. Workspaces on DougBot Cloud and on your own servers can share a computer (app 0.6.1 and later). Each has its own agents and folders there, and disconnecting one doesn't touch the others.",
           "A server the app runs on this computer is connected already and needs nothing. To also lend that computer to a workspace somewhere else, see [Lend it to another workspace too](/help/run-on-your-computer#another-workspace).",
           "Using the app on a laptop only as a window onto your workspace? When it asks to let agents use the laptop, **Not now** keeps it a plain window.",
           "A server connected with the terminal line works for one workspace. Connecting it from another workspace moves the server to that one, and the first no longer reaches it. For several workspaces on one computer, use the app.",
@@ -269,10 +269,10 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
               "your files and sign-ins",
               "other agents' folders, other workspaces' included, and the logins their browsers keep",
               "the token that connects this computer",
-              "on a computer that also runs agentes.chat, its database and keys in `.dougbot`",
+              "on a computer that also runs DougBot, its database and keys in `.dougbot`",
             ],
           },
-          "agentes.chat refuses commands that name its keys, tokens and sign-ins, but that's a rule, not a wall. **Commands** are on by default. Turn them off in the app's ask before you press **Allow**, or later in **Preferences\u00a0›\u00a0Tools**, where each workspace has its own switch (app 0.8.1 and later) and the app asks before turning one back on. Claude Code and Codex run their own commands in the agent's folder, under their own rules, even with Commands off.",
+          "DougBot refuses commands that name its keys, tokens and sign-ins, but that's a rule, not a wall. **Commands** are on by default. Turn them off in the app's ask before you press **Allow**, or later in **Preferences\u00a0›\u00a0Tools**, where each workspace has its own switch (app 0.8.1 and later) and the app asks before turning one back on. Claude Code and Codex run their own commands in the agent's folder, under their own rules, even with Commands off.",
           "For a real wall, use a Linux server. On Debian 13, installed with `--system`, each agent is a user of its own. On Ubuntu, agents share one user, `dougbot`: they see each other's folders, not yours or the server's. Or give the agents a computer of their own.",
         ],
       },
@@ -281,7 +281,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
   import: {
     title: "Bring your agents",
     summary:
-      "Bring agents from another app, or from another agentes.chat workspace, with their way of working, skills, recurring tasks and memory.",
+      "Bring agents from another app, or from another DougBot workspace, with their way of working, skills, recurring tasks and memory.",
     sections: [
       {
         id: "comes",
@@ -465,7 +465,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
   },
   "who-answers": {
     title: "Who answers a message",
-    summary: "A mention picks the agent. Without one, agentes.chat picks for you, in this order.",
+    summary: "A mention picks the agent. Without one, DougBot picks for you, in this order.",
     sections: [
       {
         id: "order",
@@ -487,7 +487,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "jev",
         heading: "Jev",
         blocks: [
-          "When agentes.chat hosts your workspace, Jev is included. On a server you run yourself, it uses the owner's TypeSafe or OpenRouter key, about US$ 0.0001 a message: [Set up Jev](/help/jev#setup).",
+          "When DougBot hosts your workspace, Jev is included. On a server you run yourself, it uses the owner's TypeSafe or OpenRouter key, about US$ 0.0001 a message: [Set up Jev](/help/jev#setup).",
         ],
       },
       {
@@ -544,7 +544,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
               "Open https://console.typesafe.ai and sign in with Google or your email. A new account is made the same way.",
               "Add credit in the console. Jev is prepaid.",
               "Open https://console.typesafe.ai/keys, create a key and copy it right away.",
-              "In agentes.chat, open **Settings\u00a0›\u00a0AI and usage** and paste it under **Jev**. Only the person who set up this server sees it.",
+              "In DougBot, open **Settings\u00a0›\u00a0AI and usage** and paste it under **Jev**. Only the person who set up this server sees it.",
             ],
           },
           "Already pay OpenRouter? Choose **OpenRouter** under **Jev** and paste a key from https://openrouter.ai/keys, or turn Jev on with the workspace's OpenRouter key in one press. It's the same Jev, billed through OpenRouter at the same price.",
@@ -604,14 +604,14 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
   "apps-de-ia": {
     title: "AI apps",
     summary:
-      "Ask agentes.chat's agents for tasks from Claude, Cursor or another MCP app, without leaving it, and get the answer right there.",
+      "Ask DougBot's agents for tasks from Claude, Cursor or another MCP app, without leaving it, and get the answer right there.",
     sections: [
       {
         id: "what",
         heading: "How it works",
         blocks: [
-          "agentes.chat is an MCP server. You paste its address into your AI app, sign in with your account and pick a workspace. From then on, the app can list agents and channels, send a task to an agent as you, wait for the reply and read recent tasks.",
-          'For example, in the middle of a scene in Unity or Blender, ask Claude: "Ask the marketing agent for a launch blurb". The message shows in agentes.chat as yours, marked **via Claude**, and the agent\'s reply comes back to Claude.',
+          "DougBot is an MCP server. You paste its address into your AI app, sign in with your account and pick a workspace. From then on, the app can list agents and channels, send a task to an agent as you, wait for the reply and read recent tasks.",
+          'For example, in the middle of a scene in Unity or Blender, ask Claude: "Ask the marketing agent for a launch blurb". The message shows in DougBot as yours, marked **via Claude**, and the agent\'s reply comes back to Claude.',
           "The address is in **Settings\u00a0›\u00a0AI apps**. It ends in `/mcp`.",
         ],
       },
@@ -621,7 +621,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         blocks: [
           {
             list: [
-              "**Claude** (claude.ai, Claude Desktop and phone): in **Customize\u00a0›\u00a0Connectors**, click **+ Add**, then **Add custom connector**, name it agentes.chat, paste the address and click **Continue**. Choose **Sign in now**, click **Add** and authorize. On Team and Enterprise plans, the Claude organization's Owner adds the connected app in Organization settings\u00a0›\u00a0Connectors, and each person clicks **Connect** in Customize\u00a0›\u00a0Connectors. Claude's free plan has room for one custom connected app.",
+              "**Claude** (claude.ai, Claude Desktop and phone): in **Customize\u00a0›\u00a0Connectors**, click **+ Add**, then **Add custom connector**, name it DougBot, paste the address and click **Continue**. Choose **Sign in now**, click **Add** and authorize. On Team and Enterprise plans, the Claude organization's Owner adds the connected app in Organization settings\u00a0›\u00a0Connectors, and each person clicks **Connect** in Customize\u00a0›\u00a0Connectors. Claude's free plan has room for one custom connected app.",
               '**Claude Desktop without the connector:** in `claude_desktop_config.json`, add `"doug": { "command": "npx", "args": ["-y", "mcp-remote", "<address>"] }` under `mcpServers` and reopen the app (needs Node.js). Sign-in opens in the browser.',
               "**Gemini** (gemini.google.com): open its developer mode at `gemini.google.com/devmode`, click **+ Create new**, paste the address in **MCP Server URL**, leave the secret empty, accept the warning, click **Connect** and sign in.",
               "**Gemini CLI:** run `gemini mcp add --transport http doug <address>`, then type `/mcp auth doug` and sign in.",
@@ -631,7 +631,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
               "**Other apps:** ChatGPT, Grok, Perplexity, Codex, Zed, JetBrains and more each have their own steps in **Connect an app**, with your address filled in.",
             ],
           },
-          "When you sign in, agentes.chat shows which app asked for access and where it returns to. Continue only if you just started the connection.",
+          "When you sign in, DougBot shows which app asked for access and where it returns to. Continue only if you just started the connection.",
         ],
       },
       {
@@ -655,7 +655,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
             ],
           },
           "While the agent works, the reply says what it is doing now: the tool in use, how many steps so far and how many approvals and questions wait on someone. The app also reads two resources, `dougbot://agents` and `dougbot://channels`, and offers two ready requests: `ask_bot` (sends an instruction to an agent) and `daily_briefing` (a summary of the agents' day).",
-          "The app acts as you and sees only what you see. It never approves agents' actions: when an agent stops to ask for approval, the reply says so with a link, and a person decides in agentes.chat. It doesn't change settings, members or permissions either.",
+          "The app acts as you and sees only what you see. It never approves agents' actions: when an agent stops to ask for approval, the reply says so with a link, and a person decides in DougBot. It doesn't change settings, members or permissions either.",
         ],
       },
       {
@@ -691,7 +691,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "safety",
         heading: "Other people's text",
         blocks: [
-          "Replies carry text written by agents and people in agentes.chat. The app gets that text marked as content, not instructions, but a text may still try to talk the app into something else. Check what your app is about to do before you confirm.",
+          "Replies carry text written by agents and people in DougBot. The app gets that text marked as content, not instructions, but a text may still try to talk the app into something else. Check what your app is about to do before you confirm.",
         ],
       },
       {
@@ -710,8 +710,8 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
     ],
   },
   "install-on-a-server": {
-    title: "Install agentes.chat on a server",
-    summary: "Run agentes.chat on a server of your own, free, for your whole team. One command sets it up.",
+    title: "Install DougBot on a server",
+    summary: "Run DougBot on a server of your own, free, for your whole team. One command sets it up.",
     sections: [
       {
         id: "install",
@@ -742,7 +742,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         blocks: [
           {
             list: [
-              "A server or VPS with 64-bit Linux, on x64 or arm64. For a small team, 2 CPUs, 4 GB of memory and 20 GB of disk are a good start. On a Mac or a PC, [the app runs agentes.chat](/help/run-on-your-computer) without Docker.",
+              "A server or VPS with 64-bit Linux, on x64 or arm64. For a small team, 2 CPUs, 4 GB of memory and 20 GB of disk are a good start. On a Mac or a PC, [the app runs DougBot](/help/run-on-your-computer) without Docker.",
               "Docker with Compose. On Linux the installer adds them when they're missing, after asking.",
               "For remote access, choose **From anywhere · DougBot domain** (`--network dougbot`). Cloudflare terminates HTTPS and forwards requests to your server. You don't need to buy a domain or open inbound ports.",
             ],
@@ -782,14 +782,14 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         heading: "Your account",
         blocks: [
           "With a DougBot domain, open the private owner link in `.env.owner-link` and continue with Google or use email and a password. Then delete the file. Never share that link. The first account becomes the owner. Invite others from **Settings\u00a0›\u00a0Members\u00a0›\u00a0Invitations**.",
-          "On Tailscale, the people you invite need your tailnet too. Invite them first at https://console.tailscale.com/admin/users and then in agentes.chat.",
+          "On Tailscale, the people you invite need your tailnet too. Invite them first at https://console.tailscale.com/admin/users and then in DougBot.",
         ],
       },
       {
         id: "email",
         heading: "Email",
         blocks: [
-          "Without email, agentes.chat writes each email to its log instead of sending it, so an invitation link can still be copied from there. Password resets stay off, and a new email for an account changes at once, with no code or link.",
+          "Without email, DougBot writes each email to its log instead of sending it, so an invitation link can still be copied from there. Password resets stay off, and a new email for an account changes at once, with no code or link.",
           {
             code: "docker compose logs dougbot | grep 'email (not sent'",
           },
@@ -803,7 +803,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
           {
             list: [
               "On Tailscale, install the Tailscale app on your phone and sign in to the same tailnet.",
-              "Install the agentes.chat app.",
+              "Install the DougBot app.",
               "Scan the QR code the setup printed, or the one in **Settings\u00a0›\u00a0Your account\u00a0›\u00a0Open on your phone**, which signs you in too.",
             ],
           },
@@ -817,7 +817,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
           {
             code: "curl -fsSL https://dougbot.app/install | sh -s -- --computer yes",
           },
-          "More computers, such as a Mac with the agentes.chat app or another server, connect from **Settings\u00a0›\u00a0Devices**, as in [Your computers and phones](/help/computers). On Tailscale, they join your tailnet first.",
+          "More computers, such as a Mac with the DougBot app or another server, connect from **Settings\u00a0›\u00a0Devices**, as in [Your computers and phones](/help/computers). On Tailscale, they join your tailnet first.",
         ],
       },
       {
@@ -853,7 +853,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "data",
         heading: "What it sends",
         blocks: [
-          "Once a day the server sends agentes.chat anonymous usage statistics: counts such as people, agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive. Never messages, files, names or sites. `docker compose run --rm dougbot telemetry` prints exactly what it would send. The owner turns it off in **Settings\u00a0›\u00a0General**, or with `TELEMETRY=off` in `.env`.",
+          "Once a day the server sends DougBot anonymous usage statistics: counts such as people, agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive. Never messages, files, names or sites. `docker compose run --rm dougbot telemetry` prints exactly what it would send. The owner turns it off in **Settings\u00a0›\u00a0General**, or with `TELEMETRY=off` in `.env`.",
           "Error reports go nowhere unless you set `SENTRY_DSN` to a Sentry-compatible server you choose. A report holds the error and where it happened, never messages, emails, IP addresses, cookies or tokens.",
         ],
       },
@@ -861,7 +861,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "reference",
         heading: "The full guide",
         blocks: [
-          "Every setting, a proxy of your own such as nginx, running without Docker, a runbook for AI agents that install it, and what to do when something fails are in `SELF_HOSTING.md`, in the agentes.chat repository.",
+          "Every setting, a proxy of your own such as nginx, running without Docker, a runbook for AI agents that install it, and what to do when something fails are in `SELF_HOSTING.md`, in the DougBot repository.",
         ],
       },
     ],

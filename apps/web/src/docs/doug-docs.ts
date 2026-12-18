@@ -9,12 +9,7 @@ import {
   isHelpSlug,
 } from "@dougbot/i18n/help";
 
-/**
- * DougBot's own docs (`/docs`): the help pages this repository already holds (`@dougbot/i18n/help`), shown under
- * DougBot's name. The pages' text stays as the original project wrote it, in every language, so its updates keep
- * arriving: the name is swapped as a page is read (`brandProse`), and the one page that says where the work comes
- * from (`open-source`, the attribution the NOTICE asks for) is written here.
- */
+/** The help pages plus the open source credits linked from the public footer. */
 export const BRAND = BRAND_NAME;
 
 export const ABOUT_SLUG = "open-source";

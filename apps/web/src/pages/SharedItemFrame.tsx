@@ -1,4 +1,3 @@
-import { DOCS_SITE, MAUSBOT_SITE } from "@dougbot/i18n/docs";
 import { Button, Logo, ProviderLogo } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -49,13 +48,8 @@ export function LandingFoot({ marketplace: showMarketplace = false }: { marketpl
         </Link>
       </span>
       <p className="cl-foot__credits">
-        {t("companies.landing.foot.credits")}{" "}
-        <a className="ac-link" href={DOCS_SITE} target="_blank" rel="noopener noreferrer">
-          agentes.chat
-        </a>
-        {" · "}
-        <a className="ac-link" href={MAUSBOT_SITE} target="_blank" rel="noopener noreferrer">
-          MausBot
+        <a className="ac-link" href="/docs/open-source">
+          {t("install.page.openSource")}
         </a>
       </p>
     </footer>

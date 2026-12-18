@@ -40,6 +40,17 @@ describe("RecordingContext + compile", () => {
     expect(ops.filter((o) => o === "save").length).toBe(ops.filter((o) => o === "restore").length);
   });
 
+  test("the generic agent has the same diagonal as the app icon for agents", () => {
+    const rec = new RecordingContext();
+    drawAgent(asCtx(rec), 0, 0, 26);
+    const clip = rec.commands.find((c) => c.op === "clip");
+    expect(clip?.path.slice(0, 3)).toEqual([
+      { k: "M", x: 5, y: 0 },
+      { k: "L", x: 18, y: 0 },
+      { k: "L", x: 26, y: 8 },
+    ]);
+  });
+
   test("compile groups each run of cells into one path per tone", () => {
     const rec = new RecordingContext();
     drawAgent(asCtx(rec), 0, 0, 64, { color: "sky", eyes: "dots" });
