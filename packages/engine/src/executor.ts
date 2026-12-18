@@ -7940,7 +7940,7 @@ async function executeRunInner(
             unattended,
             found: computerTurns === 0 || !turnPlan.session?.resume,
             personId,
-            personWaiting,
+            personWaiting: turnPlan.kind === "model" ? await personWaitingNow() : personWaiting,
             ...(builtHandoff ? { handoff: builtHandoff.text } : {}),
             ...(compactFirst
               ? {
@@ -8435,7 +8435,11 @@ async function executeRunInner(
           .catch(() => {});
         // The person behind it is at their monthly limit (ADR 0141) or agent budget exhausted: never trigger failover.
         if (error instanceof PersonLimitError) return failPersonLimit(error.personId);
-        if (error instanceof UsageCapExceededError) return fail(usageCapRunError({ resetsAt: error.resetsAt }));
+        if (error instanceof UsageCapExceededError) {
+          // Only other calls in flight in its way: tried again soon, quietly, as for a budget's reservations.
+          if (error.byHolds) return waitForUsage({ code: "budget", message: error.message, soon: true });
+          return fail(usageCapRunError({ resetsAt: error.resetsAt }));
+        }
         if (error instanceof BudgetExceededError) {
           return waitForUsage({ code: "budget", message: error.message, soon: error.byReservations });
         }
