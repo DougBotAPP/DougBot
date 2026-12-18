@@ -188,13 +188,15 @@ describe("unified native Gmail sync, coexistence, migration, polling, and watch 
     });
     expect(composio.state.triggers.size).toBe(1);
 
-    // 2. Connect native Google Workspace for the team on the SAME email: the person's active Composio mailbox stays
-    // untouched until migrated, and the team's sign-in has its own (empty) one beside it (one per address and owner).
+    // 2. The person signs their own Google in on the SAME email: their active Composio mailbox is theirs already, so
+    // it stays untouched until migrated and no second one is made (one per address and owner). Only this sign-in of
+    // the mailbox's own owner may take its place (docs/adr/doug-0099-native-google-workspace.md).
     state.currentEmail = "shared@acme.com";
     state.currentSub = "sub-shared";
     const s1 = await startOAuth(connDeps, f.owner.id, f.org.id, "google-workspace", {
       returnTo: "/settings/connectors",
       bundles: ["gmail"],
+      personal: true,
     });
     const c1 = (
       await completeOAuth(
@@ -208,17 +210,14 @@ describe("unified native Gmail sync, coexistence, migration, polling, and watch 
       .select()
       .from(schema.mailAccounts)
       .where(and(eq(schema.mailAccounts.orgId, f.org.id), isNull(schema.mailAccounts.revokedAt)));
-    expect(accountsBeforeMigrate.map((a) => [a.via, a.ownerKey]).sort()).toEqual([
-      ["composio", f.owner.id],
-      ["google", ""],
-    ]);
+    expect(accountsBeforeMigrate.map((a) => [a.via, a.ownerKey])).toEqual([["composio", f.owner.id]]);
 
     // 3. Explicit lossless migration switches via -> google and preserves policies, watches, and agent grants.
     const migrated = await migrateComposioGmailToGoogle(mailDeps, f.owner.id, f.org.id, startedComp.accountId, c1.id);
     expect(migrated.via).toBe("google");
     expect(migrated.status).toBe("active");
     expect(composio.state.triggers.size).toBe(0);
-    // The empty mailbox the team's sign-in made gave way to the one that carries the rules.
+    // Still the one mailbox, now on the person's own sign-in.
     const afterMigrate = await f.db
       .select()
       .from(schema.mailAccounts)

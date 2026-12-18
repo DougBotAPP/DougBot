@@ -17,6 +17,7 @@ import {
 import {
   type ConnectorDeps,
   checkAgentDraft,
+  completeComposioConnect,
   completeOAuth,
   connectionView,
   createConnectionRequestToolSource,
@@ -40,6 +41,7 @@ import {
   scheduleMeeting,
   setAgentMail,
   setAgentScopes,
+  startComposioConnect,
   startGoogleMailConnect,
   startOAuth,
   type ToolContext,
@@ -1254,22 +1256,32 @@ describe("a mailbox stays with the owner of the sign-in that has it", () => {
     expect(teams).toMatchObject({ address: box!.address, readOnly: false, ownerKey: "" });
   });
 
-  test("a mailbox whose sign-in is gone goes to the next sign-in of its address that has none, with its rules", async () => {
+  test("a mailbox whose sign-in is gone stays its owner's: another owner's sign-in makes its own, its owner's takes it back", async () => {
     f = await setup();
     const { http, state } = googleMock();
     state.granted = `${IDENTITY} ${GOOGLE_SCOPES.gmailRead}`;
     const { connection: mine } = await signIn(f, http, ["gmail_read"], true);
     const [box] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.orgId, f.org.id));
-    // The person's sign-in is gone and left its mailbox behind; the team's first sign-in of the address takes it.
+    // The person's sign-in is gone and left its mailbox behind: the team's sign-in of the address never takes it (its
+    // rules and agents were the person's to give), and makes its own beside it.
     await f.db
       .update(schema.connectorConnections)
       .set({ revokedAt: new Date() })
       .where(eq(schema.connectorConnections.id, mine.id));
     state.granted = `${IDENTITY} ${GOOGLE_SCOPES.calendarRead} ${FULL_GMAIL}`;
     const { connection: team } = await signIn(f, http, ["calendar_read", "gmail"]);
-    const [moved] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.id, box!.id));
-    expect(moved).toMatchObject({ connectorConnectionId: team.id, readOnly: false, revokedAt: null, ownerKey: "" });
-    expect(await liveMailboxes(f)).toHaveLength(1);
+    const [kept] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.id, box!.id));
+    expect(kept).toMatchObject({ connectorConnectionId: mine.id, ownerKey: f.owner.id, revokedAt: null });
+    const teams = (await liveMailboxes(f)).find((b) => b.connectorConnectionId === team.id);
+    expect(teams).toMatchObject({ ownerKey: "", readOnly: false });
+    expect(teams?.id).not.toBe(box!.id);
+
+    // The person's next sign-in of the address takes their own back, with its rules.
+    const { connection: again } = await signIn(f, http, ["gmail"], true);
+    const [back] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.id, box!.id));
+    expect(back).toMatchObject({ connectorConnectionId: again.id, ownerKey: f.owner.id, readOnly: false });
+    expect(await liveMailboxes(f)).toHaveLength(2);
+    await expectEveryGmailSignInHasItsMailbox(f);
   });
 });
 
@@ -1557,28 +1569,29 @@ describe("a mailbox is its owner's whatever it reads through", () => {
     expect(grants.map((g) => g.scope)).toContain("mail:read");
   });
 
-  test("switched onto the team's sign-in, the empty mailbox it made gives way; one that serves an agent refuses", async () => {
+  test("a Composio mailbox from before owners takes the place of the empty one its person's sign-in made; one that serves an agent refuses", async () => {
     const m = await mailSetup();
     f = m.f;
     const accountId = await composioMailbox(m);
+    // As a database that ran before Composio mailboxes had their owner written: the person's sign-in makes its own.
+    await f.db.update(schema.mailAccounts).set({ ownerKey: "" }).where(eq(schema.mailAccounts.id, accountId));
     const { http, state } = googleMock();
     state.granted = `${IDENTITY} ${FULL_GMAIL}`;
-    // The team's sign-in of the same address has its own mailbox beside the person's (never takes it).
-    const { connection: team } = await signIn(f, http, ["gmail"]);
-    const teamBox = (await liveMailboxes(f)).find((b) => b.connectorConnectionId === team.id);
-    expect(teamBox).toMatchObject({ ownerKey: "", via: "google" });
+    const { connection: mine } = await signIn(f, http, ["gmail"], true);
+    const made = (await liveMailboxes(f)).find((b) => b.connectorConnectionId === mine.id);
+    expect(made).toMatchObject({ ownerKey: f.owner.id, via: "google" });
 
-    // Once an agent reads the team's, it is the team's mailbox for good: the switch would take it, and is refused.
-    await giveMail(m, teamBox!.id, "read");
-    const switching = () => migrateComposioGmailToGoogle({ ...m.deps, http }, f.owner.id, f.org.id, accountId, team.id);
+    // Once an agent reads that one, it is the person's mailbox for good: the switch would take it, and is refused.
+    await giveMail(m, made!.id, "read");
+    const switching = () => migrateComposioGmailToGoogle({ ...m.deps, http }, f.owner.id, f.org.id, accountId, mine.id);
     await expect(switching()).rejects.toMatchObject({ code: "mail.already_connected" });
-    await giveMail(m, teamBox!.id, "none");
-    await f.db.delete(schema.mailAgentPolicies).where(eq(schema.mailAgentPolicies.accountId, teamBox!.id));
+    await giveMail(m, made!.id, "none");
+    await f.db.delete(schema.mailAgentPolicies).where(eq(schema.mailAgentPolicies.accountId, made!.id));
 
     await switching();
     const after = await liveMailboxes(f);
     expect(after.map((b) => b.id)).toEqual([accountId]);
-    expect(after[0]).toMatchObject({ via: "google", connectorConnectionId: team.id, ownerKey: "" });
+    expect(after[0]).toMatchObject({ via: "google", connectorConnectionId: mine.id, ownerKey: f.owner.id });
     await expectEveryGmailSignInHasItsMailbox(f);
   });
 
@@ -1594,6 +1607,151 @@ describe("a mailbox is its owner's whatever it reads through", () => {
     const boxes = await liveMailboxes(f);
     expect(boxes.find((b) => b.id === accountId)?.ownerKey).toBe(f.owner.id);
     expect(boxes.find((b) => b.id === imap.id)?.ownerKey).toBe(f.owner.id);
+  });
+});
+
+describe("one mailbox per address and owner, in every path", () => {
+  const FULL_GMAIL = `${GOOGLE_SCOPES.gmailModify} ${GOOGLE_SCOPES.gmailCompose} ${GOOGLE_SCOPES.gmailSend}`;
+
+  async function signInAs(fx: Fixture, http: typeof fetch, actor: string, personal: boolean) {
+    const deps = depsOf(fx, http);
+    const started = await startOAuth(deps, actor, fx.org.id, "google-workspace", {
+      returnTo: "/settings/connectors",
+      bundles: ["gmail"],
+      ...(personal ? { personal: true } : {}),
+    });
+    const s = new URL(started.authorizeUrl).searchParams.get("state") ?? "";
+    return (await completeOAuth(deps, { id: actor }, { state: s, code: "code" })).connection;
+  }
+
+  /** `actor`'s own Gmail of ana@acme.com through Composio (ADR 0038: theirs). */
+  async function composioAs(m: MailFixture, actor: string) {
+    const started = await startComposioConnect(m.deps, actor, m.f.org.id, { provider: "gmail" });
+    const link = m.composio.state.links.at(-1);
+    if (!link) throw new Error("no connect link");
+    m.composio.activate(link.connectedAccountId, "ana@acme.com");
+    await completeComposioConnect(m.deps, started.accountId);
+    return started.accountId;
+  }
+
+  test("'Mudar para Google' takes only the mailbox's owner's own sign-in, switched by them: never someone else's", async () => {
+    const m = await mailSetup();
+    f = m.f;
+    const mia = await addMember(f.db, f.org.id, "member", "Mia");
+    const accountId = await composioAs(m, mia.id);
+    const { http, state } = googleMock();
+    state.granted = `${IDENTITY} ${FULL_GMAIL}`;
+    // Bia signs the address in as her own: her mailbox, empty.
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    const biaSignIn = await signInAs(f, http, bia.id, true);
+    const biaBox = (await liveMailboxes(f)).find((b) => b.connectorConnectionId === biaSignIn.id);
+    expect(biaBox).toMatchObject({ ownerKey: bia.id, via: "google" });
+    const team = await signInAs(f, http, f.owner.id, false);
+    const switching = (actor: string, connectionId: string) =>
+      migrateComposioGmailToGoogle({ ...m.deps, http }, actor, f.org.id, accountId, connectionId);
+
+    // Bia's sign-in is refused to Mia and to an admin alike, and so is the team's: Mia's mailbox is Mia's.
+    for (const [actor, connectionId] of [
+      [mia.id, biaSignIn.id],
+      [f.owner.id, biaSignIn.id],
+      [f.owner.id, team.id],
+    ] as const) {
+      await expect(switching(actor, connectionId)).rejects.toMatchObject({ code: "mail.other_owner" });
+    }
+    const untouched = await liveMailboxes(f);
+    expect(untouched.find((b) => b.id === biaBox!.id)).toMatchObject({
+      connectorConnectionId: biaSignIn.id,
+      ownerKey: bia.id,
+    });
+    expect(untouched.find((b) => b.id === accountId)).toMatchObject({ via: "composio", ownerKey: mia.id });
+
+    // Mia's own sign-in: an admin doesn't switch it for her; she does.
+    const miaSignIn = await signInAs(f, http, mia.id, true);
+    await expect(switching(f.owner.id, miaSignIn.id)).rejects.toMatchObject({ code: "mail.other_owner" });
+    await switching(mia.id, miaSignIn.id);
+    const after = await liveMailboxes(f);
+    expect(after).toHaveLength(3);
+    expect(after.find((b) => b.id === accountId)).toMatchObject({
+      via: "google",
+      connectorConnectionId: miaSignIn.id,
+      ownerKey: mia.id,
+      createdByUserId: mia.id,
+    });
+    expect(after.find((b) => b.id === biaBox!.id)?.connectorConnectionId).toBe(biaSignIn.id);
+    await expectEveryGmailSignInHasItsMailbox(f);
+  });
+
+  test("a mailbox of the team's goes only onto the team's sign-in, by who manages connectors", async () => {
+    const m = await mailSetup();
+    f = m.f;
+    const accountId = await composioAs(m, f.owner.id);
+    // A Composio mailbox nobody owns (its person gone before owners were written): the team's.
+    await f.db
+      .update(schema.mailAccounts)
+      .set({ ownerKey: "", createdByUserId: null })
+      .where(eq(schema.mailAccounts.id, accountId));
+    const { http, state } = googleMock();
+    state.granted = `${IDENTITY} ${FULL_GMAIL}`;
+    const mine = await signInAs(f, http, f.owner.id, true);
+    const team = await signInAs(f, http, f.owner.id, false);
+    const switching = (connectionId: string) =>
+      migrateComposioGmailToGoogle({ ...m.deps, http }, f.owner.id, f.org.id, accountId, connectionId);
+    await expect(switching(mine.id)).rejects.toMatchObject({ code: "mail.other_owner" });
+    await switching(team.id);
+    const moved = (await liveMailboxes(f)).find((b) => b.id === accountId);
+    expect(moved).toMatchObject({ via: "google", connectorConnectionId: team.id, ownerKey: "" });
+    await expectEveryGmailSignInHasItsMailbox(f);
+  });
+
+  test("Reconectar on a person's Composio mailbox keeps it beside the team's mailbox of the address", async () => {
+    const m = await mailSetup();
+    f = m.f;
+    const accountId = await composioAs(m, f.owner.id);
+    await giveMail(m, accountId, "read", { senders: ["chefe@acme.com"] });
+    const { http, state } = googleMock();
+    state.granted = `${IDENTITY} ${FULL_GMAIL}`;
+    const team = await signInAs(f, http, f.owner.id, false);
+    const teamBox = (await liveMailboxes(f)).find((b) => b.connectorConnectionId === team.id);
+    expect(teamBox).toMatchObject({ ownerKey: "", via: "google" });
+
+    // Composio asks to sign in again; the person does, into the same address.
+    await f.db
+      .update(schema.mailAccounts)
+      .set({ status: "needs_reconnect" })
+      .where(eq(schema.mailAccounts.id, accountId));
+    const again = await startComposioConnect(m.deps, f.owner.id, f.org.id, { provider: "gmail", accountId });
+    const relink = m.composio.state.links.at(-1)!;
+    m.composio.activate(relink.connectedAccountId, "ana@acme.com");
+    const done = await completeComposioConnect(m.deps, again.accountId);
+
+    expect(done.ok).toBe(true);
+    const [kept] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.id, accountId));
+    expect(kept).toMatchObject({ status: "active", revokedAt: null, lastError: null, ownerKey: f.owner.id });
+    const [rules] = await f.db
+      .select()
+      .from(schema.mailAgentPolicies)
+      .where(eq(schema.mailAgentPolicies.accountId, accountId));
+    expect(rules?.senders).toEqual(["chefe@acme.com"]);
+    expect((await liveMailboxes(f)).find((b) => b.id === teamBox!.id)?.revokedAt).toBeNull();
+  });
+
+  test("a new IMAP or Composio mailbox is refused only by its own owner's mailbox of the address", async () => {
+    const m = await mailSetup();
+    f = m.f;
+    const { http, state } = googleMock();
+    state.granted = `${IDENTITY} ${FULL_GMAIL}`;
+    await signInAs(f, http, f.owner.id, false);
+    // The team's mailbox of the address doesn't stand in a person's way.
+    const imap = await imapAccount(m, "ana@acme.com");
+    expect(imap.address).toBe("ana@acme.com");
+    // The person's own one does: a second of theirs, by IMAP or Composio, is refused.
+    await expect(imapAccount(m, "ana@acme.com")).rejects.toMatchObject({ code: "mail.already_connected" });
+    const second = await startComposioConnect(m.deps, f.owner.id, f.org.id, { provider: "gmail" });
+    m.composio.activate(m.composio.state.links.at(-1)!.connectedAccountId, "ana@acme.com");
+    expect((await completeComposioConnect(m.deps, second.accountId)).ok).toBe(false);
+    const [gone] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.id, second.accountId));
+    expect(gone?.lastError).toBe("already_connected");
+    expect(await liveMailboxes(f)).toHaveLength(2);
   });
 });
 

@@ -269,7 +269,7 @@ function mailAccountViewFor(
 /** Who may change or remove a mailbox: who connected it, or who manages connectors (ADR 0099 addendum). */
 async function requireMailboxManager(db: Database, actorId: string, orgId: string, row: MailAccountRow) {
   const membership = await requirePermission(db, actorId, orgId, "read");
-  if (row.createdByUserId === actorId || can(membership, "manage_connectors")) return;
+  if (row.createdByUserId === actorId || can(membership, "manage_connectors")) return membership;
   throw new NotFoundError("Mailbox not found", "mail.account_not_found");
 }
 
@@ -300,7 +300,12 @@ export async function getMailAccountView(db: Database, orgId: string, id: string
   return mailAccountViewFor(row, grants.get(row.id), actorId);
 }
 
-async function assertAddressFree(db: Database, orgId: string, address: string, exceptId?: string) {
+/**
+ * Whether `ownerKey` has no live mailbox of `address` yet: one per address and owner, as the index says
+ * (`mail_accounts_one_active_address_per_owner`), so another owner's mailbox of the address (the team's Google sign-in
+ * beside a person's Composio one) never blocks nor takes this one's place (docs/adr/doug-0099-native-google-workspace.md).
+ */
+async function assertAddressFree(db: Database, orgId: string, address: string, ownerKey: string, exceptId?: string) {
   const [taken] = await db
     .select({ id: mailAccounts.id })
     .from(mailAccounts)
@@ -308,6 +313,7 @@ async function assertAddressFree(db: Database, orgId: string, address: string, e
       and(
         eq(mailAccounts.orgId, orgId),
         eq(mailAccounts.address, address),
+        eq(mailAccounts.ownerKey, ownerKey),
         isNull(mailAccounts.revokedAt),
         exceptId ? ne(mailAccounts.id, exceptId) : undefined,
       ),
@@ -470,7 +476,7 @@ export async function createImapAccount(
   if (!password) throw new ValidationError("Paste the app password", "mail.password_required");
   const settings = await imapSettings(deps, input);
   if (!settings.ok) return settings;
-  if (!(await assertAddressFree(deps.db, orgId, address))) {
+  if (!(await assertAddressFree(deps.db, orgId, address, actorId))) {
     throw new ConflictError("This mailbox is already connected", "mail.already_connected");
   }
   const imap = imapOf(deps);
@@ -640,7 +646,7 @@ export async function migrateComposioGmailToGoogle(
   connectionId: string,
 ): Promise<MailAccountView> {
   const row = await loadAccount(deps.db, orgId, accountId);
-  await requireMailboxManager(deps.db, actorId, orgId, row);
+  const membership = await requireMailboxManager(deps.db, actorId, orgId, row);
   if (row.provider !== "gmail" || row.via !== "composio") {
     throw new ValidationError("Only a Composio Gmail mailbox can be switched to Google Workspace");
   }
@@ -668,10 +674,20 @@ export async function migrateComposioGmailToGoogle(
       "mail.address_mismatch",
     );
   }
-  // The mailbox becomes the sign-in owner's (`owner_key`); one they already have of this address stays theirs, unless
-  // it is the empty one this very sign-in made when it came in (the team's sign-in beside a person's Composio mailbox):
-  // that one gives way to the mailbox that carries the rules (docs/adr/doug-0099-native-google-workspace.md).
+  // Only the mailbox's own owner's sign-in takes its place (docs/adr/doug-0099-native-google-workspace.md): a person's
+  // Composio mailbox goes to that person's own Google sign-in, switched by them alone; a mailbox of the team's, to the
+  // team's sign-in, by who manages connectors. Someone else's personal sign-in is refused, to an admin too: it would
+  // read and send with their tokens and take their mailbox's place.
+  const boxOwner = row.ownerKey || row.createdByUserId || "";
   const ownerKey = conn.ownerUserId ?? "";
+  if (ownerKey !== boxOwner) {
+    throw new ForbiddenError("Only this mailbox's owner's own Google sign-in can take its place", "mail.other_owner");
+  }
+  if (ownerKey ? actorId !== ownerKey : !can(membership, "manage_connectors")) {
+    throw new ForbiddenError("Only this mailbox's owner can switch it to their Google sign-in", "mail.other_owner");
+  }
+  // A mailbox of this address and owner that this very sign-in made empty when it came in gives way to the one that
+  // carries the rules (a Composio mailbox from before owners, beside its person's Google sign-in); any other stays.
   const address = row.address || normalizeAddress(conn.accountLabel ?? "");
   let replaced: string | null = null;
   if (ownerKey !== row.ownerKey && address) {
@@ -799,8 +815,8 @@ export async function applyComposioStateFor(
         .where(eq(mailAccounts.id, row.id));
       return "off";
     }
-    if (!(await assertAddressFree(deps.db, row.orgId, address, row.id))) {
-      // The same mailbox is connected already: this second connection goes away, and the grant they share stays
+    if (!(await assertAddressFree(deps.db, row.orgId, address, row.ownerKey, row.id))) {
+      // The same owner has this mailbox connected already: this second connection goes away, and the grant they share stays
       // (Google revokes the app's whole grant, which would also end the connection that stays).
       await composio.client.deleteConnectedAccount(row.externalAccountId, { revoke: false }).catch(() => {});
       await deps.db

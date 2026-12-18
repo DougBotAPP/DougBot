@@ -5,7 +5,7 @@ import { caches } from "../cache";
 import { GOOGLE_GMAIL_MODIFY_SCOPE, GOOGLE_GMAIL_READ_SCOPE } from "../connectors/native/google/oauth";
 import { normalizeAddress } from "./text";
 
-const { agentScopes, connectorConnections, mailAccounts, mailWatches } = schema;
+const { agentScopes, mailAccounts, mailWatches } = schema;
 
 /**
  * Keeps the unified Gmail `mail_accounts` row in step when a native `google-workspace` connection finishes OAuth.
@@ -20,8 +20,8 @@ const { agentScopes, connectorConnections, mailAccounts, mailWatches } = schema;
  * Composio or IMAP mailbox they connected, empty for the team's): a person's own Google sign-in finds their Composio
  * mailbox of the address as theirs and makes no second one; a person signing the team's address in as their own gets a mailbox of their own beside the team's, with its
  * own per-agent rules, and never moves, makes read-only nor, by dropping Gmail later, revokes the team's; the team's
- * sign-in never takes a person's. A mailbox of the same address is taken over only from the same owner or from a sign-in
- * that is gone (revoked, or none).
+ * sign-in never takes a person's. A mailbox of the same address is taken over only from the same owner, even when
+ * the other owner's sign-in is gone.
  */
 export async function syncGoogleWorkspaceMailbox(
   deps: { db: Database; now?: () => Date },
@@ -75,27 +75,22 @@ export async function syncGoogleWorkspaceMailbox(
     return byConn.id;
   }
 
-  // One live mailbox per address and owner (`owner_key`): the one of this sign-in's owner, else one whose sign-in is gone.
+  // One live mailbox per address and owner (`owner_key`): only this sign-in's owner's is ever taken, never another
+  // owner's, not even one whose sign-in is gone (its rules and agents were given by its own owner).
   const ownerKey = connection.ownerUserId ?? "";
-  const sameAddress = await deps.db
+  const [mine] = await deps.db
     .select()
     .from(mailAccounts)
     .where(
-      and(eq(mailAccounts.orgId, connection.orgId), eq(mailAccounts.address, address), isNull(mailAccounts.revokedAt)),
+      and(
+        eq(mailAccounts.orgId, connection.orgId),
+        eq(mailAccounts.address, address),
+        eq(mailAccounts.ownerKey, ownerKey),
+        isNull(mailAccounts.revokedAt),
+      ),
     );
-  const mine = sameAddress.find((a) => a.ownerKey === ownerKey);
-  const orphan = mine
-    ? undefined
-    : (
-        await Promise.all(
-          sameAddress.map(async (a) =>
-            a.via === "google" && (await signInGone(deps.db, a.connectorConnectionId)) ? a : null,
-          ),
-        )
-      ).find((a) => a !== null);
-  const mineAdoptable =
-    mine && (mine.via === "google" || (mine.via === "composio" && mine.status === "needs_reconnect"));
-  const adopt = mineAdoptable ? mine : orphan;
+  const adopt =
+    mine && (mine.via === "google" || (mine.via === "composio" && mine.status === "needs_reconnect")) ? mine : null;
   if (adopt) {
     await deps.db
       .update(mailAccounts)
@@ -143,16 +138,6 @@ export async function syncGoogleWorkspaceMailbox(
     details: { via: "google", provider: "gmail", address },
   });
   return id;
-}
-
-/** Whether the sign-in a Google mailbox read through is gone (revoked, or none), so another owner's may take it. */
-async function signInGone(db: Database, signedBy: string | null) {
-  if (!signedBy) return true;
-  const [c] = await db
-    .select({ revokedAt: connectorConnections.revokedAt })
-    .from(connectorConnections)
-    .where(eq(connectorConnections.id, signedBy));
-  return !c || c.revokedAt !== null;
 }
 
 /**

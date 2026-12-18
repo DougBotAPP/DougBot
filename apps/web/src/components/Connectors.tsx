@@ -222,7 +222,15 @@ export function ConnectorsSection({
   const agentList = agents.data ?? [];
   const access = useAgentsAccess(agentList, everything.length > 0);
   const googleDef = defs.find((d) => d.id === "google-workspace" && d.available);
-  const composioGmail = listedMail.filter((a) => a.via === "composio" && a.provider === "gmail");
+  // "Mudar para Google" moves a Composio Gmail onto its own owner's Google sign-in only: the person's own mailbox (on
+  // Pessoal, whatever the team's size) onto their own sign-in, a mailbox of the team's (on Equipe, for who manages
+  // connectors) onto the team's; never anyone else's (docs/adr/doug-0099-native-google-workspace.md).
+  const composioGmail = accounts.filter(
+    (a) =>
+      a.via === "composio" &&
+      a.provider === "gmail" &&
+      (a.ownerUserId === me.user.id || (a.ownerUserId === null && admin)),
+  );
   const composioGoogleApps = apps.filter(
     (a) => a.viaComposio && ["drive", "google-docs", "google-sheets", "google-calendar"].includes(a.def?.id ?? ""),
   );
@@ -232,12 +240,17 @@ export function ConnectorsSection({
       i.def?.id === "google-workspace" &&
       (i.grantedBundles?.includes("gmail") ?? false),
   );
-  const migratableMail = composioGmail.find(() => nativeGoogleMailConns.length > 0);
-  const migratableConn = migratableMail
-    ? (nativeGoogleMailConns.find(
-        (c) => c.account && migratableMail.address && c.account.toLowerCase() === migratableMail.address.toLowerCase(),
-      ) ?? (nativeGoogleMailConns.length === 1 ? nativeGoogleMailConns[0] : undefined))
-    : undefined;
+  const signInFor = (box: MailAccount) => {
+    const same = nativeGoogleMailConns.filter((c) => (c.ownerUserId ?? null) === (box.ownerUserId ?? null));
+    return (
+      same.find((c) => c.account && box.address && c.account.toLowerCase() === box.address.toLowerCase()) ??
+      (same.length === 1 ? same[0] : undefined)
+    );
+  };
+  const migratableMail = composioGmail.find((box) => signInFor(box));
+  const migratableConn = migratableMail ? signInFor(migratableMail) : undefined;
+  // Without one, the notice's Connect signs in for the mailbox's owner: the person's own Google for their mailbox.
+  const connectsPersonal = composioGmail.length > 0 ? composioGmail[0]?.ownerUserId === me.user.id : personal;
   // What the notice moves to Google's own sign-in, asked for on top of what a sign-in of the same owner already has
   // (the server keeps that too): Composio's Gmail, Drive (Docs, Sheets) and Calendar had the whole of each
   // (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
@@ -447,10 +460,12 @@ export function ConnectorsSection({
               >
                 {t("connectors.googleMigration.action")}
               </Button>
-            ) : mayAdd ? (
+            ) : mayAdd || connectsPersonal ? (
               <Button
                 size="sm"
-                onClick={() => setFlow({ step: 0, def: googleDef, personal, bundles: migratedBundles })}
+                onClick={() =>
+                  setFlow({ step: 0, def: googleDef, personal: connectsPersonal, bundles: migratedBundles })
+                }
               >
                 {t("connectors.connectName", { name: googleDef.label })}
               </Button>
