@@ -1910,6 +1910,17 @@ export const EXTRA_COLUMNS = [
   // The workspace's own part of its agents' addresses (`rosa.<part>@…`, doug-0134 addendum 2026-12-06): one per
   // workspace, never another's, kept once chosen so the addresses don't move when the workspace is renamed.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "agent_mail_name" text`,
+  // One live mailbox per address and owner, not per address: a person's own Google sign-in of an address and the team's
+  // each keep their mailbox and its per-agent rules (same addendum). The owner of a mailbox signed before is read from
+  // its sign-in once; the new index is looser than the old, so it always builds.
+  `ALTER TABLE "mail_accounts" ADD COLUMN IF NOT EXISTS "owner_key" text DEFAULT '' NOT NULL`,
+  `UPDATE "mail_accounts" m SET "owner_key" = c."owner_user_id" FROM "connector_connections" c
+     WHERE m."connector_connection_id" = c."id" AND m."via" = 'google' AND c."owner_user_id" IS NOT NULL
+       AND m."owner_key" = '' AND NOT EXISTS (SELECT 1 FROM "mail_accounts" o WHERE o."org_id" = m."org_id"
+         AND o."address" = m."address" AND o."owner_key" = c."owner_user_id" AND o."revoked_at" IS NULL)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "mail_accounts_one_active_address_per_owner" ON "mail_accounts"
+     ("org_id", "address", "owner_key") WHERE "revoked_at" IS NULL AND "address" <> ''`,
+  `DROP INDEX IF EXISTS "mail_accounts_one_active_address"`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "organization_settings_agent_mail_name" ON "organization_settings" ("agent_mail_name")
      WHERE "agent_mail_name" IS NOT NULL`,
   `CREATE TABLE IF NOT EXISTS "agent_mail_messages" (

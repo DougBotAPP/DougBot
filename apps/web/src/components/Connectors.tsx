@@ -308,7 +308,7 @@ export function ConnectorsSection({
       onTools={() => setFlow({ step: 1, item })}
       onWho={() => setFlow({ step: 2, item })}
       onRename={() => setRenaming(item)}
-      onReconnect={() => setFlow({ step: 0, def: item.def, mode: "reconnect", item })}
+      onReconnect={() => setFlow({ step: 0, def: item.def, mode: "reconnect", item, exact: true })}
       onAddAccount={() => setFlow({ step: 0, def: item.def, mode: "add", item })}
       onDisconnect={() => setRemoving(item)}
       onMove={() => setMoving(item)}

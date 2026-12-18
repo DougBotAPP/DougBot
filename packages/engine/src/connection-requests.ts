@@ -758,6 +758,33 @@ async function widenFromCard(deps: ConnectionRequestDeps, row: ConnectionRequest
 }
 
 /**
+ * The working connection a request's card is for (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17):
+ * the one it names, else the one of its audience: the team's when the admins were asked (`askedUserIds`) or when the
+ * person it works for manages connectors (an admin pressing a card connects the team's), else that person's own. Never a
+ * sign-in of anyone else, which the people the card asks couldn't change, nor one the agent may never use.
+ */
+async function cardConnection(db: Executor, orgId: string, row: ConnectionRequestRow, working: readonly string[]) {
+  if (working.length === 0) return null;
+  const [card] = row.messageId
+    ? await db
+        .select({ named: sql<string | null>`${messages.meta}->'actionCard'->'params'->>'connectionId'` })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), eq(messages.id, row.messageId)))
+    : [];
+  if (card?.named) return working.includes(card.named) ? card.named : null;
+  const team =
+    row.askedUserIds.length > 0 ||
+    !row.requestedForUserId ||
+    can(await getMembership(db, row.requestedForUserId, orgId), "manage_connectors");
+  const owner = team ? null : row.requestedForUserId;
+  const rows = await db
+    .select({ id: connectorConnections.id, ownerUserId: connectorConnections.ownerUserId })
+    .from(connectorConnections)
+    .where(and(eq(connectorConnections.orgId, orgId), inArray(connectorConnections.id, [...working])));
+  return working.find((id) => (rows.find((c) => c.id === id)?.ownerUserId ?? null) === owner) ?? null;
+}
+
+/**
  * The card's `meta` rewritten and the apps told; `decided`: the request ended, so a line held on it is let go. `only`:
  * a further condition on the card, which leaves it as it is when it doesn't hold.
  */
@@ -875,17 +902,21 @@ export async function settleConnectionRequests(deps: ConnectionRequestDeps, orgI
   const settled: string[] = [];
   for (const r of open) {
     const standing = await serviceStanding(deps.db, orgId, r.agentId, r.service, r.requestedForUserId, r.access);
+    // The sign-in the card is for: the team's when the admins were asked, the asking person's own when it was theirs.
+    const onCard = r.access.length > 0 ? await cardConnection(deps.db, orgId, r, standing.working) : null;
     // A request that names what it needs (Google) follows the connection even before the agent reaches it: it is
     // told then how to get it.
-    const target = standing.held ?? standing.reached ?? (r.access.length > 0 ? standing.working[0] : null) ?? null;
+    const target =
+      standing.held ?? standing.reached ?? (r.access.length > 0 ? (onCard ?? standing.working[0]) : null) ?? null;
     if (!target) continue;
     // A request for more of a sign-in waits until the sign-in gives it. What of it the agent doesn't hold (Gmail,
     // private to each agent; the agenda, for an agent given only Gmail), the agent is told to ask for, never that its
     // tools are there (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
     if (r.bundles.length > 0 && (await lacksBundles(deps.db, target, r.bundles))) {
-      // A card posted before there was a connection to widen gets the one there is now, so the apps open it as more of
-      // that sign-in, never as a sign-in of the card's bundles alone in its place.
-      await widenFromCard(deps, r, target);
+      // A card posted before there was a connection to widen gets the one of its own audience there is now, so the apps
+      // open it as more of that sign-in, never as a sign-in of the card's bundles alone in its place, and never as
+      // someone else's sign-in the people it asks can't change.
+      if (onCard && (await lacksBundles(deps.db, onCard, r.bundles))) await widenFromCard(deps, r, onCard);
       continue;
     }
     const lacking = standing.held ? null : await accessLacking(deps.db, orgId, r.agentId, target, r.access);

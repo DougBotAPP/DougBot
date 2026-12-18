@@ -628,6 +628,26 @@ export async function migrateComposioGmailToGoogle(
       "mail.address_mismatch",
     );
   }
+  // The mailbox becomes the sign-in owner's (`owner_key`); one they already have of this address stays theirs.
+  const ownerKey = conn.ownerUserId ?? "";
+  const address = row.address || normalizeAddress(conn.accountLabel ?? "");
+  if (ownerKey !== row.ownerKey && address) {
+    const [theirs] = await deps.db
+      .select({ id: mailAccounts.id })
+      .from(mailAccounts)
+      .where(
+        and(
+          eq(mailAccounts.orgId, orgId),
+          eq(mailAccounts.address, address),
+          eq(mailAccounts.ownerKey, ownerKey),
+          isNull(mailAccounts.revokedAt),
+          ne(mailAccounts.id, row.id),
+        ),
+      );
+    if (theirs) {
+      throw new ConflictError("This mailbox is already connected", "mail.already_connected");
+    }
+  }
   const now = deps.now?.() ?? new Date();
   const watches = await deps.db.select().from(mailWatches).where(eq(mailWatches.accountId, row.id));
   const composio = composioOf(deps);
@@ -642,7 +662,8 @@ export async function migrateComposioGmailToGoogle(
         via: "google",
         connectorConnectionId: conn.id,
         externalAccountId: null,
-        address: row.address || normalizeAddress(conn.accountLabel ?? ""),
+        address,
+        ownerKey,
         status: "active",
         lastError: null,
         updatedAt: now,

@@ -62,6 +62,7 @@ function toNativeConnection(connection: ConnectorConnection): NativeConnection {
     accountLabel: connection.accountLabel,
     accountId: connection.accountId,
     oauthScopes: connection.oauthScopes,
+    ownerUserId: connection.ownerUserId,
   };
 }
 

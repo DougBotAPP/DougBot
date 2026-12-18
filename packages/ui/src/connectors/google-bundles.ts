@@ -175,6 +175,16 @@ export function toggleGoogleBundle(
 }
 
 /**
+ * Whether the picker signs Google in with exactly what is ticked (`exact`), so a bundle may be unticked: only on the
+ * connection's own Reconectar (`ownReconnect`) and with no agent's card asking. Anywhere else (the gallery's Conectar
+ * with a sign-in there already, a card, the meetings hub, a notice) a sign-in only widens what it has
+ * (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+ */
+export function googlePicksExactly(o: { ownReconnect: boolean; asked?: readonly string[] }): boolean {
+  return o.ownReconnect && !o.asked?.length;
+}
+
+/**
  * Whether switching `bundle` on the picker would leave out something the sign-in already has (`granted`): answering an
  * agent's card or any other flow that widens a sign-in never asks for less, so that box stays as it is. Only the
  * connection's own screen, which may untick one, leaves every box free.

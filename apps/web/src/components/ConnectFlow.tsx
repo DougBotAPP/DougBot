@@ -44,6 +44,7 @@ import {
   type GoogleBundleId,
   googleBundleLabel,
   googleBundleLocked,
+  googlePicksExactly,
   initialGoogleBundles,
   isGoogleBundle,
   picksGmail,
@@ -130,6 +131,11 @@ export type FlowState =
       personal?: boolean;
       /** Google's permission bundles an agent's card asks for, picked when the dialog opens. */
       bundles?: string[];
+      /**
+       * The connection's own Reconectar: the picks are exactly what it asks Google for, so a bundle may be unticked.
+       * Anywhere else (the gallery with a sign-in there already, a card, the hub) a sign-in only widens.
+       */
+      exact?: boolean;
     }
   /** `naming`: a new account the provider didn't name ("Stripe 2"): its name comes first, above its tools. */
   | { step: "done" | 1 | 2; item: ConnectedItem; naming?: boolean };
@@ -218,6 +224,7 @@ export function ConnectFlow({
           accountOnly={flow.account === true}
           startPersonal={flow.personal}
           askedBundles={flow.bundles}
+          exact={flow.exact === true}
           onConnected={(item, naming) => onChange({ step: "done", item, naming })}
           onClose={onClose}
         />
@@ -270,6 +277,7 @@ function ConnectStep({
   accountOnly,
   startPersonal,
   askedBundles,
+  exact = false,
   onConnected,
   onClose,
 }: {
@@ -281,6 +289,8 @@ function ConnectStep({
   accountOnly?: boolean;
   startPersonal?: boolean;
   askedBundles?: string[];
+  /** The connection's own Reconectar (`FlowState.exact`). */
+  exact?: boolean;
   /** `naming`: another account of a server the provider didn't name ("Stripe 2"). */
   onConnected: (item: ConnectedItem, naming: boolean) => void;
   onClose: () => void;
@@ -371,8 +381,9 @@ function ConnectStep({
   );
   // Google asks for the least (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17): what the sign-in
   // has and what an agent's card asks for, else the agenda read-only. What it has is the connection being signed in
-  // again, or the one of the same owner this sign-in replaces. Only the connection's own Reconectar (no card asking)
-  // picks exactly, so a bundle may be unticked; anywhere else what it has stays ticked, and the server keeps it anyway.
+  // again, or the one of the same owner this sign-in replaces. Only the connection's own Reconectar (`exact`, no card
+  // asking) picks exactly, so a bundle may be unticked; anywhere else (the gallery's Conectar with a sign-in there
+  // already included) what it has stays ticked, and the server keeps it anyway.
   const googleBundlesAvailable = (def?.id === "google-workspace" ? (def.availableBundles ?? []) : []).filter(
     isGoogleBundle,
   );
@@ -380,7 +391,7 @@ function ConnectStep({
     item?.grantedBundles ??
     (connections.data ?? []).find((c) => c.connector === def?.id && !c.revokedAt && sameOwner(c.ownerUserId))
       ?.grantedBundles;
-  const exactBundles = mode === "reconnect" && !askedBundles?.length;
+  const exactBundles = googlePicksExactly({ ownReconnect: exact && mode === "reconnect", asked: askedBundles });
   const keptBundles = exactBundles ? [] : (granted ?? []);
   const defaultBundlesKey = initialGoogleBundles({
     offered: googleBundlesAvailable,

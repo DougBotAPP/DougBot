@@ -9,6 +9,7 @@ export {
   type GoogleBundleId,
   googleBundleLocked,
   googleBundlesCover,
+  googlePicksExactly,
   initialGoogleBundles,
   isGoogleBundle,
   toggleGoogleBundle,

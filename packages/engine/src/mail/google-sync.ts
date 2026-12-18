@@ -16,10 +16,11 @@ const { agentScopes, connectorConnections, mailAccounts, mailWatches } = schema;
  * (`readOnly`); one with no Gmail any more (the person unticked it) takes its mailbox away with its agents' access,
  * leaving no tool behind (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
  *
- * A mailbox of the same address is taken over only from a sign-in that is gone (revoked, or none) or of the same owner
- * (the team's, or this person's own): a person signing the team's address in as their own never moves the team's
- * mailbox, makes it read-only nor, by dropping Gmail later, revokes it, and the team's sign-in never takes a person's.
- * Both sign-ins stay, and the mailbox stays with the one it had (one live mailbox per address in a workspace).
+ * Each owner keeps their own mailbox of an address (`owner_key`: the person's for a personal sign-in, empty for the
+ * team's): a person signing the team's address in as their own gets a mailbox of their own beside the team's, with its
+ * own per-agent rules, and never moves, makes read-only nor, by dropping Gmail later, revokes the team's; the team's
+ * sign-in never takes a person's. A mailbox of the same address is taken over only from the same owner or from a sign-in
+ * that is gone (revoked, or none).
  */
 export async function syncGoogleWorkspaceMailbox(
   deps: { db: Database; now?: () => Date },
@@ -73,40 +74,51 @@ export async function syncGoogleWorkspaceMailbox(
     return byConn.id;
   }
 
-  const [byAddr] = await deps.db
+  // One live mailbox per address and owner (`owner_key`): the one of this sign-in's owner, else one whose sign-in is gone.
+  const ownerKey = connection.ownerUserId ?? "";
+  const sameAddress = await deps.db
     .select()
     .from(mailAccounts)
     .where(
       and(eq(mailAccounts.orgId, connection.orgId), eq(mailAccounts.address, address), isNull(mailAccounts.revokedAt)),
     );
-  if (byAddr) {
-    if (
-      (byAddr.via === "google" && (await mayAdopt(deps.db, byAddr.connectorConnectionId, connection.ownerUserId))) ||
-      (byAddr.via === "composio" && byAddr.status === "needs_reconnect")
-    ) {
-      await deps.db
-        .update(mailAccounts)
-        .set({
-          via: "google",
-          provider: "gmail",
-          connectorConnectionId: connection.id,
-          externalAccountId: null,
-          status: "active",
-          lastError: null,
-          readOnly,
-          updatedAt: now,
-        })
-        .where(eq(mailAccounts.id, byAddr.id));
-      await deps.db
-        .update(mailWatches)
-        .set({ externalTriggerId: null, status: "active", lastError: null, updatedAt: now })
-        .where(eq(mailWatches.accountId, byAddr.id));
-      return byAddr.id;
-    }
-    // Active Composio (or IMAP) mailbox with this address stays untouched until the user chooses to migrate, and one
-    // another owner's sign-in has stays theirs.
-    return null;
+  const mine = sameAddress.find((a) => a.ownerKey === ownerKey);
+  const orphan = mine
+    ? undefined
+    : (
+        await Promise.all(
+          sameAddress.map(async (a) =>
+            a.via === "google" && (await signInGone(deps.db, a.connectorConnectionId)) ? a : null,
+          ),
+        )
+      ).find((a) => a !== null);
+  const mineAdoptable =
+    mine && (mine.via === "google" || (mine.via === "composio" && mine.status === "needs_reconnect"));
+  const adopt = mineAdoptable ? mine : orphan;
+  if (adopt) {
+    await deps.db
+      .update(mailAccounts)
+      .set({
+        via: "google",
+        provider: "gmail",
+        connectorConnectionId: connection.id,
+        externalAccountId: null,
+        status: "active",
+        lastError: null,
+        readOnly,
+        ownerKey,
+        updatedAt: now,
+      })
+      .where(eq(mailAccounts.id, adopt.id));
+    await deps.db
+      .update(mailWatches)
+      .set({ externalTriggerId: null, status: "active", lastError: null, updatedAt: now })
+      .where(eq(mailWatches.accountId, adopt.id));
+    return adopt.id;
   }
+  // An active Composio (or IMAP) mailbox of this address and owner stays untouched until the user chooses to migrate;
+  // its rules are the ones this sign-in's Gmail reads with (`linkedMailPolicy`).
+  if (mine) return null;
 
   const id = crypto.randomUUID();
   await deps.db.insert(mailAccounts).values({
@@ -119,6 +131,7 @@ export async function syncGoogleWorkspaceMailbox(
     status: "active",
     connectorConnectionId: connection.id,
     readOnly,
+    ownerKey,
     createdByUserId: connection.ownerUserId ?? actorId,
   });
   await recordAudit(deps.db, {
@@ -131,14 +144,14 @@ export async function syncGoogleWorkspaceMailbox(
   return id;
 }
 
-/** Whether a Google mailbox signed by `signedBy` may move to a sign-in of `owner` (null: the team's). */
-async function mayAdopt(db: Database, signedBy: string | null, owner: string | null) {
+/** Whether the sign-in a Google mailbox read through is gone (revoked, or none), so another owner's may take it. */
+async function signInGone(db: Database, signedBy: string | null) {
   if (!signedBy) return true;
   const [c] = await db
-    .select({ ownerUserId: connectorConnections.ownerUserId, revokedAt: connectorConnections.revokedAt })
+    .select({ revokedAt: connectorConnections.revokedAt })
     .from(connectorConnections)
     .where(eq(connectorConnections.id, signedBy));
-  return !c || c.revokedAt !== null || (c.ownerUserId ?? null) === owner;
+  return !c || c.revokedAt !== null;
 }
 
 /**

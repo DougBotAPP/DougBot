@@ -32,6 +32,7 @@ import {
   type GoogleBundleId,
   googleBundleLabel,
   googleBundleLocked,
+  googlePicksExactly,
   initialGoogleBundles,
   isGoogleBundle,
   picksGmail,
@@ -634,7 +635,8 @@ function ConnectStep({
     (connections.data ?? []).find(
       (c) => c.connector === def?.id && !c.revokedAt && (theirs ? c.ownerUserId === me : !c.ownerUserId),
     )?.grantedBundles;
-  const exactBundles = Boolean(reconnect) && !askedBundles?.length;
+  // Its Reconectar opens from the connection's own screen alone; the card's link always names what it asks.
+  const exactBundles = googlePicksExactly({ ownReconnect: Boolean(reconnect), asked: askedBundles });
   const keptBundles = exactBundles ? [] : (granted ?? []);
   const grantedKey = (granted ?? []).join(",");
   const [bundles, setBundles] = useState<GoogleBundleId[]>(() =>

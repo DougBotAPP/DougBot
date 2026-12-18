@@ -241,6 +241,8 @@ async function linkedMailPolicy(call: NativeCall): Promise<LinkedMailPolicy | nu
               and(
                 eq(mailAccounts.orgId, call.connection.orgId),
                 eq(mailAccounts.address, call.connection.accountLabel.toLowerCase()),
+                // Never another owner's: a person's own sign-in and the team's each read with their own mailbox's rules.
+                eq(mailAccounts.ownerKey, call.connection.ownerUserId ?? ""),
                 isNull(mailAccounts.revokedAt),
               ),
             )

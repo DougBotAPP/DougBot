@@ -195,13 +195,17 @@ describe("an agent's card to connect an app or an MCP server, and to invite peop
         authType: "oauth",
         accountLabel: "contato@acme.com",
         tokenExpiresAt: null,
-        createdAt: NOW,
+        createdAt: NOW.toISOString(),
         revokedAt: null,
         grantedBundles: ["calendar_read"],
       });
       // Posted before the team connected Google: no connection named yet.
       state.messages.push(
-        offer("c-gmail", "connect_app", { connector: "google-workspace", why: "Ler o email.", bundles: ["gmail_read"] }),
+        offer("c-gmail", "connect_app", {
+          connector: "google-workspace",
+          why: "Ler o email.",
+          bundles: ["gmail_read"],
+        }),
       );
       await open(state);
       await click(within(cardRow("Conectar Google Workspace")).getByRole("button", { name: "Conectar" }));

@@ -96,14 +96,21 @@ export const mailAccounts = pgTable(
      * (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17; `EXTRA_COLUMNS`).
      */
     readOnly: boolean().notNull().default(false),
+    /**
+     * Whose sign-in the mailbox reads through: the person's user id for a personal Google sign-in, empty for the team's
+     * and for every other mailbox. One live mailbox per address and owner, so a person's own sign-in of an address and
+     * the team's each keep theirs, with their own per-agent rules (docs/adr/doug-0099-native-google-workspace.md,
+     * addendum 2026-12-17; `EXTRA_COLUMNS`).
+     */
+    ownerKey: text().notNull().default(""),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     index().on(t.orgId),
-    uniqueIndex("mail_accounts_one_active_address")
-      .on(t.orgId, t.address)
+    uniqueIndex("mail_accounts_one_active_address_per_owner")
+      .on(t.orgId, t.address, t.ownerKey)
       .where(sql`${t.revokedAt} is null and ${t.address} <> ''`),
   ],
 );

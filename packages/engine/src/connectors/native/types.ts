@@ -43,6 +43,8 @@ export interface NativeConnection {
   accountLabel: string | null;
   accountId: string | null;
   oauthScopes: string | null;
+  /** A personal sign-in's person; null or absent for the team's. */
+  ownerUserId?: string | null;
 }
 
 /** One tool call's means: the connection's fresh secret, the network, the database, the agent's Drive. */
