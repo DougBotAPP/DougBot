@@ -161,9 +161,7 @@ export const legalZhHans: Partial<Record<LegalKind, LegalDocument>> = {
       {
         id: "contact",
         heading: "18. 联系方式",
-        blocks: [
-          "DougBot。通知地址：legal@dougbot.app · 其他事宜：hello@dougbot.app",
-        ],
+        blocks: ["DougBot。通知地址：legal@dougbot.app · 其他事宜：hello@dougbot.app"],
       },
     ],
   },

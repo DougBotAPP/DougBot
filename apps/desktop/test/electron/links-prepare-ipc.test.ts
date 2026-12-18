@@ -168,9 +168,7 @@ describe("what opens in the browser", () => {
     expect(isSignInUrl("https://claude.ai.evil.com/oauth/authorize?")).toBe(false);
     expect(isAppDownload("https://dougbot.app/api/desktop/download/0.6.0/DougBot_0.6.0_universal.dmg")).toBe(true);
     expect(isAppDownload("https://dougbot.app.evil.com/api/desktop/download/x")).toBe(false);
-    expect(isAppDownload("https://app.dougbot.app/api/desktop/download/0.6.0/agentes_0.6.0_universal.dmg")).toBe(
-      false,
-    );
+    expect(isAppDownload("https://app.dougbot.app/api/desktop/download/0.6.0/agentes_0.6.0_universal.dmg")).toBe(false);
     expect(isHelpPage("https://dougbot.app/docs/run-on-your-computer#who")).toBe(true);
     expect(isHelpPage("https://dougbot.app.evil.com/docs/x")).toBe(false);
     expect(isHelpPage("https://agentes.chat/docs/run-on-your-computer#who")).toBe(true);

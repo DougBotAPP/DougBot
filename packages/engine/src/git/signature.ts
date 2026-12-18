@@ -26,8 +26,7 @@ export const SIGNATURE_MARK = "<!-- dougbot -->";
  * quoted from another comment (`> `) is the agent's text, and so is everything around it. Bodies signed before the
  * rename carry the earlier mark; both are read and taken out.
  */
-const OWN_LINE =
-  /[\r\n]*^[ \t]*<!-- (?:agentes\.chat|dougbot) -->[ \t]*\r?\n<sub>[^<\r\n]*<\/sub>[ \t]*$/gm;
+const OWN_LINE = /[\r\n]*^[ \t]*<!-- (?:agentes\.chat|dougbot) -->[ \t]*\r?\n<sub>[^<\r\n]*<\/sub>[ \t]*$/gm;
 
 /** A name as GitHub shows it: one line, no markup, no @mention, no link. */
 const escapeLine = (s: string) => s.replace(/\s+/g, " ").replace(/[&<>@#*_`~|\\[\]]/g, (c) => `&#${c.charCodeAt(0)};`);

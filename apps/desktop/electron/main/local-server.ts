@@ -1348,7 +1348,9 @@ async function otherBuildFound(): Promise<void> {
   inner.failed = 0;
   // Its previous copy can't open it either: never back to it, now or at the next start.
   setUpdateFrom(null);
-  note("another build (or another branch of this one) migrated this folder's database: DougBot asks what to do with it");
+  note(
+    "another build (or another branch of this one) migrated this folder's database: DougBot asks what to do with it",
+  );
   failedToStart();
   if (settingUp()) return;
   setWelcomeMode("owner");

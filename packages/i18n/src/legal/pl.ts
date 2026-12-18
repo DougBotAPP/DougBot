@@ -163,9 +163,7 @@ export const legalPl: Partial<Record<LegalKind, LegalDocument>> = {
       {
         id: "contact",
         heading: "18. Kontakt",
-        blocks: [
-          "DougBot. Zawiadomienia: legal@dougbot.app · Wszystkie pozostałe sprawy: hello@dougbot.app",
-        ],
+        blocks: ["DougBot. Zawiadomienia: legal@dougbot.app · Wszystkie pozostałe sprawy: hello@dougbot.app"],
       },
     ],
   },

@@ -220,8 +220,7 @@ const CONTAINERS_START = [
 const CONTAINERS_LOG = "agentes-containers";
 
 /** Podman's banner before every `docker compose` (an external provider's) off. */
-const CONTAINERS_CONF =
-  "# DougBot wrote this once: change it as you like.\n[engine]\ncompose_warning_logs = false\n";
+const CONTAINERS_CONF = "# DougBot wrote this once: change it as you like.\n[engine]\ncompose_warning_logs = false\n";
 /** Images, containers and volumes in the agent's home: its disk, which moves with the workspace. */
 const storageConf = (home: string) =>
   `# DougBot wrote this once: change it as you like.\n[storage]\ndriver = "overlay"\ngraphroot = "${home}/.local/share/containers/storage"\n`;

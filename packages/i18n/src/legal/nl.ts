@@ -163,9 +163,7 @@ export const legalNl: Partial<Record<LegalKind, LegalDocument>> = {
       {
         id: "contact",
         heading: "18. Contact",
-        blocks: [
-          "DougBot. Kennisgevingen: legal@dougbot.app · Al het overige: hello@dougbot.app",
-        ],
+        blocks: ["DougBot. Kennisgevingen: legal@dougbot.app · Al het overige: hello@dougbot.app"],
       },
     ],
   },

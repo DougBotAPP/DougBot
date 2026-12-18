@@ -89,16 +89,14 @@ describe("DougBot Cloud's restriction lines cite the Terms this server serves", 
 
 describe("legalInline", () => {
   test("bold, emails and links", () => {
-    expect(legalInline("**Railway:** hosting. Write to privacy@dougbot.app, or see https://dougbot.app/en.")).toEqual(
-      [
-        { kind: "bold", text: "Railway:" },
-        { kind: "text", text: " hosting. Write to " },
-        { kind: "link", text: "privacy@dougbot.app", href: "mailto:privacy@dougbot.app" },
-        { kind: "text", text: ", or see " },
-        { kind: "link", text: "https://dougbot.app/en", href: "https://dougbot.app/en" },
-        { kind: "text", text: "." },
-      ],
-    );
+    expect(legalInline("**Railway:** hosting. Write to privacy@dougbot.app, or see https://dougbot.app/en.")).toEqual([
+      { kind: "bold", text: "Railway:" },
+      { kind: "text", text: " hosting. Write to " },
+      { kind: "link", text: "privacy@dougbot.app", href: "mailto:privacy@dougbot.app" },
+      { kind: "text", text: ", or see " },
+      { kind: "link", text: "https://dougbot.app/en", href: "https://dougbot.app/en" },
+      { kind: "text", text: "." },
+    ]);
   });
 });
 

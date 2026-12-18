@@ -326,9 +326,7 @@ test("icons only from our own path; brand colors only as #rrggbb; monograms; htt
   expect(iconUri("https://app.dougbot.app", "https://evil.example/x.svg")).toBeNull();
   expect(iconUri("https://app.dougbot.app", null)).toBeNull();
   // A mark in its maker's colors (PayPal's, Canva's) is drawn as it is, never tinted, and only a file of ours.
-  expect(ownMarkUri("https://app.dougbot.app", "/brands/paypal.svg")).toBe(
-    "https://app.dougbot.app/brands/paypal.svg",
-  );
+  expect(ownMarkUri("https://app.dougbot.app", "/brands/paypal.svg")).toBe("https://app.dougbot.app/brands/paypal.svg");
   expect(iconUri("https://app.dougbot.app", "/brands/paypal.svg")).toBeNull();
   expect(ownMarkUri("https://app.dougbot.app", "/connectors/github.svg")).toBeNull();
   expect(ownMarkUri("https://app.dougbot.app", "/brands/../x.svg")).toBeNull();

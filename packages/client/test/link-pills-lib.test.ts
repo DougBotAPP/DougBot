@@ -11,11 +11,7 @@ describe("linkPill", () => {
     ["https://www.github.com/dougbotapp/dougbot/issues/7?x=1", "dougbot #7", "github"],
     ["https://github.com/dougbotapp/dougbot/commit/a1b2c3d4e5f60718", "dougbot a1b2c3d", "github"],
     ["https://github.com/dougbotapp/dougbot/releases/tag/v1.2.0", "dougbot v1.2.0", "github"],
-    [
-      "https://github.com/dougbotapp/dougbot/blob/main/apps/web/src/main.tsx#L10",
-      "dougbot main.tsx",
-      "github",
-    ],
+    ["https://github.com/dougbotapp/dougbot/blob/main/apps/web/src/main.tsx#L10", "dougbot main.tsx", "github"],
     ["https://github.com/dougbotapp/dougbot", "dougbotapp/dougbot", "github"],
     ["https://gitlab.com/acme/tools/app/-/merge_requests/12", "app !12", "gitlab"],
     ["https://gitlab.com/acme/app/-/issues/3", "app #3", "gitlab"],

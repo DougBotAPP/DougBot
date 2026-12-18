@@ -158,9 +158,7 @@ export const termsPtBR: LegalDocument = {
     {
       id: "contact",
       heading: "18. Contato",
-      blocks: [
-        "DougBot. Notificações: legal@dougbot.app · Para o resto: hello@dougbot.app",
-      ],
+      blocks: ["DougBot. Notificações: legal@dougbot.app · Para o resto: hello@dougbot.app"],
     },
   ],
 };

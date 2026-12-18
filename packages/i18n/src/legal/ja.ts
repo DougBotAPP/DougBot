@@ -162,9 +162,7 @@ export const legalJa: Partial<Record<LegalKind, LegalDocument>> = {
       {
         id: "contact",
         heading: "18. お問い合わせ",
-        blocks: [
-          "DougBot。通知先：legal@dougbot.app · その他のお問い合わせ：hello@dougbot.app",
-        ],
+        blocks: ["DougBot。通知先：legal@dougbot.app · その他のお問い合わせ：hello@dougbot.app"],
       },
     ],
   },

@@ -158,9 +158,7 @@ export const termsEn: LegalDocument = {
     {
       id: "contact",
       heading: "18. Contact",
-      blocks: [
-        "DougBot. Notices: legal@dougbot.app · Everything else: hello@dougbot.app",
-      ],
+      blocks: ["DougBot. Notices: legal@dougbot.app · Everything else: hello@dougbot.app"],
     },
   ],
 };

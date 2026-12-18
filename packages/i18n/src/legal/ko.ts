@@ -161,9 +161,7 @@ export const legalKo: Partial<Record<LegalKind, LegalDocument>> = {
       {
         id: "contact",
         heading: "18. 연락처",
-        blocks: [
-          "DougBot. 통지: legal@dougbot.app · 기타 문의: hello@dougbot.app",
-        ],
+        blocks: ["DougBot. 통지: legal@dougbot.app · 기타 문의: hello@dougbot.app"],
       },
     ],
   },
