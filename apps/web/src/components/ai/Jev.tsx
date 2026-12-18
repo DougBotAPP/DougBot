@@ -47,17 +47,18 @@ import { OpenPage, Step, StepTitle } from "./AddAccountFlow";
 /*
  * Who picks the agents for a message nobody mentioned (ADR 0074), and Jev on a self-hosted server (ADR 0073):
  * Settings › AI accounts says who picks now, and the installation's owner sets up Jev's key under it, paid at
- * TypeSafe or through OpenRouter (§9). The setup asks for the same key once, with the same steps.
+ * TypeSafe, OpenCode Go or through OpenRouter (§9). The setup asks for the same key once, with the same steps.
  */
 
 /** TypeSafe's console: where an account is made and credit is added, and where its keys are made. */
 const TYPESAFE_CONSOLE = "https://console.typesafe.ai";
+const GO_SITE = "https://opencode.ai/console";
 const TYPESAFE_KEYS = `${TYPESAFE_CONSOLE}/keys`;
 /** OpenRouter's pages for Jev through it: where its keys are made, and where credit is added. */
 const OPENROUTER_KEYS = "https://openrouter.ai/keys";
 const OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits";
 
-/** Where Jev is called and paid: TypeSafe itself, or OpenRouter with an OpenRouter key. */
+/** Where Jev is called and paid, including the installation-wide Go subscription. */
 type JevVia = NonNullable<JevKey["via"]>;
 /** What Jev costs (US$): per million tokens it reads, and about one pick of who answers. */
 const JEV_PRICE = 0.042;
@@ -131,7 +132,8 @@ export function JevSteps({
   // The way on is the first button until a key is typed.
   const first = key === "";
   const openRouter = via === "openrouter";
-  const n = replace || openRouter ? 0 : 1;
+  const isGo = via === "opencode-go";
+  const n = replace || isGo || openRouter ? 0 : 1;
   const price = {
     price: formatDecimal(i18n.language, JEV_PRICE),
     call: formatDecimal(i18n.language, JEV_CALL),
@@ -150,7 +152,19 @@ export function JevSteps({
           <StepTitle title={t("jev.openRouter.create")} hint={t("jev.openRouter.createHint", price)} />
         </Step>
       )}
-      {!replace && !openRouter && (
+      {isGo && (
+        <Step
+          n={1}
+          side={
+            <OpenPage href={GO_SITE} primary={first}>
+              {t("jev.go.open")}
+            </OpenPage>
+          }
+        >
+          <StepTitle title={t("jev.go.create")} />
+        </Step>
+      )}
+      {!replace && !isGo && !openRouter && (
         <Step
           n={1}
           side={
@@ -162,7 +176,7 @@ export function JevSteps({
           <StepTitle title={t("jev.steps.account")} hint={t("jev.steps.accountHint", price)} />
         </Step>
       )}
-      {!openRouter && (
+      {!isGo && !openRouter && (
         <Step
           n={n + 1}
           side={
@@ -184,7 +198,7 @@ export function JevSteps({
               value={value}
               autoComplete="off"
               spellCheck={false}
-              placeholder={t(openRouter ? "jev.openRouter.placeholder" : "jev.steps.placeholder")}
+              placeholder={t(isGo ? "jev.go.key" : openRouter ? "jev.openRouter.placeholder" : "jev.steps.placeholder")}
               // Settings opens the steps in place of the button pressed: the field takes the focus.
               autoFocus={focus ?? Boolean(onCancel)}
               invalid={Boolean(error)}
@@ -199,7 +213,7 @@ export function JevSteps({
           </Locked>
           {onSave && (
             <Button variant="primary" disabled={key.length < JEV_KEY_MIN} loading={saving} onClick={onSave}>
-              {t("settings.saveKey")}
+              {t(isGo ? "jev.go.save" : "settings.saveKey")}
             </Button>
           )}
           {onCancel && (
@@ -262,7 +276,7 @@ const CHIP: Record<
 
 /**
  * Jev's key: why it helps and the steps while there's none; the key's last 4, this month's use and its state once set.
- * Setting it up (or replacing it) asks where Jev is paid: TypeSafe, or OpenRouter, where an OpenRouter key the
+ * Setting it up (or replacing it) asks where Jev is paid: TypeSafe, OpenCode Go or OpenRouter, where an OpenRouter key the
  * workspace already has turns it on with one press.
  */
 function JevCard({ routing }: { routing?: AiRouting["by"] }) {
@@ -338,6 +352,7 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
   const offered = steps === "replace" && workspaceKey?.keyHint === view.hint ? undefined : workspaceKey;
   const open = (kind: "set" | "replace") => {
     // Replacing keeps where it is paid; a first key starts where a key is ready.
+    check.reset();
     setVia(kind === "replace" ? (view.via ?? "typesafe") : workspaceKey ? "openrouter" : "typesafe");
     setPaste(false);
     setError(null);
@@ -360,7 +375,25 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
       setError(t("jev.openRouter.shape"));
       return;
     }
-    save.mutate(key, { onSuccess: close, onError: failed(key.startsWith("sk-or-")) });
+    if (via === "relay" || (via !== "openrouter" && key.startsWith("sk-or-")) || key.startsWith("jevr_")) {
+      setError(t("jev.go.mismatch"));
+      return;
+    }
+    save.mutate(
+      { provider: via, apiKey: key },
+      {
+        onSuccess: close,
+        onError: (e) => {
+          const code = errorCode(e);
+          if (code === "jev_key_expired") setError(t("jev.go.expired"));
+          else if (code === "jev_key_invalid" && via === "opencode-go") setError(t("jev.go.invalid"));
+          else if (code === "jev_key_no_credit") setError(t("jev.go.credit"));
+          else if (code === "jev_key_rate_limited") setError(t("jev.go.limit"));
+          else if (code === "jev_key_down" || code === "jev_key_unchecked") setError(t("jev.go.retry"));
+          else failed(via === "openrouter")(e);
+        },
+      },
+    );
   };
   const turnOn = (credential: Credential) =>
     save.mutate({ orgId: org.id, credentialId: credential.id }, { onSuccess: close, onError: failed(true) });
@@ -431,6 +464,8 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
       aria-label={t("jev.via.label")}
       value={via}
       onValueChange={(v) => {
+        if (save.isPending) return;
+        setDraft("");
         setVia(v);
         setPaste(false);
         setError(null);
@@ -446,6 +481,13 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
           children: stepsOf(replace && view.via === "typesafe", "typesafe"),
         },
         {
+          value: "opencode-go",
+          leading: <ProviderLogo id="opencode" size="sm" />,
+          title: "OpenCode Go",
+          description: t("jev.go.hint"),
+          children: stepsOf(true, "opencode-go"),
+        },
+        {
           value: "openrouter",
           leading: <ProviderLogo id="openrouter" size="sm" />,
           title: t("jev.via.openrouter"),
@@ -456,7 +498,9 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
       ]}
     />
   );
-  const site = go ? null : view.state === "invalid" ? (
+  const site = go ? (
+    <OpenPage href={GO_SITE}>{t("jev.go.open")}</OpenPage>
+  ) : view.state === "invalid" ? (
     <OpenPage href={openRouter ? OPENROUTER_KEYS : TYPESAFE_KEYS}>
       {t(openRouter ? "jev.openRouter.open" : "jev.steps.openKeys")}
     </OpenPage>
@@ -476,14 +520,26 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
       variant="ghost"
       className={extra?.danger ? "ac-btn--danger" : undefined}
       loading={extra?.loading}
-      disabled={extra?.loading}
+      disabled={extra?.loading || check.isPending || save.isPending}
       onClick={onClick}
     >
       {label}
     </Button>
   );
   // What the owner can do: only the console where the key comes from `.env`.
-  const actions: ReactNode = env ? (
+  const probe = ghost(t("jev.go.test"), () => check.mutate(), { loading: check.isPending });
+  const actions: ReactNode = go ? (
+    <>
+      {view.state !== "ok" && site}
+      {probe}
+      {!env && (
+        <>
+          {ghost(t("settings.rotate"), () => open("replace"), { ref: opener })}
+          {ghost(t("settings.remove"), () => setRemoving(true), { danger: true })}
+        </>
+      )}
+    </>
+  ) : env ? (
     site
   ) : view.state === "invalid" ? (
     <>
@@ -499,10 +555,17 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
     <>
       {ghost(t("settings.rotate"), () => open("replace"), { ref: opener })}
       {ghost(t("settings.remove"), () => setRemoving(true), { danger: true })}
+      {probe}
     </>
   );
   const note = go
-    ? "`JEV_OPENCODE_GO_API_KEY`"
+    ? env
+      ? "`JEV_OPENCODE_GO_API_KEY`"
+      : view.state === "invalid"
+        ? t("jev.go.invalid")
+        : view.state === "no_credit"
+          ? t("jev.go.credit")
+          : null
     : env
       ? view.state === "invalid"
         ? t(openRouter ? "jev.openRouter.line.envInvalid" : "jev.line.envInvalid")
@@ -510,6 +573,20 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
       : view.state === "invalid" || view.state === "no_credit"
         ? t(openRouter ? `jev.openRouter.line.${view.state}` : `jev.line.${view.state}`)
         : null;
+  const result = check.isPending ? undefined : view.testResult;
+  const feedback = check.isError
+    ? t("jev.go.retry")
+    : !result
+      ? null
+      : result === "ok"
+        ? t("jev.go.ok")
+        : result === "expired"
+          ? t("jev.go.expired")
+          : result === "rate_limited"
+            ? t("jev.go.limit")
+            : result === "down" || result === "unchecked"
+              ? t("jev.go.retry")
+              : null;
   const facts = [
     view.hint && t("settings.keyEndsIn", { hint: view.hint }),
     view.month.decisions > 0 &&
@@ -521,7 +598,7 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
       <List>
         <div className="ac-list__row jev__head ac-mediarow ac-mediarow--row">
           <span className="ac-mediarow__face">
-            <ProviderLogo id="typesafe" size="sm" />
+            <ProviderLogo id={go ? "opencode" : "typesafe"} size="sm" />
           </span>
           <span className="ac-mediarow__head">
             <span className="ac-hintline">
@@ -617,7 +694,13 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
                     </Fragment>
                   ))}
                 </span>
-                {note && <SettingNote icon={view.state === "ok" ? "info" : "alert"}>{codeAndBold(note)}</SettingNote>}
+                {feedback ? (
+                  <SettingNote live icon={result === "ok" && !check.isError ? "check" : "alert"}>
+                    {feedback}
+                  </SettingNote>
+                ) : (
+                  note && <SettingNote icon={view.state === "ok" ? "info" : "alert"}>{codeAndBold(note)}</SettingNote>
+                )}
                 {wallet?.paidBy === "own" && <OwnKeyNote />}
               </span>
               {actions && <span className="ac-acts ac-captail">{actions}</span>}

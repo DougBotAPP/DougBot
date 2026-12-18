@@ -74,6 +74,7 @@ export interface JevTrialHold {
 }
 
 export interface JevKeyView {
+  testResult?: JevState | "expired";
   /** `trial`: the courtesy week, while no key of its own is set and it hasn't ended. */
   source: "env" | "settings" | "trial" | null;
   /** Who the key is from. Null: no key, or a saved one this server can't open. */
@@ -102,9 +103,14 @@ export interface JevKey {
   /** How a call went. `key`: the one it was made with, so an answer for a key replaced since is dropped. */
   report(state: JevState, retryAfterMs?: number, key?: string): void;
   view(): Promise<JevKeyView>;
-  /** Checked with TypeSafe or OpenRouter first: a refused key is never stored (`jev_key_invalid`). */
+  /** Checked with the chosen provider first: a refused key is never stored (`jev_key_invalid`). */
   /** `from`: a workspace's own key it was copied from (§9), named in the audit rows. */
-  save(apiKey: string, userId: string, from?: { orgId: string; credentialId: string }): Promise<JevKeyView>;
+  save(
+    apiKey: string,
+    userId: string,
+    from?: { orgId: string; credentialId: string },
+    provider?: "typesafe" | "openrouter" | "opencode-go",
+  ): Promise<JevKeyView>;
   remove(userId: string): Promise<JevKeyView>;
   /** The relay Jev's courtesy week calls (`JEV_RELAY_URL`); null when it is off. */
   relayUrl: string | null;
@@ -327,7 +333,7 @@ export async function callJev<T>(source: JevKeySource, call: JevCall): Promise<T
 /** A tiny real call (about 50 tokens): only a real call can say that a key has no credit. */
 export async function checkJevKey(
   apiKey: string,
-  o: { fetch?: typeof fetch; baseURL?: string } = {},
+  o: { fetch?: typeof fetch; baseURL?: string; strict?: boolean } = {},
 ): Promise<JevState> {
   const question = {
     type: "noul",
@@ -339,6 +345,14 @@ export async function checkJevKey(
     timeoutMs: CHECK_TIMEOUT_MS,
     body: { model: "jev-latest", state: "ok", questions: { ok: question } },
   });
+  if (o.strict) {
+    const data = r.body as { answers?: { ok?: { noul?: number } }; error?: { code?: string } } | null;
+    if (r.state === "invalid" && data?.error?.code === "api_key_expired" && jevViaOf(apiKey) === "opencode-go") {
+      throw new ValidationError("OpenCode Go key expired", "jev_key_expired");
+    }
+    const score = data?.answers?.ok?.noul;
+    if (r.state === "ok" && !(typeof score === "number" && score > 0.5 && score <= 1)) return "down";
+  }
   return r.state ?? "unchecked";
 }
 
@@ -656,12 +670,20 @@ export function createJevKey(deps: {
       await refresh();
       return fullView();
     },
-    async save(apiKey, userId, from) {
+    async save(apiKey, userId, from, provider) {
       if (env) throw envError();
-      const key = apiKey.trim();
-      if (!KEY_SHAPE.test(key)) throw invalidError(key);
-      const checked = await checkJevKey(key, tsa);
+      const raw = apiKey.trim();
+      if (
+        !KEY_SHAPE.test(raw) ||
+        raw.startsWith(JEV_RELAY_KEY_PREFIX) ||
+        (provider === "opencode-go" && raw.startsWith("sk-or-"))
+      )
+        throw invalidError(raw);
+      const key = provider === "opencode-go" ? GO_PREFIX + raw : raw;
+      if (provider && jevViaOf(key) !== provider) throw invalidError(key);
+      const checked = await checkJevKey(key, { ...tsa, strict: !!provider });
       if (checked === "invalid") throw invalidError(key);
+      if (provider && checked !== "ok") throw new ValidationError("Jev check failed", `jev_key_${checked}`);
       const values = {
         ...(await sealSecret(deps.keyWrapper, key, AAD)),
         keyHint: key.slice(-4),
@@ -738,8 +760,18 @@ export function createJevKey(deps: {
       await refresh();
       const key = current();
       if (key) {
-        const checked = await checkJevKey(key, tsa);
+        let checked: JevState;
+        try {
+          checked = await checkJevKey(key, { ...tsa, strict: true });
+        } catch (e) {
+          if (!(e instanceof ValidationError && e.code === "jev_key_expired")) throw e;
+          if (key !== current()) return fullView();
+          report("invalid", undefined, key);
+          return { ...(await fullView()), testResult: "expired" };
+        }
+        if (key !== current()) return fullView();
         if (checked === "ok" || checked === "invalid" || checked === "no_credit") report(checked, undefined, key);
+        return { ...(await fullView()), testResult: checked };
       }
       return fullView();
     },

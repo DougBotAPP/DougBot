@@ -490,3 +490,51 @@ describe("OpenCode Go decisions", () => {
     expect(await live(key, wire.fetch)).toBe("answered");
   });
 });
+
+test("Go encrypted reload, endpoint, failures, provider switch", async () => {
+  f = await setup();
+  let seen = "";
+  let code = 200;
+  const mock = (async (u: string, o: RequestInit) => {
+    seen = String(u);
+    if (seen.includes("opencode.ai")) {
+      expect(JSON.parse(String(o.body)).model).toBe("jev-1.14");
+      expect(new Headers(o.headers).get("authorization")).toMatch(/^Bearer go_example_(1234|5678)$/);
+    }
+    return Response.json(
+      code === 200 ? { answers: { ok: { noul: 0.99 } } } : code === 401 ? { error: { code: "api_key_expired" } } : {},
+      { status: code },
+    );
+  }) as unknown as typeof globalThis.fetch;
+  const k = jevKey(mock);
+  await k.ready();
+  expect((await k.save("go_example_1234", f.owner.id, undefined, "opencode-go")).via).toBe("opencode-go");
+  expect(seen).toBe("https://opencode.ai/inference/go/systemone/v1/systemone");
+  const a = jevKey(mock);
+  await a.ready();
+  expect((await a.view()).hint).toBe("1234");
+  expect((await a.check()).testResult).toBe("ok");
+  expect(await live(a, mock)).toBe("answered");
+  for (const [n, s] of [
+    [401, "expired"],
+    [429, "rate_limited"],
+    [500, "down"],
+    [402, "no_credit"],
+    [201, "down"],
+  ] as const) {
+    code = n;
+    await expect(a.save("go_example_5678", f.owner.id, undefined, "opencode-go")).rejects.toMatchObject({
+      code: `jev_key_${s}`,
+    });
+    expect((await a.check()).testResult).toBe(s);
+    expect((await a.view()).hint).toBe("1234");
+  }
+  code = 200;
+  expect((await a.check()).testResult).toBe("ok");
+  expect((await a.save("sk-or-key_example", f.owner.id, undefined, "openrouter")).via).toBe("openrouter");
+  expect(seen).toContain("openrouter.ai/");
+  expect((await a.save("ts_example_4567", f.owner.id, undefined, "typesafe")).via).toBe("typesafe");
+  expect(seen).toContain("typesafe.ai/");
+  await a.remove(f.owner.id);
+  expect((await a.view()).source).toBeNull();
+});

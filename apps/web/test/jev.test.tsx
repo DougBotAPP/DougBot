@@ -103,7 +103,7 @@ const STATES: {
     chip: ["Ligado", "On"],
     facts: THIS_MONTH,
     note: null,
-    buttons: [REPLACE, ["Apagar", "Delete"]],
+    buttons: [REPLACE, ["Apagar", "Delete"], ["Testar conexão", "Test connection"]],
     links: [],
     text: [["Chave da TypeSafe", "TypeSafe key"]],
   },
@@ -172,7 +172,7 @@ describe("Jev's key in Configurações › IA e uso", () => {
     expect(head.querySelector(":scope > .ac-mediarow__head .jev__title")).toBeTruthy();
     expect(head.querySelector(":scope > .ac-mediarow__end > .ac-chip")).toBeTruthy();
     expect(head.querySelector(":scope > .ac-mediarow__body")?.textContent).toBeTruthy();
-    const layout = (await Bun.file(new URL("../src/layout.css", import.meta.url).pathname).text()).replace(
+    const layout = (await Bun.file(new URL("../src/layout.css", import.meta.url)).text()).replace(
       /\/\*[\s\S]*?\*\//g,
       "",
     );
@@ -229,7 +229,7 @@ describe("Jev's key in Configurações › IA e uso", () => {
     await type(field(), "  ts_live_9f2c  ");
     expect(save().hasAttribute("disabled")).toBe(false);
     await click(save(), 6);
-    expect(calls(state, "system.saveJev")).toEqual([["ts_live_9f2c"]]);
+    expect(calls(state, "system.saveJev")).toEqual([[{ apiKey: "ts_live_9f2c", provider: "typesafe" }]]);
     expect(card().querySelector(".ac-chip")?.textContent).toBe("Ligado");
     expect(card().textContent).toContain("Termina em 9f2c");
     expect(within(card()).queryByLabelText("Cole aqui")).toBeNull();
@@ -275,7 +275,7 @@ describe("Jev's key in Configurações › IA e uso", () => {
     expect([...card().querySelectorAll(".agp-addacct__step > i")].map((n) => n.textContent)).toEqual(["1", "2"]);
     await type(field(), "ts_new_key_7777");
     await click(within(card()).getByRole("button", { name: "Salvar chave" }), 6);
-    expect(calls(state, "system.saveJev")).toEqual([["ts_new_key_7777"]]);
+    expect(calls(state, "system.saveJev")).toEqual([[{ apiKey: "ts_new_key_7777", provider: "typesafe" }]]);
     expect(card().textContent).toContain("Termina em 7777");
 
     // Removed with Trocar a chave open and a key half typed: the card starts over, its steps closed and empty.
@@ -444,7 +444,7 @@ describe("Jev through OpenRouter (ADR 0073 §9)", () => {
 
     await type(field(), OPENROUTER_PASTED);
     await click(within(card()).getByRole("button", { name: "Salvar chave" }), 6);
-    expect(calls(state, "system.saveJev")).toEqual([[OPENROUTER_PASTED]]);
+    expect(calls(state, "system.saveJev")).toEqual([[{ apiKey: OPENROUTER_PASTED, provider: "openrouter" }]]);
     expect(card().querySelector(".ac-chip")?.textContent).toBe("Ligado");
     expect(card().textContent).toContain("Chave do OpenRouter");
     expect(card().textContent).toContain("Termina em 7a1e");
@@ -609,4 +609,24 @@ describe("DougBot's consent page for the courtesy week", () => {
     await page({ jevCourtesy: { trial: null, days: 7 } }, "state=x");
     expect(document.body.textContent).toContain("Este link está incompleto.");
   });
+});
+
+test("Go selection clears other drafts, saves explicitly and tests the active key", async () => {
+  const { state } = await open({ jev: OFF });
+  const button = (name: string) => within(card()).getByRole("button", { name });
+  await click(button("Configurar o Jev"));
+  await type(field(), "ts_do_not_forward");
+  await click(within(card()).getByRole("radio", { name: /^OpenCode Go/ }));
+  expect(field().value).toBe("");
+  expect(field().placeholder).toBe("Chave do OpenCode Go");
+  await type(field(), "go_example_1234");
+  await click(button("Testar e salvar"));
+  expect(calls(state, "system.saveJev")).toEqual([[{ apiKey: "go_example_1234", provider: "opencode-go" }]]);
+  expect(card().textContent).toContain("OpenCode Go");
+  expect(card().textContent).not.toContain("go_example");
+  await click(button("Testar conexão"));
+  expect(calls(state, "system.checkJev")).toEqual([[]]);
+  expect(card().textContent).toContain("O Jev respondeu corretamente.");
+  await click(button("Trocar a chave"));
+  expect(field().placeholder).toBe("Chave do OpenCode Go");
 });

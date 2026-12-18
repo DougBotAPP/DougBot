@@ -49,3 +49,15 @@ Go takes priority over `TYPESAFE_API_KEY`, Settings and the trial. The server ne
 as a source for this key. The fixed endpoint rejects redirects and uses `jev-1.14` for both aliases.
 The existing timeout, budget, cooldown and fallback policies still apply. A bad image can fail one question
 without disabling text decisions. Image acceptance depends on the service and input dimensions.
+
+### OpenCode Go in Settings
+
+Without a server key the installation owner can choose OpenCode Go, TypeSafe or OpenRouter in the Jev card.
+Choosing a different provider clears the draft. Go keys have no unique prefix, so the client sends an explicit
+provider. Only the server adds the private routing marker inside the encrypted value. It removes the marker
+before sending a bearer token. The API returns the provider and the last four characters.
+
+An explicit provider selection requires a positive decision on the synthetic check before replacing the saved key.
+Expired keys, insufficient credit, rate limits and malformed replies leave the previous key in place.
+A manual connection check reports the probe outcome separately from the persistent state. Legacy clients can
+still submit a key without selecting a provider. Environment keys remain read-only and take precedence.

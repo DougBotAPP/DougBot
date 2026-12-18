@@ -118,6 +118,8 @@ export interface WorkspaceBoot {
 
 /** The installation's Jev key, for its pinned owner on a self-hosted server (`GET /api/app/jev`, ADR 0073). */
 export interface JevKey {
+  /** Outcome of the manual probe, separate from the persistent badge. */
+  testResult?: "ok" | "invalid" | "no_credit" | "expired" | "unchecked" | "down" | "rate_limited" | "off";
   /**
    * `env`: `TYPESAFE_API_KEY` or `JEV_OPENCODE_GO_API_KEY`, read-only here. `settings`: added in Settings. `trial`: DougBot's courtesy week
    * (docs/adr/doug-0105-jev-courtesy-relay.md), while no key is set. Null: none.
@@ -152,8 +154,11 @@ export interface JevCourtesyAsk {
   codeChallenge: string;
 }
 
-/** Jev's key to save: one pasted (TypeSafe's or OpenRouter's), or the workspace's own OpenRouter key. */
-export type JevKeyInput = string | { orgId: string; credentialId: string };
+/** Jev's key to save: one pasted with its provider (including OpenCode Go), or the workspace's own OpenRouter key. */
+export type JevKeyInput =
+  | string
+  | { apiKey: string; provider: "typesafe" | "openrouter" | "opencode-go" }
+  | { orgId: string; credentialId: string };
 
 /**
  * The installation's GIPHY key, for its pinned owner on a server that isn't DougBot's own (`GET
