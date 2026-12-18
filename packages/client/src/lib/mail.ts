@@ -15,7 +15,7 @@ import type {
   MailPreset,
   ToolDecision,
 } from "../api/types";
-import type { Level } from "./access-levels";
+import { LEVELS, type Level } from "./access-levels";
 import { isRightHand } from "./right-hand";
 import { webmailOf } from "./text";
 import type { ReviewTool } from "./tool-review";
@@ -212,9 +212,29 @@ const ACTION_LEVELS: Record<MailActionName, { level: "read" | "write" | "approva
   delete: { level: "approval", levels: ["approval", "off"] },
 };
 
-/** A mailbox's actions as the standard tool review shows them, with the mailbox's current choices. */
-export function mailReviewTools(t: TFunction, account: Pick<MailAccount, "offActions" | "askActions">): ReviewTool[] {
-  return (Object.keys(ACTION_LEVELS) as MailActionName[]).map((name) => {
+/**
+ * The levels an agent may be given on a mailbox: on a sign-in that only reads mail, "Ler e escrever" would turn on
+ * nothing, so it isn't offered (an agent that already has it keeps it shown, so the choice is never blank).
+ */
+export function mailLevelsFor(account: Pick<MailAccount, "readOnly"> | undefined, current?: Level | null): Level[] {
+  return LEVELS.filter((l) => !account?.readOnly || l !== "write" || l === current);
+}
+
+/** What a mailbox whose sign-in only reads mail (`readOnly`) still does: the rest is off and not a choice. */
+const READ_ONLY_ACTIONS: readonly MailActionName[] = ["search", "read", "folders"];
+
+/**
+ * A mailbox's actions as the standard tool review shows them, with the mailbox's current choices: on a sign-in that
+ * only reads mail, the reading ones alone (`mail.readOnly` says why the rest are off).
+ */
+export function mailReviewTools(
+  t: TFunction,
+  account: Pick<MailAccount, "offActions" | "askActions" | "readOnly">,
+): ReviewTool[] {
+  const names = (Object.keys(ACTION_LEVELS) as MailActionName[]).filter(
+    (name) => !account.readOnly || READ_ONLY_ACTIONS.includes(name),
+  );
+  return names.map((name) => {
     const { level, levels } = ACTION_LEVELS[name];
     const label = t(`mail.action.${name}.name`);
     const current: ToolDecision = account.offActions.includes(name)
@@ -238,14 +258,25 @@ export function mailReviewTools(t: TFunction, account: Pick<MailAccount, "offAct
   });
 }
 
-/** What the review's choices mean for the mailbox: actions turned off, and those that must ask. */
-export function mailActionsFrom(tools: ReviewTool[], levels: Record<string, ToolDecision>) {
+/**
+ * What the review's choices mean for the mailbox: actions turned off, and those that must ask. An action the review
+ * didn't show (a sign-in that only reads mail) keeps the mailbox's choice for it, so it comes back as it was.
+ */
+export function mailActionsFrom(
+  tools: ReviewTool[],
+  levels: Record<string, ToolDecision>,
+  account?: Pick<MailAccount, "offActions" | "askActions">,
+) {
   const of = (tool: ReviewTool) => levels[tool.name] ?? tool.level;
   const names = (want: ToolDecision) =>
     tools.filter((tool) => of(tool) === want).map((tool) => tool.name as MailActionName);
+  const unshown = (list: readonly MailActionName[] = []) => list.filter((n) => !tools.some((tool) => tool.name === n));
   return {
-    offActions: names("off"),
-    askActions: names("approval").filter((n) => ACTION_LEVELS[n].level !== "approval"),
+    offActions: [...names("off"), ...unshown(account?.offActions)],
+    askActions: [
+      ...names("approval").filter((n) => ACTION_LEVELS[n].level !== "approval"),
+      ...unshown(account?.askActions),
+    ],
   };
 }
 

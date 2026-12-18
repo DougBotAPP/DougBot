@@ -22,6 +22,8 @@ import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } f
 import { untrustedBlock } from "../untrusted";
 import {
   connectorFor,
+  MAIL_ACTIONS,
+  MAIL_READ_ACTIONS,
   MAIL_SCOPES,
   type MailAccountRow,
   type MailDeps,
@@ -930,8 +932,12 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
       },
     );
 
-    // Actions an admin turned off for this mailbox never become tools.
-    const off = new Set(account.offActions);
+    // Actions an admin turned off for this mailbox never become tools, nor, on a sign-in that only reads mail, any
+    // that writes (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+    const off = new Set([
+      ...account.offActions,
+      ...(account.readOnly ? MAIL_ACTIONS.filter((a) => !MAIL_READ_ACTIONS.includes(a)) : []),
+    ]);
     const prefix = `mail_${slug}_`;
     return [
       search,

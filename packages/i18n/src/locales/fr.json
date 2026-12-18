@@ -19828,6 +19828,7 @@
     "rulesSend": "Ce qu'il envoie",
     "toolsLead": "Ce que les agents peuvent faire dans {{name}}. Désactivez ce qu'aucun agent ne doit faire, ou demandez aussi une approbation pour les brouillons et le tri. L'envoi, la réponse et le transfert demandent toujours une approbation dans la discussion, avec le destinataire et le texte.",
     "toolsShort": "Choisissez ce que les agents font avec cet e-mail.",
+    "readOnly": "Cette connexion Google ne fait que lire les e-mails : rédiger, envoyer, ranger et supprimer restent désactivés. Pour les activer, reconnecte Google avec tout Gmail.",
     "group": {
       "read": "Lecture",
       "write": "Écriture",

@@ -19775,6 +19775,7 @@
     "rulesSend": "A quién le escribe",
     "toolsLead": "Qué pueden hacer los agentes en {{name}}. Desactiva lo que ningún agente debe hacer, o pide aprobación también para borradores y organización. Enviar, responder y reenviar siempre piden aprobación en el chat, mostrando el destinatario y el texto.",
     "toolsShort": "Elige qué hacen los agentes con este correo.",
+    "readOnly": "Este inicio de sesión de Google solo lee el correo: redactar, enviar, organizar y borrar quedan desactivados. Para activarlos, vuelve a conectar Google con todo Gmail.",
     "group": {
       "read": "Leen",
       "write": "Escriben",

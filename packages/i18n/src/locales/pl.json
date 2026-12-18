@@ -20414,6 +20414,7 @@
     "rulesSend": "Co wysyła",
     "toolsLead": "Co agenci mogą robić w {{name}}. Wyłącz to, czego żaden agent nie powinien robić, albo wymagaj zatwierdzenia także dla wersji roboczych i porządkowania. Wysyłanie, odpowiadanie i przekazywanie zawsze wymaga zatwierdzenia na czacie, z adresatem i treścią.",
     "toolsShort": "Wybierz, co agenci robią z tą skrzynką.",
+    "readOnly": "To logowanie Google tylko czyta e-maile: tworzenie wersji roboczych, wysyłanie, porządkowanie i usuwanie pozostają wyłączone. Aby je włączyć, połącz ponownie Google z całym Gmailem.",
     "group": {
       "read": "Odczyt",
       "write": "Zapis",

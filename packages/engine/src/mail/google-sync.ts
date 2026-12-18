@@ -1,14 +1,20 @@
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
-import { GOOGLE_GMAIL_MODIFY_SCOPE } from "../connectors/native/google/oauth";
+import { caches } from "../cache";
+import { GOOGLE_GMAIL_MODIFY_SCOPE, GOOGLE_GMAIL_READ_SCOPE } from "../connectors/native/google/oauth";
 import { normalizeAddress } from "./text";
 
-const { mailAccounts, mailWatches } = schema;
+const { agentScopes, mailAccounts, mailWatches } = schema;
 
 /**
  * Keeps the unified Gmail `mail_accounts` row in step when a native `google-workspace` connection finishes OAuth.
  * Coexists safely with active Composio Gmail accounts on the same address unless explicitly migrated.
+ *
+ * A sign-in that only reads mail (`gmail.readonly`, what an agent's Gmail card asks for) has its mailbox too, so the
+ * per-agent rules (labels, senders, window, "new email" routines) hold for it, with every writing action off
+ * (`readOnly`); one with no Gmail any more (the person unticked it) takes its mailbox away with its agents' access,
+ * leaving no tool behind (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
  */
 export async function syncGoogleWorkspaceMailbox(
   deps: { db: Database; now?: () => Date },
@@ -25,7 +31,12 @@ export async function syncGoogleWorkspaceMailbox(
 ): Promise<string | null> {
   if (connection.connector !== "google-workspace" || !connection.accountLabel) return null;
   const granted = new Set((connection.oauthScopes ?? "").split(/[\s,]+/).filter(Boolean));
-  if (connection.oauthScopes !== null && !granted.has(GOOGLE_GMAIL_MODIFY_SCOPE)) return null;
+  const writes = connection.oauthScopes === null || granted.has(GOOGLE_GMAIL_MODIFY_SCOPE);
+  if (!writes && !granted.has(GOOGLE_GMAIL_READ_SCOPE)) {
+    await dropUngrantedMailbox(deps, connection, actorId);
+    return null;
+  }
+  const readOnly = !writes;
 
   const address = normalizeAddress(connection.accountLabel);
   if (!address) return null;
@@ -51,7 +62,7 @@ export async function syncGoogleWorkspaceMailbox(
   if (byConn) {
     await deps.db
       .update(mailAccounts)
-      .set({ address, status: "active", lastError: null, updatedAt: now })
+      .set({ address, status: "active", lastError: null, readOnly, updatedAt: now })
       .where(eq(mailAccounts.id, byConn.id));
     await reactivateWatches(byConn.id);
     return byConn.id;
@@ -74,6 +85,7 @@ export async function syncGoogleWorkspaceMailbox(
           externalAccountId: null,
           status: "active",
           lastError: null,
+          readOnly,
           updatedAt: now,
         })
         .where(eq(mailAccounts.id, byAddr.id));
@@ -97,6 +109,7 @@ export async function syncGoogleWorkspaceMailbox(
     label: connection.label || address,
     status: "active",
     connectorConnectionId: connection.id,
+    readOnly,
     createdByUserId: connection.ownerUserId ?? actorId,
   });
   await recordAudit(deps.db, {
@@ -107,4 +120,46 @@ export async function syncGoogleWorkspaceMailbox(
     details: { via: "google", provider: "gmail", address },
   });
   return id;
+}
+
+/**
+ * A sign-in with no Gmail left: the mailbox it signed takes its leave as a disconnect does (`revokeMailAccount`): the
+ * agents' access to it goes, and the routines watching it stop.
+ */
+async function dropUngrantedMailbox(
+  deps: { db: Database; now?: () => Date },
+  connection: { id: string; orgId: string },
+  actorId: string,
+) {
+  const now = deps.now?.() ?? new Date();
+  await deps.db.transaction(async (tx) => {
+    const gone = await tx
+      .update(mailAccounts)
+      .set({ revokedAt: now, updatedAt: now })
+      .where(
+        and(
+          eq(mailAccounts.orgId, connection.orgId),
+          eq(mailAccounts.connectorConnectionId, connection.id),
+          isNull(mailAccounts.revokedAt),
+        ),
+      )
+      .returning({ id: mailAccounts.id, address: mailAccounts.address });
+    for (const account of gone) {
+      await tx
+        .delete(agentScopes)
+        .where(and(eq(agentScopes.orgId, connection.orgId), eq(agentScopes.connectionId, account.id)));
+      await tx
+        .update(mailWatches)
+        .set({ status: "needs_reconnect", lastError: "account_removed", externalTriggerId: null, updatedAt: now })
+        .where(eq(mailWatches.accountId, account.id));
+      await recordAudit(tx, {
+        orgId: connection.orgId,
+        ...actingFor(actorId),
+        action: "mail_account.disconnected",
+        target: { type: "mail_account", id: account.id },
+        details: { via: "google", address: account.address, reason: "gmail_not_granted" },
+      });
+    }
+  });
+  caches.scopes.deletePrefix(`${connection.orgId}:`);
 }

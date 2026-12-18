@@ -19842,6 +19842,7 @@
     "rulesSend": "Cosa invia",
     "toolsLead": "Cosa possono fare gli agenti in {{name}}. Disattiva quello che nessun agente deve fare, oppure chiedi l'approvazione anche per bozze e organizzazione. Inviare, rispondere e inoltrare chiedono sempre l'approvazione nella chat, mostrando destinatari e testo.",
     "toolsShort": "Scegli cosa fanno gli agenti con questa email.",
+    "readOnly": "Questo accesso a Google legge solo le email: scrivere bozze, inviare, organizzare ed eliminare restano disattivati. Per attivarli, ricollega Google con tutto Gmail.",
     "group": {
       "read": "Legge",
       "write": "Scrive",

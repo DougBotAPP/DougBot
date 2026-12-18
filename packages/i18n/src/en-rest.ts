@@ -16930,6 +16930,9 @@ export const enRest = {
       "What agents can do in {{name}}. Turn off what no agent should do, or ask for approval for drafts and organizing too. Sending, replying and forwarding always ask for approval in the chat, showing who it goes to and the text.",
     /** The one line a screen shows, with `toolsLead` behind its ⓘ. */
     toolsShort: "Choose what agents do with this email.",
+    /** On a mailbox whose Google sign-in only reads mail: why its writing actions are off and how to turn them on. */
+    readOnly:
+      "This Google sign-in only reads email: drafting, sending, organizing and deleting stay off. To turn them on, reconnect Google with all of Gmail.",
     group: {
       read: "Reads",
       write: "Writes",

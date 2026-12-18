@@ -30,7 +30,7 @@ import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
 import { countComposioConnection } from "../connector-usage";
 import { connectionSecret, type OAuthApps, startOAuth } from "../connectors/connections";
-import { GOOGLE_GMAIL_MODIFY_SCOPE } from "../connectors/native/google/oauth";
+import { GOOGLE_GMAIL_MODIFY_SCOPE, GOOGLE_GMAIL_READ_SCOPE } from "../connectors/native/google/oauth";
 import { composioToolkitUrl } from "../connectors/presets";
 import { openSecret, sealSecret, sha256 } from "../crypto";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -89,6 +89,11 @@ export interface MailAccountView {
   defaultFrom: string | null;
   /** Who connected it: the only person who gives agents access to it (ADR 0038). */
   ownerUserId: string | null;
+  /**
+   * Its sign-in only reads mail (Gmail over Google Workspace with `gmail.readonly`): every action that writes is off
+   * whatever `offActions` says (`MAIL_READ_ACTIONS` alone), until it is signed in with the whole Gmail.
+   */
+  readOnly: boolean;
   agents: { agentId: string; level: "read" | "read_write"; canDelete: boolean }[];
 }
 
@@ -105,6 +110,8 @@ export const MAIL_ACTIONS = [
   "delete",
 ] as const;
 export type MailAction = (typeof MAIL_ACTIONS)[number];
+/** What a mailbox whose sign-in only reads mail (`readOnly`) still does. */
+export const MAIL_READ_ACTIONS: readonly MailAction[] = ["search", "read", "folders"];
 /** The actions that can be made to ask (the rest read, or always ask). */
 export const ASKABLE_MAIL_ACTIONS: readonly MailAction[] = ["draft", "organize"];
 
@@ -185,6 +192,7 @@ export function mailAccountView(row: MailAccountRow, grants?: Map<string, Set<st
     aliases: row.aliases,
     defaultFrom: row.defaultFrom,
     ownerUserId: row.createdByUserId,
+    readOnly: row.readOnly,
     agents,
   };
 }
@@ -547,7 +555,8 @@ export async function startComposioConnect(
 }
 
 /**
- * Starts connecting Gmail directly over Google Workspace OAuth (`via = "google"`, the `gmail` bundle alone).
+ * Starts connecting Gmail directly over Google Workspace OAuth (`via = "google"`): the `gmail` bundle added to what the
+ * sign-in already has, never in its place.
  */
 export async function startGoogleMailConnect(
   deps: MailDeps,
@@ -559,9 +568,9 @@ export async function startGoogleMailConnect(
   if (!deps.mail?.google || !app || (app.bundles && !app.bundles.includes("gmail"))) {
     throw new ConflictError("Direct Gmail OAuth is not configured on this server", "mail.google_disabled");
   }
-  // The mailbox alone: Google keeps what the sign-in already had (`include_granted_scopes`), and the agenda and Drive
-  // are asked for only when they are wanted (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
-  const bundles = ["gmail"];
+  // The mailbox added to what the sign-in has: the agenda and Drive are asked for only when they are wanted, and a
+  // sign-in that had them keeps them (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+  const adding = ["gmail"];
   return startOAuth(
     {
       db: deps.db,
@@ -575,7 +584,7 @@ export async function startGoogleMailConnect(
     actorId,
     orgId,
     "google-workspace",
-    { returnTo: options.returnTo ?? "/mail", personal: options.personal ?? true, bundles },
+    { returnTo: options.returnTo ?? "/mail", personal: options.personal ?? true, adding },
   );
 }
 
@@ -1040,7 +1049,8 @@ export async function accountRef(deps: MailDeps, row: MailAccountRow, password?:
       throw new MailAuthError("Google Workspace needs to be reconnected");
     }
     const scopes = new Set((conn.oauthScopes ?? "").split(/[\s,]+/).filter(Boolean));
-    if (conn.oauthScopes !== null && !scopes.has(GOOGLE_GMAIL_MODIFY_SCOPE)) {
+    // Reading takes the read-only sign-in too; its writing actions are never tools (`readOnly`).
+    if (conn.oauthScopes !== null && !scopes.has(GOOGLE_GMAIL_MODIFY_SCOPE) && !scopes.has(GOOGLE_GMAIL_READ_SCOPE)) {
       throw new MailAuthError("Gmail permission bundle was not granted on Google Workspace");
     }
     const secret = await connectionSecret(

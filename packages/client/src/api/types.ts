@@ -10271,6 +10271,11 @@ export interface MailAccount {
   defaultFrom: string | null;
   /** Who connected it: the only person who gives agents access to it (absent on older servers). */
   ownerUserId?: string | null;
+  /**
+   * Its sign-in only reads mail (Gmail over Google Workspace with `gmail.readonly`): every action that writes is off
+   * until it is signed in with the whole Gmail (absent on older servers).
+   */
+  readOnly?: boolean;
   /** Agents with access, and how much. */
   agents: { agentId: string; level: MailLevel; canDelete: boolean }[];
 }

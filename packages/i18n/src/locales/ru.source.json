@@ -46646,6 +46646,9 @@
   "mail.toolsShort": {
     "value": "Choose what agents do with this email."
   },
+  "mail.readOnly": {
+    "value": "This Google sign-in only reads email: drafting, sending, organizing and deleting stay off. To turn them on, reconnect Google with all of Gmail."
+  },
   "mail.group.read": {
     "value": "Reads"
   },

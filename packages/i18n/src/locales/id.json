@@ -18681,6 +18681,7 @@
     "rulesSend": "Yang dikirim",
     "toolsLead": "Apa yang bisa dilakukan agen di {{name}}. Matikan yang tidak boleh dilakukan agen mana pun, atau minta persetujuan juga untuk draf dan pengaturan email. Mengirim, membalas, dan meneruskan selalu meminta persetujuan di chat, dengan menampilkan penerima dan isinya.",
     "toolsShort": "Pilih apa yang dilakukan agen dengan email ini.",
+    "readOnly": "Login Google ini hanya membaca email: menyusun, mengirim, merapikan, dan menghapus tetap mati. Untuk menyalakannya, sambungkan ulang Google dengan Gmail lengkap.",
     "group": {
       "read": "Membaca",
       "write": "Menulis",

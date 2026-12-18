@@ -16874,6 +16874,9 @@ export const ptBRRest = {
       "O que os agentes podem fazer em {{name}}. Desligue o que nenhum agente deve fazer, ou peça autorização também para rascunhos e para organizar. Enviar, responder e encaminhar sempre pedem autorização no chat, mostrando para quem vai e o texto.",
     /** The one line a screen shows, with `toolsLead` behind its ⓘ. */
     toolsShort: "Escolha o que os agentes fazem com este email.",
+    /** On a mailbox whose Google sign-in only reads mail: why its writing actions are off and how to turn them on. */
+    readOnly:
+      "Este login do Google só lê os emails: escrever, enviar, organizar e apagar ficam desligados. Para ligar, reconecte o Google com o Gmail completo.",
     group: {
       read: "Lê",
       write: "Escreve",

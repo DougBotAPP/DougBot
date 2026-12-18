@@ -7,7 +7,7 @@ import {
   useMailProviders,
   useMailSuggestedAddresses,
 } from "@dougbot/client";
-import { LEVELS, type Level } from "@dougbot/client/lib/access-levels";
+import type { Level } from "@dougbot/client/lib/access-levels";
 import { canTalk, managesAgent } from "@dougbot/client/lib/audience";
 import { connectRoutineAgents } from "@dougbot/client/lib/connect-routines";
 import { errorText, knownErrorText } from "@dougbot/client/lib/errors";
@@ -27,6 +27,7 @@ import {
   mailboxName,
   mailChoiceName,
   mailErrorOf,
+  mailLevelsFor,
   mailReviewTools,
   normalizePolicy,
   notIcloudMail,
@@ -693,7 +694,7 @@ function ActionsStep({ account, onNext, onClose }: { account: MailAccount; onNex
   const tools = mailReviewTools(t, account);
   const [state, setState] = useState<ToolReviewState>({ levels: {}, decided: new Set() });
   const next = () => {
-    const chosen = mailActionsFrom(tools, state.levels);
+    const chosen = mailActionsFrom(tools, state.levels, account);
     if (!mailActionsChanged(account, chosen)) return onNext();
     update.mutate({ accountId: account.id, ...chosen }, { onSuccess: onNext });
   };
@@ -709,6 +710,7 @@ function ActionsStep({ account, onNext, onClose }: { account: MailAccount; onNex
               {t("mail.toolsShort")}
             </HintLine>
           </p>
+          {account.readOnly && <p className="small muted cflow__text">{t("mail.readOnly")}</p>}
           {mine ? (
             <ToolReview
               name={account.address}
@@ -766,8 +768,9 @@ function WhoStep({
       talks: canTalk(a),
       managesAgent: managesAgent(a) || a.ownerUserId === me.user.id,
     });
-    if (may.gives) return LEVELS;
-    return may.removes ? LEVELS.slice(0, LEVELS.indexOf(current(a.id)) + 1) : [current(a.id)];
+    const offered = mailLevelsFor(account, current(a.id));
+    if (may.gives) return offered;
+    return may.removes ? offered.slice(0, offered.indexOf(current(a.id)) + 1) : [current(a.id)];
   };
   const [who, setWho] = useState<Record<string, Level>>({});
   const levelOf = (agentId: string) => who[agentId] ?? current(agentId);
@@ -797,6 +800,7 @@ function WhoStep({
     <>
       <Locked when={grant.isPending}>
         <DialogBody className="cflow__body">
+          {account.readOnly && <p className="small muted cflow__text">{t("mail.readOnly")}</p>}
           {agents.isLoading ? (
             <LoadingList count={3} />
           ) : list.length === 0 ? (
@@ -805,7 +809,7 @@ function WhoStep({
             <>
               <div className="cflow__all">
                 <span className="small muted">{t("connectFlow.all")}</span>
-                {LEVELS.map((l) => (
+                {mailLevelsFor(account).map((l) => (
                   <Button
                     key={l}
                     size="sm"
@@ -846,10 +850,12 @@ function WhoStep({
               </ul>
             </>
           )}
-          <p className="small muted cflow__asks ac-iconline">
-            <Icon name="lock" />
-            {t("connectFlow.asksCount", { count: MAIL_ACTIONS.approval.length })}
-          </p>
+          {!account.readOnly && (
+            <p className="small muted cflow__asks ac-iconline">
+              <Icon name="lock" />
+              {t("connectFlow.asksCount", { count: MAIL_ACTIONS.approval.length })}
+            </p>
+          )}
           <p className="small muted cflow__text">{t("mail.whoLead")}</p>
           {offersRoutine && <RoutineOfferRow offer={offer} waitsForAccess />}
           <OwnerOnlyNote account={account} />

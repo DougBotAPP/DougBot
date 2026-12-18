@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ConnectorDef, CustomServer, CustomTool, ToolAccess } from "@dougbot/client";
-import { mailActionsChanged, mailActionsFrom, mailReviewTools } from "@dougbot/client/lib/mail";
+import { mailActionsChanged, mailActionsFrom, mailLevelsFor, mailReviewTools } from "@dougbot/client/lib/mail";
 import { type ReviewTool, reviewDecisions, reviewToolsOf } from "@dougbot/client/lib/tool-review";
 import {
   ADDRESS_STEPS,
@@ -297,5 +297,20 @@ describe("a mailbox's tools", () => {
     const saved = mailReviewTools(t, chosen);
     expect([named(saved, "delete").level, named(saved, "organize").level]).toEqual(["off", "approval"]);
     expect(mailActionsChanged(chosen, mailActionsFrom(saved, {}))).toBe(false);
+  });
+
+  test("on a sign-in that only reads mail: the reading actions alone, and saving keeps what the review didn't show", async () => {
+    const t = await translator("pt-BR");
+    const account = { offActions: ["send" as const], askActions: ["organize" as const], readOnly: true };
+    const tools = mailReviewTools(t, account);
+    expect(tools.map((x) => x.name)).toEqual(["search", "read", "folders"]);
+    const state = choose(emptyReview(), named(tools, "folders"), "off");
+    const chosen = mailActionsFrom(tools, state.levels, account);
+    expect(chosen).toEqual({ offActions: ["folders", "send"], askActions: ["organize"] });
+    expect(mailActionsChanged(account, mailActionsFrom(tools, {}, account))).toBe(false);
+    // "Ler e escrever" turns nothing on there: not offered, but shown to an agent that already has it.
+    expect(mailLevelsFor(account)).toEqual(["none", "read"]);
+    expect(mailLevelsFor(account, "write")).toEqual(["none", "read", "write"]);
+    expect(mailLevelsFor({ readOnly: false })).toEqual(["none", "read", "write"]);
   });
 });

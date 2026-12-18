@@ -1366,6 +1366,8 @@ export const EXTRA_COLUMNS = [
   // 2026-12-17).
   `ALTER TABLE "connection_requests" ADD COLUMN IF NOT EXISTS "bundles" jsonb DEFAULT '[]'::jsonb NOT NULL`,
   `ALTER TABLE "connection_requests" ADD COLUMN IF NOT EXISTS "access" jsonb DEFAULT '[]'::jsonb NOT NULL`,
+  // A Gmail mailbox on a sign-in that only reads mail: its writing actions are off (same addendum).
+  `ALTER TABLE "mail_accounts" ADD COLUMN IF NOT EXISTS "read_only" boolean DEFAULT false NOT NULL`,
   // An agent's request that a person draw their signature on a file, and the run that goes on once it is signed
   // (docs/adr/doug-0171-draw-to-sign.md).
   `CREATE TABLE IF NOT EXISTS "signature_requests" (

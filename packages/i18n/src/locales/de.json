@@ -19215,6 +19215,7 @@
     "rulesSend": "Was er sendet",
     "toolsLead": "Was Agenten in {{name}} tun dürfen. Schalte aus, was kein Agent tun soll, oder verlange auch für Entwürfe und das Ordnen eine Freigabe. Senden, Antworten und Weiterleiten fragen immer im Chat nach Freigabe und zeigen Empfänger und Text.",
     "toolsShort": "Wähle, was Agenten mit diesem Postfach tun.",
+    "readOnly": "Diese Google-Anmeldung liest nur E-Mails: Entwerfen, Senden, Ordnen und Löschen bleiben aus. Um sie einzuschalten, verbinde Google erneut mit dem ganzen Gmail.",
     "group": {
       "read": "Lesen",
       "write": "Schreiben",

@@ -77,6 +77,10 @@ const MailAccount = z
       .string()
       .nullable()
       .openapi({ description: "Who connected it: the only person who gives agents access to it." }),
+    readOnly: z.boolean().openapi({
+      description:
+        "Its sign-in only reads mail (Gmail over Google Workspace with gmail.readonly): every action that writes is off.",
+    }),
     agents: z.array(z.object({ agentId: z.uuid(), level: z.enum(["read", "read_write"]), canDelete: z.boolean() })),
   })
   .openapi("MailAccount");

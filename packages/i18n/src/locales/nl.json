@@ -19308,6 +19308,7 @@
     "rulesSend": "Wat hij verstuurt",
     "toolsLead": "Wat agents kunnen doen in {{name}}. Zet uit wat geen enkele agent mag doen, of vraag ook om goedkeuring voor concepten en ordenen. Versturen, beantwoorden en doorsturen vragen altijd om goedkeuring in de chat, met de ontvanger en de tekst erbij.",
     "toolsShort": "Kies wat agents met deze e-mail doen.",
+    "readOnly": "Deze Google-aanmelding leest alleen e-mail: opstellen, versturen, ordenen en verwijderen blijven uit. Om ze aan te zetten, verbind Google opnieuw met heel Gmail.",
     "group": {
       "read": "Lezen",
       "write": "Schrijven",

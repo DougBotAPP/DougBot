@@ -19155,6 +19155,7 @@
     "rulesSend": "Neyi gönderir",
     "toolsLead": "Ajanların {{name}} içinde neler yapabileceği. Hiçbir ajanın yapmaması gerekenleri kapatın ya da taslaklar ve düzenleme için de onay isteyin. Gönderme, yanıtlama ve iletme her zaman sohbette, alıcıyı ve metni göstererek onay ister.",
     "toolsShort": "Ajanların bu e-postayla neler yapacağını seçin.",
+    "readOnly": "Bu Google girişi yalnızca e-postaları okur: taslak yazma, gönderme, düzenleme ve silme kapalı kalır. Açmak için Google'ı Gmail'in tamamıyla yeniden bağla.",
     "group": {
       "read": "Okuma",
       "write": "Yazma",

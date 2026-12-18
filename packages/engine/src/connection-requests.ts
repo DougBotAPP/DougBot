@@ -39,7 +39,7 @@ import { deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
 import { bodyCode } from "./run-tools";
 import { CONNECT_APP_CARD, catalogConnector, hopOf } from "./setup-tools";
 import { REQUEST_CONNECTION_TOOL } from "./tools/connector-first";
-import { privatePermissionId } from "./tools/permission";
+import { missingPermissions, privatePermissionId } from "./tools/permission";
 import { ALL_TOOLS, grantKey, holdsConnectorScope, isPrivateConnectorScope } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { releaseHeldLine } from "./unmade-claims";
@@ -92,10 +92,16 @@ const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 /**
  * How the agent stands with a service (a catalog connector or a one-click preset, by id): the workspace's working
- * connections of it, the one the agent holds (a grant on it, or every tool of the workspace), and whether one waits to
- * be reconnected. Personal connections (ADR 0099 addendum) count only when they are `forUserId`'s, the person the
- * request is for, and only with a grant of the agent's own on them: "all tools" never covers one, as `usableConnections`
- * reads it, so a personal connection that a run couldn't use never settles a request.
+ * connections of it, the one the agent reaches (a grant on it, or every tool of the workspace), the one it holds for
+ * what the task needs, and whether one waits to be reconnected. Personal connections (ADR 0099 addendum) count only
+ * when they are `forUserId`'s, the person the request is for, and only with a grant of the agent's own on them: "all
+ * tools" never covers one, as `usableConnections` reads it, so a personal connection that a run couldn't use never
+ * settles a request.
+ *
+ * `access` (a connector signed in by bundles: `calendar.read`, `gmail.read`…) is what the task needs of it: `held` is
+ * then a connection where the agent holds every one of them (`holdsConnectorScope`), never just any grant on it, so an
+ * agent given only Gmail doesn't hold the agenda (docs/adr/doug-0099-native-google-workspace.md, addendum
+ * 2026-12-17). With none, `held` is `reached`.
  */
 export async function serviceStanding(
   db: Executor,
@@ -103,7 +109,8 @@ export async function serviceStanding(
   agentId: string,
   service: string,
   forUserId: string | null,
-): Promise<{ working: string[]; held: string | null; reconnect: boolean }> {
+  access: readonly string[] = [],
+): Promise<{ working: string[]; held: string | null; reached: string | null; reconnect: boolean }> {
   const rows = await db
     .select({
       id: connectorConnections.id,
@@ -122,18 +129,25 @@ export async function serviceStanding(
   const personal = new Set(mine.filter((c) => c.ownerUserId).map((c) => c.id));
   const working = mine.filter((c) => c.status !== "needs_reconnect").map((c) => c.id);
   const reconnect = mine.some((c) => c.status === "needs_reconnect");
-  if (working.length === 0) return { working, held: null, reconnect };
+  if (working.length === 0) return { working, held: null, reached: null, reconnect };
   // Read fresh, never through the scope cache: a grant made a moment ago in another process counts.
   const grants = await db
     .select({ connectionId: agentScopes.connectionId, scope: agentScopes.scope })
     .from(agentScopes)
     .where(and(eq(agentScopes.orgId, orgId), eq(agentScopes.agentId, agentId)));
   const every = grants.some((g) => g.connectionId === null && g.scope === ALL_TOOLS);
-  const held =
+  const reached =
     working.find(
       (id) => (every && !personal.has(id)) || grants.some((g) => g.connectionId === id && !g.scope.startsWith("deny:")),
     ) ?? null;
-  return { working, held, reconnect };
+  if (access.length === 0) return { working, held: reached, reached, reconnect };
+  const keys = new Set(grants.map((g) => grantKey(g.connectionId, g.scope)));
+  const connectorOf = new Map(mine.map((c) => [c.id, c.connector]));
+  const held =
+    working.find((id) =>
+      access.every((a) => holdsConnectorScope(keys, { id, personal: personal.has(id) }, `${connectorOf.get(id)}:${a}`)),
+    ) ?? null;
+  return { working, held, reached, reconnect };
 }
 
 /** The request card's words for the run: the people asked, by first name. */
@@ -279,31 +293,34 @@ async function requestConnection(
       isError: true,
     };
   }
-  const standing = await serviceStanding(ctx.db, ctx.orgId, ctx.agentId, found.id, forUserId);
-  // Gmail is private to each agent: no grant of the whole connection covers it, so a sign-in that reads mail gives
-  // this agent nothing until it is turned on for it. That comes first, and no Connect card promises tools it won't
-  // have (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
-  const target = standing.held ?? standing.working[0] ?? null;
-  const unheld = target && bundled ? await privateAccessLacking(ctx.db, ctx.orgId, ctx.agentId, target, access) : null;
-  // The sign-in lacks it too (a person's sign-in that only reads the agenda): Gmail can't be turned on for the agent
-  // before Google allows it, so the one way is the card that widens the sign-in, and the request then keeps waiting
-  // for the private access (`settleConnectionRequests`), never a step the screens don't offer yet.
+  const standing = await serviceStanding(ctx.db, ctx.orgId, ctx.agentId, found.id, forUserId, bundled ? access : []);
+  // What the task needs of the connection and the agent doesn't hold: Gmail is private to each agent (no grant of the
+  // whole connection covers it), and an agent given only Gmail doesn't hold the agenda. That comes first, and no
+  // Connect card promises tools it won't have (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+  const target = standing.held ?? standing.reached ?? standing.working[0] ?? null;
+  const lacking =
+    !standing.held && target && bundled ? await accessLacking(ctx.db, ctx.orgId, ctx.agentId, target, access) : null;
+  // The sign-in lacks it too (a sign-in that only reads the agenda, asked for mail): nothing of it can be turned on for
+  // the agent before Google allows it, so the one way is the card that widens the sign-in, and the request then keeps
+  // waiting for the agent's access (`settleConnectionRequests`), never a step the screens don't offer yet.
   const googleToo =
-    unheld !== null && bundles.length > 0 && (await lacksBundles(ctx.db, target as string, bundles)) !== null;
-  if (unheld && !googleToo) {
-    // A person's own sign-in: only they turn Gmail on for the agent, on its page. The request is kept waiting (no card,
+    lacking !== null && bundles.length > 0 && (await lacksBundles(ctx.db, target as string, bundles)) !== null;
+  if (lacking && !googleToo) {
+    const step = await grantStep(ctx.db, ctx.orgId, ctx.agentId, lacking);
+    // A person's own sign-in: only they turn it on for the agent, on its page. The request is kept waiting (no card,
     // the run not paused: the agent tells them first), so the check that turning it on queues (`setAgentScopes`,
     // `grantScopes`) takes the task up again.
-    if (unheld.connection.ownerUserId) {
+    if (lacking.connection.ownerUserId) {
       const kept = await keepWaitingForPrivate(deps, ctx, { found, forUserId, input, bundles, access });
       if (!kept) return { content: NO_PERSON_READS, isError: true };
-      return { content: `${privateStep(unheld)}; ${PRIVATE_GOES_ON}` };
+      return { content: `${step}; ${PRIVATE_GOES_ON}` };
     }
-    return { content: `${privateStep(unheld)}; once it's on, carry on.`, isError: true };
+    return { content: `${step}; once it's on, carry on.`, isError: true };
   }
-  // Held, but its sign-in may not give what the task needs (docs/adr/doug-0099-native-google-workspace.md, addendum
-  // 2026-12-17): the card then asks Google for that alone.
-  const widen = standing.held && bundles.length > 0 ? await lacksBundles(ctx.db, standing.held, bundles) : null;
+  // Its sign-in may not give what the task needs (docs/adr/doug-0099-native-google-workspace.md, addendum
+  // 2026-12-17): the card then asks Google for that alone, on the connection the agent holds or will be given.
+  const widenFrom = standing.held ?? (lacking ? target : null);
+  const widen = widenFrom && bundles.length > 0 ? await lacksBundles(ctx.db, widenFrom, bundles) : null;
   if (standing.held && !widen) {
     const allows = bundled ? await signInAllows(ctx.db, ctx.orgId, ctx.agentId, standing.held) : null;
     return {
@@ -447,13 +464,16 @@ async function requestConnection(
   await queueConnectionCheck(ctx.db, ctx.orgId);
   const who = asked.length > 0 ? joinWords(await namesOf(ctx.db, asked.slice(0, 3))) : "";
   if (widen) {
-    // Mail is private to each agent: Google allowing it isn't the agent having it yet, and the agent is told only what
-    // will happen (`settleConnectionRequests`).
-    const then = !unheld
+    // Google allowing it isn't the agent having it yet (Gmail is private to each agent; a part of the connection it
+    // wasn't given), and the agent is told only what will happen (`settleConnectionRequests`).
+    const also = lacking?.missing.every((a) => isPrivateConnectorScope(`${lacking.connection.connector}:${a}`))
+      ? "Mail is also private to each agent"
+      : "It also has to be turned on for you";
+    const then = !lacking
       ? "You wait here and go on by yourself once it's allowed."
-      : unheld.connection.ownerUserId
-        ? "Mail is also private to each agent: once Google allows it you're told here, the person turns it on for you on your page, and you go on with the task by yourself once it's on."
-        : "Mail is also private to each agent: once Google allows it you're told here how to ask for it.";
+      : lacking.connection.ownerUserId
+        ? `${also}: once Google allows it you're told here, the person turns it on for you on your page, and you go on with the task by yourself once it's on.`
+        : `${also}: once Google allows it you're told here how to ask for it.`;
     return {
       content: may
         ? `Posted the card to let ${found.label} do more (${access.join(", ")}): the person allows it from there. ${then}`
@@ -525,8 +545,9 @@ async function lacksBundles(db: Executor, connectionId: string, bundles: readonl
 }
 
 /**
- * What a bundle-signed connection lets this agent do, in its words: what the sign-in gives and the agent holds (a
- * private scope, Gmail, only when it is on for it). Null when it isn't such a connection.
+ * What a bundle-signed connection lets this agent do, in its words: what the sign-in gives and the agent holds
+ * (`holdsConnectorScope`: Gmail only when it is on for it, the rest with the connection or its scope). Null when it
+ * isn't such a connection.
  */
 async function signInAllows(db: Executor, orgId: string, agentId: string, connectionId: string) {
   const [c] = await db.select().from(connectorConnections).where(eq(connectorConnections.id, connectionId));
@@ -536,21 +557,35 @@ async function signInAllows(db: Executor, orgId: string, agentId: string, connec
   const access = GOOGLE_ACCESS.filter(
     (a) =>
       bundlesForAccess([a], granted) !== null &&
-      (!isPrivateConnectorScope(`${c.connector}:${a}`) ||
-        holdsConnectorScope(grants, { id: c.id, personal: Boolean(c.ownerUserId) }, `${c.connector}:${a}`)),
+      holdsConnectorScope(grants, { id: c.id, personal: Boolean(c.ownerUserId) }, `${c.connector}:${a}`),
   );
   return access.length > 0 ? access.join(", ") : "nothing yet";
 }
 
-/** How the agent gets the private access it lacks on a connection, in its words (without the closing step). */
-function privateStep(unheld: {
-  connection: { id: string; label: string; ownerUserId: string | null };
-  missing: string[];
-}) {
-  const { connection: c, missing } = unheld;
-  return c.ownerUserId
-    ? `Mail on ${c.label} is private to each agent and isn't on for you. It's the person's own sign-in: only they turn it on for you, on your page in Tools and access (in Portuguese, Ferramentas e acesso), under ${c.label}. Tell them in one line`
-    : `Mail on ${c.label} is private to each agent and isn't on for you: ask for it with request_permission (${missing.map((a) => `permission "${privatePermissionId(c.id, a)}"`).join(", then ")}). Its card asks whoever gives access`;
+/**
+ * How the agent gets the access it lacks on a connection, in its words (without the closing step): on a person's own
+ * sign-in, they turn it on on its page; on the team's, `request_permission` with what it offers now (Gmail by itself,
+ * the rest as the connection), else an admin on the agent's page. Never a permission it can't ask for.
+ */
+async function grantStep(db: Executor, orgId: string, agentId: string, lacking: Lacking) {
+  const { connection: c, missing } = lacking;
+  const mail = missing.every((a) => isPrivateConnectorScope(`${c.connector}:${a}`));
+  const what = mail
+    ? `Mail on ${c.label} is private to each agent and isn't on for you`
+    : `${missing.join(", ")} on ${c.label} ${missing.length === 1 ? "isn't" : "aren't"} on for you`;
+  if (c.ownerUserId)
+    return `${what}. It's the person's own sign-in: only they turn it on for you, on your page in Tools and access (in Portuguese, Ferramentas e acesso), under ${c.label}. Tell them in one line`;
+  const ids = [
+    ...new Set(
+      missing.map((a) =>
+        isPrivateConnectorScope(`${c.connector}:${a}`) ? privatePermissionId(c.id, a) : `connector:${c.id}`,
+      ),
+    ),
+  ];
+  const offered = new Set((await missingPermissions({ db, orgId, agentId })).map((m) => m.id));
+  if (ids.every((id) => offered.has(id)))
+    return `${what}: ask for it with request_permission (${ids.map((id) => `permission "${id}"`).join(", then ")}). Its card asks whoever gives access`;
+  return `${what}, and only an admin can turn it on, on your page in Tools and access (in Portuguese, Ferramentas e acesso), under ${c.label}. Say so in one line (the person asking may be that admin)`;
 }
 
 /** What happens once a person's own sign-in has Gmail turned on for the agent: what `settleConnectionRequests` does. */
@@ -628,24 +663,25 @@ async function freshGrants(db: Executor, orgId: string, agentId: string) {
   return new Set(rows.map((g) => grantKey(g.connectionId, g.scope)));
 }
 
+type Lacking = { connection: typeof connectorConnections.$inferSelect; missing: string[] };
+
 /**
- * The private access scopes (Gmail's) among `access` that the agent doesn't hold on a connection, with the
- * connection; null when it holds them all or none is private. A sign-in that gives them is not enough: each agent is
- * given them by itself (`isPrivateConnectorScope`).
+ * The access scopes among `access` that the agent doesn't hold on a connection (`holdsConnectorScope`), with the
+ * connection; null when it holds them all. A sign-in that gives them is not enough: Gmail is given to each agent by
+ * itself (`isPrivateConnectorScope`), and the rest comes with the connection or its own scope.
  */
-async function privateAccessLacking(
+async function accessLacking(
   db: Executor,
   orgId: string,
   agentId: string,
   connectionId: string,
   access: readonly string[],
-) {
+): Promise<Lacking | null> {
+  if (access.length === 0) return null;
   const [c] = await db.select().from(connectorConnections).where(eq(connectorConnections.id, connectionId));
   if (!c) return null;
-  const wanted = access.filter((a) => isPrivateConnectorScope(`${c.connector}:${a}`));
-  if (wanted.length === 0) return null;
   const grants = await freshGrants(db, orgId, agentId);
-  const missing = wanted.filter(
+  const missing = access.filter(
     (a) => !holdsConnectorScope(grants, { id: c.id, personal: Boolean(c.ownerUserId) }, `${c.connector}:${a}`),
   );
   return missing.length > 0 ? { connection: c, missing } : null;
@@ -816,28 +852,35 @@ export async function settleConnectionRequests(deps: ConnectionRequestDeps, orgI
   await followReconnected(deps, orgId, open);
   const settled: string[] = [];
   for (const r of open) {
-    const standing = await serviceStanding(deps.db, orgId, r.agentId, r.service, r.requestedForUserId);
-    if (!standing.held) continue;
-    // A request for more of a sign-in waits until the sign-in gives it. What of it is private to each agent (Gmail)
-    // and not on for this one, the agent is told to ask for, never that its tools are there
-    // (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
-    if (r.bundles.length > 0 && (await lacksBundles(deps.db, standing.held, r.bundles))) continue;
-    const unheld = await privateAccessLacking(deps.db, orgId, r.agentId, standing.held, r.access);
-    if (unheld?.connection.ownerUserId) {
-      // The person's own sign-in: only they turn Gmail on for the agent. The request keeps waiting, so turning it on
+    const standing = await serviceStanding(deps.db, orgId, r.agentId, r.service, r.requestedForUserId, r.access);
+    // A request that names what it needs (Google) follows the connection even before the agent reaches it: it is
+    // told then how to get it.
+    const target = standing.held ?? standing.reached ?? (r.access.length > 0 ? standing.working[0] : null) ?? null;
+    if (!target) continue;
+    // A request for more of a sign-in waits until the sign-in gives it. What of it the agent doesn't hold (Gmail,
+    // private to each agent; the agenda, for an agent given only Gmail), the agent is told to ask for, never that its
+    // tools are there (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+    if (r.bundles.length > 0 && (await lacksBundles(deps.db, target, r.bundles))) continue;
+    const lacking = standing.held ? null : await accessLacking(deps.db, orgId, r.agentId, target, r.access);
+    if (!standing.held && !lacking) continue;
+    if (lacking?.connection.ownerUserId) {
+      // The person's own sign-in: only they turn it on for the agent. The request keeps waiting, so turning it on
       // (`setAgentScopes`, `grantScopes`, which queue this check) settles it and the task goes on; the run still
       // waiting on the card reads, once, what to tell them.
       await resumeRunWithResult(deps.db, {
         runId: r.runId,
         waitId: connectionWaitId(r.id),
-        result: { content: `${r.label} is connected now. ${privateStep(unheld)}; ${PRIVATE_GOES_ON}` },
+        result: {
+          content: `${r.label} is connected now. ${await grantStep(deps.db, orgId, r.agentId, lacking)}; ${PRIVATE_GOES_ON}`,
+        },
         waitingOnly: true,
       });
       continue;
     }
-    const row = await claim(deps.db, r.id, "connected", standing.held);
+    const row = await claim(deps.db, r.id, "connected", target);
     if (!row) continue;
-    const resumed = await goOn(deps, row, unheld ? privateStep(unheld) : undefined).catch(() => false);
+    const step = lacking ? await grantStep(deps.db, orgId, r.agentId, lacking) : undefined;
+    const resumed = await goOn(deps, row, step).catch(() => false);
     await updateCard(deps, row, {
       state: "connected",
       resumed,

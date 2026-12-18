@@ -90,6 +90,12 @@ export const mailAccounts = pgTable(
      * person's mailbox (`EXTRA_COLUMNS`).
      */
     agentId: uuid(),
+    /**
+     * `via = google` on a sign-in that only reads mail (`gmail.readonly`): it searches and reads, and every action that
+     * writes (drafts, sends, organizing, deleting) is off until the sign-in has the whole Gmail
+     * (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17; `EXTRA_COLUMNS`).
+     */
+    readOnly: boolean().notNull().default(false),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp({ withTimezone: true }),

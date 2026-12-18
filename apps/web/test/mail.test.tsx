@@ -452,6 +452,42 @@ describe("Conectores → Email", () => {
     ]);
   });
 
+  test("a Google sign-in that only reads mail: 'O que faz' shows the reading actions and says why the rest are off", async () => {
+    const { api, state } = mailApi([
+      {
+        provider: "gmail",
+        via: "google",
+        preset: null,
+        address: "new@example.com",
+        readOnly: true,
+        offActions: ["send"],
+      },
+    ]);
+    await renderApp(`/org/${ORG_ID}/settings/connectors?mail=connected`, { api });
+    await settle(8);
+    const dialog = screen().getByRole("dialog", { name: "O que new@example.com faz" });
+    expect(dialog.textContent).toContain("só lê os emails");
+    await click(within(dialog).getByRole("button", { name: /^E-mails/ }));
+    expect(within(dialog).queryByRole("radiogroup", { name: "Nível de Enviar" })).toBeNull();
+    expect(within(dialog).getByRole("radiogroup", { name: "Nível de Ler emails" })).toBeTruthy();
+    await click(
+      within(within(dialog).getByRole("radiogroup", { name: "Nível de Ler emails" })).getByRole("radio", {
+        name: "Desligada",
+      }),
+    );
+    await click(within(dialog).getByRole("button", { name: "Continuar" }));
+    // What the review didn't show keeps the mailbox's choice.
+    expect(state.calls.find((c) => c.method === "mail.update")?.args.slice(1)).toEqual([
+      "mail-1",
+      { offActions: ["read", "send"], askActions: [] },
+    ]);
+    await settle(4);
+    // Who may use it: reading only, nothing about approvals that can't happen.
+    expect(flow().textContent).toContain("só lê os emails");
+    expect(flow().textContent).not.toContain("Ler e escrever");
+    expect(flow().textContent).not.toContain("pedem autorização");
+  });
+
   test("someone else's mailbox: a bare row under others' personal ones, with only Remover, and no flow opens on it", async () => {
     const { api, state } = mailApi([
       {
