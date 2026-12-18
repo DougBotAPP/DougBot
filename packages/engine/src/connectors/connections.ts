@@ -1034,11 +1034,13 @@ function resolveRequestedOAuthScopes(
 }
 
 /**
- * What signing in asks for when the client named no bundles (an app from the stores that predates them): everything
- * the connection it replaces had (all the server offers for one whose scopes weren't recorded), never less, since a
- * consent Google no longer remembers returns only what is asked, joined by what the agents' Connect cards waiting on
- * this sign-in ask for (`waitingCardBundles`), so such an app answers a Gmail card with Gmail. Undefined, the least,
- * when there is neither (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+ * What signing in asks for unless the connection's own screen picked exactly (`startOAuth`'s `exact`): everything the
+ * connection it replaces had (all the server offers for one whose scopes weren't recorded), never less, since a consent
+ * Google no longer remembers returns only what is asked, joined by `adding` (what an agent's card, the meetings hub or
+ * the mail flow wants). A client that named no bundles (an app from the stores that predates them) also gets what the
+ * agents' Connect cards waiting on this sign-in ask for (`cards`, `waitingCardBundles`), so such an app answers a Gmail
+ * card with Gmail. Undefined, the least, when there is nothing (docs/adr/doug-0099-native-google-workspace.md,
+ * addendum 2026-12-17).
  */
 async function reconnectBundles(
   db: Database,
@@ -1046,7 +1048,7 @@ async function reconnectBundles(
   connector: string,
   owner: string | null,
   app: NonNullable<OAuthApps[string]>,
-  adding: readonly string[] = [],
+  { adding = [], cards }: { adding?: readonly string[]; cards: boolean },
 ): Promise<string[] | undefined> {
   const [prev] = await db
     .select()
@@ -1061,7 +1063,7 @@ async function reconnectBundles(
     );
   const had = [
     ...((prev && grantedBundlesOf(prev)) ?? []),
-    ...(await waitingCardBundles(db, orgId, connector, owner)),
+    ...(cards ? await waitingCardBundles(db, orgId, connector, owner) : []),
     ...adding,
   ];
   if (had.length === 0) return undefined;
@@ -1072,6 +1074,12 @@ async function reconnectBundles(
     (b) => had.includes(b) && !had.some((w) => GOOGLE_BUNDLE_COVERS[w as GoogleBundleId] === b),
   );
   return kept.length > 0 ? kept : undefined;
+}
+
+/** `bundles` once checked as `resolveRequestedOAuthScopes` checks them: an unknown or switched-off one is refused. */
+function knownBundles(def: ConnectorDefinition, app: NonNullable<OAuthApps[string]>, bundles: string[]) {
+  resolveRequestedOAuthScopes(def, app, bundles);
+  return bundles;
 }
 
 /**
@@ -1121,11 +1129,12 @@ export async function startOAuth(
   orgId: string,
   connector: string,
   /**
-   * `bundles`: exactly what the person picked (the apps' picker), unticked ones left out. `adding`: what the sign-in
-   * has, plus these (a flow that wants one more bundle, never fewer). Neither: an app that predates bundles
-   * (`reconnectBundles`).
+   * `bundles`: what the person picked (the apps' picker). With `exact` (only the connection's own screen, Settings ›
+   * Connectors, which may untick one) exactly that; else what the sign-in has plus these, never fewer: answering an
+   * agent's card, the meetings hub's "allow scheduling" or the Gmail notice only widens. `adding`: the same for a flow
+   * of the server's own. Neither: an app that predates bundles (`reconnectBundles`).
    */
-  options: { returnTo?: string; personal?: boolean; bundles?: string[]; adding?: string[] } = {},
+  options: { returnTo?: string; personal?: boolean; bundles?: string[]; exact?: boolean; adding?: string[] } = {},
 ): Promise<{ authorizeUrl: string; state: string }> {
   const personal = options.personal === true;
   await requireConnect(deps.db, actorId, orgId, personal, connector);
@@ -1142,10 +1151,12 @@ export async function startOAuth(
     throw new ValidationError(`OAuth for ${def.label} is not configured on this server`);
   }
   const bundles =
-    options.bundles ??
-    (def.oauth.bundles
-      ? await reconnectBundles(deps.db, orgId, connector, personal ? actorId : null, app, options.adding)
-      : undefined);
+    !def.oauth.bundles || (options.bundles && options.exact)
+      ? options.bundles
+      : await reconnectBundles(deps.db, orgId, connector, personal ? actorId : null, app, {
+          adding: options.bundles ? knownBundles(def, app, options.bundles) : options.adding,
+          cards: !options.bundles,
+        });
   const { scopes, stateScopes } = resolveRequestedOAuthScopes(def, app, bundles);
   const returnTo = oauthReturnTo(options.returnTo);
   const state = randomToken(32);
@@ -1465,9 +1476,9 @@ async function dropUngrantedPrivateScopes(db: Database, c: ConnectorConnection) 
  * Of the scopes a bundle-signed sign-in (Google) came back with, the ones this sign-in asked for: Google's incremental
  * consent (`include_granted_scopes`) also returns whatever the same app was given by that account before, in another
  * workspace or on the connection it replaces, and a sign-in that asked for the agenda alone must not bring Gmail's
- * tools, nor keep Gmail the person unticked (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17). What
- * the connection had is asked again only where nobody picked (`startOAuth`'s `reconnectBundles`, `adding`), so it is
- * already in the request; identity scopes always stay. A request whose scopes weren't recorded keeps them all.
+ * tools, nor keep Gmail the person unticked on the connection's own screen (docs/adr/doug-0099-native-google-workspace.md,
+ * addendum 2026-12-17). What the connection had is asked again by every other flow (`startOAuth`'s `reconnectBundles`),
+ * so it is already in the request; identity scopes always stay. A request whose scopes weren't recorded keeps them all.
  */
 function askedScopesOf(row: { oauthScopes: string | null }, def: ConnectorDefinition, returned: string): string {
   if (!row.oauthScopes) return returned;

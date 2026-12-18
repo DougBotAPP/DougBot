@@ -18758,6 +18758,7 @@
       "title": "Neler dahil edilsin",
       "help": "Google'dan yalnızca seçtiğin şey istenir. Bir görev daha fazlasını gerektirirse ajan sohbette sorar.",
       "privacyGmail": "Gmail varsayılan olarak gizli kalır ve bağlandıktan sonra da ajan başına erişim izni gerekir.",
+      "keeps": "Bu bağlantının zaten sahip olduğu şeyler işaretli kalır: burada yalnızca ekleme yaparsın.",
       "pickOne": "En az bir Google Workspace uygulaması seç.",
       "bundles": {
         "calendar_read": {

@@ -16519,6 +16519,7 @@ export const enRest = {
       title: "What to include",
       help: "Google is asked only for what you pick. When a task needs more, the agent asks you in the chat.",
       privacyGmail: "Gmail stays private by default and still requires per-agent access after connecting.",
+      keeps: "What this connection already has stays ticked: here you only add to it.",
       pickOne: "Pick at least one Google Workspace app.",
       bundles: {
         calendar_read: {

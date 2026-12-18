@@ -238,6 +238,14 @@ export function ConnectorsSection({
         (c) => c.account && migratableMail.address && c.account.toLowerCase() === migratableMail.address.toLowerCase(),
       ) ?? (nativeGoogleMailConns.length === 1 ? nativeGoogleMailConns[0] : undefined))
     : undefined;
+  // What the notice moves to Google's own sign-in, asked for on top of what a sign-in of the same owner already has
+  // (the server keeps that too): Composio's Gmail, Drive (Docs, Sheets) and Calendar had the whole of each
+  // (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
+  const migratedBundles = [
+    ...(composioGmail.length > 0 ? ["gmail"] : []),
+    ...(composioGoogleApps.some((a) => a.def?.id !== "google-calendar") ? ["drive"] : []),
+    ...(composioGoogleApps.some((a) => a.def?.id === "google-calendar") ? ["calendar"] : []),
+  ];
   const using = (item: ConnectedItem) =>
     ownerScopeOf(item, me.user.id) === "others"
       ? agentList.filter((a) => item.agentIds.includes(a.id))
@@ -440,7 +448,10 @@ export function ConnectorsSection({
                 {t("connectors.googleMigration.action")}
               </Button>
             ) : mayAdd ? (
-              <Button size="sm" onClick={() => setFlow({ step: 0, def: googleDef, personal })}>
+              <Button
+                size="sm"
+                onClick={() => setFlow({ step: 0, def: googleDef, personal, bundles: migratedBundles })}
+              >
                 {t("connectors.connectName", { name: googleDef.label })}
               </Button>
             ) : null}

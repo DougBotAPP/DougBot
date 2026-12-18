@@ -2012,11 +2012,14 @@ export interface ApiClient {
       orgId: string,
       input: { connector: string; apiKey: string; label?: string; personal?: boolean },
     ): Promise<Connection>;
-    /** Returns the provider URL to open; the server redirects back to `returnTo`. `personal`: the person's own. */
+    /**
+     * Returns the provider URL to open; the server redirects back to `returnTo`. `personal`: the person's own.
+     * `bundles` are added to what the connection has; `exact` (the connection's own screen only) asks for them alone.
+     */
     startOAuth(
       orgId: string,
       connector: string,
-      input: { returnTo: string; personal?: boolean; bundles?: string[] },
+      input: { returnTo: string; personal?: boolean; bundles?: string[]; exact?: boolean },
     ): Promise<string>;
     /** The workspace's Composio calls this month and its cap (any member). */
     composioUsage(orgId: string): Promise<ComposioUsage>;

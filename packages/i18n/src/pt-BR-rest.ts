@@ -16467,6 +16467,7 @@ export const ptBRRest = {
       title: "O que incluir",
       help: "O Google recebe o pedido só do que você marcar. Quando uma tarefa precisar de mais, o agente pede no chat.",
       privacyGmail: "O Gmail continua privado por padrão e ainda exige liberação por agente depois de conectar.",
+      keeps: "O que esta conexão já tem continua marcado: aqui você só acrescenta.",
       pickOne: "Escolha pelo menos um aplicativo do Google Workspace.",
       bundles: {
         calendar_read: {

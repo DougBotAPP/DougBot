@@ -19993,6 +19993,7 @@
       "title": "Co dołączyć",
       "help": "Google dostaje prośbę tylko o to, co zaznaczysz. Gdy zadanie potrzebuje więcej, agent zapyta cię na czacie.",
       "privacyGmail": "Gmail domyślnie pozostaje prywatny i nadal wymaga nadania dostępu poszczególnym agentom po połączeniu.",
+      "keeps": "To, co to połączenie już ma, pozostaje zaznaczone: tutaj możesz tylko dodawać.",
       "pickOne": "Wybierz co najmniej jedną aplikację Google Workspace.",
       "bundles": {
         "calendar_read": {

@@ -374,7 +374,11 @@ export function connectorRoutes(deps: AppDeps) {
             personal: Personal,
             bundles: z.array(z.string().max(40)).max(10).optional().openapi({
               description:
-                "Optional OAuth permission bundles to request (for Google Workspace: calendar, drive, drive_file, gmail).",
+                "Optional OAuth permission bundles to request (for Google Workspace: calendar, drive, drive_file, gmail). Added to what the person's (or the team's) connection already has, never fewer, unless `exact`.",
+            }),
+            exact: z.boolean().optional().openapi({
+              description:
+                "With `bundles`: ask for exactly them, so a bundle left out goes. Only the connection's own screen (Settings › Connectors) sends it; answering an agent's card or any other flow only widens.",
             }),
             returnTo: z.string().max(500).optional().openapi({
               description:

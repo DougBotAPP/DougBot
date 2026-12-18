@@ -150,20 +150,32 @@ export interface ConnectAppCard {
  * docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17) signs that connection in again, which only whoever
  * may change it does (its person, or for the team's who manages connectors, `connectionActs`): anyone else, or a viewer
  * who can't see it, reads who was asked. Any other card: who manages connectors connects the team's, anyone else their
- * own where the app connects per person. `widens`: the connection to sign in again; `personal`: connect as one's own.
+ * own where the app connects per person; a card that asks for bundles while that connection already exists (posted
+ * before it was connected, and the server hasn't named it on the card yet) widens it too, so the picker opens with what
+ * it has and answering the card never signs it in with less. `widens`: the connection to sign in again; `personal`:
+ * connect as one's own.
  */
 export function connectAppMay(
-  card: Pick<ConnectAppCard, "connector" | "connectionId">,
+  card: Pick<ConnectAppCard, "connector" | "connectionId" | "bundles">,
   items: readonly ConnectedItem[],
   viewer: { userId: string; admin: boolean },
 ): { may: boolean; personal: boolean; widens?: ConnectedItem } {
-  if (card.connectionId) {
-    const widens = items.find((i) => i.id === card.connectionId);
-    if (!widens) return { may: false, personal: !viewer.admin };
+  const named = card.connectionId
+    ? items.find((i) => i.id === card.connectionId)
+    : card.bundles?.length
+      ? items.find(
+          (i) =>
+            !i.custom &&
+            i.def?.id === card.connector &&
+            (viewer.admin ? !i.ownerUserId : i.ownerUserId === viewer.userId),
+        )
+      : undefined;
+  if (card.connectionId && !named) return { may: false, personal: !viewer.admin };
+  if (named) {
     return {
-      may: connectionActs(widens, viewer.userId, viewer.admin).change,
-      personal: Boolean(widens.ownerUserId),
-      widens,
+      may: connectionActs(named, viewer.userId, viewer.admin).change,
+      personal: Boolean(named.ownerUserId),
+      widens: named,
     };
   }
   return { may: viewer.admin || personalAllowed(card.connector), personal: !viewer.admin };

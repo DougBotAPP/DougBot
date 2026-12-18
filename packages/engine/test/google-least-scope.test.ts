@@ -5,6 +5,7 @@ import type { ModelRequest } from "@dougbot/providers";
 import {
   bundlesForAccess,
   GOOGLE_SCOPES,
+  googleBundleLocked,
   googleBundlesCover,
   grantedGoogleBundles,
   initialGoogleBundles,
@@ -125,12 +126,17 @@ async function requestTool(fx: Fixture) {
 
 const askedScopes = (authorizeUrl: string) => (new URL(authorizeUrl).searchParams.get("scope") ?? "").split(" ");
 
-async function signIn(fx: Fixture, http: typeof fetch, bundles?: string[], personal = false) {
+/**
+ * Signs Google in as the apps do. `exact`: the connection's own Reconectar, which may untick a bundle; anything else
+ * (a card, the gallery, the notices) only widens what the same owner's sign-in has.
+ */
+async function signIn(fx: Fixture, http: typeof fetch, bundles?: string[], personal = false, exact = false) {
   const deps = depsOf(fx, http);
   const started = await startOAuth(deps, fx.owner.id, fx.org.id, "google-workspace", {
     returnTo: "/settings/connectors",
     ...(bundles ? { bundles } : {}),
     ...(personal ? { personal: true } : {}),
+    ...(exact ? { exact: true } : {}),
   });
   const state = new URL(started.authorizeUrl).searchParams.get("state") ?? "";
   const done = await completeOAuth(deps, { id: fx.owner.id }, { state, code: "code" });
@@ -989,7 +995,7 @@ describe("a sign-in that only reads mail has its mailbox", () => {
   });
 });
 
-describe("what the person picks when signing in again is what the connection has", () => {
+describe("what the person picks on the connection's own Reconectar is what the connection has", () => {
   test("unticking Gmail takes it off the connection, with the agents' Gmail and the mailbox", async () => {
     f = await setup();
     const { http, state } = googleMock();
@@ -1002,7 +1008,7 @@ describe("what the person picks when signing in again is what the connection has
     expect(box?.readOnly).toBe(true);
 
     // Reconectar with only the agenda ticked; Google (include_granted_scopes) returns Gmail too.
-    const { started } = await signIn(f, http, ["calendar_read"]);
+    const { started } = await signIn(f, http, ["calendar_read"], false, true);
     expect(askedScopes(started.authorizeUrl)).not.toContain(GOOGLE_SCOPES.gmailRead);
     const live = await liveGoogle(f);
     expect(live.oauthScopes).not.toContain(GOOGLE_SCOPES.gmailRead);
@@ -1028,5 +1034,120 @@ describe("what the person picks when signing in again is what the connection has
     const scopes = askedScopes(started.authorizeUrl);
     expect(scopes).toContain(GOOGLE_SCOPES.calendarRead);
     expect(scopes).toContain(GOOGLE_SCOPES.gmailModify);
+  });
+});
+
+describe("answering a card only widens the sign-in", () => {
+  test("a card posted before Google was connected names the connection once it is there, and never takes the agenda", async () => {
+    f = await setup();
+    const { http, state } = googleMock();
+    const { ctx, call } = await requestTool(f);
+
+    // No Google yet: the agent asks for Gmail; the card names no connection to widen.
+    await call({ service: "Gmail", access: ["gmail.read"], why: "ler", next: "ler o email" });
+    const [request] = await f.db.select().from(schema.connectionRequests);
+    expect(request).toMatchObject({ state: "waiting", bundles: ["gmail_read"] });
+    const cardParams = async () => {
+      const [card] = await f.db
+        .select({ meta: schema.messages.meta })
+        .from(schema.messages)
+        .where(eq(schema.messages.id, request?.messageId ?? ""));
+      return (card?.meta as { actionCard: { params: Record<string, unknown> } } | undefined)?.actionCard.params ?? {};
+    };
+    expect((await cardParams()).connectionId).toBeUndefined();
+
+    // Meanwhile an admin connects the team's Google from Settings with the default (the agenda).
+    await signIn(f, http, ["calendar_read"]);
+    await drainOutbox(f.db, f.handlers);
+    const team = await liveGoogle(f);
+    expect(await googleTools(f, http, ctx)).toContain("google_calendar_list_events");
+
+    // The request still waits for Gmail, and its card now names the team's sign-in: the apps open it as more of it,
+    // with the agenda ticked.
+    expect((await f.db.select().from(schema.connectionRequests))[0]?.state).toBe("waiting");
+    const params = await cardParams();
+    expect(params.connectionId).toBe(team.id);
+    expect(params.bundles).toEqual(["gmail_read"]);
+    expect(
+      initialGoogleBundles({
+        offered: OAUTH_APPS["google-workspace"]?.bundles ?? [],
+        granted: connectionView(team, OAUTH_APPS).grantedBundles,
+        asked: params.bundles as string[],
+      }),
+    ).toEqual(["calendar_read", "gmail_read"]);
+
+    // Even a client that sends the card's bundles alone signs in with the agenda kept: the server adds what it has.
+    state.granted = `${IDENTITY} ${GOOGLE_SCOPES.calendarRead} ${GOOGLE_SCOPES.gmailRead}`;
+    const { started } = await signIn(f, http, ["gmail_read"]);
+    expect(askedScopes(started.authorizeUrl)).toEqual(
+      expect.arrayContaining([GOOGLE_SCOPES.calendarRead, GOOGLE_SCOPES.gmailRead]),
+    );
+    const now = await liveGoogle(f);
+    expect(now.oauthScopes).toContain(GOOGLE_SCOPES.calendarRead);
+    expect(now.oauthScopes).toContain(GOOGLE_SCOPES.gmailRead);
+    expect((await googleTools(f, http, ctx)).some((n) => n.startsWith("google_calendar_"))).toBe(true);
+  });
+
+  test("the picker keeps what the sign-in has outside the connection's own screen", () => {
+    const offered = OAUTH_APPS["google-workspace"]?.bundles ?? [];
+    const granted = ["calendar_read"];
+    // Unticking the agenda, or swapping the whole calendar for reading it, would leave out what it has.
+    expect(googleBundleLocked(["calendar_read", "gmail_read"], "calendar_read", granted, offered)).toBe(true);
+    expect(googleBundleLocked(["calendar", "gmail_read"], "calendar", granted, offered)).toBe(true);
+    // Adding, widening and dropping what the card itself asked for stay free.
+    expect(googleBundleLocked(["calendar_read", "gmail_read"], "gmail_read", granted, offered)).toBe(false);
+    expect(googleBundleLocked(["calendar_read"], "calendar", granted, offered)).toBe(false);
+    expect(googleBundleLocked(["calendar_read"], "drive_file", granted, offered)).toBe(false);
+    // The connection's own Reconectar keeps nothing back.
+    expect(googleBundleLocked(["calendar_read", "gmail_read"], "calendar_read", [], offered)).toBe(false);
+  });
+});
+
+describe("a mailbox stays with the owner of the sign-in that has it", () => {
+  const FULL_GMAIL = `${GOOGLE_SCOPES.gmailModify} ${GOOGLE_SCOPES.gmailCompose} ${GOOGLE_SCOPES.gmailSend}`;
+
+  test("a person signing the team's address in as their own never takes, narrows nor revokes the team's mailbox", async () => {
+    f = await setup();
+    const { http, state } = googleMock();
+    state.granted = `${IDENTITY} ${GOOGLE_SCOPES.calendarRead} ${FULL_GMAIL}`;
+    const { connection: team } = await signIn(f, http, ["calendar_read", "gmail"]);
+    const [box] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.orgId, f.org.id));
+    expect(box).toMatchObject({ via: "google", connectorConnectionId: team.id, readOnly: false });
+
+    // The same account as a person's own, reading mail only.
+    state.granted = `${IDENTITY} ${GOOGLE_SCOPES.calendarRead} ${GOOGLE_SCOPES.gmailRead} ${FULL_GMAIL}`;
+    const { connection: mine } = await signIn(f, http, ["gmail_read"], true);
+    expect(mine.ownerUserId).toBe(f.owner.id);
+    const [kept] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.id, box!.id));
+    expect(kept).toMatchObject({ connectorConnectionId: team.id, readOnly: false, revokedAt: null });
+
+    // Their own signed in again with the agenda alone: the team's mailbox stays.
+    state.granted = `${IDENTITY} ${GOOGLE_SCOPES.calendarRead}`;
+    await signIn(f, http, ["calendar_read"], true, true);
+    const [still] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.id, box!.id));
+    expect(still).toMatchObject({ connectorConnectionId: team.id, readOnly: false, revokedAt: null });
+  });
+
+  test("the team's sign-in of a person's address never takes their mailbox, until theirs is gone", async () => {
+    f = await setup();
+    const { http, state } = googleMock();
+    state.granted = `${IDENTITY} ${GOOGLE_SCOPES.gmailRead}`;
+    const { connection: mine } = await signIn(f, http, ["gmail_read"], true);
+    const [box] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.orgId, f.org.id));
+    expect(box).toMatchObject({ connectorConnectionId: mine.id, readOnly: true });
+
+    state.granted = `${IDENTITY} ${GOOGLE_SCOPES.calendarRead} ${FULL_GMAIL}`;
+    await signIn(f, http, ["calendar_read", "gmail"]);
+    const [kept] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.id, box!.id));
+    expect(kept).toMatchObject({ connectorConnectionId: mine.id, readOnly: true, revokedAt: null });
+
+    // The person's sign-in gone, the mailbox goes to the next sign-in of its address, the team's, with its rules.
+    await f.db
+      .update(schema.connectorConnections)
+      .set({ revokedAt: new Date() })
+      .where(eq(schema.connectorConnections.id, mine.id));
+    const { connection: team } = await signIn(f, http, ["calendar_read", "gmail"]);
+    const [moved] = await f.db.select().from(schema.mailAccounts).where(eq(schema.mailAccounts.id, box!.id));
+    expect(moved).toMatchObject({ connectorConnectionId: team.id, readOnly: false, revokedAt: null });
   });
 });

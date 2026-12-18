@@ -19435,6 +19435,7 @@
       "title": "Cosa includere",
       "help": "A Google viene chiesto solo ciò che selezioni. Se un'attività richiede di più, l'agente te lo chiede in chat.",
       "privacyGmail": "Gmail resta privato per impostazione predefinita e richiede comunque l'accesso per singolo agente dopo il collegamento.",
+      "keeps": "Ciò che questa connessione ha già resta selezionato: qui aggiungi soltanto.",
       "pickOne": "Scegli almeno un'app di Google Workspace.",
       "bundles": {
         "calendar_read": {

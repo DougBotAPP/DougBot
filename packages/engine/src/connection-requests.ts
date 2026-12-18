@@ -727,25 +727,46 @@ async function updateCard(
   );
 }
 
-/** The card's `params` with `patch` applied (what it asks Google for, the connection it widens), and the apps told. */
+/**
+ * The card's `params` with `patch` applied (what it asks Google for, the connection it widens), and the apps told.
+ * `unnamed`: only while the card names no connection yet.
+ */
 async function updateCardParams(
   deps: ConnectionRequestDeps,
   row: ConnectionRequestRow,
   patch: { bundles: string[] } | { connectionId: string },
+  unnamed = false,
 ) {
   await patchCard(
     deps,
     row,
     sql`jsonb_set(${messages.meta}, '{actionCard,params}', coalesce(${messages.meta}->'actionCard'->'params', '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb)`,
+    false,
+    unnamed ? sql`${messages.meta}->'actionCard'->'params'->>'connectionId' is null` : undefined,
   );
 }
 
-/** The card's `meta` rewritten and the apps told; `decided`: the request ended, so a line held on it is let go. */
+/**
+ * A waiting card that names no connection to widen (posted before the service was connected) names the connection the
+ * request now follows, the team's or the asking person's own (`serviceStanding`), as `followReconnected` does after a
+ * reconnect: the apps then open it as more of that sign-in, with what it has ticked, and the server keeps what it has
+ * anyway (`startOAuth`), so answering the card never takes the agenda away (docs/adr/doug-0099-native-google-workspace.md,
+ * addendum 2026-12-17).
+ */
+async function widenFromCard(deps: ConnectionRequestDeps, row: ConnectionRequestRow, connectionId: string) {
+  if (row.messageId) await updateCardParams(deps, row, { connectionId }, true);
+}
+
+/**
+ * The card's `meta` rewritten and the apps told; `decided`: the request ended, so a line held on it is let go. `only`:
+ * a further condition on the card, which leaves it as it is when it doesn't hold.
+ */
 async function patchCard(
   deps: ConnectionRequestDeps,
   row: ConnectionRequestRow,
   meta: ReturnType<typeof sql>,
   decided = false,
+  only?: ReturnType<typeof sql>,
 ) {
   if (!row.messageId) return;
   const [updated] = await deps.db
@@ -756,6 +777,7 @@ async function patchCard(
         eq(messages.orgId, row.orgId),
         eq(messages.id, row.messageId),
         sql`${messages.meta}->'actionCard'->>'kind' = 'connect_app'`,
+        only,
       ),
     )
     .returning({ meta: messages.meta, threadId: messages.threadId });
@@ -860,7 +882,12 @@ export async function settleConnectionRequests(deps: ConnectionRequestDeps, orgI
     // A request for more of a sign-in waits until the sign-in gives it. What of it the agent doesn't hold (Gmail,
     // private to each agent; the agenda, for an agent given only Gmail), the agent is told to ask for, never that its
     // tools are there (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17).
-    if (r.bundles.length > 0 && (await lacksBundles(deps.db, target, r.bundles))) continue;
+    if (r.bundles.length > 0 && (await lacksBundles(deps.db, target, r.bundles))) {
+      // A card posted before there was a connection to widen gets the one there is now, so the apps open it as more of
+      // that sign-in, never as a sign-in of the card's bundles alone in its place.
+      await widenFromCard(deps, r, target);
+      continue;
+    }
     const lacking = standing.held ? null : await accessLacking(deps.db, orgId, r.agentId, target, r.access);
     if (!standing.held && !lacking) continue;
     if (lacking?.connection.ownerUserId) {

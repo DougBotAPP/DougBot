@@ -19421,6 +19421,7 @@
       "title": "Quels services inclure",
       "help": "Google ne reçoit que la demande de ce que vous cochez. Si une tâche a besoin de plus, l’agent vous le demande dans le chat.",
       "privacyGmail": "Gmail reste privé par défaut et demande toujours un accès par agent après la connexion.",
+      "keeps": "Ce que cette connexion a déjà reste coché : ici, tu ne fais qu'ajouter.",
       "pickOne": "Choisissez au moins une application Google Workspace.",
       "bundles": {
         "calendar_read": {

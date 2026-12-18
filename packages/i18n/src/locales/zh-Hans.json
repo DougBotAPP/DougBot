@@ -18289,6 +18289,7 @@
       "title": "要包含的服务",
       "help": "只向 Google 申请你勾选的内容。任务需要更多时，智能体会在聊天中询问你。",
       "privacyGmail": "Gmail 默认保持私密，连接后仍需按智能体单独授予访问权限。",
+      "keeps": "此连接已有的权限会保持勾选：这里只能添加。",
       "pickOne": "请至少选择一个 Google Workspace 应用。",
       "bundles": {
         "calendar_read": {

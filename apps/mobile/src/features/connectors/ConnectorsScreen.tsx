@@ -181,7 +181,7 @@ function Gallery() {
     const asked = bundles ? bundles.split(",").filter(Boolean) : [];
     if (def && asked.length > 0) {
       // Only whoever may change the connection signs it in again (`connectAppMay`): anyone else sees the card's note.
-      const { may, widens } = connectAppMay({ connector: def.id, connectionId: connection }, items, {
+      const { may, widens } = connectAppMay({ connector: def.id, connectionId: connection, bundles: asked }, items, {
         userId: me,
         admin,
       });

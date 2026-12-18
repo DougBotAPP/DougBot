@@ -43,6 +43,7 @@ import { errorText, oauthReturnText } from "@dougbot/client/lib/errors";
 import {
   type GoogleBundleId,
   googleBundleLabel,
+  googleBundleLocked,
   initialGoogleBundles,
   isGoogleBundle,
   picksGmail,
@@ -299,22 +300,6 @@ function ConnectStep({
   const oauth = useStartOAuth(org.id);
   const githubApp = useGitHubApp(org.id);
   const installApp = useInstallGitHubApp(org.id);
-  // Google asks for the least (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17): what the sign-in
-  // has and what an agent's card asks for, else the agenda read-only.
-  const googleBundlesAvailable = (def?.id === "google-workspace" ? (def.availableBundles ?? []) : []).filter(
-    isGoogleBundle,
-  );
-  const defaultBundlesKey = initialGoogleBundles({
-    offered: googleBundlesAvailable,
-    granted: item?.grantedBundles,
-    asked: askedBundles,
-  }).join(",");
-  const [bundles, setBundles] = useState<string[]>(() => (defaultBundlesKey ? defaultBundlesKey.split(",") : []));
-  useEffect(() => {
-    setBundles(defaultBundlesKey ? defaultBundlesKey.split(",") : []);
-  }, [defaultBundlesKey]);
-  const toggleBundle = (bundle: GoogleBundleId, on: boolean) =>
-    setBundles((prev) => toggleGoogleBundle(prev, bundle, on, googleBundlesAvailable));
   const [how, setHow] = useState<"app" | "account">("app");
   const [url, setUrl] = useState(initialUrl ?? "");
   const [label, setLabel] = useState("");
@@ -384,6 +369,36 @@ function ConnectStep({
       : (connections.data ?? []).some((c) => c.connector === def?.id && !c.revokedAt && sameOwner(c.ownerUserId)),
     sent,
   );
+  // Google asks for the least (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17): what the sign-in
+  // has and what an agent's card asks for, else the agenda read-only. What it has is the connection being signed in
+  // again, or the one of the same owner this sign-in replaces. Only the connection's own Reconectar (no card asking)
+  // picks exactly, so a bundle may be unticked; anywhere else what it has stays ticked, and the server keeps it anyway.
+  const googleBundlesAvailable = (def?.id === "google-workspace" ? (def.availableBundles ?? []) : []).filter(
+    isGoogleBundle,
+  );
+  const granted =
+    item?.grantedBundles ??
+    (connections.data ?? []).find((c) => c.connector === def?.id && !c.revokedAt && sameOwner(c.ownerUserId))
+      ?.grantedBundles;
+  const exactBundles = mode === "reconnect" && !askedBundles?.length;
+  const keptBundles = exactBundles ? [] : (granted ?? []);
+  const defaultBundlesKey = initialGoogleBundles({
+    offered: googleBundlesAvailable,
+    granted,
+    asked: askedBundles,
+  }).join(",");
+  const [bundles, setBundles] = useState<string[]>(() => (defaultBundlesKey ? defaultBundlesKey.split(",") : []));
+  useEffect(() => {
+    setBundles(defaultBundlesKey ? defaultBundlesKey.split(",") : []);
+  }, [defaultBundlesKey]);
+  const bundleLocked = (bundle: GoogleBundleId) =>
+    googleBundleLocked(bundles, bundle, keptBundles, googleBundlesAvailable);
+  const toggleBundle = (bundle: GoogleBundleId, on: boolean) =>
+    setBundles((prev) =>
+      googleBundleLocked(prev, bundle, keptBundles, googleBundlesAvailable)
+        ? prev
+        : toggleGoogleBundle(prev, bundle, on, googleBundlesAvailable),
+    );
   const replacing = mode === "reconnect" || (!byAddress && again);
   const connectionId = mode === "reconnect" && item?.custom ? item.id : undefined;
   const unchecked = byAddress && accountUnchecked(accounts);
@@ -447,7 +462,9 @@ function ConnectStep({
         {
           connector: def.id,
           returnTo: back,
-          ...(googleBundlesAvailable.length > 0 && bundles.length > 0 ? { bundles } : {}),
+          ...(googleBundlesAvailable.length > 0 && bundles.length > 0
+            ? { bundles, ...(exactBundles ? { exact: true } : {}) }
+            : {}),
           ...mine,
         },
         { onSuccess: (to) => navigateAway(to) },
@@ -647,13 +664,21 @@ function ConnectStep({
               id="cflow-google-bundles"
               error={touched === "oauth" && bundles.length === 0 ? t("connectFlow.googleBundles.pickOne") : undefined}
             >
-              <p className="small muted">{t("connectFlow.googleBundles.help")}</p>
+              <p className="small muted">
+                {keptBundles.length > 0
+                  ? t("common.joinSentences", {
+                      a: t("connectFlow.googleBundles.help"),
+                      b: t("connectFlow.googleBundles.keeps"),
+                    })
+                  : t("connectFlow.googleBundles.help")}
+              </p>
               <div className="newag__pills">
                 {googleBundlesAvailable.map((b) => (
                   <CheckboxPill
                     key={b}
                     id={`cflow-gb-${b}`}
                     checked={bundles.includes(b)}
+                    disabled={bundleLocked(b)}
                     onCheckedChange={(on) => toggleBundle(b, Boolean(on))}
                   >
                     {googleBundleLabel(t, b)}

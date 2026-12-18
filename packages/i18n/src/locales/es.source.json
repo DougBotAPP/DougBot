@@ -45698,6 +45698,9 @@
   "connectFlow.googleBundles.privacyGmail": {
     "value": "Gmail stays private by default and still requires per-agent access after connecting."
   },
+  "connectFlow.googleBundles.keeps": {
+    "value": "What this connection already has stays ticked: here you only add to it."
+  },
   "connectFlow.googleBundles.pickOne": {
     "value": "Pick at least one Google Workspace app."
   },

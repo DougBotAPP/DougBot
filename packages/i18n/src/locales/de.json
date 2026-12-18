@@ -18818,6 +18818,7 @@
       "title": "Was einbezogen wird",
       "help": "Google wird nur um das gebeten, was du auswählst. Braucht eine Aufgabe mehr, fragt dich der Agent im Chat.",
       "privacyGmail": "Gmail bleibt standardmäßig privat und erfordert nach dem Verbinden weiterhin eine Freigabe pro Agent.",
+      "keeps": "Was diese Verbindung schon hat, bleibt ausgewählt: Hier fügst du nur etwas hinzu.",
       "pickOne": "Wähle mindestens eine Google Workspace-App aus.",
       "bundles": {
         "calendar_read": {

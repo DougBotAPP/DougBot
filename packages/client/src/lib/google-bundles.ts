@@ -7,6 +7,7 @@ import type { TFunction } from "i18next";
  */
 export {
   type GoogleBundleId,
+  googleBundleLocked,
   googleBundlesCover,
   initialGoogleBundles,
   isGoogleBundle,

@@ -18296,6 +18296,7 @@
       "title": "Apa yang disertakan",
       "help": "Google hanya dimintai apa yang kamu pilih. Jika tugas butuh lebih, agen memintanya di obrolan.",
       "privacyGmail": "Gmail tetap privat secara default dan masih butuh akses per agen setelah terhubung.",
+      "keeps": "Yang sudah dimiliki koneksi ini tetap dicentang: di sini kamu hanya menambah.",
       "pickOne": "Pilih setidaknya satu aplikasi Google Workspace.",
       "bundles": {
         "calendar_read": {

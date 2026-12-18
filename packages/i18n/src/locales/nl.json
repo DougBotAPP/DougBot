@@ -18911,6 +18911,7 @@
       "title": "Wat je wilt koppelen",
       "help": "Google krijgt alleen de vraag om wat je aanvinkt. Heeft een taak meer nodig, dan vraagt de agent het je in de chat.",
       "privacyGmail": "Gmail blijft standaard privé en vraagt na het koppelen nog steeds toegang per agent.",
+      "keeps": "Wat deze verbinding al heeft, blijft aangevinkt: hier voeg je alleen toe.",
       "pickOne": "Kies minstens één Google Workspace-app.",
       "bundles": {
         "calendar_read": {

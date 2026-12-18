@@ -175,6 +175,23 @@ export function toggleGoogleBundle(
 }
 
 /**
+ * Whether switching `bundle` on the picker would leave out something the sign-in already has (`granted`): answering an
+ * agent's card or any other flow that widens a sign-in never asks for less, so that box stays as it is. Only the
+ * connection's own screen, which may untick one, leaves every box free.
+ */
+export function googleBundleLocked(
+  current: readonly string[],
+  bundle: GoogleBundleId,
+  granted: readonly string[],
+  offered: readonly string[],
+): boolean {
+  const kept = granted.filter((b) => offered.includes(b));
+  if (kept.length === 0) return false;
+  const next = toggleGoogleBundle(current, bundle, !current.includes(bundle), offered);
+  return !googleBundlesCover(next, kept);
+}
+
+/**
  * What the picker opens with: the bundles the sign-in already has (wider ones only, one per area) joined by what a
  * task asked for, or the default when there is neither.
  */

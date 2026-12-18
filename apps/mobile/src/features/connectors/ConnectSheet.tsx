@@ -31,6 +31,7 @@ import { knownErrorText, oauthReturnText } from "@dougbot/client/lib/errors";
 import {
   type GoogleBundleId,
   googleBundleLabel,
+  googleBundleLocked,
   initialGoogleBundles,
   isGoogleBundle,
   picksGmail,
@@ -622,11 +623,29 @@ function ConnectStep({
   const sendsHeaders = canHeaders && (headers ? headers.length > 0 : savedHeaders.length > 0);
   const [url, setUrl] = useState(initialUrl ?? "");
   // Google asks for the least (docs/adr/doug-0099-native-google-workspace.md, addendum 2026-12-17), as on the web: what
-  // the sign-in has and what an agent's card asks for, else the agenda read-only.
+  // the sign-in has (the connection signed in again, or the same owner's one this replaces) and what an agent's card
+  // asks for, else the agenda read-only. Only the connection's own Reconectar (no card asking) picks exactly; anywhere
+  // else what it has stays ticked, and the server keeps it anyway.
   const googleOffered = (def?.id === "google-workspace" ? (def.availableBundles ?? []) : []).filter(isGoogleBundle);
+  const me = useMeId() ?? "";
+  const connections = useConnections(orgId);
+  const granted =
+    item?.grantedBundles ??
+    (connections.data ?? []).find(
+      (c) => c.connector === def?.id && !c.revokedAt && (theirs ? c.ownerUserId === me : !c.ownerUserId),
+    )?.grantedBundles;
+  const exactBundles = Boolean(reconnect) && !askedBundles?.length;
+  const keptBundles = exactBundles ? [] : (granted ?? []);
+  const grantedKey = (granted ?? []).join(",");
   const [bundles, setBundles] = useState<GoogleBundleId[]>(() =>
-    initialGoogleBundles({ offered: googleOffered, granted: item?.grantedBundles, asked: askedBundles }),
+    initialGoogleBundles({ offered: googleOffered, granted, asked: askedBundles }),
   );
+  // The connections came in after the sheet opened: what the sign-in has is ticked then.
+  const [seenGranted, setSeenGranted] = useState(grantedKey);
+  if (seenGranted !== grantedKey) {
+    setSeenGranted(grantedKey);
+    setBundles(initialGoogleBundles({ offered: googleOffered, granted, asked: askedBundles }));
+  }
   // By address: the address first (Continuar checks it), then how to get in, once the host is known.
   const [phase, setPhase] = useState<"address" | "enter">(() =>
     askUrl && !isHttpsUrl(initialUrl ?? "") ? "address" : "enter",
@@ -742,7 +761,7 @@ function ConnectStep({
       const authorizeUrl = await start.mutateAsync({
         connector: def.id,
         returnTo: APP_OAUTH_RETURN,
-        ...(googleOffered.length > 0 ? { bundles } : {}),
+        ...(googleOffered.length > 0 ? { bundles, ...(exactBundles ? { exact: true } : {}) } : {}),
         ...mine,
       });
       await signInWith(authorizeUrl);
@@ -855,17 +874,23 @@ function ConnectStep({
                 label={googleBundleLabel(t, b)}
                 labelLines={2}
                 toggle={bundles.includes(b)}
-                onPress={() => setBundles((now) => toggleGoogleBundle(now, b, !now.includes(b), googleOffered))}
+                disabled={googleBundleLocked(bundles, b, keptBundles, googleOffered)}
+                onPress={() =>
+                  setBundles((now) =>
+                    googleBundleLocked(now, b, keptBundles, googleOffered)
+                      ? now
+                      : toggleGoogleBundle(now, b, !now.includes(b), googleOffered),
+                  )
+                }
               />
             ))}
           </GroupedList>
           <GroupedFooter>
-            {picksGmail(bundles)
-              ? t("common.joinSentences", {
-                  a: t("connectFlow.googleBundles.help"),
-                  b: t("connectFlow.googleBundles.privacyGmail"),
-                })
-              : t("connectFlow.googleBundles.help")}
+            {[
+              t("connectFlow.googleBundles.help"),
+              ...(keptBundles.length > 0 ? [t("connectFlow.googleBundles.keeps")] : []),
+              ...(picksGmail(bundles) ? [t("connectFlow.googleBundles.privacyGmail")] : []),
+            ].reduce((a, b) => t("common.joinSentences", { a, b }))}
           </GroupedFooter>
         </Locked>
       ) : null}

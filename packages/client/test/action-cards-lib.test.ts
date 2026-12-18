@@ -329,6 +329,28 @@ test("a card that widens a sign-in is pressed only by who may change that connec
   expect(connectAppMay({ connector: "github" }, [], { userId: "u-ana", admin: false }).may).toBe(false);
 });
 
+test("a Google card posted before the sign-in existed widens the same owner's sign-in there is now (doug-0099)", () => {
+  const google = { id: "google-workspace" } as never;
+  const item = (id: string, ownerUserId: string | null) =>
+    ({ id, ownerUserId, custom: false, def: google, grantedBundles: ["calendar_read"] }) as never;
+  const team = item("c-team", null);
+  const mine = item("c-mine", "u-ana");
+  const card = { connector: "google-workspace", bundles: ["gmail_read"] };
+  // Who manages connectors widens the team's, a member their own: the picker opens with what it has.
+  expect(connectAppMay(card, [team, mine], { userId: "u-ana", admin: true })).toEqual({
+    may: true,
+    personal: false,
+    widens: team,
+  });
+  expect(connectAppMay(card, [team, mine], { userId: "u-ana", admin: false })).toEqual({
+    may: true,
+    personal: true,
+    widens: mine,
+  });
+  // None of theirs yet: a first sign-in, as before.
+  expect(connectAppMay(card, [team], { userId: "u-ana", admin: false })).toEqual({ may: true, personal: true });
+});
+
 test("skill cards: install done once a skill has its link; each update's state from live data after the card", () => {
   const link = "https://github.com/acme/skills/tree/main/deploy";
   const install = actionCardOf({
