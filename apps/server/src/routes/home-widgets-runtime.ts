@@ -10,6 +10,7 @@ import {
 import { HOME_WIDGET_LIMITS } from "@dougbot/ui/home-widgets";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { requestLimitIp } from "../http/client-ip";
 import { apiError, domainErrorResponse } from "../http/errors";
 import type { AppDeps } from "./app/context";
 
@@ -27,12 +28,6 @@ const keyOfToken = (token: string) => hashId(token);
 
 function requestIdOf(c: Context): string {
   return c.req.header("x-request-id") || Bun.randomUUIDv7();
-}
-
-function clientIpOf(c: Context): string {
-  const forwarded = c.req.header("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
-  return c.req.header("x-real-ip") || "unknown";
 }
 
 async function readJson(c: Context, maxBytes: number): Promise<Record<string, unknown>> {
@@ -112,7 +107,7 @@ export function homeWidgetRuntimeRoutes(deps: AppDeps) {
   ) => {
     const started = Date.now();
     const tokenKey = keyOfToken(token);
-    const ipKey = hashId(clientIpOf(c));
+    const ipKey = hashId(requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES));
     try {
       if (!deps.config.HOME_WIDGETS)
         return apiError(c, 404, "home_widgets.off", "Douggy Widgets are disabled on this server");

@@ -6,6 +6,7 @@ import { jwtClaims, nameIsPassword } from "@dougbot/client/lib/text";
 import type { Config } from "@dougbot/config";
 import { and, type Database, eq, ne, schema } from "@dougbot/db";
 import {
+  ACCOUNT_TOKEN_FIELDS,
   accountBlock,
   addressHeld,
   announceProfile,
@@ -31,6 +32,7 @@ import {
   isAgentesCloud,
   isFeedbackRelay,
   onUserCreated,
+  openAccountToken,
   pinnedOwner,
   queueEmail,
   recordSession,
@@ -38,6 +40,7 @@ import {
   requestLocale,
   revokeUserApps,
   type SignupPolicy,
+  sealAccountToken,
   sendProofCode,
   sha256,
   signupAdmission,
@@ -69,6 +72,7 @@ import { z } from "zod";
 import { listOf } from "./app-links";
 import { desktopSignIn, FRESH_SIGN_IN_MS } from "./desktop-sign-in";
 import { googleRelayOrigin, googleRelaySignIn, managedOrigin } from "./google-relay-sign-in";
+import { requestIp } from "./http/client-ip";
 import { humanCheckRefusal } from "./http/human-check";
 import { humanPassesFor } from "./http/human-pass";
 import type { Logger } from "./logger";
@@ -217,6 +221,7 @@ export function createAuth(deps: {
         verification: schema.verifications,
       },
     }),
+    account: { additionalFields: sealedAccountTokens(config.AGENTES_SECRET) },
     user: {
       additionalFields: { locale: { type: "string", required: false, input: false } },
       // The same account under a new address (Sua conta › Perfil), only through `changeAccountEmail`: a link to the new
@@ -373,7 +378,7 @@ export function createAuth(deps: {
       },
     },
     advanced: {
-      ipAddress: { trustedProxies: config.TRUSTED_PROXIES },
+      ipAddress: authIpAddress(),
       ...(managedOrigin(config)
         ? {
             cookiePrefix: "__Host-better-auth",
@@ -552,6 +557,39 @@ export function createAuth(deps: {
 export type Auth = ReturnType<typeof createAuth>;
 
 /**
+ * The tokens a sign-in provider gives, sealed as Better Auth's adapter writes `accounts` and opened as it reads them
+ * (ADR 0007); a row written before that, in plain text, reads as it is and is sealed at the person's next sign-in. Not
+ * Better Auth's `encryptOAuthTokens`: that one leaves `idToken` in plain text. These take the place of the same three
+ * fields of its own account table, which its types don't foresee: hence the cast.
+ */
+export const sealedAccountTokens = (secret: string) =>
+  Object.fromEntries(
+    ACCOUNT_TOKEN_FIELDS.map((field) => [
+      field,
+      {
+        type: "string",
+        required: false,
+        returned: false,
+        transform: {
+          input: (value: unknown) => (typeof value === "string" ? sealAccountToken(secret, field, value) : value),
+          output: (value: unknown) => (typeof value === "string" ? openAccountToken(secret, field, value) : value),
+        },
+      },
+    ]),
+  ) as unknown as Record<string, never>;
+
+/**
+ * The header Better Auth reads the client's address from: the app's own (`requestIp`, the one every other limit
+ * counts by), which `authHandler` writes over whatever came in. Better Auth's own reading of `x-forwarded-for` keeps
+ * only a one-value header without `trustedProxies`, and never walks past a proxy on the network, so a chain of two
+ * put everyone in one bucket for sign-in and password resets.
+ */
+export const AUTH_CLIENT_IP_HEADER = "x-dougbot-client-ip";
+
+/** `advanced.ipAddress` of Better Auth: the address `authHandler` settled, and nothing a client wrote. */
+export const authIpAddress = () => ({ ipAddressHeaders: [AUTH_CLIENT_IP_HEADER] });
+
+/**
  * This request to Better Auth (`authHandler`): when it began, and the address a provider gave its sign-in
  * (`noteProviderEmail`).
  */
@@ -595,8 +633,11 @@ async function signInStartedAt(): Promise<number | null> {
  * the sign-in page with the provider's address, so the page can offer that account a new password by email; the
  * second as `PROVIDER_EMAIL_UNVERIFIED`, since a new password changes nothing there.
  */
-export function authHandler(auth: Auth, db: Database) {
+export function authHandler(auth: Auth, db: Database, trustedProxies?: readonly string[]) {
   return (request: Request) => {
+    const ip = requestIp(request.headers, trustedProxies);
+    if (ip === "unknown") request.headers.delete(AUTH_CLIENT_IP_HEADER);
+    else request.headers.set(AUTH_CLIENT_IP_HEADER, ip);
     const seen: { startedAt: number; email?: string } = { startedAt: Date.now() };
     return authRequest.run(seen, async () => {
       let res: Response;

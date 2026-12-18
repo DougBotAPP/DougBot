@@ -2706,6 +2706,17 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "team_incidents_org_run_idx" ON "team_incidents" ("org_id", "run_id")`,
   // Daily/monthly usage caps in USD or tokens per workspace and per agent (docs/adr/doug-0134-usage-caps.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "usage_caps" jsonb NOT NULL DEFAULT '{}'::jsonb`,
+  // What the model calls in flight may still use of those caps (docs/adr/doug-0134-usage-caps.md, addendum 2026-12-18).
+  `CREATE TABLE IF NOT EXISTS "usage_cap_holds" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid,
+    "nano_usd" bigint NOT NULL,
+    "tokens" bigint NOT NULL,
+    "expires_at" timestamp with time zone NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "usage_cap_holds_org_id_expires_at_index" ON "usage_cap_holds" USING btree ("org_id", "expires_at")`,
   // Workspace guardrails and governance: the kill switch, domain and recipient policies, mandatory approvals and DLP
   // (docs/adr/doug-0136-guardrails-and-governance.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "guardrails" jsonb NOT NULL DEFAULT '{}'::jsonb`,

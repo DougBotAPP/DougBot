@@ -81,6 +81,7 @@ export class ModelBrain implements Brain {
       agent,
       runId: turn.runId,
       personId: turn.personId ?? null,
+      personWaiting: turn.personWaiting ?? false,
       system: laid.system,
       messages: laid.messages ?? messages,
       ...(laid.notes ? { notes: laid.notes } : {}),

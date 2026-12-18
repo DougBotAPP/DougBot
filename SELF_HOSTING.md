@@ -692,6 +692,11 @@ another proxy or a CDN in front of nginx, send the chain instead (`$proxy_add_x_
 list those proxies' addresses or ranges in `TRUSTED_PROXIES`, comma-separated: the chain is read from
 the right past every trusted hop, and the first other address is the client.
 
+The header counts only from a proxy: a connection from `TRUSTED_PROXIES`, loopback or a private address.
+Anyone who reaches the port from a public address is counted by that address. On a machine or network
+where others can reach DougBot's port too, list your proxy in `TRUSTED_PROXIES` and set
+`TRUSTED_PROXIES_STRICT=on`: then only the list counts.
+
 </details>
 
 <details>
@@ -1035,6 +1040,7 @@ ones a self-hosted instance usually touches:
 | `ALLOW_SIGNUP` | `false` | `true` lets anyone create an account. |
 | `OWNER_CLAIM_SHA256` | | While no account exists, only the owner link made with it creates the first one (Sign-up, below). `OWNER_KEY_SHA256` is the desktop app's. |
 | `TRUSTED_PROXIES` | | Proxies in front of your proxy (see nginx above). |
+| `TRUSTED_PROXIES_STRICT` | `off` | `on`: only `TRUSTED_PROXIES` may name the client, loopback and private addresses no longer by themselves. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | "Sign in with Google", redirect URI `{PUBLIC_URL}/api/auth/callback/google`. `GITHUB_*` and `APPLE_*` work the same way. |
 | `GOOGLE_RELAY_URL` | `https://dougbot.app` | Without a Google client of your own and with an https `PUBLIC_URL`, the web's "Continue with Google" goes through DougBot's site, which then learns which Google account signs in to this server's address and keeps it a few minutes at most (docs/adr/doug-0061-google-relay.md). `off` turns it off. |
 | `APPLE_TEAM_ID` + `APPLE_APP_BUNDLE_ID`, `ANDROID_APP_PACKAGE` + `ANDROID_APP_CERT_SHA256` | | For a phone app you build yourself with `EXPO_PUBLIC_API_URL` set to this server: links to its pages (a conversation, a message, a thread, an agent, a task, a routine, an approval, the inbox, settings, invitations, password resets) open in the app instead of the browser. The server then publishes `/.well-known/apple-app-site-association` (also at `/apple-app-site-association`) and `/.well-known/assetlinks.json`; your proxy must pass them through as they are, with no redirect. Several bundle ids or packages are comma-separated. The fingerprints are the SHA-256 of Google Play's app signing key and of your upload key. Without them, links open the website, as before. |
@@ -1060,7 +1066,7 @@ ones a self-hosted instance usually touches:
 | `COMPOSIO_AUTH_CONFIGS`, `COMPOSIO_CALLS_PER_MONTH` | `0` for the cap (none) | Auth configs of your own per toolkit (`googledrive=ac_…`), and the Composio calls a workspace may make per month. |
 | `CONNECTOR_GOOGLE_CLIENT_ID`, `CONNECTOR_GOOGLE_CLIENT_SECRET` | | Direct Google Workspace OAuth app (Gmail, Google Calendar and Google Drive), redirect URI `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Works without Composio or `GOOGLE_RELAY`. |
 | `CONNECTOR_GOOGLE_BUNDLES` | `calendar,drive,gmail` | Comma-separated bundles users may request (`calendar`, `drive`, `drive_file`, `gmail`). Use `drive_file` instead of `drive` to limit access to created/opened files. |
-| `CONNECTOR_GOOGLE_PUBSUB_TOPIC`, `CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE` | | Optional Google Cloud Pub/Sub topic (`projects/…/topics/…`) for real-time Gmail push notifications to `{PUBLIC_URL}/api/webhooks/google/gmail`, plus the expected OIDC JWT audience URL. |
+| `CONNECTOR_GOOGLE_PUBSUB_TOPIC`, `CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE` | | Optional Google Cloud Pub/Sub topic (`projects/…/topics/…`) for real-time Gmail push notifications to `{PUBLIC_URL}/api/webhooks/google/gmail`, plus the expected OIDC JWT audience (default: that address). |
 
 **A small ARM server (2 CPUs, 12 GB).** `deploy/profiles/arm64-2c-12g.env` and `arm64-2c-12g.override.yml` size
 an install for an arm64 server with 2 CPUs and 12 GB of memory (an Oracle Cloud Ampere A1 with 2 OCPUs, for example).
@@ -1312,7 +1318,7 @@ as an authorized redirect URI, and set `CONNECTOR_GOOGLE_CLIENT_ID` and `CONNECT
 - **Gmail push notifications (optional):** without Pub/Sub, Gmail routines poll incrementally via `history.list`. For
   instant push delivery, grant `gmail-api-push@system.gserviceaccount.com` **Pub/Sub Publisher** on a topic, set
   `CONNECTOR_GOOGLE_PUBSUB_TOPIC=projects/<project>/topics/<topic>`, point a push subscription with OIDC authentication at
-  `{PUBLIC_URL}/api/webhooks/google/gmail`, and set `CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE` to that webhook URL.
+  `{PUBLIC_URL}/api/webhooks/google/gmail`, and leave its audience empty or the same URL (another one goes in `CONNECTOR_GOOGLE_WEBHOOK_AUDIENCE`).
 
 **Your own MCP servers know who is calling (optional).** An MCP server you run for your own workspace
 (an internal tool your agents use) gets nothing with a call but its key, and a key that leaks works from
