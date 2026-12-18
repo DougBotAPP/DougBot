@@ -6,7 +6,7 @@ import type { AgentScope } from "@dougbot/adapters/machine-protocol";
  * The `Co-authored-by` lines on every commit the agent's own processes make with git (ADR 0156): the server sends
  * them with the work it starts (`AgentScope.coAuthors`), and the runner gives those processes, in their environment
  * only, a `core.hooksPath` to its own hooks folder (`GIT_CONFIG_PARAMETERS`, what `git -c` hands its children) and
- * the lines (`AGENTES_CO_AUTHORS`). Nothing changes in a repository or in anyone's git config: git run outside the
+ * the lines (`DOUGBOT_CO_AUTHORS`). Nothing changes in a repository or in anyone's git config: git run outside the
  * agent's processes (a person's own shell on that computer) never sees it.
  *
  * - Every hook name git knows is the same shim. It runs the repository's own hook of that name first, as git would
@@ -56,9 +56,9 @@ const GIT_HOOKS = [
 ];
 
 /** The lines, one per line. */
-export const CO_AUTHORS_ENV = "AGENTES_CO_AUTHORS";
+export const CO_AUTHORS_ENV = "DOUGBOT_CO_AUTHORS";
 /** The env's own `GIT_CONFIG_PARAMETERS` before ours was added, when it had one. */
-const BEFORE_ENV = "AGENTES_GIT_CONFIG_PARAMETERS";
+const BEFORE_ENV = "DOUGBOT_GIT_CONFIG_PARAMETERS";
 
 export const HOOK_SCRIPT = `#!/bin/sh
 # agentes.chat (ADR 0156): the repository's own hook of this name (else Git LFS's where it uses LFS), then, in

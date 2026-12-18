@@ -398,7 +398,7 @@ test("service install's refusals keep their words as ■: a frame of its own by 
   expect(byHand.exitCode).toBe(1);
   // Without a terminal nothing follows the failure: it's the line a log ends on.
   expect(byHand.stdout.toString()).toBe(`DougBot service install\n■  ${usage}\n`);
-  const framed = install({ AGENTES_FRAME: "1" });
+  const framed = install({ DOUGBOT_FRAME: "1" });
   expect(framed.exitCode).toBe(1);
   expect(framed.stdout.toString()).toBe(`■  ${usage}\n`);
 });

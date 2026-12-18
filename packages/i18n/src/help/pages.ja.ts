@@ -131,7 +131,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
           },
           {
             list: [
-              "[サーバーに agentes.chat をインストール](/help/install-on-a-server)しますが、まだ起動しません: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`。その `.env` の `DOUGBOT_SECRET` を、セットアップが作った値の代わりに `~/.dougbot/.env` の `AGENTES_SECRET` の値にしてから、データベースだけを起動します: `docker compose up -d postgres`。",
+              "[サーバーに agentes.chat をインストール](/help/install-on-a-server)しますが、まだ起動しません: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`。その `.env` の `DOUGBOT_SECRET` を、セットアップが作った値の代わりに `~/.dougbot/.env` の `DOUGBOT_SECRET`（古いバージョンが作ったフォルダーでは `AGENTES_SECRET`） の値にしてから、データベースだけを起動します: `docker compose up -d postgres`。",
               "ダンプを読み込みます: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`。",
               "`docker compose up -d` で起動し、完全なガイドのとおりに `~/.dougbot/files` をコピーして、これまでどおりサインインします。",
             ],

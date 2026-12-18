@@ -16,7 +16,7 @@ You need [Bun](https://bun.sh) (the version in `packageManager` in `package.json
 
 ```sh
 bun install
-cp .env.example .env   # set DATABASE_URL and AGENTES_SECRET (openssl rand -base64 48)
+cp .env.example .env   # set DATABASE_URL and DOUGBOT_SECRET (openssl rand -base64 48)
 bun run dev
 ```
 

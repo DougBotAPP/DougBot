@@ -27,7 +27,7 @@ domain — certificate issued, `PUBLIC_URL` following the domain, both container
 - Coolify v4, current release, on a Linux server.
 - 2 vCPU, 4 GB RAM and 20 GB disk to start (the image is about 2 GB, and the database and the
   files volume grow with use). 8 GB if agents will run commands and a browser on this machine.
-  On a 4 GB host set `AGENTES_MEMORY=3g` (below) so the app's cap still protects Postgres.
+  On a 4 GB host set `DOUGBOT_MEMORY=3g` (below) so the app's cap still protects Postgres.
 - A domain you can point at the server, for HTTPS. Coolify's generated `sslip.io` address is
   `http://` only: Let's Encrypt rate-limits the shared `sslip.io` zone, so it cannot get a
   certificate.
@@ -52,10 +52,13 @@ them by hand:
 | --- | --- |
 | `SERVICE_URL_AGENTES_3000` | The app's domain, routed to port 3000. Managed from **Domains**. |
 | `PUBLIC_URL` | That address without the port. The exact address people open: sign-in, the only browser origin allowed to change anything, and every link the app sends. |
-| `AGENTES_SECRET` | Signs sessions and encrypts every key an organization stores (model providers, connectors, mailboxes, databases). Never change it on a running instance. |
+| `DOUGBOT_SECRET` | Signs sessions and encrypts every key an organization stores (model providers, connectors, mailboxes, databases). Coolify keeps its value as `SERVICE_HEX_64_AGENTESSECRET`, a name that stays so the value does. Never change it on a running instance. |
 | `SERVICE_PASSWORD_POSTGRES` | The database password, used only inside `DATABASE_URL`. |
-| `AGENTES_IMAGE` | The image to run. Defaults to `ghcr.io/dougbotapp/dougbot:latest`; a version tag or a digest holds a version. |
-| `AGENTES_MEMORY` | The cap on the app's memory, swap included. Defaults to `8g`. |
+| `DOUGBOT_IMAGE` | The image to run. Defaults to `ghcr.io/dougbotapp/dougbot:latest`; a version tag or a digest holds a version. |
+| `DOUGBOT_MEMORY` | The cap on the app's memory, swap included. Defaults to `8g`. |
+
+A resource made before the DougBot names may have `AGENTES_IMAGE` and `AGENTES_MEMORY` instead: they are still
+read, and `DOUGBOT_*` wins when both are set.
 
 Coolify writes the resource's variables into `.env` in the deployment directory and passes that
 file to every container, so anything you add under Environment Variables reaches the app without
@@ -131,7 +134,7 @@ reaches the app without editing `docker-compose.yaml` — paste `KEY=value` unde
 Variables** (the bulk editor takes plain lines), save, redeploy.
 
 Four settings in that file belong to Coolify, and pasting them empty breaks the instance:
-`PUBLIC_URL`, `DATABASE_URL`, `AGENTES_SECRET` and `FILES_DIR` (all four are in §2).
+`PUBLIC_URL`, `DATABASE_URL`, `DOUGBOT_SECRET` and `FILES_DIR` (all four are in §2).
 
 The ones most instances change: `SMTP_URL` or `MILLIONSEND_API_KEY` (invitations, password
 resets and budget alerts; without them those emails go to the container log instead),
@@ -150,11 +153,11 @@ telemetry` prints exactly what the report would contain.
 
 ## 8. Upgrade
 
-Change `AGENTES_IMAGE` to a version tag (`ghcr.io/dougbotapp/dougbot:1.4.0`) or leave it on
+Change `DOUGBOT_IMAGE` to a version tag (`ghcr.io/dougbotapp/dougbot:1.4.0`) or leave it on
 `latest` and redeploy. Migrations run on boot; no separate step.
 
 Coolify's **Rollback** page deploys older images of applications it built itself, which is not
-this resource. To go back, set `AGENTES_IMAGE` to the previous tag and redeploy — and note that
+this resource. To go back, set `DOUGBOT_IMAGE` to the previous tag and redeploy — and note that
 migrations do not reverse. Keep the previous tag next to your backups.
 
 After an upgrade, `bun run docs:env` regenerates `.env.example`: read it again for the settings a
@@ -186,12 +189,12 @@ docker exec $(docker ps --format '{{.Names}}' | grep postgres | head -1) \
 docker run --rm -v <project>_files:/data -v "$PWD":/backup alpine \
   tar czf /backup/files-$(date +%F).tgz -C /data .
 
-# 3. AGENTES_SECRET, from Environment Variables in Coolify, in a password manager
+# 3. DOUGBOT_SECRET (SERVICE_HEX_64_AGENTESSECRET), from Environment Variables in Coolify, in a password manager
 ```
 
-Without `AGENTES_SECRET`, a restored database has every organization's stored keys unreadable.
+Without `DOUGBOT_SECRET`, a restored database has every organization's stored keys unreadable.
 Restore with the app stopped: `pg_restore -U agentes -d agentes --clean --if-exists`, unpack the
-files volume, set the same `AGENTES_SECRET`, deploy.
+files volume, set the same `DOUGBOT_SECRET`, deploy.
 
 Coolify's own scheduled backup works on databases it manages itself; the Postgres here is part
 of this resource, so it is not in that list. Run the commands above from a cron job or Coolify's
@@ -205,7 +208,7 @@ Scheduled Tasks.
 | 502 or 503 from the proxy | First boot is migrating, or the app crashed at boot on a config value. | Wait two minutes; then **Runtime Logs**. A config error names the variable. |
 | Migration fails: `type "vector" does not exist` | `DATABASE_URL` points at a Coolify "PostgreSQL" database resource, whose image has no pgvector. | Use the `postgres` service of this file. Moving data means a dump and a restore. |
 | Invitations or password resets never arrive | No `SMTP_URL` or `MILLIONSEND_API_KEY`. | Set one; until then the email is in the log, on purpose. |
-| Container restarts under load | `AGENTES_MEMORY` is at or above the host's RAM. | Lower it (`3g` on a 4 GB host). |
+| Container restarts under load | `DOUGBOT_MEMORY` is at or above the host's RAM. | Lower it (`3g` on a 4 GB host). |
 | `/mcp` fails from claude.ai or ChatGPT, or `.well-known/oauth-*` 403s | A CDN in front is challenging bot-like paths. | Skip challenges and rate limits on `/mcp`, `/.well-known/*` and `/api/oauth/*`. |
 | Uploads over ~100 MB fail | A proxy in front has a body limit. | Coolify's Traefik has none; Cloudflare free has 100 MB. |
 | WebSockets drop every minute | A proxy in front is timing out idle sockets. | Read timeout of 60 s or more; the app pings every 30 s. |
@@ -246,7 +249,7 @@ the same two containers:
 
 | | from this repository (above) | as a catalog template |
 | --- | --- | --- |
-| updates | git: the file is read again at each deploy | the compose is stored in the resource; change `AGENTES_IMAGE` or paste the file |
+| updates | git: the file is read again at each deploy | the compose is stored in the resource; change `DOUGBOT_IMAGE` or paste the file |
 | `postgres` | a container of this resource | the same container, plus a database page and scheduled backups |
 | backup | §9 commands on a schedule | the database page |
 

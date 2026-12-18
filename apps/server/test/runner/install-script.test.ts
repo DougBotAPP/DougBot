@@ -386,7 +386,7 @@ test.skipIf(process.platform === "win32")(
         ...process.env,
         PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
         HOME: dir,
-        AGENTES_RUNNER_HOME: path.join(dir, "home"),
+        DOUGBOT_RUNNER_HOME: path.join(dir, "home"),
       },
       encoding: "utf8",
     });
@@ -417,7 +417,7 @@ test.skipIf(process.platform === "win32")(
         ...process.env,
         PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
         HOME: dir,
-        AGENTES_RUNNER_HOME: path.join(dir, "home"),
+        DOUGBOT_RUNNER_HOME: path.join(dir, "home"),
       },
       // A process group of its own, which the interrupt stays in.
       detached: true,
@@ -451,6 +451,44 @@ test("every Bun build the installer picks has its SHA-256", () => {
   for (const sha of Object.values(RUNNER_BUN_SHA256)) expect(sha).toMatch(/^[0-9a-f]{64}$/);
 });
 
+test.skipIf(process.platform === "win32")(
+  "a home named under agentes.chat's AGENTES_RUNNER_HOME is still the one installed to; DougBot's wins (doug-0210)",
+  () => {
+    const dir = tempDir("install-");
+    dirs.push(dir);
+    const site = path.join(dir, "site");
+    mkdirSync(path.join(site, "runner"), { recursive: true });
+    writeFileSync(path.join(site, "runner", "dougbot-runner.mjs"), "process.exit(0);\n");
+    const { DOUGBOT_RUNNER_HOME: _own, AGENTES_RUNNER_HOME: _old, ...env } = process.env;
+    const install = (homes: Record<string, string>) =>
+      spawnSync("sh", ["-s", "--", "--no-service"], {
+        input: installScript(`file://${site}`),
+        env: { ...env, PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`, HOME: dir, ...homes },
+        encoding: "utf8",
+      });
+    const connected = (home: string) => {
+      mkdirSync(home, { recursive: true });
+      writeFileSync(path.join(home, "config.json"), '{ "token": "agm_x" }\n');
+    };
+    const older = path.join(dir, "older-home");
+    connected(older);
+    expect(install({ AGENTES_RUNNER_HOME: older }).status).toBe(0);
+    // The launcher it writes names the home under DougBot's name.
+    const launcher = readFileSync(path.join(older, "bin", "dougbot-runner"), "utf8");
+    expect(launcher).toContain(older);
+    expect(launcher).toContain("export DOUGBOT_RUNNER_HOME");
+    expect(launcher).not.toContain("AGENTES_");
+
+    const own = path.join(dir, "own-home");
+    connected(own);
+    const other = path.join(dir, "other-home");
+    expect(install({ DOUGBOT_RUNNER_HOME: own, AGENTES_RUNNER_HOME: other }).status).toBe(0);
+    expect(existsSync(path.join(own, "bin", "dougbot-runner"))).toBe(true);
+    expect(existsSync(other)).toBe(false);
+  },
+  20_000,
+);
+
 test.skipIf(process.platform === "win32")("--enroll-file reaches pair, also in a home already connected", () => {
   const dir = tempDir("install-");
   dirs.push(dir);
@@ -473,7 +511,7 @@ test.skipIf(process.platform === "win32")("--enroll-file reaches pair, also in a
         ...process.env,
         PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
         HOME: dir,
-        AGENTES_RUNNER_HOME: home,
+        DOUGBOT_RUNNER_HOME: home,
       },
       encoding: "utf8",
     });
@@ -1348,7 +1386,7 @@ test("service files: systemd unit, launchd plist and the Windows task command", 
   expect(unit).toContain("RestartPreventExitStatus=0 2 3");
   // Restarting the runner (an update) leaves background tasks running.
   expect(unit).toContain("KillMode=process");
-  expect(unit).toContain('Environment="AGENTES_RUNNER_HOME=/home/me/.agentes-runner"');
+  expect(unit).toContain('Environment="DOUGBOT_RUNNER_HOME=/home/me/.agentes-runner"');
   expect(unit).toContain("Description=DougBot runner (connected computer)");
   // The server's own computer as a user unit: the setup's simple mode (ADR 0153 §5).
   expect(systemdUnit(launch, ["host", "--server", "http://127.0.0.1:3000"])).toContain(
@@ -1400,7 +1438,7 @@ test.skipIf(process.platform === "win32")(
           ...process.env,
           PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
           HOME: dir,
-          AGENTES_RUNNER_HOME: home,
+          DOUGBOT_RUNNER_HOME: home,
         },
         encoding: "utf8",
       });
@@ -1563,7 +1601,7 @@ const WINDOWS_CMDLETS: Record<string, string[] | "builtin"> = {
 };
 /** Variables Windows sets for every signed-in user, and the installer's own. */
 const WINDOWS_ENV = ["PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432", "USERPROFILE", "USERDOMAIN", "USERNAME"];
-const OWN_ENV = ["AGENTES_RUNNER_HOME", "AGENTES_FRAME"];
+const OWN_ENV = ["DOUGBOT_RUNNER_HOME", "AGENTES_RUNNER_HOME", "DOUGBOT_FRAME"];
 /** .NET Framework 4.x types (what Windows PowerShell 5.1 runs on) the installer uses. */
 const FRAMEWORK_TYPES = [
   "Security.Principal.WindowsIdentity",

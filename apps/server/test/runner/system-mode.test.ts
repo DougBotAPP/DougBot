@@ -68,7 +68,7 @@ test("the system unit: root, from boot, a PATH root owns, and tasks outlive a re
   expect(SYSTEM_UNIT_PATH).toBe("/etc/systemd/system/agentes-runner.service");
   const unit = systemdSystemUnit({ runtime: BUN, script: BUNDLE, home: SYSTEM_RUNNER_HOME });
   expect(unit).toContain(`ExecStart="${BUN}" "${BUNDLE}" start`);
-  expect(unit).toContain('Environment="AGENTES_RUNNER_HOME=/var/lib/agentes-runner"');
+  expect(unit).toContain('Environment="DOUGBOT_RUNNER_HOME=/var/lib/agentes-runner"');
   expect(unit).toContain('Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"');
   expect(unit).toContain("Restart=always");
   expect(unit).toContain("RestartPreventExitStatus=0 2 3");
@@ -652,7 +652,7 @@ test.if(posix)("install.sh: --system needs root, and its flags go with it", () =
   const elsewhere = spawnSync("sh", ["-s", "--", "--server", "http://127.0.0.1:9/", "--no-service"], {
     input: installScript("https://agentes.test"),
     encoding: "utf8",
-    env: { ...process.env, HOME: h, AGENTES_RUNNER_HOME: path.join(h, "runner-home") },
+    env: { ...process.env, HOME: h, DOUGBOT_RUNNER_HOME: path.join(h, "runner-home") },
   });
   expect(elsewhere.stdout).toContain("◒  Downloading the runner from http://127.0.0.1:9\n");
 });
@@ -676,7 +676,7 @@ test.if(posix)("install.sh --runner-sha256: a bundle with another SHA-256 is nev
         ...process.env,
         PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
         HOME: h,
-        AGENTES_RUNNER_HOME: runnerHome,
+        DOUGBOT_RUNNER_HOME: runnerHome,
       },
     });
   const installed = path.join(runnerHome, "dougbot-runner.mjs");

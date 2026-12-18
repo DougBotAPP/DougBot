@@ -141,7 +141,7 @@ describe("the homes on disk", () => {
     expect(plist).toContain("<string>chat.agentes.runner.desktop.a1b2c3d4</string>");
     expect(plist).toContain("<string>/Applications/DougBot.app/Contents/Resources/bin/agentes-runner</string>");
     expect(plist).toContain("<string>start</string>");
-    expect(plist).toContain("<key>AGENTES_RUNNER_HOME</key>");
+    expect(plist).toContain("<key>DOUGBOT_RUNNER_HOME</key>");
     expect(plist).toContain("<string>/Users/ana/.agentes-runner/orgs/a1b2c3d4</string>");
     expect(plist).toContain("<key>AbandonProcessGroup</key>");
     expect(plist).toContain("/usr/bin:/bin&amp;x");

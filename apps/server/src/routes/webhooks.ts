@@ -523,7 +523,7 @@ export function registerWebhookReceiver(api: OpenAPIHono, deps: AppDeps) {
   api.get("/connector-media/:token", async (c) => {
     const files = deps.extras?.artifacts;
     if (!files) return c.json({ error: "not found" }, 404);
-    const file = await openConnectorMedia({ ...files, secret: deps.config.AGENTES_SECRET }, c.req.param("token"));
+    const file = await openConnectorMedia({ ...files, secret: deps.config.DOUGBOT_SECRET }, c.req.param("token"));
     if (!file) return c.json({ error: "not found" }, 404);
     return new Response(file.bytes, {
       headers: {

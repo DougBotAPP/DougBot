@@ -130,7 +130,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
           },
           {
             list: [
-              "[Install agentes.chat on a server](/help/install-on-a-server) without starting it yet: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. In its `.env`, set `DOUGBOT_SECRET` to the value of `AGENTES_SECRET` in `~/.dougbot/.env`, replacing the one the setup made, then start only the database: `docker compose up -d postgres`.",
+              "[Install agentes.chat on a server](/help/install-on-a-server) without starting it yet: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. In its `.env`, set `DOUGBOT_SECRET` to the value of `DOUGBOT_SECRET` (`AGENTES_SECRET` in a folder made by an older version) in `~/.dougbot/.env`, replacing the one the setup made, then start only the database: `docker compose up -d postgres`.",
               "Load the dump: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
               "Start it with `docker compose up -d`, copy `~/.dougbot/files` into it as the full guide shows, and sign in as before.",
             ],

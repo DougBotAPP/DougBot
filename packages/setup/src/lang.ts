@@ -3,6 +3,7 @@
  * addendum 2026-12-04). One setup runs in one language, chosen once at its start (`setLang`); until then the library
  * speaks English. install.sh chooses the same way: a test holds the two alike.
  */
+import { dougbotEnv } from "./env";
 import { en, type Text } from "./text/en";
 import { pt } from "./text/pt";
 
@@ -35,13 +36,7 @@ export function askedLang(argv: string[], env: Env): string | undefined {
     if (arg === "--lang") flag = argv[i + 1];
     else if (arg.startsWith("--lang=")) flag = arg.slice("--lang=".length);
   });
-  return (
-    flag?.trim() ||
-    env.DOUGBOT_SETUP_LANG?.trim() ||
-    env.AGENTES_SETUP_LANG?.trim() ||
-    env.DOUGBOT_LANG?.trim() ||
-    undefined
-  );
+  return flag?.trim() || dougbotEnv(env, "DOUGBOT_SETUP_LANG")?.trim() || env.DOUGBOT_LANG?.trim() || undefined;
 }
 
 /** The run's language: the one asked for, else the locale's (also where what was asked is no language it speaks). */

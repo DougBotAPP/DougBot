@@ -47,7 +47,7 @@ import { runCoAuthors } from "./signature";
 export interface MachineGitDeps {
   db: Database;
   hub: MachineCaller;
-  /** Our public URL and AGENTES_SECRET (the proxy credential is an HMAC of it). */
+  /** Our public URL and DOUGBOT_SECRET (the proxy credential is an HMAC of it). */
   git: { publicUrl: string; secret: string };
   /** Our GitHub App (ADR 0116): fetches straight from GitHub where it is installed. */
   github?: { app: GitHubAppConfig; http: GitHubHttp } | null;

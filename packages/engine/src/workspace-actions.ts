@@ -134,7 +134,7 @@ export const INVITE_ACTION = "invite_people";
 export interface ActionDeps {
   db: Database;
   pubsub?: PubSub;
-  /** The server's address and `AGENTES_SECRET`: invitations an action sends link back to it. */
+  /** The server's address and `DOUGBOT_SECRET`: invitations an action sends link back to it. */
   server?: ServerLinks;
   /** What the channel screen's deletion passes: its missions stop on their computers, its mail routines' triggers go. */
   hub?: AgentDeletionDeps["hub"];

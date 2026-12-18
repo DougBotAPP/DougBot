@@ -659,9 +659,9 @@ export function buildLaunchAgentPlist(label: string, binary: string, homeDir: st
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>AGENTES_RUNNER_HOME</key>
+    <key>DOUGBOT_RUNNER_HOME</key>
     <string>${xmlEscape(homeDir)}</string>
-    <key>AGENTES_RUNNER_SERVICE</key>
+    <key>DOUGBOT_RUNNER_SERVICE</key>
     <string>launchd</string>
     <key>PATH</key>
     <string>${xmlEscape(pathEnv)}</string>

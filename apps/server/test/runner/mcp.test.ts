@@ -423,7 +423,7 @@ test("executor arguments: Claude Code gets our MCP config, our tools allowed and
         type: "stdio",
         command: "/usr/bin/node",
         args: ["/opt/r.mjs", "mcp", "--task", TASK],
-        env: { AGENTES_MCP_TOKEN: "t", AGENTES_MCP_SOCKET: "/s" },
+        env: { DOUGBOT_MCP_TOKEN: "t", DOUGBOT_MCP_SOCKET: "/s" },
       },
     },
   });
@@ -467,12 +467,12 @@ test.skipIf(!posix)(
     const info = tasks.mcpTask(TASK);
     expect(info).toMatchObject({ missionId: "0193aaaa-0000-7000-8000-0000000000bb", running: true });
     const config = JSON.parse(readFileSync(path.join(home, "tasks", TASK, "mcp.json"), "utf8"));
-    expect(config.mcpServers.agentes.env.AGENTES_MCP_TOKEN).toBe(info?.token);
+    expect(config.mcpServers.agentes.env.DOUGBOT_MCP_TOKEN).toBe(info?.token);
     expect(config.mcpServers.agentes.args).toEqual(["/opt/agentes-runner.mjs", "mcp", "--task", TASK]);
     // Where it runs, so plain reads there need no card.
-    const cwd = config.mcpServers.agentes.env.AGENTES_MCP_CWD as string;
+    const cwd = config.mcpServers.agentes.env.DOUGBOT_MCP_CWD as string;
     expect(path.isAbsolute(cwd)).toBe(true);
-    expect(String(config.mcpServers.agentes.env.AGENTES_MCP_FOLDERS).split(path.delimiter)).toContain(cwd);
+    expect(String(config.mcpServers.agentes.env.DOUGBOT_MCP_FOLDERS).split(path.delimiter)).toContain(cwd);
     expect(existsSync(path.join(home, "tasks", TASK, "mcp-token"))).toBe(true);
     // The token never leaves the machine (not in the journal's view sent to the server).
     expect(JSON.stringify(tasks.list())).not.toContain(info?.token ?? "none");

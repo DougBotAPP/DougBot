@@ -485,7 +485,7 @@ describe("SWAS, the clients the team runs (deploy/swas)", () => {
       __UID__: "1000000064",
       __REDE__: "10.64.64",
       __PUBLIC_URL__: "https://cliente.example.com",
-      __AGENTES_SECRET__: randomBytes(48).toString("base64"),
+      __DOUGBOT_SECRET__: randomBytes(48).toString("base64"),
       __OWNER_CLAIM_SHA256__: "a".repeat(64),
       __CHAVE_DA_CASA__: "",
       __TETO_DA_CASA__: "",
@@ -536,6 +536,15 @@ describe("Coolify (deploy/coolify/docker-compose.yaml)", () => {
     };
     const { config, compose: c } = assertDockerParity("deploy/coolify/docker-compose.yaml", "agentes", coolify);
     expect(config.PUBLIC_URL).toBe(coolify.SERVICE_URL_AGENTES);
+    // The secret Coolify generated once, kept under its magic variable's name: the app reads it as DOUGBOT_SECRET.
+    expect(config.DOUGBOT_SECRET).toBe(coolify.SERVICE_HEX_64_AGENTESSECRET);
+    // A resource made before the DougBot names holds its image under AGENTES_IMAGE: still the one run; DougBot's wins.
+    const image = (vars: Record<string, string>) => interpolate(c.services.agentes?.image ?? "", vars);
+    expect(image({})).toBe(IMAGE);
+    expect(image({ AGENTES_IMAGE: "ghcr.io/dougbotapp/dougbot:1.2.0" })).toBe("ghcr.io/dougbotapp/dougbot:1.2.0");
+    expect(image({ AGENTES_IMAGE: "x:1", DOUGBOT_IMAGE: "ghcr.io/dougbotapp/dougbot:1.3.0" })).toBe(
+      "ghcr.io/dougbotapp/dougbot:1.3.0",
+    );
     for (const name of ["whatsapp", "whatsapp-db", "meeting-egress", "meeting-bot"])
       expect([name, Boolean(c.services[name])]).toEqual([name, true]);
   });

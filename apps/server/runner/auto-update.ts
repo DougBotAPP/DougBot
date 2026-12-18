@@ -6,9 +6,11 @@
  * box, takes the server's bundle before anything runs (`updateAtStart`). The runner inside a box only asks for the
  * restart: the file it runs from is read-only there, and nothing inside a box writes what the next start trusts.
  */
+
 import { createHash } from "node:crypto";
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { dougbotEnv } from "@dougbot/adapters/env-names";
 import type { StoredConfig } from "./config";
 import { DOUGBOT_BUNDLE, RUNNER_BUNDLE } from "./names";
 
@@ -48,7 +50,7 @@ export function autoUpdateRefusal(s: UpdateSituation): string | null {
   if (!s.script || ![DOUGBOT_BUNDLE, "agentes-runner.mjs"].includes(path.basename(s.script))) {
     return "it doesn't run from the installed bundle";
   }
-  if (!s.env.AGENTES_RUNNER_SERVICE) return "no service starts it again";
+  if (!dougbotEnv(s.env, "DOUGBOT_RUNNER_SERVICE")) return "no service starts it again";
   return null;
 }
 

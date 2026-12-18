@@ -445,7 +445,7 @@ describe("routine webhooks", () => {
     expect(text.match(/https:\/\/agentes\.test\/api\/hooks\/\[token hidden\]/g)).toHaveLength(2);
   });
 
-  test("under a new AGENTES_SECRET the address shown is the one that answers, and the old one stops", async () => {
+  test("under a new DOUGBOT_SECRET the address shown is the one that answers, and the old one stops", async () => {
     f = await setup();
     const routine = await webhookRoutine();
     const ref = await managedWebhookRoutine(f.db, f.owner.id, f.org.id, routine.id);

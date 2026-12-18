@@ -26,6 +26,7 @@ import { homedir, networkInterfaces, totalmem } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { type BoxCommands, boxSaid, parseBoxStatus, pastaRefused, settleBox, simpleBoxCommands } from "./box";
+import { dougbotEnv } from "./env";
 import { currentLang, detectLang, setLang, t } from "./lang";
 import {
   APP_SERVICE,
@@ -184,7 +185,7 @@ const help = () =>
   );
 
 /** The runner's home for the person running the setup, as the computers' installer picks it. */
-const RUNNER_HOME = process.env.AGENTES_RUNNER_HOME || join(homedir(), ".agentes-runner");
+const RUNNER_HOME = dougbotEnv(process.env, "DOUGBOT_RUNNER_HOME") || join(homedir(), ".agentes-runner");
 
 class SetupError extends Error {
   constructor(readonly problem: Problem) {

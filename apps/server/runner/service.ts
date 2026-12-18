@@ -224,8 +224,8 @@ function runnerService(
     program: [launch.runtime, ...(launch.script ? [launch.script] : [])],
     args: o.args ?? ["start"],
     env: [
-      ["AGENTES_RUNNER_HOME", launch.home],
-      ["AGENTES_RUNNER_SERVICE", o.manager],
+      ["DOUGBOT_RUNNER_HOME", launch.home],
+      ["DOUGBOT_RUNNER_SERVICE", o.manager],
       ["PATH", o.path],
     ],
     finalExits: [0, 2, 3],

@@ -62,7 +62,7 @@ export interface CommandScope {
   folders: string[];
   /** The person's home, for `~`. */
   home?: string;
-  /** The runner's own home wherever it is (`AGENTES_RUNNER_HOME`): its accounts, tokens and settings are secrets. */
+  /** The runner's own home wherever it is (`DOUGBOT_RUNNER_HOME`): its accounts, tokens and settings are secrets. */
   runnerHome?: string;
 }
 
@@ -2259,11 +2259,12 @@ const ENCODED_RUN: ReadonlyArray<readonly RegExp[]> = [
   [/\bfrombase64string\b/i, /\b(iex|invoke-expression)\b|\[scriptblock\]::create/i],
 ];
 /**
- * The runner's own variables read (`$AGENTES_MCP_TOKEN`, `os.environ["AGENTES_RUNNER_HOME"]`, PowerShell's
- * `$env:AGENTES_MCP_TOKEN`, cmd's `%AGENTES_MCP_TOKEN%`), not their names in a search. Any case: Windows ignores it.
+ * The runner's own variables read (`$DOUGBOT_MCP_TOKEN`, `os.environ["DOUGBOT_RUNNER_HOME"]`, PowerShell's
+ * `$env:DOUGBOT_MCP_TOKEN`, cmd's `%DOUGBOT_MCP_TOKEN%`), not their names in a search. Any case: Windows ignores it.
+ * Under agentes.chat's `AGENTES_` too: a runner that has not updated yet still sets them so (doug-0210).
  */
 const RUNNER_VARIABLE =
-  /(\$\{?|\$env:|%|environ\s*\[\s*["']|environ\.get\(\s*["']|getenv\(\s*["']|getenvironmentvariable\(\s*["']|process\.env\.|process\.env\[\s*["']|ENV\[\s*["'])AGENTES_(RUNNER_HOME|MCP_TOKEN|MCP_SOCKET)\b/i;
+  /(\$\{?|\$env:|%|environ\s*\[\s*["']|environ\.get\(\s*["']|getenv\(\s*["']|getenvironmentvariable\(\s*["']|process\.env\.|process\.env\[\s*["']|ENV\[\s*["'])(DOUGBOT|AGENTES)_(RUNNER_HOME|MCP_TOKEN|MCP_SOCKET)\b/i;
 const FORK_BOMB = /([\w:]+)\s*\(\s*\)\s*\{\s*\1\s*\|\s*\1\s*&/;
 /** The proxy variables set, emptied or dropped, in a shell or in code (`HTTPS_PROXY= curl`, `del os.environ["NO_PROXY"]`). */
 const PROXY_TEXT: readonly RegExp[] = [

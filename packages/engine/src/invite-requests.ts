@@ -874,7 +874,7 @@ export type JoinApproval = { outcome: "joined" } | { outcome: "invited"; url: st
  */
 export async function approveJoinRequest(
   /**
-   * `secret`: `AGENTES_SECRET`, so an invitation an approval sends has a link that can be copied again. `queued`: told
+   * `secret`: `DOUGBOT_SECRET`, so an invitation an approval sends has a link that can be copied again. `queued`: told
    * the email the approval queued (the answer, or a suggestion's invitation), so what became of it can be said.
    */
   deps: Deps & { secret?: string; queued?: (email: QueuedEmail) => void },

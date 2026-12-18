@@ -60,7 +60,7 @@ export function scrollTestRoutes(deps: AppDeps) {
     return {
       db: deps.db,
       blobs: artifacts.blobs,
-      secret: deps.config.AGENTES_SECRET,
+      secret: deps.config.DOUGBOT_SECRET,
       publicUrl: deps.config.PUBLIC_URL,
     };
   };

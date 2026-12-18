@@ -180,8 +180,8 @@ export function createAuth(deps: {
       KEEP_DEVICE_SESSIONS,
       LEAVE_DEVICE_SESSION,
     ],
-    // Derived from AGENTES_SECRET so self-hosters manage a single secret.
-    secret: deriveSecret(config.AGENTES_SECRET, "sessions"),
+    // Derived from DOUGBOT_SECRET so self-hosters manage a single secret.
+    secret: deriveSecret(config.DOUGBOT_SECRET, "sessions"),
     // Apple posts the sign-in result back from its own origin (`response_mode=form_post`).
     // `EXTRA_TRUSTED_ORIGINS` is for an instance opened at more than one address (a LAN IP, a tunnel hostname) besides
     // `PUBLIC_URL`; each is already an origin, as Better Auth compares them.
@@ -312,7 +312,7 @@ export function createAuth(deps: {
               // goes as always.
               const signingUp = request ? new URL(request.url).pathname.endsWith("/sign-up/email") : false;
               const invitation = request?.headers.get(INVITATION_TOKEN_HEADER);
-              const mail = { secret: config.AGENTES_SECRET, proof: request?.headers.get(INVITATION_MAIL_HEADER) };
+              const mail = { secret: config.DOUGBOT_SECRET, proof: request?.headers.get(INVITATION_MAIL_HEADER) };
               if (signingUp && invitation && (await holdsInvitation(db, user.email, invitation, mail))) return;
               if (!(await emailAllowed("verify-email", user.email))) return;
               const locale = emailLocale(user.locale ?? requestLocale(request?.headers.get("accept-language")));
@@ -442,7 +442,7 @@ export function createAuth(deps: {
             action,
             config.TRUSTED_PROXIES,
             typeof address === "string"
-              ? { passes: humanPassesFor(deriveSecret(config.AGENTES_SECRET, "human-pass")), email: address }
+              ? { passes: humanPassesFor(deriveSecret(config.DOUGBOT_SECRET, "human-pass")), email: address }
               : undefined,
           );
           if (refused) throw new APIError("FORBIDDEN", refused);

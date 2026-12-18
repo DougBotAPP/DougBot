@@ -157,8 +157,8 @@ test("the prompt tool: plain reads are allowed at once (no card, nothing posted)
   expect(old.calls).toHaveLength(1);
   expect(
     mcpScopeFromEnv({
-      AGENTES_MCP_CWD: "/w/ada/m1/work/x",
-      AGENTES_MCP_FOLDERS: "/w/ada/m1/work/x:/w/ada/m1",
+      DOUGBOT_MCP_CWD: "/w/ada/m1/work/x",
+      DOUGBOT_MCP_FOLDERS: "/w/ada/m1/work/x:/w/ada/m1",
       HOME: "/Users/w",
     }),
   ).toEqual({
@@ -166,9 +166,9 @@ test("the prompt tool: plain reads are allowed at once (no card, nothing posted)
     folders: ["/w/ada/m1/work/x", "/w/ada/m1"],
     home: "/Users/w",
   });
-  expect(mcpScopeFromEnv({ AGENTES_MCP_CWD: "relative" })).toBeUndefined();
+  expect(mcpScopeFromEnv({ DOUGBOT_MCP_CWD: "relative" })).toBeUndefined();
   // The runner's own home, wherever it is (system mode), is read by nothing either: its accounts are there.
-  const system = mcpScopeFromEnv({ AGENTES_MCP_CWD: "/w/ada", AGENTES_RUNNER_HOME: "/var/lib/agentes-runner" });
+  const system = mcpScopeFromEnv({ DOUGBOT_MCP_CWD: "/w/ada", DOUGBOT_RUNNER_HOME: "/var/lib/agentes-runner" });
   expect(system?.runnerHome).toBe("/var/lib/agentes-runner");
   const account = "/var/lib/agentes-runner/accounts/claude_code/0193dddd-0000-4000-8000-000000000001";
   const local = server([{ behavior: "allow" }]);
@@ -185,7 +185,7 @@ test("the prompt tool: plain reads are allowed at once (no card, nothing posted)
   expect(
     claudeMcpConfig({ command: ["node", "r.mjs"], taskId: "t1", socketPath: "/s", token: "t", runnerHome: "/srv/r" })
       .mcpServers.agentes.env,
-  ).toMatchObject({ AGENTES_RUNNER_HOME: "/srv/r" });
+  ).toMatchObject({ DOUGBOT_RUNNER_HOME: "/srv/r" });
 });
 
 test("the prompt tool: pending, then allowed (the input comes back as is)", async () => {
@@ -278,8 +278,8 @@ test("an agent that never asks: a held command is refused with where it runs, ne
   const secret = await permissionPrompt(bash("cat ~/.ssh/id_rsa"), s.call, { ...instant, asks: "never" });
   expect(secret).toEqual(await permissionPrompt(bash("cat ~/.ssh/id_rsa"), s.call, instant));
   expect(s.calls).toHaveLength(0);
-  expect(mcpContextFromEnv({ AGENTES_MCP_ASKS: "never" })).toEqual({ asks: "never" });
-  expect(mcpContextFromEnv({ AGENTES_MCP_ASKS: "sometimes" })).toEqual({});
+  expect(mcpContextFromEnv({ DOUGBOT_MCP_ASKS: "never" })).toEqual({ asks: "never" });
+  expect(mcpContextFromEnv({ DOUGBOT_MCP_ASKS: "sometimes" })).toEqual({});
 });
 
 test("an agent that always asks: a work turn's settings allow only what reads, so every change reaches the prompt", () => {
@@ -299,7 +299,7 @@ test("an agent that always asks: a work turn's settings allow only what reads, s
   ).toEqual(["mcp__agentes", "Skill", "TodoWrite"]);
   const env = claudeMcpConfig({ command: ["node"], taskId: TASK, socketPath: "/s", token: "t", asks: "always" })
     .mcpServers.agentes.env as Record<string, string>;
-  expect(env.AGENTES_MCP_ASKS).toBe("always");
+  expect(env.DOUGBOT_MCP_ASKS).toBe("always");
 });
 
 test("work turns: the prompt tool flag and the mission's allowed commands in the settings (deny list kept)", () => {
@@ -373,9 +373,9 @@ test.skipIf(!hasGit)(
     expect(local.calls).toHaveLength(0);
     // What the MCP process reads from its env.
     expect(
-      mcpContextFromEnv({ AGENTES_MCP_BRANCHES: "agentes/dev/,agentes/0193aaaa/", AGENTES_MCP_TASK: "local" }),
+      mcpContextFromEnv({ DOUGBOT_MCP_BRANCHES: "agentes/dev/,agentes/0193aaaa/", DOUGBOT_MCP_TASK: "local" }),
     ).toEqual({ branches: ["agentes/dev/", "agentes/0193aaaa/"], task: true, local: true });
-    expect(mcpContextFromEnv({ AGENTES_MCP_TASK: "mission", AGENTES_MCP_BRANCHES: "bad branch" })).toEqual({
+    expect(mcpContextFromEnv({ DOUGBOT_MCP_TASK: "mission", DOUGBOT_MCP_BRANCHES: "bad branch" })).toEqual({
       task: true,
     });
     expect(mcpContextFromEnv({})).toEqual({});
@@ -483,7 +483,7 @@ test("ADR 0053 §3: a plan turn's prompts are answered on the computer (reads on
     expect(s.calls).toHaveLength(0);
   }
   // The profile reaches our MCP process through its env.
-  expect(mcpProfileFromEnv({ AGENTES_MCP_PROFILE: "plan" })).toBe("plan");
+  expect(mcpProfileFromEnv({ DOUGBOT_MCP_PROFILE: "plan" })).toBe("plan");
   expect(mcpProfileFromEnv({})).toBe("work");
 });
 

@@ -357,7 +357,7 @@ export const routineRuns = pgTable(
 
 /**
  * A routine started by a webhook (ADR 0106): its own address, `<PUBLIC_URL>/api/hooks/<token>`. The token is an
- * HMAC of `key_id` under a key derived from AGENTES_SECRET, so the address can be shown again while only its hash is
+ * HMAC of `key_id` under a key derived from DOUGBOT_SECRET, so the address can be shown again while only its hash is
  * stored; a new `key_id` (a new address) makes the old one unknown at once. The optional signing secret is sealed.
  */
 export const routineHooks = pgTable("routine_hooks", {

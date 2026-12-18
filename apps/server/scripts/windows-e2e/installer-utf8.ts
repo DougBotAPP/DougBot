@@ -34,7 +34,7 @@ writeFileSync(
   path.join(work, "runner", "agentes-runner.mjs"),
   `import { writeFileSync } from "node:fs";
 import path from "node:path";
-const home = process.env.AGENTES_RUNNER_HOME ?? "";
+const home = process.env.DOUGBOT_RUNNER_HOME ?? "";
 const verb = process.argv[2];
 if (verb === "start" || verb === "status") writeFileSync(path.join(home, verb + ".txt"), home, "utf8");
 if (verb === "start") await new Promise((r) => setTimeout(r, 2000));
@@ -67,7 +67,7 @@ const check = (ok: boolean, what: string) => {
 const run = cp.spawnSync(
   shell,
   ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", `Get-Content -Raw '${script}' | Invoke-Expression`],
-  { encoding: "utf8", env: { ...process.env, AGENTES_RUNNER_HOME: home }, timeout: 180_000 },
+  { encoding: "utf8", env: { ...process.env, DOUGBOT_RUNNER_HOME: home }, timeout: 180_000 },
 );
 console.log(run.stdout, run.stderr);
 check(/Done in/.test(run.stdout), "the installer reaches its last line");

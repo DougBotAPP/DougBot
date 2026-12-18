@@ -15,12 +15,14 @@
  *
  * It listens on 127.0.0.1 only and answers only its own addresses (`ownHostsOnly`).
  */
+
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join, resolve, win32 } from "node:path";
 import { format, parseArgs } from "node:util";
 import { exeName, sidecarDirs } from "@dougbot/adapters";
+import { dougbotEnv } from "@dougbot/adapters/env-names";
 import { loadConfig } from "@dougbot/config";
 import {
   createDatabase,
@@ -536,11 +538,11 @@ export function ownsFolder(text: string, dir: string): boolean {
 /** Exit codes after which a service isn't started again. */
 const FINAL_EXITS: number[] = [EXIT.upgrade, EXIT.otherBuild];
 /** Set in the service's environment: which system starts it. */
-const SERVICE_ENV = "AGENTES_SERVER_SERVICE";
+const SERVICE_ENV = "DOUGBOT_SERVER_SERVICE" as const;
 
 /** launchd starts a service again after any exit but 0, so under it a final exit is 0 (its message is in the log). */
 const serviceExit = (code: number) =>
-  process.env[SERVICE_ENV] === "launchd" && FINAL_EXITS.includes(code) ? EXIT.ok : code;
+  dougbotEnv(process.env, SERVICE_ENV) === "launchd" && FINAL_EXITS.includes(code) ? EXIT.ok : code;
 
 function service(action: string | undefined, dir: string): number {
   const d = serviceDefinition(dir, process.platform === "darwin" ? "launchd" : "systemd");

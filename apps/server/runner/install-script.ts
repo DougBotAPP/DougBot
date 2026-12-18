@@ -431,11 +431,11 @@ download() {
   fi
 }
 
-# The frame from here on, its runner commands drawing in it (AGENTES_FRAME=1): what the refusals above leave out.
+# The frame from here on, its runner commands drawing in it (DOUGBOT_FRAME=1): what the refusals above leave out.
 start_frame() {
   t_intro "connect this computer"
-  AGENTES_FRAME=1
-  export AGENTES_FRAME
+  DOUGBOT_FRAME=1
+  export DOUGBOT_FRAME
 }
 
 # Downloads the runner to $BUNDLE and writes $LAUNCHER (home $RUNNER_HOME, runtime $RUNTIME).
@@ -452,8 +452,8 @@ get_runner() {
   mv -f "$BUNDLE.download" "$BUNDLE"
   {
     printf '#!/bin/sh\\n'
-    printf 'AGENTES_RUNNER_HOME=%s\\n' "$(quote "$RUNNER_HOME")"
-    printf 'export AGENTES_RUNNER_HOME\\n'
+    printf 'DOUGBOT_RUNNER_HOME=%s\\n' "$(quote "$RUNNER_HOME")"
+    printf 'export DOUGBOT_RUNNER_HOME\\n'
     printf 'exec %s %s "$@"\\n' "$(quote "$RUNTIME")" "$(quote "$BUNDLE")"
   } > "$LAUNCHER.new"
   chmod 755 "$LAUNCHER.new"
@@ -1116,12 +1116,14 @@ install_user() {
   # desktop app finds a runner there.
   NAMES=dougbot
   if [ "$(uname -s)" != Linux ] || [ -d "$HOME/.agentes-runner" ]; then NAMES=agentes; fi
-  if [ -n "\${AGENTES_RUNNER_HOME:-}" ] && [ -f "$AGENTES_RUNNER_HOME/agentes-runner.mjs" ]; then NAMES=agentes; fi
-  RUNNER_HOME="\${AGENTES_RUNNER_HOME:-$HOME/.$NAMES-runner}"
+  # A home set under the name before DougBot's (AGENTES_RUNNER_HOME) is still read (docs/adr/doug-0210-dougbot-env-names.md).
+  HOME_SET="\${DOUGBOT_RUNNER_HOME:-\${AGENTES_RUNNER_HOME:-}}"
+  if [ -n "$HOME_SET" ] && [ -f "$HOME_SET/agentes-runner.mjs" ]; then NAMES=agentes; fi
+  RUNNER_HOME="\${HOME_SET:-$HOME/.$NAMES-runner}"
   BUNDLE="$RUNNER_HOME/$NAMES-runner.mjs"
   LAUNCHER="$RUNNER_HOME/bin/$NAMES-runner"
   if [ -f "$RUNNER_HOME/config.json" ] && grep -q '"managedBy": *"desktop"' "$RUNNER_HOME/config.json" 2>/dev/null; then
-    die "this computer is connected by the DougBot app, so manage it there (or set AGENTES_RUNNER_HOME to another folder)"
+    die "this computer is connected by the DougBot app, so manage it there (or set DOUGBOT_RUNNER_HOME to another folder)"
   fi
   not_connected_for_host
   start_frame
@@ -1398,7 +1400,7 @@ function Install-AgentesRunner {
     'ARM64' { $Target = 'windows-aarch64'; $Sha = ${psQuote(sha["windows-aarch64"])} }
     default { throw "There's no runner for Windows on $Arch." }
   }
-  $RunnerHome = if ($env:AGENTES_RUNNER_HOME) { $env:AGENTES_RUNNER_HOME } else { Join-Path $env:USERPROFILE '.agentes-runner' }
+  $RunnerHome = if ($env:DOUGBOT_RUNNER_HOME) { $env:DOUGBOT_RUNNER_HOME } elseif ($env:AGENTES_RUNNER_HOME) { $env:AGENTES_RUNNER_HOME } else { Join-Path $env:USERPROFILE '.agentes-runner' }
   $Config = Join-Path $RunnerHome 'config.json'
   if ((Test-Path $Config) -and ((Get-Content -Raw $Config) -match '"managedBy":\\s*"desktop"')) {
     throw 'This computer is connected by the DougBot app, so manage it there.'
@@ -1438,18 +1440,18 @@ function Install-AgentesRunner {
   $Launcher = Join-Path $Bin 'agentes-runner.cmd'
   # The launcher names nothing by its path: the runner's folder is the one above its own (%~dp0), so it is plain ASCII
   # for any user name and any code page.
-  Save $Launcher @('@echo off', 'for %%I in ("%~dp0..") do set "AGENTES_RUNNER_HOME=%%~fI"', '"%~dp0..\\runtime\\bun.exe" "%~dp0..\\agentes-runner.mjs" %*') $false
+  Save $Launcher @('@echo off', 'for %%I in ("%~dp0..") do set "DOUGBOT_RUNNER_HOME=%%~fI"', '"%~dp0..\\runtime\\bun.exe" "%~dp0..\\agentes-runner.mjs" %*') $false
   # The command under DougBot's name, beside the one every installed computer already has.
   Copy-Item -Force $Launcher (Join-Path $Bin 'dougbot-runner.cmd')
   Step "The runner, from $Server"
   Gap
 
   # Waits until the link's maker lets this computer join (or says no). It draws in this frame.
-  $env:AGENTES_RUNNER_HOME = $RunnerHome
-  $env:AGENTES_FRAME = '1'
+  $env:DOUGBOT_RUNNER_HOME = $RunnerHome
+  $env:DOUGBOT_FRAME = '1'
   & $Bun $Bundle pair --server $Server --link $Link
   $Paired = $LASTEXITCODE
-  Remove-Item Env:AGENTES_FRAME -ErrorAction SilentlyContinue
+  Remove-Item Env:DOUGBOT_FRAME -ErrorAction SilentlyContinue
   if ($Paired -eq 130) { return }
   if ($Paired -ne 0) { throw 'Connecting this computer failed.' }
 
@@ -1459,7 +1461,7 @@ function Install-AgentesRunner {
     try { Stop-Process -Id ((Get-Content -Raw $Lock | ConvertFrom-Json).pid) -Force -ErrorAction SilentlyContinue } catch { }
   }
   $Start = Join-Path $Bin 'agentes-runner-start.ps1'
-  Save $Start @("\`$env:AGENTES_RUNNER_HOME = $(Q $RunnerHome)", "& $(Q $Bun) $(Q $Bundle) start") $true
+  Save $Start @("\`$env:DOUGBOT_RUNNER_HOME = $(Q $RunnerHome)", "& $(Q $Bun) $(Q $Bundle) start") $true
   $Run = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $Start + '"'
   try {
     # The signed-in account as Windows itself names it: on a workgroup computer USERDOMAIN can hold the workgroup's

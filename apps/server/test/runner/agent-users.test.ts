@@ -308,7 +308,7 @@ test("the launcher: the agent's slice, its own temporary folders, its user, abso
     SHELL: "/bin/bash",
     // The shared folder's bin/ (ADR 0115) is named, never on the PATH: every agent can write there.
     PATH: "/usr/local/bin:/usr/bin:/bin",
-    AGENTES_SHARED_BIN: "/home/ag-a1b2c3d4/shared/bin",
+    DOUGBOT_SHARED_BIN: "/home/ag-a1b2c3d4/shared/bin",
     LANG: "C.UTF-8",
     ANDROID_ADB_SERVER_PORT: "31627",
     // A finished build's Gradle and Kotlin daemons give the memory back after 5 idle minutes, not 3 hours.
@@ -317,7 +317,7 @@ test("the launcher: the agent's slice, its own temporary folders, its user, abso
   const launcher = systemLauncher(user, true, false, false, false);
   const p = launcher.prefix;
   for (const systemd of [true, false])
-    expect((systemLauncher(user, systemd, false).env.PATH ?? "").split(":")).not.toContain(env.AGENTES_SHARED_BIN);
+    expect((systemLauncher(user, systemd, false).env.PATH ?? "").split(":")).not.toContain(env.DOUGBOT_SHARED_BIN);
   expect(p.slice(0, 8)).toEqual([
     "/usr/bin/systemd-run",
     "--quiet",
@@ -424,8 +424,8 @@ test("where an agent's /tmp goes is the runner's config: in memory unless `agent
   const user = { id: ANA.id, user: "ag-a1b2c3d4", uid: 21003 };
   const step = () => systemLauncher(user, true, false, false).prefix[8] ?? "";
   const service = () => containersCommand(user, true).join("\n");
-  const before = process.env.AGENTES_RUNNER_HOME;
-  process.env.AGENTES_RUNNER_HOME = home;
+  const before = process.env.DOUGBOT_RUNNER_HOME;
+  process.env.DOUGBOT_RUNNER_HOME = home;
   try {
     // Without the switch, the step as before: an upgrade moves no agent's /tmp and restarts no containers service.
     expect(step()).toBe(systemLauncher(user, true, false, false, false).prefix[8] ?? "");
@@ -439,8 +439,8 @@ test("where an agent's /tmp goes is the runner's config: in memory unless `agent
     writeFileSync(path.join(home, "config.json"), "{");
     expect(step()).not.toContain(AGENT_DISK_TMP_ROOT);
   } finally {
-    if (before === undefined) delete process.env.AGENTES_RUNNER_HOME;
-    else process.env.AGENTES_RUNNER_HOME = before;
+    if (before === undefined) delete process.env.DOUGBOT_RUNNER_HOME;
+    else process.env.DOUGBOT_RUNNER_HOME = before;
   }
 });
 

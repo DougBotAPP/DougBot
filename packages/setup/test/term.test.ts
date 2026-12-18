@@ -306,13 +306,15 @@ describe("what each terminal gets", () => {
     expect(text()).toBe(`▲  ${long}\n●  Next\n   1. ${long}\n`);
   });
 
-  test("inside another program's frame (AGENTES_FRAME=1): no logo and no ┌, straight onto its line", () => {
-    const { term, text } = capture({ depth: 24, env: { AGENTES_FRAME: "1" } });
+  test("inside another program's frame (DOUGBOT_FRAME=1): no logo and no ┌, straight onto its line", () => {
+    const { term, text } = capture({ depth: 24, env: { DOUGBOT_FRAME: "1" } });
     expect(term.inherited).toBe(true);
     term.intro("setup");
     term.gap();
     term.step("Docker 27.3.1");
     expect(screen(text())).toBe("◇  Docker 27.3.1\n");
+    expect(capture({ tty: false, env: { DOUGBOT_FRAME: "1" } }).term.inherited).toBe(true);
+    // An installer from before the DougBot name says so under agentes.chat's (doug-0210).
     expect(capture({ tty: false, env: { AGENTES_FRAME: "1" } }).term.inherited).toBe(true);
   });
 

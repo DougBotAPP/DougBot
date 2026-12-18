@@ -365,7 +365,7 @@ export function createJevKey(deps: {
   // An env key that can't be sent reads as not accepted, and nothing calls with it.
   const envKey = env && KEY_SHAPE.test(env) ? env : null;
   const tsa = { fetch: deps.fetch, baseURL: deps.baseURL };
-  /** The saved row as last read. `key` is null when it doesn't open (another `AGENTES_SECRET`). */
+  /** The saved row as last read. `key` is null when it doesn't open (another `DOUGBOT_SECRET`). */
   let saved: { key: string | null; hint: string; at: number } | null = null;
   const relayUrl = deps.relayUrl ?? null;
   /** The courtesy week as last read: `key` is null when it doesn't open or is for another relay. */

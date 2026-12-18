@@ -179,7 +179,7 @@ describe("AcCaffeinate & LaunchAgent persistence", () => {
     );
     expect(plist).toContain(`<string>${DESKTOP_LAUNCHD_PREFIX}home-123</string>`);
     expect(plist).toContain("<string>start</string>");
-    expect(plist).toContain("<key>AGENTES_RUNNER_HOME</key>");
+    expect(plist).toContain("<key>DOUGBOT_RUNNER_HOME</key>");
     expect(plist).toContain("<key>KeepAlive</key>");
     expect(plist).toContain("<key>RunAtLoad</key>");
   });

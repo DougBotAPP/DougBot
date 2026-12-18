@@ -43,7 +43,7 @@ import { xmlEscape, xmlUnescape } from "./xml";
  */
 
 /** Bumped whenever what `lookFiles` writes changes. */
-export const LOOK_VERSION = 11;
+export const LOOK_VERSION = 12;
 
 /** Orchis's light theme (GTK and xfwm4), else GTK's Adwaita and xfwm4's Default. */
 export type LookTheme = "orchis" | "stock";
@@ -499,7 +499,7 @@ ${
 `;
 
 /** A Terminal the runner opens again (`desktop-session.ts`) carries its one-line note in this variable. */
-export const TERMINAL_NOTE_ENV = "AGENTES_TERMINAL_NOTE";
+export const TERMINAL_NOTE_ENV = "DOUGBOT_TERMINAL_NOTE";
 
 /**
  * `~/.bashrc` first (`--rcfile` reads this file in its place; Debian's and Ubuntu's bash still read
@@ -513,9 +513,9 @@ const bashrc = (name: string) =>
   [
     "# The desktop's Terminal: the shell's own setup, then the agent's name in the prompt and the window's title.",
     "[ -r ~/.bashrc ] && . ~/.bashrc",
-    `AGENTES_NAME=${shQuote(name)}`,
+    `DOUGBOT_NAME=${shQuote(name)}`,
     "shopt -s promptvars",
-    String.raw`PS1='\[\e]0;$AGENTES_NAME: \w\a\]\[\e[1;32m\]$AGENTES_NAME\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '`,
+    String.raw`PS1='\[\e]0;$DOUGBOT_NAME: \w\a\]\[\e[1;32m\]$DOUGBOT_NAME\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '`,
     `[ -n "\${${TERMINAL_NOTE_ENV}-}" ] && printf '%s\\n\\n' "$${TERMINAL_NOTE_ENV}"; unset ${TERMINAL_NOTE_ENV}`,
     // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameters, not a template literal
     'PROMPT_COMMAND="history -a${PROMPT_COMMAND:+; $PROMPT_COMMAND}"',

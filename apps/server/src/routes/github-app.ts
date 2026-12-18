@@ -82,7 +82,7 @@ const Setup = z
     slug: z.string().nullable(),
     htmlUrl: z.string().nullable().openapi({ description: "The app's page on GitHub." }),
     state: z.enum(["off", "ok", "invalid"]).openapi({
-      description: "`invalid`: a saved app that doesn't open on this server (another `AGENTES_SECRET`).",
+      description: "`invalid`: a saved app that doesn't open on this server (another `DOUGBOT_SECRET`).",
     }),
     canCreate: z.boolean().openapi({ description: "No app yet: `POST /github-app/manifest` makes one." }),
     events: z
@@ -503,14 +503,14 @@ export function githubAppRoutes(deps: AppDeps) {
           : asked.startsWith("/")
             ? asked
             : "/";
-      const state = issueManifestState(deps.config.AGENTES_SECRET, { userId: user.id, returnTo });
+      const state = issueManifestState(deps.config.DOUGBOT_SECRET, { userId: user.id, returnTo });
       return c.json({ startUrl: `${base}/api/app/github-app/manifest/start?state=${encodeURIComponent(state)}` }, 200);
     },
   );
 
   /** A manifest state this person may still use: theirs, unexpired, and they still own the server here. */
   const manifestState = async (state: string | undefined, userId: string | null) => {
-    const claims = state ? readManifestState(deps.config.AGENTES_SECRET, state) : null;
+    const claims = state ? readManifestState(deps.config.DOUGBOT_SECRET, state) : null;
     if (!claims) return { kind: "refused" as const, refused: "expired" as const, returnTo: "/", app: false };
     const app = isAppReturn(claims.returnTo);
     if (userId !== null && claims.userId !== userId) {

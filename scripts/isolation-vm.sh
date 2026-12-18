@@ -104,7 +104,7 @@ mkdir -p /root/isolation
 cp /mnt/seed/bun /mnt/seed/isolation.root.test.js /root/isolation/
 chmod 755 /root/isolation/bun
 cd /root/isolation
-AGENTES_ROOT_TESTS=1 AGENTES_TEST_RUNNER=/mnt/seed/agentes-runner.mjs ./bun test ./isolation.root.test.js
+DOUGBOT_ROOT_TESTS=1 DOUGBOT_TEST_RUNNER=/mnt/seed/agentes-runner.mjs ./bun test ./isolation.root.test.js
 EOF
 genisoimage -quiet -output "$work/seed.iso" -volid cidata -rational-rock "$seed"
 

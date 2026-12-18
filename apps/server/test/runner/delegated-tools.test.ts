@@ -204,15 +204,15 @@ test("commands get what root's turn named for its agent (its commits' lines), th
     {
       secrets: async (agent) => {
         asked.push(agent);
-        return { ...SECRETS, env: { AGENTES_CO_AUTHORS: agent?.coAuthors?.join("\n") ?? "" } };
+        return { ...SECRETS, env: { DOUGBOT_CO_AUTHORS: agent?.coAuthors?.join("\n") ?? "" } };
       },
     },
   );
   state.answer = allow;
-  expect(textOf(await call("Bash", { command: 'echo "[$AGENTES_CO_AUTHORS]"' }))).toBe(`[${line}]`);
+  expect(textOf(await call("Bash", { command: 'echo "[$DOUGBOT_CO_AUTHORS]"' }))).toBe(`[${line}]`);
   // Turned off: root's next turn names the agent without them.
   tools.surface({ ...scope, agent: AGENT });
-  expect(textOf(await call("Bash", { command: 'echo "[$AGENTES_CO_AUTHORS]"' }))).toBe("[]");
+  expect(textOf(await call("Bash", { command: 'echo "[$DOUGBOT_CO_AUTHORS]"' }))).toBe("[]");
   expect(asked).toEqual([{ ...AGENT, coAuthors: [line] }, AGENT]);
 });
 
@@ -962,16 +962,16 @@ test("no rg on the PATH: the CLI's own, with a shared bin folder too, where a mi
   dirs.push(bin);
   writeFileSync(path.join(bin, "claude"), "#!/bin/sh\nexit 1\n");
   chmodSync(path.join(bin, "claude"), 0o755);
-  const { PATH, AGENTES_SHARED_BIN } = process.env;
+  const { PATH, DOUGBOT_SHARED_BIN } = process.env;
   process.env.PATH = bin;
-  process.env.AGENTES_SHARED_BIN = "/home/ag-test/shared/bin";
+  process.env.DOUGBOT_SHARED_BIN = "/home/ag-test/shared/bin";
   try {
     const { call } = setup();
     expect(textOf(await call("Glob", { pattern: "*.ts" }))).not.toContain("ripgrep is not on this computer");
   } finally {
     process.env.PATH = PATH;
-    if (AGENTES_SHARED_BIN === undefined) delete process.env.AGENTES_SHARED_BIN;
-    else process.env.AGENTES_SHARED_BIN = AGENTES_SHARED_BIN;
+    if (DOUGBOT_SHARED_BIN === undefined) delete process.env.DOUGBOT_SHARED_BIN;
+    else process.env.DOUGBOT_SHARED_BIN = DOUGBOT_SHARED_BIN;
   }
 });
 

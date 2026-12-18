@@ -3311,8 +3311,8 @@ test("the launch line: the agent's launcher, then this runner's worker with the 
   expect(cmd.cwd).toBe("/home/ag-a1b2c3d4");
   // Only the launcher's environment: never the root runner's own (its token, its home).
   expect(Object.keys(cmd.env).sort()).toEqual([
-    "AGENTES_SHARED_BIN",
     "ANDROID_ADB_SERVER_PORT",
+    "DOUGBOT_SHARED_BIN",
     "GRADLE_OPTS",
     "HOME",
     "LANG",
@@ -4829,9 +4829,9 @@ test.if(posix)(
     );
     const { args, env } = JSON.parse(config).mcpServers.agentes as {
       args: string[];
-      env: { AGENTES_MCP_TOKEN: string; AGENTES_MCP_SOCKET: string };
+      env: { DOUGBOT_MCP_TOKEN: string; DOUGBOT_MCP_SOCKET: string };
     };
-    expect(env.AGENTES_MCP_SOCKET).toBe(socketPath);
+    expect(env.DOUGBOT_MCP_SOCKET).toBe(socketPath);
     const input = new PassThrough();
     const output = new PassThrough();
     const seen: { id?: number; result?: { content: { text: string }[] } }[] = [];
@@ -4844,7 +4844,7 @@ test.if(posix)(
     const relay = runMcpRelay({
       socketPath,
       taskId: args.at(-1) as string,
-      token: env.AGENTES_MCP_TOKEN,
+      token: env.DOUGBOT_MCP_TOKEN,
       input,
       output,
     });

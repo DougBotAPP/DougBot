@@ -1077,7 +1077,7 @@ test("no answer carries a secret or a field named like one", async () => {
   const secrets = [
     "sk-ant-api-secret-9876",
     TOKEN,
-    t.config.AGENTES_SECRET,
+    t.config.DOUGBOT_SECRET,
     "machine-token-hash",
     ...(await t.db.select({ token: schema.sessions.token }).from(schema.sessions)).map((r) => r.token),
     ...(await t.db.select({ password: schema.accounts.password }).from(schema.accounts)).flatMap((r) =>

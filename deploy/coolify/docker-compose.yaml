@@ -18,7 +18,7 @@
 #                             first deploy, then the one set under Domains)
 #   PUBLIC_URL                that same address, without the port: the exact address people
 #                             open. Sign-in and every link the app sends come from it.
-#   SERVICE_HEX_64_...        AGENTES_SECRET, which signs sessions and encrypts the model keys
+#   SERVICE_HEX_64_...        DOUGBOT_SECRET, which signs sessions and encrypts the model keys
 #                             organizations store. Keep it: a database restored without it has
 #                             every stored key unreadable.
 #   SERVICE_PASSWORD_POSTGRES the database password, used only by the URL below.
@@ -52,12 +52,17 @@ services:
       retries: 10
 
   agentes:
-    image: ${AGENTES_IMAGE:-ghcr.io/dougbotapp/dougbot:latest}
+    # DOUGBOT_IMAGE and DOUGBOT_MEMORY, or AGENTES_IMAGE and AGENTES_MEMORY as a resource made before the DougBot names
+    # has them (docs/adr/doug-0210-dougbot-env-names.md).
+    image: ${DOUGBOT_IMAGE:-${AGENTES_IMAGE:-ghcr.io/dougbotapp/dougbot:latest}}
     environment:
       - SERVICE_URL_AGENTES_3000
       - PUBLIC_URL=${SERVICE_URL_AGENTES}
       - DATABASE_URL=postgres://agentes:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/agentes
-      - AGENTES_SECRET=${SERVICE_HEX_64_AGENTESSECRET}
+      # Coolify keeps the value under the magic variable's name, generated once: renamed, it would be a new secret,
+      # and every key stored in the database would stop opening. So the variable keeps its name; the app reads it
+      # as DOUGBOT_SECRET.
+      - DOUGBOT_SECRET=${SERVICE_HEX_64_AGENTESSECRET}
       - FILES_DIR=/data/files
       - DOUG_COMPOSE_SERVICE=agentes
       # The WhatsApp gateway and the meeting bot below and the image's own page reader, on as in every
@@ -92,8 +97,8 @@ services:
       - /tmp
     # Over it, the kernel stops this container alone and Docker restarts it, instead of the
     # machine swapping until Postgres or the Coolify proxy is killed. On a 4 GB host, set 3g.
-    mem_limit: ${AGENTES_MEMORY:-8g}
-    memswap_limit: ${AGENTES_MEMORY:-8g}
+    mem_limit: ${DOUGBOT_MEMORY:-${AGENTES_MEMORY:-8g}}
+    memswap_limit: ${DOUGBOT_MEMORY:-${AGENTES_MEMORY:-8g}}
 
   whatsapp-db:
     # The WhatsApp gateway's two databases, beside the app's on the same Postgres: made once, left alone after.
