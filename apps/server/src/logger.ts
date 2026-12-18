@@ -88,5 +88,25 @@ export function createLogger(minLevel: Level, errors: ErrorReporter = noErrorRep
 
 export type Logger = ReturnType<typeof createLogger>;
 
-/** A request's path as a log line keeps it: a routine's webhook address carries its credential (`/api/hooks/<token>`). */
-export const loggedPath = (path: string) => path.replace(/^\/api\/hooks\/[^/]+/, "/api/hooks/…");
+/**
+ * Addresses whose own path is the credential: webhooks and callbacks (a routine's, a WhatsApp number's, a phone
+ * call's), links opened with no account (an invitation's, a client's page, a scroll test's, a file's) and a device's
+ * own (a widget's, a push token, a pairing code). A log line keeps none of them: whoever reads the logs could otherwise
+ * act as that number, client or device. A new route of the kind joins this list.
+ */
+const SECRET_PATHS: [RegExp, string][] = [
+  [/^\/api\/hooks\/[^/]+/, "/api/hooks/…"],
+  [/^\/api\/webhooks\/(whatsapp|whatsapp-meta)\/[^/]+/, "/api/webhooks/$1/…"],
+  [/^\/api\/webhooks\/(phone-call|phone-verify)\/([^/]+)\/[^/]+/, "/api/webhooks/$1/$2/…"],
+  [/^\/api\/wallet-relay\/v1\/(phone-hooks|phone-verify-hooks)\/([^/]+)\/[^/]+/, "/api/wallet-relay/v1/$1/$2/…"],
+  [/^\/api\/(connector-media|feedback-files)\/[^/]+/, "/api/$1/…"],
+  [/^\/api\/home-widgets\/v1\/[^/]+/, "/api/home-widgets/v1/…"],
+  [/^\/api\/app\/(invitations|push\/devices)\/[^/]+/, "/api/app/$1/…"],
+  [/^\/api\/machines\/connect-links\/[^/]+/, "/api/machines/connect-links/…"],
+  [/^\/(p|f)\/api\/[^/]+/, "/$1/api/…"],
+  [/^\/(p|f|i|invite)\/(?!api\/)[^/]+/, "/$1/…"],
+];
+
+/** A request's path as a log line keeps it, its credential left out. */
+export const loggedPath = (path: string) =>
+  SECRET_PATHS.reduce((out, [pattern, masked]) => out.replace(pattern, masked), path);
