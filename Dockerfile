@@ -138,7 +138,9 @@ ENV NODE_ENV=production \
     DOUG_BUILT_AT=$DOUG_BUILT_AT
 USER bun
 EXPOSE 3000
-HEALTHCHECK --interval=15s --timeout=5s --start-period=120s \
+# Often while it starts, so a deploy knows within seconds (--start-interval, which takes Docker 25 to build; an older one runs the image without it); once a
+# minute after that, since each check starts a Bun of its own, a cost a small server feels.
+HEALTHCHECK --interval=60s --timeout=5s --start-period=120s --start-interval=5s \
   CMD ["bun", "-e", "const b='http://127.0.0.1:'+(process.env.PORT||3000);Promise.all([fetch(b+'/api/health'),fetch(b+'/'),fetch(b+'/index.html')]).then(async([h,root,p])=>{if(!h.ok||!root.ok||!p.ok)process.exit(1);const t=(await p.text()).replace(/<noscript\\b[^>]*>[\\s\\S]*?<\\/noscript>/gi,'');const sm=/<script\\b(?=[^>]*\\btype=[\"']?module[\"']?)[^>]*\\bsrc=[\"'](\\/assets\\/[^\"']+)[\"']/i.exec(t);const cm=/<link\\b(?=[^>]*\\brel=[\"']?stylesheet[\"']?)[^>]*\\bhref=[\"'](\\/assets\\/[^\"']+)[\"']/i.exec(t);if(!sm||!cm)process.exit(1);const [s,c]=await Promise.all([fetch(b+sm[1]),fetch(b+cm[1])]);process.exit(s.ok&&c.ok?0:1)},()=>process.exit(1))"]
 # ENTRYPOINT, not CMD, so `docker compose run --rm agentes migrate` reaches main.ts as argv. An
 # absolute path: `docker run -w /work … setup` runs it from the directory being set up.
