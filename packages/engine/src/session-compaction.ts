@@ -27,7 +27,7 @@ import {
 } from "./context/items";
 import { memoryReviewSettingsOf } from "./context/memory-review";
 import { type ContextDeps, isTrustedMessage, judgeOf, memoryJudging, resolveSummaryModel } from "./context/summaries";
-import { sessionClosedSince } from "./conversation-sessions";
+import { runSessionClosed } from "./conversation-sessions";
 import { publishChannelEvent } from "./events";
 import { cutText, cutTextEnd } from "./format";
 import type { MachineCaller } from "./machine-hub";
@@ -180,7 +180,7 @@ export async function foldLateReply(
   if (message.threadId || run.threadRootId !== run.triggerMessageId) return false;
   const meta = message.meta as Record<string, unknown> | null;
   if (meta?.notice || meta?.ack) return false;
-  if (!(await sessionClosedSince(db, run.orgId, run.channelId, run.createdAt))) return false;
+  if (!(await runSessionClosed(db, run))) return false;
   const text = readableBody(message.body, meta).trim();
   if (!text) return false;
   const [agent] = await db.select({ name: agents.name }).from(agents).where(eq(agents.id, run.agentId));
@@ -618,7 +618,10 @@ export async function earlierSessionsBlock(
   orgId: string,
   channelId: string,
   before: Date,
+  /** The stretches the run's own tab carries (`SessionWindow.spans`): read whole, so not summarized again. */
+  carried: readonly { from: string; until: string }[] = [],
 ): Promise<string | null> {
+  const carriedUntil = new Set(carried.map((s) => new Date(s.until).getTime()));
   const rows = await db
     .select({
       title: sessionSummaries.title,
@@ -639,7 +642,7 @@ export async function earlierSessionsBlock(
     .orderBy(desc(sessionSummaries.untilAt))
     .limit(EARLIER_SESSIONS_MAX);
   const lines = rows.flatMap((r) => {
-    if (!r.summary) return [];
+    if (!r.summary || carriedUntil.has(r.untilAt.getTime())) return [];
     const open = r.digest?.openItems.length ? ` Still open: ${r.digest.openItems.join("; ")}.` : "";
     const head = `- ${r.fromAt ? `${day(r.fromAt)} → ` : "until "}${day(r.untilAt)}${r.title ? ` "${r.title}"` : ""}: `;
     return [cutText(`${head}${neutralizeUntrusted(r.summary)}${open}`, EARLIER_SESSION_CHARS)];
@@ -647,7 +650,7 @@ export async function earlierSessionsBlock(
   if (lines.length === 0) return null;
   return [
     "# Earlier sessions here (summaries)",
-    "Someone started a new session in this conversation, so you don't see what was said before it: only these summaries, newest first, and what your memory brings back for this request (`search_context` finds more). Bring them up only when the person refers to earlier work; otherwise start fresh.",
+    "Someone started a new session in this conversation, so you don't see what was said before it: only these summaries, newest first, and what your memory brings back for this request (`search_context` finds more). Each is another tab, a separate conversation: never answer, report on or go on with its work here unless the person asks about it; otherwise start fresh.",
     ...lines,
   ].join("\n");
 }
