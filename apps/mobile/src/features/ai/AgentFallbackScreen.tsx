@@ -15,6 +15,7 @@ import {
   AGENT_FALLBACKS_MAX,
   buildFallbackCandidates,
   draftSlotFromCandidate,
+  fallbackPlanDisplay,
   fallbackReasonLabel,
   fallbackSlotDisplay,
   fallbackSlotModelOptions,
@@ -25,7 +26,6 @@ import {
 } from "@dougbot/client/lib/agent-fallback";
 import { EFFORT_LEVELS, KEY_EFFORT_LEVELS, modelSetsEffort } from "@dougbot/client/lib/brain-advanced";
 import { errorText } from "@dougbot/client/lib/errors";
-import { planLabel, planMark, planOfAccount } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
 import { AUTO, apiProviderOf, isAuto, providerLabel } from "@dougbot/client/lib/providers";
 import { useQueryClient } from "@tanstack/react-query";
@@ -79,38 +79,8 @@ export function AgentFallbackScreen({ agentId }: { agentId: string }) {
   const machinesMeta = machinesQ.data ?? [];
   const aiAccounts = aiAccountsQ.data?.accounts ?? [];
 
-  const primaryDisplay = useMemo(() => {
-    if (!view || !agent) return null;
-    if (view.brain === "model") {
-      const credId = detail.data?.credentialId ?? null;
-      const cred =
-        (credId ? credentials.find((x) => x.id === credId) : undefined) ??
-        (credId ? view.keys?.find((x) => x.id === credId) : undefined);
-      const inferred = cred?.provider ?? apiProviderOf(agent.model, models) ?? "anthropic";
-      const modelLabel = isAuto(agent.model)
-        ? t("agentFallback.autoLabel")
-        : (models.find((m) => m.id === agent.model)?.label ?? agent.model);
-      return {
-        mark: inferred,
-        title: providerLabel(inferred),
-        subtitle: [cred?.label ?? t("agentFallback.defaultKey"), modelLabel].filter(Boolean).join(" · "),
-      };
-    }
-    const acct = view.accounts.find((a) => a.id === view.account);
-    const choice = planOfAccount({ kind: view.brain, provider: acct?.provider ?? null });
-    const planModels = view.options.find((o) => o.kind === view.brain)?.models ?? [];
-    const modelLabel = view.effectiveModel
-      ? (planModels.find((m) => m.value === view.effectiveModel)?.label ?? view.effectiveModel)
-      : t("agentFallback.autoLabel");
-    return {
-      mark: planMark(choice),
-      title: acct ? `${planLabel(t, choice)} · ${acct.label}` : planLabel(t, choice),
-      subtitle: [view.computer?.name ?? null, modelLabel].filter(Boolean).join(" · "),
-    };
-  }, [view, agent, detail.data?.credentialId, credentials, models, t]);
-
   const candidates = useMemo(() => {
-    if (!view) return { apis: [], plans: [] };
+    if (!view) return { apis: [], plans: [], accounts: undefined };
     return buildFallbackCandidates(t, {
       view,
       agent: {
@@ -136,6 +106,33 @@ export function AgentFallbackScreen({ agentId }: { agentId: string }) {
     aiAccounts,
     slots,
   ]);
+
+  const primaryDisplay = useMemo(() => {
+    if (!view || !agent) return null;
+    if (view.brain === "model") {
+      const credId = detail.data?.credentialId ?? null;
+      const cred =
+        (credId ? credentials.find((x) => x.id === credId) : undefined) ??
+        (credId ? view.keys?.find((x) => x.id === credId) : undefined);
+      const inferred = cred?.provider ?? apiProviderOf(agent.model, models) ?? "anthropic";
+      const modelLabel = isAuto(agent.model)
+        ? t("agentFallback.autoLabel")
+        : (models.find((m) => m.id === agent.model)?.label ?? agent.model);
+      return {
+        mark: inferred,
+        title: providerLabel(inferred),
+        subtitle: [cred?.label ?? t("agentFallback.defaultKey"), modelLabel].filter(Boolean).join(" · "),
+      };
+    }
+    const planModels = view.options.find((o) => o.kind === view.brain)?.models ?? [];
+    const modelLabel = view.effectiveModel
+      ? (planModels.find((m) => m.value === view.effectiveModel)?.label ?? view.effectiveModel)
+      : t("agentFallback.autoLabel");
+    return {
+      ...fallbackPlanDisplay(t, view.brain, view.account, candidates.accounts),
+      subtitle: [view.computer?.name ?? null, modelLabel].filter(Boolean).join(" · "),
+    };
+  }, [candidates.accounts, view, agent, detail.data?.credentialId, credentials, models, t]);
 
   const allCandidates = useMemo(() => [...candidates.apis, ...candidates.plans], [candidates]);
 
@@ -280,6 +277,7 @@ export function AgentFallbackScreen({ agentId }: { agentId: string }) {
                     media
                     leading={<ProviderLogo id={primaryDisplay.mark} size="sm" />}
                     label={`#1 · ${primaryDisplay.title}`}
+                    labelLines={2}
                     sub={primaryDisplay.subtitle}
                     subLines={2}
                   />
@@ -297,12 +295,7 @@ export function AgentFallbackScreen({ agentId }: { agentId: string }) {
                 ) : (
                   <GroupedList>
                     {slots.flatMap((slot, index) => {
-                      const acctProvider = slot.machineAccountId
-                        ? (view.accounts.find((a) => a.id === slot.machineAccountId)?.provider ??
-                          aiAccounts.find((a) => a.id === slot.machineAccountId)?.provider ??
-                          null)
-                        : null;
-                      const display = fallbackSlotDisplay(t, slot, acctProvider);
+                      const display = fallbackSlotDisplay(t, slot, null, candidates.accounts);
                       const reasonLabel = slot.ready === false ? fallbackReasonLabel(t, slot.unavailableReason) : null;
                       const sub = [display.subtitle, display.badge, reasonLabel].filter(Boolean).join(" · ");
                       const modelOpts = fallbackSlotModelOptions(t, slot, view, models);
