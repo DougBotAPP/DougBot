@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -12,7 +12,15 @@ import { renderApp, settle } from "./render";
 // The portal's first screen in the redesign (docs/adr/doug-0055-redesign-vidro.md): chips that switch the view, a
 // glass card per client with its ring, its line and what waits on the team, and the client's latest reply.
 
+/** Mid-day: an hour ago stays today (and "há 1 h"), whatever the wall clock says at test time. */
+const MIDDAY = new Date(2026, 11, 17, 12, 0, 0);
+
+beforeEach(() => {
+  setSystemTime(MIDDAY);
+});
+
 afterEach(() => {
+  setSystemTime();
   cleanup();
   localStorage.clear();
   sessionStorage.clear();
