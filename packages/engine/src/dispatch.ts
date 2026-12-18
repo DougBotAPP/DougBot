@@ -43,6 +43,7 @@ import {
 } from "./run-scope";
 import type { AgentRun } from "./runs";
 import { holdOf, hopLimitReached, pauseStretch, personAskedLately, stretchOf, stretchStop } from "./stretch";
+import { sharesWorkings } from "./workings";
 
 const { agentConsultations, agents, agentWorks, channelMembers, channels, agentRuns, messages, outbox } = schema;
 
@@ -690,7 +691,8 @@ export async function mayJoin(
       .from(agentRuns)
       .innerJoin(agentWorks, eq(agentWorks.id, agentRuns.workId))
       .where(eq(agentRuns.id, runId));
-    return !work || work.asker === author.userId;
+    if (work) return work.asker === author.userId;
+    return author.userId ? sharesWorkings(tx, message.orgId, runId, author.userId) : true;
   }
   const root = await messageRoot(tx, message.orgId, message.id);
   if (root.kind === "agent" && !agentsDm) return true;

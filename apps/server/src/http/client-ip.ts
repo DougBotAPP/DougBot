@@ -83,6 +83,46 @@ export function clientIp(
   return nearest ?? hops.at(-1) ?? (realIp?.trim() || "unknown");
 }
 
+/**
+ * Whether the address that opened the connection may speak for the client:
+ * one of `TRUSTED_PROXIES`, or internal (`isInternal`: a proxy on this machine
+ * or its network, such as the compose's Caddy or `tailscale serve`). `strict`
+ * (`TRUSTED_PROXIES_STRICT`) takes the list alone, for a machine or network
+ * where others can reach the server's port too.
+ */
+export function peerIsProxy(peer: string, trustedProxies: readonly string[] | undefined, strict = false): boolean {
+  const ip = peer.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, "");
+  const family = isIP(ip);
+  if (!strict && isInternal(ip)) return true;
+  if (!trustedProxies?.length || family === 0) return false;
+  return trustedList(trustedProxies).check(ip, family === 6 ? "ipv6" : "ipv4");
+}
+
+/**
+ * Settles, once per request and before any route reads them, which forwarding headers count: those of a proxy
+ * (`peerIsProxy`) stay as it sent them; anyone else's are replaced by the address that connected, so a client that
+ * reaches the server directly can't pick the key of any per-IP limit by writing `x-forwarded-for` or `x-real-ip`.
+ * A proxy that sent neither: the proxy's address, never one bucket shared by everyone. Without the connecting address
+ * (a Unix socket), nothing changes.
+ */
+export function settleForwardedHeaders(
+  headers: Headers,
+  peer: string | null | undefined,
+  trustedProxies: readonly string[] | undefined,
+  strict = false,
+): void {
+  if (!peer) return;
+  const address = peer.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, "");
+  if (peerIsProxy(address, trustedProxies, strict)) {
+    if (!headers.get("x-forwarded-for")?.trim() && !headers.get("x-real-ip")?.trim()) {
+      headers.set("x-forwarded-for", address);
+    }
+    return;
+  }
+  headers.set("x-forwarded-for", address);
+  headers.delete("x-real-ip");
+}
+
 /** `clientIp` of a request's headers, past the proxies of `TRUSTED_PROXIES`. */
 export const requestIp = (
   headers: { get(name: string): string | null | undefined },

@@ -235,6 +235,8 @@ export interface JobDeps extends RunExecutorDeps {
   accountEmails?: DeletionDeps["emails"];
   /** Revokes an account's Apple sign-in at its deletion (job `account.delete`); absent/null = Apple sign-in off. */
   appleRevoke?: Parameters<typeof purgeAccount>[0]["appleRevoke"];
+  /** AGENTES_SECRET: opens the sign-in tokens sealed at rest that `appleRevoke` revokes (job `account.delete`). */
+  accountTokenSecret?: string;
   /** Who has the app open: pushes not waiting on them hold a little (ADR 0071 §7); absent = never held. */
   presence?: Presence | null;
   /** This server's address, sent with phone pushes (`PushDeps.server`, ADR 0154). */
@@ -1275,6 +1277,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
           hub: deps.sandbox?.machines?.hub,
           emails: deps.accountEmails,
           appleRevoke: deps.appleRevoke,
+          secret: deps.accountTokenSecret ?? "",
         },
         String(job.payload.userId),
       );

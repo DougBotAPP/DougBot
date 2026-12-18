@@ -224,6 +224,13 @@ export async function maybeQueueSummaryAhead(
   });
 }
 
+/**
+ * What a run in a long thread reads while the thread's first summary is being written beside it
+ * (docs/adr/0051-compaction-with-summaries.md): that something is missing, and how to read it.
+ */
+export const UNSEEN_THREAD_START =
+  "# Earlier in this thread\nThe oldest messages here don't fit and their summary isn't ready. If the current request depends on them, call get_summary before answering; never say something wasn't discussed without looking.";
+
 /** Threads whose summary this process is rewriting now: two runs in one thread start one rewrite. */
 const rewriting = new Set<string>();
 

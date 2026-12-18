@@ -1165,17 +1165,19 @@ export async function restoreAccount(deps: DeletionDeps, userId: string) {
 export async function purgeAccount(
   deps: DeletionDeps & {
     appleRevoke?: ((token: { value: string; hint: "refresh_token" | "access_token" }) => Promise<void>) | null;
+    /** AGENTES_SECRET: opens the Apple tokens, sealed at rest. */
+    secret: string;
   },
   userId: string,
 ) {
-  const { appleRevoke, db, ...options } = deps;
+  const { appleRevoke, secret, db, ...options } = deps;
   const [row] = await db
     .select({ blockedAt: users.blockedAt })
     .from(users)
     .where(and(eq(users.id, userId), sql`${users.deletionDueAt} <= statement_timestamp()`));
   if (!row || row.blockedAt) return false;
   // Read before the account goes: its sign-in rows go with it.
-  const tokens = appleRevoke ? await appleSignInTokens(db, userId) : [];
+  const tokens = appleRevoke ? await appleSignInTokens(db, userId, secret) : [];
   if (!(await deleteAccount(db, userId, { ...options, whenDue: true }))) return false;
   if (appleRevoke) await Promise.all(tokens.map((token) => appleRevoke(token).catch(() => undefined)));
   return true;

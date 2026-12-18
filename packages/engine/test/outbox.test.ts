@@ -633,6 +633,11 @@ test("laneLimits: runs as far as half the memory holds them, quick jobs 4 per co
   const runs = Math.floor((2 * gb - 0.5 * gb) / RUN_MEMORY_BYTES);
   expect(laneLimits(base, host)).toEqual({ lanes: { quick: 80, long: runs }, total: 80 + runs });
   expect(laneLimits(base, host, 200).total).toBe(200);
+  // By processor too, whatever the memory: 24 for each CPU, unless a cap is set.
+  expect(laneLimits(base, { ...host, cpus: 4 }).total).toBe(96);
+  expect(laneLimits(base, { ...host, cpus: 1 }).total).toBe(48);
+  expect(laneLimits(base, { ...host, cpus: 64 }).total).toBe(80 + runs);
+  expect(laneLimits(base, { ...host, cpus: 2 }, 200).total).toBe(200);
   // A small box never goes below where the slots start.
   expect(laneLimits(base, { memoryBytes: gb / 2, rssBytes: gb / 2, dbConnections: 2 })).toEqual({
     lanes: base,
@@ -667,6 +672,22 @@ test("createOutboxPump.tune: jobs left waiting grow their lane up to its limit; 
   expect(await sizes()).toEqual([4, 12]);
   expect(await sizes()).toEqual([2, 6]);
   expect(await sizes()).toEqual([2, 6]);
+});
+
+test("createOutboxPump.tune: the memory brake counts the whole container, not this process alone", async () => {
+  const limits = { lanes: { quick: 8, long: 24 }, total: 32 };
+  let held: number | null = 80;
+  const pump = createOutboxPump(
+    db,
+    {},
+    { workerId: "w", maxInFlight: 8, quickSlots: 2, limits, memoryBytes: 100, memoryHeld: () => held },
+  );
+  expect((await pump.tune()).braked).toContain("memory");
+  held = 10;
+  expect((await pump.tune()).braked).not.toContain("memory");
+  // No container's figure: this process's own, far past 100 bytes.
+  held = null;
+  expect((await pump.tune()).braked).toContain("memory");
 });
 
 test("laneAlarm: tells once a lane stayed slow 5 minutes, then at most every hour, recovered or not", () => {

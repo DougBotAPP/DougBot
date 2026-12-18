@@ -63,3 +63,12 @@ What it gives up: a token per password try. Someone who solves one check may now
 Whether the checkbox shows at all is Cloudflare's call (Managed, `interaction-only`), not this server's. A widget that never shows one is a choice in Cloudflare's dashboard (its non-interactive mode), with point 5's caveat: whoever Cloudflare doubts then has no way through.
 
 Not chosen: a pass kept on the device for weeks (one solved check would open sign-ins from anywhere for as long), and one token for both actions (Cloudflare spends a token on its first siteverify).
+
+## Addendum (2026-12-18): only a proxy names the client
+
+Every limit per IP read `x-forwarded-for` as it came, so a client that reached the server's port directly picked its own bucket. Now `settleForwardedHeaders` (`http/client-ip.ts`) runs once per request, before any route: the headers count only when the connection itself comes from `TRUSTED_PROXIES`, loopback or a private, shared or link-local address; anyone else's are replaced by the address that connected.
+
+- Internal addresses count by default because that is where a proxy sits in every install we document (the compose's Caddy, nginx on the machine, `tailscale serve`), with `TRUSTED_PROXIES` empty. The price: someone already on that machine or network can still write the header. `TRUSTED_PROXIES_STRICT=on` takes the list alone, for a shared machine whose proxy has an address of its own.
+- Better Auth's own limits count by the same address: `authHandler` writes it in a header of ours, over whatever came in, and Better Auth reads only that one.
+
+Not chosen: strict by default. It would put everyone behind an unlisted proxy in one bucket on the next update.

@@ -608,18 +608,71 @@ export function secretEntries(content: string | null): Record<string, string> {
   };
 }
 
-/** Compose's limit for the app's container when `DOUGBOT_MEMORY` is unset (docker-compose.yml), in bytes. */
-const APP_MEMORY_DEFAULT = 8 * 1024 ** 3;
+/** Compose's memory limits when .env names none (docker-compose.yml), in MiB. */
+const COMPOSE_MEMORY = {
+  DOUGBOT_MEMORY: 8192,
+  POSTGRES_MEMORY: 2048,
+  WHATSAPP_MEMORY: 1024,
+  MEETING_BOT_MEMORY: 2048,
+  SPEECH_MEMORY: 4096,
+  EMBEDDINGS_MEMORY: 3072,
+} as const;
+/** The updater's and meeting-egress's limits, fixed in docker-compose.yml (256m each), in MiB. */
+const FIXED_MEMORY = 512;
+/** The WhatsApp gateway and the meeting bot on a machine with little room: still enough for one call or a few numbers. */
+const SMALL_SIDECARS = { WHATSAPP_MEMORY: 512, MEETING_BOT_MEMORY: 1024 } as const;
+/** Below this the app would be starved by sidecars that are idle most of the time: they get the small limits. */
+const APP_COMFORT_MEMORY = 3072;
+const APP_MIN_MEMORY = 1024;
+
+/** A size as Compose reads it ("512m", "2g", "1gb"), in MiB; null when absent or unreadable. */
+function mebibytes(value: string | null): number | null {
+  const m = /^(\d+(?:\.\d+)?)\s*([kmg]?)b?$/i.exec((value ?? "").trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  const unit = (m[2] ?? "").toLowerCase();
+  return Math.floor(unit === "g" ? n * 1024 : unit === "m" ? n : unit === "k" ? n / 1024 : n / 1024 ** 2);
+}
 
 /**
- * `DOUGBOT_MEMORY` for a machine without room for Compose's default: a limit above the machine's memory never fires, so
- * the kernel's OOM killer picks among every process instead of Docker restarting the app alone. Three quarters of the
- * memory, the rest left to Postgres and the system. Nothing when the .env sets it or the default fits.
+ * The memory limits for a machine without room for Compose's defaults. A limit only fires while the machine
+ * still has memory: when the services' limits add up to more than the machine, the kernel's OOM killer picks among
+ * every process, Postgres included, instead of Docker restarting the one container that went over. So the limits
+ * written here add up to the machine less a tenth of it (at least 512 MiB) for the system, Docker and the proxies:
+ * Postgres an eighth of the machine (512 MiB to 2 GiB), the updater's and meeting-egress's fixed 256m, the WhatsApp
+ * gateway and the meeting bot (smaller where the app would get under 3 GiB), the speech and embeddings servers when
+ * their profile is on, and the app what is left, 1 GiB to 8 GiB. A limit the .env sets is never replaced and counts as
+ * set; only the limits that differ from Compose's defaults are written. Nothing on a machine with room for them all.
  */
 export function memoryEntries(content: string | null, memory: number): Record<string, string> {
-  if (envValue(content, "DOUGBOT_MEMORY") || envValue(content, "AGENTES_MEMORY") || memory >= APP_MEMORY_DEFAULT * 1.25)
-    return {};
-  return { DOUGBOT_MEMORY: `${Math.max(1024, Math.floor((memory * 0.75) / 1024 ** 2))}m` };
+  const machine = Math.floor(memory / 1024 ** 2);
+  const set = (key: keyof typeof COMPOSE_MEMORY) =>
+    mebibytes(envValue(content, key)) ??
+    (key === "DOUGBOT_MEMORY" ? mebibytes(envValue(content, "AGENTES_MEMORY")) : null);
+  const system = Math.max(512, Math.floor(machine * 0.1));
+  const profiles = list(envValue(content, "COMPOSE_PROFILES"));
+  const optional =
+    (profiles.includes("speech") ? (set("SPEECH_MEMORY") ?? COMPOSE_MEMORY.SPEECH_MEMORY) : 0) +
+    (profiles.includes("embeddings") ? (set("EMBEDDINGS_MEMORY") ?? COMPOSE_MEMORY.EMBEDDINGS_MEMORY) : 0);
+  const chosen: Record<keyof typeof COMPOSE_MEMORY, number> = { ...COMPOSE_MEMORY };
+  chosen.POSTGRES_MEMORY = set("POSTGRES_MEMORY") ?? Math.min(2048, Math.max(512, Math.floor(machine / 8)));
+  chosen.WHATSAPP_MEMORY = set("WHATSAPP_MEMORY") ?? COMPOSE_MEMORY.WHATSAPP_MEMORY;
+  chosen.MEETING_BOT_MEMORY = set("MEETING_BOT_MEMORY") ?? COMPOSE_MEMORY.MEETING_BOT_MEMORY;
+  const others = () =>
+    FIXED_MEMORY + optional + chosen.POSTGRES_MEMORY + chosen.WHATSAPP_MEMORY + chosen.MEETING_BOT_MEMORY;
+  const room = () => machine - system - others();
+  // An app's limit the .env sets is what the others make room for.
+  const app = set("DOUGBOT_MEMORY");
+  if (room() < Math.max(APP_COMFORT_MEMORY, app ?? 0))
+    for (const key of ["WHATSAPP_MEMORY", "MEETING_BOT_MEMORY"] as const)
+      if (set(key) === null) chosen[key] = SMALL_SIDECARS[key];
+  if (app !== null && set("POSTGRES_MEMORY") === null && room() < app)
+    chosen.POSTGRES_MEMORY = Math.max(512, chosen.POSTGRES_MEMORY - (app - room()));
+  chosen.DOUGBOT_MEMORY = app ?? Math.min(COMPOSE_MEMORY.DOUGBOT_MEMORY, Math.max(APP_MIN_MEMORY, room()));
+  const entries: Record<string, string> = {};
+  for (const key of ["DOUGBOT_MEMORY", "POSTGRES_MEMORY", "WHATSAPP_MEMORY", "MEETING_BOT_MEMORY"] as const)
+    if (set(key) === null && chosen[key] !== COMPOSE_MEMORY[key]) entries[key] = `${chosen[key]}m`;
+  return entries;
 }
 
 /**

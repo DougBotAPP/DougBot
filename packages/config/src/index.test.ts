@@ -161,6 +161,15 @@ describe("loadConfig", () => {
     expect(loadConfig({ ...valid, OUTBOX_MAX_IN_FLIGHT_CEILING: "48" }).OUTBOX_MAX_IN_FLIGHT_CEILING).toBe(48);
   });
 
+  test("finished work is kept at least 30 days, or for good with 0", () => {
+    const config = loadConfig(valid);
+    expect([config.OUTBOX_RETENTION_DAYS, config.AGENT_RUN_STEPS_RETENTION_DAYS]).toEqual([90, 0]);
+    expect(loadConfig({ ...valid, OUTBOX_RETENTION_DAYS: "0" }).OUTBOX_RETENTION_DAYS).toBe(0);
+    expect(loadConfig({ ...valid, AGENT_RUN_STEPS_RETENTION_DAYS: "30" }).AGENT_RUN_STEPS_RETENTION_DAYS).toBe(30);
+    expect(() => loadConfig({ ...valid, OUTBOX_RETENTION_DAYS: "7" })).toThrow(/OUTBOX_RETENTION_DAYS/);
+    expect(() => loadConfig({ ...valid, AGENT_RUN_STEPS_RETENTION_DAYS: "-1" })).toThrow(/AGENT_RUN_STEPS/);
+  });
+
   test("a worker process runs jobs only, on a PostgreSQL database", () => {
     expect(loadConfig(valid).SERVER_ROLE).toBe("all");
     expect(loadConfig({ ...valid, SERVER_ROLE: "worker" }).SERVER_ROLE).toBe("worker");

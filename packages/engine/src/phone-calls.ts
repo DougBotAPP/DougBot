@@ -2021,11 +2021,12 @@ interface RelayEvent {
  * house line and the numbers being verified there (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): each
  * relay event applied as the calling service's own report would be (`applyPhoneCallEvent`, `applyPhoneCallReport`,
  * `applyPhoneVerifyReport`), once (a call's `relay_event_seq` is claimed before its event is applied). Run every two
- * seconds by the workers; with nothing under way it is one indexed query and no request. Returns the events applied.
+ * seconds by the workers; with nothing under way it is one indexed query and no request. Returns the events
+ * applied, or null with nothing under way.
  */
-export async function pollRelayPhoneCalls(deps: PhoneDeps): Promise<number> {
+export async function pollRelayPhoneCalls(deps: PhoneDeps): Promise<number | null> {
   const relay = deps.relay;
-  if (!relay) return 0;
+  if (!relay) return null;
   const [busy] = await deps.db
     .select({ id: schema.phoneCalls.id })
     .from(schema.phoneCalls)
@@ -2038,7 +2039,7 @@ export async function pollRelayPhoneCalls(deps: PhoneDeps): Promise<number> {
         .from(schema.personPhones)
         .where(isNotNull(schema.personPhones.verifyRelayId))
         .limit(1);
-  if (!busy && !checking) return 0;
+  if (!busy && !checking) return null;
 
   let applied = 0;
   const current = now(deps);

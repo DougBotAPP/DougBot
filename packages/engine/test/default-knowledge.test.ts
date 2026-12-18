@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
-import { systemText } from "@dougbot/providers";
+import { laidOut, systemText } from "@dougbot/providers";
 import {
   createJobHandlers,
   DEFAULT_KNOWLEDGE,
@@ -24,6 +24,16 @@ import {
 } from "../src";
 import { cliAgent, post, scriptedCli, statusOf } from "./cli-session-fixtures";
 import { type Fixture, setup } from "./fixtures";
+
+/**
+ * What the model reads as the API brain sends it: the system, then the turn's notes after the trigger, where the skills
+ * the request's words matched are listed.
+ */
+const promptOf = (request: ModelRequest | undefined) => {
+  if (!request) return "";
+  const sent = laidOut(request);
+  return [systemText(sent.system), JSON.stringify(sent.messages.at(-1)?.content ?? "")].join("\n\n");
+};
 
 let f: Fixture;
 afterEach(async () => {
@@ -197,8 +207,10 @@ describe("the skill tools", () => {
     const request = f.provider.calls[0]?.request as ModelRequest;
     const load = request.tools?.find((t) => t.name === "load_skill");
     expect(load?.description).toContain("built-in knowledge (web-scraping");
-    const prompt = systemText(request.system ?? "");
-    expect(prompt).toContain("# Available skills");
+    // Matched by the request's words: read after it, with the turn's notes, not in the cached system.
+    expect(systemText(laidOut(request).system)).not.toContain("- web-scraping:");
+    const prompt = promptOf(request);
+    expect(prompt).toContain("# Skills for this request");
     expect(prompt).toContain("- web-scraping:");
 
     const [loaded, file, update] = await toolResults();
@@ -262,11 +274,12 @@ describe("in a run", () => {
     const say = async (body: string) => {
       await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
       await drainOutbox(f.db, f.handlers);
-      return systemText(f.provider.calls.at(-1)?.request.system ?? "");
+      return promptOf(f.provider.calls.at(-1)?.request);
     };
-    expect(await say("@dev oi")).not.toContain("# Available skills");
+    expect(await say("@dev oi")).not.toContain("- web-scraping:");
     const scraping = await say("@dev extrai todos os produtos de https://loja.com.br");
-    expect(scraping).toContain("# Available skills");
+    // Read with the turn's notes, after the request.
+    expect(scraping).toContain("# Skills for this request");
     expect(scraping).toContain("- web-scraping:");
     // The next turn's words alone don't call for it; the conversation still does.
     expect(await say("@dev pode começar")).toContain("- web-scraping:");
