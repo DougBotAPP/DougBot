@@ -406,7 +406,7 @@ export async function setWhatsAppGroupConfig(
       },
     },
   });
-  await publishWhatsAppChanged(deps, account, { chatId: chat.id, also: [userId] });
+  await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "group", also: [userId] });
   return groupConfigView(chat, config, true);
 }
 

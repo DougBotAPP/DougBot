@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, real, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
@@ -194,7 +195,10 @@ export const portalPostNotes = pgTable(
     /** Links the client gave as references. */
     links: jsonb().$type<string[]>().notNull().default([]),
   },
-  (t) => [index("portal_post_notes_post").on(t.postId, t.at)],
+  (t) => [
+    index("portal_post_notes_post").on(t.postId, t.at),
+    index("portal_post_notes_draft_idx").on(t.at).where(sql`${t.draft} = true`),
+  ],
 );
 
 /** A client's voice note on a post (doug-0105 §4). */

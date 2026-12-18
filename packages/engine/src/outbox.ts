@@ -256,7 +256,7 @@ async function dueKindCounts(
     .from(outbox)
     .where(
       sql`(${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
-        or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at})`,
+        or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at} and not ${orphanedRunJobSql})`,
     )
     .groupBy(outbox.kind);
   return skipKinds.length === 0 ? rows : rows.filter((row) => !skipKinds.includes(row.kind));

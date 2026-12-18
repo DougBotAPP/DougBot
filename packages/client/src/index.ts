@@ -62,6 +62,7 @@ export * from "./video-reviews/words";
 export * from "./wallet/logic";
 export * from "./wallet/queries";
 export * from "./wallet/types";
+export * from "./whatsapp/events";
 export * from "./whatsapp/hooks";
 export * from "./whatsapp/types";
 

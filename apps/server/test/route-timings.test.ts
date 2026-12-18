@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
+import { requestId } from "hono/request-id";
 import { createApp } from "../src/app";
-import { createRouteTimings, MAX_ROUTES, OTHER_ROUTE, SAMPLES_PER_ROUTE } from "../src/http/route-timings";
+import {
+  createRouteTimings,
+  MAX_ROUTES,
+  OTHER_ROUTE,
+  SAMPLES_PER_ROUTE,
+  SLOW_REQUEST_MS,
+} from "../src/http/route-timings";
 
 describe("each API route's time to answer", () => {
   test("is kept by the route as registered, never by a path with ids", async () => {
@@ -76,5 +83,39 @@ describe("each API route's time to answer", () => {
     const rows = timings.snapshot();
     expect(rows.length).toBe(MAX_ROUTES + 1);
     expect(rows.find((r) => r.route === OTHER_ROUTE)?.count).toBe(51);
+  });
+
+  test("logs a structured warning when a request reaches SLOW_REQUEST_MS, without ids or PII", async () => {
+    let clock = 0;
+    const warnings: { msg: string; fields?: Record<string, unknown> }[] = [];
+    const timings = createRouteTimings({
+      now: () => clock,
+      log: { warn: (msg, fields) => warnings.push({ msg, fields }) },
+    });
+    const app = new Hono();
+    app.use("/api/*", timings.middleware);
+    app.use("/api/*", requestId());
+    app.post("/api/orgs/:orgId/messages", (c) => {
+      clock += Number(c.req.query("ms"));
+      return c.json({ ok: true }, 201);
+    });
+
+    await app.request("/api/orgs/org-secret/messages?ms=120", { method: "POST" });
+    expect(warnings).toHaveLength(0);
+
+    const slowRes = await app.request("/api/orgs/org-secret/messages?ms=520", { method: "POST" });
+    expect(SLOW_REQUEST_MS).toBe(500);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toEqual({
+      msg: "slow http request",
+      fields: {
+        method: "POST",
+        route: "/api/orgs/:orgId/messages",
+        status: 201,
+        ms: 520,
+        requestId: slowRes.headers.get("x-request-id"),
+      },
+    });
+    expect(JSON.stringify(warnings)).not.toContain("org-secret");
   });
 });

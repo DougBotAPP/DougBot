@@ -4,6 +4,7 @@ import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import type { UploadOptions } from "../api/http";
 import { keys } from "../api/keys";
+import { invalidateWhatsAppChat } from "./events";
 import type {
   WhatsAppAccountPatch,
   WhatsAppBrainInput,
@@ -133,23 +134,27 @@ export function useRemoveWhatsApp(orgId: string) {
 
 export function useSendWhatsApp(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: WhatsAppSendInput) => whatsappOf(api).send(orgId, accountId, input),
     meta: { silent: true },
-    onSuccess: () => void refresh(),
+    onSuccess: (res, input) => {
+      const chatId = res.chatId || input.chatId;
+      if (chatId) invalidateWhatsAppChat(qc, orgId, accountId, chatId, "message");
+      else void qc.invalidateQueries({ queryKey: keys.whatsapp(orgId) });
+    },
   });
 }
 
 /** The person opened the conversation: nothing in it is unread, and the other side sees it read. */
 export function useReadWhatsAppChat(orgId: string, accountId: string) {
   const api = useApi();
-  const refresh = useWhatsAppRefresh(orgId);
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (chatId: string) => whatsappOf(api).read(orgId, accountId, chatId),
     meta: { silent: true },
-    onSuccess: (done) => {
-      if (done.read > 0) void refresh();
+    onSuccess: (done, chatId) => {
+      if (done.read > 0) invalidateWhatsAppChat(qc, orgId, accountId, chatId, "message");
     },
   });
 }

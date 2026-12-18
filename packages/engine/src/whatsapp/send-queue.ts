@@ -1,7 +1,8 @@
 /**
- * Sends of one key (a number, a conversation) leave one at a time, in order, with a pause between them: a burst at
- * machine speed is what gets a number blocked by WhatsApp. Keys do not wait for each other, and a send that fails
- * fails alone. In memory, for one process.
+ * Sends of one key (a number, a conversation) leave one at a time, in order, with a pause between automated sends:
+ * a burst at machine speed is what gets a number blocked by WhatsApp. Human-initiated sends in the app pass
+ * `humanSendGap` (0 ms) while still sharing the same per-chat FIFO lane so message order is always preserved. Keys
+ * do not wait for each other, and a send that fails fails alone. In memory, for one process.
  */
 
 /** Keys with something on its way at once; one more waits for a key to finish, its own order kept. */
@@ -9,6 +10,11 @@ const MAX_KEYS = 500;
 
 function defaultGapMs(): number {
   return process.env.NODE_ENV === "test" ? 0 : 1000 + Math.random() * 800;
+}
+
+/** Zero trailing pause for human-initiated sends from the app (already human-paced and rate-limited at 30/min). */
+export function humanSendGap(): number {
+  return 0;
 }
 
 export interface WhatsAppSendQueue {

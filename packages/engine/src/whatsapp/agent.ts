@@ -1047,7 +1047,7 @@ async function handOver(
     .where(and(eq(chats.id, chatId), eq(chats.ignored, false)))
     .returning({ id: chats.id });
   if (!changed) return;
-  await publishWhatsAppChanged(deps, account, { chatId });
+  await publishWhatsAppChanged(deps, account, { chatId, scope: "meta" });
   await needsPerson(deps, account, chat, agentId, "handoff");
   await fireRoutineEvent(
     { db: deps.db },
@@ -1437,7 +1437,7 @@ export async function answerWhatsAppChat(
               .set({ agentSessionUntil: new Date(sent.at.getTime() + WHATSAPP_GROUP_SESSION_MINUTES * 60_000) })
               .where(eq(schema.whatsappChats.id, chat.id));
           }
-          await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+          await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "media" });
           return true;
         },
         () => false,
@@ -1457,8 +1457,12 @@ export async function answerWhatsAppChat(
       // Typing is already active for the first message unless we switched to recording above; re-send after each send.
       if (i > 0 || triedVoice) await typing?.refresh({ recording: false });
       await sleep(wait);
-      const sent = await inReplyTurn(deps.db, account, chat, () =>
-        gateway.sendText(activeToken, { to: chat.jid, text }),
+      const sent = await inReplyTurn(
+        deps.db,
+        account,
+        chat,
+        () => gateway.sendText(activeToken, { to: chat.jid, text }),
+        deps.sendQueue,
       );
       if (!sent) return "interrupted";
       const message: WhatsAppMessage = {
@@ -1476,7 +1480,7 @@ export async function answerWhatsAppChat(
         media: null,
         raw: null,
       };
-      const stored = await storeWhatsAppMessage(deps.db, account, message, { agentId: agent.id });
+      const stored = await storeWhatsAppMessage(deps.db, account, message, { agentId: agent.id }, { chatId: chat.id });
       if (!stored.fresh) {
         // The gateway's own event for this message came first and read as a person writing from the phone.
         await deps.db
@@ -1501,15 +1505,20 @@ export async function answerWhatsAppChat(
     if (answer.gif && deps.gifs?.video) {
       const gif = await findGifVideo(deps.gifs, answer.gif).catch(() => null);
       const sent = gif
-        ? await inReplyTurn(deps.db, account, chat, () =>
-            gateway.sendFile(activeToken, {
-              to: chat.jid,
-              kind: "video",
-              bytes: gif.bytes,
-              mimeType: "video/mp4",
-              fileName: "gif.mp4",
-              gif: true,
-            }),
+        ? await inReplyTurn(
+            deps.db,
+            account,
+            chat,
+            () =>
+              gateway.sendFile(activeToken, {
+                to: chat.jid,
+                kind: "video",
+                bytes: gif.bytes,
+                mimeType: "video/mp4",
+                fileName: "gif.mp4",
+                gif: true,
+              }),
+            deps.sendQueue,
           ).catch(() => null)
         : null;
       if (sent) {
@@ -1528,7 +1537,13 @@ export async function answerWhatsAppChat(
           media: { mimeType: "video/mp4", fileName: null, seconds: null },
           raw: sent.message,
         };
-        const stored = await storeWhatsAppMessage(deps.db, account, message, { agentId: agent.id });
+        const stored = await storeWhatsAppMessage(
+          deps.db,
+          account,
+          message,
+          { agentId: agent.id },
+          { chatId: chat.id },
+        );
         if (!stored.fresh) {
           await deps.db
             .update(messages)
@@ -1539,7 +1554,7 @@ export async function answerWhatsAppChat(
             .set({ personAt: chat.personAt })
             .where(eq(schema.whatsappChats.id, chat.id));
         }
-        await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+        await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "media" });
       }
     }
     if (answer.action === "handoff") {
@@ -1638,7 +1653,7 @@ export async function setWhatsAppChatAgent(
       });
     }
   }
-  await publishWhatsAppChanged(deps, account, { chatId, also: [userId] });
+  await publishWhatsAppChanged(deps, account, { chatId, scope: "meta", also: [userId] });
   return { on, ...(pausedUntil ? { pausedUntil: pausedUntil.toISOString() } : {}) };
 }
 
@@ -2134,6 +2149,6 @@ export async function generateWhatsAppDossier(
   }
   const dossier = cleanWhatsAppDossier(told);
   await deps.db.update(schema.whatsappChats).set({ dossier }).where(eq(schema.whatsappChats.id, chat.id));
-  await publishWhatsAppChanged(deps, account, { chatId });
+  await publishWhatsAppChanged(deps, account, { chatId, scope: "meta" });
   return { dossier };
 }

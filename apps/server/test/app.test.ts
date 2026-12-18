@@ -1,8 +1,12 @@
 import { expect, test } from "bun:test";
+import { createMemoryPubSub } from "@dougbot/adapters";
+import { createTestDatabase } from "@dougbot/db/testing";
 import { MachineRequestError } from "@dougbot/engine";
 import type { ModuleContext } from "@dougbot/modules";
 import { createApp } from "../src/app";
-import { workerHealth } from "../src/routes/health";
+import { createLogger } from "../src/logger";
+import { createMemoryHealth, SECOND_BRAIN_UNAVAILABLE_REPROBE_MS, workerHealth } from "../src/routes/health";
+import { SLOW_BACKGROUND_JOB_MS, startWorkers } from "../src/workers";
 import { createTestServer } from "./harness";
 
 test("health reports database state", async () => {
@@ -174,4 +178,76 @@ test("the API explorer is served off production only; the OpenAPI document stays
   expect((await prod.app.request("/api/reference")).status).toBe(404);
   expect((await prod.app.request("/api/openapi.json")).status).toBe(200);
   await prod.close();
+});
+
+test("memoryHealth caches a working second-brain verdict for the process lifetime and re-probes unavailable after 60s", () => {
+  let clock = 0;
+  let calls = 0;
+  let nextMode: "qmd" | "portable" | "unavailable" = "unavailable";
+  const check = createMemoryHealth(
+    () => {
+      calls++;
+      return nextMode;
+    },
+    () => clock,
+  );
+
+  // Unavailable is cached for 60s, then re-probed.
+  expect(check()).toBe("unavailable");
+  expect(calls).toBe(1);
+  clock += SECOND_BRAIN_UNAVAILABLE_REPROBE_MS - 1;
+  expect(check()).toBe("unavailable");
+  expect(calls).toBe(1);
+
+  clock += 1;
+  nextMode = "qmd";
+  expect(check()).toBe("qmd");
+  expect(calls).toBe(2);
+
+  // Once healthy, the verdict is cached for the lifetime of the process — no periodic SQLite probes.
+  clock += SECOND_BRAIN_UNAVAILABLE_REPROBE_MS * 100;
+  expect(check()).toBe("qmd");
+  expect(calls).toBe(2);
+});
+
+test("startWorkers logs a structured warning when a background tick exceeds slowJobMs", async () => {
+  expect(SLOW_BACKGROUND_JOB_MS).toBe(500);
+  const { db, close } = await createTestDatabase();
+  const warnings: { msg: string; fields?: Record<string, unknown> }[] = [];
+  const baseLog = createLogger("error");
+  const log = {
+    ...baseLog,
+    warn: (msg: string, fields?: Record<string, unknown>) => warnings.push({ msg, fields }),
+  };
+  let workers: ReturnType<typeof startWorkers> | undefined;
+  try {
+    workers = startWorkers({
+      db,
+      handlers: {},
+      pubsub: createMemoryPubSub(),
+      log,
+      slowJobMs: 15,
+      walletCharges: {
+        async settle() {
+          await Bun.sleep(30);
+          return { batches: 0, entries: 0, credits: 0 };
+        },
+      },
+    });
+    const deadline = Date.now() + 2000;
+    while (
+      !warnings.some((w) => w.msg === "slow background job" && w.fields?.job === "walletCharges") &&
+      Date.now() < deadline
+    ) {
+      await Bun.sleep(20);
+    }
+    const slow = warnings.find((w) => w.msg === "slow background job" && w.fields?.job === "walletCharges");
+    expect(slow).toBeDefined();
+    expect(slow?.fields?.job).toBe("walletCharges");
+    expect(typeof slow?.fields?.ms).toBe("number");
+    expect(slow?.fields?.ms as number).toBeGreaterThanOrEqual(15);
+  } finally {
+    await workers?.stop();
+    await close();
+  }
 });

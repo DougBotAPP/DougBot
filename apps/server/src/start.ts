@@ -1012,7 +1012,7 @@ async function boot(
       }, 60_000);
   clientVitalsTimer?.unref?.();
   // Each API route's p50/p95 in the log every 10 minutes: where the server's own time goes (`http/route-timings.ts`).
-  const routeTimings = createRouteTimings();
+  const routeTimings = createRouteTimings({ log });
   const routeTimingsTimer = setInterval(() => {
     const routes = routeTimings.take();
     if (routes.length > 0) log.info("http route timings", { minutes: 10, routes });
