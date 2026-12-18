@@ -706,7 +706,7 @@ export const envVars = {
       .transform((on) => (on ? "on" : "off") as "on" | "off")
       .default("on"),
     description:
-      "End-of-turn and question conduct judgments (`follow_through` conduct verdicts, `held_reply`, `holdUntried`, and `ask_check` findable/none, docs/adr/doug-0098-agent-communication-policy.md). `on` (default) keeps them active while evaluated; `off` disables conduct nudges while keeping every safety gate active (secret-in-chat guards, gated actions, purchase checks, run policy).",
+      "End-of-turn and question conduct judgments (`follow_through` conduct verdicts, `held_reply`, `holdUntried`, and `ask_check` findable/none, docs/adr/doug-0098-agent-communication-policy.md). `on` (default) keeps them active while evaluated; `off` disables conduct nudges while keeping every safety gate active (secret-in-chat guards, gated actions, purchase checks, run policy). Each one is a judge call per turn, paid by the token where no Jev key answers it.",
     section: "Agents",
   },
   AGENT_MAX_OUTPUT_TOKENS: {
@@ -776,7 +776,8 @@ export const envVars = {
   },
   REFLECT_EVERY_MESSAGES: {
     schema: z.coerce.number().int().min(2).max(500).default(20),
-    description: "Reflect on a thread (extract decisions, facts, lessons) each time it grows by this many replies.",
+    description:
+      "Reflect on a thread (extract decisions, facts, lessons) each time it grows by this many replies. Each reflection is one call to `SUMMARY_MODEL`: a higher number costs less and learns later.",
     section: "Agents",
   },
   REFLECT_IDLE_MINUTES: {
