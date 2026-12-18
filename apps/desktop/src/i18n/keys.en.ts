@@ -796,11 +796,17 @@ export const desktopEn = {
   prefs: {
     pointer: {
       title: "Point at the screen",
-      hint: "You can also hold the right {{key}} key to point. {{quick}} opens quick ask.",
-      hintLinux: "Use the shortcut to select an item or area in another app.",
+      hint: "Use the shortcut to select an item or area in another app.",
+      quickTitle: "Quick ask",
+      quickHint: "Opens a floating bar to ask without switching apps.",
+      holdTitle: "Hold right {{key}} to point",
+      holdHint:
+        "Optional. Off by default so it does not interfere with keyboards that use right {{key}} for symbols like ?.",
       edit: "Change shortcut: {{keys}}",
+      editQuick: "Change quick ask shortcut: {{keys}}",
       test: "Test",
       dialog: "Shortcut for pointing",
+      dialogQuick: "Shortcut for quick ask",
       record: "Press the new shortcut",
       help: "Use a combination like {{example}} or a function key like F8.",
       verify: "Press the shortcut above to test it here.",
@@ -808,6 +814,10 @@ export const desktopEn = {
       unavailable: "Shortcut unavailable. Try another combination.",
       restore: "Restore default",
       space: "Space",
+      setupTitle: "Choose your shortcuts",
+      setupLead: "Pick which keys open DougBot from any app. You can change them later in Preferences.",
+      setupConfirm: "Use these shortcuts",
+      setupDisable: "Disable shortcuts",
     },
     nav: {
       label: "Sections",

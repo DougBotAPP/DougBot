@@ -67,7 +67,7 @@ import { PairLinkSheet } from "./Pair";
 const PROBLEM_HOSTLESS: ReadonlySet<ConnectProblem> = new Set(["invalid"]);
 
 // Tests may open a specific screen with the place choices behind it.
-export function FirstRun({ start }: { start?: FirstScreen } = {}) {
+export function FirstRun({ start, onNeedsShortcuts }: { start?: FirstScreen; onNeedsShortcuts?: () => void } = {}) {
   const host = useHost();
   const { t, i18n } = useTranslation();
   const [screen, setScreen] = useState<FirstScreen>(start ?? "choose");
@@ -120,9 +120,16 @@ export function FirstRun({ start }: { start?: FirstScreen } = {}) {
   const finish = useCallback(
     async (server: string, page?: string) => {
       await host.chooseServer(server, page);
+      if (onNeedsShortcuts) {
+        const shortcuts = await host.pointerShortcuts().catch(() => null);
+        if (shortcuts && !shortcuts.configured) {
+          onNeedsShortcuts();
+          return;
+        }
+      }
       await host.hideWindow("welcome").catch(() => {});
     },
-    [host],
+    [host, onNeedsShortcuts],
   );
 
   /** A server confirmed in large type (a link, or a typed address whose own address is another host). */
