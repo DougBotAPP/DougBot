@@ -6,7 +6,7 @@
 
 /** A piece of a message. Provider-specific blocks (thinking, fallback markers) travel as `opaque`. */
 export type ContentBlock =
-  /** `cache`: a prompt-cache breakpoint after this text (Anthropic; the history's end before per-turn notes). */
+  /** `cache`: a prompt-cache breakpoint after this text, where the provider takes one (the history's end before per-turn notes). */
   (
     | { type: "text"; text: string; cache?: boolean }
     | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> }
@@ -159,6 +159,13 @@ export function laidOut(request: ModelRequest): ModelRequest {
   };
 }
 
+/**
+ * A call on its own (a judge's, a summary's): no conversation and a single message, so nothing will read again what
+ * follows its system. Where a cache write costs more than the input, the adapters don't write it.
+ */
+export const oneShot = (request: ModelRequest, session: string | undefined) =>
+  session === undefined && request.messages.length === 1;
+
 export interface ModelUsage {
   inputTokens: number;
   outputTokens: number;
@@ -204,7 +211,8 @@ export interface StreamOptions {
   endpoint?: Endpoint;
   /**
    * The conversation the call belongs to, the same on each of its calls and never a secret: an endpoint that routes
-   * and caches by it gets it (OpenCode's `x-opencode-session`). Absent: each call is its own.
+   * and caches by it gets it (OpenCode's `x-opencode-session`, OpenRouter's `session_id`, the `prompt_cache_key` of
+   * OpenAI's models before GPT-5.6). Absent: each call is its own.
    */
   session?: string;
   /** Called with each text fragment as it is generated. */

@@ -11,6 +11,7 @@ import {
   type ModelRequest,
   type ModelResult,
   type ModelUsage,
+  oneShot,
   type PartialUsage,
   PDF_MEDIA_TYPE,
   ProviderError,
@@ -110,7 +111,7 @@ export function createGeminiProvider(
   const http = options.fetch ?? fetch;
   return {
     id: "gemini",
-    async stream(input, { apiKey, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
+    async stream(input, { apiKey, session, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
       const partial: PartialUsage = {
         inputTokens: null,
@@ -137,7 +138,7 @@ export function createGeminiProvider(
           res = await http("https://generativelanguage.googleapis.com/v1beta/interactions", {
             method: "POST",
             headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-            body: JSON.stringify(toBody(request, Boolean(onReasoning))),
+            body: JSON.stringify(toBody(request, Boolean(onReasoning), session)),
             signal: request.signal,
           });
         } catch {
@@ -247,7 +248,10 @@ export function createGeminiProvider(
   };
 }
 
-function toBody(request: ModelRequest, includeThoughtSummaries = false) {
+/** Gemini 4 and later: from 2027-01-12 a cache write costs 1.25× the input there, and nothing on the ones before. */
+const PAID_WRITES = /^gemini-(?:[4-9]|\d\d)/;
+
+function toBody(request: ModelRequest, includeThoughtSummaries = false, session?: string) {
   const least = MODEL_CATALOG[request.model]?.leastThinking === "minimal" ? "minimal" : "low";
   const level = request.effort === "none" ? least : request.effort;
   const system = systemText(request.system);
@@ -274,6 +278,8 @@ function toBody(request: ModelRequest, includeThoughtSummaries = false) {
     ...(request.outputSchema
       ? { response_format: { type: "text", mime_type: "application/json", schema: request.outputSchema } }
       : {}),
+    // Nothing reads a call on its own again: it doesn't pay to be written. It still reads what is cached.
+    ...(PAID_WRITES.test(request.model) && oneShot(request, session) ? { cache_control: { mode: "off" } } : {}),
     stream: true,
     store: false,
   };
