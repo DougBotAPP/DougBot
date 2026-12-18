@@ -38,6 +38,48 @@ export const CHANGE_BODY_MAX = 90;
 /** Newest first. A new entry goes on top. */
 export const CHANGELOG: readonly ChangeEntry[] = [
   {
+    id: "2026-12-18-whatsapp-keep-draft",
+    date: "2026-12-18",
+    kind: "fixed",
+    icon: "phone",
+    pt: {
+      title: "Continue escrevendo no WhatsApp",
+      body: "O envio de uma mensagem já não apaga o que você digitou para a próxima.",
+    },
+    en: {
+      title: "Keep typing in WhatsApp",
+      body: "Sending one message no longer clears the text you started typing for the next one.",
+    },
+  },
+  {
+    id: "2026-12-13-routines-attention",
+    date: "2026-12-13",
+    kind: "better",
+    icon: "routines",
+    pt: {
+      title: "Encontre rotinas que precisam de atenção",
+      body: "Veja a agenda por agente e confira o resultado das últimas execuções.",
+    },
+    en: {
+      title: "Find routines that need attention",
+      body: "Check each agent's schedule and review the results of recent runs.",
+    },
+  },
+  {
+    id: "2026-12-10-conversation-tabs",
+    date: "2026-12-10",
+    kind: "new",
+    icon: "layers",
+    pt: {
+      title: "Separe os assuntos em abas",
+      body: "Mantenha dois trabalhos com o mesmo agente e volte a cada um pela aba correspondente.",
+    },
+    en: {
+      title: "Keep topics in separate tabs",
+      body: "Work on two tasks with the same agent and switch between them using tabs.",
+    },
+  },
+  {
     id: "2026-12-09-approvals-in-words",
     date: "2026-12-09",
     kind: "better",

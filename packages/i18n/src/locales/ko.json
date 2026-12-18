@@ -1023,7 +1023,8 @@
     },
     "sectors": {
       "rest": "다른 대화",
-      "edit": "부서 편집"
+      "edit": "부서 편집",
+      "moveTo": "부서로 이동"
     },
     "review": {
       "video": "영상",

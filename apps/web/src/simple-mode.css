@@ -87,10 +87,12 @@ html[data-shape="lab"][data-simple-mode] {
   --vd-edge: var(--lab-hair);
   --vd-shadow: none;
   --vd-pill: var(--lab-theirs);
+  --vd-pill-tint: var(--lab-theirs);
   --vd-pill-shadow: none;
   --vd-chosen: var(--lab-active);
   --vd-mine: var(--lab-mine);
   --vd-green: var(--lab-lime-bg);
+  --vd-green-tint: var(--lab-lime-bg);
   --vd-on-green: var(--lab-lime-ink);
   --vd-green-shadow: none;
   --vd-relief-out: none;

@@ -1025,7 +1025,8 @@
     },
     "sectors": {
       "rest": "Percakapan lain",
-      "edit": "Ubah sektor"
+      "edit": "Ubah sektor",
+      "moveTo": "Pindahkan ke sektor"
     },
     "review": {
       "video": "Video",

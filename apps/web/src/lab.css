@@ -1125,6 +1125,51 @@ body.lab-side-dragging .lab-side__scroll {
 body.lab-side-dragging :is(.lab-side__row, .lab-side__pin):active {
   transform: none;
 }
+/* A row moved to another part (part-drag.ts, docs/adr/doug-0045-simple-mode.md addendum 2026-12-18): the real row
+   follows the pointer over the others, lifted as a held face is (the same soft shadow), on the pane's own colour under
+   the hover's tint so nothing under it shows through, never a transition on its way. The part that would take it,
+   title and rows, stands on the hover's quiet plate, which shows around the row held over it, and among Fixadas a 2px
+   line in the accent says where it lands (`data-drop="line"`, `--drop-line` from the part's top). A part that wouldn't
+   take it shows nothing: letting go there puts the row back. */
+html[data-shape="lab"] .lab-side__item[data-moving] {
+  position: relative;
+  z-index: 3;
+  content-visibility: visible;
+  pointer-events: none;
+}
+/* Over the rows' own glide in (the glass transitions, `.lab-side__part[data-open] > .lab-side__part-body > …`). */
+.lab-side__part[data-part] > .lab-side__part-body > .lab-side__item[data-moving] {
+  transition: none;
+}
+/* Its tint is a gradient in the glass and a colour in simple mode: as an image over the pane's colour, the gradient
+   shows and the colour, invalid there, leaves the pane alone. */
+.lab-side__item[data-moving] > .lab-side__row {
+  background-color: var(--lab-pane);
+  background-image: var(--lab-lens-hover-bg);
+  box-shadow: var(--lab-lens-hover-shadow), var(--side-lift-shadow);
+}
+.lab-side__item[data-moving] > .lab-side__row-more {
+  opacity: 0;
+}
+.lab-side__part[data-drop] {
+  position: relative;
+  border-radius: var(--side-plate-r);
+  background: var(--lab-lens-hover-bg);
+  box-shadow: var(--lab-lens-hover-shadow);
+}
+.lab-side__part[data-drop] > .lab-side__part-toggle {
+  background-color: transparent;
+}
+.lab-side__part[data-drop="line"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--side-in);
+  top: calc(var(--drop-line, 0px) - 1px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
 /* Reduced motion: nothing of it glides (side-drag.ts lands a face at once too). Each rule above by its own name, so
    none outweighs this. */
 @media (prefers-reduced-motion: reduce) {

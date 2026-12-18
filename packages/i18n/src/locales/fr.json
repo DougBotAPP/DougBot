@@ -1085,7 +1085,8 @@
     },
     "sectors": {
       "rest": "Autres conversations",
-      "edit": "Modifier les secteurs"
+      "edit": "Modifier les secteurs",
+      "moveTo": "Déplacer vers un secteur"
     },
     "review": {
       "video": "Vidéo",
