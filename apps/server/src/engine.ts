@@ -1703,7 +1703,7 @@ export function buildEngine(o: EngineOptions) {
     feedbackFetch: o.http,
     accountEmails: adapters.email.delivers ? { publicUrl: config.PUBLIC_URL, support: config.SUPPORT_EMAIL } : null,
     appleRevoke: o.appleRevoke ?? appleTokenRevoker(config),
-    accountTokenSecret: config.AGENTES_SECRET,
+    accountTokenSecret: config.DOUGBOT_SECRET,
     voice,
     videoReviews,
     // The agent answering a WhatsApp number, with its own brain: its API model, or its plan on its computer.

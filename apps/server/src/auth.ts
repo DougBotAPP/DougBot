@@ -222,7 +222,7 @@ export function createAuth(deps: {
         verification: schema.verifications,
       },
     }),
-    account: { additionalFields: sealedAccountTokens(config.AGENTES_SECRET) },
+    account: { additionalFields: sealedAccountTokens(config.DOUGBOT_SECRET) },
     user: {
       additionalFields: { locale: { type: "string", required: false, input: false } },
       // The same account under a new address (Sua conta › Perfil), only through `changeAccountEmail`: a link to the new

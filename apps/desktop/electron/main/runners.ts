@@ -730,7 +730,7 @@ function syncBackgroundPlists(): Array<[string, string]> {
   return written;
 }
 
-/** The home a LaunchAgent's plist runs (its `AGENTES_RUNNER_HOME`, else `--home`), or null. */
+/** The home a LaunchAgent's plist runs (its `DOUGBOT_RUNNER_HOME`, or `AGENTES_RUNNER_HOME` in one written before docs/adr/doug-0210-dougbot-env-names.md, else `--home`), or null. */
 export function launchAgentHome(plist: string): string | null {
   const fromXml = (s: string) =>
     s
@@ -739,7 +739,7 @@ export function launchAgentHome(plist: string): string | null {
       .replaceAll("&quot;", '"')
       .replaceAll("&apos;", "'")
       .replaceAll("&amp;", "&");
-  const env = /<key>AGENTES_RUNNER_HOME<\/key>\s*<string>([^<]*)<\/string>/.exec(plist)?.[1];
+  const env = /<key>(?:DOUGBOT|AGENTES)_RUNNER_HOME<\/key>\s*<string>([^<]*)<\/string>/.exec(plist)?.[1];
   if (env) return fromXml(env);
   const arg = /<string>--home<\/string>\s*<string>([^<]*)<\/string>/.exec(plist)?.[1];
   return arg ? fromXml(arg) : null;

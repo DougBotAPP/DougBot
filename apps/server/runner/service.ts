@@ -554,13 +554,18 @@ export function runsThisRunner(text: string, launch: Launch): boolean {
       ]
     : [launch.runtime];
   if (text.includes("<plist")) {
-    const home = `<key>AGENTES_RUNNER_HOME</key>\n    <string>${xmlEscape(launch.home)}</string>`;
-    return text.includes(home) && files.some((f) => text.includes(`\n    <string>${xmlEscape(f)}</string>\n`));
+    // Its home under either name: services written before docs/adr/doug-0210-dougbot-env-names.md carry the earlier one.
+    const home = (name: string) => `<key>${name}</key>\n    <string>${xmlEscape(launch.home)}</string>`;
+    return (
+      (text.includes(home("DOUGBOT_RUNNER_HOME")) || text.includes(home("AGENTES_RUNNER_HOME"))) &&
+      files.some((f) => text.includes(`\n    <string>${xmlEscape(f)}</string>\n`))
+    );
   }
   const lines = text.split("\n");
   const exec = ` ${(lines.find((line) => line.startsWith("ExecStart=")) ?? "").slice("ExecStart=".length)} `;
   return (
-    lines.includes(`Environment=${systemdEnv("AGENTES_RUNNER_HOME", launch.home)}`) &&
+    (lines.includes(`Environment=${systemdEnv("DOUGBOT_RUNNER_HOME", launch.home)}`) ||
+      lines.includes(`Environment=${systemdEnv("AGENTES_RUNNER_HOME", launch.home)}`)) &&
     files.some((f) => exec.includes(` ${systemdQuote(f)} `))
   );
 }

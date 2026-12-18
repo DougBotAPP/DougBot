@@ -170,7 +170,7 @@ export const homeConfigs = (home: string) => movingHomes(home).map((h) => path.j
 /** The launcher the installer writes (`install-script.ts`, `get_runner`): the home, then the runtime and the file. */
 export function launcherText(home: string, runtime: string, bundle: string): string {
   const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
-  return `#!/bin/sh\nAGENTES_RUNNER_HOME=${q(home)}\nexport AGENTES_RUNNER_HOME\nexec ${q(runtime)} ${q(bundle)} "$@"\n`;
+  return `#!/bin/sh\nDOUGBOT_RUNNER_HOME=${q(home)}\nexport DOUGBOT_RUNNER_HOME\nexec ${q(runtime)} ${q(bundle)} "$@"\n`;
 }
 
 /**
