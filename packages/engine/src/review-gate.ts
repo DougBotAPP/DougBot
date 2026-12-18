@@ -1,5 +1,5 @@
 import type { ApprovalPortal, PortalCard, PortalCardInput } from "@dougbot/adapters";
-import { and, type Database, eq, inArray, or, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
 
 const { artifacts, artifactVersions, issues, videoReviews, videoReviewVersions } = schema;
 
@@ -17,12 +17,25 @@ export interface ReviewGate {
   waiting: { id: string; title: string; status: string; version: number }[];
   /** The approved reviews matching the files, with their portal card and delivered post id when present. */
   approved?: { id: string; portalClient: string | null; portalCard: string | null; item: string | null }[];
+  /** Files a person of the team made that passed because a person asked for the send (doug-0019 addendum 2026-12-18). */
+  personMade?: string[];
 }
 
 export async function reviewGate(
   db: Database,
   orgId: string,
-  input: { artifactIds: string[]; coverArtifactId?: string; reviewId?: string },
+  input: {
+    artifactIds: string[];
+    coverArtifactId?: string;
+    reviewId?: string;
+    /**
+     * A person of the team is behind this send (`personBehindCall`). The gate holds what an agent made: a file whose
+     * newest version a person of the team uploaded (a human editor's cut) is the team's own work, and the person who
+     * asked for the send is the team deciding (doug-0019 addendum 2026-12-18). Only a version the team sent back with
+     * changes still holds.
+     */
+    personAsked?: boolean;
+  },
 ): Promise<ReviewGate> {
   const ids = [...new Set([...input.artifactIds, ...(input.coverArtifactId ? [input.coverArtifactId] : [])])];
   if (ids.length === 0) return { unapproved: [], waiting: [] };
@@ -73,6 +86,7 @@ export async function reviewGate(
     { id: string; portalClient: string | null; portalCard: string | null; item: string | null }
   >();
   const seenIn = new Map<string, { id: string; title: string; status: string; version: number }>();
+  const sentBack = new Set<string>();
   for (const row of rows) {
     const files = [row.artifactId, ...(row.pages ?? []).map((p) => p.artifactId)];
     const ok = row.status === "approved" && row.version === row.current;
@@ -86,16 +100,46 @@ export async function reviewGate(
           portalCard: row.portalCard ?? null,
           item: ((row.delivery ?? null) as { item?: string | null } | null)?.item ?? null,
         });
-      } else seenIn.set(row.reviewId, { id: row.reviewId, title: row.title, status: row.status, version: row.current });
+      } else {
+        seenIn.set(row.reviewId, { id: row.reviewId, title: row.title, status: row.status, version: row.current });
+        if (row.status === "changes" && row.version === row.current) sentBack.add(file);
+      }
     }
     if (ok && row.post?.cover && row.post.coverOk && ids.includes(row.post.cover)) approved.add(row.post.cover);
   }
-  const unapproved = ids.filter((id) => !approved.has(id));
+  let unapproved = ids.filter((id) => !approved.has(id));
+  const personMade = input.personAsked
+    ? (await madeByPeople(db, orgId, unapproved)).filter((id) => !sentBack.has(id))
+    : [];
+  if (personMade.length) unapproved = unapproved.filter((id) => !personMade.includes(id));
   return {
     unapproved,
     waiting: unapproved.length ? [...seenIn.values()] : [],
     approved: [...approvedReviews.values()],
+    ...(personMade.length ? { personMade } : {}),
   };
+}
+
+/** The files whose newest version a person uploaded (never an agent's render, copy or new version of it). */
+export async function madeByPeople(db: Database, orgId: string, ids: string[]): Promise<string[]> {
+  const uuids = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (uuids.length === 0) return [];
+  const rows = await db
+    .select({ id: artifacts.id })
+    .from(artifacts)
+    .innerJoin(
+      artifactVersions,
+      and(eq(artifactVersions.artifactId, artifacts.id), eq(artifactVersions.version, artifacts.currentVersion)),
+    )
+    .where(
+      and(
+        eq(artifacts.orgId, orgId),
+        inArray(artifacts.id, uuids),
+        isNull(artifacts.deletedAt),
+        eq(artifactVersions.authorType, "person"),
+      ),
+    );
+  return rows.map((r) => r.id);
 }
 
 async function approvedAsPageOnly(db: Database, orgId: string, reviewId: string): Promise<boolean> {
@@ -135,7 +179,8 @@ export function reviewGateRefusal(gate: ReviewGate): string {
     waiting +
     " Send the video with `send_for_review` (or the carousel/cover as a design piece) and wait for the approval. An" +
     " approved piece is saved on its Gestão card for a person to upload, or send exactly the approved version's files" +
-    " when a person asks for it."
+    " when a person asks for it. A file a person of the team uploaded (a human editor's cut) goes up as it is when a" +
+    " person of the team asks for it in the conversation: never re-encode or copy it, send its own id."
   );
 }
 

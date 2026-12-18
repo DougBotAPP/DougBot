@@ -388,15 +388,29 @@ const reviewDeps = (measurer: VideoMeasurer | null): VideoReviewDeps => ({
   },
 });
 
-/** A video uploaded to #general, its bytes naming the measure it reads as. */
-const upload = (content: keyof typeof MEASURES, name = `${content.replace(/ /g, "-")}.mp4`) =>
-  createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
-    title: name,
-    name,
-    bytes: new TextEncoder().encode(content),
-    contentType: "video/mp4",
-    channelId: f.general.id,
-  });
+/**
+ * A video uploaded to #general, its bytes naming the measure it reads as: by the agent (its own render) unless a
+ * person of the team uploaded it (a human editor's cut, which the check never refuses).
+ */
+const upload = (
+  content: keyof typeof MEASURES,
+  name = `${content.replace(/ /g, "-")}.mp4`,
+  by: "agent" | "person" = "agent",
+) =>
+  createFileArtifact(
+    f.artifactDeps,
+    by === "person"
+      ? { type: "person", userId: f.owner.id }
+      : { type: "agent", agentId: f.agent.id, channelId: f.general.id },
+    f.org.id,
+    {
+      title: name,
+      name,
+      bytes: new TextEncoder().encode(content),
+      contentType: "video/mp4",
+      channelId: f.general.id,
+    },
+  );
 
 /** The agent's tool call, as from a run in #general. */
 const ctx = () => ({
@@ -492,13 +506,18 @@ describe("measuring a reference and checking an edit, as tools", () => {
     expect(asked).toHaveLength(1);
 
     // What isn't a video, or can't be read as one, isn't kept.
-    const broken = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
-      title: "quebrado.mp4",
-      name: "quebrado.mp4",
-      bytes: new TextEncoder().encode("not a video at all"),
-      contentType: "video/mp4",
-      channelId: f.general.id,
-    });
+    const broken = await createFileArtifact(
+      f.artifactDeps,
+      { type: "agent", agentId: f.agent.id, channelId: f.general.id },
+      f.org.id,
+      {
+        title: "quebrado.mp4",
+        name: "quebrado.mp4",
+        bytes: new TextEncoder().encode("not a video at all"),
+        contentType: "video/mp4",
+        channelId: f.general.id,
+      },
+    );
     const refused = await tool.execute({ artifact_id: broken.id }, ctx() as never);
     expect(refused).toMatchObject({ isError: true });
     expect(refused.content).toContain("can't be read as a video");
@@ -570,6 +589,25 @@ describe("send_for_review checks the edit first", () => {
     const out = await tool.execute({ artifact_id: punched.id, title: "Short 01" }, ctx() as never);
     expect(out).toMatchObject({ isError: true });
     expect(out.content).toStartWith("Not sent for review: the edit isn't ready for review.");
+  });
+
+  test("a human editor's own cut goes in whatever the check finds: its fixes are shown, never a refusal", async () => {
+    f = await setup();
+    const deps = reviewDeps(fakeMeasurer(MEASURES).measurer);
+    await analyzeReferenceVideo(deps, ctx(), { artifactId: (await upload("calm reference")).id });
+    const cut = await upload("punched edit", "editor-cut.mp4", "person");
+
+    const tool = await toolOf(deps, SEND_FOR_REVIEW_TOOL);
+    const out = await tool.execute({ artifact_id: cut.id, title: "Open house" }, ctx() as never);
+    expect(out.isError).toBeFalsy();
+    expect(out.content).toContain("In review");
+    expect(out.content).toContain("unmotivated_punch_in");
+    expect(out.data).toMatchObject({ qa: { checked: true, passed: false } });
+
+    // One that couldn't be measured goes in too: the team watches it.
+    const unmeasured = reviewDeps(async () => unavailableMeasure("timeout"));
+    const sent = await sendForReview(unmeasured, ctx(), { artifactId: cut.id, title: "Open house 2" });
+    expect(sent.created).toBe(true);
   });
 
   test("a clean edit goes through: the review keeps its reference, the version its check, the audit says so", async () => {
@@ -749,13 +787,18 @@ describe("send_for_review checks the edit first", () => {
     expect(fixes(defective, reference, deceptiveTimeline)).toEqual(["black_flash", "mid_shot_freeze"]);
 
     const deps = reviewDeps(async () => defective);
-    const art = await createFileArtifact(deps.artifacts, { type: "person", userId: f.owner.id }, f.org.id, {
-      title: "bypass-attempt.mp4",
-      name: "bypass-attempt.mp4",
-      bytes: new TextEncoder().encode("video-bytes"),
-      contentType: "video/mp4",
-      channelId: f.general.id,
-    });
+    const art = await createFileArtifact(
+      deps.artifacts,
+      { type: "agent", agentId: f.agent.id, channelId: f.general.id },
+      f.org.id,
+      {
+        title: "bypass-attempt.mp4",
+        name: "bypass-attempt.mp4",
+        bytes: new TextEncoder().encode("video-bytes"),
+        contentType: "video/mp4",
+        channelId: f.general.id,
+      },
+    );
     await expect(
       sendForReview(deps, ctx(), { artifactId: art.id, title: "Bypass", timeline: deceptiveTimeline }),
     ).rejects.toThrow("black_flash");
@@ -837,7 +880,7 @@ describe("send_for_review checks the edit first", () => {
     });
 
     const uploadDefective = (name: string) =>
-      createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      createFileArtifact(f.artifactDeps, { type: "agent", agentId: f.agent.id, channelId: f.general.id }, f.org.id, {
         title: name,
         name,
         bytes: new TextEncoder().encode(`bytes-${name}`),
@@ -1337,13 +1380,18 @@ describe("send_for_review checks the edit first", () => {
       freezes: [{ startMs: 6000, endMs: 7800, durationMs: 1800, midShot: true }],
     });
     const deps = reviewDeps(async () => defective);
-    const art = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
-      title: "r5-string-params.mp4",
-      name: "r5-string-params.mp4",
-      bytes: new TextEncoder().encode("video-bytes"),
-      contentType: "video/mp4",
-      channelId: f.general.id,
-    });
+    const art = await createFileArtifact(
+      f.artifactDeps,
+      { type: "agent", agentId: f.agent.id, channelId: f.general.id },
+      f.org.id,
+      {
+        title: "r5-string-params.mp4",
+        name: "r5-string-params.mp4",
+        bytes: new TextEncoder().encode("video-bytes"),
+        contentType: "video/mp4",
+        channelId: f.general.id,
+      },
+    );
 
     // 1. String parameter encodings ("0", "false", "off", "0ms", "30000", bypass: "on", speed: "1") cannot bypass flash/freeze checks.
     for (const badParams of [
@@ -1516,13 +1564,18 @@ describe("send_for_review checks the edit first", () => {
       freezes: [{ startMs: 6000, endMs: 7800, durationMs: 1800, midShot: true }],
     });
     const deps = reviewDeps(async () => defective);
-    const art = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
-      title: "r6-regressions.mp4",
-      name: "r6-regressions.mp4",
-      bytes: new TextEncoder().encode("video-bytes"),
-      contentType: "video/mp4",
-      channelId: f.general.id,
-    });
+    const art = await createFileArtifact(
+      f.artifactDeps,
+      { type: "agent", agentId: f.agent.id, channelId: f.general.id },
+      f.org.id,
+      {
+        title: "r6-regressions.mp4",
+        name: "r6-regressions.mp4",
+        bytes: new TextEncoder().encode("video-bytes"),
+        contentType: "video/mp4",
+        channelId: f.general.id,
+      },
+    );
 
     for (const freezeParams of [
       { speed: "-1" },
