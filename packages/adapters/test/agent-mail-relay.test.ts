@@ -4,6 +4,8 @@ import {
   type AgentMailRelayIdentity,
   type AgentMailRelayInfo,
   createAgentMailRelayClient,
+  createAgentMailRelaySender,
+  MailError,
   splitFromLine,
 } from "../src";
 import { type RelaySim, startRelaySim } from "./agent-mail-relay-sim";
@@ -143,6 +145,63 @@ describe("a 401 from the relay", () => {
     await server.info();
     expect(sim.registrations).toHaveLength(2);
     expect(credentials.row()?.instanceId).toBe(now);
+
+    // The identity just read from the store has its own second chance too: one 401 on it makes no third one.
+    sim.installations.delete(now);
+    await worker.info();
+    expect(sim.registrations).toHaveLength(3);
+    const latest = credentials.row()?.instanceId ?? "";
+    sim.failAuth = 2;
+    await server.info();
+    expect(sim.registrations).toHaveLength(3);
+    expect(credentials.row()?.instanceId).toBe(latest);
+  });
+});
+
+describe("a send the relay refuses or doesn't confirm", () => {
+  const message = {
+    from: '"Dev" <dev.acme@relay.test>',
+    to: ["ana@client.example"],
+    subject: "Hello",
+    text: "Hi",
+    html: "<p>Hi</p>",
+    idempotencyKey: "k1",
+  };
+  async function senderOf(relay: RelaySim) {
+    const client = clientOf(relay, memoryCredentials());
+    await client.claimAddress({ orgId: "o1", address: "dev.acme@relay.test" });
+    return createAgentMailRelaySender(client, () => true);
+  }
+  const refusalOf = (sent: Promise<unknown>) => sent.then(() => null).catch((e: unknown) => e as MailError);
+
+  test("an installation cut off reads as that, not as a wrong address", async () => {
+    sim = startRelaySim();
+    const sender = await senderOf(sim);
+    sim.blocked = true;
+    const cut = await refusalOf(sender.send(message));
+    expect(cut).toBeInstanceOf(MailError);
+    expect(cut?.message).toContain("This installation is cut off from DougBot's mail relay");
+    expect(cut?.retryable).toBe(false);
+
+    sim.blocked = false;
+    const other = await refusalOf(sender.send({ ...message, from: "someone.else@relay.test" }));
+    expect(other?.message).toContain("this address isn't this server's");
+    expect(other?.retryable).toBe(false);
+  });
+
+  test("a 200 without an id is never told as sent, and the retry with the same key is one email", async () => {
+    sim = startRelaySim();
+    const sender = await senderOf(sim);
+    for (const answer of [{}, { id: "" }, { id: 7 }, "<html>"]) {
+      sim.sendAnswer = answer;
+      const unsure = await refusalOf(sender.send(message));
+      expect(unsure).toBeInstanceOf(MailError);
+      expect(unsure?.message).toContain("didn't confirm the email");
+      expect(unsure?.retryable).toBe(true);
+    }
+    sim.sendAnswer = undefined;
+    expect((await sender.send(message)).id).not.toBe(message.idempotencyKey);
+    expect(sim.delivered).toHaveLength(1);
   });
 });
 

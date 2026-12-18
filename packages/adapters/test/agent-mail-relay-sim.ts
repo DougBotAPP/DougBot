@@ -4,7 +4,8 @@
  * these tests look at: installations and their secrets, workspace parts and addresses (one holder each), and one send
  * per installation and idempotency key (the real relay passes the key on to its email sender, which sends it once).
  * Knobs: `failAuth` answers the next N authenticated requests 401, `sendDelayMs` answers a send late (after it is
- * recorded, as a relay that sent but answered after the client gave up), `sends` is what `GET /info` says.
+ * recorded, as a relay that sent but answered after the client gave up), `sends` is what `GET /info` says, `blocked`
+ * cuts every installation off (403 `blocked`), `sendAnswer` replaces the body of a send's 200.
  */
 export interface RelaySim {
   url: string;
@@ -28,6 +29,8 @@ export interface RelaySim {
   failAuth: number;
   sendDelayMs: number;
   sends: boolean;
+  blocked: boolean;
+  sendAnswer: unknown;
   /** Paths of every authenticated request, with the status answered. */
   log: string[];
   stop(): void;
@@ -52,6 +55,8 @@ export function startRelaySim(options: { domain?: string } = {}): RelaySim {
     failAuth: 0,
     sendDelayMs: 0,
     sends: true,
+    blocked: false,
+    sendAnswer: undefined,
     log: [],
     stop: () => server.stop(true),
   };
@@ -79,6 +84,7 @@ export function startRelaySim(options: { domain?: string } = {}): RelaySim {
         return refuse(401, "unauthorized", "Unknown installation or wrong secret");
       }
       sim.log.push(`${req.method} ${path}`);
+      if (sim.blocked) return refuse(403, "blocked", "This installation is cut off from DougBot's mail relay");
       if (req.method === "GET" && path === "/info") return json(200, { domain, sends: sim.sends });
       if (req.method === "GET" && path === "/inbox") return json(200, { messages: [] });
       if (req.method === "POST" && path === "/workspaces/claim") {
@@ -139,7 +145,7 @@ export function startRelaySim(options: { domain?: string } = {}): RelaySim {
           });
         }
         if (sim.sendDelayMs > 0) await Bun.sleep(sim.sendDelayMs);
-        return json(200, { id });
+        return json(200, sim.sendAnswer === undefined ? { id } : sim.sendAnswer);
       }
       return refuse(404, "not_found", "Route not found");
     },

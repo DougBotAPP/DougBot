@@ -53,6 +53,19 @@ export class AgentMailRelayError extends MailError {
   }
 }
 
+/** The relay's operator cut this installation off: every call it makes is refused, whatever the address. */
+export function isAgentMailRelayBlocked(error: unknown): boolean {
+  return error instanceof AgentMailRelayError && error.status === 403 && error.code === "blocked";
+}
+
+/** What the agent, and the person it tells, read when the relay cut this installation off. */
+export function agentMailRelayBlockedError(): MailError {
+  return new MailError(
+    "This installation is cut off from DougBot's mail relay: no agent here can send through it until DougBot's team lifts that. Tell the person; don't retry",
+    false,
+  );
+}
+
 /** A message waiting at the relay for one of this installation's addresses. */
 export interface AgentMailRelayInboxItem {
   id: string;
@@ -203,7 +216,10 @@ export function createAgentMailRelayClient(options: AgentMailRelayClientOptions)
 
   async function request(method: string, path: string, body?: unknown, waitMs = timeoutMs): Promise<Response> {
     let who = await current();
-    for (let attempt = 0; ; attempt++) {
+    /** How many times the relay refused `who`, and whether this request already registered again. */
+    let refused = 0;
+    let registered = false;
+    for (;;) {
       let res: Response;
       try {
         res = await http(`${base}${path}`, {
@@ -225,16 +241,19 @@ export function createAgentMailRelayClient(options: AgentMailRelayClientOptions)
       // identity in the store, if another process of this server registered again meanwhile; else with the same one,
       // once, so a refusal that doesn't come back (a proxy, a restart at the relay) never makes a new identity that
       // leaves every address claimed so far held under the old one. Only a second 401 registers again.
-      if (res.status === 401 && attempt < 2) {
+      if (res.status === 401 && !registered) {
+        refused++;
         const stored = await options.credentials.get().catch(() => null);
         if (stored && (stored.instanceId !== who.instanceId || stored.secret !== who.secret)) {
           who = { instanceId: stored.instanceId, secret: stored.secret };
           known = who;
           lastInfo = stored.info;
+          refused = 0;
           continue;
         }
-        if (attempt === 0) continue;
+        if (refused < 2) continue;
         lastInfo = null;
+        registered = true;
         who = await register(who);
         continue;
       }
@@ -325,7 +344,11 @@ export function createAgentMailRelayClient(options: AgentMailRelayClientOptions)
             }
           : {}),
       });
-      return { id: out.id ?? message.idempotencyKey };
+      // The relay names every email it took. A 2xx without an id (a proxy's page, a relay gone wrong) is no proof one
+      // went out, so it is never told as sent; the same key on a retry keeps it to one email if it did.
+      if (typeof out.id !== "string" || !out.id)
+        throw new MailError("DougBot's mail relay didn't confirm the email: it may not have gone out", true);
+      return { id: out.id };
     },
   };
 }
@@ -352,7 +375,7 @@ export function splitFromLine(from: string): { address: string; name?: string } 
 /**
  * The server's `EmailSender` for agents' mailboxes on the relay: each message goes out as its `from` address through
  * the relay, which checks the address is this installation's. A refusal is a `MailError` the mail tools say as such
- * (403 not this installation's address, 429 too many for now, 400 a message the relay won't send).
+ * (403 an installation cut off, or not its address, 429 too many for now, 400 a message the relay won't send).
  */
 export function createAgentMailRelaySender(client: AgentMailRelayClient, delivers: () => boolean): EmailSender {
   return {
@@ -379,6 +402,7 @@ export function createAgentMailRelaySender(client: AgentMailRelayClient, deliver
         });
       } catch (error) {
         if (!(error instanceof AgentMailRelayError)) throw error;
+        if (isAgentMailRelayBlocked(error)) throw agentMailRelayBlockedError();
         if (error.status === 403)
           throw new MailError("DougBot's mail relay refused: this address isn't this server's", false);
         if (error.status === 429)

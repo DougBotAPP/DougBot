@@ -201,4 +201,20 @@ describe("with the relay on, an agent's send goes out", () => {
     expect(sim.delivered).toHaveLength(1);
     expect(sim.registrations).toHaveLength(1);
   });
+
+  test("an installation the relay cut off says so, whether or not this process heard from the relay before", async () => {
+    const r = await setupRelay();
+    sim.blocked = true;
+    const out = await r.call("mail_dougacme_send", quote);
+    expect(out.content).toContain("This installation is cut off from DougBot's mail relay");
+    expect(out.content).not.toContain("temporary");
+
+    // A process just started with no answer kept: its first look at the relay is refused.
+    await m.f.db.update(schema.instanceAgentMailRelay).set({ domain: "", sends: false });
+    m.mail.agentMail = r.adapterOf();
+    const fresh = await r.call("mail_dougacme_send", quote);
+    expect(fresh.content).toContain("This installation is cut off from DougBot's mail relay");
+    expect(fresh.content).not.toContain("temporary");
+    expect(sim.delivered).toHaveLength(0);
+  });
 });
