@@ -28043,6 +28043,9 @@
       "on": "YouTube · {{channel}}",
       "site": "YouTube"
     },
+    "handoff": {
+      "text": "{{from}} a passé la conversation à {{to}}."
+    },
     "speedFallback": {
       "text": "ChatGPT a refusé la vitesse Rapide pour ce compte ou ce modèle, cette réponse est donc arrivée en standard.",
       "action": "Ouvrir l'agent"

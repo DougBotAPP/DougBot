@@ -114,6 +114,14 @@ export interface SessionWindow {
 
 type Row = typeof conversationSessions.$inferSelect;
 
+/**
+ * SQL: the run a message counts as for sessions (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-18): the
+ * run that posted it, the run a `say_now` line spoke for (`meta.sayNow.runId`, posted with no run of its own), or the
+ * run a notice came back for (`meta.sessionRun`, `deliverNotice`). The apps read the same (`sessionRunOf`).
+ */
+export const sessionRunSql = sql`coalesce(${messages.agentRunId}, nullif(${messages.meta}->'sayNow'->>'runId', '')::uuid,
+  nullif(${messages.meta}->>'sessionRun', '')::uuid)`;
+
 async function rowsOf(db: Executor, orgId: string, channelId: string): Promise<Row[]> {
   return db
     .select()
@@ -188,13 +196,46 @@ export function sessionTitleOf(title: string): string {
 }
 
 /**
- * Whether a "Nova sessão" started in the conversation after `at` (a run's start): the run's session is closed. Read
- * from the per-process copy of the conversation's sessions (`caches.sessions`), so a run in the current session pays
- * nothing.
+ * A top-level message that came back for a run (`meta.sessionRun`, `deliverNotice`) holds `ids` in that run's tab
+ * (`holdInTabOf`): the notice itself (its run's id) and the run it wakes. False: no such run, a thread's message (a
+ * thread is its own conversation), or that tab is the one in front.
  */
-export async function sessionClosedSince(db: Executor, orgId: string, channelId: string, at: Date): Promise<boolean> {
-  const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
-  return rows.some((r) => r.startedAt.getTime() > at.getTime());
+export async function holdForMessage(
+  tx: Executor,
+  message: { orgId: string; channelId: string; threadId: string | null; meta?: unknown },
+  ids: (anchorId: string) => readonly string[],
+): Promise<boolean> {
+  const anchorId = sessionRunOfMeta(message.meta);
+  if (!anchorId || message.threadId) return false;
+  const rows = (await caches.sessions.getOrLoad(`${message.orgId}:${message.channelId}`, () =>
+    rowsOf(tx, message.orgId, message.channelId),
+  )) as Row[];
+  if (rows.length === 0) return false;
+  const [anchor] = await tx
+    .select({ id: agentRuns.id, createdAt: agentRuns.createdAt, channelId: agentRuns.channelId })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, anchorId)));
+  if (!anchor || anchor.channelId !== message.channelId) return false;
+  return holdInTabOf(tx, { orgId: message.orgId, channelId: message.channelId, anchor, ids: ids(anchor.id) });
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The run a message came back for, from its `meta.sessionRun` (`deliverNotice`). */
+export function sessionRunOfMeta(meta: unknown): string | null {
+  const id = (meta as { sessionRun?: unknown } | null | undefined)?.sessionRun;
+  return typeof id === "string" && UUID_RE.test(id) ? id : null;
+}
+
+/** Whether the session a run belongs to (`sessionIndexOf`) is closed: a later one is in front now. */
+export async function runSessionClosed(
+  db: Executor,
+  run: { id: string; orgId: string; channelId: string; createdAt: Date },
+): Promise<boolean> {
+  const rows = (await caches.sessions.getOrLoad(`${run.orgId}:${run.channelId}`, () =>
+    rowsOf(db, run.orgId, run.channelId),
+  )) as Row[];
+  return rows.length > 0 && sessionIndexOf(rows, run) < rows.length - 1;
 }
 
 /**
@@ -206,15 +247,19 @@ export async function sessionWindowAt(
   orgId: string,
   channelId: string,
   at: Date,
+  runId?: string | null,
 ): Promise<SessionWindow | null> {
   // Every boundary of the conversation in one read, kept per process (`caches.sessions`, dropped by `openSession`):
   // a run reads it on every turn, and a conversation has few.
   const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
-  // The last that began by `at` (rows are in start order).
-  let row: Row | undefined;
-  for (const r of rows) if (r.startedAt.getTime() <= at.getTime()) row = r;
-  if (!row) return null;
-  const next = rows.find((r) => r.startedAt.getTime() > row.startedAt.getTime());
+  // The last that began by `at` (rows are in start order); for a run, the one it belongs to (`sessionIndexOf`).
+  const made = sessionIndexOf(rows, { id: null, createdAt: at });
+  if (made < 0) return null;
+  const i = runId ? sessionIndexOf(rows, { id: runId, createdAt: at }) : made;
+  // A run held back into the conversation's first session (its tab never reopened): that session's stretch.
+  if (i < 0) return { sessionId: FIRST_TAB, from: new Date(0), until: rows[0]?.startedAt ?? null, spans: [], held: [] };
+  const row = rows[i] as Row;
+  const next = rows[i + 1];
   return {
     sessionId: row.id,
     from: row.startedAt,
@@ -222,6 +267,59 @@ export async function sessionWindowAt(
     spans: row.spans,
     held: row.heldRunIds,
   };
+}
+
+/** The window a run reads (`sessionWindowAt` at its creation, held back where its work came back to, see `holdInTabOf`). */
+export const sessionWindowOfRun = (
+  db: Executor,
+  run: { id: string; orgId: string; channelId: string; createdAt: Date },
+) => sessionWindowAt(db, run.orgId, run.channelId, run.createdAt, run.id);
+
+/**
+ * Where a run is among the conversation's sessions (rows in start order): the last that began by its creation, or, for
+ * a run held there, the one before it as many times as it is held (`held_run_ids`): a run at work at a boundary, or
+ * work that came back to an earlier tab (`holdInTabOf`). -1: the conversation's first session (before any boundary).
+ */
+function sessionIndexOf(rows: readonly Row[], run: { id: string | null; createdAt: Date }): number {
+  let at = -1;
+  rows.forEach((r, i) => {
+    if (r.startedAt.getTime() <= run.createdAt.getTime()) at = i;
+  });
+  while (run.id && at >= 0 && rows[at]?.heldRunIds.includes(run.id)) at--;
+  return at;
+}
+
+/**
+ * Work that comes back for a run stays in the tab that run was asked in (docs/adr/doug-0056-conversation-sessions.md,
+ * addendum 2026-12-18): another agent's answer, a decision, a late result, and the run it wakes. When the person is on
+ * another tab now, `ids` are held in every session after that tab's latest one, as a run at work at a boundary is: the
+ * tab owns their messages (its `late` runs), the tab in front leaves them out and says "respondeu em outra aba", and a
+ * run among them reads that tab (`sessionWindowOfRun`). In the caller's transaction, under the conversation's session
+ * lock. False: that tab is the one in front (or the conversation has no sessions), nothing to hold.
+ */
+export async function holdInTabOf(
+  tx: Executor,
+  input: { orgId: string; channelId: string; anchor: { id: string; createdAt: Date }; ids: readonly string[] },
+): Promise<boolean> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`session:${input.channelId}`}))`);
+  const rows = await rowsOf(tx, input.orgId, input.channelId);
+  if (rows.length === 0) return false;
+  const at = sessionIndexOf(rows, input.anchor);
+  const tabOf = tabResolver(rows);
+  const tab = at < 0 ? FIRST_TAB : tabOf(rows[at] as Row);
+  let last = at;
+  for (let i = at + 1; i < rows.length; i++) if (tabOf(rows[i] as Row) === tab) last = i;
+  if (last === rows.length - 1) return false;
+  for (const row of rows.slice(last + 1)) {
+    const added = input.ids.filter((id) => !row.heldRunIds.includes(id));
+    if (added.length === 0) continue;
+    await tx
+      .update(conversationSessions)
+      .set({ heldRunIds: [...row.heldRunIds, ...added] })
+      .where(and(eq(conversationSessions.orgId, input.orgId), eq(conversationSessions.id, row.id)));
+  }
+  caches.sessions.delete(`${input.orgId}:${input.channelId}`);
+  return true;
 }
 
 /**
@@ -238,7 +336,7 @@ export function inSessionSql(window: SessionWindow, runId?: string): SQL {
     window.held.length > 0
       ? (and(
           ownStretch,
-          sql`(${messages.agentRunId} is null or ${messages.agentRunId} not in (${sql.join(
+          sql`(${sessionRunSql} is null or ${sessionRunSql} not in (${sql.join(
             window.held.map((id) => sql`${id}::uuid`),
             sql`, `,
           )}))`,
@@ -250,12 +348,14 @@ export function inSessionSql(window: SessionWindow, runId?: string): SQL {
 }
 
 /**
- * The condition a run meets to be in `window`: made in its own stretch or in one it carries. A run belongs to the
- * session it was made in, whenever it ends, so the held and late runs need no word of their own here.
+ * The condition a run meets to be in `window`: made in its own stretch (and not held away from it) or in one it
+ * carries. A run belongs to the session it was made in, whenever it ends.
  */
 export function runInSessionSql(window: SessionWindow): SQL {
   const at = agentRuns.createdAt;
-  const own = window.until ? and(gte(at, window.from), lt(at, window.until)) : gte(at, window.from);
+  // A run held away from it (at work at its boundary, or work that came back to another tab) is that session's.
+  const kept = window.held.length > 0 ? sql`${agentRuns.id} not in (${uuidList(window.held)})` : undefined;
+  const own = window.until ? and(gte(at, window.from), lt(at, window.until), kept) : and(gte(at, window.from), kept);
   return or(own, ...window.spans.map((s) => and(gte(at, new Date(s.from)), lt(at, new Date(s.until))))) as SQL;
 }
 
@@ -394,12 +494,10 @@ function ownedSql(from: Date | null, until: Date | null, own: readonly string[],
   const stretch = and(
     from ? gte(messages.createdAt, from) : undefined,
     until ? lt(messages.createdAt, until) : undefined,
-    own.length > 0
-      ? sql`(${messages.agentRunId} is null or ${messages.agentRunId} not in (${uuidList(own)}))`
-      : undefined,
+    own.length > 0 ? sql`(${sessionRunSql} is null or ${sessionRunSql} not in (${uuidList(own)}))` : undefined,
   ) as SQL;
   if (late.length === 0 || !until) return stretch;
-  return or(stretch, and(gte(messages.createdAt, until), sql`${messages.agentRunId} in (${uuidList(late)})`)) as SQL;
+  return or(stretch, and(gte(messages.createdAt, until), sql`${sessionRunSql} in (${uuidList(late)})`)) as SQL;
 }
 
 /** The runs a session closed with still at work: the next session's held runs that weren't held into it already. */
@@ -774,17 +872,13 @@ export async function earlierSessionOf(
   messageId: string,
 ): Promise<string | null> {
   const [m] = await db
-    .select({ createdAt: messages.createdAt, runId: messages.agentRunId })
+    .select({ createdAt: messages.createdAt, runId: sql<string | null>`${sessionRunSql}` })
     .from(messages)
     .where(and(eq(messages.orgId, orgId), eq(messages.channelId, channelId), eq(messages.id, messageId)));
   if (!m) return null;
   const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
   if (rows.length === 0) return null;
-  let at = -1;
-  rows.forEach((r, i) => {
-    if (r.startedAt.getTime() <= m.createdAt.getTime()) at = i;
-  });
-  while (at >= 0 && m.runId && rows[at]?.heldRunIds.includes(m.runId)) at--;
+  const at = sessionIndexOf(rows, { id: m.runId, createdAt: m.createdAt });
   if (at === rows.length - 1) return null;
   return at < 0 ? "first" : (rows[at]?.id ?? null);
 }

@@ -120,7 +120,16 @@ export const joinsRun = (r: SQL, at: Arrival): SQL => {
  */
 export const inCurrentSession = (r: SQL) =>
   sql`(not ${inChannelRun(r)} or not exists (select 1 from conversation_sessions cs
-    where cs.org_id = ${r}.org_id and cs.channel_id = ${r}.channel_id and cs.started_at > ${r}.created_at))`;
+    where cs.org_id = ${r}.org_id and cs.channel_id = ${r}.channel_id
+      and (cs.started_at > ${r}.created_at or cs.held_run_ids @> jsonb_build_array(${r}.id::text))))`;
+
+/**
+ * SQL: the run `r` was held back into an earlier tab after it was made (docs/adr/doug-0056-conversation-sessions.md,
+ * addendum 2026-12-18): work that came back for a run of that tab (`holdInTabOf`), not the session in front.
+ */
+const heldBack = (r: SQL) =>
+  sql`exists (select 1 from conversation_sessions hb where hb.org_id = ${r}.org_id and hb.channel_id = ${r}.channel_id
+    and hb.started_at <= ${r}.created_at and hb.held_run_ids @> jsonb_build_array(${r}.id::text))`;
 
 /**
  * SQL: the run `r` is in the session that was current at `at` (another run's start): no "Nova sessão" lies between
@@ -128,11 +137,17 @@ export const inCurrentSession = (r: SQL) =>
  * session's, so a new session's run never hears of the one before's task. Same exception as `inCurrentSession`: a
  * thread's run is its thread's.
  */
-export const inSessionOf = (r: SQL, at: Date) =>
-  sql`(not ${inChannelRun(r)} or not exists (select 1 from conversation_sessions cs
+export const inSessionOf = (r: SQL, at: Date, ofRunId?: string) =>
+  sql`(not ${inChannelRun(r)} or (not exists (select 1 from conversation_sessions cs
     where cs.org_id = ${r}.org_id and cs.channel_id = ${r}.channel_id
       and cs.started_at > least(${r}.created_at, ${at.toISOString()}::timestamptz)
-      and cs.started_at <= greatest(${r}.created_at, ${at.toISOString()}::timestamptz)))`;
+      and cs.started_at <= greatest(${r}.created_at, ${at.toISOString()}::timestamptz))${
+        // Work held back into an earlier tab and the tab in front share no session, though no boundary lies between.
+        ofRunId
+          ? sql` and ${heldBack(r)} = exists (select 1 from agent_runs ref where ref.id = ${ofRunId}::uuid
+              and ${heldBack(sql`ref`)})`
+          : sql``
+      }))`;
 
 /**
  * SQL: the run `r` may take a new message where it is. Background work (ADR 0121) stepped out of the conversation it

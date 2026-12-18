@@ -458,7 +458,7 @@ export async function othersHere(
           replyThreadOf(run) ? undefined : inChannelRun(sql`${agentRuns}`),
         ),
         // Only its own session's: a run from before a "Nova sessão" (or after it) is another conversation's work.
-        run.createdAt ? inSessionOf(sql`${agentRuns}`, run.createdAt) : undefined,
+        run.createdAt ? inSessionOf(sql`${agentRuns}`, run.createdAt, run.id) : undefined,
       ),
     )
     .orderBy(sql`${approvals.createdAt} asc nulls last`, asc(agentRuns.createdAt))
@@ -550,12 +550,12 @@ export async function whileHeld(
             ne(messages.agentRunId, run.id),
             gt(messages.createdAt, since),
             sql`exists (select 1 from agent_runs mr where mr.id = ${messages.agentRunId}
-              and ${inSessionOf(sql`mr`, run.createdAt)})`,
+              and ${inSessionOf(sql`mr`, run.createdAt, run.id)})`,
           ),
           // A run started since: its trigger may be older (queued here while it ran, then handed on).
           sql`${messages.id} in (select r.trigger_message_id from agent_runs r where r.org_id = ${run.orgId}::uuid
             and r.agent_id = ${run.agentId}::uuid and r.channel_id = ${run.channelId}::uuid and r.id <> ${run.id}::uuid
-            and r.created_at > ${since.toISOString()}::timestamptz and ${inSessionOf(sql`r`, run.createdAt)})`,
+            and r.created_at > ${since.toISOString()}::timestamptz and ${inSessionOf(sql`r`, run.createdAt, run.id)})`,
         ),
       ),
     )

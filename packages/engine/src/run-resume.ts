@@ -236,6 +236,8 @@ export async function deliverNoticeToRun(
     body: forPeople(notice),
     trigger: run.trigger === "dm" ? ("dm" as const) : ("mention" as const),
     after: run,
+    // It belongs to the tab the run was asked in, wherever the person is now (doug-0056 addendum 2026-12-18).
+    ...(report ? {} : { forRun: run.id }),
   };
   if (!wake) return deliverNotice(tx, { ...into, wake: false });
   const delivered = await deliverNotice(tx, { ...into, wake: !active });

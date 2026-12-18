@@ -646,6 +646,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           ctx.orgId,
           place.channelId,
           runRow?.createdAt ?? new Date(),
+          runRow ? ctx.runId : null,
         );
         const scope = and(
           eq(messages.orgId, ctx.orgId),
