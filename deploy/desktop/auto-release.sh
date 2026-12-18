@@ -5,14 +5,12 @@
 # workflow's `auto` release when production runs code the newest desktop release doesn't carry:
 #
 #   1. the commit production runs, read from SITE_URL's /api/health (only a deployed, healthy commit is released);
-#   2. nothing to do when the newest release already carries every shipped path (`SHIPPED`) of it, when that
-#      release is younger than MIN_HOURS (one build a day at most: a Mac build costs ten times Linux minutes), or
-#      when a Desktop run is already queued or running;
+#   2. nothing to do when the newest release already carries every shipped path (`SHIPPED`) of it, or when a
+#      Desktop run is already queued or running;
 set -euo pipefail
 
 OFFICIAL_REPO=${OFFICIAL_REPO:-DougBotAPP/DougBot}
 SITE_URL=${SITE_URL:-https://dougbot.app}
-MIN_HOURS=${MIN_HOURS:-20}
 STATE_DIR=${STATE_DIR:-$HOME/.cache/dougbot-desktop-auto}
 DRY_RUN=${DRY_RUN:-0}
 # What the desktop app carries: the server, the site, the app itself and the shared packages. The phone app, the
@@ -54,7 +52,6 @@ LAST=$(gh release list -R "$OFFICIAL_REPO" --limit 100 --json tagName,publishedA
 if [ -n "$LAST" ]; then
   read -r LAST_TAG LAST_AT <<< "$LAST"
   AGE_H=$(( ($(date +%s) - $(date -d "$LAST_AT" +%s)) / 3600 ))
-  if [ "$AGE_H" -lt "$MIN_HOURS" ]; then say "$LAST_TAG is ${AGE_H}h old (the next one after ${MIN_HOURS}h)"; exit 0; fi
   BASE=$(git rev-list -n 1 "refs/official/tags/$LAST_TAG")
   if git log -1 --format=%s "$BASE" | grep -q '^chore(desktop): automatic '; then BASE=$(git rev-parse "$BASE^"); fi
   if git merge-base --is-ancestor "$PROD" "$BASE"; then say "$LAST_TAG already carries $SHORT"; exit 0; fi

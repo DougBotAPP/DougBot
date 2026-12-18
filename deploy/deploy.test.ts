@@ -54,7 +54,7 @@ esac`,
       `#!/bin/bash
 echo "gh $*" >> "$CALLS"
 case "$*" in
-  'release list '*) echo '[{"tagName":"dougbot-desktop-v0.8.19"},{"tagName":"dougbot-desktop-v0.8.99","isDraft":true},{"tagName":"dougbot-desktop-v0.8.98","isPrerelease":true},{"tagName":"dougbot-desktop-v0.8.40","publishedAt":"2026-01-01T00:00:00Z"}]' ;;
+  'release list '*) printf '[{"tagName":"dougbot-desktop-v0.8.19"},{"tagName":"dougbot-desktop-v0.8.99","isDraft":true},{"tagName":"dougbot-desktop-v0.8.98","isPrerelease":true},{"tagName":"dougbot-desktop-v0.8.40","publishedAt":"%s"}]' "\${LAST_AT:-2026-01-01T00:00:00Z}" ;;
   'run list '*) echo "$ACTIVE" ;;
   'workflow run '*) exit 0 ;;
   *) exit 2 ;;
@@ -76,7 +76,6 @@ esac`,
         SHORT: commit.slice(0, 7),
         ACTIVE: "0",
         CHANGED: "1",
-        MIN_HOURS: "0",
         ...env,
       },
     });
@@ -97,6 +96,12 @@ esac`,
     expect(run({ SHORT: `${commit.slice(0, 7)}-abcdef1` })).toContain(`-f expected_sha=${commit}`);
     expect(run({ SHORT: "14d2b84-site1" })).not.toContain("workflow run");
     expect(run({ SHORT, BRAIN: "portable" })).not.toContain("workflow run");
+  });
+  test("starts on the next check even when the newest release was published moments ago", () => {
+    const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    expect(run({ LAST_AT: recent })).toContain(
+      `gh workflow run desktop.yml -R DougBotAPP/DougBot --ref main -f release=auto -f platforms=all -f expected_sha=${commit}`,
+    );
   });
   test("does not start while unhealthy, behind main, unchanged, already running or in dry-run mode", () => {
     for (const env of [
