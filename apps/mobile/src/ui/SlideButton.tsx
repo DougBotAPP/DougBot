@@ -16,6 +16,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { BUTTON_LABEL, BUTTON_SIZES, type ButtonSize, primaryLook, slopOf } from "./Button";
 import { haptics } from "./haptics";
 import { Icon } from "./Icon";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
 import { weights } from "./type-scale";
@@ -65,7 +66,8 @@ export function SlideButton({
   const theme = useTheme();
   const { t } = useTranslation();
   const c = theme.colors;
-  const look = primaryLook(theme);
+  const simple = useSimpleMode();
+  const look = primaryLook(theme, simple);
   const s = BUTTON_SIZES[size];
   const inset = size === "md" ? 4 : 3;
   const thumbH = s.height - inset * 2;
@@ -195,7 +197,7 @@ export function SlideButton({
           styles.track,
           {
             minHeight: s.height,
-            borderRadius: s.radius,
+            borderRadius: simple ? SIMPLE_LAYOUT.fieldRadius : s.radius,
             backgroundColor: c.sunken,
             borderColor: c.line2,
             opacity: disabled ? 0.5 : 1,
@@ -204,7 +206,11 @@ export function SlideButton({
       >
         <Animated.View
           pointerEvents="none"
-          style={[styles.fill, { borderRadius: s.radius, backgroundColor: tint }, fillStyle]}
+          style={[
+            styles.fill,
+            { borderRadius: simple ? SIMPLE_LAYOUT.fieldRadius : s.radius, backgroundColor: tint },
+            fillStyle,
+          ]}
         />
         {docked ? (
           // At the end, the words move to the thumb's left: what is happening now.
@@ -240,7 +246,7 @@ export function SlideButton({
               width: thumbW,
               height: thumbH,
               marginTop: -thumbH / 2,
-              borderRadius: thumbH / 2,
+              borderRadius: simple ? SIMPLE_LAYOUT.buttonRadius : thumbH / 2,
               backgroundColor: danger ? c.danger : undefined,
             },
             thumbStyle,

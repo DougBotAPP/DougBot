@@ -279,7 +279,7 @@ export function WorkCard({
               ) : keyProvider ? (
                 <ProviderLogo id={keyProvider} size="sm" />
               ) : (
-                <Icon name="brainAgent" size={16} />
+                <LogoMark size={16} />
               )
             }
             label={

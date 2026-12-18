@@ -42,7 +42,7 @@ import { enqueue } from "./outbox";
 import { type ReviewCardLink, resolveReviewCard } from "./portal-card-links";
 import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { liveArtifactIds } from "./review-files";
-import { approvedOnCard } from "./review-gate";
+import { approvedOnCard, madeByPeople } from "./review-gate";
 import { latestRounds, type ReviewRoundView, roundsOf, seeRounds } from "./review-rounds";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { replyThreadOf } from "./runs";
@@ -469,7 +469,8 @@ async function videoFileFor(deps: Pick<VideoReviewDeps, "artifacts">, ctx: RunPl
  * The agent sends a video for review, or the next version of one it sent. The file must be a video the agent sees
  * from this conversation (a file it uploaded here, or one of the Drive). Where this server measures videos, the edit
  * is checked first (`checkVideoEdit`, doug-0007 addendum 2026-12-15): one with something to fix is refused with every
- * fix and its time, and nothing is written.
+ * fix and its time, and nothing is written. A file a person uploaded (a human editor's cut) is checked and goes in
+ * whatever the check found, its findings shown to the team (doug-0019 addendum 2026-12-18).
  */
 export async function sendForReview(
   deps: VideoReviewDeps,
@@ -480,7 +481,12 @@ export async function sendForReview(
   const note = cleanText(input.note ?? "");
   // Checked before anything is written: a bad timeline sends nothing.
   const timeline = input.timeline !== undefined ? parseVideoTimeline(input.timeline) : null;
-  const qa = deps.videoMeasurer ? await checkBeforeReview(deps, deps.videoMeasurer, ctx, file, input, timeline) : null;
+  // A person's own cut (a human editor's upload) is checked for the team to read, never refused: the automatic check
+  // holds an agent's renders, and a person's edit is the team's own decision (doug-0019 addendum 2026-12-18).
+  const personMade = (await madeByPeople(deps.db, ctx.orgId, [input.artifactId])).length > 0;
+  const qa = deps.videoMeasurer
+    ? await checkBeforeReview(deps, deps.videoMeasurer, ctx, file, input, timeline, { advisory: personMade })
+    : null;
   const qaRow = qa ? qaRecord(qa.result, qa.reference) : null;
   const now = new Date();
   const created = !input.reviewId;
@@ -777,7 +783,8 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
           referenceId: toolText(input.reference_id) || undefined,
           templateId: toolText(input.template_id) || undefined,
         });
-        const looks = sent.qa?.findings.filter((f) => f.level === "look") ?? [];
+        // A person's cut goes in with whatever the check found (`advisory`): its fixes are for the team to read.
+        const looks = sent.qa?.findings.filter((f) => f.level === "look" || f.level === "fix") ?? [];
         return {
           content: [
             `${sent.created ? "In review" : `Version ${sent.review.version} in review`}: "${sent.review.title}" ` +
@@ -1499,6 +1506,7 @@ async function checkBeforeReview(
   file: { storageConfigId: string | null; blobKey: string },
   input: SendForReviewInput,
   timeline: VideoTimelineProject | null,
+  opts: { advisory?: boolean } = {},
 ): Promise<{ result: VideoCheckResult; reference: BoundReference | null }> {
   const templateId = templateIdOf(input.templateId);
   const reference = await resolveVideoReference(deps.db, ctx, {
@@ -1521,6 +1529,7 @@ async function checkBeforeReview(
     };
   });
   const missingToolOnly = gaps.length > 0 && gaps.every((g) => g === "no_ffmpeg" || g === "no_ffprobe");
+  if (opts.advisory) return { result, reference };
   if ((!result.checked && !missingToolOnly) || incomplete) {
     throw new ValidationError(
       `the edit couldn't be verified before sending (${gaps.join(", ") || "measurement failed"}). Run \`${CHECK_VIDEO_EDIT_TOOL}\` and send it again.`,

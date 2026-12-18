@@ -1766,6 +1766,9 @@
   "channel.routineCard.hideFull": {
     "value": "Hide the full report"
   },
+  "channel.routineCard.hideDetails": {
+    "value": "Hide details"
+  },
   "channel.routineCard.details": {
     "value": "See details"
   },
@@ -3395,6 +3398,12 @@
   "places.settings.notificationsOff": {
     "value": "Off"
   },
+  "places.settings.simpleMode": {
+    "value": "Simple mode"
+  },
+  "places.settings.simpleModeHelp": {
+    "value": "Reduces visual effects and collapses the details of routine reports."
+  },
   "places.settings.devMode": {
     "value": "Dev mode"
   },
@@ -3402,7 +3411,7 @@
     "value": "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs"
   },
   "places.settings.devModeOn": {
-    "value": "On for you. The other members keep the simple mode."
+    "value": "Technical settings are visible to you."
   },
   "places.dev.mcp": {
     "value": "MCP connectors"
@@ -19341,9 +19350,6 @@
   "onboarding.import.otherName": {
     "value": "Another app"
   },
-  "onboarding.import.agenteschatName": {
-    "value": "agentes.chat"
-  },
   "onboarding.import.where.openbotrun": {
     "value": "Drop openbot-import.json (from Migrator by OpenBot) or openbot-transfer.json (from the instance transfer), or the .zip it came in."
   },
@@ -19359,11 +19365,8 @@
   "onboarding.import.where.paperclip": {
     "value": "Drag the package folder (the one with COMPANY.md), drop a .zip of it or paste its GitHub link."
   },
-  "onboarding.import.where.agenteschat": {
+  "onboarding.import.where.dougbot": {
     "value": "In the other workspace: Settings → Import and export → Download the file. Then drop the .json here."
-  },
-  "onboarding.import.where.agentes-chat": {
-    "value": "In agentes.chat: Settings → Import and export → Download the file. Then drop the .json here."
   },
   "onboarding.import.whereOther": {
     "value": "Download the file from the other workspace and drop the .json here."

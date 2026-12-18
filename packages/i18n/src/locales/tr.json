@@ -674,6 +674,7 @@
       "whyOther": "{{date}} tarihinde {{name}} kurdu",
       "full": "Tam raporu gör",
       "hideFull": "Tam raporu gizle",
+      "hideDetails": "Ayrıntıları gizle",
       "details": "Ayrıntıları gör",
       "open": "Rutini aç",
       "pause": "Duraklat"
@@ -1339,9 +1340,11 @@
       "notificationsSub": "Kararlar ve müşteri istekleri",
       "notificationsOn": "Açık",
       "notificationsOff": "Kapalı",
+      "simpleMode": "Sade mod",
+      "simpleModeHelp": "Görsel efektleri azaltır ve rutin raporlarının ayrıntılarını daraltır.",
       "devMode": "Geliştirici modu",
       "devModeOff": "Teknik ayarları gösterir: MCP bağlayıcıları, anahtarlar, webhook'lar, bilgisayarlar, günlükler",
-      "devModeOn": "Sizin için açık. Diğer üyeler basit modda kalır."
+      "devModeOn": "Teknik ayarları görebilirsiniz."
     },
     "dev": {
       "mcp": "MCP bağlayıcıları",
@@ -7919,15 +7922,13 @@
         "paused": "Bu çalışma alanı duraklatıldığı sürece MCP ile bağlan kapalı. Şimdilik ajanları bu yolla getirin."
       },
       "otherName": "Başka bir uygulama",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "openbot-import.json (OpenBot'un Migrator aracından) veya openbot-transfer.json (örnek aktarımından) dosyasını ya da geldiği .zip dosyasını bırakın.",
         "openmausbot": "OpenMausBot'ta: ekibe sağ tıklayın → Ekibi paylaş… → Dosyayı kaydet.",
         "hermes": "Bir terminalde profilin adıyla `hermes profile export` komutunu çalıştırın ve .tar.gz dosyasını buraya bırakın. Ya da tüm profilleri getirmek için `~/.hermes` klasörünü sürükleyin.",
         "openclaw": "`~/.openclaw` klasörünün tamamını (tüm ajanları getirir) ya da yalnızca bir çalışma alanını sürükleyin. Mac'te ⌘⇧. dosya seçicide gizli klasörleri gösterir.",
         "paperclip": "Paket klasörünü (COMPANY.md dosyasının olduğu) sürükleyin, .zip halini bırakın ya da GitHub bağlantısını yapıştırın.",
-        "agenteschat": "Diğer çalışma alanında: Ayarlar → İçe ve dışa aktarma → Dosyayı indir. Sonra .json dosyasını buraya bırakın.",
-        "agentes-chat": "agentes.chat'te: Ayarlar → İçe ve dışa aktarma → Dosyayı indir. Sonra .json dosyasını buraya bırakın."
+        "dougbot": "Diğer çalışma alanında: Ayarlar → İçe ve dışa aktarma → Dosyayı indir. Sonra .json dosyasını buraya bırakın."
       },
       "whereOther": "Dosyayı diğer çalışma alanından indirin ve .json dosyasını buraya bırakın.",
       "whereOtherLink": "{{org}} çalışma alanından indir",

@@ -35,7 +35,7 @@ export const shellEn = {
     /** Doug-0045's `advanced` choice, renamed: in Geral, each person's own. */
     devMode: "Dev mode",
     devModeOff: "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs",
-    devModeOn: "On for you. The other members stay in simple mode.",
+    devModeOn: "Technical settings are visible to you.",
   },
   /** Ferramentas' tile names that differ from the screens' own ("Time" opens the team's page). */
   toolName: { team: "Team", proposals: "Proposals" },
@@ -120,7 +120,7 @@ export const shellPtBR = {
     developer: "Desenvolvedor",
     devMode: "Modo Dev",
     devModeOff: "Mostra os ajustes técnicos: conectores MCP, chaves, webhooks, computadores, logs",
-    devModeOn: "Ligado para você. Os outros membros continuam no modo simples.",
+    devModeOn: "Os ajustes técnicos estão visíveis para você.",
   },
   /** Os nomes de blocos de Ferramentas que diferem do da tela ("Time" abre a página do time). */
   toolName: { team: "Time", proposals: "Propostas" },

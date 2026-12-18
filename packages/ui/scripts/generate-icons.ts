@@ -1,8 +1,7 @@
 /**
  * Generates `src/icons/source.ts` from the design files in
  * `docs/design/icons/*.svg` (20px grid, 1.6 stroke). Run `bun run icons` in
- * `packages/ui` after changing an icon there. The logo marks are filled
- * shapes and live in the Logo component instead.
+ * `packages/ui` after changing an icon there.
  */
 import { Glob } from "bun";
 
@@ -41,7 +40,6 @@ if (import.meta.main) {
   const files = [...new Glob("*.svg").scanSync(DIR)].sort();
   for (const file of files) {
     const base = file.replace(/\.svg$/, "");
-    if (base.startsWith("logo-")) continue;
     const name = NAMES[base];
     if (!name) throw new Error(`docs/design/icons/${file}: add it to NAMES in scripts/generate-icons.ts`);
     const shapes = parseSvg(await Bun.file(DIR + file).text());

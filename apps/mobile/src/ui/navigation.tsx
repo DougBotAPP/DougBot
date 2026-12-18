@@ -18,6 +18,7 @@ import { BarLeft } from "./BarLeft";
 import { IconButton } from "./IconButton";
 import { useLightMotion } from "./motion/light";
 import { sheetColors } from "./palette";
+import { useSimpleMode } from "./simple-mode";
 import { useTheme } from "./theme";
 
 /**
@@ -116,9 +117,10 @@ export function useNavigationTheme(): NavigationTheme {
  * draws it), a blur on older iOS, an opaque bar on Android (content starts below it).
  */
 function useScrollUnderBar(): NativeStackNavigationOptions {
+  const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
   return useMemo<NativeStackNavigationOptions>(() => {
-    if (Platform.OS === "ios") {
+    if (!simple && Platform.OS === "ios") {
       return legacyBlur
         ? {
             headerTransparent: true,
@@ -127,7 +129,7 @@ function useScrollUnderBar(): NativeStackNavigationOptions {
         : {};
     }
     return { headerTransparent: false, headerStyle: { backgroundColor: colors.bg } };
-  }, [colors.bg, scheme]);
+  }, [colors.bg, scheme, simple]);
 }
 
 /**
@@ -273,10 +275,14 @@ export function useScrollUnderPushedOptions(): NativeStackNavigationOptions {
 
 /** Frosted glass navigation bar for pushed scroll-under screens such as conversations, applied from frame 0. */
 export function useGlassPushedOptions(): NativeStackNavigationOptions {
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
+  const simple = useSimpleMode();
   return useMemo<NativeStackNavigationOptions>(
-    () => glassHeaderOptions(scheme, Platform.OS, Platform.Version) as NativeStackNavigationOptions,
-    [scheme],
+    () =>
+      simple
+        ? { headerTransparent: true, headerShadowVisible: false, headerStyle: { backgroundColor: colors.bg } }
+        : (glassHeaderOptions(scheme, Platform.OS, Platform.Version) as NativeStackNavigationOptions),
+    [colors.bg, scheme, simple],
   );
 }
 

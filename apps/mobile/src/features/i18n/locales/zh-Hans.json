@@ -1017,7 +1017,7 @@
         "hermes": "Hermes 通过终端导出（`hermes profile export`），生成手机无法打开的 .tar.gz 文件。请在电脑上导入，或在这里选择该配置的 .md 和 .yaml 文件。",
         "openclaw": "OpenClaw 将智能体保存在电脑上的 `~/.openclaw` 文件夹中。请在这里选择某个工作区的 .md 文件，或在电脑上导入整个文件夹。",
         "paperclip": "在下方粘贴该包的 GitHub 链接，或选择它的 COMPANY.md 和其他 .md 文件。",
-        "agenteschat": "在另一个工作区中：设置 › 导入和导出 › 下载文件。然后在这里选择该 .json 文件。"
+        "dougbot": "在另一个工作区中：设置 › 导入和导出 › 下载文件。然后在这里选择该 .json 文件。"
       },
       "pick": "选择文件",
       "pasteTitle": "或粘贴另一个应用的回复或 GitHub 链接",
@@ -3841,7 +3841,7 @@
       "developer": "开发者",
       "devMode": "开发者模式",
       "devModeOff": "显示技术设置:MCP 连接器、密钥、Webhook、电脑、日志",
-      "devModeOn": "仅对你开启。其他成员仍使用简单模式。"
+      "devModeOn": "你可以查看技术设置。"
     },
     "toolName": {
       "team": "团队",

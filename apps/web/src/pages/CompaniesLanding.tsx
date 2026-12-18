@@ -1,6 +1,5 @@
 import { desktopBuildDisplayName } from "@dougbot/client/lib/machines";
 import { PHONE_STORES } from "@dougbot/client/lib/phone-stores";
-import { DOCS_SITE, MAUSBOT_SITE } from "@dougbot/i18n/docs";
 import { type AppLocale, isAppLocale, readyLocales } from "@dougbot/i18n/locale";
 import { Button, Icon, Input, ProviderLogo } from "@dougbot/ui";
 import { type CSSProperties, useEffect, useRef } from "react";
@@ -479,7 +478,7 @@ function Footer() {
         <a href="/login">{t(`${prefix}.nav.signIn`)}</a>
       </div>
       <p>
-        {t(`${prefix}.foot.credits`)} <a href={DOCS_SITE}>agentes.chat</a> · <a href={MAUSBOT_SITE}>MausBot</a>
+        <a href="/docs/open-source">{t("install.page.openSource")}</a>
       </p>
     </footer>
   );

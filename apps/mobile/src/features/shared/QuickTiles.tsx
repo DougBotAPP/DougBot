@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Count, Icon, type IconName, PressScale, Text, useTheme } from "@/ui";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { pillSurface, surfaceStyle } from "@/ui/surfaces";
 import { useColors } from "./hooks";
 
@@ -27,6 +28,7 @@ export interface QuickTile {
  */
 export function QuickTiles({ items }: { items: readonly QuickTile[] }) {
   const c = useColors();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   if (items.length === 0) return null;
   return (
@@ -43,7 +45,7 @@ export function QuickTiles({ items }: { items: readonly QuickTile[] }) {
           <View
             style={[
               styles.tile,
-              surfaceStyle(pillSurface(scheme), Math.round(QUICK_TILE * 0.3)),
+              surfaceStyle(pillSurface(scheme, simple), Math.round(QUICK_TILE * 0.3)),
               it.accent ? { borderWidth: 1, borderColor: c.greenGlow } : null,
             ]}
           >

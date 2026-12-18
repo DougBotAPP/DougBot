@@ -148,6 +148,17 @@ export function allowedOrigins(config: Config): Set<string> {
 }
 
 /**
+ * Sent by the browser extension's own panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-18): its
+ * `chrome-extension://` origin, which `requestOriginAllowed` lets through only for the extensions named in
+ * `BROWSER_EXTENSION_IDS`. The app framed in the extension's side panel asks from the site's own origin, so this is
+ * only the panel. Its messages come from the person's browser even when an older build of it left `fromBrowser` out
+ * (a voice message before 0.3.10 said nothing of it), so the agent works in their tab and not in a browser of its own.
+ */
+export function fromExtensionPanel(headers: Pick<Headers, "get">): boolean {
+  return headers.get("origin")?.startsWith("chrome-extension://") === true;
+}
+
+/**
  * Header the phone app sends instead of an `Origin` (ADR 0035). A browser
  * can't send it cross-site without a CORS preflight, and no CORS rule allows it
  * (the waiting list's allows `content-type` and the bot check; the AI apps'

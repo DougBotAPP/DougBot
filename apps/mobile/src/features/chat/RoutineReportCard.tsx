@@ -1,10 +1,17 @@
 import { type Routine, useRoutineById } from "@dougbot/client";
-import { ROUTINE_REPORT_SECTIONS, type RoutineMetric, type RoutineReportParts } from "@dougbot/client/lib/routines";
+import {
+  ROUTINE_REPORT_SECTIONS,
+  type RoutineMetric,
+  type RoutineReportParts,
+  routineReportLayout,
+} from "@dougbot/client/lib/routines";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button, CARD_PAD, Icon, type IconName, Text, TOOL_H, useTheme } from "@/ui";
+import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { routineHref } from "../links/logic";
 import { useRoutineControls, useWhenText } from "../routines/hooks";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
@@ -38,38 +45,47 @@ export function RoutineReportCard({
   spoken?: boolean;
 }) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const routine = useRoutineById(useOrgId(), routineId).data ?? null;
   const [open, setOpen] = useState(false);
   const title = routine?.name.trim() || name;
-  const mark: Record<(typeof ROUTINE_REPORT_SECTIONS)[number], string> = {
-    checked: colors.greenText,
-    missing: colors.warn,
-    next: colors.inkMuted,
-  };
-  const full = text.trim() ? (
-    <Pressable
-      onPress={() => setOpen((o) => !o)}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      hitSlop={6}
-      style={styles.toggle}
-    >
-      <Text variant="subhead" style={styles.strong}>
-        {open
-          ? t("channel.routineCard.hideFull")
-          : parts.nothingNew
-            ? t("channel.routineCard.details")
-            : t("channel.routineCard.full")}
-      </Text>
-    </Pressable>
-  ) : null;
+  const simpleMode = useSimpleMode();
+  const simple = simpleMode && !parts.nothingNew;
+  const { visible, details: extra } = routineReportLayout(parts, simple);
+  const creator = simple && routine?.createdByUserId ? <Why routine={routine} /> : null;
+  const full =
+    text.trim() || extra || creator ? (
+      <Pressable
+        onPress={() => setOpen((o) => !o)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        hitSlop={6}
+        style={styles.toggle}
+      >
+        <Text variant="subhead" style={styles.strong}>
+          {open
+            ? t(simple ? "channel.routineCard.hideDetails" : "channel.routineCard.hideFull")
+            : simple || parts.nothingNew
+              ? t("channel.routineCard.details")
+              : t("channel.routineCard.full")}
+        </Text>
+      </Pressable>
+    ) : null;
   const fullText = open ? (
     <View style={[styles.report, { borderLeftColor: colors.line }]}>
-      <MessageText body={text} />
+      {creator}
+      {extra ? <ReportBody parts={extra} /> : null}
+      {text.trim() ? <MessageText body={text} /> : null}
     </View>
   ) : null;
-  const frame = [styles.card, { backgroundColor: colors.raised, borderColor: colors.glassEdge }];
+  const look = glassLook(scheme, "card", simpleMode);
+  const frame = [
+    styles.card,
+    simpleMode && styles.simpleCard,
+    simpleMode
+      ? { backgroundColor: look.solid, ...look.rim }
+      : { backgroundColor: colors.raised, borderColor: colors.glassEdge },
+  ];
   const details = routine ? (
     <Pressable
       onPress={() => router.push(routineHref(routineId))}
@@ -106,7 +122,28 @@ export function RoutineReportCard({
   return (
     <View style={frame}>
       <Head title={title} routine={routine} />
-      {routine ? <Why routine={routine} /> : null}
+      {!simple && routine ? <Why routine={routine} /> : null}
+      <ReportBody parts={visible} />
+      <View style={styles.acts}>
+        {full}
+        {details}
+        {routine?.canManage && routine.active && (!simple || !full || open) ? <PauseButton routine={routine} /> : null}
+      </View>
+      {fullText}
+    </View>
+  );
+}
+
+function ReportBody({ parts }: { parts: RoutineReportParts }) {
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const mark: Record<(typeof ROUTINE_REPORT_SECTIONS)[number], string> = {
+    checked: colors.greenText,
+    missing: colors.warn,
+    next: colors.inkMuted,
+  };
+  return (
+    <>
       {parts.metrics.length > 0 ? <Metrics metrics={parts.metrics} /> : null}
       {parts.headline ? (
         <Text variant="callout" style={styles.strong}>
@@ -136,13 +173,7 @@ export function RoutineReportCard({
           </Text>
         </View>
       ) : null}
-      <View style={styles.acts}>
-        {full}
-        {details}
-        {routine?.canManage && routine.active ? <PauseButton routine={routine} /> : null}
-      </View>
-      {fullText}
-    </View>
+    </>
   );
 }
 
@@ -234,6 +265,7 @@ function PauseButton({ routine }: { routine: Routine }) {
 
 const styles = StyleSheet.create({
   card: { gap: 12, padding: CARD_PAD, borderRadius: 22, borderWidth: 1, alignSelf: "stretch" },
+  simpleCard: { padding: SIMPLE_LAYOUT.inset, borderRadius: SIMPLE_LAYOUT.cardRadius },
   quiet: { gap: 8 },
   head: { flexDirection: "row", gap: 8, alignItems: "flex-start" },
   // The mark in the middle of the title's first line.
@@ -259,5 +291,5 @@ const styles = StyleSheet.create({
   blocked: { flexDirection: "row", gap: 8, alignItems: "flex-start", padding: 10, borderRadius: 12 },
   acts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 16, rowGap: 4 },
   toggle: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: TOOL_H },
-  report: { borderLeftWidth: 2, paddingLeft: 10 },
+  report: { gap: 12, borderLeftWidth: 2, paddingLeft: 10 },
 });

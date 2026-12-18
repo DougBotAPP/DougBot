@@ -20,6 +20,13 @@ afterEach(() => cleanup());
 const PUBLIC = new URL("../public/", import.meta.url).pathname;
 
 describe("the brand files the app serves", () => {
+  test("the public bundle is free of the retired import and email marks", () => {
+    expect(existsSync(`${PUBLIC}brands/agenteschat.svg`)).toBe(false);
+    expect(
+      readdirSync(`${PUBLIC}email`).filter((name) => /^(?:logo-|agent-|(?:avatar|mark|sky|sky-band)\.png$)/.test(name)),
+    ).toEqual([]);
+  });
+
   test("every SVG is a drawing on the 24×24 grid that runs nothing and loads nothing", async () => {
     const svgs = ["brands/", "connectors/"].flatMap((dir) =>
       readdirSync(PUBLIC + dir)

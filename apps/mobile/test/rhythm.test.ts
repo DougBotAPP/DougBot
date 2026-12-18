@@ -57,7 +57,7 @@ test("a chip's label wraps inside it instead of ending in …, its icon on the f
   expect(label).not.toContain("numberOfLines");
   expect(chip).toContain('alignItems: "flex-start"');
   expect(chip).toContain("paddingVertical: (HEIGHT - LINE) / 2");
-  expect(chip).toContain("borderRadius: HEIGHT / 2,");
+  expect(chip).toContain("borderRadius: simple ? SIMPLE_LAYOUT.buttonRadius : HEIGHT / 2,");
   expect(chip).toContain('<View style={{ height: line, justifyContent: "center" }}>');
 });
 

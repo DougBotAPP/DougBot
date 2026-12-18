@@ -79,7 +79,7 @@ export const mobilePtBR = {
       footServer: "Outro servidor",
       footLanguage: "Idioma",
       /** A linha quieta do login: onde ele vai (o Cloud ou um servidor), e o jeito de trocar. */
-      footCloud: "Entrando no agentes.chat Cloud",
+      footCloud: "Entrando no DougBot Cloud",
       footOn: "Entrando em {{host}}",
       footSwitch: "Trocar",
       now: "Agora em {{host}}",
@@ -88,7 +88,7 @@ export const mobilePtBR = {
       unreachableTailscale:
         "Não conseguimos falar com {{host}}. Ele está no Tailscale: abra o app do Tailscale, conecte e tente de novo. Já está conectado? O computador do servidor pode estar dormindo ou com o app fechado.",
       certificate: "O certificado de {{host}} não é válido. Fale com quem cuida do servidor.",
-      notAgentes: "{{host}} não é um servidor DougBot. Confira o endereço.",
+      notDougBot: "{{host}} não é um servidor DougBot. Confira o endereço.",
       needsHttps:
         "{{host}} não tem HTTPS, e o app do celular precisa dele. Rode o instalador no servidor de novo e escolha Tailscale ou um domínio.",
       serverTooOld: "{{host}} precisa de uma atualização para funcionar com este app.",

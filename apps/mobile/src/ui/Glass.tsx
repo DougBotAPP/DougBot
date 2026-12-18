@@ -5,6 +5,7 @@ import { Platform, type StyleProp, StyleSheet, View, type ViewStyle } from "reac
 import { useAndroidBlurTarget } from "./android/BlurContext";
 import { androidGlassIntensity, androidGlassOverlay, androidLiveBlurEnabled } from "./android/glass-android";
 import { CALM } from "./calm";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { useTheme } from "./theme";
 
 export interface GlassProps {
@@ -56,6 +57,25 @@ export function Glass({
 }: GlassProps) {
   const { colors, scheme } = useTheme();
   const contextBlurTarget = useAndroidBlurTarget();
+  const simple = useSimpleMode();
+  // Retain a sheet's explicit dimming layer. Every surface above it is opaque on all platforms.
+  if (simple) {
+    const radius = StyleSheet.flatten(style)?.borderRadius;
+    return (
+      <View
+        style={[
+          style,
+          {
+            backgroundColor: solid ? (opaque ?? colors.bg) : colors.glassSolid,
+            borderColor: colors.glassEdge,
+            ...(typeof radius === "number" ? { borderRadius: Math.min(radius, SIMPLE_LAYOUT.fieldRadius) } : {}),
+          },
+        ]}
+      >
+        {children}
+      </View>
+    );
+  }
   // The web is only the visual board (`prancha/`): it draws the iPhone's blur with the browser's own.
   if (!solid && Platform.OS === "web")
     return (

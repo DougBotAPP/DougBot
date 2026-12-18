@@ -2436,7 +2436,7 @@
   "newAgent.import.where.paperclip": {
     "value": "Paste the package's GitHub link below, or pick its COMPANY.md and the other .md files."
   },
-  "newAgent.import.where.agenteschat": {
+  "newAgent.import.where.dougbot": {
     "value": "In the other workspace: Settings › Import and export › Download the file. Then pick the .json here."
   },
   "newAgent.import.pick": {
@@ -9817,7 +9817,7 @@
     "value": "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs"
   },
   "vidro.sheet.devModeOn": {
-    "value": "On for you. The other members stay in simple mode."
+    "value": "Technical settings are visible to you."
   },
   "vidro.toolName.team": {
     "value": "Team"

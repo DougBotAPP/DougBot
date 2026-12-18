@@ -10,6 +10,7 @@ import { STORED } from "@/lib/storage";
 import { Icon, useTheme } from "@/ui";
 import { glassBox, glassInk, glassLook } from "@/ui/glass-look";
 import { PressScale } from "@/ui/PressScale";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { HouseTextsNotice, useHouseNotice } from "../agents/HouseTexts";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
@@ -61,9 +62,10 @@ export function useStoppedParts() {
  */
 export function StoppedRow({ parts }: { parts: readonly string[] }) {
   const sheet = useSheet();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const plate = glassLook(scheme, "plate");
+  const plate = glassLook(scheme, "plate", simple);
   const line = parts.join(" · ");
   return (
     <PressScale

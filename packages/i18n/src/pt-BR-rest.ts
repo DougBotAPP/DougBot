@@ -3577,7 +3577,6 @@ export const ptBRRest = {
           "Conectar pelo seu app de IA fica desligado enquanto este workspace está pausado. Por enquanto, traga os agentes por aqui.",
       },
       otherName: "Outro app",
-      agenteschatName: "DougBot",
       where: {
         openbotrun:
           "Solte o openbot-import.json (do Migrator by OpenBot) ou o openbot-transfer.json (da transferência da instância), ou o .zip em que ele veio.",
@@ -3587,10 +3586,8 @@ export const ptBRRest = {
         openclaw:
           "Arraste a pasta `~/.openclaw` inteira (ela traz todos os agentes) ou só um workspace. No Mac, ⌘⇧. mostra as pastas ocultas na janela de escolher.",
         paperclip: "Arraste a pasta do pacote (a que tem o COMPANY.md), solte um .zip dela ou cole o link do GitHub.",
-        agenteschat:
+        dougbot:
           "No outro workspace: Configurações → Importar e exportar → Baixar o arquivo. Depois é só soltar o .json aqui.",
-        "agentes-chat":
-          "No agentes.chat: Configurações → Importar e exportar → Baixar o arquivo. Depois é só soltar o .json aqui.",
       },
       whereOther: "Baixe o arquivo do outro workspace e solte o .json aqui.",
       whereOtherLink: "Baixar de {{org}}",

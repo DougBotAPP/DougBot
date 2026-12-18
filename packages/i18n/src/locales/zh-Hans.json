@@ -653,6 +653,7 @@
       "whyOther": "{{name}} 于 {{date}} 创建",
       "full": "查看完整报告",
       "hideFull": "隐藏完整报告",
+      "hideDetails": "收起详情",
       "details": "查看详情",
       "open": "打开例行任务",
       "pause": "暂停"
@@ -1302,9 +1303,11 @@
       "notificationsSub": "决定和客户请求",
       "notificationsOn": "已开启",
       "notificationsOff": "已关闭",
+      "simpleMode": "简洁模式",
+      "simpleModeHelp": "减少视觉效果并折叠例行任务报告的详细信息。",
       "devMode": "开发模式",
       "devModeOff": "显示技术设置：MCP 连接器、密钥、Webhook、计算机、日志",
-      "devModeOn": "仅对你开启。其他成员仍使用简单模式。"
+      "devModeOn": "你可以查看技术设置。"
     },
     "dev": {
       "mcp": "MCP 连接器",
@@ -7660,15 +7663,13 @@
         "paused": "此工作区暂停期间，“通过 MCP 连接”不可用。现在请先用这种方式导入智能体。"
       },
       "otherName": "其他应用",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "拖入 openbot-import.json（来自 OpenBot 的 Migrator）或 openbot-transfer.json（来自实例迁移），或者包含它的 .zip。",
         "openmausbot": "在 OpenMausBot 中：右键点击团队 → 分享团队… → 保存文件。",
         "hermes": "在终端中运行 `hermes profile export` 加上配置文件名，然后把 .tar.gz 拖到这里。也可以拖入 `~/.hermes` 文件夹，一次带上所有配置文件。",
         "openclaw": "拖入整个 `~/.openclaw` 文件夹（会带上所有智能体），或者只拖一个工作区。在 Mac 上，在文件选择器中按 ⌘⇧. 可以显示隐藏文件夹。",
         "paperclip": "拖入包文件夹（包含 COMPANY.md 的那个），拖入它的 .zip，或者粘贴它的 GitHub 链接。",
-        "agenteschat": "在另一个工作区中：设置 → 导入和导出 → 下载文件。然后把 .json 拖到这里。",
-        "agentes-chat": "在 agentes.chat 中：设置 → 导入和导出 → 下载文件。然后把 .json 拖到这里。"
+        "dougbot": "在另一个工作区中：设置 → 导入和导出 → 下载文件。然后把 .json 拖到这里。"
       },
       "whereOther": "从另一个工作区下载文件，然后把 .json 拖到这里。",
       "whereOtherLink": "从 {{org}} 下载",

@@ -34,6 +34,7 @@ import {
   visibleSections,
 } from "./logic";
 import { Gap, SettingsPage } from "./parts";
+import { SimpleModeSwitch } from "./SimpleModeSwitch";
 
 /** The rows whose group already says the rest get a shorter name (`mobile.settings.section.*`). */
 const SHORT: Partial<Record<SettingsSection, string>> = {
@@ -74,6 +75,7 @@ function TeamSettingsList() {
   const company = visibleSections(org).some((s) => s.id === "general");
   return (
     <SettingsPage title={t("settings.title")}>
+      <SimpleModeSwitch />
       <Gap />
       <GroupedList>
         <GroupedRow
@@ -134,6 +136,7 @@ function PersonalSettingsList({ others }: { others: number | undefined }) {
   const values = useAreaValues(main);
   return (
     <SettingsPage title={t("settings.title")}>
+      <SimpleModeSwitch />
       <Gap />
       <GroupedList>
         <GroupedRow

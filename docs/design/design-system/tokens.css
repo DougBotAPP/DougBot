@@ -1,4 +1,4 @@
-/* agentes — design system 2026-10 (spec: docs/design/refresh-2026-10.md) */
+/* DougBot — design system 2026-10 (spec: docs/design/refresh-2026-10.md) */
 :root,
 [data-theme="light"] {
   /* Light is near white: white work area, paper sidebar; gray only in fields' tracks and chosen states. */

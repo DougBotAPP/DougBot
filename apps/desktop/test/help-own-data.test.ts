@@ -48,7 +48,11 @@ describe("the help page on starting over and uninstalling", () => {
     test(`${code}: names the app's own buttons and menus, and every folder`, () => {
       const linesOf = (id: string) =>
         pages["run-on-your-computer"]?.sections.find((s) => s.id === id)?.blocks.flatMap(lines) ?? [];
-      expect(linesOf("moving").join("\n")).toContain(`native.js db dump --data ~/${SERVER_FOLDER} `);
+      const moving = linesOf("moving").join("\n");
+      expect(moving).toContain(`native.js db dump --data ~/${SERVER_FOLDER} --out dougbot.sql`);
+      expect(moving).toContain("psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < dougbot.sql");
+      expect(moving).toContain("AGENTES_SECRET");
+      expect(linesOf("uninstall").join("\n")).not.toMatch(/`\.?agentes(?:-runner)?`|agentes\.chat/i);
       const section = pages["run-on-your-computer"]?.sections.find((s) => s.id === "uninstall");
       // The pages are read under DougBot's name, as the docs show them (`brandText`); so are the app's strings.
       const text = brandText(linesOf("uninstall").join("\n"));

@@ -694,6 +694,7 @@
       "whyOther": "Creata da {{name}} il {{date}}",
       "full": "Vedi il report completo",
       "hideFull": "Nascondi il report completo",
+      "hideDetails": "Nascondi dettagli",
       "details": "Vedi dettagli",
       "open": "Apri la routine",
       "pause": "Metti in pausa"
@@ -1380,9 +1381,11 @@
       "notificationsSub": "Decisioni e richieste dei clienti",
       "notificationsOn": "Attive",
       "notificationsOff": "Disattivate",
+      "simpleMode": "Modalità semplice",
+      "simpleModeHelp": "Riduce gli effetti visivi e comprime i dettagli dei report delle routine.",
       "devMode": "Modalità dev",
       "devModeOff": "Mostra le impostazioni tecniche: connettori MCP, chiavi, webhook, computer, log",
-      "devModeOn": "Attiva per te. Gli altri membri restano in modalità semplice."
+      "devModeOn": "Le impostazioni tecniche sono visibili per te."
     },
     "dev": {
       "mcp": "Connettori MCP",
@@ -8275,15 +8278,13 @@
         "paused": "Connetti con MCP è disattivato finché questo spazio di lavoro è in pausa. Per ora porta gli agenti da qui."
       },
       "otherName": "Un'altra app",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "Trascina qui openbot-import.json (da Migrator di OpenBot) o openbot-transfer.json (dal trasferimento dell'istanza), oppure il .zip in cui è arrivato.",
         "openmausbot": "In OpenMausBot: clic destro sul team → Condividi team… → Salva file.",
         "hermes": "In un terminale, esegui `hermes profile export` con il nome del profilo e trascina qui il .tar.gz. Oppure trascina la cartella `~/.hermes` per portare tutti i profili.",
         "openclaw": "Trascina l'intera cartella `~/.openclaw` (porta tutti gli agenti) o solo uno spazio di lavoro. Su Mac, ⌘⇧. mostra le cartelle nascoste nella finestra di scelta file.",
         "paperclip": "Trascina la cartella del pacchetto (quella con COMPANY.md), rilascia un suo .zip o incolla il suo link GitHub.",
-        "agenteschat": "Nell'altro spazio di lavoro: Impostazioni → Importa ed esporta → Scarica il file. Poi trascina qui il .json.",
-        "agentes-chat": "In agentes.chat: Impostazioni → Importa ed esporta → Scarica il file. Poi trascina qui il .json."
+        "dougbot": "Nell'altro spazio di lavoro: Impostazioni → Importa ed esporta → Scarica il file. Poi trascina qui il .json."
       },
       "whereOther": "Scarica il file dall'altro workspace e trascina qui il .json.",
       "whereOtherLink": "Scarica da {{org}}",

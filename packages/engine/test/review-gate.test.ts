@@ -5,8 +5,10 @@ import {
   createFileArtifact,
   createPortalToolSource,
   decideVideoReview,
+  postPersonMessage,
   reviewGate,
   SEND_FOR_APPROVAL_TOOL,
+  SEND_NEW_VERSION_TOOL,
   sendForReview,
   type ToolContext,
   type VideoReviewDeps,
@@ -87,6 +89,103 @@ describe("the review gate", () => {
     await sendForReview(deps, ctx(), { artifactId: v2.id, reviewId: sent.review.id });
     expect((await reviewGate(f.db, f.org.id, { artifactIds: [v1.id] })).unapproved).toEqual([v1.id]);
     expect((await reviewGate(f.db, f.org.id, { artifactIds: [v2.id] })).unapproved).toEqual([v2.id]);
+  });
+
+  test("a human editor's own cut goes up when a person of the team asks; an agent's copy of it never does", async () => {
+    f = await setup();
+    const portal = createFakeApprovalPortal({ items: [] });
+    const deps: VideoReviewDeps = {
+      db: f.db,
+      pubsub: f.pubsub,
+      artifacts: f.artifactDeps,
+      engines: () => [],
+      publicUrl: "https://doug.example",
+      portal,
+    };
+    // The editor uploads the cut in the task's conversation; an agent made a lighter copy of it.
+    const editorCut = await video("open-house-v6-com-lettering.mp4");
+    const agentCopy = await createFileArtifact(
+      f.artifactDeps,
+      { type: "agent", agentId: f.agent.id, channelId: f.general.id },
+      f.org.id,
+      {
+        title: "copy.mp4",
+        name: "copy.mp4",
+        bytes: new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]),
+        contentType: "video/mp4",
+        channelId: f.general.id,
+      },
+    );
+    const asked = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@agent está aprovado, sobe esse vídeo do editor no portal",
+    });
+    const tools = await createPortalToolSource({ portal, artifacts: f.artifactDeps, here: async () => true }).tools({
+      ...ctx(),
+      db: f.db,
+    } as unknown as ToolContext);
+    const tool = (name: string) => {
+      const found = tools.find((t) => t.name === name);
+      if (!found) throw new Error(`no ${name}`);
+      return found;
+    };
+    const run = (name: string, input: Record<string, unknown>, trigger = asked.id) =>
+      tool(name).execute(input, {
+        ...ctx(),
+        triggerMessageId: trigger,
+        db: f.db,
+        toolUseId: crypto.randomUUID(),
+      } as unknown as ToolContext);
+
+    // Nobody asked (a routine, a task's start): even a person's file waits for Review.
+    expect((await reviewGate(f.db, f.org.id, { artifactIds: [editorCut.id] })).unapproved).toEqual([editorCut.id]);
+    // A person asked: the person's file passes, the agent's copy doesn't.
+    expect(
+      await reviewGate(f.db, f.org.id, { artifactIds: [editorCut.id, agentCopy.id], personAsked: true }),
+    ).toMatchObject({
+      unapproved: [agentCopy.id],
+      personMade: [editorCut.id],
+    });
+    const copy = await run(SEND_FOR_APPROVAL_TOOL, { client: "acme", type: "reel", artifact_ids: [agentCopy.id] });
+    expect(copy.isError).toBe(true);
+    expect(copy.content).toContain("send its own id");
+    expect(portal.uploads.size).toBe(0);
+
+    // The first send goes up as the editor's own file.
+    const first = await run(SEND_FOR_APPROVAL_TOOL, { client: "acme", type: "reel", artifact_ids: [editorCut.id] });
+    expect(first.isError).toBeFalsy();
+    expect(portal.uploads.size).toBe(1);
+
+    // The editor sends a new cut; the person approves it in the chat and the agent replaces the post with it.
+    const [item] = await portal.items();
+    if (!item) throw new Error("no item");
+    const newCut = await video("open-house-v7.mp4");
+    const replaced = await run(SEND_NEW_VERSION_TOOL, {
+      client: "acme",
+      item: item.id,
+      replace: true,
+      artifact_ids: [newCut.id],
+    });
+    expect(replaced.isError).toBeFalsy();
+    expect(portal.uploads.size).toBe(2);
+    // An agent's copy never replaces it, asked or not.
+    const notCopy = await run(SEND_NEW_VERSION_TOOL, {
+      client: "acme",
+      item: item.id,
+      replace: true,
+      artifact_ids: [agentCopy.id],
+    });
+    expect(notCopy.isError).toBe(true);
+
+    // A person's cut the team sent back with changes in Review still waits, whoever asks.
+    const sentBack = await video("sent-back.mp4");
+    const review = await sendForReview(deps, ctx(), { artifactId: sentBack.id, title: "Sent back" });
+    await decideVideoReview(deps, f.owner.id, f.org.id, review.review.id, {
+      decision: "changes",
+      message: "cortar o fim",
+    });
+    expect((await reviewGate(f.db, f.org.id, { artifactIds: [sentBack.id], personAsked: true })).unapproved).toEqual([
+      sentBack.id,
+    ]);
   });
 
   test("the approved video goes on its post's card, once", async () => {

@@ -1,4 +1,5 @@
 import { keys, labShape, type Me, useBoot, useMe } from "@dougbot/client/boot";
+import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
@@ -231,18 +232,19 @@ function OrgLayout() {
   useEffect(() => {
     if (restart) void navigate({ to: "/onboarding", replace: true });
   }, [restart, navigate]);
-  // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the conversations on the left, the pages
-  // in a slim rail on the right, flat panes. Everyone's by default; Modo Dev keeps the full sidebar, and so does a
-  // personal workspace (its own simpler sidebar, ADR 0159) and a server from before the choice (`showsAdvanced`).
+  // Keep the same conversations, sessions and page rail in either appearance, including in floating panels.
   const lab = labShape(membership);
+  const simpleMode = simpleModeOf(membership?.chatPrefs);
   useLayoutEffect(() => {
     const root = document.documentElement;
+    root.toggleAttribute("data-simple-mode", simpleMode);
     if (lab) root.dataset.shape = "lab";
     else delete root.dataset.shape;
     return () => {
+      root.removeAttribute("data-simple-mode");
       delete root.dataset.shape;
     };
-  }, [lab]);
+  }, [lab, simpleMode]);
   // Taking the skeleton's place (ShellGhost): what fills the panels fades up over its shapes, the conversations first.
   const [arrives] = useState(ghostOnScreen);
   // The banners and the overlays come at the first quiet moment after the first screen (`afterBoot`).

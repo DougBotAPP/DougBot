@@ -331,3 +331,19 @@ the person's own browser by `person_browser_task`, and was offered the WhatsApp 
   tools, so neither WhatsApp Web's refusal (doug-0001) nor the connector suggested first (doug-0074) stands in the way
   of `person_browser_task` or `person_browser_do`: the person is signed in there and watches every step, and both
   guards are about a browser nobody watches.
+
+## Addendum 2026-12-18: the panel's origin says it, whatever the build
+
+A person said "Entra no console da BytePlus aí e vê se o Seedance 2.6 já foi liberado" into the panel's microphone. The
+agent opened the console four seconds later, but in a browser of its own: nothing moved in the person's tab for the
+35 s of the run, and the panel showed only "Deixa eu conferir com calma". The take came from an extension built before
+0.3.10, whose voice messages carried neither `tabLink` nor any other sign of the panel, so the message had no
+`fromBrowser` and the agent was never told to work in the person's tab. Chrome updates a store install on its own
+schedule, so such builds stay in people's hands for days.
+
+- **The request's origin is enough.** The panel asks from `chrome-extension://<id>`, an origin `requestOriginAllowed`
+  lets through only for `BROWSER_EXTENSION_IDS`; the app framed in the side panel asks from the site's own origin. A
+  message posted or a take sent from that origin is from the person's browser (`fromExtensionPanel` in
+  `apps/server/src/routes/app/context.ts`, read by the messages and voice routes) with or without the panel's
+  `fromBrowser` and `tabLink`; without a `tabLink` the run acts in the person's panel whose tab is in front
+  (`tabLinkOf`).

@@ -1,4 +1,4 @@
-# Design do agentes
+# Design do DougBot
 
 Fonte de verdade visual para o frontend.
 
@@ -8,11 +8,11 @@ Fonte de verdade visual para o frontend.
 - `design-system/tokens.json` e `tokens.css`: tokens (claro/escuro via `data-theme`).
 - `design-system/bundle.css`: estilos de referência dos componentes (classes `ac-*`).
 - `design-system/<Componente>.md`: diretrizes por componente.
-- `icons/`: ícones próprios (grid 20px, traço 1.6) e o símbolo do logo.
+- `icons/`: ícones próprios (grid 20px, traço 1.6).
 - `desktop/`: o papel de parede dos desktops dos agentes (`render.sh` gera os PNGs que o runner leva, ADR 0058 §15).
 
 ## Regras que não podem quebrar
-- Azul (`agent`) só na identidade dos agentes: avatar, símbolo do logo, anel de "trabalhando", cursor de streaming.
+- Azul (`agent`) só na identidade dos agentes: avatar, anel de "trabalhando", cursor de streaming.
 - Cards neutros; estado só em chip com ícone (nunca bolinha, nunca card tingido).
 - Mono só para código.
 - Controles sempre próprios (select, checkbox, radio, menu, diálogo); nada com visual nativo.

@@ -42,3 +42,19 @@ saw the brief and the comments, and had to find the video in Review.
 Review no longer sends anything to the client's portal after "Aprovar": the approved files, cover and caption are saved
 on the Gestão card, and the upload to the client is always a person's (the card's button, or a person's own ask in the
 chat). See docs/adr/doug-0162-manual-client-approval-upload.md.
+
+## Amendment 2026-12-18: a person's own cut is the team's work
+
+The gate was written for what an agent made, but it held every file the same way. A human editor uploaded a cut in a
+task's conversation, the person in charge approved it there and asked an agent to put it on the client's post, and the
+agent could not: `send_new_version` refused it as "not approved in Review", and `send_for_review` refused to even put it
+in Review, because the automatic edit check (doug-0007 addendum 2026-12-15) found fixes in it. The agents re-encoded it,
+copied it, and finally asked the editor to upload it again by hand.
+
+1. **A file whose newest version a person of the team uploaded passes the gate when a person is behind the send**
+   (`personAsked` in `reviewGate`, from `personBehindCall`): the person asking is the team deciding. Only a version the
+   team sent back with changes in Review still holds. A routine or a task's start, with nobody behind it, still waits
+   for Review. An agent's copy, re-encode or new version of that file is the agent's, and is held as before.
+2. **The automatic edit check never refuses a person's cut** (`send_for_review`): it is checked and goes in, its fixes
+   shown to the team. The check holds an agent's own renders.
+3. The tools say so: `send_for_approval` and `send_new_version` send a person's file as it is, by its own id.

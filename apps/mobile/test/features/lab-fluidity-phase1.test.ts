@@ -20,7 +20,8 @@ describe("phase 1: lightweight OLED surfaces", () => {
 
   test("GlassCard uses flat glassLook solid without BlurView or boxShadow", () => {
     const card = flat("src/ui/GlassCard.tsx");
-    expect(card).toContain("glassLook(scheme, kind)");
+    expect(card).toContain("const simple = useSimpleMode()");
+    expect(card).toContain("glassLook(scheme, kind, simple)");
     expect(card).toContain("backgroundColor: look.solid");
     expect(card).not.toContain("BlurView");
     expect(card).not.toContain("boxShadow");

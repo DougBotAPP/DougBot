@@ -120,7 +120,7 @@
     "value": "Change"
   },
   "auth.server.title": {
-    "value": "Where is your agentes.chat?"
+    "value": "Where is your DougBot?"
   },
   "auth.server.subtitle": {
     "value": "Enter just the name before .mydoug.app or the full server address."
@@ -156,7 +156,7 @@
     "value": "Language"
   },
   "auth.server.footCloud": {
-    "value": "Signing in to agentes.chat Cloud"
+    "value": "Signing in to DougBot Cloud"
   },
   "auth.server.footOn": {
     "value": "Signing in on {{host}}"
@@ -179,8 +179,8 @@
   "auth.server.certificate": {
     "value": "The certificate of {{host}} isn't valid. Talk to whoever runs the server."
   },
-  "auth.server.notAgentes": {
-    "value": "{{host}} isn't an agentes.chat server. Check the address."
+  "auth.server.notDougBot": {
+    "value": "{{host}} isn't a DougBot server. Check the address."
   },
   "auth.server.needsHttps": {
     "value": "{{host}} has no HTTPS, and the phone app needs it. Run the installer on the server again and choose Tailscale or a domain."
@@ -231,7 +231,7 @@
     "value": "Checking the server…"
   },
   "auth.connect.notALink": {
-    "value": "This link isn't from an agentes.chat server."
+    "value": "This link isn't from a DougBot server."
   },
   "auth.connect.tokenFailed": {
     "value": "The code expired or was already used. Sign in with your email, or show a new code on the computer."
@@ -249,7 +249,7 @@
     "value": "Type the address"
   },
   "auth.scan.notOurs": {
-    "value": "This QR code isn't from an agentes.chat server."
+    "value": "This QR code isn't from a DougBot server."
   },
   "auth.scan.cameraTitle": {
     "value": "Use the camera"

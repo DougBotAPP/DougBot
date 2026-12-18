@@ -1111,7 +1111,7 @@ export const featureKeysEn = {
         openclaw:
           "OpenClaw keeps agents in the `~/.openclaw` folder on the computer. Pick a workspace's .md files here, or import the whole folder on the computer.",
         paperclip: "Paste the package's GitHub link below, or pick its COMPANY.md and the other .md files.",
-        agenteschat:
+        dougbot:
           "In the other workspace: Settings\u00a0›\u00a0Import and export\u00a0›\u00a0Download the file. Then pick the .json here.",
       },
       pick: "Choose files",
