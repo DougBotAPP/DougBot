@@ -83,12 +83,15 @@ describe("the glass's rules in every stylesheet", () => {
     expect(found).toEqual([]);
   });
 
-  test("attaching files leaves the microphone available until text is typed or Send is stopping an agent", () => {
-    const vidro = sheets.find((s) => s.path.endsWith("styles/vidro.css"))?.css ?? "";
-    expect(vidro).not.toMatch(/\.ac-composer:has\(\.ac-composer__send\[data-ready\]\)\s*\.ac-composer__mic/);
-    expect(vidro).toMatch(
-      /\.ac-composer:is\(\[data-typed\],\s*:has\(\.ac-composer__send\[data-mode="stop"\]\)\)\s*\.ac-composer__mic/,
+  test("only typed text takes the microphone away: not files, not an agent at work (its stop stands beside it)", () => {
+    const hides = sheets.flatMap(({ path, css }) =>
+      rulesOf(css)
+        .filter(({ selector, body }) => selector.includes(".ac-composer__mic") && /display\s*:\s*none/.test(body))
+        .map(({ selector }) => `${path.split("/").at(-1)}: ${selector.trim().replace(/\s+/g, " ")}`),
     );
+    expect(hides).toEqual([
+      'vidro.css: .ac-composer[data-typed] .ac-composer__mic:not([data-on], [aria-pressed="true"], [data-state="working"])',
+    ]);
   });
 
   test("floating overlay panels and dropzones inside glass panels restore --vd-base", () => {
