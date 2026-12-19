@@ -11,6 +11,7 @@ import {
   sidebarPlaceAllowed,
   sidebarToolOrderOf,
   sidebarViewOf,
+  WORKSPACE_TOOLS,
 } from "@dougbot/engine";
 import {
   SIDEBAR_COUNTED as APP_COUNTED,
@@ -18,6 +19,7 @@ import {
   PERSONAL_SIDEBAR_ITEMS as APP_PERSONAL_ITEMS,
   PERSONAL_SIDEBAR_SECTIONS as APP_PERSONAL_SECTIONS,
   SIDEBAR_SECTIONS as APP_SECTIONS,
+  WORKSPACE_TOOLS as APP_WORKSPACE_TOOLS,
   PERSONAL_SIDEBAR_DEFAULTS,
   SIDEBAR_DEFAULTS,
 } from "../../../packages/client/src/lib/sidebar-items";
@@ -30,6 +32,8 @@ test("the sidebar's tools: the engine and the apps know the same ones, and the a
   expect([...APP_ITEMS]).toEqual([...SIDEBAR_ITEMS]);
   expect([...APP_COUNTED]).toEqual([...SIDEBAR_COUNTED]);
   expect([...APP_SECTIONS]).toEqual([...SIDEBAR_SECTIONS]);
+  expect([...APP_WORKSPACE_TOOLS]).toEqual(WORKSPACE_TOOLS.filter((id) => id !== "approvals"));
+  expect(WORKSPACE_TOOLS).toContain("widgets");
   for (const [item, place] of Object.entries(SIDEBAR_DEFAULTS))
     expect(sidebarPlaceAllowed(item as SidebarItem, place)).toBe(true);
 });

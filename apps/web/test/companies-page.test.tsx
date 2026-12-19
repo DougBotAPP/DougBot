@@ -71,20 +71,37 @@ describe("the landing and its waiting list", () => {
     }
   });
 
-  test("a slow connection selects the compact cast without disabling the conversation", async () => {
+  test("the connection only picks lighter files: the page moves on every one, and a far server isn't a slow link", async () => {
     const original = Object.getOwnPropertyDescriptor(navigator, "connection");
-    Object.defineProperty(navigator, "connection", { configurable: true, value: { effectiveType: "3g" } });
+    const match = window.matchMedia.bind(window);
+    const media = spyOn(window, "matchMedia").mockImplementation((query) => {
+      const result = match(query);
+      if (query.includes("prefers-reduced-motion"))
+        Object.defineProperty(result, "matches", { configurable: true, value: query.includes("no-preference") });
+      return result;
+    });
     try {
-      await renderApp("/empresas", {
-        api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
-      });
-      const page = document.querySelector<HTMLElement>(".lp");
-      expect(page?.style.getPropertyValue("--lp-sheet")).toBe("var(--lp-compact)");
-      expect(page?.classList.contains("lp-motion")).toBe(false);
-      fireEvent.click(screen().getByRole("button", { name: /Falar com o Doug/ }));
-      fireEvent.click(screen().getByRole("button", { name: "Ver meu dia" }));
-      expect(document.querySelector(".lp-stage.lp-happy")).not.toBeNull();
+      // Chrome says "3g" of a fast link with some 270 ms of latency, and the page stood still for all of them.
+      for (const [connection, sheet] of [
+        [{ effectiveType: "3g" }, "var(--lp-cast)"],
+        [{ effectiveType: "2g" }, "var(--lp-compact)"],
+        [{ effectiveType: "4g", saveData: true }, "var(--lp-compact)"],
+      ] as const) {
+        Object.defineProperty(navigator, "connection", { configurable: true, value: connection });
+        await renderApp("/empresas", {
+          api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
+        });
+        const page = document.querySelector<HTMLElement>(".lp");
+        expect(page?.style.getPropertyValue("--lp-sheet")).toBe(sheet);
+        expect(page?.classList.contains("lp-lite")).toBe(sheet === "var(--lp-compact)");
+        expect(page?.classList.contains("lp-motion")).toBe(true);
+        fireEvent.click(screen().getByRole("button", { name: /Falar com o Doug/ }));
+        fireEvent.click(screen().getByRole("button", { name: "Ver meu dia" }));
+        expect(document.querySelector(".lp-stage.lp-happy") !== null).toBe(true);
+        cleanup();
+      }
     } finally {
+      media.mockRestore();
       if (original) Object.defineProperty(navigator, "connection", original);
       else Reflect.deleteProperty(navigator, "connection");
     }

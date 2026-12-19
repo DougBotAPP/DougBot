@@ -9,3 +9,7 @@ The document needs no hydration. Doug offers local examples tied to real product
 The seven glass characters are rendered offline from the app's avatar kit. A shared WebP sheet, compact on narrow screens, avoids a live WebGL context. Only an eligible mouse interaction loads extra angles for the character in use: thirteen views for Doug and nine per specialist. The eyes are separate so Doug can look, blink and smile without another sheet. The gallery uses captures of a demo workspace, with separate Portuguese and English sets.
 
 On narrow screens the next scenes load on first scroll, a visible section or a direct anchor. Native scroll timelines move the orbit, unfold the screen, introduce the speakers and deal the team cards without a JavaScript frame loop. Older browsers get the same content in document order. Reduced motion and resource constraints suppress animation; only a fine pointer on an eligible device needs the gaze module.
+
+## Addendum, 2026-12-19: the connection never stops the motion
+
+The page stood still for anyone whose browser called the link "3g", and Chrome says that of any link past some 270 ms of latency, however fast: Brazil to a server in Europe sits right at that line. The scroll scenes are CSS and download nothing, so the connection now only picks lighter files (the compact cast, no web fonts, no extra angles), and only with data saving on or a "2g" link. What stops the motion is the person's reduced-motion preference or a weak device.

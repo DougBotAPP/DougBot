@@ -1280,6 +1280,7 @@
       "approvalsHint": "co już zdecydowano",
       "notificationsHint": "wszystko, co się wydarzyło",
       "memoryHint": "czego nauczyli się agenci",
+      "widgetsHint": "twoje widżety na ekran główny",
       "doing_one": "{{count}} w toku",
       "doing_few": "{{count}} w toku",
       "doing_many": "{{count}} w toku",

@@ -1180,6 +1180,7 @@
       "approvalsHint": "yang sudah diputuskan",
       "notificationsHint": "semua yang terjadi",
       "memoryHint": "yang dipelajari agen",
+      "widgetsHint": "widget layar utamamu",
       "doing_other": "{{count}} sedang dikerjakan",
       "auto_other": "{{count}} otomatis",
       "today_other": "{{count}} hari ini",

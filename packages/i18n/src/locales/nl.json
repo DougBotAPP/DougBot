@@ -1216,6 +1216,7 @@
       "approvalsHint": "wat al besloten is",
       "notificationsHint": "alles wat er gebeurde",
       "memoryHint": "wat de agents leerden",
+      "widgetsHint": "je startscherm-widgets",
       "doing_one": "{{count}} nu bezig",
       "doing_other": "{{count}} nu bezig",
       "auto_one": "{{count}} automatisch",

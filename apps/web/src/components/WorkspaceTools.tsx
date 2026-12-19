@@ -5,7 +5,7 @@ import { Card, CardHeader, Icon, Switch } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { useMarketplaceWords } from "./marketplace/words";
 import { useOrg } from "./org-context";
-import { SIDEBAR_TOOLS, useLocalAppsOn, useMediaOn, usePortalOn } from "./SidebarSetup";
+import { SIDEBAR_TOOLS, useHomeWidgetsOn, useLocalAppsOn, useMediaOn, usePortalOn } from "./SidebarSetup";
 import { useReviewWords } from "./video-review/words";
 import { WhatsAppMark } from "./whatsapp/WhatsAppMark";
 
@@ -40,6 +40,7 @@ export function WorkspaceToolsCard() {
   const portal = usePortalOn();
   const media = useMediaOn();
   const localApps = useLocalAppsOn();
+  const homeWidgets = useHomeWidgetsOn();
   const whatsapp = useWhatsApp(org.id).data?.on === true;
   const review = useReviewWords();
   const marketplace = useMarketplaceWords();
@@ -54,6 +55,7 @@ export function WorkspaceToolsCard() {
       (id !== "portal" || portal) &&
       (id !== "media" || media) &&
       (id !== "localApps" || localApps) &&
+      (id !== "widgets" || homeWidgets) &&
       (id !== "whatsapp" || whatsapp),
   ) as WorkspaceTool[];
   const label = (id: WorkspaceTool) =>
@@ -67,7 +69,9 @@ export function WorkspaceToolsCard() {
             ? i18n.language?.toLowerCase().startsWith("pt")
               ? "Mini-apps"
               : "Mini-apps"
-            : t(`shell.${id}`);
+            : id === "widgets"
+              ? t("widgets.tab")
+              : t(`shell.${id}`);
   const mark = (id: WorkspaceTool) =>
     id === "whatsapp" ? (
       <WhatsAppMark size={16} />
@@ -80,7 +84,9 @@ export function WorkspaceToolsCard() {
               ? "store"
               : id === "localApps"
                 ? "layers"
-                : SIDEBAR_TOOLS[id].icon
+                : id === "widgets"
+                  ? "grid"
+                  : SIDEBAR_TOOLS[id].icon
         }
         size={16}
       />

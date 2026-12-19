@@ -32,13 +32,24 @@ import {
   TOOL_PAIR,
   toolsHere,
   useHiddenTools,
+  useHomeWidgetsOn,
   useLocalAppsOn,
   useMediaOn,
   usePortalOn,
   useTeamFirst,
 } from "./sidebar-setup-hooks";
 
-export { SIDEBAR_TOOLS, TOOL_PAIR, toolsHere, useHiddenTools, useLocalAppsOn, useMediaOn, usePortalOn, useTeamFirst };
+export {
+  SIDEBAR_TOOLS,
+  TOOL_PAIR,
+  toolsHere,
+  useHiddenTools,
+  useHomeWidgetsOn,
+  useLocalAppsOn,
+  useMediaOn,
+  usePortalOn,
+  useTeamFirst,
+};
 
 /**
  * The person's order of the tools in this workspace (`…/me/sidebar/tools`), saved as `null` when it is the default of
