@@ -6400,9 +6400,11 @@ async function executeRunInner(
 
   /**
    * Background work interrupted by computer drops or an empty turn after failures (ADR 0121 addendum 2026-11-30):
-   * keeps the work open and paused (`waiting_input` / `waiting_computer`), posts one honest notice in the origin
-   * conversation (never spamming on reconnect), and schedules a bounded backoff retry (or wakes when the computer
-   * comes back). Returns false when the work is stale (>= 6 h) or exhausted its retry budget so the caller fails it.
+   * keeps the work open and paused (`waiting_input` / `waiting_computer`), posts one notice in the origin conversation
+   * only when the computer really is away past the outage grace (one online, or just gone in a restart of ours, is
+   * tried again without a word: doug-0005, addendum 2026-12-19), and schedules a bounded backoff retry (or wakes when
+   * the computer comes back). Returns false when the work is stale (>= 6 h) or exhausted its retry budget so the caller
+   * fails it.
    */
   const pauseWorkForComputerDrop = async (
     from: BrainKind,
@@ -6443,23 +6445,27 @@ async function executeRunInner(
     };
     t.lastBrainError = { code: "machine_offline", reason, at: now };
     const nextAttempt = attempts + 1;
+    const status = await deps.machines?.status(machineId).catch(() => null);
+    const seen = status?.lastSeenAt ? Date.parse(status.lastSeenAt) : 0;
+    const away = status ? !status.online && now - seen >= TASK_OFFLINE_GRACE_MS : false;
+    const says = away && !run.background && !prevRec?.dropNoticed;
     t.workRecovery = {
       attempts: nextAttempt,
       machineId,
       since: prevRec?.since ?? now,
       reason,
-      dropNoticed: prevRec?.dropNoticed ?? false,
-      needsResumeNotice: true,
+      dropNoticed: says || (prevRec?.dropNoticed ?? false),
+      // "I'm back" only answers a notice that said it was gone.
+      needsResumeNotice: says || (prevRec?.needsResumeNotice ?? false),
       ...(prevRec?.resumeNoticed ? { resumeNoticed: true } : {}),
       lastAttemptAt: now,
     };
     const waitId = Bun.randomUUIDv7();
     t.waitingForBrain = { kind: from, machineId, code: "machine_dropped", waitId };
 
-    // Post the honest drop notice ONCE in the origin conversation (ADR doug-0101).
+    // The drop notice, once, in the origin conversation (ADR doug-0101).
     let dropNote: Message | null = null;
-    if (!run.background && !t.workRecovery.dropNoticed) {
-      t.workRecovery.dropNoticed = true;
+    if (says) {
       dropNote = await db.transaction(async (tx) => {
         const m = await post(
           tx,
@@ -8076,10 +8082,7 @@ async function executeRunInner(
           const explicitMentionSlugs = new Set(extractSkillMentions(prompt));
           // Built-in knowledge as skill folders, where the agent may load skills (doug-0162).
           const autoKnowledge = turnTools.some((t) => t.name === "load_skill")
-            ? defaultKnowledgeCliSkills(
-                dbSlugs,
-                [standingWordsOf(sessionTurn.turn.system), prompt].filter(Boolean).join("\n"),
-              )
+            ? defaultKnowledgeCliSkills(dbSlugs, standingWordsOf(sessionTurn.turn.system))
             : [];
           const autoSlugs = new Set(autoKnowledge.map((k) => k.slug));
           const explicitKnowledge = turnTools.some((t) => t.name === "load_skill")

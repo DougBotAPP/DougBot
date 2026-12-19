@@ -83,7 +83,7 @@ import {
   stallWords,
 } from "./brain-silence";
 import { cachedClaudeAiIds, claudeDisabledToolsFor } from "./cli-mcp";
-import { cliSkillsOf, writeSkillsPlugin } from "./cli-skills";
+import { cliSkillsOf, SKILLS_MAX, writeSkillsPlugin } from "./cli-skills";
 import { coAuthorLines } from "./co-authors";
 import { ownBranches } from "./command-gate";
 import { DELEGATED_RESULT_CHARS, type DelegatedBridge } from "./delegated-tools";
@@ -407,6 +407,11 @@ export interface ParsedBrainLine {
   abortedTools?: boolean;
   /** Tools that were still in flight when an `aborted_tools` result arrived, so the runner can close their chips. */
   interruptedTools?: Array<{ id: string; name: string; input: unknown }>;
+  /**
+   * The empty result of a turn the CLI ran for a task's notice (`origin` `task-notification`) with no call to the model:
+   * a resumed session says first which background commands the process before it left unfinished.
+   */
+  emptyNotice?: boolean;
 }
 
 /** A task of Claude Code's (`system/task_*`: a Bash command, a subagent…). */
@@ -704,6 +709,8 @@ export class ClaudeStreamParser {
     const read = readUuids(ev);
     if (read.length) parsed.events.unshift({ type: "steer_read", uuids: read });
     if (typeof ev.queued_turn_count === "number") parsed.queued = ev.queued_turn_count;
+    if (isObj(ev.origin) && ev.origin.kind === "task-notification" && ev.num_turns === 0 && !str(ev.result))
+      parsed.emptyNotice = true;
     if (abortedTools) {
       parsed.abortedTools = true;
       if (interruptedTools?.length) parsed.interruptedTools = interruptedTools;
@@ -2090,6 +2097,13 @@ export function runTurnOnProcess(
         finish({ final: canceled, interrupted: true });
         return;
       }
+      // Not this request's: the CLI closed the notice of commands that died with the process before it, and runs the
+      // prompt next. Taken as the answer it read as an empty turn, and the real one ran with nobody listening.
+      if (parsed.emptyNotice && !heldFinal && final.type === "done") {
+        unheard = 0;
+        proc.parser.beginTurn();
+        return;
+      }
       // A priority-"now" steer aborted running tools (docs/adr/doug-0091-steer-like-lab.md): close their pending chips
       // and keep the turn open while the CLI starts the follow-up turn that reads the steer.
       if (parsed.abortedTools && !opts.signal?.aborted && !proc.exited && untakenNowSteers.size > 0) {
@@ -2314,6 +2328,8 @@ interface Live {
   sig: string;
   /** Structural launch settings fields used to compute `cli_config_restart` diff field names. */
   sigParts: Record<string, unknown>;
+  /** The skills it started with (`--plugin-dir`). */
+  skills: string[];
   /** Model, effort and speed currently applied to this process (updated via live setters, doug-0093 / doug-0172). */
   appliedModel: string | null;
   appliedEffort: BrainEffort | null;
@@ -3182,6 +3198,20 @@ export class BrainManager {
     };
   }
 
+  /**
+   * Skills are read as the process starts, so a change restarts it, and a restart ends the agent's commands in the
+   * background. While some run, skills alone wait for a later turn: `load_skill` reads any of them meanwhile. A skill
+   * taken from the agent doesn't wait. One missing from a full list may only have lost its place (`SKILLS_MAX`).
+   */
+  private skillsCanWait(live: Live, next: Record<string, unknown>, req: BrainTurnRequest): boolean {
+    if (live.proc.exited || !live.proc.holdsWorkAt()) return false;
+    const changed = this.diffSignatureFields(live.sigParts, next);
+    if (changed.length !== 1 || changed[0] !== "skills") return false;
+    if (Array.isArray(req.skills) && req.skills.length >= SKILLS_MAX) return true;
+    const now = new Set(cliSkillsOf(req.skills).map((s) => s.slug));
+    return live.skills.every((slug) => now.has(slug));
+  }
+
   private diffSignatureFields(prev: Record<string, unknown>, next: Record<string, unknown>): string[] {
     const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
     const diff: string[] = [];
@@ -3285,14 +3315,16 @@ export class BrainManager {
     let live = this.live.get(key);
     // A turn Claude Code runs by itself there (or one due): its output would read as this turn's. Wait for
     // its end (output discarded) and keep the process, with the agent's background jobs; kill only a stuck one.
-    if (live && live.sig === sig && live.proc.onItsOwn) {
+    const skillsWait = live !== undefined && this.skillsCanWait(live, sigParts, req);
+    if (skillsWait) this.log(`[${ctx.agent.handle}] its skills changed; kept running for its background work`);
+    if (live && (live.sig === sig || skillsWait) && live.proc.onItsOwn) {
       if (live.awaitingSystem) {
         // An empty launch has no work to finish. Never feed an unsolicited result to a first turn.
         this.drop(live);
         live = undefined;
       } else live = await this.awaitOwnTurn(live, cliSession, ctx);
     }
-    if (live && (live.proc.exited || live.sig !== sig)) {
+    if (live && (live.proc.exited || (live.sig !== sig && !skillsWait))) {
       if (!live.proc.exited && live.sig !== sig) {
         const diffFields = this.diffSignatureFields(live.sigParts, sigParts);
         this.configRestarts += 1;
@@ -4079,6 +4111,7 @@ export class BrainManager {
       account: ctx.accountHome && typeof req.account === "string" ? req.account : null,
       sig,
       sigParts,
+      skills: skills.map((s) => s.slug),
       appliedModel: model && MODEL.test(model) ? model : null,
       appliedEffort: isBrainEffort(req.effort) ? req.effort : null,
       appliedSpeed: req.speed === "fast" ? "fast" : "standard",
