@@ -1105,6 +1105,17 @@
       }
     },
     /**
+     * A live file's cover is absolute and fills the box that holds it: that box takes a place of its own (`position`).
+     * On a static one the cover spreads over the nearest placed box, a whole pane, on top of its words (a client's
+     * report of 19 December 2026: a document's page over the run's steps in Agora).
+     */
+    straycover(out) {
+      for (const cover of document.querySelectorAll(".lf-cover")) {
+        if (!seen(cover) || style(cover).position !== "absolute" || cover.offsetParent === cover.parentElement) continue;
+        out.push({ rule: "straycover", node: cover, el: sig(cover), box: sig(cover.parentElement) });
+      }
+    },
+    /**
      * A face beside a message's bubble (a `.ac-msg__text` with a surface, first in its body): the face's top on the
      * bubble's top within 1px, never lowered to the words' first line inside it (the owner's report of 5 December 2026).
      * A row with a line over its bubble (a name, a card's head) leads with that line instead.
