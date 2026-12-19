@@ -3008,6 +3008,26 @@ test.if(posix)(
 );
 
 test.if(posix)(
+  "a session resumed after its process died with commands in the background: their empty result is never the answer",
+  async () => {
+    await withCli(NOW_CLI, async () => {
+      const { m, spawns, turn } = setup();
+      const resumed = { session: { id: SESSION(1), resume: true } };
+      const r = await turn(1, "ORPHANS go on", resumed);
+      expect(spawns()[0]?.args).toContain("--resume");
+      expect(r.final).toMatchObject({ type: "done", text: "echo 1: ORPHANS go on" });
+      expect(r.events.filter((e) => e.type === "done")).toHaveLength(1);
+      // The answer didn't run with nobody listening: the process is clean, and takes the next turn.
+      const proc = m.process(AGENT.id, SESSION(1));
+      expect(proc?.onItsOwn).toBe(false);
+      expect(proc?.ownTurns).toBe(0);
+      expect((await turn(2, "after", resumed)).final).toMatchObject({ type: "done", text: "echo 2: after" });
+      expect(spawns()).toHaveLength(1);
+    });
+  },
+);
+
+test.if(posix)(
   "a turn the CLI ran by itself and finished (the agent's own background task ended): the process is reused, not killed",
   async () => {
     await withCli(NOW_CLI, async () => {
@@ -4256,5 +4276,42 @@ test.if(posix)(
     expect(spawns()).toHaveLength(3);
     expect(m.configRestartCount).toBe(2);
     expect(readFileSync(pluginSkillPath("captions-overlay"), "utf8")).toContain("# Captions overlay v2");
+  },
+);
+
+test.if(posix)(
+  "a skill more never ends the agent's commands in the background; a skill taken away, or nothing running, restarts",
+  async () => {
+    const { m, spawns, turn } = setup();
+    const skill = (slug: string) => ({ slug, description: `${slug}.`, body: `# ${slug}` });
+    const [a, b, c] = [skill("a"), skill("b"), skill("c")];
+    expect((await turn(1, "SERVE the app", { skills: [a, b] })).final).toMatchObject({ type: "done" });
+    const server = m.process(AGENT.id, SESSION(1));
+
+    // One more, and one whose words changed: they wait, and the turn is answered beside the server.
+    const more = await turn(2, "hi", { skills: [a, { ...b, body: "# b v2" }, c] });
+    expect(more.final).toMatchObject({ type: "done", text: "echo 2: hi" });
+    expect(server?.exited).toBe(false);
+    expect(spawns()).toHaveLength(1);
+
+    // Pushed out of a full list is not taken away.
+    const full = Array.from({ length: 100 }, (_, i) => skill(`s${i}`));
+    expect((await turn(3, "hi", { skills: [a, ...full.slice(1)] })).final).toMatchObject({ type: "done" });
+    expect(server?.exited).toBe(false);
+    expect(spawns()).toHaveLength(1);
+    expect(m.configRestartCount).toBe(0);
+
+    // The server over, the skills come in.
+    await turn(4, "UNSERVE", { skills: [a, b, c] });
+    expect(spawns()).toHaveLength(1);
+    await turn(5, "hi", { skills: [a, b, c] });
+    expect(spawns()).toHaveLength(2);
+    expect(m.configRestartCount).toBe(1);
+
+    // Taken from the agent: never kept, whatever runs.
+    await turn(6, "SERVE the app", { skills: [a, b, c] });
+    await turn(7, "hi", { skills: [a, b] });
+    expect(spawns()).toHaveLength(3);
+    expect(m.configRestartCount).toBe(2);
   },
 );
