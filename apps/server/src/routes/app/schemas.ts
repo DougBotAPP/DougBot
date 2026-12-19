@@ -18,6 +18,7 @@ import {
   WORKSPACE_MODES,
 } from "@dougbot/engine";
 import { CONTEXT_LIMITS, ENDPOINT_STYLES, MODEL_TIERS, PROVIDER_IDS } from "@dougbot/providers";
+import { DOUG_COLORS } from "@dougbot/ui/brand/doug-colors";
 import { z } from "@hono/zod-openapi";
 
 /** Provenance and 3-way sync status for an agent or skill installed from the Marketplace (ADR doug-0114). */
@@ -223,6 +224,10 @@ export const ChatPrefs = z
     groupsName: z.string().trim().max(GROUPS_NAME_MAX).optional().openapi({
       description:
         'What this person calls the sidebar\'s groups ("Clientes", "Projetos"); absent or empty: the app\'s own word.',
+    }),
+    dougColor: z.enum(DOUG_COLORS).optional().openapi({
+      description:
+        "This workspace's Doug color in Doug Central (docs/adr/doug-0212-doug-central.md); absent: its default. `DELETE …/doug-central/colors/{orgId}` takes it back.",
     }),
   })
   .openapi("ChatPrefs");

@@ -20177,6 +20177,16 @@
       "serviceUnavailable": "El servicio de créditos no respondió ahora. Inténtalo de nuevo en un momento.",
       "unknownService": "Ese no es un servicio que pague la billetera."
     },
+    "dougCentral": {
+      "notMember": "Ya no estás en este espacio de trabajo.",
+      "noDoug": "Este espacio de trabajo no tiene a Doug ahora.",
+      "adjustNeedsReason": "Di qué cambiar para que el agente lo ajuste.",
+      "adjustProposal": "Para cambiar una propuesta, pásasela a Doug.",
+      "portalNotDecided": "El cliente pidió este cambio en el Portal. Respóndelo allí o pásaselo a Doug.",
+      "decisionNotFound": "Esta decisión ya no te espera. Puede que ya se haya decidido.",
+      "audioUnavailable": "La lectura en voz alta no está disponible aquí. Lee el texto.",
+      "audioRateLimited": "Demasiadas grabaciones por ahora. Lee el texto o inténtalo más tarde."
+    },
     "media": {
       "off": "Los GIF y stickers están desactivados en este espacio de trabajo.",
       "notFound": "Ese GIF ya no está disponible. Elige otro.",
@@ -30754,6 +30764,234 @@
       "hint_reply": "Sale solo si no han respondido para entonces",
       "hint_file": "Sale solo si no han enviado un archivo para entonces",
       "cancelled": "Cancelado solo: ya respondieron"
+    }
+  },
+  "dougCentral": {
+    "title": "Doug Central",
+    "yourDougs_one": "Tus Dougs · {{count}} espacio de trabajo",
+    "yourDougs_other": "Tus Dougs · {{count}} espacios de trabajo",
+    "dougFallback": "Doug",
+    "open": "Abrir Doug Central",
+    "back": "Volver a Doug Central",
+    "loading": "Reuniendo a tus Dougs",
+    "loadFailed": "No se pudieron leer tus espacios de trabajo ahora.",
+    "retry": "Intentar de nuevo",
+    "notOnServer": "Doug Central todavía no está disponible aquí. Pídele a quien lo instaló que lo actualice.",
+    "pending_one": "{{count}} decisión esperando",
+    "pending_other": "{{count}} decisiones esperando",
+    "working_one": "{{count}} tarea en curso",
+    "working_other": "{{count}} tareas en curso",
+    "switcher": {
+      "label": "Cambiar entre Doug Central y tus espacios de trabajo",
+      "enter": "Entrar a un espacio de trabajo",
+      "note": "Los agentes y las tareas que se repiten siguen trabajando cuando cambias de espacio de trabajo.",
+      "elsewhere": "Otra cuenta",
+      "signedOut": "Sesión cerrada",
+      "offline": "Sin conexión"
+    },
+    "listen": {
+      "button": "Escuchar la ronda",
+      "chapters_one": "{{count}} capítulo",
+      "chapters_other": "{{count}} capítulos",
+      "title": "La ronda",
+      "subtitle": "Lo que cada Doug tiene para contarte",
+      "play": "Reproducir",
+      "pause": "Pausar",
+      "progress": "Avance de la ronda",
+      "readInstead": "La voz no está disponible aquí, así que esto es lo que diría cada Doug.",
+      "loading": "Preparando la ronda",
+      "failed": "No se pudo preparar la ronda. Intenta de nuevo en un momento.",
+      "audioFailed": "El audio de este capítulo no cargó. Léelo abajo.",
+      "goTo": "Ir a este Doug",
+      "empty": "Nada que contar todavía.",
+      "unavailable": "No se pudo leer este espacio de trabajo ahora."
+    },
+    "roster": {
+      "label": "Tus Dougs",
+      "enter": "Abrir el espacio de trabajo {{workspace}}",
+      "talk": "Hablar con el Doug de {{workspace}}",
+      "color": "Cambiar color",
+      "colorTitle": "Color del Doug",
+      "colorDefault": "Color predeterminado",
+      "colorFailed": "No se pudo cambiar el color. Intenta de nuevo.",
+      "colors": {
+        "green": "Verde",
+        "pink": "Rosa",
+        "orange": "Naranja",
+        "violet": "Violeta",
+        "cyan": "Cian",
+        "blue": "Azul",
+        "yellow": "Amarillo",
+        "white": "Blanco"
+      },
+      "pulse": {
+        "decisions_one": "{{count}} decisión para ti",
+        "decisions_other": "{{count}} decisiones para ti",
+        "working_one": "Trabajando en {{count}} tarea",
+        "working_other": "Trabajando en {{count}} tareas",
+        "dougWorking": "Trabajando ahora",
+        "unread_one": "{{count}} mensaje sin leer",
+        "unread_other": "{{count}} mensajes sin leer",
+        "idle": "Todo tranquilo",
+        "unavailable": "No se pudo leer ahora",
+        "suspended": "Suspendido",
+        "deleting": "En eliminación",
+        "hold": "Agentes en pausa",
+        "noDoug": "Todavía no hay Doug aquí"
+      }
+    },
+    "triage": {
+      "label": "Lo que necesita de ti",
+      "tabs": {
+        "decisions": "Decisiones",
+        "inProgress": "En curso",
+        "done": "Terminadas"
+      },
+      "select": "Seleccionar",
+      "cancelSelect": "Cancelar",
+      "selected_one": "{{count}} seleccionada",
+      "selected_other": "{{count}} seleccionadas",
+      "selectAll": "Seleccionar todas",
+      "delegateSelected": "Delegar a los Dougs",
+      "queue": "A continuación",
+      "keys": "Usa las flechas para pasar de una decisión a otra",
+      "previous": "Decisión anterior",
+      "next": "Siguiente decisión",
+      "kinds": {
+        "approval": "Aprobación",
+        "proposal": "Cambio propuesto",
+        "portal": "Pedido del cliente"
+      },
+      "due": {
+        "overdue": "Vencida",
+        "byTime": "Hasta las {{time}}",
+        "byDate": "Hasta el {{date}}"
+      },
+      "sensitive": "Acción sensible",
+      "outside": "Escrito por alguien fuera del equipo",
+      "review": "Lee el borrador antes de decidir",
+      "from": "De {{agent}}",
+      "openPlace": {
+        "conversation": "Abrir la conversación",
+        "proposals": "Abrir las propuestas",
+        "portal": "Abrir en el Portal"
+      },
+      "approve": "Aprobar",
+      "adjust": "Pedir cambios",
+      "delegate": "Delegar a Doug",
+      "refuse": "Rechazar",
+      "more": "Más acciones",
+      "done": {
+        "approve": "Aprobada",
+        "adjust": "Devuelta con tus cambios",
+        "delegate": "Entregada a Doug",
+        "refuse": "Rechazada"
+      },
+      "failed": "No se pudo hacer. Intenta de nuevo.",
+      "empty": {
+        "title": "Estás al día.",
+        "body": "Los Dougs te avisan cuando surja una decisión. Mientras tanto, siguen trabajando.",
+        "follow_one": "Seguir {{count}} tarea",
+        "follow_other": "Seguir {{count}} tareas",
+        "history": "Ver lo que se hizo"
+      },
+      "unavailable_one": "{{count}} espacio de trabajo no respondió ahora. Sus decisiones aparecen en cuanto responda.",
+      "unavailable_other": "{{count}} espacios de trabajo no respondieron ahora. Sus decisiones aparecen en cuanto respondan.",
+      "activity": {
+        "emptyInProgress": "Nada en curso ahora.",
+        "emptyDone": "Nada terminado hoy todavía.",
+        "hidden_one": "{{count}} tarea más que no puedes ver",
+        "hidden_other": "{{count}} tareas más que no puedes ver",
+        "open": "Abrir",
+        "routine": "Tarea que se repite",
+        "background": "En segundo plano",
+        "betweenAgents": "Entre agentes",
+        "unnamed": "Tarea sin nombre"
+      }
+    },
+    "confirm": {
+      "cancel": "Cancelar",
+      "approveTitle": "¿Aprobar esta acción?",
+      "approveBody": "Esta acción es sensible. Cuando la apruebes, el agente la ejecuta en {{workspace}}.",
+      "approveReview": "El agente envía el borrador tal como está. Léelo antes de aprobar.",
+      "approveConfirm": "Aprobar",
+      "adjustTitle": "Pedir cambios",
+      "adjustLabel": "¿Qué debe cambiar?",
+      "adjustPlaceholder": "Di qué cambiar, con tus palabras",
+      "adjustSend": "Enviar al agente",
+      "delegateTitle": "Delegar a Doug",
+      "delegateLabel": "Instrucciones para Doug (opcional)",
+      "delegatePlaceholder": "Por ejemplo: revisa los números antes de responder",
+      "delegateNote": "Delegar no aprueba nada sensible. Doug te vuelve a preguntar antes de enviar cualquier cosa.",
+      "delegateSend": "Delegar",
+      "delegateEach_one": "{{count}} decisión",
+      "delegateEach_other": "{{count}} decisiones",
+      "refuseTitle": "¿Rechazar esto?",
+      "refuseLabel": "¿Por qué? (opcional)",
+      "refuseConfirm": "Rechazar"
+    },
+    "composer": {
+      "placeholder": "Escribe a tus Dougs",
+      "placeholderOne": "Escribe al Doug de {{workspace}}",
+      "label": "Mensaje para los Dougs",
+      "routeLabel": "Quién lo recibe",
+      "auto": "Automático",
+      "autoHint": "Doug Central sugiere quién lo recibe. Tú confirmas antes de enviarlo.",
+      "several": "Varios Dougs",
+      "severalCount_one": "{{count}} Doug",
+      "severalCount_other": "{{count}} Dougs",
+      "all": "Todos los Dougs",
+      "send": "Enviar",
+      "confirmTitle": "¿Enviar a estos Dougs?",
+      "suggested": "Doug Central sugiere",
+      "noSuggestion": "Ningún Doug destacó para este mensaje. Elige quién lo recibe.",
+      "isolation": "Cada Doug recibe solo el mensaje enviado a él.",
+      "confirmSend_one": "Enviar a {{count}} Doug",
+      "confirmSend_other": "Enviar a {{count}} Dougs",
+      "pickOne": "Elige al menos un Doug.",
+      "tooMany": "Envía a {{count}} Dougs como máximo a la vez.",
+      "cantTalk": "No puede recibir mensajes ahora",
+      "reasons": {
+        "name": "Nombraste su espacio de trabajo",
+        "agent": "Nombraste a uno de sus agentes",
+        "decision": "Tiene una decisión sobre esto",
+        "all": "Pediste a todos"
+      },
+      "results": {
+        "title": "Respuestas de los Dougs",
+        "isolation": "Cada Doug recibió solo su propio mensaje.",
+        "sent": "Entregado",
+        "failed": "No se envió",
+        "openChat": "Abrir la conversación",
+        "close": "Cerrar"
+      },
+      "voice": "Voz en vivo",
+      "voicePick": "Elige un Doug para hablar en vivo.",
+      "voiceUnavailable": "La voz en vivo no está configurada en este espacio de trabajo. Escribe o actívala en la configuración del espacio de trabajo."
+    },
+    "chat": {
+      "openWorkspace": "Abrir espacio de trabajo",
+      "back": "Volver",
+      "switchTo": "Hablar con el Doug de {{workspace}}",
+      "empty": "Todavía no hay mensajes con este Doug. Saluda.",
+      "noDm": "La conversación con este Doug todavía no está lista. Abre el espacio de trabajo para empezarla.",
+      "cantTalk": "No puedes escribirle a este Doug ahora.",
+      "loadFailed": "No se pudo cargar esta conversación. Intenta de nuevo en un momento.",
+      "you": "Tú",
+      "sendFailed": "No se envió. Intenta de nuevo."
+    },
+    "offer": {
+      "title": "Todos tus Dougs en un solo lugar",
+      "body_one": "Estás en {{count}} espacio de trabajo. Doug Central reúne al Doug de cada uno para que decidas y delegues sin cambiar de lugar.",
+      "body_other": "Estás en {{count}} espacios de trabajo. Doug Central reúne al Doug de cada uno para que decidas y delegues sin cambiar de lugar.",
+      "privacy": "Cada espacio de trabajo sigue separado. Nada de uno llega a otro.",
+      "enable": "Activar Doug Central",
+      "notNow": "Ahora no",
+      "close": "Cerrar",
+      "failed": "No se pudo guardar. Intenta de nuevo."
+    },
+    "start": {
+      "hint": "Abre con el Doug de cada espacio de trabajo reunido"
     }
   }
 }

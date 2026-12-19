@@ -1186,6 +1186,7 @@ export const desktopEn = {
     goTasks: "Tasks",
     goWiki: "Wiki",
     goDrive: "Drive",
+    goDougCentral: "Doug Central",
     window: "Window",
     minimize: "Minimize",
     zoom: "Zoom",

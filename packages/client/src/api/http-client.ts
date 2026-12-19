@@ -444,6 +444,9 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     cliMcps: lazyNamespace(loadFeatures, "cliMcps"),
     media: lazyNamespace(loadFeatures, "media"),
     wallet: lazyNamespace(loadFeatures, "wallet"),
+    dougCentral: lazyNamespace(loadFeatures, "dougCentral", {
+      audioUrl: (orgId) => `${base}/api/app/doug-central/briefing/${enc(orgId)}/audio`,
+    }),
     aiGovernance: lazyNamespace(loadFeatures, "aiGovernance"),
     portal: lazyNamespace(loadFeatures, "portal", {
       pictureUrl: (orgId, fileId) => `${base}${org(orgId)}/portal/pictures/${enc(fileId)}`,

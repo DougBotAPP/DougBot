@@ -2771,6 +2771,9 @@
   "menu.goDrive": {
     "value": "Drive"
   },
+  "menu.goDougCentral": {
+    "value": "Doug Central"
+  },
   "menu.window": {
     "value": "Window"
   },

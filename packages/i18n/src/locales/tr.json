@@ -19553,6 +19553,16 @@
       "serviceUnavailable": "Kredi hizmeti şu an yanıt vermedi. Biraz sonra yeniden dene.",
       "unknownService": "Bu, cüzdanın ödediği bir hizmet değil."
     },
+    "dougCentral": {
+      "notMember": "Artık bu çalışma alanında değilsiniz.",
+      "noDoug": "Bu çalışma alanında şu an Doug yok.",
+      "adjustNeedsReason": "Ajanın düzeltebilmesi için neyin değişeceğini yazın.",
+      "adjustProposal": "Bir öneriyi değiştirmek için Doug'a devredin.",
+      "portalNotDecided": "Müşteri bu değişikliği Portal'da istedi. Orada yanıtlayın ya da Doug'a devredin.",
+      "decisionNotFound": "Bu karar artık sizi beklemiyor. Zaten verilmiş olabilir.",
+      "audioUnavailable": "Sesli okuma burada kullanılamıyor. Metni okuyun.",
+      "audioRateLimited": "Şu an çok fazla kayıt var. Metni okuyun ya da daha sonra yeniden deneyin."
+    },
     "media": {
       "off": "Bu çalışma alanında GIF'ler ve çıkartmalar kapalı.",
       "notFound": "O GIF artık kullanılamıyor. Başka birini seçin.",
@@ -29974,6 +29984,234 @@
       "hint_reply": "Yalnızca o zamana kadar yanıt vermemişlerse gider",
       "hint_file": "Yalnızca o zamana kadar dosya göndermemişlerse gider",
       "cancelled": "Kendiliğinden iptal edildi: zaten yanıt verdiler"
+    }
+  },
+  "dougCentral": {
+    "title": "Doug Central",
+    "yourDougs_one": "Doug'larınız · {{count}} çalışma alanı",
+    "yourDougs_other": "Doug'larınız · {{count}} çalışma alanı",
+    "dougFallback": "Doug",
+    "open": "Doug Central'ı açın",
+    "back": "Doug Central'a dönün",
+    "loading": "Doug'larınız toplanıyor",
+    "loadFailed": "Çalışma alanlarınız şu anda okunamadı.",
+    "retry": "Tekrar deneyin",
+    "notOnServer": "Doug Central burada henüz yok. Kurulumu yapan kişiden güncellemesini isteyin.",
+    "pending_one": "{{count}} karar bekliyor",
+    "pending_other": "{{count}} karar bekliyor",
+    "working_one": "{{count}} görev sürüyor",
+    "working_other": "{{count}} görev sürüyor",
+    "switcher": {
+      "label": "Doug Central ile çalışma alanlarınız arasında geçiş yapın",
+      "enter": "Bir çalışma alanına girin",
+      "note": "Çalışma alanı değiştirdiğinizde ajanlar ve tekrarlanan görevler çalışmaya devam eder.",
+      "elsewhere": "Başka bir hesap",
+      "signedOut": "Oturum kapalı",
+      "offline": "Ulaşılamıyor"
+    },
+    "listen": {
+      "button": "Turu dinleyin",
+      "chapters_one": "{{count}} bölüm",
+      "chapters_other": "{{count}} bölüm",
+      "title": "Tur",
+      "subtitle": "Her Doug'ın size anlatacakları",
+      "play": "Oynat",
+      "pause": "Duraklat",
+      "progress": "Turun ilerleyişi",
+      "readInstead": "Burada ses kullanılamıyor. Her Doug'ın söyleyeceği burada.",
+      "loading": "Tur hazırlanıyor",
+      "failed": "Tur hazırlanamadı. Biraz sonra tekrar deneyin.",
+      "audioFailed": "Bu bölümün sesi yüklenmedi. Aşağıdan okuyun.",
+      "goTo": "Bu Doug'a gidin",
+      "empty": "Henüz anlatılacak bir şey yok.",
+      "unavailable": "Bu çalışma alanı şu anda okunamadı."
+    },
+    "roster": {
+      "label": "Doug'larınız",
+      "enter": "{{workspace}} çalışma alanını açın",
+      "talk": "{{workspace}} içindeki Doug ile konuşun",
+      "color": "Rengi değiştirin",
+      "colorTitle": "Doug'ın rengi",
+      "colorDefault": "Varsayılan renk",
+      "colorFailed": "Renk değiştirilemedi. Tekrar deneyin.",
+      "colors": {
+        "green": "Yeşil",
+        "pink": "Pembe",
+        "orange": "Turuncu",
+        "violet": "Mor",
+        "cyan": "Camgöbeği",
+        "blue": "Mavi",
+        "yellow": "Sarı",
+        "white": "Beyaz"
+      },
+      "pulse": {
+        "decisions_one": "Size {{count}} karar var",
+        "decisions_other": "Size {{count}} karar var",
+        "working_one": "{{count}} görev üzerinde çalışıyor",
+        "working_other": "{{count}} görev üzerinde çalışıyor",
+        "dougWorking": "Şu anda çalışıyor",
+        "unread_one": "{{count}} okunmamış mesaj",
+        "unread_other": "{{count}} okunmamış mesaj",
+        "idle": "Her şey sakin",
+        "unavailable": "Şu anda okunamıyor",
+        "suspended": "Askıya alındı",
+        "deleting": "Siliniyor",
+        "hold": "Ajanlar beklemede",
+        "noDoug": "Burada henüz Doug yok"
+      }
+    },
+    "triage": {
+      "label": "Sizi bekleyenler",
+      "tabs": {
+        "decisions": "Kararlar",
+        "inProgress": "Sürüyor",
+        "done": "Tamamlanan"
+      },
+      "select": "Seçin",
+      "cancelSelect": "İptal",
+      "selected_one": "{{count}} seçili",
+      "selected_other": "{{count}} seçili",
+      "selectAll": "Tümünü seçin",
+      "delegateSelected": "Doug'lara devredin",
+      "queue": "Sırada",
+      "keys": "Kararlar arasında geçmek için ok tuşlarını kullanın",
+      "previous": "Önceki karar",
+      "next": "Sonraki karar",
+      "kinds": {
+        "approval": "Onay",
+        "proposal": "Önerilen değişiklik",
+        "portal": "Müşteri isteği"
+      },
+      "due": {
+        "overdue": "Gecikti",
+        "byTime": "Saat {{time}} için",
+        "byDate": "{{date}} için"
+      },
+      "sensitive": "Hassas işlem",
+      "outside": "Ekip dışından biri yazdı",
+      "review": "Karar vermeden önce taslağı okuyun",
+      "from": "Gönderen: {{agent}}",
+      "openPlace": {
+        "conversation": "Konuşmayı açın",
+        "proposals": "Önerileri açın",
+        "portal": "Portal'da açın"
+      },
+      "approve": "Onaylayın",
+      "adjust": "Değişiklik isteyin",
+      "delegate": "Doug'a devredin",
+      "refuse": "Reddedin",
+      "more": "Diğer işlemler",
+      "done": {
+        "approve": "Onaylandı",
+        "adjust": "Değişikliklerinizle geri gönderildi",
+        "delegate": "Doug'a devredildi",
+        "refuse": "Reddedildi"
+      },
+      "failed": "Bu yapılamadı. Tekrar deneyin.",
+      "empty": {
+        "title": "Her şey güncel.",
+        "body": "Bir karar çıktığında Doug'lar size haber verir. Bu arada çalışmaya devam ederler.",
+        "follow_one": "{{count}} görevi izleyin",
+        "follow_other": "{{count}} görevi izleyin",
+        "history": "Tamamlananları görün"
+      },
+      "unavailable_one": "{{count}} çalışma alanı şu anda okunamadı. Yanıt verdiğinde kararları görünür.",
+      "unavailable_other": "{{count}} çalışma alanı şu anda okunamadı. Yanıt verdiklerinde kararları görünür.",
+      "activity": {
+        "emptyInProgress": "Şu anda süren bir şey yok.",
+        "emptyDone": "Bugün henüz tamamlanan bir şey yok.",
+        "hidden_one": "Göremediğiniz {{count}} görev daha",
+        "hidden_other": "Göremediğiniz {{count}} görev daha",
+        "open": "Açın",
+        "routine": "Tekrarlanan görev",
+        "background": "Arka planda",
+        "betweenAgents": "Ajanlar arasında",
+        "unnamed": "Adsız görev"
+      }
+    },
+    "confirm": {
+      "cancel": "İptal",
+      "approveTitle": "Bu işlem onaylansın mı?",
+      "approveBody": "Bu işlem hassas. Onayladığınızda ajan bunu {{workspace}} içinde yapar.",
+      "approveReview": "Ajan taslağı olduğu gibi gönderir. Onaylamadan önce okuyun.",
+      "approveConfirm": "Onaylayın",
+      "adjustTitle": "Değişiklik isteyin",
+      "adjustLabel": "Ne değişmeli?",
+      "adjustPlaceholder": "Neyin değişeceğini kendi sözlerinizle yazın",
+      "adjustSend": "Ajana gönderin",
+      "delegateTitle": "Doug'a devredin",
+      "delegateLabel": "Doug için talimatlar (isteğe bağlı)",
+      "delegatePlaceholder": "Örneğin: yanıtlamadan önce rakamları kontrol et",
+      "delegateNote": "Devretmek hassas hiçbir şeyi onaylamaz. Bir şey gönderilmeden önce Doug size yeniden sorar.",
+      "delegateSend": "Devredin",
+      "delegateEach_one": "{{count}} karar",
+      "delegateEach_other": "{{count}} karar",
+      "refuseTitle": "Bu reddedilsin mi?",
+      "refuseLabel": "Neden? (isteğe bağlı)",
+      "refuseConfirm": "Reddedin"
+    },
+    "composer": {
+      "placeholder": "Doug'larınıza yazın",
+      "placeholderOne": "{{workspace}} içindeki Doug'a yazın",
+      "label": "Doug'lara mesaj",
+      "routeLabel": "Kim alacak",
+      "auto": "Otomatik",
+      "autoHint": "Doug Central kimin alacağını önerir. Göndermeden önce siz onaylarsınız.",
+      "several": "Birkaç Doug",
+      "severalCount_one": "{{count}} Doug",
+      "severalCount_other": "{{count}} Doug",
+      "all": "Tüm Doug'lar",
+      "send": "Gönderin",
+      "confirmTitle": "Bu Doug'lara gönderilsin mi?",
+      "suggested": "Doug Central'ın önerisi",
+      "noSuggestion": "Bu mesaj için öne çıkan bir Doug yok. Kimin alacağını seçin.",
+      "isolation": "Her Doug yalnızca kendisine gönderilen mesajı alır.",
+      "confirmSend_one": "{{count}} Doug'a gönderin",
+      "confirmSend_other": "{{count}} Doug'a gönderin",
+      "pickOne": "En az bir Doug seçin.",
+      "tooMany": "Tek seferde en fazla {{count}} Doug'a gönderin.",
+      "cantTalk": "Şu anda mesaj alamıyor",
+      "reasons": {
+        "name": "Çalışma alanının adını söylediniz",
+        "agent": "Ajanlarından birinin adını söylediniz",
+        "decision": "Bununla ilgili bir kararı var",
+        "all": "Herkese gönderilmesini istediniz"
+      },
+      "results": {
+        "title": "Doug'ların yanıtları",
+        "isolation": "Her Doug yalnızca kendi mesajını aldı.",
+        "sent": "Teslim edildi",
+        "failed": "Gitmedi",
+        "openChat": "Konuşmayı açın",
+        "close": "Kapatın"
+      },
+      "voice": "Canlı ses",
+      "voicePick": "Canlı konuşmak için bir Doug seçin.",
+      "voiceUnavailable": "Bu çalışma alanında canlı ses ayarlanmamış. Yazın ya da çalışma alanının ayarlarından açın."
+    },
+    "chat": {
+      "openWorkspace": "Çalışma alanını açın",
+      "back": "Geri",
+      "switchTo": "{{workspace}} içindeki Doug ile konuşun",
+      "empty": "Bu Doug ile henüz mesaj yok. Merhaba deyin.",
+      "noDm": "Bu Doug ile konuşma henüz hazır değil. Başlatmak için çalışma alanını açın.",
+      "cantTalk": "Bu Doug'a şu anda yazamazsınız.",
+      "loadFailed": "Bu konuşma yüklenemedi. Biraz sonra tekrar deneyin.",
+      "you": "Siz",
+      "sendFailed": "Gönderilemedi. Tekrar deneyin."
+    },
+    "offer": {
+      "title": "Tüm Doug'larınız tek yerde",
+      "body_one": "{{count}} çalışma alanındasınız. Doug Central her birinin Doug'ını bir araya getirir, böylece geçiş yapmadan karar verir ve devredersiniz.",
+      "body_other": "{{count}} çalışma alanındasınız. Doug Central her birinin Doug'ını bir araya getirir, böylece geçiş yapmadan karar verir ve devredersiniz.",
+      "privacy": "Her çalışma alanı ayrı kalır. Birinden hiçbir şey diğerine geçmez.",
+      "enable": "Doug Central'ı etkinleştirin",
+      "notNow": "Şimdi değil",
+      "close": "Kapatın",
+      "failed": "Kaydedilemedi. Tekrar deneyin."
+    },
+    "start": {
+      "hint": "Her çalışma alanının Doug'ı bir arada açılır"
     }
   }
 }
