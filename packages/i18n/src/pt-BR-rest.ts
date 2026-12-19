@@ -3872,6 +3872,7 @@ export const ptBRRest = {
       zai: "Cole a chave inteira da Z.ai, sem espaços. Confira e cole de novo.",
       minimax:
         "Cole a chave inteira da MiniMax, sem espaços. As que começam com sk-cp- são do plano e não servem aqui.",
+      meta: "As chaves da Muse começam com LLM_. Confira e cole de novo.",
       openrouter: "As chaves da OpenRouter começam com sk-or-v1-. Confira e cole de novo.",
       commandcode: "Cole a chave inteira do Command Code, sem espaços. Confira e cole de novo.",
       opendesign: "Cole a chave inteira da OpenDesign, sem espaços. Confira e cole de novo.",

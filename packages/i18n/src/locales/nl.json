@@ -8299,6 +8299,7 @@
       "moonshot": "Kimi-sleutels beginnen met sk-. Controleer hem en plak hem opnieuw.",
       "zai": "Plak de hele Z.ai-sleutel, zonder spaties. Controleer hem en plak hem opnieuw.",
       "minimax": "Plak de hele MiniMax-sleutel, zonder spaties. Sleutels die met sk-cp- beginnen horen bij het abonnement en werken hier niet.",
+      "meta": "Muse-sleutels beginnen met LLM_. Controleer hem en plak hem opnieuw.",
       "openrouter": "OpenRouter-sleutels beginnen met sk-or-v1-. Controleer hem en plak hem opnieuw.",
       "commandcode": "Plak de hele Command Code-sleutel, zonder spaties. Controleer hem en plak hem opnieuw.",
       "opendesign": "Plak de hele OpenDesign-sleutel, zonder spaties. Controleer hem en plak hem opnieuw."

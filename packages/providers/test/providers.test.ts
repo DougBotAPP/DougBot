@@ -155,6 +155,7 @@ describe("pricing", () => {
       ["kimi-k3.1-pro"],
       ["glm-5.3"],
       ["MiniMax-M3"],
+      ["muse-spark-1.3"],
       // OpenRouter's come from its list.
       [],
       ["commandcode:zai-org/GLM-5.3"],
@@ -189,6 +190,7 @@ describe("pricing", () => {
       "kimi-k3.1-pro",
       "glm-5.3-flash",
       "MiniMax-M3.1-Flash",
+      "muse-ember-1.1",
       null,
       "commandcode:deepseek/deepseek-v4.1-flash",
       "opendesign:deepseek-v4.1-flash",
@@ -201,6 +203,7 @@ describe("pricing", () => {
     expect(line("moonshot")).toEqual(["kimi-k3.1-pro", "kimi-k3.1-pro", "kimi-k3.1-pro"]);
     expect(line("zai")).toEqual(["glm-5.3-flash", "glm-5.3", "glm-5.3"]);
     expect(line("minimax")).toEqual(["MiniMax-M3.1-Flash", "MiniMax-M3", "MiniMax-M3"]);
+    expect(line("meta")).toEqual(["muse-ember-1.1", "muse-spark-1.3", "muse-wonder-1.0"]);
     expect(line("commandcode")).toEqual([
       "commandcode:deepseek/deepseek-v4.1-flash",
       "commandcode:zai-org/GLM-5.3",
@@ -222,6 +225,7 @@ describe("pricing", () => {
       null,
       "glm-5.3-flash",
       "MiniMax-M3",
+      "muse-ember-1.1",
       null,
       "commandcode:claude-haiku-5-5",
       "opendesign:deepseek-v4.1-flash",

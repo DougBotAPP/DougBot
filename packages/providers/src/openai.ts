@@ -47,10 +47,22 @@ import {
  * - Usage: `input_tokens` includes cached and cache-write tokens; we split
  *   them so each is priced at its own rate.
  * - Mid-stream failures carry what was received (`ProviderError.partial`).
+ *
+ * `muse`: Meta's Responses API instead (`muse.ts`), where it differs from OpenAI's.
  */
 export function createOpenAIProvider(
-  options: { baseURL?: string; maxRetries?: number /** Tests only: scripted transport. */; fetch?: typeof fetch } = {},
+  options: {
+    /** The provider it answers as, which its replayed reasoning is kept under. */
+    id?: string;
+    baseURL?: string;
+    muse?: boolean;
+    maxRetries?: number;
+    /** Tests only: scripted transport. */
+    fetch?: typeof fetch;
+  } = {},
 ): ModelProvider {
+  const id = options.id ?? "openai";
+  const muse = options.muse ?? false;
   const client = (apiKey: string, organization?: string, project?: string) =>
     new OpenAI({
       apiKey,
@@ -62,7 +74,7 @@ export function createOpenAIProvider(
     });
 
   return {
-    id: "openai",
+    id,
     async stream(
       input,
       { apiKey, organization, project, session, onDelta, onReasoning, onOutput },
@@ -76,14 +88,18 @@ export function createOpenAIProvider(
         outputChars: 0,
       };
       const info = MODEL_CATALOG[request.model];
-      const effort = request.effort === "none" && info?.leastThinking !== "off" ? "low" : request.effort;
+      const effort = muse
+        ? museEffort(request.effort)
+        : request.effort === "none" && info?.leastThinking !== "off"
+          ? "low"
+          : request.effort;
       /** OpenAI took the call and its reply is being read: what fails now broke the reply off. */
       let reading = false;
       try {
         const stream = client(apiKey, organization, project).responses.stream(
           {
             model: request.model,
-            ...prompt(request, session),
+            ...prompt(request, session, { id, muse }),
             max_output_tokens: request.maxTokens,
             store: false,
             include: ["reasoning.encrypted_content"],
@@ -135,7 +151,7 @@ export function createOpenAIProvider(
         // A stream that just ends hands back what it had so far: never a reply.
         if (response.status === "in_progress" || response.status === "queued")
           throw droppedReply("could not read the model's reply: the stream ended early");
-        return fromResponse(response as unknown as Response);
+        return fromResponse(response as unknown as Response, id);
       } catch (error) {
         const known = openAIError(error);
         const mapped = reading && !request.signal?.aborted ? brokenOff(error, known) : known;
@@ -166,12 +182,24 @@ const inputText = (text: string, cache: boolean | undefined) => ({
   ...(cache ? { prompt_cache_breakpoint: { mode: "explicit" as const } } : {}),
 });
 
+/**
+ * Muse always thinks (`none` is a 400): `minimal` is its least. Asked for nothing, Ember and Wonder think at `max`, so
+ * the call asks for `high`, the default Meta gives Spark.
+ */
+const museEffort = (effort: ModelRequest["effort"]) => (effort === "none" ? "minimal" : (effort ?? "high"));
+
+/** Who reads the input: the provider its replayed reasoning belongs to, and whether that is Muse. */
+interface Reader {
+  id: string;
+  muse: boolean;
+}
+
 /** The system and the conversation, laid out for the model's cache. */
-function prompt(request: ModelRequest, session: string | undefined) {
+function prompt(request: ModelRequest, session: string | undefined, reader: Reader) {
   if (!cachesAtBreakpoints(request.model))
     return {
       instructions: systemText(request.system),
-      input: toInput(request.messages, false),
+      input: toInput(request.messages, false, reader),
       ...(session ? { prompt_cache_key: session } : {}),
     };
   const blocks = (typeof request.system === "string" ? [{ text: request.system, cache: true }] : request.system).filter(
@@ -184,7 +212,7 @@ function prompt(request: ModelRequest, session: string | undefined) {
       ? [{ role: "developer", content: blocks.map((b, i) => inputText(b.text, marked.includes(i))) }]
       : [];
   return {
-    input: [...system, ...toInput(request.messages, true)],
+    input: [...system, ...toInput(request.messages, true, reader)],
     ...(oneShot(request, session) ? { prompt_cache_options: { mode: "explicit" as const } } : {}),
   };
 }
@@ -199,16 +227,30 @@ function toTools(request: ModelRequest): FunctionTool[] {
   }));
 }
 
+/**
+ * What Muse refuses in a replayed reply (dev.meta.ai/docs/protocols/responses, a 400): text before a tool call that
+ * isn't marked `commentary`, and a reasoning item with no text or tool call after it.
+ */
+function museReply(content: ContentBlock[], at: number) {
+  const after = content.slice(at + 1);
+  return {
+    commentary: after.some((b) => b.type === "tool_use"),
+    dangling: !after.some((b) => b.type === "tool_use" || b.type === "text"),
+  };
+}
+
 /** `breakpoints`: the history's end (a user text marked `cache`, `laidOut`) carries one. */
-function toInput(messages: ModelMessage[], breakpoints: boolean): ResponseInputItem[] {
+function toInput(messages: ModelMessage[], breakpoints: boolean, reader: Reader): ResponseInputItem[] {
   const items: ResponseInputItem[] = [];
   for (const m of messages) {
     if (typeof m.content === "string") {
       items.push({ role: m.role, content: m.content });
       continue;
     }
-    for (const b of m.content) {
-      if (b.type === "text")
+    for (const [at, b] of m.content.entries()) {
+      if (b.type === "text" && reader.muse && m.role === "assistant" && museReply(m.content, at).commentary)
+        items.push({ role: "assistant", content: b.text, phase: "commentary" });
+      else if (b.type === "text")
         items.push({
           role: m.role,
           content: breakpoints && b.cache && m.role === "user" ? [inputText(b.text, true)] : b.text,
@@ -240,14 +282,16 @@ function toInput(messages: ModelMessage[], breakpoints: boolean): ResponseInputI
               ? `ERROR: ${b.content}`
               : b.content,
         });
-      else if (b.type === "opaque" && b.provider === "openai") items.push(b.data as unknown as ResponseInputItem);
+      else if (b.type === "opaque" && b.provider === reader.id) {
+        if (!(reader.muse && museReply(m.content, at).dangling)) items.push(b.data as unknown as ResponseInputItem);
+      }
       // Opaque blocks of another provider (e.g. Anthropic thinking) can't be replayed here.
     }
   }
   return items;
 }
 
-function fromResponse(response: Response): ModelResult {
+function fromResponse(response: Response, provider: string): ModelResult {
   const content: ContentBlock[] = [];
   let refused = false;
   for (const item of response.output as ResponseOutputItem[]) {
@@ -265,7 +309,7 @@ function fromResponse(response: Response): ModelResult {
       }
       content.push({ type: "tool_use", id: item.call_id, name: item.name, input });
     } else if (item.type === "reasoning") {
-      content.push({ type: "opaque", provider: "openai", data: item as unknown as Record<string, unknown> });
+      content.push({ type: "opaque", provider, data: item as unknown as Record<string, unknown> });
     }
   }
   const usage = response.usage;
