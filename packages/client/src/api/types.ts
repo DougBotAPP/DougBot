@@ -12019,6 +12019,12 @@ export interface LiveRoomLine {
   text: string;
 }
 
+export interface LiveCallStageWork {
+  agentId: string;
+  fileId: string;
+  kind: "spreadsheet" | "document" | "slides" | "canvas";
+}
+
 /** A conversation's voice room: people and agents on one call (ADR doug-0006). */
 export interface LiveVoiceRoom {
   id: string;
@@ -12026,6 +12032,10 @@ export interface LiveVoiceRoom {
   /** Whose app runs the agents' voices. */
   hostUserId: string | null;
   agentIds: string[];
+  /** Agents in this room currently sharing their desktop screen. */
+  screenAgentIds?: string[];
+  /** Live file currently on the room's stage, or null. */
+  stageWork?: LiveCallStageWork | null;
   /** What the call opens on: the host agent brings it up first. */
   topic: string | null;
   /** `phone`: in from the phone app. */

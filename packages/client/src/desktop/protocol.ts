@@ -52,12 +52,12 @@ export const DESKTOP_CLOSE = {
 export function desktopCloseState(
   code: number,
   reason = "",
-  o: { preview?: boolean } = {},
+  o: { preview?: boolean; wake?: boolean } = {},
 ): { state: DesktopViewState; retry: DesktopRetry } {
   const next = closeState(code, reason);
   if (!o.preview) return next;
-  // The screen isn't running, and a card never starts it.
-  if (code === DESKTOP_CLOSE.refused && reason === "desktop_off") return { state: "ended", retry: "never" };
+  // The screen isn't running, and a card never starts it (unless `wake` asked for it).
+  if (code === DESKTOP_CLOSE.refused && reason === "desktop_off" && !o.wake) return { state: "ended", retry: "never" };
   return next.state === "connecting" ? next : { ...next, retry: "never" };
 }
 
@@ -104,13 +104,23 @@ export const desktopRetryMs = (attempt: number) => RETRY_MS[Math.min(attempt, RE
  */
 export function desktopSocketUrl(
   base: SocketBase,
-  v: { orgId: string; agentId: string; mode: DesktopMode; switches?: boolean; preview?: boolean; seat?: Seat },
+  v: {
+    orgId: string;
+    agentId: string;
+    mode: DesktopMode;
+    switches?: boolean;
+    preview?: boolean;
+    wake?: boolean;
+    seat?: Seat;
+  },
 ) {
   // In this order, one key at a time: an optional key may not be undefined in the address's parameters.
   const params: Record<string, string | number> = { orgId: v.orgId, agentId: v.agentId };
   if (v.seat) params.seat = v.seat;
-  if (v.preview) params.preview = 1;
-  else if (v.switches) params.switch = 1;
+  if (v.preview) {
+    params.preview = 1;
+    if (v.wake) params.wake = 1;
+  } else if (v.switches) params.switch = 1;
   params.mode = v.preview ? "watch" : v.mode;
   return socketUrl(base, "/api/desktop", params);
 }

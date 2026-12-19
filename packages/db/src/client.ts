@@ -597,6 +597,15 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "credits" integer NOT NULL DEFAULT 0`,
   // Gemini Live (docs/adr/doug-0157-gemini-live-voice.md): each agent's voice of it.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "gemini_voice" text`,
+  // Call screen sharing and live-file stage (ADR doug-0006): which agents share their desktop and which live file sits
+  // on the call's stage, in rooms and 1:1 agent calls.
+  `ALTER TABLE "live_voice_rooms" ADD COLUMN IF NOT EXISTS "screen_agent_ids" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "live_voice_rooms" ADD COLUMN IF NOT EXISTS "stage_agent_id" uuid`,
+  `ALTER TABLE "live_voice_rooms" ADD COLUMN IF NOT EXISTS "stage_file_id" uuid`,
+  `ALTER TABLE "live_voice_rooms" ADD COLUMN IF NOT EXISTS "stage_kind" text`,
+  `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "screen_on" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "stage_file_id" uuid`,
+  `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "stage_kind" text`,
   // Videos agents send for the team's review, their versions and the notes on them (docs/adr/doug-0007-video-review.md).
   `CREATE TABLE IF NOT EXISTS "video_reviews" (
     "id" uuid PRIMARY KEY,

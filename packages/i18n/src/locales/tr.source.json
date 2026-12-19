@@ -72028,5 +72028,59 @@
   },
   "promiseCheck.selfCancel.cancelled": {
     "value": "Cancelled by itself: they already answered"
+  },
+  "liveVoice.room.shareScreen": {
+    "value": "Show screen"
+  },
+  "liveVoice.room.hideScreen": {
+    "value": "Hide screen"
+  },
+  "liveVoice.room.screenShared": {
+    "value": "Sharing screen"
+  },
+  "liveVoice.room.openComputer": {
+    "value": "Open computer"
+  },
+  "liveVoice.room.spotlight": {
+    "value": "Focus view"
+  },
+  "liveVoice.room.grid": {
+    "value": "Grid view"
+  },
+  "liveVoice.room.sideChat": {
+    "value": "Conversation"
+  },
+  "liveVoice.room.people": {
+    "value": "People"
+  },
+  "liveVoice.room.openFile": {
+    "value": "Open file"
+  },
+  "liveVoice.room.stageFile": {
+    "value": "{{name}} is editing"
+  },
+  "liveVoice.room.stageScreen": {
+    "value": "{{name}}'s screen"
+  },
+  "liveVoice.room.switchToFile": {
+    "value": "File"
+  },
+  "liveVoice.room.switchToScreen": {
+    "value": "Screen"
+  },
+  "liveVoice.room.chatPlaceholder": {
+    "value": "Message the conversation…"
+  },
+  "liveVoice.room.chatEmpty": {
+    "value": "Messages in this conversation appear here while you talk."
+  },
+  "liveVoice.room.screenUnavailable": {
+    "value": "Screen unavailable"
+  },
+  "liveVoice.room.connectingScreen": {
+    "value": "Opening screen…"
+  },
+  "liveVoice.room.followAgent": {
+    "value": "Follow {{name}}"
   }
 }

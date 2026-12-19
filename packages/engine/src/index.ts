@@ -425,6 +425,7 @@ export * from "./live-voice-gemini";
 export * from "./live-voice-house";
 export * from "./live-voice-prompt";
 export * from "./live-voice-reply";
+export * from "./live-voice-tools";
 export * from "./live-voice-transcript";
 export * from "./live-voice-wallet";
 export * from "./local-apps";
