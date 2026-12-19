@@ -277,6 +277,11 @@ A gradient is no colour (18 December 2026)
     needed, a colour token stands beside it (`--vd-pill-tint`, `--vd-green-tint`). `apps/web/test/gradient-token-css.test.ts`
     sweeps every stylesheet.
 
+While the agent works (19 December 2026)
+86. An agent at work takes nothing from the message box: typing, sending and recording an audio stay, the microphone
+    beside the stop button, on the web and the phone. Only typed text hides the microphone, as Send takes its place.
+    `apps/web/test/vidro-rules.test.ts` and `packages/ui/test/composer-voice.test.tsx` hold it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
