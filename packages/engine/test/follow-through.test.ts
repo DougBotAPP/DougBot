@@ -1043,6 +1043,12 @@ describe("a reply that names its own tools to a person", () => {
     ...over,
   });
 
+  test("small talk ends unjudged only while nothing ran: a run that worked after a greeting keeps its promise", async () => {
+    const greeting = turn({ smallTalk: true, namedTools: [], judged: "Vou seguir.", verdict: async () => "continue" });
+    expect(await decideTurnEnd(greeting)).toEqual({ outcome: "done", rule: "small_talk" });
+    expect(await decideTurnEnd({ ...greeting, executed: 1 })).toMatchObject({ outcome: "continue", rule: "promise" });
+  });
+
   test("written again once, judge or not, not counted against the nudges; never between agents nor past a bound", async () => {
     const d = await decideTurnEnd(turn());
     expect(d).toMatchObject({ outcome: "continue", rule: "tool_names" });
