@@ -48,6 +48,7 @@ import {
   type ResolveHost,
   type ToolSource,
   type TypingIn,
+  type WhatsAppSendQueue,
 } from "@dougbot/engine";
 import type { ClientOverrides } from "@dougbot/modules";
 import { PROVIDER_IDS } from "@dougbot/providers";
@@ -169,6 +170,7 @@ export async function createTestServer(
     appsFetchDocument?: FetchAppDocument;
     /** The WhatsApp gateway (`createFakeWhatsAppGateway`); absent = none, as without `WHATSAPP_GATEWAY_URL`. */
     whatsapp?: WhatsAppGateway;
+    whatsappSendQueue?: WhatsAppSendQueue;
     /** The meeting bot bridge (`createFakeMeetingBridge`); absent = none, as without `MEETING_BRIDGE_URL`. */
     meeting?: MeetingBridge | null;
     /**
@@ -288,6 +290,7 @@ export async function createTestServer(
   await gifKey.ready();
   await engine.githubApp.ready();
   const { handlers } = engine;
+  if (options.whatsappSendQueue) engine.whatsappAgent.sendQueue = options.whatsappSendQueue;
   const auth = createAuth({
     db,
     config,

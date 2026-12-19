@@ -50,6 +50,39 @@ test("skills matched by the request don't change the API brain's cached system p
   expect(steps.at(-1)?.data.prefix).toMatchObject({ changed: [], broke: null });
 });
 
+test("a workspace skill matched by the request is reminded after the trigger without changing the cached system", async () => {
+  f = await setup({ skillTools: true, reply: () => ({ chunks: ["ok"] }) });
+  const [skill] = await f.db
+    .insert(schema.skills)
+    .values({
+      orgId: f.org.id,
+      slug: "proposta-comercial",
+      name: "proposta-comercial",
+      description: "Modelo obrigatório de proposta comercial da Gallindo.",
+      body: "# Proposta comercial\n\nValidade: 15 dias.",
+      source: "custom",
+    } as never)
+    .returning();
+  await f.db
+    .insert(schema.agentSkills)
+    .values({ orgId: f.org.id, agentId: f.agent.id, skillId: skill?.id as string, enabled: true });
+
+  for (const body of ["@dev oi", "@dev escreve uma proposta curta pra Padaria Aurora"]) {
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body });
+    await drainOutbox(f.db, f.handlers);
+  }
+  const [before, matched] = f.provider.calls.map((c) => c.request);
+  if (!before || !matched) throw new Error("two calls expected");
+
+  // The available-skills system block (and so the cache prefix) stays byte-for-byte the same; the reminder rides the
+  // request's turn notes after the trigger, where the model reads it right before answering.
+  expect(sentSystem(matched)).toBe(sentSystem(before));
+  expect(sentTrigger(before)).not.toContain("# Skill match");
+  expect(sentTrigger(matched)).toContain("## Skill match");
+  expect(sentTrigger(matched)).toContain("proposta-comercial");
+  expect(sentTrigger(matched)).toContain("load_skill");
+});
+
 describe("turnNotes with a block the trigger changes", () => {
   const skills: ContextBlock = {
     text: "# Available skills\n- relatorio: own\n- web-scraping: built-in",

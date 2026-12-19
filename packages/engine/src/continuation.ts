@@ -719,6 +719,8 @@ export interface TurnEnd {
   bound: string | null;
   /** It passed, used the silence word, or a reaction, a GIF or a report card is its answer. */
   quiet: boolean;
+  /** Greeting/thanks alone, sized as small talk before the turn: no verdict judge is asked while nothing ran. */
+  smallTalk?: boolean;
   /** A person decided what it waited on and it ended without a word: the decision and its result. */
   decided: string | null;
   /**
@@ -860,6 +862,9 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   if (t.unanswered && canBlindNudge) return { outcome: "continue", rule: "answer", nudge: ANSWER_NUDGE };
   if (t.openRequest && !t.state.requestNudged)
     return { outcome: "continue", rule: "open_request", nudge: t.openRequest };
+  // Small talk ("oi", "valeu") was sized without judges at the start: its reply needs no turn-end judge either. A run
+  // that worked after it is judged like any other, or a promise to go on would end there.
+  if (t.smallTalk && t.executed === 0) return { outcome: "done", rule: "small_talk" };
   if (!t.judged) {
     const failedBefore = Boolean(t.priorFailure || (t.recentSteps && hasUnrecoveredFailure(t.recentSteps)));
     if (failedBefore) return { outcome: "interrupted", rule: "failed_after_error" };
