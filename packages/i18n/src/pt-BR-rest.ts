@@ -12575,6 +12575,21 @@ export const ptBRRest = {
       env: "Definida nas configurações deste servidor (`TYPESAFE_API_KEY`).",
       envInvalid: "A TypeSafe não aceitou esta chave. Troque nas configurações deste servidor (`TYPESAFE_API_KEY`).",
     },
+    go: {
+      open: "Abrir OpenCode",
+      create: "Crie uma chave no OpenCode Go",
+      hint: "Use sua assinatura Go em toda a instalação. O Jev pode receber trechos de mensagens e imagens.",
+      key: "Chave do OpenCode Go",
+      save: "Testar e salvar",
+      test: "Testar conexão",
+      ok: "O Jev respondeu corretamente.",
+      invalid: "O OpenCode Go recusou a chave. Confira a chave e o provedor.",
+      expired: "A chave do OpenCode Go expirou. Crie uma nova no console.",
+      credit: "Confira o saldo e a cota do provedor.",
+      limit: "O limite de chamadas foi atingido. Tente mais tarde.",
+      retry: "O Jev não confirmou a conexão. Tente de novo.",
+      mismatch: "Confira o provedor selecionado.",
+    },
     checkAgain: "Verificar de novo",
     /** Where Jev is called and paid (ADR 0073 §9): the rows under the reasons once "Set up Jev" is pressed. */
     via: {

@@ -435,3 +435,106 @@ describe("Jev through OpenRouter (ADR 0073 §9)", () => {
     expect(or.calls[0]?.url).toBe("https://openrouter.ai/api/alpha/decisions");
   });
 });
+
+describe("OpenCode Go decisions", () => {
+  function server(fetch: typeof globalThis.fetch, goKey = "example-go-token") {
+    const keyWrapper = createLocalKeyWrapper(SECRET);
+    return createJevKey({
+      db: {} as Fixture["db"],
+      keyWrapper,
+      keyWrappers: [keyWrapper],
+      goKey,
+      envKey: "sk-or-other",
+      fetch,
+      now: () => clock.now,
+    });
+  }
+
+  test("checks and image questions stay on Go, regardless of chat or TypeSafe settings", async () => {
+    const requests: Request[] = [];
+    const fetch = (async (url: string, init: RequestInit) => {
+      requests.push(new Request(url, init));
+      return Response.json({ model: "jev-1.14", answers: { ok: { noul: 1 } } });
+    }) as unknown as typeof globalThis.fetch;
+    const key = server(fetch);
+    expect(await key.check()).toMatchObject({ source: "env", via: "opencode-go", hint: "oken", state: "ok" });
+    const assets = { "<pic>": { data_base64: "eA==", format: "png" } };
+    const questions = { place: { type: "box", instructions: "Find the square" } };
+    await callJev(key, {
+      body: { model: "jev-preview", assets, questions },
+      timeoutMs: 6000,
+      headers: { "TypeSafe-Danger-Zone-Images": "true" },
+      fetch,
+      baseURL: "https://example.invalid",
+    });
+    expect(requests).toHaveLength(2);
+    for (const req of requests) {
+      expect(req.url).toBe("https://opencode.ai/inference/go/systemone/v1/systemone");
+      expect(req.redirect).toBe("error");
+      expect(req.headers.get("authorization")).toBe("Bearer example-go-token");
+      expect(await req.clone().json()).toMatchObject({ model: "jev-1.14" });
+    }
+    expect(requests[1]?.headers.get("TypeSafe-Danger-Zone-Images")).toBe("true");
+    expect(await requests[1]?.json()).toMatchObject({ assets, questions });
+  });
+
+  test("bad image leaves text enabled, a quota limit backs off without switching keys", async () => {
+    const wire = typesafe(400, { status: 429, retryAfter: "120" }, 200);
+    const key = server(wire.fetch);
+    expect(await live(key, wire.fetch)).toBe("failed");
+    expect(key.usable()).toBe(true);
+    expect(await live(key, wire.fetch)).toBe("failed");
+    expect(await live(key, wire.fetch)).toBe("off");
+    expect(wire.keys).toEqual(["example-go-token", "example-go-token"]);
+    tick(121000);
+    expect(await live(key, wire.fetch)).toBe("answered");
+  });
+});
+
+test("Go encrypted reload, endpoint, failures, provider switch", async () => {
+  f = await setup();
+  let seen = "";
+  let code = 200;
+  const mock = (async (u: string, o: RequestInit) => {
+    seen = String(u);
+    if (seen.includes("opencode.ai")) {
+      expect(JSON.parse(String(o.body)).model).toBe("jev-1.14");
+      expect(new Headers(o.headers).get("authorization")).toMatch(/^Bearer go_example_(1234|5678)$/);
+    }
+    return Response.json(
+      code === 200 ? { answers: { ok: { noul: 0.99 } } } : code === 401 ? { error: { code: "api_key_expired" } } : {},
+      { status: code },
+    );
+  }) as unknown as typeof globalThis.fetch;
+  const k = jevKey(mock);
+  await k.ready();
+  expect((await k.save("go_example_1234", f.owner.id, undefined, "opencode-go")).via).toBe("opencode-go");
+  expect(seen).toBe("https://opencode.ai/inference/go/systemone/v1/systemone");
+  const a = jevKey(mock);
+  await a.ready();
+  expect((await a.view()).hint).toBe("1234");
+  expect((await a.check()).testResult).toBe("ok");
+  expect(await live(a, mock)).toBe("answered");
+  for (const [n, s] of [
+    [401, "expired"],
+    [429, "rate_limited"],
+    [500, "down"],
+    [402, "no_credit"],
+    [201, "down"],
+  ] as const) {
+    code = n;
+    await expect(a.save("go_example_5678", f.owner.id, undefined, "opencode-go")).rejects.toMatchObject({
+      code: `jev_key_${s}`,
+    });
+    expect((await a.check()).testResult).toBe(s);
+    expect((await a.view()).hint).toBe("1234");
+  }
+  code = 200;
+  expect((await a.check()).testResult).toBe("ok");
+  expect((await a.save("sk-or-key_example", f.owner.id, undefined, "openrouter")).via).toBe("openrouter");
+  expect(seen).toContain("openrouter.ai/");
+  expect((await a.save("ts_example_4567", f.owner.id, undefined, "typesafe")).via).toBe("typesafe");
+  expect(seen).toContain("typesafe.ai/");
+  await a.remove(f.owner.id);
+  expect((await a.view()).source).toBeNull();
+});

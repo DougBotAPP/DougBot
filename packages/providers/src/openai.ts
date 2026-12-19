@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import OpenAI from "openai";
 import type {
   FunctionTool,
@@ -86,6 +87,15 @@ export function createOpenAIProvider(
             ...prompt(request, session),
             max_output_tokens: request.maxTokens,
             store: false,
+            // Route successive calls for one agent conversation to a consistent cache.
+            // Never put a raw identifier or a changing prompt in this hint.
+            ...(session
+              ? {
+                  prompt_cache_key: createHash("sha256")
+                    .update(JSON.stringify(["dougbot", organization, project, request.model, session]))
+                    .digest("hex"),
+                }
+              : {}),
             include: ["reasoning.encrypted_content"],
             ...(request.tools && request.tools.length > 0 ? { tools: toTools(request) } : {}),
             ...(request.outputSchema

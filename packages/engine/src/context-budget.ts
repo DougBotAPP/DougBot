@@ -204,7 +204,7 @@ export function compactToolResults(
   });
 }
 
-/** Tool steps (an assistant message with calls, and their results) at the end of a run that always read whole. */
+/** Recent whole tool steps for ordinary results. Oversized logs have a smaller tail. */
 export const KEEP_TOOL_STEPS = 4;
 /** The cut moves this many steps at a time: the history a model already cached changes once per move, not per step. */
 const TOOL_STEP_ANCHOR = 4;
@@ -270,7 +270,21 @@ export function cutOldToolSteps(messages: ModelMessage[], tools: readonly { name
   const steps = messages.flatMap((m, i) =>
     m.role === "assistant" && typeof m.content !== "string" && m.content.some((b) => b.type === "tool_use") ? [i] : [],
   );
-  const cutSteps = Math.floor(Math.max(0, steps.length - KEEP_TOOL_STEPS) / TOOL_STEP_ANCHOR) * TOOL_STEP_ANCHOR;
+  if (steps.length <= 2) return messages;
+  // Count large payloads only. Cumulative pressure never decreases as the transcript
+  // grows. Keep moving in batches even under pressure to retain a stable prefix.
+  let largeChars = 0;
+  for (const m of messages) {
+    if (typeof m.content === "string") continue;
+    for (const block of m.content) {
+      if (block.type === "tool_result" && !block.isError && block.content.length >= 12_000) {
+        largeChars += block.content.length;
+      }
+    }
+  }
+  const keep = largeChars >= 128_000 ? 2 : largeChars >= 48_000 ? 3 : KEEP_TOOL_STEPS;
+  const anchor = keep === KEEP_TOOL_STEPS ? TOOL_STEP_ANCHOR : 2;
+  const cutSteps = Math.floor(Math.max(0, steps.length - keep) / anchor) * anchor;
   if (cutSteps === 0) return messages;
   const end = steps[cutSteps] as number;
   const calls = new Map<string, { name: string; cut: boolean }>();

@@ -12594,6 +12594,21 @@ export const enRest = {
       env: "Set in this server's settings (`TYPESAFE_API_KEY`).",
       envInvalid: "TypeSafe didn't accept this key. Change it in this server's settings (`TYPESAFE_API_KEY`).",
     },
+    go: {
+      open: "Open OpenCode",
+      create: "Create a key in OpenCode Go",
+      hint: "Use your Go subscription across this installation. Jev can receive message excerpts and images.",
+      key: "OpenCode Go key",
+      save: "Test and save",
+      test: "Test connection",
+      ok: "Jev answered correctly.",
+      invalid: "OpenCode Go refused this key. Check the key and provider.",
+      expired: "Your OpenCode Go key expired. Create a new one in the console.",
+      credit: "Check the provider’s balance and quota.",
+      limit: "Request limit reached. Try again later.",
+      retry: "Jev could not confirm the connection. Try again.",
+      mismatch: "Check the selected provider.",
+    },
     checkAgain: "Check again",
     /** Where Jev is called and paid (ADR 0073 §9): the rows under the reasons once "Set up Jev" is pressed. */
     via: {
