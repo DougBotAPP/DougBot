@@ -178,7 +178,8 @@ the client sent back and what is ready.
     - **Said where the team reads.** When the post is back with the client, whoever put the version there, the
       assistant says so in words written in code, in the task's conversation and in the client's group, with the
       post's address at the portal. The same address closes the line about the change being asked.
-18. **The portal is one workspace's.** A server can hold more than one business, and each is its own operation:
+18. **The portal is one workspace's.** (Replaced on 2026-12-19 by [doug-0214](doug-0214-every-workspace-has-gestao.md):
+    every workspace has its own portal, and only a bridge is one workspace's.) A server can hold more than one business, and each is its own operation:
     one agency's clients, cards and posts are never another's. The portal belongs to the workspace that holds its
     tasks (§11), or the server's first one until a card makes a task (`portalHere`, `portalWorkspace`). Anywhere
     else every `…/portal` route answers 404 `portal.off` as if the server had none, its agents get none of the

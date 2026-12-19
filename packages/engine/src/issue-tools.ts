@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { type ActionRecord, type AgentActionParams, actWithUndo } from "./agent-actions";
 import { issueDiff, issueSnapshot } from "./agent-undo";
 import { currentHandles } from "./agents";
+import { portalOf } from "./approval-portal-source";
 import { type ArtifactDeps, fileRefOf, shareArtifact } from "./artifacts";
 import { canTalkTo, speakerFor } from "./audience";
 import { UUID } from "./authority";
@@ -136,7 +137,8 @@ async function describeIssue(deps: ArtifactDeps, ctx: ToolContext, i: IssueView)
           return `Gestão de projetos: client ${i.source.client}, card ${i.source.cardId}${synced?.item ? `, item ${synced.item}` : ""}`;
         })()
       : "";
-  const attachments = await collectTaskAttachments(deps.db, ctx.orgId, i, deps.portal);
+  const portal = await portalOf(deps.db, deps.portal, ctx.orgId);
+  const attachments = await collectTaskAttachments(deps.db, ctx.orgId, i, portal);
   return [
     await lineOf(deps, ctx, i),
     `Priority: ${i.priority}${i.dueDate ? ` · due ${i.dueDate}` : ""}${i.labels.length ? ` · ${i.labels.join(", ")}` : ""}${i.project ? ` · project ${i.project.name}` : ""}`,

@@ -1,10 +1,10 @@
 import {
+  portalsWithoutFinance,
   runBlockAct,
   SECTORS,
   type SectorCardDeps,
   sectorPills,
   showSectorCard,
-  withoutFinance,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
@@ -52,7 +52,7 @@ export function sectorCardRoutes(deps: AppDeps) {
       pubsub: deps.adapters.pubsub,
       connectors: routineConnectorDeps(deps),
       // Agents' cards never read a client's finance (ADR 9001 §21).
-      portal: deps.adapters.approvalPortal ? withoutFinance(deps.adapters.approvalPortal) : null,
+      portal: deps.adapters.approvalPortal ? portalsWithoutFinance(deps.adapters.approvalPortal) : null,
       judge: deps.extras?.context?.judge,
     };
   };

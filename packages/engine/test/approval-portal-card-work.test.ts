@@ -13,6 +13,7 @@ import {
 } from "../src";
 import type { ArtifactDeps } from "../src/artifacts";
 import { type Fixture, setup } from "./fixtures";
+import { everywhere } from "./portals";
 
 // A card made from a conversation carries the work the conversation holds (ADR 9001, addendum 2026-11-18: a card carries the work). The case behind it: the
 // copy of a carousel, slide by slide, was posted in a channel; the person answered in its thread "put this carousel
@@ -81,7 +82,7 @@ const ctxOf = (triggerMessageId: string, threadRootId: string): ToolContext =>
 
 async function cardTool() {
   const portal = createFakeApprovalPortal();
-  const tools = await createPortalToolSource({ portal, artifacts: {} as ArtifactDeps, here: async () => true }).tools(
+  const tools = await createPortalToolSource({ portal: everywhere(portal), artifacts: {} as ArtifactDeps }).tools(
     ctxOf("x", "x"),
   );
   const tool = tools.find((t) => t.name === PORTAL_CARD_TOOL);
@@ -290,7 +291,7 @@ describe("what the portal's tools did, as counts for the line under the step (`s
     expect(renamed.data?.outcome).toEqual({ code: "cards_updated", count: 1 });
     await tool.execute({ action: "create", client: "acme", title: "Carrossel" }, ctx);
 
-    const tools = await createPortalToolSource({ portal, artifacts: {} as ArtifactDeps, here: async () => true }).tools(
+    const tools = await createPortalToolSource({ portal: everywhere(portal), artifacts: {} as ArtifactDeps }).tools(
       ctx,
     );
     const board = tools.find((t) => t.name === PORTAL_BOARD_TOOL);

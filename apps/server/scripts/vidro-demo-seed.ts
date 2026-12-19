@@ -82,12 +82,6 @@ if (process.env.FILES_DIR) throw new Error("this demo seed writes files to Postg
 const platform = createPostgresBlobStore(db);
 const pubsub = createMemoryPubSub();
 const artifacts = { db, blobs: singleStoreResolver(platform), pubsub };
-const portal = createEmbeddedApprovalPortal({
-  db,
-  blobs: platform,
-  publicUrl: process.env.PUBLIC_URL ?? "http://localhost:3000",
-  secret: envValue(process.env, "DOUGBOT_SECRET") ?? "",
-});
 
 // ── The base workspace (a fresh database) ───────────────────────────────────────────────────────────────────────────
 
@@ -168,6 +162,13 @@ async function baseWorkspace(): Promise<string> {
 }
 
 const ORG_ID = await baseWorkspace();
+const portal = createEmbeddedApprovalPortal({
+  db,
+  orgId: ORG_ID,
+  blobs: platform,
+  publicUrl: process.env.PUBLIC_URL ?? "http://localhost:3000",
+  secret: envValue(process.env, "DOUGBOT_SECRET") ?? "",
+});
 
 // ── Who and where (demo workspace) ──────────────────────────────────────────────────────────────────────────────────
 
@@ -1048,7 +1049,7 @@ async function seedSchedule() {
   // Demo only: the portal's own pass that keeps tasks in step with cards, run here with nobody to tell (no pubsub, so
   // `announcePortalStages` is not reached). The cards get their tasks now, and a server started on this database later
   // finds nothing new to announce: no agent is started on a change and no notice lands in Doug's DM.
-  const sync = await syncPortalTasks({ db, embedded: true }, portal, ORG_ID);
+  const sync = await syncPortalTasks({ db }, portal, ORG_ID);
   created.portalSync = { tasksMade: sync.created, changesNotAnnounced: sync.changes.length };
 }
 

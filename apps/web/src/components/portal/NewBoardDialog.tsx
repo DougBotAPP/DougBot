@@ -1,5 +1,6 @@
 import { type PortalMadeAs, useAuthConfig, useMakePortalClient } from "@dougbot/client";
 import { portalErrorText } from "@dougbot/client/lib/portal";
+import { portalEmbeddedHere } from "@dougbot/client/lib/sidebar-items";
 import { Button, type ButtonProps, Dialog, DialogBody, DialogFooter, Field, Input, Menu, MenuItem } from "@dougbot/ui";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -71,7 +72,7 @@ function NewBoardDialog({
   const { org } = useOrg();
   const toast = useToast();
   const make = useMakePortalClient(org.id);
-  const embedded = useAuthConfig().data?.approvalPortalEmbedded === true;
+  const embedded = portalEmbeddedHere(org, useAuthConfig().data?.approvalPortalEmbedded);
   const field = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const close = () => {

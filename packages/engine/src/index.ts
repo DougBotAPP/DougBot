@@ -55,6 +55,7 @@ export * from "./approval-portal-notice-settings";
 export * from "./approval-portal-plan";
 export * from "./approval-portal-private";
 export * from "./approval-portal-reviews";
+export * from "./approval-portal-source";
 export * from "./approval-portal-tasks";
 export * from "./approval-portal-watch";
 export * from "./approval-requests";

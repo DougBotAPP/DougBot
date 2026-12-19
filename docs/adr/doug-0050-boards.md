@@ -6,7 +6,7 @@
 
 ## Context
 
-The approval portal (ADR 9001, doug-0031) has a strategic schedule: lists by week, cards with dates, labels, checklists and comments, which the team that runs it uses every day. It is one workspace's per server, its cards are social posts (reel, carousel, story) and each list belongs to a client of an agency, so nobody else can use it. People who create their own workspace for their own company asked for the same thing for themselves: a board to plan the month, an action board, a content calendar, named however they like, that everyone on their team creates and edits. Tarefas (issues) already has a board, but its columns are stages of a task an agent can pick up (to do, doing, done), not free lists such as weeks.
+The approval portal (ADR 9001, doug-0031) has a strategic schedule: lists by week, cards with dates, labels, checklists and comments, which the team that runs it uses every day. It was one workspace's per server (every workspace has its own since doug-0214), its cards are social posts (reel, carousel, story) and each list belongs to a client of an agency, so nobody else can use it. People who create their own workspace for their own company asked for the same thing for themselves: a board to plan the month, an action board, a content calendar, named however they like, that everyone on their team creates and edits. Tarefas (issues) already has a board, but its columns are stages of a task an agent can pick up (to do, doing, done), not free lists such as weeks.
 
 ## Decision
 

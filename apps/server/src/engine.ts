@@ -208,6 +208,7 @@ import {
   phoneEngineOf,
   platformCapJudge,
   platformCapReached,
+  portalsWithoutFinance,
   postPersonMessage,
   prepareAgentCode,
   publicHttpsFetch,
@@ -246,7 +247,6 @@ import {
   withComposio,
   withJudgeFallback,
   withJudgmentLog,
-  withoutFinance,
 } from "@dougbot/engine";
 import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, modelInfo } from "@dougbot/providers";
 import { LIVE_VOICE_NANO_USD_PER_SECOND } from "@dougbot/providers/live-voice";
@@ -586,7 +586,7 @@ export function buildEngine(o: EngineOptions) {
     resolveHost: o.resolveHost,
   };
   // What agents (and the reviews they send from) read of the portal: never a client's finance (ADR 9001 §21).
-  const agentsPortal = adapters.approvalPortal ? withoutFinance(adapters.approvalPortal) : null;
+  const agentsPortal = adapters.approvalPortal ? portalsWithoutFinance(adapters.approvalPortal) : null;
   const artifacts: ArtifactDeps = {
     db,
     blobs: createBlobStoreResolver(storage),
@@ -1050,7 +1050,7 @@ export function buildEngine(o: EngineOptions) {
         videoCopies: videoReviews.videoCopies,
         // The private line an agent writes once a client's change is back with them (docs/adr/doug-0105).
         pubsub: adapters.pubsub,
-        // On a server that keeps its own portal, an agent may add a client and answer its link (docs/adr/doug-0031).
+        // In a workspace whose portal this server keeps, an agent may add a client and answer its link (docs/adr/doug-0031).
         ...(adapters.approvalPortalEmbedded
           ? { clients: { publicUrl: config.PUBLIC_URL, secret: config.DOUGBOT_SECRET } }
           : {}),

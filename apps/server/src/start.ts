@@ -3,7 +3,7 @@ import { freemem, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import {
   type Adapters,
-  type ApprovalPortal,
+  type ApprovalPortals,
   createAgentMailRelayClient,
   createBitwardenSource,
   createBridgeApprovalPortal,
@@ -45,6 +45,7 @@ import {
   type KeyWrapper,
   MAIL_PRESETS,
   type MailAdapters,
+  type PortalProvider,
   postgresJsNotifier,
   type WalletRelayClient,
   type WebPushSender,
@@ -91,10 +92,12 @@ import {
   createLocalKeyWrapper,
   createRelayedAgentMailAdapter,
   createWebhookCheckpointSink,
+  createWorkspacePortals,
   defaultEmailFrom,
   dougTeamTextsSource,
   drainLocalRuns,
   EMAIL_PICTURES,
+  type EmbeddedPortalDeps,
   emailArtFor,
   enableAccountContacts,
   enableAccountStandIns,
@@ -115,7 +118,7 @@ import {
   moveIssueComments,
   noticeLendingComputers,
   pollDueMeetingSessions,
-  portalHere,
+  portalOf,
   protectHouseMaterial,
   publicHttpsFetch,
   queueEmbeddingBackfill,
@@ -247,62 +250,65 @@ export function applyBootSwitches(config: Config) {
 const PORTAL_CARD_FILES_MS = 30_000;
 
 /**
- * The Drive files the approval portal's cards carry, for its own workspace only (ADR 9001 §18), read from the portal
- * at most every `PORTAL_CARD_FILES_MS` (a bridge's is a call over the network). A client's finance cards carry none:
- * what agents read of the portal never includes it (ADR 9001 §21), whatever portal this is given.
+ * The Drive files a workspace's portal cards carry, read from its portal at most every `PORTAL_CARD_FILES_MS` (a
+ * bridge's is a call over the network). A client's finance cards carry none: what agents read of the portal never
+ * includes it (ADR 9001 §21), whatever portal this is given.
  */
-export function portalCardFilesOf(portal: ApprovalPortal | null) {
-  if (!portal) return null;
-  let kept: { at: number; files: Promise<ReadonlySet<string>> } | null = null;
+export function portalCardFilesOf(source: PortalProvider | null) {
+  if (!source) return null;
+  const kept = new Map<string, { at: number; files: Promise<ReadonlySet<string>> }>();
   return async (db: Database, orgId: string): Promise<ReadonlySet<string>> => {
-    if (!(await portalHere(db, orgId))) return new Set();
-    if (!kept || Date.now() - kept.at > PORTAL_CARD_FILES_MS) {
-      const files = portal
-        .cards()
-        .then((cards) => new Set(cards.flatMap((card) => (card.finance ? [] : card.files.map((f) => f.id)))));
-      kept = { at: Date.now(), files };
-      // A failed read isn't kept: the next file asks again.
-      files.catch(() => {
-        if (kept?.files === files) kept = null;
-      });
-    }
-    return kept.files;
+    const known = kept.get(orgId);
+    if (known && Date.now() - known.at <= PORTAL_CARD_FILES_MS) return known.files;
+    const portal = await portalOf(db, source, orgId);
+    if (!portal) return new Set();
+    const files = portal
+      .cards()
+      .then((cards) => new Set(cards.flatMap((card) => (card.finance ? [] : card.files.map((f) => f.id)))));
+    // A workspace nobody opened a file of since isn't kept.
+    for (const [id, entry] of kept) if (Date.now() - entry.at > PORTAL_CARD_FILES_MS) kept.delete(id);
+    kept.set(orgId, { at: Date.now(), files });
+    // A failed read isn't kept: the next file asks again.
+    files.catch(() => {
+      if (kept.get(orgId)?.files === files) kept.delete(orgId);
+    });
+    return files;
   };
 }
 
 /**
- * The approval portal's adapters (ADR 9001, docs/adr/doug-0031-embedded-approval-portal.md): the installation's bridge
- * when it has one, else the portal kept in this server's own database. `APPROVAL_PORTAL_URL` without
- * `APPROVAL_PORTAL_TOKEN` is a misconfiguration, never a reason to fall back to the embedded one: the server says so
- * (a warning, once) and keeps the bridge's portal off, so nobody's surprise is another operation's portal. With both
- * set, nothing of the embedded portal is made.
+ * The approval portals' adapters (docs/adr/doug-0214-every-workspace-has-gestao.md): each workspace's own, kept in
+ * this server's database, and the installation's bridge for the one workspace it belongs to. `APPROVAL_PORTAL_URL`
+ * without `APPROVAL_PORTAL_TOKEN` is a misconfiguration, never a reason to fall back to the embedded one: the server
+ * says so (a warning, once) and keeps every portal off, since which workspace's clients live at the bridge isn't known.
  */
 export function approvalPortalAdapters(
   config: Config,
-  db: Parameters<typeof createEmbeddedApprovalPortal>[0]["db"],
-  blobs: Parameters<typeof createEmbeddedApprovalPortal>[0]["blobs"],
+  db: EmbeddedPortalDeps["db"],
+  blobs: EmbeddedPortalDeps["blobs"],
   log: Logger,
-) {
-  if (config.APPROVAL_PORTAL_URL && config.APPROVAL_PORTAL_TOKEN) {
-    return {
-      approvalPortal: createBridgeApprovalPortal({
-        url: config.APPROVAL_PORTAL_URL,
-        token: config.APPROVAL_PORTAL_TOKEN,
-      }),
-    };
-  }
-  if (config.APPROVAL_PORTAL_URL) {
+): { approvalPortal: ApprovalPortals | null; approvalPortalEmbedded?: true } {
+  if (config.APPROVAL_PORTAL_URL && !config.APPROVAL_PORTAL_TOKEN) {
     log.warn("APPROVAL_PORTAL_URL is set with no APPROVAL_PORTAL_TOKEN: no approval portal is on", {
-      fix: "set APPROVAL_PORTAL_TOKEN, or unset APPROVAL_PORTAL_URL for the installation's own portal",
+      fix: "set APPROVAL_PORTAL_TOKEN, or unset APPROVAL_PORTAL_URL for the workspaces' own portals",
     });
     return { approvalPortal: null };
   }
   return {
-    approvalPortal: createEmbeddedApprovalPortal({
+    approvalPortal: createWorkspacePortals({
       db,
-      blobs,
-      publicUrl: config.PUBLIC_URL,
-      secret: config.DOUGBOT_SECRET,
+      bridge:
+        config.APPROVAL_PORTAL_URL && config.APPROVAL_PORTAL_TOKEN
+          ? createBridgeApprovalPortal({ url: config.APPROVAL_PORTAL_URL, token: config.APPROVAL_PORTAL_TOKEN })
+          : null,
+      own: (orgId) =>
+        createEmbeddedApprovalPortal({
+          db,
+          blobs,
+          publicUrl: config.PUBLIC_URL,
+          secret: config.DOUGBOT_SECRET,
+          orgId,
+        }),
     }),
     approvalPortalEmbedded: true,
   };
@@ -630,11 +636,8 @@ async function boot(
             })
           : null,
     walletRelay,
-    // The approval portal (ADR 9001): through the installation's bridge when it has one, else the portal kept in this
-    // server's own database (docs/adr/doug-0031-embedded-approval-portal.md), so every installation has its own, served
-    // at its own address. An address without its token is a setup mistake, not "no bridge": the server says so and
-    // keeps the bridge's portal off, instead of quietly turning on the embedded one and reading another operation's
-    // portal differently than expected. With both set nothing of the embedded one is made.
+    // The approval portals (ADR 9001): each workspace's own, kept in this server's database, and the bridge for the one
+    // workspace it belongs to (docs/adr/doug-0214-every-workspace-has-gestao.md).
     ...approvalPortalAdapters(config, database.db, platformBlobs, log),
     // The Vault's external sources (ADR 0144): nothing reaches them until a person connects one. A self-hosted
     // Bitwarden's address is typed by a person, so its requests go only to public addresses, pinned at connect time.

@@ -152,7 +152,13 @@ async function studio(options: { judge?: "jev" | "none" | Judge; team?: "doug" |
   f = await setup();
   const t = f;
   const blobs = createMemoryBlobStore();
-  const portal = createEmbeddedApprovalPortal({ db: t.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
+  const portal = createEmbeddedApprovalPortal({
+    orgId: t.org.id,
+    db: t.db,
+    blobs,
+    publicUrl: PUBLIC_URL,
+    secret: SECRET,
+  });
   const clients = { db: t.db, publicUrl: PUBLIC_URL, secret: SECRET };
   await upsertPortalClient(clients, t.org.id, { name: "Café Aurora", client: "cafe-aurora" }, t.owner.id);
   await upsertPortalClient(clients, t.org.id, { name: "Padaria Sol", client: "padaria-sol" }, t.owner.id);

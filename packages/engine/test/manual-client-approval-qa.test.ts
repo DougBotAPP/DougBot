@@ -32,6 +32,7 @@ import {
   type VideoReviewDeps,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
+import { everywhere } from "./portals";
 
 /*
  * End to end, the way a team works a Gestão card (docs/adr/doug-0162-manual-client-approval-upload.md): a person
@@ -54,6 +55,7 @@ let token: string;
 beforeEach(async () => {
   f = await setup({ rightHand: true });
   portal = createEmbeddedApprovalPortal({
+    orgId: f.org.id,
     db: f.db,
     blobs: createMemoryBlobStore(),
     publicUrl: PUBLIC_URL,
@@ -260,9 +262,8 @@ describe("flow 2: a carousel", () => {
 describe("flow 3: who may upload to the client", () => {
   const source = () =>
     createPortalToolSource({
-      portal,
+      portal: everywhere(portal),
       artifacts: f.artifactDeps,
-      here: async () => true,
       settle: { waitMs: 50, pollMs: 10 },
     });
 
@@ -358,9 +359,8 @@ describe("flow 3: who may upload to the client", () => {
 describe("flow 4: cross-group links, human editor sync, portal_card updates, and upload-request guard", () => {
   const portalToolSource = () =>
     createPortalToolSource({
-      portal,
+      portal: everywhere(portal),
       artifacts: f.artifactDeps,
-      here: async () => true,
       settle: { waitMs: 50, pollMs: 10 },
     });
 

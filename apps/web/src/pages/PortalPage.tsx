@@ -90,7 +90,7 @@ export function NoClients({ changes }: { changes: boolean }) {
 }
 
 /**
- * Portal in a workspace that doesn't hold this server's approval portal (one per server, ADR 9001 §18; `portalHere`):
+ * Gestão where there is no portal (`portalHere`): a server with none, or an older one that kept it for one workspace:
  * the place stays, and says what it will be. No data, no buttons, nothing that waits.
  */
 export function PortalSoon() {

@@ -34,7 +34,7 @@ const email = createFakeEmailSender();
 beforeEach(async () => {
   f = await setup();
   blobs = createMemoryBlobStore();
-  portal = createEmbeddedApprovalPortal({ db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
+  portal = createEmbeddedApprovalPortal({ orgId: f.org.id, db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
 });
 afterEach(async () => {
   await f?.close();
@@ -259,7 +259,7 @@ test("the clients a workspace lists come with their links; another workspace see
   const listed = await listPortalClients({ db: f.db, publicUrl: PUBLIC_URL, secret: SECRET }, f.org.id);
   expect(listed).toHaveLength(1);
   expect(listed[0]?.link).toMatch(/\/p\//);
-  // Another workspace has no clients: the portal is one workspace's (ADR 9001 §18).
+  // Another workspace has its own: these clients are never shown there.
   const other = await listPortalClients(
     { db: f.db, publicUrl: PUBLIC_URL, secret: SECRET },
     "00000000-0000-0000-0000-000000000000",
