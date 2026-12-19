@@ -3913,6 +3913,7 @@ export const enRest = {
       zai: "Paste the whole Z.ai key, with no spaces. Check it and paste it again.",
       minimax:
         "Paste the whole MiniMax key, with no spaces. Keys starting with sk-cp- belong to the plan and don't work here.",
+      meta: "Muse keys start with LLM_. Check it and paste it again.",
       openrouter: "OpenRouter keys start with sk-or-v1-. Check it and paste it again.",
       commandcode: "Paste the whole Command Code key, with no spaces. Check it and paste it again.",
       opendesign: "Paste the whole OpenDesign key, with no spaces. Check it and paste it again.",
