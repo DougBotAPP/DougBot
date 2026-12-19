@@ -3863,8 +3863,15 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* A live file's cover fills its box (`.lf-cover` is absolute): this is that box. Without a place and a height of its own
+   the cover spread over the whole pane, its page on top of the steps. */
 .vd-runscreen__cover {
-  background: #fff;
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  /* The theme's solid ground: the cover's own grounds and ink are the pane's, see-through over it (white under them left
+     light words on white in the dark). */
+  background: var(--vd-base);
 }
 .vd-runscreen__cover .lf-cover {
   width: 100%;
