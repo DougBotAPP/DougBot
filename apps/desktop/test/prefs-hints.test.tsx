@@ -660,7 +660,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
         // The dialog is described by the sentence alone; its ⓘ ends the sentence's line, outside the description.
         expect(describedBy(dialog)).toBe("Sign in with the account you want to add, then click Authorize.");
-        const info = dialog.querySelector(".ac-dialog__desc > button.ac-hint");
+        const info = dialog.querySelector(".ac-dialog__desc > .ac-dialog__desc-aside > button.ac-hint");
         expect(info).toBeTruthy();
         expect(document.getElementById(dialog.getAttribute("aria-describedby") ?? "")?.contains(info)).toBe(false);
         expect(info?.getAttribute("aria-label")).toBe("About the wrong account");

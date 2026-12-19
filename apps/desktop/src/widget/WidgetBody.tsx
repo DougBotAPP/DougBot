@@ -1233,20 +1233,14 @@ export function WidgetBody({ state, snapshot, toast }: BodyProps) {
       return (
         <>
           <div className="wz-head">
-            <span className="wz-name">Mercado</span>
+            <div>
+              <span className="wz-name">Mercado</span>
+              <div className="wz-mtop">
+                <b>{toGet}</b>
+                <span className="wz-sub">{toGet === 1 ? "item para pegar" : "itens para pegar"}</span>
+              </div>
+            </div>
             {addButton}
-          </div>
-          <div className="wz-mtop">
-            <b>{toGet}</b>
-            <span className="wz-sub">{toGet === 1 ? "item para pegar" : "itens para pegar"}</span>
-          </div>
-          <div className="wz-aisles wz-aisles--p">
-            {allAisles.slice(0, 4).map((aisle) => (
-              <span className={`wz-aisle${counts[aisle] ? "" : " is-zero"}`} key={aisle}>
-                <span>{aisle.slice(0, 5)}</span>
-                <b>{counts[aisle] || "–"}</b>
-              </span>
-            ))}
           </div>
           {addForm}
           <div className="wz-orders">

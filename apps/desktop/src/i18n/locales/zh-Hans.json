@@ -131,6 +131,12 @@
     "resume": "恢复智能体",
     "stopUse": "停止 {{agent}} 使用这台电脑",
     "anAgent": "一个智能体",
+    "computerUse": {
+      "title": "{{agent}} 正在使用这台电脑",
+      "screen": "在屏幕上",
+      "browser": "在浏览器中",
+      "stopped": "{{agent}} 已停止使用这台电脑"
+    },
     "apps": {
       "title": "{{agent}} 正在使用 {{app}}",
       "detail": "鼠标和键盘仍归你使用",
@@ -189,13 +195,7 @@
     "quitTitle": "退出 DougBot？",
     "quitBody": "应用关闭期间，智能体无法使用这台 {{device}}。已在运行的工作会完成，并在你再次打开应用时发送结果。",
     "quitHereBody": "DougBot 将在这台 {{device}} 上停止运行：在你再次打开应用之前，任何人都无法使用它，无论是在这里、你的手机上还是队友的手机上。",
-    "quitConfirm": "退出",
-    "computerUse": {
-      "title": "{{agent}} 正在使用这台电脑",
-      "screen": "在屏幕上",
-      "browser": "在浏览器中",
-      "stopped": "{{agent}} 已停止使用这台电脑"
-    }
+    "quitConfirm": "退出"
   },
   "first": {
     "addTitle": "添加工作区",
@@ -290,17 +290,21 @@
     "emailNeeded": "请填写你的邮箱，例如 ana@example.com。",
     "reach": "从你的手机和队友那里访问",
     "reachText": "选择连接方式，然后开启访问。如需更改地址，请先关闭访问。",
+    "managed": "从任何地方访问 · DougBot 域名",
+    "managedText": "无需 Tailscale 或自己的域名。连接通过 Cloudflare，由它处理 HTTPS。",
+    "privateNetwork": "仅限我的 Tailscale 网络",
+    "privateNetworkText": "通信只在你的设备之间进行。每台设备都需要 Tailscale。",
     "reachOff": "Tailscale 未连接。",
     "reachOffTerminal": "Tailscale 未连接。请在终端中连接：",
     "reachTray": "Tailscale 未连接。请通过时钟旁的图标连接。",
     "reachMissing": "需要 Tailscale，它是免费的。",
     "reachChecking": "正在检查 Tailscale 是否已连接…",
     "reachStage": {
+      "tunnel": "正在检查 DougBot 的 HTTPS 地址…",
       "sharing": "正在请求 Tailscale 共享…",
       "approve": "Tailscale 要求在你的网络中开启 HTTPS。请在它的页面上开启：其余步骤会自动完成。",
       "restarting": "正在新地址重启 DougBot…",
-      "signingIn": "正在新地址重新登录…",
-      "tunnel": "正在检查 DougBot 的 HTTPS 地址…"
+      "signingIn": "正在新地址重新登录…"
     },
     "approveOpen": "打开 Tailscale 页面",
     "approveStop": "停止等待",
@@ -332,17 +336,17 @@
       "retry": "在偏好设置中重试"
     },
     "reason": {
+      "unavailable": "DougBot 地址没有响应。请检查连接后重试。",
+      "capacity": "目前没有可用的 DougBot 地址。请稍后重试。",
+      "suspended": "DougBot 已暂停使用此地址。请联系支持团队。",
+      "owner_required": "请先在这台电脑上创建服务器所有者账号，再开启访问。",
       "https": "你的 Tailscale 网络未开启 HTTPS",
       "serve": "这台 {{device}} 上的 Tailscale 无法共享",
       "operator": "Tailscale 需要先获得你的许可",
       "stopped": "你已停止等待地址",
       "start": "DougBot 在新地址上没有再次响应",
       "notConnected": "这台 {{device}} 上的 Tailscale 未连接",
-      "back": "关闭来自你设备的访问后，这台 {{device}} 上的 DougBot 没有再次响应。",
-      "unavailable": "DougBot 地址没有响应。请检查连接后重试。",
-      "capacity": "目前没有可用的 DougBot 地址。请稍后重试。",
-      "suspended": "DougBot 已暂停使用此地址。请联系支持团队。",
-      "owner_required": "请先在这台电脑上创建服务器所有者账号，再开启访问。"
+      "back": "关闭来自你设备的访问后，这台 {{device}} 上的 DougBot 没有再次响应。"
     },
     "serveFix": "请从 tailscale.com 安装 Tailscale。",
     "connectTray": "从时钟旁的图标连接它。",
@@ -360,11 +364,7 @@
     "notRunningText": "它通过终端安装在 {{path}} 中。要启动它，请在终端中运行下面的命令，然后重试：",
     "running": "DougBot 已在这台 {{device}} 上运行",
     "runningText": "这个应用正在运行它。打开它来登录。",
-    "openIt": "打开它",
-    "managed": "从任何地方访问 · DougBot 域名",
-    "managedText": "无需 Tailscale 或自己的域名。连接通过 Cloudflare，由它处理 HTTPS。",
-    "privateNetwork": "仅限我的 Tailscale 网络",
-    "privateNetworkText": "通信只在你的设备之间进行。每台设备都需要 Tailscale。"
+    "openIt": "打开它"
   },
   "link": {
     "question": "在应用中打开这个工作区？",
@@ -392,6 +392,7 @@
     "ownHere": "你的服务器 · 在这台 {{device}} 上",
     "hereOnly": "在这里运行 · 仅限这台 {{device}}",
     "hereTailnet": "在这里运行 · 在你的 Tailscale 网络上",
+    "hereManaged": "在本机运行 · DougBot 域名",
     "open": "打开",
     "openNow": "立即打开",
     "openNewWindow": "在新窗口中打开",
@@ -412,8 +413,7 @@
     "signedOutDone": "你已退出 {{host}}",
     "removeFromApp": "从此应用中移除",
     "newsOne": "1 条新通知",
-    "newsMany": "{{n}} 条新通知",
-    "hereManaged": "在本机运行 · DougBot 域名"
+    "newsMany": "{{n}} 条新通知"
   },
   "server": {
     "title": "这台 {{device}} 上的 DougBot",
@@ -425,6 +425,8 @@
     "restarting": "正在重启",
     "onlyHere": "运行中 · 仅限这台 {{device}}",
     "onTailnet": "运行中 · 在你的 Tailscale 网络上",
+    "fromAnywhere": "运行中 · 可从任何地方访问",
+    "tunnelDown": "运行中 · DougBot 地址不可用",
     "tailnetDown": "运行中 · 这台 {{device}} 上的 Tailscale 未连接",
     "address": "地址",
     "data": "数据",
@@ -523,9 +525,7 @@
     "keepAwake": "运行时不睡眠",
     "keepAwakeText": "DougBot 在这里运行时,这台{{device}}会保持唤醒。启动 DougBot 就能让它保持唤醒。",
     "keepOn": "已完成",
-    "keepOff": "尚未设置",
-    "fromAnywhere": "运行中 · 可从任何地方访问",
-    "tunnelDown": "运行中 · DougBot 地址不可用"
+    "keepOff": "尚未设置"
   },
   "moveToApps": {
     "title": "将 DougBot 移到“应用程序”？",
@@ -1078,5 +1078,70 @@
     "bringAllToFront": "全部置于顶层",
     "help": "帮助",
     "downloaded": "下载完成"
+  },
+  "pointer": {
+    "pin": {
+      "remove": "移除 {{number}}：{{what}}"
+    },
+    "sendFailed": "发送失败，请重试。",
+    "openFailed": "无法打开 DougBot。",
+    "working": "{{name}} 正在工作…",
+    "notchUnavailable": "Notch 不可用。",
+    "followUp": "继续提问…",
+    "askItems": "关于这 {{n}} 项…",
+    "askThis": "就此提问…",
+    "write": "写消息…",
+    "addSelection": "添加选区",
+    "point": "在屏幕上指向",
+    "stopAndTranscribe": "停止并转写",
+    "dictate": "语音输入",
+    "switchAgent": "切换智能体：{{name}}",
+    "findAgent": "查找智能体",
+    "findAgentHint": "名称或工作区",
+    "agents": "智能体",
+    "noAgents": "未找到智能体",
+    "movePanel": "移动面板",
+    "toNotch": "在 Notch 中继续",
+    "openInApp": "在 DougBot 中打开",
+    "close": "关闭",
+    "signIn": "请登录 DougBot 工作区。",
+    "tooLong": "最多 4,000 个字符。",
+    "retry": "重试",
+    "cancelDictation": "取消语音输入",
+    "listening": "正在听…",
+    "startingMic": "正在打开麦克风…",
+    "transcribing": "正在转写…",
+    "message": "消息",
+    "send": "发送",
+    "quick": {
+      "summarize": "总结",
+      "explain": "解释",
+      "changed": "有什么变化？",
+      "reply": "起草回复",
+      "compare": "比较",
+      "summarizeAll": "全部总结",
+      "crossCheck": "交叉核对"
+    },
+    "screen": "屏幕",
+    "area": "所选区域",
+    "ask": "提问",
+    "undo": "撤销",
+    "clickOrDrag": "点击或拖动",
+    "add": "添加",
+    "agent": "智能体",
+    "copyFailed": "复制失败。请选中文字手动复制。",
+    "taskTitle": "来自对话的任务",
+    "taskFailed": "无法创建任务，请重试。",
+    "paste": "粘贴到应用",
+    "task": "任务 #{{number}}",
+    "createTask": "创建任务",
+    "copy": "复制",
+    "copied": "已复制",
+    "conversation": "对话",
+    "thinking": "思考中…",
+    "toEnd": "跳到最新",
+    "unheard": "没有听到你的声音，请再说一次。",
+    "transcribeFailed": "转写失败，请重试。",
+    "micDenied": "请允许访问麦克风以使用语音输入。"
   }
 }

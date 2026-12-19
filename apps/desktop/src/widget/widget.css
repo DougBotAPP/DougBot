@@ -946,9 +946,6 @@ button.w-check:hover {
   font-size: 14px;
   line-height: 17px;
 }
-.widget-shell[data-size="p"] .wz-aisles--p .wz-aisle {
-  font-size: 10px;
-}
 
 /* Surface polish: keep the meeting call to action on one line and give scroll lists a consistent inset. */
 .wz-rgrid {

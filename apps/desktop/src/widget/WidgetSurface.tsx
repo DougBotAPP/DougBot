@@ -95,6 +95,7 @@ export function WidgetSurface() {
   const [localNotice, setLocalNotice] = useState<string | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const backButtonRef = useRef<HTMLButtonElement | null>(null);
+  const keepButtonRef = useRef<HTMLButtonElement | null>(null);
   const resizeRef = useRef<{
     startX: number;
     startY: number;
@@ -104,6 +105,14 @@ export function WidgetSurface() {
     targetH: number;
     raf: number | null;
   } | null>(null);
+
+  // The question opens at the panel's foot, past what a small widget shows: it comes into sight with the safe answer
+  // focused, or the press looks like it did nothing.
+  useEffect(() => {
+    if (!confirmDelete) return;
+    keepButtonRef.current?.closest(".manage__confirm")?.scrollIntoView?.({ block: "nearest" });
+    keepButtonRef.current?.focus({ preventScroll: true });
+  }, [confirmDelete]);
 
   useEffect(() => {
     let live = true;
@@ -346,7 +355,12 @@ export function WidgetSurface() {
         <div className="manage__confirm" role="alertdialog" aria-label="Apagar widget de vez">
           <p>Apagar “{state.title}” de vez? Definição, versões, estado, respostas e rotina somem da conta.</p>
           <div className="manage__confirm-actions">
-            <button type="button" className="wz-btn wz-btn--sm" onClick={() => setConfirmDelete(false)}>
+            <button
+              ref={keepButtonRef}
+              type="button"
+              className="wz-btn wz-btn--sm"
+              onClick={() => setConfirmDelete(false)}
+            >
               Cancelar
             </button>
             <button
@@ -489,6 +503,10 @@ function FooterStatus({ state }: { state: WidgetSurfaceState }) {
     cls = "is-off";
     icon = "wifioff";
     text = "Offline · último salvo";
+  } else if (state.status === "loading") {
+    icon = "spin";
+    spin = true;
+    text = "Sincronizando…";
   } else if (state.syncing) {
     icon = "spin";
     spin = true;

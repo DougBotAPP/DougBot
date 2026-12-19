@@ -1201,11 +1201,18 @@ function RunHere({
           <ReachRow on={reach} onChange={setReach} />
           {usageRow}
         </div>
-        <p className="dk-fr__rest">
-          <Avatar kind="agent" name="DougBot" appearance={{ color: "sky" }} size="md" framed={false} state="sleeping" />
-          <span>{t("desktop.here.rest")}</span>
-        </p>
         <div className="dk-fr__end">
+          <p className="dk-fr__rest">
+            <Avatar
+              kind="agent"
+              name="DougBot"
+              appearance={{ color: "sky" }}
+              size="md"
+              framed={false}
+              state="sleeping"
+            />
+            <span>{t("desktop.here.rest")}</span>
+          </p>
           <Button type="submit" variant="primary" autoFocus={!view.ask}>
             {t("desktop.here.start")}
           </Button>
