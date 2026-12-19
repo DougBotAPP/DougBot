@@ -31,7 +31,7 @@ test("the channel header's icons never get a plate, are 32 boxes 8 apart, and a 
 
   // The threads count: an ink pill in either theme (the page's color on the ink), never the header's own gray.
   expect(last(shipped, ".channel__icon-count.ac-count", "background")).toBe("var(--ink2)");
-  expect(last(shipped, ".channel__icon-count.ac-count", "color")).toBe("var(--pane)");
+  expect(last(shipped, ".channel__icon-count.ac-count", "color")).toBe("var(--on-ink,var(--bg))");
   expect(last(shipped, ".channel__icon-count.ac-count", "font-weight")).toBe("700");
   expect(last(shipped, ".channel__icon-count.ac-count", "font-size")).toBe("10px");
   expect(last(shipped, ".channel__icon-count.ac-count", "box-shadow")).toBe("0 0 0 2px var(--pane)");

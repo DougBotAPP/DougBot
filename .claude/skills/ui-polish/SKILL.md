@@ -277,6 +277,13 @@ A gradient is no colour (18 December 2026)
     needed, a colour token stands beside it (`--vd-pill-tint`, `--vd-green-tint`). `apps/web/test/gradient-token-css.test.ts`
     sweeps every stylesheet.
 
+Room, not the window (19 December 2026)
+86. What stacks or gives way does so by the room it has (a container query, a track with a least), never by the
+    window alone: the same profile, table or toolbar stands in a page, a docked pane and a sheet. A `<Trans>` takes
+    `t={t}`, or it keeps showing its key when the language lands after it, and a routine's next run is said on the
+    routine's own clock (`routineZone`). `apps/web/test/ui-sweep-css.test.ts` and
+    `packages/client/test/routine-zone.test.ts` hold it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
