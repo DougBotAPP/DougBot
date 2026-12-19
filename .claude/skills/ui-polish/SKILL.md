@@ -277,15 +277,20 @@ A gradient is no colour (18 December 2026)
     needed, a colour token stands beside it (`--vd-pill-tint`, `--vd-green-tint`). `apps/web/test/gradient-token-css.test.ts`
     sweeps every stylesheet.
 
+While the agent works (19 December 2026)
+86. An agent at work takes nothing from the message box: typing, sending and recording an audio stay, the microphone
+    beside the stop button, on the web and the phone. Only typed text hides the microphone, as Send takes its place.
+    `apps/web/test/vidro-rules.test.ts` and `packages/ui/test/composer-voice.test.tsx` hold it.
+
 Room, not the window (19 December 2026)
-86. What stacks or gives way does so by the room it has (a container query, a track with a least), never by the
+87. What stacks or gives way does so by the room it has (a container query, a track with a least), never by the
     window alone: the same profile, table or toolbar stands in a page, a docked pane and a sheet. A `<Trans>` takes
     `t={t}`, or it keeps showing its key when the language lands after it, and a routine's next run is said on the
     routine's own clock (`routineZone`). `apps/web/test/ui-sweep-css.test.ts` and
     `packages/client/test/routine-zone.test.ts` hold it.
 
 The window's own buttons (19 December 2026)
-87. In the Mac and Windows apps nothing of ours stands on the window's buttons, at any width: the Mac's room at the
+88. In the Mac and Windows apps nothing of ours stands on the window's buttons, at any width: the Mac's room at the
     bar's left end stays at 720 too, what floats from the window's top (a side pane, a scrim, a call's stage) starts at
     `--titlebar-h`, and a page outside a workspace adds `--desktop-strip-h` over its head.
     `apps/web/test/ui-sweep-css.test.ts` holds it. Look at it with `data-desktop="mac"` and `"windows"` at 1024 and 720.
