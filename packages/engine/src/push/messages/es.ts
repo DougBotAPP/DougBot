@@ -36,7 +36,8 @@ export const strings: Partial<PushStrings> = {
   whatsappFailedBody: (c) =>
     `No pudo responder a ${c}, ni intentándolo de nuevo. Responde allí o devuélvele la conversación.`,
   walletLowTitle: (n) => `Tus créditos de Doug Wallet se están agotando (quedan ${n})`,
-  walletLowBody: "Las llamadas, las imágenes y lo demás siguen funcionando mientras haya saldo. Las recargas están en la página Billetera.",
+  walletLowBody:
+    "Las llamadas, las imágenes y lo demás siguen funcionando mientras haya saldo. Las recargas están en la página Billetera.",
   walletEmptyTitle: "Tus créditos de Doug Wallet se agotaron",
   walletEmptyBody: "Las llamadas, las imágenes y lo demás se detienen hasta que la billetera vuelva a tener saldo.",
   machineConnectedTitle: "Una computadora nueva se unió al espacio de trabajo",
