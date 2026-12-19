@@ -25,7 +25,7 @@ import { plainLine } from "@dougbot/ui/markdown";
 import { type AgentActionView, actionView } from "./agent-actions";
 import { currentHandles } from "./agents";
 import { withDeletedArtifacts } from "./artifacts";
-import { audienceSql, notifyBlocked } from "./audience";
+import { audienceSql, notifyBlocked, workingsOpenSql } from "./audience";
 import { assertNoBlockInDm } from "./block-checks";
 import {
   caches,
@@ -869,6 +869,16 @@ export async function insertMessageWithRuns(
       (select rm.author_agent_id from ${messages} rm where rm.org_id = ${input.orgId}::uuid
         and rm.id = ${threadId}::uuid))))`;
   /**
+   * SQL: the author may join run `r` of agent `ra`. One asked by someone else read the agent's private workings, so
+   * who those were kept from gets a run of their own (docs/adr/doug-0201-agents-answer-the-whole-team.md §3).
+   */
+  const sharesWorkings = (r: SQL) =>
+    userId === null
+      ? sql`true`
+      : sql`(${workingsOpenSql("ra", sql`${userId}::text`)}
+    or exists (select 1 from ${messages} wm where wm.org_id = ${input.orgId}::uuid and wm.id = ${r}.trigger_message_id
+      and wm.author_user_id = ${userId}))`;
+  /**
    * SQL: run `r` waits on a card a person answers on the card itself (docs/adr/doug-0152-task-scoped-cards.md): an
    * approval, a secret, a question, help in its browser or on its computer, a device, an app to connect, a mission's
    * decision; not another agent's answer, and not its computer or plan (`waitingForBrain`). A person's message reaches
@@ -1194,6 +1204,7 @@ export async function insertMessageWithRuns(
           and r.agent_id <> all(${referenced}::uuid[])
           -- A run waiting on a card takes only what quotes it: the card holds its task, not the conversation.
           and not ${cardHolds(sql`r`)}
+          and ${sharesWorkings(sql`r`)}
           and (
             (r.agent_id in (select agent_id from answering)
               and (${joinsRun(sql`r`, { thread: sql`coalesce(${threadId}::uuid, ${id}::uuid)` })}
@@ -1234,7 +1245,8 @@ export async function insertMessageWithRuns(
         where ${startRuns}::boolean and ${deliver}::boolean and ${threadId}::uuid is not null
           and r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
           and r.thread_root_id = ${threadId}::uuid and not r.background
-          and (r.status = 'waiting_approval' or ${cardHolds(sql`r`)})
+          and (r.status = 'waiting_approval' or ${cardHolds(sql`r`)}
+            or (r.status in ('queued', 'running', 'waiting_input') and not ${sharesWorkings(sql`r`)}))
           and ra.archived_at is null
           and r.agent_id not in (select agent_id from answered)
           and r.agent_id not in (select agent_id from muted)

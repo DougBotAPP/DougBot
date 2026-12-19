@@ -1,6 +1,16 @@
-import type { PlanCard, PortalCardInput, PortalComment, PortalPlan, PortalType } from "@dougbot/client";
+import type {
+  PlanCard,
+  PortalCardEvent,
+  PortalCardInput,
+  PortalColumn,
+  PortalComment,
+  PortalPlan,
+  PortalType,
+} from "@dougbot/client";
 import {
   type Agent,
+  useMovePortalCardStage,
+  usePortalCardHistory,
   usePortalCardThread,
   usePortalComments,
   usePortalPlan,
@@ -13,6 +23,7 @@ import { daysBetween, formatFullDate, formatShortDate, relativeTime } from "@dou
 import { linkPill } from "@dougbot/client/lib/link-pills";
 import { can } from "@dougbot/client/lib/permissions";
 import {
+  PORTAL_COLUMNS,
   PORTAL_NO_LIST,
   PORTAL_TYPES,
   planCards,
@@ -30,6 +41,7 @@ import {
   portalTaskNumbers,
   portalTextParts,
   portalTimeOf,
+  portalWhen,
   portalWithResponsible,
   portalWriterName,
 } from "@dougbot/client/lib/portal";
@@ -67,6 +79,7 @@ import { useNow } from "@/hooks/useNow";
 import { Markdown } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import { useCopyCardLink } from "./card-link";
+import { ExternalApprovalDialog } from "./ExternalApprovalDialog";
 import { usePortalPeople, WhoFace } from "./members";
 import { DeleteCardDialog } from "./PortalBoard";
 import { PortalFiles } from "./PortalFiles";
@@ -218,7 +231,32 @@ function Detail({
   const dir = useDirectory(org.id);
   const toast = useToast();
   const save = useSavePortalCard(org.id);
+  const moveStage = useMovePortalCardStage(org.id, card.client);
+  const history = usePortalCardHistory(org.id, card.id);
+  const [approvingExternal, setApprovingExternal] = useState(false);
   const changes = can(org, "assign_work");
+  const allowManual = (plan.portalPolicy ?? "optional") === "optional";
+  const canPickStage =
+    changes &&
+    !card.material &&
+    !card.finance &&
+    (allowManual || (!card.item && (card.stage === "todo" || card.stage === "doing")));
+  const stageOptions: PortalColumn[] = allowManual ? [...PORTAL_COLUMNS] : ["todo", "doing"];
+  const stageLabel = (s: PortalColumn) => (s === "posted" ? t("portal.plan.posted") : t(`portal.columns.${s}`));
+  const onMoveStage = (stage: PortalColumn) =>
+    moveStage.mutate(
+      { cardId: card.id, stage },
+      {
+        onSuccess: () => {
+          toast.show(
+            stage === "posted"
+              ? t("portal.manualStage.deliveredDone", { title: card.title })
+              : t("portal.manualStage.movedDone", { title: card.title, column: stageLabel(stage) }),
+          );
+        },
+        onError: failed,
+      },
+    );
   const [caption, setCaption] = useState(card.caption);
   // An approval in Review writes the caption on the card (doug-0162): it shows here while this person typed nothing.
   const typedCaption = useRef(false);
@@ -253,8 +291,28 @@ function Detail({
             <div className="portal-detail__stack">
               <div className="portal-detail__props">
                 <Group label={t("portal.detail.stage")}>
-                  <span className="portal-detail__chips" title={t("portal.detail.stageHint")}>
-                    <StageChip stage={card.stage} review={card.review} />
+                  {canPickStage ? (
+                    <Select<PortalColumn>
+                      size="sm"
+                      aria-label={t("portal.detail.stage")}
+                      value={card.stage}
+                      onValueChange={onMoveStage}
+                      disabled={moveStage.isPending}
+                      options={stageOptions.map((value) => ({ value, label: stageLabel(value) }))}
+                    />
+                  ) : null}
+                  <span
+                    className="portal-detail__chips"
+                    title={!allowManual ? t("portal.policy.gatedHint") : t("portal.detail.stageHint")}
+                  >
+                    {(!canPickStage || card.review) && <StageChip stage={card.stage} review={card.review} />}
+                    {card.approvalChannel && (
+                      <Chip icon="check" tone="done">
+                        {t("portal.externalApproval.badge", {
+                          channel: t(`portal.externalApproval.channels.${card.approvalChannel}`),
+                        })}
+                      </Chip>
+                    )}
                     {card.review && (
                       <Link
                         className="ac-link small"
@@ -560,6 +618,8 @@ function Detail({
               </Field>
             </Locked>
             {readiness.eligible && <Readiness readiness={readiness} />}
+            {(card.approvalChannel || card.approvedAt || card.deliveredAt) && <WorkflowSummary card={card} />}
+            <CardHistory events={history.data ?? []} />
           </div>
         </div>
         <Comments card={card} />
@@ -567,6 +627,22 @@ function Detail({
       <DialogFooter>
         <span className="portal-detail__grow" />
         {rightHand && <AskAboutCard card={card} agent={rightHand} />}
+        {changes &&
+          allowManual &&
+          !card.material &&
+          !card.finance &&
+          !card.item &&
+          card.stage !== "approved" &&
+          card.stage !== "posted" && (
+            <Button icon="check" onClick={() => setApprovingExternal(true)}>
+              {t("portal.externalApproval.action")}
+            </Button>
+          )}
+        {changes && allowManual && !card.material && !card.finance && card.stage !== "posted" && (
+          <Button icon="stageDone" loading={moveStage.isPending} onClick={() => onMoveStage("posted")}>
+            {t("portal.manualStage.markDelivered")}
+          </Button>
+        )}
         {card.item ? (
           <>
             {inApproval && <InPortalApproval size="md" />}
@@ -591,7 +667,94 @@ function Detail({
           )
         )}
       </DialogFooter>
+      <ExternalApprovalDialog card={approvingExternal ? card : null} onClose={() => setApprovingExternal(false)} />
     </>
+  );
+}
+
+/** Shows external approval channel/note and manual delivery details when recorded on the card. */
+function WorkflowSummary({ card }: { card: PlanCard }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <section className="portal-detail__workflow" aria-label={t("portal.externalApproval.title")}>
+      {(card.approvalChannel || card.approvedAt) && (
+        <div className="portal-detail__workflow-row">
+          <Chip icon="check" tone="done">
+            {card.approvalChannel
+              ? t("portal.externalApproval.badge", {
+                  channel: t(`portal.externalApproval.channels.${card.approvalChannel}`),
+                })
+              : t("portal.externalApproval.approvedManually")}
+          </Chip>
+          {card.approvedByName && (
+            <span className="small muted">{t("portal.manualStage.approvedBy", { name: card.approvedByName })}</span>
+          )}
+          {card.approvedAt && <time className="small muted tabular">{portalWhen(i18n.language, card.approvedAt)}</time>}
+        </div>
+      )}
+      {card.approvalNote && <p className="portal-detail__workflow-note">{card.approvalNote}</p>}
+      {card.deliveredAt && (
+        <div className="portal-detail__workflow-row">
+          <Chip icon="stageDone" tone="done">
+            {t("portal.manualStage.deliveredBadge")}
+          </Chip>
+          {card.deliveredByName && (
+            <span className="small muted">{t("portal.manualStage.deliveredBy", { name: card.deliveredByName })}</span>
+          )}
+          <time className="small muted tabular">{portalWhen(i18n.language, card.deliveredAt)}</time>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Chronological movement, external approval, delivery, and portal-send history for a card. */
+function CardHistory({ events }: { events: PortalCardEvent[] }) {
+  const { t, i18n } = useTranslation();
+  const stageText = (stage: PortalColumn | null) =>
+    !stage ? "" : stage === "posted" ? t("portal.plan.posted") : t(`portal.columns.${stage}`);
+  const describe = (event: PortalCardEvent) => {
+    if (event.kind === "external_approved") {
+      return event.channel
+        ? t("portal.cardHistory.externalApprovedVia", {
+            channel: t(`portal.externalApproval.channels.${event.channel}`),
+          })
+        : t("portal.cardHistory.externalApproved");
+    }
+    if (event.kind === "delivered") return t("portal.cardHistory.delivered");
+    if (event.kind === "sent_to_portal") return t("portal.cardHistory.sentToPortal");
+    if (event.fromStage && event.toStage && event.fromStage !== event.toStage) {
+      return t("portal.cardHistory.stageChanged", {
+        from: stageText(event.fromStage),
+        to: stageText(event.toStage),
+      });
+    }
+    return t("portal.cardHistory.stageSet", { to: stageText(event.toStage) });
+  };
+  return (
+    <Group label={t("portal.cardHistory.title")} aside={events.length > 0 ? String(events.length) : undefined}>
+      {events.length === 0 ? (
+        <p className="small muted portal-card-history__empty">{t("portal.cardHistory.empty")}</p>
+      ) : (
+        <ol className="portal-card-history">
+          {[...events].reverse().map((event) => (
+            <li key={event.id} className="portal-card-history__item">
+              <div className="portal-card-history__head">
+                <span className="portal-card-history__text">{describe(event)}</span>
+                <time className="small muted tabular">{portalWhen(i18n.language, event.createdAt)}</time>
+              </div>
+              <div className="portal-card-history__meta">
+                {event.byName && (
+                  <span className="small muted">{t("portal.cardHistory.by", { name: event.byName })}</span>
+                )}
+                {event.channel && <Chip>{t(`portal.externalApproval.channels.${event.channel}`)}</Chip>}
+              </div>
+              {event.note && <p className="portal-card-history__note">{event.note}</p>}
+            </li>
+          ))}
+        </ol>
+      )}
+    </Group>
   );
 }
 

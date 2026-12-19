@@ -12,8 +12,70 @@ const last = (sheet: string, selector: string, property: string) =>
 const parseBox = (value: string | undefined) => (value ?? "").trim().split(/\s+/).map(Number.parseFloat);
 
 describe("lab glassmorphic surface, clearance and motion", () => {
+  test("simple mode leaves more room for the conversation and keeps a phone's full-width bubbles", async () => {
+    const css = await builtCss("src/styles.css");
+    const sheet = topLevel(css);
+    const root = 'html[data-shape="lab"][data-simple-mode]';
+    const desktop = atRule(css, "@media (min-width: 761px)");
+    expect(last(sheet, root, "--lab-radius")).toBe("8px");
+    expect(last(desktop, `${root} .shell`, "padding-left")).toBe("4px");
+    expect(last(sheet, 'html[data-simple-mode][data-shape="lab"] .ac-composer', "border-radius")).toBe("10px");
+    const bubble = 'html[data-simple-mode] .channel__messages .ac-msg[data-look="bubbles"] .ac-msg__text';
+    expect(last(sheet, bubble, "padding")).toBe("10px 12px");
+    expect(last(sheet, bubble, "--bubble-w")).toBeUndefined();
+    expect(last(atRule(css, "@media (min-width: 601px)"), bubble, "--bubble-w")).toBe("var(--simple-bubble-width)");
+  });
+
+  test("simple mode removes the glass layers and keeps the primary action and sent messages neutral", async () => {
+    const sheet = topLevel(await builtCss("src/styles.css"));
+    const root = 'html[data-shape="lab"][data-simple-mode]';
+    const vars = new Map(declarations(sheet, root));
+    for (const token of [
+      "--vd-pane-sheen",
+      "--vd-grain",
+      "--vd-pane-shadow",
+      "--vd-pill-shadow",
+      "--lab-sheen",
+      "--lab-lime-shadow",
+    ])
+      expect(vars.get(token)).toBe("none");
+    for (const selector of [root, `${root}[data-theme="light"]`]) {
+      const palette = new Map(declarations(sheet, selector));
+      for (const token of ["--lab-mine", "--lab-theirs", "--lab-lime-bg", "--lab-composer-bg"]) {
+        const hex = palette.get(token) ?? "";
+        expect(hex).toMatch(/^#[a-f\d]{6}$/i);
+        const channels =
+          hex
+            .slice(1)
+            .match(/../g)
+            ?.map((pair) => Number.parseInt(pair, 16)) ?? [];
+        expect(Math.max(...channels) - Math.min(...channels)).toBeLessThan(20);
+      }
+      expect(palette.get("--lab-mine")).not.toBe(palette.get("--lab-theirs"));
+    }
+    const resets = rules(sheet)
+      .filter(({ declarations }) => declarations.some(([key, val]) => key === "backdrop-filter" && val === "none"))
+      .flatMap(({ selectors }) => selectors)
+      .filter((s) => s.includes("[data-simple-mode]"));
+    for (const target of [".ac-composer:before", ".ac-tabbar__capsule", ".ac-menu", ".ap-bar--float", ".portal-card"])
+      expect(resets.some((s) => s.includes(target))).toBe(true);
+    for (const rule of rules(await read("simple-mode.css")))
+      expect(rule.selectors.every((selector) => selector.includes("[data-simple-mode]"))).toBe(true);
+  });
+
+  test("simple mode keeps my bubbles distinct and leaves incoming mentions highlighted", async () => {
+    const sheet = topLevel(await builtCss("src/styles.css"));
+    const root = 'html[data-simple-mode][data-shape="lab"]';
+    const theirs = `${root} .channel__messages .ac-msg[data-look="bubbles"]:not(.ac-msg--own, .ac-msg--mentions-me) .ac-msg__text`;
+    const mine = `${root} .channel__messages .ac-msg--own[data-look="bubbles"] .ac-msg__text`;
+    expect(last(sheet, theirs, "background")).toBe("var(--lab-theirs)");
+    expect(last(sheet, mine, "background")).toBe("var(--lab-mine)");
+    for (const selector of [mine, theirs]) expect(last(sheet, selector, "box-shadow")).toBe("none");
+    expect(last(sheet, `${root} .ac-composer::before`, "backdrop-filter")).toBe("none");
+  });
+
   test("light mode defines white specular tokens instead of dark --dg-luz reflections", async () => {
-    const lab = topLevel(await read("lab.css"));
+    const lab = topLevel(await read("../../../packages/ui/src/styles/lab-tokens.css"));
     const lightSel = 'html[data-shape="lab"][data-theme="light"]';
     const rim = last(lab, lightSel, "--lab-glass-rim") ?? "";
     const lens = last(lab, lightSel, "--lab-lens-shadow") ?? "";

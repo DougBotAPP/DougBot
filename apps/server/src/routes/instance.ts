@@ -92,6 +92,10 @@ const InstanceResponse = z
       description:
         "Bots and skills published here can go to DougBot's shared Marketplace, on every server (docs/adr/doug-0151-marketplace-feed.md): this server reads the feed or serves it.",
     }),
+    appScheme: z.literal("dougbot").openapi({
+      description:
+        'The link scheme this server sends the phone app back on: a connector\'s sign-in the phone started with `returnTo: "app:dougbot"` comes back on `dougbot://connectors/oauth` (docs/adr/doug-0207-dougbot-link-scheme.md). Absent: an older server, which knows only `"app:connectors"` and `agenteschat://`.',
+    }),
     personalComputer: z.boolean().openapi({
       description:
         "This server runs inside a person's own computer (native mode: the desktop app's, or the native install's), so its agents stop while that computer sleeps or is off. The apps then say so where it matters and offer moving to a server that stays on (docs/adr/doug-0154-start-here.md).",
@@ -166,6 +170,7 @@ export function registerInstance(api: OpenAPIHono, deps: AppDeps, version: strin
         ...(house ? { houseTexts: house } : {}),
         firecrawlLocal: Boolean(deps.firecrawlLocal),
         marketplaceFeed: marketplaceFeedSourceOf(config) !== null,
+        appScheme: "dougbot" as const,
         personalComputer: Boolean(deps.personalComputer),
         // Absent, not null, on a server with no client: its answer is the build's own, byte for byte (ADR doug-0032).
         ...(deps.client ? { client: { name: deps.client.name, accent: deps.client.accent } } : {}),

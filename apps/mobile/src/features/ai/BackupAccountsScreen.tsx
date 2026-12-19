@@ -14,7 +14,7 @@ import { GroupedList, GroupedRow, IconButton, ProviderLogo, Text, useToast } fro
 import { useColors } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { errorHaptic, PushedHeader, successHaptic } from "../shared/parts";
-import { Note } from "./parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 
 type Account = AiAccounts["accounts"][number];
 
@@ -113,7 +113,7 @@ export function BackupAccountsScreen() {
         contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
       >
         {ai.isLoading ? <ActivityIndicator color={c.muted} /> : null}
-        {ai.isError ? <Note icon="x">{t("common.loadFailed")}</Note> : null}
+        {ai.isError ? <RetryLine onRetry={() => void ai.refetch()} /> : null}
         {ai.isSuccess && order.length === 0 ? (
           <Text variant="small" tone="muted">
             {t("usageViews.standIn.empty")}

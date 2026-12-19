@@ -46,8 +46,8 @@ type View3 = "clients" | "answers" | "scheduled";
  * the answers the clients sent and what is scheduled; a glass card per client with its approved share as a ring, its
  * one most pressing line and a green count while something of theirs waits on the team, who waits first; then the
  * last client answer with "Responder". A card opens the client's board; for who may change the portal, a long press
- * (or a screen reader's action) opens the client's own sheet (`ClientEditSheet`). Where the approval portal isn't this
- * workspace's (the server has none, or keeps it for another workspace: `portalHere`), "Em breve" (`PortalSoon`).
+ * (or a screen reader's action) opens the client's own sheet (`ClientEditSheet`). Where there is no
+ * portal (the server has none, or an older one keeps it for another workspace: `portalHere`), "Em breve" (`PortalSoon`).
  */
 export function PortalScreen() {
   return (
@@ -232,7 +232,7 @@ function EmptyLine({ text }: { text: string }) {
 const SOON_TINT = { dark: "rgba(156, 250, 5, 0.14)", light: "rgba(127, 216, 0, 0.16)" } as const;
 
 /**
- * Portal where the approval portal isn't this workspace's (the server keeps it for one workspace, ADR 9001 §18): what
+ * Gestão where there is no portal (a server with none, or an older one that kept it for one workspace): what
  * it will be, in one glass card with the Doug, then "Em breve". No data and nothing to press, so no search either, and
  * the tab carries no dot (`placeItems`). The owner's decision, the same on the web through the shared `portalHere`.
  */

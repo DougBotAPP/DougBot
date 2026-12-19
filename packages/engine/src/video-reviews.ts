@@ -2,12 +2,12 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type ApprovalPortal,
   type BlobStore,
   type FileBackup,
   firstWords,
   type ImagePreview,
   type LightCopy,
+  type PortalProvider,
   type PubSub,
   type SpeechEngine,
   StorageError,
@@ -19,6 +19,7 @@ import {
   type VideoMeasurer,
 } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, ne, type SQL, schema, sql } from "@dougbot/db";
+import { portalOf } from "./approval-portal-source";
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
 import { rangePart } from "./byte-range";
@@ -42,7 +43,7 @@ import { enqueue } from "./outbox";
 import { type ReviewCardLink, resolveReviewCard } from "./portal-card-links";
 import { syncTaskForReviewEvent } from "./portal-task-apply";
 import { liveArtifactIds } from "./review-files";
-import { approvedOnCard } from "./review-gate";
+import { approvedOnCard, madeByPeople } from "./review-gate";
 import { latestRounds, type ReviewRoundView, roundsOf, seeRounds } from "./review-rounds";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { replyThreadOf } from "./runs";
@@ -126,7 +127,7 @@ export interface VideoReviewDeps {
   /** Makes a design slide's light preview (WebP/JPEG via ffmpeg); absent: the apps receive the original. */
   imagePreview?: ImagePreview | null;
   /** The approval portal, where an approved design piece goes (doug-0010 §8); absent: the agent delivers it. */
-  portal?: ApprovalPortal | null;
+  portal?: PortalProvider | null;
   /** Copies made from a file on disk (a master of up to 2 GB): the light one and the post's (doug-0012). */
   videoCopies?: VideoCopies | null;
   /** Where an editor's approved final gets its second copy (doug-0012); absent: the workspace's storage only. */
@@ -469,7 +470,8 @@ async function videoFileFor(deps: Pick<VideoReviewDeps, "artifacts">, ctx: RunPl
  * The agent sends a video for review, or the next version of one it sent. The file must be a video the agent sees
  * from this conversation (a file it uploaded here, or one of the Drive). Where this server measures videos, the edit
  * is checked first (`checkVideoEdit`, doug-0007 addendum 2026-12-15): one with something to fix is refused with every
- * fix and its time, and nothing is written.
+ * fix and its time, and nothing is written. A file a person uploaded (a human editor's cut) is checked and goes in
+ * whatever the check found, its findings shown to the team (doug-0019 addendum 2026-12-18).
  */
 export async function sendForReview(
   deps: VideoReviewDeps,
@@ -480,7 +482,12 @@ export async function sendForReview(
   const note = cleanText(input.note ?? "");
   // Checked before anything is written: a bad timeline sends nothing.
   const timeline = input.timeline !== undefined ? parseVideoTimeline(input.timeline) : null;
-  const qa = deps.videoMeasurer ? await checkBeforeReview(deps, deps.videoMeasurer, ctx, file, input, timeline) : null;
+  // A person's own cut (a human editor's upload) is checked for the team to read, never refused: the automatic check
+  // holds an agent's renders, and a person's edit is the team's own decision (doug-0019 addendum 2026-12-18).
+  const personMade = (await madeByPeople(deps.db, ctx.orgId, [input.artifactId])).length > 0;
+  const qa = deps.videoMeasurer
+    ? await checkBeforeReview(deps, deps.videoMeasurer, ctx, file, input, timeline, { advisory: personMade })
+    : null;
   const qaRow = qa ? qaRecord(qa.result, qa.reference) : null;
   const now = new Date();
   const created = !input.reviewId;
@@ -777,7 +784,8 @@ function sendTool(deps: VideoReviewDeps): ToolDefinition {
           referenceId: toolText(input.reference_id) || undefined,
           templateId: toolText(input.template_id) || undefined,
         });
-        const looks = sent.qa?.findings.filter((f) => f.level === "look") ?? [];
+        // A person's cut goes in with whatever the check found (`advisory`): its fixes are for the team to read.
+        const looks = sent.qa?.findings.filter((f) => f.level === "look" || f.level === "fix") ?? [];
         return {
           content: [
             `${sent.created ? "In review" : `Version ${sent.review.version} in review`}: "${sent.review.title}" ` +
@@ -1499,6 +1507,7 @@ async function checkBeforeReview(
   file: { storageConfigId: string | null; blobKey: string },
   input: SendForReviewInput,
   timeline: VideoTimelineProject | null,
+  opts: { advisory?: boolean } = {},
 ): Promise<{ result: VideoCheckResult; reference: BoundReference | null }> {
   const templateId = templateIdOf(input.templateId);
   const reference = await resolveVideoReference(deps.db, ctx, {
@@ -1521,6 +1530,7 @@ async function checkBeforeReview(
     };
   });
   const missingToolOnly = gaps.length > 0 && gaps.every((g) => g === "no_ffmpeg" || g === "no_ffprobe");
+  if (opts.advisory) return { result, reference };
   if ((!result.checked && !missingToolOnly) || incomplete) {
     throw new ValidationError(
       `the edit couldn't be verified before sending (${gaps.join(", ") || "measurement failed"}). Run \`${CHECK_VIDEO_EDIT_TOOL}\` and send it again.`,
@@ -2166,7 +2176,11 @@ export async function getVideoReview(
           afterApprove: portalSetting[0]?.afterApprove === "direct" ? "direct" : "portal",
           // The caption that goes up with it, while it can still be changed: read from the card only then.
           ...(review.status !== "approved" || !review.delivery
-            ? { caption: review.post?.caption || (await cardCaptionOf(deps.db, deps.portal, review)) }
+            ? {
+                caption:
+                  review.post?.caption ||
+                  (await cardCaptionOf(deps.db, await portalOf(deps.db, deps.portal, orgId), review)),
+              }
             : {}),
         }
       : null,
@@ -2665,11 +2679,12 @@ export async function decideVideoReview(
       .where(and(eq(videoReviewVersions.reviewId, review.id), eq(videoReviewVersions.version, review.version)));
     designPages = pics?.pages ?? [];
     const pagesCount = designPages.length;
-    const skip = review.portalClient ? await designDeliverSkipReason(deps.db, deps.portal, review, pagesCount) : null;
+    const portal = review.portalClient ? await portalOf(deps.db, deps.portal, orgId) : null;
+    const skip = review.portalClient ? await designDeliverSkipReason(deps.db, portal, review, pagesCount) : null;
     const afterApprove = review.portalClient ? await afterApproveOf(deps.db, orgId, review.portalClient) : null;
     const plan =
-      review.portalClient && deps.portal && pagesCount > 0
-        ? await inspectDesignDelivery({ db: deps.db, portal: deps.portal }, review, pagesCount)
+      review.portalClient && portal && pagesCount > 0
+        ? await inspectDesignDelivery({ db: deps.db, portal }, review, pagesCount)
         : null;
     // A cover for a video post (its card has the video or will): it goes on the card and on the video's review as its
     // cover, never anywhere on its own.
@@ -2694,7 +2709,7 @@ export async function decideVideoReview(
       ...(coverForVideo ? { coverForVideo: true } : {}),
       // On a Gestão card: the approval saves the piece there. Nothing goes to the client's approval portal on its own.
       portal:
-        review.portalClient && afterApprove && deps.portal
+        review.portalClient && afterApprove && portal
           ? {
               client: review.portalClient,
               afterApprove,
@@ -2829,7 +2844,8 @@ async function putApprovedOnCard(
   userId: string,
   opts: { caption?: string } = {},
 ) {
-  await approvedOnCard(deps.db, deps.portal, orgId, reviewId, userId, opts).catch(() => {});
+  const portal = await portalOf(deps.db, deps.portal, orgId);
+  await approvedOnCard(deps.db, portal, orgId, reviewId, userId, opts).catch(() => {});
 }
 
 // ---------- the light copy for phones ----------

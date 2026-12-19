@@ -75,7 +75,6 @@ test("a Codex that refuses its command line: its own line; any other failure isn
 });
 
 test("command line: first turn with instructions, resume by id without them, options before resume", () => {
-  expect(codexTurnArgs({ cwd: "/w", lastFile: "/l.txt", runId: RUN, ephemeral: true })).toContain("--ephemeral");
   const first = codexTurnArgs({
     cwd: "/w/my app",
     lastFile: "/r/last.txt",
@@ -255,7 +254,7 @@ test("MCP bridge overrides: stdio by run with the token through env_vars, or HTT
   expect(codexBridgeOverrides({ runId: RUN, command: ["/usr/bin/bun", "/r/runner.js"] })).toEqual([
     `${key}.command="/usr/bin/bun"`,
     `${key}.args=["/r/runner.js","mcp","--run","${RUN}"]`,
-    `${key}.env_vars=["AGENTES_MCP_TOKEN","AGENTES_MCP_SOCKET","AGENTES_RUNNER_HOME"]`,
+    `${key}.env_vars=["DOUGBOT_MCP_TOKEN","DOUGBOT_MCP_SOCKET","DOUGBOT_RUNNER_HOME"]`,
     `${key}.default_tools_approval_mode="approve"`,
     `${key}.startup_timeout_sec=60`,
     `${key}.tool_timeout_sec=300`,
@@ -264,7 +263,7 @@ test("MCP bridge overrides: stdio by run with the token through env_vars, or HTT
   const http = codexBridgeOverrides({ runId: RUN, url: "https://agentes.chat/mcp/run" });
   expect(http.slice(0, 2)).toEqual([
     `${key}.url="https://agentes.chat/mcp/run"`,
-    `${key}.bearer_token_env_var="AGENTES_MCP_TOKEN"`,
+    `${key}.bearer_token_env_var="DOUGBOT_MCP_TOKEN"`,
   ]);
   expect(http).toContain(`${key}.default_tools_approval_mode="approve"`);
   // The token itself is never on the command line (only the name of the env var that holds it).
@@ -435,7 +434,7 @@ function fakeCodex(dir: string) {
       'n=$(ls "$FAKE_DIR" | grep -c "^args-")',
       'for a in "$@"; do printf "%s\\n" "$a"; done > "$FAKE_DIR/args-$n"',
       'cat > "$FAKE_DIR/prompt-$n"',
-      'printf "%s" "$AGENTES_MCP_TOKEN" > "$FAKE_DIR/token-$n"',
+      'printf "%s" "$DOUGBOT_MCP_TOKEN" > "$FAKE_DIR/token-$n"',
       'case " $* " in',
       `  *" resume "*) cat <<'EOF'\n${t2.replaceAll("CWD", "/x")}\nEOF\n;;`,
       `  *) cat <<'EOF'\n${t1}\nEOF\n;;`,
@@ -957,14 +956,13 @@ test("a chat turn's kill: anything but the model's words or our bridge's calls",
   expect(codexChatBreach(item("error", { message: "Reconnecting" }))).toBeNull();
   expect(codexChatBreach(item("mcp_tool_call", { server: CODEX_MCP_SERVER }))).toBeNull();
   expect(codexChatBreach({ type: "turn.completed" })).toBeNull();
-  for (const type of [
-    "command_execution",
-    "file_change",
-    "web_search",
-    "collab_tool_call",
-    "todo_list",
-    "anything_new",
-  ]) {
+  // Its own list of steps runs nothing: at every event it comes in.
+  for (const type of ["item.started", "item.updated", "item.completed"]) {
+    expect(
+      codexChatBreach({ type, item: { type: "todo_list", items: [{ text: "Look", completed: false }] } }),
+    ).toBeNull();
+  }
+  for (const type of ["command_execution", "file_change", "web_search", "collab_tool_call", "anything_new"]) {
     expect(codexChatBreach(item(type))).toContain(type);
   }
   expect(codexChatBreach(item("mcp_tool_call", { server: "someone_elses" }))).toContain("mcp_tool_call");
@@ -1030,6 +1028,33 @@ test.skipIf(!posix)(
       const cwd = args1[args1.indexOf("-C") + 1] as string;
       expect(cwd).toBe(chatFolder(home, AGENT.id));
       expect(args1).toContain("--ignore-user-config");
+
+      // A turn that writes its own list of steps goes on to its answer, the list shown as its plan.
+      const planning = path.join(root, "codex-plan");
+      const plan = { id: "p1", type: "todo_list", items: [{ text: "Look", completed: false }] };
+      const turn = [
+        { type: "thread.started", thread_id: "th_plan" },
+        { type: "item.started", item: plan },
+        { type: "item.completed", item: { id: "m1", type: "agent_message", text: "pong" } },
+        { type: "turn.completed", usage: { input_tokens: 1, output_tokens: 1 } },
+      ];
+      writeFileSync(
+        planning,
+        ["#!/bin/sh", "cat > /dev/null", "cat <<'EOF'", ...turn.map((e) => JSON.stringify(e)), "EOF"].join("\n"),
+      );
+      chmodSync(planning, 0o755);
+      events.length = 0;
+      const planned = {
+        ...req,
+        runId: RUN.replace(/1$/, "3"),
+        session: { id: SESSION.replace(/.$/, "9"), resume: false },
+      };
+      await handleCodexBrainTurn({ ...ctx, bin: planning }, planned, { signal, emit: (e) => events.push(e) });
+      expect(events.find((e) => e.type === "plan")).toEqual({
+        type: "plan",
+        items: [{ text: "Look", status: "in_progress" }],
+      });
+      expect(events.at(-1)).toMatchObject({ type: "done", text: "pong" });
 
       // The resumed turn runs a command: killed at its `item.started`, nothing after it passed on.
       events.length = 0;

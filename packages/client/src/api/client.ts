@@ -435,14 +435,18 @@ import type {
   PhotoMood,
   PlanServes,
   Poll,
+  PortalApprovalChannel,
   PortalArchivedItem,
   PortalBoard,
   PortalBoardMode,
   PortalCard,
+  PortalCardEvent,
   PortalCardInput,
+  PortalCardWorkflow,
   PortalClientAccount,
   PortalClientColor,
   PortalClientsList,
+  PortalColumn,
   PortalContact,
   PortalItem,
   PortalItemEdit,
@@ -457,6 +461,7 @@ import type {
   PortalOverview,
   PortalPipeline,
   PortalPlan,
+  PortalPolicy,
   PortalPostHistory,
   PortalSendInput,
   PortalTaskRef,
@@ -2593,6 +2598,19 @@ export interface ApiClient {
     createCard(orgId: string, input: PortalCardInput & { client: string; title: string }): Promise<PortalCard>;
     /** Changes a card, or moves it between `todo` and `doing`. */
     updateCard(orgId: string, cardId: string, input: PortalCardInput): Promise<PortalCard>;
+    /** Moves a card across any of the 7 workflow stages, recording external approval channel/note or delivery. */
+    moveCardStage?(
+      orgId: string,
+      cardId: string,
+      input: {
+        client?: string;
+        stage: PortalColumn;
+        approvalChannel?: PortalApprovalChannel | null;
+        note?: string | null;
+      },
+    ): Promise<{ card: PortalCard; stage: PortalColumn; workflow: PortalCardWorkflow }>;
+    /** Chronological movement, external approval, delivery, and portal-send history for a card. */
+    cardHistory?(orgId: string, cardId: string): Promise<{ events: PortalCardEvent[] }>;
     deleteCard(orgId: string, cardId: string): Promise<void>;
     /** Sends Drive files to a client's approval: answers at once with the job, read `job` until it ends. */
     send(orgId: string, input: PortalSendInput): Promise<PortalJob>;
@@ -2614,8 +2632,14 @@ export interface ApiClient {
      * stays `approved` with its date until then.
      */
     schedule(orgId: string, client: string, itemId: string, scheduledFor: string): Promise<void>;
-    /** An administrator approves a post in the client's place, with the reason, when the client went quiet. */
-    approveForClient(orgId: string, client: string, itemId: string, note?: string): Promise<void>;
+    /** An administrator approves a post in the client's place, with optional channel and note. */
+    approveForClient(
+      orgId: string,
+      client: string,
+      itemId: string,
+      note?: string,
+      channel?: PortalApprovalChannel,
+    ): Promise<void>;
     /** A client's strategic schedule: its lists with their cards, the cards in no list, the labels. */
     plan(orgId: string, client: string): Promise<PortalPlan>;
     /** The caller's own open work by production day. */
@@ -2660,8 +2684,16 @@ export interface ApiClient {
     /** A client's colour; `null` takes it away. */
     setClientColor(orgId: string, client: string, color: PortalClientColor | null): Promise<void>;
     /** What an approved design piece does for each client set (doug-0010 §8); a client not listed: `portal`. */
-    clientSettings?(orgId: string): Promise<{ settings: { client: string; afterApprove: "portal" | "direct" }[] }>;
+    clientSettings?(
+      orgId: string,
+    ): Promise<{ settings: { client: string; afterApprove: "portal" | "direct"; portalPolicy?: PortalPolicy }[] }>;
     setAfterApprove?(orgId: string, client: string, afterApprove: "portal" | "direct"): Promise<void>;
+    /** Configures whether sending to the client portal is optional or required for a client. */
+    setClientPortalPolicy?(
+      orgId: string,
+      client: string,
+      portalPolicy: PortalPolicy,
+    ): Promise<{ portalPolicy: PortalPolicy }>;
     /** The name the team shows for a client (`null`: the one its id reads as); answers the name kept. */
     setClientName?(orgId: string, client: string, name: string | null): Promise<{ name: string | null }>;
     /** A client's board: the schedule by week, or production states with no dates (ADR 9001 §21). */
@@ -2687,8 +2719,8 @@ export interface ApiClient {
     deleteComment(orgId: string, cardId: string, commentId: string): Promise<PortalCard>;
     /**
      * The installation's own portal's clients (docs/adr/doug-0031-embedded-approval-portal.md): each with its contacts,
-     * and the address of its link for whoever may manage the portal (`assign_work`). Empty on a server that keeps a
-     * bridge's portal (`AuthConfig.approvalPortalEmbedded`), where the client routes answer 404 `portal.off`.
+     * and the address of its link for whoever may manage the portal (`assign_work`). Empty in the
+     * workspace a bridge serves (`portalEmbeddedHere`), where the client routes answer 404 `portal.off`.
      */
     clients(orgId: string): Promise<PortalClientsList>;
     /** Makes a client, or changes the one `client` names (its name, contacts, colour). */

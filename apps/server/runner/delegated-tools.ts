@@ -107,6 +107,8 @@ const VCS_FOLDERS = [".git", ".svn", ".hg", ".bzr", ".jj", ".sl"];
 /** What a search skips besides the agent's own secret files: the turn's rules can't refuse a folder-wide Grep. */
 const GREP_SECRET_GLOBS = [
   ...SECRET_READ_DENY_RULES.flatMap((r) => /^Read\((\*\*\/.+)\)$/.exec(r)?.[1] ?? []),
+  "**/.dougbot/browser/**",
+  // Where a runner not yet updated keeps it.
   "**/.agentes/browser/**",
 ];
 

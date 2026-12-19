@@ -167,3 +167,23 @@ person reads what happened: nothing answered, or the address answered but isn't 
 server the person is signing in to. When a server refuses this copy of the extension, the message now says to update
 the server first: a server from before 2026-12-07 doesn't yet accept the extension's own calls. The server side is
 unchanged: `BROWSER_EXTENSION_IDS` already defaults to both of the extension's ids.
+
+## Addendum 2026-12-18: the side panel's own conversations with agents
+
+A session started in the side panel ("Nova sessão", a thread of the DM: doug-0079 addendum 2026-12-11) landed in the
+same DM the apps open, so the phone and the site showed every panel session as a new conversation there, and a session
+started in the site framed in the panel moved the apps' too. The panel is a place of its own, so it now keeps its own
+conversation with each agent:
+
+- A person's DM with an agent opened from the panel has its own key, the apps' key plus `x:chrome` (`CHROME_DM_PART`,
+  `openDm`'s `surface`, `isChromeDmKey`): its sessions, history and runs are its own, as any DM's are. A DM with a
+  person stays the same everywhere.
+- `GET …/dms?surface=chrome` lists the panel's conversations with agents and the DMs with people; without it the apps
+  never list the panel's (`listDms`). `POST …/dms` takes `surface` for an agent. The panel asks so (`dmWith` in
+  `apps/extension/src/api.ts`, also for X replies), and so does the site framed in it (`createApiClient`'s `dmSurface`
+  from `inExtension()`), which keeps its saved chat list apart from a tab's (`SNAPSHOT_MARK` in `snapshot-store.ts`).
+  The panel's sessions are threads of its own conversation; its list (`panelSessions`) reads them wherever they are, so
+  the sessions started before still show.
+- What takes "the person's DM with the agent" as private (a key's name, `isPersonAgentDmKey`) takes either. What
+  looks the DM up to post into it (the agent's `send_dm`, routines, the right hand's welcome) keeps the apps' one.
+- The agent's answers there still notify as any DM's do: a person who closes the panel while it works hears it.

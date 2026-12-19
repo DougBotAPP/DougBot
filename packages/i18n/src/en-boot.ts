@@ -567,6 +567,8 @@ export const enBoot = {
     pinned: "Pinned",
     moveLeft: "Move left",
     moveRight: "Move right",
+    moveUp: "Move up",
+    moveDown: "Move down",
     full: {
       agents: "You already pinned 5 agents. Unpin one to pin this one.",
       channels: "You already pinned 5 groups. Unpin one to pin this one.",
@@ -725,6 +727,7 @@ export const enBoot = {
       whyOther: "{{name}} set it up on {{date}}",
       full: "See the full report",
       hideFull: "Hide the full report",
+      hideDetails: "Hide details",
       details: "See details",
       open: "Open the routine",
       pause: "Pause",
@@ -1011,6 +1014,13 @@ export const enBoot = {
     unread: "Unread",
     noUnread: "Nothing unread.",
     pinned: "Pinned",
+    /** How Todas stands (the "+" menu and a part's menu): grouped by category, kind or not at all, and the pinned with their names or as faces. */
+    arrange: {
+      title: "Arrange the list",
+      groupBy: "Group by",
+      group: { category: "Category", kind: "Type", none: "Don't group" },
+      pins: { rows: "With names", faces: "Faces only" },
+    },
     noMatch: "No conversation with that name.",
     pages: "Pages",
     memory: "Memory",
@@ -1098,6 +1108,7 @@ export const enBoot = {
     sectors: {
       rest: "Other conversations",
       edit: "Edit sectors",
+      moveTo: "Move to sector",
     },
     review: {
       video: "Video",
@@ -1264,6 +1275,7 @@ export const enBoot = {
       approvalsHint: "what was decided",
       notificationsHint: "everything that happened",
       memoryHint: "what the agents learned",
+      widgetsHint: "your home screen widgets",
       doing_one: "{{count}} working now",
       doing_other: "{{count}} working now",
       auto_one: "{{count}} automatic",
@@ -1414,9 +1426,11 @@ export const enBoot = {
       notificationsSub: "Decisions and client requests",
       notificationsOn: "On",
       notificationsOff: "Off",
+      simpleMode: "Simple mode",
+      simpleModeHelp: "Reduces visual effects and collapses the details of routine reports.",
       devMode: "Dev mode",
       devModeOff: "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs",
-      devModeOn: "On for you. The other members keep the simple mode.",
+      devModeOn: "Technical settings are visible to you.",
     },
     dev: {
       mcp: "MCP connectors",

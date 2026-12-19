@@ -2800,6 +2800,8 @@ button.sb-compare-side {
   min-width: 0;
 }
 .sb-pipe__acts {
+  /* A secondary action can end a wrapped line. Keep the full inset on that edge. */
+  --ghost-plate: var(--space-1);
   justify-content: flex-end;
   flex-wrap: wrap;
   row-gap: var(--space-2);

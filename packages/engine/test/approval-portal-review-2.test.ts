@@ -32,7 +32,7 @@ const email = createFakeEmailSender();
 beforeEach(async () => {
   f = await setup();
   blobs = createMemoryBlobStore();
-  portal = createEmbeddedApprovalPortal({ db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
+  portal = createEmbeddedApprovalPortal({ orgId: f.org.id, db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
 });
 afterEach(async () => {
   await f?.close();

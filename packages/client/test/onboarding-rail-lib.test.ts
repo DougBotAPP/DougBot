@@ -6,6 +6,7 @@ import {
   companyContext,
   companyOf,
   firstJob,
+  firstRunFlow,
   landingOf,
   ONBOARDING_STEPS,
   onboardingStepOf,
@@ -144,6 +145,28 @@ describe("the onboarding's rail (ADR 0162, four steps since docs/adr/doug-0042-o
       steps: ["name", "team", "ai"],
       at: "team",
     });
+  });
+
+  test("starting with Doug keeps plan gates and skips the team and invitations across devices", () => {
+    const base = {
+      orgId: "o1",
+      standing: undefined,
+      billingUrl: null,
+      context: "Loja",
+      team: 0,
+      picked: null,
+      funnel: { thinks: false, passed: "agents" },
+    };
+    const solo = railState(base);
+    expect(solo.at).toBe("ai");
+    expect(firstRunFlow(solo.steps, false)).toEqual(["type", "company", "ai"]);
+    expect(firstRunFlow(solo.steps, true)).toEqual(["type", "ai"]);
+    expect(railState({ ...base, standing: { state: "hold", reason: "payment" } }).at).toBe("plan");
+    expect(railState({ ...base, funnel: { thinks: true, passed: "plan" } }).at).toBe("open");
+    expect(railState({ ...base, personal: true, context: "", funnel: { thinks: false, passed: "ai" } }).at).toBe(
+      "open",
+    );
+    expect(railState({ ...base, team: 2, funnel: { thinks: true, passed: "agents" } }).at).toBe("people");
   });
 
   test("a workspace left on a step that no longer exists resumes on the one that took its place", () => {

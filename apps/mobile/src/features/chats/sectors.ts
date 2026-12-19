@@ -1,4 +1,15 @@
-import { bySector, type Sector, sectorOfTab, sectorsWith } from "@dougbot/client/lib/lab-list";
+import type { SidebarFolder } from "@dougbot/client";
+import {
+  byFolder,
+  byKind,
+  bySector,
+  type ConversationKind,
+  LIST_GROUPINGS,
+  type ListGrouping,
+  type Sector,
+  sectorOfTab,
+  sectorsWith,
+} from "@dougbot/client/lib/lab-list";
 import { type LabRow, labKeyOf } from "./lab-list";
 import type { ConversationRow } from "./logic";
 
@@ -89,4 +100,62 @@ export function partSummary(
     if (row.kind === "dm" && row.with.type === "agent" && atWork.has(row.with.id)) working.push(row.with.id);
   }
   return { unread, mention, working };
+}
+
+/*
+ * Todas grouped as the person chose (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-18), the web's on the phone:
+ * by category (the person's categories, then the team's sectors, then "Outras conversas"), by kind (Agentes, Pessoas,
+ * Grupos) or as one list. What the person pinned is a part of its own, "Fixadas", on top of the others. Kept on this
+ * phone (`STORED.listGrouping`).
+ */
+
+/** The pinned conversations' part. */
+export const PINNED_PART = "lab:pinned";
+
+/** A category's part, as the web names it. */
+export const folderPart = (folderId: string) => `lab:folder:${folderId}`;
+
+/** A kind's part, as the web names it. */
+export const kindPart = (kind: ConversationKind) => `lab:kind:${kind}`;
+
+/** A saved grouping read back; anything else (nothing saved, an older value) is "category", the default. */
+export const groupingOf = (saved: string | null): ListGrouping =>
+  LIST_GROUPINGS.includes(saved as ListGrouping) ? (saved as ListGrouping) : "category";
+
+/** One part of Todas: what it holds and where its rows came from. */
+export type TodasPart<S extends Sector> =
+  | { id: string; kind: "pinned"; rows: LabRow[] }
+  | { id: string; kind: "folder"; folder: SidebarFolder; rows: LabRow[] }
+  | { id: string; kind: "sector"; sector: S; rows: LabRow[] }
+  | { id: string; kind: "kind"; of: ConversationKind; rows: LabRow[] }
+  | { id: string; kind: "rest"; rows: LabRow[] };
+
+/**
+ * Todas in parts, in the order they show, each with rows (a part with none is left out): "Fixadas" (`pinned`), then by
+ * category the person's categories, the sectors and the rest, or by kind its three. Null where Todas stays one list:
+ * `grouping` "none", or nothing but the rest to show.
+ */
+export function todasParts<S extends Sector>(
+  pinned: readonly LabRow[],
+  rest: readonly LabRow[],
+  grouping: ListGrouping,
+  folders: readonly SidebarFolder[],
+  sectors: readonly S[],
+): TodasPart<S>[] | null {
+  if (grouping === "none") return null;
+  const parts: TodasPart<S>[] = [];
+  if (grouping === "category") {
+    const filed = byFolder(rest, folders);
+    const grouped = bySector(filed.rest, sectors);
+    for (const { folder, rows } of filed.folders)
+      parts.push({ id: folderPart(folder.id), kind: "folder", folder, rows });
+    for (const { sector, rows } of grouped.sectors)
+      parts.push({ id: sectorPart(sector.id), kind: "sector", sector, rows });
+    if (parts.length > 0 || pinned.length > 0) parts.push({ id: REST_PART, kind: "rest", rows: grouped.rest });
+  } else {
+    for (const { kind, rows } of byKind(rest)) parts.push({ id: kindPart(kind), kind: "kind", of: kind, rows });
+  }
+  if (pinned.length > 0 && parts.length > 0) parts.unshift({ id: PINNED_PART, kind: "pinned", rows: [...pinned] });
+  const shown = parts.filter((p) => p.rows.length > 0);
+  return shown.length > 0 ? shown : null;
 }

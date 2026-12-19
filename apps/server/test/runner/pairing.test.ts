@@ -398,7 +398,7 @@ test("service install's refusals keep their words as ■: a frame of its own by 
   expect(byHand.exitCode).toBe(1);
   // Without a terminal nothing follows the failure: it's the line a log ends on.
   expect(byHand.stdout.toString()).toBe(`DougBot service install\n■  ${usage}\n`);
-  const framed = install({ AGENTES_FRAME: "1" });
+  const framed = install({ DOUGBOT_FRAME: "1" });
   expect(framed.exitCode).toBe(1);
   expect(framed.stdout.toString()).toBe(`■  ${usage}\n`);
 });
@@ -442,8 +442,8 @@ test("update: the new runner is a step done, and a service that won't start is t
     });
     const unit =
       process.platform === "darwin"
-        ? path.join(dir, "Library/LaunchAgents/chat.agentes.runner.plist")
-        : path.join(dir, ".config/systemd/user/agentes-runner.service");
+        ? path.join(dir, "Library/LaunchAgents/app.dougbot.runner.plist")
+        : path.join(dir, ".config/systemd/user/dougbot-runner.service");
     mkdirSync(path.dirname(unit), { recursive: true });
     writeFileSync(unit, "");
     // The runner as a script of its own, the file update replaces.

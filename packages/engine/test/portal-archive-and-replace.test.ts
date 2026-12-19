@@ -19,6 +19,7 @@ import {
   type VideoReviewDeps,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
+import { everywhere } from "./portals";
 
 // One post per piece at the portal, posts taken off it and restored, and streaming a web video copy when present.
 // On PGlite, with the server's own portal, a memory file store and no network.
@@ -35,7 +36,7 @@ afterEach(async () => {
 });
 
 const embedded = (blobs = createMemoryBlobStore()) =>
-  createEmbeddedApprovalPortal({ db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
+  createEmbeddedApprovalPortal({ orgId: f.org.id, db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
 type Portal = ReturnType<typeof embedded>;
 
 const deps = (portal: Portal): VideoReviewDeps => ({
@@ -287,7 +288,7 @@ describe("portal: taking a post off the portal", () => {
       title: "Duplicado",
     });
     const item = a.item ?? "";
-    const source = createPortalToolSource({ portal, artifacts: f.artifactDeps, here: async () => true });
+    const source = createPortalToolSource({ portal: everywhere(portal), artifacts: f.artifactDeps });
     const run = { ...ctx(), db: f.db, background: false } as never;
     const tool = (await source.tools(run)).find((t) => t.name === "portal_archive");
     expect(tool).toBeDefined();

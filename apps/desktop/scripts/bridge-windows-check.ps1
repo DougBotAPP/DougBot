@@ -12,7 +12,8 @@ param(
   [string]$OldSha256 = "8e94f001e5e47cef00612be320b3d64ea79f1698a2e209fe8cec0f342cf559c3",
   # Where the old app is installed (a folder with letters outside ASCII, in the second variant of the job).
   [string]$OldDir = "",
-  [string]$UpdaterArgs = "/P /UPDATE /R /ARGS"
+  [string]$UpdaterArgs = "/P /UPDATE /R /ARGS",
+  [ValidateSet("dougbot", "foreign")][string]$LegacyOwner = "dougbot"
 )
 $ErrorActionPreference = "Stop"
 $work = Join-Path ([IO.Path]::GetTempPath()) "bridge-check"
@@ -43,9 +44,13 @@ $data = Join-Path $env:APPDATA "app.dougbot.desktop"
 New-Item -ItemType Directory -Force $data | Out-Null
 Set-Content (Join-Path $data "bridge-sentinel.txt") "keep"
 Set-Content (Join-Path $data "servers.json") '{"current":"https://dougbot.app","servers":["https://dougbot.app"]}'
-$agentes = Join-Path $HOME ".agentes"
-New-Item -ItemType Directory -Force $agentes | Out-Null
-Set-Content (Join-Path $agentes "bridge-sentinel.txt") "keep"
+# The server's folder: DougBot's own, and the one it shared before (docs/adr/doug-0206-own-folders.md).
+$serverData = Join-Path $HOME ".dougbot"
+$legacyData = Join-Path $HOME ".agentes"
+foreach ($folder in @($serverData, $legacyData)) {
+  New-Item -ItemType Directory -Force $folder | Out-Null
+  Set-Content (Join-Path $folder "bridge-sentinel.txt") "keep"
+}
 $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 # A fresh account has no Run key yet.
 if (-not (Test-Path $run)) { New-Item -Path $run -Force | Out-Null }
@@ -60,6 +65,7 @@ function SchemeCommand($scheme) {
   if (Test-Path $k) { return (Get-ItemProperty $k).'(default)' } else { return $null }
 }
 Write-Host "dougbot:// before the update: $(SchemeCommand 'dougbot')"
+Write-Host "agenteschat:// before the update: $(SchemeCommand 'agenteschat')"
 
 # The update.
 $start = Get-Date
@@ -77,7 +83,7 @@ $entries = @(Entries)
 if ($entries.Count -ne 1) { Fail "expected one DougBot entry in Apps, found $($entries.Count)" }
 if ((Get-ItemProperty $entries[0].PSPath).UninstallString -notlike "*$newDir*") { Fail "the one entry is not the new app's" }
 if ((Get-ItemProperty $run).DougBot -ne "`"$newExe`" --autostart") { Fail "the login entry is $((Get-ItemProperty $run).DougBot)" }
-foreach ($file in @((Join-Path $data "bridge-sentinel.txt"), (Join-Path $agentes "bridge-sentinel.txt"), (Join-Path $data "servers.json"))) {
+foreach ($file in @((Join-Path $data "bridge-sentinel.txt"), (Join-Path $serverData "bridge-sentinel.txt"), (Join-Path $legacyData "bridge-sentinel.txt"), (Join-Path $data "servers.json"))) {
   if (-not (Test-Path $file)) { Fail "the person's data is gone: $file" }
 }
 $lnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\DougBot.lnk"
@@ -95,13 +101,18 @@ if ($running.Count -eq 0) { Fail "the new app ended within 20 s" }
 Write-Host "ok: the new app runs from $newExe, the old install ($oldDirNow) is gone"
 
 # The app's links open the new app: a connector's sign-in comes back from the browser through `dougbot://` (the
-# installer and the app both write the keys; electron-builder's NSIS never did, so the browser had nothing to open).
-foreach ($scheme in @("dougbot", "agenteschat")) {
-  $command = SchemeCommand $scheme
-  Write-Host "${scheme}:// after the update: $command"
-  if ($command -ne "`"$newExe`" `"%1`"") { Fail "${scheme}:// opens $command, not the new app" }
-  if ($null -eq (Get-ItemProperty "HKCU:\Software\Classes\$scheme").'URL Protocol') { Fail "${scheme} has no URL Protocol value" }
+# installer and the app both write the key; electron-builder's NSIS never did, so the browser had nothing to open).
+$dougbotCommand = "`"$newExe`" `"%1`""
+function Assert-LinkHandlers($expectedLegacy) {
+  $command = SchemeCommand "dougbot"
+  $legacy = SchemeCommand "agenteschat"
+  Write-Host "dougbot:// opens '$command', agenteschat:// opens '$legacy'"
+  if ($command -ne $dougbotCommand) { Fail "dougbot:// opens $command, not the new app" }
+  if ($null -eq (Get-ItemProperty "HKCU:\Software\Classes\dougbot").'URL Protocol') { Fail "dougbot has no URL Protocol value" }
+  if ($legacy -ne $expectedLegacy) { Fail "agenteschat:// opens '$legacy', expected '$expectedLegacy'" }
 }
+# The signed 0.8.40 handoff registers both links. Only the build installed over it gives the old scheme back.
+if ($ElectronSetup) { Assert-LinkHandlers $dougbotCommand } else { Assert-LinkHandlers $null }
 # And the system really opens it with one: the app closed, a link starts it.
 Get-Process | Where-Object { $_.Path -like "$newDir*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep 3
@@ -113,15 +124,24 @@ Write-Host "ok: a dougbot:// link opens $newExe"
 Get-Process | Where-Object { $_.Path -like "$newDir*" } | Stop-Process -Force -ErrorAction SilentlyContinue
 if ($ElectronSetup) {
   Start-Sleep 3
+  # Leave 0.8.40's own registration in place for removal, or give it to the other app (ADR doug-0207).
+  $expectedLegacy = $null
+  if ($LegacyOwner -eq "foreign") {
+    $expectedLegacy = "`"C:\Program Files\agentes.chat\agentes.chat.exe`" `"%1`""
+    Set-ItemProperty "HKCU:\Software\Classes\agenteschat\shell\open\command" -Name "(default)" -Value $expectedLegacy
+    Assert-LinkHandlers $expectedLegacy
+  }
   $upgrade = Start-Process $ElectronSetup -ArgumentList "/S --updated" -PassThru
   if (-not $upgrade.WaitForExit(240000) -or $upgrade.ExitCode -ne 0) { Fail "Electron upgrade failed" }
   $installed = (Get-Item $newExe).VersionInfo.ProductVersion
   if ($installed -notin @($env:VERSION, "${env:VERSION}.0")) { Fail "installed Electron $installed, expected $env:VERSION" }
-  foreach ($folder in @($data, $agentes)) {
+  Assert-LinkHandlers $expectedLegacy
+  foreach ($folder in @($data, $serverData, $legacyData)) {
     if ((Get-Content (Join-Path $folder "bridge-sentinel.txt")) -ne "keep") { Fail "the Electron upgrade lost data" }
   }
   Start-Process $newExe
   Start-Sleep 20
   if (-not (Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $newExe })) { Fail "upgraded app did not stay open" }
-  Write-Host "ok: Electron $env:VERSION opened after the signed handoff, data intact"
+  Assert-LinkHandlers $expectedLegacy
+  Write-Host "ok: Electron $env:VERSION opened after the signed handoff, data intact, legacy owner checked ($LegacyOwner)"
 }

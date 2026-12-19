@@ -22,7 +22,7 @@ export function bootLocaleOfModule(id: string): string | null {
 export function preloadLocale(): Plugin {
   let base = "/";
   return {
-    name: "agentes:preload-locale",
+    name: "dougbot:preload-locale",
     apply: "build",
     configResolved(config) {
       base = config.base;

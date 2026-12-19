@@ -26,7 +26,7 @@ export const SIDEBAR_TOOLS = {
 /** The two tools that share a row in the list: what waits on me, and the portal where clients approve (ADR 9001). */
 export const TOOL_PAIR: readonly SidebarItem[] = ["waiting", "portal"];
 
-/** Whether the server's approval portal is this workspace's (ADR 9001 §18): Portal is a tool only there. */
+/** Whether the workspace has a portal, as every one does on a server that has it (`portalHere`). */
 export const usePortalOn = () => portalHere(useOrgIfAny()?.org, useAuthConfig().data?.approvalPortal);
 
 /**
@@ -46,6 +46,9 @@ export const useMediaOn = () => useAuthConfig().data?.zimMedia === true;
 
 /** Whether installable Mini-Apps are turned on for this server (`LOCAL_APPS`, ADR doug-0133). */
 export const useLocalAppsOn = () => useAuthConfig().data?.localApps === true;
+
+/** Whether Douggy Widgets are turned on for this server (`HOME_WIDGETS`, docs/adr/doug-0191-douggy-widgets.md). */
+export const useHomeWidgetsOn = () => useAuthConfig().data?.homeWidgets === true;
 
 /** The workspace's tools an admin took out of the sidebar for everyone (Settings › General). */
 export const useHiddenTools = (): readonly string[] => useOrgIfAny()?.org.hiddenTools ?? [];

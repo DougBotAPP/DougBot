@@ -13,7 +13,9 @@ import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassInk } from "@/ui/glass-look";
 import { goBack, router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { simpleSections, visibleSections } from "../settings/logic";
+import { SimpleModeSwitch } from "../settings/SimpleModeSwitch";
 import { useAreaValues } from "../settings/WorkspaceScreen";
 import { firstName, genderOf } from "../shared/logic";
 import { useMyFace } from "../shared/tabHeader";
@@ -39,6 +41,7 @@ export function SettingsSheet() {
   const { scheme, preference, setPreference } = useTheme();
   const ink = glassInk(scheme);
   const safe = useSafeAreaInsets();
+  const simple = useSimpleMode();
   const { org, orgId } = useOrg();
   const me = useMyFace();
   const overview = useOverview(orgId).data;
@@ -75,7 +78,11 @@ export function SettingsSheet() {
 
   return (
     <ScrollView
-      contentContainerStyle={[styles.sheet, { paddingBottom: Math.max(safe.bottom, 16) + 14 }]}
+      contentContainerStyle={[
+        styles.sheet,
+        simple && styles.simpleSheet,
+        { paddingBottom: Math.max(safe.bottom, 16) + 14 },
+      ]}
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.who}>
@@ -107,6 +114,7 @@ export function SettingsSheet() {
           </GlassCard>
         </PressScale>
       </View>
+      <SimpleModeSwitch sheet />
       <GlassMenu>
         {/* The mockup's bubble for Sua conta (the person's own place), as its `conta`. */}
         <GlassMenuRow key="account" icon="chat" label={t("mobile.vidro.sheet.account")} onPress={() => open("/me")} />
@@ -187,6 +195,7 @@ export function SettingsSheet() {
 const styles = StyleSheet.create({
   // The mockup's `.sheet`: 18 at the sides, the face 29 under the top (the grabber's 10, 5 and 14), 14 apart.
   sheet: { paddingHorizontal: 18, paddingTop: 29, gap: 14 },
+  simpleSheet: { paddingHorizontal: SIMPLE_LAYOUT.inset, gap: 12 },
   who: { flexDirection: "row", alignItems: "center", gap: 12 },
   whoWords: { flex: 1, minWidth: 0 },
   name: { fontFamily: DB_FONTES.titulo800, fontSize: 18, lineHeight: 24, letterSpacing: -0.4 },

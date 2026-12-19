@@ -167,7 +167,8 @@ describe("a conversation with a pinned message", () => {
     expect(screen).not.toContain("TopBarGlass");
     expect(screen).not.toContain("topFade");
     const parts = src("features/shared/parts.tsx");
-    expect(parts).toContain("glassHeaderOptions(scheme, Platform.OS, Platform.Version)");
+    expect(parts).toContain("const glassBar = useGlassPushedOptions()");
+    expect(src("ui/navigation.tsx")).toContain("glassHeaderOptions(scheme, Platform.OS, Platform.Version)");
     expect(parts).not.toContain("headerBackground: () => <TopBarGlass />");
     const nav = src("lib/nav.ts");
     expect(nav).toContain("headerTransparent: true");

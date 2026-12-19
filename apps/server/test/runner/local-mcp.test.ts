@@ -310,7 +310,7 @@ test("the CLI: mcp --relay-local <name> --task <id> reaches the owner's server, 
   const bridge = new McpBridge({ socketPath, task: (id) => (id === "proc-0001" ? info : null) });
   closers.push(() => bridge.close());
   await bridge.listen();
-  const env = { AGENTES_MCP_SOCKET: socketPath, AGENTES_MCP_TOKEN: "bridge-token" };
+  const env = { DOUGBOT_MCP_SOCKET: socketPath, DOUGBOT_MCP_TOKEN: "bridge-token" };
 
   // The args exactly as a turn's mcp.json has them (brain.ts): the name comes before --task.
   const notes = runnerMcp(["--relay-local", "notes", "--task", "proc-0001"], env);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { reportWords, routineReportOf } from "../src/lib/routines";
+import { type RoutineReportParts, reportWords, routineReportLayout, routineReportOf } from "../src/lib/routines";
 
 describe("routineReportOf", () => {
   test("reads the parts, leaving out empty items, and nothing new only with a headline", () => {
@@ -38,6 +38,40 @@ describe("routineReportOf", () => {
     expect(routineReportOf({})).toBeNull();
     expect(routineReportOf({ routineReport: { checked: [], headline: "  " } })).toBeNull();
     expect(routineReportOf(null)).toBeNull();
+  });
+});
+
+describe("routineReportLayout", () => {
+  const metrics = ["Entregas", "Vendas"].map((label) => ({ label, value: "2", note: null, tone: null }));
+  const parts: RoutineReportParts = {
+    headline: null,
+    blocked: null,
+    nothingNew: false,
+    metrics,
+    checked: [],
+    missing: [],
+    next: [],
+  };
+
+  test("a report of just numbers or checks still says something before opening it", () => {
+    const numbers = routineReportLayout(parts, true);
+    expect(numbers.visible.metrics).toEqual(metrics.slice(0, 1));
+    expect(numbers.details?.metrics).toEqual(metrics.slice(1));
+    const single = { ...parts, metrics: [], checked: ["Inbox"] };
+    expect(routineReportLayout(single, true)).toEqual({ visible: single, details: null });
+  });
+
+  test("pending items lead in the absence of a next step, with every detail kept exactly once", () => {
+    const report = { ...parts, headline: "Revisão", blocked: "Sem acesso", checked: ["Gmail"], missing: ["A", "B"] };
+    const { visible, details } = routineReportLayout(report, true);
+    expect(visible).toMatchObject({ headline: report.headline, blocked: report.blocked, missing: ["A"] });
+    expect(details).toMatchObject({ headline: null, blocked: null, missing: ["B"] });
+    for (const key of ["metrics", "checked", "missing", "next"] as const) {
+      expect([...visible[key], ...(details?.[key] ?? [])]).toEqual(report[key]);
+    }
+    expect(routineReportLayout(report, false)).toEqual({ visible: report, details: null });
+    const quiet = { ...report, nothingNew: true };
+    expect(routineReportLayout(quiet, true)).toEqual({ visible: quiet, details: null });
   });
 });
 

@@ -105,18 +105,26 @@ export const WORKSPACE_TOOLS = [
   "review",
   "marketplace",
   "localApps",
+  "widgets",
 ] as const;
-export type WorkspaceTool = SidebarItem | "whatsapp" | "review" | "marketplace" | "localApps";
+export type WorkspaceTool = SidebarItem | "whatsapp" | "review" | "marketplace" | "localApps" | "widgets";
 
-type ToolsOf = { hiddenTools?: string[]; portal?: boolean };
+type ToolsOf = { hiddenTools?: string[]; portal?: boolean; portalEmbedded?: boolean };
 /**
- * Whether the approval portal is this workspace's (ADR 9001 §18): the server has one (`AuthConfig.approvalPortal`)
- * and it belongs here. An older server, which says nothing per workspace, shows it wherever it has one. The one check
- * the web and the phone app read: where it is false Portal says "Em breve" (no data, no count), and what only the
- * portal fills doesn't show (the clients' change requests, a client's portal link).
+ * Whether the workspace has a portal: every one does (docs/adr/doug-0214-every-workspace-has-gestao.md), unless the
+ * server has none (`AuthConfig.approvalPortal`) or is an older one, which kept a single portal for one workspace. The
+ * one check the web and the phone app read: where it is false Gestão says "Em breve" (no data, no count), and what
+ * only the portal fills doesn't show (the clients' change requests, a client's portal link).
  */
 export const portalHere = (org: ToolsOf | null | undefined, serverHasOne: boolean | undefined) =>
   serverHasOne === true && org?.portal !== false;
+
+/**
+ * Whether this workspace's portal is kept by the server itself, so its clients and their links are managed here, and
+ * not at a bridge, which one workspace of a server may use. An older server says it for the whole server alone.
+ */
+export const portalEmbeddedHere = (org: ToolsOf | null | undefined, serverKeepsIt: boolean | undefined) =>
+  org?.portalEmbedded ?? serverKeepsIt === true;
 
 /** The tools' default order in a workspace of this mode: the list's and More's. */
 export const sidebarItemOrder = (personal = false) => (personal ? PERSONAL_SIDEBAR_ITEMS : SIDEBAR_ITEMS);

@@ -5,6 +5,7 @@ import { isSecretRead } from "@dougbot/adapters/command-policy";
 import type { AgentScope } from "@dougbot/adapters/machine-protocol";
 import { expandHome } from "./config";
 import { errnoCode, RunnerError } from "./errors";
+import { adoptStateDir } from "./state-dir";
 
 /** Agents see their computer's root as `/workspace`; on the machine it is the workspace folder. */
 const AGENT_ROOT = "/workspace";
@@ -362,5 +363,7 @@ export async function agentWorkspace(workspaceReal: string, agent: AgentScope): 
   if (real === workspaceReal || !isInside(workspaceReal, real)) {
     throw new RunnerError("outside_workspace", `${folder} points outside the workspace`);
   }
+  // Its own state under DougBot's name, moved from where older runners kept it (docs/adr/doug-0206-own-folders.md).
+  adoptStateDir(real);
   return real;
 }

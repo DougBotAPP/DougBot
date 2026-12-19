@@ -219,27 +219,9 @@ export class FakeClock {
 
 // ───────────────────────────── (a) sight ─────────────────────────────
 
-type Listener = (event: unknown) => void;
-
-class FakeTarget {
-  private listeners = new Map<string, Set<Listener>>();
-  addEventListener(name: string, fn: Listener) {
-    let set = this.listeners.get(name);
-    if (!set) {
-      set = new Set();
-      this.listeners.set(name, set);
-    }
-    set.add(fn);
-  }
-  removeEventListener(name: string, fn: Listener) {
-    this.listeners.get(name)?.delete(fn);
-  }
-  dispatchEvent(event: { type: string }) {
-    for (const fn of [...(this.listeners.get(event.type) ?? [])]) fn(event);
-    return true;
-  }
+class FakeTarget extends EventTarget {
   fire(type: string, extra: Record<string, unknown> = {}) {
-    this.dispatchEvent({ type, ...extra });
+    this.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), extra));
   }
 }
 
@@ -2629,12 +2611,14 @@ async function checkPreload(): Promise<Result[]> {
   const exposed = new Map<string, unknown>();
   const invoked: { channel: string; payload: unknown }[] = [];
   const sync: string[] = [];
+  const subscriptions: string[] = [];
   const fake = {
     contextBridge: {
       exposeInMainWorld: (name: string, value: unknown) => exposed.set(name, value),
       executeInMainWorld: () => undefined,
     },
     ipcRenderer: {
+      on: (channel: string) => subscriptions.push(channel),
       sendSync: (channel: string) => {
         sync.push(channel);
         return { version: "0.0.0", platform: "linux", renderer: "gpu", system: null };
@@ -2673,6 +2657,7 @@ async function checkPreload(): Promise<Result[]> {
   if (missing.length) problems.push(`comandos sem handler: ${missing}`);
   if ([...exposed.keys()].sort().join() !== "__TAURI_INTERNALS__,__agentesDesktop")
     problems.push(`expõe ${[...exposed.keys()]}`);
+  if (subscriptions.join() !== CHANNELS.homeWidgetsChanged) problems.push(`inscrições IPC: ${subscriptions}`);
   if (sync.join() !== CHANNELS.bootInfo) problems.push(`sendSync em ${sync}`);
   results.push(
     problems.length

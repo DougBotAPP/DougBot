@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   extractSkillMentions,
   isCurrencyAmountToken,
+  matchedWorkspaceSkillsBlock,
+  matchingWorkspaceSkills,
   requestedSkillsBlock,
   resolveRequestedSkills,
 } from "../src/skill-mentions";
@@ -58,5 +60,44 @@ describe("composer skill mentions and currency guard", () => {
     expect(block).toContain("load_skill");
     expect(block).toContain("- `marca`: House brand checklist second line");
     expect(block).not.toContain("SECRET_HOUSE_BODY");
+  });
+});
+
+describe("automatic workspace skill matching", () => {
+  const skills = [
+    {
+      name: "proposta-comercial",
+      description: "Modelo obrigatório de proposta comercial da Gallindo para clientes B2B.",
+    },
+    {
+      name: "relatorio-semanal-vendas",
+      description: "Como montar o relatório semanal de vendas da Gallindo.",
+    },
+    { name: "de-para", description: "Só palavras genéricas no nome." },
+  ];
+
+  test("matches a skill by its distinctive name/slug words without an explicit mention", () => {
+    expect(
+      matchingWorkspaceSkills(skills, "escreve aqui no chat uma proposta curta pra Padaria Aurora").map((s) => s.name),
+    ).toEqual(["proposta-comercial"]);
+    expect(
+      matchingWorkspaceSkills(skills, "faz o relatório semanal de vendas: seg 1200, ter 980").map((s) => s.name),
+    ).toEqual(["relatorio-semanal-vendas"]);
+  });
+
+  test("leaves unmatched and stopword-only skills alone", () => {
+    expect(matchingWorkspaceSkills(skills, "oi, tudo bem?")).toEqual([]);
+    expect(matchingWorkspaceSkills(skills, "faz um relatório qualquer")).toEqual([]);
+    expect(matchingWorkspaceSkills(skills, "me manda um de para rápido")).toEqual([]);
+  });
+
+  test("builds a load_skill reminder for the matched workspace skills", () => {
+    expect(matchedWorkspaceSkillsBlock([])).toBe("");
+    const block = matchedWorkspaceSkillsBlock([
+      { slug: "proposta-comercial", description: "Modelo obrigatório\nde proposta" },
+    ]);
+    expect(block).toContain("# Skill match");
+    expect(block).toContain("load_skill");
+    expect(block).toContain("- `proposta-comercial`: Modelo obrigatório de proposta");
   });
 });

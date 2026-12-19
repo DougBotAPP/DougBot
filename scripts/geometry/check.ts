@@ -148,8 +148,10 @@ export function cssSheets(order: "app" | "reverse" = "app") {
   const main = readFileSync(join(WEB, "src/styles.css"), "utf8");
   const inMain = (file: string) => main.includes(`"./${file.replace(/^src\//, "")}"`);
   const rest = [...new Bun.Glob("src/**/*.css").scanSync(WEB)]
-    // The standalone published app has its own HTML entry and :root palette, never linked by the workspace.
-    .filter((f) => f !== "src/styles.css" && f !== "src/app-shell/shell.css" && !inMain(f))
+    // The standalone app has its own document. Inline shadow sheets only style their shadow root.
+    .filter(
+      (f) => f !== "src/styles.css" && f !== "src/app-shell/shell.css" && !f.endsWith(".shadow.css") && !inMain(f),
+    )
     .sort();
   return order === "app" ? ["src/styles.css", ...rest] : [...rest.reverse(), "src/styles.css"];
 }
@@ -331,6 +333,7 @@ export const SELF_TESTED = [
   "seethrough",
   "hollowhead",
   "hollowbubble",
+  "straycover",
   "bubbletop",
   "loosehit",
   "undertabs",

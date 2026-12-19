@@ -29,6 +29,7 @@ import {
   requireWhatsAppAccountForOrg,
   requireWhatsAppUse,
   type WhatsAppAccountRow,
+  type WhatsAppChangedScope,
   type WhatsAppDeps,
   whatsappFiles,
   whatsappMedia,
@@ -48,9 +49,32 @@ import {
   WHATSAPP_SEND_FILE_MAX_BYTES,
 } from "./media";
 import { buildPixPayload, formatPixWhatsAppMessage } from "./pix";
+import { humanSendGap } from "./send-queue";
 import { resolveSharedGroupOrg } from "./shared";
 import { sendVoiceNote } from "./voice-notes";
 import { mayUseVoice } from "./voices";
+
+/** Optional per-stage duration collector (ms) for `Server-Timing` on `POST …/messages`. */
+export interface WhatsAppSendTimings {
+  authMs?: number;
+  queueMs?: number;
+  gatewayMs?: number;
+  storeMs?: number;
+  postMs?: number;
+}
+
+/** Optional per-stage duration collector (ms) for `Server-Timing` on `POST …/typing`. */
+export interface WhatsAppTypingTimings {
+  authMs?: number;
+  gatewayMs?: number;
+}
+
+/** Optional per-stage duration collector (ms) for `Server-Timing` on `GET …/messages`. */
+export interface WhatsAppMessagesTimings {
+  authMs?: number;
+  queryMs?: number;
+  viewsMs?: number;
+}
 
 export const WHATSAPP_PAGE = 50;
 export const WHATSAPP_PAGE_MAX = 100;
@@ -512,6 +536,27 @@ async function requireReadableChat(
   return { account, chat, shared };
 }
 
+type MessageViewRow = Pick<
+  MessageRow,
+  | "id"
+  | "chatId"
+  | "fromMe"
+  | "senderJid"
+  | "senderName"
+  | "kind"
+  | "body"
+  | "replyToWaId"
+  | "media"
+  | "raw"
+  | "status"
+  | "errorText"
+  | "sentByUserId"
+  | "sentByAgentId"
+  | "reactions"
+  | "mentions"
+  | "at"
+>;
+
 /** A conversation's messages, the latest first. `before`: the `at` of the page before's last one. */
 export async function listWhatsAppMessages(
   deps: WhatsAppDeps,
@@ -520,20 +565,48 @@ export async function listWhatsAppMessages(
   accountId: string,
   chatId: string,
   page: { before?: string; limit?: number } = {},
+  options: { timings?: WhatsAppMessagesTimings } = {},
 ) {
+  const authStart = performance.now();
   const { account, chat } = await requireReadableChat(deps, userId, orgId, accountId, chatId);
+  if (options.timings) options.timings.authMs = performance.now() - authStart;
   const limit = Math.min(page.limit ?? WHATSAPP_PAGE, WHATSAPP_PAGE_MAX);
   const messages = schema.whatsappMessages;
+  const queryStart = performance.now();
+  // Skip unused large columns (`seen`) and inline base64 thumbnails inside `raw` that `messageViews` never reads.
+  const lightRaw = sql<unknown>`${messages.raw} #- '{imageMessage,JPEGThumbnail}' #- '{imageMessage,jpegThumbnail}' #- '{videoMessage,JPEGThumbnail}' #- '{videoMessage,jpegThumbnail}'`;
   const rows = await deps.db
-    .select()
+    .select({
+      id: messages.id,
+      chatId: messages.chatId,
+      fromMe: messages.fromMe,
+      senderJid: messages.senderJid,
+      senderName: messages.senderName,
+      kind: messages.kind,
+      body: messages.body,
+      replyToWaId: messages.replyToWaId,
+      media: messages.media,
+      raw: lightRaw,
+      status: messages.status,
+      errorText: messages.errorText,
+      sentByUserId: messages.sentByUserId,
+      sentByAgentId: messages.sentByAgentId,
+      reactions: messages.reactions,
+      mentions: messages.mentions,
+      at: messages.at,
+    })
     .from(messages)
     .where(and(eq(messages.chatId, chatId), page.before ? lt(messages.at, new Date(page.before)) : undefined))
     .orderBy(desc(messages.at), desc(messages.id))
     .limit(limit + 1);
+  if (options.timings) options.timings.queryMs = performance.now() - queryStart;
   const shown = rows.slice(0, limit);
+  const viewsStart = performance.now();
+  const views = await messageViews(deps, account, shown);
+  if (options.timings) options.timings.viewsMs = performance.now() - viewsStart;
   return {
     chat: chatView(chat, account),
-    messages: await messageViews(deps, account, shown),
+    messages: views,
     next: rows.length > limit ? (shown.at(-1)?.at.toISOString() ?? null) : null,
   };
 }
@@ -551,7 +624,7 @@ function ownMarks(raw: unknown): Pick<WhatsAppMessageView, "autoRule" | "pix"> {
 async function messageViews(
   deps: WhatsAppDeps,
   account: WhatsAppAccountRow,
-  shown: MessageRow[],
+  shown: MessageViewRow[],
 ): Promise<WhatsAppMessageView[]> {
   const messages = schema.whatsappMessages;
   const replies = [...new Set(shown.flatMap((row) => (row.replyToWaId ? [row.replyToWaId] : [])))];
@@ -695,20 +768,42 @@ export function whatsappJidOf(phone: string) {
 export async function deliverWhatsAppText(
   deps: WhatsAppDeps,
   account: WhatsAppAccountRow,
-  input: { to: string; text: string; replyTo?: string | null; mentions?: string[]; raw?: Record<string, unknown> },
+  input: {
+    to: string;
+    chatId?: string;
+    text: string;
+    replyTo?: string | null;
+    mentions?: string[];
+    raw?: Record<string, unknown>;
+  },
   by: { userId?: string | null; agentId?: string | null } = {},
+  options: { personSent?: boolean; timings?: WhatsAppSendTimings } = {},
 ) {
   const gateway = gatewayForAccount(deps, account);
   const replyTo = input.replyTo ?? null;
   const mentions = isGroupJid(input.to) ? cleanWhatsAppMentions(input.mentions) : [];
   const token = await accountToken(deps, account);
-  const sent = await inSendTurn(account, input.to, () =>
-    gateway.sendText(token, {
-      to: input.to,
-      text: input.text,
-      replyTo,
-      ...(mentions.length > 0 ? { mentions } : {}),
-    }),
+  const isHuman = Boolean(by.userId && !by.agentId);
+  const queueStart = performance.now();
+  const sent = await inSendTurn(
+    account,
+    input.to,
+    async () => {
+      const gatewayStart = performance.now();
+      if (options.timings) options.timings.queueMs = gatewayStart - queueStart;
+      try {
+        return await gateway.sendText(token, {
+          to: input.to,
+          text: input.text,
+          replyTo,
+          ...(mentions.length > 0 ? { mentions } : {}),
+        });
+      } finally {
+        if (options.timings) options.timings.gatewayMs = performance.now() - gatewayStart;
+      }
+    },
+    isHuman ? humanSendGap : undefined,
+    deps.sendQueue,
   );
   const message: WhatsAppMessage = {
     id: sent.id,
@@ -726,7 +821,13 @@ export async function deliverWhatsAppText(
     media: null,
     raw: input.raw ?? null,
   };
-  return { sent, stored: await storeWhatsAppMessage(deps.db, account, message, by) };
+  const storeStart = performance.now();
+  const stored = await storeWhatsAppMessage(deps.db, account, message, by, {
+    chatId: input.chatId,
+    personSent: options.personSent,
+  });
+  if (options.timings) options.timings.storeMs = performance.now() - storeStart;
+  return { sent, stored };
 }
 
 /**
@@ -747,7 +848,9 @@ export async function sendWhatsAppText(
     mentions?: string[];
     keepFailed?: boolean;
   },
+  options: { timings?: WhatsAppSendTimings } = {},
 ): Promise<{ chatId: string; failed?: boolean; messageId?: string; error?: string }> {
+  const authStart = performance.now();
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
   // Without a gateway, the refusal comes before anything is read.
   gatewayForAccount(deps, account);
@@ -756,11 +859,8 @@ export async function sendWhatsAppText(
   if (!text) throw new ValidationError("Write a message");
   if (text.length > WHATSAPP_TEXT_MAX)
     throw new ValidationError(`A message has at most ${WHATSAPP_TEXT_MAX} characters`);
-  const to = input.chatId
-    ? (await chatOf(deps, accountId, input.chatId)).jid
-    : input.phone
-      ? whatsappJidOf(input.phone)
-      : null;
+  const chat = input.chatId ? await chatOf(deps, accountId, input.chatId) : null;
+  const to = chat ? chat.jid : input.phone ? whatsappJidOf(input.phone) : null;
   if (!to) throw new ValidationError("Say which conversation");
   let replyTo: string | null = null;
   if (input.replyToId) {
@@ -772,26 +872,45 @@ export async function sendWhatsAppText(
     replyTo = answered.waId;
   }
   const mentions = isGroupJid(to) ? cleanWhatsAppMentions(input.mentions) : [];
+  if (options.timings) options.timings.authMs = performance.now() - authStart;
   let delivered: Awaited<ReturnType<typeof deliverWhatsAppText>>;
   try {
-    delivered = await deliverWhatsAppText(deps, account, { to, text, replyTo, mentions }, { userId });
+    delivered = await deliverWhatsAppText(
+      deps,
+      account,
+      { to, chatId: chat?.id, text, replyTo, mentions },
+      { userId },
+      { personSent: true, timings: options.timings },
+    );
   } catch (error) {
     // Only what the provider refused or never answered: a failure of this server's after it left must not offer to
     // send it a second time.
-    if (!input.keepFailed || !input.chatId || !(error instanceof WhatsAppGatewayError)) throw error;
-    return keepFailedText(deps, account, userId, { to, text, replyTo, mentions }, error);
+    if (!input.keepFailed || !chat || !(error instanceof WhatsAppGatewayError)) throw error;
+    return keepFailedText(
+      deps,
+      account,
+      userId,
+      { to, chatId: chat.id, text, replyTo, mentions },
+      error,
+      options.timings,
+    );
   }
   const { sent, stored } = delivered;
+  const postStart = performance.now();
+  let messageId = stored.messageId ?? undefined;
   // The gateway's own event for this message may have arrived first: it is the person's all the same.
   if (!stored.fresh) {
-    await deps.db
+    const [updated] = await deps.db
       .update(schema.whatsappMessages)
       .set({ sentByUserId: userId, ...(mentions.length > 0 ? { mentions } : {}) })
-      .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
+      .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)))
+      .returning({ id: schema.whatsappMessages.id });
+    if (updated) messageId = updated.id;
   }
   // A person took the conversation: the number's agent stays quiet in it for a while (`whatsappAgentState`).
-  await personWrote(deps, account, stored.chatId);
-  return { chatId: stored.chatId };
+  await personWrote(deps, account, stored.chatId, { skipChatUpdate: stored.personUpdated });
+  if (options.timings) options.timings.postMs = performance.now() - postStart;
+  return { chatId: stored.chatId, ...(messageId ? { messageId } : {}) };
 }
 
 const whyFailed = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 500);
@@ -801,9 +920,11 @@ async function keepFailedText(
   deps: WhatsAppDeps,
   account: WhatsAppAccountRow,
   userId: string,
-  input: { to: string; text: string; replyTo: string | null; mentions?: string[] },
+  input: { to: string; chatId?: string; text: string; replyTo: string | null; mentions?: string[] },
   error: unknown,
+  timings?: WhatsAppSendTimings,
 ) {
+  const storeStart = performance.now();
   const waId = `failed:${Bun.randomUUIDv7()}`;
   const stored = await storeWhatsAppMessage(
     deps.db,
@@ -825,6 +946,7 @@ async function keepFailedText(
       raw: null,
     },
     { userId },
+    { chatId: input.chatId },
   );
   const errorText = whyFailed(error);
   if (!stored.messageId) throw new Error("whatsapp message not stored");
@@ -832,7 +954,10 @@ async function keepFailedText(
     .update(schema.whatsappMessages)
     .set({ status: "failed", errorText })
     .where(eq(schema.whatsappMessages.id, stored.messageId));
+  if (timings) timings.storeMs = performance.now() - storeStart;
+  const postStart = performance.now();
   await publishWhatsAppChanged(deps, account, { chatId: stored.chatId });
+  if (timings) timings.postMs = performance.now() - postStart;
   return { chatId: stored.chatId, failed: true, messageId: stored.messageId, error: errorText };
 }
 
@@ -854,46 +979,60 @@ export async function retryWhatsAppMessage(
   const token = await accountToken(deps, account);
   const messages = schema.whatsappMessages;
   // Within the conversation's turn, so two presses look one after the other.
-  const at = await inSendTurn(account, jid, async () => {
-    const { message: row } = await messageOf(deps, accountId, messageId);
-    if (row.status !== "failed") return null;
-    const mentions = isGroupJid(jid) ? cleanWhatsAppMentions(row.mentions) : [];
-    const sent = await gateway
-      .sendText(token, {
-        to: jid,
-        text: row.body,
-        replyTo: row.replyToWaId,
-        ...(mentions.length > 0 ? { mentions } : {}),
-      })
-      .catch(async (error: unknown) => {
-        await deps.db
+  const at = await inSendTurn(
+    account,
+    jid,
+    async () => {
+      const { message: row } = await messageOf(deps, accountId, messageId);
+      if (row.status !== "failed") return null;
+      const mentions = isGroupJid(jid) ? cleanWhatsAppMentions(row.mentions) : [];
+      const sent = await gateway
+        .sendText(token, {
+          to: jid,
+          text: row.body,
+          replyTo: row.replyToWaId,
+          ...(mentions.length > 0 ? { mentions } : {}),
+        })
+        .catch(async (error: unknown) => {
+          await deps.db
+            .update(messages)
+            .set({ errorText: whyFailed(error) })
+            .where(eq(messages.id, row.id));
+          await publishWhatsAppChanged(deps, account, { chatId: row.chatId });
+          throw error;
+        });
+      await deps.db.transaction(async (tx) => {
+        // The gateway's own event for it may have come first, as a message of its own: this row is that one.
+        await tx.delete(messages).where(and(eq(messages.accountId, accountId), eq(messages.waId, sent.id)));
+        await tx
           .update(messages)
-          .set({ errorText: whyFailed(error) })
+          .set({ waId: sent.id, status: "sent", errorText: null, at: sent.at, sentByUserId: userId })
           .where(eq(messages.id, row.id));
-        await publishWhatsAppChanged(deps, account, { chatId: row.chatId });
-        throw error;
       });
-    await deps.db.transaction(async (tx) => {
-      // The gateway's own event for it may have come first, as a message of its own: this row is that one.
-      await tx.delete(messages).where(and(eq(messages.accountId, accountId), eq(messages.waId, sent.id)));
-      await tx
-        .update(messages)
-        .set({ waId: sent.id, status: "sent", errorText: null, at: sent.at, sentByUserId: userId })
-        .where(eq(messages.id, row.id));
-    });
-    return sent.at;
-  });
+      return sent.at;
+    },
+    humanSendGap,
+    deps.sendQueue,
+  );
   if (at) {
+    const chats = schema.whatsappChats;
+    const atIso = at.toISOString();
+    const preview = asked.body.slice(0, 200);
+    const isNewer = sql`(${chats.lastAt} is null or ${chats.lastAt} <= ${atIso}::timestamptz)`;
     await deps.db
-      .update(schema.whatsappChats)
-      .set({ lastAt: at, lastText: asked.body.slice(0, 200), lastKind: asked.kind, lastFromMe: true })
-      .where(
-        and(
-          eq(schema.whatsappChats.id, asked.chatId),
-          sql`(${schema.whatsappChats.lastAt} is null or ${schema.whatsappChats.lastAt} <= ${at.toISOString()}::timestamptz)`,
-        ),
-      );
-    await personWrote(deps, account, asked.chatId, { quiet: true });
+      .update(chats)
+      .set({
+        lastAt: sql`case when ${isNewer} then ${atIso}::timestamptz else ${chats.lastAt} end`,
+        lastText: sql`case when ${isNewer} then ${preview} else ${chats.lastText} end`,
+        lastKind: sql`case when ${isNewer} then ${asked.kind} else ${chats.lastKind} end`,
+        lastFromMe: sql`case when ${isNewer} then true else ${chats.lastFromMe} end`,
+        personAt: new Date(),
+        needsPerson: false,
+        agentNote: "",
+        suggestion: null,
+      })
+      .where(eq(chats.id, asked.chatId));
+    await personWrote(deps, account, asked.chatId, { quiet: true, skipChatUpdate: true });
   }
   await publishWhatsAppChanged(deps, account, { chatId: asked.chatId });
   return { id: asked.id, chatId: asked.chatId, status: "sent" };
@@ -956,19 +1095,24 @@ export async function sendWhatsAppFile(
       // A voice message carries no words, and a caption is at most a message long.
       const caption = kind === "audio" ? "" : (input.caption ?? "").trim().slice(0, WHATSAPP_TEXT_MAX);
       const mentions = kind !== "audio" && isGroupJid(chat.jid) ? cleanWhatsAppMentions(input.mentions) : [];
-      const sent = await inSendTurn(account, chat.jid, async () =>
-        gateway.sendFile(await accountToken(deps, account), {
-          to: chat.jid,
-          kind,
-          bytes: Bun.file(ready.path),
-          mimeType: ready.mimeType,
-          fileName,
-          caption,
-          replyTo,
-          ...(mentions.length > 0 ? { mentions } : {}),
-          ...(ready.gif ? { gif: true } : {}),
-          ...(input.voice ? { voice: true } : {}),
-        }),
+      const sent = await inSendTurn(
+        account,
+        chat.jid,
+        async () =>
+          gateway.sendFile(await accountToken(deps, account), {
+            to: chat.jid,
+            kind,
+            bytes: Bun.file(ready.path),
+            mimeType: ready.mimeType,
+            fileName,
+            caption,
+            replyTo,
+            ...(mentions.length > 0 ? { mentions } : {}),
+            ...(ready.gif ? { gif: true } : {}),
+            ...(input.voice ? { voice: true } : {}),
+          }),
+        humanSendGap,
+        deps.sendQueue,
       );
       const audioOut =
         kind === "audio"
@@ -995,7 +1139,13 @@ export async function sendWhatsAppFile(
         // What the gateway sent (enriched with local audio waveform/duration if the provider omitted them).
         raw: audioOut.raw,
       };
-      const stored = await storeWhatsAppMessage(deps.db, account, message, { userId });
+      const stored = await storeWhatsAppMessage(
+        deps.db,
+        account,
+        message,
+        { userId },
+        { chatId: chat.id, personSent: true },
+      );
       if (!stored.fresh) {
         await deps.db
           .update(schema.whatsappMessages)
@@ -1009,7 +1159,7 @@ export async function sendWhatsAppFile(
           .put(messageId, { path: ready.path })
           .catch(() => undefined);
       }
-      await personWrote(deps, account, stored.chatId);
+      await personWrote(deps, account, stored.chatId, { skipChatUpdate: stored.personUpdated, scope: "media" });
       return { chatId: stored.chatId, kind, why, messageId: messageId ?? null };
     } finally {
       await ready.done();
@@ -1104,7 +1254,13 @@ export async function sendWhatsAppSticker(
   }
   const expires = Date.now() + STICKER_LINK_MS;
   const url = `${deps.hookBase}/api/webhooks/whatsapp-sticker/${source.id}?e=${expires}&s=${stickerSignature(account, source.id, expires)}`;
-  const sent = await gateway.sendSticker(await accountToken(deps, account), { to: chat.jid, url });
+  const sent = await inSendTurn(
+    account,
+    chat.jid,
+    async () => gateway.sendSticker(await accountToken(deps, account), { to: chat.jid, url }),
+    humanSendGap,
+    deps.sendQueue,
+  );
   const message: WhatsAppMessage = {
     id: sent.id,
     chat: bareJid(chat.jid),
@@ -1120,14 +1276,20 @@ export async function sendWhatsAppSticker(
     media: { mimeType: "image/webp", fileName: null, seconds: null },
     raw: sent.message,
   };
-  const stored = await storeWhatsAppMessage(deps.db, account, message, { userId });
+  const stored = await storeWhatsAppMessage(
+    deps.db,
+    account,
+    message,
+    { userId },
+    { chatId: chat.id, personSent: true },
+  );
   if (!stored.fresh) {
     await deps.db
       .update(schema.whatsappMessages)
       .set({ sentByUserId: userId })
       .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
   }
-  await personWrote(deps, account, stored.chatId);
+  await personWrote(deps, account, stored.chatId, { skipChatUpdate: stored.personUpdated, scope: "media" });
   return { chatId: stored.chatId };
 }
 
@@ -1453,7 +1615,10 @@ export async function deleteWhatsAppMessage(
     .update(schema.whatsappChats)
     .set({ lastText: "", lastKind: "deleted" })
     .where(and(eq(schema.whatsappChats.id, row.chatId), eq(schema.whatsappChats.lastAt, row.at)));
-  await publishWhatsAppChanged(deps, account, { chatId: row.chatId });
+  await publishWhatsAppChanged(deps, account, {
+    chatId: row.chatId,
+    scope: row.kind === "text" ? "message" : "media",
+  });
   return { deleted: true };
 }
 
@@ -1553,15 +1718,27 @@ export async function typingInWhatsAppChat(
   chatId: string,
   typing: boolean,
   recording = false,
+  options: { timings?: WhatsAppTypingTimings } = {},
 ) {
+  const authStart = performance.now();
   const account = await requireWhatsAppUse(deps.db, userId, orgId, accountId);
   const chat = await chatOf(deps, accountId, chatId);
   const gateway = gatewayOrNull(deps, account);
-  if (!gateway || account.status !== "connected") return { told: false };
+  if (!gateway || account.status !== "connected") {
+    if (options.timings) {
+      options.timings.authMs = performance.now() - authStart;
+      options.timings.gatewayMs = 0;
+    }
+    return { told: false };
+  }
+  const token = await accountToken(deps, account);
+  if (options.timings) options.timings.authMs = performance.now() - authStart;
+  const gatewayStart = performance.now();
   const told = await gateway
-    .setTyping(await accountToken(deps, account), { chat: chat.jid, typing, ...(recording ? { recording } : {}) })
+    .setTyping(token, { chat: chat.jid, typing, ...(recording ? { recording } : {}) })
     .then(() => true)
     .catch(() => false);
+  if (options.timings) options.timings.gatewayMs = performance.now() - gatewayStart;
   return { told };
 }
 
@@ -1757,7 +1934,7 @@ export async function updateWhatsAppChatMeta(
     .returning();
   if (!row) throw new NotFoundError("Conversation not found");
   if (patch.ignored) await resolveWhatsAppNeedsPerson(deps, orgId, chatId).catch(() => {});
-  await publishWhatsAppChanged(deps, account, { chatId });
+  await publishWhatsAppChanged(deps, account, { chatId, scope: "meta" });
   return chatView(row, account, new Date(), (await lastStatuses(deps, [chatId])).get(chatId) ?? null);
 }
 
@@ -1785,7 +1962,7 @@ export async function createKanbanCardFromWhatsAppChat(
     },
   );
   await deps.db.update(schema.whatsappChats).set({ kanbanCardId: card.id }).where(eq(schema.whatsappChats.id, chatId));
-  await publishWhatsAppChanged(deps, account, { chatId });
+  await publishWhatsAppChanged(deps, account, { chatId, scope: "meta" });
   return { id: card.id, boardId: card.boardId, listId: card.listId, title: card.title, due: card.due, done: card.done };
 }
 
@@ -1827,14 +2004,20 @@ async function personWrote(
   deps: WhatsAppDeps,
   account: WhatsAppAccountRow,
   chatId: string,
-  options: { quiet?: boolean } = {},
+  options: { quiet?: boolean; skipChatUpdate?: boolean; scope?: WhatsAppChangedScope } = {},
 ) {
-  await deps.db
-    .update(schema.whatsappChats)
-    .set({ personAt: new Date(), needsPerson: false, agentNote: "", suggestion: null })
-    .where(eq(schema.whatsappChats.id, chatId));
-  await resolveWhatsAppNeedsPerson(deps, account.orgId, chatId).catch(() => {});
-  if (!options.quiet) await publishWhatsAppChanged(deps, account, { chatId });
+  if (!options.skipChatUpdate) {
+    await deps.db
+      .update(schema.whatsappChats)
+      .set({ personAt: new Date(), needsPerson: false, agentNote: "", suggestion: null })
+      .where(eq(schema.whatsappChats.id, chatId));
+  }
+  await Promise.all([
+    resolveWhatsAppNeedsPerson(deps, account.orgId, chatId).catch(() => {}),
+    ...(options.quiet
+      ? []
+      : [publishWhatsAppChanged(deps, account, { chatId, ...(options.scope ? { scope: options.scope } : {}) })]),
+  ]);
 }
 
 /** Where a person sends from: the number, connected, and the conversation. */
@@ -1869,7 +2052,7 @@ export async function sendWhatsAppDriveFile(
     },
     { userId },
   );
-  await personWrote(deps, account, chat.id);
+  await personWrote(deps, account, chat.id, { scope: "media" });
   return { chatId: chat.id, kind: sent.kind, messageId: await idOfWa(deps, accountId, sent.id) };
 }
 
@@ -2022,7 +2205,7 @@ export async function handoffWhatsAppChat(
     toUserId: input.toUserId,
     note: note || undefined,
   }).catch(() => {});
-  await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+  await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "meta" });
   return { chatId: chat.id, toUserId: input.toUserId };
 }
 
@@ -2065,7 +2248,7 @@ export async function sendWhatsAppVoiceText(
     .update(schema.whatsappMessages)
     .set({ body: text })
     .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
-  await personWrote(deps, account, chat.id);
+  await personWrote(deps, account, chat.id, { scope: "media" });
   return { chatId: chat.id, messageId: await idOfWa(deps, accountId, sent.id) };
 }
 
@@ -2105,8 +2288,9 @@ export async function sendWhatsAppPix(
   const { sent, stored } = await deliverWhatsAppText(
     deps,
     account,
-    { to: chat.jid, text, raw: { _pix: pix } },
+    { to: chat.jid, chatId: chat.id, text, raw: { _pix: pix } },
     { userId },
+    { personSent: true },
   );
   if (!stored.fresh) {
     await deps.db
@@ -2114,7 +2298,7 @@ export async function sendWhatsAppPix(
       .set({ sentByUserId: userId, raw: { _pix: pix } })
       .where(and(eq(schema.whatsappMessages.accountId, accountId), eq(schema.whatsappMessages.waId, sent.id)));
   }
-  await personWrote(deps, account, stored.chatId);
+  await personWrote(deps, account, stored.chatId, { skipChatUpdate: stored.personUpdated });
   return { chatId: stored.chatId, messageId: stored.messageId ?? (await idOfWa(deps, accountId, sent.id)), pix };
 }
 
@@ -2197,9 +2381,17 @@ export async function sendWhatsAppSuggestion(
     }
   }
   const messageIds: string[] = [];
+  let personUpdated = false;
   try {
     for (const text of texts) {
-      const { sent, stored } = await deliverWhatsAppText(deps, account, { to: chat.jid, text }, { userId });
+      const { sent, stored } = await deliverWhatsAppText(
+        deps,
+        account,
+        { to: chat.jid, chatId: chat.id, text },
+        { userId },
+        { personSent: true },
+      );
+      personUpdated = personUpdated || stored.personUpdated;
       if (!stored.fresh) {
         await deps.db
           .update(schema.whatsappMessages)
@@ -2216,7 +2408,7 @@ export async function sendWhatsAppSuggestion(
           deps,
           account,
           userId,
-          { to: chat.jid, text: texts.join("\n\n"), replyTo: null },
+          { to: chat.jid, chatId: chat.id, text: texts.join("\n\n"), replyTo: null },
           error,
         );
         return {
@@ -2230,13 +2422,13 @@ export async function sendWhatsAppSuggestion(
       await restoreIfEmpty();
       throw error;
     }
-    await personWrote(deps, account, chatId);
+    await personWrote(deps, account, chatId, { skipChatUpdate: personUpdated });
     if (input.keepFailed && error instanceof WhatsAppGatewayError) {
       const failed = await keepFailedText(
         deps,
         account,
         userId,
-        { to: chat.jid, text: texts.slice(messageIds.length).join("\n\n"), replyTo: null },
+        { to: chat.jid, chatId: chat.id, text: texts.slice(messageIds.length).join("\n\n"), replyTo: null },
         error,
       );
       return {
@@ -2249,7 +2441,7 @@ export async function sendWhatsAppSuggestion(
     }
     throw error;
   }
-  await personWrote(deps, account, chatId);
+  await personWrote(deps, account, chatId, { skipChatUpdate: personUpdated });
   return { chatId, sentCount: messageIds.length, messageIds };
 }
 

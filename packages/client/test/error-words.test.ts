@@ -560,9 +560,13 @@ const PLAIN_LINE = new Set([
   "review.bad_whatsapp",
   "video_review.no_channel",
   "video_review.nobody_here",
+  "video_review.no_measurer",
   "video_review.no_page",
   "video_review.no_pages",
+  "video_review.no_reference",
   "video_review.no_speech",
+  "video_review.no_task",
+  "video_review.no_template",
   "video_review.no_words",
   "video_review.not_author",
   "video_review.not_open",
@@ -573,6 +577,7 @@ const PLAIN_LINE = new Set([
   "video_review.nothing_to_change",
   "video_review.page_not_inlined",
   "video_review.page_too_large",
+  "video_review.qa_failed",
   "video_review.sent",
   "video_review.stale_version",
   "video_review.too_large",
@@ -781,6 +786,8 @@ const PLAIN_LINE = new Set([
   "upload.wrong_machine",
   "voice.bad_type",
   "voice.client_id_required",
+  // Only an API client can request a stage change for reference or finance cards. Both apps exclude them.
+  "portal.card_not_movable",
   // Only the client's own page (`/p/<token>`, no account) meets these, and it words them itself, in the client's
   // language (`refused` in `apps/web/src/pages/client-portal/words.ts`).
   "portal.bad_file",

@@ -1,7 +1,7 @@
 /**
- * `agentes-server`: DougBot with nothing else to install (native mode, ADR 0060 §2). One program
+ * `dougbot-server`: DougBot with nothing else to install (native mode, ADR 0060 §2). One program
  * whose database is built in (PGlite: `DATABASE_URL=pglite:///<folder>`), keeping everything in one
- * folder, `--data` (`~/.agentes` by default):
+ * folder, `--data` (`~/.dougbot` by default):
  *
  *   .env             the settings, mode 600; variables already in the environment win over it
  *   db/              the database
@@ -14,12 +14,14 @@
  *
  * It listens on 127.0.0.1 only and answers only its own addresses (`ownHostsOnly`).
  */
+
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join, resolve, win32 } from "node:path";
 import { format, parseArgs } from "node:util";
 import { exeName, sidecarDirs } from "@dougbot/adapters";
+import { dougbotEnv } from "@dougbot/adapters/env-names";
 import { loadConfig } from "@dougbot/config";
 import {
   createDatabase,
@@ -38,14 +40,18 @@ import {
 import { passwordLinkByEmail, passwordLinkNobody, passwordLinkNote } from "@dougbot/engine";
 import { INSTALL_DOCS_URL } from "@dougbot/i18n/help";
 import { envEntries, upsertEnv } from "@dougbot/setup/src/lib";
+import { nativeDataFolder } from "../../../scripts/native-package-data";
 import { expandHome } from "../runner/config";
 import { acquireLock, type LockResult } from "../runner/lock";
 import { RotatingFile } from "../runner/logfile";
 import {
+  launchdPlistPath,
+  launchdPlistText,
   removeUserService,
   type ServiceDefinition,
   startLaunchAgent,
   startUserUnit,
+  systemdUnitPath,
   systemdUnitText,
   systemdUserAvailable,
   userServiceStatus,
@@ -63,38 +69,38 @@ const LOCK_FILE = "server.lock";
 
 /**
  * The installed package around this file: `<package>/server/lib/native.js` once bundled, next to
- * `<package>/web` and `<package>/bin/agentes-server` (`scripts/native-package.ts`).
+ * `<package>/web` and `<package>/bin/dougbot-server` (`scripts/native-package.ts`).
  */
 const PACKAGE = resolve(import.meta.dir, "..", "..");
 
-const USAGE = `agentes-server ${version}: DougBot on this computer, with its database built in.
+const USAGE = `dougbot-server ${version}: DougBot on this computer, with its database built in.
 
 Usage:
-  agentes-server [--data <folder>] [--until-stdin-ends]
+  dougbot-server [--data <folder>] [--until-stdin-ends]
       Runs DougBot until it's stopped (Ctrl-C, or the end of stdin with --until-stdin-ends).
-      The folder (default ~/.agentes) keeps everything. A new one gets its settings, in .env, the
-      first time.
-  agentes-server migrate [--data <folder>]
+      The folder (default ~/.dougbot) keeps everything. A new one gets its settings, in .env, the
+      first time. Recognized DougBot installs in ~/.agentes continue there. Use --data to choose explicitly.
+  dougbot-server migrate [--data <folder>]
       Updates the database to this version, then exits.
-  agentes-server db dump [--data <folder>] [--out <file>]
+  dougbot-server db dump [--data <folder>] [--out <file>]
       The whole database as SQL (to the screen without --out). psql restores it into the
       Postgres of the Docker install.
-  agentes-server db restore [--data <folder>] --in <file>
+  dougbot-server db restore [--data <folder>] --in <file>
       Puts a dump into a folder with no database yet, or with one this version can't open (an
       upgrade: that one moves to backups/).
-  agentes-server db check [--data <folder>]
+  dougbot-server db check [--data <folder>]
       Opens the database and prints what wrote it.
-  agentes-server telemetry [--data <folder>]
+  dougbot-server telemetry [--data <folder>]
       Prints the next anonymous usage report, exactly, and sends nothing. TELEMETRY=off in the
       folder's .env turns the report off.
-  agentes-server password-link <email> [--data <folder>]
+  dougbot-server password-link <email> [--data <folder>]
       Prints a link that sets a new password for that account, once, within an hour, for
       whoever forgot theirs on a server that sends no email. Stop the server first.
-  agentes-server version
-  agentes-server service install|uninstall|status [--data <folder>]
+  dougbot-server version
+  dougbot-server service install|uninstall|status [--data <folder>]
       Starts it with this computer: at login on macOS, and from boot on Linux.
 
-Exit codes: 0 stopped, 1 an error, 3 another agentes-server uses the folder, 4 the database needs
+Exit codes: 0 stopped, 1 an error, 3 another dougbot-server uses the folder, 4 the database needs
 an upgrade (db dump with the previous version, then db restore with this one), 5 the port is taken,
 6 another build (such as agentes.chat) migrated the database, so this one never opens it.`;
 
@@ -113,7 +119,7 @@ export function nativeFiles(dir: string) {
 /** Where a restore builds the new database, and where it waits once complete, before taking `db`'s place. */
 const restoreFolders = (db: string) => ({ building: `${db}.new`, complete: `${db}.restored` });
 
-const ENV_HEADER = `# DougBot on this computer, with its database built in (agentes-server). The guide:
+const ENV_HEADER = `# DougBot on this computer, with its database built in (dougbot-server). The guide:
 # ${INSTALL_DOCS_URL}. DOUGBOT_SECRET encrypts the keys stored in the database: it
 # travels with the folder in a backup, and changing it makes them unreadable.
 `;
@@ -261,7 +267,7 @@ function lockFolder(dir: string): LockResult {
 }
 
 const lockedMessage = (dir: string, pid: number) =>
-  `Another agentes-server is using ${dir} (pid ${pid}). Stop it first, or use another folder (--data).`;
+  `Another dougbot-server is using ${dir} (pid ${pid}). Stop it first, or use another folder (--data).`;
 
 const PARENT_CHECK_MS = 2000;
 
@@ -306,7 +312,7 @@ function stopWhenStdinEnds(): { up: () => void } {
   };
 }
 
-/** `agentes-server [--data <dir>]`: runs until SIGTERM or SIGINT (`startServer` drains and exits). */
+/** `dougbot-server [--data <dir>]`: runs until SIGTERM or SIGINT (`startServer` drains and exits). */
 async function run(dir: string, untilStdinEnds = false): Promise<number> {
   const stdin = untilStdinEnds ? stopWhenStdinEnds() : null;
   const files = nativeFiles(dir);
@@ -433,7 +439,7 @@ async function check(dir: string): Promise<number> {
   return EXIT.ok;
 }
 
-/** `agentes-server telemetry`: the next usage report on stdout, as `main.ts telemetry` prints it; sends nothing. */
+/** `dougbot-server telemetry`: the next usage report on stdout, as `main.ts telemetry` prints it; sends nothing. */
 async function telemetry(dir: string): Promise<number> {
   const lock = lockFolder(dir);
   if (!lock.ok) return fail(EXIT.locked, lockedMessage(dir, lock.holder.pid));
@@ -452,7 +458,7 @@ async function telemetry(dir: string): Promise<number> {
 }
 
 /**
- * `agentes-server password-link <email>` (ADR 0158): a new-password link for that account, printed. With the server
+ * `dougbot-server password-link <email>` (ADR 0158): a new-password link for that account, printed. With the server
  * stopped: its database is the folder's, and only one process opens it.
  */
 async function passwordLink(dir: string, email: string): Promise<number> {
@@ -474,13 +480,20 @@ async function passwordLink(dir: string, email: string): Promise<number> {
   return EXIT.ok;
 }
 
+/** The folder `--data` names when it isn't given: DougBot's own (docs/adr/doug-0206-own-folders.md). */
+export const DEFAULT_DATA = "~/.dougbot";
+
+/** The service's names: DougBot's own, so agentes.chat's terminal install (`agentes-server`, `chat.agentes.server`) is never replaced. */
+export const SERVICE_NAMES = { unit: "dougbot-server", label: "app.dougbot.server" } as const;
+/** The names DougBot's service had before, which agentes.chat's still has: removed only when it runs this folder. */
+export const LEGACY_SERVICE_NAMES = { unit: "agentes-server", label: "chat.agentes.server" } as const;
+
 /** The server as a background service of the person's own account (never root). */
 export function serviceDefinition(dir: string, manager: "systemd" | "launchd"): ServiceDefinition {
   return {
-    unit: "agentes-server",
-    label: "chat.agentes.server",
+    ...SERVICE_NAMES,
     description: "DougBot",
-    program: [join(PACKAGE, "bin", "agentes-server")],
+    program: [join(PACKAGE, "bin", "dougbot-server")],
     args: ["--data", dir],
     env: [[SERVICE_ENV, manager]],
     // Stopped on purpose, a database that needs its upgrade or one another build migrated: starting again
@@ -489,26 +502,61 @@ export function serviceDefinition(dir: string, manager: "systemd" | "launchd"): 
   };
 }
 
+/**
+ * This folder's service under the older names, when there is one: its file runs `--data <dir>` (`ownsFolder`).
+ * agentes.chat's own service, which has those names too, runs its own folder and is never touched.
+ */
+function legacyServiceOf(dir: string): typeof LEGACY_SERVICE_NAMES | null {
+  const file =
+    process.platform === "darwin"
+      ? launchdPlistPath(os.homedir(), LEGACY_SERVICE_NAMES.label)
+      : systemdUnitPath(os.homedir(), LEGACY_SERVICE_NAMES.unit);
+  try {
+    return ownsFolder(readFileSync(file, "utf8"), dir) ? LEGACY_SERVICE_NAMES : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether a service file (a launchd plist or a systemd unit) runs the server of `dir`: its `--data` is written as this
+ * program writes it for `dir` (quoted or escaped alike), and nothing follows it.
+ */
+export function ownsFolder(text: string, dir: string): boolean {
+  if (text.includes("<plist")) {
+    const mine = launchdPlistText(serviceDefinition(dir, "launchd"));
+    const at = mine.indexOf("<string>--data</string>");
+    const data = mine.slice(at, mine.indexOf("</string>", mine.indexOf("<string>", at + 1)) + "</string>".length);
+    return at >= 0 && text.includes(`${data}\n  </array>`);
+  }
+  const execOf = (unit: string) => unit.split("\n").find((line) => line.startsWith("ExecStart=")) ?? "";
+  const mine = execOf(systemdUnitText(serviceDefinition(dir, "systemd"), "default.target"));
+  const data = mine.slice(mine.lastIndexOf(" --data "));
+  return mine.includes(" --data ") && execOf(text).endsWith(data);
+}
+
 /** Exit codes after which a service isn't started again. */
 const FINAL_EXITS: number[] = [EXIT.upgrade, EXIT.otherBuild];
 /** Set in the service's environment: which system starts it. */
-const SERVICE_ENV = "AGENTES_SERVER_SERVICE";
+const SERVICE_ENV = "DOUGBOT_SERVER_SERVICE" as const;
 
 /** launchd starts a service again after any exit but 0, so under it a final exit is 0 (its message is in the log). */
 const serviceExit = (code: number) =>
-  process.env[SERVICE_ENV] === "launchd" && FINAL_EXITS.includes(code) ? EXIT.ok : code;
+  dougbotEnv(process.env, SERVICE_ENV) === "launchd" && FINAL_EXITS.includes(code) ? EXIT.ok : code;
 
 function service(action: string | undefined, dir: string): number {
   const d = serviceDefinition(dir, process.platform === "darwin" ? "launchd" : "systemd");
   const print = (line: string) => console.log(line);
   if (process.platform !== "linux" && process.platform !== "darwin") {
-    return fail(EXIT.error, "agentes-server runs as a service on macOS and Linux.");
+    return fail(EXIT.error, "dougbot-server runs as a service on macOS and Linux.");
   }
+  const legacy = legacyServiceOf(dir);
   if (action === "status") {
-    print(userServiceStatus(d) ?? "Not installed.");
+    print(userServiceStatus(d) ?? (legacy ? userServiceStatus(legacy) : null) ?? "Not installed.");
     return EXIT.ok;
   }
   if (action === "uninstall") {
+    if (legacy) print(`Removed ${removeUserService(legacy)}.`);
     print(`Removed ${removeUserService(d)}.`);
     return EXIT.ok;
   }
@@ -516,6 +564,8 @@ function service(action: string | undefined, dir: string): number {
   const [launcher = ""] = d.program;
   if (!existsSync(launcher)) return fail(EXIT.error, `Install DougBot first: ${launcher} isn't there.`);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // The same folder under the older names: replaced, never run twice.
+  if (legacy) print(`Removed ${removeUserService(legacy)}, this folder's service under its older name.`);
   if (process.platform === "darwin") {
     if (!startLaunchAgent(d, { print })) return EXIT.error;
     print(`DougBot starts at login now. Its log: ${nativeFiles(dir).log}`);
@@ -546,9 +596,18 @@ async function runCommand(argv: string[]): Promise<number> {
     return fail(EXIT.error, `${(error as Error).message}\n\n${USAGE}`);
   }
   const { command, values } = parsed;
-  const dir = expandHome(values.data ?? "~/.agentes");
   try {
-    switch (command.join(" ")) {
+    const action = command.join(" ");
+    if (action === "version") {
+      console.log(JSON.stringify({ version, pgMajor: PG_MAJOR, pglite: PGLITE_VERSION }));
+      return EXIT.ok;
+    }
+    if (action === "help") {
+      console.log(USAGE);
+      return EXIT.ok;
+    }
+    const dir = values.data === undefined ? nativeDataFolder(os.homedir()) : expandHome(values.data);
+    switch (action) {
       case "":
         return await run(dir, values["until-stdin-ends"] === true);
       case "migrate":
@@ -561,12 +620,6 @@ async function runCommand(argv: string[]): Promise<number> {
         return await check(dir);
       case "telemetry":
         return await telemetry(dir);
-      case "version":
-        console.log(JSON.stringify({ version, pgMajor: PG_MAJOR, pglite: PGLITE_VERSION }));
-        return EXIT.ok;
-      case "help":
-        console.log(USAGE);
-        return EXIT.ok;
       default:
         if (command[0] === "service" && command.length <= 2) return service(command[1], dir);
         if (command[0] === "password-link" && command.length === 2) return await passwordLink(dir, command[1] ?? "");

@@ -11,13 +11,13 @@ import { openLink } from "@/lib/open-link";
 import { useOrg } from "@/providers/org";
 import { Button, GroupedHeader, GroupedList, GroupedRow, Locked, Text } from "@/ui";
 import { router } from "@/ui/navigation";
-import { Note } from "../ai/parts";
 import { SetupWait } from "../computer/SetupWait";
 import { AgentComputers, HostComputerOff } from "../settings/ComputersScreen";
 import { Gap, SettingsPage } from "../settings/parts";
 import { firstUseCopy } from "../shared/first-use";
 import { useColors } from "../shared/hooks";
 import { Loaded } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { AccountComputers } from "./AccountComputers";
 import { DevicePortrait, JoinRequestCard, StatusLine } from "./parts";
 import { useDevices } from "./queries";
@@ -76,7 +76,7 @@ export function DevicesScreen() {
         <ActivityIndicator color={c.muted} style={styles.loading} />
       ) : list.isError && !list.data ? (
         <View style={styles.note}>
-          <Note icon="x">{t("common.loadFailed")}</Note>
+          <RetryLine onRetry={() => void list.refetch()} />
           <Button size="sm" variant="secondary" label={t("common.retry")} onPress={() => void list.refetch()} />
         </View>
       ) : (

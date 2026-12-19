@@ -13,261 +13,7 @@
  *   lenses (active conversation, Doug hero, header pill, rail buttons, settings selection), and solid scrollable panes
  *   (`.shell__pages`) so scrolling paints no extra `backdrop-filter`.
  */
-html[data-shape="lab"],
-html[data-shape="lab"][data-theme="dark"],
-html[data-shape="lab"] [data-theme="dark"] {
-  --lab-ground: #070809;
-  --lab-pane: #101213;
-  --lab-raised: #16181a;
-  /* Conversation bubbles & inline cards (ADR doug-0046 addendum 2026-12-04): directional specular glass depth over the stage. */
-  --lab-theirs: #1b1e22;
-  --lab-theirs-rim: rgba(255, 255, 255, 0.085);
-  --lab-theirs-glass: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.072) 0%,
-    rgba(255, 255, 255, 0.036) 52%,
-    rgba(255, 255, 255, 0.022) 100%
-  );
-  --lab-theirs-border-top: rgba(255, 255, 255, 0.14);
-  --lab-theirs-border-left: rgba(255, 255, 255, 0.09);
-  --lab-theirs-border-right: rgba(255, 255, 255, 0.055);
-  --lab-theirs-border-bottom: rgba(255, 255, 255, 0.045);
-  --lab-theirs-spec: rgba(255, 255, 255, 0.09);
-  --lab-mine: #1f2d16;
-  --lab-mine-rim: rgba(197, 255, 82, 0.09);
-  --lab-mine-glass: linear-gradient(
-    160deg,
-    rgba(168, 255, 52, 0.135) 0%,
-    rgba(126, 210, 32, 0.08) 52%,
-    rgba(92, 164, 20, 0.05) 100%
-  );
-  --lab-mine-border-top: rgba(210, 252, 128, 0.22);
-  --lab-mine-border-left: rgba(197, 255, 82, 0.13);
-  --lab-mine-border-right: rgba(197, 255, 82, 0.075);
-  --lab-mine-border-bottom: rgba(197, 255, 82, 0.055);
-  --lab-mine-spec: rgba(216, 255, 138, 0.12);
-  --lab-widget-bg:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.022) 45%, rgba(18, 21, 26, 0.98) 100%),
-    #1a1d23;
-  --lab-widget-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.25), 0 14px 32px -18px rgba(0, 0, 0, 0.78);
-  --lab-control: rgba(255, 255, 255, 0.055);
-  --lab-hover: rgba(255, 255, 255, 0.065);
-  --lab-active: rgba(255, 255, 255, 0.11);
-  --lab-hair: rgba(255, 255, 255, 0.085);
-  --lab-float-bg: #141618;
-  --lab-top-spec: rgba(255, 255, 255, 0.16);
-  --lab-head-top-spec: rgba(255, 255, 255, 0.22);
-  --lab-radius: 22px;
-  --lab-glass-blur: 18px;
-  --lab-ground-art:
-    radial-gradient(640px 420px at 8% 4%, rgba(164, 255, 48, 0.075), transparent 70%),
-    radial-gradient(680px 520px at 94% 12%, rgba(206, 218, 232, 0.12), transparent 68%),
-    radial-gradient(600px 400px at 42% 106%, rgba(176, 190, 206, 0.09), transparent 70%);
-  --lab-glass-bg:
-    linear-gradient(155deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.03) 38%, rgba(16, 19, 22, 0.74) 100%),
-    rgba(17, 19, 21, 0.78);
-  --lab-glass-rim: linear-gradient(
-    138deg,
-    rgba(255, 255, 255, 0.45) 0%,
-    rgba(210, 220, 232, 0.15) 24%,
-    rgba(255, 255, 255, 0.04) 52%,
-    rgba(190, 204, 220, 0.12) 78%,
-    rgba(255, 255, 255, 0.26) 100%
-  );
-  --lab-glass-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.05),
-    0 24px 48px -20px rgba(0, 0, 0, 0.85);
-  --lab-pane-rim: linear-gradient(
-    142deg,
-    rgba(255, 255, 255, 0.26) 0%,
-    rgba(255, 255, 255, 0.08) 28%,
-    rgba(255, 255, 255, 0.035) 62%,
-    rgba(255, 255, 255, 0.14) 100%
-  );
-  --lab-pane-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 24px 52px -24px rgba(0, 0, 0, 0.78);
-  --lab-well-bg: linear-gradient(180deg, rgba(0, 0, 0, 0.42), rgba(255, 255, 255, 0.035));
-  --lab-well-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.52), inset 0 -1px 0 rgba(255, 255, 255, 0.15),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.055);
-  --lab-well-focus:
-    inset 0 2px 5px rgba(0, 0, 0, 0.52), inset 0 -1px 0 rgba(255, 255, 255, 0.26),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22);
-  --lab-lens-bg: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.16),
-    rgba(255, 255, 255, 0.055) 55%,
-    rgba(215, 228, 240, 0.1)
-  );
-  --lab-lens-hover-bg: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.105),
-    rgba(255, 255, 255, 0.035) 60%,
-    rgba(215, 228, 240, 0.06)
-  );
-  --lab-pill-hover-bg: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.22),
-    rgba(255, 255, 255, 0.085) 55%,
-    rgba(215, 228, 240, 0.14)
-  );
-  --lab-lens-shadow:
-    inset 0 1.25px 0 rgba(255, 255, 255, 0.36), inset 0 0 0 1px rgba(255, 255, 255, 0.13),
-    0 8px 20px -10px rgba(0, 0, 0, 0.72);
-  --lab-lens-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --lab-lime-bg: linear-gradient(160deg, #d8ff72 0%, #a8ff1e 50%, #86e604 100%);
-  --lab-lime-ink: #0c1c00;
-  --lab-lime-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.72), inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 4px 12px -4px rgba(0, 0, 0, 0.45);
-  /* The composer's liquid glass: a clear tint and a top-down sheen on the blur's own layer, its edge drawn in light. */
-  --lab-composer-bg:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.09) 0%,
-      rgba(255, 255, 255, 0.02) 48%,
-      rgba(255, 255, 255, 0.045) 100%
-    ),
-    rgba(20, 23, 26, 0.42);
-  --lab-composer-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.1), inset 0 0 22px rgba(255, 255, 255, 0.035),
-    0 20px 44px -18px rgba(0, 0, 0, 0.82);
-  --lab-composer-focus-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.08),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.2), inset 0 0 22px rgba(255, 255, 255, 0.045),
-    0 22px 48px -18px rgba(0, 0, 0, 0.88);
-  --lab-card-bg: linear-gradient(165deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018)), #151719;
-  --lab-card-rim: linear-gradient(
-    142deg,
-    rgba(255, 255, 255, 0.22),
-    rgba(255, 255, 255, 0.06) 35%,
-    rgba(255, 255, 255, 0.03) 65%,
-    rgba(255, 255, 255, 0.12)
-  );
-  --lab-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 24px -16px rgba(0, 0, 0, 0.65);
-  --lab-sheen: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.16) 48%, transparent 74%);
-  --lab-pointer-spec: rgba(255, 255, 255, 0.11);
-  --lab-composer-ready-shadow:
-    inset 0 1px 0 rgba(216, 255, 114, 0.34), inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent),
-    0 16px 36px -18px rgba(0, 0, 0, 0.78);
-  --lab-silver: var(--lab-glass-bg);
-  --lab-silver-rim: var(--lab-glass-shadow);
-  --lab-light: var(--dg-reflection);
-  --lab-rim: var(--dg-edge);
-  /* No glow around green (the main action stays tactile glass without halo). */
-  --dg-glow: transparent;
-}
-html[data-shape="lab"][data-theme="light"],
-html[data-shape="lab"] [data-theme="light"] {
-  --lab-ground: #dfe5ea;
-  --lab-pane: #f7f9fb;
-  --lab-raised: #ffffff;
-  --lab-theirs: #ffffff;
-  --lab-theirs-rim: rgba(15, 24, 34, 0.04);
-  --lab-theirs-glass: linear-gradient(155deg, #ffffff 0%, #f7faff 56%, #eef3f8 100%);
-  --lab-theirs-border-top: #ffffff;
-  --lab-theirs-border-left: rgba(255, 255, 255, 0.85);
-  --lab-theirs-border-right: rgba(168, 182, 198, 0.42);
-  --lab-theirs-border-bottom: rgba(168, 182, 198, 0.52);
-  --lab-theirs-spec: #ffffff;
-  --lab-mine: var(--vd-mine);
-  --lab-mine-rim: rgba(80, 150, 0, 0.08);
-  --lab-mine-glass: linear-gradient(155deg, #eefbd6 0%, #dff5b4 54%, #e6f8c4 100%);
-  --lab-mine-border-top: #ffffff;
-  --lab-mine-border-left: rgba(255, 255, 255, 0.85);
-  --lab-mine-border-right: rgba(92, 160, 20, 0.26);
-  --lab-mine-border-bottom: rgba(80, 150, 0, 0.32);
-  --lab-mine-spec: #ffffff;
-  --lab-widget-bg: linear-gradient(165deg, #ffffff 0%, #f7fafd 100%);
-  --lab-widget-shadow: inset 0 1.5px 0 #ffffff, 0 12px 28px -18px rgba(24, 36, 48, 0.22);
-  --lab-control: rgba(184, 198, 212, 0.28);
-  --lab-hover: rgba(15, 24, 34, 0.048);
-  --lab-active: rgba(255, 255, 255, 0.88);
-  --lab-hair: rgba(15, 24, 34, 0.085);
-  --lab-float-bg: #ffffff;
-  --lab-top-spec: #ffffff;
-  --lab-head-top-spec: #ffffff;
-  --lab-ground-art:
-    radial-gradient(640px 420px at 8% 4%, rgba(164, 240, 40, 0.14), transparent 72%),
-    radial-gradient(680px 520px at 94% 12%, rgba(255, 255, 255, 0.88), transparent 70%),
-    radial-gradient(620px 420px at 42% 106%, rgba(190, 206, 222, 0.55), transparent 70%);
-  --lab-glass-bg: linear-gradient(
-    155deg,
-    rgba(255, 255, 255, 0.88) 0%,
-    rgba(246, 250, 254, 0.64) 48%,
-    rgba(238, 244, 250, 0.78) 100%
-  );
-  --lab-glass-rim: linear-gradient(
-    138deg,
-    #ffffff 0%,
-    rgba(255, 255, 255, 0.96) 20%,
-    rgba(176, 190, 204, 0.62) 44%,
-    rgba(255, 255, 255, 0.65) 62%,
-    rgba(168, 182, 196, 0.65) 82%,
-    #ffffff 100%
-  );
-  --lab-glass-shadow:
-    inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgba(15, 24, 34, 0.05), 0 18px 36px -20px rgba(24, 36, 48, 0.24);
-  --lab-pane-rim: linear-gradient(
-    142deg,
-    #ffffff 0%,
-    rgba(255, 255, 255, 0.85) 26%,
-    rgba(174, 188, 202, 0.45) 58%,
-    rgba(255, 255, 255, 0.92) 100%
-  );
-  --lab-pane-shadow: inset 0 1.5px 0 #ffffff, 0 18px 40px -24px rgba(24, 36, 48, 0.18);
-  --lab-well-bg: linear-gradient(180deg, rgba(182, 196, 210, 0.34), rgba(255, 255, 255, 0.52));
-  --lab-well-shadow:
-    inset 0 2px 5px rgba(28, 42, 56, 0.11), inset 0 -1px 0 #ffffff, inset 0 0 0 1px rgba(28, 42, 56, 0.075);
-  --lab-well-focus:
-    inset 0 2px 5px rgba(28, 42, 56, 0.11), inset 0 -1px 0 #ffffff, inset 0 0 0 1px rgba(28, 42, 56, 0.24);
-  --lab-lens-bg: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.98),
-    rgba(242, 247, 252, 0.82) 58%,
-    rgba(255, 255, 255, 0.94)
-  );
-  --lab-lens-hover-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.72), rgba(242, 247, 252, 0.48));
-  --lab-pill-hover-bg: linear-gradient(160deg, #ffffff, rgba(246, 250, 254, 0.92) 58%, #ffffff);
-  --lab-lens-shadow:
-    inset 0 1.5px 0 #ffffff, inset 0 0 0 1px rgba(15, 24, 34, 0.085), 0 8px 18px -10px rgba(24, 36, 48, 0.22);
-  --lab-lens-hover-shadow:
-    inset 0 1px 0 #ffffff, inset 0 0 0 1px rgba(15, 24, 34, 0.06), 0 4px 10px -8px rgba(24, 36, 48, 0.14);
-  --lab-lime-bg: linear-gradient(160deg, #d8ff72 0%, #aef92c 52%, #92e808 100%);
-  --lab-lime-ink: #153100;
-  --lab-lime-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.88), inset 0 -1px 0 rgba(48, 96, 0, 0.22),
-    inset 0 0 0 1px rgba(56, 110, 0, 0.22), 0 4px 12px -6px rgba(24, 48, 0, 0.22);
-  --lab-composer-bg:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.66) 0%, rgba(255, 255, 255, 0.3) 52%, rgba(255, 255, 255, 0.44) 100%),
-    rgba(236, 242, 248, 0.34);
-  --lab-composer-shadow:
-    inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(24, 36, 48, 0.08),
-    0 14px 32px -16px rgba(24, 36, 48, 0.22);
-  --lab-composer-focus-shadow:
-    inset 0 1.5px 0 #ffffff, inset 0 -1px 0 rgba(255, 255, 255, 0.7), inset 0 0 0 1px rgba(24, 36, 48, 0.18),
-    0 18px 36px -16px rgba(24, 36, 48, 0.26);
-  --lab-card-bg: linear-gradient(180deg, #ffffff, #fafcfe);
-  --lab-card-rim: linear-gradient(142deg, #ffffff, rgba(182, 196, 210, 0.55) 45%, #ffffff 100%);
-  --lab-card-shadow: inset 0 1.5px 0 #ffffff, 0 8px 20px -14px rgba(24, 36, 48, 0.14);
-  --lab-sheen: linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.72) 48%, transparent 74%);
-  --lab-pointer-spec: rgba(255, 255, 255, 0.56);
-  --lab-composer-ready-shadow:
-    inset 0 1.5px 0 #ffffff, inset 0 0 0 1px rgba(72, 136, 0, 0.34), 0 18px 36px -16px rgba(24, 48, 0, 0.22);
-}
-@media (prefers-reduced-transparency: reduce) {
-  html[data-shape="lab"],
-  html[data-shape="lab"][data-theme="dark"],
-  html[data-shape="lab"] [data-theme="dark"] {
-    --lab-glass-bg: linear-gradient(155deg, rgba(30, 33, 37, 0.94), rgba(16, 18, 20, 0.96));
-    --lab-composer-bg: linear-gradient(160deg, rgba(32, 35, 39, 0.94), rgba(18, 20, 23, 0.96));
-  }
-  html[data-shape="lab"][data-theme="light"],
-  html[data-shape="lab"] [data-theme="light"] {
-    --lab-glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.96), rgba(242, 247, 252, 0.94));
-    --lab-composer-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.98), rgba(245, 249, 253, 0.96));
-  }
-}
+@import "@dougbot/ui/lab-tokens.css";
 
 /* What the full look blurs, named (a universal reset would be matched against every element on each recalc). */
 html[data-shape="lab"]
@@ -310,10 +56,22 @@ html[data-shape="lab"] .shell {
 html[data-shape="lab"] .ac-dialog__scrim {
   background: rgba(0, 0, 0, 0.55);
 }
+/* What floats with its blur off stands on a solid ground (rule 58). */
+html[data-shape="lab"] {
+  --vd-float-solid: 100%;
+}
+html[data-shape="lab"] :is(.drive-selbar, .drive-uploads) {
+  background: var(--lab-pane);
+}
 
-/* Tactile lime CTAs keep a crisp white top specular inset and no outer neon glow. Focused buttons keep their ring. */
+/* Tactile lime CTAs keep a crisp white top specular inset and no outer neon glow. Focused buttons keep their ring. One
+   that is off is never lit (its quiet look is vidro.css's); one that is loading is. */
 html[data-shape="lab"]
-:is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-btn:is([data-ready], [data-mode="stop"])):not(:focus-visible) {
+:is(
+  .ac-btn--primary:not(:where(:disabled, [aria-disabled="true"]):where(:not(.ac-btn--loading))),
+  .vd-voice,
+  .ac-composer__send.ac-btn:is([data-ready], [data-mode="stop"])
+):not(:focus-visible) {
   background: var(--lab-lime-bg);
   color: var(--lab-lime-ink);
   box-shadow: var(--lab-lime-shadow);
@@ -579,7 +337,7 @@ html[data-shape="lab"] .shell__work > .outages {
   --side-gutter: 14px;
   --side-in: 12px;
   --side-face: 44px;
-  --side-doug-face: 52px;
+  --side-doug-face: 48px;
   /* What a face of the strip or the rail stands on, and the list's fade at its foot. */
   --side-plate-r: 16px;
   --side-foot: 32px;
@@ -1086,9 +844,10 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
 .lab-side__scroll > .lab-side__sep {
   margin: 8px var(--side-in) 4px;
 }
-/* The Doug, alone on top and larger than every row, in a line as they are: its face, then its name and when over what
-   it last said. No lens behind it, hovered, open or not (the owner, 4 December 2026: a pinned conversation needs no
-   background). 24 from its face to the next one, whatever follows (the strip's 8, a row's own 8). */
+/* The Doug, alone on top and a little larger than every row (48 to their 44, its name 16 to their 15: at 52 and 17 it
+   took too much of the list, the owner, 18 December 2026), in a line as they are: its face, then its name and when
+   over what it last said. No lens behind it, hovered, open or not (the owner, 4 December 2026: a pinned conversation
+   needs no background). 20 from its face to the next one, whatever follows (its 8 and 4, then the next one's 8). */
 .lab-side__doug {
   position: relative;
   display: flex;
@@ -1096,7 +855,7 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
   gap: 12px;
   min-width: 0;
   box-sizing: border-box;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
   padding: 8px var(--side-in);
   border-radius: var(--side-plate-r);
   color: var(--ink);
@@ -1105,12 +864,12 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
 .lab-side__doug .lab-side__face > .ac-avatar {
   width: var(--side-doug-face);
   height: var(--side-doug-face);
-  font-size: 18px;
+  font-size: 17px;
 }
 .lab-side__row-name.lab-side__doug-name {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 650;
-  line-height: 22px;
+  line-height: 21px;
 }
 html:not([data-pointer]) .lab-side__doug:focus-visible {
   outline: none;
@@ -1377,6 +1136,51 @@ body.lab-side-dragging .lab-side__scroll {
 }
 body.lab-side-dragging :is(.lab-side__row, .lab-side__pin):active {
   transform: none;
+}
+/* A row moved to another part (part-drag.ts, docs/adr/doug-0045-simple-mode.md addendum 2026-12-18): the real row
+   follows the pointer over the others, lifted as a held face is (the same soft shadow), on the pane's own colour under
+   the hover's tint so nothing under it shows through, never a transition on its way. The part that would take it,
+   title and rows, stands on the hover's quiet plate, which shows around the row held over it, and among Fixadas a 2px
+   line in the accent says where it lands (`data-drop="line"`, `--drop-line` from the part's top). A part that wouldn't
+   take it shows nothing: letting go there puts the row back. */
+html[data-shape="lab"] .lab-side__item[data-moving] {
+  position: relative;
+  z-index: 3;
+  content-visibility: visible;
+  pointer-events: none;
+}
+/* Over the rows' own glide in (the glass transitions, `.lab-side__part[data-open] > .lab-side__part-body > …`). */
+.lab-side__part[data-part] > .lab-side__part-body > .lab-side__item[data-moving] {
+  transition: none;
+}
+/* Its tint is a gradient in the glass and a colour in simple mode: as an image over the pane's colour, the gradient
+   shows and the colour, invalid there, leaves the pane alone. */
+.lab-side__item[data-moving] > .lab-side__row {
+  background-color: var(--lab-pane);
+  background-image: var(--lab-lens-hover-bg);
+  box-shadow: var(--lab-lens-hover-shadow), var(--side-lift-shadow);
+}
+.lab-side__item[data-moving] > .lab-side__row-more {
+  opacity: 0;
+}
+.lab-side__part[data-drop] {
+  position: relative;
+  border-radius: var(--side-plate-r);
+  background: var(--lab-lens-hover-bg);
+  box-shadow: var(--lab-lens-hover-shadow);
+}
+.lab-side__part[data-drop] > .lab-side__part-toggle {
+  background-color: transparent;
+}
+.lab-side__part[data-drop="line"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--side-in);
+  top: calc(var(--drop-line, 0px) - 1px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
 }
 /* Reduced motion: nothing of it glides (side-drag.ts lands a face at once too). Each rule above by its own name, so
    none outweighs this. */
@@ -2163,10 +1967,12 @@ html[data-shape="lab"] .lab-head .dm-who {
   flex: none;
   position: relative;
   width: auto;
+  /* A name as long as a campaign's wraps in its pill instead of running over the model and the pane. */
+  max-width: 50%;
   min-height: 0;
   margin: 0;
   padding: 0;
-  border-radius: 999px;
+  border-radius: 20px;
   background: transparent;
   box-shadow: none;
 }
@@ -2182,17 +1988,19 @@ html[data-shape="lab"] .lab-head__pill {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 40px;
-  padding: 0 18px 0 8px;
-  border-radius: 999px;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 2px 18px 2px 8px;
+  border-radius: 20px;
   background: var(--lab-lens-bg);
   box-shadow: var(--lab-lens-shadow);
 }
 html[data-shape="lab"] .lab-head__name {
+  min-width: 0;
   margin: 0;
   font-size: 17px;
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 20px;
+  overflow-wrap: anywhere;
 }
 /* The header gives way from the words in, never past its fixed parts: the tab's icon, the "+" and the pills' ends stay,
    the session's title leaves a narrow header and the model's name ends in "…" (its whole name is the button's label).
@@ -2454,6 +2262,10 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
     min-width: 0;
     padding: 0;
   }
+  /* With no session beside it, the name has the header but the way back and the pane's button. */
+  html .shell[data-shape="lab"] .channel__header.lab-head:not(:has(.lab-sessions__title)) .dm-who {
+    max-width: calc(100% - 104px);
+  }
   [data-shape="lab"] .lab-head .lab-head__pill > .ac-avatar {
     margin-inline-end: 0;
   }
@@ -2615,13 +2427,6 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   border-radius: 12px;
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.memo__link {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-}
 @media (max-width: 760px) {
   .memo {
     flex-direction: column;
@@ -2714,7 +2519,9 @@ html[data-desktop][data-shape="lab"] .lab-side__rail-toggle {
 
 /* The agent's side beside a conversation: its scrollbar near the pane's right edge rather than inside the pane's padding,
    and its thumb drawn only while it scrolls (`data-scrolling`, lib/scrolling-mark.ts), not merely under the pointer.
-   The pane gives 10 px of its right padding to the scroller, and the scroller's content keeps its place. */
+   The pane gives 10 px of its right padding to the scroller, and the scroller's content keeps its place: 10 from the
+   scroller's end with its scrollbar there or not (100cqw is the pane's inner width, 100% the scroller's less its own
+   padding and the scrollbar), or a pane with nothing to scroll had 14 at its left and 6 at its right. */
 @media (min-width: 761px) {
   html[data-shape="lab"] .dm-side:not(.dm-side--float) {
     padding-right: 4px;
@@ -2723,7 +2530,7 @@ html[data-desktop][data-shape="lab"] .lab-side__rail-toggle {
     padding-right: 2px;
   }
   html[data-shape="lab"] .members-side.dm-side:not(.dm-side--float) > .dm-side__scroll > * {
-    margin-inline-end: 0;
+    margin-inline-end: max(0px, calc(100% + 10px - 100cqw));
   }
 }
 html[data-shape="lab"] .dm-side__scroll:not([data-scrolling]) {

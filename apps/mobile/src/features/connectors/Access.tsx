@@ -15,7 +15,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Icon, useToast } from "@/ui";
-import { useAgentsAccess } from "../settings/hooks";
+import { useAgentsAccess, useConnectedById } from "../settings/hooks";
 import { confirmAction } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
@@ -42,6 +42,7 @@ export function AgentLevelList({
   const dir = useDirectory();
   const qc = useQueryClient();
   const orgId = useOrgId();
+  const google = useConnectedById().get(connectionId)?.def?.id === "google-workspace";
   // A new connection: every agent's tree must be read again to show it.
   useEffect(() => {
     void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[2] === "access" });
@@ -63,6 +64,7 @@ export function AgentLevelList({
         ))}
       </GroupedList>
       <GroupedFooter>{t("mobile.connectors.safe")}</GroupedFooter>
+      {google ? <GroupedFooter>{t("connectors.googleGmailAccess.hint")}</GroupedFooter> : null}
     </View>
   );
 }

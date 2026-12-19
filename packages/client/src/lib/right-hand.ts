@@ -266,6 +266,14 @@ export const welcomeOpen = (
   return greeting !== undefined && answerAfter(messages, greeting.id) === null;
 };
 
+/** Keep the first request in focus until the person answers. A failed send still needs a way to retry. */
+export function firstTaskOpen(messages: Parameters<typeof welcomeOpen>[0]) {
+  const ask = messages?.find(
+    (m) => m.author.type === "agent" && m.meta?.bodyCode === "first_task_ask" && m.meta.replyChips,
+  );
+  return !!ask && answerAfter(messages, ask.id) === null;
+}
+
 /** Where the first-run checklist stands for this person (ADR 0155 §6): `none` when it isn't theirs. */
 export type FirstRunState = "none" | "open" | "complete";
 

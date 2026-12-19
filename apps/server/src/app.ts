@@ -78,6 +78,7 @@ import { fixedIpRoutes } from "./routes/app/fixed-ip";
 import { gifKeyRoutes } from "./routes/app/gif-key";
 import { gifRoutes } from "./routes/app/gifs";
 import { governanceRoutes } from "./routes/app/governance";
+import { homeWidgetRoutes } from "./routes/app/home-widgets";
 import { houseAiRoutes } from "./routes/app/house-ai";
 import { instinctRoutes } from "./routes/app/instinct";
 import { integrationAppRoutes } from "./routes/app/integration-apps";
@@ -150,6 +151,7 @@ import { registerGitProxy } from "./routes/git";
 import { githubAppRoutes, registerGitHubAppWebhook } from "./routes/github-app";
 import { betterAuthGoogle, googleRelayRoutes } from "./routes/google-relay";
 import { registerHealth } from "./routes/health";
+import { homeWidgetRuntimeRoutes } from "./routes/home-widgets-runtime";
 import { registerAndroidLatest, registerInstance, registerServerLatest } from "./routes/instance";
 import { registerIntegrationApi } from "./routes/integration-api";
 import { jevRelayRoutes } from "./routes/jev-relay";
@@ -282,7 +284,7 @@ export function createApp(options: AppOptions) {
 
   if (options.services) {
     const { auth, config, db } = options.services;
-    const handleAuth = authHandler(auth, db);
+    const handleAuth = authHandler(auth, db, config.TRUSTED_PROXIES);
     const serverError = signInPageUrl(config.PUBLIC_URL, { error: "server_error" });
     api.on(["GET", "POST"], "/auth/*", async (c) => {
       const res = await handleAuth(c.req.raw);
@@ -402,6 +404,8 @@ export function createApp(options: AppOptions) {
     mountApp(marketplaceRoutes(deps));
     mountApp(localAppRoutes(deps));
     if (deps.config.APPS_HOSTING) mountApp(localAppsSsoRoutes(deps));
+    mountApp(homeWidgetRoutes(deps));
+    api.route("/home-widgets/v1", homeWidgetRuntimeRoutes(deps));
     mountApp(dashboardRoutes(deps));
     mountApp(telemetryRoutes(deps));
     mountApp(serverUpdateRoutes(deps, { fetch: deps.extras?.updateFetch }));
@@ -713,6 +717,19 @@ export function createApp(options: AppOptions) {
   for (const path of ["/install", "/install.sh"]) {
     app.get(path, (c) =>
       c.body(installScript, 200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store" }),
+    );
+  }
+  // Same installer, fixed switches only. The last line still starts it, so a truncated download runs nothing.
+  for (const [path, lang] of [
+    ["/install/vps", "pt"],
+    ["/install/vps/en", "en"],
+  ] as const) {
+    const script = installScript.replace(
+      "#!/bin/sh",
+      `#!/bin/sh\n# Public HTTPS through Cloudflare\nset -- --vps --lang ${lang} "$@"`,
+    );
+    app.get(path, (c) =>
+      c.body(script, 200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store" }),
     );
   }
   // The help pages moved to the public docs site: old links (`?lang=` or the browser's language) land on the same

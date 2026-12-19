@@ -7,7 +7,7 @@
  * `cloud` (DougBot, nothing on this computer), `selfhost` (the default: a server on Tailscale with two
  * organizations whose agents work here), `link` (a claim link waiting) and `here` (DougBot runs on this
  * computer, its organization's agents too); `?link=` makes any scenario start with that link waiting. A pair link
- * (`agenteschat://pair?server=…&link=ABCDEFGH`) joins Estúdio Norte once its maker lets it in, `HGFEDCBA`'s maker
+ * (`dougbot://pair?server=…&link=ABCDEFGH`) joins Estúdio Norte once its maker lets it in, `HGFEDCBA`'s maker
  * says no, and any other code expired.
  * `?mac=ready`: Screen Recording and Full Disk Access allowed already (with Local Network asked, Prepare this Mac
  * is skipped).
@@ -250,7 +250,7 @@ const fakeNotch = (): NotchInfo => {
   return FAKE_NOTCH;
 };
 /** A claim link as the setup prints it, for the `link` scenario. */
-const CLAIM_LINK = `agenteschat://connect?server=${encodeURIComponent(FAKE_SERVER)}&claim=b3duZXItY2xhaW0tYWJjZGVmZ2hpamtsbW5vcHFy`;
+const CLAIM_LINK = `dougbot://connect?server=${encodeURIComponent(FAKE_SERVER)}&claim=b3duZXItY2xhaW0tYWJjZGVmZ2hpamtsbW5vcHFy`;
 
 const instance = (url: string, over: Record<string, unknown> = {}) => ({
   name: "dougbot",
@@ -331,7 +331,7 @@ export function createFakeHost(
   let local: LocalServerStatus = {
     ...NO_SERVER,
     bundled: true,
-    dir: "/Users/voce/.agentes",
+    dir: "/Users/voce/.dougbot",
     usage: here.usage !== false,
     ...(scenario === "here"
       ? {
@@ -354,7 +354,7 @@ export function createFakeHost(
             nightly: true,
             copyTo: null,
             files: [
-              { path: "/Users/voce/.agentes/backups/agentes-2026-10-25-030000.tar.gz", at: Date.UTC(2026, 9, 25, 6) },
+              { path: "/Users/voce/.dougbot/backups/dougbot-2026-10-25-030000.tar.gz", at: Date.UTC(2026, 9, 25, 6) },
             ],
             problem: null,
           },
@@ -877,7 +877,7 @@ export function createFakeHost(
     },
     backupLocalServer: async () => {
       await wait(1100);
-      const path = "/Users/voce/.agentes/backups/agentes-2026-10-25-101500.tar.gz";
+      const path = "/Users/voce/.dougbot/backups/dougbot-2026-10-25-101500.tar.gz";
       setLocal({
         backups: { ...local.backups, files: [{ path, at: Date.now() }, ...local.backups.files].slice(0, 2) },
       });

@@ -83,7 +83,7 @@ test("system probe ignores user curl settings and inherited proxy or loader vari
   }) as unknown as typeof execFile;
   const user = { id: "agent1", user: "ag-a1b2c3d4", uid: 21000 };
   expect(await probeEgress("https://example.test", user, fetch, run, false)).toEqual({ ip: "8.8.8.8" });
-  expect(captured?.options.env?.AGENTES_NETWORK_OBSERVATION).toBe("1");
+  expect(captured?.options.env?.DOUGBOT_NETWORK_OBSERVATION).toBe("1");
   expect(captured?.file).toBe("/usr/bin/setpriv");
   expect(captured?.args.slice(0, 8)).toEqual([
     "--reuid=ag-a1b2c3d4",
@@ -103,9 +103,9 @@ test("system probe ignores user curl settings and inherited proxy or loader vari
   const containers = new Set(["CONTAINER_HOST", "DOCKER_HOST", "XDG_RUNTIME_DIR"]);
   const keys = Object.keys(captured?.options.env ?? {}).filter((k) => !containers.has(k));
   expect(keys.sort()).toEqual([
-    "AGENTES_NETWORK_OBSERVATION",
-    "AGENTES_SHARED_BIN",
     "ANDROID_ADB_SERVER_PORT",
+    "DOUGBOT_NETWORK_OBSERVATION",
+    "DOUGBOT_SHARED_BIN",
     "GRADLE_OPTS",
     "HOME",
     "LANG",

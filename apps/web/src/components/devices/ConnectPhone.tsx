@@ -71,6 +71,7 @@ import { useTranslation } from "react-i18next";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { useIsThisMac } from "@/components/ThisMac";
+import { useAskApp } from "@/hooks/useAskApp";
 import { thisMac } from "@/lib/desktop";
 import { useToast } from "@/lib/toast";
 import { FlowFooter, type FlowProps } from "./flow";
@@ -379,6 +380,7 @@ type WifiPair = ReturnType<typeof useWifiPairing>;
  */
 function WifiSteps({ pair, host, mac }: { pair: WifiPair; host: ComputerDevice; mac: boolean }) {
   const { t } = useTranslation();
+  const askApp = useAskApp();
   const { org } = useOrg();
   const computer = host.name;
   // In the app on that very Mac, System Settings opens on the Local Network list from here.
@@ -436,7 +438,7 @@ function WifiSteps({ pair, host, mac }: { pair: WifiPair; host: ComputerDevice; 
         {failed && (!code || localNetwork) && (
           <span className="dv-step__acts">
             {localNetwork && (
-              <Button size="sm" onClick={() => void thisMac.openLocalNetworkSettings().catch(() => {})}>
+              <Button size="sm" onClick={() => askApp(() => thisMac.openLocalNetworkSettings())}>
                 {t("devices.wifiPair.openLocalNetwork")}
               </Button>
             )}
@@ -633,7 +635,7 @@ export function AndroidFlow({
       : host && <WifiSteps pair={wifi} host={host} mac={computerKind(host.os) === "mac"} />;
   return (
     <>
-      <DialogBody className="dv-android">
+      <DialogBody className={hosts.length === 0 && way === "cable" ? undefined : "dv-android"}>
         {hosts.length === 0 && way === "cable" ? (
           <NeedsComputer text={t("devices.android.noComputer")} onConnect={onConnectComputer} />
         ) : (

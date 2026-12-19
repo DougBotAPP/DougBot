@@ -17,6 +17,7 @@ import { errorText } from "@dougbot/client/lib/errors";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { executorName } from "@dougbot/client/lib/missions";
 import { can } from "@dougbot/client/lib/permissions";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import {
   Button,
@@ -234,7 +235,7 @@ export function NewMissionDialog({
                   placeholder={eligible.isPending ? "…" : undefined}
                   options={[...agents, ...blocked].map((a) => ({
                     value: a.id,
-                    label: a.name,
+                    label: shownName(a.name),
                     disabled: !a.eligible,
                     description:
                       a.eligible && a.machine

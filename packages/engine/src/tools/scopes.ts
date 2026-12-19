@@ -408,6 +408,15 @@ export type GrantValidator = (db: Database, orgId: string, grant: ScopeGrant) =>
 const builtinOnly: GrantValidator = async (_db, _orgId, grant) =>
   grant.connectionId === null && !isBuiltinScope(grant.scope) ? `Unknown scope ${grant.scope}` : null;
 
+/** Holds an agent's grants for this transaction: saves that replace them whole go one after the other. */
+export async function lockAgentGrants(tx: Executor, orgId: string, agentId: string) {
+  await tx
+    .select({ id: agents.id })
+    .from(agents)
+    .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)))
+    .for("no key update");
+}
+
 /**
  * Replaces an agent's grants: who manages it (`managesAgent`, ADR 0085 addendum of 2026-11-17). Each grant is checked
  * against the scope catalogs; nothing outside them can be granted.
@@ -462,6 +471,7 @@ export async function setAgentScopes(
   }
   caches.scopes.delete(`${orgId}:${agentId}`);
   await db.transaction(async (tx) => {
+    await lockAgentGrants(tx, orgId, agentId);
     await tx
       .delete(agentScopes)
       .where(and(eq(agentScopes.orgId, orgId), eq(agentScopes.agentId, agentId), notMailGrant(orgId)));

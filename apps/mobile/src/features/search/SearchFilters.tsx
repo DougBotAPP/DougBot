@@ -35,11 +35,11 @@ import {
   useReducedMotion,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { Note } from "../ai/parts";
 import { Face } from "../shared/Face";
 import { useColors, useOrgId, useWhen } from "../shared/hooks";
 import { previewOf } from "../shared/logic";
 import { ActionList, Tile } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { hitHref } from "./logic";
 
 /** One size for every result's face or tile, in the search tab and in a conversation's search. */
@@ -328,7 +328,7 @@ export function FilteredResults({
         {hits.isLoading ? <SkeletonList rows={3} /> : null}
         {hits.isError && !hits.data ? (
           <View style={[styles.list, styles.failed]}>
-            <Note icon="x">{t("common.loadFailed")}</Note>
+            <RetryLine onRetry={() => void hits.refetch()} />
             <Button size="sm" variant="secondary" label={t("common.retry")} onPress={() => void hits.refetch()} />
           </View>
         ) : null}

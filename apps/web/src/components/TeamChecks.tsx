@@ -61,7 +61,7 @@ function TeamCheckRow({ check, selfId }: { check: TeamCheck; selfId: string | nu
       <span className="ac-actline">
         <span className="ag-rc__tx">
           <span className="ag-rc__sentence" title={check.targets.join(", ")}>
-            <Trans i18nKey={key as "teamChecks.teammate"} values={values} components={{ b: <b /> }} />
+            <Trans t={t} i18nKey={key as "teamChecks.teammate"} values={values} components={{ b: <b /> }} />
           </span>
           {detail && <span className="ag-rc__by">{detail}</span>}
         </span>

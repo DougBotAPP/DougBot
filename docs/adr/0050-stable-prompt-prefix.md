@@ -1,6 +1,6 @@
 # 0050. A stable prompt prefix per conversation: frozen sections, updates as messages, an anchored history
 
-- Status: Proposed
+- Status: Accepted in part (see "What is in place"); frozen sections and `prompt_snapshots` were not built
 - Date: 2026-10-21
 - Revises: prompt assembly in `buildRunContext` (`packages/engine/src/context.ts`) and the extras added in `executor.ts`
 - Related: ADR 0043 (tools and context on demand), ADR 0051 (compaction)
@@ -48,3 +48,14 @@ Order: frozen sections (cache breakpoint after `where`) → history from the anc
 - Cheaper and faster replies in long conversations, with every provider that caches prefixes.
 - An agent may see memory "as of" its last compaction plus updates, never silently stale: every change is either in the frozen section or in an update.
 - New migration for `prompt_snapshots`. The snapshot is cache, not truth: deleting it only costs one cold run.
+
+## What is in place (2026-12-18)
+
+- **Measure**: every API model call hashes its prefix in the order the provider reads it (`packages/engine/src/prompt-prefix.ts`: model, tools, cached system, rest of the system, first message). The `model_call` step keeps the hashes and, against the agent's call before it in the same conversation, what changed and where the prefix broke (`prefix.broke`).
+- **Anchored history** without the summary: a cut history starts at a message picked by its id, so the start moves every few messages, not on each one (`historyStart` in `context.ts`).
+- **What changes per turn is read after the request** (`turnNotes`), not in the system.
+- **Skills the request matched** (built-in knowledge, a `$skill`) are read after it too; only the agent's own skills stay in the cached system (`ContextBlock.apiSplit`).
+- **One model while its cache is warm**: under "Automático" a thread keeps its model while that model's cache still holds the conversation, unless the difference is clear: two tiers apart, or one tier up the judge is sure of (`stickyChoice` in `auto-model.ts`). A short direct answer keeps its own fast lane: its prompt is another one, it waits for nothing, and neither it nor a greeting becomes the thread's model.
+- **How long Claude's API keeps the prompt** (`PROMPT_CACHE_TTL`, `promptCacheTtl`): an hour in conversations, 5 minutes in background runs, whose calls follow one another.
+- **Laid out for each provider** (`packages/providers/src`): breakpoints after the system's cached blocks and after the history, on Claude, on GPT-5.6 and later (whose system goes in a first `developer` message, since `instructions` are never cached there) and on the OpenRouter models that cache only where told; the conversation's id for OpenAI's earlier models and OpenRouter's routing; a call on its own doesn't pay to write what nothing reads again. `allowed_tools` isn't sent: a run's tool list only grows, the stable tools first.
+- **Not built**: `prompt_snapshots`, epochs and the `# Update` message. The measurement above says whether they are worth their table.

@@ -65,9 +65,9 @@ describe("coding plans' models", () => {
     expect(aliases("kimi")).toEqual({ opus: "k3.1-pro", sonnet: "kimi-for-coding", haiku: "kimi-for-coding" });
     expect(ids("minimax")).toEqual(["MiniMax-M3.1-Flash[1m]"]);
     expect(aliases("opencode")).toEqual({ opus: "minimax-m3", sonnet: "minimax-m3", haiku: "claude-haiku-5-5" });
-    // All 32 of OpenCode Go's live list (2026-11-09, plus Hy4 Flash on 2026-12-10). The ones that train on what
-    // they're sent say so, and those and the free ones run only when chosen: "Automático" never picks one.
-    expect(ids("opencode")).toHaveLength(32);
+    // OpenCode Go's live list (2026-11-09, plus Hy4 Flash on 2026-12-10 and Muse Ember 1.1 on 2026-12-19). The ones
+    // that train on what they're sent say so, and those and the free ones run only when chosen: "Automático" never picks one.
+    expect(ids("opencode")).toHaveLength(33);
     for (const m of models("opencode").filter((m) => /contributor/.test(m.id)))
       expect(m.needs === "paidTraining" || m.needs === "freeTraining").toBe(true);
     for (const m of models("opencode").filter((m) => /free|contributor/.test(m.id))) expect(m.alias).toBeUndefined();
@@ -84,6 +84,7 @@ describe("coding plans' models", () => {
       "longcat-2.0",
       "hy3",
       "hy4-flash",
+      "muse-ember-1.1",
     ]);
   });
 

@@ -4,6 +4,7 @@ import { canOpenGovernance } from "@dougbot/client/lib/governance";
 import { can } from "@dougbot/client/lib/permissions";
 import { personalSettingsShort } from "@dougbot/client/lib/personal-view";
 import { SETTINGS_PARTS, type SettingsParts, settingsEntry } from "@dougbot/client/lib/settings-nav";
+import { portalEmbeddedHere } from "@dougbot/client/lib/sidebar-items";
 import { DEV_SETTINGS, SIMPLE_SETTINGS, SIMPLE_SETTINGS_PARTS, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { supportContactOf } from "@dougbot/client/lib/support";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
@@ -92,12 +93,12 @@ export const SETTINGS_SECTIONS: {
   // Every member keeps their own logins, keys and contacts there; team items show to who they're shared with (ADR 0144).
   { id: "vault", icon: "lock", allowed: () => true },
   { id: "access", icon: "agent", allowed: (o) => can(o, "manage_agents") },
-  // The clients of the installation's own approval portal, and their links (docs/adr/doug-0031): only where this
-  // server keeps its own portal, for who may give agents work.
+  // The workspace's clients and their links (docs/adr/doug-0031): where this server keeps its portal, not a bridge, for
+  // who may give agents work.
   {
     id: "portal",
     icon: "send",
-    allowed: (o, server) => server?.approvalPortalEmbedded === true && can(o, "assign_work"),
+    allowed: (o, server) => portalEmbeddedHere(o, server?.approvalPortalEmbedded) && can(o, "assign_work"),
   },
   // Every member sees the devices and can connect one (ADR 0025): computers and the phones they reach.
   { id: "devices", icon: "computer", allowed: (o) => can(o, "read") },

@@ -4,6 +4,6 @@
     "modules": ["AppIconModule"]
   },
   "android": {
-    "modules": ["chat.agentes.appicon.AppIconModule"]
+    "modules": ["app.dougbot.appicon.AppIconModule"]
   }
 }

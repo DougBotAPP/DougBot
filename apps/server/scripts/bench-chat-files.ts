@@ -129,7 +129,7 @@ try {
     LOG_LEVEL: "error",
   });
   const log = createLogger("error");
-  const keyWrapper = enginePkg.createLocalKeyWrapper(config.AGENTES_SECRET);
+  const keyWrapper = enginePkg.createLocalKeyWrapper(config.DOUGBOT_SECRET);
   const platformBlobs = adaptersPkg.createDiskBlobStore(filesDir);
   const adapters = {
     search: adaptersPkg.createPostgresSearchResolver(db),
@@ -149,11 +149,16 @@ try {
     gifs: null,
     whatsapp: null,
     meeting: null,
-    approvalPortal: enginePkg.createEmbeddedApprovalPortal({
+    approvalPortal: enginePkg.createWorkspacePortals({
       db,
-      blobs: platformBlobs,
-      publicUrl: config.PUBLIC_URL,
-      secret: config.AGENTES_SECRET,
+      own: (orgId) =>
+        enginePkg.createEmbeddedApprovalPortal({
+          db,
+          blobs: platformBlobs,
+          publicUrl: config.PUBLIC_URL,
+          secret: config.DOUGBOT_SECRET,
+          orgId,
+        }),
     }),
     approvalPortalEmbedded: true,
     zimMedia: null,

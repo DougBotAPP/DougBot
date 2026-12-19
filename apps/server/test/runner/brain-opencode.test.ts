@@ -141,9 +141,9 @@ test("our bridge goes with the session: stdio with the run's token, socket and h
     command: "/opt/agentes-runner",
     args: ["--x", "mcp", "--run", RUN],
     env: [
-      { name: "AGENTES_MCP_TOKEN", value: "tok" },
-      { name: "AGENTES_MCP_SOCKET", value: "/s.sock" },
-      { name: "AGENTES_RUNNER_HOME", value: "/h" },
+      { name: "DOUGBOT_MCP_TOKEN", value: "tok" },
+      { name: "DOUGBOT_MCP_SOCKET", value: "/s.sock" },
+      { name: "DOUGBOT_RUNNER_HOME", value: "/h" },
     ],
   });
   expect(opencodeBridge({ runId: RUN, token: "tok", url: "https://x/mcp", runnerHome: "/h" })).toEqual({
@@ -524,7 +524,7 @@ for (const version of VERSIONS) {
           {
             name: CODEX_MCP_SERVER,
             args: ["mcp", "--run", RUN],
-            env: expect.arrayContaining([{ name: "AGENTES_MCP_TOKEN", value: "tok_run" }]),
+            env: expect.arrayContaining([{ name: "DOUGBOT_MCP_TOKEN", value: "tok_run" }]),
           },
         ],
       });

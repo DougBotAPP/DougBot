@@ -26,6 +26,7 @@ import {
   publishWhatsAppChanged,
   teamDougHere,
   type WhatsAppAccountRow,
+  type WhatsAppChangedScope,
   type WhatsAppDeps,
   whatsappFiles,
   whatsappMedia,
@@ -53,7 +54,11 @@ import { hearWhatsAppAudio, type WhatsAppHearDeps } from "./transcribe";
 
 /** What answers by rule and hears voice messages is optional: without it an event is only stored. */
 type InboundDeps = Pick<WhatsAppDeps, "db" | "pubsub"> &
-  Partial<Pick<WhatsAppHearDeps, "gateway" | "metaGateway" | "keyWrappers" | "speech" | "media" | "files">>;
+  Partial<Pick<WhatsAppHearDeps, "gateway" | "metaGateway" | "keyWrappers" | "speech" | "media" | "files">> &
+  Pick<WhatsAppDeps, "sendQueue">;
+
+/** Message kinds that affect chat details media counts, media tabs, account files, or the sticker shelf. */
+const MEDIA_MESSAGE_KINDS = new Set(["image", "video", "audio", "document", "sticker"]);
 
 const AUDIO_ENRICH_MAX_BYTES = 100 * 1024 * 1024;
 
@@ -307,25 +312,28 @@ export async function whatsappChatFor(
 
 /**
  * One message into its conversation: the chat is made on its first message, an event told twice changes nothing.
- * Returns the chat's id, and whether the message was new.
+ * Returns the chat's id, whether the message was new, and whether `personSent` already updated the chat's human
+ * takeover fields in the same statement. Passing `options.chatId` skips the `whatsappChatFor` lookup when the caller
+ * already resolved the chat row.
  */
 export async function storeWhatsAppMessage(
   db: Database,
   account: Pick<WhatsAppAccountRow, "id" | "orgId">,
   message: WhatsAppMessage,
   by: { userId?: string | null; agentId?: string | null } = {},
+  options: { chatId?: string; personSent?: boolean } = {},
 ) {
   // The other side's name: in a one-to-one chat, what their phone says when they write; a group's, its own.
   const name = message.group ? message.groupName : message.fromMe ? "" : message.senderName;
-  const chat = {
-    id: await whatsappChatFor(db, account, { jid: message.chat, lid: message.chatLid, name, group: message.group }),
-  };
+  const chatId =
+    options.chatId ??
+    (await whatsappChatFor(db, account, { jid: message.chat, lid: message.chatLid, name, group: message.group }));
   const inserted = await db
     .insert(schema.whatsappMessages)
     .values({
       orgId: account.orgId,
       accountId: account.id,
-      chatId: chat.id,
+      chatId,
       waId: message.id,
       fromMe: message.fromMe,
       senderJid: message.sender,
@@ -345,33 +353,51 @@ export async function storeWhatsAppMessage(
     .returning({ id: schema.whatsappMessages.id });
   const fresh = inserted.length > 0;
   let ignored = false;
+  let personUpdated = false;
   if (fresh) {
-    // Only a message later than the one shown moves the list: history told late doesn't.
-    await db
-      .update(schema.whatsappChats)
-      .set({
-        lastAt: message.at,
-        lastText: whatsappPreview(message),
-        lastKind: message.kind,
-        lastFromMe: message.fromMe,
-      })
-      .where(
-        and(
-          eq(schema.whatsappChats.id, chat.id),
-          sql`(${schema.whatsappChats.lastAt} is null or ${schema.whatsappChats.lastAt} <= ${message.at.toISOString()}::timestamptz)`,
-        ),
-      );
+    const chats = schema.whatsappChats;
+    const preview = whatsappPreview(message);
+    const atIso = message.at.toISOString();
+    if (options.personSent) {
+      // Fold `personWrote`'s takeover columns into the same UPDATE so a human send does not write the chat row twice.
+      // `CASE WHEN` preserves monotonic `last_*` even if the gateway clock lags behind an existing `last_at`.
+      const isNewer = sql`(${chats.lastAt} is null or ${chats.lastAt} <= ${atIso}::timestamptz)`;
+      await db
+        .update(chats)
+        .set({
+          lastAt: sql`case when ${isNewer} then ${atIso}::timestamptz else ${chats.lastAt} end`,
+          lastText: sql`case when ${isNewer} then ${preview} else ${chats.lastText} end`,
+          lastKind: sql`case when ${isNewer} then ${message.kind} else ${chats.lastKind} end`,
+          lastFromMe: sql`case when ${isNewer} then ${message.fromMe} else ${chats.lastFromMe} end`,
+          personAt: new Date(),
+          needsPerson: false,
+          agentNote: "",
+          suggestion: null,
+        })
+        .where(eq(chats.id, chatId));
+      personUpdated = true;
+    } else {
+      // Only a message later than the one shown moves the list: history told late doesn't.
+      await db
+        .update(chats)
+        .set({
+          lastAt: message.at,
+          lastText: preview,
+          lastKind: message.kind,
+          lastFromMe: message.fromMe,
+        })
+        .where(and(eq(chats.id, chatId), sql`(${chats.lastAt} is null or ${chats.lastAt} <= ${atIso}::timestamptz)`));
+    }
     if (!message.fromMe) {
-      const chats = schema.whatsappChats;
       const [counted] = await db
         .update(chats)
         .set({ unread: sql`${chats.unread} + 1` })
-        .where(and(eq(chats.id, chat.id), eq(chats.ignored, false)))
+        .where(and(eq(chats.id, chatId), eq(chats.ignored, false)))
         .returning({ id: chats.id });
       ignored = !counted;
     }
   }
-  return { chatId: chat.id, fresh, ignored, messageId: inserted[0]?.id ?? null };
+  return { chatId, fresh, ignored, personUpdated, messageId: inserted[0]?.id ?? null };
 }
 
 /** Messages written in one statement: a piece of history carries thousands. */
@@ -558,26 +584,36 @@ async function answerByRule(
   if (rule.kind === "away") awaySending.set(chatId, now);
   try {
     const token = await accountToken({ keyWrappers: deps.keyWrappers }, account);
-    const sent = await inReplyTurn(deps.db, account, chat, () =>
-      gateway.sendText(token, { to: chat.jid, text: rule.text }),
+    const sent = await inReplyTurn(
+      deps.db,
+      account,
+      chat,
+      () => gateway.sendText(token, { to: chat.jid, text: rule.text }),
+      deps.sendQueue,
     );
     if (!sent) return "held";
     const raw = { _autoRule: rule.kind };
-    const stored = await storeWhatsAppMessage(db, account, {
-      id: sent.id,
-      chat: bareJid(chat.jid),
-      sender: account.jid ?? "",
-      senderName: account.pushName,
-      fromMe: true,
-      group: false,
-      groupName: "",
-      at: sent.at,
-      kind: "text",
-      text: rule.text,
-      replyTo: null,
-      media: null,
-      raw,
-    });
+    const stored = await storeWhatsAppMessage(
+      db,
+      account,
+      {
+        id: sent.id,
+        chat: bareJid(chat.jid),
+        sender: account.jid ?? "",
+        senderName: account.pushName,
+        fromMe: true,
+        group: false,
+        groupName: "",
+        at: sent.at,
+        kind: "text",
+        text: rule.text,
+        replyTo: null,
+        media: null,
+        raw,
+      },
+      {},
+      { chatId },
+    );
     if (!stored.fresh) {
       // The gateway's own event for it came first and read as a person writing from the phone.
       await db
@@ -595,7 +631,11 @@ async function answerByRule(
   }
 }
 
-async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: WhatsAppEvent) {
+async function apply(
+  deps: InboundDeps,
+  account: WhatsAppAccountRow,
+  event: WhatsAppEvent,
+): Promise<{ chatId?: string; scope?: WhatsAppChangedScope } | null> {
   const { db } = deps;
   const accounts = schema.whatsappAccounts;
   switch (event.kind) {
@@ -664,8 +704,9 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
       }
       const stored = await storeWhatsAppMessage(db, account, event.message);
       if (!stored.fresh) return null;
+      const messageScope: WhatsAppChangedScope = MEDIA_MESSAGE_KINDS.has(event.message.kind) ? "media" : "message";
       // Keep these messages available to people, but never start routines, link accounts or wake any responder.
-      if (stored.ignored) return { chatId: stored.chatId };
+      if (stored.ignored) return { chatId: stored.chatId, scope: messageScope };
       if (!event.message.fromMe && stored.messageId) {
         await fireRoutineEvent(
           { db },
@@ -697,7 +738,7 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
           .update(schema.whatsappChats)
           .set({ personAt: event.message.at, needsPerson: false, agentNote: "", suggestion: null })
           .where(eq(schema.whatsappChats.id, stored.chatId));
-        return { chatId: stored.chatId };
+        return { chatId: stored.chatId, scope: messageScope };
       }
       // A person's code from the app says this WhatsApp is theirs (`whatsapp/link-me.ts`): linked and answered, it
       // goes to nobody else.
@@ -849,7 +890,7 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
           maxAttempts: WHATSAPP_AGENT_ATTEMPTS,
         });
       }
-      return { chatId: stored.chatId };
+      return { chatId: stored.chatId, scope: messageScope };
     }
     case "history": {
       const added = await storeWhatsAppHistory(db, account, event.chats, event.names);
@@ -888,7 +929,7 @@ async function apply(deps: InboundDeps, account: WhatsAppAccountRow, event: What
         .update(schema.whatsappChats)
         .set(event.kind === "revoked" ? { lastText: "", lastKind: "deleted" } : { lastText: event.text.slice(0, 200) })
         .where(and(eq(schema.whatsappChats.id, changed.chatId), eq(schema.whatsappChats.lastAt, changed.at)));
-      return { chatId: changed.chatId };
+      return { chatId: changed.chatId, ...(event.kind === "revoked" ? { scope: "media" as const } : {}) };
     }
     case "receipt": {
       // Delivered never takes back a read, and a message that reached them never turns out not to have left.

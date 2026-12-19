@@ -266,6 +266,62 @@ describe("executor + background work: computer drops never close work as Conclu�
     expect(seen.length).toBe(5);
   });
 
+  test("a restart of ours cuts the turn: it resumes as the computer reconnects, not when the grace ends, and an empty turn with the computer online says nothing about it being gone", async () => {
+    const fx = await setup();
+    f = fx;
+    const machineId = await computerAgent(fx);
+    let online = true;
+    const { brain, seen } = scriptedComputerBrain(async function* (n) {
+      if (n === 0) {
+        const [run] = await fx.db.select().from(schema.agentRuns);
+        await moveToBackground({ db: fx.db, pubsub: fx.pubsub }, must(run, "run").id, {
+          how: "agent",
+          title: "Renderizar o vídeo",
+          say: "Vou cuidar disso.",
+        });
+        yield {
+          type: "tool_call",
+          id: "t-1",
+          name: "Bash",
+          input: { command: "blender -b cena.blend" },
+          executed: { content: "quadro 46" },
+        };
+        online = false;
+        yield {
+          type: "error",
+          code: "machine_offline",
+          message: "The connection to maus-rbx dropped.",
+          retryable: true,
+          serverStop: true,
+        };
+        return;
+      }
+      yield { type: "done", text: n === 1 ? "" : "Vídeo pronto." };
+    });
+    const handlers = createJobHandlers({
+      ...fx.jobDeps,
+      brains: { claude_code: () => brain },
+      machines: { status: async (id) => statusOf(id, { online, lastSeenAt: new Date().toISOString() }) },
+      workRecoveryBackoffMs: [0, 0, 0, 0, 0],
+    });
+    await post(fx, "@dev renderize o vídeo");
+    await drainOutbox(fx.db, handlers);
+    expect(seen).toHaveLength(1);
+
+    // Its own look at the end of the grace is minutes away; the computer is back now.
+    online = true;
+    const swept = await revisitOpenWork({ db: fx.db, pubsub: fx.pubsub }, { machineId, trigger: "reconnect" });
+    expect(swept.resumedRuns).toHaveLength(1);
+    await drainOutbox(fx.db, handlers);
+    expect(seen).toHaveLength(3);
+
+    const [work] = await fx.db.select().from(schema.agentWorks);
+    expect(work?.status).toBe("done");
+    const msgs = await timeline(fx);
+    expect(msgs.some((m) => m.body === "Vídeo pronto.")).toBe(true);
+    expect(msgs.filter((m) => String(m.meta.bodyCode).startsWith("work_computer_"))).toEqual([]);
+  });
+
   test("endWork belt-and-suspenders: never closes work as done when run ended done with no report after error steps", async () => {
     const fx = await setup();
     f = fx;

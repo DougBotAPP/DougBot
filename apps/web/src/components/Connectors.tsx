@@ -18,7 +18,7 @@ import {
   useTakeConnectionOffAgent,
   useXReplies,
 } from "@dougbot/client";
-import { levelIn } from "@dougbot/client/lib/access-levels";
+import { GMAIL_MODIFY_SCOPE, levelIn } from "@dougbot/client/lib/access-levels";
 import { composioUsageText, nearComposioLimit } from "@dougbot/client/lib/composio";
 import {
   type ConnectedItem,
@@ -230,7 +230,9 @@ export function ConnectorsSection({
     (i) =>
       ownerScopeOf(i, me.user.id) !== "others" &&
       i.def?.id === "google-workspace" &&
-      (i.grantedBundles?.includes("gmail") ?? false),
+      (i.grantedBundles?.includes("gmail") ?? false) &&
+      // A partial consent may leave out what a mailbox needs: reconnecting adds it first.
+      !i.reconnectAdds.includes(GMAIL_MODIFY_SCOPE),
   );
   const migratableMail = composioGmail.find(() => nativeGoogleMailConns.length > 0);
   const migratableConn = migratableMail
@@ -662,7 +664,9 @@ function ServiceRow({
       details={[
         meta.join(" · "),
         // The request headers a server by address is also sent, by name: their values are never shown.
-        sent.length > 0 && <Trans i18nKey="connectors.sendsToo" components={{ names: <HeaderNames names={sent} /> }} />,
+        sent.length > 0 && (
+          <Trans t={t} i18nKey="connectors.sendsToo" components={{ names: <HeaderNames names={sent} /> }} />
+        ),
         !item.needsReconnect && adds,
       ]}
       actions={

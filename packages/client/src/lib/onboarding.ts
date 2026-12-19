@@ -129,10 +129,12 @@ export function railState(f: {
   // Past it ("ai", "team"), only a server with billing showed it: a self-hosted one keeps none.
   const hasPlanStep =
     waitsForPlan || (funnel !== null && (passed === plan || (passed > plan && Boolean(f.billingUrl))));
-  // Inviting people ends a team's rail on the web, never a personal workspace's nor the phone's.
-  const people = funnel !== null && !personal && !funnel.localOnly;
+  // Starting with Doug alone saves "agents" without adding anyone. Keep that choice across reloads
+  // and a plan round trip. An older install already on invitations ("ai") can still finish them.
+  const solo = funnel !== null && f.team === 0 && passed >= stepIndex("agents") && passed <= plan;
+  const people = funnel !== null && !personal && !solo && !funnel.localOnly;
   const steps = funnel
-    ? railSteps({ plan: hasPlanStep, ai: true, personal, people })
+    ? railSteps({ plan: hasPlanStep, ai: true, personal, people }).filter((s) => !solo || s !== "team")
     : railSteps({ plan: waitsForPlan, ai: false, personal: false });
   const at =
     !funnel && personal && f.orgId !== null
@@ -146,7 +148,7 @@ export function railState(f: {
           personal: funnel !== null && personal,
           ai: funnel !== null,
           // Every agent thinks, or a team left its AI step for later ("ai").
-          thinks: funnel?.thinks === true || (!personal && passed >= stepIndex("ai")),
+          thinks: funnel?.thinks === true || passed >= stepIndex("ai"),
           people,
           invited: passed >= stepIndex("team"),
         });
@@ -164,6 +166,16 @@ export function railState(f: {
     /** Every agent thinks (the AI step answered by its data, not left for later). */
     thinks: funnel?.thinks === true,
   };
+}
+
+/** Both apps show the same progress, including the choice before a company name. */
+export function firstRunFlow(steps: readonly RailStep[], personal: boolean) {
+  const flow: ("type" | "company" | "template" | "plan" | "ai" | "people")[] = ["type"];
+  if (!personal) flow.push("company");
+  for (const step of steps) {
+    if (step !== "name") flow.push(step === "team" ? "template" : step);
+  }
+  return flow;
 }
 
 /**

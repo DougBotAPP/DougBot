@@ -45,7 +45,8 @@ import {
   onboardingStepOf,
   orgLogoFile,
   pinnedOwner,
-  portalHere,
+  portalEmbeddedOf,
+  portalOf,
   previewInvitation,
   queueInvitationEmail,
   removalPreview,
@@ -296,7 +297,7 @@ export function accountRoutes(deps: AppDeps) {
     ]);
     if (verified === null) return null;
     const onboardingOf = (orgId: string) => unfinished.find((u) => u.organization.id === orgId);
-    const [brandWaits, deletions, portalOrg, updateNotice] = await Promise.all([
+    const [brandWaits, deletions, portals, updateNotice] = await Promise.all([
       unfinished.length > 0
         ? brandPendingIn(
             db,
@@ -308,10 +309,21 @@ export function accountRoutes(deps: AppDeps) {
         memberships.map((m) => m.orgId),
       ),
       deps.adapters.approvalPortal
-        ? Promise.all(memberships.map(async (m) => ((await portalHere(db, m.orgId)) ? m.orgId : null))).then((list) =>
-            list.find(Boolean),
-          )
-        : Promise.resolve(undefined),
+        ? Promise.all(
+            memberships.map(async (m) => {
+              const portal = await portalOf(db, deps.adapters.approvalPortal, m.orgId);
+              const embedded =
+                Boolean(portal) &&
+                (await portalEmbeddedOf(
+                  db,
+                  deps.adapters.approvalPortal,
+                  m.orgId,
+                  deps.adapters.approvalPortalEmbedded,
+                ));
+              return [m.orgId, { here: Boolean(portal), embedded }] as const;
+            }),
+          ).then((list) => new Map(list))
+        : Promise.resolve(new Map<string, { here: boolean; embedded: boolean }>()),
       updateNoticeFor(user.id, memberships),
     ]);
     const now = Date.now();
@@ -359,7 +371,8 @@ export function accountRoutes(deps: AppDeps) {
             chatPrefs: m.chatPrefs ?? {},
             mode: m.mode ?? "team",
             hiddenTools: m.hiddenTools ?? [],
-            portal: m.orgId === portalOrg,
+            portal: portals.get(m.orgId)?.here ?? false,
+            portalEmbedded: portals.get(m.orgId)?.embedded ?? false,
             ...(m.standing
               ? { standing: { state: m.standing.state, reason: toldReason(m.standing), ...cloudNotice() } }
               : {}),
@@ -526,11 +539,11 @@ export function accountRoutes(deps: AppDeps) {
             }),
             approvalPortal: z.boolean().openapi({
               description:
-                "This server has an approval portal (APPROVAL_PORTAL_URL, ADR 9001): the apps show the Portal page.",
+                "This server has approval portals (ADR 9001): the apps show the Portal page in the workspaces `GET /me` says `portal` of.",
             }),
             approvalPortalEmbedded: z.boolean().openapi({
               description:
-                "The portal is this server's own (docs/adr/doug-0031-embedded-approval-portal.md), not a bridge's: the workspace manages its clients and their links here.",
+                "Every workspace's portal is kept in this server (docs/adr/doug-0031-embedded-approval-portal.md), none a bridge's: they manage their clients and links here. `portalEmbedded` in `GET /me` says it per workspace.",
             }),
             zimMedia: z.boolean().openapi({
               description:
@@ -558,6 +571,10 @@ export function accountRoutes(deps: AppDeps) {
             appsHostPrefix: z.string().nullable().openapi({
               description:
                 "Optional subdomain label prefix for published DougBot Apps (`APPS_HOST_PREFIX`, e.g. `app-`), or null.",
+            }),
+            homeWidgets: z.boolean().openapi({
+              description:
+                "Douggy Widgets are turned on for this server (`HOME_WIDGETS`, docs/adr/doug-0191-douggy-widgets.md): the apps show Widgets and its routes answer. Off by default.",
             }),
             billingUrl: z.string().nullable().openapi({
               description:
@@ -629,7 +646,7 @@ export function accountRoutes(deps: AppDeps) {
           workspaceComputer: config.MACHINE_PROVISIONING === "external",
           billingUrl: config.BILLING_URL ?? null,
           approvalPortal: Boolean(deps.adapters.approvalPortal),
-          approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded),
+          approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded) && !config.APPROVAL_PORTAL_URL,
           // A relay that isn't there shows nothing new (doug-0135 §7): Mídia while it doesn't answer, and the wallet
           // itself on a server that never reached one (a new installation while DougBot's relay is off has no wallet,
           // rather than a page saying it didn't answer). One that did keeps its page, which says when the relay is away.
@@ -640,6 +657,7 @@ export function accountRoutes(deps: AppDeps) {
           appsHosting: config.APPS_HOSTING,
           appsDomain: config.APPS_DOMAIN ?? null,
           appsHostPrefix: config.APPS_HOST_PREFIX ?? null,
+          homeWidgets: config.HOME_WIDGETS,
           cloud: isAgentesCloud(config.PUBLIC_URL),
           sourceDownload: deps.sourceDownload ?? null,
           landingPage: landingPageOn(config),
@@ -718,7 +736,7 @@ export function accountRoutes(deps: AppDeps) {
       const found = await signInOptions(db, email, signupPolicy(config), access);
       // Checked once: the step after this one, for this address, goes with the pass and no second check.
       if (!deps.adapters.humanCheck) return c.json(found, 200);
-      const pass = humanPassesFor(deriveSecret(config.AGENTES_SECRET, "human-pass")).issue(email, ip);
+      const pass = humanPassesFor(deriveSecret(config.DOUGBOT_SECRET, "human-pass")).issue(email, ip);
       return c.json({ ...found, pass }, 200);
     },
   );
@@ -1116,7 +1134,7 @@ export function accountRoutes(deps: AppDeps) {
       security,
       summary: "A one-time sign-in for the phone app",
       description:
-        "For the QR code of “Parear celular”: `agenteschat://connect?server=…&token=…`. The phone trades the token at `POST /api/auth/sign-in/one-time-token` for a session of its own: once, within a few minutes, and only while this session lasts. No code is issued while the installation is local-only or its managed address is not ready.",
+        "For the QR code of “Parear celular”: `dougbot://connect?server=…&token=…`. The phone trades the token at `POST /api/auth/sign-in/one-time-token` for a session of its own: once, within a few minutes, and only while this session lasts. No code is issued while the installation is local-only or its managed address is not ready.",
       responses: {
         201: json(
           z.object({
@@ -2125,7 +2143,7 @@ export function accountRoutes(deps: AppDeps) {
     async (c) => {
       const { invitation, token } = await createInvitation(db, c.get("user").id, c.req.valid("param").orgId, {
         ...c.req.valid("json"),
-        secret: config.AGENTES_SECRET,
+        secret: config.DOUGBOT_SECRET,
       });
       const url = `${config.PUBLIC_URL.replace(/\/$/, "")}/invite/${token}`;
       await queueInvitationEmail(db, {
@@ -2135,7 +2153,7 @@ export function accountRoutes(deps: AppDeps) {
         role: invitation.role,
         url,
         inviterId: c.get("user").id,
-        secret: config.AGENTES_SECRET,
+        secret: config.DOUGBOT_SECRET,
       });
       deps.wakeWorkers?.();
       return c.json(
@@ -2196,7 +2214,7 @@ export function accountRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const user = c.get("user");
-      const mail = { secret: config.AGENTES_SECRET, proof: c.req.valid("query").mail };
+      const mail = { secret: config.DOUGBOT_SECRET, proof: c.req.valid("query").mail };
       const joined = await acceptInvitation(db, user, c.req.valid("param").token, new Date(), mail);
       await announceMembers(deps.adapters.pubsub, joined.orgId);
       // A request to join they had waiting closed as they joined: the admins' notice goes with the last one.

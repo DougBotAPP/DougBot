@@ -119,14 +119,14 @@ describe("connect links", () => {
 
   test("round trip, with and without a sign-in token", () => {
     const link = connectLink("https://box.tail1234.ts.net", { token });
-    expect(link).toBe(`agenteschat://connect?server=https%3A%2F%2Fbox.tail1234.ts.net&token=${token}`);
+    expect(link).toBe(`dougbot://connect?server=https%3A%2F%2Fbox.tail1234.ts.net&token=${token}`);
     expect(parseConnectLink(link)).toEqual({ server: "https://box.tail1234.ts.net", token });
     expect(parseConnectLink(connectLink("https://app.agentes.chat"))).toEqual({ server: "https://app.agentes.chat" });
     expect(parseConnectLink("agenteschat:///connect?server=https://app.agentes.chat")).toEqual({
       server: "https://app.agentes.chat",
     });
-    // DougBot: the desktop app's own scheme is read too; the links made for the phone stay `agenteschat://`.
-    expect(parseConnectLink("dougbot://connect?server=https%3A%2F%2Fbox.tail1234.ts.net")).toEqual({
+    // agentes.chat's scheme, which servers and QR codes from before doug-0207 printed, is still read.
+    expect(parseConnectLink("agenteschat://connect?server=https%3A%2F%2Fbox.tail1234.ts.net")).toEqual({
       server: "https://box.tail1234.ts.net",
     });
   });

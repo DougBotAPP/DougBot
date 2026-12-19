@@ -1317,6 +1317,7 @@ describe("Conectar uma IA: one picker, plans first", () => {
       "Kimi",
       "Z.ai",
       "MiniMax",
+      "Muse",
       "Command Code",
       "OpenDesign",
       expect.stringContaining("Outro provedor"),

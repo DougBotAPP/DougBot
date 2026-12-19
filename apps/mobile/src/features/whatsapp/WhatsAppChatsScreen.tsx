@@ -20,6 +20,7 @@ import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
 import { goBack, router } from "@/ui/navigation";
 import { Stage } from "@/ui/Stage";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { Face } from "../shared/Face";
 import { useDirectory, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
@@ -61,8 +62,9 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
   const w = useWhatsAppWords();
   const { t } = useTranslation();
   const wa = useWa();
+  const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
-  const green = glassLook(scheme, "green");
+  const green = glassLook(scheme, "green", simple);
   const orgId = useOrgId();
   const insets = useSafeAreaInsets();
   const dir = useDirectory();

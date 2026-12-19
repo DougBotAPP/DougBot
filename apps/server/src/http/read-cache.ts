@@ -2,6 +2,7 @@ import { chatActivityTopic, listenResumedTopic, type PubSub, type RealtimeEvent 
 import { CACHE_TOPIC, cachesEnabled } from "@dougbot/engine";
 import type { Context, MiddlewareHandler } from "hono";
 import { type Auth, invalidateAuthSessionCache, mayHaveSession, type SessionUser, sessionUser } from "../auth";
+import { appClientOf } from "../routes/app/context";
 import { COMPRESS_MIN_BYTES } from "./compress";
 
 /**
@@ -94,6 +95,8 @@ const READS_PATH = /^channels\/([^/]+)\/reads$/;
 const ARTIFACT_DETAIL_PATH = /^artifacts\/([0-9a-f-]{36})$/i;
 const CHANNEL_READ_WRITE = /^channels\/([^/]+)\/read$/;
 const SIDEBAR_VIEW_WRITE = /^me\/sidebar\/view$/;
+/** Ephemeral presence ping (`POST …/typing`): mutates zero DB state and must never wipe the org's read cache. */
+const WHATSAPP_TYPING_WRITE = /^whatsapp\/accounts\/[^/]+\/chats\/[^/]+\/typing$/;
 /** Never kept, whatever a rule above says: secrets, logins and the exports of a log. */
 const NEVER = /\/(?:vault|secrets?|credentials?)(?:\/|$)|\/audit\/export/;
 
@@ -426,7 +429,7 @@ export function createReadCache(options: ReadCacheOptions) {
     const pathStart = schemeEnd >= 0 ? rawUrl.indexOf("/", schemeEnd + 3) : 0;
     const pathAndSearch = pathStart >= 0 ? rawUrl.slice(pathStart) : c.req.path;
     // What else an answer may say differently: the person's language and which app asks.
-    const tail = `${pathAndSearch}|${c.req.header("accept-language") ?? ""}|${c.req.header("x-agentes-client") ?? ""}`;
+    const tail = `${pathAndSearch}|${c.req.header("accept-language") ?? ""}|${appClientOf(c.req.raw.headers) ?? ""}`;
     if (rule.scope === "public" && !(rule.userWhenSignedIn && user)) return `p|${globalEpoch}|${publicEpoch}|${tail}`;
     if (!user) return null;
     const ue = epochOf(userEpochs, user.id);
@@ -617,6 +620,7 @@ export function createReadCache(options: ReadCacheOptions) {
         if (who) invalidateUser(who.id);
         return;
       }
+      if (WHATSAPP_TYPING_WRITE.test(rest)) return;
       if (SIDEBAR_VIEW_WRITE.test(rest) && who) {
         invalidateUser(who.id);
         return;

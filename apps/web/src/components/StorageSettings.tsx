@@ -51,6 +51,7 @@ import { LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useRevealsFiles } from "@/components/ThisMac";
 import { useComputerEdition } from "@/components/WorkspaceComputer";
+import { useAskApp } from "@/hooks/useAskApp";
 import { copyText } from "@/lib/context-menu";
 import { thisMac } from "@/lib/desktop";
 import { softBreaks } from "@/lib/soft-breaks";
@@ -83,7 +84,9 @@ const STEP_ICON: Record<"ok" | "failed" | "skipped", IconName> = { ok: "check", 
 function PlatformLine({ platform }: { platform: StoragePlatform }) {
   const { t } = useTranslation();
   if (platform.kind !== "disk" || !platform.folder) return <>{t(`storage.serverText.${platform.kind}`)}</>;
-  return <Trans i18nKey="storage.serverText.folder" components={{ folder: <PathCode path={platform.folder} /> }} />;
+  return (
+    <Trans t={t} i18nKey="storage.serverText.folder" components={{ folder: <PathCode path={platform.folder} /> }} />
+  );
 }
 
 /** A path in code style that wraps after its separators, never inside a folder's name unless it must. */
@@ -144,6 +147,7 @@ function InUseLine({ config }: { config: StorageConfig }) {
  */
 export function StorageSection() {
   const { t, i18n } = useTranslation();
+  const askApp = useAskApp();
   const { org } = useOrg();
   const admin = can(org, "configure");
   const storage = useStorage(org.id, admin);
@@ -221,7 +225,7 @@ export function StorageSection() {
           {/* Under the options, not in one: each option is a label, which can't hold a button. */}
           {!cloud && reveals && config.platform.folder && (
             <div className="row">
-              <Button size="sm" variant="ghost" onClick={() => void thisMac.revealFiles().catch(() => {})}>
+              <Button size="sm" variant="ghost" onClick={() => askApp(() => thisMac.revealFiles())}>
                 {t("storage.showFolder")}
               </Button>
             </div>
@@ -667,6 +671,7 @@ function ProviderSteps({
               hint={
                 permission && provider !== "other" ? (
                   <Trans
+                    t={t}
                     i18nKey={`storage.connect.permissionHint.${provider}`}
                     values={{ bucket: input.bucket }}
                     components={{ b: <b /> }}
@@ -700,6 +705,7 @@ function ProviderSteps({
 
 /** A numbered step: the number, the title and what to do in the service, then the fields that step fills. */
 function Step({ n, title, text, children }: { n: number; title: string; text: StepText; children?: ReactNode }) {
+  const { t } = useTranslation();
   return (
     <li className="storage-step">
       <span className="storage-step__n" aria-hidden="true">
@@ -708,7 +714,7 @@ function Step({ n, title, text, children }: { n: number; title: string; text: St
       <div className="storage-step__main">
         <h3 className="storage-step__title">{title}</h3>
         <p className="storage-step__text">
-          <Trans i18nKey={text} components={{ b: <b /> }} />
+          <Trans t={t} i18nKey={text} components={{ b: <b /> }} />
         </p>
         {children}
       </div>

@@ -22,6 +22,7 @@
   --vd-ink-3: rgba(242, 243, 239, 0.56);
   --vd-hair: rgba(255, 255, 255, 0.07);
   --vd-accent: #c5ff52;
+  --vd-on-accent: #0a0a0a;
   --vd-glass: linear-gradient(
     160deg,
     rgba(232, 236, 240, 0.1),
@@ -39,6 +40,10 @@
   );
   --vd-shadow: 0 24px 48px -20px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --vd-pill: rgba(255, 255, 255, 0.06);
+  /* The pill's and the green's colour where only a colour goes (inside a gradient or `color-mix()`): the light
+     theme's pill and both greens are gradients, which made those declarations draw nothing (ui-polish rule 85). */
+  --vd-pill-tint: rgba(255, 255, 255, 0.06);
+  --vd-green-tint: #9cfa05;
   --vd-pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   --vd-chosen: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
   --vd-green: linear-gradient(135deg, #e2ff8f, #c5ff52 35%, #9cfa05 70%, #84e407);
@@ -74,6 +79,7 @@
   --vd-hair: rgba(13, 14, 12, 0.08);
   /* Lime deep enough for small text on the light ground and on its own lime tint (AA, 4.5:1 or more). */
   --vd-accent: #367300;
+  --vd-on-accent: #fff;
   --vd-glass: linear-gradient(
     160deg,
     rgba(255, 255, 255, 0.92),
@@ -91,6 +97,8 @@
   );
   --vd-shadow: inset 0 2px 0 #fff, inset 0 0 14px rgba(255, 255, 255, 0.6), 0 14px 30px -16px rgba(20, 24, 16, 0.22);
   --vd-pill: linear-gradient(160deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.3) 55%, rgba(255, 255, 255, 0.55));
+  --vd-pill-tint: rgba(255, 255, 255, 0.55);
+  --vd-green-tint: rgba(156, 250, 5, 0.7);
   --vd-pill-shadow:
     inset 0 1.5px 0 #fff, inset 0 0 0 1.5px rgba(255, 255, 255, 0.95), inset 0 0 10px rgba(255, 255, 255, 0.55),
     0 0 0 0.5px rgba(13, 14, 12, 0.12), 0 8px 16px -10px rgba(13, 14, 12, 0.3);
@@ -143,6 +151,8 @@
   --muted: var(--vd-ink-2);
   --faint: var(--vd-ink-3);
   --agent: var(--vd-accent);
+  /* Ink on a solid accent: white on the light stage's deep green (the lime's dark ink read 1.6:1 there). */
+  --on-agent: var(--vd-on-accent);
   --accent-text: var(--vd-accent);
   --focus-color: var(--vd-accent);
 }
@@ -522,6 +532,7 @@
   [data-theme] {
     --vd-glass: linear-gradient(var(--vd-base), var(--vd-base));
     --vd-pill: color-mix(in srgb, var(--vd-ink) 8%, var(--vd-base));
+    --vd-pill-tint: color-mix(in srgb, var(--vd-ink) 8%, var(--vd-base));
     --vd-chosen: color-mix(in srgb, var(--vd-ink) 14%, var(--vd-base));
     --vd-ground-art: linear-gradient(transparent, transparent);
   }
@@ -842,7 +853,7 @@ html[data-theme] .channel__acts > .dm-side-toggle {
 }
 .vd-callcard__msg:is([data-who="agent"], [data-who="owner"]) {
   align-self: flex-end;
-  background: color-mix(in srgb, var(--vd-accent) 14%, var(--vd-pill));
+  background: color-mix(in srgb, var(--vd-accent) 14%, var(--vd-pill-tint));
 }
 .vd-callcard__who {
   font-family: var(--db-f-titulo);
@@ -1436,7 +1447,12 @@ button.vd-fold {
   width: 72px;
   height: 37px;
   border-radius: 10px;
-  background: linear-gradient(90deg, var(--vd-pill), color-mix(in srgb, var(--vd-ink) 8%, transparent), var(--vd-pill));
+  background: linear-gradient(
+    90deg,
+    var(--vd-pill-tint),
+    color-mix(in srgb, var(--vd-ink) 8%, transparent),
+    var(--vd-pill-tint)
+  );
   background-size: 200% 100%;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1672,6 +1688,11 @@ button.vd-fold {
   align-self: stretch;
   /* Full width as the mock's, never grown down the pane's column. */
   flex: none;
+}
+/* Floating or the whole screen, the pane has no docked panel's padding around it: its own, off the window's edges. */
+.dm-side--float .vd-runpane {
+  box-sizing: border-box;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
 }
 /* The tabs and the pane's own close beside them, on one line, 8 apart (rule 8). Its width is its container's: at the
    pane's narrowest (320) the five tabs keep every word in sight with a step smaller type and less room around it. */
@@ -2535,6 +2556,10 @@ html[data-theme] .ac-composer .ac-btn {
   [data-theme] .artifact-cards[data-options] > .pick-file {
     min-width: 0;
   }
+  /* A third of a phone breaks a file's name inside its words: what isn't a picture or a video takes the row. */
+  [data-theme] .artifact-cards[data-options] > .pick-file:has(.artifact-tile__foot) {
+    grid-column: 1 / -1;
+  }
   [data-theme] .artifact-cards[data-options] .artifact-tile {
     --tile-w: 100%;
     --tile-cover: 150px;
@@ -2611,6 +2636,13 @@ html[data-theme] .ac-composer .ac-btn {
   }
   [data-theme] .shell:has(.vd-tabbar) :is(.cal, .wa__list, .wiki__body, .lab-home, .lab-page) {
     padding-bottom: var(--vd-tabbar-room);
+  }
+  /* A page that scrolls in a box of its own leaves the room there alone. Left on the work area too, the box ended over
+     the bar and its last 88 px were a dead black band the page was cut by. */
+  [data-theme]
+    .shell:has(.vd-tabbar)
+    .shell__main:has(> * :is(.wiki__body, .lab-home, .lab-page), > :is(.lab-home, .lab-page)) {
+    padding-bottom: 0;
   }
   .lab-home__wrap > .vd-roster {
     margin-top: 0;
@@ -3743,8 +3775,8 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   background:
     var(--vd-glass) padding-box,
     linear-gradient(
-      color-mix(in srgb, var(--vd-base) 94%, transparent),
-      color-mix(in srgb, var(--vd-base) 94%, transparent)
+      color-mix(in srgb, var(--vd-base) var(--vd-float-solid, 94%), transparent),
+      color-mix(in srgb, var(--vd-base) var(--vd-float-solid, 94%), transparent)
     )
     padding-box,
     var(--vd-rim) border-box;
@@ -3851,8 +3883,15 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* A live file's cover fills its box (`.lf-cover` is absolute): this is that box. Without a place and a height of its own
+   the cover spread over the whole pane, its page on top of the steps. */
 .vd-runscreen__cover {
-  background: #fff;
+  position: relative;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  /* The theme's solid ground: the cover's own grounds and ink are the pane's, see-through over it (white under them left
+     light words on white in the dark). */
+  background: var(--vd-base);
 }
 .vd-runscreen__cover .lf-cover {
   width: 100%;
@@ -3862,7 +3901,12 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 .vd-runscreen__wait {
   display: block;
   height: 96px;
-  background: linear-gradient(90deg, var(--vd-pill), color-mix(in srgb, var(--vd-ink) 8%, transparent), var(--vd-pill));
+  background: linear-gradient(
+    90deg,
+    var(--vd-pill-tint),
+    color-mix(in srgb, var(--vd-ink) 8%, transparent),
+    var(--vd-pill-tint)
+  );
   background-size: 200% 100%;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -5292,7 +5336,7 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 }
 /* Overlay sheets and drawers inside .shell__pages float over page content at narrow widths, so they restore the opaque ground. */
 @media (max-width: 1120px) {
-  [data-theme] .wa-dossier {
+  [data-theme] :is(.wa-dossier, .wa-crm) {
     --pane: var(--vd-base);
     --bg: var(--vd-base);
     --surface: var(--vd-base);
@@ -5574,15 +5618,15 @@ html[data-theme]
   }
 }
 
-/* What floats over a panel's scrolling content (the approval's action bar, its sticky head) is frosted glass of its
+/* What floats over a panel's scrolling content (the approval's action bar) is frosted glass of its
    own: with the panel's fills see-through, it would show the words passing under it. */
-[data-theme="dark"] :is(.ap-bar--float, .ap-review__head) {
+[data-theme="dark"] .ap-bar--float {
   --vd-float-fill: rgba(18, 20, 18, 0.95);
 }
-[data-theme="light"] :is(.ap-bar--float, .ap-review__head) {
+[data-theme="light"] .ap-bar--float {
   --vd-float-fill: rgba(250, 251, 249, 0.95);
 }
-[data-theme] :is(.ap-bar--float, .ap-review__head) {
+[data-theme] .ap-bar--float {
   z-index: 3;
   background: var(--vd-pane-sheen), var(--vd-float-fill);
   -webkit-backdrop-filter: blur(24px) saturate(170%);
@@ -6443,6 +6487,18 @@ html[data-theme] .ac-menu .ac-mo__item,
   gap: 10px;
   max-width: min(400px, calc(100% - 32px));
 }
+/* Over what floats at the foot: a list's selection bar, whose buttons it covered, and the phone's tab bar. */
+[data-theme] body:has(.drive-selbar) .ac-toasts {
+  bottom: 84px;
+}
+@media (max-width: 760px) {
+  [data-theme] body:has(.vd-tabbar) .ac-toasts {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+  [data-theme] body:has(.vd-tabbar):has(.drive-selbar) .ac-toasts {
+    bottom: calc(160px + env(safe-area-inset-bottom, 0px));
+  }
+}
 [data-theme] .ac-toast {
   --toast-tone: var(--vd-ink-2);
   position: relative;
@@ -6745,11 +6801,10 @@ html:not([data-pointer]) .channel__head-hit:focus-visible {
 }
 
 /* The composer's button as Instagram's (the owner, 24 November 2026): with nothing written, the microphone (record a
-   voice message, or dictate) stays available even when files are attached (ADR 0100); once text is typed, or while
-   the send button is stopping an agent, the send alone takes its place, popping in. The microphone stays while it
-   records or dictates. */
-.ac-composer:is([data-typed], :has(.ac-composer__send[data-mode="stop"]))
-.ac-composer__mic:not([data-on], [aria-pressed="true"], [data-state="working"]) {
+   voice message, or dictate) stays available even when files are attached (ADR 0100) and beside the stop button while
+   an agent works: an audio reaches it as a typed message does. Once text is typed the send alone takes its place,
+   popping in. The microphone stays while it records or dictates. */
+.ac-composer[data-typed] .ac-composer__mic:not([data-on], [aria-pressed="true"], [data-state="working"]) {
   display: none;
 }
 .ac-composer[data-mic] .ac-composer__send:not([data-ready]) {

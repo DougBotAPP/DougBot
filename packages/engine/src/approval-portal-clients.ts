@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { BlobStore, PortalClientColor, PortalStatus, PortalType } from "@dougbot/adapters";
 import { PORTAL_CLIENT_COLORS, StorageError } from "@dougbot/adapters";
-import type { Database } from "@dougbot/db";
+import type { Database, PortalPolicy } from "@dougbot/db";
 import { and, asc, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { isAppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
 import { recordAudit } from "./audit";
@@ -39,39 +39,6 @@ export const PORTAL_CLIENT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const PORTAL_PHONE = /^\d{8,15}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-/**
- * The workspace holding the installation's portal: the one with clients, else the one the portal's own tasks already
- * are in (`issues.source` of type `portal`), else the installation's first, as `portalOrgId` (approval-portal-embedded.ts)
- * and `portalHere`/`portalWorkspace` (approval-portal-tasks.ts) answer it. One installation has one portal (ADR 9001
- * §18), so a second workspace on the same server has none of it: no client, no link, no page. The three read the same
- * two sources in the same order, so a client made and a task the watch later makes never name different workspaces.
- */
-export async function portalWorkspaceOf(db: Database): Promise<string | null> {
-  const [held] = await db.select({ orgId: portalClients.orgId }).from(portalClients).limit(1);
-  if (held) return held.orgId;
-  const [tasks] = await db
-    .select({ orgId: issues.orgId })
-    .from(issues)
-    .where(sql`${issues.source}->>'type' = 'portal'`)
-    .limit(1);
-  if (tasks) return tasks.orgId;
-  const [first] = await db
-    .select({ id: schema.organizations.id })
-    .from(schema.organizations)
-    .orderBy(asc(schema.organizations.createdAt))
-    .limit(1);
-  return first?.id ?? null;
-}
-
-/**
- * Whether this workspace is the installation's portal (ADR 9001 §18), read from `portalWorkspaceOf`: a client is
- * never made, changed, linked or removed in another. The route and the tool both ask it before their change; a
- * workspace with no portal answers as if the server had none (`portal.off`).
- */
-export async function portalBelongsTo(db: Database, orgId: string): Promise<boolean> {
-  return (await portalWorkspaceOf(db)) === orgId;
-}
-
 export interface PortalContactView {
   id: string;
   name: string;
@@ -92,7 +59,7 @@ export interface PortalClientView {
   /** When the last link was revoked: the address answers nothing until a new one is made. */
   revoked: boolean;
   /**
-   * A live link whose token no longer matches the hash kept with it: `AGENTES_SECRET` changed since it was made. The
+   * A live link whose token no longer matches the hash kept with it: `DOUGBOT_SECRET` changed since it was made. The
    * address opens nothing, so the team has to make a new one (`makeClientLink`); never shown as if it worked.
    */
   linkStale: boolean;
@@ -106,15 +73,26 @@ export interface PortalClientView {
    * (`portalClientLocale`). The client has no account, so the team picks this in Settings.
    */
   locale: string | null;
+  /** Whether sending to the client approval portal is optional or required for this client. */
+  portalPolicy: PortalPolicy;
   createdAt: string;
 }
 
 const clientView = async (
   deps: { db: Database; publicUrl: string; secret: string },
   row: typeof portalClients.$inferSelect,
+  policyMap?: Map<string, PortalPolicy>,
 ): Promise<PortalClientView> => {
   const last = await lastLink(deps.db, row.id);
   const link = await clientLinkUrl(deps.db, deps.publicUrl, deps.secret, row.id);
+  let portalPolicy: PortalPolicy = policyMap?.get(row.client) ?? "optional";
+  if (!policyMap) {
+    const [setting] = await deps.db
+      .select({ portalPolicy: portalClientSettings.portalPolicy })
+      .from(portalClientSettings)
+      .where(and(eq(portalClientSettings.orgId, row.orgId), eq(portalClientSettings.client, row.client)));
+    portalPolicy = setting?.portalPolicy === "required" ? "required" : "optional";
+  }
   return {
     id: row.id,
     client: row.client,
@@ -127,6 +105,7 @@ const clientView = async (
     linkStale: Boolean(last && !last.revokedAt && !link),
     visitedAt: last?.lastUsedAt?.toISOString() ?? null,
     locale: row.locale ?? null,
+    portalPolicy,
     createdAt: row.createdAt.toISOString(),
   };
 };
@@ -144,7 +123,7 @@ const lastLink = async (db: Database, clientId: string) =>
 
 /**
  * The address a client's current, unrevoked link opens; null while it has none, or while the token made from the row
- * no longer matches the hash kept with it (`AGENTES_SECRET` changed since). An address that would open nothing is
+ * no longer matches the hash kept with it (`DOUGBOT_SECRET` changed since). An address that would open nothing is
  * never shown: the team is told to make a new one instead (`PortalClientView.linkStale`).
  */
 export async function clientLinkUrl(
@@ -224,9 +203,8 @@ export function slugOf(name: string): string {
 
 /**
  * Makes a client (or changes the one `client` names): a name, the contacts told when a post waits on them, a colour.
- * Who may: the route checks `assign_work` before it calls here, and the workspace must be the portal's own
- * (`portalBelongsTo`), so a second business on the same server never gets clients or their links. A new client starts
- * with a link, so the team has one to send the moment the client is there. `contacts` is written only when the input
+ * Who may: the route checks `assign_work` before it calls here, and that the workspace keeps its portal in this server
+ * (`portalEmbeddedOf`): a bridge's clients are made at the bridge. A new client starts with a link, so the team has one to send the moment the client is there. `contacts` is written only when the input
  * carries it, so a change to the name or the colour alone keeps them as they are.
  */
 export async function upsertPortalClient(
@@ -236,9 +214,6 @@ export async function upsertPortalClient(
   by: string | null,
 ): Promise<PortalClientView> {
   const db = deps.db;
-  if (!(await portalBelongsTo(db, orgId))) {
-    throw new ForbiddenError("This workspace doesn't have the approval portal", "portal.off");
-  }
   const client = (input.client?.trim() || slugOf(input.name ?? "")).trim();
   if (!PORTAL_CLIENT_ID.test(client)) {
     throw new ValidationError("The client's id is lowercase letters, digits and hyphens (up to 64)");
@@ -280,7 +255,7 @@ export async function upsertPortalClient(
 /**
  * Makes a new link for a client, revoking the one before: the address it derived from answers nothing from then on.
  * Only the token's hash is kept (`tokenHash`), so the address can be shown again from the row's id and no copy of the
- * token sits in the database. A new `AGENTES_SECRET` gives every link a token that no longer matches.
+ * token sits in the database. A new `DOUGBOT_SECRET` gives every link a token that no longer matches.
  */
 export async function makeClientLink(
   deps: { db: Database; publicUrl: string; secret: string },
@@ -289,9 +264,6 @@ export async function makeClientLink(
   by: string | null,
 ): Promise<string> {
   const db = deps.db;
-  if (!(await portalBelongsTo(db, orgId))) {
-    throw new ForbiddenError("This workspace doesn't have the approval portal", "portal.off");
-  }
   await db
     .update(portalClientLinks)
     .set({ revokedAt: new Date() })
@@ -315,9 +287,6 @@ export async function makeClientLink(
 
 /** Revokes a client's link (by the client's id, "acme"): the address answers nothing until a new one is made. */
 export async function revokeClientLink(deps: { db: Database }, orgId: string, client: string) {
-  if (!(await portalBelongsTo(deps.db, orgId))) {
-    throw new ForbiddenError("This workspace doesn't have the approval portal", "portal.off");
-  }
   const found = await getPortalClient(deps.db, orgId, client);
   if (!found) return;
   await deps.db
@@ -333,20 +302,23 @@ export async function revokeClientLink(deps: { db: Database }, orgId: string, cl
 }
 
 /**
- * Every client of the workspace, with the address of each one's link (members read it). Another workspace on the same
- * server has none: the portal is one operation's (ADR 9001 §18).
+ * Every client of the workspace, with the address of each one's link (members read it).
  */
 export async function listPortalClients(
   deps: { db: Database; publicUrl: string; secret: string },
   orgId: string,
 ): Promise<PortalClientView[]> {
-  if (!(await portalBelongsTo(deps.db, orgId))) return [];
-  const rows = await deps.db
-    .select()
-    .from(portalClients)
-    .where(eq(portalClients.orgId, orgId))
-    .orderBy(asc(portalClients.createdAt));
-  return Promise.all(rows.map((row) => clientView(deps, row)));
+  const [rows, settings] = await Promise.all([
+    deps.db.select().from(portalClients).where(eq(portalClients.orgId, orgId)).orderBy(asc(portalClients.createdAt)),
+    deps.db
+      .select({ client: portalClientSettings.client, portalPolicy: portalClientSettings.portalPolicy })
+      .from(portalClientSettings)
+      .where(eq(portalClientSettings.orgId, orgId)),
+  ]);
+  const policies = new Map<string, PortalPolicy>(
+    settings.map((s) => [s.client, s.portalPolicy === "required" ? "required" : "optional"]),
+  );
+  return Promise.all(rows.map((row) => clientView(deps, row, policies)));
 }
 
 /**
@@ -363,7 +335,7 @@ export const PORTAL_LINK_TOUCH_MS = 5 * 60_000;
  *
  * The token is checked twice: its hash names the row, and the token the row's own id derives from this server's secret
  * (`portalClientToken(secret, linkId)`) has to be the one presented. The hash alone would keep a link good whatever the
- * secret became, and changing `AGENTES_SECRET` has to invalidate every link made under the old one — the same answer
+ * secret became, and changing `DOUGBOT_SECRET` has to invalidate every link made under the old one — the same answer
  * `clientLinkUrl` gives the team's list, never a page a secret meant to close still opens.
  */
 export async function portalClientOfToken(db: Database, token: string, secret: string) {
@@ -397,9 +369,6 @@ export async function portalClientOfToken(db: Database, token: string, secret: s
 
 /** Removes a client with its links: its posts stay, for the team, but no page shows it. */
 export async function removePortalClient(db: Database, orgId: string, client: string) {
-  if (!(await portalBelongsTo(db, orgId))) {
-    throw new ForbiddenError("This workspace doesn't have the approval portal", "portal.off");
-  }
   await db.delete(portalClients).where(and(eq(portalClients.orgId, orgId), eq(portalClients.client, client)));
 }
 
@@ -820,6 +789,8 @@ export interface PortalClientNaming {
   modes: Map<string, PortalBoardMode>;
   /** What was made in the app itself ("New"): shown even while it has no card. */
   made: Map<string, PortalMadeAs>;
+  /** Per-client portal policy (`optional` default when absent, `required` when enforced). */
+  policies: Map<string, PortalPolicy>;
 }
 
 /** What "New" makes: a client (the schedule by week, approves at the portal) or a project (the team's, no dates). */
@@ -842,6 +813,7 @@ export async function portalClientNaming(db: Database, orgId: string): Promise<P
       hiddenAt: portalClientSettings.hiddenAt,
       mode: portalClientSettings.boardMode,
       madeAs: portalClientSettings.madeAs,
+      portalPolicy: portalClientSettings.portalPolicy,
     })
     .from(portalClientSettings)
     .where(eq(portalClientSettings.orgId, orgId));
@@ -849,6 +821,7 @@ export async function portalClientNaming(db: Database, orgId: string): Promise<P
   const hidden = new Set<string>();
   const modes = new Map<string, PortalBoardMode>();
   const made = new Map<string, PortalMadeAs>();
+  const policies = new Map<string, PortalPolicy>();
   // The name the team gave on the board (`display_name`) first, else the one typed in "Clientes do portal"
   // (`portal_clients.name`, the server's own portal); the slug's only when neither is known.
   const kept = await db
@@ -864,8 +837,9 @@ export async function portalClientNaming(db: Database, orgId: string): Promise<P
     if (row.hiddenAt) hidden.add(row.client);
     if (row.mode === "production") modes.set(row.client, "production");
     if (row.madeAs) made.set(row.client, row.madeAs);
+    policies.set(row.client, row.portalPolicy === "required" ? "required" : "optional");
   }
-  return { names, hidden, modes, made };
+  return { names, hidden, modes, made, policies };
 }
 
 /** The name a person typed, tidied: one line, spaces collapsed; empty is no name (back to the slug's). */

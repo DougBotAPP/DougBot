@@ -101,6 +101,7 @@ jobs:
               - ".github/workflows/ci.yml"
             backend:
               - "apps/server/**"
+              - "apps/extension/**"
               - "install.sh"
             # The layout jobs need the screens captured by the web tests, even when only the rules change.
             web:
@@ -174,6 +175,13 @@ jobs:
       - name: Geometry check's own test
         if: success() || failure()
         run: bun test scripts/geometry/check.test.ts
+      # A test file no job runs breaks unseen: check-ci-tests fails on one, and on a test of two connections that the
+      # PostgreSQL job leaves out.
+      - name: Every test file has a job, and the other scripts' own tests
+        if: success() || failure()
+        run: |
+          bun test scripts/check-ci-tests.test.ts scripts/doug-texts-from-image.test.ts scripts/i18n.test.ts \
+            scripts/source-offer.test.ts
       - name: Invariants verifier and dead-code auditor
         if: success() || failure()
         run: |
@@ -240,9 +248,18 @@ jobs:
         run: |
           bun test scripts/check-migrations.test.ts
           bun run check:migrations
+      # The meeting bot builds its virtual camera frame with FFmpeg during the deploy tests.
+      - &video-test-deps
+        name: Install video test dependencies
+        if: (success() || failure()) && runner.environment == 'github-hosted'
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y --no-install-recommends ffmpeg fonts-dejavu-core
+          fi
       - name: Deploy and backup scripts
         if: success() || failure()
-        run: bun test ./deploy/deploy.test.ts ./deploy/updater.test.ts ./deploy/apps-domain/deploy.test.ts
+        run: bun test --parallel ./deploy
       # Its logic with fake models: routing by the language heard, the queue and busy answers, OpenAI's shape.
       - name: Speech server
         if: success() || failure()
@@ -280,11 +297,13 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
-      # The engine's own folder only: the suites in its subfolders are not part of this job.
+      # Whole folders, so a suite in a new subfolder runs too (scripts/check-ci-tests.test.ts).
       PATHS: >-
-        packages/engine/test/*.test.ts packages/adapters packages/config packages/db packages/modules
-        packages/providers packages/client packages/i18n packages/tokens packages/setup apps/server
+        packages/engine packages/adapters packages/config packages/db packages/modules packages/providers
+        packages/client packages/i18n packages/tokens packages/setup packages/live apps/server apps/extension
     steps:
+      # Bun can assign the MP4 rendering tests to any shard. They encode real clips with captions.
+      - *video-test-deps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
       - *cache-bun
@@ -305,6 +324,56 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-logs-backend-${{ matrix.shard }}
+          path: test.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # What the built-in database can't show: PGlite is one connection, so locks, SKIP LOCKED, LISTEN/NOTIFY between
+  # processes and two people at the same instant are only tried here, on the server docker-compose.yml runs
+  # (PostgreSQL 18 with pgvector, which the first migration needs). Each test gets a migrated database of its own
+  # (docs/adr/0003-testing-with-pglite.md).
+  test-postgres:
+    name: Test (PostgreSQL 18)
+    needs: changes
+    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.backend == 'true'
+    runs-on: *pr-large
+    timeout-minutes: 20
+    services:
+      postgres:
+        # The same image as docker-compose.yml's; scripts/check-ci-tests.test.ts holds them equal.
+        image: pgvector/pgvector:0.8.7-pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
+        env:
+          POSTGRES_PASSWORD: ci
+        # A port of the runner's choosing: two jobs on one self-hosted machine never ask for the same.
+        ports: ["5432"]
+        options: >-
+          --tmpfs /var/lib/postgresql --health-cmd "pg_isready -U postgres -h 127.0.0.1" --health-interval 2s
+          --health-timeout 5s --health-retries 30
+    env:
+      # Migrations, the schema, the job queue, the audit chain, budgets, seats, runs, routines, approvals, tasks.
+      PATHS: >-
+        packages/db packages/adapters/test/pubsub-postgres.test.ts packages/engine/test/postgres-concurrency.test.ts
+        packages/engine/test/audit-chain.test.ts packages/engine/test/outbox.test.ts
+        packages/engine/test/gateway.test.ts packages/engine/test/limits.test.ts packages/engine/test/runs.test.ts
+        packages/engine/test/dispatch.test.ts packages/engine/test/routine-firing.test.ts
+        packages/engine/test/routine-events.test.ts packages/engine/test/approve-always.test.ts
+        packages/engine/test/issues.test.ts packages/engine/test/kanban.test.ts packages/engine/test/standing.test.ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *setup-bun
+      - *cache-bun
+      - *install
+      - name: Test
+        timeout-minutes: 15
+        env:
+          TEST_DATABASE_URL: postgres://postgres:ci@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+        run: bun test --parallel $PATHS 2>&1 | tee test.log
+      - *keep-test-errors
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-logs-postgres
           path: test.log
           if-no-files-found: ignore
           retention-days: 7
@@ -630,7 +699,13 @@ jobs:
             echo "::error::/screen.html pulled #root" >&2
             exit 1
           fi
-          curl -fs "$URL/runner/agentes-runner.mjs" -o runner.mjs
+          curl -fs "$URL/runner/dougbot-runner.mjs" -o runner.mjs
+          curl -fs "$URL/runner/agentes-runner.mjs" | cmp - runner.mjs
+          docker compose exec -T postgres pg_dump -U dougbot -d dougbot --schema-only --no-comments > schema.sql
+          if grep -qi agentes schema.sql; then
+            echo "::error::New DougBot database has legacy SQL identifiers" >&2
+            exit 1
+          fi
           test "$(head -1 runner.mjs)" = '#!/usr/bin/env node'
           curl -fs "$URL/install" | cmp - install.sh
           # New containers on the same volumes, migrations first: the organization must still be there.
@@ -652,8 +727,17 @@ jobs:
           docker compose run -d --name s3 --entrypoint sh backup -c \
             'mkdir -p /tmp/s3/backups && exec rclone serve s3 --auth-key ci-key,ci-secret --addr :8080 /tmp/s3'
           docker compose run --rm backup now
-          name=$(docker compose run --rm -T backup list | awk '{print $NF}')
+          docker exec s3 touch /tmp/s3/backups/agentes-20990101-030000.dump
+          docker compose run --rm -T backup list > backups.txt
+          if grep -q 'agentes-' backups.txt; then
+            echo "::error::Backup list includes another installation" >&2
+            exit 1
+          fi
+          # The gateway and files can have parts of their own under the same stamp.
+          name=$(awk '{print $NF}' backups.txt | grep -Ex 'dougbot-[0-9]{8}-[0-9]{6}\.dump')
+          test "$(wc -l <<<"$name")" -eq 1
           docker compose run --rm -T backup fetch "$name" > ci.dump
+          test -s ci.dump
           docker compose exec -T postgres createdb -U dougbot restored
           docker compose exec -T postgres pg_restore -U dougbot -d restored --exit-on-error < ci.dump
           docker compose exec -T postgres psql -U dougbot -d restored -tAc 'select email from users' | grep -x owner@ci.invalid
@@ -677,7 +761,7 @@ jobs:
   # still run and turn the run red. Product decision: a UI test's failure doesn't hold back the server image.
   build:
     name: Image (${{ matrix.slug }})
-    needs: [changes, check, test-backend, secrets, compose]
+    needs: [changes, check, test-backend, test-postgres, secrets, compose]
     if: >-
       github.event_name == 'push' && needs.changes.outputs.image == 'true' &&
       (github.ref_type == 'tag' || !github.event.repository.private) &&
@@ -839,7 +923,7 @@ jobs:
   # `…/releases/download/v1.2.3/install.sh` is an installer the tests passed.
   release-install:
     name: Release install.sh
-    needs: [changes, check, test-backend, test-web, test-geometry, secrets, compose]
+    needs: [changes, check, test-backend, test-postgres, test-web, test-geometry, secrets, compose]
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -864,7 +948,7 @@ jobs:
   # release-install, which makes the release.
   release-native:
     name: Release the native packages
-    needs: [changes, check, test-backend, test-web, test-geometry, secrets, compose, release-install]
+    needs: [changes, check, test-backend, test-postgres, test-web, test-geometry, secrets, compose, release-install]
     if: >-
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
@@ -903,7 +987,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           cd "$RUNNER_TEMP/native"
-          gh release upload "$TAG" agentes-native-*.tar.gz native.json native.json.sig --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" dougbot-native-*.tar.gz native.json native.json.sig --clobber --repo "$GITHUB_REPOSITORY"
 
   # The one check to require once branch protection is on: red when any job failed or was
   # cancelled; a skipped job is fine (nothing it covers changed).
@@ -911,7 +995,7 @@ jobs:
     name: CI result
     if: always()
     needs:
-      [changes, check, test-backend, test-web, test-geometry, test-desktop-electron, secrets, isolation-root, compose, build, publish, release-install, release-native]
+      [changes, check, test-backend, test-postgres, test-web, test-geometry, test-desktop-electron, secrets, isolation-root, compose, build, publish, release-install, release-native]
     runs-on: *pr-small
     timeout-minutes: 2
     steps:

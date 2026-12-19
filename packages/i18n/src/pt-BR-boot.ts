@@ -561,6 +561,8 @@ export const ptBRBoot = {
     pinned: "Fixado no topo",
     moveLeft: "Mover para a esquerda",
     moveRight: "Mover para a direita",
+    moveUp: "Mover para cima",
+    moveDown: "Mover para baixo",
     full: {
       agents: "Você já fixou 5 agentes. Tire um do topo para fixar este.",
       channels: "Você já fixou 5 grupos. Tire um do topo para fixar este.",
@@ -719,6 +721,7 @@ export const ptBRBoot = {
       whyOther: "{{name}} criou em {{date}}",
       full: "Ver relatório completo",
       hideFull: "Esconder relatório completo",
+      hideDetails: "Ocultar detalhes",
       details: "Ver detalhes",
       open: "Ver rotina",
       pause: "Pausar",
@@ -997,6 +1000,13 @@ export const ptBRBoot = {
     unread: "Não lidas",
     noUnread: "Nada por ler.",
     pinned: "Fixadas",
+    /** How Todas stands (the "+" menu and a part's menu): grouped by category, kind or not at all, and the pinned with their names or as faces. */
+    arrange: {
+      title: "Organizar a lista",
+      groupBy: "Agrupar por",
+      group: { category: "Categoria", kind: "Tipo", none: "Não agrupar" },
+      pins: { rows: "Com o nome", faces: "Só o rosto" },
+    },
     noMatch: "Nenhuma conversa com esse nome.",
     pages: "Páginas",
     memory: "Memória",
@@ -1084,6 +1094,7 @@ export const ptBRBoot = {
     sectors: {
       rest: "Outras conversas",
       edit: "Editar setores",
+      moveTo: "Mover para setor",
     },
     review: {
       video: "Vídeo",
@@ -1253,6 +1264,7 @@ export const ptBRBoot = {
       approvalsHint: "o que já foi decidido",
       notificationsHint: "tudo o que aconteceu",
       memoryHint: "o que os agentes aprenderam",
+      widgetsHint: "widgets da sua tela de início",
       doing_one: "{{count}} fazendo agora",
       doing_other: "{{count}} fazendo agora",
       auto_one: "{{count}} automática",
@@ -1401,9 +1413,11 @@ export const ptBRBoot = {
       notificationsSub: "Decisões e pedidos de cliente",
       notificationsOn: "Ligadas",
       notificationsOff: "Desligadas",
+      simpleMode: "Modo simples",
+      simpleModeHelp: "Reduz os efeitos visuais e recolhe os detalhes dos relatórios de rotina.",
       devMode: "Modo Dev",
       devModeOff: "Mostra os ajustes técnicos: conectores MCP, chaves, webhooks, computadores, logs",
-      devModeOn: "Ligado para você. Os outros membros continuam no modo simples.",
+      devModeOn: "Os ajustes técnicos estão visíveis para você.",
     },
     dev: {
       mcp: "Conectores MCP",

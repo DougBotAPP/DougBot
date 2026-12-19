@@ -527,6 +527,8 @@
     "pinned": "Fijado arriba",
     "moveLeft": "Mover a la izquierda",
     "moveRight": "Mover a la derecha",
+    "moveUp": "Mover arriba",
+    "moveDown": "Mover abajo",
     "full": {
       "agents": "Ya fijaste 5 agentes. Quita uno para fijar este.",
       "channels": "Ya fijaste 5 grupos. Quita uno para fijar este.",
@@ -694,6 +696,7 @@
       "whyOther": "{{name}} lo creó el {{date}}",
       "full": "Ver el informe completo",
       "hideFull": "Ocultar el informe completo",
+      "hideDetails": "Ocultar detalles",
       "details": "Ver detalles",
       "open": "Ver rutina",
       "pause": "Pausar"
@@ -982,6 +985,19 @@
     "unread": "No leídas",
     "noUnread": "Nada sin leer.",
     "pinned": "Fijadas",
+    "arrange": {
+      "title": "Organizar la lista",
+      "groupBy": "Agrupar por",
+      "group": {
+        "category": "Categoría",
+        "kind": "Tipo",
+        "none": "No agrupar"
+      },
+      "pins": {
+        "rows": "Con el nombre",
+        "faces": "Solo la cara"
+      }
+    },
     "noMatch": "Ninguna conversación con ese nombre.",
     "pages": "Páginas",
     "memory": "Memoria",
@@ -1066,7 +1082,8 @@
     },
     "sectors": {
       "rest": "Otras conversaciones",
-      "edit": "Editar sectores"
+      "edit": "Editar sectores",
+      "moveTo": "Mover a sector"
     },
     "review": {
       "video": "Vídeo",
@@ -1228,6 +1245,7 @@
       "approvalsHint": "lo que ya se decidió",
       "notificationsHint": "todo lo que pasó",
       "memoryHint": "lo que aprendieron los agentes",
+      "widgetsHint": "tus widgets de pantalla de inicio",
       "doing_one": "{{count}} en curso",
       "doing_other": "{{count}} en curso",
       "auto_one": "{{count}} automática",
@@ -1377,9 +1395,11 @@
       "notificationsSub": "Decisiones y pedidos de clientes",
       "notificationsOn": "Activadas",
       "notificationsOff": "Desactivadas",
+      "simpleMode": "Modo simple",
+      "simpleModeHelp": "Reduce los efectos visuales y contrae los detalles de los informes de rutinas.",
       "devMode": "Modo dev",
       "devModeOff": "Muestra los ajustes técnicos: conectores MCP, claves, webhooks, computadoras, registros",
-      "devModeOn": "Activado para ti. Los demás miembros siguen en el modo simple."
+      "devModeOn": "Puedes ver los ajustes técnicos."
     },
     "dev": {
       "mcp": "Conectores MCP",
@@ -2432,6 +2452,60 @@
       "add_one": "Agregar {{count}} archivo",
       "add_many": "Agregar {{count}} archivos",
       "add_other": "Agregar {{count}} archivos"
+    },
+    "policy": {
+      "label": "Portal del cliente",
+      "optional": "Opcional (movimiento libre)",
+      "required": "Obligatorio (solo vía Portal)",
+      "optionalShort": "Opcional",
+      "requiredShort": "Obligatorio",
+      "optionalHint": "Las tarjetas pueden avanzar en todas las etapas, registrar aprobaciones externas y marcarse como entregadas manualmente.",
+      "requiredHint": "Las tarjetas sin envío al portal permanecen en producción hasta enviarse al portal de aprobación del cliente.",
+      "saved": "Configuración del portal del cliente actualizada.",
+      "requiredError": "Este cliente requiere enviar al portal de aprobación antes de avanzar tras producción. Envía la pieza vía Portal o cambia la configuración del cliente a opcional.",
+      "gatedHint": "Portal obligatorio para este cliente. Envía vía Portal o cambia la configuración del cliente para mover manualmente."
+    },
+    "externalApproval": {
+      "action": "Registrar aprobación externa",
+      "title": "Registrar aprobación externa",
+      "text": "Guarda una aprobación recibida fuera del portal y mueve la tarjeta a Aprobado.",
+      "channel": "Canal de aprobación",
+      "channelOptional": "Canal de aprobación (opcional)",
+      "channelNone": "Sin especificar",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "Correo electrónico",
+        "in_person": "Presencial",
+        "phone": "Teléfono",
+        "other": "Otro"
+      },
+      "note": "Nota (opcional)",
+      "notePlaceholder": "Aprobado por el cliente en WhatsApp tras revisar el diseño final",
+      "confirm": "Guardar aprobación",
+      "done": "Aprobación externa guardada para «{{title}}».",
+      "badge": "Aprobado vía {{channel}}",
+      "approvedManually": "Aprobado manualmente"
+    },
+    "manualStage": {
+      "moveHeading": "Mover a etapa",
+      "markDelivered": "Marcar como entregado",
+      "deliveredBadge": "Entregado manualmente",
+      "deliveredDone": "«{{title}}» marcado como entregado.",
+      "movedDone": "«{{title}}» movido a {{column}}.",
+      "deliveredBy": "Entregado por {{name}}",
+      "approvedBy": "Aprobado por {{name}}",
+      "postedTitle": "Publicados y entregados"
+    },
+    "cardHistory": {
+      "title": "Historial de movimientos",
+      "empty": "Aún no hay cambios de etapa registrados.",
+      "stageChanged": "Movido de {{from}} a {{to}}",
+      "stageSet": "Movido a {{to}}",
+      "externalApproved": "Aprobación externa registrada",
+      "externalApprovedVia": "Aprobación externa registrada vía {{channel}}",
+      "delivered": "Marcado como entregado",
+      "sentToPortal": "Enviado al portal del cliente",
+      "by": "por {{name}}"
     }
   },
   "liveVoice": {
@@ -2829,7 +2903,7 @@
       "start": "Empezar",
       "change": "Cambiar algo",
       "started": "Empezado",
-      "startedToast": "El plan empezó: queda fijado arriba del hilo y en .agentes/mission.md.",
+      "startedToast": "El plan empezó: queda fijado arriba del hilo y en .dougbot/mission.md.",
       "ownerStarts": "Solo {{name}} puede empezarlo",
       "see": "Ver plan",
       "after": {
@@ -7212,15 +7286,15 @@
       },
       "self": {
         "title": "¿Prefieres tu propio servidor?",
-        "lead": "Es gratis. En un servidor Linux, pega esto en la terminal:",
+        "lead": "Abre el enlace privado de la terminal para crear tu cuenta. No lo compartas.",
         "guide": "Guía de instalación",
-        "apps": "Descargar las apps",
+        "apps": "Pruébalo en tu ordenador",
         "jump": "Usarlo en tu propio servidor"
       },
       "hero": {
         "eyebrow": "Código abierto · Instálalo gratis",
         "title": "Tu mano derecha, con todo un equipo de IA.",
-        "lead": "Doug es tu CEO. Lleva la operación y dirige un equipo de especialistas, de la gestión a la agencia. Instálalo gratis en tu propio servidor, o deja que nuestro equipo lo implemente en tu empresa.",
+        "lead": "Doug dirige tu equipo de IA, desde la gestión hasta la creación. Pruébalo en tu ordenador o deja que lo instalemos en tu empresa.",
         "hello": "Hola, soy Doug.",
         "talk": "Hablar con Doug",
         "ask": "¿Por dónde empezamos?",
@@ -7288,11 +7362,12 @@
       "start": {
         "eyebrow": "Código abierto",
         "title": "Instálalo tú mismo, gratis.",
-        "lead": "DougBot es código abierto (AGPL-3.0). Ejecútalo en tu propio servidor, con tus datos, y pon la app en cada computadora.",
+        "lead": "En Mac, Windows o Linux, introduce tu nombre y correo y abre DougBot solo en este ordenador. No necesitas Docker.",
         "label": "Dónde instalar",
         "server": "Servidor",
-        "serverTitle": "En tu servidor o VPS",
-        "serverNote": "El instalador hace algunas preguntas (Enter acepta la opción predeterminada), y el servidor se actualiza solo cuando sale una versión nueva.",
+        "serverTitle": "En tu VPS Linux",
+        "vps": "El comando crea una dirección HTTPS pública en mydoug.app mediante Cloudflare, sin hacer preguntas ni configurar el ordenador de los agentes.",
+        "serverNote": "Instalación guiada o privada (Tailscale o solo este equipo)",
         "desktopTitle": "La app para {{system}}",
         "docs": "Documentación"
       },
@@ -7749,14 +7824,14 @@
   },
   "onboarding": {
     "first": {
-      "title": "Arma tu equipo de IA.",
+      "title": "Empieza con Doug",
       "lead": "¿Para quién es este espacio?",
       "personal": "Personal",
       "personalText": "Solo tú y Doug.",
       "pro": "Profesional",
       "proText": "Tu empresa, tu gente y los agentes.",
       "companyTitle": "Tu empresa.",
-      "companyLead": "Doug lee esto antes de armar el equipo.",
+      "companyLead": "Doug usa estos datos para adaptar el primer resultado a tu empresa.",
       "shortcut": "Acceso público (opcional)",
       "reserve": "Reservar",
       "shortcutHint": "Un nombre permanente para este servidor. Tu dirección actual seguirá funcionando.",
@@ -7783,10 +7858,21 @@
       "pickCrew_many": "Llega con {{count}} de especialistas de su equipo",
       "pickCrew_other": "Llega con {{count}} especialistas de su equipo",
       "skip": "Omitir",
-      "aiTitle": "Conecta tu plan.",
-      "aiLead": "Usa una suscripción, empieza gratis o conecta una clave de API.",
+      "aiTitle": "¿Qué IA usará Doug?",
+      "aiLead": "Usa tu plan, una opción gratuita o una clave de API.",
       "next": "Siguiente",
-      "opening": "Abriendo DougBot…"
+      "opening": "Abriendo DougBot…",
+      "changeBusiness": "Toca para cambiar",
+      "hello": "Hola, soy {{name}}.",
+      "hello_female": "Hola, soy {{name}}.",
+      "solo": "Empezar solo con Doug",
+      "chooseTeam": "Elegir mi equipo",
+      "week": "Planificar mi semana",
+      "notes": "Organizar mis notas",
+      "compare": "Comparar dos opciones",
+      "campaign": "Crear una campaña",
+      "customer": "Redactar una respuesta a un cliente",
+      "competition": "Investigar a mis competidores"
     },
     "stepsLabel": "Pasos para empezar",
     "deleteLink": "Borrar este espacio de trabajo",
@@ -8187,15 +8273,13 @@
         "paused": "Conectar con MCP está desactivado mientras este espacio de trabajo esté en pausa. Por ahora, trae los agentes por aquí."
       },
       "otherName": "Otra app",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "Suelta openbot-import.json (de Migrator by OpenBot) u openbot-transfer.json (de la transferencia de instancia), o el .zip en el que vino.",
         "openmausbot": "En OpenMausBot: clic derecho en el equipo → Share team… → Save file.",
         "hermes": "En una terminal, ejecuta `hermes profile export` con el nombre del perfil y suelta aquí el .tar.gz. O arrastra la carpeta `~/.hermes` para traer todos los perfiles.",
         "openclaw": "Arrastra la carpeta `~/.openclaw` completa (trae todos los agentes) o solo un espacio de trabajo. En una Mac, ⌘⇧. muestra las carpetas ocultas en el selector de archivos.",
         "paperclip": "Arrastra la carpeta del paquete (la que tiene COMPANY.md), suelta un .zip de ella o pega su enlace de GitHub.",
-        "agenteschat": "En el otro espacio de trabajo: Configuración → Importar y exportar → Descargar el archivo. Luego suelta aquí el .json.",
-        "agentes-chat": "En agentes.chat: Configuración → Importar y exportar → Descargar el archivo. Luego suelta aquí el .json."
+        "dougbot": "En el otro espacio de trabajo: Configuración → Importar y exportar → Descargar el archivo. Luego suelta aquí el .json."
       },
       "whereOther": "Descarga el archivo del otro workspace y suelta el .json aquí.",
       "whereOtherLink": "Descargar de {{org}}",
@@ -8494,6 +8578,7 @@
       "moonshot": "Las claves de Kimi empiezan con sk-. Revísala y pégala de nuevo.",
       "zai": "Pega la clave completa de Z.ai, sin espacios. Revísala y pégala de nuevo.",
       "minimax": "Pega la clave completa de MiniMax, sin espacios. Las claves que empiezan con sk-cp- son del plan y no funcionan aquí.",
+      "meta": "Las claves de Muse empiezan con LLM_. Revísala y pégala de nuevo.",
       "openrouter": "Las claves de OpenRouter empiezan con sk-or-v1-. Revísala y pégala de nuevo.",
       "commandcode": "Pega la clave completa de Command Code, sin espacios. Revísala y pégala de nuevo.",
       "opendesign": "Pega la clave completa de OpenDesign, sin espacios. Revísala y pégala de nuevo."
@@ -14788,7 +14873,7 @@
       "signature": "Firma",
       "signedOff": "Desactivada: el agente recibe cualquier llamada a la dirección.",
       "signedOn": "Activada: solo pasan las llamadas firmadas con el secreto.",
-      "signedHelp": "Envía el HMAC-SHA256 del cuerpo (en una llamada GET: de su query string, sin el ?) en X-Agentes-Signature (sha256=…). El X-Hub-Signature-256 de GitHub también funciona.",
+      "signedHelp": "Envía el HMAC-SHA256 del cuerpo (en una llamada GET: de su query string, sin el ?) en X-DougBot-Signature (sha256=…). El X-Hub-Signature-256 de GitHub también funciona.",
       "addSecret": "Exigir una firma",
       "newSecret": "Nuevo secreto",
       "newSecretTitle": "¿Crear un nuevo secreto?",
@@ -16208,6 +16293,21 @@
       "no_credit": "Añade crédito en TypeSafe. Jev vuelve a funcionar solo.",
       "env": "Definida en la configuración de este servidor (`TYPESAFE_API_KEY`).",
       "envInvalid": "TypeSafe no aceptó esta clave. Cámbiala en la configuración de este servidor (`TYPESAFE_API_KEY`)."
+    },
+    "go": {
+      "open": "Abrir OpenCode",
+      "create": "Crear una clave en OpenCode Go",
+      "hint": "Usa tu suscripción a Go en toda la instalación. Jev puede recibir fragmentos de mensajes e imágenes.",
+      "key": "Clave de OpenCode Go",
+      "save": "Probar y guardar",
+      "test": "Probar conexión",
+      "ok": "Jev respondió correctamente.",
+      "invalid": "OpenCode Go rechazó esta clave. Comprueba la clave y el proveedor.",
+      "expired": "Tu clave de OpenCode Go ha caducado. Crea otra en la consola.",
+      "credit": "Comprueba el saldo y la cuota del proveedor.",
+      "limit": "Se alcanzó el límite de solicitudes. Inténtalo más tarde.",
+      "retry": "Jev no pudo confirmar la conexión. Inténtalo de nuevo.",
+      "mismatch": "Comprueba el proveedor seleccionado."
     },
     "checkAgain": "Volver a comprobar",
     "via": {
@@ -19534,32 +19634,32 @@
       "supabase": {
         "1": "Abre el SQL Editor de tu proyecto de Supabase y ejecuta el comando de abajo (cambia la contraseña).",
         "2": "En Project Settings → Database, copia el connection string URI.",
-        "3": "Cambia el usuario y la contraseña por agentes_leitura y la contraseña que elegiste, y pégalo aquí."
+        "3": "Cambia el usuario y la contraseña por dougbot_leitura y la contraseña que elegiste, y pégalo aquí."
       },
       "neon": {
         "1": "Abre el SQL Editor de tu proyecto de Neon y ejecuta el comando de abajo (cambia la contraseña).",
         "2": "En Connect, copia la dirección de tu base de datos.",
-        "3": "Cambia el usuario y la contraseña por agentes_leitura y la contraseña que elegiste, y pégalo aquí."
+        "3": "Cambia el usuario y la contraseña por dougbot_leitura y la contraseña que elegiste, y pégalo aquí."
       },
       "railway": {
         "1": "En el servicio de Postgres, abre Data → Query y ejecuta el comando de abajo (cambia la contraseña).",
         "2": "En Variables, copia `DATABASE_PUBLIC_URL` (`DATABASE_URL` es interna y no funciona desde aquí).",
-        "3": "Cambia el usuario y la contraseña por agentes_leitura y la contraseña que elegiste, y pégalo aquí."
+        "3": "Cambia el usuario y la contraseña por dougbot_leitura y la contraseña que elegiste, y pégalo aquí."
       },
       "rds": {
         "1": "Conéctate a la base de datos con tu herramienta de siempre y ejecuta el comando de abajo (cambia la contraseña).",
         "2": "En Connectivity & security, copia el endpoint. La base de datos necesita acceso público en el puerto 5432.",
-        "3": "Arma la dirección postgres://agentes_leitura:contraseña@endpoint:5432/basededatos y pégala aquí."
+        "3": "Arma la dirección postgres://dougbot_leitura:contraseña@endpoint:5432/basededatos y pégala aquí."
       },
       "render": {
         "1": "Conéctate con el comando PSQL de la página de la base de datos y ejecuta el comando de abajo (cambia la contraseña).",
         "2": "En Connections, copia la External Database URL.",
-        "3": "Cambia el usuario y la contraseña por agentes_leitura y la contraseña que elegiste, y pégalo aquí."
+        "3": "Cambia el usuario y la contraseña por dougbot_leitura y la contraseña que elegiste, y pégalo aquí."
       },
       "other": {
         "1": "Pídele a quien cuida la base de datos que ejecute el comando de abajo (con una contraseña propia).",
         "2": "Pídele la dirección pública del servidor, su puerto y el nombre de la base de datos.",
-        "3": "Arma la dirección postgres://agentes_leitura:contraseña@servidor:5432/basededatos y pégala aquí."
+        "3": "Arma la dirección postgres://dougbot_leitura:contraseña@servidor:5432/basededatos y pégala aquí."
       }
     },
     "howAll": "Para leer todas las bases (Postgres 14 o más nuevo).",
@@ -20746,7 +20846,8 @@
       "outageTitle": "Esta {{device}} perdió la conexión {{ago}}",
       "toolsOff": "Desactivado en esta {{device}}. Actívalo en las Preferencias de la app, en Herramientas.",
       "noReport": "Esta {{device}} aún no informó qué permite. Actualiza la app.",
-      "update": "Actualizar la app"
+      "update": "Actualizar la app",
+      "outdated": "Actualiza la app de DougBot en esta {{device}} para abrir esto desde aquí."
     },
     "host": {
       "label": "La computadora de este servidor",
@@ -27875,6 +27976,9 @@
       "on": "YouTube · {{channel}}",
       "site": "YouTube"
     },
+    "handoff": {
+      "text": "{{from}} pasó la conversación a {{to}}."
+    },
     "speedFallback": {
       "text": "ChatGPT rechazó la velocidad Rápida en esta cuenta o modelo, así que esta respuesta salió en estándar.",
       "action": "Abrir agente"
@@ -28203,6 +28307,9 @@
         "withdrawingRequest": "Retiró un pedido",
         "releasingAgent": "Liberó a un agente que esperaba",
         "schedulingAction": "Preparó una acción para después",
+        "readingWidgets": "Consultó los widgets",
+        "creatingWidget": "Creó un widget",
+        "updatingWidget": "Actualizó un widget",
         "updatingDashboard": "Trabajó en un panel",
         "testingOnPhone": "Probó en un teléfono",
         "waitingForDevice": "Esperó un dispositivo",
@@ -28219,6 +28326,8 @@
         "cancelingMeeting": "Canceló una reunión",
         "searchingMeetings": "Buscó en reuniones pasadas",
         "retryingThread": "Reintentó la conversación",
+        "analyzingReferenceVideo": "Analizó el vídeo de referencia",
+        "checkingVideoEdit": "Revisó la edición del vídeo",
         "showingVideoStyles": "Mostró estilos de video",
         "findingSounds": "Buscó sonidos",
         "settingTimeline": "Agregó la línea de tiempo de la edición",
@@ -28355,6 +28464,9 @@
       "withdrawingRequest": "retirando un pedido",
       "releasingAgent": "liberando a un agente que esperaba",
       "schedulingAction": "preparando una acción para después",
+      "readingWidgets": "consultando los widgets",
+      "creatingWidget": "creando un widget",
+      "updatingWidget": "actualizando un widget",
       "updatingDashboard": "trabajando en un panel",
       "testingOnPhone": "probando en un teléfono",
       "waitingForDevice": "esperando un dispositivo",
@@ -28371,6 +28483,8 @@
       "cancelingMeeting": "cancelando una reunión",
       "searchingMeetings": "buscando en reuniones pasadas",
       "retryingThread": "reintentando la conversación",
+      "analyzingReferenceVideo": "analizando el vídeo de referencia",
+      "checkingVideoEdit": "revisando la edición del vídeo",
       "showingVideoStyles": "mostrando estilos de video",
       "findingSounds": "buscando sonidos",
       "settingTimeline": "agregando la línea de tiempo de la edición",
@@ -28580,7 +28694,7 @@
       "action_update_skills": "Actualizar habilidades",
       "action_approvals": "Aprobaciones esperándote",
       "welcome_member": "Acabas de entrar en {{org}}. **¿De qué te encargas aquí?** Cuéntame y creo tu primer agente contigo.",
-      "first_task_ask": "Empecemos por algo real: **pásame una tarea aburrida que hagas cada semana.** La hago aquí mismo, ahora, y si queda como te gusta puedo encargarme de ella cada semana.",
+      "first_task_ask": "**¿Qué hacemos primero?** Elige una tarea o escribe tu petición aquí.",
       "action_open_page": "Abrir una pantalla",
       "phone_call_self": "Llamándote al {{to}}",
       "phone_call_someone": "Llamando a {{name}}",
@@ -28668,6 +28782,7 @@
     "restoreOrder": "Restaurar el orden predeterminado"
   },
   "widgets": {
+    "tab": "Widgets",
     "kinds": {
       "auto": "Automático",
       "kpi": "Número",

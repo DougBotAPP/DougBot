@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bunPins, LAUNCHER, packageName, TARGETS } from "../../../scripts/native-package";
+import {
+  bunPins,
+  LAUNCHER,
+  packageFolder,
+  packageName,
+  TARGETS,
+  writeLaunchers,
+} from "../../../scripts/native-package";
 
 const installSh = readFileSync(join(import.meta.dir, "../../../install.sh"), "utf8");
 
@@ -16,7 +24,21 @@ test("every package gets the Bun install.sh pins, checked by its SHA-256", () =>
 });
 
 test("the package's names and its launcher", () => {
-  expect(packageName("1.4.0", "darwin-arm64")).toBe("agentes-native-1.4.0-darwin-arm64.tar.gz");
+  expect(packageFolder("1.4.0")).toBe("dougbot/1.4.0");
+  expect(packageName("1.4.0", "darwin-arm64")).toBe("dougbot-native-1.4.0-darwin-arm64.tar.gz");
   expect(LAUNCHER.startsWith("#!/bin/sh\n")).toBe(true);
   expect(LAUNCHER).toContain('exec "$here/../runtime/bun" "$here/../server/native.js" "$@"');
+});
+
+test("the package carries both executable launchers for new services and older installers", () => {
+  const bin = mkdtempSync(join(tmpdir(), "dougbot-bin-"));
+  try {
+    writeLaunchers(bin);
+    for (const name of ["dougbot-server", "agentes-server"]) {
+      expect(readFileSync(join(bin, name), "utf8")).toBe(LAUNCHER);
+      if (process.platform !== "win32") expect(statSync(join(bin, name)).mode & 0o100).toBeTruthy();
+    }
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
 });

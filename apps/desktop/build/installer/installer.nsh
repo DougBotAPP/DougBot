@@ -42,6 +42,18 @@ Var BridgeExe
   ClearErrors
 !macroend
 
+; agentes.chat's scheme (`agenteschat://`) is that app's own (docs/adr/doug-0207-dougbot-link-scheme.md): DougBot no
+; longer writes it, and takes away a key an earlier DougBot left, one that opens `EXE`. A key that opens anything else,
+; agentes.chat's own app above all, stays as it is.
+!macro dougbotLegacySchemeOff EXE
+  Push $R0
+  ReadRegStr $R0 HKCU "Software\Classes\agenteschat\shell\open\command" ""
+  ${If} $R0 == '"${EXE}" "%1"'
+    DeleteRegKey HKCU "Software\Classes\agenteschat"
+  ${EndIf}
+  Pop $R0
+!macroend
+
 !ifndef BUILD_UNINSTALLER
 Function BridgeSkipPage
   ${If} $BridgeUpdate == "1"
@@ -51,7 +63,7 @@ FunctionEnd
 
 ; What the Tauri app (identifier app.dougbot.desktop, per user) left: its files in its own folder, its uninstall entry
 ; (`Uninstall\DougBot`, with `MainBinaryName`, which only Tauri's installer writes), its install-folder key under the
-; publisher, its login entry. The person's own data lives elsewhere (`%APPDATA%\app.dougbot.desktop`, `~\.agentes`) and
+; publisher, its login entry. The person's own data lives elsewhere (`%APPDATA%\app.dougbot.desktop`, `~\.dougbot`, `~\.agentes` before) and
 ; is never touched. The shortcuts have the same names as this installer's, which has just written them over.
 Function RemoveTauriInstall
   Push $R0
@@ -85,6 +97,8 @@ Function RemoveTauriInstall
   ${IfNot} ${FileExists} "$R1\uninstall.exe"
     Goto done
   ${EndIf}
+  ; The Tauri app wrote agentes.chat's scheme for its own exe: given back, as only DougBot's key goes.
+  !insertmacro dougbotLegacySchemeOff "$R1\$R2"
   ; Whatever of it still runs (the app, its runner, its browser) stops first.
   nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | ? {$$_.Path -and $$_.Path.StartsWith('$R1', 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force }"`
   Pop $R4
@@ -112,10 +126,9 @@ Function RemoveTauriInstall
 FunctionEnd
 !endif
 
-; The app's links (`dougbot://`, and `agenteschat://`, which servers and phone QR codes still emit): electron-builder's
-; NSIS ignores `protocols`, so the keys are written here, per user, over whatever another copy left (the Tauri app's
-; named an exe its update removes). Without them a browser can't hand a connector's sign-in back to the app. The app
-; writes the same keys at every start too (electron/main/protocol-client.ts).
+; The app's links (`dougbot://`): electron-builder's NSIS ignores `protocols`, so the key is written here, per user,
+; over whatever another copy left (the Tauri app's named an exe its update removes). Without it a browser can't hand a
+; connector's sign-in back to the app. The app writes the same key at every start too (electron/main/protocol-client.ts).
 !macro dougbotSchemeOn SCHEME
   DeleteRegKey HKCU "Software\Classes\${SCHEME}"
   WriteRegStr HKCU "Software\Classes\${SCHEME}" "" "URL:${SCHEME}"
@@ -137,6 +150,7 @@ FunctionEnd
   ; An update uninstalls the older copy first and writes the keys again right after: left as they are.
   ${IfNot} ${isUpdated}
     !insertmacro dougbotSchemeOff "dougbot"
+    ; An earlier version's key for agentes.chat's scheme, only while it still opens this copy (doug-0207).
     !insertmacro dougbotSchemeOff "agenteschat"
   ${EndIf}
 !macroend
@@ -144,7 +158,8 @@ FunctionEnd
 !macro customInstall
   StrCpy $BridgeExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
   !insertmacro dougbotSchemeOn "dougbot"
-  !insertmacro dougbotSchemeOn "agenteschat"
+  ; What an earlier version of this app wrote for agentes.chat's scheme goes (doug-0207).
+  !insertmacro dougbotLegacySchemeOff "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
   ${If} $BridgeUpdate == "1"
     SetAutoClose true
   ${EndIf}

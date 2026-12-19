@@ -8,6 +8,7 @@ import { useOrg } from "@/providers/org";
 import { Button, Icon, InfoHint, LineIcon, Text, useReducedMotion, useTheme } from "@/ui";
 import { BUTTON_SIZES } from "@/ui/Button";
 import { specularGlassBox } from "@/ui/glass-look";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { openConnectAi } from "../ai/NoAiCard";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import type { NoAiBannerView } from "./no-ai-banner";
@@ -21,6 +22,7 @@ export function NoAiBanner({ banner }: { banner: NoAiBannerView }) {
   const { t } = useTranslation();
   const dir = useDirectory();
   const c = useColors();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const reduced = useReducedMotion();
   const { orgId, org } = useOrg();
@@ -36,7 +38,7 @@ export function NoAiBanner({ banner }: { banner: NoAiBannerView }) {
       entering={reduced ? undefined : FadeInDown.duration(220)}
       exiting={reduced ? undefined : FadeOut.duration(160)}
       accessibilityLiveRegion="polite"
-      style={[styles.banner, specularGlassBox(scheme, "card", 16)]}
+      style={[styles.banner, specularGlassBox(scheme, "card", 16, simple)]}
     >
       {/* The sentence wraps: the icon stays on its first line, which shares the button's middle (centred on the
           whole banner they floated between lines). */}

@@ -319,7 +319,7 @@ async function route(req: BrainRouteRequest, deps: RouteDeps, home: string | nul
   if (home && (deps.grant?.kind === "key" || (!deps.grant && (await planKeyOf(home))))) {
     throw new RunnerError("not_allowed", "A sign-in made with a key doesn't pick who answers");
   }
-  const dir = mkdtempSync(path.join(deps.tmpDir ?? os.tmpdir(), "agentes-route-"));
+  const dir = mkdtempSync(path.join(deps.tmpDir ?? os.tmpdir(), "dougbot-route-"));
   try {
     if (req.image) return await codexImage(req, { ...deps, dir, home });
     return req.kind === "codex"
@@ -676,7 +676,7 @@ async function agyRoute(req: BrainRouteRequest, deps: RouteDeps, account: string
   const signIn = await accountSignIn(deps.accounts, "antigravity", account, deps.grant);
   if (signIn === "signed_out") throw new RunnerError("not_found", "That account is signed out here");
   if (signIn === "missing") throw new RunnerError("not_found", "That account isn't on this computer anymore");
-  const dir = mkdtempSync(path.join(deps.tmpDir ?? os.tmpdir(), "agentes-route-"));
+  const dir = mkdtempSync(path.join(deps.tmpDir ?? os.tmpdir(), "dougbot-route-"));
   try {
     const held = agySignInOf(signIn.home);
     if (!held) throw new RunnerError("not_found", "That account is signed out here");

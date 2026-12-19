@@ -539,7 +539,7 @@ test("the lock: one holder, renewed by its calls, released by its run, by force,
     width: number;
   };
   expect(shot).toMatchObject({ width: 1080, height: 2400 });
-  expect(shot.path).toMatch(/^\.agentes\/phone\/20261109-040000000-screenshot\.png$/);
+  expect(shot.path).toMatch(/^\.dougbot\/phone\/20261109-040000000-screenshot\.png$/);
   expect(existsSync(path.join(r.folder, shot.path))).toBe(true);
 
   expect(await r.op({ op: "phone.release", ...target, holder: r.holder("run-2") })).toEqual({ released: false });
@@ -678,7 +678,7 @@ test("recording an Android phone: scrcpy with the running adb, else the phone's 
   const r = rig(ANDROID_STATE);
   const t = { platform: "android", serial: PIXEL, holder: r.holder("run-1") };
   const rec = (await r.op({ op: "phone.record", ...t, seconds: 999 })) as { path: string; bytes: number };
-  expect(rec.path).toMatch(/^\.agentes\/phone\/.+-recording\.mp4$/);
+  expect(rec.path).toMatch(/^\.dougbot\/phone\/.+-recording\.mp4$/);
   expect(rec.bytes).toBe(7);
   const scrcpy = r.calls().find((c) => c[0] === "scrcpy");
   expect(scrcpy).toContain(`--serial=${PIXEL}`);
@@ -716,7 +716,7 @@ test("a Maestro flow, recorded around: its YAML, log and video in the agent's fo
   })) as { passed: boolean; video?: string; log: string; output: string };
   expect(out.passed).toBe(true);
   expect(out.output).toBe("Flow passed");
-  expect(out.video).toMatch(/^\.agentes\/phone\/.+-flow\.mp4$/);
+  expect(out.video).toMatch(/^\.dougbot\/phone\/.+-flow\.mp4$/);
   expect(readFileSync(path.join(r.folder, out.log), "utf8")).toBe("Flow passed");
   const maestro = r.calls().find((c) => c[0] === "maestro") as string[];
   expect(maestro.slice(1, 6)).toEqual(["--device", PIXEL, "test", "-e", "USER_EMAIL=sam@acme.test"]);
@@ -949,7 +949,7 @@ test("a real iPhone: install and launch through devicectl, the rest through its 
     expect(flow.passed).toBe(true);
     expect(flow.video).toMatch(/flow\.mp4$/);
     expect(flow.output).toContain("OK      tapOn Sign in");
-    expect(flow.output).toMatch(/Screenshot: \.agentes\/phone\/.+-signed-in\.png/);
+    expect(flow.output).toMatch(/Screenshot: \.dougbot\/phone\/.+-signed-in\.png/);
     expect(r.calls().some((c) => c[0] === "maestro")).toBe(false);
     const wdaCalls = r
       .calls()

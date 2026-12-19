@@ -307,7 +307,7 @@ export function AccountSlotsCard({
             />
           )}
           {canReorder && (
-            <>
+            <span className="slots-order">
               <Button
                 size="sm"
                 variant="ghost"
@@ -324,7 +324,7 @@ export function AccountSlotsCard({
                 disabled={busy || myIdx >= myQueueIds.length - 1}
                 onClick={() => void handleMove(account.id, 1)}
               />
-            </>
+            </span>
           )}
           {account.mine && stuckAtLimit(account) && (
             <Button size="sm" disabled={busy} onClick={() => void handleRecheck(account)}>

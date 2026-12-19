@@ -10,6 +10,7 @@
     "./machine-protocol": "./src/machine-protocol.ts",
     "./runner-control": "./src/runner-control.ts",
     "./command-policy": "./src/command-policy.ts",
+    "./env-names": "./src/env-names.ts",
     "./secret-box": "./src/secret-box.ts",
     "./redact": "./src/redact.ts",
     "./error-scrub": "./src/error-scrub.ts",

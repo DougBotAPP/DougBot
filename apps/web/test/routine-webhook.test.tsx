@@ -86,7 +86,7 @@ describe("Rotinas: started by a webhook", () => {
     expect(page.textContent).toContain("Ligada: só passam as chamadas assinadas com o segredo.");
     // The example signs its body with the secret just made.
     expect(page.textContent).toMatch(/SECRET='secret_\w+'/);
-    expect(page.textContent).toContain("X-Agentes-Signature: sha256=$SIG");
+    expect(page.textContent).toContain("X-DougBot-Signature: sha256=$SIG");
 
     await click(within(page).getByRole("button", { name: "Gerar novo endereço" }));
     expect(page.textContent).toContain("O endereço atual para de funcionar na hora.");

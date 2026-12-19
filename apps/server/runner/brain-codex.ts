@@ -272,15 +272,17 @@ export const CODEX_CHAT_CONFIG = [
 ];
 
 /**
- * The runtime kill of a `chat` turn: an item that is neither the model's words, a warning nor a call to our bridge
- * (a command, a file change, a web search, a sub-agent, `exec`'s own…) is a breach, at its first event
- * (`item.started` comes before a command runs). Null for anything else.
+ * The runtime kill of a `chat` turn: an item that is neither the model's words, its own list of steps, a warning nor
+ * a call to our bridge (a command, a file change, a web search, a sub-agent, `exec`'s own…) is a breach, at its first
+ * event (`item.started` comes before a command runs). Null for anything else.
  */
 export function codexChatBreach(ev: Record<string, unknown>): string | null {
   if (ev.type !== "item.started" && ev.type !== "item.updated" && ev.type !== "item.completed") return null;
   const item = (ev.item ?? {}) as Record<string, unknown>;
   // `error`: a warning Codex reports as an item (a retry, a config note), no tool.
   if (item.type === "agent_message" || item.type === "reasoning" || item.type === "error") return null;
+  // `update_plan`: the steps the model wrote for itself, shown as the run's plan. It runs, reads and writes nothing.
+  if (item.type === "todo_list") return null;
   if (item.type === "mcp_tool_call" && item.server === CODEX_MCP_SERVER) return null;
   const what = typeof item.type === "string" ? item.type.slice(0, 64) : "unknown";
   return `Codex used a tool of its own (${what}), so the turn stopped.`;
@@ -538,7 +540,6 @@ export function codexBridgeOverrides(input: { runId: string; command?: string[];
 
 /** The `codex` arguments for one turn (an argv: nothing goes through a shell). */
 export function codexTurnArgs(input: {
-  ephemeral?: boolean;
   cwd: string;
   lastFile: string;
   runId: string;
@@ -576,7 +577,6 @@ export function codexTurnArgs(input: {
   return [
     "exec",
     "--json",
-    ...(input.ephemeral && !input.thread ? ["--ephemeral"] : []),
     "--skip-git-repo-check",
     ...(input.chat ? ["--ignore-user-config"] : []),
     // No one's own rules on any turn: an allow there runs a command outside the sandbox and asks nobody.
@@ -996,8 +996,6 @@ export interface CodexTurnOptions {
 
 /** What one Codex turn needs (either mode). */
 export interface CodexTurnInput {
-  /** Keep a thread only for the lifetime of its live app-server. */
-  ephemeral?: boolean;
   runId: string;
   sessionId: string;
   /** Protocol 75 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md). */
@@ -1123,7 +1121,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
   const fail = (code: string, message: string, retryable?: boolean) =>
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   const threadKey = codexThreadKey(input.sessionId, input.account?.id);
-  const thread = input.ephemeral ? undefined : opts.threads.get(threadKey);
+  const thread = opts.threads.get(threadKey);
   if (input.requireResume && !thread) {
     return fail("session_not_found", "The CLI session is no longer on this computer.", true);
   }
@@ -1133,7 +1131,6 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
   const lastFile = path.join(opts.workDir, "last.txt");
   rmSync(lastFile, { force: true });
   const args = codexTurnArgs({
-    ...(input.ephemeral ? { ephemeral: true } : {}),
     cwd: input.cwd,
     lastFile,
     runId: input.runId,
@@ -1210,7 +1207,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
       }
     }
     for (const event of mapper.line(line)) opts.emit(event);
-    if (!input.ephemeral && mapper.thread) opts.threads.set(threadKey, mapper.thread);
+    if (mapper.thread) opts.threads.set(threadKey, mapper.thread);
   });
   child.stdin?.on("error", () => {});
   // Windows: a new thread's instructions lead its first prompt (`codexTurnArgs` leaves them off the command line).
@@ -1371,8 +1368,6 @@ export async function handleCodexBrainTurn(
       {
         runId: req.runId,
         sessionId: req.session.id,
-        // Runner policy only. Neither a remote request nor an agent secret sets it.
-        ...(envValue(process.env, "DOUGBOT_CODEX_EPHEMERAL") === "1" ? { ephemeral: true } : {}),
         ...(req.requireResume === true ? { requireResume: true } : {}),
         cwd,
         ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),

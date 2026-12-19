@@ -5,7 +5,7 @@ setupDom();
 
 import type { Message } from "@dougbot/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /** A routine's report in parts (`meta.routineReport`): a card with what it is about, why it came and its three parts. */
@@ -37,8 +37,9 @@ const agentMessage = (id: string, meta: Record<string, unknown>, body: string): 
     createdAt: new Date(Date.now() - 60_000).toISOString(),
   }) as Message;
 
-async function open(messages: (routineId: string) => Message[]) {
+async function open(messages: (routineId: string) => Message[], simpleMode = false) {
   const state = seedState();
+  if (simpleMode) withChatPrefs(state, { simpleMode });
   const api = createFakeApi(state);
   const routine = await api.routines.create(ORG_ID, {
     name: "Documentos do mês",
@@ -60,6 +61,59 @@ async function open(messages: (routineId: string) => Message[]) {
 const card = () => document.querySelector(".rrc") as HTMLElement;
 
 describe("a routine's report in parts", () => {
+  test("simple mode keeps the opening, next step and blocker visible and reveals every detail in place", async () => {
+    const metrics = [{ label: "Notas", value: "11", note: "Conferidas" }];
+    await open(
+      (id) => [
+        agentMessage(
+          "brief",
+          { routine: { id, name: "Documentos do mês", runId: "rr1" }, routineReport: { ...REPORT, metrics } },
+          `${OPENING}\n\n${REST}`,
+        ),
+      ],
+      true,
+    );
+    expect(screen().getByText(OPENING)).toBeTruthy();
+    expect(card().querySelector(".rrc__when")).toBeTruthy();
+    expect(card().querySelector(".rrc__metric, .rrc__why, [data-part=checked]")).toBeNull();
+    expect(card().textContent).toContain(REPORT.next[0] as string);
+    expect(card().textContent).toContain(REPORT.blocked);
+    expect(card().textContent).not.toContain(REST);
+    expect(card().querySelector(".rrc__acts .ac-btn")).toBeNull();
+    const toggle = screen().getByRole("button", { name: "Ver detalhes" });
+    await act(async () => fireEvent.click(toggle));
+    const details = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(details?.querySelector(".rrc__why")).toBeTruthy();
+    expect(details?.querySelector(".rrc__metric dt")?.textContent).toBe("Notas");
+    expect(details?.textContent).toContain(REST);
+    const actions = card().querySelector(".rrc__acts .ac-tailrow");
+    expect(actions?.querySelector(".rrc__link")?.textContent).toContain("Ver rotina");
+    expect(actions?.querySelector(".ac-btn.ac-tail")?.textContent).toContain("Pausar");
+    for (const line of [...REPORT.checked, ...REPORT.missing, ...REPORT.next]) {
+      expect(screen().getAllByText(line)).toHaveLength(1);
+    }
+    await act(async () => fireEvent.click(toggle));
+    expect(card().querySelector(".rrc__metric, .rrc__report")).toBeNull();
+  });
+
+  test("a short message with no remaining text or available routine can still expand its structured details", async () => {
+    await open(
+      () => [
+        agentMessage(
+          "short",
+          { routine: { id: "gone", name: "Notas", runId: "rr2" }, routineReport: REPORT },
+          "Conferi.",
+        ),
+      ],
+      true,
+    );
+    expect(screen().getByText("Conferi.")).toBeTruthy();
+    expect(card().querySelector(".rrc__link, .rrc__why, [data-part=checked]")).toBeNull();
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Ver detalhes" })));
+    expect(card().querySelector("[data-part=checked]")?.textContent).toContain(REPORT.checked[0] as string);
+    expect(screen().getAllByText("Conferi.")).toHaveLength(1);
+  });
+
   test("its message shows a card: the routine's mark and name, its parts, what blocks it, the full text on demand", async () => {
     await open((id) => [
       agentMessage(

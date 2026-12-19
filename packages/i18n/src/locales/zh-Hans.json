@@ -499,6 +499,8 @@
     "pinned": "已置顶",
     "moveLeft": "向左移动",
     "moveRight": "向右移动",
+    "moveUp": "上移",
+    "moveDown": "下移",
     "full": {
       "agents": "你已置顶 5 个智能体。取消一个才能置顶这个。",
       "channels": "你已置顶 5 个频道。取消一个才能置顶这个。",
@@ -653,6 +655,7 @@
       "whyOther": "{{name}} 于 {{date}} 创建",
       "full": "查看完整报告",
       "hideFull": "隐藏完整报告",
+      "hideDetails": "收起详情",
       "details": "查看详情",
       "open": "打开例行任务",
       "pause": "暂停"
@@ -928,6 +931,19 @@
     "unread": "未读",
     "noUnread": "没有未读。",
     "pinned": "已置顶",
+    "arrange": {
+      "title": "整理列表",
+      "groupBy": "分组方式",
+      "group": {
+        "category": "分类",
+        "kind": "类型",
+        "none": "不分组"
+      },
+      "pins": {
+        "rows": "显示名称",
+        "faces": "仅头像"
+      }
+    },
     "noMatch": "没有这个名字的对话。",
     "pages": "页面",
     "memory": "记忆",
@@ -1012,7 +1028,8 @@
     },
     "sectors": {
       "rest": "其他会话",
-      "edit": "编辑部门"
+      "edit": "编辑部门",
+      "moveTo": "移至部门"
     },
     "review": {
       "video": "视频",
@@ -1166,6 +1183,7 @@
       "approvalsHint": "已决定的事",
       "notificationsHint": "发生过的一切",
       "memoryHint": "智能体学到的东西",
+      "widgetsHint": "你的主屏幕小组件",
       "doing_other": "{{count}} 项进行中",
       "auto_other": "{{count}} 项自动",
       "today_other": "今天 {{count}} 项",
@@ -1302,9 +1320,11 @@
       "notificationsSub": "决定和客户请求",
       "notificationsOn": "已开启",
       "notificationsOff": "已关闭",
+      "simpleMode": "简洁模式",
+      "simpleModeHelp": "减少视觉效果并折叠例行任务报告的详细信息。",
       "devMode": "开发模式",
       "devModeOff": "显示技术设置：MCP 连接器、密钥、Webhook、计算机、日志",
-      "devModeOn": "仅对你开启。其他成员仍使用简单模式。"
+      "devModeOn": "你可以查看技术设置。"
     },
     "dev": {
       "mcp": "MCP 连接器",
@@ -2276,6 +2296,60 @@
       "empty": "Drive 中没有已上传的文件。",
       "more": "显示更多",
       "add_other": "添加 {{count}} 个文件"
+    },
+    "policy": {
+      "label": "客户门户",
+      "optional": "可选（自由移动）",
+      "required": "必填（仅限通过门户）",
+      "optionalShort": "可选",
+      "requiredShort": "必填",
+      "optionalHint": "卡片可以在所有阶段间自由移动、记录外部审批并手动标记为已交付。",
+      "requiredHint": "未发送到门户的卡片在提交至客户审批门户前将保留在制作阶段。",
+      "saved": "已更新客户门户设置。",
+      "requiredError": "该客户要求在离开制作阶段前先发送到审批门户。请通过门户发送或将客户设置改为可选。",
+      "gatedHint": "该客户必须使用门户。请通过门户发送或更改客户设置以手动移动。"
+    },
+    "externalApproval": {
+      "action": "记录外部审批",
+      "title": "记录外部审批",
+      "text": "保存客户在门户之外给出的审批，并将卡片移至已审批。",
+      "channel": "审批渠道",
+      "channelOptional": "审批渠道（可选）",
+      "channelNone": "未指定",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "电子邮件",
+        "in_person": "当面",
+        "phone": "电话",
+        "other": "其他"
+      },
+      "note": "备注（可选）",
+      "notePlaceholder": "客户查看最终稿后已通过 WhatsApp 确认审批",
+      "confirm": "保存审批",
+      "done": "已为“{{title}}”保存外部审批。",
+      "badge": "通过 {{channel}} 审批",
+      "approvedManually": "手动审批"
+    },
+    "manualStage": {
+      "moveHeading": "移至阶段",
+      "markDelivered": "标记为已交付",
+      "deliveredBadge": "手动交付",
+      "deliveredDone": "已将“{{title}}”标记为已交付。",
+      "movedDone": "已将“{{title}}”移至{{column}}。",
+      "deliveredBy": "由 {{name}} 交付",
+      "approvedBy": "由 {{name}} 审批",
+      "postedTitle": "已发布与已交付"
+    },
+    "cardHistory": {
+      "title": "流转记录",
+      "empty": "暂无阶段变更记录。",
+      "stageChanged": "从{{from}}移至{{to}}",
+      "stageSet": "移至{{to}}",
+      "externalApproved": "已记录外部审批",
+      "externalApprovedVia": "已记录通过 {{channel}} 的外部审批",
+      "delivered": "已标记为交付",
+      "sentToPortal": "已发送至客户门户",
+      "by": "操作人：{{name}}"
     }
   },
   "liveVoice": {
@@ -2641,7 +2715,7 @@
       "start": "开始",
       "change": "修改一下",
       "started": "已开始",
-      "startedToast": "计划已开始：它会固定在话题顶部，并保存在 .agentes/mission.md 中。",
+      "startedToast": "计划已开始：它会固定在话题顶部，并保存在 .dougbot/mission.md 中。",
       "ownerStarts": "只有 {{name}} 可以开始",
       "see": "查看计划",
       "after": {
@@ -6662,15 +6736,15 @@
       },
       "self": {
         "title": "想用自己的服务器？",
-        "lead": "完全免费。在 Linux 服务器的终端里粘贴这一行：",
+        "lead": "打开终端内的专属链接创建账号。请勿分享此链接。",
         "guide": "安装指南",
-        "apps": "下载应用",
+        "apps": "在电脑上试用",
         "jump": "在自己的服务器上运行"
       },
       "hero": {
         "eyebrow": "开源 · 免费自托管",
         "title": "你的得力助手，带着一整支 AI 团队。",
-        "lead": "Doug 是你的 CEO。他打理运营，带领一支专家团队，从管理到营销机构。你可以免费安装在自己的服务器上，也可以让我们的团队为你的公司实施部署。",
+        "lead": "Doug 带领你的 AI 团队，从管理到创作都能胜任。你可以在电脑上试用，也可以让我们为你的公司部署。",
         "hello": "你好，我是 Doug。",
         "talk": "与 Doug 交流",
         "ask": "我们从哪里开始？",
@@ -6738,11 +6812,12 @@
       "start": {
         "eyebrow": "开源",
         "title": "自己安装，完全免费。",
-        "lead": "DougBot 是开源软件（AGPL-3.0）。在你自己的服务器上运行，数据归你所有，并在每台电脑上安装应用。",
+        "lead": "在 Mac、Windows 或 Linux 上输入姓名和邮箱，选择只在此电脑上打开 DougBot。无需 Docker。",
         "label": "安装位置",
         "server": "服务器",
-        "serverTitle": "在你的服务器或 VPS 上",
-        "serverNote": "安装程序会问几个问题（按 Enter 使用默认值），有新版本发布时服务器会自动更新。",
+        "serverTitle": "在 Linux VPS 上安装",
+        "vps": "此命令会直接通过 Cloudflare 在 mydoug.app 上创建公开的 HTTPS 地址，不会询问或配置智能体的电脑。",
+        "serverNote": "引导安装或私有访问（Tailscale 或仅限此设备）",
         "desktopTitle": "{{system}} 版应用",
         "docs": "文档"
       },
@@ -7191,14 +7266,14 @@
   },
   "onboarding": {
     "first": {
-      "title": "组建你的 AI 团队。",
+      "title": "从 Doug 开始",
       "lead": "这个空间是给谁用的？",
       "personal": "个人",
       "personalText": "只有你和 Doug。",
       "pro": "工作",
       "proText": "你的公司、你的同事和智能体。",
       "companyTitle": "你的公司。",
-      "companyLead": "Doug 会先读这些，再组建团队。",
+      "companyLead": "Doug 会根据这些信息为你的公司定制第一份成果。",
       "shortcut": "公开快捷地址（可选）",
       "reserve": "预留",
       "shortcutHint": "此服务器的永久名称。现有地址仍可使用。",
@@ -7219,10 +7294,21 @@
       "pickHere": "已在团队中",
       "pickCrew_other": "带着团队的 {{count}} 位专员一起加入",
       "skip": "跳过",
-      "aiTitle": "连接你的套餐。",
-      "aiLead": "使用已有订阅、免费开始，或连接 API 密钥。",
+      "aiTitle": "Doug 要使用哪种 AI？",
+      "aiLead": "可使用现有订阅、免费选项或 API 密钥。",
       "next": "下一步",
-      "opening": "正在打开 DougBot…"
+      "opening": "正在打开 DougBot…",
+      "changeBusiness": "点按更改",
+      "hello": "你好，我是 {{name}}。",
+      "hello_female": "你好，我是 {{name}}。",
+      "solo": "先只使用 Doug",
+      "chooseTeam": "选择我的团队",
+      "week": "规划本周日程",
+      "notes": "整理我的笔记",
+      "compare": "比较两个方案",
+      "campaign": "策划营销活动",
+      "customer": "起草客户回复",
+      "competition": "调研竞争对手"
     },
     "stepsLabel": "入门步骤",
     "deleteLink": "删除此工作区",
@@ -7594,15 +7680,13 @@
         "paused": "此工作区暂停期间，“通过 MCP 连接”不可用。现在请先用这种方式导入智能体。"
       },
       "otherName": "其他应用",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "拖入 openbot-import.json（来自 OpenBot 的 Migrator）或 openbot-transfer.json（来自实例迁移），或者包含它的 .zip。",
         "openmausbot": "在 OpenMausBot 中：右键点击团队 → 分享团队… → 保存文件。",
         "hermes": "在终端中运行 `hermes profile export` 加上配置文件名，然后把 .tar.gz 拖到这里。也可以拖入 `~/.hermes` 文件夹，一次带上所有配置文件。",
         "openclaw": "拖入整个 `~/.openclaw` 文件夹（会带上所有智能体），或者只拖一个工作区。在 Mac 上，在文件选择器中按 ⌘⇧. 可以显示隐藏文件夹。",
         "paperclip": "拖入包文件夹（包含 COMPANY.md 的那个），拖入它的 .zip，或者粘贴它的 GitHub 链接。",
-        "agenteschat": "在另一个工作区中：设置 → 导入和导出 → 下载文件。然后把 .json 拖到这里。",
-        "agentes-chat": "在 agentes.chat 中：设置 → 导入和导出 → 下载文件。然后把 .json 拖到这里。"
+        "dougbot": "在另一个工作区中：设置 → 导入和导出 → 下载文件。然后把 .json 拖到这里。"
       },
       "whereOther": "从另一个工作区下载文件，然后把 .json 拖到这里。",
       "whereOtherLink": "从 {{org}} 下载",
@@ -7861,6 +7945,7 @@
       "moonshot": "Kimi 密钥以 sk- 开头。请检查后重新粘贴。",
       "zai": "请粘贴完整的 Z.ai 密钥，不要有空格。请检查后重新粘贴。",
       "minimax": "请粘贴完整的 MiniMax 密钥，不要有空格。以 sk-cp- 开头的密钥属于套餐，在这里无法使用。",
+      "meta": "Muse 密钥以 LLM_ 开头。请检查后重新粘贴。",
       "openrouter": "OpenRouter 密钥以 sk-or-v1- 开头。请检查后重新粘贴。",
       "commandcode": "请粘贴完整的 Command Code 密钥，不要有空格。请检查后重新粘贴。",
       "opendesign": "请粘贴完整的 OpenDesign 密钥，不要有空格。请检查后重新粘贴。"
@@ -13874,7 +13959,7 @@
       "signature": "签名",
       "signedOff": "关闭：智能体会接收发到此地址的所有调用。",
       "signedOn": "开启：只有用密钥签名的调用才能通过。",
-      "signedHelp": "在 X-Agentes-Signature 中发送请求体（GET 调用则为其查询字符串，不含 ?）的 HMAC-SHA256（sha256=…）。GitHub 的 X-Hub-Signature-256 也可以。",
+      "signedHelp": "在 X-DougBot-Signature 中发送请求体（GET 调用则为其查询字符串，不含 ?）的 HMAC-SHA256（sha256=…）。GitHub 的 X-Hub-Signature-256 也可以。",
       "addSecret": "要求签名",
       "newSecret": "新密钥",
       "newSecretTitle": "生成新密钥？",
@@ -15231,6 +15316,21 @@
       "no_credit": "在 TypeSafe 充值后，Jev 会自动恢复。",
       "env": "已在此服务器的设置中配置（`TYPESAFE_API_KEY`）。",
       "envInvalid": "TypeSafe 不接受这个密钥。请在此服务器的设置中更改（`TYPESAFE_API_KEY`）。"
+    },
+    "go": {
+      "open": "打开 OpenCode",
+      "create": "在 OpenCode Go 中创建密钥",
+      "hint": "在整个部署中使用你的 Go 订阅。Jev 可能会收到消息片段和图片。",
+      "key": "OpenCode Go 密钥",
+      "save": "测试并保存",
+      "test": "测试连接",
+      "ok": "Jev 已正确响应。",
+      "invalid": "OpenCode Go 拒绝了此密钥。请检查密钥和服务提供商。",
+      "expired": "你的 OpenCode Go 密钥已过期。请在控制台中创建新密钥。",
+      "credit": "请检查服务提供商的余额和配额。",
+      "limit": "已达到请求上限。请稍后再试。",
+      "retry": "Jev 无法确认连接。请重试。",
+      "mismatch": "请检查所选的服务提供商。"
     },
     "checkAgain": "重新检查",
     "via": {
@@ -18445,32 +18545,32 @@
       "supabase": {
         "1": "在你的 Supabase 项目中打开 SQL Editor，运行下面的命令（请修改密码）。",
         "2": "在 Project Settings → Database 中，复制 URI 连接字符串。",
-        "3": "把其中的用户名和密码换成 agentes_leitura 和你设置的密码，然后粘贴到这里。"
+        "3": "把其中的用户名和密码换成 dougbot_leitura 和你设置的密码，然后粘贴到这里。"
       },
       "neon": {
         "1": "在你的 Neon 项目中打开 SQL Editor，运行下面的命令（请修改密码）。",
         "2": "在 Connect 中，复制你的数据库地址。",
-        "3": "把其中的用户名和密码换成 agentes_leitura 和你设置的密码，然后粘贴到这里。"
+        "3": "把其中的用户名和密码换成 dougbot_leitura 和你设置的密码，然后粘贴到这里。"
       },
       "railway": {
         "1": "在 Postgres 服务中，打开 Data → Query，运行下面的命令（请修改密码）。",
         "2": "在 Variables 中，复制 `DATABASE_PUBLIC_URL`（`DATABASE_URL` 是内部地址，从这里无法使用）。",
-        "3": "把其中的用户名和密码换成 agentes_leitura 和你设置的密码，然后粘贴到这里。"
+        "3": "把其中的用户名和密码换成 dougbot_leitura 和你设置的密码，然后粘贴到这里。"
       },
       "rds": {
         "1": "用你常用的工具连接数据库，运行下面的命令（请修改密码）。",
         "2": "在 Connectivity & security 中，复制 endpoint。数据库需要在 5432 端口开放公网访问。",
-        "3": "拼出地址 postgres://agentes_leitura:password@endpoint:5432/database，然后粘贴到这里。"
+        "3": "拼出地址 postgres://dougbot_leitura:password@endpoint:5432/database，然后粘贴到这里。"
       },
       "render": {
         "1": "使用数据库页面上的 PSQL 命令连接，运行下面的命令（请修改密码）。",
         "2": "在 Connections 中，复制 External Database URL。",
-        "3": "把其中的用户名和密码换成 agentes_leitura 和你设置的密码，然后粘贴到这里。"
+        "3": "把其中的用户名和密码换成 dougbot_leitura 和你设置的密码，然后粘贴到这里。"
       },
       "other": {
         "1": "请负责维护数据库的人运行下面的命令（使用他们自己设置的密码）。",
         "2": "向他们要服务器的公网地址、端口和数据库名称。",
-        "3": "拼出地址 postgres://agentes_leitura:password@server:5432/database，然后粘贴到这里。"
+        "3": "拼出地址 postgres://dougbot_leitura:password@server:5432/database，然后粘贴到这里。"
       }
     },
     "howAll": "用于读取所有数据库（Postgres 14 或更新版本）。",
@@ -19635,7 +19735,8 @@
       "outageTitle": "这台{{device}}在{{ago}}断开了连接",
       "toolsOff": "这台{{device}}上已关闭。请在应用的偏好设置的“工具”中开启。",
       "noReport": "这台{{device}}还没有报告它允许的内容。请更新应用。",
-      "update": "更新应用"
+      "update": "更新应用",
+      "outdated": "请更新这台{{device}}上的 DougBot 应用，才能从这里打开。"
     },
     "host": {
       "label": "此服务器所在的电脑",
@@ -26595,6 +26696,9 @@
       "on": "YouTube · {{channel}}",
       "site": "YouTube"
     },
+    "handoff": {
+      "text": "{{from}} 已将对话交给 {{to}}。"
+    },
     "speedFallback": {
       "text": "ChatGPT 拒绝了此账号或模型的快速模式，因此这条回复以标准速度发送。",
       "action": "打开智能体"
@@ -26923,6 +27027,9 @@
         "withdrawingRequest": "撤回了一项请求",
         "releasingAgent": "放行了一个等待中的智能体",
         "schedulingAction": "准备了一个稍后执行的操作",
+        "readingWidgets": "已查看小组件",
+        "creatingWidget": "已创建小组件",
+        "updatingWidget": "已更新小组件",
         "updatingDashboard": "处理了一个仪表盘",
         "testingOnPhone": "在手机上测试了",
         "waitingForDevice": "等待了设备",
@@ -26939,6 +27046,8 @@
         "cancelingMeeting": "取消了会议",
         "searchingMeetings": "搜索了过往会议",
         "retryingThread": "重试了对话",
+        "analyzingReferenceVideo": "已分析参考视频",
+        "checkingVideoEdit": "已检查视频剪辑",
         "showingVideoStyles": "展示了视频风格",
         "findingSounds": "查找了音效",
         "settingTimeline": "添加了剪辑时间线",
@@ -27075,6 +27184,9 @@
       "withdrawingRequest": "撤回请求",
       "releasingAgent": "放行等待中的智能体",
       "schedulingAction": "准备稍后执行的操作",
+      "readingWidgets": "正在查看小组件",
+      "creatingWidget": "正在创建小组件",
+      "updatingWidget": "正在更新小组件",
       "updatingDashboard": "处理仪表盘",
       "testingOnPhone": "在手机上测试",
       "waitingForDevice": "等待设备",
@@ -27091,6 +27203,8 @@
       "cancelingMeeting": "正在取消会议",
       "searchingMeetings": "正在搜索过往会议",
       "retryingThread": "重试对话",
+      "analyzingReferenceVideo": "正在分析参考视频",
+      "checkingVideoEdit": "正在检查视频剪辑",
       "showingVideoStyles": "展示视频风格",
       "findingSounds": "查找音效",
       "settingTimeline": "添加剪辑时间线",
@@ -27299,7 +27413,7 @@
       "action_update_skills": "更新技能",
       "action_approvals": "等你处理的审批",
       "welcome_member": "你刚加入了{{org}}。**你在这里负责什么？**告诉我，我和你一起设置你的第一个智能体。",
-      "first_task_ask": "我们从一件实事开始：**告诉我一件你每周都要做的麻烦事。** 我现在就在这里把它做完，如果结果合你心意，以后每周都可以交给我。",
+      "first_task_ask": "**我们先做什么？** 选择一项任务，或在这里输入你的需求。",
       "action_open_page": "打开页面",
       "phone_call_self": "正在拨打 {{to}} 联系你",
       "phone_call_someone": "正在拨打给 {{name}}",
@@ -27381,6 +27495,7 @@
     "restoreOrder": "恢复默认顺序"
   },
   "widgets": {
+    "tab": "小组件",
     "kinds": {
       "auto": "自动",
       "kpi": "数字",

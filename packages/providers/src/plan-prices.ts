@@ -56,6 +56,7 @@ export const OPENCODE_GO_PRICES: Record<string, PlanModelPrices> = {
   "minimax-m3.1-flash": { input: 150, output: 600, cacheRead: 15, cacheWrite: 150 },
   "minimax-m3.1-flash-free": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   "minimax-m4": { input: 800, output: 3100, cacheRead: 50, cacheWrite: 800 },
+  "muse-ember-1.1": { input: 70, output: 350, cacheRead: 2, cacheWrite: 70 },
   "muse-ember-1.1-free": { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   "muse-spark-1.2-contributor": { input: 100, output: 200, cacheRead: 2, cacheWrite: 100 },
   "muse-spark-1.3-contributor": { input: 100, output: 200, cacheRead: 2, cacheWrite: 100 },

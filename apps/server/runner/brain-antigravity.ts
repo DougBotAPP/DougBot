@@ -98,7 +98,7 @@ export interface AntigravityBrainTurnRequest {
 export const antigravityChatsFile = (runnerHome: string) => path.join(runnerHome, "brain", "antigravity-chats.json");
 
 /** The env name our bridge's run id comes through (`agentes-runner mcp` with no `--run` reads it). */
-export const AGY_RUN_ENV = "AGENTES_MCP_RUN";
+export const AGY_RUN_ENV = "DOUGBOT_MCP_RUN";
 
 /**
  * A tool of our server, as the CLI may name it: `agenteschat_agentes__post_message`, `…/post_message`,

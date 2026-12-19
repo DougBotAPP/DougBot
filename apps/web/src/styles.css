@@ -26,6 +26,7 @@
 /* The lab's shape and light layer, last (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): only under
    `html[data-shape="lab"]`. */
 @import "./lab.css";
+@import "./simple-mode.css";
 
 :root {
   /* Inter for the app and UI, JetBrains Mono for code. */

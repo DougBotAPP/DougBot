@@ -4,11 +4,12 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderUnicodeCompact } from "uqr";
+import { dougbotEnv } from "./env";
 import { askedLang, type Lang, parseLang, t } from "./lang";
 import { en } from "./text/en";
 
@@ -85,6 +86,8 @@ export interface Options {
   /** `--lang`: the language asked for by flag or DOUGBOT_SETUP_LANG (`detectLang` also reads the locale). */
   lang?: Lang;
   mydoug?: boolean;
+  /** A fresh VPS or a rerun of its public setup. Never convert an existing private server. */
+  vps?: boolean;
   network?: (typeof NETWORKS)[number];
   tailscaleKey?: string;
   tailscaleTag: string;
@@ -118,6 +121,7 @@ export interface Options {
 const OPTIONS = {
   lang: { type: "string" },
   mydoug: { type: "boolean" },
+  vps: { type: "boolean" },
   network: { type: "string" },
   "tailscale-key": { type: "string" },
   "tailscale-tag": { type: "string" },
@@ -147,11 +151,12 @@ const OPTIONS = {
 type OptionName = keyof typeof OPTIONS;
 
 /** `tailscale-key` → `DOUGBOT_SETUP_TAILSCALE_KEY`: the shortcut --mydoug is command-line only. */
-export const envName = (option: string) => `DOUGBOT_SETUP_${option.toUpperCase().replaceAll("-", "_")}`;
+export const envName = (option: string): `DOUGBOT_${string}` =>
+  `DOUGBOT_SETUP_${option.toUpperCase().replaceAll("-", "_")}`;
 
 /** An option's variable, `DOUGBOT_SETUP_*`, or `AGENTES_SETUP_*` as scripts written before the DougBot name set it. */
 export const optionEnv = (env: Record<string, string | undefined>, option: string): string | undefined =>
-  env[envName(option)] ?? env[envName(option).replace(/^DOUGBOT_/, "AGENTES_")];
+  dougbotEnv(env, envName(option));
 
 /** Flags first, then `DOUGBOT_SETUP_*` variables; every value checked the way a typed answer is. */
 export function parseOptions(
@@ -178,9 +183,10 @@ export function parseOptions(
   const asked = askedLang(argv, env);
   if (asked !== undefined && !parseLang(asked)) return { error: words.langEnv };
   // Publishing a server without asking requires the explicit shortcut on the command line.
-  const mydoug = values.mydoug === true;
+  const vps = values.vps === true;
+  const mydoug = vps || values.mydoug === true;
   const network = text("network") ?? (mydoug ? "dougbot" : undefined);
-  if (mydoug && network !== "dougbot") return { error: words.mydoug };
+  if (mydoug && network !== "dougbot") return { error: vps ? words.vps : words.mydoug };
   if (network !== undefined && !isOneOf(network, NETWORKS)) return { error: words.network };
   const email = text("email");
   if (email !== undefined && !isOneOf(email, EMAIL_CHOICES)) return { error: words.email };
@@ -219,6 +225,7 @@ export function parseOptions(
     options: {
       ...(lang ? { lang } : {}),
       ...(mydoug ? { mydoug } : {}),
+      ...(vps ? { vps } : {}),
       ...(network ? { network } : {}),
       ...optional("tailscaleKey", text("tailscale-key")),
       tailscaleTag: text("tailscale-tag") ?? DEFAULT_TAG,
@@ -608,18 +615,71 @@ export function secretEntries(content: string | null): Record<string, string> {
   };
 }
 
-/** Compose's limit for the app's container when `DOUGBOT_MEMORY` is unset (docker-compose.yml), in bytes. */
-const APP_MEMORY_DEFAULT = 8 * 1024 ** 3;
+/** Compose's memory limits when .env names none (docker-compose.yml), in MiB. */
+const COMPOSE_MEMORY = {
+  DOUGBOT_MEMORY: 8192,
+  POSTGRES_MEMORY: 2048,
+  WHATSAPP_MEMORY: 1024,
+  MEETING_BOT_MEMORY: 2048,
+  SPEECH_MEMORY: 4096,
+  EMBEDDINGS_MEMORY: 3072,
+} as const;
+/** The updater's and meeting-egress's limits, fixed in docker-compose.yml (256m each), in MiB. */
+const FIXED_MEMORY = 512;
+/** The WhatsApp gateway and the meeting bot on a machine with little room: still enough for one call or a few numbers. */
+const SMALL_SIDECARS = { WHATSAPP_MEMORY: 512, MEETING_BOT_MEMORY: 1024 } as const;
+/** Below this the app would be starved by sidecars that are idle most of the time: they get the small limits. */
+const APP_COMFORT_MEMORY = 3072;
+const APP_MIN_MEMORY = 1024;
+
+/** A size as Compose reads it ("512m", "2g", "1gb"), in MiB; null when absent or unreadable. */
+function mebibytes(value: string | null): number | null {
+  const m = /^(\d+(?:\.\d+)?)\s*([kmg]?)b?$/i.exec((value ?? "").trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  const unit = (m[2] ?? "").toLowerCase();
+  return Math.floor(unit === "g" ? n * 1024 : unit === "m" ? n : unit === "k" ? n / 1024 : n / 1024 ** 2);
+}
 
 /**
- * `DOUGBOT_MEMORY` for a machine without room for Compose's default: a limit above the machine's memory never fires, so
- * the kernel's OOM killer picks among every process instead of Docker restarting the app alone. Three quarters of the
- * memory, the rest left to Postgres and the system. Nothing when the .env sets it or the default fits.
+ * The memory limits for a machine without room for Compose's defaults. A limit only fires while the machine
+ * still has memory: when the services' limits add up to more than the machine, the kernel's OOM killer picks among
+ * every process, Postgres included, instead of Docker restarting the one container that went over. So the limits
+ * written here add up to the machine less a tenth of it (at least 512 MiB) for the system, Docker and the proxies:
+ * Postgres an eighth of the machine (512 MiB to 2 GiB), the updater's and meeting-egress's fixed 256m, the WhatsApp
+ * gateway and the meeting bot (smaller where the app would get under 3 GiB), the speech and embeddings servers when
+ * their profile is on, and the app what is left, 1 GiB to 8 GiB. A limit the .env sets is never replaced and counts as
+ * set; only the limits that differ from Compose's defaults are written. Nothing on a machine with room for them all.
  */
 export function memoryEntries(content: string | null, memory: number): Record<string, string> {
-  if (envValue(content, "DOUGBOT_MEMORY") || envValue(content, "AGENTES_MEMORY") || memory >= APP_MEMORY_DEFAULT * 1.25)
-    return {};
-  return { DOUGBOT_MEMORY: `${Math.max(1024, Math.floor((memory * 0.75) / 1024 ** 2))}m` };
+  const machine = Math.floor(memory / 1024 ** 2);
+  const set = (key: keyof typeof COMPOSE_MEMORY) =>
+    mebibytes(envValue(content, key)) ??
+    (key === "DOUGBOT_MEMORY" ? mebibytes(envValue(content, "AGENTES_MEMORY")) : null);
+  const system = Math.max(512, Math.floor(machine * 0.1));
+  const profiles = list(envValue(content, "COMPOSE_PROFILES"));
+  const optional =
+    (profiles.includes("speech") ? (set("SPEECH_MEMORY") ?? COMPOSE_MEMORY.SPEECH_MEMORY) : 0) +
+    (profiles.includes("embeddings") ? (set("EMBEDDINGS_MEMORY") ?? COMPOSE_MEMORY.EMBEDDINGS_MEMORY) : 0);
+  const chosen: Record<keyof typeof COMPOSE_MEMORY, number> = { ...COMPOSE_MEMORY };
+  chosen.POSTGRES_MEMORY = set("POSTGRES_MEMORY") ?? Math.min(2048, Math.max(512, Math.floor(machine / 8)));
+  chosen.WHATSAPP_MEMORY = set("WHATSAPP_MEMORY") ?? COMPOSE_MEMORY.WHATSAPP_MEMORY;
+  chosen.MEETING_BOT_MEMORY = set("MEETING_BOT_MEMORY") ?? COMPOSE_MEMORY.MEETING_BOT_MEMORY;
+  const others = () =>
+    FIXED_MEMORY + optional + chosen.POSTGRES_MEMORY + chosen.WHATSAPP_MEMORY + chosen.MEETING_BOT_MEMORY;
+  const room = () => machine - system - others();
+  // An app's limit the .env sets is what the others make room for.
+  const app = set("DOUGBOT_MEMORY");
+  if (room() < Math.max(APP_COMFORT_MEMORY, app ?? 0))
+    for (const key of ["WHATSAPP_MEMORY", "MEETING_BOT_MEMORY"] as const)
+      if (set(key) === null) chosen[key] = SMALL_SIDECARS[key];
+  if (app !== null && set("POSTGRES_MEMORY") === null && room() < app)
+    chosen.POSTGRES_MEMORY = Math.max(512, chosen.POSTGRES_MEMORY - (app - room()));
+  chosen.DOUGBOT_MEMORY = app ?? Math.min(COMPOSE_MEMORY.DOUGBOT_MEMORY, Math.max(APP_MIN_MEMORY, room()));
+  const entries: Record<string, string> = {};
+  for (const key of ["DOUGBOT_MEMORY", "POSTGRES_MEMORY", "WHATSAPP_MEMORY", "MEETING_BOT_MEMORY"] as const)
+    if (set(key) === null && chosen[key] !== COMPOSE_MEMORY[key]) entries[key] = `${chosen[key]}m`;
+  return entries;
 }
 
 /**
@@ -1447,26 +1507,54 @@ export function appOnThisMachine(content: string | null): string {
  * service reads (a copy of `HOST_TOKEN_FILE` it owns).
  */
 export const SIMPLE_USER_NAME = "dougbot";
-/** The user simple mode made before the DougBot name: a machine that has its runner keeps it, agents' files and all. */
 export const LEGACY_SIMPLE_USER = "agentes";
-export const simpleUserOn = (exists: (path: string) => boolean) =>
-  exists(`/home/${LEGACY_SIMPLE_USER}/.agentes-runner`) ? LEGACY_SIMPLE_USER : SIMPLE_USER_NAME;
-export const SIMPLE_USER = simpleUserOn(existsSync);
-export const SIMPLE_HOME = `/home/${SIMPLE_USER}`;
-/**
- * The runner's names: DougBot's on a Linux computer the installer sets up now; the earlier ones where a runner already
- * runs under them (its home, its service and every computer the desktop app finds keep them). The runner picks the
- * same by the name of its own file (`apps/server/runner/names.ts`).
- */
+
+/** Keep these in sync with the computer installers and runner/names.ts. */
 export const RUNNER_NAMES = {
   dougbot: { command: "dougbot-runner", dir: ".dougbot-runner", bundle: "dougbot-runner.mjs" },
   legacy: { command: "agentes-runner", dir: ".agentes-runner", bundle: "agentes-runner.mjs" },
 } as const;
 export type RunnerNames = (typeof RUNNER_NAMES)[keyof typeof RUNNER_NAMES];
-/** In a Linux home, DougBot's unless the earlier runner's folder is there. */
-export const runnerNamesIn = (home: string, exists: (path: string) => boolean): RunnerNames =>
-  exists(join(home, RUNNER_NAMES.legacy.dir)) ? RUNNER_NAMES.legacy : RUNNER_NAMES.dougbot;
-export const SIMPLE_RUNNER_NAMES = runnerNamesIn(SIMPLE_HOME, existsSync);
+// A folder, launcher or config alone may belong to agentes.chat. Old DougBot bundles contain the service description.
+function runnerFile(file: string): string | null {
+  try {
+    const stat = lstatSync(file);
+    return stat.isFile() && stat.size <= 64 * 1024 * 1024 ? readFileSync(file, "utf8") : null;
+  } catch {
+    return null;
+  }
+}
+
+export function runnerNamesIn(
+  home: string,
+  exists: (file: string) => boolean = existsSync,
+  read = runnerFile,
+): RunnerNames {
+  const current = join(home, RUNNER_NAMES.dougbot.dir);
+  const old = join(home, RUNNER_NAMES.legacy.dir);
+  return !exists(join(current, RUNNER_NAMES.dougbot.bundle)) &&
+    !exists(join(current, "config.json")) &&
+    read(join(old, RUNNER_NAMES.legacy.bundle))?.includes("DougBot runner")
+    ? RUNNER_NAMES.legacy
+    : RUNNER_NAMES.dougbot;
+}
+
+// Never give a new server's token to a user chosen by a file in that user's own home.
+export function simpleUserOn(exists: (file: string) => boolean = existsSync, read = runnerFile) {
+  const old = `/home/${LEGACY_SIMPLE_USER}`;
+  if (
+    exists(`/home/${SIMPLE_USER_NAME}/${RUNNER_NAMES.dougbot.dir}/${RUNNER_NAMES.dougbot.bundle}`) ||
+    (!exists(join(old, RUNNER_NAMES.dougbot.dir, RUNNER_NAMES.dougbot.bundle)) &&
+      runnerNamesIn(old, exists, read) !== RUNNER_NAMES.legacy)
+  )
+    return SIMPLE_USER_NAME;
+  const token = envValue(read(".env"), "HOST_COMPUTER_TOKEN");
+  return token && token === read(join(old, HOST_TOKEN_FILE))?.trim() ? LEGACY_SIMPLE_USER : SIMPLE_USER_NAME;
+}
+
+export const SIMPLE_USER = simpleUserOn();
+export const SIMPLE_HOME = `/home/${SIMPLE_USER}`;
+export const SIMPLE_RUNNER_NAMES = runnerNamesIn(SIMPLE_HOME);
 export const SIMPLE_RUNNER_HOME = `${SIMPLE_HOME}/${SIMPLE_RUNNER_NAMES.dir}`;
 export const SIMPLE_TOKEN_FILE = `${SIMPLE_HOME}/${HOST_TOKEN_FILE}`;
 
@@ -1757,46 +1845,89 @@ export function decideComputer(p: {
 }
 
 /**
- * The service that runs agents here: its unit or launchd plist, and its runner, as the computers' installer puts them.
- * On a Mac and in system mode, the earlier names (`RUNNER_NAMES`); in simple mode, `computerFiles` says.
+ * The service that runs agents here: its unit or launchd plist, and its runner, as the computers' installer puts them,
+ * under DougBot's names (docs/adr/doug-0211-runner-names.md) or the earlier ones a computer set up before keeps until
+ * its service is installed again (`hostRunnerNames`).
  */
-export const HOST_SERVICE: string = RUNNER_NAMES.legacy.command;
-export const HOST_LAUNCHD_LABEL = "chat.agentes.runner";
+export const HOST_SERVICE: string = RUNNER_NAMES.dougbot.command;
+export const HOST_LAUNCHD_LABEL = "app.dougbot.runner";
+/** The launchd label before DougBot's names, also the agentes.chat runner's. */
+export const LEGACY_HOST_LAUNCHD_LABEL = "chat.agentes.runner";
 /** The root runner's home on Linux: a computer connected in system mode has its token in its config.json. */
-export const SYSTEM_RUNNER_HOME = "/var/lib/agentes-runner";
+export const SYSTEM_RUNNER_HOME = "/var/lib/dougbot-runner";
+/** The same before DougBot's names: a computer set up in system mode then keeps its folders. */
+export const LEGACY_SYSTEM_RUNNER_HOME = "/var/lib/agentes-runner";
+const SYSTEM_DIRS = { dougbot: "/opt/dougbot-runner", legacy: "/opt/agentes-runner" };
+
+/**
+ * Which names this server's computer has on a Mac or in system mode: the earlier ones only while its service is
+ * still the one installed before DougBot's, with this server's token file (never another runner's under those names).
+ */
+export function hostRunnerNames(
+  mac: boolean,
+  home: string,
+  tokenFile: string,
+  read: (path: string) => string | null,
+): RunnerNames {
+  const service = (names: RunnerNames) =>
+    mac
+      ? join(
+          home,
+          "Library",
+          "LaunchAgents",
+          `${names === RUNNER_NAMES.dougbot ? HOST_LAUNCHD_LABEL : LEGACY_HOST_LAUNCHD_LABEL}.plist`,
+        )
+      : `/etc/systemd/system/${names.command}.service`;
+  if (read(service(RUNNER_NAMES.dougbot)) !== null) return RUNNER_NAMES.dougbot;
+  return read(service(RUNNER_NAMES.legacy))?.includes(tokenFile) ? RUNNER_NAMES.legacy : RUNNER_NAMES.dougbot;
+}
+
+/** The runner's home on a Mac for the person running the setup, as the computers' installer picks it. */
+export const macRunnerHome = (home: string, names: RunnerNames, env = dougbotEnv(process.env, "DOUGBOT_RUNNER_HOME")) =>
+  env || join(home, names.dir);
 
 export function computerFiles(
   mac: boolean,
   home: string,
-  runnerHome: string,
   simple = false,
-  names: RunnerNames = SIMPLE_RUNNER_NAMES,
+  names: RunnerNames = simple ? SIMPLE_RUNNER_NAMES : RUNNER_NAMES.dougbot,
+  exists: (path: string) => boolean = existsSync,
 ) {
+  const unit: string = names.command;
   if (simple) {
     const runner = `${SIMPLE_HOME}/${names.dir}`;
     return {
-      unit: names.command as string,
-      service: `${SIMPLE_HOME}/.config/systemd/user/${names.command}.service`,
+      unit,
+      service: `${SIMPLE_HOME}/.config/systemd/user/${unit}.service`,
       bundle: `${runner}/${names.bundle}`,
-      command: `${runner}/bin/${names.command}`,
+      command: `${runner}/bin/${unit}`,
       log: null,
     };
   }
-  return mac
-    ? {
-        unit: HOST_SERVICE,
-        service: join(home, "Library", "LaunchAgents", `${HOST_LAUNCHD_LABEL}.plist`),
-        bundle: join(runnerHome, "agentes-runner.mjs"),
-        command: join(runnerHome, "bin", "agentes-runner"),
-        log: hostLogFile(runnerHome),
-      }
-    : {
-        unit: HOST_SERVICE,
-        service: `/etc/systemd/system/${HOST_SERVICE}.service`,
-        bundle: "/opt/agentes-runner/agentes-runner.mjs",
-        command: "/usr/local/bin/agentes-runner",
-        log: null,
-      };
+  if (mac) {
+    const runnerHome = macRunnerHome(home, names);
+    return {
+      unit: names.command as string,
+      service: join(
+        home,
+        "Library",
+        "LaunchAgents",
+        `${names === RUNNER_NAMES.legacy ? LEGACY_HOST_LAUNCHD_LABEL : HOST_LAUNCHD_LABEL}.plist`,
+      ),
+      bundle: join(runnerHome, names.bundle),
+      command: join(runnerHome, "bin", names.command),
+      log: hostLogFile(runnerHome),
+    };
+  }
+  // A computer set up before DougBot's names keeps its folder, its file taking DougBot's name with its service.
+  const dir = exists(SYSTEM_DIRS.dougbot) || !exists(SYSTEM_DIRS.legacy) ? SYSTEM_DIRS.dougbot : SYSTEM_DIRS.legacy;
+  return {
+    unit: names.command as string,
+    service: `/etc/systemd/system/${names.command}.service`,
+    bundle: `${dir}/${names.bundle}`,
+    command: `/usr/local/bin/${names.command}`,
+    log: null,
+  };
 }
 
 export const hostLogFile = (runnerHome: string) => join(runnerHome, "runner.log");

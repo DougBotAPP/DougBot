@@ -27,9 +27,10 @@ test("the menu holds every help page once, and the open source page last", () =>
   expect(docSlug("nope")).toBeUndefined();
 });
 
-test("no page says the original name in its words, in any language, but where the usage report goes", () => {
+test("the help files and rendered pages use the product name in every language", () => {
   for (const { code } of readyLocales()) {
     for (const slug of menu.filter((s) => s !== ABOUT_SLUG)) {
+      expect(JSON.stringify(helpDocument(slug, code))).not.toMatch(OLD);
       const page = docPage(slug, code);
       expect(`${page.title} ${page.summary} ${page.sections.map((s) => s.heading).join(" ")}`).not.toMatch(OLD);
       for (const { s, line } of blocksOf(slug, code)) {
@@ -41,6 +42,17 @@ test("no page says the original name in its words, in any language, but where th
         else expect(words).not.toMatch(OLD);
       }
     }
+  }
+});
+
+test("the help bundle uses the inline parser without shipping another product's legal documents", async () => {
+  const build = await Bun.build({
+    entrypoints: [new URL("../src/docs/doug-docs.ts", import.meta.url).pathname],
+    target: "browser",
+  });
+  expect(build.success).toBe(true);
+  for (const asset of build.outputs) {
+    expect(await asset.text()).not.toMatch(/(?:legal|privacy)@agentes\.chat/);
   }
 });
 

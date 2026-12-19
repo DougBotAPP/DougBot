@@ -409,14 +409,18 @@ test("from the phone: the return goes back to the app with installation_id, whic
     const res = await owner(`/api/app/organizations/${orgId}/github-app/install`, { json: { returnTo } });
     return new URL(((await res.json()) as { installUrl: string }).installUrl).searchParams.get("state") ?? "";
   };
-  const state = await start("app:connectors");
+  const state = await start("app:dougbot");
   // The system browser has no session of ours: it only hands GitHub's answer to the app.
   const handed = await browser(t)(
     `/api/app/github-app/callback?state=${state}&code=c&installation_id=7&setup_action=install`,
   );
-  expect(handed.headers.get("location")).toBe(`agenteschat://connectors/oauth?state=${state}&code=c&installation_id=7`);
+  expect(handed.headers.get("location")).toBe(`dougbot://connectors/oauth?state=${state}&code=c&installation_id=7`);
   const refused = await browser(t)(`/api/app/github-app/callback?state=${state}&setup_action=request`);
-  expect(refused.headers.get("location")).toBe("agenteschat://connectors/oauth?error=requested");
+  expect(refused.headers.get("location")).toBe("dougbot://connectors/oauth?error=requested");
+  // A phone build from before doug-0207 sends the older marker and waits on agentes.chat's scheme.
+  const older = await start("app:connectors");
+  const olderBack = await browser(t)(`/api/app/github-app/callback?state=${older}&setup_action=request`);
+  expect(olderBack.headers.get("location")).toBe("agenteschat://connectors/oauth?error=requested");
 
   const complete = (who: typeof owner, org: string, s: string) =>
     who(`/api/app/organizations/${org}/github-app/complete`, { json: { state: s, code: "c", installationId: 7 } });
@@ -532,22 +536,22 @@ test("the server's own app: its owner creates it on GitHub with the manifest, th
   expect(((await (await owner(`/api/app/organizations/${orgId}/github-app`)).json()) as Info).installable).toBe(false);
 
   // Phone app manifest flow: no browser cookie needed; returns to the app's deep link and cannot be replayed.
-  const appStarted = await owner("/api/app/github-app/manifest", { json: { returnTo: "app:connectors" } });
+  const appStarted = await owner("/api/app/github-app/manifest", { json: { returnTo: "app:dougbot" } });
   expect(appStarted.status).toBe(200);
   const appStartUrl = new URL(((await appStarted.json()) as { startUrl: string }).startUrl);
   const appState = appStartUrl.searchParams.get("state") ?? "";
   expect((await t.app.request(appStartUrl.pathname + appStartUrl.search)).status).toBe(200);
   expect((await other(appStartUrl.pathname + appStartUrl.search)).headers.get("location")).toBe(
-    "agenteschat://connectors/oauth?error=other_account",
+    "dougbot://connectors/oauth?error=other_account",
   );
   const appBack = await t.app.request(
     `/api/app/github-app/manifest/callback?code=made-code&state=${encodeURIComponent(appState)}`,
   );
-  expect(appBack.headers.get("location")).toBe("agenteschat://connectors/oauth?state=manifest&code=created");
+  expect(appBack.headers.get("location")).toBe("dougbot://connectors/oauth?state=manifest&code=created");
   const replay = await t.app.request(
     `/api/app/github-app/manifest/callback?code=made-code&state=${encodeURIComponent(appState)}`,
   );
-  expect(replay.headers.get("location")).toBe("agenteschat://connectors/oauth?error=not_allowed");
+  expect(replay.headers.get("location")).toBe("dougbot://connectors/oauth?error=not_allowed");
 });
 
 test("the server's app is the environment's when set (409), and nobody's on agentes.chat (404)", async () => {

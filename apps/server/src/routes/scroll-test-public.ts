@@ -53,7 +53,7 @@ export function registerScrollTestPublicRoutes(app: OpenAPIHono, deps: AppDeps) 
     new Response("Not found", { status: 404, headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } });
   const open = async (token: string) => {
     if (!TOKEN.safeParse(token).success) return null;
-    const test = await scrollTestOfToken(db, token, config.AGENTES_SECRET);
+    const test = await scrollTestOfToken(db, token, config.DOUGBOT_SECRET);
     if (!test) return null;
     const [org] = await db
       .select(STANDING_COLUMNS)

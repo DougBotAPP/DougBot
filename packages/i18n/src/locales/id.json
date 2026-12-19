@@ -499,6 +499,8 @@
     "pinned": "Disematkan di atas",
     "moveLeft": "Pindahkan ke kiri",
     "moveRight": "Pindahkan ke kanan",
+    "moveUp": "Pindahkan ke atas",
+    "moveDown": "Pindahkan ke bawah",
     "full": {
       "agents": "Kamu sudah menyematkan 5 agen. Lepaskan satu untuk menyematkan yang ini.",
       "channels": "Kamu sudah menyematkan 5 kanal. Lepaskan satu untuk menyematkan yang ini.",
@@ -653,6 +655,7 @@
       "whyOther": "{{name}} buat pada {{date}}",
       "full": "Lihat laporan lengkap",
       "hideFull": "Sembunyikan laporan lengkap",
+      "hideDetails": "Sembunyikan detail",
       "details": "Lihat detail",
       "open": "Buka rutinitas",
       "pause": "Jeda"
@@ -925,6 +928,19 @@
     "unread": "Belum dibaca",
     "noUnread": "Tidak ada yang belum dibaca.",
     "pinned": "Disematkan",
+    "arrange": {
+      "title": "Atur daftar",
+      "groupBy": "Kelompokkan menurut",
+      "group": {
+        "category": "Kategori",
+        "kind": "Jenis",
+        "none": "Jangan kelompokkan"
+      },
+      "pins": {
+        "rows": "Dengan nama",
+        "faces": "Hanya wajah"
+      }
+    },
     "noMatch": "Tidak ada percakapan dengan nama itu.",
     "pages": "Halaman",
     "memory": "Memori",
@@ -1009,7 +1025,8 @@
     },
     "sectors": {
       "rest": "Percakapan lain",
-      "edit": "Ubah sektor"
+      "edit": "Ubah sektor",
+      "moveTo": "Pindahkan ke sektor"
     },
     "review": {
       "video": "Video",
@@ -1163,6 +1180,7 @@
       "approvalsHint": "yang sudah diputuskan",
       "notificationsHint": "semua yang terjadi",
       "memoryHint": "yang dipelajari agen",
+      "widgetsHint": "widget layar utamamu",
       "doing_other": "{{count}} sedang dikerjakan",
       "auto_other": "{{count}} otomatis",
       "today_other": "{{count}} hari ini",
@@ -1299,9 +1317,11 @@
       "notificationsSub": "Keputusan dan permintaan klien",
       "notificationsOn": "Aktif",
       "notificationsOff": "Nonaktif",
+      "simpleMode": "Mode sederhana",
+      "simpleModeHelp": "Mengurangi efek visual dan menyembunyikan detail laporan rutinitas.",
       "devMode": "Mode dev",
       "devModeOff": "Menampilkan pengaturan teknis: konektor MCP, kunci, webhook, komputer, log",
-      "devModeOn": "Aktif untuk kamu. Anggota lain tetap di mode sederhana."
+      "devModeOn": "Anda dapat melihat pengaturan teknis."
     },
     "dev": {
       "mcp": "Konektor MCP",
@@ -2272,6 +2292,60 @@
       "empty": "Belum ada file yang diunggah di Drive.",
       "more": "Tampilkan lebih banyak",
       "add_other": "Tambah {{count}} file"
+    },
+    "policy": {
+      "label": "Portal klien",
+      "optional": "Opsional (pindah bebas)",
+      "required": "Wajib (hanya lewat Portal)",
+      "optionalShort": "Opsional",
+      "requiredShort": "Wajib",
+      "optionalHint": "Kartu bisa dipindah ke semua tahap, mencatat persetujuan eksternal, dan ditandai terkirim secara manual.",
+      "requiredHint": "Kartu tanpa kiriman portal tetap di tahap produksi sampai dikirim ke portal persetujuan klien.",
+      "saved": "Pengaturan portal klien diperbarui.",
+      "requiredError": "Klien ini mewajibkan pengiriman ke portal persetujuan sebelum lanjut melewati produksi. Kirim lewat Portal atau ubah pengaturan klien ke opsional.",
+      "gatedHint": "Portal wajib untuk klien ini. Kirim lewat Portal atau ubah pengaturan klien untuk memindah secara manual."
+    },
+    "externalApproval": {
+      "action": "Catat persetujuan eksternal",
+      "title": "Catat persetujuan eksternal",
+      "text": "Simpan persetujuan yang diberikan klien di luar portal dan pindahkan kartu ke Disetujui.",
+      "channel": "Saluran persetujuan",
+      "channelOptional": "Saluran persetujuan (opsional)",
+      "channelNone": "Tidak disebutkan",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "Surel",
+        "in_person": "Tatap muka",
+        "phone": "Telepon",
+        "other": "Lainnya"
+      },
+      "note": "Catatan (opsional)",
+      "notePlaceholder": "Disetujui klien lewat WhatsApp setelah meninjau desain akhir",
+      "confirm": "Simpan persetujuan",
+      "done": "Persetujuan eksternal disimpan untuk “{{title}}”.",
+      "badge": "Disetujui lewat {{channel}}",
+      "approvedManually": "Disetujui manual"
+    },
+    "manualStage": {
+      "moveHeading": "Pindah ke tahap",
+      "markDelivered": "Tandai selesai terkirim",
+      "deliveredBadge": "Dikirim manual",
+      "deliveredDone": "“{{title}}” ditandai terkirim.",
+      "movedDone": "“{{title}}” dipindah ke {{column}}.",
+      "deliveredBy": "Dikirim oleh {{name}}",
+      "approvedBy": "Disetujui oleh {{name}}",
+      "postedTitle": "Dipublikasikan dan terkirim"
+    },
+    "cardHistory": {
+      "title": "Riwayat perpindahan",
+      "empty": "Belum ada perubahan tahap yang tercatat.",
+      "stageChanged": "Dipindah dari {{from}} ke {{to}}",
+      "stageSet": "Dipindah ke {{to}}",
+      "externalApproved": "Persetujuan eksternal dicatat",
+      "externalApprovedVia": "Persetujuan eksternal dicatat lewat {{channel}}",
+      "delivered": "Ditandai terkirim",
+      "sentToPortal": "Dikirim ke portal klien",
+      "by": "oleh {{name}}"
     }
   },
   "liveVoice": {
@@ -2641,7 +2715,7 @@
       "start": "Mulai",
       "change": "Ubah sesuatu",
       "started": "Dimulai",
-      "startedToast": "Rencana dimulai: rencana tetap tersemat di atas utas dan di .agentes/mission.md.",
+      "startedToast": "Rencana dimulai: rencana tetap tersemat di atas utas dan di .dougbot/mission.md.",
       "ownerStarts": "Hanya {{name}} yang bisa memulainya",
       "see": "Lihat rencana",
       "after": {
@@ -6683,15 +6757,15 @@
       },
       "self": {
         "title": "Lebih suka server sendiri?",
-        "lead": "Gratis. Di server Linux, tempel ini di terminal:",
+        "lead": "Buka tautan pribadi di terminal untuk membuat akun. Jangan bagikan tautan ini.",
         "guide": "Panduan pemasangan",
-        "apps": "Unduh aplikasi",
+        "apps": "Coba di komputer",
         "jump": "Jalankan di servermu sendiri"
       },
       "hero": {
         "eyebrow": "Sumber terbuka · Hosting sendiri gratis",
         "title": "Tangan kananmu, dengan satu tim AI lengkap.",
-        "lead": "Doug adalah CEO-mu. Ia menjalankan operasi dan memimpin tim spesialis, dari manajemen sampai agensi. Instal gratis di server milikmu sendiri, atau biarkan tim kami mengimplementasikannya di perusahaanmu.",
+        "lead": "Doug memimpin tim AI Anda, dari manajemen hingga pekerjaan kreatif. Coba di komputer atau minta tim kami memasangnya di perusahaan Anda.",
         "hello": "Hai, aku Doug.",
         "talk": "Bicara dengan Doug",
         "ask": "Mulai dari mana?",
@@ -6759,11 +6833,12 @@
       "start": {
         "eyebrow": "Sumber terbuka",
         "title": "Instal sendiri, gratis.",
-        "lead": "DougBot bersifat sumber terbuka (AGPL-3.0). Jalankan di server milikmu sendiri, dengan datamu, dan pasang aplikasinya di setiap komputer.",
+        "lead": "Di Mac, Windows, atau Linux, masukkan nama dan email lalu buka DougBot hanya di komputer ini. Tidak perlu Docker.",
         "label": "Tempat instalasi",
         "server": "Server sendiri",
-        "serverTitle": "Di server atau VPS milikmu",
-        "serverNote": "Penginstal akan mengajukan beberapa pertanyaan (Enter memakai pilihan bawaan), dan server memperbarui dirinya sendiri saat versi baru keluar.",
+        "serverTitle": "Di VPS Linux Anda",
+        "vps": "Perintah ini membuat alamat HTTPS publik di mydoug.app melalui Cloudflare tanpa pertanyaan dan tanpa menyiapkan komputer untuk agen.",
+        "serverNote": "Instalasi terpandu atau privat (Tailscale atau hanya komputer ini)",
         "desktopTitle": "Aplikasi untuk {{system}}",
         "docs": "Dokumentasi"
       },
@@ -7212,14 +7287,14 @@
   },
   "onboarding": {
     "first": {
-      "title": "Bangun tim AI-mu.",
+      "title": "Mulai dengan Doug",
       "lead": "Ruang ini untuk siapa?",
       "personal": "Pribadi",
       "personalText": "Hanya kamu dan Doug.",
       "pro": "Profesional",
       "proText": "Perusahaanmu, timmu, dan para agen.",
       "companyTitle": "Perusahaanmu.",
-      "companyLead": "Doug membaca ini sebelum menyusun tim.",
+      "companyLead": "Doug menggunakan informasi ini untuk menyesuaikan hasil pertama dengan kebutuhan Anda.",
       "shortcut": "Pintasan publik (opsional)",
       "reserve": "Pesan",
       "shortcutHint": "Satu nama permanen untuk server ini. Alamat saat ini tetap berfungsi.",
@@ -7240,10 +7315,21 @@
       "pickHere": "Sudah ada di tim",
       "pickCrew_other": "Datang bersama {{count}} spesialis timnya",
       "skip": "Lewati",
-      "aiTitle": "Hubungkan paketmu.",
-      "aiLead": "Gunakan langgananmu, mulai gratis, atau hubungkan kunci API.",
+      "aiTitle": "AI apa yang akan digunakan Doug?",
+      "aiLead": "Gunakan paket Anda, opsi gratis, atau kunci API.",
       "next": "Lanjut",
-      "opening": "Membuka DougBot…"
+      "opening": "Membuka DougBot…",
+      "changeBusiness": "Ketuk untuk mengubah",
+      "hello": "Halo, saya {{name}}.",
+      "hello_female": "Halo, saya {{name}}.",
+      "solo": "Mulai hanya dengan Doug",
+      "chooseTeam": "Pilih tim saya",
+      "week": "Rencanakan minggu saya",
+      "notes": "Rapikan catatan saya",
+      "compare": "Bandingkan dua opsi",
+      "campaign": "Buat kampanye",
+      "customer": "Tulis balasan untuk pelanggan",
+      "competition": "Teliti pesaing saya"
     },
     "stepsLabel": "Langkah untuk memulai",
     "deleteLink": "Hapus ruang kerja ini",
@@ -7615,15 +7701,13 @@
         "paused": "Hubungkan dengan MCP nonaktif selama ruang kerja ini dijeda. Untuk sekarang, bawa agen lewat cara ini."
       },
       "otherName": "Aplikasi lain",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "Letakkan openbot-import.json (dari Migrator milik OpenBot) atau openbot-transfer.json (dari transfer instans), atau .zip tempat file itu berada.",
         "openmausbot": "Di OpenMausBot: klik kanan tim → Share team… → Save file.",
         "hermes": "Di terminal, jalankan `hermes profile export` dengan nama profilnya lalu letakkan .tar.gz di sini. Atau seret folder `~/.hermes` untuk membawa semua profil.",
         "openclaw": "Seret seluruh folder `~/.openclaw` (membawa semua agen) atau satu ruang kerja saja. Di Mac, ⌘⇧. menampilkan folder tersembunyi di pemilih file.",
         "paperclip": "Seret folder paket (yang berisi COMPANY.md), letakkan .zip-nya, atau tempel tautan GitHub-nya.",
-        "agenteschat": "Di ruang kerja lain: Pengaturan → Impor dan ekspor → Unduh file. Lalu letakkan .json di sini.",
-        "agentes-chat": "Di agentes.chat: Pengaturan → Impor dan ekspor → Unduh file. Lalu letakkan .json di sini."
+        "dougbot": "Di ruang kerja lain: Pengaturan → Impor dan ekspor → Unduh file. Lalu letakkan .json di sini."
       },
       "whereOther": "Unduh file dari workspace lain dan letakkan .json di sini.",
       "whereOtherLink": "Unduh dari {{org}}",
@@ -7882,6 +7966,7 @@
       "moonshot": "Kunci Kimi diawali sk-. Periksa lalu tempel lagi.",
       "zai": "Tempel seluruh kunci Z.ai, tanpa spasi. Periksa lalu tempel lagi.",
       "minimax": "Tempel seluruh kunci MiniMax, tanpa spasi. Kunci yang diawali sk-cp- milik paket dan tidak berfungsi di sini.",
+      "meta": "Kunci Muse diawali LLM_. Periksa lalu tempel lagi.",
       "openrouter": "Kunci OpenRouter diawali sk-or-v1-. Periksa lalu tempel lagi.",
       "commandcode": "Tempel seluruh kunci Command Code, tanpa spasi. Periksa lalu tempel lagi.",
       "opendesign": "Tempel seluruh kunci OpenDesign, tanpa spasi. Periksa lalu tempel lagi."
@@ -13883,7 +13968,7 @@
       "signature": "Tanda tangan",
       "signedOff": "Mati: agen menerima semua panggilan ke alamat ini.",
       "signedOn": "Aktif: hanya panggilan yang ditandatangani dengan rahasia yang diterima.",
-      "signedHelp": "Kirim HMAC-SHA256 dari body (untuk panggilan GET: dari query string-nya, tanpa ?) di X-Agentes-Signature (sha256=…). X-Hub-Signature-256 dari GitHub juga bisa.",
+      "signedHelp": "Kirim HMAC-SHA256 dari body (untuk panggilan GET: dari query string-nya, tanpa ?) di X-DougBot-Signature (sha256=…). X-Hub-Signature-256 dari GitHub juga bisa.",
       "addSecret": "Wajibkan tanda tangan",
       "newSecret": "Rahasia baru",
       "newSecretTitle": "Buat rahasia baru?",
@@ -15243,6 +15328,21 @@
       "no_credit": "Tambahkan saldo di TypeSafe. Jev lanjut dengan sendirinya.",
       "env": "Diatur di pengaturan server ini (`TYPESAFE_API_KEY`).",
       "envInvalid": "TypeSafe tidak menerima kunci ini. Ubah di pengaturan server ini (`TYPESAFE_API_KEY`)."
+    },
+    "go": {
+      "open": "Buka OpenCode",
+      "create": "Buat kunci di OpenCode Go",
+      "hint": "Gunakan langganan Go Anda untuk seluruh instalasi ini. Jev dapat menerima cuplikan pesan dan gambar.",
+      "key": "Kunci OpenCode Go",
+      "save": "Uji dan simpan",
+      "test": "Uji koneksi",
+      "ok": "Jev menjawab dengan benar.",
+      "invalid": "OpenCode Go menolak kunci ini. Periksa kunci dan penyedia.",
+      "expired": "Kunci OpenCode Go Anda kedaluwarsa. Buat kunci baru di konsol.",
+      "credit": "Periksa saldo dan kuota di penyedia.",
+      "limit": "Batas permintaan tercapai. Coba lagi nanti.",
+      "retry": "Jev tidak dapat mengonfirmasi koneksi. Coba lagi.",
+      "mismatch": "Periksa penyedia yang dipilih."
     },
     "checkAgain": "Periksa lagi",
     "via": {
@@ -18452,32 +18552,32 @@
       "supabase": {
         "1": "Buka SQL Editor di proyek Supabase-mu dan jalankan perintah di bawah (ganti kata sandinya).",
         "2": "Di Project Settings → Database, salin connection string URI.",
-        "3": "Ganti user dan kata sandi di dalamnya dengan agentes_leitura dan kata sandi pilihanmu, lalu tempel di sini."
+        "3": "Ganti user dan kata sandi di dalamnya dengan dougbot_leitura dan kata sandi pilihanmu, lalu tempel di sini."
       },
       "neon": {
         "1": "Buka SQL Editor di proyek Neon-mu dan jalankan perintah di bawah (ganti kata sandinya).",
         "2": "Di Connect, salin alamat database-mu.",
-        "3": "Ganti user dan kata sandi di dalamnya dengan agentes_leitura dan kata sandi pilihanmu, lalu tempel di sini."
+        "3": "Ganti user dan kata sandi di dalamnya dengan dougbot_leitura dan kata sandi pilihanmu, lalu tempel di sini."
       },
       "railway": {
         "1": "Di layanan Postgres, buka Data → Query dan jalankan perintah di bawah (ganti kata sandinya).",
         "2": "Di Variables, salin `DATABASE_PUBLIC_URL` (`DATABASE_URL` bersifat internal dan tidak bisa dipakai dari sini).",
-        "3": "Ganti user dan kata sandi di dalamnya dengan agentes_leitura dan kata sandi pilihanmu, lalu tempel di sini."
+        "3": "Ganti user dan kata sandi di dalamnya dengan dougbot_leitura dan kata sandi pilihanmu, lalu tempel di sini."
       },
       "rds": {
         "1": "Hubungkan ke database dengan alat yang biasa kamu pakai dan jalankan perintah di bawah (ganti kata sandinya).",
         "2": "Di Connectivity & security, salin endpoint-nya. Database harus punya akses publik di port 5432.",
-        "3": "Susun alamat postgres://agentes_leitura:sandi@endpoint:5432/database lalu tempel di sini."
+        "3": "Susun alamat postgres://dougbot_leitura:sandi@endpoint:5432/database lalu tempel di sini."
       },
       "render": {
         "1": "Hubungkan dengan perintah PSQL dari halaman database dan jalankan perintah di bawah (ganti kata sandinya).",
         "2": "Di Connections, salin External Database URL.",
-        "3": "Ganti user dan kata sandi di dalamnya dengan agentes_leitura dan kata sandi pilihanmu, lalu tempel di sini."
+        "3": "Ganti user dan kata sandi di dalamnya dengan dougbot_leitura dan kata sandi pilihanmu, lalu tempel di sini."
       },
       "other": {
         "1": "Minta pengelola database menjalankan perintah di bawah (dengan kata sandi pilihannya sendiri).",
         "2": "Minta alamat publik server, port, dan nama database-nya.",
-        "3": "Susun alamat postgres://agentes_leitura:sandi@server:5432/database lalu tempel di sini."
+        "3": "Susun alamat postgres://dougbot_leitura:sandi@server:5432/database lalu tempel di sini."
       }
     },
     "howAll": "Untuk membaca semua database (Postgres 14 atau lebih baru).",
@@ -19642,7 +19742,8 @@
       "outageTitle": "{{device}} ini kehilangan koneksi {{ago}}",
       "toolsOff": "Mati di {{device}} ini. Nyalakan di Preferensi aplikasi, di bagian Alat.",
       "noReport": "{{device}} ini belum melaporkan apa yang diizinkannya. Perbarui aplikasinya.",
-      "update": "Perbarui aplikasi"
+      "update": "Perbarui aplikasi",
+      "outdated": "Perbarui aplikasi DougBot di {{device}} ini untuk membukanya dari sini."
     },
     "host": {
       "label": "Komputer server ini",
@@ -26549,6 +26650,9 @@
       "on": "YouTube · {{channel}}",
       "site": "YouTube"
     },
+    "handoff": {
+      "text": "{{from}} menyerahkan percakapan ke {{to}}."
+    },
     "speedFallback": {
       "text": "ChatGPT menolak kecepatan Cepat untuk akun atau model ini, jadi jawaban ini memakai kecepatan standar.",
       "action": "Buka agen"
@@ -26866,6 +26970,9 @@
         "withdrawingRequest": "Menarik permintaan",
         "releasingAgent": "Melepaskan agen yang sedang menunggu",
         "schedulingAction": "Menyiapkan tindakan untuk nanti",
+        "readingWidgets": "Memeriksa widget",
+        "creatingWidget": "Membuat widget",
+        "updatingWidget": "Memperbarui widget",
         "updatingDashboard": "Mengerjakan dasbor",
         "testingOnPhone": "Menguji di ponsel",
         "waitingForDevice": "Menunggu perangkat",
@@ -26882,6 +26989,8 @@
         "cancelingMeeting": "Membatalkan rapat",
         "searchingMeetings": "Mencari di rapat sebelumnya",
         "retryingThread": "Mencoba ulang percakapan",
+        "analyzingReferenceVideo": "Menganalisis video referensi",
+        "checkingVideoEdit": "Memeriksa hasil penyuntingan video",
         "showingVideoStyles": "Menampilkan gaya video",
         "findingSounds": "Mencari suara",
         "settingTimeline": "Menambahkan linimasa editan",
@@ -27018,6 +27127,9 @@
       "withdrawingRequest": "menarik permintaan",
       "releasingAgent": "melepaskan agen yang sedang menunggu",
       "schedulingAction": "menyiapkan tindakan untuk nanti",
+      "readingWidgets": "sedang memeriksa widget",
+      "creatingWidget": "sedang membuat widget",
+      "updatingWidget": "sedang memperbarui widget",
       "updatingDashboard": "mengerjakan dasbor",
       "testingOnPhone": "menguji di ponsel",
       "waitingForDevice": "menunggu perangkat",
@@ -27034,6 +27146,8 @@
       "cancelingMeeting": "membatalkan rapat",
       "searchingMeetings": "mencari di rapat sebelumnya",
       "retryingThread": "mencoba ulang percakapan",
+      "analyzingReferenceVideo": "sedang menganalisis video referensi",
+      "checkingVideoEdit": "sedang memeriksa hasil penyuntingan video",
       "showingVideoStyles": "menampilkan gaya video",
       "findingSounds": "mencari suara",
       "settingTimeline": "menambahkan linimasa editan",
@@ -27241,7 +27355,7 @@
       "action_update_skills": "Perbarui skill",
       "action_approvals": "Persetujuan yang menunggumu",
       "welcome_member": "Anda baru saja bergabung dengan {{org}}. **Apa yang Anda tangani di sini?** Beri tahu saya dan saya siapkan agen pertama Anda bersama Anda.",
-      "first_task_ask": "Kita mulai dari sesuatu yang nyata: **berikan saya satu tugas membosankan yang Anda kerjakan setiap minggu.** Saya kerjakan sekarang juga di sini, dan kalau hasilnya sesuai, saya bisa mengambil alih setiap minggu.",
+      "first_task_ask": "**Mulai dari mana?** Pilih tugas atau tulis permintaan Anda di sini.",
       "action_open_page": "Buka layar",
       "phone_call_self": "Menelepon kamu di {{to}}",
       "phone_call_someone": "Menelepon {{name}}",
@@ -27323,6 +27437,7 @@
     "restoreOrder": "Kembalikan urutan bawaan"
   },
   "widgets": {
+    "tab": "Widget",
     "kinds": {
       "auto": "Otomatis",
       "kpi": "Angka",

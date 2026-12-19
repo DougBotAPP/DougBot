@@ -19,6 +19,7 @@ import {
   MAIN_COMMANDS,
   WINDOW_COMMANDS,
 } from "../electron/shared/commands";
+import { WIDGET_CHANNELS } from "../electron/shared/home-widgets";
 
 const SANDBOX_MODULES = new Set(["electron", "events", "timers", "url", "node:events", "node:timers", "node:url"]);
 const DIRECTORY = join(import.meta.dir, "..", "out", "preload");
@@ -166,7 +167,7 @@ function onlyWorlds(file: string, run: Run, names: string[]) {
   const main = run(file, { [CHANNELS.bootInfo]: info });
   onlyWorlds(file, main, ["__agentesDesktop", "__TAURI_INTERNALS__"]);
   const desktop = main.worlds.get("__agentesDesktop") as Record<string, unknown> | undefined;
-  for (const key of ["servers", "files", "connectorReturn", "workspaces", "appIcon", "localApps"]) {
+  for (const key of ["servers", "files", "connectorReturn", "workspaces", "appIcon", "localApps", "homeWidgets"]) {
     if (desktop?.[key] !== true) fail(`${file}: __agentesDesktop.${key} must be true.`);
   }
   if (desktop?.version !== info.version || desktop?.platform !== info.platform || desktop?.engine !== "electron") {
@@ -276,6 +277,26 @@ for (const label of APP_WINDOWS) {
   const stranger = run("app.cjs", {});
   if (stranger.worlds.size > 0)
     fail(`app.cjs exposes ${[...stranger.worlds.keys()].join(", ")} to a window the main process doesn't know.`);
+}
+
+// Desktop widget surface preload: one frozen global, its own invoke channel and state listener.
+{
+  const file = "widget.cjs";
+  const widget = run(file, {});
+  onlyWorlds(file, widget, ["__dougbotWidget"]);
+  const bridge = widget.worlds.get("__dougbotWidget") as
+    | { invoke?: Invoke; onState?: (listener: unknown) => unknown }
+    | undefined;
+  if (typeof bridge?.invoke !== "function") fail(`${file}: __dougbotWidget.invoke is missing.`);
+  else {
+    for (const cmd of ["state", "op", "ask", "action", "openExternal", "management", "resize"]) {
+      await passes(file, bridge.invoke, widget, cmd, WIDGET_CHANNELS.invoke);
+    }
+    for (const bad of ["this_mac", "runners_list", "constructor", "__proto__", 7, undefined]) {
+      await refuses(file, bridge.invoke, widget, bad);
+    }
+  }
+  if (typeof bridge?.onState !== "function") fail(`${file}: __dougbotWidget.onState is missing.`);
 }
 
 // Standalone Mini-App window preload: one frozen global, fixed IPC channels only.

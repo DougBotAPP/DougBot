@@ -11,6 +11,28 @@
     "or": "또는"
   },
   "auth": {
+    "demo": {
+      "welcome": "어떻게 시작할까요?",
+      "try": "로그인 없이 Doug 체험하기",
+      "example": "가상 데이터를 사용한 데모",
+      "intro": "안녕하세요, Doug입니다!",
+      "prompt": "이 메모로 무엇을 해 드릴까요?",
+      "meeting": "리아와의 회의",
+      "note": "비아가 오늘 쇼윈도 견적서를 보낸다. 리아가 금요일까지 승인하면 카이오가 월요일에 설치한다.",
+      "askTasks": "할 일 정리하기",
+      "askDraft": "리아에게 메시지 쓰기",
+      "tasks": "담당자별 할 일",
+      "quote": "비아가 오늘 견적서를 보냅니다.",
+      "approve": "리아가 금요일까지 견적을 승인합니다.",
+      "install": "승인 후 카이오가 월요일에 쇼윈도를 설치합니다.",
+      "draft": "리아에게 보낼 초안",
+      "message": "리아님, 안녕하세요! 오늘 비아가 쇼윈도 견적서를 보내 드릴 예정입니다. 금요일까지 답변해 주시겠어요? 승인해 주시면 월요일에 카이오가 설치할 수 있습니다.",
+      "start": "Doug 시작 방법",
+      "computer": "컴퓨터에서 시작하기",
+      "download": "컴퓨터에서 이 주소를 열어 DougBot을 무료로 설치하세요.",
+      "copy": "설치 링크 복사",
+      "copyFailed": "복사하지 못했습니다. 주소를 길게 눌러 복사하세요."
+    },
     "skyLabel": "에이전트가 있는 하늘",
     "social": {
       "failed": "지금은 로그인할 수 없어요. 다시 시도해 주세요.",
@@ -29,7 +51,7 @@
     "server": {
       "line": "서버: {{host}} ·",
       "change": "변경",
-      "title": "내 agentes.chat은 어디에 있나요?",
+      "title": "내 DougBot은 어디에 있나요?",
       "subtitle": ".mydoug.app 앞의 이름만 입력하거나 서버 주소 전체를 입력하세요.",
       "label": "서버 주소",
       "placeholder": "studio.mydoug.app",
@@ -41,7 +63,7 @@
       "footChoose": "서버와 언어",
       "footServer": "다른 서버",
       "footLanguage": "언어",
-      "footCloud": "agentes.chat Cloud에 로그인 중",
+      "footCloud": "DougBot Cloud에 로그인 중",
       "footOn": "로그인할 서버: {{host}}",
       "footSwitch": "변경",
       "now": "지금 {{host}}에 연결됨",
@@ -49,7 +71,7 @@
       "unreachable": "{{host}}에 연결할 수 없어요. 주소와 연결 상태를 확인하고 다시 시도해 주세요.",
       "unreachableTailscale": "{{host}}에 연결할 수 없어요. Tailscale에 있는 서버예요. Tailscale 앱을 열고 연결한 뒤 다시 시도하세요. 이미 연결돼 있나요? 서버 컴퓨터가 잠자기 상태이거나 앱이 닫혀 있을 수 있어요.",
       "certificate": "{{host}}의 인증서가 유효하지 않아요. 서버 관리자에게 문의해 주세요.",
-      "notAgentes": "{{host}}은(는) agentes.chat 서버가 아니에요. 주소를 확인해 주세요.",
+      "notDougBot": "{{host}}은(는) DougBot 서버가 아니에요. 주소를 확인해 주세요.",
       "needsHttps": "{{host}}에는 HTTPS가 없고 휴대폰 앱에는 HTTPS가 필요합니다. 서버에서 설치 프로그램을 다시 실행하고 Tailscale 또는 도메인을 선택하세요.",
       "serverTooOld": "{{host}}을(를) 이 앱에서 쓰려면 서버 업데이트가 필요해요.",
       "appTooOld": "{{host}}을(를) 쓰려면 DougBot 앱을 업데이트해 주세요.",
@@ -69,7 +91,7 @@
       "confirm": "연결",
       "notNow": "나중에",
       "checking": "서버를 확인하는 중…",
-      "notALink": "agentes.chat 서버의 링크가 아니에요.",
+      "notALink": "DougBot 서버의 링크가 아니에요.",
       "tokenFailed": "코드가 만료되었거나 이미 사용되었어요. 이메일로 로그인하거나 컴퓨터에서 새 코드를 띄워 주세요.",
       "tokenFailedStill": "코드가 만료되었거나 이미 사용되었습니다. 로그인 상태는 그대로입니다. 컴퓨터에서 새 코드를 표시하세요.",
       "signInSlow": "로그인이 평소보다 오래 걸리고 있어요. 이메일로 로그인하거나 컴퓨터에서 새 코드를 띄워 주세요."
@@ -77,7 +99,7 @@
     "scan": {
       "hint": "컴퓨터에 있는 QR 코드를 비춰 주세요",
       "typeAddress": "주소 입력",
-      "notOurs": "agentes.chat 서버의 QR 코드가 아니에요.",
+      "notOurs": "DougBot 서버의 QR 코드가 아니에요.",
       "cameraTitle": "카메라 사용",
       "cameraText": "QR 코드를 읽을 때만 사용해요.",
       "allow": "카메라 허용",

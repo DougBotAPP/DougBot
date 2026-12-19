@@ -378,7 +378,7 @@ export function connectorRoutes(deps: AppDeps) {
             }),
             returnTo: z.string().max(500).optional().openapi({
               description:
-                'Path to land on afterwards; "app:connectors" from the phone app, "desktop:" + the path from the desktop app\'s window (the callback hands the code back to the app, which finishes with `oauth/complete`).',
+                'Path to land on afterwards; "app:dougbot" from the phone app (back on `dougbot://connectors/oauth`; its older builds send "app:connectors" and come back on `agenteschat://connectors/oauth`), "desktop:" + the path from the desktop app\'s window (the callback hands the code back to the app, which finishes with `oauth/complete`).',
             }),
           }),
         ),
@@ -428,8 +428,9 @@ export function connectorRoutes(deps: AppDeps) {
         await abandonComposioOAuth(connectorDeps, q.state);
       }
       if (started && isAppReturn(started.returnTo)) {
-        if (q.error || !q.code) return c.redirect(appOAuthRedirect({ error: q.error ?? "missing_code" }), 302);
-        return c.redirect(appOAuthRedirect({ state: q.state, code: q.code }), 302);
+        const back = started.returnTo;
+        if (q.error || !q.code) return c.redirect(appOAuthRedirect(back, { error: q.error ?? "missing_code" }), 302);
+        return c.redirect(appOAuthRedirect(back, { state: q.state, code: q.code }), 302);
       }
       // Started in the desktop app's window: the browser the provider opened in isn't signed in either. The app
       // opens what the provider sent back in its window, which finishes with the window's session.
@@ -480,7 +481,7 @@ export function connectorRoutes(deps: AppDeps) {
       security,
       summary: "Finish an OAuth connection the phone app, the desktop app or a pasted address started (admins)",
       description:
-        "The phone app opened the authorize URL in the system browser (`returnTo: \"app:connectors\"`), or the desktop app's window did (`returnTo: \"desktop:\"` + a path); the callback handed `state` and `code` back to the app, which sends them here with its own session. The state must be this person's and this organization's, unused and not expired. `returnTo`: the path a desktop authorization lands on. `connector.misconfigured` (500, with `provider`): the provider refused this server's own OAuth app, reported as an error.",
+        'The phone app opened the authorize URL in the system browser (`returnTo: "app:dougbot"`, or "app:connectors" from its older builds), or the desktop app\'s window did (`returnTo: "desktop:"` + a path); the callback handed `state` and `code` back to the app, which sends them here with its own session. The state must be this person\'s and this organization\'s, unused and not expired. `returnTo`: the path a desktop authorization lands on. `connector.misconfigured` (500, with `provider`): the provider refused this server\'s own OAuth app, reported as an error.',
       request: {
         params: OrgParams,
         body: body(z.object({ state: z.string().min(1).max(200), code: z.string().min(1).max(8192) })),

@@ -13,19 +13,20 @@ import { useDictation } from "../pointer/use-dictation";
 import "../pointer/pointer.css";
 
 const MAX_LENGTH = 4000;
-const QUICK: [IconName, string, string][] = [
-  ["list", "Resumir", "Summarize"],
-  ["question", "Explicar", "Explain"],
-  ["clock", "O que mudou?", "What changed?"],
-  ["reply", "Responder", "Draft reply"],
-];
-const MULTI: typeof QUICK = [
-  ["swap", "Comparar", "Compare"],
-  ["list", "Resumir tudo", "Summarize all"],
-  ["merge", "Cruzar informações", "Cross-check"],
-];
+const QUICK = [
+  ["list", "desktop.pointer.quick.summarize"],
+  ["question", "desktop.pointer.quick.explain"],
+  ["clock", "desktop.pointer.quick.changed"],
+  ["reply", "desktop.pointer.quick.reply"],
+] as const satisfies readonly (readonly [IconName, string])[];
+const MULTI = [
+  ["swap", "desktop.pointer.quick.compare"],
+  ["list", "desktop.pointer.quick.summarizeAll"],
+  ["merge", "desktop.pointer.quick.crossCheck"],
+] as const satisfies readonly (readonly [IconName, string])[];
 
-function Pins({ pt, pins, remove }: { pt: boolean; pins: Pin[]; remove: (pin: Pin) => void }) {
+function Pins({ pins, remove }: { pins: Pin[]; remove: (pin: Pin) => void }) {
+  const { t } = useTranslation();
   return (
     <div className="pt-pins" data-multi={pins.length > 1 || undefined}>
       {pins.map((pin, index) => {
@@ -41,7 +42,7 @@ function Pins({ pt, pins, remove }: { pt: boolean; pins: Pin[]; remove: (pin: Pi
               variant="ghost"
               className="pt-pin"
               onClick={() => remove(pin)}
-              aria-label={`${pt ? "Remover" : "Remove"} ${index + 1}: ${description}`}
+              aria-label={t("desktop.pointer.pin.remove", { number: index + 1, what: description })}
             >
               {pins.length > 1 ? <span className="pt-number">{index + 1}</span> : <Icon name="pointer" size={16} />}
               <span className="pt-pin__app">{sameApp && detail ? detail : app}</span>
@@ -99,8 +100,7 @@ function PointerSession({
   onClose,
 }: Pick<PointerOpenPayload, "mode" | "cursor"> & { onClose: () => void }) {
   const host = useHost();
-  const { i18n } = useTranslation();
-  const pt = i18n.language.toLowerCase().startsWith("pt");
+  const { t } = useTranslation();
   const [pointing, setPointing] = useState(mode === "pointing");
   const [origin, setOrigin] = useState(cursor);
   const [hover, setHover] = useState<ScreenHitTarget | null>(null);
@@ -185,7 +185,6 @@ function PointerSession({
   const focus = () => input.current?.focus({ preventScroll: true });
   const voice = useDictation(
     destination && { ...destination, channelId: channel },
-    pt,
     (text, channelId) => {
       if (channelId) {
         setChosen(current?.value);
@@ -346,7 +345,7 @@ function PointerSession({
       setMessages((items) => items.filter((item) => item.id !== key));
       setWorking(false);
       setDraft(prompt);
-      setError(pt ? "Não foi possível enviar. Tente de novo." : "Couldn’t send. Try again.");
+      setError(t("desktop.pointer.sendFailed"));
     } finally {
       setSending(false);
     }
@@ -355,7 +354,7 @@ function PointerSession({
     if (!destination) return;
     void host
       .pointerOpenChat(destination.server, destination.orgId, destination.agentId, channel, path)
-      .catch(() => setError(pt ? "Não consegui abrir o DougBot." : "Couldn’t open DougBot."));
+      .catch(() => setError(t("desktop.pointer.openFailed")));
   };
   const handoff = async () => {
     if (!destination || !channel || !current) return;
@@ -368,37 +367,23 @@ function PointerSession({
         agentName: name,
         orgName: current.workspace.orgName,
         agentLook: current.agent.look,
-        text: (!working && latest?.body.trim()) || status || (pt ? `${name} está trabalhando…` : `${name} is working…`),
+        text: (!working && latest?.body.trim()) || status || t("desktop.pointer.working", { name }),
         label: context?.screen?.app,
       })
       .catch(() => null);
-    if (!result?.handedOff) setError(pt ? "O Notch não está disponível." : "Notch is unavailable.");
+    if (!result?.handedOff) setError(t("desktop.pointer.notchUnavailable"));
     else if (host.fake) close();
   };
 
   const placeholder = chat
-    ? pt
-      ? "Continuar conversa…"
-      : "Ask a follow-up…"
+    ? t("desktop.pointer.followUp")
     : pins.length > 1
-      ? pt
-        ? `Sobre os ${pins.length} itens…`
-        : `About these ${pins.length} items…`
+      ? t("desktop.pointer.askItems", { n: pins.length })
       : pins.length
-        ? pt
-          ? "Pergunte sobre isso…"
-          : "Ask about this…"
-        : pt
-          ? "Escreva aqui…"
-          : "Write a message…";
-  const addLabel = pins.length
-    ? pt
-      ? "Adicionar seleção"
-      : "Add selection"
-    : pt
-      ? "Apontar na tela"
-      : "Point at screen";
-  const micLabel = recording ? (pt ? "Parar e transcrever" : "Stop and transcribe") : pt ? "Ditar por voz" : "Dictate";
+        ? t("desktop.pointer.askThis")
+        : t("desktop.pointer.write");
+  const addLabel = pins.length ? t("desktop.pointer.addSelection") : t("desktop.pointer.point");
+  const micLabel = recording ? t("desktop.pointer.stopAndTranscribe") : t("desktop.pointer.dictate");
   const remove = (pin: Pin) => {
     setPins((items) => items.filter((item) => item !== pin));
     focus();
@@ -409,7 +394,6 @@ function PointerSession({
       {!sending && <PinnedFrames pins={pins} pointing={pointing} />}
       {pointing ? (
         <Targeting
-          pt={pt}
           agent={current?.agent}
           name={name}
           pins={pins}
@@ -430,22 +414,13 @@ function PointerSession({
               disabled={busy || options.length < 2}
               value={current?.value}
               options={options}
-              aria-label={`${pt ? "Trocar agente" : "Switch agent"}: ${name}`}
-              labels={
-                pt
-                  ? {
-                      search: "Buscar agente",
-                      searchPlaceholder: "Nome ou workspace",
-                      list: "Agentes",
-                      noResults: "Nenhum agente encontrado",
-                    }
-                  : {
-                      search: "Find agent",
-                      searchPlaceholder: "Name or workspace",
-                      list: "Agents",
-                      noResults: "No agents found",
-                    }
-              }
+              aria-label={t("desktop.pointer.switchAgent", { name })}
+              labels={{
+                search: t("desktop.pointer.findAgent"),
+                searchPlaceholder: t("desktop.pointer.findAgentHint"),
+                list: t("desktop.pointer.agents"),
+                noResults: t("desktop.pointer.noAgents"),
+              }}
               matches={(option, query) =>
                 matchesWords([option.label, option.description, option.group].join(" "), query)
               }
@@ -463,8 +438,8 @@ function PointerSession({
               )}
               onValueChange={choose}
             />
-            <button type="button" className="pt-grip" aria-label={pt ? "Mover painel" : "Move panel"} {...grip} />
-            {!chat && pins.length === 1 && <Pins pt={pt} pins={pins} remove={remove} />}
+            <button type="button" className="pt-grip" aria-label={t("desktop.pointer.movePanel")} {...grip} />
+            {!chat && pins.length === 1 && <Pins pins={pins} remove={remove} />}
             {chat && channel && (
               <>
                 {host.platform === "mac" && (
@@ -474,7 +449,7 @@ function PointerSession({
                     icon="shrink"
                     className="pt-notch"
                     disabled={busy}
-                    aria-label={pt ? "Continuar no Notch" : "Continue in Notch"}
+                    aria-label={t("desktop.pointer.toNotch")}
                     onClick={() => void handoff()}
                   >
                     Notch
@@ -485,12 +460,12 @@ function PointerSession({
                   size="sm"
                   icon="external"
                   disabled={busy}
-                  aria-label={pt ? "Abrir no DougBot" : "Open in DougBot"}
+                  aria-label={t("desktop.pointer.openInApp")}
                   onClick={() => openChat()}
                 />
               </>
             )}
-            <Button variant="ghost" size="sm" icon="close" aria-label={pt ? "Fechar" : "Close"} onClick={close} />
+            <Button variant="ghost" size="sm" icon="close" aria-label={t("desktop.pointer.close")} onClick={close} />
           </div>
           {chat && destination && (
             <Conversation
@@ -499,35 +474,24 @@ function PointerSession({
               turns={turns.current}
               working={working}
               status={status}
-              pt={pt}
               onOpen={openChat}
               onError={setError}
             />
           )}
           <div className="pt-foot" data-flow="dock">
-            {!sending && (pins.length > 1 || (chat && pins.length === 1)) && (
-              <Pins pt={pt} pins={pins} remove={remove} />
-            )}
+            {!sending && (pins.length > 1 || (chat && pins.length === 1)) && <Pins pins={pins} remove={remove} />}
             {(error || disconnected || tooLong) && (
               <div role="alert" className="pt-error">
                 <Icon name="alert" size={16} />
                 <span>
-                  {disconnected
-                    ? pt
-                      ? "Entre em um workspace no DougBot."
-                      : "Sign in to a DougBot workspace."
-                    : tooLong
-                      ? pt
-                        ? "Use até 4.000 caracteres."
-                        : "Use up to 4,000 characters."
-                      : error}
+                  {disconnected ? t("desktop.pointer.signIn") : tooLong ? t("desktop.pointer.tooLong") : error}
                 </span>
                 {disconnected && (
                   <Button
                     size="sm"
                     variant="ghost"
                     icon="refresh"
-                    aria-label={pt ? "Tentar de novo" : "Retry"}
+                    aria-label={t("desktop.pointer.retry")}
                     onClick={() => setTargets(null)}
                   />
                 )}
@@ -540,26 +504,22 @@ function PointerSession({
                     variant="ghost"
                     size="sm"
                     icon="close"
-                    aria-label={pt ? "Cancelar ditado" : "Cancel dictation"}
+                    aria-label={t("desktop.pointer.cancelDictation")}
                     onClick={voice.cancel}
                   />
                   <div className="pt-voice" role="status">
                     {recording ? (
                       <>
                         <Activity voice />
-                        {pt ? "Ouvindo…" : "Listening…"}
+                        {t("desktop.pointer.listening")}
                         <time>{voice.time}</time>
                       </>
                     ) : (
                       <>
                         <Spinner size={14} />
                         {voice.state === "starting"
-                          ? pt
-                            ? "Abrindo microfone…"
-                            : "Starting mic…"
-                          : pt
-                            ? "Transcrevendo…"
-                            : "Transcribing…"}
+                          ? t("desktop.pointer.startingMic")
+                          : t("desktop.pointer.transcribing")}
                       </>
                     )}
                   </div>
@@ -586,7 +546,7 @@ function PointerSession({
                     value={draft}
                     placeholder={placeholder}
                     readOnly={sending}
-                    aria-label={pt ? "Mensagem" : "Message"}
+                    aria-label={t("desktop.pointer.message")}
                     onChange={(event) => setDraft(event.currentTarget.value)}
                     onKeyDown={(event) => {
                       if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -612,7 +572,7 @@ function PointerSession({
                   size="sm"
                   variant="primary"
                   icon="send"
-                  aria-label={pt ? "Enviar" : "Send"}
+                  aria-label={t("desktop.pointer.send")}
                   loading={sending || !targets}
                   disabled={!current || !draft.trim() || tooLong}
                   onClick={() => void submit()}
@@ -621,8 +581,8 @@ function PointerSession({
             </div>
             {!chat && !!pins.length && !draft.trim() && !dictating && !disconnected && (
               <div className="pt-quick-row">
-                {(pins.length > 1 ? MULTI : QUICK).map(([icon, portuguese, english]) => {
-                  const prompt = pt ? portuguese : english;
+                {(pins.length > 1 ? MULTI : QUICK).map(([icon, words]) => {
+                  const prompt = t(words);
                   return (
                     <Button
                       key={icon}

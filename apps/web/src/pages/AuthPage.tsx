@@ -24,7 +24,7 @@ import { serverHost } from "@dougbot/client/lib/server";
 import { Button, DougMark, Icon, Input, Locked } from "@dougbot/ui/boot";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { TFunction } from "i18next";
+import type { i18n as I18n, TFunction } from "i18next";
 import { type FormEvent, type KeyboardEvent, lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
@@ -36,6 +36,8 @@ const LazyOwnerPasswordCommand = lazy(() =>
 const LazyHostingSheet = lazy(() => import("@/components/HostingChoice").then((m) => ({ default: m.HostingSheet })));
 
 import { LastUsed, lastSignIn, rememberSignIn, SocialButtons, useSocialProviders } from "@/components/SocialButtons";
+import { useAskApp } from "@/hooks/useAskApp";
+import { ensureFullLocale, type LocaleCode } from "@/i18n";
 import { announceAccountChange } from "@/lib/accounts";
 import {
   browserSignInUrl,
@@ -98,6 +100,18 @@ const ownerRefusal = (e: unknown) =>
   e === "owner_gone" ? "auth.desktopOwner.gone" : e === "owner_none" ? "auth.desktopOwner.none" : undefined;
 
 import { resolvePostAuthRedirect } from "./auth-redirect";
+
+/**
+ * The errors' module with the words it says. The page starts with the first screen's words alone and an error's are in
+ * the rest: read before them, the person saw the key ("errors.reauth.signIn").
+ */
+const errorWords = async (i18n: I18n) => {
+  const [errors] = await Promise.all([
+    import("@dougbot/client/lib/errors"),
+    ensureFullLocale(i18n, i18n.language as LocaleCode),
+  ]);
+  return errors;
+};
 
 export { resolvePostAuthRedirect };
 
@@ -180,7 +194,7 @@ export function AuthPage({
       return;
     }
     let cancelled = false;
-    void import("@dougbot/client/lib/errors").then((m) => {
+    void errorWords(i18n).then((m) => {
       if (cancelled) return;
       const text = m.signInRefusalText(t, refused, canReset);
       setRefusal(text);
@@ -189,7 +203,7 @@ export function AuthPage({
     return () => {
       cancelled = true;
     };
-  }, [refused, canReset, t]);
+  }, [refused, canReset, t, i18n]);
   const [wrong, setWrong] = useState(false);
   const [pending, setPending] = useState(false);
   const [show, setShow] = useState(false);
@@ -314,7 +328,7 @@ export function AuthPage({
       setError(t("auth.tooManyTries"));
       return;
     }
-    void import("@dougbot/client/lib/errors").then((m) => setError(m.errorText(t, e)));
+    void errorWords(i18n).then((m) => setError(m.errorText(t, e)));
   };
 
   /** Who is this e-mail: the next step follows from the server's answer. */
@@ -372,7 +386,7 @@ export function AuthPage({
       if (result.status === 401) {
         setError(null);
       } else {
-        const { authErrorText } = await import("@dougbot/client/lib/errors");
+        const { authErrorText } = await errorWords(i18n);
         setError(authErrorText(t, result));
       }
       return;
@@ -396,7 +410,7 @@ export function AuthPage({
       // means sign-up is closed.
       if (result.status === 403 && !isHumanCheckRefusal(result.code) && result.code !== EARLY_ACCESS_OTHER_EMAIL)
         return go("closed");
-      const { authErrorText } = await import("@dougbot/client/lib/errors");
+      const { authErrorText } = await errorWords(i18n);
       setError(authErrorText(t, result));
       return;
     }
@@ -420,7 +434,7 @@ export function AuthPage({
     );
     setPending(false);
     if (!result.ok) {
-      const { authErrorText } = await import("@dougbot/client/lib/errors");
+      const { authErrorText } = await errorWords(i18n);
       setError(authErrorText(t, result));
       return;
     }
@@ -506,7 +520,8 @@ export function AuthPage({
   // An e-mail with no account here, in the desktop app: the account is most likely on another server, which the app's
   // window of servers opens. The web has no such door: the page is its server.
   const otherServer = desktop && desktopPicksServer();
-  const pickOtherServer = () => void thisMac.otherServer().catch(() => {});
+  const askApp = useAskApp();
+  const pickOtherServer = () => askApp(() => thisMac.otherServer());
   const placeName = serverHost(here);
 
   // The agent: eyes shut while you type a hidden password, a wink when you show it, a frown when it's wrong.
@@ -598,11 +613,11 @@ export function AuthPage({
       <Icon name={local ? "computer" : cloudHere ? "cloud" : "globe"} size={14} />
       <span className="auth__place-where">
         {local ? (
-          <Trans i18nKey="auth.server.intoHere" components={{ b: <b /> }} />
+          <Trans t={t} i18nKey="auth.server.intoHere" components={{ b: <b /> }} />
         ) : cloudHere ? (
-          <Trans i18nKey="auth.server.intoCloud" components={{ b: <b /> }} />
+          <Trans t={t} i18nKey="auth.server.intoCloud" components={{ b: <b /> }} />
         ) : (
-          <Trans i18nKey="auth.server.into" values={{ server: serverHost(here) }} components={{ b: <b /> }} />
+          <Trans t={t} i18nKey="auth.server.into" values={{ server: serverHost(here) }} components={{ b: <b /> }} />
         )}
       </span>
       {changes && (

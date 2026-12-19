@@ -15,6 +15,29 @@ export const mobileEn = {
     or: "or",
   },
   auth: {
+    demo: {
+      welcome: "How would you like to start?",
+      try: "Meet Doug without signing in",
+      example: "Demo with fictional data",
+      intro: "Hi, I’m Doug!",
+      prompt: "What would you like me to do with this note?",
+      meeting: "Meeting with Lia",
+      note: "Bia will send the quote for the window display today. If Lia approves by Friday, Caio can install it on Monday.",
+      askTasks: "Make a checklist",
+      askDraft: "Draft a message to Lia",
+      tasks: "Who’s doing what",
+      quote: "Bia sends the quote today.",
+      approve: "Lia approves the quote by Friday.",
+      install: "Once approved, Caio installs the display on Monday.",
+      draft: "Draft for Lia",
+      message:
+        "Hi Lia! Bia will send you the quote for the window display today. Could you get back to us by Friday? With your approval, Caio can install it on Monday.",
+      start: "How to get started with Doug",
+      computer: "Start on your computer",
+      download: "Open this address on your computer to install DougBot for free.",
+      copy: "Copy installation link",
+      copyFailed: "Couldn’t copy the link. Touch and hold the address to copy it.",
+    },
     skyLabel: "Sky with agents",
     social: {
       failed: "Couldn't sign you in right now. Try again.",
@@ -51,7 +74,7 @@ export const mobileEn = {
       footServer: "Another server",
       footLanguage: "Language",
       /** The quiet line under the sign-in: where it goes (the Cloud or a server), and the way to another. */
-      footCloud: "Signing in to agentes.chat Cloud",
+      footCloud: "Signing in to DougBot Cloud",
       footOn: "Signing in on {{host}}",
       footSwitch: "Change",
       now: "Now on {{host}}",
@@ -60,7 +83,7 @@ export const mobileEn = {
       unreachableTailscale:
         "We can't reach {{host}}. It's on Tailscale: open the Tailscale app, connect and try again. Connected already? The computer it runs on may be asleep, or its app closed.",
       certificate: "The certificate of {{host}} isn't valid. Talk to whoever runs the server.",
-      notAgentes: "{{host}} isn't a DougBot server. Check the address.",
+      notDougBot: "{{host}} isn't a DougBot server. Check the address.",
       /** A plain http address, typed or in a QR code: the app takes https only. */
       needsHttps:
         "{{host}} has no HTTPS, and the phone app needs it. Run the installer on the server again and choose Tailscale or a domain.",

@@ -6,6 +6,7 @@ setupDom();
 import type { AiAccounts, AppNotification, PlanUsage } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
+import { STORAGE_KEYS } from "@/lib/storage";
 import {
   ADA_ID,
   createFakeApi,
@@ -151,7 +152,7 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     await act(async () => fireEvent.click(within(row("drive")).getByRole("radio", { name: "Sempre" })));
     await act(async () => fireEvent.click(within(row("marketplace")).getByRole("radio", { name: "Em Mais" })));
     await settle(4);
-    expect(state.sidebarView?.rail).toEqual(["review", "portal", "issues", "whatsapp", "apps", "drive"]);
+    expect(state.sidebarView?.rail).toEqual(["review", "portal", "issues", "whatsapp", "apps", "widgets", "drive"]);
     expect(railNames().slice(0, 5)).toEqual(["Início", "Tarefas", "Apps", "Drive", "Mais"]);
     // Drive up past Apps.
     await act(async () =>
@@ -525,7 +526,7 @@ describe("the list", () => {
   const hrefs = () =>
     [...document.querySelectorAll(".lab-side__list--all .lab-side__item a")].map((a) => a.getAttribute("href") ?? "");
 
-  test("the Doug alone and large on top; what I pinned as faces under it; then the rest, with no sections", async () => {
+  test("the Doug alone and large on top; what I pinned as rows with their names under it; then the rest", async () => {
     const state = withChatPrefs(withRightHand(seedState()), {});
     seedDm(state, { type: "agent", id: ADA_ID });
     state.sidebarView = {
@@ -541,15 +542,60 @@ describe("the list", () => {
     expect(doug?.getAttribute("href")).toEndWith(`/dm/agent/${LODI_ID}`);
     // The Doug has no row of its own besides.
     expect(document.querySelectorAll(`.lab-side__row[href$="/dm/agent/${LODI_ID}"]`)).toHaveLength(0);
-    // What I pinned is a face right under the Doug, out of the list (addendum 2026-12-08).
-    const pins = doug?.nextElementSibling;
-    expect(pins?.classList.contains("lab-side__pins")).toBe(true);
-    expect([...(pins?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href"))).toEqual([
+    // What I pinned is a row with its name in a part of its own, never a face with no name (addendum 2026-12-18).
+    expect(document.querySelector(".lab-side__pins")).toBeNull();
+    const pinned = screen().getByRole("region", { name: "Fixadas" });
+    expect(doug?.nextElementSibling).toBe(pinned);
+    const pinnedRows = [...pinned.querySelectorAll(".lab-side__row")];
+    expect(pinnedRows.map((a) => a.getAttribute("href"))).toEqual([
       expect.stringMatching(new RegExp(`/c/${GENERAL_ID}$`)),
     ]);
-    expect(hrefs().some((h) => h.endsWith(`/c/${GENERAL_ID}`))).toBe(false);
-    expect(hrefs().some((h) => h.endsWith(`/dm/agent/${ADA_ID}`))).toBe(true);
-    expect(document.querySelector(".lab-side__heading")).toBeNull();
+    expect(pinnedRows[0]?.querySelector(".lab-side__row-name")?.textContent).toBeTruthy();
+    // The rest after it, in a part of its own, and the pinned not twice.
+    const rest = screen().getByRole("region", { name: "Outras conversas" });
+    const restHrefs = [...rest.querySelectorAll("a.lab-side__row")].map((a) => a.getAttribute("href") ?? "");
+    expect(restHrefs.some((h) => h.endsWith(`/dm/agent/${ADA_ID}`))).toBe(true);
+    expect(restHrefs.some((h) => h.endsWith(`/c/${GENERAL_ID}`))).toBe(false);
+  });
+
+  test("by kind: agents, people and groups, each a part; and Não agrupar puts the pinned back on top of one list", async () => {
+    const state = withChatPrefs(withRightHand(seedState()), {});
+    seedDm(state, { type: "agent", id: ADA_ID });
+    state.sidebarView = {
+      agentSort: "recent",
+      showAllAgents: false,
+      pins: { agents: [ADA_ID], channels: [], people: [] },
+      hiddenAgents: [],
+    };
+    await go("home", state);
+    const plus = screen().getByRole("button", { name: "Novo" });
+    await act(async () => {
+      fireEvent.keyDown(plus, { key: "Enter" });
+      fireEvent.keyUp(plus, { key: "Enter" });
+    });
+    await settle(2);
+    const arrange = screen().getByRole("menuitem", { name: "Organizar a lista" });
+    await act(async () => fireEvent.click(arrange));
+    await act(async () => fireEvent.keyDown(arrange, { key: "ArrowRight" }));
+    await settle(2);
+    await act(async () => fireEvent.click(screen().getByRole("menuitemradio", { name: "Tipo" })));
+    await settle(2);
+    const parts = [...document.querySelectorAll(".lab-side__part")].map((p) => p.getAttribute("aria-label"));
+    expect(parts[0]).toBe("Fixadas");
+    expect(parts).toContain("Grupos");
+    expect(parts).not.toContain("Outras conversas");
+    const groups = screen().getByRole("region", { name: "Grupos" });
+    expect(groups.querySelector(`a[href$="/c/${GENERAL_ID}"]`)).not.toBeNull();
+    // The choice stays for this person in this workspace.
+    const kept = Object.keys(localStorage).find((k) => k.startsWith(STORAGE_KEYS.sidebarArrangement));
+    expect(JSON.parse(localStorage.getItem(kept ?? "") ?? "{}")).toEqual({ group: "kind", pins: "rows" });
+    localStorage.setItem(kept ?? "", JSON.stringify({ group: "none", pins: "rows" }));
+    cleanup();
+    await go("home", state);
+    expect(document.querySelector(".lab-side__part")).toBeNull();
+    expect(hrefs()[0]).toEndWith(`/dm/agent/${ADA_ID}`);
+    expect(document.querySelector(".lab-side__list--all > li.lab-side__sep")).not.toBeNull();
+    localStorage.removeItem(kept ?? "");
   });
 
   // The geometry check lays this screen out (rule `crushed`): a team long enough to scroll once pressed the Doug's
@@ -600,9 +646,12 @@ describe("the list", () => {
       folders: [{ id: "f1", name: "Clientes", items: [`a:${ADA_ID}`] }],
     };
     await go("home", state);
-    // On Todas it stays in the one list, no section of its own.
-    expect(screen().queryByRole("region", { name: "Clientes" })).toBeNull();
-    expect(hrefs().some((h) => h.endsWith(`/dm/agent/${ADA_ID}`))).toBe(true);
+    // On Todas it is a part of its own, with what I put in it (addendum 2026-12-18), the rest after it.
+    const part = screen().getByRole("region", { name: "Clientes" });
+    expect([...part.querySelectorAll("a.lab-side__row")].map((a) => a.getAttribute("href"))).toEqual([
+      expect.stringMatching(new RegExp(`/dm/agent/${ADA_ID}$`)),
+    ]);
+    expect(screen().getByRole("region", { name: "Outras conversas" })).not.toBeNull();
     await act(async () => fireEvent.click(screen().getByRole("tab", { name: "Clientes" })));
     await settle(2);
     expect(screen().getByRole("tab", { name: "Clientes" }).getAttribute("aria-selected")).toBe("true");

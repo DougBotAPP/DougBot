@@ -38,6 +38,7 @@ import { AgentFace } from "../shared/Face";
 import { useColors, useErrorToast, useMeId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { TextArea } from "../shared/TextArea";
 import { voiceOptions } from "../shared/voice-options";
 import { useOpenCredits, useWalletService } from "../wallet/hooks";
@@ -94,7 +95,7 @@ export function VoiceSettingsScreen() {
       <SettingsPage title={title}>
         {voice.isError ? (
           <View style={styles.note}>
-            <Note icon="x">{t("common.loadFailed")}</Note>
+            <RetryLine onRetry={() => void voice.refetch()} />
           </View>
         ) : (
           <ActivityIndicator color={c.muted} style={styles.loading} />

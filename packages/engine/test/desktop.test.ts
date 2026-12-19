@@ -953,7 +953,9 @@ describe("folders and tools on the machine (protocol 10)", () => {
     expect(text).toStartWith(
       '# Sharing "Build box"\nAll the agents on "Build box" share its 4 CPUs and most of its 8 GB of memory',
     );
-    expect(text).toContain("run agentes-runner computer");
+    expect(text).toContain(
+      "run dougbot-runner computer (agentes-runner computer on a computer set up before that name",
+    );
     expect(text).toContain("tell the person which agent is using the computer");
     expect(text).toContain('exit code 137, "Killed"');
     // A finished build's daemons hold their memory for hours unless stopped.

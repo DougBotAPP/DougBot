@@ -4,6 +4,7 @@ import { ActionSheetIOS, ActivityIndicator, Alert, Platform, ScrollView, StyleSh
 import { LayoutAnimationConfig } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GroupedList, GroupedRow, Locked, Text, useToast } from "@/ui";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { useColors } from "../shared/hooks";
 import { showActionSheet } from "../shared/PickerSheet";
 import { BottomBar, copyText, type HeaderWordAction, MONO, PushedHeader, successHaptic } from "../shared/parts";
@@ -49,6 +50,7 @@ export function SettingsPage({
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const simple = useSimpleMode();
   return (
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
       <PushedHeader
@@ -63,7 +65,7 @@ export function SettingsPage({
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
-        contentContainerStyle={[styles.body, { paddingBottom: 24 + insets.bottom }]}
+        contentContainerStyle={[styles.body, simple && styles.simpleBody, { paddingBottom: 24 + insets.bottom }]}
       >
         {/* What is there as the screen opens doesn't fade in; what loads while it is watched does (`Loaded`). */}
         <Locked when={locked || busy || frozen} readable={frozen && !locked && !busy}>
@@ -223,6 +225,7 @@ export function Meter({ value, max, label }: { value: number; max: number; label
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   body: { paddingHorizontal: 16, paddingTop: 4 },
+  simpleBody: { paddingHorizontal: SIMPLE_LAYOUT.inset },
   gap: { height: 14 },
   command: { paddingHorizontal: 14, paddingVertical: 12 },
   mono: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },

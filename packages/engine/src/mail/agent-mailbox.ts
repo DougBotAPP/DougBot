@@ -147,6 +147,16 @@ export interface AgentMailAdapterDeps {
   email: EmailSender;
   domain: string;
   secret: string;
+  /**
+   * Why a send can't go out when the sender doesn't deliver, said as this server's mode has it: on DougBot's mail
+   * relay, the relay's words. Absent: this server's own sender, which a person sets up.
+   */
+  notSending?: () => MailError;
+  /**
+   * Asked before a send reads whether the sender delivers: on DougBot's mail relay, that answer is the relay's, held in
+   * this process only once it was asked (a worker, or a server just started, hasn't yet). It asks the relay if needed.
+   */
+  ready?: () => Promise<boolean>;
 }
 
 /** `MailAdapters.agentMail`: on with a domain and a secret. */
@@ -185,7 +195,7 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
         .from(mailAccounts)
         .where(eq(mailAccounts.id, accountId));
       const fromLine = label?.label
-        ? `"${label.label.replace(/["\\\r\n]/g, "")}" <${account.address}>`
+        ? `"${label.label.replace(/["\\\r\n<>]/g, "")}" <${account.address}>`
         : account.address;
 
       const keep = async (mail: OutgoingMail, folder: "sent" | "drafts", extra: Partial<MessageRow> = {}) => {
@@ -265,10 +275,15 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
           return { id: await keep(mail, "drafts") };
         },
         async send(mail) {
+          // On the relay, whether it sends is its answer: asked now if this process hasn't heard it yet.
+          if (deps.ready) await deps.ready().catch(() => false);
           if (!deps.email.delivers)
-            throw new MailError(
-              "This server can't send email yet: a person sets MILLIONSEND_API_KEY or SMTP_URL, allowed to send as the agents' mail domain",
-              false,
+            throw (
+              deps.notSending?.() ??
+              new MailError(
+                "This server can't send email yet: a person sets MILLIONSEND_API_KEY or SMTP_URL, allowed to send as the agents' mail domain",
+                false,
+              )
             );
           let subject = mail.subject;
           let text = mail.text;
@@ -319,7 +334,7 @@ export function createAgentMailConnector(deps: Omit<AgentMailAdapterDeps, "secre
             subject,
             text,
             html: textHtml(text),
-            idempotencyKey: `agent-mail:${id}`,
+            idempotencyKey: mail.idempotencyKey ?? `agent-mail:${id}`,
             ...(headers && Object.keys(headers).length ? { headers } : {}),
             ...(attachments?.length ? { attachments } : {}),
           });
@@ -358,7 +373,7 @@ export type AgentMailReceipt =
   /** Kept, and handed to `fired` routines. */
   | { outcome: "stored"; messageId: string; fired: number }
   /** The same delivery again: kept already. */
-  | { outcome: "duplicate"; messageId: string; fired: 0 }
+  | { outcome: "duplicate"; messageId: string; fired: number }
   /** No mailbox has this address (the Worker bounces it). */
   | { outcome: "unknown"; fired: 0 };
 
@@ -406,10 +421,12 @@ export async function storeAgentMailMessage(
     );
   if (!account) return { outcome: "unknown", fired: 0 };
   const [already] = await db
-    .select({ id: agentMailMessages.id })
+    .select()
     .from(agentMailMessages)
     .where(and(eq(agentMailMessages.accountId, account.id), eq(agentMailMessages.deliveryId, delivery)));
-  if (already) return { outcome: "duplicate", messageId: already.id, fired: 0 };
+  // Delivered again because the first time failed after the message was kept, or its answer was lost: the routines
+  // that didn't get the news yet get it now, and the ones that did have it marked seen.
+  if (already) return { outcome: "duplicate", messageId: already.id, fired: await tellRoutines(db, already, now) };
   const parsed = await parseInboundMail(body, now);
   const id = Bun.randomUUIDv7();
   const rawKey = agentMailRawKey(account.orgId, account.id, id);
@@ -449,13 +466,18 @@ export async function storeAgentMailMessage(
       .where(and(eq(agentMailMessages.accountId, account.id), eq(agentMailMessages.deliveryId, delivery)));
     return { outcome: "duplicate", messageId: other?.id ?? "", fired: 0 };
   }
+  return { outcome: "stored", messageId: row.id, fired: await tellRoutines(db, row, now) };
+}
+
+/** Hands a kept message to every routine watching its mailbox's inbox, once each; how many it set off. */
+async function tellRoutines(db: Database, row: MessageRow, now: Date): Promise<number> {
   const watches = await db
     .select({ id: mailWatches.id })
     .from(mailWatches)
     .innerJoin(routines, eq(routines.id, mailWatches.routineId))
     .where(
       and(
-        eq(mailWatches.accountId, account.id),
+        eq(mailWatches.accountId, row.accountId),
         // A routine made in the chat names the inbox `INBOX`, as on IMAP.
         sql`lower(${mailWatches.folder}) = 'inbox'`,
         eq(routines.active, true),
@@ -466,7 +488,7 @@ export async function storeAgentMailMessage(
   // The message itself goes with the news that it arrived: its text and its attachments' names.
   const forwarded = { ...summaryOf(row), snippet: forwardedText(row) };
   for (const w of watches) if ((await ingestMail({ db, now: () => now }, w.id, [forwarded])).fired) fired++;
-  return { outcome: "stored", messageId: row.id, fired };
+  return fired;
 }
 
 /** Whether any agent on this server has a mailbox: without one, nothing is asked of DougBot's mail relay. */

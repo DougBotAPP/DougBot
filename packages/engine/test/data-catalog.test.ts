@@ -201,8 +201,15 @@ describe("the gateway reads the classification", () => {
     expect(result.output.content).not.toContain(EMAIL);
     expect(result.output.content).toContain("[REDACTED:CPF]");
     const [masked] = await auditRows(CATALOG_MASKED_AUDIT);
-    expect(JSON.stringify(masked?.details)).not.toContain("529");
-    expect(masked?.details).toMatchObject({ data: { classification: "confidencial", domain: "Contratos" } });
+    // Only metadata belongs here. The connection UUID itself can contain the CPF's first digits.
+    expect(masked?.details).toEqual({
+      tool: "sgf_list_contracts",
+      data: { kind: "connection", sourceId: connectionId, classification: "confidencial", domain: "Contratos" },
+      findings: [
+        { detector: "email", count: 1 },
+        { detector: "cpf", count: 1 },
+      ],
+    });
     const [call] = await auditRows("tool.call");
     expect(call?.details).toMatchObject({
       data: { kind: "connection", sourceId: connectionId, classification: "confidencial" },

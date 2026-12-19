@@ -1,7 +1,6 @@
 import type { Agent, AgentGroup } from "@dougbot/client";
 import { useAgentGroupAction, useRoles } from "@dougbot/client";
 import { groupOf, NO_GROUP } from "@dougbot/client/lib/agent-groups";
-import { errorText } from "@dougbot/client/lib/errors";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import {
   Button,
@@ -22,13 +21,14 @@ import {
 } from "@dougbot/ui";
 import { type DragEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useDirectory } from "@/hooks/useDirectory";
+import { useMoveAgent } from "@/hooks/useMoveAgent";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import type { MenuEntry } from "@/lib/context-menu";
-import { useToast } from "@/lib/toast";
 import { MenuEntries } from "./DesktopMenus";
 import { useOrg } from "./org-context";
 import "./roles/roles.css";
+
+export { useMoveAgent };
 
 /** What Equipe's group dialog is for: a new group (with these agents in it), or renaming one. */
 export type GroupDialogFor = { mode: "create"; agentIds?: string[] } | { mode: "rename"; group: AgentGroup };
@@ -320,45 +320,7 @@ export function AgentGroupMenu({
 }
 
 /** Firefox starts a drag only with some data set. */
-const AGENT_DRAG = "application/x-agentes-agent";
-
-/**
- * Moves an agent into a group (`null`: out of any), at `index` among its agents, and says so in a toast with Desfazer,
- * which puts it back where it was.
- */
-export function useMoveAgent(groups: AgentGroup[]) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const dir = useDirectory(org.id);
-  const action = useAgentGroupAction(org.id);
-  return (agentId: string, groupId: string | null, index?: number) => {
-    const from = groupOf(groups, agentId);
-    const at = from?.agentIds.indexOf(agentId);
-    const name = dir.agentById.get(agentId)?.name ?? "";
-    const to = groups.find((g) => g.id === groupId);
-    action.mutate(
-      { type: "move", agentId, groupId, index },
-      {
-        onError: (e) => toast.show(errorText(t, e), "error"),
-        onSuccess: (_groups, _action, result) => {
-          if ((from?.id ?? null) === groupId) return;
-          const pinAt = result && result.pinnedAt >= 0 ? result.pinnedAt : undefined;
-          toast.show(
-            to
-              ? t("agentGroups.moved", { name, group: to.name })
-              : t("agentGroups.movedOut", { name, group: from?.name ?? "" }),
-            "info",
-            {
-              label: t("agentGroups.undo"),
-              run: () => action.mutate({ type: "move", agentId, groupId: from?.id ?? null, index: at, pinAt }),
-            },
-          );
-        },
-      },
-    );
-  };
-}
+const AGENT_DRAG = "application/x-dougbot-agent";
 
 /**
  * Dragging agents between groups (Equipe and the sidebar's AGENTES, for who manages agents) (owners and admins): rows are draggable, groups take the drop.

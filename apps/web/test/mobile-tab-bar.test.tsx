@@ -124,6 +124,7 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     });
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/review`, true)).toBe("review");
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/tools`, true)).toBe("tools");
+    expect(mobilePlaceOfPath(`/org/${ORG_ID}/widgets`, true)).toBe("tools");
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/settings/vault`, true)).toBe("tools");
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/settings/devices`, true)).toBe("tools");
   });
@@ -282,6 +283,114 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     ]);
     const all = toolsPageTiles([], { media: true, whatsapp: true, member: true });
     expect(all.first).toEqual([...PRIMARY_TOOLS]);
+    expect(all.more).not.toContain("widgets");
+
+    const withWidgets = toolsPageTiles([], { media: true, whatsapp: true, member: true, homeWidgets: true });
+    expect(withWidgets.first).toEqual([...PRIMARY_TOOLS]);
+    expect(withWidgets.more).toContain("widgets");
+
+    const hiddenWidgets = toolsPageTiles(["widgets"], { media: true, whatsapp: true, member: true, homeWidgets: true });
+    expect(hiddenWidgets.more).not.toContain("widgets");
+  });
+
+  test("Ferramentas shows Widgets only when HOME_WIDGETS is enabled and not hidden, and keeps the Ferramentas tab active on /widgets", async () => {
+    onPhone();
+    const offState = withChatPrefs(seedState({ authConfig: { homeWidgets: false } }), {});
+    await renderApp(`/org/${ORG_ID}/tools`, { api: createFakeApi(offState) });
+    await settle(10);
+    expect(document.querySelector('[data-tool="widgets"]')).toBeNull();
+    cleanup();
+
+    const hiddenState = withChatPrefs(seedState({ authConfig: { homeWidgets: true } }), {});
+    if (hiddenState.me?.organizations[0]) hiddenState.me.organizations[0].hiddenTools = ["widgets"];
+    await renderApp(`/org/${ORG_ID}/tools`, { api: createFakeApi(hiddenState) });
+    await settle(10);
+    expect(document.querySelector('[data-tool="widgets"]')).toBeNull();
+    cleanup();
+
+    const onState = withChatPrefs(seedState({ authConfig: { homeWidgets: true } }), {});
+    const { router } = await renderApp(`/org/${ORG_ID}/tools`, { api: createFakeApi(onState) });
+    await settle(10);
+
+    const tile = document.querySelector<HTMLAnchorElement>('[data-tool="widgets"]');
+    expect(tile).not.toBeNull();
+    expect(tile?.getAttribute("href")).toBe(`/org/${ORG_ID}/widgets`);
+    expect(tile?.textContent).toContain("Widgets");
+    expect(tile?.textContent).toContain("widgets da sua tela de início");
+
+    await click(tile as HTMLElement);
+    await settle(10);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/widgets`);
+    expect(document.querySelector(".widgets-page")).not.toBeNull();
+    const bar = document.querySelector(".vd-tabbar.ac-tabbar") as HTMLElement;
+    expect(
+      within(bar)
+        .getByRole("link", { name: /^Ferramentas/ })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+  });
+
+  test("mobile command palette (+) lists Widgets only when HOME_WIDGETS is enabled and not hidden", async () => {
+    onPhone();
+    const openAndFilter = async () => {
+      const top = document.querySelector(".shell__bar") as HTMLElement;
+      await click(within(top).getByRole("button", { name: "Ir para…" }));
+      await settle(10);
+      const input = within(document.body).getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+      await act(async () => fireEvent.change(input, { target: { value: "Widgets" } }));
+      await settle(4);
+      return input;
+    };
+
+    await renderApp(`/org/${ORG_ID}/home`, {
+      api: createFakeApi(withChatPrefs(seedState({ authConfig: { homeWidgets: false } }), {})),
+    });
+    await settle(10);
+    await openAndFilter();
+    expect(within(document.body).queryByRole("option", { name: /^Widgets/ })).toBeNull();
+    cleanup();
+
+    const hiddenState = withChatPrefs(seedState({ authConfig: { homeWidgets: true } }), {});
+    if (hiddenState.me?.organizations[0]) hiddenState.me.organizations[0].hiddenTools = ["widgets"];
+    await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(hiddenState) });
+    await settle(10);
+    await openAndFilter();
+    expect(within(document.body).queryByRole("option", { name: /^Widgets/ })).toBeNull();
+    cleanup();
+
+    const { router } = await renderApp(`/org/${ORG_ID}/home`, {
+      api: createFakeApi(withChatPrefs(seedState({ authConfig: { homeWidgets: true } }), {})),
+    });
+    await settle(10);
+    await openAndFilter();
+    const option = within(document.body).getByRole("option", { name: /^Widgets/ });
+    await click(option);
+    await settle(10);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/widgets`);
+  });
+
+  test("Settings › General › Ferramentas na barra toggles Widgets only when HOME_WIDGETS is enabled", async () => {
+    await renderApp(`/org/${ORG_ID}/settings/general`, {
+      api: createFakeApi(seedState({ authConfig: { homeWidgets: false } })),
+    });
+    await settle(10);
+    expect(document.querySelector("#set-tool-widgets")).toBeNull();
+    cleanup();
+
+    const state = seedState({ authConfig: { homeWidgets: true } });
+    await renderApp(`/org/${ORG_ID}/settings/general`, { api: createFakeApi(state) });
+    await settle(10);
+    const toggle = document.querySelector<HTMLButtonElement>("#set-tool-widgets");
+    expect(toggle).not.toBeNull();
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+    await click(toggle as HTMLElement);
+    await settle(6);
+    expect(
+      state.calls.some(
+        (c) => c.method === "orgs.updateSettings" && JSON.stringify(c.args).includes('"hiddenTools":["widgets"]'),
+      ),
+    ).toBe(true);
+    expect(toggle?.getAttribute("aria-checked")).toBe("false");
   });
 
   test("top-right avatar opens AccountSheet and personal workspaces share the same tab bar", async () => {
@@ -298,6 +407,41 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     await click(within(bar).getByRole("button", { name: "Sua conta e o workspace" }));
     await settle(4);
     expect(document.querySelector(".vd-acct")).not.toBeNull();
+  });
+
+  test("rotation resets the keyboard height threshold while a keyboard still hides the tab bar", async () => {
+    onPhone();
+    const vv = Object.assign(new EventTarget(), { height: 844 });
+    const keys = ["innerWidth", "innerHeight", "visualViewport"] as const;
+    const previous = keys.map((key) => Object.getOwnPropertyDescriptor(window, key));
+    function resize(width: number, height: number, visible = height) {
+      Object.defineProperties(window, {
+        innerWidth: { configurable: true, value: width },
+        innerHeight: { configurable: true, value: height },
+        visualViewport: { configurable: true, value: vv },
+      });
+      vv.height = visible;
+      vv.dispatchEvent(new Event("resize"));
+    }
+    try {
+      resize(390, 844);
+      await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(withChatPrefs(seedState(), {})) });
+      await settle(8);
+      const bar = document.querySelector(".vd-tabbar.ac-tabbar");
+      expect(bar).toBeTruthy();
+      await act(async () => resize(667, 375));
+      expect(bar?.hasAttribute("data-hidden")).toBe(false);
+      await act(async () => resize(667, 375, 190));
+      expect(bar?.getAttribute("data-hidden")).toBe("true");
+      await act(async () => resize(390, 844));
+      expect(bar?.hasAttribute("data-hidden")).toBe(false);
+    } finally {
+      keys.forEach((key, index) => {
+        const descriptor = previous[index];
+        if (descriptor) Object.defineProperty(window, key, descriptor);
+        else Reflect.deleteProperty(window, key);
+      });
+    }
   });
 
   test("desktop viewport keeps the sidebar and renders no mobile tab bar", async () => {

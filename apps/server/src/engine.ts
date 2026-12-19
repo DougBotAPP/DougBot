@@ -89,6 +89,7 @@ import {
   createGoalToolSource,
   createHandOffToolSource,
   createHistoryToolSource,
+  createHomeWidgetToolSource,
   createImpactToolSource,
   createInterruptAgentToolSource,
   createIssueToolSource,
@@ -207,6 +208,7 @@ import {
   phoneEngineOf,
   platformCapJudge,
   platformCapReached,
+  portalsWithoutFinance,
   postPersonMessage,
   prepareAgentCode,
   publicHttpsFetch,
@@ -245,7 +247,6 @@ import {
   withComposio,
   withJudgeFallback,
   withJudgmentLog,
-  withoutFinance,
 } from "@dougbot/engine";
 import { createOpenAIEmbeddings, createVoyageEmbeddings, type ModelProvider, modelInfo } from "@dougbot/providers";
 import { LIVE_VOICE_NANO_USD_PER_SECOND } from "@dougbot/providers/live-voice";
@@ -586,7 +587,7 @@ export function buildEngine(o: EngineOptions) {
     resolveHost: o.resolveHost,
   };
   // What agents (and the reviews they send from) read of the portal: never a client's finance (ADR 9001 §21).
-  const agentsPortal = adapters.approvalPortal ? withoutFinance(adapters.approvalPortal) : null;
+  const agentsPortal = adapters.approvalPortal ? portalsWithoutFinance(adapters.approvalPortal) : null;
   const artifacts: ArtifactDeps = {
     db,
     blobs: createBlobStoreResolver(storage),
@@ -784,7 +785,7 @@ export function buildEngine(o: EngineOptions) {
     machines: { hub: machineHub },
     workspaceComputer,
     // Git through our proxy (ADR 0024): the computer never gets a GitHub token.
-    git: { publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET },
+    git: { publicUrl: config.PUBLIC_URL, secret: config.DOUGBOT_SECRET },
     publicUrl: config.PUBLIC_URL,
   };
   // Missions (ADR 0029): their executors' MCP calls and reconnects come through the hub.
@@ -811,7 +812,7 @@ export function buildEngine(o: EngineOptions) {
   };
   const gitProxy: GitProxyDeps = {
     db,
-    secret: config.AGENTES_SECRET,
+    secret: config.DOUGBOT_SECRET,
     connectors: connectorDeps,
     upstream: o.github,
     get app() {
@@ -1050,9 +1051,9 @@ export function buildEngine(o: EngineOptions) {
         videoCopies: videoReviews.videoCopies,
         // The private line an agent writes once a client's change is back with them (docs/adr/doug-0105).
         pubsub: adapters.pubsub,
-        // On a server that keeps its own portal, an agent may add a client and answer its link (docs/adr/doug-0031).
+        // In a workspace whose portal this server keeps, an agent may add a client and answer its link (docs/adr/doug-0031).
         ...(adapters.approvalPortalEmbedded
-          ? { clients: { publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET } }
+          ? { clients: { publicUrl: config.PUBLIC_URL, secret: config.DOUGBOT_SECRET } }
           : {}),
       }),
       // Images and videos paid from the workspace's wallet (ADR doug-0011): listed only with the Zim Mídia service.
@@ -1150,7 +1151,7 @@ export function buildEngine(o: EngineOptions) {
         catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
         server: {
           publicUrl: config.PUBLIC_URL,
-          secret: config.AGENTES_SECRET,
+          secret: config.DOUGBOT_SECRET,
           // The workers beside this run take the email at once: the agent reads what became of it.
           email: { delivers: adapters.email.delivers === true },
         },
@@ -1158,6 +1159,7 @@ export function buildEngine(o: EngineOptions) {
       createIssueToolSource(artifacts),
       // Dashboards and widgets (ADR 0135 §10): boards for the person, and a widget run's only voice (`update_widget`).
       createDashboardToolSource({ db, pubsub: adapters.pubsub, context, ai: { gateway, machines: machineHub } }),
+      ...(config.HOME_WIDGETS ? [createHomeWidgetToolSource({ db, pubsub: adapters.pubsub })] : []),
       createKanbanToolSource({ pubsub: adapters.pubsub }),
       createCrmToolSource({ pubsub: adapters.pubsub }),
       createSkillToolSource({
@@ -1186,7 +1188,7 @@ export function buildEngine(o: EngineOptions) {
         mcpApps: config.MCP_APPS === "on",
         artifacts,
         media: connectorMediaLinks({
-          secret: config.AGENTES_SECRET,
+          secret: config.DOUGBOT_SECRET,
           publicUrl: config.PUBLIC_URL,
           resolveHost: o.resolveHost,
         }),
@@ -1201,7 +1203,7 @@ export function buildEngine(o: EngineOptions) {
         artifacts,
         monthlyCaps: { x: config.CONNECTOR_X_CALLS_PER_MONTH },
         media: connectorMediaLinks({
-          secret: config.AGENTES_SECRET,
+          secret: config.DOUGBOT_SECRET,
           publicUrl: config.PUBLIC_URL,
           resolveHost: o.resolveHost,
         }),
@@ -1419,7 +1421,7 @@ export function buildEngine(o: EngineOptions) {
       {
         db,
         hub: machineHub,
-        git: { publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET },
+        git: { publicUrl: config.PUBLIC_URL, secret: config.DOUGBOT_SECRET },
         github: app ? { app, http: githubAppAccess.http } : null,
       },
       turn,
@@ -1702,6 +1704,7 @@ export function buildEngine(o: EngineOptions) {
     feedbackFetch: o.http,
     accountEmails: adapters.email.delivers ? { publicUrl: config.PUBLIC_URL, support: config.SUPPORT_EMAIL } : null,
     appleRevoke: o.appleRevoke ?? appleTokenRevoker(config),
+    accountTokenSecret: config.DOUGBOT_SECRET,
     voice,
     videoReviews,
     // The agent answering a WhatsApp number, with its own brain: its API model, or its plan on its computer.
@@ -1713,7 +1716,7 @@ export function buildEngine(o: EngineOptions) {
           portalNotify: {
             db,
             publicUrl: config.PUBLIC_URL,
-            secret: config.AGENTES_SECRET,
+            secret: config.DOUGBOT_SECRET,
             email: adapters.email,
             // With no gateway too: a number of Meta's Cloud API needs none.
             whatsapp: {
@@ -1784,6 +1787,7 @@ export function buildEngine(o: EngineOptions) {
     releaseRunPhones: (run) => releaseRunPhones({ db, hub: machineHub }, run),
     maxOutputTokens: config.AGENT_MAX_OUTPUT_TOKENS,
     contextMessages: config.AGENT_CONTEXT_MESSAGES,
+    promptCacheTtl: config.PROMPT_CACHE_TTL,
     blockSpec: (orgId, artifactId, version) => blockSpecAt(artifacts, orgId, artifactId, version),
     maxHops: config.AGENT_MAX_HOPS,
     onTiming: o.onTiming,

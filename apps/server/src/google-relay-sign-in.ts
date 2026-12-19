@@ -64,7 +64,7 @@ interface RelayState {
   challenge?: string | null;
 }
 
-const sealKey = (config: Config) => Buffer.from(deriveSecret(config.AGENTES_SECRET, "google-relay"), "hex");
+const sealKey = (config: Config) => Buffer.from(deriveSecret(config.DOUGBOT_SECRET, "google-relay"), "hex");
 const stateContext = (config: Config, relay: string) =>
   `google-relay-state:${new URL(config.PUBLIC_URL).origin}:${relay}`;
 

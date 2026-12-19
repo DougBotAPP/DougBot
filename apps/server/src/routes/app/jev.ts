@@ -235,7 +235,7 @@ export function jevRoutes(deps: AppDeps) {
     },
   );
 
-  const sealKey = () => Buffer.from(deriveSecret(config.AGENTES_SECRET, "jev-trial"), "hex");
+  const sealKey = () => Buffer.from(deriveSecret(config.DOUGBOT_SECRET, "jev-trial"), "hex");
   const secure = config.PUBLIC_URL.startsWith("https://");
   const cookie = { httpOnly: true, secure, sameSite: "Lax" as const, path: TRIAL_COOKIE_PATH };
   const ownOrigin = new URL(config.PUBLIC_URL).origin;

@@ -92,7 +92,9 @@ html:not([data-pointer]) .dc-chip:focus-visible {
 }
 .dc-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two across while each keeps room for its words beside its button, by the page's own width (a tablet's beside the
+     sidebar is a phone's and a half). */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(340px, 50% - 6px)), 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -114,8 +116,10 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
+/* Words and their button: a button too long to leave the words room (it names an agent) takes the line under them. */
 .dc-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 13px;
   min-width: 0;
@@ -123,7 +127,7 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
 }
 .dc-row__main {
   display: grid;
-  flex: 1;
+  flex: 1 1 140px;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   column-gap: 12px;
@@ -262,8 +266,9 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
 }
 .dc-row__act {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
+  max-width: 100%;
 }
 /* The row's own button: a glass pill as the mock's, the lime one for what decides (an approval's Aprovar). */
 .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act):not(.ac-btn--primary) {
@@ -273,8 +278,11 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   color: var(--vd-ink);
 }
 .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act) {
-  height: 34px;
-  padding-inline: 15px;
+  height: auto;
+  min-height: 34px;
+  max-width: 100%;
+  padding: 6px 15px;
+  white-space: normal;
   border-radius: 999px;
   font-size: 13px;
 }
@@ -347,8 +355,10 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
 /* A change request's two actions: "Passar p/ <agent>" in lime, "Abrir" in glass beside it. */
 .dc-row__acts {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
+  max-width: 100%;
   gap: 6px;
 }
 @media (max-width: 760px) {
@@ -376,7 +386,7 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
     white-space: nowrap;
   }
   .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act) {
-    height: 44px;
+    min-height: 44px;
     padding-inline: 12px;
     font-size: 12.5px;
   }
@@ -417,9 +427,6 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   }
 }
 @media (max-width: 380px) {
-  .dc-row {
-    flex-wrap: wrap;
-  }
   .dc-row__main {
     flex: 1 1 180px;
   }

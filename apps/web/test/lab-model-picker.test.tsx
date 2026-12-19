@@ -4,6 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import type { AgentBrain } from "@dougbot/client";
+import { DOUG_LOGO_URL } from "@dougbot/ui";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { pillWords } from "@/components/ai/LabModelPicker";
 import {
@@ -44,6 +45,18 @@ async function openLab(state = labState()) {
   await settle(8);
   const header = document.querySelector(".lab-head") as HTMLElement;
   return { state, header };
+}
+
+for (const simpleMode of [true, false]) {
+  test(`Doug's automatic model without a known maker uses the product mark (simpleMode=${simpleMode})`, async () => {
+    const state = withRightHand(labState());
+    withChatPrefs(state, { simpleMode });
+    await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api: createFakeApi(state) });
+    await settle(8);
+    const button = screen().getByRole("button", { name: /^Mudar o modelo de Doug: Automático/ });
+    expect(button.querySelector("img.db-logo")?.getAttribute("src")).toBe(DOUG_LOGO_URL);
+    expect(button.querySelector(".ac-brand")).toBeNull();
+  });
 }
 
 async function openPicker(seed?: ReturnType<typeof labState>) {
@@ -213,6 +226,8 @@ async function openDoug(onPlan: boolean | null) {
   await settle(8);
   const header = document.querySelector(".lab-head") as HTMLElement;
   const trigger = within(header).getByRole("button", { name: /^Mudar o modelo de Doug/ });
+  expect(trigger.querySelector(".ac-brand")).toBeTruthy();
+  expect(trigger.querySelector(".db-logo")).toBeNull();
   await click(trigger);
   return { sent, panel: document.querySelector(".mpl") as HTMLElement };
 }

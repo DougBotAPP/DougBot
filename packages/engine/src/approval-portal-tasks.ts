@@ -1,8 +1,9 @@
-import type { ApprovalPortal, PortalCard, PortalItem, PubSub } from "@dougbot/adapters";
+import type { ApprovalPortal, PortalCard, PortalItem, PortalProvider, PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, eq, isNull, schema, sql } from "@dougbot/db";
 import { type PortalColumn, portalColumnOf } from "./approval-portal";
 import { planCard, schedulePlace } from "./approval-portal-plan";
 import { type CardReviewStatus, cardReviews, tieSentCards } from "./approval-portal-reviews";
+import { portalsToStep } from "./approval-portal-source";
 import {
   localDay,
   type PortalOpenTask,
@@ -31,6 +32,7 @@ import { insertMessage, messageView, postPersonMessage } from "./messages";
 import { notifyMessage } from "./notification-producers";
 import { portalAgentWork, portalTaskWork, receivedLine } from "./portal-agent-work";
 import { type KeptPlace, keptPlaceOf, restoreVanishedCards } from "./portal-card-keep";
+import { type CardWorkflow, cardWorkflowsOf, type PortalApprovalChannel } from "./portal-card-workflow";
 import { lastManualStatusChangesAt } from "./portal-task-apply";
 import {
   derivePortalTaskTransition,
@@ -65,12 +67,6 @@ export interface PortalTaskDeps {
     info?: (message: string, details?: Record<string, unknown>) => void;
     warn: (message: string, details?: Record<string, unknown>) => void;
   };
-  /**
-   * The portal is this server's own (docs/adr/doug-0031-embedded-approval-portal.md): its clients are in this database,
-   * so a workspace that made none has nothing to put in step and the pass is skipped. Absent for a bridge's portal,
-   * whose clients live at the bridge: its cards and posts are always read.
-   */
-  embedded?: boolean;
 }
 
 interface Side {
@@ -110,6 +106,10 @@ export interface PortalStageChange {
   link: string | null;
   /** Who the portal says holds the post (a name of its own, as `heldBy` cleans it); null when it names nobody. */
   holder: string | null;
+  /** True when the stage transition happened via manual board/card movement rather than a client action on the portal. */
+  manual?: boolean;
+  /** External approval channel when recorded alongside a manual approval. */
+  approvalChannel?: PortalApprovalChannel | null;
 }
 
 export interface PortalSyncResult {
@@ -159,59 +159,6 @@ const leadFirst = (had: readonly WorkActor[], lead: WorkActor | null): WorkActor
   const rest = had.slice(1).filter((a) => !(lead && a.type === lead.type && a.id === lead.id));
   return lead ? [lead, ...rest] : rest;
 };
-
-/**
- * The workspace the portal's tasks live in: the one that already has them, else the installation's first. One
- * installation has one portal (its bridge is set by env vars), so its cards are one workspace's.
- */
-export async function portalWorkspace(db: Database): Promise<string | null> {
-  const [has] = await db
-    .select({ orgId: issues.orgId })
-    .from(issues)
-    .where(sql`${issues.source}->>'type' = 'portal'`)
-    .limit(1);
-  if (has) return has.orgId;
-  const [first] = await db.select({ id: organizations.id }).from(organizations).orderBy(asc(organizations.createdAt));
-  return first?.id ?? null;
-}
-
-/**
- * Whether the installation's portal has a client at all (the portal's own tables, `approval-portal-clients.ts`): a
- * workspace that made none has nothing to put in step, so `portalTasksTick` skips the pass instead of reading every
- * card and post for nothing. A workspace whose portal is a bridge's makes no client here, and its task of the portal
- * (from a card before) keeps the pass going.
- */
-async function hasPortalClients(db: Database): Promise<boolean> {
-  const [client] = await db.select({ id: schema.portalClients.id }).from(schema.portalClients).limit(1);
-  if (client) return true;
-  const [task] = await db
-    .select({ id: issues.id })
-    .from(issues)
-    .where(sql`${issues.source}->>'type' = 'portal'`)
-    .limit(1);
-  return Boolean(task);
-}
-
-/**
- * Whether the installation's portal is this workspace's (ADR 9001 §18): its clients, cards and posts are one
- * operation's, so a second workspace on the same server (another business) never sees them, nor do its agents get
- * the portal's tools. Once a workspace holds the portal's tasks the answer can't change, so it is kept per database.
- */
-export async function portalHere(db: Database, orgId: string): Promise<boolean> {
-  const known = settled.get(db);
-  if (known) return known === orgId;
-  const owner = await portalWorkspace(db);
-  if (owner) {
-    const [has] = await db
-      .select({ id: issues.id })
-      .from(issues)
-      .where(and(eq(issues.orgId, owner), sql`${issues.source}->>'type' = 'portal'`))
-      .limit(1);
-    if (has) settled.set(db, owner);
-  }
-  return owner === orgId;
-}
-const settled = new WeakMap<Database, string>();
 
 async function ownerOf(db: Database, orgId: string) {
   const [row] = await db
@@ -270,7 +217,7 @@ export const scheduleRank = (produceOn: string | null, place: number) => {
   return (Number.isFinite(day) ? day : 99_999) * 100_000_000 + place;
 };
 
-const stageOf = (card: PortalCard, items: Map<string, PortalItem>) =>
+const stageOf = (card: PortalCard, items: Map<string, PortalItem>, workflow: CardWorkflow | null = null) =>
   planCard(
     card,
     new Map(
@@ -278,6 +225,8 @@ const stageOf = (card: PortalCard, items: Map<string, PortalItem>) =>
         ? [[card.item, items.get(`${card.client}/${card.item}`) as PortalItem]]
         : [],
     ),
+    null,
+    workflow,
   ).stage;
 
 /** The stages a post with no card is given one in: the ones somebody still has something to do about. */
@@ -452,7 +401,7 @@ async function onePass(
       error: error instanceof Error ? error.message : String(error),
     });
   }
-  const reviews = await cardReviews(db, orgId, cards);
+  const [reviews, workflows] = await Promise.all([cardReviews(db, orgId, cards), cardWorkflowsOf(db, orgId, cards)]);
   // Read over every card, whichever this pass looks at: a card's place never depends on which pass reads it.
   const place = await schedulePlace(
     portal,
@@ -493,9 +442,13 @@ async function onePass(
 
   for (const card of cards) {
     try {
-      const stage = stageOf(card, items);
+      const workflow = workflows.get(card.id) ?? null;
+      const stage = stageOf(card, items, workflow);
       const post = postOf(card);
-      const eventAtMs = portalEventTimestampMs(card, post);
+      const isManualStage = Boolean(workflow && (!post || stage !== portalColumnOf(post)));
+      const eventAtMs = workflow?.updatedAt
+        ? Math.max(portalEventTimestampMs(card, post) ?? 0, Date.parse(workflow.updatedAt) || 0) || null
+        : portalEventTimestampMs(card, post);
       const row = byCard.get(card.id);
       if (card.finance) {
         // A client's finance (ADR 9001 §21) is private and nobody's work: it gets no task, nothing of it is said
@@ -703,8 +656,8 @@ async function onePass(
             },
           };
         }
-      } else if (was && was.issue.status !== row.status && !card.item) {
-        // Before the post goes up the task's board moves the card too; after, the stage is the portal's alone.
+      } else if (was && was.issue.status !== row.status && !card.item && !workflow) {
+        // Before the post goes up (and without a manual workflow stage) the task's board moves the card too.
         const state = row.status === "todo" ? "todo" : row.status === "in_progress" ? "doing" : null;
         if (state && state !== card.state) toCard.state = state;
       }
@@ -760,7 +713,7 @@ async function onePass(
         result.toCards++;
       }
       if (!card.task) await portal.updateCard(card.id, { task: row.id }, "sync");
-      const stageNow = cardNow.item ? stage : cardNow.state;
+      const stageNow = stageOf(cardNow, items, workflow);
       await saveSynced(
         db,
         row,
@@ -788,6 +741,7 @@ async function onePass(
           assignee,
           link: post?.link || null,
           holder: heldBy(post?.editor),
+          ...(isManualStage ? { manual: true, approvalChannel: workflow?.approvalChannel ?? null } : {}),
         });
       }
     } catch (error) {
@@ -921,6 +875,49 @@ const NOTICES: Record<NoticeLocale, Partial<Record<PortalColumn, (title: string)
  * What a change the client asked for adds to those lines (ADR 9001 §17): its new version going up, what a person who
  * has the post is asked to do, and the post's own address at the portal.
  */
+const MANUAL_CHANNEL_WORDS: Record<NoticeLocale, Record<PortalApprovalChannel, string>> = {
+  "pt-BR": {
+    whatsapp: "WhatsApp",
+    email: "e-mail",
+    in_person: "presencial",
+    phone: "telefone",
+    other: "outro canal",
+  },
+  en: {
+    whatsapp: "WhatsApp",
+    email: "email",
+    in_person: "in person",
+    phone: "phone",
+    other: "another channel",
+  },
+};
+
+const MANUAL_NOTICES: Record<
+  NoticeLocale,
+  Partial<Record<PortalColumn, (title: string, channel?: PortalApprovalChannel | null) => string>>
+> = {
+  "pt-BR": {
+    approval: (t) => `"${t}" foi movido manualmente para aprovação.`,
+    adjusting: (t) => `"${t}" foi movido manualmente para ajuste.`,
+    approved: (t, ch) =>
+      ch
+        ? `Aprovação externa registrada para "${t}" via ${MANUAL_CHANNEL_WORDS["pt-BR"][ch]}.`
+        : `"${t}" foi aprovado manualmente.`,
+    scheduled: (t) => `"${t}" foi movido manualmente para agendado.`,
+    posted: (t) => `"${t}" foi marcado como entregue.`,
+  },
+  en: {
+    approval: (t) => `"${t}" was moved manually to approval.`,
+    adjusting: (t) => `"${t}" was moved manually to adjustments.`,
+    approved: (t, ch) =>
+      ch
+        ? `External approval recorded for "${t}" via ${MANUAL_CHANNEL_WORDS.en[ch]}.`
+        : `"${t}" was approved manually.`,
+    scheduled: (t) => `"${t}" was moved manually to scheduled.`,
+    posted: (t) => `"${t}" was marked as delivered.`,
+  },
+};
+
 const VERSION_NOTICES: Record<
   NoticeLocale,
   {
@@ -1119,13 +1116,15 @@ export async function announcePortalStages(deps: PortalTaskDeps, orgId: string, 
     try {
       const words = VERSION_NOTICES[locale];
       // Back with the client after a change they asked for: the new version is up, whoever put it there.
-      const redone = change.from === "adjusting" && change.to === "approval";
-      const more = change.from === "adjusting" && change.to === "adjusting";
-      const line = redone
-        ? words.up(change.title)
-        : more
-          ? words.more(change.title)
-          : NOTICES[locale][change.to]?.(change.title);
+      const redone = !change.manual && change.from === "adjusting" && change.to === "approval";
+      const more = !change.manual && change.from === "adjusting" && change.to === "adjusting";
+      const line = change.manual
+        ? MANUAL_NOTICES[locale][change.to]?.(change.title, change.approvalChannel)
+        : redone
+          ? words.up(change.title)
+          : more
+            ? words.more(change.title)
+            : NOTICES[locale][change.to]?.(change.title);
       const at = change.link ? ` ${words.at(change.link)}` : "";
       if (line && who.rightHand) {
         // A person who has it is named, so the line reaches them wherever they are, and told where the new version
@@ -1133,12 +1132,13 @@ export async function announcePortalStages(deps: PortalTaskDeps, orgId: string, 
         const to = change.to === "adjusting" && change.assignee?.type === "person" ? change.assignee.id : null;
         const name = to ? await mentionOf(db, orgId, to) : "";
         const here = to ? Boolean(await taskReviewOf(db, orgId, change.issueId)) : false;
+        const portalHint = to && !change.manual ? ` ${here ? words.yoursHere : words.yours}` : "";
         const said = await commentIssue(
           { db, pubsub },
           who.script,
           orgId,
           change.issueId,
-          `${name}${line}${to ? ` ${here ? words.yoursHere : words.yours}` : ""}${at}`,
+          `${name}${line}${portalHint}${at}`,
         );
         await notifyMessage({ db, pubsub }, orgId, said.id).catch(() => {});
         const group = redone || GROUP_STAGES.includes(change.to) ? await clientChannel(db, orgId, change.client) : null;
@@ -1342,18 +1342,36 @@ export async function watchPortalAdjustments(deps: PortalTaskDeps, orgId: string
 }
 
 /**
- * One tick of the portal's worker: bring every card and task in step, then say what changed at the portal's side.
- * Nothing when the installation has no workspace yet.
+ * One tick of the portal's worker: bring every workspace's cards and tasks in step, then say what changed at the
+ * portal's side. Null when no workspace has anything on its board (`portalsToStep`). One workspace's portal failing
+ * (a bridge that doesn't answer) never keeps the others' from being read: the failure is told once they all were.
  */
-export function portalTasksTick(deps: PortalTaskDeps, portal: ApprovalPortal): Promise<PortalSyncResult | null> {
+export async function portalTasksTick(deps: PortalTaskDeps, source: PortalProvider): Promise<PortalSyncResult | null> {
+  const portals = await portalsToStep(deps.db, source);
+  let all: PortalSyncResult | null = null;
+  const failures: unknown[] = [];
+  for (const { orgId, portal } of portals) {
+    try {
+      const one = await tickOf(deps, portal, orgId);
+      all = all
+        ? {
+            created: all.created + one.created,
+            toTasks: all.toTasks + one.toTasks,
+            toCards: all.toCards + one.toCards,
+            changes: [...all.changes, ...one.changes],
+          }
+        : one;
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
+  return all;
+}
+
+function tickOf(deps: PortalTaskDeps, portal: ApprovalPortal, orgId: string): Promise<PortalSyncResult> {
   // One tick at a time in a process: the worker's and the one the bridge asks for never say the same thing twice.
   const tick = ticks.then(async () => {
-    const orgId = await portalWorkspace(deps.db);
-    if (!orgId) return null;
-    // A server whose own portal has no client yet has nothing to put in step: the pass is a read of every card and post
-    // for nothing, every twenty seconds. Once a client is there (or a task of the portal is) the pass runs again. A
-    // bridge's portal keeps reading, as it always did: its clients aren't in this database to be asked.
-    if (deps.embedded && !(await hasPortalClients(deps.db))) return null;
     const result = await syncPortalTasks(deps, portal, orgId);
     await announcePortalStages(deps, orgId, result.changes);
     // What the client wrote at the portal on an editor's post comes into its review, at the second they marked. The
@@ -1400,7 +1418,8 @@ export function portalTasksTick(deps: PortalTaskDeps, portal: ApprovalPortal): P
 }
 
 let ticks: Promise<unknown> = Promise.resolve();
-let asked = false;
+/** The ticks asked for and not started yet: a workspace's, or every one's (""). */
+const asked = new Set<string>();
 
 /**
  * Wall-clock timestamp (epoch ms) of the latest portal change on a card or its post, normalizing Unix seconds
@@ -1436,7 +1455,7 @@ export async function syncPortalTaskForItem(
       cardId = cards.find((c) => c.item === ref.itemId)?.id;
     }
     if (!cardId) {
-      portalTasksNow(deps, portal);
+      stepSoon(deps, orgId, () => tickOf(deps, portal, orgId));
       return null;
     }
     const result = await syncPortalTasks(deps, portal, orgId, { cardId });
@@ -1516,8 +1535,9 @@ export async function backfillPortalTaskStatuses(
 
   const items = new Map(allItems.map((item) => [`${item.client}/${item.id}`, item]));
   const cardsById = new Map(allCards.map((card) => [card.id, card]));
-  const [reviews, manualChanges] = await Promise.all([
+  const [reviews, workflows, manualChanges] = await Promise.all([
     cardReviews(db, orgId, allCards),
+    cardWorkflowsOf(db, orgId, allCards),
     lastManualStatusChangesAt(
       db,
       orgId,
@@ -1539,13 +1559,14 @@ export async function backfillPortalTaskStatuses(
     const card = source.cardId ? cardsById.get(source.cardId) : undefined;
     if (!card) continue;
     report.scanned++;
-    const stage = stageOf(card, items);
+    const workflow = workflows.get(card.id) ?? null;
+    const stage = stageOf(card, items, workflow);
     const post = card.item ? items.get(`${card.client}/${card.item}`) : undefined;
     const reviewNow = card.item || card.done ? null : (reviews.get(card.id)?.status ?? null);
     let trigger: PortalTaskTrigger;
     if (card.finance) trigger = { kind: "portal_stage", stage, finance: true };
     else if (card.material) trigger = { kind: "portal_stage", stage, material: true };
-    else if (card.item || card.done) {
+    else if (card.item || card.done || workflow) {
       trigger = {
         kind: "portal_stage",
         stage,
@@ -1654,30 +1675,39 @@ export async function backfillPortalTaskStatuses(
 }
 
 /**
- * Startup backfill helper for `workers.ts`: locates the portal's workspace, skips workspaces with no embedded portal
- * clients, and runs `backfillPortalTaskStatuses` safely and idempotently once after boot.
+ * Startup backfill helper for `workers.ts`: runs `backfillPortalTaskStatuses` safely and idempotently once after boot,
+ * in each workspace with something on its board.
  */
 export async function backfillPortalTaskStatusesOnce(
   deps: PortalTaskDeps,
-  portal: ApprovalPortal,
-): Promise<PortalTaskBackfillReport | null> {
-  const orgId = await portalWorkspace(deps.db);
-  if (!orgId) return null;
-  if (deps.embedded && !(await hasPortalClients(deps.db))) return null;
-  return backfillPortalTaskStatuses(deps, portal, orgId, { dryRun: false });
+  source: PortalProvider,
+): Promise<PortalTaskBackfillReport[]> {
+  const reports: PortalTaskBackfillReport[] = [];
+  for (const { orgId, portal } of await portalsToStep(deps.db, source)) {
+    try {
+      reports.push(await backfillPortalTaskStatuses(deps, portal, orgId, { dryRun: false }));
+    } catch (error) {
+      deps.log?.warn("approval portal: task status backfill failed", { orgId, error: String(error) });
+    }
+  }
+  return reports;
 }
 
 /**
  * The bridge saw something change at the portal (ADR 9001 §12): one tick now, in place of waiting for the worker's.
  * Calls that come while one already waits are that same tick.
  */
-export function portalTasksNow(deps: PortalTaskDeps, portal: ApprovalPortal, after?: () => void) {
-  if (asked) return;
-  asked = true;
+export function portalTasksNow(deps: PortalTaskDeps, source: PortalProvider, after?: () => void) {
+  stepSoon(deps, "", () => portalTasksTick(deps, source), after);
+}
+
+function stepSoon(deps: PortalTaskDeps, key: string, step: () => Promise<unknown>, after?: () => void) {
+  if (asked.has(key)) return;
+  asked.add(key);
   void ticks
     .then(() => {
-      asked = false;
-      return portalTasksTick(deps, portal);
+      asked.delete(key);
+      return step();
     })
     .then(() => after?.())
     .catch((error: unknown) =>

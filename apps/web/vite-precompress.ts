@@ -50,7 +50,7 @@ async function filesUnder(dir: string): Promise<string[]> {
 export function precompress(): Plugin {
   let outDir = "dist";
   return {
-    name: "agentes:precompress",
+    name: "dougbot:precompress",
     apply: "build",
     configResolved(config) {
       outDir = join(config.root, config.build.outDir);

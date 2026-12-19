@@ -157,10 +157,7 @@ function Invites() {
       {failedToLoad ? (
         <>
           <GroupedFooter>
-            {t("common.joinSentences", {
-              a: t("common.loadFailed"),
-              b: errorText(t, requests.error ?? links.error ?? invitations.error, i18n.language),
-            })}
+            {errorText(t, requests.error ?? links.error ?? invitations.error, i18n.language)}
           </GroupedFooter>
           <Gap />
           <GroupedList>

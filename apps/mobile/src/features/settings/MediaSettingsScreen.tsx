@@ -12,6 +12,7 @@ import { Note } from "../ai/parts";
 import { AgentFace } from "../shared/Face";
 import { useColors } from "../shared/hooks";
 import { Loaded } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { SettingsPage } from "./parts";
 
 const RATINGS: GifRating[] = ["g", "pg"];
@@ -40,7 +41,7 @@ export function MediaSettingsScreen() {
       <SettingsPage title={title}>
         {settings.isError ? (
           <View style={styles.note}>
-            <Note icon="x">{t("common.loadFailed")}</Note>
+            <RetryLine onRetry={() => void settings.refetch()} />
           </View>
         ) : (
           <ActivityIndicator color={c.muted} style={styles.loading} />

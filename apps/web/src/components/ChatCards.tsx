@@ -391,7 +391,7 @@ export function ProposalGroup({ proposalIds }: { proposalIds: string[] }) {
     );
 
   const label = t("inlineProposal.groupMany", { name: proposer, count: agents });
-  const who = <Trans i18nKey={head.key} values={head.values} components={{ b: <b /> }} {...TYPED_VALUES} />;
+  const who = <Trans t={t} i18nKey={head.key} values={head.values} components={{ b: <b /> }} {...TYPED_VALUES} />;
   const rowList = (list: Proposal[]) => (
     <ul className="proposal-rows">
       {list.map((p) => {
@@ -570,6 +570,7 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
           t(ended ? "question.alreadyAnswered" : "question.closed")
         ) : who ? (
           <Trans
+            t={t}
             i18nKey="question.answered"
             values={{ name: who, answer: answerText }}
             components={{ b: <b /> }}
@@ -577,6 +578,7 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
           />
         ) : (
           <Trans
+            t={t}
             i18nKey="question.answeredByYou"
             values={{ answer: answerText }}
             components={{ b: <b /> }}

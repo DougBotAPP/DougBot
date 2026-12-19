@@ -4,11 +4,11 @@ plugins {
   id 'expo-module-gradle-plugin'
 }
 
-group = 'chat.agentes'
+group = 'app.dougbot'
 version = '1.0.0'
 
 android {
-  namespace "chat.agentes.appicon"
+  namespace "app.dougbot.appicon"
   defaultConfig {
     versionCode 1
     versionName '1.0.0'

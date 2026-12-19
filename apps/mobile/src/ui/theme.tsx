@@ -15,7 +15,8 @@ import { Easing } from "react-native-reanimated";
 import { readValueSync, STORED, writeValue, writeValueSync } from "@/lib/storage";
 import { DB_FONTES, DB_RAIO } from "../brand/tokens";
 import { CALM } from "./calm";
-import { type AppColors, appColors, appShadows, type Scheme } from "./palette";
+import { type AppColors, appColors, appShadows, type Scheme, simpleColors } from "./palette";
+import { SimpleModeContext } from "./simple-mode";
 import {
   nativeColorSchemeFor,
   readThemePreference,
@@ -170,6 +171,27 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [scheme, value.colors.bg]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+/** Keep the same navigation tree mounted when the member changes appearance or switches workspace. */
+export function WorkspaceAppearance({ simple, children }: { simple: boolean; children: ReactNode }) {
+  const theme = useTheme();
+  const value = useMemo(
+    () =>
+      simple
+        ? {
+            ...theme,
+            colors: simpleColors(theme.colors, theme.scheme),
+            shadows: { e1: "none", e2: "none", e3: "none", top: "none" },
+          }
+        : theme,
+    [theme, simple],
+  );
+  return (
+    <SimpleModeContext.Provider value={simple}>
+      <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+    </SimpleModeContext.Provider>
+  );
 }
 
 /** A part of the screen with colors of its own (a sheet's content): the same theme, other colors. */

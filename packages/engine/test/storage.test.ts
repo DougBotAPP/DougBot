@@ -97,6 +97,10 @@ describe("S3 client against the fake server", () => {
       expect(await store.list("a/")).toEqual(["a/b c.txt"]);
       const url = (await store.signedUrl("a/b c.txt", { expiresInSeconds: 60, filename: "b.txt" })) ?? "";
       expect((await f.s3.fetch(url, { method: "GET" })).status).toBe(200);
+      // A name with accents is signed as it is sent.
+      const accented =
+        (await store.signedUrl("a/b c.txt", { expiresInSeconds: 60, filename: "Orçamento março.xlsx" })) ?? "";
+      expect((await f.s3.fetch(accented, { method: "GET" })).status).toBe(200);
       expect((await f.s3.fetch(url.replace(/X-Amz-Signature=\w+/, "X-Amz-Signature=00"), {})).status).toBe(403);
       await store.delete("a/b c.txt");
       expect(await store.get("a/b c.txt")).toBeNull();

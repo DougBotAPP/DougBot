@@ -3,7 +3,7 @@
  * background reading that a screen of the app links to once, where it helps.
  */
 import { docsUrl } from "../docs";
-import { type LegalInline, legalInline } from "../legal";
+import { type LegalInline, legalInline } from "../legal/inline";
 import { type AppLocale, appLocale } from "../locale";
 import { helpDe } from "./pages.de";
 import { helpEn } from "./pages.en";

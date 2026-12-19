@@ -181,6 +181,7 @@ export function PushAskInline({
       </div>
       <p className="push-ask__why">
         <Trans
+          t={t}
           i18nKey="webPushAsk.inline.why"
           components={{
             link: (

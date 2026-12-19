@@ -1,6 +1,6 @@
 import { createECDH } from "node:crypto";
 import { parse } from "tldts";
-import { type Config, configSchema, envVars } from "./schema";
+import { type Config, configSchema, type EnvVarName, envVars, LEGACY_ENV_NAMES } from "./schema";
 
 export {
   type ConnectorOAuthApp,
@@ -19,6 +19,7 @@ export {
   type EnvVarDefinition,
   type EnvVarName,
   envVars,
+  LEGACY_ENV_NAMES,
 } from "./schema";
 
 /**
@@ -82,20 +83,25 @@ export function appsDomainProblem(domain: string, publicUrl: string): string | n
 }
 
 /**
+ * One variable's value, empty counting as unset (`FOO=` in a .env falls back to the default): under DougBot's name,
+ * else under the one agentes.chat gave it (`LEGACY_ENV_NAMES`). DougBot's wins when both are set.
+ */
+export function envValue(env: Record<string, string | undefined>, key: EnvVarName): string | undefined {
+  const own = env[key];
+  if (own !== undefined && own !== "") return own;
+  const legacy: string | undefined = (LEGACY_ENV_NAMES as Partial<Record<EnvVarName, string>>)[key];
+  const old = legacy === undefined ? undefined : env[legacy];
+  return old === "" ? undefined : old;
+}
+
+/**
  * Parses and validates configuration from environment variables.
  * Throws `ConfigError` listing every problem at once, so a self-hoster can fix
  * their `.env` in a single pass.
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   // Treat empty strings as unset so `FOO=` in a .env file falls back to the default.
-  const raw = Object.fromEntries(Object.keys(envVars).map((key) => [key, env[key] === "" ? undefined : env[key]]));
-  // The master secret's DougBot name, or the one an older install's .env has: one value, read as both.
-  if (raw.DOUGBOT_SECRET && raw.AGENTES_SECRET && raw.DOUGBOT_SECRET !== raw.AGENTES_SECRET) {
-    throw new ConfigError([
-      "DOUGBOT_SECRET and AGENTES_SECRET are both set, to different values: keep the one this server has always used and remove the other",
-    ]);
-  }
-  raw.DOUGBOT_SECRET ??= raw.AGENTES_SECRET;
+  const raw = Object.fromEntries(Object.keys(envVars).map((key) => [key, envValue(env, key as EnvVarName)]));
   const result = configSchema.safeParse(raw);
   if (!result.success) {
     throw new ConfigError(
@@ -106,7 +112,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       }),
     );
   }
-  const config: Config = { ...result.data, AGENTES_SECRET: result.data.DOUGBOT_SECRET };
+  const config: Config = { ...result.data };
   // Only a real installation goes to DougBot's wallet relay without being told to (docs/adr/doug-0135-doug-wallet.md,
   // addendum 2026-12-05): a test, a harness or a development server on this machine would register itself on
   // production. Not told apart by address: an install for this machine only runs at localhost too.

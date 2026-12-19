@@ -90,3 +90,155 @@ export function requestedSkillsBlock(matched: readonly RequestedSkillRef[]): str
     ...lines,
   ].join("\n");
 }
+
+/** Words too general to identify a task by themselves in a skill name (`use em toda proposta`). */
+const SKILL_MATCH_STOPWORDS = new Set([
+  "about",
+  "always",
+  "and",
+  "any",
+  "are",
+  "because",
+  "been",
+  "before",
+  "but",
+  "can",
+  "com",
+  "como",
+  "criar",
+  "cria",
+  "das",
+  "de",
+  "del",
+  "depois",
+  "desde",
+  "do",
+  "dos",
+  "em",
+  "entre",
+  "era",
+  "essa",
+  "esse",
+  "esta",
+  "este",
+  "faca",
+  "faz",
+  "fazer",
+  "for",
+  "from",
+  "has",
+  "have",
+  "into",
+  "ja",
+  "mais",
+  "mas",
+  "muito",
+  "na",
+  "nas",
+  "nem",
+  "no",
+  "nos",
+  "not",
+  "o",
+  "os",
+  "para",
+  "pela",
+  "pelo",
+  "por",
+  "pra",
+  "que",
+  "quem",
+  "sao",
+  "se",
+  "sem",
+  "sempre",
+  "ser",
+  "seu",
+  "seus",
+  "so",
+  "sobre",
+  "sua",
+  "suas",
+  "tambem",
+  "tem",
+  "the",
+  "toda",
+  "todas",
+  "todo",
+  "todos",
+  "uma",
+  "umas",
+  "um",
+  "uns",
+  "usa",
+  "usar",
+  "use",
+  "using",
+  "vai",
+  "voce",
+  "when",
+  "with",
+  "your",
+]);
+
+const normalizedWords = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .match(/[a-z0-9]+/g) ?? [];
+
+/** Light plural fold so "vendas" matches "venda" and "padarias" matches "padaria". */
+const foldSkillWord = (word: string) =>
+  word.length > 4 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
+
+const skillNameWords = (name: string) => {
+  const words = normalizedWords(name).filter((w) => w.length >= 4 && !SKILL_MATCH_STOPWORDS.has(w));
+  return [...new Set(words.map(foldSkillWord))];
+};
+
+/**
+ * Enabled workspace skills whose name/slug matches the request without an explicit `/skill:` or `$slug` mention.
+ * A name phrase matches whole, a two-word name matches either distinctive word, and a longer name needs at least
+ * half its words (all plural-folded, stopwords ignored). These are only a prompt reminder to load the skill with
+ * `load_skill`; the system skills block and the cache prefix stay identical.
+ */
+export function matchingWorkspaceSkills<T extends { name: string; description?: string }>(
+  skills: readonly T[],
+  text: string,
+  limit = 3,
+): T[] {
+  const spoken = normalizedWords(text);
+  if (spoken.length === 0) return [];
+  const spokenSet = new Set(spoken.map(foldSkillWord));
+  const spokenPhrase = ` ${spoken.map(foldSkillWord).join(" ")} `;
+  const scored: { skill: T; score: number; order: number }[] = [];
+  skills.forEach((skill, order) => {
+    const words = skillNameWords(skill.name);
+    if (words.length === 0) return;
+    const phrase = ` ${words.join(" ")} `;
+    const phraseHit = words.length > 1 && spokenPhrase.includes(phrase);
+    const hits = words.filter((w) => spokenSet.has(w)).length;
+    const ratio = hits / words.length;
+    const strong = phraseHit || (words.length === 1 && hits === 1) || hits >= 2 || (hits === 1 && ratio >= 0.5);
+    if (!strong) return;
+    scored.push({ skill, score: (phraseHit ? 10 : 0) + hits + ratio, order });
+  });
+  return scored
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .slice(0, Math.max(1, limit))
+    .map((s) => s.skill);
+}
+
+/** Turn-time reminder for workspace skills matched by the request's words, before the model decides what to load. */
+export function matchedWorkspaceSkillsBlock(matched: readonly RequestedSkillRef[]): string {
+  if (matched.length === 0) return "";
+  const lines = matched.map((m) =>
+    m.description ? `- \`${m.slug}\`: ${m.description.replace(/\s+/g, " ").trim().slice(0, 160)}` : `- \`${m.slug}\``,
+  );
+  return [
+    "# Skill match",
+    "Enabled skills match this request. Call `load_skill` for the best match before acting and follow its format, order and required steps:",
+    ...lines,
+  ].join("\n");
+}

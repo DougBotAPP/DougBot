@@ -48,6 +48,37 @@ export function machineSize(dir: string): MachineSize {
   return size;
 }
 
+/** A container's own cgroup (v2), as it sees it. Outside one, the root's, which has neither file. */
+const CGROUP = "/sys/fs/cgroup";
+
+/**
+ * The CPUs this process may use: the ones it can run on, and no more than its container's quota (`cpus` in Compose),
+ * which the runtime doesn't always count. At least 1.
+ */
+export function cpuBudget(dir = CGROUP, available = os.availableParallelism()): number {
+  try {
+    const [quota, period] = readFileSync(`${dir}/cpu.max`, "utf8").trim().split(" ").map(Number);
+    if (quota && period) return Math.max(1, Math.min(available, Math.ceil(quota / period)));
+  } catch {
+    // No such cgroup: no quota.
+  }
+  return Math.max(1, available);
+}
+
+/**
+ * The memory this process's container holds, its child processes' (a browser, ffmpeg) included, less the file cache the
+ * kernel hands back first: what its limit is measured against before it kills. Null outside a container with one.
+ */
+export function cgroupMemoryHeld(dir = CGROUP): number | null {
+  try {
+    const held = Number(readFileSync(`${dir}/memory.current`, "utf8"));
+    const cache = cgroupCounters(`${dir}/memory.stat`)?.inactive_file ?? 0;
+    return Number.isFinite(held) && held > 0 ? Math.max(0, held - cache) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The disk holding `dir`, in bytes: its size and what this process may still write there. A folder not made yet is
  * read through the nearest one that is, where it will be made. Null when nothing on the path can be read. Never

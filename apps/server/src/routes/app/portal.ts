@@ -1,4 +1,5 @@
 import {
+  type ApprovalPortal,
   ApprovalPortalError,
   createFfmpegVideoCopies,
   PORTAL_CARD_STATES,
@@ -15,43 +16,53 @@ import {
   can,
   cancelPortalTask,
   cardReviews,
+  cardWorkflowsForOrg,
+  clearCardManualWorkflowOnSend,
   fileRefOf,
   getMembership,
   getPortalClient,
+  listPortalCardEvents,
   listPortalClients,
   makeClientLink,
   makePortalBoard,
   memberPortalPicture,
+  movePortalCardStage,
   myPortalWork,
   NotFoundError,
+  PORTAL_APPROVAL_CHANNELS,
   PORTAL_BOARD_MODES,
+  PORTAL_CARD_EVENT_KINDS,
   PORTAL_COLUMNS,
   PORTAL_MADE_AS,
+  PORTAL_POLICIES,
   PORTAL_SEND_FILES,
   PORTAL_WHEN,
+  PORTAL_WORKFLOW_NOTE_MAX,
   personPortalReader,
   portalAgentWork,
   portalAuthorOf,
-  portalBelongsTo,
   portalBoard,
   portalCardThread,
   portalClientLogoFile,
   portalClientNaming,
   portalClientSettingsOf,
-  portalHere,
+  portalEmbeddedOf,
   portalItemThumbnail,
   portalLogoPath,
   portalNoticeActorOf,
   portalNoticeSettingsOf,
+  portalOf,
   portalOverview,
   portalPipeline,
   portalPlan,
+  portalPolicyOf,
   portalPostPictures,
   portalQueueOf,
   portalTaskRefs,
   portalToSchedule,
   realDay,
   recordAudit,
+  recordPortalCardEvent,
   removePortalClient,
   removePortalClientLogo,
   requireChangePermission,
@@ -64,15 +75,18 @@ import {
   setPortalClientLogo,
   setPortalClientMode,
   setPortalClientName,
+  setPortalClientPolicy,
   setPortalNoticeNumber,
   startPortalAgent,
   syncPortalTaskForItem,
   syncPortalTasks,
+  syncPortalWorkflowOnCardPatch,
   TEAM_APPROVAL_NOTE,
   teamNoteFile,
   teamPostHistory,
   USER_LOCALES,
   upsertPortalClient,
+  ValidationError,
   verifyDonePortalJob,
   withoutFinance,
 } from "@dougbot/engine";
@@ -99,6 +113,10 @@ const tags = ["Approval portal"];
 /** Sends one person may start: a batch of posts fits, a loop doesn't. */
 export const PORTAL_SENDS_PER_PERSON = { limit: 30, windowMs: 60_000 };
 
+const PortalPolicySchema = z.enum(PORTAL_POLICIES);
+const ApprovalChannelSchema = z.enum(PORTAL_APPROVAL_CHANNELS);
+const CardEventKindSchema = z.enum(PORTAL_CARD_EVENT_KINDS);
+
 const Missing = z.enum(["cover", "caption", "editor", "date"]);
 /** A client of the installation's own portal, with its contacts and the address of its link (`docs/adr/doug-0031`). */
 const PortalClient = z
@@ -112,6 +130,7 @@ const PortalClient = z
     color: z.enum(PORTAL_CLIENT_COLORS).nullable(),
     /** The language its notices are written in; null: the workspace owner's own. */
     locale: z.string().nullable(),
+    portalPolicy: PortalPolicySchema.optional(),
     link: z.string().nullable().openapi({ description: "The client's page's own address; null while revoked." }),
     revoked: z.boolean(),
     visitedAt: z
@@ -271,16 +290,64 @@ const CardReview = z
     description:
       "What the team decided in Review of a card not sent yet (ADR 9001, addendum 2026-11-18); null: nothing in Review.",
   });
-const BoardCard = Card.extend({ review: CardReview }).openapi("PortalBoardCard");
+const CardWorkflowFields = {
+  approvalChannel: ApprovalChannelSchema.nullable().optional(),
+  approvalNote: z.string().nullable().optional(),
+  approvedBy: z.string().nullable().optional(),
+  approvedByName: z.string().nullable().optional(),
+  approvedAt: z.string().nullable().optional(),
+  deliveredBy: z.string().nullable().optional(),
+  deliveredByName: z.string().nullable().optional(),
+  deliveredAt: z.string().nullable().optional(),
+  manualStage: z.boolean().optional(),
+};
+const BoardCard = Card.extend({
+  review: CardReview,
+  stage: z.enum(PORTAL_COLUMNS).optional(),
+  ...CardWorkflowFields,
+}).openapi("PortalBoardCard");
 const PlanCard = Card.extend({
   review: CardReview,
   stage: z.enum(PORTAL_COLUMNS).openapi({
-    description: "Where the post is: the card's own stage, or the portal's once it was sent. Never typed.",
+    description: "Where the post is: the card's own stage, manual workflow stage, or the portal's once sent.",
   }),
   postOn: z.string().nullable(),
   link: z.string().nullable(),
   portalVerified: z.boolean().optional(),
+  ...CardWorkflowFields,
 }).openapi("PortalPlanCard");
+const CardWorkflowSchema = z
+  .object({
+    cardId: z.string(),
+    client: z.string(),
+    stage: z.enum(PORTAL_COLUMNS),
+    approvalChannel: ApprovalChannelSchema.nullable(),
+    approvalNote: z.string().nullable(),
+    approvedBy: z.string().nullable(),
+    approvedByName: z.string().nullable(),
+    approvedAt: z.string().nullable(),
+    deliveredBy: z.string().nullable(),
+    deliveredByName: z.string().nullable(),
+    deliveredAt: z.string().nullable(),
+    updatedBy: z.string().nullable(),
+    updatedAt: z.string(),
+  })
+  .openapi("PortalCardWorkflow");
+const CardEvent = z
+  .object({
+    id: z.string(),
+    cardId: z.string(),
+    client: z.string(),
+    kind: CardEventKindSchema,
+    fromStage: z.enum(PORTAL_COLUMNS).nullable(),
+    toStage: z.enum(PORTAL_COLUMNS).nullable(),
+    channel: ApprovalChannelSchema.nullable(),
+    note: z.string().nullable(),
+    byUserId: z.string().nullable(),
+    byName: z.string().nullable(),
+    createdAt: z.string(),
+  })
+  .openapi("PortalCardEvent");
 const ListId = portalId("l");
 const LabelId = portalId("e");
 const ListKind = z.enum(PORTAL_LIST_KINDS).openapi({
@@ -378,12 +445,17 @@ export function portalRoutes(deps: AppDeps) {
 
   /** Each card's review in Review, read in this workspace (ADR 9001, addendum 2026-11-18). */
   const reviewsOf = (orgId: string) => (cards: PortalCard[]) => cardReviews(db, orgId, cards);
+  /** Each card's manual workflow state in this workspace. */
+  const workflowsOf = (orgId: string) => cardWorkflowsForOrg(db, orgId);
   const portalOff = <C extends Context>(c: C) => apiError(c, 404, "portal.off", "This server has no approval portal");
-  // The portal is one workspace's operation (ADR 9001 §18): every other workspace on this server answers as if there
-  // were none, so a second business never sees the first one's clients and posts.
+  /**
+   * The workspace's own portal (docs/adr/doug-0214-every-workspace-has-gestao.md): a second business on this server
+   * has another, and never sees the first one's clients and posts (ADR 9001 §18).
+   */
+  const portalIn = (orgId: string) => portalOf(db, adapters.approvalPortal, orgId);
   const onlyItsWorkspace = async (c: Context, next: () => Promise<void>) => {
     const orgId = /\/organizations\/([^/]+)\/portal(?:\/|$)/.exec(c.req.path)?.[1];
-    if (orgId && !(await portalHere(db, orgId))) return portalOff(c);
+    if (orgId && z.uuid().safeParse(orgId).success && !(await portalIn(orgId))) return portalOff(c);
     await next();
   };
   app.use("/organizations/:orgId/portal", onlyItsWorkspace);
@@ -402,10 +474,10 @@ export function portalRoutes(deps: AppDeps) {
    * everyone else, in every read and every change. Null: this server has no portal.
    */
   const portalFor = async (c: Context<AppEnv>) => {
-    const portal = adapters.approvalPortal;
-    if (!portal) return null;
     const orgId = c.req.param("orgId");
-    const membership = orgId ? await getMembership(db, c.get("user").id, orgId) : null;
+    const portal = orgId ? await portalIn(orgId) : null;
+    if (!portal || !orgId) return null;
+    const membership = await getMembership(db, c.get("user").id, orgId);
     return can(membership, "administrator") ? portal : withoutFinance(portal);
   };
 
@@ -438,7 +510,7 @@ export function portalRoutes(deps: AppDeps) {
     leadBefore: string | null,
     lead: string | null,
   ) => {
-    const portal = adapters.approvalPortal;
+    const portal = await portalIn(orgId);
     if (!portal) return;
     const taskDeps = { db, pubsub: adapters.pubsub, log: deps.log };
     try {
@@ -542,6 +614,10 @@ export function portalRoutes(deps: AppDeps) {
                 madeAs: z.enum(PORTAL_MADE_AS).nullable().openapi({
                   description: "What it was made as in Gestão de projetos; null: it came from the portal.",
                 }),
+                portalPolicy: PortalPolicySchema.openapi({
+                  description:
+                    "`optional`: team can move cards across all stages and record external approval. `required`: cards must go through the client portal past production.",
+                }),
               }),
             ),
             hidden: z
@@ -564,7 +640,7 @@ export function portalRoutes(deps: AppDeps) {
         const [{ summaries, naming }, state] = await Promise.all([
           portalClientNaming(db, orgId).then(async (naming) => ({
             naming,
-            summaries: await portalOverview(portal, reviewsOf(orgId), naming.made.keys()),
+            summaries: await portalOverview(portal, reviewsOf(orgId), naming.made.keys(), workflowsOf(orgId)),
           })),
           portal.state(),
         ]);
@@ -578,6 +654,7 @@ export function portalRoutes(deps: AppDeps) {
                 name: naming.names.get(summary.client) ?? null,
                 mode: naming.modes.get(summary.client) ?? ("schedule" as const),
                 madeAs: naming.made.get(summary.client) ?? null,
+                portalPolicy: naming.policies.get(summary.client) ?? ("optional" as const),
               })),
             hidden: [...naming.hidden].sort().map((client) => ({ client, name: naming.names.get(client) ?? null })),
             state,
@@ -603,7 +680,16 @@ export function portalRoutes(deps: AppDeps) {
           z.object({
             client: z.string(),
             state: State,
-            cards: z.object({ todo: z.array(BoardCard), doing: z.array(BoardCard) }),
+            portalPolicy: PortalPolicySchema,
+            cards: z.object({
+              todo: z.array(BoardCard),
+              doing: z.array(BoardCard),
+              approval: z.array(BoardCard),
+              adjusting: z.array(BoardCard),
+              approved: z.array(BoardCard),
+              scheduled: z.array(BoardCard),
+              posted: z.array(BoardCard),
+            }),
             items: z.object({
               approval: z.array(Item),
               adjusting: z.array(Item),
@@ -624,7 +710,11 @@ export function portalRoutes(deps: AppDeps) {
       const portal = await portalFor(c);
       if (!portal) return portalOff(c);
       try {
-        return await (async () => c.json(await portalBoard(portal, client, reviewsOf(orgId)), 200))();
+        const [board, portalPolicy] = await Promise.all([
+          portalBoard(portal, client, reviewsOf(orgId), workflowsOf(orgId)),
+          portalPolicyOf(db, orgId, client),
+        ]);
+        return c.json({ ...board, portalPolicy }, 200);
       } catch (error) {
         return refused(c, error);
       }
@@ -689,12 +779,114 @@ export function portalRoutes(deps: AppDeps) {
         return await (async () => {
           const patch = c.req.valid("json");
           const before =
-            patch.members || patch.files ? (await portal.cards()).find((card) => card.id === cardId) : undefined;
+            patch.members || patch.files || patch.done !== undefined || patch.state !== undefined
+              ? (await portal.cards()).find((card) => card.id === cardId)
+              : undefined;
+          if (patch.done === true && before && !before.item && !before.material && !before.finance) {
+            const policy = await portalPolicyOf(db, orgId, before.client);
+            if (policy === "required") {
+              throw new ValidationError(
+                "This client requires sending to the approval portal before marking deliverables complete",
+                "portal.portal_required",
+              );
+            }
+          }
           await requireReadableFiles(orgId, user.id, patch.files, before?.files);
           const card = await portal.updateCard(cardId, patch, user.id);
+          if (before) {
+            await syncPortalWorkflowOnCardPatch(db, orgId, {
+              before,
+              after: card,
+              patchState: patch.state,
+              patchDone: patch.done,
+              userId: user.id,
+            }).catch(() => {});
+          }
           await inStep(orgId, user.id, card.id, before?.members[0] ?? null, card.members[0] ?? null);
           return c.json({ card }, 200);
         })();
+      } catch (error) {
+        return refused(c, error);
+      }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/portal/cards/{cardId}/stage",
+      tags,
+      security,
+      summary:
+        "Move a card to any workflow stage, record external approval with channel, or mark delivered (assign_work)",
+      request: {
+        params: OrgParams.extend({ cardId: CardId }),
+        body: body(
+          z.object({
+            client: ClientId.optional(),
+            stage: z.enum(PORTAL_COLUMNS),
+            approvalChannel: ApprovalChannelSchema.nullable().optional(),
+            note: z.string().trim().max(PORTAL_WORKFLOW_NOTE_MAX).nullable().optional(),
+          }),
+        ),
+      },
+      responses: {
+        200: json(z.object({ card: Card, stage: z.enum(PORTAL_COLUMNS), workflow: CardWorkflowSchema })),
+        502: unavailable,
+        ...errors,
+        404: off,
+      },
+    }),
+    async (c) => {
+      const { orgId, cardId } = c.req.valid("param");
+      const user = c.get("user");
+      await requireChangePermission(db, user.id, orgId, "assign_work");
+      const portal = await portalFor(c);
+      if (!portal) return portalOff(c);
+      const input = c.req.valid("json");
+      try {
+        const moved = await movePortalCardStage({ db, portal }, orgId, {
+          cardId,
+          client: input.client,
+          stage: input.stage,
+          approvalChannel: input.approvalChannel,
+          note: input.note,
+          userId: user.id,
+          userName: user.name,
+        });
+        await inStep(orgId, user.id, moved.card.id, moved.card.members[0] ?? null, moved.card.members[0] ?? null);
+        return c.json({ card: moved.card, stage: moved.stage, workflow: moved.workflow }, 200);
+      } catch (error) {
+        return refused(c, error);
+      }
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/portal/cards/{cardId}/history",
+      tags,
+      security,
+      summary: "Chronological movement, external approval, delivery, and portal-send history for a card (members)",
+      request: { params: OrgParams.extend({ cardId: CardId }) },
+      responses: {
+        200: json(z.object({ events: z.array(CardEvent) })),
+        502: unavailable,
+        ...errors,
+        404: off,
+      },
+    }),
+    async (c) => {
+      const { orgId, cardId } = c.req.valid("param");
+      await requirePermission(db, c.get("user").id, orgId, "read");
+      const portal = await portalFor(c);
+      if (!portal) return portalOff(c);
+      try {
+        const card = (await portal.cards()).find((row) => row.id === cardId);
+        if (!card) return apiError(c, 404, "not_found", "No such card");
+        const events = await listPortalCardEvents(db, orgId, cardId);
+        return c.json({ events }, 200);
       } catch (error) {
         return refused(c, error);
       }
@@ -788,6 +980,13 @@ export function portalRoutes(deps: AppDeps) {
             key: input.key ? `${orgId}:${input.key}` : undefined,
             by: user.id,
           });
+          if (job.state !== "failed" && input.card) {
+            await clearCardManualWorkflowOnSend(db, orgId, {
+              cardId: input.card,
+              client: input.client,
+              userId: user.id,
+            }).catch(() => {});
+          }
           if (job.state !== "failed" && (input.card || job.item)) {
             await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, orgId, {
               cardId: input.card,
@@ -1118,7 +1317,12 @@ export function portalRoutes(deps: AppDeps) {
         "ADR 9001 §19. Only a post waiting on the client (sent, seen, or its new version sent). It turns `approved` at the portal, as a client's approval would, and the card it came from says who approved it and why.",
       request: {
         params: OrgParams.extend({ client: ClientId, itemId: ItemId }),
-        body: body(z.object({ note: z.string().trim().max(TEAM_APPROVAL_NOTE).optional() })),
+        body: body(
+          z.object({
+            note: z.string().trim().max(TEAM_APPROVAL_NOTE).optional(),
+            channel: ApprovalChannelSchema.nullable().optional(),
+          }),
+        ),
       },
       responses: { ...noContent, 502: unavailable, ...errors, 404: off },
     }),
@@ -1128,15 +1332,38 @@ export function portalRoutes(deps: AppDeps) {
       await requireChangePermission(db, user.id, orgId, "administrator");
       const portal = await portalFor(c);
       if (!portal) return portalOff(c);
-      const note = c.req.valid("json").note || undefined;
+      const parsed = c.req.valid("json");
+      const note = parsed.note || undefined;
+      const channel = parsed.channel ?? undefined;
       try {
-        const post = await approveForClient(portal, { client, item: itemId, note, by: user.id, byName: user.name });
+        const post = await approveForClient(portal, {
+          client,
+          item: itemId,
+          note,
+          channel,
+          by: user.id,
+          byName: user.name,
+        });
+        const linked = (await portal.cards(client).catch(() => [])).find((card) => card.item === itemId);
+        if (linked) {
+          await recordPortalCardEvent(db, {
+            orgId,
+            client,
+            cardId: linked.id,
+            kind: "external_approved",
+            fromStage: "approval",
+            toStage: "approved",
+            channel: channel ?? null,
+            note: note ?? null,
+            byUserId: user.id,
+          }).catch(() => {});
+        }
         await recordAudit(db, {
           orgId,
           actor: { type: "person", id: user.id },
           action: "portal.approved_for_client",
           target: { type: "portal_post", id: `${client}/${itemId}` },
-          details: { title: post.title, client, ...(note ? { note } : {}) },
+          details: { title: post.title, client, ...(channel ? { channel } : {}), ...(note ? { note } : {}) },
         });
         await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, orgId, {
           client,
@@ -1152,10 +1379,7 @@ export function portalRoutes(deps: AppDeps) {
   // ── The strategic schedule (ADR 9001 §8) ──────────────────────────────────────────────────────────────────────
 
   /** One typed handler for a portal call: off, the call, or the portal's refusal as an answer. */
-  const guarded = async <C extends Context<AppEnv>, T>(
-    c: C,
-    run: (portal: NonNullable<typeof adapters.approvalPortal>) => Promise<T>,
-  ) => {
+  const guarded = async <C extends Context<AppEnv>, T>(c: C, run: (portal: ApprovalPortal) => Promise<T>) => {
     const portal = await portalFor(c);
     if (!portal) return { ok: false as const, response: portalOff(c) };
     try {
@@ -1214,7 +1438,9 @@ export function portalRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
-      const out = await guarded(c, (portal) => portalPipeline(portal, undefined, undefined, reviewsOf(orgId)));
+      const out = await guarded(c, (portal) =>
+        portalPipeline(portal, undefined, undefined, reviewsOf(orgId), workflowsOf(orgId)),
+      );
       if (!out.ok) return out.response;
       const { hidden } = await portalClientNaming(db, orgId);
       const entries = out.value.entries.filter((e) => !hidden.has(e.client));
@@ -1269,6 +1495,7 @@ export function portalRoutes(deps: AppDeps) {
           z.object({
             client: z.string(),
             state: State,
+            portalPolicy: PortalPolicySchema,
             lists: z.array(List.extend({ cards: z.array(PlanCard) })),
             unlisted: z.array(PlanCard),
             loose: z.array(Item),
@@ -1283,7 +1510,13 @@ export function portalRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, client } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
-      const out = await guarded(c, (portal) => portalPlan(portal, client, reviewsOf(orgId)));
+      const out = await guarded(c, async (portal) => {
+        const [plan, portalPolicy] = await Promise.all([
+          portalPlan(portal, client, reviewsOf(orgId), workflowsOf(orgId)),
+          portalPolicyOf(db, orgId, client),
+        ]);
+        return { ...plan, portalPolicy };
+      });
       return out.ok ? c.json(out.value, 200) : out.response;
     },
   );
@@ -1320,7 +1553,7 @@ export function portalRoutes(deps: AppDeps) {
       await requirePermission(db, user.id, orgId, "read");
       const queue = await portalQueueOf(db, orgId, user.id);
       const out = await guarded(c, (portal) =>
-        myPortalWork(portal, user.id, undefined, undefined, reviewsOf(orgId), queue),
+        myPortalWork(portal, user.id, undefined, undefined, reviewsOf(orgId), queue, workflowsOf(orgId)),
       );
       if (!out.ok) return out.response;
       const work = out.value;
@@ -1532,7 +1765,13 @@ export function portalRoutes(deps: AppDeps) {
       responses: {
         200: json(
           z.object({
-            settings: z.array(z.object({ client: z.string(), afterApprove: z.enum(AFTER_APPROVE) })),
+            settings: z.array(
+              z.object({
+                client: z.string(),
+                afterApprove: z.enum(AFTER_APPROVE),
+                portalPolicy: PortalPolicySchema,
+              }),
+            ),
           }),
         ),
         ...errors,
@@ -1545,11 +1784,39 @@ export function portalRoutes(deps: AppDeps) {
       return c.json(
         {
           settings: rows.map(
-            (r) => ({ client: r.client, afterApprove: r.afterApprove === "direct" ? "direct" : "portal" }) as const,
+            (r) =>
+              ({
+                client: r.client,
+                afterApprove: r.afterApprove === "direct" ? "direct" : "portal",
+                portalPolicy: r.portalPolicy === "required" ? "required" : "optional",
+              }) as const,
           ),
         },
         200,
       );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/portal/clients/{client}/portal-policy",
+      tags,
+      security,
+      summary: "Configure whether client approval portal usage is optional or required for a client (assign_work)",
+      request: {
+        params: OrgParams.extend({ client: ClientId }),
+        body: body(z.object({ portalPolicy: PortalPolicySchema })),
+      },
+      responses: { 200: json(z.object({ portalPolicy: PortalPolicySchema })), ...errors, 404: off },
+    }),
+    async (c) => {
+      const { orgId, client } = c.req.valid("param");
+      const user = c.get("user");
+      await requireChangePermission(db, user.id, orgId, "assign_work");
+      if (!adapters.approvalPortal) return portalOff(c);
+      const portalPolicy = await setPortalClientPolicy(db, orgId, client, c.req.valid("json").portalPolicy, user.id);
+      return c.json({ portalPolicy }, 200);
     },
   );
 
@@ -1615,7 +1882,7 @@ export function portalRoutes(deps: AppDeps) {
       const out = await guarded(c, async (portal) => {
         const known = (await portalOverview(portal)).map((s) => s.client);
         const made = await makePortalBoard(db, orgId, { name, as, known }, user.id);
-        if (adapters.approvalPortalEmbedded) {
+        if (await embeddedIn(orgId)) {
           await upsertPortalClient(clientDeps(), orgId, { client: made.client, name: made.name }, user.id);
         }
         return made;
@@ -1896,21 +2163,12 @@ export function portalRoutes(deps: AppDeps) {
 
   // ---------- the installation's own portal: its clients and their links ----------
 
-  // Who may see the clients and their links: only where this server keeps its own portal (a bridge's clients live at
-  // that service). Every route below answers `404 portal.off` on a server with a bridge or with no portal.
-  const ownPortal = () => Boolean(adapters.approvalPortalEmbedded && adapters.approvalPortal);
-  const clientDeps = () => ({ db, publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET });
-  /**
-   * The portal is one workspace's (ADR 9001 §18, `portalBelongsTo`): every other workspace on the same server answers
-   * `404 portal.off` on each of these, so a second business never sees or makes a client of the first. Read on every
-   * request, not cached: a client made here is the workspace's from then on.
-   */
-  const itsPortal = async <C extends Context>(c: C, orgId: string) => {
-    if (!ownPortal() || !(await portalBelongsTo(db, orgId))) {
-      return portalOff(c);
-    }
-    return null;
-  };
+  // Who may see the clients and their links: only where this server keeps the workspace's portal (a bridge's clients
+  // live at that service). Every route below answers `404 portal.off` elsewhere.
+  const embeddedIn = (orgId: string) =>
+    portalEmbeddedOf(db, adapters.approvalPortal, orgId, adapters.approvalPortalEmbedded);
+  const clientDeps = () => ({ db, publicUrl: config.PUBLIC_URL, secret: config.DOUGBOT_SECRET });
+  const itsPortal = async <C extends Context>(c: C, orgId: string) => ((await embeddedIn(orgId)) ? null : portalOff(c));
   /** What a change of a client or its link leaves in the log (audit.ts): who, what, and which one. */
   const auditClient = async (
     orgId: string,
@@ -2204,11 +2462,9 @@ export function portalRoutes(deps: AppDeps) {
         target: { type: "portal_post", id: `${client}/${itemId}` },
         details: { ...(input.postUrl ? { postUrl: input.postUrl } : {}) },
       });
-      if (adapters.approvalPortal) {
-        await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, adapters.approvalPortal, orgId, {
-          client,
-          itemId,
-        });
+      const portal = await portalIn(orgId);
+      if (portal) {
+        await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, orgId, { client, itemId });
       }
       return c.body(null, 204);
     },

@@ -8,6 +8,7 @@ import { useState } from "react";
 import {
   Composer,
   type ComposerWorking,
+  DOUG_LOGO_URL,
   PIXEL_ART,
   PixelDone,
   PixelFail,
@@ -76,6 +77,7 @@ describe("pixel marks", () => {
 
   test("PlaceScene cloud, hosting trail, FactStrip frame, and widgets drop residual pixel art", async () => {
     const { container } = render(<PlaceScene place="cloud" />);
+    expect(container.querySelector(".ac-place__brand img")?.getAttribute("src")).toBe(DOUG_LOGO_URL);
     const cloud = container.querySelector(".ac-place__cloud");
     expect(cloud).not.toBeNull();
     if (!PIXEL_ART) {

@@ -10,6 +10,7 @@ import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { dougbotEnv } from "@dougbot/adapters/env-names";
 import {
   type AgentScope,
   browserNeeded,
@@ -29,7 +30,7 @@ import {
   TOOL_NAMES,
 } from "./access";
 import { type AgentUser, AgentUsers, agentGid, denySchedulers, systemLauncher } from "./agent-users";
-import { autoUpdateRefusal, updateScript } from "./auto-update";
+import { autoUpdateRefusal, looksLikeRunner, updateScript } from "./auto-update";
 import {
   allowFolder,
   boxApplies,
@@ -131,7 +132,7 @@ Usage:
       Shows a code and a link. Confirm it on the site, signed in, and this computer is connected.
       Paired with that server before (even if it was removed there): it comes back as the same
       computer, with its name, permissions and agents, when you may manage it.
-      --dir      the folder agents work in (default ~/agentes)
+      --dir      the folder agents work in (default ~/dougbot)
       --no-exec  files and uploads only (agents can't run commands)
       --new      connect as a new computer instead
   dougbot-runner pair --server <url> --enroll-file <path> [--dir <workspace>] [--name <name>] [--no-exec]
@@ -211,7 +212,7 @@ Usage:
       Browser on an agent's desktop: the agent's own browser there (started by that desktop, not by people).
   dougbot-runner --help | --version
 
-Every command takes --home <dir> (default $AGENTES_RUNNER_HOME or ~/${RUNNER_DIR}).
+Every command takes --home <dir> (default $DOUGBOT_RUNNER_HOME or ~/${RUNNER_DIR}).
 On the server's own computer each organization has its own connection in <home>/orgs: folders and tools
 take --org <id | name> to pick one when it serves several.
 Config: <home>/config.json, mode 600. For background tasks, optional "maxConcurrentTasks" (default 3)
@@ -342,7 +343,7 @@ const isHostComputer = (stored: StoredConfig | null) => stored?.mode === "system
 /**
  * The device-code connection from a terminal (ADR 0036 §5): prints a code and a link, waits for the site.
  * With `--enroll-file`, redeems a code issued for this computer instead (ADR 0056 §10). Inside the
- * installer's frame (AGENTES_FRAME=1) it draws on its line and leaves the end to the installer.
+ * installer's frame (DOUGBOT_FRAME=1) it draws on its line and leaves the end to the installer.
  */
 async function pair(p: Parsed): Promise<number> {
   const usage = `Usage: ${RUNNER_COMMAND} pair --server <url> [--enroll-file <path> | --link <code>] [--dir <workspace>] [--name <name>] [--no-exec] [--new]`;
@@ -571,7 +572,7 @@ async function start(): Promise<number> {
         log(`This runner is too old for the server. Update it: ${RUNNER_COMMAND} update`);
         return serviceSafe(3);
       case "revoked": {
-        const removed = removeOwnService({ manager: process.env.AGENTES_RUNNER_SERVICE });
+        const removed = removeOwnService({ manager: dougbotEnv(process.env, "DOUGBOT_RUNNER_SERVICE") });
         log(
           removed
             ? `This computer was removed from the workspace, so its login service is gone too (${removed}). To connect it again: ${RUNNER_COMMAND} pair --server <url>`
@@ -591,7 +592,7 @@ async function start(): Promise<number> {
 
 /** Under launchd (KeepAlive unless it exits cleanly), a refusal exits 0 so it isn't restarted in a loop. */
 function serviceSafe(code: number) {
-  return process.env.AGENTES_RUNNER_SERVICE === "launchd" ? 0 : code;
+  return dougbotEnv(process.env, "DOUGBOT_RUNNER_SERVICE") === "launchd" ? 0 : code;
 }
 
 /**
@@ -1008,7 +1009,7 @@ async function update(): Promise<number> {
   const res = await fetch(url);
   if (!res.ok) return refuse(`Download failed: ${res.status} ${url}`);
   const text = await res.text();
-  if (!text.startsWith("#!") || !text.includes("agentes-runner")) {
+  if (!looksLikeRunner(text)) {
     return refuse(`${url} doesn't look like the runner. Nothing changed.`);
   }
   writeFileSync(`${script}.new`, text, { mode: 0o755 });
@@ -1704,7 +1705,7 @@ async function main(argv: string[]): Promise<number> {
   }
   // One home per organization (the desktop app passes its own); child processes inherit it.
   const home = flagString(p, "home");
-  if (home) process.env.AGENTES_RUNNER_HOME = expandHome(home);
+  if (home) process.env.DOUGBOT_RUNNER_HOME = expandHome(home);
   const [command, sub] = p.positional;
   if (p.flags.has("version")) {
     console.log(RUNNER_VERSION);
@@ -1748,10 +1749,10 @@ async function main(argv: string[]): Promise<number> {
       return desktopCheck(p);
     case "mcp": {
       // `--task <taskId>`: a mission task's or a Claude Code brain process's server.
-      // `--run <runId>`: a Codex brain turn's (its token only in the env). Neither: the run in `AGENTES_MCP_RUN`, for a
+      // `--run <runId>`: a Codex brain turn's (its token only in the env). Neither: the run in `DOUGBOT_MCP_RUN`, for a
       // CLI whose config can't name it per turn (Grok Build's and the Antigravity CLI's, shared by an account's turns).
       const runId =
-        flagString(p, "run") ?? (flagString(p, "task") ? undefined : process.env.AGENTES_MCP_RUN || undefined);
+        flagString(p, "run") ?? (flagString(p, "task") ? undefined : dougbotEnv(process.env, "DOUGBOT_MCP_RUN"));
       const taskId = runId ?? flagString(p, "task");
       if (!taskId || !/^[a-zA-Z0-9-]{8,64}$/.test(taskId)) {
         console.error(`Usage: ${RUNNER_COMMAND} mcp --task <taskId> | --run <runId>`);
@@ -1759,14 +1760,15 @@ async function main(argv: string[]): Promise<number> {
       }
       const local = flagString(p, "relay-local");
       if (local || p.flags.has("relay")) {
-        const { AGENTES_MCP_SOCKET: socketPath, AGENTES_MCP_TOKEN: token } = process.env;
+        const socketPath = dougbotEnv(process.env, "DOUGBOT_MCP_SOCKET");
+        const token = dougbotEnv(process.env, "DOUGBOT_MCP_TOKEN");
         if (!socketPath || !token) return 1;
         return runMcpRelay({ taskId, socketPath, token, ...(local ? { local } : {}) });
       }
       return runMcpServer({
         taskId,
-        socketPath: process.env.AGENTES_MCP_SOCKET || mcpSocketPath(runnerHome()),
-        token: process.env.AGENTES_MCP_TOKEN || null,
+        socketPath: dougbotEnv(process.env, "DOUGBOT_MCP_SOCKET") || mcpSocketPath(runnerHome()),
+        token: dougbotEnv(process.env, "DOUGBOT_MCP_TOKEN") ?? null,
         ...(runId ? {} : { tokenFile: path.join(runnerHome(), "tasks", taskId, MCP_TOKEN_FILE) }),
       });
     }

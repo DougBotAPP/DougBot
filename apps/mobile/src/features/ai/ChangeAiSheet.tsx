@@ -48,6 +48,7 @@ import { chooseAction } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { errorHaptic, successHaptic } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { PlanMeter } from "../usage/parts";
 import { openAgentAdvanced } from "./AgentAdvancedScreen";
 import { openAgentAi, openAgentModel } from "./AgentAiScreen";
@@ -122,7 +123,7 @@ export function ChangeAiSheet({
     );
   else if (!may) body = <Note icon="lock">{t("brain.picker.readOnly")}</Note>;
   else if (brain.isPending) body = <ActivityIndicator style={styles.loading} />;
-  else if (!brain.data) body = <Note icon="x">{t("common.loadFailed")}</Note>;
+  else if (!brain.data) body = <RetryLine onRetry={() => void brain.refetch()} />;
   else
     body = <Choices agent={agent} view={brain.data} onClose={onClose} {...(initialIntent ? { initialIntent } : {})} />;
 

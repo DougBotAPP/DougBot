@@ -5,6 +5,7 @@ import { GlassCard } from "./GlassCard";
 import { glassInk, glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
+import { useSimpleMode } from "./simple-mode";
 import { ToggleSwitch } from "./Toggle";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE } from "./type-scale";
@@ -66,9 +67,10 @@ export const GlassMenuRow = memo(function GlassMenuRow({
   disabled = false,
   onPress,
 }: GlassMenuRowProps) {
+  const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
   const ink = glassInk(scheme);
-  const plate = glassLook(scheme, "plate");
+  const plate = glassLook(scheme, "plate", simple);
   const dangerColor = scheme === "dark" ? "#FF8A8A" : colors.danger;
   const isSwitch = toggle !== undefined;
   return (

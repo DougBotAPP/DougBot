@@ -1415,6 +1415,7 @@ function NewAgentFlow({
                       icon={<ConnectorIcon def={item.def} image={item.image} label={n} />}
                       name={n}
                       meta={item.account}
+                      {...(item.def?.id === "google-workspace" ? { hint: t("connectors.googleGmailAccess.hint") } : {})}
                       asks={level === "write" ? asksOf(item) : []}
                       levels={LEVELS}
                       value={level}
@@ -1700,7 +1701,7 @@ function NewAgentFlow({
               <span>
                 {role && role !== "custom"
                   ? `${roleName} · ${t(`newAgent.roles.${role}.desc`)}`
-                  : roleText || t("newAgent.roles.custom.name")}
+                  : roleText.trim() || <span className="muted">{t("agent.noRole")}</span>}
               </span>,
             )}
             {row(

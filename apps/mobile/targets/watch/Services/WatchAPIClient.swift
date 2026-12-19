@@ -67,7 +67,7 @@ enum WatchLiveSessionStart: Sendable, Equatable {
   case offer
 }
 
-/// The app API as the phone calls it (`X-Agentes-Client: mobile`, the session cookie, no `Origin`): the server's
+/// The app API as the phone calls it (`X-DougBot-Client: mobile`, the session cookie, no `Origin`): the server's
 /// origin check lets an app session through on exactly that (`requestOriginAllowed`).
 struct WatchAPIClient: Sendable {
   let serverUrl: String
@@ -430,6 +430,8 @@ struct WatchAPIClient: Sendable {
     request.timeoutInterval = 20
     request.httpShouldHandleCookies = false
     request.setValue(cookie, forHTTPHeaderField: "Cookie")
+    // Both names (docs/adr/doug-0209-dougbot-wire-names.md): a server not yet updated reads only the second.
+    request.setValue("mobile", forHTTPHeaderField: "X-DougBot-Client")
     request.setValue("mobile", forHTTPHeaderField: "X-Agentes-Client")
     request.setValue("application/json", forHTTPHeaderField: "Accept")
     if !locale.isEmpty { request.setValue(locale, forHTTPHeaderField: "Accept-Language") }
@@ -499,7 +501,7 @@ enum WatchRealtimeEvent: Sendable, Equatable {
   case disconnected
 }
 
-/// `GET /api/ws?orgId=` (docs/adr/0010-realtime.md) as the phone opens it: the cookie and `X-Agentes-Client: mobile`,
+/// `GET /api/ws?orgId=` (docs/adr/0010-realtime.md) as the phone opens it: the cookie and `X-DougBot-Client: mobile`,
 /// no `Origin`. Subscribes to the conversations the watch shows, pings every 25 seconds and comes back by itself.
 @MainActor
 final class WatchRealtimeSocket {
@@ -560,6 +562,8 @@ final class WatchRealtimeSocket {
     request.timeoutInterval = 20
     request.httpShouldHandleCookies = false
     request.setValue(cookie, forHTTPHeaderField: "Cookie")
+    // Both names (docs/adr/doug-0209-dougbot-wire-names.md): a server not yet updated reads only the second.
+    request.setValue("mobile", forHTTPHeaderField: "X-DougBot-Client")
     request.setValue("mobile", forHTTPHeaderField: "X-Agentes-Client")
     let task = URLSession.shared.webSocketTask(with: request)
     self.task = task

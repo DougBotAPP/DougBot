@@ -1,5 +1,5 @@
 /*
- * agentes component styles. Ported from docs/design/design-system/bundle.css
+ * DougBot component styles. Ported from docs/design/design-system/bundle.css
  * (the reference): same classes and values, adapted to the markup Radix
  * renders (data-state, data-highlighted). Every value comes from tokens.css.
  * Additions beyond bundle.css follow the app's screens.
@@ -725,7 +725,7 @@ textarea.ac-input:not(:hover, :focus-visible) {
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
-/* Prefixed input, e.g. "agentes.chat/" + slug */
+/* Prefixed input, e.g. "dougbot.app/" + slug */
 .ac-input-affix {
   display: flex;
   align-items: center;
@@ -970,32 +970,18 @@ canvas.ac-computer {
 .ac-brand-stack > .ac-brand + .ac-brand {
   margin-left: -2px;
 }
-/* Engine line icons (BrainIcon, executor marks): each engine's accent; working writes / looks around. */
+/* Engine line icons and their accents. */
 .ac-icon .ac-brain-cc {
   stroke: #c0603a;
 }
 .ac-icon .ac-brain-cx {
   stroke: #1d7a82;
 }
-/* The agent's outline in the agents' sky (fixed, like the pixel agents), not the --agent accent token. */
-.ac-icon .ac-brain-body {
-  stroke: #0063d1;
-}
-.ac-icon .ac-brain-eye {
-  fill: #0063d1;
-  stroke: none;
-}
 [data-theme="dark"] .ac-icon .ac-brain-cc {
   stroke: #e8916b;
 }
 [data-theme="dark"] .ac-icon .ac-brain-cx {
   stroke: #5cc3bd;
-}
-[data-theme="dark"] .ac-icon .ac-brain-body {
-  stroke: #5aa8ff;
-}
-[data-theme="dark"] .ac-icon .ac-brain-eye {
-  fill: #5aa8ff;
 }
 .ac-brain-icon--off {
   opacity: 0.45;
@@ -1006,9 +992,6 @@ canvas.ac-computer {
     stroke-dasharray: 1;
     animation: ac-brain-write 1.8s linear infinite;
   }
-  .ac-brain-icon--working .ac-brain-eye {
-    animation: ac-brain-look 3s ease-in-out infinite;
-  }
 }
 @keyframes ac-brain-write {
   from {
@@ -1016,22 +999,6 @@ canvas.ac-computer {
   }
   to {
     stroke-dashoffset: 0;
-  }
-}
-@keyframes ac-brain-look {
-  0%,
-  18%,
-  88%,
-  100% {
-    transform: translate(0, 0);
-  }
-  28%,
-  48% {
-    transform: translate(-0.9px, -0.25px);
-  }
-  58%,
-  78% {
-    transform: translate(0.9px, -0.4px);
   }
 }
 
@@ -2330,7 +2297,7 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
   white-space: nowrap;
 }
 
-/* Logo: the agent mark + the wordmark set in Onest */
+/* DougBot signature */
 .ac-logo {
   display: inline-flex;
   align-items: center;
@@ -2347,12 +2314,6 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
   width: 1.25em;
   height: 1.25em;
   flex: none;
-}
-.ac-logo__dither {
-  image-rendering: pixelated;
-}
-.ac-logo--mono .ac-logo__dither {
-  display: none;
 }
 .ac-logo__word {
   display: inline-flex;
@@ -3224,6 +3185,9 @@ html:not([data-pointer]) .ac-tab:focus-visible {
   /* A question about several people puts each on its own line. */
   white-space: pre-line;
 }
+.ac-dialog__desc-aside {
+  white-space: nowrap;
+}
 .ac-dialog__tools {
   padding: 0 var(--dialog-pad) 8px;
   display: flex;
@@ -3338,6 +3302,11 @@ html:not([data-pointer]) .ac-tab:focus-visible {
 .ac-dialog__foot > .ac-btn--ghost:not(.ac-btn--icon):last-child,
 .ac-dialog__foot-acts > .ac-btn--ghost:not(.ac-btn--icon):last-child {
   margin-inline-end: calc(-1 * var(--ghost-plate));
+}
+/* Alone in its group, the group is as wide as the ghost less that plate: a ghost held to 100% of it lost its last
+   letters ("Canc…"). */
+.ac-dialog__foot-acts > .ac-btn--ghost:not(.ac-btn--icon):last-child {
+  max-width: calc(100% + var(--ghost-plate));
 }
 
 /* Meter */
@@ -3688,7 +3657,8 @@ html:not([data-pointer]) .ac-row:focus-visible {
   padding: 40px 24px;
   text-align: center;
   color: var(--ink-muted);
-  border: 1px dashed var(--line);
+  /* A quiet plate: dashed means "a file can land here". */
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
 }
 .ac-empty__icon {
@@ -10079,6 +10049,11 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
   flex: 1 1 280px;
   min-width: 0;
 }
+/* Only a sentence (the page's name is on its tab): the actions stand beside it while it fits on one line there, else
+   under it, never pressing it into a column. */
+.ac-pagehead__text:has(> .ac-pagehead__title > .settings__tabtitle) {
+  flex-basis: auto;
+}
 .ac-pagehead__titleline {
   display: flex;
   align-items: center;
@@ -10153,6 +10128,13 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
   }
   .ac-pagehead__actions > .ac-btn:not(.ac-btn--icon) {
     flex: 1 1 auto;
+  }
+  /* One small button alone (a "…") stays at the title's end, never on a row of its own. */
+  .ac-pagehead__row:has(> .ac-pagehead__actions > .ac-btn--icon:only-child) {
+    flex-wrap: nowrap;
+  }
+  .ac-pagehead__actions:has(> .ac-btn--icon:only-child) {
+    flex: none;
   }
   .ac-pagehead__actions .ac-btn__kbd {
     display: none;
@@ -11097,10 +11079,6 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   flex-direction: column;
   align-items: center;
 }
-.ac-place__brand .ac-avatar {
-  width: 76px;
-  height: 76px;
-}
 .ac-place__cloud {
   position: relative;
   width: 130px;
@@ -11447,13 +11425,13 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
+/* A row with a status note gives its room to the name and the note, never crushing the handle and the role to a stub. */
+.ac-suggest__item:has(> .ac-suggest__note) .ac-menu__desc {
+  display: none;
+}
 @media (max-width: 640px) {
   .ac-suggest {
     width: calc(100vw - 24px);
-  }
-  /* On narrow screens, a row with a status note gives its room to the name and note instead of crushing the handle to a stub. */
-  .ac-suggest__item:has(> .ac-suggest__note) .ac-menu__desc {
-    display: none;
   }
   .ac-toasts {
     left: 12px;

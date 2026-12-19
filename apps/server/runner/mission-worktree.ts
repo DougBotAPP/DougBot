@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { AGENT_STATE_DIR } from "@dougbot/adapters/command-policy";
 import type {
   MachineReplies,
   MissionWorktreeEnsured,
@@ -31,7 +32,14 @@ import { spawn, spawnSync } from "./spawn";
 
 /** Each git command of an `ensure` / `remove` (a checkout of a big repository takes a while). */
 const GIT_TIMEOUT_MS = 5 * 60_000;
-/** `agentes.json` limits: entries in `copy`, each path's and `setup`'s length. */
+/**
+ * The repository's own file for its missions (`copy`, `setup`), at its root. Repositories written for DougBot before it
+ * had its own name (docs/adr/doug-0209-dougbot-wire-names.md) have `agentes.json`: it is read where `dougbot.json` is
+ * not there.
+ */
+export const PROJECT_FILE = "dougbot.json";
+export const LEGACY_PROJECT_FILE = "agentes.json";
+/** `dougbot.json` limits: entries in `copy`, each path's and `setup`'s length. */
 const PROJECT_COPY_MAX = 100;
 const PROJECT_PATH_MAX = 300;
 const PROJECT_SETUP_MAX = 2000;
@@ -125,17 +133,22 @@ export function gitWhy(run: GitResult, fallback: string) {
 
 const out = (r: GitResult) => (r.code === 0 ? r.stdout.trim() : "");
 
-/** `agentes.json` at the repository root, as far as it makes sense (bad shapes are ignored, never fatal). */
+/** `dougbot.json` (else `agentes.json`) at the repository root, as far as it makes sense (bad shapes are ignored, never fatal). */
 export interface ProjectConfig {
   copy?: string[];
   /** `""`: nothing to run. */
   setup?: string;
 }
 
+/** Whether `dir` has a project file of its own, under either name. */
+export const hasProjectFile = (dir: string) =>
+  existsSync(path.join(dir, PROJECT_FILE)) || existsSync(path.join(dir, LEGACY_PROJECT_FILE));
+
 export function readProjectConfig(dir: string): ProjectConfig {
   let raw: unknown;
   try {
-    const file = path.join(dir, "agentes.json");
+    const own = path.join(dir, PROJECT_FILE);
+    const file = existsSync(own) ? own : path.join(dir, LEGACY_PROJECT_FILE);
     if (!lstatSync(file).isFile()) return {};
     raw = JSON.parse(readFileSync(file, "utf8"));
   } catch {
@@ -153,7 +166,7 @@ export function readProjectConfig(dir: string): ProjectConfig {
   return config;
 }
 
-/** What prepares a folder: `agentes.json` `setup`, else the install for the root lockfile; null for nothing. */
+/** What prepares a folder: `dougbot.json` `setup`, else the install for the root lockfile; null for nothing. */
 export function setupCommandFor(dir: string, config: ProjectConfig = readProjectConfig(dir)): string | null {
   if (config.setup !== undefined) return config.setup || null;
   const has = (f: string) => existsSync(path.join(dir, f));
@@ -231,7 +244,9 @@ const commonDir = async (dir: string) => {
 };
 
 /** Where a worktree lists the files `ensure` copied into it (in its own git dir, so per worktree). */
-const COPIED_LIST = "agentes-copied";
+const COPIED_LIST = "dougbot-copied";
+/** The same list in a worktree made before doug-0209: written once when it was made, so still read. */
+const LEGACY_COPIED_LIST = "agentes-copied";
 
 /** The worktree's own git dir (`.git/worktrees/<name>` for a linked worktree); "" outside git. */
 async function ownGitDir(dir: string) {
@@ -243,8 +258,9 @@ async function ownGitDir(dir: string) {
 export async function copiedFiles(dir: string): Promise<string[]> {
   const gitDir = await ownGitDir(dir);
   if (!gitDir) return [];
+  const own = path.join(gitDir, COPIED_LIST);
   try {
-    return readFileSync(path.join(gitDir, COPIED_LIST), "utf8")
+    return readFileSync(existsSync(own) ? own : path.join(gitDir, LEGACY_COPIED_LIST), "utf8")
       .split("\n")
       .map((l) => l.trim())
       .filter(Boolean);
@@ -275,7 +291,7 @@ export async function commitPathspecs(dir: string): Promise<string[]> {
 
 /**
  * Copies the files git ignores from the repository into the new worktree:
- * `agentes.json` `copy`, else the `.env*` files at the root. Only regular
+ * `dougbot.json` `copy`, else the `.env*` files at the root. Only regular
  * files git doesn't track, whose real path stays inside the repository; never
  * over a file the worktree already has. What was copied is listed in the
  * worktree's own git dir (never the repository's shared `info/exclude`,
@@ -376,7 +392,7 @@ export async function ensureMissionWorktree(
   const relPath = path.relative(folder, target).split(path.sep).join("/");
   const repoBranch = await currentBranch(root);
   excludeLocally(root, ".worktrees/");
-  excludeLocally(root, ".agentes/");
+  excludeLocally(root, `${AGENT_STATE_DIR}/`);
 
   let created = false;
   let newBase: string | undefined;
@@ -423,7 +439,7 @@ export async function ensureMissionWorktree(
   // A worktree may have config of its own (`extensions.worktreeConfig`): the same check before `status`.
   await refuseUnsafeConfig(target);
   // The project's own file wins from the branch; the person's copy (not committed yet) otherwise.
-  const config = existsSync(path.join(target, "agentes.json")) ? readProjectConfig(target) : readProjectConfig(root);
+  const config = hasProjectFile(target) ? readProjectConfig(target) : readProjectConfig(root);
   const copied = created ? await copyIgnored(root, target, config) : [];
   const specs = await commitPathspecs(target);
   const dirty = out(await safeGit(target, ["status", "--porcelain", ...(specs.length ? ["--", ...specs] : [])])) !== "";

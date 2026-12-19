@@ -20,7 +20,9 @@ import {
   NotFoundError,
   PORTAL_CONTACT_NAME_MAX,
   portalClientOfToken,
+  portalEmbeddedOf,
   portalLogoKeyOf,
+  portalOf,
   removeClientMark,
   STANDING_COLUMNS,
   sendClientMarks,
@@ -106,7 +108,7 @@ const Decision = z
  * client's link and the page loads no session.
  */
 export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
-  // A server given a bridge keeps that portal's page: this one is this server's own only.
+  // A workspace on a bridge keeps that portal's page: this one is of the portals kept in this server.
   if (!deps.adapters.approvalPortalEmbedded || !deps.adapters.approvalPortal) return;
   const { db, adapters, config } = deps;
   const blobs = { db, blobs: adapters.platformBlobs };
@@ -164,6 +166,8 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
    * once.
    */
   const closed = async (orgId: string) => {
+    // A workspace whose portal is a bridge's has its clients' page there.
+    if (!(await portalEmbeddedOf(db, adapters.approvalPortal, orgId, true))) return true;
     const [org] = await db
       .select(STANDING_COLUMNS)
       .from(schema.organizations)
@@ -175,7 +179,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
   app.get("/p/api/:token", async (c) => {
     if (!TOKEN.safeParse(c.req.param("token")).success) return notFound();
     if (await limited(c, PORTAL_PAGE_PER_IP, "page")) return apiError(c, 429, "rate_limited", "Slow down");
-    const client = await portalClientOfToken(db, c.req.param("token"), config.AGENTES_SECRET);
+    const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client) return notFound();
     if (await closed(client.orgId)) return notFound();
     // Whoever uses the page over the network is offered the server's source (docs/adr/doug-0125-source-offer.md).
@@ -188,7 +192,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
   app.post("/p/api/:token/decide", async (c) => {
     if (!TOKEN.safeParse(c.req.param("token")).success) return notFound();
     if (await limited(c, PORTAL_DECISION_PER_IP, "decide")) return apiError(c, 429, "rate_limited", "Slow down");
-    const client = await portalClientOfToken(db, c.req.param("token"), config.AGENTES_SECRET);
+    const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client) return notFound();
     if (await closed(client.orgId)) return notFound();
     const body = await decisionBody(c);
@@ -206,17 +210,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     // A post takes a decision once: `clientDecision` turns a row still waiting on the client, and refuses a second.
     const result = await clientDecision({ db, wake: () => deps.wakeWorkers?.() }, client, parsed.data);
     // Sync the linked workspace task status immediately (in_review on approval, in_progress on adjustment).
-    if (adapters.approvalPortal) {
-      await syncPortalTaskForItem(
-        { db, pubsub: adapters.pubsub, log: deps.log },
-        adapters.approvalPortal,
-        client.orgId,
-        {
-          client: client.client,
-          itemId: parsed.data.postId,
-        },
-      );
-    }
+    await syncPortalTask(client, parsed.data.postId);
     return c.json(result, 200, { "cache-control": "no-store" });
   });
 
@@ -227,7 +221,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     // none is, before a query or a store sees it.
     if (!z.string().uuid().safeParse(c.req.param("fileId")).success) return notFound();
     if (await limited(c, PORTAL_FILE_PER_IP, "file")) return apiError(c, 429, "rate_limited", "Slow down");
-    const client = await portalClientOfToken(db, c.req.param("token"), config.AGENTES_SECRET);
+    const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client) return notFound();
     if (await closed(client.orgId)) return notFound();
     // The `Range` is worked out from the file's own size, and the store then reads only the part a player asks for
@@ -271,7 +265,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
   const clientOf = async (c: Context, rule: { limit: number; windowMs: number }, key: string) => {
     if (!TOKEN.safeParse(c.req.param("token")).success) return { refused: notFound() };
     if (await limited(c, rule, key)) return { refused: apiError(c, 429, "rate_limited", "Slow down") };
-    const client = await portalClientOfToken(db, c.req.param("token") ?? "", config.AGENTES_SECRET);
+    const client = await portalClientOfToken(db, c.req.param("token") ?? "", config.DOUGBOT_SECRET);
     if (!client || (await closed(client.orgId))) return { refused: notFound() };
     return { client };
   };
@@ -515,8 +509,9 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
 
   /** The post's task follows the client's answer at once (in_progress on a change, in_review on approval). */
   const syncPortalTask = async (client: { orgId: string; client: string }, postId: string) => {
-    if (!adapters.approvalPortal) return;
-    await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, adapters.approvalPortal, client.orgId, {
+    const portal = await portalOf(db, adapters.approvalPortal, client.orgId);
+    if (!portal) return;
+    await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, client.orgId, {
       client: client.client,
       itemId: postId,
     }).catch(() => undefined);
@@ -526,7 +521,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
   app.get("/p/api/:token/logo", async (c) => {
     if (!TOKEN.safeParse(c.req.param("token")).success) return notFound();
     if (await limited(c, PORTAL_FILE_PER_IP, "logo")) return apiError(c, 429, "rate_limited", "Slow down");
-    const client = await portalClientOfToken(db, c.req.param("token"), config.AGENTES_SECRET);
+    const client = await portalClientOfToken(db, c.req.param("token"), config.DOUGBOT_SECRET);
     if (!client?.logo) return notFound();
     if (await closed(client.orgId)) return notFound();
     // The logo is kept in the workspace's own bucket, under the same key the members' route reads (`portalLogoPath`).

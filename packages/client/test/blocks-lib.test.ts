@@ -128,15 +128,15 @@ describe("what a frame may say", () => {
   test("only what is ours, in bounds", () => {
     expect(blockEvent({ type: "height", height: 10 })).toBeNull();
     expect(blockEvent("not json")).toBeNull();
-    expect(blockEvent({ agentes: 1, type: "navigate", to: "x" })).toBeNull();
-    expect(blockEvent({ agentes: 1, type: "height", height: -1 })).toBeNull();
-    expect(blockEvent({ agentes: 1, type: "height", height: 1e9 })).toEqual({ type: "height", height: 20_000 });
-    expect(blockEvent('{"agentes":1,"type":"ready"}')).toEqual({ type: "ready" });
+    expect(blockEvent({ dougbot: 1, type: "navigate", to: "x" })).toBeNull();
+    expect(blockEvent({ dougbot: 1, type: "height", height: -1 })).toBeNull();
+    expect(blockEvent({ dougbot: 1, type: "height", height: 1e9 })).toEqual({ type: "height", height: 20_000 });
+    expect(blockEvent('{"dougbot":1,"type":"ready"}')).toEqual({ type: "ready" });
   });
 
   test("a draft is plain text, cut to size, and empty can't be sent", () => {
     const e = blockEvent({
-      agentes: 1,
+      dougbot: 1,
       type: "draft",
       label: "L".repeat(99),
       text: `a\n\n${"b".repeat(3000)}`,
@@ -147,22 +147,22 @@ describe("what a frame may say", () => {
     expect(e.label).toHaveLength(40);
     expect(e.text).toHaveLength(2000);
     expect(e.text.startsWith("a b")).toBe(true);
-    expect(blockEvent({ agentes: 1, type: "draft", label: "Go", text: "  ", ready: true })).toMatchObject({
+    expect(blockEvent({ dougbot: 1, type: "draft", label: "Go", text: "  ", ready: true })).toMatchObject({
       ready: false,
     });
-    expect(blockEvent({ agentes: 1, type: "draft", text: "x", ready: true })).toBeNull();
+    expect(blockEvent({ dougbot: 1, type: "draft", text: "x", ready: true })).toBeNull();
   });
 });
 
 describe("one state for everyone (ADR 0113)", () => {
   test("a state says whether the person touched the page; a draw counts only then", () => {
-    expect(blockEvent({ agentes: 1, type: "state", state: { a: 1 } })).toEqual({
+    expect(blockEvent({ dougbot: 1, type: "state", state: { a: 1 } })).toEqual({
       type: "state",
       state: { a: 1 },
       used: false,
     });
-    expect(blockEvent({ agentes: 1, type: "state", state: [1] })).toBeNull();
-    const draw = { agentes: 1, type: "draw", name: "nome", options: ["Bento", 2] };
+    expect(blockEvent({ dougbot: 1, type: "state", state: [1] })).toBeNull();
+    const draw = { dougbot: 1, type: "draw", name: "nome", options: ["Bento", 2] };
     expect(blockEvent({ ...draw, used: true })).toEqual({ type: "draw", name: "nome", options: ["Bento", "2"] });
     // A page drawing as it opens would draw again for everyone who opens it.
     expect(blockEvent(draw)).toBeNull();

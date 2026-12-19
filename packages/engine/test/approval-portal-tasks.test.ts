@@ -15,7 +15,7 @@ import {
   portalBoard,
   portalCardThread,
   portalDigest,
-  portalHere,
+  portalOf,
   portalTaskOf,
   portalTaskRefs,
   portalTasksTick,
@@ -90,10 +90,10 @@ describe("the approval portal's cards as tasks", () => {
     expect((await listIssueProjects(f.db, f.owner.id, f.org.id)).projects.length).toBe(1);
     expect((await portalTaskRefs(f.db, f.org.id)).size).toBe(2);
     expect(await portalWorkspace(f.db)).toBe(f.org.id);
-    // The portal is this workspace's alone: another one made later on the server doesn't get it (ADR 9001 §18).
+    // A single portal is this workspace's alone: another one made later on the server doesn't get it (ADR 9001 §18).
     const other = await createOrganization(f.db, f.owner.id, { name: "Consig" });
-    expect(await portalHere(f.db, f.org.id)).toBe(true);
-    expect(await portalHere(f.db, other.organization.id)).toBe(false);
+    expect(await portalOf(f.db, portal, f.org.id)).toBe(portal);
+    expect(await portalOf(f.db, portal, other.organization.id)).toBeNull();
   });
 
   test("what changes on the card goes to the task, and what changes on the task goes to the card", async () => {
@@ -542,9 +542,11 @@ describe("the approval portal's cards as tasks", () => {
     expect(told).toHaveLength(1);
     expect(told[0]?.body).toContain('"Carrossel antigo" (acme, carousel): o cliente pediu ajuste');
 
-    // The finished card is history: no task, and it isn't something to make on the board.
+    // The finished card is history: no task, nothing open to make, and listed under delivered/posted cards.
     expect(await portalTaskOf(f.db, f.org.id, finished.id)).toBeNull();
-    expect((await portalBoard(portal, "acme")).cards).toEqual({ todo: [], doing: [] });
+    const board = await portalBoard(portal, "acme");
+    expect({ todo: board.cards.todo, doing: board.cards.doing }).toEqual({ todo: [], doing: [] });
+    expect(board.cards.posted.map((c) => c.id)).toEqual([finished.id]);
     // Nothing is made twice.
     expect(await portalTasksTick(deps, portal)).toMatchObject({ created: 0, changes: [] });
     expect((await portal.cards()).length).toBe(3);

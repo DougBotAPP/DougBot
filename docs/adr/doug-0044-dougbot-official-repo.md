@@ -241,3 +241,29 @@ server running.
   Compose's network, so only the machine's port moves. Ports 80 and 443 can't be shared: a domain on both servers is
   still refused with the program that holds them (`portBusy`).
 - **Not done:** carrying a workspace from the original project's database into DougBot's.
+
+## Addendum 2026-12-18: the CLA workflow leaves this repository
+
+The CLA bot's workflow came with the original project (`.github/workflows/cla.yml`) and its job ran only in
+agentes.chat's own repository (`if: github.repository == …`). That condition never got a say: GitHub refuses
+`pull_request_target` on a public repository unless an Actions policy allows it, before any job is read, so every pull
+request here, ours and contributors' alike, carried a CLA run that ended in `startup_failure`, and contributors got an
+email for each one.
+
+- **The file is gone.** Contributions here are signed off (`dco.yml`, plain `pull_request`); nothing in this repository
+  needs `pull_request_target`, so no Actions policy is opened for it.
+- **`CLA.md` stays**, as the other license files of the original project do (addendum 2026-11-20).
+- **When the original project changes that workflow,** the daily merge (`acompanhar-oficial.yml`) meets a
+  modify/delete conflict on it; it is resolved by keeping it deleted.
+
+## Addendum 2026-12-19: the speech and WhatsApp images publish again
+
+`speech` had not been published since 2026-12-16 and `whatsapp` failed about every other time; the update only warned.
+
+- **Parakeet's files come from our own image.** Their author rewrote the repository on Hugging Face and the revision
+  `models.txt` pins answers 404. The same files are in the speech image published on 2026-12-16, so the Dockerfile takes
+  them from it by digest and still checks each sha256. That image must stay in the registry. The newer export upstream
+  is another model file, and taking it needs its transcriptions checked first.
+- **The WhatsApp gateway is cross-compiled.** Go's compiler ran under emulation for arm64 and often stopped for good,
+  until the 25-minute limit ended the build. Its build stage now runs on the machine's own platform with `xx`, clang and
+  the target's libraries, and `xx-verify` refuses a binary of the wrong platform.

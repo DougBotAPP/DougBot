@@ -9,7 +9,7 @@ import {
   uniqueNames,
 } from "../src/lib/delivery-kit";
 import { hostParts, qrCopyText, qrOpenUrl, readQr } from "../src/lib/qr-safety";
-import { crc32, zipPath, zipStore } from "../src/lib/zip-store";
+import { crc32, ZIP_LIMITS, ZipLimitError, zipLimit, zipPath, zipSize, zipStore } from "../src/lib/zip-store";
 
 const base = { kind: "file" as const, madeByAgent: true, fallback: "entrega" };
 
@@ -127,6 +127,27 @@ const item = (over: Partial<ApprovedDelivery>): ApprovedDelivery => ({
   ...over,
 });
 
+describe("an uploaded file listed without its content", () => {
+  // The Drive's list sends only id, kind, title and version: no file name, no content type.
+  const listed = (title: string) => ({ title, kind: "file" as const, madeByAgent: false, fallback: "file" });
+
+  test("keeps the extension its title has, not .bin", () => {
+    expect(deliveryFileName(listed("relatorio.pdf"))).toBe("relatorio.pdf");
+    expect(deliveryFileName(listed("ferias na praia.PNG"))).toBe("ferias na praia.png");
+    expect(deliveryFileName({ ...listed("planilha.xlsx"), version: 2, latest: 2 })).toBe("planilha v2.xlsx");
+  });
+
+  test("falls back to .bin only when the title has no extension either", () => {
+    expect(deliveryFileName(listed("contrato assinado"))).toBe("contrato assinado.bin");
+    expect(deliveryFileName(listed("Balanço 12.2026"))).toBe("Balanço 12.bin");
+  });
+
+  test("a real name or type, when it comes, still wins over the title", () => {
+    expect(deliveryFileName({ ...listed("relatorio.pdf"), fileName: "relatorio.docx" })).toBe("relatorio.docx");
+    expect(deliveryFileName({ ...listed("relatorio.pdf"), contentType: "image/png" })).toBe("relatorio.png");
+  });
+});
+
 describe("the approved kit", () => {
   test("only approved versions, in the order they were delivered, numbered in one folder", () => {
     const kit = approvedKit(
@@ -206,6 +227,30 @@ function readZip(bytes: Uint8Array) {
 }
 
 describe("the ZIP", () => {
+  test("its size counts the headers: what zipSize says is what zipStore writes", () => {
+    const files = [
+      { path: "Kit/01 - Orçamento.txt", data: new Uint8Array(10) },
+      { path: "Kit/02 - b.bin", data: new Uint8Array(0) },
+    ];
+    expect(zipSize(files.map((f) => ({ path: f.path, size: f.data.length })))).toBe(zipStore(files).length);
+    expect(zipSize([])).toBe(zipStore([]).length);
+  });
+
+  test("refuses, saying which limit, before an offset or a count can wrap around", () => {
+    const at = (size: number) => [{ path: "a", size }];
+    const overhead = zipSize(at(0));
+    expect(zipLimit(at(ZIP_LIMITS.bytes - overhead))).toBeNull();
+    expect(zipLimit(at(ZIP_LIMITS.bytes - overhead + 1))).toBe("zip.too_large");
+    // Data under the limit, headers past it: 20,000 files leave about 2 MB of headers.
+    const many = Array.from({ length: 20_000 }, (_, i) => ({ path: `kit/${i}`, size: 214_700 }));
+    expect(many.reduce((n, f) => n + f.size, 0)).toBeLessThan(ZIP_LIMITS.bytes);
+    expect(zipLimit(many)).toBe("zip.too_large");
+    expect(zipLimit([{ path: "n".repeat(70_000), size: 1 }])).toBe("zip.name_too_long");
+    const empty = { path: "a", data: new Uint8Array(0) };
+    expect(() => zipStore(Array.from({ length: ZIP_LIMITS.files + 1 }, () => empty))).toThrow(ZipLimitError);
+    expect(() => zipStore(Array.from({ length: ZIP_LIMITS.files + 1 }, () => empty))).toThrow("zip.too_many_files");
+  });
+
   test("CRC-32 as everyone computes it", () => {
     expect(crc32(new TextEncoder().encode("hello"))).toBe(0x3610a686);
     expect(crc32(new Uint8Array())).toBe(0);

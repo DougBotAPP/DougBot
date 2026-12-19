@@ -156,7 +156,7 @@ export function requestSecretTool(opts: {
         const file =
           !opts.browserOnly && (input.target === "file" || (input.target === undefined && Boolean(str(input.path))));
         const path = file ? pathInOwnFolder(opts.toolPath?.(str(input.path)) ?? "", ctx.agentId) : "";
-        if (file && (!path || path === ".agentes" || path.startsWith(".agentes/") || isAbsoluteMachinePath(path))) {
+        if (file && (!path || /^\.(dougbot|agentes)(\/|$)/.test(path) || isAbsoluteMachinePath(path))) {
           return { content: "With target file, give a path inside your workspace (e.g. .npmrc).", isError: true };
         }
         const rawSite = str(input.site).trim();

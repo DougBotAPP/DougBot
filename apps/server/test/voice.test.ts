@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { DOUGBOT_STORE_EXTENSION_ID } from "@dougbot/config";
 import { eq, schema } from "@dougbot/db";
 import { VOICE_MAX_BYTES } from "@dougbot/engine";
 import { type Browser, browser, createTestServer, signUp, type TestServer } from "./harness";
@@ -130,7 +131,7 @@ test("a server of one's own that asked for it hears when someone is about to rec
     {
       url: "http://speech.test/v1/warm",
       method: "POST",
-      headers: { authorization: "Bearer own-server-key", "x-agentes-org": orgId },
+      headers: { authorization: "Bearer own-server-key", "x-dougbot-org": orgId, "x-agentes-org": orgId },
     },
   ]);
 });
@@ -206,6 +207,35 @@ test("typed text and files go with the take, in one message", async () => {
   expect(voice).toHaveLength(1);
   expect(voice[0]?.body).toBe("Olha o arquivo\n\nAda, oi");
   expect(voice[0]?.meta.artifacts).toMatchObject([{ id: fileId, title: "notas.txt" }]);
+});
+
+test("what an older extension's panel says or types comes from the person's browser, the site's doesn't", async () => {
+  // Builds of the extension before 0.3.10 sent a take with no `tabLink`: the agent then opened the page in a
+  // browser of its own, out of the person's sight (docs/adr/doug-0079-person-browser.md, addendum 2026-12-18).
+  const { server, owner, orgId, channelId } = await start();
+  const panel = `chrome-extension://${DOUGBOT_STORE_EXTENSION_ID}`;
+  const form = new FormData();
+  form.set("file", new File([new Uint8Array(32)], "voz.webm"));
+  form.set("durationMs", "2000");
+  form.set("clientId", crypto.randomUUID());
+  const said = await owner(`/api/app/organizations/${orgId}/channels/${channelId}/voice`, {
+    method: "POST",
+    body: form,
+    origin: panel,
+  });
+  expect(said.status).toBe(202);
+  expect((await send(owner, orgId, channelId)).status).toBe(202);
+  const typed = await owner(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, {
+    json: { body: "Abre o console", clientId: crypto.randomUUID() },
+    origin: panel,
+  });
+  expect(typed.status).toBe(201);
+  expect(((await typed.json()) as { meta: Record<string, unknown> }).meta.fromBrowser).toBe(true);
+  await server.drain();
+  const voices = (await server.db.select().from(schema.messages).where(eq(schema.messages.channelId, channelId)))
+    .filter((m) => m.meta.voice)
+    .map((m) => m.meta.fromBrowser === true);
+  expect(voices.sort()).toEqual([false, true]);
 });
 
 test("the typed text and the files are refused as a typed message's would be, and nothing is stored", async () => {

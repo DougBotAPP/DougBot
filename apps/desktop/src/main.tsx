@@ -9,11 +9,11 @@ import { AppProvider } from "./app";
 import { toolWords } from "./control/activity";
 import type { LocalPhase, ServeProblem, SetupStep, Tailnet } from "./control/local-server";
 import { DesktopStore, orgName } from "./control/store";
-import { readPref } from "./hooks";
 import { createElectronHost, inElectron } from "./host/electron";
 import type { Scenario } from "./host/fake";
 import { type Host, WINDOW_NAMES, type WindowName } from "./host/types";
 import { LOCALE_PREF, loadDesktopI18n, pickLocale, switchDesktopLocale, systemLocale } from "./i18n/runtime";
+import { prefKey, readPref } from "./preferences";
 import { ToastProvider } from "./ui/Toast";
 import { baseName } from "./ui/time";
 import { WindowError } from "./WindowError";
@@ -80,7 +80,7 @@ void firstLanguage?.then((language) => {
 });
 // A language picked in Preferences reaches every open window.
 window.addEventListener("storage", (e) => {
-  if (e.key === `agentes.desktop.${LOCALE_PREF}`) {
+  if (e.key === prefKey(LOCALE_PREF)) {
     switchDesktopLocale(i18n, systemLocale(), host.platform, { webStrings: needWebAssets });
   }
 });

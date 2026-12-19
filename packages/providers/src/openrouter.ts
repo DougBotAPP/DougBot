@@ -9,7 +9,7 @@ import {
   type TokenPrices,
   usdToNanoUsd,
 } from "./catalog";
-import { brokenOff, openAIError, saidIn } from "./openai";
+import { brokenOff, cachesAtBreakpoints, openAIError, saidIn } from "./openai";
 import {
   type ContentBlock,
   deniedError,
@@ -341,9 +341,15 @@ interface Chunk {
   }[];
 }
 
+interface TextPart {
+  type: "text";
+  text: string;
+  cache_control?: { type: "ephemeral"; ttl?: "1h" };
+}
+
 type Message =
-  | { role: "system"; content: { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl?: "1h" } }[] }
-  | { role: "user"; content: string }
+  | { role: "system"; content: TextPart[] }
+  | { role: "user"; content: string | TextPart[] }
   | { role: "tool"; tool_call_id: string; content: string }
   | {
       role: "assistant";
@@ -353,6 +359,30 @@ type Message =
     };
 
 const isClaude = (model: string) => /^~?anthropic\//.test(model);
+
+/** Models that cache a prompt only at its breakpoints, for 5 minutes (OpenRouter's "Prompt caching", Alibaba's). */
+const EXPLICIT_CACHE = new Set([
+  "deepseek/deepseek-v3.2",
+  "qwen/qwen3-max",
+  "qwen/qwen-plus",
+  "qwen/qwen3.6-plus",
+  "qwen/qwen3-coder-plus",
+  "qwen/qwen3-coder-flash",
+]);
+
+/**
+ * The breakpoint a marked block carries for this model, and how many fit. Claude takes four, one of them the automatic
+ * one on top, and an hour (`cacheTtl`); GPT-5.6 and later, three beside their own (OpenRouter turns the marker into
+ * OpenAI's); the models that cache only where told, four. Null: the model caches the prefix by itself.
+ */
+function breakpointsOf(
+  request: ModelRequest,
+): { control: NonNullable<TextPart["cache_control"]>; room: number } | null {
+  if (isClaude(request.model))
+    return { control: { type: "ephemeral", ...(request.cacheTtl === "1h" ? { ttl: "1h" } : {}) }, room: 3 };
+  if (cachesAtBreakpoints(request.model)) return { control: { type: "ephemeral" }, room: 3 };
+  return EXPLICIT_CACHE.has(request.model) ? { control: { type: "ephemeral" }, room: 4 } : null;
+}
 
 /** The `reasoning` to send: the nearest effort the model takes (a tie goes up), thinking off only where it can be. */
 export function reasoningFor(
@@ -371,20 +401,19 @@ export function reasoningFor(
   return best ? { effort: best } : undefined;
 }
 
-function toMessages(request: ModelRequest, claude: boolean): Message[] {
+function toMessages(request: ModelRequest, compatible: boolean): Message[] {
+  const points = compatible ? null : breakpointsOf(request);
   const blocks = typeof request.system === "string" ? [{ text: request.system, cache: true }] : request.system;
-  const system = blocks
-    .filter((b) => b.text.length > 0)
-    .map((b) => ({
-      type: "text" as const,
+  const kept = blocks.filter((b) => b.text.length > 0);
+  // The history's end takes one breakpoint; the system's latest ones the rest.
+  const marked = points ? kept.flatMap((b, i) => (b.cache ? [i] : [])).slice(-(points.room - 1)) : [];
+  const system = kept.map(
+    (b, i): TextPart => ({
+      type: "text",
       text: b.text,
-      // Claude caches only at its breakpoints (an hour with `cacheTtl`); the others cache a prompt's prefix by themselves.
-      ...(claude && b.cache
-        ? {
-            cache_control: { type: "ephemeral" as const, ...(request.cacheTtl === "1h" ? { ttl: "1h" as const } : {}) },
-          }
-        : {}),
-    }));
+      ...(points && marked.includes(i) ? { cache_control: points.control } : {}),
+    }),
+  );
   const out: Message[] = system.length > 0 ? [{ role: "system", content: system }] : [];
   // ponytail: images left out for every model; send them once the catalog knows which OpenRouter models read images.
   for (const m of withoutImages(request.messages, request.model)) {
@@ -412,7 +441,20 @@ function toMessages(request: ModelRequest, claude: boolean): Message[] {
       if (b.type === "tool_result")
         out.push({ role: "tool", tool_call_id: b.toolUseId, content: b.isError ? `ERROR: ${b.content}` : b.content });
     }
-    if (text) out.push({ role: "user", content: text });
+    // Where the history ends and the turn's notes begin (`laidOut`), a part of its own carries the breakpoint.
+    const end = points ? parts.map((b) => b.type === "text" && Boolean(b.cache && b.text)).lastIndexOf(true) : -1;
+    if (points && end >= 0) {
+      const said = (from: ContentBlock[]) =>
+        from.flatMap((b) => (b.type === "text" && b.text ? [b.text] : [])).join("\n\n");
+      const rest = said(parts.slice(end + 1));
+      out.push({
+        role: "user",
+        content: [
+          { type: "text", text: said(parts.slice(0, end + 1)), cache_control: points.control },
+          ...(rest ? [{ type: "text" as const, text: rest }] : []),
+        ],
+      });
+    } else if (text) out.push({ role: "user", content: text });
   }
   return out;
 }
@@ -464,7 +506,7 @@ function effortRefusal(error: unknown): { wanted: string; supported: string[] } 
 /** What each endpoint said it takes, per `${baseURL}|${model}`: learned once, so the refusal costs one turn, not every. */
 const effortSupport = new Map<string, readonly string[]>();
 
-function toBody(request: ModelRequest, compatible: boolean, id?: string) {
+function toBody(request: ModelRequest, compatible: boolean, id?: string, session?: string) {
   const claude = !compatible && isClaude(request.model);
   const reasoning = compatible ? undefined : reasoningFor(request.effort, modelInfo(request.model));
   // A workspace endpoint (#432): Chat Completions' own `reasoning_effort`, which OpenAI, vLLM, LiteLLM and most gateways
@@ -478,7 +520,7 @@ function toBody(request: ModelRequest, compatible: boolean, id?: string) {
         : undefined;
   return {
     model: request.model,
-    messages: toMessages(request, claude),
+    messages: toMessages(request, compatible),
     max_tokens: request.maxTokens,
     stream: true as const,
     ...(request.tools && request.tools.length > 0
@@ -506,6 +548,8 @@ function toBody(request: ModelRequest, compatible: boolean, id?: string) {
     ...(compatible ? { stream_options: { include_usage: true } } : {}),
     // Claude's automatic caching also covers the growing conversation of a tool loop.
     ...(claude ? { cache_control: { type: "ephemeral" as const } } : {}),
+    // Every call of a conversation goes to the provider that holds its cache, from the first one on.
+    ...(!compatible && session ? { session_id: session } : {}),
   };
 }
 
@@ -579,8 +623,9 @@ function routerError(error: unknown, compatible: boolean): ProviderError {
  *
  * - System blocks as one system message; tool calls and results as `tool_calls` and `tool` messages; tools (the
  *   stable ones first, each part by name) sent on every call. Claude's ids get cache breakpoints (its system blocks
- *   marked `cache`, an hour with `cacheTtl`, and automatic caching on top); every other model caches a prompt's prefix
- *   by itself.
+ *   marked `cache` and the history's end, an hour with `cacheTtl`, and automatic caching on top), and so do the other
+ *   models that cache there (`breakpointsOf`); the rest cache a prompt's prefix by themselves. `session_id` keeps a
+ *   conversation on the provider that holds its cache.
  * - `effort` → `reasoning` at the nearest effort the model takes; `none` turns thinking off only where it can be.
  *   Its `reasoning_details` come back as one `opaque` block, sent back unchanged in tool loops.
  * - `outputSchema` → `response_format` (strict JSON Schema), only to upstream providers that honor it.
@@ -604,7 +649,7 @@ export function createOpenRouterProvider(
   const compatible = options.compatible;
   return {
     id: compatible?.id ?? "openrouter",
-    async stream(input, { apiKey, endpoint, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
+    async stream(input, { apiKey, endpoint, session, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
       // OpenRouter's calls on a key that names its own address: DougBot's wallet relay serving the navigator
       // (docs/adr/doug-0135-doug-wallet.md §8.5), which answers in OpenRouter's own shape, its cost included.
@@ -637,7 +682,10 @@ export function createOpenRouterProvider(
           fetch: options.fetch,
         });
         // An effort the endpoint refused before goes out already mapped, so only the first turn pays for learning it.
-        const body = toBody(request, compatible !== undefined, compatible?.id) as unknown as Record<string, unknown>;
+        const body = toBody(request, compatible !== undefined, compatible?.id, session) as unknown as Record<
+          string,
+          unknown
+        >;
         const supportKey = compatible ? `${compatible.baseURL}|${request.model}` : undefined;
         const support = supportKey ? effortSupport.get(supportKey) : undefined;
         const asked = typeof body.reasoning_effort === "string" ? body.reasoning_effort : undefined;

@@ -12,6 +12,16 @@ export function firstSignInStep(opened: {
   return opened.email ? "email" : opened.googleFirst ? "google" : "where";
 }
 
+/** Leave sign-ins with a destination and people adding an account on their usual path. */
+export function offersDougDemo(
+  opening: ReturnType<typeof firstSignInStep>,
+  current: string | null,
+  choosingServer: boolean,
+  returnTo: string | null,
+) {
+  return opening !== "email" && !current && !choosingServer && !returnTo;
+}
+
 /**
  * The server an answer was chosen from, until the sign-in mounts again. A change of server remounts every screen under the
  * app's providers (one query cache per server), so the sign-in can't carry its step over the change itself.

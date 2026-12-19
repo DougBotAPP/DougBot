@@ -261,12 +261,14 @@ function TaskList({
           <Text tone="muted" style={styles.centerText}>
             {t("mobile.issues.loadFailed")}
           </Text>
-          <Button
-            variant="secondary"
-            size="sm"
-            label={t("mobile.common.retry")}
-            onPress={() => void issues.refetch()}
-          />
+          <View>
+            <Button
+              variant="secondary"
+              size="sm"
+              label={t("mobile.common.retry")}
+              onPress={() => void issues.refetch()}
+            />
+          </View>
         </View>
       ) : empty ? (
         <FirstUse place="tasks" acts={mayNew} label={t("mobile.issues.new")} onPress={onNew} />
@@ -567,12 +569,14 @@ function TeamView({ right, views, admin }: { right: ReactNode; views: ReactNode;
           <Text tone="muted" style={styles.centerText}>
             {t("mobile.issues.loadFailed")}
           </Text>
-          <Button
-            variant="secondary"
-            size="sm"
-            label={t("mobile.common.retry")}
-            onPress={() => void source.refetch()}
-          />
+          <View>
+            <Button
+              variant="secondary"
+              size="sm"
+              label={t("mobile.common.retry")}
+              onPress={() => void source.refetch()}
+            />
+          </View>
         </View>
       ) : (
         <TeamLanes lanes={lanes} inReview={inReview} today={today} range={range} mine={!admin} onOpen={open} />

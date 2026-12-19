@@ -169,3 +169,68 @@ export function bySector<S extends Sector, T extends Listed>(
     rest: rows.filter((r) => !sectorOf.has(r.key)),
   };
 }
+
+/*
+ * Todas grouped (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-18): a list that only runs by its last message
+ * read as a mess once it held a few dozen conversations, and pinned faces with no name told nobody which chat was
+ * which. Each person chooses, in this browser, how Todas stands: in their categories and the team's sectors, by kind
+ * of conversation, or as one list; and whether what they pinned shows as rows with its name or as a strip of faces.
+ */
+
+/** How Todas stands: in categories and sectors, by kind, or as one list. */
+export type ListGrouping = "category" | "kind" | "none";
+export const LIST_GROUPINGS: readonly ListGrouping[] = ["category", "kind", "none"];
+
+/** How the pinned conversations show on Todas: rows with their name (the default) or a strip of faces. */
+export type PinsLook = "rows" | "faces";
+export const PINS_LOOKS: readonly PinsLook[] = ["rows", "faces"];
+
+export interface ListArrangement {
+  group: ListGrouping;
+  pins: PinsLook;
+}
+
+export const DEFAULT_ARRANGEMENT: ListArrangement = { group: "category", pins: "rows" };
+
+/** A saved arrangement read back; anything unknown (an older or a broken value) is the default's. */
+export function arrangementOf(saved: unknown): ListArrangement {
+  const v = (saved && typeof saved === "object" ? saved : {}) as Partial<Record<keyof ListArrangement, unknown>>;
+  return {
+    group: LIST_GROUPINGS.includes(v.group as ListGrouping) ? (v.group as ListGrouping) : DEFAULT_ARRANGEMENT.group,
+    pins: PINS_LOOKS.includes(v.pins as PinsLook) ? (v.pins as PinsLook) : DEFAULT_ARRANGEMENT.pins,
+  };
+}
+
+/** The kinds of conversation, in the order Todas shows them by kind. */
+export type ConversationKind = "agents" | "people" | "groups";
+export const CONVERSATION_KINDS: readonly ConversationKind[] = ["agents", "people", "groups"];
+
+/** A conversation's kind, read from its key. */
+export const kindOfKey = (key: ConversationKey): ConversationKind =>
+  key.startsWith("a:") ? "agents" : key.startsWith("p:") ? "people" : "groups";
+
+/** Todas by kind: agents, people, then groups, each in the order the rows came; a kind with none left out. */
+export function byKind<T extends Listed>(rows: readonly T[]): { kind: ConversationKind; rows: T[] }[] {
+  return CONVERSATION_KINDS.map((kind) => ({ kind, rows: rows.filter((r) => kindOfKey(r.key) === kind) })).filter(
+    (part) => part.rows.length > 0,
+  );
+}
+
+/**
+ * Todas in the person's categories: each one with its rows in the order they came (the list's, newest first), in the
+ * person's order of categories, then the rest. A category with none of `rows` is left out (its tab still shows it), and
+ * a conversation in two categories shows in the first.
+ */
+export function byFolder<T extends Listed>(
+  rows: readonly T[],
+  folders: readonly SidebarFolder[],
+): { folders: { folder: SidebarFolder; rows: T[] }[]; rest: T[] } {
+  const inFolder = new Map<string, string>();
+  for (const f of folders) for (const k of f.items) if (!inFolder.has(k)) inFolder.set(k, f.id);
+  return {
+    folders: folders
+      .map((folder) => ({ folder, rows: rows.filter((r) => inFolder.get(r.key) === folder.id) }))
+      .filter((f) => f.rows.length > 0),
+    rest: rows.filter((r) => !inFolder.has(r.key)),
+  };
+}

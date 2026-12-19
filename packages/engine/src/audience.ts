@@ -209,6 +209,34 @@ export const seesAgentDetails = (a: AgentAccessFields, userId: string, membershi
   editsAgent(a, userId, membership) ||
   (can(membership, "talk_to_agents") && keptFor(a, userId, membership?.roleIds ?? []));
 
+/**
+ * Whether work done for `userId` may read the agent's private workings: its own instructions and goal, the memory it
+ * keeps, the rules its owner gave it and the skills it wrote (docs/adr/doug-0201-agents-answer-the-whole-team.md §3).
+ * Who they weren't kept from (`keptFor`) and who edits the agent (`editsAgent`), so a prompt never holds what the
+ * agent's page wouldn't show that person. Open for an agent nobody owns, and with nobody behind the work (`null`): it
+ * is the agent's own then.
+ */
+export async function workingsOpenTo(
+  db: Executor,
+  orgId: string,
+  a: AgentAccessFields,
+  userId: string | null,
+): Promise<boolean> {
+  if (!a.ownerUserId || !userId || a.ownerUserId === userId || a.audienceMode === "everyone") return true;
+  const membership = await getMembership(db, userId, orgId);
+  return keptFor(a, userId, membership?.roleIds ?? []) || editsAgent(a, userId, membership);
+}
+
+/**
+ * `workingsOpenTo` in SQL, for an `agents` row aliased `alias` and a person id expression: what a message's author may
+ * join while a run reads those workings (`messages.ts`).
+ */
+export const workingsOpenSql = (alias: string, userId: SQL): SQL<boolean> => {
+  const a = sql.raw(alias);
+  return sql<boolean>`(${a}.owner_user_id is null or ${a}.audience_mode = 'everyone'
+    or coalesce(${keptForSql(alias, userId)} or ${editsAgentSql(alias, userId)}, false))`;
+};
+
 /** What a person may do with an agent, as the apps read it beside `canTalk`. */
 export const agentRights = (a: AgentAccessFields, userId: string, membership: Viewer) => ({
   canManage: managesAgent(a, userId, membership),

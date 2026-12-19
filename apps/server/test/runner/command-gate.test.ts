@@ -94,16 +94,16 @@ test.skipIf(!hasGit)(
   "a script a command runs is read too: a shell script as commands, other code by what it spells out",
   async () => {
     const { work } = gitRepo(dirs);
-    mkdirSync(path.join(work, ".agentes"));
-    writeFileSync(path.join(work, ".agentes", "run-1.sh"), "# ship it\nnpm test\ngit push origin develop\n");
-    writeFileSync(path.join(work, ".agentes", "run-2.sh"), "git status\ngit push origin HEAD\n");
-    writeFileSync(path.join(work, ".agentes", "run-3.py"), 'import subprocess\nsubprocess.run(["git", "push"])\n');
+    mkdirSync(path.join(work, ".dougbot"));
+    writeFileSync(path.join(work, ".dougbot", "run-1.sh"), "# ship it\nnpm test\ngit push origin develop\n");
+    writeFileSync(path.join(work, ".dougbot", "run-2.sh"), "git status\ngit push origin HEAD\n");
+    writeFileSync(path.join(work, ".dougbot", "run-3.py"), 'import subprocess\nsubprocess.run(["git", "push"])\n');
     const script = (command: string) => gate(command, work, { script: true });
-    expect(await script("bash .agentes/run-1.sh")).toContain("This push goes to the default branch develop");
-    expect(await script("bash .agentes/run-2.sh")).toBeNull();
-    expect(await script("python3 .agentes/run-3.py")).toContain("This runs git push in a way the computer can't read");
+    expect(await script("bash .dougbot/run-1.sh")).toContain("This push goes to the default branch develop");
+    expect(await script("bash .dougbot/run-2.sh")).toBeNull();
+    expect(await script("python3 .dougbot/run-3.py")).toContain("This runs git push in a way the computer can't read");
     // Without `script` only the command line is read.
-    expect(await gate("bash .agentes/run-1.sh", work)).toBeNull();
+    expect(await gate("bash .dougbot/run-1.sh", work)).toBeNull();
   },
 );
 
@@ -207,9 +207,9 @@ test.skipIf(!hasGit)(
     });
     expect(await hold("git push --force origin cursor/pap-582-fix", work)).toMatchObject({ never: true });
     // A script it runs: the delete in it outranks a push a person could approve on the command line.
-    mkdirSync(path.join(work, ".agentes"));
-    writeFileSync(path.join(work, ".agentes", "clean.sh"), "git push origin --delete old\n");
-    expect((await hold("bash .agentes/clean.sh", work, { script: true }))?.never).toBe(true);
+    mkdirSync(path.join(work, ".dougbot"));
+    writeFileSync(path.join(work, ".dougbot", "clean.sh"), "git push origin --delete old\n");
+    expect((await hold("bash .dougbot/clean.sh", work, { script: true }))?.never).toBe(true);
     // Someone else's branch is ordinary work here: the proxy decides it with a person's grant.
     expect(await hold("git push origin cursor/pap-582-fix", work)).toBeNull();
     const push = lonePush("git push origin cursor/pap-582-fix");
@@ -256,19 +256,19 @@ test.skipIf(!hasGit)(
     other.git("remote", "set-url", "origin", "https://github.com/beta/app.git");
     expect(await merge(`cd ${other.work} && gh pr merge 12`)).toBeNull();
     // The script a run_code writes is read like the command, and any other language stays held.
-    mkdirSync(path.join(work, ".agentes"));
-    writeFileSync(path.join(work, ".agentes", "run-1.sh"), "#!/bin/bash\nset -e\ngh pr merge 12 --squash\n");
-    writeFileSync(path.join(work, ".agentes", "run-2.py"), "gh pr merge 12\n");
-    writeFileSync(path.join(work, ".agentes", "run-3.sh"), "gh pr merge 12 && vercel deploy --prod\n");
-    expect(await merge("bash .agentes/run-1.sh")).toEqual({ repo: "acme/app", pr: 12, ref: null });
-    expect(await merge("python3 .agentes/run-2.py")).toBeNull();
-    expect(await merge("bash .agentes/run-3.sh")).toBeNull();
+    mkdirSync(path.join(work, ".dougbot"));
+    writeFileSync(path.join(work, ".dougbot", "run-1.sh"), "#!/bin/bash\nset -e\ngh pr merge 12 --squash\n");
+    writeFileSync(path.join(work, ".dougbot", "run-2.py"), "gh pr merge 12\n");
+    writeFileSync(path.join(work, ".dougbot", "run-3.sh"), "gh pr merge 12 && vercel deploy --prod\n");
+    expect(await merge("bash .dougbot/run-1.sh")).toEqual({ repo: "acme/app", pr: 12, ref: null });
+    expect(await merge("python3 .dougbot/run-2.py")).toBeNull();
+    expect(await merge("bash .dougbot/run-3.sh")).toBeNull();
     // Past what is read of a script, anything could follow.
     writeFileSync(
-      path.join(work, ".agentes", "run-4.sh"),
+      path.join(work, ".dougbot", "run-4.sh"),
       `gh pr merge 12\n#${"x".repeat(1024 * 1024)}\nvercel deploy --prod\n`,
     );
-    expect(await merge("bash .agentes/run-4.sh")).toBeNull();
+    expect(await merge("bash .dougbot/run-4.sh")).toBeNull();
     // No list, no merge.
     expect(await allowedMerge("gh pr merge 12 -R acme/app", { cwd: work, repos: [] })).toBeNull();
   },

@@ -11,7 +11,14 @@ import { formatTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { aiStateOf, noAiCardShown } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
-import { introCards, introLeadKey, isRightHand, offersTeamSetup, welcomeOpen } from "@dougbot/client/lib/right-hand";
+import {
+  firstTaskOpen,
+  introCards,
+  introLeadKey,
+  isRightHand,
+  offersTeamSetup,
+  welcomeOpen,
+} from "@dougbot/client/lib/right-hand";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { AgentSticker, Button, Message, MessageText, WAVE_SECONDS } from "@dougbot/ui";
 import { useState } from "react";
@@ -61,15 +68,16 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
   const messages = useMessages(org.id, channelId).data;
   // Its stored greeting of someone who joined asks what they look after: until they answer, nothing else here asks.
   const welcomed = welcomeOpen(messages, org.role === "owner");
+  const guided = !held && firstTaskOpen(messages);
   const cards = introCards({
     noAi: noAi && aiKnown,
     aiKnown,
     askStyle: org.agentStyle === null,
     held,
     noAiCard: messages?.some((m) => noAiCardShown(m.meta)),
-    checklist,
+    checklist: guided ? "none" : checklist,
     answered: useTeamAnswered(org.id, team),
-    welcomed,
+    welcomed: welcomed || guided,
   });
   // Picked here: its card stays where it was, answered, instead of leaving the moment the workspace has a style.
   const [styled, setStyled] = useState<AgentStyle | null>(null);
@@ -96,9 +104,14 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
         {/* The wrapper a typed message's Markdown has (MessageBody): without it, a paragraph keeps the browser's margins. */}
         <div className="md md--message">
           <p>
-            <b>{t(modeKey(org, "rightHand.intro.greeting"), agentGrammar(agent.name))}</b>
+            <b>
+              {t(
+                guided ? "onboarding.first.hello" : modeKey(org, "rightHand.intro.greeting"),
+                agentGrammar(agent.name),
+              )}
+            </b>
           </p>
-          <p>{t(modeKey(org, introLeadKey(held, team.length > 0)))}</p>
+          {!guided && <p>{t(modeKey(org, introLeadKey(held, team.length > 0)))}</p>}
         </div>
       </MessageText>
       {wave && (
@@ -125,7 +138,7 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
           {t("rightHand.intro.connect.text")}
         </RequestNote>
       )}
-      <FirstRunCard agent={agent} channelId={channelId} />
+      {!guided && <FirstRunCard agent={agent} channelId={channelId} />}
       {(cards.includes("style") || styled) && <StyleCard agent={agent} picked={styled} onPicked={setStyled} />}
       {offersTeamSetup({
         noAi,
@@ -135,7 +148,7 @@ export function RightHandIntro({ agent, channelId }: { agent: Agent; channelId: 
         cards,
         held,
         checklist,
-        welcomed,
+        welcomed: welcomed || guided,
       }) && (
         <p className="rh-intro__again small muted">
           {t(modeKey(org, "rightHand.intro.again.question"))}{" "}
@@ -189,6 +202,7 @@ function StyleCard({
               done: true,
               text: (
                 <Trans
+                  t={t}
                   i18nKey="question.answeredByYou"
                   values={{ answer: t(`rightHand.intro.style.${picked}`) }}
                   components={{ b: <b /> }}

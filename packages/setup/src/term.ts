@@ -9,6 +9,7 @@
  * when the output isn't a terminal (logs, pipes, --json's stderr in a file).
  */
 import { emitKeypressEvents } from "node:readline";
+import { dougbotEnv } from "./env";
 import { brandText } from "./lib";
 
 export type Depth = 1 | 4 | 8 | 24;
@@ -71,7 +72,7 @@ export interface TermOptions {
   depth?: Depth;
   unicode?: boolean;
   columns?: number;
-  /** The program that started this one opened the frame (default: AGENTES_FRAME=1 in `env`): no logo, no ┌. */
+  /** The program that started this one opened the frame (default: DOUGBOT_FRAME=1 in `env`, or AGENTES_FRAME=1 from an older installer): no logo, no ┌. */
   inherited?: boolean;
   now?: () => number;
   every?: (ms: number, tick: () => void) => () => void;
@@ -372,7 +373,7 @@ export function createTerm(o: TermOptions = {}) {
       return () => clearInterval(id);
     });
   const raw = tty && input.isTTY === true && typeof input.setRawMode === "function";
-  const inherited = o.inherited ?? env.AGENTES_FRAME === "1";
+  const inherited = o.inherited ?? dougbotEnv(env, "DOUGBOT_FRAME") === "1";
 
   // Each style closes only itself (22 bold and dim, 39 the color), so they nest: a link inside a bold line.
   const paint = (open: string, close: string) => (text: string) =>

@@ -214,10 +214,12 @@ function MadeWords({
   importedKey: string;
   what?: string;
 }) {
+  const { t } = useTranslation();
   const place: ReactNode = made.link ? <PlaceLink target={made.link} /> : <span />;
   if (made.imported) {
     return (
       <Trans
+        t={t}
         i18nKey={importedKey as never}
         values={{ name: made.name, file: made.imported }}
         components={[<b key="name" />, <b key="file" />]}
@@ -227,6 +229,7 @@ function MadeWords({
   }
   return made.place ? (
     <Trans
+      t={t}
       i18nKey={i18nKey as never}
       values={{ name: made.name, place: made.place, what }}
       components={[<b key="b" />, place]}
@@ -234,6 +237,7 @@ function MadeWords({
     />
   ) : (
     <Trans
+      t={t}
       i18nKey={plainKey as never}
       values={{ name: made.name, what }}
       components={[<b key="b" />]}

@@ -14,6 +14,7 @@ import {
   CLI_MCP_TRANSPORTS,
   INSTALLABLE_CLIS,
   limitIp,
+  uploadHeaderOf,
 } from "@dougbot/adapters";
 import {
   ARTIFACT_LIMITS,
@@ -1938,15 +1939,17 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
     if (Number(c.req.header("content-length") ?? "0") > max) return tooLarge();
     const uploadId = c.req.param("uploadId");
     if (!UUID.test(uploadId)) return apiError(c, 404, "upload.not_found", "Upload not found");
+    // Runners send DougBot's names and the older ones; one not yet updated sends only the older (doug-0209).
+    const header = (name: string) => c.req.header(name);
     let name = "file";
     try {
-      name = decodeURIComponent(c.req.header("x-agentes-file-name") ?? "") || "file";
+      name = decodeURIComponent(uploadHeaderOf(header, "name") ?? "") || "file";
     } catch {
-      return apiError(c, 400, "invalid_request", "x-agentes-file-name must be URI-encoded");
+      return apiError(c, 400, "invalid_request", "x-dougbot-file-name must be URI-encoded");
     }
-    const headerUpload = c.req.header("x-agentes-upload-id");
+    const headerUpload = uploadHeaderOf(header, "uploadId");
     if (headerUpload && headerUpload !== uploadId) {
-      return apiError(c, 400, "invalid_request", "x-agentes-upload-id does not match the URL");
+      return apiError(c, 400, "invalid_request", "x-dougbot-upload-id does not match the URL");
     }
     const bytes = await readCapped(c.req.raw, max);
     if (!bytes) return tooLarge();
@@ -1958,7 +1961,7 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
           machineId: machine.id,
           name: name.slice(0, 255),
           contentType: c.req.header("content-type") ?? "application/octet-stream",
-          sha256: c.req.header("x-agentes-sha256") ?? "",
+          sha256: uploadHeaderOf(header, "sha256") ?? "",
           body: bytes,
         },
       );

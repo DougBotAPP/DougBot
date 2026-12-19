@@ -1,6 +1,13 @@
-import { type PortalClientAccount, type PortalClientColor, type PortalContact, useApi } from "@dougbot/client";
+import {
+  type PortalClientAccount,
+  type PortalClientColor,
+  type PortalContact,
+  type PortalPolicy,
+  useApi,
+  useSetPortalClientPolicy,
+} from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
-import { portalErrorText } from "@dougbot/client/lib/portal";
+import { PORTAL_POLICIES, portalErrorText } from "@dougbot/client/lib/portal";
 import { readyLocales } from "@dougbot/i18n/locale";
 import {
   Button,
@@ -28,11 +35,11 @@ function languageName(code: string | null, fallback: string): string {
 }
 
 /**
- * The clients of the installation's own approval portal (docs/adr/doug-0031-embedded-approval-portal.md), in Settings:
+ * The clients of the workspace's own portal (docs/adr/doug-0031-embedded-approval-portal.md), in Settings:
  * each client, its contacts (an e-mail, a WhatsApp number, or both) and the address of its own link, which opens its
  * page with no account. A person who may give agents work adds a client, edits its contacts, copies its link, makes a
- * new one (revoking the old), or removes the client. On a server whose portal is a bridge's the section isn't listed
- * (`approvalPortalEmbedded`).
+ * new one (revoking the old), or removes the client. In the workspace a bridge serves the section isn't listed
+ * (`portalEmbeddedHere`).
  */
 export function PortalClientsSection() {
   const { t, i18n } = useTranslation();
@@ -41,7 +48,7 @@ export function PortalClientsSection() {
   // A client with no language of its own is told in the workspace owner's: the member reading this is told in their
   // own, which is what the select's "the team's language" says.
   const ownerLocale = i18n.language;
-  // This page exists only where the server has its own portal (`approvalPortalEmbedded`), so `portal` is here.
+  // This page exists only where the server keeps the workspace's portal, so `portal` is here.
   const portal = api.portal as NonNullable<typeof api.portal>;
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -72,20 +79,27 @@ export function PortalClientsSection() {
     onError: fail,
   });
 
+  const setPolicy = useSetPortalClientPolicy(org.id);
   const save = useMutation({
-    mutationFn: (input: {
+    mutationFn: async (input: {
       client: string;
       name: string;
       contacts: PortalContact[];
       color: PortalClientColor | null;
       locale: string | null;
-    }) =>
-      portal.saveClient(org.id, input.client, {
+      portalPolicy: PortalPolicy;
+    }) => {
+      const saved = await portal.saveClient(org.id, input.client, {
         name: input.name,
         contacts: input.contacts,
         color: input.color,
         locale: input.locale,
-      }),
+      });
+      if (portal.setClientPortalPolicy) {
+        await portal.setClientPortalPolicy(org.id, saved.client, input.portalPolicy);
+      }
+      return saved;
+    },
     onSuccess: () => {
       setEditing(null);
       void invalidate();
@@ -172,6 +186,39 @@ export function PortalClientsSection() {
                     language: languageName(client.locale || ownerLocale, i18n.language),
                   })}
                 </p>
+                <div className="portal-clients__policy">
+                  <Field
+                    label={t("portal.policy.label")}
+                    hint={{
+                      name: t("portal.policy.label"),
+                      text: t(
+                        (client.portalPolicy ?? "optional") === "required"
+                          ? "portal.policy.requiredHint"
+                          : "portal.policy.optionalHint",
+                      ),
+                    }}
+                  >
+                    <Select<PortalPolicy>
+                      size="sm"
+                      aria-label={`${t("portal.policy.label")}: ${client.name}`}
+                      value={client.portalPolicy ?? "optional"}
+                      disabled={!changes || setPolicy.isPending}
+                      onValueChange={(next) =>
+                        setPolicy.mutate(
+                          { client: client.client, portalPolicy: next },
+                          {
+                            onSuccess: () => toast.show(t("portal.policy.saved")),
+                            onError: fail,
+                          },
+                        )
+                      }
+                      options={PORTAL_POLICIES.map((value) => ({
+                        value,
+                        label: t(`portal.policy.${value}`),
+                      }))}
+                    />
+                  </Field>
+                </div>
                 <div className="portal-clients__link">
                   {links[client.client] ? (
                     <>
@@ -294,11 +341,13 @@ function ClientEditorDialog({
     contacts: PortalContact[];
     color: PortalClientColor | null;
     locale: string | null;
+    portalPolicy: PortalPolicy;
   }) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [locale, setLocale] = useState<string>(client?.locale ?? "");
+  const [portalPolicy, setPortalPolicy] = useState<PortalPolicy>(client?.portalPolicy ?? "optional");
   const [name, setName] = useState(client?.name ?? "");
   const [id, setId] = useState(client?.client ?? "");
   const color: PortalClientColor | null = client?.color ?? null;
@@ -331,6 +380,7 @@ function ClientEditorDialog({
       color,
       // Empty is the workspace owner's own language, sent as none.
       locale: locale || null,
+      portalPolicy,
     });
   };
   return (
@@ -362,6 +412,22 @@ function ClientEditorDialog({
                 { value: "none", label: t("portalClients.localeOwner") },
                 ...readyLocales().map((l) => ({ value: l.code, label: l.native })),
               ]}
+            />
+          </Field>
+          <Field
+            label={t("portal.policy.label")}
+            hint={{
+              name: t("portal.policy.label"),
+              text: t(portalPolicy === "required" ? "portal.policy.requiredHint" : "portal.policy.optionalHint"),
+            }}
+          >
+            <Select<PortalPolicy>
+              value={portalPolicy}
+              onValueChange={setPortalPolicy}
+              options={PORTAL_POLICIES.map((value) => ({
+                value,
+                label: t(`portal.policy.${value}`),
+              }))}
             />
           </Field>
         </div>

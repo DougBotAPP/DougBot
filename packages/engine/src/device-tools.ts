@@ -255,7 +255,7 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
           if (artifact.kind !== "file")
             return refusal(`Artifact ${file} is a ${artifact.kind}, not an app file.`, "device.bad_file");
           const raw = await storedFileOfArtifact(deps.artifacts, actor, ctx.orgId, file);
-          path = `.agentes/phone/${Date.now()}-${cleanFileName(raw.name)}`;
+          path = `.dougbot/phone/${Date.now()}-${cleanFileName(raw.name)}`;
           const hub = hubOf() as MachineCaller;
           await withConnectedMachine(hub, ctx, { machineId: r.host.id, ...r.scope }, (c) =>
             copyToComputer({ ...deps.artifacts, publicUrl: deps.publicUrl }, ctx, c, path, raw),

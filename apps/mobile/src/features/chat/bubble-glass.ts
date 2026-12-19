@@ -49,7 +49,11 @@ const LIGHT_OWN_RIM = {
   borderBottomColor: "rgba(80, 150, 0, 0.3)",
 };
 
-export function bubbleGlass(scheme: Scheme, mine: boolean): BubbleGlass {
+export function bubbleGlass(scheme: Scheme, mine: boolean, simple = false): BubbleGlass {
+  if (simple) {
+    const look = glassLook(scheme, mine ? "own" : "card", true);
+    return { base: look.solid, look, stamp: mine ? OWN_STAMP[scheme] : null };
+  }
   if (mine) {
     const baseLook = glassLook(scheme, scheme === "dark" ? "card" : "own");
     return {

@@ -1,4 +1,4 @@
-import type { ApprovalPortal } from "./approval-portal";
+import type { PortalProvider } from "./approval-portal";
 import type { BlobStore } from "./blob";
 import type { DatabaseDriver } from "./database";
 import type { EmailSender } from "./email";
@@ -143,13 +143,12 @@ export interface Adapters {
    */
   gifs?: GifProvider | null;
   /**
-   * The approval portal (ADR 9001), reached through the installation's bridge (`APPROVAL_PORTAL_URL`);
-   * null/absent = no portal: no page, no tools. On a server with no bridge, the portal kept in this server's own
-   * database takes its place (docs/adr/doug-0031-embedded-approval-portal.md): `approvalPortal` is that one there, and
-   * `approvalPortalEmbedded` says so, so the client links and their notices are wired.
+   * The approval portal (ADR 9001) each workspace has (docs/adr/doug-0214-every-workspace-has-gestao.md): the one kept
+   * in this server's own database, or the installation's bridge (`APPROVAL_PORTAL_URL`) for the workspace it belongs
+   * to. null/absent = no portal: no page, no tools.
    */
-  approvalPortal?: ApprovalPortal | null;
-  /** True when `approvalPortal` is this server's own (`createEmbeddedApprovalPortal`), not the bridge. */
+  approvalPortal?: PortalProvider | null;
+  /** True when workspaces here keep their portal in this server's database: client links and their notices are wired. */
   approvalPortalEmbedded?: boolean;
   /**
    * The Vault's external sources by kind (ADR 0144): 1Password and Bitwarden by default, a module's merged by kind.

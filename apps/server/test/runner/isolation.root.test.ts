@@ -47,11 +47,11 @@ import {
  * System mode's isolation on a real Linux computer, as root: real agent users and slices, the runner's loopback
  * table and bind policy, and what each agent's processes reach, on 127.0.0.1 and ::1. It changes the computer it
  * runs on (users, slices, nftables, a bridge and a network namespace, systemd re-executed), so it runs only with
- * AGENTES_ROOT_TESTS=1: in CI's isolation-root job, or on a disposable VM. AGENTES_TEST_RUNNER is the runner bundle
+ * DOUGBOT_ROOT_TESTS=1: in CI's isolation-root job, or on a disposable VM. DOUGBOT_TEST_RUNNER is the runner bundle
  * the agents' bind check runs. Where Gradle, Kotlin, adb, Chrome and Xtigervnc are installed, two agents also run
  * them at once, and the abstract Unix sockets they hold are looked at.
  */
-const ROOT = process.platform === "linux" && process.getuid?.() === 0 && process.env.AGENTES_ROOT_TESTS === "1";
+const ROOT = process.platform === "linux" && process.getuid?.() === 0 && process.env.DOUGBOT_ROOT_TESTS === "1";
 
 setDefaultTimeout(120_000);
 
@@ -328,7 +328,7 @@ describe.if(ROOT)("the agents' isolation on this computer, as root", () => {
     chmodSync(OPT, 0o755);
     copyFileSync(realpathSync(process.execPath), RUNNER[0] as string);
     chmodSync(RUNNER[0] as string, 0o755);
-    copyFileSync(process.env.AGENTES_TEST_RUNNER ?? "", RUNNER[1] as string);
+    copyFileSync(process.env.DOUGBOT_TEST_RUNNER ?? "", RUNNER[1] as string);
     chmodSync(RUNNER[1] as string, 0o644);
     users = new AgentUsers({ home: HOME, range: RANGE });
     A = users.ensure({ id: "a0000000-0000-4000-8000-000000000001", handle: "a", name: "Agent A" });

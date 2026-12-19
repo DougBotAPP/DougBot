@@ -40,7 +40,8 @@ export const webSettingsUrl = (server: string, orgId: string, section: string) =
 
 /**
  * `dougbot://connect?server=<origin>[&token=<one-time sign-in>][&claim=<owner claim>]` opens the phone or
- * the desktop app on that server. Legacy `agenteschat://` links are also read for backwards compatibility.
+ * the desktop app on that server. agentes.chat's `agenteschat://`, which servers and QR codes from before
+ * docs/adr/doug-0207-dougbot-link-scheme.md printed, is read too.
  */
 const CONNECT_LINK = /^(?:dougbot|agenteschat):\/\/\/?connect\/?(?:\?(.*))?$/i;
 /** A one-time sign-in or an owner claim inside a connect link. */
@@ -124,20 +125,21 @@ export type ConnectLink = {
   claim?: string;
 };
 
-// DougBot: stays `agenteschat://`; the phone app reads this link too (the QR code, the setup), and the desktop app
-// answers to both schemes.
+/**
+ * The connect link for `server`, on DougBot's own scheme: every DougBot phone build since 2026-11-12 registers it
+ * (its route `connect`), and the desktop app answers to it (doug-0207).
+ */
 export function connectLink(server: string, { token, claim }: Omit<ConnectLink, "server"> = {}): string {
   const query = new URLSearchParams({ server });
   if (token) query.set("token", token);
   if (claim) query.set("claim", claim);
-  return `agenteschat://connect?${query}`;
+  return `dougbot://connect?${query}`;
 }
 
 /**
  * The desktop app connects this computer with a connect link (`link`, as `ABCD-EFGH`) of `server`, after the
  * person confirms in the app; the link's maker still lets it join on the web.
  */
-// DougBot: only the desktop app reads a pair link, so it carries the app's own scheme.
 export const pairLink = (server: string, link: string) => `dougbot://pair?${new URLSearchParams({ server, link })}`;
 
 /**

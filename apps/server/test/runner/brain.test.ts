@@ -894,11 +894,11 @@ test.if(posix)(
     const bridgeInfo = () => {
       const args = spawns()[0]?.args ?? [];
       const config = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1] as string, "utf8")) as {
-        mcpServers: { agentes: { args: string[]; env: { AGENTES_MCP_TOKEN: string } } };
+        mcpServers: { agentes: { args: string[]; env: { DOUGBOT_MCP_TOKEN: string } } };
       };
       return {
         id: config.mcpServers.agentes.args.at(-1) as string,
-        token: config.mcpServers.agentes.env.AGENTES_MCP_TOKEN,
+        token: config.mcpServers.agentes.env.DOUGBOT_MCP_TOKEN,
       };
     };
     const callDuring = async (n: number) => {
@@ -1027,7 +1027,7 @@ test.if(posix)(
       const args = spawns()[n - 1]?.args ?? [];
       const config = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1] as string, "utf8"));
       const taskId = config.mcpServers.agentes.args.at(-1) as string;
-      const token = config.mcpServers.agentes.env.AGENTES_MCP_TOKEN as string;
+      const token = config.mcpServers.agentes.env.DOUGBOT_MCP_TOKEN as string;
       const list = { taskId, token, tool: "", args: {}, kind: "list" as const };
       expect(await bridge.handle({ ...list, token: "wrong" })).toMatchObject({ ok: false });
       expect(await bridge.handle({ taskId, token, tool: "search_context", args: {} })).toMatchObject({
@@ -1797,7 +1797,7 @@ test.if(posix)(
     const config = JSON.parse(readFileSync(at("--mcp-config") as string, "utf8")) as {
       mcpServers: { agentes: { env: Record<string, string>; alwaysLoad?: boolean } };
     };
-    expect(config.mcpServers.agentes.env.AGENTES_MCP_PROFILE).toBe("plan");
+    expect(config.mcpServers.agentes.env.DOUGBOT_MCP_PROFILE).toBe("plan");
     // Our tools behind Claude Code's ToolSearch, but those listed always (`ALWAYS_LOADED`, each tool's `_meta`).
     expect(config.mcpServers.agentes.alwaysLoad).toBeUndefined();
     // A work turn: edits accepted, the same denials, no profile for its prompts.
@@ -1819,9 +1819,9 @@ test.if(posix)(
     const wconfig = JSON.parse(readFileSync(wargs[wargs.indexOf("--mcp-config") + 1] as string, "utf8")) as {
       mcpServers: { agentes: { env: Record<string, string> } };
     };
-    expect(wconfig.mcpServers.agentes.env.AGENTES_MCP_PROFILE).toBeUndefined();
+    expect(wconfig.mcpServers.agentes.env.DOUGBOT_MCP_PROFILE).toBeUndefined();
     // Its own branches: a push there needs nobody.
-    expect(wconfig.mcpServers.agentes.env.AGENTES_MCP_BRANCHES).toBe("agentes/dev/,agentes/ffff0000/");
+    expect(wconfig.mcpServers.agentes.env.DOUGBOT_MCP_BRANCHES).toBe("agentes/dev/,agentes/ffff0000/");
   },
 );
 
@@ -2894,10 +2894,10 @@ test.if(posix)(
       await waitFor(() => (m.process(AGENT.id, SESSION(1))?.parser.inFlight().length ?? 0) > 0, 3000);
       const args = spawns()[0]?.args ?? [];
       const config = JSON.parse(readFileSync(args[args.indexOf("--mcp-config") + 1] as string, "utf8")) as {
-        mcpServers: { agentes: { args: string[]; env: { AGENTES_MCP_TOKEN: string } } };
+        mcpServers: { agentes: { args: string[]; env: { DOUGBOT_MCP_TOKEN: string } } };
       };
       const bridgeId = config.mcpServers.agentes.args.at(-1) as string;
-      const token = config.mcpServers.agentes.env.AGENTES_MCP_TOKEN;
+      const token = config.mcpServers.agentes.env.DOUGBOT_MCP_TOKEN;
 
       // Initial permission_prompt returns `pending` and exits the RPC (simulating the sleep between polls).
       const first = await bridge.handle({
@@ -3002,6 +3002,26 @@ test.if(posix)(
       expect(next.final).toMatchObject({ type: "done", text: "echo 2: again" });
       noLeak(next);
       expect(proc?.exited).toBe(false);
+      expect(spawns()).toHaveLength(1);
+    });
+  },
+);
+
+test.if(posix)(
+  "a session resumed after its process died with commands in the background: their empty result is never the answer",
+  async () => {
+    await withCli(NOW_CLI, async () => {
+      const { m, spawns, turn } = setup();
+      const resumed = { session: { id: SESSION(1), resume: true } };
+      const r = await turn(1, "ORPHANS go on", resumed);
+      expect(spawns()[0]?.args).toContain("--resume");
+      expect(r.final).toMatchObject({ type: "done", text: "echo 1: ORPHANS go on" });
+      expect(r.events.filter((e) => e.type === "done")).toHaveLength(1);
+      // The answer didn't run with nobody listening: the process is clean, and takes the next turn.
+      const proc = m.process(AGENT.id, SESSION(1));
+      expect(proc?.onItsOwn).toBe(false);
+      expect(proc?.ownTurns).toBe(0);
+      expect((await turn(2, "after", resumed)).final).toMatchObject({ type: "done", text: "echo 2: after" });
       expect(spawns()).toHaveLength(1);
     });
   },
@@ -3239,8 +3259,8 @@ test.if(posix)("delegated: argv, files and environment are root's, with no agent
   expect(server.command).toBe("/usr/local/bin/agentes-runner");
   expect(server.args).toEqual(["mcp", "--relay", "--task", (frames[0] as DelegatedFrame).process]);
   expect(server.env).toEqual({
-    AGENTES_MCP_TOKEN: (frames[0] as DelegatedFrame).token,
-    AGENTES_MCP_SOCKET: "/run/agentes-bridge/21000/mcp.sock",
+    DOUGBOT_MCP_TOKEN: (frames[0] as DelegatedFrame).token,
+    DOUGBOT_MCP_SOCKET: "/run/agentes-bridge/21000/mcp.sock",
   });
 });
 
@@ -4256,5 +4276,42 @@ test.if(posix)(
     expect(spawns()).toHaveLength(3);
     expect(m.configRestartCount).toBe(2);
     expect(readFileSync(pluginSkillPath("captions-overlay"), "utf8")).toContain("# Captions overlay v2");
+  },
+);
+
+test.if(posix)(
+  "a skill more never ends the agent's commands in the background; a skill taken away, or nothing running, restarts",
+  async () => {
+    const { m, spawns, turn } = setup();
+    const skill = (slug: string) => ({ slug, description: `${slug}.`, body: `# ${slug}` });
+    const [a, b, c] = [skill("a"), skill("b"), skill("c")];
+    expect((await turn(1, "SERVE the app", { skills: [a, b] })).final).toMatchObject({ type: "done" });
+    const server = m.process(AGENT.id, SESSION(1));
+
+    // One more, and one whose words changed: they wait, and the turn is answered beside the server.
+    const more = await turn(2, "hi", { skills: [a, { ...b, body: "# b v2" }, c] });
+    expect(more.final).toMatchObject({ type: "done", text: "echo 2: hi" });
+    expect(server?.exited).toBe(false);
+    expect(spawns()).toHaveLength(1);
+
+    // Pushed out of a full list is not taken away.
+    const full = Array.from({ length: 100 }, (_, i) => skill(`s${i}`));
+    expect((await turn(3, "hi", { skills: [a, ...full.slice(1)] })).final).toMatchObject({ type: "done" });
+    expect(server?.exited).toBe(false);
+    expect(spawns()).toHaveLength(1);
+    expect(m.configRestartCount).toBe(0);
+
+    // The server over, the skills come in.
+    await turn(4, "UNSERVE", { skills: [a, b, c] });
+    expect(spawns()).toHaveLength(1);
+    await turn(5, "hi", { skills: [a, b, c] });
+    expect(spawns()).toHaveLength(2);
+    expect(m.configRestartCount).toBe(1);
+
+    // Taken from the agent: never kept, whatever runs.
+    await turn(6, "SERVE the app", { skills: [a, b, c] });
+    await turn(7, "hi", { skills: [a, b] });
+    expect(spawns()).toHaveLength(3);
+    expect(m.configRestartCount).toBe(2);
   },
 );

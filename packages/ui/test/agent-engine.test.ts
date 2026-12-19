@@ -49,11 +49,14 @@ describe("agent engine: one agent everywhere", () => {
     expect((closed?.h ?? 1) < (open?.h ?? 0)).toBe(true);
   });
 
-  test("the sky's pixel agent is the same shape: cut corner at bottom-left, two eyes, symmetric", () => {
+  test("illustrations follow the agent icon's diagonal at the top right and keep both eyes centered", () => {
     const g = spriteGrid(9);
     expect(SPRITE).toEqual(g);
     expect(g[0]?.[0]).toBe(".");
-    expect(g[8]?.[0]).toBe("X");
+    expect(g[8]?.[0]).toBe(".");
+    expect(g[0]?.[7]).toBe(".");
+    expect(g[1]?.[8]).toBe(".");
+    expect(g[7]?.[0]).toBe("X");
     expect(g[8]?.[8]).toBe(".");
     const eyes = g.flatMap((row, y) => [...row].flatMap((c, x) => (c === "o" ? [[x, y]] : [])));
     expect(eyes.length).toBeGreaterThanOrEqual(2);
@@ -69,8 +72,10 @@ describe("agent engine: one agent everywhere", () => {
     expect(spriteBody("sky")).toBe("#04203f");
     expect(inBody(0.5, 0.5)).toBe(true);
     expect(inBody(0.01, 0.01)).toBe(false);
-    expect(inBody(0.04, 0.96)).toBe(true);
-    expect(bodyPath(0, 0, 1).startsWith("M")).toBe(true);
+    expect(inBody(0.04, 0.96)).toBe(false);
+    expect(inBody(0.9, 0.1)).toBe(false);
+    expect(inBody(0.9, 0.25)).toBe(true);
+    expect(bodyPath(3.5, 3.5, 13)).toStartWith("M6 3.5H12.5L16.5 7.5");
   });
 
   test("a custom #rrggbb is built like the presets and kept readable", () => {

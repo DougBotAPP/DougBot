@@ -3,7 +3,7 @@ import { freemem, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import {
   type Adapters,
-  type ApprovalPortal,
+  type ApprovalPortals,
   createAgentMailRelayClient,
   createBitwardenSource,
   createBridgeApprovalPortal,
@@ -45,11 +45,13 @@ import {
   type KeyWrapper,
   MAIL_PRESETS,
   type MailAdapters,
+  type PortalProvider,
   postgresJsNotifier,
   type WalletRelayClient,
   type WebPushSender,
   withRelayedMeetings,
 } from "@dougbot/adapters";
+import { cgroupMemoryHeld, cpuBudget } from "@dougbot/adapters/host-stats";
 import {
   agentMailModeOf,
   agentMailRelayServing,
@@ -90,10 +92,12 @@ import {
   createLocalKeyWrapper,
   createRelayedAgentMailAdapter,
   createWebhookCheckpointSink,
+  createWorkspacePortals,
   defaultEmailFrom,
   dougTeamTextsSource,
   drainLocalRuns,
   EMAIL_PICTURES,
+  type EmbeddedPortalDeps,
   emailArtFor,
   enableAccountContacts,
   enableAccountStandIns,
@@ -114,7 +118,7 @@ import {
   moveIssueComments,
   noticeLendingComputers,
   pollDueMeetingSessions,
-  portalHere,
+  portalOf,
   protectHouseMaterial,
   publicHttpsFetch,
   queueEmbeddingBackfill,
@@ -168,6 +172,7 @@ import { buildEngine } from "./engine";
 import { startFirecrawlLocal } from "./firecrawl-local";
 import { startFreezeWatch } from "./freeze-watch";
 import { FILE_UPLOAD_PATH, MACHINE_UPLOAD_PATH, PORTAL_SEND_PATH, SERVER_BODY_BYTES } from "./http/body-limit";
+import { settleForwardedHeaders } from "./http/client-ip";
 import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
 import { createRouteTimings } from "./http/route-timings";
 import { createLogger, type Logger } from "./logger";
@@ -188,6 +193,7 @@ import { walletRelayVoiceSockets } from "./routes/wallet-relay/voice";
 import { startServerBrowser } from "./server-browser";
 import { startServerUpdateCheck } from "./server-update-check";
 import { startTelemetry } from "./telemetry";
+import { prepareTempDir } from "./temp-dir";
 import { releaseOf, version } from "./version";
 import { startWorkers } from "./workers";
 
@@ -244,62 +250,65 @@ export function applyBootSwitches(config: Config) {
 const PORTAL_CARD_FILES_MS = 30_000;
 
 /**
- * The Drive files the approval portal's cards carry, for its own workspace only (ADR 9001 §18), read from the portal
- * at most every `PORTAL_CARD_FILES_MS` (a bridge's is a call over the network). A client's finance cards carry none:
- * what agents read of the portal never includes it (ADR 9001 §21), whatever portal this is given.
+ * The Drive files a workspace's portal cards carry, read from its portal at most every `PORTAL_CARD_FILES_MS` (a
+ * bridge's is a call over the network). A client's finance cards carry none: what agents read of the portal never
+ * includes it (ADR 9001 §21), whatever portal this is given.
  */
-export function portalCardFilesOf(portal: ApprovalPortal | null) {
-  if (!portal) return null;
-  let kept: { at: number; files: Promise<ReadonlySet<string>> } | null = null;
+export function portalCardFilesOf(source: PortalProvider | null) {
+  if (!source) return null;
+  const kept = new Map<string, { at: number; files: Promise<ReadonlySet<string>> }>();
   return async (db: Database, orgId: string): Promise<ReadonlySet<string>> => {
-    if (!(await portalHere(db, orgId))) return new Set();
-    if (!kept || Date.now() - kept.at > PORTAL_CARD_FILES_MS) {
-      const files = portal
-        .cards()
-        .then((cards) => new Set(cards.flatMap((card) => (card.finance ? [] : card.files.map((f) => f.id)))));
-      kept = { at: Date.now(), files };
-      // A failed read isn't kept: the next file asks again.
-      files.catch(() => {
-        if (kept?.files === files) kept = null;
-      });
-    }
-    return kept.files;
+    const known = kept.get(orgId);
+    if (known && Date.now() - known.at <= PORTAL_CARD_FILES_MS) return known.files;
+    const portal = await portalOf(db, source, orgId);
+    if (!portal) return new Set();
+    const files = portal
+      .cards()
+      .then((cards) => new Set(cards.flatMap((card) => (card.finance ? [] : card.files.map((f) => f.id)))));
+    // A workspace nobody opened a file of since isn't kept.
+    for (const [id, entry] of kept) if (Date.now() - entry.at > PORTAL_CARD_FILES_MS) kept.delete(id);
+    kept.set(orgId, { at: Date.now(), files });
+    // A failed read isn't kept: the next file asks again.
+    files.catch(() => {
+      if (kept.get(orgId)?.files === files) kept.delete(orgId);
+    });
+    return files;
   };
 }
 
 /**
- * The approval portal's adapters (ADR 9001, docs/adr/doug-0031-embedded-approval-portal.md): the installation's bridge
- * when it has one, else the portal kept in this server's own database. `APPROVAL_PORTAL_URL` without
- * `APPROVAL_PORTAL_TOKEN` is a misconfiguration, never a reason to fall back to the embedded one: the server says so
- * (a warning, once) and keeps the bridge's portal off, so nobody's surprise is another operation's portal. With both
- * set, nothing of the embedded portal is made.
+ * The approval portals' adapters (docs/adr/doug-0214-every-workspace-has-gestao.md): each workspace's own, kept in
+ * this server's database, and the installation's bridge for the one workspace it belongs to. `APPROVAL_PORTAL_URL`
+ * without `APPROVAL_PORTAL_TOKEN` is a misconfiguration, never a reason to fall back to the embedded one: the server
+ * says so (a warning, once) and keeps every portal off, since which workspace's clients live at the bridge isn't known.
  */
 export function approvalPortalAdapters(
   config: Config,
-  db: Parameters<typeof createEmbeddedApprovalPortal>[0]["db"],
-  blobs: Parameters<typeof createEmbeddedApprovalPortal>[0]["blobs"],
+  db: EmbeddedPortalDeps["db"],
+  blobs: EmbeddedPortalDeps["blobs"],
   log: Logger,
-) {
-  if (config.APPROVAL_PORTAL_URL && config.APPROVAL_PORTAL_TOKEN) {
-    return {
-      approvalPortal: createBridgeApprovalPortal({
-        url: config.APPROVAL_PORTAL_URL,
-        token: config.APPROVAL_PORTAL_TOKEN,
-      }),
-    };
-  }
-  if (config.APPROVAL_PORTAL_URL) {
+): { approvalPortal: ApprovalPortals | null; approvalPortalEmbedded?: true } {
+  if (config.APPROVAL_PORTAL_URL && !config.APPROVAL_PORTAL_TOKEN) {
     log.warn("APPROVAL_PORTAL_URL is set with no APPROVAL_PORTAL_TOKEN: no approval portal is on", {
-      fix: "set APPROVAL_PORTAL_TOKEN, or unset APPROVAL_PORTAL_URL for the installation's own portal",
+      fix: "set APPROVAL_PORTAL_TOKEN, or unset APPROVAL_PORTAL_URL for the workspaces' own portals",
     });
     return { approvalPortal: null };
   }
   return {
-    approvalPortal: createEmbeddedApprovalPortal({
+    approvalPortal: createWorkspacePortals({
       db,
-      blobs,
-      publicUrl: config.PUBLIC_URL,
-      secret: config.AGENTES_SECRET,
+      bridge:
+        config.APPROVAL_PORTAL_URL && config.APPROVAL_PORTAL_TOKEN
+          ? createBridgeApprovalPortal({ url: config.APPROVAL_PORTAL_URL, token: config.APPROVAL_PORTAL_TOKEN })
+          : null,
+      own: (orgId) =>
+        createEmbeddedApprovalPortal({
+          db,
+          blobs,
+          publicUrl: config.PUBLIC_URL,
+          secret: config.DOUGBOT_SECRET,
+          orgId,
+        }),
     }),
     approvalPortalEmbedded: true,
   };
@@ -380,9 +389,9 @@ async function clientCustomizations(
 }
 
 /**
- * The installation's key wrappers as the boot builds them: `AGENTES_SECRET`'s, unless a module gives its own, then
+ * The installation's key wrappers as the boot builds them: `DOUGBOT_SECRET`'s, unless a module gives its own, then
  * the module's older ones. For a command that seals what the server will open (`main.ts wallet-relay-attach`,
- * docs/adr/doug-0135-doug-wallet.md §5): sealed with `AGENTES_SECRET` alone, an identity would read on a server whose
+ * docs/adr/doug-0135-doug-wallet.md §5): sealed with `DOUGBOT_SECRET` alone, an identity would read on a server whose
  * module wraps keys as "sealed with a key this server doesn't have". `modules` are the entry's own, as `startServer`
  * gets them; the client's module is added here as the boot adds it. A command builds no other adapter, so a module's
  * `adapters` sees only the key wrappers among its `defaults`.
@@ -396,7 +405,7 @@ export async function installationKeyWrappers(o: {
 }): Promise<KeyWrapper[]> {
   const customized = await clientCustomizations(o.config, o.log);
   const modules = [...(o.modules ?? []), ...(customized.module ? [customized.module] : [])];
-  const keys = { keyWrapper: createLocalKeyWrapper(o.config.AGENTES_SECRET), legacyKeyWrappers: [] };
+  const keys = { keyWrapper: createLocalKeyWrapper(o.config.DOUGBOT_SECRET), legacyKeyWrappers: [] };
   const { adapters } = await resolveAdapters(
     modules,
     { config: o.config, db: o.db, edition: o.edition, version: releaseOf(o.config) },
@@ -422,6 +431,13 @@ async function boot(
   const client = customized.client;
   if (customized.module) modules = [...modules, customized.module];
   log.info("starting DougBot", { version: release, edition, config: redactConfig(config) });
+  // TMPDIR on the files' disk (docker-compose.yml): its folder, before anything writes a temp file there.
+  const temp = await prepareTempDir(config.FILES_DIR).catch((error: unknown) => {
+    log.warn("temp folder not ready: files written to it will fail", { error: String(error) });
+    return null;
+  });
+  if (temp?.removed.length)
+    log.info("temp files left by a stopped process removed", { dir: temp.dir, removed: temp.removed.length });
   log.info(
     "error reports",
     config.SENTRY_DSN
@@ -496,7 +512,7 @@ async function boot(
 
   // Browser push's VAPID key is sealed with the installation's key wrappers, read once modules had their
   // say (`resolved`, ADR 0071).
-  const localKeyWrapper = createLocalKeyWrapper(config.AGENTES_SECRET);
+  const localKeyWrapper = createLocalKeyWrapper(config.DOUGBOT_SECRET);
   const publicTunnel = await preparePublicTunnel({ db: database.db, config, key: localKeyWrapper, log });
   let resolved: Adapters | null = null;
   // The push relay's credentials are sealed the same way (ADR 0152).
@@ -620,11 +636,8 @@ async function boot(
             })
           : null,
     walletRelay,
-    // The approval portal (ADR 9001): through the installation's bridge when it has one, else the portal kept in this
-    // server's own database (docs/adr/doug-0031-embedded-approval-portal.md), so every installation has its own, served
-    // at its own address. An address without its token is a setup mistake, not "no bridge": the server says so and
-    // keeps the bridge's portal off, instead of quietly turning on the embedded one and reading another operation's
-    // portal differently than expected. With both set nothing of the embedded one is made.
+    // The approval portals (ADR 9001): each workspace's own, kept in this server's database, and the bridge for the one
+    // workspace it belongs to (docs/adr/doug-0214-every-workspace-has-gestao.md).
     ...approvalPortalAdapters(config, database.db, platformBlobs, log),
     // The Vault's external sources (ADR 0144): nothing reaches them until a person connects one. A self-hosted
     // Bitwarden's address is typed by a person, so its requests go only to public addresses, pinned at connect time.
@@ -738,6 +751,12 @@ async function boot(
         credentials: agentMailRelayCredentials(database.db, keyWrappers, config.AGENT_MAIL_RELAY_URL),
         publicUrl: config.PUBLIC_URL,
         version: release,
+        // The addresses claimed so far stay under the old identity at the relay until its operator moves them.
+        onRegistered: (identity, previous) =>
+          log.warn("mail relay: registered again, the relay refused this server's identity twice", {
+            instanceId: identity.instanceId,
+            previousInstanceId: previous?.instanceId ?? null,
+          }),
       }),
     });
     log.info("agents' mailboxes", { mode: "relay", relay: config.AGENT_MAIL_RELAY_URL });
@@ -906,8 +925,10 @@ async function boot(
   // runs reach computers through the process that holds their socket (`machine_rpc`).
   const worker = config.SERVER_ROLE === "worker";
   const slots = { quick: config.OUTBOX_QUICK_SLOTS, long: config.OUTBOX_MAX_IN_FLIGHT - config.OUTBOX_QUICK_SLOTS };
+  const limitBytes = process.constrainedMemory() || totalmem();
+  const containerLimit = limitBytes < totalmem();
   const memoryBytes = memoryBudget({
-    limitBytes: process.constrainedMemory() || totalmem(),
+    limitBytes,
     rssBytes: process.memoryUsage().rss,
     freeBytes: freemem(),
   });
@@ -919,10 +940,17 @@ async function boot(
     ...(database.client && {
       limits: laneLimits(
         slots,
-        { memoryBytes, rssBytes: process.memoryUsage().rss, dbConnections: config.DATABASE_POOL_MAX },
+        {
+          memoryBytes,
+          rssBytes: process.memoryUsage().rss,
+          dbConnections: config.DATABASE_POOL_MAX,
+          cpus: cpuBudget(),
+        },
         config.OUTBOX_MAX_IN_FLIGHT_CEILING,
       ),
       memoryBytes,
+      // With a limit of the container's own, the browsers and ffmpeg beside this process count against it too.
+      ...(containerLimit && { memoryHeld: cgroupMemoryHeld }),
     }),
   };
   log.info("job slots", { start: slots, upTo: outbox.limits ?? "fixed", memoryBytes, role: config.SERVER_ROLE });
@@ -978,6 +1006,7 @@ async function boot(
     holdLong: () => restartHold?.held() ?? false,
     builtInDatabase: !database.client,
     companyRequestsRetentionDays: config.COMPANY_REQUESTS_RETENTION_DAYS,
+    retention: { outboxDays: config.OUTBOX_RETENTION_DAYS, runStepsDays: config.AGENT_RUN_STEPS_RETENTION_DAYS },
     carry: carryDepsOf({
       db: database.db,
       config,
@@ -1012,7 +1041,7 @@ async function boot(
       }, 60_000);
   clientVitalsTimer?.unref?.();
   // Each API route's p50/p95 in the log every 10 minutes: where the server's own time goes (`http/route-timings.ts`).
-  const routeTimings = createRouteTimings();
+  const routeTimings = createRouteTimings({ log });
   const routeTimingsTimer = setInterval(() => {
     const routes = routeTimings.take();
     if (routes.length > 0) log.info("http route timings", { minutes: 10, routes });
@@ -1174,6 +1203,13 @@ async function boot(
         // A conversation's file streams in up to 2 GB; each route still caps its own body (`apiBodyLimit`).
         maxRequestBodySize: SERVER_BODY_BYTES,
         fetch: (req, srv) => {
+          // Before anything reads it: who the client is, as the connection says unless a proxy opened it.
+          settleForwardedHeaders(
+            req.headers,
+            srv.requestIP(req)?.address,
+            config.TRUSTED_PROXIES,
+            config.TRUSTED_PROXIES_STRICT === "on",
+          );
           // A published app's address (docs/adr/doug-0191-published-apps.md): all of it answered there, so no route, page
           // or socket of the workspace is ever at it.
           if (appsSite.ownsHost(req)) return appsSite.fetch(req);

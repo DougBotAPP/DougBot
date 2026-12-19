@@ -65,7 +65,15 @@ test("every public language is readable in one document, with a bounded mobile p
       expect(brotli.length).toBeLessThanOrEqual(code === "pt-BR" ? 12091 : 13000);
       expect(brotli.length + asset("bots-small").size).toBeLessThanOrEqual(19600);
       expect(source).toContain(`<html lang="${code}"`);
+      expect(source).toContain('href="/docs/open-source"');
+      expect(source).not.toMatch(/agentes[.-]chat|install\.page\.openSource/i);
       expect(source).toMatch(/<h1>[^<]+<\/h1>/);
+      const english = code !== "pt-BR";
+      const command = "curl -fsSL https://dougbot.app/install | sh";
+      expect(source).toContain(`<pre>curl -fsSL https://dougbot.app/install/vps${english ? "/en" : ""} | sh</pre>`);
+      expect(source).toContain(`<pre>${command}${english ? " -s -- --lang en" : ""}</pre>`);
+      expect(source).toContain("Cloudflare");
+      expect(source).toContain("Tailscale");
       const comparison = source.match(/id="diferenca">(.*?)<\/section>/s)?.[1] ?? "";
       expect(comparison).toContain("Grok Bot");
       expect(comparison).toMatch(/42001.*27001/);

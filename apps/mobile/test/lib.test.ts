@@ -206,10 +206,13 @@ test("the WebSocket carries the cookie and the app header", () => {
   expect(made[0]).toEqual({
     url: "wss://agentes.chat/api/ws?orgId=o1",
     protocols: undefined,
-    options: { headers: { "X-Agentes-Client": "mobile", Cookie: "better-auth.session_token=abc" } },
+    options: {
+      headers: { "X-DougBot-Client": "mobile", "X-Agentes-Client": "mobile", Cookie: "better-auth.session_token=abc" },
+    },
   });
   createSocketFactory(() => "", FakeSocket)("wss://x");
-  expect(made[1]?.options).toEqual({ headers: { "X-Agentes-Client": "mobile" } });
+  // Both names: a server older than doug-0209 reads only the second.
+  expect(made[1]?.options).toEqual({ headers: { "X-DougBot-Client": "mobile", "X-Agentes-Client": "mobile" } });
 });
 
 test("organization choice: remembered if still a member, else the first", () => {
@@ -296,7 +299,7 @@ test("every icon of the design is there", () => {
 
 describe("person photo", () => {
   const base = "https://app.agentes.chat";
-  const headers = { "X-Agentes-Client": "mobile", Cookie: "s=1" };
+  const headers = { "X-DougBot-Client": "mobile", Cookie: "s=1" };
   test("a photo uploaded here loads from the API with the session", () => {
     expect(photoSource("/api/app/avatars/u1/a.png", base, headers)).toEqual({
       uri: "https://app.agentes.chat/api/app/avatars/u1/a.png",

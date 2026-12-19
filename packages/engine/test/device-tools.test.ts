@@ -351,10 +351,10 @@ describe("phone tools", () => {
       .update(schema.machinePhones)
       .set({ audienceMode: "everyone" })
       .where(eq(schema.machinePhones.id, w.phone.id));
-    w.runner.files.set(".agentes/phone/shot.png", PNG);
+    w.runner.files.set(".dougbot/phone/shot.png", PNG);
     w.answer((req) =>
       req.op === "phone.screenshot"
-        ? ({ path: ".agentes/phone/shot.png", width: 1080, height: 2400 } satisfies MachineReplies["phone.screenshot"])
+        ? ({ path: ".dougbot/phone/shot.png", width: 1080, height: 2400 } satisfies MachineReplies["phone.screenshot"])
         : {},
     );
     const ctx = await runCtx();
@@ -430,14 +430,14 @@ describe("phone tools", () => {
       .update(schema.machinePhones)
       .set({ audienceMode: "everyone" })
       .where(eq(schema.machinePhones.id, w.phone.id));
-    w.runner.files.set(".agentes/phone/run.mp4", new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70]));
+    w.runner.files.set(".dougbot/phone/run.mp4", new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70]));
     w.answer((req) =>
       req.op === "phone.flow"
         ? ({
             passed: true,
             output: "checkout ✓",
             seconds: 102,
-            video: ".agentes/phone/run.mp4",
+            video: ".dougbot/phone/run.mp4",
           } satisfies MachineReplies["phone.flow"])
         : { released: true },
     );

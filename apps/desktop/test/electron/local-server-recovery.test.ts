@@ -128,6 +128,9 @@ describe("local server recovery and first-day nightly backup guard", () => {
     cover.dispose();
     currentUrl = "http://127.0.0.1:4310/org/abc/home";
     await cover.serverHereReady(true, readyCheck);
-    expect(scripts).toContain("window.dispatchEvent(new Event('agentes:server-recovered'))");
+    // DougBot's name, and the older one only for a page that didn't take it (doug-0209).
+    expect(scripts).toContain(
+      "if(window.dispatchEvent(new Event('dougbot:server-recovered',{cancelable:true})))window.dispatchEvent(new Event('agentes:server-recovered'));",
+    );
   });
 });

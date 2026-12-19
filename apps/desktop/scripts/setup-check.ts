@@ -79,7 +79,7 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-// A home of its own: `~/.agentes` (the server here), the app's settings and the runners' homes all live under it.
+// A home of its own: `~/.dougbot` (the server here), the app's settings and the runners' homes all live under it.
 const base = homeName ? join(tmpdir(), homeName) : tmpdir();
 mkdirSync(base, { recursive: true });
 const home = mkdtempSync(join(base, "dougbot-setup-"));
@@ -165,10 +165,10 @@ if (!ok) {
   console.log("──── the app's output ────");
   console.log(output.slice(-4000));
 }
-child.kill();
-await sleep(3000);
-if (process.platform === "win32") spawn("taskkill", ["/IM", "agentes-runner.exe", "/T", "/F"], { stdio: "ignore" });
-await sleep(1000);
+if (process.platform === "win32" && child.pid && child.exitCode === null) {
+  spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+} else child.kill();
+await sleep(4000);
 try {
   rmSync(home, { recursive: true, force: true });
 } catch {

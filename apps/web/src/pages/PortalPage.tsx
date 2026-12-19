@@ -90,7 +90,7 @@ export function NoClients({ changes }: { changes: boolean }) {
 }
 
 /**
- * Portal in a workspace that doesn't hold this server's approval portal (one per server, ADR 9001 §18; `portalHere`):
+ * Gestão where there is no portal (`portalHere`): a server with none, or an older one that kept it for one workspace:
  * the place stays, and says what it will be. No data, no buttons, nothing that waits.
  */
 export function PortalSoon() {
@@ -212,7 +212,7 @@ function PortalHere() {
         {t("places.header.stages")}
       </MenuItem>
       <MenuItem icon="check" onSelect={() => go({ client, tab: "posted" }, true)}>
-        {`${t("portal.columns.posted")} · ${board.data.items.posted.length}`}
+        {`${t("portal.columns.posted")} · ${board.data.items.posted.length + (board.data.cards.posted?.length ?? 0)}`}
       </MenuItem>
       <MenuItem icon="info" onSelect={() => setLegend(true)}>
         {t("portal.plan.legend")}
@@ -375,7 +375,13 @@ function PortalHere() {
           {client &&
             board.data &&
             (tab === "posted" ? (
-              <PortalPosted client={client} items={board.data.items.posted} clientLinks={clientLinks} />
+              <PortalPosted
+                client={client}
+                items={board.data.items.posted}
+                cards={board.data.cards.posted ?? []}
+                onOpenCard={openCard}
+                clientLinks={clientLinks}
+              />
             ) : tab === "plan" || tab === "materials" ? (
               <PortalPlanTab
                 key={tab}

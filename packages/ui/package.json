@@ -10,6 +10,10 @@
     ".": "./src/index.ts",
     "./boot": "./src/boot.ts",
     "./styles.css": "./src/styles/index.css",
+    "./lab-tokens.css": "./src/styles/lab-tokens.css",
+    "./dougbot-tokens.css": "./src/styles/dougbot-tokens.css",
+    "./home-widgets.css": "./src/styles/home-widgets.css",
+    "./home-widgets/icons": "./src/home-widgets/icons.ts",
     "./doug.css": "./src/styles/doug.css",
     "./vidro.css": "./src/styles/vidro.css",
     "./testing": "./testing/index.ts",
@@ -34,6 +38,7 @@
     },
     "./message-file": "./src/message-file.ts",
     "./video-speed": "./src/video-speed.ts",
+    "./desktop-events": "./src/desktop-events.ts",
     "./brand/marks": "./src/brand/marks.ts",
     "./brand/sector-marks": "./src/brand/sector-marks.ts",
     "./brand/dougbot-time": "./src/brand/dougbot-time.ts",
@@ -92,6 +97,7 @@
     "./blocks/card-sheet": "./src/blocks/card-sheet.ts",
     "./blocks/source-marks": "./src/blocks/source-marks.ts",
     "./widgets/spec": "./src/widgets/spec.ts",
+    "./home-widgets": "./src/home-widgets/index.ts",
     "./emoji-data": "./src/emoji-data.ts"
   },
   "scripts": {

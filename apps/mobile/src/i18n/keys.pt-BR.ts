@@ -19,6 +19,29 @@ export const mobilePtBR = {
     or: "ou",
   },
   auth: {
+    demo: {
+      welcome: "Como quer começar?",
+      try: "Conhecer o Doug sem entrar",
+      example: "Demonstração com dados fictícios",
+      intro: "Oi, eu sou o Doug!",
+      prompt: "O que você quer que eu faça com esta anotação?",
+      meeting: "Reunião com a Lia",
+      note: "A Bia envia o orçamento da vitrine hoje. Se a Lia aprovar até sexta, o Caio faz a instalação na segunda.",
+      askTasks: "Organizar as tarefas",
+      askDraft: "Escrever para a Lia",
+      tasks: "Quem faz o quê",
+      quote: "Bia envia o orçamento hoje.",
+      approve: "Lia aprova o orçamento até sexta.",
+      install: "Com a aprovação, Caio instala a vitrine na segunda.",
+      draft: "Rascunho para a Lia",
+      message:
+        "Oi, Lia! A Bia vai te mandar o orçamento da vitrine hoje. Você consegue dar um retorno até sexta? Com o seu ok, o Caio faz a instalação na segunda.",
+      start: "Como começar a usar o Doug",
+      computer: "Comece no computador",
+      download: "Abra este endereço no computador para instalar o DougBot grátis.",
+      copy: "Copiar link de instalação",
+      copyFailed: "Não deu para copiar. Toque e segure o endereço para copiar.",
+    },
     skyLabel: "Céu com agentes",
     social: {
       failed: "Não deu para entrar agora. Tente de novo.",
@@ -56,7 +79,7 @@ export const mobilePtBR = {
       footServer: "Outro servidor",
       footLanguage: "Idioma",
       /** A linha quieta do login: onde ele vai (o Cloud ou um servidor), e o jeito de trocar. */
-      footCloud: "Entrando no agentes.chat Cloud",
+      footCloud: "Entrando no DougBot Cloud",
       footOn: "Entrando em {{host}}",
       footSwitch: "Trocar",
       now: "Agora em {{host}}",
@@ -65,7 +88,7 @@ export const mobilePtBR = {
       unreachableTailscale:
         "Não conseguimos falar com {{host}}. Ele está no Tailscale: abra o app do Tailscale, conecte e tente de novo. Já está conectado? O computador do servidor pode estar dormindo ou com o app fechado.",
       certificate: "O certificado de {{host}} não é válido. Fale com quem cuida do servidor.",
-      notAgentes: "{{host}} não é um servidor DougBot. Confira o endereço.",
+      notDougBot: "{{host}} não é um servidor DougBot. Confira o endereço.",
       needsHttps:
         "{{host}} não tem HTTPS, e o app do celular precisa dele. Rode o instalador no servidor de novo e escolha Tailscale ou um domínio.",
       serverTooOld: "{{host}} precisa de uma atualização para funcionar com este app.",

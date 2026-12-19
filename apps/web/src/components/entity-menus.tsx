@@ -17,6 +17,7 @@ import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { leavesChannel, managesChannel } from "@dougbot/client/lib/permissions";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { leaves, removes } from "@dougbot/client/lib/roles";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
@@ -280,7 +281,7 @@ export function useAgentMenu() {
         search: tab ? { tab } : {},
       });
     return [
-      { kind: "header", label: a.name },
+      { kind: "header", label: shownName(a.name) },
       // Its DM only where the server opens it: someone's private agent, or one I only edit, would refuse it (ADR 0085
       // addendum of 2026-11-17).
       ...(opensDm(a)

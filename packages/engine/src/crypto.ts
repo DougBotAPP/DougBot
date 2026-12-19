@@ -10,7 +10,7 @@ import {
 import type { KeyWrapper } from "@dougbot/adapters";
 
 /**
- * Purposes for keys derived from AGENTES_SECRET (docs/adr/0004-configuration.md).
+ * Purposes for keys derived from DOUGBOT_SECRET (docs/adr/0004-configuration.md).
  * Each purpose gets an independent key, so a key leaked for one use cannot
  * decrypt another. Never rename an existing purpose: data protected with it
  * would become unreadable.
@@ -30,7 +30,8 @@ export type KeyPurpose =
   | "google-relay"
   | "jev-trial"
   | "connector-media"
-  | "scroll-tests";
+  | "scroll-tests"
+  | "account-tokens";
 
 function deriveKey(masterSecret: string, purpose: KeyPurpose): Buffer {
   return Buffer.from(hkdfSync("sha256", masterSecret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32));
@@ -58,7 +59,7 @@ export function aesGcmEncrypt(key: Uint8Array, plaintext: Uint8Array, aad: strin
 }
 
 /**
- * A sealed value this key can never open: sealed with another key (another AGENTES_SECRET), for another
+ * A sealed value this key can never open: sealed with another key (another DOUGBOT_SECRET), for another
  * owner (`aad`), or damaged. Unlike a key service that doesn't answer, trying again won't change it.
  */
 export class SealedValueError extends Error {
@@ -83,8 +84,38 @@ export function aesGcmDecrypt(key: Uint8Array, encrypted: string, aad: string): 
   }
 }
 
+/** The columns of `accounts` that hold what a sign-in provider (Google, Apple, GitHub) gave: sealed at rest (ADR 0007). */
+export const ACCOUNT_TOKEN_FIELDS = ["accessToken", "refreshToken", "idToken"] as const;
+export type AccountTokenField = (typeof ACCOUNT_TOKEN_FIELDS)[number];
+
+/** Tells a sealed token from one stored before tokens were sealed: no provider's token starts like this (`v1.` can). */
+const SEALED_TOKEN = "sealed:";
+
+/** A sign-in provider's token as `accounts` keeps it. One already sealed stays as it is, so sealing twice is harmless. */
+export function sealAccountToken(masterSecret: string, field: AccountTokenField, token: string): string {
+  if (!token || token.startsWith(SEALED_TOKEN)) return token;
+  const key = deriveKey(masterSecret, "account-tokens");
+  return SEALED_TOKEN + aesGcmEncrypt(key, Buffer.from(token, "utf8"), `account-token|${field}`);
+}
+
 /**
- * Self-host key-encryption key: derived from AGENTES_SECRET. Cloud replaces it
+ * A sign-in provider's token as the provider gave it. One stored before tokens were sealed is returned as it is. Null
+ * for a sealed one this secret can't open (another AGENTES_SECRET, a damaged row), never an error: the token is gone,
+ * but the person still signs in, which stores a new one.
+ */
+export function openAccountToken(masterSecret: string, field: AccountTokenField, stored: string): string | null {
+  if (!stored.startsWith(SEALED_TOKEN)) return stored;
+  try {
+    const key = deriveKey(masterSecret, "account-tokens");
+    return aesGcmDecrypt(key, stored.slice(SEALED_TOKEN.length), `account-token|${field}`).toString("utf8");
+  } catch (error) {
+    if (error instanceof SealedValueError) return null;
+    throw error;
+  }
+}
+
+/**
+ * Self-host key-encryption key: derived from DOUGBOT_SECRET. Cloud replaces it
  * with a KMS-backed `KeyWrapper` through a module.
  */
 export function createLocalKeyWrapper(masterSecret: string): KeyWrapper {
@@ -133,7 +164,7 @@ export async function openSecret(wrappers: KeyWrapper[], sealed: SealedSecret, a
 
 /**
  * The token of a workspace's invitation link (ADR 0068): an HMAC of the link's id, so the same link can be shown
- * again while only its hash is stored. A new `AGENTES_SECRET` gives every link a token that no longer matches.
+ * again while only its hash is stored. A new `DOUGBOT_SECRET` gives every link a token that no longer matches.
  */
 export function inviteLinkToken(masterSecret: string, linkId: string): string {
   return createHmac("sha256", deriveKey(masterSecret, "invite-links")).update(linkId).digest("base64url");
@@ -169,7 +200,7 @@ export function routineHookToken(masterSecret: string, keyId: string): string {
 /**
  * The token of a portal client's link (`<PUBLIC_URL>/p/<token>`): an HMAC of the link's id, as an invitation's,
  * so the address can be shown again from the row while only its hash is kept. A link that was revoked answers nothing
- * even while its token still matches, and a new `AGENTES_SECRET` gives every link a token that no longer does
+ * even while its token still matches, and a new `DOUGBOT_SECRET` gives every link a token that no longer does
  * (docs/adr/doug-0031-embedded-approval-portal.md).
  */
 export function portalClientToken(masterSecret: string, linkId: string): string {

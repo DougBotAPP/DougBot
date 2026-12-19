@@ -14,6 +14,7 @@ import {
 } from "@dougbot/client";
 import { seesDetails } from "@dougbot/client/lib/audience";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   Alert,
   Button,
@@ -217,7 +218,7 @@ export function PublishMarketplaceDialog({
               kind === "bot"
                 ? bots.map((a) => ({
                     value: a.id,
-                    label: a.name,
+                    label: shownName(a.name),
                     leading: <AgentAvatar agentId={a.id} size="xs" name={a.name} />,
                   }))
                 : skills.map((s) => ({ value: s.id, label: s.name }))

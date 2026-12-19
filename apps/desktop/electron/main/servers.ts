@@ -6,6 +6,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ServerFile } from "../shared/types";
+import { APP_CLIENT_HEADERS } from "./app-client";
 import { cookieHeader, dropForOrigin, isLoopbackHost, readAll, sentTo } from "./cookies";
 import { hooks } from "./hooks";
 import { goodId, hasControlOrSpace } from "./ids";
@@ -279,7 +280,7 @@ export async function removeServer(server: string): Promise<void> {
 
 /**
  * "Sign out of this server" (Preferences › Servers): the server ends the window's session there (as the phone signs
- * out: no `Origin`, `X-Agentes-Client: mobile`), its cookies go (not on this computer, where they are shared by
+ * out: no `Origin`, `X-DougBot-Client: mobile`), its cookies go (not on this computer, where they are shared by
  * port), and it stays in the list, signed out; a window on it goes to its sign-in.
  */
 export async function signOut(server: string): Promise<void> {
@@ -297,7 +298,7 @@ export async function signOut(server: string): Promise<void> {
     try {
       await fetch(`${server}/api/auth/sign-out`, {
         method: "POST",
-        headers: { Cookie: cookie, "X-Agentes-Client": "mobile", "Content-Type": "application/json" },
+        headers: { Cookie: cookie, ...APP_CLIENT_HEADERS, "Content-Type": "application/json" },
         body: "{}",
         redirect: "manual",
         signal: AbortSignal.timeout(10_000),

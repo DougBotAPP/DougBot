@@ -10,7 +10,7 @@ export const MCP_APP_SHIM = `<script>(function(){
 var say=window.parent.postMessage.bind(window.parent),key="";
 try{var b=new Uint32Array(4);crypto.getRandomValues(b);key=Array.prototype.join.call(b,"-")}catch(_){}
 function post(m){try{say(m,"*")}catch(_){}}
-function press(up){return function(e){if(e.isTrusted&&(!up||e.button===0))post({agentesMcpApp:"press",key:key,up:up})}}
+function press(up){return function(e){if(e.isTrusted&&(!up||e.button===0))post({dougbotMcpApp:"press",key:key,up:up})}}
 window.addEventListener("pointerdown",press(false),true);
 window.addEventListener("pointerup",press(true),true);
 function mem(){var d={};return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[String(k)]=String(v)},removeItem:function(k){delete d[String(k)]},clear:function(){d={}},key:function(i){var k=Object.keys(d)[i];return k===undefined?null:k},get length(){return Object.keys(d).length}}}
@@ -26,5 +26,5 @@ function watch(){if(window.ResizeObserver){var r=new ResizeObserver(later);r.obs
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",watch);else watch();
 window.addEventListener("load",later);window.addEventListener("resize",later);
 window.addEventListener("message",function(e){if(e.source!==parent)return;var m=e.data;if(m&&m.method==="ui/notifications/host-context-changed"&&m.params&&(m.params.theme==="light"||m.params.theme==="dark")){var d=document.documentElement;d.style.colorScheme=m.params.theme;d.setAttribute("data-theme",m.params.theme)}});
-post({agentesMcpApp:"ready",key:key});
+post({dougbotMcpApp:"ready",key:key});
 })();</script>`;

@@ -12,7 +12,6 @@ export const CLEARED_CHAT_CHARS = 24_000;
 
 export interface WorkStep {
   step: string;
-  attempts?: number;
   failed?: true;
   error?: string;
 }
@@ -61,22 +60,11 @@ export async function collectWorkSteps(db: Database, orgId: string, runIds: read
     )
     .orderBy(asc(schema.agentRunSteps.createdAt), asc(schema.agentRunSteps.seq));
 
-  return summarizeWorkSteps(rows);
-}
-
-/** Tool identifiers are local to a run. Older traces sometimes have no identifier at all. */
-export function summarizeWorkSteps(rows: readonly { runId: string; kind: string; data: unknown }[]): WorkStep[] {
   const byCallId = new Map<string, WorkStep>();
-  const last = new Map<string, WorkStep>();
-  const completed = new Set<WorkStep>();
-  const runs = new Map<WorkStep, string>();
   const all: WorkStep[] = [];
 
   for (const row of rows) {
     const data = (row.data ?? {}) as Record<string, unknown>;
-    const callId = [data.toolUseId, data.id, data.callId].find(
-      (id): id is string => typeof id === "string" && id.length > 0,
-    );
     if (row.kind === "tool_call") {
       const name = typeof data.name === "string" ? data.name : "";
       if (!name) continue;
@@ -86,18 +74,14 @@ export function summarizeWorkSteps(rows: readonly { runId: string; kind: string;
           : undefined;
       const step: WorkStep = { step: summarizeToolStep(name, input) };
       all.push(step);
-      runs.set(step, row.runId);
-      last.set(row.runId, step);
+      const callId = typeof data.id === "string" ? data.id : typeof data.callId === "string" ? data.callId : null;
       if (callId) byCallId.set(`${row.runId}:${callId}`, step);
     } else if (row.kind === "tool_result") {
       const isError = data.isError === true || data.error === true;
-      const target = callId ? byCallId.get(`${row.runId}:${callId}`) : last.get(row.runId);
+      if (!isError) continue;
+      const callId = typeof data.id === "string" ? data.id : typeof data.callId === "string" ? data.callId : null;
+      const target = (callId ? byCallId.get(`${row.runId}:${callId}`) : undefined) ?? all.at(-1);
       if (!target) continue;
-      if (target === last.get(row.runId)) last.delete(row.runId);
-      if (!isError) {
-        if (data.isError === false) completed.add(target);
-        continue;
-      }
       target.failed = true;
       const rawErr =
         typeof data.content === "string"
@@ -109,24 +93,7 @@ export function summarizeWorkSteps(rows: readonly { runId: string; kind: string;
     }
   }
 
-  // Collapse adjacent successful summaries only. A retry after a failure and an
-  // unanswered call remain separate evidence for the skill writer.
-  const compact: WorkStep[] = [];
-  for (const step of all) {
-    const prior = compact.at(-1);
-    if (
-      prior &&
-      !prior.failed &&
-      !step.failed &&
-      completed.has(prior) &&
-      completed.has(step) &&
-      runs.get(step) === runs.get(prior) &&
-      prior.step === step.step
-    ) {
-      prior.attempts = (prior.attempts ?? 1) + 1;
-    } else compact.push(step);
-  }
-  return trimWorkSteps(compact);
+  return trimWorkSteps(all);
 }
 
 /** Bounds work steps to `WORK_STEP_LIMIT`, prioritizing failed steps + the step immediately after each failure. */

@@ -42,6 +42,7 @@ import {
   renamed,
   sentMedia,
 } from "./media";
+import { humanSendGap } from "./send-queue";
 import type { WhatsAppHearDeps } from "./transcribe";
 
 /**
@@ -459,9 +460,10 @@ export async function deliverWhatsAppFile(
           ...(ready.gif ? { gif: true } : {}),
           ...(file.voice ? { voice: true } : {}),
         });
+      const isHuman = Boolean(by.userId && !by.agentId);
       const sent = by.agentId
-        ? await inReplyTurn(deps.db, account, chat, send)
-        : await inSendTurn(account, chat.jid, send);
+        ? await inReplyTurn(deps.db, account, chat, send, deps.sendQueue)
+        : await inSendTurn(account, chat.jid, send, isHuman ? humanSendGap : undefined, deps.sendQueue);
       if (!sent) throw new Error("Conversation ignored");
       const audioOut =
         kind === "audio"
@@ -486,7 +488,7 @@ export async function deliverWhatsAppFile(
         media: sentMedia(audioOut.raw, ready.mimeType, kind === "document" ? fileName : null, audioOut.seconds),
         raw: audioOut.raw,
       };
-      const stored = await storeWhatsAppMessage(deps.db, account, message, by);
+      const stored = await storeWhatsAppMessage(deps.db, account, message, by, { chatId: chat.id });
       let messageId = stored.messageId;
       if (!stored.fresh) {
         const [updated] = await deps.db

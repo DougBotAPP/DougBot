@@ -89,11 +89,14 @@ export function CompanyFields({
     <>
       <GroupedHeader>{t("onboarding.company.does")}</GroupedHeader>
       <GroupedList>
-        {BUSINESS_TYPES.map((b) => (
+        {(value.business ? [value.business] : BUSINESS_TYPES).map((b) => (
           <GroupedRow
             key={b}
             label={t(`teamPlan.business.${b}`)}
             checked={b === value.business}
+            sub={value.business ? t("onboarding.first.changeBusiness") : undefined}
+            labelLines={0}
+            subLines={0}
             onPress={() => {
               tapHaptic();
               onChange({ ...value, business: b === value.business ? null : b });
@@ -101,26 +104,30 @@ export function CompanyFields({
           />
         ))}
       </GroupedList>
-      <GroupedHeader
-        {...(other
-          ? {}
-          : {
-              hint: {
-                name: t("common.about", { label: t("agentSetup.firstRun.about.line") }),
-                text: t("agentSetup.firstRun.about.optional"),
-              },
-            })}
-      >
-        {t("agentSetup.firstRun.about.line")}
-      </GroupedHeader>
-      <TextArea
-        value={value.line}
-        onChangeText={(line) => onChange({ ...value, line })}
-        maxLength={500}
-        accessibilityLabel={t("agentSetup.firstRun.about.line")}
-        minHeight={88}
-        scrollEnabled={false}
-      />
+      {other || value.line || onFiles ? (
+        <>
+          <GroupedHeader
+            {...(other
+              ? {}
+              : {
+                  hint: {
+                    name: t("common.about", { label: t("agentSetup.firstRun.about.line") }),
+                    text: t("agentSetup.firstRun.about.optional"),
+                  },
+                })}
+          >
+            {t("agentSetup.firstRun.about.line")}
+          </GroupedHeader>
+          <TextArea
+            value={value.line}
+            onChangeText={(line) => onChange({ ...value, line })}
+            maxLength={500}
+            accessibilityLabel={t("agentSetup.firstRun.about.line")}
+            minHeight={88}
+            scrollEnabled={false}
+          />
+        </>
+      ) : null}
       <GroupedHeader>{t("onboarding.company.site")}</GroupedHeader>
       <AuthField
         value={value.site}

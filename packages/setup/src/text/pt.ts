@@ -25,6 +25,7 @@ export const pt: Text = {
     unexpected: (message) => `Há um texto solto no comando (${message}). Rode com --help para ver as opções.`,
     lang: "--lang é pt ou en.",
     langEnv: "DOUGBOT_LANG é pt ou en.",
+    vps: "--vps só funciona com --network dougbot.",
     mydoug: "--mydoug só funciona com --network dougbot.",
     network: "--network é dougbot, domain, tailscale ou local.",
     email: "--email é skip, smtp ou api.",
@@ -45,6 +46,7 @@ Ele pergunta só o que precisa e preenche só o que falta, então rodar de novo 
 
   --lang <pt|en>                      O idioma da instalação. Sem a opção: DOUGBOT_LANG, senão o
                                       idioma deste computador, e português quando ele não diz nenhum.
+  --vps                               Instala numa VPS nova ou mostra o acesso já configurado.
   --mydoug                            Instala sem perguntas com --network dougbot.
   --network <dougbot|domain|tailscale|local>
                                       dougbot: HTTPS público em um domínio do DougBot. A conexão passa
@@ -96,7 +98,7 @@ Ele pergunta só o que precisa e preenche só o que falta, então rodar de novo 
                                       não aparece na saída.
   -h, --help
 
-Exceto --mydoug, as opções também podem vir de DOUGBOT_SETUP_<OPÇÃO>, como
+Exceto --mydoug e --vps, as opções também podem vir de DOUGBOT_SETUP_<OPÇÃO>, como
 DOUGBOT_SETUP_TAILSCALE_KEY=tskey-auth-… Sem um terminal, as respostas são lidas uma por linha da
 entrada padrão, e uma linha vazia ou o fim da entrada fica com o padrão.
 
@@ -672,6 +674,12 @@ Guia: ${guide}`,
   },
 
   publicTunnel: {
+    lost: "O DougBot está no ar, mas não consegui confirmar o link privado do dono.",
+    recover: (file) =>
+      `Use o link original ou restaure ${file} do backup e rode o mesmo comando. Não compartilhe esse arquivo.`,
+    existing: "Já existe uma instalação com outro tipo de acesso nesta pasta. Mantive a configuração.",
+    guided: "Para mudar o acesso, use a instalação guiada com curl -fsSL https://dougbot.app/install | sh",
+    retry: "Não consegui abrir o endereço. Vou reiniciar só o app e tentar de novo.",
     waiting: "Esperando o DougBot verificar o endereço HTTPS público",
     unavailable:
       "O DougBot não conseguiu verificar o endereço público. Confira a conexão de saída do servidor e a versão da imagem.",

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { type ConversationSession, earlierSessionsOf, heldRunsOf, inCurrentSession } from "../src/conversation/types";
+import {
+  type ConversationSession,
+  earlierSessionsOf,
+  heldRunsOf,
+  inCurrentSession,
+  sessionRunOf,
+} from "../src/conversation/types";
 
 /** What the screen shows of a conversation's current session (docs/adr/doug-0056-conversation-sessions.md). */
 
@@ -40,6 +46,26 @@ describe("inCurrentSession", () => {
     expect(inCurrentSession(at("2026-11-21T12:30:00.000Z", "r3"), reopened)).toBe(false);
     // Its own stretch still keeps a held run's later replies out.
     expect(inCurrentSession(at("2026-11-21T13:05:00.000Z", "r1"), reopened)).toBe(false);
+  });
+
+  // Tabs keep their own work (doug-0056 addendum 2026-12-18): a line a run said on the way (`say_now`) and an answer
+  // that came back for a run of another tab count as that run's, so the tab in front leaves them out.
+  test("a say_now line and a notice that came back count as their run's", () => {
+    const now = session({ heldRunIds: ["r1"] });
+    const sayNow = { createdAt: "2026-11-21T12:05:00.000Z", agentRunId: null, meta: { sayNow: { runId: "r1" } } };
+    const notice = { createdAt: "2026-11-21T12:06:00.000Z", agentRunId: null, meta: { notice: {}, sessionRun: "r1" } };
+    expect(sessionRunOf(sayNow)).toBe("r1");
+    expect(sessionRunOf(notice)).toBe("r1");
+    expect(sessionRunOf({ createdAt: "", agentRunId: "r2", meta: { sessionRun: "r1" } })).toBe("r2");
+    expect(inCurrentSession(sayNow, now)).toBe(false);
+    expect(inCurrentSession(notice, now)).toBe(false);
+    // The tab reopened later carries them back (its `late` runs).
+    const back = session({
+      startedAt: "2026-11-21T13:00:00.000Z",
+      spans: [{ from: "2026-11-21T11:00:00.000Z", until: "2026-11-21T12:00:00.000Z", late: ["r1"] }],
+    });
+    expect(inCurrentSession(notice, back)).toBe(true);
+    expect(inCurrentSession(sayNow, back)).toBe(true);
   });
 
   test("with no boundary everything shows", () => {

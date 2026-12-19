@@ -1,13 +1,6 @@
 /**
- * The agent, defined once. Every place that draws an agent reads its shape,
- * eyes, colors and dither from here: the avatar (`Avatar`), the logo and the
- * favicon, the pixel agents in the sky, the landing's giant and plain HTML
- * pages that import this file as is (so it stays plain JavaScript with types
- * in engine.d.ts and no imports).
- *
- * Coordinates are fractions of the body's box (0..1, y down). The body is a
- * square with radius 29% on three corners and the cut corner at bottom-left;
- * the eyes are the logo's: two narrow white pills.
+ * The generic agent for illustrations, stickers and pixel art. Coordinates are fractions of its box
+ * (0..1, y down). Plain JavaScript with no imports so standalone pages can use it too.
  */
 
 /** Top and bottom of each agent color. Sky is the landing's blue, the same in both themes. */
@@ -25,9 +18,9 @@ export const AGENT_GRADIENTS = {
 /** Eyes are white on every agent, everywhere. */
 export const EYE_COLOR = "#ffffff";
 
-/** The body: radius on three corners and the cut corner (bottom-left), as fractions of the side. */
-export const BODY_RADIUS = 0.29;
-export const BODY_CUT = 0.054;
+/** The agent icon has a 13-unit box, three rounded corners and a diagonal at the top right. */
+export const BODY_RADIUS = 2.5 / 13;
+export const BODY_CUT = 4 / 13;
 
 /** Eye centers (x) and each eye style: size and vertical center. `arc` = happy (∩), `lid` = sleepy (half). */
 export const EYE_X = [0.375, 0.625];
@@ -213,9 +206,9 @@ export function inBody(u, v) {
   const c = BODY_CUT;
   if (u < 0 || u > 1 || v < 0 || v > 1) return false;
   if (u < r && v < r) return (u - r) ** 2 + (v - r) ** 2 <= r * r;
-  if (u > 1 - r && v < r) return (u - 1 + r) ** 2 + (v - r) ** 2 <= r * r;
+  if (u - v > 1 - c) return false;
   if (u > 1 - r && v > 1 - r) return (u - 1 + r) ** 2 + (v - 1 + r) ** 2 <= r * r;
-  if (u < c && v > 1 - c) return (u - c) ** 2 + (v - 1 + c) ** 2 <= c * c;
+  if (u < r && v > 1 - r) return (u - r) ** 2 + (v - 1 + r) ** 2 <= r * r;
   return true;
 }
 
@@ -226,16 +219,34 @@ export function bodyPath(x = 0, y = 0, s = 1) {
   const f = (n) => Number(n.toFixed(3));
   return [
     `M${f(x + r)} ${f(y)}`,
-    `H${f(x + s - r)}`,
-    `A${f(r)} ${f(r)} 0 0 1 ${f(x + s)} ${f(y + r)}`,
+    `H${f(x + s - c)}`,
+    `L${f(x + s)} ${f(y + c)}`,
     `V${f(y + s - r)}`,
     `A${f(r)} ${f(r)} 0 0 1 ${f(x + s - r)} ${f(y + s)}`,
-    `H${f(x + c)}`,
-    `A${f(c)} ${f(c)} 0 0 1 ${f(x)} ${f(y + s - c)}`,
+    `H${f(x + r)}`,
+    `A${f(r)} ${f(r)} 0 0 1 ${f(x)} ${f(y + s - r)}`,
     `V${f(y + r)}`,
     `A${f(r)} ${f(r)} 0 0 1 ${f(x + r)} ${f(y)}`,
     "Z",
   ].join("");
+}
+
+/** The same outline on a canvas or the mobile recorder, including the sides when the head turns. */
+function traceBody(ctx, x, y, w, h) {
+  const rx = w * BODY_RADIUS;
+  const ry = h * BODY_RADIUS;
+  const quarter = Math.PI / 2;
+  ctx.beginPath();
+  ctx.moveTo(x + rx, y);
+  ctx.lineTo(x + w * (1 - BODY_CUT), y);
+  ctx.lineTo(x + w, y + h * BODY_CUT);
+  ctx.lineTo(x + w, y + h - ry);
+  ctx.ellipse(x + w - rx, y + h - ry, rx, ry, 0, 0, quarter);
+  ctx.lineTo(x + rx, y + h);
+  ctx.ellipse(x + rx, y + h - ry, rx, ry, 0, quarter, Math.PI);
+  ctx.lineTo(x, y + ry);
+  ctx.ellipse(x + rx, y + ry, rx, ry, 0, Math.PI, 3 * quarter);
+  ctx.closePath();
 }
 
 /**
@@ -509,16 +520,13 @@ export function drawAgent(ctx, x, y, s, opts = {}) {
   ctx.translate(x + s / 2, y + s);
   ctx.scale(frame.sx, frame.sy);
   ctx.translate(-s / 2, -s);
-  const radii = (w, h) =>
-    [w * BODY_RADIUS, w * BODY_RADIUS, w * BODY_RADIUS, w * BODY_CUT].map((r) => Math.min(r, h / 2));
   if (progress >= 1 && (Math.abs(backX) > 0.5 || Math.abs(backY) > 0.5)) {
     const slices = Math.max(2, Math.round(Math.hypot(backX, backY) / (s / 24)));
     for (let k = slices; k >= 1; k--) {
       const f = k / slices;
       // Back slices darkest; the one right behind the face catches a little light (the edge).
       ctx.fillStyle = k === 1 ? tones[1] : k % 2 && slices > 3 ? tones[0] : mixHex(tones[0], tones[1], 0.35);
-      ctx.beginPath();
-      ctx.roundRect(fx + backX * f, fy + backY * f, fw, fh, radii(fw, fh));
+      traceBody(ctx, fx + backX * f, fy + backY * f, fw, fh);
       ctx.fill();
     }
   }
@@ -527,8 +535,7 @@ export function drawAgent(ctx, x, y, s, opts = {}) {
   ctx.scale(fw / s, fh / s);
   ctx.save();
   if (progress >= 1) {
-    ctx.beginPath();
-    ctx.roundRect(0, 0, s, s, [s * BODY_RADIUS, s * BODY_RADIUS, s * BODY_RADIUS, s * BODY_CUT]);
+    traceBody(ctx, 0, 0, s, s);
     ctx.clip();
   }
   for (let cy = 0; cy < n; cy++)

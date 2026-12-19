@@ -20,7 +20,7 @@ import { rightHandId } from "../right-hand";
 import { normalizeAutoReplyConfig } from "./auto-reply";
 import { createWhatsAppFileCache, type WhatsAppFileCache } from "./file-cache";
 import { buildPixPayload } from "./pix";
-import { enqueueWhatsAppSend } from "./send-queue";
+import { enqueueWhatsAppSend, type WhatsAppSendQueue } from "./send-queue";
 import { isAccountAvailableToOrg, listSharedWhatsAppAccountsForOrg, sharedOrgIdsByAccount } from "./shared";
 import { mayUseVoice } from "./voices";
 
@@ -54,6 +54,8 @@ export interface WhatsAppDeps {
   files?: WhatsAppFileCache;
   /** How often an active WhatsApp typing indicator is refreshed (ms, tests); default `WHATSAPP_TYPING_REFRESH_MS`. */
   typingRefreshMs?: number;
+  /** Per-chat send queue (`send-queue.ts`); absent: this process's shared queue (tests may inject a custom gap). */
+  sendQueue?: WhatsAppSendQueue;
 }
 
 let ownMedia: WhatsAppMediaTools | null | undefined;
@@ -219,9 +221,20 @@ export function gatewayForAccount(deps: GatewayDeps, account: Pick<WhatsAppAccou
   return gatewayOrNull(deps, account) ?? whatsappGateway(deps);
 }
 
-/** One send in its conversation's turn (`send-queue.ts`), whoever sends: a person, a rule or the agent. */
-export function inSendTurn<T>(account: Pick<WhatsAppAccountRow, "id">, to: string, task: () => Promise<T>): Promise<T> {
-  return enqueueWhatsAppSend(`${account.id}:${bareJid(to)}`, task);
+/**
+ * One send in its conversation's turn (`send-queue.ts`), whoever sends: a person, a rule or the agent.
+ * Automated sends omit `gapMs` and keep the 1.0–1.8 s anti-ban pause; human-initiated sends pass `humanSendGap` (0 ms)
+ * while still serializing strictly in FIFO order on the same per-chat lane.
+ */
+export function inSendTurn<T>(
+  account: Pick<WhatsAppAccountRow, "id">,
+  to: string,
+  task: () => Promise<T>,
+  gapMs?: () => number,
+  queue?: WhatsAppSendQueue,
+): Promise<T> {
+  const key = `${account.id}:${bareJid(to)}`;
+  return queue ? queue.enqueue(key, task, gapMs) : enqueueWhatsAppSend(key, task, gapMs);
 }
 
 /** Use local arrival time. A delayed job or a batch of unanswered messages must not replay ignored requests. */
@@ -240,12 +253,19 @@ export function inReplyTurn<T>(
   account: Pick<WhatsAppAccountRow, "id">,
   chat: Pick<typeof schema.whatsappChats.$inferSelect, "id" | "jid">,
   task: () => Promise<T>,
+  queue?: WhatsAppSendQueue,
 ): Promise<T | null> {
-  return inSendTurn(account, chat.jid, async () => {
-    const chats = schema.whatsappChats;
-    const [current] = await db.select({ ignored: chats.ignored }).from(chats).where(eq(chats.id, chat.id));
-    return current && !current.ignored ? task() : null;
-  });
+  return inSendTurn(
+    account,
+    chat.jid,
+    async () => {
+      const chats = schema.whatsappChats;
+      const [current] = await db.select({ ignored: chats.ignored }).from(chats).where(eq(chats.id, chat.id));
+      return current && !current.ignored ? task() : null;
+    },
+    undefined,
+    queue,
+  );
 }
 
 const tokenAad = (orgId: string, id: string) => `whatsapp:${orgId}:${id}`;
@@ -339,13 +359,28 @@ function view(
   };
 }
 
+/**
+ * What changed on a WhatsApp number, so clients refresh only the affected queries instead of every tab and panel:
+ * - `message` (default when `chatId` is present): overview counts, the account's chat lists, and that chat's messages.
+ * - `media`: `message` plus chat details (media counts), chat media tabs, account files, and stickers.
+ * - `meta`: `message` plus chat details (tags, notes, checklist, dossier, agent/handoff state, contact/CRM links).
+ * - `group`: `meta` plus group config and group info.
+ * - `account` (default when `chatId` is omitted): every WhatsApp query for the workspace.
+ */
+export type WhatsAppChangedScope = "message" | "media" | "meta" | "group" | "account";
+
 /** Tells the number's people, and whoever asked, that something of it changed: their apps read again. */
 export async function publishWhatsAppChanged(
   deps: Pick<WhatsAppDeps, "pubsub">,
   row: Pick<WhatsAppAccountRow, "id" | "orgId" | "people">,
-  extra: { chatId?: string; also?: string[] } = {},
+  extra: { chatId?: string; scope?: WhatsAppChangedScope; also?: string[] } = {},
 ) {
-  const event = { type: "whatsapp.changed", accountId: row.id, ...(extra.chatId ? { chatId: extra.chatId } : {}) };
+  const event = {
+    type: "whatsapp.changed",
+    accountId: row.id,
+    ...(extra.chatId ? { chatId: extra.chatId } : {}),
+    ...(extra.scope ? { scope: extra.scope } : {}),
+  };
   for (const userId of new Set([...row.people, ...(extra.also ?? [])])) {
     await publishUserEvent(deps.pubsub, row.orgId, userId, event);
   }

@@ -131,6 +131,12 @@
     "resume": "エージェントを再開",
     "stopUse": "{{agent}} によるこのコンピューターの使用を止める",
     "anAgent": "エージェント",
+    "computerUse": {
+      "title": "{{agent}} がこのコンピューターを使用中",
+      "screen": "画面上",
+      "browser": "ブラウザーで",
+      "stopped": "{{agent}} はこのコンピューターの使用をやめました"
+    },
     "apps": {
       "title": "{{agent}}が{{app}}を使用中",
       "detail": "マウスとキーボードはそのまま使えます",
@@ -189,13 +195,7 @@
     "quitTitle": "DougBotを終了しますか？",
     "quitBody": "アプリを閉じている間、エージェントはこの{{device}}を使えません。すでに実行中のものは完了し、次にアプリを開いたときに結果を送ります。",
     "quitHereBody": "この{{device}}でDougBotが停止します。再びアプリを開くまで、ここでも、あなたやチームメイトのスマートフォンからも、誰も使えません。",
-    "quitConfirm": "終了",
-    "computerUse": {
-      "title": "{{agent}} がこのコンピューターを使用中",
-      "screen": "画面上",
-      "browser": "ブラウザーで",
-      "stopped": "{{agent}} はこのコンピューターの使用をやめました"
-    }
+    "quitConfirm": "終了"
   },
   "first": {
     "addTitle": "ワークスペースを追加",
@@ -204,6 +204,9 @@
   },
   "start": {
     "browser": "ブラウザで Google 登録を完了してください",
+    "openHere": "この{{device}}だけでDougBotを開く",
+    "openPublic": "DougBotを開いてmydoug.appで公開する",
+    "options": "アクセスとプライバシー",
     "google": "Google で登録して mydoug.app で公開",
     "local": "ローカルアカウントを使う",
     "publish": "Google へのログイン前に、HTTPS を処理する Cloudflare を通じてインターネットから DougBot にアクセスできるようになります。",
@@ -287,17 +290,21 @@
     "emailNeeded": "メールアドレスを入力してください（例: ana@example.com）。",
     "reach": "スマートフォンやチームメイトからアクセスする",
     "reachText": "接続方法を選んでアクセスを有効にします。アドレスを変えるには、先にアクセスを無効にしてください。",
+    "managed": "どこからでも · DougBotのドメイン",
+    "managedText": "Tailscaleも独自ドメインも不要です。接続はCloudflareを経由し、HTTPSはCloudflareが処理します。",
+    "privateNetwork": "自分のTailscaleネットワーク内のみ",
+    "privateNetworkText": "通信はお使いのデバイス間だけで行われます。各デバイスにTailscaleが必要です。",
     "reachOff": "Tailscaleが接続されていません。",
     "reachOffTerminal": "Tailscaleが接続されていません。ターミナルで接続してください:",
     "reachTray": "Tailscaleが接続されていません。時計の横のアイコンから接続してください。",
     "reachMissing": "Tailscale（無料）が必要です。",
     "reachChecking": "Tailscaleが接続されているか確認しています…",
     "reachStage": {
+      "tunnel": "DougBotのHTTPSアドレスを確認中…",
       "sharing": "Tailscaleに共有を依頼しています…",
       "approve": "TailscaleがネットワークでのHTTPSの有効化を求めています。Tailscaleのページで有効にしてください。残りは自動で進みます。",
       "restarting": "新しいアドレスでDougBotを再起動しています…",
-      "signingIn": "新しいアドレスで再ログインしています…",
-      "tunnel": "DougBotのHTTPSアドレスを確認中…"
+      "signingIn": "新しいアドレスで再ログインしています…"
     },
     "approveOpen": "Tailscaleのページを開く",
     "approveStop": "待つのをやめる",
@@ -329,17 +336,17 @@
       "retry": "環境設定でもう一度試す"
     },
     "reason": {
+      "unavailable": "DougBotのアドレスから応答がありません。接続を確認して再試行してください。",
+      "capacity": "現在、利用できるDougBotのアドレスがありません。後で再試行してください。",
+      "suspended": "DougBotがこのアドレスを停止しました。サポートに連絡してください。",
+      "owner_required": "アクセスを有効にする前に、このパソコンでサーバー所有者のアカウントを作成してください。",
       "https": "TailscaleネットワークでHTTPSがオフになっています",
       "serve": "この{{device}}のTailscaleでは共有できません",
       "operator": "先にTailscaleへの許可が必要です",
       "stopped": "アドレスを待つのをやめました",
       "start": "新しいアドレスでDougBotが応答しませんでした",
       "notConnected": "この{{device}}でTailscaleが接続されていません",
-      "back": "デバイスからのアクセスをオフにした後、この{{device}}のDougBotが再び応答しませんでした。",
-      "unavailable": "DougBotのアドレスから応答がありません。接続を確認して再試行してください。",
-      "capacity": "現在、利用できるDougBotのアドレスがありません。後で再試行してください。",
-      "suspended": "DougBotがこのアドレスを停止しました。サポートに連絡してください。",
-      "owner_required": "アクセスを有効にする前に、このパソコンでサーバー所有者のアカウントを作成してください。"
+      "back": "デバイスからのアクセスをオフにした後、この{{device}}のDougBotが再び応答しませんでした。"
     },
     "serveFix": "tailscale.comからTailscaleをインストールしてください。",
     "connectTray": "時計の近くにあるアイコンから接続してください。",
@@ -357,11 +364,7 @@
     "notRunningText": "ターミナルから{{path}}にインストールされています。起動するには、ターミナルでこれを実行してから、もう一度お試しください。",
     "running": "この{{device}}ではすでにDougBotが動いています",
     "runningText": "このアプリが動かしています。開いてサインインしてください。",
-    "openIt": "開く",
-    "managed": "どこからでも · DougBotのドメイン",
-    "managedText": "Tailscaleも独自ドメインも不要です。接続はCloudflareを経由し、HTTPSはCloudflareが処理します。",
-    "privateNetwork": "自分のTailscaleネットワーク内のみ",
-    "privateNetworkText": "通信はお使いのデバイス間だけで行われます。各デバイスにTailscaleが必要です。"
+    "openIt": "開く"
   },
   "link": {
     "question": "このワークスペースをアプリで開きますか？",
@@ -389,6 +392,7 @@
     "ownHere": "自分のサーバー · この{{device}}上",
     "hereOnly": "ここで実行 · この{{device}}のみ",
     "hereTailnet": "ここで実行 · Tailscaleネットワーク上",
+    "hereManaged": "ここで実行中 · DougBotのドメイン",
     "open": "開く",
     "openNow": "今すぐ開く",
     "openNewWindow": "新しいウインドウで開く",
@@ -409,8 +413,7 @@
     "signedOutDone": "{{host}} からサインアウトしました",
     "removeFromApp": "このアプリから削除",
     "newsOne": "新しい通知が1件",
-    "newsMany": "新しい通知が{{n}}件",
-    "hereManaged": "ここで実行中 · DougBotのドメイン"
+    "newsMany": "新しい通知が{{n}}件"
   },
   "server": {
     "title": "この{{device}}のDougBot",
@@ -422,6 +425,8 @@
     "restarting": "再起動中",
     "onlyHere": "実行中 · この{{device}}のみ",
     "onTailnet": "実行中 · Tailscaleネットワーク上",
+    "fromAnywhere": "実行中 · どこからでもアクセス可能",
+    "tunnelDown": "実行中 · DougBotのアドレスは利用不可",
     "tailnetDown": "実行中 · この{{device}}でTailscaleが接続されていません",
     "address": "アドレス",
     "data": "データ",
@@ -501,7 +506,7 @@
     "restoreUnreadable": "そのバックアップは開けません。もう一方を試してください。",
     "erase": "消去してやり直す…",
     "eraseTitle": "この{{device}}のDougBotを消去しますか？",
-    "eraseBody": "そのワークスペースは、使っている全員がどのデバイスからも使えなくなります。データは{{path}}に移動し、そこに残ります。エージェントがこの{{device}}に保存していたもの（ブラウザやサインインなど）は削除されます。~/agentes にあるエージェントのファイルはあなたのもので、そのままの場所に残ります。そのあと、新しいオーナーでセットアップし直します。",
+    "eraseBody": "そのワークスペースは、使っている全員がどのデバイスからも使えなくなります。データは{{path}}に移動し、そこに残ります。エージェントがこの{{device}}に保存していたもの（ブラウザやサインインなど）は削除されます。~/dougbot にあるエージェントのファイルはあなたのもので、そのままの場所に残ります。そのあと、新しいオーナーでセットアップし直します。",
     "eraseConfirm": "消去する",
     "erased": "消去しました。以前のデータは{{path}}にあります。",
     "eraseMoveFailed": "データを移動できなかったため、何も消去されず、データは{{path}}に残っています。もう一度起動するまで停止したままです。",
@@ -520,9 +525,7 @@
     "keepAwake": "稼働中はスリープしない",
     "keepAwakeText": "DougBot がここで動いている間、この{{device}}はスリープしません。DougBot を起動すると起きたままになります。",
     "keepOn": "完了",
-    "keepOff": "未設定",
-    "fromAnywhere": "実行中 · どこからでもアクセス可能",
-    "tunnelDown": "実行中 · DougBotのアドレスは利用不可"
+    "keepOff": "未設定"
   },
   "moveToApps": {
     "title": "DougBot を「アプリケーション」に移動しますか？",
@@ -1075,5 +1078,70 @@
     "bringAllToFront": "すべてを手前に移動",
     "help": "ヘルプ",
     "downloaded": "ダウンロード完了"
+  },
+  "pointer": {
+    "pin": {
+      "remove": "{{number}}を外す: {{what}}"
+    },
+    "sendFailed": "送信できませんでした。もう一度お試しください。",
+    "openFailed": "DougBotを開けませんでした。",
+    "working": "{{name}}が作業中…",
+    "notchUnavailable": "Notchは利用できません。",
+    "followUp": "続けて質問…",
+    "askItems": "この{{n}}件について…",
+    "askThis": "これについて質問…",
+    "write": "メッセージを書く…",
+    "addSelection": "選択を追加",
+    "point": "画面を指す",
+    "stopAndTranscribe": "停止して文字起こし",
+    "dictate": "音声入力",
+    "switchAgent": "エージェントを切り替え: {{name}}",
+    "findAgent": "エージェントを検索",
+    "findAgentHint": "名前またはワークスペース",
+    "agents": "エージェント",
+    "noAgents": "エージェントが見つかりません",
+    "movePanel": "パネルを移動",
+    "toNotch": "Notchで続ける",
+    "openInApp": "DougBotで開く",
+    "close": "閉じる",
+    "signIn": "DougBotのワークスペースにサインインしてください。",
+    "tooLong": "4,000文字以内で入力してください。",
+    "retry": "再試行",
+    "cancelDictation": "音声入力をキャンセル",
+    "listening": "聞いています…",
+    "startingMic": "マイクを起動中…",
+    "transcribing": "文字起こし中…",
+    "message": "メッセージ",
+    "send": "送信",
+    "quick": {
+      "summarize": "要約",
+      "explain": "説明",
+      "changed": "何が変わった?",
+      "reply": "返信の下書き",
+      "compare": "比較",
+      "summarizeAll": "すべて要約",
+      "crossCheck": "照合"
+    },
+    "screen": "画面",
+    "area": "選択した範囲",
+    "ask": "質問",
+    "undo": "取り消す",
+    "clickOrDrag": "クリックまたはドラッグ",
+    "add": "追加",
+    "agent": "エージェント",
+    "copyFailed": "コピーできませんでした。テキストを選択して手動でコピーしてください。",
+    "taskTitle": "会話からのタスク",
+    "taskFailed": "タスクを作成できませんでした。もう一度お試しください。",
+    "paste": "アプリに貼り付け",
+    "task": "タスク #{{number}}",
+    "createTask": "タスクを作成",
+    "copy": "コピー",
+    "copied": "コピーしました",
+    "conversation": "会話",
+    "thinking": "考え中…",
+    "toEnd": "最新へ移動",
+    "unheard": "声が聞こえませんでした。もう一度話してください。",
+    "transcribeFailed": "文字起こしできませんでした。もう一度お試しください。",
+    "micDenied": "音声入力するにはマイクへのアクセスを許可してください。"
   }
 }

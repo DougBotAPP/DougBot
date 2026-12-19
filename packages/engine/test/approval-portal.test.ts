@@ -27,6 +27,7 @@ import {
 } from "../src";
 import { toolKind } from "../src/tools/run-policy";
 import { addMember, setup } from "./fixtures";
+import { everywhere } from "./portals";
 
 // The approval portal for agents (ADR 9001): tools listed only with a portal and a person's run, a board a model
 // reads as outside text, and a send that is code from the file to the portal.
@@ -56,7 +57,6 @@ const item = (over: Partial<PortalItem>): PortalItem => ({
 
 const artifacts = {} as ArtifactDeps;
 /** The portal is the run's workspace's: the other case has a test of its own. */
-const here = async () => true;
 const ctx = (over: Partial<ToolContext> = {}) =>
   ({ orgId: "org", agentId: "agent", runId: "run", channelId: "channel", ...over }) as ToolContext;
 
@@ -65,8 +65,8 @@ describe("the portal's tools", () => {
     const portal = createFakeApprovalPortal();
     const names = async (source: ReturnType<typeof createPortalToolSource>, c: ToolContext) =>
       (await source.tools(c)).map((tool) => tool.name);
-    expect(await names(createPortalToolSource({ portal: null, artifacts, here }), ctx())).toEqual([]);
-    const source = createPortalToolSource({ portal, artifacts, here });
+    expect(await names(createPortalToolSource({ portal: null, artifacts }), ctx())).toEqual([]);
+    const source = createPortalToolSource({ portal: everywhere(portal), artifacts });
     expect(await names(source, ctx())).toEqual([
       PORTAL_BOARD_TOOL,
       PORTAL_WORK_TOOL,
@@ -91,7 +91,7 @@ describe("the portal's tools", () => {
     ]);
     expect(await names(source, ctx({ runId: null as unknown as string }))).toEqual([]);
     // Another workspace on the same server is another operation: none of the portal's tools (ADR 9001 §18).
-    expect(await names(createPortalToolSource({ portal, artifacts, here: async () => false }), ctx())).toEqual([]);
+    expect(await names(createPortalToolSource({ portal: everywhere(null), artifacts }), ctx())).toEqual([]);
   });
 
   test("a send and a card change speak beyond the conversation; the board only reads", () => {
@@ -119,7 +119,7 @@ describe("the portal's tools", () => {
       ],
     });
     await portal.createCard("acme", { title: "Story for Friday", state: "doing" });
-    const [board] = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
+    const [board] = await createPortalToolSource({ portal: everywhere(portal), artifacts }).tools(ctx());
     const overview = await board?.execute({}, ctx());
     expect(overview?.content).toBe(
       "- acme: to do 0, in production 1, waiting for approval 1, adjustment asked 1, approved 0, scheduled 0, posted 1",
@@ -183,7 +183,7 @@ describe("the portal's tools", () => {
         }),
       ],
     });
-    const [board] = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
+    const [board] = await createPortalToolSource({ portal: everywhere(portal), artifacts }).tools(ctx());
     const text = (await board?.execute({ client: "acme" }, ctx()))?.content ?? "";
     expect(text).toContain("the client asked (every point, do them all):");
     expect(text).toContain('1. slide 1, at 30% across and 42% down: "Título maior"');
@@ -198,7 +198,7 @@ describe("the portal's tools", () => {
 
   test("a portal that says no is a tool error in its own words, never a crash", async () => {
     const portal = createFakeApprovalPortal();
-    const [board] = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
+    const [board] = await createPortalToolSource({ portal: everywhere(portal), artifacts }).tools(ctx());
     portal.fail(502, "The approval portal didn't answer");
     expect(await board?.execute({}, ctx())).toEqual({
       content: "The approval portal refused: The approval portal didn't answer",
@@ -455,7 +455,7 @@ describe("sendNewVersion", () => {
   test("the tool tells the agent the version goes up with nobody's OK, and the same call sends once", async () => {
     const post = item({ id: "up-3", type: "image", status: "adjust_requested", video: false });
     const portal = createFakeApprovalPortal({ items: [post] });
-    const tools = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
+    const tools = await createPortalToolSource({ portal: everywhere(portal), artifacts }).tools(ctx());
     expect(tools.find((t) => t.name === SEND_NEW_VERSION_TOOL)?.description).toContain("don't ask anyone");
     const send = () => sendNewVersion(portal, read, { client: "acme", item: "up-3", artifactIds: ["a"], key: "k" });
     const first = await send();
@@ -515,7 +515,7 @@ describe("the team fixes what is already with the client (doug-0110)", () => {
   test("the caption and title change in place, and not once the client decided", async () => {
     const post = item({ id: "up-4", status: "seen" });
     const portal = createFakeApprovalPortal({ items: [post, item({ id: "up-3", status: "approved" })] });
-    const tool = (await createPortalToolSource({ portal, artifacts, here }).tools(ctx())).find(
+    const tool = (await createPortalToolSource({ portal: everywhere(portal), artifacts }).tools(ctx())).find(
       (t) => t.name === EDIT_PORTAL_POST_TOOL,
     );
     const alone = ctx({ runId: null as unknown as string });
@@ -536,7 +536,7 @@ describe("the team fixes what is already with the client (doug-0110)", () => {
     const list = await portal.createList("acme", "Week 1");
     const planned = await portal.createCard("acme", { title: "Planned", type: "reel", item: "up-1", list: list.id });
     const standIn = await portal.createCard("acme", { title: "Post", type: "reel", item: "up-2" });
-    const tool = (await createPortalToolSource({ portal, artifacts, here }).tools(ctx())).find(
+    const tool = (await createPortalToolSource({ portal: everywhere(portal), artifacts }).tools(ctx())).find(
       (t) => t.name === DELETE_PORTAL_POST_TOOL,
     );
     const alone = ctx({ runId: null as unknown as string });
@@ -550,7 +550,7 @@ describe("the team fixes what is already with the client (doug-0110)", () => {
   test("the board says each post's version and how many slides it has", async () => {
     const post = item({ id: "up-1", type: "carousel", status: "seen", files: 5, version: 2 });
     const portal = createFakeApprovalPortal({ items: [post] });
-    const board = (await createPortalToolSource({ portal, artifacts, here }).tools(ctx())).find(
+    const board = (await createPortalToolSource({ portal: everywhere(portal), artifacts }).tools(ctx())).find(
       (t) => t.name === PORTAL_BOARD_TOOL,
     );
     const read = await board?.execute({ client: "acme", card: "up-1" }, ctx({ db: undefined as never }));
@@ -562,7 +562,7 @@ describe("the team fixes what is already with the client (doug-0110)", () => {
       items: [item({ id: "up-6", status: "seen" }), item({ id: "up-7", status: "scheduled" })],
     });
     const card = await portal.createCard("acme", { title: "Reel", type: "reel", item: "up-6", description: "Script" });
-    const tool = (await createPortalToolSource({ portal, artifacts, here }).tools(ctx())).find(
+    const tool = (await createPortalToolSource({ portal: everywhere(portal), artifacts }).tools(ctx())).find(
       (t) => t.name === DELETE_PORTAL_POST_TOOL,
     );
     // No run to read a person from: the delete is the agent's.
@@ -673,7 +673,7 @@ describe("a member's work and a plan written by an agent", () => {
 
   test("an impossible day on a card is refused in the agent's words, so it can send it again", async () => {
     const portal = createFakeApprovalPortal();
-    const tools = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
+    const tools = await createPortalToolSource({ portal: everywhere(portal), artifacts }).tools(ctx());
     const tool = tools.find((t) => t.name === PORTAL_CARD_TOOL);
     const run = (input: Record<string, unknown>) =>
       tool?.execute(input, ctx({ runId: undefined as unknown as string }));
@@ -696,7 +696,7 @@ describe("a member's work and a plan written by an agent", () => {
 
   test("a plan's impossible day is refused the same way, with nothing written", async () => {
     const portal = createFakeApprovalPortal();
-    const tools = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
+    const tools = await createPortalToolSource({ portal: everywhere(portal), artifacts }).tools(ctx());
     const tool = tools.find((t) => t.name === PORTAL_PLAN_TOOL);
     const run = (post: Record<string, unknown>) =>
       tool?.execute(
@@ -724,7 +724,7 @@ describe("a member's work and a plan written by an agent", () => {
 
   test("an agent makes a card in a client's list, moves it to another list and in its list, changes its stage, deletes it", async () => {
     const portal = createFakeApprovalPortal();
-    const tools = await createPortalToolSource({ portal, artifacts, here }).tools(ctx());
+    const tools = await createPortalToolSource({ portal: everywhere(portal), artifacts }).tools(ctx());
     const tool = tools.find((t) => t.name === PORTAL_CARD_TOOL);
     // No person behind the call: the change is the agent's own.
     const call = async (input: Record<string, unknown>) => {

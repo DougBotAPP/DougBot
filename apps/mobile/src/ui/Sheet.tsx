@@ -26,6 +26,7 @@ import { recordAction } from "@/lib/breadcrumbs";
 import { Glass } from "./Glass";
 import { hintBackOr } from "./hints";
 import { useLightMotion } from "./motion/light";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { useTheme } from "./theme";
 
 export interface SheetProps {
@@ -87,6 +88,7 @@ const WIDE_WIDTH = 560;
  * close. Keyboard-aware for forms: with the keyboard up it fits the room above it and scrolls.
  */
 export function Sheet({ open, onClose, children, solid = false, onGone, header, maxHeight }: SheetProps) {
+  const simple = useSimpleMode();
   const { colors, shadows, reducedMotion, motion, scheme } = useTheme();
   const lightMotion = useLightMotion();
   // Android glides in and out even while the app keeps still (`CALM`): a sheet that snaps reads as a glitch there.
@@ -197,7 +199,7 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
       {/* A modal is its own window on Android: its gestures need a root of their own. */}
       <GestureHandlerRootView style={styles.root}>
         <Animated.View style={[StyleSheet.absoluteFill, scrimStyle]}>
-          <Glass intensity={16} tint={veil} opaque={veil} style={StyleSheet.absoluteFill}>
+          <Glass solid={simple} intensity={16} tint={veil} opaque={veil} style={StyleSheet.absoluteFill}>
             <Pressable
               style={StyleSheet.absoluteFill}
               onPress={onClose}
@@ -214,6 +216,7 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
             accessibilityViewIsModal
             style={[
               styles.sheet,
+              simple && styles.simpleSheet,
               wide,
               // Android draws its lit top edge instead: a shadow there renders offscreen on every frame of the slide.
               {
@@ -230,10 +233,11 @@ export function Sheet({ open, onClose, children, solid = false, onGone, header, 
               intensity={70}
               style={[
                 styles.surface,
+                simple && styles.simpleSheet,
                 {
-                  borderTopColor: scheme === "dark" ? EDGE_DARK : EDGE_LIGHT,
-                  borderLeftColor: scheme === "dark" ? EDGE_SIDE_DARK : EDGE_SIDE_LIGHT,
-                  borderRightColor: scheme === "dark" ? EDGE_SIDE_DARK : EDGE_SIDE_LIGHT,
+                  borderTopColor: simple ? colors.glassEdge : scheme === "dark" ? EDGE_DARK : EDGE_LIGHT,
+                  borderLeftColor: simple ? colors.glassEdge : scheme === "dark" ? EDGE_SIDE_DARK : EDGE_SIDE_LIGHT,
+                  borderRightColor: simple ? colors.glassEdge : scheme === "dark" ? EDGE_SIDE_DARK : EDGE_SIDE_LIGHT,
                 },
               ]}
             >
@@ -277,6 +281,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   dock: { flex: 1, justifyContent: "flex-end" },
   // Shrinks to the room above the keyboard (its content scrolls), never past the status bar.
+  simpleSheet: { borderTopLeftRadius: SIMPLE_LAYOUT.fieldRadius, borderTopRightRadius: SIMPLE_LAYOUT.fieldRadius },
   sheet: { borderTopLeftRadius: RADIUS, borderTopRightRadius: RADIUS, flexShrink: 1 },
   surface: {
     borderTopLeftRadius: RADIUS,

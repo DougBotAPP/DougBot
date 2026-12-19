@@ -72,19 +72,28 @@ test("its address: POST only, 202 with the run; signed calls with a secret; a ne
   const unsigned = await call(url, body);
   expect(unsigned.status).toBe(401);
   expect(await codeOf(unsigned)).toBe("invalid_signature");
-  expect((await call(url, body, { "x-agentes-signature": sign(signedUp.secret, body) })).status).toBe(202);
+  expect((await call(url, body, { "x-dougbot-signature": sign(signedUp.secret, body) })).status).toBe(202);
   expect((await call(url, body, { "x-hub-signature-256": sign(signedUp.secret, body) })).status).toBe(202);
+  // The header's name before doug-0209, which services already set up keep sending.
+  expect((await call(url, body, { "x-agentes-signature": sign(signedUp.secret, body) })).status).toBe(202);
 
   const replaced = (await (await api(`/routines/${routine.id}/hook/address`, { json: {} })).json()) as Hook;
   expect(replaced.url).not.toBe(url);
-  const old = await call(url, body, { "x-agentes-signature": sign(signedUp.secret, body) });
+  const old = await call(url, body, { "x-dougbot-signature": sign(signedUp.secret, body) });
   expect(old.status).toBe(404);
   expect(await codeOf(old)).toBe("not_found");
-  expect((await call(replaced.url, body, { "x-agentes-signature": sign(signedUp.secret, body) })).status).toBe(202);
+  expect((await call(replaced.url, body, { "x-dougbot-signature": sign(signedUp.secret, body) })).status).toBe(202);
 
   // Its page lists the calls, newest first, each with its run.
   const hook = (await (await api(`/routines/${routine.id}/hook`)).json()) as Hook;
-  expect(hook.calls.map((c) => c.outcome)).toEqual(["accepted", "accepted", "accepted", "bad_signature", "accepted"]);
+  expect(hook.calls.map((c) => c.outcome)).toEqual([
+    "accepted",
+    "accepted",
+    "accepted",
+    "accepted",
+    "bad_signature",
+    "accepted",
+  ]);
   expect(hook.calls.at(-1)).toMatchObject({ status: 202, runId, test: false });
 
   // The run goes through the outbox, after the answer.
@@ -189,8 +198,8 @@ test("the methods it answers are chosen on the routine: GET passes its query str
     secret: string;
   };
   const query = "status=paid&order=43";
-  expect((await call(`${url}?${query}`, "", { "x-agentes-signature": sign(secret, "") }, "GET")).status).toBe(401);
-  expect((await call(`${url}?${query}`, "", { "x-agentes-signature": sign(secret, query) }, "GET")).status).toBe(202);
+  expect((await call(`${url}?${query}`, "", { "x-dougbot-signature": sign(secret, "") }, "GET")).status).toBe(401);
+  expect((await call(`${url}?${query}`, "", { "x-dougbot-signature": sign(secret, query) }, "GET")).status).toBe(202);
   const bad = await api(`/routines/${routine.id}`, {
     method: "PATCH",
     json: { trigger: { type: "webhook", methods: [] } },

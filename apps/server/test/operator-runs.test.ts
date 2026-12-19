@@ -319,7 +319,7 @@ test("no read carries what anyone wrote, what a tool was given or answered, a cr
       "nobodyhere",
       "sk-ant-api-secret-9876",
       "Acme builds rockets",
-      t.config.AGENTES_SECRET,
+      t.config.DOUGBOT_SECRET,
     ]) {
       expect({ path, hidden, leaked: text.includes(hidden) }).toEqual({ path, hidden, leaked: false });
     }

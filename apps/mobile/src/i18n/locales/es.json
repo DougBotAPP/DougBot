@@ -11,6 +11,28 @@
     "or": "o"
   },
   "auth": {
+    "demo": {
+      "welcome": "¿Cómo quieres empezar?",
+      "try": "Conocer a Doug sin iniciar sesión",
+      "example": "Demostración con datos ficticios",
+      "intro": "¡Hola, soy Doug!",
+      "prompt": "¿Qué quieres que haga con esta nota?",
+      "meeting": "Reunión con Lia",
+      "note": "Bia enviará hoy el presupuesto del escaparate. Si Lia lo aprueba antes de que termine el viernes, Caio lo instalará el lunes.",
+      "askTasks": "Organizar las tareas",
+      "askDraft": "Escribir a Lia",
+      "tasks": "Quién hace qué",
+      "quote": "Bia envía el presupuesto hoy.",
+      "approve": "Lia aprueba el presupuesto como máximo el viernes.",
+      "install": "Con su aprobación, Caio instala el escaparate el lunes.",
+      "draft": "Borrador para Lia",
+      "message": "¡Hola, Lia! Bia te enviará hoy el presupuesto del escaparate. ¿Podrías respondernos a más tardar el viernes? Con tu aprobación, Caio lo instalará el lunes.",
+      "start": "Cómo empezar a usar Doug",
+      "computer": "Empieza en tu ordenador",
+      "download": "Abre esta dirección en tu ordenador para instalar DougBot gratis.",
+      "copy": "Copiar enlace de instalación",
+      "copyFailed": "No se pudo copiar. Mantén pulsada la dirección para copiarla."
+    },
     "skyLabel": "Cielo con agentes",
     "social": {
       "failed": "No pudimos iniciar tu sesión ahora. Inténtalo de nuevo.",
@@ -29,7 +51,7 @@
     "server": {
       "line": "Servidor: {{host}} ·",
       "change": "Cambiar",
-      "title": "¿Dónde está tu agentes.chat?",
+      "title": "¿Dónde está tu DougBot?",
       "subtitle": "Escribe solo el nombre antes de .mydoug.app o la dirección completa del servidor.",
       "label": "Dirección del servidor",
       "placeholder": "studio.mydoug.app",
@@ -41,7 +63,7 @@
       "footChoose": "Servidor e idioma",
       "footServer": "Otro servidor",
       "footLanguage": "Idioma",
-      "footCloud": "Entrando a agentes.chat Cloud",
+      "footCloud": "Entrando a DougBot Cloud",
       "footOn": "Iniciando sesión en {{host}}",
       "footSwitch": "Cambiar",
       "now": "Ahora en {{host}}",
@@ -49,7 +71,7 @@
       "unreachable": "No logramos conectar con {{host}}. Revisa la dirección y tu conexión, e inténtalo de nuevo.",
       "unreachableTailscale": "No podemos llegar a {{host}}. Está en Tailscale: abre la app de Tailscale, conéctate e inténtalo de nuevo. ¿Ya estás conectado? La computadora del servidor puede estar dormida o con la app cerrada.",
       "certificate": "El certificado de {{host}} no es válido. Habla con quien administra el servidor.",
-      "notAgentes": "{{host}} no es un servidor de agentes.chat. Revisa la dirección.",
+      "notDougBot": "{{host}} no es un servidor de DougBot. Revisa la dirección.",
       "needsHttps": "{{host}} no tiene HTTPS, y la app del teléfono lo necesita. Vuelve a ejecutar el instalador en el servidor y elige Tailscale o un dominio.",
       "serverTooOld": "{{host}} necesita una actualización para funcionar con esta app.",
       "appTooOld": "Actualiza la app de DougBot para usar {{host}}.",
@@ -70,7 +92,7 @@
       "confirm": "Conectar",
       "notNow": "Ahora no",
       "checking": "Verificando el servidor…",
-      "notALink": "Este enlace no es de un servidor de agentes.chat.",
+      "notALink": "Este enlace no es de un servidor de DougBot.",
       "tokenFailed": "El código venció o ya se usó. Inicia sesión con tu correo o muestra un código nuevo en la computadora.",
       "tokenFailedStill": "El código caducó o ya se usó. Tu sesión sigue abierta. Muestra un código nuevo en el ordenador.",
       "signInSlow": "Iniciar sesión está tardando más de lo normal. Inicia sesión con tu correo o muestra un código nuevo en la computadora."
@@ -78,7 +100,7 @@
     "scan": {
       "hint": "Apunta al código QR de la computadora",
       "typeAddress": "Escribir la dirección",
-      "notOurs": "Este código QR no es de un servidor de agentes.chat.",
+      "notOurs": "Este código QR no es de un servidor de DougBot.",
       "cameraTitle": "Usar la cámara",
       "cameraText": "Solo se usa para leer el código QR.",
       "allow": "Permitir la cámara",

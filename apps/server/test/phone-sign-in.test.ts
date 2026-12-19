@@ -4,7 +4,7 @@ import { browser, createTestServer, ORIGIN, signUp, type TestServer } from "./ha
 
 /**
  * "Abrir no celular": the web app mints a one-time sign-in for the QR code; the phone app (ADR 0035: no
- * Origin, `X-Agentes-Client: mobile`, the Expo plugin's `expo-origin`) trades it for a session of its own.
+ * Origin, `X-DougBot-Client: mobile`, the Expo plugin's `expo-origin`) trades it for a session of its own.
  * And `GET /api/instance`, what the apps check before using a server.
  */
 
@@ -15,7 +15,7 @@ afterEach(async () => {
   await current?.close();
 });
 
-const MOBILE = { "x-agentes-client": "mobile" };
+const MOBILE = { "x-dougbot-client": "mobile" };
 
 /** The phone trading a token, before it has any cookie. */
 const trade = (token: string) =>
@@ -147,6 +147,8 @@ describe("GET /api/instance", () => {
       firecrawlLocal: false,
       // A test server reads no Marketplace feed (`MARKETPLACE_FEED_URL` is off outside production, doug-0151).
       marketplaceFeed: false,
+      // The phone's connector sign-ins come back on DougBot's own scheme (docs/adr/doug-0207-dougbot-link-scheme.md).
+      appScheme: "dougbot",
       // Not inside a person's own computer: no native mode here (docs/adr/doug-0154-start-here.md).
       personalComputer: false,
       // The Doug team's texts, loaded here by the tests' stand-ins (`dougTextsState`, doug-0136 addenda 2026-12-05).

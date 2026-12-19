@@ -10,6 +10,7 @@
  */
 
 import type { RunnerTools } from "@dougbot/adapters/machine-protocol";
+import type { PrefsTab } from "@dougbot/ui/desktop-events";
 import { ControlError } from "./client";
 import { filesFolder } from "./local-server";
 import { homeServer } from "./server";
@@ -37,7 +38,8 @@ export type ThisMacRequest =
   /** The page's one way out where macOS refused it something: that permission's own list in System Settings. */
   | { kind: "privacy"; pane: PrivacyPane };
 
-export type PrefsTab = "folders" | "tools" | "updates" | "servers";
+export type { PrefsTab };
+
 /** The microphone, Local Network, Accessibility, and Automation lists in macOS System Settings. */
 type PrivacyPane = "microphone" | "network" | "accessibility" | "automation";
 const PRIVACY_PANES: readonly string[] = [
@@ -68,7 +70,7 @@ export interface ThisMacDeps {
   showRequests(): Promise<void>;
   /** System Settings on a permission's list; absent: the page's request is refused. */
   openPrivacy?(pane: PrivacyPane): Promise<void>;
-  /** The server here's folder (`~/.agentes`), as the app runs it now. */
+  /** The server here's folder (`~/.dougbot`), as the app runs it now. */
   localDir(): Promise<string>;
   /** A folder of this computer in Finder or the file manager; rejects when it isn't one. */
   revealFolder(path: string): Promise<void>;

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { EventEmitter } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
@@ -13,7 +13,7 @@ import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { readJson, writeJson } from "./json-file";
 import { acquireLock, pidAlive, readLock } from "./lock";
-import { RUNNER_DIR } from "./names";
+import { DOUGBOT_NAMES, LEGACY_NAMES, RUNNER_DIR } from "./names";
 import { type PhoneScreenDriver, REASON_WORDS, runTool, startTool } from "./phones";
 import { type ChildProcess, spawn } from "./spawn";
 import { parsePlist, USBMUXD_SOCKET, usbmuxForward } from "./usbmux";
@@ -254,7 +254,7 @@ export async function appleLook(o: AppleLookOptions = {}): Promise<AppleLook> {
     const r = await runTool(b, args, { timeoutMs: 15_000, env });
     return r.code === 0 && !r.timedOut ? r.stdout.toString("utf8") : null;
   };
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agentes-xcode-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "dougbot-xcode-"));
   let accounts = 0;
   let last: string | null = null;
   const done = (teams: AppleTeam[]) => {
@@ -358,13 +358,34 @@ export const teamLabel = (t: AppleTeam) => (t.free ? `${t.name} (Personal Team)`
  * The helper's bundle id under this team: WDA's own (`com.facebook.WebDriverAgentRunner`) is taken for every free
  * team ("bundle identifier is not available"), so each team gets one of its own.
  */
-export const helperBundleId = (teamId: string) => `chat.agentes.wda.${teamId.toLowerCase()}`;
+export const HELPER_BUNDLE_PREFIX = "app.dougbot.wda.";
+/**
+ * The prefix before DougBot's names (docs/adr/doug-0211-runner-names.md, continuing doug-0206), also the agentes.chat
+ * runner's. A team that already has a helper built under it keeps it: another id is another App ID (a free team may
+ * register only a few a week) and another app on the phone, signed and trusted again. Never used for a new team.
+ */
+export const LEGACY_HELPER_BUNDLE_PREFIX = "chat.agentes.wda.";
+export const helperBundleId = (teamId: string, legacy = false) =>
+  `${legacy ? LEGACY_HELPER_BUNDLE_PREFIX : HELPER_BUNDLE_PREFIX}${teamId.toLowerCase()}`;
+
+/**
+ * The bundle id to build this team's helper under: the one a build of this user already has for the team (a build
+ * from before `bundleId` was recorded was under the earlier prefix), else DougBot's.
+ */
+export function helperBundleIdFor(teamId: string, builds: readonly { team?: string; bundleId?: string }[]): string {
+  const team = teamId.toLowerCase();
+  const mine = builds.filter((b) => b.team?.toLowerCase() === team);
+  const legacy = mine.some((b) => (b.bundleId ?? helperBundleId(teamId, true)) === helperBundleId(teamId, true));
+  return helperBundleId(teamId, legacy);
+}
 
 /** `xcodebuild build-for-testing` for one simulator build or one iPhone's. */
 export function buildArgs(
   project: string,
   derived: string,
-  target: { kind: "simulator"; noTestingInterop?: boolean } | { kind: "device"; udid: string; team: string },
+  target:
+    | { kind: "simulator"; noTestingInterop?: boolean }
+    | { kind: "device"; udid: string; team: string; bundleId?: string },
 ): string[] {
   const common = [
     "xcodebuild",
@@ -396,7 +417,7 @@ export function buildArgs(
     "-allowProvisioningDeviceRegistration",
     "CODE_SIGN_STYLE=Automatic",
     `DEVELOPMENT_TEAM=${target.team}`,
-    `PRODUCT_BUNDLE_IDENTIFIER=${helperBundleId(target.team)}`,
+    `PRODUCT_BUNDLE_IDENTIFIER=${target.bundleId ?? helperBundleId(target.team)}`,
   ];
 }
 
@@ -720,6 +741,8 @@ interface BuildMeta {
   /** The WebDriverAgent it was built from: another version is built again, as another Xcode is. */
   wda?: string;
   team?: string;
+  /** The helper's bundle id under `team`; absent in a build from before it was recorded (the earlier prefix's). */
+  bundleId?: string;
   builtAt: number;
   expiresAt?: number;
   /** When the helper first ran on the phone (UI Automation on, the developer trusted). */
@@ -856,6 +879,26 @@ export class IosHelper {
 
   private meta(key: string) {
     return readJson<BuildMeta>(path.join(this.dir, key, "meta.json"));
+  }
+
+  /**
+   * Every phone's build of this OS user (`helperBundleIdFor`), also those a runner under the other names made
+   * (docs/adr/doug-0211-runner-names.md): a team keeps the helper id it has on the phone whichever folder built it.
+   * Only read, for the id: builds are made and used in `this.dir` alone.
+   */
+  private builds(): BuildMeta[] {
+    const dirs = [this.dir, ...[DOUGBOT_NAMES.dir, LEGACY_NAMES.dir].map((d) => path.join(this.opts.home, d, "wda"))];
+    return [...new Set(dirs)].flatMap((dir) => {
+      let names: string[];
+      try {
+        names = readdirSync(dir);
+      } catch {
+        return [];
+      }
+      return names
+        .map((name) => readJson<BuildMeta>(path.join(dir, name, "meta.json")))
+        .filter((m): m is BuildMeta => m !== null);
+    });
   }
 
   private ends(meta: BuildMeta) {
@@ -1002,7 +1045,9 @@ export class IosHelper {
     await mkdir(derived, { recursive: true });
     this.opts.log(`building the iPhone test helper (${target.kind === "device" ? target.udid : "simulator"})`);
     let args: string[];
-    if (target.kind === "device" && team) args = buildArgs(project, derived, { ...target, team: team.id });
+    const bundleId = team ? helperBundleIdFor(team.id, this.builds()) : undefined;
+    if (target.kind === "device" && team && bundleId)
+      args = buildArgs(project, derived, { ...target, team: team.id, bundleId });
     else {
       const platform = await runTool(xcrun, ["--sdk", "iphonesimulator", "--show-sdk-platform-path"], {
         timeoutMs: 30_000,
@@ -1017,7 +1062,13 @@ export class IosHelper {
     if (r.code !== 0 || r.timedOut) {
       throw new HelperFailure(helperReason(said), r.timedOut ? "The build didn't finish in time." : failureLine(said));
     }
-    const meta: BuildMeta = { xcode, wda: WDA_VERSION, builtAt: this.now(), ...(team ? { team: team.id } : {}) };
+    const meta: BuildMeta = {
+      xcode,
+      wda: WDA_VERSION,
+      builtAt: this.now(),
+      ...(team ? { team: team.id } : {}),
+      ...(bundleId ? { bundleId } : {}),
+    };
     if (team) {
       const app = path.join(derived, "Build", "Products", "Debug-iphoneos", "WebDriverAgentRunner-Runner.app");
       const decoded = await runTool(
@@ -1032,7 +1083,8 @@ export class IosHelper {
       if (ends) meta.expiresAt = ends;
       // A renewal under the same team needs no new check: the phone already trusts it.
       const before = this.meta(key);
-      if (before?.checkedAt && before.team === team.id) meta.checkedAt = before.checkedAt;
+      const beforeId = before?.team ? (before.bundleId ?? helperBundleId(before.team, true)) : undefined;
+      if (before?.checkedAt && before.team === team.id && beforeId === bundleId) meta.checkedAt = before.checkedAt;
     }
     writeJson(path.join(derived, "meta.json"), meta);
   }

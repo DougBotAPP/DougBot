@@ -6,7 +6,7 @@ const src = (f: string) => readFileSync(new URL(`../../src/features/${f}`, impor
 
 test("what the workspace does: the company's step, the business types saved as its context (doug-0042)", () => {
   const step = src("onboarding/steps.tsx");
-  expect(step).toContain("BUSINESS_TYPES.map((b) => (");
+  expect(step).toContain("(value.business ? [value.business] : BUSINESS_TYPES).map((b) => (");
   // The type, the sentence, the site and the files' names go together and come back together, as on the web
   // (`companyContext`, `companyOf`), on the company's one screen.
   const flow = src("onboarding/OnboardingFlow.tsx");

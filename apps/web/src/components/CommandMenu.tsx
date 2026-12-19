@@ -7,6 +7,7 @@ import { setDraftFor } from "@dougbot/client/lib/drafts";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { portalHere } from "@dougbot/client/lib/sidebar-items";
 import { labShape, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -21,7 +22,7 @@ import { NewChannelDialog } from "@/components/NewChannelDialog";
 import { useNewAgent } from "@/components/new-agent/NewAgentDialog";
 import { useOrg } from "@/components/org-context";
 import { ChannelPhoto, MyFace, OrgMark } from "@/components/ProfilePhoto";
-import { useHiddenTools, useMediaOn } from "@/components/SidebarSetup";
+import { useHiddenTools, useHomeWidgetsOn, useMediaOn } from "@/components/SidebarSetup";
 import { useReviewWords } from "@/components/video-review/words";
 import { useDirectory } from "@/hooks/useDirectory";
 import { type ThemePreference, useTheme } from "@/lib/theme";
@@ -46,6 +47,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
   const server = useAuthConfig().data;
   const hiddenTools = useHiddenTools();
   const mediaOn = useMediaOn();
+  const homeWidgetsOn = useHomeWidgetsOn();
   const reviewsQuery = useVideoReviews(org.id);
   const reviewsOn = reviewsQuery.isSuccess && !hiddenTools.includes("review");
   const reviewWords = useReviewWords();
@@ -67,10 +69,10 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     };
     const onOpen = () => setOpen(true);
     window.addEventListener("keydown", onKey);
-    window.addEventListener("agentes:palette", onOpen);
+    window.addEventListener("dougbot:palette", onOpen);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("agentes:palette", onOpen);
+      window.removeEventListener("dougbot:palette", onOpen);
     };
   }, []);
 
@@ -99,7 +101,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
       list.push({
         key: `a:${a.id}`,
         group: goTo,
-        label: a.name,
+        label: shownName(a.name),
         sub: a.role ? t("palette.agentRole", { role: a.role }) : t("palette.agent"),
         keywords: a.handle,
         mark: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,
@@ -161,6 +163,9 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
         : []),
       ...(mediaOn && toolAllowed("media")
         ? [{ key: "media", to: "/org/$orgId/media", icon: "image" as const, label: t("shell.media") }]
+        : []),
+      ...(homeWidgetsOn && toolAllowed("widgets")
+        ? [{ key: "widgets", to: "/org/$orgId/widgets", icon: "grid" as const, label: t("widgets.tab") }]
         : []),
       ...(toolAllowed("routines")
         ? [{ key: "routines", to: "/org/$orgId/routines", icon: "routines" as const, label: t("shell.routines") }]
@@ -428,6 +433,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     server,
     hiddenTools,
     mediaOn,
+    homeWidgetsOn,
     reviewsOn,
     reviewWords.title,
     marketplace.title,

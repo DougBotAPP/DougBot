@@ -76,7 +76,7 @@ export const devUrl = (): string | null => {
 };
 
 /** The address of one of the app's own pages, on the packed pages or (in development) the Vite server. */
-export function appPage(page: "index.html" | "cover.html" = "index.html"): string {
+export function appPage(page: "index.html" | "cover.html" | "widget.html" = "index.html"): string {
   const dev = devUrl();
   return dev ? `${dev}/${page}` : `${SCHEME}://${HOST}/${page}`;
 }

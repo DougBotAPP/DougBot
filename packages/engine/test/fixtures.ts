@@ -205,6 +205,8 @@ export async function setup(
   options: {
     reply?: Parameters<typeof createFakeProvider>[0];
     budgetNanoUsd?: number | null;
+    /** How long a call waits for others in flight near a usage cap (`ModelGatewayDeps.capHoldWaitMs`). */
+    capHoldWaitMs?: number;
     platform?: PlatformCredentials;
     /** The house AI (docs/adr/doug-0047-house-ai.md) on the gateway; absent: none. */
     house?: HouseAi;
@@ -351,6 +353,7 @@ export async function setup(
       ? { provider: embeddings, apiKey: "test", ...(options.embeddings === true ? {} : options.embeddings) }
       : undefined,
     errors: options.errors,
+    capHoldWaitMs: options.capHoldWaitMs,
   });
   const search = createPostgresSearchResolver(db);
   const context: ContextDeps = {
@@ -534,6 +537,23 @@ export async function setup(
 }
 
 export type Fixture = Awaited<ReturnType<typeof setup>>;
+
+/** Each order lookup gives long-work tests new evidence. Repeated empty reads end research before the budget pause. */
+export const orderLookups: ToolSource = {
+  name: "orders",
+  tools: async () => [
+    {
+      name: "search_context",
+      description: "Look up a sales order by number.",
+      scope: "context:read",
+      inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      execute: async ({ query }) => {
+        const order = Number(String(query).split(" ").at(-1));
+        return { content: `Order ${order} paid R$ ${100 + order}.` };
+      },
+    },
+  ],
+};
 
 /**
  * What the executor of a run set to `running` by hand would do: answer a message steered into the run at once

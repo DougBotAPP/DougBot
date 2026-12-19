@@ -12,10 +12,8 @@ import {
   listPortalClients,
   makeClientLink,
   PORTAL_CLIENTS_TOOL,
-  portalBelongsTo,
   portalClientOfToken,
   portalNoticeSettingsOf,
-  portalOrgId,
   postPersonMessage,
   revokeClientLink,
   sealSecret,
@@ -23,9 +21,10 @@ import {
   upsertPortalClient,
 } from "../src";
 import { addMember, addUser, everyoneWithout, SECRET, setup } from "./fixtures";
+import { everywhere } from "./portals";
 
 // The review's items of the installation's own approval portal (docs/adr/doug-0031-embedded-approval-portal.md):
-// the portal belongs to one workspace of the server, a client's link is only shown while its token still matches the
+// each workspace of the server has its own portal, a client's link is only shown while its token still matches the
 // hash kept for it, saving a client without its contacts keeps them, and a post takes one decision however many
 // arrive at once. On PGlite, a memory file store and no network.
 
@@ -39,7 +38,7 @@ const email = createFakeEmailSender();
 beforeEach(async () => {
   f = await setup();
   blobs = createMemoryBlobStore();
-  portal = createEmbeddedApprovalPortal({ db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
+  portal = createEmbeddedApprovalPortal({ orgId: f.org.id, db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
 });
 afterEach(async () => {
   await f?.close();
@@ -91,34 +90,19 @@ async function otherWorkspace() {
   return created.organization.id;
 }
 
-describe("the portal belongs to one workspace (ADR 9001 §18)", () => {
-  test("another workspace is refused a client, a link and a client's list", async () => {
+describe("every workspace has a portal of its own (docs/adr/doug-0214-every-workspace-has-gestao.md)", () => {
+  test("another workspace makes its own clients, and neither reads the other's", async () => {
     await makeClient();
     const other = await otherWorkspace();
-    // The first workspace that made a client is the portal's; the other answers as if there were no portal.
-    expect(await portalOrgId(f.db)).toBe(f.org.id);
-    expect(await portalBelongsTo(f.db, f.org.id)).toBe(true);
-    expect(await portalBelongsTo(f.db, other)).toBe(false);
-    await expect(
-      upsertPortalClient(
-        { db: f.db, publicUrl: PUBLIC_URL, secret: SECRET },
-        other,
-        { client: "outra", name: "Outra" },
-        f.owner.id,
-      ),
-    ).rejects.toThrow();
-    // The list is empty there: the portal's clients aren't its.
-    expect(await listPortalClients({ db: f.db, publicUrl: PUBLIC_URL, secret: SECRET }, other)).toEqual([]);
-  });
-
-  test("the portal's workspace is the same one `portalHere` names, whoever made the first task or the first client", async () => {
-    await makeClient();
-    expect(await portalOrgId(f.db)).toBe(f.org.id);
+    const made = await upsertPortalClient(deps(), other, { client: "outra", name: "Outra" }, f.owner.id);
+    expect(made.link).toContain("/p/");
+    expect((await listPortalClients(deps(), other)).map((c) => c.client)).toEqual(["outra"]);
+    expect((await listPortalClients(deps(), f.org.id)).map((c) => c.client)).toEqual(["padaria-aurora"]);
   });
 });
 
 describe("a client's link", () => {
-  test("a token that no longer matches the hash (`AGENTES_SECRET` changed) is shown as needing a new link, never as a link", async () => {
+  test("a token that no longer matches the hash (`DOUGBOT_SECRET` changed) is shown as needing a new link, never as a link", async () => {
     const made = await makeClient();
     expect(made.link).toMatch(/^https:\/\/acme\.example\/p\//);
     expect(made.linkStale).toBe(false);
@@ -344,11 +328,16 @@ describe("the `portal_clients` tool", () => {
   test("listing asks for the person behind the run; making a client needs their `assign_work`", async () => {
     await makeClient("padaria-aurora", "Padaria Aurora");
     await speakAs(f.owner.id);
-    const portal = createEmbeddedApprovalPortal({ db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
+    const portal = createEmbeddedApprovalPortal({
+      orgId: f.org.id,
+      db: f.db,
+      blobs,
+      publicUrl: PUBLIC_URL,
+      secret: SECRET,
+    });
     const source = createPortalToolSource({
-      portal,
+      portal: everywhere(portal),
       artifacts: {} as ArtifactDeps,
-      here: async () => true,
       clients: { publicUrl: PUBLIC_URL, secret: SECRET },
     });
     const tools = await source.tools(toolCtx(f.owner.id));
@@ -377,11 +366,16 @@ describe("the `portal_clients` tool", () => {
   test("a workspace that isn't the portal's gets no clients and makes none", async () => {
     await makeClient();
     const other = await otherWorkspace();
-    const portal = createEmbeddedApprovalPortal({ db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
+    const portal = createEmbeddedApprovalPortal({
+      orgId: f.org.id,
+      db: f.db,
+      blobs,
+      publicUrl: PUBLIC_URL,
+      secret: SECRET,
+    });
     const source = createPortalToolSource({
-      portal,
+      portal: everywhere(portal),
       artifacts: {} as ArtifactDeps,
-      here: async () => true,
       clients: { publicUrl: PUBLIC_URL, secret: SECRET },
     });
     const tool = (await source.tools(toolCtx(f.owner.id))).find((t) => t.name === PORTAL_CLIENTS_TOOL);
@@ -411,9 +405,10 @@ describe("the client behind a token", () => {
 describe("the `portal_clients` tool gives a client's link only to someone who may manage the portal", () => {
   const sourceOf = () =>
     createPortalToolSource({
-      portal: createEmbeddedApprovalPortal({ db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET }),
+      portal: everywhere(
+        createEmbeddedApprovalPortal({ orgId: f.org.id, db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET }),
+      ),
       artifacts: {} as ArtifactDeps,
-      here: async () => true,
       clients: { publicUrl: PUBLIC_URL, secret: SECRET },
     });
   const toolCtx = (personId: string) =>
@@ -564,7 +559,7 @@ describe("a send at the same moment", () => {
   });
 });
 
-describe("`AGENTES_SECRET` rotation (ADR doug-0031 §4)", () => {
+describe("`DOUGBOT_SECRET` rotation (ADR doug-0031 §4)", () => {
   test("a link made under the old secret opens nothing after it changes", async () => {
     const made = await makeClient("padaria-aurora", "Padaria Aurora");
     const token = (made.link as string).split("/").at(-1) as string;

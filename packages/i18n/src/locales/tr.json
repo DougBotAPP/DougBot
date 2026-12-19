@@ -513,6 +513,8 @@
     "pinned": "En üste sabitlendi",
     "moveLeft": "Sola taşı",
     "moveRight": "Sağa taşı",
+    "moveUp": "Yukarı taşı",
+    "moveDown": "Aşağı taşı",
     "full": {
       "agents": "Zaten 5 ajan sabitlediniz. Bunu sabitlemek için birini kaldırın.",
       "channels": "Zaten 5 kanal sabitlediniz. Bunu sabitlemek için birini kaldırın.",
@@ -674,6 +676,7 @@
       "whyOther": "{{date}} tarihinde {{name}} kurdu",
       "full": "Tam raporu gör",
       "hideFull": "Tam raporu gizle",
+      "hideDetails": "Ayrıntıları gizle",
       "details": "Ayrıntıları gör",
       "open": "Rutini aç",
       "pause": "Duraklat"
@@ -952,6 +955,19 @@
     "unread": "Okunmamış",
     "noUnread": "Okunmamış bir şey yok.",
     "pinned": "Sabitlenenler",
+    "arrange": {
+      "title": "Listeyi düzenle",
+      "groupBy": "Gruplama ölçütü",
+      "group": {
+        "category": "Kategori",
+        "kind": "Tür",
+        "none": "Gruplama"
+      },
+      "pins": {
+        "rows": "Adıyla",
+        "faces": "Yalnızca yüz"
+      }
+    },
     "noMatch": "Bu adla bir sohbet yok.",
     "pages": "Sayfalar",
     "memory": "Hafıza",
@@ -1036,7 +1052,8 @@
     },
     "sectors": {
       "rest": "Diğer sohbetler",
-      "edit": "Bölümleri düzenle"
+      "edit": "Bölümleri düzenle",
+      "moveTo": "Departmana taşı"
     },
     "review": {
       "video": "Video",
@@ -1194,6 +1211,7 @@
       "approvalsHint": "karara bağlananlar",
       "notificationsHint": "olan her şey",
       "memoryHint": "ajanların öğrendikleri",
+      "widgetsHint": "ana ekran widget'larınız",
       "doing_one": "{{count}} şu an yapılıyor",
       "doing_other": "{{count}} şu an yapılıyor",
       "auto_one": "{{count}} otomatik",
@@ -1339,9 +1357,11 @@
       "notificationsSub": "Kararlar ve müşteri istekleri",
       "notificationsOn": "Açık",
       "notificationsOff": "Kapalı",
+      "simpleMode": "Sade mod",
+      "simpleModeHelp": "Görsel efektleri azaltır ve rutin raporlarının ayrıntılarını daraltır.",
       "devMode": "Geliştirici modu",
       "devModeOff": "Teknik ayarları gösterir: MCP bağlayıcıları, anahtarlar, webhook'lar, bilgisayarlar, günlükler",
-      "devModeOn": "Sizin için açık. Diğer üyeler basit modda kalır."
+      "devModeOn": "Teknik ayarları görebilirsiniz."
     },
     "dev": {
       "mcp": "MCP bağlayıcıları",
@@ -2353,6 +2373,60 @@
       "more": "Daha fazla göster",
       "add_one": "{{count}} dosya ekle",
       "add_other": "{{count}} dosya ekle"
+    },
+    "policy": {
+      "label": "Müşteri portalı",
+      "optional": "İsteğe bağlı (serbest taşıma)",
+      "required": "Zorunlu (yalnızca Portal üzerinden)",
+      "optionalShort": "İsteğe bağlı",
+      "requiredShort": "Zorunlu",
+      "optionalHint": "Kartlar tüm aşamalarda taşınabilir, harici onay kaydedilebilir ve manuel olarak teslim edildi işaretlenebilir.",
+      "requiredHint": "Portal gönderisi olmayan kartlar müşteri onay portalına gönderilene kadar üretim aşamasında kalır.",
+      "saved": "Müşteri portalı ayarı güncellendi.",
+      "requiredError": "Bu müşteri için üretimden sonraki aşamalara geçmeden önce onay portalına gönderim zorunludur. Portal üzerinden gönderin veya ayarı isteğe bağlı yapın.",
+      "gatedHint": "Bu müşteri için portal zorunludur. Manuel taşımak için Portal üzerinden gönderin veya müşteri ayarını değiştirin."
+    },
+    "externalApproval": {
+      "action": "Harici onay kaydet",
+      "title": "Harici onay kaydet",
+      "text": "Portal dışında alınan müşteri onayını kaydedin ve kartı Onaylandı aşamasına taşıyın.",
+      "channel": "Onay kanalı",
+      "channelOptional": "Onay kanalı (isteğe bağlı)",
+      "channelNone": "Belirtilmedi",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "E-posta",
+        "in_person": "Yüz yüze",
+        "phone": "Telefon",
+        "other": "Diğer"
+      },
+      "note": "Not (isteğe bağlı)",
+      "notePlaceholder": "Son tasarım incelendikten sonra müşteri WhatsApp üzerinden onayladı",
+      "confirm": "Onayı kaydet",
+      "done": "“{{title}}” için harici onay kaydedildi.",
+      "badge": "{{channel}} üzerinden onaylandı",
+      "approvedManually": "Manuel onaylandı"
+    },
+    "manualStage": {
+      "moveHeading": "Aşamaya taşı",
+      "markDelivered": "Teslim edildi olarak işaretle",
+      "deliveredBadge": "Manuel teslim edildi",
+      "deliveredDone": "“{{title}}” teslim edildi olarak işaretlendi.",
+      "movedDone": "“{{title}}” {{column}} aşamasına taşındı.",
+      "deliveredBy": "Teslim eden: {{name}}",
+      "approvedBy": "Onaylayan: {{name}}",
+      "postedTitle": "Yayınlanan ve teslim edilen"
+    },
+    "cardHistory": {
+      "title": "Hareket geçmişi",
+      "empty": "Henüz kayıtlı aşama değişikliği yok.",
+      "stageChanged": "{{from}} aşamasından {{to}} aşamasına taşındı",
+      "stageSet": "{{to}} aşamasına taşındı",
+      "externalApproved": "Harici onay kaydedildi",
+      "externalApprovedVia": "{{channel}} üzerinden harici onay kaydedildi",
+      "delivered": "Teslim edildi olarak işaretlendi",
+      "sentToPortal": "Müşteri portalına gönderildi",
+      "by": "{{name}} tarafından"
     }
   },
   "liveVoice": {
@@ -2734,7 +2808,7 @@
       "start": "Başlat",
       "change": "Bir şeyi değiştir",
       "started": "Başladı",
-      "startedToast": "Plan başladı: ileti dizisinin üstünde ve .agentes/mission.md dosyasında sabit kalır.",
+      "startedToast": "Plan başladı: ileti dizisinin üstünde ve .dougbot/mission.md dosyasında sabit kalır.",
       "ownerStarts": "Yalnızca {{name}} başlatabilir",
       "see": "Planı gör",
       "after": {
@@ -6900,15 +6974,15 @@
       },
       "self": {
         "title": "Kendi sunucunuzu mu tercih edersiniz?",
-        "lead": "Ücretsiz. Bir Linux sunucusunda bunu terminale yapıştırın:",
+        "lead": "Hesabını oluşturmak için terminaldeki özel bağlantıyı aç. Bağlantıyı kimseyle paylaşma.",
         "guide": "Kurulum kılavuzu",
-        "apps": "Uygulamaları indir",
+        "apps": "Bilgisayarında dene",
         "jump": "Kendi sunucunuzda çalıştırın"
       },
       "hero": {
         "eyebrow": "Açık kaynak · Kendi sunucunda ücretsiz",
         "title": "Sağ kolun, koca bir yapay zeka ekibiyle.",
-        "lead": "Doug senin CEO'n. Operasyonu yürütür ve yönetimden ajansa bir uzman ekibini yönetir. Kendi sunucuna ücretsiz kur ya da ekibimiz şirketinde devreye alsın.",
+        "lead": "Doug, yönetimden yaratıcı çalışmalara kadar yapay zekâ ekibine liderlik eder. Bilgisayarında dene veya şirketin için kurulumu ekibimize bırak.",
         "hello": "Merhaba, ben Doug.",
         "talk": "Doug ile konuş",
         "ask": "Nereden başlayalım?",
@@ -6976,11 +7050,12 @@
       "start": {
         "eyebrow": "Açık kaynak",
         "title": "Kendin kur, ücretsiz.",
-        "lead": "DougBot açık kaynaklıdır (AGPL-3.0). Kendi sunucunda, kendi verilerinle çalıştır ve uygulamayı her bilgisayara kur.",
+        "lead": "Mac, Windows veya Linux’ta adını ve e-posta adresini girip DougBot’u yalnızca bu bilgisayarda aç. Docker gerekmez.",
         "label": "Nereye kurulacak",
         "server": "Sunucu",
-        "serverTitle": "Kendi sunucunda ya da VPS'inde",
-        "serverNote": "Kurulum programı birkaç soru sorar (Enter varsayılanı seçer) ve yeni bir sürüm çıktığında sunucu kendini günceller.",
+        "serverTitle": "Linux VPS’inde",
+        "vps": "Bu komut, soru sormadan Cloudflare üzerinden mydoug.app alanında herkese açık bir HTTPS adresi oluşturur. Ajanlar için bilgisayar kurmaz.",
+        "serverNote": "Adım adım veya özel kurulum (Tailscale ya da yalnızca bu cihaz)",
         "desktopTitle": "{{system}} için uygulama",
         "docs": "Belgeler"
       },
@@ -7433,14 +7508,14 @@
   },
   "onboarding": {
     "first": {
-      "title": "Yapay zekâ ekibini kur.",
+      "title": "Doug ile başla",
       "lead": "Bu alan kimin için?",
       "personal": "Kişisel",
       "personalText": "Sadece sen ve Doug.",
       "pro": "Profesyonel",
       "proText": "Şirketin, ekibin ve ajanlar.",
       "companyTitle": "Şirketin.",
-      "companyLead": "Doug ekibi kurmadan önce bunu okur.",
+      "companyLead": "Doug, ilk sonucu şirketine göre uyarlamak için bu bilgileri kullanır.",
       "shortcut": "Herkese açık kısayol (isteğe bağlı)",
       "reserve": "Ayır",
       "shortcutHint": "Bu sunucu için kalıcı bir ad. Mevcut adresiniz çalışmaya devam eder.",
@@ -7464,10 +7539,21 @@
       "pickCrew_one": "Ekibinden 1 uzmanla gelir",
       "pickCrew_other": "Ekibinden {{count}} uzmanla gelir",
       "skip": "Atla",
-      "aiTitle": "Planını bağla.",
-      "aiLead": "Aboneliğinizi kullanın, ücretsiz başlayın veya bir API anahtarı bağlayın.",
+      "aiTitle": "Doug hangi yapay zekâyı kullansın?",
+      "aiLead": "Planını, ücretsiz bir seçeneği veya API anahtarını kullan.",
       "next": "İleri",
-      "opening": "DougBot açılıyor…"
+      "opening": "DougBot açılıyor…",
+      "changeBusiness": "Değiştirmek için dokun",
+      "hello": "Merhaba, ben {{name}}.",
+      "hello_female": "Merhaba, ben {{name}}.",
+      "solo": "Yalnızca Doug ile başla",
+      "chooseTeam": "Ekibimi seç",
+      "week": "Haftamı planla",
+      "notes": "Notlarımı düzenle",
+      "compare": "İki seçeneği karşılaştır",
+      "campaign": "Bir kampanya oluştur",
+      "customer": "Bir müşteriye yanıt hazırla",
+      "competition": "Rakiplerimi araştır"
     },
     "stepsLabel": "Başlangıç adımları",
     "deleteLink": "Bu çalışma alanını sil",
@@ -7853,15 +7939,13 @@
         "paused": "Bu çalışma alanı duraklatıldığı sürece MCP ile bağlan kapalı. Şimdilik ajanları bu yolla getirin."
       },
       "otherName": "Başka bir uygulama",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "openbot-import.json (OpenBot'un Migrator aracından) veya openbot-transfer.json (örnek aktarımından) dosyasını ya da geldiği .zip dosyasını bırakın.",
         "openmausbot": "OpenMausBot'ta: ekibe sağ tıklayın → Ekibi paylaş… → Dosyayı kaydet.",
         "hermes": "Bir terminalde profilin adıyla `hermes profile export` komutunu çalıştırın ve .tar.gz dosyasını buraya bırakın. Ya da tüm profilleri getirmek için `~/.hermes` klasörünü sürükleyin.",
         "openclaw": "`~/.openclaw` klasörünün tamamını (tüm ajanları getirir) ya da yalnızca bir çalışma alanını sürükleyin. Mac'te ⌘⇧. dosya seçicide gizli klasörleri gösterir.",
         "paperclip": "Paket klasörünü (COMPANY.md dosyasının olduğu) sürükleyin, .zip halini bırakın ya da GitHub bağlantısını yapıştırın.",
-        "agenteschat": "Diğer çalışma alanında: Ayarlar → İçe ve dışa aktarma → Dosyayı indir. Sonra .json dosyasını buraya bırakın.",
-        "agentes-chat": "agentes.chat'te: Ayarlar → İçe ve dışa aktarma → Dosyayı indir. Sonra .json dosyasını buraya bırakın."
+        "dougbot": "Diğer çalışma alanında: Ayarlar → İçe ve dışa aktarma → Dosyayı indir. Sonra .json dosyasını buraya bırakın."
       },
       "whereOther": "Dosyayı diğer çalışma alanından indirin ve .json dosyasını buraya bırakın.",
       "whereOtherLink": "{{org}} çalışma alanından indir",
@@ -8140,6 +8224,7 @@
       "moonshot": "Kimi anahtarları sk- ile başlar. Kontrol edip tekrar yapıştırın.",
       "zai": "Z.ai anahtarının tamamını boşluksuz yapıştırın. Kontrol edip tekrar yapıştırın.",
       "minimax": "MiniMax anahtarının tamamını boşluksuz yapıştırın. sk-cp- ile başlayan anahtarlar plana aittir ve burada çalışmaz.",
+      "meta": "Muse anahtarları LLM_ ile başlar. Kontrol edip tekrar yapıştırın.",
       "openrouter": "OpenRouter anahtarları sk-or-v1- ile başlar. Kontrol edip tekrar yapıştırın.",
       "commandcode": "Command Code anahtarının tamamını boşluksuz yapıştırın. Kontrol edip tekrar yapıştırın.",
       "opendesign": "OpenDesign anahtarının tamamını boşluksuz yapıştırın. Kontrol edip tekrar yapıştırın."
@@ -14267,7 +14352,7 @@
       "signature": "İmza",
       "signedOff": "Kapalı: ajan, adrese yapılan her çağrıyı alır.",
       "signedOn": "Açık: yalnızca gizli anahtarla imzalanan çağrılar geçer.",
-      "signedHelp": "Gövdenin (GET çağrısında: ? olmadan sorgu dizesinin) HMAC-SHA256 değerini X-Agentes-Signature başlığında (sha256=…) gönderin. GitHub'ın X-Hub-Signature-256 başlığı da çalışır.",
+      "signedHelp": "Gövdenin (GET çağrısında: ? olmadan sorgu dizesinin) HMAC-SHA256 değerini X-DougBot-Signature başlığında (sha256=…) gönderin. GitHub'ın X-Hub-Signature-256 başlığı da çalışır.",
       "addSecret": "İmza iste",
       "newSecret": "Yeni gizli anahtar",
       "newSecretTitle": "Yeni bir gizli anahtar oluşturulsun mu?",
@@ -15655,6 +15740,21 @@
       "no_credit": "TypeSafe'te kredi ekleyin. Jev kendiliğinden devam eder.",
       "env": "Bu sunucunun ayarlarında tanımlı (`TYPESAFE_API_KEY`).",
       "envInvalid": "TypeSafe bu anahtarı kabul etmedi. Bu sunucunun ayarlarından değiştirin (`TYPESAFE_API_KEY`)."
+    },
+    "go": {
+      "open": "OpenCode’u aç",
+      "create": "OpenCode Go’da anahtar oluştur",
+      "hint": "Go aboneliğinizi bu kurulumun tamamında kullanın. Jev mesajlardan alıntılar ve görseller alabilir.",
+      "key": "OpenCode Go anahtarı",
+      "save": "Test et ve kaydet",
+      "test": "Bağlantıyı test et",
+      "ok": "Jev doğru yanıt verdi.",
+      "invalid": "OpenCode Go bu anahtarı reddetti. Anahtarı ve sağlayıcıyı kontrol edin.",
+      "expired": "OpenCode Go anahtarınızın süresi doldu. Konsolda yeni bir anahtar oluşturun.",
+      "credit": "Sağlayıcıdaki bakiyenizi ve kotanızı kontrol edin.",
+      "limit": "İstek sınırına ulaşıldı. Daha sonra tekrar deneyin.",
+      "retry": "Jev bağlantıyı doğrulayamadı. Tekrar deneyin.",
+      "mismatch": "Seçilen sağlayıcıyı kontrol edin."
     },
     "checkAgain": "Tekrar kontrol et",
     "via": {
@@ -18920,32 +19020,32 @@
       "supabase": {
         "1": "Supabase projenizde SQL Editor'ı açın ve aşağıdaki komutu çalıştırın (şifreyi değiştirin).",
         "2": "Project Settings → Database bölümünde URI bağlantı dizesini kopyalayın.",
-        "3": "İçindeki kullanıcı ve şifreyi agentes_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
+        "3": "İçindeki kullanıcı ve şifreyi dougbot_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
       },
       "neon": {
         "1": "Neon projenizde SQL Editor'ı açın ve aşağıdaki komutu çalıştırın (şifreyi değiştirin).",
         "2": "Connect bölümünde veritabanınızın adresini kopyalayın.",
-        "3": "İçindeki kullanıcı ve şifreyi agentes_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
+        "3": "İçindeki kullanıcı ve şifreyi dougbot_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
       },
       "railway": {
         "1": "Postgres hizmetinde Data → Query bölümünü açın ve aşağıdaki komutu çalıştırın (şifreyi değiştirin).",
         "2": "Variables bölümünde `DATABASE_PUBLIC_URL` değerini kopyalayın (`DATABASE_URL` dahilidir ve buradan çalışmaz).",
-        "3": "İçindeki kullanıcı ve şifreyi agentes_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
+        "3": "İçindeki kullanıcı ve şifreyi dougbot_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
       },
       "rds": {
         "1": "Her zamanki aracınızla veritabanına bağlanın ve aşağıdaki komutu çalıştırın (şifreyi değiştirin).",
         "2": "Connectivity & security bölümünde uç noktayı kopyalayın. Veritabanının 5432 numaralı bağlantı noktasında herkese açık erişimi olmalı.",
-        "3": "postgres://agentes_leitura:şifre@uç-nokta:5432/veritabanı adresini oluşturup buraya yapıştırın."
+        "3": "postgres://dougbot_leitura:şifre@uç-nokta:5432/veritabanı adresini oluşturup buraya yapıştırın."
       },
       "render": {
         "1": "Veritabanı sayfasındaki PSQL komutuyla bağlanın ve aşağıdaki komutu çalıştırın (şifreyi değiştirin).",
         "2": "Connections bölümünde External Database URL değerini kopyalayın.",
-        "3": "İçindeki kullanıcı ve şifreyi agentes_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
+        "3": "İçindeki kullanıcı ve şifreyi dougbot_leitura ve seçtiğiniz şifreyle değiştirip buraya yapıştırın."
       },
       "other": {
         "1": "Veritabanıyla ilgilenen kişiden aşağıdaki komutu (kendi seçtiği bir şifreyle) çalıştırmasını isteyin.",
         "2": "Ondan sunucunun herkese açık adresini, bağlantı noktasını ve veritabanı adını isteyin.",
-        "3": "postgres://agentes_leitura:şifre@sunucu:5432/veritabanı adresini oluşturup buraya yapıştırın."
+        "3": "postgres://dougbot_leitura:şifre@sunucu:5432/veritabanı adresini oluşturup buraya yapıştırın."
       }
     },
     "howAll": "Tüm veritabanlarını okumak için (Postgres 14 veya daha yeni).",
@@ -20121,7 +20221,8 @@
       "outageTitle": "Bu {{device}} bağlantısını kaybetti ({{ago}})",
       "toolsOff": "Bu {{device}} üzerinde kapalı. Uygulamanın Tercihler bölümünde, Araçlar altında açın.",
       "noReport": "Bu {{device}} neye izin verdiğini henüz bildirmedi. Uygulamayı güncelleyin.",
-      "update": "Uygulamayı güncelle"
+      "update": "Uygulamayı güncelle",
+      "outdated": "Buradan açmak için bu {{device}} üzerindeki DougBot uygulamasını güncelleyin."
     },
     "host": {
       "label": "Bu sunucunun bilgisayarı",
@@ -27131,6 +27232,9 @@
       "on": "YouTube · {{channel}}",
       "site": "YouTube"
     },
+    "handoff": {
+      "text": "{{from}}, konuşmayı {{to}} modeline devretti."
+    },
     "speedFallback": {
       "text": "ChatGPT bu hesap veya model için Hızlı hızı reddetti, bu yüzden bu yanıt standart hızda geldi.",
       "action": "Ajanı aç"
@@ -27455,6 +27559,9 @@
         "withdrawingRequest": "Bir isteği geri çekti",
         "releasingAgent": "Bekleyen bir ajanı serbest bıraktı",
         "schedulingAction": "Sonrası için bir işlem hazırladı",
+        "readingWidgets": "Widget'ları inceledi",
+        "creatingWidget": "Bir widget oluşturdu",
+        "updatingWidget": "Bir widget güncelledi",
         "updatingDashboard": "Bir pano üzerinde çalıştı",
         "testingOnPhone": "Telefonda test etti",
         "waitingForDevice": "Bir cihazı bekledi",
@@ -27471,6 +27578,8 @@
         "cancelingMeeting": "Toplantıyı iptal etti",
         "searchingMeetings": "Geçmiş toplantılarda arama yaptı",
         "retryingThread": "Konuşmayı yeniden denedi",
+        "analyzingReferenceVideo": "Referans videoyu analiz etti",
+        "checkingVideoEdit": "Video kurgusunu kontrol etti",
         "showingVideoStyles": "Video stillerini gösterdi",
         "findingSounds": "Ses aradı",
         "settingTimeline": "Kurgunun zaman çizelgesini ekledi",
@@ -27607,6 +27716,9 @@
       "withdrawingRequest": "bir isteği geri çekiyor",
       "releasingAgent": "bekleyen bir ajanı serbest bırakıyor",
       "schedulingAction": "sonrası için bir işlem hazırlıyor",
+      "readingWidgets": "widget'ları inceliyor",
+      "creatingWidget": "bir widget oluşturuyor",
+      "updatingWidget": "bir widget güncelliyor",
       "updatingDashboard": "bir pano üzerinde çalışıyor",
       "testingOnPhone": "telefonda test ediyor",
       "waitingForDevice": "bir cihazı bekliyor",
@@ -27623,6 +27735,8 @@
       "cancelingMeeting": "toplantıyı iptal ediyor",
       "searchingMeetings": "geçmiş toplantılarda arıyor",
       "retryingThread": "konuşmayı yeniden deniyor",
+      "analyzingReferenceVideo": "referans videoyu analiz ediyor",
+      "checkingVideoEdit": "video kurgusunu kontrol ediyor",
       "showingVideoStyles": "video stilleri gösteriliyor",
       "findingSounds": "ses aranıyor",
       "settingTimeline": "kurgunun zaman çizelgesi ekleniyor",
@@ -27831,7 +27945,7 @@
       "action_update_skills": "Becerileri güncelle",
       "action_approvals": "Sizi bekleyen onaylar",
       "welcome_member": "{{org}} çalışma alanına az önce katıldın. **Burada nelerle ilgileniyorsun?** Bana anlat, ilk ajanını birlikte kuralım.",
-      "first_task_ask": "Gerçek bir işle başlayalım: **her hafta yaptığın sıkıcı bir işi bana ver.** Şimdi burada hallederim, istediğin gibi olursa her hafta senin yerine yapabilirim.",
+      "first_task_ask": "**Önce ne yapalım?** Bir görev seç veya isteğini buraya yaz.",
       "action_open_page": "Bir ekran aç",
       "phone_call_self": "Sizi arıyor: {{to}}",
       "phone_call_someone": "{{name}} aranıyor",
@@ -27916,6 +28030,7 @@
     "restoreOrder": "Varsayılan sırayı geri yükle"
   },
   "widgets": {
+    "tab": "Widget'lar",
     "kinds": {
       "auto": "Otomatik",
       "kpi": "Sayı",

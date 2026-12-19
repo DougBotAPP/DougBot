@@ -236,9 +236,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: variant === "production" ? APP_NAME : `${APP_NAME} ${variant}`,
     slug: "dougbot",
-    // `dougbot://` is the app's own; `agenteschat://` stays as a second scheme because the server trusts it for the app's
-    // sign-in, OAuth returns and the "open on the phone" QR codes (apps/server/src/auth.ts `APP_SCHEME`,
-    // packages/engine/src/connectors/oauth-return.ts, packages/client/src/lib/server.ts).
+    // `dougbot://` is the app's own, first: every link a DougBot server makes for the phone uses it. agentes.chat's
+    // `agenteschat://` stays as a second scheme while servers from before docs/adr/doug-0207-dougbot-link-scheme.md
+    // and their printed QR codes still send it (`LEGACY_APP_OAUTH_REDIRECT` in
+    // packages/engine/src/connectors/oauth-return.ts); the ADR weighs the clash with agentes.chat's own phone app.
     scheme: ["dougbot", "agenteschat"],
     // The store version: one past the version Apple last approved (App Store Connect refuses a build whose version is not higher, error 90062). `runtimeVersion` follows it, so an update over the air only reaches
     // builds of the same version.

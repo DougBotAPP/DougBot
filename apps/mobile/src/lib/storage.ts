@@ -165,6 +165,8 @@ export const STORED = {
    * list: `group:<id>`, `+group:<id>`, `lab:rest`; features/chats/sectors.ts).
    */
   sectorParts: "sector-parts",
+  /** How Conversas' Todas stands on this phone: "category" (default), "kind" or "none" (features/chats/sectors.ts). */
+  listGrouping: "list-grouping",
   /** Agentes' groups the person collapsed, in every workspace (JSON list of group ids). */
   agentGroupsCollapsed: "agent-groups-collapsed",
   /** The agent profile's tab last chosen (Hoje, Acesso, Memória): every profile opens on it (features/agents). */

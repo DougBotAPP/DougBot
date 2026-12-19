@@ -39,15 +39,18 @@ import {
   createFakeScheduleReader,
   createGifKey,
   createLocalKeyWrapper,
+  createWorkspacePortals,
   drainOutbox,
   type EmailArt,
   type FakeScheduleAnswers,
   type FetchAppDocument,
   type McpConnect,
   type MeetingHubDeps,
+  portalOf,
   type ResolveHost,
   type ToolSource,
   type TypingIn,
+  type WhatsAppSendQueue,
 } from "@dougbot/engine";
 import type { ClientOverrides } from "@dougbot/modules";
 import { PROVIDER_IDS } from "@dougbot/providers";
@@ -136,10 +139,12 @@ export async function createTestServer(
     approvalPortal?: ApprovalPortal | null;
     /**
      * The portal is this server's own (docs/adr/doug-0031-embedded-approval-portal.md), as `start.ts` makes it with no
-     * bridge: the clients' routes and the public page are mounted, and the client's notices are wired. Needs
-     * `approvalPortal` to be the embedded one (`createEmbeddedApprovalPortal`).
+     * bridge: each workspace has one, the clients' routes and the public page are mounted, and the client's notices are
+     * wired.
      */
     approvalPortalEmbedded?: boolean;
+    /** With `approvalPortalEmbedded`: the installation's bridge, its one workspace's portal. */
+    approvalPortalBridge?: ApprovalPortal | null;
     /** The Zim Mídia service (ADR doug-0011); absent = no media generation. */
     zimMedia?: ZimMedia | null;
     /** DougBot's wallet relay as an installation reaches it (docs/adr/doug-0135-doug-wallet.md); absent = none. */
@@ -169,6 +174,7 @@ export async function createTestServer(
     appsFetchDocument?: FetchAppDocument;
     /** The WhatsApp gateway (`createFakeWhatsAppGateway`); absent = none, as without `WHATSAPP_GATEWAY_URL`. */
     whatsapp?: WhatsAppGateway;
+    whatsappSendQueue?: WhatsAppSendQueue;
     /** The meeting bot bridge (`createFakeMeetingBridge`); absent = none, as without `MEETING_BRIDGE_URL`. */
     meeting?: MeetingBridge | null;
     /**
@@ -204,7 +210,7 @@ export async function createTestServer(
   const push = createFakePushSender();
   const webPush = options.webPush === undefined ? createFakeWebPushSender() : options.webPush;
   const platformBlobs = createMemoryBlobStore({ kind: options.platformKind, sign: options.signedBlobs });
-  const keyWrapper = createLocalKeyWrapper(config.AGENTES_SECRET);
+  const keyWrapper = createLocalKeyWrapper(config.DOUGBOT_SECRET);
   const phones = options.pushFetch
     ? createServerPushSenders(config, {
         db,
@@ -246,11 +252,17 @@ export async function createTestServer(
     // The installation's own portal (docs/adr/doug-0031-embedded-approval-portal.md), as `start.ts` makes it with no
     // bridge: it reads this database and keeps a post's files in the platform store. Made here, before the app is.
     approvalPortal: options.approvalPortalEmbedded
-      ? createEmbeddedApprovalPortal({
+      ? createWorkspacePortals({
           db,
-          blobs: platformBlobs,
-          publicUrl: config.PUBLIC_URL,
-          secret: config.AGENTES_SECRET,
+          bridge: options.approvalPortalBridge,
+          own: (orgId) =>
+            createEmbeddedApprovalPortal({
+              db,
+              blobs: platformBlobs,
+              publicUrl: config.PUBLIC_URL,
+              secret: config.DOUGBOT_SECRET,
+              orgId,
+            }),
         })
       : (options.approvalPortal ?? null),
     ...(options.approvalPortalEmbedded ? { approvalPortalEmbedded: true } : {}),
@@ -288,6 +300,7 @@ export async function createTestServer(
   await gifKey.ready();
   await engine.githubApp.ready();
   const { handlers } = engine;
+  if (options.whatsappSendQueue) engine.whatsappAgent.sendQueue = options.whatsappSendQueue;
   const auth = createAuth({
     db,
     config,
@@ -596,7 +609,7 @@ export async function googleSignIn(
     ...(options.earlyAccess ? { additionalData: { earlyAccess: options.earlyAccess } } : {}),
   };
   const starter = browser(t);
-  const phone = { origin: null, headers: { "expo-origin": "agenteschat://", "x-agentes-client": "mobile" } };
+  const phone = { origin: null, headers: { "expo-origin": "agenteschat://", "x-dougbot-client": "mobile" } };
   const start = await starter("/api/auth/sign-in/social", { json: body, ...(app === "phone" ? phone : {}) });
   if (start.status !== 200) throw new Error(`sign-in start: ${start.status} ${await start.text()}`);
   const authorizationURL = ((await start.json()) as { url: string }).url;
@@ -752,4 +765,18 @@ export async function seedOrg(b: Browser) {
     json: { agentId: agent.id },
   });
   return { orgId, channelId: created.generalChannelId, credentialId: credential.id, agentId: agent.id };
+}
+
+/** A workspace's portal on this server, as its routes and tools reach it; with no workspace named, the first one's. */
+export async function portalIn(t: TestServer, orgId?: string): Promise<ApprovalPortal> {
+  const [first] = orgId
+    ? [{ id: orgId }]
+    : await t.db
+        .select({ id: schema.organizations.id })
+        .from(schema.organizations)
+        .orderBy(schema.organizations.createdAt)
+        .limit(1);
+  const portal = first ? await portalOf(t.db, t.adapters.approvalPortal, first.id) : null;
+  if (!portal) throw new Error("no portal");
+  return portal;
 }

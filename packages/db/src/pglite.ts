@@ -22,7 +22,12 @@ const PGLITE_URL = /^pglite:\/\/(\/.*)$/;
 const WINDOWS_DRIVE = /^\/[A-Za-z]:[\\/]/;
 
 /** Next to the database's own files: the PGlite and the Postgres major that wrote them. */
-export const FOLDER_FILE = "agentes.json";
+export const FOLDER_FILE = "dougbot.json";
+/**
+ * The same record under its name before DougBot had its own (docs/adr/doug-0209-dougbot-wire-names.md): a database
+ * folder made before keeps it, and it is read where `dougbot.json` is not there.
+ */
+export const LEGACY_FOLDER_FILE = "agentes.json";
 
 export interface FolderVersion {
   pglite: string;
@@ -52,13 +57,15 @@ export class PgMajorMismatchError extends Error {
   }
 }
 
-/** What wrote the files in `folder`: its `agentes.json`, else Postgres's own `PG_VERSION`; null for a new folder. */
+/** What wrote the files in `folder`: its `dougbot.json` (or `agentes.json`), else Postgres's own `PG_VERSION`; null for a new folder. */
 export function folderVersion(folder: string): FolderVersion | null {
-  try {
-    const v = JSON.parse(readFileSync(join(folder, FOLDER_FILE), "utf8")) as Partial<FolderVersion>;
-    if (typeof v.pgMajor === "number") return { pglite: String(v.pglite ?? ""), pgMajor: v.pgMajor };
-  } catch {
-    // not there, or not ours: Postgres's own file says the major
+  for (const name of [FOLDER_FILE, LEGACY_FOLDER_FILE]) {
+    try {
+      const v = JSON.parse(readFileSync(join(folder, name), "utf8")) as Partial<FolderVersion>;
+      if (typeof v.pgMajor === "number") return { pglite: String(v.pglite ?? ""), pgMajor: v.pgMajor };
+    } catch {
+      // not there, or not ours: the older name, then Postgres's own file says the major
+    }
   }
   try {
     const major = Number.parseInt(readFileSync(join(folder, "PG_VERSION"), "utf8"), 10);
@@ -295,6 +302,25 @@ export async function dumpPglite(folder: string): Promise<string> {
   const { pg, ready } = openPglite(folder);
   try {
     await ready;
+    // pg_dump's libpq splits a long LOCK TABLE at 8 KiB. PGlite needs the complete
+    // simple-query message in one call. Copy fragments out of pg_dump's reused WASM buffer.
+    const send = pg.execProtocolRawStream.bind(pg);
+    let pending: Buffer | undefined;
+    pg.execProtocolRawStream = (chunk, options) => {
+      const message = pending ? Buffer.concat([pending, chunk]) : chunk;
+      pending = undefined;
+      if (message[0] === 0x51) {
+        // 'Q' followed by a big-endian length that includes itself but excludes the tag.
+        if (
+          message.length < 5 ||
+          message.length < 1 + new DataView(message.buffer, message.byteOffset, 5).getUint32(1)
+        ) {
+          pending = Buffer.from(message);
+          return Promise.resolve();
+        }
+      }
+      return send(message, options);
+    };
     const file = await pgDump({ pg, args: ["--rows-per-insert=100", "--no-owner", "--no-privileges"] });
     return await file.text();
   } finally {

@@ -1,5 +1,6 @@
 import {
   ApiError,
+  isLocalWhatsAppMessage,
   keys,
   useApi,
   useDeleteWhatsAppMessage,
@@ -8,6 +9,7 @@ import {
   useMe,
   useReactWhatsApp,
   useReadWhatsAppChat,
+  useRetryLocalWhatsAppMessage,
   useRetryWhatsAppMessage,
   useSendWhatsApp,
   useSendWhatsAppSuggestion,
@@ -23,6 +25,7 @@ import {
   type WhatsAppMessage,
   type WhatsAppQuote,
   whatsappFileUrl,
+  whatsappMessageKey,
   whatsappPhotoUrl,
 } from "@dougbot/client";
 import { formatClock } from "@dougbot/client/lib/format";
@@ -62,6 +65,7 @@ import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
 import { haptics } from "@/ui/haptics";
 import { goBack } from "@/ui/navigation";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { bubbleGlass } from "../chat/bubble-glass";
 import { ChatBackdrop } from "../chat/ChatBackdrop";
 import { streamedPart } from "../review/media";
@@ -152,8 +156,9 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const w = useWhatsAppWords();
   const { t, i18n } = useTranslation();
   const wa = useWa();
+  const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
-  const rim = glassLook(scheme, "card");
+  const rim = glassLook(scheme, "card", simple);
   const orgId = useOrgId();
   const api = useApi();
   const qc = useQueryClient();
@@ -168,7 +173,8 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const account = overview.data?.accounts.find((a) => a.id === accountId);
   const query = useWhatsAppMessages(orgId, accountId, chatId);
   useWhatsAppKeepFresh(keys.whatsappMessages(orgId, accountId, chatId), CHAT_FRESH_MS);
-  const send = useSendWhatsApp(orgId, accountId);
+  const send = useSendWhatsApp(orgId, accountId, { formatError: say });
+  const retryLocal = useRetryLocalWhatsAppMessage(orgId, accountId, { formatError: say });
   const sendSuggestion = useSendWhatsAppSuggestion(orgId, accountId);
   const dismissSuggestion = useDismissWhatsAppSuggestion(orgId, accountId);
   const retry = useRetryWhatsAppMessage(orgId, accountId);
@@ -360,17 +366,20 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
     setText("");
     const reply = replyTo;
     setReplyTo(null);
-    send.mutate(
-      { chatId, text: body, replyToId: reply?.id ?? null },
-      {
-        // What didn't go comes back to the field, unless the person already wrote something else there.
-        onError: (e) => {
-          failed(e);
-          setText((now) => now || body);
-          setReplyTo((now) => now ?? reply);
+    void send
+      .mutateAsync({
+        chatId,
+        text: body,
+        replyToId: reply?.id ?? null,
+        quote: reply,
+        ...(canRetry ? { keepFailed: true } : {}),
+      })
+      .then(
+        (res) => {
+          if (res?.failed) toast({ title: res.error || w.tick.failed, icon: "x" });
         },
-      },
-    );
+        (e) => failed(e),
+      );
     list.current?.scrollToOffset({ offset: 0, animated: true });
   };
   const addEmoji = (emoji: string) => {
@@ -514,6 +523,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   }, []);
   const openMenu = useCallback((m: WhatsAppMessage) => {
     if (m.kind === "deleted") return;
+    if (isLocalWhatsAppMessage(m) && !m.body) return;
     haptics.medium();
     setMenuFor(m);
   }, []);
@@ -601,7 +611,7 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
             ref={list}
             inverted
             data={rows}
-            keyExtractor={(row) => row.id}
+            keyExtractor={(row) => (row.type === "one" ? whatsappMessageKey(row.message) : row.id)}
             keyboardDismissMode="interactive"
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.list}
@@ -664,12 +674,20 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
                   {item.type !== "album" && newest.fromMe && newest.status === "failed" ? (
                     <FailedLine
                       onRetry={
-                        canRetry && newest.kind === "text" && connected
-                          ? () => retry.mutate(newest.id, { onError: failed })
-                          : undefined
+                        isLocalWhatsAppMessage(newest) && connected
+                          ? () =>
+                              void retryLocal(chatId, newest.id).then(
+                                (res) => {
+                                  if (res?.failed) toast({ title: res.error || w.tick.failed, icon: "x" });
+                                },
+                                (e) => failed(e),
+                              )
+                          : !isLocalWhatsAppMessage(newest) && canRetry && newest.kind === "text" && connected
+                            ? () => retry.mutate(newest.id, { onError: failed })
+                            : undefined
                       }
-                      busy={retry.isPending && retry.variables === newest.id}
-                      disabled={retry.isPending}
+                      busy={!isLocalWhatsAppMessage(newest) && retry.isPending && retry.variables === newest.id}
+                      disabled={!isLocalWhatsAppMessage(newest) && retry.isPending}
                     />
                   ) : null}
                 </View>
@@ -1098,7 +1116,8 @@ const Bubble = memo(function Bubble({
   const shape = album ? "album" : gone ? "row" : mediaKindOf(m) === "video" && m.file ? "video" : fileShape(m);
   const { colors, scheme } = useTheme();
   // The redesign's glass: mine #232524 with its rim in dark, pale green glass in light; theirs the neutral glass.
-  const glass = bubbleGlass(scheme, mine);
+  const simple = useSimpleMode();
+  const glass = bubbleGlass(scheme, mine, simple);
   const meta = (mine ? glass.stamp : null) ?? colors.muted;
   // Who wrote it in the app, when it wasn't the person reading: the agent by its name, or a colleague.
   const writer = writerOf(m, me);
@@ -1106,10 +1125,12 @@ const Bubble = memo(function Bubble({
   const sender = mine ? author || w.you : group ? m.senderName || showPhone(m.senderPhone) || w.unknown : title;
   const clock = formatClock(i18n.language, m.at);
   const reactions = m.reactions ?? [];
+  const tickStatus = m.local === "pending" ? "sending" : m.status;
+  const local = isLocalWhatsAppMessage(m);
   const stamp = (
-    <View style={styles.stamp} accessible accessibilityLabel={[clock, mine ? w.tick[m.status] : ""].join(" ")}>
+    <View style={styles.stamp} accessible accessibilityLabel={[clock, mine ? w.tick[tickStatus] : ""].join(" ")}>
       <RNText style={[styles.clock, { color: meta }]}>{clock}</RNText>
-      {mine ? <WaTicks status={m.status} color={meta} read={wa.read} failed={wa.danger} /> : null}
+      {mine ? <WaTicks status={tickStatus} color={meta} read={wa.read} failed={wa.danger} /> : null}
     </View>
   );
   const menu = () => onMenu(m);
@@ -1132,7 +1153,7 @@ const Bubble = memo(function Bubble({
     ) : null;
   if (shape === "sticker") {
     return (
-      <SwipeToReply onReply={() => onReply(m)} enabled={m.kind !== "deleted"}>
+      <SwipeToReply onReply={() => onReply(m)} enabled={m.kind !== "deleted" && !local}>
         <Pressable
           onLongPress={menu}
           delayLongPress={320}
@@ -1165,11 +1186,11 @@ const Bubble = memo(function Bubble({
   const whiteStamp = (
     <View style={styles.stamp}>
       <RNText style={[styles.clock, { color: "#FFFFFF" }]}>{clock}</RNText>
-      {mine ? <WaTicks status={m.status} color="#FFFFFF" read="#9CFA05" failed="#FFFFFF" /> : null}
+      {mine ? <WaTicks status={tickStatus} color="#FFFFFF" read="#9CFA05" failed="#FFFFFF" /> : null}
     </View>
   );
   return (
-    <SwipeToReply onReply={() => onReply(m)} enabled={m.kind !== "deleted"}>
+    <SwipeToReply onReply={() => onReply(m)} enabled={m.kind !== "deleted" && !local}>
       <Pressable
         onLongPress={menu}
         delayLongPress={320}
@@ -1185,6 +1206,7 @@ const Bubble = memo(function Bubble({
         <View
           style={[
             styles.bubble,
+            simple && styles.simpleBubble,
             shape === "audio" ? styles.bubbleVoice : null,
             media ? styles.bubbleMedia : null,
             { backgroundColor: glass.base, ...glass.look.rim, borderWidth: glass.look.rimWidth },
@@ -1276,8 +1298,9 @@ function StickerPicture({ message: m, accountId }: { message: WhatsAppMessage; a
 
 /** The round button at the pill's end in the green glass: send once there are words, or a locked take. */
 function RoundButton({ glyph, label, onPress }: { glyph: "mic" | "send"; label: string; onPress: () => void }) {
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
-  const green = glassLook(scheme, "green");
+  const green = glassLook(scheme, "green", simple);
   return (
     <Pressable
       onPress={onPress}
@@ -1445,6 +1468,7 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     overflow: "hidden",
   },
+  simpleBubble: { borderRadius: SIMPLE_LAYOUT.cardRadius, maxWidth: "84%" },
   bubbleVoice: { width: "80%", paddingTop: 4, paddingBottom: 6, paddingLeft: 6 },
   bubbleMedia: { padding: 3, paddingTop: 3, paddingBottom: 3, paddingLeft: 3, paddingRight: 3 },
   mediaPad: { paddingHorizontal: 6, paddingTop: 3 },

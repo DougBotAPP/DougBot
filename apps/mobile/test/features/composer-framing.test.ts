@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SEND_POP } from "@dougbot/ui/motion/micro";
+import { SIMPLE_LAYOUT } from "../../src/ui/simple-mode";
 
 const composer = readFileSync(join(import.meta.dir, "../../src/ui/Composer.tsx"), "utf8");
 
@@ -38,6 +39,16 @@ describe("composer concentric framing, circular clearance, and centering", () =>
     expect(send / 2 + inset).toBe(field / 2);
   });
 
+  test("simple mode tightens the field's corners without resizing its buttons or its border", () => {
+    expect(SIMPLE_LAYOUT.fieldRadius).toBeLessThan(field / 2);
+    expect(SIMPLE_LAYOUT.fieldRadius).toBeGreaterThan(SIMPLE_LAYOUT.cardRadius);
+    expect(styleBlock("simpleField")).toContain("borderRadius: SIMPLE_LAYOUT.fieldRadius");
+    expect(styleBlock("simpleFill")).toContain("borderRadius: SIMPLE_LAYOUT.fieldRadius - EDGE_BORDER");
+    expect(styleBlock("simpleField")).not.toMatch(/height|padding|width/i);
+    expect(styleBlock("simpleButton")).toContain("borderRadius: SIMPLE_LAYOUT.buttonRadius");
+    expect(styleBlock("simpleButton")).not.toMatch(/height|padding|width/i);
+  });
+
   test("buttons stay strictly inside the inner pill during scale animations and hold rings", () => {
     const innerHeight = field - 2 * edgeBorder;
     expect(send * SEND_POP.peak).toBeLessThan(innerHeight);
@@ -62,10 +73,12 @@ describe("composer concentric framing, circular clearance, and centering", () =>
     const greenFn = composer.slice(greenStart, sendStart);
     const sendFn = composer.slice(sendStart, inputStart);
 
-    expect(greenFn).toContain("[styles.send, { backgroundColor: look.solid }]");
+    expect(greenFn).toContain("[styles.send, simple && styles.simpleButton, { backgroundColor: look.solid }]");
     expect(greenFn).not.toContain("look.rim");
-    expect(sendFn).toContain("[styles.send, { backgroundColor: look.solid }, pressStyle]");
-    expect(sendFn).toContain("[styles.send, { backgroundColor: look.solid }]");
+    expect(sendFn).toContain(
+      "[styles.send, simple && styles.simpleButton, { backgroundColor: look.solid }, pressStyle]",
+    );
+    expect(sendFn).toContain("[styles.send, simple && styles.simpleButton, { backgroundColor: look.solid }]");
     expect(sendFn).not.toContain("look.rim");
   });
 
@@ -78,7 +91,9 @@ describe("composer concentric framing, circular clearance, and centering", () =>
       expect(block).toContain('borderCurve: "circular"');
       expect(block).toContain("backgroundColor: BUTTON_WELL");
     }
-    expect(composer).toContain("[styles.send, styles.idle, { backgroundColor: BUTTON_WELL }]");
+    expect(composer).toContain(
+      "[styles.send, styles.idle, { backgroundColor: BUTTON_WELL }, simple && styles.simpleButton]",
+    );
   });
 
   test("symmetrical field insets, comfortable left margin without plus, and centered input/placeholder", () => {

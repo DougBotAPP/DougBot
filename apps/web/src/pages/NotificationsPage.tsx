@@ -1500,7 +1500,12 @@ function DecisionRow({
   const icon: IconName =
     kind === "approve" ? "approve" : kind === "connect" ? "plug" : kind === "spend" ? "coin" : (source?.[0] ?? "bell");
   const need = decisionNeedOf(n, a);
-  const needLabel = t(`decisionsPage.need.${need}`);
+  // What the row's button says itself ("Revisar gasto") isn't said again on the chip beside it.
+  const saysNeed =
+    a && a.status === "pending" && a.canDecide && !grouped
+      ? need === "spend" || need === "portal"
+      : answeredInCard(n) && !grouped && (n.kind === "change_request" || n.kind === "usage_limit");
+  const needLabel = saysNeed ? "" : t(`decisionsPage.need.${need}`);
   const act = (() => {
     // Concrete action words so users immediately see what decision is required.
     if (a && a.status === "pending" && a.canDecide && !grouped && asks === "spend")
@@ -1587,7 +1592,7 @@ function DecisionRow({
             <b className="dc-row__title">{title}</b>
             <span className="dc-row__sub">
               {meta && <small className="dc-row__meta">{meta}</small>}
-              <span className="dc-row__need">{needLabel}</span>
+              {needLabel && <span className="dc-row__need">{needLabel}</span>}
             </span>
           </span>
           <Icon name={open ? "chevronUp" : "chevronDown"} size={14} className="dc-row__chev" />

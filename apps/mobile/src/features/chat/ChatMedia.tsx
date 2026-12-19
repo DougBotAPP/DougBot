@@ -36,7 +36,7 @@ export function ChatMedia({
 
 /**
  * A GIF's file as `expo-image` loads it: from our server's media route (never the provider: the viewer's address stays
- * with us), with the session like every other picture of ours (cookie + `X-Agentes-Client`).
+ * with us), with the session like every other picture of ours (cookie + `X-DougBot-Client`).
  */
 export const gifImageSource = (orgId: string, id: string, size: GifSize) => ({
   uri: gifMediaUrl(orgId, id, size, serverUrl()),

@@ -87,6 +87,7 @@ import { useColors, useDirectory, useErrorToast } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { goBack, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { TextArea } from "../shared/TextArea";
 import { useStepText } from "./hooks";
 import { isGithubSkillLink, SKILLS_INLINE, searchSkills, skillLine, skillSourceKey } from "./logic";
@@ -221,7 +222,7 @@ export function SkillsScreen() {
           {skills.isLoading ? <ActivityIndicator color={c.muted} style={styles.loading} /> : null}
           {skills.isError && !skills.data ? (
             <View style={styles.note}>
-              <Note icon="x">{t("common.loadFailed")}</Note>
+              <RetryLine onRetry={() => void skills.refetch()} />
             </View>
           ) : null}
           {none && scope === "personal" ? (
@@ -378,7 +379,7 @@ export function SkillScreen({ id }: { id: string }) {
       {skill.isLoading ? <ActivityIndicator color={c.muted} style={styles.loading} /> : null}
       {skill.isError && !s ? (
         <View style={[styles.note, styles.retry]}>
-          <Note icon="x">{t("common.loadFailed")}</Note>
+          <RetryLine onRetry={() => void skill.refetch()} />
           <Button size="sm" variant="secondary" label={t("common.retry")} onPress={() => void skill.refetch()} />
         </View>
       ) : null}
@@ -1366,7 +1367,7 @@ export function EditSkillScreen({ id }: { id: string }) {
       {!form ? (
         skill.isError ? (
           <View style={styles.note}>
-            <Note icon="x">{t("common.loadFailed")}</Note>
+            <RetryLine onRetry={() => void skill.refetch()} />
           </View>
         ) : (
           <ActivityIndicator color={c.muted} style={styles.loading} />

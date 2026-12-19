@@ -34,6 +34,7 @@ import {
   setMailLevel,
   splitEmails,
 } from "@dougbot/client/lib/mail";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import {
   Alert,
   Button,
@@ -827,7 +828,7 @@ function WhoStep({
                       <span className="ac-hintline">
                         <span>{a.name}</span>
                         {onlyForOwner(account, a, me.user.id) && (
-                          <InfoHint name={t("common.about", { label: a.name })}>
+                          <InfoHint name={t("common.about", { label: shownName(a.name) })}>
                             {t("mail.agent.onlyYou", { name: a.name })}
                           </InfoHint>
                         )}
@@ -927,7 +928,7 @@ function RulesStep({
               label={t("mail.rulesAgent")}
               value={agentId}
               onValueChange={setAgentId}
-              options={agents.map((a) => ({ value: a.id, label: a.name }))}
+              options={agents.map((a) => ({ value: a.id, label: shownName(a.name) }))}
             />
           )}
           {agent && (

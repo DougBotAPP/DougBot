@@ -318,7 +318,7 @@ jobs:
         run: |
           bun scripts/native-package.ts folders --out "$RUNNER_TEMP/native"
           rm -rf native
-          mv "$RUNNER_TEMP"/native/agentes/* native
+          mv "$RUNNER_TEMP"/native/dougbot/* native
           test -s native/server/native.js
           test -s native/web/index.html
           du -sh native/server native/web native/licenses/npm
@@ -1066,8 +1066,8 @@ jobs:
           if-no-files-found: error
 
   # The update from the released Tauri app, on a real Windows machine: the installer an installed app runs with the
-  # updater's own arguments (apps/desktop/scripts/bridge-windows-check.ps1). The second variant installs the old app in a
-  # folder with letters outside ASCII. Runs on every build, release or not: a release waits for it.
+  # updater's own arguments (apps/desktop/scripts/bridge-windows-check.ps1). After the signed handoff, the new build
+  # must drop its own old link registration and preserve another app's. Exercise both cases on every release.
   windows-bridge:
     needs: [version, windows, windows-sign]
     if: ${{ !cancelled() && needs.windows.result == 'success' && (inputs.release == 'none' || needs.windows-sign.result == 'success') }}
@@ -1076,7 +1076,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [plain, unicode-folder]
+        include:
+          - variant: plain
+            legacyOwner: dougbot
+          - variant: unicode-folder
+            legacyOwner: foreign
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -1112,7 +1116,10 @@ jobs:
           BRIDGE_INSTALLER: ${{ steps.bridge.outputs.installer }}
         run: |
           $old = if ("${{ matrix.variant }}" -eq "unicode-folder") { Join-Path $env:LOCALAPPDATA "Programas Antigos ção\DougBot" } else { "" }
-          ./apps/desktop/scripts/bridge-windows-check.ps1 -NewSetup "$env:RUNNER_TEMP\dougbot-handoff\DougBot_0.8.40_x64-setup.exe" -OldDir $old -ElectronSetup "$PWD\bridge-in\DougBot_${env:VERSION}_x64-setup.exe"
+          ./apps/desktop/scripts/bridge-windows-check.ps1 `
+            -NewSetup "$env:RUNNER_TEMP\dougbot-handoff\DougBot_0.8.40_x64-setup.exe" `
+            -ElectronSetup "$PWD\bridge-in\DougBot_${env:VERSION}_x64-setup.exe" `
+            -OldDir $old -LegacyOwner "${{ matrix.legacyOwner }}"
 
   linux:
     needs: [version, server]

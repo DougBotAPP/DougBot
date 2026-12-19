@@ -40,3 +40,8 @@ In addition, auditing existing failover paths surfaced five bugs in multi-provid
 
 - Agents default to `"inherit"`, keeping full backward compatibility for existing workspaces.
 - Teams can assign bespoke multi-LLM priority lists per agent (mixing flat-rate computer plans and API keys with explicit model/effort settings) with clear API-cost warnings when an API key backs up a plan.
+
+## Addendum (2026-12-18): what a fallback keeps and what it costs
+
+- **Effort is kept.** A slot with no level of its own thinks at the level "Automático" chose for the run, else at the agent's own, also when the run moves there midway. A computer's CLI never takes another brain's level: only the slot's or its own.
+- **The cache isn't.** Another provider reads nothing of the first one's prompt cache and can't replay its thinking (`adaptMessagesForProvider`), so the first call after a switch pays the whole conversation. The run stays where it moved to, so it pays once.

@@ -2552,8 +2552,8 @@ export const GIT_SYNC_LIMITS = {
  * and `baseSha` is absent, the branch is created from `repo`'s checked-out
  * branch (when `baseSha` is given and the branch is gone, the answer is
  * `branch_missing`: the work is lost and the server must say so). A new
- * folder gets the files git ignores copied from `repo` (`agentes.json`
- * `copy`, default: untracked `.env*` at the root) and its `.agentes/` stays
+ * folder gets the files git ignores copied from `repo` (`dougbot.json`
+ * (or `agentes.json`) `copy`, default: untracked `.env*` at the root) and its `.dougbot/` stays
  * out of git. Loose changes in an existing folder are left as they are.
  *
  * `remove`: `git worktree remove --force` on `path`, then `git branch -D`
@@ -2565,7 +2565,7 @@ export const GIT_SYNC_LIMITS = {
  * folder (never treated as "no git": the server fails the mission's folder).
  *
  * The files `ensure` copies are listed in the worktree's own git dir
- * (`<git-dir>/agentes-copied`, one path per line, never the shared
+ * (`<git-dir>/dougbot-copied`, one path per line, never the shared
  * `info/exclude`), and a task's end-of-item commit leaves them out.
  */
 export type MissionWorktreeRequest =
@@ -2584,7 +2584,7 @@ export interface MissionWorktreeEnsured {
   /** Whether the folder has loose changes (after a crash mid-item). */
   dirty: boolean;
   /**
-   * What prepares the folder: `agentes.json` `setup`, else the install for
+   * What prepares the folder: `dougbot.json` `setup`, else the install for
    * the root lockfile (`bun install`, `pnpm install --frozen-lockfile`,
    * `npm ci`, `yarn install --frozen-lockfile`); null when there is nothing
    * to run. Only meaningful when `created`.
@@ -2653,6 +2653,42 @@ export const RUNNER_STOPPED_CLOSE = 4000;
 export const MAX_FRAME_BYTES = 8 * 1024 * 1024;
 /** `read`/`write` bodies (base64 in JSON); larger files go through `push` and `pull`. */
 export const MAX_INLINE_FILE_BYTES = 5 * 1024 * 1024;
+
+/**
+ * A `push`'s upload to its server (`PUT` to the request's URL): the file's name (URI-encoded), its SHA-256 and the
+ * upload's id, under DougBot's own names. The server reads the names DougBot had before
+ * (docs/adr/doug-0209-dougbot-wire-names.md) too, from runners not yet updated, and a runner sends both while a
+ * server not yet updated reads only the older ones.
+ */
+export const UPLOAD_HEADERS = {
+  name: "x-dougbot-file-name",
+  sha256: "x-dougbot-sha256",
+  uploadId: "x-dougbot-upload-id",
+} as const;
+/** The same headers under their names before doug-0209: runners and servers in the field still use them. */
+export const LEGACY_UPLOAD_HEADERS = {
+  name: "x-agentes-file-name",
+  sha256: "x-agentes-sha256",
+  uploadId: "x-agentes-upload-id",
+} as const satisfies Record<keyof typeof UPLOAD_HEADERS, string>;
+
+/** Every upload header for one file, under both names. */
+export function uploadHeaders(file: { name: string; sha256: string; uploadId: string }): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const key of ["name", "sha256", "uploadId"] as const) {
+    out[UPLOAD_HEADERS[key]] = file[key];
+    out[LEGACY_UPLOAD_HEADERS[key]] = file[key];
+  }
+  return out;
+}
+
+/** One upload header as sent, under DougBot's name or the older one; undefined when neither came. */
+export function uploadHeaderOf(
+  get: (name: string) => string | null | undefined,
+  key: keyof typeof UPLOAD_HEADERS,
+): string | undefined {
+  return get(UPLOAD_HEADERS[key]) ?? get(LEGACY_UPLOAD_HEADERS[key]) ?? undefined;
+}
 
 export const MACHINE_TOKEN_PREFIX = "agm_";
 
@@ -3760,7 +3796,7 @@ export type MachineRequest = (
   | ({ op: "phone.launch" } & PhoneTarget & { app: string })
   /**
    * Run a Maestro flow (YAML text) on the phone, recording the screen around it with `record`. The video and the
-   * log land in the agent's folder (`.agentes/phone/`).
+   * log land in the agent's folder (`.dougbot/phone/`).
    */
   | ({ op: "phone.flow" } & PhoneTarget & {
         flow: string;
@@ -5280,14 +5316,14 @@ export interface MissionMcpTool {
 }
 
 const RULES_START =
-  "You work on a DougBot mission. Read the files in .agentes/ first (mission.md, decisions.md, notes.md). Use the agentes tools: keep the plan with update_plan, report milestones with report, ask decisions only with ask_decision, and ask for a review with request_review when you have something to show. Write plan items, reports, decisions and reviews in the language the people use in the thread (the language of the mission goal), short and plain.";
+  "You work on a DougBot mission. Read the files in .dougbot/ first (mission.md, decisions.md, notes.md). Use the DougBot tools: keep the plan with update_plan, report milestones with report, ask decisions only with ask_decision, and ask for a review with request_review when you have something to show. Write plan items, reports, decisions and reviews in the language the people use in the thread (the language of the mission goal), short and plain.";
 const RULES_END =
-  "Plan items are short outcomes in the people's language; never put tool names (request_review, upload_artifact and the like) in them. When every plan item is done, call complete_mission with what you delivered and what the person should check; don't keep working. Write what you learn and the next steps in .agentes/notes.md. When a tool tells you to stop and wait, end your turn.";
+  "Plan items are short outcomes in the people's language; never put tool names (request_review, upload_artifact and the like) in them. When every plan item is done, call complete_mission with what you delivered and what the person should check; don't keep working. Write what you learn and the next steps in .dougbot/notes.md. When a tool tells you to stop and wait, end your turn.";
 
 /**
  * What a mission's executor is told on every task (ADR 0029) when its folder
  * is a git repository: appended to Claude Code's system prompt
- * (`--append-system-prompt`) and written in `.agentes/mission.md`. Plain
+ * (`--append-system-prompt`) and written in `.dougbot/mission.md`. Plain
  * characters only: the runner passes it as one shell argument (`cleanRules`).
  */
 export const MISSION_RULES = `${RULES_START} Never merge, deploy or roll back directly: ask with request_approval and wait. Work on the mission's own branch in the mission's folder (don't create or switch branches), commit work in progress after each step and push the branch now and then. ${RULES_END}`;

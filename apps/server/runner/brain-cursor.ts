@@ -87,7 +87,7 @@ export interface CursorBrainTurnRequest {
 export const cursorChatsFile = (runnerHome: string) => path.join(runnerHome, "brain", "cursor-chats.json");
 
 /** The env name the bridge's run id comes through (`${env:…}` in `.cursor/mcp.json`). */
-export const CURSOR_RUN_ENV = "AGENTES_MCP_RUN";
+export const CURSOR_RUN_ENV = "DOUGBOT_MCP_RUN";
 
 /**
  * Our server's entry in Cursor's `mcp.json`: stdio (`agentes-runner mcp --run <run>`) or the bridge's URL with the

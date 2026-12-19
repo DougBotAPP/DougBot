@@ -234,6 +234,7 @@ export const whatsappChats = pgTable(
   },
   (t) => [
     uniqueIndex("whatsapp_chats_jid").on(t.accountId, t.jid),
+    index("whatsapp_chats_lid").on(t.accountId, t.lid).where(sql`${t.lid} is not null`),
     index("whatsapp_chats_recent").on(t.accountId, t.lastAt),
     index("whatsapp_chats_crm_contact").on(t.orgId, t.crmContactId),
   ],
@@ -297,6 +298,8 @@ export const whatsappMessages = pgTable(
   (t) => [
     uniqueIndex("whatsapp_messages_wa").on(t.accountId, t.waId),
     index("whatsapp_messages_chat").on(t.chatId, t.at),
+    index("whatsapp_messages_chat_order").on(t.chatId, t.at.desc(), t.id.desc()),
+    index("whatsapp_messages_sender_name").on(t.accountId, t.senderJid, t.at.desc()).where(sql`${t.senderName} <> ''`),
   ],
 );
 

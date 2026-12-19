@@ -9,7 +9,7 @@ import { extname } from "node:path";
 import { parseArgs } from "node:util";
 import { loadConfig } from "@dougbot/config";
 import { createDatabase } from "@dougbot/db";
-import { portalClientNaming, portalWorkspaceOf, setPortalClientLogo } from "@dougbot/engine";
+import { portalClientNaming, portalOf, portalWorkspace, setPortalClientLogo } from "@dougbot/engine";
 import { createLogger } from "../src/logger";
 import { approvalPortalAdapters, platformBlobStore } from "../src/start";
 import { matchPortalClient } from "./portal-client-match";
@@ -36,10 +36,11 @@ const db = handle.db;
 try {
   await handle.ping();
   const blobs = platformBlobStore(config, db);
-  const { approvalPortal: portal } = approvalPortalAdapters(config, db, blobs, createLogger("warn"));
+  const { approvalPortal } = approvalPortalAdapters(config, db, blobs, createLogger("warn"));
+  const orgId = values.org ?? (await portalWorkspace(db));
+  if (!orgId) throw new Error("no workspace has an approval portal: pass --org <orgId>");
+  const portal = await portalOf(db, approvalPortal, orgId);
   if (!portal) throw new Error("this server has no approval portal on");
-  const orgId = values.org ?? (await portalWorkspaceOf(db));
-  if (!orgId) throw new Error("no workspace holds the portal: pass --org <orgId>");
 
   const naming = await portalClientNaming(db, orgId);
   const ids = new Set<string>([

@@ -27,7 +27,7 @@ describe("mobile hybrid Vidro message UX", () => {
     expect(messageRow).toContain("agentFrame && lookRows.bareRow,");
     expect(messageRow).not.toContain("editorial={");
 
-    expect(chatLook).toContain("const theirsGlass = bubbleGlass(scheme, false);");
+    expect(chatLook).toContain("const theirsGlass = bubbleGlass(scheme, false, simple);");
     expect(chatLook).toContain("otherCorner: { borderTopLeftRadius: 4 }");
     expect(chatLook).toContain("stampRoom(line.time, false)");
   });

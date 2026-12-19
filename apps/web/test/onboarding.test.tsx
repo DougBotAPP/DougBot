@@ -13,6 +13,7 @@ import { connectRequest } from "@/pages/onboarding/AiStep";
 import {
   createFakeApi,
   type FakeState,
+  fakeAgentBrain,
   fakeMachinesOf,
   GENERAL_ID,
   LODI_ID,
@@ -35,11 +36,11 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-const TYPE = "Monte sua equipe de IA.";
+const TYPE = "Comece com o Doug";
 const COMPANY = "Sua empresa.";
 const TEMPLATES = "Escolha um time pronto.";
 const PICK = "Monte seu time.";
-const AI = "Conecte seu plano.";
+const AI = "Qual IA o Doug vai usar?";
 const PEOPLE = "Quem trabalha com você?";
 
 const button = (name: string | RegExp) => screen().getByRole("button", { name });
@@ -182,6 +183,7 @@ describe("Pessoal or Profissional", () => {
     await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(10);
     expect(heading()).toBe(TYPE);
+    expect(document.body.textContent).toContain("O DougBot está em beta");
     expect(document.querySelectorAll(".frun__team .frun__member")).toHaveLength(7);
     expect([...document.querySelectorAll(".frun__card b")].map((b) => b.textContent)).toEqual([
       "Pessoal",
@@ -193,7 +195,7 @@ describe("Pessoal or Profissional", () => {
     snapshot();
   });
 
-  test("Pessoal: one call makes it, no company; Pular and Conectar depois open the conversation with the Doug", async () => {
+  test("Pessoal goes straight to AI, then to Doug without templates or invitations", async () => {
     const state = newcomer();
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(10);
@@ -201,17 +203,38 @@ describe("Pessoal or Profissional", () => {
     expect(calls(state, "orgs.create").map((c) => c.args[0])).toEqual([
       { name: "Pessoal", mode: "personal", ...zones() },
     ]);
-    expect(heading()).toBe(TEMPLATES);
-    expect(document.querySelector(".frun__dots")?.getAttribute("aria-label")).toBe("Passo 2 de 3");
-    snapshot();
-    await click(button("Pular"), 20);
+    expect(document.querySelector(".frun__dots")?.getAttribute("aria-label")).toBe("Passo 2 de 2");
+    expect(calls(state, "agents.teamTemplates")).toHaveLength(0);
     expect(calls(state, "orgs.saveOnboarding").map((c) => c.args[1])).toEqual([{ step: "agents" }]);
     expect(heading()).toBe(AI);
     snapshot();
     await click(button("Conectar depois"), 30);
     // No people step for a personal workspace: it finishes and lands in the Doug's DM.
     expect(calls(state, "orgs.saveOnboarding").map((c) => c.args[1])).toEqual([{ step: "agents" }, { finished: true }]);
+    expect(screen().queryByRole("dialog", { name: "Você chegou cedo. Que bom." })).toBeNull();
     expect(landed(router)).toMatch(new RegExp(`^/org/[^/]+/dm/agent/${LODI_ID}$`));
+  });
+
+  test("starting with Doug keeps the business context and skips the gallery and invitations", async () => {
+    const state = newcomer();
+    const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
+    await settle(10);
+    await click(button(/Profissional/));
+    await type("Nome da empresa", "Ateliê Couto");
+    await click(button("Agência"));
+    expect(screen().queryByRole("button", { name: "Loja online" })).toBeNull();
+    await click(button("Agência"));
+    await click(button("Loja online"));
+    await type("Site ou Instagram", "@ateliecouto");
+    snapshot();
+    await click(button("Começar só com o Doug"), 20);
+    expect(heading()).toBe(AI);
+    expect(state.context).toContain("@ateliecouto");
+    expect(calls(state, "agents.teamTemplates")).toHaveLength(0);
+    expect(calls(state, "agents.applyTeamTemplate")).toHaveLength(0);
+    await click(button("Conectar depois"), 30);
+    expect(landed(router)).toMatch(new RegExp(`/dm/agent/${LODI_ID}$`));
+    expect(calls(state, "invites.createLink")).toHaveLength(0);
   });
 
   test("only the owner's explicit choice publishes a name, and a collision lets them edit and retry", async () => {
@@ -225,6 +248,10 @@ describe("Pessoal or Profissional", () => {
     };
     await renderApp("/onboarding", { api });
     await settle(10);
+    const custom = document.querySelector<HTMLDetailsElement>(".frun__custom");
+    expect(custom?.open).toBe(false);
+    await click(screen().getByText("Atalho público (opcional)"));
+    expect(custom?.open).toBe(true);
     await type("Nome do workspace", "Estúdio Aurora");
     const input = document.querySelector<HTMLInputElement>("#frun-shortcut");
     expect(input?.value).toBe("estudio-aurora");
@@ -237,7 +264,7 @@ describe("Pessoal or Profissional", () => {
     await click(button(/Profissional/), 8);
     expect(calls(state, "orgs.create")).toHaveLength(0);
     await click(button("Loja online"));
-    await click(button("Avançar"), 20);
+    await click(button("Escolher minha equipe"), 20);
     expect(heading()).toBe(PICK);
   });
 
@@ -248,12 +275,12 @@ describe("Pessoal or Profissional", () => {
     await click(button(/Profissional/), 8);
     expect(heading()).toBe(COMPANY);
     // A name and what it does, before Avançar.
-    expect(button("Avançar").hasAttribute("disabled")).toBe(true);
+    expect(button("Escolher minha equipe").hasAttribute("disabled")).toBe(true);
     await type("Nome da empresa", "Ateliê Couto");
     await click(button("Loja online"), 4);
     await type("Site ou Instagram", "@ateliecouto");
     snapshot();
-    await click(button("Avançar"), 20);
+    await click(button("Escolher minha equipe"), 20);
     expect(calls(state, "orgs.create").map((c) => c.args[0])).toEqual([{ name: "Ateliê Couto", ...zones() }]);
     expect(state.context).toContain("Site ou Instagram: @ateliecouto");
     // The Doug team agent by agent (doug-0051 addendum 2026-12-06): the business's checked and first, the rest after.
@@ -289,7 +316,7 @@ describe("Pessoal or Profissional", () => {
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(16);
     expect(heading()).toBe(AI);
-    expect(document.querySelector(".frun__dots")?.getAttribute("aria-label")).toBe("Passo 4 de 4");
+    expect(document.querySelector(".frun__dots")?.getAttribute("aria-label")).toBe("Passo 3 de 3");
     await click(button("Conectar depois"), 30);
     expect(landed(router)).toMatch(new RegExp(`/dm/agent/${LODI_ID}$`));
     expect(calls(state, "orgs.saveOnboarding").at(-1)?.args[1]).toEqual({ finished: true });
@@ -413,9 +440,98 @@ describe("Pessoal or Profissional", () => {
     const state = newcomer({ thinks: true });
     const { router } = await renderApp("/onboarding", { api: createFakeApi(state) });
     await settle(10);
-    await click(button(/Pessoal/), 20);
-    await click(button("Pular"), 40);
+    await click(button(/Pessoal/), 40);
     expect(landed(router)).toMatch(/\/dm\/agent\//);
+  });
+});
+
+describe("connecting an AI on the first run", () => {
+  const withoutComputer = async () => {
+    const state = settingUp({ personal: true, step: "agents" });
+    const api = createFakeApi(state);
+    api.agents.brain = async (_, id) => fakeAgentBrain(id, { computer: null, ownSignIn: false });
+    await renderApp("/onboarding", { api });
+    await settle(14);
+    return state;
+  };
+
+  test("a fresh VPS offers the pay-per-use key before anything that needs a computer", async () => {
+    const state = await withoutComputer();
+    snapshot();
+    const key = button(/Chave de API.*Pague por uso, sem precisar de computador/);
+    expect(document.querySelector(".onb__answer button")).toBe(key);
+    const warning = screen().getByText("Os planos e o OpenCode precisam de um computador conectado.");
+    expect(key.hasAttribute("aria-describedby")).toBe(false);
+    await click(button(/^Outro plano/));
+    for (const name of [/^Começar grátis/, /^Claude/, /^ChatGPT/, /^Gemini/]) {
+      expect(button(name).getAttribute("aria-describedby")).toBe(warning.id);
+    }
+    await click(key);
+    expect(screen().getByRole("dialog").textContent).toContain("Você paga pelo uso, direto ao provedor.");
+    expect(screen().getByLabelText("Cole aqui")).toBeTruthy();
+    expect(calls(state, "agents.addCredential")).toHaveLength(0);
+    expect(calls(state, "agents.setBrain")).toHaveLength(0);
+  });
+
+  test("choosing OpenCode without a computer opens the device choices once and keeps the selected AI", async () => {
+    const state = await withoutComputer();
+    await click(button(/^Começar grátis/));
+    expect(screen().getByRole("dialog", { name: "Conectar um dispositivo" })).toBeTruthy();
+    expect(button(/Um servidor ou VPS/)).toBeTruthy();
+    await click(button("Cancelar"));
+    expect(screen().getByRole("dialog").textContent).toContain("OpenCode");
+    expect(button("Conectar um computador")).toBeTruthy();
+    for (const method of ["devices.createLink", "machines.link", "sandbox.setTarget", "agents.setBrain"])
+      expect(calls(state, method)).toHaveLength(0);
+  });
+
+  test("a team's offline computer keeps the key first without asking to pair it again", async () => {
+    const state = settingUp({ context: "Loja online.", step: "agents" });
+    const [other, mine] = seedState().agents;
+    if (!other || !mine) throw new Error("Missing team");
+    state.agents.push(other, { ...mine, ownerUserId: "u-walter" });
+    const api = createFakeApi(state);
+    const computer = { machineId: "machine_1", name: "MacBook", online: false };
+    api.agents.brain = async (_, id) => fakeAgentBrain(id, id === mine.id ? { computer } : {});
+    await renderApp("/onboarding", { api });
+    await settle(14);
+    expect(document.querySelector(".onb__answer button")).toBe(button(/^Chave de API/));
+    expect(screen().queryByRole("button", { name: "Conectar um computador" })).toBeNull();
+    await click(button(/^Claude/));
+    expect(screen().getByRole("dialog").textContent).toContain("O MacBook está offline agora.");
+    expect(calls(state, "devices.createLink")).toHaveLength(0);
+  });
+
+  test("with a computer the free option comes first and still waits for an explicit choice", async () => {
+    const state = settingUp({ personal: true, step: "agents" });
+    const api = createFakeApi(state);
+    api.agents.brain = async (_, id) =>
+      fakeAgentBrain(id, {
+        options: [{ kind: "opencode", available: true, models: [], defaultModel: null }],
+      });
+    fakeMachinesOf.get(api)?.setAiAccounts({
+      accounts: [],
+      computers: [
+        {
+          machineId: "machine_1",
+          name: "MacBook",
+          online: true,
+          mine: true,
+          canAdd: true,
+          keys: true,
+          brains: { claude_code: false, codex: false, opencode: true },
+        },
+      ],
+    });
+    await renderApp("/onboarding", { api });
+    await settle(14);
+    const free = button(/^Começar grátis/);
+    expect(document.querySelector(".onb__answer button")).toBe(free);
+    expect(free.hasAttribute("aria-describedby")).toBe(false);
+    expect(button(/Chave de API.*Pague por uso direto ao provedor/)).toBeTruthy();
+    await click(free);
+    expect(screen().getByRole("dialog").textContent).toContain("Modelos grátis do OpenCode");
+    expect(calls(state, "agents.setBrain")).toHaveLength(0);
   });
 });
 

@@ -14,7 +14,6 @@ import type { BrainKind } from "./types";
  * - Missing usage is `null`, never coerced to `0`.
  * - Unknown context window is `null`, never guessed to a fixed ceiling.
  * - Pre-turn trigger: `lastUsedTokens + ceil(inputChars / 4) >= 0.8 * window` (or `compactionPending` from retries),
- *   with a 72% threshold in events mode for input at least 5% of the window,
  *   guarded by minimum growth `max(1024, floor(window * 0.05))` since the last compaction.
  * - Brakes: 2 consecutive compactions leaving >= 70% pause auto-compaction (`context_compaction_ineffective`, resets
  *   below 70%); 2 consecutive failures/timeouts pause auto-compaction (`context_compaction_stopped`, resets on
@@ -127,11 +126,7 @@ export function planPreTurnCompaction(
   }
   const estimatedInput = Math.ceil(inputText.length / CHARACTERS_PER_TOKEN);
   const estimatedTokens = state.lastUsedTokens + estimatedInput;
-  // A large incoming turn leaves less headroom for its own tool results. Only
-  // compact early if the provider can do so in place, keeping the same thread.
-  const bulky = mode === "events" && estimatedInput >= window * 0.05;
-  const threshold = bulky ? 0.72 : CONTEXT_COMPACTION_THRESHOLD;
-  if (estimatedTokens / window >= threshold) {
+  if (estimatedTokens / window >= CONTEXT_COMPACTION_THRESHOLD) {
     return { action, estimatedTokens, window };
   }
   return { action: "none", estimatedTokens, window };

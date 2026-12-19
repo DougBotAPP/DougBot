@@ -32,13 +32,24 @@ import {
   TOOL_PAIR,
   toolsHere,
   useHiddenTools,
+  useHomeWidgetsOn,
   useLocalAppsOn,
   useMediaOn,
   usePortalOn,
   useTeamFirst,
 } from "./sidebar-setup-hooks";
 
-export { SIDEBAR_TOOLS, TOOL_PAIR, toolsHere, useHiddenTools, useLocalAppsOn, useMediaOn, usePortalOn, useTeamFirst };
+export {
+  SIDEBAR_TOOLS,
+  TOOL_PAIR,
+  toolsHere,
+  useHiddenTools,
+  useHomeWidgetsOn,
+  useLocalAppsOn,
+  useMediaOn,
+  usePortalOn,
+  useTeamFirst,
+};
 
 /**
  * The person's order of the tools in this workspace (`…/me/sidebar/tools`), saved as `null` when it is the default of
@@ -68,7 +79,7 @@ function useToolOrder(orgId: string, personal = false) {
   return { order, put };
 }
 
-const TOOL_DRAG = "application/x-agentes-tool";
+const TOOL_DRAG = "application/x-dougbot-tool";
 const MOVE_KEYS = "Alt+Shift+ArrowUp Alt+Shift+ArrowDown";
 
 /**

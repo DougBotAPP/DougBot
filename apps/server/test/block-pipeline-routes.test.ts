@@ -12,7 +12,7 @@ import {
 } from "@dougbot/engine";
 import type { BlockPart, BlockSpec } from "@dougbot/ui/blocks/spec";
 import { PORTAL_SENDS_PER_PERSON } from "../src/routes/app/portal";
-import { browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { browser, createTestServer, portalIn, seedOrg, signUp, type TestServer } from "./harness";
 
 /**
  * A content block's next step over HTTP (docs/adr/doug-0152-jev-content-pipeline.md): the app's routes for the plan,
@@ -82,13 +82,12 @@ async function studio() {
   // Jev, as the server wires it: its judgments kept with `withJudgmentLog`.
   t.engine.context.judge = withJudgmentLog({ name: "jev", ask: (r) => createFakeJudge(readingJev).ask(r) }, t.db);
   await upsertPortalClient(
-    { db: t.db, publicUrl: t.config.PUBLIC_URL, secret: t.config.AGENTES_SECRET },
+    { db: t.db, publicUrl: t.config.PUBLIC_URL, secret: t.config.DOUGBOT_SECRET },
     orgId,
     { name: "Café Aurora", client: "cafe-aurora" },
     me.id,
   );
-  const portal = t.adapters.approvalPortal;
-  if (!portal) throw new Error("no portal");
+  const portal = await portalIn(t, orgId);
   const today = new Date().toISOString().slice(0, 10);
   const week = await portal.createList("cafe-aurora", "Esta semana", "plan", { from: today, to: today });
   const [credential] = await t.db

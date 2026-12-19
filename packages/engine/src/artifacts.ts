@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import {
-  type ApprovalPortal,
   type BlobStoreResolver,
   firstWords,
   type GlanceVideo,
+  type PortalProvider,
   type PubSub,
   type SpeechEngine,
   StorageError,
@@ -337,7 +337,7 @@ export interface ArtifactDeps {
   /** A video's frames and sound (ffmpeg), for an agent that opens one (`fileForModel`); absent: videos aren't shown. */
   glance?: GlanceVideo | null;
   /** What agents read of the approval portal (never a client's finance): a task made from a card lists the card's files. */
-  portal?: ApprovalPortal | null;
+  portal?: PortalProvider | null;
 }
 
 /** Limits per kind (bytes are UTF-8 of the stored form). */
@@ -665,8 +665,13 @@ const CONTENT_TYPES: Record<string, string> = {
   jpeg: "image/jpeg",
   gif: "image/gif",
   webp: "image/webp",
+  heic: "image/heic",
+  heif: "image/heif",
+  avif: "image/avif",
   svg: "image/svg+xml",
   zip: "application/zip",
+  "7z": "application/x-7z-compressed",
+  rar: "application/vnd.rar",
   gz: "application/gzip",
   tgz: "application/gzip",
   tar: "application/x-tar",
@@ -678,6 +683,8 @@ const CONTENT_TYPES: Record<string, string> = {
   ppt: "application/vnd.ms-powerpoint",
   odt: "application/vnd.oasis.opendocument.text",
   ods: "application/vnd.oasis.opendocument.spreadsheet",
+  rtf: "application/rtf",
+  epub: "application/epub+zip",
   txt: "text/plain; charset=utf-8",
   log: "text/plain; charset=utf-8",
   md: "text/markdown; charset=utf-8",
@@ -690,9 +697,11 @@ const CONTENT_TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8",
   htm: "text/html; charset=utf-8",
   mp4: "video/mp4",
+  m4v: "video/mp4",
   webm: "video/webm",
   mov: "video/quicktime",
   mp3: "audio/mpeg",
+  m4a: "audio/mp4",
   wav: "audio/wav",
   ogg: "audio/ogg",
   ...Object.fromEntries(CODE_EXTENSIONS.map((ext) => [ext, "text/plain; charset=utf-8"])),
@@ -4095,9 +4104,7 @@ export async function artifactDownload(
   }
   const store = await deps.blobs.forConfig(orgId, v.storageConfigId);
   const filename =
-    a.kind === "file"
-      ? asciiName(v.fileName ?? fileName(a, v.version, "bin"))
-      : fileName(a, v.version, EXTENSIONS[a.kind]);
+    a.kind === "file" ? (v.fileName ?? fileName(a, v.version, "bin")) : fileName(a, v.version, EXTENSIONS[a.kind]);
   const signed = await store.signedUrl(v.blobKey, { expiresInSeconds: DOWNLOAD_URL_TTL_SECONDS, filename });
   const expiresAt = new Date(Date.now() + DOWNLOAD_URL_TTL_SECONDS * 1000).toISOString();
   const url = signed ?? `/api/app/organizations/${orgId}/artifacts/${artifactId}/file?version=${v.version}`;

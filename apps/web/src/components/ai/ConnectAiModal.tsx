@@ -643,19 +643,28 @@ export function ConnectAiDialog({
   };
   // On the onboarding the pairing opens over this dialog too (and leaves for no page there, `stay`), for whoever may
   // pair a computer; the panel then says the step goes on by itself once it is in (`pairsHere`).
-  const toComputers = settingUp && !can(org, "pair_computers") ? undefined : onPairComputer;
+  const mayPair = can(org, "pair_computers");
+  const toComputers = settingUp && !mayPair ? undefined : onPairComputer;
   const assignComputer = others.length > 0 && machines.data?.some((machine) => machine.pairedBy?.id === me.user.id);
+  const computer = gateOf(settingUp ? "zen" : "claude").state;
+  const onComputer =
+    assignComputer && connect ? () => connect.pair({ step: "agents" }) : mayPair ? toComputers : undefined;
   const choiceProps = {
+    settingUp,
     mayAddKey,
-    needsComputer: gateOf("claude").state === "missing",
+    computer,
     assignComputer,
-    onComputer:
-      assignComputer && connect
-        ? () => connect.pair({ step: "agents" })
-        : can(org, "pair_computers")
-          ? toComputers
-          : undefined,
+    onComputer,
   };
+  // The onboarding card already said a computer is required. Open its chooser over the selected plan once,
+  // leaving the plan in place on Cancel and while a newly connected computer comes online.
+  const checkedComputer = useRef(false);
+  useEffect(() => {
+    if (!settingUp || checkedComputer.current || !loaded || computer === "loading") return;
+    checkedComputer.current = true;
+    if (!chosen || choice === "key" || choice !== request.start || !mayPair) return;
+    if (computer === "missing" && gates.edition === "selfhost") onComputer?.();
+  }, [settingUp, loaded, computer, chosen, choice, request.start, gates.edition, mayPair, onComputer]);
   const keySelect = mayAddKey && !keySaved && (
     <ProviderKeySelect
       value={draft.provider}

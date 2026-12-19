@@ -415,6 +415,22 @@ export interface ApprovalPortal {
   ): Promise<void>;
 }
 
+/**
+ * A server's portals, one per workspace (docs/adr/doug-0214-every-workspace-has-gestao.md): what each workspace's
+ * clients, cards and posts are read from. Nothing of a portal is reached without naming the workspace first.
+ */
+export interface ApprovalPortals {
+  /** The workspace's portal; null: it has none. */
+  forOrg(orgId: string): Promise<ApprovalPortal | null>;
+  /** Whether that portal is kept in this server's own database, with its clients and their links; false: a bridge's. */
+  embedded(orgId: string): Promise<boolean>;
+  /** The workspaces whose cards and posts there is something to read of: the worker's pass goes to these alone. */
+  inUse(): Promise<string[]>;
+}
+
+/** The server's portals, or a module's single one, which is one workspace's (`portalOf`, packages/engine). */
+export type PortalProvider = ApprovalPortal | ApprovalPortals;
+
 /** The portal answered no, in its own words (safe to show a member: never a secret). */
 export class ApprovalPortalError extends Error {
   readonly item: string | null;

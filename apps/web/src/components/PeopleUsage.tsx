@@ -43,6 +43,7 @@ import {
   usagePeriod,
 } from "@dougbot/client/lib/person-usage";
 import { rolePicksInSight, settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { parseAmount } from "@dougbot/client/lib/text";
 import {
   AvatarStack,
@@ -349,7 +350,7 @@ function PeopleView({ switcher, person, onLimits }: { switcher: ReactNode; perso
           onValueChange={setAgentId}
           options={[
             { value: "all", label: t("peopleUsage.agentAll") },
-            ...dir.agents.map((a) => ({ value: a.id, label: a.name })),
+            ...dir.agents.map((a) => ({ value: a.id, label: shownName(a.name) })),
           ]}
         />
         {PEOPLE_CHIPS.map((c) => (

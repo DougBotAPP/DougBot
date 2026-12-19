@@ -39,6 +39,8 @@ afterEach(async () => {
 
 const DAY = 86_400_000;
 const emails = { publicUrl: "https://chat.example.com", support: "help@example.com" };
+/** AGENTES_SECRET: the Apple tokens below are stored as before they were sealed. */
+const secret = "s".repeat(48);
 const deps = () => ({ db: f.db, pubsub: f.pubsub, emails });
 const userRow = async (id: string) =>
   (await f.db.select().from(schema.users).where(eq(schema.users.id, id)))[0] ?? null;
@@ -209,11 +211,11 @@ describe("restoring", () => {
     await restoreAccount(deps(), bia.id);
     await expect(restoreAccount(deps(), bia.id)).rejects.toMatchObject({ code: "account.not_restorable" });
     expect(await feedOf("user.deletion_canceled")).toHaveLength(1);
-    expect(await purgeAccount(deps(), bia.id)).toBe(false);
+    expect(await purgeAccount({ ...deps(), secret }, bia.id)).toBe(false);
     expect(await userRow(bia.id)).not.toBeNull();
 
     const again = await scheduleAccountDeletion(deps(), bia.id);
-    expect(await purgeAccount(deps(), bia.id)).toBe(false);
+    expect(await purgeAccount({ ...deps(), secret }, bia.id)).toBe(false);
     expect((await userRow(bia.id))?.deletionDueAt).toEqual(again.dueAt);
     expect(await jobs(ACCOUNT_DELETE_JOB)).toHaveLength(2);
   });
@@ -231,11 +233,11 @@ describe("restoring", () => {
     const { bia } = await aMemberWithTheirOwn();
     await scheduleAccountDeletion(deps(), bia.id);
     // Before the date the job does nothing.
-    expect(await purgeAccount(deps(), bia.id)).toBe(false);
+    expect(await purgeAccount({ ...deps(), secret }, bia.id)).toBe(false);
     expect(await userRow(bia.id)).not.toBeNull();
     await pastDue(bia.id);
     await expect(restoreAccount(deps(), bia.id)).rejects.toMatchObject({ code: "account.not_restorable" });
-    expect(await purgeAccount(deps(), bia.id)).toBe(true);
+    expect(await purgeAccount({ ...deps(), secret }, bia.id)).toBe(true);
     expect(await userRow(bia.id)).toBeNull();
   });
 });
@@ -254,7 +256,7 @@ describe("at the date", () => {
     };
     await scheduleAccountDeletion(deps(), bia.id);
     await pastDue(bia.id);
-    expect(await purgeAccount({ ...deps(), appleRevoke }, bia.id)).toBe(true);
+    expect(await purgeAccount({ ...deps(), secret, appleRevoke }, bia.id)).toBe(true);
     expect(await userRow(bia.id)).toBeNull();
     expect(revoked).toEqual([{ value: "r1", hint: "refresh_token" }]);
     expect((await feedOf("user.deleted")).map((e) => e.userId)).toEqual([bia.id]);
@@ -283,7 +285,7 @@ describe("at the date", () => {
       $$ begin raise exception 'the disk is full'; end $$`);
     await f.db.execute(sql`create trigger refuse before delete on users for each row execute function refuse()`);
 
-    await expect(purgeAccount({ ...deps(), appleRevoke }, bia.id)).rejects.toThrow();
+    await expect(purgeAccount({ ...deps(), secret, appleRevoke }, bia.id)).rejects.toThrow();
     expect(await userRow(bia.id)).not.toBeNull();
     expect(await f.db.select().from(schema.accounts).where(eq(schema.accounts.userId, bia.id))).toHaveLength(1);
     expect(
@@ -293,7 +295,7 @@ describe("at the date", () => {
     expect(await emailsTo(bia.email)).toEqual(["account_deleting"]);
 
     await f.db.execute(sql`drop trigger refuse on users`);
-    expect(await purgeAccount({ ...deps(), appleRevoke }, bia.id)).toBe(true);
+    expect(await purgeAccount({ ...deps(), secret, appleRevoke }, bia.id)).toBe(true);
     expect(revoked).toHaveLength(1);
   });
 
@@ -308,10 +310,10 @@ describe("at the date", () => {
     await pastDue(bia.id);
     await setUserBlocked({ db: f.db }, bia.id, { blocked: true, reason: null });
     expect(await enqueueOverdueAccountDeletions(f.db)).toBe(0);
-    expect(await purgeAccount(deps(), bia.id)).toBe(false);
+    expect(await purgeAccount({ ...deps(), secret }, bia.id)).toBe(false);
     await setUserBlocked({ db: f.db }, bia.id, { blocked: false, reason: null });
     expect(await enqueueOverdueAccountDeletions(f.db)).toBe(1);
     expect(await jobs(ACCOUNT_DELETE_JOB)).toHaveLength(2);
-    expect(await purgeAccount(deps(), bia.id)).toBe(true);
+    expect(await purgeAccount({ ...deps(), secret }, bia.id)).toBe(true);
   });
 });

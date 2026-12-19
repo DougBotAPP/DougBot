@@ -471,7 +471,7 @@ export async function mirrorGroupAgentReply(
       .update(schema.whatsappChats)
       .set({ needsPerson: true, agentNote: "dlp" })
       .where(eq(schema.whatsappChats.id, chat.id));
-    await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+    await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "meta" });
     return 0;
   }
   const requester = turn.requester.jid;

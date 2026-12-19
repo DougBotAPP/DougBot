@@ -303,9 +303,14 @@ describe("the main window's page, the server's own, may make six calls and no mo
     expect(preload).not.toMatch(
       /WINDOW_COMMANDS|COVER_COMMANDS|CHANNELS\.invoke|CHANNELS\.coverInvoke|CHANNELS\.event/,
     );
-    expect(preload.match(/ipcRenderer\.(\w+)\(/g)?.sort()).toEqual(["ipcRenderer.invoke(", "ipcRenderer.sendSync("]);
+    expect(preload.match(/ipcRenderer\.(\w+)\(/g)?.sort()).toEqual([
+      "ipcRenderer.invoke(",
+      "ipcRenderer.on(",
+      "ipcRenderer.sendSync(",
+    ]);
     expect(preload).toContain("MAIN_COMMANDS");
     expect(preload).toContain("CHANNELS.bootInfo");
+    expect(preload).toContain("CHANNELS.homeWidgetsChanged");
   });
 
   test("the cover's preload takes only the cover's commands, on the cover's channel", () => {

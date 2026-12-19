@@ -7,6 +7,7 @@ import { haptics, Icon, type IconName, Text, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { Stage } from "@/ui/Stage";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { pillSurface, surfaceStyle } from "@/ui/surfaces";
 import { WorkDots } from "../chat/ChatTitle";
 import { GlassDisc, useVoiceClock, VoiceOrb, VoiceWave } from "./VoiceOrb";
@@ -54,12 +55,13 @@ export function CallAction({
   danger?: boolean;
   onPress: () => void;
 }) {
+  const simple = useSimpleMode();
   const { colors: c, scheme } = useTheme();
   const look = danger
     ? { backgroundColor: c.danger, boxShadow: "0px 10px 30px -8px rgba(229, 72, 77, 0.6)" }
     : on
       ? { backgroundColor: c.ink }
-      : surfaceStyle(pillSurface(scheme), ACTION / 2);
+      : surfaceStyle(pillSurface(scheme, simple), ACTION / 2);
   const ink = danger ? "#fff" : on ? c.bg : c.ink;
   return (
     <View style={styles.action}>

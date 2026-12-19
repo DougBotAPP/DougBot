@@ -92,7 +92,7 @@ describe("every language the phone speaks", () => {
   test("the right hand's first-task ask reads in the person's language, not the server's English body", async () => {
     const english = "Let's start with something real: give me a boring task you do every week.";
     const pt = serverBody(await appT("pt-BR"), english, { bodyCode: "first_task_ask" });
-    expect(pt).toContain("me passa uma tarefa chata que você faz toda semana");
+    expect(pt).toContain("Escolha uma tarefa ou escreva seu pedido aqui");
     const es = serverBody(await appT("es"), english, { bodyCode: "first_task_ask" });
     expect(es).not.toBe(english);
     expect(es).not.toContain("boring task");

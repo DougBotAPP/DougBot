@@ -1070,7 +1070,6 @@ export class CodexAppServers implements CodexAppRunner {
       mcp: opts.mcpCommand ?? null,
       socket: opts.socketPath ?? null,
       env: secretsEnvHash(opts.env),
-      ephemeral: input.ephemeral === true,
       // A thread's sandbox is set when it opens: another profile is another process.
       profile: input.profile ?? "work",
       // The context limit is the process's (`-c`): another one is another process.
@@ -1316,7 +1315,7 @@ export class CodexAppServers implements CodexAppRunner {
       ...codexThreadPolicy(input.profile ?? "work", (opts.platform ?? process.platform) === "win32"),
       ...(input.model ? { model: input.model } : {}),
     };
-    const stored = input.ephemeral ? undefined : opts.threads.get(live.threadKey);
+    const stored = opts.threads.get(live.threadKey);
     if (stored) {
       try {
         const r = await client.request<ThreadResponse>("thread/resume", {
@@ -1347,14 +1346,13 @@ export class CodexAppServers implements CodexAppRunner {
     const instructions = input.system.trim();
     try {
       const r = await client.request<ThreadResponse>("thread/start", {
-        ...(input.ephemeral ? { ephemeral: true } : {}),
         ...common,
         ...(instructions ? { developerInstructions: instructions } : {}),
       });
       const id = str(r?.thread?.id);
       if (!id) throw new CodexRpcError(0, "Codex started a thread without an id");
       live.threadId = id;
-      if (!input.ephemeral) opts.threads.set(live.threadKey, id);
+      opts.threads.set(live.threadKey, id);
       return true;
     } catch (err) {
       if (client.exited) return { died: true };
