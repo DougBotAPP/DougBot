@@ -204,6 +204,9 @@
   },
   "start": {
     "browser": "Selesaikan pendaftaran Google di browser",
+    "openHere": "Buka DougBot hanya di {{device}} ini",
+    "openPublic": "Buka DougBot dan publikasikan di mydoug.app",
+    "options": "Akses dan privasi",
     "google": "Daftar via Google dan terbitkan di mydoug.app",
     "local": "Gunakan akun lokal",
     "publish": "Sebelum masuk dengan Google, DougBot Anda dapat diakses melalui internet lewat Cloudflare yang menangani HTTPS.",
@@ -501,7 +504,7 @@
     "restoreUnreadable": "Cadangan itu tidak bisa dibuka. Coba yang lain.",
     "erase": "Hapus dan mulai dari awal…",
     "eraseTitle": "Hapus DougBot di {{device}} ini?",
-    "eraseBody": "Ruang kerjanya hilang bagi semua orang yang memakainya, di perangkat apa pun. Datanya dipindahkan ke {{path}} dan tetap di sana. Yang disimpan para agennya di {{device}} ini, seperti browser dan login mereka, dihapus. File para agen di ~/agentes milikmu dan tetap di tempatnya. Lalu kamu menyiapkannya lagi dengan pemilik baru.",
+    "eraseBody": "Ruang kerjanya hilang bagi semua orang yang memakainya, di perangkat apa pun. Datanya dipindahkan ke {{path}} dan tetap di sana. Yang disimpan para agennya di {{device}} ini, seperti browser dan login mereka, dihapus. File para agen di ~/dougbot milikmu dan tetap di tempatnya. Lalu kamu menyiapkannya lagi dengan pemilik baru.",
     "eraseConfirm": "Hapus",
     "erased": "Sudah dihapus. Data lamanya ada di {{path}}.",
     "eraseMoveFailed": "Datanya tidak bisa dipindahkan, jadi tidak ada yang dihapus dan datanya tetap di {{path}}. DougBot tetap berhenti sampai kamu menjalankannya lagi.",

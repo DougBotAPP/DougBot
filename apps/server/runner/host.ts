@@ -2,6 +2,7 @@ import type { EventEmitter } from "node:events";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { deleteDougbotEnv } from "@dougbot/adapters/env-names";
 import { type AgentUser, readAgentUsers } from "./agent-users";
 import { BOX_ENV } from "./box-plan";
 import {
@@ -88,7 +89,7 @@ export interface HostOptions {
   fetch?: FetchLike;
   /** The computer's agent uids, cut into organizations' blocks (default `DEFAULT_AGENT_UID_RANGE`). */
   uidRange?: [number, number];
-  /** Where agents work outside system mode: a folder per organization in it (default `~/agentes`). */
+  /** Where agents work outside system mode: a folder per organization in it (default `~/dougbot`). */
   workspaceBase?: string;
   intervalMs?: number;
   /** The wait before a child that stopped soon after starting starts again (default `backoffDelay`). */
@@ -560,9 +561,9 @@ export function runnerChild(command: string[], print: (line: string) => void): S
   return (home, label) => {
     // The host decides whether the computer's agents run in a box, all of them or none: its organizations' runners
     // never make a box of their own (the one the host runs in holds them).
-    const env: NodeJS.ProcessEnv = { ...process.env, AGENTES_RUNNER_HOME: home, [BOX_ENV]: "off" };
+    const env: NodeJS.ProcessEnv = { ...process.env, DOUGBOT_RUNNER_HOME: home, [BOX_ENV]: "off" };
     // Under launchd a refusal exits 0; here the host must see it (exit 2) to ask for a new token.
-    delete env.AGENTES_RUNNER_SERVICE;
+    deleteDougbotEnv(env, "DOUGBOT_RUNNER_SERVICE");
     const [file = "", ...args] = [...command, "start"];
     const child = spawn(file, args, { env, stdio: ["ignore", "pipe", "pipe"] });
     for (const stream of [child.stdout, child.stderr]) {

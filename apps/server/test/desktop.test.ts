@@ -819,7 +819,7 @@ test("a Tauri app's own 'new version' check names what its updater installs, not
 
 test("DESKTOP_BRIDGE_TEST_IPS: valid entries parse, and one that is not an address or a range stops the boot", async () => {
   const { loadConfig } = await import("@dougbot/config");
-  const base = { DATABASE_URL: "postgres://u:p@localhost:5432/db", AGENTES_SECRET: "x".repeat(48) };
+  const base = { DATABASE_URL: "postgres://u:p@localhost:5432/db", DOUGBOT_SECRET: "x".repeat(48) };
   expect(loadConfig({ ...base }).DESKTOP_BRIDGE_TEST_IPS).toEqual([]);
   expect(
     loadConfig({ ...base, DESKTOP_BRIDGE_TEST_IPS: " 203.0.113.7 ,2001:db8::/32, 10.0.0.0/8," })
@@ -951,7 +951,11 @@ test("download takes Range requests: a piece, the rest, and a start past the end
 test("native packages: the newest v* release's manifest and signature, never a desktop-v* one", async () => {
   const nativeRelease = (version: string, extra: Record<string, unknown> = {}) => ({
     tag_name: `v${version}`,
-    assets: [asset("native.json"), asset("native.json.sig"), asset(`agentes-native-${version}-linux-x64.tar.gz`)],
+    assets: [
+      asset("native.json"),
+      asset("native.json.sig"),
+      asset(`${version === "1.3.0" ? "agentes" : "dougbot"}-native-${version}-linux-x64.tar.gz`),
+    ],
     ...extra,
   });
   const github = fakeGithub([
@@ -972,10 +976,12 @@ test("native packages: the newest v* release's manifest and signature, never a d
   await server().app.request("/api/native/latest");
   expect(github.calls.filter((c) => c.url.endsWith("/releases?per_page=30"))).toHaveLength(1);
 
-  const tarball = await server().app.request("/api/native/download/1.4.0/agentes-native-1.4.0-linux-x64.tar.gz");
+  const legacy = await server().app.request("/api/native/download/1.3.0/agentes-native-1.3.0-linux-x64.tar.gz");
+  expect(legacy.status).toBe(200);
+  const tarball = await server().app.request("/api/native/download/1.4.0/dougbot-native-1.4.0-linux-x64.tar.gz");
   expect(tarball.status).toBe(200);
   expect(tarball.headers.get("content-disposition")).toBe(
-    'attachment; filename="agentes-native-1.4.0-linux-x64.tar.gz"',
+    'attachment; filename="dougbot-native-1.4.0-linux-x64.tar.gz"',
   );
   // The desktop app's releases aren't the server's, and the other way round.
   expect((await server().app.request("/api/native/download/9.0.0/native.json")).status).toBe(404);

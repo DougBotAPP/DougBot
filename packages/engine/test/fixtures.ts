@@ -205,6 +205,8 @@ export async function setup(
   options: {
     reply?: Parameters<typeof createFakeProvider>[0];
     budgetNanoUsd?: number | null;
+    /** How long a call waits for others in flight near a usage cap (`ModelGatewayDeps.capHoldWaitMs`). */
+    capHoldWaitMs?: number;
     platform?: PlatformCredentials;
     /** The house AI (docs/adr/doug-0047-house-ai.md) on the gateway; absent: none. */
     house?: HouseAi;
@@ -351,6 +353,7 @@ export async function setup(
       ? { provider: embeddings, apiKey: "test", ...(options.embeddings === true ? {} : options.embeddings) }
       : undefined,
     errors: options.errors,
+    capHoldWaitMs: options.capHoldWaitMs,
   });
   const search = createPostgresSearchResolver(db);
   const context: ContextDeps = {

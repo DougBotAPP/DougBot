@@ -1155,6 +1155,26 @@ test("restarts: a terminal run with a live work is closed once by the sweep, eve
   expect(ends[0]?.meta.workEnd).toMatchObject({ status: "failed", errorCode: "run.interrupted" });
 });
 
+test("a work whose run chose to say nothing closes with no line and no notification; one that just ended keeps its line", async () => {
+  f = await setup();
+  const quiet = await working("@dev roda a migração");
+  const { work } = await moved(quiet);
+  await addRunStep(f.db, quiet, "context", { passed: { how: "pass", reason: "already handled", silent: true } });
+  await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, quiet.id));
+  expect(await reconcileWorks(deps())).toBe(1);
+  expect((await works()).find((w) => w.id === work.id)).toMatchObject({ status: "done", resultMessageId: null });
+  expect((await messages()).some((m) => m.meta.workEnd)).toBe(false);
+
+  const other = await working("@dev e o relatório");
+  const second = await moved(other);
+  await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, other.id));
+  expect(await reconcileWorks(deps())).toBe(1);
+  const ends = (await messages()).filter((m) => m.meta.workEnd);
+  expect(ends.map((m) => [m.meta.bodyCode, (m.meta.workEnd as { id?: string }).id])).toEqual([
+    ["work_end_done", second.work.id],
+  ]);
+});
+
 test("the sweep closes a work whose run is gone without stopping at it", async () => {
   f = await setup();
   const orphan = await moved(await working("@dev um"), { title: "Um" });

@@ -1,5 +1,4 @@
 import {
-  APP_OAUTH_RETURN,
   type Connection,
   type ConnectOutcome,
   type ConnectorDef,
@@ -69,11 +68,11 @@ import { useColors, useMeId, useOrgId } from "../shared/hooks";
 import { errorHaptic, successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { AgentLevelList, WaitTile } from "./Access";
+import { useAppReturn } from "./app-return";
 import { ConnectorIcon } from "./ConnectorIcon";
 import { useInstallGitHubAppHere } from "./GitHubApp";
 import { GithubOrgs } from "./GithubOrgs";
 import {
-  APP_RETURN_URL,
   type AuthAnswer,
   authAnswerOf,
   capabilityLines,
@@ -565,6 +564,8 @@ function ConnectStep({
   const catalog = useCatalog();
   const servers = useCustomServers(orgId);
   const start = useStartOAuth(orgId);
+  // The marker and link this server's sign-ins come back on (doug-0207).
+  const back = useAppReturn();
   const complete = useCompleteOAuth(orgId);
   const withKey = useConnectWithKey(orgId);
   const { connect } = useCustomServerAction(orgId);
@@ -670,7 +671,7 @@ function ConnectStep({
     const state = stateOf(authorizeUrl);
     if (state) markFinishing(state);
     try {
-      const result = await WebBrowser.openAuthSessionAsync(authorizeUrl, APP_RETURN_URL);
+      const result = await WebBrowser.openAuthSessionAsync(authorizeUrl, back.url);
       if (result.type !== "success") return;
       const answer: AuthAnswer | null = authAnswerOf(result.url);
       if (!answer) return fail();
@@ -697,7 +698,7 @@ function ConnectStep({
       if (byAddress) {
         const res = await connect.mutateAsync({
           serverUrl,
-          returnTo: APP_OAUTH_RETURN,
+          returnTo: back.returnTo,
           ...(label ? { label } : {}),
           ...(connectionId ? { connectionId } : {}),
           ...(headers ? { headers } : {}),
@@ -716,7 +717,7 @@ function ConnectStep({
         return await connected(res.server.id, res.server.label, res.outcome);
       }
       if (!def) return;
-      const authorizeUrl = await start.mutateAsync({ connector: def.id, returnTo: APP_OAUTH_RETURN, ...mine });
+      const authorizeUrl = await start.mutateAsync({ connector: def.id, returnTo: back.returnTo, ...mine });
       await signInWith(authorizeUrl);
     } catch (error) {
       failed(error);
@@ -736,7 +737,7 @@ function ConnectStep({
         const res = await connect.mutateAsync({
           serverUrl,
           apiKey: key.trim(),
-          returnTo: APP_OAUTH_RETURN,
+          returnTo: back.returnTo,
           ...(label ? { label } : {}),
           ...(connectionId ? { connectionId } : {}),
           ...(headers ? { headers } : {}),

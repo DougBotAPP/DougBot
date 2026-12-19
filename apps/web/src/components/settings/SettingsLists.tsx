@@ -22,6 +22,7 @@ import { useApi } from "@/api/context";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { useOrg } from "../org-context";
+import { SimpleModeCard } from "./SimpleModeCard";
 
 /*
  * The settings' two lists (docs/adr/doug-0055-redesign-vidro.md): Geral, the mock's six rows (the company, its text,
@@ -442,6 +443,7 @@ export function StartSection() {
         <h2>{t("settings.section.start")}</h2>
         <p>{dev ? t("places.settings.devOnLead") : t("settings.sectionText.start")}</p>
       </header>
+      <SimpleModeCard />
       {dev ? (
         <>
           <DevModeCard />

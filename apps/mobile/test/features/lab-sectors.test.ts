@@ -6,9 +6,13 @@ import { movePin, pinnedOrder } from "@dougbot/client/lib/sidebar-view";
 import { labHome, pinStep, withoutPinnedLab } from "../../src/features/chats/lab-list";
 import type { ConversationRow } from "../../src/features/chats/logic";
 import {
+  folderPart,
+  groupingOf,
+  kindPart,
   labParts,
   openSectorOf,
   PARTS_OPEN_UP_TO,
+  PINNED_PART,
   partOpen,
   partSummary,
   partsOpenByDefault,
@@ -16,6 +20,7 @@ import {
   sectorPart,
   sectorsShown,
   setAllParts,
+  todasParts,
   togglePart,
 } from "../../src/features/chats/sectors";
 
@@ -198,5 +203,40 @@ describe("a file taken off a task", () => {
     const src = readFileSync(join(import.meta.dir, "../../src/features/issues/IssueScreen.tsx"), "utf8");
     expect(src).toContain("patch: { removeFiles: [a.id] }");
     expect(src).toContain('t("common.removeName", { name: a.title })');
+  });
+});
+
+describe("Todas grouped as the person chose (addendum 2026-12-18)", () => {
+  const folders = [
+    { id: "f0", name: "Vazia", items: [] },
+    { id: "f1", name: "Clientes", items: ["c:geral", "a:luna"] },
+  ];
+  const shown = () => sectorsShown(sectors, rows);
+
+  test("by category: Fixadas, my categories, then the sectors, then the rest; a category over its sector", () => {
+    const todas = labHome(rows, { ...NO_PINS, people: ["paula"] }, folders, "doug", nameOf);
+    const parts = todasParts(todas.pinned, todas.rest, "category", folders, shown());
+    expect(parts?.map((p) => [p.id, p.rows.map((r) => r.key)])).toEqual([
+      [PINNED_PART, ["a:doug", "p:paula"]],
+      [folderPart("f1"), ["a:luna", "c:geral"]],
+      [sectorPart("atd"), ["a:teo"]],
+      [sectorPart("vendas"), ["a:marco"]],
+      [REST_PART, ["a:solto"]],
+    ]);
+  });
+
+  test("by kind: Fixadas, then agents, people and groups; none: one list", () => {
+    const todas = labHome(rows, { ...NO_PINS, agents: ["teo"] }, folders, "doug", nameOf);
+    const parts = todasParts(todas.pinned, todas.rest, "kind", folders, shown());
+    expect(parts?.map((p) => p.id)).toEqual([PINNED_PART, kindPart("agents"), kindPart("people"), kindPart("groups")]);
+    expect(todasParts(todas.pinned, todas.rest, "none", folders, shown())).toBeNull();
+  });
+
+  test("with no category, sector or pin, Todas stays one list; a saved choice reads back, else by category", () => {
+    const todas = labHome(rows, NO_PINS, [], undefined, nameOf);
+    expect(todasParts(todas.pinned, todas.rest, "category", [], [])).toBeNull();
+    expect(groupingOf(null)).toBe("category");
+    expect(groupingOf("kind")).toBe("kind");
+    expect(groupingOf("alphabet")).toBe("category");
   });
 });

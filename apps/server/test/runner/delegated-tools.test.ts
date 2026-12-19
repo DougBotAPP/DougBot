@@ -204,15 +204,15 @@ test("commands get what root's turn named for its agent (its commits' lines), th
     {
       secrets: async (agent) => {
         asked.push(agent);
-        return { ...SECRETS, env: { AGENTES_CO_AUTHORS: agent?.coAuthors?.join("\n") ?? "" } };
+        return { ...SECRETS, env: { DOUGBOT_CO_AUTHORS: agent?.coAuthors?.join("\n") ?? "" } };
       },
     },
   );
   state.answer = allow;
-  expect(textOf(await call("Bash", { command: 'echo "[$AGENTES_CO_AUTHORS]"' }))).toBe(`[${line}]`);
+  expect(textOf(await call("Bash", { command: 'echo "[$DOUGBOT_CO_AUTHORS]"' }))).toBe(`[${line}]`);
   // Turned off: root's next turn names the agent without them.
   tools.surface({ ...scope, agent: AGENT });
-  expect(textOf(await call("Bash", { command: 'echo "[$AGENTES_CO_AUTHORS]"' }))).toBe("[]");
+  expect(textOf(await call("Bash", { command: 'echo "[$DOUGBOT_CO_AUTHORS]"' }))).toBe("[]");
   expect(asked).toEqual([{ ...AGENT, coAuthors: [line] }, AGENT]);
 });
 
@@ -694,11 +694,11 @@ test("Read refuses secrets by name, through a link, in the browser's folder and 
   const { call, folder, asked } = setup({}, { secrets: async () => ({ ...SECRETS, files }) });
   writeFileSync(path.join(folder, ".env"), "ADA=1\n");
   symlinkSync(path.join(folder, ".env"), path.join(folder, "plain.txt"));
-  mkdirSync(path.join(folder, ".agentes", "browser"), { recursive: true });
-  writeFileSync(path.join(folder, ".agentes", "browser", "Cookies"), "c\n");
+  mkdirSync(path.join(folder, ".dougbot", "browser"), { recursive: true });
+  writeFileSync(path.join(folder, ".dougbot", "browser", "Cookies"), "c\n");
   mkdirSync(path.join(folder, "keys"));
   writeFileSync(path.join(folder, "keys", "ada.pem"), "k\n");
-  for (const file of [".env", "plain.txt", ".agentes/browser/Cookies", "keys/ada.pem"]) {
+  for (const file of [".env", "plain.txt", ".dougbot/browser/Cookies", "keys/ada.pem"]) {
     const out = await call("Read", { file_path: path.join(folder, file) });
     expect(out.isError).toBe(true);
     expect(textOf(out)).not.toContain("1\t");
@@ -962,16 +962,16 @@ test("no rg on the PATH: the CLI's own, with a shared bin folder too, where a mi
   dirs.push(bin);
   writeFileSync(path.join(bin, "claude"), "#!/bin/sh\nexit 1\n");
   chmodSync(path.join(bin, "claude"), 0o755);
-  const { PATH, AGENTES_SHARED_BIN } = process.env;
+  const { PATH, DOUGBOT_SHARED_BIN } = process.env;
   process.env.PATH = bin;
-  process.env.AGENTES_SHARED_BIN = "/home/ag-test/shared/bin";
+  process.env.DOUGBOT_SHARED_BIN = "/home/ag-test/shared/bin";
   try {
     const { call } = setup();
     expect(textOf(await call("Glob", { pattern: "*.ts" }))).not.toContain("ripgrep is not on this computer");
   } finally {
     process.env.PATH = PATH;
-    if (AGENTES_SHARED_BIN === undefined) delete process.env.AGENTES_SHARED_BIN;
-    else process.env.AGENTES_SHARED_BIN = AGENTES_SHARED_BIN;
+    if (DOUGBOT_SHARED_BIN === undefined) delete process.env.DOUGBOT_SHARED_BIN;
+    else process.env.DOUGBOT_SHARED_BIN = DOUGBOT_SHARED_BIN;
   }
 });
 
@@ -988,7 +988,7 @@ test("Grep lists files, the newest first, the secrets' files out of the search, 
   const at = (word: string) => args.indexOf(word);
   expect(args[at("*.{ts,tsx}") - 1]).toBe("--glob");
   expect(at("!**/.env")).toBeGreaterThan(at("*.md"));
-  expect(args).toContain("!**/.agentes/browser/**");
+  expect(args).toContain("!**/.dougbot/browser/**");
   expect(args).toContain("!keys/ada.pem");
   expect(args).toContain("!.git/");
 });
@@ -1074,9 +1074,9 @@ test("Grep refuses what Read refuses: a file named outright or through a link", 
   writeFileSync(path.join(folder, "server.pem"), "x");
   symlinkSync("server.pem", path.join(folder, "notes.txt"));
   symlinkSync("repos/x/conf/sa.json", path.join(folder, "sa-link"));
-  mkdirSync(path.join(folder, ".agentes", "browser"), { recursive: true });
-  writeFileSync(path.join(folder, ".agentes", "browser", "Cookies"), "x");
-  for (const given of ["repos/x/conf/sa.json", "notes.txt", "sa-link", ".agentes/browser/Cookies"]) {
+  mkdirSync(path.join(folder, ".dougbot", "browser"), { recursive: true });
+  writeFileSync(path.join(folder, ".dougbot", "browser", "Cookies"), "x");
+  for (const given of ["repos/x/conf/sa.json", "notes.txt", "sa-link", ".dougbot/browser/Cookies"]) {
     expect(await call("Grep", { pattern: "x", path: given })).toMatchObject({ isError: true });
   }
   expect(() => fake.args()).toThrow();
@@ -1360,7 +1360,7 @@ test("a relay needs the right token and a delegated task", async () => {
       relay.send(rpc("tools/list", {}, 1));
       expect(await relay.done).toBe(1);
       expect(relay.seen).toEqual([]);
-      expect(String(stderr.mock.calls[0]?.[0])).toContain("Not allowed: this task has no agentes tools.");
+      expect(String(stderr.mock.calls[0]?.[0])).toContain("Not allowed: this task has no DougBot tools.");
     } finally {
       stderr.mockRestore();
     }

@@ -284,7 +284,7 @@ export function createApp(options: AppOptions) {
 
   if (options.services) {
     const { auth, config, db } = options.services;
-    const handleAuth = authHandler(auth, db);
+    const handleAuth = authHandler(auth, db, config.TRUSTED_PROXIES);
     const serverError = signInPageUrl(config.PUBLIC_URL, { error: "server_error" });
     api.on(["GET", "POST"], "/auth/*", async (c) => {
       const res = await handleAuth(c.req.raw);
@@ -717,6 +717,19 @@ export function createApp(options: AppOptions) {
   for (const path of ["/install", "/install.sh"]) {
     app.get(path, (c) =>
       c.body(installScript, 200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store" }),
+    );
+  }
+  // Same installer, fixed switches only. The last line still starts it, so a truncated download runs nothing.
+  for (const [path, lang] of [
+    ["/install/vps", "pt"],
+    ["/install/vps/en", "en"],
+  ] as const) {
+    const script = installScript.replace(
+      "#!/bin/sh",
+      `#!/bin/sh\n# Public HTTPS through Cloudflare\nset -- --vps --lang ${lang} "$@"`,
+    );
+    app.get(path, (c) =>
+      c.body(script, 200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store" }),
     );
   }
   // The help pages moved to the public docs site: old links (`?lang=` or the browser's language) land on the same

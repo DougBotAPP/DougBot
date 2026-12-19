@@ -26,7 +26,7 @@ import { whatsappAccounts } from "./whatsapp";
  * returned to any client. Envelope encryption (docs/adr/0007-provider-credentials.md):
  * the secret is encrypted with a random per-credential data key (AES-256-GCM),
  * and the data key is wrapped by the key-encryption key named in `kekId`
- * (self-host: derived from AGENTES_SECRET; Cloud: a KMS key, via the
+ * (self-host: derived from DOUGBOT_SECRET; Cloud: a KMS key, via the
  * `KeyWrapper` adapter). Both ciphertexts are bound to (org_id, id).
  */
 /** A workspace's own model endpoint as its credential keeps it (ADR 0146). Prices in nano-USD per token. */

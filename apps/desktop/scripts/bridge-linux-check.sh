@@ -40,10 +40,10 @@ path="$work/$OLD_NAME"
 
 # 3. The person's data, in the folders the app has always used.
 home="$work/home"
-mkdir -p "$home/.config/app.dougbot.desktop" "$home/.agentes" "$home/.local/share" "$home/.cache"
+mkdir -p "$home/.config/app.dougbot.desktop" "$home/.dougbot" "$home/.local/share" "$home/.cache"
 echo '{"current":"https://dougbot.app","servers":["https://dougbot.app"]}' > "$home/.config/app.dougbot.desktop/servers.json"
 echo keep > "$home/.config/app.dougbot.desktop/bridge-sentinel.txt"
-echo keep > "$home/.agentes/bridge-sentinel.txt"
+echo keep > "$home/.dougbot/bridge-sentinel.txt"
 
 # Starts the AppImage at $1 on a virtual screen with the person's folders; ends 0 when it is still up after $2 seconds.
 run() {
@@ -73,7 +73,7 @@ test -x "$path" || fail "the new file is not executable"
 
 # 6. The app starts again from the same path, stays up, and the data is there.
 run "$path" 20 || { echo "::error::the new app did not stay up from $path"; cat "$work/app.log"; exit 1; }
-for f in "$home/.config/app.dougbot.desktop/bridge-sentinel.txt" "$home/.agentes/bridge-sentinel.txt" "$home/.config/app.dougbot.desktop/servers.json"; do
+for f in "$home/.config/app.dougbot.desktop/bridge-sentinel.txt" "$home/.dougbot/bridge-sentinel.txt" "$home/.config/app.dougbot.desktop/servers.json"; do
   test -s "$f" || fail "the person's data is gone: $f"
 done
 echo "ok: the new AppImage replaced $OLD_NAME in place, started from it, stayed up 20 s, and the data is intact"
@@ -87,7 +87,7 @@ if [[ -n "${2:-}" ]]; then
   mv -f "$path.next" "$path"
   cmp "$current" "$path"
   run "$path" 20 || fail "the current Electron build did not stay open"
-  for folder in "$home/.config/app.dougbot.desktop" "$home/.agentes"; do
+  for folder in "$home/.config/app.dougbot.desktop" "$home/.dougbot"; do
     grep -qx keep "$folder/bridge-sentinel.txt" || fail "the Electron upgrade lost data"
   done
   echo "ok: Electron started after the signed handoff, data intact"

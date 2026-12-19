@@ -271,7 +271,8 @@
 .cl-conn__item--more {
   color: var(--lp-muted);
 }
-.lp-apps summary {
+.lp-apps summary,
+.lp-server summary {
   padding: 14px;
   color: var(--accent);
   cursor: pointer;
@@ -527,6 +528,13 @@
   .lp-installer,
   .lp form {
     padding: 16px;
+  }
+  .lp-installer .lp-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #instalar .lp-actions .ac-btn--primary {
+    width: 100%;
   }
   .lp-command {
     flex-direction: column;

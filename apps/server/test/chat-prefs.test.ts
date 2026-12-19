@@ -64,6 +64,17 @@ test("how conversations look: only what the person chose, each person's own, mer
   expect((await prefsOf(owner))?.textSize).toBe("xl");
   expect(await prefsOf(member)).toEqual({});
 
+  // The visual preference is independent of Dev mode and available without workspace configuration rights.
+  expect((await put(member, { simpleMode: "true" })).status).toBe(400);
+  expect(await (await put(member, { simpleMode: true })).json()).toEqual({ simpleMode: true });
+  expect(await prefsOf(member)).toEqual({ simpleMode: true });
+  expect((await prefsOf(owner))?.simpleMode).toBeUndefined();
+  await put(owner, { simpleMode: true });
+  expect(await prefsOf(owner)).toMatchObject({ simpleMode: true, advanced: true, textSize: "xl" });
+  await put(owner, { simpleMode: false });
+  expect(await prefsOf(owner)).toMatchObject({ simpleMode: false, advanced: true, textSize: "xl" });
+  expect(await prefsOf(member)).toEqual({ simpleMode: true });
+
   const stranger = browser(t);
   await signUp(stranger, "stranger@example.com");
   expect((await put(stranger, { dmStyle: "left" })).status).toBe(403);

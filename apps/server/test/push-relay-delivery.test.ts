@@ -44,7 +44,7 @@ async function registerPhone(server: TestServer) {
   await server.drain();
   const response = await owner("/api/app/push/devices", {
     origin: null,
-    headers: { "x-agentes-client": "mobile" },
+    headers: { "x-dougbot-client": "mobile" },
     json: { token, platform: "android", locale: "pt-BR" },
   });
   expect(response.status).toBe(204);

@@ -254,7 +254,7 @@ test("MCP bridge overrides: stdio by run with the token through env_vars, or HTT
   expect(codexBridgeOverrides({ runId: RUN, command: ["/usr/bin/bun", "/r/runner.js"] })).toEqual([
     `${key}.command="/usr/bin/bun"`,
     `${key}.args=["/r/runner.js","mcp","--run","${RUN}"]`,
-    `${key}.env_vars=["AGENTES_MCP_TOKEN","AGENTES_MCP_SOCKET","AGENTES_RUNNER_HOME"]`,
+    `${key}.env_vars=["DOUGBOT_MCP_TOKEN","DOUGBOT_MCP_SOCKET","DOUGBOT_RUNNER_HOME"]`,
     `${key}.default_tools_approval_mode="approve"`,
     `${key}.startup_timeout_sec=60`,
     `${key}.tool_timeout_sec=300`,
@@ -263,7 +263,7 @@ test("MCP bridge overrides: stdio by run with the token through env_vars, or HTT
   const http = codexBridgeOverrides({ runId: RUN, url: "https://agentes.chat/mcp/run" });
   expect(http.slice(0, 2)).toEqual([
     `${key}.url="https://agentes.chat/mcp/run"`,
-    `${key}.bearer_token_env_var="AGENTES_MCP_TOKEN"`,
+    `${key}.bearer_token_env_var="DOUGBOT_MCP_TOKEN"`,
   ]);
   expect(http).toContain(`${key}.default_tools_approval_mode="approve"`);
   // The token itself is never on the command line (only the name of the env var that holds it).
@@ -434,7 +434,7 @@ function fakeCodex(dir: string) {
       'n=$(ls "$FAKE_DIR" | grep -c "^args-")',
       'for a in "$@"; do printf "%s\\n" "$a"; done > "$FAKE_DIR/args-$n"',
       'cat > "$FAKE_DIR/prompt-$n"',
-      'printf "%s" "$AGENTES_MCP_TOKEN" > "$FAKE_DIR/token-$n"',
+      'printf "%s" "$DOUGBOT_MCP_TOKEN" > "$FAKE_DIR/token-$n"',
       'case " $* " in',
       `  *" resume "*) cat <<'EOF'\n${t2.replaceAll("CWD", "/x")}\nEOF\n;;`,
       `  *) cat <<'EOF'\n${t1}\nEOF\n;;`,

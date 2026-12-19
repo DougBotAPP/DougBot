@@ -210,6 +210,9 @@
   },
   "start": {
     "browser": "Termina el registro con Google en el navegador",
+    "openHere": "Abrir DougBot solo en esta {{device}}",
+    "openPublic": "Abrir DougBot y publicarlo en mydoug.app",
+    "options": "Acceso y privacidad",
     "google": "Registrarme con Google y publicar en mydoug.app",
     "local": "Usar una cuenta local",
     "publish": "Antes de iniciar sesión con Google, tu DougBot estará disponible en Internet a través de Cloudflare, que gestiona HTTPS.",
@@ -509,7 +512,7 @@
     "restoreUnreadable": "Esa copia no se puede abrir. Prueba con la otra.",
     "erase": "Borrar y empezar de nuevo…",
     "eraseTitle": "¿Borrar DougBot en esta {{device}}?",
-    "eraseBody": "Sus espacios de trabajo desaparecen para todos los que los usan, en cualquier dispositivo. Sus datos pasan a {{path}} y se quedan ahí. Lo que sus agentes guardaban en esta {{device}}, como sus navegadores e inicios de sesión, se borra. Los archivos de los agentes en ~/agentes son tuyos y se quedan donde están. Luego lo configuras de nuevo con un nuevo propietario.",
+    "eraseBody": "Sus espacios de trabajo desaparecen para todos los que los usan, en cualquier dispositivo. Sus datos pasan a {{path}} y se quedan ahí. Lo que sus agentes guardaban en esta {{device}}, como sus navegadores e inicios de sesión, se borra. Los archivos de los agentes en ~/dougbot son tuyos y se quedan donde están. Luego lo configuras de nuevo con un nuevo propietario.",
     "eraseConfirm": "Borrar",
     "erased": "Borrado. Sus datos anteriores están en {{path}}.",
     "eraseMoveFailed": "No se pudieron mover sus datos, así que no se borró nada y siguen en {{path}}. Queda detenido hasta que lo vuelvas a iniciar.",

@@ -5,7 +5,7 @@ import { createBridgeStore, RealtimeContext } from "./live-context";
 
 const LazyRealtimeRuntimeBridge = lazy(() => import("./context").then((m) => ({ default: m.RealtimeRuntimeBridge })));
 
-const DEMAND_EVENT = "agentes:realtime-needed";
+const DEMAND_EVENT = "dougbot:realtime-needed";
 let realtimeRequested = false;
 
 /** Requests immediate mount of the full realtime socket runtime (idempotent). */

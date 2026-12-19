@@ -960,7 +960,7 @@ export function createMachineHub(deps: MachineHubDeps) {
           frame.holds,
         ).catch((error) => deps.log?.warn("hold reconcile failed", { machineId: machine.id, error: String(error) })),
     );
-    // Missions on this machine: queued messages and `.agentes/` files go out now (not in this frame's path).
+    // Missions on this machine: queued messages and `.dougbot/` files go out now (not in this frame's path).
     if (hooks.online) {
       const online = hooks.online;
       queueMicrotask(

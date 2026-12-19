@@ -54,7 +54,7 @@ function fakeDesktops(log: string[]) {
       display: 21,
       socket: "/runner/desktop/01a142cb/vnc.sock",
       xauthority: XAUTH,
-      home: "/ws/dev-01a142cb/.agentes/home",
+      home: "/ws/dev-01a142cb/.dougbot/home",
       passwords: { full: "Fullpw23", view: "Viewpw34" },
     }),
     status: () => ({ running: true, streams: d.viewers }),
@@ -171,7 +171,7 @@ test("headed: maximized on the agent's display, no automation bars, the debuggin
   expect(args).toContain("--class=agentes-browser");
   // On nothing, Chrome's own new tab: the desktop's wallpaper names the agent (docs/adr/doug-0163-agent-wallpaper.md).
   expect(args.at(-1)).toBe("chrome://newtab/");
-  expect(chromeLaunchArgs(VERSION, "/p", "linux", null, true, "about:blank", 0, "/s/agentes-start.html").at(-1)).toBe(
+  expect(chromeLaunchArgs(VERSION, "/p", "linux", null, true, "about:blank", 0, "/s/dougbot-start.html").at(-1)).toBe(
     "chrome://newtab/",
   );
   expect(chromeLaunchArgs(VERSION, "/p", "linux", null, true, "https://shop.example/cart").at(-1)).toBe(
@@ -283,7 +283,7 @@ test.if(posix)(
     expect(t.log).toEqual(["desktop dev", "chrome"]);
     expect(headed(last(t))).toBe(true);
     expect(last(t).env).toMatchObject({ DISPLAY: ":21", XAUTHORITY: XAUTH });
-    const profile = path.join(await agentWorkspace(t.ws, dev), ".agentes", "browser");
+    const profile = path.join(await agentWorkspace(t.ws, dev), ".dougbot", "browser");
     expect(t.pids()).toEqual([{ pid: 40_001, profile, display: 21 }]);
     expect(readFileSync(path.join(profile, "Default", "Preferences"), "utf8")).toContain('"custom_chrome_frame":true');
     // The same Chrome for the next commands: no new desktop start, no new Chrome.
@@ -297,7 +297,7 @@ test.if(posix)(
     expect(headed(last(other))).toBe(false);
     expect(last(other).env).toBeUndefined();
     expect(other.pids()[0].display).toBeUndefined();
-    const otherProfile = path.join(await agentWorkspace(other.ws, dev), ".agentes", "browser");
+    const otherProfile = path.join(await agentWorkspace(other.ws, dev), ".dougbot", "browser");
     // Headless too: no sign-in to Chrome itself (Google Chrome would offer it to an agent signed in to google.com).
     expect(readFileSync(path.join(otherProfile, "Default", "Preferences"), "utf8")).toContain(
       '"allowed_on_next_startup":false',
@@ -546,7 +546,7 @@ test.if(posix)(
     await t.manager.show(dev, folder, installing);
     expect(t.log).toEqual(["desktop dev", "chrome"]);
     expect(headed(last(t))).toBe(true);
-    expect(last(t).args).toContain(`--user-data-dir=${path.join(folder, ".agentes", "browser")}`);
+    expect(last(t).args).toContain(`--user-data-dir=${path.join(folder, ".dougbot", "browser")}`);
     expect(installs).toBe(0);
     expect(devtools.urls).toEqual(["GET http://127.0.0.1:9301/json/list"]);
     devtools.urls = [];

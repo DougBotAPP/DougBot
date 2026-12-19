@@ -499,6 +499,8 @@
     "pinned": "上部に固定済み",
     "moveLeft": "左へ移動",
     "moveRight": "右へ移動",
+    "moveUp": "上へ移動",
+    "moveDown": "下へ移動",
     "full": {
       "agents": "すでにエージェントを 5 件固定しています。固定するには 1 件解除してください。",
       "channels": "すでにチャンネルを 5 件固定しています。固定するには 1 件解除してください。",
@@ -653,6 +655,7 @@
       "whyOther": "{{date}}に{{name}}さんが作成",
       "full": "レポート全体を見る",
       "hideFull": "レポート全体を隠す",
+      "hideDetails": "詳細を閉じる",
       "details": "詳細を見る",
       "open": "ルーティンを開く",
       "pause": "一時停止"
@@ -923,6 +926,19 @@
     "unread": "未読",
     "noUnread": "未読はありません。",
     "pinned": "ピン留め",
+    "arrange": {
+      "title": "リストを整理",
+      "groupBy": "グループ化",
+      "group": {
+        "category": "カテゴリ",
+        "kind": "種類",
+        "none": "グループ化しない"
+      },
+      "pins": {
+        "rows": "名前つき",
+        "faces": "顔だけ"
+      }
+    },
     "noMatch": "その名前の会話はありません。",
     "pages": "ページ",
     "memory": "メモリー",
@@ -1007,7 +1023,8 @@
     },
     "sectors": {
       "rest": "その他の会話",
-      "edit": "部門を編集"
+      "edit": "部門を編集",
+      "moveTo": "部門へ移動"
     },
     "review": {
       "video": "動画",
@@ -1161,6 +1178,7 @@
       "approvalsHint": "決定済みのこと",
       "notificationsHint": "起きたことすべて",
       "memoryHint": "エージェントが学んだこと",
+      "widgetsHint": "ホーム画面のウィジェット",
       "doing_other": "{{count}}件が進行中",
       "auto_other": "{{count}}件が自動",
       "today_other": "今日{{count}}件",
@@ -1297,9 +1315,11 @@
       "notificationsSub": "判断とクライアントの依頼",
       "notificationsOn": "オン",
       "notificationsOff": "オフ",
+      "simpleMode": "シンプルモード",
+      "simpleModeHelp": "視覚効果を抑え、ルーティンのレポートの詳細を折りたたみます。",
       "devMode": "開発モード",
       "devModeOff": "技術的な設定を表示します: MCP コネクタ、キー、Webhook、コンピューター、ログ",
-      "devModeOn": "あなただけオンです。ほかのメンバーはシンプルモードのままです。"
+      "devModeOn": "技術的な設定が表示されています。"
     },
     "dev": {
       "mcp": "MCP コネクタ",
@@ -2270,6 +2290,60 @@
       "empty": "Driveにアップロードされたファイルはありません。",
       "more": "さらに表示",
       "add_other": "{{count}} 件のファイルを追加"
+    },
+    "policy": {
+      "label": "クライアントポータル",
+      "optional": "任意（自由に移動）",
+      "required": "必須（ポータル経由のみ）",
+      "optionalShort": "任意",
+      "requiredShort": "必須",
+      "optionalHint": "カードはすべてのステージへ移動でき、外部承認の記録や手動での納品完了ができます。",
+      "requiredHint": "ポータルへ送信していないカードは、クライアント承認ポータルへ送るまで制作段階に留まります。",
+      "saved": "クライアントポータル設定を更新しました。",
+      "requiredError": "このクライアントでは制作以降へ進む前に承認ポータルへの送信が必要です。ポータルから送信するか設定を任意に変更してください。",
+      "gatedHint": "このクライアントはポータル必須です。ポータルから送信するか、クライアント設定を変更して手動移動してください。"
+    },
+    "externalApproval": {
+      "action": "外部承認を記録",
+      "title": "外部承認を記録",
+      "text": "ポータル外で受けたクライアントの承認を保存し、カードを承認済みへ移動します。",
+      "channel": "承認チャネル",
+      "channelOptional": "承認チャネル（任意）",
+      "channelNone": "指定なし",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "メール",
+        "in_person": "対面",
+        "phone": "電話",
+        "other": "その他"
+      },
+      "note": "メモ（任意）",
+      "notePlaceholder": "最終レイアウト確認後にWhatsAppで承認されました",
+      "confirm": "承認を保存",
+      "done": "「{{title}}」の外部承認を保存しました。",
+      "badge": "{{channel}}で承認",
+      "approvedManually": "手動で承認"
+    },
+    "manualStage": {
+      "moveHeading": "ステージへ移動",
+      "markDelivered": "納品済みにする",
+      "deliveredBadge": "手動納品",
+      "deliveredDone": "「{{title}}」を納品済みにしました。",
+      "movedDone": "「{{title}}」を{{column}}へ移動しました。",
+      "deliveredBy": "納品担当: {{name}}",
+      "approvedBy": "承認記録: {{name}}",
+      "postedTitle": "公開・納品済み"
+    },
+    "cardHistory": {
+      "title": "移動履歴",
+      "empty": "ステージの変更履歴はまだありません。",
+      "stageChanged": "{{from}}から{{to}}へ移動",
+      "stageSet": "{{to}}へ移動",
+      "externalApproved": "外部承認を記録",
+      "externalApprovedVia": "{{channel}}経由の外部承認を記録",
+      "delivered": "納品済みに設定",
+      "sentToPortal": "クライアントポータルへ送信",
+      "by": "{{name}}による操作"
     }
   },
   "liveVoice": {
@@ -6612,15 +6686,15 @@
       },
       "self": {
         "title": "自分のサーバーで使いますか？",
-        "lead": "無料です。Linux サーバーのターミナルにこれを貼り付けます:",
+        "lead": "ターミナルの専用リンクを開いてアカウントを作成してください。このリンクは共有しないでください。",
         "guide": "インストールガイド",
-        "apps": "アプリをダウンロード",
+        "apps": "パソコンで試す",
         "jump": "自分のサーバーで動かす"
       },
       "hero": {
         "eyebrow": "オープンソース · 無料でセルフホスト",
         "title": "AIチームを率いる、あなたの右腕。",
-        "lead": "DougはあなたのCEOです。業務を回し、経営管理からエージェンシーまで専門家チームを率います。自分のサーバーに無料でインストールすることも、私たちのチームがあなたの会社に導入することもできます。",
+        "lead": "Doug は管理から制作まで AI チームを指揮します。パソコンで試すか、企業への導入を当社にお任せください。",
         "hello": "こんにちは、Dougです。",
         "talk": "Dougと話す",
         "ask": "何から始めますか？",
@@ -6688,11 +6762,12 @@
       "start": {
         "eyebrow": "オープンソース",
         "title": "自分で、無料でインストール。",
-        "lead": "DougBotはオープンソース（AGPL-3.0）です。自分のサーバーで自分のデータとともに動かし、すべてのコンピューターにアプリを入れられます。",
+        "lead": "Mac、Windows、Linux で名前とメールアドレスを入力し、このパソコンだけで DougBot を開きます。Docker は不要です。",
         "label": "インストール先",
         "server": "サーバー",
-        "serverTitle": "自分のサーバーやVPSに",
-        "serverNote": "インストーラーがいくつか質問します（Enterで既定値を選べます）。新しいバージョンが出ると、サーバーは自動で更新されます。",
+        "serverTitle": "Linux VPS にインストール",
+        "vps": "このコマンドは確認なしで Cloudflare 経由の公開 HTTPS アドレスを mydoug.app に作成します。エージェント用のコンピューターは設定しません。",
+        "serverNote": "ガイド付きまたは非公開の設定（Tailscale またはこの端末のみ）",
         "desktopTitle": "{{system}}版アプリ",
         "docs": "ドキュメント"
       },
@@ -7141,14 +7216,14 @@
   },
   "onboarding": {
     "first": {
-      "title": "AIチームをつくりましょう。",
+      "title": "Doug と始める",
       "lead": "このスペースは誰のためのものですか？",
       "personal": "個人",
       "personalText": "あなたとDougだけ。",
       "pro": "仕事",
       "proText": "あなたの会社、仲間、そしてエージェント。",
       "companyTitle": "あなたの会社。",
-      "companyLead": "Dougはチームをつくる前にこれを読みます。",
+      "companyLead": "Doug はこの情報をもとに、最初の成果を御社向けに調整します。",
       "shortcut": "公開用の短縮アドレス（任意）",
       "reserve": "予約",
       "shortcutHint": "このサーバーの名前は変更できません。現在のアドレスも引き続き使えます。",
@@ -7169,10 +7244,21 @@
       "pickHere": "チームに参加済み",
       "pickCrew_other": "チームのスペシャリスト{{count}}人も一緒に加わります",
       "skip": "スキップ",
-      "aiTitle": "プランを接続しましょう。",
-      "aiLead": "契約中のプラン、無料モデル、API キーから選べます。",
+      "aiTitle": "Doug が使う AI を選択",
+      "aiLead": "契約中のプラン、無料の選択肢、API キーが使えます。",
       "next": "次へ",
-      "opening": "DougBotを開いています…"
+      "opening": "DougBotを開いています…",
+      "changeBusiness": "タップして変更",
+      "hello": "こんにちは、{{name}}です。",
+      "hello_female": "こんにちは、{{name}}です。",
+      "solo": "Doug だけで始める",
+      "chooseTeam": "チームを選ぶ",
+      "week": "今週の予定を立てる",
+      "notes": "メモを整理する",
+      "compare": "2 つの案を比較する",
+      "campaign": "キャンペーンを企画する",
+      "customer": "お客様への返信を書く",
+      "competition": "競合を調べる"
     },
     "stepsLabel": "はじめるための手順",
     "deleteLink": "このワークスペースを削除",
@@ -7544,15 +7630,13 @@
         "paused": "このワークスペースは一時停止中のため、「MCPで接続」は使えません。今はこの方法でエージェントを取り込んでください。"
       },
       "otherName": "別のアプリ",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "openbot-import.json（OpenBotのMigratorから）またはopenbot-transfer.json（インスタンスの移行から）、もしくはそれが入っていた.zipをドロップしてください。",
         "openmausbot": "OpenMausBotで、チームを右クリック → チームを共有… → ファイルを保存。",
         "hermes": "ターミナルでプロファイル名を指定して`hermes profile export`を実行し、.tar.gzをここにドロップしてください。すべてのプロファイルを移すには、`~/.hermes`フォルダをドラッグしてください。",
         "openclaw": "`~/.openclaw`フォルダ全体（すべてのエージェントを移行）か、ワークスペース1つだけをドラッグしてください。Macでは、ファイル選択画面で⌘⇧.を押すと隠しフォルダが表示されます。",
         "paperclip": "パッケージのフォルダ（COMPANY.mdがあるもの）をドラッグするか、その.zipをドロップするか、GitHubのリンクを貼り付けてください。",
-        "agenteschat": "もう一方のワークスペースで、設定 → インポートとエクスポート → ファイルをダウンロード。その.jsonをここにドロップしてください。",
-        "agentes-chat": "agentes.chat で、設定 → インポートとエクスポート → ファイルをダウンロード。その.jsonをここにドロップしてください。"
+        "dougbot": "もう一方のワークスペースで、設定 → インポートとエクスポート → ファイルをダウンロード。その.jsonをここにドロップしてください。"
       },
       "whereOther": "もう一方のワークスペースからファイルをダウンロードして、ここに.jsonをドロップしてください。",
       "whereOtherLink": "{{org}}からダウンロード",
@@ -7811,6 +7895,7 @@
       "moonshot": "Kimiのキーはsk-で始まります。確認してもう一度貼り付けてください。",
       "zai": "Z.aiのキー全体を、スペースなしで貼り付けてください。確認してもう一度貼り付けてください。",
       "minimax": "MiniMaxのキー全体を、スペースなしで貼り付けてください。sk-cp-で始まるキーはプラン用で、ここでは使えません。",
+      "meta": "MuseのキーはLLM_で始まります。確認してもう一度貼り付けてください。",
       "openrouter": "OpenRouterのキーはsk-or-v1-で始まります。確認してもう一度貼り付けてください。",
       "commandcode": "Command Codeのキー全体を、スペースなしで貼り付けてください。確認してもう一度貼り付けてください。",
       "opendesign": "OpenDesignのキー全体を、スペースなしで貼り付けてください。確認してもう一度貼り付けてください。"
@@ -13785,7 +13870,7 @@
       "signature": "署名",
       "signedOff": "オフ: アドレスへのすべての呼び出しがエージェントに届きます。",
       "signedOn": "オン: シークレットで署名された呼び出しだけが届きます。",
-      "signedHelp": "本文（GETの呼び出しではクエリ文字列、?を除く）のHMAC-SHA256をX-Agentes-Signature（sha256=…）で送ってください。GitHubのX-Hub-Signature-256も使えます。",
+      "signedHelp": "本文（GETの呼び出しではクエリ文字列、?を除く）のHMAC-SHA256をX-DougBot-Signature（sha256=…）で送ってください。GitHubのX-Hub-Signature-256も使えます。",
       "addSecret": "署名を必須にする",
       "newSecret": "新しいシークレット",
       "newSecretTitle": "新しいシークレットを作成しますか？",
@@ -18352,32 +18437,32 @@
       "supabase": {
         "1": "SupabaseプロジェクトでSQL Editorを開き、下のコマンドを実行します（パスワードは変更してください）。",
         "2": "Project Settings → DatabaseでURI接続文字列をコピーします。",
-        "3": "その中のユーザーとパスワードを、agentes_leituraと選んだパスワードに置き換えて、ここに貼り付けます。"
+        "3": "その中のユーザーとパスワードを、dougbot_leituraと選んだパスワードに置き換えて、ここに貼り付けます。"
       },
       "neon": {
         "1": "NeonプロジェクトでSQL Editorを開き、下のコマンドを実行します（パスワードは変更してください）。",
         "2": "Connectでデータベースのアドレスをコピーします。",
-        "3": "その中のユーザーとパスワードを、agentes_leituraと選んだパスワードに置き換えて、ここに貼り付けます。"
+        "3": "その中のユーザーとパスワードを、dougbot_leituraと選んだパスワードに置き換えて、ここに貼り付けます。"
       },
       "railway": {
         "1": "PostgresサービスでData → Queryを開き、下のコマンドを実行します（パスワードは変更してください）。",
         "2": "Variablesで`DATABASE_PUBLIC_URL`をコピーします（`DATABASE_URL`は内部用で、ここからは使えません）。",
-        "3": "その中のユーザーとパスワードを、agentes_leituraと選んだパスワードに置き換えて、ここに貼り付けます。"
+        "3": "その中のユーザーとパスワードを、dougbot_leituraと選んだパスワードに置き換えて、ここに貼り付けます。"
       },
       "rds": {
         "1": "いつものツールでデータベースに接続し、下のコマンドを実行します（パスワードは変更してください）。",
         "2": "Connectivity & securityでエンドポイントをコピーします。データベースはポート5432でパブリックアクセスが必要です。",
-        "3": "postgres://agentes_leitura:password@endpoint:5432/database の形でアドレスを作り、ここに貼り付けます。"
+        "3": "postgres://dougbot_leitura:password@endpoint:5432/database の形でアドレスを作り、ここに貼り付けます。"
       },
       "render": {
         "1": "データベースのページにあるPSQLコマンドで接続し、下のコマンドを実行します（パスワードは変更してください）。",
         "2": "ConnectionsでExternal Database URLをコピーします。",
-        "3": "その中のユーザーとパスワードを、agentes_leituraと選んだパスワードに置き換えて、ここに貼り付けます。"
+        "3": "その中のユーザーとパスワードを、dougbot_leituraと選んだパスワードに置き換えて、ここに貼り付けます。"
       },
       "other": {
         "1": "データベースの管理者に、下のコマンドを実行してもらいます（パスワードは管理者が決めます）。",
         "2": "サーバーの公開アドレス、ポート、データベース名を教えてもらいます。",
-        "3": "postgres://agentes_leitura:password@server:5432/database の形でアドレスを作り、ここに貼り付けます。"
+        "3": "postgres://dougbot_leitura:password@server:5432/database の形でアドレスを作り、ここに貼り付けます。"
       }
     },
     "howAll": "すべてのデータベースを読むには (Postgres 14 以降)。",
@@ -19542,7 +19627,8 @@
       "outageTitle": "この{{device}}は{{ago}}に接続が切れました",
       "toolsOff": "この{{device}}ではオフです。アプリの環境設定の「ツール」でオンにしてください。",
       "noReport": "この{{device}}は、許可している内容をまだ報告していません。アプリをアップデートしてください。",
-      "update": "アプリをアップデート"
+      "update": "アプリをアップデート",
+      "outdated": "ここから開くには、この{{device}}の DougBot アプリを更新してください。"
     },
     "host": {
       "label": "このサーバーのコンピューター",
@@ -26448,6 +26534,9 @@
       "on": "YouTube · {{channel}}",
       "site": "YouTube"
     },
+    "handoff": {
+      "text": "{{from}} が会話を {{to}} に引き継ぎました。"
+    },
     "speedFallback": {
       "text": "ChatGPTがこのアカウントまたはモデルでの高速を拒否したため、この返信は標準の速度で届きました。",
       "action": "エージェントを開く"
@@ -27150,7 +27239,7 @@
       "action_update_skills": "スキルを更新",
       "action_approvals": "あなたの承認待ち",
       "welcome_member": "{{org}}に参加しましたね。**ここでは何を担当していますか？** 教えてもらえれば、最初のエージェントを一緒に設定します。",
-      "first_task_ask": "まずは実際の仕事から始めましょう。**毎週やっている面倒な作業をひとつ教えてください。** 今ここで片付けます。気に入ってもらえたら、毎週こちらで引き受けます。",
+      "first_task_ask": "**まず何をしましょうか？** タスクを選ぶか、ここに依頼を入力してください。",
       "action_open_page": "画面を開く",
       "phone_call_self": "{{to}} であなたに発信中",
       "phone_call_someone": "{{name}} に発信中",

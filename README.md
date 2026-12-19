@@ -16,18 +16,38 @@
 The repository's page, with screens and everything DougBot does, is [.github/README.md](.github/README.md)
 ([em português](.github/README.pt-BR.md)).
 
-Two ways to get it:
+## Try DougBot on your computer
 
-- **Install it on your own server, free.** On a 64-bit Linux server:
+[Download the desktop app](https://dougbot.app/download) for Mac, Windows or Linux. Enter your name and email,
+then open DougBot on this computer only. DougBot runs while the app is open.
+You don't need Docker or a separate server.
 
-  ```sh
-  curl -fsSL https://dougbot.app/install | sh
-  ```
+## Run it on a Linux VPS
 
-  Add `-s -- --lang en` after `sh` for the installer in English. Running it, every setting and what to do when
-  something fails: [SELF_HOSTING.md](SELF_HOSTING.md).
-- **Have our team implement it in your company,** on a server that is yours alone, with support: join the list at
-  [dougbot.app/#lista](https://dougbot.app/#lista).
+For a **public HTTPS address** through Cloudflare, run this on a fresh 64-bit Linux VPS. It installs Docker if
+needed, skips the questions and leaves the agents' computer off.
+
+```sh
+curl -fsSL https://dougbot.app/install/vps/en | sh
+```
+
+Lost the terminal? Run the same command again to recover access to a healthy server without restarting it.
+
+Open the **private owner link** in the terminal to create your account. Never share that link.
+
+For **guided setup or private access**, use the command below. Press Enter at the network prompt to keep DougBot
+on this machine only, or choose Tailscale for a private network.
+
+```sh
+curl -fsSL https://dougbot.app/install | sh
+```
+
+For English, add `-s -- --lang en` after `sh` in the guided command. See [SELF_HOSTING.md](SELF_HOSTING.md) for all options.
+
+## Get help from our team
+
+[Join the implementation list](https://dougbot.app/#lista) for setup on your company's own server, custom agents
+and ongoing support.
 
 On your phone: DougBot for iPhone is on the [App Store](https://apps.apple.com/us/app/dougbot/id6834280635).
 

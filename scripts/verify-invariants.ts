@@ -219,27 +219,9 @@ export class FakeClock {
 
 // ───────────────────────────── (a) sight ─────────────────────────────
 
-type Listener = (event: unknown) => void;
-
-class FakeTarget {
-  private listeners = new Map<string, Set<Listener>>();
-  addEventListener(name: string, fn: Listener) {
-    let set = this.listeners.get(name);
-    if (!set) {
-      set = new Set();
-      this.listeners.set(name, set);
-    }
-    set.add(fn);
-  }
-  removeEventListener(name: string, fn: Listener) {
-    this.listeners.get(name)?.delete(fn);
-  }
-  dispatchEvent(event: { type: string }) {
-    for (const fn of [...(this.listeners.get(event.type) ?? [])]) fn(event);
-    return true;
-  }
+class FakeTarget extends EventTarget {
   fire(type: string, extra: Record<string, unknown> = {}) {
-    this.dispatchEvent({ type, ...extra });
+    this.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), extra));
   }
 }
 

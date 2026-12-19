@@ -73,8 +73,8 @@ import {
   forgetDotEnv,
   GUIDE_URL,
   gigabytes,
-  HOST_LAUNCHD_LABEL,
   HOST_TOKEN_FILE,
+  hostRunnerNames,
   hostState,
   httpUrlProblem,
   INSTALL_URL,
@@ -87,11 +87,13 @@ import {
   type JevChoice,
   jevStep,
   LEGACY_APP_SERVICE,
+  LEGACY_SYSTEM_RUNNER_HOME,
   lastLine,
   legacyEntries,
   linkEntries,
   localPublicAddress,
   MIN_COMPOSE,
+  macRunnerHome,
   managedEntries,
   memoryEntries,
   type Network,
@@ -131,9 +133,9 @@ import {
   requirementsMissingText,
   requirementsOutcome,
   resolveChoice,
+  runnerNamesIn,
   SENDER_DOMAIN_KEY,
   SIMPLE_HOME,
-  SIMPLE_RUNNER_HOME,
   SIMPLE_TOKEN_FILE,
   SIMPLE_USER,
   SYSTEM_RUNNER_HOME,
@@ -183,8 +185,19 @@ const help = () =>
     REQUIREMENTS.join(", "),
   );
 
-/** The runner's home for the person running the setup, as the computers' installer picks it. */
-const RUNNER_HOME = process.env.AGENTES_RUNNER_HOME || join(homedir(), ".agentes-runner");
+/**
+ * This server's computer's files here, under the names it has now (docs/adr/doug-0211-runner-names.md): simple mode's
+ * by its user's home, a Mac's and system mode's by the service installed with the token file in `dir`.
+ */
+const filesHere = (mac: boolean, simple: boolean, dir: string) =>
+  computerFiles(
+    mac,
+    homedir(),
+    simple,
+    simple
+      ? runnerNamesIn(SIMPLE_HOME, existsSync)
+      : hostRunnerNames(mac, homedir(), join(dir, HOST_TOKEN_FILE), readOrNull),
+  );
 
 class SetupError extends Error {
   constructor(readonly problem: Problem) {
@@ -208,7 +221,23 @@ type App = {
 
 export async function main(argv: string[], context: { image?: boolean } = {}): Promise<number> {
   // Before anything is read or run: every `docker compose` below reads .env, never what it held when this started.
-  forgetDotEnv(process.env, readOrNull(join(process.cwd(), ".env")));
+  const settings = readOrNull(join(process.cwd(), ".env"));
+  forgetDotEnv(process.env, settings);
+  // Compose gives the invoking shell precedence over .env, even for project/volume selection.
+  // Never run --remove-orphans against a project inherited from the calling terminal.
+  for (const key of [
+    "COMPOSE_FILE",
+    "COMPOSE_PROJECT_NAME",
+    "COMPOSE_ENV_FILES",
+    "COMPOSE_DISABLE_ENV_FILE",
+    "POSTGRES_DB",
+    "POSTGRES_USER",
+    "POSTGRES_PASSWORD",
+  ])
+    delete process.env[key];
+  if (!settings?.trim() || argv.includes("--vps")) {
+    for (const key of Object.keys(process.env)) if (key.startsWith("AGENTES_SETUP_")) delete process.env[key];
+  }
   // Before anything is read or said, a refused option included.
   setLang(detectLang(argv, process.env));
   const parsed = parseOptions(argv, process.env);
@@ -364,6 +393,8 @@ function createUi(opts: Options) {
   const ui = {
     interactive,
     terminal,
+    vps: opts.vps,
+    managedClaim: !!opts.ownerClaim,
     /** Answers come from a terminal or from piped lines; never with --json, and not from a piped `tailscale status`. */
     canAsk: !opts.mydoug && !opts.json && !opts.dryRun && opts.tailscaleStatus !== "-",
     /** The installer's frame is around this run: it showed the folder and Docker just before. */
@@ -800,18 +831,34 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   };
 
   ui.intro();
-  if (opts.tailscaleStatus) return finishFromStatus(opts, ui, env);
-
   const composeFile: string | null = COMPOSE_FILES.find((name) => existsSync(join(dir, name))) ?? null;
   const found = [content !== null ? ".env" : null, composeFile].filter(Boolean).join(t().ui.and);
   // Inside the installer's frame, the folder and Docker were its last lines.
   if (found) ui.note(t().ui.found(found, dir));
   else if (!ui.inherited) ui.note(t().ui.settingUp(dir));
   // The original project's folder stays as it is: before any question, and before .env is written.
-  if (composeFile && namesUpstreamImage(readOrNull(join(dir, composeFile)))) {
+  const compose = composeFile && readOrNull(join(dir, composeFile));
+  const project = envValue(content, "COMPOSE_PROJECT_NAME") || basename(dir);
+  const knownDoug =
+    !!content?.trim() &&
+    (envValue(content, "DOUGBOT_SECRET") || /ghcr\.io\/dougbotapp\/dougbot[:@]/.test(compose ?? ""));
+  if (
+    namesUpstreamImage(compose) ||
+    (!knownDoug &&
+      (appServiceOf(compose) === LEGACY_APP_SERVICE ||
+        /^agentes(?:[._-]?chat)?$/i.test(project) ||
+        namesUpstreamImage(envValue(content, "AGENTES_IMAGE"))))
+  ) {
     throw new SetupError(upstreamFolderProblem(dir));
   }
+  if (opts.tailscaleStatus) return finishFromStatus(opts, ui, env);
 
+  const current = networkOf(content);
+  // Only a failed first VPS setup may resume from localhost. A guided change of access clears this marker.
+  const pendingVps = envValue(content, "DOUGBOT_VPS_PENDING") === "1";
+  if (opts.vps && content?.trim() && current !== "dougbot" && !(pendingVps && (!current || current === "local"))) {
+    throw new SetupError({ check: "vps.existing", error: t().publicTunnel.existing, fix: t().publicTunnel.guided });
+  }
   const mac = process.platform === "darwin";
   const machine: ThisMachine = {
     platform: process.platform,
@@ -821,9 +868,10 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     systemd: existsSync("/run/systemd/system"),
     bpf: /\+BPF_FRAMEWORK\b/.test(spawnSync("systemctl", ["--version"], { encoding: "utf8" }).stdout ?? ""),
     apt: spawnSync("sh", ["-c", "command -v apt-get"], { stdio: "ignore" }).status === 0,
-    connected:
-      connectedConfig(readOrNull(join(mac ? RUNNER_HOME : SYSTEM_RUNNER_HOME, "config.json"))) ||
-      (!mac && connectedConfig(readOrNull(join(SIMPLE_RUNNER_HOME, "config.json")))),
+    connected: (mac
+      ? [macRunnerHome(homedir(), hostRunnerNames(true, homedir(), join(dir, HOST_TOKEN_FILE), readOrNull))]
+      : [SYSTEM_RUNNER_HOME, LEGACY_SYSTEM_RUNNER_HOME, `${SIMPLE_HOME}/${runnerNamesIn(SIMPLE_HOME, existsSync).dir}`]
+    ).some((home) => connectedConfig(readOrNull(join(home, "config.json")))),
   };
   const offer = computerOffer(machine, content, image, dir);
   // --computer yes where it can't be (as a user other than root on Linux, say) stops before Docker or any question.
@@ -833,6 +881,29 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const dockerCheck = image ? null : checkDocker();
   if (dockerCheck && "problem" in dockerCheck && !opts.dryRun) throw new SetupError(dockerCheck.problem);
   if (dockerCheck && "label" in dockerCheck && !ui.inherited) ui.ok(dockerCheck.label);
+  // Reopen a healthy VPS without pulling another image, rewriting its settings or restarting containers.
+  if (
+    opts.vps &&
+    !image &&
+    !opts.dryRun &&
+    opts.start &&
+    composeFile &&
+    current === "dougbot" &&
+    !pendingVps &&
+    !changesVpsSettings(opts)
+  ) {
+    appService = appServiceOf(readOrNull(join(dir, composeFile)));
+    const app = await probeApp();
+    if (
+      app?.health?.status === "ok" &&
+      app.publicTunnel?.status === "ready" &&
+      tunnelOrigin(app.url) &&
+      app.url === envValue(content, "PUBLIC_URL") &&
+      (app.firstRun === false || (app.ownerClaim === true && envValue(content, "OWNER_CLAIM_SHA256")))
+    ) {
+      return finish(ui, "dougbot", app.url, app, null, null);
+    }
+  }
   // A sign-in's container an earlier run left behind (killed, a lost session): its link would still add this server.
   if (dockerCheck && "label" in dockerCheck && !opts.dryRun) await exec("docker", removeLogin(), 30_000);
   // Another program on 3000, often the original project installed beside this one: DougBot takes the next free port
@@ -844,7 +915,6 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   const ask = ui.canAsk;
   const listQuestions = !opts.mydoug && opts.dryRun && !opts.json && opts.tailscaleStatus !== "-";
   const questions: string[] = [];
-  const current = networkOf(content);
   // This machine alone needs no account anywhere, so nothing stands between a first run and a server that's up. A
   // Tailscale key given without --network says Tailscale (docs/adr/doug-0044, addendum 2026-12-05).
   const byDefault: Network = current ?? (opts.tailscaleKey ? "tailscale" : "local");
@@ -875,6 +945,8 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
 
   const entries: Record<string, string> = secretEntries(content);
   const newSecrets = Object.keys(entries);
+  if (opts.vps && current !== "dougbot") entries.DOUGBOT_VPS_PENDING = "1";
+  else if (!opts.vps && pendingVps) entries.DOUGBOT_VPS_PENDING = "0";
   Object.assign(entries, memoryEntries(content, machine.memory));
   // A compose file from before the DougBot name made this install: its names stay (`legacyEntries`).
   const legacy = composeFile !== null && appServiceOf(readOrNull(join(dir, composeFile))) === LEGACY_APP_SERVICE;
@@ -954,7 +1026,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
   // Put back with the way in where this run's domain doesn't go live: nobody verified a sender at it.
   const senderWas = senderBefore(content);
 
-  const files = computerFiles(mac, homedir(), RUNNER_HOME, !("problem" in offer) && offer.simple);
+  const files = filesHere(mac, !("problem" in offer) && offer.simple, dir);
   const asked = listQuestions ? questions : null;
   const computer = await chooseComputer(opts, ui, {
     offer,
@@ -1051,7 +1123,7 @@ async function run(opts: Options, ui: Ui, image: boolean): Promise<Result> {
     ui.note(t().computer.removing);
     // The offer's `simple` is false where it ends in a problem (not root, say): the machine itself says which it is.
     const simple = !mac && !machine.bpf;
-    const { command } = computerFiles(mac, homedir(), RUNNER_HOME, simple);
+    const { command } = filesHere(mac, simple, dir);
     ui.command(removeComputerCommand({ mac, simple, root: Boolean(machine.root), command }));
   }
 
@@ -1291,9 +1363,11 @@ async function chooseTelemetry(
   const decision = first.ask
     ? decideTelemetry({
         content,
-        answer: await yesOrNo(ui, questions, t().telemetry.listed, true, () =>
-          ui.confirm(t().telemetry.title, t().telemetry.ask, true, [t().telemetry.text.join(" ")]),
-        ),
+        answer:
+          !opts.vps &&
+          (await yesOrNo(ui, questions, t().telemetry.listed, true, () =>
+            ui.confirm(t().telemetry.title, t().telemetry.ask, true, [t().telemetry.text.join(" ")]),
+          )),
       })
     : first;
   Object.assign(entries, decision.entries);
@@ -1515,7 +1589,7 @@ function verifiedTunnel(app: App, ui: Ui, env: Env) {
     throw new SetupError(tunnelProblem("owner_required"));
   }
   env.save(upsertEnv(env.read() ?? "", { PUBLIC_URL: url }));
-  ui.ok(`.env: PUBLIC_URL=${url}`);
+  if (!ui.vps || !app.firstRun) ui.ok(`.env: PUBLIC_URL=${url}`);
   return { app, url };
 }
 
@@ -1540,6 +1614,24 @@ async function restoredAddress(opts: Options, ui: Ui, env: Env) {
     (answer) => !answer.publicTunnel && (!answer.url || answer.url === origin),
   );
   return { network, url, app };
+}
+
+function changesVpsSettings(opts: Options) {
+  return [
+    opts.computer,
+    opts.computerCommands,
+    opts.requirements,
+    opts.telemetry,
+    opts.email,
+    opts.smtpUrl,
+    opts.emailApiKey,
+    opts.emailApiUrl,
+    opts.emailFrom,
+    opts.typesafeKey,
+    opts.ownerClaim,
+    opts.invite,
+    opts.operatorPort,
+  ].some((value) => value !== undefined);
 }
 
 async function startPublicTunnel(
@@ -1591,7 +1683,11 @@ async function startPublicTunnel(
     ui.wait(t().app.starting);
     await composeUp(ui);
     let app = await tunnelAnswer(opts, ui);
-    if (networkOf(previous) === "dougbot" && failedTunnel(app)) {
+    const retryTunnel = opts.vps
+      ? app.publicTunnel?.status === "unavailable"
+      : networkOf(previous) === "dougbot" && failedTunnel(app);
+    if (retryTunnel) {
+      if (opts.vps) ui.note(words.retry);
       const retry = await exec("docker", ["compose", "restart", "--no-deps", appService], 75_000);
       if (retry.code === 0) app = await tunnelAnswer(opts, ui);
     }
@@ -1623,6 +1719,9 @@ async function startPublicTunnel(
     return { ...result, ok: false, ...problem };
   } finally {
     settled();
+  }
+  if (opts.vps && envValue(env.read(), "DOUGBOT_VPS_PENDING") === "1") {
+    env.save(upsertEnv(env.read() ?? "", { DOUGBOT_VPS_PENDING: "0" }));
   }
   return finish(ui, "dougbot", ready.url, ready.app, null, choices);
 }
@@ -2304,17 +2403,19 @@ async function setUpComputer(
   const { requirements } = choices;
   const words = t().computer;
   const what = computer.mac ? words.thisMac : words.thisMachine;
-  const files = computerFiles(computer.mac, homedir(), RUNNER_HOME, computer.simple);
+  // Read again after the install: a computer set up before DougBot's names takes them there
+  // (docs/adr/doug-0211-runner-names.md), its home's log file moving with it.
+  let files = filesHere(computer.mac, computer.simple, process.cwd());
   // Its unit's journal on Linux (the user unit's in simple mode), its log file on a Mac: since a time or an offset,
   // or the latest lines.
-  const unit = computer.simple ? [`_SYSTEMD_USER_UNIT=${files.unit}.service`] : ["-u", files.unit];
+  const unit = () => (computer.simple ? [`_SYSTEMD_USER_UNIT=${files.unit}.service`] : ["-u", files.unit]);
   const log = async (since: { at: number; offset: number } | null) =>
     files.log
       ? readFrom(files.log, since ? since.offset : null)
       : (
           await exec(
             "journalctl",
-            [...unit, "-o", "cat", "--no-pager", ...(since ? ["--since", `@${since.at}`] : ["-n", "1000"])],
+            [...unit(), "-o", "cat", "--no-pager", ...(since ? ["--since", `@${since.at}`] : ["-n", "1000"])],
             10_000,
           )
         ).stdout;
@@ -2374,7 +2475,7 @@ async function setUpComputer(
       .then((response) => (response.ok ? response.text() : null))
       .catch(() => null);
     const running = computer.mac
-      ? succeeds("launchctl", ["print", `gui/${process.getuid?.() ?? 0}/${HOST_LAUNCHD_LABEL}`])
+      ? succeeds("launchctl", ["print", `gui/${process.getuid?.() ?? 0}/${basename(files.service, ".plist")}`])
       : computer.simple
         ? succeeds("systemctl", ["--user", "-M", `${SIMPLE_USER}@`, "is-active", "--quiet", files.unit])
         : succeeds("systemctl", ["is-active", "--quiet", files.unit]);
@@ -2426,6 +2527,7 @@ async function setUpComputer(
       fix: words.setupFix,
     });
   }
+  files = filesHere(computer.mac, computer.simple, process.cwd());
   ui.wait(words.waiting(what));
   const deadline = Date.now() + COMPUTER_WAIT_S * 1000;
   for (;;) {
@@ -2436,7 +2538,7 @@ async function setUpComputer(
     }
     if (state === "off" || state === "refused" || state === "no_token") throw new SetupError(COMPUTER_PROBLEMS[state]);
     if (Date.now() > deadline) {
-      const where = files.log ?? `journalctl ${unit.join(" ")}`;
+      const where = files.log ?? `journalctl ${unit().join(" ")}`;
       ui.warn(words.silent(where));
       break;
     }
@@ -2516,9 +2618,10 @@ async function finish(
   const opened = app && network !== "dougbot" ? await dougTeamNow(app) : app;
   const dougTeam = dougTeamEnd(opened?.house, opened?.dougTeam);
   const claimHash = envValue(envNow, "OWNER_CLAIM_SHA256");
-  const ownerLink =
-    opened?.firstRun && claimHash ? privateOwnerLink(readOrNull(OWNER_LINK_FILE), claimHash, url) : null;
-  if (ownerLink) saveOwnerLink(ownerLink);
+  const stored = opened?.firstRun && claimHash ? readOrNull(OWNER_LINK_FILE) : null;
+  const ownerLink = opened?.firstRun && claimHash ? privateOwnerLink(stored, claimHash, url) : null;
+  if (ownerLink && (ownerLink !== stored?.trim() || (statSync(OWNER_LINK_FILE).mode & 0o777) !== 0o600))
+    saveOwnerLink(ownerLink);
   const end = theEnd({
     network,
     url,
@@ -2534,6 +2637,25 @@ async function finish(
     claimed: Boolean(claimHash),
     ownerLinkFile: ownerLink ? join(process.cwd(), OWNER_LINK_FILE) : null,
   });
+  // While the owner still needs to register, the ordinary web address and pairing QR cannot get them in.
+  if (ui.vps && network === "dougbot" && opened?.firstRun && !ownerLink && !ui.managedClaim) {
+    throw new SetupError({
+      check: "vps.ownerLink",
+      error: t().publicTunnel.lost,
+      fix: t().publicTunnel.recover(join(process.cwd(), OWNER_LINK_FILE)),
+    });
+  }
+  if (ui.vps && network === "dougbot" && ownerLink && !failed) {
+    ui.heading(t().ui.isUp);
+    if (ui.terminal && !process.env.CI) {
+      ui.note(t().publicTunnel.register);
+      ui.heading(t().publicTunnel.owner);
+      ui.command(ownerLink);
+    } else {
+      ui.note(t().publicTunnel.ownerFile(join(process.cwd(), OWNER_LINK_FILE)));
+    }
+    return end.result;
+  }
   // Inside the image the app isn't started yet: this is the address it will have.
   ui.heading(app ? t().ui.isUp : t().ui.address);
   ui.command(url);

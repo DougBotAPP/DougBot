@@ -28,7 +28,7 @@ export type MenuLook = "ours" | "system";
 /** The reactions at the top of a message's menu. */
 export const QUICK_REACTIONS = ["👍", "🎉", "👀", "✅", "❤️"] as const;
 
-const LOOK_EVENT = "agentes:menu-look";
+const LOOK_EVENT = "dougbot:menu-look";
 let look: MenuLook = storage.get(STORAGE_KEYS.menuLook) === "system" ? "system" : "ours";
 
 export const menuLook = () => look;

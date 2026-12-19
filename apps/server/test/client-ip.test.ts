@@ -26,7 +26,7 @@ test("without x-forwarded-for, the x-real-ip a proxy sets", () => {
 test("TRUSTED_PROXIES: a public proxy in front (Cloudflare's) is walked past, never taken for the client", () => {
   const { TRUSTED_PROXIES } = loadConfig({
     DATABASE_URL: "postgres://u:p@localhost:5432/db",
-    AGENTES_SECRET: "x".repeat(48),
+    DOUGBOT_SECRET: "x".repeat(48),
     TRUSTED_PROXIES: "173.245.48.0/20, 2400:cb00::/32",
   });
   // Without it, every visitor looks like the proxy and shares its counts.

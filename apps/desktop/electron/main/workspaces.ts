@@ -1,6 +1,6 @@
 /**
  * Workspaces across servers: every server of the list, read with that server's own session (the cookies the main
- * window keeps for it), the way the phone app asks (no `Origin`, `X-Agentes-Client: mobile`): its workspaces
+ * window keeps for it), the way the phone app asks (no `Origin`, `X-DougBot-Client: mobile`): its workspaces
  * (`GET /api/app/me`) and their unread counts (`GET /api/app/me/unread`), every minute and when the window comes to
  * the front. The site's workspace menu lists them by server (`this_mac` `workspaces`), Preferences › Servers shows
  * them under each server, and a server not open in the window that has new unread notifications says so with the
@@ -10,6 +10,7 @@
  */
 
 import type { Account, Org, ServerWorkspaces, SiteAnswer } from "../shared/types";
+import { APP_CLIENT_HEADERS } from "./app-client";
 import { cookieHeader, cookiesHeaderFor, readAll, sentTo } from "./cookies";
 import { servedHere } from "./discover";
 import { hooks } from "./hooks";
@@ -269,7 +270,7 @@ async function readLimited(response: Response, max: number): Promise<Buffer> {
 
 const phoneHeaders = (cookie: string): Record<string, string> => ({
   Cookie: cookie,
-  "X-Agentes-Client": "mobile",
+  ...APP_CLIENT_HEADERS,
   Accept: "application/json",
 });
 
@@ -315,7 +316,7 @@ async function logoData(
   const read = async (): Promise<string | null> => {
     try {
       const response = await fetch(url, {
-        headers: { Cookie: cookie, "X-Agentes-Client": "mobile" },
+        headers: { Cookie: cookie, ...APP_CLIENT_HEADERS },
         redirect: "manual",
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });

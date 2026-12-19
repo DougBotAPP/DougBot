@@ -8,7 +8,7 @@ const AAD = "instance_house_key:secret";
 
 /** The house texts' key as this installation keeps it between boots. */
 export interface HouseKeyStore {
-  /** Null: none is kept, or what is kept can't be opened with this server's key (another `AGENTES_SECRET`). */
+  /** Null: none is kept, or what is kept can't be opened with this server's key (another `DOUGBOT_SECRET`). */
   get(): Promise<string | null>;
   save(key: string): Promise<void>;
   forget(): Promise<void>;

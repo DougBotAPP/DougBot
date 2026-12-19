@@ -130,7 +130,7 @@ export async function claimWhatsAppLinkCode(
       by: "code",
     },
   });
-  await publishWhatsAppChanged(deps, account, { chatId: chat.id, also: [taken.userId] });
+  await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "meta", also: [taken.userId] });
   await confirmWhatsAppLink(deps, account, chat, taken.userId, sharedOrgName).catch(() => {});
   return true;
 }

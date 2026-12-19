@@ -3,7 +3,7 @@
 #
 #   doug-atualizar-clientes [opções] [<tag>]
 #
-#   <tag>             a imagem nova: `doug-abc123` ou `agentes-zim:doug-abc123`. Sem ela, a imagem que o container
+#   <tag>             a imagem nova: `doug-abc123` ou `dougbot:doug-abc123`. Sem ela, a imagem que o container
 #                     da instância principal roda agora (DOUG_PRINCIPAL_CONTAINER): a que já passou pela produção
 #   --so <codigo>     só este cliente (pode repetir, ou separar por vírgula)
 #   --exceto <codigo> todos menos este (pode repetir, ou separar por vírgula)
@@ -47,12 +47,12 @@
 # Ambiente (todos opcionais):
 #   DOUG_CLIENTES_DIR        raiz dos clientes (padrão /opt/doug-clientes)
 #   DOUG_CLIENT_QUOTA_GB     cota de disco por cliente, em GB (padrão 40)
-#   DOUG_IMAGE_REPO          repositório da imagem (padrão agentes-zim)
-#   DOUG_PRINCIPAL_CONTAINER container da instância principal (padrão agentes-chat-agentes-1)
+#   DOUG_IMAGE_REPO          repositório da imagem (padrão dougbot)
+#   DOUG_PRINCIPAL_CONTAINER container da instância principal (padrão dougbot-dougbot-1)
 #   DOUG_PRINCIPAL_UNIT      unidade que atualiza a instância principal (padrão doug-atualizar.service)
-#   DOUG_SERVER_SERVICE      serviço do servidor no compose do cliente (padrão agentes)
+#   DOUG_SERVER_SERVICE      serviço do servidor no compose do cliente (detectado por cliente)
 #   DOUG_DB_SERVICE          serviço do Postgres no compose do cliente (padrão postgres)
-#   DOUG_DB_USER, DOUG_DB_NAME  usuário e banco do Postgres (padrão agentes e agentes)
+#   DOUG_DB_USER, DOUG_DB_NAME  usuário e banco do Postgres (padrão do contêiner)
 #   DOUG_PARADA_TIMEOUT_S    espera pelo ponto de parada (padrão 900, os 15 minutos da instância principal)
 #   DOUG_SAUDE_TIMEOUT_S     espera pelo health depois da troca e depois da volta (padrão 300)
 #   DOUG_MIGRATE_TIMEOUT_S   prazo do `migrate` (padrão 900; 0 sem prazo)
@@ -74,15 +74,15 @@
 set -uo pipefail
 umask 077
 
+# Estas variáveis identificam recursos de um cliente. Só o .env dele pode fornecê-las.
+unset DOUG_CLIENT_CODE DOUG_MEETING_VOLUME DOUG_HOST_PORT DOUG_REDE POSTGRES_PASSWORD
 RAIZ=${DOUG_CLIENTES_DIR:-/opt/doug-clientes}
 COTA_GB=${DOUG_CLIENT_QUOTA_GB:-40}
-REPO=${DOUG_IMAGE_REPO:-agentes-zim}
-PRINCIPAL=${DOUG_PRINCIPAL_CONTAINER:-agentes-chat-agentes-1}
+REPO=${DOUG_IMAGE_REPO:-dougbot}
+PRINCIPAL=${DOUG_PRINCIPAL_CONTAINER:-dougbot-dougbot-1}
 UNIDADE_PRINCIPAL=${DOUG_PRINCIPAL_UNIT:-doug-atualizar.service}
-SERVICO_SERVIDOR=${DOUG_SERVER_SERVICE:-agentes}
+SERVICO_SERVIDOR=
 SERVICO_BANCO=${DOUG_DB_SERVICE:-postgres}
-BANCO_USUARIO=${DOUG_DB_USER:-agentes}
-BANCO_NOME=${DOUG_DB_NAME:-agentes}
 PARADA_S=${DOUG_PARADA_TIMEOUT_S:-900}
 SAUDE_S=${DOUG_SAUDE_TIMEOUT_S:-300}
 MIGRATE_S=${DOUG_MIGRATE_TIMEOUT_S:-900}
@@ -109,8 +109,8 @@ SEP=$'\x1f'
 readonly R_ATUALIZOU=0 R_JA_ATUAL=10 R_VOLTOU=20 R_FALHOU=30 R_RECUSOU=31 R_PULOU=40 R_PARADO=50
 
 # O cliente em curso: o que o trap precisa para desfazer a troca se o script for morto no meio.
-C_CODIGO= C_DIR= C_ENV= C_GUARDA= C_NOVO= C_EM_CURSO= C_PORTA= C_PARCIAL=
-C_SINALIZADO=0 C_PRONTO=0 C_COMMITADO=0 C_RECRIADO=0
+C_CODIGO="" C_DIR="" C_ENV="" C_GUARDA="" C_NOVO="" C_EM_CURSO="" C_PORTA="" C_PARCIAL=""
+C_SINALIZADO=0 C_PRONTO=0 C_COMMITADO=0
 C_MOTIVO=
 C_RECUPERADO=0 # a execução anterior morreu no meio: o cliente recuperado não diz nada sobre a imagem nova
 LOG_ATUAL=
@@ -241,7 +241,12 @@ sem_link() {
 # A imagem que a instância principal roda agora.
 imagem_da_principal() {
   local img
-  img=$(docker inspect --format '{{.Config.Image}}' "$PRINCIPAL" 2>/dev/null) || return 1
+  if ! img=$(docker inspect --format '{{.Config.Image}}' "$PRINCIPAL" 2>/dev/null); then
+    # Nunca use uma instalação do projeto original como fonte de imagens de clientes.
+    [[ -z ${DOUG_PRINCIPAL_CONTAINER:-} ]] || return 1
+    img=$(docker inspect --format '{{.Config.Image}}' agentes-chat-agentes-1 2>/dev/null) || return 1
+    [[ $img == agentes-zim:doug-* || $img == dougbot:* || $img == ghcr.io/dougbotapp/dougbot:* ]] || return 1
+  fi
   img=${img%%$'\n'*}
   [[ -n $img ]] && printf '%s\n' "$img"
 }
@@ -396,7 +401,6 @@ atualizar_reuniao() {
 # Sobe o cliente com o .env como está e confere health e imagem. $1 imagem esperada. Em C_MOTIVO, por que falhou.
 subir_e_conferir() {
   local esperada=$1 rodando rc
-  C_RECRIADO=1
   C_MOTIVO=
   # A etiqueta do bot é a mesma para todos os clientes: um `up -d` inteiro trocaria o dele no meio de uma chamada.
   local -a so=()
@@ -611,7 +615,10 @@ fazer_backup() {
   fi
   C_PARCIAL=$parcial
   local rc
-  compose_prazo "$BACKUP_S" exec -T "$SERVICO_BANCO" pg_dump -Fc -U "$BANCO_USUARIO" "$BANCO_NOME" >"$parcial" 2>>"${LOG_ATUAL:-/dev/null}"
+  # As credenciais são as do contêiner deste cliente, inclusive antes da troca de nome.
+  compose_prazo "$BACKUP_S" exec -T "$SERVICO_BANCO" sh -ec \
+    'exec pg_dump -Fc -U "${1:-${POSTGRES_USER:?}}" -d "${2:-${POSTGRES_DB:?}}"' \
+    sh "${DOUG_DB_USER:-}" "${DOUG_DB_NAME:-}" >"$parcial" 2>>"${LOG_ATUAL:-/dev/null}"
   rc=$?
   if ((rc)) || [[ ! -s $parcial ]]; then
     rm -f "$parcial"
@@ -762,7 +769,12 @@ _atualizar_um() {
   dono_ok "$dir" && dono_ok "$dir/compose.yml" && dono_ok "$env" || return $R_RECUSOU
 
   # A porta do .env é a do registro: é com ela que o proxy e o health falam com o cliente certo.
-  local porta_reg porta_env
+  local porta_reg porta_env codigo_env
+  codigo_env=$(env_valor "$env" DOUG_CLIENT_CODE)
+  if [[ -n $codigo_env && $codigo_env != "$codigo" ]]; then
+    diz "FALHOU: DOUG_CLIENT_CODE do .env não corresponde a $codigo"
+    return $R_RECUSOU
+  fi
   porta_reg=$(porta_normal "$porta")
   porta_env=$(env_valor "$env" DOUG_HOST_PORT)
   if [[ -n $porta_env && ! $porta_env =~ ^[0-9]+$ && $porta_env != - ]]; then
@@ -775,9 +787,8 @@ _atualizar_um() {
     return $R_RECUSOU
   fi
 
-  C_CODIGO=$codigo C_DIR=$dir C_ENV=$env C_GUARDA= C_NOVO= C_PARCIAL= C_PORTA=$porta_reg
-  C_SINALIZADO=0 C_PRONTO=0 C_COMMITADO=0 C_RECRIADO=0 C_MOTIVO=
-  [[ -n $porta_reg ]] || diz "sem porta publicada: o health é lido de dentro do contêiner ($SERVICO_SERVIDOR)"
+  C_CODIGO=$codigo C_DIR=$dir C_ENV=$env C_GUARDA="" C_NOVO="" C_PARCIAL="" C_PORTA=$porta_reg
+  C_SINALIZADO=0 C_PRONTO=0 C_COMMITADO=0 C_MOTIVO=
 
   # A trava do doug-cliente: ele não cria nem remove este cliente enquanto o script o toca.
   if ((simular == 0)); then
@@ -808,6 +819,18 @@ _atualizar_um() {
     diz "PARADO: nenhum contêiner do cliente roda (parado de propósito?); não o atualizo nem o ligo. Quando ele voltar (doug-cliente iniciar), a próxima rodada o atualiza"
     return $R_PARADO
   fi
+
+  # Uma rodada pode misturar clientes das duas gerações. Não adivinhe se os dois serviços existem.
+  SERVICO_SERVIDOR=${DOUG_SERVER_SERVICE:-}
+  if [[ -z $SERVICO_SERVIDOR ]]; then
+    if ! SERVICO_SERVIDOR=$(compose_prazo 30 config --services | grep -xE 'dougbot|agentes') ||
+      [[ $SERVICO_SERVIDOR == *$'\n'* ]]; then
+      diz "FALHOU: não identifiquei um único servidor em $dir/compose.yml (DOUG_SERVER_SERVICE)"
+      return $R_RECUSOU
+    fi
+  fi
+  diz "serviço do cliente: $SERVICO_SERVIDOR"
+  [[ -n $porta_reg ]] || diz "sem porta publicada: o health é lido de dentro do contêiner ($SERVICO_SERVIDOR)"
 
   # Um guarda no disco é de uma execução que morreu no meio da troca.
   if [[ -e $guarda || -L $guarda ]]; then
@@ -1073,7 +1096,7 @@ principal_atualizando() {
 }
 
 main() {
-  local simular=0 forcar=0 tag= so=() exceto=() so_dado=0 exceto_dado=0
+  local simular=0 forcar=0 tag="" so=() exceto=() so_dado=0 exceto_dado=0
   while (($#)); do
     case $1 in
       -h | --help) uso; return 0 ;;
@@ -1176,9 +1199,9 @@ main() {
   # Os clientes do registro, já filtrados. O doug-cliente o troca por um mv, então a leitura nunca pega um arquivo
   # pela metade; uma linha que ele acrescentar agora fica para a próxima rodada.
   local -a linhas=() codigos=()
-  local codigo slug nome porta imagem criado registro_lido
+  local codigo slug nome porta imagem registro_lido
   registro_lido=$(ler_registro)
-  while IFS=$SEP read -r codigo slug nome porta imagem criado; do
+  while IFS=$SEP read -r codigo slug nome porta imagem _; do
     [[ -n $codigo || -n $slug || -n $porta ]] || continue
     codigos+=("$codigo")
     if ((${#so[@]})) && ! contem "$codigo" "${so[@]}"; then continue; fi

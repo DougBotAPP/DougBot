@@ -42,6 +42,7 @@ import {
 import { mentionsReader } from "@dougbot/client/lib/everyone";
 import { feedbackOfferOf } from "@dougbot/client/lib/feedback-offer";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { handoffOf } from "@dougbot/client/lib/handoff";
 import { issueWorkOf } from "@dougbot/client/lib/issues";
 import { workAnchorBody, workContinuable, workIsOver } from "@dougbot/client/lib/long-work";
 import { brainUnavailableOf, messageToolOff } from "@dougbot/client/lib/machine-outages";
@@ -116,6 +117,7 @@ import {
 import { AppMark } from "@/ui/AppMark";
 import { spokenActions } from "@/ui/a11y";
 import { router } from "@/ui/navigation";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { InstructionProposals } from "../agents/InstructionProposalCard";
 import { ProposalCard } from "../agents/ProposalCard";
 import { CostlyProposalCard } from "../ai/CostlyProposalCard";
@@ -201,7 +203,7 @@ import { Receipts } from "./Receipts";
 import { WorkFold } from "./ReplyCard";
 import { RoutineReportCard } from "./RoutineReportCard";
 import { SecretCard } from "./SecretCard";
-import { ModelStandInLine, SpeedFallbackLine, StopPill } from "./StoppedLine";
+import { HandoffLine, ModelStandInLine, SpeedFallbackLine, StopPill } from "./StoppedLine";
 import { StrategyCards } from "./StrategyCards";
 import { useStopMovedOn, useStoppedRun } from "./stopped-runs";
 import { TeamChecks } from "./TeamChecks";
@@ -349,6 +351,7 @@ function RowBody({
   const app = m.author.type === "app" ? appAuthor(meta) : null;
   const name = app?.name ?? (dir.nameOf(m.author) || t("mobile.chat.someone"));
   const standIn = modelStandInText(t, meta);
+  const aiHandoff = handoffOf(meta);
   // What a routine found, told by its agent (as on the web): a small tag, and the report it answers on demand
   // (that report's own line folds into this message). Unfolded, it comes back unfolded with its row (`keptOpen`).
   const routine = routineReplyOf(m);
@@ -358,6 +361,7 @@ function RowBody({
   const qc = useQueryClient();
   const orgId = useOrgId();
   const { org } = useOrg();
+  const simple = useSimpleMode();
   const report = routine?.noticeId
     ? routineReportText(
         [
@@ -722,7 +726,7 @@ function RowBody({
   if (onRight) {
     // Tom forte keeps the brand's green bubble; any other tone is the redesign's glass.
     const strongMine = look.tone === "strong";
-    const myGlass = bubbleGlass(scheme, true);
+    const myGlass = bubbleGlass(scheme, true, simple);
     // In a group, "Você · 09:12" over the first of a run of my rows, as anyone's name over theirs (rule 12); a DM's two
     // sides already say who spoke.
     const meLine = bubbled && look.names && (run === "start" || run === "solo") && !m.local;
@@ -763,9 +767,9 @@ function RowBody({
       <View
         style={[
           bubbled ? lookRows.bubble : styles.bubble,
+          simple && bubbled && lookRows.simpleBubble,
           styles.bubbleEnd,
-          // At most 280 wide (`.mine`): a long one wraps instead of running to the conversation's edge.
-          styles.mineMax,
+          simple ? styles.simpleMineMax : styles.mineMax,
           BUBBLE_RUN[run],
           // My bubble: the redesign's glass (`bubbleGlass`: neutral in dark, pale green in light), its rim a per-side
           // border; with Tom forte the brand's green itself (`ownBubble`).
@@ -1019,8 +1023,8 @@ function RowBody({
   const tinted = mentionsMe ? [c.bg, `${c.amber}${bubbled ? "21" : "17"}`] : null;
   // Someone else's bubble, a person's or an agent's: the redesign's neutral glass (a mention of me keeps its amber
   // tint). Everyone speaks in bubbles (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04).
-  const theirsGlass = bubbled && !mentionsMe ? bubbleGlass(scheme, false) : null;
-  const behindWords = tinted ?? [bubbled ? bubbleGlass(scheme, false).base : c.bg];
+  const theirsGlass = bubbled && !mentionsMe ? bubbleGlass(scheme, false, simple) : null;
+  const behindWords = tinted ?? [theirsGlass?.base ?? c.bg];
   const messageWords = body ? (
     <MessageText
       body={body}
@@ -1180,6 +1184,7 @@ function RowBody({
                     <View
                       style={[
                         lookRows.bubble,
+                        simple && lookRows.simpleBubble,
                         wide && (agentFrame ? styles.wideAgentBubble : styles.wideBubble),
                         OTHER_RUN[run],
                         agentFrame && !wide && lookRows.agentBubble,
@@ -1252,6 +1257,7 @@ function RowBody({
             {voiceOf(meta) ? <VoiceMessage message={m} /> : null}
             {/* The agents it talked to for this reply: their pill right under what it said. */}
             {pair}
+            {!calm && isAgent && aiHandoff ? <HandoffLine handoff={aiHandoff} /> : null}
             {!calm && isAgent && meta?.speedFallback === true ? <SpeedFallbackLine message={m} /> : null}
             {!calm && isAgent && standIn ? <ModelStandInLine message={m} text={standIn} /> : null}
             {(stopped || atLimit || providerCut) && m.agentRunId ? (
@@ -1859,6 +1865,7 @@ const styles = StyleSheet.create({
   wideLine: { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", rowGap: 4 },
   bubbleEnd: { alignSelf: "flex-end" },
   mineMax: { maxWidth: 280 },
+  simpleMineMax: { maxWidth: 320 },
   retry: { fontWeight: "600", textDecorationLine: "underline" },
   stamp: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 16, marginLeft: "auto" },
   // The time and marks over the bubble's bottom-right corner, on the room the words leave (`stampRoom`).

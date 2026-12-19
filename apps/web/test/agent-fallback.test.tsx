@@ -53,6 +53,45 @@ function setupBrainWorld(patch: Parameters<typeof fakeAgentBrain>[1] = {}) {
 }
 
 describe("Fallback & priority order inside bot settings", () => {
+  test("distinguishes two ChatGPT plans and saves the selected login, not the computer default", async () => {
+    const account = {
+      kind: "codex" as const,
+      label: "ChatGPT",
+      status: "active" as const,
+      ownerId: "owner",
+      ownerName: null,
+      mine: true,
+      usedBy: [],
+      usage: null,
+      email: "private@example.invalid",
+      provider: null,
+      keyHint: null,
+    };
+    const { state, api } = setupBrainWorld({
+      account: "primary",
+      accounts: [
+        { ...account, id: "primary", kind: "claude_code", label: "Claude", plan: "max" },
+        { ...account, id: "personal", plan: "plus" },
+        { ...account, id: "work", plan: "business" },
+      ],
+    });
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings&sec=fallback`, { api });
+    await settle(8);
+    expect(within(card()).getByTestId("fb-primary").textContent).toContain("Claude · Max");
+    await click(within(card()).getByRole("radio", { name: "Ordem própria" }));
+    const menu = await openMenu(within(card()).getByRole("button", { name: "Adicionar provedor ou plano" }));
+    expect(menu.textContent).not.toContain("private@example.invalid");
+    expect(within(menu).getByRole("menuitem", { name: /ChatGPT · Plus/ })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: /ChatGPT · Conta deste computador/ })).toBeTruthy();
+    await click(within(menu).getByRole("menuitem", { name: /ChatGPT · Business/ }));
+    expect(within(card()).getByTestId("fb-slot-0").textContent).toContain("ChatGPT · Business");
+    await click(within(card()).getByRole("button", { name: "Salvar ordem" }));
+    expect(state.calls.filter((c) => c.method === "agents.setBrain").at(-1)?.args[2]).toMatchObject({
+      fallbackMode: "custom",
+      fallbacks: [{ kind: "codex", machineAccountId: "work", machineId: "machine_1" }],
+    });
+  });
+
   test("configures custom mixed API + plan order, reorders, sets model & effort, and saves payload", async () => {
     const { state, api } = setupBrainWorld();
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings&sec=fallback`, { api });
@@ -93,7 +132,7 @@ describe("Fallback & priority order inside bot settings", () => {
     expect(within(card()).getByTestId("fb-slot-1").textContent).toContain("ChatGPT");
 
     // Move ChatGPT (#3) above OpenAI (#2).
-    await click(within(card()).getByRole("button", { name: "ChatGPT · Subir prioridade" }));
+    await click(within(card()).getByRole("button", { name: "ChatGPT · Conta deste computador · Subir prioridade" }));
     expect(within(card()).getByTestId("fb-slot-0").textContent).toContain("ChatGPT");
     expect(within(card()).getByTestId("fb-slot-1").textContent).toContain("OpenAI");
 
@@ -116,7 +155,7 @@ describe("Fallback & priority order inside bot settings", () => {
     ]);
 
     // Remove one slot and switch to pinned mode.
-    await click(within(card()).getByRole("button", { name: "ChatGPT · Remover" }));
+    await click(within(card()).getByRole("button", { name: "ChatGPT · Conta deste computador · Remover" }));
     expect(within(card()).queryByTestId("fb-slot-1")).toBeNull();
     await click(within(card()).getByRole("radio", { name: "Só a IA principal" }));
     await click(within(card()).getByRole("button", { name: "Salvar ordem" }));

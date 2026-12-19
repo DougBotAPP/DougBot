@@ -26,7 +26,7 @@ export function prioritizeHeadStylesheets(html: string): string {
   const [, openHead, headBody = "", closeHead] = headMatch;
   const noscripts: string[] = [];
   const maskedBody = headBody.replace(NOSCRIPT_RE, (block) => {
-    const token = `__AGENTES_NOSCRIPT_${noscripts.length}__`;
+    const token = `__DOUGBOT_NOSCRIPT_${noscripts.length}__`;
     noscripts.push(block);
     return token;
   });
@@ -64,7 +64,7 @@ export function prioritizeHeadStylesheets(html: string): string {
     insertAt >= 0
       ? `${stripped.slice(0, insertAt)}${block}${stripped.slice(insertAt)}`
       : `${stripped.trimEnd()}\n    ${links.join("\n    ")}\n  `;
-  const nextBody = combinedBody.replace(/__AGENTES_NOSCRIPT_(\d+)__/g, (_m, idx) => noscripts[Number(idx)] ?? "");
+  const nextBody = combinedBody.replace(/__DOUGBOT_NOSCRIPT_(\d+)__/g, (_m, idx) => noscripts[Number(idx)] ?? "");
   return `${html.slice(0, headMatch.index)}${openHead}${nextBody}${closeHead}${html.slice(headMatch.index + headMatch[0].length)}`;
 }
 

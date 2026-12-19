@@ -11,6 +11,28 @@
     "or": "atau"
   },
   "auth": {
+    "demo": {
+      "welcome": "Bagaimana Anda ingin memulai?",
+      "try": "Kenali Doug tanpa masuk",
+      "example": "Demo dengan data fiktif",
+      "intro": "Halo, saya Doug!",
+      "prompt": "Apa yang perlu saya lakukan dengan catatan ini?",
+      "meeting": "Rapat dengan Lia",
+      "note": "Bia akan mengirim penawaran harga etalase hari ini. Jika Lia menyetujuinya paling lambat Jumat, Caio dapat memasangnya hari Senin.",
+      "askTasks": "Susun daftar tugas",
+      "askDraft": "Tulis pesan untuk Lia",
+      "tasks": "Pembagian tugas",
+      "quote": "Bia mengirim penawaran hari ini.",
+      "approve": "Lia menyetujui penawaran paling lambat Jumat.",
+      "install": "Setelah disetujui, Caio memasang etalase hari Senin.",
+      "draft": "Draf untuk Lia",
+      "message": "Halo, Lia! Bia akan mengirim penawaran harga etalase hari ini. Bisakah kamu memberi kabar paling lambat Jumat? Jika kamu setuju, Caio dapat memasangnya hari Senin.",
+      "start": "Cara mulai menggunakan Doug",
+      "computer": "Mulai di komputer",
+      "download": "Buka alamat ini di komputer untuk memasang DougBot secara gratis.",
+      "copy": "Salin tautan instalasi",
+      "copyFailed": "Gagal menyalin. Tekan lama alamat untuk menyalinnya."
+    },
     "skyLabel": "Langit berisi agen",
     "social": {
       "failed": "Belum bisa memasukkanmu sekarang. Coba lagi.",
@@ -29,7 +51,7 @@
     "server": {
       "line": "Server: {{host}} ·",
       "change": "Ganti",
-      "title": "Di mana agentes.chat-mu?",
+      "title": "Di mana DougBot-mu?",
       "subtitle": "Masukkan nama sebelum .mydoug.app saja atau alamat lengkap server.",
       "label": "Alamat server",
       "placeholder": "studio.mydoug.app",
@@ -41,7 +63,7 @@
       "footChoose": "Server dan bahasa",
       "footServer": "Server lain",
       "footLanguage": "Bahasa",
-      "footCloud": "Masuk ke agentes.chat Cloud",
+      "footCloud": "Masuk ke DougBot Cloud",
       "footOn": "Masuk ke {{host}}",
       "footSwitch": "Ganti",
       "now": "Sekarang di {{host}}",
@@ -49,7 +71,7 @@
       "unreachable": "Kami tidak bisa menjangkau {{host}}. Periksa alamat dan koneksimu, lalu coba lagi.",
       "unreachableTailscale": "Kami tidak bisa menjangkau {{host}}. Server ini ada di Tailscale: buka aplikasi Tailscale, hubungkan, lalu coba lagi. Sudah terhubung? Komputer servernya mungkin sedang tidur atau aplikasinya ditutup.",
       "certificate": "Sertifikat {{host}} tidak valid. Hubungi orang yang mengelola server.",
-      "notAgentes": "{{host}} bukan server agentes.chat. Periksa alamatnya.",
+      "notDougBot": "{{host}} bukan server DougBot. Periksa alamatnya.",
       "needsHttps": "{{host}} belum memakai HTTPS, padahal aplikasi ponsel memerlukannya. Jalankan lagi pemasang di server lalu pilih Tailscale atau domain.",
       "serverTooOld": "{{host}} perlu diperbarui agar bisa dipakai dengan aplikasi ini.",
       "appTooOld": "Perbarui aplikasi DougBot untuk memakai {{host}}.",
@@ -69,7 +91,7 @@
       "confirm": "Hubungkan",
       "notNow": "Nanti saja",
       "checking": "Memeriksa server…",
-      "notALink": "Tautan ini bukan dari server agentes.chat.",
+      "notALink": "Tautan ini bukan dari server DougBot.",
       "tokenFailed": "Kode sudah kedaluwarsa atau sudah dipakai. Masuk dengan emailmu, atau tampilkan kode baru di komputer.",
       "tokenFailedStill": "Kode sudah kedaluwarsa atau sudah dipakai. Anda tetap masuk. Tampilkan kode baru di komputer.",
       "signInSlow": "Proses masuk lebih lama dari seharusnya. Masuk dengan emailmu, atau tampilkan kode baru di komputer."
@@ -77,7 +99,7 @@
     "scan": {
       "hint": "Arahkan ke kode QR di komputer",
       "typeAddress": "Ketik alamatnya",
-      "notOurs": "Kode QR ini bukan dari server agentes.chat.",
+      "notOurs": "Kode QR ini bukan dari server DougBot.",
       "cameraTitle": "Pakai kamera",
       "cameraText": "Kamera hanya dipakai untuk membaca kode QR.",
       "allow": "Izinkan kamera",

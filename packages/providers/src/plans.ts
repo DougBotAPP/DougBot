@@ -207,6 +207,7 @@ export const CODING_PLANS = {
         { id: "hy4-flash", label: "Hy4 Flash", tag: "cheap", maker: "Tencent" },
         { id: "hy4-preview", label: "Hy4 Preview", maker: "Tencent" },
         { id: "step-5-preview", label: "Step 5 Preview", maker: "StepFun" },
+        { id: "muse-ember-1.1", label: "Muse Ember 1.1", tag: "cheap", maker: "Meta" },
         {
           id: "muse-spark-1.3-contributor",
           label: "Muse Spark 1.3 Contributor",

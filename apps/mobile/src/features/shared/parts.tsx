@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { glassHeaderOptions, IOS_NAV_BAR, needsHeaderBlur, TAB_BADGE } from "@/lib/nav";
+import { IOS_NAV_BAR, needsHeaderBlur, TAB_BADGE } from "@/lib/nav";
 import {
   BarPressable,
   Button,
@@ -32,7 +32,9 @@ import {
   useTheme,
 } from "@/ui";
 import { glassLook } from "@/ui/glass-look";
+import { useGlassPushedOptions } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { useFontScale } from "@/ui/text-scale";
 import { leadBox } from "@/ui/type-scale";
 import { useColors } from "./hooks";
@@ -239,9 +241,9 @@ export function PushedHeader({
   /** The screen sits on the grouped gray (the bar matches it where it is opaque: Android). */
   grouped?: boolean;
 }) {
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
   const scrollUnder = useScrollUnderPushedOptions();
-  const glassBar = useMemo(() => glassBarOptions(scheme), [scheme]);
+  const glassBar = useGlassPushedOptions();
   const barTone = grouped && Platform.OS === "android" ? colors.grouped : null;
   // On the web (only the screen harness runs the app there, harness/README.md) the stack draws its own bar, 64 tall;
   // it is drawn at the iPhone's 44 under the status bar, so the harness shows the phone's screen and not the web's.
@@ -333,15 +335,6 @@ export function PushedHeader({
     ],
   );
   return <Stack.Screen options={options} />;
-}
-
-/**
- * Frosted glass top bar (`PushedHeader glass`): delegates to `glassHeaderOptions` so conversations keep native
- * material blur over scroll-under content on iOS, translucent tint on Android, and backdrop-filter blur on web,
- * while retaining native bar button items and `useHeaderHeight` layout metrics.
- */
-function glassBarOptions(scheme: "light" | "dark"): NativeStackNavigationOptions {
-  return glassHeaderOptions(scheme, Platform.OS, Platform.Version) as NativeStackNavigationOptions;
 }
 
 /** A word on the right of a pushed screen's bar that saves (`PushedHeader`'s `action`). */
@@ -463,15 +456,20 @@ const styles = StyleSheet.create({
  * asks for you: an approval) is the same glass; the card's own words say it waits.
  */
 export function useSurface(_elevation: "e1" | "e2" = "e1") {
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
-  return useMemo(() => glassSurface(scheme), [scheme]);
+  return useMemo(() => glassSurface(scheme, simple), [scheme, simple]);
 }
 
 /** The glass card as one style: a flat translucent fill and the rim (`useSurface`, `GlassCard` without its gradient). */
-export function glassSurface(scheme: "light" | "dark") {
-  const look = glassLook(scheme, "card");
+export function glassSurface(scheme: "light" | "dark", simple = false) {
+  const look = glassLook(scheme, "card", simple);
   return {
-    backgroundColor: scheme === "dark" ? "rgba(236, 240, 244, 0.055)" : "rgba(255, 255, 255, 0.78)",
+    backgroundColor: simple
+      ? look.solid
+      : scheme === "dark"
+        ? "rgba(236, 240, 244, 0.055)"
+        : "rgba(255, 255, 255, 0.78)",
     ...look.rim,
     borderWidth: look.rimWidth,
   };

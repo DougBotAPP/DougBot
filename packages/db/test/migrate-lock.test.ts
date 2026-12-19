@@ -7,7 +7,7 @@ const server = process.env.TEST_DATABASE_URL;
 
 test.skipIf(!server)("processes booting together take turns on the migrations: each one is recorded once", async () => {
   const admin = postgres(server as string, { max: 1, onnotice: () => {} });
-  const name = `agenteschat_test_${crypto.randomUUID().replaceAll("-", "")}`;
+  const name = `dougbot_test_${crypto.randomUUID().replaceAll("-", "")}`;
   await admin.unsafe(`create database ${name}`);
   const url = new URL(server as string);
   url.pathname = `/${name}`;

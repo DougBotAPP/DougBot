@@ -38,6 +38,30 @@ describe("migrations", () => {
     );
     expect(rows.map((r) => r.table_name)).toEqual([]);
   });
+
+  test("WhatsApp hot-path and background-sweep indexes install cleanly", async () => {
+    const wanted = [
+      "whatsapp_chats_lid",
+      "whatsapp_messages_sender_name",
+      "whatsapp_messages_chat_order",
+      "agent_runs_ended_inbox_idx",
+      "portal_post_notes_draft_idx",
+    ];
+    const rows = rowsOf<{ indexname: string }>(
+      await db.execute(sql`
+        select indexname from pg_indexes
+        where schemaname = 'public'
+          and indexname in (
+            'whatsapp_chats_lid',
+            'whatsapp_messages_sender_name',
+            'whatsapp_messages_chat_order',
+            'agent_runs_ended_inbox_idx',
+            'portal_post_notes_draft_idx'
+          )
+        order by indexname`),
+    );
+    expect(rows.map((r) => r.indexname)).toEqual([...wanted].sort());
+  });
 });
 
 describe("agents", () => {
@@ -72,6 +96,18 @@ describe("messages partitioning", () => {
     const thisMonth = `messages_${now.getUTCFullYear()}_${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
     expect(names).toContain(thisMonth);
     expect(names.length).toBe(4); // default + current + 2 ahead
+  });
+
+  test("fresh database objects and the partition lock belong to DougBot", async () => {
+    const names = rowsOf(
+      await db.execute(sql`
+      select relname from pg_class where relnamespace = 'public'::regnamespace and relname ilike '%agentes%'
+      union all select proname from pg_proc where pronamespace = 'public'::regnamespace
+        and (proname ilike '%agentes%' or prosrc ilike '%agentes%')
+      union all select typname from pg_type where typnamespace = 'public'::regnamespace and typname ilike '%agentes%'
+    `),
+    );
+    expect(names).toEqual([]);
   });
 
   test("ensureMessagePartitions is idempotent", async () => {

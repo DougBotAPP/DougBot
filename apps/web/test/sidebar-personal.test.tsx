@@ -278,7 +278,7 @@ describe("a personal workspace's sidebar", () => {
     // An app not connected yet runs the usual flow from here, and the card waits for the provider's way back.
     await click(within(suggested).getByRole("button", { name: "Conectar" }));
     expect(screen().getByRole("dialog", { name: /Notion/ })).toBeTruthy();
-    const saved = JSON.parse(sessionStorage.getItem("agentes:new-agent") ?? "null") as { sel: string; pending: string };
+    const saved = JSON.parse(sessionStorage.getItem("dougbot:new-agent") ?? "null") as { sel: string; pending: string };
     expect(saved).toMatchObject({ sel: "gabi", pending: "notion" });
   });
 
@@ -343,7 +343,7 @@ describe("a personal workspace's sidebar", () => {
       instructions: "Só perguntas, nunca respostas.",
     };
     sessionStorage.setItem(
-      "agentes:new-agent",
+      "dougbot:new-agent",
       JSON.stringify({
         org: ORG_ID,
         at: Date.now(),
@@ -368,7 +368,7 @@ describe("a personal workspace's sidebar", () => {
     expect(within(uses).getByRole("button", { name: /Notion/ }).textContent).toContain("Lê e escreve");
     // Its parameters leave the address, and nothing waits any more.
     expect(window.location.search).toBe("");
-    expect(sessionStorage.getItem("agentes:new-agent")).toBeNull();
+    expect(sessionStorage.getItem("dougbot:new-agent")).toBeNull();
   });
 
   test("from scratch, the card asks what it will do and offers names that fit it (ADR 0164)", async () => {

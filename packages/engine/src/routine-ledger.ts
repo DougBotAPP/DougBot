@@ -473,6 +473,8 @@ export async function recordRoutineReportMessage(
     channelId: string;
     threadId: string | null;
     text?: string;
+    /** Its report said nothing changed: linked to the run, and its creator isn't called for it. */
+    nothingNew?: boolean;
   },
 ) {
   const [row] = await deps.db
@@ -483,6 +485,7 @@ export async function recordRoutineReportMessage(
     )
     .returning({ routineId: routineRuns.routineId });
   if (!row) return false;
+  if (input.nothingNew) return true;
   await notifyRoutineFinished(deps, {
     orgId: input.orgId,
     routineId: row.routineId,

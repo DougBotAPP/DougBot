@@ -122,6 +122,11 @@ export interface OutgoingMail {
   forwardOf?: string;
   /** Files that go with a new message, a reply or a draft (a forward carries its original's). */
   attachments?: OutgoingAttachment[];
+  /**
+   * The same message asked again (a retry after a timeout) carries the same key, so a sender that takes one (an agent's
+   * own mailbox: MillionSend, DougBot's mail relay) sends it once. Absent: a fresh key each time.
+   */
+  idempotencyKey?: string;
 }
 
 export interface MailProvider {

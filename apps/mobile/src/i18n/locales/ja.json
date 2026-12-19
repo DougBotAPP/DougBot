@@ -11,6 +11,28 @@
     "or": "または"
   },
   "auth": {
+    "demo": {
+      "welcome": "どのように始めますか？",
+      "try": "ログインせずに Doug を試す",
+      "example": "架空のデータを使ったデモ",
+      "intro": "こんにちは、Doug です！",
+      "prompt": "このメモをどうしましょうか？",
+      "meeting": "リアとの打ち合わせ",
+      "note": "今日ビアがショーウィンドウの見積書を送る。金曜までにリアが承認すれば、月曜にカイオが設置する。",
+      "askTasks": "タスクを整理する",
+      "askDraft": "リアへのメッセージを書く",
+      "tasks": "担当と作業",
+      "quote": "ビアが今日見積書を送る。",
+      "approve": "リアが金曜までに見積もりを承認する。",
+      "install": "承認後、月曜にカイオがショーウィンドウを設置する。",
+      "draft": "リアへの下書き",
+      "message": "リアさん、こんにちは。今日ビアからショーウィンドウの見積書をお送りします。金曜までにご返信いただけますか？ 承認いただければ月曜にカイオが設置します。",
+      "start": "Doug の使い始め方",
+      "computer": "パソコンで始める",
+      "download": "パソコンでこのアドレスを開くと DougBot を無料でインストールできます。",
+      "copy": "インストールリンクをコピー",
+      "copyFailed": "コピーできませんでした。アドレスを長押ししてコピーしてください。"
+    },
     "skyLabel": "エージェントのいる空",
     "social": {
       "failed": "今はログインできませんでした。もう一度お試しください。",
@@ -29,7 +51,7 @@
     "server": {
       "line": "サーバー: {{host}} ·",
       "change": "変更",
-      "title": "あなたのagentes.chatはどこにありますか？",
+      "title": "あなたのDougBotはどこにありますか？",
       "subtitle": ".mydoug.app の前の名前だけ、またはサーバーの完全なアドレスを入力してください。",
       "label": "サーバーのアドレス",
       "placeholder": "studio.mydoug.app",
@@ -41,7 +63,7 @@
       "footChoose": "サーバーと言語",
       "footServer": "別のサーバー",
       "footLanguage": "言語",
-      "footCloud": "agentes.chat Cloud にログイン中",
+      "footCloud": "DougBot Cloud にログイン中",
       "footOn": "ログイン先: {{host}}",
       "footSwitch": "変更",
       "now": "{{host}}に接続中",
@@ -49,7 +71,7 @@
       "unreachable": "{{host}}に接続できません。アドレスと接続を確認して、もう一度お試しください。",
       "unreachableTailscale": "{{host}}に接続できません。Tailscale上のサーバーです。Tailscaleアプリを開いて接続し、もう一度お試しください。すでに接続済みの場合は、サーバーのコンピュータがスリープ中か、アプリが閉じている可能性があります。",
       "certificate": "{{host}}の証明書が無効です。サーバーの管理者に相談してください。",
-      "notAgentes": "{{host}}はagentes.chatのサーバーではありません。アドレスを確認してください。",
+      "notDougBot": "{{host}}はDougBotのサーバーではありません。アドレスを確認してください。",
       "needsHttps": "{{host}} は HTTPS に対応していません。スマホアプリには HTTPS が必要です。サーバーでインストーラーをもう一度実行し、Tailscale かドメインを選んでください。",
       "serverTooOld": "このアプリで使うには、{{host}}の更新が必要です。",
       "appTooOld": "{{host}}を使うには、agentesアプリを更新してください。",
@@ -69,7 +91,7 @@
       "confirm": "接続",
       "notNow": "あとで",
       "checking": "サーバーを確認中…",
-      "notALink": "このリンクはagentes.chatのサーバーのものではありません。",
+      "notALink": "このリンクはDougBotのサーバーのものではありません。",
       "tokenFailed": "コードの有効期限が切れたか、すでに使われています。メールアドレスでログインするか、コンピューターで新しいコードを表示してください。",
       "tokenFailedStill": "コードは期限切れか使用済みです。ログインしたままです。パソコンで新しいコードを表示してください。",
       "signInSlow": "ログインに時間がかかっています。メールアドレスでログインするか、コンピューターで新しいコードを表示してください。"
@@ -77,7 +99,7 @@
     "scan": {
       "hint": "コンピューターに表示されたQRコードにかざしてください",
       "typeAddress": "アドレスを入力",
-      "notOurs": "このQRコードはagentes.chatのサーバーのものではありません。",
+      "notOurs": "このQRコードはDougBotのサーバーのものではありません。",
       "cameraTitle": "カメラを使う",
       "cameraText": "QRコードの読み取りにだけ使います。",
       "allow": "カメラを許可",

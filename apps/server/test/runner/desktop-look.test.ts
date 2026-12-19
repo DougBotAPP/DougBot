@@ -416,7 +416,7 @@ test("Browser: the runner's own command with the desktop's socket, nothing else;
 });
 
 test("the apps menu: Browser, Files and Terminal first, then whatever else is installed, then Settings; nothing twice", () => {
-  const home = "/srv/work/dev-01a142cb/.agentes/home";
+  const home = "/srv/work/dev-01a142cb/.dougbot/home";
   const menu = textOf(home, look(), ".config/menus/xfce-applications.menu");
   expect(menu).toContain('<MergeFile type="parent"/>');
   expect(
@@ -474,7 +474,7 @@ test("the apps menu: Browser, Files and Terminal first, then whatever else is in
 });
 
 test("the rest: one workspace, the wallpaper 1:1, no desktop icons, the theme the computer has, the terminal's colors", () => {
-  const home = "/srv/work/dev-01a142cb/.agentes/home";
+  const home = "/srv/work/dev-01a142cb/.dougbot/home";
   const desktop = textOf(home, look(), `${XFCONF}/xfce4-desktop.xml`);
   expect(desktop).toContain(
     `<property name="last-image" type="string" value="${home}/.local/share/agentes/wallpaper.png"/>`,
@@ -499,9 +499,9 @@ test("the rest: one workspace, the wallpaper 1:1, no desktop icons, the theme th
   )?.[1];
   expect(palette?.split(";")).toHaveLength(16);
   // A home path is an attribute's text, whatever it holds.
-  const odd = '/srv/a&b "c"/.agentes/home';
+  const odd = '/srv/a&b "c"/.dougbot/home';
   expect(textOf(odd, look(), `${XFCONF}/xfce4-desktop.xml`)).toContain(
-    'value="/srv/a&amp;b &quot;c&quot;/.agentes/home/.local/share/agentes/wallpaper.png"',
+    'value="/srv/a&amp;b &quot;c&quot;/.dougbot/home/.local/share/agentes/wallpaper.png"',
   );
 });
 
@@ -516,10 +516,10 @@ test("the terminal: the agent's name in the prompt and the title, from the look'
     [
       "# The desktop's Terminal: the shell's own setup, then the agent's name in the prompt and the window's title.",
       "[ -r ~/.bashrc ] && . ~/.bashrc",
-      "AGENTES_NAME='Ada'",
+      "DOUGBOT_NAME='Ada'",
       "shopt -s promptvars",
-      String.raw`PS1='\[\e]0;$AGENTES_NAME: \w\a\]\[\e[1;32m\]$AGENTES_NAME\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '`,
-      `[ -n "\${AGENTES_TERMINAL_NOTE-}" ] && printf '%s\\n\\n' "$AGENTES_TERMINAL_NOTE"; unset AGENTES_TERMINAL_NOTE`,
+      String.raw`PS1='\[\e]0;$DOUGBOT_NAME: \w\a\]\[\e[1;32m\]$DOUGBOT_NAME\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '`,
+      `[ -n "\${DOUGBOT_TERMINAL_NOTE-}" ] && printf '%s\\n\\n' "$DOUGBOT_TERMINAL_NOTE"; unset DOUGBOT_TERMINAL_NOTE`,
       // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameters, not a template literal
       'PROMPT_COMMAND="history -a${PROMPT_COMMAND:+; $PROMPT_COMMAND}"',
       "",
@@ -544,7 +544,7 @@ test.if(posix && existsSync("/bin/bash"))(
     writeFileSync(file, fileOf(home, look({ agent: { handle: "ana", name } }), `${LOOK_DIR}/bashrc`));
     // The computer's own /etc/bash.bashrc may greet an interactive shell: the answer is what follows the marks.
     writeFileSync(path.join(home, ".hushlogin"), "");
-    const run = spawnSync("/bin/bash", ["--rcfile", file, "-i", "-c", 'printf "@@%s@@%s" "$AGENTES_NAME" "$PS1"'], {
+    const run = spawnSync("/bin/bash", ["--rcfile", file, "-i", "-c", 'printf "@@%s@@%s" "$DOUGBOT_NAME" "$PS1"'], {
       cwd: home,
       env: { HOME: home, PATH: "/usr/bin:/bin", TERM: "dumb" },
       encoding: "utf8",
@@ -552,7 +552,7 @@ test.if(posix && existsSync("/bin/bash"))(
     });
     const [, said, ps1 = ""] = /@@([\s\S]*)@@([\s\S]*)$/.exec(run.stdout) ?? [];
     expect(said).toBe(name);
-    expect(ps1).toContain("$AGENTES_NAME");
+    expect(ps1).toContain("$DOUGBOT_NAME");
     expect(ps1).not.toContain("pwned");
     expect(existsSync(path.join(home, "pwned"))).toBe(false);
     expect(existsSync(path.join(home, "pwned2"))).toBe(false);
@@ -692,8 +692,8 @@ test("files that change come with a new LOOK_VERSION: desktops that have the loo
   }
   // Changed the look on purpose? Bump LOOK_VERSION and put the new hash here.
   expect({ version: LOOK_VERSION, files: hash.digest("hex").slice(0, 16) }).toEqual({
-    version: 11,
-    files: "7b5fa4e9a640b30a",
+    version: 12,
+    files: "1b850057e0eb9181",
   });
 });
 
@@ -814,7 +814,7 @@ test("applied again once: a home with an older look, another theme or dock, a ne
   // The agent renamed: its prompt says the new name.
   const rcfile = path.join(home, LOOK_DIR, "bashrc");
   expect(apply(home, look({ theme: "orchis", dock: "docklike", agent: { handle: "ada", name: "Ada L." } }))).toBe(0);
-  expect(readFileSync(rcfile, "utf8")).toContain("AGENTES_NAME='Ada L.'\n");
+  expect(readFileSync(rcfile, "utf8")).toContain("DOUGBOT_NAME='Ada L.'\n");
 
   // Single-user mode moves an agent's folder with its handle: the settings name the images where they are now.
   const moved = path.join(path.dirname(home), "moved");
@@ -873,7 +873,7 @@ test("pipes left in the home (at a file's temporary name, at the marker) never h
 });
 
 test("its settings for a running session: every property its channels give a value, as xfconf-query sets it", () => {
-  const home = '/srv/a&b "c"/.agentes/home';
+  const home = '/srv/a&b "c"/.dougbot/home';
   const o = look({ theme: "orchis", dock: "docklike" });
   const settings = lookSettings(home, o);
   const set = (channel: string, property: string, type: string, value: string) => [

@@ -11,6 +11,28 @@
     "or": "veya"
   },
   "auth": {
+    "demo": {
+      "welcome": "Nasıl başlamak istersin?",
+      "try": "Oturum açmadan Doug’u tanı",
+      "example": "Kurgusal verilerle demo",
+      "intro": "Merhaba, ben Doug!",
+      "prompt": "Bu notla ne yapmamı istersin?",
+      "meeting": "Lia ile toplantı",
+      "note": "Bia bugün vitrin için fiyat teklifi gönderecek. Lia en geç cuma günü onaylarsa Caio pazartesi kurulumu yapacak.",
+      "askTasks": "Görevleri düzenle",
+      "askDraft": "Lia’ya mesaj yaz",
+      "tasks": "Kim ne yapacak?",
+      "quote": "Bia bugün teklifi gönderir.",
+      "approve": "Lia en geç cuma günü teklifi onaylar.",
+      "install": "Onaydan sonra Caio pazartesi vitrini kurar.",
+      "draft": "Lia için taslak",
+      "message": "Merhaba Lia! Bia bugün vitrin için fiyat teklifini gönderecek. En geç cuma günü yanıt verebilir misin? Onaylarsan Caio pazartesi kurulumu yapabilir.",
+      "start": "Doug’u kullanmaya başlama",
+      "computer": "Bilgisayarında başla",
+      "download": "DougBot’u ücretsiz kurmak için bu adresi bilgisayarında aç.",
+      "copy": "Kurulum bağlantısını kopyala",
+      "copyFailed": "Bağlantı kopyalanamadı. Kopyalamak için adrese basılı tut."
+    },
     "skyLabel": "Ajanlarla dolu gökyüzü",
     "social": {
       "failed": "Şu anda giriş yapılamadı. Tekrar deneyin.",
@@ -29,7 +51,7 @@
     "server": {
       "line": "Sunucu: {{host}} ·",
       "change": "Değiştir",
-      "title": "agentes.chat'iniz nerede?",
+      "title": "DougBot'iniz nerede?",
       "subtitle": "Yalnızca .mydoug.app öncesindeki adı veya sunucunun tam adresini girin.",
       "label": "Sunucu adresi",
       "placeholder": "studio.mydoug.app",
@@ -41,7 +63,7 @@
       "footChoose": "Sunucu ve dil",
       "footServer": "Başka bir sunucu",
       "footLanguage": "Dil",
-      "footCloud": "agentes.chat Cloud hesabına giriliyor",
+      "footCloud": "DougBot Cloud hesabına giriliyor",
       "footOn": "{{host}} sunucusuna giriş yapıyorsunuz",
       "footSwitch": "Değiştir",
       "now": "Şu an {{host}} sunucusundasınız",
@@ -49,7 +71,7 @@
       "unreachable": "{{host}} sunucusuna ulaşamıyoruz. Adresi ve bağlantınızı kontrol edip tekrar deneyin.",
       "unreachableTailscale": "{{host}} adresine ulaşamıyoruz. Tailscale üzerinde: Tailscale uygulamasını açın, bağlanın ve tekrar deneyin. Zaten bağlı mısınız? Sunucunun bilgisayarı uykuda ya da uygulaması kapalı olabilir.",
       "certificate": "{{host}} sertifikası geçerli değil. Sunucuyu yöneten kişiyle konuşun.",
-      "notAgentes": "{{host}} bir agentes.chat sunucusu değil. Adresi kontrol edin.",
+      "notDougBot": "{{host}} bir DougBot sunucusu değil. Adresi kontrol edin.",
       "needsHttps": "{{host}} adresinde HTTPS yok ve telefon uygulaması bunu gerektiriyor. Sunucuda yükleyiciyi yeniden çalıştırıp Tailscale veya bir alan adı seçin.",
       "serverTooOld": "{{host}} bu uygulamayla çalışmak için güncellenmeli.",
       "appTooOld": "{{host}} sunucusunu kullanmak için DougBot uygulamasını güncelleyin.",
@@ -70,7 +92,7 @@
       "confirm": "Bağlan",
       "notNow": "Şimdi değil",
       "checking": "Sunucu kontrol ediliyor…",
-      "notALink": "Bu bağlantı bir agentes.chat sunucusuna ait değil.",
+      "notALink": "Bu bağlantı bir DougBot sunucusuna ait değil.",
       "tokenFailed": "Kodun süresi doldu ya da kod zaten kullanıldı. E-postanızla giriş yapın veya bilgisayarda yeni bir kod gösterin.",
       "tokenFailedStill": "Kodun süresi doldu veya kod zaten kullanıldı. Oturumunuz açık kalıyor. Bilgisayarda yeni bir kod gösterin.",
       "signInSlow": "Giriş beklenenden uzun sürüyor. E-postanızla giriş yapın veya bilgisayarda yeni bir kod gösterin."
@@ -78,7 +100,7 @@
     "scan": {
       "hint": "Kamerayı bilgisayardaki QR koda tutun",
       "typeAddress": "Adresi yaz",
-      "notOurs": "Bu QR kod bir agentes.chat sunucusuna ait değil.",
+      "notOurs": "Bu QR kod bir DougBot sunucusuna ait değil.",
       "cameraTitle": "Kamerayı kullanın",
       "cameraText": "Yalnızca QR kodu okumak için kullanılır.",
       "allow": "Kameraya izin ver",

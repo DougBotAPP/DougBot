@@ -67,8 +67,8 @@ vira o subdomínio. O servidor do cliente recebe `DOUG_CLIENT_CODE=064`.
    externo.
 6. **O proxy** (Caddy), em um destes dois modos, definidos em "O proxy" mais abaixo: o do MVP, que usa o
    proxy que já roda na máquina, ou um Caddy próprio, só para uma máquina dedicada.
-7. **A imagem do servidor** (`agentes-zim:doug-<sha>`, a mesma da instância principal) já
-   construída nesta máquina. Sem `--imagem`, o `novo` usa a `agentes-zim:doug-*` mais nova que achar.
+7. **A imagem do servidor** (`dougbot:doug-<sha>`, a mesma da instância principal) já
+   construída nesta máquina. Sem `--imagem`, o `novo` usa a `dougbot:doug-*` mais nova que achar. Sem uma tag de versão, tenta `dougbot:current`. Para permitir a volta, prefira uma tag imutável.
 8. **Disco.** A cota é de 40 GB por cliente (`DOUG_CLIENT_QUOTA_GB`). O `novo` se recusa a criar um
    cliente quando o disco não cobre a cota de todos: o que falta a cada cliente de hoje para chegar à
    cota dele, mais a cota do novo (com root, mede o `dados/` de cada um; leva um tempo com muitos). Arquivos grandes devem ir para o armazenamento externo
@@ -146,6 +146,14 @@ registra o cliente no fim, quando tudo funciona.
 
 ## Operação
 
+Em instalações novas, serviço, usuário e banco são `dougbot`. O projeto continua
+`doug-<codigo>`. Antes de atualizar, `doug-cliente compose 064 --dry-run` mostra os nomes
+instalados sem alterar arquivos. Clientes antigos conservam `agentes`, o alias do proxy,
+o segredo `AGENTES_SECRET`, as pastas montadas e a conta do bot. Use o comando `compose`
+para atualizar o modelo. Copiar o YAML novo sobre um cliente antigo perderia essa identificação.
+Se a montagem ou o código do cliente não conferir, recupere o Compose e o `.env` originais.
+Para restaurar o banco, veja [ATUALIZAR.md](ATUALIZAR.md#como-o-health-é-lido).
+
 ```sh
 doug-cliente lista                              # clientes, porta, estado e imagem
 doug-cliente parar 064                          # para a stack (os dados ficam)
@@ -154,7 +162,7 @@ doug-cliente backup 064                         # dump do banco em /opt/doug-cli
 doug-cliente compose 064                        # reinstala o compose.yml e acrescenta ao .env o que o modelo ganhou
 doug-cliente remover 064                        # pede confirmação, faz backup, tira do ar e do proxy
 doug-cliente remover 064 --apagar-dados         # idem, arquiva dados/files num tar e apaga a pasta
-doug-cliente novo 064 café-sol "Café Sol" --reusar-codigo   # o código de um cliente removido, para outro cliente (veja "Backups")
+doug-cliente novo 064 cafe-sol "Café Sol" --reusar-codigo   # o código de um cliente removido, para outro cliente (veja "Backups")
 doug-cliente cota                               # uso de disco de cada cliente contra a cota
 doug-cliente religar-proxy                      # modo externo: liga o proxy à rede de cada cliente e recarrega (depois de recriar o proxy)
 doug-cliente limpar-backups 064 --antes 2026-12-17 [--slug padaria-aurora]   # apaga os manual-* e remocao-* anteriores (veja "Backups e dados de quem saiu")
@@ -171,25 +179,25 @@ com ela ocupada, esperam até `DOUG_TRAVA_ESPERA` s (120) e saem com erro.
   limite no `compose.cliente.yml`): reinstala o `compose.yml` do cliente a partir do modelo e acrescenta
   ao `.env` só as variáveis que faltam, sem mexer nas que existem; passa todo o `dados/files` ao uid do
   `.env` (`chown -hR`, para o cliente que veio com os arquivos de outro uid) e, no modo externo, liga o
-  proxy à rede do cliente se ela existir. Não inventa segredo: sem `AGENTES_SECRET` ou
+  proxy à rede do cliente se ela existir. Não inventa segredo: sem `DOUGBOT_SECRET` ou
   `POSTGRES_PASSWORD` no `.env`, recusa. Para aplicar: `doug-cliente iniciar <codigo>`.
 - **`iniciar`** sobe a stack e espera o `/api/health`. No modo externo, se o `up` falha com o proxy
   ligado à rede do cliente (uma sub-rede ou um `ipam` que mudou no `compose.yml`: o Compose não recria
   uma rede com alguém ligado), desliga o proxy dessa rede, sobe de novo e liga o proxy outra vez; no fim
   religa o proxy se ele estiver fora da rede (o contêiner dele foi recriado).
 - **`remover`** pede para você digitar o slug (com `--apagar-dados`, `APAGAR <slug>`; `--sim` pula a
-  pergunta, para scripts). O servidor do cliente é parado antes do dump (`stop agentes`: nada é gravado
+  pergunta, para scripts). O servidor do cliente é parado antes do dump (`stop dougbot`: nada é gravado
   entre o dump e o fim; o Postgres fica no ar para o dump), e o backup do banco vem antes de qualquer
   outra coisa. **Se algo falhar depois de parar o servidor e antes de derrubar a stack** (o dump, o tar,
   o `.env` copiado, desligar o proxy da rede, o próprio `down`), o servidor é religado (`up -d
-  agentes`) e o proxy volta à rede dele, e a mensagem diz o que foi feito: religou ou, se nem isso deu,
+  dougbot`) e o proxy volta à rede dele, e a mensagem diz o que foi feito: religou ou, se nem isso deu,
   que o servidor continua parado e que comando rodar (`iniciar`, `religar-proxy`); nada é removido.
   Depois do `down` a remoção não volta atrás, e cada falha dali diz onde as coisas ficaram. Sem
   `--apagar-dados`, a pasta inteira (com `dados/` e `.env`) vai para `/opt/doug-clientes/removidos/` e o
   código e o slug ficam livres. Com `--apagar-dados`, antes de apagar a pasta o script **arquiva
   `dados/files` num tar** (`remocao-<slug>-<data>-files.tar`, 600) ao lado do dump, em
   `/opt/doug-clientes/backups/<codigo>/`, com o servidor parado (a confirmação e a mensagem final dizem
-  isso), e copia o `.env` (que tem o `AGENTES_SECRET`, sem o qual as chaves guardadas no backup não
+  isso), e copia o `.env` (que tem o `DOUGBOT_SECRET`, sem o qual as chaves guardadas no backup não
   abrem) também ao lado. Se o tar falhar, nada é apagado. O backup do banco é o dump; os arquivos de
   `dados/files` só entram no tar do `--apagar-dados`. Os nomes são `manual-<slug>-<data>` (`backup`) e
   `remocao-<slug>-<data>` (`remover`), ficam fora de `dados/`, e a poda de backups do
@@ -221,12 +229,12 @@ nessa rede (não o nome do contêiner, que o Compose escolhe e muda de versão p
 
 ```
 padaria-aurora.dougbot.app {
-	reverse_proxy doug-064-agentes:3000
+	reverse_proxy doug-064-dougbot:3000
 	...
 }
 ```
 
-O alias leva o código (`doug-064-agentes`) porque **o proxy fica ligado à rede de todos os clientes**: um alias igual nas redes de dois clientes cairia no cliente errado. Essa ligação também
+O alias leva o código (`doug-064-dougbot`) porque **o proxy fica ligado à rede de todos os clientes**: um alias igual nas redes de dois clientes cairia no cliente errado. Essa ligação também
 quer dizer que quem controla o proxy alcança o servidor de qualquer cliente; o servidor de um cliente,
 por sua vez, só vê o proxy (o `.2` da rede dele), nunca a rede de outro cliente.
 
@@ -237,14 +245,14 @@ publicada, só para o `/api/health` do `doug-cliente` e do `doug-atualizar-clien
 `.env`, `DOUG_HOST_PORT`, e do `clientes.tsv`, e precisam que sejam a mesma): o proxy não passa por ela.
 
 **O que mudar uma vez no compose da instância principal** (nesta máquina,
-`/opt/agentes-chat/docker-compose.override.yml`; o `docker-compose.yml` fica como está): montar a
+`/opt/dougbot/docker-compose.override.yml`; o `docker-compose.yml` fica como está): montar a
 pasta dos sites no Caddy e importá-la no Caddyfile.
 
 ```yaml
 services:
   caddy:
     volumes:
-      - /opt/agentes-chat/caddy-errors:/srv/doug-errors:ro   # o que já existe
+      - /opt/dougbot/caddy-errors:/srv/doug-errors:ro   # o que já existe
       - /opt/doug-clientes/proxy:/etc/caddy/clientes:ro      # NOVO: a pasta dos sites (host:contêiner)
 configs:
   caddyfile:
@@ -271,13 +279,13 @@ E na `/opt/doug-clientes/doug-cliente.conf`, com o nome do contêiner (`docker p
 
 ```
 DOUG_PROXY_MODE=externo
-DOUG_PROXY_CONTAINER=agentes-chat-caddy-1
+DOUG_PROXY_CONTAINER=dougbot-caddy-1
 DOUG_PROXY_SITES_DIR=/opt/doug-clientes/proxy
-DOUG_PROXY_RELOAD="docker exec agentes-chat-caddy-1 caddy reload --config /etc/caddy/Caddyfile"
+DOUG_PROXY_RELOAD="docker exec dougbot-caddy-1 caddy reload --config /etc/caddy/Caddyfile"
 DOUG_PROXY_CADDYFILE=/etc/caddy/Caddyfile
 ```
 
-(`agentes-chat-caddy-1` é um exemplo: use o nome que o `docker ps` mostrar. `DOUG_PROXY_CADDYFILE` já
+(`dougbot-caddy-1` é um exemplo: use o nome que o `docker ps` mostrar. `DOUG_PROXY_CADDYFILE` já
 vale `/etc/caddy/Caddyfile` se você não o puser.) O `novo` e o `remover` rodam o `DOUG_PROXY_RELOAD`
 depois de escrever ou tirar um arquivo; se ele falhar, o arquivo volta ao que era e o `novo` para sem
 registrar o cliente. Sem `DOUG_PROXY_RELOAD`, o script só avisa.
@@ -304,15 +312,24 @@ por ela e conferem que são iguais, também no modo externo, em que o proxy fala
 rede do cliente e não a usa. **Não tire essa porta.**
 
 Ela não é privada. `127.0.0.1` é de todos os logins da máquina, e o Docker entrega ao servidor o que
-chega nela pelo gateway da rede do cliente (`.1`), que está dentro de `TRUSTED_PROXIES`
-(`10.64.<código>.0/24`, a rede inteira: o servidor só aceita o `X-Forwarded-For` de quem vem dessa
-faixa, e o proxy é o `.2`). Na prática, **qualquer login local conversa com o servidor de qualquer
+chega nela pelo gateway da rede do cliente (`.1`). O servidor aceita o `X-Forwarded-For` de quem está em
+`TRUSTED_PROXIES` (`10.64.<código>.0/24`, a rede inteira; o proxy é o `.2`) e também de qualquer
+endereço de loopback ou de rede privada, como o `.1`; só o de quem chega de um endereço público fora da
+lista é trocado pelo endereço da conexão. Na prática, **qualquer login local conversa com o servidor de qualquer
 cliente por essa porta e escolhe o `X-Forwarded-For`**, ou seja, o IP que o servidor registra e usa nos
 limites de uso e na auditoria. Isso não dá acesso a dados (a autenticação é a mesma), mas falsifica o
-IP. Se a máquina tem logins que não são da equipe, estreite o `TRUSTED_PROXIES` do `.env` do cliente
-para o endereço do proxy (`10.64.64.2/32` no modo externo; `10.64.64.1/32` no próprio, em que o Caddy
-chega pelo gateway) e aplique com `doug-cliente iniciar 064`; o `doug-cliente compose` não desfaz uma
-linha que já existe no `.env`.
+IP.
+
+Se a máquina tem logins que não são da equipe, no modo externo, ponha no `.env` do cliente o endereço do
+proxy e o modo estrito, em que só a lista conta, e aplique com `doug-cliente iniciar 064`:
+
+    TRUSTED_PROXIES=10.64.64.2/32
+    TRUSTED_PROXIES_STRICT=on
+
+Estreitar a faixa sem o modo estrito não muda nada, porque o `.1` é um endereço privado. No modo próprio
+não há como separar: o Caddy chega pelo mesmo `.1` que os logins da máquina, então use-o só numa máquina
+em que todos os logins são da equipe. O `doug-cliente compose` não desfaz uma linha que já existe no
+`.env`.
 
 **(a) `proprio`: Caddy próprio, para uma máquina dedicada.** `caddy/compose.yml` roda um Caddy só,
 na rede do host (abre 80 e 443: use só onde elas estão livres), com o `caddy/Caddyfile` importando
@@ -350,9 +367,9 @@ essa base mais o código; padrão `1000000000`; só vale para clientes novos) e 
 
 ```sh
 DOUG_PROXY_MODE=externo
-DOUG_PROXY_CONTAINER=agentes-chat-caddy-1
+DOUG_PROXY_CONTAINER=dougbot-caddy-1
 DOUG_PROXY_SITES_DIR=/opt/doug-clientes/proxy
-DOUG_PROXY_RELOAD="docker exec agentes-chat-caddy-1 caddy reload --config /etc/caddy/Caddyfile"
+DOUG_PROXY_RELOAD="docker exec dougbot-caddy-1 caddy reload --config /etc/caddy/Caddyfile"
 DOUG_DOMINIO=dougbot.app
 DOUG_CLIENT_QUOTA_GB=40
 DOUG_UID_BASE=1000000000
@@ -379,7 +396,7 @@ jurídico), cumpra-o e apague depois dele.
   (`LIMPAR REMOVIDOS`; `--sim` pula a pergunta, `--dry-run` só lista).
 - O `remover --apagar-dados` apaga a pasta, **mas guarda em `backups/<codigo>/`**: o dump do banco
   (pessoas, mensagens, as chaves guardadas, cifradas), o tar de `dados/files` (os arquivos que o
-  cliente enviou) e o `.env` (o `AGENTES_SECRET`, que abre as chaves do dump). Os três contam como
+  cliente enviou) e o `.env` (o `DOUGBOT_SECRET`, que abre as chaves do dump). Os três contam como
   dados do cliente até serem apagados.
 - Para apagar o que passou do prazo (também de um cliente já removido, e a pedido dele):
 
@@ -395,7 +412,7 @@ jurídico), cumpra-o e apague depois dele.
 ## Endpoint de modelo privado de um cliente
 
 O modelo do `.env` traz `MODEL_ENDPOINTS_PRIVATE=false`. Sem essa linha, o servidor (com
-`ALLOW_SIGNUP=false`, fora da agentes.chat Cloud) **libera** endereços privados e `http`: o cliente
+`ALLOW_SIGNUP=false`, fora da nuvem) **libera** endereços privados e `http`: o cliente
 poderia apontar um endpoint de modelo, um conector MCP, um bucket ou uma página que os agentes leem
 para serviços desta máquina (o Postgres de outro cliente, o Docker, o painel do proxy) e para o
 endpoint de metadados do provedor (`169.254.169.254`). Com `false`, só endereços públicos em https
@@ -411,12 +428,17 @@ rede do Docker alcançam.
 
 ## O bot de reuniões
 
+Defina `VOLUME` com o nome de `DOUG_MEETING_VOLUME` no `.env` do cliente. Onde a variável
+não existe, o volume se chama `doug-<código>-meeting-account`. O volume sobrevive à remoção
+da stack e contém uma sessão de login. Inclua-o no controle de backups e de retenção.
+Cada nova instalação ganha outro volume, mesmo quando reaproveita um código.
+
 Ele entra no Google Meet como convidado, ou com uma conta Google só dele quando o Meet recusa convidados deste servidor
 (qual conta usar: [`SELF_HOSTING.md`](../../SELF_HOSTING.md), "The meeting bot"). Para entrar com a conta, no servidor, e
 abrindo no navegador o endereço que o comando mostra (de outra máquina, por um túnel SSH para a porta 8093):
 
 ```
-docker run --rm -it --shm-size 512m -p 127.0.0.1:8093:8093 -v doug-<código>-meeting-account:/account \
+docker run --rm -it --shm-size 512m -p 127.0.0.1:8093:8093 -v "${VOLUME:?}:/account" \
   ghcr.io/dougbotapp/meeting-bot:latest bun sign-in.ts
 ```
 
@@ -427,7 +449,7 @@ O modelo do cliente tem o servidor, o Postgres e, como toda instalação Docker,
 `dados/whatsapp`, do root e 700), o bot de reuniões (`meeting-egress` e `meeting-bot`, este só numa
 rede interna do cliente) e o Firecrawl Local. As chaves caem na senha do Postgres do cliente; limites
 em `DOUG_WHATSAPP_*`, `DOUG_MEETING_EGRESS_*` e `DOUG_MEETING_BOT_*` do `.env`. O `doug-cliente backup`
-leva só o banco `agentes`: depois de uma restauração, cada número de WhatsApp entra de novo pelo QR code.
+leva só o banco da aplicação: depois de uma restauração, cada número de WhatsApp entra de novo pelo QR code.
 Voz, busca por vetores e o backup diário automático para um bucket ficam de fora por enquanto: o
 backup é o `doug-cliente backup`, e o do Drive do cliente se liga pelas variáveis
 `BACKUP_GOOGLE_DRIVE_*` do `.env`.

@@ -527,7 +527,7 @@ describe("a server signing in through the relay", () => {
     expect(code.server).toBe(SERVER);
     const trade = {
       origin: null,
-      headers: { "x-agentes-client": "mobile", "expo-origin": "agenteschat://" },
+      headers: { "x-dougbot-client": "mobile", "expo-origin": "agenteschat://" },
       json: { token: code.token },
     };
     const phone = browser(t);
@@ -840,7 +840,7 @@ describe("the phone app signing in through the relay", () => {
   });
 
   const APP = "dougbot:///";
-  const PHONE = { origin: null, headers: { "x-agentes-client": "mobile" } };
+  const PHONE = { origin: null, headers: { "x-dougbot-client": "mobile" } };
 
   async function phoneServer(who?: (nonce: string) => GoogleClaims | null) {
     const relayDb = await createTestDatabase();

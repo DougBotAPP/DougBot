@@ -1,4 +1,4 @@
-import type { PortalItem, PortalPlan } from "@dougbot/client";
+import type { PortalBoardCard, PortalItem, PortalPlan } from "@dougbot/client";
 import {
   isPortalOff,
   usePortalBoard,
@@ -12,8 +12,9 @@ import {
   portalClientLogos,
   portalClientName,
   portalMonthName,
-  portalPostedByMonth,
+  portalPostedEntriesByMonth,
   portalTaskNumbers,
+  portalWhen,
 } from "@dougbot/client/lib/portal";
 import { Stack } from "expo-router";
 import { type ReactElement, useState } from "react";
@@ -46,7 +47,7 @@ import { usePortalRights, usePortalWords } from "./hooks";
 import { cardOfItem, glassBoardPaint, stageDot, toScheduleOf } from "./model";
 import { PlanBoard } from "./PlanBoard";
 import { PlanCalendar } from "./PlanCalendar";
-import { ClientMark, PortalNotice } from "./parts";
+import { ClientMark, openCard, PortalNotice } from "./parts";
 import { ScheduleSheet } from "./ScheduleSheet";
 import { PostCard, StageBoard } from "./StageBoard";
 import { useClientLogo } from "./useClientLogo";
@@ -93,7 +94,7 @@ export function ClientScreen({ client, initialTab = "plan" }: { client: string; 
   const openSchedule = (start: PortalItem | null) => setScheduling({ open: true, start });
   const pull = usePullRefresh(() => Promise.all([board.refetch(), plan.refetch()]));
   const off = isPortalOff(board.error);
-  const posted = board.data?.items.posted.length ?? 0;
+  const posted = (board.data?.items.posted.length ?? 0) + (board.data?.cards.posted?.length ?? 0);
   const lists = extra === null;
   const shown = lists ? plan : board;
   const refresh = <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />;
@@ -216,6 +217,7 @@ export function ClientScreen({ client, initialTab = "plan" }: { client: string; 
             w={w}
             client={client}
             items={board.data.items.posted}
+            cards={board.data.cards.posted ?? []}
             plan={plan.data}
             numbers={numbers}
             refresh={refresh}
@@ -301,11 +303,12 @@ function ClientHead({ client, subtitle, onMore }: { client: string; subtitle: st
   );
 }
 
-/** What went out, newest first under the month it went out, as the board's cards on the board's light. */
+/** What went out or was delivered manually, newest first under the month it went out. */
 function Posted({
   w,
   client,
   items,
+  cards = [],
   plan,
   numbers,
   refresh,
@@ -313,6 +316,7 @@ function Posted({
   w: PortalWords;
   client: string;
   items: PortalItem[];
+  cards?: PortalBoardCard[];
   plan: PortalPlan | undefined;
   numbers: Map<string, number>;
   refresh: ReactElement<RefreshControlProps>;
@@ -322,10 +326,10 @@ function Posted({
   const ink = glassInk(scheme);
   const insets = useSafeAreaInsets();
   const paint = glassBoardPaint(scheme === "dark");
-  if (items.length === 0) return <EmptyState size="page" icon="check" title={w.noPosted} />;
+  if (items.length === 0 && cards.length === 0) return <EmptyState size="page" icon="check" title={w.noPosted} />;
   return (
     <ScrollView refreshControl={refresh} contentContainerStyle={[styles.posted, { paddingBottom: insets.bottom + 24 }]}>
-      {portalPostedByMonth(items).map((group) => (
+      {portalPostedEntriesByMonth(items, cards).map((group) => (
         <GlassCard key={group.month ?? "none"} radius={20} style={styles.month}>
           <View>
             <View style={styles.monthHead} accessibilityRole="header">
@@ -334,23 +338,47 @@ function Posted({
                 {group.month ? portalMonthName(i18n.language, group.month) : w.noDate}
               </RNText>
               <RNText style={[styles.tabular, styles.monthCount, { color: ink.ink3 }]}>
-                {String(group.items.length)}
+                {String(group.entries.length)}
               </RNText>
             </View>
             <View style={styles.monthCards}>
-              {group.items.map((item) => (
-                <PostCard
-                  key={item.id}
-                  w={w}
-                  client={client}
-                  item={item}
-                  card={cardOfItem(plan, item.id)}
-                  column="posted"
-                  paint={paint}
-                  numbers={numbers}
-                  posted
-                />
-              ))}
+              {group.entries.map((entry) =>
+                entry.kind === "item" ? (
+                  <PostCard
+                    key={entry.id}
+                    w={w}
+                    client={client}
+                    item={entry.item}
+                    card={cardOfItem(plan, entry.item.id)}
+                    column="posted"
+                    paint={paint}
+                    numbers={numbers}
+                    posted
+                  />
+                ) : (
+                  <Pressable
+                    key={entry.id}
+                    onPress={() => openCard(client, entry.card.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={entry.card.title}
+                    style={[styles.deliveredCard, { backgroundColor: paint.card }]}
+                  >
+                    <RNText style={[styles.deliveredTitle, { color: ink.ink }]}>{entry.card.title}</RNText>
+                    <RNText style={[styles.deliveredMeta, { color: ink.ink3 }]}>
+                      {[
+                        w.types[entry.card.type],
+                        w.manualStage.deliveredBadge,
+                        entry.card.approvalChannel
+                          ? w.externalApproval.badge(w.externalApproval.channels[entry.card.approvalChannel])
+                          : null,
+                        portalWhen(i18n.language, entry.at),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </RNText>
+                  </Pressable>
+                ),
+              )}
             </View>
           </View>
         </GlassCard>
@@ -409,5 +437,8 @@ const styles = StyleSheet.create({
   monthName: { flex: 1, minWidth: 0, fontFamily: DB_FONTES.titulo800, fontSize: 14.5 },
   monthCount: { fontFamily: DB_FONTES.texto500, fontSize: 12 },
   monthCards: { paddingHorizontal: 8, paddingBottom: 8, gap: 8 },
+  deliveredCard: { borderRadius: 14, padding: 12, gap: 4 },
+  deliveredTitle: { fontFamily: DB_FONTES.titulo700, fontSize: 15, lineHeight: 20 },
+  deliveredMeta: { fontFamily: DB_FONTES.texto400, fontSize: 12, lineHeight: 16 },
   tabular: { fontVariant: ["tabular-nums"] },
 });

@@ -364,10 +364,6 @@ export function DrivePage({
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const downloadPicked = async () => {
-    // A live file as it is now: its versions are checkpoints behind it (ADR 0196 §7).
-    for (const a of picked) await downloads.save(a, undefined, isLiveFileKind(a.kind) ? undefined : a.version);
-  };
   const copyLinks = async () => {
     await navigator.clipboard?.writeText(
       picked.map((a) => artifactLink(window.location.origin, org.id, a.id)).join("\n"),
@@ -869,7 +865,7 @@ export function DrivePage({
                     <span className="drive-selbar__label">{t("drive.selectAll", { count: shown.length })}</span>
                   </Button>
                 )}
-                <Button size="sm" variant="ghost" icon="download" onClick={() => void downloadPicked()}>
+                <Button size="sm" variant="ghost" icon="download" onClick={() => void downloads.saveMany(picked)}>
                   <span className="drive-selbar__label">{t("artifacts.download")}</span>
                 </Button>
                 <Button size="sm" variant="ghost" icon="link" onClick={() => void copyLinks()}>

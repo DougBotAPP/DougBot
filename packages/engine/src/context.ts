@@ -29,7 +29,7 @@ import {
 import { conductPolicy, FOLLOW_THROUGH } from "./conduct-policy";
 import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
 import type { SkillLearningMode } from "./context/memory-review";
-import { type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules";
+import { OTHER_SKILLS_RULE, type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules";
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
@@ -117,7 +117,13 @@ import { type AgentRun, replyThreadOf } from "./runs";
 import { screenRefLine } from "./screen-ref";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
 import { earlierSessionsBlock } from "./session-compaction";
-import { extractSkillMentions, requestedSkillsBlock, resolveRequestedSkills } from "./skill-mentions";
+import {
+  extractSkillMentions,
+  matchedWorkspaceSkillsBlock,
+  matchingWorkspaceSkills,
+  requestedSkillsBlock,
+  resolveRequestedSkills,
+} from "./skill-mentions";
 import { stretchCardOf } from "./stretch";
 import { isT3CoderAgent, T3_CODER_PLAYBOOK } from "./t3-code";
 import { channelReadersOfKindSql, memberConversationReaderSql } from "./task-access";
@@ -132,6 +138,7 @@ import { type UsableVaultSecrets, usableVaultSecretsOf } from "./vault";
 import { waitingOnPerson, waitingOnPersonBlock } from "./waiting";
 import { whatsappDirectionLine } from "./whatsapp/direction-line";
 import { whatsappGroupLine } from "./whatsapp/group-line";
+import { WORKINGS_WITHHELD, withoutWorkings, workingsOpenInRun } from "./workings";
 import { workBrief } from "./works";
 import { workspaceMode } from "./workspace-mode";
 
@@ -464,6 +471,12 @@ export interface ContextBlock extends SystemBlock {
    * conversation of the agent and the cached prefix is shared. The model brain reads it where it is.
    */
   conversation?: boolean;
+  /**
+   * The model brain's own layout of this block (docs/adr/0050-stable-prompt-prefix.md): `system` stays in its system ("" leaves the block out), and
+   * `notes`, what the trigger's words matched in it, is read with the turn's notes after the trigger (`turnNotes`), so
+   * the cached prefix doesn't move with every request. Computer brains read `text`, as before.
+   */
+  apiSplit?: { system: string; notes: string };
 }
 
 export const isConversationBlock = (block: SystemBlock) => (block as ContextBlock).conversation === true;
@@ -593,10 +606,16 @@ export function turnNotes(
 ): { system: SystemBlock[]; notes?: { at: number; text: string }; messages?: ModelMessage[] } {
   const system = blocks as readonly ContextBlock[];
   const notes = system.filter(isComputerTurnBlock);
-  if (at === undefined || notes.length === 0) return { system: [...system] };
+  const split = system.filter((b) => b.apiSplit && !isComputerTurnBlock(b));
+  if (at === undefined || notes.length + split.length === 0) return { system: [...system] };
   const level = (text: string) => text.replace(/^# /, "## ");
   const fixed = notes.filter((b) => !b.found);
-  const ordered = [...fixed.filter((b) => b.now), ...fixed.filter((b) => !b.now), ...notes.filter((b) => b.found)];
+  const ordered = [
+    ...fixed.filter((b) => b.now),
+    ...fixed.filter((b) => !b.now),
+    ...notes.filter((b) => b.found),
+    ...split.flatMap((b) => (b.apiSplit?.notes ? [{ text: b.apiSplit.notes }] : [])),
+  ];
   const current = unmarkCurrent(messages[at]);
   const last = current && fixed.some((b) => b.requestLast);
   const baseSections = [
@@ -613,7 +632,13 @@ export function turnNotes(
       ? repeatedRequestBlock(requestText, contextChars, messages.length)
       : null;
   return {
-    system: system.map((b) => (isComputerTurnBlock(b) ? { ...b, after: true } : b)),
+    system: system.map((b) =>
+      isComputerTurnBlock(b)
+        ? { ...b, after: true }
+        : b.apiSplit
+          ? { ...b, text: b.apiSplit.system, ...(b.apiSplit.system ? {} : { after: true }) }
+          : b,
+    ),
     notes: {
       at,
       text: [...baseSections, ...(repeated ? [repeated] : [])].join("\n\n"),
@@ -792,6 +817,19 @@ export interface RunContext {
  * it, and `load_skill` returns the whole skill (ADR 0137 addendum 2026-11-16).
  */
 export const SKILL_BLURB_MAX = 200;
+
+/**
+ * The model brain's note on the skills this request's words matched, read after the trigger: the same lines and
+ * rule as `# Available skills`, under a heading of its own.
+ */
+export function matchedSkillsNote(skills: readonly PromptSkillEntry[], blurb: (description: string) => string): string {
+  if (skills.length === 0) return "";
+  return [
+    "# Skills for this request",
+    ...skills.map((s) => `- ${s.name}: ${blurb(s.description)}`),
+    OTHER_SKILLS_RULE,
+  ].join("\n");
+}
 
 /** A skill's description cut at a word near `SKILL_BLURB_MAX`, on one line. */
 export function skillBlurb(description: string): string {
@@ -1032,10 +1070,10 @@ export async function buildRunContext(
   // this run was made; before any boundary, all of it.
   const session = background
     ? null
-    : await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt).catch(() => null);
+    : await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt, run.id).catch(() => null);
   // What the sessions closed before this one left (their compacted summaries), never their messages.
   const earlierSessions = session
-    ? earlierSessionsBlock(db, run.orgId, run.channelId, session.from).catch(() => null)
+    ? earlierSessionsBlock(db, run.orgId, run.channelId, session.from, session.spans).catch(() => null)
     : null;
   const rootTime = rootIsTrigger
     ? sql`${trigger.createdAt.toISOString()}::timestamptz`
@@ -1180,6 +1218,10 @@ export async function buildRunContext(
   const requester = trigger.authorUserId;
   // Another agent's request made for a person: this agent's work with that person elsewhere counts too.
   const workedFor = requester ?? samePerson?.personId ?? null;
+  // What its owner kept private is the prompt's only for whom it is open (docs/adr/doug-0201-agents-answer-the-whole-team.md
+  // §3): `told` is the agent as this run may know it.
+  const workingsOpen = await workingsOpenInRun(db, run, agent);
+  const told = workingsOpen ? agent : withoutWorkings(agent);
   // A quote reply ("why did the clone hang?"): what the run behind the quoted message did counts as here.
   const quoted = (trigger.meta?.replyTo as { messageId?: unknown } | undefined)?.messageId;
   const quotedId = typeof quoted === "string" ? quoted : null;
@@ -1499,7 +1541,7 @@ export async function buildRunContext(
   const matchedDefault = options.defaultKnowledge
     ? withMatchingDefaultKnowledge(
         options.skills ?? [],
-        [trigger.body, ...history.slice(-6).map((m) => m.body), routine?.block, issueBrief, agentInstructions(agent)]
+        [trigger.body, ...history.slice(-6).map((m) => m.body), routine?.block, issueBrief, agentInstructions(told)]
           .filter(Boolean)
           .join("\n"),
         // The trade of the workspace and of the agent's role (doug-0167).
@@ -1517,12 +1559,32 @@ export async function buildRunContext(
       }))
     : [];
   const promptSkills: PromptSkillEntry[] = [...matchedDefault, ...explicitKnowledgeExtras];
+  // The agent's own skills and the built-in knowledge its workspace's trade calls for (the same on every request), and
+  // what this request's words added to them.
+  const ownSkills: PromptSkillEntry[] = options.defaultKnowledge
+    ? withMatchingDefaultKnowledge(options.skills ?? [], "", [org.context, agent.role].filter(Boolean).join("\n"))
+    : promptSkills;
+  const ownNames = new Set(ownSkills.map((s) => s.name));
+  const matchedSkills = promptSkills.filter((s) => !ownNames.has(s.name));
   const requestedSkillsText =
     options.toolsAvailable && promptSkills.length > 0
       ? requestedSkillsBlock(
           resolveRequestedSkills(trigger.body, promptSkills, options.defaultKnowledge ? DEFAULT_KNOWLEDGE : []),
         )
       : "";
+  // A workspace skill whose own name/slug matches this request without an explicit `/skill:` mention: remind the
+  // model after the trigger to load it first. The available-skills block and its cached system stay unchanged.
+  const explicitMentions = new Set(extractSkillMentions(trigger.body));
+  const matchedWorkspaceText = options.toolsAvailable
+    ? matchedWorkspaceSkillsBlock(
+        matchingWorkspaceSkills(options.skills ?? [], trigger.body)
+          .map((s) => ({
+            slug: s.name,
+            description: s.description,
+          }))
+          .filter((s) => !explicitMentions.has(s.slug.toLowerCase())),
+      )
+    : "";
   // `houseAway` and `whatsappDirections` were loaded in parallel above.
   // Most stable first, so prompt-cache prefixes are shared: the rules are the same for every agent with the same
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
@@ -1582,7 +1644,7 @@ export async function buildRunContext(
           // right hand keeps what it was told): its own instructions follow the product's block, never replace it.
           [
             rightHand,
-            agent.instructions.trim() ? `# Your own instructions\n${demoteEmbeddedH1(agent.instructions.trim())}` : "",
+            told.instructions.trim() ? `# Your own instructions\n${demoteEmbeddedH1(told.instructions.trim())}` : "",
             houseMaterialHere ? HOUSE_SECRECY : INSTRUCTIONS_PRIVATE,
             houseAway,
             whatsappDirections,
@@ -1592,11 +1654,12 @@ export async function buildRunContext(
         : [
             `You are ${agent.name} (@${agent.handle})${agent.role ? `, ${agent.role}` : ""}, ${personal ? "one of this person's AI agents" : "an AI agent of this organization"}.`,
             // A Doug template's text is read here, never stored on the agent (docs/adr/doug-0063-protected-house-material.md).
-            agentInstructions(agent).trim()
-              ? `# Your instructions\n${demoteEmbeddedH1(agentInstructions(agent).trim())}`
+            agentInstructions(told).trim()
+              ? `# Your instructions\n${demoteEmbeddedH1(agentInstructions(told).trim())}`
               : "",
+            workingsOpen ? "" : WORKINGS_WITHHELD,
             // What it is for and when its work is done (docs/adr/doug-0162-agent-goal.md).
-            agentGoalBlock(agentGoalOf(agent.goal)),
+            agentGoalBlock(agentGoalOf(told.goal)),
             houseMaterialHere ? HOUSE_SECRECY : INSTRUCTIONS_PRIVATE,
             houseAway,
             whatsappDirections,
@@ -1618,6 +1681,16 @@ export async function buildRunContext(
       ? [
           {
             text: skillsPromptBlock(promptSkills, skillBlurb),
+            // What the request's words matched (built-in knowledge) changes per trigger: the model brain reads it after
+            // the trigger, its own skills staying in the cached system.
+            ...(matchedSkills.length > 0
+              ? {
+                  apiSplit: {
+                    system: skillsPromptBlock(ownSkills, skillBlurb),
+                    notes: matchedSkillsNote(matchedSkills, skillBlurb),
+                  },
+                }
+              : {}),
           },
         ]
       : []),
@@ -1721,6 +1794,7 @@ export async function buildRunContext(
       ? [{ turn: true, text: options.memoryReview.pendingSuggestionNote }]
       : []),
     ...(requestedSkillsText ? [{ turn: true, found: true, text: requestedSkillsText }] : []),
+    ...(matchedWorkspaceText ? [{ turn: true, found: true, text: matchedWorkspaceText }] : []),
     ...(lostMail.length > 0 ? [{ turn: true, text: lostInvitationsBlock(lostMail) }] : []),
     ...(personalBrowserNote ? [{ turn: true, text: `# Personal browser panel\n${personalBrowserNote}` }] : []),
     // The right hand's own block says it, with what they may do ("# Who you talk to").
@@ -1815,8 +1889,10 @@ export async function buildRunContext(
       : []),
   ];
   // Breakpoints: after the organization's block (shared by its agents), and after the last block that changes only
-  // with settings (the agent's, what it can do, its team, its skills); what follows changes from run to run.
-  const settled = system[2 + [capabilities, team, promptSkills.length].filter(Boolean).length];
+  // with settings (the agent's, what it can do, its team, its own skills); what follows changes from run to run. The
+  // skills the request matched are read after the trigger by the model brain (`apiSplit`): without skills of its own
+  // its skills block isn't in its system, and the breakpoint stays on the block before.
+  const settled = system[2 + [capabilities, team, ownSkills.length].filter(Boolean).length];
   if (settled) settled.cache = true;
   const systemChars = system.reduce((n, b) => n + b.text.length, 0);
 
@@ -2138,7 +2214,7 @@ async function routineContext(
       row && isRondaTarget(row.target) && !speaks
         ? "Only for a new finding or decision. Use hand_off once with message, alerts or private checks as needed. Otherwise finish quietly."
         : speaks
-          ? `${brief.report === "always" ? "every run" : "this run"}. Call hand_off once, even when nothing changed, with \`message\` (when nothing changed, say so in a line) and the \`alerts\` as they are now. If you end without it, your final record is handed to you in ${place} instead, to tell the people from.`
+          ? `${brief.report === "always" ? "every run" : "this run"}. Call hand_off once, even when nothing changed, with \`message\` (when nothing changed, say so in a line and set nothing_new in the report, with its headline, so nobody is notified) and the \`alerts\` as they are now. If you end without it, your final record is handed to you in ${place} instead, to tell the people from.`
           : "only when what needs a person changed: call hand_off once with the new `alerts` list. When its instructions ask for a message every time (a greeting, a digest, a reminder), give `message` too. Otherwise just finish: nothing is posted and what is open stays open. What is open already, or what you reported before (your last record), is not news."
     }`,
     `What hand_off's message posts: as-is, as your own message in ${place}. Write the message itself, to the people, in their language: what its instructions ask them to be told (the greeting, the digest, the reminder, or what you found, why it matters and what you recommend or already did). Never talk about this routine or its runs (that it ran, that it is the first run, that there is nothing earlier to compare with) and never bring in matters from other conversations its instructions don't ask for. Set wake_me only when what you found needs you to act or decide in ${place} (its instructions say so, or there is work you can only do there): then your message is a note to yourself there, and you tell the people when you wake.`,
@@ -2694,7 +2770,7 @@ async function machineAccessOf(db: Database, orgId: string, agentId: string, mac
     folders: m.access.folders.filter((f) => f.path !== shared && grantedTo(f, agentId)).map((f) => f.path),
     tools: m.access.tools,
     shared: shared ? { dir: shared, system, os: m.os } : null,
-    // Its agents share it (`sharingText`), with `agentes-runner computer` to see who uses it.
+    // Its agents share it (`sharingText`), with `dougbot-runner computer` to see who uses it.
     shares: system && m.protocol >= SHARED_COMPUTER_PROTOCOL,
     size: m.size ? (m.size.limit ?? m.size) : null,
     // Each agent its own containers service there (ADR 0169).
@@ -2881,11 +2957,13 @@ export function devicesText(devices: {
 export function sharingText(computer: string, size: { cpus: number; memoryGb: number } | null) {
   // The agents together may use most of the memory, not all: the rest keeps the computer itself running.
   const what = size ? `its ${size.cpus} CPUs and most of its ${size.memoryGb} GB of memory` : "its CPUs and memory";
+  // The runner's command under DougBot's names, or the earlier one a computer set up before keeps
+  // (docs/adr/doug-0211-runner-names.md).
   return [
     `# Sharing "${computer}"`,
     `All the agents on "${computer}" share ${what}, with no part set aside for any of you: one agent's heavy work leaves the others little.`,
-    "- Before something heavy (a build, a big install or download, a dataset or a model, many browser tabs), run agentes-runner computer: it shows what is free now and which agents use the most. If what you are about to start needs more than is free, tell the person which agent is using the computer and what you'll do: wait until it frees up, or do a lighter version now.",
-    '- When a command is killed (exit code 137, "Killed") or your commands are much slower than usual, run agentes-runner computer before trying again, and tell the person what happened and why.',
+    "- Before something heavy (a build, a big install or download, a dataset or a model, many browser tabs), run dougbot-runner computer (agentes-runner computer on a computer set up before that name): it shows what is free now and which agents use the most. If what you are about to start needs more than is free, tell the person which agent is using the computer and what you'll do: wait until it frees up, or do a lighter version now.",
+    '- When a command is killed (exit code 137, "Killed") or your commands are much slower than usual, run dougbot-runner computer before trying again, and tell the person what happened and why.',
     "- When something heavy is done, stop what it left running in the background (a build's daemons: ./gradlew --stop), so the others get the memory back.",
   ].join("\n");
 }
@@ -2920,7 +2998,7 @@ export function sharedFolderText(computer: string, shared: { dir: string; system
     // Any agent can change a file there, and a tool runs as whoever calls it: so it is never found by name.
     ...(system
       ? [
-          `- ${dir}/bin is not on your PATH (it is also in $AGENTES_SHARED_BIN): to use a tool from it, read it first, then run it by its full path, like ${dir}/bin/<tool>. Do this on your own, with no need to ask anyone.`,
+          `- ${dir}/bin is not on your PATH (it is also in $DOUGBOT_SHARED_BIN): to use a tool from it, read it first, then run it by its full path, like ${dir}/bin/<tool>. Do this on your own, with no need to ask anyone.`,
         ]
       : []),
     ...(system

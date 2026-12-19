@@ -55,22 +55,22 @@ describe("the page", () => {
     expect(page.indexOf("x-dns-prefetch-control")).toBeLessThan(policy);
     expect(page.indexOf("ui/notifications/size-changed")).toBeLessThan(page.indexOf("evil.example.com"));
     expect(page).toContain("color-scheme:dark");
-    expect(mcpAppStarted({ agentesMcpApp: "ready" })).toBe(true);
+    expect(mcpAppStarted({ dougbotMcpApp: "ready" })).toBe(true);
     expect(mcpAppStarted(rpc("ping", {}, 1))).toBe(false);
   });
 
   test("a press counts only with the word our shim made up, and only for a real pointer", () => {
-    expect(mcpAppKey({ agentesMcpApp: "ready", key: "1-2-3-4" })).toBe("1-2-3-4");
-    for (const no of [{ agentesMcpApp: "ready" }, { agentesMcpApp: "ready", key: "" }, { key: "x" }, null, "ready"]) {
+    expect(mcpAppKey({ dougbotMcpApp: "ready", key: "1-2-3-4" })).toBe("1-2-3-4");
+    for (const no of [{ dougbotMcpApp: "ready" }, { dougbotMcpApp: "ready", key: "" }, { key: "x" }, null, "ready"]) {
       expect(mcpAppKey(no)).toBeNull();
     }
-    expect(mcpAppPress({ agentesMcpApp: "press", key: "k", up: false }, "k")).toBe("down");
-    expect(mcpAppPress({ agentesMcpApp: "press", key: "k", up: true }, "k")).toBe("up");
+    expect(mcpAppPress({ dougbotMcpApp: "press", key: "k", up: false }, "k")).toBe("down");
+    expect(mcpAppPress({ dougbotMcpApp: "press", key: "k", up: true }, "k")).toBe("up");
     for (const [raw, key] of [
-      [{ agentesMcpApp: "press", key: "other", up: true }, "k"],
-      [{ agentesMcpApp: "press", up: true }, "k"],
-      [{ agentesMcpApp: "press", key: "", up: true }, ""],
-      [{ agentesMcpApp: "press", key: "k", up: true }, null],
+      [{ dougbotMcpApp: "press", key: "other", up: true }, "k"],
+      [{ dougbotMcpApp: "press", up: true }, "k"],
+      [{ dougbotMcpApp: "press", key: "", up: true }, ""],
+      [{ dougbotMcpApp: "press", key: "k", up: true }, null],
       [rpc("ping", {}, 1), "k"],
     ] as const) {
       expect(mcpAppPress(raw, key)).toBeNull();

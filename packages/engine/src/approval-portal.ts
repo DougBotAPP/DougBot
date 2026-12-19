@@ -54,6 +54,15 @@ import { collectPortalCardAttachments, findArchivedPortalCard, formatAttachmentL
 import { safeDeleteCard } from "./portal-card-backup";
 import { type CardBlock, cardBlockOf, describedByBlock, ownWords, shownArtifacts } from "./portal-card-block";
 import { parsePortalCardRef, sendAuthorizationForRun } from "./portal-card-links";
+import {
+  type CardWorkflow,
+  cardWorkflowsForOrg,
+  clearCardManualWorkflowOnSend,
+  noWorkflows,
+  type PortalApprovalChannel,
+  type PortalPolicy,
+  type WorkflowsOf,
+} from "./portal-card-workflow";
 import { cardDayRefusal } from "./portal-list-weeks";
 import { tellNewVersionUp } from "./portal-loop";
 import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
@@ -113,19 +122,44 @@ export interface PortalClientSummary {
   color: PortalClientColor | null;
   /** Its logo's stored file (`portalLogoPath` makes its address); null: none. */
   logo: string | null;
+  /** Whether sending to the client portal is optional or required for this client. */
+  portalPolicy?: PortalPolicy;
 }
 
-/** A team's card on the board, with what the team decided of it in Review (ADR 9001, addendum 2026-11-18). */
-export type BoardCard = PortalCard & { review: CardReview | null };
+/** A team's card on the board, with its team review and any manual workflow metadata. */
+export type BoardCard = PortalCard & {
+  review: CardReview | null;
+  stage?: PortalColumn;
+  approvalChannel?: PortalApprovalChannel | null;
+  approvalNote?: string | null;
+  approvedBy?: string | null;
+  approvedByName?: string | null;
+  approvedAt?: string | null;
+  deliveredBy?: string | null;
+  deliveredByName?: string | null;
+  deliveredAt?: string | null;
+  manualStage?: boolean;
+};
 
 export interface PortalBoard {
   client: string;
   state: PortalState;
+  /** Whether sending to the client portal is optional or required for this client. */
+  portalPolicy?: PortalPolicy;
   /**
-   * The team's cards by their own stage. One the team approved in Review is still in its stage here (an app from
-   * before reads it there) and carries `review`: the apps draw it under Approved, ready to go up.
+   * The team's cards by stage across all 7 columns (`todo` and `doing` hold production cards, and `approval`..`posted`
+   * hold cards moved manually off-portal or delivered manually). A card approved in Review without a manual workflow
+   * stays in `todo`/`doing` with `review` attached so existing callers keep rendering it under Approved.
    */
-  cards: { todo: BoardCard[]; doing: BoardCard[] };
+  cards: {
+    todo: BoardCard[];
+    doing: BoardCard[];
+    approval: BoardCard[];
+    adjusting: BoardCard[];
+    approved: BoardCard[];
+    scheduled: BoardCard[];
+    posted: BoardCard[];
+  };
   items: {
     approval: PortalItem[];
     adjusting: PortalItem[];
@@ -134,6 +168,30 @@ export interface PortalBoard {
     posted: PortalItem[];
   };
 }
+
+const boardCardOf = (
+  card: PortalCard,
+  review: CardReview | null,
+  workflow: CardWorkflow | null,
+  stage: PortalColumn,
+): BoardCard => ({
+  ...card,
+  review,
+  stage,
+  ...(workflow
+    ? {
+        approvalChannel: workflow.approvalChannel,
+        approvalNote: workflow.approvalNote,
+        approvedBy: workflow.approvedBy,
+        approvedByName: workflow.approvedByName,
+        approvedAt: workflow.approvedAt,
+        deliveredBy: workflow.deliveredBy,
+        deliveredByName: workflow.deliveredByName,
+        deliveredAt: workflow.deliveredAt,
+        manualStage: true,
+      }
+    : {}),
+});
 
 const emptyCounts = (): Record<PortalColumn, number> => ({
   todo: 0,
@@ -156,9 +214,12 @@ export async function portalOverview(
   reviewsOf: ReviewsOf = async () => new Map(),
   /** Clients and projects made in the app, listed even while they have nothing yet. */
   made: Iterable<string> = [],
+  workflowsOf: WorkflowsOf = noWorkflows,
 ): Promise<PortalClientSummary[]> {
   const [items, cards, looks] = await Promise.all([portal.items(), portal.cards(), portal.clientLooks()]);
-  const reviews = await reviewsOf(cards);
+  const [reviews, workflows] = await Promise.all([reviewsOf(cards), workflowsOf(cards)]);
+  const itemByKey = new Map(items.map((item) => [`${item.client}/${item.id}`, item]));
+  const overriddenItems = new Set<string>();
   const byClient = new Map<string, PortalClientSummary>();
   const of = (client: string) => {
     let summary = byClient.get(client);
@@ -175,20 +236,32 @@ export async function portalOverview(
     }
     return summary;
   };
+  for (const card of cards) {
+    const summary = of(card.client);
+    if (card.material || card.finance) continue;
+    const workflow = workflows.get(card.id) ?? null;
+    if (card.item) {
+      const item = itemByKey.get(`${card.client}/${card.item}`);
+      if (item && workflow) {
+        const resolved = cardStage(card, item, null, workflow);
+        if (resolved !== portalColumnOf(item)) {
+          overriddenItems.add(`${card.client}/${card.item}`);
+          summary.counts[resolved] += 1;
+        }
+      }
+      continue;
+    }
+    const stage = cardStage(card, undefined, card.done ? null : (reviews.get(card.id) ?? null), workflow);
+    summary.counts[stage] += 1;
+  }
   for (const item of items) {
     const summary = of(item.client);
+    if (overriddenItems.has(`${item.client}/${item.id}`)) continue;
     const column = portalColumnOf(item);
     summary.counts[column] += 1;
     if (column === "scheduled" && item.scheduledFor && (!summary.next || item.scheduledFor < summary.next)) {
       summary.next = item.scheduledFor;
     }
-  }
-  // A card that was sent is counted as its post, in the portal's column. A client's material is nobody's work, and
-  // its finance too (ADR 9001 §21).
-  for (const card of cards) {
-    const summary = of(card.client);
-    if (card.item || card.done || card.material || card.finance) continue;
-    summary.counts[cardStage(card, undefined, reviews.get(card.id) ?? null)] += 1;
   }
   for (const client of [...Object.keys(looks.colors), ...Object.keys(looks.logos), ...made]) of(client);
   for (const summary of byClient.values()) {
@@ -202,22 +275,54 @@ export async function portalBoard(
   portal: ApprovalPortal,
   client: string,
   reviewsOf: ReviewsOf = async () => new Map(),
+  workflowsOf: WorkflowsOf = noWorkflows,
 ): Promise<PortalBoard> {
   const [items, cards] = await Promise.all([portal.items(), portal.cards(client)]);
-  const reviews = await reviewsOf(cards);
+  const [reviews, workflows] = await Promise.all([reviewsOf(cards), workflowsOf(cards)]);
+  const clientItems = items.filter((item) => item.client === client);
+  const itemById = new Map(clientItems.map((item) => [item.id, item]));
+  const overriddenItems = new Set<string>();
   const board: PortalBoard = {
     client,
     // Read after the posts: it says how fresh that very read was.
     state: await portal.state(),
-    cards: { todo: [], doing: [] },
+    cards: {
+      todo: [],
+      doing: [],
+      approval: [],
+      adjusting: [],
+      approved: [],
+      scheduled: [],
+      posted: [],
+    },
     items: { approval: [], adjusting: [], approved: [], scheduled: [], posted: [] },
   };
   for (const card of cards) {
-    if (card.item || card.done || card.material || card.finance) continue;
-    board.cards[card.state].push({ ...card, review: reviews.get(card.id) ?? null });
+    if (card.material || card.finance) continue;
+    const workflow = workflows.get(card.id) ?? null;
+    if (card.item) {
+      const item = itemById.get(card.item);
+      if (workflow) {
+        const resolved = cardStage(card, item, null, workflow);
+        if (!item || resolved !== portalColumnOf(item)) {
+          overriddenItems.add(card.item);
+          board.cards[resolved].push(boardCardOf(card, null, workflow, resolved));
+        }
+      }
+      continue;
+    }
+    const review = card.done ? null : (reviews.get(card.id) ?? null);
+    const stage = cardStage(card, undefined, review, workflow);
+    if (workflow) {
+      board.cards[workflow.stage].push(boardCardOf(card, review, workflow, workflow.stage));
+    } else if (card.done) {
+      board.cards.posted.push(boardCardOf(card, null, null, "posted"));
+    } else {
+      board.cards[card.state].push(boardCardOf(card, review, null, stage));
+    }
   }
-  for (const item of items) {
-    if (item.client !== client) continue;
+  for (const item of clientItems) {
+    if (overriddenItems.has(item.id)) continue;
     board.items[portalColumnOf(item) as keyof PortalBoard["items"]].push(item);
   }
   const byDate = (a: PortalItem, b: PortalItem) =>
@@ -228,6 +333,11 @@ export async function portalBoard(
   board.items.posted.sort((a, b) =>
     (b.publishedAt ?? b.scheduledFor ?? "").localeCompare(a.publishedAt ?? a.scheduledFor ?? ""),
   );
+  board.cards.posted.sort((a, b) => {
+    const aAt = a.deliveredAt ?? new Date(a.updatedAt).toISOString();
+    const bAt = b.deliveredAt ?? new Date(b.updatedAt).toISOString();
+    return bAt.localeCompare(aAt);
+  });
   return board;
 }
 
@@ -535,11 +645,21 @@ export interface ApproveForClient {
   item: string;
   /** Why the team approves in the client's place (the client went quiet, said yes elsewhere). */
   note?: string;
+  /** Optional external approval channel (whatsapp, email, in_person, phone, other). */
+  channel?: PortalApprovalChannel | null;
   /** Who approved (a user id), for the bridge's log and the card's comment. */
   by: string;
   /** Their name, written on the card's comment. */
   byName: string;
 }
+
+const APPROVAL_CHANNEL_LABEL: Record<PortalApprovalChannel, string> = {
+  whatsapp: "WhatsApp",
+  email: "E-mail",
+  in_person: "Presencial",
+  phone: "Telefone",
+  other: "Outro",
+};
 
 /**
  * The team approves a post in its client's place (ADR 9001 §19): an administrator's last resort when the client
@@ -560,7 +680,8 @@ export async function approveForClient(portal: ApprovalPortal, input: ApproveFor
   await portal.editItem(input.client, input.item, { status: "approved" }, input.by);
   const card = (await portal.cards(input.client).catch(() => [])).find((c) => c.item === input.item);
   if (card) {
-    const said = `Aprovado pela equipe no lugar do cliente, por ${input.byName}.${note ? ` Motivo: ${note}` : ""}`;
+    const via = input.channel ? ` (${APPROVAL_CHANNEL_LABEL[input.channel]})` : "";
+    const said = `Aprovado pela equipe no lugar do cliente, por ${input.byName}${via}.${note ? ` Motivo: ${note}` : ""}`;
     await portal.comment(card.id, said, input.by).catch(() => {});
   }
   return { ...post, status: "approved" };
@@ -943,9 +1064,14 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
               hidden: new Set(),
             }),
           );
-          const clients = (await portalOverview(portal, reviewsIn(ctx), made.keys())).filter(
-            (c) => !hidden.has(c.client) || !made.has(c.client),
-          );
+          const clients = (
+            await portalOverview(
+              portal,
+              reviewsIn(ctx),
+              made.keys(),
+              ctx.db ? cardWorkflowsForOrg(ctx.db as Database, ctx.orgId) : noWorkflows,
+            )
+          ).filter((c) => !hidden.has(c.client) || !made.has(c.client));
           if (!clients.length) return { content: "Gestão de projetos has no clients or projects yet." };
           // What it read, for the line under the step: the work open on the board (what was posted is history).
           const read = clients.reduce(
@@ -963,8 +1089,9 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
               .join("\n"),
           };
         }
+        const wfReader = ctx.db ? cardWorkflowsForOrg(ctx.db as Database, ctx.orgId) : noWorkflows;
         const [board, allClientCards] = await Promise.all([
-          portalBoard(portal, client, reviewsIn(ctx)),
+          portalBoard(portal, client, reviewsIn(ctx), wfReader),
           portal.cards(client).catch(() => [] as PortalCard[]),
         ]);
         const byItem = new Map<string, { cardId: string; files: { id: string; name: string }[] }>();
@@ -978,11 +1105,25 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
         const text = [
           section("To do", board.cards.todo.map(cardLine)),
           section("In production", board.cards.doing.map(cardLine)),
-          section("Waiting for the client's approval", board.items.approval.map(formatItem)),
-          section("Adjustment asked by the client", board.items.adjusting.map(formatItem)),
-          section("Approved by the client (to schedule)", board.items.approved.map(formatItem)),
-          section("Scheduled", board.items.scheduled.map(formatItem)),
-          input.posted === true ? section("Posted", board.items.posted.slice(0, 40).map(formatItem)) : "",
+          section("Waiting for the client's approval", [
+            ...board.cards.approval.map(cardLine),
+            ...board.items.approval.map(formatItem),
+          ]),
+          section("Adjustment asked by the client", [
+            ...board.cards.adjusting.map(cardLine),
+            ...board.items.adjusting.map(formatItem),
+          ]),
+          section("Approved by the client (to schedule)", [
+            ...board.cards.approved.map(cardLine),
+            ...board.items.approved.map(formatItem),
+          ]),
+          section("Scheduled", [...board.cards.scheduled.map(cardLine), ...board.items.scheduled.map(formatItem)]),
+          input.posted === true
+            ? section("Posted", [
+                ...board.cards.posted.slice(0, 40).map(cardLine),
+                ...board.items.posted.slice(0, 40).map(formatItem),
+              ])
+            : "",
         ]
           .filter(Boolean)
           .join("\n\n");
@@ -990,11 +1131,17 @@ function boardTool(portal: ApprovalPortal): ToolDefinition {
         const read =
           board.cards.todo.length +
           board.cards.doing.length +
+          board.cards.approval.length +
+          board.cards.adjusting.length +
+          board.cards.approved.length +
+          board.cards.scheduled.length +
           board.items.approval.length +
           board.items.adjusting.length +
           board.items.approved.length +
           board.items.scheduled.length +
-          (input.posted === true ? Math.min(board.items.posted.length, 40) : 0);
+          (input.posted === true
+            ? Math.min(board.cards.posted.length, 40) + Math.min(board.items.posted.length, 40)
+            : 0);
         // Titles, captions and notes are typed by clients and by the team: outside text for a model.
         return {
           content: text ? untrustedBlock(`Gestão de projetos, ${client}`, text) : `Nothing open for ${client}.`,
@@ -1536,7 +1683,7 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal, opts: { sensitiv
   return {
     name: SEND_FOR_APPROVAL_TOOL,
     description:
-      'Send a post to the client\'s approval at the approval portal. Uploading to the client is always manual: use it only when a person of the team asks you in the chat to upload it for the client\'s approval ("sobe para aprovação do cliente", "send it for client approval"), never on your own judgment, never because a piece was approved in Review or a task started (an approved piece is saved on its Gestão card, and a person uploads it). Only what the team already approved in Review goes up: every file must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"), and anything else is refused. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. If the piece is already at the portal waiting on the client (same card, or the same approved review), this send puts the files there as a new version of that post instead of a second post; a post the client already approved, or one scheduled or published, is never changed, and the send says so. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none, and the card\'s task moves to `in_review` automatically (do not change its status by hand). The send goes on by itself after this answers; the answer carries the post\'s link.',
+      'Send a post to the client\'s approval at the approval portal. Uploading to the client is always manual: use it only when a person of the team asks you in the chat to upload it for the client\'s approval ("sobe para aprovação do cliente", "send it for client approval"), never on your own judgment, never because a piece was approved in Review or a task started (an approved piece is saved on its Gestão card, and a person uploads it). Only what the team already approved in Review goes up: every file an agent made must be the approved version of a review (`send_for_review` first, then wait for "Aprovado"), and anything else is refused. A file a person of the team uploaded (an edit made by a human editor) is the work of the team itself: when a person asks for it in the chat it goes up as it is, with its own id, never a copy, a re-encode or a review first. `artifact_ids` are uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). A reel is one video, and its cover goes in `cover_artifact_id`; a carousel takes its images in order. If the piece is already at the portal waiting on the client (same card, or the same approved review), this send puts the files there as a new version of that post instead of a second post; a post the client already approved, or one scheduled or published, is never changed, and the send says so. Nothing is required beyond the client, the type and the files: a missing title, caption or cover is listed back as missing and can be completed later. With `card`, the card\'s caption goes up when you give none, and the card\'s task moves to `in_review` automatically (do not change its status by hand). The send goes on by itself after this answers; the answer carries the post\'s link.',
     scope: "",
     external: true,
     // A person's own ask in the chat lets it run; anything else opens a card, whatever the agent's approvals
@@ -1582,11 +1729,14 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal, opts: { sensitiv
           const auth = await sendAuthorizationForRun(ctx.db as Database, ctx.orgId, ctx).catch(() => null);
           if (auth?.blockedTrigger) return { content: MANUAL_UPLOAD_REFUSAL, isError: true };
         }
-        // Only what the team approved in Review goes up (doug-0019): held here, before a byte is read or sent.
+        // Only what the team approved in Review goes up (doug-0019): held here, before a byte is read or sent. A person's
+        // own file asked for by a person of the team is the team's decision (doug-0019 addendum 2026-12-18).
+        const asker = await personBehindCall(ctx);
         const gate = await reviewGate(ctx.db as Database, ctx.orgId, {
           artifactIds: (input.artifact_ids as string[]) ?? [],
           coverArtifactId: str(input.cover_artifact_id) || undefined,
           reviewId: str(input.review_id) || undefined,
+          personAsked: Boolean(asker),
         });
         if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
         // What is already with the client is replaced in place, never sent again as another post (doug-0110).
@@ -1608,7 +1758,7 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal, opts: { sensitiv
             isError: true,
           };
         }
-        const by = (await personBehindCall(ctx)) ?? `agent:${ctx.agentId}`;
+        const by = asker ?? `agent:${ctx.agentId}`;
         const job = await sendForApproval(
           portal,
           agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId, deps.videoCopies),
@@ -1651,9 +1801,17 @@ function sendTool(deps: PortalToolDeps, portal: ApprovalPortal, opts: { sensitiv
             isError: true,
           };
         }
+        const sentCardId = str(input.card) || pieceOf(gate, str(input.client))?.portalCard || undefined;
+        if (ctx.db && sentCardId) {
+          await clearCardManualWorkflowOnSend(ctx.db as Database, ctx.orgId, {
+            cardId: sentCardId,
+            client: str(input.client),
+            userId: by.startsWith("agent:") ? null : by,
+          }).catch(() => {});
+        }
         if (ctx.db) {
           await syncPortalTaskForItem({ db: ctx.db as Database }, portal, ctx.orgId, {
-            cardId: str(input.card) || undefined,
+            cardId: sentCardId,
             client: str(input.client),
             itemId: done.item ?? undefined,
           }).catch(() => {});
@@ -1678,7 +1836,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
   return {
     name: SEND_NEW_VERSION_TOOL,
     description:
-      "Put the new version of a post at the approval portal, once you made the change its client asked for. It goes to the client at once: nobody of the team approves it first, so don't ask anyone and don't wait for an OK. `item` is the post's id, as `portal_board` lists it under the adjustment the client asked. `artifact_ids` are the whole post again, in order (every slide of a carousel, changed or not; a reel's one video): uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). `note` says what changed, in one or two lines, in the client's language. A post the client asked a change on takes one by itself. A post already sent that the client has not decided on takes one only when a person of the team asked to replace it: pass `replace: true`, and its files must be the version the team approved in Review. It keeps the same post, link and caption: a new version of something already sent never goes up as another post, and needs no password, key or browser. The linked task moves back to `in_review` automatically. The answer carries the post's link: say it is up, with that link.",
+      "Put the new version of a post at the approval portal, once you made the change its client asked for. It goes to the client at once: nobody of the team approves it first, so don't ask anyone and don't wait for an OK. `item` is the post's id, as `portal_board` lists it under the adjustment the client asked. `artifact_ids` are the whole post again, in order (every slide of a carousel, changed or not; a reel's one video): uploaded files of this conversation or the Drive (a file on your computer goes to the Drive first, with `upload_file`). `note` says what changed, in one or two lines, in the client's language. A post the client asked a change on takes one by itself. A post already sent that the client has not decided on takes one only when a person of the team asked to replace it: pass `replace: true`, and its files must be the version the team approved in Review, or a file a person of the team uploaded (a human editor's cut, sent as it is by its own id when a person asks). It keeps the same post, link and caption: a new version of something already sent never goes up as another post, and needs no password, key or browser. The linked task moves back to `in_review` automatically. The answer carries the post's link: say it is up, with that link.",
     scope: "",
     external: true,
     inputSchema: {
@@ -1715,6 +1873,7 @@ function versionTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefiniti
         if (replace) {
           const gate = await reviewGate(ctx.db as Database, ctx.orgId, {
             artifactIds: (input.artifact_ids as string[]) ?? [],
+            personAsked: Boolean(await personBehindCall(ctx)),
           });
           if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
         }
@@ -1811,7 +1970,11 @@ function editPostTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinit
         const done: string[] = [];
         if (coverId) {
           if (post.type !== "reel") throw new ValidationError("Only a reel has a cover");
-          const gate = await reviewGate(ctx.db as Database, ctx.orgId, { artifactIds: [], coverArtifactId: coverId });
+          const gate = await reviewGate(ctx.db as Database, ctx.orgId, {
+            artifactIds: [],
+            coverArtifactId: coverId,
+            personAsked: !by.startsWith("agent:"),
+          });
           if (gate.unapproved.length) return { content: reviewGateRefusal(gate), isError: true };
           const read = agentPortalReader(deps.artifacts, actorOf(ctx), ctx.orgId, deps.videoCopies);
           const file = await read(coverId);
@@ -2142,8 +2305,9 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
         const cardRef = cardIdOf(input.card);
         if (cardRef) return await readPortalCard(portal, ctx, cardRef);
         const names = new Map((await portal.labels()).map((label) => [label.id, label.name]));
+        const wfReader = ctx.db ? cardWorkflowsForOrg(ctx.db as Database, ctx.orgId) : noWorkflows;
         if (str(input.client)) {
-          const plan = await portalPlan(portal, str(input.client), reviewsIn(ctx));
+          const plan = await portalPlan(portal, str(input.client), reviewsIn(ctx), wfReader);
           const text = [...plan.lists, { name: "In no list", cards: plan.unlisted }]
             .filter((list) => list.cards.length)
             .map((list) => `## ${list.name}\n${list.cards.map((card) => workLine(card, names)).join("\n")}`)
@@ -2158,7 +2322,7 @@ function workTool(portal: ApprovalPortal): ToolDefinition {
           ? (await memberIdsByName(ctx.db as Database, ctx.orgId, [str(input.member)]))[0]
           : await personBehindCall(ctx);
         if (!member) throw new ValidationError("say whose work: `member` is a person's name");
-        const work = await myPortalWork(portal, member, undefined, undefined, reviewsIn(ctx));
+        const work = await myPortalWork(portal, member, undefined, undefined, reviewsIn(ctx), undefined, wfReader);
         const section = (title: string, cards: PlanCard[]) =>
           cards.length ? `## ${title}\n${cards.map((card) => workLine(card, names)).join("\n")}` : "";
         const text = [

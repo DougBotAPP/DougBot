@@ -411,7 +411,7 @@ export async function setSharedGroupWorkspace(
     target: { type: "whatsapp_chat", id: chat.id },
     details: { accountId: account.id, targetOrgId },
   });
-  await publishWhatsAppChanged(deps, account, { chatId: chat.id, also: [userId] });
+  await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "group", also: [userId] });
   return { chatId: chat.id, orgId: targetOrgId, orgName: targetOrg.name };
 }
 

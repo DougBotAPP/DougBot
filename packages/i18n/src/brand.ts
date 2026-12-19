@@ -87,19 +87,8 @@ const renamed = (text: string, pattern: RegExp, name: string): string =>
 /** A character no name or string carries: it holds a client's name still while the pass looks for the others. */
 const KEPT = "\u0000";
 
-/**
- * Keys whose words are the vendor's, never the product's: `hosting.cloud.name` is the Cloud offering's own name,
- * `onboarding.import.agenteschatName` the server this instance comes from, `onboarding.import.where.agentes-chat` the
- * steps in agentes.chat itself, whose export lands on a card of its own, and `settings.about.basedOn` the license's
- * attribution of the project DougBot is based on (NOTICE), which must keep that project's name. A client's name replaces neither — the plan
- * it sells and the server it is built from stay named as they are whichever workspace reads them (ADR doug-0032 §3).
- */
-export const KEPT_KEYS: ReadonlySet<string> = new Set([
-  "hosting.cloud.name",
-  "onboarding.import.agenteschatName",
-  "onboarding.import.where.agentes-chat",
-  "settings.about.basedOn",
-]);
+/** Keep the Cloud offering's own name and the attribution required by NOTICE on every client. */
+export const KEPT_KEYS: ReadonlySet<string> = new Set(["hosting.cloud.name", "settings.about.basedOn"]);
 
 const KEPT_LEAVES = new Set([...KEPT_KEYS].map((k) => k.slice(k.lastIndexOf(".") + 1)));
 

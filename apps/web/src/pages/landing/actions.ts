@@ -1,3 +1,4 @@
+import { desktopCpu, desktopTargetOf, phoneOf } from "@dougbot/client/lib/machines";
 import { downloadSearch, systemOfParam } from "../../components/install/system";
 import { element } from "./element";
 import { bindWaitlist } from "./waitlist";
@@ -10,6 +11,39 @@ export function mount(page: HTMLElement, form: HTMLFormElement) {
     element(page, "#lista h2").focus();
   });
   return listener;
+}
+
+/** Use the same release as /download. Leave its guide in place on phones, ambiguous hardware and failures. */
+export async function directDownload(page: HTMLElement) {
+  const button = page.querySelector<HTMLAnchorElement>("a[data-start]");
+  const agent = navigator.userAgent;
+  if (!button || phoneOf(agent, navigator.maxTouchPoints) || !/Windows|Macintosh|Linux/i.test(agent)) return;
+  const cpu = await desktopCpu();
+  const build = desktopTargetOf(agent, cpu);
+  if (!build || (build.target === "darwin" && cpu !== "arm" && cpu !== "x86")) return;
+  const { target, arch } = build;
+  const tab = page.querySelector<HTMLElement>(`[data-target="${target}"]`);
+  const label = arch === "aarch64" ? tab?.dataset.arm64 : tab?.dataset.amd64;
+  if (!label) return;
+  try {
+    const response = await fetch(`/api/desktop/latest?target=${target}&arch=${arch}`);
+    if (!response.ok || !button.isConnected) return;
+    const { latestUrl } = await response.json();
+    if (typeof latestUrl !== "string") return;
+    const url = new URL(latestUrl, location.origin);
+    if (
+      url.origin !== location.origin ||
+      url.pathname !== "/api/desktop/download/latest" ||
+      url.searchParams.get("target") !== target ||
+      url.searchParams.get("arch") !== arch
+    )
+      return;
+    button.href = url.href;
+    button.download = "";
+    element(button, "span").textContent = label;
+  } catch {
+    // The static link works without the release service.
+  }
 }
 
 export function install(panel: HTMLElement, tab: HTMLButtonElement, arm = tab.dataset.way === "mac") {

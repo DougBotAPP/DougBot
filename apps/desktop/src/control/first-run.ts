@@ -143,12 +143,12 @@ export const ownAddresses = (status: { url: string | null; publicUrl: string | n
 
 /**
  * How to start the DougBot installed from the terminal in `dir`, for a person to copy: the default folder in
- * the home (`~/.agentes` on a Mac or Linux, `%USERPROFILE%\.agentes` on Windows) needs no `--data`.
+ * the home (`~/.dougbot` on a Mac or Linux, `%USERPROFILE%\.dougbot` on Windows) needs no `--data`.
  */
 export const terminalStartCommand = (dir: string) =>
-  !dir || /^(\/Users\/[^/]+|\/home\/[^/]+|\/root|~)\/\.agentes$|^[A-Za-z]:\\Users\\[^\\]+\\\.agentes$/.test(dir)
-    ? "agentes-server"
-    : `agentes-server --data "${dir}"`;
+  !dir || /^(\/Users\/[^/]+|\/home\/[^/]+|\/root|~)\/\.dougbot$|^[A-Za-z]:\\Users\\[^\\]+\\\.dougbot$/.test(dir)
+    ? "dougbot-server"
+    : `dougbot-server --data "${dir}"`;
 
 /** The page the main window opens on a server for a link's one-time sign-in or owner claim. */
 export const handoverPath = (token: string) => `/desktop/handover#token=${token}`;

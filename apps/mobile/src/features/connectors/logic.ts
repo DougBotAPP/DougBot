@@ -1,4 +1,10 @@
-import type { ConnectorCategory, ConnectorDef, CustomConnectStart } from "@dougbot/client";
+import {
+  APP_OAUTH_RETURN,
+  type ConnectorCategory,
+  type ConnectorDef,
+  type CustomConnectStart,
+  LEGACY_APP_OAUTH_RETURN,
+} from "@dougbot/client";
 import { hiddenWithoutComposio } from "@dougbot/client/lib/composio";
 import { CONNECTOR_MARK, type ConnectedItem, OWN_MARK, SERVER_ICON } from "@dougbot/client/lib/connected";
 import { heldWhole, joinNames } from "@dougbot/client/lib/format";
@@ -163,10 +169,30 @@ export function stateOf(authorizeUrl: string): string | null {
 }
 
 /** Where the browser brings the answer back (APP_OAUTH_REDIRECT on the server). */
-export const APP_RETURN_URL = "agenteschat://connectors/oauth";
+export const APP_RETURN_URL = "dougbot://connectors/oauth";
+
+/** Where a server from before docs/adr/doug-0207-dougbot-link-scheme.md brings it back: agentes.chat's scheme. */
+export const LEGACY_APP_RETURN_URL = "agenteschat://connectors/oauth";
+
+/** The marker a sign-in starts with (`returnTo`) and the link the app waits on for its answer. */
+export interface AppReturn {
+  returnTo: string;
+  url: string;
+}
 
 /**
- * What the browser brought back to the app (`agenteschat://connectors/oauth?state=…&code=…` or `?error=…`); the
+ * DougBot's own link where the server says it sends it (`appScheme`, doug-0207), else agentes.chat's, which every
+ * server knows: on iOS the sign-in sheet catches only the scheme it waits on, so the two must agree. An answer not in
+ * yet reads as an older server, which still works everywhere.
+ */
+export function appReturnFor(instance: { appScheme?: string } | null | undefined): AppReturn {
+  return instance?.appScheme === "dougbot"
+    ? { returnTo: APP_OAUTH_RETURN, url: APP_RETURN_URL }
+    : { returnTo: LEGACY_APP_OAUTH_RETURN, url: LEGACY_APP_RETURN_URL };
+}
+
+/**
+ * What the browser brought back to the app (`dougbot://connectors/oauth?state=…&code=…` or `?error=…`); the
  * DougBot GitHub app's install adds the installation (`installation_id`), finished with `…/github-app/complete`.
  */
 export type AuthAnswer =

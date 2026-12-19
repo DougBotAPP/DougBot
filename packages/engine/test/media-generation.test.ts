@@ -393,6 +393,34 @@ describe("the agents' tools", () => {
     expect(fake.state.balance).toBe(10_000 - 15);
   });
 
+  test("an image ready after its run ended comes in a message of its own, in its frame", async () => {
+    const fake = fakeZim();
+    const [run] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: crypto.randomUUID(),
+        triggerMessageId: crypto.randomUUID(),
+        trigger: "mention",
+        hop: 1,
+        status: "done",
+      })
+      .returning();
+    const c = ctx({ runId: run!.id });
+    const image = await tool(fake.zim, GENERATE_IMAGE_TOOL, c);
+    const out = await image.execute({ model: "gpt-image-2-5", prompt: "a late lighthouse" }, c);
+    const artifact = out.data?.artifact as { id: string };
+    const id = artifact.id;
+    const posted = await f.db.select().from(schema.messages).where(eq(schema.messages.authorAgentId, f.agent.id));
+    const withFile = posted.filter((m) => JSON.stringify(m.meta).includes(id));
+    expect(withFile).toHaveLength(1);
+    expect(withFile[0]!.meta).toMatchObject({
+      artifacts: [{ id, generation: { model: "gpt-image-2-5", credits: 15 } }],
+    });
+  });
+
   test("the image is filed in Mídia/Imagens and keeps its generation, whose id the agent is told", async () => {
     const fake = fakeZim();
     const c = ctx();

@@ -2600,15 +2600,15 @@ export const ptBRRest = {
       },
       self: {
         title: "Prefere no seu servidor?",
-        lead: "É grátis. Num servidor Linux, cole isto no terminal:",
+        lead: "Abra o link privado do terminal para criar sua conta. Guarde o link só para você.",
         guide: "Guia de instalação",
-        apps: "Baixar os apps",
+        apps: "Teste no seu computador",
         jump: "Rodar no seu próprio servidor",
       },
       hero: {
         eyebrow: "Código aberto · Instale grátis",
         title: "Seu braço direito, com um time de IA inteiro.",
-        lead: "O Doug é o seu CEO. Ele toca a operação e comanda um time de especialistas, da gestão à agência. Instale grátis no seu servidor, ou deixe o nosso time implementar na sua empresa.",
+        lead: "O Doug lidera seu time de IA, da gestão à criação. Teste no seu computador ou peça ao nosso time para implementar na sua empresa.",
         hello: "Oi, eu sou o Doug.",
         talk: "Falar com o Doug",
         ask: "Por onde vamos começar?",
@@ -2672,12 +2672,12 @@ export const ptBRRest = {
       start: {
         eyebrow: "Código aberto",
         title: "Instale você mesmo, grátis.",
-        lead: "O DougBot é código aberto (AGPL-3.0). Rode no seu servidor, com os seus dados, e coloque o app em cada computador.",
+        lead: "No Mac, Windows ou Linux, preencha nome e e-mail e abra o DougBot só neste computador. Sem Docker.",
         label: "Onde instalar",
         server: "Servidor",
-        serverTitle: "No seu servidor ou VPS",
-        serverNote:
-          "O instalador faz algumas perguntas (Enter aceita o padrão), e o servidor se atualiza sozinho quando sai uma versão nova.",
+        serverTitle: "Na sua VPS Linux",
+        vps: "O comando cria um endereço HTTPS público em mydoug.app via Cloudflare, sem perguntas e sem configurar o computador dos agentes.",
+        serverNote: "Instalação guiada ou privada (Tailscale ou só nesta máquina)",
         desktopTitle: "O app para {{system}}",
         docs: "Documentação",
       },
@@ -3098,14 +3098,14 @@ export const ptBRRest = {
   onboarding: {
     /** The first run (docs/adr/doug-0042-onboarding-curto.md, addendum 2026-11-26): DougBot's desktop first run on the web. */
     first: {
-      title: "Monte sua equipe de IA.",
+      title: "Comece com o Doug",
       lead: "Para quem é este espaço?",
       personal: "Pessoal",
       personalText: "Só você e o Doug.",
       pro: "Profissional",
       proText: "Sua empresa, sua equipe e os agentes.",
       companyTitle: "Sua empresa.",
-      companyLead: "O Doug lê isso antes de montar o time.",
+      companyLead: "O Doug usa essas informações para adaptar a primeira entrega.",
       shortcut: "Atalho público (opcional)",
       reserve: "Reservar",
       shortcutHint: "Um nome permanente para o DougBot. Seu endereço atual continua funcionando.",
@@ -3129,10 +3129,21 @@ export const ptBRRest = {
       pickCrew_one: "Vem com 1 especialista do time dele",
       pickCrew_other: "Vem com {{count}} especialistas do time dele",
       skip: "Pular",
-      aiTitle: "Conecte seu plano.",
-      aiLead: "Use uma assinatura, comece grátis ou conecte uma chave de API.",
+      aiTitle: "Qual IA o Doug vai usar?",
+      aiLead: "Use seu plano, uma opção gratuita ou uma chave de API.",
       next: "Avançar",
       opening: "Abrindo o DougBot…",
+      changeBusiness: "Toque para trocar",
+      hello: "Oi, eu sou o {{name}}.",
+      hello_female: "Oi, eu sou a {{name}}.",
+      solo: "Começar só com o Doug",
+      chooseTeam: "Escolher minha equipe",
+      week: "Planejar minha semana",
+      notes: "Organizar minhas anotações",
+      compare: "Comparar duas opções",
+      campaign: "Criar uma campanha",
+      customer: "Escrever uma resposta a um cliente",
+      competition: "Pesquisar meus concorrentes",
     },
     stepsLabel: "Passos para começar",
     deleteLink: "Apagar este workspace",
@@ -3566,7 +3577,6 @@ export const ptBRRest = {
           "Conectar pelo seu app de IA fica desligado enquanto este workspace está pausado. Por enquanto, traga os agentes por aqui.",
       },
       otherName: "Outro app",
-      agenteschatName: "DougBot",
       where: {
         openbotrun:
           "Solte o openbot-import.json (do Migrator by OpenBot) ou o openbot-transfer.json (da transferência da instância), ou o .zip em que ele veio.",
@@ -3576,10 +3586,8 @@ export const ptBRRest = {
         openclaw:
           "Arraste a pasta `~/.openclaw` inteira (ela traz todos os agentes) ou só um workspace. No Mac, ⌘⇧. mostra as pastas ocultas na janela de escolher.",
         paperclip: "Arraste a pasta do pacote (a que tem o COMPANY.md), solte um .zip dela ou cole o link do GitHub.",
-        agenteschat:
+        dougbot:
           "No outro workspace: Configurações → Importar e exportar → Baixar o arquivo. Depois é só soltar o .json aqui.",
-        "agentes-chat":
-          "No agentes.chat: Configurações → Importar e exportar → Baixar o arquivo. Depois é só soltar o .json aqui.",
       },
       whereOther: "Baixe o arquivo do outro workspace e solte o .json aqui.",
       whereOtherLink: "Baixar de {{org}}",
@@ -3864,6 +3872,7 @@ export const ptBRRest = {
       zai: "Cole a chave inteira da Z.ai, sem espaços. Confira e cole de novo.",
       minimax:
         "Cole a chave inteira da MiniMax, sem espaços. As que começam com sk-cp- são do plano e não servem aqui.",
+      meta: "As chaves da Muse começam com LLM_. Confira e cole de novo.",
       openrouter: "As chaves da OpenRouter começam com sk-or-v1-. Confira e cole de novo.",
       commandcode: "Cole a chave inteira do Command Code, sem espaços. Confira e cole de novo.",
       opendesign: "Cole a chave inteira da OpenDesign, sem espaços. Confira e cole de novo.",
@@ -10545,7 +10554,7 @@ export const ptBRRest = {
       signedOff: "Desligada: o agente recebe qualquer chamada ao endereço.",
       signedOn: "Ligada: só passam as chamadas assinadas com o segredo.",
       signedHelp:
-        "Mande o HMAC-SHA256 do corpo (numa chamada GET, da query string, sem o ?) em X-Agentes-Signature (sha256=…). O X-Hub-Signature-256 do GitHub também vale.",
+        "Mande o HMAC-SHA256 do corpo (numa chamada GET, da query string, sem o ?) em X-DougBot-Signature (sha256=…). O X-Hub-Signature-256 do GitHub também vale.",
       addSecret: "Exigir assinatura",
       newSecret: "Gerar novo segredo",
       newSecretTitle: "Gerar um novo segredo?",
@@ -11477,7 +11486,7 @@ export const ptBRRest = {
       start: "Começar",
       change: "Mudar algo",
       started: "Começou",
-      startedToast: "Plano começou: fica fixado no topo da thread e em .agentes/mission.md.",
+      startedToast: "Plano começou: fica fixado no topo da thread e em .dougbot/mission.md.",
       ownerStarts: "Só {{name}} pode começar",
       see: "Ver plano",
       after: {
@@ -16646,32 +16655,32 @@ export const ptBRRest = {
       supabase: {
         "1": "Abra o SQL Editor do seu projeto no Supabase e rode o comando abaixo (troque a senha).",
         "2": "Em Project Settings → Database, copie a connection string do tipo URI.",
-        "3": "Troque nela o usuário e a senha por agentes_leitura e a senha que você escolheu, e cole aqui.",
+        "3": "Troque nela o usuário e a senha por dougbot_leitura e a senha que você escolheu, e cole aqui.",
       },
       neon: {
         "1": "Abra o SQL Editor do seu projeto no Neon e rode o comando abaixo (troque a senha).",
         "2": "Em Connect, copie o endereço do seu banco.",
-        "3": "Troque nele o usuário e a senha por agentes_leitura e a senha que você escolheu, e cole aqui.",
+        "3": "Troque nele o usuário e a senha por dougbot_leitura e a senha que você escolheu, e cole aqui.",
       },
       railway: {
         "1": "No serviço Postgres, abra Data → Query e rode o comando abaixo (troque a senha).",
         "2": "Em Variables, copie o `DATABASE_PUBLIC_URL` (o `DATABASE_URL` é interno e não funciona daqui).",
-        "3": "Troque nele o usuário e a senha por agentes_leitura e a senha que você escolheu, e cole aqui.",
+        "3": "Troque nele o usuário e a senha por dougbot_leitura e a senha que você escolheu, e cole aqui.",
       },
       rds: {
         "1": "Conecte no banco com a ferramenta de sempre e rode o comando abaixo (troque a senha).",
         "2": "Em Connectivity & security, copie o endpoint. O banco precisa de acesso público na porta 5432.",
-        "3": "Monte o endereço postgres://agentes_leitura:senha@endpoint:5432/banco e cole aqui.",
+        "3": "Monte o endereço postgres://dougbot_leitura:senha@endpoint:5432/banco e cole aqui.",
       },
       render: {
         "1": "Conecte com o comando PSQL da página do banco e rode o comando abaixo (troque a senha).",
         "2": "Em Connections, copie o External Database URL.",
-        "3": "Troque nele o usuário e a senha por agentes_leitura e a senha que você escolheu, e cole aqui.",
+        "3": "Troque nele o usuário e a senha por dougbot_leitura e a senha que você escolheu, e cole aqui.",
       },
       other: {
         "1": "Peça para quem cuida do banco rodar o comando abaixo (com uma senha escolhida por ele).",
         "2": "Peça o endereço público do servidor, a porta e o nome do banco.",
-        "3": "Monte o endereço postgres://agentes_leitura:senha@servidor:5432/banco e cole aqui.",
+        "3": "Monte o endereço postgres://dougbot_leitura:senha@servidor:5432/banco e cole aqui.",
       },
     },
     howAll: "Para ler todos os bancos (Postgres 14 ou mais novo).",
@@ -17875,6 +17884,7 @@ export const ptBRRest = {
       toolsOff: "Desligado neste {{device}}. Ligue nas Preferências do app, em Ferramentas.",
       noReport: "Este {{device}} ainda não informou o que libera. Atualize o app.",
       update: "Atualizar o app",
+      outdated: "Atualize o app do DougBot neste {{device}} para abrir isto daqui.",
     },
     // The server's own computer (`HOST_COMPUTER_TOKEN`): the machine DougBot is installed on.
     host: {
@@ -22654,6 +22664,63 @@ export const ptBRRest = {
       confirm: "Aprovar",
       done: "“{{title}}” aprovado pelo cliente.",
     },
+    policy: {
+      label: "Portal do cliente",
+      optional: "Opcional (movimentação livre)",
+      required: "Obrigatório (somente via Portal)",
+      optionalShort: "Opcional",
+      requiredShort: "Obrigatório",
+      optionalHint:
+        "Os cartões podem avançar em todas as etapas, registrar aprovação externa e ser entregues manualmente.",
+      requiredHint: "Cartões sem envio ao portal permanecem em produção até subir para aprovação do cliente.",
+      saved: "Configuração do portal atualizada.",
+      requiredError:
+        "Este cliente exige envio ao portal de aprovação antes de avançar após produção. Envie pelo Portal ou altere a configuração do cliente para opcional.",
+      gatedHint:
+        "Portal obrigatório para este cliente. Envie pelo Portal ou altere a configuração para mover manualmente.",
+    },
+    externalApproval: {
+      action: "Registrar aprovação externa",
+      title: "Registrar aprovação externa",
+      text: "Registre uma aprovação recebida fora do portal e mova o cartão para Aprovado.",
+      channel: "Canal da aprovação",
+      channelOptional: "Canal da aprovação (opcional)",
+      channelNone: "Não informado",
+      channels: {
+        whatsapp: "WhatsApp",
+        email: "E-mail",
+        in_person: "Presencial",
+        phone: "Telefone",
+        other: "Outro",
+      },
+      note: "Observação (opcional)",
+      notePlaceholder: "Aprovado pelo cliente no WhatsApp após revisão do material",
+      confirm: "Salvar aprovação",
+      done: "Aprovação externa registrada para “{{title}}”.",
+      badge: "Aprovado via {{channel}}",
+      approvedManually: "Aprovado manualmente",
+    },
+    manualStage: {
+      moveHeading: "Mover para etapa",
+      markDelivered: "Marcar como entregue",
+      deliveredBadge: "Entregue manualmente",
+      deliveredDone: "“{{title}}” marcado como entregue.",
+      movedDone: "“{{title}}” movido para {{column}}.",
+      deliveredBy: "Entregue por {{name}}",
+      approvedBy: "Aprovado por {{name}}",
+      postedTitle: "Postados e entregues",
+    },
+    cardHistory: {
+      title: "Histórico de movimentação",
+      empty: "Nenhuma movimentação registrada ainda.",
+      stageChanged: "Movido de {{from}} para {{to}}",
+      stageSet: "Movido para {{to}}",
+      externalApproved: "Aprovação externa registrada",
+      externalApprovedVia: "Aprovação externa registrada via {{channel}}",
+      delivered: "Marcado como entregue",
+      sentToPortal: "Enviado ao portal do cliente",
+      by: "por {{name}}",
+    },
     form: {
       client: "Cliente",
       title: "Título",
@@ -26161,6 +26228,10 @@ export const ptBRRest = {
       on: "YouTube · {{channel}}",
       site: "YouTube",
     },
+    /** Under a reply another AI gave after the conversation's last one (`meta.handoff`, doug-0092 addendum 2026-12-18). */
+    handoff: {
+      text: "{{from}} passou a conversa para {{to}}.",
+    },
     /** Under a reply that came at standard speed because Fast was refused (`meta.speedFallback`, ADR 0149). */
     speedFallback: {
       text: "O ChatGPT recusou a velocidade Rápida nesta conta ou neste modelo, então esta resposta veio no padrão.",
@@ -26990,8 +27061,7 @@ export const ptBRRest = {
       action_approvals: "Pedidos de autorização esperando você",
       welcome_member:
         "Você acabou de entrar na {{org}}. **Do que você cuida por aqui?** Me conta e eu monto seu primeiro agente com você.",
-      first_task_ask:
-        "Vamos começar por algo de verdade: **me passa uma tarefa chata que você faz toda semana.** Eu resolvo agora, aqui mesmo, e se ficar do seu jeito eu passo a fazer toda semana pra você.",
+      first_task_ask: "**O que vamos fazer primeiro?** Escolha uma tarefa ou escreva seu pedido aqui.",
       action_open_page: "Abrir uma tela",
       /** A call a person asked the Doug for (docs/adr/doug-0055-redesign-vidro.md): its card's line. */
       phone_call_self: "Ligando para você no {{to}}",

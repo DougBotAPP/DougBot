@@ -18,6 +18,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
+import { desktopEventScript, PREFS_TABS } from "@dougbot/ui/desktop-events";
 import type {
   BrowserWindow,
   Event as ElectronEvent,
@@ -29,6 +30,7 @@ import { api } from "./api";
 import * as appIcon from "./app-icon";
 import * as appUpdate from "./app-update";
 import * as cover from "./cover";
+import { withOwnScheme } from "./deep-link";
 import { servedHere } from "./discover";
 import { forgetWindow, setBadge, setWindowBadge, totals } from "./dock";
 import { DOWNLOAD_TOKEN, downloadToastScript, keepDownload, revealDownload } from "./downloads";
@@ -129,7 +131,7 @@ function effectivePort(url: URL): string {
   return url.protocol === "https:" ? "443" : url.protocol === "http:" ? "80" : "";
 }
 
-/** The schemes the system may open for the window: the web, mail, and this app's own links (deep-link.ts checks those again when they come back). Anything else a page or a link someone wrote must never be able to launch (file:, smb:, an app's own links…). */
+/** The schemes the system may open for the window: the web, mail, and this app's own links (deep-link.ts checks those again when they come back; one on agentes.chat's older scheme goes as this app's, `withOwnScheme`, doug-0207). Anything else a page or a link someone wrote must never be able to launch (file:, smb:, an app's own links…). */
 export function outsideOrDrop(url: URL): "outside" | "drop" {
   switch (url.protocol) {
     case "http:":
@@ -203,7 +205,7 @@ function parseUrl(text: string): URL | null {
 export function openOutside(url: URL): void {
   if (url.href.length > MAX_OUTSIDE_URL || outsideOrDrop(url) === "drop") return;
   void api()
-    .shell.openExternal(url.href)
+    .shell.openExternal(withOwnScheme(url).href)
     .catch(() => {});
 }
 
@@ -307,7 +309,6 @@ export function wireDownloads(target: import("electron").Session): void {
 
 // ───────────────────────────── what the page may ask ─────────────────────────────
 
-const PREF_TABS = ["folders", "tools", "updates", "servers"] as const;
 /** Organizations in the Go menu (⌘⌥1–9 for the first nine). */
 export const MAX_ORGS = 20;
 /** A notification's size, as a phone push's (apps/server push-messages.ts). */
@@ -437,7 +438,7 @@ export function checked(raw: unknown): Request {
       return { kind: "reconnect", orgId: org() };
     case "prefs": {
       const tab = text("tab");
-      if (tab && (PREF_TABS as readonly string[]).includes(tab)) return { kind: "prefs", tab };
+      if (tab && (PREFS_TABS as readonly string[]).includes(tab)) return { kind: "prefs", tab };
       throw "unknown tab";
     }
     // The Dock's badge: two counts, nothing else.
@@ -779,7 +780,7 @@ export function front(win: BrowserWindow | null = mainWindow()): void {
 
 /** Script injected into a server window to keep its zoom, full-screen and real maximized state in sync with Electron. */
 export const fitPageScript = (zoom: number, full: boolean, maximized: boolean): string =>
-  `document.documentElement.style.setProperty('--app-zoom','${zoom}');document.documentElement.toggleAttribute('data-fullscreen',${full});document.documentElement.setAttribute('data-maximized','${maximized ? "true" : "false"}');window.dispatchEvent(new Event('agentes:window-maximized'));`;
+  `document.documentElement.style.setProperty('--app-zoom','${zoom}');document.documentElement.toggleAttribute('data-fullscreen',${full});document.documentElement.setAttribute('data-maximized','${maximized ? "true" : "false"}');${desktopEventScript("window-maximized")}`;
 
 /**
  * Tells a window's page its zoom (`--app-zoom`: its title bar stays 48pt and level with the window's buttons),
@@ -806,7 +807,7 @@ export function syncWindowHidden(win: BrowserWindow | null, hidden: boolean): vo
   (win.webContents as { setBackgroundThrottling?: (allowed: boolean) => void }).setBackgroundThrottling?.(hidden);
   void win.webContents
     .executeJavaScript(
-      `document.documentElement.toggleAttribute('data-window-hidden',${hidden});window.dispatchEvent(new Event('agentes:window-visibility'));`,
+      `document.documentElement.toggleAttribute('data-window-hidden',${hidden});${desktopEventScript("window-visibility")}`,
     )
     .catch(() => {});
 }

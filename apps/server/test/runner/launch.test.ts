@@ -3,10 +3,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from "node:path";
 import { isBunfsPath, isCompiled, selfCommand } from "../../runner/launch";
 import { acquireLock, bootId, LOCK_FILE, pidNamespace, processStartedAt, readLock } from "../../runner/lock";
+import { LEGACY_NAMES } from "../../runner/names";
 import {
   launchdPlist,
   launchdPlistPath,
   removeOwnService,
+  runsThisRunner,
   systemdUnit,
   systemdUnitPath,
   windowsTaskCommand,
@@ -215,7 +217,53 @@ test("a runner removed from its workspace takes its own login service away; one 
   expect(removeOwnService({ manager: "systemd", home, uid: 1000, platform: "linux" }, run)).toBe(unit);
   expect(existsSync(unit)).toBe(false);
   expect(ran).toEqual([
-    ["systemctl", "--user", "disable", "agentes-runner"],
+    ["systemctl", "--user", "disable", "dougbot-runner"],
     ["systemctl", "--user", "daemon-reload"],
   ]);
+
+  // Under the earlier names (docs/adr/doug-0211-runner-names.md): only the service that runs this runner, from its
+  // home; agentes.chat's runner, under the same names with a home of its own, is never touched.
+  const mine = {
+    runtime: "/usr/bin/bun",
+    script: `${home}/.agentes-runner/agentes-runner.mjs`,
+    home: `${home}/.agentes-runner`,
+  };
+  const theirs = { ...mine, script: `${home}/.agentes-chat/agentes-runner.mjs`, home: `${home}/.agentes-chat` };
+  const legacyPlist = launchdPlistPath(home, LEGACY_NAMES.launchdLabel);
+  writeFileSync(legacyPlist, launchdPlist(theirs, ["start"], LEGACY_NAMES));
+  expect(removeOwnService({ manager: "launchd", home, platform: "darwin", launch: mine }, run)).toBeNull();
+  expect(existsSync(legacyPlist)).toBe(true);
+  writeFileSync(legacyPlist, launchdPlist(mine, ["start"], LEGACY_NAMES));
+  expect(removeOwnService({ manager: "launchd", home, platform: "darwin", launch: mine }, run)).toBe(legacyPlist);
+  expect(existsSync(legacyPlist)).toBe(false);
+  const legacyUnit = systemdUnitPath(home, LEGACY_NAMES.command);
+  writeFileSync(legacyUnit, systemdUnit(theirs, ["start"], LEGACY_NAMES));
+  ran.length = 0;
+  expect(removeOwnService({ manager: "systemd", home, uid: 1000, platform: "linux", launch: mine }, run)).toBeNull();
+  expect(ran).toEqual([]);
+  writeFileSync(legacyUnit, systemdUnit(mine, ["start"], LEGACY_NAMES));
+  expect(removeOwnService({ manager: "systemd", home, uid: 1000, platform: "linux", launch: mine }, run)).toBe(
+    legacyUnit,
+  );
+  expect(ran[0]).toEqual(["systemctl", "--user", "disable", "agentes-runner"]);
+});
+
+test("whether a service file runs this runner: its home and its file (or the file's twin under the other name)", () => {
+  const mine = {
+    runtime: "/usr/bin/bun",
+    script: "/home/me/.agentes-runner/agentes-runner.mjs",
+    home: "/home/me/.agentes-runner",
+  };
+  const moved = { ...mine, script: "/home/me/.agentes-runner/dougbot-runner.mjs" };
+  for (const text of [systemdUnit(mine), launchdPlist(mine, ["start"])]) {
+    expect(runsThisRunner(text, mine)).toBe(true);
+    // A bundle renamed in the same folder is still this runner.
+    expect(runsThisRunner(text, moved)).toBe(true);
+    // Another home is another runner, whatever file it runs.
+    expect(runsThisRunner(text, { ...mine, home: "/home/me/.agentes-chat" })).toBe(false);
+    // The same home with a file somewhere else: not this runner's service.
+    expect(runsThisRunner(text, { ...mine, script: "/opt/x/agentes-runner.mjs" })).toBe(false);
+    // A home that only starts with this one's path.
+    expect(runsThisRunner(text, { ...mine, home: "/home/me/.agentes-runner-2" })).toBe(false);
+  }
 });

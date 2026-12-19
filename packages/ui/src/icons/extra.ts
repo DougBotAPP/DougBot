@@ -36,18 +36,6 @@ const BRAIN_CODEX: IconShape[] = [
     },
   ],
 ];
-/** Agente: our agent's outline (the engine's body, bodyPath) with its eyes, in the agents' color. */
-const BRAIN_AGENT: IconShape[] = [
-  [
-    "path",
-    {
-      className: "ac-brain-body",
-      d: "M7.2 3.75H12.8A3.867 3.867 0 0 1 16.667 7.617V13.217A3.867 3.867 0 0 1 12.8 17.083H4.053A.72 .72 0 0 1 3.333 16.363V7.617A3.867 3.867 0 0 1 7.2 3.75Z",
-    },
-  ],
-  ["rect", { className: "ac-brain-eye", x: "7.4", y: "8.15", width: "1.86", height: "3.6", rx: ".93" }],
-  ["rect", { className: "ac-brain-eye", x: "10.74", y: "8.15", width: "1.86", height: "3.6", rx: ".93" }],
-];
 
 export const extraIcons = {
   ...bootExtraIcons,
@@ -544,7 +532,6 @@ export const extraIcons = {
   executorCodex: BRAIN_CODEX,
   brainClaudeCode: BRAIN_CLAUDE_CODE,
   brainCodex: BRAIN_CODEX,
-  brainAgent: BRAIN_AGENT,
   /** Who can talk to an agent: everyone in the workspace (a small crowd). */
   audienceEveryone: [
     ["circle", { cx: "10", cy: "7.25", r: "2.5" }],

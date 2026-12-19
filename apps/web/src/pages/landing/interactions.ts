@@ -13,16 +13,18 @@ function showImage(image: HTMLImageElement, source: string) {
 
 function observePage(page: HTMLElement, watch: typeof watchDoug, enter?: () => void) {
   const { connection, deviceMemory, hardwareConcurrency } = navigator as Hints;
-  const constrained =
+  const weak =
     (deviceMemory && deviceMemory <= 2) ||
     (hardwareConcurrency && hardwareConcurrency <= 2) ||
-    (deviceMemory && deviceMemory <= 4 && hardwareConcurrency <= 4) ||
-    (connection && (connection.saveData || /2g|3g/.test(connection.effectiveType || "")));
+    (deviceMemory && deviceMemory <= 4 && hardwareConcurrency <= 4);
+  // The connection only picks lighter files, never whether the page moves: the scroll scenes download nothing. "3g"
+  // isn't slow here, since Chrome says it of any link past some 270 ms of latency, however fast (Brazil to Europe).
+  const light = weak || (connection && (connection.saveData || /2g/.test(connection.effectiveType || "")));
   const preference =
     typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: no-preference)") : null;
-  const motion = !constrained && preference && preference.matches;
-  page.style.setProperty("--lp-sheet", constrained ? "var(--lp-compact)" : "var(--lp-cast)");
-  page.classList.toggle("lp-lite", !!constrained);
+  const motion = !weak && preference && preference.matches;
+  page.style.setProperty("--lp-sheet", light ? "var(--lp-compact)" : "var(--lp-cast)");
+  page.classList.toggle("lp-lite", !!light);
   page.classList.toggle("lp-motion", !!motion);
   const show = (image: HTMLImageElement) => {
     if (!image.dataset.src) return;
@@ -44,7 +46,7 @@ function observePage(page: HTMLElement, watch: typeof watchDoug, enter?: () => v
     else show(image);
   }
   const hero = element(page, ".cl-hero");
-  if (motion && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+  if (motion && !light && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
     watch(hero, preference);
   }
   return () => {
@@ -154,22 +156,24 @@ function bindTabs(page: HTMLElement, install: Install) {
       };
     });
   }
-  const copy = element<HTMLButtonElement>(page, "[data-copied]");
-  const label = element(copy, "span");
-  const original = label.textContent;
-  copy.onclick = async () => {
-    const command = element(page, "pre");
-    try {
-      await navigator.clipboard.writeText(command.textContent || "");
-      label.textContent = copy.dataset.copied || original;
-    } catch {
-      const selection = window.getSelection();
-      if (selection) selection.selectAllChildren(command);
-    }
-  };
-  copy.onblur = () => {
-    label.textContent = original;
-  };
+  for (const block of page.querySelectorAll<HTMLElement>(".lp-command")) {
+    const copy = element<HTMLButtonElement>(block, "[data-copied]");
+    const label = element(copy, "span");
+    const original = label.textContent;
+    copy.onclick = async () => {
+      const command = element(block, "pre");
+      try {
+        await navigator.clipboard.writeText(command.textContent || "");
+        label.textContent = copy.dataset.copied || original;
+      } catch {
+        const selection = window.getSelection();
+        if (selection) selection.selectAllChildren(command);
+      }
+    };
+    copy.onblur = () => {
+      label.textContent = original;
+    };
+  }
 }
 
 export function bindLanding(page: HTMLElement, install: Install, watch: typeof watchDoug, enter?: () => void) {

@@ -62,10 +62,24 @@ export * from "./video-reviews/words";
 export * from "./wallet/logic";
 export * from "./wallet/queries";
 export * from "./wallet/types";
+export * from "./whatsapp/events";
 export * from "./whatsapp/hooks";
+export {
+  applyLocalChatPreviews,
+  dismissLocalWhatsAppSend,
+  enqueueWhatsAppChatSend,
+  invalidateWhatsAppChatSend,
+  isLocalWhatsAppMessage,
+  isWhatsAppChatsListQueryKey,
+  markWhatsAppFetchStart,
+  mergeWhatsAppMessagesData,
+  reconcileWhatsAppPage0,
+  retryLocalWhatsAppSend,
+  whatsappMessageKey,
+} from "./whatsapp/send-store";
 export * from "./whatsapp/types";
 
 /** The client the web app uses: the real backend on the same origin (`/api/health`, `/api/app/*`). */
-export function createApiClient(options: { fetch?: FetchLike } = {}): ApiClient {
-  return createHttpApi({ fetch: options.fetch });
+export function createApiClient(options: { fetch?: FetchLike; dmSurface?: "chrome" } = {}): ApiClient {
+  return createHttpApi({ fetch: options.fetch, ...(options.dmSurface ? { dmSurface: options.dmSurface } : {}) });
 }

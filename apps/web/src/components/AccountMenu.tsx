@@ -21,6 +21,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAskApp } from "@/hooks/useAskApp";
 import { useDirectory } from "@/hooks/useDirectory";
 import { availabilityOf, personLine, usePersonPresence } from "@/hooks/usePresence";
 import { useSignOut } from "@/hooks/useSignOut";
@@ -418,6 +419,7 @@ export function AccountMenu({
  */
 export function MenuWorkspaces() {
   const { t, i18n } = useTranslation();
+  const askApp = useAskApp();
   const { org, me } = useOrg();
   const look = useWorkspaceLook();
   const notes = workspaceNotes(t, i18n.language, me.organizations);
@@ -485,7 +487,7 @@ export function MenuWorkspaces() {
           <MenuItem
             icon="plus"
             description={t("shell.addWorkspaceHint")}
-            onSelect={() => void thisMac.addWorkspace().catch(() => {})}
+            onSelect={() => askApp(() => thisMac.addWorkspace())}
           >
             {t("shell.addWorkspace")}
           </MenuItem>

@@ -217,7 +217,7 @@ describe("posting a GIF or a sticker", () => {
     const registered = await bia("/api/app/push/devices", {
       json: { token, platform: "ios", locale: "pt-BR" },
       origin: null,
-      headers: { "x-agentes-client": "mobile" },
+      headers: { "x-dougbot-client": "mobile" },
     });
     expect(registered.status).toBe(204);
     const [biaUser] = await t.db.select().from(schema.users).where(eq(schema.users.email, "bia@example.com"));

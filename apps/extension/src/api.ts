@@ -146,8 +146,15 @@ export async function agentsOf(api: Api, orgId: string): Promise<Agent[]> {
   return (out.agents ?? []).filter((a) => a.canTalk !== false);
 }
 
+/**
+ * The panel's own conversation with an agent (docs/adr/doug-0078-browser-extension.md, addendum 2026-12-18): its
+ * sessions and history stay out of the DM the apps open. A server from before that opens the apps' DM, as it did.
+ */
 export async function dmWith(api: Api, orgId: string, agentId: string): Promise<string> {
-  const out = await api.send<{ channelId: string }>("POST", `/organizations/${orgId}/dms`, { agentId });
+  const out = await api.send<{ channelId: string }>("POST", `/organizations/${orgId}/dms`, {
+    agentId,
+    surface: "chrome",
+  });
   return out.channelId;
 }
 

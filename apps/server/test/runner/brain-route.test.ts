@@ -183,7 +183,7 @@ test.skipIf(!posix)(
     // No stray key signs it in, and requests go only to Claude's endpoint.
     expect(start?.apiKey).toBeNull();
     expect(start?.baseUrl).toBe("https://api.anthropic.com");
-    expect(String(start?.cwd).startsWith(path.join(tmp, "agentes-route-"))).toBe(true);
+    expect(String(start?.cwd).startsWith(path.join(tmp, "dougbot-route-"))).toBe(true);
     expect(start?.args).toContain("--safe-mode");
     expect(route).toMatchObject({ system: "You route messages in a team chat.", prompt: request().prompt });
     expect(readdirSync(tmp)).toEqual([]);

@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeWhatsAppGateway, userTopic, WhatsAppGatewayError } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import {
   createWhatsAppAccount,
+  createWhatsAppSendQueue,
+  deliverWhatsAppText,
   handleWhatsAppEvent,
+  inReplyTurn,
   listWhatsAppAccounts,
   listWhatsAppChats,
   listWhatsAppMessages,
@@ -242,7 +245,13 @@ describe("sending and reading", () => {
     const { chats } = await listWhatsAppChats(deps, f.owner.id, f.org.id, account.id);
     const chatId = chats[0]?.id as string;
     const first = (await listWhatsAppMessages(deps, f.owner.id, f.org.id, account.id, chatId)).messages[0];
-    await sendWhatsAppText(deps, f.owner.id, f.org.id, account.id, { chatId, text: " oi, Ana ", replyToId: first?.id });
+    const sent = await sendWhatsAppText(deps, f.owner.id, f.org.id, account.id, {
+      chatId,
+      text: " oi, Ana ",
+      replyToId: first?.id,
+    });
+    expect(sent.chatId).toBe(chatId);
+    expect(typeof sent.messageId).toBe("string");
     const send = gateway.last("send");
     expect(send).toMatchObject({ to: ANA, text: "oi, Ana", replyTo: "A1" });
     // The gateway's own event for what it sent: the same message, not a second one.
@@ -257,8 +266,23 @@ describe("sending and reading", () => {
     const listed = async () => (await listWhatsAppChats(deps, f.owner.id, f.org.id, account.id)).chats[0];
     let mine = (await read()).messages.filter((m) => m.fromMe);
     expect(mine).toHaveLength(1);
+    expect(mine[0]?.id).toBe(sent.messageId);
     expect(await listed()).toMatchObject({ lastFromMe: true, lastStatus: "sent" });
     expect(mine[0]).toMatchObject({ body: "oi, Ana", status: "sent", sentByUserId: f.owner.id, replyToId: first?.id });
+
+    // Webhook-race path (!stored.fresh): gateway echo arrives before sendWhatsAppText persists; messageId is still returned.
+    const nextWaId = "SENT2";
+    await post(
+      event("SendMessage", {
+        Info: { Chat: ANA, Sender: ANA, ID: nextWaId, Timestamp: "2026-11-13T12:00:05Z" },
+        Message: { conversation: "segunda" },
+      }),
+    );
+    const raced = await sendWhatsAppText(deps, f.owner.id, f.org.id, account.id, { chatId, text: "segunda" });
+    const allMine = (await read()).messages.filter((m) => m.fromMe);
+    const racedRow = allMine.find((m) => m.body === "segunda");
+    expect(raced.messageId).toBe(racedRow?.id);
+    expect(racedRow?.sentByUserId).toBe(f.owner.id);
 
     await post(event("Receipt", { Chat: ANA, MessageIDs: ["SENT1"] }, { state: "Read" }));
     await post(event("Receipt", { Chat: ANA, MessageIDs: ["SENT1"] }, { state: "Delivered" }));
@@ -736,5 +760,119 @@ describe("a photo WhatsApp never answers for", () => {
     await expect(ask()).rejects.toBeInstanceOf(WhatsAppGatewayError);
     expect((await listWhatsAppChats(deps, f.owner.id, f.org.id, account.id)).chats[0]?.photo).toBe(true);
     gateway.profilePhoto = original;
+  });
+});
+
+describe("send-queue pacing and DB round-trip elimination", () => {
+  test("human sends have 0ms trailing gap with strict FIFO order while automated sends keep the anti-ban gap", async () => {
+    f = await setup();
+    const { gateway, deps, account, post } = await connected();
+    await post(text("A1", "oi"));
+    const chatId = (await listWhatsAppChats(deps, f.owner.id, f.org.id, account.id)).chats[0]?.id as string;
+    const [accountRow] = await f.db
+      .select()
+      .from(schema.whatsappAccounts)
+      .where(eq(schema.whatsappAccounts.id, account.id));
+    const [chatRow] = await f.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chatId));
+    if (!accountRow || !chatRow) throw new Error("missing account or chat row");
+
+    // Inject a 120ms anti-ban gap queue so automated vs human pacing is directly measurable in test mode.
+    const pacedDeps: WhatsAppDeps = { ...deps, sendQueue: createWhatsAppSendQueue(() => 120) };
+
+    // Gate the first human send briefly so the second queues behind it on the same per-chat lane.
+    const order: string[] = [];
+    const origSendText = gateway.sendText.bind(gateway);
+    const firstGate = Promise.withResolvers<void>();
+    let calls = 0;
+    gateway.sendText = async (token, input) => {
+      const idx = ++calls;
+      if (idx === 1) await firstGate.promise;
+      order.push(input.text);
+      return origSendText(token, input);
+    };
+
+    const humanStart = performance.now();
+    const p1 = sendWhatsAppText(pacedDeps, f.owner.id, f.org.id, account.id, { chatId, text: "primeiro" });
+    const p2 = sendWhatsAppText(pacedDeps, f.owner.id, f.org.id, account.id, { chatId, text: "segundo" });
+    firstGate.resolve();
+    await Promise.all([p1, p2]);
+    const humanElapsed = performance.now() - humanStart;
+    expect(order).toEqual(["primeiro", "segundo"]);
+    // Zero trailing gap: two consecutive human sends finish well under the 120ms automated gap.
+    expect(humanElapsed).toBeLessThan(95);
+
+    // Automated sends (portal notice / no userId, and agent inReplyTurn) still wait for the 120ms anti-ban gap.
+    gateway.sendText = origSendText;
+    const autoStart = performance.now();
+    await deliverWhatsAppText(pacedDeps, accountRow, { to: chatRow.jid, chatId, text: "aviso 1" });
+    await deliverWhatsAppText(pacedDeps, accountRow, { to: chatRow.jid, chatId, text: "aviso 2" });
+    expect(performance.now() - autoStart).toBeGreaterThanOrEqual(105);
+
+    const replyStart = performance.now();
+    await inReplyTurn(f.db, accountRow, chatRow, async () => "r1", pacedDeps.sendQueue);
+    await inReplyTurn(f.db, accountRow, chatRow, async () => "r2", pacedDeps.sendQueue);
+    expect(performance.now() - replyStart).toBeGreaterThanOrEqual(105);
+  });
+
+  test("sendWhatsAppText skips whatsappChatFor and folds personWrote into a single chat UPDATE (even under clock skew)", async () => {
+    f = await setup();
+    const { gateway, deps, account, post } = await connected();
+    await post(text("A1", "oi"));
+    const chatId = (await listWhatsAppChats(deps, f.owner.id, f.org.id, account.id)).chats[0]?.id as string;
+
+    // Seed needsPerson + agentNote + suggestion so we verify they are all cleared in the single folded UPDATE.
+    await f.db
+      .update(schema.whatsappChats)
+      .set({
+        needsPerson: true,
+        agentNote: "waiting",
+        suggestion: {
+          id: "sug-1",
+          agentId: null,
+          messages: ["oi"],
+          forMessageId: null,
+          action: "reply",
+          note: "",
+          createdAt: new Date().toISOString(),
+        },
+      })
+      .where(eq(schema.whatsappChats.id, chatId));
+
+    const { queries } = await countQueries(() =>
+      sendWhatsAppText(deps, f.owner.id, f.org.id, account.id, { chatId, text: "já respondo" }),
+    );
+    // Auth (membership + account) + chatOf + insert whatsapp_messages + single UPDATE whatsapp_chats + resolveNotifications.
+    // Previously this ran 2 extra queries (whatsappChatFor SELECT + second UPDATE whatsapp_chats).
+    expect(queries).toBeLessThanOrEqual(6);
+
+    const [after] = await f.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chatId));
+    expect(after?.lastText).toBe("já respondo");
+    expect(after?.lastFromMe).toBe(true);
+    expect(after?.personAt).toBeInstanceOf(Date);
+    expect(after?.needsPerson).toBe(false);
+    expect(after?.agentNote).toBe("");
+    expect(after?.suggestion).toBeNull();
+
+    // Clock skew: existing lastAt is in the future relative to gateway's sent.at — last_* stays monotonic while
+    // human takeover columns (personAt, needsPerson, agentNote, suggestion) are STILL updated in that single UPDATE.
+    const futureAt = new Date("2099-01-01T00:00:00Z");
+    await f.db
+      .update(schema.whatsappChats)
+      .set({ lastAt: futureAt, lastText: "mais nova", needsPerson: true, agentNote: "skew" })
+      .where(eq(schema.whatsappChats.id, chatId));
+    const origSend = gateway.sendText.bind(gateway);
+    gateway.sendText = async (token, input) => ({
+      ...(await origSend(token, input)),
+      at: new Date("2026-11-13T12:05:00Z"),
+    });
+    await sendWhatsAppText(deps, f.owner.id, f.org.id, account.id, { chatId, text: "atrasada" });
+    gateway.sendText = origSend;
+
+    const [skewed] = await f.db.select().from(schema.whatsappChats).where(eq(schema.whatsappChats.id, chatId));
+    expect(skewed?.lastAt?.toISOString()).toBe(futureAt.toISOString());
+    expect(skewed?.lastText).toBe("mais nova");
+    expect(skewed?.needsPerson).toBe(false);
+    expect(skewed?.agentNote).toBe("");
+    expect(skewed?.personAt).toBeInstanceOf(Date);
   });
 });

@@ -7,7 +7,9 @@
 import type { ClipCell, ClipSource } from "@dougbot/live/spreadsheet";
 
 /** Our own cells on the clipboard (browsers keep custom types between pages of the same browser). */
-export const CELLS_TYPE = "application/x-agentes-cells+json";
+export const CELLS_TYPE = "application/x-dougbot-cells+json";
+/** The same type under its name before doug-0209: cells copied in a page from before still paste whole. */
+const LEGACY_CELLS_TYPE = "application/x-agentes-cells+json";
 
 export interface CopiedCells {
   /** The file and sheet they came from, and their top-left cell (formulas move from there). */
@@ -51,7 +53,7 @@ export function readClipboard(data: DataTransfer): { clip: ClipSource; copied: C
   const tsv = data.getData("text/plain");
   const html = data.getData("text/html");
   let copied: CopiedCells | null = null;
-  const raw = data.getData(CELLS_TYPE);
+  const raw = data.getData(CELLS_TYPE) || data.getData(LEGACY_CELLS_TYPE);
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as CopiedCells;

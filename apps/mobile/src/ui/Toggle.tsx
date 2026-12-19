@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Switch, View } from "react-native";
 import { haptics } from "./haptics";
+import { useSimpleMode } from "./simple-mode";
 import { Text } from "./Text";
 import { useTheme } from "./theme";
 
@@ -43,10 +44,16 @@ const ON = "#A6F516";
  */
 export function ToggleSwitch({ value }: { value: boolean }) {
   const { scheme } = useTheme();
+  const simple = useSimpleMode();
   const off = scheme === "dark" ? "rgba(255, 255, 255, 0.16)" : "rgba(13, 14, 12, 0.12)";
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Switch value={value} trackColor={{ false: off, true: ON }} ios_backgroundColor={off} thumbColor="#FFFFFF" />
+      <Switch
+        value={value}
+        trackColor={{ false: off, true: simple ? "#317256" : ON }}
+        ios_backgroundColor={off}
+        thumbColor="#FFFFFF"
+      />
     </View>
   );
 }

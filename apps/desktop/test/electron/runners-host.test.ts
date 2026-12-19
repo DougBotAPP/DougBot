@@ -129,23 +129,106 @@ describe("the homes on disk", () => {
 
   test("the background service's LaunchAgent names the home and escapes what it carries", () => {
     const label = r.launchAgentLabel("a1b2c3d4");
-    expect(label).toBe("chat.agentes.runner.desktop.a1b2c3d4");
-    expect(r.launchAgentLabel("../x y")).toBe("chat.agentes.runner.desktop.xy");
-    expect(r.launchAgentLabel("")).toBe("chat.agentes.runner.desktop.default");
+    expect(label).toBe("app.dougbot.runner.desktop.a1b2c3d4");
+    expect(r.launchAgentLabel("../x y")).toBe("app.dougbot.runner.desktop.xy");
+    expect(r.launchAgentLabel("")).toBe("app.dougbot.runner.desktop.default");
     const plist = r.buildLaunchAgentPlist(
       label,
       "/Applications/DougBot.app/Contents/Resources/bin/agentes-runner",
       "/Users/ana/.agentes-runner/orgs/a1b2c3d4",
       "/usr/local/bin:/usr/bin:/bin&x",
     );
-    expect(plist).toContain("<string>chat.agentes.runner.desktop.a1b2c3d4</string>");
+    expect(plist).toContain("<string>app.dougbot.runner.desktop.a1b2c3d4</string>");
     expect(plist).toContain("<string>/Applications/DougBot.app/Contents/Resources/bin/agentes-runner</string>");
     expect(plist).toContain("<string>start</string>");
-    expect(plist).toContain("<key>AGENTES_RUNNER_HOME</key>");
+    expect(plist).toContain("<key>DOUGBOT_RUNNER_HOME</key>");
     expect(plist).toContain("<string>/Users/ana/.agentes-runner/orgs/a1b2c3d4</string>");
     expect(plist).toContain("<key>AbandonProcessGroup</key>");
     expect(plist).toContain("/usr/bin:/bin&amp;x");
     expect(plist).toContain("/Users/ana/.agentes-runner/orgs/a1b2c3d4/runner.log");
+  });
+});
+
+describe("LaunchAgents under the earlier prefix", () => {
+  // A Mac's home folder in `root`, the app packaged with its runner.
+  const mac = () => {
+    const resources = join(root, "Resources");
+    mkdirSync(join(resources, "bin"), { recursive: true });
+    writeFileSync(join(resources, "bin", "agentes-runner"), "");
+    configurePaths({ home: join(root, "home"), platform: "darwin", env: {}, resources });
+    const agents = join(root, "home", "Library", "LaunchAgents");
+    mkdirSync(agents, { recursive: true });
+    return agents;
+  };
+  const legacy = (agents: string, id: string, homeDir: string) => {
+    const label = `${r.LEGACY_DESKTOP_LAUNCHD_PREFIX}${id}`;
+    const file = join(agents, `${label}.plist`);
+    writeFileSync(file, r.buildLaunchAgentPlist(label, "/Applications/X.app/bin/agentes-runner", homeDir, "/usr/bin"));
+    return file;
+  };
+  const paired = (dir: string) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "config.json"), '{"server":"https://app.dougbot.app","token":"agm_x"}');
+  };
+
+  test("the home a plist runs, from its environment or its --home", () => {
+    const plist = r.buildLaunchAgentPlist("l", "/bin/x", "/Users/a&b/.dougbot-runner/orgs/a1b2c3d4", "/usr/bin");
+    expect(r.launchAgentHome(plist)).toBe("/Users/a&b/.dougbot-runner/orgs/a1b2c3d4");
+    expect(r.launchAgentHome("<string>--home</string>\n    <string>/h/orgs/a1b2c3d4</string>")).toBe(
+      "/h/orgs/a1b2c3d4",
+    );
+    expect(r.launchAgentHome("<plist></plist>")).toBeNull();
+  });
+
+  test("one of the app's homes is the app's; the agentes.chat app's are never touched", () => {
+    const agents = mac();
+    const ours = join(root, "home", ".dougbot-runner", "orgs", "a1b2c3d4");
+    paired(ours);
+    const mine = legacy(agents, "a1b2c3d4", ours);
+    // The agentes.chat app's: its home in the folder both apps shared, never planned as DougBot's.
+    const theirs = legacy(agents, "0f0f0f0f", join(root, "home", ".agentes-runner", "orgs", "0f0f0f0f"));
+    // Elsewhere altogether.
+    const elsewhere = legacy(agents, "1a1a1a1a", "/Users/other/.agentes-runner/orgs/1a1a1a1a");
+    expect(r.ownLegacyAgents(agents).map(([label]) => label)).toEqual([`${r.LEGACY_DESKTOP_LAUNCHD_PREFIX}a1b2c3d4`]);
+    // Turning the background service on writes the home's agent under DougBot's prefix and takes the earlier one off.
+    r.setBackgroundService(true);
+    expect(existsSync(join(agents, `${r.DESKTOP_LAUNCHD_PREFIX}a1b2c3d4.plist`))).toBe(true);
+    expect(existsSync(mine)).toBe(false);
+    expect(existsSync(theirs)).toBe(true);
+    expect(existsSync(elsewhere)).toBe(true);
+  });
+
+  test("a home in the shared folder is the app's once the move planned or made it", () => {
+    const agents = mac();
+    const sharedHome = join(root, "home", ".agentes-runner", "orgs", "b2c3d4e5");
+    const movedHome = join(root, "home", ".agentes-runner", "orgs", "c3d4e5f6");
+    legacy(agents, "b2c3d4e5", sharedHome);
+    legacy(agents, "c3d4e5f6", movedHome);
+    expect(r.ownLegacyAgents(agents)).toEqual([]);
+    // runner-move.ts's plan names the first; the second already moved to the app's folder.
+    const data = join(root, "home", "Library", "Application Support", "app.dougbot.desktop");
+    mkdirSync(data, { recursive: true });
+    writeFileSync(join(data, "runner-homes-moved.json"), JSON.stringify({ pending: ["b2c3d4e5"] }));
+    mkdirSync(join(root, "home", ".dougbot-runner", "orgs", "c3d4e5f6"), { recursive: true });
+    expect(r.ownLegacyAgents(agents).map(([label]) => label.slice(r.LEGACY_DESKTOP_LAUNCHD_PREFIX.length))).toEqual([
+      "b2c3d4e5",
+      "c3d4e5f6",
+    ]);
+  });
+
+  test("turning the background service off takes the app's own off, under either prefix, and only them", async () => {
+    const agents = mac();
+    const ours = join(root, "home", ".dougbot-runner", "orgs", "a1b2c3d4");
+    paired(ours);
+    const mine = legacy(agents, "a1b2c3d4", ours);
+    const theirs = legacy(agents, "0f0f0f0f", join(root, "home", ".agentes-runner", "orgs", "0f0f0f0f"));
+    const current = join(agents, `${r.DESKTOP_LAUNCHD_PREFIX}a1b2c3d4.plist`);
+    writeFileSync(current, r.buildLaunchAgentPlist("x", "/bin/x", ours, "/usr/bin"));
+    r.setBackgroundService(false);
+    for (let i = 0; i < 50 && (existsSync(mine) || existsSync(current)); i++) await Bun.sleep(20);
+    expect(existsSync(mine)).toBe(false);
+    expect(existsSync(current)).toBe(false);
+    expect(existsSync(theirs)).toBe(true);
   });
 });
 
@@ -189,19 +272,29 @@ describe("where a server may be", () => {
 
   test("this computer first, then the tailnet, once each", () => {
     configurePaths({ home: root, platform: "linux", env: {}, resources: null });
-    mkdirSync(join(root, ".agentes"), { recursive: true });
+    mkdirSync(join(root, ".dougbot"), { recursive: true });
     writeFileSync(
-      join(root, ".agentes/server.json"),
+      join(root, ".dougbot/server.json"),
       '{"url":"http://127.0.0.1:4311","publicUrl":"https://agentes.tail1234.ts.net"}',
+    );
+    // A terminal install from before, still in `~/.agentes`: after DougBot's own folder, the usual ports once each.
+    mkdirSync(join(root, ".agentes"), { recursive: true });
+    writeFileSync(join(root, ".agentes/server.json"), '{"url":"http://127.0.0.1:4516"}');
+    expect(here(root)).not.toContain("http://127.0.0.1:4516");
+    writeFileSync(
+      join(root, ".agentes/.env"),
+      "# DougBot on this computer, with its database built in (agentes-server). The guide:\n",
     );
     const found = find(root, { MagicDNSSuffix: "tail1234.ts.net" });
     expect(found.map((c) => [c.server, c.where])).toEqual([
       ["https://agentes.tail1234.ts.net", "here"],
       ["http://127.0.0.1:4311", "here"],
+      ["http://127.0.0.1:4516", "here"],
       ["http://127.0.0.1:4310", "here"],
       ["http://127.0.0.1:3000", "here"],
       ["https://dougbot.tail1234.ts.net", "tailnet"],
     ]);
+    rmSync(join(root, ".dougbot"), { recursive: true });
     rmSync(join(root, ".agentes"), { recursive: true });
     expect(find(root, null)).toHaveLength(LOCAL.length);
     expect(here(root)).toEqual(LOCAL);

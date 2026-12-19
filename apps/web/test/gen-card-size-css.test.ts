@@ -20,7 +20,7 @@ test("in a message the card is as wide as itself, never the row's width", () => 
 
 test("the card is never taller than half a short window, nor wider than its column", () => {
   const card = rule(".gen-card");
-  expect(card).toMatch(/width: max\(264px, min\(416px, calc\(min\(440px, 50dvh\) \* var\(--gen-ratio\)\)\)\)/);
+  expect(card).toMatch(/width: max\(264px, min\(384px, calc\(min\(400px, 50dvh\) \* var\(--gen-ratio\)\)\)\)/);
   expect(card).toContain("max-width: 100%");
 });
 

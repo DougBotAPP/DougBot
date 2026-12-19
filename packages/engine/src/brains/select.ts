@@ -85,6 +85,7 @@ import { isPanelSession } from "../run-scope";
 import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
 import type { TurnFailureCause } from "../turn-failure";
+import { withheldConversation, workingsOpenInRun } from "../workings";
 import { accountUnavailable, brainSessionId, claudeCodeAvailability, cliMissingMessage, toolOff } from "./claude-code";
 import { compactionModeOf, loadBrainSession } from "./compaction";
 import { type CustomFallbackHealth, effectiveFallbackMode, loadAgentFallbacks, pickCustomSlot } from "./fallback-chain";
@@ -1549,7 +1550,11 @@ async function sessionFor(
     agent.cliSession === true && kind !== "model" ? await pieceOf(db, run, conversation, options.triggerMeta) : null;
   const firing = routineFiringSession(piece);
   const bound = piece !== null && (firing || (!options.fresh && !run.background));
-  const key = { orgId: run.orgId, agentId: agent.id, conversation: piece?.id ?? conversation, brain: kind };
+  // A run that can't read the agent's private workings never resumes a session that did, nor the other way round
+  // (docs/adr/doug-0201-agents-answer-the-whole-team.md §3): the two keep a session each in the conversation.
+  const open = !bound || (await workingsOpenInRun(db, run, agent));
+  const bindingId = (id: string) => (open ? id : withheldConversation(id));
+  const key = { orgId: run.orgId, agentId: agent.id, conversation: bindingId(piece?.id ?? conversation), brain: kind };
   if (bound) {
     const where = { machineId, accountId, runId: run.id, channelId: run.channelId, runCreatedAt: run.createdAt };
     const checked = firing ? null : await sessionBindingStatus(db, key, where);
@@ -1558,7 +1563,11 @@ async function sessionFor(
       : (checked?.binding ??
         (conversation === run.channelId || piece?.kind !== "conversation" || (await panelSessionRoot(db, run))
           ? null
-          : await boundSession(db, { ...key, conversation: run.channelId }, { ...where, threadRootId: conversation })));
+          : await boundSession(
+              db,
+              { ...key, conversation: bindingId(run.channelId) },
+              { ...where, threadRootId: conversation },
+            )));
     let startReason: SessionStartReason = firing ? "background-run" : "new-session";
     let replacedFrom: SessionReplacement | undefined;
     // A conversation's session past `CONVERSATION_SESSION_CAP` is replaced at this run's start, with a handoff.

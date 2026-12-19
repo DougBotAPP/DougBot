@@ -105,8 +105,9 @@ export const WORKSPACE_TOOLS = [
   "review",
   "marketplace",
   "localApps",
+  "widgets",
 ] as const;
-export type WorkspaceTool = SidebarItem | "whatsapp" | "review" | "marketplace" | "localApps";
+export type WorkspaceTool = SidebarItem | "whatsapp" | "review" | "marketplace" | "localApps" | "widgets";
 
 type ToolsOf = { hiddenTools?: string[]; portal?: boolean };
 /**

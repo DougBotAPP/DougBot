@@ -97,7 +97,7 @@ describe("the Android stage module", () => {
 describe("Stage on Android", () => {
   const stage = read("src/ui/Stage.tsx");
   const androidBranch = (() => {
-    const start = stage.indexOf('if (Platform.OS === "android")');
+    const start = stage.indexOf('if (simple || Platform.OS === "android")');
     expect(start).toBeGreaterThan(-1);
     const end = stage.indexOf('if (Platform.OS === "web")', start);
     expect(end).toBeGreaterThan(start);
@@ -106,8 +106,10 @@ describe("Stage on Android", () => {
 
   test("draws the native stage, or the plain base color, and never an SVG", () => {
     expect(stage).toContain('import { NativeStageView } from "./android/NativeStageView";');
+    expect(stage).toContain("const simple = useSimpleMode()");
+    expect(androidBranch).toContain("if (!simple && NativeStageView)");
     expect(androidBranch).toContain("<NativeStageView");
-    expect(androidBranch).toContain("backgroundColor: look.base");
+    expect(androidBranch).toContain("backgroundColor: simple ? colors.bg : look.base");
     expect(androidBranch).not.toContain("<Svg");
     expect(androidBranch).not.toContain("RadialGradient");
   });

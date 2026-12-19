@@ -2,12 +2,35 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { contrastRatio } from "../../src/lib/nav";
-import { focusRim, glassLook } from "../../src/ui/glass-look";
+import { focusRim, glassBox, glassLook, SIMPLE_LAYOUT } from "../../src/ui/glass-look";
+import { appColors, simpleColors } from "../../src/ui/palette";
 import { chosenBorder, chosenSurface, panelSurface, pillSurface, surfaceStyle } from "../../src/ui/surfaces";
 
 const src = (rel: string) => readFileSync(join(import.meta.dir, "../../src", rel), "utf8");
 
 describe("mobile glass three-layer depth & directional bevels", () => {
+  test("simple mode uses opaque, even edges and readable controls in both themes", () => {
+    for (const scheme of ["dark", "light"] as const) {
+      const original = appColors(scheme);
+      const colors = simpleColors(original, scheme);
+      for (const kind of ["own", "card", "clear", "well", "green", "plate"] as const) {
+        const surface = glassLook(scheme, kind, true);
+        expect(surface.solid).toMatch(/^#[A-F0-9]{6}$/i);
+        expect(new Set(Object.values(surface.rim)).size).toBe(1);
+        expect(contrastRatio(surface.ink, surface.solid)).toBeGreaterThanOrEqual(4.5);
+        expect(glassBox(surface, 22).borderRadius).toBe(SIMPLE_LAYOUT.cardRadius);
+        expect(glassBox(surface, 4).borderRadius).toBe(4);
+      }
+      expect(colors.action).toBe(glassLook(scheme, "green", true).solid);
+      expect(colors.bubble).not.toBe(colors.bubbleTheirs);
+      expect(colors.action).not.toBe(original.green);
+      expect(contrastRatio(colors.greenText, colors.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(new Set(Object.values(focusRim(scheme, true))).size).toBe(1);
+      expect(simpleColors(original, scheme)).toEqual(colors);
+      expect(original).toEqual(appColors(scheme));
+    }
+  });
+
   test("glassLook adds recessed well layer in both themes with inverted bottom catchlight and AA ink", () => {
     for (const scheme of ["dark", "light"] as const) {
       const well = glassLook(scheme, "well");

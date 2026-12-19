@@ -82,7 +82,7 @@ async function studio() {
   // Jev, as the server wires it: its judgments kept with `withJudgmentLog`.
   t.engine.context.judge = withJudgmentLog({ name: "jev", ask: (r) => createFakeJudge(readingJev).ask(r) }, t.db);
   await upsertPortalClient(
-    { db: t.db, publicUrl: t.config.PUBLIC_URL, secret: t.config.AGENTES_SECRET },
+    { db: t.db, publicUrl: t.config.PUBLIC_URL, secret: t.config.DOUGBOT_SECRET },
     orgId,
     { name: "Café Aurora", client: "cafe-aurora" },
     me.id,

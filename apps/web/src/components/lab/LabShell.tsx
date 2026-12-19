@@ -32,14 +32,24 @@ import { formatTime } from "@dougbot/client/lib/format";
 import { GROUP_MARK } from "@dougbot/client/lib/group-faces";
 import {
   addFolder,
+  arrangementOf,
+  byFolder,
+  byKind,
   bySector,
   type ConversationKey,
+  type ConversationKind,
   chatList,
   deleteFolder,
   FOLDER_NAME_MAX,
   folderOf,
+  kindOfKey,
+  LIST_GROUPINGS,
+  type ListArrangement,
   type Listed,
+  type ListGrouping,
   moveToFolder,
+  PINS_LOOKS,
+  type PinsLook,
   renameFolder,
   sectorFolders,
   sectorOfTab,
@@ -105,6 +115,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useMoveAgent } from "@/hooks/useMoveAgent";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
 import { type SectionId, useSidebarSections } from "@/hooks/useSidebarSections";
@@ -114,6 +125,7 @@ import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { inDesktopApp } from "@/lib/desktop-env";
 import { entityMenu } from "@/lib/entity-menu";
 import { markOpen } from "@/lib/perf";
+import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { useStreamsStructural } from "@/realtime/context";
 import { AgentAvatar } from "../AgentAvatar";
 import { useLocalAppsWords } from "../local-apps/words";
@@ -134,6 +146,7 @@ import { useReviewWords } from "../video-review/words";
 import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { ConversationsGhost, ConversationsLoading, GHOST_NAMES } from "./ConversationsGhost";
 import { useSlidingIndicator, useSpecularPointer } from "./lab-motion";
+import { attachPartDrag, type PartDragOptions } from "./part-drag";
 import { RailSetupDialog } from "./RailSetup";
 import { RailUsage } from "./RailUsage";
 import { RailWallet } from "./RailWallet";
@@ -183,6 +196,16 @@ function when(language: string, iso: string) {
 }
 
 /** What a category dialog is for: a new one (with a conversation to put in it), or renaming one. */
+/** A part's id, as `section[data-part]` says it (`ListPartOf.id`). */
+const PINNED_PART = "lab:pinned" satisfies SectionId;
+const FOLDER_PART = "lab:folder:";
+const SECTOR_PART = "group:";
+const REST_PART = "lab:rest" satisfies SectionId;
+const KIND_PART = "lab:kind:";
+
+/** A part drag's answers until the sidebar's own are in place: nothing is taken. */
+const NO_PART_DRAG: PartDragOptions = { accepts: () => false, ordered: () => false, onDrop: () => {} };
+
 type FolderDialog = { mode: "new"; key?: ConversationKey } | { mode: "rename"; folder: SidebarFolder };
 
 export { ConversationsGhost, ConversationsLoading };
@@ -240,6 +263,10 @@ export function LabSidebar() {
   // (issue #486). The same for everyone; a closed one stays closed for this person (`useSidebarSections`).
   const groups = useAgentGroups(orgId).data ?? [];
   const parts = useSidebarSections(me.user.id, orgId);
+  const [arrangement, arrange] = useArrangement(me.user.id, orgId);
+  // A row held to go to another part (`part-drag.ts`): meanwhile every part that could take it shows, empty or not.
+  const [holding, setHolding] = useState(false);
+  const moveAgent = useMoveAgent(groups);
   const setFolders = (change: (now: SidebarFolder[]) => SidebarFolder[]) =>
     setView((now) => ({ ...now, folders: change(now.folders ?? []) }));
   // A search looks through every conversation, whatever tab was open: the tabs are out of sight while it is, and the
@@ -417,24 +444,114 @@ export function LabSidebar() {
     openSector ? sectorFolders([openSector]) : folders,
     openFolder?.id ?? (openSector ? sectorTab(openSector.id) : null),
   );
-  // On Todas at rest the pinned are a strip of faces under the Doug, out of the list (the owner, 8 December 2026).
-  // Wherever a name is being looked for (a search, a filter, Não lidas, a category) they are rows again, on top,
-  // closed by one hairline where others follow.
-  const stripOn = !unreadOnly && !openFolder && !openSector && !q && kind === "all";
+  // Todas at rest stands as the person chose (`ListArrangement`, docs/adr/doug-0045-simple-mode.md addendum
+  // 2026-12-18): what they pinned on top as rows with its name (or, chosen, the strip of faces under the Doug of the
+  // owner's 8 December 2026), then the list in their categories and the team's sectors, by kind, or as one list.
+  // Wherever a name is being looked for (a search, a filter, Não lidas, a category) the pinned are rows on top, closed
+  // by one hairline where others follow.
+  const atRest = !unreadOnly && !openFolder && !openSector && !q && kind === "all";
+  const grouping: ListGrouping = atRest ? arrangement.group : "none";
+  const stripOn = atRest && arrangement.pins === "faces";
   const apart = pinsApart(listed, pinnedKeys);
   const strip = stripOn ? apart.pinned : [];
-  const inList = stripOn ? apart.rest : listed;
-  const pinnedOnTop = stripOn || apart.rest.length === 0 ? 0 : apart.pinned.length;
-  // Todas at rest in the team's sectors, each a part that closes, then every other conversation in one more (issue
-  // #486). A long team's sectors start closed, as the full sidebar's did; closed, a part still says who works and how
-  // much is unread in it. With no sector (or all of them pinned) the list stays one list.
-  const grouped = stripOn ? bySector(inList, sectors) : null;
-  const inParts = grouped !== null && grouped.sectors.length > 0;
+  // In parts the pinned are a part of their own; in one list they stay rows on top of it.
+  const pinnedPart = !stripOn && grouping !== "none" ? apart.pinned : [];
+  const inList = stripOn || grouping !== "none" ? apart.rest : listed;
+  const pinnedOnTop = stripOn || grouping !== "none" || apart.rest.length === 0 ? 0 : apart.pinned.length;
+  // A long team's sectors start closed, as the full sidebar's did; closed, a part still says who works and how much
+  // is unread in it (issue #486).
   const partsOpen = agentRows.length <= 12;
-  const partIds: SectionId[] = [...sectors.map((g) => `group:${g.id}` as const), "lab:rest"];
   const managesAgents = can(org, "manage_agents");
-  const partEntries = (label: string): MenuEntry[] => [
-    { kind: "header", label },
+  const kindMark: Record<ConversationKind, IconName> = { agents: "agent", people: "person", groups: "channel" };
+  const listParts: ListPartOf[] = [];
+  if (grouping === "category") {
+    // While a row is held, an empty category is somewhere to let it go, and so is a sector of no agent here for who
+    // moves agents between sectors.
+    const filed = byFolder(inList, folders);
+    const grouped = bySector(filed.rest, holding && managesAgents ? groups : sectors);
+    const inFolders = holding
+      ? folders.map((f) => ({ folder: f, rows: filed.folders.find((x) => x.folder.id === f.id)?.rows ?? [] }))
+      : filed.folders;
+    const inSectors =
+      holding && managesAgents
+        ? groups.map((g) => ({ sector: g, rows: grouped.sectors.find((x) => x.sector.id === g.id)?.rows ?? [] }))
+        : grouped.sectors;
+    for (const { folder: f, rows: inFolder } of inFolders)
+      listParts.push({
+        id: `lab:folder:${f.id}`,
+        label: f.name,
+        mark: <Icon name="folder" className="lab-side__part-rest" />,
+        rows: inFolder,
+        byDefault: true,
+        entries: () => [...folderEntries(f), { kind: "separator" }, ...partEntries(null)],
+      });
+    for (const { sector: g, rows: inSector } of inSectors)
+      listParts.push({
+        id: `group:${g.id}`,
+        label: g.name,
+        mark: <SectorMark group={g} />,
+        rows: inSector,
+        byDefault: partsOpen,
+        entries: () => partEntries(g.name),
+      });
+    if (listParts.length > 0 || pinnedPart.length > 0)
+      listParts.push({
+        id: REST_PART,
+        label: t("lab.sectors.rest"),
+        rows: grouped.rest,
+        byDefault: true,
+        entries: () => partEntries(t("lab.sectors.rest")),
+      });
+  } else if (grouping === "kind") {
+    for (const { kind: k, rows: ofThisKind } of byKind(inList))
+      listParts.push({
+        id: `lab:kind:${k}`,
+        label: t(`lab.kinds.${k}`),
+        mark: <Icon name={kindMark[k]} className="lab-side__part-rest" />,
+        rows: ofThisKind,
+        byDefault: true,
+        entries: () => partEntries(t(`lab.kinds.${k}`)),
+      });
+  }
+  if ((pinnedPart.length > 0 || holding) && listParts.length > 0)
+    listParts.unshift({
+      id: PINNED_PART,
+      label: t("lab.pinned"),
+      mark: <Icon name="pin" className="lab-side__part-rest" />,
+      rows: pinnedPart,
+      byDefault: true,
+      entries: () => partEntries(t("lab.pinned")),
+    });
+  const shownParts = listParts.filter((p) => p.rows.length > 0 || holding);
+  const inParts = shownParts.length > 0;
+  const partIds: SectionId[] = shownParts.map((p) => p.id);
+  const arrangeEntries = (): MenuEntry[] => [
+    { kind: "separator" },
+    { kind: "header", label: t("lab.arrange.groupBy") },
+    ...LIST_GROUPINGS.map(
+      (g): MenuEntry => ({
+        kind: "item",
+        id: `group-${g}`,
+        label: t(`lab.arrange.group.${g}`),
+        icon: arrangement.group === g ? "check" : undefined,
+        disabled: arrangement.group === g,
+        run: () => arrange({ group: g }),
+      }),
+    ),
+    { kind: "header", label: t("lab.pinned") },
+    ...PINS_LOOKS.map(
+      (look): MenuEntry => ({
+        kind: "item",
+        id: `pins-${look}`,
+        label: t(`lab.arrange.pins.${look}`),
+        icon: arrangement.pins === look ? "check" : undefined,
+        disabled: arrangement.pins === look,
+        run: () => arrange({ pins: look }),
+      }),
+    ),
+  ];
+  const partEntries = (label: string | null): MenuEntry[] => [
+    ...(label ? ([{ kind: "header", label }] satisfies MenuEntry[]) : []),
     {
       kind: "item",
       id: "parts-close",
@@ -461,10 +578,11 @@ export function LabSidebar() {
           },
         ] satisfies MenuEntry[])
       : []),
+    ...arrangeEntries(),
   ];
-  // The faces the strip shows, and a place among them as a place among every pin: one with no conversation to show
-  // keeps its own (`placeAmong`).
-  const shownPins = strip.map((r) => r.key);
+  // The pinned the person sees in their order (the strip's faces or the Fixadas part's rows), and a place among them
+  // as a place among every pin: one with no conversation to show keeps its own (`placeAmong`).
+  const shownPins = (stripOn ? strip : pinnedPart).map((r) => r.key);
   const movePinned = (key: string, to: number) => move(key, placeAmong(order, shownPins, key, to));
   const nothing = !doug && listed.length === 0;
   const emptyWords =
@@ -503,8 +621,36 @@ export function LabSidebar() {
             {t("lab.folders.takeOut", { name: inFolder.name })}
           </MenuItem>
         )}
+        {sectorChoices(r).length > 0 && (
+          <MenuSub icon="layers" label={t("lab.sectors.moveTo")}>
+            {sectorChoices(r).map((c) => (
+              <MenuItem key={c.id} icon={c.icon} disabled={c.disabled} onSelect={c.run}>
+                {c.label}
+              </MenuItem>
+            ))}
+          </MenuSub>
+        )}
       </>
     );
+  };
+  /**
+   * An agent's sector, for who moves agents between sectors (the same move as letting its row go on a sector's part):
+   * each sector, then none. Empty for any other row.
+   */
+  const sectorChoices = (r: Row) => {
+    if (r.kind !== "agent" || !managesAgents || groups.length === 0) return [];
+    const id = idOfKey(r.key);
+    const current = groups.find((g) => g.agentIds.includes(id))?.id ?? null;
+    return [
+      ...groups.map((g) => ({ id: `sector-${g.id}`, label: g.name, groupId: g.id as string | null })),
+      { id: "sector-none", label: t("agentGroups.none"), groupId: null },
+    ].map((c) => ({
+      id: c.id,
+      label: c.label,
+      icon: (current === c.groupId ? "check" : "layers") as IconName,
+      disabled: current === c.groupId,
+      run: () => moveAgent(id, c.groupId),
+    }));
   };
   // The same menu for a right click, the menu key and a finger held on a face (`openContextMenu` draws no submenu:
   // the categories under their own heading). A pinned face in the strip has no "…", so this is its only menu, and
@@ -526,16 +672,16 @@ export function LabSidebar() {
             {
               kind: "item",
               id: "pin-left",
-              label: t("sidebarPins.moveLeft"),
-              icon: "chevronLeft",
+              label: stripOn ? t("sidebarPins.moveLeft") : t("sidebarPins.moveUp"),
+              icon: stripOn ? "chevronLeft" : "chevronUp",
               disabled: at === 0,
               run: () => movePinned(r.key, at - 1),
             },
             {
               kind: "item",
               id: "pin-right",
-              label: t("sidebarPins.moveRight"),
-              icon: "chevronRight",
+              label: stripOn ? t("sidebarPins.moveRight") : t("sidebarPins.moveDown"),
+              icon: stripOn ? "chevronRight" : "chevronDown",
               disabled: at === shownPins.length - 1,
               run: () => movePinned(r.key, at + 1),
             },
@@ -572,6 +718,13 @@ export function LabSidebar() {
             },
           ] satisfies MenuEntry[])
         : []),
+      ...(sectorChoices(r).length > 0
+        ? ([
+            { kind: "separator" },
+            { kind: "header", label: t("lab.sectors.moveTo") },
+            ...sectorChoices(r).map((c): MenuEntry => ({ kind: "item", ...c })),
+          ] satisfies MenuEntry[])
+        : []),
     ];
   };
   // A category's own menu: on its tab (a right click, the menu key) and behind the "…" at the tabs' end while it is
@@ -598,6 +751,44 @@ export function LabSidebar() {
       run: () => removeFolder(f),
     },
   ];
+  /** The sector an agent's row stands in (the first, as `bySector` has it), or none. */
+  const sectorOfRow = (key: ConversationKey) =>
+    kindOfKey(key) === "agents" ? (groups.find((g) => g.agentIds.includes(idOfKey(key))) ?? null) : null;
+  /**
+   * Whether a part takes a row let go on it: Fixadas any (its order, or a pin, or its limit said); a category any it
+   * isn't in; a sector its own agents (out of a category) and, for who moves agents, any agent; Outras conversas
+   * whatever lands there once out of its category, which takes an agent out of its sector, so only for who may; a
+   * kind's part its own pinned, taken off.
+   */
+  const partTakes = (key: ConversationKey, part: string) => {
+    const from = partOfRow.get(key);
+    if (part === PINNED_PART) return true;
+    if (part === from) return false;
+    if (part.startsWith(FOLDER_PART)) return true;
+    const sector = sectorOfRow(key);
+    if (part.startsWith(SECTOR_PART))
+      return kindOfKey(key) === "agents" && (sector?.id === part.slice(SECTOR_PART.length) || managesAgents);
+    if (part === REST_PART) return !sector || managesAgents;
+    if (part.startsWith(KIND_PART)) return from === PINNED_PART && kindOfKey(key) === part.slice(KIND_PART.length);
+    return false;
+  };
+  const dropOnPart = (key: ConversationKey, part: string, index: number) => {
+    if (!partTakes(key, part)) return;
+    if (part === PINNED_PART) {
+      if (pinnedKeys.has(key)) movePinned(key, index);
+      else pinAt(key, placeAmong(order, shownPins, key, index));
+      return;
+    }
+    if (pinnedKeys.has(key)) unpin(key);
+    const folderId = part.startsWith(FOLDER_PART) ? part.slice(FOLDER_PART.length) : null;
+    if (!part.startsWith(KIND_PART) && (folderOf(folders, key)?.id ?? null) !== folderId)
+      setFolders((now) => moveToFolder(now, key, folderId));
+    const sector = sectorOfRow(key);
+    if (part.startsWith(SECTOR_PART)) {
+      const groupId = part.slice(SECTOR_PART.length);
+      if (sector?.id !== groupId) moveAgent(idOfKey(key), groupId);
+    } else if (part === REST_PART && sector) moveAgent(idOfKey(key), null);
+  };
   // One stable way to each menu, drawn only when it opens (with what is true then): the rows stay memoized.
   const menuOf = useRef(rowMenu);
   const entriesOf = useRef(rowEntries);
@@ -633,6 +824,27 @@ export function LabSidebar() {
       drag.detach();
     };
   }, [stripOn, railed]);
+  // A row moved to another part by hand (`part-drag.ts`): on Todas in parts, with the pinned as rows (the strip's own
+  // drag has the rows while it shows). What a part takes and what letting go does, asked here.
+  const partOfRow = new Map<string, string>();
+  for (const p of shownParts) for (const r of p.rows) partOfRow.set(r.key, p.id);
+  const partDragWith = useRef<PartDragOptions>(NO_PART_DRAG);
+  useLayoutEffect(() => {
+    partDragWith.current = {
+      // A key is a row's `data-row-key`, its `Row.key`.
+      accepts: (key, part) => partTakes(key as ConversationKey, part),
+      ordered: (part) => part === PINNED_PART,
+      onDrop: (key, part, index) => dropOnPart(key as ConversationKey, part, index),
+      onHold: setHolding,
+    };
+  });
+  const partsDraggable = inParts && !stripOn && !railed;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !partsDraggable) return;
+    const drag = attachPartDrag(el, () => partDragWith.current);
+    return () => drag.detach();
+  }, [partsDraggable]);
   const stripKeys = shownPins.join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: whenever the strip's faces change, in the same frame.
   useLayoutEffect(() => {
@@ -736,6 +948,22 @@ export function LabSidebar() {
           <MenuItem icon="folderPlus" onSelect={() => setFolderDialog({ mode: "new" })}>
             {t("lab.folders.new")}
           </MenuItem>
+          {/* How Todas stands: grouped, and the pinned with their names or as faces. */}
+          <MenuSub icon="layers" label={t("lab.arrange.title")}>
+            <MenuRadioGroup
+              label={t("lab.arrange.groupBy")}
+              value={arrangement.group}
+              onValueChange={(v) => arrange({ group: v as ListGrouping })}
+              options={LIST_GROUPINGS.map((value) => ({ value, label: t(`lab.arrange.group.${value}`) }))}
+            />
+            <MenuSeparator />
+            <MenuRadioGroup
+              label={t("lab.pinned")}
+              value={arrangement.pins}
+              onValueChange={(v) => arrange({ pins: v as PinsLook })}
+              options={PINS_LOOKS.map((value) => ({ value, label: t(`lab.arrange.pins.${value}`) }))}
+            />
+          </MenuSub>
         </Menu>
         <Button
           variant="ghost"
@@ -890,35 +1118,21 @@ export function LabSidebar() {
             77). */}
         {stripOn && <PinnedStrip rows={strip} onPrefetch={prefetch} entries={renderEntries} />}
         {stripOn && inList.length > 0 && <div className="lab-side__sep" />}
-        {inParts &&
-          grouped.sectors.map(({ sector: g, rows: inSector }) => (
-            <ListPart
-              key={g.id}
-              id={`group:${g.id}`}
-              label={g.name}
-              mark={<SectorMark group={g} />}
-              rows={inSector}
-              open={parts.isOpen(`group:${g.id}`, partsOpen)}
-              onToggle={() => parts.toggle(`group:${g.id}`, partsOpen)}
-              atWork={atWork}
-              entries={() => partEntries(g.name)}
-            >
-              {inSector.map(rowOf)}
-            </ListPart>
-          ))}
-        {inParts && grouped.rest.length > 0 && (
+        {shownParts.map((p) => (
           <ListPart
-            id="lab:rest"
-            label={t("lab.sectors.rest")}
-            rows={grouped.rest}
-            open={parts.isOpen("lab:rest")}
-            onToggle={() => parts.toggle("lab:rest")}
+            key={p.id}
+            id={p.id}
+            label={p.label}
+            mark={p.mark}
+            rows={p.rows}
+            open={parts.isOpen(p.id, p.byDefault)}
+            onToggle={() => parts.toggle(p.id, p.byDefault)}
             atWork={atWork}
-            entries={() => partEntries(t("lab.sectors.rest"))}
+            entries={p.entries}
           >
-            {grouped.rest.map(rowOf)}
+            {p.rows.map(rowOf)}
           </ListPart>
-        )}
+        ))}
         {!inParts && inList.length > 0 && (
           <ul className="lab-side__list lab-side__list--all">
             {inList.flatMap((r, i) =>
@@ -1123,6 +1337,39 @@ function useAtWork(orgId: string): ReadonlySet<string> {
  * unread) and the conversation open now stays in sight, as the full sidebar's did (issue #486). Its right click and
  * menu key close or open every part, and take who manages agents to the sectors.
  */
+/** A part of Todas: a category, a sector, a kind, the pinned or the rest, each one closing on its own. */
+interface ListPartOf {
+  id: SectionId;
+  label: string;
+  mark?: ReactNode;
+  rows: Row[];
+  /** Open until the person closes it. */
+  byDefault: boolean;
+  entries: () => MenuEntry[];
+}
+
+/** How Todas stands for this person in this workspace, kept in this browser (`ListArrangement`). */
+function useArrangement(userId: string, orgId: string) {
+  const key = `${STORAGE_KEYS.sidebarArrangement}.${userId}.${orgId}`;
+  const read = (k: string) => {
+    try {
+      return arrangementOf(JSON.parse(storage.get(k) ?? "null"));
+    } catch {
+      return arrangementOf(null);
+    }
+  };
+  const [saved, setSaved] = useState(() => ({ key, value: read(key) }));
+  // The sidebar stays mounted when the workspace changes: that one's own choice.
+  if (saved.key !== key) setSaved({ key, value: read(key) });
+  const change = (next: Partial<ListArrangement>) =>
+    setSaved((prev) => {
+      const value = { ...prev.value, ...next };
+      storage.set(prev.key, JSON.stringify(value));
+      return { key: prev.key, value };
+    });
+  return [saved.value, change] as const;
+}
+
 function ListPart({
   id,
   label,
@@ -1145,12 +1392,13 @@ function ListPart({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const bodyId = `lab-part-${id.replace(":", "-")}`;
+  const bodyId = `lab-part-${id.replaceAll(":", "-")}`;
   const unread = rows.reduce((n, r) => n + r.unread, 0);
   const calls = rows.some((r) => r.unread > 0 && r.calls);
   const working = rows.filter((r) => r.agent && atWork.has(r.agent.id));
   return (
-    <section className="lab-side__part" data-open={open || undefined} aria-label={label}>
+    // `data-part`: where a row is let go (`part-drag.ts`).
+    <section className="lab-side__part" data-part={id} data-open={open || undefined} aria-label={label}>
       <button
         type="button"
         className="lab-side__part-toggle"

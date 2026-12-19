@@ -45,7 +45,7 @@ const installation = (env: Record<string, string> = {}) =>
     OWNER_CLAIM_SHA256: sha256("owner"),
     ...env,
   });
-const key = createLocalKeyWrapper(installation().AGENTES_SECRET);
+const key = createLocalKeyWrapper(installation().DOUGBOT_SECRET);
 const tunnelId = crypto.randomUUID();
 const token = "private-installation-token";
 const unavailable = (async () => new Response(null, { status: 503 })) as unknown as typeof fetch;

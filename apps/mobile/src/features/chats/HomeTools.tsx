@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Icon, type IconName, Text, useTheme } from "@/ui";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { pillSurface, surfaceStyle } from "@/ui/surfaces";
 import { useColors } from "../shared/hooks";
 import { MentionCount } from "../shared/parts";
@@ -62,6 +63,7 @@ export function HomeTools() {
 
 export function ToolTile({ tool, onPress }: { tool: Tool; onPress: () => void }) {
   const c = useColors();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const count = tool.count ?? 0;
   return (
@@ -71,7 +73,7 @@ export function ToolTile({ tool, onPress }: { tool: Tool; onPress: () => void })
       accessibilityLabel={count > 0 ? `${tool.label}, ${count}` : tool.label}
       style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
     >
-      <View style={[styles.plate, surfaceStyle(pillSurface(scheme), PLATE / 2)]}>
+      <View style={[styles.plate, surfaceStyle(pillSurface(scheme, simple), PLATE / 2)]}>
         {typeof tool.icon === "string" ? <Icon name={tool.icon as IconName} size={GLYPH} color={c.ink} /> : tool.icon}
         {count > 0 ? (
           <View style={styles.badge}>

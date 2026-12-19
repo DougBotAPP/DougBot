@@ -107,9 +107,11 @@ test("the phone's steps are the web's, read from the workspace's data (ADR 0162,
   // web's: the AI and, for a company, the people are steps on the phone too.
   const flow = src("onboarding/OnboardingFlow.tsx");
   expect(flow).toContain("railState({");
-  expect(flow).toContain("funnel: { thinks, passed },");
+  expect(flow).toContain("firstRunFlow(rail.steps, personal)");
+  expect(flow).toContain("localOnly: !authConfig || authConfig.localOnly");
+  expect(flow).toContain('rail.steps.includes("people") ? keep("ai") : open()');
   // Nothing is finished behind the person's back: only a workspace answered to its end opens by itself.
-  expect(flow).toContain('if (!known || screen !== "open" || opening.current) return;');
+  expect(flow).toContain('if (!known || pending || screen !== "open" || opening.current) return;');
   expect(flow).toContain("finishOnboarding(api, id)");
   expect(flow).not.toContain("BrandStep");
   expect(flow).toContain("onEnter={() => void open()}");

@@ -28,7 +28,7 @@ export const COMPAT_FILE = "compatibility-mode";
 /** Turns Compatibility mode on from a terminal, for a window too black to reach Preferences. */
 export const COMPAT_ARG = "--compatibility-mode";
 /** Set once `COMPAT_ARG` was taken: a reopened app keeps its arguments, and must not undo a later switch off. */
-export const ARG_TAKEN_VAR = "AGENTES_DESKTOP_COMPAT_ARG_TAKEN";
+export const ARG_TAKEN_VAR = "DOUGBOT_DESKTOP_COMPAT_ARG_TAKEN";
 /** The opening's marker (cover.ts `PENDING_FILE`) on the graphics card until its page arrives from its server, then `GPU_LOADED`: only that one falls back when it never painted. */
 export const PENDING_FILE = "page-pending";
 export const GPU_LOADING = "gpu-loading";

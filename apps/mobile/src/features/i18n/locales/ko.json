@@ -1017,7 +1017,7 @@
         "hermes": "Hermes는 터미널에서 내보내요(`hermes profile export`). 휴대폰에서 열 수 없는 .tar.gz 파일이에요. 컴퓨터에서 가져오거나, 여기서 프로필의 .md와 .yaml 파일을 고르세요.",
         "openclaw": "OpenClaw는 컴퓨터의 `~/.openclaw` 폴더에 에이전트를 보관해요. 여기서 워크스페이스의 .md 파일을 고르거나, 컴퓨터에서 폴더 전체를 가져오세요.",
         "paperclip": "아래에 패키지의 GitHub 링크를 붙여넣거나, COMPANY.md와 나머지 .md 파일을 고르세요.",
-        "agenteschat": "다른 워크스페이스에서 설정 › 가져오기 및 내보내기 › 파일 다운로드를 선택하세요. 그런 다음 여기서 .json을 고르세요."
+        "dougbot": "다른 워크스페이스에서 설정 › 가져오기 및 내보내기 › 파일 다운로드를 선택하세요. 그런 다음 여기서 .json을 고르세요."
       },
       "pick": "파일 선택",
       "pasteTitle": "또는 다른 앱의 답변이나 GitHub 링크 붙여넣기",
@@ -3841,7 +3841,7 @@
       "developer": "개발자",
       "devMode": "개발자 모드",
       "devModeOff": "기술 설정을 보여줘요: MCP 커넥터, 키, 웹훅, 컴퓨터, 로그",
-      "devModeOn": "나에게만 켜져 있어요. 다른 멤버는 간단 모드 그대로예요."
+      "devModeOn": "기술 설정이 표시됩니다."
     },
     "toolName": {
       "team": "팀",

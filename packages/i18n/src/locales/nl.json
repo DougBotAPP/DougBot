@@ -513,6 +513,8 @@
     "pinned": "Bovenaan vastgezet",
     "moveLeft": "Naar links verplaatsen",
     "moveRight": "Naar rechts verplaatsen",
+    "moveUp": "Omhoog",
+    "moveDown": "Omlaag",
     "full": {
       "agents": "Je hebt al 5 agents vastgezet. Maak er een los om deze vast te zetten.",
       "channels": "Je hebt al 5 kanalen vastgezet. Maak er een los om dit vast te zetten.",
@@ -674,6 +676,7 @@
       "whyOther": "Door {{name}} ingesteld op {{date}}",
       "full": "Volledig rapport bekijken",
       "hideFull": "Volledig rapport verbergen",
+      "hideDetails": "Details verbergen",
       "details": "Details bekijken",
       "open": "Routine openen",
       "pause": "Pauzeren"
@@ -957,6 +960,19 @@
     "unread": "Ongelezen",
     "noUnread": "Niets ongelezen.",
     "pinned": "Vastgezet",
+    "arrange": {
+      "title": "Lijst ordenen",
+      "groupBy": "Groeperen op",
+      "group": {
+        "category": "Categorie",
+        "kind": "Soort",
+        "none": "Niet groeperen"
+      },
+      "pins": {
+        "rows": "Met naam",
+        "faces": "Alleen gezicht"
+      }
+    },
     "noMatch": "Geen gesprek met die naam.",
     "pages": "Pagina's",
     "memory": "Geheugen",
@@ -1041,7 +1057,8 @@
     },
     "sectors": {
       "rest": "Andere gesprekken",
-      "edit": "Afdelingen bewerken"
+      "edit": "Afdelingen bewerken",
+      "moveTo": "Naar sector verplaatsen"
     },
     "review": {
       "video": "Video",
@@ -1199,6 +1216,7 @@
       "approvalsHint": "wat al besloten is",
       "notificationsHint": "alles wat er gebeurde",
       "memoryHint": "wat de agents leerden",
+      "widgetsHint": "je startscherm-widgets",
       "doing_one": "{{count}} nu bezig",
       "doing_other": "{{count}} nu bezig",
       "auto_one": "{{count}} automatisch",
@@ -1344,9 +1362,11 @@
       "notificationsSub": "Beslissingen en verzoeken van klanten",
       "notificationsOn": "Aan",
       "notificationsOff": "Uit",
+      "simpleMode": "Eenvoudige modus",
+      "simpleModeHelp": "Vermindert visuele effecten en klapt de details van routinerapporten in.",
       "devMode": "Dev-modus",
       "devModeOff": "Toont de technische instellingen: MCP-connectors, sleutels, webhooks, computers, logs",
-      "devModeOn": "Aan voor jou. De andere leden houden de eenvoudige modus."
+      "devModeOn": "Je kunt de technische instellingen zien."
     },
     "dev": {
       "mcp": "MCP-connectors",
@@ -2359,6 +2379,60 @@
       "more": "Meer tonen",
       "add_one": "{{count}} bestand toevoegen",
       "add_other": "{{count}} bestanden toevoegen"
+    },
+    "policy": {
+      "label": "Klantportaal",
+      "optional": "Optioneel (vrij verplaatsen)",
+      "required": "Verplicht (alleen via Portaal)",
+      "optionalShort": "Optioneel",
+      "requiredShort": "Verplicht",
+      "optionalHint": "Kaarten kunnen door alle fasen bewegen, externe goedkeuringen vastleggen en handmatig als geleverd worden gemarkeerd.",
+      "requiredHint": "Kaarten zonder portaalpost blijven in productie tot ze naar het goedkeuringsportaal worden gestuurd.",
+      "saved": "Instelling voor klantportaal bijgewerkt.",
+      "requiredError": "Deze klant vereist verzending via het goedkeuringsportaal voordat kaarten verder kunnen na productie. Stuur via het Portaal of zet de klantinstelling op optioneel.",
+      "gatedHint": "Portaal verplicht voor deze klant. Stuur via het Portaal of wijzig de klantinstelling om handmatig te verplaatsen."
+    },
+    "externalApproval": {
+      "action": "Externe goedkeuring vastleggen",
+      "title": "Externe goedkeuring vastleggen",
+      "text": "Leg een goedkeuring vast die buiten het portaal is gegeven en verplaats de kaart naar Goedgekeurd.",
+      "channel": "Goedkeuringskanaal",
+      "channelOptional": "Goedkeuringskanaal (optioneel)",
+      "channelNone": "Niet opgegeven",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "E-mail",
+        "in_person": "Persoonlijk",
+        "phone": "Telefoon",
+        "other": "Anders"
+      },
+      "note": "Notitie (optioneel)",
+      "notePlaceholder": "Goedgekeurd door de klant via WhatsApp na het bekijken van het ontwerp",
+      "confirm": "Goedkeuring opslaan",
+      "done": "Externe goedkeuring opgeslagen voor “{{title}}”.",
+      "badge": "Goedgekeurd via {{channel}}",
+      "approvedManually": "Handmatig goedgekeurd"
+    },
+    "manualStage": {
+      "moveHeading": "Verplaats naar fase",
+      "markDelivered": "Markeer als geleverd",
+      "deliveredBadge": "Handmatig geleverd",
+      "deliveredDone": "“{{title}}” gemarkeerd als geleverd.",
+      "movedDone": "“{{title}}” verplaatst naar {{column}}.",
+      "deliveredBy": "Geleverd door {{name}}",
+      "approvedBy": "Goedgekeurd door {{name}}",
+      "postedTitle": "Geplaatst en geleverd"
+    },
+    "cardHistory": {
+      "title": "Verplaatsingsgeschiedenis",
+      "empty": "Nog geen fasewijzigingen vastgelegd.",
+      "stageChanged": "Verplaatst van {{from}} naar {{to}}",
+      "stageSet": "Verplaatst naar {{to}}",
+      "externalApproved": "Externe goedkeuring vastgelegd",
+      "externalApprovedVia": "Externe goedkeuring vastgelegd via {{channel}}",
+      "delivered": "Gemarkeerd als geleverd",
+      "sentToPortal": "Verzonden naar het klantportaal",
+      "by": "door {{name}}"
     }
   },
   "liveVoice": {
@@ -2744,7 +2818,7 @@
       "start": "Starten",
       "change": "Iets wijzigen",
       "started": "Gestart",
-      "startedToast": "Het plan is gestart: het blijft bovenaan de thread vastgezet en in .agentes/mission.md.",
+      "startedToast": "Het plan is gestart: het blijft bovenaan de thread vastgezet en in .dougbot/mission.md.",
       "ownerStarts": "Alleen {{name}} kan het starten",
       "see": "Plan bekijken",
       "after": {
@@ -6975,15 +7049,15 @@
       },
       "self": {
         "title": "Liever op je eigen server?",
-        "lead": "Het is gratis. Plak dit op een Linux-server in de terminal:",
+        "lead": "Open de privélink in de terminal om je account te maken. Deel deze link met niemand.",
         "guide": "Installatiegids",
-        "apps": "Apps downloaden",
+        "apps": "Probeer het op je computer",
         "jump": "Draai het op je eigen server"
       },
       "hero": {
         "eyebrow": "Opensource · Gratis zelf hosten",
         "title": "Je rechterhand, met een heel AI-team.",
-        "lead": "Doug is je CEO. Hij runt de operatie en leidt een team van specialisten, van management tot bureau. Installeer het gratis op je eigen server, of laat ons team het in je bedrijf implementeren.",
+        "lead": "Doug leidt je AI-team, van beheer tot creatief werk. Probeer het op je computer of laat ons team het voor je bedrijf installeren.",
         "hello": "Hoi, ik ben Doug.",
         "talk": "Praat met Doug",
         "ask": "Waar beginnen we?",
@@ -7051,11 +7125,12 @@
       "start": {
         "eyebrow": "Opensource",
         "title": "Installeer het zelf, gratis.",
-        "lead": "DougBot is opensource (AGPL-3.0). Draai het op je eigen server, met je eigen data, en zet de app op elke computer.",
+        "lead": "Vul op Mac, Windows of Linux je naam en e-mailadres in en open DougBot alleen op deze computer. Docker is niet nodig.",
         "label": "Waar installeren",
         "server": "Eigen server",
-        "serverTitle": "Op je server of VPS",
-        "serverNote": "Het installatieprogramma stelt een paar vragen (Enter kiest de standaard), en de server werkt zichzelf bij als er een nieuwe versie uitkomt.",
+        "serverTitle": "Op je Linux-VPS",
+        "vps": "Deze opdracht maakt via Cloudflare een openbaar HTTPS-adres op mydoug.app aan, zonder vragen en zonder een computer voor de agents in te stellen.",
+        "serverNote": "Begeleide of privé-installatie (Tailscale of alleen deze computer)",
         "desktopTitle": "De app voor {{system}}",
         "docs": "Documentatie"
       },
@@ -7508,14 +7583,14 @@
   },
   "onboarding": {
     "first": {
-      "title": "Stel je AI-team samen.",
+      "title": "Aan de slag met Doug",
       "lead": "Voor wie is deze ruimte?",
       "personal": "Persoonlijk",
       "personalText": "Alleen jij en Doug.",
       "pro": "Zakelijk",
       "proText": "Je bedrijf, je mensen en de agents.",
       "companyTitle": "Je bedrijf.",
-      "companyLead": "Doug leest dit voordat hij het team samenstelt.",
+      "companyLead": "Doug stemt het eerste resultaat af op deze gegevens.",
       "shortcut": "Openbare snelkoppeling (optioneel)",
       "reserve": "Reserveren",
       "shortcutHint": "Eén vaste naam voor deze server. Je huidige adres blijft werken.",
@@ -7539,10 +7614,21 @@
       "pickCrew_one": "Komt met 1 specialist uit zijn team",
       "pickCrew_other": "Komt met {{count}} specialisten uit zijn team",
       "skip": "Overslaan",
-      "aiTitle": "Koppel je abonnement.",
-      "aiLead": "Gebruik een abonnement, begin gratis of koppel een API-sleutel.",
+      "aiTitle": "Welke AI gaat Doug gebruiken?",
+      "aiLead": "Gebruik je abonnement, een gratis optie of een API-sleutel.",
       "next": "Volgende",
-      "opening": "DougBot wordt geopend…"
+      "opening": "DougBot wordt geopend…",
+      "changeBusiness": "Tik om te wijzigen",
+      "hello": "Hallo, ik ben {{name}}.",
+      "hello_female": "Hallo, ik ben {{name}}.",
+      "solo": "Alleen met Doug starten",
+      "chooseTeam": "Mijn team kiezen",
+      "week": "Mijn week plannen",
+      "notes": "Mijn notities ordenen",
+      "compare": "Twee opties vergelijken",
+      "campaign": "Een campagne maken",
+      "customer": "Een antwoord aan een klant opstellen",
+      "competition": "Mijn concurrenten onderzoeken"
     },
     "stepsLabel": "Stappen om te beginnen",
     "deleteLink": "Deze werkruimte verwijderen",
@@ -7928,15 +8014,13 @@
         "paused": "Verbinden met MCP staat uit zolang deze werkruimte gepauzeerd is. Haal de agents voorlopig op deze manier op."
       },
       "otherName": "Een andere app",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "Sleep openbot-import.json (van Migrator by OpenBot) of openbot-transfer.json (van de instance-overdracht) hierheen, of de .zip waarin het kwam.",
         "openmausbot": "In OpenMausBot: klik met rechts op het team → Share team… → Save file.",
         "hermes": "Voer in een terminal `hermes profile export` uit met de naam van het profiel en sleep de .tar.gz hierheen. Of sleep de map `~/.hermes` om alle profielen mee te nemen.",
         "openclaw": "Sleep de hele map `~/.openclaw` (die neemt elke agent mee) of alleen één workspace. Op een Mac toont ⌘⇧. verborgen mappen in de bestandskiezer.",
         "paperclip": "Sleep de pakketmap (die met COMPANY.md), sleep er een .zip van hierheen of plak de GitHub-link.",
-        "agenteschat": "In de andere werkruimte: Instellingen → Importeren en exporteren → Het bestand downloaden. Sleep daarna de .json hierheen.",
-        "agentes-chat": "In agentes.chat: Instellingen → Importeren en exporteren → Het bestand downloaden. Sleep daarna de .json hierheen."
+        "dougbot": "In de andere werkruimte: Instellingen → Importeren en exporteren → Het bestand downloaden. Sleep daarna de .json hierheen."
       },
       "whereOther": "Download het bestand uit de andere workspace en zet de .json hier neer.",
       "whereOtherLink": "Downloaden uit {{org}}",
@@ -8215,6 +8299,7 @@
       "moonshot": "Kimi-sleutels beginnen met sk-. Controleer hem en plak hem opnieuw.",
       "zai": "Plak de hele Z.ai-sleutel, zonder spaties. Controleer hem en plak hem opnieuw.",
       "minimax": "Plak de hele MiniMax-sleutel, zonder spaties. Sleutels die met sk-cp- beginnen horen bij het abonnement en werken hier niet.",
+      "meta": "Muse-sleutels beginnen met LLM_. Controleer hem en plak hem opnieuw.",
       "openrouter": "OpenRouter-sleutels beginnen met sk-or-v1-. Controleer hem en plak hem opnieuw.",
       "commandcode": "Plak de hele Command Code-sleutel, zonder spaties. Controleer hem en plak hem opnieuw.",
       "opendesign": "Plak de hele OpenDesign-sleutel, zonder spaties. Controleer hem en plak hem opnieuw."
@@ -14409,7 +14494,7 @@
       "signature": "Handtekening",
       "signedOff": "Uit: de agent krijgt elke aanroep naar het adres.",
       "signedOn": "Aan: alleen aanroepen die met het geheim zijn ondertekend, komen door.",
-      "signedHelp": "Stuur de HMAC-SHA256 van de body (bij een GET-aanroep: van de querystring, zonder het ?) in X-Agentes-Signature (sha256=…). X-Hub-Signature-256 van GitHub werkt ook.",
+      "signedHelp": "Stuur de HMAC-SHA256 van de body (bij een GET-aanroep: van de querystring, zonder het ?) in X-DougBot-Signature (sha256=…). X-Hub-Signature-256 van GitHub werkt ook.",
       "addSecret": "Handtekening vereisen",
       "newSecret": "Nieuw geheim",
       "newSecretTitle": "Een nieuw geheim maken?",
@@ -19073,32 +19158,32 @@
       "supabase": {
         "1": "Open de SQL Editor in je Supabase-project en voer de opdracht hieronder uit (verander het wachtwoord).",
         "2": "Kopieer bij Project Settings → Database de URI-verbindingsstring.",
-        "3": "Vervang daarin de gebruiker en het wachtwoord door agentes_leitura en het wachtwoord dat je koos, en plak hem hier."
+        "3": "Vervang daarin de gebruiker en het wachtwoord door dougbot_leitura en het wachtwoord dat je koos, en plak hem hier."
       },
       "neon": {
         "1": "Open de SQL Editor in je Neon-project en voer de opdracht hieronder uit (verander het wachtwoord).",
         "2": "Kopieer bij Connect het adres van je database.",
-        "3": "Vervang daarin de gebruiker en het wachtwoord door agentes_leitura en het wachtwoord dat je koos, en plak hem hier."
+        "3": "Vervang daarin de gebruiker en het wachtwoord door dougbot_leitura en het wachtwoord dat je koos, en plak hem hier."
       },
       "railway": {
         "1": "Open in de Postgres-service Data → Query en voer de opdracht hieronder uit (verander het wachtwoord).",
         "2": "Kopieer bij Variables `DATABASE_PUBLIC_URL` (`DATABASE_URL` is intern en werkt niet vanaf hier).",
-        "3": "Vervang daarin de gebruiker en het wachtwoord door agentes_leitura en het wachtwoord dat je koos, en plak hem hier."
+        "3": "Vervang daarin de gebruiker en het wachtwoord door dougbot_leitura en het wachtwoord dat je koos, en plak hem hier."
       },
       "rds": {
         "1": "Maak verbinding met de database via je gebruikelijke tool en voer de opdracht hieronder uit (verander het wachtwoord).",
         "2": "Kopieer bij Connectivity & security het endpoint. De database moet publiek bereikbaar zijn op poort 5432.",
-        "3": "Stel het adres postgres://agentes_leitura:wachtwoord@endpoint:5432/database samen en plak het hier."
+        "3": "Stel het adres postgres://dougbot_leitura:wachtwoord@endpoint:5432/database samen en plak het hier."
       },
       "render": {
         "1": "Maak verbinding met de PSQL-opdracht van de databasepagina en voer de opdracht hieronder uit (verander het wachtwoord).",
         "2": "Kopieer bij Connections de External Database URL.",
-        "3": "Vervang daarin de gebruiker en het wachtwoord door agentes_leitura en het wachtwoord dat je koos, en plak hem hier."
+        "3": "Vervang daarin de gebruiker en het wachtwoord door dougbot_leitura en het wachtwoord dat je koos, en plak hem hier."
       },
       "other": {
         "1": "Vraag wie de database beheert om de opdracht hieronder uit te voeren (met een eigen wachtwoord).",
         "2": "Vraag om het publieke adres van de server, de poort en de naam van de database.",
-        "3": "Stel het adres postgres://agentes_leitura:wachtwoord@server:5432/database samen en plak het hier."
+        "3": "Stel het adres postgres://dougbot_leitura:wachtwoord@server:5432/database samen en plak het hier."
       }
     },
     "howAll": "Om alle databases te lezen (Postgres 14 of nieuwer).",
@@ -20274,7 +20359,8 @@
       "outageTitle": "Deze {{device}} heeft {{ago}} de verbinding verloren",
       "toolsOff": "Uit op deze {{device}}. Zet het aan in de Voorkeuren van de app, onder Tools.",
       "noReport": "Deze {{device}} heeft nog niet doorgegeven wat hij toestaat. Werk de app bij.",
-      "update": "App bijwerken"
+      "update": "App bijwerken",
+      "outdated": "Werk de DougBot-app op deze {{device}} bij om dit hiervandaan te openen."
     },
     "host": {
       "label": "De computer van deze server",
@@ -27346,6 +27432,9 @@
       "on": "YouTube · {{channel}}",
       "site": "YouTube"
     },
+    "handoff": {
+      "text": "{{from}} heeft het gesprek aan {{to}} overgedragen."
+    },
     "speedFallback": {
       "text": "ChatGPT weigerde de snelheid Snel voor dit account of model, dus dit antwoord kwam op standaardsnelheid.",
       "action": "Agent openen"
@@ -28068,7 +28157,7 @@
       "action_update_skills": "Skills bijwerken",
       "action_approvals": "Goedkeuringen die op jou wachten",
       "welcome_member": "Je bent net bij {{org}} gekomen. **Waar houd je je hier mee bezig?** Vertel het me en ik stel samen met jou je eerste agent in.",
-      "first_task_ask": "Laten we met iets echts beginnen: **geef me een saaie taak die je elke week doet.** Ik doe hem hier, nu meteen, en als het goed uitpakt kan ik hem elke week van je overnemen.",
+      "first_task_ask": "**Wat doen we eerst?** Kies een taak of schrijf hier je verzoek.",
       "action_open_page": "Een scherm openen",
       "phone_call_self": "Belt je op {{to}}",
       "phone_call_someone": "Belt {{name}}",

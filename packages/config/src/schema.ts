@@ -45,6 +45,12 @@ export interface EnvVarDefinition {
 /** An absolute path on POSIX (`/…`) or Windows (`C:\…`, `C:/…`, `\\server\share\…`). */
 const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/]|\\\\)/;
 
+/** Days something is kept: forever (0), or a month at least, since the screens and reports read the last one. */
+const keptDays = z.coerce
+  .number()
+  .int()
+  .refine((days) => days === 0 || days >= 30, "must be 0 (kept forever) or at least 30");
+
 /** A Sentry DSN: `https://<public key>@<host>/<project id>`. */
 const DSN = /^https?:\/\/[^@/\s]+@[^/\s]+\/(?:[^\s]*\/)?\d+$/;
 const DSN_MESSAGE = "must be a DSN such as https://<key>@errors.example.com/1";
@@ -147,9 +153,9 @@ export const envVars = {
           .optional(),
       ),
     description:
-      "Other origins this instance is opened at, comma-separated (`http://192.168.0.10:3000`, `https://agentes.tail1234.ts.net`). `PUBLIC_URL` is always trusted; these are too, for sign-in and for saving from those addresses (the sign-in origin check, the app's writes and its WebSockets). Each is http or https, host and port, with no path; a trailing slash is dropped. Unset (default): `PUBLIC_URL` only.",
+      "Other origins this instance is opened at, comma-separated (`http://192.168.0.10:3000`, `https://dougbot.tail1234.ts.net`). `PUBLIC_URL` is always trusted; these are too, for sign-in and for saving from those addresses (the sign-in origin check, the app's writes and its WebSockets). Each is http or https, host and port, with no path; a trailing slash is dropped. Unset (default): `PUBLIC_URL` only.",
     section: "Server",
-    example: "http://192.168.0.10:3000,https://agentes.tail1234.ts.net",
+    example: "http://192.168.0.10:3000,https://dougbot.tail1234.ts.net",
   },
   BROWSER_EXTENSION_IDS: {
     schema: z
@@ -310,7 +316,7 @@ export const envVars = {
   OUTBOX_MAX_IN_FLIGHT_CEILING: {
     schema: z.coerce.number().int().min(1).optional(),
     description:
-      "At most this many jobs at once in one process, however far the slots could grow. While jobs wait for a slot (a burst of routines, a busy hour), the slots double every 30 seconds from `OUTBOX_MAX_IN_FLIGHT`: agents' runs as far as half the process's memory holds them (about 4 MB each while they wait), quick jobs to 4 per database connection (`DATABASE_POOL_MAX`); they shrink back once nothing waits. Unset (default): only those limits. Set it to `OUTBOX_MAX_IN_FLIGHT` to keep the slots fixed. With the built-in database they never grow.",
+      "At most this many jobs at once in one process, however far the slots could grow. While jobs wait for a slot (a burst of routines, a busy hour), the slots double every 30 seconds from `OUTBOX_MAX_IN_FLIGHT`: agents' runs as far as half the process's memory holds them (about 4 MB each while they wait), quick jobs to 4 per database connection (`DATABASE_POOL_MAX`); they shrink back once nothing waits. Unset (default): 24 for each CPU the server may use (its container's limit counted), or `OUTBOX_MAX_IN_FLIGHT` when that is more. Set it to `OUTBOX_MAX_IN_FLIGHT` to keep the slots fixed. With the built-in database they never grow.",
     section: "Server",
   },
   SERVER_ROLE: {
@@ -327,7 +333,7 @@ export const envVars = {
         "must be a postgres:// or postgresql:// URL, or pglite:/// and an absolute folder",
       ),
     description:
-      "PostgreSQL connection string (PostgreSQL 15 or newer with the `vector` extension available). Add `?sslmode=require` for managed databases that require TLS. Native mode (`agentes-server`, no Docker) sets it to `pglite:///<folder>`: the database built into the server, in that folder, for one process.",
+      "PostgreSQL connection string (PostgreSQL 15 or newer with the `vector` extension available). Add `?sslmode=require` for managed databases that require TLS. Native mode (`dougbot-server`, no Docker) sets it to `pglite:///<folder>`: the database built into the server, in that folder, for one process.",
     section: "Database",
     example: "postgres://dougbot:password@db.example.com:5432/dougbot?sslmode=require",
     secret: true,
@@ -347,19 +353,9 @@ export const envVars = {
   DOUGBOT_SECRET: {
     schema: z.string().min(32, "must be at least 32 characters. Generate one with `openssl rand -base64 48`"),
     description:
-      "Master secret. Session signing and the key that encrypts stored provider credentials (API keys of model providers) derive from it. Generate with `openssl rand -base64 48`. **Changing it makes stored credentials unreadable.** Back it up. An older install's `AGENTES_SECRET` counts as this one.",
+      "Master secret. Session signing and the key that encrypts stored provider credentials (API keys of model providers) derive from it. Generate with `openssl rand -base64 48`. **Changing it makes stored credentials unreadable.** Back it up. An install from before the DougBot name has it as `AGENTES_SECRET`, still read when this one is unset (docs/adr/doug-0210-dougbot-env-names.md).",
     section: "Security",
     example: "<output of openssl rand -base64 48>",
-    secret: true,
-  },
-  AGENTES_SECRET: {
-    schema: z
-      .string()
-      .min(32, "must be at least 32 characters. Generate one with `openssl rand -base64 48`")
-      .optional(),
-    description:
-      "The master secret under the original project's name, read when `DOUGBOT_SECRET` is unset, so an older install keeps its .env. The server reads both as one value: never set them to different ones.",
-    section: "Security",
     secret: true,
   },
   ALLOW_SIGNUP: {
@@ -411,9 +407,15 @@ export const envVars = {
           .filter(Boolean),
       ),
     description:
-      "Comma-separated IPs/CIDRs of your reverse proxies (load balancer, Cloudflare…). Used to find the real client IP for every rate limit. Leave empty if DougBot is reached directly.",
+      "Comma-separated IPs/CIDRs of your reverse proxies (load balancer, Cloudflare…). Used to find the real client IP for every rate limit. Only a connection from one of these, or from loopback or a private, shared (100.64.0.0/10) or link-local address (a proxy on this machine or its network, such as the compose's Caddy), may name the client in `X-Forwarded-For` or `X-Real-IP`; anyone else's are replaced by the address that connected. Leave empty if DougBot is reached directly.",
     section: "Sign-in",
     example: "10.0.0.0/8,172.16.0.0/12",
+  },
+  TRUSTED_PROXIES_STRICT: {
+    schema: z.enum(["on", "off"]).default("off"),
+    description:
+      "`on`: only a connection from an address listed in `TRUSTED_PROXIES` may name the client in `X-Forwarded-For` or `X-Real-IP`; loopback and private addresses no longer count by themselves. For a machine or network where others than your proxy can reach DougBot's port. List your proxy's own address first: with it missing, everyone behind the proxy counts as one client in every rate limit.",
+    section: "Sign-in",
   },
   TURNSTILE_SITE_KEY: {
     schema: z.string().optional(),
@@ -706,7 +708,7 @@ export const envVars = {
       .transform((on) => (on ? "on" : "off") as "on" | "off")
       .default("on"),
     description:
-      "End-of-turn and question conduct judgments (`follow_through` conduct verdicts, `held_reply`, `holdUntried`, and `ask_check` findable/none, docs/adr/doug-0098-agent-communication-policy.md). `on` (default) keeps them active while evaluated; `off` disables conduct nudges while keeping every safety gate active (secret-in-chat guards, gated actions, purchase checks, run policy).",
+      "End-of-turn and question conduct judgments (`follow_through` conduct verdicts, `held_reply`, `holdUntried`, and `ask_check` findable/none, docs/adr/doug-0098-agent-communication-policy.md). `on` (default) keeps them active while evaluated; `off` disables conduct nudges while keeping every safety gate active (secret-in-chat guards, gated actions, purchase checks, run policy). Each one is a judge call per turn, paid by the token where no Jev key answers it.",
     section: "Agents",
   },
   AGENT_MAX_OUTPUT_TOKENS: {
@@ -729,6 +731,12 @@ export const envVars = {
   AGENT_CONTEXT_MESSAGES: {
     schema: z.coerce.number().int().min(1).max(500).default(30),
     description: "How many recent channel (or thread) messages are included in an agent's context.",
+    section: "Agents",
+  },
+  PROMPT_CACHE_TTL: {
+    schema: z.enum(["auto", "1h", "5m"]).default("auto"),
+    description:
+      "How long Claude's API keeps an agent's prompt cached between calls. auto: an hour in conversations (a person may answer after a pause) and 5 minutes in background runs, whose calls follow one another. 1h or 5m: the same for both. Writing an hour's cache costs 2x the input price, 5 minutes' 1.25x; reading either costs a tenth.",
     section: "Agents",
   },
   AGENT_MAX_HOPS: {
@@ -770,7 +778,8 @@ export const envVars = {
   },
   REFLECT_EVERY_MESSAGES: {
     schema: z.coerce.number().int().min(2).max(500).default(20),
-    description: "Reflect on a thread (extract decisions, facts, lessons) each time it grows by this many replies.",
+    description:
+      "Reflect on a thread (extract decisions, facts, lessons) each time it grows by this many replies. Each reflection is one call to `SUMMARY_MODEL`: a higher number costs less and learns later.",
     section: "Agents",
   },
   REFLECT_IDLE_MINUTES: {
@@ -1375,7 +1384,7 @@ export const envVars = {
       .transform((on) => (on ? "on" : "off") as "on" | "off")
       .default("off"),
     description:
-      "`on`: tell that speech server when someone starts recording (`POST <LOCAL_SPEECH_URL>/warm`, with the workspace in `X-Agentes-Org`, as every request to it has), so a model it loads on demand is ready when the recording arrives.",
+      "`on`: tell that speech server when someone starts recording (`POST <LOCAL_SPEECH_URL>/warm`, with the workspace in `X-DougBot-Org`, as every request to it has), so a model it loads on demand is ready when the recording arrives.",
     section: "Chat",
   },
   VOICE_RETENTION_DAYS: {
@@ -1994,7 +2003,7 @@ export const envVars = {
       .min(32, "must be at least 32 characters. Generate one with `openssl rand -base64 48`")
       .optional(),
     description:
-      "Makes the machine this server runs on a computer for its agents: `agentes-runner host` on it, with the same token, joins the organizations the installation's first account made and is an owner or admin of (one computer per organization). Can't be set with `ALLOW_SIGNUP=true` or `MACHINE_PROVISIONING=external`. Unset: off.",
+      "Makes the machine this server runs on a computer for its agents: `dougbot-runner host` on it, with the same token, joins the organizations the installation's first account made and is an owner or admin of (one computer per organization). Can't be set with `ALLOW_SIGNUP=true` or `MACHINE_PROVISIONING=external`. Unset: off.",
     section: "Sandbox",
     example: "<output of openssl rand -base64 48>",
     secret: true,
@@ -2150,7 +2159,7 @@ export const envVars = {
   OPERATOR_API_PORT: {
     schema: z.coerce.number().int().min(1).max(65535).default(3001),
     description:
-      "Port of the operator API's listener, on the same `HOST`; only with `OPERATOR_API_TOKEN`. The compose file doesn't publish it: containers on the same Docker network reach it as `agentes:3001`.",
+      "Port of the operator API's listener, on the same `HOST`; only with `OPERATOR_API_TOKEN`. The compose file doesn't publish it: containers on the same Docker network reach it as `dougbot:3001`.",
     section: "Operator",
   },
   SUPPORT_EMAIL: {
@@ -2240,6 +2249,18 @@ export const envVars = {
     schema: z.coerce.number().int().min(1).default(365),
     description:
       "Days a company's request from the page (`/empresas`) is kept after the team last moved it, while it is new, discarded or talking and never became a client (LGPD). After that it is deleted with everything it holds, the consent included; a request marked a client (`deployed`) and one already invited are kept, and so is one the person never confirmed past its link's expiry plus a week. At least 1: a value of 0 promised no retention at all, so the Policy's section 12 is left out. The form is self-hosting's own: DougBot's Cloud serves none, and the Policy says nothing of it there.",
+    section: "Operator",
+  },
+  OUTBOX_RETENTION_DAYS: {
+    schema: keptDays.default(90),
+    description:
+      "Days a finished background job's row is kept. Only jobs that can't be asked for twice go (a message's routing, its notifications and search entry, an agent's run): the others stay, since their row is what keeps a job from running again. Their contents are emptied after 30 days either way. At least 30; 0 keeps every row.",
+    section: "Operator",
+  },
+  AGENT_RUN_STEPS_RETENTION_DAYS: {
+    schema: keptDays.default(0),
+    description:
+      "Days the steps of an agent's finished run are kept: what it called, what came back and how long it took, the largest table of a busy server. Past them, \"Ver passos\" on an old reply shows nothing and the operator API's reads of those runs are empty; the messages, files, usage, costs and audit log stay. At least 30. 0 (default): kept forever.",
     section: "Operator",
   },
   OPS_REPORT_EMAIL: {
@@ -2369,7 +2390,7 @@ export const envVars = {
     section: "Operator",
   },
   SERVER_SANDBOX_RUNNER: {
-    schema: z.string().min(1).default("agentes-runner"),
+    schema: z.string().min(1).default("dougbot-runner"),
     description:
       "With `MACHINE_PROVISIONING=server`: the runner command this server starts for each workspace (the same runner people install, the same protocol).",
     section: "Operator",
@@ -2395,7 +2416,7 @@ export const envVars = {
       .transform((on) => (on ? "on" : "off") as "on" | "off")
       .default("on"),
     description:
-      "Send anonymous usage statistics to DougBot once a day: counts such as people, agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive. Never messages, files, names or sites. `off` stops it, whatever the switch in Settings → General says (the installation's owner can turn it off there too). `docker compose run --rm agentes telemetry` prints exactly what would be sent (https://dougbot.app/docs/install-on-a-server#data).",
+      "Send anonymous usage statistics to DougBot once a day: counts such as people, agents, machine sizes, AI tokens used and how much data the agents' browsers send and receive. Never messages, files, names or sites. `off` stops it, whatever the switch in Settings → General says (the installation's owner can turn it off there too). `docker compose run --rm dougbot telemetry` prints exactly what would be sent (https://dougbot.app/docs/install-on-a-server#data).",
     section: "Usage report",
   },
   TELEMETRY_INVITE: {
@@ -2416,7 +2437,7 @@ export const envVars = {
   INSTALL_MODE: {
     schema: z.enum(["docker", "native", "desktop"]).optional(),
     description:
-      "How this server was installed, as the usage report says it: `docker`, `native` or `desktop`. The desktop app sets it, and `agentes-server` (no Docker) when it isn't set. Unset: `docker` inside a container, else `native`.",
+      "How this server was installed, as the usage report says it: `docker`, `native` or `desktop`. The desktop app sets it, and `dougbot-server` (no Docker) when it isn't set. Unset: `docker` inside a container, else `native`.",
     section: "Usage report",
   },
   LOG_LEVEL: {
@@ -2528,8 +2549,13 @@ export const configSchema = z.object(
   },
 );
 
+export type Config = z.infer<typeof configSchema>;
+
 /**
- * `AGENTES_SECRET` is always the master secret once loaded (`loadConfig` reads `DOUGBOT_SECRET` into it): the code keeps
- * the original project's name, so merges from it stay clean.
+ * The variables read under agentes.chat's name too, when DougBot's is unset (docs/adr/doug-0210-dougbot-env-names.md):
+ * a `.env`, a compose file or an operator's environment from before the rename. Never dropped: the master secret
+ * opens every key stored in the database.
  */
-export type Config = Omit<z.infer<typeof configSchema>, "AGENTES_SECRET"> & { AGENTES_SECRET: string };
+export const LEGACY_ENV_NAMES = {
+  DOUGBOT_SECRET: "AGENTES_SECRET",
+} as const satisfies Partial<Record<EnvVarName, string>>;

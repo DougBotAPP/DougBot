@@ -161,8 +161,8 @@ scenario("S26", "a routine says whose reach it works within, and its report run 
   });
   await fireRoutine(w, "otto", "Checa os erros novos do checkout.", "read");
   const background = w.prompts("otto")[0] ?? "";
-  // The run is told whose rooms and agents it reaches (I7).
-  expect(/What it may do: [^\n]*\bana\b/i.test(background)).toBe(true);
+  // The run is told whose rooms and agents it reaches (I7): those of the person who made the routine.
+  expect(background).toContain("Reach other agents and post where ana can (only agents ana can talk to are reached)");
   const asks = (await w.calls("otto")).filter((c) => c.name === "ask_user");
   expect(asks.map((c) => [c.isError, c.result])).toEqual([[false, expect.any(String)]]);
   await assertInvariants(w);

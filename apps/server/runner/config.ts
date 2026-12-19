@@ -11,7 +11,8 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SYSTEM_RUNNER_HOME } from "@dougbot/adapters/command-policy";
+import { LEGACY_SYSTEM_RUNNER_HOME, SYSTEM_RUNNER_HOME } from "@dougbot/adapters/command-policy";
+import { dougbotEnv } from "@dougbot/adapters/env-names";
 import { parseAccess, type RunnerAccess, type RunnerPause } from "@dougbot/adapters/machine-protocol";
 import { RUNNER_DIR } from "./names";
 import { validateNetworkMark } from "./network-mark";
@@ -100,7 +101,7 @@ export interface RunnerConfig {
   previousToken?: string;
 }
 
-export { SYSTEM_RUNNER_HOME } from "@dougbot/adapters/command-policy";
+export { LEGACY_SYSTEM_RUNNER_HOME, SYSTEM_RUNNER_HOME } from "@dougbot/adapters/command-policy";
 export const DEFAULT_AGENT_UID_RANGE: [number, number] = [20000, 29999];
 
 /** A uid an agent user may have (1000–59999): never a system account's, and below the ranges systemd hands out itself. */
@@ -128,9 +129,9 @@ export function parseService(text: string): string | null {
 /** The file as stored: a home that isn't paired (or was unpaired) keeps only some fields. */
 export type StoredConfig = Partial<RunnerConfig>;
 
-/** `AGENTES_RUNNER_HOME`, or `~/.dougbot-runner` (`~/.agentes-runner` under the earlier names, `names.ts`). */
+/** `DOUGBOT_RUNNER_HOME`, or `~/.dougbot-runner` (`~/.agentes-runner` under the earlier names, `names.ts`). */
 export function runnerHome(env: NodeJS.ProcessEnv = process.env): string {
-  const override = env.AGENTES_RUNNER_HOME?.trim();
+  const override = dougbotEnv(env, "DOUGBOT_RUNNER_HOME")?.trim();
   return override ? path.resolve(override) : path.join(os.homedir(), RUNNER_DIR);
 }
 
@@ -165,13 +166,9 @@ export function hostOrgHomes(home = runnerHome()): string[] {
   });
 }
 
-/**
- * The folder the agents' own folders go under when none is given: `~/dougbot`, or `~/agentes` on a computer that
- * already has it, so agents connected before the rename keep their folders (docs/adr/doug-0044-dougbot-official-repo.md).
- */
+/** New workspaces only. Pairing and host mode keep the workspace recorded in each existing config. */
 export function defaultWorkBase(home: string = os.homedir()): string {
-  const before = path.join(home, "agentes");
-  return existsSync(before) ? before : path.join(home, "dougbot");
+  return path.join(home, "dougbot");
 }
 
 /** Expands a leading `~` and makes the path absolute. */
@@ -299,8 +296,12 @@ export function normalizeStored(raw: Record<string, unknown>): StoredConfig {
  * computer has a home of its own, while its operator writes the computer's. A config that can't be read keeps /tmp in
  * memory rather than fail the launch.
  */
-export function agentTmpOnDisk(home = runnerHome(), system = SYSTEM_RUNNER_HOME): boolean {
-  return [home, system].some((h) => {
+export function agentTmpOnDisk(
+  home = runnerHome(),
+  // A computer in system mode since before DougBot's names keeps its home there (docs/adr/doug-0211-runner-names.md).
+  system: string | string[] = [SYSTEM_RUNNER_HOME, LEGACY_SYSTEM_RUNNER_HOME],
+): boolean {
+  return [home, ...[system].flat()].some((h) => {
     try {
       return readStoredConfig(h)?.agentTmpOnDisk === true;
     } catch {

@@ -332,7 +332,8 @@ describe("frosted glass header bars (tab and chat)", () => {
     expect(chat).not.toContain("BlurView");
 
     const parts = mobileFile("src/features/shared/parts.tsx");
-    expect(parts).toContain("glassHeaderOptions(scheme, Platform.OS, Platform.Version)");
+    expect(parts).toContain("const glassBar = useGlassPushedOptions()");
+    expect(mobileFile("src/ui/navigation.tsx")).toContain("glassHeaderOptions(scheme, Platform.OS, Platform.Version)");
     expect(parts).not.toContain("BlurView");
   });
 });

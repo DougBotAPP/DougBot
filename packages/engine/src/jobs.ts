@@ -234,6 +234,8 @@ export interface JobDeps extends RunExecutorDeps {
   accountEmails?: DeletionDeps["emails"];
   /** Revokes an account's Apple sign-in at its deletion (job `account.delete`); absent/null = Apple sign-in off. */
   appleRevoke?: Parameters<typeof purgeAccount>[0]["appleRevoke"];
+  /** AGENTES_SECRET: opens the sign-in tokens sealed at rest that `appleRevoke` revokes (job `account.delete`). */
+  accountTokenSecret?: string;
   /** Who has the app open: pushes not waiting on them hold a little (ADR 0071 §7); absent = never held. */
   presence?: Presence | null;
   /** This server's address, sent with phone pushes (`PushDeps.server`, ADR 0154). */
@@ -1274,6 +1276,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
           hub: deps.sandbox?.machines?.hub,
           emails: deps.accountEmails,
           appleRevoke: deps.appleRevoke,
+          secret: deps.accountTokenSecret ?? "",
         },
         String(job.payload.userId),
       );
@@ -1418,7 +1421,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       // machine's queue per task end (also kicked for a resumed item queued with this job, its own id).
       await afterMachineTaskEnded(missions, String(job.payload.taskId)).catch(() => 0);
     },
-    // The `.agentes/` files of a mission changed (debounced): written to its machine.
+    // The `.dougbot/` files of a mission changed (debounced): written to its machine.
     "mission.sync_files": async (job) => {
       await syncMissionFiles(missions, String(job.payload.missionId));
     },

@@ -239,7 +239,7 @@ test("its prompt says what the person may do, and shows only the agents they may
   expect(member).toContain("(1 more agent this person can't see.)");
   expect(member).toContain("Never ask for a key, password or token in the chat");
   // Only our tools, whichever CLI thinks for it (ADR 0137 §4), and no computer of its own.
-  expect(member).toContain("Your tools are the agentes tools listed to you, the same an agent here can have");
+  expect(member).toContain("Your tools are the DougBot tools listed to you, the same an agent here can have");
   expect(member).toContain("You have no computer here, so you run no commands and keep no files on a machine");
   // A website's task stays its own: `web_task` (docs/adr/doug-0062-doug-server-browser.md).
   expect(member).toContain(
@@ -444,7 +444,7 @@ test("with nobody behind its run (another agent's message), it still keeps to it
   const text = systemText(
     (await buildRunContext(f.db, { ...run, triggerMessageId: byAgent.id }, lodi, { maxMessages: 10 })).system,
   );
-  expect(text).toContain("# Your tools\n- Your tools are the agentes tools listed to you");
+  expect(text).toContain("# Your tools\n- Your tools are the DougBot tools listed to you");
   expect(text).toContain("Use nothing that isn't an agentes tool");
 });
 

@@ -47,7 +47,7 @@ interface BundleChunk {
 export function preloadRoutes(): Plugin {
   let base = "/";
   return {
-    name: "agentes:preload-routes",
+    name: "dougbot:preload-routes",
     apply: "build",
     configResolved(config) {
       base = config.base;

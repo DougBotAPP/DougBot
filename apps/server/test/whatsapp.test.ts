@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeWhatsAppGateway, WhatsAppGatewayError } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import { createWhatsAppSendQueue, type WhatsAppSendQueue } from "@dougbot/engine";
 import { type Browser, browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 /** WhatsApp numbers over HTTP: the app's routes and the address the gateway posts events to. */
@@ -18,9 +19,11 @@ type Chat = { id: string; name: string; unread: number; lastText: string };
 async function start(
   gateway: ReturnType<typeof createFakeWhatsAppGateway> | null = createFakeWhatsAppGateway(),
   reply?: NonNullable<Parameters<typeof createTestServer>[0]>["reply"],
+  whatsappSendQueue?: WhatsAppSendQueue,
 ) {
   t = await createTestServer({
     ...(gateway ? { whatsapp: gateway } : {}),
+    whatsappSendQueue,
     ...(reply ? { reply } : {}),
     env: { WHATSAPP_HOOK_URL: "http://agentes:3000" },
   });
@@ -379,4 +382,67 @@ describe("WhatsApp over HTTP", () => {
     expect((await chats())[0]?.agent).toBe("off");
     expect(gateway?.calls.filter((c) => c.op === "send")).toHaveLength(1);
   }, 30_000);
+
+  test("Server-Timing exposes stage breakdowns on POST messages, POST typing, and GET messages", async () => {
+    const gateway = createFakeWhatsAppGateway();
+    const queue = createWhatsAppSendQueue();
+    const { api, post, secret } = await start(gateway, undefined, queue);
+    const account = (await (await api("/accounts", { json: { label: "Comercial" } })).json()) as Account;
+    await post(secret(), event("Connected", { status: "open", jid: "5511911112222@s.whatsapp.net", pushName: "Ana" }));
+    await post(secret(), hello);
+    const { chats } = (await (await api(`/accounts/${account.id}/chats`)).json()) as { chats: Chat[] };
+    const chatId = chats[0]?.id as string;
+
+    const sendRes = await api(`/accounts/${account.id}/messages`, { json: { chatId, text: "medindo latência" } });
+    expect(sendRes.status).toBe(201);
+    const sendTiming = sendRes.headers.get("server-timing") ?? "";
+    for (const stage of ["auth", "queue", "gateway", "store", "post", "total"]) {
+      expect(sendTiming).toMatch(new RegExp(`\\b${stage};dur=\\d+\\.\\d\\b`));
+    }
+
+    const typingRes = await api(`/accounts/${account.id}/chats/${chatId}/typing`, { json: { typing: true } });
+    expect(typingRes.status).toBe(200);
+    const typingTiming = typingRes.headers.get("server-timing") ?? "";
+    for (const stage of ["auth", "gateway", "total"]) {
+      expect(typingTiming).toMatch(new RegExp(`\\b${stage};dur=\\d+\\.\\d\\b`));
+    }
+
+    const listRes = await api(`/accounts/${account.id}/chats/${chatId}/messages`);
+    expect(listRes.status).toBe(200);
+    const listTiming = listRes.headers.get("server-timing") ?? "";
+    for (const stage of ["auth", "query", "views", "total"]) {
+      expect(listTiming).toMatch(new RegExp(`\\b${stage};dur=\\d+\\.\\d\\b`));
+    }
+
+    // Start the hold only once the second send has finished auth and joined the first in the same queue.
+    const firstAtGateway = Promise.withResolvers<void>();
+    const secondQueued = Promise.withResolvers<void>();
+    const origSend = gateway.sendText.bind(gateway);
+    gateway.sendText = async (token, input) => {
+      if (input.text === "um") {
+        firstAtGateway.resolve();
+        await secondQueued.promise;
+        await Bun.sleep(40);
+      }
+      return origSend(token, input);
+    };
+    const first = api(`/accounts/${account.id}/messages`, { json: { chatId, text: "um" } });
+    await firstAtGateway.promise;
+    const enqueue = queue.enqueue;
+    queue.enqueue = (key, task, gap) => {
+      const turn = enqueue(key, task, gap);
+      secondQueued.resolve();
+      return turn;
+    };
+    const [r1, r2] = await Promise.all([
+      first,
+      api(`/accounts/${account.id}/messages`, { json: { chatId, text: "dois" } }),
+    ]);
+    queue.enqueue = enqueue;
+    gateway.sendText = origSend;
+    expect(r1.status).toBe(201);
+    expect(r2.status).toBe(201);
+    const secondQueueMs = Number(/queue;dur=(\d+\.\d)/.exec(r2.headers.get("server-timing") ?? "")?.[1] ?? "0");
+    expect(secondQueueMs).toBeGreaterThanOrEqual(20);
+  });
 });

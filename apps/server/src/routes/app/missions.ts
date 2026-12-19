@@ -1381,7 +1381,7 @@ export function missionRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/missions/{missionId}/files",
       tags,
       security,
-      summary: "The `.agentes/` files (latest content) and the edits found on the machine",
+      summary: "The `.dougbot/` files (latest content) and the edits found on the machine",
       request: { params: MissionParams },
       responses: {
         200: json(

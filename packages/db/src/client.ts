@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { sql } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -74,6 +75,14 @@ const CONCURRENT_INDEX = /^\s*(?:create(?:\s+unique)?|drop)\s+index\s+concurrent
 export async function migrateInSteps(db: unknown, folder: string, upTo?: number) {
   // Both of Drizzle's Postgres migrators are `dialect.migrate(readMigrationFiles(config), session, config)`.
   const { dialect, session } = db as { dialect: PgDialect; session: PgSession };
+  // 0001 is immutable. Only retire its helper if this very run creates it. During a rolling upgrade the
+  // previous server still calls it, and both versions must serialize partition creation on the same lock.
+  const fresh =
+    upTo === undefined &&
+    rowsOf<{ fresh: boolean }>(
+      await session.execute(sql`select to_regclass('messages') is null and
+      to_regprocedure('agenteschat_ensure_message_partitions(integer)') is null as fresh`),
+    )[0]?.fresh;
   const all = readMigrationFiles({ migrationsFolder: folder }).slice(0, upTo);
   // Drizzle's migrate with its transaction taken away: each statement, then the migration's record, commits alone.
   const outside = Object.create(session, { transaction: { value: (run: (tx: PgSession) => unknown) => run(session) } });
@@ -86,7 +95,72 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
     await dialect.migrate(all.slice(0, end), alone(end - 1) ? outside : session, { migrationsFolder: folder });
   }
   // This fork's own columns and tables, outside Drizzle's journal so the project's migrations keep their numbers.
-  if (upTo === undefined) for (const statement of EXTRA_COLUMNS) await session.execute(sql.raw(statement));
+  if (fresh) await session.execute(sql`drop function if exists agenteschat_ensure_message_partitions(integer)`);
+  if (upTo === undefined) await applyExtraSchema(db as Database, all.map((m) => m.hash).join());
+}
+
+/** An extra statement that puts stored rows right, not the schema: see `applyExtraSchema`. */
+const REPAIRS_ROWS = /^\s*(?:update|with)\b/i;
+/** How long a statement of the extra schema waits for its table's lock before letting the queue behind it through. */
+const EXTRA_LOCK_TIMEOUT_MS = 5_000;
+
+/**
+ * Applies `statements` (docs/adr/doug-0203-boot-schema-guard.md). Each one can run twice, and a boot used to run them
+ * all: hundreds of ALTERs, each asking for a lock that waits for every reader of its table while every new reader waits
+ * for it. Now the schema's statements run only when they, or the journal's migrations under them, changed since this
+ * database last took them (their hash in `drizzle.__extra_schema`). The ones that repair rows run at every boot: the
+ * version before keeps writing while this one migrates.
+ *
+ * A statement that can't have its lock in `lockTimeoutMs` gives way and asks again a moment later, for as long as it
+ * takes: giving up would fail the boot over a dump that is still running.
+ */
+export async function applyExtraSchema(
+  db: Database,
+  journal = "",
+  {
+    statements = EXTRA_COLUMNS,
+    lockTimeoutMs = EXTRA_LOCK_TIMEOUT_MS,
+  }: { statements?: readonly string[]; lockTimeoutMs?: number } = {},
+) {
+  const hash = createHash("sha256")
+    .update(JSON.stringify([journal, statements]))
+    .digest("hex");
+  await db.execute(sql`create schema if not exists drizzle`);
+  await db.execute(sql`create table if not exists drizzle.__extra_schema
+    (id int primary key default 1 check (id = 1), hash text not null, applied_at timestamptz not null default now())`);
+  const [applied] = rowsOf<{ hash: string }>(await db.execute(sql`select hash from drizzle.__extra_schema`));
+  if (applied?.hash === hash) {
+    for (const statement of statements) if (REPAIRS_ROWS.test(statement)) await db.execute(sql.raw(statement));
+    return;
+  }
+  // Nothing recorded while they run: after a failure halfway, this version and the one before both start over.
+  await db.execute(sql`delete from drizzle.__extra_schema`);
+  for (const statement of statements) {
+    for (let tries = 1; ; tries++) {
+      try {
+        // A transaction each, so the timeout ends with it and no lock is held while the next table's is waited for.
+        await db.transaction(async (tx) => {
+          await tx.execute(sql.raw(`set local lock_timeout = ${Math.round(lockTimeoutMs)}`));
+          await tx.execute(sql.raw(statement));
+        });
+        break;
+      } catch (error) {
+        if (!lockNotAvailable(error)) throw error;
+        if (tries % 10 === 1)
+          console.warn(
+            `migrations: waiting for another session's lock (a dump, a long query) to run: ${statement.trim().slice(0, 120)}`,
+          );
+        await Bun.sleep(Math.min(250 * tries, lockTimeoutMs));
+      }
+    }
+  }
+  await db.execute(sql`insert into drizzle.__extra_schema (hash) values (${hash})`);
+}
+
+/** Postgres's `lock_not_available`, also inside Drizzle's own error. */
+function lockNotAvailable(error: unknown): boolean {
+  for (let e = error; e instanceof Error; e = e.cause) if ((e as { code?: unknown }).code === "55P03") return true;
+  return false;
 }
 
 /**
@@ -130,6 +204,44 @@ ON CONFLICT DO NOTHING`;
 
 /** Idempotent: a database that has them already is left as it is. */
 export const EXTRA_COLUMNS = [
+  `DO $partition_setup$
+  BEGIN
+    IF to_regprocedure('dougbot_ensure_message_partitions(integer)') IS NULL THEN
+      IF to_regprocedure('agenteschat_ensure_message_partitions(integer)') IS NOT NULL THEN
+        CREATE FUNCTION dougbot_ensure_message_partitions(months_ahead integer DEFAULT 2)
+          RETURNS integer LANGUAGE sql AS 'SELECT agenteschat_ensure_message_partitions($1)';
+      ELSE
+        CREATE FUNCTION dougbot_ensure_message_partitions(months_ahead integer DEFAULT 2)
+        RETURNS integer
+        LANGUAGE plpgsql
+        AS $$
+        DECLARE
+          first_month timestamp := date_trunc('month', now() AT TIME ZONE 'UTC');
+          month_start timestamp;
+          partition_name text;
+          created integer := 0;
+        BEGIN
+          PERFORM pg_advisory_xact_lock(hashtext('dougbot.message_partitions'));
+          FOR i IN 0..months_ahead LOOP
+            month_start := first_month + make_interval(months => i);
+            partition_name := format('messages_%s', to_char(month_start, 'YYYY_MM'));
+            IF to_regclass(partition_name) IS NULL THEN
+              EXECUTE format(
+                'CREATE TABLE %I PARTITION OF "messages" FOR VALUES FROM (%L) TO (%L)',
+                partition_name,
+                (month_start AT TIME ZONE 'UTC'),
+                ((month_start + interval '1 month') AT TIME ZONE 'UTC')
+              );
+              created := created + 1;
+            END IF;
+          END LOOP;
+          RETURN created;
+        END;
+        $$;
+      END IF;
+    END IF;
+  END;
+  $partition_setup$`,
   `CREATE TABLE IF NOT EXISTS "tunnel_relay_installations" (
     "id" uuid PRIMARY KEY NOT NULL,
     "secret_hash" text NOT NULL,
@@ -561,6 +673,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "portal_client_settings" ADD COLUMN IF NOT EXISTS "board_mode" text`,
   // Made in Gestão de projetos itself (docs/adr/doug-0111-project-management-name.md): a client or a project.
   `ALTER TABLE "portal_client_settings" ADD COLUMN IF NOT EXISTS "made_as" text`,
+  // Whether client portal sending is optional or required before moving past production (docs/adr/doug-0202-portal-manual-stages.md).
+  `ALTER TABLE "portal_client_settings" ADD COLUMN IF NOT EXISTS "portal_policy" text NOT NULL DEFAULT 'optional'`,
   // A person's video sent from a task, and the post around it (docs/adr/doug-0012-editor-delivery.md): who sent it,
   // the task it delivers, the post's cover and caption, the final kept and backed up, and each version's post copy.
   `ALTER TABLE "video_reviews" ADD COLUMN IF NOT EXISTS "sender_user_id" text`,
@@ -969,6 +1083,37 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "portal_cards_org_client" ON "portal_cards" ("org_id", "client", "order")`,
+  // Per-card manual workflow state and history (docs/adr/doug-0202-portal-manual-stages.md).
+  `CREATE TABLE IF NOT EXISTS "portal_card_workflow" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "client" text NOT NULL,
+    "card_id" text NOT NULL,
+    "stage" text NOT NULL,
+    "approval_channel" text,
+    "approval_note" text,
+    "approved_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "approved_at" timestamp with time zone,
+    "delivered_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "delivered_at" timestamp with time zone,
+    "updated_by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "updated_at" timestamp with time zone NOT NULL DEFAULT now(),
+    PRIMARY KEY ("org_id", "card_id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_workflow_org_client" ON "portal_card_workflow" ("org_id", "client")`,
+  `CREATE TABLE IF NOT EXISTS "portal_card_events" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "client" text NOT NULL,
+    "card_id" text NOT NULL,
+    "kind" text NOT NULL,
+    "from_stage" text,
+    "to_stage" text,
+    "channel" text,
+    "note" text,
+    "by_user_id" text REFERENCES "users"("id") ON DELETE SET NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "portal_card_events_org_card" ON "portal_card_events" ("org_id", "card_id", "created_at")`,
   `CREATE TABLE IF NOT EXISTS "portal_card_archives" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
@@ -2608,6 +2753,17 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "team_incidents_org_run_idx" ON "team_incidents" ("org_id", "run_id")`,
   // Daily/monthly usage caps in USD or tokens per workspace and per agent (docs/adr/doug-0134-usage-caps.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "usage_caps" jsonb NOT NULL DEFAULT '{}'::jsonb`,
+  // What the model calls in flight may still use of those caps (docs/adr/doug-0134-usage-caps.md, addendum 2026-12-18).
+  `CREATE TABLE IF NOT EXISTS "usage_cap_holds" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid,
+    "nano_usd" bigint NOT NULL,
+    "tokens" bigint NOT NULL,
+    "expires_at" timestamp with time zone NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS "usage_cap_holds_org_id_expires_at_index" ON "usage_cap_holds" USING btree ("org_id", "expires_at")`,
   // Workspace guardrails and governance: the kill switch, domain and recipient policies, mandatory approvals and DLP
   // (docs/adr/doug-0136-guardrails-and-governance.md).
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "guardrails" jsonb NOT NULL DEFAULT '{}'::jsonb`,
@@ -3074,6 +3230,12 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "wiki_pages_aliases_gin_idx" ON "wiki_pages" USING gin ("aliases") WHERE "deleted_at" IS NULL`,
   `CREATE INDEX IF NOT EXISTS "artifacts_org_channel_drive_updated_idx" ON "artifacts" ("org_id", "channel_id", "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
   `CREATE INDEX IF NOT EXISTS "artifacts_org_drive_updated_idx" ON "artifacts" ("org_id", "updated_at" DESC, "id" DESC) WHERE "deleted_at" IS NULL AND "in_drive" = true`,
+  // WhatsApp hot paths (`lid` lookup, `@mention` sender-name resolution, DESC pagination) and idle background sweeps.
+  `CREATE INDEX IF NOT EXISTS "whatsapp_chats_lid" ON "whatsapp_chats" ("account_id", "lid") WHERE "lid" IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_sender_name" ON "whatsapp_messages" ("account_id", "sender_jid", "at" DESC) WHERE "sender_name" <> ''`,
+  `CREATE INDEX IF NOT EXISTS "whatsapp_messages_chat_order" ON "whatsapp_messages" ("chat_id", "at" DESC, "id" DESC)`,
+  `CREATE INDEX IF NOT EXISTS "agent_runs_ended_inbox_idx" ON "agent_runs" ("updated_at") WHERE "status" IN ('done', 'failed', 'canceled') AND (cardinality("pending_message_ids") + cardinality("after_message_ids")) > 0`,
+  `CREATE INDEX IF NOT EXISTS "portal_post_notes_draft_idx" ON "portal_post_notes" ("at") WHERE "draft" = true`,
   // Scroll tests (docs/adr/doug-0191-scroll-test.md): a piece of the conversation in a feed behind a link its maker
   // shares by hand, and the answers people gave. Only the link's token hash is kept.
   `CREATE TABLE IF NOT EXISTS "scroll_tests" (
@@ -3339,7 +3501,7 @@ function createPgliteDatabase(folder: string): DatabaseHandle {
  */
 export async function ensureMessagePartitions(db: Database, monthsAhead = 2): Promise<number> {
   const result = await db.execute<{ created: number }>(
-    sql`select agenteschat_ensure_message_partitions(${monthsAhead}::int) as created`,
+    sql`select dougbot_ensure_message_partitions(${monthsAhead}::int) as created`,
   );
   const rows = rowsOf<{ created: number }>(result);
   return Number(rows[0]?.created ?? 0);

@@ -2,7 +2,7 @@ import { voiceSpeedOf } from "@dougbot/client/lib/voice";
 import { useSyncExternalStore } from "react";
 import { STORAGE_KEYS, storage } from "./storage";
 
-const CHANGE_EVENT = "agentes:voice-speed";
+const CHANGE_EVENT = "dougbot:voice-speed";
 const kept = () => voiceSpeedOf(storage.get(STORAGE_KEYS.voiceSpeed));
 
 /**

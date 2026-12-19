@@ -114,7 +114,7 @@ test("connectors API: the phone app's OAuth hands the code back to the app, whic
   const app = browser(t);
   await signUp(app, "owner@example.com");
   const { orgId } = await seedOrg(app);
-  const mobile = { origin: null, headers: { "x-agentes-client": "mobile" } };
+  const mobile = { origin: null, headers: { "x-dougbot-client": "mobile" } };
   const start = async (returnTo: string) => {
     const res = await app(`/api/app/organizations/${orgId}/connectors/github/oauth/start`, {
       ...mobile,
@@ -127,12 +127,12 @@ test("connectors API: the phone app's OAuth hands the code back to the app, whic
   };
 
   // The system browser comes back without our session: the callback only hands state and code to the app.
-  const state = await start("app:connectors");
+  const state = await start("app:dougbot");
   const systemBrowser = browser(t);
   const back = await systemBrowser(`/api/app/connectors/oauth/callback?state=${state}&code=abc`, { origin: null });
   expect(back.status).toBe(302);
   const deepLink = new URL(back.headers.get("location") ?? "");
-  expect(`${deepLink.protocol}//${deepLink.host}${deepLink.pathname}`).toBe("agenteschat://connectors/oauth");
+  expect(`${deepLink.protocol}//${deepLink.host}${deepLink.pathname}`).toBe("dougbot://connectors/oauth");
   expect(deepLink.searchParams.get("state")).toBe(state);
   expect(deepLink.searchParams.get("code")).toBe("abc");
   const none = (await (await app(`/api/app/organizations/${orgId}/connectors`, mobile)).json()) as {
@@ -175,7 +175,8 @@ test("connectors API: the phone app's OAuth hands the code back to the app, whic
   });
   expect(crossed.status).toBe(404);
 
-  // Refused at the provider: the app hears why.
+  // Refused at the provider: the app hears why. A phone build from before doug-0207 (the older marker) hears it on
+  // the scheme its sign-in sheet waits for.
   const refused = await start("app:connectors");
   const no = await systemBrowser(`/api/app/connectors/oauth/callback?state=${refused}&error=access_denied`, {
     origin: null,

@@ -51,7 +51,7 @@ test("an identity attached by the command opens with the server's key wrappers, 
   expect(sealing[0]?.id).toBe(id);
   await walletRelayCredentials(database.db, () => sealing, RELAY).attach(identity);
 
-  // The server at start: the module's wrapper first, `AGENTES_SECRET`'s among the older ones (`keyWrappers` in
+  // The server at start: the module's wrapper first, `DOUGBOT_SECRET`'s among the older ones (`keyWrappers` in
   // `start.ts`), built again as it builds them.
   const server = await installationKeyWrappers({
     config,
@@ -61,18 +61,18 @@ test("an identity attached by the command opens with the server's key wrappers, 
     log,
   });
   expect(await walletRelayCredentials(database.db, () => server, RELAY).get()).toEqual(identity);
-  // Its module's wrapper alone opens it: never sealed with `AGENTES_SECRET` behind the module's back.
+  // Its module's wrapper alone opens it: never sealed with `DOUGBOT_SECRET` behind the module's back.
   const moduleOnly = server.filter((w) => w.id === id);
   expect(await walletRelayCredentials(database.db, () => moduleOnly, RELAY).get()).toEqual(identity);
-  // What the command did before: `AGENTES_SECRET` alone, which that server reads as a key it doesn't have.
-  const local = createLocalKeyWrapper(config.AGENTES_SECRET);
+  // What the command did before: `DOUGBOT_SECRET` alone, which that server reads as a key it doesn't have.
+  const local = createLocalKeyWrapper(config.DOUGBOT_SECRET);
   await walletRelayCredentials(database.db, () => [local], RELAY).attach(identity);
   await expect(walletRelayCredentials(database.db, () => moduleOnly, RELAY).get()).rejects.toBeInstanceOf(
     WalletRelayIdentityError,
   );
 });
 
-test("with no module, the wrappers are AGENTES_SECRET's alone, as the boot's", async () => {
+test("with no module, the wrappers are DOUGBOT_SECRET's alone, as the boot's", async () => {
   const database = await createTestDatabase();
   closers.push(database.close);
   const config = testConfig({ WALLET_RELAY_URL: RELAY });
@@ -82,5 +82,5 @@ test("with no module, the wrappers are AGENTES_SECRET's alone, as the boot's", a
     edition: "selfhost",
     log: createLogger("error"),
   });
-  expect(wrappers.map((w) => w.id)).toEqual([createLocalKeyWrapper(config.AGENTES_SECRET).id]);
+  expect(wrappers.map((w) => w.id)).toEqual([createLocalKeyWrapper(config.DOUGBOT_SECRET).id]);
 });

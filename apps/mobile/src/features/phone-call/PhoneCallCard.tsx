@@ -16,6 +16,7 @@ import { useOrg } from "@/providers/org";
 import { Button, haptics, Icon, PressScale, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk, glassLook } from "@/ui/glass-look";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { VoicePlayer } from "../voice/VoicePlayer";
 import { callOver, callProblemOf } from "./logic";
 
@@ -40,6 +41,7 @@ export const PhoneCallCard = memo(function PhoneCallCard({ call }: { call: Phone
 
 export function CallCardView({ call, name }: { call: PhoneCall; name: string | null }) {
   const { t } = useTranslation();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
   const api = useApi();
@@ -52,7 +54,7 @@ export function CallCardView({ call, name }: { call: PhoneCall; name: string | n
   const [ctrlError, setCtrlError] = useState<string | null>(null);
 
   const live = !callOver(call.status);
-  const green = glassLook(scheme, "green");
+  const green = glassLook(scheme, "green", simple);
   const who = name ? `${name} · ${call.to}` : call.to;
   const minutes = call.seconds ? Math.max(1, Math.round(call.seconds / 60)) : 0;
 

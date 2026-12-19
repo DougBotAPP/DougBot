@@ -1,3 +1,5 @@
+import { desktopEvent, onDesktopEvent } from "./desktop-events";
+
 /**
  * Tracks whether anyone is actively looking at the app so idle visual loops and polling can pause without stopping
  * live background data (ADR 0228):
@@ -13,8 +15,8 @@ export type Sight = "present" | "idle" | "away" | "hidden";
 /** Duration without user input before switching to `idle`. */
 export const IDLE_MS = 2 * 60_000;
 
-/** Event dispatched when Electron hides/shows or minimizes/restores its window. */
-export const WINDOW_VISIBILITY_EVENT = "agentes:window-visibility";
+/** Event dispatched when Electron hides/shows or minimizes/restores its window (`desktop-events.ts`). */
+export const WINDOW_VISIBILITY_EVENT = desktopEvent("window-visibility");
 
 let current: Sight = "present";
 let lastInput = Date.now();
@@ -90,7 +92,7 @@ export function watchSight(idleMs = IDLE_MS): () => void {
   window.addEventListener("focus", update);
   window.addEventListener("blur", update);
   document.addEventListener("visibilitychange", update);
-  window.addEventListener(WINDOW_VISIBILITY_EVENT, update);
+  const offWindow = onDesktopEvent(window, "window-visibility", update);
   document.addEventListener("pointerover", over, { passive: true });
   document.addEventListener("pointerout", out, { passive: true });
   active();
@@ -101,7 +103,7 @@ export function watchSight(idleMs = IDLE_MS): () => void {
     window.removeEventListener("focus", update);
     window.removeEventListener("blur", update);
     document.removeEventListener("visibilitychange", update);
-    window.removeEventListener(WINDOW_VISIBILITY_EVENT, update);
+    offWindow();
     document.removeEventListener("pointerover", over);
     document.removeEventListener("pointerout", out);
     setSight("present");

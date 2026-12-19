@@ -1,6 +1,6 @@
 # 0051. Compaction with summaries: inside long runs, and when a conversation goes quiet
 
-- Status: Proposed
+- Status: Accepted in part (see "What is in place")
 - Date: 2026-10-21
 - Extends: `fitContextWindow` (`packages/engine/src/context-budget.ts`), thread summaries (`context/summaries.ts`, ADR 0017)
 - Related: ADR 0050 (anchor and epoch), ADR 0045 (background work up to 100 steps)
@@ -35,3 +35,9 @@
 - Long runs keep their findings instead of re-reading; long threads start fast.
 - Summaries cost model calls in the background; they are attributed to the agent (kind `summary`) and count toward its budget, as today's thread summaries do.
 - `eval:behavior` gains a long-run case: after compaction the agent doesn't repeat calls already summarized and finishes the task.
+
+## What is in place (2026-12-18)
+
+- **The reply path doesn't wait for a thread's first summary.** A thread gets one ahead of time in the background at 75% of the history's window (doug-0097 §4). When a run still finds none, it answers with the messages that fit, is told the oldest ones are missing and that `get_summary` reads them, and the summary is written beside it for the next run. It is waited for only where the agent has no tool to look them up.
+- **A summary that leaves a gap** before the messages read whole is still brought up to date first (doug-0052, addendum 2026-11-24): answering from one with a hole in the middle is worse than waiting.
+- **Not built**: `thread.compact` on a quiet thread, the anchor and the epoch of ADR 0050.

@@ -1,16 +1,22 @@
 import { BlurView } from "expo-blur";
 import { StyleSheet, View } from "react-native";
 import { LogoMark, useTheme } from "@/ui";
+import { useSimpleMode } from "@/ui/simple-mode";
 
 /**
  * Full-screen privacy shield shown while the app is inactive or in the OS app switcher
  * when app-switcher protection is enabled (or while locked), hiding conversations and workspace data.
  */
 export function PrivacyCurtain() {
+  const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
   return (
     <View style={[StyleSheet.absoluteFill, styles.root]} pointerEvents="auto" importantForAccessibility="yes">
-      <BlurView intensity={85} tint={scheme === "dark" ? "dark" : "light"} style={StyleSheet.absoluteFill} />
+      {simple ? (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]} />
+      ) : (
+        <BlurView intensity={85} tint={scheme === "dark" ? "dark" : "light"} style={StyleSheet.absoluteFill} />
+      )}
       <View
         style={[
           StyleSheet.absoluteFill,

@@ -320,7 +320,7 @@ export interface Host {
   discover(): Promise<Candidate[]>;
   /** Whether `server` is a DougBot server this app can use (`GET /api/instance`). */
   checkServer(server: string): Promise<ServerCheck>;
-  /** The connect link (`agenteschat://connect…`) waiting for an answer, taken once; null when none. */
+  /** The connect link (`dougbot://connect…`) waiting for an answer, taken once; null when none. */
   takeLink(): Promise<string | null>;
   /** A connect link arrived (the welcome window takes it). */
   onLink(cb: () => void): () => void;
@@ -419,7 +419,7 @@ export interface Host {
   setSiteNotify(on: boolean): Promise<void>;
   /** The Dock's counts whenever the site changes them. */
   onBadge(cb: (counts: BadgeCounts) => void): () => void;
-  /** The server here (`local-server.ts`): whether this build carries it, what `~/.agentes` holds, its state. */
+  /** The server here (`local-server.ts`): whether this build carries it, what `~/.dougbot` holds, its state. */
   localServer(): Promise<LocalServerStatus>;
   onLocalServer(cb: (status: LocalServerStatus) => void): () => void;
   /**

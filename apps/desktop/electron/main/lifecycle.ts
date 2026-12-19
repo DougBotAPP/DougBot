@@ -9,7 +9,7 @@ import { runners } from "./runners";
 import { setStopChildrenBeforeUpdate } from "./updater";
 
 /** Set by a person's Reopen: the reopened app keeps the arguments it started with, `--autostart` too, and opens its windows all the same. */
-export const REOPENED_VAR = "AGENTES_DESKTOP_REOPENED";
+export const REOPENED_VAR = "DOUGBOT_DESKTOP_REOPENED";
 
 /** The children finish their work (the runners and the server here, side by side). */
 export async function stopChildren(handoffBackground: boolean): Promise<void> {

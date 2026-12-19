@@ -6,7 +6,7 @@ import { isSafeId } from "../shared/logic";
 
 /**
  * Where things open in the app (Expo Router paths). Deep links
- * (`agenteschat://chat/<id>`, `approval/<id>`, `mission/<id>`, `routines/<id>`, `activity`, `threads`,
+ * (`dougbot://chat/<id>`, `approval/<id>`, `mission/<id>`, `routines/<id>`, `activity`, `threads`,
  * `join-requests`), push payloads (ADR 0035 §4) and inbox items all end up here.
  */
 
@@ -235,7 +235,7 @@ export function hrefForPush(p: PushPayload, ai?: Pick<AiStatus, "any" | "agents"
 }
 
 /**
- * `agenteschat://chat/<id>?thread=<id>` (or the same path on its own) → the
+ * `dougbot://chat/<id>?thread=<id>` (or the same path on its own) → the
  * route, checked; anything else → null.
  */
 export function hrefFromUrl(url: string): AppHref | null {

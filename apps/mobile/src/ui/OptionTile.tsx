@@ -3,6 +3,7 @@ import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { glassBox, glassLook } from "./glass-look";
 import { Icon } from "./Icon";
 import { PressScale } from "./PressScale";
+import { useSimpleMode } from "./simple-mode";
 import { useTheme } from "./theme";
 
 /**
@@ -23,9 +24,10 @@ export function OptionTile({
   label: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
-  const look = glassLook(scheme, pressed ? "well" : "card");
-  const checkLook = glassLook(scheme, "green");
+  const look = glassLook(scheme, pressed ? "well" : "card", simple);
+  const checkLook = glassLook(scheme, "green", simple);
   const flat = style ? StyleSheet.flatten(style) : undefined;
   const innerOverride: ViewStyle | null = flat
     ? {

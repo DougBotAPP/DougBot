@@ -387,7 +387,7 @@ test("agent-browser: the option, a copy beside the running program, the image's,
   expect(
     findAgentBrowser(undefined, {
       execPath: `${app}\\agentes-runner.exe`,
-      argv1: "C:\\Users\\ana\\.agentes\\app\\1\\server\\native.js",
+      argv1: "C:\\Users\\ana\\.dougbot\\app\\1\\server\\native.js",
       ...on([`${app}\\agent-browser.exe`], {}, "win32"),
     }),
   ).toBe(`${app}\\agent-browser.exe`);

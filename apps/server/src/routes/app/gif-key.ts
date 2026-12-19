@@ -14,7 +14,7 @@ const KeyView = z
     hint: z.string().nullable().openapi({ description: "The key's last 4 characters. The key is never returned." }),
     state: z.enum(["off", "ok", "invalid"]).openapi({
       description:
-        "`invalid`: a saved key that doesn't open on this server (another `AGENTES_SECRET`), or one in `GIPHY_API_KEY` that can't be a key. `off`: none.",
+        "`invalid`: a saved key that doesn't open on this server (another `DOUGBOT_SECRET`), or one in `GIPHY_API_KEY` that can't be a key. `off`: none.",
     }),
   })
   .openapi("GifKey");

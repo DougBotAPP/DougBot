@@ -42,6 +42,10 @@ bindLanding(
   },
   showScenes,
 );
+if (innerWidth > 850)
+  actions()
+    .then(({ directDownload }) => directDownload(page))
+    .catch(() => {});
 const select = element(page, "select");
 const url = new URL(location.href);
 const switchTo = (code: string) => {

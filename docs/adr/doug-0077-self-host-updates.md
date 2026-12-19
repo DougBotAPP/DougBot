@@ -78,3 +78,21 @@ its own volume and writes over the old file in place, so the file keeps its owne
 alone back (it holds Docker's socket, which is more). A file it still can't write is said with what to do, and the app
 updates anyway. A server whose updater predates this fixes itself only by hand, once: download the compose file again
 and `docker compose up -d`.
+
+## Addendum 2026-12-18: the database before a migration, and the hours of an update
+
+**A version back needs its database back.** A version refuses to start on a database a newer one migrated
+(`migration-guard.ts`), so putting only the image back left the app restarting over and over. Both updaters (this
+service and `deploy/update/doug-update.sh`, doug-0063) now dump the database before anything changes, and a dump that
+fails stops the update. When a version that applied migrations isn't healthy, the app stops, the dump is restored into
+a database of its own, the two trade names in one transaction and the version before starts. The migrated database
+stays as `<db>_rolled_back_<time>`: what people wrote between the dump and the rollback is in it, and only a person
+decides it isn't missed. When the restore fails, or with `AUTO_UPDATE_RESTORE=off`, the app stays on the new version,
+the one its database fits, and the log says how to go back by hand. A database outside the compose file is updated
+without a dump, which the log says. Dumps kept: `AUTO_UPDATE_KEEP_DUMPS`, 3 here and 7 in `doug-update.sh`, whose dumps
+are in the person's own folder.
+
+**`AUTO_UPDATE_WINDOW`** (`HH:MM-HH:MM`, UTC because the updater's image has no time zones; it may cross midnight) keeps
+pulls and swaps to those hours. Empty is any hour, as before. One that doesn't read is ignored and said in the log: a
+typo must not leave a server without security updates. `doug-update.sh` has none, since a person asks for each of its
+updates.

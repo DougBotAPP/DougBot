@@ -129,7 +129,7 @@ export async function setWhatsAppContact(
       to: { member, client },
     },
   });
-  await publishWhatsAppChanged(deps, account, { chatId: chat.id, also: [userId] });
+  await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "meta", also: [userId] });
   return { member, client };
 }
 
@@ -444,7 +444,7 @@ export async function mirrorAgentReply(
       )
       .finally(() => recording.stop());
     if (voiceSent) {
-      await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+      await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "media" });
       return 1;
     }
   }
@@ -468,7 +468,7 @@ export async function mirrorAgentReply(
       sent++;
       // A voice message takes no caption: its words go after it.
       if (out.kind !== "audio") {
-        await publishWhatsAppChanged(deps, account, { chatId: chat.id });
+        await publishWhatsAppChanged(deps, account, { chatId: chat.id, scope: "media" });
         return sent;
       }
     } else caption = "";

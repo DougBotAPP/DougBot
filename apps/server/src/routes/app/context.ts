@@ -66,7 +66,7 @@ export type AppEnv = { Variables: { user: SessionUser; personRequest?: boolean }
 /** Where webhook routines' addresses point and the secret their tokens derive from (ADR 0106). */
 export const hookConfig = (config: Config): RoutineHookConfig => ({
   publicUrl: config.PUBLIC_URL,
-  secret: config.AGENTES_SECRET,
+  secret: config.DOUGBOT_SECRET,
 });
 
 /** What a webhook routine's address needs: the keys that seal its signing secret and the rate limiter too. */
@@ -89,6 +89,7 @@ export const whatsappMeta = (http: typeof fetch | undefined) =>
 export const whatsappDeps = (deps: AppDeps): WhatsAppHearDeps & { artifacts?: ArtifactDeps } => ({
   db: deps.db,
   gateway: deps.adapters.whatsapp ?? null,
+  sendQueue: deps.extras?.whatsappAgent?.sendQueue,
   keyWrappers: [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers],
   pubsub: deps.adapters.pubsub,
   hookBase: (deps.config.WHATSAPP_HOOK_URL ?? deps.config.PUBLIC_URL).replace(/\/+$/, ""),
@@ -148,25 +149,47 @@ export function allowedOrigins(config: Config): Set<string> {
 }
 
 /**
+ * Sent by the browser extension's own panel (docs/adr/doug-0079-person-browser.md, addendum 2026-12-18): its
+ * `chrome-extension://` origin, which `requestOriginAllowed` lets through only for the extensions named in
+ * `BROWSER_EXTENSION_IDS`. The app framed in the extension's side panel asks from the site's own origin, so this is
+ * only the panel. Its messages come from the person's browser even when an older build of it left `fromBrowser` out
+ * (a voice message before 0.3.10 said nothing of it), so the agent works in their tab and not in a browser of its own.
+ */
+export function fromExtensionPanel(headers: Pick<Headers, "get">): boolean {
+  return headers.get("origin")?.startsWith("chrome-extension://") === true;
+}
+
+/**
  * Header the phone app sends instead of an `Origin` (ADR 0035). A browser
  * can't send it cross-site without a CORS preflight, and no CORS rule allows it
  * (the waiting list's allows `content-type` and the bot check; the AI apps'
  * endpoints, `/mcp`, `/api/oauth/*` and their discovery, allow the MCP and
  * OAuth headers with no credentials), so it can't be forged by a web page.
  */
-export const APP_CLIENT_HEADER = "x-agentes-client";
+export const APP_CLIENT_HEADER = "x-dougbot-client";
+/**
+ * The same header under the name DougBot had before its own (docs/adr/doug-0209-dougbot-wire-names.md): phone
+ * builds, desktop apps and watches already in people's hands send it, so it is read as well, forever as cheap as
+ * the new one. Neither name is allowed by any CORS rule.
+ */
+export const LEGACY_APP_CLIENT_HEADER = "x-agentes-client";
 export const MOBILE_CLIENT = "mobile";
+
+/** Which app says it asks (`X-DougBot-Client`, or the older `X-Agentes-Client`), or null from a browser. */
+export function appClientOf(headers: Pick<Headers, "get">): string | null {
+  return headers.get(APP_CLIENT_HEADER) ?? headers.get(LEGACY_APP_CLIENT_HEADER);
+}
 
 /**
  * CSRF rule for state-changing requests and WebSocket upgrades: with an
  * `Origin`, it must be one of ours; without one, only the phone app
- * (`X-Agentes-Client: mobile`) gets through. Either way the session still
+ * (`X-DougBot-Client: mobile`) gets through. Either way the session still
  * comes from the cookie.
  */
 export function requestOriginAllowed(origins: Set<string>, headers: Headers): boolean {
   const origin = headers.get("origin");
   if (origin) return origins.has(origin);
-  return headers.get(APP_CLIENT_HEADER) === MOBILE_CLIENT;
+  return appClientOf(headers) === MOBILE_CLIENT;
 }
 
 /**

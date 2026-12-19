@@ -19,6 +19,7 @@ const TYPE_EXTENSIONS: Record<string, string[]> = {
   "image/bmp": ["bmp"],
   "image/tiff": ["tif", "tiff"],
   "video/mp4": ["mp4", "m4v"],
+  "video/x-m4v": ["m4v"],
   "video/quicktime": ["mov"],
   "video/webm": ["webm"],
   "audio/mpeg": ["mp3"],
@@ -148,13 +149,25 @@ export interface DeliveryNameInput {
 }
 
 /**
+ * An uploaded file listed without its content (the Drive's list, its "Download" menu) carries neither its name nor its
+ * type, and would leave as ".bin": its title, which an upload takes from the file's name ("report.pdf"), still has the
+ * extension. Only for an uploaded file, and only when nothing better came.
+ */
+function uploadNameFromTitle(input: DeliveryNameInput): string | null {
+  if (input.kind !== "file" || input.fileName || input.contentType || input.format) return null;
+  // A short one with a letter in it: "Relatório 12.2026" and "Plano v. final" name no format.
+  const ext = extensionOfName(input.title);
+  return ext && /^(?=.*[a-z])[a-z0-9]{2,5}$/.test(ext) ? input.title.trim() : null;
+}
+
+/**
  * The name a file leaves DougBot with. A file an agent made goes by what it is (its title, else the original name when
  * that says something, else the context), with "v2" when it has versions and the extension its content really has.
  * A person's own upload keeps its name, its extension put right. The stored file is never renamed: this is only the
  * copy's name.
  */
 export function deliveryFileName(input: DeliveryNameInput): string {
-  const ext = deliveryExtension(input);
+  const ext = deliveryExtension({ ...input, fileName: input.fileName ?? uploadNameFromTitle(input) });
   const original = input.fileName?.trim() ?? "";
   const originalStem = original.replace(/\.[a-z0-9]{1,8}$/i, "");
   // "v1" too once a file has a second version: the two copies never read as the same file.

@@ -88,7 +88,7 @@ export const PROVIDERS = [
   {
     id: "zai",
     label: "Z.ai",
-    pattern: /^(?!sk-|AQ\.|AIza)[A-Za-z0-9._-]{16,}$/,
+    pattern: /^(?!sk-|LLM_|AQ\.|AIza)[A-Za-z0-9._-]{16,}$/,
     site: "z.ai/manage-apikey/apikey-list",
     plans: true,
   },
@@ -96,9 +96,16 @@ export const PROVIDERS = [
     id: "minimax",
     label: "MiniMax",
     // `sk-cp-` keys are its coding plan's.
-    pattern: /^(?!sk-ant-|sk-cp-|sk-or-|AQ\.|AIza)[A-Za-z0-9._-]{16,}$/,
+    pattern: /^(?!sk-ant-|sk-cp-|sk-or-|LLM_|AQ\.|AIza)[A-Za-z0-9._-]{16,}$/,
     site: "platform.minimax.io/user-center/basic-information/interface-key",
     plans: true,
+  },
+  {
+    id: "meta",
+    label: "Muse",
+    placeholder: "LLM_…",
+    pattern: /^LLM_\d+_[A-Za-z0-9._-]{8,}$/,
+    site: "dev.meta.ai",
   },
   {
     id: "commandcode",

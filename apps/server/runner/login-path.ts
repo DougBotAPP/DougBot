@@ -12,7 +12,7 @@ import { spawnSync } from "./spawn";
  * shell builds (`$SHELL -ilc`), plus the usual install folders, before
  * anything else starts.
  */
-const MARK = "__AGENTES_PATH__";
+const MARK = "__DOUGBOT_PATH__";
 
 /** Common install folders, in the order a shell would usually have them. */
 export function usualDirs(home = os.homedir()): string[] {

@@ -52,11 +52,6 @@ export function todoLine(t: TFunction, todo: BundleTodo, nameOf: (key: string) =
   return t(`onboarding.import.need.${todo.kind}`, { who, label: todo.label, count: Math.max(names.length, 1) });
 }
 
-/** agentes.chat's card: not a parser of its own, the same bundle as our export. */
-const AGENTES_CHAT_CARD = "agentes-chat";
-/** The product's own name, never renamed (`brandText` would make it ours, and this card is the other product). */
-const AGENTES_CHAT_NAME = "agentes.chat";
-
 /** Apps that answer `EXPORT_PROMPT`: the brand, and the `source.app` the prompt suggests it writes. */
 export const EXPORT_PROMPT_APPS = [
   { name: "Grok Bot", app: "grok-bot" },
@@ -67,12 +62,7 @@ export const EXPORT_PROMPT_APPS = [
 ] as const;
 type PromptApp = (typeof EXPORT_PROMPT_APPS)[number]["app"];
 
-/**
- * The source cards, the most used apps first, then our own export, agentes.chat's and any other app. Grok Bot and
- * ChatGPT dots answer `EXPORT_PROMPT` on cards of their own. OpenBot has no card: its files are still
- * read, and land on any other app's. agentes.chat, the project DougBot is based on, is a product of its own today
- * but writes the same bundle as our export, so its card reads the same file (`bundleOrigin`'s `picked`).
- */
+/** Popular apps first, then the workspace export and the catch-all for other formats. */
 export const IMPORT_CARDS = [
   "grok-bot",
   "chatgpt-dots",
@@ -81,10 +71,9 @@ export const IMPORT_CARDS = [
   "hermes",
   "openclaw",
   "paperclip",
-  "agenteschat",
-  "agentes-chat",
+  "dougbot",
   "other",
-] as const satisfies readonly (PromptApp | ImportSource | typeof AGENTES_CHAT_CARD | "other")[];
+] as const satisfies readonly (PromptApp | ImportSource | "other")[];
 export type ImportCard = (typeof IMPORT_CARDS)[number];
 /** The cards that show the export request to copy. */
 export type RequestCard = Extract<ImportCard, PromptApp | "other">;
@@ -125,28 +114,19 @@ const cardOf = (app: string): ImportCard => IMPORT_CARDS.find((c) => c === app) 
  * The card and app name of a bundle (or of what one brought, `imports.sources`). One in our format names its app in
  * `source.ref` ("dougbot:<org>" or legacy "agenteschat:<org>" for our own export, "grok-bot" for a
  * reply to `EXPORT_PROMPT`, "grok-bot:…" for one imported before); `app` is null for an app we don't know.
- *
- * agentes.chat's export and ours are the same file, with nothing in it that tells them apart: `picked`, the card the
- * person chose, says which one it was.
  */
-export function bundleOrigin(
-  bundle: { source: Pick<MigrationBundle["source"], "app" | "ref"> },
-  picked?: ImportCard | null,
-): {
+export function bundleOrigin(bundle: { source: Pick<MigrationBundle["source"], "app" | "ref"> }): {
   card: ImportCard;
   app: string | null;
 } {
   const rawApp = bundle.source.app;
-  const source = IMPORT_SOURCES.find((s) => s === rawApp) ?? (rawApp === "dougbot" ? "agenteschat" : undefined);
+  const source = rawApp === "agenteschat" ? "dougbot" : IMPORT_SOURCES.find((s) => s === rawApp);
   if (!source) return { card: "other", app: null };
   if (
-    source !== "agenteschat" ||
+    source !== "dougbot" ||
     bundle.source.ref.startsWith("dougbot:") ||
     bundle.source.ref.startsWith("agenteschat:")
   ) {
-    if (source === "agenteschat" && picked === AGENTES_CHAT_CARD) {
-      return { card: AGENTES_CHAT_CARD, app: AGENTES_CHAT_NAME };
-    }
     return { card: cardOf(source), app: SOURCE_NAME[source] };
   }
   const declared = EXPORT_PROMPT_APPS.find((a) => a.app === bundle.source.ref.split(":")[0]);
@@ -283,8 +263,6 @@ export async function applyInChunks(
 /** A card's name: the brand, or our own name and "Outro app" in the person's words. */
 export function cardName(t: TFunction, card: ImportCard): string {
   if (card === "other") return t("onboarding.import.otherName");
-  if (card === "agenteschat") return t("onboarding.import.agenteschatName");
-  if (card === AGENTES_CHAT_CARD) return AGENTES_CHAT_NAME;
   if (card === "grok-bot" || card === "chatgpt-dots") {
     return EXPORT_PROMPT_APPS.find((a) => a.app === card)?.name ?? card;
   }

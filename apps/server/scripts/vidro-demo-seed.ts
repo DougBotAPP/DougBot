@@ -11,13 +11,15 @@
 //      clients' last lines, 6 routines and 2 events today, the Doug's idea, Ana's sidebar as the mock's.
 //
 // Run with the server stopped, or on a copy of its database (PGlite is one process):
-//   bun --env-file=<env with DATABASE_URL, PUBLIC_URL, AGENTES_SECRET> scripts/vidro-demo-seed.ts
+//   bun --env-file=<env with DATABASE_URL, PUBLIC_URL, DOUGBOT_SECRET> scripts/vidro-demo-seed.ts
 // Platform files must be in Postgres (no FILES_DIR), as in the demo. ffmpeg makes the pictures and the video.
 // Run again, it skips what it already made (found by its title).
+
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createMemoryPubSub, createPostgresBlobStore, singleStoreResolver } from "@dougbot/adapters";
+import { envValue } from "@dougbot/config";
 import { and, createDatabase, eq, inArray, schema, sql } from "@dougbot/db";
 import {
   APPROVAL_DETAIL_CHARS,
@@ -84,7 +86,7 @@ const portal = createEmbeddedApprovalPortal({
   db,
   blobs: platform,
   publicUrl: process.env.PUBLIC_URL ?? "http://localhost:3000",
-  secret: process.env.AGENTES_SECRET ?? "",
+  secret: envValue(process.env, "DOUGBOT_SECRET") ?? "",
 });
 
 // ── The base workspace (a fresh database) ───────────────────────────────────────────────────────────────────────────
@@ -154,7 +156,7 @@ async function baseWorkspace(): Promise<string> {
       {
         db,
         publicUrl: process.env.PUBLIC_URL ?? "http://localhost:3000",
-        secret: process.env.AGENTES_SECRET ?? "",
+        secret: envValue(process.env, "DOUGBOT_SECRET") ?? "",
       },
       orgId,
       { client, name: shown },

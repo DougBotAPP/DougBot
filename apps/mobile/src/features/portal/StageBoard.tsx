@@ -1,6 +1,21 @@
-import type { PlanCard, PortalBoard, PortalCard, PortalItem, PortalPlan } from "@dougbot/client";
-import { useMovePortalCardState } from "@dougbot/client";
-import { portalScheduling, portalWhen } from "@dougbot/client/lib/portal";
+import type {
+  PlanCard,
+  PortalApprovalChannel,
+  PortalBoard,
+  PortalBoardCard,
+  PortalColumn,
+  PortalItem,
+  PortalPlan,
+  PortalPolicy,
+} from "@dougbot/client";
+import { useMovePortalCardStage } from "@dougbot/client";
+import {
+  PORTAL_APPROVAL_CHANNELS,
+  PORTAL_BOARD_COLUMNS,
+  type PortalBoardColumn,
+  portalScheduling,
+  portalWhen,
+} from "@dougbot/client/lib/portal";
 import { type ComponentRef, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -11,7 +26,9 @@ import { Chip, EmptyState, haptics, Icon, type IconName, Text, useTheme, useToas
 import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassLook } from "@/ui/glass-look";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { useOrgId } from "../shared/hooks";
+import { pickOne, showActionSheet } from "../shared/PickerSheet";
 import {
   DragBoard,
   DragCard,
@@ -44,7 +61,6 @@ import { InPortalApprovalBadge, openCard, openPost, StagePill } from "./parts";
 import type { PortalWords } from "./words";
 
 type Paint = ReturnType<typeof glassBoardPaint>;
-type TeamColumn = "todo" | "doing";
 
 /** The held card's crisp green rim (no blurred offscreen boxShadow per frame). */
 const GHOST_RIM_DARK = "rgba(156, 250, 5, 0.65)";
@@ -90,7 +106,7 @@ export function StageBoard({
   const toast = useToast();
   const failed = usePortalFailed();
   const { changes } = usePortalRights();
-  const move = useMovePortalCardState(orgId, client);
+  const moveStage = useMovePortalCardStage(orgId, client);
   const reduced = useReducedMotion();
   const insets = useSafeAreaInsets();
   const [box, setBox] = useState({ width: 0, height: 0 });
@@ -106,23 +122,89 @@ export function StageBoard({
   const frozen = useRef<PortalBoard | null>(null);
   const heldNow = useRef(false);
   const board = heldNow.current && frozen.current ? frozen.current : liveBoard;
+  const policy: PortalPolicy = board.portalPolicy ?? "optional";
+  const allowManual = policy === "optional";
   const columns = stageColumns(board, changes);
 
   const go = (index: number, animated = true) =>
     pager.current?.scrollToOffset({ offset: Math.max(0, index) * step, animated });
 
-  const moveTo = (card: PortalCard, to: TeamColumn) => {
-    if (card.state === to) return;
-    move.mutate(
-      { cardId: card.id, state: to },
-      { onSuccess: () => toast({ title: w.moved(w.columns[to]), icon: "check" }), onError: failed },
+  const moveTo = (card: PortalBoardCard, to: PortalColumn, channel?: PortalApprovalChannel | null) => {
+    const currentStage = card.stage ?? card.state;
+    if (currentStage === to && !channel) return;
+    moveStage.mutate(
+      { cardId: card.id, stage: to, ...(channel ? { approvalChannel: channel } : {}) },
+      {
+        onSuccess: () => {
+          haptics.success();
+          toast({
+            title:
+              to === "posted"
+                ? w.manualStage.deliveredDone(card.title)
+                : channel
+                  ? w.externalApproval.done(card.title)
+                  : w.moved(w.columns[to]),
+            icon: "check",
+          });
+        },
+        onError: failed,
+      },
     );
   };
-  const teamCards = [...board.cards.todo, ...board.cards.doing];
+
+  const openCardActions = (card: PortalBoardCard, from: PortalBoardColumn) => {
+    const targets: PortalBoardColumn[] = allowManual
+      ? PORTAL_BOARD_COLUMNS.filter((c) => c !== from)
+      : isTeamColumn(from)
+        ? [from === "todo" ? "doing" : "todo"]
+        : [];
+    const pickExternalChannel = async () => {
+      const picked = await pickOne({
+        title: w.externalApproval.channel,
+        value: "whatsapp",
+        options: PORTAL_APPROVAL_CHANNELS.map((ch) => ({
+          key: ch,
+          label: w.externalApproval.channels[ch],
+        })),
+      });
+      const channel = PORTAL_APPROVAL_CHANNELS.find((ch) => ch === picked);
+      if (channel) moveTo(card, "approved", channel);
+    };
+    showActionSheet(w.cardActions(card.title), [
+      { label: w.openCard, icon: "eye", onPress: () => openCard(client, card.id) },
+      ...targets.map((target) => ({
+        label: w.moveTo(w.columns[target]),
+        icon: "list" as const,
+        onPress: () => moveTo(card, target),
+      })),
+      ...(allowManual && !card.item
+        ? [
+            {
+              label: w.externalApproval.action,
+              icon: "check" as const,
+              onPress: () => {
+                void pickExternalChannel();
+              },
+            },
+          ]
+        : []),
+      ...(allowManual
+        ? [
+            {
+              label: w.manualStage.markDelivered,
+              icon: "check" as const,
+              onPress: () => moveTo(card, "posted"),
+            },
+          ]
+        : []),
+    ]);
+  };
+
+  const allBoardCards = columns.flatMap((col) => col.cards.map((card) => ({ card, from: col.column })));
 
   const drag = useBoardDrag({
     pager,
-    droppable: columns.map((col) => isTeamColumn(col.column)),
+    droppable: columns.map((col) => allowManual || isTeamColumn(col.column)),
     orderable: false,
     step,
     width: box.width,
@@ -131,9 +213,10 @@ export function StageBoard({
     version: liveBoard,
     onCardDrop: ({ id, toL }) => {
       const target = columns[toL]?.column;
-      const card = teamCards.find((x) => x.id === id);
-      if (!card || !target || !isTeamColumn(target) || target === card.state) return false;
-      moveTo(card, target);
+      const found = allBoardCards.find((x) => x.card.id === id);
+      if (!found || !target || target === found.from) return false;
+      if (!allowManual && !isTeamColumn(target)) return false;
+      moveTo(found.card, target);
       return true;
     },
   });
@@ -145,8 +228,9 @@ export function StageBoard({
     heldNow.current = false;
     frozen.current = null;
   }
-  const heldCard = held ? teamCards.find((x) => x.id === held.id) : undefined;
-  const heldFrom = heldCard && isTeamColumn(heldCard.state) ? heldCard.state : null;
+  const heldEntry = held ? allBoardCards.find((x) => x.card.id === held.id) : undefined;
+  const heldCard = heldEntry?.card;
+  const heldFrom = heldEntry?.from ?? null;
 
   if (columns.length === 0) return <EmptyState size="page" icon="list" title={w.emptyColumn} />;
   return (
@@ -170,14 +254,16 @@ export function StageBoard({
             col={col}
             column={index}
             plan={plan}
+            policy={policy}
             width={listWidth}
             maxHeight={Math.max(0, box.height - LISTS_TOP - LISTS_BOTTOM)}
             paint={paint}
             numbers={numbers}
-            held={heldFrom && !held?.settling ? columnDrop(col.column, heldFrom) : null}
+            held={heldFrom && !held?.settling ? columnDrop(col.column, heldFrom, policy) : null}
             drags={changes}
             boardScroll={boardScroll}
             onMove={changes ? moveTo : null}
+            onCardMenu={changes ? openCardActions : null}
             refreshing={refreshing}
             onRefresh={onRefresh}
             onSchedule={onSchedule}
@@ -245,6 +331,7 @@ function StageColumn({
   col,
   column,
   plan,
+  policy,
   width,
   maxHeight,
   paint,
@@ -253,6 +340,7 @@ function StageColumn({
   drags,
   boardScroll,
   onMove,
+  onCardMenu,
   refreshing,
   onRefresh,
   onSchedule,
@@ -262,6 +350,7 @@ function StageColumn({
   col: BoardColumn;
   column: number;
   plan: PortalPlan | undefined;
+  policy: PortalPolicy;
   width: number;
   maxHeight: number;
   paint: Paint;
@@ -270,15 +359,17 @@ function StageColumn({
   held: "drop" | "home" | "closed" | null;
   drags: boolean;
   boardScroll: NativeGesture | null;
-  onMove: ((card: PortalCard, to: TeamColumn) => void) | null;
+  onMove: ((card: PortalBoardCard, to: PortalColumn) => void) | null;
+  onCardMenu: ((card: PortalBoardCard, from: PortalBoardColumn) => void) | null;
   refreshing: boolean;
   onRefresh: () => void;
   onSchedule: ((item: PortalItem) => void) | null;
 }) {
+  const simple = useSimpleMode();
   const { colors: c, scheme } = useTheme();
   const dark = scheme === "dark";
-  const glass = glassLook(scheme, "card");
-  const team = isTeamColumn(col.column) ? col.column : null;
+  const glass = glassLook(scheme, "card", simple);
+  const canDrop = policy === "optional" || isTeamColumn(col.column);
   const closed = held === "closed";
   const target = held === "drop";
   const count = columnCount(col);
@@ -293,7 +384,7 @@ function StageColumn({
   }));
   // The cards' box starts under the head, inside the list's 2 ring; the cards 6 in from its sides.
   const [headH, setHeadH] = useState(0);
-  const box = useDragListBox(column, Boolean(team), cardsView, {
+  const box = useDragListBox(column, canDrop, cardsView, {
     top: LISTS_TOP + RING + headH,
     left: RING,
     padX: 6,
@@ -327,7 +418,7 @@ function StageColumn({
         <View style={styles.lockLine}>
           <Icon name="lock" size={13} color={c.muted} />
           <Text variant="caption" tone="muted">
-            {w.portalOwns}
+            {w.policy.gatedHint}
           </Text>
         </View>
       ) : null}
@@ -343,29 +434,28 @@ function StageColumn({
         {...box}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        {col.cards.map((card, k) =>
-          team ? (
-            <DragCard
-              key={card.id}
-              id={card.id}
-              L={column}
-              k={k}
-              enabled={drags}
-              scrollGestures={[boardScroll, listScroll]}
-            >
-              <TeamCard
-                w={w}
-                card={card}
-                column={team}
-                plan={plan}
-                paint={paint}
-                task={numbers.get(card.id)}
-                dragged={dragged}
-                onMove={onMove}
-              />
-            </DragCard>
-          ) : null,
-        )}
+        {col.cards.map((card, k) => (
+          <DragCard
+            key={card.id}
+            id={card.id}
+            L={column}
+            k={k}
+            enabled={drags && canDrop}
+            scrollGestures={[boardScroll, listScroll]}
+          >
+            <TeamCard
+              w={w}
+              card={card}
+              column={col.column}
+              plan={plan}
+              paint={paint}
+              task={numbers.get(card.id)}
+              dragged={dragged}
+              onMove={onMove}
+              onMenu={onCardMenu ? () => onCardMenu(card, col.column) : null}
+            />
+          </DragCard>
+        ))}
         {col.items.map((item) => (
           <PostCard
             key={item.id}
@@ -384,14 +474,14 @@ function StageColumn({
             {w.emptyColumn}
           </Text>
         ) : null}
-        {team ? <DragListEnd L={column} color={paint.slot} radius={14} edge={paint.holeEdge} /> : null}
+        {canDrop ? <DragListEnd L={column} color={paint.slot} radius={14} edge={paint.holeEdge} /> : null}
       </ScrollView>
       <View style={styles.listFoot} />
     </Animated.View>
   );
 }
 
-/** A team card: the Cronograma's card, the type in its pill; a screen reader moves it with its action. */
+/** A team or manual card: draggable across allowed columns, with an action sheet fallback for moving, external approval, and delivery. */
 function TeamCard({
   w,
   card,
@@ -401,17 +491,19 @@ function TeamCard({
   task,
   dragged,
   onMove,
+  onMenu,
 }: {
   w: PortalWords;
-  card: PortalCard;
-  column: TeamColumn;
+  card: PortalBoardCard;
+  column: PortalBoardColumn;
   plan: PortalPlan | undefined;
   paint: Paint;
   task: number | undefined;
   dragged: { current: boolean };
-  onMove: ((card: PortalCard, to: TeamColumn) => void) | null;
+  onMove: ((card: PortalBoardCard, to: PortalColumn) => void) | null;
+  onMenu: (() => void) | null;
 }) {
-  const other: TeamColumn = column === "todo" ? "doing" : "todo";
+  const next: PortalBoardColumn = column === "todo" ? "doing" : "todo";
   return (
     <BoardCard
       w={w}
@@ -419,20 +511,26 @@ function TeamCard({
       paint={paint}
       task={task}
       material={false}
-      onMove={null}
+      onMove={onMenu ? () => onMenu() : null}
       typeFirst
       dragged={dragged}
       onAction={
-        onMove
+        onMenu
           ? {
-              label: w.moveTo(w.columns[other]),
+              label: w.cardActions(card.title),
               hint: w.holdCard,
-              run: () => {
-                haptics.success();
-                onMove(card, other);
-              },
+              run: onMenu,
             }
-          : null
+          : onMove && isTeamColumn(column)
+            ? {
+                label: w.moveTo(w.columns[next]),
+                hint: w.holdCard,
+                run: () => {
+                  haptics.success();
+                  onMove(card, next);
+                },
+              }
+            : null
       }
     />
   );

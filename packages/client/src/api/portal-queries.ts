@@ -13,12 +13,15 @@ import { useApi } from "./context";
 import { ApiError } from "./http";
 import { keys } from "./keys";
 import type {
+  PortalApprovalChannel,
   PortalBoard,
+  PortalBoardCard,
   PortalBoardMode,
   PortalCard,
   PortalCardInput,
   PortalCardState,
   PortalClientColor,
+  PortalColumn,
   PortalItemEdit,
   PortalJob,
   PortalLabelColor,
@@ -26,6 +29,7 @@ import type {
   PortalMadeAs,
   PortalOverview,
   PortalPlan,
+  PortalPolicy,
   PortalSendInput,
   PortalWeek,
 } from "./types";
@@ -254,8 +258,10 @@ export function useApproveForClient(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { client: string; itemId: string; note?: string }) =>
-      portalOf(api).approveForClient(orgId, input.client, input.itemId, input.note),
+    mutationFn: (input: { client: string; itemId: string; note?: string; channel?: PortalApprovalChannel }) =>
+      input.channel
+        ? portalOf(api).approveForClient(orgId, input.client, input.itemId, input.note, input.channel)
+        : portalOf(api).approveForClient(orgId, input.client, input.itemId, input.note),
     meta: { silent: true },
     onSettled: () => refreshPortal(qc, orgId),
   });
@@ -654,6 +660,7 @@ export function useMovePortalCardState(orgId: string, client: string) {
         qc.setQueryData<PortalBoard>(key, {
           ...before,
           cards: {
+            ...before.cards,
             todo: input.state === "todo" ? [...without(before.cards.todo), moved] : without(before.cards.todo),
             doing: input.state === "doing" ? [...without(before.cards.doing), moved] : without(before.cards.doing),
           },
@@ -665,6 +672,157 @@ export function useMovePortalCardState(orgId: string, client: string) {
       if (context?.before) qc.setQueryData(key, context.before);
     },
     onSettled: () => refreshPortal(qc, orgId),
+  });
+}
+
+const BOARD_CARD_COLUMNS: readonly PortalColumn[] = [
+  "todo",
+  "doing",
+  "approval",
+  "adjusting",
+  "approved",
+  "scheduled",
+  "posted",
+];
+
+/**
+ * Moves a card across any of the 7 stages (`todo`..`posted`), optionally recording an external approval channel +
+ * note or manual delivery. Optimistically updates the client board cache and rolls back if the server refuses
+ * (for example, `400 portal.portal_required`).
+ */
+export function useMovePortalCardStage(orgId: string, client: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const key = keys.portalBoard(orgId, client);
+  return useMutation({
+    mutationFn: async (input: {
+      cardId: string;
+      stage: PortalColumn;
+      approvalChannel?: PortalApprovalChannel | null;
+      note?: string | null;
+    }) => {
+      const portal = portalOf(api);
+      if (portal.moveCardStage) {
+        return portal.moveCardStage(orgId, input.cardId, {
+          client,
+          stage: input.stage,
+          approvalChannel: input.approvalChannel,
+          note: input.note,
+        });
+      }
+      if (input.stage === "todo" || input.stage === "doing") {
+        const card = await portal.updateCard(orgId, input.cardId, { state: input.stage });
+        return { card, stage: input.stage, workflow: null };
+      }
+      throw new ApiError(404, "portal.off", "This server does not support manual workflow stages");
+    },
+    meta: { silent: true },
+    onMutate: async (input) => {
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<PortalBoard>(key);
+      if (before) {
+        const allCards: PortalBoardCard[] = BOARD_CARD_COLUMNS.flatMap((col) => before.cards[col] ?? []);
+        const card = allCards.find((c) => c.id === input.cardId);
+        if (card) {
+          const nowIso = new Date().toISOString();
+          const isPostApproval = input.stage === "approved" || input.stage === "scheduled" || input.stage === "posted";
+          const nextCard: PortalBoardCard = {
+            ...card,
+            state: input.stage === "todo" ? "todo" : "doing",
+            done: input.stage === "posted",
+            stage: input.stage,
+            manualStage: true,
+            approvalChannel: !isPostApproval
+              ? null
+              : input.approvalChannel !== undefined
+                ? input.approvalChannel
+                : (card.approvalChannel ?? null),
+            approvalNote: !isPostApproval ? null : input.note !== undefined ? input.note : (card.approvalNote ?? null),
+            approvedAt: !isPostApproval
+              ? null
+              : input.stage === "approved" || input.approvalChannel
+                ? nowIso
+                : (card.approvedAt ?? null),
+            deliveredAt: input.stage === "posted" ? nowIso : null,
+          };
+          const nextCards: PortalBoard["cards"] = {
+            todo: (before.cards.todo ?? []).filter((c) => c.id !== input.cardId),
+            doing: (before.cards.doing ?? []).filter((c) => c.id !== input.cardId),
+            approval: (before.cards.approval ?? []).filter((c) => c.id !== input.cardId),
+            adjusting: (before.cards.adjusting ?? []).filter((c) => c.id !== input.cardId),
+            approved: (before.cards.approved ?? []).filter((c) => c.id !== input.cardId),
+            scheduled: (before.cards.scheduled ?? []).filter((c) => c.id !== input.cardId),
+            posted: (before.cards.posted ?? []).filter((c) => c.id !== input.cardId),
+          };
+          (nextCards[input.stage] as PortalBoardCard[]).push(nextCard);
+          qc.setQueryData<PortalBoard>(key, { ...before, cards: nextCards });
+        }
+      }
+      return { before };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.before) qc.setQueryData(key, context.before);
+    },
+    onSettled: () => refreshPortal(qc, orgId),
+  });
+}
+
+/** Movement, external approval, delivery, and portal-send history for one card. */
+export const usePortalCardHistory = (orgId: string, cardId: string | null, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.portalCardHistory(orgId, cardId ?? ""),
+    queryFn: async () => {
+      const read = portalOf(api).cardHistory;
+      return read ? (await read(orgId, cardId ?? "")).events : [];
+    },
+    enabled: enabled && Boolean(orgId) && Boolean(cardId),
+    retry: false,
+    meta: { quiet: true },
+  });
+};
+
+/** Sets whether sending to the client portal is optional or required for a client. */
+export function useSetPortalClientPolicy(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ client, portalPolicy }: { client: string; portalPolicy: PortalPolicy }) => {
+      const set = portalOf(api).setClientPortalPolicy;
+      if (!set) throw new ApiError(404, "portal.off", "This server has no approval portal");
+      return set(orgId, client, portalPolicy);
+    },
+    onMutate: async ({ client, portalPolicy }) => {
+      const overviewKey = keys.portalOverview(orgId);
+      const boardKey = keys.portalBoard(orgId, client);
+      const planKey = keys.portalPlan(orgId, client);
+      await Promise.all([
+        qc.cancelQueries({ queryKey: overviewKey }),
+        qc.cancelQueries({ queryKey: boardKey }),
+        qc.cancelQueries({ queryKey: planKey }),
+      ]);
+      const beforeOverview = qc.getQueryData<PortalOverview>(overviewKey);
+      const beforeBoard = qc.getQueryData<PortalBoard>(boardKey);
+      const beforePlan = qc.getQueryData<PortalPlan>(planKey);
+      if (beforeOverview) {
+        qc.setQueryData<PortalOverview>(overviewKey, {
+          ...beforeOverview,
+          clients: beforeOverview.clients.map((c) => (c.client === client ? { ...c, portalPolicy } : c)),
+        });
+      }
+      if (beforeBoard) qc.setQueryData<PortalBoard>(boardKey, { ...beforeBoard, portalPolicy });
+      if (beforePlan) qc.setQueryData<PortalPlan>(planKey, { ...beforePlan, portalPolicy });
+      return { beforeOverview, beforeBoard, beforePlan, client };
+    },
+    onError: (_error, _input, context) => {
+      if (!context) return;
+      if (context.beforeOverview) qc.setQueryData(keys.portalOverview(orgId), context.beforeOverview);
+      if (context.beforeBoard) qc.setQueryData(keys.portalBoard(orgId, context.client), context.beforeBoard);
+      if (context.beforePlan) qc.setQueryData(keys.portalPlan(orgId, context.client), context.beforePlan);
+    },
+    onSettled: () =>
+      Promise.all([refreshPortal(qc, orgId), qc.invalidateQueries({ queryKey: ["portal-clients", orgId] })]),
   });
 }
 

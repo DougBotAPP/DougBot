@@ -5,6 +5,7 @@ setupDom();
 
 import { isStrictEmail } from "@dougbot/client/lib/text";
 import { act, cleanup, fireEvent } from "@testing-library/react";
+import { directDownload } from "../src/pages/landing/actions";
 import { createFakeApi, seedState } from "./fake-api";
 import { installTurnstile, removeTurnstile } from "./fake-turnstile";
 import { renderApp, screen, settle } from "./render";
@@ -45,20 +46,62 @@ async function typeEmail(email: string): Promise<void> {
 const join = () => screen().getByRole("button", { name: "Quero a implementação" }) as HTMLButtonElement;
 
 describe("the landing and its waiting list", () => {
-  test("a slow connection selects the compact cast without disabling the conversation", async () => {
-    const original = Object.getOwnPropertyDescriptor(navigator, "connection");
-    Object.defineProperty(navigator, "connection", { configurable: true, value: { effectiveType: "3g" } });
+  test("the main button downloads the matching release directly, or keeps the guide", async () => {
+    const old = Object.getOwnPropertyDescriptor(navigator, "userAgent");
+    const page = document.createElement("div");
+    page.innerHTML =
+      '<a data-start href="/download"><span>Instalar grátis</span></a><button data-target="windows" data-amd64="Baixar para Windows"></button>';
+    const link = page.querySelector("a") as HTMLAnchorElement;
+    document.body.append(page);
+    const latest = "/api/desktop/download/latest?target=windows&arch=x86_64";
     try {
-      await renderApp("/empresas", {
-        api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
-      });
-      const page = document.querySelector<HTMLElement>(".lp");
-      expect(page?.style.getPropertyValue("--lp-sheet")).toBe("var(--lp-compact)");
-      expect(page?.classList.contains("lp-motion")).toBe(false);
-      fireEvent.click(screen().getByRole("button", { name: /Falar com o Doug/ }));
-      fireEvent.click(screen().getByRole("button", { name: "Ver meu dia" }));
-      expect(document.querySelector(".lp-stage.lp-happy")).not.toBeNull();
+      Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Windows NT 10.0 Win64" });
+      for (const latestUrl of [null, `https://example.org${latest}`, latest.replace("windows", "linux"), latest]) {
+        globalThis.fetch = (async () => Response.json({ latestUrl })) as unknown as typeof fetch;
+        await directDownload(page);
+        expect(link.hasAttribute("download")).toBe(latestUrl === latest);
+        expect(link.textContent).toBe(latestUrl === latest ? "Baixar para Windows" : "Instalar grátis");
+      }
+      expect(link.href).toEndWith(latest);
     } finally {
+      if (old) Object.defineProperty(navigator, "userAgent", old);
+      else Reflect.deleteProperty(navigator, "userAgent");
+      page.remove();
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  test("the connection only picks lighter files: the page moves on every one, and a far server isn't a slow link", async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, "connection");
+    const match = window.matchMedia.bind(window);
+    const media = spyOn(window, "matchMedia").mockImplementation((query) => {
+      const result = match(query);
+      if (query.includes("prefers-reduced-motion"))
+        Object.defineProperty(result, "matches", { configurable: true, value: query.includes("no-preference") });
+      return result;
+    });
+    try {
+      // Chrome says "3g" of a fast link with some 270 ms of latency, and the page stood still for all of them.
+      for (const [connection, sheet] of [
+        [{ effectiveType: "3g" }, "var(--lp-cast)"],
+        [{ effectiveType: "2g" }, "var(--lp-compact)"],
+        [{ effectiveType: "4g", saveData: true }, "var(--lp-compact)"],
+      ] as const) {
+        Object.defineProperty(navigator, "connection", { configurable: true, value: connection });
+        await renderApp("/empresas", {
+          api: createFakeApi(seedState({ me: null, instance: { cloud: false }, authConfig: { landingPage: true } })),
+        });
+        const page = document.querySelector<HTMLElement>(".lp");
+        expect(page?.style.getPropertyValue("--lp-sheet")).toBe(sheet);
+        expect(page?.classList.contains("lp-lite")).toBe(sheet === "var(--lp-compact)");
+        expect(page?.classList.contains("lp-motion")).toBe(true);
+        fireEvent.click(screen().getByRole("button", { name: /Falar com o Doug/ }));
+        fireEvent.click(screen().getByRole("button", { name: "Ver meu dia" }));
+        expect(document.querySelector(".lp-stage.lp-happy") !== null).toBe(true);
+        cleanup();
+      }
+    } finally {
+      media.mockRestore();
       if (original) Object.defineProperty(navigator, "connection", original);
       else Reflect.deleteProperty(navigator, "connection");
     }
@@ -258,19 +301,42 @@ describe("the landing and its waiting list", () => {
       ]);
       for (const name of ["Doug", "Rosa", "Sony", "Mark", "Chess", "Kiara", "Junin"])
         expect(screen().getAllByText(name).length).toBeGreaterThan(0);
-      // Whoever runs a server of their own finds the one-line install, the code on GitHub, the docs and the team.
       const own = document.querySelector("#instalar") as HTMLElement;
-      expect(own.querySelector("pre")?.textContent).toBe("curl -fsSL https://dougbot.app/install | sh");
+      expect(own.textContent).toContain("preencha nome e e-mail");
+      expect(own.textContent).toContain("endereço HTTPS público");
+      expect(own.textContent).toContain("sem configurar o computador dos agentes");
+      expect(own.textContent).toContain("link privado");
+      const guided = "curl -fsSL https://dougbot.app/install | sh";
+      const commands = ["curl -fsSL https://dougbot.app/install/vps | sh", guided];
+      expect([...own.querySelectorAll("pre")].map((pre) => pre.textContent)).toEqual(commands);
+      const details = own.querySelector("details") as HTMLDetailsElement;
+      expect(details.querySelector("summary")?.textContent).toContain("privada");
+      expect(details.open).toBe(false);
+      details.open = true;
+      const copied: string[] = [];
+      const before = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async (value: string) => copied.push(value) },
+      });
+      try {
+        for (const button of own.querySelectorAll(".lp-command button")) await act(async () => fireEvent.click(button));
+        expect(copied).toEqual(commands);
+      } finally {
+        if (before) Object.defineProperty(navigator, "clipboard", before);
+        else Reflect.deleteProperty(navigator, "clipboard");
+      }
       expect([...own.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+        "/download",
         "https://github.com/DougBotAPP/DougBot",
         "https://apps.apple.com/us/app/dougbot/id6834280635",
         "/docs",
         "/docs/install-on-a-server",
         "mailto:dev@dougbot.app",
       ]);
-      // The hero leads to the implementation list and GitHub (no "Instalar grátis" CTA in hero, PR #443); nav links to #instalar.
+      expect(document.querySelector(".lp-pitch .ac-btn--primary")?.getAttribute("href")).toBe("/download");
+      expect(screen().getByRole("link", { name: "Instalar grátis" }).getAttribute("href")).toBe("/download");
       expect(screen().getByRole("link", { name: "Implementar na minha empresa" }).getAttribute("href")).toBe("#lista");
-      expect(screen().queryByRole("link", { name: /Instalar grátis/ })).toBeNull();
       expect(screen().getByRole("link", { name: "Instalar" }).getAttribute("href")).toBe("#instalar");
       for (const link of screen().getAllByRole("link", { name: "DougBot no GitHub (abre em outra aba)" })) {
         expect(link.getAttribute("href")).toBe("https://github.com/DougBotAPP/DougBot");

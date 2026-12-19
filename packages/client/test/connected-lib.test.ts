@@ -315,4 +315,61 @@ describe("google-workspace Gmail privacy in access-levels", () => {
     expect(savedInput!.connectors["conn-gw"]).toBeUndefined();
     expect(savedInput!.scopes).toEqual([{ connectionId: "conn-gw", scope: "google-workspace:gmail.read" }]);
   });
+
+  test("a save that lost the race is made again on what the agent holds now", async () => {
+    const { saveGmailLevel, saveLevels } = await import("../src/lib/access-levels");
+    const { ApiError } = await import("../src/api/http");
+    const scope = (name: string, state: "granted" | "off" = "off") => ({
+      scope: `google-workspace:${name}`,
+      label: name,
+      state,
+      tools: [],
+    });
+    let version = 1;
+    let calendar: "granted" | "off" = "off";
+    const tries: (string | undefined)[] = [];
+    const api = (conflicts: number) => {
+      let left = conflicts;
+      return {
+        scopes: { get: async () => [] },
+        access: {
+          get: async () => ({
+            version: String(version),
+            all: false,
+            builtins: [],
+            connectors: [
+              {
+                connectionId: "gw",
+                connector: "google-workspace",
+                label: "Google Workspace",
+                custom: false,
+                state: "off" as const,
+                scopes: [scope("calendar.read", calendar), scope("gmail.read"), scope("gmail.write")],
+              },
+            ],
+          }),
+          set: async (_org: string, _agent: string, body: unknown) => {
+            tries.push((body as { version?: string }).version);
+            if (left-- > 0) {
+              // Someone else gave the calendar meanwhile.
+              version++;
+              calendar = "granted";
+              throw new ApiError(409, "version_conflict", "changed");
+            }
+            return body;
+          },
+        },
+      } as never;
+    };
+    const saved = (await saveGmailLevel(api(1), "o", "a", "gw", "read")) as unknown as { scopes: unknown[] };
+    expect(tries).toEqual(["1", "2"]);
+    expect(saved.scopes).toEqual([
+      { connectionId: "gw", scope: "google-workspace:calendar.read" },
+      { connectionId: "gw", scope: "google-workspace:gmail.read" },
+    ]);
+    // It gives up, and says so, instead of trying forever.
+    await expect(saveLevels(api(99), "o", "a", { "connector:gw": "write" })).rejects.toMatchObject({
+      code: "version_conflict",
+    });
+  });
 });

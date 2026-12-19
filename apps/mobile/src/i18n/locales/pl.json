@@ -11,6 +11,28 @@
     "or": "lub"
   },
   "auth": {
+    "demo": {
+      "welcome": "Jak chcesz zacząć?",
+      "try": "Poznaj Douga bez logowania",
+      "example": "Demo z fikcyjnymi danymi",
+      "intro": "Cześć, tu Doug!",
+      "prompt": "Co mam zrobić z tą notatką?",
+      "meeting": "Spotkanie z Lią",
+      "note": "Bia wyśle dziś wycenę witryny sklepowej. Jeśli Lia zatwierdzi ją do piątku, Caio zamontuje witrynę w poniedziałek.",
+      "askTasks": "Uporządkuj zadania",
+      "askDraft": "Napisz do Lii",
+      "tasks": "Podział zadań",
+      "quote": "Bia wysyła dziś wycenę.",
+      "approve": "Lia zatwierdza wycenę do piątku.",
+      "install": "Po akceptacji Caio montuje witrynę w poniedziałek.",
+      "draft": "Wersja robocza dla Lii",
+      "message": "Cześć, Lia! Bia wyśle Ci dziś wycenę witryny. Czy możesz dać nam znać do piątku? Jeśli się zgodzisz, Caio zamontuje witrynę w poniedziałek.",
+      "start": "Jak zacząć korzystać z Douga",
+      "computer": "Zacznij na komputerze",
+      "download": "Otwórz ten adres na komputerze, aby bezpłatnie zainstalować DougBot.",
+      "copy": "Kopiuj link do instalacji",
+      "copyFailed": "Nie udało się skopiować. Przytrzymaj adres, aby go skopiować."
+    },
     "skyLabel": "Niebo z agentami",
     "social": {
       "failed": "Nie udało się teraz zalogować. Spróbuj ponownie.",
@@ -29,7 +51,7 @@
     "server": {
       "line": "Serwer: {{host}} ·",
       "change": "Zmień",
-      "title": "Gdzie działa twój agentes.chat?",
+      "title": "Gdzie działa twój DougBot?",
       "subtitle": "Wpisz samą nazwę przed .mydoug.app lub pełny adres serwera.",
       "label": "Adres serwera",
       "placeholder": "studio.mydoug.app",
@@ -41,7 +63,7 @@
       "footChoose": "Serwer i język",
       "footServer": "Inny serwer",
       "footLanguage": "Język",
-      "footCloud": "Logowanie do agentes.chat Cloud",
+      "footCloud": "Logowanie do DougBot Cloud",
       "footOn": "Logowanie na {{host}}",
       "footSwitch": "Zmień",
       "now": "Teraz na {{host}}",
@@ -49,7 +71,7 @@
       "unreachable": "Nie możemy połączyć się z {{host}}. Sprawdź adres i połączenie, a potem spróbuj ponownie.",
       "unreachableTailscale": "Nie możemy połączyć się z {{host}}. Jest w Tailscale: otwórz aplikację Tailscale, połącz się i spróbuj ponownie. Już połączono? Komputer serwera może być uśpiony albo mieć zamkniętą aplikację.",
       "certificate": "Certyfikat {{host}} jest nieprawidłowy. Porozmawiaj z osobą, która zarządza serwerem.",
-      "notAgentes": "{{host}} nie jest serwerem agentes.chat. Sprawdź adres.",
+      "notDougBot": "{{host}} nie jest serwerem DougBot. Sprawdź adres.",
       "needsHttps": "{{host}} nie ma HTTPS, a aplikacja na telefon go wymaga. Uruchom ponownie instalator na serwerze i wybierz Tailscale lub domenę.",
       "serverTooOld": "{{host}} wymaga aktualizacji, żeby działać z tą aplikacją.",
       "appTooOld": "Zaktualizuj aplikację DougBot, żeby korzystać z {{host}}.",
@@ -72,7 +94,7 @@
       "confirm": "Połącz",
       "notNow": "Nie teraz",
       "checking": "Sprawdzanie serwera…",
-      "notALink": "Ten link nie pochodzi z serwera agentes.chat.",
+      "notALink": "Ten link nie pochodzi z serwera DougBot.",
       "tokenFailed": "Kod wygasł albo został już użyty. Zaloguj się adresem e-mail albo wyświetl nowy kod na komputerze.",
       "tokenFailedStill": "Kod wygasł lub został już użyty. Nadal masz otwartą sesję. Pokaż nowy kod na komputerze.",
       "signInSlow": "Logowanie trwa dłużej, niż powinno. Zaloguj się adresem e-mail albo wyświetl nowy kod na komputerze."
@@ -80,7 +102,7 @@
     "scan": {
       "hint": "Skieruj aparat na kod QR na komputerze",
       "typeAddress": "Wpisz adres",
-      "notOurs": "Ten kod QR nie pochodzi z serwera agentes.chat.",
+      "notOurs": "Ten kod QR nie pochodzi z serwera DougBot.",
       "cameraTitle": "Użyj aparatu",
       "cameraText": "Służy tylko do odczytania kodu QR.",
       "allow": "Zezwól na aparat",

@@ -15,7 +15,7 @@ function fakeSpawn(pairCode: number) {
     const file = argv[argv.indexOf("--enroll-file") + 1];
     calls.push({
       argv,
-      home: env.AGENTES_RUNNER_HOME,
+      home: env.DOUGBOT_RUNNER_HOME,
       enroll: argv.includes("--enroll-file") && file ? readFileSync(file, "utf8") : null,
     });
     if (argv.includes("pair")) return { exited: Promise.resolve(pairCode), kill() {} };

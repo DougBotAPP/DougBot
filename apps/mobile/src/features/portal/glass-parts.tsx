@@ -6,6 +6,7 @@ import { haptics, useTheme } from "@/ui";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassInk, glassLook } from "@/ui/glass-look";
 import { SCREEN_X } from "@/ui/rhythm";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 
 /**
@@ -53,8 +54,9 @@ const GlassChip = memo(function GlassChip({
   on: boolean;
   onPress: (key: string) => void;
 }) {
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
-  const look = glassLook(scheme, on ? "green" : "clear");
+  const look = glassLook(scheme, on ? "green" : "clear", simple);
   const ink = glassInk(scheme);
   const label = item.count ? `${item.label} · ${item.count}` : item.label;
   return (
@@ -91,9 +93,10 @@ export function GlassSegment<K extends string>({
   value: K | null;
   onChange: (key: K) => void;
 }) {
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
-  const plate = glassLook(scheme, "card");
-  const chosen = glassLook(scheme, "clear");
+  const plate = glassLook(scheme, "card", simple);
+  const chosen = glassLook(scheme, "clear", simple);
   const ink = glassInk(scheme);
   return (
     <View style={[styles.segment, { ...plate.rim, borderWidth: plate.rimWidth }]} accessibilityRole="tablist">

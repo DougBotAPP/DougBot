@@ -312,7 +312,13 @@ function cliSkillBody(houseSkill: string | null, rawBody: string): string {
  * then house skills, then those used most, up to `SKILLS_MAX_PER_AGENT`. Resolves protected house skill bodies via
  * `skillBodyOf`, appends bounded house file/script indexes, and omits only skills with an empty body.
  */
-export async function jobSkills(db: Executor, orgId: string, agentId: string) {
+export async function jobSkills(
+  db: Executor,
+  orgId: string,
+  agentId: string,
+  /** A turn for someone the agent's workings were kept from: neither what it wrote itself nor others' own skills. */
+  withheldFrom?: { personId: string | null },
+) {
   const { agentSkills, skillRevisions, skills } = schema;
   if (cachesEnabled()) {
     const hasSkills = await hasOrgResource(orgId, "skills", async () => {
@@ -344,6 +350,12 @@ export async function jobSkills(db: Executor, orgId: string, agentId: string) {
         eq(agentSkills.agentId, agentId),
         eq(agentSkills.enabled, true),
         isNull(skills.deletedAt),
+        withheldFrom
+          ? and(
+              sql`${skills.ownerAgentId} is distinct from ${agentId}::uuid`,
+              or(isNull(skills.ownerUserId), eq(skills.ownerUserId, withheldFrom.personId ?? "")),
+            )
+          : undefined,
       ),
     )
     .orderBy(

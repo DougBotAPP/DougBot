@@ -69,6 +69,7 @@ import {
 import { GlassFill } from "@/ui/GlassFill";
 import { glassLook } from "@/ui/glass-look";
 import { useInfoHint } from "@/ui/InfoHint";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { useNotNow } from "../browser/HandoffCard";
 import { keyPastDraft } from "../browser/logic";
 import { TypeBar } from "../browser/parts";
@@ -957,6 +958,7 @@ function Trackpad({
   onEdge: () => void;
 }) {
   const { t } = useTranslation();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const reduced = useReducedMotion();
   const { s, x, y, cursorX, cursorY, box, desk } = camera;
@@ -1139,7 +1141,7 @@ function Trackpad({
 
   const source = trackpadEffect();
   const base = { size: [size.width, size.height], glowTone: [...PAD_GLOW[scheme]] };
-  const look = glassLook(scheme, "card");
+  const look = glassLook(scheme, "card", simple);
   const uniforms = useDerivedValue(() => {
     const l = demo.value;
     const px = l ? l.x : spotX.value;
@@ -1201,8 +1203,9 @@ function Trackpad({
  * inside the box that rounds and clips it, so the picture keeps its ratio.
  */
 function ScreenRim({ radius }: { radius: number }) {
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
-  const look = glassLook(scheme, "clear");
+  const look = glassLook(scheme, "clear", simple);
   return (
     <View
       pointerEvents="none"
@@ -1236,11 +1239,12 @@ function TouchDock({
   doneLabel: string;
 }) {
   const { t } = useTranslation();
+  const simple = useSimpleMode();
   const { colors, scheme, shadows } = useTheme();
   const rest = useAnimatedStyle(() => ({ opacity: shown.value }));
   // The same glass pill as the upright dock (`EdgeDock`): the bright rim, and the way out on the lime.
-  const rim = glassLook(scheme, "clear");
-  const lime = glassLook(scheme, "green");
+  const rim = glassLook(scheme, "clear", simple);
+  const lime = glassLook(scheme, "green", simple);
   return (
     <>
       <Animated.View style={[styles.dock, { right, boxShadow: shadows.e2 }, rest]}>

@@ -57,7 +57,7 @@ describe("Conectores → Banco de dados", () => {
     expect(flow().textContent).toContain("Conectar Banco de dados");
     // How to make a read-only user: the steps, the SQL to paste (with Copiar) and the provider's page.
     expect(flow().textContent).toContain("Como criar um usuário só de leitura?");
-    expect(flow().textContent).toContain("create role agentes_leitura");
+    expect(flow().textContent).toContain("create role dougbot_leitura");
     expect(within(flow()).getByRole("button", { name: "Copiar" })).toBeTruthy();
     expect(within(flow()).getByRole("link", { name: "Abrir o Supabase" })).toBeTruthy();
 
@@ -68,7 +68,7 @@ describe("Conectores → Banco de dados", () => {
     await type(within(flow()).getByLabelText("Nome"), "Produção");
     await type(
       within(flow()).getByLabelText("Endereço do banco"),
-      "postgres://agentes_leitura:pw@db.acme.com:6543/app",
+      "postgres://dougbot_leitura:pw@db.acme.com:6543/app",
     );
     databases.nextError = "blocked_host";
     await click(within(flow()).getByRole("button", { name: "Conectar" }));
@@ -123,7 +123,7 @@ describe("Conectores → Banco de dados", () => {
     // The connected row: name, active, read-only, who reads it.
     const row = (await screen().findByText("Produção")).closest(".connected-row") as HTMLElement;
     expect(row.textContent).toContain("Só lê");
-    expect(row.textContent).toContain("agentes_leitura@db.acme.com/app");
+    expect(row.textContent).toContain("dougbot_leitura@db.acme.com/app");
     expect(row.textContent).toContain("1 de");
   });
 });
@@ -270,7 +270,7 @@ describe("Quais bancos: one database, or every database of the server", () => {
     // No address yet: every database, with the prefix field and the role that reads them all.
     expect(checked()).toBe("Todos os bancos deste servidor");
     expect(flow().textContent).toContain("Para quem tem um banco por cliente.");
-    expect(flow().textContent).toContain("grant pg_read_all_data to agentes_leitura;");
+    expect(flow().textContent).toContain("grant pg_read_all_data to dougbot_leitura;");
     await type(within(flow()).getByLabelText("Endereço do banco"), "postgres://reader:pw@db.acme.com:6543/app");
     expect(checked()).toBe("Só este banco");
     expect(within(flow()).queryByLabelText("Só os que começam com")).toBeNull();

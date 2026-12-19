@@ -31,6 +31,11 @@ test("a database several versions behind migrates in one go, enum values added a
     await migrateInSteps(db, migrationsFolder);
     const { rows } = await pg.query<{ n: number }>("select count(*)::int as n from drizzle.__drizzle_migrations");
     expect(rows[0]?.n).toBe(migrations.length);
+    // Previous and current binaries can both run the daily job on an upgraded database.
+    expect((await pg.query("select agenteschat_ensure_message_partitions(3) as created")).rows).toEqual([
+      { created: 1 },
+    ]);
+    expect((await pg.query("select dougbot_ensure_message_partitions(3) as created")).rows).toEqual([{ created: 0 }]);
   } finally {
     await pg.close();
   }

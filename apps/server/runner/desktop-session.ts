@@ -19,6 +19,7 @@ import type { Server } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { AGENT_STATE_DIR } from "@dougbot/adapters/command-policy";
 import {
   type AgentScope,
   DESKTOP_SIZE,
@@ -45,9 +46,11 @@ import { resolveCommand } from "./executors";
 import { readJson, readSmallJson, writeJson } from "./json-file";
 import { hasBunTerminal, runtimeName, thisRunner } from "./launch";
 import { seconds, tailLines } from "./logfile";
+import { RUNNER_PRODUCT } from "./names";
 import { agentFolderName } from "./paths";
 import { KeyedQueue } from "./queue";
 import { spawn } from "./spawn";
+import { adoptStateDir } from "./state-dir";
 
 /**
  * The agents' desktops (ADR 0058 §1): per agent, one Xtigervnc (the X server
@@ -186,7 +189,7 @@ const FIRST_DISPLAY = 20;
 const SLOT_COUNT = 50;
 const SLOTS_FILE = "slots.json";
 /** System mode: where root keeps each agent's password file (`<uid>/passwd`). */
-const SYSTEM_RUN_DIR = "/run/agentes-desktop";
+const SYSTEM_RUN_DIR = `/run/${RUNNER_PRODUCT}-desktop`;
 /** Where X servers keep their display locks and sockets. */
 const X_LOCK_DIR = "/tmp";
 
@@ -387,7 +390,8 @@ export function runnerEnv(home: string): Record<string, string> {
  * most 107 bytes and an agent's folder can be deeper than that.
  */
 export function runnerUser(runnerHome: string, agentFolder: string, agent: AgentScope): DesktopUser {
-  const home = path.join(agentFolder, ".agentes", "home");
+  adoptStateDir(agentFolder);
+  const home = path.join(agentFolder, AGENT_STATE_DIR, "home");
   return { prefix: [], env: runnerEnv(home), home, dir: path.join(runnerHome, "desktop", id8(agent)) };
 }
 
@@ -405,7 +409,7 @@ export function desktopSocketPath(dir: string, tmp = os.tmpdir(), uid = process.
   const inDir = path.join(dir, "vnc.sock");
   if (Buffer.byteLength(inDir) <= LONG_SOCKET_PATH) return inDir;
   const id = createHash("sha256").update(inDir).digest("hex").slice(0, 16);
-  return path.join(tmp, `agentes-desktop-${uid}`, `${id}.vnc.sock`);
+  return path.join(tmp, `${RUNNER_PRODUCT}-desktop-${uid}`, `${id}.vnc.sock`);
 }
 
 /** Makes `folder` 0700, and refuses one that is a link, someone else's, or open to others. */
@@ -419,10 +423,11 @@ export function ownSocketFolder(folder: string, uid = process.getuid?.() ?? 0) {
 
 /**
  * System mode: the agent's own OS user runs its desktop, through its launcher, with its own home as HOME and
- * its cookie and socket in `~/.agentes/desktop`; the password file is root's, readable by the agent's group.
+ * its cookie and socket in `~/.dougbot/desktop`; the password file is root's, readable by the agent's group.
  */
 export function systemDesktopUser(launcher: Launcher, ids: { uid: number; gid: number }): DesktopUser {
-  return { ...launcher, dir: path.join(launcher.home, ".agentes", "desktop"), ids };
+  adoptStateDir(launcher.home);
+  return { ...launcher, dir: path.join(launcher.home, AGENT_STATE_DIR, "desktop"), ids };
 }
 
 /** A process a desktop started. */

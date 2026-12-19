@@ -168,13 +168,13 @@ const KEPT: Exception[] = [
   },
   {
     file: "src/features/connectors/GitHubApp.tsx",
-    snippet: "const result = await WebBrowser.openAuthSessionAsync(url, APP_RETURN_URL);",
+    snippet: "const result = await WebBrowser.openAuthSessionAsync(url, back.url);",
     rule: "openAuthSessionAsync",
     why: "GitHub's own installation consent page, handed back by its return address",
   },
   {
     file: "src/features/connectors/GitHubApp.tsx",
-    snippet: "const result = await WebBrowser.openAuthSessionAsync(startUrl, APP_RETURN_URL);",
+    snippet: "const result = await WebBrowser.openAuthSessionAsync(startUrl, back.url);",
     rule: "openAuthSessionAsync",
     why: "GitHub's own app manifest creation page for a self-hosted server's owner, handed back by its return address",
   },
@@ -186,7 +186,7 @@ const KEPT: Exception[] = [
   },
   {
     file: "src/features/connectors/ConnectSheet.tsx",
-    snippet: "const result = await WebBrowser.openAuthSessionAsync(authorizeUrl, APP_RETURN_URL);",
+    snippet: "const result = await WebBrowser.openAuthSessionAsync(authorizeUrl, back.url);",
     rule: "openAuthSessionAsync",
     why: "the same, for the provider chosen in the connect sheet",
   },

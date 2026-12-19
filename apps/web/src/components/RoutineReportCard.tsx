@@ -1,5 +1,11 @@
 import { type Routine, useRoutineById } from "@dougbot/client";
-import { ROUTINE_REPORT_SECTIONS, type RoutineMetric, type RoutineReportParts } from "@dougbot/client/lib/routines";
+import { simpleModeOf } from "@dougbot/client/lib/chat-look";
+import {
+  ROUTINE_REPORT_SECTIONS,
+  type RoutineMetric,
+  type RoutineReportParts,
+  routineReportLayout,
+} from "@dougbot/client/lib/routines";
 import { Button, Chip, Icon, type IconName } from "@dougbot/ui";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -50,25 +56,31 @@ export function RoutineReportCard({
       <Icon name="chevronRight" size={14} />
     </DetailsLink>
   );
-  const full = text.trim() ? (
-    <button
-      type="button"
-      className="rrc__toggle"
-      aria-controls={open ? reportId : undefined}
-      aria-expanded={open}
-      onClick={() => setOpen(!open)}
-    >
-      {open
-        ? t("channel.routineCard.hideFull")
-        : parts.nothingNew
-          ? t("channel.routineCard.details")
-          : t("channel.routineCard.full")}
-      <Icon name={open ? "chevronUp" : "chevronDown"} size={14} />
-    </button>
-  ) : null;
+  const simple = simpleModeOf(org.chatPrefs) && !parts.nothingNew;
+  const { visible, details: extra } = routineReportLayout(parts, simple);
+  const creator = simple && routine?.createdByUserId ? <Why routine={routine} /> : null;
+  const full =
+    text.trim() || extra || creator ? (
+      <button
+        type="button"
+        className="rrc__toggle"
+        aria-controls={open ? reportId : undefined}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {open
+          ? t(simple ? "channel.routineCard.hideDetails" : "channel.routineCard.hideFull")
+          : simple || parts.nothingNew
+            ? t("channel.routineCard.details")
+            : t("channel.routineCard.full")}
+        <Icon name={open ? "chevronUp" : "chevronDown"} size={14} />
+      </button>
+    ) : null;
   const report = open && (
     <div id={reportId} className="rrc__report">
-      <RoutineReport text={text} />
+      {creator}
+      {extra && <ReportBody parts={extra} />}
+      {text.trim() && <RoutineReport text={text} />}
     </div>
   );
 
@@ -87,17 +99,40 @@ export function RoutineReportCard({
       </div>
     );
 
+  return (
+    <div className={simple ? "rrc rrc--simple" : "rrc"}>
+      <Head title={title} routine={routine} showCreator={!simple} />
+      <ReportBody parts={visible} simple={simple} />
+      {(full || details) && (
+        <div className="rrc__acts">
+          {full}
+          {routine?.canManage && routine.active && (!simple || !full || open) ? (
+            <div className="rrc__manage ac-tailrow">
+              {details}
+              <PauseButton routine={routine} />
+            </div>
+          ) : (
+            details
+          )}
+        </div>
+      )}
+      {report}
+    </div>
+  );
+}
+
+function ReportBody({ parts, simple = false }: { parts: RoutineReportParts; simple?: boolean }) {
+  const { t } = useTranslation();
   const sections = ROUTINE_REPORT_SECTIONS.filter((key) => parts[key].length > 0);
   return (
-    <div className="rrc">
-      <Head title={title} routine={routine} />
+    <>
       {parts.metrics.length > 0 && <Metrics metrics={parts.metrics} />}
       {parts.headline && <p className="rrc__headline">{parts.headline}</p>}
       {sections.length > 0 && (
         <dl className="rrc__parts">
           {sections.map((key) => (
             <div key={key} className="rrc__part" data-part={key}>
-              <dt>
+              <dt className={simple && key === "next" ? "ac-visually-hidden" : undefined}>
                 <Icon name={SECTION_MARK[key]} size={14} />
                 {t(`channel.routineCard.${key}`)}
               </dt>
@@ -118,15 +153,7 @@ export function RoutineReportCard({
           <span>{parts.blocked}</span>
         </div>
       )}
-      {(full || details) && (
-        <div className="rrc__acts">
-          {full}
-          {details}
-          {routine?.canManage && routine.active && <PauseButton routine={routine} />}
-        </div>
-      )}
-      {report}
-    </div>
+    </>
   );
 }
 
@@ -148,7 +175,15 @@ function Metrics({ metrics }: { metrics: RoutineMetric[] }) {
 }
 
 /** The routine's mark, what it is about and when it runs. */
-function Head({ title, routine }: { title: string; routine: Routine | null }) {
+function Head({
+  title,
+  routine,
+  showCreator = true,
+}: {
+  title: string;
+  routine: Routine | null;
+  showCreator?: boolean;
+}) {
   const { t } = useTranslation();
   const when = useWhen(routine?.trigger.type === "email");
   return (
@@ -159,7 +194,7 @@ function Head({ title, routine }: { title: string; routine: Routine | null }) {
       </div>
       {routine?.state === "paused" && <Chip icon="pause">{t("routines.paused")}</Chip>}
       {routine && <span className="rrc__when">{when(routine)}</span>}
-      {routine?.createdByUserId && <Why routine={routine} />}
+      {showCreator && routine?.createdByUserId && <Why routine={routine} />}
     </div>
   );
 }
@@ -184,6 +219,7 @@ function PauseButton({ routine }: { routine: Routine }) {
   const controls = useRoutineControls(routine);
   return (
     <Button
+      className="ac-tail"
       size="sm"
       variant="ghost"
       icon="pause"

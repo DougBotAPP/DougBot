@@ -209,6 +209,13 @@ describe("a long press and a swipe", () => {
     ).toEqual(["reply", "copy", "forward"]);
     expect(actionsOf(photo("2026-11-21T11:00:00Z"), now)).toEqual(["reply", "forward"]);
     expect(actionsOf(message({ kind: "deleted" }), now)).toEqual([]);
+    // Unsent/local optimistic bubbles disable reply, forward and delete (only copy when text exists).
+    expect(
+      actionsOf(message({ id: "local-1", fromMe: true, local: "pending", status: "sending", body: "oi" }), now),
+    ).toEqual(["copy"]);
+    expect(
+      actionsOf(message({ id: "local-2", fromMe: true, local: "failed", status: "failed", body: "" }), now),
+    ).toEqual([]);
   });
 
   test("the bubble follows the finger to the reply point, then slows", () => {
@@ -328,7 +335,7 @@ describe("DougBot's look, WhatsApp's behavior", () => {
       "utf8",
     );
     expect(screen).toContain("<ChatBackdrop />");
-    expect(screen).toContain("const glass = bubbleGlass(scheme, mine);");
+    expect(screen).toContain("const glass = bubbleGlass(scheme, mine, simple);");
     // A flat fill and its rim, no gradient per bubble (docs/adr/doug-0070-native-chrome.md).
     expect(screen).not.toContain("BubbleSheen");
     expect(screen).not.toMatch(/styles\.tail|WaWall|borderTopWidth: 9/);
@@ -338,6 +345,11 @@ describe("DougBot's look, WhatsApp's behavior", () => {
     expect(screen).toContain("<Glass liquid style={styles.pillGlass} />");
     const look = readFileSync(join(import.meta.dir, "../../src/features/whatsapp/look.tsx"), "utf8");
     expect(look).not.toContain("Pattern");
+    // Pending/sending bubbles explicitly render the clock glyph instead of falling through to double-checks.
+    expect(look).toContain('if (status === "sending") return <WaGlyph name="clock"');
+    const words = readFileSync(join(import.meta.dir, "../../src/features/whatsapp/words.ts"), "utf8");
+    expect(words).toContain('sending: "Sending"');
+    expect(words).toContain('sending: "Enviando"');
     const list = readFileSync(join(import.meta.dir, "../../src/features/whatsapp/WhatsAppChatsScreen.tsx"), "utf8");
     expect(list).toContain("<Stage />");
   });

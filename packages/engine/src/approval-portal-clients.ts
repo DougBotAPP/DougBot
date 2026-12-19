@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { BlobStore, PortalClientColor, PortalStatus, PortalType } from "@dougbot/adapters";
 import { PORTAL_CLIENT_COLORS, StorageError } from "@dougbot/adapters";
-import type { Database } from "@dougbot/db";
+import type { Database, PortalPolicy } from "@dougbot/db";
 import { and, asc, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { isAppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
 import { recordAudit } from "./audit";
@@ -92,7 +92,7 @@ export interface PortalClientView {
   /** When the last link was revoked: the address answers nothing until a new one is made. */
   revoked: boolean;
   /**
-   * A live link whose token no longer matches the hash kept with it: `AGENTES_SECRET` changed since it was made. The
+   * A live link whose token no longer matches the hash kept with it: `DOUGBOT_SECRET` changed since it was made. The
    * address opens nothing, so the team has to make a new one (`makeClientLink`); never shown as if it worked.
    */
   linkStale: boolean;
@@ -106,15 +106,26 @@ export interface PortalClientView {
    * (`portalClientLocale`). The client has no account, so the team picks this in Settings.
    */
   locale: string | null;
+  /** Whether sending to the client approval portal is optional or required for this client. */
+  portalPolicy: PortalPolicy;
   createdAt: string;
 }
 
 const clientView = async (
   deps: { db: Database; publicUrl: string; secret: string },
   row: typeof portalClients.$inferSelect,
+  policyMap?: Map<string, PortalPolicy>,
 ): Promise<PortalClientView> => {
   const last = await lastLink(deps.db, row.id);
   const link = await clientLinkUrl(deps.db, deps.publicUrl, deps.secret, row.id);
+  let portalPolicy: PortalPolicy = policyMap?.get(row.client) ?? "optional";
+  if (!policyMap) {
+    const [setting] = await deps.db
+      .select({ portalPolicy: portalClientSettings.portalPolicy })
+      .from(portalClientSettings)
+      .where(and(eq(portalClientSettings.orgId, row.orgId), eq(portalClientSettings.client, row.client)));
+    portalPolicy = setting?.portalPolicy === "required" ? "required" : "optional";
+  }
   return {
     id: row.id,
     client: row.client,
@@ -127,6 +138,7 @@ const clientView = async (
     linkStale: Boolean(last && !last.revokedAt && !link),
     visitedAt: last?.lastUsedAt?.toISOString() ?? null,
     locale: row.locale ?? null,
+    portalPolicy,
     createdAt: row.createdAt.toISOString(),
   };
 };
@@ -144,7 +156,7 @@ const lastLink = async (db: Database, clientId: string) =>
 
 /**
  * The address a client's current, unrevoked link opens; null while it has none, or while the token made from the row
- * no longer matches the hash kept with it (`AGENTES_SECRET` changed since). An address that would open nothing is
+ * no longer matches the hash kept with it (`DOUGBOT_SECRET` changed since). An address that would open nothing is
  * never shown: the team is told to make a new one instead (`PortalClientView.linkStale`).
  */
 export async function clientLinkUrl(
@@ -280,7 +292,7 @@ export async function upsertPortalClient(
 /**
  * Makes a new link for a client, revoking the one before: the address it derived from answers nothing from then on.
  * Only the token's hash is kept (`tokenHash`), so the address can be shown again from the row's id and no copy of the
- * token sits in the database. A new `AGENTES_SECRET` gives every link a token that no longer matches.
+ * token sits in the database. A new `DOUGBOT_SECRET` gives every link a token that no longer matches.
  */
 export async function makeClientLink(
   deps: { db: Database; publicUrl: string; secret: string },
@@ -341,12 +353,17 @@ export async function listPortalClients(
   orgId: string,
 ): Promise<PortalClientView[]> {
   if (!(await portalBelongsTo(deps.db, orgId))) return [];
-  const rows = await deps.db
-    .select()
-    .from(portalClients)
-    .where(eq(portalClients.orgId, orgId))
-    .orderBy(asc(portalClients.createdAt));
-  return Promise.all(rows.map((row) => clientView(deps, row)));
+  const [rows, settings] = await Promise.all([
+    deps.db.select().from(portalClients).where(eq(portalClients.orgId, orgId)).orderBy(asc(portalClients.createdAt)),
+    deps.db
+      .select({ client: portalClientSettings.client, portalPolicy: portalClientSettings.portalPolicy })
+      .from(portalClientSettings)
+      .where(eq(portalClientSettings.orgId, orgId)),
+  ]);
+  const policies = new Map<string, PortalPolicy>(
+    settings.map((s) => [s.client, s.portalPolicy === "required" ? "required" : "optional"]),
+  );
+  return Promise.all(rows.map((row) => clientView(deps, row, policies)));
 }
 
 /**
@@ -363,7 +380,7 @@ export const PORTAL_LINK_TOUCH_MS = 5 * 60_000;
  *
  * The token is checked twice: its hash names the row, and the token the row's own id derives from this server's secret
  * (`portalClientToken(secret, linkId)`) has to be the one presented. The hash alone would keep a link good whatever the
- * secret became, and changing `AGENTES_SECRET` has to invalidate every link made under the old one — the same answer
+ * secret became, and changing `DOUGBOT_SECRET` has to invalidate every link made under the old one — the same answer
  * `clientLinkUrl` gives the team's list, never a page a secret meant to close still opens.
  */
 export async function portalClientOfToken(db: Database, token: string, secret: string) {
@@ -820,6 +837,8 @@ export interface PortalClientNaming {
   modes: Map<string, PortalBoardMode>;
   /** What was made in the app itself ("New"): shown even while it has no card. */
   made: Map<string, PortalMadeAs>;
+  /** Per-client portal policy (`optional` default when absent, `required` when enforced). */
+  policies: Map<string, PortalPolicy>;
 }
 
 /** What "New" makes: a client (the schedule by week, approves at the portal) or a project (the team's, no dates). */
@@ -842,6 +861,7 @@ export async function portalClientNaming(db: Database, orgId: string): Promise<P
       hiddenAt: portalClientSettings.hiddenAt,
       mode: portalClientSettings.boardMode,
       madeAs: portalClientSettings.madeAs,
+      portalPolicy: portalClientSettings.portalPolicy,
     })
     .from(portalClientSettings)
     .where(eq(portalClientSettings.orgId, orgId));
@@ -849,6 +869,7 @@ export async function portalClientNaming(db: Database, orgId: string): Promise<P
   const hidden = new Set<string>();
   const modes = new Map<string, PortalBoardMode>();
   const made = new Map<string, PortalMadeAs>();
+  const policies = new Map<string, PortalPolicy>();
   // The name the team gave on the board (`display_name`) first, else the one typed in "Clientes do portal"
   // (`portal_clients.name`, the server's own portal); the slug's only when neither is known.
   const kept = await db
@@ -864,8 +885,9 @@ export async function portalClientNaming(db: Database, orgId: string): Promise<P
     if (row.hiddenAt) hidden.add(row.client);
     if (row.mode === "production") modes.set(row.client, "production");
     if (row.madeAs) made.set(row.client, row.madeAs);
+    policies.set(row.client, row.portalPolicy === "required" ? "required" : "optional");
   }
-  return { names, hidden, modes, made };
+  return { names, hidden, modes, made, policies };
 }
 
 /** The name a person typed, tidied: one line, spaces collapsed; empty is no name (back to the slug's). */

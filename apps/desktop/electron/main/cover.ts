@@ -24,6 +24,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { desktopEventScript } from "@dougbot/ui/desktop-events";
 import type { BrowserWindow, WebContentsView } from "electron";
 import { COVER_LABEL, type CoverLabel, coverLabelFor, windowIdOf } from "../shared/commands";
 import { api } from "./api";
@@ -569,9 +570,7 @@ export class CoverView {
       }
     }
     if (recovered) {
-      void window.webContents
-        .executeJavaScript?.("window.dispatchEvent(new Event('agentes:server-recovered'))")
-        .catch(() => {});
+      void window.webContents.executeJavaScript?.(desktopEventScript("server-recovered")).catch(() => {});
     }
   }
 

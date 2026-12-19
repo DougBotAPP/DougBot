@@ -301,6 +301,19 @@ function messageAllowedByPolicy(linked: LinkedMailPolicy | null, msg: GmailRawMe
   return null;
 }
 
+/**
+ * Refuses a send before anything is asked of Google when the sign-in is known not to carry `gmail.send` (a person may
+ * leave it unticked on Google's consent page). Scopes not known (`null`) go on: Google answers for them.
+ */
+function assertMaySend(call: NativeCall) {
+  const { oauthScopes, accountLabel, label } = call.connection;
+  if (oauthScopes === null || oauthScopes.split(/[\s,]+/).includes(GOOGLE_GMAIL_SEND_SCOPE)) return;
+  throw new NativeError(
+    "connector.refused",
+    `${accountLabel ?? label} was connected without permission to send email (gmail.send), so nothing was sent. A person reconnects Google Workspace and allows sending email.`,
+  );
+}
+
 async function checkAndResolveSend(
   call: NativeCall,
   linked: LinkedMailPolicy | null,
@@ -771,6 +784,7 @@ export const gmailTools: Record<string, NativeTool> = {
       required: ["to", "subject", "body"],
     },
     async run(input, call) {
+      assertMaySend(call);
       const linked = await linkedMailPolicy(call);
       const to = addressListInput(input.to);
       const cc = addressListInput(input.cc);
@@ -816,6 +830,7 @@ export const gmailTools: Record<string, NativeTool> = {
       required: ["message_id", "body"],
     },
     async run(input, call) {
+      assertMaySend(call);
       const linked = await linkedMailPolicy(call);
       const orig = await googleCall<GmailRawMessage>(
         call,
@@ -898,6 +913,7 @@ export const gmailTools: Record<string, NativeTool> = {
       required: ["message_id", "to"],
     },
     async run(input, call) {
+      assertMaySend(call);
       const linked = await linkedMailPolicy(call);
       const to = addressListInput(input.to);
       const cc = addressListInput(input.cc);

@@ -3,7 +3,7 @@
  * (reads `.env`). Never part of `bun test` (not a *.test.ts file, and it
  * talks to real services).
  *
- * Needs DATABASE_URL and AGENTES_SECRET, plus ANTHROPIC_API_KEY (used as the
+ * Needs DATABASE_URL and DOUGBOT_SECRET, plus ANTHROPIC_API_KEY (used as the
  * throwaway org's own key) or PLATFORM_ANTHROPIC_API_KEY. Optional:
  * ANTHROPIC_WORKSPACE_ID / PLATFORM_ANTHROPIC_WORKSPACE_ID for keys that
  * aren't scoped to a workspace.
@@ -75,7 +75,7 @@ let orgId: string | undefined;
 const userId = `smoke_${crypto.randomUUID().slice(0, 8)}`;
 /** The throwaway org's agent answers an @mention through the real worker loop and model. */
 async function modelSmoke(db: Database) {
-  const keyWrapper = createLocalKeyWrapper(config.AGENTES_SECRET);
+  const keyWrapper = createLocalKeyWrapper(config.DOUGBOT_SECRET);
   const pubsub = createMemoryPubSub();
   const adapters = {
     search: createPostgresSearchResolver(db),

@@ -9,7 +9,7 @@ import { STORAGE_KEYS, storage } from "@/lib/storage";
  */
 
 /** Opens the palette from elsewhere (a button). */
-export const openPalette = () => window.dispatchEvent(new Event("agentes:palette"));
+export const openPalette = () => window.dispatchEvent(new Event("dougbot:palette"));
 
 /** ⌘K / Ctrl+K anywhere in the workspace (also when typing): opens the palette. */
 export const isPaletteShortcut = (e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">) =>
@@ -19,10 +19,10 @@ export const isPaletteShortcut = (e: Pick<KeyboardEvent, "key" | "metaKey" | "ct
  * Who sits outside the new agent dialog's provider asks through this event: the Mac menu bar's New agent
  * (`MenuBarActions`), and Connect AI's "Criar um agente com este plano" (a `CustomEvent` whose `detail` is the request).
  */
-export const NEW_AGENT_EVENT = "agentes:new-agent";
+export const NEW_AGENT_EVENT = "dougbot:new-agent";
 
 /** File → Novo canal in the desktop app's menu bar (DesktopMenus.tsx): the sidebar opens its dialog. */
-export const NEW_CHANNEL_EVENT = "agentes:new-channel";
+export const NEW_CHANNEL_EVENT = "dougbot:new-channel";
 
 /** Tablet widths: the sidebar starts as an icon rail (NavDrawer.tsx has the other breakpoints). */
 export const TABLET_QUERY = "(min-width: 761px) and (max-width: 1199px)";
@@ -33,7 +33,7 @@ export const TABLET_QUERY = "(min-width: 761px) and (max-width: 1199px)";
  * Tablet widths start as the rail every time: their toggle opens the whole sidebar over the page until a link, Esc,
  * a click outside or the toggle closes it, since the page's tablet layout has no room for it beside.
  */
-const SIDEBAR_EVENT = "agentes:sidebar";
+const SIDEBAR_EVENT = "dougbot:sidebar";
 let sidebarCollapsed = storage.get(STORAGE_KEYS.sidebarCollapsed) === "1";
 let tabletOpen = false;
 /**

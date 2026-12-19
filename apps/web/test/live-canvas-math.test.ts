@@ -282,6 +282,9 @@ describe("copy and paste", () => {
     expect(text).toBe("Ação & reação");
     expect(html).toContain("Ação &amp; reação");
     expect(readClip({ html })).toEqual(clip);
+    expect(html).toContain("data-dougbot-canvas=");
+    // HTML copied in a page from before doug-0209 carries the older attribute.
+    expect(readClip({ html: html.replace("data-dougbot-canvas=", "data-agentes-canvas=") })).toEqual(clip);
     expect(readClip({ json })).toEqual(clip);
     expect(readClip({ html: "<p>just words</p>" })).toBeNull();
     expect(readClip({ json: "{not json" })).toBeNull();

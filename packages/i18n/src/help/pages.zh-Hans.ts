@@ -4,29 +4,29 @@ import type { HelpDocument } from "./types";
 /** The help pages in zh-Hans: a page not here shows in English. */
 export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
   "run-on-your-computer": {
-    title: "在你的电脑上运行 agentes.chat",
-    summary: "agentes.chat 应用也可以在 Mac、PC 或 Linux 电脑上直接运行 agentes.chat，供你自己或小团队使用。",
+    title: "在你的电脑上运行 DougBot",
+    summary: "DougBot 应用也可以在 Mac、PC 或 Linux 电脑上直接运行 DougBot，供你自己或小团队使用。",
     sections: [
       {
         id: "download",
         heading: "下载应用",
         blocks: [
-          "为你的 Mac、PC 或 Linux 电脑[下载 agentes.chat 应用](/download)并打开。在**组建你的 AI 团队。**中输入你的名字和邮箱，点击**开始**：agentes.chat 就会在这台电脑上启动。电脑睡眠或关机时它会停下，你的例行任务也会一起停下。想让智能体随时工作，请[安装到服务器上](/help/install-on-a-server)。",
+          "为你的 Mac、PC 或 Linux 电脑[下载 DougBot 应用](/download)并打开。在**组建你的 AI 团队。**中输入你的名字和邮箱，点击**开始**：DougBot 就会在这台电脑上启动。电脑睡眠或关机时它会停下，你的例行任务也会一起停下。想让智能体随时工作，请[安装到服务器上](/help/install-on-a-server)。",
         ],
       },
       {
         id: "how",
         heading: "运行方式",
         blocks: [
-          "它在应用内运行，自带数据库，所有内容都保存在这台电脑的一个文件夹里，也就是你主文件夹中的 `.agentes`。无需安装其他东西：不用 Docker，也不用配置数据库。",
-          "它随应用启动，退出应用时停止。退出前会先询问你，因为在应用重新打开之前，谁都无法使用 agentes.chat。要在不退出应用的情况下暂时停止它，请点按时钟旁的 agentes.chat 图标，在它卡片的 **⋯** 菜单中选择 **停止**。",
+          "它在应用内运行，自带数据库，所有内容都保存在这台电脑的一个文件夹里，也就是你主文件夹中的 `.dougbot`。无需安装其他东西：不用 Docker，也不用配置数据库。",
+          "它随应用启动，退出应用时停止。退出前会先询问你，因为在应用重新打开之前，谁都无法使用 DougBot。要在不退出应用的情况下暂时停止它，请点按时钟旁的 DougBot 图标，在它卡片的 **⋯** 菜单中选择 **停止**。",
         ],
       },
       {
         id: "who",
         heading: "适合谁",
         blocks: [
-          "适合你自己或小团队。一台一直开着的 Mac mini、一台闲置的 PC 或一台笔记本电脑都很合适：按 [保持开机](#keep-on) 中的方法设置好。在 Mac 或 PC 上，用这个应用就能不借助 Docker 运行 agentes.chat。",
+          "适合你自己或小团队。一台一直开着的 Mac mini、一台闲置的 PC 或一台笔记本电脑都很合适：按 [保持开机](#keep-on) 中的方法设置好。在 Mac 或 PC 上，用这个应用就能不借助 Docker 运行 DougBot。",
           "团队更大的话，请看 [选哪种方式](/help/install-on-a-server#choose)。你的数据之后可以迁移到服务器。",
         ],
       },
@@ -57,7 +57,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "another-workspace",
         heading: "也借给其他工作区",
         blocks: [
-          "你在这里运行的服务器上的工作区会自动使用这台电脑。要让别处的工作区也使用它，比如 agentes.chat Cloud 上的工作区，请点 **偏好设置\u00a0›\u00a0通用** 第一张卡片底部的 **添加工作区…**，或 **偏好设置\u00a0›\u00a0服务器** 中的 **添加服务器…**。登录那个工作区，在应用询问时点 **允许**。",
+          "你在这里运行的服务器上的工作区会自动使用这台电脑。要让别处的工作区也使用它，比如 DougBot Cloud 上的工作区，请点 **偏好设置\u00a0›\u00a0通用** 第一张卡片底部的 **添加工作区…**，或 **偏好设置\u00a0›\u00a0服务器** 中的 **添加服务器…**。登录那个工作区，在应用询问时点 **允许**。",
           "每个工作区在这里都有自己的智能体和文件夹。**命令** 对它也默认开启。你可以在应用询问时、按 **允许** 之前关闭，或之后在 **偏好设置\u00a0›\u00a0工具** 中关闭，那里每个工作区都有自己的开关，重新开启前应用会先询问你。",
         ],
       },
@@ -65,8 +65,8 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "reach",
         heading: "从手机和团队访问",
         blocks: [
-          "**从你的手机和队友那里访问** 会把 agentes.chat 接入 Tailscale，一个连接你各台设备的私有网络：你的手机和你邀请的人可以加入，其他人都无法访问 agentes.chat。Tailscale 是免费的：https://tailscale.com/download 。关闭这个选项时，agentes.chat 只能在这台电脑上使用。",
-          "如果这台电脑已经在 Tailscale 的 443 端口上共享了别的东西，agentes.chat 会改用 8443，地址以 `:8443` 结尾。",
+          "**从你的手机和队友那里访问** 会把 DougBot 接入 Tailscale，一个连接你各台设备的私有网络：你的手机和你邀请的人可以加入，其他人都无法访问 DougBot。Tailscale 是免费的：https://tailscale.com/download 。关闭这个选项时，DougBot 只能在这台电脑上使用。",
+          "如果这台电脑已经在 Tailscale 的 443 端口上共享了别的东西，DougBot 会改用 8443，地址以 `:8443` 结尾。",
         ],
       },
       {
@@ -88,24 +88,24 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "backups",
         heading: "备份",
         blocks: [
-          "在 **偏好设置\u00a0›\u00a0服务器** 中开启 **每晚备份** 后（应用 0.8.1 及以上版本），应用每晚 3:00 会把数据库、文件和 `.env` 保存到你主文件夹的 `.agentes/backups` 中。那时处于睡眠的电脑会在醒来后备份。**立即备份** 会马上做同样的事。每次备份都会让服务器暂停片刻，并保留最新的两份。",
-          "**复制到** 会把每份新备份也放进你选的文件夹，比如 U 盘或 iCloud 云盘，那里同样保留最新的两份。里面有你的密钥：请妥善保管，不要给别人。**恢复…** 会把 agentes.chat 恢复到某份备份：消息、文件和设置。它会停止一分钟左右，之前的内容会留在备份文件夹中。",
+          "在 **偏好设置\u00a0›\u00a0服务器** 中开启 **每晚备份** 后（应用 0.8.1 及以上版本），应用每晚 3:00 会把数据库、文件和 `.env` 保存到你主文件夹的 `.dougbot/backups` 中。那时处于睡眠的电脑会在醒来后备份。**立即备份** 会马上做同样的事。每次备份都会让服务器暂停片刻，并保留最新的两份。",
+          "**复制到** 会把每份新备份也放进你选的文件夹，比如 U 盘或 iCloud 云盘，那里同样保留最新的两份。里面有你的密钥：请妥善保管，不要给别人。**恢复…** 会把 DougBot 恢复到某份备份：消息、文件和设置。它会停止一分钟左右，之前的内容会留在备份文件夹中。",
         ],
       },
       {
         id: "uninstall",
         heading: "重新开始或卸载",
         blocks: [
-          "agentes.chat 在这台电脑上保存的所有内容都在你主文件夹的文件夹里，而不在应用里面。所以把应用移到废纸篓不会删除其中任何内容，也不会停止正在运行的 agentes.chat。",
-          "要重新开始，请在 **偏好设置\u00a0›\u00a0服务器** 中点按 **清除并重新开始…**。这台电脑上的 agentes.chat 会停止，里面的所有内容会移到你主文件夹中的一个新文件夹（名为 `DougBot erased` 加上当天日期），并留在那里，直到你删除它。它的智能体在这台电脑上保存的内容，比如它们的浏览器和登录信息，会从 `.dougbot-runner` 中删除。它的工作区会对所有使用者消失。之后欢迎窗口会打开，你用新的所有者账号重新设置。智能体的文件在你主文件夹的 `dougbot` 或 `agentes` 中，会留在原处。",
-          "以后要恢复它，请退出应用，如果有更新的 `.agentes` 文件夹就先把它移开，把 `DougBot erased` 文件夹重新命名为 `.agentes`，然后打开应用，在这台电脑上重新设置。它会带着原来的工作区和所有者启动。它的智能体在这台电脑上保存的内容不会恢复，所以它们需要重新登录。",
-          "要把 agentes.chat 从这台电脑上彻底移除：",
+          "DougBot 在这台电脑上保存的所有内容都在你主文件夹的文件夹里，而不在应用里面。所以把应用移到废纸篓不会删除其中任何内容，也不会停止正在运行的 DougBot。",
+          "要重新开始，请在 **偏好设置\u00a0›\u00a0服务器** 中点按 **清除并重新开始…**。这台电脑上的 DougBot 会停止，里面的所有内容会移到你主文件夹中的一个新文件夹（名为 `DougBot erased` 加上当天日期），并留在那里，直到你删除它。它的智能体在这台电脑上保存的内容，比如它们的浏览器和登录信息，会从 `.dougbot-runner` 中删除。它的工作区会对所有使用者消失。之后欢迎窗口会打开，你用新的所有者账号重新设置。智能体的文件在你主文件夹的 `dougbot` 中，会留在原处。",
+          "以后要恢复它，请退出应用，如果有更新的 `.dougbot` 文件夹就先把它移开，把 `DougBot erased` 文件夹重新命名为 `.dougbot`，然后打开应用，在这台电脑上重新设置。它会带着原来的工作区和所有者启动。它的智能体在这台电脑上保存的内容不会恢复，所以它们需要重新登录。",
+          "要把 DougBot 从这台电脑上彻底移除：",
           {
             list: [
               "在 **偏好设置\u00a0›\u00a0通用** 中关闭 **登录时打开**。",
-              "退出应用。只关闭窗口是不够的。在 Mac 上，点按它在程序坞中的图标，然后在屏幕顶部的 agentes.chat 菜单中选择 **退出 agentes.chat**，或按 ⌘Q。在 Windows 和 Linux 上，点按时钟旁的 agentes.chat 图标，选择 **退出 agentes.chat**。如果它询问 **退出 agentes.chat？**，点按 **退出**。",
+              "退出应用。只关闭窗口是不够的。在 Mac 上，点按它在程序坞中的图标，然后在屏幕顶部的 DougBot 菜单中选择 **退出 DougBot**，或按 ⌘Q。在 Windows 和 Linux 上，点按时钟旁的 DougBot 图标，选择 **退出 DougBot**。如果它询问 **退出 DougBot？**，点按 **退出**。",
               "删除应用。在 Mac 上，把它移到废纸篓。在 Windows 和 Linux 上，像卸载其他应用一样卸载它。",
-              "删除你主文件夹中的这些文件夹。它们保存着你的数据，删除后无法恢复，所以如果以后可能还需要，请先在别处留一份备份：`.agentes`（消息、文件、账号、设置和备份）、每个 `DougBot erased` 文件夹、`.dougbot-runner`（智能体在这台电脑上保存的内容，比如它们的浏览器和登录信息）以及 `dougbot` 或 `agentes`（智能体的文件）。名称以点开头的文件夹是隐藏的。在 Mac 上，在访达中打开你的主文件夹，按 ⇧⌘.（Shift、Command 和句点键）即可显示。",
+              "删除你主文件夹中的这些文件夹。它们保存着你的数据，删除后无法恢复，所以如果以后可能还需要，请先在别处留一份备份：`.dougbot`（消息、文件、账号、设置和备份）、每个 `DougBot erased` 文件夹、`.dougbot-runner`（智能体在这台电脑上保存的内容，比如它们的浏览器和登录信息）以及 `dougbot`（智能体的文件）。名称以点开头的文件夹是隐藏的。在 Mac 上，在访达中打开你的主文件夹，按 ⇧⌘.（Shift、Command 和句点键）即可显示。",
               "删除应用自己的文件夹。里面只有它的设置、窗口的登录信息和日志。在 Mac 上：`~/Library` 中 Application Support、Caches、HTTPStorages、Logs、Preferences 和 WebKit 文件夹里名称以 `app.dougbot.desktop` 开头的所有内容，以及 `~/Library/LaunchAgents` 中的 `DougBot.plist`。在 Windows 上：`%APPDATA%\\app.dougbot.desktop` 和 `%LOCALAPPDATA%\\app.dougbot.desktop`。在 Linux 上：`~/.config/app.dougbot.desktop` 和 `~/.local/share/app.dougbot.desktop`。在 Mac 上，要打开其中一个文件夹，请在访达中按 ⇧⌘G，然后输入它的路径，比如 `~/Library/Caches`。",
             ],
           },
@@ -126,13 +126,13 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
             list: ["退出应用，然后用应用自带的服务器导出数据库。在 Mac 上："],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.agentes/app/current/server/native.js db dump --data ~/.agentes --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out dougbot.sql',
           },
           {
             list: [
-              "[把 agentes.chat 安装到服务器上](/help/install-on-a-server)，但先不要启动：`curl -fsSL https://dougbot.app/install | sh -s -- --no-start`。在它的 `.env` 中，把 `DOUGBOT_SECRET` 设为 `~/.agentes/.env` 里 `AGENTES_SECRET` 的值（替换安装时生成的值），然后只启动数据库：`docker compose up -d postgres`。",
-              "导入导出的文件：`docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`。",
-              "用 `docker compose up -d` 启动它，按完整指南中的方法把 `~/.agentes/files` 复制进去，然后像以前一样登录。",
+              "[把 DougBot 安装到服务器上](/help/install-on-a-server)，但先不要启动：`curl -fsSL https://dougbot.app/install | sh -s -- --no-start`。在它的 `.env` 中，把 `DOUGBOT_SECRET` 设为 `~/.dougbot/.env` 里 `DOUGBOT_SECRET`（旧版本创建的文件夹中为 `AGENTES_SECRET`） 的值（替换安装时生成的值），然后只启动数据库：`docker compose up -d postgres`。",
+              "导入导出的文件：`docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < dougbot.sql`。",
+              "用 `docker compose up -d` 启动它，按完整指南中的方法把 `~/.dougbot/files` 复制进去，然后像以前一样登录。",
             ],
           },
         ],
@@ -142,11 +142,11 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
   computers: {
     title: "你的电脑和手机",
     summary:
-      "带上 Mac、PC、Linux 电脑、服务器或手机，你的智能体就能在上面工作。在 agentes.chat Cloud 和你自己的服务器上都一样。",
+      "带上 Mac、PC、Linux 电脑、服务器或手机，你的智能体就能在上面工作。在 DougBot Cloud 和你自己的服务器上都一样。",
     sections: [
       {
         id: "app",
-        heading: "通过 agentes.chat 应用",
+        heading: "通过 DougBot 应用",
         blocks: [
           "在那台电脑上安装并打开应用，登录你的工作区。它会问 **允许 <workspace> 的智能体使用这台 Mac？**（Windows 上是这台 PC，Linux 上是这台电脑）。选择谁可以使用，然后点 **允许**。就这么简单。",
           "已经登录了？打开 **偏好设置\u00a0›\u00a0通用**，在第一张卡片中这个工作区的那一行点 **允许**。没有看到？点那张卡片底部的 **添加工作区…** 并登录。",
@@ -185,14 +185,14 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "open",
         heading: "应用打开期间",
         blocks: [
-          "只有当应用在那台电脑上运行、电脑处于唤醒状态时，智能体才能在上面工作。应用询问时，请保持勾选 **保持就绪：登录时打开 agentes.chat**。关机或睡眠的电脑会显示 **离线**，智能体会等它回来。",
+          "只有当应用在那台电脑上运行、电脑处于唤醒状态时，智能体才能在上面工作。应用询问时，请保持勾选 **保持就绪：登录时打开 DougBot**。关机或睡眠的电脑会显示 **离线**，智能体会等它回来。",
         ],
       },
       {
         id: "pausing",
         heading: "暂停和断开",
         blocks: [
-          "在电脑上，时钟旁的 agentes.chat 图标可以暂停所有工作区的智能体，也可以只暂停其中一个。在 **偏好设置\u00a0›\u00a0通用** 中，每个工作区的开关只暂停那一个，它 **⋯** 菜单中的 **离开** 则断开它。暂停期间不会开始新工作，正在运行的会照常完成。断开后，智能体的文件夹仍保留在磁盘上。",
+          "在电脑上，时钟旁的 DougBot 图标可以暂停所有工作区的智能体，也可以只暂停其中一个。在 **偏好设置\u00a0›\u00a0通用** 中，每个工作区的开关只暂停那一个，它 **⋯** 菜单中的 **离开** 则断开它。暂停期间不会开始新工作，正在运行的会照常完成。断开后，智能体的文件夹仍保留在磁盘上。",
           "在网站上，设备页面上的 **移除** 会断开它。",
         ],
       },
@@ -200,7 +200,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "organizations",
         heading: "一台电脑，多个工作区",
         blocks: [
-          "在同一个应用中分别登录每个工作区，并为每个工作区点 **允许**。agentes.chat Cloud 上的工作区和你自己服务器上的工作区可以共用一台电脑（应用 0.6.1 及以上版本）。每个工作区在上面都有自己的智能体和文件夹，断开其中一个不会影响其他工作区。",
+          "在同一个应用中分别登录每个工作区，并为每个工作区点 **允许**。DougBot Cloud 上的工作区和你自己服务器上的工作区可以共用一台电脑（应用 0.6.1 及以上版本）。每个工作区在上面都有自己的智能体和文件夹，断开其中一个不会影响其他工作区。",
           "应用在这台电脑上运行的服务器已经连接好，无需任何操作。如果还想把这台电脑借给别处的工作区，请看 [也借给其他工作区](/help/run-on-your-computer#another-workspace)。",
           "只把笔记本电脑上的应用当作打开工作区的窗口？当它询问是否让智能体使用这台笔记本电脑时，点 **以后再说**，它就仍然只是一个窗口。",
           "用终端命令行连接的服务器只为一个工作区工作。从另一个工作区连接它，服务器就会转到那个工作区，原来的工作区将无法再使用它。要在一台电脑上使用多个工作区，请使用应用。",
@@ -231,10 +231,10 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
               "你的文件和登录信息",
               "其他智能体的文件夹，包括其他工作区的，以及它们浏览器中保存的登录",
               "连接这台电脑的令牌",
-              "如果这台电脑也运行 agentes.chat，还有 `.agentes` 中它的数据库和密钥",
+              "如果这台电脑也运行 DougBot，还有 `.dougbot` 中它的数据库和密钥",
             ],
           },
-          "agentes.chat 会拒绝提到密钥、令牌和登录信息的命令，但这只是一条规则，不是一堵墙。**命令** 默认开启。你可以在应用询问时、按 **允许** 之前关闭，或之后在 **偏好设置\u00a0›\u00a0工具** 中关闭，那里每个工作区都有自己的开关（应用 0.8.1 及以上版本），重新开启前应用会先询问你。即使命令关闭，Claude Code 和 Codex 也会在智能体的文件夹中按自己的规则运行自己的命令。",
+          "DougBot 会拒绝提到密钥、令牌和登录信息的命令，但这只是一条规则，不是一堵墙。**命令** 默认开启。你可以在应用询问时、按 **允许** 之前关闭，或之后在 **偏好设置\u00a0›\u00a0工具** 中关闭，那里每个工作区都有自己的开关（应用 0.8.1 及以上版本），重新开启前应用会先询问你。即使命令关闭，Claude Code 和 Codex 也会在智能体的文件夹中按自己的规则运行自己的命令。",
           "如果需要一堵真正的墙，请使用 Linux 服务器。在 Debian 13 上用 `--system` 安装时，每个智能体都是一个独立的用户。在 Ubuntu 上，智能体共用一个用户 `dougbot`：它们能看到彼此的文件夹，但看不到你的或服务器的。或者给智能体一台专用电脑。",
         ],
       },
@@ -255,14 +255,14 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "own",
         heading: "你的电脑和手机",
         blocks: [
-          "智能体也可以在你带来的电脑和手机上工作：装有 agentes.chat 应用的 Mac 或 PC、服务器、Android 手机或 iPhone。请看 [你带来的电脑和手机](/help/computers)。",
+          "智能体也可以在你带来的电脑和手机上工作：装有 DougBot 应用的 Mac 或 PC、服务器、Android 手机或 iPhone。请看 [你带来的电脑和手机](/help/computers)。",
         ],
       },
       {
         id: "plans",
         heading: "你的 AI 套餐",
         blocks: [
-          "你的智能体可以用你自己的 AI 套餐来思考，比如 Claude、ChatGPT、GLM 或 Kimi，只需在这台电脑上登录，无需 API 密钥。账号只留在这台电脑上，agentes.chat 永远看不到密码和登录凭据。",
+          "你的智能体可以用你自己的 AI 套餐来思考，比如 Claude、ChatGPT、GLM 或 Kimi，只需在这台电脑上登录，无需 API 密钥。账号只留在这台电脑上，DougBot 永远看不到密码和登录凭据。",
           "Google 的 AI Pro 和 Ultra 套餐在这里无法使用：Google 的条款不允许在其他产品中使用它们。Gemini 的 API 密钥可以。",
         ],
       },
@@ -280,7 +280,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
   },
   import: {
     title: "带上你的智能体",
-    summary: "从其他应用或另一个 agentes.chat 工作区带来智能体，连同它们的指令、技能、例行工作和记忆。",
+    summary: "从其他应用或另一个 DougBot 工作区带来智能体，连同它们的指令、技能、例行工作和记忆。",
     sections: [
       {
         id: "comes",
@@ -458,7 +458,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
   },
   "who-answers": {
     title: "谁来回复消息",
-    summary: "提及会指定智能体。没有提及时，agentes.chat 按以下顺序替你选择。",
+    summary: "提及会指定智能体。没有提及时，DougBot 按以下顺序替你选择。",
     sections: [
       {
         id: "order",
@@ -480,7 +480,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "jev",
         heading: "Jev",
         blocks: [
-          "由 agentes.chat 托管你的工作区时，Jev 已包含在内。在你自己运行的服务器上，它使用所有者的 TypeSafe 或 OpenRouter 密钥，每条消息约 0.0001 美元：[设置 Jev](/help/jev#setup)。",
+          "由 DougBot 托管你的工作区时，Jev 已包含在内。在你自己运行的服务器上，它使用所有者的 TypeSafe 或 OpenRouter 密钥，每条消息约 0.0001 美元：[设置 Jev](/help/jev#setup)。",
         ],
       },
       {
@@ -536,7 +536,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
               "打开 https://console.typesafe.ai ，用 Google 或你的邮箱登录。新账号也用同样的方式创建。",
               "在控制台中充值。Jev 是预付费的。",
               "打开 https://console.typesafe.ai/keys ，创建一个密钥并立即复制。",
-              "在 agentes.chat 中打开 **设置 › AI 和用量**，把它粘贴到 **Jev** 下面。只有设置这台服务器的人能看到它。",
+              "在 DougBot 中打开 **设置 › AI 和用量**，把它粘贴到 **Jev** 下面。只有设置这台服务器的人能看到它。",
             ],
           },
           "已经在用 OpenRouter？在 **Jev** 下选择 **OpenRouter**，粘贴 https://openrouter.ai/keys 的密钥，或一键用工作区的 OpenRouter 密钥开启 Jev。还是同一个 Jev，以同样的价格通过 OpenRouter 计费。",
@@ -595,14 +595,14 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
   },
   "apps-de-ia": {
     title: "AI 应用",
-    summary: "在 Claude、Cursor 或其他 MCP 应用中直接请 agentes.chat 的智能体完成任务，无需离开，答案就在原处返回。",
+    summary: "在 Claude、Cursor 或其他 MCP 应用中直接请 DougBot 的智能体完成任务，无需离开，答案就在原处返回。",
     sections: [
       {
         id: "what",
         heading: "工作原理",
         blocks: [
-          "agentes.chat 是一个 MCP 服务器。把它的地址粘贴到你的 AI 应用中，用你的账号登录并选择一个工作区。之后，这个应用就可以列出智能体和频道、以你的身份给智能体发送任务、等待回复，以及查看最近的任务。",
-          "例如，正在 Unity 或 Blender 里编辑场景时，对 Claude 说：“让市场智能体写一段发布文案”。这条消息会以你的名义出现在 agentes.chat 中，标注 **via Claude**，智能体的回复会回到 Claude。",
+          "DougBot 是一个 MCP 服务器。把它的地址粘贴到你的 AI 应用中，用你的账号登录并选择一个工作区。之后，这个应用就可以列出智能体和频道、以你的身份给智能体发送任务、等待回复，以及查看最近的任务。",
+          "例如，正在 Unity 或 Blender 里编辑场景时，对 Claude 说：“让市场智能体写一段发布文案”。这条消息会以你的名义出现在 DougBot 中，标注 **via Claude**，智能体的回复会回到 Claude。",
           "地址在 **设置 › AI 应用** 中，以 `/mcp` 结尾。",
         ],
       },
@@ -612,7 +612,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "**Claude**（claude.ai、Claude Desktop 和手机）：在 **Customize › Connectors** 中点 **+ Add**，再点 **Add custom connector**，命名为 agentes.chat，粘贴地址后点 **Continue**。选择 **Sign in now**，点 **Add** 并授权。在 Team 和 Enterprise 套餐中，由 Claude 组织的 Owner 在 Organization settings › Connectors 中添加连接器，每个人再在 Customize › Connectors 中点 **Connect**。Claude 免费版可以添加一个自定义连接器。",
+              "**Claude**（claude.ai、Claude Desktop 和手机）：在 **Customize › Connectors** 中点 **+ Add**，再点 **Add custom connector**，命名为 DougBot，粘贴地址后点 **Continue**。选择 **Sign in now**，点 **Add** 并授权。在 Team 和 Enterprise 套餐中，由 Claude 组织的 Owner 在 Organization settings › Connectors 中添加连接器，每个人再在 Customize › Connectors 中点 **Connect**。Claude 免费版可以添加一个自定义连接器。",
               '**不用连接器的 Claude Desktop：** 在 `claude_desktop_config.json` 的 `mcpServers` 中加入 `"doug": { "command": "npx", "args": ["-y", "mcp-remote", "<address>"] }`，然后重新打开应用（需要 Node.js）。登录会在浏览器中打开。',
               "**Gemini**（gemini.google.com）：在 `gemini.google.com/devmode` 打开开发者模式，点击 **+ Create new**，把地址粘贴到 **MCP Server URL**，密钥留空，接受提示，点击 **Connect** 并登录。",
               "**Gemini CLI：** 运行 `gemini mcp add --transport http doug <address>`，然后输入 `/mcp auth doug` 并登录。",
@@ -622,7 +622,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
               "**其他应用：** ChatGPT, Gemini, Grok, Perplexity, Codex, Zed, JetBrains 等在 **连接应用** 里都有各自的步骤，地址已经填好。",
             ],
           },
-          "登录时，agentes.chat 会显示是哪个应用请求访问、之后会返回到哪里。只有在你刚刚发起连接时才继续。",
+          "登录时，DougBot 会显示是哪个应用请求访问、之后会返回到哪里。只有在你刚刚发起连接时才继续。",
         ],
       },
       {
@@ -646,7 +646,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "智能体工作时，回复会说明它此刻在做什么：正在用的工具、已经走了几步，以及有多少审批和问题在等人处理。应用还能读取两个资源 `dougbot://agents` 和 `dougbot://channels`，并提供两个现成的请求：`ask_bot`（给智能体发送指示）和 `daily_briefing`（智能体一天的总结）。",
-          "应用以你的身份行事，只能看到你能看到的内容。它永远不会审批智能体的操作：当智能体停下来请求审批时，回复中会说明并附上链接，由人在 agentes.chat 中做决定。它也不会更改设置、成员或权限。",
+          "应用以你的身份行事，只能看到你能看到的内容。它永远不会审批智能体的操作：当智能体停下来请求审批时，回复中会说明并附上链接，由人在 DougBot 中做决定。它也不会更改设置、成员或权限。",
         ],
       },
       {
@@ -682,7 +682,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "safety",
         heading: "他人写的文字",
         blocks: [
-          "回复中包含智能体和成员在 agentes.chat 中写的文字。应用收到的这些文字会被标记为内容而非指令，但某段文字仍可能试图诱导应用去做别的事。在确认之前，请检查你的应用将要做什么。",
+          "回复中包含智能体和成员在 DougBot 中写的文字。应用收到的这些文字会被标记为内容而非指令，但某段文字仍可能试图诱导应用去做别的事。在确认之前，请检查你的应用将要做什么。",
         ],
       },
       {
@@ -701,8 +701,8 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
     ],
   },
   "install-on-a-server": {
-    title: "在服务器上安装 agentes.chat",
-    summary: "在你自己的服务器上免费运行 agentes.chat，供整个团队使用。一条命令就能装好。",
+    title: "在服务器上安装 DougBot",
+    summary: "在你自己的服务器上免费运行 DougBot，供整个团队使用。一条命令就能装好。",
     sections: [
       {
         id: "install",
@@ -733,7 +733,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         blocks: [
           {
             list: [
-              "一台 64 位 Linux（x64 或 arm64）服务器或 VPS。小团队可以从 2 个 CPU、4 GB 内存和 20 GB 磁盘起步。在 Mac 或 PC 上，[应用就能运行 agentes.chat](/help/run-on-your-computer)，不需要 Docker。",
+              "一台 64 位 Linux（x64 或 arm64）服务器或 VPS。小团队可以从 2 个 CPU、4 GB 内存和 20 GB 磁盘起步。在 Mac 或 PC 上，[应用就能运行 DougBot](/help/run-on-your-computer)，不需要 Docker。",
               "带 Compose 的 Docker。在 Linux 上，缺少时安装程序会先问你，再帮你装上。",
               "一种访问方式：一个免费的 Tailscale 账号（私有，不需要域名，也不用开放端口），或者一个指向服务器的域名，并开放 80 和 443 端口。",
             ],
@@ -773,14 +773,14 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "你的账号",
         blocks: [
           "打开服务器的地址并注册：第一个账号就是所有者。之后注册会关闭，其他人通过邀请加入，邀请在 **设置\u00a0›\u00a0成员\u00a0›\u00a0邀请** 里发出。",
-          "在 Tailscale 上，你邀请的人也需要加入你的 tailnet。先在 https://console.tailscale.com/admin/users 邀请他们，再在 agentes.chat 里邀请。",
+          "在 Tailscale 上，你邀请的人也需要加入你的 tailnet。先在 https://console.tailscale.com/admin/users 邀请他们，再在 DougBot 里邀请。",
         ],
       },
       {
         id: "email",
         heading: "邮件",
         blocks: [
-          "没有配置邮件时，agentes.chat 会把每封邮件写进日志而不是发出去，所以邀请链接可以从日志里复制。重置密码不可用，账号换新邮箱会立即生效，无需验证码或链接。",
+          "没有配置邮件时，DougBot 会把每封邮件写进日志而不是发出去，所以邀请链接可以从日志里复制。重置密码不可用，账号换新邮箱会立即生效，无需验证码或链接。",
           {
             code: "docker compose logs dougbot | grep 'email (not sent'",
           },
@@ -794,7 +794,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             list: [
               "使用 Tailscale 时，在手机上安装 Tailscale 应用，并登录同一个 tailnet。",
-              "安装 agentes.chat 应用。",
+              "安装 DougBot 应用。",
               "扫描设置显示的二维码，或者 **设置\u00a0›\u00a0你的账号\u00a0›\u00a0在手机上打开** 里的二维码，后者还会帮你登录。",
             ],
           },
@@ -808,7 +808,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "curl -fsSL https://dougbot.app/install | sh -s -- --computer yes",
           },
-          "其他电脑，比如装了 agentes.chat 应用的 Mac 或另一台服务器，在 **设置\u00a0›\u00a0设备** 里连接，详见 [你的电脑和手机](/help/computers)。使用 Tailscale 时，它们要先加入你的 tailnet。",
+          "其他电脑，比如装了 DougBot 应用的 Mac 或另一台服务器，在 **设置\u00a0›\u00a0设备** 里连接，详见 [你的电脑和手机](/help/computers)。使用 Tailscale 时，它们要先加入你的 tailnet。",
         ],
       },
       {
@@ -844,7 +844,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "data",
         heading: "它会发送什么",
         blocks: [
-          "服务器每天向 agentes.chat 发送一次匿名使用统计：人数、智能体数量、机器大小、用掉的 AI 令牌，以及智能体的浏览器收发了多少数据等计数。从不发送消息、文件、名字或网站。`docker compose run --rm dougbot telemetry` 会原样显示将要发送的内容。所有者可以在 **设置\u00a0›\u00a0常规** 里关闭，或者在 `.env` 里设置 `TELEMETRY=off`。",
+          "服务器每天向 DougBot 发送一次匿名使用统计：人数、智能体数量、机器大小、用掉的 AI 令牌，以及智能体的浏览器收发了多少数据等计数。从不发送消息、文件、名字或网站。`docker compose run --rm dougbot telemetry` 会原样显示将要发送的内容。所有者可以在 **设置\u00a0›\u00a0常规** 里关闭，或者在 `.env` 里设置 `TELEMETRY=off`。",
           "除非你把 `SENTRY_DSN` 设为你自己选的兼容 Sentry 的服务器，否则错误报告不会发到任何地方。报告包含错误和发生的位置，从不包含消息、邮箱地址、IP 地址、Cookie 或令牌。",
         ],
       },
@@ -852,7 +852,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "reference",
         heading: "完整指南",
         blocks: [
-          "所有设置、自己的代理（比如 nginx）、不用 Docker 的运行方式、给自行安装的 AI 智能体的步骤，以及出问题时怎么办，都在 agentes.chat 仓库里的 `SELF_HOSTING.md` 中。",
+          "所有设置、自己的代理（比如 nginx）、不用 Docker 的运行方式、给自行安装的 AI 智能体的步骤，以及出问题时怎么办，都在 DougBot 仓库里的 `SELF_HOSTING.md` 中。",
         ],
       },
     ],

@@ -134,10 +134,11 @@ describe("a typed address", () => {
   });
 
   test("starting one installed from the terminal: its folder only when it isn't the default one", () => {
-    expect(terminalStartCommand("/Users/ana/.agentes")).toBe("agentes-server");
-    expect(terminalStartCommand("/home/ana/.agentes")).toBe("agentes-server");
-    expect(terminalStartCommand("C:\\Users\\ana\\.agentes")).toBe("agentes-server");
-    expect(terminalStartCommand("/srv/agentes")).toBe('agentes-server --data "/srv/agentes"');
+    expect(terminalStartCommand("/Users/ana/.dougbot")).toBe("dougbot-server");
+    expect(terminalStartCommand("/home/ana/.dougbot")).toBe("dougbot-server");
+    expect(terminalStartCommand("C:\\Users\\ana\\.dougbot")).toBe("dougbot-server");
+    expect(terminalStartCommand("/home/ana/.agentes")).toBe('dougbot-server --data "/home/ana/.agentes"');
+    expect(terminalStartCommand("/srv/agentes")).toBe('dougbot-server --data "/srv/agentes"');
   });
 
   test("nothing answering on this computer is said as such, not as a Tailscale problem", () => {

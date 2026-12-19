@@ -17,9 +17,9 @@ services:
     # pgvector: a primeira migração cria a extensão vector.
     image: pgvector/pgvector:0.8.7-pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
     environment:
-      POSTGRES_USER: agentes
+      POSTGRES_USER: dougbot
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}"
-      POSTGRES_DB: agentes
+      POSTGRES_DB: dougbot
     volumes:
       # As imagens do Postgres 18 guardam os dados em /var/lib/postgresql/18/docker, sob este ponto.
       - ./dados/postgres:/var/lib/postgresql
@@ -27,7 +27,9 @@ services:
     restart: unless-stopped
     healthcheck:
       # Por TCP: no primeiro boot o servidor de inicialização escuta só no socket Unix.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U agentes -d agentes"]
+      test:
+        - CMD-SHELL
+        - PGPASSWORD="$${POSTGRES_PASSWORD}" psql -X -w -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -c 'SELECT 1'
       interval: 5s
       timeout: 5s
       retries: 10
@@ -42,7 +44,7 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  agentes:
+  dougbot:
     image: "${DOUG_IMAGE:?defina DOUG_IMAGE no .env}"
     env_file: .env
     # Um uid por cliente (DOUG_UID_BASE + o código, gravado no .env): o dono de dados/files de um cliente não é
@@ -50,9 +52,9 @@ services:
     # do root e legível por todos, e o servidor só escreve em /tmp e em FILES_DIR.
     user: "${DOUG_UID:?defina DOUG_UID no .env}:${DOUG_UID}"
     environment:
-      DATABASE_URL: "postgres://agentes:${POSTGRES_PASSWORD}@postgres:5432/agentes"
+      DATABASE_URL: "postgres://dougbot:${POSTGRES_PASSWORD}@postgres:5432/dougbot"
       FILES_DIR: /data/files
-      DOUG_COMPOSE_SERVICE: agentes
+      DOUG_COMPOSE_SERVICE: dougbot
       # Um uid sem entrada em /etc/passwd não tem HOME.
       HOME: /tmp
       # Os mesmos serviços de toda instalação Docker (docker-compose.yml da raiz): o WhatsApp
@@ -63,7 +65,7 @@ services:
       FIRECRAWL_LOCAL: "${FIRECRAWL_LOCAL:-on}"
       WHATSAPP_GATEWAY_URL: "${WHATSAPP_GATEWAY_URL:-http://whatsapp:8080}"
       WHATSAPP_GATEWAY_KEY: "${WHATSAPP_GATEWAY_KEY:-${POSTGRES_PASSWORD}}"
-      WHATSAPP_HOOK_URL: "${WHATSAPP_HOOK_URL:-http://agentes:3000}"
+      WHATSAPP_HOOK_URL: "${WHATSAPP_HOOK_URL:-http://dougbot:3000}"
       MEETING_BRIDGE_URL: "${MEETING_BRIDGE_URL:-http://meeting-egress:8090}"
       MEETING_BRIDGE_KEY: "${MEETING_BRIDGE_KEY:-${POSTGRES_PASSWORD}}"
     volumes:
@@ -79,7 +81,7 @@ services:
       cliente:
         # O proxy que já existe na máquina fala com o servidor por este nome. Com o código, porque o
         # proxy fica ligado à rede de todos os clientes, e um alias repetido cairia no cliente errado.
-        aliases: ["doug-${DOUG_CLIENT_CODE}-agentes"]
+        aliases: ["doug-${DOUG_CLIENT_CODE}-dougbot"]
     restart: unless-stopped
     # Acima do limite, o kernel para só este contêiner e ele reinicia, em vez de a máquina
     # entrar em swap e derrubar os outros clientes.
@@ -104,9 +106,9 @@ services:
     image: pgvector/pgvector:0.8.7-pg18@sha256:2358fcba361ed2233a5ed81b5fe4ca779ccb304120ce531a3bf51c0ed7e2bc11
     environment:
       PGHOST: postgres
-      PGUSER: agentes
+      PGUSER: dougbot
       PGPASSWORD: "${POSTGRES_PASSWORD}"
-      PGDATABASE: agentes
+      PGDATABASE: dougbot
     entrypoint:
       - sh
       - -c
@@ -132,14 +134,14 @@ services:
     # Os números de WhatsApp do app: o Evolution Go (Apache-2.0) guarda a sessão do WhatsApp Web de cada
     # número e manda os eventos ao servidor, que guarda as conversas. Nenhuma porta publicada: só o
     # servidor fala com ele. A sessão fica em dados/whatsapp (dentro da cota) e nos bancos evogo_* do
-    # Postgres do cliente, que o backup do doug-cliente (só o banco agentes) não leva: depois de uma
+    # Postgres do cliente, que o backup do doug-cliente (só o banco dougbot) não leva: depois de uma
     # restauração, cada número entra de novo pelo QR code.
     image: "${WHATSAPP_GATEWAY_IMAGE:-ghcr.io/dougbotapp/whatsapp:latest}"
     environment:
       SERVER_PORT: "8080"
       GLOBAL_API_KEY: "${WHATSAPP_GATEWAY_KEY:-${POSTGRES_PASSWORD}}"
-      POSTGRES_AUTH_DB: "postgresql://agentes:${POSTGRES_PASSWORD}@postgres:5432/evogo_auth?sslmode=disable"
-      POSTGRES_USERS_DB: "postgresql://agentes:${POSTGRES_PASSWORD}@postgres:5432/evogo_users?sslmode=disable"
+      POSTGRES_AUTH_DB: "postgresql://dougbot:${POSTGRES_PASSWORD}@postgres:5432/evogo_auth?sslmode=disable"
+      POSTGRES_USERS_DB: "postgresql://dougbot:${POSTGRES_PASSWORD}@postgres:5432/evogo_users?sslmode=disable"
       # O servidor guarda as conversas; o gateway não guarda nenhuma.
       DATABASE_SAVE_MESSAGES: "false"
       # Arquivo nunca vai no evento: o servidor pede quando quer.
@@ -225,7 +227,7 @@ services:
 
 volumes:
   meeting-account:
-    name: "doug-${DOUG_CLIENT_CODE}-meeting-account"
+    name: "${DOUG_MEETING_VOLUME:-doug-${DOUG_CLIENT_CODE}-meeting-account}"
 
 networks:
   # A rede é só deste cliente: nenhum outro cliente enxerga o Postgres dele. A sub-rede é fixa,

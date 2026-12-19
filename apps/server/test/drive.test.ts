@@ -115,7 +115,7 @@ test("storage API: masked settings, test before switching, migrate", async () =>
 });
 
 test("storage API: where this server keeps files, with the folder only outside a container", async () => {
-  const folder = "/home/walter/.agentes/files";
+  const folder = "/home/walter/.dougbot/files";
   const desktop = await createTestServer({ platformKind: "disk", env: { FILES_DIR: folder, INSTALL_MODE: "desktop" } });
   try {
     const owner = browser(desktop);

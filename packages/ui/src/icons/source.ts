@@ -4,8 +4,8 @@ import type { IconShape } from "./types";
 export const sourceIcons = {
   /** docs/design/icons/agente.svg */
   agent: [
-    ["path", { d: "M7 3h6a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4H3V7a4 4 0 0 1 4-4z" }],
-    ["path", { d: "M8 8.5v2M12 8.5v2" }],
+    ["path", { d: "M6 3.5h6.5l4 4V14a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 14V6A2.5 2.5 0 0 1 6 3.5Z" }],
+    ["path", { d: "M8 9v2M12 9v2" }],
   ],
   /** docs/design/icons/aguardando.svg */
   waiting: [

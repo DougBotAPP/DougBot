@@ -357,7 +357,7 @@ test("a CLI in a sandbox of its own isn't named the agent's containers service, 
 });
 
 test("Gemini: the sign-in in its file everywhere; on Windows the account's folder is also the profile and app data", () => {
-  const dir = "C:\\Users\\ana\\.agentes\\accounts\\antigravity\\0193eeee-0000-7000-8000-0000000000e1";
+  const dir = "C:\\Users\\ana\\.dougbot\\accounts\\antigravity\\0193eeee-0000-7000-8000-0000000000e1";
   const user = {
     PATH: "C:\\Windows\\System32",
     USERPROFILE: "C:\\Users\\ana",

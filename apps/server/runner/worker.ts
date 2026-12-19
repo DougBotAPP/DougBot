@@ -14,6 +14,7 @@ import {
   parseAccess,
   parsePause,
   type TurnContext,
+  uploadHeaderOf,
 } from "@dougbot/adapters/machine-protocol";
 import { realFoldersFor } from "./access";
 import { type AccountGrant, agentAccountHome, agentAccountsDir, grantOf, lentAccounts } from "./accounts";
@@ -35,6 +36,7 @@ import { readLines } from "./lines";
 import { McpBridge, type McpTaskInfo, mcpSocketPath } from "./mcp";
 import { RUNNER_COMMAND } from "./names";
 import { agentWorkspace } from "./paths";
+import { PULL_ID_HEADER } from "./pull";
 import type { FetchLike } from "./push";
 import { ENTER_MS, type ScopeKind, type Spawn, spawnGated } from "./scope-gate";
 import { type ActivatedSecret, agentSecrets, dropStoredSiteSecrets, handleSecret, secretValue } from "./secrets";
@@ -505,8 +507,8 @@ export class WorkerLink {
    */
   readonly fetch: FetchLike = async (_url, init) => {
     const headers = new Headers(init.headers as Record<string, string>);
-    if (init.method === "GET") return this.pull(headers.get("x-agentes-pull-id") ?? "", init.signal ?? undefined);
-    const uploadId = headers.get("x-agentes-upload-id") ?? "";
+    if (init.method === "GET") return this.pull(headers.get(PULL_ID_HEADER) ?? "", init.signal ?? undefined);
+    const uploadId = uploadHeaderOf((name) => headers.get(name), "uploadId") ?? "";
     // Whatever shape the body has: `pushPath` hands a file over 256 KB as a stream of pieces (`inPieces`), which
     // read as nothing here once sent only the hash of the whole, so the server refused it as damaged.
     const body = await uploadBytes(init.body);
@@ -536,8 +538,8 @@ export class WorkerLink {
           type: "upload.end",
           uploadId,
           contentType: headers.get("content-type") ?? "",
-          name: headers.get("x-agentes-file-name") ?? "",
-          sha256: headers.get("x-agentes-sha256") ?? "",
+          name: uploadHeaderOf((name) => headers.get(name), "name") ?? "",
+          sha256: uploadHeaderOf((name) => headers.get(name), "sha256") ?? "",
         } satisfies WorkerLinkFrame),
       );
     });

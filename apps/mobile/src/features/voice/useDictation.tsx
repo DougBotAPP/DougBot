@@ -35,6 +35,7 @@ import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
 import { clamp01W, DICTATION_BRIDGE_SHADER, shockwaveEnvelope, warningShiftRgb } from "@/ui/motion/vidro-lima";
 import { getVidroEffect } from "@/ui/motion/vidro-skia";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { holdDictation, onDictationRequest, takeDictation } from "./dictation-request";
 import { LiveWave, RecordingDot, SlideHint } from "./LiveWave";
 import { dictateRecording, queueVoice } from "./outbox";
@@ -173,6 +174,7 @@ export function useDictation(input: {
     onSendText,
   } = input;
   const { t, i18n } = useTranslation();
+  const simple = useSimpleMode();
   const { colors: c, scheme } = useTheme();
   const qc = useQueryClient();
   const toast = useToast();
@@ -668,7 +670,7 @@ export function useDictation(input: {
   const active = phase !== "idle";
   const held = message && mic === "hold";
   const locked = message && mic === "locked";
-  const green = glassLook(scheme, "green");
+  const green = glassLook(scheme, "green", simple);
 
   const micNode = (
     <MicKey
@@ -781,7 +783,8 @@ export function GlassRound({
   ink: string;
   scheme: "dark" | "light";
 }) {
-  const look = glassLook(scheme, "clear");
+  const simple = useSimpleMode();
+  const look = glassLook(scheme, "clear", simple);
   return (
     <PressScale
       to={0.9}
@@ -845,7 +848,8 @@ function MicKey({
   const grow = useSharedValue(0);
   const bridgeClock = useSharedValue(0);
   const darkFlag = scheme === "dark" ? 1 : 0;
-  const bridgeEffect = getVidroEffect("dictation-bridge", DICTATION_BRIDGE_SHADER);
+  const simple = useSimpleMode();
+  const bridgeEffect = simple ? null : getVidroEffect("dictation-bridge", DICTATION_BRIDGE_SHADER);
   const showBridge = (grown || recording || rippling) && !reduced && Boolean(bridgeEffect);
   const isRecording = recording ? 1 : 0;
 
@@ -930,7 +934,7 @@ function MicKey({
           accessibilityLabel={label}
           // The field's green circle as its other main buttons are (`Composer`): one solid fill on a true circle, no
           // per-side rim or clip, which iOS cut at the edges, grown a quarter while held too.
-          style={[styles.button, fill ? { backgroundColor: fill.solid } : null, style]}
+          style={[styles.button, fill ? { backgroundColor: fill.solid } : null, simple && styles.simpleButton, style]}
         >
           <View style={styles.center}>
             {loading ? <ActivityIndicator size="small" color={ink} /> : <Icon name={icon} size={20} color={ink} />}
@@ -943,8 +947,9 @@ function MicKey({
 
 /** Above the held microphone: the lock and its arrow, in clear frosted glass, rising with upward bounce glow. */
 export function LockPill({ dy }: { dy: SharedValue<number> }) {
+  const simple = useSimpleMode();
   const { scheme, colors } = useTheme();
-  const look = glassLook(scheme, "clear");
+  const look = glassLook(scheme, "clear", simple);
   const restBottomRim = look.rim.borderBottomColor;
   const { t } = useTranslation();
   const style = useAnimatedStyle(() => {
@@ -974,6 +979,7 @@ export function LockPill({ dy }: { dy: SharedValue<number> }) {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  simpleButton: { borderRadius: SIMPLE_LAYOUT.buttonRadius },
   button: { width: BUTTON, height: BUTTON, borderRadius: BUTTON / 2, borderCurve: "circular" },
   micWrap: { width: BUTTON, height: BUTTON },
   bridgeCanvas: {

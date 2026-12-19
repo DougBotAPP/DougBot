@@ -207,6 +207,19 @@ describe("the steps sheet's timeline", () => {
 });
 
 describe("the conversation's glass", () => {
+  test("simple mode keeps incoming and outgoing bubbles distinct without a directional highlight", () => {
+    for (const scheme of ["dark", "light"] as const) {
+      const mine = bubbleGlass(scheme, true, true);
+      const theirs = bubbleGlass(scheme, false, true);
+      expect(mine.base).not.toBe(theirs.base);
+      for (const { base, look } of [mine, theirs]) {
+        expect(base).toBe(look.solid);
+        expect(new Set(Object.values(look.rim)).size).toBe(1);
+        expect(contrast(look.ink, base)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   test("mine is neutral in dark and pale green in light, flat; a bubble's rim is a border", () => {
     // One solid surface each (docs/adr/doug-0070-native-chrome.md, §5): mine a step lighter than theirs in dark.
     expect(bubbleGlass("dark", true).base).not.toBe(bubbleGlass("dark", false).base);

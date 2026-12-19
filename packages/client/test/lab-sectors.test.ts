@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  arrangementOf,
+  byFolder,
+  byKind,
   bySector,
   chatList,
+  DEFAULT_ARRANGEMENT,
   type Listed,
   sectorFolders,
   sectorOfTab,
@@ -59,5 +63,45 @@ describe("sectors in the lab's list", () => {
   test("with no sector, everything is the rest", () => {
     expect(bySector(rows, []).sectors).toEqual([]);
     expect(bySector(rows, []).rest).toHaveLength(rows.length);
+  });
+});
+
+describe("Todas grouped as the person chose (addendum 2026-12-18)", () => {
+  const rows = [
+    { key: "c:general", name: "geral", at: "2026-12-18T10:00:00Z" },
+    { key: "a:ada", name: "Ada", at: "2026-12-18T09:00:00Z" },
+    { key: "p:bia", name: "Bia", at: "2026-12-18T08:00:00Z" },
+    { key: "a:atlas", name: "Atlas", at: null },
+  ] as const satisfies readonly Listed[];
+
+  test("by kind: agents, people, groups, each in the order the rows came; an empty kind left out", () => {
+    expect(byKind(rows).map((p) => [p.kind, p.rows.map((r) => r.name)])).toEqual([
+      ["agents", ["Ada", "Atlas"]],
+      ["people", ["Bia"]],
+      ["groups", ["geral"]],
+    ]);
+    expect(byKind(rows.filter((r) => r.key.startsWith("a:"))).map((p) => p.kind)).toEqual(["agents"]);
+  });
+
+  test("by category: in the person's order, an empty one left out, a conversation in two shown in the first", () => {
+    const folders = [
+      { id: "f0", name: "Vazia", items: ["a:nobody"] },
+      { id: "f1", name: "Clientes", items: ["a:ada", "c:general"] },
+      { id: "f2", name: "Interno", items: ["a:ada", "p:bia"] },
+    ];
+    const out = byFolder(rows, folders);
+    expect(out.folders.map((f) => [f.folder.name, f.rows.map((r) => r.name)])).toEqual([
+      ["Clientes", ["geral", "Ada"]],
+      ["Interno", ["Bia"]],
+    ]);
+    expect(out.rest.map((r) => r.name)).toEqual(["Atlas"]);
+  });
+
+  test("a saved choice read back: anything unknown is the default's, rows with names in categories", () => {
+    expect(arrangementOf(null)).toEqual(DEFAULT_ARRANGEMENT);
+    expect(DEFAULT_ARRANGEMENT).toEqual({ group: "category", pins: "rows" });
+    expect(arrangementOf({ group: "kind", pins: "faces" })).toEqual({ group: "kind", pins: "faces" });
+    expect(arrangementOf({ group: "alphabet", pins: 3 })).toEqual(DEFAULT_ARRANGEMENT);
+    expect(arrangementOf("faces")).toEqual(DEFAULT_ARRANGEMENT);
   });
 });

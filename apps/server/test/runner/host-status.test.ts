@@ -57,7 +57,7 @@ async function runner(home: string, ...args: string[]) {
   const proc = Bun.spawn([process.execPath, RUNNER, ...args], {
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, AGENTES_RUNNER_HOME: home, HOME: home, TERM: "dumb" },
+    env: { ...process.env, DOUGBOT_RUNNER_HOME: home, HOME: home, TERM: "dumb" },
   });
   const [stdout, stderr, exit] = await Promise.all([
     new Response(proc.stdout).text(),

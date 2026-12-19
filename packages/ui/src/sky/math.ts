@@ -240,10 +240,7 @@ export function riseColumn(
   return rand() * w;
 }
 
-/**
- * Pixel agents stay out of every sky: the little 9×9 figure is the original project's mark, and on DougBot it read as
- * someone else's logo flying by (a sign-in's burst, the login horizon, the onboarding bar). The skies keep their light.
- */
+/** DougBot's skies contain light and clouds only. */
 export const PIXEL_AGENTS_SHOWN = false;
 
 /** Draws one pixel agent at (x, y), `k` sky pixels per sprite pixel, skipping pixels where `skip` says so. */

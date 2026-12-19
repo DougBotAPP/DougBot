@@ -1,10 +1,11 @@
 import { type CSSProperties, useMemo } from "react";
-import { brandName, PIXEL_ART } from "../brand/doug";
+import { PIXEL_ART } from "../brand/doug";
 import { cx } from "../cx";
 import { useDawn } from "../hooks/useDawn";
 import { HOSTING_CAST, type Hosting, teamSky } from "../sky/team";
 import { Avatar } from "./Avatar";
 import { ComputerPortrait } from "./Computer";
+import { DougMark } from "./Logo";
 import { PixelSky } from "./PixelSky";
 
 export type { Hosting };
@@ -100,7 +101,7 @@ function VectorCloud() {
 
 /**
  * The desktop app's "Onde seu workspace vai ficar?" drawn (ADR 0066 §1, amended 2026-11-14): the team under the place
- * picked, day in every one: the Cloud as the agentes.chat agent on a cloud, this computer as its portrait (`computer`),
+ * picked, day in every one: Doug on a cloud, this computer as its portrait (`computer`),
  * one always on as the server tower. Decorative: the words beside it say the same.
  */
 export function PlaceScene({
@@ -140,15 +141,7 @@ export function PlaceScene({
         <span className="ac-place__subject" key={place}>
           {place === "cloud" ? (
             <span className="ac-place__brand">
-              <Avatar
-                kind="agent"
-                name={brandName()}
-                appearance={{ color: "sky", eyes: "round" }}
-                size="xl"
-                framed={false}
-                state="idle"
-                expression="happy"
-              />
+              <DougMark size={76} />
               {PIXEL_ART ? <PixelCloud /> : <VectorCloud />}
             </span>
           ) : (

@@ -207,6 +207,9 @@
   },
   "start": {
     "browser": "Google kaydını tarayıcıda tamamla",
+    "openHere": "DougBot’u yalnızca bu cihazda aç ({{device}})",
+    "openPublic": "DougBot’u aç ve mydoug.app üzerinde yayınla",
+    "options": "Erişim ve gizlilik",
     "google": "Google ile kaydol ve mydoug.app’te yayımla",
     "local": "Yerel hesap kullan",
     "publish": "Google ile oturum açmadan önce DougBot, HTTPS trafiğini yöneten Cloudflare üzerinden internete açılır.",
@@ -505,7 +508,7 @@
     "restoreUnreadable": "O yedek açılamıyor. Diğerini dene.",
     "erase": "Sil ve baştan başla…",
     "eraseTitle": "DougBot bu {{device}} üzerinde silinsin mi?",
-    "eraseBody": "Çalışma alanları, onları kullanan herkes için her cihazda kaybolur. Verileri {{path}} konumuna taşınır ve orada kalır. Ajanlarının bu {{device}} üzerinde tuttukları, örneğin tarayıcıları ve oturum açmaları, silinir. Ajanların ~/agentes içindeki dosyaları senindir ve oldukları yerde kalır. Sonra onu yeni bir sahiple yeniden kurarsın.",
+    "eraseBody": "Çalışma alanları, onları kullanan herkes için her cihazda kaybolur. Verileri {{path}} konumuna taşınır ve orada kalır. Ajanlarının bu {{device}} üzerinde tuttukları, örneğin tarayıcıları ve oturum açmaları, silinir. Ajanların ~/dougbot içindeki dosyaları senindir ve oldukları yerde kalır. Sonra onu yeni bir sahiple yeniden kurarsın.",
     "eraseConfirm": "Sil",
     "erased": "Silindi. Eski verileri {{path}} konumunda.",
     "eraseMoveFailed": "Veriler taşınamadı, bu yüzden hiçbir şey silinmedi ve veriler {{path}} konumunda duruyor. Yeniden başlatana kadar durdurulmuş kalır.",

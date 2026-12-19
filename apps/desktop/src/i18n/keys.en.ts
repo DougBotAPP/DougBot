@@ -220,6 +220,9 @@ export const desktopEn = {
   /** The first screen where this build carries the server (docs/adr/doug-0154-start-here.md): a new team here. */
   start: {
     browser: "Finish signing up with Google in your browser",
+    openHere: "Open DougBot only on this {{device}}",
+    openPublic: "Open DougBot and publish on mydoug.app",
+    options: "Access and privacy",
     google: "Sign up with Google and publish on mydoug.app",
     local: "Use a local account",
     publish: "Before Google sign-in, your DougBot goes online through Cloudflare, which handles HTTPS.",
@@ -563,12 +566,12 @@ export const desktopEn = {
     erase: "Erase and start over…",
     eraseTitle: "Erase DougBot on this {{device}}?",
     eraseBody:
-      "Its workspaces go for everyone who uses them, on every device. Its data moves to {{path}} and stays there. What its agents kept on this {{device}}, such as their browsers and sign-ins, is deleted. The agents' files in ~/agentes are yours and stay where they are. Then you set it up again with a new owner.",
+      "Its workspaces go for everyone who uses them, on every device. Its data moves to {{path}} and stays there. What its agents kept on this {{device}}, such as their browsers and sign-ins, is deleted. The agents' files in ~/dougbot are yours and stay where they are. Then you set it up again with a new owner.",
     eraseConfirm: "Erase it",
     erased: "Erased. Its old data is in {{path}}.",
     eraseMoveFailed:
       "Its data couldn't be moved, so nothing was erased and it stays in {{path}}. It's stopped until you start it again.",
-    /** Another agentes-server, started outside the app, holds the folder's lock, so the folder can't move. */
+    /** Another dougbot-server, started outside the app, holds the folder's lock, so the folder can't move. */
     eraseHeld: "Another DougBot server is using its folder, so nothing was erased. Stop that server, then try again.",
     noPassword: "Add a password to sign in from your phone and other computers.",
     addPassword: "Add a password",

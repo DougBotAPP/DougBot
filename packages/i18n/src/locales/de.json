@@ -513,6 +513,8 @@
     "pinned": "Oben angeheftet",
     "moveLeft": "Nach links verschieben",
     "moveRight": "Nach rechts verschieben",
+    "moveUp": "Nach oben",
+    "moveDown": "Nach unten",
     "full": {
       "agents": "Du hast schon 5 Agenten angeheftet. Löse einen, um diesen anzuheften.",
       "channels": "Du hast schon 5 Kanäle angeheftet. Löse einen, um diesen anzuheften.",
@@ -674,6 +676,7 @@
       "whyOther": "Von {{name}} eingerichtet am {{date}}",
       "full": "Ganzen Bericht ansehen",
       "hideFull": "Ganzen Bericht ausblenden",
+      "hideDetails": "Details ausblenden",
       "details": "Details ansehen",
       "open": "Routine öffnen",
       "pause": "Pausieren"
@@ -952,6 +955,19 @@
     "unread": "Ungelesen",
     "noUnread": "Nichts ungelesen.",
     "pinned": "Angeheftet",
+    "arrange": {
+      "title": "Liste ordnen",
+      "groupBy": "Gruppieren nach",
+      "group": {
+        "category": "Kategorie",
+        "kind": "Art",
+        "none": "Nicht gruppieren"
+      },
+      "pins": {
+        "rows": "Mit Namen",
+        "faces": "Nur Gesicht"
+      }
+    },
     "noMatch": "Keine Unterhaltung mit diesem Namen.",
     "pages": "Seiten",
     "memory": "Gedächtnis",
@@ -1036,7 +1052,8 @@
     },
     "sectors": {
       "rest": "Weitere Unterhaltungen",
-      "edit": "Bereiche bearbeiten"
+      "edit": "Bereiche bearbeiten",
+      "moveTo": "In Bereich verschieben"
     },
     "review": {
       "video": "Video",
@@ -1194,6 +1211,7 @@
       "approvalsHint": "was schon entschieden ist",
       "notificationsHint": "alles, was passiert ist",
       "memoryHint": "was die Agenten gelernt haben",
+      "widgetsHint": "deine Startbildschirm-Widgets",
       "doing_one": "{{count}} gerade in Arbeit",
       "doing_other": "{{count}} gerade in Arbeit",
       "auto_one": "{{count}} automatisch",
@@ -1339,9 +1357,11 @@
       "notificationsSub": "Entscheidungen und Kundenanfragen",
       "notificationsOn": "An",
       "notificationsOff": "Aus",
+      "simpleMode": "Einfacher Modus",
+      "simpleModeHelp": "Reduziert visuelle Effekte und klappt die Details der Routineberichte ein.",
       "devMode": "Dev-Modus",
       "devModeOff": "Zeigt die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Logs",
-      "devModeOn": "Für dich an. Die anderen Mitglieder behalten den einfachen Modus."
+      "devModeOn": "Die technischen Einstellungen sind für dich sichtbar."
     },
     "dev": {
       "mcp": "MCP-Konnektoren",
@@ -2353,6 +2373,60 @@
       "more": "Mehr anzeigen",
       "add_one": "{{count}} Datei hinzufügen",
       "add_other": "{{count}} Dateien hinzufügen"
+    },
+    "policy": {
+      "label": "Kundenportal",
+      "optional": "Optional (freie Bewegung)",
+      "required": "Verpflichtend (nur über das Portal)",
+      "optionalShort": "Freiwillig",
+      "requiredShort": "Pflicht",
+      "optionalHint": "Karten können durch alle Phasen bewegt werden, externe Freigaben erfassen und manuell als geliefert markiert werden.",
+      "requiredHint": "Karten ohne Portal-Beitrag bleiben in Produktion, bis sie an das Kundenportal gesendet werden.",
+      "saved": "Einstellung für das Kundenportal aktualisiert.",
+      "requiredError": "Dieser Kunde verlangt den Versand über das Freigabeportal vor weiteren Phasen. Sende über das Portal oder stelle den Kunden auf optional um.",
+      "gatedHint": "Portal für diesen Kunden verpflichtend. Sende über das Portal oder ändere die Kundeneinstellung für manuelles Verschieben."
+    },
+    "externalApproval": {
+      "action": "Externe Freigabe erfassen",
+      "title": "Externe Freigabe erfassen",
+      "text": "Speichere eine außerhalb des Portals erteilte Freigabe und verschiebe die Karte zu Freigegeben.",
+      "channel": "Freigabekanal",
+      "channelOptional": "Freigabekanal (optional)",
+      "channelNone": "Nicht angegeben",
+      "channels": {
+        "whatsapp": "WhatsApp",
+        "email": "E-Mail",
+        "in_person": "Persönlich",
+        "phone": "Telefon",
+        "other": "Sonstiges"
+      },
+      "note": "Notiz (optional)",
+      "notePlaceholder": "Vom Kunden per WhatsApp nach Prüfung des finalen Layouts freigegeben",
+      "confirm": "Freigabe speichern",
+      "done": "Externe Freigabe für „{{title}}“ gespeichert.",
+      "badge": "Freigegeben per {{channel}}",
+      "approvedManually": "Manuell freigegeben"
+    },
+    "manualStage": {
+      "moveHeading": "In Phase verschieben",
+      "markDelivered": "Als geliefert markieren",
+      "deliveredBadge": "Manuell geliefert",
+      "deliveredDone": "„{{title}}“ als geliefert markiert.",
+      "movedDone": "„{{title}}“ nach {{column}} verschoben.",
+      "deliveredBy": "Geliefert von {{name}}",
+      "approvedBy": "Freigegeben von {{name}}",
+      "postedTitle": "Veröffentlicht und geliefert"
+    },
+    "cardHistory": {
+      "title": "Bewegungsverlauf",
+      "empty": "Noch keine Phasenwechsel erfasst.",
+      "stageChanged": "Von {{from}} nach {{to}} verschoben",
+      "stageSet": "Nach {{to}} verschoben",
+      "externalApproved": "Externe Freigabe erfasst",
+      "externalApprovedVia": "Externe Freigabe per {{channel}} erfasst",
+      "delivered": "Als geliefert markiert",
+      "sentToPortal": "An das Kundenportal gesendet",
+      "by": "von {{name}}"
     }
   },
   "liveVoice": {
@@ -2738,7 +2812,7 @@
       "start": "Starten",
       "change": "Etwas ändern",
       "started": "Gestartet",
-      "startedToast": "Der Plan hat begonnen: Er bleibt oben im Thread angeheftet und in .agentes/mission.md.",
+      "startedToast": "Der Plan hat begonnen: Er bleibt oben im Thread angeheftet und in .dougbot/mission.md.",
       "ownerStarts": "Nur {{name}} kann ihn starten",
       "see": "Plan ansehen",
       "after": {
@@ -6925,15 +6999,15 @@
       },
       "self": {
         "title": "Lieber auf deinem eigenen Server?",
-        "lead": "Kostenlos. Füge das auf einem Linux-Server ins Terminal ein:",
+        "lead": "Öffne den privaten Link im Terminal, um dein Konto zu erstellen. Gib ihn nicht weiter.",
         "guide": "Installationsanleitung",
-        "apps": "Apps herunterladen",
+        "apps": "Am Computer ausprobieren",
         "jump": "Auf dem eigenen Server betreiben"
       },
       "hero": {
         "eyebrow": "Open Source · Kostenlos selbst hosten",
         "title": "Deine rechte Hand, mit einem ganzen KI-Team.",
-        "lead": "Doug ist dein CEO. Er führt den Betrieb und leitet ein Team von Spezialisten, vom Management bis zur Agentur. Kostenlos auf deinem eigenen Server installieren, oder von unserem Team in deinem Unternehmen einführen lassen.",
+        "lead": "Doug leitet dein KI-Team von der Planung bis zur Gestaltung. Teste ihn am Computer oder lass unser Team ihn in deiner Firma einrichten.",
         "hello": "Hallo, ich bin Doug.",
         "talk": "Mit Doug sprechen",
         "ask": "Womit fangen wir an?",
@@ -7001,11 +7075,12 @@
       "start": {
         "eyebrow": "Open Source",
         "title": "Installier es selbst, kostenlos.",
-        "lead": "DougBot ist Open Source (AGPL-3.0). Betreib es auf deinem eigenen Server, mit deinen Daten, und bring die App auf jeden Computer.",
+        "lead": "Gib unter macOS, Windows oder Linux deinen Namen und deine E-Mail-Adresse ein und öffne DougBot nur auf diesem Computer. Docker ist nicht nötig.",
         "label": "Wo installieren",
         "server": "Eigener Server",
-        "serverTitle": "Auf deinem Server oder VPS",
-        "serverNote": "Der Installer stellt ein paar Fragen (Enter übernimmt den Standard), und der Server aktualisiert sich selbst, wenn eine neue Version erscheint.",
+        "serverTitle": "Auf deinem Linux-VPS",
+        "vps": "Der Befehl erstellt über Cloudflare eine öffentliche HTTPS-Adresse auf mydoug.app. Er stellt keine Fragen und richtet keinen Computer für Agenten ein.",
+        "serverNote": "Geführte oder private Einrichtung (Tailscale oder nur dieser Computer)",
         "desktopTitle": "Die App für {{system}}",
         "docs": "Dokumentation"
       },
@@ -7458,14 +7533,14 @@
   },
   "onboarding": {
     "first": {
-      "title": "Bau dein KI-Team auf.",
+      "title": "Mit Doug starten",
       "lead": "Für wen ist dieser Bereich?",
       "personal": "Persönlich",
       "personalText": "Nur du und Doug.",
       "pro": "Beruflich",
       "proText": "Deine Firma, deine Leute und die Agenten.",
       "companyTitle": "Deine Firma.",
-      "companyLead": "Doug liest das, bevor er das Team aufbaut.",
+      "companyLead": "Doug passt das erste Ergebnis mit diesen Angaben an dein Unternehmen an.",
       "shortcut": "Öffentliche Kurzadresse (optional)",
       "reserve": "Reservieren",
       "shortcutHint": "Ein fester Name für diesen Server. Die bisherige Adresse bleibt gültig.",
@@ -7489,10 +7564,21 @@
       "pickCrew_one": "Bringt 1 Spezialisten aus seinem Team mit",
       "pickCrew_other": "Bringt {{count}} Spezialisten aus seinem Team mit",
       "skip": "Überspringen",
-      "aiTitle": "Verbinde deinen Plan.",
-      "aiLead": "Nutze ein Abo, starte kostenlos oder verbinde einen API-Schlüssel.",
+      "aiTitle": "Welche KI soll Doug nutzen?",
+      "aiLead": "Nutze dein Abo, eine kostenlose Option oder einen API-Schlüssel.",
       "next": "Weiter",
-      "opening": "DougBot wird geöffnet…"
+      "opening": "DougBot wird geöffnet…",
+      "changeBusiness": "Zum Ändern tippen",
+      "hello": "Hallo, ich bin {{name}}.",
+      "hello_female": "Hallo, ich bin {{name}}.",
+      "solo": "Nur mit Doug starten",
+      "chooseTeam": "Mein Team auswählen",
+      "week": "Meine Woche planen",
+      "notes": "Meine Notizen ordnen",
+      "compare": "Zwei Optionen vergleichen",
+      "campaign": "Eine Kampagne erstellen",
+      "customer": "Eine Kundenantwort entwerfen",
+      "competition": "Meine Konkurrenz analysieren"
     },
     "stepsLabel": "Schritte für den Start",
     "deleteLink": "Diesen Workspace löschen",
@@ -7878,15 +7964,13 @@
         "paused": "Mit MCP verbinden ist aus, solange dieser Workspace pausiert ist. Hol die Agenten vorerst auf diesem Weg."
       },
       "otherName": "Andere App",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "Leg openbot-import.json (aus dem Migrator von OpenBot) oder openbot-transfer.json (aus dem Instanz-Transfer) hier ab, oder die .zip-Datei, in der sie kam.",
         "openmausbot": "In OpenMausBot: Rechtsklick auf das Team → Team teilen… → Datei speichern.",
         "hermes": "Führe in einem Terminal `hermes profile export` mit dem Namen des Profils aus und leg die .tar.gz hier ab. Oder zieh den Ordner `~/.hermes` hierher, um alle Profile mitzubringen.",
         "openclaw": "Zieh den ganzen Ordner `~/.openclaw` hierher (er bringt alle Agenten mit) oder nur einen Workspace. Auf dem Mac zeigt ⌘⇧. versteckte Ordner in der Dateiauswahl.",
         "paperclip": "Zieh den Paketordner (den mit COMPANY.md) hierher, leg eine .zip davon ab oder füge den GitHub-Link ein.",
-        "agenteschat": "Im anderen Workspace: Einstellungen → Import und Export → Datei herunterladen. Leg dann die .json hier ab.",
-        "agentes-chat": "In agentes.chat: Einstellungen → Import und Export → Datei herunterladen. Leg dann die .json hier ab."
+        "dougbot": "Im anderen Workspace: Einstellungen → Import und Export → Datei herunterladen. Leg dann die .json hier ab."
       },
       "whereOther": "Lade die Datei aus dem anderen Workspace herunter und leg die .json hier ab.",
       "whereOtherLink": "Aus {{org}} herunterladen",
@@ -8165,6 +8249,7 @@
       "moonshot": "Kimi-Schlüssel beginnen mit sk-. Prüfe ihn und füge ihn noch einmal ein.",
       "zai": "Füge den ganzen Z.ai-Schlüssel ohne Leerzeichen ein. Prüfe ihn und füge ihn noch einmal ein.",
       "minimax": "Füge den ganzen MiniMax-Schlüssel ohne Leerzeichen ein. Schlüssel, die mit sk-cp- beginnen, gehören zum Abo und funktionieren hier nicht.",
+      "meta": "Muse-Schlüssel beginnen mit LLM_. Prüfe ihn und füge ihn noch einmal ein.",
       "openrouter": "OpenRouter-Schlüssel beginnen mit sk-or-v1-. Prüfe ihn und füge ihn noch einmal ein.",
       "commandcode": "Füge den ganzen Command-Code-Schlüssel ohne Leerzeichen ein. Prüfe ihn und füge ihn noch einmal ein.",
       "opendesign": "Füge den ganzen OpenDesign-Schlüssel ohne Leerzeichen ein. Prüfe ihn und füge ihn noch einmal ein."
@@ -14319,7 +14404,7 @@
       "signature": "Signatur",
       "signedOff": "Aus: Der Agent bekommt jeden Aufruf an die Adresse.",
       "signedOn": "An: Nur Aufrufe, die mit dem Secret signiert sind, kommen durch.",
-      "signedHelp": "Sende den HMAC-SHA256 des Bodys (bei einem GET-Aufruf: seines Query-Strings, ohne das ?) in X-Agentes-Signature (sha256=…). GitHubs X-Hub-Signature-256 funktioniert auch.",
+      "signedHelp": "Sende den HMAC-SHA256 des Bodys (bei einem GET-Aufruf: seines Query-Strings, ohne das ?) in X-DougBot-Signature (sha256=…). GitHubs X-Hub-Signature-256 funktioniert auch.",
       "addSecret": "Signatur verlangen",
       "newSecret": "Neues Secret",
       "newSecretTitle": "Neues Secret erstellen?",
@@ -18980,32 +19065,32 @@
       "supabase": {
         "1": "Öffne den SQL Editor in deinem Supabase-Projekt und führ den Befehl unten aus (ändere das Passwort).",
         "2": "Kopier unter Project Settings → Database den URI-Verbindungsstring.",
-        "3": "Ersetz darin Benutzer und Passwort durch agentes_leitura und das Passwort, das du gewählt hast, und füg ihn hier ein."
+        "3": "Ersetz darin Benutzer und Passwort durch dougbot_leitura und das Passwort, das du gewählt hast, und füg ihn hier ein."
       },
       "neon": {
         "1": "Öffne den SQL Editor in deinem Neon-Projekt und führ den Befehl unten aus (ändere das Passwort).",
         "2": "Kopier unter Connect die Adresse deiner Datenbank.",
-        "3": "Ersetz darin Benutzer und Passwort durch agentes_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
+        "3": "Ersetz darin Benutzer und Passwort durch dougbot_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
       },
       "railway": {
         "1": "Öffne im Postgres-Dienst Data → Query und führ den Befehl unten aus (ändere das Passwort).",
         "2": "Kopier unter Variables `DATABASE_PUBLIC_URL` (`DATABASE_URL` ist intern und funktioniert von hier aus nicht).",
-        "3": "Ersetz darin Benutzer und Passwort durch agentes_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
+        "3": "Ersetz darin Benutzer und Passwort durch dougbot_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
       },
       "rds": {
         "1": "Verbinde dich mit deinem üblichen Tool mit der Datenbank und führ den Befehl unten aus (ändere das Passwort).",
         "2": "Kopier unter Connectivity & security den Endpoint. Die Datenbank braucht öffentlichen Zugriff auf Port 5432.",
-        "3": "Bau die Adresse postgres://agentes_leitura:passwort@endpoint:5432/datenbank und füg sie hier ein."
+        "3": "Bau die Adresse postgres://dougbot_leitura:passwort@endpoint:5432/datenbank und füg sie hier ein."
       },
       "render": {
         "1": "Verbinde dich mit dem PSQL-Befehl von der Seite der Datenbank und führ den Befehl unten aus (ändere das Passwort).",
         "2": "Kopier unter Connections die External Database URL.",
-        "3": "Ersetz darin Benutzer und Passwort durch agentes_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
+        "3": "Ersetz darin Benutzer und Passwort durch dougbot_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
       },
       "other": {
         "1": "Bitte die Person, die sich um die Datenbank kümmert, den Befehl unten auszuführen (mit einem eigenen Passwort).",
         "2": "Frag sie nach der öffentlichen Adresse des Servers, seinem Port und dem Namen der Datenbank.",
-        "3": "Bau die Adresse postgres://agentes_leitura:passwort@server:5432/datenbank und füg sie hier ein."
+        "3": "Bau die Adresse postgres://dougbot_leitura:passwort@server:5432/datenbank und füg sie hier ein."
       }
     },
     "howAll": "Um alle Datenbanken zu lesen (Postgres 14 oder neuer).",
@@ -20181,7 +20266,8 @@
       "outageTitle": "Dieser {{device}} hat {{ago}} die Verbindung verloren",
       "toolsOff": "Auf diesem {{device}} aus. Schalte es in den Einstellungen der App unter Tools ein.",
       "noReport": "Dieser {{device}} hat noch nicht gemeldet, was er erlaubt. Aktualisiere die App.",
-      "update": "App aktualisieren"
+      "update": "App aktualisieren",
+      "outdated": "Aktualisiere die DougBot-App auf diesem {{device}}, um das von hier zu öffnen."
     },
     "host": {
       "label": "Computer dieses Servers",
@@ -27200,6 +27286,9 @@
       "on": "YouTube · {{channel}}",
       "site": "YouTube"
     },
+    "handoff": {
+      "text": "{{from}} hat die Unterhaltung an {{to}} übergeben."
+    },
     "speedFallback": {
       "text": "ChatGPT hat die schnelle Geschwindigkeit für dieses Konto oder Modell abgelehnt. Diese Antwort kam deshalb in Standardgeschwindigkeit.",
       "action": "Agent öffnen"
@@ -27910,7 +27999,7 @@
       "action_update_skills": "Skills aktualisieren",
       "action_approvals": "Freigaben, die auf dich warten",
       "welcome_member": "Du bist gerade {{org}} beigetreten. **Worum kümmerst du dich hier?** Sag es mir und ich richte deinen ersten Agenten mit dir ein.",
-      "first_task_ask": "Fangen wir mit etwas Echtem an: **Gib mir eine lästige Aufgabe, die du jede Woche machst.** Ich erledige sie gleich hier, jetzt, und wenn sie dir so gefällt, kann ich sie dir jede Woche abnehmen.",
+      "first_task_ask": "**Was machen wir zuerst?** Wähle eine Aufgabe oder schreib hier deinen Wunsch.",
       "action_open_page": "Eine Seite öffnen",
       "phone_call_self": "Rufe dich unter {{to}} an",
       "phone_call_someone": "Rufe {{name}} an",

@@ -129,6 +129,8 @@ export class UsageCapExceededError extends Error {
     public readonly limit: number,
     public readonly resetsAt: string,
     message?: string,
+    /** Only what other calls in flight may still use stands in the way: trying again soon may pass. */
+    public readonly byHolds = false,
   ) {
     super(message ?? `Usage cap reached; resets ${resetsAt}`);
     this.name = "UsageCapExceededError";

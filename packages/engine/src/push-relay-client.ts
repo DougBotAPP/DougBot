@@ -11,7 +11,7 @@ const RELAY_SECRET_AAD = "instance_push:relay";
  * This installation's credentials at the push relay (ADR 0152), in the `instance_push` row (id 1). The
  * secret is sealed with the installation's key: `wrappers()` gives the current key wrappers, the first
  * one sealing (read on each call, since modules may replace them after boot). Credentials from another
- * relay (`url` changed) or that can never open (`AGENTES_SECRET` changed, a damaged value) read as none, so
+ * relay (`url` changed) or that can never open (`DOUGBOT_SECRET` changed, a damaged value) read as none, so
  * the sender registers again; a key service that doesn't answer now is an error to retry, not a reason to.
  *
  * The row's `updatedAt` is left alone: it dates the Web Push pair (`vapidKeys` won't replace a pair younger

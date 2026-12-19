@@ -40,7 +40,7 @@ const { routineHooks, routineHookCalls, routines, organizations } = schema;
 /** The event a webhook routine listens to (`routines.event`): its calls come only through its own address. */
 export const WEBHOOK_EVENT = "webhook.received";
 
-/** Where addresses point, and the master secret their tokens derive from (`PUBLIC_URL`, `AGENTES_SECRET`). */
+/** Where addresses point, and the master secret their tokens derive from (`PUBLIC_URL`, `DOUGBOT_SECRET`). */
 export interface RoutineHookConfig {
   publicUrl: string;
   secret: string;
@@ -87,7 +87,13 @@ const MODEL_CHARS = 16_000;
 /** The 32 bytes of an HMAC in base64url. */
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-const SIGNATURE_HEADERS = ["x-agentes-signature", "x-hub-signature-256"];
+/**
+ * Where a call's HMAC may come: DougBot's own header, GitHub's, and the name DougBot's header had before
+ * (docs/adr/doug-0209-dougbot-wire-names.md), which services people already set up keep sending.
+ */
+const SIGNATURE_HEADER = "x-dougbot-signature";
+const LEGACY_SIGNATURE_HEADER = "x-agentes-signature";
+const SIGNATURE_HEADERS = [SIGNATURE_HEADER, "x-hub-signature-256", LEGACY_SIGNATURE_HEADER];
 const KEPT_HEADERS = new Set(["content-type", "user-agent", "x-github-delivery", "x-event-key"]);
 /** Headers that say what happened: `X-GitHub-Event`, `X-Gitlab-Event`, `X-Shopify-Topic`, `Sentry-Hook-Resource`… */
 const EVENT_HEADER = /(?:^|-)(?:event|event-type|topic|hook-resource)$/;
@@ -98,7 +104,7 @@ const tokenOf = (hooks: RoutineHookConfig, keyId: string) => routineHookToken(ho
 const HIDDEN_TOKEN = "[token hidden]";
 
 /**
- * A routine's address. Under a new `AGENTES_SECRET` its key makes another token: the stored hash follows it here, so
+ * A routine's address. Under a new `DOUGBOT_SECRET` its key makes another token: the stored hash follows it here, so
  * the address shown is the one that answers, and the old one stops.
  */
 export async function liveHookUrl(

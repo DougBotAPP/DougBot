@@ -232,16 +232,23 @@ export function CardSlots<T extends { id: string }>({
   dnd,
   empty,
   render,
+  before,
+  after,
+  hasMore = false,
 }: {
   group: string;
   dnd: IssueDrag<T>;
   empty: string;
   render: (item: T, picked: boolean) => ReactNode;
+  before?: ReactNode;
+  after?: ReactNode;
+  hasMore?: boolean;
 }) {
   const entries = dnd.entries(group);
-  const shown = entries.some((e) => e.kind === "spot" || e.state !== "hidden");
+  const shown = hasMore || entries.some((e) => e.kind === "spot" || e.state !== "hidden");
   return (
     <div className="issues-col__cards" data-drop={group}>
+      {before}
       {entries.map((e) =>
         e.kind === "spot" ? (
           <div key={e.key} className="issue-spot" data-spot style={e.style} aria-hidden="true" />
@@ -257,6 +264,7 @@ export function CardSlots<T extends { id: string }>({
           </div>
         ),
       )}
+      {after}
       {!shown && <p className="issues-col__empty">{empty}</p>}
     </div>
   );

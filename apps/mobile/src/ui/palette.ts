@@ -1,5 +1,6 @@
 import { type ShadowLayer, type ShadowName, type ThemeColors, shadows as tokenShadows } from "@dougbot/tokens";
 import { CORES_BOTS, dbTokens } from "../brand/tokens";
+import { SIMPLE_ACCENT, SIMPLE_SURFACES } from "./glass-look";
 
 /**
  * The phone app's colors (pure: no React Native import, so it is unit-tested). The design system's tokens,
@@ -212,6 +213,58 @@ const GLASS_INKS: Record<Scheme, Partial<AppColors>> = {
 
 export function appColors(scheme: Scheme): AppColors {
   return { ...fromDoug(scheme), ...GLASS_INKS[scheme] };
+}
+
+/** The workspace's flat palette. Keep status and attention separate from the primary action. */
+export function simpleColors(base: AppColors, scheme: Scheme): AppColors {
+  const dark = scheme === "dark";
+  const { card, own, clear, plate, well, green } = SIMPLE_SURFACES[scheme];
+  const bg = dark ? "#151618" : "#FFFFFF";
+  const accent = SIMPLE_ACCENT[scheme];
+  const alert = dark ? "#EFBD77" : "#86520F";
+  const alertFill = dark ? "#3A3025" : "#FBF1E2";
+  const edge = card.rim.borderTopColor;
+  return {
+    ...base,
+    bg,
+    side: bg,
+    surface: bg,
+    grouped: bg,
+    pane: bg,
+    raised: card.solid,
+    surfaceRaised: card.solid,
+    raised2: clear.solid,
+    sunken: well.solid,
+    surfaceSunken: well.solid,
+    glass: clear.solid,
+    glassSolid: clear.solid,
+    glassCard: [card.solid, card.solid],
+    glassEdge: edge,
+    glassTop: edge,
+    bubble: own.solid,
+    bubbleTheirs: card.solid,
+    bubbleEdge: edge,
+    bubbleTheirsEdge: edge,
+    plate: plate.solid,
+    plateSoft: well.solid,
+    chip: clear.solid,
+    action: green.solid,
+    onAction: green.ink,
+    green: green.solid,
+    greenInk: green.ink,
+    focusColor: accent,
+    greenText: accent,
+    greenGlow: accent,
+    chosen: plate.solid,
+    info: accent,
+    amber: alert,
+    amberInk: alert,
+    attention: alert,
+    attentionSoft: alertFill,
+    warn: alert,
+    warnSoft: alertFill,
+    ok: dark ? "#8BC8AC" : "#317256",
+  };
 }
 
 /** A card inside a dark sheet: one step above the sheet, as the sheet is one above the screen. */

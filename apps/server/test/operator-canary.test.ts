@@ -924,7 +924,7 @@ beforeAll(async () => {
   for (const a of await db.select({ password: schema.accounts.password }).from(schema.accounts)) {
     if (a.password) hidden.push(a.password);
   }
-  hidden.push(t.config.AGENTES_SECRET, TOKEN);
+  hidden.push(t.config.DOUGBOT_SECRET, TOKEN);
 
   const doc = (await (await as(TOKEN)("/openapi.json")).json()) as { paths: Record<string, { get?: unknown }> };
   contract = Object.entries(doc.paths).flatMap(([path, methods]) => (methods.get ? [path] : []));

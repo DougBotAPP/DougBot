@@ -633,6 +633,11 @@ test("laneLimits: runs as far as half the memory holds them, quick jobs 4 per co
   const runs = Math.floor((2 * gb - 0.5 * gb) / RUN_MEMORY_BYTES);
   expect(laneLimits(base, host)).toEqual({ lanes: { quick: 80, long: runs }, total: 80 + runs });
   expect(laneLimits(base, host, 200).total).toBe(200);
+  // By processor too, whatever the memory: 24 for each CPU, unless a cap is set.
+  expect(laneLimits(base, { ...host, cpus: 4 }).total).toBe(96);
+  expect(laneLimits(base, { ...host, cpus: 1 }).total).toBe(48);
+  expect(laneLimits(base, { ...host, cpus: 64 }).total).toBe(80 + runs);
+  expect(laneLimits(base, { ...host, cpus: 2 }, 200).total).toBe(200);
   // A small box never goes below where the slots start.
   expect(laneLimits(base, { memoryBytes: gb / 2, rssBytes: gb / 2, dbConnections: 2 })).toEqual({
     lanes: base,
@@ -667,6 +672,22 @@ test("createOutboxPump.tune: jobs left waiting grow their lane up to its limit; 
   expect(await sizes()).toEqual([4, 12]);
   expect(await sizes()).toEqual([2, 6]);
   expect(await sizes()).toEqual([2, 6]);
+});
+
+test("createOutboxPump.tune: the memory brake counts the whole container, not this process alone", async () => {
+  const limits = { lanes: { quick: 8, long: 24 }, total: 32 };
+  let held: number | null = 80;
+  const pump = createOutboxPump(
+    db,
+    {},
+    { workerId: "w", maxInFlight: 8, quickSlots: 2, limits, memoryBytes: 100, memoryHeld: () => held },
+  );
+  expect((await pump.tune()).braked).toContain("memory");
+  held = 10;
+  expect((await pump.tune()).braked).not.toContain("memory");
+  // No container's figure: this process's own, far past 100 bytes.
+  held = null;
+  expect((await pump.tune()).braked).toContain("memory");
 });
 
 test("laneAlarm: tells once a lane stayed slow 5 minutes, then at most every hour, recovered or not", () => {
@@ -942,4 +963,49 @@ test("drainOutbox follows chains of jobs", async () => {
   expect(done).toEqual(["first", "second"]);
   const [r] = await db.select().from(schema.outbox).where(eq(schema.outbox.kind, "second"));
   expect(r?.status).toBe("done");
+});
+
+test("dueKindCounts ignores orphaned processing agent_run jobs so claimJobs skips claimWhere", async () => {
+  const [agent] = await db
+    .insert(schema.agents)
+    .values({ orgId, name: "Dev", handle: "dev", model: "claude-sonnet-5-5" })
+    .returning();
+  const [channel] = await db.insert(schema.channels).values({ orgId, name: "general" }).returning();
+  if (!agent || !channel) throw new Error("seed failed");
+  const [msg] = await db
+    .insert(schema.messages)
+    .values({ orgId, channelId: channel.id, authorType: "person", body: "hi" })
+    .returning();
+  if (!msg) throw new Error("message seed failed");
+  const [run] = await db
+    .insert(schema.agentRuns)
+    .values({
+      orgId,
+      agentId: agent.id,
+      channelId: channel.id,
+      threadRootId: msg.id,
+      triggerMessageId: msg.id,
+      trigger: "mention",
+      hop: 1,
+      status: "running",
+    })
+    .returning();
+  if (!run) throw new Error("run seed failed");
+  await enqueue(db, job("agent_run.execute", { payload: { runId: run.id } }));
+  // Simulate a worker dying while the run is still marked `running`: lease expired, waiting for recoverStaleRuns.
+  await db
+    .update(schema.outbox)
+    .set({ status: "processing", lockedUntil: at(-10_000), lockedBy: "dead-worker" })
+    .where(eq(schema.outbox.kind, "agent_run.execute"));
+
+  // Must return 0 jobs in 1 query (`dueKindCounts` only — no `claimWhere` CTE churn).
+  const idle = await countQueries(() => claimJobs(db, { workerId: "w" }));
+  expect(idle.result).toEqual([]);
+  expect(idle.queries).toBe(1);
+
+  // Once the run is no longer `running` (e.g. reset to `queued`), claimJobs picks it up normally.
+  await db.update(schema.agentRuns).set({ status: "queued" }).where(eq(schema.agentRuns.id, run.id));
+  const resumed = await claimJobs(db, { workerId: "w" });
+  expect(resumed).toHaveLength(1);
+  expect(resumed[0]?.kind).toBe("agent_run.execute");
 });

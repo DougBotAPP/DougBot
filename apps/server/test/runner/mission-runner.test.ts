@@ -403,8 +403,8 @@ test.skipIf(!posix)(
     // Its prompts say they come from a mission's task, and which branches are its own (the mission's and the agent's).
     const mcp = JSON.parse(readFileSync(path.join(home, "tasks", id(1), "mcp.json"), "utf8"));
     expect(mcp.mcpServers.agentes.env).toMatchObject({
-      AGENTES_MCP_TASK: "mission",
-      AGENTES_MCP_BRANCHES: "agentes/dev/,agentes/0193aaaa/",
+      DOUGBOT_MCP_TASK: "mission",
+      DOUGBOT_MCP_BRANCHES: "agentes/dev/,agentes/0193aaaa/",
     });
   },
 );
@@ -506,7 +506,7 @@ test.skipIf(!posix)(
 );
 
 test.skipIf(!posix || !hasGit)(
-  "a mission item's worktree sees the mission's files, and .agentes/ stays out of git",
+  "a mission item's worktree sees the mission's files, and .dougbot/ stays out of git",
   () => {
     const repo = tempDir("repo-");
     dirs.push(repo);
@@ -516,17 +516,17 @@ test.skipIf(!posix || !hasGit)(
     writeFileSync(path.join(repo, "README.md"), "hi\n");
     git("add", ".");
     git("commit", "-qm", "init");
-    mkdirSync(path.join(repo, ".agentes"));
-    writeFileSync(path.join(repo, ".agentes", "mission.md"), "# Mission\n");
+    mkdirSync(path.join(repo, ".dougbot"));
+    writeFileSync(path.join(repo, ".dougbot", "mission.md"), "# Mission\n");
     const worktree = path.join(repo, "..", `${path.basename(repo)}-wt`);
     dirs.push(worktree);
     git("worktree", "add", "-q", "-b", "agentes/x/item", worktree);
     linkMissionFiles(repo, worktree);
-    expect(lstatSync(path.join(worktree, ".agentes")).isSymbolicLink()).toBe(true);
-    expect(readFileSync(path.join(worktree, ".agentes", "mission.md"), "utf8")).toBe("# Mission\n");
+    expect(lstatSync(path.join(worktree, ".dougbot")).isSymbolicLink()).toBe(true);
+    expect(readFileSync(path.join(worktree, ".dougbot", "mission.md"), "utf8")).toBe("# Mission\n");
     expect(git("status", "--porcelain").stdout).toBe("");
     expect(existsSync(path.join(repo, ".git", "info", "exclude"))).toBe(true);
-    expect(readFileSync(path.join(repo, ".git", "info", "exclude"), "utf8")).toContain(".agentes/");
+    expect(readFileSync(path.join(repo, ".git", "info", "exclude"), "utf8")).toContain(".dougbot/");
   },
 );
 
@@ -557,8 +557,8 @@ test.skipIf(!posix)(
     });
     await tasks.init();
     const folder = await agentWorkspace(ws, AGENT);
-    mkdirSync(path.join(folder, ".agentes"), { recursive: true });
-    writeFileSync(path.join(folder, ".agentes", "mission.md"), "# Mission\n");
+    mkdirSync(path.join(folder, ".dougbot"), { recursive: true });
+    writeFileSync(path.join(folder, ".dougbot", "mission.md"), "# Mission\n");
     const started = await tasks.start(AGENT, {
       taskId: id(20),
       executor: "claude",
@@ -582,7 +582,7 @@ test.skipIf(!posix)(
     );
     expect(readFileSync(path.join(item, ".seen-prompt"), "utf8")).toStartWith("Your folder: work/contact-sheet/");
     // It reads the mission's files from its subfolder.
-    expect(readFileSync(path.join(item, ".agentes", "mission.md"), "utf8")).toBe("# Mission\n");
+    expect(readFileSync(path.join(item, ".dougbot", "mission.md"), "utf8")).toBe("# Mission\n");
     // The same name again gets a folder of its own.
     const again = await tasks.start(AGENT, {
       taskId: id(21),

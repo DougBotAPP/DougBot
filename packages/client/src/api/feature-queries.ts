@@ -659,8 +659,14 @@ export function useMoveConnectionToTeam(orgId: string) {
   });
 }
 
-/** Where the phone app's OAuth lands: the callback hands `state` and `code` back to the app. */
-export const APP_OAUTH_RETURN = "app:connectors";
+/**
+ * Where the phone app's OAuth lands: the callback hands `state` and `code` back to the app on `dougbot://`. Sent only
+ * to a server that says `appScheme: "dougbot"` (docs/adr/doug-0207-dougbot-link-scheme.md).
+ */
+export const APP_OAUTH_RETURN = "app:dougbot";
+
+/** The marker every server knows, answered on agentes.chat's `agenteschat://`: for a server from before doug-0207. */
+export const LEGACY_APP_OAUTH_RETURN = "app:connectors";
 
 /** The phone app (see `APP_OAUTH_RETURN`) or the desktop app's window finishes an authorization it started. */
 export function useCompleteOAuth(orgId: string) {

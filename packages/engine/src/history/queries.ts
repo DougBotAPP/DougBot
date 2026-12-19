@@ -210,7 +210,7 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
   // Always read the fresh sessionWindow from DB (clearing the cache entry so concurrent resets in tests/other
   // connections are seen immediately).
   caches.sessions.delete(`${ctx.orgId}:${ctx.channelId}`);
-  const sessionWindow = await sessionWindowAt(db, ctx.orgId, ctx.channelId, run.createdAt);
+  const sessionWindow = await sessionWindowAt(db, ctx.orgId, ctx.channelId, run.createdAt, run.id);
 
   const threadRootId = replyThreadOf(run);
   const kind: "thread" | "channel" = threadRootId ? "thread" : "channel";
@@ -594,7 +594,7 @@ export async function verifyEntriesUnchanged(
   entries: readonly { id: string; body: string; editedAt: Date | null }[],
 ): Promise<void> {
   caches.sessions.delete(`${scope.orgId}:${scope.channelId}`);
-  const currentWindow = await sessionWindowAt(db, scope.orgId, scope.channelId, scope.runCreatedAt);
+  const currentWindow = await sessionWindowAt(db, scope.orgId, scope.channelId, scope.runCreatedAt, scope.runId);
   if ((currentWindow?.sessionId ?? null) !== scope.resetSessionId) {
     throw new Error(HISTORY_UNAVAILABLE_MESSAGE);
   }

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { migrateLoginItem } from "../../electron/main/autostart";
+import { here, LOCAL } from "../../electron/main/discover";
 import { resetHooks } from "../../electron/main/hooks";
 import {
   agentesAppConfigDir,
@@ -13,6 +15,7 @@ import {
   hostOrgsRoots,
   orgsRoot,
   resourcesDir,
+  runnerBinary,
   serverFolder,
   sharedOrgsRoot,
   sitePlatform,
@@ -31,12 +34,75 @@ afterEach(() => {
 });
 
 describe("where the app keeps things, as it always has", () => {
+  test("an old shared folder needs DougBot evidence, even for discovery", () => {
+    configurePaths({ home, platform: "linux", env: {} });
+    const legacy = join(home, ".agentes");
+    const current = join(home, ".dougbot");
+    mkdirSync(legacy);
+    writeFileSync(join(legacy, "server.json"), '{"url":"http://127.0.0.1:4512"}');
+    writeFileSync(join(legacy, "owner-key"), "key");
+    const env = join(legacy, ".env");
+    writeFileSync(env, "# agentes.chat on this computer\nAGENTES_SECRET=x\nINSTALL_MODE=desktop\n");
+    expect(serverFolder()).toBe(current);
+    expect(here(home)).toEqual(LOCAL);
+    expect(existsSync(current)).toBe(false);
+
+    writeFileSync(env, "# agentes.chat on this computer, run by the agentes.chat app. Help:\nDOUGBOT_SECRET=x\n");
+    expect(serverFolder()).toBe(current);
+    writeFileSync(env, "DOUGBOT_SECRET=\nAGENTES_SECRET=other\n");
+    expect(serverFolder()).toBe(current);
+
+    for (const header of [
+      "# DougBot on this computer, run by the DougBot app. Help:",
+      "# DougBot on this computer, with its database built in (agentes-server). The guide:",
+      "DOUGBOT_SECRET=old",
+    ]) {
+      writeFileSync(env, `${header}\r\nAGENTES_SECRET=old\r\n`);
+      expect(serverFolder()).toBe(legacy);
+      expect(here(home)[0]).toBe("http://127.0.0.1:4512");
+    }
+    mkdirSync(current);
+    expect(serverFolder()).toBe(current);
+    expect(here(home)[0]).toBe("http://127.0.0.1:4512");
+    writeFileSync(env, "# agentes.chat on this computer\n");
+    expect(here(home)).toEqual(LOCAL);
+    expect(readFileSync(join(legacy, "owner-key"), "utf8")).toBe("key");
+  });
+
+  test("a link never makes the other app's folder DougBot's default", () => {
+    const legacy = join(home, ".agentes");
+    mkdirSync(legacy);
+    symlinkSync(legacy, join(home, ".dougbot"), "junction");
+    expect(() => serverFolder(home)).toThrow("linked data folder");
+  });
+
+  test("the previous app's login item is left alone", async () => {
+    configurePaths({ home, platform: "darwin", env: {} });
+    const agents = join(home, "Library", "LaunchAgents");
+    mkdirSync(agents, { recursive: true });
+    const file = join(agents, "agentes.plist");
+    writeFileSync(file, "other");
+    await migrateLoginItem();
+    expect(readFileSync(file, "utf8")).toBe("other");
+  });
+
+  test("the app can run an existing packaged binary and prefers the new one when present", () => {
+    configurePaths({ home, platform: "win32", env: {}, resources: home });
+    mkdirSync(binDir());
+    const previous = join(binDir(), "agentes-runner.exe");
+    const current = join(binDir(), "dougbot-runner.exe");
+    writeFileSync(previous, "old");
+    expect(runnerBinary()).toBe(previous);
+    writeFileSync(current, "new");
+    expect(runnerBinary()).toBe(current);
+  });
+
   test("a Mac: one folder named after the identifier for settings and data, the system's log folder", () => {
     configurePaths({ home: "/Users/ana", platform: "darwin", env: {}, resources: null });
     expect(appConfigDir()).toBe("/Users/ana/Library/Application Support/app.dougbot.desktop");
     expect(appDataDir()).toBe(appConfigDir());
     expect(appLogDir()).toBe("/Users/ana/Library/Logs/app.dougbot.desktop");
-    expect(serverFolder()).toBe("/Users/ana/.agentes");
+    expect(serverFolder()).toBe("/Users/ana/.dougbot");
     // The runners' homes are DougBot's own: the agentes.chat app reads `~/.agentes-runner/orgs` (issue #527).
     expect(orgsRoot()).toBe("/Users/ana/.dougbot-runner/orgs");
     expect(sharedOrgsRoot()).toBe("/Users/ana/.agentes-runner/orgs");

@@ -154,6 +154,7 @@ import { droppedLink, fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewK
 import { forgottenAttachment } from "@dougbot/client/lib/forgotten-attachment";
 import { dayLabel, formatClock, formatFullDate, formatTime } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { handoffOf } from "@dougbot/client/lib/handoff";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@dougbot/client/lib/issues";
 import {
@@ -376,6 +377,7 @@ import { ChannelPinnedBar } from "@/components/ChannelPins";
 import {
   AppAuthorTags,
   AppViaTag,
+  HandoffLine,
   NoticeLine,
   RoutineReport,
   RoutineTag,
@@ -497,6 +499,7 @@ import {
 } from "@/components/WorkingLine";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import { requestHeaderSearch } from "@/hooks/header-search-context";
+import { useAskApp } from "@/hooks/useAskApp";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { readDraftAttachments, useComposerDraft, writeDraftAttachments } from "@/hooks/useComposerDraft";
 import { useDictation } from "@/hooks/useDictation";
@@ -1510,6 +1513,7 @@ function ChannelView({
       .map((a) => a.id);
 
   const toast = useToast();
+  const askApp = useAskApp();
   const qc = useQueryClient();
   const post = usePostMessage(org.id, channel.id, {
     me: { id: me.user.id },
@@ -3545,7 +3549,7 @@ function ChannelView({
               if (desktopPlatform() === "mac")
                 toast.show(t("voice.blockedMac"), "error", {
                   label: t("voice.openMacSettings"),
-                  run: () => void thisMac.openMicrophoneSettings().catch(() => {}),
+                  run: () => askApp(() => thisMac.openMicrophoneSettings()),
                 });
               else toast.show(t("voice.blockedWeb"), "error");
             } else {
@@ -6855,6 +6859,7 @@ const TimelineRow = memo(function TimelineRow({
   );
   const meta = m.meta ?? {};
   const standIn = modelStandInText(t, meta);
+  const handoff = handoffOf(meta);
   const approvalId = typeof meta.approvalId === "string" ? meta.approvalId : null;
   const proposalId = typeof meta.proposalId === "string" ? meta.proposalId : null;
   const memoryUpdates = Array.isArray(meta.memoryUpdates)
@@ -7523,6 +7528,7 @@ const TimelineRow = memo(function TimelineRow({
               {media && <ChatMedia media={media} />}
               {voice && <ChatVoice message={m} voice={voice} />}
               {/* Which model answered and why is the technical view's (ADR doug-0046 addendum 2026-12-04). */}
+              {!calm && m.author.type === "agent" && handoff && <HandoffLine handoff={handoff} />}
               {!calm && m.author.type === "agent" && meta.speedFallback === true && <SpeedFallbackLine agent={agent} />}
               {!calm && m.author.type === "agent" && standIn && (
                 <Suspense fallback={null}>

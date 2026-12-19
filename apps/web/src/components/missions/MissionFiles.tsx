@@ -19,7 +19,7 @@ import { useDirectory } from "@/hooks/useDirectory";
  */
 
 export const MISSION_FILES: MissionFileName[] = ["mission.md", "decisions.md", "notes.md"];
-const FOLDER = ".agentes/";
+const FOLDER = ".dougbot/";
 
 /** What each file was the last time this page drew it (new lines fade in after). */
 const seen = new Map<string, string>();
@@ -148,7 +148,7 @@ export function MissionFilesPanel({
   );
 }
 
-/** The `.agentes/` files' Markdown: headings, checklists, bullets, quotes, paragraphs. */
+/** The `.dougbot/` files' Markdown: headings, checklists, bullets, quotes, paragraphs. */
 export function MissionMarkdown({
   content,
   fresh = new Set(),

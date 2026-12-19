@@ -11,7 +11,7 @@
 import { type ChildProcess, execFile, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { PageLabel } from "../shared/commands";
 import type { RunnerInfo } from "../shared/types";
@@ -19,7 +19,7 @@ import { type ComputerUseRow, RunnerAsks, rowsOf, speaksComputerUse } from "./co
 import { validHomeId } from "./ids";
 import { appDataDir, homeDir, isMac, orgsRoot, runnerBinary, sharedOrgsRoot } from "./paths";
 import { sleep } from "./process";
-import { heldNow, moveDougBotHomes } from "./runner-move";
+import { heldNow, moveDougBotHomes, PLAN_FILE } from "./runner-move";
 import { emit, emitTo, hasPage } from "./windows";
 
 const execFileAsync = promisify(execFile);
@@ -32,8 +32,16 @@ const STOP_GRACE_MS = 4000;
 const MOVE_AGAIN_MS = 30_000;
 /** Desktop-managed LaunchAgent preference file in the app's data folder. */
 const BACKGROUND_SERVICE_FILE = "background-service.json";
-/** Label prefix matching the runner's own service (`DESKTOP_LAUNCHD_PREFIX`). */
-export const DESKTOP_LAUNCHD_PREFIX = "chat.agentes.runner.desktop.";
+/**
+ * Label prefix of the app's per-home LaunchAgents, matching the runner's own (`desktopLaunchdPrefix` in
+ * `apps/server/runner/names.ts`, docs/adr/doug-0211-runner-names.md, continuing doug-0206).
+ */
+export const DESKTOP_LAUNCHD_PREFIX = "app.dougbot.runner.desktop.";
+/**
+ * The prefix before DougBot's names, which the agentes.chat app writes too: an agent under it is the app's own only
+ * when it runs one of the app's homes (`ownLegacyAgent`), and only then is it taken off; any other is the other app's.
+ */
+export const LEGACY_DESKTOP_LAUNCHD_PREFIX = "chat.agentes.runner.desktop.";
 
 export const LINE_EVENT = "runner://line";
 export const STATE_EVENT = "runner://state";
@@ -283,6 +291,12 @@ export class Runners {
     const unloaded = await unloadBackgroundLaunchAgents();
     if (unloaded.length > 0) await waitForReleasedLocks(unloaded);
     this.moveOwnHomes();
+    // A LaunchAgent under the earlier prefix for a home the move only now found to be the app's (its first plan).
+    const late = (await unloadBackgroundLaunchAgents()).filter((id) => !unloaded.includes(id));
+    if (late.length > 0) {
+      await waitForReleasedLocks(late);
+      this.moveOwnHomes();
+    }
     // Login starts only the app's own homes again, even after an app that never quit cleanly (`handoffToBackground`).
     if (backgroundServiceEnabled()) syncBackgroundPlists();
     dropUnpaired(orgsRoot());
@@ -659,9 +673,9 @@ export function buildLaunchAgentPlist(label: string, binary: string, homeDir: st
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>AGENTES_RUNNER_HOME</key>
+    <key>DOUGBOT_RUNNER_HOME</key>
     <string>${xmlEscape(homeDir)}</string>
-    <key>AGENTES_RUNNER_SERVICE</key>
+    <key>DOUGBOT_RUNNER_SERVICE</key>
     <string>launchd</string>
     <key>PATH</key>
     <string>${xmlEscape(pathEnv)}</string>
@@ -702,12 +716,85 @@ function syncBackgroundPlists(): Array<[string, string]> {
     writeFileSync(plistPath, buildLaunchAgentPlist(label, binary, dir, pathEnv));
     written.push([label, plistPath]);
   }
-  // One for a home that is no longer the app's (it moved, or it is the agentes.chat app's) would start it at login.
+  // One for a home that is no longer the app's (it moved, or it went) would start it at login.
   for (const name of readdirSync(agentsDir)) {
     if (!name.startsWith(DESKTOP_LAUNCHD_PREFIX) || !name.endsWith(".plist")) continue;
     if (!written.some(([, path]) => path === join(agentsDir, name))) rmSync(join(agentsDir, name), { force: true });
   }
+  // The app's own under the earlier prefix give way to the ones just written, so no home runs twice; the agentes.chat
+  // app's stay as they are.
+  for (const [label, file] of ownLegacyAgents(agentsDir)) {
+    spawnSync("launchctl", ["bootout", `gui/${uid()}/${label}`], { stdio: "ignore" });
+    rmSync(file, { force: true });
+  }
   return written;
+}
+
+/** The home a LaunchAgent's plist runs (its `DOUGBOT_RUNNER_HOME`, or `AGENTES_RUNNER_HOME` in one written before docs/adr/doug-0210-dougbot-env-names.md, else `--home`), or null. */
+export function launchAgentHome(plist: string): string | null {
+  const fromXml = (s: string) =>
+    s
+      .replaceAll("&lt;", "<")
+      .replaceAll("&gt;", ">")
+      .replaceAll("&quot;", '"')
+      .replaceAll("&apos;", "'")
+      .replaceAll("&amp;", "&");
+  const env = /<key>(?:DOUGBOT|AGENTES)_RUNNER_HOME<\/key>\s*<string>([^<]*)<\/string>/.exec(plist)?.[1];
+  if (env) return fromXml(env);
+  const arg = /<string>--home<\/string>\s*<string>([^<]*)<\/string>/.exec(plist)?.[1];
+  return arg ? fromXml(arg) : null;
+}
+
+/** The homes in the shared folder the move found to be the app's and hasn't moved yet (`runner-move.ts`'s plan). */
+function plannedMoves(): string[] {
+  try {
+    const plan: unknown = JSON.parse(readFileSync(join(appDataDir(), PLAN_FILE), "utf8"));
+    const pending = (plan as { pending?: unknown } | null)?.pending;
+    return Array.isArray(pending) ? pending.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Whether a LaunchAgent under the earlier prefix is the app's own: it runs one of the app's homes, in its own folder
+ * (`orgsRoot`), or one of the shared folder's the move planned as the app's or already moved. The agentes.chat app writes the same
+ * prefix for its homes, which are never these.
+ */
+export function ownLegacyAgent(plist: string): boolean {
+  const home = launchAgentHome(plist);
+  if (!home) return false;
+  const dir = resolve(home);
+  const id = basename(dir);
+  if (!validHomeId(id)) return false;
+  if (dirname(dir) === resolve(orgsRoot())) return true;
+  // In the shared folder: one the move will take, or took already (its id is in the app's folder now).
+  return (
+    dirname(dir) === resolve(sharedOrgsRoot()) && (plannedMoves().includes(id) || existsSync(join(orgsRoot(), id)))
+  );
+}
+
+/** The app's own LaunchAgents under the earlier prefix in `agentsDir`: label and file. */
+export function ownLegacyAgents(agentsDir: string = launchAgentsDir()): Array<[string, string]> {
+  let entries: string[];
+  try {
+    entries = readdirSync(agentsDir);
+  } catch {
+    return [];
+  }
+  const out: Array<[string, string]> = [];
+  for (const name of entries.sort()) {
+    if (!name.startsWith(LEGACY_DESKTOP_LAUNCHD_PREFIX) || !name.endsWith(".plist")) continue;
+    const file = join(agentsDir, name);
+    let text: string;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    if (ownLegacyAgent(text)) out.push([name.slice(0, -".plist".length), file]);
+  }
+  return out;
 }
 
 const uid = (): number => (typeof process.getuid === "function" ? process.getuid() : 0);
@@ -728,6 +815,11 @@ async function unloadBackgroundLaunchAgents(): Promise<string[]> {
       tasks.push(execFileAsync("launchctl", ["bootout", `gui/${uid()}/${label}`]).catch(() => {}));
       unloaded.push(label.slice(DESKTOP_LAUNCHD_PREFIX.length));
     }
+  }
+  // Under the earlier prefix only the app's own: the agentes.chat app's keep running.
+  for (const [label] of ownLegacyAgents()) {
+    tasks.push(execFileAsync("launchctl", ["bootout", `gui/${uid()}/${label}`]).catch(() => {}));
+    unloaded.push(label.slice(LEGACY_DESKTOP_LAUNCHD_PREFIX.length));
   }
   if (tasks.length > 0) await Promise.all(tasks);
   return unloaded;
@@ -764,6 +856,7 @@ function removeBackgroundLaunchAgents(): void {
         rmSync(join(launchAgentsDir(), name), { force: true });
       }
     }
+    for (const [, file] of ownLegacyAgents()) rmSync(file, { force: true });
   });
 }
 
