@@ -1,5 +1,5 @@
 import type { ViewStyle } from "react-native";
-import type { GlassRim } from "./glass-look";
+import { type GlassRim, SIMPLE_LAYOUT, SIMPLE_SURFACES } from "./glass-look";
 import type { Scheme } from "./palette";
 
 /**
@@ -20,6 +20,7 @@ export interface Surface {
   backgroundColor: string;
   borderColor: string;
   rim?: GlassRim;
+  radiusLimit?: number;
 }
 
 const DARK_PANEL: Surface = {
@@ -85,8 +86,14 @@ const LIGHT_CHOSEN: Surface = {
   },
 };
 
-export const panelSurface = (scheme: Scheme): Surface => (scheme === "dark" ? DARK_PANEL : LIGHT_PANEL);
-export const pillSurface = (scheme: Scheme): Surface => (scheme === "dark" ? DARK_PILL : LIGHT_PILL);
+function plainSurface(scheme: Scheme, kind: "plate" | "card"): Surface {
+  const look = SIMPLE_SURFACES[scheme][kind];
+  return { backgroundColor: look.solid, borderColor: look.rim.borderTopColor, radiusLimit: SIMPLE_LAYOUT.cardRadius };
+}
+export const panelSurface = (scheme: Scheme, simple = false): Surface =>
+  simple ? plainSurface(scheme, "card") : scheme === "dark" ? DARK_PANEL : LIGHT_PANEL;
+export const pillSurface = (scheme: Scheme, simple = false): Surface =>
+  simple ? plainSurface(scheme, "plate") : scheme === "dark" ? DARK_PILL : LIGHT_PILL;
 export const chosenSurface = (scheme: Scheme): Surface => (scheme === "dark" ? DARK_CHOSEN : LIGHT_CHOSEN);
 
 /**
@@ -110,5 +117,5 @@ export const surfaceStyle = (s: Surface, radius: number): ViewStyle => ({
   backgroundColor: s.backgroundColor,
   ...(s.rim ?? { borderColor: s.borderColor }),
   borderWidth: 1,
-  borderRadius: radius,
+  borderRadius: Math.min(radius, s.radiusLimit ?? radius),
 });

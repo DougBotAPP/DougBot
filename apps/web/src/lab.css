@@ -325,7 +325,7 @@ html[data-shape="lab"] .shell__work > .outages {
   --side-gutter: 14px;
   --side-in: 12px;
   --side-face: 44px;
-  --side-doug-face: 52px;
+  --side-doug-face: 48px;
   /* What a face of the strip or the rail stands on, and the list's fade at its foot. */
   --side-plate-r: 16px;
   --side-foot: 32px;
@@ -832,9 +832,10 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
 .lab-side__scroll > .lab-side__sep {
   margin: 8px var(--side-in) 4px;
 }
-/* The Doug, alone on top and larger than every row, in a line as they are: its face, then its name and when over what
-   it last said. No lens behind it, hovered, open or not (the owner, 4 December 2026: a pinned conversation needs no
-   background). 24 from its face to the next one, whatever follows (the strip's 8, a row's own 8). */
+/* The Doug, alone on top and a little larger than every row (48 to their 44, its name 16 to their 15: at 52 and 17 it
+   took too much of the list, the owner, 18 December 2026), in a line as they are: its face, then its name and when
+   over what it last said. No lens behind it, hovered, open or not (the owner, 4 December 2026: a pinned conversation
+   needs no background). 20 from its face to the next one, whatever follows (its 8 and 4, then the next one's 8). */
 .lab-side__doug {
   position: relative;
   display: flex;
@@ -842,7 +843,7 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
   gap: 12px;
   min-width: 0;
   box-sizing: border-box;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
   padding: 8px var(--side-in);
   border-radius: var(--side-plate-r);
   color: var(--ink);
@@ -851,12 +852,12 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
 .lab-side__doug .lab-side__face > .ac-avatar {
   width: var(--side-doug-face);
   height: var(--side-doug-face);
-  font-size: 18px;
+  font-size: 17px;
 }
 .lab-side__row-name.lab-side__doug-name {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 650;
-  line-height: 22px;
+  line-height: 21px;
 }
 html:not([data-pointer]) .lab-side__doug:focus-visible {
   outline: none;
@@ -1123,6 +1124,51 @@ body.lab-side-dragging .lab-side__scroll {
 }
 body.lab-side-dragging :is(.lab-side__row, .lab-side__pin):active {
   transform: none;
+}
+/* A row moved to another part (part-drag.ts, docs/adr/doug-0045-simple-mode.md addendum 2026-12-18): the real row
+   follows the pointer over the others, lifted as a held face is (the same soft shadow), on the pane's own colour under
+   the hover's tint so nothing under it shows through, never a transition on its way. The part that would take it,
+   title and rows, stands on the hover's quiet plate, which shows around the row held over it, and among Fixadas a 2px
+   line in the accent says where it lands (`data-drop="line"`, `--drop-line` from the part's top). A part that wouldn't
+   take it shows nothing: letting go there puts the row back. */
+html[data-shape="lab"] .lab-side__item[data-moving] {
+  position: relative;
+  z-index: 3;
+  content-visibility: visible;
+  pointer-events: none;
+}
+/* Over the rows' own glide in (the glass transitions, `.lab-side__part[data-open] > .lab-side__part-body > …`). */
+.lab-side__part[data-part] > .lab-side__part-body > .lab-side__item[data-moving] {
+  transition: none;
+}
+/* Its tint is a gradient in the glass and a colour in simple mode: as an image over the pane's colour, the gradient
+   shows and the colour, invalid there, leaves the pane alone. */
+.lab-side__item[data-moving] > .lab-side__row {
+  background-color: var(--lab-pane);
+  background-image: var(--lab-lens-hover-bg);
+  box-shadow: var(--lab-lens-hover-shadow), var(--side-lift-shadow);
+}
+.lab-side__item[data-moving] > .lab-side__row-more {
+  opacity: 0;
+}
+.lab-side__part[data-drop] {
+  position: relative;
+  border-radius: var(--side-plate-r);
+  background: var(--lab-lens-hover-bg);
+  box-shadow: var(--lab-lens-hover-shadow);
+}
+.lab-side__part[data-drop] > .lab-side__part-toggle {
+  background-color: transparent;
+}
+.lab-side__part[data-drop="line"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--side-in);
+  top: calc(var(--drop-line, 0px) - 1px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
 }
 /* Reduced motion: nothing of it glides (side-drag.ts lands a face at once too). Each rule above by its own name, so
    none outweighs this. */

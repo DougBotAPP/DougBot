@@ -499,6 +499,8 @@
     "pinned": "上部に固定済み",
     "moveLeft": "左へ移動",
     "moveRight": "右へ移動",
+    "moveUp": "上へ移動",
+    "moveDown": "下へ移動",
     "full": {
       "agents": "すでにエージェントを 5 件固定しています。固定するには 1 件解除してください。",
       "channels": "すでにチャンネルを 5 件固定しています。固定するには 1 件解除してください。",
@@ -653,6 +655,7 @@
       "whyOther": "{{date}}に{{name}}さんが作成",
       "full": "レポート全体を見る",
       "hideFull": "レポート全体を隠す",
+      "hideDetails": "詳細を閉じる",
       "details": "詳細を見る",
       "open": "ルーティンを開く",
       "pause": "一時停止"
@@ -923,6 +926,19 @@
     "unread": "未読",
     "noUnread": "未読はありません。",
     "pinned": "ピン留め",
+    "arrange": {
+      "title": "リストを整理",
+      "groupBy": "グループ化",
+      "group": {
+        "category": "カテゴリ",
+        "kind": "種類",
+        "none": "グループ化しない"
+      },
+      "pins": {
+        "rows": "名前つき",
+        "faces": "顔だけ"
+      }
+    },
     "noMatch": "その名前の会話はありません。",
     "pages": "ページ",
     "memory": "メモリー",
@@ -1007,7 +1023,8 @@
     },
     "sectors": {
       "rest": "その他の会話",
-      "edit": "部門を編集"
+      "edit": "部門を編集",
+      "moveTo": "部門へ移動"
     },
     "review": {
       "video": "動画",
@@ -1161,6 +1178,7 @@
       "approvalsHint": "決定済みのこと",
       "notificationsHint": "起きたことすべて",
       "memoryHint": "エージェントが学んだこと",
+      "widgetsHint": "ホーム画面のウィジェット",
       "doing_other": "{{count}}件が進行中",
       "auto_other": "{{count}}件が自動",
       "today_other": "今日{{count}}件",
@@ -1297,9 +1315,11 @@
       "notificationsSub": "判断とクライアントの依頼",
       "notificationsOn": "オン",
       "notificationsOff": "オフ",
+      "simpleMode": "シンプルモード",
+      "simpleModeHelp": "視覚効果を抑え、ルーティンのレポートの詳細を折りたたみます。",
       "devMode": "開発モード",
       "devModeOff": "技術的な設定を表示します: MCP コネクタ、キー、Webhook、コンピューター、ログ",
-      "devModeOn": "あなただけオンです。ほかのメンバーはシンプルモードのままです。"
+      "devModeOn": "技術的な設定が表示されています。"
     },
     "dev": {
       "mcp": "MCP コネクタ",
@@ -7598,15 +7618,13 @@
         "paused": "このワークスペースは一時停止中のため、「MCPで接続」は使えません。今はこの方法でエージェントを取り込んでください。"
       },
       "otherName": "別のアプリ",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "openbot-import.json（OpenBotのMigratorから）またはopenbot-transfer.json（インスタンスの移行から）、もしくはそれが入っていた.zipをドロップしてください。",
         "openmausbot": "OpenMausBotで、チームを右クリック → チームを共有… → ファイルを保存。",
         "hermes": "ターミナルでプロファイル名を指定して`hermes profile export`を実行し、.tar.gzをここにドロップしてください。すべてのプロファイルを移すには、`~/.hermes`フォルダをドラッグしてください。",
         "openclaw": "`~/.openclaw`フォルダ全体（すべてのエージェントを移行）か、ワークスペース1つだけをドラッグしてください。Macでは、ファイル選択画面で⌘⇧.を押すと隠しフォルダが表示されます。",
         "paperclip": "パッケージのフォルダ（COMPANY.mdがあるもの）をドラッグするか、その.zipをドロップするか、GitHubのリンクを貼り付けてください。",
-        "agenteschat": "もう一方のワークスペースで、設定 → インポートとエクスポート → ファイルをダウンロード。その.jsonをここにドロップしてください。",
-        "agentes-chat": "agentes.chat で、設定 → インポートとエクスポート → ファイルをダウンロード。その.jsonをここにドロップしてください。"
+        "dougbot": "もう一方のワークスペースで、設定 → インポートとエクスポート → ファイルをダウンロード。その.jsonをここにドロップしてください。"
       },
       "whereOther": "もう一方のワークスペースからファイルをダウンロードして、ここに.jsonをドロップしてください。",
       "whereOtherLink": "{{org}}からダウンロード",
@@ -7865,6 +7883,7 @@
       "moonshot": "Kimiのキーはsk-で始まります。確認してもう一度貼り付けてください。",
       "zai": "Z.aiのキー全体を、スペースなしで貼り付けてください。確認してもう一度貼り付けてください。",
       "minimax": "MiniMaxのキー全体を、スペースなしで貼り付けてください。sk-cp-で始まるキーはプラン用で、ここでは使えません。",
+      "meta": "MuseのキーはLLM_で始まります。確認してもう一度貼り付けてください。",
       "openrouter": "OpenRouterのキーはsk-or-v1-で始まります。確認してもう一度貼り付けてください。",
       "commandcode": "Command Codeのキー全体を、スペースなしで貼り付けてください。確認してもう一度貼り付けてください。",
       "opendesign": "OpenDesignのキー全体を、スペースなしで貼り付けてください。確認してもう一度貼り付けてください。"
@@ -19606,7 +19625,8 @@
       "outageTitle": "この{{device}}は{{ago}}に接続が切れました",
       "toolsOff": "この{{device}}ではオフです。アプリの環境設定の「ツール」でオンにしてください。",
       "noReport": "この{{device}}は、許可している内容をまだ報告していません。アプリをアップデートしてください。",
-      "update": "アプリをアップデート"
+      "update": "アプリをアップデート",
+      "outdated": "ここから開くには、この{{device}}の DougBot アプリを更新してください。"
     },
     "host": {
       "label": "このサーバーのコンピューター",

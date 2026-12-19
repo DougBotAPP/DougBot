@@ -2,7 +2,7 @@ import { isSecretFile } from "@dougbot/tokens/names";
 import type { MigrationBundle } from "../../api/types";
 import { MAX_IMPORT_FILE_BYTES } from "../files";
 import { excerpt } from "../text";
-import * as agenteschat from "./agenteschat";
+import * as dougbot from "./dougbot";
 import * as hermes from "./hermes";
 import * as openbot from "./openbot";
 import * as openbotrun from "./openbotrun";
@@ -36,7 +36,7 @@ import {
  * synchronous; nothing here touches the network.
  */
 
-export { EXPORT_PROMPT } from "./agenteschat";
+export { EXPORT_PROMPT } from "./dougbot";
 export { interpolateEnv } from "./openbot";
 export {
   IMPORT_MAX_BYTES,
@@ -54,14 +54,7 @@ export {
   uniqueHandle,
 } from "./shared";
 
-export type ImportSource =
-  | "openbotrun"
-  | "openmausbot"
-  | "hermes"
-  | "openclaw"
-  | "paperclip"
-  | "openbot"
-  | "agenteschat";
+export type ImportSource = "openbotrun" | "openmausbot" | "hermes" | "openclaw" | "paperclip" | "openbot" | "dougbot";
 /** Every app the parsers read. */
 export const IMPORT_SOURCES: ImportSource[] = [
   "openbotrun",
@@ -70,7 +63,7 @@ export const IMPORT_SOURCES: ImportSource[] = [
   "openclaw",
   "paperclip",
   "openbot",
-  "agenteschat",
+  "dougbot",
 ];
 /** Brand names (not translated). */
 export const SOURCE_NAME: Record<ImportSource, string> = {
@@ -80,7 +73,7 @@ export const SOURCE_NAME: Record<ImportSource, string> = {
   openclaw: "OpenClaw",
   paperclip: "Paperclip",
   openbot: "OpenBot",
-  agenteschat: "DougBot",
+  dougbot: "DougBot",
 };
 const ARCHIVES = ".zip,.tar.gz,.tgz,.tar,application/zip,application/gzip,application/x-tar";
 /** What the file picker offers for each source. */
@@ -91,7 +84,7 @@ export const SOURCE_ACCEPT: Record<ImportSource, string> = {
   openclaw: `.md,.json,.json5,${ARCHIVES}`,
   paperclip: `.md,.yaml,.yml,${ARCHIVES}`,
   openbot: `.yaml,.yml,${ARCHIVES}`,
-  agenteschat: ".json,.txt,.md,application/json",
+  dougbot: ".json,.txt,.md,application/json",
 };
 /** Everything any source accepts. */
 export const IMPORT_ACCEPT = [...new Set(Object.values(SOURCE_ACCEPT).flatMap((a) => a.split(",")))].join(",");
@@ -101,7 +94,7 @@ interface Parser {
   parse(files: ImportFile[], d: Draft): void;
 }
 const PARSERS: Record<ImportSource, Parser> = {
-  agenteschat,
+  dougbot,
   openbotrun,
   openmausbot,
   paperclip,
@@ -111,7 +104,7 @@ const PARSERS: Record<ImportSource, Parser> = {
 };
 /** Strongest signal first: a declared format, then a manifest file, then a folder layout. */
 const DETECTION: ImportSource[] = [
-  "agenteschat",
+  "dougbot",
   "openbotrun",
   "openmausbot",
   "paperclip",
@@ -358,7 +351,8 @@ function finish(d: Draft, app: ImportSource, files: ImportFile[]): { bundle: Mig
     format: "dougbot.bundle" as MigrationBundle["format"],
     version: 1,
     source: {
-      app,
+      // Stored imports use this wire id in their deduplication key, including on older servers.
+      app: app === "dougbot" ? "agenteschat" : app,
       // Stable across edits and fresh exports of the same package, so importing it again updates it.
       ref:
         d.ref ||

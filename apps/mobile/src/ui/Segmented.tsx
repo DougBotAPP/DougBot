@@ -9,6 +9,7 @@ import { haptics } from "./haptics";
 import { Icon } from "./Icon";
 import { TOOL_H, TOUCH } from "./rhythm";
 import { NATIVE_SEGMENTED, SegmentedNative } from "./SegmentedNative";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE, weights } from "./type-scale";
@@ -41,12 +42,13 @@ const PAGE_RADIUS = 16;
  * lens; the plate glides via spring physics to a new choice. Rims are directional per-side borders, never shadows.
  */
 export function Segmented(props: SegmentedProps) {
+  const simple = useSimpleMode();
   const { items, value, onChange, wide } = props;
   // Words alone across the whole width: on iOS the system's own control (doug-0070's addendum 2026-12-07). Counts,
   // icons, drawn labels and segments sized to their words keep ours, which the system's can't show.
   const words: string[] = [];
   for (const item of items) if (typeof item.label === "string" && !item.count && !item.icon) words.push(item.label);
-  if (NATIVE_SEGMENTED && wide === true && words.length === items.length) {
+  if (NATIVE_SEGMENTED && wide === true && words.length === items.length && !simple) {
     return (
       <SegmentedNative
         labels={words}
@@ -68,11 +70,12 @@ export function Segmented(props: SegmentedProps) {
 function OwnSegmented({ items, value, onChange, wide = false, size }: SegmentedProps) {
   const page = size === "page";
   const height = page ? PAGE_H : TOOL_H;
-  const radius = page ? PAGE_RADIUS : RADIUS;
+  const simple = useSimpleMode();
+  const radius = simple ? SIMPLE_LAYOUT.cardRadius : page ? PAGE_RADIUS : RADIUS;
   const { colors, reducedMotion, scheme } = useTheme();
-  const track = glassLook(scheme, "well");
+  const track = glassLook(scheme, "well", simple);
   // The chosen lens: pure white elevated card in light, bright clear glass step in dark.
-  const cell = glassLook(scheme, scheme === "light" ? "card" : "clear");
+  const cell = glassLook(scheme, simple ? "plate" : scheme === "light" ? "card" : "clear", simple);
   const [boxes, setBoxes] = useState<Record<string, { x: number; width: number }>>({});
   const at = boxes[value];
   const x = useSharedValue(0);

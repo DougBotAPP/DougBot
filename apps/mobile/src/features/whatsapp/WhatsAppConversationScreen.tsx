@@ -65,6 +65,7 @@ import { GlassFill } from "@/ui/GlassFill";
 import { glassBox, glassLook } from "@/ui/glass-look";
 import { haptics } from "@/ui/haptics";
 import { goBack } from "@/ui/navigation";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { bubbleGlass } from "../chat/bubble-glass";
 import { ChatBackdrop } from "../chat/ChatBackdrop";
 import { streamedPart } from "../review/media";
@@ -155,8 +156,9 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   const w = useWhatsAppWords();
   const { t, i18n } = useTranslation();
   const wa = useWa();
+  const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
-  const rim = glassLook(scheme, "card");
+  const rim = glassLook(scheme, "card", simple);
   const orgId = useOrgId();
   const api = useApi();
   const qc = useQueryClient();
@@ -1114,7 +1116,8 @@ const Bubble = memo(function Bubble({
   const shape = album ? "album" : gone ? "row" : mediaKindOf(m) === "video" && m.file ? "video" : fileShape(m);
   const { colors, scheme } = useTheme();
   // The redesign's glass: mine #232524 with its rim in dark, pale green glass in light; theirs the neutral glass.
-  const glass = bubbleGlass(scheme, mine);
+  const simple = useSimpleMode();
+  const glass = bubbleGlass(scheme, mine, simple);
   const meta = (mine ? glass.stamp : null) ?? colors.muted;
   // Who wrote it in the app, when it wasn't the person reading: the agent by its name, or a colleague.
   const writer = writerOf(m, me);
@@ -1203,6 +1206,7 @@ const Bubble = memo(function Bubble({
         <View
           style={[
             styles.bubble,
+            simple && styles.simpleBubble,
             shape === "audio" ? styles.bubbleVoice : null,
             media ? styles.bubbleMedia : null,
             { backgroundColor: glass.base, ...glass.look.rim, borderWidth: glass.look.rimWidth },
@@ -1294,8 +1298,9 @@ function StickerPicture({ message: m, accountId }: { message: WhatsAppMessage; a
 
 /** The round button at the pill's end in the green glass: send once there are words, or a locked take. */
 function RoundButton({ glyph, label, onPress }: { glyph: "mic" | "send"; label: string; onPress: () => void }) {
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
-  const green = glassLook(scheme, "green");
+  const green = glassLook(scheme, "green", simple);
   return (
     <Pressable
       onPress={onPress}
@@ -1463,6 +1468,7 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     overflow: "hidden",
   },
+  simpleBubble: { borderRadius: SIMPLE_LAYOUT.cardRadius, maxWidth: "84%" },
   bubbleVoice: { width: "80%", paddingTop: 4, paddingBottom: 6, paddingLeft: 6 },
   bubbleMedia: { padding: 3, paddingTop: 3, paddingBottom: 3, paddingLeft: 3, paddingRight: 3 },
   mediaPad: { paddingHorizontal: 6, paddingTop: 3 },

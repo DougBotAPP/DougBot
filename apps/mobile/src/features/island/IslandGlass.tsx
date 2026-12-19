@@ -7,6 +7,7 @@ import { useTheme } from "@/ui";
 import { CALM } from "@/ui/calm";
 import { ISLAND_BEVEL_SHADER } from "@/ui/motion/vidro-lima";
 import { getVidroEffect } from "@/ui/motion/vidro-skia";
+import { useSimpleMode } from "@/ui/simple-mode";
 
 export interface IslandGlassProps {
   dim: SharedValue<number>;
@@ -26,9 +27,10 @@ export interface IslandGlassProps {
  * bioluminescent Vidro Lima edge sweeps. With Reduce Transparency on, solid black.
  */
 export function IslandGlass({ dim, w, h, r, sweep, ripple, reduced = false, active = false }: IslandGlassProps) {
-  const solid = useReducedTransparency();
+  const simple = useSimpleMode();
+  const solid = useReducedTransparency() || simple;
   const { scheme } = useTheme();
-  const bevelEffect = getVidroEffect("island-bevel", ISLAND_BEVEL_SHADER);
+  const bevelEffect = simple ? null : getVidroEffect("island-bevel", ISLAND_BEVEL_SHADER);
   const useBevelShader =
     active && !solid && !reduced && Boolean(bevelEffect) && Boolean(w && h && r && sweep && ripple);
   const canvasRef = useRef<CanvasRef>(null);

@@ -801,8 +801,12 @@ describe("Drive", () => {
     await settle(2);
     expect(copied[0]?.split("\n")).toHaveLength(2);
     await click(within(bar()).getByRole("button", { name: "Baixar" }));
-    await settle(4);
-    expect(saved.map((s) => s.name).sort()).toEqual(["Organograma do time.mmd", "Pedidos mais comuns nos reviews.csv"]);
+    await waitFor(() =>
+      expect(saved.map((s) => s.name).sort()).toEqual([
+        "Organograma do time.mmd",
+        "Pedidos mais comuns nos reviews.csv",
+      ]),
+    );
 
     await click(within(bar()).getByRole("button", { name: "Mover para a lixeira" }));
     const confirm = screen().getByRole("dialog", { name: "Mover 2 arquivos para a lixeira?" });

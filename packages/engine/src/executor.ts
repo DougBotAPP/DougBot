@@ -639,6 +639,7 @@ import {
 import {
   ANSWER_TOOLS,
   DIRECTORY_MAX_TOOLS,
+  directoryRole,
   EVERY_TOOL,
   isCore,
   isStableTool,
@@ -649,11 +650,13 @@ import {
   ON_DEMAND_USE,
   presentTools,
   reachesTeammates,
+  resolveDirectoryTool,
   STRATEGY_GROUP,
   toolGroupKey,
   turnMeans,
 } from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, resultSize, type ToolGateway } from "./tools/gateway";
+import { toolKind } from "./tools/run-policy";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolListing, ToolOutput } from "./tools/types";
 import {
@@ -4103,8 +4106,10 @@ async function executeRunInner(
         } else if (approval?.status === "approved" && deps.tools) {
           const output = await deps.tools.executeApproved(ctx, approval);
           result = { content: output.content, isError: output.isError === true };
-          // A connected app's view of the approved call goes on the run's next reply, as any call's does.
-          if (output.data?.mcpApp) absorbToolData(transcript, { mcpApp: output.data.mcpApp });
+          // What the approved call made (a generated picture in its frame, a file, a connected app's view) goes on the
+          // run's next reply, as any call's does.
+          const update = absorbToolData(transcript, output.data);
+          if (update) await publishChannelEvent(deps.pubsub, { type: "memory.updated", ...where, update });
           // The approvals screen shows it ran (and what came back).
           const [ran] = await db.select().from(approvals).where(eq(approvals.id, approval.id));
           if (ran) await publishApproval({ db, pubsub: deps.pubsub }, ran, "approval.decided").catch(() => {});
@@ -6395,9 +6400,11 @@ async function executeRunInner(
 
   /**
    * Background work interrupted by computer drops or an empty turn after failures (ADR 0121 addendum 2026-11-30):
-   * keeps the work open and paused (`waiting_input` / `waiting_computer`), posts one honest notice in the origin
-   * conversation (never spamming on reconnect), and schedules a bounded backoff retry (or wakes when the computer
-   * comes back). Returns false when the work is stale (>= 6 h) or exhausted its retry budget so the caller fails it.
+   * keeps the work open and paused (`waiting_input` / `waiting_computer`), posts one notice in the origin conversation
+   * only when the computer really is away past the outage grace (one online, or just gone in a restart of ours, is
+   * tried again without a word: doug-0005, addendum 2026-12-19), and schedules a bounded backoff retry (or wakes when
+   * the computer comes back). Returns false when the work is stale (>= 6 h) or exhausted its retry budget so the caller
+   * fails it.
    */
   const pauseWorkForComputerDrop = async (
     from: BrainKind,
@@ -6438,23 +6445,27 @@ async function executeRunInner(
     };
     t.lastBrainError = { code: "machine_offline", reason, at: now };
     const nextAttempt = attempts + 1;
+    const status = await deps.machines?.status(machineId).catch(() => null);
+    const seen = status?.lastSeenAt ? Date.parse(status.lastSeenAt) : 0;
+    const away = status ? !status.online && now - seen >= TASK_OFFLINE_GRACE_MS : false;
+    const says = away && !run.background && !prevRec?.dropNoticed;
     t.workRecovery = {
       attempts: nextAttempt,
       machineId,
       since: prevRec?.since ?? now,
       reason,
-      dropNoticed: prevRec?.dropNoticed ?? false,
-      needsResumeNotice: true,
+      dropNoticed: says || (prevRec?.dropNoticed ?? false),
+      // "I'm back" only answers a notice that said it was gone.
+      needsResumeNotice: says || (prevRec?.needsResumeNotice ?? false),
       ...(prevRec?.resumeNoticed ? { resumeNoticed: true } : {}),
       lastAttemptAt: now,
     };
     const waitId = Bun.randomUUIDv7();
     t.waitingForBrain = { kind: from, machineId, code: "machine_dropped", waitId };
 
-    // Post the honest drop notice ONCE in the origin conversation (ADR doug-0101).
+    // The drop notice, once, in the origin conversation (ADR doug-0101).
     let dropNote: Message | null = null;
-    if (!run.background && !t.workRecovery.dropNoticed) {
-      t.workRecovery.dropNoticed = true;
+    if (says) {
       dropNote = await db.transaction(async (tx) => {
         const m = await post(
           tx,
@@ -8071,10 +8082,7 @@ async function executeRunInner(
           const explicitMentionSlugs = new Set(extractSkillMentions(prompt));
           // Built-in knowledge as skill folders, where the agent may load skills (doug-0162).
           const autoKnowledge = turnTools.some((t) => t.name === "load_skill")
-            ? defaultKnowledgeCliSkills(
-                dbSlugs,
-                [standingWordsOf(sessionTurn.turn.system), prompt].filter(Boolean).join("\n"),
-              )
+            ? defaultKnowledgeCliSkills(dbSlugs, standingWordsOf(sessionTurn.turn.system))
             : [];
           const autoSlugs = new Set(autoKnowledge.map((k) => k.slug));
           const explicitKnowledge = turnTools.some((t) => t.name === "load_skill")
@@ -9157,21 +9165,10 @@ async function executeRunInner(
         const callingAt = transcript.messages.length - 1;
         const scopeByName = new Map(turnTools.map((t) => [t.name, t.scope]));
         const blockedByResearch = new Set<string>();
-        for (const use of [...toolUses.filter((u) => isSayNow(u.name)), ...toolUses.filter((u) => !isSayNow(u.name))]) {
-          // Canceled during a tool, or the server is shutting down: the rest never run.
-          if (signal.aborted) break;
-          // Once in the reserved synthesis phase, further research/read calls are refused without executing so
-          // remaining turns go to artifacts, memory/skill updates, and the final synthesis reply.
-          if (turnPlan.kind === "model" && isBlockedInSynthesis(transcript.researchBudget, use, scopeByName)) {
-            blockedByResearch.add(use.id);
-            calls.push({
-              toolUseId: use.id,
-              name: use.name,
-              result: { content: RESEARCH_BLOCKED_RESULT, isError: true },
-            });
-            continue;
-          }
-          const outcome = await invokeWithChip(toolScope, use);
+        const orderedUses = [...toolUses.filter((u) => isSayNow(u.name)), ...toolUses.filter((u) => !isSayNow(u.name))];
+        const blockedInResearch = (use: (typeof orderedUses)[number]) =>
+          turnPlan.kind === "model" && isBlockedInSynthesis(transcript.researchBudget, use, scopeByName);
+        const handleToolOutcome = async (use: (typeof orderedUses)[number], outcome: InvokeResult) => {
           // The shutdown aborted it while it ran: its error may hide work it already did.
           const cutShort = shuttingDown();
           await absorbToolOutcome(use, outcome);
@@ -9208,6 +9205,43 @@ async function executeRunInner(
               },
             });
           }
+        };
+        for (let useIndex = 0; useIndex < orderedUses.length; ) {
+          const use = orderedUses[useIndex] as (typeof orderedUses)[number];
+          // Canceled during a tool, or the server is shutting down: the rest never run.
+          if (signal.aborted) break;
+          // Once in the reserved synthesis phase, further research/read calls are refused without executing so
+          // remaining turns go to artifacts, memory/skill updates, and the final synthesis reply.
+          if (blockedInResearch(use)) {
+            blockedByResearch.add(use.id);
+            calls.push({
+              toolUseId: use.id,
+              name: use.name,
+              result: { content: RESEARCH_BLOCKED_RESULT, isError: true },
+            });
+            useIndex++;
+            continue;
+          }
+          // Independent reads run side by side; writes and the rest keep the model's order and sequential path.
+          if (!isParallelReadCall(turnTools, use)) {
+            const outcome = await invokeWithChip(toolScope, use);
+            await handleToolOutcome(use, outcome);
+            useIndex++;
+            continue;
+          }
+          const batch: (typeof orderedUses)[number][] = [];
+          while (useIndex < orderedUses.length) {
+            const next = orderedUses[useIndex] as (typeof orderedUses)[number];
+            if (isSayNow(next.name) || blockedInResearch(next) || !isParallelReadCall(turnTools, next)) break;
+            batch.push(next);
+            useIndex++;
+          }
+          const outcomes = await mapWithConcurrency(batch, MAX_PARALLEL_READ_CALLS, (call) =>
+            invokeWithChip(toolScope, call),
+          );
+          // Absorb in the order the model wrote the calls so cards, sources and memory updates keep their order.
+          for (let i = 0; i < batch.length; i++)
+            await handleToolOutcome(batch[i] as (typeof orderedUses)[number], outcomes[i] as InvokeResult);
         }
         takeStepWords(run.id);
         heardSaidNow(transcript, saidBefore, callingAt);
@@ -10023,6 +10057,7 @@ async function executeRunInner(
         state,
         kind: betweenAgents ? "agents_dm" : "conversation",
         openRequest,
+        smallTalk: Boolean(judgeHere) && !betweenAgents && (await smallTalkKnown.catch(() => false)),
         namedTools: pure ? [] : namedTools,
         localPaths: pure ? [] : localPaths,
         executed: work,
@@ -11137,6 +11172,54 @@ function postAgentMessage(
     meta,
     ...(createdAt ? { createdAt } : {}),
   });
+}
+
+/** Most read-only tool calls of one model turn run at once (each call is independent I/O). */
+export const MAX_PARALLEL_READ_CALLS = 6;
+
+/**
+ * Whether a tool call only reads. Read calls in one assistant turn have no order between them, so their network and
+ * database waits can overlap; writes, approvals, questions, waits and directory calls whose target is unknown stay
+ * on the sequential path. `find_tools` is a local read; `use_tool` is only parallel when its named target is a read.
+ */
+export function isParallelReadCall(
+  turnTools: readonly ToolDefinition[],
+  use: { name: string; input: unknown },
+): boolean {
+  const listed = turnTools.find((t) => t.name === use.name);
+  if (!listed || isSensitive(listed)) return false;
+  const role = directoryRole(listed);
+  if (role) {
+    if (role.kind === "find") return true;
+    const input = use.input as Record<string, unknown> | undefined;
+    const named = [input?.tool, input?.name, input?.tool_name].find(
+      (v): v is string => typeof v === "string" && v.trim() !== "",
+    );
+    if (!named) return false;
+    const target = resolveDirectoryTool(role, named);
+    return Boolean(target && !isSensitive(target) && toolKind(target).kind === "read");
+  }
+  return toolKind(listed).kind === "read";
+}
+
+/** Runs `fn` over `items` with at most `limit` in flight, returning results in the original order. */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(Math.max(1, limit), items.length) }, async () => {
+      for (;;) {
+        const index = next++;
+        if (index >= items.length) return;
+        results[index] = await fn(items[index] as T, index);
+      }
+    }),
+  );
+  return results;
 }
 
 /** Model text this long is read as the answer: what it writes before a tool call ("I need the inbox id") is shorter. */

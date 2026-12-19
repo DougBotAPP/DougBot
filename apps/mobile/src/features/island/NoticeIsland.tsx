@@ -40,6 +40,7 @@ import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
 import { ISLAND_OUTER_SHADER } from "@/ui/motion/vidro-lima";
 import { getVidroEffect } from "@/ui/motion/vidro-skia";
 import { router } from "@/ui/navigation";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { variantStyle } from "@/ui/Text";
 import { useNoticeTitle } from "../activity/noticeTitle";
 import { isDashboardNotice } from "../dashboards/logic";
@@ -291,7 +292,7 @@ export function NoticeIsland() {
     transform: [{ translateY: y.value + drag.value }],
   }));
   const inner = useAnimatedStyle(() => ({ opacity: content.value }));
-  const outerEffect = getVidroEffect("island-outer", ISLAND_OUTER_SHADER);
+  const outerEffect = useSimpleMode() ? null : getVidroEffect("island-outer", ISLAND_OUTER_SHADER);
   const darkFlag = scheme === "dark" ? 1 : 0;
   const outerUniforms = useDerivedValue(() => {
     const iy = y.value + drag.value;

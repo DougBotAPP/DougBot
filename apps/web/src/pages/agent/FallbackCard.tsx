@@ -17,6 +17,7 @@ import {
   AGENT_FALLBACKS_MAX,
   buildFallbackCandidates,
   draftSlotFromCandidate,
+  fallbackPlanDisplay,
   fallbackReasonLabel,
   fallbackSlotDisplay,
   fallbackSlotModelOptions,
@@ -28,7 +29,6 @@ import {
 import { EFFORT_LEVELS, KEY_EFFORT_LEVELS, modelSetsEffort } from "@dougbot/client/lib/brain-advanced";
 import { computerNameOf } from "@dougbot/client/lib/computer";
 import { errorText } from "@dougbot/client/lib/errors";
-import { planLabel, planMark, planOfAccount } from "@dougbot/client/lib/no-ai";
 import { can as canDo } from "@dougbot/client/lib/permissions";
 import { AUTO, apiProviderOf, isAuto, providerLabel } from "@dougbot/client/lib/providers";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
@@ -128,39 +128,8 @@ export function FallbackCard() {
     return slotDraftFingerprint(draftMode, draftSlots) !== slotDraftFingerprint(savedMode, savedSlots);
   }, [view, draftMode, draftSlots, savedMode, savedSlots]);
 
-  const primaryDisplay = useMemo(() => {
-    if (!view) return null;
-    if (view.brain === "model") {
-      const credId = detail.data?.credentialId ?? null;
-      const cred =
-        (credId ? credentials.find((c) => c.id === credId) : undefined) ??
-        (credId ? view.keys?.find((k) => k.id === credId) : undefined);
-      const inferredProvider = cred?.provider ?? apiProviderOf(agent.model, models) ?? "anthropic";
-      const modelLabel = isAuto(agent.model)
-        ? t("agentFallback.autoLabel")
-        : (models.find((m) => m.id === agent.model)?.label ?? agent.model);
-      return {
-        mark: inferredProvider,
-        title: providerLabel(inferredProvider),
-        subtitle: [cred?.label ?? t("agentFallback.defaultKey"), modelLabel].filter(Boolean).join(" · "),
-      };
-    }
-    const acct = view.accounts.find((a) => a.id === view.account);
-    const choice = planOfAccount({ kind: view.brain, provider: acct?.provider ?? null });
-    const machineLabel = view.computer ? computerNameOf(t, org.name, view.computer.name, isPersonal(org)) : null;
-    const planModels = view.options.find((o) => o.kind === view.brain)?.models ?? [];
-    const modelLabel = view.effectiveModel
-      ? (planModels.find((m) => m.value === view.effectiveModel)?.label ?? view.effectiveModel)
-      : t("agentFallback.autoLabel");
-    return {
-      mark: planMark(choice),
-      title: acct ? `${planLabel(t, choice)} · ${acct.label}` : planLabel(t, choice),
-      subtitle: [machineLabel, modelLabel].filter(Boolean).join(" · "),
-    };
-  }, [view, detail.data?.credentialId, credentials, agent.model, models, t, org]);
-
   const candidates = useMemo(() => {
-    if (!view) return { apis: [], plans: [] };
+    if (!view) return { apis: [], plans: [], accounts: undefined };
     return buildFallbackCandidates(t, {
       view,
       agent: { model: agent.model, credentialId: detail.data?.credentialId ?? null },
@@ -183,6 +152,34 @@ export function FallbackCard() {
     aiAccounts,
     draftSlots,
   ]);
+
+  const primaryDisplay = useMemo(() => {
+    if (!view) return null;
+    if (view.brain === "model") {
+      const credId = detail.data?.credentialId ?? null;
+      const cred =
+        (credId ? credentials.find((c) => c.id === credId) : undefined) ??
+        (credId ? view.keys?.find((k) => k.id === credId) : undefined);
+      const inferredProvider = cred?.provider ?? apiProviderOf(agent.model, models) ?? "anthropic";
+      const modelLabel = isAuto(agent.model)
+        ? t("agentFallback.autoLabel")
+        : (models.find((m) => m.id === agent.model)?.label ?? agent.model);
+      return {
+        mark: inferredProvider,
+        title: providerLabel(inferredProvider),
+        subtitle: [cred?.label ?? t("agentFallback.defaultKey"), modelLabel].filter(Boolean).join(" · "),
+      };
+    }
+    const machineLabel = view.computer ? computerNameOf(t, org.name, view.computer.name, isPersonal(org)) : null;
+    const planModels = view.options.find((o) => o.kind === view.brain)?.models ?? [];
+    const modelLabel = view.effectiveModel
+      ? (planModels.find((m) => m.value === view.effectiveModel)?.label ?? view.effectiveModel)
+      : t("agentFallback.autoLabel");
+    return {
+      ...fallbackPlanDisplay(t, view.brain, view.account, candidates.accounts),
+      subtitle: [machineLabel, modelLabel].filter(Boolean).join(" · "),
+    };
+  }, [candidates.accounts, view, detail.data?.credentialId, credentials, agent.model, models, t, org]);
 
   const modeDesc =
     draftMode === "custom"
@@ -295,7 +292,7 @@ export function FallbackCard() {
               ) : (
                 <ol className="fb-list">
                   {draftSlots.map((slot, index) => {
-                    const display = fallbackSlotDisplay(t, slot, accountProviderFor(slot));
+                    const display = fallbackSlotDisplay(t, slot, accountProviderFor(slot), candidates.accounts);
                     const reasonLabel = slot.ready === false ? fallbackReasonLabel(t, slot.unavailableReason) : null;
                     const modelOpts = fallbackSlotModelOptions(t, slot, view, models);
                     const effortKind = slot.kind === "api" ? "model" : slot.kind;

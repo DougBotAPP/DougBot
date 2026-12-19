@@ -212,7 +212,6 @@ describe("Configurações → Importar e exportar", () => {
         ["Paperclip", "/brands/paperclip.svg"],
         ["DougBot", "/favicon.svg"],
         // The upstream name is one more source; then the catch-all.
-        ["agentes.chat", "/brands/agenteschat.svg"],
         ["Outro app", null],
       ]);
       cleanup();
@@ -228,7 +227,6 @@ describe("Configurações → Importar e exportar", () => {
         ["OpenClaw", "/brands/openclaw.svg"],
         ["Paperclip", "/brands/paperclip-dark.svg"],
         ["DougBot", "/favicon.svg"],
-        ["agentes.chat", "/brands/agenteschat.svg"],
         ["Outro app", null],
       ]);
     } finally {
@@ -554,7 +552,7 @@ describe("Configurações → Importar e exportar", () => {
     }
   });
 
-  test("agentes.chat, with one other workspace on this server: a link to its export instead of the path", async () => {
+  test("DougBot, with one other workspace on this server: a link to its export instead of the path", async () => {
     const state = seedState();
     state.me?.organizations.push({ id: "org-north", name: "Estúdio Norte", role: "owner", showActivity: true });
     await go(state);

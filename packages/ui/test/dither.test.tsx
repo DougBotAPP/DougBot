@@ -4,7 +4,7 @@ import { setupDom } from "../testing/dom";
 setupDom();
 
 import { render } from "@testing-library/react";
-import { Avatar, ditherCells, ditherSvg, ditherTones, ditherUrl, Logo, PIXEL_ART } from "../src";
+import { Avatar, ditherCells, ditherSvg, ditherTones, ditherUrl, PIXEL_ART } from "../src";
 import { liveAgentCount } from "../src/agent/live";
 import { avatarSky, avatarSkyCell, avatarSkyCells, avatarSkyTones } from "../src/sky/avatar";
 
@@ -47,15 +47,12 @@ describe("agent dither", () => {
     expect(person?.querySelector("canvas, .ac-bot")).toBeNull();
   });
 
-  /** The pixel engine's agents and the dithered logo, for a build that draws pixel art (`PIXEL_ART`). */
-  test.skipIf(!PIXEL_ART)("agents are drawn by the engine; people are not; the logo carries the dither", () => {
+  test.skipIf(!PIXEL_ART)("the pixel engine draws agents and leaves people alone", () => {
     const before = liveAgentCount();
     const { container } = render(
       <>
         <Avatar kind="agent" name="Bia" appearance={{ color: "rose" }} />
         <Avatar name="Ana Lima" />
-        <Logo />
-        <Logo mono />
       </>,
     );
     const [agent, person] = [...container.querySelectorAll<HTMLElement>(".ac-avatar")];
@@ -63,7 +60,6 @@ describe("agent dither", () => {
     expect(liveAgentCount()).toBe(before + 1);
     expect(agent?.querySelector("canvas.ac-avatar__canvas")).not.toBeNull();
     expect(person?.querySelector("canvas")).toBeNull();
-    expect(container.querySelectorAll(".ac-logo__dither")).toHaveLength(2);
   });
 });
 

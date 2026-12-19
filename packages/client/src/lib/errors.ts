@@ -368,6 +368,7 @@ const KNOWN = {
   "join.member": "errors.join.member",
   "portal.unavailable": "portal.unavailable",
   "portal.off": "portal.off.title",
+  "portal.portal_required": "portal.policy.requiredError",
   "join.denied": "errors.join.denied",
   "join.answered": "errors.join.answered",
   "join.expired": "errors.join.expired",

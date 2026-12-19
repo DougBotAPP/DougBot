@@ -20,6 +20,7 @@ import { glassLook } from "./glass-look";
 import { haptics } from "./haptics";
 import { HOLD_LIQUID_SHADER } from "./motion/vidro-lima";
 import { getVidroEffect } from "./motion/vidro-skia";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
 import { weights } from "./type-scale";
@@ -45,11 +46,13 @@ const BLEED_Y = 72;
  * a pressure caustic halo outside the pill, and emits a confirmation optical burst + success haptic on 100%.
  */
 export function HoldButton({ label, onConfirm, durationMs = 700, disabled = false, size = "md" }: HoldButtonProps) {
+  const simple = useSimpleMode();
   const theme = useTheme();
   const { t } = useTranslation();
-  const look = primaryLook(theme);
-  const greenLook = glassLook(theme.scheme, "green");
+  const look = primaryLook(theme, simple);
+  const greenLook = glassLook(theme.scheme, "green", simple);
   const s = BUTTON_SIZES[size];
+  const radius = simple ? SIMPLE_LAYOUT.buttonRadius : s.radius;
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [clockOn, setClockOn] = useState(false);
 
@@ -62,7 +65,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
   const confirmRef = useRef(onConfirm);
   confirmRef.current = onConfirm;
 
-  const holdEffect = getVidroEffect("hold-liquid", HOLD_LIQUID_SHADER);
+  const holdEffect = simple ? null : getVidroEffect("hold-liquid", HOLD_LIQUID_SHADER);
   const useShaderFill = Boolean(holdEffect) && !theme.reducedMotion && box.w > 0 && box.h > 0;
   const darkFlag = theme.scheme === "dark" ? 1 : 0;
   const restInk = theme.scheme === "dark" ? "#DEFF8C" : "#255900";
@@ -145,7 +148,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
       style={[
         {
           minHeight: s.height,
-          borderRadius: s.radius,
+          borderRadius: radius,
           alignSelf: "stretch",
           opacity: disabled ? 0.5 : 1,
         },
@@ -156,7 +159,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
         <HoldLiquidCanvas
           w={box.w}
           h={box.h}
-          radius={s.radius}
+          radius={radius}
           fill={fill}
           waveTime={waveTime}
           burst={burst}
@@ -177,9 +180,9 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
         style={[
           styles.face,
           useShaderFill && holdEffect
-            ? { borderRadius: s.radius, paddingHorizontal: s.padding }
+            ? { borderRadius: radius, paddingHorizontal: s.padding }
             : {
-                borderRadius: s.radius,
+                borderRadius: radius,
                 paddingHorizontal: s.padding,
                 ...greenLook.rim,
                 borderWidth: greenLook.rimWidth,

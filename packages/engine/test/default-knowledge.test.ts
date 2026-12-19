@@ -307,6 +307,14 @@ describe("in a run", () => {
     const scraping = seen.at(-1);
     expect(scraping?.skills?.map((s) => s.slug)).toEqual(["web-scraping", "local-scripts"]);
     expect(scraping?.thisTurn ?? "").toContain(defaultKnowledgeTurnHint([WEB_SCRAPING_KNOWLEDGE]));
+
+    // A trade a message names is said in its turn and never changes the folders: they are read as the CLI starts, so
+    // another set would restart it and end what the agent left running in the background.
+    await post(f, "@dev responde a avaliação da loja online sobre a troca do pedido");
+    await drainOutbox(f.db, handlers);
+    const trade = seen.at(-1);
+    expect(trade?.skills).toEqual(quiet?.skills ?? []);
+    expect(trade?.thisTurn ?? "").toContain("`oficio-loja`");
   });
 });
 
@@ -340,10 +348,7 @@ describe("video frame craft triggers and delivery", () => {
   test("98 enabled DB skills plus standing video workspace keeps video-frame-craft inside SKILLS_MAX_PER_AGENT and preserves # Available skills", async () => {
     f = await setup({ chatTools: true, skillTools: true });
     await cliAgent(f, { model: "auto" });
-    await f.db
-      .update(schema.agents)
-      .set({ instructions: "Produtora de reels verticais.\nYou are SONY (@sony), Editora de vídeo." })
-      .where(eq(schema.agents.id, f.agent.id));
+    await f.db.update(schema.agents).set({ role: "Editora de vídeo" }).where(eq(schema.agents.id, f.agent.id));
     for (let i = 0; i < 98; i++) {
       await workspaceSkill(`studio-skill-${String(i).padStart(2, "0")}`, `Regra ${i}.`);
     }

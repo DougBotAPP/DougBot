@@ -7,12 +7,15 @@ import {
   renewsWhen,
 } from "@dougbot/client/lib/ai-panel";
 import { agentThinks } from "@dougbot/client/lib/brain";
+import { isAuto } from "@dougbot/client/lib/providers";
 import { planLevel } from "@dougbot/ui/plan-state";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { Icon, PressScale, ProviderLogo, Text, useTheme } from "@/ui";
+import { DougLogo } from "@/ui/DougLogo";
+import { LOGO_SIZES } from "@/ui/provider-marks";
 import { AgentFace } from "../shared/Face";
 import { usePlanTone } from "../usage/parts";
 
@@ -239,7 +242,7 @@ function UseRow({
           ) : null}
         </View>
         <View style={[styles.chip, { backgroundColor: colors.raised2, borderColor: colors.line }]}>
-          {mark ? <ProviderLogo id={mark} size="xs" /> : null}
+          {mark ? <ProviderLogo id={mark} size="xs" /> : isAuto(a.model) ? <DougLogo size={LOGO_SIZES.xs[0]} /> : null}
           <Text variant="footnote" tone="ink" style={[styles.medium, styles.shrink]} numberOfLines={1}>
             {chip}
           </Text>

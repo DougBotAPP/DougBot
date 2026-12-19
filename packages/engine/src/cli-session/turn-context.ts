@@ -217,10 +217,7 @@ export async function cliSessionTurn<T extends TurnText>(
         body: k.body,
       }))
     : [];
-  const autoCliKnowledge =
-    canLoadSkill && !readAnswer
-      ? defaultKnowledgeCliSkills(dbSlugs, [standing, turn.trigger].filter(Boolean).join("\n"))
-      : [];
+  const autoCliKnowledge = canLoadSkill && !readAnswer ? defaultKnowledgeCliSkills(dbSlugs, standing) : [];
   const autoSlugs = new Set(autoCliKnowledge.map((k) => k.slug));
   const builtInSkills = [...autoCliKnowledge, ...explicitCliKnowledge.filter((k) => !autoSlugs.has(k.slug))];
   const dbCap = Math.max(0, SKILLS_MAX_PER_AGENT - builtInSkills.length);

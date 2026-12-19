@@ -1388,6 +1388,12 @@
   "sidebarPins.moveRight": {
     "value": "Move right"
   },
+  "sidebarPins.moveUp": {
+    "value": "Move up"
+  },
+  "sidebarPins.moveDown": {
+    "value": "Move down"
+  },
   "sidebarPins.full.agents": {
     "value": "You already pinned 5 agents. Unpin one to pin this one."
   },
@@ -1765,6 +1771,9 @@
   },
   "channel.routineCard.hideFull": {
     "value": "Hide the full report"
+  },
+  "channel.routineCard.hideDetails": {
+    "value": "Hide details"
   },
   "channel.routineCard.details": {
     "value": "See details"
@@ -2417,6 +2426,27 @@
   "lab.pinned": {
     "value": "Pinned"
   },
+  "lab.arrange.title": {
+    "value": "Arrange the list"
+  },
+  "lab.arrange.groupBy": {
+    "value": "Group by"
+  },
+  "lab.arrange.group.category": {
+    "value": "Category"
+  },
+  "lab.arrange.group.kind": {
+    "value": "Type"
+  },
+  "lab.arrange.group.none": {
+    "value": "Don't group"
+  },
+  "lab.arrange.pins.rows": {
+    "value": "With names"
+  },
+  "lab.arrange.pins.faces": {
+    "value": "Faces only"
+  },
   "lab.noMatch": {
     "value": "No conversation with that name."
   },
@@ -2641,6 +2671,9 @@
   },
   "lab.sectors.edit": {
     "value": "Edit sectors"
+  },
+  "lab.sectors.moveTo": {
+    "value": "Move to sector"
   },
   "lab.review.video": {
     "value": "Video"
@@ -3007,6 +3040,9 @@
   },
   "places.tiles.memoryHint": {
     "value": "what the agents learned"
+  },
+  "places.tiles.widgetsHint": {
+    "value": "your home screen widgets"
   },
   "places.tiles.doing": {
     "value": {
@@ -3395,6 +3431,12 @@
   "places.settings.notificationsOff": {
     "value": "Off"
   },
+  "places.settings.simpleMode": {
+    "value": "Simple mode"
+  },
+  "places.settings.simpleModeHelp": {
+    "value": "Reduces visual effects and collapses the details of routine reports."
+  },
   "places.settings.devMode": {
     "value": "Dev mode"
   },
@@ -3402,7 +3444,7 @@
     "value": "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs"
   },
   "places.settings.devModeOn": {
-    "value": "On for you. The other members keep the simple mode."
+    "value": "Technical settings are visible to you."
   },
   "places.dev.mcp": {
     "value": "MCP connectors"
@@ -19307,9 +19349,6 @@
   "onboarding.import.otherName": {
     "value": "Another app"
   },
-  "onboarding.import.agenteschatName": {
-    "value": "agentes.chat"
-  },
   "onboarding.import.where.openbotrun": {
     "value": "Drop openbot-import.json (from Migrator by OpenBot) or openbot-transfer.json (from the instance transfer), or the .zip it came in."
   },
@@ -19325,11 +19364,8 @@
   "onboarding.import.where.paperclip": {
     "value": "Drag the package folder (the one with COMPANY.md), drop a .zip of it or paste its GitHub link."
   },
-  "onboarding.import.where.agenteschat": {
+  "onboarding.import.where.dougbot": {
     "value": "In the other workspace: Settings → Import and export → Download the file. Then drop the .json here."
-  },
-  "onboarding.import.where.agentes-chat": {
-    "value": "In agentes.chat: Settings → Import and export → Download the file. Then drop the .json here."
   },
   "onboarding.import.whereOther": {
     "value": "Download the file from the other workspace and drop the .json here."
@@ -19993,6 +20029,9 @@
   },
   "onboarding.keyInvalid.minimax": {
     "value": "Paste the whole MiniMax key, with no spaces. Keys starting with sk-cp- belong to the plan and don't work here."
+  },
+  "onboarding.keyInvalid.meta": {
+    "value": "Muse keys start with LLM_. Check it and paste it again."
   },
   "onboarding.keyInvalid.openrouter": {
     "value": "OpenRouter keys start with sk-or-v1-. Check it and paste it again."
@@ -49010,6 +49049,9 @@
   },
   "machines.thisMac.update": {
     "value": "Update the app"
+  },
+  "machines.thisMac.outdated": {
+    "value": "Update the DougBot app on this {{device}} to open this from here."
   },
   "machines.host.label": {
     "value": "This server's computer"

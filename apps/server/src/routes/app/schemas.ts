@@ -210,6 +210,9 @@ export const ChatPrefs = z
     fullMessages: z.boolean().optional().openapi({
       description: "Show messages in full without See more; absent: long messages are folded.",
     }),
+    simpleMode: z.boolean().optional().openapi({
+      description: "Use simpler surfaces and fold routine report details for this member. Off by default.",
+    }),
     feedbackAuto: z.boolean().optional().openapi({
       description:
         "Always send: a report an agent offers about the app goes with its reply, without asking; absent: it asks.",

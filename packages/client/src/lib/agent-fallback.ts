@@ -10,8 +10,10 @@ import type {
   Credential,
   FallbackSlotKind,
   Machine,
+  MachineAccount,
   Model,
 } from "../api/types";
+import { accountTitle } from "./ai-accounts";
 import { planLabel, planMark, planOfAccount } from "./no-ai";
 import { AUTO, keyNamedAfterProvider, providerLabel, shownKeys } from "./providers";
 
@@ -117,10 +119,44 @@ export function fallbackReasonLabel(t: TFunction, reason: string | null | undefi
   return key ? t(key) : reason;
 }
 
+type PlanAccount = Pick<MachineAccount, "id" | "kind" | "provider" | "label" | "plan"> & {
+  machineId?: string;
+  title: string;
+};
+
+function namedPlan(name: string, label: string, plan: string | null) {
+  const title = accountTitle({ label: label.trim() || name, plan });
+  const lower = title.toLowerCase();
+  return lower === name.toLowerCase() || lower.startsWith(`${name.toLowerCase()} `) ? title : `${name} · ${title}`;
+}
+
+/** Resolve from the full list, including accounts already in the order. Do not add IDs or email addresses to the title. */
+export function fallbackPlanDisplay(
+  t: TFunction,
+  kind: MachineAccount["kind"],
+  id: string | null,
+  accounts: ReadonlyMap<string, PlanAccount> | undefined,
+  savedLabel?: string | null,
+  provider?: string | null,
+) {
+  const account = id ? accounts?.get(id) : undefined;
+  const choice = planOfAccount({ kind, provider: account?.provider ?? provider ?? null });
+  const name = planLabel(t, choice);
+  const title =
+    id === null
+      ? `${name} · ${t("brain.picker.ownSignIn")}`
+      : (account?.title ?? (savedLabel ? namedPlan(name, savedLabel, null) : name));
+  return { mark: planMark(choice), title };
+}
+
 export function fallbackSlotDisplay(
   t: TFunction,
-  slot: Pick<AgentFallbackSlot, "kind" | "provider" | "credentialLabel" | "machineName" | "accountLabel">,
+  slot: Pick<
+    AgentFallbackSlot,
+    "kind" | "provider" | "credentialLabel" | "machineName" | "accountLabel" | "machineAccountId"
+  >,
   accountProvider?: string | null,
+  accounts?: ReadonlyMap<string, PlanAccount>,
 ): { mark: string; title: string; subtitle: string; badge: string } {
   if (slot.kind === "api") {
     const provider = slot.provider ?? "anthropic";
@@ -131,11 +167,8 @@ export function fallbackSlotDisplay(
       badge: t("agentFallback.paidApiBadge"),
     };
   }
-  const choice = planOfAccount({ kind: slot.kind, provider: accountProvider ?? null });
-  const title = slot.accountLabel ? `${planLabel(t, choice)} · ${slot.accountLabel}` : planLabel(t, choice);
   return {
-    mark: planMark(choice),
-    title,
+    ...fallbackPlanDisplay(t, slot.kind, slot.machineAccountId, accounts, slot.accountLabel, accountProvider),
     subtitle: slot.machineName ?? t("agentFallback.groupPlans"),
     badge: t("agentFallback.planBadge"),
   };
@@ -166,7 +199,7 @@ export function buildFallbackCandidates(
     aiAccounts?: readonly AiAccounts["accounts"][number][];
     currentSlots: readonly AgentFallbackSlot[];
   },
-): { apis: FallbackCandidate[]; plans: FallbackCandidate[] } {
+): { apis: FallbackCandidate[]; plans: FallbackCandidate[]; accounts: ReadonlyMap<string, PlanAccount> } {
   const {
     view,
     agent,
@@ -253,31 +286,36 @@ export function buildFallbackCandidates(
   }
 
   const systemMachines = new Set(machinesMeta.filter((m) => m.mode === "system").map((m) => m.id));
-  const mergedAccounts = new Map<
-    string,
-    { id: string; kind: string; provider?: string | null; label: string; machineId?: string; status?: string }
-  >();
-  for (const a of aiAccounts) {
-    mergedAccounts.set(a.id, {
-      id: a.id,
-      kind: a.kind,
-      provider: a.provider ?? null,
-      label: a.label,
-      machineId: a.machineId,
-      status: a.status,
-    });
+  const mergedAccounts = new Map<string, PlanAccount>();
+  const duplicates = new Map<string, PlanAccount[]>();
+  function addAccount(a: MachineAccount, machineId?: string) {
+    if (mergedAccounts.has(a.id)) return;
+    const { id, kind, provider, label, plan } = a;
+    const name = planLabel(t, planOfAccount(a));
+    const title = namedPlan(name, label, plan);
+    const account: PlanAccount = {
+      id,
+      kind,
+      provider: provider ?? null,
+      label,
+      plan,
+      title,
+      ...(machineId ? { machineId } : {}),
+    };
+    mergedAccounts.set(id, account);
+    const key = JSON.stringify([machineId, title]);
+    const group = duplicates.get(key);
+    if (group) group.push(account);
+    else duplicates.set(key, [account]);
   }
-  for (const a of view.accounts) {
-    if (!mergedAccounts.has(a.id)) {
-      mergedAccounts.set(a.id, {
-        id: a.id,
-        kind: a.kind,
-        provider: a.provider ?? null,
-        label: a.label,
-        ...(view.computer?.machineId ? { machineId: view.computer.machineId } : {}),
-        status: a.status,
-      });
-    }
+  for (const a of aiAccounts) addAccount(a, a.machineId);
+  for (const a of view.accounts) addAccount(a, view.computer?.machineId);
+
+  // Number only collisions on the same computer. Sorting a separate group keeps the menu order intact.
+  for (const group of duplicates.values()) {
+    if (group.length < 2) continue;
+    group.sort((a, b) => a.id.localeCompare(b.id));
+    for (const [i, account] of group.entries()) account.title += ` (${i + 1})`;
   }
 
   const planCandidates: FallbackCandidate[] = [];
@@ -313,7 +351,7 @@ export function buildFallbackCandidates(
         planCandidates.push({
           key,
           mark: planMark(choice),
-          label: `${planLabel(t, choice)} · ${acct.label}`,
+          label: acct.title,
           description: m.name,
           accountProvider: acct.provider ?? null,
           slot,
@@ -340,11 +378,11 @@ export function buildFallbackCandidates(
       const ownKey = fallbackSlotKey(ownSlot);
       if (!used.has(ownKey)) {
         used.add(ownKey);
-        const choice = planOfAccount({ kind: opt.kind, provider: null });
+        const own = fallbackPlanDisplay(t, opt.kind, null, mergedAccounts);
         planCandidates.push({
           key: ownKey,
-          mark: planMark(choice),
-          label: planLabel(t, choice),
+          mark: own.mark,
+          label: own.title,
           description: m.name,
           slot: ownSlot,
         });
@@ -352,7 +390,7 @@ export function buildFallbackCandidates(
     }
   }
 
-  return { apis: apiCandidates, plans: planCandidates };
+  return { apis: apiCandidates, plans: planCandidates, accounts: mergedAccounts };
 }
 
 export function fallbackSlotModelOptions(

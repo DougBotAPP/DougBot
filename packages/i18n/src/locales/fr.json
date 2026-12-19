@@ -527,6 +527,8 @@
     "pinned": "Épinglé en haut",
     "moveLeft": "Déplacer vers la gauche",
     "moveRight": "Déplacer vers la droite",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
     "full": {
       "agents": "Vous avez déjà épinglé 5 agents. Désépinglez-en un pour épingler celui-ci.",
       "channels": "Vous avez déjà épinglé 5 canaux. Désépinglez-en un pour épingler celui-ci.",
@@ -694,6 +696,7 @@
       "whyOther": "Créée par {{name}} le {{date}}",
       "full": "Voir le rapport complet",
       "hideFull": "Masquer le rapport complet",
+      "hideDetails": "Masquer les détails",
       "details": "Voir les détails",
       "open": "Voir la routine",
       "pause": "Mettre en pause"
@@ -985,6 +988,19 @@
     "unread": "Non lues",
     "noUnread": "Rien de non lu.",
     "pinned": "Épinglées",
+    "arrange": {
+      "title": "Organiser la liste",
+      "groupBy": "Regrouper par",
+      "group": {
+        "category": "Catégorie",
+        "kind": "Genre",
+        "none": "Ne pas regrouper"
+      },
+      "pins": {
+        "rows": "Avec le nom",
+        "faces": "Visage seul"
+      }
+    },
     "noMatch": "Aucune conversation à ce nom.",
     "pages": "Pages",
     "memory": "Mémoire",
@@ -1069,7 +1085,8 @@
     },
     "sectors": {
       "rest": "Autres conversations",
-      "edit": "Modifier les secteurs"
+      "edit": "Modifier les secteurs",
+      "moveTo": "Déplacer vers un secteur"
     },
     "review": {
       "video": "Vidéo",
@@ -1231,6 +1248,7 @@
       "approvalsHint": "ce qui a été décidé",
       "notificationsHint": "tout ce qui s'est passé",
       "memoryHint": "ce que les agents ont appris",
+      "widgetsHint": "vos widgets d'écran d'accueil",
       "doing_one": "{{count}} en cours",
       "doing_other": "{{count}} en cours",
       "auto_one": "{{count}} automatique",
@@ -1380,9 +1398,11 @@
       "notificationsSub": "Décisions et demandes des clients",
       "notificationsOn": "Activées",
       "notificationsOff": "Désactivées",
+      "simpleMode": "Mode simple",
+      "simpleModeHelp": "Réduit les effets visuels et replie les détails des rapports de routine.",
       "devMode": "Mode dév",
       "devModeOff": "Affiche les réglages techniques : connecteurs MCP, clés, webhooks, ordinateurs, journaux",
-      "devModeOn": "Activé pour vous. Les autres membres gardent le mode simple."
+      "devModeOn": "Les paramètres techniques sont visibles pour vous."
     },
     "dev": {
       "mcp": "Connecteurs MCP",
@@ -8246,15 +8266,13 @@
         "paused": "Connecter avec MCP est désactivé tant que cet espace de travail est en pause. Pour l'instant, importez les agents par ici."
       },
       "otherName": "Une autre app",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "Déposez openbot-import.json (issu de Migrator by OpenBot) ou openbot-transfer.json (issu du transfert d'instance), ou le .zip dans lequel il est arrivé.",
         "openmausbot": "Dans OpenMausBot : clic droit sur l'équipe → Partager l'équipe… → Enregistrer le fichier.",
         "hermes": "Dans un terminal, lancez `hermes profile export` avec le nom du profil et déposez le .tar.gz ici. Ou faites glisser le dossier `~/.hermes` pour amener tous les profils.",
         "openclaw": "Faites glisser tout le dossier `~/.openclaw` (il amène tous les agents) ou un seul workspace. Sur Mac, ⌘⇧. affiche les dossiers cachés dans le sélecteur de fichiers.",
         "paperclip": "Faites glisser le dossier du paquet (celui qui contient COMPANY.md), déposez-en un .zip ou collez son lien GitHub.",
-        "agenteschat": "Dans l'autre espace de travail : Paramètres → Importer et exporter → Télécharger le fichier. Puis déposez le .json ici.",
-        "agentes-chat": "Dans agentes.chat : Paramètres → Importer et exporter → Télécharger le fichier. Puis déposez le .json ici."
+        "dougbot": "Dans l'autre espace de travail : Paramètres → Importer et exporter → Télécharger le fichier. Puis déposez le .json ici."
       },
       "whereOther": "Téléchargez le fichier depuis l'autre workspace et déposez le .json ici.",
       "whereOtherLink": "Télécharger depuis {{org}}",
@@ -8553,6 +8571,7 @@
       "moonshot": "Les clés Kimi commencent par sk-. Vérifiez-la et collez-la de nouveau.",
       "zai": "Collez la clé Z.ai entière, sans espaces. Vérifiez-la et collez-la de nouveau.",
       "minimax": "Collez la clé MiniMax entière, sans espaces. Les clés qui commencent par sk-cp- appartiennent à l'abonnement et ne fonctionnent pas ici.",
+      "meta": "Les clés Muse commencent par LLM_. Vérifiez-la et collez-la de nouveau.",
       "openrouter": "Les clés OpenRouter commencent par sk-or-v1-. Vérifiez-la et collez-la de nouveau.",
       "commandcode": "Collez la clé Command Code entière, sans espaces. Vérifiez-la et collez-la de nouveau.",
       "opendesign": "Collez la clé OpenDesign entière, sans espaces. Vérifiez-la et collez-la de nouveau."
@@ -20863,7 +20882,8 @@
       "outageTitle": "Ce {{device}} a perdu sa connexion {{ago}}",
       "toolsOff": "Désactivé sur ce {{device}}. Activez-le dans les Préférences de l'app, sous Outils.",
       "noReport": "Ce {{device}} n'a pas encore indiqué ce qu'il autorise. Mettez l'app à jour.",
-      "update": "Mettre l'app à jour"
+      "update": "Mettre l'app à jour",
+      "outdated": "Mettez à jour l'app DougBot sur ce {{device}} pour l'ouvrir d'ici."
     },
     "host": {
       "label": "L'ordinateur de ce serveur",

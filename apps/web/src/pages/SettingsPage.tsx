@@ -125,6 +125,7 @@ import { SkillsSection } from "@/components/Skills";
 import { StorageSection } from "@/components/StorageSettings";
 import { SupportSection } from "@/components/SupportSettings";
 import { DeveloperSection, StartSection } from "@/components/settings/SettingsLists";
+import { SimpleModeCard } from "@/components/settings/SimpleModeCard";
 import { TeamMemoryCard } from "@/components/TeamMemory";
 import { OpenPrefsButton, useLocalServerHere } from "@/components/ThisMac";
 import { WorkspaceUsageCapsCard } from "@/components/UsageCapsCard";
@@ -307,6 +308,7 @@ function Settings({
 
   const sections = (
     <>
+      {personal && current === (opens("general") ? "general" : "account") && <SimpleModeCard />}
       {current !== "members" &&
         current !== "start" &&
         current !== "developer" &&

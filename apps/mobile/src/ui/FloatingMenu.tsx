@@ -17,6 +17,7 @@ import { haptics } from "./haptics";
 import { hintBackOr } from "./hints";
 import { Icon, type IconName } from "./Icon";
 import { useLightMotion } from "./motion/light";
+import { useSimpleMode } from "./simple-mode";
 import { useReducedMotion, useTheme } from "./theme";
 import { CHROME_MAX_SCALE } from "./type-scale";
 
@@ -58,6 +59,7 @@ const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
  */
 export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, groups }: FloatingMenuProps) {
   const { t } = useTranslation();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const reducedMotion = useReducedMotion();
   const lightMotion = useLightMotion();
@@ -146,7 +148,7 @@ export function FloatingMenu({ open, onClose, anchor, topOffset, bottomOffset, g
     onClose();
   };
 
-  const cardRim = glassLook(scheme, "card").rim;
+  const cardRim = glassLook(scheme, "card", simple).rim;
   const tint = scheme === "dark" ? "rgba(28, 29, 31, 0.90)" : "rgba(255, 255, 255, 0.92)";
   const opaque = scheme === "dark" ? "#1E1F21" : "#FFFFFF";
   const groupSep = scheme === "dark" ? "rgba(255, 255, 255, 0.05)" : "rgba(13, 14, 12, 0.05)";

@@ -3566,7 +3566,6 @@ export const ptBRRest = {
           "Conectar pelo seu app de IA fica desligado enquanto este workspace está pausado. Por enquanto, traga os agentes por aqui.",
       },
       otherName: "Outro app",
-      agenteschatName: "DougBot",
       where: {
         openbotrun:
           "Solte o openbot-import.json (do Migrator by OpenBot) ou o openbot-transfer.json (da transferência da instância), ou o .zip em que ele veio.",
@@ -3576,10 +3575,8 @@ export const ptBRRest = {
         openclaw:
           "Arraste a pasta `~/.openclaw` inteira (ela traz todos os agentes) ou só um workspace. No Mac, ⌘⇧. mostra as pastas ocultas na janela de escolher.",
         paperclip: "Arraste a pasta do pacote (a que tem o COMPANY.md), solte um .zip dela ou cole o link do GitHub.",
-        agenteschat:
+        dougbot:
           "No outro workspace: Configurações → Importar e exportar → Baixar o arquivo. Depois é só soltar o .json aqui.",
-        "agentes-chat":
-          "No agentes.chat: Configurações → Importar e exportar → Baixar o arquivo. Depois é só soltar o .json aqui.",
       },
       whereOther: "Baixe o arquivo do outro workspace e solte o .json aqui.",
       whereOtherLink: "Baixar de {{org}}",
@@ -3864,6 +3861,7 @@ export const ptBRRest = {
       zai: "Cole a chave inteira da Z.ai, sem espaços. Confira e cole de novo.",
       minimax:
         "Cole a chave inteira da MiniMax, sem espaços. As que começam com sk-cp- são do plano e não servem aqui.",
+      meta: "As chaves da Muse começam com LLM_. Confira e cole de novo.",
       openrouter: "As chaves da OpenRouter começam com sk-or-v1-. Confira e cole de novo.",
       commandcode: "Cole a chave inteira do Command Code, sem espaços. Confira e cole de novo.",
       opendesign: "Cole a chave inteira da OpenDesign, sem espaços. Confira e cole de novo.",
@@ -17886,6 +17884,7 @@ export const ptBRRest = {
       toolsOff: "Desligado neste {{device}}. Ligue nas Preferências do app, em Ferramentas.",
       noReport: "Este {{device}} ainda não informou o que libera. Atualize o app.",
       update: "Atualizar o app",
+      outdated: "Atualize o app do DougBot neste {{device}} para abrir isto daqui.",
     },
     // The server's own computer (`HOST_COMPUTER_TOKEN`): the machine DougBot is installed on.
     host: {

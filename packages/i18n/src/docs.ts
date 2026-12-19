@@ -1,9 +1,6 @@
 import type { AppLocale } from "./locale";
 
-/**
- * The site of the project DougBot is based on: only the "based on" line of the About screens and the landing's
- * credits link to it (the attribution of the NOTICE). Nothing else sends a person there (docs/adr/doug-0044-dougbot-official-repo.md).
- */
+/** The attribution in About links to the original project, as required by NOTICE. */
 export const DOCS_SITE = "https://agentes.chat";
 
 /** MausBot (OpenMausBot, Apache-2.0): some of its code is in DougBot, changed, credited beside agentes.chat (NOTICE). */

@@ -147,7 +147,9 @@ describe("dictation", () => {
     expect(composer).toContain("const button = (has || stopMode || sendPop.popping) && !dictating;");
     expect(composer).toContain("const mediaButton = media && !has && !dictating && !stopMode ? media : null;");
     // The microphone sits before the send button in the field row.
-    const micAt = composer.indexOf("{showMic ? <View style={styles.micBox}>{mic}</View> : null}");
+    const micAt = composer.indexOf(
+      "{showMic ? <View style={[styles.micBox, simple && styles.simpleButton]}>{mic}</View> : null}",
+    );
     expect(micAt).toBeGreaterThanOrEqual(0);
     expect(micAt).toBeLessThan(composer.indexOf("<SendButton"));
     const screen = src("features/chat/ChatScreen.tsx");

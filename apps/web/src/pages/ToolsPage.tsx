@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
 import { useLocalAppsWords } from "@/components/local-apps/words";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
-import { SIDEBAR_TOOLS, useHiddenTools, useLocalAppsOn, useMediaOn } from "@/components/SidebarSetup";
+import { SIDEBAR_TOOLS, useHiddenTools, useHomeWidgetsOn, useLocalAppsOn, useMediaOn } from "@/components/SidebarSetup";
 import { openPalette } from "@/components/shell-events";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import "./tools.css";
@@ -54,6 +54,7 @@ const TILE_TO: Record<ToolsGridId, string> = {
   memory: "/org/$orgId/memory",
   marketplace: "/org/$orgId/marketplace",
   localApps: "/org/$orgId/apps",
+  widgets: "/org/$orgId/widgets",
   vault: "/org/$orgId/settings/vault",
   computer: "/org/$orgId/settings/devices",
 } as Record<ToolsGridId, string>;
@@ -69,6 +70,7 @@ const MORE = new Set<ToolTile>([
   "memory",
   "marketplace",
   "localApps",
+  "widgets",
 ]);
 /** The redesign's short names for the tiles that had another one in the old sidebar (Rotinas, Arquivos, Agenda, Time). */
 const MOCK_NAMES = new Set<ToolTile>(["routines", "drive", "calendar", "team"]);
@@ -78,12 +80,13 @@ const LIVE_MS = 30_000;
 /** Computes the primary and secondary tool grids from `@dougbot/client`'s `toolTilesHere` plus workspace access tools. */
 export function toolsPageTiles(
   hidden: readonly string[],
-  have: { media: boolean; whatsapp: boolean; member: boolean; localApps?: boolean },
+  have: { media: boolean; whatsapp: boolean; member: boolean; localApps?: boolean; homeWidgets?: boolean },
 ): { first: ToolsGridId[]; more: ToolTile[] } {
   const tiles = toolTilesHere(hidden, {
     media: have.media,
     whatsapp: have.whatsapp,
     localApps: have.localApps,
+    homeWidgets: have.homeWidgets,
   });
   const baseFirst: ToolsGridId[] = tiles.filter((id) => !MORE.has(id));
   const extra: ToolsGridId[] = have.member ? ["vault", "computer"] : [];
@@ -114,6 +117,7 @@ export function ToolsPage() {
   const hidden = useHiddenTools();
   const media = useMediaOn();
   const localAppsOn = useLocalAppsOn();
+  const homeWidgetsOn = useHomeWidgetsOn();
   const whatsapp = useWhatsApp(org.id).data;
   const whatsappOn = whatsappShown(whatsapp);
   const { first, more } = toolsPageTiles(hidden, {
@@ -121,6 +125,7 @@ export function ToolsPage() {
     whatsapp: whatsappOn,
     member: can(org, "read"),
     localApps: localAppsOn,
+    homeWidgets: homeWidgetsOn,
   });
   const unread = useNotificationCount(org.id).data?.unread ?? 0;
   const overview = useOverview(org.id).data;
@@ -158,6 +163,7 @@ export function ToolsPage() {
     if (id === "memory") return t("places.memory.title");
     if (id === "marketplace") return marketplace.title;
     if (id === "localApps") return localApps.title;
+    if (id === "widgets") return t("widgets.tab");
     if (MOCK_NAMES.has(id)) return t(`places.tiles.${id as "routines" | "drive" | "calendar" | "team"}`);
     return t(`shell.${id}`);
   };
@@ -185,6 +191,7 @@ export function ToolsPage() {
     if (id === "memory") return "star";
     if (id === "marketplace") return "store";
     if (id === "localApps") return "layers";
+    if (id === "widgets") return "grid";
     if (id === "vault") return "lock";
     if (id === "computer") return "computer";
     return SIDEBAR_TOOLS[id].icon;

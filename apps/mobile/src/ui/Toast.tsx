@@ -24,6 +24,7 @@ import { Icon, type IconName } from "./Icon";
 import { IconButton } from "./IconButton";
 import { type ToastTone, toastGlow, toastToneOf, toneColor, withAlpha } from "./palette";
 import { CARD_PAD, SCREEN_X, TOOL_H, TOUCH } from "./rhythm";
+import { useSimpleMode } from "./simple-mode";
 import { pillSurface, surfaceStyle } from "./surfaces";
 import { Text } from "./Text";
 import { useTheme } from "./theme";
@@ -123,6 +124,7 @@ export function ToastHost({ children }: { children?: ReactNode }) {
  * finger's speed; it goes by itself after a while. With an action, it waits longer and the word at its end runs it.
  */
 function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
+  const simple = useSimpleMode();
   const { colors, shadows, reducedMotion, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const y = useSharedValue(reducedMotion ? 0 : HIDDEN_Y);
@@ -189,7 +191,7 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
   const look = item.agent ?? (item.agentId ? lookOf(item.agentId) : undefined);
   const link = tone === "success" && look ? item.action?.agentLink : undefined;
   const glow = toastGlow(colors, tone, scheme);
-  const clear = glassLook(scheme, "clear");
+  const clear = glassLook(scheme, "clear", simple);
   const act = () => {
     if (leaving.current) return;
     haptics.light();
@@ -211,14 +213,16 @@ function ToastView({ item, onDone }: { item: ToastInput; onDone: () => void }) {
           intensity={70}
           style={[link ? styles.receipt : styles.glass, clear.rim, { borderWidth: clear.rimWidth }]}
         >
-          <LinearGradient
-            colors={link ? [withAlpha(link.color, 0.2), withAlpha(link.color, 0)] : glow.colors}
-            locations={link ? undefined : glow.locations}
-            start={link ? { x: 0, y: 0 } : { x: 0, y: 0.5 }}
-            end={link ? { x: 0.65, y: 1 } : { x: 1, y: 0.5 }}
-            style={[StyleSheet.absoluteFill, { borderRadius: TOAST_R }]}
-            pointerEvents="none"
-          />
+          {!simple && (
+            <LinearGradient
+              colors={link ? [withAlpha(link.color, 0.2), withAlpha(link.color, 0)] : glow.colors}
+              locations={link ? undefined : glow.locations}
+              start={link ? { x: 0, y: 0 } : { x: 0, y: 0.5 }}
+              end={link ? { x: 0.65, y: 1 } : { x: 1, y: 0.5 }}
+              style={[StyleSheet.absoluteFill, { borderRadius: TOAST_R }]}
+              pointerEvents="none"
+            />
+          )}
           {link && look && item.action ? (
             <AgentReceipt
               item={item}
@@ -292,6 +296,7 @@ function AgentReceipt({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
   return (
     <>
@@ -325,7 +330,7 @@ function AgentReceipt({
         onPress={onPress}
         style={({ pressed }) => [
           styles.link,
-          surfaceStyle(pillSurface(scheme), TOAST_R - LINK_INSET),
+          surfaceStyle(pillSurface(scheme, simple), TOAST_R - LINK_INSET),
           pressed && styles.pressed,
         ]}
       >

@@ -19,6 +19,7 @@ import {
 } from "@/ui";
 import { glassInk } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { workTitle } from "../agents/work";
 import { chatHref } from "../links/logic";
 import { AgentFace } from "../shared/Face";
@@ -58,7 +59,8 @@ export const PinnedDougCard = memo(function PinnedDougCard({
   const { t, i18n } = useTranslation();
   const { scheme } = useTheme();
   const c = useColors();
-  const ink = glassInk(scheme);
+  const simple = useSimpleMode();
+  const ink = simple ? { ...glassInk(scheme), green: c.greenText } : glassInk(scheme);
   const surface = pinnedDougSurface(scheme);
   const w = pinnedDougWords(i18n.language);
   const edge = usePlateEdge();
@@ -167,8 +169,14 @@ export const PinnedDougCard = memo(function PinnedDougCard({
       style={styles.wrap}
       contentStyle={styles.pressContent}
     >
-      <Glass liquid intensity={34} tint="transparent" opaque={surface.opaque} style={[styles.card, edge, surface.rim]}>
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: surface.tint }]} />
+      <Glass
+        liquid
+        intensity={34}
+        tint="transparent"
+        opaque={surface.opaque}
+        style={[styles.card, edge, !simple && surface.rim]}
+      >
+        {!simple && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: surface.tint }]} />}
         <View style={styles.row}>
           <AgentFace
             agentId={row.with.id}
@@ -188,7 +196,15 @@ export const PinnedDougCard = memo(function PinnedDougCard({
               >
                 {name}
               </RNText>
-              <View style={[styles.tag, { backgroundColor: surface.tagBg, borderColor: surface.tagBorder }]}>
+              <View
+                style={[
+                  styles.tag,
+                  {
+                    backgroundColor: simple ? c.plate : surface.tagBg,
+                    borderColor: simple ? c.line : surface.tagBorder,
+                  },
+                ]}
+              >
                 <Icon name="pin" size={10} color={ink.green} />
                 <RNText
                   numberOfLines={1}

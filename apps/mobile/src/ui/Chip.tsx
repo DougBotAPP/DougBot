@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Text as RNText, useWindowDimensions, View } from "react-native";
 import { glassLook } from "./glass-look";
 import { Icon, type IconName } from "./Icon";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE, weights } from "./type-scale";
@@ -28,26 +29,28 @@ const HEIGHT = 24;
  * its row wraps inside the chip instead of ending in "…", its icon staying on the first line; on one line it is the 24 pill.
  */
 export function Chip({ icon, label, leading, trailing, tone = "neutral" }: ChipProps) {
+  const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
   // The label's line as the system's text size draws it (chrome stops growing at CHROME_MAX_SCALE).
   const line = LINE * Math.min(useWindowDimensions().fontScale, CHROME_MAX_SCALE);
   const wait = tone === "wait";
-  const ink = wait ? (scheme === "dark" ? "#C5FF52" : "#1F4A00") : colors.muted;
-  const rim = wait
-    ? scheme === "dark"
-      ? {
-          borderTopColor: "rgba(216, 255, 132, 0.45)",
-          borderLeftColor: "rgba(156, 250, 5, 0.28)",
-          borderRightColor: "rgba(156, 250, 5, 0.2)",
-          borderBottomColor: "rgba(156, 250, 5, 0.14)",
-        }
-      : {
-          borderTopColor: "#FFFFFF",
-          borderLeftColor: "rgba(255, 255, 255, 0.85)",
-          borderRightColor: "rgba(80, 150, 0, 0.24)",
-          borderBottomColor: "rgba(62, 107, 0, 0.3)",
-        }
-    : glassLook(scheme, "plate").rim;
+  const ink = wait && simple ? colors.amberInk : wait ? (scheme === "dark" ? "#C5FF52" : "#1F4A00") : colors.muted;
+  const rim =
+    wait && !simple
+      ? scheme === "dark"
+        ? {
+            borderTopColor: "rgba(216, 255, 132, 0.45)",
+            borderLeftColor: "rgba(156, 250, 5, 0.28)",
+            borderRightColor: "rgba(156, 250, 5, 0.2)",
+            borderBottomColor: "rgba(156, 250, 5, 0.14)",
+          }
+        : {
+            borderTopColor: "#FFFFFF",
+            borderLeftColor: "rgba(255, 255, 255, 0.85)",
+            borderRightColor: "rgba(80, 150, 0, 0.24)",
+            borderBottomColor: "rgba(62, 107, 0, 0.3)",
+          }
+      : glassLook(scheme, "plate", simple).rim;
   return (
     <View
       style={{
@@ -58,14 +61,17 @@ export function Chip({ icon, label, leading, trailing, tone = "neutral" }: ChipP
         paddingHorizontal: 11,
         paddingVertical: (HEIGHT - LINE) / 2,
         // A pill, as the redesign's tags; its rim a directional per-side border.
-        borderRadius: HEIGHT / 2,
+        borderRadius: simple ? SIMPLE_LAYOUT.buttonRadius : HEIGHT / 2,
         borderWidth: 1,
         ...rim,
-        backgroundColor: wait
-          ? scheme === "dark"
-            ? "rgba(156, 250, 5, 0.14)"
-            : "rgba(156, 250, 5, 0.38)"
-          : colors.chip,
+        backgroundColor:
+          simple && wait
+            ? colors.attentionSoft
+            : wait
+              ? scheme === "dark"
+                ? "rgba(156, 250, 5, 0.14)"
+                : "rgba(156, 250, 5, 0.38)"
+              : colors.chip,
         alignSelf: "flex-start",
         maxWidth: "100%",
       }}

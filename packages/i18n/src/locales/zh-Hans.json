@@ -499,6 +499,8 @@
     "pinned": "已置顶",
     "moveLeft": "向左移动",
     "moveRight": "向右移动",
+    "moveUp": "上移",
+    "moveDown": "下移",
     "full": {
       "agents": "你已置顶 5 个智能体。取消一个才能置顶这个。",
       "channels": "你已置顶 5 个频道。取消一个才能置顶这个。",
@@ -653,6 +655,7 @@
       "whyOther": "{{name}} 于 {{date}} 创建",
       "full": "查看完整报告",
       "hideFull": "隐藏完整报告",
+      "hideDetails": "收起详情",
       "details": "查看详情",
       "open": "打开例行任务",
       "pause": "暂停"
@@ -928,6 +931,19 @@
     "unread": "未读",
     "noUnread": "没有未读。",
     "pinned": "已置顶",
+    "arrange": {
+      "title": "整理列表",
+      "groupBy": "分组方式",
+      "group": {
+        "category": "分类",
+        "kind": "类型",
+        "none": "不分组"
+      },
+      "pins": {
+        "rows": "显示名称",
+        "faces": "仅头像"
+      }
+    },
     "noMatch": "没有这个名字的对话。",
     "pages": "页面",
     "memory": "记忆",
@@ -1012,7 +1028,8 @@
     },
     "sectors": {
       "rest": "其他会话",
-      "edit": "编辑部门"
+      "edit": "编辑部门",
+      "moveTo": "移至部门"
     },
     "review": {
       "video": "视频",
@@ -1166,6 +1183,7 @@
       "approvalsHint": "已决定的事",
       "notificationsHint": "发生过的一切",
       "memoryHint": "智能体学到的东西",
+      "widgetsHint": "你的主屏幕小组件",
       "doing_other": "{{count}} 项进行中",
       "auto_other": "{{count}} 项自动",
       "today_other": "今天 {{count}} 项",
@@ -1302,9 +1320,11 @@
       "notificationsSub": "决定和客户请求",
       "notificationsOn": "已开启",
       "notificationsOff": "已关闭",
+      "simpleMode": "简洁模式",
+      "simpleModeHelp": "减少视觉效果并折叠例行任务报告的详细信息。",
       "devMode": "开发模式",
       "devModeOff": "显示技术设置：MCP 连接器、密钥、Webhook、计算机、日志",
-      "devModeOn": "仅对你开启。其他成员仍使用简单模式。"
+      "devModeOn": "你可以查看技术设置。"
     },
     "dev": {
       "mcp": "MCP 连接器",
@@ -7648,15 +7668,13 @@
         "paused": "此工作区暂停期间，“通过 MCP 连接”不可用。现在请先用这种方式导入智能体。"
       },
       "otherName": "其他应用",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "拖入 openbot-import.json（来自 OpenBot 的 Migrator）或 openbot-transfer.json（来自实例迁移），或者包含它的 .zip。",
         "openmausbot": "在 OpenMausBot 中：右键点击团队 → 分享团队… → 保存文件。",
         "hermes": "在终端中运行 `hermes profile export` 加上配置文件名，然后把 .tar.gz 拖到这里。也可以拖入 `~/.hermes` 文件夹，一次带上所有配置文件。",
         "openclaw": "拖入整个 `~/.openclaw` 文件夹（会带上所有智能体），或者只拖一个工作区。在 Mac 上，在文件选择器中按 ⌘⇧. 可以显示隐藏文件夹。",
         "paperclip": "拖入包文件夹（包含 COMPANY.md 的那个），拖入它的 .zip，或者粘贴它的 GitHub 链接。",
-        "agenteschat": "在另一个工作区中：设置 → 导入和导出 → 下载文件。然后把 .json 拖到这里。",
-        "agentes-chat": "在 agentes.chat 中：设置 → 导入和导出 → 下载文件。然后把 .json 拖到这里。"
+        "dougbot": "在另一个工作区中：设置 → 导入和导出 → 下载文件。然后把 .json 拖到这里。"
       },
       "whereOther": "从另一个工作区下载文件，然后把 .json 拖到这里。",
       "whereOtherLink": "从 {{org}} 下载",
@@ -7915,6 +7933,7 @@
       "moonshot": "Kimi 密钥以 sk- 开头。请检查后重新粘贴。",
       "zai": "请粘贴完整的 Z.ai 密钥，不要有空格。请检查后重新粘贴。",
       "minimax": "请粘贴完整的 MiniMax 密钥，不要有空格。以 sk-cp- 开头的密钥属于套餐，在这里无法使用。",
+      "meta": "Muse 密钥以 LLM_ 开头。请检查后重新粘贴。",
       "openrouter": "OpenRouter 密钥以 sk-or-v1- 开头。请检查后重新粘贴。",
       "commandcode": "请粘贴完整的 Command Code 密钥，不要有空格。请检查后重新粘贴。",
       "opendesign": "请粘贴完整的 OpenDesign 密钥，不要有空格。请检查后重新粘贴。"
@@ -19699,7 +19718,8 @@
       "outageTitle": "这台{{device}}在{{ago}}断开了连接",
       "toolsOff": "这台{{device}}上已关闭。请在应用的偏好设置的“工具”中开启。",
       "noReport": "这台{{device}}还没有报告它允许的内容。请更新应用。",
-      "update": "更新应用"
+      "update": "更新应用",
+      "outdated": "请更新这台{{device}}上的 DougBot 应用，才能从这里打开。"
     },
     "host": {
       "label": "此服务器所在的电脑",

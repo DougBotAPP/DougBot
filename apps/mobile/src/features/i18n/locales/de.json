@@ -1046,7 +1046,7 @@
         "hermes": "Hermes exportiert über ein Terminal (`hermes profile export`) als .tar.gz, die das Handy nicht öffnen kann. Importiere sie am Computer oder wähle hier die .md- und .yaml-Dateien des Profils.",
         "openclaw": "OpenClaw speichert Agenten im Ordner `~/.openclaw` auf dem Computer. Wähle hier die .md-Dateien eines Workspace oder importiere den ganzen Ordner am Computer.",
         "paperclip": "Füge unten den GitHub-Link des Pakets ein oder wähle seine COMPANY.md und die anderen .md-Dateien.",
-        "agenteschat": "Im anderen Workspace: Einstellungen › Import und Export › Datei herunterladen. Wähle dann hier die .json."
+        "dougbot": "Im anderen Workspace: Einstellungen › Import und Export › Datei herunterladen. Wähle dann hier die .json."
       },
       "pick": "Dateien auswählen",
       "pasteTitle": "Oder füge die Antwort der anderen App oder einen GitHub-Link ein",
@@ -4003,7 +4003,7 @@
       "developer": "Entwickler",
       "devMode": "Dev-Modus",
       "devModeOff": "Zeigt die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Logs",
-      "devModeOn": "Für dich an. Die anderen Mitglieder bleiben im einfachen Modus."
+      "devModeOn": "Die technischen Einstellungen sind für dich sichtbar."
     },
     "toolName": {
       "team": "Team",

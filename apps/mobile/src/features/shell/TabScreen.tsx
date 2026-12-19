@@ -43,6 +43,7 @@ import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { PAGE_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { useReducedTransparency } from "@/ui/transparency";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { OrgAvatar } from "../shared/OrgAvatar";
@@ -280,9 +281,10 @@ export function TitleRow({
   large?: boolean;
 }) {
   const { t } = useTranslation();
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const wellLook = glassLook(scheme, "well");
+  const wellLook = glassLook(scheme, "well", simple);
   const well = { ...wellLook.rim, borderWidth: wellLook.rimWidth, backgroundColor: wellLook.solid };
   const measured = useTitleFit(title, search ? (actions?.length ?? 0) : null);
   if (large)
@@ -388,6 +390,7 @@ function SearchInPlace({
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
+  const simple = useSimpleMode();
   const reduced = useReducedMotion();
   const input = useRef<TextInputInstance>(null);
   const [open, setOpen] = useState(false);
@@ -445,7 +448,7 @@ function SearchInPlace({
             styles.search,
             stacked ? styles.searchUnder : styles.searchOver,
             well,
-            open ? focusRim(scheme) : null,
+            open ? focusRim(scheme, simple) : null,
             fieldStyle,
           ]}
         >
@@ -502,8 +505,9 @@ function SearchInPlace({
  * name keeps its room (four round buttons cut it to "Estúdio …" on a 375 wide phone).
  */
 export function SearchUnderTitle({ find }: { find: TabSearch }) {
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
-  const wellLook = glassLook(scheme, "well");
+  const wellLook = glassLook(scheme, "well", simple);
   const well = { ...wellLook.rim, borderWidth: wellLook.rimWidth, backgroundColor: wellLook.solid };
   return (
     <SearchInPlace find={find} well={well} stacked titleless onRowWidth={noRowWidth} measure={null}>
@@ -527,9 +531,10 @@ export function SmallSearchField({
   onChangeText: (text: string) => void;
   placeholder: string;
 }) {
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const wellLook = glassLook(scheme, "well");
+  const wellLook = glassLook(scheme, "well", simple);
   return (
     <View style={[styles.search, { ...wellLook.rim, borderWidth: wellLook.rimWidth, backgroundColor: wellLook.solid }]}>
       <Icon name="search" size={14} color={ink.ink3} />
@@ -635,7 +640,8 @@ export function TabScreen({
   const underSearch = large && search && !noSearch ? search : null;
   const headerH = tabHeaderHeight(safe.top);
   const hasSearchTab = searchTabShown(liquidHere, PLACES.length);
-  const underBarGlow = tabBarUnderGlowLayout(Platform.OS, Platform.Version, hasSearchTab);
+  const simple = useSimpleMode();
+  const underBarGlow = simple ? null : tabBarUnderGlowLayout(Platform.OS, Platform.Version, hasSearchTab);
   const headIn = useEntranceStyle(0, focused);
   const bodyIn = useEntranceStyle(1, focused);
   // Android 12+: the content goes inside a `BlurTargetView` and the top bar and the foot beside it, reading it, so

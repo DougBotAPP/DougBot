@@ -69,6 +69,48 @@ describe("the settings", () => {
     expect(screen().getByRole("heading", { level: 2, name: "Histórico" })).toBeTruthy();
   });
 
+  test("the first setting changes the look immediately, survives reopening and leaves the rail and Dev mode alone", async () => {
+    const state = withChatPrefs(seedState(), { advanced: true, textSize: "xl" });
+    const toggle = () => screen().getByRole("switch", { name: "Modo simples" });
+    const root = document.documentElement;
+    await go("settings", state);
+    expect(document.querySelector(".settings__body [data-row]")?.contains(toggle())).toBe(true);
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
+    expect(root.hasAttribute("data-simple-mode")).toBe(false);
+    const rail = document.querySelector("nav.lab-rail");
+    expect(rail).toBeTruthy();
+    await click(toggle());
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    expect(root.hasAttribute("data-simple-mode")).toBe(true);
+    expect(root.dataset.textSize).toBe("xl");
+    expect(document.querySelector("nav.lab-rail")).toBe(rail);
+    expect(rows()).toContain("Desenvolvedor");
+    expect(state.me?.organizations[0]?.chatPrefs).toEqual({ advanced: true, textSize: "xl", simpleMode: true });
+    cleanup();
+    expect(root.hasAttribute("data-simple-mode")).toBe(false);
+    await go("settings/start", state);
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
+    expect(root.hasAttribute("data-simple-mode")).toBe(true);
+    await click(toggle());
+    expect(root.hasAttribute("data-simple-mode")).toBe(false);
+    expect(state.me?.organizations[0]?.chatPrefs).toEqual({ advanced: true, textSize: "xl", simpleMode: false });
+  });
+
+  test("without Dev mode the same switch comes first and a refused save rolls the look back", async () => {
+    const api = createFakeApi(simple());
+    api.orgs.setChatPrefs = async () => {
+      throw new Error("offline");
+    };
+    await renderApp(`/org/${ORG_ID}/settings`, { api });
+    await settle(8);
+    const toggle = screen().getByRole("switch", { name: "Modo simples" });
+    expect(document.querySelector(".settings__body [data-row]")?.contains(toggle)).toBe(true);
+    await click(toggle);
+    expect(document.documentElement.hasAttribute("data-simple-mode")).toBe(false);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(screen().getByText("Não deu para salvar. Tente de novo.")).toBeTruthy();
+  });
+
   test("Modo Dev in Geral (doug-0045's choice, renamed: docs/adr/doug-0055-redesign-vidro.md) saves it and adds Desenvolvedor", async () => {
     const { state } = await go("settings/start");
     expect(rows()).not.toContain("Desenvolvedor");

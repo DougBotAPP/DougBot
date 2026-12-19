@@ -3,6 +3,7 @@ import { PROVIDERS, type ProviderInfo } from "./catalog";
 import { createCommandCodeProvider } from "./commandcode";
 import { createCustomProvider } from "./custom";
 import { createGeminiProvider } from "./gemini";
+import { createMuseProvider } from "./muse";
 import { createOpenAIProvider } from "./openai";
 import { createOpenDesignProvider } from "./opendesign";
 import { createOpenRouterProvider } from "./openrouter";
@@ -16,6 +17,7 @@ export * from "./custom";
 export * from "./embeddings";
 export * from "./gemini";
 export * from "./key-check";
+export * from "./muse";
 export * from "./openai";
 export * from "./opendesign";
 export * from "./openrouter";
@@ -47,7 +49,9 @@ export function createModelProviders(
                   ? createCommandCodeProvider()
                   : p.protocol === "opendesign"
                     ? createOpenDesignProvider()
-                    : createAnthropicProvider({ id, baseURL: p.baseURL, compat: p.compat }),
+                    : p.protocol === "muse"
+                      ? createMuseProvider()
+                      : createAnthropicProvider({ id, baseURL: p.baseURL, compat: p.compat }),
     ]),
   );
 }

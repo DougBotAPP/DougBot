@@ -97,6 +97,9 @@ describe("wiring", () => {
     expect(glass).toContain('blurMethod="dimezisBlurViewSdk31Plus"');
     expect(glass).toContain("blurTarget={effectiveTarget}");
     expect(glass).toContain("useAndroidBlurTarget()");
+    expect(glass.indexOf("if (simple)")).toBeGreaterThan(glass.indexOf("useAndroidBlurTarget()"));
+    expect(glass.indexOf("if (simple)")).toBeLessThan(glass.indexOf("<BlurView"));
+    expect(glass.indexOf("if (simple)")).toBeLessThan(glass.indexOf("<GlassView"));
     expect(glass).toMatch(/solid \|\| CALM/);
     // The hook is read before any return.
     expect(glass.indexOf("useAndroidBlurTarget()")).toBeLessThan(glass.indexOf("return"));
@@ -105,7 +108,7 @@ describe("wiring", () => {
   test("the plate's edge on Android is the glass rim, never a shadow", () => {
     const button = read("src/ui/IconButton.tsx");
     expect(button).not.toContain("boxShadow");
-    expect(button).toContain('glassLook(scheme, "plate")');
+    expect(button).toContain('glassLook(scheme, "plate", simple)');
   });
 
   test("TabScreen puts the content in a BlurTargetView and the top bar and foot beside it", () => {

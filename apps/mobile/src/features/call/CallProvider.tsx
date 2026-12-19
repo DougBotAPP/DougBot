@@ -30,6 +30,7 @@ import { GlassCard } from "@/ui/GlassCard";
 import { GlassFill } from "@/ui/GlassFill";
 import { barTint, glassInk, glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
+import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { useReducedMotion } from "@/ui/theme";
 import { blurHere, useReducedTransparency } from "@/ui/transparency";
 import { chatHref } from "../links/logic";
@@ -292,17 +293,27 @@ function LevelDot({ call }: { call: ActiveCall }) {
 function CallBar({ call, onHangUp }: { call: ActiveCall; onHangUp: () => void }) {
   const { t, i18n } = useTranslation();
   const w = BAR_WORDS[i18n.language?.startsWith("pt") ? "pt" : "en"];
+  const simple = useSimpleMode();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
-  const card = glassLook(scheme, "card");
-  const blurred = blurHere(useReducedTransparency());
+  const card = glassLook(scheme, "card", simple);
+  const blurred = blurHere(useReducedTransparency()) && !simple;
   const insets = useSafeAreaInsets();
   const now = useTick();
   const started = useSyncExternalStore(call.call.subscribe, () => call.call.getState().startedAt);
   const open = () => router.push("/call");
   return (
-    <View style={[styles.bar, { top: insets.top + 4, ...card.rim, borderWidth: card.rimWidth }]}>
-      <View style={[StyleSheet.absoluteFill, styles.barClip]} pointerEvents="none">
+    <View
+      style={[
+        styles.bar,
+        simple && { borderRadius: SIMPLE_LAYOUT.fieldRadius },
+        { top: insets.top + 4, ...card.rim, borderWidth: card.rimWidth },
+      ]}
+    >
+      <View
+        style={[StyleSheet.absoluteFill, styles.barClip, simple && { borderRadius: SIMPLE_LAYOUT.fieldRadius }]}
+        pointerEvents="none"
+      >
         {blurred ? (
           <BlurView intensity={45} tint={scheme === "dark" ? "dark" : "light"} style={StyleSheet.absoluteFill} />
         ) : null}

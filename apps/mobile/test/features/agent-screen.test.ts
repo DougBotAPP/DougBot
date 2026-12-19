@@ -747,7 +747,8 @@ describe("computer control dock geometry and glassmorphic Pronto pill", () => {
     expect(doneGlassStyle).toContain('alignItems: "center"');
     expect(doneGlassStyle).toContain('justifyContent: "center"');
 
-    expect(edgeDock).toContain("dockDoneLook(scheme)");
+    expect(edgeDock).toContain("dockDoneLook(scheme, simple)");
+    expect(edgeDock).toContain("solid={simple}");
     expect(edgeDock).toContain("<Glass");
     expect(edgeDock).toContain("liquid");
     expect(edgeDock).toContain("small />");

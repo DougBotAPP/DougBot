@@ -513,6 +513,8 @@
     "pinned": "Bovenaan vastgezet",
     "moveLeft": "Naar links verplaatsen",
     "moveRight": "Naar rechts verplaatsen",
+    "moveUp": "Omhoog",
+    "moveDown": "Omlaag",
     "full": {
       "agents": "Je hebt al 5 agents vastgezet. Maak er een los om deze vast te zetten.",
       "channels": "Je hebt al 5 kanalen vastgezet. Maak er een los om dit vast te zetten.",
@@ -674,6 +676,7 @@
       "whyOther": "Door {{name}} ingesteld op {{date}}",
       "full": "Volledig rapport bekijken",
       "hideFull": "Volledig rapport verbergen",
+      "hideDetails": "Details verbergen",
       "details": "Details bekijken",
       "open": "Routine openen",
       "pause": "Pauzeren"
@@ -957,6 +960,19 @@
     "unread": "Ongelezen",
     "noUnread": "Niets ongelezen.",
     "pinned": "Vastgezet",
+    "arrange": {
+      "title": "Lijst ordenen",
+      "groupBy": "Groeperen op",
+      "group": {
+        "category": "Categorie",
+        "kind": "Soort",
+        "none": "Niet groeperen"
+      },
+      "pins": {
+        "rows": "Met naam",
+        "faces": "Alleen gezicht"
+      }
+    },
     "noMatch": "Geen gesprek met die naam.",
     "pages": "Pagina's",
     "memory": "Geheugen",
@@ -1041,7 +1057,8 @@
     },
     "sectors": {
       "rest": "Andere gesprekken",
-      "edit": "Afdelingen bewerken"
+      "edit": "Afdelingen bewerken",
+      "moveTo": "Naar sector verplaatsen"
     },
     "review": {
       "video": "Video",
@@ -1199,6 +1216,7 @@
       "approvalsHint": "wat al besloten is",
       "notificationsHint": "alles wat er gebeurde",
       "memoryHint": "wat de agents leerden",
+      "widgetsHint": "je startscherm-widgets",
       "doing_one": "{{count}} nu bezig",
       "doing_other": "{{count}} nu bezig",
       "auto_one": "{{count}} automatisch",
@@ -1344,9 +1362,11 @@
       "notificationsSub": "Beslissingen en verzoeken van klanten",
       "notificationsOn": "Aan",
       "notificationsOff": "Uit",
+      "simpleMode": "Eenvoudige modus",
+      "simpleModeHelp": "Vermindert visuele effecten en klapt de details van routinerapporten in.",
       "devMode": "Dev-modus",
       "devModeOff": "Toont de technische instellingen: MCP-connectors, sleutels, webhooks, computers, logs",
-      "devModeOn": "Aan voor jou. De andere leden houden de eenvoudige modus."
+      "devModeOn": "Je kunt de technische instellingen zien."
     },
     "dev": {
       "mcp": "MCP-connectors",
@@ -7982,15 +8002,13 @@
         "paused": "Verbinden met MCP staat uit zolang deze werkruimte gepauzeerd is. Haal de agents voorlopig op deze manier op."
       },
       "otherName": "Een andere app",
-      "agenteschatName": "DougBot",
       "where": {
         "openbotrun": "Sleep openbot-import.json (van Migrator by OpenBot) of openbot-transfer.json (van de instance-overdracht) hierheen, of de .zip waarin het kwam.",
         "openmausbot": "In OpenMausBot: klik met rechts op het team → Share team… → Save file.",
         "hermes": "Voer in een terminal `hermes profile export` uit met de naam van het profiel en sleep de .tar.gz hierheen. Of sleep de map `~/.hermes` om alle profielen mee te nemen.",
         "openclaw": "Sleep de hele map `~/.openclaw` (die neemt elke agent mee) of alleen één workspace. Op een Mac toont ⌘⇧. verborgen mappen in de bestandskiezer.",
         "paperclip": "Sleep de pakketmap (die met COMPANY.md), sleep er een .zip van hierheen of plak de GitHub-link.",
-        "agenteschat": "In de andere werkruimte: Instellingen → Importeren en exporteren → Het bestand downloaden. Sleep daarna de .json hierheen.",
-        "agentes-chat": "In agentes.chat: Instellingen → Importeren en exporteren → Het bestand downloaden. Sleep daarna de .json hierheen."
+        "dougbot": "In de andere werkruimte: Instellingen → Importeren en exporteren → Het bestand downloaden. Sleep daarna de .json hierheen."
       },
       "whereOther": "Download het bestand uit de andere workspace en zet de .json hier neer.",
       "whereOtherLink": "Downloaden uit {{org}}",
@@ -8269,6 +8287,7 @@
       "moonshot": "Kimi-sleutels beginnen met sk-. Controleer hem en plak hem opnieuw.",
       "zai": "Plak de hele Z.ai-sleutel, zonder spaties. Controleer hem en plak hem opnieuw.",
       "minimax": "Plak de hele MiniMax-sleutel, zonder spaties. Sleutels die met sk-cp- beginnen horen bij het abonnement en werken hier niet.",
+      "meta": "Muse-sleutels beginnen met LLM_. Controleer hem en plak hem opnieuw.",
       "openrouter": "OpenRouter-sleutels beginnen met sk-or-v1-. Controleer hem en plak hem opnieuw.",
       "commandcode": "Plak de hele Command Code-sleutel, zonder spaties. Controleer hem en plak hem opnieuw.",
       "opendesign": "Plak de hele OpenDesign-sleutel, zonder spaties. Controleer hem en plak hem opnieuw."
@@ -20338,7 +20357,8 @@
       "outageTitle": "Deze {{device}} heeft {{ago}} de verbinding verloren",
       "toolsOff": "Uit op deze {{device}}. Zet het aan in de Voorkeuren van de app, onder Tools.",
       "noReport": "Deze {{device}} heeft nog niet doorgegeven wat hij toestaat. Werk de app bij.",
-      "update": "App bijwerken"
+      "update": "App bijwerken",
+      "outdated": "Werk de DougBot-app op deze {{device}} bij om dit hiervandaan te openen."
     },
     "host": {
       "label": "De computer van deze server",

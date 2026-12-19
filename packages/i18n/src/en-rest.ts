@@ -3621,7 +3621,6 @@ export const enRest = {
         paused: "Connecting from your AI app is off while this workspace is paused. Bring the agents this way for now.",
       },
       otherName: "Another app",
-      agenteschatName: "DougBot",
       where: {
         openbotrun:
           "Drop openbot-import.json (from Migrator by OpenBot) or openbot-transfer.json (from the instance transfer), or the .zip it came in.",
@@ -3631,9 +3630,7 @@ export const enRest = {
         openclaw:
           "Drag the whole `~/.openclaw` folder (it brings every agent) or just one workspace. On a Mac, ⌘⇧. shows hidden folders in the file picker.",
         paperclip: "Drag the package folder (the one with COMPANY.md), drop a .zip of it or paste its GitHub link.",
-        agenteschat:
-          "In the other workspace: Settings → Import and export → Download the file. Then drop the .json here.",
-        "agentes-chat": "In agentes.chat: Settings → Import and export → Download the file. Then drop the .json here.",
+        dougbot: "In the other workspace: Settings → Import and export → Download the file. Then drop the .json here.",
       },
       whereOther: "Download the file from the other workspace and drop the .json here.",
       whereOtherLink: "Download from {{org}}",
@@ -3916,6 +3913,7 @@ export const enRest = {
       zai: "Paste the whole Z.ai key, with no spaces. Check it and paste it again.",
       minimax:
         "Paste the whole MiniMax key, with no spaces. Keys starting with sk-cp- belong to the plan and don't work here.",
+      meta: "Muse keys start with LLM_. Check it and paste it again.",
       openrouter: "OpenRouter keys start with sk-or-v1-. Check it and paste it again.",
       commandcode: "Paste the whole Command Code key, with no spaces. Check it and paste it again.",
       opendesign: "Paste the whole OpenDesign key, with no spaces. Check it and paste it again.",
@@ -17954,6 +17952,7 @@ export const enRest = {
       toolsOff: "Off on this {{device}}. Turn it on in the app's Preferences, under Tools.",
       noReport: "This {{device}} hasn't reported what it allows yet. Update the app.",
       update: "Update the app",
+      outdated: "Update the DougBot app on this {{device}} to open this from here.",
     },
     // The server's own computer (`HOST_COMPUTER_TOKEN`): the machine DougBot is installed on.
     host: {

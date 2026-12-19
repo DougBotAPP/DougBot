@@ -50,6 +50,8 @@ export interface ChatPrefs {
   textSize?: ChatTextSize;
   /** Show every message in full, without folding it behind See more. */
   fullMessages?: boolean;
+  /** Quieter surfaces and shorter routine cards, per member. */
+  simpleMode?: boolean;
   /**
    * "Always send" (ADR 0160 §12): a report an agent offers about the app goes with its reply, without asking. Kept
    * here because it is theirs alone, per workspace, on every device.
@@ -92,6 +94,7 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
     openAt: oneOf(CHAT_OPEN_AT, o.openAt),
     textSize: oneOf(CHAT_TEXT_SIZES, o.textSize),
     fullMessages: typeof o.fullMessages === "boolean" ? o.fullMessages : undefined,
+    simpleMode: typeof o.simpleMode === "boolean" ? o.simpleMode : undefined,
     feedbackAuto: typeof o.feedbackAuto === "boolean" ? o.feedbackAuto : undefined,
     advanced: typeof o.advanced === "boolean" ? o.advanced : undefined,
     groupsName:

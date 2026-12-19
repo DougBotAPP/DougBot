@@ -793,6 +793,8 @@ const PLAIN_LINE = new Set([
   "upload.wrong_machine",
   "voice.bad_type",
   "voice.client_id_required",
+  // Only an API client can request a stage change for reference or finance cards. Both apps exclude them.
+  "portal.card_not_movable",
   // Only the client's own page (`/p/<token>`, no account) meets these, and it words them itself, in the client's
   // language (`refused` in `apps/web/src/pages/client-portal/words.ts`).
   "portal.bad_file",

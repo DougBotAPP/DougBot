@@ -24,6 +24,7 @@ import { specularGlassBox } from "@/ui/glass-look";
 import { type DougDrive, DougEyes, useDougEyes } from "@/ui/motion/DougFace";
 import { eyeInk, headArt } from "@/ui/motion/doug-art";
 import { useStillMotion } from "@/ui/motion/still";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import {
   formatReconnectElapsed,
@@ -71,7 +72,8 @@ export function HeaderStatusPill({ paused = false }: { paused?: boolean }) {
 
 function ReconnectBanner({ visible, paused, onHidden }: { visible: boolean; paused: boolean; onHidden: () => void }) {
   const { i18n } = useTranslation();
-  const { scheme } = useTheme();
+  const simple = useSimpleMode();
+  const { scheme, colors } = useTheme();
   const appActive = useAppActive();
   const reduced = useReducedMotion();
   const still = useStillMotion(paused || !appActive);
@@ -200,12 +202,12 @@ function ReconnectBanner({ visible, paused, onHidden }: { visible: boolean; paus
         accessibilityLabel={text}
         style={[
           styles.banner,
-          specularGlassBox(scheme, "green", RECONNECT_BANNER_RADIUS),
-          { backgroundColor: palette.bg },
+          specularGlassBox(scheme, "green", RECONNECT_BANNER_RADIUS, simple),
+          !simple && { backgroundColor: palette.bg },
           bannerRevealStyle,
         ]}
       >
-        {!still && bannerWidth > 0 ? (
+        {!simple && !still && bannerWidth > 0 ? (
           <Animated.View pointerEvents="none" style={[styles.shimmer, shimmerStyle]}>
             <LinearGradient
               colors={palette.shimmer}
@@ -233,7 +235,7 @@ function ReconnectBanner({ visible, paused, onHidden }: { visible: boolean; paus
         <RNText
           numberOfLines={1}
           maxFontSizeMultiplier={CHROME_MAX_SCALE}
-          style={[styles.label, { color: palette.ink }]}
+          style={[styles.label, { color: simple ? colors.greenInk : palette.ink }]}
         >
           {text}
         </RNText>

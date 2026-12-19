@@ -82,7 +82,7 @@ describe("Command Code", () => {
     expect(ids(key(16))).toContain("commandcode");
   });
 
-  test("its models show only to a workspace with its key, all 24 and choosable", () => {
+  test("its models show only to a workspace with its key, all 26 and choosable", () => {
     const models = Object.entries(MODEL_CATALOG).map(([id, m]) => ({
       id,
       label: m.label,
@@ -96,8 +96,20 @@ describe("Command Code", () => {
     expect(group([])).toBeUndefined();
     expect(group([{ id: "k0", provider: "anthropic" }])).toBeUndefined();
     const withKey = group([{ id: "k1", provider: "commandcode" }]);
-    expect(withKey).toHaveLength(24);
+    expect(withKey).toHaveLength(26);
     expect(withKey?.every((c) => c.available)).toBe(true);
+  });
+});
+
+describe("Muse", () => {
+  // Joined at run time: a literal key shape reads as a real key to the secret scan.
+  const key = ["LLM", "1234567890123456", "x".repeat(24)].join("_");
+  test("a key is LLM_, a number and its secret, and fits Muse alone whichever provider was chosen", () => {
+    expect(providerOf("meta")).toMatchObject({ label: "Muse", site: "dev.meta.ai" });
+    expect(keyLooksValid("meta", ` ${key} `)).toBe(true);
+    expect(keyLooksValid("meta", "LLM_short")).toBe(false);
+    expect(ids(key)).toEqual(["meta"]);
+    expect(providerGuess(key, "zai")).toBe("meta");
   });
 });
 

@@ -26,6 +26,7 @@ import { Chip, EmptyState, haptics, Icon, type IconName, Text, useTheme, useToas
 import { SPOKEN_ELSEWHERE, spokenActions } from "@/ui/a11y";
 import { GlassFill } from "@/ui/GlassFill";
 import { glassLook } from "@/ui/glass-look";
+import { useSimpleMode } from "@/ui/simple-mode";
 import { useOrgId } from "../shared/hooks";
 import { pickOne, showActionSheet } from "../shared/PickerSheet";
 import {
@@ -364,9 +365,10 @@ function StageColumn({
   onRefresh: () => void;
   onSchedule: ((item: PortalItem) => void) | null;
 }) {
+  const simple = useSimpleMode();
   const { colors: c, scheme } = useTheme();
   const dark = scheme === "dark";
-  const glass = glassLook(scheme, "card");
+  const glass = glassLook(scheme, "card", simple);
   const canDrop = policy === "optional" || isTeamColumn(col.column);
   const closed = held === "closed";
   const target = held === "drop";

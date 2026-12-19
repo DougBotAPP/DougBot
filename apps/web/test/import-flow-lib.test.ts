@@ -66,9 +66,9 @@ describe("where a bundle came from", () => {
     const from = (app: string, ref: string) => bundleOrigin(bundle({ source: { app, ref, name: "x", files: [] } }));
     expect(bundleOrigin(bundle())).toEqual({ card: "openclaw", app: "OpenClaw" });
     expect(from("openbotrun", "grok-bot")).toEqual({ card: "openbotrun", app: "OpenBot.run" });
-    expect(from("dougbot", "dougbot:org-1")).toEqual({ card: "agenteschat", app: "DougBot" });
+    expect(from("dougbot", "dougbot:org-1")).toEqual({ card: "dougbot", app: "DougBot" });
     expect(from("dougbot", "grok-bot:my-bots")).toEqual({ card: "grok-bot", app: "Grok Bot" });
-    expect(from("agenteschat", "agenteschat:org-1")).toEqual({ card: "agenteschat", app: "DougBot" });
+    expect(from("agenteschat", "agenteschat:org-1")).toEqual({ card: "dougbot", app: "DougBot" });
     // The two most used apps that answer the request have cards of their own; the others share Outro app's.
     expect(from("agenteschat", "grok-bot:my-bots")).toEqual({ card: "grok-bot", app: "Grok Bot" });
     expect(from("agenteschat", "chatgpt-dots:my-dot")).toEqual({ card: "chatgpt-dots", app: "ChatGPT dots" });
@@ -79,30 +79,14 @@ describe("where a bundle came from", () => {
     expect(from("cli", "x")).toEqual({ card: "other", app: null });
   });
 
-  test("agentes.chat's export is the same file as ours: the card the person picked names it", () => {
-    const own = (app: string, ref: string) => bundle({ source: { app, ref, name: "x", files: [] } });
-    const agentes = { card: "agentes-chat", app: "agentes.chat" } as const;
-    expect(IMPORT_CARDS).toContain("agentes-chat");
-    expect(bundleOrigin(own("agenteschat", "agenteschat:org-1"), "agentes-chat")).toEqual(agentes);
-    expect(bundleOrigin(own("dougbot", "dougbot:org-1"), "agentes-chat")).toEqual(agentes);
-    // Picked on DougBot's card, or on none, it stays ours.
-    expect(bundleOrigin(own("agenteschat", "agenteschat:org-1"), "agenteschat")).toEqual({
-      card: "agenteschat",
-      app: "DougBot",
-    });
-    expect(bundleOrigin(own("agenteschat", "agenteschat:org-1"), null).card).toBe("agenteschat");
-    // Another app's file dropped on agentes.chat's card is still that app's.
-    expect(bundleOrigin(bundle(), "agentes-chat")).toEqual({ card: "openclaw", app: "OpenClaw" });
-    expect(bundleOrigin(own("agenteschat", "grok-bot:my-bots"), "agentes-chat").card).toBe("grok-bot");
-  });
-
-  test("agentes.chat's card keeps its own name and steps, never renamed to ours", () => {
+  test("there is one DougBot import card, with the same name for all languages", () => {
     for (const lang of ["pt-BR", "en"] as const) {
       const i18n = createI18n(lang);
       const t = i18n.t.bind(i18n) as TFunction;
-      expect(cardName(t, "agentes-chat")).toBe("agentes.chat");
-      expect(cardName(t, "agenteschat")).toBe("DougBot");
-      expect(t("onboarding.import.where.agentes-chat")).toMatch(/^(No|In) agentes\.chat: /);
+      const names = IMPORT_CARDS.map((card) => cardName(t, card));
+      expect(names.filter((name) => name === "DougBot")).toHaveLength(1);
+      expect(names.join(" ")).not.toContain("agentes.chat");
+      expect(t("onboarding.import.where.dougbot")).toContain(".json");
     }
   });
 

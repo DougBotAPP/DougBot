@@ -14,6 +14,7 @@ import { focusRim, glassLook } from "./glass-look";
 import { Icon } from "./Icon";
 import { useOpenMotion } from "./motion/light";
 import { searchCancelVisible } from "./searchMode";
+import { SIMPLE_LAYOUT, useSimpleMode } from "./simple-mode";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
 
@@ -48,11 +49,12 @@ export function SearchField({
   onBlur,
   ...rest
 }: SearchFieldProps) {
+  const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
   const open = useOpenMotion();
-  const look = glassLook(scheme, raised ? "card" : "well");
+  const look = glassLook(scheme, raised ? "card" : "well", simple);
   const [focused, setFocused] = useState(false);
-  const rim = focused ? focusRim(scheme) : look.rim;
+  const rim = focused ? focusRim(scheme, simple) : look.rim;
   const { t } = useTranslation();
   const input = useRef<TextInputInstance | null>(null);
   useImperativeHandle(ref, () => input.current as TextInputInstance, []);
@@ -75,7 +77,7 @@ export function SearchField({
           gap: 10,
           minHeight: 44,
           paddingHorizontal: 15,
-          borderRadius: 22,
+          borderRadius: simple ? SIMPLE_LAYOUT.cardRadius : 22,
           backgroundColor: look.solid,
           ...rim,
           borderWidth: look.rimWidth,
