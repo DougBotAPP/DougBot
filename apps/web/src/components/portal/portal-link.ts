@@ -2,6 +2,7 @@ import type { PortalClientsList } from "@dougbot/client";
 import { useApi, useAuthConfig } from "@dougbot/client";
 import { can } from "@dougbot/client/lib/permissions";
 import { portalLink } from "@dougbot/client/lib/portal";
+import { portalEmbeddedHere } from "@dougbot/client/lib/sidebar-items";
 import { useQuery } from "@tanstack/react-query";
 import { useOrg } from "@/components/org-context";
 
@@ -68,13 +69,13 @@ export function resolvePortalLink(
 }
 
 /**
- * Reads `GET …/portal-clients` when the server keeps its own approval portal (`approvalPortalEmbedded`), shared under
+ * Reads `GET …/portal-clients` when the server keeps the workspace's portal (`portalEmbeddedHere`), shared under
  * `["portal-clients", orgId]` with `LabPortal`, `PortalHome` and Settings.
  */
 export function usePortalClientsQuery(enabled = true) {
   const { org } = useOrg();
   const api = useApi();
-  const embedded = useAuthConfig().data?.approvalPortalEmbedded === true;
+  const embedded = portalEmbeddedHere(org, useAuthConfig().data?.approvalPortalEmbedded);
   return useQuery<PortalClientsList>({
     queryKey: ["portal-clients", org.id],
     queryFn: () => (api.portal as NonNullable<typeof api.portal>).clients(org.id),

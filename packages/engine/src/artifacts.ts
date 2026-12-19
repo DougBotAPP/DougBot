@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import {
-  type ApprovalPortal,
   type BlobStoreResolver,
   firstWords,
   type GlanceVideo,
+  type PortalProvider,
   type PubSub,
   type SpeechEngine,
   StorageError,
@@ -337,7 +337,7 @@ export interface ArtifactDeps {
   /** A video's frames and sound (ffmpeg), for an agent that opens one (`fileForModel`); absent: videos aren't shown. */
   glance?: GlanceVideo | null;
   /** What agents read of the approval portal (never a client's finance): a task made from a card lists the card's files. */
-  portal?: ApprovalPortal | null;
+  portal?: PortalProvider | null;
 }
 
 /** Limits per kind (bytes are UTF-8 of the stored form). */

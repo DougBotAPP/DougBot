@@ -39,39 +39,6 @@ export const PORTAL_CLIENT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const PORTAL_PHONE = /^\d{8,15}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-/**
- * The workspace holding the installation's portal: the one with clients, else the one the portal's own tasks already
- * are in (`issues.source` of type `portal`), else the installation's first, as `portalOrgId` (approval-portal-embedded.ts)
- * and `portalHere`/`portalWorkspace` (approval-portal-tasks.ts) answer it. One installation has one portal (ADR 9001
- * §18), so a second workspace on the same server has none of it: no client, no link, no page. The three read the same
- * two sources in the same order, so a client made and a task the watch later makes never name different workspaces.
- */
-export async function portalWorkspaceOf(db: Database): Promise<string | null> {
-  const [held] = await db.select({ orgId: portalClients.orgId }).from(portalClients).limit(1);
-  if (held) return held.orgId;
-  const [tasks] = await db
-    .select({ orgId: issues.orgId })
-    .from(issues)
-    .where(sql`${issues.source}->>'type' = 'portal'`)
-    .limit(1);
-  if (tasks) return tasks.orgId;
-  const [first] = await db
-    .select({ id: schema.organizations.id })
-    .from(schema.organizations)
-    .orderBy(asc(schema.organizations.createdAt))
-    .limit(1);
-  return first?.id ?? null;
-}
-
-/**
- * Whether this workspace is the installation's portal (ADR 9001 §18), read from `portalWorkspaceOf`: a client is
- * never made, changed, linked or removed in another. The route and the tool both ask it before their change; a
- * workspace with no portal answers as if the server had none (`portal.off`).
- */
-export async function portalBelongsTo(db: Database, orgId: string): Promise<boolean> {
-  return (await portalWorkspaceOf(db)) === orgId;
-}
-
 export interface PortalContactView {
   id: string;
   name: string;
@@ -236,9 +203,8 @@ export function slugOf(name: string): string {
 
 /**
  * Makes a client (or changes the one `client` names): a name, the contacts told when a post waits on them, a colour.
- * Who may: the route checks `assign_work` before it calls here, and the workspace must be the portal's own
- * (`portalBelongsTo`), so a second business on the same server never gets clients or their links. A new client starts
- * with a link, so the team has one to send the moment the client is there. `contacts` is written only when the input
+ * Who may: the route checks `assign_work` before it calls here, and that the workspace keeps its portal in this server
+ * (`portalEmbeddedOf`): a bridge's clients are made at the bridge. A new client starts with a link, so the team has one to send the moment the client is there. `contacts` is written only when the input
  * carries it, so a change to the name or the colour alone keeps them as they are.
  */
 export async function upsertPortalClient(
@@ -248,9 +214,6 @@ export async function upsertPortalClient(
   by: string | null,
 ): Promise<PortalClientView> {
   const db = deps.db;
-  if (!(await portalBelongsTo(db, orgId))) {
-    throw new ForbiddenError("This workspace doesn't have the approval portal", "portal.off");
-  }
   const client = (input.client?.trim() || slugOf(input.name ?? "")).trim();
   if (!PORTAL_CLIENT_ID.test(client)) {
     throw new ValidationError("The client's id is lowercase letters, digits and hyphens (up to 64)");
@@ -301,9 +264,6 @@ export async function makeClientLink(
   by: string | null,
 ): Promise<string> {
   const db = deps.db;
-  if (!(await portalBelongsTo(db, orgId))) {
-    throw new ForbiddenError("This workspace doesn't have the approval portal", "portal.off");
-  }
   await db
     .update(portalClientLinks)
     .set({ revokedAt: new Date() })
@@ -327,9 +287,6 @@ export async function makeClientLink(
 
 /** Revokes a client's link (by the client's id, "acme"): the address answers nothing until a new one is made. */
 export async function revokeClientLink(deps: { db: Database }, orgId: string, client: string) {
-  if (!(await portalBelongsTo(deps.db, orgId))) {
-    throw new ForbiddenError("This workspace doesn't have the approval portal", "portal.off");
-  }
   const found = await getPortalClient(deps.db, orgId, client);
   if (!found) return;
   await deps.db
@@ -345,14 +302,12 @@ export async function revokeClientLink(deps: { db: Database }, orgId: string, cl
 }
 
 /**
- * Every client of the workspace, with the address of each one's link (members read it). Another workspace on the same
- * server has none: the portal is one operation's (ADR 9001 §18).
+ * Every client of the workspace, with the address of each one's link (members read it).
  */
 export async function listPortalClients(
   deps: { db: Database; publicUrl: string; secret: string },
   orgId: string,
 ): Promise<PortalClientView[]> {
-  if (!(await portalBelongsTo(deps.db, orgId))) return [];
   const [rows, settings] = await Promise.all([
     deps.db.select().from(portalClients).where(eq(portalClients.orgId, orgId)).orderBy(asc(portalClients.createdAt)),
     deps.db
@@ -414,9 +369,6 @@ export async function portalClientOfToken(db: Database, token: string, secret: s
 
 /** Removes a client with its links: its posts stay, for the team, but no page shows it. */
 export async function removePortalClient(db: Database, orgId: string, client: string) {
-  if (!(await portalBelongsTo(db, orgId))) {
-    throw new ForbiddenError("This workspace doesn't have the approval portal", "portal.off");
-  }
   await db.delete(portalClients).where(and(eq(portalClients.orgId, orgId), eq(portalClients.client, client)));
 }
 

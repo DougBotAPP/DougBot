@@ -253,7 +253,11 @@ export const Organization = z
     }),
     portal: z.boolean().optional().openapi({
       description:
-        "In `GET /me`: the server's approval portal is this workspace's (ADR 9001 §18). Elsewhere every `…/portal` route answers 404 `portal.off`.",
+        "In `GET /me`: the workspace has Gestão and an approval portal of its own (docs/adr/doug-0214-every-workspace-has-gestao.md). Where it has none every `…/portal` route answers 404 `portal.off`.",
+    }),
+    portalEmbedded: z.boolean().optional().openapi({
+      description:
+        "In `GET /me`: that portal is kept in this server, not a bridge's: the workspace manages its clients and their links here (`…/portal-clients`).",
     }),
     standing: z
       .object({

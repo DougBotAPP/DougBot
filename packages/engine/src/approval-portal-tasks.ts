@@ -1,8 +1,9 @@
-import type { ApprovalPortal, PortalCard, PortalItem, PubSub } from "@dougbot/adapters";
+import type { ApprovalPortal, PortalCard, PortalItem, PortalProvider, PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, eq, isNull, schema, sql } from "@dougbot/db";
 import { type PortalColumn, portalColumnOf } from "./approval-portal";
 import { planCard, schedulePlace } from "./approval-portal-plan";
 import { type CardReviewStatus, cardReviews, tieSentCards } from "./approval-portal-reviews";
+import { portalsToStep } from "./approval-portal-source";
 import {
   localDay,
   type PortalOpenTask,
@@ -66,12 +67,6 @@ export interface PortalTaskDeps {
     info?: (message: string, details?: Record<string, unknown>) => void;
     warn: (message: string, details?: Record<string, unknown>) => void;
   };
-  /**
-   * The portal is this server's own (docs/adr/doug-0031-embedded-approval-portal.md): its clients are in this database,
-   * so a workspace that made none has nothing to put in step and the pass is skipped. Absent for a bridge's portal,
-   * whose clients live at the bridge: its cards and posts are always read.
-   */
-  embedded?: boolean;
 }
 
 interface Side {
@@ -164,59 +159,6 @@ const leadFirst = (had: readonly WorkActor[], lead: WorkActor | null): WorkActor
   const rest = had.slice(1).filter((a) => !(lead && a.type === lead.type && a.id === lead.id));
   return lead ? [lead, ...rest] : rest;
 };
-
-/**
- * The workspace the portal's tasks live in: the one that already has them, else the installation's first. One
- * installation has one portal (its bridge is set by env vars), so its cards are one workspace's.
- */
-export async function portalWorkspace(db: Database): Promise<string | null> {
-  const [has] = await db
-    .select({ orgId: issues.orgId })
-    .from(issues)
-    .where(sql`${issues.source}->>'type' = 'portal'`)
-    .limit(1);
-  if (has) return has.orgId;
-  const [first] = await db.select({ id: organizations.id }).from(organizations).orderBy(asc(organizations.createdAt));
-  return first?.id ?? null;
-}
-
-/**
- * Whether the installation's portal has a client at all (the portal's own tables, `approval-portal-clients.ts`): a
- * workspace that made none has nothing to put in step, so `portalTasksTick` skips the pass instead of reading every
- * card and post for nothing. A workspace whose portal is a bridge's makes no client here, and its task of the portal
- * (from a card before) keeps the pass going.
- */
-async function hasPortalClients(db: Database): Promise<boolean> {
-  const [client] = await db.select({ id: schema.portalClients.id }).from(schema.portalClients).limit(1);
-  if (client) return true;
-  const [task] = await db
-    .select({ id: issues.id })
-    .from(issues)
-    .where(sql`${issues.source}->>'type' = 'portal'`)
-    .limit(1);
-  return Boolean(task);
-}
-
-/**
- * Whether the installation's portal is this workspace's (ADR 9001 §18): its clients, cards and posts are one
- * operation's, so a second workspace on the same server (another business) never sees them, nor do its agents get
- * the portal's tools. Once a workspace holds the portal's tasks the answer can't change, so it is kept per database.
- */
-export async function portalHere(db: Database, orgId: string): Promise<boolean> {
-  const known = settled.get(db);
-  if (known) return known === orgId;
-  const owner = await portalWorkspace(db);
-  if (owner) {
-    const [has] = await db
-      .select({ id: issues.id })
-      .from(issues)
-      .where(and(eq(issues.orgId, owner), sql`${issues.source}->>'type' = 'portal'`))
-      .limit(1);
-    if (has) settled.set(db, owner);
-  }
-  return owner === orgId;
-}
-const settled = new WeakMap<Database, string>();
 
 async function ownerOf(db: Database, orgId: string) {
   const [row] = await db
@@ -1400,18 +1342,36 @@ export async function watchPortalAdjustments(deps: PortalTaskDeps, orgId: string
 }
 
 /**
- * One tick of the portal's worker: bring every card and task in step, then say what changed at the portal's side.
- * Nothing when the installation has no workspace yet.
+ * One tick of the portal's worker: bring every workspace's cards and tasks in step, then say what changed at the
+ * portal's side. Null when no workspace has anything on its board (`portalsToStep`). One workspace's portal failing
+ * (a bridge that doesn't answer) never keeps the others' from being read: the failure is told once they all were.
  */
-export function portalTasksTick(deps: PortalTaskDeps, portal: ApprovalPortal): Promise<PortalSyncResult | null> {
+export async function portalTasksTick(deps: PortalTaskDeps, source: PortalProvider): Promise<PortalSyncResult | null> {
+  const portals = await portalsToStep(deps.db, source);
+  let all: PortalSyncResult | null = null;
+  const failures: unknown[] = [];
+  for (const { orgId, portal } of portals) {
+    try {
+      const one = await tickOf(deps, portal, orgId);
+      all = all
+        ? {
+            created: all.created + one.created,
+            toTasks: all.toTasks + one.toTasks,
+            toCards: all.toCards + one.toCards,
+            changes: [...all.changes, ...one.changes],
+          }
+        : one;
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
+  return all;
+}
+
+function tickOf(deps: PortalTaskDeps, portal: ApprovalPortal, orgId: string): Promise<PortalSyncResult> {
   // One tick at a time in a process: the worker's and the one the bridge asks for never say the same thing twice.
   const tick = ticks.then(async () => {
-    const orgId = await portalWorkspace(deps.db);
-    if (!orgId) return null;
-    // A server whose own portal has no client yet has nothing to put in step: the pass is a read of every card and post
-    // for nothing, every twenty seconds. Once a client is there (or a task of the portal is) the pass runs again. A
-    // bridge's portal keeps reading, as it always did: its clients aren't in this database to be asked.
-    if (deps.embedded && !(await hasPortalClients(deps.db))) return null;
     const result = await syncPortalTasks(deps, portal, orgId);
     await announcePortalStages(deps, orgId, result.changes);
     // What the client wrote at the portal on an editor's post comes into its review, at the second they marked. The
@@ -1458,7 +1418,8 @@ export function portalTasksTick(deps: PortalTaskDeps, portal: ApprovalPortal): P
 }
 
 let ticks: Promise<unknown> = Promise.resolve();
-let asked = false;
+/** The ticks asked for and not started yet: a workspace's, or every one's (""). */
+const asked = new Set<string>();
 
 /**
  * Wall-clock timestamp (epoch ms) of the latest portal change on a card or its post, normalizing Unix seconds
@@ -1494,7 +1455,7 @@ export async function syncPortalTaskForItem(
       cardId = cards.find((c) => c.item === ref.itemId)?.id;
     }
     if (!cardId) {
-      portalTasksNow(deps, portal);
+      stepSoon(deps, orgId, () => tickOf(deps, portal, orgId));
       return null;
     }
     const result = await syncPortalTasks(deps, portal, orgId, { cardId });
@@ -1714,30 +1675,39 @@ export async function backfillPortalTaskStatuses(
 }
 
 /**
- * Startup backfill helper for `workers.ts`: locates the portal's workspace, skips workspaces with no embedded portal
- * clients, and runs `backfillPortalTaskStatuses` safely and idempotently once after boot.
+ * Startup backfill helper for `workers.ts`: runs `backfillPortalTaskStatuses` safely and idempotently once after boot,
+ * in each workspace with something on its board.
  */
 export async function backfillPortalTaskStatusesOnce(
   deps: PortalTaskDeps,
-  portal: ApprovalPortal,
-): Promise<PortalTaskBackfillReport | null> {
-  const orgId = await portalWorkspace(deps.db);
-  if (!orgId) return null;
-  if (deps.embedded && !(await hasPortalClients(deps.db))) return null;
-  return backfillPortalTaskStatuses(deps, portal, orgId, { dryRun: false });
+  source: PortalProvider,
+): Promise<PortalTaskBackfillReport[]> {
+  const reports: PortalTaskBackfillReport[] = [];
+  for (const { orgId, portal } of await portalsToStep(deps.db, source)) {
+    try {
+      reports.push(await backfillPortalTaskStatuses(deps, portal, orgId, { dryRun: false }));
+    } catch (error) {
+      deps.log?.warn("approval portal: task status backfill failed", { orgId, error: String(error) });
+    }
+  }
+  return reports;
 }
 
 /**
  * The bridge saw something change at the portal (ADR 9001 §12): one tick now, in place of waiting for the worker's.
  * Calls that come while one already waits are that same tick.
  */
-export function portalTasksNow(deps: PortalTaskDeps, portal: ApprovalPortal, after?: () => void) {
-  if (asked) return;
-  asked = true;
+export function portalTasksNow(deps: PortalTaskDeps, source: PortalProvider, after?: () => void) {
+  stepSoon(deps, "", () => portalTasksTick(deps, source), after);
+}
+
+function stepSoon(deps: PortalTaskDeps, key: string, step: () => Promise<unknown>, after?: () => void) {
+  if (asked.has(key)) return;
+  asked.add(key);
   void ticks
     .then(() => {
-      asked = false;
-      return portalTasksTick(deps, portal);
+      asked.delete(key);
+      return step();
     })
     .then(() => after?.())
     .catch((error: unknown) =>

@@ -45,7 +45,7 @@ let portal: ReturnType<typeof createEmbeddedApprovalPortal>;
 beforeEach(async () => {
   f = await setup({ rightHand: true });
   blobs = createMemoryBlobStore();
-  portal = createEmbeddedApprovalPortal({ db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
+  portal = createEmbeddedApprovalPortal({ orgId: f.org.id, db: f.db, blobs, publicUrl: PUBLIC_URL, secret: SECRET });
 });
 
 afterEach(async () => {

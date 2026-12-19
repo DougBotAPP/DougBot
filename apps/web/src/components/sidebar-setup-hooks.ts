@@ -26,7 +26,7 @@ export const SIDEBAR_TOOLS = {
 /** The two tools that share a row in the list: what waits on me, and the portal where clients approve (ADR 9001). */
 export const TOOL_PAIR: readonly SidebarItem[] = ["waiting", "portal"];
 
-/** Whether the server's approval portal is this workspace's (ADR 9001 §18): Portal is a tool only there. */
+/** Whether the workspace has a portal, as every one does on a server that has it (`portalHere`). */
 export const usePortalOn = () => portalHere(useOrgIfAny()?.org, useAuthConfig().data?.approvalPortal);
 
 /**

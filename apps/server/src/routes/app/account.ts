@@ -45,7 +45,8 @@ import {
   onboardingStepOf,
   orgLogoFile,
   pinnedOwner,
-  portalHere,
+  portalEmbeddedOf,
+  portalOf,
   previewInvitation,
   queueInvitationEmail,
   removalPreview,
@@ -296,7 +297,7 @@ export function accountRoutes(deps: AppDeps) {
     ]);
     if (verified === null) return null;
     const onboardingOf = (orgId: string) => unfinished.find((u) => u.organization.id === orgId);
-    const [brandWaits, deletions, portalOrg, updateNotice] = await Promise.all([
+    const [brandWaits, deletions, portals, updateNotice] = await Promise.all([
       unfinished.length > 0
         ? brandPendingIn(
             db,
@@ -308,10 +309,21 @@ export function accountRoutes(deps: AppDeps) {
         memberships.map((m) => m.orgId),
       ),
       deps.adapters.approvalPortal
-        ? Promise.all(memberships.map(async (m) => ((await portalHere(db, m.orgId)) ? m.orgId : null))).then((list) =>
-            list.find(Boolean),
-          )
-        : Promise.resolve(undefined),
+        ? Promise.all(
+            memberships.map(async (m) => {
+              const portal = await portalOf(db, deps.adapters.approvalPortal, m.orgId);
+              const embedded =
+                Boolean(portal) &&
+                (await portalEmbeddedOf(
+                  db,
+                  deps.adapters.approvalPortal,
+                  m.orgId,
+                  deps.adapters.approvalPortalEmbedded,
+                ));
+              return [m.orgId, { here: Boolean(portal), embedded }] as const;
+            }),
+          ).then((list) => new Map(list))
+        : Promise.resolve(new Map<string, { here: boolean; embedded: boolean }>()),
       updateNoticeFor(user.id, memberships),
     ]);
     const now = Date.now();
@@ -359,7 +371,8 @@ export function accountRoutes(deps: AppDeps) {
             chatPrefs: m.chatPrefs ?? {},
             mode: m.mode ?? "team",
             hiddenTools: m.hiddenTools ?? [],
-            portal: m.orgId === portalOrg,
+            portal: portals.get(m.orgId)?.here ?? false,
+            portalEmbedded: portals.get(m.orgId)?.embedded ?? false,
             ...(m.standing
               ? { standing: { state: m.standing.state, reason: toldReason(m.standing), ...cloudNotice() } }
               : {}),
@@ -526,11 +539,11 @@ export function accountRoutes(deps: AppDeps) {
             }),
             approvalPortal: z.boolean().openapi({
               description:
-                "This server has an approval portal (APPROVAL_PORTAL_URL, ADR 9001): the apps show the Portal page.",
+                "This server has approval portals (ADR 9001): the apps show the Portal page in the workspaces `GET /me` says `portal` of.",
             }),
             approvalPortalEmbedded: z.boolean().openapi({
               description:
-                "The portal is this server's own (docs/adr/doug-0031-embedded-approval-portal.md), not a bridge's: the workspace manages its clients and their links here.",
+                "Every workspace's portal is kept in this server (docs/adr/doug-0031-embedded-approval-portal.md), none a bridge's: they manage their clients and links here. `portalEmbedded` in `GET /me` says it per workspace.",
             }),
             zimMedia: z.boolean().openapi({
               description:
@@ -633,7 +646,7 @@ export function accountRoutes(deps: AppDeps) {
           workspaceComputer: config.MACHINE_PROVISIONING === "external",
           billingUrl: config.BILLING_URL ?? null,
           approvalPortal: Boolean(deps.adapters.approvalPortal),
-          approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded),
+          approvalPortalEmbedded: Boolean(deps.adapters.approvalPortalEmbedded) && !config.APPROVAL_PORTAL_URL,
           // A relay that isn't there shows nothing new (doug-0135 §7): Mídia while it doesn't answer, and the wallet
           // itself on a server that never reached one (a new installation while DougBot's relay is off has no wallet,
           // rather than a page saying it didn't answer). One that did keeps its page, which says when the relay is away.

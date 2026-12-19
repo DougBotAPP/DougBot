@@ -2,12 +2,12 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type ApprovalPortal,
   type BlobStore,
   type FileBackup,
   firstWords,
   type ImagePreview,
   type LightCopy,
+  type PortalProvider,
   type PubSub,
   type SpeechEngine,
   StorageError,
@@ -19,6 +19,7 @@ import {
   type VideoMeasurer,
 } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, ne, type SQL, schema, sql } from "@dougbot/db";
+import { portalOf } from "./approval-portal-source";
 import { type ArtifactActor, type ArtifactDeps, storedFileOfArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
 import { rangePart } from "./byte-range";
@@ -126,7 +127,7 @@ export interface VideoReviewDeps {
   /** Makes a design slide's light preview (WebP/JPEG via ffmpeg); absent: the apps receive the original. */
   imagePreview?: ImagePreview | null;
   /** The approval portal, where an approved design piece goes (doug-0010 §8); absent: the agent delivers it. */
-  portal?: ApprovalPortal | null;
+  portal?: PortalProvider | null;
   /** Copies made from a file on disk (a master of up to 2 GB): the light one and the post's (doug-0012). */
   videoCopies?: VideoCopies | null;
   /** Where an editor's approved final gets its second copy (doug-0012); absent: the workspace's storage only. */
@@ -2175,7 +2176,11 @@ export async function getVideoReview(
           afterApprove: portalSetting[0]?.afterApprove === "direct" ? "direct" : "portal",
           // The caption that goes up with it, while it can still be changed: read from the card only then.
           ...(review.status !== "approved" || !review.delivery
-            ? { caption: review.post?.caption || (await cardCaptionOf(deps.db, deps.portal, review)) }
+            ? {
+                caption:
+                  review.post?.caption ||
+                  (await cardCaptionOf(deps.db, await portalOf(deps.db, deps.portal, orgId), review)),
+              }
             : {}),
         }
       : null,
@@ -2674,11 +2679,12 @@ export async function decideVideoReview(
       .where(and(eq(videoReviewVersions.reviewId, review.id), eq(videoReviewVersions.version, review.version)));
     designPages = pics?.pages ?? [];
     const pagesCount = designPages.length;
-    const skip = review.portalClient ? await designDeliverSkipReason(deps.db, deps.portal, review, pagesCount) : null;
+    const portal = review.portalClient ? await portalOf(deps.db, deps.portal, orgId) : null;
+    const skip = review.portalClient ? await designDeliverSkipReason(deps.db, portal, review, pagesCount) : null;
     const afterApprove = review.portalClient ? await afterApproveOf(deps.db, orgId, review.portalClient) : null;
     const plan =
-      review.portalClient && deps.portal && pagesCount > 0
-        ? await inspectDesignDelivery({ db: deps.db, portal: deps.portal }, review, pagesCount)
+      review.portalClient && portal && pagesCount > 0
+        ? await inspectDesignDelivery({ db: deps.db, portal }, review, pagesCount)
         : null;
     // A cover for a video post (its card has the video or will): it goes on the card and on the video's review as its
     // cover, never anywhere on its own.
@@ -2703,7 +2709,7 @@ export async function decideVideoReview(
       ...(coverForVideo ? { coverForVideo: true } : {}),
       // On a Gestão card: the approval saves the piece there. Nothing goes to the client's approval portal on its own.
       portal:
-        review.portalClient && afterApprove && deps.portal
+        review.portalClient && afterApprove && portal
           ? {
               client: review.portalClient,
               afterApprove,
@@ -2838,7 +2844,8 @@ async function putApprovedOnCard(
   userId: string,
   opts: { caption?: string } = {},
 ) {
-  await approvedOnCard(deps.db, deps.portal, orgId, reviewId, userId, opts).catch(() => {});
+  const portal = await portalOf(deps.db, deps.portal, orgId);
+  await approvedOnCard(deps.db, portal, orgId, reviewId, userId, opts).catch(() => {});
 }
 
 // ---------- the light copy for phones ----------

@@ -14,6 +14,7 @@ import {
   type VideoReviewDeps,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
+import { everywhere } from "./portals";
 
 // Nothing an agent made goes up for the client's approval before the team approves it in Review (doug-0019), and the
 // approved version lands on its post's card.
@@ -58,7 +59,7 @@ describe("the review gate", () => {
     const loose = await video("never-reviewed.mp4");
     const sent = await sendForReview(deps, ctx(), { artifactId: v1.id, title: "Reel" });
 
-    const tools = await createPortalToolSource({ portal, artifacts: f.artifactDeps, here: async () => true }).tools({
+    const tools = await createPortalToolSource({ portal: everywhere(portal), artifacts: f.artifactDeps }).tools({
       ...ctx(),
       db: f.db,
     } as unknown as ToolContext);
@@ -119,7 +120,7 @@ describe("the review gate", () => {
     const asked = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@agent está aprovado, sobe esse vídeo do editor no portal",
     });
-    const tools = await createPortalToolSource({ portal, artifacts: f.artifactDeps, here: async () => true }).tools({
+    const tools = await createPortalToolSource({ portal: everywhere(portal), artifacts: f.artifactDeps }).tools({
       ...ctx(),
       db: f.db,
     } as unknown as ToolContext);
@@ -235,9 +236,8 @@ describe("the review gate", () => {
 
     const runSend = async (portal: ApprovalPortal) => {
       const tools = await createPortalToolSource({
-        portal,
+        portal: everywhere(portal),
         artifacts: f.artifactDeps,
-        here: async () => true,
         settle: { waitMs: 40, pollMs: 5 },
       }).tools({ ...ctx(), db: f.db } as unknown as ToolContext);
       const send = tools.find((t) => t.name === SEND_FOR_APPROVAL_TOOL);

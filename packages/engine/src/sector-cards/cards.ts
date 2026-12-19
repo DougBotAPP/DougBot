@@ -1,6 +1,7 @@
-import type { ApprovalPortal, PubSub } from "@dougbot/adapters";
+import type { PortalProvider, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, gte, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { parseBlockSpec } from "@dougbot/ui/blocks/spec";
+import { portalOf } from "../approval-portal-source";
 import { type ArtifactDeps, createConversationArtifact, getArtifact } from "../artifacts";
 import { markBlockActed } from "../block-state";
 import { replyToBlock } from "../blocks";
@@ -55,7 +56,7 @@ export interface SectorCardDeps extends ArtifactDeps {
   pubsub: PubSub;
   /** How the Agenda reaches the Google Calendar connection; absent: no Agenda. */
   connectors?: ConnectorTriggerDeps | null;
-  portal?: ApprovalPortal | null;
+  portal?: PortalProvider | null;
   judge?: Judge;
   now?: () => Date;
   /** Tests: the calendar, in place of the connection. */
@@ -102,7 +103,7 @@ async function inputFor(
     now,
     since: q.since ?? new Date(now.getTime() - 3_600_000),
     calendar,
-    portal: deps.portal ?? null,
+    portal: await portalOf(deps.db, deps.portal, q.orgId),
   };
 }
 

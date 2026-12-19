@@ -1739,6 +1739,14 @@ export const EXTRA_COLUMNS = [
     "fetched_at" timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT "instance_media_catalog_one_row" CHECK ("instance_media_catalog"."id" = 1)
   )`,
+  // The workspace the approval portal's bridge belongs to (docs/adr/doug-0214-every-workspace-has-gestao.md): one row for
+  // the whole installation, no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_portal_bridge" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "workspace_id" uuid NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "instance_portal_bridge_one_row" CHECK ("id" = 1)
+  )`,
   // The newest DougBot server as this installation last heard it (docs/adr/doug-0071-outdated-server-notice.md): one
   // row for the whole installation, no tenant's.
   `CREATE TABLE IF NOT EXISTS "instance_server_update" (
