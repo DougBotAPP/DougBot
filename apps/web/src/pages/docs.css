@@ -14,9 +14,9 @@
 }
 .docs__menu {
   position: sticky;
-  top: 0;
+  top: var(--desktop-strip-h, 0px);
   flex: 0 0 232px;
-  max-height: 100dvh;
+  max-height: calc(100dvh - var(--desktop-strip-h, 0px));
   overflow-y: auto;
   scrollbar-width: none;
   padding: var(--page-top) 0 var(--space-8);

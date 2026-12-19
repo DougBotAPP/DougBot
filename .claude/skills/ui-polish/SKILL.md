@@ -284,6 +284,12 @@ Room, not the window (19 December 2026)
     routine's own clock (`routineZone`). `apps/web/test/ui-sweep-css.test.ts` and
     `packages/client/test/routine-zone.test.ts` hold it.
 
+The window's own buttons (19 December 2026)
+87. In the Mac and Windows apps nothing of ours stands on the window's buttons, at any width: the Mac's room at the
+    bar's left end stays at 720 too, what floats from the window's top (a side pane, a scrim, a call's stage) starts at
+    `--titlebar-h`, and a page outside a workspace adds `--desktop-strip-h` over its head.
+    `apps/web/test/ui-sweep-css.test.ts` holds it. Look at it with `data-desktop="mac"` and `"windows"` at 1024 and 720.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words

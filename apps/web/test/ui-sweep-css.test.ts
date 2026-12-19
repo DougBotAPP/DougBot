@@ -120,3 +120,19 @@ test("every <Trans> takes the reader's t, so it draws again when its words arriv
   const without = files.filter((path) => /<Trans(?!\s+t=\{t\})\s/.test(read(path)));
   expect(without).toEqual([]);
 });
+
+test("nothing stands on the window's own buttons in the Mac and Windows apps", () => {
+  const css = read("apps/web/src/desktop.css");
+  // The Mac's room stays at a narrow width: only where no button floats over the left end it goes.
+  expect(css).toMatch(
+    /html:is\(\[data-desktop="windows"\], \[data-desktop="linux"\], \[data-fullscreen\]\) \.titlebar \{\s*--titlebar-lights: 8px/,
+  );
+  expect(css).not.toMatch(/\n {2}\.titlebar \{[^}]*--titlebar-lights/);
+  expect(css).toMatch(/\.thread-panel__scrim, \.lv-stage\) \{\s*top: var\(--titlebar-h\)/);
+  expect(css).toMatch(/\.sidebar\.lab-side \{\s*padding-top: calc\(var\(--titlebar-h\) \+ 8px\)/);
+  for (const [path, bar] of [
+    ["apps/web/src/pages/legal.css", ".legal__bar"],
+    ["apps/web/src/components/install/install.css", ".dlp__bar"],
+  ] as const)
+    expect(rule(read(path), `\n${bar}`)).toContain("--desktop-strip-h");
+});

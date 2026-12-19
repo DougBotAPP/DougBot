@@ -9,7 +9,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 24px 28px 0;
+  padding: calc(24px + var(--desktop-strip-h, 0px)) 28px 0;
 }
 .legal__bar a {
   text-decoration: none;
