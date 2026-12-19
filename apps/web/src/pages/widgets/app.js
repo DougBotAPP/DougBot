@@ -156,6 +156,9 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
   function hwBase() {
     return `/api/app/organizations/${encodeURIComponent(HW.orgId || "")}/home-widgets`;
   }
+  function orgBase() {
+    return `/api/app/organizations/${encodeURIComponent(HW.orgId || "")}`;
+  }
   function hwKey(suffix) {
     return `douggy:${HW.orgId || ""}:${HW.userId || ""}:${suffix}`;
   }
@@ -1275,6 +1278,11 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     Object.keys(convs).forEach((k) => {
       const c = convs[k];
       if (!c || !Array.isArray(c.msgs)) return;
+      // Guardada enquanto o agente trabalhava: ninguém mais espera por ele nesta página.
+      if (c.agentBusy) {
+        c.agentBusy = false;
+        c.msgs.push({ role: "bot", type: "text", text: AGENT_STILL_WORKING });
+      }
       if (c.widgetId && !widgetById(c.widgetId)) c.widgetId = byTpl[c.widgetId] || null;
       c.msgs.forEach((m) => {
         if (!m) return;
@@ -1385,7 +1393,15 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     if (!storedConvs && cached.convs && typeof cached.convs === "object") storedConvs = cached.convs;
     const convs = storedConvs && typeof storedConvs === "object" ? storedConvs : seedConvs();
     if (!convs.novo)
-      convs.novo = { id: "novo", title: "Nova conversa", msgs: [], widgetId: null, pending: null, building: null };
+      convs.novo = {
+        id: "novo",
+        title: "Nova conversa",
+        msgs: [],
+        widgetId: null,
+        pending: null,
+        building: null,
+        skill: null,
+      };
     normalizeConvs(convs, store.widgets);
     store.chat.convs = convs;
     const savedActiveOff = readJSON(`douggy:${HW.orgId}:${HW.userId}:activeConv`, "novo");
@@ -2247,6 +2263,19 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     },
   };
   Object.assign(UI.en, {
+    "Criar widget": "Create widget",
+    "Crie um widget para a Tela de Início.": "Create a home screen widget.",
+    "O agente está trabalhando…": "The agent is working…",
+    "Nenhum agente com IA disponível neste workspace. Conecte uma IA a um agente e tente de novo.":
+      "No agent with AI is available in this workspace. Connect an AI to an agent and try again.",
+    "Nenhum agente com IA disponível": "No agent with AI available",
+    "Widget criado pelo agente": "Widget created by the agent",
+    "Widget atualizado pelo agente": "Widget updated by the agent",
+    "Não foi possível falar com o agente": "Could not talk to the agent",
+    "Só um instante: o agente está respondendo.": "One moment: the agent is responding.",
+    "Sem internet: criar um widget precisa de conexão.": "No internet: creating a widget needs a connection.",
+    "O agente ainda está trabalhando. Abra a conversa no DougBot ou envie outra mensagem para tentar de novo.":
+      "The agent is still working. Open the conversation in DougBot or send another message to try again.",
     "+ Derrota": "+ Loss",
     "+ Vitória": "+ Win",
     "0 de 30 hoje": "0 of 30 today",
@@ -2955,7 +2984,15 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       }
       const convs = storedConvs && typeof storedConvs === "object" ? storedConvs : seedConvs();
       if (!convs.novo)
-        convs.novo = { id: "novo", title: "Nova conversa", msgs: [], widgetId: null, pending: null, building: null };
+        convs.novo = {
+          id: "novo",
+          title: "Nova conversa",
+          msgs: [],
+          widgetId: null,
+          pending: null,
+          building: null,
+          skill: null,
+        };
       normalizeConvs(convs, store.widgets);
       store.chat.convs = convs;
       const savedActive = readJSON(hwKey("activeConv"), "novo");
@@ -3381,7 +3418,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     seq: 20,
     perm: { reuniao: "pending", pedidos: "pending" },
     questions: {},
-    chat: { convs: {}, active: "novo", draft: "", openWidget: null },
+    chat: { convs: {}, active: "novo", draft: "", skill: null, openWidget: null },
     panelOpen: true,
     suppressPanelOpen: false,
     pageChange: "",
@@ -3418,7 +3455,17 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
   };
 
   function seedConvs() {
-    return { novo: { id: "novo", title: "Nova conversa", msgs: [], widgetId: null, pending: null, building: null } };
+    return {
+      novo: {
+        id: "novo",
+        title: "Nova conversa",
+        msgs: [],
+        widgetId: null,
+        pending: null,
+        building: null,
+        skill: null,
+      },
+    };
   }
   function nextConversationId() {
     let id;
@@ -5159,7 +5206,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
   }
 
   function chatInnerHTML(conv) {
-    const empty = !conv.msgs.length && !conv.building && !conv.pending;
+    const empty = !conv.msgs.length && !conv.building && !conv.pending && !conv.agentBusy;
     let inner;
     if (empty) inner = chatEmptyHTML();
     else {
@@ -5169,6 +5216,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
         msgs +
         (conv.pending ? pendingHTML(conv) : "") +
         (conv.building ? buildingHTML(conv) : "") +
+        (conv.agentBusy ? agentWorkingHTML(conv) : "") +
         "</div>";
     }
     return `<div class="chatbody" id="chatbody">${inner}</div>${chatComposerHTML(conv)}`;
@@ -5201,6 +5249,9 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       "</span>" +
       '<h1 class="chat-empty__title">Que widget vamos criar?</h1>' +
       '<p class="chat-empty__sub">Descreva o que quer acompanhar ou escolha um modelo.</p>' +
+      '<button type="button" class="sug sug--main" data-act="create-widget">' +
+      icon("sparkle") +
+      "Criar um widget para a Tela de Início</button>" +
       '<div class="suggestions">' +
       suggestions +
       "</div>" +
@@ -5507,9 +5558,9 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       '<form class="composer" data-chat-form autocomplete="off">' +
       (store.plusOpen
         ? '<div class="plusmenu" role="menu" aria-label="Mais opções">' +
-          '<button type="button" class="plusmenu__item" role="menuitem" data-act="sug" data-v="criar">' +
+          '<button type="button" class="plusmenu__item" role="menuitem" data-act="create-widget">' +
           icon("sparkle") +
-          "Criar um widget para a Tela de Início</button>" +
+          "Criar widget</button>" +
           '<button type="button" class="plusmenu__item" role="menuitem" data-act="go" data-href="#/widgets">' +
           icon("widgets") +
           "Ver meus widgets</button>" +
@@ -5517,6 +5568,11 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
           icon("layers") +
           "Modelos prontos</button>" +
           "</div>"
+        : "") +
+      (store.chat.skill === "create_widget"
+        ? '<div class="composer__skill" role="status"><span class="composer__skilltag">' +
+          icon("sparkle") +
+          "Criar widget</span></div>"
         : "") +
       '<div class="composer__box">' +
       '<button type="button" class="iconbtn composer__plus" data-act="composer-plus" aria-label="Mais opções" aria-haspopup="menu" aria-expanded="' +
@@ -5643,25 +5699,51 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     const b = $("#chatbody");
     if (b) b.scrollTop = b.scrollHeight;
   }
-  function newChat() {
-    if (!HW.booted) return;
+  const AGENT_STILL_WORKING =
+    "O agente ainda está trabalhando. Abra a conversa no DougBot ou envie outra mensagem para tentar de novo.";
+  const CREATE_WIDGET_PROMPT = "Crie um widget para a Tela de Início.";
+  function freshChat() {
+    if (!HW.booted) return false;
     const convs = store.chat.convs,
       n = convs.novo;
     if (n && (n.msgs.length || n.widgetId || n.pending || n.building)) {
-      const nid = nextConversationId();
-      const copy = deep(n);
-      copy.id = nid;
-      convs[nid] = copy;
-      convs.novo = { id: "novo", title: "Nova conversa", msgs: [], widgetId: null, pending: null, building: null };
+      // A própria conversa muda de lugar, nunca uma cópia: quem espera o agente continua escrevendo nela.
+      n.id = nextConversationId();
+      convs[n.id] = n;
+      convs.novo = {
+        id: "novo",
+        title: "Nova conversa",
+        msgs: [],
+        widgetId: null,
+        pending: null,
+        building: null,
+        skill: null,
+      };
     }
     clearTimeout(store.buildTimer1);
     clearTimeout(store.buildTimer2);
+    if (convs.novo) convs.novo.skill = null;
     store.chat.active = "novo";
     store.chat.draft = "";
+    store.chat.skill = null;
     store.plusOpen = false;
     store.menuOpen = false;
     store.panelOpen = true;
     store.suppressPanelOpen = false;
+    return true;
+  }
+  function newChat() {
+    if (!freshChat()) return;
+    store.focusAfterRender = "[data-chat-input]";
+    if (location.hash === "#/chat") render();
+    else go("#/chat");
+  }
+  function createWidgetChat() {
+    if (!freshChat()) return;
+    const conv = store.chat.convs.novo;
+    if (conv) conv.skill = "create_widget";
+    store.chat.draft = CREATE_WIDGET_PROMPT;
+    store.chat.skill = "create_widget";
     store.focusAfterRender = "[data-chat-input]";
     if (location.hash === "#/chat") render();
     else go("#/chat");
@@ -5759,6 +5841,232 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     }
   }
 
+  const AGENT_POLL_MS = 900;
+  function sleepMs(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  function newClientId() {
+    try {
+      if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+    } catch (_e) {}
+    return "c-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+  }
+  // O que o agente muda num widget: a versão, o nome e a mudança que espera a pessoa permitir. Dados, situação e
+  // data mudam sozinhos quando a rotina de qualquer widget atualiza, e não são trabalho dele.
+  function widgetSignature(v) {
+    return JSON.stringify([v?.specRev, v?.title ?? v?.name, v?.pending ?? null]);
+  }
+  function agentWorkingHTML() {
+    return (
+      '<div class="msg msg--bot">' +
+      botAvatar() +
+      '<div class="msg__body"><div class="progress" role="status" aria-live="polite">' +
+      '<p class="progress__line"><span class="progress__ico">' +
+      icon("spin", "spin") +
+      "</span><span>O agente está trabalhando…</span></p>" +
+      "</div></div></div>"
+    );
+  }
+  async function resolveWidgetAgent() {
+    let st = null;
+    try {
+      st = await api(`${orgBase()}/ai-status`);
+    } catch (e) {
+      if (e?.unauthorized) throw e;
+    }
+    const ready = {};
+    if (st && Array.isArray(st.agents)) {
+      st.agents.forEach((a) => {
+        if (a && a.state === "ready") ready[a.agentId] = true;
+      });
+    }
+    const list = await api(`${orgBase()}/agents`);
+    const agents = (list && list.agents) || [];
+    const candidates = agents.filter((a) => {
+      if (!a || a.canTalk === false) return false;
+      return st && Array.isArray(st.agents) ? ready[a.id] === true : true;
+    });
+    if (!candidates.length) return null;
+    const rh = candidates.filter((a) => a.builtin === "right_hand" && a.listed !== false)[0];
+    return rh || candidates.filter((a) => a.listed !== false)[0] || candidates[0];
+  }
+  async function openWidgetAgentDm(agentId) {
+    const res = await api(`${orgBase()}/dms`, { method: "POST", body: { agentId: agentId } });
+    if (!res || !res.channelId) throw new Error("Não foi possível abrir a conversa com o agente");
+    return res.channelId;
+  }
+  async function postAgentChat(channelId, body) {
+    return api(`${orgBase()}/channels/${encodeURIComponent(channelId)}/messages`, {
+      method: "POST",
+      body: { body: body, clientId: newClientId() },
+    });
+  }
+  async function listAgentChat(channelId, limit) {
+    const data = await api(`${orgBase()}/channels/${encodeURIComponent(channelId)}/messages?limit=${limit || 30}`);
+    return (data && data.messages) || [];
+  }
+  async function fetchWidgetViews() {
+    const data = await api(hwBase());
+    return (data && data.widgets) || [];
+  }
+  async function sendAgentChat(conv, text) {
+    // Todas as conversas falam com o agente na mesma DM: uma espera por vez, ou a resposta de uma cairia na outra.
+    if (Object.values(store.chat.convs).some((c) => c?.agentBusy)) {
+      showToast("Só um instante: o agente está respondendo.");
+      return;
+    }
+    conv.msgs.push({ role: "user", text: text });
+    store.scrollChat = true;
+    if (!navigator.onLine || HW.offline) {
+      conv.msgs.push({ role: "bot", type: "text", text: "Sem internet: criar um widget precisa de conexão." });
+      render();
+      scrollChatToBottom();
+      return;
+    }
+    conv.agentBusy = true;
+    render();
+    scrollChatToBottom();
+    try {
+      let channelId = conv.channelId;
+      if (!channelId) {
+        const ag = await resolveWidgetAgent();
+        if (!ag) {
+          conv.agentBusy = false;
+          conv.msgs.push({
+            role: "bot",
+            type: "text",
+            text: "Nenhum agente com IA disponível neste workspace. Conecte uma IA a um agente e tente de novo.",
+          });
+          showToast("Nenhum agente com IA disponível");
+          render();
+          scrollChatToBottom();
+          return;
+        }
+        channelId = await openWidgetAgentDm(ag.id);
+        conv.channelId = channelId;
+        conv.agentId = ag.id;
+        conv.agentName = ag.name || "Agente";
+      }
+      if (!conv._agentSeenMsgs) conv._agentSeenMsgs = {};
+      if (!conv._agentSeenWidgets) conv._agentSeenWidgets = {};
+      if (!conv._agentInitialized) {
+        try {
+          (await listAgentChat(channelId, 50)).forEach((m) => {
+            if (m && m.id) conv._agentSeenMsgs[m.id] = true;
+          });
+        } catch (e) {
+          if (e?.unauthorized) throw e;
+        }
+        conv._agentInitialized = true;
+      }
+      // A cada pedido: o que mudou desde o anterior não é resposta a este.
+      try {
+        (await fetchWidgetViews()).forEach((v) => {
+          if (v && v.id) conv._agentSeenWidgets[v.id] = widgetSignature(v);
+        });
+      } catch (e) {
+        if (e?.unauthorized) throw e;
+      }
+      const posted = await postAgentChat(channelId, text);
+      if (posted && posted.id) conv._agentSeenMsgs[posted.id] = true;
+      const deadline = Date.now() + 120000;
+      let changedView = null;
+      let gotReply = false;
+      let replyAt = 0;
+      for (;;) {
+        try {
+          const views = await fetchWidgetViews();
+          for (const v of views) {
+            if (!v || !v.id) continue;
+            const sig = widgetSignature(v);
+            const before = conv._agentSeenWidgets[v.id];
+            if (before !== sig) {
+              conv._agentSeenWidgets[v.id] = sig;
+              // O widget novo vem antes de um que só mudou.
+              if (!changedView || !before) changedView = v;
+            }
+          }
+        } catch (e) {
+          if (e?.unauthorized) throw e;
+        }
+        try {
+          const msgs = await listAgentChat(channelId, 30);
+          msgs.forEach((m) => {
+            if (!m || !m.id || conv._agentSeenMsgs[m.id]) return;
+            conv._agentSeenMsgs[m.id] = true;
+            if (m.author && m.author.type === "agent" && m.body && m.body.trim()) {
+              conv.msgs.push({ role: "bot", type: "text", text: m.body });
+              if (!gotReply) replyAt = Date.now();
+              gotReply = true;
+            }
+          });
+          if (gotReply) {
+            render();
+            scrollChatToBottom();
+          }
+        } catch (e) {
+          if (e?.unauthorized) throw e;
+        }
+        if (changedView) break;
+        if (gotReply && Date.now() - replyAt > 3000) break;
+        if (Date.now() >= deadline) break;
+        await sleepMs(AGENT_POLL_MS);
+      }
+      conv.agentBusy = false;
+      if (changedView) {
+        const existing = widgetById(changedView.id);
+        const isNew = !existing;
+        if (existing) applyViewToExisting(existing, changedView);
+        else store.widgets.push(mapView(changedView));
+        cacheState();
+        const cw = widgetById(changedView.id);
+        if (cw) {
+          if (isNew) {
+            conv.widgetId = cw.id;
+            conv.msgs.push({ role: "bot", type: "result", widgetId: cw.id, platform: "web" });
+            if (cw.connector && currentPerm(cw) !== "granted") {
+              conv.msgs.push({
+                role: "bot",
+                type: "perm",
+                connector: cw.connector.id,
+                widgetId: cw.id,
+                mode: cw.connector.id === "pedidos" ? "bg" : "inline",
+              });
+            }
+            if (store.chat.convs[store.chat.active] === conv) store.panelOpen = true;
+            showToast("Widget criado pelo agente");
+          } else {
+            showToast("Widget atualizado pelo agente");
+          }
+          notifyDesktopWidget(cw.id);
+        }
+      } else if (!gotReply) {
+        conv.msgs.push({
+          role: "bot",
+          type: "text",
+          text: AGENT_STILL_WORKING,
+        });
+      }
+      store.scrollChat = true;
+      render();
+      scrollChatToBottom();
+    } catch (e) {
+      conv.agentBusy = false;
+      if (e?.unauthorized) return;
+      conv.msgs.push({
+        role: "bot",
+        type: "text",
+        text: e?.network
+          ? "Sem internet: criar um widget precisa de conexão."
+          : `Não foi possível falar com o agente: ${e?.message ? e.message : "erro"}`,
+      });
+      showToast(e?.network ? "Sem internet" : "Não foi possível falar com o agente");
+      store.scrollChat = true;
+      render();
+      scrollChatToBottom();
+    }
+  }
+
   async function deleteWidgetFromChat(w, conv, text) {
     conv.msgs.push({ role: "user", text: text });
     if (!navigator.onLine) {
@@ -5812,7 +6120,12 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       return;
     }
     store.chat.draft = "";
+    store.chat.skill = null;
     store.plusOpen = false;
+    if (conv.skill === "create_widget") {
+      sendAgentChat(conv, text);
+      return;
+    }
     const t = norm(text);
     if (conv.pending && conv.pending.type === "phone") {
       conv.msgs.push({ role: "user", text: text });
@@ -7528,6 +7841,16 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
         const target = root.activeElement;
         requestAnimationFrame(() => {
           if (target && root.contains(target) && root.activeElement !== target) target.focus({ preventScroll: true });
+          if (
+            target &&
+            target.matches &&
+            target.matches("[data-chat-input]") &&
+            typeof target.setSelectionRange === "function"
+          ) {
+            try {
+              target.setSelectionRange(target.value.length, target.value.length);
+            } catch (_e) {}
+          }
         });
       }
     }
@@ -7905,6 +8228,10 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       newChat();
       return;
     }
+    if (act === "create-widget") {
+      createWidgetChat();
+      return;
+    }
     if (act === "go") {
       store.plusOpen = false;
       store.menuOpen = false;
@@ -7915,8 +8242,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
       const v = el.dataset.v;
       store.plusOpen = false;
       if (v === "criar") {
-        newChat();
-        root.querySelector("[data-chat-input]")?.focus();
+        createWidgetChat();
       } else if (v === "agua") {
         sendChat(
           store.chat.active,
@@ -8738,6 +9064,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
   return {
     go,
     newChat,
+    createWidget: createWidgetChat,
     dispose() {
       life.abort();
       resize?.disconnect();

@@ -94,13 +94,23 @@ export function WidgetsWorkspace({ orgId, userId, locale }: { orgId: string; use
                 ))}
               </Menu>
             )}
+            {view && current !== "editor" && (
+              <Button
+                className="widgets-page__create"
+                aria-label={pt ? "Criar widget" : "Create widget"}
+                variant="primary"
+                icon="sparkle"
+                onClick={() => controller.current?.createWidget()}
+              >
+                {pt ? "Criar widget" : "Create widget"}
+              </Button>
+            )}
             {view &&
               current !== "editor" &&
               (view.count > 0 || current === "models" || view.conversations.length > 0) && (
                 <Button
                   className="widgets-page__new"
                   aria-label={t("widgets.untitled")}
-                  variant="primary"
                   icon="plus"
                   onClick={() => controller.current?.newChat()}
                 >

@@ -23,6 +23,8 @@ interface FakeServer {
   paused: boolean;
   snapshotStatus: number;
   stateStatus: number;
+  refreshHttpStatus: number;
+  refreshResultStatus: string;
   widgetDeleted: boolean;
   state: Record<string, unknown>;
   stateRev: number;
@@ -43,6 +45,8 @@ function server(): FakeServer {
     paused: false,
     snapshotStatus: 200,
     stateStatus: 200,
+    refreshHttpStatus: 200,
+    refreshResultStatus: "ok",
     widgetDeleted: false,
     state: { agua: 3, goal: 8 },
     stateRev: 1,
@@ -96,6 +100,18 @@ function server(): FakeServer {
         if (s.widgetDeleted) return json(404, { error: { code: "home_widget.not_found", message: "not found" } });
         if (!s.installed) return json(401, { error: { code: "unauthorized", message: "signed out" } });
         return json(200, { widget: { id: WIDGET, title: s.title } });
+      }
+      if (method === "POST" && url.pathname === `${orgBase}/${WIDGET}/refresh`) {
+        if (s.refreshHttpStatus !== 200) {
+          return json(s.refreshHttpStatus, {
+            error: { code: "home_widget.refresh_failed", message: "refresh failed" },
+          });
+        }
+        if (s.refreshResultStatus === "ok") {
+          s.title = "Contador de água atualizado";
+          s.stateRev += 1;
+        }
+        return json(200, { widget: { id: WIDGET, title: s.title }, result: { status: s.refreshResultStatus } });
       }
       const runtimeBase = `/api/home-widgets/v1/${s.token}`;
       if (url.pathname.startsWith("/api/home-widgets/v1/")) {
@@ -450,6 +466,49 @@ describe("desktop widget surfaces", () => {
     expect(rec.closed).toContain(key);
     expect(new WidgetStore().get(ORG, WIDGET)).toBeNull();
     expect(fake.installed).toBe(false);
+  });
+
+  test("floating refresh posts to /refresh then polls the snapshot and maps failures", async () => {
+    await manager.addToDesktop(ORIGIN, ORG, WIDGET);
+    const key = manager.widgetKey(ORG, WIDGET);
+    await waitFor(() => manager.getSurfaceState(key).snapshot !== null);
+    const refreshPath = `/api/app/organizations/${ORG}/home-widgets/${WIDGET}/refresh`;
+    const snapshots = () => fake.calls.filter((c) => c.method === "GET" && c.path.endsWith("/snapshot")).length;
+    const before = snapshots();
+
+    const ok = await manager.manageWidget(key, "refresh", {});
+    expect(ok.refreshed).toBe(true);
+    expect(ok.refreshStatus).toBe("ok");
+    const refreshCall = fake.calls.find((c) => c.method === "POST" && c.path === refreshPath);
+    expect(refreshCall).toBeTruthy();
+    expect(refreshCall?.body).toEqual({});
+    expect(snapshots()).toBe(before + 1);
+    expect(manager.getSurfaceState(key).title).toBe("Contador de água atualizado");
+
+    fake.refreshResultStatus = "failed";
+    const failed = await manager.manageWidget(key, "refresh", {});
+    expect(failed.refreshed).toBe(false);
+    expect(failed.refreshStatus).toBe("failed");
+
+    fake.refreshHttpStatus = 401;
+    await expect(manager.manageWidget(key, "refresh", {})).rejects.toBe("Sessão expirada · Entre novamente no DougBot");
+    fake.refreshHttpStatus = 403;
+    await expect(manager.manageWidget(key, "refresh", {})).rejects.toBe("Sem permissão para atualizar este widget");
+    fake.refreshHttpStatus = 404;
+    await expect(manager.manageWidget(key, "refresh", {})).rejects.toBe("Widget não encontrado");
+    fake.refreshHttpStatus = 500;
+    await expect(manager.manageWidget(key, "refresh", {})).rejects.toBe("Não foi possível atualizar agora");
+
+    fake.refreshHttpStatus = 200;
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
+    try {
+      await expect(manager.manageWidget(key, "refresh", {})).rejects.toBe("Atualizar precisa de internet");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   test("delete from the surface calls the app API and forgets local state; ask and write action work", async () => {
