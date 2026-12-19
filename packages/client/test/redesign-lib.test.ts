@@ -23,6 +23,8 @@ describe("the five places", () => {
     expect(placeOfPath("/org/o1/approvals")).toBe("decisions");
     expect(placeOfPath("/org/o1/review/r1")).toBe("review");
     expect(placeOfPath("/org/o1/issues/12")).toBe("tools");
+    expect(placeOfPath("/org/o1/widgets")).toBe("tools");
+    expect(placeOfPath("/org/o1/widgets/w1")).toBe("tools");
     expect(placeOfPath("/org/o1/settings/general")).toBeNull();
   });
 
@@ -33,10 +35,13 @@ describe("the five places", () => {
     expect(tiles).not.toContain("wiki");
     expect(tiles).not.toContain("media");
     expect(tiles).not.toContain("localApps");
+    expect(tiles).not.toContain("widgets");
     expect(tiles).toContain("whatsapp");
 
     expect(toolTilesHere([], { media: false, whatsapp: false, localApps: true })).toContain("localApps");
     expect(toolTilesHere(["localApps"], { media: false, whatsapp: false, localApps: true })).not.toContain("localApps");
+    expect(toolTilesHere([], { media: false, whatsapp: false, homeWidgets: true })).toContain("widgets");
+    expect(toolTilesHere(["widgets"], { media: false, whatsapp: false, homeWidgets: true })).not.toContain("widgets");
   });
 });
 

@@ -1275,6 +1275,7 @@ export const enBoot = {
       approvalsHint: "what was decided",
       notificationsHint: "everything that happened",
       memoryHint: "what the agents learned",
+      widgetsHint: "your home screen widgets",
       doing_one: "{{count}} working now",
       doing_other: "{{count}} working now",
       auto_one: "{{count}} automatic",

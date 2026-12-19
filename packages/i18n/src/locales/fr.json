@@ -1248,6 +1248,7 @@
       "approvalsHint": "ce qui a été décidé",
       "notificationsHint": "tout ce qui s'est passé",
       "memoryHint": "ce que les agents ont appris",
+      "widgetsHint": "vos widgets d'écran d'accueil",
       "doing_one": "{{count}} en cours",
       "doing_other": "{{count}} en cours",
       "auto_one": "{{count}} automatique",

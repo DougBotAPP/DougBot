@@ -1211,6 +1211,7 @@
       "approvalsHint": "was schon entschieden ist",
       "notificationsHint": "alles, was passiert ist",
       "memoryHint": "was die Agenten gelernt haben",
+      "widgetsHint": "deine Startbildschirm-Widgets",
       "doing_one": "{{count}} gerade in Arbeit",
       "doing_other": "{{count}} gerade in Arbeit",
       "auto_one": "{{count}} automatisch",

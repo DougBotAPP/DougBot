@@ -1279,6 +1279,7 @@
       "approvalsHint": "что уже решено",
       "notificationsHint": "всё, что произошло",
       "memoryHint": "чему научились агенты",
+      "widgetsHint": "ваши виджеты главного экрана",
       "doing_one": "{{count}} в работе",
       "doing_few": "{{count}} в работе",
       "doing_many": "{{count}} в работе",

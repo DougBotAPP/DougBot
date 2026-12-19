@@ -1178,6 +1178,7 @@
       "approvalsHint": "決定済みのこと",
       "notificationsHint": "起きたことすべて",
       "memoryHint": "エージェントが学んだこと",
+      "widgetsHint": "ホーム画面のウィジェット",
       "doing_other": "{{count}}件が進行中",
       "auto_other": "{{count}}件が自動",
       "today_other": "今日{{count}}件",

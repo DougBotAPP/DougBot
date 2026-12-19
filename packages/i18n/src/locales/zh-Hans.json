@@ -1183,6 +1183,7 @@
       "approvalsHint": "已决定的事",
       "notificationsHint": "发生过的一切",
       "memoryHint": "智能体学到的东西",
+      "widgetsHint": "你的主屏幕小组件",
       "doing_other": "{{count}} 项进行中",
       "auto_other": "{{count}} 项自动",
       "today_other": "今天 {{count}} 项",
