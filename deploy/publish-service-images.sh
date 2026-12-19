@@ -11,12 +11,11 @@
 #     --dry-run  builds every platform and pushes nothing
 #
 # Same builder and emulation as deploy/publish-image.sh (a docker-container buildx builder, qemu-user-static for the
-# other platform). Its cache keeps speech's models, so they are downloaded again only when models.txt changes. Docker
+# other platform). Nothing compiles under that emulation: Go's compiler stopped for good there. Docker
 # must already be signed in to ghcr.io with a token that writes the packages.
 #
 # PREFIX (ghcr.io/dougbotapp) and PLATFORMS (linux/amd64,linux/arm64) change where and what. BUILD_LIMIT (25m) ends a
-# build that takes longer, as one that failed: under emulation Go's compiler can stop for good, and dougbot.app's next
-# update waits for this script.
+# build that takes longer, as one that failed: dougbot.app's next update waits for this script.
 set -euo pipefail
 PREFIX=${PREFIX:-ghcr.io/dougbotapp}
 PLATFORMS=${PLATFORMS:-linux/amd64,linux/arm64}

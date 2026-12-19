@@ -7,11 +7,16 @@
 # status-message calls, as Evolution Go 0.7.3 did. A newer whatsmeow is a new WHATSMEOW_VERSION. voice-waveform.patch
 # gives a voice message its bars, measured from the recording as WhatsApp's own apps do: the fork sent none with an
 # uploaded file and a fixed fake with a link, so a voice note arrived without its waveform (addendum 2026-12-09).
-FROM golang:1.26.10-alpine AS build
+# The compiler runs on this machine's own platform and builds for the other one (xx: the target's C libraries, with
+# clang): under emulation it stopped for good on arm64, most times (doug-0044, addendum 2026-12-19).
+FROM --platform=$BUILDPLATFORM tonistiigi/xx:1.9.0@sha256:c64defb9ed5a91eacb37f96ccc3d4cd72521c4bd18d5442905b95e2226b0e707 AS xx
+
+FROM --platform=$BUILDPLATFORM golang:1.26.10-alpine AS build
+COPY --from=xx / /
 ARG EVOLUTION_GO_REPO=https://github.com/fmedeiros95/evolution-go
 ARG EVOLUTION_GO_COMMIT=a226eac7d9b5e38cffbb9069e5ccdcbaad7ffb05
 ARG WHATSMEOW_VERSION=v0.0.0-20261202155347-f9f3b1a41006
-RUN apk add --no-cache git build-base libjpeg-turbo-dev libwebp-dev
+RUN apk add --no-cache git clang lld
 WORKDIR /build
 RUN git init -q . && git remote add origin "$EVOLUTION_GO_REPO" \
   && git fetch -q --depth 1 origin "$EVOLUTION_GO_COMMIT" && git checkout -q FETCH_HEAD
@@ -21,7 +26,10 @@ COPY whatsmeow-api.patch voice-waveform.patch /tmp/
 RUN git apply /tmp/whatsmeow-api.patch /tmp/voice-waveform.patch \
   && go mod edit -dropreplace go.mau.fi/whatsmeow -droprequire go.mau.fi/whatsmeow \
   && go get "go.mau.fi/whatsmeow@$WHATSMEOW_VERSION" && go mod tidy && go mod download
-RUN CGO_ENABLED=1 go build -buildvcs=false -ldflags "-X main.version=$(cat VERSION)-dougbot" -o server ./cmd/evolution-go
+ARG TARGETPLATFORM
+RUN xx-apk add --no-cache gcc musl-dev libjpeg-turbo-dev libwebp-dev
+RUN CGO_ENABLED=1 xx-go build -buildvcs=false -ldflags "-X main.version=$(cat VERSION)-dougbot" -o server ./cmd/evolution-go \
+  && xx-verify server
 
 FROM alpine:3.19
 RUN apk add --no-cache tzdata ffmpeg libjpeg-turbo libwebp
