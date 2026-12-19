@@ -14,7 +14,7 @@ import type {
 import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
 import { createKanbanApi } from "../kanban/api";
-import type { SignatureRequest } from "../lib/action-cards";
+import type { SavedSignature, SignatureRequest } from "../lib/action-cards";
 import type {
   AccessReviewBatchResult,
   AccessReviewDetail,
@@ -3153,6 +3153,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<SignatureRequest>(`${org(orgId)}/signature-requests/${enc(requestId)}/sign`, { json: input }),
       decline: (orgId, requestId) =>
         request<SignatureRequest>(`${org(orgId)}/signature-requests/${enc(requestId)}/decline`, { json: {} }),
+      prepareImage: (orgId, input) => request<{ png: string }>(`${org(orgId)}/signature-image`, { json: input }),
+      saved: (orgId) => request<SavedSignature | null>(`${org(orgId)}/me/signature`),
+      removeSaved: (orgId) => request<void>(`${org(orgId)}/me/signature`, { method: "DELETE" }),
     },
     secrets: {
       get: (orgId, requestId) => request<SecretRequest>(`${org(orgId)}/secret-requests/${enc(requestId)}`),

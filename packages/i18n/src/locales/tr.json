@@ -9525,7 +9525,19 @@
       "pad": "İmza kutusu",
       "placeholder": "Buraya imzala",
       "clear": "Temizle",
-      "send": "İmzala ve gönder"
+      "send": "İmzala ve gönder",
+      "modeLabel": "Nasıl imzalanır",
+      "savedMode": "Kayıtlı",
+      "drawMode": "Çiz",
+      "imageMode": "Görsel kullan",
+      "savedHint": "Bir sonraki sefer için kaydettiğin imza budur.",
+      "imageHint": "Beyaz kâğıttaki imzanın bir görselini yükle. Arka plan kaldırılır ve yalnızca çizgi kalır.",
+      "chooseImage": "Görsel seç",
+      "changeImage": "Görseli değiştir",
+      "imagePreview": "İmza önizlemesi",
+      "save": "Bu imzayı bir sonraki sefer için kaydet",
+      "removeSaved": "Kayıtlı imzayı kaldır",
+      "loading": "İmzan yükleniyor…"
     },
     "invite": {
       "title_one": "{{count}} kişiyi davet et",
@@ -19674,6 +19686,8 @@
     },
     "signature": {
       "badDrawing": "Bu imza okunamadı. Yeniden çiz.",
+      "badImage": "Bu görselde net bir imza yok. Beyaz kâğıtta çekilmiş net bir fotoğraf gönder.",
+      "imageTooBig": "Görsel en fazla 5 MB olabilir.",
       "fileGone": "Bu dosya artık burada değil.",
       "fileUnreadable": "İmza bu dosyaya yerleştirilemedi."
     },

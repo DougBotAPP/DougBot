@@ -20,6 +20,9 @@ export const SIGNATURE_PEN = 2.6;
 /** How much a drawing has to have before it may be sent: a tap or a dot is not a signature. */
 const LEAST_INK = 24;
 
+/** The largest picture uploaded as a signature; the server turns it into clean ink (`SIGNATURE_IMAGE_LIMITS`). */
+export const SIGNATURE_IMAGE_MAX_BYTES = 5_000_000;
+
 /** Points closer than this to the last one add nothing to the line and only jitter it. */
 const LEAST_STEP = 0.8;
 

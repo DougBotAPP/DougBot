@@ -50,4 +50,26 @@ step every phone app has: a white box, draw the signature, send, and the file co
 - A signature with legal weight (a certificate, ICP-Brasil, a PAdES signature dictionary). This is the drawn mark
   people ask for. A digital signature would be a second step on the same update, and its own decision.
 - Several signers on one file, or a signer outside the workspace (the client portal could take it later).
-- Saving a person's signature to use again: each signature is drawn for its file.
+
+## Addendum 2026-12-17: an uploaded picture, and a signature saved for next time
+
+1. **An uploaded picture becomes written ink.** `POST …/organizations/{orgId}/signature-image` takes a PNG, JPEG or
+   WebP up to 5 MB (`SIGNATURE_IMAGE_LIMITS`) and returns a clean PNG: dark ink on transparent, cut to its bounds
+   (`signatures/image.ts`, `prepareSignatureImage`). The server compares each pixel with the brightness of the paper
+   around it (a tile estimate dilated and smoothed), keeps what is darker as alpha and discards paper, shadows and
+   noise; a picture that already has transparency keeps its alpha. A dark, blank or unreadable picture is refused
+   with 400 `signature.bad_image`, and a picture over the limit with `signature.image_too_big`. Anyone active in the
+   workspace may prepare one, rate-limited per person; nothing is stored by this call. The Sign card shows the
+   returned preview before the person sends it through the same `sign` route, so the file only ever receives a PNG
+   of the same kind the white box draws.
+2. **A signature kept for next time.** A person can tick "Save this signature for next time" in the Sign dialog; the
+   same `sign` request then carries `save: true` and the server keeps its PNG in `saved_signatures` (one row per
+   workspace and person, the PNG as base64 text, `ON DELETE CASCADE` from both). `GET …/me/signature` returns the
+   person's own saved signature (or `null`) and `DELETE …/me/signature` forgets it; both check active membership and
+   touch only the caller's row. The next Sign card fetches it and opens with the saved signature ready: one more
+   click on "Sign and send" uses it, without saving it again. The dialog still offers Draw and Use image; removing
+   the saved signature returns to drawing. A workspace reset keeps `saved_signatures` (personal, like the Vault);
+   deleting the person or workspace removes it.
+3. **The card's words.** The Sign dialog has a segmented control (Saved signature when there is one · Draw · Use
+   image), the save checkbox on Draw and Use image, and the same flow on the web and the phone (the phone uses a
+   system-style segmented control and switch).

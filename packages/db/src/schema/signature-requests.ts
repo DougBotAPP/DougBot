@@ -1,4 +1,4 @@
-import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { agents } from "./agents";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
@@ -53,4 +53,25 @@ export const signatureRequests = pgTable(
     endedAt: timestamp({ withTimezone: true }),
   },
   (t) => [index().on(t.orgId, t.state), index().on(t.runId)],
+);
+
+/**
+ * A person's own signature in a workspace, kept to sign faster next time (`request_signature`,
+ * docs/adr/doug-0171-draw-to-sign.md addendum 2026-12-17): the clean ink PNG as base64, readable and removable only
+ * by that person. Created by `EXTRA_COLUMNS` (`packages/db/src/client.ts`), not by a numbered migration.
+ */
+export const savedSignatures = pgTable(
+  "saved_signatures",
+  {
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The processed signature: a cropped PNG of dark ink on transparent, base64. */
+    png: text().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.userId] })],
 );

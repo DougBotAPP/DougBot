@@ -9162,7 +9162,19 @@
       "pad": "署名欄",
       "placeholder": "ここに署名",
       "clear": "消去",
-      "send": "署名して送信"
+      "send": "署名して送信",
+      "modeLabel": "署名の方法",
+      "savedMode": "保存済み",
+      "drawMode": "描く",
+      "imageMode": "画像を使う",
+      "savedHint": "次回のために保存した署名です。",
+      "imageHint": "白い紙に書いた署名の画像をアップロードしてください。背景は取り除かれ、線だけが残ります。",
+      "chooseImage": "画像を選ぶ",
+      "changeImage": "画像を変更",
+      "imagePreview": "署名のプレビュー",
+      "save": "この署名を次回のために保存する",
+      "removeSaved": "保存した署名を削除",
+      "loading": "署名を読み込んでいます…"
     },
     "invite": {
       "title_other": "{{count}}人を招待",
@@ -19096,6 +19108,8 @@
     },
     "signature": {
       "badDrawing": "その署名を読み取れませんでした。もう一度書いてください。",
+      "badImage": "この画像にははっきりした署名がありません。白い紙に書いた鮮明な写真を送ってください。",
+      "imageTooBig": "画像は5 MBまでです。",
       "fileGone": "そのファイルはもうありません。",
       "fileUnreadable": "そのファイルに署名を入れられませんでした。"
     },

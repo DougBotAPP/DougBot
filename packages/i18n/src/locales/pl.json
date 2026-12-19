@@ -10275,7 +10275,19 @@
       "pad": "Pole podpisu",
       "placeholder": "Podpisz tutaj",
       "clear": "Wyczyść",
-      "send": "Podpisz i wyślij"
+      "send": "Podpisz i wyślij",
+      "modeLabel": "Jak podpisać",
+      "savedMode": "Zapisany",
+      "drawMode": "Rysuj",
+      "imageMode": "Użyj obrazu",
+      "savedHint": "To podpis zapisany na następny raz.",
+      "imageHint": "Prześlij obraz podpisu na białym papierze. Tło zostanie usunięte i zostanie tylko kreska.",
+      "chooseImage": "Wybierz obraz",
+      "changeImage": "Zmień obraz",
+      "imagePreview": "Podgląd podpisu",
+      "save": "Zapisz ten podpis na następny raz",
+      "removeSaved": "Usuń zapisany podpis",
+      "loading": "Wczytywanie podpisu…"
     },
     "invite": {
       "title_one": "Zaproś {{count}} osobę",
@@ -20941,6 +20953,8 @@
     },
     "signature": {
       "badDrawing": "Nie udało się odczytać tego podpisu. Narysuj go jeszcze raz.",
+      "badImage": "Na tym obrazie nie widać wyraźnego podpisu. Wyślij wyraźne zdjęcie na białym papierze.",
+      "imageTooBig": "Obraz może mieć najwyżej 5 MB.",
       "fileGone": "Tego pliku już tu nie ma.",
       "fileUnreadable": "Nie udało się umieścić podpisu w tym pliku."
     },

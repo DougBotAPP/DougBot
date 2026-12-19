@@ -9550,7 +9550,19 @@
       "pad": "Unterschriftsfeld",
       "placeholder": "Hier unterschreiben",
       "clear": "Löschen",
-      "send": "Unterschreiben und senden"
+      "send": "Unterschreiben und senden",
+      "modeLabel": "So unterschreiben",
+      "savedMode": "Gespeichert",
+      "drawMode": "Zeichnen",
+      "imageMode": "Bild verwenden",
+      "savedHint": "Das ist die Unterschrift, die du für das nächste Mal gespeichert hast.",
+      "imageHint": "Lade ein Bild deiner Unterschrift auf weißem Papier hoch. Der Hintergrund wird entfernt, nur der Strich bleibt.",
+      "chooseImage": "Bild auswählen",
+      "changeImage": "Bild ändern",
+      "imagePreview": "Vorschau der Unterschrift",
+      "save": "Diese Unterschrift für das nächste Mal speichern",
+      "removeSaved": "Gespeicherte Unterschrift entfernen",
+      "loading": "Deine Unterschrift wird geladen…"
     },
     "invite": {
       "title_one": "{{count}} Person einladen",
@@ -19734,6 +19746,8 @@
     },
     "signature": {
       "badDrawing": "Diese Unterschrift konnte nicht gelesen werden. Zeichne sie neu.",
+      "badImage": "In diesem Bild ist keine klare Unterschrift zu erkennen. Sende ein scharfes Foto auf weißem Papier.",
+      "imageTooBig": "Das Bild darf höchstens 5 MB groß sein.",
       "fileGone": "Diese Datei ist nicht mehr da.",
       "fileUnreadable": "Die Unterschrift konnte nicht in diese Datei eingefügt werden."
     },

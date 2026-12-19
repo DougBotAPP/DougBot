@@ -51,6 +51,8 @@ export const keys = {
   formerAgents: (orgId: string) => ["org", orgId, "agents", "former"] as const,
   /** An agent's proposal of a new agent, by its card's message (ADR 0081). */
   agentProposal: (orgId: string, messageId: string) => ["org", orgId, "agent-proposal", messageId] as const,
+  /** A signature a person saved to sign faster next time (docs/adr/doug-0171-draw-to-sign.md). */
+  savedSignature: (orgId: string) => ["org", orgId, "saved-signature"] as const,
   actionCard: (orgId: string, messageId: string) => ["org", orgId, "action-card", messageId] as const,
   teamTemplates: (orgId: string, locale: string) => ["org", orgId, "team-templates", locale] as const,
   /** The Doug team's card, apart from the gallery (docs/adr/doug-0030-time-doug.md); under `teamTemplates`. */

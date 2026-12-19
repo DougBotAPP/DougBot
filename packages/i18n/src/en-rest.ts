@@ -5368,6 +5368,19 @@ export const enRest = {
       placeholder: "Sign here",
       clear: "Clear",
       send: "Sign and send",
+      modeLabel: "How to sign",
+      savedMode: "Saved",
+      drawMode: "Draw",
+      imageMode: "Use image",
+      savedHint: "This is the signature you saved for next time.",
+      imageHint:
+        "Upload a picture of your signature on white paper. The background is removed, leaving only the stroke.",
+      chooseImage: "Choose image",
+      changeImage: "Change image",
+      imagePreview: "Signature preview",
+      save: "Save this signature for next time",
+      removeSaved: "Remove saved signature",
+      loading: "Loading your signature…",
     },
     invite: {
       title_one: "Invite {{count}} person",
@@ -17382,6 +17395,8 @@ export const enRest = {
     },
     signature: {
       badDrawing: "That signature couldn't be read. Draw it again.",
+      badImage: "That image doesn't show a clear signature. Send a sharp photo, on white paper.",
+      imageTooBig: "The image can be up to 5 MB.",
       fileGone: "That file isn't here anymore.",
       fileUnreadable: "The signature couldn't be placed on that file.",
     },

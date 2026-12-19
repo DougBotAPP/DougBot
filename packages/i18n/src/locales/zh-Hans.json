@@ -9216,7 +9216,19 @@
       "pad": "签名框",
       "placeholder": "在此签名",
       "clear": "清除",
-      "send": "签署并发送"
+      "send": "签署并发送",
+      "modeLabel": "如何签名",
+      "savedMode": "已保存",
+      "drawMode": "绘制",
+      "imageMode": "使用图片",
+      "savedHint": "这是你保存下来供下次使用的签名。",
+      "imageHint": "上传一张白纸上的签名图片。背景会被去除，只留下笔迹。",
+      "chooseImage": "选择图片",
+      "changeImage": "更换图片",
+      "imagePreview": "签名预览",
+      "save": "保存此签名供下次使用",
+      "removeSaved": "删除已保存的签名",
+      "loading": "正在加载你的签名…"
     },
     "invite": {
       "title_other": "邀请 {{count}} 人",
@@ -19189,6 +19201,8 @@
     },
     "signature": {
       "badDrawing": "无法识别这个签名。请重新画一次。",
+      "badImage": "这张图片中没有清晰的签名。请发送在白纸上拍的清晰照片。",
+      "imageTooBig": "图片最大 5 MB。",
       "fileGone": "这个文件已不在这里。",
       "fileUnreadable": "无法把签名放到这个文件上。"
     },

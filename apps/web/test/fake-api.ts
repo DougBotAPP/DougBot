@@ -477,6 +477,10 @@ export interface FakeState {
   teamActions?: SearchHit[];
   /** My inbox (`notifications.*`); empty unless a test fills it. */
   notifications?: AppNotification[];
+  /** The person's saved signature in the workspace (`signatures.saved`), if any. */
+  savedSignature?: { png: string; updatedAt: string } | null;
+  /** What `signatures.prepareImage` answers with as the clean PNG (base64); unset = a small placeholder. */
+  preparedSignaturePng?: string;
   /** `actions.undo`/`redo`/`undoMessage` fail for these receipt ids with this error (`action.changed_since`…). */
   actionErrors?: Record<string, ApiError>;
   /** Set by `createFakeApi`: `chat.post` with `openThread` marks the thread (the threads fake). */
@@ -5271,12 +5275,25 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     // The Sign card (docs/adr/doug-0171-draw-to-sign.md): the request on its message turns, as the server's event does.
     signatures: {
       sign: async (orgId, requestId, input) => {
-        log("signatures.sign", orgId, requestId, input.png.length > 0);
+        log("signatures.sign", orgId, requestId, input.png.length > 0, input.save === true, input.png);
+        if (input.save) state.savedSignature = { png: input.png, updatedAt: new Date().toISOString() };
         return turnSignature(requestId, "signed");
       },
       decline: async (orgId, requestId) => {
         log("signatures.decline", orgId, requestId);
         return turnSignature(requestId, "declined");
+      },
+      prepareImage: async (orgId, input) => {
+        log("signatures.prepareImage", orgId, input.imageBase64.length);
+        return { png: state.preparedSignaturePng ?? "cHJlcGFyYWRh" };
+      },
+      saved: async (orgId) => {
+        log("signatures.saved", orgId);
+        return state.savedSignature ? structuredClone(state.savedSignature) : null;
+      },
+      removeSaved: async (orgId) => {
+        log("signatures.removeSaved", orgId);
+        state.savedSignature = null;
       },
     },
     secrets: {

@@ -9604,7 +9604,19 @@
       "pad": "Handtekeningvak",
       "placeholder": "Hier tekenen",
       "clear": "Wissen",
-      "send": "Ondertekenen en versturen"
+      "send": "Ondertekenen en versturen",
+      "modeLabel": "Hoe tekenen",
+      "savedMode": "Opgeslagen",
+      "drawMode": "Teken",
+      "imageMode": "Afbeelding gebruiken",
+      "savedHint": "Dit is de handtekening die je voor de volgende keer hebt opgeslagen.",
+      "imageHint": "Upload een afbeelding van je handtekening op wit papier. De achtergrond verdwijnt en alleen de streek blijft over.",
+      "chooseImage": "Afbeelding kiezen",
+      "changeImage": "Afbeelding wijzigen",
+      "imagePreview": "Voorbeeld van de handtekening",
+      "save": "Deze handtekening opslaan voor de volgende keer",
+      "removeSaved": "Opgeslagen handtekening verwijderen",
+      "loading": "Je handtekening wordt geladen…"
     },
     "invite": {
       "title_one": "{{count}} persoon uitnodigen",
@@ -19827,6 +19839,8 @@
     },
     "signature": {
       "badDrawing": "Die handtekening kon niet worden gelezen. Teken hem opnieuw.",
+      "badImage": "In die afbeelding staat geen duidelijke handtekening. Stuur een scherpe foto, op wit papier.",
+      "imageTooBig": "De afbeelding mag maximaal 5 MB zijn.",
       "fileGone": "Dat bestand is er niet meer.",
       "fileUnreadable": "De handtekening kon niet in dat bestand worden gezet."
     },

@@ -603,6 +603,8 @@ const KNOWN = {
   // A signature agents ask for (docs/adr/doug-0171-draw-to-sign.md): answered, ended, or a file it can't go on.
   "signature.closed": "errors.said.alreadyDone",
   "signature.bad_drawing": "errors.signature.badDrawing",
+  "signature.bad_image": "errors.signature.badImage",
+  "signature.image_too_big": "errors.signature.imageTooBig",
   "signature.file_gone": "errors.signature.fileGone",
   "signature.file_unreadable": "errors.signature.fileUnreadable",
   "handle.invalid": "errors.handle.invalid",

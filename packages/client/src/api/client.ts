@@ -20,7 +20,7 @@ import type {
 import type { CrmApi } from "../crm/api";
 import type { DashboardsApi } from "../dashboards/api";
 import type { KanbanApi } from "../kanban/api";
-import type { SignatureRequest } from "../lib/action-cards";
+import type { SavedSignature, SignatureRequest } from "../lib/action-cards";
 import type { AiGovernanceApi } from "../lib/ai-governance-types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { WorkKind } from "../lib/copy-craft";
@@ -2472,13 +2472,26 @@ export interface ApiClient {
     saveToVault?(orgId: string, requestId: string, input: SecretToVaultInput): Promise<VaultItem>;
   };
   /**
-   * Signatures agents ask for (docs/adr/doug-0171-draw-to-sign.md): only the person asked signs, with the drawing as a
-   * PNG; the server saves the signed PDF in the conversation and the card says `signed`. 409 `signature.closed` once
-   * answered or ended, 400 `signature.bad_drawing`, 422 `signature.file_gone` / `signature.file_unreadable`.
+   * Signatures agents ask for (docs/adr/doug-0171-draw-to-sign.md): only the person asked signs, with a drawing or
+   * uploaded picture turned into a clean ink PNG; the server saves the signed PDF in the conversation and the card
+   * says `signed`. 409 `signature.closed` once answered or ended, 400 `signature.bad_drawing`,
+   * 422 `signature.file_gone` / `signature.file_unreadable`. `save` keeps the signature for next time; `prepareImage`
+   * turns an uploaded picture into the clean PNG; `saved`/`removeSaved` read and forget it (per person and workspace).
+   * 400 `signature.bad_image`, 400 `signature.image_too_big`.
    */
   signatures: {
-    sign(orgId: string, requestId: string, input: { png: string; timeZone?: string }): Promise<SignatureRequest>;
+    sign(
+      orgId: string,
+      requestId: string,
+      input: { png: string; timeZone?: string; save?: boolean },
+    ): Promise<SignatureRequest>;
     decline(orgId: string, requestId: string): Promise<SignatureRequest>;
+    /** Turn an uploaded picture of a signature (base64 or data URL) into clean ink on transparent. */
+    prepareImage(orgId: string, input: { imageBase64: string }): Promise<{ png: string }>;
+    /** Your own saved signature in this workspace, or null. */
+    saved(orgId: string): Promise<SavedSignature | null>;
+    /** Forget your saved signature in this workspace. */
+    removeSaved(orgId: string): Promise<void>;
   };
   issues: {
     /**

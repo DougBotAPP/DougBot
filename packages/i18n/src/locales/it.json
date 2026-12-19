@@ -9939,7 +9939,19 @@
       "pad": "Riquadro della firma",
       "placeholder": "Firma qui",
       "clear": "Cancella",
-      "send": "Firma e invia"
+      "send": "Firma e invia",
+      "modeLabel": "Come firmare",
+      "savedMode": "Salvata",
+      "drawMode": "Disegna",
+      "imageMode": "Usa immagine",
+      "savedHint": "Questa è la firma che hai salvato per la prossima volta.",
+      "imageHint": "Carica un'immagine della tua firma su carta bianca. Lo sfondo viene rimosso e resta solo il tratto.",
+      "chooseImage": "Scegli immagine",
+      "changeImage": "Cambia immagine",
+      "imagePreview": "Anteprima della firma",
+      "save": "Salva questa firma per la prossima volta",
+      "removeSaved": "Rimuovi firma salvata",
+      "loading": "Caricamento della tua firma…"
     },
     "invite": {
       "title_one": "Invita {{count}} persona",
@@ -20365,6 +20377,8 @@
     },
     "signature": {
       "badDrawing": "Non è stato possibile leggere questa firma. Disegnala di nuovo.",
+      "badImage": "In questa immagine non si legge una firma chiara. Invia una foto nitida, su carta bianca.",
+      "imageTooBig": "L'immagine può pesare fino a 5 MB.",
       "fileGone": "Questo file non c'è più.",
       "fileUnreadable": "Non è stato possibile inserire la firma in questo file."
     },

@@ -23198,6 +23198,42 @@
   "actionCard.sign_document.send": {
     "value": "Sign and send"
   },
+  "actionCard.sign_document.modeLabel": {
+    "value": "How to sign"
+  },
+  "actionCard.sign_document.savedMode": {
+    "value": "Saved"
+  },
+  "actionCard.sign_document.drawMode": {
+    "value": "Draw"
+  },
+  "actionCard.sign_document.imageMode": {
+    "value": "Use image"
+  },
+  "actionCard.sign_document.savedHint": {
+    "value": "This is the signature you saved for next time."
+  },
+  "actionCard.sign_document.imageHint": {
+    "value": "Upload a picture of your signature on white paper. The background is removed, leaving only the stroke."
+  },
+  "actionCard.sign_document.chooseImage": {
+    "value": "Choose image"
+  },
+  "actionCard.sign_document.changeImage": {
+    "value": "Change image"
+  },
+  "actionCard.sign_document.imagePreview": {
+    "value": "Signature preview"
+  },
+  "actionCard.sign_document.save": {
+    "value": "Save this signature for next time"
+  },
+  "actionCard.sign_document.removeSaved": {
+    "value": "Remove saved signature"
+  },
+  "actionCard.sign_document.loading": {
+    "value": "Loading your signature…"
+  },
   "actionCard.invite.title": {
     "value": {
       "one": "Invite {{count}} person",
@@ -47735,6 +47771,12 @@
   },
   "errors.signature.badDrawing": {
     "value": "That signature couldn't be read. Draw it again."
+  },
+  "errors.signature.badImage": {
+    "value": "That image doesn't show a clear signature. Send a sharp photo, on white paper."
+  },
+  "errors.signature.imageTooBig": {
+    "value": "The image can be up to 5 MB."
   },
   "errors.signature.fileGone": {
     "value": "That file isn't here anymore."

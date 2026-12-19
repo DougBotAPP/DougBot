@@ -24,6 +24,7 @@ import { hopOf } from "../setup-tools";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { releaseHeldLine } from "../unmade-claims";
 import { pdfPageCount, type SignatureBox, SignPdfError, stampPdf } from "./pdf-stamp";
+import { saveSignature } from "./saved";
 import { signatureWaitId } from "./wait";
 
 const { agentRuns, artifacts, messages, signatureRequests, users } = schema;
@@ -544,10 +545,19 @@ const SIGNATURE_ASSET = "signature";
  */
 export async function signRequest(
   deps: SignatureDeps,
-  input: { orgId: string; userId: string; requestId: string; png: Uint8Array; timeZone?: string | null },
+  input: {
+    orgId: string;
+    userId: string;
+    requestId: string;
+    png: Uint8Array;
+    timeZone?: string | null;
+    /** Keep this signature for the person's next Sign cards (docs/adr/doug-0171-draw-to-sign.md addendum 2026-12-17). */
+    save?: boolean;
+  },
 ): Promise<SignatureRequestCard> {
   const row = await openRequestOf(deps.db, input.orgId, input.userId, input.requestId);
   const image = signatureImage(input.png);
+  if (input.save) await saveSignature(deps.db, input.orgId, input.userId, input.png);
   // Held while the file is written: a second tap, or the request ending meanwhile, finds it taken.
   const held = await claim(deps.db, row.id, "waiting", "signing");
   if (!held) throw new ConflictError("This request was already answered or ended", "signature.closed");
