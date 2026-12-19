@@ -145,7 +145,8 @@ export const words: EmailWords = {
     button: "Confirmer ma demande",
     delete: "Supprimer ma demande",
     next: "Une fois que vous avez confirmé, quelqu’un de l’équipe lit la demande et contacte l’entreprise sur WhatsApp.",
-    deleteLead: "Vous avez changé d’avis ? Supprimez la demande et tout ce qu’elle contient. La page demande confirmation avant de supprimer quoi que ce soit.",
+    deleteLead:
+      "Vous avez changé d’avis ? Supprimez la demande et tout ce qu’elle contient. La page demande confirmation avant de supprimer quoi que ce soit.",
     small: "Vous recevez cet e-mail car cette adresse a été laissée dans le formulaire de demande.",
     why: "Vous recevez cet e-mail car cette adresse a été saisie dans le formulaire de demande de DougBot pour une entreprise. Rien ne se passe tant que vous n’avez pas confirmé.",
   },

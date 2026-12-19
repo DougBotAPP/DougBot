@@ -36,9 +36,11 @@ export const strings: Partial<PushStrings> = {
   whatsappFailedBody: (c) =>
     `Il n’a pas pu répondre à ${c}, même en réessayant. Répondez-y ou rendez-lui la conversation.`,
   walletLowTitle: (n) => `Vos crédits Doug Wallet sont bientôt épuisés (il en reste ${n})`,
-  walletLowBody: "Les appels, les images et le reste continuent tant qu’il y a du solde. Les recharges se font sur la page Portefeuille.",
+  walletLowBody:
+    "Les appels, les images et le reste continuent tant qu’il y a du solde. Les recharges se font sur la page Portefeuille.",
   walletEmptyTitle: "Vos crédits Doug Wallet sont épuisés",
-  walletEmptyBody: "Les appels, les images et le reste s’arrêtent jusqu’à ce que le portefeuille ait de nouveau du solde.",
+  walletEmptyBody:
+    "Les appels, les images et le reste s’arrêtent jusqu’à ce que le portefeuille ait de nouveau du solde.",
   machineConnectedTitle: "Un nouvel ordinateur a rejoint l’espace de travail",
   computerReadyTitle: "L’ordinateur de votre espace de travail est prêt",
   computerReadyBody: "Ouvrez la page d’un agent pour le voir en direct.",
