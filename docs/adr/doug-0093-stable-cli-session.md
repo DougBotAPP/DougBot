@@ -124,3 +124,17 @@ Running Claude Code through DougBot with `brainModel === "auto"` + `brainEffort 
 
 - **Automático parity default**: `PINNED_PLAN_CHOICE` now uses tier `large` and effort `high`, and `pinnedPlanModel("claude_code")` returns `"opus"` (matching direct flagship quality while preserving per-agent prompt cache stability).
 - **Fixed Claude Code effort default**: `fixedModelDefaultEffort("claude_code")` returns `"high"` when transitioning from `"auto"` effort to a fixed model in `modelInput()` and `BrainDialog` (`saveModel`), instead of falling back to `"medium"`. Other providers keep `"medium"`.
+
+## Optional ephemeral Codex threads
+
+Set `DOUGBOT_CODEX_EPHEMERAL=1` in the environment of the computer running the runner, then restart the
+runner. Start a new conversation when changing this policy. Existing saved thread references remain intact.
+In the default mode the runner can resume durable threads across restarts.
+
+The opt-in mode uses [ephemeral app-server threads](https://developers.openai.com/codex/app-server/)
+and [ephemeral exec](https://developers.openai.com/codex/noninteractive/). The live process can reuse a thread
+across turns. When it exits, a required resume reports `session_not_found` for the normal handoff path.
+One-shot exec cannot keep a warm thread. Rebuilding context after eviction can cost extra tokens.
+
+This controls local Codex thread persistence. It leaves DougBot history intact and makes no guarantee about
+account-side history or retention.

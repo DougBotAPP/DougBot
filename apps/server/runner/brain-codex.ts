@@ -540,6 +540,7 @@ export function codexBridgeOverrides(input: { runId: string; command?: string[];
 
 /** The `codex` arguments for one turn (an argv: nothing goes through a shell). */
 export function codexTurnArgs(input: {
+  ephemeral?: boolean;
   cwd: string;
   lastFile: string;
   runId: string;
@@ -577,6 +578,7 @@ export function codexTurnArgs(input: {
   return [
     "exec",
     "--json",
+    ...(input.ephemeral && !input.thread ? ["--ephemeral"] : []),
     "--skip-git-repo-check",
     ...(input.chat ? ["--ignore-user-config"] : []),
     // No one's own rules on any turn: an allow there runs a command outside the sandbox and asks nobody.
@@ -996,6 +998,8 @@ export interface CodexTurnOptions {
 
 /** What one Codex turn needs (either mode). */
 export interface CodexTurnInput {
+  /** Keep a thread only for the lifetime of its live app-server. */
+  ephemeral?: boolean;
   runId: string;
   sessionId: string;
   /** Protocol 75 (`HANDOFF_PROTOCOL`, docs/adr/doug-0092-history-recall-and-session-handoff.md). */
@@ -1121,7 +1125,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
   const fail = (code: string, message: string, retryable?: boolean) =>
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   const threadKey = codexThreadKey(input.sessionId, input.account?.id);
-  const thread = opts.threads.get(threadKey);
+  const thread = input.ephemeral ? undefined : opts.threads.get(threadKey);
   if (input.requireResume && !thread) {
     return fail("session_not_found", "The CLI session is no longer on this computer.", true);
   }
@@ -1131,6 +1135,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
   const lastFile = path.join(opts.workDir, "last.txt");
   rmSync(lastFile, { force: true });
   const args = codexTurnArgs({
+    ...(input.ephemeral ? { ephemeral: true } : {}),
     cwd: input.cwd,
     lastFile,
     runId: input.runId,
@@ -1207,7 +1212,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
       }
     }
     for (const event of mapper.line(line)) opts.emit(event);
-    if (mapper.thread) opts.threads.set(threadKey, mapper.thread);
+    if (!input.ephemeral && mapper.thread) opts.threads.set(threadKey, mapper.thread);
   });
   child.stdin?.on("error", () => {});
   // Windows: a new thread's instructions lead its first prompt (`codexTurnArgs` leaves them off the command line).
@@ -1368,6 +1373,8 @@ export async function handleCodexBrainTurn(
       {
         runId: req.runId,
         sessionId: req.session.id,
+        // Runner policy only. Neither a remote request nor an agent secret sets it.
+        ...(envValue(process.env, "DOUGBOT_CODEX_EPHEMERAL") === "1" ? { ephemeral: true } : {}),
         ...(req.requireResume === true ? { requireResume: true } : {}),
         cwd,
         ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),
