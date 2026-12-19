@@ -1211,6 +1211,7 @@
       "approvalsHint": "karara bağlananlar",
       "notificationsHint": "olan her şey",
       "memoryHint": "ajanların öğrendikleri",
+      "widgetsHint": "ana ekran widget'larınız",
       "doing_one": "{{count}} şu an yapılıyor",
       "doing_other": "{{count}} şu an yapılıyor",
       "auto_one": "{{count}} otomatik",

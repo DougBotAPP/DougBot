@@ -1178,6 +1178,7 @@
       "approvalsHint": "이미 결정된 일",
       "notificationsHint": "일어난 모든 일",
       "memoryHint": "에이전트가 배운 것",
+      "widgetsHint": "홈 화면 위젯",
       "doing_other": "{{count}}개 진행 중",
       "auto_other": "자동 {{count}}개",
       "today_other": "오늘 {{count}}개",
