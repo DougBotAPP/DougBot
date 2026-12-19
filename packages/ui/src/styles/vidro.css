@@ -3869,7 +3869,9 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
   position: relative;
   aspect-ratio: 16 / 10;
   overflow: hidden;
-  background: #fff;
+  /* The theme's solid ground: the cover's own grounds and ink are the pane's, see-through over it (white under them left
+     light words on white in the dark). */
+  background: var(--vd-base);
 }
 .vd-runscreen__cover .lf-cover {
   width: 100%;

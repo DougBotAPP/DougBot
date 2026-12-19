@@ -1111,7 +1111,8 @@
      */
     straycover(out) {
       for (const cover of document.querySelectorAll(".lf-cover")) {
-        if (!seen(cover) || style(cover).position !== "absolute" || cover.offsetParent === cover.parentElement) continue;
+        if (!seen(cover) || style(cover).position !== "absolute" || cover.offsetParent === cover.parentElement)
+          continue;
         out.push({ rule: "straycover", node: cover, el: sig(cover), box: sig(cover.parentElement) });
       }
     },
