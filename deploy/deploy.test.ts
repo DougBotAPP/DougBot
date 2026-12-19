@@ -97,13 +97,15 @@ esac`,
     expect(run({ SHORT: "14d2b84-site1" })).not.toContain("workflow run");
     expect(run({ SHORT, BRAIN: "portable" })).not.toContain("workflow run");
   });
-  test("starts on the next check even when the newest release was published moments ago", () => {
-    const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    expect(run({ LAST_AT: recent })).toContain(
+  test("waits until the newest release is six hours old, unless MIN_HOURS says otherwise", () => {
+    const hoursAgo = (h: number) => new Date(Date.now() - h * 60 * 60 * 1000 - 60_000).toISOString();
+    expect(run({ LAST_AT: hoursAgo(5) })).not.toContain("workflow run");
+    expect(run({ LAST_AT: hoursAgo(6) })).toContain(
       `gh workflow run desktop.yml -R DougBotAPP/DougBot --ref main -f release=auto -f platforms=all -f expected_sha=${commit}`,
     );
+    expect(run({ LAST_AT: hoursAgo(1), MIN_HOURS: "0" })).toContain("workflow run desktop.yml");
   });
-  test("does not depend on the release publication date", () => {
+  test("a release date that can't be read never holds a release", () => {
     expect(run({ LAST_AT: "not-a-date" })).toContain("workflow run desktop.yml");
   });
   test("does not start while unhealthy, behind main, unchanged, already running or in dry-run mode", () => {
