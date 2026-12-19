@@ -5886,7 +5886,8 @@ async function executeRunInner(
       const line = rightHandNoAiReason(u.code, ownModel ? u.scope : undefined);
       // What the plan's CLI or its computer said is kept in the run and reported, as any agent's CLI failure is, and the
       // line names what the CLI said. Otherwise a CLI that can't start there fails every turn with nothing saying why.
-      if (line === "cli_failed" || line === "computer_failed") {
+      // So is the tool of its own a CLI was stopped at (`plan_tools`): the line can't name it, and nothing else would.
+      if (line === "cli_failed" || line === "computer_failed" || line === "plan_tools") {
         await addRunStep(db, run, "error", { reason: "brain_unavailable", code: u.code, message: u.message });
         options.failed?.(new BrainFailure(u.code, u.message, true));
       }
@@ -6679,7 +6680,7 @@ async function executeRunInner(
    * `resolveBrain` picks now, the next account of the order (ADR doug-0003, addendum 2026-11-17). Once a run; false
    * when it picks the same brain again (the person's own choice), and then the DM says why as before.
    */
-  const useLockedStandIn = async (machineId: string): Promise<boolean> => {
+  const useLockedStandIn = async (machineId: string, breach: string): Promise<boolean> => {
     const t = transcript as Transcript;
     const from = plan.kind;
     const fromLabel = plan.account?.label ?? from;
@@ -6701,7 +6702,7 @@ async function executeRunInner(
     later(() =>
       addRunStep(db, run, "context", {
         accountStandIn: { from: fromLabel, to: next.account?.label ?? next.kind },
-        lockedStandIn: t.lockedStandIn,
+        lockedStandIn: { ...t.lockedStandIn, breach },
       }),
     );
     return true;
@@ -8722,7 +8723,8 @@ async function executeRunInner(
           // DM's line (`brainUnavailable`), whatever it did through the bridge before.
           const killed = isRightHand(agent) && error instanceof BrainFailure && error.code === "tools_not_locked";
           // Stopped before it did anything: the next account of the order, on a brain that locks, takes the turn.
-          if (killed && machineId && executed.length === 0 && (await useLockedStandIn(machineId))) continue;
+          if (killed && machineId && executed.length === 0 && (await useLockedStandIn(machineId, error.message)))
+            continue;
           const workedAfter = executed.length > 0 || (error instanceof BrainFailure && error.worked === true);
           if (workedAfter && !killed) {
             // Post-work failover for eligible provider failures (ADR doug-0094): carry structured work steps to the
