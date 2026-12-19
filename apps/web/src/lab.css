@@ -2506,7 +2506,9 @@ html[data-desktop][data-shape="lab"] .lab-side__rail-toggle {
 
 /* The agent's side beside a conversation: its scrollbar near the pane's right edge rather than inside the pane's padding,
    and its thumb drawn only while it scrolls (`data-scrolling`, lib/scrolling-mark.ts), not merely under the pointer.
-   The pane gives 10 px of its right padding to the scroller, and the scroller's content keeps its place. */
+   The pane gives 10 px of its right padding to the scroller, and the scroller's content keeps its place: 10 from the
+   scroller's end with its scrollbar there or not (100cqw is the pane's inner width, 100% the scroller's less its own
+   padding and the scrollbar), or a pane with nothing to scroll had 14 at its left and 6 at its right. */
 @media (min-width: 761px) {
   html[data-shape="lab"] .dm-side:not(.dm-side--float) {
     padding-right: 4px;
@@ -2515,7 +2517,7 @@ html[data-desktop][data-shape="lab"] .lab-side__rail-toggle {
     padding-right: 2px;
   }
   html[data-shape="lab"] .members-side.dm-side:not(.dm-side--float) > .dm-side__scroll > * {
-    margin-inline-end: 0;
+    margin-inline-end: max(0px, calc(100% + 10px - 100cqw));
   }
 }
 html[data-shape="lab"] .dm-side__scroll:not([data-scrolling]) {

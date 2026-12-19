@@ -333,6 +333,7 @@ export const SELF_TESTED = [
   "seethrough",
   "hollowhead",
   "hollowbubble",
+  "straycover",
   "bubbletop",
   "loosehit",
   "undertabs",

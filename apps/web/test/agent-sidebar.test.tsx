@@ -12,7 +12,7 @@ import {
   pictureRefreshMs,
 } from "@dougbot/client";
 import { pictureWhen } from "@dougbot/client/lib/agent-computer";
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { DM_SIDE_NARROW_QUERY, DM_SIDE_WIDE_QUERY } from "@/hooks/useMembersColumn";
 import { STORAGE_KEYS } from "@/lib/storage";
 import {
@@ -308,6 +308,57 @@ describe("what the viewer sees", () => {
       ["Li os posts da semana", "18 posts em 3 contas"],
       ["Montando a planilha", "Planilhas Google"],
     ]);
+  });
+
+  test("Agora's window holds the document it writes in a box of its own, under the steps", async () => {
+    widthIs(DM_SIDE_WIDE_QUERY);
+    const state = seedState();
+    state.agentStatuses = [{ agentId: ADA_ID, presence: "online", status: null, activeAt: null }];
+    const channelId = seedDm(state, { type: "agent", id: ADA_ID });
+    const at = new Date(Date.now() - 60_000).toISOString();
+    state.activeRuns = {
+      [channelId]: [
+        {
+          runId: "r-ada",
+          agentId: ADA_ID,
+          channelId,
+          threadId: `m-${channelId}`,
+          status: "running",
+          triggerMessageId: `m-${channelId}`,
+          startedAt: at,
+          heartbeatAt: at,
+          createdAt: at,
+        } as ActiveRun,
+      ],
+    };
+    const markdown =
+      "# Leitura da operação de dezembro\n\nFeita dos relatórios, das contas e das rotinas.\n\n## 1. A carteira\n\n| Frente | Serviço | Conta | Estado |\n| --- | --- | --- | --- |\n| Café Aurora | Anúncios | conta 1 | Atenção |\n";
+    await openDm({
+      state,
+      prepare: async (api) => {
+        const doc = await api.artifacts.create(ORG_ID, {
+          title: "Leitura da operação de dezembro",
+          channelId,
+          content: { kind: "document", markdown },
+        });
+        // Touched as the run goes: the fake's clock is fixed in the past.
+        const list = api.artifacts.list.bind(api.artifacts);
+        const page = api.artifacts.page.bind(api.artifacts);
+        const now = new Date().toISOString();
+        const touched = <T extends { id: string; updatedAt: string }>(f: T) =>
+          f.id === doc.id ? { ...f, updatedAt: now } : f;
+        api.artifacts.list = async (...args) => (await list(...args)).map(touched);
+        api.artifacts.page = async (...args) => {
+          const got = await page(...args);
+          return { ...got, artifacts: got.artifacts.map(touched) };
+        };
+      },
+    });
+    await waitFor(() => expect(side()?.querySelector(".vd-runscreen__cover > .lf-cover")).not.toBeNull());
+    // The cover is absolute (covers.css): without a placed box of its own it spread over the whole pane, its page on
+    // the steps (a client's report of 19 December 2026). Geometry rule `straycover` measures it in this state.
+    const css = await Bun.file(new URL("../../../packages/ui/src/styles/vidro.css", import.meta.url)).text();
+    expect(css).toMatch(/\.vd-runscreen__cover \{\s*position: relative;\s*aspect-ratio:/);
   });
 
   test("Agora's steps still to come: its plan's next ones after the calls, a hollow dot, read back on a reload", async () => {
