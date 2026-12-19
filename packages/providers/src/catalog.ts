@@ -21,7 +21,16 @@ export interface TokenPrices {
 export interface ProviderInfo {
   label: string;
   /** The API it speaks, which picks its adapter (`createModelProviders`). */
-  protocol: "anthropic" | "openai" | "gemini" | "openrouter" | "commandcode" | "opendesign" | "custom" | "chat";
+  protocol:
+    | "anthropic"
+    | "openai"
+    | "gemini"
+    | "openrouter"
+    | "commandcode"
+    | "opendesign"
+    | "muse"
+    | "custom"
+    | "chat";
   /** Replaces the SDK's default host. */
   baseURL?: string;
   /**
@@ -66,6 +75,8 @@ export const PROVIDERS = {
     baseURL: "https://api.minimax.io/anthropic",
     compat: { toolChoiceAny: false },
   },
+  // Meta's own Model API, named after its models: "Meta" is already the WhatsApp and Meta Ads connections' name.
+  meta: { label: "Muse", protocol: "muse", baseURL: "https://api.meta.ai/v1" },
   // Its models come from its public list at run time (`openrouter.ts`), never from this catalog.
   openrouter: { label: "OpenRouter", protocol: "openrouter" },
   // Claude over Anthropic Messages, the rest over Chat Completions (`commandcode.ts`).
@@ -648,6 +659,23 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     serverSideFallback: false,
     structuredOutput: false,
   },
+  // Meta's own prices (2026-12-19); `meta/muse-ember`, below, is Ember 1.0.
+  "commandcode:meta/muse-ember-1.1": {
+    provider: "commandcode",
+    pick: false,
+    label: "Muse Ember 1.1",
+    prices: { input: 70, output: 350, cacheRead: 2, cacheWrite: 70 },
+    contextWindow: 1_048_576,
+    serverSideFallback: false,
+  },
+  "commandcode:meta/muse-wonder-1.0": {
+    provider: "commandcode",
+    pick: false,
+    label: "Muse Wonder 1.0",
+    prices: { input: 4000, output: 20000, cacheRead: 200, cacheWrite: 4000 },
+    contextWindow: 1_048_576,
+    serverSideFallback: false,
+  },
   "commandcode:meta/muse-spark-1.3": {
     provider: "commandcode",
     pick: false,
@@ -679,6 +707,46 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     prices: { input: 100, output: 500, cacheRead: 4, cacheWrite: 100 },
     contextWindow: 1_048_576,
     serverSideFallback: false,
+  },
+  // Meta's Muse on Meta's Model API (docs/adr/doug-0213-muse-provider.md), from dev.meta.ai/docs/pricing-rate-limits
+  // (2026-12-19): one price at any context length, caching automatic with no write charge. Output caps: Ember's from
+  // its page, Spark's and Wonder's from models.dev. None can stop thinking.
+  "muse-ember-1.1": {
+    provider: "meta",
+    label: "Muse Ember 1.1",
+    prices: { input: 70, output: 350, cacheRead: 2, cacheWrite: 70 },
+    contextWindow: 1_048_576,
+    maxOutputTokens: 524_288,
+    serverSideFallback: false,
+    reasoning: true,
+    cheap: true,
+    router: true,
+    leastThinking: "minimal",
+    tier: "small",
+  },
+  "muse-spark-1.3": {
+    provider: "meta",
+    label: "Muse Spark 1.3",
+    prices: { input: 1250, output: 4250, cacheRead: 150, cacheWrite: 1250 },
+    contextWindow: 1_048_576,
+    maxOutputTokens: 131_072,
+    serverSideFallback: false,
+    reasoning: true,
+    leastThinking: "minimal",
+    recommended: true,
+    tier: "medium",
+  },
+  // Meta's most capable model, in preview.
+  "muse-wonder-1.0": {
+    provider: "meta",
+    label: "Muse Wonder 1.0",
+    prices: { input: 4000, output: 20000, cacheRead: 200, cacheWrite: 4000 },
+    contextWindow: 1_048_576,
+    maxOutputTokens: 131_072,
+    serverSideFallback: false,
+    reasoning: true,
+    leastThinking: "minimal",
+    tier: "large",
   },
   // OpenDesign Go (ADR 0186). A model that is a row above keeps that row's prices; the others are at the dollar prices
   // of go.open-design.ai/models (2026-11-15). Where it lists no cache write, the input's rate counts; a price below a

@@ -20030,6 +20030,9 @@
   "onboarding.keyInvalid.minimax": {
     "value": "Paste the whole MiniMax key, with no spaces. Keys starting with sk-cp- belong to the plan and don't work here."
   },
+  "onboarding.keyInvalid.meta": {
+    "value": "Muse keys start with LLM_. Check it and paste it again."
+  },
   "onboarding.keyInvalid.openrouter": {
     "value": "OpenRouter keys start with sk-or-v1-. Check it and paste it again."
   },

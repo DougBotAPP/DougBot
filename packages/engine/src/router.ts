@@ -605,6 +605,7 @@ const SMALL_MODEL_ORDER = [
   "gemini",
   "zai",
   "minimax",
+  "meta",
   "commandcode",
   "opendesign",
   "openrouter",
