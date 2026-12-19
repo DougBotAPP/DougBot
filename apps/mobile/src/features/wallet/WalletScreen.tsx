@@ -306,7 +306,7 @@ function MonthSection({ view }: { view: WalletView }) {
               media
               subLines={0}
               value={w.credits}
-              belowText={w.count}
+              belowText={w.count ?? undefined}
               {...(w.toggle && service
                 ? {
                     toggle: w.toggle.on,

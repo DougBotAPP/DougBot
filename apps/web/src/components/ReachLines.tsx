@@ -107,7 +107,7 @@ function ReachRow({
       <span className="ac-actline">
         <span className="ag-rc__tx">
           <span className="ag-rc__sentence">
-            <Trans i18nKey={reachKey(e) as "reach.handed"} values={values} components={{ b: <b /> }} />
+            <Trans t={t} i18nKey={reachKey(e) as "reach.handed"} values={values} components={{ b: <b /> }} />
           </span>
           {detail && <span className="ag-rc__by">{detail}</span>}
         </span>

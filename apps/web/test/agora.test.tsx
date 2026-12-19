@@ -506,7 +506,7 @@ describe("the rail and the Mac app", () => {
     );
     const desktop = readFileSync(join(import.meta.dir, "../src/desktop.css"), "utf8");
     // ⌘K centred on the window, not between the bar's paddings (the Mac's buttons take more on the left).
-    expect(desktop).toContain("transform: translateX(calc((var(--titlebar-end-pad) - var(--titlebar-lights)) / 2));");
+    expect(desktop).toContain("translate: calc((var(--titlebar-end-pad) - var(--titlebar-lights)) / 2);");
     expect(desktop).toContain(".sidebar__org--person .sidebar__agora");
   });
 

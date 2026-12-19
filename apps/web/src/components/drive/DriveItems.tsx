@@ -211,8 +211,9 @@ export function DriveRow({
               <span className="drive-row__subtext">
                 {t(`artifacts.kind.${a.kind}`)}
                 {a.version > 1 && !isLiveFileKind(a.kind) && ` · ${t("artifacts.version", { version: a.version })}`}
-                <span className="drive-row__mobile">{` · ${name} · ${when}`}</span>
+                <span className="drive-row__mobile">{` · ${name}`}</span>
               </span>
+              <span className="drive-row__mobile">· {when}</span>
               <DraftMark a={a} />
             </span>
           </span>

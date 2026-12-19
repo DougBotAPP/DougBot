@@ -213,8 +213,13 @@ export function Dialog({
               <p className="ac-dialog__desc">
                 <RDialog.Description asChild>
                   <span>{description}</span>
-                </RDialog.Description>{" "}
-                {descriptionAside}
+                </RDialog.Description>
+                {/* The ⓘ never falls alone on a line of its own: a no-break space holds it to the last word, in one
+                    unbroken piece since a line may still break between that space and a box. */}
+                <span className="ac-dialog__desc-aside">
+                  {"\u00a0"}
+                  {descriptionAside}
+                </span>
               </p>
             ) : (
               <RDialog.Description className="ac-dialog__desc">{description}</RDialog.Description>

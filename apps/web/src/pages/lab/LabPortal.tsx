@@ -118,7 +118,7 @@ function LabPortalHere() {
                           color={c.color ?? undefined}
                           size={32}
                         />
-                        <span className="lab-rows__text">
+                        <span className="lab-rows__text ac-captop">
                           <span className="lab-rows__title">{name}</span>
                           <span className="lab-rows__detail">
                             {[

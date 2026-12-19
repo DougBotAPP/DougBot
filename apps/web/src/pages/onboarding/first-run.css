@@ -26,10 +26,16 @@
 .frun__top-end {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
+  min-width: 0;
+}
+.frun__top-end > :not(.frun__me) {
+  min-width: 0;
 }
 
 .frun__me {
+  flex: none;
   display: grid;
   place-items: center;
   border: 0;

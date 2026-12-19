@@ -1004,8 +1004,7 @@ span.wz-check {
   font-family: var(--db-f-codigo);
 }
 .wz-aisle.is-zero {
-  background: transparent;
-  border: 1px dashed var(--w-mut);
+  opacity: 0.55;
 }
 .wz-aisles--p .wz-aisle {
   padding: 2px 5px;

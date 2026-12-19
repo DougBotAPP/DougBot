@@ -258,7 +258,7 @@ export function Headline({
     n.source.label && channel && n.source.label === channelName(channel) ? `#${n.source.label}` : n.source.label;
   // Names and titles are typed by people (someone asking to join is not even a member): text, never markup.
   const k = (key: WhatKey, values: Record<string, unknown>) => (
-    <Trans i18nKey={`notifications.what.${key}`} values={values} components={{ b: <b /> }} {...TYPED_VALUES} />
+    <Trans t={t} i18nKey={`notifications.what.${key}`} values={values} components={{ b: <b /> }} {...TYPED_VALUES} />
   );
   const own = workspaceHeadline(n);
   if (own === "computerSetup.notification.ready" && personal) return t("computerSetup.notification.readyPersonal");
@@ -266,6 +266,7 @@ export function Headline({
   if (n.kind === "company_request")
     return (
       <Trans
+        t={t}
         i18nKey="companies.notice.title"
         values={{ company: n.source.label ?? "", name: n.latest.text ?? "" }}
         components={{ b: <b /> }}
@@ -286,7 +287,13 @@ export function Headline({
           ? "widgets.notice.failed"
           : "widgets.notice.proposal";
     return (
-      <Trans i18nKey={key} values={{ name: agent, title: widget.title }} components={{ b: <b /> }} {...TYPED_VALUES} />
+      <Trans
+        t={t}
+        i18nKey={key}
+        values={{ name: agent, title: widget.title }}
+        components={{ b: <b /> }}
+        {...TYPED_VALUES}
+      />
     );
   }
   // What the right hand found (ADR 0177 §1): the problem itself. Who found it is the row's face and its top line.

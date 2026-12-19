@@ -1856,8 +1856,10 @@ describe("the dialog's size (computer.css)", () => {
     expect(desktop).toContain("--titlebar-h: calc(48px / var(--app-zoom, 1))");
     const field = desktop.split("\n.titlebar__search {")[1]?.split("}")[0] ?? "";
     expect(field).toContain("height: 32px");
-    // Centred on the window, whatever the Mac's buttons take on the left.
-    expect(field).toContain("translateX(calc((var(--titlebar-end-pad) - var(--titlebar-lights)) / 2))");
+    // Centred on the window, whatever the Mac's buttons take on the left, where the workspace's name leaves the room.
+    expect(desktop).toMatch(
+      /@media \(min-width: 1340px\) \{\s*\.titlebar__search \{\s*translate: calc\(\(var\(--titlebar-end-pad\) - var\(--titlebar-lights\)\) \/ 2\);/,
+    );
     expect(desktop.split("\n.titlebar {")[1]?.split("}")[0]).toContain("align-items: center");
   });
 

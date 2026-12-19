@@ -71,10 +71,12 @@ describe("Tarefas' list as a table", () => {
     await go(listView(), bare);
     expect(columns()).toEqual(["title", "project", "label", "priority", "due", "criteria", "pullRequest", "assignee"]);
     // Each at its own width, the title taking the room left over; a hairline starts each column after the title.
-    expect(track("title")).toBe(`minmax(${title.base}px, 1fr)`);
+    expect(track("title")).toBe(`minmax(${title.min}px, 1fr)`);
     expect(track("fill")).toBe("0px");
-    expect(track("label")).toBe(`${label.base}px`);
-    expect(track("assignee")).toBe(`${ISSUE_COLUMN_WIDTHS.assignee.base}px`);
+    expect(track("label")).toBe(`minmax(${label.min}px, ${label.base}px)`);
+    expect(track("assignee")).toBe(
+      `minmax(${ISSUE_COLUMN_WIDTHS.assignee.min}px, ${ISSUE_COLUMN_WIDTHS.assignee.base}px)`,
+    );
     expect([...table().querySelectorAll(".issue-table__rule")].map((r) => r.getAttribute("data-column"))).toEqual(
       columns().slice(1),
     );
@@ -174,7 +176,7 @@ describe("Tarefas' list as a table", () => {
     // Back to the column's own width: no longer among the changed ones.
     await dragTo(grip("Rótulo"), 500 - (200 - label.base));
     expect(state.issuesView?.widths).toEqual({});
-    expect(track("label")).toBe(`${label.base}px`);
+    expect(track("label")).toBe(`minmax(${label.min}px, ${label.base}px)`);
   });
 
   test("a double click on a column name's end gives the column its own width back", async () => {
@@ -183,12 +185,12 @@ describe("Tarefas' list as a table", () => {
     await act(async () => fireEvent.doubleClick(grip("Rótulo")));
     await settle(3);
     expect(state.issuesView?.widths).toEqual({ title: 400 });
-    expect(track("label")).toBe(`${label.base}px`);
+    expect(track("label")).toBe(`minmax(${label.min}px, ${label.base}px)`);
     // The title takes the room left over again.
     await act(async () => fireEvent.doubleClick(grip("Tarefa")));
     await settle(3);
     expect(state.issuesView?.widths).toEqual({});
-    expect(track("title")).toBe(`minmax(${title.base}px, 1fr)`);
+    expect(track("title")).toBe(`minmax(${title.min}px, 1fr)`);
     expect(track("fill")).toBe("0px");
   });
 
@@ -235,7 +237,9 @@ describe("Tarefas' list as a table", () => {
     // Another mouse button is not a drag.
     await act(async () => fireEvent.pointerDown(el, { ...pointer(500), button: 2 }));
     await act(async () => fireEvent.pointerMove(el, pointer(600)));
-    expect(track("priority")).toBe(`${ISSUE_COLUMN_WIDTHS.priority.base}px`);
+    expect(track("priority")).toBe(
+      `minmax(${ISSUE_COLUMN_WIDTHS.priority.min}px, ${ISSUE_COLUMN_WIDTHS.priority.base}px)`,
+    );
     // The column's name still orders the list.
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Prioridade", pressed: false })));
     await settle(3);

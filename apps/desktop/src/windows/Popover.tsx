@@ -1021,6 +1021,7 @@ function HereCard({ local, also, onPrefs }: { local: LocalServerStatus; also?: R
   };
   const banner = hereBanner(local);
   const running = local.phase === "running" || local.phase === "starting" || local.phase === "updating";
+  const bannerActs = (banner === "stopped" && !local.held) || banner === "failing" || banner === "otherBuild";
   const line = local.held
     ? local.heldUntil
       ? t("desktop.server.stoppedUntil", { time: clock(new Date(local.heldUntil).toISOString(), i18n.language) })
@@ -1036,7 +1037,8 @@ function HereCard({ local, also, onPrefs }: { local: LocalServerStatus; also?: R
           <b>{t("desktop.server.title")}</b>
           <small className={running && local.phase !== "running" ? "dk-shimmer" : undefined}>{line}</small>
         </span>
-        {!running && (
+        {/* A banner under it has its own way on (Start, Try again, Choose): the header doesn't say it twice. */}
+        {!running && !bannerActs && (
           <Button size="sm" variant="primary" icon="play" loading={busy} onClick={act(() => host.startLocalServer())}>
             {t("desktop.server.start")}
           </Button>

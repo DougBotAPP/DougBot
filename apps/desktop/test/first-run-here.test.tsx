@@ -303,13 +303,10 @@ describe("Run DougBot on this Mac", () => {
         const lead = el.querySelector(".dk-lead")?.textContent ?? "";
         expect(lead).toBe("It takes a minute. Everything stays here, with you alone.");
         expect(lead).not.toContain("Docker");
-        // The two fields, the card of switches, the sleeping agent's line and Start.
-        expect([...form.children].map((c) => c.className)).toEqual([
-          "dk-fr__who",
-          "dk-card",
-          "dk-fr__rest",
-          "dk-fr__end",
-        ]);
+        // The two fields, the card of switches, and the bar with the sleeping agent's line beside Start: on a row of its
+        // own the line stood under that sticky bar in a 600 tall window.
+        expect([...form.children].map((c) => c.className)).toEqual(["dk-fr__who", "dk-card", "dk-fr__end"]);
+        expect(form.querySelector(".dk-fr__end > .dk-fr__rest")).not.toBeNull();
         expect(form.querySelector(".dk-fr__rest")?.textContent).toBe(
           "When you close the app, your agents rest. They're back as soon as you open it again.",
         );

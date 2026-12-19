@@ -2,6 +2,7 @@ import type { ChannelMember } from "@dougbot/client";
 import { canTalk } from "@dougbot/client/lib/audience";
 import { everyoneSuggestion } from "@dougbot/client/lib/everyone";
 import { mentionReaches } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { Avatar, type ComposerSuggestion, Icon } from "@dougbot/ui";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,7 +41,7 @@ export function useMentionSearch(members?: ChannelMember[], kind: "channel" | "d
           return {
             key: `agent:${a.id}`,
             insert: a.handle,
-            label: a.name,
+            label: shownName(a.name),
             description: [`@${a.handle}`, a.role ? t("issues.agentRole", { role: a.role }) : null]
               .filter(Boolean)
               .join(" · "),

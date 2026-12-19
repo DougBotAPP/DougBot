@@ -996,7 +996,7 @@ a.wa-bubble__file {
 .wa-crm {
   width: 300px;
   flex: 0 0 300px;
-  border-left: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
   background: var(--surface);
   display: flex;
   flex-direction: column;
@@ -1576,9 +1576,7 @@ a.wa-bubble__file {
   min-width: 0;
 }
 .wa-dossier__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: var(--text-md, var(--text-base));
   margin-block-start: calc(var(--cap-top) - 11px);
 }
@@ -1916,7 +1914,11 @@ html:not([data-pointer]) .wa-dossier__media-tile:focus-visible {
     background: rgb(0 0 0 / 0.36);
     cursor: pointer;
   }
-  .wa-dossier {
+  .wa:has(.wa-crm) {
+    grid-template-columns: var(--wa-side) minmax(0, 1fr);
+  }
+  .wa-dossier,
+  .wa-crm {
     position: absolute;
     inset-block: 0;
     inset-inline-end: 0;
@@ -1934,7 +1936,11 @@ html:not([data-pointer]) .wa-dossier__media-tile:focus-visible {
   .wa-dossier-backdrop {
     display: none;
   }
-  .wa-dossier {
+  .wa:has(.wa-crm) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wa-dossier,
+  .wa-crm {
     width: 100%;
     border-inline-start: 0;
   }

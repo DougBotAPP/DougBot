@@ -9,6 +9,7 @@ import {
   type WhatsAppGroupSenderPolicy,
   type WhatsAppGroupTriggerMode,
 } from "@dougbot/client";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Dialog, DialogBody, DialogFooter, Field, FormStack, Icon, Input, Select, Textarea } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -166,7 +167,7 @@ function GroupAutopilotDialog({
                     { value: "number", label: w.agentNumber },
                     ...(agents.data ?? [])
                       .filter((a) => a.listed !== false || a.id === config.agentId)
-                      .map((a) => ({ value: a.id, label: a.name })),
+                      .map((a) => ({ value: a.id, label: shownName(a.name) })),
                   ]}
                 />
               </Field>

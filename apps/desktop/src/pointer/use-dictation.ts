@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 import type { PointerTranscribeInput } from "../host/types";
 
@@ -20,11 +21,11 @@ function audioData(blob: Blob): Promise<string> {
 
 export function useDictation(
   target: Destination | null,
-  pt: boolean,
   onResult: (text: string, channel: string) => void,
   onError: (message: string | null) => void,
 ) {
   const host = useHost();
+  const { t, i18n } = useTranslation();
   const [state, setState] = useState<VoiceState>("idle");
   const [seconds, setSeconds] = useState(0);
   const started = useRef(0);
@@ -66,14 +67,13 @@ export function useDictation(
           audioBase64,
           mimeType: blob?.type || "audio/webm",
           durationMs: Math.max(300, Date.now() - started.current),
-          language: pt ? "pt" : "en",
+          language: i18n.language.split("-", 1)[0],
         });
         if (attempt.current !== current) return;
         if (result.text.trim()) onResult(result.text.trim(), result.channelId);
-        else onError(pt ? "Não ouvi sua voz. Tente ditar de novo." : "I didn’t hear you. Try dictating again.");
+        else onError(t("desktop.pointer.unheard"));
       } catch {
-        if (attempt.current === current)
-          onError(pt ? "Não consegui transcrever. Tente de novo." : "Couldn’t transcribe. Try again.");
+        if (attempt.current === current) onError(t("desktop.pointer.transcribeFailed"));
       } finally {
         if (attempt.current === current) setState("idle");
       }
@@ -113,7 +113,7 @@ export function useDictation(
         stopStream(stream);
         if (attempt.current !== current) return;
         cancel();
-        onError(pt ? "Permita o acesso ao microfone para ditar." : "Allow microphone access to dictate.");
+        onError(t("desktop.pointer.micDenied"));
         return;
       }
     }

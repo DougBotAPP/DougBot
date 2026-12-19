@@ -95,7 +95,7 @@ import {
 import { hasFired, isDoneOnce, isPaused, isReminder, isRunning, mailTrouble, routineTitle, targetIcon } from "./logic";
 import { FixButton, StateChip, UsagePausedNote } from "./parts";
 import { RunStrip } from "./RunPixels";
-import { nextLabel } from "./rule";
+import { nextLabel, routineZone } from "./rule";
 import { WebhookCard } from "./WebhookCard";
 
 /** At most this many runs on the screen (the web's details show as many). */
@@ -406,7 +406,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
                   {nexts.map((iso) => (
                     <View key={iso} style={[styles.next, { backgroundColor: c.sunken }]}>
                       <Text variant="footnote" tone="ink2">
-                        {nextLabel(i18n.language, iso)}
+                        {nextLabel(i18n.language, iso, routineZone(r.trigger))}
                       </Text>
                     </View>
                   ))}
@@ -593,7 +593,9 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
                   {nexts[0] && !done
                     ? t("common.joinSentences", {
                         a: t("routines.noRuns"),
-                        b: t("routines.panel.firstRun", { when: nextLabel(i18n.language, nexts[0]) }),
+                        b: t("routines.panel.firstRun", {
+                          when: nextLabel(i18n.language, nexts[0], routineZone(r.trigger)),
+                        }),
                       })
                     : t("routines.noRuns")}
                 </Text>

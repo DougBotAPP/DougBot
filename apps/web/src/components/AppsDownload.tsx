@@ -146,6 +146,7 @@ function IphoneBetaCard({
             <li>
               <span>
                 <Trans
+                  t={t}
                   i18nKey="appsDownload.stepTestflight"
                   components={[
                     // biome-ignore lint/a11y/useAnchorContent: Trans puts the words inside
@@ -157,6 +158,7 @@ function IphoneBetaCard({
             <li>
               <span>
                 <Trans
+                  t={t}
                   i18nKey="appsDownload.stepInvite"
                   values={{ code: testflight.code }}
                   components={[<b key="code" />]}
@@ -168,7 +170,7 @@ function IphoneBetaCard({
               <li>
                 <span>
                   {pairs ? (
-                    <Trans i18nKey="appsDownload.stepServer" values={{ host }} components={[<b key="host" />]} />
+                    <Trans t={t} i18nKey="appsDownload.stepServer" values={{ host }} components={[<b key="host" />]} />
                   ) : (
                     t("common.joinSentences", {
                       a: t("openOnPhone.needsHttps", { host }),

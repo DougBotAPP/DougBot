@@ -126,7 +126,7 @@
   padding: 0 6px;
   border-radius: var(--radius-full);
   background: var(--vd-accent, var(--action));
-  color: var(--vd-on-green, var(--on-action));
+  color: var(--vd-on-accent, var(--on-action));
   font-size: 12px;
   font-weight: 700;
 }
@@ -166,6 +166,7 @@
 }
 .cp-iconbtn {
   position: relative;
+  flex: none;
   display: grid;
   place-items: center;
   width: 44px;
@@ -324,6 +325,8 @@
 }
 .cp-card__title {
   margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: var(--text-md, 15px);
   line-height: 1.3;
   font-weight: 700;
@@ -385,7 +388,7 @@
 .cp-status[data-status="adjusted"],
 .cp-status[data-status="sent"] {
   background: var(--vd-accent, var(--action));
-  color: var(--vd-on-green, var(--on-action));
+  color: var(--vd-on-accent, var(--on-action));
 }
 .cp-rows {
   display: flex;
@@ -636,7 +639,7 @@
 }
 .cp-line[aria-current] .cp-vtag {
   background: var(--vd-accent, var(--action));
-  color: var(--vd-on-green, var(--on-action));
+  color: var(--vd-on-accent, var(--on-action));
 }
 .cp-hist__dot {
   flex: none;
@@ -700,7 +703,7 @@
 }
 .cp-markrow[data-draft] .cp-markrow__n {
   background: var(--vd-accent, var(--action));
-  color: var(--vd-on-green, var(--on-action));
+  color: var(--vd-on-accent, var(--on-action));
 }
 .cp-where {
   display: inline-flex;
@@ -739,7 +742,7 @@
   border: 0;
   border-radius: 50%;
   background: var(--vd-accent, var(--action));
-  color: var(--vd-on-green, var(--on-action));
+  color: var(--vd-on-accent, var(--on-action));
 }
 .cp-voice__wave {
   display: flex;
@@ -776,7 +779,7 @@
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-full);
   background: var(--vd-accent, var(--action));
-  color: var(--vd-on-green, var(--on-action));
+  color: var(--vd-on-accent, var(--on-action));
   font-weight: 700;
 }
 
@@ -863,7 +866,7 @@
 }
 .cp-pin[data-draft] {
   background: var(--vd-accent, var(--action));
-  color: var(--vd-on-green, var(--on-action));
+  color: var(--vd-on-accent, var(--on-action));
   border-color: #000;
 }
 .cp-pin--mini {
@@ -1133,7 +1136,7 @@
 }
 .cp-month__cell[data-today] .cp-month__num {
   background: var(--vd-accent, var(--action));
-  color: var(--vd-on-green, var(--on-action));
+  color: var(--vd-on-accent, var(--on-action));
 }
 .cp-event {
   display: flex;

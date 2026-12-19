@@ -169,6 +169,7 @@ export function NotificationsPage() {
                   key={c.id}
                   icon={NOTICE_ICONS[c.id]}
                   label={t(`noticePrefs.category.${c.id}.title`)}
+                  labelLines={2}
                   hint={{
                     name: t("common.about", { label: t(`noticePrefs.category.${c.id}.title`) }),
                     text: t(`noticePrefs.category.${c.id}.help`),

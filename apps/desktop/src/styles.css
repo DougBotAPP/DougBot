@@ -389,9 +389,8 @@ body[data-window="popover"] {
   font-weight: 650;
   font-size: 14px;
   letter-spacing: -0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .dk-ph__text small {
   color: var(--muted);
@@ -1034,9 +1033,12 @@ body[data-window="popover"] {
   margin-top: auto;
   padding-top: 16px;
 }
-/* Under Run here's settings: a sleeping agent and what closing the app does. */
+/* Beside Run here's Start, in its bar: a sleeping agent and what closing the app does. On a row of its own it stood
+   under that bar in a 600 tall window. */
 .dk-fr__rest {
-  margin: 14px 0 0;
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1166,6 +1168,18 @@ body[data-window="popover"] {
   display: flex;
   gap: 8px;
 }
+/* A sheet taller than the window keeps its answer in sight: its buttons stick to the window's edge, as Start does in
+   `.dk-fr__here`, and the cards scroll under them. */
+.dk-fr__sheet > .dk-fr__acts {
+  position: sticky;
+  z-index: 1;
+  bottom: -28px;
+  align-self: stretch;
+  justify-content: center;
+  margin: 4px -48px -28px;
+  padding: 14px 48px 28px;
+  background: linear-gradient(to bottom, transparent, var(--bg) 14px);
+}
 /* Pairing this computer (Pair.tsx): its facts and choices in a card as wide as the words around it. */
 .dk-pair .dk-card,
 .dk-pair__group {
@@ -1208,6 +1222,8 @@ body[data-window="popover"] {
   margin: auto -48px -28px;
   padding: 10px 48px 28px;
   background: linear-gradient(to bottom, transparent, var(--bg) 10px);
+  align-items: center;
+  column-gap: var(--space-4);
 }
 /* After a short screen's text, not at the window's bottom. */
 .dk-fr__end[data-near] {

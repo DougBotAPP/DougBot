@@ -186,7 +186,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "app",
         heading: "Pelo app do DougBot",
         blocks: [
-          "Instale o app no computador, abra e entre no seu workspace. Ele pergunta **Deixar os agentes de <workspace> usarem este Mac?** (este PC no Windows, este computador no Linux). Escolha quem pode usar e aperte **Permitir**. Só isso.",
+          "Instale o app no computador, abra e entre no seu workspace. Ele pergunta **Deixar os agentes de Acme usarem este Mac?** (este PC no Windows, este computador no Linux). Escolha quem pode usar e aperte **Permitir**. Só isso.",
           "Já entrou? Abra **Preferências\u00a0›\u00a0Geral** e aperte **Permitir** na linha do workspace, no primeiro cartão. Não está lá? Aperte **Adicionar um workspace…** no fim desse cartão e entre.",
         ],
       },

@@ -1126,16 +1126,20 @@ const columnEnd = (column: IssueListColumn) =>
 
 /**
  * The table's columns as issues.css reads them (`--col-<name>`): a column at the width the person gave it, or at its
- * own; one turned off takes no room. The title takes the room left over until it is given a width; from then on that
+ * own, which gives way to its least before the table grows past the page; one turned off takes no room. The title takes the room left over until it is given a width; from then on that
  * room stays empty after the last column.
  */
 function columnTracks(shown: readonly IssueCardField[], widths: IssuesView["widths"]): Record<string, string> {
   const tracks: Record<string, string> = {
-    "--col-title": widths.title ? `${widths.title}px` : `minmax(${ISSUE_COLUMN_WIDTHS.title.base}px, 1fr)`,
+    "--col-title": widths.title ? `${widths.title}px` : `minmax(${ISSUE_COLUMN_WIDTHS.title.min}px, 1fr)`,
     "--col-fill": widths.title ? "minmax(0, 1fr)" : "0px",
   };
   for (const c of LIST_COLUMNS)
-    tracks[`--col-${c}`] = shown.includes(c) ? `${widths[c] ?? ISSUE_COLUMN_WIDTHS[c].base}px` : "0px";
+    tracks[`--col-${c}`] = shown.includes(c)
+      ? widths[c]
+        ? `${widths[c]}px`
+        : `minmax(${ISSUE_COLUMN_WIDTHS[c].min}px, ${ISSUE_COLUMN_WIDTHS[c].base}px)`
+      : "0px";
   return tracks;
 }
 

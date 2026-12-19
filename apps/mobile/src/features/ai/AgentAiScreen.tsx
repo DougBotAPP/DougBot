@@ -39,6 +39,7 @@ import { router } from "@/ui/navigation";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { PlanMeter, PlanModels } from "../usage/parts";
 import { advancedOf, openAgentAdvanced } from "./AgentAdvancedScreen";
 import { openAgentSetup } from "./AgentSetupScreen";
@@ -216,7 +217,7 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
         ) : brain.isPending ? (
           <ActivityIndicator color={c.muted} style={styles.loading} />
         ) : !view ? (
-          <Note icon="x">{t("common.loadFailed")}</Note>
+          <RetryLine onRetry={() => void brain.refetch()} />
         ) : (
           <>
             {/* The account first: on the phone the account list is the plan choice, which the model then follows. */}
@@ -409,7 +410,7 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
         {brain.isPending ? (
           <ActivityIndicator color={c.muted} style={styles.loading} />
         ) : !view || view.brain === "model" ? (
-          <Note icon="x">{t("common.loadFailed")}</Note>
+          <RetryLine onRetry={() => void brain.refetch()} />
         ) : (
           modelSections(rows).map((s) => (
             <Fragment key={s.maker ?? ""}>

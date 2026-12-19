@@ -69,6 +69,7 @@ import {
   providerOf,
 } from "@dougbot/client/lib/providers";
 import { agentOnKey, isRightHand, rightHandOnKey, thinksWithLine } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
   type AgentAppearance,
@@ -916,7 +917,7 @@ function ForSelect({ agents, all, target, onTarget }: Pick<PlanPanelProps, "agen
                 },
               ]
             : []),
-          ...agents.map((a) => ({ value: a.id, label: a.name, leading: face(a, "sm") })),
+          ...agents.map((a) => ({ value: a.id, label: shownName(a.name), leading: face(a, "sm") })),
         ]}
       />
     </span>

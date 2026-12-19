@@ -146,6 +146,7 @@ function useIssueSource(i: Issue) {
       const channel = channels.data?.find((c) => c.id === channelId);
       return (
         <Trans
+          t={t}
           i18nKey="issues.fromMessage"
           values={{ channel: channel?.name ?? "" }}
           components={[
@@ -163,6 +164,7 @@ function useIssueSource(i: Issue) {
       const { client, cardId } = i.source;
       return (
         <Trans
+          t={t}
           i18nKey="issues.fromPortal"
           values={{ client: portalClientName(client) }}
           components={[

@@ -53,6 +53,7 @@ import {
   nextLabel,
   relativeDay,
   relativeTime,
+  routineZone,
   toYmd,
   whenAt,
 } from "@dougbot/client/lib/format";
@@ -96,7 +97,7 @@ import {
   routineKindOf,
   timezoneName,
 } from "@dougbot/client/lib/routines";
-import { shownNamesIn } from "@dougbot/client/lib/shown-name";
+import { shownName, shownNamesIn } from "@dougbot/client/lib/shown-name";
 import {
   Button,
   CheckboxPill,
@@ -874,7 +875,7 @@ function useNextText() {
         when: m ? t("routines.hoursMinutes", { h, m }) : t("format.inHours", { count: h }),
       });
     }
-    return t("routines.next", { when: nextLabel(i18n.language, at) });
+    return t("routines.next", { when: nextLabel(i18n.language, at, appointment ? undefined : routineZone(r.trigger)) });
   };
 }
 
@@ -2042,7 +2043,7 @@ function RoutineDetails({
                 !done && (
                   <div className="routine-details__nexts">
                     {nexts.map((iso) => (
-                      <span key={iso}>{nextLabel(i18n.language, iso)}</span>
+                      <span key={iso}>{nextLabel(i18n.language, iso, routineZone(r.trigger))}</span>
                     ))}
                   </div>
                 )
@@ -2129,7 +2130,7 @@ function RoutineDetails({
                   {t("routines.noRuns")}
                   {nexts[0] &&
                     !done &&
-                    ` ${t("routines.panel.firstRun", { when: nextLabel(i18n.language, nexts[0]) })}`}
+                    ` ${t("routines.panel.firstRun", { when: nextLabel(i18n.language, nexts[0], routineZone(r.trigger)) })}`}
                 </p>
               )}
             </DetailsSection>
@@ -2420,7 +2421,7 @@ function RoutineStrip({
       .filter((a) => createsRoutinesFor(a) || a.id === r.agentId)
       .map((a) => ({
         value: a.id,
-        label: a.name,
+        label: shownName(a.name),
         description: a.role || undefined,
         leading: actors.avatar({ type: "agent", id: a.id }, "sm"),
       })),
@@ -3416,10 +3417,13 @@ function RoutineDialog({
         { type: "update", id: routine.id, patch },
         {
           onSuccess: (saved) => {
-            const next = (saved as Routine | undefined)?.nextRunAt;
+            const now = saved as Routine | undefined;
+            const next = now?.nextRunAt;
             toast.show(
               next
-                ? t("routines.form.saved", { next: t("routines.next", { when: nextLabel(i18n.language, next) }) })
+                ? t("routines.form.saved", {
+                    next: t("routines.next", { when: nextLabel(i18n.language, next, routineZone(now.trigger)) }),
+                  })
                 : t("routines.form.savedNoNext"),
             );
             onSaved?.();
@@ -3526,7 +3530,7 @@ function RoutineDialog({
                     }}
                     options={agents.map((a) => ({
                       value: a.id,
-                      label: a.name,
+                      label: shownName(a.name),
                       description: a.role || undefined,
                       leading: actors.avatar({ type: "agent", id: a.id }, "sm"),
                     }))}

@@ -3720,16 +3720,20 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   .drive-card__kind > span {
     display: none;
   }
+  /* Over the floating tab bar, where there is one. */
   .drive-selbar {
     left: 12px;
     right: 12px;
-    bottom: 12px;
+    bottom: calc(12px + var(--vd-tabbar-room, 0px));
     width: auto;
     max-width: none;
   }
   .drive-selbar__count {
     margin-right: auto;
   }
+}
+/* Beside a sidebar on a tablet the bar's words ran out past its end: the same icons as a phone's. */
+@media (max-width: 1023px) {
   .drive-selbar__label {
     position: absolute;
     width: 1px;
@@ -10848,6 +10852,8 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
     top: 0;
     z-index: var(--z-sticky);
     height: auto;
+    /* Its base clips, and a grid row gives what clips no height: the steps were cut to a 21px strip. */
+    overflow: visible;
     flex-direction: row;
     align-items: center;
     gap: 8px;
@@ -11650,6 +11656,18 @@ html:not([data-pointer]) .agp-cell:focus-visible {
 }
 .agp-overview > * {
   grid-column: 1;
+}
+/* By the room it has, never the window's: in the profile's column two columns left the cards one word wide. */
+:has(> .agp-overview) {
+  container: agp-over / inline-size;
+}
+@container agp-over (max-width: 800px) {
+  .agp-overview {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
 }
 .agp-overview > .agp-overview__side {
   grid-column: 2;
@@ -15870,7 +15888,7 @@ html:not([data-pointer]) .voice-tile:has(.voice-tile__radio:focus-visible) {
   height: 20px;
   border-radius: 50%;
   background: var(--ink);
-  color: var(--pane);
+  color: var(--on-ink, var(--bg));
 }
 .voice-tile:has(.voice-tile__radio[data-state="checked"]) .voice-tile__check {
   display: grid;

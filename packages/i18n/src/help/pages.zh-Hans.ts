@@ -148,7 +148,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "app",
         heading: "通过 DougBot 应用",
         blocks: [
-          "在那台电脑上安装并打开应用，登录你的工作区。它会问 **允许 <workspace> 的智能体使用这台 Mac？**（Windows 上是这台 PC，Linux 上是这台电脑）。选择谁可以使用，然后点 **允许**。就这么简单。",
+          "在那台电脑上安装并打开应用，登录你的工作区。它会问 **允许 Acme 的智能体使用这台 Mac？**（Windows 上是这台 PC，Linux 上是这台电脑）。选择谁可以使用，然后点 **允许**。就这么简单。",
           "已经登录了？打开 **偏好设置\u00a0›\u00a0通用**，在第一张卡片中这个工作区的那一行点 **允许**。没有看到？点那张卡片底部的 **添加工作区…** 并登录。",
         ],
       },
