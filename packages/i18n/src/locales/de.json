@@ -6999,15 +6999,15 @@
       },
       "self": {
         "title": "Lieber auf deinem eigenen Server?",
-        "lead": "Kostenlos. Füge das auf einem Linux-Server ins Terminal ein:",
+        "lead": "Öffne den privaten Link im Terminal, um dein Konto zu erstellen. Gib ihn nicht weiter.",
         "guide": "Installationsanleitung",
-        "apps": "Apps herunterladen",
+        "apps": "Am Computer ausprobieren",
         "jump": "Auf dem eigenen Server betreiben"
       },
       "hero": {
         "eyebrow": "Open Source · Kostenlos selbst hosten",
         "title": "Deine rechte Hand, mit einem ganzen KI-Team.",
-        "lead": "Doug ist dein CEO. Er führt den Betrieb und leitet ein Team von Spezialisten, vom Management bis zur Agentur. Kostenlos auf deinem eigenen Server installieren, oder von unserem Team in deinem Unternehmen einführen lassen.",
+        "lead": "Doug leitet dein KI-Team von der Planung bis zur Gestaltung. Teste ihn am Computer oder lass unser Team ihn in deiner Firma einrichten.",
         "hello": "Hallo, ich bin Doug.",
         "talk": "Mit Doug sprechen",
         "ask": "Womit fangen wir an?",
@@ -7075,11 +7075,12 @@
       "start": {
         "eyebrow": "Open Source",
         "title": "Installier es selbst, kostenlos.",
-        "lead": "DougBot ist Open Source (AGPL-3.0). Betreib es auf deinem eigenen Server, mit deinen Daten, und bring die App auf jeden Computer.",
+        "lead": "Gib unter macOS, Windows oder Linux deinen Namen und deine E-Mail-Adresse ein und öffne DougBot nur auf diesem Computer. Docker ist nicht nötig.",
         "label": "Wo installieren",
         "server": "Eigener Server",
-        "serverTitle": "Auf deinem Server oder VPS",
-        "serverNote": "Der Installer stellt ein paar Fragen (Enter übernimmt den Standard), und der Server aktualisiert sich selbst, wenn eine neue Version erscheint.",
+        "serverTitle": "Auf deinem Linux-VPS",
+        "vps": "Der Befehl erstellt über Cloudflare eine öffentliche HTTPS-Adresse auf mydoug.app. Er stellt keine Fragen und richtet keinen Computer für Agenten ein.",
+        "serverNote": "Geführte oder private Einrichtung (Tailscale oder nur dieser Computer)",
         "desktopTitle": "Die App für {{system}}",
         "docs": "Dokumentation"
       },
@@ -7532,14 +7533,14 @@
   },
   "onboarding": {
     "first": {
-      "title": "Bau dein KI-Team auf.",
+      "title": "Mit Doug starten",
       "lead": "Für wen ist dieser Bereich?",
       "personal": "Persönlich",
       "personalText": "Nur du und Doug.",
       "pro": "Beruflich",
       "proText": "Deine Firma, deine Leute und die Agenten.",
       "companyTitle": "Deine Firma.",
-      "companyLead": "Doug liest das, bevor er das Team aufbaut.",
+      "companyLead": "Doug passt das erste Ergebnis mit diesen Angaben an dein Unternehmen an.",
       "shortcut": "Öffentliche Kurzadresse (optional)",
       "reserve": "Reservieren",
       "shortcutHint": "Ein fester Name für diesen Server. Die bisherige Adresse bleibt gültig.",
@@ -7563,10 +7564,21 @@
       "pickCrew_one": "Bringt 1 Spezialisten aus seinem Team mit",
       "pickCrew_other": "Bringt {{count}} Spezialisten aus seinem Team mit",
       "skip": "Überspringen",
-      "aiTitle": "Verbinde deinen Plan.",
-      "aiLead": "Nutze ein Abo, starte kostenlos oder verbinde einen API-Schlüssel.",
+      "aiTitle": "Welche KI soll Doug nutzen?",
+      "aiLead": "Nutze dein Abo, eine kostenlose Option oder einen API-Schlüssel.",
       "next": "Weiter",
-      "opening": "DougBot wird geöffnet…"
+      "opening": "DougBot wird geöffnet…",
+      "changeBusiness": "Zum Ändern tippen",
+      "hello": "Hallo, ich bin {{name}}.",
+      "hello_female": "Hallo, ich bin {{name}}.",
+      "solo": "Nur mit Doug starten",
+      "chooseTeam": "Mein Team auswählen",
+      "week": "Meine Woche planen",
+      "notes": "Meine Notizen ordnen",
+      "compare": "Zwei Optionen vergleichen",
+      "campaign": "Eine Kampagne erstellen",
+      "customer": "Eine Kundenantwort entwerfen",
+      "competition": "Meine Konkurrenz analysieren"
     },
     "stepsLabel": "Schritte für den Start",
     "deleteLink": "Diesen Workspace löschen",
@@ -19053,32 +19065,32 @@
       "supabase": {
         "1": "Öffne den SQL Editor in deinem Supabase-Projekt und führ den Befehl unten aus (ändere das Passwort).",
         "2": "Kopier unter Project Settings → Database den URI-Verbindungsstring.",
-        "3": "Ersetz darin Benutzer und Passwort durch agentes_leitura und das Passwort, das du gewählt hast, und füg ihn hier ein."
+        "3": "Ersetz darin Benutzer und Passwort durch dougbot_leitura und das Passwort, das du gewählt hast, und füg ihn hier ein."
       },
       "neon": {
         "1": "Öffne den SQL Editor in deinem Neon-Projekt und führ den Befehl unten aus (ändere das Passwort).",
         "2": "Kopier unter Connect die Adresse deiner Datenbank.",
-        "3": "Ersetz darin Benutzer und Passwort durch agentes_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
+        "3": "Ersetz darin Benutzer und Passwort durch dougbot_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
       },
       "railway": {
         "1": "Öffne im Postgres-Dienst Data → Query und führ den Befehl unten aus (ändere das Passwort).",
         "2": "Kopier unter Variables `DATABASE_PUBLIC_URL` (`DATABASE_URL` ist intern und funktioniert von hier aus nicht).",
-        "3": "Ersetz darin Benutzer und Passwort durch agentes_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
+        "3": "Ersetz darin Benutzer und Passwort durch dougbot_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
       },
       "rds": {
         "1": "Verbinde dich mit deinem üblichen Tool mit der Datenbank und führ den Befehl unten aus (ändere das Passwort).",
         "2": "Kopier unter Connectivity & security den Endpoint. Die Datenbank braucht öffentlichen Zugriff auf Port 5432.",
-        "3": "Bau die Adresse postgres://agentes_leitura:passwort@endpoint:5432/datenbank und füg sie hier ein."
+        "3": "Bau die Adresse postgres://dougbot_leitura:passwort@endpoint:5432/datenbank und füg sie hier ein."
       },
       "render": {
         "1": "Verbinde dich mit dem PSQL-Befehl von der Seite der Datenbank und führ den Befehl unten aus (ändere das Passwort).",
         "2": "Kopier unter Connections die External Database URL.",
-        "3": "Ersetz darin Benutzer und Passwort durch agentes_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
+        "3": "Ersetz darin Benutzer und Passwort durch dougbot_leitura und das Passwort, das du gewählt hast, und füg sie hier ein."
       },
       "other": {
         "1": "Bitte die Person, die sich um die Datenbank kümmert, den Befehl unten auszuführen (mit einem eigenen Passwort).",
         "2": "Frag sie nach der öffentlichen Adresse des Servers, seinem Port und dem Namen der Datenbank.",
-        "3": "Bau die Adresse postgres://agentes_leitura:passwort@server:5432/datenbank und füg sie hier ein."
+        "3": "Bau die Adresse postgres://dougbot_leitura:passwort@server:5432/datenbank und füg sie hier ein."
       }
     },
     "howAll": "Um alle Datenbanken zu lesen (Postgres 14 oder neuer).",
@@ -27987,7 +27999,7 @@
       "action_update_skills": "Skills aktualisieren",
       "action_approvals": "Freigaben, die auf dich warten",
       "welcome_member": "Du bist gerade {{org}} beigetreten. **Worum kümmerst du dich hier?** Sag es mir und ich richte deinen ersten Agenten mit dir ein.",
-      "first_task_ask": "Fangen wir mit etwas Echtem an: **Gib mir eine lästige Aufgabe, die du jede Woche machst.** Ich erledige sie gleich hier, jetzt, und wenn sie dir so gefällt, kann ich sie dir jede Woche abnehmen.",
+      "first_task_ask": "**Was machen wir zuerst?** Wähle eine Aufgabe oder schreib hier deinen Wunsch.",
       "action_open_page": "Eine Seite öffnen",
       "phone_call_self": "Rufe dich unter {{to}} an",
       "phone_call_someone": "Rufe {{name}} an",

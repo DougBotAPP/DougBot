@@ -1,9 +1,11 @@
 import { type AppLocale, appLocale, DEFAULT_LOCALE, isAppLocale } from "@dougbot/i18n/locale";
 
+import { readPref } from "../preferences";
+
 export type { AppLocale };
 export { DEFAULT_LOCALE };
 
-/** This computer's choice in Preferences (`agentes.desktop.locale`, shared by every window): a code or "auto". */
+/** This computer's choice in Preferences (`dougbot.desktop.locale`, shared by every window): a code or "auto". */
 export const LOCALE_PREF = "locale";
 
 /** The system's languages (most preferred first) mapped to ours: "pt-PT" → pt-BR, "en-GB" → en, else English. */
@@ -18,12 +20,6 @@ export function detectedLocale(): AppLocale {
 
 /** The language picked in Preferences, else the system's. */
 export function systemLocale(): AppLocale {
-  try {
-    const raw = localStorage.getItem(`agentes.desktop.${LOCALE_PREF}`);
-    const choice = raw ? JSON.parse(raw) : null;
-    if (isAppLocale(choice)) return choice;
-  } catch {
-    // No storage: the system's language.
-  }
-  return detectedLocale();
+  const choice = readPref<unknown>(LOCALE_PREF, null);
+  return isAppLocale(choice) ? choice : detectedLocale();
 }

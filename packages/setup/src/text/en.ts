@@ -33,6 +33,7 @@ export const en = {
     unexpected: (message: string) => `${message}. Run with --help for the options.`,
     lang: "--lang is pt or en.",
     langEnv: "DOUGBOT_LANG is pt or en.",
+    vps: "--vps only works with --network dougbot.",
     mydoug: "--mydoug only works with --network dougbot.",
     network: "--network is dougbot, domain, tailscale or local.",
     email: "--email is skip, smtp or api.",
@@ -61,6 +62,7 @@ It asks only for what it needs and fills in only what's missing, so running it a
 
   --lang <pt|en>                      The language it speaks. Without it: DOUGBOT_LANG, else this
                                       computer's locale, Portuguese when the locale names none.
+  --vps                               Install on a new VPS or show its existing public address.
   --mydoug                            Set up with --network dougbot without questions.
   --network <dougbot|domain|tailscale|local>
                                       dougbot: public HTTPS on a DougBot domain. Traffic passes through
@@ -108,7 +110,7 @@ It asks only for what it needs and fills in only what's missing, so running it a
                                       first-account link, never included in the output itself.
   -h, --help
 
-Except for --mydoug, you can also set options with DOUGBOT_SETUP_<OPTION>, like
+Except for --mydoug and --vps, you can also set options with DOUGBOT_SETUP_<OPTION>, like
 DOUGBOT_SETUP_TAILSCALE_KEY=tskey-auth-… Without a terminal, answers are read one per line from
 stdin, and an empty line or the end of the input takes the default.
 
@@ -695,6 +697,12 @@ Guide: ${guide}`,
   },
 
   publicTunnel: {
+    lost: "DougBot is running, but I couldn't verify the private owner link.",
+    recover: (file: string) =>
+      `Use the original owner link or restore ${file} from your backup and run the same command again. Never share that file.`,
+    existing: "This folder already has an installation with a different access method. Its settings are unchanged.",
+    guided: "To change access, run the guided installer with curl -fsSL https://dougbot.app/install | sh",
+    retry: "The connection failed. I'll restart just the app and try again.",
     waiting: "Waiting for DougBot to verify the public HTTPS address",
     unavailable:
       "DougBot couldn't verify the public address. Check the server's outbound connection and image version.",

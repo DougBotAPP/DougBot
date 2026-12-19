@@ -239,7 +239,6 @@ describe("silence", () => {
 
   test("none on a hold, in a closed workspace, for someone who left or someone it may not talk to", async () => {
     f = await setup({ rightHand: true });
-    const lodi = await lodiOf(f);
     const org = (set: Partial<typeof schema.organizations.$inferInsert>) =>
       f.db.update(schema.organizations).set(set).where(eq(schema.organizations.id, f.org.id));
     const bia = await join(f, "bia");
@@ -337,10 +336,16 @@ describe("the first task (docs/adr/doug-0041-doug-defaults.md)", () => {
     await Promise.all([ask(f, f.owner.id), ask(f, f.owner.id)]);
     const [m, ...more] = await said(f);
     expect(more).toEqual([]);
-    expect(m?.meta).toMatchObject({ bodyCode: FIRST_TASK_BODY });
-    expect(m?.body).toBe(
-      "Vamos começar por algo de verdade: **me passa uma tarefa chata que você faz toda semana.** Eu resolvo agora, aqui mesmo, e se ficar do seu jeito eu passo a fazer toda semana pra você.",
-    );
+    expect(m?.meta).toMatchObject({
+      bodyCode: FIRST_TASK_BODY,
+      replyChips: {
+        choices: ["Criar uma campanha", "Escrever uma resposta a um cliente", "Pesquisar meus concorrentes"],
+        multiple: false,
+        step: 1,
+        of: 1,
+      },
+    });
+    expect(m?.body).toBe("**O que vamos fazer primeiro?** Escolha uma tarefa ou escreva seu pedido aqui.");
     const [dm] = await f.db
       .select({ dmKey: schema.channels.dmKey })
       .from(schema.channels)
@@ -348,6 +353,32 @@ describe("the first task (docs/adr/doug-0041-doug-defaults.md)", () => {
     expect(dm?.dmKey).toBe(personAgentDmKey(f.owner.id, lodi.id));
     // No ring: they are on their way into that conversation.
     expect(await rings(f)).toEqual([]);
+    expect(f.provider.calls).toHaveLength(0);
+  });
+
+  test("a delayed onboarding job never interrupts an owner who already wrote to Doug", async () => {
+    f = await setup({ rightHand: true });
+    const lodi = await lodiOf(f);
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, lodi.id);
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, { body: "Organize my notes" });
+    await ask(f, f.owner.id);
+    expect(await said(f)).toEqual([]);
+  });
+
+  test("a personal workspace offers individual tasks in its owner's language without invoking a model", async () => {
+    f = await setup({ rightHand: true });
+    await f.db.update(schema.users).set({ locale: "en" }).where(eq(schema.users.id, f.owner.id));
+    await f.db
+      .insert(schema.organizationSettings)
+      .values({ orgId: f.org.id, mode: "personal" })
+      .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set: { mode: "personal" } });
+    await ask(f, f.owner.id);
+    const [message] = await said(f);
+    expect(message?.body).toContain("What should we do first?");
+    expect(message?.meta.replyChips).toMatchObject({
+      choices: ["Plan my week", "Organize my notes", "Compare two options"],
+      multiple: false,
+    });
     expect(f.provider.calls).toHaveLength(0);
   });
 

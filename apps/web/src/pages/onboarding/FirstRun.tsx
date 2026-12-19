@@ -221,7 +221,7 @@ export function BusinessChips({
   const { t } = useTranslation();
   return (
     <div className="tp-chips__row frun__chips">
-      {BUSINESS_TYPES.map((b) => (
+      {(value ? [value] : BUSINESS_TYPES).map((b) => (
         <button
           key={b}
           type="button"
@@ -231,6 +231,7 @@ export function BusinessChips({
         >
           <Icon name={BUSINESS_ICONS[b]} size={14} />
           <span>{t(`teamPlan.business.${b}`)}</span>
+          {value && <Icon name="close" size={14} />}
         </button>
       ))}
     </div>

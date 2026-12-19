@@ -87,6 +87,17 @@ describe("the server here's own folder", () => {
     expect(existsSync(serverFolder())).toBe(false);
   });
 
+  test("a stale app record never takes a server that identifies itself as the other app", () => {
+    serverIn(legacyServerFolder(), "app");
+    writeFileSync(
+      join(legacyServerFolder(), ".env"),
+      "# agentes.chat on this computer, run by the agentes.chat app. Help:\n",
+    );
+    expect(settleServerFolder(serverFolder(), legacyServerFolder(), true, note)).toBe(serverFolder());
+    expect(existsSync(join(legacyServerFolder(), "owner-key"))).toBe(true);
+    expect(existsSync(serverFolder())).toBe(false);
+  });
+
   test("a ~/.dougbot with something in it is never moved over", () => {
     serverIn(legacyServerFolder(), "app");
     serverIn(serverFolder(), "app");

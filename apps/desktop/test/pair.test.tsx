@@ -344,7 +344,7 @@ describe("pairing from the app", () => {
         expect(norte()?.access?.tools.commands).toBe(true);
         // Folders come after pairing: one click to Preferences › Folders.
         await act(async () => button(el, "Add folders")?.click());
-        expect(localStorage.getItem("agentes.desktop.prefsTab")).toBe('"folders"');
+        expect(localStorage.getItem("dougbot.desktop.prefsTab")).toBe('"folders"');
       },
       { link: pairLink(FAKE_LINKS.live), macReady: true },
     ));

@@ -951,7 +951,11 @@ test("download takes Range requests: a piece, the rest, and a start past the end
 test("native packages: the newest v* release's manifest and signature, never a desktop-v* one", async () => {
   const nativeRelease = (version: string, extra: Record<string, unknown> = {}) => ({
     tag_name: `v${version}`,
-    assets: [asset("native.json"), asset("native.json.sig"), asset(`agentes-native-${version}-linux-x64.tar.gz`)],
+    assets: [
+      asset("native.json"),
+      asset("native.json.sig"),
+      asset(`${version === "1.3.0" ? "agentes" : "dougbot"}-native-${version}-linux-x64.tar.gz`),
+    ],
     ...extra,
   });
   const github = fakeGithub([
@@ -972,10 +976,12 @@ test("native packages: the newest v* release's manifest and signature, never a d
   await server().app.request("/api/native/latest");
   expect(github.calls.filter((c) => c.url.endsWith("/releases?per_page=30"))).toHaveLength(1);
 
-  const tarball = await server().app.request("/api/native/download/1.4.0/agentes-native-1.4.0-linux-x64.tar.gz");
+  const legacy = await server().app.request("/api/native/download/1.3.0/agentes-native-1.3.0-linux-x64.tar.gz");
+  expect(legacy.status).toBe(200);
+  const tarball = await server().app.request("/api/native/download/1.4.0/dougbot-native-1.4.0-linux-x64.tar.gz");
   expect(tarball.status).toBe(200);
   expect(tarball.headers.get("content-disposition")).toBe(
-    'attachment; filename="agentes-native-1.4.0-linux-x64.tar.gz"',
+    'attachment; filename="dougbot-native-1.4.0-linux-x64.tar.gz"',
   );
   // The desktop app's releases aren't the server's, and the other way round.
   expect((await server().app.request("/api/native/download/9.0.0/native.json")).status).toBe(404);

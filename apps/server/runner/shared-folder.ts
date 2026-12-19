@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { ALL_AGENTS, type RunnerAccess } from "@dougbot/adapters/machine-protocol";
+import { RUNNER_PRODUCT } from "./names";
 import { type RunCommand, runSync } from "./service";
 import { execFile } from "./spawn";
 
@@ -17,9 +18,9 @@ import { execFile } from "./spawn";
  *
  * Single-user mode (every agent as the person's own user): `<workspace>/shared`, nothing more to it.
  */
-export const SHARED_ROOT = "/srv/agentes";
+export const SHARED_ROOT = `/srv/${RUNNER_PRODUCT}`;
 export const SHARED_DIR = `${SHARED_ROOT}/shared`;
-export const SHARED_GROUP = "agentes-shared";
+export const SHARED_GROUP = `${RUNNER_PRODUCT}-shared`;
 /** Each agent's link to it, in its home (system mode): the shell, the desktop and its `bin/` go through it. */
 export const SHARED_LINK = "shared";
 /**
@@ -35,7 +36,7 @@ export interface SharedSpec {
 }
 
 /** On the server's own computer, each organization's runner's group: this and its `id8`. */
-const ORG_SHARED_GROUP = "agentes-sh-";
+const ORG_SHARED_GROUP = `${RUNNER_PRODUCT}-sh-`;
 
 /** System mode's folder and group; `id8` on the server's own computer (one per organization's runner). */
 export const systemShared = (id8?: string): Required<SharedSpec> =>

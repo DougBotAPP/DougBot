@@ -36,6 +36,23 @@ export function syncFunctionsOnQueues(sources: { path: string; text: string }[])
   return out;
 }
 
+test("Android modules keep the DougBot namespace in Gradle, Kotlin and Expo", () => {
+  for (const name of readdirSync(MODULES)) {
+    const dir = join(MODULES, name);
+    if (!readdirSync(dir).includes("android")) continue;
+    const android = join(dir, "android");
+    const namespace = /namespace "([^"]+)"/.exec(readFileSync(join(android, "build.gradle"), "utf8"))?.[1];
+    expect(namespace).toStartWith("app.dougbot.");
+    const sources = kotlin(join(android, "src/main/java"));
+    expect(sources.length).toBeGreaterThan(0);
+    for (const source of sources) {
+      expect(readFileSync(source, "utf8")).toContain(`package ${namespace}`);
+    }
+    const expo = JSON.parse(readFileSync(join(dir, "expo-module.config.json"), "utf8"));
+    for (const module of expo.android.modules) expect(module).toStartWith(`${namespace}.`);
+  }
+});
+
 describe("native modules' queues", () => {
   test("only an AsyncFunction asks for a queue", () => {
     const sources = kotlin(MODULES).map((path) => ({

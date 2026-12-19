@@ -66,6 +66,7 @@ import {
   legacyServerFolder,
   nativeBundleDir,
   osName,
+  ownServerFolder,
   runnerBinary,
   serverFolder,
 } from "./paths";
@@ -88,7 +89,6 @@ import {
   goBack,
   installed,
   installVersionAsync,
-  KEEP_BACKUPS,
   localStamp,
   loopbackUrl,
   makePrivateDir,
@@ -99,6 +99,7 @@ import {
   portFree,
   portOf,
   prepare,
+  pruneBackups,
   putBack,
   readEnv,
   setNotHeldCheck,
@@ -138,7 +139,7 @@ const STOPS_WINDOW_MS = 600_000;
 /** The page's own lines and the server's (and the setup's timeline), kept for "Copy details". */
 const STDERR_LINES = 60;
 
-/** Exit codes of `agentes-server` (`EXIT` in its native entry). `OTHER_BUILD`: another build (agentes.chat, a fork) migrated the database. */
+/** Exit codes of `dougbot-server` (`EXIT` in its native entry). `OTHER_BUILD`: another build (agentes.chat, a fork) migrated the database. */
 const EXIT = { LOCKED: 3, UPGRADE: 4, PORT: 5, OTHER_BUILD: 6 } as const;
 
 /** What Windows itself needs in a program's environment; a Mac and Linux have none of them. */
@@ -300,7 +301,7 @@ const launchArgs = (launch: Launch, args: readonly string[]): string[] => [
   launch.folder.path,
 ];
 
-/** `agentes-server <args> --data <folder>` to its end (migrate, db dump/restore), at most `waitMs` and until `stop` says so. */
+/** `dougbot-server <args> --data <folder>` to its end (migrate, db dump/restore), at most `waitMs` and until `stop` says so. */
 export function launchRun(launch: Launch, args: readonly string[], waitMs: number, stop: () => boolean): Promise<Ran> {
   return runProgram(launch.bun, launchArgs(launch, args), waitMs, stop, { env: launchEnv() });
 }
@@ -457,7 +458,7 @@ function folderServer(folder: Folder, file: string, slowOk = true): number | nul
  */
 function notHeld(folder: Folder): void {
   const live = liveServer(folder.lock());
-  if (live) throw new Error(`another agentes-server (pid ${live.pid}) uses ${folder.path}`);
+  if (live) throw new Error(`another dougbot-server (pid ${live.pid}) uses ${folder.path}`);
 }
 
 setNotHeldCheck(notHeld);
@@ -1256,8 +1257,8 @@ async function watch(child: ChildProcess, generation: number, port: number, f: F
     // Its host homes pause until it answers again (the next sync starts them).
     void runners.rescan();
   }
-  if (signal !== null) note(`agentes-server exited with signal ${signal}`);
-  else if (code !== null) note(`agentes-server exited with ${code}`);
+  if (signal !== null) note(`dougbot-server exited with signal ${signal}`);
+  else if (code !== null) note(`dougbot-server exited with ${code}`);
   switch (next.kind) {
     case "nothing":
       setPhase("stopped");
@@ -1622,7 +1623,7 @@ export function load(): void {
   const hold = here.hold;
   inner.here = here;
   // Before anything reads it: the app's own server out of the folder it shared with the agentes.chat app.
-  folderPath = settleServerFolder(serverFolder(), legacyServerFolder(), here.run || here.owner, note);
+  folderPath = settleServerFolder(ownServerFolder(), legacyServerFolder(), here.run || here.owner, note);
   // A brand-new setup finished today: don't interrupt its first day with a catch-up nightly backup 60 s after launch.
   if (here.installed_on === today()) inner.nightlyTried = here.installed_on;
   nightly();
@@ -2198,7 +2199,7 @@ export async function backup(): Promise<string> {
     throw "the copy didn't finish";
   }
   if (process.platform !== "win32") chmodSync(out, 0o600);
-  for (const old of backupFiles(f.backups()).slice(KEEP_BACKUPS)) rmSync(old.path, { force: true });
+  pruneBackups(f.backups());
   inner.backupProblem = copyOut(out) ? null : "copy";
   emitStatus();
   return out;
@@ -2228,7 +2229,7 @@ function copyOut(file: string): boolean {
     note(`backup: it didn't reach ${dir}`);
     return false;
   }
-  for (const old of backupFiles(dir).slice(KEEP_BACKUPS)) rmSync(old.path, { force: true });
+  pruneBackups(dir);
   return true;
 }
 

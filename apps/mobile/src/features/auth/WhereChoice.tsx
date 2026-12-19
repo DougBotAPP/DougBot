@@ -10,14 +10,15 @@ import { useTheme } from "@/ui/theme";
  * The brand over the question: the name as the signature writes it (Doug in Manrope 800, Bot in 500, IDENTIDADE.md §3),
  * what DougBot is in one line, then the question.
  */
-export function WhereBrand() {
+export function WhereBrand({ welcome }: { welcome: boolean }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
+  const title = t(welcome ? "mobile.auth.demo.welcome" : "mobile.auth.where.title");
   const short = useWindowDimensions().height < SHORT;
   if (short)
     return (
       <Text variant="title" tone="ink" style={styles.center} accessibilityRole="header">
-        {t("mobile.auth.where.title")}
+        {title}
       </Text>
     );
   return (
@@ -32,7 +33,7 @@ export function WhereBrand() {
         {t("mobile.auth.where.tagline")}
       </Text>
       <Text variant="title" tone="ink" style={[styles.center, styles.ask]} accessibilityRole="header">
-        {t("mobile.auth.where.title")}
+        {title}
       </Text>
     </View>
   );
@@ -53,6 +54,7 @@ export function WhereChoice({
   onOther,
   onGet,
   onCloud,
+  onDemo,
 }: {
   /** One's own server this phone already points at: its answer goes on there first. */
   current: string | null;
@@ -66,6 +68,7 @@ export function WhereChoice({
   onGet: () => void;
   /** Sign in on DougBot Cloud, for who was invited there. */
   onCloud: () => void;
+  onDemo?: () => void;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -75,6 +78,7 @@ export function WhereChoice({
   return (
     <View style={[styles.list, short && styles.listShort]}>
       <View style={styles.actions}>
+        {onDemo ? <Button variant="primary" wide glow label={t("mobile.auth.demo.try")} onPress={onDemo} /> : null}
         {current ? (
           <>
             <Button
@@ -87,7 +91,13 @@ export function WhereChoice({
             <Button variant="secondary" wide label={t("mobile.auth.where.ownOther")} onPress={onOther} />
           </>
         ) : (
-          <Button variant="primary" wide glow label={t("mobile.auth.where.own")} onPress={onAddress} />
+          <Button
+            variant={onDemo ? "secondary" : "primary"}
+            wide
+            glow={!onDemo}
+            label={t("mobile.auth.where.own")}
+            onPress={onAddress}
+          />
         )}
         <Button
           variant="secondary"
@@ -133,7 +143,6 @@ export function WhereChoice({
           </View>
         ) : null}
       </View>
-      {/* Neither a code nor an invitation (a curious download from a store): the download page, to run one's own. */}
       <AuthLink lead={t("mobile.auth.where.neither")} label={t("auth.flow.getServer")} onPress={onGet} />
     </View>
   );

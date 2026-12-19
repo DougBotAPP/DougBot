@@ -98,7 +98,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Zacznij od nowa lub odinstaluj",
         blocks: [
           "Wszystko, co DougBot trzyma na tym komputerze, jest w folderach w twoim folderze domowym, nie w aplikacji. Dlatego przeniesienie aplikacji do Kosza niczego z tego nie usuwa i nie zatrzymuje DougBot, jeśli działa.",
-          "Żeby zacząć od nowa, naciśnij **Wymaż i zacznij od nowa…** w **Preferencje\u00a0›\u00a0Serwery**. DougBot zatrzymuje się tutaj, a wszystko, co zawiera, trafia do nowego folderu w twoim folderze domowym, nazwanego `DougBot erased` z datą tego dnia, i zostaje tam, dopóki go nie usuniesz. To, co jego agenci trzymali na tym komputerze, na przykład ich przeglądarki i logowania, zostaje usunięte z `.dougbot-runner`. Jego przestrzenie robocze znikają dla wszystkich, którzy z nich korzystają. Potem otwiera się okno powitalne i konfigurujesz go od nowa z nowym kontem właściciela. Pliki agentów, w `dougbot` lub `agentes` w twoim folderze domowym, zostają tam, gdzie są.",
+          "Żeby zacząć od nowa, naciśnij **Wymaż i zacznij od nowa…** w **Preferencje\u00a0›\u00a0Serwery**. DougBot zatrzymuje się tutaj, a wszystko, co zawiera, trafia do nowego folderu w twoim folderze domowym, nazwanego `DougBot erased` z datą tego dnia, i zostaje tam, dopóki go nie usuniesz. To, co jego agenci trzymali na tym komputerze, na przykład ich przeglądarki i logowania, zostaje usunięte z `.dougbot-runner`. Jego przestrzenie robocze znikają dla wszystkich, którzy z nich korzystają. Potem otwiera się okno powitalne i konfigurujesz go od nowa z nowym kontem właściciela. Pliki agentów, w `dougbot` w twoim folderze domowym, zostają tam, gdzie są.",
           "Żeby później go przywrócić, zakończ aplikację, odłóż na bok nowszy folder `.dougbot`, jeśli jest, zmień nazwę folderu `DougBot erased` na `.dougbot`, otwórz aplikację i skonfiguruj go ponownie na tym komputerze. Wraca ze swoimi przestrzeniami roboczymi i właścicielem, tak jak były. To, co jego agenci trzymali na tym komputerze, nie wraca, więc muszą zalogować się ponownie.",
           "Żeby całkowicie usunąć DougBot z tego komputera:",
           {
@@ -106,7 +106,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "Wyłącz **Otwieraj po zalogowaniu** w **Preferencje\u00a0›\u00a0Ogólne**.",
               "Zakończ aplikację. Samo zamknięcie okna nie wystarczy. Na Macu kliknij jej ikonę w Docku i wybierz **Zakończ DougBot** w menu DougBot u góry ekranu albo naciśnij ⌘Q. Na Windowsie i Linuksie kliknij ikonę DougBot przy zegarze i wybierz **Zakończ DougBot**. Jeśli zapyta **Zakończyć DougBot?**, naciśnij **Zakończ**.",
               "Usuń aplikację. Na Macu przenieś ją do Kosza. Na Windowsie i Linuksie odinstaluj ją jak każdą inną aplikację.",
-              "Usuń te foldery ze swojego folderu domowego. Są w nich twoje dane, a po usunięciu nie da się ich odzyskać, więc najpierw zrób kopię w innym miejscu, jeśli możesz ich jeszcze potrzebować: `.dougbot` (wiadomości, pliki, konta, ustawienia i kopie zapasowe), każdy folder `DougBot erased`, `.dougbot-runner` (to, co agenci trzymają na tym komputerze, na przykład ich przeglądarki i logowania) i `dougbot` lub `agentes` (pliki agentów). Foldery, których nazwa zaczyna się od kropki, są ukryte. Na Macu otwórz swój folder domowy w Finderze i naciśnij ⇧⌘. (Shift, Command i klawisz kropki), żeby je pokazać.",
+              "Usuń te foldery ze swojego folderu domowego. Są w nich twoje dane, a po usunięciu nie da się ich odzyskać, więc najpierw zrób kopię w innym miejscu, jeśli możesz ich jeszcze potrzebować: `.dougbot` (wiadomości, pliki, konta, ustawienia i kopie zapasowe), każdy folder `DougBot erased`, `.dougbot-runner` (to, co agenci trzymają na tym komputerze, na przykład ich przeglądarki i logowania) i `dougbot` (pliki agentów). Foldery, których nazwa zaczyna się od kropki, są ukryte. Na Macu otwórz swój folder domowy w Finderze i naciśnij ⇧⌘. (Shift, Command i klawisz kropki), żeby je pokazać.",
               "Usuń foldery samej aplikacji. Są w nich tylko jej ustawienia, logowania jej okna i logi. Na Macu: wszystko, czego nazwa zaczyna się od `app.dougbot.desktop`, w folderach Application Support, Caches, HTTPStorages, Logs, Preferences i WebKit w `~/Library`, oraz `DougBot.plist` w `~/Library/LaunchAgents`. Na Windowsie: `%APPDATA%\\app.dougbot.desktop` i `%LOCALAPPDATA%\\app.dougbot.desktop`. Na Linuksie: `~/.config/app.dougbot.desktop` i `~/.local/share/app.dougbot.desktop`. Na Macu, żeby otworzyć jeden z tych folderów, naciśnij ⇧⌘G w Finderze i wpisz jego ścieżkę, na przykład `~/Library/Caches`.",
             ],
           },
@@ -127,12 +127,12 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
             list: ["Zamknij aplikację, a potem zrzuć bazę danych kopią serwera, którą ma aplikacja. Na Macu:"],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out dougbot.sql',
           },
           {
             list: [
               "[Zainstaluj DougBot na serwerze](/help/install-on-a-server), jeszcze go nie uruchamiając: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. W jego `.env` wpisz w `DOUGBOT_SECRET` wartość `DOUGBOT_SECRET` (`AGENTES_SECRET` w folderze utworzonym przez starszą wersję) z `~/.dougbot/.env`, w miejsce tej utworzonej przez konfigurację, a potem uruchom tylko bazę danych: `docker compose up -d postgres`.",
-              "Wczytaj zrzut: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
+              "Wczytaj zrzut: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < dougbot.sql`.",
               "Uruchom go przez `docker compose up -d`, skopiuj do niego `~/.dougbot/files`, jak pokazuje pełny przewodnik, i zaloguj się jak wcześniej.",
             ],
           },

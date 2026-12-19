@@ -1,7 +1,7 @@
 #!/bin/sh
 # Restores one backup of deploy/backup/backup.sh (https://dougbot.app/docs/install-on-a-server#backups),
 # with the app and the WhatsApp gateway stopped, from the same bucket settings (S3_*, S3_BACKUP_BUCKET):
-#   restore.sh STAMP      the backup agentes-STAMP (as `backup.sh list` shows, 20261020-030000)
+#   restore.sh STAMP      the backup dougbot-STAMP (as `backup.sh list` shows, 20261020-030000)
 #   restore.sh latest     the newest one
 # Into the Postgres of DATABASE_URL: the app's database under its name there, each other database
 # (evogo_*) under its own. A database that has tables is replaced only with RESTORE_REPLACE=yes, and
@@ -37,21 +37,30 @@ db_url() { printf '%s/%s%s' "${base%/*}" "$1" "$query"; }
 admin=$(db_url postgres)
 
 stamp=${1:?usage: restore.sh STAMP | latest}
-if [ "$stamp" = latest ]; then
-  stamp=$(rclone lsf --max-depth 1 --files-only --include 'agentes-*.dump' --include 'agentes-*.dump.age' "$bucket" |
-    sed -n 's/^agentes-\([0-9]\{8\}-[0-9]\{6\}\)\.dump\(\.age\)\{0,1\}$/\1/p' | sort | tail -n 1)
+prefix=dougbot
+case $stamp in
+  agentes-*) prefix=agentes; stamp=${stamp#agentes-} ;;
+  dougbot-*) stamp=${stamp#dougbot-} ;;
+esac
+if [ "$stamp" = latest ] && [ "$prefix" = dougbot ]; then
+  stamp=$(rclone lsf --max-depth 1 --files-only --include 'dougbot-*.dump' --include 'dougbot-*.dump.age' "$bucket" |
+    sed -n 's/^dougbot-\([0-9]\{8\}-[0-9]\{6\}\)\.dump\(\.age\)\{0,1\}$/\1/p' | sort | tail -n 1)
   [ -n "$stamp" ] || fail "no backup in the bucket"
 fi
-parts=$(rclone lsf --max-depth 1 --files-only --include "agentes-${stamp}.*" "$bucket")
+case $stamp in
+  [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]) ;;
+  *) fail "expected a backup stamp such as 20261020-030000" ;;
+esac
+parts=$(rclone lsf --max-depth 1 --files-only --include "${prefix}-${stamp}.*" "$bucket")
 case $parts in
-  *"agentes-${stamp}.dump"*) ;;
-  *) fail "agentes-${stamp} has no database dump in the bucket (backup.sh list shows them)" ;;
+  *"${prefix}-${stamp}.dump"*) ;;
+  *) fail "${prefix}-${stamp} has no database dump in the bucket (backup.sh list shows them)" ;;
 esac
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 umask 077
-say "bringing agentes-${stamp} down: $(echo "$parts" | tr '\n' ' ')"
+say "bringing ${prefix}-${stamp} down: $(echo "$parts" | tr '\n' ' ')"
 for part in $parts; do
   rclone copyto "${bucket}/${part}" "$work/$part"
   case $part in
@@ -69,12 +78,12 @@ tables() {
 }
 exists() { [ "$(psql "$admin" -tAqc "select 1 from pg_database where datname = '$1'")" = 1 ]; }
 target() { # the database a dump goes into
-  case ${1#"agentes-${stamp}"} in
+  case ${1#"${prefix}-${stamp}"} in
     .dump) echo "$main" ;;
-    *) name=${1#"agentes-${stamp}."} && echo "${name%.dump}" ;;
+    *) name=${1#"${prefix}-${stamp}."} && echo "${name%.dump}" ;;
   esac
 }
-dumps=$(cd "$work" && ls -1 "agentes-${stamp}".*dump 2>/dev/null)
+dumps=$(cd "$work" && ls -1 "${prefix}-${stamp}".*dump 2>/dev/null)
 for dump in $dumps; do
   pg_restore --list "$work/$dump" >/dev/null || fail "$dump doesn't read as a dump"
   db=$(target "$dump")
@@ -82,9 +91,9 @@ for dump in $dumps; do
     fail "the database $db has tables: restore into an empty one, or set RESTORE_REPLACE=yes to replace it"
   fi
 done
-archive="$work/agentes-${stamp}.files.tar.gz"
+archive="$work/${prefix}-${stamp}.files.tar.gz"
 if [ -f "$archive" ]; then
-  gzip -t "$archive" || fail "agentes-${stamp}.files.tar.gz doesn't read as an archive"
+  gzip -t "$archive" || fail "${prefix}-${stamp}.files.tar.gz doesn't read as an archive"
   if [ -n "${RESTORE_FILES_DIR:-}" ] && [ -n "$(ls -A "$RESTORE_FILES_DIR" 2>/dev/null)" ] && [ "$replace" != yes ]; then
     fail "$RESTORE_FILES_DIR has files: set RESTORE_REPLACE=yes to replace them"
   fi
@@ -104,15 +113,15 @@ if [ -f "$archive" ]; then
     tar -xzf "$archive" -C "$RESTORE_FILES_DIR"
     say "files restored into $RESTORE_FILES_DIR"
   else
-    say "agentes-${stamp}.files.tar.gz not restored: set RESTORE_FILES_DIR to the files volume"
+    say "${prefix}-${stamp}.files.tar.gz not restored: set RESTORE_FILES_DIR to the files volume"
   fi
 fi
-if [ -f "$work/agentes-${stamp}.secret" ]; then
+if [ -f "$work/${prefix}-${stamp}.secret" ]; then
   if [ -n "${RESTORE_SECRET_FILE:-}" ]; then
-    cp "$work/agentes-${stamp}.secret" "$RESTORE_SECRET_FILE"
+    cp "$work/${prefix}-${stamp}.secret" "$RESTORE_SECRET_FILE"
     say "the master secret is in $RESTORE_SECRET_FILE: DOUGBOT_SECRET in .env must be this one"
   else
     say "the backup has the master secret: set RESTORE_SECRET_FILE to have it written"
   fi
 fi
-say "agentes-${stamp} restored"
+say "${prefix}-${stamp} restored"

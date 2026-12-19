@@ -11,6 +11,28 @@
     "or": "oder"
   },
   "auth": {
+    "demo": {
+      "welcome": "Wie möchtest du starten?",
+      "try": "Doug ohne Anmeldung kennenlernen",
+      "example": "Demo mit fiktiven Daten",
+      "intro": "Hallo, ich bin Doug!",
+      "prompt": "Was soll ich mit dieser Notiz machen?",
+      "meeting": "Besprechung mit Lia",
+      "note": "Bia schickt heute das Angebot für das Schaufenster. Wenn Lia bis Freitag zustimmt, kann Caio es am Montag einbauen.",
+      "askTasks": "Aufgaben ordnen",
+      "askDraft": "Lia schreiben",
+      "tasks": "Wer macht was?",
+      "quote": "Bia schickt heute das Angebot.",
+      "approve": "Lia bestätigt das Angebot bis Freitag.",
+      "install": "Nach der Freigabe baut Caio das Schaufenster am Montag ein.",
+      "draft": "Entwurf für Lia",
+      "message": "Hallo Lia! Bia schickt dir heute das Angebot für das Schaufenster. Kannst du uns bis Freitag Bescheid geben? Mit deiner Zustimmung kann Caio es am Montag einbauen.",
+      "start": "Erste Schritte mit Doug",
+      "computer": "Starte am Computer",
+      "download": "Öffne diese Adresse am Computer, um DougBot kostenlos zu installieren.",
+      "copy": "Installationslink kopieren",
+      "copyFailed": "Kopieren fehlgeschlagen. Halte die Adresse gedrückt, um sie zu kopieren."
+    },
     "skyLabel": "Himmel mit Agenten",
     "social": {
       "failed": "Die Anmeldung klappt gerade nicht. Versuch es noch einmal.",

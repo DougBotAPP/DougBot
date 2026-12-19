@@ -339,6 +339,22 @@ describe("backups and the night", () => {
     expect(f.localStamp(new Date(2026, 10, 9, 7, 5, 3))).toBe("2026-11-09-070503");
   });
 
+  test("pruning a shared backup directory leaves old and unrelated archives available", () => {
+    const legacy = "agentes-2026-11-09-030000.tar.gz";
+    for (const name of [
+      legacy,
+      "dougbot-notes.tar.gz",
+      ...[10, 11, 12].map((day) => `dougbot-2026-11-${day}-030000.tar.gz`),
+    ]) {
+      writeFileSync(join(root, name), "x");
+    }
+    expect(f.backupFiles(root)).toHaveLength(4);
+    f.pruneBackups(root);
+    expect(f.backupFiles(root)).toHaveLength(3);
+    expect(existsSync(join(root, legacy))).toBe(true);
+    expect(existsSync(join(root, "dougbot-notes.tar.gz"))).toBe(true);
+  });
+
   test("a restore that failed puts back what was there", () => {
     const dir = join(root, "folder");
     const aside = join(root, "aside");
@@ -446,10 +462,10 @@ describe("a database another build migrated", () => {
   });
 
   test("its database is kept beside the new one, named with the day and a number when that name is taken", () => {
-    const first = "/home/ana/.agentes/db-other-app-2026-12-06";
-    expect(f.otherAppFolder("/home/ana/.agentes", "2026-12-06", () => false)).toBe(first);
-    expect(f.otherAppFolder("/home/ana/.agentes", "2026-12-06", (p) => p === first)).toBe(`${first}-2`);
-    expect(f.otherAppFolder("/home/ana/.agentes", "2026-12-06", () => true)).toBeNull();
+    const first = "/home/ana/.dougbot/db-other-app-2026-12-06";
+    expect(f.otherAppFolder("/home/ana/.dougbot", "2026-12-06", () => false)).toBe(first);
+    expect(f.otherAppFolder("/home/ana/.dougbot", "2026-12-06", (p) => p === first)).toBe(`${first}-2`);
+    expect(f.otherAppFolder("/home/ana/.dougbot", "2026-12-06", () => true)).toBeNull();
   });
 
   /** The app's own server here on a database another build migrated: its server program exits 6 at every start. */
@@ -476,7 +492,7 @@ describe("a database another build migrated", () => {
     const status = ls.status(false);
     expect([status.otherBuild, status.phase, status.keptDb]).toEqual([true, "failing", null]);
     // One start, not three.
-    expect(ls.notes().filter((l) => l === "agentes-server exited with 6")).toHaveLength(1);
+    expect(ls.notes().filter((l) => l === "dougbot-server exited with 6")).toHaveLength(1);
     expect(ls.otherBuild()).toBe(true);
     const to = await ls.otherBuildFromWindow("fresh");
     expect(to).toMatch(/db-other-app-\d{4}-\d{2}-\d{2}$/);
@@ -619,14 +635,14 @@ describe("running a program, and the server on the loopback", () => {
 describe("a server left by an app that ended", () => {
   test("Windows finds the folder in its command line whatever the case and the slashes", () => {
     const line =
-      '"C:\\Users\\Ana\\AppData\\Local\\bun.exe" C:\\Users\\ana\\.agentes\\versions\\0.8.29\\server\\native.js --until-stdin-ends --data C:/Users/Ana/.agentes';
-    expect(ls.namesFolder(line, "C:\\Users\\Ana\\.agentes", true)).toBe(true);
-    expect(ls.namesFolder(line, "C:\\Users\\Other\\.agentes", true)).toBe(false);
+      '"C:\\Users\\Ana\\AppData\\Local\\bun.exe" C:\\Users\\ana\\.dougbot\\versions\\0.8.29\\server\\native.js --until-stdin-ends --data C:/Users/Ana/.dougbot';
+    expect(ls.namesFolder(line, "C:\\Users\\Ana\\.dougbot", true)).toBe(true);
+    expect(ls.namesFolder(line, "C:\\Users\\Other\\.dougbot", true)).toBe(false);
   });
 
   test("a Mac and Linux compare the path as it is", () => {
-    const line = "/x/bun /home/a/.agentes/versions/1/server/native.js --data /home/a/.agentes";
-    expect(ls.namesFolder(line, "/home/a/.agentes", false)).toBe(true);
-    expect(ls.namesFolder(line, "/home/A/.agentes", false)).toBe(false);
+    const line = "/x/bun /home/a/.dougbot/versions/1/server/native.js --data /home/a/.dougbot";
+    expect(ls.namesFolder(line, "/home/a/.dougbot", false)).toBe(true);
+    expect(ls.namesFolder(line, "/home/A/.dougbot", false)).toBe(false);
   });
 });

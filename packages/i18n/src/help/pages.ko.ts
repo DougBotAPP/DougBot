@@ -98,7 +98,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "처음부터 다시 시작하거나 제거하기",
         blocks: [
           "DougBot이 이 컴퓨터에 저장하는 모든 것은 앱 안이 아니라 홈 폴더의 폴더들에 있어요. 그래서 앱을 휴지통으로 옮겨도 아무것도 지워지지 않고, 실행 중인 DougBot도 멈추지 않아요.",
-          "처음부터 다시 시작하려면 **환경설정\u00a0›\u00a0서버**에서 **지우고 처음부터 시작…**을 누르세요. 이 컴퓨터의 DougBot이 멈추고, 담긴 모든 것은 홈 폴더의 새 폴더(이름은 `DougBot erased`와 그날 날짜)로 옮겨져 직접 지울 때까지 남아요. 에이전트가 이 컴퓨터에 저장해 둔 것(예: 브라우저와 로그인 정보)은 `.dougbot-runner`에서 삭제돼요. 그 워크스페이스는 쓰던 모든 사람이 쓸 수 없게 돼요. 그다음 환영 창이 열리고, 새 소유자 계정으로 다시 설정해요. 홈 폴더의 `dougbot` 또는 `agentes`에 있는 에이전트 파일은 그 자리에 그대로 남아요.",
+          "처음부터 다시 시작하려면 **환경설정\u00a0›\u00a0서버**에서 **지우고 처음부터 시작…**을 누르세요. 이 컴퓨터의 DougBot이 멈추고, 담긴 모든 것은 홈 폴더의 새 폴더(이름은 `DougBot erased`와 그날 날짜)로 옮겨져 직접 지울 때까지 남아요. 에이전트가 이 컴퓨터에 저장해 둔 것(예: 브라우저와 로그인 정보)은 `.dougbot-runner`에서 삭제돼요. 그 워크스페이스는 쓰던 모든 사람이 쓸 수 없게 돼요. 그다음 환영 창이 열리고, 새 소유자 계정으로 다시 설정해요. 홈 폴더의 `dougbot`에 있는 에이전트 파일은 그 자리에 그대로 남아요.",
           "나중에 되돌리려면 앱을 종료하고, 더 새로운 `.dougbot` 폴더가 있으면 다른 곳으로 옮긴 다음, `DougBot erased` 폴더의 이름을 `.dougbot`로 바꾸고, 앱을 열어 이 컴퓨터에서 다시 설정하세요. 워크스페이스와 소유자가 그대로인 채로 시작돼요. 에이전트가 이 컴퓨터에 저장해 둔 것은 돌아오지 않으니, 에이전트는 다시 로그인해야 해요.",
           "이 컴퓨터에서 DougBot을 완전히 제거하려면:",
           {
@@ -106,7 +106,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
               "**환경설정\u00a0›\u00a0일반**에서 **로그인할 때 열기**를 끄세요.",
               "앱을 종료하세요. 창을 닫는 것만으로는 종료되지 않아요. Mac에서는 Dock의 아이콘을 클릭한 다음 화면 위쪽의 DougBot 메뉴에서 **DougBot 종료**를 고르거나 ⌘Q를 누르세요. Windows와 Linux에서는 시계 옆의 DougBot 아이콘을 클릭하고 **DougBot 종료**를 고르세요. **DougBot을 종료할까요?**라고 물으면 **종료**를 누르세요.",
               "앱을 삭제하세요. Mac에서는 휴지통으로 옮기세요. Windows와 Linux에서는 다른 앱처럼 제거하세요.",
-              "홈 폴더에서 다음 폴더를 삭제하세요. 내 데이터가 들어 있고 삭제하면 되돌릴 수 없으니, 나중에 필요할 수 있다면 먼저 다른 곳에 백업해 두세요. `.dougbot`(메시지, 파일, 계정, 설정, 백업), 모든 `DougBot erased` 폴더, `.dougbot-runner`(에이전트가 이 컴퓨터에 저장한 것, 예를 들어 브라우저와 로그인 정보), `dougbot` 또는 `agentes`(에이전트 파일). 이름이 점으로 시작하는 폴더는 숨겨져 있어요. Mac에서는 Finder에서 홈 폴더를 열고 ⇧⌘.(Shift, Command, 마침표 키)를 누르면 보여요.",
+              "홈 폴더에서 다음 폴더를 삭제하세요. 내 데이터가 들어 있고 삭제하면 되돌릴 수 없으니, 나중에 필요할 수 있다면 먼저 다른 곳에 백업해 두세요. `.dougbot`(메시지, 파일, 계정, 설정, 백업), 모든 `DougBot erased` 폴더, `.dougbot-runner`(에이전트가 이 컴퓨터에 저장한 것, 예를 들어 브라우저와 로그인 정보), `dougbot`(에이전트 파일). 이름이 점으로 시작하는 폴더는 숨겨져 있어요. Mac에서는 Finder에서 홈 폴더를 열고 ⇧⌘.(Shift, Command, 마침표 키)를 누르면 보여요.",
               "앱 자체의 폴더를 삭제하세요. 앱 설정, 창의 로그인 정보, 로그만 들어 있어요. Mac: `~/Library`의 Application Support, Caches, HTTPStorages, Logs, Preferences, WebKit 폴더에서 이름이 `app.dougbot.desktop`으로 시작하는 모든 것과 `~/Library/LaunchAgents`의 `DougBot.plist`. Windows: `%APPDATA%\\app.dougbot.desktop`과 `%LOCALAPPDATA%\\app.dougbot.desktop`. Linux: `~/.config/app.dougbot.desktop`과 `~/.local/share/app.dougbot.desktop`. Mac에서 이 폴더들을 열려면 Finder에서 ⇧⌘G를 누르고 경로(예: `~/Library/Caches`)를 입력하세요.",
             ],
           },
@@ -127,12 +127,12 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
             list: ["앱을 종료한 다음, 앱에 들어 있는 서버로 데이터베이스를 덤프하세요. Mac에서는:"],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out dougbot.sql',
           },
           {
             list: [
               "[서버에 DougBot을 설치](/help/install-on-a-server)하되 아직 시작하지 마세요: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. 그 서버의 `.env`에서 `DOUGBOT_SECRET`를 설정이 만든 값 대신 `~/.dougbot/.env`의 `DOUGBOT_SECRET`(이전 버전이 만든 폴더에서는 `AGENTES_SECRET`) 값으로 바꾼 뒤, 데이터베이스만 시작하세요: `docker compose up -d postgres`.",
-              "덤프를 불러오세요: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
+              "덤프를 불러오세요: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < dougbot.sql`.",
               "`docker compose up -d`로 시작하고, 전체 가이드에 나온 대로 `~/.dougbot/files`를 복사한 다음, 전처럼 로그인하세요.",
             ],
           },

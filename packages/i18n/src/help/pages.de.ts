@@ -98,7 +98,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Neu anfangen oder deinstallieren",
         blocks: [
           "Alles, was DougBot auf diesem Computer speichert, liegt in Ordnern in deinem Benutzerordner, nicht in der App. Wenn du die App in den Papierkorb legst, wird also nichts davon gelöscht, und DougBot stoppt nicht, falls es läuft.",
-          "Um neu anzufangen, drück **Löschen und neu anfangen…** in **Einstellungen\u00a0›\u00a0Server**. DougBot stoppt hier, und alles, was es enthält, wird in einen neuen Ordner in deinem Benutzerordner verschoben, der `DougBot erased` mit dem Datum des Tages heißt. Dort bleibt es, bis du ihn löschst. Was seine Agenten auf diesem Computer gespeichert hatten, etwa ihre Browser und Anmeldungen, wird aus `.dougbot-runner` gelöscht. Seine Workspaces verschwinden für alle, die sie nutzen. Danach öffnet sich das Willkommensfenster, und du richtest es mit einem neuen Inhaber-Konto neu ein. Die Dateien der Agenten, in `dougbot` oder `agentes` in deinem Benutzerordner, bleiben, wo sie sind.",
+          "Um neu anzufangen, drück **Löschen und neu anfangen…** in **Einstellungen\u00a0›\u00a0Server**. DougBot stoppt hier, und alles, was es enthält, wird in einen neuen Ordner in deinem Benutzerordner verschoben, der `DougBot erased` mit dem Datum des Tages heißt. Dort bleibt es, bis du ihn löschst. Was seine Agenten auf diesem Computer gespeichert hatten, etwa ihre Browser und Anmeldungen, wird aus `.dougbot-runner` gelöscht. Seine Workspaces verschwinden für alle, die sie nutzen. Danach öffnet sich das Willkommensfenster, und du richtest es mit einem neuen Inhaber-Konto neu ein. Die Dateien der Agenten, in `dougbot` in deinem Benutzerordner, bleiben, wo sie sind.",
           "Um es später zurückzuholen, beende die App, leg einen neueren Ordner `.dougbot` beiseite, falls es einen gibt, benenne den Ordner `DougBot erased` in `.dougbot` um, öffne die App und richte es auf diesem Computer wieder ein. Es startet mit seinen Workspaces und seinem Eigentümer, wie sie waren. Was seine Agenten auf diesem Computer gespeichert hatten, kommt nicht zurück, sie müssen sich also neu anmelden.",
           "So entfernst du DougBot ganz von diesem Computer:",
           {
@@ -106,7 +106,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
               "Schalte **Bei der Anmeldung öffnen** unter **Einstellungen\u00a0›\u00a0Allgemein** aus.",
               "Beende die App. Das Fenster zu schließen reicht nicht. Auf einem Mac klickst du auf ihr Symbol im Dock und wählst im Menü DougBot oben am Bildschirm **DougBot beenden**, oder du drückst ⌘Q. Unter Windows und Linux klickst du auf das DougBot-Symbol neben der Uhr und wählst **DougBot beenden**. Fragt sie **DougBot beenden?**, drück **Beenden**.",
               "Lösch die App. Auf einem Mac legst du sie in den Papierkorb. Unter Windows und Linux deinstallierst du sie wie jede andere App.",
-              "Lösch diese Ordner in deinem Benutzerordner. Sie enthalten deine Daten, und einmal gelöscht kommen sie nicht zurück. Leg also vorher woanders ein Backup ab, falls du sie noch brauchen könntest: `.dougbot` (Nachrichten, Dateien, Konten, Einstellungen und Backups), jeden Ordner `DougBot erased`, `.dougbot-runner` (was die Agenten auf diesem Computer speichern, etwa ihre Browser und Anmeldungen) und `dougbot` oder `agentes` (die Dateien der Agenten). Ordner, deren Name mit einem Punkt beginnt, sind ausgeblendet. Auf einem Mac öffnest du deinen Benutzerordner im Finder und drückst ⇧⌘. (Umschalt, Befehl und die Punkttaste), um sie zu zeigen.",
+              "Lösch diese Ordner in deinem Benutzerordner. Sie enthalten deine Daten, und einmal gelöscht kommen sie nicht zurück. Leg also vorher woanders ein Backup ab, falls du sie noch brauchen könntest: `.dougbot` (Nachrichten, Dateien, Konten, Einstellungen und Backups), jeden Ordner `DougBot erased`, `.dougbot-runner` (was die Agenten auf diesem Computer speichern, etwa ihre Browser und Anmeldungen) und `dougbot` (die Dateien der Agenten). Ordner, deren Name mit einem Punkt beginnt, sind ausgeblendet. Auf einem Mac öffnest du deinen Benutzerordner im Finder und drückst ⇧⌘. (Umschalt, Befehl und die Punkttaste), um sie zu zeigen.",
               "Lösch die Ordner der App selbst. Sie enthalten nur ihre Einstellungen, die Anmeldungen ihres Fensters und ihre Protokolle. Auf einem Mac: alles, dessen Name mit `app.dougbot.desktop` beginnt, in den Ordnern Application Support, Caches, HTTPStorages, Logs, Preferences und WebKit von `~/Library`, und `DougBot.plist` in `~/Library/LaunchAgents`. Unter Windows: `%APPDATA%\\app.dougbot.desktop` und `%LOCALAPPDATA%\\app.dougbot.desktop`. Unter Linux: `~/.config/app.dougbot.desktop` und `~/.local/share/app.dougbot.desktop`. Auf einem Mac öffnest du einen dieser Ordner, indem du im Finder ⇧⌘G drückst und seinen Pfad eingibst, etwa `~/Library/Caches`.",
             ],
           },
@@ -129,12 +129,12 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out dougbot.sql',
           },
           {
             list: [
               "[Installiere DougBot auf einem Server](/help/install-on-a-server), ohne ihn schon zu starten: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. Setz in seiner `.env` `DOUGBOT_SECRET` auf den Wert von `DOUGBOT_SECRET` (`AGENTES_SECRET` in einem Ordner einer älteren Version) aus `~/.dougbot/.env`, anstelle des von der Einrichtung erzeugten, und starte dann nur die Datenbank: `docker compose up -d postgres`.",
-              "Lade den Dump: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
+              "Lade den Dump: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < dougbot.sql`.",
               "Starte es mit `docker compose up -d`, kopiere `~/.dougbot/files` hinein, wie es die vollständige Anleitung zeigt, und melde dich an wie vorher.",
             ],
           },

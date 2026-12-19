@@ -34,9 +34,11 @@ describe("the help page on starting over and uninstalling", () => {
     expect(builder.appId).toBe("app.dougbot.desktop");
     expect(builder.productName).toBe("DougBot");
     // The login item is named after the app (`migrateLoginItem` in autostart.ts), the Mac's LaunchAgent files included.
-    expect(read("apps/desktop/electron/main/autostart.ts")).toContain('["agentes.plist", "DougBot.plist"]');
+    expect(read("apps/desktop/electron/main/autostart.ts")).toContain('"LaunchAgents", "DougBot.plist"');
     const selfHosting = read("SELF_HOSTING.md");
     expect(FOLDERS.filter((f) => !selfHosting.includes(f))).toEqual([]);
+    expect(selfHosting).toContain(`native.js db dump --data ~/${SERVER_FOLDER} `);
+    expect(selfHosting).not.toMatch(/~\/\.dougbot\/app\/.*--data ~\/\.agentes\b/);
     // A terminal install keeps running as its own service after the app quits.
     const trash = selfHosting.slice(selfHosting.indexOf("**The Trash removes nothing.**"));
     expect(trash.slice(0, trash.indexOf("\n- "))).toContain("service uninstall");
@@ -46,6 +48,11 @@ describe("the help page on starting over and uninstalling", () => {
     test(`${code}: names the app's own buttons and menus, and every folder`, () => {
       const linesOf = (id: string) =>
         pages["run-on-your-computer"]?.sections.find((s) => s.id === id)?.blocks.flatMap(lines) ?? [];
+      const moving = linesOf("moving").join("\n");
+      expect(moving).toContain(`native.js db dump --data ~/${SERVER_FOLDER} --out dougbot.sql`);
+      expect(moving).toContain("psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < dougbot.sql");
+      expect(moving).toContain("AGENTES_SECRET");
+      expect(linesOf("uninstall").join("\n")).not.toMatch(/`\.?agentes(?:-runner)?`|agentes\.chat/i);
       const section = pages["run-on-your-computer"]?.sections.find((s) => s.id === "uninstall");
       // The pages are read under DougBot's name, as the docs show them (`brandText`); so are the app's strings.
       const text = brandText(linesOf("uninstall").join("\n"));

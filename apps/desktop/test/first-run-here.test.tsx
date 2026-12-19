@@ -67,7 +67,10 @@ async function firstRun(
 }
 
 function screenOf(el: HTMLElement, opened: string[], tailscale: string[], host: FakeHost) {
-  const button = (name: string) => [...el.querySelectorAll("button")].find((b) => b.textContent?.includes(name));
+  const button = (name: string) => {
+    const scope = document.querySelector('[role="dialog"]') ?? el;
+    return [...scope.querySelectorAll("button")].find((b) => b.textContent?.includes(name));
+  };
   return {
     el,
     opened,
@@ -112,14 +115,13 @@ function switchRows(el: HTMLElement) {
 
 describe("The first screen (doug-0154)", () => {
   for (const platform of ["first", "windows", "linux"] as const) {
-    test(`Google publishes before owner registration, without collecting local credentials (${platform})`, () =>
+    test(`Google waits for publication consent and omits the local draft (${platform})`, () =>
       firstRun(
         platform,
         async ({ el, host, press, until }) => {
           await until(() => el.querySelector("form.dk-fr__here"));
-          expect(el.querySelector(".dk-fr__who")).toBeNull();
           expect(el.querySelector(".dk-fr__language")?.textContent).toContain("English");
-          expect(el.textContent).toContain("Cloudflare");
+          await act(async () => typeInto(el.querySelector('input[type="email"]'), "draft@example.com"));
           const calls: unknown[] = [];
           const install = host.installLocalServer;
           host.installLocalServer = async (choice) => {
@@ -129,11 +131,17 @@ describe("The first screen (doug-0154)", () => {
           host.chooseServer = async (server, page) => {
             calls.push([server, page]);
           };
+          await press("Continue with Google");
+          expect(document.querySelector('[role="dialog"]')?.textContent).toContain("goes online through Cloudflare");
           expect(calls).toEqual([]);
+          await press("Cancel");
+          expect(el.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("draft@example.com");
+          expect(calls).toEqual([]);
+          await press("Continue with Google");
           await press("Sign up with Google and publish on mydoug.app");
           await until(() => calls.length === 2);
           expect(calls).toEqual([
-            { google: true, reach: "managed", usage: true },
+            { google: true, reach: "managed", usage: false },
             ["https://ana.doug.example", "/desktop/handover#token=fake"],
           ]);
           expect(el.textContent).toContain("Finish signing up with Google in your browser");
@@ -143,22 +151,73 @@ describe("The first screen (doug-0154)", () => {
       ));
   }
 
+  test("a local submission needs a real draft, focuses the first error and sends only the trimmed owner details", () =>
+    firstRun("first", async ({ el, host, press, until }) => {
+      await until(() => el.querySelector(".dk-fr__who"));
+      const calls: unknown[] = [];
+      host.installLocalServer = async (choice) => void calls.push(choice);
+      const name = el.querySelector<HTMLInputElement>('input[autocomplete="name"]');
+      const email = el.querySelector<HTMLInputElement>('input[type="email"]');
+      expect(name?.value).toBe("Ana Souza");
+      expect(email?.value).toBe("");
+      expect(document.activeElement).toBe(email);
+      await press("Open DougBot only on this Mac");
+      expect(email?.getAttribute("aria-invalid")).toBe("true");
+      await act(async () => {
+        typeInto(name, "  ");
+        typeInto(email, "invalid");
+      });
+      await press("Open DougBot only on this Mac");
+      expect(document.activeElement).toBe(name);
+      expect(name?.getAttribute("aria-invalid")).toBe("true");
+      await act(async () => typeInto(name, "  Carla Dias  "));
+      await press("Open DougBot only on this Mac");
+      expect(document.activeElement).toBe(email);
+      expect(calls).toEqual([]);
+      await act(async () => typeInto(email, "carla@example.com"));
+      await press("Open DougBot only on this Mac");
+      expect(calls).toEqual([{ name: "Carla Dias", email: "carla@example.com", reach: false, usage: false }]);
+    }));
+
+  test("usage is a separate opt-in and does not publish the server", () =>
+    firstRun(
+      "first",
+      async (screen) => {
+        const { el, host, press, until } = screen;
+        await until(() => el.querySelector(".dk-fr__who"));
+        await press("Access and privacy");
+        await act(async () => el.querySelector<HTMLButtonElement>("#here-usage")?.click());
+        await press("Access and privacy");
+        await startSetup(screen);
+        await until(() => el.querySelector('.dk-fr__steps > li:last-child[data-state="done"]'));
+        expect(await host.localServer()).toMatchObject({ reach: false, publicTunnel: null, usage: true });
+      },
+      { here: { pace: 10 } },
+    ));
+
   test("a failed Google publication offers local setup without a public address", () =>
     firstRun(
       "first",
       async ({ el, host, press, until, button }) => {
-        await until(() => button("Registrar com Google"));
+        await until(() => button("Continuar com Google"));
+        await press("Acesso e privacidade");
+        await act(async () => el.querySelector<HTMLButtonElement>("#here-reach")?.click());
+        await press("Continuar com Google");
         await press("Registrar com Google");
         await until(() => button("Usar conta local"));
         expect(el.textContent).toContain("Não foi possível abrir o cadastro");
         await press("Usar conta local");
         expect(el.querySelector("#here-reach")?.getAttribute("aria-checked")).toBe("false");
         expect((await host.localServer()).owner).toBe(false);
+        await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
+        await press("Abrir DougBot só neste Mac");
+        await until(() => el.querySelector('.dk-fr__steps > li:last-child[data-state="done"]'));
+        expect(await host.localServer()).toMatchObject({ owner: true, reach: false, publicTunnel: null, usage: false });
       },
       { lang: "pt-BR", here: { pace: 10, fail: "reach" } },
     ));
 
-  test("a new team here at once: the title, one sentence, the two fields, usage, Start, and the other ways under it", () => {
+  test("a local account immediately, with access and usage off behind a disclosure and the other ways in", () => {
     const chosen: (string | undefined)[] = [];
     return firstRun(
       "first",
@@ -170,19 +229,28 @@ describe("The first screen (doug-0154)", () => {
         expect(el.querySelector('[role="radio"]')).toBeNull();
         expect(el.querySelector(".dk-fr__back")).toBeNull();
         expect(el.querySelector(".dk-choose__where")?.getAttribute("data-kind")).toBe("mac");
-        await press("Use a local account");
+        expect(button("Use a local account")).toBeUndefined();
+        expect(el.querySelector('[role="switch"]')).toBeNull();
+        expect(el.textContent).not.toContain("Cloudflare");
+        expect(el.textContent).not.toContain("Tailscale");
+        expect(button("Open DougBot only on this Mac")?.type).toBe("submit");
+        expect(button("Continue with Google")?.type).toBe("button");
         const form = el.querySelector("form.dk-fr__here") as HTMLElement;
         expect([...form.querySelectorAll(".ac-field label")].map((l) => l.textContent)).toEqual([
           "Your name",
           "Your email",
         ]);
+        expect(button("Access and privacy")?.getAttribute("aria-expanded")).toBe("false");
+        await press("Access and privacy");
+        expect(button("Access and privacy")?.getAttribute("aria-expanded")).toBe("true");
         expect(el.querySelector("#here-reach")?.getAttribute("aria-checked")).toBe("false");
+        expect(el.querySelector("#here-usage")?.getAttribute("aria-checked")).toBe("false");
         expect(switchRows(el).map((row) => row.label)).toEqual([
           "From anywhere · DougBot domain",
           "Send anonymous usage statistics to DougBot",
         ]);
         expect(switchRows(el)[0]?.hint).toContain("Cloudflare, which handles HTTPS");
-        expect(button("Start")?.getAttribute("type")).toBe("submit");
+        await press("Access and privacy");
         expect(el.querySelector(".dk-choose__more")?.textContent).toBe("Have a server already? Sign in by its address");
         await press("I already have an account on dougbot.app");
         expect(chosen).toEqual(["/login"]);
@@ -284,8 +352,11 @@ describe("Run DougBot on this Mac", () => {
           "It ran here before, and its data is still in ~/.dougbot.",
         );
         expect(el.querySelector(".dk-fr__who")).toBeNull();
+        expect(el.querySelector("#here-reach")?.getAttribute("aria-checked")).toBe("true");
+        expect(el.querySelector("#here-usage")?.getAttribute("aria-checked")).toBe("true");
+        expect(el.querySelector('[aria-haspopup="dialog"]')).toBeNull();
       },
-      { here: { run: false } },
+      { here: { run: false, reach: "managed", usage: true } },
     ));
 
   test("running with no account left: the window opens on the form, says so, and Start makes the new owner", () => {
@@ -645,12 +716,10 @@ const pressEscape = () =>
   act(async () => void window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })));
 
 /** The first screen's form with an email typed in, then Start (in the window's language). */
-async function startSetup({ el, press, until }: ReturnType<typeof screenOf>, words = { start: "Start" }) {
+async function startSetup({ el, until }: ReturnType<typeof screenOf>) {
   await until(() => el.querySelector("form.dk-fr__here"));
-  if (!el.querySelector('input[type="email"]'))
-    await press(words.start === "Começar" ? "Usar conta local" : "Use a local account");
   await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
-  await press(words.start);
+  await act(async () => el.querySelector<HTMLButtonElement>('form.dk-fr__here button[type="submit"]')?.click());
   await until(() => el.querySelector(".dk-fr__setup"));
 }
 
@@ -667,6 +736,7 @@ describe("Setting it up here", () => {
         await until(() => screen.el.querySelector('.dk-fr__steps > li:last-child[data-state="done"]'));
         expect(await screen.host.localServer()).toMatchObject({
           reach: false,
+          usage: false,
           publicTunnel: null,
           publicUrl: "http://127.0.0.1:4310",
         });
@@ -678,15 +748,17 @@ describe("Setting it up here", () => {
     firstRun(
       "first",
       async (screen) => {
-        await screen.press("Usar conta local");
+        await screen.press("Acesso e privacidade");
         await until(() => screen.el.querySelector("#here-reach"));
         expect(switchRows(screen.el)[0]?.label).toBe("De qualquer lugar · domínio do DougBot");
         expect(switchRows(screen.el)[0]?.line).toContain("Cloudflare");
         await act(async () => screen.el.querySelector<HTMLButtonElement>("#here-reach")?.click());
         expect(screen.el.querySelector("#here-reach")?.getAttribute("aria-checked")).toBe("true");
-        await startSetup(screen, { start: "Começar" });
+        await screen.press("Acesso e privacidade");
+        expect(screen.button("Abrir DougBot e publicar em mydoug.app")?.type).toBe("submit");
+        await startSetup(screen);
         await until(() => screen.el.querySelector('.dk-fr__steps > li:last-child[data-state="done"]'));
-        expect(await screen.host.localServer()).toMatchObject({ reach: true, publicTunnel: "ready" });
+        expect(await screen.host.localServer()).toMatchObject({ reach: true, publicTunnel: "ready", usage: false });
         expect(screen.tailscale).toEqual([]);
       },
       { lang: "pt-BR", here: { pace: 10, tailscale: "missing" } },
@@ -698,10 +770,10 @@ describe("Setting it up here", () => {
       "first",
       async (screen) => {
         const { el, host, press } = screen;
-        await press("Usar conta local");
+        await press("Acesso e privacidade");
         await until(() => el.querySelector("#here-reach"));
         await act(async () => el.querySelector<HTMLButtonElement>("#here-reach")?.click());
-        await startSetup(screen, { start: "Começar" });
+        await startSetup(screen);
         await until(() => screen.button("Usar só neste Mac"));
         expect(el.querySelector(".dk-fr__setup h1")?.textContent).toBe("O DougBot já roda neste Mac");
         expect(el.querySelector('[role="alert"]')?.textContent).toContain("O endereço do DougBot não respondeu.");
@@ -967,7 +1039,7 @@ describe("Setting it up here", () => {
           expect(retry.nextSibling).toBeNull();
           // It opens Preferences on Servers, where reach is turned on again.
           await act(async () => retry.click());
-          expect(localStorage.getItem("agentes.desktop.prefsTab")).toBe('"servers"');
+          expect(localStorage.getItem("dougbot.desktop.prefsTab")).toBe('"servers"');
         },
         { here: { fail: "reach", reason, pace: 10 }, host: viaAdd },
       );
@@ -1000,7 +1072,7 @@ describe("Setting it up here", () => {
         expect((el.querySelector('input[type="email"]') as HTMLInputElement).value).toBe("ana@example.com");
         // The switches as they were set, though the undone setup reads as reach off and usage on.
         await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-        expect([switchOn("here-reach"), switchOn("here-usage")]).toEqual(["true", "false"]);
+        expect([switchOn("here-reach"), switchOn("here-usage")]).toEqual(["true", "true"]);
       },
       {
         here: { hold: "account", pace: 10 },
@@ -1081,11 +1153,10 @@ describe("Setting it up here", () => {
       "first",
       async (screen) => {
         const { el, until, press, button, host } = screen;
-        await press("Use a local account");
         // As `startSetup`, but its first step fails at once: the question replaces the steps.
         await until(() => el.querySelector("form.dk-fr__here"));
         await act(async () => typeInto(el.querySelector('input[type="email"]'), "ana@example.com"));
-        await press("Start");
+        await press("Open DougBot only on this Mac");
         await until(() => el.querySelector("h1")?.textContent === "Another app's database is in this folder");
         expect(el.querySelector(".dk-fr__setup")).toBeNull();
         expect(el.querySelector(".dk-lead")?.textContent).toBe(
@@ -1192,7 +1263,7 @@ describe("Setting it up here", () => {
       "first",
       async (screen) => {
         const { el, until } = screen;
-        await startSetup(screen, { start: "Começar" });
+        await startSetup(screen);
         await until(() => stepOf(el, "Criando a sua conta")?.dataset.state === "active");
         expect(el.querySelector(".dk-fr__setup h1")?.textContent).toBe("Preparando tudo");
         expect(runButtons(el)).toEqual(["Cancelar"]);

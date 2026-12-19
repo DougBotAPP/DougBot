@@ -824,15 +824,54 @@ body[data-window="popover"] {
 }
 /* The first screen's start (docs/adr/doug-0154-start-here.md): the form keeps its own height in the middle of the
    column, so the lines under Start stay right under it; its fields 16 apart, as every form's. */
+.dk-start .dk-choose__main {
+  justify-content: safe center;
+}
+.dk-start .dk-choose__main > * {
+  flex-shrink: 0;
+}
 .dk-start .dk-fr__here {
   flex: none;
-  margin-top: 20px;
-  gap: 16px;
+  margin-top: var(--space-4);
+  gap: var(--form-gap);
 }
-.dk-start .dk-choose__go {
+.dk-start .dk-fr__who {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--form-gap);
+}
+.dk-start__options {
+  align-self: flex-start;
+}
+.dk-start__actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.dk-start .dk-start__actions .dk-choose__go {
   margin-top: 0;
+  min-height: var(--control-h-lg);
+}
+.dk-start__actions .ac-btn,
+.ac-dialog__foot .dk-start__publish {
+  height: auto;
+  min-height: var(--control-h-md);
+  padding-block: var(--space-2);
   white-space: normal;
   text-wrap: balance;
+}
+.ac-dialog__foot .dk-start__publish .ac-btn__label {
+  overflow: visible;
+}
+@media (max-width: 640px) {
+  .dk-choose.dk-start {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dk-start .dk-choose__sky {
+    display: none;
+  }
+  .dk-start .dk-choose__main {
+    padding: var(--space-4);
+  }
 }
 
 .dk-fr__back {

@@ -279,11 +279,17 @@ describe("where a server may be", () => {
     );
     // A terminal install from before, still in `~/.agentes`: after DougBot's own folder, the usual ports once each.
     mkdirSync(join(root, ".agentes"), { recursive: true });
-    writeFileSync(join(root, ".agentes/server.json"), '{"url":"http://127.0.0.1:4310"}');
+    writeFileSync(join(root, ".agentes/server.json"), '{"url":"http://127.0.0.1:4516"}');
+    expect(here(root)).not.toContain("http://127.0.0.1:4516");
+    writeFileSync(
+      join(root, ".agentes/.env"),
+      "# DougBot on this computer, with its database built in (agentes-server). The guide:\n",
+    );
     const found = find(root, { MagicDNSSuffix: "tail1234.ts.net" });
     expect(found.map((c) => [c.server, c.where])).toEqual([
       ["https://agentes.tail1234.ts.net", "here"],
       ["http://127.0.0.1:4311", "here"],
+      ["http://127.0.0.1:4516", "here"],
       ["http://127.0.0.1:4310", "here"],
       ["http://127.0.0.1:3000", "here"],
       ["https://dougbot.tail1234.ts.net", "tailnet"],

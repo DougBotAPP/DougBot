@@ -132,7 +132,7 @@ Usage:
       Shows a code and a link. Confirm it on the site, signed in, and this computer is connected.
       Paired with that server before (even if it was removed there): it comes back as the same
       computer, with its name, permissions and agents, when you may manage it.
-      --dir      the folder agents work in (default ~/agentes)
+      --dir      the folder agents work in (default ~/dougbot)
       --no-exec  files and uploads only (agents can't run commands)
       --new      connect as a new computer instead
   dougbot-runner pair --server <url> --enroll-file <path> [--dir <workspace>] [--name <name>] [--no-exec]

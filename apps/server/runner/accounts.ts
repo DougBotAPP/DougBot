@@ -14,7 +14,6 @@ import {
 import { chmod, lchown, lstat, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { AGENT_WORKER_HOMES, GROK_ACCOUNT_HOMES } from "@dougbot/adapters/command-policy";
 import {
   ACCOUNT_KINDS,
   ACCOUNT_LOGIN_TTL_MS,
@@ -93,6 +92,7 @@ import {
   resolveCommand,
 } from "./executors";
 import { readSmallJson, writeJson } from "./json-file";
+import { AGENT_WORKER_HOMES, GROK_ACCOUNT_HOMES } from "./names";
 import {
   antigravityUsage,
   checkClaudeToken,

@@ -15,7 +15,14 @@ import { errorCode } from "@dougbot/client/lib/errors";
 import { settingUp } from "@dougbot/client/lib/guards";
 import { sendingNews } from "@dougbot/client/lib/join-requests";
 import { teamThinks } from "@dougbot/client/lib/no-ai";
-import { type CompanyAnswers, companyContext, companyOf, railState, stepIndex } from "@dougbot/client/lib/onboarding";
+import {
+  type CompanyAnswers,
+  companyContext,
+  companyOf,
+  firstRunFlow,
+  railState,
+  stepIndex,
+} from "@dougbot/client/lib/onboarding";
 import { can } from "@dougbot/client/lib/permissions";
 import { finishOnboarding, isRightHand, RIGHT_HAND_DEFAULT } from "@dougbot/client/lib/right-hand";
 import {
@@ -54,7 +61,6 @@ import { usePersonPhoto } from "../shared/photo";
 import { TextArea } from "../shared/TextArea";
 import { DougUnavailable } from "./DougUnavailable";
 import {
-  type FirstRunScreen,
   firstRunChoices,
   firstRunScreen,
   orgNameFromEmail,
@@ -97,7 +103,8 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
   const qc = useQueryClient();
   const gate = useOrgGate();
   const me = useQuery({ ...meQuery(api), refetchOnWindowFocus: "always" });
-  const authConfig = useAuthConfig().data;
+  const config = useAuthConfig();
+  const authConfig = config.data;
   const { colors: c } = useTheme();
   const [created, setCreated] = useState<{ orgId: string; generalChannelId: string } | null>(null);
   // Profissional tapped before the workspace exists: the company's screen, which makes it.
@@ -106,6 +113,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
   const [suggested, setSuggested] = useState<string | null>(null);
   const [companyTyped, setCompany] = useState<CompanyAnswers | null>(null);
   const [pending, setPending] = useState(false);
+  const [creating, setCreating] = useState<"solo" | "personal" | "team" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [allTeams, setAllTeams] = useState(false);
   const [emails, setEmails] = useState("");
@@ -155,7 +163,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
     team: team.length,
     picked: null,
     personal,
-    funnel: { thinks, passed },
+    funnel: { thinks, passed, localOnly: !authConfig || authConfig.localOnly },
   });
   const screen = firstRunScreen(rail.at, orgId !== null, pro);
   useEffect(() => setPolling(screen === "ai"), [screen]);
@@ -163,9 +171,14 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
   const deciding =
     lodi !== undefined && thinks === undefined && !status.isError && (screen === "ai" || screen === "open");
   const known =
-    orgId === null || (settings.data !== undefined && agents.data !== undefined && mine !== undefined && !deciding);
+    orgId === null ||
+    (settings.data !== undefined &&
+      agents.data !== undefined &&
+      mine !== undefined &&
+      (authConfig !== undefined || config.isError) &&
+      !deciding);
 
-  const onTemplates = orgId !== null && screen === "template";
+  const onTemplates = orgId !== null && !pending && screen === "template";
   const gallery = useTeamTemplates(orgId ?? "", i18n.language, onTemplates);
   const doug = useDougTemplate(orgId ?? "", i18n.language, onTemplates && !personal);
   // A server that should offer the whole team and can't for now says why, over the teams it has.
@@ -209,6 +222,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
     } catch (e) {
       setError(stepFailedText(t, e, i18n.language));
     } finally {
+      setCreating(null);
       setPending(false);
     }
   };
@@ -222,8 +236,10 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
     });
 
   /** The workspace made by the first answer that needs one: Pessoal, or the company's Avançar. */
-  const create = (mode: "personal" | "team") =>
+  const create = (choice: "personal" | "solo" | "team") =>
     run(async () => {
+      setCreating(choice);
+      const mode = choice === "personal" ? "personal" : "team";
       let id = orgId;
       const zone = phoneTimezone();
       if (!id) {
@@ -238,6 +254,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
         await api.orgs.updateSettings(id, { name: orgName });
       }
       if (mode === "team") await api.orgs.updateSettings(id, { context: companyContext(t, company) });
+      if (choice !== "team") await api.orgs.saveOnboarding(id, { step: "agents" });
       const made = id;
       await Promise.all([
         qc.prefetchQuery({ queryKey: keys.settings(made), queryFn: () => api.orgs.settings(made) }),
@@ -306,7 +323,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
   // Everything answered (agents that think already, a step answered elsewhere): it opens.
   const opening = useRef(false);
   useEffect(() => {
-    if (!known || screen !== "open" || opening.current) return;
+    if (!known || pending || screen !== "open" || opening.current) return;
     opening.current = true;
     void open();
   });
@@ -332,7 +349,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
   );
 
   const loadFailed = settings.error ?? agents.error;
-  if (!me.data || !known || screen === "open")
+  if (!me.data || !known || screen === "open" || (creating && orgId && screen === "template"))
     return (
       <View style={[styles.screen, styles.wait, { backgroundColor: c.bg }]}>
         {error || loadFailed ? (
@@ -352,7 +369,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
               }}
             />
           </>
-        ) : screen === "open" ? (
+        ) : screen === "open" || creating ? (
           <Text tone="muted" style={CENTER}>
             {t("onboarding.first.opening")}
           </Text>
@@ -361,10 +378,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
       </View>
     );
 
-  // The screens after the first, as the web's dots: a company's, a personal workspace's fewer.
-  const flow: FirstRunScreen[] = personal
-    ? ["type", "template", ...(rail.steps.includes("plan") ? (["plan"] as const) : []), "ai"]
-    : ["type", "company", "template", ...(rail.steps.includes("plan") ? (["plan"] as const) : []), "ai", "people"];
+  const flow = firstRunFlow(rail.steps, personal);
   const at = flow.indexOf(screen);
   const busy = pending || apply.isPending;
   const companyReady = orgName !== "" && aboutContext(t, company.business, company.line) !== "";
@@ -518,9 +532,17 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
           <Button
             variant="primary"
             wide
-            label={t("onboarding.first.next")}
-            loading={pending}
-            disabled={!companyReady}
+            label={t("onboarding.first.solo")}
+            loading={creating === "solo"}
+            disabled={!companyReady || busy}
+            onPress={() => void create("solo")}
+          />
+          <Button
+            variant="secondary"
+            wide
+            label={t("onboarding.first.chooseTeam")}
+            loading={creating === "team"}
+            disabled={!companyReady || busy}
             onPress={() => void create("team")}
           />
           {unconfirmed ? <ConfirmationNote email={email} /> : null}
@@ -669,7 +691,7 @@ export function OnboardingFlow({ onLeave, another }: { onLeave?: () => void; ano
             wide
             label={t("onboarding.flow.ai.later")}
             disabled={busy}
-            onPress={() => void keep("ai")}
+            onPress={() => void (rail.steps.includes("people") ? keep("ai") : open())}
           />
         </>
       ) : screen === "people" ? (

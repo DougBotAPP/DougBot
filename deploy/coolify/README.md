@@ -8,7 +8,7 @@ under Environment Variables names another. Coolify supplies the domain and every
 in this folder names a host or holds a value.
 
 ```
-docker-compose.yaml   the stack: agentes, postgres, whatsapp, meeting-egress, meeting-bot, and the
+docker-compose.yaml   the stack: dougbot, postgres, whatsapp, meeting-egress, meeting-bot, and the
                       metadata a Coolify template needs
 ```
 
@@ -35,6 +35,10 @@ domain — certificate issued, `PUBLIC_URL` following the domain, both container
 
 ## 1. Create the resource
 
+**For a new installation only.** If the resource already exists, read §8 before enabling
+automatic deployment. Each resource has its own network and volumes. Leave those names scoped
+to the resource, especially when another installation runs on the same host.
+
 1. **New resource → Application → Public repository**, with this repository's URL.
 2. **Build pack: `Docker Compose`**.
 3. **Base Directory: `/deploy/coolify`**, **Docker compose location: `/docker-compose.yaml`**.
@@ -50,15 +54,13 @@ them by hand:
 
 | Variable | What it is |
 | --- | --- |
-| `SERVICE_URL_AGENTES_3000` | The app's domain, routed to port 3000. Managed from **Domains**. |
+| `SERVICE_URL_DOUGBOT_3000` | The app's domain, routed to port 3000. Managed from **Domains**. |
 | `PUBLIC_URL` | That address without the port. The exact address people open: sign-in, the only browser origin allowed to change anything, and every link the app sends. |
-| `DOUGBOT_SECRET` | Signs sessions and encrypts every key an organization stores (model providers, connectors, mailboxes, databases). Coolify keeps its value as `SERVICE_HEX_64_AGENTESSECRET`, a name that stays so the value does. Never change it on a running instance. |
-| `SERVICE_PASSWORD_POSTGRES` | The database password, used only inside `DATABASE_URL`. |
+| `DOUGBOT_SECRET` | Signs sessions and encrypts every key an organization stores (model providers, connectors, mailboxes, databases). Never change it on a running instance. |
+| `SERVICE_PASSWORD_POSTGRES` | The database password and the default key for the bundled services. |
+| `POSTGRES_USER`, `POSTGRES_DB` | Both default to `dougbot`. Keep the original values on an existing volume. |
 | `DOUGBOT_IMAGE` | The image to run. Defaults to `ghcr.io/dougbotapp/dougbot:latest`; a version tag or a digest holds a version. |
 | `DOUGBOT_MEMORY` | The cap on the app's memory, swap included. Defaults to `8g`. |
-
-A resource made before the DougBot names may have `AGENTES_IMAGE` and `AGENTES_MEMORY` instead: they are still
-read, and `DOUGBOT_*` wins when both are set.
 
 Coolify writes the resource's variables into `.env` in the deployment directory and passes that
 file to every container, so anything you add under Environment Variables reaches the app without
@@ -92,7 +94,7 @@ healthcheck reports `starting`; it settles after a minute or two on a fresh volu
 Confirm what the app sees:
 
 ```sh
-docker exec $(docker ps --format '{{.Names}}' | grep agentes | head -1) printenv PUBLIC_URL
+docker exec "${APP_CONTAINER:?set the exact app container ID shown by Coolify}" printenv PUBLIC_URL
 ```
 
 It must print `https://chat.example.com`, exactly as people type it: no trailing slash, no port.
@@ -123,7 +125,7 @@ Model keys are not here: each organization adds its own under **Settings → AI 
 - Sign in, and a second message in a channel arrives without reloading (WebSockets).
 - Send a small file in a chat and open **Drive**: uploaded files land on the `files` volume.
 - Create an agent with the organization's model key; it answers in a channel.
-- Both containers are healthy: `docker ps` shows `postgres` and `agentes` as `healthy`.
+- Both containers are healthy: `docker ps` shows `postgres` and `dougbot` as `healthy`.
 
 ## 7. Configure
 
@@ -148,10 +150,37 @@ Two defaults send data to the project that makes DougBot, the upstream DougBot b
   (counts, sizes, tokens used; never messages, files, names or sites).
 - `FEEDBACK_RELAY=true` sends what someone types into the feedback form, when they press send.
 
-`TELEMETRY=off` and `FEEDBACK_RELAY=false` stop both. `docker compose run --rm agentes
+`TELEMETRY=off` and `FEEDBACK_RELAY=false` stop both. `docker compose run --rm dougbot
 telemetry` prints exactly what the report would contain.
 
 ## 8. Upgrade
+
+### Resources created with the earlier template
+
+Before redeploying, check the service name in Coolify, the domain, and the mounts under
+**Persistent Storage**. Save the original master secret and database password in a password
+manager and take the backup in §9. In the **postgres** terminal, verify the existing connection
+without displaying passwords.
+
+```sh
+psql -X -w -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c 'SELECT current_user, current_database()'
+```
+
+If the app service is `agentes`, keep its Compose file or generate a compatible copy from
+this checkout with `sh deploy/coolify/legacy-compose.sh > docker-compose.legacy.yaml`.
+The script only writes YAML to standard output. Review it against your installed file,
+retain any custom settings, and use that copy **in the same resource**. For a Git application,
+place the copy in the deployment branch and set **Docker compose location** to the copy before
+upgrading. For a stored template, paste it into the existing resource.
+
+This keeps `SERVICE_URL_AGENTES_3000`, `SERVICE_HEX_64_AGENTESSECRET`, `AGENTES_SECRET`,
+`AGENTES_IMAGE`, `AGENTES_MEMORY` and the old database defaults. Keep the existing volumes,
+including `pgdata` and `files`. If only the database uses old names, set `POSTGRES_USER` and
+`POSTGRES_DB` to the verified names in the resource. Changing the variables does not rename
+anything in PostgreSQL. If the check fails, verify the volume and credentials before proceeding.
+Never generate a replacement master secret for a restored database.
+
+### Updating the image
 
 Change `DOUGBOT_IMAGE` to a version tag (`ghcr.io/dougbotapp/dougbot:1.4.0`) or leave it on
 `latest` and redeploy. Migrations run on boot; no separate step.
@@ -178,23 +207,34 @@ the fork's branch.
 
 ## 9. Backup and restore
 
-Everything lives in three places, and a backup of one alone is not a backup:
+Use the exact PostgreSQL container ID and the uploaded files volume shown for **this resource**.
+Set `PG_CONTAINER` and `FILES_VOLUME` accordingly. Stop writes while taking the pair and keep
+the current master secret (`DOUGBOT_SECRET` or the original `AGENTES_SECRET`) in a password manager.
 
 ```sh
-# 1. the database
-docker exec $(docker ps --format '{{.Names}}' | grep postgres | head -1) \
-  pg_dump -U agentes -d agentes -Fc > agentes-$(date +%F).dump
-
-# 2. the uploaded files (find the volume with: docker volume ls | grep files)
-docker run --rm -v <project>_files:/data -v "$PWD":/backup alpine \
-  tar czf /backup/files-$(date +%F).tgz -C /data .
-
-# 3. DOUGBOT_SECRET (SERVICE_HEX_64_AGENTESSECRET), from Environment Variables in Coolify, in a password manager
+set -eu
+umask 077
+backup=$(mktemp -d "$PWD/dougbot-backup.XXXXXXXX")
+docker exec "${PG_CONTAINER:?}" sh -ec 'exec pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/db.dump"
+docker exec -i "$PG_CONTAINER" pg_restore --list < "$backup/db.dump" >/dev/null
+docker volume inspect "${FILES_VOLUME:?}" >/dev/null
+docker run --rm -v "$FILES_VOLUME:/data:ro" alpine tar czf - -C /data . > "$backup/files.tgz"
 ```
 
-Without `DOUGBOT_SECRET`, a restored database has every organization's stored keys unreadable.
-Restore with the app stopped: `pg_restore -U agentes -d agentes --clean --if-exists`, unpack the
-files volume, set the same `DOUGBOT_SECRET`, deploy.
+Restore into an **empty** target database and files volume with the app stopped. Set the two
+variables to the verified target IDs and `backup` to the backup directory. Restore the original
+master secret before starting the app. The target user owns the restored objects even if the
+source role had another name.
+
+```sh
+set -eu
+docker exec -i "${PG_CONTAINER:?}" sh -ec 'exec pg_restore --exit-on-error --single-transaction --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "${backup:?}/db.dump"
+docker volume inspect "${FILES_VOLUME:?}" >/dev/null
+docker run --rm -i -v "$FILES_VOLUME:/data" alpine tar xzf - -C /data < "$backup/files.tgz"
+```
+
+These files cover the app. Back up the separate WhatsApp and meeting account volumes and
+the `evogo_*` databases as well if you need to preserve their sign-ins.
 
 Coolify's own scheduled backup works on databases it manages itself; the Postgres here is part
 of this resource, so it is not in that list. Run the commands above from a cron job or Coolify's

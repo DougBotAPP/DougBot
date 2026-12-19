@@ -1,4 +1,4 @@
-package chat.agentes.appicon
+package app.dougbot.appicon
 
 import android.content.ComponentName
 import android.content.Context

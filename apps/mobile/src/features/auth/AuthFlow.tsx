@@ -10,7 +10,6 @@ import {
   passwordState,
   webmailOf,
 } from "@dougbot/client/lib/text";
-import { DOWNLOAD_URL } from "@dougbot/i18n/docs";
 import { isAppLocale, localeInfo } from "@dougbot/i18n/locale";
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
@@ -21,7 +20,6 @@ import { Linking, Platform, Pressable, type TextInput, View } from "react-native
 import { PixelOrbit } from "@/agent/PixelOrbit";
 import { useLaunched } from "@/features/launch/launched";
 import { authClient } from "@/lib/auth";
-import { openLink } from "@/lib/open-link";
 import { serverUrl, setServer, useServer, useServerToReturn } from "@/lib/server";
 import { readValueSync, writeValue } from "@/lib/storage";
 import { signUpHere } from "@/lib/store";
@@ -42,6 +40,7 @@ import { Locked } from "@/ui/Locked";
 import { router } from "@/ui/navigation";
 import { Text } from "@/ui/Text";
 import { rememberConfirmationSent } from "./confirmation";
+import { DougDemo } from "./DougDemo";
 import { useHumanCheck } from "./HumanCheck";
 import {
   CheckCancelled,
@@ -56,7 +55,7 @@ import { pendingInvite } from "./invite";
 import { signInPurpose } from "./links";
 import { OwnerPasswordCommand } from "./OwnerPasswordCommand";
 import { WhereBrand, WhereChoice } from "./WhereChoice";
-import { firstSignInStep, leavingServer, movedServer } from "./where";
+import { firstSignInStep, leavingServer, movedServer, offersDougDemo } from "./where";
 
 /**
  * Sign in and sign up in one flow (like the web's `AuthPage`); on DougBot's own server it only signs in
@@ -154,6 +153,7 @@ export function AuthFlow({
   );
   const server = useServer();
   const [step, setStep] = useState<Step>(opening);
+  const [preview, setPreview] = useState<"demo" | "setup" | null>(null);
   useEffect(() => {
     if (server === CLOUD_SERVER && !choosingServer) void suggestPhoneLanguage();
   }, [server, choosingServer]);
@@ -508,11 +508,24 @@ export function AuthFlow({
     leavingServer(serverUrl());
     router.push("/server");
   };
-  // No server yet: the download page, where the computer's app (which runs one) is (doug-0060 addendum 2026-12-07).
-  const getOwn = () => openLink(DOWNLOAD_URL);
+  // On a phone /download offers this very app. Show the address to open on the computer instead.
+  const getOwn = () => setPreview("setup");
   // A server added while signed in to another (ADR 0154): its first step goes back there, nothing lost, when this
   // screen has nothing of its own to go back to.
   const returnTo = useServerToReturn();
+  const tryDoug = offersDougDemo(opening, ownNow, choosingServer, returnTo) ? () => setPreview("demo") : undefined;
+  if (preview) {
+    return (
+      <DougDemo
+        start={preview}
+        onExit={() => setPreview(null)}
+        onScan={() => {
+          setPreview(null);
+          scanOwn();
+        }}
+      />
+    );
+  }
   const onBack = backTo
     ? () => go(backTo)
     : router.canGoBack()
@@ -549,7 +562,7 @@ export function AuthFlow({
       expression={expression}
       overlay={human.view}
       subtitleStrong={strongLead}
-      brand={step === "where" ? <WhereBrand /> : undefined}
+      brand={step === "where" ? <WhereBrand welcome={!!tryDoug} /> : undefined}
       // The e-mail says where it goes before anything is typed: the Cloud's sign-in only takes who was invited there.
       place={step === "email" ? <ServerTag /> : undefined}
       footer={
@@ -592,6 +605,7 @@ export function AuthFlow({
               }}
             />
           ) : null}
+          {tryDoug ? <Button variant="secondary" wide label={t("mobile.auth.demo.try")} onPress={tryDoug} /> : null}
           <Button variant="secondary" wide label={t("mobile.auth.server.down.switchServer")} onPress={switchServer} />
           <Quiet label={t("mobile.auth.qr.email")} onPress={() => go("email")} />
           <Quiet label={t("mobile.auth.qr.scan")} onPress={scanOwn} />
@@ -599,6 +613,7 @@ export function AuthFlow({
       ) : null}
       {step === "where" ? (
         <WhereChoice
+          onDemo={tryDoug}
           signedIn={choosingServer}
           current={ownNow}
           onContinue={() => go("email")}

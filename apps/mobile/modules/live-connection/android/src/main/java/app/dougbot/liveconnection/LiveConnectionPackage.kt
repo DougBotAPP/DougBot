@@ -1,4 +1,4 @@
-package chat.agentes.liveconnection
+package app.dougbot.liveconnection
 
 import android.app.Activity
 import android.app.Application

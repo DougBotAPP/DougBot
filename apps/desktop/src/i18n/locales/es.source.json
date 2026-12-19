@@ -536,6 +536,15 @@
   "start.browser": {
     "value": "Finish signing up with Google in your browser"
   },
+  "start.openHere": {
+    "value": "Open DougBot only on this {{device}}"
+  },
+  "start.openPublic": {
+    "value": "Open DougBot and publish on mydoug.app"
+  },
+  "start.options": {
+    "value": "Access and privacy"
+  },
   "start.google": {
     "value": "Sign up with Google and publish on mydoug.app"
   },
@@ -1329,7 +1338,7 @@
     "value": "Erase DougBot on this {{device}}?"
   },
   "server.eraseBody": {
-    "value": "Its workspaces go for everyone who uses them, on every device. Its data moves to {{path}} and stays there. What its agents kept on this {{device}}, such as their browsers and sign-ins, is deleted. The agents' files in ~/agentes are yours and stay where they are. Then you set it up again with a new owner."
+    "value": "Its workspaces go for everyone who uses them, on every device. Its data moves to {{path}} and stays there. What its agents kept on this {{device}}, such as their browsers and sign-ins, is deleted. The agents' files in ~/dougbot are yours and stay where they are. Then you set it up again with a new owner."
   },
   "server.eraseConfirm": {
     "value": "Erase it"

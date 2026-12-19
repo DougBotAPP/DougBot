@@ -96,7 +96,7 @@ function migratedTemplate(): Promise<Blob> {
 }
 
 async function loadTemplate(): Promise<Blob> {
-  const file = join(tmpdir(), `agenteschat-test-template-${templateKey()}.tar`);
+  const file = join(tmpdir(), `dougbot-test-template-${templateKey()}.tar`);
   if (existsSync(file)) return new Blob([readFileSync(file)]);
 
   const client = new PGlite({ extensions: { vector } });
@@ -142,7 +142,7 @@ const TEMPLATE_LOCK = 4_242_018;
 
 async function createOnServer(serverUrl: string) {
   const template = await serverTemplate(serverUrl);
-  const name = `agenteschat_test_${crypto.randomUUID().replaceAll("-", "")}`;
+  const name = `dougbot_test_${crypto.randomUUID().replaceAll("-", "")}`;
   const admin = postgres(serverUrl, { max: 1, onnotice: () => {} });
   await admin.unsafe(`create database ${name} template ${template}`);
 
@@ -182,7 +182,7 @@ function serverTemplate(serverUrl: string): Promise<string> {
 }
 
 async function buildOnServer(serverUrl: string): Promise<string> {
-  const name = `agenteschat_template_${templateKey()}`;
+  const name = `dougbot_template_${templateKey()}`;
   const building = `${name}_new`;
   const admin = postgres(serverUrl, { max: 1, onnotice: () => {} });
   try {

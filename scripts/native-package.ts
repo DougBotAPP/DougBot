@@ -2,12 +2,12 @@
  * Builds DougBot to run without Docker (native mode, ADR 0060 §2):
  *
  *   bun scripts/native-package.ts folders [--out <dir>]
- *       <out>/agentes/<version>/: server/ (the bundled server, PGlite and the other packages with
+ *       <out>/dougbot/<version>/: server/ (the bundled server, PGlite and the other packages with
  *       WebAssembly in them, the migrations), web/ (the web app and the runner bundle), bin/ (the launcher, and
  *       room for `agent-browser`, `firecrawl-local` and ffmpeg, found there by the server), LICENSE, NOTICE and
  *       licenses/. The desktop app carries server/ and web/ from here.
  *   bun scripts/native-package.ts packages [--out <dir>] [--targets darwin-arm64,linux-x64,…]
- *       The folders, plus one package per computer, `agentes-native-<version>-<os>-<arch>.tar.gz`,
+ *       The folders, plus one package per computer, `dougbot-native-<version>-<os>-<arch>.tar.gz`,
  *       each with the pinned Bun for it (install.sh's version and SHA-256), and `native.json`, which
  *       the release signs (`native.json.sig`).
  *
@@ -86,7 +86,9 @@ export function shipDougTexts(server: string, from = DOUG_TEXTS_ENC): string {
   return `Doug team texts shipped sealed (${bytes.length} bytes)`;
 }
 
-export const packageName = (version: string, target: Target) => `agentes-native-${version}-${target}.tar.gz`;
+export const packageFolder = (version: string) => `dougbot/${version}`;
+/** The release manifest lists this file name and its digest. */
+export const packageName = (version: string, target: Target) => `dougbot-native-${version}-${target}.tar.gz`;
 
 /**
  * The launcher people and services run: the package's own Bun on its server, with the package's `bin/` first on the
@@ -100,6 +102,13 @@ PATH="$here:$PATH"
 export PATH
 exec "$here/../runtime/bun" "$here/../server/native.js" "$@"
 `;
+
+export function writeLaunchers(bin: string): void {
+  // Older installers invoke the original launcher inside this package.
+  for (const name of ["dougbot-server", "agentes-server"]) {
+    writeFileSync(join(bin, name), LAUNCHER, { mode: 0o755 });
+  }
+}
 
 /** Source maps (the web app's are most of its size) and drizzle-kit's schema snapshots aren't read at run time. */
 const notAtRunTime = (file: string) => file.endsWith(".map") || /[\\/]meta[\\/]\d+_snapshot\.json$/.test(file);
@@ -167,9 +176,9 @@ function copyLicenses(inputs: string[], into: string) {
   return seen.size;
 }
 
-/** `<out>/agentes/<version>`: everything but Bun. */
+/** `<out>/dougbot/<version>`: everything but Bun. */
 export async function buildFolders(out: string, version: string, dougTexts = DOUG_TEXTS_ENC) {
-  const base = join(out, "agentes", version);
+  const base = join(out, packageFolder(version));
   rmSync(base, { recursive: true, force: true });
   mkdirSync(base, { recursive: true });
 
@@ -210,8 +219,7 @@ export async function buildFolders(out: string, version: string, dougTexts = DOU
   for (const name of EXTERNAL) copyPackage(name, from[name] ?? join(ROOT, "packages/db"), server);
 
   mkdirSync(join(base, "bin"));
-  writeFileSync(join(base, "bin/agentes-server"), LAUNCHER);
-  chmodSync(join(base, "bin/agentes-server"), 0o755);
+  writeLaunchers(join(base, "bin"));
   for (const file of ["LICENSE", "NOTICE"]) cpSync(join(ROOT, file), join(base, file));
   cpSync(join(ROOT, "apps/desktop/resources/licenses/bun"), join(base, "licenses/bun"), { recursive: true });
   const inputs = [built, runner].flatMap((r) => Object.keys(r.metafile?.inputs ?? {}));
@@ -252,7 +260,7 @@ export async function buildPackages(out: string, version: string, targets: Targe
     cpSync(join(work, `bun-${bunTarget}`, "bun"), join(base, "runtime/bun"));
     chmodSync(join(base, "runtime/bun"), 0o755);
     const name = packageName(version, target);
-    sh(["tar", "-czf", join(out, name), "-C", out, `agentes/${version}`]);
+    sh(["tar", "-czf", join(out, name), "-C", out, packageFolder(version)]);
     manifest.files[target] = { name, sha256: await sha256(join(out, name)), size: statSync(join(out, name)).size };
     console.log(`${name}: ${(statSync(join(out, name)).size / 1e6).toFixed(1)} MB`);
   }

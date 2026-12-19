@@ -4,11 +4,12 @@ import { type AppLocale, isAppLocale, readyLocales } from "@dougbot/i18n/locale"
 import { Button, Icon, Input, ProviderLogo } from "@dougbot/ui";
 import { type CSSProperties, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { install } from "./landing/actions";
+import { directDownload, install } from "./landing/actions";
 import { CONNECTIONS, DESKTOP, GITHUB_URL, MODELS, SCREENS, SUPPORT_EMAIL, TEAM, WAYS } from "./landing/catalog";
 import { Doug, Face, Signature } from "./landing/Doug";
 import { watchDoug } from "./landing/gaze";
 import { bindLanding } from "./landing/interactions";
+import { vpsCommand } from "./landing/vps";
 import { bindWaitlist } from "./landing/waitlist";
 
 const SELF_HOST_COMMAND = "curl -fsSL https://dougbot.app/install | sh";
@@ -107,17 +108,15 @@ function Hero() {
         <p>{t(`${hero}.lead`)}</p>
         <div className="lp-actions">
           <Button size="lg" variant="primary" asChild>
-            <a href="#lista">
-              {t(`${hero}.join`)}
+            <a href="/download" data-start="">
+              <span>{t(`${hero}.install`)}</span>
               <Icon name="arrowRight" />
             </a>
           </Button>
-          <Stores />
+          <Button size="lg" asChild>
+            <a href="#lista">{t(`${hero}.join`)}</a>
+          </Button>
         </div>
-        <p className="lp-note">
-          <Icon name="lock" size={16} />
-          {t(`${hero}.note`)}
-        </p>
       </div>
     </section>
   );
@@ -301,13 +300,33 @@ function Compare() {
   );
 }
 
+function Command({ command }: { command: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className="lp-command">
+      <pre>{command}</pre>
+      <button type="button" data-copied={t("common.copied")}>
+        <Icon name="copy" size={16} />
+        <span aria-live="polite">{t("common.copy")}</span>
+      </button>
+    </div>
+  );
+}
+
 function Install() {
   const { t, i18n } = useTranslation();
+  const english = i18n.language !== "pt-BR";
+  const guided = <Command command={english ? `${SELF_HOST_COMMAND} -s -- --lang en` : SELF_HOST_COMMAND} />;
+  // Only offer the shortcut alongside its public access notice.
+  const vps = t(`${prefix}.start.vps`, { defaultValue: "", fallbackLng: false });
   return (
     <section className="lp-block" id="instalar">
       <div>
         <Intro section="start" />
         <div className="lp-actions">
+          <Button variant="primary" asChild>
+            <a href="/download">{t("install.page.title")}</a>
+          </Button>
           <Stores />
         </div>
       </div>
@@ -344,19 +363,26 @@ function Install() {
         <div id="cl-way-panel" role="tabpanel" aria-labelledby="way-server">
           <div className="lp-server">
             <h3>{t(`${prefix}.start.serverTitle`)}</h3>
-            <p>{t(`${prefix}.self.lead`)}</p>
-            <div className="lp-command">
-              <pre>{i18n.language === "pt-BR" ? SELF_HOST_COMMAND : `${SELF_HOST_COMMAND} -s -- --lang en`}</pre>
-              <button type="button" data-copied={t("common.copied")}>
-                <Icon name="copy" size={16} />
-                <span aria-live="polite">{t("common.copy")}</span>
-              </button>
-            </div>
-            <p>{t(`${prefix}.start.serverNote`)}</p>
+            {vps ? (
+              <>
+                <p>{vps}</p>
+                <Command command={vpsCommand(i18n.language)} />
+                <p>{t(`${prefix}.self.lead`)}</p>
+                <details>
+                  <summary>{t(`${prefix}.start.serverNote`)}</summary>
+                  {guided}
+                </details>
+              </>
+            ) : (
+              <>
+                <p>{t(`${prefix}.self.lead`)}</p>
+                {guided}
+                <p>{t(`${prefix}.start.serverNote`)}</p>
+              </>
+            )}
           </div>
           <div className="lp-desktop" hidden>
             <h3>{t(`${prefix}.start.desktopTitle`, { system: t("machines.os.darwin") })}</h3>
-            <p>{t("install.page.text")}</p>
             <div className="lp-actions">
               <span data-download-link="" />
               <span data-version="" />
@@ -475,6 +501,7 @@ export function CompaniesLanding({
   const { i18n } = useTranslation();
   useEffect(() => {
     if (!page.current) return;
+    void directDownload(page.current);
     return bindLanding(page.current, install, watchDoug);
   }, []);
   useEffect(() => {

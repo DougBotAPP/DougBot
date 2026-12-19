@@ -97,7 +97,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         heading: "Start over or uninstall",
         blocks: [
           "Everything DougBot keeps on this computer is in folders in your home folder, not inside the app. So moving the app to the Trash removes none of it, and doesn't stop DougBot if it's running.",
-          "To start over, press **Erase and start over…** in **Preferences\u00a0›\u00a0Servers**. It stops DougBot here and moves everything it holds to a new folder in your home folder, named `DougBot erased` and the day's date, where it stays until you delete it. What its agents kept on this computer, such as their browsers and sign-ins, is deleted from `.dougbot-runner`. Its workspaces go for everyone who uses them. Then the welcome window opens, and you set it up again with a new owner account. The agents' files, in `dougbot` or `agentes` in your home folder, stay where they are.",
+          "To start over, press **Erase and start over…** in **Preferences\u00a0›\u00a0Servers**. It stops DougBot here and moves everything it holds to a new folder in your home folder, named `DougBot erased` and the day's date, where it stays until you delete it. What its agents kept on this computer, such as their browsers and sign-ins, is deleted from `.dougbot-runner`. Its workspaces go for everyone who uses them. Then the welcome window opens, and you set it up again with a new owner account. The agents' files, in `dougbot` in your home folder, stay where they are.",
           "To bring it back later, quit the app, move a newer `.dougbot` folder out of the way if there is one, rename the `DougBot erased` folder to `.dougbot`, then open the app and set it up on this computer again. It starts with its workspaces and its owner as they were. What its agents kept on this computer doesn't come back, so they need their sign-ins again.",
           "To remove DougBot from this computer entirely:",
           {
@@ -105,7 +105,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
               "Turn off **Open at login** in **Preferences\u00a0›\u00a0General**.",
               "Quit the app. Closing its window isn't enough. On a Mac, click its icon in the Dock, then choose **Quit DougBot** in the DougBot menu at the top of the screen, or press ⌘Q. On Windows and Linux, click the DougBot icon by the clock and choose **Quit DougBot**. If it asks **Quit DougBot?**, press **Quit**.",
               "Delete the app. On a Mac, move it to the Trash. On Windows and Linux, uninstall it like any other app.",
-              "Delete these folders in your home folder. They hold your data, and once they're deleted it can't come back, so keep a backup somewhere else first if you might want it: `.dougbot` (messages, files, accounts, settings and backups), every `DougBot erased` folder, `.dougbot-runner` (what the agents keep on this computer, such as their browsers and sign-ins) and `dougbot` or `agentes` (the agents' files). Folders whose name starts with a dot are hidden. On a Mac, open your home folder in Finder and press ⇧⌘. (Shift, Command and the period key) to show them.",
+              "Delete these folders in your home folder. They hold your data, and once they're deleted it can't come back, so keep a backup somewhere else first if you might want it: `.dougbot` (messages, files, accounts, settings and backups), every `DougBot erased` folder, `.dougbot-runner` (what the agents keep on this computer, such as their browsers and sign-ins) and `dougbot` (the agents' files). Folders whose name starts with a dot are hidden. On a Mac, open your home folder in Finder and press ⇧⌘. (Shift, Command and the period key) to show them.",
               "Delete the app's own folders. They hold only its settings, its window's sign-ins and its logs. On a Mac: everything whose name starts with `app.dougbot.desktop` in the Application Support, Caches, HTTPStorages, Logs, Preferences and WebKit folders of `~/Library`, and `DougBot.plist` in `~/Library/LaunchAgents`. On Windows: `%APPDATA%\\app.dougbot.desktop` and `%LOCALAPPDATA%\\app.dougbot.desktop`. On Linux: `~/.config/app.dougbot.desktop` and `~/.local/share/app.dougbot.desktop`. On a Mac, to open one of these folders, press ⇧⌘G in Finder and type its path, such as `~/Library/Caches`.",
             ],
           },
@@ -126,12 +126,12 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
             list: ["Quit the app, then dump the database with the app's own copy of the server. On a Mac:"],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out dougbot.sql',
           },
           {
             list: [
               "[Install DougBot on a server](/help/install-on-a-server) without starting it yet: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. In its `.env`, set `DOUGBOT_SECRET` to the value of `DOUGBOT_SECRET` (`AGENTES_SECRET` in a folder made by an older version) in `~/.dougbot/.env`, replacing the one the setup made, then start only the database: `docker compose up -d postgres`.",
-              "Load the dump: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
+              "Load the dump: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < dougbot.sql`.",
               "Start it with `docker compose up -d`, copy `~/.dougbot/files` into it as the full guide shows, and sign in as before.",
             ],
           },

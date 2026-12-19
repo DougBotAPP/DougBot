@@ -6757,15 +6757,15 @@
       },
       "self": {
         "title": "Lebih suka server sendiri?",
-        "lead": "Gratis. Di server Linux, tempel ini di terminal:",
+        "lead": "Buka tautan pribadi di terminal untuk membuat akun. Jangan bagikan tautan ini.",
         "guide": "Panduan pemasangan",
-        "apps": "Unduh aplikasi",
+        "apps": "Coba di komputer",
         "jump": "Jalankan di servermu sendiri"
       },
       "hero": {
         "eyebrow": "Sumber terbuka · Hosting sendiri gratis",
         "title": "Tangan kananmu, dengan satu tim AI lengkap.",
-        "lead": "Doug adalah CEO-mu. Ia menjalankan operasi dan memimpin tim spesialis, dari manajemen sampai agensi. Instal gratis di server milikmu sendiri, atau biarkan tim kami mengimplementasikannya di perusahaanmu.",
+        "lead": "Doug memimpin tim AI Anda, dari manajemen hingga pekerjaan kreatif. Coba di komputer atau minta tim kami memasangnya di perusahaan Anda.",
         "hello": "Hai, aku Doug.",
         "talk": "Bicara dengan Doug",
         "ask": "Mulai dari mana?",
@@ -6833,11 +6833,12 @@
       "start": {
         "eyebrow": "Sumber terbuka",
         "title": "Instal sendiri, gratis.",
-        "lead": "DougBot bersifat sumber terbuka (AGPL-3.0). Jalankan di server milikmu sendiri, dengan datamu, dan pasang aplikasinya di setiap komputer.",
+        "lead": "Di Mac, Windows, atau Linux, masukkan nama dan email lalu buka DougBot hanya di komputer ini. Tidak perlu Docker.",
         "label": "Tempat instalasi",
         "server": "Server sendiri",
-        "serverTitle": "Di server atau VPS milikmu",
-        "serverNote": "Penginstal akan mengajukan beberapa pertanyaan (Enter memakai pilihan bawaan), dan server memperbarui dirinya sendiri saat versi baru keluar.",
+        "serverTitle": "Di VPS Linux Anda",
+        "vps": "Perintah ini membuat alamat HTTPS publik di mydoug.app melalui Cloudflare tanpa pertanyaan dan tanpa menyiapkan komputer untuk agen.",
+        "serverNote": "Instalasi terpandu atau privat (Tailscale atau hanya komputer ini)",
         "desktopTitle": "Aplikasi untuk {{system}}",
         "docs": "Dokumentasi"
       },
@@ -7286,14 +7287,14 @@
   },
   "onboarding": {
     "first": {
-      "title": "Bangun tim AI-mu.",
+      "title": "Mulai dengan Doug",
       "lead": "Ruang ini untuk siapa?",
       "personal": "Pribadi",
       "personalText": "Hanya kamu dan Doug.",
       "pro": "Profesional",
       "proText": "Perusahaanmu, timmu, dan para agen.",
       "companyTitle": "Perusahaanmu.",
-      "companyLead": "Doug membaca ini sebelum menyusun tim.",
+      "companyLead": "Doug menggunakan informasi ini untuk menyesuaikan hasil pertama dengan kebutuhan Anda.",
       "shortcut": "Pintasan publik (opsional)",
       "reserve": "Pesan",
       "shortcutHint": "Satu nama permanen untuk server ini. Alamat saat ini tetap berfungsi.",
@@ -7314,10 +7315,21 @@
       "pickHere": "Sudah ada di tim",
       "pickCrew_other": "Datang bersama {{count}} spesialis timnya",
       "skip": "Lewati",
-      "aiTitle": "Hubungkan paketmu.",
-      "aiLead": "Gunakan langgananmu, mulai gratis, atau hubungkan kunci API.",
+      "aiTitle": "AI apa yang akan digunakan Doug?",
+      "aiLead": "Gunakan paket Anda, opsi gratis, atau kunci API.",
       "next": "Lanjut",
-      "opening": "Membuka DougBot…"
+      "opening": "Membuka DougBot…",
+      "changeBusiness": "Ketuk untuk mengubah",
+      "hello": "Halo, saya {{name}}.",
+      "hello_female": "Halo, saya {{name}}.",
+      "solo": "Mulai hanya dengan Doug",
+      "chooseTeam": "Pilih tim saya",
+      "week": "Rencanakan minggu saya",
+      "notes": "Rapikan catatan saya",
+      "compare": "Bandingkan dua opsi",
+      "campaign": "Buat kampanye",
+      "customer": "Tulis balasan untuk pelanggan",
+      "competition": "Teliti pesaing saya"
     },
     "stepsLabel": "Langkah untuk memulai",
     "deleteLink": "Hapus ruang kerja ini",
@@ -18525,32 +18537,32 @@
       "supabase": {
         "1": "Buka SQL Editor di proyek Supabase-mu dan jalankan perintah di bawah (ganti kata sandinya).",
         "2": "Di Project Settings → Database, salin connection string URI.",
-        "3": "Ganti user dan kata sandi di dalamnya dengan agentes_leitura dan kata sandi pilihanmu, lalu tempel di sini."
+        "3": "Ganti user dan kata sandi di dalamnya dengan dougbot_leitura dan kata sandi pilihanmu, lalu tempel di sini."
       },
       "neon": {
         "1": "Buka SQL Editor di proyek Neon-mu dan jalankan perintah di bawah (ganti kata sandinya).",
         "2": "Di Connect, salin alamat database-mu.",
-        "3": "Ganti user dan kata sandi di dalamnya dengan agentes_leitura dan kata sandi pilihanmu, lalu tempel di sini."
+        "3": "Ganti user dan kata sandi di dalamnya dengan dougbot_leitura dan kata sandi pilihanmu, lalu tempel di sini."
       },
       "railway": {
         "1": "Di layanan Postgres, buka Data → Query dan jalankan perintah di bawah (ganti kata sandinya).",
         "2": "Di Variables, salin `DATABASE_PUBLIC_URL` (`DATABASE_URL` bersifat internal dan tidak bisa dipakai dari sini).",
-        "3": "Ganti user dan kata sandi di dalamnya dengan agentes_leitura dan kata sandi pilihanmu, lalu tempel di sini."
+        "3": "Ganti user dan kata sandi di dalamnya dengan dougbot_leitura dan kata sandi pilihanmu, lalu tempel di sini."
       },
       "rds": {
         "1": "Hubungkan ke database dengan alat yang biasa kamu pakai dan jalankan perintah di bawah (ganti kata sandinya).",
         "2": "Di Connectivity & security, salin endpoint-nya. Database harus punya akses publik di port 5432.",
-        "3": "Susun alamat postgres://agentes_leitura:sandi@endpoint:5432/database lalu tempel di sini."
+        "3": "Susun alamat postgres://dougbot_leitura:sandi@endpoint:5432/database lalu tempel di sini."
       },
       "render": {
         "1": "Hubungkan dengan perintah PSQL dari halaman database dan jalankan perintah di bawah (ganti kata sandinya).",
         "2": "Di Connections, salin External Database URL.",
-        "3": "Ganti user dan kata sandi di dalamnya dengan agentes_leitura dan kata sandi pilihanmu, lalu tempel di sini."
+        "3": "Ganti user dan kata sandi di dalamnya dengan dougbot_leitura dan kata sandi pilihanmu, lalu tempel di sini."
       },
       "other": {
         "1": "Minta pengelola database menjalankan perintah di bawah (dengan kata sandi pilihannya sendiri).",
         "2": "Minta alamat publik server, port, dan nama database-nya.",
-        "3": "Susun alamat postgres://agentes_leitura:sandi@server:5432/database lalu tempel di sini."
+        "3": "Susun alamat postgres://dougbot_leitura:sandi@server:5432/database lalu tempel di sini."
       }
     },
     "howAll": "Untuk membaca semua database (Postgres 14 atau lebih baru).",
@@ -27328,7 +27340,7 @@
       "action_update_skills": "Perbarui skill",
       "action_approvals": "Persetujuan yang menunggumu",
       "welcome_member": "Anda baru saja bergabung dengan {{org}}. **Apa yang Anda tangani di sini?** Beri tahu saya dan saya siapkan agen pertama Anda bersama Anda.",
-      "first_task_ask": "Kita mulai dari sesuatu yang nyata: **berikan saya satu tugas membosankan yang Anda kerjakan setiap minggu.** Saya kerjakan sekarang juga di sini, dan kalau hasilnya sesuai, saya bisa mengambil alih setiap minggu.",
+      "first_task_ask": "**Mulai dari mana?** Pilih tugas atau tulis permintaan Anda di sini.",
       "action_open_page": "Buka layar",
       "phone_call_self": "Menelepon kamu di {{to}}",
       "phone_call_someone": "Menelepon {{name}}",

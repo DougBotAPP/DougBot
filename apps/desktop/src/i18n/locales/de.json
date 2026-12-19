@@ -207,6 +207,9 @@
   },
   "start": {
     "browser": "Schließe die Google-Registrierung im Browser ab",
+    "openHere": "DougBot nur auf diesem {{device}} öffnen",
+    "openPublic": "DougBot öffnen und auf mydoug.app veröffentlichen",
+    "options": "Zugriff und Datenschutz",
     "google": "Mit Google anmelden und auf mydoug.app teilen",
     "local": "Lokales Konto verwenden",
     "publish": "Vor der Google-Anmeldung wird dein DougBot über Cloudflare im Internet erreichbar. Cloudflare übernimmt HTTPS.",
@@ -505,7 +508,7 @@
     "restoreUnreadable": "Diese Sicherung lässt sich nicht öffnen. Versuch die andere.",
     "erase": "Löschen und neu anfangen…",
     "eraseTitle": "DougBot auf diesem {{device}} löschen?",
-    "eraseBody": "Seine Workspaces verschwinden für alle, die sie nutzen, auf jedem Gerät. Seine Daten werden nach {{path}} verschoben und bleiben dort. Was seine Agenten auf diesem {{device}} gespeichert haben, etwa ihre Browser und Anmeldungen, wird gelöscht. Die Dateien der Agenten in ~/agentes gehören dir und bleiben, wo sie sind. Danach richtest du es mit einem neuen Inhaber neu ein.",
+    "eraseBody": "Seine Workspaces verschwinden für alle, die sie nutzen, auf jedem Gerät. Seine Daten werden nach {{path}} verschoben und bleiben dort. Was seine Agenten auf diesem {{device}} gespeichert haben, etwa ihre Browser und Anmeldungen, wird gelöscht. Die Dateien der Agenten in ~/dougbot gehören dir und bleiben, wo sie sind. Danach richtest du es mit einem neuen Inhaber neu ein.",
     "eraseConfirm": "Löschen",
     "erased": "Gelöscht. Die alten Daten liegen in {{path}}.",
     "eraseMoveFailed": "Die Daten ließen sich nicht verschieben, also wurde nichts gelöscht und sie bleiben in {{path}}. Es bleibt gestoppt, bis du es wieder startest.",

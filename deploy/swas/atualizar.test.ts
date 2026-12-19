@@ -71,8 +71,9 @@ if [[ $here != - ]]; then printf '%s\\n' "$* stdin=$(readlink /proc/$$/fd/0)" >>
 now=$(( $(date +%s%N) / 1000000 ))
 case "$*" in
 "image inspect "*) grep -qx "$3" "$state/images" ;;
-"inspect --format {{.Config.Image}} agentes-chat-agentes-1") cat "$state/principal" 2>/dev/null || exit 1 ;;
-"compose kill -s SIGUSR2 agentes")
+"inspect --format {{.Config.Image}} dougbot-dougbot-1") cat "$state/principal" 2>/dev/null || exit 1 ;;
+"inspect --format {{.Config.Image}} agentes-chat-agentes-1") cat "$state/principal-antiga" 2>/dev/null || exit 1 ;;
+"compose kill -s SIGUSR2 dougbot"|"compose kill -s SIGUSR2 agentes")
   if [[ -e $state/kill-falha-depois && -s $state/signals ]]; then echo "Error: container is not running" >&2; exit 1; fi
   prazo=$(cat "$state/aviso-prazo-ms" 2>/dev/null || echo 1800000)
   if [[ -s $state/signaled-$here ]] && (( now < $(cat "$state/signaled-$here") + prazo )); then
@@ -81,28 +82,34 @@ case "$*" in
     echo "$now" >"$state/signaled-$here"; echo "aceito" >>"$state/signals"
   fi
   echo "stub-kill: SIGUSR2 entregue" ;;
-"compose restart agentes") rm -f "$state/signaled-$here"; echo "stub-restart: reiniciado" ;;
+"compose restart dougbot") rm -f "$state/signaled-$here"; echo "stub-restart: reiniciado" ;;
 "compose ps --status running -q")
   if grep -qx "$here" "$state/ps-quebrado" 2>/dev/null; then exit 1; fi
   grep -qx "$here" "$state/parado" 2>/dev/null || echo "cid-$here" ;;
-"compose exec -T agentes bun -e "*)
+"compose exec -T dougbot bun -e "*)
   path=/api/health
   [[ $* == *"/api/openapi.json"* ]] && path=/api/openapi.json
   apistub "$here" "$path" ;;
-"compose exec -T postgres pg_dump -Fc -U agentes agentes")
+"compose exec -T postgres sh -ec exec pg_dump "*)
+  shift 6
+  POSTGRES_USER=$(awk '$1 == "POSTGRES_USER:" {print $2}' "$dir/compose.yml")
+  POSTGRES_DB=$(awk '$1 == "POSTGRES_DB:" {print $2}' "$dir/compose.yml")
+  export POSTGRES_USER POSTGRES_DB
+  export here
+  sh -ec "$@" || exit 1
   if grep -qx "$here" "$state/dump-fails" 2>/dev/null; then echo "pg_dump: erro" >&2; exit 1; fi
   ls "$DOUG_CLIENTES_DIR/backups/\${here%%-*}" 2>/dev/null | grep -c '[.]dump$' >>"$state/dump-count" || true
   if [[ -e $state/slow-dump ]]; then rm -f "$state/slow-dump"; touch "$state/dump-started"; sleep 1.5; fi
   echo "PGDMP de $here" ;;
 "compose config --services")
-  echo postgres; echo agentes
+  echo postgres; sed -nE 's/^  (dougbot|agentes):$/\\1/p' "$dir/compose.yml"
   if grep -qx "$here" "$state/com-reuniao" 2>/dev/null; then echo meeting-egress; echo meeting-bot; fi ;;
 "compose exec -T meeting-bot bun -e "*)
   grep -qx "$here" "$state/com-reuniao" 2>/dev/null || exit 1
   if grep -qx "$here" "$state/em-reuniao" 2>/dev/null; then echo '{"busy":true}'; else echo '{"busy":false}'; fi ;;
 "compose pull --quiet meeting-egress meeting-bot") if [[ -e $state/reuniao-sem-imagem ]]; then exit 1; fi ;;
 "compose up -d --no-deps meeting-egress meeting-bot") ;;
-"compose up -d"|"compose up -d postgres agentes")
+"compose up -d"|"compose up -d postgres dougbot")
   n=$(( $(cat "$state/up-count-$here" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$state/up-count-$here"
   if [[ -e $state/up-falha-$n ]]; then echo "Error response from daemon: port is already allocated" >&2; exit 1; fi
   if [[ -e $state/slow-up ]]; then rm -f "$state/slow-up"; touch "$state/up-started"; sleep 1.5; fi
@@ -113,8 +120,8 @@ case "$*" in
     grep -v "^$(cat "$state/tira-do-registro")"$'\\t' "$DOUG_CLIENTES_DIR/clientes.tsv" >"$DOUG_CLIENTES_DIR/clientes.novo"
     mv "$DOUG_CLIENTES_DIR/clientes.novo" "$DOUG_CLIENTES_DIR/clientes.tsv"
   fi ;;
-"compose ps --format {{.Image}} agentes") cat "$state/ps-$here" 2>/dev/null || cat "$state/running-$here" ;;
-"compose run --rm --name "*" --no-deps -T agentes migrate")
+"compose ps --format {{.Image}} dougbot"|"compose ps --format {{.Image}} agentes") cat "$state/ps-$here" 2>/dev/null || cat "$state/running-$here" ;;
+"compose run --rm --name "*" --no-deps -T dougbot migrate"|"compose run --rm --name "*" --no-deps -T agentes migrate")
   if grep -qx "$here" "$state/migrate-fails" 2>/dev/null; then echo 'ERRO: relation "tarefas" already exists' >&2; exit 1; fi
   if [[ -e $state/migrate-sinal ]]; then rm -f "$state/signaled-$here"; fi
   if [[ -e $state/migrate-sinal-ignora ]]; then rm -f "$state/signaled-$here"; echo "$here" >>"$state/ignora-sinal"; fi
@@ -185,11 +192,11 @@ if [[ -e $STUB_STATE/awk-falha && " $* " == *" -v i="* ]]; then echo "linha pela
 exec /usr/bin/awk "$@"
 `;
 
-const OLD = "agentes-zim:doug-aaa111";
-const NEW = "agentes-zim:doug-bbb222";
-const NEW_TAG = "agentes-zim_doug-bbb222";
+const OLD = "dougbot:doug-aaa111";
+const NEW = "dougbot:doug-bbb222";
+const NEW_TAG = "dougbot_doug-bbb222";
 // the image inside a dump's name: no hyphens, so that the slug before it reads without doubt
-const DUMP_TAG = "agentes_zim_doug_bbb222";
+const DUMP_TAG = "dougbot_doug_bbb222";
 
 interface Cliente {
   codigo: string;
@@ -228,6 +235,7 @@ function ambiente(clientes: Cliente[] = trio, opcoes: Opcoes = {}) {
   chmodSync(raiz, 0o755); // the test user's umask may be 002
   mkdirSync(state);
   stub(bin, "docker", docker);
+  stub(bin, "pg_dump", '#!/bin/sh\necho "$*" >>"$STUB_STATE/pg_dump-$here"\n');
   stub(bin, "curl", curl);
   stub(bin, "systemctl", systemctl);
   stub(bin, "awk", awk);
@@ -240,7 +248,7 @@ function ambiente(clientes: Cliente[] = trio, opcoes: Opcoes = {}) {
   for (const c of clientes) {
     const pasta = `${c.codigo}-${c.slug}`;
     mkdirSync(join(raiz, pasta, "dados"), { recursive: true });
-    writeFileSync(join(raiz, pasta, "compose.yml"), "services: {}\n");
+    writeFileSync(join(raiz, pasta, "compose.yml"), readFileSync(join(import.meta.dir, "compose.cliente.yml")));
     const env = opcoes.env?.(c) ?? envDe(c, OLD, opcoes.semPorta);
     writeFileSync(join(raiz, pasta, ".env"), env);
     chmodSync(join(raiz, pasta), 0o755);
@@ -301,9 +309,82 @@ const tocou = (a: Ambiente, c: Cliente) =>
 const sobras = (a: Ambiente, c: Cliente) =>
   readdirSync(a.pasta(c)).filter((n) => n.startsWith(".env.") || n.endsWith(".parcial"));
 
+test("SWAS e Coolify restauram no banco escolhido, mesmo com outro dono no dump", () => {
+  const bin = join(dir, "restore");
+  stub(bin, "pg_restore", '#!/bin/sh\nprintf "%s\\n" "$@"\n');
+  for (const guide of ["ATUALIZAR.md", "../coolify/README.md"]) {
+    const docs = readFileSync(join(import.meta.dir, guide), "utf8");
+    const recipe = /sh -ec '(exec pg_restore [^']+)'/.exec(docs)?.[1];
+    if (!recipe) throw new Error(`pg_restore missing in ${guide}`);
+    for (const [user, db] of [
+      ["dougbot", "dougbot"],
+      ["agentes", "agentes"],
+      ["owner", "archive"],
+    ] as const) {
+      const result = Bun.spawnSync(["/bin/sh", "-ec", recipe], {
+        env: { PATH: bin, POSTGRES_USER: user, POSTGRES_DB: db },
+      });
+      expect(result.exitCode).toBe(0);
+      const args = result.stdout.toString().trim().split("\n");
+      expect(args.slice(-4)).toEqual(["-U", user, "-d", db]);
+      expect(args).toContain("--no-owner");
+      expect(args).toContain("--no-acl");
+      expect(args).toContain("--single-transaction");
+    }
+  }
+});
+
 describe("deploy/swas/doug-atualizar-clientes", () => {
   test("passa no bash -n", () => {
     expect(Bun.spawnSync(["bash", "-n", script]).exitCode).toBe(0);
+  });
+
+  test("cada cliente usa seu serviço e as credenciais do seu Postgres na mesma rodada", () => {
+    const a = ambiente([c1, c2]);
+    const old = join(a.pasta(c1), "compose.yml");
+    writeFileSync(old, readFileSync(old, "utf8").replaceAll("dougbot", "agentes"));
+    expect(a.rodar([NEW]).code).toBe(0);
+    for (const [c, service] of [
+      [c1, "agentes"],
+      [c2, "dougbot"],
+    ] as const) {
+      expect(deste(a.chamadas(), c)).toContain(`compose kill -s SIGUSR2 ${service}`);
+      expect(deste(a.chamadas(), c).some((l) => l.endsWith(`-T ${service} migrate`))).toBe(true);
+      expect(readFileSync(join(a.state, `pg_dump-${c.codigo}-${c.slug}`), "utf8").trim()).toBe(
+        `-Fc -U ${service} -d ${service}`,
+      );
+    }
+  });
+
+  test("código de outro cliente no .env impede a troca", () => {
+    const a = ambiente([c1], { env: (c) => `${envDe(c, OLD)}DOUG_CLIENT_CODE=002\n` });
+    expect(a.rodar([NEW]).out).toContain("DOUG_CLIENT_CODE");
+    expect(tocou(a, c1)).toBe(false);
+  });
+
+  test("nomes explícitos do banco continuam valendo no backup", () => {
+    const a = ambiente([c1]);
+    expect(a.rodar([NEW], { DOUG_DB_USER: "dono", DOUG_DB_NAME: "arquivo" }).code).toBe(0);
+    expect(readFileSync(join(a.state, `pg_dump-${c1.codigo}-${c1.slug}`), "utf8").trim()).toBe(
+      "-Fc -U dono -d arquivo",
+    );
+  });
+
+  test("um compose ambíguo não recebe sinal, backup nem migração", () => {
+    const a = ambiente([c1]);
+    writeFileSync(join(a.pasta(c1), "compose.yml"), "services:\n  agentes:\n  dougbot:\n");
+    expect(a.rodar([NEW]).out).toContain("não identifiquei um único servidor");
+    expect(tocou(a, c1)).toBe(false);
+  });
+
+  test("a principal antiga só fornece imagens do DougBot", () => {
+    const a = ambiente([c1]);
+    rmSync(join(a.state, "principal"));
+    a.marca("principal-antiga", "ghcr.io/agentes-chat/agentes:latest");
+    expect(a.rodar().code).toBe(2);
+    a.marca("principal-antiga", "agentes-zim:doug-abc123");
+    a.marca("images", `agentes-zim:doug-abc123\n${OLD}\n`);
+    expect(a.rodar().code).toBe(0);
   });
 
   describe("o bot de reuniões", () => {
@@ -332,7 +413,7 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
       expect(r.code).toBe(0);
       expect(a.env(c1)).toBe(envDe(c1, NEW));
       const d = deste(a.chamadas(), c1);
-      expect(d).toContain("compose up -d postgres agentes");
+      expect(d).toContain("compose up -d postgres dougbot");
       expect(d).not.toContain("compose up -d");
       expect(d).not.toContain(UP);
       a.marca("em-reuniao", "");
@@ -393,11 +474,11 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
 
   test("sem tag usa a imagem que a instância principal roda, não a mais recente da máquina", () => {
     const a = ambiente([c1]);
-    a.marca("images", `agentes-zim:doug-ccc333\n${NEW}\n${OLD}\n`);
+    a.marca("images", `dougbot:doug-ccc333\n${NEW}\n${OLD}\n`);
     a.marca("principal", NEW);
     expect(a.rodar().code).toBe(0);
     expect(a.env(c1)).toContain(`DOUG_IMAGE=${NEW}`);
-    expect(a.chamadas()).toContain("docker[-] inspect --format {{.Config.Image}} agentes-chat-agentes-1");
+    expect(a.chamadas()).toContain("docker[-] inspect --format {{.Config.Image}} dougbot-dougbot-1");
   });
 
   test("sem tag e sem ler o container da principal: recusa, sem tocar em ninguém", () => {
@@ -528,7 +609,7 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
     const pasta = a.pastaBackups(c1);
     mkdirSync(pasta, { recursive: true, mode: 0o700 });
     for (const dia of ["01", "02", "03", "04"])
-      writeFileSync(join(pasta, `pre-${c1.slug}-agentes_zim_doug_old${dia}-2025110${dia}-030000.dump`), "x");
+      writeFileSync(join(pasta, `pre-${c1.slug}-dougbot_doug_old${dia}-2025110${dia}-030000.dump`), "x");
     writeFileSync(join(pasta, `falhou-${c1.slug}-antigo-20251001-030000.dump`), "x");
     const antes = readdirSync(pasta).sort();
     a.marca("dump-fails", `${c1.codigo}-${c1.slug}\n`);
@@ -542,7 +623,7 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
     const d = deste(a.chamadas(), c1);
     expect(d.some((l) => l === "compose up -d")).toBe(false);
     // the server was told to stop at a stopping point and nothing runs: it is restarted on the same image
-    expect(d).toContain("compose restart agentes");
+    expect(d).toContain("compose restart dougbot");
     // no mark: nothing was wrong with the image
     expect(readdirSync(join(a.raiz, "atualizacao", "marcas"))).toEqual([]);
   });
@@ -588,7 +669,7 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
         .some((l) => /kill|up -d|pg_dump/.test(l)),
     ).toBe(false);
     // another image is not marked
-    a.marca("images", `agentes-zim:doug-ddd444\n${NEW}\n${OLD}\n`);
+    a.marca("images", `dougbot:doug-ddd444\n${NEW}\n${OLD}\n`);
     expect(a.rodar(["doug-ddd444"]).code).toBe(0);
     // and --forcar tries the marked one again
     const b = ambiente([c1]);
@@ -1206,7 +1287,7 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
   describe("sem porta publicada (proxy externo): o health vem de dentro do contêiner", () => {
     const curlFoi = (a: Ambiente) => existsSync(join(a.state, "curl-calls"));
     const execs = (a: Ambiente, c: Cliente) =>
-      deste(a.chamadas(), c).filter((l) => l.startsWith("compose exec -T agentes bun -e "));
+      deste(a.chamadas(), c).filter((l) => l.startsWith("compose exec -T dougbot bun -e "));
 
     test("aviso, parada, backup, troca e volta, tudo sem curl no host; o registro e o .env seguem sem porta", () => {
       const a = ambiente(trio, { semPorta: true });
@@ -1460,7 +1541,7 @@ describe("deploy/swas/doug-atualizar-clientes", () => {
       expect(out).toContain("servidor reiniciado na mesma imagem");
       expect(a.backups(c1)).toEqual([]); // neither the dump nor its .parcial
       const d = deste(a.chamadas(), c1);
-      expect(d).toContain("compose restart agentes");
+      expect(d).toContain("compose restart dougbot");
       expect(d.some((l) => l === "compose up -d")).toBe(false);
     });
 
@@ -1613,7 +1694,7 @@ exec /usr/bin/awk "$@"
       expect(a.registro()).not.toContain(NEW);
 
       // another image has no marks: the round goes on (and here the new image is fine)
-      a.marca("images", `agentes-zim:doug-ddd444\n${NEW}\n${OLD}\n`);
+      a.marca("images", `dougbot:doug-ddd444\n${NEW}\n${OLD}\n`);
       expect(a.rodar(["doug-ddd444"]).code).toBe(0);
 
       // --forcar goes over it: the marked client is tried again
@@ -1643,7 +1724,7 @@ exec /usr/bin/awk "$@"
       const a = ambiente(quatro);
       a.marca("unhealthy", estragados(quatro));
       a.rodar([NEW]);
-      a.marca("images", `agentes-zim:doug-ddd444\n${NEW}\n${OLD}\n`);
+      a.marca("images", `dougbot:doug-ddd444\n${NEW}\n${OLD}\n`);
       expect(a.rodar(["doug-ddd444"]).out).not.toContain("DISJUNTOR");
       // 001 and 002 leave the registry: their marks are no one's
       const linhas = a
@@ -1764,7 +1845,7 @@ exec /usr/bin/awk "$@"
       expect(a.backups(c1)).toEqual([]);
       const d = deste(a.chamadas(), c1);
       expect(d.some((l) => l.includes("migrate") || l === "compose up -d")).toBe(false);
-      expect(d).toContain("compose restart agentes");
+      expect(d).toContain("compose restart dougbot");
     });
 
     test("com prazos folgados (e 0, sem prazo) nada muda", () => {
@@ -1784,7 +1865,7 @@ exec /usr/bin/awk "$@"
       expect(code).toBe(0);
       const linhas = readFileSync(join(a.state, "stdin-calls"), "utf8").split("\n").filter(Boolean);
       expect(linhas.length).toBeGreaterThan(5);
-      if (semPorta) expect(linhas.some((l) => l.startsWith("compose exec -T agentes bun -e "))).toBe(true);
+      if (semPorta) expect(linhas.some((l) => l.startsWith("compose exec -T dougbot bun -e "))).toBe(true);
       for (const l of linhas) expect(l.endsWith(" stdin=/dev/null")).toBe(true);
     }
   });
@@ -1831,7 +1912,7 @@ exec /usr/bin/awk "$@"
     });
 
     test("a imagem lida do container principal é validada como a tag; um digest com @sha256: serve", () => {
-      const digest = `agentes-zim@sha256:${"a1".repeat(32)}`;
+      const digest = `dougbot@sha256:${"a1".repeat(32)}`;
       const a = ambiente([c1]);
       a.marca("images", `${digest}\n${OLD}\n${NEW}\n`);
       a.marca("principal", digest);
@@ -1840,13 +1921,7 @@ exec /usr/bin/awk "$@"
       expect(a.env(c1)).toContain(`DOUG_IMAGE=${digest}`);
       expect(a.registro()).toContain(`\t${digest}\t`);
 
-      for (const ruim of [
-        "agentes-zim:doug-x; touch /tmp/pwn",
-        "agentes zim:doug",
-        "-rf",
-        'agentes-zim:"x"',
-        "$(id)",
-      ]) {
+      for (const ruim of ["dougbot:doug-x; touch /tmp/pwn", "dougbot zim:doug", "-rf", 'dougbot:"x"', "$(id)"]) {
         const b = ambiente([c1]);
         b.marca("images", `${ruim}\n${OLD}\n`);
         b.marca("principal", ruim);
@@ -1905,7 +1980,7 @@ exec /usr/bin/awk "$@"
 
   describe("seguimento: dumps com o slug, aviso reconferido, migrate com nome, imagem que roda, disjuntor", () => {
     const kills = (a: Ambiente, c: Cliente) =>
-      deste(a.chamadas(), c).filter((l) => l === "compose kill -s SIGUSR2 agentes");
+      deste(a.chamadas(), c).filter((l) => l === "compose kill -s SIGUSR2 dougbot");
 
     test("a rotação filtra pelo slug: os dumps de outro slug com o mesmo código e os de antes do slug ficam", () => {
       const a = ambiente([c1]);
@@ -1925,7 +2000,7 @@ exec /usr/bin/awk "$@"
         "falhou-padaria-x-20250101-030000.dump",
         "falhou-padaria-x-20250102-030000.dump",
         "falhou-padaria-x-20250103-030000.dump",
-        "pre-agentes_zim_doug_old-20250101-030000.dump", // from before the name had the slug
+        "pre-dougbot_doug_old-20250101-030000.dump", // from before the name had the slug
       ];
       for (const f of [...velhos, ...alheios]) {
         writeFileSync(join(pasta, f), "x");
@@ -1956,7 +2031,7 @@ exec /usr/bin/awk "$@"
       expect(kills(a, c1)).toHaveLength(2);
       expect(d.filter((l) => l.includes("pg_dump"))).toHaveLength(1);
       // the second signal comes after the migration and before the up -d of the swap
-      const ultimoKill = d.lastIndexOf("compose kill -s SIGUSR2 agentes");
+      const ultimoKill = d.lastIndexOf("compose kill -s SIGUSR2 dougbot");
       expect(ultimoKill).toBeGreaterThan(d.findIndex((l) => l.includes("migrate")));
       expect(ultimoKill).toBeLessThan(d.indexOf("compose up -d"));
     });
@@ -2000,7 +2075,7 @@ exec /usr/bin/awk "$@"
       a.marca(`running-${c1.codigo}-${c1.slug}`, OLD);
       const { code, out } = a.rodar([NEW]);
       expect(code).toBe(0);
-      expect(out).toContain("o servidor roda agentes-zim:doug-aaa111: trato como troca");
+      expect(out).toContain("o servidor roda dougbot:doug-aaa111: trato como troca");
       expect(out).toContain("Atualizados (1)");
       expect(out).not.toContain("já está em");
       expect(readFileSync(join(a.state, `running-${c1.codigo}-${c1.slug}`), "utf8").trim()).toBe(NEW);

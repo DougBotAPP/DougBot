@@ -7,9 +7,10 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { legacyDougBotFolder, nativeDataFolder } from "../../../../scripts/native-package-data";
 import type { Candidate } from "../shared/types";
 import { httpWithin } from "./loopback-http";
-import { homeDir, hostOrgsRoots, LEGACY_SERVER_FOLDER, SERVER_FOLDER } from "./paths";
+import { homeDir, hostOrgsRoots } from "./paths";
 import { isLoopback, originOf } from "./servers";
 import { statusJson } from "./tailscale";
 
@@ -31,9 +32,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  */
 export function here(home: string): string[] {
   const out: string[] = [];
-  for (const folder of [SERVER_FOLDER, LEGACY_SERVER_FOLDER]) {
+  for (const folder of new Set([nativeDataFolder(home), legacyDougBotFolder(home)])) {
+    if (!folder) continue;
     try {
-      const parsed: unknown = JSON.parse(readFileSync(join(home, folder, "server.json"), "utf8"));
+      const parsed: unknown = JSON.parse(readFileSync(join(folder, "server.json"), "utf8"));
       if (isRecord(parsed)) {
         for (const key of ["publicUrl", "url"]) {
           const value = parsed[key];

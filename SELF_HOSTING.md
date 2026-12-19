@@ -48,10 +48,13 @@ never sent to browsers.
 1. On a VPS, run the installer with the public address option:
 
    ```sh
-   curl -fsSL https://dougbot.app/install | sh -s -- --mydoug
+   curl -fsSL https://dougbot.app/install/vps/en | sh
    ```
 
-   This skips the questions and leaves the agents' computer off. Use `--network dougbot` for the guided setup.
+   This creates a public HTTPS address through Cloudflare, skips questions and leaves the agents' computer off.
+   Run the same command again after a lost SSH session. It checks a running instance and shows the private
+   link again while registration is pending. It refuses to publish a server set up for private access.
+   Use `--network dougbot` for the guided setup.
    On desktop, choose Google and public access on the first screen. Keep this computer awake and the app running.
 2. DougBot verifies the new HTTPS address before showing it. On a new VPS, open the **private
    owner link** and continue with Google or use email and a password. The link is in
@@ -609,7 +612,7 @@ point the proxy at `127.0.0.1:3000`. The proxy must:
   of 60 s (nginx's default) or more works;
 - send the client's address in `X-Forwarded-For`.
 
-`/etc/nginx/conf.d/agentes.conf`:
+`/etc/nginx/conf.d/dougbot.conf`:
 
 ```nginx
 map $http_upgrade $connection_upgrade {
@@ -672,7 +675,7 @@ the app again once it's back. Download it from the app while it's up, and again 
 (straight from the app, since nginx then serves its own copy at that address):
 
 ```sh
-sudo mkdir -p /var/www/agentes && sudo curl -fsSLo /var/www/agentes/unavailable.html http://127.0.0.1:3000/unavailable.html
+sudo mkdir -p /var/www/dougbot && sudo curl -fsSLo /var/www/dougbot/unavailable.html http://127.0.0.1:3000/unavailable.html
 ```
 
 Then add to the `server` block:
@@ -681,7 +684,7 @@ Then add to the `server` block:
     error_page 502 503 504 =503 /unavailable.html;
 
     location = /unavailable.html {
-        root /var/www/agentes;
+        root /var/www/dougbot;
         add_header Cache-Control no-store always;
     }
 ```
@@ -776,13 +779,12 @@ set `PUBLIC_TUNNEL=on` in `~/.dougbot/.env` and restart. Or put it on your tailn
 the `https://…ts.net` address it prints, then start it again. The desktop app does both with one
 switch.
 
-**From the desktop app** (macOS, Windows and Linux). On **Build your AI team**, check your name and enter
-your email (your team sees it). Leave **From anywhere · DougBot domain** off to stay local, or turn it on
-for a public HTTPS address through Cloudflare. **Start** sets up the database, creates your owner account
-on this computer and opens DougBot, signed in. Choose the agents you want in your workspace. On Windows
-the data folder is `%USERPROFILE%\.dougbot`. **Send anonymous usage statistics to DougBot** is on by default
-and writes `TELEMETRY` to the folder's `.env`. To use a private network instead, leave the domain off and
-choose **Only on my Tailscale network** in **Preferences › Servers** after setup.
+**From the desktop app** (macOS, Windows and Linux). Enter your name and email and open DougBot
+on this computer. The app creates your database and owner account and signs you in. Remote access
+and anonymous usage statistics are off by default. In **Access and privacy**, you can choose
+a public HTTPS address through Cloudflare or enable statistics. On Windows the data folder is
+`%USERPROFILE%\.dougbot`. For a private network, choose **Only on my Tailscale network**
+in **Preferences › Servers** after setup.
 
 - **It runs inside the app.** It starts with the app (Open at login turns on), starts again by itself
   if it stops, and stops when you quit the app (which asks first: nobody can use it until you open the
@@ -826,9 +828,8 @@ choose **Only on my Tailscale network** in **Preferences › Servers** after set
   (**Preferences › General**), quit the app (**Quit DougBot**: on a Mac in the DougBot menu or
   ⌘Q, on Windows and Linux from its icon by the clock; **Quit** if it asks; closing the window only hides
   it), delete the app, stop a server you installed in `~/.dougbot` from the terminal with its own
-  `~/.dougbot/app/<version>/bin/agentes-server service uninstall` (quitting the app doesn't stop it), then
-  delete your data, `~/.dougbot` (and `~/.agentes` if the agentes.chat app was never on this computer: app
-  versions before December 2026 kept it there), every `~/DougBot erased …`, `~/.dougbot-runner`
+  `~/.dougbot/app/<version>/bin/dougbot-server service uninstall` (quitting the app doesn't stop it), then
+  delete your data, `~/.dougbot`, every `~/DougBot erased …`, `~/.dougbot-runner`
   (the agents' homes: their browsers and sign-ins; app versions before December 2026 kept them in
   `~/.agentes-runner`, which the agentes.chat app also uses) and `~/dougbot` (the agents' files), and the app's own
   settings, window sign-ins and logs: on a Mac every `app.dougbot.desktop*` in
@@ -843,25 +844,25 @@ choose **Only on my Tailscale network** in **Preferences › Servers** after set
   running, start it the way you installed it.
 - **Moving it to a server:** quit the app, dump the database with the app's own copy of the server,
   then follow Moving to Docker (below) from step 2. On a Mac:
-  `BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql`
+  `BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out dougbot.sql`
   (on Linux, the deb's `/opt/DougBot/resources/bin/agentes-runner` in its place, `/usr/bin/agentes-runner`
   in app 0.8.19 and earlier).
 
-**Usage statistics.** Like any self-hosted install, it sends DougBot an anonymous usage report
+**Usage statistics.** When enabled, it sends DougBot an anonymous usage report
 once a day (Optional services and what they receive lists every field in it). To turn it off, put
 `TELEMETRY=off` in `~/.dougbot/.env` and start it again (the desktop app's **Send anonymous usage
 statistics** switch does that), or use the switch in **Settings → General → Usage statistics**.
-Installed by hand, `agentes-server telemetry` prints the next report and sends nothing (with the server
+Installed by hand, `dougbot-server telemetry` prints the next report and sends nothing (with the server
 stopped); while it runs, and from the desktop app, **See what is sent** there shows the same.
 
-**By hand.** From the first `v<version>` release, each release has a package per computer, `agentes-native-<version>-<os>-<arch>.tar.gz`
+**By hand.** From the first `v<version>` release, each release has a package per computer, `dougbot-native-<version>-<os>-<arch>.tar.gz`
 (`darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`), its Bun included, and `native.json`, which
 names each package's SHA-256. Check it, then:
 
 ```sh
 mkdir -p ~/.dougbot/app
-tar -xzf agentes-native-1.4.0-linux-x64.tar.gz -C ~/.dougbot/app --strip-components 1
-~/.dougbot/app/1.4.0/bin/agentes-server --data ~/.dougbot
+tar -xzf dougbot-native-1.4.0-linux-x64.tar.gz -C ~/.dougbot/app --strip-components 1
+~/.dougbot/app/1.4.0/bin/dougbot-server --data ~/.dougbot
 ```
 
 The first start makes the folder (readable by you only) and its `.env`, with a new `DOUGBOT_SECRET`
@@ -873,26 +874,26 @@ them unreadable.
 
 | Command (each takes `--data <folder>`, default `~/.dougbot`) | Does |
 | --- | --- |
-| `agentes-server` | Runs it until Ctrl-C. In-progress agent runs get 20 seconds to finish. |
-| `agentes-server service install` | Starts it with this computer: at login on macOS (launchd, `app.dougbot.server`), from boot on Linux (a systemd user unit, `dougbot-server`, kept after you log out). `uninstall` and `status` too. Older versions named it `chat.agentes.server` and `agentes-server`, as agentes.chat still does: the one of this folder under those names is replaced, agentes.chat's is never touched. |
-| `agentes-server migrate` | Updates the database to this version, then exits (every start does it too). |
-| `agentes-server db dump --out agentes.sql` | The whole database as SQL. |
-| `agentes-server db restore --in agentes.sql` | A dump into a folder with no database yet (or the upgrade, below). If it fails, the folder stays as it was. |
-| `agentes-server db check` | Opens the database and prints what wrote it. |
-| `agentes-server telemetry` | Prints the next usage report, exactly, and sends nothing. |
-| `agentes-server version` | Its version, and its PGlite's and Postgres's. |
+| `dougbot-server` | Runs it until Ctrl-C. In-progress agent runs get 20 seconds to finish. |
+| `dougbot-server service install` | Starts it with this computer: at login on macOS (launchd), from boot on Linux (a systemd user unit, kept after you log out). `uninstall` and `status` too. |
+| `dougbot-server migrate` | Updates the database to this version, then exits (every start does it too). |
+| `dougbot-server db dump --out dougbot.sql` | The whole database as SQL. |
+| `dougbot-server db restore --in dougbot.sql` | A dump into a folder with no database yet (or the upgrade, below). If it fails, the folder stays as it was. |
+| `dougbot-server db check` | Opens the database and prints what wrote it. |
+| `dougbot-server telemetry` | Prints the next usage report, exactly, and sends nothing. |
+| `dougbot-server version` | Its version, and its PGlite's and Postgres's. |
 
 On a Mac the service starts when you log in, so a Mac mini that must come back by itself after a
 power cut needs automatic login (System Settings › Users & Groups; FileVault turns it off) and **Start
 up automatically after a power failure** (System Settings › Energy).
 
-When it stops at once, its exit code says why: 3, another `agentes-server` (or another program) uses
+When it stops at once, its exit code says why: 3, another `dougbot-server` (or another program) uses
 that folder (the message names its process); 4, the database needs an upgrade (below); 5, another
 program uses the port (set `PORT` in `.env`). Its log, `~/.dougbot/logs/server.log`, says it too.
 
-**Backing up.** Stop it (Ctrl-C, or `agentes-server service uninstall`), copy the whole folder
-(`~/.dougbot`, with the master secret in its `.env`, `DOUGBOT_SECRET` or, in a folder made before the
-DougBot names, `AGENTES_SECRET`, which the keys stored in the database need),
+**Backing up.** Stop it (Ctrl-C, or `dougbot-server service uninstall`), copy the whole folder
+(`~/.dougbot`, with the master secret in its `.env`, `DOUGBOT_SECRET` or, where an older desktop app wrote
+it, `AGENTES_SECRET`, which the keys stored in the database need),
 then start it again (`service install`). To restore, put the folder back. A dump (`db dump`) is the
 other way, for moving the data elsewhere; it holds the database, without `files/` or `.env`.
 
@@ -900,7 +901,7 @@ other way, for moving the data elsewhere; it holds the database, without `files/
 once, so the service starts the new version (by hand, start the new one on the same folder):
 
 ```sh
-~/.dougbot/app/1.5.0/bin/agentes-server service install --data ~/.dougbot
+~/.dougbot/app/1.5.0/bin/dougbot-server service install --data ~/.dougbot
 ```
 
 When a version moves PGlite to a new Postgres major (its release notes say so), the new one refuses
@@ -909,23 +910,23 @@ version, then `db restore` with the new one, which keeps the old database in `ba
 version's `service install`:
 
 ```sh
-~/.dougbot/app/1.4.0/bin/agentes-server service uninstall
-~/.dougbot/app/1.4.0/bin/agentes-server db dump --data ~/.dougbot --out ~/agentes-upgrade.sql
-~/.dougbot/app/1.5.0/bin/agentes-server db restore --data ~/.dougbot --in ~/agentes-upgrade.sql
-~/.dougbot/app/1.5.0/bin/agentes-server service install --data ~/.dougbot
+~/.dougbot/app/1.4.0/bin/dougbot-server service uninstall
+~/.dougbot/app/1.4.0/bin/dougbot-server db dump --data ~/.dougbot --out ~/dougbot-upgrade.sql
+~/.dougbot/app/1.5.0/bin/dougbot-server db restore --data ~/.dougbot --in ~/dougbot-upgrade.sql
+~/.dougbot/app/1.5.0/bin/dougbot-server service install --data ~/.dougbot
 ```
 
 **Moving to Docker.** The dump restores into the Docker install's Postgres 18:
 
-1. Stop it (`agentes-server service uninstall`, or Ctrl-C), then dump:
-   `agentes-server db dump --data ~/.dougbot --out agentes.sql`.
+1. Stop it (`dougbot-server service uninstall`, or Ctrl-C), then dump:
+   `dougbot-server db dump --data ~/.dougbot --out dougbot.sql`.
 2. Install with Docker, but don't start the app yet (`curl -fsSL https://dougbot.app/install | sh -s -- --no-start`,
    or This machine only, by hand). In the new install's `.env`, set `DOUGBOT_SECRET` to the master
-   secret of `~/.dougbot/.env` (`DOUGBOT_SECRET` there, or `AGENTES_SECRET` in a folder made before the
-   DougBot names), replacing the one the setup made. Then
+   secret of `~/.dougbot/.env` (`DOUGBOT_SECRET` there, or `AGENTES_SECRET` where an older app wrote
+   it), replacing the one the setup made: with both lines and two values, the server doesn't start. Then
    start only the database, `docker compose up -d postgres`.
 3. Restore into it, still empty:
-   `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.
+   `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < dougbot.sql`.
 4. Start the app, `docker compose up -d`, copy the uploaded files into its volume, and give them to
    the app's user:
    `docker compose cp ~/.dougbot/files/. dougbot:/data/files/`, then
@@ -1467,7 +1468,7 @@ report replaces it. These are all its fields:
 It never holds messages, files, names, emails, hostnames, paths, prompts, IP addresses, the sites agents'
 browsers visit, or ids of workspaces, people or computers (the request itself comes from your server's
 address, as any request does). `docker compose run --rm dougbot telemetry` (without Docker,
-`agentes-server telemetry`) prints exactly the next report, whether it is on or off, and sends nothing.
+`dougbot-server telemetry`) prints exactly the next report, whether it is on or off, and sends nothing.
 In the app, **Settings → General → Usage statistics → See what is sent** shows the same. Turn it off
 either way:
 
@@ -1651,15 +1652,15 @@ that repository straight from github.com (a one-hour, read-only token for that r
 and still push through your server, so the computer must reach github.com too; without the App,
 clones go through your server. A computer runs at most two clones at once, and a clone goes on when
 your server restarts. Clones fetched from github.com share a cache (checkouts borrow its
-objects): `~/.dougbot-runner/git-cache` on a single-user computer, `/var/cache/agentes-git`
-on a computer that runs each agent as its own user (owned by a system user `agentes-git` the runner
+objects): `~/.dougbot-runner/git-cache` on a single-user computer, `/var/cache/dougbot-git`
+on a computer that runs each agent as its own user (owned by a system user `dougbot-git` the runner
 makes; each agent reads only the repositories GitHub let it fetch, through an ACL, so install the
 `acl` package there, or clones go without the cache). On the latter, a repository nobody fetched for 90 days
 and no checkout borrows from is removed by itself. On a single-user computer nothing is: remove a
 repository's folder there only once no agent's checkout of it is left.
 On Tailscale, install Tailscale on it and sign in to the same tailnet first. The runner runs on
 Bun 1.3.5 or newer: the computer's own, or one the installer downloads into
-`~/.dougbot-runner/runtime` and checks against the SHA-256 in the script before running it (Linux
+`~/.dougbot-runner/runtime` on Linux and Mac and checks against the SHA-256 in the script before running it (Linux
 and macOS, x64 and arm64). Where it can't (another system, or no `unzip` or `python3` to unpack it),
 it falls back to Node.js 22 or newer and says what that runner lacks: the agents' desktops and the
 terminal. The installer prints a code and a link; open it signed in, confirm, and the computer joins
@@ -1741,7 +1742,7 @@ computer, and `dougbot-runner folders allow <path>` shares a folder besides the 
 
 On a Linux server, the installer's `--system` option (below) installs Google Chrome from Google's apt
 repository (its signing key checked against its fingerprint) when the computer has none, with a
-systemd timer (`agentes-chrome-update.timer`) that upgrades it, and nothing else, every 6 hours. With the command
+systemd timer (`dougbot-chrome-update.timer`) that upgrades it, and nothing else, every 6 hours. With the command
 above, install Google Chrome yourself (on Debian and Ubuntu, the `.deb` from google.com/chrome adds
 Google's repository). Computers that ran Chrome for Testing for their agents move to Google Chrome when
 the installer runs again (or the runner updates, outside `--system`), and the agents stay signed in.
@@ -1863,7 +1864,7 @@ computer (`tailscale serve`, an nginx or a Caddy outside Docker) takes
 networks on the computer are closed to agents, except ports published on an address other than
 loopback. Each agent also has its own `/tmp`, `/dev/shm` and `/run/lock`, in memory as the computer's
 are (a tmpfs of its own, which counts in the agents' memory), and its own `/var/tmp` on disk (in
-`/var/lib/agentes-runner-tmp`), cleared of what is 10 days old (30 in `/var/tmp`), so a socket or file
+`/var/lib/dougbot-runner-tmp`), cleared of what is 10 days old (30 in `/var/tmp`), so a socket or file
 another agent leaves there is out of its reach, and its own adb server port
 (`ANDROID_ADB_SERVER_PORT`). Agents can't schedule cron or at jobs, which would run outside their own
 folders: the runner adds their users to `/etc/cron.deny` and `/etc/at.deny` (a job one scheduled before
@@ -1894,7 +1895,7 @@ starts). What agents leave in `/tmp` holds RAM until they delete it or the compu
 it on disk instead, add `"agentTmpOnDisk": true` to `/var/lib/dougbot-runner/config.json` (`/var/lib/agentes-runner/config.json` on a computer set up before the DougBot name) as root (on
 this server's own computer too, for all its organizations): each agent takes it at its first launch
 after the next boot (until then it keeps the `/tmp` it has). The agents' `/tmp` is then a filesystem of
-their own, made anew at every boot in `/var/cache/agentes-runner-tmp` with half of what the system disk
+their own, made anew at every boot in `/var/cache/dougbot-runner-tmp` with half of what the system disk
 has free, so they can't fill that disk or take its inodes. It needs loop devices and `mkfs.ext4`
 (e2fsprogs), which an unprivileged container doesn't have.
 `dougbot-runner computer`, which any agent (or you) can run, prints what the computer has, what is free
@@ -1909,11 +1910,11 @@ aardvark-dns docker-compose`, and `podman-docker` for the `docker` command on a 
 is, its `docker` talks to the agent's Podman, never to Docker's daemon), then restart the runner
 (`systemctl restart dougbot-runner`). Nobody joins a `docker` group, which
 would make any agent root on the computer: each agent's containers are rootless Podman under its own user, run by a
-containers service of its own (`agentes-containers-<uid>.service`, a systemd user manager in the agent's slice), its
+containers service of its own (`dougbot-containers-<uid>.service`, a systemd user manager in the agent's slice), its
 images and volumes in its home, its limits the agent's share (one container's `--memory` and `--cpus` work inside
 it). One that fails at every start stops after 5 tries in a minute, and the runner's log says `containers
-unavailable:` and why (`journalctl -u agentes-containers-<uid>.service` has the rest); after a fix,
-`systemctl reset-failed agentes-containers-<uid>.service` lets the agent's next request start it again. Each agent
+unavailable:` and why (`journalctl -u dougbot-containers-<uid>.service` has the rest); after a fix,
+`systemctl reset-failed dougbot-containers-<uid>.service` lets the agent's next request start it again. Each agent
 gets the 65536 subordinate ids from `uid << 16` in `/etc/subuid` and `/etc/subgid`, the runner
 replacing the range useradd gave it, and none if another range is in the way (the log says which). Their traffic
 leaves as the agent's own uid, but a container on the host network (`--network host`) whose user inside isn't root
@@ -1924,7 +1925,7 @@ them, and the containers service runs outside it. [ADR 0169](docs/adr/0169-agent
 
 **The shared folder.** Every computer has one folder all of its agents read and write, so what one of
 them downloads, clones or installs, the others use instead of fetching it again. With `--system` it is
-`/srv/agentes/shared`, owned by root and the group `agentes-shared`, which the runner makes and adds
+`/srv/dougbot/shared`, owned by root and the group `dougbot-shared`, which the runner makes and adds
 every agent's user to; each agent also finds it at `~/shared`, in its desktop's file manager, and its
 `bin/` folder at the end of its `PATH`, so a command-line tool one agent installs there (without root)
 works for all of them. A tool there runs as whichever agent calls it, with that agent's files, so only
@@ -1932,7 +1933,7 @@ agents you trust with each other's work should share a computer; the runner itse
 Code or Codex from there. Install the `acl` package (`apt install acl`): with it, what an agent makes there
 stays writable by the others whatever its umask; without it, it stays readable only, until the agent runs
 `chmod g+w`. The runner never changes anything inside the folder. On this server's own computer each
-organization gets a folder and a group of its own (`/srv/agentes/shared-<id>`), so nothing crosses between
+organization gets a folder and a group of its own (`/srv/dougbot/shared-<id>`), so nothing crosses between
 organizations. Without `--system` it is `shared` in the runner's workspace. Agents are told to look there
 before downloading anything big, to keep credentials, `.env` files and sign-in folders out of it, and to
 check the free space first. **Settings › Devices** shows its path, its size (measured hourly) and the
@@ -2335,10 +2336,10 @@ anyone who holds both can read those keys.
 
 **Every day, to a bucket.** The `backup` service backs the instance up at 03:00 UTC to a bucket on
 Cloudflare R2 or another S3-compatible store, and deletes backups older than `BACKUP_RETENTION_DAYS`
-(14 by default). Each backup is the parts of one stamp: the app's database (`agentes-<stamp>.dump`),
-the WhatsApp gateway's databases (`agentes-<stamp>.evogo_auth.dump`, …), and the `files` volume (`agentes-<stamp>.files.tar.gz`; `BACKUP_FILES=off` leaves
+(14 by default). Each backup is the parts of one stamp: the app's database (`dougbot-<stamp>.dump`),
+the WhatsApp gateway's databases (`dougbot-<stamp>.evogo_auth.dump`, …), and the `files` volume (`dougbot-<stamp>.files.tar.gz`; `BACKUP_FILES=off` leaves
 it out, and with files in an S3 bucket it is empty). With an age key (below) and `BACKUP_SECRET=on`, the
-master secret goes too, encrypted (`agentes-<stamp>.secret.age`); never without the key. To lose less than a day if the server is lost, dump more often:
+master secret goes too, encrypted (`dougbot-<stamp>.secret.age`); never without the key. To lose less than a day if the server is lost, dump more often:
 `BACKUP_INTERVAL_HOURS=6` dumps at 03:00, 09:00, 15:00 and 21:00 UTC, and `1` every hour. Each dump is
 the whole database, so with hourly dumps a shorter `BACKUP_RETENTION_DAYS` keeps the bucket small. While
 a dump runs, an upgrade's migration that changes a table waits for it to end, and the app's requests to
@@ -2355,7 +2356,7 @@ S3_BACKUP_BUCKET=dougbot-backups
 
 **Encrypted dumps (optional).** A dump leaves the server as `pg_dump` wrote it unless
 `BACKUP_AGE_RECIPIENT` holds an [age](https://age-encryption.org) public key (`age1…`): then each dump
-is encrypted to that key before it is uploaded, as `agentes-<stamp>.dump.age`, and the bucket's key
+is encrypted to that key before it is uploaded, as `dougbot-<stamp>.dump.age`, and the bucket's key
 alone can't read it. Only the public key sits on the server, so create the pair somewhere else
 (`age-keygen -o key.txt`, which prints the public key and keeps the private one in `key.txt`) and keep
 the private key apart from the server and from the bucket: a dump whose key is lost can't be restored.
@@ -2367,7 +2368,8 @@ BACKUP_AGE_RECIPIENT=age1...
 
 Restoring needs `age` on the machine that restores (`apk add age`, `apt install age` or
 `brew install age`) and that private key. Switching either way is safe: `list` and the retention cover
-both names, and the dumps already in the bucket stay as they are.
+both `dougbot-*.dump` and `dougbot-*.dump.age`. Older backups named `agentes-*` are left untouched.
+Use `fetch` with the exact object name from your bucket to retrieve one.
 
 Add `backup` to `COMPOSE_PROFILES` too, comma-separated: `COMPOSE_PROFILES=tailscale,backup` on
 Tailscale, `https,backup` with Caddy, or `backup` alone (this machine only). Running the setup
@@ -2413,7 +2415,8 @@ docker compose run --rm -T -v "$PWD/key.txt:/run/key.txt:ro" -v files:/restore \
 docker compose up -d
 ```
 
-Without encryption, leave out the key's two settings. A backup with the secret writes it where
+For a verified older DougBot backup, replace `latest` with its full prefix, e.g. `agentes-20261020-030000`.
+Automatic selection only considers `dougbot-*`. Without encryption, leave out the key's two settings. A backup with the secret writes it where
 `RESTORE_SECRET_FILE` says: it goes in `.env` as `DOUGBOT_SECRET`.
 
 **Restore by hand** with the app stopped, so nothing writes in between, into an emptied database: tables that
@@ -2422,14 +2425,14 @@ the bucket comes down to the server first, under a name from `list`. An encrypte
 is decrypted with the private key, which the server doesn't have:
 
 ```sh
-(umask 077 && docker compose run --rm -T backup fetch agentes-20261020-030000.dump.age > dougbot-2026-10-20.dump.age)
+(umask 077 && docker compose run --rm -T backup fetch dougbot-20261020-030000.dump.age > dougbot-2026-10-20.dump.age)
 age -d -i key.txt dougbot-2026-10-20.dump.age > dougbot-2026-10-20.dump
 ```
 
 A dump without `.age` is ready as it comes down:
 
 ```sh
-(umask 077 && docker compose run --rm -T backup fetch agentes-20261020-030000.dump > dougbot-2026-10-20.dump)
+(umask 077 && docker compose run --rm -T backup fetch dougbot-20261020-030000.dump > dougbot-2026-10-20.dump)
 ```
 
 Then:

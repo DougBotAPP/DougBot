@@ -147,8 +147,8 @@ export const ownAddresses = (status: { url: string | null; publicUrl: string | n
  */
 export const terminalStartCommand = (dir: string) =>
   !dir || /^(\/Users\/[^/]+|\/home\/[^/]+|\/root|~)\/\.dougbot$|^[A-Za-z]:\\Users\\[^\\]+\\\.dougbot$/.test(dir)
-    ? "agentes-server"
-    : `agentes-server --data "${dir}"`;
+    ? "dougbot-server"
+    : `dougbot-server --data "${dir}"`;
 
 /** The page the main window opens on a server for a link's one-time sign-in or owner claim. */
 export const handoverPath = (token: string) => `/desktop/handover#token=${token}`;

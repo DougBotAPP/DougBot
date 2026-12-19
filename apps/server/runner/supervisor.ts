@@ -16,7 +16,6 @@ import {
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Readable, Writable } from "node:stream";
-import { AGENT_WORKER_HOMES } from "@dougbot/adapters/command-policy";
 import {
   type AccountKind,
   type AgentScope,
@@ -59,6 +58,7 @@ import { localCloneSlot } from "./git";
 import type { RequestScope } from "./handlers";
 import { readJson, writeJson } from "./json-file";
 import { readLines } from "./lines";
+import { AGENT_WORKER_HOMES } from "./names";
 import { type NetworkConfig, networkConfig, networkKey } from "./network-state";
 import { PULL_TIMEOUT_MS } from "./pull";
 import { type FetchLike, UPLOAD_TIMEOUT_MS, uploadUrl } from "./push";

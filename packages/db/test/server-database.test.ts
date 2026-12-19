@@ -20,7 +20,7 @@ test.skipIf(!server)("a test database is a migrated copy on the server, with sev
           where table_name = 'audit_log' and column_name = 'seq') as seq,
         (select count(*)::int from drizzle.__drizzle_migrations) as applied`),
     );
-    expect(row?.name).toStartWith("agenteschat_test_");
+    expect(row?.name).toStartWith("dougbot_test_");
     // The major version docker-compose.yml runs.
     expect(Math.floor((row?.version ?? 0) / 10_000)).toBe(18);
     expect(row?.members).toBe("organization_members");
