@@ -503,12 +503,15 @@ export function createFindAgentToolSource(deps: { machines?: Pick<MachineCaller,
       });
       const open = new Set<string>();
       for (const { a } of scored) if (await workingsOpenTo(db, ctx.orgId, a, person)) open.add(a.id);
-      const channelMemberHandles = inChannel
-        ? everyone.filter((a) => inChannel.has(a.id)).map((a) => `@${a.handle}`)
-        : [];
+      // Only who the computer or online filter let through: a name it left out would read as a match.
+      const channelMemberHandles = inChannel ? team.filter((a) => inChannel.has(a.id)).map((a) => `@${a.handle}`) : [];
       const channelHint = inChannel
         ? `In this channel${channelRows[0]?.name ? ` (#${channelRows[0].name})` : ""}: ${
-            channelMemberHandles.length > 0 ? channelMemberHandles.join(", ") : "no other agents"
+            channelMemberHandles.length > 0
+              ? channelMemberHandles.join(", ")
+              : machineAsked || onlineOnly
+                ? "none of these agents"
+                : "no other agents"
           }. Delegate in this channel only to its members.\n`
         : "";
       const content = scored
